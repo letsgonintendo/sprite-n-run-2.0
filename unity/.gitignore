@@ -1,0 +1,15 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.user
+.DS_Store
+# GitHub Pages serves the WebGL build from docs/ — keep it tracked
+!docs/
+!docs/Build/
+!docs/Build/**

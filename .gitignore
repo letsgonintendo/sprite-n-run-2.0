@@ -1,0 +1,10 @@
+node_modules/
+web/www/
+web/dist/
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/Builds/
+unity/obj/
+*.log
+.DS_Store

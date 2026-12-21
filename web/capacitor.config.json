@@ -1,0 +1,9 @@
+{
+  "appId": "com.leon.starbattle",
+  "appName": "Star Battle",
+  "webDir": "www",
+  "backgroundColor": "#79c7ff",
+  "server": { "androidScheme": "https" },
+  "ios": { "contentInset": "never", "limitsNavigationsToAppBoundDomains": true },
+  "android": { "allowMixedContent": false }
+}
