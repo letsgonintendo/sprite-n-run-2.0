@@ -155,8 +155,8 @@ check('Kompakt-Modus fuer kurzes Landscape (Balken/Kopf/Fenster)',
 check('Schmales Portrait: Aktionen gestapelt, Bestaetigen oben',
   v92.includes('@media (max-width: 430px)') &&
   v92.includes('flex-direction: column-reverse'));
-check('Version V10 in Titel + HUD + Logo',
-  (html.match(/V10/g) || []).length >= 3 && !html.includes('V9.2'));
+check('Version V11 in Titel + HUD + Logo',
+  (html.match(/V11/g) || []).length >= 3 && !html.includes('V9.2'));
 check('Kein altes Bot-Level-Bar mehr im HTML',
   !html.includes('botLevelBar') && html.includes('id="difficultyPopup"'));
 

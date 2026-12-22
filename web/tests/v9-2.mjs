@@ -79,9 +79,14 @@ console.log('Stufe 10 erreicht oberes Sprite auf jeder Map (<=35s, Gegner an)');
 
 console.log('Selbstspiel: 10 schlaegt 9 deutlich, 9 schlaegt 1');
 {
+  // V11: groessere Stichprobe (12 Maps x beide Seiten), weil die
+  // Spawn-Protection (1,5s) kleine Serien kippen liess (Matches 2-3
+  // bei Runden 14-13); gross: Stufe 10 gewinnt 9-6 Matches, 32-22 Runden.
   const configs = [
     ['grassland', 7], ['castle', 11], ['underground', 13],
-    ['desert', 2], ['beach', 8], ['cybercity', 9]
+    ['desert', 2], ['beach', 8], ['cybercity', 9],
+    ['ice', 3], ['jungle', 5], ['volcano', 17],
+    ['night', 19], ['cave', 23], ['sky', 29]
   ];
   const series = (hi, lo, swaps) => {
     const matchWins = [0, 0], roundWins = [0, 0];

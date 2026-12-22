@@ -11,8 +11,54 @@ export const blankInput = () => ({
   // V8.1: ground pound is its own mappable action (no hidden trigger).
   pound: false, poundPressed: false,
   // Climbing is steered with up/down (pad/stick/d-pad/keys, shell-provided).
-  up: false, down: false
+  up: false, down: false,
+  lookLeft: false, lookRight: false, lookUp: false, lookDown: false,
+  longJump: false, longJumpPressed: false, pushToTalk: false
 });
+
+// V11: per-player identity for HUD/render (index = player slot).
+// P1/P2 keep the established HUD colours (styles.css .p1-text/.p2-text).
+export const PLAYER_COLORS = ['#3ec6ff', '#ff6b7a', '#ffd83d', '#b388ff'];
+export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
+
+// V11 Spawn Protection (Leon: etwas weniger als die bisherigen 2s
+// Respawn-Unverwundbarkeit). Dauer per Simulation feingetunt
+// (tests/v11-spawn.mjs vergleicht 1,2 / 1,5 / 1,8s auf allen 16
+// Maps, beide Spawns, beide Richtungen): Mit 0,35s Reaktionszeit
+// (Orientierung nach dem Respawn, Fallzeit allein ~0,35s) verlassen
+// nur 83% der Laeufe die 240px-Spawnzone vor Ablauf von 1,2s, aber
+// 98% vor Ablauf von 1,5s. Ein campender L10-Bot (200px Abstand,
+// Shuriken) trifft den fliehenden Spieler bei keiner der drei
+// Dauern (0 Treffer) - laenger schuetzt also nicht besser, gibt
+// aber mehr geschuetzte Reichweite (Median bei Ablauf, 0,35s
+// Reaktion: 1,2s=290px, 1,5s=415px, 1,8s=550px). 1,5s ist damit
+// der kleinste Wert mit praktisch sicherer Orientierung/Flucht,
+// ohne dass man geschuetzt ueber 11 Tiles bis zum Camper
+// durchlaufen kann.
+// Regeln:
+// - Nur nach Respawn (loseLife), nicht zum Rundenstart (Countdown,
+//   Spawns weit auseinander, wie bisher kein Schutz).
+// - Separater Timer p.spawnProtectTimer (+ p.spawnProtectBlink,
+//   8Hz, fuer Render/Schild), NICHT mehr p.invulnTimer = 2.
+// - Wirkt wie Unverwundbarkeit gegen Spieler-Treffer (Stomp,
+//   Kontakt, Kern, Shockwave), Item-Treffer (Granate/Explosion/
+//   Shuriken/Frost) und Gegner-Treffer inkl. Panzer/Portal-Wesen:
+//   kein Schaden, kein Sprite-Verlust, Projektile fliegen durch.
+//   Schubsen (reiner Knockback, kein Schaden) und Stomp-Knockback
+//   wirken weiter, wie bisher gegen invulnTimer auch.
+// - NICHT gegen Grube/Lava: Fallen bleibt Tod (loseLife direkt),
+//   der Respawn danach gibt frischen Schutz.
+// - Endet sofort bei eigenem Angriff: Item benutzen (gespeichertes
+//   Item), Faehigkeit werfen (Granate/Shuriken/Frost, nur wenn
+//   wirklich geworfen wird), Schubs starten, Stampfattacke
+//   starten, Gegner/Spieler stompen (inkl. Panzer-Kick). Blosses
+//   Laufen/Springen/Klettern/Sammeln (Sprite/Muenze/Power-up
+//   aufnehmen) beendet ihn NICHT. Leere Eingaben (Item-Taste ohne
+//   Item, Aktion ohne Faehigkeit, Schubs im Cooldown, Pound am
+//   Boden) sind kein Angriff und beenden ihn ebenfalls nicht.
+// - Ende meldet Event {type:'spawnProtectEnd', player, reason}
+//   mit reason 'attack' | 'expired'.
+export const SPAWN_PROTECTION_SEC = 1.5;
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const approach = (v, target, amount) => v < target ? Math.min(target, v + amount) : Math.max(target, v - amount);
@@ -58,27 +104,42 @@ export function createMatch(options = {}) {
   opts.roundsToWin = clampCount(opts.roundsToWin, DEFAULT_OPTIONS.roundsToWin);
   opts.lives = opts.lives === Infinity ? Infinity : clampCount(opts.lives, DEFAULT_OPTIONS.lives);
   if (!Number.isFinite(opts.seed)) opts.seed = (Math.random() * 0xffffffff) >>> 0;
+  // V11: 2..4 players (default 2, clamped). The 2-player defaults are
+  // unchanged in every respect (online lockstep + bot balance).
+  opts.playerCount = Number.isFinite(opts.playerCount)
+    ? Math.max(2, Math.min(4, Math.round(opts.playerCount))) : 2;
+  const playerCount = opts.playerCount;
   // Bot difficulty: botLevel 1..10 (mode 'cpu' -> player 2), optional
-  // botLevels [p1, p2] for mode 'bot' self-play. Invalid values fall
-  // back to the default level, never to a broken bot. Saved values
-  // from older versions (1..9) stay valid as-is.
+  // botLevels per player slot. An explicit botLevels array is
+  // authoritative for every slot: a finite number 1..10 (clamped) is a
+  // CPU at that level, null/undefined (incl. missing entries) is a
+  // human. Without botLevels the mode decides as before: 'cpu' = P2 is
+  // the bot at botLevel (P3/P4 human), 'bot' = every slot is a CPU at
+  // botLevel (2P: both, self-play/tests), 'local' = all human.
+  // Saved values from older versions (1..9) stay valid as-is.
   const clampLevel = v => Number.isFinite(v)
     ? Math.max(1, Math.min(10, Math.round(v))) : DEFAULT_OPTIONS.botLevel;
   opts.botLevel = clampLevel(opts.botLevel);
   opts.botLevels = Array.isArray(opts.botLevels)
-    ? [clampLevel(opts.botLevels[0]), clampLevel(opts.botLevels[1])] : null;
+    ? Array.from({ length: playerCount }, (_, i) =>
+        Number.isFinite(opts.botLevels[i]) ? clampLevel(opts.botLevels[i]) : null)
+    : null;
   if (!['cpu', 'local', 'bot'].includes(opts.mode)) opts.mode = 'cpu';
   // Character select: one valid character id per player, always.
+  // Missing/invalid slots fall back to the default roster in order
+  // (P1 astronaut, P2 ninja, P3 cowboy, P4 waldlaeuferin).
   const validChars = CHARACTERS.map(c => c.id);
-  opts.characters = [0, 1].map(i =>
-    validChars.includes(opts.characters?.[i]) ? opts.characters[i] : DEFAULT_OPTIONS.characters[i]);
+  opts.characters = Array.from({ length: playerCount }, (_, i) =>
+    validChars.includes(opts.characters?.[i]) ? opts.characters[i] : CHARACTERS[i].id);
   const match = {
     options: opts,
     state: 'countdown', // countdown | playing | roundEnd | matchEnd
     countdown: 3.2,
     roundEndTimer: 0,
     round: 1,
-    wins: [0, 0],
+    playerCount,
+    wins: Array(playerCount).fill(0),
+    spawns: [],
     course: null,
     players: [],
     star: { x: 0, y: 0, active: false, respawnTimer: 0, pulse: 0 },
@@ -86,7 +147,7 @@ export function createMatch(options = {}) {
     grenades: [], projectiles: [], debris: [],
     climbables: [], ropes: [], ropeArrows: [],
     coins: [], solids: [], particles: [], floaters: [], events: [],
-    elapsed: 0, contactCooldown: 0, hitstopTimer: 0, shakeTimer: 0,
+    elapsed: 0, contactCooldown: 0, contactCooldowns: {}, hitstopTimer: 0, shakeTimer: 0,
     roundWinner: null, matchWinner: null, lastStarCollector: null
   };
   startRound(match, true);
@@ -132,13 +193,63 @@ function wrappedDx(match, a, b) {
 }
 export { wrappedDx };
 
+// V11 spawns: P1/P2 keep the course spawns exactly (2P unchanged).
+// P3/P4 spawn near the quarter / three-quarter points of the loop, on
+// the nearest safe tile: finite, near-flat terrain, a big-form box
+// (44x72) clear of solids/platforms, no enemy within 2 tiles and at
+// least 8 tiles from every already-chosen spawn. Deterministic (no
+// RNG), constraints relax stepwise so a spawn always exists.
+function computeSpawns(match) {
+  const course = match.course;
+  const count = match.options.playerCount || 2;
+  const spawns = [course.spawns[0], course.spawns[1]];
+  if (count <= 2) return spawns.slice(0, count);
+  const totalTiles = Math.round(course.width / 48);
+  const wrapDist = (a, b) => Math.abs(wrappedDx(match, a, b));
+  const findSafe = targetX => {
+    const tiles = Array.from({ length: totalTiles }, (_, t) => t)
+      .sort((a, b) => wrapDist(a * 48 + 26, targetX) - wrapDist(b * 48 + 26, targetX) || a - b);
+    for (let relax = 0; relax < 4; relax++) {
+      const minSpawnDist = [384, 288, 192, 96][relax];
+      const minEnemyDist = [96, 96, 48, 0][relax];
+      const maxSlope = [24, 48, 96, Infinity][relax];
+      for (const t of tiles) {
+        const x = t * 48 + 4;
+        if (spawns.some(sx => wrapDist(x, sx) < minSpawnDist)) continue;
+        const ground = terrainHeightAt(course, x + 22);
+        if (!Number.isFinite(ground)) continue;
+        const slope = Math.abs(terrainHeightAt(course, x + 40) - terrainHeightAt(course, x + 4));
+        if (!(slope <= maxSlope)) continue;
+        if (relax < 3) {
+          const box = { x, y: ground - 72, w: 44, h: 72 };
+          const overlaps = r => box.x < r.x + r.w && box.x + box.w > r.x &&
+            box.y < r.y + r.h && box.y + box.h > r.y;
+          if (course.solids.some(overlaps) || course.platforms.some(overlaps)) continue;
+        }
+        if (minEnemyDist > 0 && course.enemies.some(e =>
+          wrapDist(e.x + 21, x + 22) <= minEnemyDist)) continue;
+        return x;
+      }
+    }
+    return Math.round(targetX / 48) * 48 + 4;
+  };
+  spawns.push(findSafe(course.width * 0.25));
+  if (count >= 4) spawns.push(findSafe(course.width * 0.75));
+  return spawns.slice(0, count);
+}
+
 function makePlayer(match, index) {
-  const spawnX = match.course.spawns[index];
+  const spawnX = match.spawns?.[index] ?? match.course.spawns[index];
   const groundY = terrainHeightAt(match.course, spawnX + 22);
   return {
     index, x: spawnX, y: groundY - FORM_SIZE.small.h, w: FORM_SIZE.small.w, h: FORM_SIZE.small.h, vx: 0, vy: 0,
     perfectWindow: 0, chainBoost: 0,
-    facing: index === 0 ? 1 : -1, grounded: true, crouching: false, skidding: false,
+    // V11: eliminated = out of lives, spectator for the rest of the
+    // round (no respawn, no collisions/collects/hits). spawnX, color
+    // and label are for the shell/HUD.
+    eliminated: false, spawnX,
+    color: PLAYER_COLORS[index], label: PLAYER_LABELS[index],
+    facing: [1, -1, 1, -1][index], grounded: true, crouching: false, skidding: false,
     score: 0, coins: 0, lives: match.options.lives,
     character: match.options.characters[index],
     // V6 item model: size and ability are independent layers. `form` is a
@@ -146,6 +257,8 @@ function makePlayer(match, index) {
     size: 'small', ability: null, prevSize: null,
     form: 'small', big: false, fire: false, formTimer: 0, shellDashTimer: 0, inWater: false,
     storedItem: null, invincibleTimer: 0, invulnTimer: 0, stun: 0,
+    // V11: spawn protection (respawn only, see SPAWN_PROTECTION_SEC).
+    spawnProtectTimer: 0, spawnProtectBlink: false,
     // V7: ammo (shuriken), shield bubble, smoke blink, frost slow,
     // push (Schubsen) cooldown + active shield window, item consume.
     ammo: 0, ammoType: null, shieldTimer: 0, smokeTimer: 0, slowTimer: 0,
@@ -214,7 +327,9 @@ function resetEnemy(e) {
 export function startRound(match, first = false) {
   if (first || match.options.course === 'random') match.course = pickCourse(match);
   const course = match.course;
-  match.players = [makePlayer(match, 0), makePlayer(match, 1)];
+  match.spawns = computeSpawns(match);
+  match.players = Array.from({ length: match.options.playerCount || 2 },
+    (_, i) => makePlayer(match, i));
   match.solids = course.solids.map((s, i) => ({
     ...s, used: false, bounceT: 0, frozenItem: null, freezeT: 0,
     // V9 destructible bricks: hp 3..1 while standing, crack 0 (intact)
@@ -233,7 +348,7 @@ export function startRound(match, first = false) {
   // Vertical extension: vines from the course ({x,y,w,h,type:'vine'} px).
   match.climbables = (course.climbables || []).map(c => ({ ...c }));
   match.particles = []; match.floaters = [];
-  match.contactCooldown = 0; match.hitstopTimer = 0; match.shakeTimer = 0;
+  match.contactCooldown = 0; match.contactCooldowns = {}; match.hitstopTimer = 0; match.shakeTimer = 0;
   match.roundWinner = null;
   match.state = 'countdown';
   match.countdown = 3.2;
@@ -281,7 +396,8 @@ function burst(match, x, y, color, count = 16, speed = 220) {
 
 // The ?-block mini display: cycles all items at options.rouletteRate per
 // second. The item visible in the hit moment is the one that comes out.
-// V8 item freedom: options.itemRules maps item -> 'both'|'p1'|'p2'|'off'.
+// V8 item freedom: options.itemRules maps item -> 'both'|'p1'|'p2'|'off'
+// (V11 also 'p3'/'p4' = only that player; old values unchanged).
 // The block display cycles the union pool; the hitting player receives
 // the shown item if allowed for them, otherwise the next allowed item in
 // the cycle. If a player has no item allowed at all, the block gives a
@@ -290,7 +406,7 @@ export function itemPoolFor(match, playerIndex) {
   const rules = match.options.itemRules || {};
   return ROULETTE_ITEMS.filter(item => {
     const r = rules[item] || 'both';
-    return r === 'both' || r === (playerIndex === 0 ? 'p1' : 'p2');
+    return r === 'both' || r === `p${playerIndex + 1}`;
   });
 }
 export function roulettePool(match) {
@@ -320,7 +436,7 @@ export function rouletteItemFor(match, solid, playerIndex) {
 }
 
 function spawnStar(match, first = false) {
-  let candidates = match.course.starSpawns.filter(point => match.players.every(p => {
+  let candidates = match.course.starSpawns.filter(point => match.players.filter(p => !p.eliminated).every(p => {
     const c = center(p);
     return Math.hypot(wrappedDx(match, point.x, c.x), point.y - c.y) > (first ? 260 : 420);
   }));
@@ -443,7 +559,10 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = nu
   }
   // Coin power-up pool (8 coins): all V7 items except the coin itself.
   const roll = rand(match);
-  const losing = forPlayer && match.players[1 - forPlayer.index].score - forPlayer.score >= 2;
+  const bestOther = forPlayer
+    ? Math.max(forPlayer.score, ...match.players.filter(pl => pl !== forPlayer).map(pl => pl.score))
+    : 0;
+  const losing = forPlayer && bestOther - forPlayer.score >= 2;
   let type;
   if (losing && roll < 0.18) type = 'core';
   else if (roll < 0.24) type = 'can';
@@ -529,6 +648,53 @@ function damageBrick(match, s, amount, fromAbove = false) {
 // at those call sites via shieldedByPush). Death (loseLife: pit, lava,
 // lethal enemy hit at small size) also drops exactly 1 Sprite.
 export function shieldedByPush(p) { return p.pushTimer > 0; }
+
+// V11 spawn protection helpers. isDamageImmune is the gate every
+// damage call site uses (post-hit invulnerability OR spawn
+// protection); hitPlayer/damagePlayer also negate centrally, so a
+// missed call site can never deal damage to a protected player.
+export function isSpawnProtected(p) { return p.spawnProtectTimer > 0; }
+function isDamageImmune(p) { return p.invulnTimer > 0 || p.spawnProtectTimer > 0; }
+// Ends protection now (own attack or expiry); no-op when inactive.
+// Returns true when protection was actually ended.
+function endSpawnProtection(match, p, reason, force = false) {
+  if (p.spawnProtectTimer <= 0 && !force) return false;
+  p.spawnProtectTimer = 0;
+  p.spawnProtectBlink = false;
+  emit(match, 'spawnProtectEnd', center(p).x, p.y, '', '#ffffff',
+    { player: p.index, reason });
+  return true;
+}
+// Countdown + 8Hz render blink (true/false alternate every 0.125s,
+// starting true right after respawn).
+function tickSpawnProtection(match, p, dt) {
+  if (p.spawnProtectTimer <= 0) { p.spawnProtectBlink = false; return; }
+  p.spawnProtectTimer -= dt;
+  if (p.spawnProtectTimer <= 0) {
+    endSpawnProtection(match, p, 'expired', true); return;
+  }
+  p.spawnProtectBlink =
+    Math.floor((SPAWN_PROTECTION_SEC - p.spawnProtectTimer) * 8) % 2 === 0;
+}
+
+// V11: living players / nearest living opponent. Ties break to the
+// lowest player index (strict < while scanning in index order), so
+// target choice is deterministic. In 2P this is exactly the other
+// player, as before.
+export function alivePlayers(match) {
+  return match.players.filter(p => !p.eliminated);
+}
+export function nearestOpponent(match, p) {
+  const c = center(p);
+  let best = null, bestD = Infinity;
+  for (const other of match.players) {
+    if (other === p || other.eliminated) continue;
+    const oc = center(other);
+    const d = Math.hypot(wrappedDx(match, oc.x, c.x), oc.y - c.y);
+    if (d < bestD) { bestD = d; best = other; }
+  }
+  return best || p;
+}
 
 // Pure head-hit classification: falling fast enough, real horizontal
 // overlap, feet in the victim's head zone, centers roughly aligned.
@@ -661,7 +827,9 @@ function absorbHit(match, p) { return peelLayer(match, p); }
 // lethal: with no layer left the hit costs a life (enemy contact);
 // loseLife drops the 1 Sprite, so it is never dropped twice.
 function hitPlayer(match, p, reason = '', opts = {}) {
+  if (p.eliminated) return 'negated'; // V11 spectator: untouchable
   if (p.invincibleTimer > 0) return 'negated';
+  if (p.spawnProtectTimer > 0) return 'negated'; // V11 spawn protection
   p.animHitTimer = 0.34; // 'hit' animation state (then 'stun')
   p.climbing = null; // a hit while climbing knocks you off
   if (p.shieldTimer > 0) {
@@ -689,7 +857,7 @@ function hitPlayer(match, p, reason = '', opts = {}) {
 // layer absorbs the damage; exactly 1 Sprite is lost either way.
 // Returns the hitPlayer status, or false when invulnerable/invincible.
 function damagePlayer(match, p, reason = 'AUA!') {
-  if (p.invincibleTimer > 0 || p.invulnTimer > 0) return false;
+  if (p.eliminated || p.invincibleTimer > 0 || isDamageImmune(p)) return false;
   return hitPlayer(match, p, reason, { lethal: true, invuln: 1.1 });
 }
 
@@ -703,7 +871,17 @@ function itemHit(match, p, reason, opts = {}) {
   return hitPlayer(match, p, reason, { lethal: true, ...opts });
 }
 
+// Round winner: first to starsToWin (awardStar) or last player alive
+// (loseLife). Simultaneous events resolve in deterministic processing
+// order: collects are checked in player-index order, so the lowest
+// index wins a same-tick Sprite race (and is lastStarCollector);
+// damage loops also run in index order and the round ends the moment
+// one player remains, so a same-tick multi-elimination (e.g. one
+// explosion) leaves the last remaining player in that order as winner
+// and later hits that tick no longer count (guard below). Match
+// winner: first to roundsToWin round wins, checked in updateMatch.
 function endRound(match, winner) {
+  if (match.state === 'roundEnd' || match.state === 'matchEnd') return;
   match.roundWinner = winner;
   match.wins[winner.index] += 1;
   match.state = 'roundEnd';
@@ -711,10 +889,15 @@ function endRound(match, winner) {
   burst(match, center(winner).x, center(winner).y - 40, '#ffd83d', 70, 360);
   emit(match, 'roundWin', center(winner).x, winner.y - 60,
     match.wins[winner.index] >= match.options.roundsToWin ? 'MATCH!' : 'RUNDE GEWONNEN!', '#ffe45e',
-    { player: winner.index, score: winner.score, oppScore: match.players[1 - winner.index].score, lives: winner.lives });
+    { player: winner.index, score: winner.score,
+      // oppScore = best other score (2P: the opponent, as before);
+      // scores = every player's score in slot order (V11).
+      oppScore: Math.max(0, ...match.players.filter(pl => pl !== winner).map(pl => pl.score)),
+      scores: match.players.map(pl => pl.score), lives: winner.lives });
 }
 
 function awardStar(match, p, x, y) {
+  if (p.eliminated) return;
   p.score += 1;
   match.lastStarCollector = p.index;
   burst(match, x, y, '#7dd7ff', 34, 330);
@@ -745,7 +928,7 @@ function botControlLegacy(match, p, dt) {
   if (p.botThink > 0) return input;
   p.botThink = 0.09 + rand(match) * 0.05;
   const c = center(p);
-  const opponent = match.players[1 - p.index];
+  const opponent = nearestOpponent(match, p); // V11: nearest living rival
   if (p.climbing) {
     input.left = input.right = false; input.sneak = false;
     input.up = true; input.jump = false; input.jumpPressed = false; input.run = false;
@@ -875,6 +1058,17 @@ export function botLevelFor(match, p) {
   if (match.options.botLevels) return match.options.botLevels[p.index];
   return match.options.botLevel;
 }
+// V11: is this slot CPU-controlled? An explicit botLevels array decides
+// per slot (number = CPU, null = human); otherwise the mode decides
+// ('bot' = all CPU, 'cpu' = only P2, 'local' = none), as in 2P before.
+export function isBotPlayer(match, p) {
+  if (Array.isArray(match.options.botLevels)) {
+    return match.options.botLevels[p.index] != null;
+  }
+  if (match.options.mode === 'bot') return true;
+  if (match.options.mode === 'cpu') return p.index === 1;
+  return false;
+}
 
 // Static waypoint graph per course: terrain samples, platform tops,
 // solid tops, vine bottoms/tops. Edges model one jump/run/fall hop.
@@ -1002,7 +1196,7 @@ function botPlanPath(match, p, goal, ban, banPenalty = 900, apex = false) {
   return path;
 }
 
-function botControl(match, p, dt) {
+function botControlBrain(match, p, dt) {
   const level = botLevelFor(match, p);
   if (level <= 1) return botControlLegacy(match, p, dt);
   const skill = BOT_SKILL[level] || BOT_SKILL[4];
@@ -1035,17 +1229,18 @@ function botControl(match, p, dt) {
   const thinkDt = skill.think;
   const c = center(p);
   const feetY = p.y + p.h;
-  const opponent = match.players[1 - p.index];
+  const opponent = nearestOpponent(match, p); // V11: nearest living rival
   const oc = center(opponent);
   const odx = wrappedDx(match, oc.x, c.x);
   const ody = oc.y - c.y;
   const odist = Math.hypot(odx, ody);
-  // Expert watchdog: a death/respawn (invulnTimer is set to 2 only by
-  // loseLife) means the current route just killed the bot. Ban its
+  // Expert watchdog: a death/respawn (spawnProtectTimer is set to
+  // SPAWN_PROTECTION_SEC only by loseLife) means the current route
+  // just killed the bot. Ban its
   // entry/waypoint node so the replan prefers the other way around
   // the loop; if it is the only route, the ban cost alone cannot
   // disconnect it and the same path is simply retried.
-  if (expert && p.invulnTimer > 1.6 && st.deathBanCd <= 0 && st.path) {
+  if (expert && p.spawnProtectTimer > SPAWN_PROTECTION_SEC - 0.4 && st.deathBanCd <= 0 && st.path) {
     st.deathBanCd = 3;
     const entry = st.path.find((n, i) => i >= st.wp &&
       (n.kind === 'climbBottom' || n.kind === 'ropeTop')) || st.path[st.wp];
@@ -1205,10 +1400,12 @@ function botControl(match, p, dt) {
     if (p.grounded && odist < 210 && p.botJumpCooldown <= 0) pressJump(0.26);
     return input;
   }
-  // Apex spends its post-respawn invulnerability window sprinting
-  // through danger instead of dodging inside it.
+  // Apex spends its post-respawn spawn-protection window (or a
+  // post-hit invulnerability window) sprinting through danger
+  // instead of dodging inside it. Attacking ends the protection,
+  // so the sprint cannot turn into a protected free hit.
   if (skill.dodge > 0 && !p.groundPounding && p.poundHover <= 0 &&
-      !(apex && p.invulnTimer > 0.35)) {
+      !(apex && (p.spawnProtectTimer > 0.35 || p.invulnTimer > 0.35))) {
     // Incoming projectiles: jump / sidestep / push-deflect / duck.
     for (const pr of match.projectiles) {
       if (pr.owner === p.index) continue;
@@ -1465,7 +1662,7 @@ function botControl(match, p, dt) {
       if (apex) value += 40; // the Sprite race is the whole game
       // Apex intercept: if the opponent will clearly reach the Sprite
       // first, hunting them (steal on arrival) beats a lost race.
-      if (apex && opponent.invulnTimer <= 0 && opponent.invincibleTimer <= 0) {
+      if (apex && !isDamageImmune(opponent) && opponent.invincibleTimer <= 0) {
         const myD = distTo(match.star.x, match.star.y);
         const oppD = Math.hypot(wrappedDx(match, match.star.x, oc.x),
           match.star.y - oc.y);
@@ -1505,7 +1702,7 @@ function botControl(match, p, dt) {
     }
     // Attack the opponent when close, advantaged, or they carry a
     // Sprite worth stealing; invincibility turns contact into a hit.
-    if (odist < (apex ? 400 : 310) && opponent.invulnTimer <= 0 &&
+    if (odist < (apex ? 400 : 310) && !isDamageImmune(opponent) &&
         (opponent.score > 0 || p.invincibleTimer > 0 || opponent.stun > 0 ||
          opponent.slowTimer > 0 || !match.star.active || odist < 175)) {
       let value = 310 + skill.combat * 270 + (apex ? 130 : 0);
@@ -1560,7 +1757,7 @@ function botControl(match, p, dt) {
       const predDx = odx + opponent.vx * fallTime * skill.combat +
         (apex ? 0 : noise() * 0.5);
       if (Math.abs(predDx) < 30 + skill.combat * 26 + (apex ? 10 : 0) &&
-          opponent.invulnTimer <= 0 && rand(match) < skill.combat + 0.25) {
+          !isDamageImmune(opponent) && rand(match) < skill.combat + 0.25) {
         input.pound = true; input.poundPressed = true;
         setMove(0, false);
         return input;
@@ -1744,7 +1941,19 @@ function botControl(match, p, dt) {
       const edx = wrappedDx(match, e.x + e.w / 2, c.x);
       const eHeight = e.y - feetY;
       if (Math.abs(edx) < 105 && eHeight > -16 && eHeight < 150) {
-        dir = edx < -10 ? -1 : edx > 10 ? 1 : 0;
+        // V11: stomping ends spawn protection. With a dangerous
+        // enemy (ghost/spiky/sliding shell) nearby that trade is
+        // lethal, so an expert bot steers past instead of onto
+        // the head; otherwise clearing the enemy stays worth it.
+        const dangerNear = expert && p.spawnProtectTimer > 0.35 &&
+          match.enemies.some(o => o.state !== 'dead' &&
+            (o.type === 'ghost' || o.type === 'spiky' ||
+             o.state === 'shellSlide') &&
+            Math.abs(wrappedDx(match, o.x + o.w / 2, c.x)) < 420 &&
+            Math.abs((o.y + o.h / 2) - c.y) < 220);
+        dir = dangerNear
+          ? (Math.sign(p.vx) || p.facing || 1)
+          : edx < -10 ? -1 : edx > 10 ? 1 : 0;
         break;
       }
     }
@@ -1752,7 +1961,7 @@ function botControl(match, p, dt) {
   // Apex air control: falling near the opponent, steer onto their
   // head (predicted) instead of landing beside them.
   if (apex && !p.grounded && p.vy > -140 && !p.inWater &&
-      opponent.invulnTimer <= 0 && opponent.invincibleTimer <= 0) {
+      !isDamageImmune(opponent) && opponent.invincibleTimer <= 0) {
     const heightAbove = opponent.y - feetY;
     if (heightAbove > -10 && heightAbove < 300 && Math.abs(odx) < 240) {
       const tFall = Math.sqrt(2 * Math.max(1, heightAbove) / 3000);
@@ -2137,7 +2346,7 @@ function botControl(match, p, dt) {
       break;
     }
   }
-  if (p.actionCooldown <= 0 && st.throwCd <= 0 && opponent.invulnTimer <= 0) {
+  if (p.actionCooldown <= 0 && st.throwCd <= 0 && !isDamageImmune(opponent)) {
     const lead = 0.3 + skill.itemSkill * 0.7;
     const throwAt = () => {
       setMove(Math.sign(odx) || p.facing, false);
@@ -2194,6 +2403,23 @@ function botControl(match, p, dt) {
       input.item = true; input.itemPressed = true;
       st.itemCd = 0.8;
     }
+  }
+  return input;
+}
+
+// V11 spawn protection: attacking ends it, so an expert bot does
+// not trade the whole window for a pound/push/throw/item while
+// more than 0.15s of protection remain - it repositions instead
+// (movement, jumps and enemy stomps that clear the route stay).
+// Near expiry the trade is cheap again. Lower levels keep wasting
+// the window like a human might; level 1 stays legacy.
+function botControl(match, p, dt) {
+  const input = botControlBrain(match, p, dt);
+  if (botLevelFor(match, p) >= 7 && p.spawnProtectTimer > 0.15) {
+    input.pound = false; input.poundPressed = false;
+    input.push = false; input.pushPressed = false;
+    input.action = false; input.actionPressed = false;
+    input.item = false; input.itemPressed = false;
   }
   return input;
 }
@@ -2425,6 +2651,7 @@ function moveCentered(match, e, dt, opts = {}) {
 }
 
 function loseLife(match, p) {
+  if (p.eliminated) return;
   emit(match, 'death', center(p).x, p.y, '', '#ff8a80', { player: p.index });
   // Death (pit / lava / lethal hit) drops exactly 1 Sprite, which arcs
   // to a safe surface like every other drop.
@@ -2433,15 +2660,48 @@ function loseLife(match, p) {
   if (Number.isFinite(p.lives)) {
     p.lives -= 1;
     if (p.lives <= 0) {
+      // V11 elimination: out of lives = spectator for the rest of the
+      // round (no respawn; collisions, collects and hits skip them).
+      // The round ends when only one player remains alive - in 2P
+      // that is the other player, exactly as before (same position,
+      // same events; the eliminated flag/event only add information).
+      p.eliminated = true;
       emit(match, 'hurt', center(p).x, 560, 'KEINE LEBEN MEHR!', '#ff8a80');
-      endRound(match, match.players[1 - p.index]);
+      const alive = alivePlayers(match);
+      if (match.players.length > 2) {
+        emit(match, 'eliminated', center(p).x, p.y - 40, 'AUSGESCHIEDEN!', '#ff8a80',
+          { player: p.index, alive: alive.map(pl => pl.index) });
+      }
+      if (alive.length === 1) { endRound(match, alive[0]); return; }
+      if (alive.length === 0) {
+        // Defensive only (sequential processing ends the round at one
+        // survivor first): lowest index wins the tie.
+        endRound(match, match.players[0]);
+        return;
+      }
+      // Spectator parking: stand at the own spawn, small and idle, so
+      // the shell can grey/hide them there while the round continues.
+      // (Only here: a round-ending elimination keeps the death state,
+      // exactly like 2P before.)
+      p.vx = 0; p.vy = 0; p.groundPounding = false; p.poundHover = 0;
+      p.ability = null; p.ammo = 0; p.ammoType = null;
+      p.shieldTimer = 0; p.smokeTimer = 0; p.slowTimer = 0; p.pushTimer = 0;
+      p.size = 'small'; p.prevSize = null; p.formTimer = 0;
+      p.consumeTimer = 0; p.consumeKind = null; p.storedItem = null;
+      p.stun = 0; p.invulnTimer = 0; p.invincibleTimer = 0; p.grounded = true;
+      p.spawnProtectTimer = 0; p.spawnProtectBlink = false;
+      syncForm(match, p);
+      p.x = match.spawns?.[p.index] ?? match.course.spawns[p.index];
+      p.y = terrainHeightAt(match.course, p.x + 22) - p.h;
       return;
     }
   }
-  const spawnX = match.course.spawns[p.index];
+  const spawnX = match.spawns?.[p.index] ?? match.course.spawns[p.index];
   p.x = spawnX;
   p.y = terrainHeightAt(match.course, spawnX + 22) - p.h - 150;
-  p.vx = 0; p.vy = 0; p.invulnTimer = 2; p.groundPounding = false; p.poundHover = 0;
+  p.vx = 0; p.vy = 0; p.invulnTimer = 0; p.groundPounding = false; p.poundHover = 0;
+  // V11: spawn protection instead of the old 2s invulnTimer.
+  p.spawnProtectTimer = SPAWN_PROTECTION_SEC; p.spawnProtectBlink = true;
   p.size = 'small'; p.ability = null; p.prevSize = null; p.formTimer = 0;
   p.ammo = 0; p.ammoType = null; p.shieldTimer = 0; p.smokeTimer = 0; p.slowTimer = 0;
   p.pushTimer = 0; p.consumeTimer = 0; p.consumeKind = null;
@@ -2591,6 +2851,7 @@ function stepPlayer(match, p, input, dt) {
   p.stun = Math.max(0, p.stun - dt);
   p.invincibleTimer = Math.max(0, p.invincibleTimer - dt);
   p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+  tickSpawnProtection(match, p, dt);
   p.actionCooldown = Math.max(0, p.actionCooldown - dt);
   p.landTimer = Math.max(0, p.landTimer - dt);
   p.jumpTimer = Math.max(0, p.jumpTimer - dt);
@@ -2687,6 +2948,7 @@ function stepPlayer(match, p, input, dt) {
   if (!stunned && (input.poundPressed || (input.pound && !p.prevPound)) &&
       !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding &&
       p.poundCooldown <= 0) {
+    endSpawnProtection(match, p, 'attack'); // pound start = attack
     p.poundHover = PHYS.groundPoundHover;
     p.vx = 0; p.vy = 0; p.squash = -0.2;
     startFlip(p, p.facing, PHYS.groundPoundHover + 0.06);
@@ -2761,6 +3023,7 @@ function stepPlayer(match, p, input, dt) {
   }
 
   if (!stunned && input.itemPressed && p.storedItem) {
+    endSpawnProtection(match, p, 'attack'); // using an item = attack
     const type = p.storedItem;
     p.storedItem = null;
     p.consumeTimer = 0.45;
@@ -2773,24 +3036,28 @@ function stepPlayer(match, p, input, dt) {
   // window incoming projectiles, grenade impact and stomp attempts
   // are negated (shieldedByPush checks at those call sites).
   if (!stunned && input.pushPressed && p.pushCooldown <= 0) {
+    endSpawnProtection(match, p, 'attack'); // push = attack
     p.pushTimer = 0.28;
     p.pushCooldown = 1.1;
     emit(match, 'push', center(p).x + p.facing * 30, center(p).y, '', '#ffffff', { player: p.index });
     characterParticles(match, p, center(p).x + p.facing * 24, center(p).y, p.facing, 2);
   }
   if (p.pushTimer > 0) {
-    const opponent = match.players[1 - p.index];
-    const odx = wrappedDx(match, center(opponent).x, center(p).x);
-    if (Math.sign(odx) === p.facing && Math.abs(odx) < 85 &&
-        Math.abs(center(opponent).y - center(p).y) < 70) {
-      opponent.climbing = null;
-      if (!opponent.pushHitAt || match.elapsed - opponent.pushHitAt > 0.5) {
-        opponent.pushHitAt = match.elapsed;
-        emit(match, 'pushHit', center(opponent).x, opponent.y, '', '#ffffff', { player: p.index });
+    // V11: every living opponent in front is shoved (2P: the one).
+    for (const opponent of match.players) {
+      if (opponent === p || opponent.eliminated) continue;
+      const odx = wrappedDx(match, center(opponent).x, center(p).x);
+      if (Math.sign(odx) === p.facing && Math.abs(odx) < 85 &&
+          Math.abs(center(opponent).y - center(p).y) < 70) {
+        opponent.climbing = null;
+        if (!opponent.pushHitAt || match.elapsed - opponent.pushHitAt > 0.5) {
+          opponent.pushHitAt = match.elapsed;
+          emit(match, 'pushHit', center(opponent).x, opponent.y, '', '#ffffff', { player: p.index });
+        }
+        opponent.vx = p.facing * 540;
+        opponent.vy = Math.min(opponent.vy, -170);
+        opponent.grounded = false;
       }
-      opponent.vx = p.facing * 540;
-      opponent.vy = Math.min(opponent.vy, -170);
-      opponent.grounded = false;
     }
     for (const e of match.enemies) {
       if (e.state === 'dead' || e.type === 'plant' || e.type === 'lavaBubble') continue;
@@ -2808,6 +3075,7 @@ function stepPlayer(match, p, input, dt) {
     const c = center(p);
     if (p.ability === 'grenade' &&
         match.grenades.filter(g => g.owner === p.index).length < 2) {
+      endSpawnProtection(match, p, 'attack'); // throwing = attack
       p.actionCooldown = 0.55;
       match.grenades.push({
         x: c.x + p.facing * 34, y: c.y - 14, w: 28, h: 28,
@@ -2818,6 +3086,7 @@ function stepPlayer(match, p, input, dt) {
       p.animItemTimer = 0.24;
       emit(match, 'grenade', c.x, c.y, '', '#ffffff', { player: p.index });
     } else if (p.ability === 'shuriken' && p.ammo > 0) {
+      endSpawnProtection(match, p, 'attack'); // throwing = attack
       p.actionCooldown = 0.32;
       p.ammo -= 1;
       match.projectiles.push({
@@ -2830,6 +3099,7 @@ function stepPlayer(match, p, input, dt) {
       if (p.ammo <= 0) { p.ability = null; p.ammoType = null; syncForm(match, p, true); }
     } else if (p.ability === 'frost' &&
         match.projectiles.filter(pr => pr.owner === p.index && pr.type === 'frost').length < 2) {
+      endSpawnProtection(match, p, 'attack'); // throwing = attack
       p.actionCooldown = 0.8;
       match.projectiles.push({
         type: 'frost', x: c.x + p.facing * 32, y: c.y - 12, w: 30, h: 30,
@@ -3070,15 +3340,19 @@ function stepPlayer(match, p, input, dt) {
       sparks(match, center(p).x, p.y + p.h - 8, '#ffd83d', 12);
       dustPuff(match, center(p).x, p.y + p.h - 2, 0, 8);
       emit(match, 'groundPound', center(p).x, p.y + p.h);
-      const opponent = match.players[1 - p.index];
-      const oc = center(opponent);
-      if (opponent.grounded && opponent.invulnTimer <= 0 &&
-          Math.abs(wrappedDx(match, oc.x, center(p).x)) <= 150 &&
-          Math.abs(oc.y - center(p).y) < 90) {
-        const status = hitPlayer(match, opponent, 'SHOCKWAVE!');
-        if (status === 'hit' || status === 'absorbed') {
-          opponent.stun = Math.max(opponent.stun, 0.8);
-          opponent.vy = -330; opponent.grounded = false;
+      // V11: shockwave hits every living opponent in radius (2P: the one).
+      for (const opponent of match.players) {
+        if (opponent === p || opponent.eliminated) continue;
+        if (match.state !== 'playing') break;
+        const oc = center(opponent);
+        if (opponent.grounded && !isDamageImmune(opponent) &&
+            Math.abs(wrappedDx(match, oc.x, center(p).x)) <= 150 &&
+            Math.abs(oc.y - center(p).y) < 90) {
+          const status = hitPlayer(match, opponent, 'SHOCKWAVE!');
+          if (status === 'hit' || status === 'absorbed') {
+            opponent.stun = Math.max(opponent.stun, 0.8);
+            opponent.vy = -330; opponent.grounded = false;
+          }
         }
       }
     }
@@ -3221,7 +3495,11 @@ function updateAnimation(p, dt, match = null) {
   p.anim.spriteFrame = def.frames[p.anim.frame];
 }
 
+// Pairwise player interaction (stomp / ground pound / contact / core),
+// called for every living pair in index order: (0,1), (0,2), (0,3),
+// (1,2), (1,3), (2,3). 2P is the single pair (0,1), as before.
 function handlePlayerCollision(match, a, b) {
+  if (a.eliminated || b.eliminated) return;
   const ac = center(a), bc = center(b);
   const dx = wrappedDx(match, ac.x, bc.x);
   const dy = ac.y - bc.y;
@@ -3234,6 +3512,9 @@ function handlePlayerCollision(match, a, b) {
   if (aHead || bHead) {
     const attacker = aHead ? a : b;
     const victim = aHead ? b : a;
+    // Stomping a player is an attack: the attacker's own spawn
+    // protection ends, even if the victim negates the hit.
+    endSpawnProtection(match, attacker, 'attack');
     if (shieldedByPush(victim)) {
       // Push window negates the stomp attempt: attacker bounces off.
       attacker.vy = -680;
@@ -3243,7 +3524,7 @@ function handlePlayerCollision(match, a, b) {
       emit(match, 'push', center(victim).x, victim.y);
       return;
     }
-    if (victim.invulnTimer <= 0) {
+    if (!isDamageImmune(victim)) {
       const status = hitPlayer(match, victim,
         attacker.groundPounding ? 'GROUND POUND!' : 'STOMP!');
       if (status === 'hit' || status === 'absorbed') {
@@ -3262,13 +3543,21 @@ function handlePlayerCollision(match, a, b) {
   }
   // Contact rule: no head hit -> both lose 1 Sprite (invincibility
   // turns it one-sided). Layers absorb damage, never the Sprite loss.
-  if (match.contactCooldown > 0) return;
+  // V11: the cooldown is per pair, so one brawl pair cannot block the
+  // others; match.contactCooldown mirrors it for compatibility and is
+  // the gate in 2P (single pair, unchanged behaviour).
+  const pairKey = `${a.index}-${b.index}`;
+  const pairCooldown = match.players.length === 2
+    ? match.contactCooldown : (match.contactCooldowns?.[pairKey] || 0);
+  if (pairCooldown > 0) return;
   match.contactCooldown = 1.15;
+  if (!match.contactCooldowns) match.contactCooldowns = {};
+  match.contactCooldowns[pairKey] = 1.15;
   const direction = dx === 0 ? 1 : Math.sign(dx);
   const aPowered = a.invincibleTimer > 0;
   const bPowered = b.invincibleTimer > 0;
   if (aPowered && !bPowered) {
-    if (b.invulnTimer <= 0) {
+    if (!isDamageImmune(b)) {
       const status = itemHit(match, b, 'KOSMISCHER KERN!');
       if (status === 'hit' || status === 'absorbed' || status === 'life') {
         b.stun = Math.max(b.stun, 0.8);
@@ -3276,16 +3565,17 @@ function handlePlayerCollision(match, a, b) {
       }
     }
   } else if (bPowered && !aPowered) {
-    if (a.invulnTimer <= 0) {
+    if (!isDamageImmune(a)) {
       const status = itemHit(match, a, 'KOSMISCHER KERN!');
       if (status === 'hit' || status === 'absorbed' || status === 'life') {
         a.stun = Math.max(a.stun, 0.8);
         emit(match, 'coreHit', ac.x, ac.y, '', '#c39bff', { player: b.index });
       }
     }
-  } else if (a.invulnTimer <= 0 && b.invulnTimer <= 0) {
+  } else if (!isDamageImmune(a) && !isDamageImmune(b)) {
     hitPlayer(match, a);
-    hitPlayer(match, b);
+    // A round-ending elimination stops further hits this tick.
+    if (match.state === 'playing') hitPlayer(match, b);
   }
   a.vx = direction * 330; b.vx = -direction * 330;
   a.vy = Math.min(a.vy, -240); b.vy = Math.min(b.vy, -240);
@@ -3294,6 +3584,7 @@ function handlePlayerCollision(match, a, b) {
 }
 
 function collectChecks(match, p) {
+  if (p.eliminated) return; // spectators collect nothing
   const c = center(p);
   if (match.star.active && Math.hypot(wrappedDx(match, match.star.x, c.x), match.star.y - c.y) <= 60) {
     match.star.active = false;
@@ -3415,11 +3706,13 @@ function updateEnemies(match, dt) {
       const ec = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
       let nearest = null, nearestD = Infinity;
       for (const p of match.players) {
+        if (p.eliminated) continue;
         const c = center(p);
         const d = Math.hypot(wrappedDx(match, c.x, ec.x), c.y - ec.y);
         if (d < nearestD) { nearestD = d; nearest = p; }
       }
       const looker = match.players.find(p => {
+        if (p.eliminated) return false;
         const c = center(p);
         const dx = wrappedDx(match, ec.x, c.x);
         return Math.sign(dx) === p.facing && Math.abs(dx) < 560 && Math.abs(ec.y - c.y) < 170;
@@ -3447,7 +3740,7 @@ function updateEnemies(match, dt) {
       // Portal-Wesen cycle via phase: hidden -> rise -> out -> sink.
       // Rising waits while a player stands right at the portal (<76px).
       const pipeTop = e.spawnY + e.h;
-      const playerNear = match.players.some(pl =>
+      const playerNear = match.players.some(pl => !pl.eliminated &&
         Math.abs(wrappedDx(match, center(pl).x, e.spawnX + e.w / 2)) < 76 &&
         Math.abs((pl.y + pl.h) - pipeTop) < 120);
       if (playerNear && e.phase > 0.24 && e.phase < 0.45) {
@@ -3461,7 +3754,8 @@ function updateEnemies(match, dt) {
         : 0;
       e.y = e.spawnY + (1 - e.exposed) * (e.h - 2);
       e.vx = 0; e.vy = 0; e.grounded = true;
-      const nearest = match.players.reduce((a, b) =>
+      const living = alivePlayers(match);
+      const nearest = (living.length ? living : match.players).reduce((a, b) =>
         Math.abs(wrappedDx(match, center(a).x, e.spawnX)) < Math.abs(wrappedDx(match, center(b).x, e.spawnX)) ? a : b);
       e.dir = wrappedDx(match, center(nearest).x, e.spawnX + e.w / 2) >= 0 ? 1 : -1;
       // Snap phase: fully out + player near (<150px) -> short lunge.
@@ -3474,11 +3768,12 @@ function updateEnemies(match, dt) {
         e.x = wrapX(match, e.spawnX + lunge);
         if (!e.biteHitDone && progress > 0.3 && match.state === 'playing') {
           for (const pl of match.players) {
+            if (pl.eliminated) continue;
             const dx = wrappedDx(match, center(pl).x, e.x + e.w / 2);
             const dy = center(pl).y - (e.y + e.h / 2);
             // Horizontal lunge: a player bouncing off the mouth from
             // above (pound/stomp) is not in bite range.
-            if (Math.abs(dx) < 72 && dy > -18 && dy < 78 && pl.invulnTimer <= 0) {
+            if (Math.abs(dx) < 72 && dy > -18 && dy < 78 && !isDamageImmune(pl)) {
               const result = damagePlayer(match, pl, 'PORTAL-WESEN!');
               if (result) {
                 e.biteHitDone = true;
@@ -3545,9 +3840,10 @@ function updateEnemies(match, dt) {
     if (e.type === 'plant' && e.exposed <= 0.35) continue;
     if (e.type === 'lavaBubble' && e.y >= e.spawnY - 4) continue; // submerged
 
-    // --- player contact ---
+    // --- player contact (every living player; shell/Panzer included) ---
     for (const p of match.players) {
       if (e.state === 'dead') break;
+      if (p.eliminated) continue;
       const c = center(p);
       const dx = wrappedDx(match, c.x, e.x + e.w / 2);
       const dy = c.y - (e.y + e.h / 2);
@@ -3567,11 +3863,13 @@ function updateEnemies(match, dt) {
       if (e.frozenTimer > 0) {
         // Frozen solid: harmless, head hit shatters/kills as usual.
         if (headHit && (e.type === 'walker' || e.type === 'flyer' || e.type === 'plant')) {
+          endSpawnProtection(match, p, 'attack'); // stomping an enemy
           killEnemy(match, e, p);
           p.vy = p.groundPounding ? p.vy : -760;
           p.grounded = false;
           emit(match, 'stomp', e.x, e.y);
         } else if (headHit && e.type === 'turtle') {
+          endSpawnProtection(match, p, 'attack'); // stomping an enemy
           e.state = 'shell'; e.shellTimer = 7; e.vx = 0; e.frozenTimer = 0;
           p.vy = p.groundPounding ? p.vy : -760;
           p.grounded = false;
@@ -3580,6 +3878,7 @@ function updateEnemies(match, dt) {
         continue;
       }
       if (e.state === 'shell') {
+        endSpawnProtection(match, p, 'attack'); // kicking the shell
         e.state = 'shellSlide';
         e.dir = dx >= 0 ? -1 : 1; // away from the kicking player
         e.x = wrapX(match, e.x + e.dir * 30);
@@ -3588,18 +3887,21 @@ function updateEnemies(match, dt) {
         continue;
       }
       if (e.state === 'shellSlide' && headHit) {
+        endSpawnProtection(match, p, 'attack'); // stomping the shell
         e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
         p.vy = p.groundPounding ? p.vy : -760; p.grounded = false;
         emit(match, 'stomp', e.x, e.y);
         continue;
       }
       if (headHit && (e.type === 'walker' || e.type === 'flyer')) {
+        endSpawnProtection(match, p, 'attack'); // stomping an enemy
         killEnemy(match, e, p);
         p.vy = p.groundPounding ? p.vy : -760;
         p.grounded = false;
         match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
         emit(match, 'stomp', e.x, e.y);
       } else if (headHit && e.type === 'turtle') {
+        endSpawnProtection(match, p, 'attack'); // stomping an enemy
         e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
         emit(match, 'stomp', e.x + 21, e.y - 16, 'PANZER!', '#8dff6b');
         p.vy = p.groundPounding ? p.vy : -760;
@@ -3607,6 +3909,7 @@ function updateEnemies(match, dt) {
         match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
         emit(match, 'stomp', e.x, e.y);
       } else if (headHit && (e.type === 'spiky' || e.type === 'plant') && p.groundPounding) {
+        endSpawnProtection(match, p, 'attack'); // pounding an enemy
         // Ground pound on spiky / Portal-Wesen mouth: bounce off.
         p.groundPounding = false;
         p.vy = -820; p.grounded = false;
@@ -3619,7 +3922,7 @@ function updateEnemies(match, dt) {
       } else if (powered) {
         // Kosmischer Kern passes through ghost and lava bubble.
         continue;
-      } else if (p.invulnTimer <= 0) {
+      } else if (!isDamageImmune(p)) {
         // Side/below contact, spiky/plant/ghost/lava head hits: hurt.
         const reason = e.state === 'shellSlide' ? 'PANZER!'
           : e.type === 'spiky' ? 'STACHELN!'
@@ -3662,6 +3965,8 @@ function explodeGrenade(match, g) {
   const doubleHit = [];
   if (match.state !== 'playing') { emit(match, 'explosion', g.x, g.y, '', '#ffb74d', { player: g.owner, doubleHit }); return; }
   for (const p of match.players) {
+    if (p.eliminated) continue;
+    if (match.state !== 'playing') break; // round decided mid-blast
     const c = center(p);
     const dx = wrappedDx(match, c.x, g.x);
     const dy = c.y - g.y;
@@ -3670,6 +3975,8 @@ function explodeGrenade(match, g) {
     const falloff = 1 - d / 160;
     const dir = dx === 0 ? (p.facing || 1) : Math.sign(dx);
     const impactVictim = g.impactVictims.includes(p.index);
+    // Spawn protection negates even the impact+explosion double hit.
+    if (p.spawnProtectTimer > 0) continue;
     if (p.invulnTimer > 0 && !impactVictim) continue;
     const status = itemHit(match, p, 'EXPLOSION!');
     if (impactVictim && (status === 'hit' || status === 'absorbed' || status === 'life')) doubleHit.push(p.index);
@@ -3756,6 +4063,7 @@ function updateEntities(match, dt) {
     // Magnet: items within 140px accelerate toward the nearest player.
     let magnet = null, magnetD = 140;
     for (const p of match.players) {
+      if (p.eliminated) continue;
       const c = center(p);
       const d = Math.hypot(wrappedDx(match, c.x, power.x), c.y - power.y);
       if (d < magnetD) { magnetD = d; magnet = p; }
@@ -3804,6 +4112,7 @@ function updateEntities(match, dt) {
       // Direct impact on a player: damage + 1 Sprite, NO explosion,
       // only 0.35s invulnerability so the fuse explosion can follow up.
       for (const p of match.players) {
+        if (p.eliminated) continue;
         if (p.index === g.owner && g.armTimer > 0) continue;
         if (!circleHitsBox(match, g.x, g.y, 15, p)) continue;
         if (shieldedByPush(p)) {
@@ -3812,7 +4121,7 @@ function updateEntities(match, dt) {
           emit(match, 'push', g.x, g.y);
           break;
         }
-        if (p.invulnTimer > 0) continue;
+        if (isDamageImmune(p)) continue; // protected: grenade passes
         g.impactDone = true;
         g.impactVictims.push(p.index);
         const status = itemHit(match, p, 'GRANATE!', { invuln: 0.35, invulnExact: true });
@@ -3893,8 +4202,11 @@ function updateEntities(match, dt) {
       }
       return false;
     }
-    const victim = match.players[1 - pr.owner];
-    if (circleHitsBox(match, pr.x, pr.y, radius, victim)) {
+    // V11: any living non-owner can be hit (first in index order);
+    // an invulnerable player is passed through, as in 2P before.
+    for (const victim of match.players) {
+      if (victim.index === pr.owner || victim.eliminated) continue;
+      if (!circleHitsBox(match, pr.x, pr.y, radius, victim)) continue;
       if (shieldedByPush(victim)) {
         // Deflected back at the thrower.
         pr.owner = victim.index;
@@ -3904,7 +4216,7 @@ function updateEntities(match, dt) {
         emit(match, 'push', pr.x, pr.y);
         return true;
       }
-      if (victim.invulnTimer > 0) return true; // passes through
+      if (isDamageImmune(victim)) continue; // passes through
       const status = itemHit(match, victim,
         pr.type === 'frost' ? 'FROST!' : 'SHURIKEN!');
       if (status === 'life') {
@@ -3992,6 +4304,11 @@ function updateCameras(match, dt) {
 export function updateMatch(match, inputs, dt) {
   match.elapsed += dt;
   match.contactCooldown = Math.max(0, match.contactCooldown - dt);
+  if (match.contactCooldowns) {
+    for (const key of Object.keys(match.contactCooldowns)) {
+      match.contactCooldowns[key] = Math.max(0, match.contactCooldowns[key] - dt);
+    }
+  }
   match.shakeTimer = Math.max(0, match.shakeTimer - dt);
 
   if (match.state === 'countdown') {
@@ -4026,19 +4343,41 @@ export function updateMatch(match, inputs, dt) {
   }
   if (match.state !== 'playing') return;
 
-  // mode 'cpu': P2 is the bot (options.botLevel). mode 'bot': both
-  // sides are bots (options.botLevels [p1, p2], self-play/tests).
-  // mode 'local' / online: both inputs come from the shell.
-  const p1 = match.options.mode === 'bot'
-    ? botControl(match, match.players[0], dt) : inputs[0];
-  const p2 = match.options.mode === 'cpu' || match.options.mode === 'bot'
-    ? botControl(match, match.players[1], dt) : inputs[1];
-  stepPlayer(match, match.players[0], p1, dt);
-  if (match.state === 'playing') stepPlayer(match, match.players[1], p2, dt);
+  // V11: inputs is an array of length playerCount; missing entries
+  // (or a missing array) mean blankInput. CPU slots (isBotPlayer:
+  // explicit botLevels, else mode 'cpu' = P2 / 'bot' = all) ignore
+  // their shell input and run the bot brain; eliminated spectators
+  // produce no input and are not stepped. Inputs are generated for
+  // every slot in index order before anyone steps, then players step,
+  // collide pairwise and collect - all in index order, stopping as
+  // soon as the round ends. For 2P this is exactly the old sequence
+  // (same bot RNG order, same step/collision/collect order).
+  const shellInputs = Array.isArray(inputs) ? inputs : [];
+  const effectiveInputs = match.players.map((p, i) => {
+    if (p.eliminated) return blankInput();
+    return isBotPlayer(match, p) ? botControl(match, p, dt)
+      : (shellInputs[i] || blankInput());
+  });
+  for (let i = 0; i < match.players.length; i++) {
+    if (match.state !== 'playing') break;
+    const p = match.players[i];
+    if (p.eliminated) {
+      p.vx = 0; p.vy = 0; // parked spectator: idle, no run-in-place
+      updateAnimation(p, dt, match);
+      continue;
+    }
+    stepPlayer(match, p, effectiveInputs[i], dt);
+  }
   if (match.state === 'playing') {
-    handlePlayerCollision(match, match.players[0], match.players[1]);
-    collectChecks(match, match.players[0]);
-    if (match.state === 'playing') collectChecks(match, match.players[1]);
+    for (let i = 0; i < match.players.length && match.state === 'playing'; i++) {
+      for (let j = i + 1; j < match.players.length && match.state === 'playing'; j++) {
+        handlePlayerCollision(match, match.players[i], match.players[j]);
+      }
+    }
+    for (const p of match.players) {
+      if (match.state !== 'playing') break;
+      collectChecks(match, p);
+    }
   }
   updateEntities(match, dt);
   updateEnemies(match, dt);

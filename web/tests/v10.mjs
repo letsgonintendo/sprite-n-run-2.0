@@ -117,7 +117,7 @@ ok(main.includes("type: 'card'"), 'Card-Handshake fehlt');
 ok(main.includes('sanitizePublicCard(msg.card)'), 'Fremde Card nicht saniert');
 ok(main.includes('showOnlineLoading'), 'Online-Ladebanner fehlt');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-ok(html.includes('onlineLoading') && html.includes('V10'), 'Online-Banner/V10 im HTML fehlt');
+ok(html.includes('onlineLoading') && html.includes('V11'), 'Online-Banner/V10 im HTML fehlt');
 ok(!html.includes('V9.2'), 'Alte Version im HTML');
 
 console.log(`v10: ${checks} Checks OK`);

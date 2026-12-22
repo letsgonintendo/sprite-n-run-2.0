@@ -311,6 +311,11 @@ function snrPeerJsTransport(opts) {
       }
     });
 
+    peer.on('call', (call) => {
+      // Voice Chat (V11): eingehender Audio-Call an die Session melden.
+      if (!closed && typeof opts.onCall === 'function') opts.onCall(call);
+      else { try { call.close(); } catch { /* ignore */ } }
+    });
     peer.on('connection', (c) => {
       if (closed) return;
       if (conn && conn.open) { try { c.close(); } catch { /* zweiter Gast wird abgewiesen */ } return; }
@@ -351,6 +356,8 @@ function snrPeerJsTransport(opts) {
   });
 
   return {
+    peer: () => peer,
+    remotePeerId: () => conn?.peer || null,
     send(str) {
       if (closed || !conn || !conn.open) return false;
       try { conn.send(str); return true; } catch { return false; }
@@ -386,6 +393,7 @@ function snrPeerJsTransport(opts) {
 export function createOnlineSession(options = {}) {
   const onMessage = typeof options.onMessage === 'function' ? options.onMessage : () => {};
   const onStatus = typeof options.onStatus === 'function' ? options.onStatus : () => {};
+  const onCall = typeof options.onCall === 'function' ? options.onCall : null;
   const transportFactory = typeof options.transportFactory === 'function'
     ? options.transportFactory : snrPeerJsTransport;
   const rand = typeof options.rand === 'function' ? options.rand : Math.random;
@@ -567,6 +575,7 @@ export function createOnlineSession(options = {}) {
           settlePending(null, roomCode);
         },
         onOpen: () => { if (alive()) handleOpen(); },
+        onCall: (call) => { if (alive() && onCall) onCall(call); },
         onData: (raw) => { if (alive()) handleData(raw); },
         onClose: () => { if (alive()) handleDrop('network', 'Verbindung zum Mitspieler verloren.'); },
         onError: (err) => {
@@ -741,6 +750,8 @@ export function createOnlineSession(options = {}) {
     // Gemessene Roundtrip-Zeit in ms (geglättet) oder null, solange kein
     // Pong da ist. Halbiert ist grob die Einweg-Latenz.
     pingMs: () => rttMs,
+    peer: () => transport?.peer?.() || null,
+    remotePeerId: () => transport?.remotePeerId?.() || null,
 
     // Host: Offer-Code erzeugen und dem Gast schicken (Copy & Paste / QR).
     async createManualOffer() {

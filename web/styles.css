@@ -1794,3 +1794,15 @@ body.editor-open .frame { border: none; border-radius: 0; }
 .lobby-empty { color: #dbe7ff; font-weight: 800; text-align: center; padding: 14px; }
 .lobby-sub { color: #fff; margin: 6px 0 0; }
 .screen--lobby { overflow-y: auto; }
+
+/* V11 Slots + Zoom */
+.slot-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.slot-chip { font-weight: 900; }
+.slot-chip .slot-sub { display: block; font-size: 12px; opacity: .85; }
+
+/* Voice Chat (V11) */
+.voice-box { display: flex; flex-direction: column; gap: 8px; width: min(560px, 100%); }
+.voice-row { display: flex; flex-direction: column; gap: 4px; font-weight: 800; color: #dbe7ff; font-size: 13px; }
+.voice-level { height: 12px; border-radius: 6px; background: rgba(255,255,255,.15); overflow: hidden; }
+#voiceLevelBar { height: 100%; width: 0%; background: #ff7a1a; transition: width .08s linear; }
+.voice-speaking { color: #7dff8a !important; }

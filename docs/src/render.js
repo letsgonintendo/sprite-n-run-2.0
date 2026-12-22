@@ -1,4 +1,9 @@
-// Renderer V9 (Paket B): seamless parallax strips (see stripsFor),
+// Renderer V11 (Teil C): camera lives in the renderer now (see
+// computeCamera below): player locked to the viewport centre (hard lag
+// clamp, so falling can never leave the focus), manual lookLeft/
+// lookRight lookahead, user zoom 1.0-1.6 (default 1.25, HUD unzoomed),
+// 2P local split-screen, 3-4P shared camera with dynamic zoom-out.
+// Based on V9 (Paket B): seamless parallax strips (see stripsFor),
 // richer baked backgrounds, fragile destructible blocks with crack
 // stages. Based on V7: portals instead of pipes (portal pedestal solids with
 // animated energy swirl, portal creature instead of the plant), new item
@@ -27,8 +32,13 @@
 // Also renders a low-resolution copy into the backdrop canvas, which CSS
 // blurs behind the dashed frame.
 import { VIEW_W, VIEW_H, MINIMAP_H, TILE, PLAYER_NAMES, COLLECTIBLE_LABELS, CHARACTERS as CHAR_DEFS } from './config.js';
+import * as configModule from './config.js';
 import { PALETTES, CHARACTERS, FLAME, TILES, ENEMIES, ITEM_ICONS } from './pixelart.js';
 import { center, terrainHeightAt, wrappedDx, rouletteItemAt } from './game.js';
+// Namespace import so PLAYER_COLORS / PLAYER_LABELS are picked up
+// defensively if/when game.js exports them (V11 4P), without a hard
+// dependency on them existing yet.
+import * as gameModule from './game.js';
 
 const clampR = (v, min, max) => Math.max(min, Math.min(max, v));
 const TAU = Math.PI * 2;
@@ -39,6 +49,384 @@ const hash01 = (i, seed = 0) => {
   return (h >>> 0) / 4294967296;
 };
 const mod = (a, n) => ((a % n) + n) % n;
+
+// --- V11 camera (pure logic, unit-tested in tests/v11-camera.mjs) ------
+// Decision 3-4P: ONE shared camera for the whole screen instead of a
+// 3/4-way split. Split viewports would shrink each view to a quarter
+// (unreadable on a phone, and 4x the draw cost); a shared camera draws
+// the world once and zooms out dynamically (down to SHARED_ZOOM_MIN)
+// so every living player stays in frame. Centre = centroid
+// (Schwerpunkt) of the living players; the fit zoom is computed from
+// the farthest player edge relative to that centroid, so centroid
+// centring and "everyone visible" hold at the same time. If even
+// 0.55x cannot fit everyone (players at opposite ends of a wrap map),
+// the zoom stays capped at 0.55x and edge indicators + minimap point
+// to the off-screen players.
+//
+// Centre rule (1P / 2P split): the camera centre target IS the player
+// centre (no positional deadzone, no auto lookahead from facing/vx).
+// Smoothing is a fast exponential approach (kY=38/s, kX=26/s) plus a
+// hard lag clamp (34px vertical, 56px horizontal): however fast the
+// player falls (maxFall 985, ground pound 1210 px/s), the rendered
+// player centre can never be more than 34 world px from the viewport
+// centre, so falling out of the focus is impossible by construction.
+// The only exception is the map boundary: the camera centre is
+// clamped to the course's vertical extent [top, bottom] (the view may
+// overshoot it - necessary at zoom > 1, otherwise a player standing
+// on the ground could not be centred at all; the overshoot below the
+// course is filled as dark earth in drawViewport). Horizontally the
+// course wraps, so there is no boundary, only wrap-aware deltas.
+//
+// Manual lookahead, 4 directions (V11 Teil F; lookLeft/lookRight/
+// lookUp/lookDown booleans or numeric lookX/lookY in -1..1 from
+// controls.js, consumed here; lookY +1 = down, -1 = up, world
+// coordinates): while held, the camera centre shifts by up to
+// LOOK_OFFSET px in that direction, blended smoothly in and out
+// (stepLookOffset, same rate both axes). Dominant axis: if both axes
+// arrive together (controls should already filter this), only the
+// stronger one applies, the other is forced to 0 (tie -> horizontal,
+// the legacy axis). Offset limits so the character can NEVER leave
+// the gameplay area: the applied offset is capped at LOOK_SAFE_FRAC
+// (34%) of the visible world width/height, so the player centre
+// always stays inside the middle 68% of the frame (>= 16% of the
+// view to every edge) at any zoom / viewport shape, and a final
+// safety clamp after smoothing enforces the same bound even while
+// the camera is still lagging behind a moving player. (The vertical
+// map boundary still wins over lookDown at the course bottom.)
+//
+// Shared 3-4P camera decision: look is NOT ignored, but only the
+// first living player's look (P1 in practice; one camera cannot
+// follow four look directions without fighting) and only moderatly:
+// capped at SHARED_LOOK_MAX px and further clamped to the slack that
+// keeps EVERY living player at least SHARED_LOOK_MARGIN_PX screen px
+// inside the frame. Spread-out groups therefore get little or no
+// look shift instead of losing a player off-screen; clustered
+// groups get a gentle peek. A final all-visible clamp after
+// smoothing enforces the margin whenever the fit makes it possible.
+export const ZOOM_MIN = 1.0;
+export const ZOOM_MAX = 1.6;
+export const ZOOM_DEFAULT = 1.25;
+export const SHARED_ZOOM_MIN = 0.55;
+export const LOOK_OFFSET = 260;
+export const LOOK_OFFSET_Y = LOOK_OFFSET;
+export const LOOK_SAFE_FRAC = 0.34;
+export const SHARED_LOOK_MAX = 120;
+export const SHARED_LOOK_MARGIN_PX = 32;
+export const FALLBACK_PLAYER_COLORS = ['#3ec6ff', '#ff6b7a', '#ffd83d', '#b388ff'];
+export const FALLBACK_PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
+
+export function clampZoom(z, fallback = ZOOM_DEFAULT) {
+  const v = Number(z);
+  return Number.isFinite(v) ? clampR(v, ZOOM_MIN, ZOOM_MAX) : fallback;
+}
+
+// Player colour/label: match options first, then PLAYER_COLORS /
+// PLAYER_LABELS from game.js or config.js if they exist, then the
+// local fallback palette (P1/P2 match the pre-V11 minimap colours).
+export function playerColor(index, match = null) {
+  const i = Math.max(0, Math.floor(index) || 0);
+  const c = (match && match.players && match.players[i] && match.players[i].color) ||
+    (match && match.options && match.options.playerColors && match.options.playerColors[i]) ||
+    (match && match.playerColors && match.playerColors[i]) ||
+    (gameModule.PLAYER_COLORS && gameModule.PLAYER_COLORS[i]) ||
+    (configModule.PLAYER_COLORS && configModule.PLAYER_COLORS[i]) ||
+    FALLBACK_PLAYER_COLORS[i % FALLBACK_PLAYER_COLORS.length];
+  return (typeof c === 'string' && c) ? c : FALLBACK_PLAYER_COLORS[i % FALLBACK_PLAYER_COLORS.length];
+}
+export function playerLabel(index, match = null) {
+  const i = Math.max(0, Math.floor(index) || 0);
+  const l = (match && match.players && match.players[i] && match.players[i].label) ||
+    (match && match.options && match.options.playerLabels && match.options.playerLabels[i]) ||
+    (match && match.playerLabels && match.playerLabels[i]) ||
+    (gameModule.PLAYER_LABELS && gameModule.PLAYER_LABELS[i]) ||
+    (configModule.PLAYER_LABELS && configModule.PLAYER_LABELS[i]) ||
+    FALLBACK_PLAYER_LABELS[i % FALLBACK_PLAYER_LABELS.length];
+  return (typeof l === 'string' && l) ? l : FALLBACK_PLAYER_LABELS[i % FALLBACK_PLAYER_LABELS.length];
+}
+
+// Eliminated players (explicit flags from the 4P simulation, or lives
+// exhausted) drop out of the shared-camera centroid and are greyed in
+// HUD/minimap. Defensive: unknown shapes count as alive.
+export function isPlayerAlive(p) {
+  if (!p) return false;
+  if (p.alive === false || p.eliminated || p.out || p.dead) return false;
+  if (p.state === 'dead' || p.state === 'eliminated' || p.state === 'out') return false;
+  if (Number.isFinite(p.lives) && p.lives <= 0) return false;
+  return true;
+}
+export function playerScore(p) {
+  if (!p) return 0;
+  const v = p.score != null ? p.score : (p.sprites != null ? p.sprites : p.stars);
+  return Number.isFinite(v) ? v : 0;
+}
+
+const playerCenterOf = p => ({
+  x: Number.isFinite(p.cx) ? p.cx : (Number.isFinite(p.centerX) ? p.centerX : (p.x || 0) + (p.w || 44) / 2),
+  y: Number.isFinite(p.cy) ? p.cy : (Number.isFinite(p.centerY) ? p.centerY : (p.y || 0) + (p.h || 56) / 2)
+});
+const wrapDelta = (dx, width) => {
+  if (!width) return dx;
+  dx = mod(dx, width);
+  return dx > width / 2 ? dx - width : dx;
+};
+// Dominant axis: larger magnitude wins, the other axis is forced to
+// 0 (tie -> horizontal). Inputs are clamped to -1..1 first.
+export function dominantLookVector(x, y) {
+  const lx = Number.isFinite(x) ? clampR(x, -1, 1) : 0;
+  const ly = Number.isFinite(y) ? clampR(y, -1, 1) : 0;
+  return Math.abs(lx) >= Math.abs(ly) ? { x: lx, y: 0 } : { x: 0, y: ly };
+}
+// look input -> {x, y} in -1..1 (y +1 = down). Backward compatible:
+// a bare number is the legacy horizontal direction; objects may use
+// lookLeft/lookRight/lookUp/lookDown booleans (controls.js), the
+// left/right/up/down aliases, numeric lookX/lookY, or the legacy
+// numeric lookDir/dir (horizontal). Top-level opts.lookX/lookY
+// override the matching axis of opts.look. Dominance is applied.
+function lookVector(look, opts = {}) {
+  let x = 0, y = 0;
+  if (typeof look === 'number') {
+    x = Number.isFinite(look) ? look : 0;
+  } else if (look && typeof look === 'object') {
+    if (Number.isFinite(look.lookX)) x = look.lookX;
+    else if (Number.isFinite(look.lookDirX)) x = look.lookDirX;
+    else if (Number.isFinite(look.lookDir)) x = look.lookDir;
+    else if (Number.isFinite(look.dir)) x = look.dir;
+    else x = ((look.lookRight || look.right) ? 1 : 0) - ((look.lookLeft || look.left) ? 1 : 0);
+    if (Number.isFinite(look.lookY)) y = look.lookY;
+    else if (Number.isFinite(look.lookDirY)) y = look.lookDirY;
+    else y = ((look.lookDown || look.down) ? 1 : 0) - ((look.lookUp || look.up) ? 1 : 0);
+  }
+  if (Number.isFinite(opts.lookX)) x = opts.lookX;
+  if (Number.isFinite(opts.lookY)) y = opts.lookY;
+  return dominantLookVector(x, y);
+}
+// Smooth lookahead blend: exponential approach to dir*maxOffset
+// (k=6.5/s, ~95% in 0.45s), same rate in and out, both axes.
+export function stepLookOffset(current, dir, dt, maxOffset = LOOK_OFFSET) {
+  const max = Number.isFinite(maxOffset) && maxOffset > 0 ? maxOffset : LOOK_OFFSET;
+  const target = clampR(Number(dir) || 0, -1, 1) * max;
+  const cur = Number.isFinite(current) ? current : 0;
+  if (!(dt > 0)) return cur;
+  const next = cur + (target - cur) * (1 - Math.exp(-6.5 * Math.min(dt, 0.05)));
+  return Math.abs(target - next) < 0.5 ? target : next;
+}
+// Spawn protection (defensive; fields may not exist yet): active
+// while p.spawnProtectTimer > 0 or p.spawnProtectBlink is truthy
+// (boolean, or a positive number). blinkOn is the ~8Hz blink phase
+// (never fully invisible: the sprite only dips to alpha 0.5, and a
+// shield ring is drawn around it in drawPlayer).
+export function spawnProtectionState(p, t = 0) {
+  if (!p) return { active: false, blinkOn: false, alpha: 1 };
+  const timer = Number.isFinite(p.spawnProtectTimer) ? p.spawnProtectTimer
+    : (Number.isFinite(p.spawnProtectionTimer) ? p.spawnProtectionTimer : 0);
+  const blink = p.spawnProtectBlink != null ? p.spawnProtectBlink : p.spawnProtectionBlink;
+  const active = timer > 0 || blink === true || (Number.isFinite(blink) && blink > 0);
+  if (!active) return { active: false, blinkOn: false, alpha: 1 };
+  const phase = Number.isFinite(blink) && blink > 0 && timer <= 0 ? blink : (Number.isFinite(t) ? t : 0);
+  const blinkOn = Math.floor(phase * 8) % 2 === 0;
+  return { active: true, blinkOn, alpha: blinkOn ? 0.5 : 1 };
+}
+
+// Pure camera computation. players = focus set (1 player for
+// single/split viewports, all players for the shared camera; shared
+// defaults to players.length > 1). view = {w, h, baseScale} in
+// renderer px (baseScale defaults to h/720, split-screen passes its
+// 0.72 factor). zoom = user zoom (clamped 1.0-1.6; the shared camera
+// may fit below it down to 0.55). look = 4-direction look input
+// (booleans or lookX/lookY -1..1, dominant axis wins; top-level
+// lookX/lookY also accepted); lookOffsetPx / lookOffsetYPx override
+// with pre-blended offsets (dominance applied to those too).
+// bounds = {width (wrap), top, bottom} or {width, heightPx}.
+// prev + dt enable smoothing (prev = previous computeCamera result);
+// without prev the camera snaps to the target. Returns top-left
+// {x, y} plus centre, effective zoom/scale, visible world size and
+// the look state (lookOffset/appliedLook = legacy horizontal,
+// lookOffsetX/Y + appliedLookX/Y + dominant lookX/lookY).
+export function computeCamera(opts = {}) {
+  const view = opts.view || {};
+  const vw = Math.max(1, view.w || view.width || VIEW_W);
+  const vh = Math.max(1, view.h || view.height || VIEW_H);
+  const baseScale = view.baseScale > 0 ? view.baseScale : vh / VIEW_H;
+  const all = (opts.players || []).filter(Boolean);
+  const focus = (opts.focus != null && all[opts.focus]) ? [all[opts.focus]] : all;
+  const alive = focus.filter(isPlayerAlive);
+  const targets = alive.length ? alive : focus;
+  const shared = opts.shared != null ? !!opts.shared : targets.length > 1;
+  const userZoom = clampZoom(opts.zoom);
+  const bounds = opts.bounds || {};
+  const width = bounds.width > 0 ? bounds.width : 0;
+  const bottom = Number.isFinite(bounds.bottom) ? bounds.bottom
+    : (Number.isFinite(bounds.heightPx) ? VIEW_H : Infinity);
+  const top = Number.isFinite(bounds.top) ? bounds.top
+    : (Number.isFinite(bounds.heightPx) ? VIEW_H - bounds.heightPx : -Infinity);
+
+  const prev = (opts.prev && Number.isFinite(opts.prev.centerX) && Number.isFinite(opts.prev.centerY))
+    ? opts.prev : null;
+  const dt = Number.isFinite(opts.dt) ? clampR(opts.dt, 0, 0.05) : 0;
+
+  // Centroid of the living focus players, x unwrapped around the
+  // previous camera centre (continuity when a group spreads wider
+  // than half the course) or the first player, so a group straddling
+  // the wrap seam stays together instead of averaging across the map.
+  let cx = 0, cy = 0;
+  const pts = [];
+  if (targets.length) {
+    const refX = prev ? prev.centerX : playerCenterOf(targets[0]).x;
+    for (const p of targets) {
+      const c = playerCenterOf(p);
+      const x = width ? refX + wrapDelta(c.x - refX, width) : c.x;
+      pts.push({ x, y: c.y, hw: (p.w || 44) / 2, hh: (p.h || 56) / 2 });
+      cx += x; cy += c.y;
+    }
+    cx /= targets.length; cy /= targets.length;
+  }
+
+  // Shared camera: fit zoom from the farthest player edge (relative
+  // to the centroid), capped at the user zoom above and 0.55 below.
+  let fitZoom = userZoom;
+  if (shared && pts.length > 1) {
+    const margin = Number.isFinite(opts.margin) ? opts.margin : 72;
+    let halfW = 0, halfH = 0;
+    for (const pt of pts) {
+      halfW = Math.max(halfW, Math.abs(pt.x - cx) + pt.hw);
+      halfH = Math.max(halfH, Math.abs(pt.y - cy) + pt.hh);
+    }
+    if (halfW > 0) fitZoom = Math.min(fitZoom, Math.max(1, vw / 2 - margin) / (baseScale * halfW));
+    if (halfH > 0) fitZoom = Math.min(fitZoom, Math.max(1, vh / 2 - margin) / (baseScale * halfH));
+    fitZoom = clampR(fitZoom, SHARED_ZOOM_MIN, userZoom);
+  }
+
+  // Zoom smoothing: out faster than in, and never more than 6% above
+  // the fit zoom, so spreading players cannot leave the frame while
+  // the zoom is still catching up.
+  let zoom = fitZoom;
+  if (prev && dt > 0 && Number.isFinite(prev.zoom)) {
+    const k = 1 - Math.exp(-(fitZoom < prev.zoom ? 14 : 9) * dt);
+    zoom = prev.zoom + (fitZoom - prev.zoom) * k;
+    if (shared && fitZoom < zoom) zoom = Math.min(zoom, Math.max(fitZoom, SHARED_ZOOM_MIN) * 1.06);
+    zoom = clampR(zoom, shared ? SHARED_ZOOM_MIN : ZOOM_MIN, ZOOM_MAX);
+  }
+  const scale = baseScale * zoom;
+  const viewW = vw / scale, viewH = vh / scale;
+
+  // Manual lookahead, 4 directions, blended in/out on both axes.
+  // Shared camera: moderate cap (see header); single/split: full
+  // LOOK_OFFSET target, then the safe-frac cap below.
+  const look = lookVector(opts.look, opts);
+  const lookMax = shared ? SHARED_LOOK_MAX : LOOK_OFFSET;
+  const prevLookX = prev ? (Number.isFinite(prev.lookOffsetX) ? prev.lookOffsetX : (prev.lookOffset || 0)) : 0;
+  const prevLookY = prev ? (prev.lookOffsetY || 0) : 0;
+  let lookOffsetX = 0, lookOffsetY = 0;
+  const preX = Number.isFinite(opts.lookOffsetPx) ? opts.lookOffsetPx : null;
+  const preY = Number.isFinite(opts.lookOffsetYPx) ? opts.lookOffsetYPx
+    : (Number.isFinite(opts.lookOffsetY) ? opts.lookOffsetY : null);
+  if (preX != null || preY != null) {
+    // Pre-blended offsets: dominance on the offsets themselves, so a
+    // diagonal can never be applied even by a direct caller.
+    const dom = dominantLookVector(
+      clampR(preX != null ? preX : prevLookX, -LOOK_OFFSET, LOOK_OFFSET) / LOOK_OFFSET,
+      clampR(preY != null ? preY : prevLookY, -LOOK_OFFSET_Y, LOOK_OFFSET_Y) / LOOK_OFFSET_Y);
+    lookOffsetX = dom.x * LOOK_OFFSET;
+    lookOffsetY = dom.y * LOOK_OFFSET_Y;
+  } else if (prev && dt > 0) {
+    lookOffsetX = stepLookOffset(prevLookX, look.x, dt, lookMax);
+    lookOffsetY = stepLookOffset(prevLookY, look.y, dt, shared ? SHARED_LOOK_MAX : LOOK_OFFSET_Y);
+  } else if (prev) {
+    lookOffsetX = prevLookX;
+    lookOffsetY = prevLookY;
+  } else {
+    lookOffsetX = look.x * lookMax;
+    lookOffsetY = look.y * (shared ? SHARED_LOOK_MAX : LOOK_OFFSET_Y);
+  }
+  const lookOffset = lookOffsetX; // legacy horizontal alias
+
+  // Applied offset limits (the "never leaves the gameplay area"
+  // guarantee). Single/split: at most LOOK_SAFE_FRAC of the visible
+  // world size per axis -> player centre inside the middle 68%.
+  // Shared: at most SHARED_LOOK_MAX, and only into the slack that
+  // keeps every living player >= SHARED_LOOK_MARGIN_PX inside the
+  // frame; no slack (or slack only against the look direction)
+  // means no shift on that axis.
+  let appliedLookX = 0, appliedLookY = 0;
+  if (!shared) {
+    appliedLookX = clampR(lookOffsetX, -viewW * LOOK_SAFE_FRAC, viewW * LOOK_SAFE_FRAC);
+    appliedLookY = clampR(lookOffsetY, -viewH * LOOK_SAFE_FRAC, viewH * LOOK_SAFE_FRAC);
+  } else if (pts.length) {
+    const marginW = SHARED_LOOK_MARGIN_PX / scale;
+    // Centre-shift interval (relative to centroid) in which every
+    // player edge keeps the margin; intersected with the moderate
+    // cap and the look direction's sign.
+    const slackClamp = (desired, axis) => {
+      if (!desired) return 0;
+      let lo = -SHARED_LOOK_MAX, hi = SHARED_LOOK_MAX;
+      for (const pt of pts) {
+        const d = axis === 'x' ? pt.x - cx : pt.y - cy;
+        const half = (axis === 'x' ? viewW : viewH) / 2 - marginW - (axis === 'x' ? pt.hw : pt.hh);
+        lo = Math.max(lo, d - half);
+        hi = Math.min(hi, d + half);
+      }
+      if (desired > 0) lo = Math.max(lo, 0); else hi = Math.min(hi, 0);
+      return lo > hi ? 0 : clampR(desired, lo, hi);
+    };
+    appliedLookX = slackClamp(clampR(lookOffsetX, -SHARED_LOOK_MAX, SHARED_LOOK_MAX), 'x');
+    appliedLookY = slackClamp(clampR(lookOffsetY, -SHARED_LOOK_MAX, SHARED_LOOK_MAX), 'y');
+  }
+  const appliedLook = appliedLookX; // legacy horizontal alias
+
+  const targetX = cx + appliedLookX;
+  const targetY = clampR(cy + appliedLookY, top, bottom);
+  let centerX = targetX, centerY = targetY;
+  if (prev && dt > 0) {
+    const dx = width ? wrapDelta(targetX - prev.centerX, width) : targetX - prev.centerX;
+    centerX = prev.centerX + dx * (1 - Math.exp(-26 * dt));
+    centerY = prev.centerY + (targetY - prev.centerY) * (1 - Math.exp(-38 * dt));
+    // Hard lag clamp: the centre guarantee. Teleports/respawns and
+    // terminal-velocity falls alike end up within maxLag of target.
+    const maxLagX = shared ? 72 : 56, maxLagY = shared ? 56 : 34;
+    const lagX = width ? wrapDelta(targetX - centerX, width) : targetX - centerX;
+    if (Math.abs(lagX) > maxLagX) centerX = targetX - Math.sign(lagX) * maxLagX;
+    const lagY = targetY - centerY;
+    if (Math.abs(lagY) > maxLagY) centerY = targetY - Math.sign(lagY) * maxLagY;
+    centerY = clampR(centerY, top, bottom);
+  }
+  // Final safety clamp (after smoothing/lag): the rendered centre
+  // may never sit farther than LOOK_SAFE_FRAC of the view from the
+  // player (single/split), resp. outside the all-visible interval
+  // (shared, when the fit makes one exist). This closes the gap
+  // where look offset + camera lag could otherwise add up past the
+  // safe bound while the player moves. Map bounds still win on Y.
+  if (pts.length && !shared) {
+    const dxC = width ? wrapDelta(centerX - cx, width) : centerX - cx;
+    const capX = viewW * LOOK_SAFE_FRAC, capY = viewH * LOOK_SAFE_FRAC;
+    if (Math.abs(dxC) > capX) centerX = cx + Math.sign(dxC) * capX;
+    if (Math.abs(centerY - cy) > capY) centerY = cy + Math.sign(centerY - cy) * capY;
+    centerY = clampR(centerY, top, bottom);
+  } else if (pts.length && shared) {
+    const marginW = SHARED_LOOK_MARGIN_PX / scale;
+    let loX = -Infinity, hiX = Infinity, loY = -Infinity, hiY = Infinity;
+    for (const pt of pts) {
+      const halfX = viewW / 2 - marginW - pt.hw;
+      const halfY = viewH / 2 - marginW - pt.hh;
+      loX = Math.max(loX, pt.x - halfX); hiX = Math.min(hiX, pt.x + halfX);
+      loY = Math.max(loY, pt.y - halfY); hiY = Math.min(hiY, pt.y + halfY);
+    }
+    if (loX <= hiX) {
+      const unwrapped = cx + (width ? wrapDelta(centerX - cx, width) : centerX - cx);
+      centerX = clampR(unwrapped, loX, hiX);
+    }
+    if (loY <= hiY) centerY = clampR(centerY, loY, hiY);
+    centerY = clampR(centerY, top, bottom);
+  }
+  if (width) centerX = mod(centerX, width);
+  return {
+    x: centerX - viewW / 2, y: centerY - viewH / 2,
+    centerX, centerY, zoom, userZoom, fitZoom, scale,
+    viewW, viewH, lookOffset, appliedLook,
+    lookOffsetX, lookOffsetY, appliedLookX, appliedLookY,
+    lookX: look.x, lookY: look.y, shared,
+    focusCount: targets.length
+  };
+}
 
 // V9 destructible-block damage stage 0|1|2, defensive about which field
 // the simulation supplies: s.crack (0..1 or stage int), s.crackStage,
@@ -1096,13 +1484,29 @@ export const __v9Visual = {
   createPoseState, stepPose, poseFrameName, desiredPose
 };
 
-export function createRenderer(canvas, backdropCanvas = null) {
+export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   const ctx = canvas.getContext('2d');
   // V8: dynamic viewport — canvas fills the phone screen, wider aspect
   // shows more world instead of letterbox bars. VW/VH are the internal
   // resolution (height normalised to 720 in landscape).
   let VW = VIEW_W, VH = VIEW_H;
   let backdropEnabled = false; // only in the layout editor (reduced blur)
+  // V11: one user zoom for every viewport in the match (fair), HUD and
+  // minimap are drawn in screen space and never zoom. Set via
+  // setZoom(), the constructor option, or match.options.zoom /
+  // cameraZoom (adopted whenever that value changes).
+  let userZoom = clampZoom(options && options.zoom);
+  let lastOptionZoom; // undefined = not seen yet
+  // V11 lookahead inputs, most specific first: setLook() override,
+  // setLookInputs() array, match.inputs, match.options.inputs,
+  // player.input, lookLeft/Right/Up/Down fields on the player itself.
+  let lookInputs = (options && options.lookInputs) || null;
+  const lookOverride = [null, null, null, null];
+  // Smoothed camera state per viewport ('single' | 'split0' | 'split1'
+  // | 'shared'); reset on match/round change so respawns snap.
+  const camStates = {};
+  let lastCameras = {};
+  let lastDrawAt = 0;
   const charName = id => (CHAR_DEFS.find(c => c.id === id) || {}).name || id;
   const charLabel = id => (CHAR_DEFS.find(c => c.id === id) || {}).label || 'Sprite';
   const sprites = buildSprites();
@@ -2814,8 +3218,13 @@ export function createRenderer(canvas, backdropCanvas = null) {
     let img = set[pose.frame] || set.idle;
     const blendImg = pose.blendFrom && set[pose.blendFrom] ? set[pose.blendFrom] : null;
     if (p.slowTimer > 0) img = tinted(img, '#7dd7ff', 0.42); // frost tint
-    let alpha = 1;
+    if (!isPlayerAlive(p)) img = tinted(img, '#8a8f98', 0.68); // V11 eliminated: grey spectator
+    let alpha = isPlayerAlive(p) ? 1 : 0.45;
     if (p.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) alpha = 0.45;
+    // Spawn protection (defensive: fields may not exist yet): blink
+    // dip + dashed shield ring below, never fully invisible.
+    const spawnProtect = spawnProtectionState(p, t);
+    if (spawnProtect.active && isPlayerAlive(p)) alpha = Math.min(alpha, spawnProtect.alpha);
     if (p.smokeTimer > 0) alpha = Math.min(alpha, 0.42); // smoke transparency
     c.globalAlpha = alpha;
     // Sprite a little larger than the hitbox, anchored at the feet.
@@ -3030,6 +3439,28 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.restore();
       addLight(cx, cyb, 175, 0.55);
     }
+    if (spawnProtect.active && isPlayerAlive(p)) {
+      // Spawn-protection shield ring: dashed, rotating, pulsing;
+      // gold-white so it reads apart from the blue shield bubble.
+      const pulse = 1 + Math.sin(t * 9 + (p.index || 0) * 2) * 0.045;
+      const rx = w * 0.78 * pulse, ry = h * 0.62 * pulse;
+      const cyb = feetY - h * 0.48;
+      drawGlow(c, cx, cyb, rx * 1.2, '#ffd83d', spawnProtect.blinkOn ? 0.22 : 0.34);
+      c.save();
+      c.globalAlpha = spawnProtect.blinkOn ? 0.55 : 0.95;
+      c.strokeStyle = '#ffe45e'; c.lineWidth = 3.6; c.lineCap = 'round';
+      if (c.setLineDash) { c.setLineDash([13, 9]); c.lineDashOffset = -t * 46; }
+      c.beginPath(); c.ellipse(cx, cyb, rx, ry, 0, 0, TAU); c.stroke();
+      if (c.setLineDash) c.setLineDash([]);
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.8;
+      c.beginPath(); c.ellipse(cx, cyb, rx * 0.93, ry * 0.93, 0, Math.PI * 1.05, Math.PI * 1.45); c.stroke();
+      for (let k = 0; k < 4; k++) {
+        const a = t * 3.2 + k * (TAU / 4) + (p.index || 0);
+        sparkle(c, cx + Math.cos(a) * rx, cyb + Math.sin(a) * ry, 3.4, '#fff3b0', 0.9);
+      }
+      c.restore();
+      addLight(cx, cyb, 160, 0.5);
+    }
     if (p.pushTimer > 0) {
       // Push shield arc in facing direction, expanding with the shove.
       const col = base === 'ninja' ? '#ff6b81' : '#45d2ff';
@@ -3120,14 +3551,19 @@ export function createRenderer(canvas, backdropCanvas = null) {
         ax += 4;
       }
     }
-    // Name tag with soft shadow.
+    // Name tag with soft shadow. V11: player colour + P1-P4 label;
+    // the classic 2P names stay, 3-4P use the short label so tags
+    // stay readable on the shared camera. Eliminated = grey.
     c.font = '700 15px system-ui, sans-serif';
     c.textAlign = 'center';
-    const label = PLAYER_NAMES[p.index] || '';
+    const idx = p.index || 0;
+    const many = match.players && match.players.length > 2;
+    const label = many ? playerLabel(idx, match)
+      : (PLAYER_NAMES[idx] || playerLabel(idx, match));
     const tw = c.measureText(label).width + 14;
     c.fillStyle = 'rgba(8,12,28,.35)';
     c.beginPath(); c.roundRect(cx - tw / 2, p.y - h - 27, tw, 21, 10); c.fill();
-    c.fillStyle = p.index === 0 ? 'rgba(22,104,180,.82)' : 'rgba(165,31,45,.82)';
+    c.fillStyle = isPlayerAlive(p) ? rgba(playerColor(idx, match), 0.85) : 'rgba(110,116,128,.85)';
     c.beginPath(); c.roundRect(cx - tw / 2, p.y - h - 30, tw, 21, 10); c.fill();
     c.fillStyle = '#fff';
     c.fillText(label, cx, p.y - h - 15);
@@ -3274,10 +3710,12 @@ export function createRenderer(canvas, backdropCanvas = null) {
     c.drawImage(lightMask, camX, camY, viewW, viewHWorld);
   }
 
-  function drawViewport(c, match, theme, mood, strips, playerIndex, vx, vy, vw, vh, scale) {
-    const p = match.players[playerIndex] || match.players[0];
-    const viewW = vw / scale, viewHWorld = vh / scale;
-    const camX = p.cameraX || 0, camY = p.cameraY || 0;
+  // V11: cam is a computeCamera() result (renderer-owned camera; the
+  // simulation's p.cameraX/cameraY are no longer read here).
+  function drawViewport(c, match, theme, mood, strips, cam, vx, vy, vw, vh, shared = false) {
+    const scale = cam.scale;
+    const viewW = cam.viewW, viewHWorld = cam.viewH;
+    const camX = cam.x, camY = cam.y;
     lightCount = 0;
     for (const pl of match.players) {
       const px = camX + viewW / 2 + wrappedDx(match, center(pl).x, camX + viewW / 2);
@@ -3289,6 +3727,14 @@ export function createRenderer(canvas, backdropCanvas = null) {
     c.scale(scale, scale);
     c.translate(-camX, -camY);
     drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld);
+    // V11 centre rule: at zoom > 1 the view overshoots the course
+    // bottom (VIEW_H) while the player stands on the ground. Fill the
+    // overshoot as dark earth (one rect, terrain/pits draw over it)
+    // instead of showing sky under the ground.
+    if (camY + viewHWorld > VIEW_H) {
+      c.fillStyle = shade(theme.ground || '#9b5a2e', 0.32);
+      c.fillRect(camX - 4, VIEW_H, viewW + 8, camY + viewHWorld - VIEW_H + 4);
+    }
     const width = match.course.width || viewW;
     for (const offset of [-width, 0, width]) {
       if (offset + width < camX - 140 || offset > camX + viewW + 140) continue;
@@ -3316,6 +3762,30 @@ export function createRenderer(canvas, backdropCanvas = null) {
     c.globalAlpha = mood.darkness > 0.3 ? 1 : 0.72;
     c.drawImage(vignette, vx, vy, vw, vh);
     c.restore();
+    // V11 shared camera: if the 0.55x zoom cap still cannot fit a
+    // living player, mark them at the screen edge in their colour
+    // (cheap circles, only in 3-4P shared view).
+    if (shared) {
+      match.players.forEach((pl, i) => {
+        if (!isPlayerAlive(pl)) return;
+        const pc = center(pl);
+        const sx = vx + vw / 2 + wrappedDx(match, pc.x, cam.centerX) * scale;
+        const sy = vy + vh / 2 + (pc.y - cam.centerY) * scale;
+        const ex = clampR(sx, vx + 26, vx + vw - 26);
+        const ey = clampR(sy, vy + 26, vy + vh - MINIMAP_H - 24);
+        if (Math.abs(ex - sx) < 1 && Math.abs(ey - sy) < 1) return;
+        c.save();
+        c.globalAlpha = 0.92;
+        c.fillStyle = playerColor(i, match);
+        c.beginPath(); c.arc(ex, ey, 15, 0, TAU); c.fill();
+        c.strokeStyle = '#fff'; c.lineWidth = 2.4; c.stroke();
+        c.fillStyle = '#fff';
+        c.font = '800 12px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.fillText(playerLabel(i, match), ex, ey + 4);
+        c.restore();
+      });
+    }
   }
 
   function drawMinimap(c, match, theme) {
@@ -3331,7 +3801,12 @@ export function createRenderer(canvas, backdropCanvas = null) {
     c.lineWidth = 2;
     c.beginPath(); c.moveTo(0, y + 1); c.lineTo(VW, y + 1); c.stroke();
     c.setLineDash([]);
-    const mapX = 150, mapW = VW - 300;
+    // V11: 3-4P get two stacked HUD panels per side (P1/P2 left,
+    // P3/P4 right) and a narrower map; 1-2P keep the classic layout.
+    const playerCount = match.players.length;
+    const panelW = playerCount > 2 ? Math.min(196, Math.round(VW * 0.27)) : 0;
+    const mapX = playerCount > 2 ? panelW + 14 : 150;
+    const mapW = VW - mapX * 2;
     const toX = wx => mapX + (wx / match.course.width) * mapW;
     // Height mapping: the full vertical course (upper area down to
     // y = -760, ground view bottom y = 720) fits the minimap strip, so
@@ -3391,40 +3866,96 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.font = '800 20px system-ui, sans-serif';
       c.textAlign = 'center';
       c.fillStyle = '#7dd7ff';
-      c.fillText(`${Math.ceil(match.star ? match.star.respawnTimer : 0)}s`, VW / 2, y + 30);
+      c.fillText(`${Math.ceil(match.star ? match.star.respawnTimer : 0)}s`, mapX + mapW / 2, y + 30);
     }
+    const starsToWin = (match.options && match.options.starsToWin) || 5;
+    const livesText = p => (p.lives === Infinity ? '∞' : String(Math.max(0, p.lives || 0)));
     match.players.forEach((p, i) => {
+      const alive = isPlayerAlive(p);
+      const col = alive ? playerColor(i, match) : '#6e7480';
+      // Minimap dot in the player colour (grey when eliminated).
       const x = toX(center(p).x);
       const py = clampR(toY(center(p).y), y + 13, y + MINIMAP_H - 11);
-      c.fillStyle = i === 0 ? '#3ec6ff' : '#e63946';
+      c.save();
+      if (!alive) c.globalAlpha = 0.55;
+      c.fillStyle = col;
       c.beginPath(); c.arc(x, py, 9.5, 0, TAU); c.fill();
       c.strokeStyle = '#fff'; c.lineWidth = 2.2; c.stroke();
       c.fillStyle = '#fff';
       c.font = '800 12px system-ui, sans-serif';
       c.textAlign = 'center';
-      c.fillText(i === 0 ? '1' : '2', x, py + 4);
-      if (center(p).y < 0) { // height label while in the upper area
+      c.fillText(String(i + 1), x, py + 4);
+      c.restore();
+      if (alive && center(p).y < 0) { // height label while in the upper area
         c.font = '800 11px system-ui, sans-serif';
         c.fillStyle = '#bdeaff';
+        c.textAlign = 'center';
         c.fillText(`${Math.ceil(-center(p).y / TILE)}▲`, x, py - 13);
       }
+      if (playerCount > 2) {
+        // Compact 4P panel: P1/P2 stacked left, P3/P4 stacked right.
+        // Colour bar + label, Sprites and lives, stored item, grey
+        // when eliminated. Screen space: never zoomed.
+        const left = i < 2;
+        const px = left ? 8 : VW - 8 - panelW;
+        const rowH = (MINIMAP_H - 10) / 2;
+        const pyTop = y + 5 + (i % 2) * rowH;
+        c.save();
+        if (!alive) c.globalAlpha = 0.55;
+        c.fillStyle = 'rgba(255,255,255,.07)';
+        c.beginPath(); c.roundRect(px, pyTop, panelW, rowH - 3, 7); c.fill();
+        c.fillStyle = col;
+        c.fillRect(left ? px : px + panelW - 5, pyTop + 3, 5, rowH - 9);
+        const tx = left ? px + 12 : px + panelW - 12;
+        c.textAlign = left ? 'left' : 'right';
+        c.font = '800 14px system-ui, sans-serif';
+        c.fillStyle = col;
+        c.fillText(playerLabel(i, match), tx, pyTop + rowH - 9);
+        const labelW = c.measureText(playerLabel(i, match)).width + 8;
+        c.font = '700 14px system-ui, sans-serif';
+        c.fillStyle = '#fff';
+        c.fillText(`★ ${playerScore(p)}/${starsToWin}  ♥ ${livesText(p)}`,
+          left ? tx + labelW : tx - labelW, pyTop + rowH - 9);
+        if (p.storedItem && sprites.items[p.storedItem]) {
+          const ix = left ? px + panelW - 30 : px + 6;
+          drawImage(c, sprites.items[p.storedItem], ix, pyTop + 3, 24, 21);
+        }
+        if (!alive) {
+          c.font = '800 12px system-ui, sans-serif';
+          c.fillStyle = '#c8ccd4';
+          c.textAlign = 'center';
+          c.fillText('✕', px + panelW / 2, pyTop + rowH - 9);
+        }
+        c.restore();
+        return;
+      }
+      // Classic 1-2P HUD: item slot + P-label chip, Sprites, lives.
       const slotX = i === 0 ? 18 : VW - 18 - 52;
+      c.save();
+      if (!alive) c.globalAlpha = 0.55;
       if (p.storedItem) drawGlow(c, slotX + 26, y + 36, 38, '#ffd83d', 0.4 + Math.sin(t * 4) * 0.12);
       c.fillStyle = 'rgba(255,255,255,.08)';
       c.beginPath(); c.roundRect(slotX, y + 10, 52, 52, 9); c.fill();
-      c.strokeStyle = 'rgba(255,255,255,.6)';
-      c.lineWidth = 2;
+      c.strokeStyle = col;
+      c.lineWidth = 2.4;
       c.stroke();
       if (p.storedItem && sprites.items[p.storedItem]) {
-        drawImage(c, sprites.items[p.storedItem], slotX + 7, y + 16, 38, 34);
+        drawImage(c, sprites.items[p.storedItem], slotX + 7, y + 20, 38, 34);
       }
+      c.fillStyle = col;
+      c.beginPath(); c.roundRect(slotX, y + 10, 30, 17, 6); c.fill();
+      c.fillStyle = '#fff';
+      c.font = '800 12px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText(playerLabel(i, match), slotX + 15, y + 23);
       c.fillStyle = '#fff';
       c.font = '700 15px system-ui, sans-serif';
       c.textAlign = i === 0 ? 'left' : 'right';
-      c.fillText(`${charLabel(p.character)}: ${p.score}/${match.options.starsToWin}`, i === 0 ? 80 : VW - 80, y + 34);
+      c.fillText(`${charLabel(p.character)}: ${playerScore(p)}/${starsToWin}`, i === 0 ? 80 : VW - 80, y + 34);
       c.fillStyle = 'rgba(255,255,255,.75)';
       c.font = '600 13px system-ui, sans-serif';
-      c.fillText(charName(p.character), i === 0 ? 80 : VW - 80, y + 54);
+      c.fillText(`${charName(p.character)} · ♥ ${livesText(p)}`, i === 0 ? 80 : VW - 80, y + 54);
+      c.restore();
     });
   }
 
@@ -3496,19 +4027,96 @@ export function createRenderer(canvas, backdropCanvas = null) {
     }
   }
 
+  // Lookahead input for one player (see lookInputs note above).
+  // 4 directions: lookLeft/lookRight/lookUp/lookDown booleans or
+  // numeric lookX/lookY (legacy lookDir = horizontal). Dominance
+  // and offset limits are applied inside computeCamera.
+  function lookFor(match, i) {
+    if (lookOverride[i]) return lookOverride[i];
+    const p = match.players[i] || {};
+    const sources = [
+      lookInputs && lookInputs[i],
+      match.inputs && match.inputs[i],
+      match.options && match.options.inputs && match.options.inputs[i],
+      p.input, p
+    ];
+    for (const s of sources) {
+      if (s && (s.lookLeft || s.lookRight || s.lookUp || s.lookDown ||
+          Number.isFinite(s.lookX) || Number.isFinite(s.lookY) ||
+          Number.isFinite(s.lookDir))) {
+        return {
+          left: !!s.lookLeft, right: !!s.lookRight,
+          up: !!s.lookUp, down: !!s.lookDown,
+          lookX: s.lookX, lookY: s.lookY, dir: s.lookDir
+        };
+      }
+    }
+    return null;
+  }
+
+  // Smoothed camera for one viewport; snaps on match/round change.
+  function cameraFor(match, key, players, vw, vh, baseScale, shared, look, dt) {
+    let st = camStates[key];
+    if (!st || st.match !== match || st.round !== match.round) {
+      st = camStates[key] = { match, round: match.round, prev: null };
+    }
+    const course = match.course || {};
+    const heightPx = course.heightPx || (course.heightTiles ? course.heightTiles * TILE : 1440);
+    const cam = computeCamera({
+      players, view: { w: vw, h: vh, baseScale }, zoom: userZoom, look,
+      bounds: { width: course.width || 0, top: VIEW_H - heightPx, bottom: VIEW_H },
+      prev: st.prev, dt, shared
+    });
+    st.prev = cam;
+    lastCameras[key] = cam;
+    return cam;
+  }
+
   function drawScene(c, match) {
     const theme = themeOf(match);
     const mood = moodOf(theme);
     const strips = stripsFor(theme, theme.deco, mood);
+    // Adopt match.options.zoom/cameraZoom whenever it changes (the
+    // shell may own the setting); setZoom() wins between changes.
+    const optZoom = match.options &&
+      (match.options.zoom != null ? match.options.zoom : match.options.cameraZoom);
+    if (optZoom != null && optZoom !== lastOptionZoom) {
+      lastOptionZoom = optZoom;
+      if (Number.isFinite(Number(optZoom))) userZoom = clampZoom(optZoom);
+    }
+    const now = (typeof performance !== 'undefined' && performance.now)
+      ? performance.now() : Date.now();
+    const dt = lastDrawAt ? clampR((now - lastDrawAt) / 1000, 0, 0.05) : 0;
+    lastDrawAt = now;
     c.clearRect(0, 0, VW, VH);
-    if (match.options && match.options.mode === 'local') {
-      const sc = (VH / 720) * 0.72;
-      drawViewport(c, match, theme, mood, strips, 0, 0, 0, VW / 2, VH, sc);
-      drawViewport(c, match, theme, mood, strips, 1, VW / 2, 0, VW / 2, VH, sc);
+    const n = match.players.length;
+    if (n >= 3) {
+      // V11 3-4P: shared camera, dynamic zoom-out (see computeCamera).
+      // Look: only the first living player's (P1), moderate and
+      // clamped so everyone stays in frame (computeCamera).
+      const lookIdx = match.players.findIndex(isPlayerAlive);
+      const cam = cameraFor(match, 'shared', match.players, VW, VH, VH / 720, true,
+        lookFor(match, lookIdx >= 0 ? lookIdx : 0), dt);
+      drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, true);
+    } else if (n === 2 && match.options && match.options.mode === 'local') {
+      // 2P local split-screen, each camera centre-locked on its player.
+      const baseScale = (VH / 720) * 0.72;
+      for (let i = 0; i < 2; i++) {
+        const cam = cameraFor(match, 'split' + i, [match.players[i]],
+          VW / 2, VH, baseScale, false, lookFor(match, i), dt);
+        drawViewport(c, match, theme, mood, strips, cam, i * VW / 2, 0, VW / 2, VH, false);
+      }
       c.fillStyle = 'rgba(255,255,255,.85)';
       c.fillRect(VW / 2 - 2, 0, 4, VH);
     } else {
-      drawViewport(c, match, theme, mood, strips, 0, 0, 0, VW, VH, VH / 720);
+      // Single view (CPU / online): follow the local player.
+      const focus = clampR(
+        (match.options && (match.options.localPlayerIndex != null
+          ? match.options.localPlayerIndex : match.options.focusPlayer)) || 0,
+        0, n - 1);
+      const cam = cameraFor(match, 'single', [match.players[focus]],
+        VW, VH, VH / 720, false, lookFor(match, focus), dt);
+      drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
     }
     drawMinimap(c, match, theme);
     drawOverlays(c, match);
@@ -3527,6 +4135,28 @@ export function createRenderer(canvas, backdropCanvas = null) {
       lightMask.width = VW; lightMask.height = VH;
     },
     viewport() { return { w: VW, h: VH }; },
+    // V11 zoom: one setting for all viewports (fair), clamped
+    // 1.0-1.6, default 1.25. HUD/touch are screen-space, unzoomed.
+    // The 3-4P shared camera may zoom out below this to fit everyone.
+    setZoom(z) {
+      if (Number.isFinite(Number(z))) userZoom = clampZoom(z);
+      return userZoom;
+    },
+    getZoom() { return userZoom; },
+    // V11 lookahead feeding, 4 directions (alternatives:
+    // match.inputs[i] / player.input / player.lookLeft|Right|Up|Down
+    // or lookX/lookY, read live each frame). Shared 3-4P camera uses
+    // the first living player's look, moderately clamped.
+    setLookInputs(inputs) { lookInputs = Array.isArray(inputs) ? inputs : null; },
+    setLook(playerIndex, left, right, up = false, down = false) {
+      const i = Math.floor(playerIndex) || 0;
+      if (i >= 0 && i < lookOverride.length) {
+        lookOverride[i] = (left || right || up || down)
+          ? { left: !!left, right: !!right, up: !!up, down: !!down } : null;
+      }
+    },
+    // Last computed camera per viewport (debug / integration).
+    cameras() { return { ...lastCameras }; },
     setBackdropEnabled(on) { backdropEnabled = !!on; },
     draw(match) {
       if (!match || !match.course || !match.players || !match.players.length) return;

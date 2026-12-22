@@ -102,7 +102,9 @@ const ok = (c, m, extra = '') => { assert.ok(c, m + ' ' + extra); n++; console.l
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m,
   `got ${JSON.stringify(a)} want ${JSON.stringify(b)}`);
 const ALL = ACTIONS.map(a => a.id);            // jump..pause (7, touch/pad)
-const ALL_KEYS = KEY_ACTIONS.map(a => a.id);   // + left/right/sneak (10)
+const ALL_KEYS = KEY_ACTIONS.map(a => a.id);   // + left/right/sneak
+const ALL_STACK = ALL.filter(a => a !== 'longJump'); // Combo-Aktion nicht stapelbar
+const ALL_KEYS_STACK = ALL_KEYS.filter(a => a !== 'longJump');
 
 function makePad(index) {
   return {
@@ -250,37 +252,37 @@ console.log('Editor: Kästchen einzeln an, jeden Move einzeln auf denselben Inpu
     ok(actionsOf(s.controls.settings.touchMap.A).includes(action),
       `${action} auf Touch A gestapelt`);
   }
-  eq(actionsOf(s.controls.settings.touchMap.A), ALL, 'Editor: alle 7 auf Touch A');
+  eq(actionsOf(s.controls.settings.touchMap.A), ALL, 'Editor: alle auf Touch A');
   ok(status.textContent.includes('gleichzeitig') &&
      !status.textContent.includes('verhindert'),
     'Status meldet gleichzeitige Auslösung, keine Sperre', status.textContent);
 
   // Controller: jede Aktion einzeln per Capture auf Button 1 (A rechts).
-  for (const action of ALL) {
+  for (const action of ALL_STACK) {
     s.controls.startMappingCapture(action, 'pad');
     press(pad, 1); flushRaf(); releaseBtn(pad, 1);
     ok(actionsOf(s.controls.settings.padMap[1]).includes(action),
       `${action} auf Pad-Button 1 gestapelt`);
   }
-  eq(actionsOf(s.controls.settings.padMap[1]), ALL, 'Editor: alle 7 auf Pad-Button 1');
+  eq(actionsOf(s.controls.settings.padMap[1]), ALL_STACK, 'Editor: alle stapelbaren auf Pad-Button 1');
 
   // Tastatur: jede Aktion einzeln per Capture auf Leertaste.
-  for (const action of ALL_KEYS) {
+  for (const action of ALL_KEYS_STACK) {
     s.controls.startMappingCapture(action, 'key');
     window.dispatch('keydown', { code: 'Space' });
     window.dispatch('keyup', { code: 'Space' });
     ok(actionsOf(s.controls.settings.keyMap.Space).includes(action),
       `${action} auf Leertaste gestapelt`);
   }
-  eq(actionsOf(s.controls.settings.keyMap.Space), ALL_KEYS, 'Editor: alle 10 auf Leertaste');
+  eq(actionsOf(s.controls.settings.keyMap.Space), ALL_KEYS_STACK, 'Editor: alle stapelbaren auf Leertaste');
 
   // Mapping-Zeilen zeigen den Stapel als (+n), ohne Konflikt-Markierung.
-  ok(cellBtn('jump', 0).textContent.includes('A (+6)'), 'Touch-Zeile zeigt A (+6)',
+  ok(cellBtn('jump', 0).textContent.includes('A (+12)'), 'Touch-Zeile zeigt A (+12)',
     cellBtn('jump', 0).textContent);
-  ok(cellBtn('jump', 1).textContent.includes('(+6)'), 'Pad-Zeile zeigt (+6)',
+  ok(cellBtn('jump', 1).textContent.includes('(+11)'), 'Pad-Zeile zeigt (+11)',
     cellBtn('jump', 1).textContent);
-  ok(cellBtn('jump', 2).textContent.includes('Leertaste (+9)'),
-    'Tastatur-Zeile zeigt Leertaste (+9)', cellBtn('jump', 2).textContent);
+  ok(cellBtn('jump', 2).textContent.includes('Leertaste (+14)'),
+    'Tastatur-Zeile zeigt Leertaste (+14)', cellBtn('jump', 2).textContent);
   ok(!rows().some(row => row.classList.contains('conflict')),
     'keine Konflikt-Markierung bei aktivierten Kästchen');
 
@@ -290,7 +292,7 @@ console.log('Editor: Kästchen einzeln an, jeden Move einzeln auf denselben Inpu
   const saved = JSON.parse(store.get('sprite-n-run-v8-settings'));
   eq(actionsOf(saved.touchMap.A), ALL, 'save() persistiert Touch-Stapel');
   eq(actionsOf(saved.touchMap.B), ['run', 'pause'], 'save() persistiert externe Änderung');
-  eq(actionsOf(saved.keyMap.Space), ALL_KEYS, 'save() persistiert Tasten-Stapel');
+  eq(actionsOf(saved.keyMap.Space), ALL_KEYS_STACK, 'save() persistiert Tasten-Stapel');
   s.panel.querySelector('.editor-close').click();
   ok(s.controls.renderMapping() === false, 'renderMapping nach Schließen = false');
   s.done();

@@ -122,7 +122,7 @@ function setup({ preset = null, pollMs = 0 } = {}) {
   const p2Cluster = layer.children.find(c => c.className.includes('p2-cluster'));
   const p2btn = action => p2Cluster.querySelectorAll('button').find(b => b.dataset.p2 === action);
   const read = () => {
-    const inputs = [blankInput(), blankInput()];
+    const inputs = [blankInput(), blankInput(), blankInput(), blankInput()];
     controls.readInputs(inputs);
     return inputs;
   };
@@ -162,16 +162,16 @@ console.log('Auto-hide: connect/disconnect/touch in menu (no readInputs)');
   ok(s.events.some(e => e.type === 'connect' && e.slot === 0), 'connect event emitted');
   s.touchDown(null, 9); // tap anywhere (menu button etc.)
   ok(!s.hidden() && s.controls.getActiveDevice() === 'touch', 'touch tap brings UI back');
-  press(pad, 1);
+  press(pad, 0);
   s.controls.noteGamepadActivity(); // main.js menu poll (level-based)
   ok(s.hidden(), 'pad activity hides touch again');
   s.touchDown(null, 9); // switch to touch while A still held
   ok(!s.hidden(), 'touch wins while pad button held');
   s.controls.noteGamepadActivity(); // held-since-switch must not yank it back
   ok(!s.hidden(), 'held pad button does not re-hide after touch switch');
-  releaseBtn(pad, 1);
+  releaseBtn(pad, 0);
   s.controls.noteGamepadActivity(); // a frame observes the neutral pad
-  press(pad, 1);
+  press(pad, 0);
   s.controls.noteGamepadActivity();
   ok(s.hidden(), 'fresh pad press hides again');
   s.disconnect(pad, true);
@@ -184,7 +184,7 @@ console.log('Auto-hide modes on/off are absolute');
 {
   const s = setup({ preset: { touchVisibility: 'on' } });
   const pad = makePad(0);
-  s.connect(pad); press(pad, 1); s.read();
+  s.connect(pad); press(pad, 0); s.read();
   ok(!s.hidden(), "'on': pad connect/activity never hides");
   s.controls.setTouchVisibility('off');
   ok(s.hidden(), "'off': hides immediately");
@@ -236,14 +236,14 @@ console.log('Jump: no double edge, no eaten press across switches');
   [p1] = s.read();
   ok(p1.jump && !p1.jumpPressed, 'held touch jump does not re-edge');
   const pad = makePad(0);
-  press(pad, 1); // wake-up press connects the pad
+  press(pad, 0); // wake-up press connects the pad
   s.connect(pad);
   [p1] = s.read();
   ok(p1.jump && !p1.jumpPressed, 'connect press: held level, no double jump edge');
-  releaseBtn(pad, 1);
+  releaseBtn(pad, 0);
   [p1] = s.read();
   ok(!p1.jump, 'jump releases cleanly');
-  press(pad, 1);
+  press(pad, 0);
   [p1] = s.read();
   ok(p1.jump && p1.jumpPressed, 'fresh pad jump edges');
   s.disconnect(pad);
@@ -252,10 +252,10 @@ console.log('Jump: no double edge, no eaten press across switches');
   s.connect(pad); // button still physically held on reconnect
   [p1] = s.read();
   ok(p1.jump && !p1.jumpPressed, 'reconnect with held button: no spurious edge');
-  releaseBtn(pad, 1); s.read(); press(pad, 1);
+  releaseBtn(pad, 0); s.read(); press(pad, 0);
   [p1] = s.read();
   ok(p1.jumpPressed, 'press after reconnect is not eaten');
-  s.disconnect(pad); releaseBtn(pad, 1);
+  s.disconnect(pad); releaseBtn(pad, 0);
   s.touchDown(s.btn('A'), 5, 1100, 460);
   [p1] = s.read();
   ok(p1.jump && p1.jumpPressed && !s.hidden(), 'touch jump after disconnect edges + UI back');
@@ -280,15 +280,15 @@ console.log('Climbing / pound: up-down steering across switches');
   pad.axes[1] = 1;
   s.connect(pad);
   [p1] = s.read();
-  ok(p1.down && p1.sneak && p1.pound && !p1.poundPressed,
-    'stick down held at connect: down/sneak/pound level, no pound edge');
+  ok(p1.down && p1.sneak && !p1.pound,
+    'stick down held at connect: down/sneak level, pound only via ZL (V11)');
   s.touchDown(null, 7);
   [p1] = s.read();
   ok(!p1.down && !p1.pound && !s.hidden(), 'touch tap suppresses held stick-down');
   pad.axes[1] = 0; s.read();
   pad.axes[1] = 1;
   [p1] = s.read();
-  ok(p1.pound && p1.poundPressed && s.hidden(), 'fresh stick-down pounds + hides touch');
+  ok(p1.down && p1.sneak && !p1.pound && s.hidden(), 'fresh stick-down sneaks + hides touch (pound=ZL)');
   s.done();
 }
 
@@ -343,22 +343,22 @@ console.log('Second pad = P2: stable slots, no promotion, P1 touch untouched');
   s.connect(pad2);
   let [p1, p2] = s.read();
   ok(!s.hidden() && p1.jump, 'P2 pad connect does not hide/release P1 touch');
-  press(pad2, 1);
+  press(pad2, 0);
   [p1, p2] = s.read();
   ok(p2.jump && p2.jumpPressed && !s.hidden(), 'P2 pad jump works, P1 touch stays');
   s.touchUp(s.btn('A'), 1);
   s.touchDown(s.p2btn('jump'), 2, 600, 40);
-  releaseBtn(pad2, 1); s.read();
-  press(pad2, 0); // P2 run on pad while P2 touch jump held
+  releaseBtn(pad2, 0); s.read();
+  press(pad2, 2); // P2 run on pad while P2 touch jump held
   [p1, p2] = s.read();
   ok(p2.run && !p2.jump, 'P2 pad activity releases P2 touch cluster');
-  press(pad2, 1);
+  press(pad2, 0);
   s.disconnect(pad1); // P1 pad gone, P2 pad must stay P2
   [p1, p2] = s.read();
   ok(!s.hidden() && p2.jump && !p1.jump, 'no promotion: P2 pad stays P2, touch back for P1');
   ok(s.controls.getConnectedGamepads().length === 1 &&
      s.controls.getConnectedGamepads()[0].slot === 1, 'slot 1 reported');
-  press(pad2, 1);
+  press(pad2, 0);
   s.controls.noteGamepadActivity(); // main.js menu poll, no slot given
   ok(!s.hidden(), 'slot-less activity note with only P2 pad keeps P1 touch');
   s.disconnect(pad2);
@@ -398,18 +398,18 @@ console.log('releaseAllInputs / blur / hidden tab neutralise held inputs');
   const s = setup();
   const pad = makePad(0);
   s.connect(pad);
-  press(pad, 1); pad.axes[0] = 1;
+  press(pad, 0); pad.axes[0] = 1;
   let [p1] = s.read();
   ok(p1.jump && p1.right, 'pad jump+right held');
   s.controls.releaseAllInputs('test');
   [p1] = s.read();
   ok(!p1.jump && !p1.right, 'releaseAllInputs suppresses held pad inputs');
   ok(s.events.some(e => e.type === 'release' && e.reason === 'test'), 'release event emitted');
-  releaseBtn(pad, 1); pad.axes[0] = 0; s.read();
-  press(pad, 1);
+  releaseBtn(pad, 0); pad.axes[0] = 0; s.read();
+  press(pad, 0);
   [p1] = s.read();
   ok(p1.jumpPressed, 'fresh press after release edges');
-  s.disconnect(pad); releaseBtn(pad, 1);
+  s.disconnect(pad); releaseBtn(pad, 0);
   s.touchDown(s.btn('A'), 1, 1100, 460);
   [p1] = s.read();
   ok(p1.jump, 'touch jump held');
@@ -430,7 +430,7 @@ console.log('resetEdges + API surface');
   const s = setup();
   const pad = makePad(0);
   s.connect(pad);
-  press(pad, 1);
+  press(pad, 0);
   s.controls.resetEdges(); // menu confirm -> game start
   const [p1] = s.read();
   ok(p1.jump && !p1.jumpPressed, 'resetEdges: held jump does not fire in game');
@@ -443,29 +443,30 @@ console.log('resetEdges + API surface');
   ok(seen >= 1, 'onInputDeviceChange subscription fires');
   off();
   const before = seen;
-  press(pad, 0); releaseBtn(pad, 1);
+  press(pad, 0); releaseBtn(pad, 0);
   s.controls.noteGamepadActivity();
   ok(seen === before, 'unsubscribe works');
   s.done();
 }
 
-console.log('Third pad waits, id swap at same index is a clean reconnect');
+console.log('V11: third pad drives P3, id swap at same index is a clean reconnect');
 {
   const s = setup();
   const a = makePad(0, 'Pad A'); const b = makePad(1, 'Pad B'); const c = makePad(2, 'Pad C');
   s.connect(a); s.connect(b); s.connect(c);
-  ok(s.controls.getConnectedGamepads().length === 2, 'third pad ignored while slots full');
+  ok(s.controls.getConnectedGamepads().length === 3, 'V11: third pad connected for P3');
   s.disconnect(a);
-  ok(s.controls.getConnectedGamepads().some(g => g.slot === 0 && g.id === 'Pad C'),
-    'third pad takes freed P1 slot');
-  press(c, 1);
-  let [p1] = s.read();
-  ok(p1.jump && s.hidden(), 'promoted pad drives P1');
+  ok(s.controls.getConnectedGamepads().some(g => g.slot === 2 && g.id === 'Pad C'),
+    'V11: third pad keeps P3 slot');
+  press(c, 0);
+  let inputs = s.read();
+  let p1 = inputs[2];
+  ok(p1.jump, 'V11: third pad drives P3 jump');
   const d = makePad(2, 'Pad D'); // same index, different pad, no event
   pads[2] = d;
   s.controls.pollGamepads();
-  [p1] = s.read();
-  ok(!p1.jump && s.hidden(), 'id swap: old input released, new pad connected');
+  p1 = s.read()[2];
+  ok(!p1.jump, 'id swap: old input released, new pad connected');
   ok(s.events.some(e => e.type === 'disconnect' && e.reason === 'swap'), 'swap reported');
   s.done();
 }
@@ -485,30 +486,30 @@ console.log('Editor capture: A/B fresh press, suppression after capture');
      s.controls.getCaptureState().action === 'jump', 'isCapturing/getCaptureState');
   ok(s.captureEvents.some(e => e.phase === 'start' && e.action === 'jump'),
     'capture start reported');
-  press(pad, 1); // A
+  press(pad, 0); // A
   flushRaf();
-  ok(!s.controls.isCapturing(), 'A press completes capture');
+  ok(!s.controls.isCapturing(), 'B press completes capture');
   const done = s.captureEvents.find(e => e.phase === 'done');
-  ok(done && done.input === 1 && done.ok, 'capture result reported (A = jump)');
+  ok(done && done.input === 0 && done.ok, 'capture result reported (B = jump)');
   let [p1] = s.read();
   ok(!p1.jump && !p1.jumpPressed, 'captured button held: no gameplay input leaks');
-  ok(s.controls.getSuppressedPadButtons(0).includes(1),
+  ok(s.controls.getSuppressedPadButtons(0).includes(0),
     'captured button reported suppressed for menu navigation');
   s.controls.noteGamepadActivity();
   ok(!s.hidden(), 'held captured button does not hide touch / trigger menu');
-  releaseBtn(pad, 1); s.read();
-  press(pad, 1);
+  releaseBtn(pad, 0); s.read();
+  press(pad, 0);
   [p1] = s.read();
   ok(p1.jump && p1.jumpPressed, 'after release the button works normally again');
   // B is capturable too (not "back").
-  releaseBtn(pad, 1); s.read();
+  releaseBtn(pad, 0); s.read();
   s.controls.startMappingCapture('run', 'pad');
-  press(pad, 0); // B
+  press(pad, 2); // Y (Sprint-Standard)
   flushRaf();
-  ok(s.controls.settings.padMap[0] === 'run' &&
+  ok([].concat(s.controls.settings.padMap[2]).includes('run') &&
      s.captureEvents.filter(e => e.phase === 'done').length === 2,
-    'B press captures as bind, not as back');
-  releaseBtn(pad, 0);
+    'Y press captures as bind');
+  releaseBtn(pad, 2);
   s.panel.querySelector('.editor-close').click();
   s.done();
 }
@@ -528,22 +529,23 @@ console.log('Editor capture: disconnect cancels, connect mid-capture, seeding');
     'capture cancel reported with reason');
   s.connect(pad);
   press(pad, 2); flushRaf();
-  ok(s.controls.settings.padMap[2] === 'action', 'press after cancelled capture assigns nothing');
+  ok(JSON.stringify(s.controls.settings.padMap[2]) === '["run","item"]', 'press after cancelled capture assigns nothing');
   releaseBtn(pad, 2);
   // Held-at-arm button is seeded, fresh press captures.
-  press(pad, 3);
+  press(pad, 2);
   s.controls.startMappingCapture('item', 'pad');
   flushRaf();
   ok(s.controls.isCapturing(), 'button held at arm time does not capture instantly');
-  releaseBtn(pad, 3); flushRaf();
-  press(pad, 3); flushRaf();
-  ok(!s.controls.isCapturing() && s.controls.settings.padMap[3] === 'item',
+  releaseBtn(pad, 2); flushRaf();
+  press(pad, 2); flushRaf();
+  ok(!s.controls.isCapturing() && [].concat(s.controls.settings.padMap[2]).includes('item'),
     'fresh press after release captures');
   releaseBtn(pad, 3);
   // Stick capture + suppression.
   s.controls.startMappingCapture('pound', 'pad');
-  pad.axes[1] = 1; flushRaf();
-  ok(s.controls.settings.padMap.stickDown === 'pound', 'stick down captures');
+  press(pad, 6); flushRaf();
+  ok(s.controls.settings.padMap[6] === 'pound', 'ZL captures pound (V11 Standard)');
+  releaseBtn(pad, 6);
   const [p1] = s.read();
   ok(!p1.pound && !p1.down, 'captured stick held: no pound/down leaks');
   pad.axes[1] = 0;
@@ -563,10 +565,10 @@ console.log('Editor capture: disconnect cancels, connect mid-capture, seeding');
   flushRaf();
   ok(t.controls.isCapturing(), 'wake-up press does not capture instantly');
   releaseBtn(late, 1); flushRaf();
-  press(late, 2); flushRaf();
-  ok(!t.controls.isCapturing() && t.controls.settings.padMap[2] === 'action',
+  press(late, 3); flushRaf();
+  ok(!t.controls.isCapturing() && t.controls.settings.padMap[3] === 'action',
     'fresh press after mid-capture connect captures');
-  releaseBtn(late, 2);
+  releaseBtn(late, 3);
   t.panel.querySelector('.editor-close').click();
   t.done();
 }

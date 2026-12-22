@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V10.2 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V11 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -22,7 +22,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V10.2</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V11</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -46,7 +46,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V10.2</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V11</span></h1>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
         </section>
 
@@ -100,6 +100,16 @@
               <span class="fly-label cat-label">2 Spieler lokal</span>
               <span class="fly-sub cat-sub">Beide an einem Gerät</span>
             </button>
+            <button class="fly-item cat-bar mode-bar cat-3p" id="flow3p" type="button" data-cat="3p">
+              <span class="fly-symbol cat-symbol sym-3p" aria-hidden="true">👨‍👩‍👦</span>
+              <span class="fly-label cat-label">3 Spieler</span>
+              <span class="fly-sub cat-sub">Lokal, CPU-Auffüllung wählbar</span>
+            </button>
+            <button class="fly-item cat-bar mode-bar cat-4p" id="flow4p" type="button" data-cat="4p">
+              <span class="fly-symbol cat-symbol sym-4p" aria-hidden="true">🎉</span>
+              <span class="fly-label cat-label">4 Spieler</span>
+              <span class="fly-sub cat-sub">Lokal, CPU-Auffüllung wählbar</span>
+            </button>
             <button class="fly-item cat-bar mode-bar cat-back back" id="modeBack" type="button" data-cat="back">
               <span class="fly-symbol cat-symbol sym-back" aria-hidden="true">←</span>
               <span class="fly-label cat-label">Zurück</span>
@@ -118,6 +128,7 @@
           <h2 class="menu-heading" id="charTitle">Charakter wählen</h2>
           <p class="menu-summary" id="charHint"></p>
           <p class="hint" id="charProfileStrip"></p>
+          <div class="slot-chips" id="slotChips" aria-label="Spieler-Slots"></div>
           <div class="char-cards char-cards--compact" id="charCards"></div>
           <p class="hint char-flow-hint" id="charFlowHint">A / Enter / Tippen: wählen · B / Esc: Auswahl ändern · Bei „Start Game?“: A oder Start-Taste startet</p>
           <nav class="menu-list menu-list-row" aria-label="Charakterwahl">
@@ -135,7 +146,7 @@
           </nav>
         </section>
 
-        <!-- Player Card + Achievements (V10.2) -->
+        <!-- Player Card + Achievements (V11) -->
         <section class="screen screen--profile screen-wide hidden" id="screenProfile" data-screen="profile" aria-label="Player Card">
           <h2 class="menu-heading">🪪 Player Card</h2>
           <div id="profileCardSlot"></div>
@@ -363,6 +374,23 @@
               <button class="menu-item menu-bar primary alt" id="onlineJoin" type="button">▶ Raum beitreten</button>
             </div>
             <p class="online-status" id="onlineStatus">Nicht verbunden.</p>
+
+          <div class="voice-box menu-card" id="voiceBox">
+            <strong>🎙️ Voice Chat</strong>
+            <span class="menu-sub" id="voiceStatus">Aus. Mikrofon wird erst nach Antippen angefragt.</span>
+            <button class="menu-item menu-bar" id="voiceToggle" type="button">🎙️ Voice an (Mikrofon erlauben)</button>
+            <button class="menu-item menu-bar" id="voiceMute" type="button">🔇 Stumm: Aus</button>
+            <button class="menu-item menu-bar" id="voicePtt" type="button">🎤 Push-to-Talk: Aus</button>
+            <label class="voice-row">Mikrofon
+              <select id="voiceMic" class="menu-input"><option value="default">Standardgerät</option></select>
+            </label>
+            <button class="menu-item menu-bar" id="voiceMicTest" type="button">🎚️ Mikrofon testen</button>
+            <div class="voice-level" aria-hidden="true"><div id="voiceLevelBar"></div></div>
+            <label class="voice-row">Lautstärke Gegner
+              <input id="voiceVolume" type="range" min="0" max="100" value="100">
+            </label>
+            <span class="menu-sub" id="voiceHint"></span>
+          </div>
             <button class="menu-item menu-bar back" id="onlineBack" type="button">← Zurück</button>
           </nav>
           <p class="hint">Beide brauchen Internet. Der Host wählt die Map, jeder wählt
@@ -370,7 +398,7 @@
         </section>
 
 
-        <!-- 7d) Lobby-Liste (V10.2) -->
+        <!-- 7d) Lobby-Liste (V11) -->
         <section class="screen screen--lobby hidden" id="screenLobby" data-screen="lobby" aria-label="Lobby-Liste">
           <h2 class="menu-heading">📋 Lobby-Liste</h2>
           <p class="menu-summary" id="lobbyStatus">Öffentliche Lobbys werden geladen …</p>
@@ -462,7 +490,7 @@
         <div class="online-loading-bar" aria-hidden="true"><span></span></div>
       </div>
 
-      <!-- Schwierigkeits-Fenster (V10.2): klappt nach der CPU-Wahl aus,
+      <!-- Schwierigkeits-Fenster (V11): klappt nach der CPU-Wahl aus,
            erst nach Bestätigung erscheint der Start-Game-Balken. -->
       <div class="difficulty-popup hidden" id="difficultyPopup" role="dialog"
            aria-modal="true" aria-labelledby="difficultyTitle">

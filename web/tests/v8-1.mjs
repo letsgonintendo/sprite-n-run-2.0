@@ -118,8 +118,8 @@ console.log('Pound mapping: defaults, multi checkbox, red-X delete, migration');
 {
   ok(ACTIONS.some(a => a.id === 'pound'), 'pound is a mappable action');
   ok(DEFAULT_TOUCH_MAP.PAD_DOWN === 'pound', 'default touch: pad down = pound');
-  ok(DEFAULT_PAD_MAP.stickDown === 'pound' && DEFAULT_PAD_MAP[13] === 'pound',
-    'default pad: stick down + Kreuz down = pound');
+  ok(DEFAULT_PAD_MAP[6] === 'pound',
+    'default pad: ZL = pound (Switch-Standard V11)');
   ok(duplicateActions(DEFAULT_PAD_MAP, DEFAULT_ALLOW_MULTI.pad).size === 0,
     'default pad pound duplicate pre-allowed by checkbox');
   ok(actionsOf(DEFAULT_KEY_MAP.KeyS).includes('sneak') &&

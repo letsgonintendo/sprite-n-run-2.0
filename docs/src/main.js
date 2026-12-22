@@ -1,4 +1,4 @@
-// Browser shell V10.2 "Sprite n Run": title -> category bars (Versus Lokal /
+// Browser shell V11 "Sprite n Run": title -> category bars (Versus Lokal /
 // Versus Online / Einstellungen) -> Map -> Charakter-Select in Reihenfolge
 // (CPU: P1 -> CPU-Gegner -> Schwierigkeits-Fenster Stufe 1-10 bestaetigen
 // -> Start Game; 2P: P1 -> P2 ->
@@ -33,6 +33,7 @@ import { createOnlineSession, inputToWire, wireToInput, normalizeRoomCode } from
 import { createMusicEngine } from './music.js';
 import * as profileLib from './profile.js';
 import * as lobbyLib from './lobby.js';
+import * as voiceLib from './voice.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game');
@@ -98,11 +99,15 @@ const MENU_KEY = 'sprite-n-run-v8-menu';
 const MENU_KEY_OLD = ['star-battle-v7-menu', 'star-battle-v6-menu']; // migrated
 const selection = {
   mode: 'cpu',                                   // 'cpu' | 'local'
-  characters: [CHARACTERS[0].id, otherCharacterId(CHARACTERS[0].id)],
+  characters: [CHARACTERS[0].id, otherCharacterId(CHARACTERS[0].id),
+    CHARACTERS[2]?.id || CHARACTERS[0].id, CHARACTERS[3]?.id || CHARACTERS[0].id],
   course: COURSES[0]?.id || 'random',
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
   rouletteRate: 7, customMoves: false, sound: true, musicVolume: 70,
   botLevel: 4, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
+  playerCount: 2, // V11: 2..4 lokal (Online bleibt 2)
+  slotBots: [null, null, null, null], // V11: null=Mensch, Zahl=CPU-Stufe pro Slot
+  zoom: 1.25, // V11: Kamera-Zoom 1.0..1.6 (reinzoomen statt skalieren)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
   touchVisibility: 'auto' // 'auto' | 'on' | 'off' (mirrored in controls)
 };
@@ -113,7 +118,7 @@ function sanitizeItemRules(rules) {
   if (rules && typeof rules === 'object' && !Array.isArray(rules)) {
     const known = config.ROULETTE_ITEMS || [];
     for (const [k, v] of Object.entries(rules)) {
-      if (known.includes(k) && ['both', 'p1', 'p2', 'off'].includes(v)) out[k] = v;
+      if (known.includes(k) && ['both', 'p1', 'p2', 'p3', 'p4', 'off'].includes(v)) out[k] = v;
     }
   }
   return out;
@@ -126,7 +131,7 @@ try {
   if (saved && typeof saved === 'object') {
     if (saved.mode === 'cpu' || saved.mode === 'local') selection.mode = saved.mode;
     if (Array.isArray(saved.characters)) {
-      selection.characters = [0, 1].map(i =>
+      selection.characters = [0, 1, 2, 3].map(i =>
         CHARACTERS.some(c => c.id === saved.characters[i])
           ? saved.characters[i] : selection.characters[i]);
     }
@@ -158,6 +163,16 @@ try {
     if (Number.isFinite(saved.botLevel)) {
       // Alte gespeicherte Stufen (1-9) bleiben gueltig, 10 ist neu (V9.2).
       selection.botLevel = Math.max(1, Math.min(10, Math.round(saved.botLevel)));
+    }
+    if (Number.isFinite(saved.playerCount)) {
+      selection.playerCount = Math.max(2, Math.min(4, Math.round(saved.playerCount)));
+    }
+    if (Array.isArray(saved.slotBots)) {
+      selection.slotBots = [0, 1, 2, 3].map(i => Number.isFinite(saved.slotBots[i])
+        ? Math.max(1, Math.min(10, Math.round(saved.slotBots[i]))) : null);
+    }
+    if (Number.isFinite(saved.zoom)) {
+      selection.zoom = Math.max(1, Math.min(1.6, saved.zoom));
     }
   }
 } catch { /* private mode / corrupt value: defaults stay */ }
@@ -295,9 +310,18 @@ function highestBotBeaten() {
 
 // V9: exactly the picked heroes play - CPU opponent is chosen by Leon
 // in the select flow (no random/auto assignment, mirror picks allowed).
+function playerCountOf() {
+  if (versus === 'online' || selection.mode === 'cpu') return 2;
+  return Math.max(2, Math.min(4, selection.playerCount || 2));
+}
+function allChosen() {
+  const n = playerCountOf();
+  return chosen.slice(0, n).every(Boolean);
+}
 function effectiveCharacters(mode) {
-  const [p1, p2] = selection.characters;
-  return [p1, p2];
+  const n = mode === 'cpu' || versus === 'online' ? 2
+    : Math.max(2, Math.min(4, selection.playerCount || 2));
+  return selection.characters.slice(0, n);
 }
 const clampBotLevel = v =>
   Number.isFinite(v) ? Math.max(1, Math.min(10, Math.round(v))) : 4;
@@ -318,7 +342,7 @@ let flow = false;            // inside Versus flow (Map -> Charakter -> Start)
 let versus = 'local';        // 'local' | 'online'
 let panelReturn = null;      // 'character' when Map/Items opened from char panel
 let picking = 0;             // character select: which player is picking
-let chosen = [false, false]; // both chosen (+ Stufe bestaetigt) -> Start bar
+let chosen = [false, false, false, false]; // both chosen (+ Stufe bestaetigt) -> Start bar
 // V9.2 Schwierigkeits-Fenster (nur Versus CPU): klappt nach der
 // CPU-Wahl aus; erst nach Bestaetigung erscheint Start Game.
 let difficultyOpen = false;
@@ -338,8 +362,13 @@ let toastTimer = 0;
 
 function matchOptions(mode, extra = {}) {
   const vp = renderer.viewport ? renderer.viewport() : { w: 1280, h: 720 };
+  const n = mode === 'cpu' ? 2 : Math.max(2, Math.min(4, selection.playerCount || 2));
   return {
     mode,
+    playerCount: n,
+    botLevels: mode === 'cpu'
+      ? [null, clampBotLevel(selection.botLevel)]
+      : selection.slotBots.slice(0, n),
     characters: effectiveCharacters(mode),
     course: selection.course,
     starsToWin: selection.starsToWin,
@@ -855,7 +884,7 @@ function showScreen(name, focusIndex = 0) {
 function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
-    case 'mode': return [$('flowCpu'), $('flowLocal'), $('modeBack')];
+    case 'mode': return [$('flowCpu'), $('flowLocal'), $('flow3p'), $('flow4p'), $('modeBack')];
     case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
     case 'lobby': return [...lobbyFocusEls(), $('lobbyBack')];
     case 'character':
@@ -1146,9 +1175,33 @@ function popCard(id) {
   card.el.classList.add('picked-pop');
   setTimeout(() => card.el.classList.remove('picked-pop'), 700);
 }
+function renderSlotChips() {
+  const box = $('slotChips');
+  if (!box) return;
+  box.innerHTML = '';
+  const n = playerCountOf();
+  if (versus === 'online' || n < 3) return;
+  const cycle = [null, 1, 4, 7, 10];
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'menu-item menu-bar slot-chip';
+    const lvl = i === 0 ? null : selection.slotBots[i];
+    b.textContent = `P${i + 1}: ${i === 0 ? 'Mensch (du)' : lvl ? `🤖 CPU Stufe ${lvl}` : 'Mensch'}`;
+    if (i > 0) {
+      b.addEventListener('click', () => {
+        const cur = cycle.indexOf(selection.slotBots[i] ?? null);
+        selection.slotBots[i] = cycle[(cur + 1) % cycle.length];
+        saveSelection(); renderSlotChips(); playCue('menuMove');
+      });
+      wireHover(b);
+    }
+    box.appendChild(b);
+  }
+}
 function refreshCharacter() {
   const online = versus === 'online';
-  const ready = chosen[0] && chosen[1];
+  const ready = allChosen();
   if (online) {
     const me = onlineState.localIndex;
     $('charTitle').textContent = ready
@@ -1185,6 +1238,11 @@ function refreshCharacter() {
       `${characterById(selection.characters[0]).name} spielt für dich – ` +
       'gegen wen soll die CPU antreten? Danach klappt das ' +
       'Schwierigkeits-Fenster aus (Stufe 1–10). B = eigene Wahl ändern.';
+  } else if (playerCountOf() > 2) {
+    $('charTitle').textContent = `Spieler ${picking + 1} von ${playerCountOf()}, wähle deinen Helden!`;
+    $('charHint').textContent =
+      'Unten pro Slot Mensch oder CPU (Stufe) wählen. Oben: Map, Steuerung, Items. ' +
+      'Online bleibt 2 Spieler, lokal geht bis 4.';
   } else if (picking === 0) {
     $('charTitle').textContent = 'Spieler 1, wähle deinen Helden!';
     $('charHint').textContent = 'Danach wählt Spieler 2. Oben: Map, Steuerung und Items anpassen.';
@@ -1194,25 +1252,24 @@ function refreshCharacter() {
       `${characterById(selection.characters[0]).name} spielt für Spieler 1 – ` +
       'du darfst denselben Helden nehmen oder einen anderen. B = Spieler 1 ändert.';
   }
-  const [p1, p2] = effectiveCharacters(online ? 'local' : selection.mode);
+  const effChars = effectiveCharacters(online ? 'local' : selection.mode);
   for (const card of charCards) {
-    const isP1 = chosen[0] && card.id === p1;
-    const isP2 = chosen[1] && card.id === p2;
+    const owners = effChars
+      .map((id, i) => chosen[i] && card.id === id ? i : -1)
+      .filter(i => i >= 0);
     const cpu = selection.mode === 'cpu' && !online;
-    card.badge.textContent = isP1 && isP2 ? (cpu ? 'P1 + CPU' : 'P1 + P2')
-      : isP1 ? 'P1' : isP2 ? (cpu ? 'CPU' : 'P2') : '';
+    card.badge.textContent = owners.map(i =>
+      cpu && i === 1 ? 'CPU' : `P${i + 1}`).join(' + ');
     card.badge.classList.toggle('hidden', !card.badge.textContent);
-    card.badge.classList.toggle('badge-p2', !isP1 && isP2);
-    // Only really chosen heroes are .selected (no pre-marked default:
-    // that made Sprite Bro Eins look auto-assigned).
-    card.el.classList.toggle('selected', !!(isP1 || isP2));
-    card.el.classList.toggle('is-picked', !!(isP1 || isP2));
-    card.el.classList.toggle('picked-p1', !!isP1);
-    card.el.classList.toggle('picked-p2', !!isP2 && !cpu);
-    card.el.classList.toggle('picked-cpu', !!isP2 && cpu);
-    card.el.dataset.picked = isP1 && isP2 ? (cpu ? 'p1+cpu' : 'p1+p2')
-      : isP1 ? 'p1' : isP2 ? (cpu ? 'cpu' : 'p2') : '';
+    card.badge.classList.toggle('badge-p2', owners.length === 1 && owners[0] === 1);
+    card.el.classList.toggle('selected', owners.length > 0);
+    card.el.classList.toggle('is-picked', owners.length > 0);
+    card.el.classList.toggle('picked-p1', owners.includes(0));
+    card.el.classList.toggle('picked-p2', owners.includes(1) && !cpu);
+    card.el.classList.toggle('picked-cpu', owners.includes(1) && cpu);
+    card.el.dataset.picked = owners.map(i => `p${i + 1}`).join('+');
   }
+  renderSlotChips();
   const strip = $('charProfileStrip');
   if (strip) {
     const lvl = profileLib.levelFor(profile);
@@ -1231,7 +1288,7 @@ function refreshCharacter() {
   updateHud();
 }
 function updateStartBar() {
-  const ready = chosen[0] && chosen[1] && !difficultyOpen &&
+  const ready = allChosen() && !difficultyOpen &&
     (versus === 'online' || selection.mode !== 'cpu' || difficultyConfirmed);
   const bar = $('startBar');
   bar.classList.toggle('hidden', !ready || screen !== 'character' || editorOpen);
@@ -1284,15 +1341,14 @@ function pickCharacter(id) {
   selection.characters[picking] = id;
   chosen[picking] = true;
   saveSelection();
-  if (picking === 0) {
-    picking = 1;
+  if (picking < playerCountOf() - 1) {
+    picking += 1;
     refreshCharacter();
     popCard(id);
-    // Focus lands on the previously saved CPU/P2 hero card.
-    focusCard(selection.characters[1]);
+    focusCard(selection.characters[picking]);
     showToast(selection.mode === 'cpu'
       ? `${characterById(id).name} für dich – jetzt CPU-Gegner wählen!`
-      : `${characterById(id).name} für Spieler 1 – jetzt Spieler 2!`, 2600);
+      : `${characterById(id).name} für Spieler ${picking} – jetzt Spieler ${picking + 1}!`, 2600);
     return;
   }
   if (selection.mode === 'cpu' && versus !== 'online') {
@@ -1306,8 +1362,7 @@ function pickCharacter(id) {
   refreshCharacter();
   popCard(id);
   focusCharacterTarget($('startBar'));
-  const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
-  showToast(`${c1.name} vs. ${c2.name} – A oder Start startet!`, 2600);
+  showToast(`${effectiveCharacters(selection.mode).map(id => characterById(id).name).join(' vs. ')} – A oder Start startet!`, 2600);
 }
 // B/Esc/Zurück in der Charakterwahl: letzte Wahl zurücknehmen.
 // Returns true when a deselect happened (screen stays), false when
@@ -1342,15 +1397,14 @@ function deselectCharacter() {
     showToast('CPU-Stufe ändern!', 1800);
     return true;
   }
-  if (chosen[0] && chosen[1]) {
-    // Start phase -> back to CPU/P2 selection.
-    chosen[1] = false;
-    picking = 1;
+  if (allChosen()) {
+    const last = playerCountOf() - 1;
+    chosen[last] = false;
+    picking = last;
     difficultyConfirmed = false;
-  } else if (picking === 1 && chosen[0]) {
-    // CPU/P2 phase -> back to P1 selection.
-    chosen[0] = false;
-    picking = 0;
+  } else if (picking >= 1 && chosen[picking - 1]) {
+    chosen[picking - 1] = false;
+    picking -= 1;
   } else {
     return false;
   }
@@ -1449,14 +1503,14 @@ function pickMap(id) {
   if (versus === 'online') {
     onlineSend({ type: 'map', course: id });
     onlineSend({ type: 'toCharacter' });
-    chosen = [false, false];
+    chosen = [false, false, false, false];
     resetDifficulty();
     showScreen('character');
     return;
   }
   if (flow) {
     picking = 0;
-    chosen = [false, false];
+    chosen = [false, false, false, false];
     resetDifficulty();
     showScreen('character');
   } else {
@@ -1481,6 +1535,10 @@ const SETTING_DEFS = [
   { key: 'customMoves', label: 'Custom Moves (Long Jump + Backflip)', values: [false, true], fmt: v => v ? 'An' : 'Aus' },
   { key: 'sound', label: 'Sound', values: [false, true], fmt: v => v ? 'An 🔊' : 'Aus 🔇' },
   { key: 'musicVolume', label: 'Musik-Lautstärke', numeric: [0, 100], step: 10, fmt: v => `${v}%` },
+  {
+    key: 'zoom', label: '🔍 Kamera-Zoom', values: [1, 1.1, 1.25, 1.4, 1.6],
+    fmt: v => `${Math.round(v * 100)}%${v === 1.25 ? ' (Standard)' : ''}`
+  },
   {
     key: 'touchVisibility', label: 'Touch-Steuerung', values: ['auto', 'on', 'off'],
     fmt: v => v === 'on' ? 'Immer an' : v === 'off' ? 'Immer aus' : 'Auto 🎮'
@@ -1579,6 +1637,7 @@ function adjustSetting(key, dir) {
     refreshSettings();
     if (key === 'sound') syncSound(selection[key]);
     if (key === 'touchVisibility') controls.setTouchVisibility(selection[key]);
+    if (key === 'zoom') renderer.setZoom?.(selection.zoom);
   }
   ensureAudio();
   playCue('menuSelect');
@@ -1969,10 +2028,12 @@ function acceptRemoteInput(f, w) {
 function ensureOnlineSession() {
   if (onlineState.session) return onlineState.session;
   onlineState.session = createOnlineSession({
+    onCall: call => { voice.answerCall(call); },
     onStatus: (status, detail) => {
       if (status === 'connected') {
         onlineState.connected = true;
         unpublishLobby(); // Lobby voll: Eintrag entfernen
+        maybeStartVoiceCall();
         playCue('menuSelect');
         sendOnlineCard();
         if (!onlineState.started) {
@@ -2063,7 +2124,7 @@ function handleOnlineMessage(msg) {
       break;
     case 'toCharacter':
       if (!onlineState.isHost && !onlineState.started) {
-        chosen = [false, false];
+        chosen = [false, false, false, false];
         resetDifficulty();
         onlineState.localReady = false; onlineState.remoteReady = false;
         showScreen('character');
@@ -2322,7 +2383,7 @@ function goMainMenu() {
   paused = false;
   flow = false;
   panelReturn = null;
-  chosen = [false, false];
+  chosen = [false, false, false, false];
   resetDifficulty();
   if (onlineState.started || onlineState.connected) closeOnline();
   versus = 'local';
@@ -2358,6 +2419,7 @@ function startMatch(mode) {
   document.body.classList.add('playing');
   showScreen(null);
   controls.setLocalMode(mode === 'local');
+  renderer.setZoom?.(selection.zoom);
   controls.releaseAllInputs?.('start');
   controls.resetEdges?.();
   $('pauseButton').textContent = '⏸ Pause';
@@ -2365,9 +2427,9 @@ function startMatch(mode) {
   fitCanvas();
   setMusic(match.course?.id || 'menu');
   try { music.jingle('start'); } catch { /* ignore */ }
-  const [c1, c2] = matchCharacters.map(characterById);
   showToast(`${match.course?.name || courseName(selection.course)}: ` +
-    `${c1.name} vs. ${c2.name}${mode === 'cpu' ? ' (CPU)' : ''} – viel Glück!`, 2600);
+    `${matchCharacters.map(id => characterById(id).name).join(' vs. ')}` +
+    `${mode === 'cpu' ? ' (CPU)' : ''} – viel Glück!`, 2600);
 }
 function updateHud() {
   const inMatch = document.body.classList.contains('playing');
@@ -3270,6 +3332,72 @@ function refreshVisibilityButton() {
     `👁️ Sichtbarkeit: ${lobbyVisibilityLabel(lobbyState.visibility)}`;
 }
 
+
+// --- Voice Chat (V11) ---------------------------------------------------------
+// Mikrofon erst nach Antippen (Einwilligung), P2P-Audio über PeerJS-Call.
+const voice = voiceLib.createVoiceChat({
+  storage: localStorage,
+  onState: () => refreshVoice(),
+  onLevel: level => {
+    const bar = $('voiceLevelBar');
+    if (bar) bar.style.width = `${Math.round(Math.min(1, level) * 100)}%`;
+  },
+  onRemoteStream: stream => {
+    let audio = $('voiceRemoteAudio');
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.id = 'voiceRemoteAudio'; audio.autoplay = true;
+      document.body.appendChild(audio);
+    }
+    audio.srcObject = stream;
+    audio.volume = voice.getState().volume;
+    audio.play?.().catch(() => { /* Autoplay erst nach Interaktion */ });
+  }
+});
+let voicePttHeld = false;
+function refreshVoice() {
+  const st = voice.getState();
+  const status = $('voiceStatus');
+  if (!status) return;
+  status.textContent = st.state === 'on'
+    ? (st.speaking ? '🟢 Du sprichst …' : '🎙️ Voice an – Gegner hört dich.')
+    : st.state === 'muted' ? '🔇 Voice an, aber stumm.'
+    : st.state === 'requesting' ? 'Mikrofon wird angefragt …'
+    : st.state === 'error' ? `⚠️ ${st.error || 'Mikrofon nicht verfügbar.'}`
+    : 'Aus. Mikrofon wird erst nach Antippen angefragt.';
+  status.classList.toggle('voice-speaking', !!st.speaking);
+  $('voiceToggle').textContent = st.state === 'off' || st.state === 'error'
+    ? '🎙️ Voice an (Mikrofon erlauben)' : '🎙️ Voice aus';
+  $('voiceMute').textContent = `🔇 Stumm: ${st.muted ? 'An' : 'Aus'}`;
+  $('voicePtt').textContent =
+    `🎤 Push-to-Talk: ${st.pushToTalk ? 'An (Taste im Mapping bindbar)' : 'Aus'}`;
+  $('voiceHint').textContent =
+    `${voiceLib.VOICE_PRIVACY_HINT} ${voiceLib.VOICE_IOS_HINT}`;
+  const nameEl = nameEls[1 - onlineState.localIndex];
+  if (nameEl) nameEl.classList.toggle('voice-speaking', !!st.remoteSpeaking);
+}
+async function refreshMicList() {
+  const mics = await voice.listMicrophones();
+  const sel = $('voiceMic');
+  sel.innerHTML = '';
+  for (const mic of mics) {
+    const o = document.createElement('option');
+    o.value = mic.deviceId; o.textContent = mic.label;
+    sel.appendChild(o);
+  }
+  sel.value = voice.getSelectedMicrophone() || 'default';
+}
+function maybeStartVoiceCall() {
+  const st = voice.getState();
+  if (st.state !== 'on' && st.state !== 'muted') return;
+  const session = onlineState.session;
+  const peer = session?.peer?.();
+  const remoteId = session?.remotePeerId?.();
+  if (peer && remoteId && !onlineState.isHost) {
+    voice.callPeer(peer, remoteId);
+  }
+}
+
 // --- Buttons ---------------------------------------------------------------------
 $('versusLocal').addEventListener('click', () => {
   if (screen !== 'main' && screen !== 'title') return;
@@ -3295,12 +3423,23 @@ $('helpButton').addEventListener('click', () => {
 });
 $('flowCpu').addEventListener('click', () => {
   if (screen !== 'mode') return;
-  selection.mode = 'cpu'; saveSelection(); showScreen('map');
+  selection.mode = 'cpu'; selection.playerCount = 2; saveSelection(); showScreen('map');
 });
 $('flowLocal').addEventListener('click', () => {
   if (screen !== 'mode') return;
-  selection.mode = 'local'; saveSelection(); showScreen('map');
+  selection.mode = 'local'; selection.playerCount = 2; saveSelection(); showScreen('map');
 });
+for (const [id, n] of [['flow3p', 3], ['flow4p', 4]]) {
+  $(id).addEventListener('click', () => {
+    if (screen !== 'mode') return;
+    selection.mode = 'local'; selection.playerCount = n;
+    // CPU-Auffüllung als Standard für P3/P4, per Slot-Chip änderbar.
+    for (let i = 2; i < n; i++) {
+      if (selection.slotBots[i] == null) selection.slotBots[i] = clampBotLevel(selection.botLevel);
+    }
+    saveSelection(); showScreen('map');
+  });
+}
 $('panelMap').addEventListener('click', () => {
   if (screen === 'character' && !difficultyOpen) {
     panelReturn = 'character'; showScreen('map');
@@ -3366,7 +3505,7 @@ $('onlineHost').addEventListener('click', () => {
   }
   versus = 'online'; flow = true;
   onlineState.isHost = true; onlineState.localIndex = 0;
-  chosen = [false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
+  chosen = [false, false, false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
   onlineState.code = '';
   setOnlineStatus('Raum wird erstellt …');
   refreshOnline();
@@ -3402,7 +3541,7 @@ $('onlineJoin').addEventListener('click', () => {
   }
   versus = 'online'; flow = true;
   onlineState.isHost = false; onlineState.localIndex = 1;
-  chosen = [false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
+  chosen = [false, false, false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
   onlineState.code = '';
   setOnlineStatus(`Verbinde mit Raum ${code} …`);
   refreshOnline();
@@ -3420,7 +3559,41 @@ $('onlineBack').addEventListener('click', goBack);
 $('lobbyVisibility').addEventListener('click', () => {
   const order = ['public', 'private', 'code', 'friends'];
   lobbyState.visibility = order[(order.indexOf(lobbyState.visibility) + 1) % order.length];
-  refreshVisibilityButton(); playCue('menuMove');
+  refreshVisibilityButton();
+$('voiceToggle').addEventListener('click', async () => {
+  const st = voice.getState();
+  if (st.state === 'off' || st.state === 'error') {
+    await voice.enable();
+    await refreshMicList();
+    maybeStartVoiceCall();
+  } else {
+    voice.disable();
+  }
+  refreshVoice();
+});
+$('voiceMute').addEventListener('click', () => { voice.toggleMute(); refreshVoice(); });
+$('voicePtt').addEventListener('click', () => {
+  voice.setPushToTalk(!voice.getState().pushToTalk); refreshVoice();
+});
+$('voiceMic').addEventListener('change', async () => {
+  voice.selectMicrophone($('voiceMic').value);
+  const st = voice.getState();
+  if (st.state === 'on' || st.state === 'muted') { await voice.enable(); maybeStartVoiceCall(); }
+  refreshVoice();
+});
+$('voiceMicTest').addEventListener('click', async () => {
+  await voice.testMicrophone($('voiceMic').value);
+  await refreshMicList();
+  setTimeout(() => voice.stopTestMicrophone(), 6000);
+  showToast('🎚️ Sprich ins Mikrofon – der Balken zeigt den Pegel (6 Sekunden).', 3600);
+});
+$('voiceVolume').addEventListener('input', () => {
+  voice.setVolume(Number($('voiceVolume').value) / 100);
+  const audio = $('voiceRemoteAudio');
+  if (audio) audio.volume = voice.getState().volume;
+});
+refreshVoice();
+refreshMicList(); playCue('menuMove');
   if (onlineState.code && onlineState.isHost) {
     if (lobbyState.visibility === 'private' || lobbyState.visibility === 'code') unpublishLobby();
     else publishLobby();
@@ -3713,9 +3886,13 @@ function frameLoop(now) {
       if (onlineState.started) {
         if (!stepOnline()) { accumulator = 0; break; }
       } else {
-        const inputs = [blankInput(), blankInput()];
+        const inputs = [blankInput(), blankInput(), blankInput(), blankInput()];
         readKeyboard(inputs);
         controls.readInputs(inputs);
+        if (voice.getState().pushToTalk) {
+          const held = !!inputs[0].pushToTalk;
+          if (held !== voicePttHeld) { voicePttHeld = held; voice.setTalking(held); }
+        }
         updateMatch(match, inputs, STEP);
       }
       accumulator -= STEP;

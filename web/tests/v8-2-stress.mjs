@@ -782,7 +782,7 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
     .find(el => el.textContent.startsWith('Controller:') &&
       el.parentNode?.parentNode?.children[0]?.textContent === 'Springen');
   check('Reset stellt Nintendo-Belegung wieder her',
-    jumpBtnReset.textContent.includes('A (rechts)'), jumpBtnReset.textContent);
+    jumpBtnReset.textContent.includes('B (unten)'), jumpBtnReset.textContent);
   // KEINE Schnell-Option (Leon-Korrektur): nur Erlaubnis, jeden Move
   // einzeln auf dieselbe Taste zu legen (Mehrfach ohne Sperre).
   check('Keine Schnell-Buttons im Editor',
@@ -810,8 +810,8 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
   const savedMulti = JSON.parse(env.store.get('sprite-n-run-v8-settings') || '{}');
   // Mehrfachbelegung (V8.2): jeder Move einzeln auf dieselbe Taste,
   // assignBind hängt an statt zu überschreiben: A = [jump, run].
-  check('Stapelung: A ist [jump,run] statt überschrieben',
-    JSON.stringify(savedMulti.padMap?.['1']) === '["jump","run"]',
+  check('Stapelung: A ist [run], Springen bleibt auf B',
+    JSON.stringify(savedMulti.padMap?.['1']) === '"run"' && savedMulti.padMap?.['0'] === 'jump',
     JSON.stringify(savedMulti.padMap?.['1']));
   padDownUntil(env, el => el.id === 'edResetMapping', 220);
   env.tap(1);

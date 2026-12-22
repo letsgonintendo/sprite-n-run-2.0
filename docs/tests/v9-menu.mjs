@@ -321,7 +321,7 @@ ok(!difficultyPopup.classList.contains('hidden') &&
   'Fenster wieder offen, Start versteckt');
 byId.difficultyConfirm.click();
 ok(!byId.startBar.classList.contains('hidden'), 'Start nach Bestaetigen-Button');
-ok(menuSave().characters.join(',') === 'cowboy,magierin',
+ok(menuSave().characters.slice(0,2).join(',') === 'cowboy,magierin',
   'Auswahl gespeichert: cowboy vs magierin', JSON.stringify(menuSave().characters));
 
 // Start-Taste (Plus) startet das Match.
@@ -382,7 +382,7 @@ ok(panel.innerHTML.includes('mapping-head') && panel.innerHTML.includes('nur per
   'Tabellen-Kopfzeile + Sperr-Hinweis im Editor');
 const wrap = panel.querySelector('#edMapping');
 ok(wrap.classList.contains('mapping-table'), 'Mapping-Wrap ist .mapping-table');
-ok(wrap.children.length === 10, '10 Aktions-Zeilen', String(wrap.children.length));
+ok(wrap.children.length === 16, '16 Aktions-Zeilen (inkl. Look + Push-to-Talk)', String(wrap.children.length));
 const jumpRow = wrap.children.find(r => r.dataset.action === 'jump');
 ok(jumpRow.children.length === 4, 'Zeile: Aktion + Touch + Controller + Tastatur');
 const [touchCell, padCell, keyCell] = jumpRow.children.slice(1);
