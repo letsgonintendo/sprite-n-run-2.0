@@ -1,175 +1,170 @@
-// Five battle courses in the spirit of the DS originals (grassland,
-// underground, ice, pipe land, castle). Layouts are original designs built
-// from the same ingredients: looping terrain, pipes, blocks, coins,
-// enemies and fixed big-star spawn points. Coordinates are pixels;
-// TILE = 48. Terrain segments define the walkable surface profile.
+// Five battle courses (original layouts) built strictly on the block grid:
+// one block = one tile = 48px. All coordinates below are given in TILES and
+// converted to pixels here. Every block, ?-block, pipe, platform, coin,
+// enemy spawn and Sprite spawn occupies whole cells; hitboxes stay inside
+// their cell, so elements can never overlap or clip into each other.
+// Ground level is row 13 (y=624); the view is 15 tiles tall.
+import { TILE } from './config.js';
 
-const seg = (x1, x2, y1, y2 = y1) => ({ x1, x2, y1, y2 });
-const pit = (x1, x2, lava = false) => ({ x1, x2, pit: true, lava });
-const pipe = (x, groundY, h = 120) => ({ x, y: groundY - h, w: 88, h, type: 'pipe' });
-const block = (x, y, type = 'question') => ({ x, y, w: 48, h: 48, type, used: false });
-const platform = (x, y, w = 210) => ({ x, y, w, h: 24 });
-const coinLine = (x, y, n, dx = 46) => Array.from({ length: n }, (_, i) => ({ x: x + i * dx, y }));
-const coinArc = (x, y, n, dx = 48, peak = 56) => Array.from({ length: n }, (_, i) => {
+const px = t => t * TILE;
+// terrain segment from tile x1..x2, surface row y1 -> y2 (slope if different)
+const seg = (x1, x2, y1, y2 = y1) => ({ x1: px(x1), x2: px(x2), y1: px(y1), y2: px(y2) });
+const pit = (x1, x2, lava = false) => ({ x1: px(x1), x2: px(x2), pit: true, lava });
+// pipe: 2 tiles wide, h tiles tall, standing on ground row gy
+const pipe = (tx, gy, h = 2) => ({ x: px(tx), y: px(gy - h), w: px(2), h: px(h), type: 'pipe', cx: tx, cy: gy - h, cw: 2, ch: h });
+// block / ?-block: exactly one cell
+const block = (tx, ty, type = 'question') => ({ x: px(tx), y: px(ty), w: TILE, h: TILE, type, used: false, cx: tx, cy: ty, cw: 1, ch: 1 });
+// platform: whole tiles wide, half tile thick, top on a grid row
+const platform = (tx, ty, w = 4) => ({ x: px(tx), y: px(ty), w: px(w), h: TILE / 2, cx: tx, cy: ty, cw: w });
+// coin: center of its cell
+const coin = (tx, ty) => ({ x: px(tx) + TILE / 2, y: px(ty) + TILE / 2, cx: tx, cy: ty });
+const coinRow = (tx, ty, n) => Array.from({ length: n }, (_, i) => coin(tx + i, ty));
+// logical arc: cells stepping up then down over a pit / slope
+const coinArc = (tx, ty, n) => Array.from({ length: n }, (_, i) => {
   const t = n === 1 ? 0 : i / (n - 1);
-  return { x: x + i * dx, y: y - Math.sin(t * Math.PI) * peak };
+  return coin(tx + i, ty - Math.round(Math.sin(t * Math.PI) * 2));
 });
+const coinStairs = (tx, ty, n, dir = 1) => Array.from({ length: n }, (_, i) => coin(tx + i, ty - dir * i));
+// enemy spawn: hitbox (42px) centered inside its cell
+const enemy = (type, tx) => ({ type, x: px(tx) + 3, cx: tx });
+// Sprite spawn point: center of a cell
+const spawnPoint = (tx, ty) => ({ x: px(tx) + TILE / 2, y: px(ty) + TILE / 2, cx: tx, cy: ty });
 
 export const COURSES = [
   {
-    id: 'grassland', name: 'Grasland', width: 3840, ice: false,
+    id: 'grassland', name: 'Grasland', width: px(80), ice: false,
     theme: { skyTop: '#65bfff', skyBottom: '#dff6ff', ground: '#9b5a2e', groundDark: '#b8733b', top: '#42b84f', topLight: '#65d86c', hill: '#69bd62', hillDark: '#4da653', dark: false },
     terrain: [
-      seg(0, 620, 648), seg(620, 760, 648, 560), seg(760, 1180, 560),
-      seg(1180, 1320, 560, 648), seg(1320, 1780, 648), seg(1780, 1920, 648, 540),
-      seg(1920, 2260, 540), seg(2260, 2380, 540, 648), seg(2380, 2520, 648),
-      pit(2520, 2660), seg(2660, 3000, 648), seg(3000, 3140, 648, 576),
-      seg(3140, 3480, 576), seg(3480, 3620, 576, 648), seg(3620, 3840, 648)
+      seg(0, 13, 13), seg(13, 16, 13, 11), seg(16, 25, 11), seg(25, 28, 11, 13),
+      seg(28, 37, 13), seg(37, 40, 13, 11), seg(40, 47, 11), seg(47, 50, 11, 13),
+      seg(50, 53, 13), pit(53, 56), seg(56, 63, 13), seg(63, 66, 13, 12),
+      seg(66, 73, 12), seg(73, 76, 12, 13), seg(76, 80, 13)
     ],
-    platforms: [platform(820, 408), platform(1760, 372, 220), platform(2452, 516, 276), platform(3220, 392)],
+    platforms: [platform(22, 8), platform(37, 7), platform(51, 10, 6), platform(67, 8)],
     solids: [
-      pipe(420, 648), pipe(1480, 648), pipe(2040, 540, 110), pipe(3320, 576, 110),
-      block(920, 392), block(968, 392, 'brick'), block(1016, 392),
-      block(1960, 356), block(2860, 500, 'brick'), block(2908, 500), block(2956, 500, 'brick')
+      pipe(8, 13, 3), pipe(31, 13, 3), pipe(43, 11, 2), pipe(69, 12, 2),
+      block(19, 8), block(20, 8, 'brick'), block(21, 8),
+      block(41, 7), block(59, 10, 'brick'), block(60, 10), block(61, 10, 'brick')
     ],
     coins: [
-      ...coinLine(120, 590, 5), ...coinArc(620, 560, 5), ...coinLine(800, 500, 4),
-      ...coinLine(1360, 590, 5), ...coinArc(1780, 548, 5), ...coinLine(2160, 482, 3),
-      ...coinArc(2480, 560, 6, 44, 80), ...coinLine(2720, 590, 4),
-      ...coinArc(3000, 562, 5), ...coinLine(3180, 516, 3), ...coinLine(3660, 590, 4)
+      ...coinRow(2, 12, 5), ...coinStairs(13, 12, 3), ...coinRow(17, 10, 4),
+      ...coinRow(28, 12, 3), ...coinStairs(37, 12, 3), ...coinRow(45, 10, 2),
+      ...coinArc(52, 12, 5), ...coinRow(57, 12, 4), ...coinStairs(63, 12, 3),
+      ...coinRow(67, 11, 2), ...coinRow(76, 12, 4)
     ],
-    enemies: [
-      { type: 'walker', x: 820 }, { type: 'turtle', x: 1420 }, { type: 'walker', x: 2320 },
-      { type: 'turtle', x: 3060 }, { type: 'walker', x: 3560 }
-    ],
+    enemies: [enemy('walker', 17), enemy('turtle', 30), enemy('walker', 48), enemy('turtle', 64), enemy('walker', 74)],
     starSpawns: [
-      { x: 464, y: 452 }, { x: 970, y: 478 }, { x: 925, y: 330 }, { x: 1524, y: 452 },
-      { x: 1870, y: 300 }, { x: 2084, y: 356 }, { x: 2590, y: 442 }, { x: 2830, y: 566 },
-      { x: 3325, y: 318 }, { x: 3364, y: 392 }, { x: 160, y: 566 }, { x: 3680, y: 566 }
+      spawnPoint(9, 9), spawnPoint(20, 6), spawnPoint(18, 7), spawnPoint(32, 9),
+      spawnPoint(38, 6), spawnPoint(44, 8), spawnPoint(54, 9), spawnPoint(59, 12),
+      spawnPoint(70, 9), spawnPoint(68, 7), spawnPoint(3, 12), spawnPoint(77, 12)
     ],
-    spawns: [180, 2220]
+    spawns: [px(3) + 4, px(46) + 4]
   },
   {
-    id: 'underground', name: 'Untergrund', width: 3456, ice: false,
+    id: 'underground', name: 'Untergrund', width: px(72), ice: false,
     theme: { skyTop: '#10131f', skyBottom: '#232946', ground: '#3d4a7a', groundDark: '#4d5d99', top: '#5f74c9', topLight: '#8298e8', hill: '#1b2138', hillDark: '#141a2e', dark: true },
     terrain: [
-      seg(0, 700, 648), seg(700, 820, 648, 552), seg(820, 1300, 552),
-      seg(1300, 1420, 552, 648), seg(1420, 1900, 648), pit(1900, 2030),
-      seg(2030, 2500, 648), seg(2500, 2620, 648, 528), seg(2620, 3050, 528),
-      seg(3050, 3170, 528, 648), seg(3170, 3456, 648)
+      seg(0, 15, 13), seg(15, 18, 13, 11), seg(18, 27, 11), seg(27, 30, 11, 13),
+      seg(30, 40, 13), pit(40, 43), seg(43, 52, 13), seg(52, 55, 13, 11),
+      seg(55, 64, 11), seg(64, 67, 11, 13), seg(67, 72, 13)
     ],
-    platforms: [platform(420, 440), platform(1050, 380), platform(1850, 500, 260), platform(2260, 420), platform(2820, 356)],
+    platforms: [platform(9, 9), platform(23, 8), platform(39, 10, 6), platform(47, 9), platform(58, 7)],
     solids: [
-      pipe(300, 648, 96), pipe(1560, 648, 144), pipe(2760, 528, 96),
-      block(880, 404), block(928, 404, 'brick'), block(976, 404), block(1024, 404, 'brick'),
-      block(2140, 452), block(2188, 452, 'brick'), block(2236, 452),
-      block(600, 500, 'brick'), block(648, 500), block(696, 500, 'brick')
+      pipe(6, 13, 2), pipe(33, 13, 3), pipe(58, 11, 2),
+      block(19, 8), block(20, 8, 'brick'), block(21, 8), block(22, 8, 'brick'),
+      block(45, 10), block(46, 10, 'brick'), block(47, 10),
+      block(12, 10, 'brick'), block(13, 10), block(14, 10, 'brick')
     ],
     coins: [
-      ...coinLine(120, 590, 4), ...coinLine(860, 494, 5), ...coinArc(1420, 580, 5),
-      ...coinArc(1880, 560, 5, 44, 72), ...coinLine(2100, 590, 4),
-      ...coinLine(2660, 470, 5), ...coinLine(3220, 590, 4)
+      ...coinRow(2, 12, 4), ...coinRow(18, 10, 5), ...coinArc(28, 12, 5),
+      ...coinArc(39, 12, 5), ...coinRow(44, 12, 4), ...coinRow(55, 10, 3),
+      ...coinRow(67, 12, 4)
     ],
-    enemies: [
-      { type: 'walker', x: 560 }, { type: 'turtle', x: 1100 }, { type: 'walker', x: 1680 },
-      { type: 'walker', x: 2320 }, { type: 'turtle', x: 2900 }
-    ],
+    enemies: [enemy('walker', 11), enemy('turtle', 23), enemy('walker', 35), enemy('walker', 48), enemy('turtle', 61)],
     starSpawns: [
-      { x: 525, y: 368 }, { x: 952, y: 322 }, { x: 1155, y: 308 }, { x: 1604, y: 428 },
-      { x: 1965, y: 428 }, { x: 2370, y: 348 }, { x: 2804, y: 356 }, { x: 2925, y: 284 },
-      { x: 180, y: 566 }, { x: 3300, y: 566 }
+      spawnPoint(10, 8), spawnPoint(20, 6), spawnPoint(24, 7), spawnPoint(34, 9),
+      spawnPoint(41, 9), spawnPoint(49, 8), spawnPoint(59, 8), spawnPoint(60, 6),
+      spawnPoint(3, 12), spawnPoint(69, 12)
     ],
-    spawns: [160, 2200]
+    spawns: [px(3) + 4, px(46) + 4]
   },
   {
-    id: 'ice', name: 'Eiswelt', width: 3840, ice: true,
+    id: 'ice', name: 'Eiswelt', width: px(80), ice: true,
     theme: { skyTop: '#8fd0ff', skyBottom: '#eaf9ff', ground: '#bfe6f7', groundDark: '#9fd2ee', top: '#ffffff', topLight: '#ffffff', hill: '#d8f2ff', hillDark: '#b9e2f7', dark: false },
     terrain: [
-      seg(0, 760, 648), seg(760, 920, 648, 552), seg(920, 1420, 552),
-      seg(1420, 1580, 552, 648), seg(1580, 2140, 648), pit(2140, 2280),
-      seg(2280, 2780, 648), seg(2780, 2940, 648, 540), seg(2940, 3400, 540),
-      seg(3400, 3560, 540, 648), seg(3560, 3840, 648)
+      seg(0, 16, 13), seg(16, 19, 13, 11), seg(19, 30, 11), seg(30, 33, 11, 13),
+      seg(33, 45, 13), pit(45, 48), seg(48, 58, 13), seg(58, 61, 13, 11),
+      seg(61, 71, 11), seg(71, 74, 11, 13), seg(74, 80, 13)
     ],
-    platforms: [platform(560, 452), platform(1160, 380), platform(2070, 508, 300), platform(2520, 440), platform(3120, 368)],
+    platforms: [platform(11, 9), platform(24, 8), platform(44, 10, 6), platform(53, 9), platform(65, 7)],
     solids: [
-      pipe(360, 648, 96), pipe(1760, 648, 120), pipe(3160, 540, 96),
-      block(980, 404), block(1028, 404, 'brick'), block(1076, 404),
-      block(2400, 500, 'brick'), block(2448, 500), block(2496, 500, 'brick')
+      pipe(7, 13, 2), pipe(37, 13, 3), pipe(66, 11, 2),
+      block(21, 8), block(22, 8, 'brick'), block(23, 8),
+      block(50, 10, 'brick'), block(51, 10), block(52, 10, 'brick')
     ],
     coins: [
-      ...coinLine(140, 590, 5), ...coinArc(760, 560, 5), ...coinLine(980, 494, 4),
-      ...coinLine(1640, 590, 4), ...coinArc(2100, 560, 6, 44, 80),
-      ...coinLine(2340, 590, 4), ...coinArc(2780, 552, 5), ...coinLine(3000, 482, 4)
+      ...coinRow(2, 12, 5), ...coinStairs(16, 12, 3), ...coinRow(20, 10, 4),
+      ...coinRow(34, 12, 3), ...coinArc(44, 12, 6), ...coinRow(50, 12, 3),
+      ...coinStairs(58, 12, 3), ...coinRow(62, 10, 4)
     ],
-    enemies: [
-      { type: 'walker', x: 640 }, { type: 'turtle', x: 1240 }, { type: 'walker', x: 1960 },
-      { type: 'walker', x: 2620 }, { type: 'turtle', x: 3260 }
-    ],
+    enemies: [enemy('walker', 13), enemy('turtle', 26), enemy('walker', 41), enemy('walker', 55), enemy('turtle', 68)],
     starSpawns: [
-      { x: 665, y: 380 }, { x: 1028, y: 322 }, { x: 1265, y: 308 }, { x: 1804, y: 452 },
-      { x: 2210, y: 436 }, { x: 2625, y: 368 }, { x: 3204, y: 368 }, { x: 3225, y: 296 },
-      { x: 180, y: 566 }, { x: 3680, y: 566 }
+      spawnPoint(12, 8), spawnPoint(22, 6), spawnPoint(26, 7), spawnPoint(38, 9),
+      spawnPoint(46, 9), spawnPoint(55, 8), spawnPoint(67, 8), spawnPoint(67, 6),
+      spawnPoint(3, 12), spawnPoint(77, 12)
     ],
-    spawns: [180, 2400]
+    spawns: [px(3) + 4, px(50) + 4]
   },
   {
-    id: 'pipes', name: 'Röhrenland', width: 3072, ice: false,
+    id: 'pipes', name: 'Röhrenland', width: px(64), ice: false,
     theme: { skyTop: '#5fb8ff', skyBottom: '#d8f4ff', ground: '#8a5a33', groundDark: '#a87347', top: '#37b24d', topLight: '#69db7c', hill: '#51cf66', hillDark: '#37b24d', dark: false },
-    terrain: [seg(0, 3072, 648)],
-    platforms: [platform(700, 360), platform(1500, 300, 240), platform(2320, 360)],
+    terrain: [seg(0, 64, 13)],
+    platforms: [platform(15, 7), platform(31, 6, 5), platform(48, 7)],
     solids: [
-      pipe(240, 648, 96), pipe(520, 648, 168), pipe(880, 648, 120), pipe(1180, 648, 216),
-      pipe(1520, 648, 144), pipe(1860, 648, 192), pipe(2200, 648, 120), pipe(2540, 648, 168),
-      pipe(2840, 648, 96),
-      block(700, 452), block(748, 452, 'brick'), block(2320, 452), block(2368, 452, 'brick')
+      pipe(5, 13, 2), pipe(11, 13, 4), pipe(18, 13, 3), pipe(24, 13, 5),
+      pipe(31, 13, 3), pipe(38, 13, 4), pipe(45, 13, 3), pipe(52, 13, 4), pipe(59, 13, 2),
+      block(15, 9), block(16, 9, 'brick'), block(48, 9), block(49, 9, 'brick')
     ],
     coins: [
-      ...coinArc(430, 470, 5), ...coinLine(760, 302, 3), ...coinArc(1080, 420, 5),
-      ...coinLine(1560, 242, 4), ...coinArc(1960, 440, 5), ...coinLine(2380, 302, 3),
-      ...coinLine(120, 590, 3), ...coinLine(2680, 590, 4)
+      ...coinArc(10, 8, 5), ...coinRow(15, 6, 3), ...coinArc(23, 7, 5),
+      ...coinRow(31, 5, 4), ...coinArc(40, 10, 5), ...coinRow(48, 6, 3),
+      ...coinRow(2, 12, 3), ...coinRow(55, 12, 4)
     ],
-    enemies: [
-      { type: 'walker', x: 700 }, { type: 'turtle', x: 1360 },
-      { type: 'walker', x: 2040 }, { type: 'turtle', x: 2680 }
-    ],
+    enemies: [enemy('walker', 14), enemy('turtle', 28), enemy('walker', 42), enemy('turtle', 56)],
     starSpawns: [
-      { x: 564, y: 404 }, { x: 805, y: 288 }, { x: 1224, y: 356 }, { x: 1620, y: 228 },
-      { x: 1904, y: 380 }, { x: 2425, y: 288 }, { x: 2584, y: 404 }, { x: 140, y: 566 },
-      { x: 2920, y: 566 }
+      spawnPoint(12, 8), spawnPoint(16, 6), spawnPoint(25, 7), spawnPoint(33, 5),
+      spawnPoint(39, 8), spawnPoint(49, 6), spawnPoint(53, 8), spawnPoint(2, 12),
+      spawnPoint(61, 12)
     ],
-    spawns: [120, 1660]
+    spawns: [px(2) + 4, px(34) + 4]
   },
   {
-    id: 'castle', name: 'Burg', width: 3456, ice: false,
+    id: 'castle', name: 'Burg', width: px(72), ice: false,
     theme: { skyTop: '#2b2038', skyBottom: '#57405e', ground: '#6b5a6e', groundDark: '#7d6a80', top: '#9a8aa0', topLight: '#b8a8be', hill: '#3d2f45', hillDark: '#2e2436', dark: true },
     terrain: [
-      seg(0, 640, 648), pit(640, 790, true), seg(790, 1280, 648),
-      seg(1280, 1400, 648, 540), seg(1400, 1840, 540), pit(1840, 1990, true),
-      seg(1990, 2460, 648), seg(2460, 2580, 648, 552), seg(2580, 3020, 552),
-      seg(3020, 3140, 552, 648), seg(3140, 3456, 648)
+      seg(0, 13, 13), pit(13, 16, true), seg(16, 27, 13), seg(27, 30, 13, 11),
+      seg(30, 38, 11), pit(38, 41, true), seg(41, 51, 13), seg(51, 54, 13, 11),
+      seg(54, 63, 11), seg(63, 66, 11, 13), seg(66, 72, 13)
     ],
-    platforms: [platform(590, 512, 300), platform(1040, 440), platform(1520, 392), platform(1790, 512, 300), platform(2760, 404)],
+    platforms: [platform(12, 10, 6), platform(21, 9), platform(28, 8), platform(37, 10, 6), platform(57, 8)],
     solids: [
-      pipe(320, 648, 120), pipe(2200, 648, 120),
-      block(900, 500, 'brick'), block(948, 500), block(996, 500, 'brick'),
-      block(1620, 404, 'brick'), block(1668, 404), block(1716, 404, 'brick'),
-      block(2820, 456), block(2868, 456, 'brick')
+      pipe(6, 13, 3), pipe(46, 13, 3),
+      block(19, 10, 'brick'), block(20, 10), block(21, 10, 'brick'),
+      block(33, 8, 'brick'), block(34, 8), block(35, 8, 'brick'),
+      block(58, 9), block(59, 9, 'brick')
     ],
     coins: [
-      ...coinLine(120, 590, 4), ...coinArc(620, 540, 6, 44, 76), ...coinLine(860, 590, 4),
-      ...coinLine(1440, 482, 4), ...coinArc(1820, 540, 6, 44, 76),
-      ...coinLine(2060, 590, 4), ...coinLine(2640, 494, 4), ...coinLine(3200, 590, 4)
+      ...coinRow(2, 12, 4), ...coinArc(12, 11, 6), ...coinRow(18, 12, 4),
+      ...coinRow(30, 10, 4), ...coinArc(37, 11, 6), ...coinRow(43, 12, 3),
+      ...coinRow(55, 10, 4), ...coinRow(67, 12, 4)
     ],
-    enemies: [
-      { type: 'walker', x: 480 }, { type: 'turtle', x: 1080 }, { type: 'walker', x: 1640 },
-      { type: 'walker', x: 2320 }, { type: 'turtle', x: 2920 }
-    ],
+    enemies: [enemy('walker', 10), enemy('turtle', 23), enemy('walker', 34), enemy('walker', 49), enemy('turtle', 60)],
     starSpawns: [
-      { x: 364, y: 452 }, { x: 715, y: 440 }, { x: 1145, y: 368 }, { x: 1625, y: 320 },
-      { x: 1915, y: 440 }, { x: 2244, y: 452 }, { x: 2865, y: 332 }, { x: 160, y: 566 },
-      { x: 3300, y: 566 }
+      spawnPoint(7, 9), spawnPoint(14, 9), spawnPoint(23, 8), spawnPoint(34, 6),
+      spawnPoint(39, 9), spawnPoint(47, 9), spawnPoint(59, 7), spawnPoint(3, 12),
+      spawnPoint(69, 12)
     ],
-    spawns: [160, 2080]
+    spawns: [px(3) + 4, px(43) + 4]
   }
 ];
 

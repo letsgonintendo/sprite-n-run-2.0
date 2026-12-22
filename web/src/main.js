@@ -1,24 +1,42 @@
-// Browser shell: input devices, fixed-step loop, HUD, synthesized audio.
-// All gameplay rules live in game.js; all drawing in render.js.
+// Browser shell: keyboard + controls.js (touch/gamepad/editor), fixed-step
+// loop, HUD, synthesized audio. Rules live in game.js, drawing in render.js.
 import { createMatch, updateMatch, blankInput } from './game.js';
 import { createRenderer } from './render.js';
+import { createControls, toggleFullscreen, lockLandscape } from './controls.js';
 import { initNative, hapticFor } from './native.js';
+import { PLAYER_NAMES, COLLECTIBLE_LABELS } from './config.js';
 
 const canvas = document.getElementById('game');
-const renderer = createRenderer(canvas);
+const backdrop = document.getElementById('backdrop');
+const stage = document.getElementById('stage');
+const frame = document.getElementById('frame');
+const renderer = createRenderer(canvas, backdrop);
 const overlay = document.getElementById('overlay');
+const editorPanel = document.getElementById('editorPanel');
+const toast = document.getElementById('toast');
 const scoreEls = [document.getElementById('score1'), document.getElementById('score2')];
 const metaEls = [document.getElementById('meta1'), document.getElementById('meta2')];
 const roundLabel = document.getElementById('roundLabel');
-const player2Name = document.getElementById('player2Name');
 
 let match = createMatch({ mode: 'cpu' });
 let paused = false;
+let editorOpen = false;
 let soundOn = true;
 let audio = null;
-const inputs = [blankInput(), blankInput()];
-const touchInputs = [blankInput(), blankInput()];
-const padState = [{ jump: false, action: false, item: false }, { jump: false, action: false, item: false }];
+let toastTimer = 0;
+
+function showToast(message, ms = 5200) {
+  toast.textContent = message;
+  toast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.add('hidden'), ms);
+}
+
+const controls = createControls({
+  stage,
+  layer: document.getElementById('touchLayer'),
+  onPause: () => { if (document.body.classList.contains('playing')) togglePause(); }
+});
 
 function readOptions(mode) {
   return {
@@ -28,6 +46,7 @@ function readOptions(mode) {
     roundsToWin: Number(document.getElementById('optRounds').value),
     lives: document.getElementById('optLives').value === 'Infinity'
       ? Infinity : Number(document.getElementById('optLives').value),
+    rouletteRate: Number(document.getElementById('optRoulette').value),
     customMoves: document.getElementById('optCustom').checked
   };
 }
@@ -38,21 +57,24 @@ function startMatch(mode) {
   paused = false;
   overlay.classList.add('hidden');
   document.body.classList.add('playing');
-  document.body.classList.toggle('local-mode', mode === 'local');
+  controls.setLocalMode(mode === 'local');
   document.getElementById('pauseButton').textContent = '⏸ Pause';
   updateHud();
+  fitCanvas();
 }
 
 function updateHud() {
   match.players.forEach((p, i) => {
-    scoreEls[i].textContent = `★ ${p.score}/${match.options.starsToWin}`;
+    scoreEls[i].textContent = `${COLLECTIBLE_LABELS[i]}: ${p.score}/${match.options.starsToWin}`;
     const lives = Number.isFinite(p.lives) ? `♥ ${Math.max(0, p.lives)}` : '♥ ∞';
-    metaEls[i].textContent = `Siege ${match.wins[i]} · ${lives} · ● ${p.coins}`;
+    metaEls[i].textContent = `Siege ${match.wins[i]} · ${lives} · Münzen ${p.coins}`;
   });
   roundLabel.textContent = `${match.course.name} · Runde ${match.round}`;
-  player2Name.textContent = match.options.mode === 'cpu' ? 'CPU' : 'Spieler 2';
+  document.getElementById('player2Name').textContent =
+    match.options.mode === 'cpu' ? 'Spuraito Bruo Zuwai (CPU)' : PLAYER_NAMES[1];
 }
 
+// --- Audio: tiny synthesized cues ------------------------------------------
 function ensureAudio() {
   if (!audio && soundOn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -60,189 +82,81 @@ function ensureAudio() {
   }
   if (audio && audio.state === 'suspended') audio.resume();
 }
-function beep(freq, duration = 0.09, type = 'square', volume = 0.045, slideTo = null, delay = 0) {
-  if (!soundOn) return;
-  ensureAudio();
-  if (!audio) return;
-  const t = audio.currentTime + delay;
-  const osc = audio.createOscillator();
-  const gain = audio.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + duration);
-  gain.gain.setValueAtTime(volume, t);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(t); osc.stop(t + duration);
-}
 const CUES = {
-  jump: () => beep(420, 0.12, 'square', 0.04, 780),
-  doubleJump: () => beep(520, 0.13, 'square', 0.04, 940),
-  tripleJump: () => beep(620, 0.18, 'square', 0.05, 1280),
-  coin: () => beep(1568, 0.07, 'sine', 0.035, 2093),
-  stomp: () => beep(180, 0.14, 'square', 0.06, 90),
-  groundPound: () => beep(110, 0.22, 'square', 0.07, 55),
-  starSpawn: () => beep(1319, 0.14, 'sine', 0.05, 1760),
-  starCollect: () => beep(988, 0.12, 'sine', 0.065, 1568),
-  powerup: () => beep(659, 0.16, 'square', 0.05, 1319),
-  fireball: () => beep(880, 0.1, 'square', 0.04, 440),
-  hurt: () => beep(392, 0.16, 'square', 0.05, 196),
-  kick: () => beep(520, 0.1, 'square', 0.05, 880),
-  countdown: () => beep(587, 0.1, 'square', 0.05),
-  go: () => beep(1047, 0.22, 'square', 0.06),
-  matchPoint: () => beep(784, 0.18, 'square', 0.06, 1175),
-  roundWin: () => [523, 659, 784].forEach((f, i) => beep(f, 0.16, 'square', 0.055, null, i * 0.115)),
-  matchWin: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.2, 'square', 0.06, null, i * 0.14))
+  jump: [520, 0.09, 'square', 0.05], doubleJump: [660, 0.09, 'square', 0.05],
+  tripleJump: [880, 0.14, 'square', 0.06], coin: [1320, 0.08, 'sine', 0.06],
+  stomp: [180, 0.12, 'triangle', 0.09], groundPound: [90, 0.22, 'triangle', 0.12],
+  starSpawn: [1046, 0.16, 'sine', 0.06], starCollect: [1568, 0.22, 'sine', 0.08],
+  powerup: [784, 0.18, 'square', 0.06], fireball: [340, 0.1, 'sawtooth', 0.04],
+  hurt: [220, 0.16, 'sawtooth', 0.06], kick: [300, 0.08, 'triangle', 0.07],
+  countdown: [660, 0.1, 'sine', 0.06], go: [990, 0.25, 'sine', 0.08],
+  roundWin: [1175, 0.35, 'square', 0.06], matchWin: [1568, 0.6, 'square', 0.07],
+  question: [880, 0.12, 'square', 0.06], bump: [140, 0.08, 'triangle', 0.08],
+  break: [120, 0.18, 'sawtooth', 0.09], perfect: [1760, 0.12, 'sine', 0.06]
 };
-function drainEvents() {
-  for (const event of match.events) {
-    const cue = CUES[event.type];
-    if (cue) cue();
-    hapticFor(event.type);
-  }
-  match.events.length = 0;
+function playCue(type) {
+  hapticFor(type);
+  if (!soundOn || !audio) return;
+  const cue = CUES[type];
+  if (!cue) return;
+  const [freq, dur, wave, gain] = cue;
+  const osc = audio.createOscillator();
+  const amp = audio.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(freq, audio.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.6), audio.currentTime + dur);
+  amp.gain.setValueAtTime(gain, audio.currentTime);
+  amp.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
+  osc.connect(amp).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + dur);
 }
 
-function effectiveInput(index) {
-  const base = inputs[index], touch = touchInputs[index];
-  const out = {
-    left: base.left || touch.left, right: base.right || touch.right,
-    jump: base.jump || touch.jump, sneak: base.sneak || touch.sneak,
-    run: base.run || touch.run, action: base.action || touch.action,
-    item: base.item || touch.item,
-    jumpPressed: base.jumpPressed || touch.jumpPressed,
-    actionPressed: base.actionPressed || touch.actionPressed,
-    itemPressed: base.itemPressed || touch.itemPressed
-  };
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const pad = pads && pads[index];
-  if (pad) {
-    const axis = pad.axes[0] || 0;
-    out.left ||= axis < -0.35 || !!pad.buttons[14]?.pressed;
-    out.right ||= axis > 0.35 || !!pad.buttons[15]?.pressed;
-    out.sneak ||= (pad.axes[1] || 0) > 0.55 || !!pad.buttons[13]?.pressed;
-    out.run ||= !!pad.buttons[1]?.pressed;
-    const jump = !!pad.buttons[0]?.pressed;
-    const action = !!pad.buttons[2]?.pressed;
-    const item = !!pad.buttons[3]?.pressed;
-    if (jump && !padState[index].jump) out.jumpPressed = true;
-    if (action && !padState[index].action) out.actionPressed = true;
-    if (item && !padState[index].item) out.itemPressed = true;
-    out.jump ||= jump; out.action ||= action; out.item ||= item;
-    padState[index] = { jump, action, item };
-  }
-  return out;
-}
-
-let last = performance.now();
-let accumulator = 0;
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  if (!paused) {
-    if (match.hitstopTimer > 0 && match.state === 'playing') {
-      match.hitstopTimer -= dt;
-    } else {
-      accumulator += dt;
-      const stepDt = 1 / 120;
-      let guard = 0;
-      while (accumulator >= stepDt && guard++ < 8) {
-        updateMatch(match, [effectiveInput(0), effectiveInput(1)], stepDt);
-        inputs.forEach(i => { i.jumpPressed = false; i.actionPressed = false; i.itemPressed = false; });
-        touchInputs.forEach(i => { i.jumpPressed = false; i.actionPressed = false; i.itemPressed = false; });
-        accumulator -= stepDt;
-      }
-      if (guard >= 8) accumulator = 0;
-    }
-    drainEvents();
-    updateHud();
-    if (match.state === 'matchEnd' && overlay.classList.contains('hidden')) {
-      setTimeout(() => {
-        overlay.classList.remove('hidden');
-        document.body.classList.remove('playing');
-      }, 400);
-    }
-  }
-  renderer.draw(match);
-  if (paused) {
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = 'rgba(18,38,68,.48)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height - 76);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '950 64px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('PAUSE', canvas.width / 2, (canvas.height - 76) / 2);
-  }
-  requestAnimationFrame(frame);
-}
-
-const keyMap = {
-  KeyA: [0, 'left'], KeyD: [0, 'right'], KeyW: [0, 'jump'], KeyS: [0, 'sneak'],
-  ShiftLeft: [0, 'run'], KeyF: [0, 'action'], KeyG: [0, 'item'],
-  ArrowLeft: [1, 'left'], ArrowRight: [1, 'right'], ArrowUp: [1, 'jump'], ArrowDown: [1, 'sneak'],
-  ShiftRight: [1, 'run'], KeyL: [1, 'action'], KeyK: [1, 'item']
-};
-window.addEventListener('keydown', event => {
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(event.code)) event.preventDefault();
-  const mapped = keyMap[event.code];
-  if (mapped) {
-    const [index, action] = mapped;
-    if (!event.repeat && !inputs[index][action]) {
-      if (action === 'jump') inputs[index].jumpPressed = true;
-      if (action === 'action') inputs[index].actionPressed = true;
-      if (action === 'item') inputs[index].itemPressed = true;
-    }
-    inputs[index][action] = true;
-    ensureAudio();
-  }
-  if (event.code === 'KeyP' || event.code === 'Escape') togglePause();
-  if (event.code === 'KeyR' && overlay.classList.contains('hidden')) startMatch(match.options.mode);
+// --- Keyboard ----------------------------------------------------------------
+const keys = new Set();
+const KEYMAP = [
+  { left: 'KeyA', right: 'KeyD', jump: 'KeyW', sneak: 'KeyS', run: 'ShiftLeft', action: 'KeyF', item: 'KeyG' },
+  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', sneak: 'ArrowDown', run: 'ShiftRight', action: 'KeyL', item: 'KeyK' }
+];
+const prevKeyboard = [blankInput(), blankInput()];
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyR' && document.body.classList.contains('playing')) startMatch(match.options.mode);
 });
-window.addEventListener('keyup', event => {
-  const mapped = keyMap[event.code];
-  if (mapped) inputs[mapped[0]][mapped[1]] = false;
-});
-window.addEventListener('blur', () => {
-  inputs.forEach(i => Object.assign(i, blankInput()));
-  touchInputs.forEach(i => Object.assign(i, blankInput()));
-  document.querySelectorAll('.touch-controls button.active').forEach(b => b.classList.remove('active'));
-});
-
-if (window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-window.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'touch') document.body.classList.add('touch');
-  ensureAudio();
-}, { passive: true });
-
-document.querySelectorAll('.touch-controls button').forEach(button => {
-  const index = Number(button.dataset.player);
-  const action = button.dataset.action;
-  const set = value => {
-    if (value && !touchInputs[index][action]) {
-      if (action === 'jump') touchInputs[index].jumpPressed = true;
-      if (action === 'action') touchInputs[index].actionPressed = true;
-      if (action === 'item') touchInputs[index].itemPressed = true;
+window.addEventListener('keyup', e => keys.delete(e.code));
+function readKeyboard(inputs) {
+  KEYMAP.forEach((map, i) => {
+    const input = inputs[i];
+    for (const [action, code] of Object.entries(map)) {
+      if (keys.has(code)) input[action] = true;
     }
-    touchInputs[index][action] = value;
-    button.classList.toggle('active', value);
-  };
-  button.addEventListener('pointerdown', event => {
-    event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    set(true);
+    if (input.jump && !prevKeyboard[i].jump) input.jumpPressed = true;
+    if (input.action && !prevKeyboard[i].action) input.actionPressed = true;
+    if (input.item && !prevKeyboard[i].item) input.itemPressed = true;
+    prevKeyboard[i] = { ...input };
   });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type =>
-    button.addEventListener(type, event => { event.preventDefault(); set(false); })
-  );
-  button.addEventListener('contextmenu', event => event.preventDefault());
-});
-
-function togglePause() {
-  if (overlay.classList.contains('hidden')) {
-    paused = !paused;
-    document.getElementById('pauseButton').textContent = paused ? '▶ Weiter' : '⏸ Pause';
-  }
 }
 
+// --- Canvas fit: 16:9 inside the dashed frame, any orientation -------------
+function fitCanvas() {
+  const rect = stage.getBoundingClientRect();
+  const scale = Math.min(rect.width / 1280, rect.height / 720);
+  canvas.style.width = `${Math.floor(1280 * scale)}px`;
+  canvas.style.height = `${Math.floor(720 * scale)}px`;
+  controls.applyLayout();
+}
+window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 60));
+
+// --- Buttons -------------------------------------------------------------------
+function togglePause() {
+  if (!document.body.classList.contains('playing') || editorOpen) return;
+  paused = !paused;
+  document.getElementById('pauseButton').textContent = paused ? '▶ Weiter' : '⏸ Pause';
+  if (paused) showToast('Pause – tippe auf „Weiter“ oder drücke P.', 2600);
+}
 document.getElementById('startCpu').addEventListener('click', () => startMatch('cpu'));
 document.getElementById('startLocal').addEventListener('click', () => startMatch('local'));
 document.getElementById('menuButton').addEventListener('click', () => {
@@ -251,23 +165,72 @@ document.getElementById('menuButton').addEventListener('click', () => {
 });
 document.getElementById('pauseButton').addEventListener('click', togglePause);
 document.getElementById('restartButton').addEventListener('click', () => startMatch(match.options.mode));
-document.getElementById('soundButton').addEventListener('click', event => {
+document.getElementById('soundButton').addEventListener('click', e => {
   soundOn = !soundOn;
-  event.currentTarget.textContent = soundOn ? '🔊 Sound' : '🔇 Stumm';
-  if (soundOn) beep(660, 0.08);
+  e.currentTarget.textContent = soundOn ? '🔊 Sound' : '🔇 Stumm';
+  if (soundOn) ensureAudio();
 });
-document.getElementById('fullscreenButton').addEventListener('click', async () => {
-  const stage = document.getElementById('stage');
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await stage.requestFullscreen();
-  } catch (_) { /* responsive 16:9 layout still works */ }
-});
+async function onFullscreen() {
+  ensureAudio();
+  const result = await toggleFullscreen(frame);
+  showToast(result.message);
+  setTimeout(fitCanvas, 80);
+}
+async function onRotate() {
+  const result = await lockLandscape();
+  showToast(result.message);
+  setTimeout(fitCanvas, 80);
+}
+for (const id of ['fullscreenButton', 'fullscreenButton2']) {
+  document.getElementById(id).addEventListener('click', onFullscreen);
+}
+for (const id of ['rotateButton', 'rotateButton2']) {
+  document.getElementById(id).addEventListener('click', onRotate);
+}
+function openEditor() {
+  editorOpen = true;
+  controls.openEditor(editorPanel, () => { editorOpen = false; fitCanvas(); });
+}
+for (const id of ['controlsButton', 'controlsButton2']) {
+  document.getElementById(id).addEventListener('click', openEditor);
+}
+document.addEventListener('fullscreenchange', () => setTimeout(fitCanvas, 60));
 
+// --- Main loop: fixed 120 Hz simulation ---------------------------------------
+const STEP = 1 / 120;
+let accumulator = 0;
+let lastTime = performance.now();
+function frameLoop(now) {
+  requestAnimationFrame(frameLoop);
+  let dt = Math.min(0.1, (now - lastTime) / 1000);
+  lastTime = now;
+  if (!paused && !editorOpen && document.body.classList.contains('playing')) {
+    if (match.hitstopTimer > 0) {
+      match.hitstopTimer -= dt;
+      dt *= 0.12;
+    }
+    accumulator += dt;
+    let steps = 0;
+    while (accumulator >= STEP && steps < 24) {
+      const inputs = [blankInput(), blankInput()];
+      readKeyboard(inputs);
+      controls.readInputs(inputs);
+      updateMatch(match, inputs, STEP);
+      accumulator -= STEP;
+      steps++;
+    }
+    if (steps === 24) accumulator = 0;
+    for (const event of match.events.splice(0)) playCue(event.type);
+    updateHud();
+  }
+  renderer.draw(match);
+}
+initNative();
+fitCanvas();
+updateHud();
+requestAnimationFrame(frameLoop);
+
+// PWA offline support (network-first; only where service workers exist).
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-
-initNative();
-updateHud();
-requestAnimationFrame(frame);

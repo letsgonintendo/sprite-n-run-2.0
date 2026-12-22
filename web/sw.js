@@ -1,12 +1,26 @@
-const CACHE = 'star-battle-v1';
-const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/render.js', 'src/courses.js', 'src/config.js', 'src/assets.js', 'src/native.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'star-battle-v4';
+const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js',
+  'src/render.js', 'src/controls.js', 'src/courses.js', 'src/config.js',
+  'src/assets.js', 'src/pixelart.js', 'src/native.js',
+  'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
+// Network-first so updates arrive immediately; cache is the offline fallback.
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request)));
+  event.respondWith(
+    fetch(event.request)
+      .then(response => {
+        const copy = response.clone();
+        caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        return response;
+      })
+      .catch(() => caches.match(event.request))
+  );
 });

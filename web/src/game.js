@@ -1,9 +1,8 @@
 // Core simulation: DOM-free, deterministic fixed-step friendly.
 // Rendering, input devices and audio live outside this module; the core
 // emits events (sound cues / floaters) that the shell consumes.
-import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W } from './config.js';
+import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES } from './config.js';
 import { COURSES, getCourse } from './courses.js';
-import { ASSETS } from './assets.js';
 
 export const blankInput = () => ({
   left: false, right: false, jump: false, sneak: false, run: false,
@@ -51,7 +50,7 @@ export function terrainHeightAt(course, x) {
       return seg.y1 + (seg.y2 - seg.y1) * t;
     }
   }
-  return 648;
+  return 624;
 }
 function hazardAt(course, x) {
   const wx = ((x % course.width) + course.width) % course.width;
@@ -70,7 +69,8 @@ function makePlayer(match, index) {
   const spawnX = match.course.spawns[index];
   const groundY = terrainHeightAt(match.course, spawnX + 22);
   return {
-    index, x: spawnX, y: groundY - 58, w: 44, h: 58, vx: 0, vy: 0,
+    index, x: spawnX, y: groundY - FORM_SIZE.small.h, w: FORM_SIZE.small.w, h: FORM_SIZE.small.h, vx: 0, vy: 0,
+    perfectWindow: 0, chainBoost: 0,
     facing: index === 0 ? 1 : -1, grounded: true, crouching: false, skidding: false,
     score: 0, coins: 0, lives: match.options.lives,
     form: 'small', big: false, fire: false, formTimer: 0, shellDashTimer: 0,
@@ -99,7 +99,10 @@ export function startRound(match, first = false) {
   if (first || match.options.course === 'random') match.course = pickCourse(match);
   const course = match.course;
   match.players = [makePlayer(match, 0), makePlayer(match, 1)];
-  match.solids = course.solids.map(s => ({ ...s, used: false }));
+  match.solids = course.solids.map((s, i) => ({
+    ...s, used: false, bounceT: 0, frozenItem: null, freezeT: 0,
+    phase: (i * 0.618) % 1 // golden-ratio offset: neighbouring displays differ
+  }));
   match.coins = course.coins.map(c => ({ ...c, taken: false }));
   match.enemies = makeEnemies(course);
   match.looseStars = []; match.powerups = []; match.fireballs = [];
@@ -127,6 +130,15 @@ function burst(match, x, y, color, count = 16, speed = 220) {
   }
 }
 
+// The ?-block mini display: cycles all items at options.rouletteRate per
+// second. The item visible in the hit moment is the one that comes out.
+export function rouletteItemAt(match, solid) {
+  if (solid.frozenItem) return solid.frozenItem;
+  const rate = match.options.rouletteRate || 7;
+  const idx = Math.floor((match.elapsed * rate + solid.phase * ROULETTE_ITEMS.length)) % ROULETTE_ITEMS.length;
+  return ROULETTE_ITEMS[(idx + ROULETTE_ITEMS.length) % ROULETTE_ITEMS.length];
+}
+
 function spawnStar(match, first = false) {
   let candidates = match.course.starSpawns.filter(point => match.players.every(p => {
     const c = center(p);
@@ -135,7 +147,7 @@ function spawnStar(match, first = false) {
   if (!candidates.length) candidates = match.course.starSpawns;
   const point = candidates[Math.floor(Math.random() * candidates.length)];
   match.star = { x: point.x, y: point.y, active: true, respawnTimer: 0, pulse: 0 };
-  burst(match, point.x, point.y, '#ffd83d', 22, 220);
+  burst(match, point.x, point.y, '#7dd7ff', 22, 220);
   emit(match, 'starSpawn', point.x, point.y);
 }
 
@@ -156,7 +168,7 @@ function applyItem(match, p, type) {
   else if (type === 'mini') { setForm(match, p, 'mini'); emit(match, 'powerup', c.x, p.y - 30, 'MINI-PILZ!', '#6be0ff'); }
   else if (type === 'shell') { setForm(match, p, 'shell'); emit(match, 'powerup', c.x, p.y - 30, 'BLAUER PANZER!', '#6be0ff'); }
   else if (type === 'mega') { setForm(match, p, 'mega'); match.shakeTimer = 0.3; emit(match, 'powerup', c.x, p.y - 30, 'MEGA-PILZ!', '#ff8a80'); }
-  else if (type === 'starman') { p.invincibleTimer = 8; emit(match, 'powerup', c.x, p.y - 30, 'STERN-POWER!', '#ffe45e'); }
+  else if (type === 'starman') { p.invincibleTimer = 8; emit(match, 'powerup', c.x, p.y - 30, 'SPRITE-POWER!', '#7dd7ff'); }
 }
 
 function pickupItem(match, p, type) {
@@ -170,7 +182,11 @@ function pickupItem(match, p, type) {
   applyItem(match, p, type);
 }
 
-function spawnPowerup(match, x, y, forPlayer = null) {
+function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
+  if (forcedType) {
+    match.powerups.push({ x, y, vx: (forPlayer ? forPlayer.facing : 1) * 85, vy: -150, type: forcedType, life: 12, pulse: 0 });
+    return;
+  }
   const roll = Math.random();
   const losing = forPlayer && match.players[1 - forPlayer.index].score - forPlayer.score >= 2;
   let type;
@@ -202,8 +218,8 @@ export function dropStars(match, p, count, reason = '') {
     });
   }
   if (actual > 0) {
-    emit(match, 'hurt', center(p).x, p.y - 24, `-${actual} ★${reason ? ' ' + reason : ''}`, '#ff8a80');
-    burst(match, center(p).x, center(p).y, '#ffd83d', 18, 260);
+    emit(match, 'hurt', center(p).x, p.y - 24, `-${actual} Sprite${reason ? ' ' + reason : ''}`, '#7dd7ff');
+    burst(match, center(p).x, center(p).y, '#7dd7ff', 18, 260);
   }
   return actual;
 }
@@ -221,11 +237,11 @@ function endRound(match, winner) {
 function awardStar(match, p, x, y) {
   p.score += 1;
   match.lastStarCollector = p.index;
-  burst(match, x, y, '#ffd83d', 34, 330);
-  emit(match, 'starCollect', x, y - 44, `★ ${p.score}`, '#ffe45e');
+  burst(match, x, y, '#7dd7ff', 34, 330);
+  emit(match, 'starCollect', x, y - 44, `Sprite ${p.score}`, '#7dd7ff');
   if (p.score >= match.options.starsToWin) { endRound(match, p); return; }
   if (p.score === match.options.starsToWin - 1) {
-    emit(match, 'matchPoint', center(p).x, p.y - 70, 'MATCH POINT!', '#ffe45e');
+    emit(match, 'matchPoint', center(p).x, p.y - 70, 'LETZTER SPRITE!', '#7dd7ff');
   }
 }
 
@@ -342,6 +358,17 @@ function tryJump(match, p, input) {
   }
   p.currentJumpStage = stage;
   p.chainTimer = 0;
+  // Momentum: chained jumps build speed. A jump pressed right at landing
+  // (buffered / perfect window) keeps and slightly grows the speed.
+  const bonus = PHYS.chainSpeedBonus[stage] || 0;
+  if (stage >= 2 && Math.sign(p.vx) === p.facing) {
+    let boost = bonus;
+    if (p.perfectWindow > 0) boost += PHYS.perfectLandingBoost;
+    p.vx = clamp(p.vx + p.facing * boost, -PHYS.maxChainSpeed, PHYS.maxChainSpeed);
+    p.chainBoost = Math.abs(p.vx);
+    if (p.perfectWindow > 0) emit(match, 'perfect', center(p).x, p.y - 30, 'PERFEKT!', '#7dd7ff');
+  }
+  p.perfectWindow = 0;
   p.vy = -[PHYS.jumpVelocity, PHYS.doubleJumpVelocity, PHYS.tripleJumpVelocity][stage - 1] * jumpScale;
   if (stage === 3) {
     startFlip(p, p.facing, 0.62);
@@ -380,6 +407,7 @@ function loseLife(match, p) {
 function stepPlayer(match, p, input, dt) {
   const course = match.course;
   p.coyote = Math.max(0, p.coyote - dt);
+  p.perfectWindow = Math.max(0, p.perfectWindow - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
   p.wallTimer = Math.max(0, p.wallTimer - dt);
   p.squash = approach(p.squash, 0, dt * 2.8);
@@ -450,8 +478,12 @@ function stepPlayer(match, p, input, dt) {
       }
       const ratio = clamp(Math.abs(p.vx) / PHYS.runSpeed, 0, 1);
       const baseAccel = course.ice ? PHYS.iceAcceleration : PHYS.groundAcceleration;
-      const accel = turning ? PHYS.skidAcceleration : baseAccel * (1.32 - ratio * 0.62);
-      p.vx = approach(p.vx, dir * maxSpeed, accel * dt);
+      let accel = turning ? PHYS.skidAcceleration : baseAccel * (1.32 - ratio * 0.62);
+      // Chain-built overspeed bleeds off slowly while you keep running,
+      // so a good jump chain carries its speed into the next jump.
+      const chainCap = p.chainTimer > 0 ? Math.max(maxSpeed, p.chainBoost) : maxSpeed;
+      if (!turning && Math.abs(p.vx) > chainCap) accel *= 0.32;
+      p.vx = approach(p.vx, dir * chainCap, accel * dt);
     } else {
       p.skidding = false;
       const friction = p.crouching && Math.abs(p.vx) > PHYS.sneakSpeed
@@ -468,7 +500,7 @@ function stepPlayer(match, p, input, dt) {
     const accel = p.longJumping ? PHYS.airAcceleration * 0.28 : PHYS.airAcceleration;
     const airMax = Math.max(maxSpeed, Math.abs(p.vx));
     p.vx = approach(p.vx, dir * airMax, accel * dt);
-    if (!p.longJumping) p.vx = clamp(p.vx, -PHYS.runSpeed - 60, PHYS.runSpeed + 60);
+    if (!p.longJumping) p.vx = clamp(p.vx, -PHYS.maxChainSpeed, PHYS.maxChainSpeed);
   }
 
   if (!stunned && input.itemPressed && p.storedItem) {
@@ -516,6 +548,10 @@ function stepPlayer(match, p, input, dt) {
     for (const offset of [-course.width, 0, course.width]) {
       if (!overlapsSolid(match, p, s, offset)) continue;
       if (p.y + p.h <= s.y + 10 || p.y >= s.y + s.h - 8) continue;
+      // Step assist: feet glide up small ledges instead of stopping dead.
+      if (p.vy >= -40 && p.y + p.h - s.y <= PHYS.stepAssist) { p.y = s.y - p.h; continue; }
+      // Corner forgiveness while rising past a block edge.
+      if (p.vy < 0 && p.y + p.h - s.y <= PHYS.cornerCorrection + 14) continue;
       if (p.form === 'mega' && s.type === 'brick') {
         s.type = 'broken';
         burst(match, s.x + 24, s.y + 24, '#b85c38', 16, 260);
@@ -539,16 +575,47 @@ function stepPlayer(match, p, input, dt) {
       if (p.vy >= 0 && prevBottom <= s.y + 14) {
         p.y = s.y - p.h; p.vy = 0; p.grounded = true;
       } else if (p.vy < 0 && prevTop >= s.y + s.h - 14) {
-        p.y = s.y + s.h; p.vy = 30;
+        // Corner correction: grazing a block edge nudges you around it
+        // instead of bonking, so jumps never clip on corners.
+        const overlapX = Math.min(p.x + p.w - (s.x + offset), s.x + offset + s.w - p.x);
+        if (overlapX <= PHYS.cornerCorrection && s.type !== 'pipe') {
+          p.x = wrapX(match, p.x + (center(p).x < s.x + offset + s.w / 2 ? -overlapX - 1 : overlapX + 1));
+          continue;
+        }
+        p.y = s.y + s.h; p.vy = 30; p.squash = 0.16;
         if (s.type === 'question' && !s.used) {
-          s.used = true;
-          if (Math.random() < 0.55) spawnPowerup(match, s.x + s.w / 2, s.y - 26, p);
-          else { p.coins += 1; emit(match, 'coin', s.x + 24, s.y - 24, '● +1', '#ffd83d'); checkCoinPowerup(match, p); }
+          // The display freezes on the shown item; exactly that item comes out.
+          const item = rouletteItemAt(match, s);
+          s.used = true; s.frozenItem = item; s.freezeT = 0.7; s.bounceT = 0.3;
+          burst(match, s.x + s.w / 2, s.y, '#ffd83d', 10, 170);
+          emit(match, 'question', s.x + s.w / 2, s.y - 30, ITEM_NAMES[item].toUpperCase() + '!', '#ffd83d');
+          if (item === 'coin') {
+            p.coins += 1;
+            emit(match, 'coin', s.x + s.w / 2, s.y - 24);
+            checkCoinPowerup(match, p);
+          } else {
+            spawnPowerup(match, s.x + s.w / 2, s.y - 26, p, item);
+          }
+        } else if (s.type === 'brick') {
+          if (p.big || p.form === 'mega') {
+            s.type = 'broken';
+            burst(match, s.x + 24, s.y + 24, '#b85c38', 18, 280);
+            emit(match, 'break', s.x + 24, s.y);
+            p.vy = -140;
+          } else {
+            s.bounceT = 0.3;
+            burst(match, s.x + s.w / 2, s.y, '#e8c39a', 6, 120);
+            emit(match, 'bump', s.x + s.w / 2, s.y);
+          }
+        } else if (s.type === 'question' && s.used) {
+          s.bounceT = 0.22;
+          emit(match, 'bump', s.x + s.w / 2, s.y);
         }
       }
     }
   }
 
+  match.solids = match.solids.filter(s => s.type !== 'broken');
   if (p.vy >= 0) {
     for (const platform of course.platforms) {
       for (const offset of [-course.width, 0, course.width]) {
@@ -570,6 +637,7 @@ function stepPlayer(match, p, input, dt) {
   if (p.grounded && !wasGrounded) {
     p.squash = 0.22;
     p.landTimer = 0.18;
+    p.perfectWindow = PHYS.perfectLandingWindow;
     p.chainStage = p.currentJumpStage;
     p.chainTimer = p.currentJumpStage >= 1 && p.currentJumpStage < 3 ? PHYS.chainWindow : 0;
     p.currentJumpStage = 0;
@@ -606,6 +674,20 @@ function stepPlayer(match, p, input, dt) {
   updateAnimation(p, dt);
 }
 
+const ANIM_DEFS = {
+  idle: { frames: [0, 0], fps: 3, loop: true },
+  walk: { frames: [0, 1, 0, 1], fps: 10, loop: true },
+  run: { frames: [0, 1, 0, 1], fps: 16, loop: true },
+  skid: { frames: [0], fps: 1, loop: false },
+  jump: { frames: [0], fps: 1, loop: false },
+  fall: { frames: [0], fps: 1, loop: false },
+  crouch: { frames: [0], fps: 1, loop: false },
+  sneak: { frames: [0, 1], fps: 6, loop: true },
+  pound: { frames: [0], fps: 1, loop: false },
+  flip: { frames: [0, 1], fps: 18, loop: true },
+  stun: { frames: [0], fps: 1, loop: false },
+  win: { frames: [0, 1], fps: 6, loop: true }
+};
 function updateAnimation(p, dt) {
   let name = 'idle';
   if (p.stun > 0) name = 'stun';
@@ -616,8 +698,7 @@ function updateAnimation(p, dt) {
   else if (p.crouching) name = Math.abs(p.vx) > 24 ? 'sneak' : 'crouch';
   else if (Math.abs(p.vx) > 350) name = 'run';
   else if (Math.abs(p.vx) > 28) name = 'walk';
-  const asset = ASSETS[p.index === 0 ? 'hero1' : 'hero2'];
-  const def = asset.animations[name] || asset.animations.idle;
+  const def = ANIM_DEFS[name] || ANIM_DEFS.idle;
   if (p.anim.name !== name) { p.anim.name = name; p.anim.time = 0; p.anim.frame = 0; }
   p.anim.time += dt;
   const frameDuration = 1 / def.fps;
@@ -659,10 +740,10 @@ function handlePlayerCollision(match, a, b) {
   const aPowered = a.invincibleTimer > 0 || a.form === 'mega' || a.shellDashTimer > 0;
   const bPowered = b.invincibleTimer > 0 || b.form === 'mega' || b.shellDashTimer > 0;
   if (aPowered && !bPowered) {
-    dropStars(match, b, 1, 'STERN!');
+    dropStars(match, b, 1, 'SPRITE-POWER!');
     b.stun = Math.max(b.stun, 0.8); b.invulnTimer = Math.max(b.invulnTimer, 0.9);
   } else if (bPowered && !aPowered) {
-    dropStars(match, a, 1, 'STERN!');
+    dropStars(match, a, 1, 'SPRITE-POWER!');
     a.stun = Math.max(a.stun, 0.8); a.invulnTimer = Math.max(a.invulnTimer, 0.9);
   } else if (a.invulnTimer <= 0 && b.invulnTimer <= 0) {
     dropStars(match, a, 1); dropStars(match, b, 1);
@@ -681,7 +762,7 @@ function collectChecks(match, p) {
     match.star.active = false;
     match.star.respawnTimer = match.options.starRespawnDelay;
     match.coins = match.course.coins.map(coin => ({ ...coin, taken: false }));
-    match.solids.forEach(s => { if (s.type === 'question') s.used = false; });
+    match.solids.forEach(s => { if (s.type === 'question') { s.used = false; s.frozenItem = null; s.freezeT = 0; } });
     awardStar(match, p, match.star.x, match.star.y);
     if (match.state !== 'playing') return;
   }
@@ -802,6 +883,10 @@ function updateEnemies(match, dt) {
 }
 
 function updateEntities(match, dt) {
+  for (const s of match.solids) {
+    s.bounceT = Math.max(0, (s.bounceT || 0) - dt);
+    if (s.freezeT > 0) { s.freezeT -= dt; if (s.freezeT <= 0 && s.used) s.frozenItem = null; }
+  }
   if (!match.star.active && match.state === 'playing') {
     match.star.respawnTimer -= dt;
     if (match.star.respawnTimer <= 0) spawnStar(match);

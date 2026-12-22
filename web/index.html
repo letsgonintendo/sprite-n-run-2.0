@@ -3,31 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#79c7ff">
+  <meta name="theme-color" content="#0e1626">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Battle">
-  <title>Star Battle – Jump ’n’ Run PvP</title>
+  <title>Star Battle V4 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="app">
+  <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
+  <div class="frame" id="frame">
     <header class="hud" aria-label="Spielstand">
-      <div class="player-score p1"><span class="dot"></span><strong>Spieler 1</strong><span id="score1">★ 0/5</span><span class="meta" id="meta1"></span></div>
+      <div class="player-score p1">
+        <span class="dot"></span>
+        <span class="pname">Sprite Bro Eins</span>
+        <strong id="score1">Sprite: 0/5</strong>
+        <span class="meta" id="meta1"></span>
+      </div>
       <div class="title"><strong>STAR BATTLE</strong><span id="roundLabel">Runde 1</span></div>
-      <div class="player-score p2"><span class="meta" id="meta2"></span><span id="score2">★ 0/5</span><strong id="player2Name">CPU</strong><span class="dot"></span></div>
+      <div class="player-score p2">
+        <span class="meta" id="meta2"></span>
+        <strong id="score2">Spuraito: 0/5</strong>
+        <span class="pname" id="player2Name">Spuraito Bruo Zuwai</span>
+        <span class="dot"></span>
+      </div>
     </header>
 
     <section class="stage" id="stage">
       <canvas id="game" width="1280" height="720" aria-label="Star Battle Spielfeld"></canvas>
+      <div class="touch-layer" id="touchLayer" aria-label="Touch-Steuerung"></div>
+      <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
 
       <div class="overlay" id="overlay">
         <div class="card">
-          <div class="big-star" aria-hidden="true">★</div>
-          <h1>Battle Mode</h1>
-          <p>Sammle große Sterne, klaue sie deinem Gegner per Stomp und Ground Pound und gewinne Runden wie im DS-Original.</p>
+          <h1>Star Battle <span class="version">V4</span></h1>
+          <p class="versus"><strong class="p1-text">Sprite Bro Eins</strong> (Astronaut)
+            gegen <strong class="p2-text">Spuraito Bruo Zuwai</strong> (Ninja)</p>
+          <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
+            Klaue sie deinem Gegner per Stomp (−1) und Ground Pound (−3).
+            Die <strong>?-Blöcke</strong> sind Mini-Anzeigen: Das Item, das beim Dagegenspringen
+            gerade angezeigt wird, kommt heraus – timing ist alles!</p>
           <div class="options">
             <label>Kurs
               <select id="optCourse">
@@ -39,7 +56,7 @@
                 <option value="random">Zufällig</option>
               </select>
             </label>
-            <label>Sterne
+            <label>Sprites
               <select id="optStars">
                 <option value="3">3</option>
                 <option value="5" selected>5</option>
@@ -60,6 +77,13 @@
                 <option value="Infinity">∞</option>
               </select>
             </label>
+            <label>?-Anzeige Tempo
+              <select id="optRoulette">
+                <option value="4.5">Ruhig</option>
+                <option value="7" selected>Normal</option>
+                <option value="10">Schnell</option>
+              </select>
+            </label>
             <label class="check">
               <input type="checkbox" id="optCustom">
               Custom Moves (Long Jump + Backflip)
@@ -69,39 +93,18 @@
             <button id="startCpu" type="button">▶ Gegen CPU</button>
             <button id="startLocal" type="button">▶▶ 2 Spieler lokal</button>
           </div>
-          <p class="hint">PC: Tastatur oder Gamepad · Handy/Tablet: Touch-Buttons · 16:9</p>
+          <div class="menu-tools">
+            <button id="controlsButton" type="button">🎮 Steuerung anpassen</button>
+            <button id="fullscreenButton2" type="button">⛶ Vollbild</button>
+            <button id="rotateButton2" type="button">⟳ Bildschirm drehen</button>
+          </div>
+          <p class="hint">Touch-Pad links (folgt deinem Daumen) · Nintendo-Layout rechts:
+            A springen · B rennen · X Item · Y Aktion · Controller wird unterstützt</p>
         </div>
       </div>
 
-      <div class="touch-controls" id="touchControls" aria-label="Touch-Steuerung">
-        <div class="touch-cluster left-cluster">
-          <div class="touch-row">
-            <button type="button" data-player="0" data-action="left" aria-label="Spieler 1 links">◀</button>
-            <button type="button" data-player="0" data-action="right" aria-label="Spieler 1 rechts">▶</button>
-          </div>
-          <div class="touch-row small">
-            <button type="button" data-player="0" data-action="sneak" aria-label="Spieler 1 sneaken">▼</button>
-            <button type="button" data-player="0" data-action="run" aria-label="Spieler 1 rennen">RUN</button>
-          </div>
-        </div>
-        <button class="jump-button p1-jump" type="button" data-player="0" data-action="jump" aria-label="Spieler 1 springen">A</button>
-        <button class="action-button p1-action" type="button" data-player="0" data-action="action" aria-label="Spieler 1 Aktion">B</button>
-        <button class="item-button p1-item" type="button" data-player="0" data-action="item" aria-label="Spieler 1 Item benutzen">ITEM</button>
-
-        <div class="touch-cluster right-cluster">
-          <div class="touch-row">
-            <button type="button" data-player="1" data-action="left" aria-label="Spieler 2 links">◀</button>
-            <button type="button" data-player="1" data-action="right" aria-label="Spieler 2 rechts">▶</button>
-          </div>
-          <div class="touch-row small">
-            <button type="button" data-player="1" data-action="sneak" aria-label="Spieler 2 sneaken">▼</button>
-            <button type="button" data-player="1" data-action="run" aria-label="Spieler 2 rennen">RUN</button>
-          </div>
-        </div>
-        <button class="jump-button p2-jump" type="button" data-player="1" data-action="jump" aria-label="Spieler 2 springen">A</button>
-        <button class="action-button p2-action" type="button" data-player="1" data-action="action" aria-label="Spieler 2 Aktion">B</button>
-        <button class="item-button p2-item" type="button" data-player="1" data-action="item" aria-label="Spieler 2 Item benutzen">ITEM</button>
-      </div>
+      <div class="editor hidden" id="editorPanel" aria-label="Steuerung anpassen"></div>
+      <div class="toast hidden" id="toast" role="status"></div>
     </section>
 
     <section class="toolbar">
@@ -109,31 +112,11 @@
       <button id="pauseButton" type="button">⏸ Pause</button>
       <button id="restartButton" type="button">↻ Neustart</button>
       <button id="soundButton" type="button">🔊 Sound</button>
+      <button id="controlsButton2" type="button">🎮 Steuerung</button>
+      <button id="rotateButton" type="button">⟳ Drehen</button>
       <button id="fullscreenButton" type="button">⛶ Vollbild</button>
     </section>
-
-    <details class="help">
-      <summary>Steuerung &amp; Regeln</summary>
-      <div class="help-grid">
-        <div>
-          <h2>Spieler 1</h2>
-          <p><kbd>A</kbd>/<kbd>D</kbd> laufen · <kbd>W</kbd> springen<br>
-          <kbd>S</kbd> ducken / in der Luft Ground Pound<br>
-          <kbd>Shift links</kbd> rennen · <kbd>F</kbd> Aktion · <kbd>G</kbd> Item</p>
-        </div>
-        <div>
-          <h2>Spieler 2</h2>
-          <p><kbd>←</kbd>/<kbd>→</kbd> laufen · <kbd>↑</kbd> springen<br>
-          <kbd>↓</kbd> ducken / Ground Pound<br>
-          <kbd>Shift rechts</kbd> rennen · <kbd>L</kbd> Aktion · <kbd>K</kbd> Item</p>
-        </div>
-        <div>
-          <h2>Battle-Regeln</h2>
-          <p>Großer Stern spawnt zufällig, nach dem Einsammeln erscheint der nächste nach 10 Sekunden. Stomp klaut 1 Stern, Ground Pound bis zu 3, Körperkontakt lässt beide einen fallen. 8 Münzen = Power-up, zweites Item landet im Item-Slot. Grube/Lava kostet ein Leben.</p>
-        </div>
-      </div>
-    </details>
-  </main>
+  </div>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

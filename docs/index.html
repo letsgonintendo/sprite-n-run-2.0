@@ -1,127 +1,122 @@
-<!DOCTYPE html>
-<html lang="en-us">
-  <head>
-    <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity Web Player | Star Battle</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css">
-  </head>
-  <body>
-    <div id="unity-container" class="unity-desktop">
-      <canvas id="unity-canvas" width=1280 height=720 tabindex="-1"></canvas>
-      <div id="unity-loading-bar">
-        <div id="unity-logo"></div>
-        <div id="unity-progress-bar-empty">
-          <div id="unity-progress-bar-full"></div>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1626">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Star Battle">
+  <title>Star Battle V4 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
+  <div class="frame" id="frame">
+    <header class="hud" aria-label="Spielstand">
+      <div class="player-score p1">
+        <span class="dot"></span>
+        <span class="pname">Sprite Bro Eins</span>
+        <strong id="score1">Sprite: 0/5</strong>
+        <span class="meta" id="meta1"></span>
+      </div>
+      <div class="title"><strong>STAR BATTLE</strong><span id="roundLabel">Runde 1</span></div>
+      <div class="player-score p2">
+        <span class="meta" id="meta2"></span>
+        <strong id="score2">Spuraito: 0/5</strong>
+        <span class="pname" id="player2Name">Spuraito Bruo Zuwai</span>
+        <span class="dot"></span>
+      </div>
+    </header>
+
+    <section class="stage" id="stage">
+      <canvas id="game" width="1280" height="720" aria-label="Star Battle Spielfeld"></canvas>
+      <div class="touch-layer" id="touchLayer" aria-label="Touch-Steuerung"></div>
+      <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
+
+      <div class="overlay" id="overlay">
+        <div class="card">
+          <h1>Star Battle <span class="version">V4</span></h1>
+          <p class="versus"><strong class="p1-text">Sprite Bro Eins</strong> (Astronaut)
+            gegen <strong class="p2-text">Spuraito Bruo Zuwai</strong> (Ninja)</p>
+          <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
+            Klaue sie deinem Gegner per Stomp (−1) und Ground Pound (−3).
+            Die <strong>?-Blöcke</strong> sind Mini-Anzeigen: Das Item, das beim Dagegenspringen
+            gerade angezeigt wird, kommt heraus – timing ist alles!</p>
+          <div class="options">
+            <label>Kurs
+              <select id="optCourse">
+                <option value="grassland">Grasland</option>
+                <option value="underground">Untergrund</option>
+                <option value="ice">Eiswelt</option>
+                <option value="pipes">Röhrenland</option>
+                <option value="castle">Burg</option>
+                <option value="random">Zufällig</option>
+              </select>
+            </label>
+            <label>Sprites
+              <select id="optStars">
+                <option value="3">3</option>
+                <option value="5" selected>5</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+            <label>Rundensiege
+              <select id="optRounds">
+                <option value="1">1</option>
+                <option value="2" selected>2</option>
+                <option value="3">3</option>
+              </select>
+            </label>
+            <label>Leben
+              <select id="optLives">
+                <option value="3">3</option>
+                <option value="5" selected>5</option>
+                <option value="Infinity">∞</option>
+              </select>
+            </label>
+            <label>?-Anzeige Tempo
+              <select id="optRoulette">
+                <option value="4.5">Ruhig</option>
+                <option value="7" selected>Normal</option>
+                <option value="10">Schnell</option>
+              </select>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="optCustom">
+              Custom Moves (Long Jump + Backflip)
+            </label>
+          </div>
+          <div class="mode-buttons">
+            <button id="startCpu" type="button">▶ Gegen CPU</button>
+            <button id="startLocal" type="button">▶▶ 2 Spieler lokal</button>
+          </div>
+          <div class="menu-tools">
+            <button id="controlsButton" type="button">🎮 Steuerung anpassen</button>
+            <button id="fullscreenButton2" type="button">⛶ Vollbild</button>
+            <button id="rotateButton2" type="button">⟳ Bildschirm drehen</button>
+          </div>
+          <p class="hint">Touch-Pad links (folgt deinem Daumen) · Nintendo-Layout rechts:
+            A springen · B rennen · X Item · Y Aktion · Controller wird unterstützt</p>
         </div>
       </div>
-      <div id="unity-warning"> </div>
-      <div id="unity-footer">
-        <div id="unity-logo-title-footer"></div>
-        <div id="unity-fullscreen-button"></div>
-        <div id="unity-build-title">Star Battle</div>
-      </div>
-    </div>
-    <script>
-      var canvas = document.querySelector("#unity-canvas");
 
-      // Shows a temporary message banner/ribbon for a few seconds, or
-      // a permanent error message on top of the canvas if type=='error'.
-      // If type=='warning', a yellow highlight color is used.
-      // Modify or remove this function to customize the visually presented
-      // way that non-critical warnings and error messages are presented to the
-      // user.
-      function unityShowBanner(msg, type) {
-        var warningBanner = document.querySelector("#unity-warning");
-        function updateBannerVisibility() {
-          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
-        }
-        var div = document.createElement('div');
-        div.innerHTML = msg;
-        warningBanner.appendChild(div);
-        if (type == 'error') div.style = 'background: red; padding: 10px;';
-        else {
-          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
-          setTimeout(function() {
-            warningBanner.removeChild(div);
-            updateBannerVisibility();
-          }, 5000);
-        }
-        updateBannerVisibility();
-      }
+      <div class="editor hidden" id="editorPanel" aria-label="Steuerung anpassen"></div>
+      <div class="toast hidden" id="toast" role="status"></div>
+    </section>
 
-      var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/WebGL.loader.js";
-      var config = {
-        arguments: [],
-        dataUrl: buildUrl + "/WebGL.data",
-        frameworkUrl: buildUrl + "/WebGL.framework.js",
-        codeUrl: buildUrl + "/WebGL.wasm",
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "Leon",
-        productName: "Star Battle",
-        productVersion: "1.0",
-        showBanner: unityShowBanner,
-      };
-
-      // By default, Unity keeps WebGL canvas render target size matched with
-      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
-      // Set this to false if you want to decouple this synchronization from
-      // happening inside the engine, and you would instead like to size up
-      // the canvas DOM size and WebGL render target sizes yourself.
-      // config.matchWebGLToCanvasSize = false;
-
-      // If you would like all file writes inside Unity Application.persistentDataPath
-      // directory to automatically persist so that the contents are remembered when
-      // the user revisits the site the next time, uncomment the following line:
-      // config.autoSyncPersistentDataPath = true;
-      // This autosyncing is currently not the default behavior to avoid regressing
-      // existing user projects that might rely on the earlier manual
-      // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
-      // expected to change.
-
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        // Mobile device style: fill the whole browser client area with the game canvas:
-
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-        document.querySelector("#unity-container").className = "unity-mobile";
-        canvas.className = "unity-mobile";
-
-        // To lower canvas resolution on mobile devices to gain some
-        // performance, uncomment the following line:
-        // config.devicePixelRatio = 1;
-
-
-      } else {
-        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
-        canvas.style.width = "min(1280px, 100vw)";
-        canvas.style.height = "min(720px, 56.25vw)";
-      }
-
-      document.querySelector("#unity-loading-bar").style.display = "block";
-
-      var script = document.createElement("script");
-      script.src = loaderUrl;
-      script.onload = () => {
-        createUnityInstance(canvas, config, (progress) => {
-          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
-              }).then((unityInstance) => {
-                document.querySelector("#unity-loading-bar").style.display = "none";
-                document.querySelector("#unity-fullscreen-button").onclick = () => {
-                  unityInstance.SetFullscreen(1);
-                };
-
-              }).catch((message) => {
-                alert(message);
-              });
-            };
-
-      document.body.appendChild(script);
-
-    </script>
-  </body>
+    <section class="toolbar">
+      <button id="menuButton" type="button">☰ Menü</button>
+      <button id="pauseButton" type="button">⏸ Pause</button>
+      <button id="restartButton" type="button">↻ Neustart</button>
+      <button id="soundButton" type="button">🔊 Sound</button>
+      <button id="controlsButton2" type="button">🎮 Steuerung</button>
+      <button id="rotateButton" type="button">⟳ Drehen</button>
+      <button id="fullscreenButton" type="button">⛶ Vollbild</button>
+    </section>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
 </html>
