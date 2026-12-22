@@ -393,19 +393,19 @@ function applyItem(match, p, type) {
   if (type === 'can') {
     p.size = 'big';
     syncForm(match, p, true);
-    emit(match, 'powerup', c.x, p.y - 30, 'POWER-DOSE!', '#ffd83d');
+    emit(match, 'powerup', c.x, p.y - 30, 'POWER-DOSE!', '#ffd83d', { player: p.index, item: 'can' });
   } else if (type === 'grenade' || type === 'shuriken' || type === 'frost' || type === 'shield') {
     setAbility(match, p, type);
     const label = { grenade: 'GRANATENWERFER!', shuriken: 'NINJA-STERNE!', frost: 'FROST-ORB!', shield: 'SCHILD-BLASE!' }[type];
     const color = { grenade: '#a5d6a7', shuriken: '#b0bec5', frost: '#9fe8ff', shield: '#8fd0ff' }[type];
-    emit(match, 'powerup', c.x, p.y - 30, label, color);
+    emit(match, 'powerup', c.x, p.y - 30, label, color, { player: p.index, item: type });
   } else if (type === 'core') {
     p.invincibleTimer = 8;
-    emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff');
+    emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
   } else if (type === 'smoke') {
     p.smokeTimer = 1.2;
     smokeBlink(match, p);
-    emit(match, 'powerup', center(p).x, p.y - 30, 'RAUCHBOMBE!', '#b0bec5');
+    emit(match, 'powerup', center(p).x, p.y - 30, 'RAUCHBOMBE!', '#b0bec5', { player: p.index, item: 'smoke' });
   }
 }
 
@@ -471,7 +471,7 @@ function triggerQuestion(match, s, p, fromAbove) {
     { item, fromAbove: !!fromAbove, player: p.index });
   if (item === 'coin') {
     p.coins += 1;
-    emit(match, 'coin', s.x + s.w / 2, s.y - 24);
+    emit(match, 'coin', s.x + s.w / 2, s.y - 24, '', '#ffd83d', { player: p.index });
     checkCoinPowerup(match, p);
   } else if (fromAbove) {
     const dir = p.facing || 1;
@@ -668,7 +668,7 @@ function hitPlayer(match, p, reason = '', opts = {}) {
     if (p.ability === 'shield') { p.ability = null; syncForm(match, p, true); }
     p.invulnTimer = Math.max(p.invulnTimer, 1.0);
     burst(match, center(p).x, center(p).y, '#8fd0ff', 20, 260);
-    emit(match, 'hurt', center(p).x, p.y - 24, 'SCHILD HÄLT!', '#8fd0ff');
+    emit(match, 'shieldBlock', center(p).x, p.y - 24, 'SCHILD HÄLT!', '#8fd0ff', { player: p.index });
     return 'shielded';
   }
   const hasLayer = !!p.ability || p.size === 'big';
@@ -699,7 +699,8 @@ function endRound(match, winner) {
   match.roundEndTimer = 2.8;
   burst(match, center(winner).x, center(winner).y - 40, '#ffd83d', 70, 360);
   emit(match, 'roundWin', center(winner).x, winner.y - 60,
-    match.wins[winner.index] >= match.options.roundsToWin ? 'MATCH!' : 'RUNDE GEWONNEN!', '#ffe45e');
+    match.wins[winner.index] >= match.options.roundsToWin ? 'MATCH!' : 'RUNDE GEWONNEN!', '#ffe45e',
+    { player: winner.index, score: winner.score, oppScore: match.players[1 - winner.index].score, lives: winner.lives });
 }
 
 function awardStar(match, p, x, y) {
@@ -708,7 +709,7 @@ function awardStar(match, p, x, y) {
   burst(match, x, y, '#7dd7ff', 34, 330);
   sparks(match, x, y, '#bfeaff', 14);
   shockRing(match, x, y, 'rgba(125,215,255,.85)');
-  emit(match, 'starCollect', x, y - 44, `Sprite ${p.score}`, '#7dd7ff');
+  emit(match, 'starCollect', x, y - 44, `Sprite ${p.score}`, '#7dd7ff', { player: p.index });
   if (p.score >= match.options.starsToWin) { endRound(match, p); return; }
   if (p.score === match.options.starsToWin - 1) {
     emit(match, 'matchPoint', center(p).x, p.y - 70, 'LETZTER SPRITE!', '#7dd7ff');
@@ -2161,13 +2162,13 @@ function tryJump(match, p, input) {
     if (p.perfectWindow > 0) boost += PHYS.perfectLandingBoost;
     p.vx = clamp(p.vx + p.facing * boost, -PHYS.maxChainSpeed, PHYS.maxChainSpeed);
     p.chainBoost = Math.abs(p.vx);
-    if (p.perfectWindow > 0) emit(match, 'perfect', center(p).x, p.y - 30, 'PERFEKT!', '#7dd7ff');
+    if (p.perfectWindow > 0) emit(match, 'perfect', center(p).x, p.y - 30, 'PERFEKT!', '#7dd7ff', { player: p.index });
   }
   p.perfectWindow = 0;
   p.vy = -[PHYS.jumpVelocity, PHYS.doubleJumpVelocity, PHYS.tripleJumpVelocity][stage - 1] * jumpScale;
   if (stage === 3) {
     startFlip(p, p.facing, 0.62);
-    emit(match, 'tripleJump', center(p).x, p.y - 18, 'TRIPLE JUMP!', '#ffe45e');
+    emit(match, 'tripleJump', center(p).x, p.y - 18, 'TRIPLE JUMP!', '#ffe45e', { player: p.index });
   } else if (stage === 2) {
     emit(match, 'doubleJump', center(p).x, p.y - 14, 'DOUBLE!', '#ffffff');
   } else {
@@ -2330,6 +2331,7 @@ function moveCentered(match, e, dt, opts = {}) {
 }
 
 function loseLife(match, p) {
+  emit(match, 'death', center(p).x, p.y, '', '#ff8a80', { player: p.index });
   // Death (pit / lava / lethal hit) drops exactly 1 Sprite, which arcs
   // to a safe surface like every other drop.
   dropSprites(match, p, 'VERLOREN!');
@@ -2379,6 +2381,7 @@ function tryStartClimb(match, p, input) {
     if (wantDown && !wantUp && p.y + p.h >= t.bottomY - 6 && p.y > t.topY) continue;
     if (wantUp && !wantDown && p.y <= t.topY + 4) continue;
     p.climbing = { x: t.x, topY: t.topY, bottomY: t.bottomY };
+    emit(match, 'climb', center(p).x, p.y, '', '#ffffff', { player: p.index });
     p.climbTimer = 0;
     p.vx = 0; p.vy = 0; p.grounded = false;
     p.groundPounding = false; p.poundHover = 0;
@@ -2593,7 +2596,7 @@ function stepPlayer(match, p, input, dt) {
     p.poundHover = PHYS.groundPoundHover;
     p.vx = 0; p.vy = 0; p.squash = -0.2;
     startFlip(p, p.facing, PHYS.groundPoundHover + 0.06);
-    emit(match, 'groundPound', center(p).x, p.y);
+    emit(match, 'groundPound', center(p).x, p.y, '', '#ffffff', { player: p.index });
   }
   p.prevSneak = input.sneak;
   p.prevPound = input.pound;
@@ -2678,7 +2681,7 @@ function stepPlayer(match, p, input, dt) {
   if (!stunned && input.pushPressed && p.pushCooldown <= 0) {
     p.pushTimer = 0.28;
     p.pushCooldown = 1.1;
-    emit(match, 'push', center(p).x + p.facing * 30, center(p).y);
+    emit(match, 'push', center(p).x + p.facing * 30, center(p).y, '', '#ffffff', { player: p.index });
     characterParticles(match, p, center(p).x + p.facing * 24, center(p).y, p.facing, 2);
   }
   if (p.pushTimer > 0) {
@@ -2687,6 +2690,10 @@ function stepPlayer(match, p, input, dt) {
     if (Math.sign(odx) === p.facing && Math.abs(odx) < 85 &&
         Math.abs(center(opponent).y - center(p).y) < 70) {
       opponent.climbing = null;
+      if (!opponent.pushHitAt || match.elapsed - opponent.pushHitAt > 0.5) {
+        opponent.pushHitAt = match.elapsed;
+        emit(match, 'pushHit', center(opponent).x, opponent.y, '', '#ffffff', { player: p.index });
+      }
       opponent.vx = p.facing * 540;
       opponent.vy = Math.min(opponent.vy, -170);
       opponent.grounded = false;
@@ -2715,7 +2722,7 @@ function stepPlayer(match, p, input, dt) {
         impactDone: false, impactVictims: [], armTimer: 0.25, rot: 0
       });
       p.animItemTimer = 0.24;
-      emit(match, 'grenade', c.x, c.y);
+      emit(match, 'grenade', c.x, c.y, '', '#ffffff', { player: p.index });
     } else if (p.ability === 'shuriken' && p.ammo > 0) {
       p.actionCooldown = 0.32;
       p.ammo -= 1;
@@ -2725,7 +2732,7 @@ function stepPlayer(match, p, input, dt) {
         bounces: 2, grounded: false, rot: 0
       });
       p.animItemTimer = 0.24;
-      emit(match, 'shuriken', c.x, c.y);
+      emit(match, 'shuriken', c.x, c.y, '', '#ffffff', { player: p.index });
       if (p.ammo <= 0) { p.ability = null; p.ammoType = null; syncForm(match, p, true); }
     } else if (p.ability === 'frost' &&
         match.projectiles.filter(pr => pr.owner === p.index && pr.type === 'frost').length < 2) {
@@ -2736,7 +2743,7 @@ function stepPlayer(match, p, input, dt) {
         life: 2.6, bounces: 0, grounded: false, rot: 0
       });
       p.animItemTimer = 0.24;
-      emit(match, 'frost', c.x, c.y);
+      emit(match, 'frost', c.x, c.y, '', '#ffffff', { player: p.index });
     }
   }
 
@@ -3157,7 +3164,8 @@ function handlePlayerCollision(match, a, b) {
     burst(match, center(victim).x, victim.y + 8, '#ffe45e', 20, 260);
     sparks(match, center(victim).x, victim.y + 8, '#ffe45e', 12);
     match.hitstopTimer = Math.max(match.hitstopTimer, 0.04);
-    emit(match, 'stomp', center(victim).x, victim.y);
+    emit(match, 'stomp', center(victim).x, victim.y, '', '#ffe45e',
+      { player: attacker.index, victim: victim.index, pound: !!attacker.groundPounding });
     return;
   }
   // Contact rule: no head hit -> both lose 1 Sprite (invincibility
@@ -3170,12 +3178,18 @@ function handlePlayerCollision(match, a, b) {
   if (aPowered && !bPowered) {
     if (b.invulnTimer <= 0) {
       const status = hitPlayer(match, b, 'KOSMISCHER KERN!');
-      if (status === 'hit' || status === 'absorbed') b.stun = Math.max(b.stun, 0.8);
+      if (status === 'hit' || status === 'absorbed') {
+        b.stun = Math.max(b.stun, 0.8);
+        emit(match, 'coreHit', bc.x, bc.y, '', '#c39bff', { player: a.index });
+      }
     }
   } else if (bPowered && !aPowered) {
     if (a.invulnTimer <= 0) {
       const status = hitPlayer(match, a, 'KOSMISCHER KERN!');
-      if (status === 'hit' || status === 'absorbed') a.stun = Math.max(a.stun, 0.8);
+      if (status === 'hit' || status === 'absorbed') {
+        a.stun = Math.max(a.stun, 0.8);
+        emit(match, 'coreHit', ac.x, ac.y, '', '#c39bff', { player: b.index });
+      }
     }
   } else if (a.invulnTimer <= 0 && b.invulnTimer <= 0) {
     hitPlayer(match, a);
@@ -3214,7 +3228,7 @@ function collectChecks(match, p) {
       coin.taken = true;
       p.coins += 1;
       burst(match, coin.x, coin.y, '#ffd83d', 6, 130);
-      emit(match, 'coin', coin.x, coin.y);
+      emit(match, 'coin', coin.x, coin.y, '', '#ffd83d', { player: p.index });
       checkCoinPowerup(match, p);
     }
   }
@@ -3552,8 +3566,8 @@ function explodeGrenade(match, g) {
   shockRing(match, g.x, g.y, 'rgba(255,183,77,.9)');
   sparks(match, g.x, g.y, '#ffd83d', 14);
   match.shakeTimer = Math.max(match.shakeTimer, 0.22);
-  emit(match, 'explosion', g.x, g.y);
-  if (match.state !== 'playing') return;
+  const doubleHit = [];
+  if (match.state !== 'playing') { emit(match, 'explosion', g.x, g.y, '', '#ffb74d', { player: g.owner, doubleHit }); return; }
   for (const p of match.players) {
     const c = center(p);
     const dx = wrappedDx(match, c.x, g.x);
@@ -3572,6 +3586,7 @@ function explodeGrenade(match, g) {
     const impactVictim = g.impactVictims.includes(p.index);
     if (p.invulnTimer > 0 && !impactVictim) continue;
     const status = hitPlayer(match, p, 'EXPLOSION!');
+    if (impactVictim && (status === 'hit' || status === 'absorbed')) doubleHit.push(p.index);
     if (status === 'hit' || status === 'absorbed') {
       p.stun = Math.max(p.stun, 0.7);
       p.vx = dir * (330 + 380 * falloff);
@@ -3592,6 +3607,7 @@ function explodeGrenade(match, g) {
     if (d <= 110) damageBrick(match, s, 2, g.y < s.y);
   }
   match.solids = match.solids.filter(s => s.type !== 'broken');
+  emit(match, 'explosion', g.x, g.y, '', '#ffb74d', { player: g.owner, doubleHit });
 }
 
 function updateEntities(match, dt) {
@@ -3715,6 +3731,9 @@ function updateEntities(match, dt) {
         g.impactVictims.push(p.index);
         const status = hitPlayer(match, p, 'GRANATE!', { invuln: 0.35, invulnExact: true });
         if (status === 'hit' || status === 'absorbed') {
+          emit(match, 'grenadeHit', g.x, g.y, '', '#a5d6a7', { player: g.owner, victim: p.index });
+        }
+        if (status === 'hit' || status === 'absorbed') {
           p.stun = Math.max(p.stun, 0.5);
           p.vx = (wrappedDx(match, center(p).x, g.x) >= 0 ? 1 : -1) * 380;
           p.vy = Math.min(p.vy, -260);
@@ -3780,8 +3799,10 @@ function updateEntities(match, dt) {
         e.frozen = true;
         burst(match, e.x + e.w / 2, e.y + e.h / 2, '#9fe8ff', 18, 240);
         emit(match, 'frost', e.x + e.w / 2, e.y - 16, 'EINGEFROREN!', '#9fe8ff');
+        emit(match, 'projectileHit', pr.x, pr.y, '', '#9fe8ff', { player: pr.owner, kind: 'frost' });
       } else {
         killEnemy(match, e, match.players[pr.owner]);
+        emit(match, 'projectileHit', pr.x, pr.y, '', '#eceff1', { player: pr.owner, kind: 'shuriken' });
         burst(match, pr.x, pr.y, '#eceff1', 12, 220);
       }
       return false;
@@ -3801,6 +3822,7 @@ function updateEntities(match, dt) {
       const status = hitPlayer(match, victim,
         pr.type === 'frost' ? 'FROST!' : 'SHURIKEN!');
       if (status === 'hit' || status === 'absorbed') {
+        emit(match, 'projectileHit', pr.x, pr.y, '', '#ffffff', { player: pr.owner, kind: pr.type });
         victim.stun = Math.max(victim.stun, pr.type === 'frost' ? 0.45 : 0.6);
         victim.vx = (wrappedDx(match, center(victim).x, pr.x) >= 0 ? 1 : -1) * 330;
         victim.vy = Math.min(victim.vy, -240);
@@ -3901,7 +3923,8 @@ export function updateMatch(match, inputs, dt) {
       if (match.wins[match.roundWinner.index] >= match.options.roundsToWin) {
         match.state = 'matchEnd';
         match.matchWinner = match.roundWinner;
-        emit(match, 'matchWin', center(match.matchWinner).x, match.matchWinner.y - 70);
+        emit(match, 'matchWin', center(match.matchWinner).x, match.matchWinner.y - 70, '', '#ffe45e',
+          { player: match.matchWinner.index });
       } else {
         match.round += 1;
         startRound(match);

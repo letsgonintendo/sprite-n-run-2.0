@@ -659,14 +659,15 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
   env.byId.screenTitle.click();
   check('Tap auf Titel -> Hauptmenü (Demo pausiert)', env.screen() === 'main');
   env.frames(30);
-  const [local, online, settings] = [env.byId.versusLocal, env.byId.versusOnline,
-    env.byId.settingsButton];
+  const [local, online, profileBtn, settings] = [env.byId.versusLocal,
+    env.byId.versusOnline, env.byId.profileButton, env.byId.settingsButton];
   check('Kategorie ausgewählt: groß + voll sichtbar',
     local.dataset.distance === '0' &&
     local.style.getPropertyValue('--fly-scale') === '1.13' &&
     local.style.getPropertyValue('--fly-opacity') === '1');
   check('Kategorien weiter weg: kleiner, links, mehr Fade',
-    online.dataset.distance === '1' && settings.dataset.distance === '2' &&
+    online.dataset.distance === '1' && profileBtn.dataset.distance === '2' &&
+    settings.dataset.distance === '3' &&
     Number(settings.style.getPropertyValue('--fly-opacity')) <
       Number(online.style.getPropertyValue('--fly-opacity')) &&
     Number(settings.style.getPropertyValue('--fly-scale')) < 0.74);
@@ -676,8 +677,10 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
     focusedEl(env) === online && online.dataset.distance === '0' &&
     local.dataset.distance === '1');
   env.key('ArrowDown');
+  check('Tastatur runter: Player Card fokussiert', focusedEl(env) === profileBtn);
+  env.key('ArrowDown');
   check('Tastatur runter: Einstellungen fokussiert', focusedEl(env) === settings);
-  env.key('ArrowUp'); env.key('ArrowUp');
+  env.key('ArrowUp'); env.key('ArrowUp'); env.key('ArrowUp');
   check('Tastatur hoch zurück zu Versus Lokal', focusedEl(env) === local);
 
   // Settings-Musik: Lounge statt Square-Lead nach Taktwechsel.
@@ -1267,7 +1270,7 @@ console.log('Boot 5: Pad-Slots (keine Promotion), gehaltene Buttons');
   env.frames(10);
   env.tap(13, 1);
   check('Nach P1-Disconnect navigiert P2 weiter (Slot stabil)',
-    focusedEl(env) === env.byId.settingsButton);
+    focusedEl(env) === env.byId.profileButton);
   env.tap(12, 1);
   check('P2 hoch geht auch', focusedEl(env) === env.byId.versusOnline);
   // Gehaltenes A feuert nur einmal.
@@ -1280,7 +1283,7 @@ console.log('Boot 5: Pad-Slots (keine Promotion), gehaltene Buttons');
   check('B zurück ins Hauptmenü', env.screen() === 'main');
   // Tastatur neutral: Menü-Navigation ohne Touch-Klassen-Chaos.
   env.key('ArrowDown');
-  check('Tastatur navigiert weiter', focusedEl(env) === env.byId.settingsButton);
+  check('Tastatur navigiert weiter', focusedEl(env) === env.byId.profileButton);
 }
 
 console.log(`\nV8.2 STRESS: ${passed} passed, ${failed} failed`);

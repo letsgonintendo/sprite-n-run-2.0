@@ -1,4 +1,4 @@
-// Browser shell V9.2 "Sprite n Run": title -> category bars (Versus Lokal /
+// Browser shell V10 "Sprite n Run": title -> category bars (Versus Lokal /
 // Versus Online / Einstellungen) -> Map -> Charakter-Select in Reihenfolge
 // (CPU: P1 -> CPU-Gegner -> Schwierigkeits-Fenster Stufe 1-10 bestaetigen
 // -> Start Game; 2P: P1 -> P2 ->
@@ -31,6 +31,7 @@ import * as config from './config.js';
 import * as pixelart from './pixelart.js';
 import { createOnlineSession, inputToWire, wireToInput, normalizeRoomCode } from './online.js';
 import { createMusicEngine } from './music.js';
+import * as profileLib from './profile.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game');
@@ -162,6 +163,130 @@ try {
 function saveSelection() {
   try { localStorage.setItem(MENU_KEY, JSON.stringify(selection)); } catch { /* ignore */ }
 }
+
+// --- Player Card / Achievements (V10) -------------------------------------
+let profile = profileLib.loadProfile(localStorage);
+let remoteCard = null; // sanitized public card of the online opponent
+const achToastQueue = [];
+let achToastTimer = 0;
+let profileMatchCounted = false;
+let profileRound = { behind: false, lostSprite: false, counted: false };
+let playtimeAcc = 0;
+function saveProfileNow() { profileLib.saveProfile(localStorage, profile); }
+function localPlayerIndex() { return versus === 'online' ? onlineState.localIndex : 0; }
+function queueAchievementToasts(fresh) {
+  for (const ach of fresh || []) achToastQueue.push(ach);
+  if (achToastQueue.length && !achToastTimer) showNextAchievementToast();
+}
+function showNextAchievementToast() {
+  const ach = achToastQueue.shift();
+  const el = $('achievementToast');
+  if (!ach || !el) { achToastTimer = 0; return; }
+  const rarity = profileLib.RARITIES.find(r => r.id === ach.rarity);
+  el.textContent = `🏅 Achievement: ${ach.icon} ${ach.name} (${rarity?.name || ach.rarity})`;
+  el.classList.remove('hidden');
+  playCue('powerup');
+  achToastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+    achToastTimer = 0;
+    showNextAchievementToast();
+  }, 3400);
+}
+function trackStat(key, amount = 1) {
+  const fresh = profileLib.recordStat(profile, key, amount);
+  if (fresh.length) queueAchievementToasts(fresh);
+  saveProfileNow();
+  return fresh;
+}
+function rarityOf(id) {
+  return profileLib.RARITIES.find(r => r.id === id) || profileLib.RARITIES[0];
+}
+function emblemEl(id) {
+  const el = document.createElement('span');
+  const ach = profileLib.ACHIEVEMENTS.find(a => a.id === id);
+  if (!ach) { el.className = 'emblem emblem--empty'; el.textContent = '·'; return el; }
+  const rarity = rarityOf(ach.rarity);
+  el.className = 'emblem' + (rarity.rare >= 4 ? ' emblem--rare' : '');
+  el.style.setProperty?.('--emblem-color', rarity.color);
+  el.textContent = ach.icon;
+  el.title = `${ach.name} (${rarity.name})`;
+  return el;
+}
+function cardViewOwn() {
+  const lvl = profileLib.levelFor(profile);
+  return { ...profileLib.publicCard(profile), rankName: lvl.rankName,
+    xpIntoLevel: lvl.xpIntoLevel, xpForNext: lvl.xpForNext,
+    stats: profile.stats, own: true };
+}
+function renderPlayerCard(container, view) {
+  container.innerHTML = '';
+  const bg = profileLib.CARD_BACKGROUNDS.find(b => b.id === view.background) ||
+    profileLib.CARD_BACKGROUNDS[0];
+  const banner = profileLib.CARD_BANNERS.find(b => b.id === view.banner) ||
+    profileLib.CARD_BANNERS[0];
+  const hero = characterById(view.favoriteChar);
+  const card = document.createElement('div');
+  card.className = 'player-card';
+  card.dataset.background = bg.id; card.dataset.banner = banner.id;
+  card.style.background =
+    `linear-gradient(135deg, ${bg.gradient[0]}, ${bg.gradient[1]})`;
+  const bannerEl = document.createElement('div');
+  bannerEl.className = 'player-card-banner';
+  bannerEl.style.background =
+    `linear-gradient(90deg, ${banner.gradient[0]}, ${banner.gradient[1]})`;
+  bannerEl.style.borderRadius = '8px'; bannerEl.style.padding = '4px 10px';
+  bannerEl.textContent = `${banner.icon} ${banner.name}`;
+  const main = document.createElement('div'); main.className = 'player-card-main';
+  const cv = document.createElement('canvas');
+  cv.width = 120; cv.height = 144; cv.dataset.char = hero.id;
+  cv.className = 'player-card-portrait';
+  const info = document.createElement('div');
+  const name = document.createElement('div');
+  name.className = 'player-card-name'; name.textContent = view.name;
+  const sub = document.createElement('div');
+  sub.className = 'player-card-sub';
+  sub.textContent = `Level ${view.level}${view.rankName ? ' · ' + view.rankName : ''} · ${hero.name}`;
+  info.appendChild(name); info.appendChild(sub);
+  main.appendChild(cv); main.appendChild(info);
+  const stats = document.createElement('div'); stats.className = 'player-card-stats';
+  const st = view.stats || {};
+  const lines = view.own ? [
+    `🏆 Siege ${st.wins || 0}`, `🎮 Matches ${st.matches || 0}`,
+    `🔥 Sprites ${st.sprites || 0}`, `👟 Stomps ${st.stomps || 0}`,
+    `💥 Pounds ${st.pounds || 0}`, `🪙 Münzen ${st.coins || 0}`,
+    `🌐 Online-Siege ${st.onlineWins || 0}`,
+    `🤖 Höchste Bot-Stufe ${highestBotBeaten() || '–'}`,
+    `🏅 ${profile.unlocked.length}/100 Achievements`
+  ] : [`🏆 Siege ${view.wins || 0}`,
+    `🏅 ${view.achievementsCount || 0}/100 Achievements`];
+  for (const line of lines) {
+    const span = document.createElement('span'); span.textContent = line;
+    stats.appendChild(span);
+  }
+  const emblems = document.createElement('div');
+  emblems.className = 'player-card-emblems';
+  for (const id of (view.emblems || [null, null, null])) emblems.appendChild(emblemEl(id));
+  card.appendChild(bannerEl); card.appendChild(main);
+  card.appendChild(stats); card.appendChild(emblems);
+  if (view.own && view.xpForNext > 0) {
+    const xp = document.createElement('div'); xp.className = 'xp-bar';
+    const fill = document.createElement('span');
+    fill.style.width = `${Math.min(100, Math.round(100 * view.xpIntoLevel /
+      Math.max(1, view.xpIntoLevel + view.xpForNext)))}%`;
+    xp.appendChild(fill); card.appendChild(xp);
+  }
+  container.appendChild(card);
+  drawPreview(cv, hero.id, 'select', 0, hero.id === 'ninja');
+  return card;
+}
+function highestBotBeaten() {
+  let best = 0;
+  for (let l = 1; l <= 10; l++) {
+    if ((profile.stats[`botWins:${l}`] || 0) > 0) best = l;
+  }
+  return best;
+}
+
 // V9: exactly the picked heroes play - CPU opponent is chosen by Leon
 // in the select flow (no random/auto assignment, mirror picks allowed).
 function effectiveCharacters(mode) {
@@ -182,7 +307,7 @@ const botLevelLabel = v => {
 // --- Shell state -------------------------------------------------------------
 let match = createMatch(matchOptions(selection.mode));
 let matchCharacters = effectiveCharacters(selection.mode);
-let screen = 'title'; // title|main|mode|online|character|map|items|settings|help|pause|null
+let screen = 'title'; // title|main|mode|online|character|map|items|settings|help|pause|profile|null
 let flow = false;            // inside Versus flow (Map -> Charakter -> Start)
 let versus = 'local';        // 'local' | 'online'
 let panelReturn = null;      // 'character' when Map/Items opened from char panel
@@ -628,7 +753,7 @@ function wireHover(el) {
 const screenEls = {
   title: $('screenTitle'), main: $('screenMain'), mode: $('screenMode'),
   online: $('screenOnline'), character: $('screenCharacter'), map: $('screenMap'),
-  items: $('screenItems'),
+  items: $('screenItems'), profile: $('screenProfile'),
   settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause')
 };
 let tapShieldTimer = 0;
@@ -673,7 +798,7 @@ function showScreen(name, focusIndex = 0) {
   if (name && name !== 'pause') {
     // Einstellungen/Hilfe/Items: Lounge-Version des Main Themes,
     // sonst Main Theme; Wechsel taktgenau in der Music-Engine (V8.2).
-    setMusic(['settings', 'help', 'items'].includes(name) ? 'settings' : 'menu');
+    setMusic(['settings', 'help', 'items', 'profile'].includes(name) ? 'settings' : 'menu');
   }
   keys.clear();
   pendingKeyPresses.clear();
@@ -690,6 +815,7 @@ function showScreen(name, focusIndex = 0) {
   if (name === 'settings') refreshSettings();
   if (name === 'items') refreshItems();
   if (name === 'online') refreshOnline();
+  if (name === 'profile') refreshProfile();
   if (name === 'pause') refreshPause();
   // Land the focus on the current selection in the pickers.
   let idx = focusIndex;
@@ -721,7 +847,7 @@ function showScreen(name, focusIndex = 0) {
 }
 function focusablesFor(name) {
   switch (name) {
-    case 'main': return [$('versusLocal'), $('versusOnline'), $('settingsButton')];
+    case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('modeBack')];
     case 'online': return [$('onlineHost'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
     case 'character':
@@ -733,12 +859,26 @@ function focusablesFor(name) {
         ...charCards.map(c => c.el),
         ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
         $('charBack')];
+    case 'card':
+      remoteCard = profileLib.sanitizePublicCard(msg.card);
+      if (!$('onlineLoading').classList.contains('hidden')) {
+        showOnlineLoading($('onlineLoadingStatus').textContent);
+      }
+      updateHud();
+      break;
     case 'map': return [...mapCards.map(c => c.el), $('mapBack')];
     case 'items': return [...itemCells.map(c => c.el),
       $('itemsAll'), $('itemsNone'), $('itemsClassic'), $('itemsBack')];
     case 'settings': return [$('itemsButton'), $('controlsButton'), $('helpButton'),
       ...settingRows.map(r => r.el), $('fullscreenButton2'),
       $('rotateButton2'), $('settingsBack')];
+    case 'profile':
+      buildProfileScreen();
+      return [$('profileName'), $('profileNameSave'),
+        ...profilePickButtons.fav.map(b => b.el),
+        ...profilePickButtons.bg.map(b => b.el),
+        ...profilePickButtons.banner.map(b => b.el),
+        ...achievementButtons.map(b => b.el), $('profileBack')];
     case 'help': return [$('helpBack')];
     case 'pause': return [$('pauseResume'), $('pauseRestart'),
       $('pauseControls'), $('pauseMainMenu')];
@@ -748,7 +888,7 @@ function focusablesFor(name) {
 function colsFor(name) {
   if (name === 'character' && difficultyOpen) return difficultyCols();
   if (name === 'character') return Math.max(2, Math.min(6, Math.floor(($('charCards').getBoundingClientRect?.().width || 720) / 150) || 4));
-  if (name === 'items') return 4;
+  if (name === 'items' || name === 'profile') return 4;
   if (name === 'map') {
     const w = $('mapGrid').getBoundingClientRect?.().width || 720;
     return Math.max(2, Math.min(6, Math.floor(w / 160) || 4));
@@ -780,7 +920,8 @@ function goBack() {
       if (panelReturn === 'character') { panelReturn = null; showScreen('character'); }
       else showScreen('settings');
       break;
-    case 'settings': showScreen('main', 2); break;
+    case 'profile': showScreen('main', 2); break;
+    case 'settings': showScreen('main', 3); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
     default: break;
@@ -791,6 +932,7 @@ function goBack() {
 function refreshMain() {
   const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
   $('menuSummary').textContent =
+    `🪪 ${profile.name} · Level ${profileLib.levelFor(profile).level} · ` +
     `${c1.name} vs. ${c2.name} · ${courseName(selection.course)} · ` +
     `${selection.starsToWin} Sprites · ${selection.roundsToWin} Rundensiege` +
     (selection.mode === 'cpu' ? ` · CPU-${botLevelLabel(selection.botLevel)}` : '');
@@ -1061,6 +1203,14 @@ function refreshCharacter() {
     card.el.classList.toggle('picked-cpu', !!isP2 && cpu);
     card.el.dataset.picked = isP1 && isP2 ? (cpu ? 'p1+cpu' : 'p1+p2')
       : isP1 ? 'p1' : isP2 ? (cpu ? 'cpu' : 'p2') : '';
+  }
+  const strip = $('charProfileStrip');
+  if (strip) {
+    const lvl = profileLib.levelFor(profile);
+    strip.textContent = `🪪 ${profile.name} · Level ${lvl.level} ${lvl.rankName} · ` +
+      `🏅 ${profile.unlocked.length}/100` +
+      (versus === 'online' && remoteCard
+        ? ` · Gegner: ${remoteCard.name} (Level ${remoteCard.level})` : '');
   }
   const back = $('charBack');
   if (back) {
@@ -1510,6 +1660,254 @@ function setItemPreset(preset) {
 }
 
 
+// --- Player Card screen (V10) ----------------------------------------------
+const profilePickButtons = { fav: [], bg: [], banner: [] };
+const achievementButtons = [];
+function pickButton(label, bgGradient) {
+  const el = document.createElement('button');
+  el.type = 'button'; el.className = 'profile-pick';
+  if (bgGradient) el.style.background =
+    `linear-gradient(135deg, ${bgGradient[0]}, ${bgGradient[1]})`;
+  el.textContent = label;
+  wireHover(el);
+  return el;
+}
+function buildProfileScreen() {
+  if (profilePickButtons.fav.length) return;
+  for (const c of CHARACTERS) {
+    const el = pickButton(`${c.name}`, [charColor(c.id), '#141c3f']);
+    el.dataset.char = c.id;
+    el.addEventListener('click', () => {
+      profile.favoriteChar = c.id; saveProfileNow(); refreshProfile();
+      playCue('menuSelect');
+    });
+    $('profileFavGrid').appendChild(el);
+    profilePickButtons.fav.push({ id: c.id, el });
+  }
+  for (const bg of profileLib.CARD_BACKGROUNDS) {
+    const el = pickButton(bg.name, bg.gradient);
+    el.dataset.bg = bg.id;
+    el.addEventListener('click', () => {
+      if (bg.unlock && !profile.unlocked.includes(bg.unlock)) {
+        const ach = profileLib.ACHIEVEMENTS.find(a => a.id === bg.unlock);
+        showToast(`🔒 Hintergrund „${bg.name}“ – schalte „${ach?.name}“ frei!`, 3200);
+        return;
+      }
+      profile.background = bg.id; saveProfileNow(); refreshProfile();
+      playCue('menuSelect');
+    });
+    $('profileBgGrid').appendChild(el);
+    profilePickButtons.bg.push({ id: bg.id, el, unlock: bg.unlock });
+  }
+  for (const bn of profileLib.CARD_BANNERS) {
+    const el = pickButton(`${bn.icon} ${bn.name}`, bn.gradient);
+    el.dataset.banner = bn.id;
+    el.addEventListener('click', () => {
+      if (bn.unlock && !profile.unlocked.includes(bn.unlock)) {
+        const ach = profileLib.ACHIEVEMENTS.find(a => a.id === bn.unlock);
+        showToast(`🔒 Banner „${bn.name}“ – schalte „${ach?.name}“ frei!`, 3200);
+        return;
+      }
+      profile.banner = bn.id; saveProfileNow(); refreshProfile();
+      playCue('menuSelect');
+    });
+    $('profileBannerGrid').appendChild(el);
+    profilePickButtons.banner.push({ id: bn.id, el, unlock: bn.unlock });
+  }
+  for (const ach of profileLib.ACHIEVEMENTS) {
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = 'achievement locked';
+    el.dataset.achievement = ach.id;
+    const text = document.createElement('span');
+    const title = document.createElement('b'); title.textContent = ach.name;
+    const desc = document.createElement('small'); desc.textContent = ach.desc;
+    const meta = document.createElement('small'); meta.className = 'ach-meta';
+    text.appendChild(title); text.appendChild(desc); text.appendChild(meta);
+    el.appendChild(emblemEl(ach.id)); el.appendChild(text);
+    el.addEventListener('click', () => toggleEmblem(ach));
+    wireHover(el);
+    $('achievementGrid').appendChild(el);
+    achievementButtons.push({ ach, el, meta });
+  }
+}
+function toggleEmblem(ach) {
+  if (!profile.unlocked.includes(ach.id)) {
+    const pr = profileLib.progressFor(profile, ach);
+    showToast(`🔒 ${ach.name}: ${pr.value}/${pr.goal} – ${ach.desc}`, 3400);
+    return;
+  }
+  const idx = profile.emblems.indexOf(ach.id);
+  if (idx >= 0) profile.emblems[idx] = null;
+  else {
+    const free = profile.emblems.indexOf(null);
+    if (free >= 0) profile.emblems[free] = ach.id;
+    else { profile.emblems.shift(); profile.emblems.push(ach.id); }
+  }
+  saveProfileNow(); refreshProfile(); playCue('menuSelect');
+}
+function refreshProfile() {
+  buildProfileScreen();
+  renderPlayerCard($('profileCardSlot'), cardViewOwn());
+  const nameInput = $('profileName');
+  if (nameInput && document.activeElement !== nameInput) {
+    nameInput.value = profile.name;
+  }
+  for (const b of profilePickButtons.fav) {
+    b.el.classList.toggle('picked', b.id === profile.favoriteChar);
+  }
+  for (const b of profilePickButtons.bg) {
+    b.el.classList.toggle('picked', b.id === profile.background);
+    b.el.classList.toggle('locked',
+      !!(b.unlock && !profile.unlocked.includes(b.unlock)));
+  }
+  for (const b of profilePickButtons.banner) {
+    b.el.classList.toggle('picked', b.id === profile.banner);
+    b.el.classList.toggle('locked',
+      !!(b.unlock && !profile.unlocked.includes(b.unlock)));
+  }
+  $('profileAchHead').textContent =
+    `🏅 Achievements (${profile.unlocked.length}/100)`;
+  $('profileEmblemHint').textContent =
+    `Ausgerüstet: ${profile.emblems.filter(Boolean).length}/3 – ` +
+    'freigeschaltetes Achievement antippen zum Ausrüsten/Ablegen.';
+  for (const { ach, el, meta } of achievementButtons) {
+    const unlocked = profile.unlocked.includes(ach.id);
+    const pr = profileLib.progressFor(profile, ach);
+    const rarity = rarityOf(ach.rarity);
+    el.classList.toggle('locked', !unlocked);
+    el.classList.toggle('equipped', profile.emblems.includes(ach.id));
+    meta.innerHTML = '';
+    const r = document.createElement('span');
+    r.className = 'ach-rarity'; r.textContent = rarity.name;
+    r.style.color = rarity.color;
+    meta.appendChild(r);
+    const prog = document.createElement('span');
+    prog.textContent = unlocked
+      ? ` · ✓ frei${profile.emblems.includes(ach.id) ? ' · ausgerüstet' : ''}`
+      : ` · ${pr.value}/${pr.goal}`;
+    meta.appendChild(prog);
+  }
+}
+function saveProfileName() {
+  const input = $('profileName');
+  profile.name = profileLib.sanitizePlayerName(input?.value, profile.name);
+  if (input) input.value = profile.name;
+  saveProfileNow(); refreshProfile(); updateHud();
+  showToast(`🪪 Name gespeichert: ${profile.name}`, 2600);
+  playCue('menuSelect');
+  if (versus === 'online' && onlineState.connected) sendOnlineCard();
+}
+
+// --- Online loading banner with both Player Cards (V10) ---------------------
+let onlineLoadingTimer = 0;
+function showOnlineLoading(status) {
+  const overlayEl = $('onlineLoading');
+  const cards = $('onlineLoadingCards');
+  if (!overlayEl || !cards) return;
+  cards.innerHTML = '';
+  const me = document.createElement('div');
+  renderPlayerCard(me, cardViewOwn());
+  const vs = document.createElement('div');
+  vs.className = 'online-loading-vs'; vs.textContent = 'VS';
+  const foe = document.createElement('div');
+  renderPlayerCard(foe, remoteCard || profileLib.sanitizePublicCard(null));
+  cards.appendChild(me); cards.appendChild(vs); cards.appendChild(foe);
+  $('onlineLoadingStatus').textContent = status || 'Verbinde …';
+  overlayEl.classList.remove('hidden');
+}
+function hideOnlineLoading(delay = 0) {
+  clearTimeout(onlineLoadingTimer);
+  const hide = () => $('onlineLoading')?.classList.add('hidden');
+  if (delay > 0) onlineLoadingTimer = setTimeout(hide, delay);
+  else hide();
+}
+function sendOnlineCard() {
+  onlineSend({ type: 'card', card: profileLib.publicCard(profile) });
+}
+
+// --- Achievement tracking from match events (V10) ---------------------------
+function trackMatchStart(mode) {
+  profileMatchCounted = true;
+  profileRound = { behind: false, lostSprite: false, counted: false };
+  trackStat('matches');
+  if (mode === 'online') trackStat('onlineMatches');
+  const courseId = match.course?.id;
+  if (courseId) trackStat(`mapPlays:${courseId}`);
+}
+function trackMatchEnd(winnerIndex) {
+  if (!profileMatchCounted) return;
+  profileMatchCounted = false;
+  const me = localPlayerIndex();
+  const mode = versus === 'online' ? 'online' : selection.mode;
+  if (winnerIndex === me) {
+    trackStat('wins');
+    trackStat(`modeWins:${mode}`);
+    if (mode === 'online') trackStat('onlineWins');
+    if (mode === 'cpu') trackStat(`botWins:${clampBotLevel(selection.botLevel)}`);
+    const courseId = match.course?.id;
+    if (courseId) trackStat(`mapWins:${courseId}`);
+    trackStat(`charWins:${matchCharacters[me]}`);
+    const streak = (profile.stats.winStreakCurrent || 0) + 1;
+    profile.stats.winStreakCurrent = streak;
+    trackStat('winStreakBest', streak);
+  } else {
+    trackStat('losses');
+    profile.stats.winStreakCurrent = 0;
+    saveProfileNow();
+  }
+}
+function trackMatchEvent(ev) {
+  if (!ev || !document.body.classList.contains('playing')) return;
+  const me = localPlayerIndex();
+  const mine = ev.player === me;
+  switch (ev.type) {
+    case 'starCollect': if (mine) trackStat('sprites'); break;
+    case 'coin': if (mine) trackStat('coins'); break;
+    case 'stomp':
+      if (mine) trackStat(ev.pound ? 'pounds' : 'stomps');
+      if (ev.victim === me) profileRound.lostSprite = true;
+      break;
+    case 'pushHit': if (mine) trackStat('pushes'); break;
+    case 'climb': if (mine) trackStat('climbs'); break;
+    case 'question': if (mine) trackStat('questionBlocks'); break;
+    case 'powerup':
+      if (mine) {
+        trackStat('itemsUsed');
+        if (ev.item === 'can') trackStat('canUses');
+        if (ev.item === 'smoke') trackStat('smokeUses');
+      }
+      break;
+    case 'grenadeHit': if (mine) trackStat('grenadeHits'); break;
+    case 'explosion':
+      if (mine && Array.isArray(ev.doubleHit) && ev.doubleHit.length) {
+        trackStat('grenadeHits');
+        trackStat('grenadeDoubleHits');
+      }
+      break;
+    case 'projectileHit':
+      if (mine) trackStat(ev.kind === 'frost' ? 'frostHits' : 'shurikenHits');
+      break;
+    case 'shieldBlock': if (mine) trackStat('shieldBlocks'); break;
+    case 'coreHit': if (mine) trackStat('coreHits'); break;
+    case 'death': if (mine) { trackStat('deaths'); profileRound.lostSprite = true; } break;
+    case 'bite': if (mine) trackStat('portals'); break;
+    case 'roundWin': {
+      if (mine) {
+        trackStat('roundsWon');
+        if (!profileRound.lostSprite) trackStat('perfectRounds');
+        if (profileRound.behind) trackStat('comebacks');
+      }
+      profileRound = { behind: false, lostSprite: false, counted: false };
+      break;
+    }
+    case 'matchWin': trackMatchEnd(ev.player); break;
+  }
+  // Comeback-Erkennung: lag ich in dieser Runde hinten?
+  const myScore = match.players[me]?.score ?? 0;
+  const oppScore = match.players[1 - me]?.score ?? 0;
+  if (oppScore > myScore) profileRound.behind = true;
+}
+
 // --- Versus Online (V8): WebRTC P2P, deterministic lockstep -----------------
 // Both peers run the identical seeded simulation; only inputs travel.
 // Input delay 12 steps (100 ms at 120 Hz) absorbs typical phone latency.
@@ -1566,6 +1964,11 @@ function ensureOnlineSession() {
       if (status === 'connected') {
         onlineState.connected = true;
         playCue('menuSelect');
+        sendOnlineCard();
+        if (!onlineState.started) {
+          showOnlineLoading('Verbunden! Map und Charaktere wählen …');
+          hideOnlineLoading(2600);
+        }
         if (onlineState.started) {
           // Reconnect mitten im Match: NICHT in die Map-Wahl springen.
           // Lockstep steht auf beiden Seiten am selben Frame; fehlende
@@ -1777,6 +2180,9 @@ function startOnlineMatch(msg) {
     onlineState.remoteInputs.set(f, 0);
   }
   onlineState.started = true;
+  trackMatchStart('online');
+  showOnlineLoading('Match startet … Viel Glück!');
+  hideOnlineLoading(2200);
   paused = false; flow = false;
   document.body.classList.add('playing');
   showScreen(null);
@@ -1796,6 +2202,8 @@ function closeOnline() {
   // Wechsel mehr auslösen, wenn der Spieler selbst geht (V8.2).
   const session = onlineState.session;
   onlineState.session = null;
+  remoteCard = null;
+  hideOnlineLoading();
   onlineState.connected = false; onlineState.started = false;
   onlineState.startSent = false;
   onlineState.code = ''; onlineState.localReady = false; onlineState.remoteReady = false;
@@ -1930,6 +2338,7 @@ function startMatch(mode) {
   saveSelection();
   matchCharacters = effectiveCharacters(mode);
   match = createMatch(matchOptions(mode));
+  trackMatchStart(mode);
   paused = false;
   flow = false;
   picking = 0;
@@ -1960,7 +2369,11 @@ function updateHud() {
     scoreEls[i].textContent = `${character.label}: ${p.score}/${match.options.starsToWin}`;
     const lives = Number.isFinite(p.lives) ? `♥ ${Math.max(0, p.lives)}` : '♥ ∞';
     metaEls[i].textContent = `Siege ${match.wins[i]} · ${lives} · Münzen ${p.coins}`;
-    nameEls[i].textContent = character.name + (i === 1 && mode === 'cpu' ? ' (CPU)' : '');
+    const displayName = versus === 'online' && inMatch
+      ? (i === onlineState.localIndex ? profile.name : (remoteCard?.name || 'Gegner'))
+      : (i === 0 ? profile.name : null);
+    nameEls[i].textContent = (displayName ? `${displayName} · ` : '') +
+      character.name + (i === 1 && mode === 'cpu' ? ' (CPU)' : '');
     scoreBoxEls[i].classList.toggle('char-astronaut', character.id === 'astronaut');
     scoreBoxEls[i].classList.toggle('char-ninja', character.id === 'ninja');
     scoreBoxEls[i].dataset.char = character.id;
@@ -1987,6 +2400,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault();
       if (target.id === 'onlineJoinCode') $('onlineJoin').click();
+      if (target.id === 'profileName') saveProfileName();
     } else if (e.code === 'Escape') {
       target.blur?.();
     }
@@ -2549,6 +2963,11 @@ $('versusOnline').addEventListener('click', () => {
   if (screen !== 'main' && screen !== 'title') return;
   ensureAudio(); versus = 'online'; flow = true; showScreen('online');
 });
+$('profileButton').addEventListener('click', () => {
+  if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('profile'); }
+});
+$('profileBack').addEventListener('click', goBack);
+$('profileNameSave').addEventListener('click', saveProfileName);
 $('settingsButton').addEventListener('click', () => {
   if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('settings'); }
 });
@@ -2696,6 +3115,8 @@ for (const name of ['main', 'mode', 'online', 'pause', 'help']) {
 wireHover($('charBack')); wireHover($('mapBack')); wireHover($('settingsBack'));
 wireHover($('panelMap')); wireHover($('panelControls')); wireHover($('panelItems'));
 wireHover($('startBar')); wireHover($('itemsButton')); wireHover($('helpButton'));
+wireHover($('profileButton')); wireHover($('profileBack'));
+wireHover($('profileNameSave'));
 
 // Pause menu + toolbar.
 $('pauseResume').addEventListener('click', () => {
@@ -2900,8 +3321,15 @@ function frameLoop(now) {
     }
     if (steps === 24) accumulator = 0;
     let jingle = null;
+    playtimeAcc += dt;
+    if (playtimeAcc >= 10) {
+      const secs = Math.floor(playtimeAcc);
+      playtimeAcc -= secs;
+      trackStat('playtimeSec', secs);
+    }
     for (const event of match.events.splice(0)) {
       playCue(event.type);
+      trackMatchEvent(event);
       if (event.type === 'roundWin' && jingle !== 'win') jingle = 'round';
       if (event.type === 'matchWin') jingle = 'win'; // nur ein Jingle
     }
