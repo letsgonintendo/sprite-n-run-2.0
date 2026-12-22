@@ -88,8 +88,8 @@ has(/\.online-join input\s*\{[^}]*min-width:\s*0[^}]*width:\s*auto/s,
   'Code-Eingabe: kein festes 190px mehr');
 has(/\.online-code strong\s*\{[^}]*font-size:\s*clamp\(26px,\s*9vw,\s*38px\)/s,
   'Raum-Code: clamp-Schrift');
-has(/\.item-grid\s*\{[^}]*width:\s*100%[^}]*minmax\(min\(118px,\s*42vw\),\s*1fr\)/s,
-  'Item-Raster: width 100% statt 94vw, flexible Spalten');
+has(/\.item-grid\s*\{[^}]*width:\s*100%[^}]*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s,
+  'Item-Raster: width 100%, 3 Spalten (V12.2)');
 has(/\.help-body\s*\{[^}]*max-width:\s*min\(680px,\s*100%\)/s,
   'Hilfe: max min(680,100%)');
 has(/#screenHelp > nav,[^}]*position:\s*sticky;\s*bottom:\s*0/s,
@@ -444,7 +444,7 @@ check('B/Esc: zurueck zur CPU-Wahl, Fenster zu',
 // Panel overlays + editor smoke at landscape size.
 byId.panelItems.click();
 check('Items-Panel-Overlay offen', screenName() === 'items' &&
-  byId.itemGrid.children.length >= 16);
+  byId.itemGrid.children.length === 3); // V12.2 can/potion/coin
 byId.itemsBack.click();
 check('Zurueck zur Charakterwahl', screenName() === 'character');
 byId.panelControls.click();

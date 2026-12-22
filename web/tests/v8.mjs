@@ -20,10 +20,10 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 // Item rules: pools per player
 {
   const m = createMatch({ mode: 'local', course: 'grassland', seed: 7,
-    characters: ['astronaut','ninja'], itemRules: { grenade: 'p1', shuriken: 'p2', can: 'off' } });
+    characters: ['astronaut','ninja'], itemRules: { potion: 'p1', coin: 'p2', can: 'off' } });
   const p1 = itemPoolFor(m, 0), p2 = itemPoolFor(m, 1);
-  ok(p1.includes('grenade') && !p1.includes('shuriken') && !p1.includes('can'), 'P1 pool filtered');
-  ok(p2.includes('shuriken') && !p2.includes('grenade') && !p2.includes('can'), 'P2 pool filtered');
+  ok(p1.join() === 'potion', 'P1 pool filtered');
+  ok(p2.join() === 'coin', 'P2 pool filtered');
   ok(!roulettePool(m).includes('can'), 'display pool excludes off items');
   // rouletteItemFor never returns a forbidden item, over the whole cycle
   const solid = m.solids.find(s => s.type === 'question') || { phase: 0.3, frozenItem: null };

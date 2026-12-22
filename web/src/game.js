@@ -1,7 +1,7 @@
 // Core simulation: DOM-free, deterministic fixed-step friendly.
 // Rendering, input devices and audio live outside this module; the core
 // emits events (sound cues / floaters) that the shell consumes.
-import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL, CHAR_LENGTH, SIGNATURE_ITEMS } from './config.js';
+import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL, CHAR_LENGTH, SIGNATURE_ITEMS, SIGNATURE_COOLDOWNS, MOVEMENT_PROFILES } from './config.js';
 import { COURSES, getCourse, courseForPlayers } from './courses.js';
 
 export const blankInput = () => ({
@@ -59,11 +59,16 @@ export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
 //   Boden) sind kein Angriff und beenden ihn ebenfalls nicht.
 // - Ende meldet Event {type:'spawnProtectEnd', player, reason}
 //   mit reason 'attack' | 'expired'.
-export const SPAWN_PROTECTION_SEC = 1.5;
+export const SPAWN_PROTECTION_SEC = 1.6; // V12.2 re-tuned with movement profiles (94%->>=95% leave)
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const approach = (v, target, amount) => v < target ? Math.min(target, v + amount) : Math.max(target, v - amount);
 export const center = p => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
+// V12.2: per-character movement profile (config.MOVEMENT_PROFILES).
+export function movementProfileFor(character) {
+  return MOVEMENT_PROFILES[character] || MOVEMENT_PROFILES.astronaut;
+}
+const moveOf = p => movementProfileFor(p.character);
 
 // V8: seeded RNG (mulberry32) so online peers with the same seed and the
 // same inputs simulate the identical match (lockstep). All randomness in
@@ -348,7 +353,7 @@ function makePlayer(match, index) {
     skidTimer: 0, dustTimer: 0, blinkTimer: 2 + rand(match) * 3, squash: 0,
     anim: { name: 'idle', base: 'idle', frame: 0, time: 0 },
     animHitTimer: 0, animItemTimer: 0, poundCancelTimer: 0,
-    botThink: 0, botJumpCooldown: 0, botInput: blankInput(),
+    botThink: index * 0.017, botJumpCooldown: 0, botInput: blankInput(), // staggered thinks
     poundCooldown: 0,
     tankHits: 0, comboCount: 0, airComboCount: 0, comboTimer: 0,
     chargeTimer: 0, chargeLevel: 0, punchTimer: 0, punchCooldown: 0,
@@ -439,9 +444,10 @@ export function startRound(match, first = false) {
 
 function emit(match, type, x = 0, y = 0, text = '', color = '#ffffff', extra = null) {
   match.events.push(extra ? { type, x, y, text, color, ...extra } : { type, x, y, text, color });
-  if (text) match.floaters.push({ x, y, text, color, life: 0.95 });
+  if (text && match.floaters.length < 20) match.floaters.push({ x, y, text, color, life: 0.95 });
 }
 function dustPuff(match, x, y, dir = 0, count = 3, color = 'rgba(255,255,255,.85)') {
+  if (match.particles.length > 360) count = Math.min(count, 4); // V12.2 particle budget, degrade not freeze
   for (let i = 0; i < count; i++) {
     match.particles.push({
       kind: 'dust', x: x + (rand(match) - 0.5) * 22, y: y - rand(match) * 5,
@@ -452,6 +458,7 @@ function dustPuff(match, x, y, dir = 0, count = 3, color = 'rgba(255,255,255,.85
   }
 }
 function sparks(match, x, y, color = '#ffe45e', count = 10) {
+  if (match.particles.length > 360) count = Math.min(count, 4); // V12.2 particle budget, degrade not freeze
   for (let i = 0; i < count; i++) {
     const a = rand(match) * Math.PI * 2;
     const sp = 120 + rand(match) * 260;
@@ -465,6 +472,7 @@ function shockRing(match, x, y, color = 'rgba(255,255,255,.9)') {
   match.particles.push({ kind: 'ring', x, y, vx: 0, vy: 0, life: 0.34, maxLife: 0.34, color, size: 12 });
 }
 function burst(match, x, y, color, count = 16, speed = 220) {
+  if (match.particles.length > 360) count = Math.min(count, 4); // V12.2 particle budget, degrade not freeze
   for (let i = 0; i < count; i++) {
     const a = rand(match) * Math.PI * 2;
     const s = speed * (0.25 + rand(match) * 0.75);
@@ -486,9 +494,8 @@ function burst(match, x, y, color, count = 16, speed = 220) {
 export function signatureItemFor(character) { return SIGNATURE_ITEMS[character] || 'grenade'; }
 export function itemPoolFor(match, playerIndex) {
   const rules = match.options.itemRules || {};
-  const character = match.players?.[playerIndex]?.character || match.options.characters?.[playerIndex];
-  const bound = ['can','coin',signatureItemFor(character)];
-  if (character === 'leon') bound.push('potion');
+  // V12.2: only cans, potions, coins - signatures are abilities now.
+  const bound = ['can', 'potion', 'coin'];
   return bound.filter(item => {
     const r = rules[item] || 'both';
     return r === 'both' || r === `p${playerIndex + 1}`;
@@ -551,15 +558,6 @@ function syncForm(match, p, fx = false) {
   if (fx) burst(match, center(p).x, center(p).y, '#ffffff', 20, 240);
 }
 
-function setAbility(match, p, type) {
-  if (p.ability === 'shield' && type !== 'shield') p.shieldTimer = 0;
-  p.ability = type;
-  p.ammo = ['shuriken','leafarrow','katana','axe','hack'].includes(type) ? 6 : 0;
-  p.ammoType = p.ammo ? type : null;
-  if (type === 'shield') p.shieldTimer = 20;
-  syncForm(match, p, true);
-}
-
 // Smoke blink: teleport 150px in facing direction, never into a wall
 // (shorter hops are tried when the full hop is blocked).
 function smokeBlink(match, p) {
@@ -590,6 +588,8 @@ function smokeBlink(match, p) {
 
 function applyItem(match, p, type) {
   const c = center(p);
+  // V12.2: items are only can / potion / coin. Legacy types from old
+  // saves or foreign peers are ignored, never granted as abilities.
   if (type === 'can') {
     p.size = 'big'; p.tankHits = Math.min(5, Math.max(p.tankHits || 0, 5));
     syncForm(match, p, true);
@@ -598,40 +598,23 @@ function applyItem(match, p, type) {
     p.potionTimer = 3; p.consumeTimer = 0.7; p.consumeKind = 'potion';
     burst(match,c.x,c.y,'#7dd7ff',24,220);
     emit(match,'potion',c.x,p.y-30,'SPRITE-POTION!','#7dd7ff',{player:p.index,item:type,effect:'cosmetic'});
-  } else if (!['core','smoke','turbo'].includes(type)) {
-    setAbility(match, p, type);
-    const label = (ITEM_NAMES[type] || type).toUpperCase() + '!';
-    const color = '#ff7a00';
-    emit(match, 'powerup', c.x, p.y - 30, label, color, { player: p.index, item: type });
-  } else if (type === 'core') {
-    p.invincibleTimer = 8;
-    emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
-  } else if (type === 'turbo') { p.invincibleTimer = Math.max(p.invincibleTimer,5); p.vx = p.facing*620; emit(match,'powerup',c.x,p.y-30,'TURBO-KERN!','#ffd83d',{player:p.index,item:type});
-  } else if (type === 'smoke') {
-    p.smokeTimer = 1.2;
-    smokeBlink(match, p);
-    emit(match, 'powerup', center(p).x, p.y - 30, 'RAUCHBOMBE!', '#b0bec5', { player: p.index, item: 'smoke' });
+  } else if (type === 'coin') {
+    p.coins += 1;
+    emit(match, 'coin', c.x, p.y - 24, '', '#ffd83d', { player: p.index });
+    checkCoinPowerup(match, p);
   }
 }
 
 function pickupItem(match, p, type) {
-  // Stored-item slot: an item that gives no immediate benefit (already
-  // big, same ability with full ammo, shield already up, already
-  // invincible) is stored instead of wasted; anything that helps now
-  // applies at once. Smoke always helps (blink), so it never stores.
-  let useful = true;
-  if (type === 'can') useful = p.size !== 'big';
-  else if (p.ammoType === type) useful = p.ammo < 6;
-  else if (!['core','smoke','turbo','potion'].includes(type)) useful = p.ability !== type;
-  else if (type === 'shield') useful = p.shieldTimer <= 0;
-  else if (type === 'core') useful = p.invincibleTimer <= 0;
-  if (!useful && !['smoke','potion'].includes(type) && !p.storedItem) {
+  if (!['can','potion','coin'].includes(type)) return; // V12.2 legacy guard
+  // Stored slot: a can that would not help now (already big + full
+  // tank) is stored; potion/coin always apply at once.
+  const useful = type !== 'can' || p.size !== 'big' || (p.tankHits || 0) < 5;
+  if (!useful && !p.storedItem) {
     p.storedItem = type;
-    emit(match, 'powerup', center(p).x, p.y - 30, 'ITEM GESPEICHERT', '#bdeaff');
+    emit(match, 'powerup', center(p).x, p.y - 30, 'DOSE GESPEICHERT', '#bdeaff');
     return;
   }
-  // Consume animation (drink for the can); the empty can is tossed as
-  // debris when consumeTimer runs out (stepPlayer).
   p.consumeTimer = 0.45;
   p.consumeKind = type;
   sparks(match, center(p).x, center(p).y, '#ffffff', 8);
@@ -639,6 +622,7 @@ function pickupItem(match, p, type) {
 }
 
 function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = null) {
+  if (forcedType && !['can','potion','coin'].includes(forcedType)) forcedType = 'can';
   if (forcedType) {
     match.powerups.push({ x, y, w: 36, h: 36,
       vx: vel ? vel.vx : (forPlayer ? forPlayer.facing : 1) * 85,
@@ -646,7 +630,7 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = nu
       type: forcedType, life: 12, pulse: 0, grounded: false });
     return;
   }
-  // Coin power-up: character-bound signature (or can), item rules filter.
+  // Coin power-up: can or potion (V12.2), item rules filter.
   const pool = forPlayer ? itemPoolFor(match, forPlayer.index).filter(i=>i!=='coin') : ['can'];
   let type = pool.length ? pool[Math.floor(rand(match)*pool.length)] : 'can';
   match.powerups.push({ x, y, w: 36, h: 36, vx: (rand(match) < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0, grounded: false });
@@ -1089,10 +1073,13 @@ function botControlLegacy(match, p, dt) {
   const odist = Math.hypot(odx, ody);
   // V7 abilities: grenade lobbed at mid range, shuriken/frost thrown
   // when the opponent is roughly level and in range.
-  const abilityReady = p.actionCooldown <= 0 && (
-    (p.ability === 'grenade' && odist > 170 && odist < 580 && Math.abs(ody) < 180) ||
-    (p.ability === 'shuriken' && p.ammo > 0 && odist < 640 && Math.abs(ody) < 90) ||
-    (p.ability === 'frost' && odist < 500 && Math.abs(ody) < 130));
+  const sigL = signatureItemFor(p.character);
+  const abilityReady = p.actionCooldown <= 0 && (p.signatureCooldown || 0) <= 0 && (
+    (sigL === 'grenade' && odist > 170 && odist < 580 && Math.abs(ody) < 180) ||
+    (sigL === 'shuriken' && odist < 640 && Math.abs(ody) < 90) ||
+    (sigL === 'frost' && odist < 500 && Math.abs(ody) < 130) ||
+    (['lasso','leafarrow','cannon','katana','axe','hack'].includes(sigL) && odist < 560 && Math.abs(ody) < 140) ||
+    (sigL === 'chain' && Math.abs(Math.abs(odx) - 3 * CHAR_LENGTH) < 46 && Math.abs(ody) < 80));
   if (abilityReady) {
     p.facing = odx >= 0 ? 1 : -1;
     input.action = true; input.actionPressed = true;
@@ -1123,13 +1110,8 @@ function botControlLegacy(match, p, dt) {
       Math.abs(odx) < 72 && ody > 56 && ody < 270 && p.vy > -120) {
     input.pound = true; input.poundPressed = true;
   } else input.pound = false;
-  const storedUseful = p.storedItem && (
-    (p.storedItem === 'can' && p.size !== 'big') ||
-    ((p.storedItem === 'grenade' || p.storedItem === 'frost') && p.ability !== p.storedItem) ||
-    (p.storedItem === 'shuriken' && (p.ability !== 'shuriken' || p.ammo < 3)) ||
-    (p.storedItem === 'shield' && p.shieldTimer <= 0) ||
-    (p.storedItem === 'core' && odist < 420) ||
-    (p.storedItem === 'smoke' && odist < 200));
+  const storedUseful = p.storedItem === 'can' &&
+    (p.size !== 'big' || (p.tankHits || 0) < 5);
   if (storedUseful) { input.item = true; input.itemPressed = true; }
   else input.item = false;
   return input;
@@ -1351,7 +1333,8 @@ function botControlBrain(match, p, dt) {
   const pressJump = hold => {
     input.jump = true; input.jumpPressed = true;
     p.botJumpCooldown = 0.3;
-    p.botJumpRelease = hold;
+    // V12.2: higher-jump profiles need shorter holds for same arc.
+    p.botJumpRelease = hold / moveOf(p).jump;
   };
   const setMove = (dir, run) => {
     input.left = dir < 0; input.right = dir > 0;
@@ -1777,7 +1760,7 @@ function botControlBrain(match, p, dt) {
         consider(power.x, power.y, 360, 'powerup', 0.8);
       }
     }
-    const wantsItem = !p.ability || !p.storedItem;
+    const wantsItem = !p.storedItem || p.size !== 'big';
     if (wantsItem) {
       for (const s of match.solids) {
         if (s.type !== 'question' || s.used) continue;
@@ -2089,7 +2072,8 @@ function botControlBrain(match, p, dt) {
   const farGoal = Math.abs(gdx) > 240 || Math.abs(tdx) > 240;
   // Precision on platform chains: no full run speed for a close,
   // elevated waypoint (overshoot / ice slide off the edge).
-  const preciseWp = waypoint && Math.abs(tdx) < 350 && waypoint.y < feetY - 30;
+  const preciseWp = waypoint && Math.abs(tdx) < 350 * moveOf(p).speed * moveOf(p).air &&
+    waypoint.y < feetY - 30; // V12.2 fast profiles overshoot sooner
   setMove(dir, (farGoal || level >= 7) && !preciseWp);
   input.action = false; input.push = false; input.item = false;
 
@@ -2304,9 +2288,8 @@ function botControlBrain(match, p, dt) {
         !sol.used && Math.abs(sol.y - goal.blockY) < 4 &&
         Math.abs(wrappedDx(match, sol.x + sol.w / 2, goal.x)) < 40);
       if (block) {
-        const wanted = ['core', 'grenade', 'frost', 'shuriken',
-          ...(p.shieldTimer <= 0 ? ['shield'] : []),
-          ...(p.size !== 'big' ? ['can'] : [])];
+        const wanted = ['potion',
+          ...(p.size !== 'big' || (p.tankHits || 0) < 5 ? ['can'] : [])];
         const pool = roulettePool(match);
         const rate = match.options.rouletteRate || 7;
         // Head reaches the block bottom almost immediately (gap is
@@ -2426,13 +2409,14 @@ function botControlBrain(match, p, dt) {
   }
 
   // --- Ability throws (led by skill, aim noise by level) ----------------
-  if (expert && p.actionCooldown <= 0 && st.throwCd <= 0 &&
-      (p.ability === 'frost' || (p.ability === 'shuriken' && p.ammo > 0))) {
+  const sigB = signatureItemFor(p.character);
+  if (expert && p.actionCooldown <= 0 && (p.signatureCooldown || 0) <= 0 && st.throwCd <= 0 &&
+      (sigB === 'frost' || sigB === 'shuriken')) {
     const travel = Math.sign(p.vx) || p.facing || 1;
     for (const e of match.enemies) {
       if (!['ghost', 'flyer', 'spiky'].includes(e.type) ||
           e.state === 'dead' || e.frozenTimer > 0) continue;
-      if (p.ability === 'shuriken' && e.type === 'ghost') continue;
+      if (sigB === 'shuriken' && e.type === 'ghost') continue;
       const edx = wrappedDx(match, e.x + e.w / 2, c.x);
       const edy = (e.y + e.h / 2) - c.y;
       if (Math.sign(edx) !== travel || Math.abs(edx) < 130 ||
@@ -2443,20 +2427,21 @@ function botControlBrain(match, p, dt) {
       break;
     }
   }
-  if (p.actionCooldown <= 0 && st.throwCd <= 0 && !isDamageImmune(opponent)) {
+  if (p.actionCooldown <= 0 && (p.signatureCooldown || 0) <= 0 && st.throwCd <= 0 && !isDamageImmune(opponent)) {
     const lead = 0.3 + skill.itemSkill * 0.7;
     const throwAt = () => {
+      if (rand(match) > 0.3 + skill.itemSkill * 0.65) { st.throwCd = 0.5; return; }
       setMove(Math.sign(odx) || p.facing, false);
       input.action = true; input.actionPressed = true;
       st.throwCd = apex ? rand(match) * 0.03
         : (1 - skill.itemSkill) * 0.8 + rand(match) * 0.15;
     };
-    if (p.ability === 'grenade' && odist > 185 && odist < (apex ? 640 : 570) && Math.abs(ody) < 205) {
+    if (sigB === 'grenade' && odist > 185 && odist < (apex ? 640 : 570) && Math.abs(ody) < 205) {
       const flight = 0.85;
       const predDx = odx + opponent.vx * flight * lead + noise();
       if (Math.sign(predDx) === Math.sign(odx) &&
           Math.abs(predDx) > 150 && Math.abs(predDx) < 610) throwAt();
-    } else if (p.ability === 'shuriken' && p.ammo > 0 && odist < (apex ? 740 : 660)) {
+    } else if (sigB === 'shuriken' && odist < (apex ? 740 : 660)) {
       const tHit = Math.abs(odx) / 825;
       const predDy = ody + opponent.vy * tHit * lead + noise() * 0.6;
       if (Math.abs(predDy) < 40 + (1 - skill.itemSkill) * 46) throwAt();
@@ -2465,17 +2450,50 @@ function botControlBrain(match, p, dt) {
         pressJump(0.2); // jump to line the throw up with their height
         st.pendingThrow = 0.34;
       }
-    } else if (p.ability === 'frost' && odist > 140 && odist < (apex ? 600 : 530) && Math.abs(ody) < 165) {
+    } else if (sigB === 'frost' && odist > 140 && odist < (apex ? 600 : 530) && Math.abs(ody) < 165) {
       const predDx = odx + opponent.vx * 0.7 * lead + noise();
       if (Math.sign(predDx) === Math.sign(odx)) throwAt();
     }
-    if (st.pendingThrow > 0 && p.ability === 'shuriken' && p.ammo > 0 &&
+    if (st.pendingThrow > 0 && sigB === 'shuriken' &&
         Math.abs(ody) < 62 && odist < 660) {
       st.pendingThrow = 0;
       throwAt();
     }
   }
 
+  // V12.2 generic signatures: projectile chars throw in range, Leon
+  // chains at 3 lengths, Mori launches nuke from far + steers, Bruno/
+  // BOLT/Emil/Nina use shield/core/smoke/turbo under threat.
+  if (p.actionCooldown <= 0 && (p.signatureCooldown || 0) <= 0 && st.throwCd <= 0 &&
+      !isDamageImmune(opponent)) {
+    const threatB = odist < 300 || match.projectiles.some(pr => pr.owner !== p.index &&
+      Math.abs(wrappedDx(match, pr.x, c.x)) < 260);
+    let useSig = false;
+    if (['lasso','leafarrow','cannon','katana','axe','hack'].includes(sigB))
+      useSig = odist > 120 && odist < (apex ? 640 : 540) && Math.abs(ody) < 150 &&
+        rand(match) < skill.itemSkill + 0.3;
+    else if (sigB === 'chain')
+      useSig = Math.abs(Math.abs(odx) - 3 * CHAR_LENGTH) < 50 && Math.abs(ody) < 85;
+    else if (sigB === 'nuke')
+      useSig = odist > 680 && p.grounded && match.elapsed > 6 && rand(match) < skill.itemSkill * 0.5;
+    else if (sigB === 'shield') useSig = threatB && p.shieldTimer <= 0;
+    else if (sigB === 'core') useSig = odist < 380 && p.invincibleTimer <= 0;
+    else if (sigB === 'smoke') useSig = odist < 210 && (p.score > 0 || level >= 6);
+    else if (sigB === 'turbo') useSig = Math.abs(odx) > 260 && Math.abs(ody) < 120 &&
+      Math.sign(odx) === p.facing;
+    if (useSig) {
+      if (sigB !== 'shield' && sigB !== 'core') setMove(Math.sign(odx) || p.facing, false);
+      input.action = true; input.actionPressed = true;
+      st.throwCd = 0.6;
+    }
+  }
+  if (sigB === 'nuke' && match.nukes?.some(n => n.owner === p.index)) {
+    const nk = match.nukes.find(n => n.owner === p.index);
+    const ndx = wrappedDx(match, oc.x, nk.x), ndy = oc.y - nk.y;
+    input.lookRight = ndx > 30; input.lookLeft = ndx < -30;
+    input.lookDown = ndy > 30; input.lookUp = ndy < -30;
+    if (Math.hypot(ndx, ndy) < 2.4 * CHAR_LENGTH) input.itemPressed = true;
+  }
   // Eduard bot: charge dumbbell standing, aim, pump-block, pound-cancel.
   if(p.character==='eduard'){
     if((p.groundPounding||p.poundHover>0)&&Math.abs(odx)>130&&rand(match)<skill.combat){
@@ -2499,19 +2517,9 @@ function botControlBrain(match, p, dt) {
       match.grenades.some(g => g.owner !== p.index && g.fuse < 0.7 &&
         Math.hypot(wrappedDx(match, c.x, g.x), c.y - g.y) < 220);
     let use = false;
-    if (p.storedItem === 'can' && p.size !== 'big') use = rand(match) < skill.itemSkill + 0.35;
-    else if (p.storedItem === 'shield' && p.shieldTimer <= 0) {
-      use = threat || (level < 4 && odist < 430 && rand(match) < 0.4);
-    } else if (p.storedItem === 'core') use = odist < (apex ? 400 : 310) ||
-      (goal.kind === 'star' && odist < (apex ? 560 : 430));
-    else if (p.storedItem === 'smoke') {
-      use = (odist < (apex ? 230 : 175) && (p.score > 0 || level >= 6)) ||
-        (level >= 7 && goal.kind === 'star' && Math.abs(gdx) > 210 &&
-         Math.abs(gdx) < 540 && Math.sign(gdx) === p.facing && Math.abs(gdy) < 90);
-    } else if (['grenade', 'frost', 'shuriken'].includes(p.storedItem) &&
-        p.ability !== p.storedItem) {
-      use = odist < (apex ? 640 : 520) && rand(match) < skill.itemSkill + 0.3;
-    }
+    if (p.storedItem === 'can' && (p.size !== 'big' || (p.tankHits || 0) < 5))
+      use = rand(match) < skill.itemSkill + 0.35;
+    else if (p.storedItem === 'potion') use = !threat;
     if (use) {
       input.item = true; input.itemPressed = true;
       st.itemCd = 0.8;
@@ -2546,8 +2554,8 @@ function tryJump(match, p, input) {
   if (p.jumpBuffer <= 0 || p.stun > 0) return false;
   if (!p.grounded && p.wallTimer > 0 && p.wallDir !== 0) {
     p.jumpBuffer = 0;
-    p.vx = -p.wallDir * PHYS.wallJumpVelocityX;
-    p.vy = -PHYS.wallJumpVelocity;
+    p.vx = -p.wallDir * PHYS.wallJumpVelocityX * moveOf(p).air;
+    p.vy = -PHYS.wallJumpVelocity * moveOf(p).jump;
     p.facing = -p.wallDir;
     p.currentJumpStage = 0; p.chainStage = 0; p.chainTimer = 0; p.wallTimer = 0;
     p.jumpTimer = 0.22; p.wallJumpTimer = 0.24; p.squash = -0.24; p.wallSliding = false;
@@ -2561,12 +2569,12 @@ function tryJump(match, p, input) {
   p.longJumping = false; p.groundPounding = false; p.squash = -0.26; p.jumpTimer = 0.22;
   dustPuff(match, center(p).x, p.y + p.h - 2, -p.facing, stageDust(p));
   characterParticles(match, p, center(p).x, p.y + p.h - 2, -p.facing, 3);
-  const jumpScale = 1;
+  const jumpScale = moveOf(p).jump; // V12.2 character profile
 
   if (match.options.customMoves && input.sneak && speed >= PHYS.longJumpMinSpeed) {
     p.currentJumpStage = 0; p.chainStage = 0; p.chainTimer = 0;
-    p.vx = p.facing * PHYS.longJumpVelocityX;
-    p.vy = -PHYS.longJumpVelocityY;
+    p.vx = p.facing * PHYS.longJumpVelocityX * moveOf(p).speed;
+    p.vy = -PHYS.longJumpVelocityY * jumpScale;
     p.longJumping = true;
     startFlip(p, p.facing, 0.42);
     emit(match, 'jump', center(p).x, p.y - 18, 'LONG JUMP!', '#bdeaff');
@@ -2884,7 +2892,7 @@ function stepClimbing(match, p, input, dt) {
     p.climbing = null;
     p.climbGrace = 0.38;
     if (dir !== 0) p.facing = dir;
-    p.vx = dir * 435; p.vy = dir !== 0 ? -725 : -775; p.grounded = false;
+    p.vx = dir * 435 * moveOf(p).air; p.vy = (dir !== 0 ? -725 : -775) * moveOf(p).jump; p.grounded = false;
     p.jumpBuffer = 0; p.squash = -0.22;
     emit(match, 'jump', center(p).x, p.y);
     updateAnimation(p, dt, match);
@@ -2893,7 +2901,7 @@ function stepClimbing(match, p, input, dt) {
   if (dir !== 0) p.facing = dir;
   const wantUp = input.up;
   const wantDown = input.down;
-  p.vy = wantUp && !wantDown ? -190 : wantDown && !wantUp ? 230 : 0;
+  p.vy = (wantUp && !wantDown ? -190 : wantDown && !wantUp ? 230 : 0) * moveOf(p).climb;
   p.vx = 0;
   p.x = wrapX(match, climb.x - p.w / 2);
   p.y += p.vy * dt;
@@ -2928,6 +2936,7 @@ function stepClimbing(match, p, input, dt) {
 
 // Character-flavoured particles: astronaut jetpack flames, ninja smoke.
 function characterParticles(match, p, x, y, dir = 0, count = 2) {
+  if (match.particles.length > 360) return;
   for (let i = 0; i < count; i++) {
     if (p.character === 'ninja') {
       match.particles.push({
@@ -2968,7 +2977,7 @@ function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
   const status=hitPlayer(match,victim,reason,{lethal:true,damage,invuln:0.55});
   if(['hit','absorbed','life'].includes(status)){
     victim.stun=Math.max(victim.stun,0.42);
-    victim.vx=attacker.facing*knock; victim.vy=Math.min(victim.vy,-150); victim.grounded=false;
+    victim.vx=attacker.facing*knock/moveOf(victim).weight; victim.vy=Math.min(victim.vy,-150/moveOf(victim).weight); victim.grounded=false;
     emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboCount});
   }
   return status;
@@ -3081,7 +3090,48 @@ function signatureAction(match,p,input){
     // Release throw handled in stepPlayer (charge while standing).
     return throwDumbbell(match,p,input);
   }
-  return false;
+  // V12.2: every other signature is an innate ability with cooldown,
+  // no item pickup needed (items are only can/potion/coin now).
+  if ((p.signatureCooldown || 0) > 0) return false;
+  const cd = SIGNATURE_COOLDOWNS[sig] ?? 1;
+  if (sig === 'grenade') {
+    if (match.grenades.filter(g => g.owner === p.index).length >= 2) return false;
+    match.grenades.push({ x: c.x + p.facing * 34, y: c.y - 14, w: 28, h: 28,
+      vx: p.facing * 520 + p.vx * 0.35, vy: -385, owner: p.index,
+      fuse: 1.6, life: 1.6, grounded: false, impactDone: false,
+      impactVictims: [], armTimer: 0.25, rot: 0 });
+    emit(match, 'grenade', c.x, c.y, '', '#ffffff', { player: p.index });
+  } else if (sig === 'shuriken') {
+    match.projectiles.push({ type: 'shuriken', x: c.x + p.facing * 32, y: c.y - 6,
+      w: 26, h: 26, vx: p.facing * 825, vy: 0, owner: p.index, life: 2.4,
+      bounces: 2, grounded: false, rot: 0 });
+    emit(match, 'shuriken', c.x, c.y, '', '#ffffff', { player: p.index });
+  } else if (sig === 'frost') {
+    if (match.projectiles.filter(pr => pr.owner === p.index && pr.type === 'frost').length >= 2) return false;
+    match.projectiles.push({ type: 'frost', x: c.x + p.facing * 32, y: c.y - 12,
+      w: 30, h: 30, vx: p.facing * 465 + p.vx * 0.25, vy: -265, owner: p.index,
+      life: 2.6, bounces: 0, grounded: false, rot: 0 });
+    emit(match, 'frost', c.x, c.y, '', '#ffffff', { player: p.index });
+  } else if (['lasso','leafarrow','cannon','katana','axe','hack'].includes(sig)) {
+    if (!genericProjectile(match, p, sig)) return false;
+  } else if (sig === 'shield') {
+    p.shieldTimer = 2.5;
+    emit(match, 'powerup', c.x, p.y - 30, 'WAPPEN-SCHILD!', '#8fd0ff', { player: p.index, item: 'shield' });
+  } else if (sig === 'core') {
+    p.invincibleTimer = Math.max(p.invincibleTimer, 2.2);
+    emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
+  } else if (sig === 'smoke') {
+    p.smokeTimer = 1.2; smokeBlink(match, p);
+    emit(match, 'powerup', center(p).x, p.y - 30, 'RAUCHBOMBE!', '#b0bec5', { player: p.index, item: 'smoke' });
+  } else if (sig === 'turbo') {
+    p.invincibleTimer = Math.max(p.invincibleTimer, 1.2);
+    p.vx = p.facing * 620;
+    emit(match, 'powerup', c.x, p.y - 30, 'TURBO!', '#ffd83d', { player: p.index, item: 'turbo' });
+  } else return false;
+  p.signatureCooldown = cd;
+  p.actionCooldown = Math.min(cd, 0.55);
+  p.animItemTimer = 0.24;
+  return true;
 }
 function genericProjectile(match,p,type){
   const c=center(p);
@@ -3274,7 +3324,8 @@ function stepPlayer(match, p, input, dt) {
 
   if (dir !== 0 && !p.longJumping && p.poundHover <= 0) p.facing = dir;
 
-  const speedCap = (input.run ? PHYS.runSpeed : PHYS.walkSpeed) *
+  const mv = moveOf(p);
+  const speedCap = (input.run ? PHYS.runSpeed : PHYS.walkSpeed) * mv.speed *
     (p.invincibleTimer > 0 ? 1.18 : 1) * (p.slowTimer > 0 ? 0.55 : 1);
   if(input.push && !stunned){p.chargeTimer=(p.chargeTimer||0)+dt;p.chargeLevel=clamp(p.chargeTimer/0.8,0,1);if(!p.grounded)p.vx*=Math.max(0.2,1-dt*3.2);} 
   const maxSpeed = p.crouching
@@ -3298,7 +3349,7 @@ function stepPlayer(match, p, input, dt) {
       }
       const ratio = clamp(Math.abs(p.vx) / PHYS.runSpeed, 0, 1);
       const baseAccel = course.ice ? PHYS.iceAcceleration : PHYS.groundAcceleration;
-      let accel = turning ? PHYS.skidAcceleration : baseAccel * (1.32 - ratio * 0.62);
+      let accel = (turning ? PHYS.skidAcceleration : baseAccel * (1.32 - ratio * 0.62)) * mv.accel;
       // Chain-built overspeed bleeds off slowly while you keep running,
       // so a good jump chain carries its speed into the next jump.
       const chainCap = p.chainTimer > 0 ? Math.max(maxSpeed, p.chainBoost) : maxSpeed;
@@ -3323,13 +3374,13 @@ function stepPlayer(match, p, input, dt) {
   } else if (dir !== 0 && !p.groundPounding) {
     p.skidding = false;
     const reversing = Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== dir;
-    let accel = p.longJumping ? PHYS.airAcceleration * 0.28
-      : reversing ? PHYS.airTurnAcceleration : PHYS.airAcceleration;
+    let accel = (p.longJumping ? PHYS.airAcceleration * 0.28
+      : reversing ? PHYS.airTurnAcceleration : PHYS.airAcceleration) * mv.air;
     // Gentle curve: strong at first, softer near top speed (Wonder-like).
     accel *= 1.18 - clamp(Math.abs(p.vx) / PHYS.runSpeed, 0, 1) * 0.38;
     const airMax = Math.max(maxSpeed, Math.abs(p.vx));
     p.vx = approach(p.vx, dir * airMax, accel * dt);
-    if (!p.longJumping) p.vx = clamp(p.vx, -PHYS.maxChainSpeed, PHYS.maxChainSpeed);
+    if (!p.longJumping) p.vx = clamp(p.vx, -PHYS.maxChainSpeed, PHYS.maxChainSpeed); // absolute cap: bot routing tuned to it
   }
 
   if (!stunned && input.itemPressed && p.storedItem) {
@@ -3370,57 +3421,15 @@ function stepPlayer(match, p, input, dt) {
       }
     }
   }
-  // Ability action (held or pressed; cooldown gates the rate).
+  // Signature ability (V12.2): innate per character, cooldown-gated,
+  // no item needed. Eduard charges by holding (handled above), Leon/
+  // Mori trigger on press, everyone else on press or hold.
   if (!stunned && input.actionPressed && ['leon','mori'].includes(p.character)) {
     endSpawnProtection(match,p,'attack'); signatureAction(match,p,input);
-  }
-  if (!stunned && (input.action || input.actionPressed) && p.actionCooldown <= 0) {
-    const c = center(p);
-    if (['lasso','leafarrow','cannon','katana','axe','hack'].includes(p.ability) &&
-        (p.ammoType!==p.ability || p.ammo>0)) {
-      endSpawnProtection(match,p,'attack'); p.actionCooldown=p.ability==='katana'?0.45:0.65;
-      if(p.ammoType===p.ability){p.ammo-=1; if(p.ammo<=0){p.ability=null;p.ammoType=null;syncForm(match,p,true);}}
-      genericProjectile(match,p,p.ability || signatureItemFor(p.character));
-      p.animItemTimer=0.24;
-    } else if (p.ability==='chain'||p.ability==='nuke') {
-      signatureAction(match,p,input);
-    } else
-    if (p.ability === 'grenade' &&
-        match.grenades.filter(g => g.owner === p.index).length < 2) {
-      endSpawnProtection(match, p, 'attack'); // throwing = attack
-      p.actionCooldown = 0.55;
-      match.grenades.push({
-        x: c.x + p.facing * 34, y: c.y - 14, w: 28, h: 28,
-        vx: p.facing * 520 + p.vx * 0.35, vy: -385,
-        owner: p.index, fuse: 1.6, life: 1.6, grounded: false,
-        impactDone: false, impactVictims: [], armTimer: 0.25, rot: 0
-      });
-      p.animItemTimer = 0.24;
-      emit(match, 'grenade', c.x, c.y, '', '#ffffff', { player: p.index });
-    } else if (p.ability === 'shuriken' && p.ammo > 0) {
-      endSpawnProtection(match, p, 'attack'); // throwing = attack
-      p.actionCooldown = 0.32;
-      p.ammo -= 1;
-      match.projectiles.push({
-        type: 'shuriken', x: c.x + p.facing * 32, y: c.y - 6, w: 26, h: 26,
-        vx: p.facing * 825, vy: 0, owner: p.index, life: 2.4,
-        bounces: 2, grounded: false, rot: 0
-      });
-      p.animItemTimer = 0.24;
-      emit(match, 'shuriken', c.x, c.y, '', '#ffffff', { player: p.index });
-      if (p.ammo <= 0) { p.ability = null; p.ammoType = null; syncForm(match, p, true); }
-    } else if (p.ability === 'frost' &&
-        match.projectiles.filter(pr => pr.owner === p.index && pr.type === 'frost').length < 2) {
-      endSpawnProtection(match, p, 'attack'); // throwing = attack
-      p.actionCooldown = 0.8;
-      match.projectiles.push({
-        type: 'frost', x: c.x + p.facing * 32, y: c.y - 12, w: 30, h: 30,
-        vx: p.facing * 465 + p.vx * 0.25, vy: -265, owner: p.index,
-        life: 2.6, bounces: 0, grounded: false, rot: 0
-      });
-      p.animItemTimer = 0.24;
-      emit(match, 'frost', c.x, c.y, '', '#ffffff', { player: p.index });
-    }
+  } else if (!stunned && p.character !== 'eduard' &&
+      (input.action || input.actionPressed) && p.actionCooldown <= 0 &&
+      (p.signatureCooldown || 0) <= 0) {
+    if (signatureAction(match, p, input)) endSpawnProtection(match, p, 'attack');
   }
 
   if (p.inWater && p.jumpBuffer > 0 && !stunned &&
@@ -3428,7 +3437,7 @@ function stepPlayer(match, p, input, dt) {
     // Swim stroke: jump in water pushes up; pressing away from a wall
     // plus jump still does a real wall jump out of the pit.
     p.jumpBuffer = 0;
-    p.vy = -565;
+    p.vy = -565 * mv.swim;
     p.grounded = false;
     p.squash = -0.18;
     dustPuff(match, center(p).x, WATER_Y, 0, 4, 'rgba(160,225,255,.9)');
@@ -3444,23 +3453,24 @@ function stepPlayer(match, p, input, dt) {
   if (p.inWater && p.poundHover <= 0) {
     // Buoyancy spring: idle players float with their head above water,
     // strokes (jump) push up, diving down is slow.
-    const floatVy = clamp((WATER_Y + 34 - (p.y + p.h)) * 2.4, -150, 118);
-    p.vy = approach(p.vy, floatVy, 1650 * dt);
-    p.vx = clamp(p.vx, -275, 275);
+    const floatVy = clamp((WATER_Y + 34 - (p.y + p.h)) * 2.4, -150, 118) * mv.swim;
+    p.vy = approach(p.vy, floatVy, 1650 * mv.swim * dt);
+    p.vx = clamp(p.vx, -275 * mv.swim * mv.speed, 275 * mv.swim * mv.speed);
     if (rand(match) < 0.3) {
       dustPuff(match, center(p).x, Math.min(p.y + p.h, WATER_Y + 16), 0, 1, 'rgba(160,225,255,.8)');
     }
   } else if (p.poundHover <= 0) {
     let gravity;
-    if (p.vy < 0) gravity = PHYS.gravity * (Math.abs(p.vy) < PHYS.apexWindow ? PHYS.apexGravityMultiplier : 1);
-    else gravity = PHYS.gravity * PHYS.fallGravityMultiplier * (Math.abs(p.vy) < PHYS.apexWindow ? 0.58 : 1);
+    if (p.vy < 0) gravity = PHYS.gravity * mv.gravity * (Math.abs(p.vy) < PHYS.apexWindow ? PHYS.apexGravityMultiplier : 1);
+    else gravity = PHYS.gravity * mv.gravity * PHYS.fallGravityMultiplier * (Math.abs(p.vy) < PHYS.apexWindow ? 0.58 : 1);
     p.vy += gravity * dt;
-    const fallCap = p.groundPounding ? 1240 : PHYS.maxFallSpeed;
+    const fallCap = p.groundPounding ? 1240 : PHYS.maxFallSpeed * mv.fall;
     if (p.vy > fallCap) p.vy = approach(p.vy, fallCap, 2600 * dt); // soft cap, no hard clamp
     p.wallSliding = !p.grounded && p.wallTimer > 0 && p.wallDir !== 0 && dir === p.wallDir && p.vy > 40;
     if (p.wallSliding) {
-      if (p.vy > 220) p.vy = 220; // wall grab catches the fall
-      if (p.vy > PHYS.wallSlideSpeed) p.vy = approach(p.vy, PHYS.wallSlideSpeed, 7200 * dt);
+      const slideCap = PHYS.wallSlideSpeed * mv.wall;
+      if (p.vy > Math.max(220, slideCap)) p.vy = Math.max(220, slideCap);
+      if (p.vy > slideCap) p.vy = approach(p.vy, slideCap, 7200 * dt);
       if (rand(match) < 0.5) {
         // Astronaut kicks up dust, ninja leaves shadow-smoke.
         characterParticles(match, p, center(p).x + p.wallDir * 20, center(p).y + 14, -p.wallDir, 1);
@@ -3494,7 +3504,7 @@ function stepPlayer(match, p, input, dt) {
       p.vx = 0;
     }
   }
-  match.solids = match.solids.filter(s => s.type !== 'broken');
+  if (match.solids.some(s => s.type === 'broken')) match.solids = match.solids.filter(s => s.type !== 'broken');
 
   // Every wall is wall-jumpable: platform sides and terrain faces (pit
   // walls, island cliffs) set wallDir exactly like pipe/block sides.
@@ -3598,7 +3608,7 @@ function stepPlayer(match, p, input, dt) {
     }
   }
 
-  match.solids = match.solids.filter(s => s.type !== 'broken');
+  if (match.solids.some(s => s.type === 'broken')) match.solids = match.solids.filter(s => s.type !== 'broken');
   // Safety net: never end a frame embedded in a solid (e.g. growing into
   // a block). Push out along the smallest overlap axis.
   for (const s of match.solids) {
@@ -4311,7 +4321,7 @@ function explodeGrenade(match, g) {
     const d = Math.hypot(wrappedDx(match, s.x + s.w / 2, g.x), (s.y + s.h / 2) - g.y);
     if (d <= 110) damageBrick(match, s, 2, g.y < s.y);
   }
-  match.solids = match.solids.filter(s => s.type !== 'broken');
+  if (match.solids.some(s => s.type === 'broken')) match.solids = match.solids.filter(s => s.type !== 'broken');
   emit(match, 'explosion', g.x, g.y, '', '#ffb74d', { player: g.owner, doubleHit });
 }
 
@@ -4566,19 +4576,30 @@ function updateEntities(match, dt) {
     return d.life > 0;
   });
   match.fireballs = [];
-  match.particles = match.particles.filter(p => {
-    p.life -= dt;
-    p.x = wrapX(match, p.x + p.vx * dt);
-    p.y += p.vy * dt;
-    if (p.kind === 'ring') p.size += 620 * dt;
-    else if (p.kind === 'dust') { p.vy -= 60 * dt; p.vx *= (1 - 2.4 * dt); p.size += 14 * dt; }
-    else if (p.kind === 'smoke') { p.vy -= 42 * dt; p.vx *= (1 - 2.0 * dt); p.size += 20 * dt; }
-    else if (p.kind === 'flame') { p.vy -= 260 * dt; p.vx *= (1 - 3.2 * dt); p.size = Math.max(1, p.size - 12 * dt); }
-    else if (p.kind === 'line') { /* straight speed lines */ }
-    else p.vy += 520 * dt;
-    return p.life > 0;
-  });
-  match.floaters = match.floaters.filter(f => { f.life -= dt; f.y -= 48 * dt; return f.life > 0; });
+  // V12.2: in-place compaction instead of filter() allocations at 120Hz.
+  {
+    const arr = match.particles; let w = 0;
+    for (let r = 0; r < arr.length; r++) {
+      const p = arr[r];
+      p.life -= dt;
+      p.x = wrapX(match, p.x + p.vx * dt);
+      p.y += p.vy * dt;
+      if (p.kind === 'ring') p.size += 620 * dt;
+      else if (p.kind === 'dust') { p.vy -= 60 * dt; p.vx *= (1 - 2.4 * dt); p.size += 14 * dt; }
+      else if (p.kind === 'smoke') { p.vy -= 42 * dt; p.vx *= (1 - 2.0 * dt); p.size += 20 * dt; }
+      else if (p.kind === 'flame') { p.vy -= 260 * dt; p.vx *= (1 - 3.2 * dt); p.size = Math.max(1, p.size - 12 * dt); }
+      else if (p.kind === 'line') { /* straight speed lines */ }
+      else p.vy += 520 * dt;
+      if (p.life > 0) arr[w++] = p;
+    }
+    arr.length = w;
+    const fl = match.floaters; let fw = 0;
+    for (let r = 0; r < fl.length; r++) {
+      const f = fl[r]; f.life -= dt; f.y -= 48 * dt;
+      if (f.life > 0) fl[fw++] = f;
+    }
+    fl.length = fw;
+  }
 }
 
 function updateCameras(match, dt) {

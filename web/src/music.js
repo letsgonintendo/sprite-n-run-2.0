@@ -536,6 +536,7 @@ export function createMusicEngine(options = {}) {
         node = filter;
       }
       node.connect(gain);
+      osc.onended = () => { try { osc.disconnect(); node.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
       osc.start(time);
       osc.stop(time + dur + 0.05);
     }
@@ -551,6 +552,7 @@ export function createMusicEngine(options = {}) {
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
     osc.connect(gain);
     gain.connect(master);
+    osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
     osc.start(time);
     osc.stop(time + 0.2);
     playNoise(time, 0.02, 0.12 * drive, 'highpass', 3200); // Kick-Click
@@ -578,6 +580,7 @@ export function createMusicEngine(options = {}) {
       const p = ctx.createStereoPanner(); p.pan.value = pan;
       gain.connect(p); p.connect(master);
     } else gain.connect(master);
+    src.onended = () => { try { src.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
     src.start(time);
     src.stop(time + dur + 0.02);
   }

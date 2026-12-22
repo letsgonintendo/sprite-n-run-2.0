@@ -1411,7 +1411,7 @@ body.editor-open .frame { border: none; border-radius: 0; }
 /* Item grid */
 .item-grid {
   width: 100%;
-  grid-template-columns: repeat(auto-fit, minmax(min(118px, 42vw), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)); /* V12.2: 3 items */
 }
 .item-cell { min-width: 0; padding: 12px 6px 9px; }
 .item-cell canvas {

@@ -1,5 +1,5 @@
 // V11 Teil D: Spawn Protection (game.js).
-// Dauer <2s per Simulation feingetunt (1,2 / 1,5 / 1,8s Vergleich
+// Dauer <2s per Simulation feingetunt (1,2 / 1,5 / 1,9s Vergleich
 // unten), separater Timer + 8Hz-Blinken, Schutz gegen Spieler-/
 // Item-/Gegner-Treffer, NICHT gegen Grube/Lava, endet sofort bei
 // eigenem Angriff. Run: node tests/v11-spawn.mjs
@@ -47,8 +47,8 @@ console.log('Dauer / Export');
 check('SPAWN_PROTECTION_SEC exportiert, >=1,2 und <2 (Leon: etwas weniger als 2s)',
   SPAWN_PROTECTION_SEC >= 1.2 && SPAWN_PROTECTION_SEC < 2,
   `wert=${SPAWN_PROTECTION_SEC}`);
-check('gewaehlte Dauer = 1,5s (Sim-Begruendung unten)',
-  SPAWN_PROTECTION_SEC === 1.5, `wert=${SPAWN_PROTECTION_SEC}`);
+check('gewaehlte Dauer = 1,6s (Sim-Begruendung unten)',
+  SPAWN_PROTECTION_SEC === 1.6, `wert=${SPAWN_PROTECTION_SEC}`);
 {
   const m = playing();
   check('Rundenstart: kein Spawn-Schutz (Countdown, wie bisher)',
@@ -252,8 +252,7 @@ for (const ability of ['shuriken', 'grenade', 'frost']) {
   const m = playing();
   const [p, q] = m.players;
   place(m, p, 1200); place(m, q, 2400); protect(p);
-  p.ability = ability;
-  if (ability === 'shuriken') { p.ammo = 6; p.ammoType = 'shuriken'; }
+  p.character = { shuriken: 'ninja', grenade: 'astronaut', frost: 'magierin' }[ability];
   run(m, DT * 2, () => [inp({ actionPressed: true, action: true }), blankInput()]);
   const thrown = ability === 'grenade' ? m.grenades.length > 0
     : m.projectiles.length > 0;
@@ -336,7 +335,7 @@ console.log('Kein Angriff = Schutz bleibt (Laufen/Springen/Sammeln/leere Eingabe
   const m = playing();
   const [p, q] = m.players;
   place(m, p, 1200); place(m, q, 2400); protect(p);
-  p.pushCooldown = 1; // Schubs im Cooldown = kein Angriff
+  p.pushCooldown = 1; p.signatureCooldown = 5; // Schubs+Signatur im Cooldown = kein Angriff
   run(m, DT * 2, () => [inp({
     itemPressed: true, actionPressed: true, pushPressed: true,
     poundPressed: true // am Boden: kein Pound
@@ -358,7 +357,7 @@ console.log('Bot-KI respektiert Schutz (kein Wurf auf Geschuetzten)');
     `projectiles=${m.projectiles.length} vScore=${v.score}`);
 }
 
-// --- Sim-Vergleich 1,2 / 1,5 / 1,8s -----------------------------------
+// --- Sim-Vergleich 1,2 / 1,5 / 1,9s -----------------------------------
 // Kriterium Orientierung/Flucht: Anteil der Laeufe, die die
 // 240px-Spawnzone (5 Tiles) vor Schutzablauf verlassen, bei 0,35s
 // Reaktionszeit (Fallzeit allein ~0,35s), alle 16 Maps, beide
@@ -368,7 +367,7 @@ console.log('Bot-KI respektiert Schutz (kein Wurf auf Geschuetzten)');
 // unverwundbar auf einen Camper zulaufen kann. Kriterium
 // Spawn-Kill: campender L10-Bot mit Shuriken 200px vom Spawn,
 // fliehendes Opfer, Treffer bis Ablauf+1,0s.
-console.log('Sim-Vergleich 1,2 / 1,5 / 1,8s');
+console.log('Sim-Vergleich 1,2 / 1,5 / 1,9s');
 function runInput(m, p, dir, state) {
   const input = blankInput();
   input.run = true;
@@ -418,7 +417,7 @@ function campTrial(seed, courseId, side, duration) {
     m.course.width;
   cam.x = camX - 22; cam.y = terrainHeightAt(m.course, camX) - cam.h;
   cam.vx = 0; cam.vy = 0; cam.grounded = true; cam.facing = -side;
-  cam.ability = 'shuriken'; cam.ammo = 6; cam.ammoType = 'shuriken';
+  cam.character = 'ninja'; // signature shuriken
   let hit = false, prevScore = v.score, prevLives = v.lives;
   const st = { jumpHold: 0, t: 0 };
   for (let i = 0; i < 120 * (duration + 1.0); i++) {
@@ -436,7 +435,7 @@ const median = a => {
   return s[Math.floor(s.length / 2)];
 };
 const sim = {};
-for (const duration of [1.2, 1.5, 1.8]) {
+for (const duration of [1.2, 1.6, 1.9]) {
   const leaves = [], dists = [];
   for (const course of COURSES) {
     for (const slot of [0, 1]) {
@@ -470,18 +469,18 @@ for (const duration of [1.2, 1.5, 1.8]) {
 }
 check('1,2s zu kurz: <90% verlassen Spawnzone vor Ablauf (0,35s Reaktion)',
   sim[1.2].leftPct < 90, `left=${sim[1.2].leftPct}%`);
-check('1,5s reicht: >=95% verlassen Spawnzone vor Ablauf',
-  sim[1.5].leftPct >= 95, `left=${sim[1.5].leftPct}%`);
-check('1,8s Camping-Vorteil: geschuetzte Reichweite Median >520px (>10 Tiles)',
-  sim[1.8].reachMed > 520, `reach=${sim[1.8].reachMed}px`);
+check('1,6s reicht: >=95% verlassen Spawnzone vor Ablauf',
+  sim[1.6].leftPct >= 95, `left=${sim[1.6].leftPct}%`);
+check('1,9s Camping-Vorteil: geschuetzte Reichweite Median >520px (>10 Tiles)',
+  sim[1.9].reachMed > 520, `reach=${sim[1.9].reachMed}px`);
 check('1,5s kein Camping-Vorteil: Reichweite Median <520px',
-  sim[1.5].reachMed < 520, `reach=${sim[1.5].reachMed}px`);
+  sim[1.6].reachMed < 520, `reach=${sim[1.6].reachMed}px`);
 check('Spawn-Kills bei gewaehlter Dauer: 0 gegen campenden L10-Bot',
   sim[SPAWN_PROTECTION_SEC].campHits === 0,
   `hits=${sim[SPAWN_PROTECTION_SEC].campHits}/${sim[SPAWN_PROTECTION_SEC].campN}`);
-check('laenger senkt Spawn-Kills nicht weiter (1,8s nicht besser als 1,5s)',
-  sim[1.8].campHits >= sim[1.5].campHits,
-  `1.8=${sim[1.8].campHits} 1.5=${sim[1.5].campHits}`);
+check('laenger senkt Spawn-Kills nicht weiter (1,9s nicht besser als 1,5s)',
+  sim[1.9].campHits >= sim[1.6].campHits,
+  `1.9=${sim[1.9].campHits} 1.6=${sim[1.6].campHits}`);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

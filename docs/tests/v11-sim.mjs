@@ -361,19 +361,16 @@ console.log('Gleichstand: gleichzeitiger Collect -> niedrigster Index');
 console.log("itemRules 'p3'/'p4' (alte Werte unveraendert)");
 {
   const m = createMatch({ playerCount: 4, mode: 'local', seed: 1, characters:['magierin','detektiv','astronaut','ninja'],
-    itemRules: { grenade: 'p3', shuriken: 'p4', can: 'off', frost: 'p1', smoke: 'p2' } });
+    itemRules: { potion: 'p3', coin: 'p4', can: 'off' } });
   const pools = [0, 1, 2, 3].map(i => itemPoolFor(m, i));
-  check("grenade 'p3' nur fuer P3",
-    pools.map(pool => pool.includes('grenade')).join(',') === 'false,false,true,false');
-  check("shuriken 'p4' nur fuer P4",
-    pools.map(pool => pool.includes('shuriken')).join(',') === 'false,false,false,true');
-  check("can 'off' fuer niemanden, frost 'p1' nur P1, smoke 'p2' nur P2",
-    pools.every(pool => !pool.includes('can')) &&
-    pools.map(pool => pool.includes('frost')).join(',') === 'true,false,false,false' &&
-    pools.map(pool => pool.includes('smoke')).join(',') === 'false,true,false,false');
-  check("'both' (Default) fuer alle, Roulette-Pool ohne 'off'",
-    pools.every(pool => pool.includes('coin')) &&
-    !roulettePool(m).includes('can') && roulettePool(m).includes('grenade'));
+  check("potion 'p3' nur fuer P3",
+    pools.map(pool => pool.includes('potion')).join(',') === 'false,false,true,false');
+  check("coin 'p4' nur fuer P4",
+    pools.map(pool => pool.includes('coin')).join(',') === 'false,false,false,true');
+  check("can 'off' fuer niemanden",
+    pools.every(pool => !pool.includes('can')));
+  check("Roulette-Pool ohne 'off', nur can/potion/coin",
+    !roulettePool(m).includes('can') && roulettePool(m).join() === 'potion,coin');
 }
 
 console.log('Inputs: fehlende Eintraege = blankInput');

@@ -72,8 +72,9 @@ const CHARACTERS = (Array.isArray(config.CHARACTERS) && config.CHARACTERS.length
     name: c.name || fb.name || c.id,
     label: c.label || fb.label || c.name || c.id,
     role: c.role || ROLE_BY_ID[c.id] || fb.role || '',
-    // Richer card text for the two known heroes; config desc for any future ones.
-    desc: fb.desc || c.desc || ''
+    desc: fb.desc || c.desc || '',
+    signatureName: c.signatureName || '', strengths: c.strengths || '',
+    color: c.color || '', grabRange: c.grabRange
   };
 });
 const characterById = id => CHARACTERS.find(c => c.id === id) || CHARACTERS[0];
@@ -192,7 +193,18 @@ let achToastTimer = 0;
 let profileMatchCounted = false;
 let profileRound = { behind: false, lostSprite: false, counted: false };
 let playtimeAcc = 0;
+let profileSaveTimer = 0;
 function saveProfileNow() { profileLib.saveProfile(localStorage, profile); }
+// V12.2: stats fire many times per second; synchronous localStorage on
+// iOS hitches the frame. Debounce, flush on hide.
+function saveProfileSoon() {
+  if (profileSaveTimer) return;
+  profileSaveTimer = setTimeout(() => { profileSaveTimer = 0; saveProfileNow(); }, 800);
+}
+function flushProfileSave() {
+  if (profileSaveTimer) { clearTimeout(profileSaveTimer); profileSaveTimer = 0; }
+  saveProfileNow();
+}
 function localPlayerIndex() { return versus === 'online' ? onlineState.localIndex : 0; }
 function queueAchievementToasts(fresh) {
   for (const ach of fresh || []) achToastQueue.push(ach);
@@ -220,7 +232,7 @@ function showNextAchievementToast() {
 function trackStat(key, amount = 1) {
   const fresh = profileLib.recordStat(profile, key, amount);
   if (fresh.length) queueAchievementToasts(fresh);
-  saveProfileNow();
+  saveProfileSoon();
   return fresh;
 }
 function rarityOf(id) {
@@ -512,6 +524,7 @@ function playCue(type) {
   amp.gain.setValueAtTime(gain, audio.currentTime);
   amp.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
   osc.connect(amp).connect(audio.destination);
+  osc.onended = () => { try { osc.disconnect(); amp.disconnect(); } catch { /* ignore */ } };
   osc.start();
   osc.stop(audio.currentTime + dur);
 }
@@ -580,7 +593,10 @@ function drawPreview(cv, artKey, frameName, bobPx = 0, flip = false) {
   }
 }
 const runFrame = now => (Math.floor(now / 150) % 2 === 0 ? 'runA' : 'runB');
+let lastPreviewAt = 0;
 function drawPreviews(now) {
+  if (now - lastPreviewAt < 33) return; // V12.2: 30fps previews, no menu hitch
+  lastPreviewAt = now;
   if (screen === 'title') {
     const bob = Math.sin(now / 180) * 5;
     drawPreview($('titleHero1'), 'leon', runFrame(now), bob);
@@ -932,7 +948,8 @@ function focusablesFor(name) {
 function colsFor(name) {
   if (name === 'character' && difficultyOpen) return difficultyCols();
   if (name === 'character') return Math.max(2, Math.min(6, Math.floor(($('charCards').getBoundingClientRect?.().width || 720) / 150) || 4));
-  if (name === 'items' || name === 'profile') return 4;
+  if (name === 'items') return 3; // V12.2 only can/potion/coin
+  if (name === 'profile') return 4;
   if (name === 'map') {
     const w = $('mapGrid').getBoundingClientRect?.().width || 720;
     return Math.max(2, Math.min(6, Math.floor(w / 160) || 4));
@@ -1008,7 +1025,8 @@ const charCards = CHARACTERS.map(c => {
   role.textContent = c.role;
   const desc = document.createElement('span');
   desc.className = 'char-desc';
-  desc.textContent = (c.signatureName ? `✦ ${c.signatureName} · ` : '') + c.desc;
+  desc.textContent = (c.signatureName ? `✦ ${c.signatureName} · ` : '') + c.desc +
+    (c.strengths ? ` Bewegung: ${c.strengths}.` : '');
   const label = document.createElement('span');
   label.className = 'char-label';
   label.textContent = `Sammelt: ${c.label}`;
@@ -1283,7 +1301,7 @@ function refreshCharacter() {
   if (strip) {
     const lvl = profileLib.levelFor(profile);
     strip.textContent = `🪪 ${profile.name} · Level ${lvl.level} ${lvl.rankName} · ` +
-      `🏅 ${profile.unlocked.length}/100` +
+      `🏅 ${profile.unlocked.length}/103` +
       (versus === 'online' && remoteCard
         ? ` · Gegner: ${remoteCard.name} (Level ${remoteCard.level})` : '');
   }
@@ -1725,7 +1743,7 @@ function cycleItemRule(item) {
 }
 function setItemPreset(preset) {
   if (screen !== 'items' || !itemRulesEditable()) return;
-  const classic = ['can', 'coin', 'core', 'shield'];
+  const classic = ['can', 'potion', 'coin']; // V12.2 only these exist
   selection.itemRules = {};
   for (const { item } of itemCells) {
     if (preset === 'none') selection.itemRules[item] = 'off';
@@ -2470,6 +2488,10 @@ function startMatch(mode) {
     `${matchCharacters.map(id => characterById(id).name).join(' vs. ')}` +
     `${mode === 'cpu' ? ' (CPU)' : ''} – viel Glück!`, 2600);
 }
+const hudTextCache = new WeakMap();
+function setTextCached(el, text) {
+  if (el && hudTextCache.get(el) !== text) { hudTextCache.set(el, text); el.textContent = text; }
+}
 function updateHud() {
   const inMatch = document.body.classList.contains('playing');
   const chars = inMatch ? matchCharacters : effectiveCharacters(selection.mode);
@@ -2479,20 +2501,20 @@ function updateHud() {
     // old heroes (P1 = Sprite Bro Eins) - the HUD must show the
     // current selection there, the match heroes only while playing.
     const character = characterById(inMatch ? (p.character || chars[i]) : chars[i]);
-    scoreEls[i].textContent = `${character.label}: ${p.score}/${match.options.starsToWin}`;
+    setTextCached(scoreEls[i], `${character.label}: ${p.score}/${match.options.starsToWin}`);
     const lives = Number.isFinite(p.lives) ? `♥ ${Math.max(0, p.lives)}` : '♥ ∞';
-    metaEls[i].textContent = `Siege ${match.wins[i]} · ${lives} · Münzen ${p.coins}`;
+    setTextCached(metaEls[i], `Siege ${match.wins[i]} · ${lives} · Münzen ${p.coins}`);
     const displayName = versus === 'online' && inMatch
       ? (i === onlineState.localIndex ? profile.name : (remoteCard?.name || 'Gegner'))
       : (i === 0 ? profile.name : null);
-    nameEls[i].textContent = (displayName ? `${displayName} · ` : '') +
-      character.name + (i === 1 && mode === 'cpu' ? ' (CPU)' : '');
+    setTextCached(nameEls[i], (displayName ? `${displayName} · ` : '') +
+      character.name + (i === 1 && mode === 'cpu' ? ' (CPU)' : ''));
     scoreBoxEls[i].classList.toggle('char-astronaut', character.id === 'astronaut');
     scoreBoxEls[i].classList.toggle('char-ninja', character.id === 'ninja');
     scoreBoxEls[i].dataset.char = character.id;
     scoreBoxEls[i].style.setProperty?.('--char-color', charColor(character.id));
   });
-  roundLabel.textContent = `${match.course?.name || ''} · Runde ${match.round}`;
+  setTextCached(roundLabel, `${match.course?.name || ''} · Runde ${match.round}`);
 }
 
 // --- Keyboard --------------------------------------------------------------------
@@ -2573,16 +2595,21 @@ window.addEventListener('keyup', e => {
   keys.delete(e.code);
   if (screen && e.code === 'Space') e.preventDefault();
 });
+let kbMapsCache = null, kbMapsAt = 0;
 function readKeyboard(inputs) {
-  // Player 1 keyboard binds come from the mapping editor (controls
-  // settings.keyMap: code -> action, null = deleted); player 2 fixed.
-  const keyMap = controls.settings.keyMap || {};
-  const p1Map = {};
-  for (const [code, value] of Object.entries(keyMap)) {
-    for (const action of actionsOf(value)) (p1Map[action] ||= []).push(code);
+  // V12.2: rebuilding bind maps 120x/s allocated heavily; cache 250ms.
+  const nowMs = performance.now();
+  if (!kbMapsCache || nowMs - kbMapsAt > 250) {
+    kbMapsAt = nowMs;
+    const keyMap = controls.settings.keyMap || {};
+    const p1Map = {};
+    for (const [code, value] of Object.entries(keyMap)) {
+      for (const action of actionsOf(value)) (p1Map[action] ||= []).push(code);
+    }
+    kbMapsCache = [p1Map, Object.fromEntries(
+      Object.entries(KEYMAP[1]).map(([a, c]) => [a, [c]]))];
   }
-  const maps = [p1Map, Object.fromEntries(
-    Object.entries(KEYMAP[1]).map(([a, c]) => [a, [c]]))];
+  const maps = kbMapsCache;
   maps.forEach((map, i) => {
     const input = inputs[i];
     for (const [action, codes] of Object.entries(map)) {
@@ -2604,7 +2631,7 @@ function readKeyboard(inputs) {
       if (keys.has('ArrowDown')) input.down = true;
     }
     if (input.sneak) input.down = true;
-    prevKeyboard[i] = { ...input };
+    Object.assign(prevKeyboard[i], input);
   });
   pendingKeyPresses.clear();
 }
@@ -3050,7 +3077,12 @@ function fitCanvas() {
   if (aspect >= 1) { vh = 720; vw = Math.round(720 * aspect); }
   else { vw = 720; vh = Math.round(720 / aspect); }
   vw = Math.min(vw, 2200); vh = Math.min(vh, 1600);
-  if (renderer.setViewport) renderer.setViewport(vw, vh);
+  // V12.2: iOS visualViewport resize (URL bar) fired constantly and
+  // resetting canvas.width = full clear + rebuild = Standbild.
+  const cur = renderer.viewport?.();
+  if (renderer.setViewport && (!cur || cur.w !== vw || cur.h !== vh)) {
+    renderer.setViewport(vw, vh);
+  }
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   if (match?.options) {
@@ -3923,6 +3955,7 @@ function stepDemo(dt) {
 
 // --- Main loop: fixed 120 Hz simulation ---------------------------------------
 const STEP = 1 / 120;
+const frameInputs = [blankInput(), blankInput(), blankInput(), blankInput()];
 let accumulator = 0;
 let lastTime = performance.now();
 function frameLoop(now) {
@@ -3941,8 +3974,9 @@ function frameLoop(now) {
   frameLoop.prevNow = now;
   if (!paused && !editorOpen && !screen && document.body.classList.contains('playing')) {
     if (match.hitstopTimer > 0) {
-      match.hitstopTimer -= dt;
-      dt *= 0.12;
+      // V12.2: hitstop was 0.12x = felt like Standbilder on every hit.
+      match.hitstopTimer = Math.min(match.hitstopTimer, 0.045) - dt;
+      dt *= 0.3;
     }
     accumulator += dt;
     let steps = 0;
@@ -3950,7 +3984,8 @@ function frameLoop(now) {
       if (onlineState.started) {
         if (!stepOnline()) { accumulator = 0; break; }
       } else {
-        const inputs = [blankInput(), blankInput(), blankInput(), blankInput()];
+        const inputs = frameInputs;
+        for (const inp of inputs) for (const k in inp) inp[k] = false;
         readKeyboard(inputs);
         controls.readInputs(inputs);
         renderer.setLookInputs?.(inputs);
@@ -3974,8 +4009,9 @@ function frameLoop(now) {
       playtimeAcc -= secs;
       trackStat('playtimeSec', secs);
     }
+    let cueBudget = 6; // V12.2: cap audio nodes per frame
     for (const event of match.events.splice(0)) {
-      playCue(event.type);
+      if (cueBudget-- > 0) playCue(event.type);
       trackMatchEvent(event);
       if (event.type === 'roundWin' && jingle !== 'win') jingle = 'round';
       if (event.type === 'matchWin') jingle = 'win'; // nur ein Jingle
@@ -3994,6 +4030,7 @@ function frameLoop(now) {
 // kein Zeit-Sprung (Accumulator + lastTime zurückgesetzt).
 let musicPausedByVisibility = false;
 function handleAppHidden() {
+  flushProfileSave();
   keys.clear();
   pendingKeyPresses.clear();
   accumulator = 0;

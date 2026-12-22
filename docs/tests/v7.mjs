@@ -97,7 +97,7 @@ for (const course of COURSES) {
 
 console.log('Items: no mega/mushroom, can drink + debris, magnet');
 {
-  check('roulette pool is signature items (V12)', ROULETTE_ITEMS.length >= 16 &&
+  check('roulette pool only can/potion/coin (V12.2)', ROULETTE_ITEMS.join() === 'can,potion,coin' &&
     !ROULETTE_ITEMS.some(i => ['mega', 'mushroom', 'fire', 'mini', 'shell', 'starman'].includes(i)));
   const match = playingMatch();
   const p = match.players[0]; place(match, p, 900); match.players[1].x = 3000;
@@ -115,7 +115,7 @@ console.log('Grenade launcher: impact, timer explosion, double hit, no touch tri
   const match = playingMatch();
   const [a, b] = match.players;
   place(match, a, 900); place(match, b, 1180); a.facing = 1; b.score = 3;
-  a.ability = 'grenade'; a.size = 'big'; a.ammo = 5; a.ammoType = 'grenade';
+  a.character = 'astronaut'; a.size = 'big'; // V12.2 grenade = signature, no item
   const inp = blankInput(); inp.action = true; inp.actionPressed = true;
   updateMatch(match, [inp, blankInput()], DT);
   check('grenade thrown', match.grenades.length === 1);

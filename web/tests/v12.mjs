@@ -26,9 +26,9 @@ check('all signature+color+label+grab 1.5-3',CHARACTERS.every(c=>c.signature&&c.
 for(const c of CHARACTERS){
   const m=playing({characters:[c.id,'astronaut']});
   const pool=itemPoolFor(m,0);
-  check(c.id+' pool bound',pool.includes(SIGNATURE_ITEMS[c.id])&&pool.length<=4,pool.join());
+  check(c.id+' pool only can/potion/coin',pool.join()==='can,potion,coin',pool.join());
 }
-check('item rules filter above binding',(()=>{const m=playing({characters:['leon','mori'],itemRules:{chain:'off'}});return !itemPoolFor(m,0).includes('chain');})());
+check('item rules filter can/potion/coin',(()=>{const m=playing({characters:['leon','mori'],itemRules:{can:'off'}});return !itemPoolFor(m,0).includes('can');})());
 
 console.log('Leon chain stun exactly 3 lengths, 0.3-1.5s, ends on hit; potion cosmetic');
 {

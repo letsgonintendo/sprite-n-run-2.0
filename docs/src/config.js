@@ -52,10 +52,34 @@ const CHARACTER_META = {
  detektiv:['#c9b18a',2.6,'Rauchbombe'], rennfahrerin:['#e63946',1.8,'Turbo-Kern'],
  cyberpunk:['#ff2e88',2.4,'Hack-Schock']
 };
+// V12.2 movement profiles: every character moves like their ability.
+// Multipliers on PHYS (speed/accel/jump/air/gravity/fall/wall/climb/swim),
+// weight = knockback resistance. Kept in a fair band (no dominator):
+// fast chars are light, heavy chars are slow but hard to launch.
+export const MOVEMENT_PROFILES = {
+  leon:          { speed:.98, accel:1.05, jump:1.06, air:1.12, gravity:.92, fall:.90, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
+  mori:          { speed:1.04, accel:.82, jump:.90, air:.88, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Bürostuhl rollt schnell, aber träge Beschleunigung, schwacher Sprung' },
+  eduard:        { speed:.92, accel:.90, jump:.94, air:.90, gravity:1.12, fall:1.15, wall:.85, climb:.90, swim:.75, weight:1.25, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
+  astronaut:     { speed:1.00, accel:1.00, jump:1.02, air:1.08, gravity:.95, fall:.95, wall:1.00, climb:1.00, swim:1.00, weight:1.00, strengths:'Ausgeglichen, Jetpack-Luftkontrolle' },
+  ninja:         { speed:1.08, accel:1.12, jump:1.04, air:1.10, gravity:1.00, fall:1.00, wall:.70, climb:1.35, swim:1.00, weight:.85, strengths:'Schnell, klebt an Wänden, klettert am schnellsten' },
+  cowboy:        { speed:1.02, accel:.95, jump:.98, air:.95, gravity:1.02, fall:1.02, wall:1.00, climb:.95, swim:.95, weight:1.05, strengths:'Lässig schnell, standfest' },
+  waldlaeuferin: { speed:1.03, accel:1.05, jump:1.05, air:1.05, gravity:.97, fall:.97, wall:.85, climb:1.30, swim:1.10, weight:.90, strengths:'Klettert und springt stark, gut im Wasser' },
+  piratin:       { speed:1.00, accel:1.00, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:1.00, climb:1.05, swim:1.35, weight:1.00, strengths:'Beste Schwimmerin, sonst ausgeglichen' },
+  ritter:        { speed:.90, accel:.88, jump:.92, air:.85, gravity:1.10, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
+  roboter:       { speed:1.05, accel:1.15, jump:.95, air:.95, gravity:1.08, fall:1.08, wall:.90, climb:.90, swim:.60, weight:1.15, strengths:'Motor-Antritt, sinkt im Wasser' },
+  magierin:      { speed:.95, accel:1.00, jump:1.05, air:1.12, gravity:.88, fall:.85, wall:1.00, climb:.95, swim:1.00, weight:.85, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
+  samurai:       { speed:1.06, accel:1.18, jump:1.03, air:1.08, gravity:1.00, fall:1.00, wall:.85, climb:1.10, swim:.95, weight:.95, strengths:'Blitz-Antritt und präzise Luftkontrolle' },
+  wikingerin:    { speed:.96, accel:.95, jump:.97, air:.92, gravity:1.06, fall:1.06, wall:.95, climb:1.00, swim:1.15, weight:1.20, strengths:'Kräftig und standfest, stark im Wasser' },
+  detektiv:      { speed:1.00, accel:1.05, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:.95, climb:1.15, swim:.95, weight:.95, strengths:'Ausgeglichen, klettert gut' },
+  rennfahrerin:  { speed:1.11, accel:1.10, jump:.96, air:.92, gravity:1.03, fall:1.03, wall:1.00, climb:.85, swim:.90, weight:.90, strengths:'Schnellste am Boden, schwächer in der Luft' },
+  cyberpunk:     { speed:1.07, accel:1.08, jump:1.02, air:1.06, gravity:.98, fall:.98, wall:.80, climb:1.10, swim:.95, weight:.90, strengths:'Schnell, guter Wall-Slide' }
+};
 for (const c of CHARACTERS) {
   const meta = CHARACTER_META[c.id];
   if (meta) { c.color = meta[0]; c.grabRange = meta[1]; c.signatureName = meta[2]; }
   c.signature = SIGNATURE_ITEMS[c.id];
+  c.move = MOVEMENT_PROFILES[c.id];
+  c.strengths = c.move.strengths;
 }
 
 // ?-block mini display: cycles through all items; the item shown in the
@@ -63,7 +87,14 @@ for (const c of CHARACTERS) {
 // V7 item set (own inventions, no Mario items): Power-Dose grows you,
 // the rest are abilities / instant effects. Ability replaces ability,
 // size is a separate layer (the can never overwrites an ability).
-export const ROULETTE_ITEMS = ['can', 'coin', ...new Set(Object.values(SIGNATURE_ITEMS)), 'potion'];
+// V12.2 (Leon): items are ONLY cans, potions and coins. Signature
+// attacks stay character-bound abilities (cooldown, no item needed).
+export const ROULETTE_ITEMS = ['can', 'potion', 'coin'];
+export const SIGNATURE_COOLDOWNS = {
+  chain: 4, nuke: 30, dumbbell: 0.45, grenade: 2.4, shuriken: 1.0,
+  lasso: 1.6, leafarrow: 1.4, cannon: 1.8, shield: 7, core: 12,
+  frost: 2.2, katana: 1.0, axe: 1.6, smoke: 6, turbo: 8, hack: 2.0
+};
 export const ITEM_NAMES = {
   can: 'Power-Dose', coin: 'Münze', grenade: 'Granatenwerfer',
   shuriken: 'Ninja-Sterne', core: 'Kosmischer Kern', shield: 'Schild-Blase',

@@ -844,9 +844,9 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
   env.tap(15); // rechts
   check('Pad rechts bewegt Item-Fokus',
     focusedEl(env) === env.byId.itemGrid.children[1]);
-  env.tap(13); // runter = +4 (4 Spalten)
+  env.tap(13); // runter = +3 (3 Items, V12.2) -> Preset-Zeile
   check('Pad runter springt eine Item-Zeile',
-    focusedEl(env) === env.byId.itemGrid.children[5]);
+    focusedEl(env) === env.byId.itemsNone);
   env.tap(0); // B zurück
   check('Pad B: Items -> Einstellungen', env.screen() === 'settings');
 

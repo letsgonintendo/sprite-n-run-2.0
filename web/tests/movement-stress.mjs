@@ -17,7 +17,7 @@ function check(name, cond, extra = '') {
   else { failed++; console.log('  FAIL', name, extra); }
 }
 function fresh(course = 'grassland') {
-  const m = createMatch({ mode: 'local', course, lives: Infinity });
+  const m = createMatch({ mode: 'local', course, lives: Infinity, characters: ['astronaut','ninja'] }); // baseline profile
   m.state = 'playing'; m.countdown = 0;
   m.enemies = []; // isolate movement
   m.players[1].x = m.course.width - 200;

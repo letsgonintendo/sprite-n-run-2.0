@@ -193,7 +193,7 @@ console.log('Animation Cancel: Pound (Hover/Fall), Cooldown, Buffer, Push/Item')
   {
     const m = playingMatch();
     const p = m.players[0]; place(m, p, 900); m.players[1].x = 3000;
-    p.ability = 'shuriken'; p.ammo = 6; p.size = 'big'; p.h = 72; p.y -= 16;
+    p.character = 'ninja'; p.size = 'big'; p.h = 72; p.y -= 16; // signature shuriken
     updateMatch(m, [inp({ action: true, actionPressed: true }), blankInput()], DT);
     check('Item-Wurf + Anim item', m.projectiles.length === 1 && p.anim.name === 'item',
       `anim=${p.anim.name}`);
@@ -381,7 +381,7 @@ console.log('Animationszustände + Übergänge + keine Flackerei');
 console.log('Movement-Korridore (Wonder) erneut gemessen');
 {
   const fresh = () => {
-    const m = playingMatch({ lives: Infinity });
+    const m = playingMatch({ lives: Infinity, characters: ['astronaut','ninja'] }); // baseline profile
     m.players[1].x = m.course.width - 200;
     return m;
   };
@@ -434,7 +434,7 @@ console.log('Bot: Item-Nutzung / Schild-Timing / Push (Stufe 9)');
     const m = cpuMatch();
     place(m, m.players[0], 1120); place(m, m.players[1], 760);
     const bot = m.players[1];
-    bot.ability = 'shuriken'; bot.ammo = 6; bot.size = 'big'; bot.facing = 1;
+    bot.character = 'ninja'; bot.size = 'big'; bot.facing = 1;
     m.star.active = false; m.star.respawnTimer = 999;
     run(m, 1.2);
     check('Bot wirft Shuriken auf Gegner', m.projectiles.length > 0 ||
@@ -444,7 +444,7 @@ console.log('Bot: Item-Nutzung / Schild-Timing / Push (Stufe 9)');
     const m = cpuMatch();
     place(m, m.players[0], 1350); place(m, m.players[1], 900);
     const bot = m.players[1];
-    bot.ability = 'grenade'; bot.size = 'big'; bot.facing = 1;
+    bot.character = 'astronaut'; bot.size = 'big'; bot.facing = 1;
     m.star.active = false; m.star.respawnTimer = 999;
     run(m, 1.2);
     check('Bot wirft Granate (Vorhalt-Bereich)', m.grenades.length > 0 ||
@@ -454,7 +454,7 @@ console.log('Bot: Item-Nutzung / Schild-Timing / Push (Stufe 9)');
     const m = cpuMatch();
     place(m, m.players[0], 1500); place(m, m.players[1], 900);
     const bot = m.players[1];
-    bot.storedItem = 'shield';
+    bot.character = 'ritter'; // signature shield, no stored item
     m.star.active = false; m.star.respawnTimer = 999;
     m.projectiles.push({
       type: 'shuriken', x: center(bot).x + 260, y: center(bot).y - 6,
@@ -544,7 +544,7 @@ console.log('Selbstspiel: höhere Stufe gewinnt deutlich häufiger');
       played++;
       const m = createMatch({
         mode: 'bot', botLevels: [hi, lo], course, seed,
-        starsToWin: 3, roundsToWin: 2, lives: 5, starRespawnDelay: 4, characters: ['astronaut','ninja']
+        starsToWin: 3, roundsToWin: 2, lives: 5, starRespawnDelay: 4, characters: ['astronaut','astronaut']
       });
       const samples = [];
       for (let i = 0; i < 120 * 120 && m.state !== 'matchEnd'; i++) {
