@@ -212,5 +212,132 @@ console.log('CPU mode runs without errors');
   check('cpu match simulates 6s', Number.isFinite(match.players[1].x));
 }
 
+
+console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wall');
+{
+  // Apex hang: near the top of the jump, gravity is reduced, so the player
+  // spends measurable time in the soft-apex band instead of snapping down.
+  const match = playingMatch();
+  match.solids = []; match.enemies = []; match.coins = [];
+  const p = match.players[0];
+  p.x = 400; p.y = terrainHeightAt(match.course, 420) - p.h; p.vx = 0; p.grounded = true;
+  match.players[1].x = 3000;
+  let apexTime = 0, peak = p.y, jumped = false;
+  run(match, 1.6, () => {
+    const a = blankInput(); a.jump = true;
+    if (!jumped && p.grounded) { a.jumpPressed = true; jumped = true; }
+    if (!p.grounded && Math.abs(p.vy) < 175) apexTime += DT;
+    peak = Math.min(peak, p.y);
+    return [a, blankInput()];
+  });
+  check('apex hang: soft band time > 0.12s', apexTime > 0.12, `apex=${apexTime.toFixed(3)}s`);
+  check('full jump height ~3+ tiles', (terrainHeightAt(match.course, 420) - p.h) - peak > 145,
+    `height=${((terrainHeightAt(match.course, 420) - p.h) - peak).toFixed(0)}px`);
+}
+{
+  // Variable jump height: tapping jump is clearly lower than holding it.
+  function jumpHeight(holdSeconds) {
+    const match = playingMatch();
+    match.solids = []; match.enemies = []; match.coins = [];
+    const p = match.players[0];
+    const startY = terrainHeightAt(match.course, 420) - p.h;
+    p.x = 400; p.y = startY; p.vx = 0; p.grounded = true;
+    match.players[1].x = 3000;
+    let peak = p.y, t = 0, jumped = false;
+    run(match, 1.6, () => {
+      t += DT;
+      const a = blankInput(); a.jump = t <= holdSeconds;
+      if (!jumped && p.grounded) { a.jumpPressed = true; jumped = true; }
+      peak = Math.min(peak, p.y);
+      return [a, blankInput()];
+    });
+    return startY - peak;
+  }
+  const tap = jumpHeight(0.05), hold = jumpHeight(0.6);
+  check('variable jump: tap << hold', tap < hold * 0.72, `tap=${tap.toFixed(0)} hold=${hold.toFixed(0)}`);
+}
+{
+  // Air control: reversing direction mid-air is fast (Wonder-like).
+  const match = playingMatch();
+  match.solids = []; match.enemies = []; match.coins = [];
+  const p = match.players[0];
+  p.x = 900; p.y = 300; p.vx = 420; p.vy = -200; p.grounded = false; p.facing = 1;
+  match.players[1].x = 3000;
+  let reverseTime = null, t = 0;
+  run(match, 0.6, () => {
+    t += DT;
+    const a = blankInput(); a.left = true; a.run = true; a.jump = true;
+    if (reverseTime === null && p.vx < -200) reverseTime = t;
+    return [a, blankInput()];
+  });
+  check('air reversal to -200px/s within 0.3s', reverseTime !== null && reverseTime < 0.3,
+    `t=${reverseTime && reverseTime.toFixed(3)}`);
+}
+{
+  // Skid: running full speed then pressing opposite triggers skid + dust
+  // and bleeds speed quickly without an instant flip.
+  const match = playingMatch();
+  match.solids = []; match.enemies = []; match.coins = [];
+  const p = match.players[0];
+  p.x = 600; p.y = terrainHeightAt(match.course, 620) - p.h;
+  p.vx = 458; p.grounded = true; p.facing = 1;
+  match.players[1].x = 3000;
+  let sawSkid = false, sawDust = false;
+  run(match, 0.35, () => {
+    const a = blankInput(); a.left = true; a.run = true;
+    if (p.skidding) sawSkid = true;
+    if (match.particles.some(pt => pt.kind === 'dust')) sawDust = true;
+    return [a, blankInput()];
+  });
+  check('skid state triggers on hard turn', sawSkid);
+  check('skid throws dust particles', sawDust);
+  check('skid bleeds speed fast', p.vx < 60, `vx=${p.vx.toFixed(0)}`);
+  check('lean tilts into movement', Number.isFinite(p.lean));
+}
+{
+  // Wall slide is capped slow, wall jump launches away from the wall.
+  const match = playingMatch();
+  const wall = { x: 1000, y: 240, w: TILE, h: TILE * 6, type: 'brick', used: false, bounceT: 0, phase: 0 };
+  match.solids = [wall]; match.enemies = []; match.coins = [];
+  const p = match.players[0];
+  p.x = wall.x - p.w - 2; p.y = 320; p.vx = 260; p.vy = 500; p.grounded = false; p.facing = 1;
+  match.players[1].x = 3000;
+  let maxSlideVy = 0, sawWallAnim = false;
+  run(match, 0.5, () => {
+    const a = blankInput(); a.right = true; a.jump = true;
+    if (p.wallSliding) { maxSlideVy = Math.max(maxSlideVy, p.vy); if (p.anim.name === 'wall') sawWallAnim = true; }
+    return [a, blankInput()];
+  });
+  check('wall slide caps fall speed', maxSlideVy > 0 && maxSlideVy < 230, `maxSlideVy=${maxSlideVy.toFixed(0)}`);
+  check('wall slide pose active', sawWallAnim);
+  // Now jump off the wall.
+  p.x = wall.x - p.w; p.y = 360; p.vx = 0; p.vy = 120; p.grounded = false;
+  p.wallDir = 1; p.wallTimer = 0.13;
+  let launched = false;
+  run(match, 0.12, (t) => {
+    const a = blankInput(); a.jump = true; a.jumpPressed = t === 0;
+    if (p.vx < -300 && p.vy < -600) launched = true;
+    return [a, blankInput()];
+  });
+  check('wall jump launches away+up', launched, `vx=${p.vx.toFixed(0)} vy=${p.vy.toFixed(0)}`);
+}
+{
+  // Ground pound: hover spin, then impact ring particle.
+  const match = playingMatch();
+  match.solids = []; match.enemies = []; match.coins = [];
+  const p = match.players[0];
+  p.x = 600; p.y = 260; p.vx = 200; p.vy = 0; p.grounded = false;
+  match.players[1].x = 3000;
+  let sawHover = false, sawRing = false;
+  run(match, 1.4, (t) => {
+    const a = blankInput(); a.sneak = t < 0.05;
+    if (p.poundHover > 0) sawHover = true;
+    if (match.particles.some(pt => pt.kind === 'ring')) sawRing = true;
+    return [a, blankInput()];
+  });
+  check('ground pound hovers first', sawHover);
+  check('ground pound impact ring', sawRing);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

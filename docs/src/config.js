@@ -24,39 +24,49 @@ export const ITEM_NAMES = {
 };
 
 export const PHYS = {
-  gravity: 2100,
-  fallGravityMultiplier: 1.16,
-  apexGravityMultiplier: 0.64,
-  maxFallSpeed: 1080,
-  walkSpeed: 302,
-  runSpeed: 460,
-  sneakSpeed: 120,
-  groundAcceleration: 2850,
-  airAcceleration: 1850,
-  groundFriction: 2550,
-  iceFriction: 420,
-  iceAcceleration: 950,
-  skidAcceleration: 3900,
-  jumpVelocity: 828,
-  doubleJumpVelocity: 912,
-  tripleJumpVelocity: 1086,
-  backflipVelocity: 1086, // custom move, only with customMoves enabled
-  longJumpVelocityY: 632,
-  longJumpVelocityX: 705,
-  wallJumpVelocity: 892,
-  tripleMinSpeed: 316,
-  longJumpMinSpeed: 242,
-  coyoteTime: 0.09,
-  jumpBufferTime: 0.13,
-  chainWindow: 0.32,
-  groundPoundHover: 0.16,
-  groundPoundSpeed: 1180,
-  // V4 momentum: well-timed jump chains build speed instead of losing it.
-  chainSpeedBonus: [0, 0, 26, 54],   // extra px/s cap per jump stage
-  perfectLandingBoost: 34,           // px/s gained on a buffered chain jump
-  perfectLandingWindow: 0.13,        // jump pressed this soon after landing
-  maxChainSpeed: 560,                // absolute cap for chain-built speed
-  cornerCorrection: 11,              // px of edge forgiveness, no clipping
+  // V5 Wonder-style feel: weightier and snappier than V4, less floaty,
+  // strong momentum, expressive poses. Gravity is higher, jumps start
+  // faster, the apex hangs briefly, falls are capped soft.
+  gravity: 2350,
+  fallGravityMultiplier: 1.28,
+  apexGravityMultiplier: 0.52,
+  apexWindow: 175,           // |vy| below this = soft apex hang
+  maxFallSpeed: 985,
+  walkSpeed: 288,
+  runSpeed: 458,
+  sneakSpeed: 122,
+  groundAcceleration: 3450,  // snappy start, clear run-up curve
+  airAcceleration: 2350,     // high air control
+  airTurnAcceleration: 3300, // reversing in air is quicker than speeding up
+  groundFriction: 3050,
+  iceFriction: 430,
+  iceAcceleration: 980,
+  skidAcceleration: 4700,
+  skidMinSpeed: 205,
+  jumpVelocity: 862,
+  doubleJumpVelocity: 942,
+  tripleJumpVelocity: 1112,
+  backflipVelocity: 1112, // custom move, only with customMoves enabled
+  longJumpVelocityY: 648,
+  longJumpVelocityX: 718,
+  wallJumpVelocity: 902,
+  wallJumpVelocityX: 414,
+  wallSlideSpeed: 148,      // slow wall slide, easy wall jumps
+  jumpCutFactor: 0.44,      // releasing jump keeps 44% upward speed
+  jumpCutMinSpeed: -255,
+  tripleMinSpeed: 312,
+  longJumpMinSpeed: 240,
+  coyoteTime: 0.10,
+  jumpBufferTime: 0.14,
+  chainWindow: 0.34,
+  groundPoundHover: 0.17,
+  groundPoundSpeed: 1210,
+  // Momentum: well-timed jump chains build speed instead of losing it.
+  chainSpeedBonus: [0, 0, 28, 58],   // extra px/s cap per jump stage
+  perfectLandingBoost: 36,           // px/s gained on a buffered chain jump
+  perfectLandingWindow: 0.14,        // jump pressed this soon after landing
+  maxChainSpeed: 575,                // absolute cap for chain-built speed
+  cornerCorrection: 12,              // px of edge forgiveness, no clipping
   stepAssist: 49                     // one full block: feet glide up 1-tile steps
 };
 

@@ -79,6 +79,23 @@ export function createRenderer(canvas, backdropCanvas = null) {
     sky.addColorStop(1, theme.skyBottom);
     c.fillStyle = sky;
     c.fillRect(camX - 80, -320, viewW + 160, VIEW_H + 520);
+    // Sun / moon with soft halo (original deco, Wonder-inspired cheer).
+    {
+      const sx = camX + viewW - 150, sy = 96;
+      const halo = c.createRadialGradient(sx, sy, 8, sx, sy, 110);
+      halo.addColorStop(0, theme.dark ? 'rgba(189,234,255,.35)' : 'rgba(255,243,176,.75)');
+      halo.addColorStop(1, 'rgba(255,243,176,0)');
+      c.fillStyle = halo;
+      c.beginPath(); c.arc(sx, sy, 110, 0, Math.PI * 2); c.fill();
+      c.fillStyle = theme.sun || '#fff3b0';
+      c.beginPath(); c.arc(sx, sy, theme.dark ? 30 : 40, 0, Math.PI * 2); c.fill();
+      if (!theme.dark) { // friendly face
+        c.fillStyle = 'rgba(180,120,20,.8)';
+        c.beginPath(); c.arc(sx - 13, sy - 6, 4, 0, Math.PI * 2); c.arc(sx + 13, sy - 6, 4, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = 'rgba(180,120,20,.8)'; c.lineWidth = 4; c.lineCap = 'round';
+        c.beginPath(); c.arc(sx, sy + 4, 15, 0.25, Math.PI - 0.25); c.stroke();
+      }
+    }
     if (!theme.dark) {
       c.fillStyle = 'rgba(255,255,255,.92)';
       for (let i = 0; i < 9; i++) {
@@ -91,6 +108,12 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.ellipse(cx + 42 * s, cy + 5 * s, 44 * s, 20 * s, 0, 0, Math.PI * 2);
         c.ellipse(cx - 44 * s, cy + 7 * s, 40 * s, 18 * s, 0, 0, Math.PI * 2);
         c.fill();
+        if (i % 3 === 0) { // sleepy smiling cloud
+          c.strokeStyle = 'rgba(90,130,170,.75)'; c.lineWidth = 3; c.lineCap = 'round';
+          c.beginPath(); c.arc(cx - 14 * s, cy - 2, 7 * s, 0.15, Math.PI - 0.15); c.stroke();
+          c.beginPath(); c.arc(cx + 14 * s, cy - 2, 7 * s, 0.15, Math.PI - 0.15); c.stroke();
+          c.beginPath(); c.arc(cx, cy + 6 * s, 8 * s, 0.3, Math.PI - 0.3); c.stroke();
+        }
       }
     } else {
       c.fillStyle = 'rgba(255,255,255,.5)';
@@ -104,6 +127,62 @@ export function createRenderer(canvas, backdropCanvas = null) {
       for (let i = -1; i < 7; i++) {
         const hx = camX + i * 430 - ((camX * factor) % 430);
         c.beginPath(); c.ellipse(hx, baseY, radius, radius * 0.46, 0, Math.PI, Math.PI * 2); c.fill();
+      }
+    }
+    drawDeco(c, match, camX, viewW);
+  }
+
+  // Parallax set dressing per course theme: flowers, crystals, snow,
+  // torches — colourful and slightly surreal, all original shapes.
+  function drawDeco(c, match, camX, viewW) {
+    const theme = match.course.theme;
+    const factor = 0.78, spacing = 190;
+    const start = Math.floor((camX * factor) / spacing) - 1;
+    for (let i = start; i < start + viewW / spacing + 3; i++) {
+      const x = camX + i * spacing - camX * factor + ((i * 73) % 60);
+      const baseY = 668 + ((i * 37) % 26);
+      const sway = Math.sin(match.elapsed * 1.7 + i * 1.3) * 3;
+      if (theme.deco === 'flowers') {
+        c.strokeStyle = theme.top; c.lineWidth = 5; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(x, baseY); c.quadraticCurveTo(x + sway, baseY - 26, x + sway * 1.6, baseY - 46); c.stroke();
+        const fx = x + sway * 1.6, fy = baseY - 52;
+        c.fillStyle = theme.accent;
+        for (let k = 0; k < 5; k++) {
+          const a = k / 5 * Math.PI * 2 + match.elapsed * 0.4;
+          c.beginPath(); c.ellipse(fx + Math.cos(a) * 13, fy + Math.sin(a) * 13, 10, 8, a, 0, Math.PI * 2); c.fill();
+        }
+        c.fillStyle = '#fff3b0';
+        c.beginPath(); c.arc(fx, fy, 9, 0, Math.PI * 2); c.fill();
+        c.fillStyle = 'rgba(120,80,10,.85)';
+        c.beginPath(); c.arc(fx - 3, fy - 2, 1.8, 0, Math.PI * 2); c.arc(fx + 3, fy - 2, 1.8, 0, Math.PI * 2); c.fill();
+      } else if (theme.deco === 'crystals') {
+        const h = 44 + ((i * 29) % 34);
+        c.fillStyle = 'rgba(125,215,255,.55)';
+        c.beginPath();
+        c.moveTo(x, baseY); c.lineTo(x + 12, baseY - h); c.lineTo(x + 26, baseY);
+        c.closePath(); c.fill();
+        c.fillStyle = 'rgba(189,234,255,.8)';
+        c.beginPath();
+        c.moveTo(x + 8, baseY); c.lineTo(x + 14, baseY - h + 12); c.lineTo(x + 20, baseY);
+        c.closePath(); c.fill();
+      } else if (theme.deco === 'snow') {
+        c.fillStyle = 'rgba(255,255,255,.9)';
+        c.beginPath(); c.ellipse(x, baseY, 42, 16, 0, Math.PI, Math.PI * 2); c.fill();
+        const fall = (match.elapsed * 36 + i * 91) % 560;
+        c.beginPath(); c.arc(x + Math.sin(match.elapsed + i) * 16, 60 + fall, 4, 0, Math.PI * 2); c.fill();
+      } else if (theme.deco === 'torches') {
+        c.fillStyle = '#4a3628';
+        c.fillRect(x - 4, baseY - 58, 8, 58);
+        const flick = Math.sin(match.elapsed * 11 + i * 2.1) * 4;
+        const grad = c.createRadialGradient(x, baseY - 72, 2, x, baseY - 72, 42);
+        grad.addColorStop(0, 'rgba(255,183,77,.9)');
+        grad.addColorStop(1, 'rgba(255,120,40,0)');
+        c.fillStyle = grad;
+        c.beginPath(); c.arc(x, baseY - 72, 42, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffb74d';
+        c.beginPath(); c.ellipse(x + flick * 0.4, baseY - 72, 9, 16 + flick, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fff3b0';
+        c.beginPath(); c.ellipse(x, baseY - 66, 4.5, 8, 0, 0, Math.PI * 2); c.fill();
       }
     }
   }
@@ -151,6 +230,18 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.beginPath(); c.moveTo(x1, seg.y1 - 4); c.lineTo(x2, seg.y2 - 4); c.stroke();
       c.strokeStyle = theme.topLight; c.lineWidth = 7;
       c.beginPath(); c.moveTo(x1, seg.y1 - 11); c.lineTo(x2, seg.y2 - 11); c.stroke();
+      // Grass tufts / snow sparkles along the surface, swaying gently.
+      c.strokeStyle = theme.topLight; c.lineWidth = 3.5; c.lineCap = 'round';
+      for (let x = x1 + 26; x < x2 - 12; x += 74) {
+        const t = (x - x1) / Math.max(1, x2 - x1);
+        const y = seg.y1 + (seg.y2 - seg.y1) * t;
+        const sway = Math.sin(match.elapsed * 2.2 + x * 0.05) * 2.5;
+        c.beginPath();
+        c.moveTo(x, y - 12); c.lineTo(x - 5 + sway, y - 24);
+        c.moveTo(x + 7, y - 12); c.lineTo(x + 8 + sway, y - 27);
+        c.moveTo(x + 14, y - 12); c.lineTo(x + 19 + sway, y - 23);
+        c.stroke();
+      }
     }
   }
 
@@ -204,15 +295,36 @@ export function createRenderer(canvas, backdropCanvas = null) {
     glow.addColorStop(1, 'rgba(125,215,255,0)');
     c.fillStyle = glow;
     c.beginPath(); c.arc(x, y + bob, size * 0.95, 0, Math.PI * 2); c.fill();
-    drawImage(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.05);
+    drawImage(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.08);
+    // Orbiting sparkles around the Sprite flame.
+    c.fillStyle = 'rgba(189,234,255,.95)';
+    for (let i = 0; i < 3; i++) {
+      const a = match.elapsed * 2.6 + phase + i * (Math.PI * 2 / 3);
+      const sx = x + Math.cos(a) * size * 0.62, sy = y + bob + Math.sin(a) * size * 0.4;
+      const r = 3 + Math.sin(match.elapsed * 6 + i * 2) * 1.4;
+      c.beginPath();
+      c.moveTo(sx, sy - r * 2); c.lineTo(sx + r * 0.6, sy - r * 0.6); c.lineTo(sx + r * 2, sy);
+      c.lineTo(sx + r * 0.6, sy + r * 0.6); c.lineTo(sx, sy + r * 2); c.lineTo(sx - r * 0.6, sy + r * 0.6);
+      c.lineTo(sx - r * 2, sy); c.lineTo(sx - r * 0.6, sy - r * 0.6);
+      c.closePath(); c.fill();
+    }
   }
 
   function drawEntities(c, match, offset) {
     for (const coin of match.coins) {
       if (coin.taken) continue;
-      const spin = Math.abs(Math.cos(match.elapsed * 4 + coin.x * 0.02));
-      const w = 12 + spin * 20;
-      drawImage(c, sprites.items.coin, coin.x + offset - w / 2, coin.y - 17, w, 34);
+      const spin = Math.abs(Math.cos(match.elapsed * 4.4 + coin.x * 0.02));
+      const w = 11 + spin * 22;
+      const bob = Math.sin(match.elapsed * 3 + coin.x * 0.04) * 2.5;
+      drawImage(c, sprites.items.coin, coin.x + offset - w / 2, coin.y - 17 + bob, w, 34);
+      if (spin > 0.92) { // glint at full face
+        c.fillStyle = 'rgba(255,255,255,.95)';
+        const gx = coin.x + offset + 8, gy = coin.y - 11 + bob;
+        c.beginPath();
+        c.moveTo(gx, gy - 8); c.lineTo(gx + 2.5, gy - 2.5); c.lineTo(gx + 8, gy); c.lineTo(gx + 2.5, gy + 2.5);
+        c.lineTo(gx, gy + 8); c.lineTo(gx - 2.5, gy + 2.5); c.lineTo(gx - 8, gy); c.lineTo(gx - 2.5, gy - 2.5);
+        c.closePath(); c.fill();
+      }
     }
     if (match.star.active) drawFlame(c, match, match.star.x + offset, match.star.y, 58);
     for (const loose of match.looseStars) {
@@ -247,22 +359,27 @@ export function createRenderer(canvas, backdropCanvas = null) {
     }
   }
 
-  function playerFrame(p) {
+  function playerFrame(p, set) {
     const name = p.anim.name;
     const alt = p.anim.frame % 2 === 1;
+    let frame;
     switch (name) {
-      case 'walk': case 'run': return alt ? 'walkB' : 'walkA';
-      case 'sneak': return alt ? 'sneakB' : 'sneakA';
-      case 'crouch': return 'crouch';
-      case 'jump': return 'jump';
-      case 'fall': return 'fall';
-      case 'skid': return 'skid';
-      case 'pound': return 'pound';
-      case 'flip': return alt ? 'fall' : 'jump';
-      case 'stun': return 'stun';
-      case 'win': return 'win';
-      default: return 'idle';
+      case 'walk': frame = alt ? 'walkB' : 'walkA'; break;
+      case 'run': frame = alt ? 'runB' : 'runA'; break;
+      case 'sneak': frame = alt ? 'sneakB' : 'sneakA'; break;
+      case 'crouch': frame = 'crouch'; break;
+      case 'jump': frame = 'jump'; break;
+      case 'fall': frame = 'fall'; break;
+      case 'skid': frame = 'skid'; break;
+      case 'wall': frame = 'wall'; break;
+      case 'land': frame = 'land'; break;
+      case 'pound': frame = 'pound'; break;
+      case 'spin': case 'flip': frame = alt ? 'spinB' : 'spinA'; break;
+      case 'stun': frame = 'stun'; break;
+      case 'win': frame = 'win'; break;
+      default: frame = 'idle';
     }
+    return set[frame] ? frame : 'idle';
   }
 
   function drawPlayer(c, match, p, offset) {
@@ -277,7 +394,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
     if (p.invulnTimer > 0 && Math.floor(match.elapsed * 16) % 2 === 0) c.globalAlpha = 0.45;
     const base = p.index === 0 ? 'astronaut' : 'ninja';
     const set = sprites[p.fire ? base + 'Fire' : base];
-    const img = set[playerFrame(p)];
+    const img = set[playerFrame(p, set)];
     // Sprite is a little larger than the hitbox but anchored at the feet,
     // so animation never clips into the ground or blocks.
     const h = p.h * 1.22;
@@ -286,6 +403,12 @@ export function createRenderer(canvas, backdropCanvas = null) {
     const squashY = 1 - p.squash * 0.45;
     c.save();
     c.translate(cx, p.y + p.h);
+    // Lean into movement (Wonder-style expressive tilt), pivot at feet.
+    if (p.flipTimer <= 0) c.rotate(p.lean || 0);
+    if (p.anim.name === 'idle' && p.grounded) {
+      const breathe = 1 + Math.sin(match.elapsed * 2.6 + p.index * 2) * 0.018;
+      c.scale(2 - breathe, breathe);
+    }
     if (p.flipTimer > 0) {
       const t = 1 - p.flipTimer / p.flipDuration;
       c.translate(0, -h / 2);
@@ -298,6 +421,17 @@ export function createRenderer(canvas, backdropCanvas = null) {
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
     c.globalAlpha = 1;
+    if (p.stun > 0) {
+      c.fillStyle = '#ffe45e';
+      for (let i = 0; i < 3; i++) {
+        const a = match.elapsed * 7 + i * (Math.PI * 2 / 3);
+        const sx = cx + Math.cos(a) * 26, sy = p.y - h * 0.92 + Math.sin(a) * 7;
+        c.beginPath();
+        c.moveTo(sx, sy - 7); c.lineTo(sx + 2, sy - 2); c.lineTo(sx + 7, sy); c.lineTo(sx + 2, sy + 2);
+        c.lineTo(sx, sy + 7); c.lineTo(sx - 2, sy + 2); c.lineTo(sx - 7, sy); c.lineTo(sx - 2, sy - 2);
+        c.closePath(); c.fill();
+      }
+    }
     // Name tag
     c.font = '700 15px system-ui, sans-serif';
     c.textAlign = 'center';
@@ -311,9 +445,27 @@ export function createRenderer(canvas, backdropCanvas = null) {
 
   function drawParticles(c, match, offset) {
     for (const p of match.particles) {
-      c.globalAlpha = clampR(p.life / p.maxLife, 0, 1);
+      const t = clampR(p.life / p.maxLife, 0, 1);
+      c.globalAlpha = t;
       c.fillStyle = p.color;
-      c.fillRect(p.x + offset - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      const x = p.x + offset;
+      if (p.kind === 'dust') {
+        c.beginPath(); c.ellipse(x, p.y, p.size, p.size * 0.62, 0, 0, Math.PI * 2); c.fill();
+      } else if (p.kind === 'ring') {
+        c.strokeStyle = p.color; c.lineWidth = 5 * t + 1;
+        c.beginPath(); c.ellipse(x, p.y, p.size, p.size * 0.3, 0, 0, Math.PI * 2); c.stroke();
+      } else if (p.kind === 'spark') {
+        c.beginPath();
+        c.moveTo(x, p.y - p.size * 2); c.lineTo(x + p.size * 0.6, p.y - p.size * 0.6);
+        c.lineTo(x + p.size * 2, p.y); c.lineTo(x + p.size * 0.6, p.y + p.size * 0.6);
+        c.lineTo(x, p.y + p.size * 2); c.lineTo(x - p.size * 0.6, p.y + p.size * 0.6);
+        c.lineTo(x - p.size * 2, p.y); c.lineTo(x - p.size * 0.6, p.y - p.size * 0.6);
+        c.closePath(); c.fill();
+      } else if (p.kind === 'line') {
+        c.fillRect(x - p.size / 2, p.y - 1.6, p.size, 3.2);
+      } else {
+        c.fillRect(x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
     }
     c.globalAlpha = 1;
     c.font = '800 21px system-ui, sans-serif';

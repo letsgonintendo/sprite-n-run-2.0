@@ -1,9 +1,9 @@
 {
   "name": "star-battle",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Star Battle – Jump-'n'-Run Battle PvP (Web + native via Capacitor)",
+  "description": "Star Battle \u2013 Jump-'n'-Run Battle PvP (Web + native via Capacitor)",
   "scripts": {
     "build:www": "node tools/build-www.mjs",
     "build:single": "node tools/build-single-file.mjs dist/star-battle.html",

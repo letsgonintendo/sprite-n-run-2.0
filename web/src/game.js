@@ -81,6 +81,7 @@ function makePlayer(match, index) {
     wallDir: 0, wallTimer: 0, groundPounding: false, poundHover: 0,
     actionCooldown: 0, cameraX: spawnX - 500, cameraY: 0,
     runCycle: 0, animTime: Math.random() * 10, landTimer: 0, jumpTimer: 0,
+    lean: 0, wallSliding: false, wallJumpTimer: 0, airTime: 0, camVelX: 0, camVelY: 0, fallSpeedAtLand: 0,
     skidTimer: 0, dustTimer: 0, blinkTimer: 2 + Math.random() * 3, squash: 0,
     anim: { name: 'idle', frame: 0, time: 0 },
     botThink: 0, botJumpCooldown: 0, botInput: blankInput()
@@ -118,6 +119,29 @@ export function startRound(match, first = false) {
 function emit(match, type, x = 0, y = 0, text = '', color = '#ffffff') {
   match.events.push({ type, x, y, text, color });
   if (text) match.floaters.push({ x, y, text, color, life: 0.95 });
+}
+function dustPuff(match, x, y, dir = 0, count = 3, color = 'rgba(255,255,255,.85)') {
+  for (let i = 0; i < count; i++) {
+    match.particles.push({
+      kind: 'dust', x: x + (Math.random() - 0.5) * 22, y: y - Math.random() * 5,
+      vx: dir * (30 + Math.random() * 70) + (Math.random() - 0.5) * 40,
+      vy: -18 - Math.random() * 42, life: 0.38 + Math.random() * 0.3, maxLife: 0.68,
+      color, size: 5 + Math.random() * 7
+    });
+  }
+}
+function sparks(match, x, y, color = '#ffe45e', count = 10) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 120 + Math.random() * 260;
+    match.particles.push({
+      kind: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+      life: 0.28 + Math.random() * 0.25, maxLife: 0.53, color, size: 3 + Math.random() * 3
+    });
+  }
+}
+function shockRing(match, x, y, color = 'rgba(255,255,255,.9)') {
+  match.particles.push({ kind: 'ring', x, y, vx: 0, vy: 0, life: 0.34, maxLife: 0.34, color, size: 12 });
 }
 function burst(match, x, y, color, count = 16, speed = 220) {
   for (let i = 0; i < count; i++) {
@@ -238,6 +262,8 @@ function awardStar(match, p, x, y) {
   p.score += 1;
   match.lastStarCollector = p.index;
   burst(match, x, y, '#7dd7ff', 34, 330);
+  sparks(match, x, y, '#bfeaff', 14);
+  shockRing(match, x, y, 'rgba(125,215,255,.85)');
   emit(match, 'starCollect', x, y - 44, `Sprite ${p.score}`, '#7dd7ff');
   if (p.score >= match.options.starsToWin) { endRound(match, p); return; }
   if (p.score === match.options.starsToWin - 1) {
@@ -316,22 +342,25 @@ function startFlip(p, direction, duration = 0.52) {
   p.flipTimer = duration; p.flipDuration = duration; p.flipDirection = direction;
 }
 
+function stageDust(p) { return Math.abs(p.vx) > 380 ? 5 : 3; }
 function tryJump(match, p, input) {
   if (p.jumpBuffer <= 0 || p.stun > 0) return false;
   if (!p.grounded && p.wallTimer > 0 && p.wallDir !== 0) {
     p.jumpBuffer = 0;
-    p.vx = -p.wallDir * 392;
+    p.vx = -p.wallDir * PHYS.wallJumpVelocityX;
     p.vy = -PHYS.wallJumpVelocity;
     p.facing = -p.wallDir;
     p.currentJumpStage = 0; p.chainStage = 0; p.chainTimer = 0; p.wallTimer = 0;
-    p.jumpTimer = 0.22;
+    p.jumpTimer = 0.22; p.wallJumpTimer = 0.24; p.squash = -0.24; p.wallSliding = false;
+    dustPuff(match, center(p).x + p.wallDir * 20, center(p).y, -p.wallDir, 5);
     emit(match, 'jump', center(p).x, p.y - 14, 'WALL JUMP!', '#ffffff');
     return true;
   }
   if (!(p.grounded || p.coyote > 0)) return false;
   const speed = Math.abs(p.vx);
   p.jumpBuffer = 0; p.coyote = 0; p.grounded = false;
-  p.longJumping = false; p.groundPounding = false; p.squash = -0.18; p.jumpTimer = 0.22;
+  p.longJumping = false; p.groundPounding = false; p.squash = -0.26; p.jumpTimer = 0.22;
+  dustPuff(match, center(p).x, p.y + p.h - 2, -p.facing, stageDust(p));
   const jumpScale = p.form === 'mini' ? 1.15 : p.form === 'mega' ? 0.94 : 1;
 
   if (match.options.customMoves && input.sneak && speed >= PHYS.longJumpMinSpeed) {
@@ -419,6 +448,8 @@ function stepPlayer(match, p, input, dt) {
   p.landTimer = Math.max(0, p.landTimer - dt);
   p.jumpTimer = Math.max(0, p.jumpTimer - dt);
   p.skidTimer = Math.max(0, p.skidTimer - dt);
+  p.wallJumpTimer = Math.max(0, p.wallJumpTimer - dt);
+  p.airTime = p.grounded ? 0 : p.airTime + dt;
   p.shellDashTimer = Math.max(0, p.shellDashTimer - dt);
   p.blinkTimer -= dt;
   if (p.blinkTimer < -0.13) p.blinkTimer = 2.2 + Math.random() * 3.2;
@@ -441,7 +472,8 @@ function stepPlayer(match, p, input, dt) {
 
   if (!stunned && input.sneak && !p.prevSneak && !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding) {
     p.poundHover = PHYS.groundPoundHover;
-    p.vx = 0; p.vy = 0;
+    p.vx = 0; p.vy = 0; p.squash = -0.2;
+    startFlip(p, p.facing, PHYS.groundPoundHover + 0.06);
     emit(match, 'groundPound', center(p).x, p.y);
   }
   p.prevSneak = input.sneak;
@@ -468,13 +500,11 @@ function stepPlayer(match, p, input, dt) {
     const slope = (terrainHeightAt(course, center(p).x + 24) - terrainHeightAt(course, center(p).x - 24)) / 48;
     if (Number.isFinite(slope)) p.vx += slope * 620 * dt;
     if (dir !== 0) {
-      const turning = Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== dir && Math.abs(p.vx) > 170;
+      const turning = Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== dir && Math.abs(p.vx) > PHYS.skidMinSpeed;
       p.skidding = turning;
       if (turning) {
-        p.skidTimer = 0.16;
-        if (Math.random() < 0.65) {
-          match.particles.push({ x: center(p).x + p.facing * 16, y: p.y + p.h - 3, vx: -p.vx * 0.22, vy: -46 - Math.random() * 50, life: 0.4, maxLife: 0.4, color: 'rgba(255,255,255,.9)', size: 4 + Math.random() * 4 });
-        }
+        p.skidTimer = 0.18;
+        dustPuff(match, center(p).x + dir * 18, p.y + p.h - 2, dir, 2);
       }
       const ratio = clamp(Math.abs(p.vx) / PHYS.runSpeed, 0, 1);
       const baseAccel = course.ice ? PHYS.iceAcceleration : PHYS.groundAcceleration;
@@ -491,13 +521,21 @@ function stepPlayer(match, p, input, dt) {
       p.vx = approach(p.vx, 0, friction * dt);
     }
     p.dustTimer -= dt;
-    if (Math.abs(p.vx) > 355 && p.dustTimer <= 0) {
-      p.dustTimer = 0.085;
-      match.particles.push({ x: center(p).x - Math.sign(p.vx) * 14, y: p.y + p.h - 2, vx: -p.vx * 0.16, vy: -34 - Math.random() * 34, life: 0.42, maxLife: 0.42, color: 'rgba(255,255,255,.85)', size: 3.5 + Math.random() * 4 });
+    if (Math.abs(p.vx) > 330 && p.dustTimer <= 0) {
+      p.dustTimer = Math.abs(p.vx) > 500 ? 0.045 : 0.08;
+      dustPuff(match, center(p).x - Math.sign(p.vx) * 16, p.y + p.h - 2, -Math.sign(p.vx), 1);
+      if (Math.abs(p.vx) > 505) {
+        match.particles.push({ kind: 'line', x: center(p).x - Math.sign(p.vx) * 34, y: center(p).y + (Math.random() - 0.5) * 44,
+          vx: -p.vx * 0.55, vy: 0, life: 0.22, maxLife: 0.22, color: 'rgba(255,255,255,.75)', size: 26 + Math.random() * 22 });
+      }
     }
   } else if (dir !== 0 && !p.groundPounding) {
     p.skidding = false;
-    const accel = p.longJumping ? PHYS.airAcceleration * 0.28 : PHYS.airAcceleration;
+    const reversing = Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== dir;
+    let accel = p.longJumping ? PHYS.airAcceleration * 0.28
+      : reversing ? PHYS.airTurnAcceleration : PHYS.airAcceleration;
+    // Gentle curve: strong at first, softer near top speed (Wonder-like).
+    accel *= 1.18 - clamp(Math.abs(p.vx) / PHYS.runSpeed, 0, 1) * 0.38;
     const airMax = Math.max(maxSpeed, Math.abs(p.vx));
     p.vx = approach(p.vx, dir * airMax, accel * dt);
     if (!p.longJumping) p.vx = clamp(p.vx, -PHYS.maxChainSpeed, PHYS.maxChainSpeed);
@@ -527,18 +565,32 @@ function stepPlayer(match, p, input, dt) {
 
   tryJump(match, p, input);
 
-  if (!input.jump && p.prevJump && p.vy < -330 && !p.longJumping) p.vy = -330;
+  if (!input.jump && p.prevJump && p.vy < PHYS.jumpCutMinSpeed && !p.longJumping) {
+    p.vy = Math.max(p.vy * PHYS.jumpCutFactor, PHYS.jumpCutMinSpeed);
+  }
   p.prevJump = input.jump;
 
   if (p.poundHover <= 0) {
     let gravity;
-    if (p.vy < 0) gravity = PHYS.gravity * (Math.abs(p.vy) < 150 ? PHYS.apexGravityMultiplier : 1);
-    else gravity = PHYS.gravity * PHYS.fallGravityMultiplier * (Math.abs(p.vy) < 150 ? 0.62 : 1);
-    p.vy = Math.min(p.groundPounding ? 1220 : PHYS.maxFallSpeed, p.vy + gravity * dt);
-    if (!p.grounded && p.wallTimer > 0 && dir === p.wallDir && p.vy > 185) p.vy = 185;
+    if (p.vy < 0) gravity = PHYS.gravity * (Math.abs(p.vy) < PHYS.apexWindow ? PHYS.apexGravityMultiplier : 1);
+    else gravity = PHYS.gravity * PHYS.fallGravityMultiplier * (Math.abs(p.vy) < PHYS.apexWindow ? 0.58 : 1);
+    p.vy += gravity * dt;
+    const fallCap = p.groundPounding ? 1240 : PHYS.maxFallSpeed;
+    if (p.vy > fallCap) p.vy = approach(p.vy, fallCap, 2600 * dt); // soft cap, no hard clamp
+    p.wallSliding = !p.grounded && p.wallTimer > 0 && dir === p.wallDir && p.vy > 40;
+    if (p.wallSliding) {
+      if (p.vy > 220) p.vy = 220; // wall grab catches the fall
+      if (p.vy > PHYS.wallSlideSpeed) p.vy = approach(p.vy, PHYS.wallSlideSpeed, 7200 * dt);
+      if (Math.random() < 0.5) {
+        // Astronaut kicks up dust, ninja leaves shadow-smoke.
+        dustPuff(match, center(p).x + p.wallDir * 20, center(p).y + 14, -p.wallDir, 1,
+          p.index === 1 ? 'rgba(43,51,80,.75)' : 'rgba(255,255,255,.85)');
+      }
+    }
   }
 
   const wasGrounded = p.grounded;
+  p.vyBeforeLand = p.vy;
   const prevBottom = p.y + p.h;
   const prevTop = p.y;
 
@@ -635,8 +687,10 @@ function stepPlayer(match, p, input, dt) {
   }
 
   if (p.grounded && !wasGrounded) {
-    p.squash = 0.22;
-    p.landTimer = 0.18;
+    p.fallSpeedAtLand = Math.max(0, p.vyBeforeLand || 0);
+    p.squash = clamp(0.14 + p.fallSpeedAtLand / 2600, 0.14, 0.42);
+    p.landTimer = p.fallSpeedAtLand > 620 ? 0.2 : 0.13;
+    if (p.fallSpeedAtLand > 560) dustPuff(match, center(p).x, p.y + p.h - 2, 0, 6);
     p.perfectWindow = PHYS.perfectLandingWindow;
     p.chainStage = p.currentJumpStage;
     p.chainTimer = p.currentJumpStage >= 1 && p.currentJumpStage < 3 ? PHYS.chainWindow : 0;
@@ -649,6 +703,9 @@ function stepPlayer(match, p, input, dt) {
       match.shakeTimer = 0.28;
       match.hitstopTimer = Math.max(match.hitstopTimer, 0.055);
       burst(match, center(p).x, p.y + p.h - 4, '#ffffff', 26, 340);
+      shockRing(match, center(p).x, p.y + p.h - 6);
+      sparks(match, center(p).x, p.y + p.h - 8, '#ffd83d', 12);
+      dustPuff(match, center(p).x, p.y + p.h - 2, 0, 8);
       emit(match, 'groundPound', center(p).x, p.y + p.h);
       const opponent = match.players[1 - p.index];
       const oc = center(opponent);
@@ -671,14 +728,23 @@ function stepPlayer(match, p, input, dt) {
     loseLife(match, p);
   }
 
+  const leanTarget = p.groundPounding || p.poundHover > 0 ? 0
+    : p.skidding ? -p.facing * 0.22
+    : p.wallSliding ? p.wallDir * 0.12
+    : clamp(p.vx / PHYS.runSpeed, -1.25, 1.25) * (p.grounded ? 0.17 : 0.13)
+      + (p.grounded ? 0 : clamp(p.vy / 2400, -0.1, 0.14) * p.facing);
+  p.lean += (leanTarget - p.lean) * Math.min(1, dt * 11);
   updateAnimation(p, dt);
 }
 
 const ANIM_DEFS = {
   idle: { frames: [0, 0], fps: 3, loop: true },
   walk: { frames: [0, 1, 0, 1], fps: 10, loop: true },
-  run: { frames: [0, 1, 0, 1], fps: 16, loop: true },
+  run: { frames: [0, 1, 0, 1], fps: 18, loop: true },
   skid: { frames: [0], fps: 1, loop: false },
+  wall: { frames: [0], fps: 1, loop: false },
+  land: { frames: [0], fps: 1, loop: false },
+  spin: { frames: [0, 1], fps: 20, loop: true },
   jump: { frames: [0], fps: 1, loop: false },
   fall: { frames: [0], fps: 1, loop: false },
   crouch: { frames: [0], fps: 1, loop: false },
@@ -691,9 +757,11 @@ const ANIM_DEFS = {
 function updateAnimation(p, dt) {
   let name = 'idle';
   if (p.stun > 0) name = 'stun';
-  else if (p.flipTimer > 0 || p.shellDashTimer > 0) name = 'flip';
+  else if (p.flipTimer > 0 || p.shellDashTimer > 0) name = 'spin';
   else if (p.groundPounding || p.poundHover > 0) name = 'pound';
+  else if (p.wallSliding) name = 'wall';
   else if (!p.grounded) name = p.vy < -60 ? 'jump' : 'fall';
+  else if (p.landTimer > 0.06 && Math.abs(p.vx) < 300) name = 'land';
   else if (p.skidding) name = 'skid';
   else if (p.crouching) name = Math.abs(p.vx) > 24 ? 'sneak' : 'crouch';
   else if (Math.abs(p.vx) > 350) name = 'run';
@@ -730,6 +798,7 @@ function handlePlayerCollision(match, a, b) {
     attacker.vy = attacker.groundPounding ? attacker.vy : -795;
     attacker.grounded = false;
     burst(match, center(victim).x, victim.y + 8, '#ffe45e', 20, 260);
+    sparks(match, center(victim).x, victim.y + 8, '#ffe45e', 12);
     match.hitstopTimer = Math.max(match.hitstopTimer, 0.04);
     emit(match, 'stomp', center(victim).x, victim.y);
     return;
@@ -951,7 +1020,10 @@ function updateEntities(match, dt) {
     p.life -= dt;
     p.x = wrapX(match, p.x + p.vx * dt);
     p.y += p.vy * dt;
-    p.vy += 520 * dt;
+    if (p.kind === 'ring') p.size += 620 * dt;
+    else if (p.kind === 'dust') { p.vy -= 60 * dt; p.vx *= (1 - 2.4 * dt); p.size += 14 * dt; }
+    else if (p.kind === 'line') { /* straight speed lines */ }
+    else p.vy += 520 * dt;
     return p.life > 0;
   });
   match.floaters = match.floaters.filter(f => { f.life -= dt; f.y -= 48 * dt; return f.life > 0; });
@@ -962,17 +1034,21 @@ function updateCameras(match, dt) {
     const c = center(p);
     const viewW = match.options.mode === 'local' ? VIEW_W / 0.72 : VIEW_W;
     const screenX = wrappedDx(match, c.x, p.cameraX + viewW / 2);
-    const lookahead = p.facing * 78 + p.vx * 0.17;
+    const lookahead = p.facing * 86 + p.vx * 0.21;
     let desired = p.cameraX;
-    if (Math.abs(screenX - lookahead) > 62) {
-      desired = c.x + lookahead - viewW / 2 - Math.sign(screenX - lookahead) * 62;
+    if (Math.abs(screenX - lookahead) > 52) {
+      desired = c.x + lookahead - viewW / 2 - Math.sign(screenX - lookahead) * 52;
     }
+    // Critically-damped-ish spring: smooth follow with a hint of settle,
+    // never jittery, never lagging behind at chain speed.
     const dx = wrappedDx(match, desired, p.cameraX);
-    p.cameraX = wrapX(match, p.cameraX + dx * Math.min(1, dt * 4.6));
+    p.camVelX += (dx * 26 - p.camVelX * 9.5) * dt;
+    p.cameraX = wrapX(match, p.cameraX + p.camVelX * dt);
     const targetY = match.options.mode === 'local'
       ? clamp(c.y - 272, -40, 220)
       : clamp(c.y - 452, -96, 0);
-    p.cameraY += (targetY - p.cameraY) * Math.min(1, dt * 3.8);
+    p.camVelY += ((targetY - p.cameraY) * 22 - p.camVelY * 9) * dt;
+    p.cameraY += p.camVelY * dt;
   }
 }
 

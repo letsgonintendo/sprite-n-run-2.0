@@ -82,29 +82,32 @@ function ensureAudio() {
   }
   if (audio && audio.state === 'suspended') audio.resume();
 }
+// [freq, dur, wave, gain, bend] — bend > 1 sweeps up (jumps, coins),
+// bend < 1 sweeps down (pounds, hurts). Own synthesized cues only.
 const CUES = {
-  jump: [520, 0.09, 'square', 0.05], doubleJump: [660, 0.09, 'square', 0.05],
-  tripleJump: [880, 0.14, 'square', 0.06], coin: [1320, 0.08, 'sine', 0.06],
-  stomp: [180, 0.12, 'triangle', 0.09], groundPound: [90, 0.22, 'triangle', 0.12],
-  starSpawn: [1046, 0.16, 'sine', 0.06], starCollect: [1568, 0.22, 'sine', 0.08],
-  powerup: [784, 0.18, 'square', 0.06], fireball: [340, 0.1, 'sawtooth', 0.04],
-  hurt: [220, 0.16, 'sawtooth', 0.06], kick: [300, 0.08, 'triangle', 0.07],
-  countdown: [660, 0.1, 'sine', 0.06], go: [990, 0.25, 'sine', 0.08],
-  roundWin: [1175, 0.35, 'square', 0.06], matchWin: [1568, 0.6, 'square', 0.07],
-  question: [880, 0.12, 'square', 0.06], bump: [140, 0.08, 'triangle', 0.08],
-  break: [120, 0.18, 'sawtooth', 0.09], perfect: [1760, 0.12, 'sine', 0.06]
+  jump: [470, 0.11, 'square', 0.045, 1.9], doubleJump: [590, 0.11, 'square', 0.045, 1.9],
+  tripleJump: [740, 0.18, 'square', 0.055, 2.1], coin: [1180, 0.1, 'sine', 0.055, 1.5],
+  stomp: [240, 0.12, 'triangle', 0.09, 0.45], groundPound: [130, 0.24, 'triangle', 0.12, 0.4],
+  starSpawn: [920, 0.18, 'sine', 0.05, 1.6], starCollect: [1175, 0.26, 'sine', 0.075, 1.7],
+  powerup: [660, 0.2, 'square', 0.055, 1.8], fireball: [520, 0.1, 'sawtooth', 0.035, 0.55],
+  hurt: [320, 0.18, 'sawtooth', 0.055, 0.5], kick: [360, 0.08, 'triangle', 0.07, 0.7],
+  countdown: [660, 0.1, 'sine', 0.06, 1], go: [880, 0.28, 'sine', 0.08, 1.35],
+  roundWin: [1046, 0.38, 'square', 0.055, 1.5], matchWin: [1318, 0.65, 'square', 0.065, 1.6],
+  question: [880, 0.12, 'square', 0.055, 1.4], bump: [160, 0.08, 'triangle', 0.08, 0.7],
+  break: [180, 0.18, 'sawtooth', 0.09, 0.4], perfect: [1568, 0.14, 'sine', 0.06, 1.5],
+  matchPoint: [988, 0.2, 'sine', 0.07, 1.4]
 };
 function playCue(type) {
   hapticFor(type);
   if (!soundOn || !audio) return;
   const cue = CUES[type];
   if (!cue) return;
-  const [freq, dur, wave, gain] = cue;
+  const [freq, dur, wave, gain, bend = 0.6] = cue;
   const osc = audio.createOscillator();
   const amp = audio.createGain();
   osc.type = wave;
   osc.frequency.setValueAtTime(freq, audio.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.6), audio.currentTime + dur);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * bend), audio.currentTime + dur);
   amp.gain.setValueAtTime(gain, audio.currentTime);
   amp.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
   osc.connect(amp).connect(audio.destination);

@@ -1,4 +1,4 @@
-# Star Battle V4
+# Star Battle V5
 
 Jump-'n'-Run Battle PvP im Browser: **Sprite Bro Eins** (Astronaut) gegen
 **Spuraito Bruo Zuwai** (Ninja). Sammle die **Sprites** (weiß-blaue
@@ -7,16 +7,18 @@ Ground Pound (−3). Triple Jump, Münzen, Power-ups, Item-Slot, 5 Kurse
 auf striktes Block-Raster, ?-Blöcke als Item-Mini-Anzeigen, CPU- und
 lokaler 2-Spieler-Modus mit Split-Screen und Minimap.
 PC, iOS und Android (Floating Touch-Pad, Nintendo-Button-Layout,
-Controller, Layout-/Mapping-Editor).
+Controller, Layout-/Mapping-Editor). V5: Wonder-inspiriertes Movement
+(gewichtiger, Apex-Hang, Skid, Wall Slide/Jump, Lean, Twirl) und neue
+Pixel-Art für alle Elemente (freundlicher Astronaut, grimmiger Ninja).
 
 ## Spielen
 
-**https://letsgonintendo.github.io/star-hop-pvp/** – die V4-Web-Version
+**https://letsgonintendo.github.io/star-hop-pvp/** – die V5-Web-Version
 aus `docs/`, ausgeliefert über GitHub Pages. Einfach öffnen, kein Download.
 
 ## Struktur
 
-- `docs/` – V4-Web-Version (GitHub Pages, Hauptversion)
+- `docs/` – V5-Web-Version (GitHub Pages, Hauptversion)
 - `web/` – dieselbe Web-Version inkl. Capacitor-Vorbereitung für native
   iOS/Android-Apps, Tests und Tools
 - `unity/` – Unity-Projekt (C#): Simulation, Kurse, Bootstrap, BuildScript

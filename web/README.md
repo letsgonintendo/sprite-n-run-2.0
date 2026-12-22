@@ -1,4 +1,4 @@
-# Star Battle V4
+# Star Battle V5
 
 Jump-'n'-Run Battle PvP im Browser: **Sprite Bro Eins** (Astronaut) gegen
 **Spuraito Bruo Zuwai** (Ninja). Sammle die **Sprites** – weiß-blaue
@@ -8,7 +8,7 @@ Mario-vs.-Luigi-Battle-Mode; Grafik, Kurse und Code sind eigenständig.
 
 **Spielen:** https://letsgonintendo.github.io/star-hop-pvp/
 
-## V4-Highlights
+## V5-Highlights
 
 - **Steuerung:** Floating Touch-Pad (erscheint unter dem Daumen, folgt ihm),
   Nintendo-Button-Layout (A rechts, B unten, X oben, Y links), echtes
@@ -30,6 +30,16 @@ Mario-vs.-Luigi-Battle-Mode; Grafik, Kurse und Code sind eigenständig.
   kommt heraus.
 - **Momentum:** Gut getimte Sprungketten (Double/Triple Jump, perfekte
   Landung) bauen Geschwindigkeit auf statt sie zu verlieren.
+- **V5 Wonder-Movement:** gewichtiger und knackiger (weniger floaty),
+  weicher Apex mit kurzem Schweben, proportionale variable Sprunghöhe,
+  hohe Luftkontrolle mit schneller Richtungsumkehr, Skid mit Staub beim
+  harten Drehen, langsames Wand-Rutschen + Wall Jump, Lean/Tilt in
+  Bewegungsrichtung, Squash & Stretch, Triple-Jump-Twirl, Ground Pound
+  mit Schwebe-Drehung und Aufprall-Ring, Speed-Lines bei Chain-Tempo,
+  federnde Kamera mit Lookahead. Neue Pixel-Art für alle Elemente:
+  freundlicher Astronaut mit Gesicht im Visier, grimmiger Ninja mit
+  wehendem Stirnband/Schal, lächelnde Wolken/Sonne, Blumen-/Kristall-/
+  Schnee-/Fackel-Deko pro Kurs (alles eigene Art, nur inspiriert).
 
 ## Architektur
 

@@ -33,7 +33,7 @@ const spawnPoint = (tx, ty) => ({ x: px(tx) + TILE / 2, y: px(ty) + TILE / 2, cx
 export const COURSES = [
   {
     id: 'grassland', name: 'Grasland', width: px(80), ice: false,
-    theme: { skyTop: '#65bfff', skyBottom: '#dff6ff', ground: '#9b5a2e', groundDark: '#b8733b', top: '#42b84f', topLight: '#65d86c', hill: '#69bd62', hillDark: '#4da653', dark: false },
+    theme: { skyTop: '#65bfff', skyBottom: '#dff6ff', ground: '#9b5a2e', groundDark: '#b8733b', top: '#42b84f', topLight: '#65d86c', hill: '#69bd62', hillDark: '#4da653', accent: '#ff6b9d', deco: 'flowers', sun: '#fff3b0', dark: false },
     terrain: [
       seg(0, 13, 13), seg(13, 16, 13, 11), seg(16, 25, 11), seg(25, 28, 11, 13),
       seg(28, 37, 13), seg(37, 40, 13, 11), seg(40, 47, 11), seg(47, 50, 11, 13),
@@ -62,7 +62,7 @@ export const COURSES = [
   },
   {
     id: 'underground', name: 'Untergrund', width: px(72), ice: false,
-    theme: { skyTop: '#10131f', skyBottom: '#232946', ground: '#3d4a7a', groundDark: '#4d5d99', top: '#5f74c9', topLight: '#8298e8', hill: '#1b2138', hillDark: '#141a2e', dark: true },
+    theme: { skyTop: '#10131f', skyBottom: '#232946', ground: '#3d4a7a', groundDark: '#4d5d99', top: '#5f74c9', topLight: '#8298e8', hill: '#1b2138', hillDark: '#141a2e', accent: '#7dd7ff', deco: 'crystals', sun: '#bdeaff', dark: true },
     terrain: [
       seg(0, 15, 13), seg(15, 18, 13, 11), seg(18, 27, 11), seg(27, 30, 11, 13),
       seg(30, 40, 13), pit(40, 43), seg(43, 52, 13), seg(52, 55, 13, 11),
@@ -90,7 +90,7 @@ export const COURSES = [
   },
   {
     id: 'ice', name: 'Eiswelt', width: px(80), ice: true,
-    theme: { skyTop: '#8fd0ff', skyBottom: '#eaf9ff', ground: '#bfe6f7', groundDark: '#9fd2ee', top: '#ffffff', topLight: '#ffffff', hill: '#d8f2ff', hillDark: '#b9e2f7', dark: false },
+    theme: { skyTop: '#8fd0ff', skyBottom: '#eaf9ff', ground: '#bfe6f7', groundDark: '#9fd2ee', top: '#ffffff', topLight: '#ffffff', hill: '#d8f2ff', hillDark: '#b9e2f7', accent: '#3ec6ff', deco: 'snow', sun: '#ffffff', dark: false },
     terrain: [
       seg(0, 16, 13), seg(16, 19, 13, 11), seg(19, 30, 11), seg(30, 33, 11, 13),
       seg(33, 45, 13), pit(45, 48), seg(48, 58, 13), seg(58, 61, 13, 11),
@@ -117,7 +117,7 @@ export const COURSES = [
   },
   {
     id: 'pipes', name: 'Röhrenland', width: px(64), ice: false,
-    theme: { skyTop: '#5fb8ff', skyBottom: '#d8f4ff', ground: '#8a5a33', groundDark: '#a87347', top: '#37b24d', topLight: '#69db7c', hill: '#51cf66', hillDark: '#37b24d', dark: false },
+    theme: { skyTop: '#5fb8ff', skyBottom: '#d8f4ff', ground: '#8a5a33', groundDark: '#a87347', top: '#37b24d', topLight: '#69db7c', hill: '#51cf66', hillDark: '#37b24d', accent: '#ffd83d', deco: 'flowers', sun: '#fff3b0', dark: false },
     terrain: [seg(0, 64, 13)],
     platforms: [platform(15, 7), platform(31, 6, 5), platform(48, 7)],
     solids: [
@@ -140,7 +140,7 @@ export const COURSES = [
   },
   {
     id: 'castle', name: 'Burg', width: px(72), ice: false,
-    theme: { skyTop: '#2b2038', skyBottom: '#57405e', ground: '#6b5a6e', groundDark: '#7d6a80', top: '#9a8aa0', topLight: '#b8a8be', hill: '#3d2f45', hillDark: '#2e2436', dark: true },
+    theme: { skyTop: '#2b2038', skyBottom: '#57405e', ground: '#6b5a6e', groundDark: '#7d6a80', top: '#9a8aa0', topLight: '#b8a8be', hill: '#3d2f45', hillDark: '#2e2436', accent: '#ff9800', deco: 'torches', sun: '#ffb74d', dark: true },
     terrain: [
       seg(0, 13, 13), pit(13, 16, true), seg(16, 27, 13), seg(27, 30, 13, 11),
       seg(30, 38, 11), pit(38, 41, true), seg(41, 51, 13), seg(51, 54, 13, 11),
