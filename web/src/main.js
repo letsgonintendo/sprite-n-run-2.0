@@ -462,6 +462,9 @@ selection.touchVisibility = controls.setTouchVisibility(
 const music = createMusicEngine();
 let musicTheme = null;
 function ensureAudio() {
+  try { ensureAudioInner(); } catch { /* V12.6: audio never blocks input */ }
+}
+function ensureAudioInner() {
   if (!audio && soundOn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx) audio = new AudioCtx();
@@ -508,14 +511,27 @@ const CUES = {
   break: [180, 0.18, 'sawtooth', 0.09, 0.4], perfect: [1568, 0.14, 'sine', 0.06, 1.5],
   matchPoint: [988, 0.2, 'sine', 0.07, 1.4],
   menuMove: [740, 0.05, 'square', 0.03, 1.15], menuSelect: [988, 0.1, 'square', 0.045, 1.4],
-  menuBack: [520, 0.09, 'square', 0.04, 0.7]
+  menuBack: [520, 0.09, 'square', 0.04, 0.7],
+  // V12.6: Eduard transformation (pitch drops per stage, see playCue)
+  // + Leon morningstar chain (portal whoosh + heavy chain rattle).
+  eduardStage: [196, 0.34, 'sawtooth', 0.075, 1.7],
+  eduardTransform: [130, 0.55, 'sawtooth', 0.11, 2.4],
+  eduardFormEnd: [330, 0.3, 'triangle', 0.06, 0.45],
+  eduardInterrupt: [220, 0.28, 'sawtooth', 0.08, 0.4],
+  dumbbell: [260, 0.14, 'triangle', 0.07, 0.55],
+  chainStun: [392, 0.42, 'sawtooth', 0.07, 2.6],
+  stunned: [180, 0.3, 'square', 0.06, 0.5]
 };
-function playCue(type) {
+function playCue(type, event = null) {
   hapticFor(type);
   if (!soundOn || !audio) return;
   const cue = CUES[type];
   if (!cue) return;
-  const [freq, dur, wave, gain, bend = 0.6] = cue;
+  let [freq, dur, wave, gain, bend = 0.6] = cue;
+  // Deeper/heavier per Eduard form stage (voice-like growl pitch).
+  if ((type === 'eduardStage' || type === 'eduardTransform') && event?.stage) {
+    freq *= 1 - event.stage * 0.16; dur *= 1 + event.stage * 0.25; gain *= 1 + event.stage * 0.2;
+  }
   const osc = audio.createOscillator();
   const amp = audio.createGain();
   osc.type = wave;
@@ -542,6 +558,16 @@ function spriteCanvas(artKey, frameName) {
   } else if (artKey === 'flame') {
     rows = pixelart.FLAME?.frames?.[frameName];
     palette = pixelart.PALETTES?.[pixelart.FLAME?.palette || 'flame'];
+  } else if (/^eduardForm[123]$/.test(artKey)) {
+    // V12.6 select preview of Eduard's forms (gold hair recolour).
+    const def = pixelart.CHARACTERS?.eduard;
+    const stage = Number(artKey.slice(-1));
+    const map = [{ H: 'Y', h: 'y', u: 'I' },
+      { H: 'Y', h: 'c', u: 'I', E: 'I', B: 'J' },
+      { H: 'I', h: 'Y', u: 'W', E: 'I', B: 'J', S: 'L', A: 'L' }][stage - 1];
+    rows = (def?.frames?.[frameName] || def?.frames?.idle)
+      ?.map(r => [...r].map(ch => map[ch] || ch).join(''));
+    palette = pixelart.PALETTES?.eduard;
   } else {
     const def = pixelart.CHARACTERS?.[artKey];
     rows = def?.frames?.[frameName] || def?.frames?.idle;
@@ -817,7 +843,10 @@ let tapShieldTimer = 0;
 // ein Doppel-Tap nicht auf dem Button darunter landet (Titel->Menü->Modus
 // in einem Wisch, Start-Bar doppelt, Map->Charakter versehentlich gewählt).
 // Programmierte .click()s (Tastatur/Pad/Tests) sind nicht betroffen.
+let tapShieldUntil = 0;
 function armTapShield() {
+  if (screen === 'title') return; // V12.6: Start tap is never shielded
+  tapShieldUntil = performance.now() + 260;
   overlay.classList.add('tap-shield');
   document.body.classList.add('tap-shield');
   clearTimeout(tapShieldTimer);
@@ -1032,6 +1061,33 @@ const charCards = CHARACTERS.map(c => {
   label.textContent = `Sammelt: ${c.label}`;
   el.appendChild(badge);
   el.appendChild(cv);
+  if (c.id === 'eduard') {
+    // V12.6: preview strip Basis + Pump-Form 1/2/3 on the select card.
+    const strip = document.createElement('canvas');
+    strip.className = 'char-forms';
+    strip.width = 240; strip.height = 72;
+    strip.setAttribute?.('aria-label', 'Eduard Basisform und Pump-Formen 1 bis 3');
+    el.appendChild(strip);
+    const g = strip.getContext?.('2d');
+    if (g) {
+      const keys = ['eduard', 'eduardForm1', 'eduardForm2', 'eduardForm3'];
+      keys.forEach((key, i) => {
+        const img = spriteCanvas(key, 'idle');
+        if (!img) return;
+        if (i > 0) { // aura glow behind transformed forms
+          const grad = g.createRadialGradient(30 + i * 60, 34, 4, 30 + i * 60, 34, 34);
+          grad.addColorStop(0, 'rgba(255,216,61,.85)');
+          grad.addColorStop(1, 'rgba(255,122,0,0)');
+          g.fillStyle = grad; g.fillRect(i * 60, 0, 60, 72);
+        }
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, i * 60 + 6, 4, 48, 58);
+        g.fillStyle = i === 0 ? '#c8ccd4' : '#ffd83d';
+        g.font = '900 13px system-ui'; g.textAlign = 'center';
+        g.fillText(i === 0 ? 'BASIS' : 'FORM ' + i, 30 + i * 60, 70);
+      });
+    }
+  }
   el.appendChild(name);
   el.appendChild(role);
   el.appendChild(desc);
@@ -3868,9 +3924,33 @@ $('charBack').addEventListener('click', goBack);
 $('mapBack').addEventListener('click', goBack);
 $('settingsBack').addEventListener('click', goBack);
 $('helpBack').addEventListener('click', goBack);
-screenEls.title.addEventListener('click', () => {
-  if (screen === 'title') { ensureAudio(); playCue('menuSelect'); showScreen('main'); }
-});
+// V12.6 hotfix: Start tap always works on iPhone — pointerup/touchend/
+// click on the whole title screen + big START button, instant feedback,
+// tap-shield can never eat it, audio failure cannot block it.
+let titleStartAt = 0;
+function startFromTitle(ev) {
+  if (screen !== 'title') return;
+  const now = performance.now();
+  if (now - titleStartAt < 350) return; // pointerup+click double-fire
+  titleStartAt = now;
+  ev?.preventDefault?.();
+  $('titleStart')?.classList.add('tapped');
+  try { ensureAudio(); playCue('menuSelect'); } catch { /* ignore */ }
+  showScreen('main');
+}
+for (const type of ['pointerup', 'touchend', 'click']) {
+  screenEls.title.addEventListener(type, startFromTitle, { passive: false });
+  $('titleStart')?.addEventListener(type, startFromTitle, { passive: false });
+}
+// Expired tap-shield is removed on the next pointerdown even if the
+// timer was throttled (iOS background timers).
+window.addEventListener('pointerdown', () => {
+  if (tapShieldUntil && performance.now() > tapShieldUntil) {
+    tapShieldUntil = 0;
+    overlay.classList.remove('tap-shield');
+    document.body.classList.remove('tap-shield');
+  }
+}, true);
 for (const name of ['main', 'mode', 'online', 'pause', 'help']) {
   focusablesFor(name).forEach(wireHover);
 }
@@ -4054,8 +4134,10 @@ const STEP = 1 / 120;
 const frameInputs = [blankInput(), blankInput(), blankInput(), blankInput()];
 let accumulator = 0;
 let lastTime = performance.now();
+let lastFrameAt = performance.now();
 function frameLoop(now) {
   requestAnimationFrame(frameLoop);
+  lastFrameAt = now;
   let dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
   pollMenuGamepad(now);
@@ -4107,7 +4189,7 @@ function frameLoop(now) {
     }
     let cueBudget = 6; // V12.2: cap audio nodes per frame
     for (const event of match.events.splice(0)) {
-      if (cueBudget-- > 0) playCue(event.type);
+      if (cueBudget-- > 0) playCue(event.type, event);
       trackMatchEvent(event);
       if (event.type === 'roundWin' && jingle !== 'win') jingle = 'round';
       if (event.type === 'matchWin') jingle = 'win'; // nur ein Jingle
@@ -4161,14 +4243,37 @@ window.addEventListener('focus', handleAppVisible);
 document.body.style.setProperty?.('--focus-color', FOCUS_COLOR);
 initNative();
 bootDone = true;
+window.__snrBooted = true; // disarms the inline boot watchdog
+clearTimeout(window.__snrBootWatchdog);
+$('bootWatchdog')?.classList.add('hidden');
 syncSound(soundOn);
 showScreen('title');
 fitCanvas();
 updateHud();
 requestAnimationFrame(frameLoop);
 
+// V12.6 freeze watchdog: if frames stop >3s while visible, offer a
+// restart. The banner never blocks input (pointer-events: none except
+// its button), so a recovered game stays playable underneath.
+const freezeWatchdogTimer = setInterval(() => {
+  if (document.hidden) { lastFrameAt = performance.now(); return; }
+  const el = $('bootWatchdog');
+  if (!el) return;
+  if (performance.now() - lastFrameAt > 3000) {
+    el.classList.add('freeze-watchdog');
+    el.classList.remove('hidden');
+    const msg = el.querySelector('p');
+    if (msg) msg.textContent = '⚠️ Das Spiel reagiert gerade nicht.';
+  } else if (bootDone) {
+    el.classList.add('hidden');
+  }
+}, 1000);
+freezeWatchdogTimer?.unref?.(); // never keep a host process alive
+
 // PWA offline support (network-first; only where service workers exist).
 if ('serviceWorker' in navigator && typeof location !== 'undefined' &&
     location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js')
+    .then(reg => reg.update?.().catch?.(() => {}))
+    .catch(() => {});
 }

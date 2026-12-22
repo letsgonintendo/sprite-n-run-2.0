@@ -25,10 +25,20 @@ export const SIGNATURE_ITEMS = {
   roboter:'core', magierin:'frost', samurai:'katana', wikingerin:'axe',
   detektiv:'smoke', rennfahrerin:'turbo', cyberpunk:'hack'
 };
+// V12.6: Eduard's visible transformation forms (own interpretation).
+// Charging the dumbbell standing still builds stage 1-3; on release the
+// form stays active for `duration`, then reverts and `cooldown` blocks
+// re-charging past stage 0. Speed/damage/knockback scale fairly.
+export const EDUARD_FORMS = [
+  { stage: 0, name: 'Basisform', duration: 0, cooldown: 0, speed: 1, damageBonus: 0, knock: 1 },
+  { stage: 1, name: 'Pump-Form 1', duration: 7, cooldown: 4, speed: 1.06, damageBonus: 0, knock: 1.18 },
+  { stage: 2, name: 'Pump-Form 2', duration: 9, cooldown: 5, speed: 1.12, damageBonus: 1, knock: 1.36 },
+  { stage: 3, name: 'MAX-PUMP-FORM', duration: 11, cooldown: 6, speed: 1.18, damageBonus: 1, knock: 1.55 }
+];
 export const CHARACTERS = [
   { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.2, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Ketten aus Mini-Portalen stunnen genau drei Charakterlängen vor ihm.' },
   { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.5, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt immer am Schreibtisch auf seinem Bürostuhl und rollt nur durch die Gegend. Steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
-  { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.4, signature: 'dumbbell', signatureName: 'Charge-Hantel + Power-Stufen', desc: 'Eduard trainiert bei jedem Angriff, lädt seine Hantel stehend in Power-Stufen auf und wirft sie in jede Richtung.' },
+  { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.4, signature: 'dumbbell', signatureName: 'Charge-Hantel + Pump-Formen 1-3', desc: 'Eduard trainiert bei jedem Angriff und lädt stehend seine Hantel auf: Stufe 1 goldene Haare, Stufe 2 Blitz-Aura, Stufe 3 maximale Pump-Form. Die Form bleibt nach dem Wurf aktiv, ist aber beim Aufladen verwundbar.' },
   { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', role: 'Astronaut', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
   { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', role: 'Ninja', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' },
   { id: 'cowboy', name: 'Jesse der Cowboy', label: 'Lasso', role: 'Cowboy', desc: 'Hut, Halstuch und ein Lasso, das nie daneben geht. Jesse bleibt auch im größten Getümmel lässig.' },

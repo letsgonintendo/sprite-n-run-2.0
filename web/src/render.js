@@ -541,6 +541,24 @@ function buildSprites() {
   for (const [frame, rows] of Object.entries(TILES.frames)) sprites.tiles[frame] = mapToCanvas(rows, TILES.palette);
   for (const [frame, rows] of Object.entries(ENEMIES.frames)) sprites.enemies[frame] = mapToCanvas(rows, ENEMIES.palette);
   for (const [frame, rows] of Object.entries(ITEM_ICONS.frames)) sprites.items[frame] = mapToCanvas(rows, ITEM_ICONS.palette);
+  // V12.6: Eduard transformation forms — same frames, hair recoloured
+  // gold (stage 1), brighter + glowing eyes/briefs (2), max glow (3).
+  // Procedural hair spikes/aura/lightning are drawn in drawPlayer, so
+  // every animation (run/jump/pound/win/...) shows the form.
+  const eduardDef = CHARACTERS.eduard;
+  if (eduardDef) {
+    const recolor = (rows, map) => rows.map(r => [...r].map(ch => map[ch] || ch).join(''));
+    const formMaps = [
+      { H: 'Y', h: 'y', u: 'I' },
+      { H: 'Y', h: 'c', u: 'I', E: 'I', B: 'J' },
+      { H: 'I', h: 'Y', u: 'W', E: 'I', B: 'J', S: 'L', A: 'L' }
+    ];
+    formMaps.forEach((map, i) => {
+      sprites['eduardForm' + (i + 1)] = {};
+      for (const [frame, rows] of Object.entries(eduardDef.frames))
+        sprites['eduardForm' + (i + 1)][frame] = mapToCanvas(recolor(rows, map), eduardDef.palette);
+    });
+  }
   // Fire-form tinted copies of every character (warm orange wash).
   for (const name of Object.keys(CHARACTERS)) {
     sprites[name + 'Fire'] = {};
@@ -3143,12 +3161,62 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       }
     }
     for (const chain of match.chains || []) {
-      const cx=chain.x+offset; if(cx<camX-120||cx>camX+viewW+120)continue;
-      for(const [dx,dy,col] of [[-46,-54,'#ffd83d'],[46,-54,'#b388ff'],[-46,54,'#b388ff'],[46,54,'#ffd83d']]){
-        drawGlow(c,cx+dx,chain.y+dy,42,col,0.8);
-        c.strokeStyle=col;c.lineWidth=5;c.beginPath();c.ellipse(cx+dx,chain.y+dy,16,26,t*4,0,TAU);c.stroke();
-        c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=3;c.beginPath();c.moveTo(cx+dx,chain.y+dy);c.lineTo(cx,chain.y);c.stroke();
+      // V12.6 Morgenstern-Kette: gold/purple portals open at Leon, a heavy
+      // link chain shoots out and the spiked ball head wraps the target.
+      const cx=chain.x+offset; if(cx<camX-260||cx>camX+viewW+260)continue;
+      const age=(chain.maxLife||0.7)-(chain.life||0);
+      const shoot=Math.min(1,age/0.16); // chain shoots out fast
+      const fromX=(chain.fromX!=null?chain.fromX:chain.x-(chain.facing||1)*216)+offset;
+      const fromY=chain.fromY!=null?chain.fromY:chain.y;
+      const headX=fromX+(cx-fromX)*shoot, headY=fromY+(chain.y-fromY)*shoot;
+      // Portals at Leon (gold + purple, opening scale) and at the target.
+      for(const [px,py,col,sc] of [[fromX,fromY,'#ffd83d',1],[fromX,fromY,'#b388ff',0.72],[cx,chain.y,'#b388ff',0.8]]){
+        const open=Math.min(1,age/0.12)*sc;
+        drawGlow(c,px,py,52*open,col,0.85);
+        c.save();c.strokeStyle=col;c.lineWidth=5;
+        c.beginPath();c.ellipse(px,py,17*open,30*open,t*5,0,TAU);c.stroke();
+        c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=2.4;
+        c.beginPath();c.ellipse(px,py,10*open,20*open,-t*7,0,TAU);c.stroke();
+        c.restore();
       }
+      // Heavy chain links from portal to the morningstar head (sagging).
+      const dist=Math.hypot(headX-fromX,headY-fromY);
+      const links=Math.max(2,Math.floor(dist/17));
+      for(let i=0;i<=links;i++){
+        const f=i/links;
+        const lx=fromX+(headX-fromX)*f;
+        const ly=fromY+(headY-fromY)*f+Math.sin(f*Math.PI)*16*(1-shoot*0.4);
+        c.save();c.translate(lx,ly);c.rotate(Math.atan2(headY-fromY,headX-fromX)+(i%2?Math.PI/2:0));
+        c.strokeStyle=i%2?'#8f9bb3':'#c9d4e8';c.lineWidth=4.2;
+        c.beginPath();c.ellipse(0,0,8.5,5.2,0,0,TAU);c.stroke();
+        c.strokeStyle='rgba(255,216,61,.75)';c.lineWidth=1.6;
+        c.beginPath();c.ellipse(0,0,8.5,5.2,0,Math.PI*0.15,Math.PI*0.85);c.stroke();
+        c.restore();
+      }
+      // Spiked morningstar ball head.
+      drawGlow(c,headX,headY,46,'#b388ff',0.8);
+      c.save();c.translate(headX,headY);c.rotate(t*9*(chain.facing||1));
+      c.fillStyle='#3a4358';
+      for(let i=0;i<8;i++){const a=i/8*TAU;
+        c.beginPath();
+        c.moveTo(Math.cos(a-0.16)*13,Math.sin(a-0.16)*13);
+        c.lineTo(Math.cos(a)*27,Math.sin(a)*27);
+        c.lineTo(Math.cos(a+0.16)*13,Math.sin(a+0.16)*13);
+        c.closePath();c.fill();}
+      c.beginPath();c.arc(0,0,16,0,TAU);c.fill();
+      c.fillStyle='#5d6b8a';c.beginPath();c.arc(-4,-4,9,0,TAU);c.fill();
+      c.fillStyle='#ffd83d';c.beginPath();c.arc(0,0,4.5,0,TAU);c.fill();
+      c.restore();
+      // Wrapped coils around the stunned target.
+      if(chain.hit&&shoot>=1){
+        for(let i=0;i<3;i++){
+          c.save();c.strokeStyle=i%2?'#8f9bb3':'#ffd83d';c.lineWidth=4.6;
+          c.beginPath();
+          c.ellipse(cx,chain.y-26+i*26,34,13,Math.sin(t*6+i)*0.14,0,TAU);c.stroke();
+          c.restore();
+        }
+      }
+      addLight(headX,headY,150,0.8);
     }
     for (const nuke of match.nukes || []) {
       const cx=nuke.x+offset; if(cx<camX-160||cx>camX+viewW+160)continue;
@@ -3236,7 +3304,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // The old astronaut/ninja-only fallback made P1 always look like
     // Sprite Bro Eins when another hero was picked.
     const base = sprites[p.character] ? p.character : 'astronaut';
-    const set = sprites[(form === 'fire' || p.fire) ? base + 'Fire' : base] || sprites.astronaut;
+    const eduardFormStage = base === 'eduard'
+      ? Math.max(p.eduardForm || 0, (p.eduardCharge || 0) > 0 ? (p.eduardStage || 0) : 0) : 0;
+    const set = sprites[(form === 'fire' || p.fire) ? base + 'Fire'
+      : eduardFormStage > 0 ? 'eduardForm' + eduardFormStage : base] || sprites.astronaut;
     // V9 pose state machine: hold/hysteresis/apex/blend, speed-coupled
     // frames, smoothed squash/lean/bob for every hero + situation.
     const poseP = { ...p,
@@ -3261,7 +3332,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const boost = form === 'mini' ? 1.42 : form === 'mega' ? 1.3 : 1.22;
     const h = p.h * boost;
     const w = h * (img.width / img.height);
-    const squashX = (1 + (p.squash || 0) * 0.55) * pose.squashX;
+    let squashX = (1 + (p.squash || 0) * 0.55) * pose.squashX; // let: Eduard pump/form widening
     const squashY = (1 - (p.squash || 0) * 0.45) * pose.squashY;
     const facing = p.facing || 1;
     const moving = animName === 'walk' || animName === 'run';
@@ -3360,13 +3431,95 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     if(base==='eduard'&&(p.groundPounding||p.poundHover>0)) squashX*=1.35;
     if(base==='eduard'){
-      const stage=p.eduardStage||0;
+      const stage=eduardFormStage;
+      if(stage>0) squashX*=1+stage*0.07; // bigger muscles per form
       if(stage>0||(p.eduardCharge||0)>0){
-        const cols=['#ffe45e','#ffd83d','#ff7a00','#ff4757'];
-        drawGlow(c,cx,p.y+p.h-h*0.5,h*(0.65+stage*0.22),cols[stage],0.55);
-        c.save();c.strokeStyle=cols[stage];c.lineWidth=3+stage;
-        for(let i=0;i<7+stage*3;i++){const a=t*7+i;c.beginPath();c.moveTo(cx+Math.cos(a)*w*0.55,p.y+p.h-h*0.5+Math.sin(a)*h*0.55);c.lineTo(cx+Math.cos(a)*(w*0.75+stage*8),p.y+p.h-h*0.5+Math.sin(a)*(h*0.75+stage*10));c.stroke();}
-        c.restore();addLight(cx,p.y+p.h-h*0.5,170+stage*50,0.8);
+        const cols=['#ffe45e','#ffd83d','#ffb703','#ff7a00'];
+        const col=cols[Math.min(3,stage)];
+        const flick=0.85+Math.sin(t*23+p.index*3)*0.15;
+        // Aura flames rising around the body (taller per stage).
+        drawGlow(c,cx,p.y+p.h-h*0.5,h*(0.7+stage*0.28)*flick,col,0.6);
+        c.save();
+        for(let i=0;i<6+stage*4;i++){
+          const ph=mod(t*(1.6+stage*0.5)+i/(6+stage*4)+p.index*0.37,1);
+          const fx=cx+Math.sin(i*2.4+t*9)*w*(0.55+stage*0.1);
+          const fy=p.y+p.h-ph*h*(1.05+stage*0.35);
+          c.globalAlpha=alpha*(1-ph)*0.85;
+          c.fillStyle=i%3===0?'#fff3b0':col;
+          c.beginPath();
+          c.moveTo(fx-7-stage*2,fy);
+          c.quadraticCurveTo(fx,fy-h*(0.22+stage*0.07),fx+7+stage*2,fy);
+          c.quadraticCurveTo(fx,fy+8,fx-7-stage*2,fy);
+          c.fill();
+        }
+        c.restore(); c.globalAlpha=alpha;
+        if(stage>=3){ // aura pillar + screen-shake feel via light
+          c.save();
+          const grad=c.createLinearGradient(0,p.y-h*1.5,0,p.y+p.h);
+          grad.addColorStop(0,'rgba(255,216,61,0)');
+          grad.addColorStop(1,'rgba(255,150,0,.38)');
+          c.fillStyle=grad;
+          c.fillRect(cx-w*0.85,p.y-h*1.5,w*1.7,h*1.5+p.h);
+          c.restore();
+        }
+        if(stage>=2){ // lightning arcs + floating rocks, ground cracks
+          c.save();c.strokeStyle='#bfeaff';c.lineWidth=2.4;
+          for(let i=0;i<3+stage;i++){
+            const a=t*11+i*2.1+p.index;
+            let lx=cx+Math.cos(a)*w*0.75, ly=p.y+p.h-h*0.5+Math.sin(a)*h*0.55;
+            c.beginPath();c.moveTo(lx,ly);
+            for(let k=0;k<3;k++){lx+=(Math.sin(a*3+k*7)*22);ly-=16+stage*5;c.lineTo(lx,ly);}
+            c.stroke();
+          }
+          c.fillStyle='#5d4a38';
+          for(let i=0;i<4+stage*2;i++){
+            const ph=mod(t*0.7+i/7+p.index*0.23,1);
+            const rx=cx+Math.sin(i*3.7)*w*1.05, ry=p.y+p.h-ph*h*0.55;
+            c.save();c.translate(rx,ry);c.rotate(t*2+i);
+            c.fillRect(-4,-3,8,6);c.restore();
+          }
+          if(p.grounded){c.strokeStyle='rgba(30,20,14,.8)';c.lineWidth=2.4;
+            for(let i=-2;i<=2;i++){if(!i)continue;c.beginPath();
+              c.moveTo(cx+i*8,p.y+p.h+2);
+              c.lineTo(cx+i*(26+stage*9),p.y+p.h+5+Math.abs(i)*2);c.stroke();}}
+          c.restore();c.globalAlpha=alpha;
+        }
+        // Spiky golden hair above the sprite head (longer per stage),
+        // glowing eyes, glowing briefs + gold chain at max form.
+        const headY=p.y+p.h-h+bobY+h*0.10;
+        c.save();
+        const spikes=5+stage*2, hairLen=h*(0.16+stage*0.11);
+        for(let i=0;i<spikes;i++){
+          const f=spikes===1?0.5:i/(spikes-1);
+          const hx=cx+(f-0.5)*w*0.78;
+          const lean=(f-0.5)*(14+stage*10)+Math.sin(t*17+i*2.2)*2.4;
+          c.fillStyle=i%2?'#ffd83d':'#ffe98a';
+          c.beginPath();
+          c.moveTo(hx-w*0.11,headY+h*0.06);
+          c.lineTo(hx+lean,headY-hairLen*(0.75+0.45*Math.sin(f*Math.PI)));
+          c.lineTo(hx+w*0.11,headY+h*0.06);
+          c.closePath();c.fill();
+        }
+        drawGlow(c,cx,headY+h*0.10,h*0.30,'#ffe45e',0.75); // glowing eyes
+        if(stage>=3){
+          drawGlow(c,cx,p.y+p.h-h*0.30,h*0.34,'#ff4757',0.8); // briefs glow
+          drawGlow(c,cx,p.y+p.h-h*0.58,h*0.30,'#ffd83d',0.85); // chain glow
+        }
+        c.restore();c.globalAlpha=alpha;
+        addLight(cx,p.y+p.h-h*0.5,190+stage*70,0.9);
+        // Form label + remaining time bar above the head.
+        if((p.eduardForm||0)>0){
+          c.save();c.textAlign='center';
+          c.font='900 14px system-ui';c.fillStyle='#ffd83d';
+          c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=3;
+          const label=stage>=3?'MAX-PUMP!':'PUMP-FORM '+stage;
+          c.strokeText(label,cx,p.y-h*0.34-((stage)*h*0.10));
+          c.fillText(label,cx,p.y-h*0.34-stage*h*0.10);
+          const frac=Math.max(0,Math.min(1,(p.eduardFormTimer||0)/[0,7,9,11][stage]));
+          c.fillStyle='rgba(0,0,0,.45)';c.fillRect(cx-26,p.y-h*0.34-stage*h*0.10+5,52,5);
+          c.fillStyle='#ffd83d';c.fillRect(cx-26,p.y-h*0.34-stage*h*0.10+5,52*frac,5);
+          c.restore();
+        }
       }
       if(p.groundPounding||p.poundHover>0){ // pump pose: wider, flex glow
         drawGlow(c,cx,p.y+p.h-h*0.5,h*0.8,'#ffd83d',0.5);
@@ -4039,7 +4192,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         const labelW = c.measureText(playerLabel(i, match)).width + 8;
         c.font = '700 14px system-ui, sans-serif';
         c.fillStyle = '#fff';
-        c.fillText(`★ ${playerScore(p)}/${starsToWin}  ♥ ${livesText(p)}`,
+        c.fillText(`★ ${playerScore(p)}/${starsToWin}  ♥ ${livesText(p)}${p.character==='eduard'&&(p.eduardForm||0)>0?' 🔥'+p.eduardForm:''}`,
           left ? tx + labelW : tx - labelW, pyTop + rowH - 9);
         if (p.storedItem && sprites.items[p.storedItem]) {
           const ix = left ? px + panelW - 30 : px + 6;
@@ -4079,7 +4232,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillText(`${charLabel(p.character)}: ${playerScore(p)}/${starsToWin}`, i === 0 ? 80 : VW - 80, y + 34);
       c.fillStyle = 'rgba(255,255,255,.75)';
       c.font = '600 13px system-ui, sans-serif';
-      c.fillText(`${charName(p.character)} · ♥ ${livesText(p)}`, i === 0 ? 80 : VW - 80, y + 54);
+      c.fillText(`${charName(p.character)} · ♥ ${livesText(p)}${p.character==='eduard'&&(p.eduardForm||0)>0?' · 🔥 FORM '+p.eduardForm+' '+Math.ceil(p.eduardFormTimer||0)+'s':''}`, i === 0 ? 80 : VW - 80, y + 54);
       c.restore();
     });
   }

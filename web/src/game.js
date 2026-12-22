@@ -1,7 +1,7 @@
 // Core simulation: DOM-free, deterministic fixed-step friendly.
 // Rendering, input devices and audio live outside this module; the core
 // emits events (sound cues / floaters) that the shell consumes.
-import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL, CHAR_LENGTH, SIGNATURE_ITEMS, SIGNATURE_COOLDOWNS, MOVEMENT_PROFILES } from './config.js';
+import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL, CHAR_LENGTH, SIGNATURE_ITEMS, SIGNATURE_COOLDOWNS, MOVEMENT_PROFILES, EDUARD_FORMS } from './config.js';
 import { COURSES, getCourse, courseForPlayers } from './courses.js';
 
 export const blankInput = () => ({
@@ -360,7 +360,10 @@ function makePlayer(match, index) {
     blockHeld: 0, perfectBlockReady: 0, parryCount: 0, grabbedTimer: 0,
     signatureCooldown: 0, nukeCooldown: 0, chainStunTimer: 0,
     potionTimer: 0, emotion: 'neutral', emotionTimer: 0, emotionColor: '#22e6ff',
-    mapPreview: false, eduardCharge: 0, eduardStage: 0, eduardBlockTimer: 0, eduardHairTimer: 0, eduardUpTimer: 0, lastAttackNearAt: -9
+    mapPreview: false, eduardCharge: 0, eduardStage: 0, eduardBlockTimer: 0, eduardHairTimer: 0, eduardUpTimer: 0, lastAttackNearAt: -9,
+    // V12.6 transformation forms: active form + remaining time, brief
+    // vulnerable transform window, re-charge cooldown after reverting.
+    eduardForm: 0, eduardFormTimer: 0, eduardTransformTimer: 0, eduardFormCooldown: 0, eduardFormPeak: 0
   };
 }
 
@@ -911,6 +914,17 @@ function hitPlayer(match, p, reason = '', opts = {}) {
   p.climbing = null; // a hit while climbing knocks you off
   if(p.character==='eduard' && (p.eduardBlockTimer||0)>0 && reason!=='NUKE!'){
     p.eduardBlockTimer=0; emit(match,'eduardBlock',center(p).x,p.y,'PUMP-BLOCK!','#ffd83d',{player:p.index}); return 'shielded';
+  }
+  // V12.6: charging/transforming is vulnerable — a real hit interrupts
+  // the charge, and a hit inside the transform window reverts the form.
+  if(p.character==='eduard' && ((p.eduardCharge||0)>0.05 || (p.eduardTransformTimer||0)>0)){
+    const wasTransform=(p.eduardTransformTimer||0)>0;
+    p.eduardCharge=0; p.eduardTransformTimer=0;
+    if(wasTransform && (p.eduardForm||0)>0){
+      p.eduardFormCooldown=EDUARD_FORMS[p.eduardForm].cooldown;
+      p.eduardForm=0; p.eduardFormTimer=0; p.eduardStage=0;
+    } else if((p.eduardForm||0)===0) p.eduardStage=0;
+    emit(match,'eduardInterrupt',center(p).x,p.y-24,'VERWANDLUNG ABGEBROCHEN!','#ff8a80',{player:p.index,transform:wasTransform});
   }
   if((p.chainStunTimer||0)>0){p.chainStunTimer=0;p.stun=0;}
   if (p.shieldTimer > 0) {
@@ -2495,6 +2509,14 @@ function botControlBrain(match, p, dt) {
     if (Math.hypot(ndx, ndy) < 2.4 * CHAR_LENGTH) input.itemPressed = true;
   }
   // Eduard bot: charge dumbbell standing, aim, pump-block, pound-cancel.
+  // V12.6: once charging, keep holding until the form target is reached
+  // (releasing early threw stage-0 dumbbells and never transformed).
+  if(p.character==='eduard' && (p.eduardCharge||0)>0 && odist>170){
+    const target=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?1.0:1.7);
+    if(p.eduardCharge<target){setMove(0,false);input.action=true;input.actionPressed=false;return input;}
+    input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;
+    input.lookUp=ody<-70;input.lookDown=ody>70;return input;
+  }
   if(p.character==='eduard'){
     if((p.groundPounding||p.poundHover>0)&&Math.abs(odx)>130&&rand(match)<skill.combat){
       input.pound=true;input.poundPressed=true;return input;
@@ -2505,8 +2527,9 @@ function botControlBrain(match, p, dt) {
     if(threat&&p.poundCooldown<=0&&rand(match)<0.35+skill.combat*0.6){
       input.pound=true;input.poundPressed=true;return input;
     }
-    if(p.grounded&&odist>240&&odist<680&&Math.abs(ody)<220){
-      if((p.eduardCharge||0)<1.7&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;return input;}
+    if(p.grounded&&odist>240&&odist<760&&Math.abs(ody)<260&&(p.signatureCooldown||0)<=0){
+      const chargeTarget=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?1.0:1.7);
+      if((p.eduardCharge||0)<chargeTarget&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;return input;}
       if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
     }
   }
@@ -2998,8 +3021,8 @@ function doPunch(match,p,charge=0){
     emit(match,'eduardUpPunch',center(p).x,p.y-40,'FAUST NACH OBEN!','#ffd83d',{player:p.index,range:1.25});
     if(targets.length){
       const victim=targets[0];
-      const status=combatHit(match,p,victim,1,120,'UPPERCUT!');
-      if(['hit','absorbed','life'].includes(status)){victim.vy=-780;victim.vx*=0.35;victim.grounded=false;}
+      const status=combatHit(match,p,victim,(p.eduardForm||0)>=3?2:1,120*(1+(p.eduardForm||0)*0.2),'UPPERCUT!');
+      if(['hit','absorbed','life'].includes(status)){victim.vy=-780-(p.eduardForm||0)*70;victim.vx*=0.35;victim.grounded=false;}
     }
     return true;
   }
@@ -3009,8 +3032,9 @@ function doPunch(match,p,charge=0){
   if(!targets.length) return true;
   const victim=targets[0];
   const dist=Math.abs(wrappedDx(match,center(victim).x,center(p).x));
-  const damage=charge>0.25?Math.max(1,Math.min(3,Math.ceil(3*(1-dist/(range*1.25))))):1;
-  const knock=(150+damage*55)/(1+p.comboCount*0.18);
+  const formBonus=p.character==='eduard'?EDUARD_FORMS[p.eduardForm||0].damageBonus:0;
+  const damage=Math.min(3,(charge>0.25?Math.max(1,Math.ceil(3*(1-dist/(range*1.25)))):1)+formBonus);
+  const knock=(150+damage*55)/(1+p.comboCount*0.18)*(p.character==='eduard'?EDUARD_FORMS[p.eduardForm||0].knock:1);
   combatHit(match,p,victim,damage,knock,charge>0.25?'CHARGE-PUNCH!':'PUNCH!');
   p.vx*=0.92; // minimal movement influence
   return true;
@@ -3045,6 +3069,20 @@ function explodeNuke(match,nuke){
   }
 }
 export function eduardStageFor(charge){ return charge>=2.4?3:charge>=1.6?2:charge>=0.8?1:0; }
+export function eduardFormStats(form){ return EDUARD_FORMS[Math.max(0,Math.min(3,form||0))]; }
+// V12.6: release of a charged throw activates the visible form. The
+// transform window is brief and vulnerable (hitPlayer interrupts it);
+// afterwards the form persists, then visibly reverts into cooldown.
+function activateEduardForm(match,p,stage){
+  if(stage<=0) return;
+  const stats=EDUARD_FORMS[stage];
+  p.eduardForm=stage; p.eduardStage=stage; p.eduardFormPeak=stage;
+  p.eduardFormTimer=stats.duration; p.eduardTransformTimer=0.45; p.eduardFormCooldown=0;
+  if(stage>=3) match.shakeTimer=Math.max(match.shakeTimer,0.35);
+  burst(match,center(p).x,center(p).y,'#ffd83d',22+stage*10,300+stage*60);
+  shockRing(match,center(p).x,center(p).y,'rgba(255,216,61,.9)');
+  emit(match,'eduardTransform',center(p).x,p.y-30,stage>=3?'MAX-PUMP-FORM!':`PUMP-FORM ${stage}!`,'#ffd83d',{player:p.index,stage,duration:stats.duration});
+}
 function throwDumbbell(match,p,input={}){
   const c=center(p), stage=p.eduardStage||0;
   let dx=(input.lookRight||input.right?1:0)-(input.lookLeft||input.left?1:0);
@@ -3054,7 +3092,8 @@ function throwDumbbell(match,p,input={}){
   const speed=560+stage*90;
   match.projectiles.push({type:'dumbbell',x:c.x+dx*38,y:c.y+dy*38-8,w:34,h:34,vx:dx*speed,vy:dy*speed,owner:p.index,life:2.2,bounces:stage>=2?1:0,grounded:false,rot:0,gravity:dy===0?420:120,damage:1+stage,stage});
   emit(match,'dumbbell',c.x,c.y,stage?`POWER-STUFE ${stage}!`:'HANTEL!','#ffd83d',{player:p.index,stage,damage:1+stage,dx,dy});
-  p.eduardCharge=0;p.eduardStage=0;p.animItemTimer=0.3;p.signatureCooldown=0.45;
+  p.eduardCharge=0;p.animItemTimer=0.3;p.signatureCooldown=0.45;
+  if(stage>0) activateEduardForm(match,p,stage); else if((p.eduardForm||0)===0)p.eduardStage=0;
   return true;
 }
 function signatureAction(match,p,input){
@@ -3063,14 +3102,22 @@ function signatureAction(match,p,input){
     if(p.signatureCooldown>0)return false;
     p.signatureCooldown=4; p.animItemTimer=0.35;
     const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH), ty=c.y;
-    match.chains.push({x:tx,y:ty,owner:p.index,life:0.45});
-    emit(match,'chainStun',tx,ty,'KETTEN-PORTALE!','#ffd83d',{player:p.index,range:3});
+    // V12.6: morningstar chain — gold/purple portals open at Leon, a heavy
+    // link chain with a spiked ball head shoots out to exactly 3 character
+    // lengths and wraps the target. Hitbox/range/stun unchanged.
+    const chain={x:tx,y:ty,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
+      owner:p.index,life:0.7,maxLife:0.7,hit:false,victim:-1,morningstar:true};
+    match.chains.push(chain);
+    emit(match,'chainStun',tx,ty,'MORGENSTERN-KETTE!','#ffd83d',{player:p.index,range:3,morningstar:true});
     for(const victim of match.players){
       if(victim===p||victim.eliminated)continue;
       const dx=wrappedDx(match,center(victim).x,tx), dy=center(victim).y-ty;
       if(Math.abs(dx)<=42&&Math.abs(dy)<=CHAR_LENGTH){
         if(shieldedByPush(victim)){victim.perfectBlockReady=0.45;continue;}
         victim.chainStunTimer=clamp(0.3+Math.abs(dx)/42*1.2,0.3,1.5);
+        chain.hit=true; chain.victim=victim.index;
+        chain.life=Math.max(chain.life,victim.chainStunTimer+0.25);
+        chain.maxLife=chain.life;
         victim.stun=Math.max(victim.stun,victim.chainStunTimer);
         emit(match,'stunned',center(victim).x,victim.y,'GESTUNNT!','#b388ff',{player:p.index,victim:victim.index,duration:victim.chainStunTimer});
       }
@@ -3232,11 +3279,27 @@ function stepPlayer(match, p, input, dt) {
       const e=emotions[Math.floor(rand(match)*emotions.length)];p.emotion=e[0];p.emotionColor=e[1];}
   }
   p.eduardBlockTimer=Math.max(0,(p.eduardBlockTimer||0)-dt);
+  // V12.6 form timers: transform window, active form, revert + cooldown.
+  if(p.character==='eduard'){
+    p.eduardTransformTimer=Math.max(0,(p.eduardTransformTimer||0)-dt);
+    p.eduardFormCooldown=Math.max(0,(p.eduardFormCooldown||0)-dt);
+    if((p.eduardForm||0)>0){
+      p.eduardFormTimer-=dt;
+      if(p.eduardFormTimer<=0){
+        const peak=p.eduardForm;
+        p.eduardForm=0;p.eduardStage=0;p.eduardFormTimer=0;
+        p.eduardFormCooldown=EDUARD_FORMS[peak].cooldown;
+        burst(match,center(p).x,center(p).y,'#c8ccd4',14,180);
+        emit(match,'eduardFormEnd',center(p).x,p.y-24,'BASISFORM','#c8ccd4',{player:p.index,stage:peak,cooldown:p.eduardFormCooldown});
+      }
+    }
+  }
   p.eduardHairTimer=Math.max(0,(p.eduardHairTimer||0)-dt); p.eduardUpTimer=Math.max(0,(p.eduardUpTimer||0)-dt);
   if(p.character==='eduard' && input.action && p.grounded && Math.abs(p.vx)<30 && p.stun<=0){
-    p.eduardCharge=Math.min(3,(p.eduardCharge||0)+dt);
+    const cap=(p.eduardFormCooldown||0)>0?0.79:3; // cooldown: stage-0 throw only
+    p.eduardCharge=Math.min(cap,(p.eduardCharge||0)+dt);
     const st=eduardStageFor(p.eduardCharge);
-    if(st>(p.eduardStage||0)){p.eduardStage=st;emit(match,'eduardStage',center(p).x,p.y,`POWER-STUFE ${st}!`,'#ffd83d',{player:p.index,stage:st});burst(match,center(p).x,center(p).y,'#ffd83d',18,260);}
+    if(st>(p.eduardStage||0)){p.eduardStage=st;emit(match,'eduardStage',center(p).x,p.y,`PUMP-FORM ${st} LÄDT …`,'#ffd83d',{player:p.index,stage:st});burst(match,center(p).x,center(p).y,'#ffd83d',18,260);if(st>=2)match.shakeTimer=Math.max(match.shakeTimer,0.12+st*0.06);}
     p.vx=0;
   }
   if(p.character==='eduard' && !input.action && p.prevAction && (p.eduardCharge>0 || p.actionPressed)){
@@ -3326,6 +3389,7 @@ function stepPlayer(match, p, input, dt) {
 
   const mv = moveOf(p);
   const speedCap = (input.run ? PHYS.runSpeed : PHYS.walkSpeed) * mv.speed *
+    (p.character==='eduard'?EDUARD_FORMS[p.eduardForm||0].speed:1) *
     (p.invincibleTimer > 0 ? 1.18 : 1) * (p.slowTimer > 0 ? 0.55 : 1);
   if(input.push && !stunned){p.chargeTimer=(p.chargeTimer||0)+dt;p.chargeLevel=clamp(p.chargeTimer/0.8,0,1);if(!p.grounded)p.vx*=Math.max(0.2,1-dt*3.2);} 
   const maxSpeed = p.crouching
