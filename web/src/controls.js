@@ -84,6 +84,20 @@ export const ACTIONS = [
 // and the optional LOOK_L/LOOK_R pills (placeable in the layout editor,
 // freely remappable/deletable like every other touch button).
 export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE', 'LOOK_L', 'LOOK_R', 'MAP'];
+// V12.1 "2P Touch gegenüber": screen split horizontally, top half
+// rotated 180° for the player sitting opposite. Pure helpers (tests):
+// which half a client Y belongs to, delta in the rotated player's
+// own orientation, and client point -> local % inside the top half.
+export function faceToFaceZone(clientY, rect) {
+  return clientY < rect.top + rect.height / 2 ? 'p2' : 'p1';
+}
+export function rotatedDelta(dx, dy) { return { x: -dx, y: -dy }; }
+export function faceLocalPercent(clientX, clientY, rect) {
+  return {
+    x: ((rect.right - clientX) / rect.width) * 100,
+    y: (((rect.top + rect.height / 2) - clientY) / (rect.height / 2)) * 100
+  };
+}
 // PAD_DOWN/PAD_UP are pseudo-inputs: pushing the floating pad down/up.
 // Pound ships bound to pad-down (the old hidden trigger, now explicit and
 // deletable in the mapping editor).
@@ -909,6 +923,36 @@ export function createControls({
     <button type="button" data-p2="push" aria-label="Spieler 2 Schubsen/Schild">⇥</button>`;
   layer.appendChild(p2Cluster);
 
+  // V12.1 face-to-face: full second touch set for P2 in the top half.
+  // The container is rotated 180° via CSS, so P2 (sitting opposite)
+  // sees pad/buttons in their own orientation; pointer deltas are
+  // inverted in the handlers below. Hidden unless setFaceToFace(true).
+  const faceLayer = document.createElement('div');
+  faceLayer.className = 'face-p2';
+  faceLayer.setAttribute('aria-label', 'Touch-Steuerung Spieler 2 (gegenüber)');
+  const facePadZone = document.createElement('div');
+  facePadZone.className = 'pad-zone face-pad-zone';
+  const facePadBase = document.createElement('div');
+  facePadBase.className = 'pad-base';
+  const facePadKnob = document.createElement('div');
+  facePadKnob.className = 'pad-knob';
+  facePadBase.appendChild(facePadKnob);
+  facePadZone.appendChild(facePadBase);
+  faceLayer.appendChild(facePadZone);
+  const faceButtonEls = {};
+  for (const id of TOUCH_BUTTONS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'touch-btn btn-' + id.toLowerCase();
+    b.dataset.button = id;
+    b.innerHTML = `<span class="btn-letter">${id === 'ITEM' ? 'ITEM' : id === 'PUSH' ? 'PUSH' : id === 'PAUSE' ? '❚❚' : id === 'LOOK_L' ? '◀◀' : id === 'LOOK_R' ? '▶▶' : id}</span><span class="btn-action"></span>`;
+    faceLayer.appendChild(b);
+    faceButtonEls[id] = b;
+  }
+  layer.appendChild(faceLayer);
+  let faceMode = false;
+  const faceState = { padX: 0, padY: 0, padActive: false, held: new Set() };
+
   const touchState = { padX: 0, padY: 0, padActive: false, held: new Set(), p2Held: new Set() };
   const pointers = new Map(); // pointerId -> {kind:'pad'|'button'|'p2', id, originX, originY}
 
@@ -923,20 +967,37 @@ export function createControls({
     padBase.style.left = `${layout.pad.x}%`;
     padBase.style.top = `${layout.pad.y}%`;
     padBase.style.opacity = layout.opacity;
+    // V12.1: P2 face set mirrors the same layout inside the rotated
+    // top half; P1 buttons remap into the bottom half (y 50..100%).
+    facePadBase.style.width = facePadBase.style.height =
+      `${base * 1.9 * layout.pad.size * 0.85}px`;
+    facePadBase.style.left = `${layout.pad.x}%`;
+    facePadBase.style.top = `${layout.pad.y}%`;
+    facePadBase.style.opacity = layout.opacity;
     for (const id of TOUCH_BUTTONS) {
       const pos = layout.buttons[id];
       const el = buttonEls[id];
       const pill = id === 'ITEM' || id === 'PUSH' || id === 'LOOK_L' || id === 'LOOK_R';
-      const size = base * pos.size * (pill ? 1.25 : 1);
+      const size = base * pos.size * (pill ? 1.25 : 1) * (faceMode ? 0.85 : 1);
       el.style.width = `${size}px`;
       el.style.height = `${pill ? size * 0.72 : size}px`;
       el.style.left = `${pos.x}%`;
-      el.style.top = `${pos.y}%`;
+      el.style.top = `${faceMode ? 50 + pos.y / 2 : pos.y}%`;
       el.style.opacity = layout.opacity;
       const bound = actionsOf(playerAt(touchOwner() ?? 0).touchMap[id]);
       el.querySelector('.btn-action').textContent =
         actionName(bound[0]).split(' ')[0] + (bound.length > 1 ? ` +${bound.length - 1}` : '');
       el.setAttribute('aria-label', `${id}: ${actionsOf(playerAt(touchOwner() ?? 0).touchMap[id]).map(actionName).join(', ') || '—'}`);
+      const fel = faceButtonEls[id];
+      fel.style.width = `${size}px`;
+      fel.style.height = `${pill ? size * 0.72 : size}px`;
+      fel.style.left = `${pos.x}%`;
+      fel.style.top = `${pos.y}%`;
+      fel.style.opacity = layout.opacity;
+      const fbound = actionsOf(playerAt(1).touchMap[id]);
+      fel.querySelector('.btn-action').textContent =
+        actionName(fbound[0]).split(' ')[0] + (fbound.length > 1 ? ` +${fbound.length - 1}` : '');
+      fel.setAttribute('aria-label', `Spieler 2 ${id}: ${fbound.map(actionName).join(', ') || '—'}`);
     }
   }
 
@@ -963,7 +1024,7 @@ export function createControls({
   padZone.addEventListener('pointerdown', e => {
     e.preventDefault();
     padZone.setPointerCapture(e.pointerId);
-    const rect = stage.getBoundingClientRect();
+    const rect = padZone.getBoundingClientRect();
     pointers.set(e.pointerId, { kind: 'pad', el: padZone, originX: e.clientX, originY: e.clientY });
     touchState.padActive = true;
     padBase.classList.add('active');
@@ -983,7 +1044,7 @@ export function createControls({
       const shift = len - radius;
       p.originX += (dx / len) * shift;
       p.originY += (dy / len) * shift;
-      const rect = stage.getBoundingClientRect();
+      const rect = padZone.getBoundingClientRect();
       padBase.style.left = `${((p.originX - rect.left) / rect.width) * 100}%`;
       padBase.style.top = `${((p.originY - rect.top) / rect.height) * 100}%`;
       dx = e.clientX - p.originX;
@@ -1056,6 +1117,95 @@ export function createControls({
     el.addEventListener('lostpointercapture', release);
     el.addEventListener('contextmenu', e => e.preventDefault());
   });
+
+  // V12.1 face-to-face P2 handlers: own pointers (kind facePad/
+  // faceButton), never mixed with P1 fingers. Deltas are inverted
+  // because P2 sits opposite; base position uses rotated local %.
+  function setFaceKnob(dx, dy) {
+    const radius = facePadBase.offsetWidth / 2;
+    const max = radius * 0.62;
+    const len = Math.hypot(dx, dy);
+    const cl = len > max ? max / len : 1;
+    facePadKnob.style.transform =
+      `translate(calc(-50% + ${dx * cl}px), calc(-50% + ${dy * cl}px))`;
+    faceState.padX = len > 6 ? (dx * cl) / max : 0;
+    faceState.padY = len > 6 ? (dy * cl) / max : 0;
+  }
+  function resetFacePad() {
+    faceState.padActive = false;
+    faceState.padX = 0; faceState.padY = 0;
+    facePadBase.classList.remove('active');
+    facePadBase.style.left = `${settings.layout.pad.x}%`;
+    facePadBase.style.top = `${settings.layout.pad.y}%`;
+    facePadKnob.style.transform = 'translate(-50%, -50%)';
+  }
+  facePadZone.addEventListener('pointerdown', e => {
+    if (!faceMode) return;
+    e.preventDefault();
+    facePadZone.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { kind: 'facePad', el: facePadZone, originX: e.clientX, originY: e.clientY });
+    faceState.padActive = true;
+    facePadBase.classList.add('active');
+    const pct = faceLocalPercent(e.clientX, e.clientY, stage.getBoundingClientRect());
+    facePadBase.style.left = `${pct.x}%`;
+    facePadBase.style.top = `${pct.y}%`;
+    setFaceKnob(0, 0);
+  });
+  facePadZone.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId);
+    if (!p || p.kind !== 'facePad') return;
+    let d = rotatedDelta(e.clientX - p.originX, e.clientY - p.originY);
+    const radius = facePadBase.offsetWidth / 2;
+    const len = Math.hypot(d.x, d.y);
+    if (len > radius) {
+      const shift = len - radius;
+      p.originX -= (d.x / len) * shift;
+      p.originY -= (d.y / len) * shift;
+      const pct = faceLocalPercent(p.originX, p.originY, stage.getBoundingClientRect());
+      facePadBase.style.left = `${pct.x}%`;
+      facePadBase.style.top = `${pct.y}%`;
+      d = rotatedDelta(e.clientX - p.originX, e.clientY - p.originY);
+    }
+    setFaceKnob(d.x, d.y);
+  });
+  const endFacePad = e => {
+    if (pointers.get(e.pointerId)?.kind === 'facePad') {
+      pointers.delete(e.pointerId);
+      resetFacePad();
+    }
+  };
+  facePadZone.addEventListener('pointerup', endFacePad);
+  facePadZone.addEventListener('pointercancel', endFacePad);
+  facePadZone.addEventListener('lostpointercapture', endFacePad);
+  for (const id of TOUCH_BUTTONS) {
+    const el = faceButtonEls[id];
+    el.addEventListener('pointerdown', e => {
+      if (!faceMode) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { kind: 'faceButton', id, el });
+      const pauseAlreadyHeld = stillHeldActions(1).has('pause');
+      faceState.held.add(id);
+      el.classList.add('pressed');
+      if (!pauseAlreadyHeld &&
+          actionsOf(playerAt(1).touchMap[id]).includes('pause')) {
+        prevHeldActions[1].add('pause');
+        onPause?.();
+      }
+    });
+    const release = e => {
+      if (pointers.get(e.pointerId)?.kind === 'faceButton' &&
+          pointers.get(e.pointerId)?.id === id) pointers.delete(e.pointerId);
+      if (![...pointers.values()].some(p => p.kind === 'faceButton' && p.id === id)) {
+        faceState.held.delete(id);
+        el.classList.remove('pressed');
+      }
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  }
 
   // --- Input device manager (V8.2): seamless touch <-> gamepad swap ------
   // Rules (also the contract for main.js):
@@ -1590,6 +1740,28 @@ export function createControls({
     return out;
   }
   const touchActionsP1 = touchActions; // legacy name
+  // V12.1: P2 face-to-face touch actions (player 2's own touchMap).
+  function faceActions() {
+    const out = new Set();
+    if (!faceMode) return out;
+    const map = playerAt(1).touchMap;
+    for (const id of faceState.held) {
+      for (const a of actionsOf(map[id])) out.add(a);
+    }
+    if (faceState.padActive && faceState.padY > 0.55) {
+      for (const a of actionsOf(map.PAD_DOWN)) out.add(a);
+    }
+    if (faceState.padActive && faceState.padY < -0.55) {
+      for (const a of actionsOf(map.PAD_UP)) out.add(a);
+    }
+    for (const key of Object.keys(map)) {
+      const parts = comboParts(key);
+      if (parts && parts.every(id => faceState.held.has(id))) {
+        for (const a of actionsOf(map[key])) out.add(a);
+      }
+    }
+    return out;
+  }
   function padActions(slot) {
     const out = new Set();
     const pad = padForSlot(slot);
@@ -1632,6 +1804,7 @@ export function createControls({
     if (player === 1 && touchOwner() === 0) {
       touchState.p2Held.forEach(a => out.add(a));
     }
+    if (player === 1) faceActions().forEach(a => out.add(a));
     keyboardActions(player).forEach(a => out.add(a));
     for (let slot = 0; slot < PLAYER_COUNT; slot++) {
       if (gamepadOwner(slot) === player) padActions(slot).forEach(a => out.add(a));
@@ -1648,6 +1821,7 @@ export function createControls({
     if (player === 1 && touchOwner() === 0) {
       touchState.p2Held.forEach(a => out.add(a));
     }
+    if (player === 1) faceActions().forEach(a => out.add(a));
     for (let slot = 0; slot < PLAYER_COUNT; slot++) {
       if (gamepadOwner(slot) === player) padActions(slot).forEach(a => out.add(a));
     }
@@ -1712,9 +1886,13 @@ export function createControls({
     const owner = touchOwner() ?? 0;
     const released = [new Set(), new Set()];
     if (p1) touchActions().forEach(a => released[0].add(a));
-    if (p2) touchState.p2Held.forEach(a => released[1].add(a));
+    if (p2) {
+      touchState.p2Held.forEach(a => released[1].add(a));
+      faceActions().forEach(a => released[1].add(a));
+    }
     for (const [pointerId, p] of [...pointers]) {
-      if (p.kind === 'p2' ? !p2 : !p1) continue;
+      const isP2 = p.kind === 'p2' || p.kind === 'facePad' || p.kind === 'faceButton';
+      if (isP2 ? !p2 : !p1) continue;
       pointers.delete(pointerId);
       try { p.el?.releasePointerCapture?.(pointerId); } catch { /* already gone */ }
     }
@@ -1726,6 +1904,9 @@ export function createControls({
     if (p2) {
       touchState.p2Held.clear();
       p2Cluster.querySelectorAll('button').forEach(el => el.classList.remove('pressed'));
+      faceState.held.clear();
+      for (const id of TOUCH_BUTTONS) faceButtonEls[id].classList.remove('pressed');
+      resetFacePad();
     }
     reconcilePrev(owner, released[0]);
     reconcilePrev(1, released[1]);
@@ -2177,6 +2358,41 @@ export function createControls({
         if (action === 'sneak') { inputs[1].down = true; inputs[1].pound = true; }
       }
     }
+    // V12.1 face-to-face: P2 top-half touch -> inputs[1], own mapping.
+    if (faceMode && count > 1) {
+      const input = inputs[1];
+      const map = playerAt(1).touchMap;
+      if (faceState.padActive) {
+        if (faceState.padX < -0.32) input.left = true;
+        if (faceState.padX > 0.32) input.right = true;
+        if (faceState.padY < -0.55) {
+          input.up = true;
+          for (const action of actionsOf(map.PAD_UP)) {
+            if (action !== 'pause') input[action] = true;
+          }
+        }
+        if (faceState.padY > 0.55) {
+          input.down = true;
+          for (const action of actionsOf(map.PAD_DOWN)) {
+            if (action !== 'pause') input[action] = true;
+          }
+        }
+        if (Math.abs(faceState.padX) > 0.9) input.run = true;
+      }
+      for (const id of faceState.held) {
+        for (const action of actionsOf(map[id])) {
+          if (action !== 'pause') input[action] = true;
+        }
+      }
+      for (const key of Object.keys(map)) {
+        const parts = comboParts(key);
+        if (parts && parts.every(id => faceState.held.has(id))) {
+          for (const action of actionsOf(map[key])) {
+            if (action !== 'pause') input[action] = true;
+          }
+        }
+      }
+    }
     // Keyboard halves, exclusive per physical code (P1 claims first).
     // An active combo (all parts held, none suppressed/claimed) fires
     // its actions and claims its parts against later players, while
@@ -2247,7 +2463,20 @@ export function createControls({
   }
 
   function setLocalMode(local) {
-    p2Cluster.classList.toggle('hidden', !local);
+    p2Cluster.classList.toggle('hidden', !local || faceMode);
+  }
+  // V12.1: toggle face-to-face touch. Switching releases every touch
+  // pointer first, so no input can stick across the mode change.
+  function setFaceToFace(on) {
+    const next = !!on;
+    if (next === faceMode) { applyLayout(); return faceMode; }
+    releaseTouchInputs({ p1: true, p2: true });
+    faceMode = next;
+    layer.classList.toggle('face-to-face', faceMode);
+    p2Cluster.classList.add('hidden');
+    applyLayout();
+    resetEdges();
+    return faceMode;
   }
 
   // Forget edge-trigger state (menu -> game transitions): a button still
@@ -3390,7 +3619,8 @@ export function createControls({
   applyTouchVisibility();
   const api = {
     // Existing API (unchanged signatures).
-    settings, readInputs, applyLayout, setLocalMode, openEditor, resetEdges,
+    settings, readInputs, applyLayout, setLocalMode, setFaceToFace,
+    isFaceToFace: () => faceMode, openEditor, resetEdges,
     setTouchVisibility, noteGamepadActivity, noteTouchActivity,
     // Persist settings after main.js changed them directly (layout,
     // mapping, checkboxes, …) — no slider-event workaround needed.

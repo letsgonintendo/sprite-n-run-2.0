@@ -109,7 +109,8 @@ const selection = {
   slotBots: [null, null, null, null], // V12: null=Mensch, Zahl=CPU-Stufe pro Slot
   zoom: 1.25, // V12: Kamera-Zoom 1.0..1.6 (reinzoomen statt skalieren)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
-  touchVisibility: 'auto', coinCount: 12, enemyCount: 6, mapPreviewMode: 'hold'
+  touchVisibility: 'auto', coinCount: 12, enemyCount: 6, mapPreviewMode: 'hold',
+  faceToFace: false // V12.1: 2P Touch gegenüber (obere Hälfte 180°)
 };
 // Nur bekannte Items + bekannte Regeln übernehmen (kaputtes/fremdes
 // localStorage oder Online-Nachrichten dürfen nichts Fremdes einschleusen).
@@ -173,6 +174,7 @@ try {
     }
     for (const k of ['coinCount','enemyCount']) if(Number.isFinite(saved[k])) selection[k]=Math.max(0,Math.min(50,Math.round(saved[k])));
     if(['hold','toggle'].includes(saved.mapPreviewMode)) selection.mapPreviewMode=saved.mapPreviewMode;
+    if (typeof saved.faceToFace === 'boolean') selection.faceToFace = saved.faceToFace;
     if (Number.isFinite(saved.zoom)) {
       selection.zoom = Math.max(1, Math.min(1.6, saved.zoom));
     }
@@ -380,6 +382,7 @@ function matchOptions(mode, extra = {}) {
     customMoves: selection.customMoves,
     botLevel: clampBotLevel(selection.botLevel),
     itemRules: { ...selection.itemRules }, coinCount: selection.coinCount, enemyCount: selection.enemyCount, mapPreviewMode: selection.mapPreviewMode,
+    faceToFace: mode === 'local' && n === 2 && !!selection.faceToFace,
     viewW: vp.w * 720 / vp.h, viewH: 720,
     ...extra
   };
@@ -888,7 +891,7 @@ function showScreen(name, focusIndex = 0) {
 function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
-    case 'mode': return [$('flowCpu'), $('flowLocal'), $('flow3p'), $('flow4p'), $('modeBack')];
+    case 'mode': return [$('flowCpu'), $('flowLocal'), $('flowFace'), $('flow3p'), $('flow4p'), $('modeBack')];
     case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
     case 'lobby': return [...lobbyFocusEls(), $('lobbyBack')];
     case 'character':
@@ -1249,7 +1252,9 @@ function refreshCharacter() {
       'Online bleibt 2 Spieler, lokal geht bis 4.';
   } else if (picking === 0) {
     $('charTitle').textContent = 'Spieler 1, wähle deinen Helden!';
-    $('charHint').textContent = 'Danach wählt Spieler 2. Oben: Map, Steuerung und Items anpassen.';
+    $('charHint').textContent = selection.faceToFace
+      ? '2P Touch gegenüber: Danach wählt Spieler 2 – im Spiel sitzt ihr euch gegenüber, obere Hälfte gedreht.'
+      : 'Danach wählt Spieler 2. Oben: Map, Steuerung und Items anpassen.';
   } else {
     $('charTitle').textContent = 'Spieler 2, du bist dran!';
     $('charHint').textContent =
@@ -2280,6 +2285,8 @@ function startOnlineMatch(msg) {
   paused = false; flow = false;
   document.body.classList.add('playing');
   showScreen(null);
+  controls.setFaceToFace?.(false);
+  document.body.classList.remove('face-to-face');
   controls.setLocalMode(false);
   controls.releaseAllInputs?.('start');
   controls.resetEdges?.();
@@ -2413,6 +2420,8 @@ function goMainMenu() {
   if (onlineState.started || onlineState.connected) closeOnline();
   versus = 'local';
   picking = 0;
+  controls.setFaceToFace?.(false);
+  document.body.classList.remove('face-to-face');
   document.body.classList.remove('playing');
   $('pauseButton').textContent = '⏸ Pause';
   showScreen('main');
@@ -2443,7 +2452,11 @@ function startMatch(mode) {
   resetDifficulty();
   document.body.classList.add('playing');
   showScreen(null);
-  controls.setLocalMode(mode === 'local');
+  const face = mode === 'local' && selection.faceToFace &&
+    playerCountOf() === 2;
+  controls.setFaceToFace?.(face);
+  controls.setLocalMode(mode === 'local' && !face);
+  document.body.classList.toggle('face-to-face', face);
   renderer.setZoom?.(selection.zoom);
   if (match.options) match.options.localPlayerIndex = 0;
   controls.releaseAllInputs?.('start');
@@ -3454,16 +3467,22 @@ $('helpButton').addEventListener('click', () => {
 });
 $('flowCpu').addEventListener('click', () => {
   if (screen !== 'mode') return;
-  selection.mode = 'cpu'; selection.playerCount = 2; saveSelection(); showScreen('map');
+  selection.mode = 'cpu'; selection.playerCount = 2; selection.faceToFace = false; saveSelection(); showScreen('map');
 });
 $('flowLocal').addEventListener('click', () => {
   if (screen !== 'mode') return;
-  selection.mode = 'local'; selection.playerCount = 2; saveSelection(); showScreen('map');
+  selection.mode = 'local'; selection.playerCount = 2; selection.faceToFace = false; saveSelection(); showScreen('map');
+});
+$('flowFace').addEventListener('click', () => {
+  if (screen !== 'mode') return;
+  selection.mode = 'local'; selection.playerCount = 2;
+  selection.faceToFace = true; selection.slotBots[1] = null;
+  saveSelection(); showScreen('map');
 });
 for (const [id, n] of [['flow3p', 3], ['flow4p', 4]]) {
   $(id).addEventListener('click', () => {
     if (screen !== 'mode') return;
-    selection.mode = 'local'; selection.playerCount = n;
+    selection.mode = 'local'; selection.playerCount = n; selection.faceToFace = false;
     // CPU-Auffüllung als Standard für P3/P4, per Slot-Chip änderbar.
     for (let i = 2; i < n; i++) {
       if (selection.slotBots[i] == null) selection.slotBots[i] = clampBotLevel(selection.botLevel);

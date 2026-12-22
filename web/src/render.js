@@ -115,6 +115,17 @@ export const SHARED_LOOK_MARGIN_PX = 32;
 export const FALLBACK_PLAYER_COLORS = ['#3ec6ff', '#ff6b7a', '#ffd83d', '#b388ff'];
 export const FALLBACK_PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
 
+// V12.1 face-to-face layout (pure, unit-tested): horizontal split,
+// P2 top half rotated 180°, P1 bottom half normal.
+export function faceToFaceLayout(vw, vh) {
+  const half = Math.floor(vh / 2);
+  return {
+    p2: { x: 0, y: 0, w: vw, h: half, rotation: Math.PI },
+    p1: { x: 0, y: half, w: vw, h: vh - half, rotation: 0 },
+    dividerY: half,
+    baseScale: Math.max(vw / 1280, half / 720) * 0.72
+  };
+}
 export function clampZoom(z, fallback = ZOOM_DEFAULT) {
   const v = Number(z);
   return Number.isFinite(v) ? clampR(v, ZOOM_MIN, ZOOM_MAX) : fallback;
@@ -4148,6 +4159,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     lastDrawAt = now;
     c.clearRect(0, 0, VW, VH);
     const n = match.players.length;
+    const face = n === 2 && match.options &&
+      match.options.mode === 'local' && !!match.options.faceToFace;
     if (n >= 3) {
       // V11 3-4P: shared camera, dynamic zoom-out (see computeCamera).
       // Look: only the first living player's (P1), moderate and
@@ -4156,6 +4169,27 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const cam = cameraFor(match, 'shared', match.players, VW, VH, VH / 720, true,
         lookFor(match, lookIdx >= 0 ? lookIdx : 0), dt);
       drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, true);
+    } else if (face) {
+      // V12.1 face-to-face: P1 bottom normal, P2 top rotated 180°.
+      const lay = faceToFaceLayout(VW, VH);
+      const focusOf = i => match.nukes?.find(nk => nk.owner === i)
+        ? { ...match.players[i], x: match.nukes.find(nk => nk.owner === i).x - 24,
+            y: match.nukes.find(nk => nk.owner === i).y - 36 }
+        : match.players[i];
+      const cam1 = cameraFor(match, 'face1', [focusOf(0)],
+        lay.p1.w, lay.p1.h, lay.baseScale, false, lookFor(match, 0), dt);
+      drawViewport(c, match, theme, mood, strips, cam1,
+        lay.p1.x, lay.p1.y, lay.p1.w, lay.p1.h, false);
+      const cam2 = cameraFor(match, 'face2', [focusOf(1)],
+        lay.p2.w, lay.p2.h, lay.baseScale, false, lookFor(match, 1), dt);
+      c.save();
+      c.translate(VW / 2, lay.p2.h / 2); c.rotate(Math.PI);
+      c.translate(-VW / 2, -lay.p2.h / 2);
+      drawViewport(c, match, theme, mood, strips, cam2,
+        lay.p2.x, lay.p2.y, lay.p2.w, lay.p2.h, false);
+      c.restore();
+      c.fillStyle = 'rgba(255,255,255,.85)';
+      c.fillRect(0, lay.dividerY - 2, VW, 4);
     } else if (n === 2 && match.options && match.options.mode === 'local') {
       // 2P local split-screen, each camera centre-locked on its player.
       const baseScale = (VH / 720) * 0.72;
@@ -4176,10 +4210,16 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         VW, VH, VH / 720, false, lookFor(match, focus), dt);
       drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
     }
-    drawMinimap(c, match, theme);
+    if (face) {
+      drawFaceHud(c, match, theme, 0, false);
+      drawFaceHud(c, match, theme, 1, true);
+    } else {
+      drawMinimap(c, match, theme);
+    }
     // V12 per-player Map Preview: transparent, own colour, symbols only.
-    match.players.forEach((pl,i)=>{
+    const drawMapPreviews = onlyIndex => match.players.forEach((pl,i)=>{
       if(!pl.mapPreview)return;
+      if (onlyIndex != null && i !== onlyIndex) return;
       const col=['#3ec6ff','#ff6b7a','#ffd83d','#b388ff'][i];
       const w=Math.min(VW*0.72,760),h=Math.min(VH*0.58,360),x=(VW-w)/2,y=(VH-h)/2-30;
       c.save();c.globalAlpha=0.92;c.fillStyle='rgba(8,14,28,.62)';c.fillRect(x,y,w,h);
@@ -4199,7 +4239,68 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillStyle=col;c.font='900 17px system-ui';c.textAlign='left';c.fillText(`MAP PREVIEW P${i+1}`,x+14,y+24);
       c.restore();
     });
-    drawOverlays(c, match);
+    if (face) {
+      // Preview + overlays per half in each player's orientation.
+      const fullH = VH;
+      VH = fullH - Math.floor(fullH / 2);
+      c.save(); c.translate(0, Math.floor(fullH / 2));
+      drawMapPreviews(0); drawOverlays(c, match); c.restore();
+      VH = Math.floor(fullH / 2);
+      c.save();
+      c.translate(VW / 2, VH / 2); c.rotate(Math.PI); c.translate(-VW / 2, -VH / 2);
+      drawMapPreviews(1); drawOverlays(c, match); c.restore();
+      VH = fullH;
+    } else {
+      drawMapPreviews(null);
+      drawOverlays(c, match);
+    }
+  }
+
+  // V12.1 per-half HUD/minimap strip in the player's own orientation
+  // (P2 strip drawn rotated 180° at the physical top edge).
+  function drawFaceHud(c, match, theme, i, rotated) {
+    const half = Math.floor(VH / 2);
+    const stripH = Math.max(34, Math.min(54, half * 0.22));
+    c.save();
+    if (rotated) {
+      c.translate(VW / 2, half / 2); c.rotate(Math.PI);
+      c.translate(-VW / 2, -half / 2);
+    } else {
+      c.translate(0, half);
+    }
+    const y = (rotated ? half : VH - half) - stripH;
+    c.fillStyle = 'rgba(10,16,30,.88)';
+    c.fillRect(0, y, VW, stripH);
+    const pl = match.players[i];
+    const col = playerColor(i, match);
+    c.fillStyle = col;
+    c.font = '900 15px system-ui, sans-serif';
+    c.textAlign = 'left';
+    const starsToWin = (match.options && match.options.starsToWin) || 5;
+    const lives = pl.lives === Infinity ? '∞' : String(Math.max(0, pl.lives || 0));
+    c.fillText(`${playerLabel(i, match)} ${charLabel(pl.character)} ` +
+      `★ ${playerScore(pl)}/${starsToWin} ♥ ${lives}`, 12, y + stripH / 2 + 5);
+    // Compact minimap: course-width line with star + player dots.
+    const mapX = Math.min(240, VW * 0.34), mapW = VW - mapX - 14;
+    const toX = wx => mapX + (wx / (match.course.width || 1)) * mapW;
+    c.strokeStyle = 'rgba(255,255,255,.35)';
+    c.lineWidth = 2;
+    c.beginPath(); c.moveTo(mapX, y + stripH / 2);
+    c.lineTo(mapX + mapW, y + stripH / 2); c.stroke();
+    if (match.star && match.star.active) {
+      drawGlow(c, toX(match.star.x), y + stripH / 2, 20, '#45d2ff', 0.8);
+      c.fillStyle = '#45d2ff';
+      c.beginPath(); c.arc(toX(match.star.x), y + stripH / 2, 5, 0, TAU); c.fill();
+    }
+    match.players.forEach((o, j) => {
+      if (!isPlayerAlive(o)) return;
+      c.fillStyle = playerColor(j, match);
+      c.beginPath();
+      c.arc(toX(center(o).x), y + stripH / 2, j === i ? 7 : 5.5, 0, TAU);
+      c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke();
+    });
+    c.restore();
   }
 
   return {

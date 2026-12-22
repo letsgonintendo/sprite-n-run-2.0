@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V12 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V12.1 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V12</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V12.1</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -48,7 +48,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V12</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V12.1</span></h1>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
         </section>
 
@@ -101,6 +101,11 @@
               <span class="fly-symbol cat-symbol sym-2p" aria-hidden="true">👥</span>
               <span class="fly-label cat-label">2 Spieler lokal</span>
               <span class="fly-sub cat-sub">Beide an einem Gerät</span>
+            </button>
+            <button class="fly-item cat-bar mode-bar cat-face" id="flowFace" type="button" data-cat="face">
+              <span class="fly-symbol cat-symbol sym-face" aria-hidden="true">🙃</span>
+              <span class="fly-label cat-label">2P Touch gegenüber</span>
+              <span class="fly-sub cat-sub">Beide Touch: obere Hälfte gedreht, gegenübersitzen</span>
             </button>
             <button class="fly-item cat-bar mode-bar cat-3p" id="flow3p" type="button" data-cat="3p">
               <span class="fly-symbol cat-symbol sym-3p" aria-hidden="true">👨‍👩‍👦</span>
@@ -265,6 +270,9 @@
               <strong>Y</strong> (links, grün) Aktion (Waffe feuern/werfen).
               Dazu <strong>PUSH</strong> (Schubsen/Schild, links vom Diamanten), ITEM- und Pause-Button.
               Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste (inkl. Schubsen).
+              Oder wähle <strong>„2P Touch gegenüber“</strong>: Der Bildschirm teilt sich
+              waagerecht, die obere Hälfte ist um 180° gedreht – ihr sitzt euch gegenüber
+              und jeder spielt seine Hälfte mit eigener Touch-Steuerung in eigener Blickrichtung.
               Alles lässt sich unter „Steuerung“ frei verschieben und neu belegen.
               Spielst du mit Controller, blendet sich die Touch-Steuerung automatisch aus –
               ein Fingertipp bringt sie zurück (Einstellungen: Touch-Steuerung Auto / Immer an / Immer aus).</p>
