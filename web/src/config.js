@@ -15,6 +15,14 @@ export const PLAYER_NAMES = ['Sprite Bro Eins', 'Spuraito Bruo Zuwai'];
 export const COLLECTIBLE_LABELS = ['Sprite', 'Spuraito'];
 export const COLLECTIBLE_NAME = 'Sprites';
 
+// Playable characters (V6 character select). `label` is the collectible
+// counter label that belongs to the character: astronaut -> Sprite,
+// ninja -> Spuraito. match.options.characters holds one id per player.
+export const CHARACTERS = [
+  { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
+  { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' }
+];
+
 // ?-block mini display: cycles through all items; the item shown in the
 // moment the block is hit from below is the one that comes out.
 export const ROULETTE_ITEMS = ['mushroom', 'coin', 'fire', 'mini', 'shell', 'starman', 'mega'];
@@ -79,6 +87,7 @@ export const DEFAULT_OPTIONS = {
   lives: 5,             // 3 | 5 | Infinity
   starRespawnDelay: 10, // seconds until the next Sprite appears
   customMoves: false,   // long jump + sneak backflip (Leon's additions)
+  characters: ['astronaut', 'ninja'], // character id per player (CHARACTERS)
   rouletteRate: 7       // ?-block display items per second (timeable)
 };
 

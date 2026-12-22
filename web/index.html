@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Battle">
-  <title>Star Battle V5 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Star Battle V6 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -16,14 +16,14 @@
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
   <div class="frame" id="frame">
     <header class="hud" aria-label="Spielstand">
-      <div class="player-score p1">
+      <div class="player-score p1" id="playerScore1">
         <span class="dot"></span>
-        <span class="pname">Sprite Bro Eins</span>
+        <span class="pname" id="player1Name">Sprite Bro Eins</span>
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>STAR BATTLE</strong><span id="roundLabel">Runde 1</span></div>
-      <div class="player-score p2">
+      <div class="title"><strong>STAR BATTLE <span class="hud-version">V6</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
         <span class="pname" id="player2Name">Spuraito Bruo Zuwai</span>
@@ -36,71 +36,160 @@
       <div class="touch-layer" id="touchLayer" aria-label="Touch-Steuerung"></div>
       <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
 
+      <!-- Menü-System (V6): Titel -> Hauptmenü -> Untermenüs / Match-Setup -->
       <div class="overlay" id="overlay">
-        <div class="card">
-          <h1>Star Battle <span class="version">V5</span></h1>
+
+        <!-- 1) Titelbildschirm -->
+        <section class="screen screen-title" id="screenTitle" aria-label="Titelbildschirm">
+          <div class="title-heroes">
+            <canvas id="titleHero1" width="180" height="216" aria-hidden="true"></canvas>
+            <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
+            <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
+          </div>
+          <h1 class="logo"><span class="logo-star">STAR</span> <span class="logo-battle">BATTLE</span> <span class="logo-version">V6</span></h1>
           <p class="versus"><strong class="p1-text">Sprite Bro Eins</strong> (Astronaut)
             gegen <strong class="p2-text">Spuraito Bruo Zuwai</strong> (Ninja)</p>
-          <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
-            Klaue sie deinem Gegner per Stomp (−1) und Ground Pound (−3).
-            Die <strong>?-Blöcke</strong> sind Mini-Anzeigen: Das Item, das beim Dagegenspringen
-            gerade angezeigt wird, kommt heraus – timing ist alles!</p>
-          <div class="options">
-            <label>Kurs
-              <select id="optCourse">
-                <option value="grassland">Grasland</option>
-                <option value="underground">Untergrund</option>
-                <option value="ice">Eiswelt</option>
-                <option value="pipes">Röhrenland</option>
-                <option value="castle">Burg</option>
-                <option value="random">Zufällig</option>
-              </select>
-            </label>
-            <label>Sprites
-              <select id="optStars">
-                <option value="3">3</option>
-                <option value="5" selected>5</option>
-                <option value="10">10</option>
-              </select>
-            </label>
-            <label>Rundensiege
-              <select id="optRounds">
-                <option value="1">1</option>
-                <option value="2" selected>2</option>
-                <option value="3">3</option>
-              </select>
-            </label>
-            <label>Leben
-              <select id="optLives">
-                <option value="3">3</option>
-                <option value="5" selected>5</option>
-                <option value="Infinity">∞</option>
-              </select>
-            </label>
-            <label>?-Anzeige Tempo
-              <select id="optRoulette">
-                <option value="4.5">Ruhig</option>
-                <option value="7" selected>Normal</option>
-                <option value="10">Schnell</option>
-              </select>
-            </label>
-            <label class="check">
-              <input type="checkbox" id="optCustom">
-              Custom Moves (Long Jump + Backflip)
-            </label>
+          <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
+          <p class="hint">Sammle die Sprites – die weiß-blauen Flammen mit Sonnenbrille –
+            und klaue sie deinem Gegner per Stomp und Ground Pound!</p>
+        </section>
+
+        <!-- 2) Hauptmenü -->
+        <section class="screen hidden" id="screenMain" aria-label="Hauptmenü">
+          <div class="menu-head">
+            <canvas id="menuHero1" width="60" height="72" aria-hidden="true"></canvas>
+            <div>
+              <h2>Hauptmenü</h2>
+              <p class="menu-summary" id="menuSummary"></p>
+            </div>
+            <canvas id="menuHero2" width="60" height="72" aria-hidden="true"></canvas>
           </div>
-          <div class="mode-buttons">
-            <button id="startCpu" type="button">▶ Gegen CPU</button>
-            <button id="startLocal" type="button">▶▶ 2 Spieler lokal</button>
+          <nav class="menu-list" aria-label="Hauptmenü">
+            <button class="menu-item primary" id="startCpu" type="button">▶ Spielen (CPU)<span class="menu-sub">Schnellstart mit letzter Auswahl</span></button>
+            <button class="menu-item primary alt" id="startLocal" type="button">▶▶ 2 Spieler lokal<span class="menu-sub">Schnellstart mit letzter Auswahl</span></button>
+            <button class="menu-item" id="setupButton" type="button">★ Match einrichten<span class="menu-sub">Modus → Charakter → Map → Start</span></button>
+            <button class="menu-item" id="characterButton" type="button">👤 Charakter wählen</button>
+            <button class="menu-item" id="mapButton" type="button">🗺 Map wählen</button>
+            <button class="menu-item" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Layout + Mapping Editor</span></button>
+            <button class="menu-item" id="settingsButton" type="button">⚙ Einstellungen</button>
+            <button class="menu-item" id="helpButton" type="button">? Hilfe</button>
+            <button class="menu-item back" id="titleButton" type="button">← Titelbildschirm</button>
+          </nav>
+          <p class="hint">Pfeile / WASD / D-Pad: Auswahl · Enter / A: OK · Esc / B: zurück · Touch: tippen</p>
+        </section>
+
+        <!-- 3) Modus (Match-Setup Schritt 1) -->
+        <section class="screen hidden" id="screenMode" aria-label="Modus wählen">
+          <h2>Modus wählen</h2>
+          <p class="menu-summary">Schritt 1 von 3: Wer spielt mit?</p>
+          <nav class="menu-list" aria-label="Modus">
+            <button class="menu-item primary" id="flowCpu" type="button">▶ Gegen CPU<span class="menu-sub">Du gegen den Computer</span></button>
+            <button class="menu-item primary alt" id="flowLocal" type="button">▶▶ 2 Spieler lokal<span class="menu-sub">Beide an einem Gerät</span></button>
+            <button class="menu-item back" id="modeBack" type="button">← Zurück</button>
+          </nav>
+        </section>
+
+        <!-- 4) Charakterwahl (Setup Schritt 2 / eigenständig) -->
+        <section class="screen screen-wide hidden" id="screenCharacter" aria-label="Charakter wählen">
+          <h2 id="charTitle">Charakter wählen</h2>
+          <p class="menu-summary" id="charHint"></p>
+          <div class="char-cards" id="charCards"></div>
+          <nav class="menu-list menu-list-row" aria-label="Charakterwahl">
+            <button class="menu-item" id="charModeToggle" type="button">Modus: Gegen CPU</button>
+            <button class="menu-item back" id="charBack" type="button">← Zurück</button>
+          </nav>
+        </section>
+
+        <!-- 5) Map-Wahl (Setup Schritt 3 / eigenständig) -->
+        <section class="screen screen-wide hidden" id="screenMap" aria-label="Map wählen">
+          <h2>Map wählen</h2>
+          <p class="menu-summary" id="mapHint"></p>
+          <div class="map-grid" id="mapGrid"></div>
+          <nav class="menu-list menu-list-row" aria-label="Map-Wahl">
+            <button class="menu-item primary hidden" id="mapStart" type="button">▶ Match starten</button>
+            <button class="menu-item back" id="mapBack" type="button">← Zurück</button>
+          </nav>
+        </section>
+
+        <!-- 6) Einstellungen -->
+        <section class="screen hidden" id="screenSettings" aria-label="Einstellungen">
+          <h2>Einstellungen</h2>
+          <p class="menu-summary">Tippen oder ◀ ▶ zum Ändern – wird sofort gespeichert.</p>
+          <div class="menu-list" id="settingsList"></div>
+          <nav class="menu-list" aria-label="Einstellungen">
+            <button class="menu-item back" id="settingsBack" type="button">← Zurück</button>
+          </nav>
+        </section>
+
+        <!-- 7) Hilfe -->
+        <section class="screen screen-wide hidden" id="screenHelp" aria-label="Hilfe">
+          <h2>Hilfe</h2>
+          <div class="help-body">
+            <h3>🎯 Ziel</h3>
+            <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
+              Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
+              gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
+              anderen Stelle – schau auf die Minimap oben!</p>
+            <h3>👟 Sprites stehlen</h3>
+            <p>Spring deinem Gegner auf den Kopf (<strong>Stomp</strong>): Er verliert 1 Sprite.
+              Mit einem <strong>Ground Pound</strong> (in der Luft: Pad nach unten / S bzw. ↓)
+              verliert er sogar 3. Verlorene Sprites fliegen heraus – schnapp sie dir, bevor
+              er sie wieder einsammelt! Münzen geben Extra-Leben-Boni und Punkte für die Anzeige.</p>
+            <h3>❓ ?-Blöcke: Timing ist alles</h3>
+            <p>Die ?-Blöcke sind Mini-Anzeigen: Sie zeigen nacheinander alle Items.
+              Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du von unten
+              dagegenspringst, kommt heraus. Warte also auf dein Wunsch-Item und spring dann!
+              Items: Pilz (größer), Münze, Feuerblume (Feuerbälle), Mini-Pilz (klein &amp; flink),
+              Blauer Panzer, Sprite-Power (unverwundbar), Mega-Pilz (riesig &amp; stark).
+              Mit <strong>X</strong> benutzt du ein Item aus deiner Reserve.</p>
+            <h3>📱 Touch-Steuerung</h3>
+            <p>Links das <strong>schwebende Pad</strong>: Es erscheint da, wo dein Daumen landet,
+              und folgt ihm. Schieben = laufen, weit schieben = rennen, nach unten = ducken / Ground Pound.
+              Rechts der <strong>Nintendo-Diamant</strong>: <strong>A</strong> (rechts, rot) springen ·
+              <strong>B</strong> (unten, gelb) rennen · <strong>X</strong> (oben, blau) Item ·
+              <strong>Y</strong> (links, grün) Aktion (Feuerball / Panzer werfen).
+              Dazu ITEM- und Pause-Button. Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste.
+              Alles lässt sich unter „Steuerung“ frei verschieben und neu belegen.</p>
+            <h3>⌨ Tastatur</h3>
+            <p>Spieler 1: <strong>A/D</strong> laufen · <strong>W</strong> springen · <strong>S</strong> ducken ·
+              <strong>Shift links</strong> rennen · <strong>F</strong> Aktion · <strong>G</strong> Item.
+              Spieler 2: <strong>Pfeile</strong> laufen/springen/ducken · <strong>Shift rechts</strong> rennen ·
+              <strong>L</strong> Aktion · <strong>K</strong> Item.
+              <strong>P / Esc</strong> Pause · <strong>R</strong> Neustart.
+              Im Menü: Pfeile/WASD + Enter, Esc/B zurück.</p>
+            <h3>🎮 Gamepad</h3>
+            <p>D-Pad oder Stick zum Laufen (Stick weit = rennen), <strong>A</strong> springen,
+              <strong>B</strong> rennen, <strong>X</strong> Item, <strong>Y</strong> Aktion,
+              <strong>Plus</strong> Pause. Im Menü: D-Pad/Stick + A bestätigen, B zurück.
+              Ein zweites Gamepad steuert im 2-Spieler-Modus Spieler 2.
+              Die Belegung kannst du im Steuerungs-Editor ändern.</p>
+            <h3>🏃 Bewegungen</h3>
+            <p>Doppelsprung und Dreifachsprung (im Lauf dreimal hintereinander springen),
+              Wandsprung (an der Wand abspringen), Stampf-Sprung vom Gegnerkopf.
+              Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
+              (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>
+            <h3>📲 iPhone-Tipp</h3>
+            <p>Echtes Vollbild und Drehen per Knopf kann Safari auf dem iPhone nicht.
+              Über Teilen → „Zum Home-Bildschirm“ startet Star Battle wie eine App
+              ohne Browserleisten, direkt im Querformat.</p>
           </div>
-          <div class="menu-tools">
-            <button id="controlsButton" type="button">🎮 Steuerung anpassen</button>
-            <button id="fullscreenButton2" type="button">⛶ Vollbild</button>
-            <button id="rotateButton2" type="button">⟳ Bildschirm drehen</button>
-          </div>
-          <p class="hint">Touch-Pad links (folgt deinem Daumen) · Nintendo-Layout rechts:
-            A springen · B rennen · X Item · Y Aktion · Controller wird unterstützt</p>
-        </div>
+          <nav class="menu-list menu-list-row" aria-label="Hilfe">
+            <button class="menu-item back" id="helpBack" type="button">← Zurück</button>
+          </nav>
+        </section>
+
+        <!-- 8) Pause -->
+        <section class="screen hidden" id="screenPause" aria-label="Pause">
+          <h2>⏸ Pause</h2>
+          <p class="menu-summary" id="pauseSummary"></p>
+          <nav class="menu-list" aria-label="Pause">
+            <button class="menu-item primary" id="pauseResume" type="button">▶ Weiter</button>
+            <button class="menu-item" id="pauseRestart" type="button">↻ Neustart</button>
+            <button class="menu-item" id="pauseControls" type="button">🎮 Steuerung<span class="menu-sub">Layout + Mapping Editor</span></button>
+            <button class="menu-item back" id="pauseMainMenu" type="button">☰ Hauptmenü</button>
+          </nav>
+          <p class="hint">Esc / B: weiter spielen</p>
+        </section>
       </div>
 
       <div class="editor hidden" id="editorPanel" aria-label="Steuerung anpassen"></div>

@@ -314,6 +314,19 @@ export function createControls({ stage, layer, onPause }) {
     p2Cluster.classList.toggle('hidden', !local);
   }
 
+  // Forget edge-trigger state (menu -> game transitions): a gamepad button
+  // still held from confirming a menu item must not fire jump/item/pause
+  // in the first gameplay frame.
+  function resetEdges() {
+    padPrev.forEach(set => set.clear());
+    prevHeldActions.forEach(set => set.clear());
+    // Re-seed with currently held pad buttons so only fresh presses count.
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    pads.slice(0, 2).forEach((pad, index) => {
+      pad.buttons.forEach((btn, i) => { if (btn.pressed) padPrev[index].add(i); });
+    });
+  }
+
   // --- Editor ---------------------------------------------------------------
   function openEditor(panel, onClose) {
     panel.classList.remove('hidden');
@@ -523,7 +536,7 @@ export function createControls({ stage, layer, onPause }) {
 
   applyLayout();
   window.addEventListener('resize', applyLayout);
-  return { settings, readInputs, applyLayout, setLocalMode, openEditor };
+  return { settings, readInputs, applyLayout, setLocalMode, openEditor, resetEdges };
 }
 
 // --- Fullscreen & orientation (honest about iOS limits) --------------------

@@ -1,6 +1,6 @@
 {
   "name": "star-battle",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Star Battle \u2013 Jump-'n'-Run Battle PvP (Web + native via Capacitor)",
@@ -11,7 +11,7 @@
     "cap:android": "npm run cap:sync && cap open android",
     "cap:ios": "npm run cap:sync && cap open ios",
     "serve": "npx --yes serve . -l 8080",
-    "test": "node tests/run.mjs && node tests/dom-smoke.mjs"
+    "test": "node tests/run.mjs && node tests/movement-stress.mjs && node tests/dom-smoke.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

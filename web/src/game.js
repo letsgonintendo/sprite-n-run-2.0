@@ -1,7 +1,7 @@
 // Core simulation: DOM-free, deterministic fixed-step friendly.
 // Rendering, input devices and audio live outside this module; the core
 // emits events (sound cues / floaters) that the shell consumes.
-import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES } from './config.js';
+import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS } from './config.js';
 import { COURSES, getCourse } from './courses.js';
 
 export const blankInput = () => ({
@@ -15,6 +15,10 @@ export const center = p => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
 
 export function createMatch(options = {}) {
   const opts = { ...DEFAULT_OPTIONS, ...options };
+  // Character select: one valid character id per player, always.
+  const validChars = CHARACTERS.map(c => c.id);
+  opts.characters = [0, 1].map(i =>
+    validChars.includes(opts.characters?.[i]) ? opts.characters[i] : DEFAULT_OPTIONS.characters[i]);
   const match = {
     options: opts,
     state: 'countdown', // countdown | playing | roundEnd | matchEnd
@@ -56,6 +60,14 @@ function hazardAt(course, x) {
   const wx = ((x % course.width) + course.width) % course.width;
   return course.terrain.some(seg => seg.pit && seg.lava && wx >= seg.x1 && wx < seg.x2);
 }
+// Surface heights inside pits: lava sits just below ground row 13, water a
+// little above the lava line so swimmers/floaters rest near ground level.
+export const LAVA_Y = 656;
+export const WATER_Y = 648;
+function pitSegmentAt(course, x) {
+  const wx = ((x % course.width) + course.width) % course.width;
+  return course.terrain.find(seg => seg.pit && wx >= seg.x1 && wx < seg.x2) || null;
+}
 const wrapX = (match, x) => ((x % match.course.width) + match.course.width) % match.course.width;
 function wrappedDx(match, a, b) {
   let dx = a - b;
@@ -73,7 +85,11 @@ function makePlayer(match, index) {
     perfectWindow: 0, chainBoost: 0,
     facing: index === 0 ? 1 : -1, grounded: true, crouching: false, skidding: false,
     score: 0, coins: 0, lives: match.options.lives,
-    form: 'small', big: false, fire: false, formTimer: 0, shellDashTimer: 0,
+    character: match.options.characters[index],
+    // V6 item model: size and ability are independent layers. `form` is a
+    // derived field kept in sync for the renderer (see syncForm).
+    size: 'small', ability: null, prevSize: null,
+    form: 'small', big: false, fire: false, formTimer: 0, shellDashTimer: 0, inWater: false,
     storedItem: null, invincibleTimer: 0, invulnTimer: 0, stun: 0,
     coyote: 0, jumpBuffer: 0, chainTimer: 0, chainStage: 0, currentJumpStage: 0,
     sneakTime: 0, prevSneak: false, prevJump: false,
@@ -88,12 +104,45 @@ function makePlayer(match, index) {
   };
 }
 
+const ENEMY_SPEED = { walker: 62, turtle: 62, spiky: 55, flyer: 88, ghost: 98, plant: 0, lavaBubble: 0 };
 function makeEnemies(course) {
-  return course.enemies.map(d => ({
-    type: d.type, x: d.x, y: terrainHeightAt(course, d.x + 20) - 42, w: 42, h: 42,
-    vx: -62, vy: 0, dir: -1, state: 'walk', animTime: Math.random() * 6,
-    respawnTimer: 0, shellTimer: 0, grounded: true, spawnX: d.x
-  }));
+  return course.enemies.map((d, i) => {
+    const e = {
+      type: d.type, x: d.x, y: 0, w: 42, h: 42,
+      vx: 0, vy: 0, dir: -1, state: 'walk', animTime: Math.random() * 6,
+      respawnTimer: 0, shellTimer: 0, grounded: true,
+      spawnX: d.x, spawnY: 0, phase: (i * 0.37) % 1,
+      frozen: false, exposed: 1, waitTimer: 0.6 + ((i * 0.37) % 1) * 1.4
+    };
+    if (d.type === 'plant') {
+      // cy = tile row of the pipe top; the plant is centered on the
+      // 2-tile pipe and starts hidden inside it.
+      e.spawnX = d.x + 24;
+      e.spawnY = (d.cy ?? 11) * 48 - e.h;
+      e.exposed = 0;
+    } else if (d.type === 'flyer' || d.type === 'ghost') {
+      e.spawnY = (d.cy ?? 7) * 48 + 3; // cy = flight row
+      e.grounded = false;
+    } else if (d.type === 'lavaBubble') {
+      e.spawnY = LAVA_Y - e.h + 10; // submerged in the lava pit
+      e.grounded = false;
+    } else {
+      const gy = terrainHeightAt(course, d.x + 20);
+      e.spawnY = (gy === Infinity ? 624 : gy) - e.h;
+    }
+    e.x = e.spawnX;
+    e.y = d.type === 'plant' ? e.spawnY + e.h : e.spawnY;
+    e.vx = e.dir * (ENEMY_SPEED[d.type] || 0);
+    return e;
+  });
+}
+function resetEnemy(e) {
+  e.x = e.spawnX; e.y = e.type === 'plant' ? e.spawnY + e.h : e.spawnY;
+  e.vx = -1 * (ENEMY_SPEED[e.type] || 0); e.vy = 0; e.dir = -1;
+  e.state = 'walk'; e.shellTimer = 0; e.frozen = false;
+  e.exposed = e.type === 'plant' ? 0 : 1;
+  e.grounded = !['flyer', 'ghost', 'lavaBubble'].includes(e.type);
+  e.waitTimer = 0.8;
 }
 
 export function startRound(match, first = false) {
@@ -175,30 +224,75 @@ function spawnStar(match, first = false) {
   emit(match, 'starSpawn', point.x, point.y);
 }
 
-function setForm(match, p, form) {
+// Derived form for renderer/compatibility. Priority:
+// mega > mini > ability (fire/shell) > big > small.
+function derivedForm(p) {
+  if (p.size === 'mega') return 'mega';
+  if (p.size === 'mini') return 'mini';
+  if (p.ability) return p.ability;
+  if (p.size === 'big') return 'big';
+  return 'small';
+}
+function syncForm(match, p, fx = false) {
+  const form = derivedForm(p);
   const size = FORM_SIZE[form] || FORM_SIZE.small;
   if (!p.crouching) p.y += p.h - size.h;
   p.w = size.w; p.h = size.h; p.form = form;
-  p.big = ['big', 'fire', 'mega', 'shell'].includes(form);
-  p.fire = form === 'fire';
-  p.formTimer = form === 'mega' ? 10 : 0;
-  burst(match, center(p).x, center(p).y, '#ffffff', 20, 240);
+  p.big = p.size === 'big' || p.size === 'mega';
+  p.fire = p.ability === 'fire';
+  if (fx) burst(match, center(p).x, center(p).y, '#ffffff', 20, 240);
 }
 
+// Item rules (V6): size and ability are separate layers, growing never
+// overwrites the ability.
+//   mushroom: size mini->small, small->big; ability unchanged
+//   fire:     ability='fire', size at least big (mini grows to big)
+//   shell:    ability='shell', size at least big
+//   mini:     size='mini', ability kept (consistency: shrinking does not
+//             erase the ability either; form shows 'mini' first)
+//   mega:     size='mega' for 10s, then back to the previous size;
+//             ability kept. Picking up items while mega upgrades the
+//             size you return to.
 function applyItem(match, p, type) {
   const c = center(p);
-  if (type === 'mushroom') { setForm(match, p, 'big'); emit(match, 'powerup', c.x, p.y - 30, 'PILZ!', '#ff8a80'); }
-  else if (type === 'fire') { setForm(match, p, 'fire'); emit(match, 'powerup', c.x, p.y - 30, 'FEUERBLUME!', '#ffb74d'); }
-  else if (type === 'mini') { setForm(match, p, 'mini'); emit(match, 'powerup', c.x, p.y - 30, 'MINI-PILZ!', '#6be0ff'); }
-  else if (type === 'shell') { setForm(match, p, 'shell'); emit(match, 'powerup', c.x, p.y - 30, 'BLAUER PANZER!', '#6be0ff'); }
-  else if (type === 'mega') { setForm(match, p, 'mega'); match.shakeTimer = 0.3; emit(match, 'powerup', c.x, p.y - 30, 'MEGA-PILZ!', '#ff8a80'); }
-  else if (type === 'starman') { p.invincibleTimer = 8; emit(match, 'powerup', c.x, p.y - 30, 'SPRITE-POWER!', '#7dd7ff'); }
+  if (type === 'mushroom') {
+    if (p.size === 'mini') p.size = 'small';
+    else if (p.size === 'small') p.size = 'big';
+    else if (p.size === 'mega' && p.prevSize !== 'big') p.prevSize = 'big';
+    syncForm(match, p, true);
+    emit(match, 'powerup', c.x, p.y - 30, 'PILZ!', '#ff8a80');
+  } else if (type === 'fire' || type === 'shell') {
+    p.ability = type;
+    if (p.size === 'small' || p.size === 'mini') p.size = 'big';
+    else if (p.size === 'mega') p.prevSize = 'big';
+    syncForm(match, p, true);
+    emit(match, 'powerup', c.x, p.y - 30, type === 'fire' ? 'FEUERBLUME!' : 'BLAUER PANZER!', type === 'fire' ? '#ffb74d' : '#6be0ff');
+  } else if (type === 'mini') {
+    p.size = 'mini'; p.prevSize = null; p.formTimer = 0;
+    syncForm(match, p, true);
+    emit(match, 'powerup', c.x, p.y - 30, 'MINI-PILZ!', '#6be0ff');
+  } else if (type === 'mega') {
+    if (p.size !== 'mega') p.prevSize = p.size;
+    p.size = 'mega'; p.formTimer = 10;
+    syncForm(match, p, true);
+    match.shakeTimer = 0.3;
+    emit(match, 'powerup', c.x, p.y - 30, 'MEGA-PILZ!', '#ff8a80');
+  } else if (type === 'starman') {
+    p.invincibleTimer = 8;
+    emit(match, 'powerup', c.x, p.y - 30, 'SPRITE-POWER!', '#7dd7ff');
+  }
 }
 
 function pickupItem(match, p, type) {
-  // Like the original: a second item goes into the stored-item slot.
+  // Stored-item slot: an item that gives no immediate benefit (already
+  // big, same ability, or a mini-pilz while big/mega) is stored instead
+  // of being wasted; anything that helps right now applies at once.
   const storable = ['mushroom', 'fire', 'mini', 'shell'].includes(type);
-  if (storable && p.form !== 'small' && p.form !== 'mini' && !p.storedItem) {
+  let useful = true;
+  if (type === 'mushroom') useful = p.size === 'mini' || p.size === 'small' || (p.size === 'mega' && p.prevSize !== 'big');
+  else if (type === 'fire' || type === 'shell') useful = p.ability !== type;
+  else if (type === 'mini') useful = p.size === 'small';
+  if (storable && !useful && !p.storedItem) {
     p.storedItem = type;
     emit(match, 'powerup', center(p).x, p.y - 30, 'ITEM GESPEICHERT', '#bdeaff');
     return;
@@ -208,7 +302,7 @@ function pickupItem(match, p, type) {
 
 function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
   if (forcedType) {
-    match.powerups.push({ x, y, vx: (forPlayer ? forPlayer.facing : 1) * 85, vy: -150, type: forcedType, life: 12, pulse: 0 });
+    match.powerups.push({ x, y, w: 36, h: 36, vx: (forPlayer ? forPlayer.facing : 1) * 85, vy: -150, type: forcedType, life: 12, pulse: 0, grounded: false });
     return;
   }
   const roll = Math.random();
@@ -220,24 +314,42 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
   else if (roll < 0.72) type = 'starman';
   else if (roll < 0.86) type = 'mini';
   else type = 'shell';
-  match.powerups.push({ x, y, vx: (Math.random() < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0 });
+  match.powerups.push({ x, y, w: 36, h: 36, vx: (Math.random() < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0, grounded: false });
 }
 
-export function dropStars(match, p, count, reason = '') {
-  if (p.invincibleTimer > 0 || count <= 0) return 0;
-  if (p.form !== 'small' && p.form !== 'mini' && p.form !== 'mega') {
-    setForm(match, p, 'small');
+// One hit peels exactly one layer: ability first (size stays), then
+// big/mega shrink to small. Returns true when a layer absorbed the hit.
+function absorbHit(match, p) {
+  if (p.ability) {
+    p.ability = null;
+    syncForm(match, p, true);
+    p.invulnTimer = Math.max(p.invulnTimer, 1.1);
+    emit(match, 'hurt', center(p).x, p.y - 20, 'FÄHIGKEIT VERLOREN!', '#bdeaff');
+    return true;
+  }
+  if (p.size === 'big' || p.size === 'mega') {
+    p.size = 'small'; p.prevSize = null; p.formTimer = 0;
+    syncForm(match, p, true);
     p.invulnTimer = Math.max(p.invulnTimer, 1.1);
     emit(match, 'hurt', center(p).x, p.y - 20, 'POWER-UP VERLOREN!', '#bdeaff');
-    return 0;
+    return true;
   }
+  return false;
+}
+
+// PvP hit (stomp, fireball, contact): layers absorb first, otherwise
+// Sprites drop loose. This is the battle core and never costs a life.
+export function dropStars(match, p, count, reason = '') {
+  if (p.invincibleTimer > 0 || count <= 0) return 0;
+  if (absorbHit(match, p)) return 0;
   const actual = Math.min(p.score, count);
   p.score -= actual;
   for (let i = 0; i < actual; i++) {
     match.looseStars.push({
       x: center(p).x, y: p.y - 10,
       vx: (i % 2 === 0 ? -1 : 1) * (150 + Math.random() * 190) + p.vx * 0.35,
-      vy: -540 - Math.random() * 130, life: 9, collectDelay: 0.4, owner: p.index,
+      vy: -540 - Math.random() * 130, w: 36, h: 36, grounded: false,
+      life: 9, collectDelay: 0.4, owner: p.index,
       pulse: Math.random() * 6
     });
   }
@@ -246,6 +358,16 @@ export function dropStars(match, p, count, reason = '') {
     burst(match, center(p).x, center(p).y, '#7dd7ff', 18, 260);
   }
   return actual;
+}
+
+// Enemy/hazard hit: layers absorb first; a hit at size small/mini with
+// no ability costs a life. Returns 'absorbed' | 'life' | false.
+function damagePlayer(match, p, reason = 'AUA!') {
+  if (p.invincibleTimer > 0 || p.invulnTimer > 0) return false;
+  if (absorbHit(match, p)) return 'absorbed';
+  emit(match, 'hurt', center(p).x, p.y - 24, reason, '#ff8a80');
+  loseLife(match, p);
+  return 'life';
 }
 
 function endRound(match, winner) {
@@ -325,6 +447,21 @@ function botControl(match, p, dt) {
     p.botJumpRelease -= 0.1;
     if (p.botJumpRelease <= 0) { input.jump = false; p.botJumpRelease = undefined; }
   }
+  const enemyAhead = dir !== 0 && match.enemies.some(e =>
+    e.state !== 'dead' && (e.type !== 'plant' || e.exposed > 0.35) &&
+    wrappedDx(match, e.x + e.w / 2, c.x) * dir > 30 &&
+    wrappedDx(match, e.x + e.w / 2, c.x) * dir < 120 &&
+    Math.abs((e.y + e.h / 2) - c.y) < 74);
+  if (p.grounded && p.botJumpCooldown <= 0 && enemyAhead) {
+    input.jump = true; input.jumpPressed = true;
+    p.botJumpCooldown = 0.42;
+    p.botJumpRelease = 0.18;
+  }
+  if (p.inWater && p.botJumpCooldown <= 0) {
+    input.jump = true; input.jumpPressed = true;
+    p.botJumpCooldown = 0.45;
+    p.botJumpRelease = 0.12;
+  }
   const oc = center(opponent);
   if (!p.grounded && Math.abs(wrappedDx(match, oc.x, c.x)) < 58 && oc.y > c.y + 40 && p.vy > -100) {
     input.sneak = true;
@@ -333,7 +470,11 @@ function botControl(match, p, dt) {
     p.facing = wrappedDx(match, oc.x, c.x) >= 0 ? 1 : -1;
     input.action = true; input.actionPressed = true;
   } else input.action = false;
-  if (p.storedItem && p.form === 'small') { input.item = true; input.itemPressed = true; }
+  const storedUseful = p.storedItem && (
+    (p.storedItem === 'mushroom' && (p.size === 'small' || p.size === 'mini')) ||
+    ((p.storedItem === 'fire' || p.storedItem === 'shell') && p.ability !== p.storedItem) ||
+    (p.storedItem === 'mini' && p.size === 'small' && Math.abs(dx) < 220));
+  if (storedUseful) { input.item = true; input.itemPressed = true; }
   else input.item = false;
   return input;
 }
@@ -361,7 +502,7 @@ function tryJump(match, p, input) {
   p.jumpBuffer = 0; p.coyote = 0; p.grounded = false;
   p.longJumping = false; p.groundPounding = false; p.squash = -0.26; p.jumpTimer = 0.22;
   dustPuff(match, center(p).x, p.y + p.h - 2, -p.facing, stageDust(p));
-  const jumpScale = p.form === 'mini' ? 1.15 : p.form === 'mega' ? 0.94 : 1;
+  const jumpScale = p.size === 'mini' ? 1.15 : p.size === 'mega' ? 0.94 : 1;
 
   if (match.options.customMoves && input.sneak && speed >= PHYS.longJumpMinSpeed) {
     p.currentJumpStage = 0; p.chainStage = 0; p.chainTimer = 0;
@@ -415,6 +556,154 @@ function overlapsSolid(match, p, s, offset) {
   return p.x + p.w > sx && p.x < sx + s.w && p.y + p.h > s.y && p.y < s.y + s.h;
 }
 
+// Shared AABB tile collision for every moving body that is not a player:
+// power-ups, loose Sprites, fireballs, kicked shells and ground enemies.
+// A body is {x, y, w, h, vx, vy, grounded} (top-left). It bounces off
+// walls (solids, platform sides, pit/cliff terrain faces), lands on
+// terrain/platforms/pipes/blocks, bonks on ceilings, floats in water
+// pits and reports lava contact via body.inLava. Nothing falls through.
+// opts: gravity, maxFall, wallBounce, bounce (ground restitution),
+// minBounce (impact speed needed to bounce), step (ledge step-up px),
+// floats (buoyancy in water), groundFriction.
+function moveBody(match, body, dt, opts = {}) {
+  const course = match.course;
+  const gravity = opts.gravity ?? 1600;
+  body.hitWall = 0; body.hitCeiling = false; body.impactVy = 0;
+  const cx = () => body.x + body.w / 2;
+  let seg = pitSegmentAt(course, cx());
+  body.inWater = !!(seg && seg.water && body.y + body.h > WATER_Y);
+  body.inLava = !!(seg && seg.lava && body.y + body.h > LAVA_Y - 4);
+  if (body.inWater) {
+    // Water brakes everything; floaters rise back to the surface.
+    body.vy = approach(body.vy, opts.floats ? -170 : 130, 1500 * dt);
+    body.vx *= Math.max(0, 1 - 1.9 * dt);
+  } else if (gravity) {
+    body.vy = Math.min(opts.maxFall ?? 900, body.vy + gravity * dt);
+  }
+
+  // --- horizontal ---
+  const prevLeft = body.x, prevRight = body.x + body.w;
+  const startVx = body.vx;
+  body.x = wrapX(match, body.x + body.vx * dt);
+  if (startVx !== 0) {
+    const dir = Math.sign(startVx);
+    const resolveWall = (newX) => {
+      body.x = wrapX(match, newX);
+      body.hitWall = dir;
+      body.vx = opts.wallBounce ? -startVx : 0;
+    };
+    outer:
+    for (const s of match.solids) {
+      for (const offset of [-course.width, 0, course.width]) {
+        if (!overlapsSolid(match, body, s, offset)) continue;
+        if (body.y + body.h <= s.y + 10 || body.y >= s.y + s.h - 6) continue;
+        if (opts.step && body.vy >= -60 && body.y + body.h - s.y <= opts.step) {
+          body.y = s.y - body.h; continue;
+        }
+        resolveWall(dir > 0 ? s.x + offset - body.w : s.x + offset + s.w);
+        break outer;
+      }
+    }
+    if (!body.hitWall) {
+      for (const plat of course.platforms) {
+        for (const offset of [-course.width, 0, course.width]) {
+          const px = plat.x + offset;
+          const overlap = body.x + body.w > px && body.x < px + plat.w &&
+            body.y + body.h > plat.y + 8 && body.y < plat.y + plat.h - 2;
+          if (!overlap) continue;
+          // Only a side approach collides; rising through from below or
+          // landing on top stays free (one-way platform).
+          if (dir > 0 && prevRight <= px + 3) { resolveWall(px - body.w); break; }
+          if (dir < 0 && prevLeft >= px + plat.w - 3) { resolveWall(px + plat.w); break; }
+        }
+        if (body.hitWall) break;
+      }
+    }
+    if (!body.hitWall) {
+      // Terrain face: pit walls and island cliffs. Slopes stay walkable
+      // because the surface ahead is never 28px above the feet there.
+      const edge = dir > 0 ? body.x + body.w + 2 : body.x - 2;
+      const gy = terrainHeightAt(course, edge);
+      if (gy !== Infinity && body.y + body.h > gy + 28) {
+        resolveWall(prevLeft);
+      }
+    }
+  }
+
+  // --- vertical ---
+  const wasGrounded = body.grounded;
+  const prevBottom = body.y + body.h, prevTop = body.y;
+  body.y += body.vy * dt;
+  body.grounded = false;
+  const land = (surfaceY) => {
+    body.y = surfaceY - body.h;
+    body.impactVy = body.vy;
+    if (opts.bounce && body.vy > (opts.minBounce ?? 240)) {
+      body.vy = -body.vy * opts.bounce;
+      body.vx *= opts.bounceFriction ?? 1;
+    } else {
+      body.vy = 0;
+      body.grounded = true;
+    }
+  };
+  for (const s of match.solids) {
+    for (const offset of [-course.width, 0, course.width]) {
+      if (!overlapsSolid(match, body, s, offset)) continue;
+      if (body.vy >= 0 && prevBottom <= s.y + 14) land(s.y);
+      else if (body.vy < 0 && prevTop >= s.y + s.h - 14) {
+        body.y = s.y + s.h;
+        body.vy = Math.abs(body.vy) * (opts.ceilingBounce ?? 0.25) + 20;
+        body.hitCeiling = true;
+      } else if (body.y + body.h / 2 < s.y + s.h / 2) land(s.y);
+      else { body.y = s.y + s.h; if (body.vy < 0) body.vy = 30; body.hitCeiling = true; }
+    }
+  }
+  if (body.vy >= 0) {
+    for (const plat of course.platforms) {
+      for (const offset of [-course.width, 0, course.width]) {
+        const px = plat.x + offset;
+        if (body.x + body.w > px + 4 && body.x < px + plat.w - 4 &&
+            prevBottom <= plat.y + 12 && body.y + body.h >= plat.y) {
+          land(plat.y);
+        }
+      }
+    }
+    const gy = terrainHeightAt(course, cx());
+    if (gy !== Infinity && body.y + body.h >= gy &&
+        (prevBottom <= gy + 30 || (wasGrounded && body.y + body.h - gy <= 30))) {
+      land(gy);
+    }
+  }
+  seg = pitSegmentAt(course, cx());
+  body.inWater = !!(seg && seg.water && body.y + body.h > WATER_Y);
+  body.inLava = !!(seg && seg.lava && body.y + body.h > LAVA_Y - 4);
+  if (body.inWater && opts.floats && body.vy <= 0 && body.vy > -230 &&
+      body.y + body.h <= WATER_Y + 10) {
+    body.y = WATER_Y + 8 - body.h;
+    body.vy = 0;
+    body.grounded = true; // resting on the water surface
+  }
+  if (body.grounded && opts.groundFriction) {
+    body.vx = approach(body.vx, 0, opts.groundFriction * dt);
+  }
+  return body;
+}
+
+// Adapter for center-based entities (power-ups, loose Sprites, fireballs).
+function moveCentered(match, e, dt, opts = {}) {
+  const box = e._box || (e._box = { x: 0, y: 0, w: e.w || 36, h: e.h || 36, vx: 0, vy: 0, grounded: false });
+  box.w = e.w || 36; box.h = e.h || 36;
+  box.x = e.x - box.w / 2; box.y = e.y - box.h / 2;
+  box.vx = e.vx; box.vy = e.vy; box.grounded = !!e.grounded;
+  moveBody(match, box, dt, opts);
+  e.x = wrapX(match, box.x + box.w / 2);
+  e.y = box.y + box.h / 2;
+  e.vx = box.vx; e.vy = box.vy; e.grounded = box.grounded;
+  e.hitWall = box.hitWall; e.hitCeiling = box.hitCeiling;
+  e.inWater = box.inWater; e.inLava = box.inLava;
+  return box;
+}
+
 function loseLife(match, p) {
   if (Number.isFinite(p.lives)) {
     p.lives -= 1;
@@ -429,7 +718,8 @@ function loseLife(match, p) {
   p.x = spawnX;
   p.y = terrainHeightAt(match.course, spawnX + 22) - p.h - 150;
   p.vx = 0; p.vy = 0; p.invulnTimer = 2; p.groundPounding = false;
-  if (p.form !== 'small') setForm(match, p, 'small');
+  p.size = 'small'; p.ability = null; p.prevSize = null; p.formTimer = 0;
+  syncForm(match, p);
   emit(match, 'hurt', center(p).x, 560, 'RESPAWN!', '#ff8a80');
 }
 
@@ -453,10 +743,19 @@ function stepPlayer(match, p, input, dt) {
   p.shellDashTimer = Math.max(0, p.shellDashTimer - dt);
   p.blinkTimer -= dt;
   if (p.blinkTimer < -0.13) p.blinkTimer = 2.2 + Math.random() * 3.2;
-  if (p.form === 'mega') {
+  if (p.size === 'mega') {
     p.formTimer -= dt;
-    if (p.formTimer <= 0) setForm(match, p, 'big');
+    if (p.formTimer <= 0) {
+      p.size = p.prevSize || 'big'; p.prevSize = null;
+      syncForm(match, p, true);
+      emit(match, 'powerup', center(p).x, p.y - 24, 'MEGA VORBEI', '#bdeaff');
+    }
   }
+  p.inWater = (() => {
+    const seg = pitSegmentAt(course, center(p).x);
+    return !!(seg && seg.water && p.y + p.h > WATER_Y);
+  })();
+  if (p.inWater) { p.groundPounding = false; p.poundHover = 0; }
   if (input.jumpPressed) p.jumpBuffer = PHYS.jumpBufferTime;
 
   if (p.grounded) {
@@ -486,7 +785,7 @@ function stepPlayer(match, p, input, dt) {
 
   if (dir !== 0 && !p.longJumping && p.poundHover <= 0) p.facing = dir;
 
-  const formSpeed = p.form === 'mini' ? 1.09 : p.form === 'mega' ? 1.13 : 1;
+  const formSpeed = p.size === 'mini' ? 1.09 : p.size === 'mega' ? 1.13 : 1;
   const speedCap = (input.run ? PHYS.runSpeed : PHYS.walkSpeed) * formSpeed * (p.invincibleTimer > 0 ? 1.18 : 1);
   const maxSpeed = p.crouching
     ? (Math.abs(p.vx) > PHYS.sneakSpeed + 30 ? Math.abs(p.vx) : PHYS.sneakSpeed)
@@ -546,7 +845,7 @@ function stepPlayer(match, p, input, dt) {
     p.storedItem = null;
     applyItem(match, p, type);
   }
-  if (!stunned && input.actionPressed && p.form === 'shell' && p.actionCooldown <= 0) {
+  if (!stunned && input.actionPressed && p.ability === 'shell' && p.actionCooldown <= 0) {
     p.actionCooldown = 0.9;
     p.shellDashTimer = 0.72;
     p.vx = p.facing * 735;
@@ -559,10 +858,21 @@ function stepPlayer(match, p, input, dt) {
   if (!stunned && input.actionPressed && p.fire && p.actionCooldown <= 0 &&
       match.fireballs.filter(f => f.owner === p.index).length < 2) {
     p.actionCooldown = 0.34;
-    match.fireballs.push({ x: center(p).x + p.facing * 30, y: center(p).y - 4, vx: p.facing * 575, vy: 60, owner: p.index, life: 2.4 });
+    match.fireballs.push({ x: center(p).x + p.facing * 30, y: center(p).y - 4, w: 22, h: 22, vx: p.facing * 575, vy: 60, owner: p.index, life: 2.4, grounded: false });
     emit(match, 'fireball', center(p).x, center(p).y);
   }
 
+  if (p.inWater && p.jumpBuffer > 0 && !stunned &&
+      !(p.wallTimer > 0 && p.wallDir !== 0 && dir === -p.wallDir)) {
+    // Swim stroke: jump in water pushes up; pressing away from a wall
+    // plus jump still does a real wall jump out of the pit.
+    p.jumpBuffer = 0;
+    p.vy = -565;
+    p.grounded = false;
+    p.squash = -0.18;
+    dustPuff(match, center(p).x, WATER_Y, 0, 4, 'rgba(160,225,255,.9)');
+    emit(match, 'jump', center(p).x, p.y);
+  }
   tryJump(match, p, input);
 
   if (!input.jump && p.prevJump && p.vy < PHYS.jumpCutMinSpeed && !p.longJumping) {
@@ -570,21 +880,30 @@ function stepPlayer(match, p, input, dt) {
   }
   p.prevJump = input.jump;
 
-  if (p.poundHover <= 0) {
+  if (p.inWater && p.poundHover <= 0) {
+    // Buoyancy spring: idle players float with their head above water,
+    // strokes (jump) push up, diving down is slow.
+    const floatVy = clamp((WATER_Y + 34 - (p.y + p.h)) * 2.4, -150, 118);
+    p.vy = approach(p.vy, floatVy, 1650 * dt);
+    p.vx = clamp(p.vx, -275, 275);
+    if (Math.random() < 0.3) {
+      dustPuff(match, center(p).x, Math.min(p.y + p.h, WATER_Y + 16), 0, 1, 'rgba(160,225,255,.8)');
+    }
+  } else if (p.poundHover <= 0) {
     let gravity;
     if (p.vy < 0) gravity = PHYS.gravity * (Math.abs(p.vy) < PHYS.apexWindow ? PHYS.apexGravityMultiplier : 1);
     else gravity = PHYS.gravity * PHYS.fallGravityMultiplier * (Math.abs(p.vy) < PHYS.apexWindow ? 0.58 : 1);
     p.vy += gravity * dt;
     const fallCap = p.groundPounding ? 1240 : PHYS.maxFallSpeed;
     if (p.vy > fallCap) p.vy = approach(p.vy, fallCap, 2600 * dt); // soft cap, no hard clamp
-    p.wallSliding = !p.grounded && p.wallTimer > 0 && dir === p.wallDir && p.vy > 40;
+    p.wallSliding = !p.grounded && p.wallTimer > 0 && p.wallDir !== 0 && dir === p.wallDir && p.vy > 40;
     if (p.wallSliding) {
       if (p.vy > 220) p.vy = 220; // wall grab catches the fall
       if (p.vy > PHYS.wallSlideSpeed) p.vy = approach(p.vy, PHYS.wallSlideSpeed, 7200 * dt);
       if (Math.random() < 0.5) {
         // Astronaut kicks up dust, ninja leaves shadow-smoke.
         dustPuff(match, center(p).x + p.wallDir * 20, center(p).y + 14, -p.wallDir, 1,
-          p.index === 1 ? 'rgba(43,51,80,.75)' : 'rgba(255,255,255,.85)');
+          p.character === 'ninja' ? 'rgba(43,51,80,.75)' : 'rgba(255,255,255,.85)');
       }
     }
   }
@@ -593,6 +912,7 @@ function stepPlayer(match, p, input, dt) {
   p.vyBeforeLand = p.vy;
   const prevBottom = p.y + p.h;
   const prevTop = p.y;
+  const prevLeft = p.x, prevRight = p.x + p.w;
 
   p.x = wrapX(match, p.x + p.vx * dt);
   p.wallDir = 0;
@@ -602,9 +922,12 @@ function stepPlayer(match, p, input, dt) {
       if (p.y + p.h <= s.y + 10 || p.y >= s.y + s.h - 8) continue;
       // Step assist: feet glide up small ledges instead of stopping dead.
       if (p.vy >= -40 && p.y + p.h - s.y <= PHYS.stepAssist) { p.y = s.y - p.h; continue; }
-      // Corner forgiveness while rising past a block edge.
-      if (p.vy < 0 && p.y + p.h - s.y <= PHYS.cornerCorrection + 14) continue;
-      if (p.form === 'mega' && s.type === 'brick') {
+      // Corner forgiveness while rising past a block edge — only for a
+      // shallow graze; deeper overlap is a real wall, never embed.
+      const overlapX = Math.min(p.x + p.w - (s.x + offset), s.x + offset + s.w - p.x);
+      if (p.vy < 0 && p.y + p.h - s.y <= PHYS.cornerCorrection + 14 &&
+          overlapX <= PHYS.cornerCorrection) continue;
+      if (p.size === 'mega' && s.type === 'brick') {
         s.type = 'broken';
         burst(match, s.x + 24, s.y + 24, '#b85c38', 16, 260);
         continue;
@@ -617,6 +940,39 @@ function stepPlayer(match, p, input, dt) {
     }
   }
   match.solids = match.solids.filter(s => s.type !== 'broken');
+
+  // Every wall is wall-jumpable: platform sides and terrain faces (pit
+  // walls, island cliffs) set wallDir exactly like pipe/block sides.
+  if (p.wallDir === 0 && p.vx !== 0) {
+    const dirX = Math.sign(p.vx);
+    for (const plat of course.platforms) {
+      for (const offset of [-course.width, 0, course.width]) {
+        const px = plat.x + offset;
+        const overlap = p.x + p.w > px && p.x < px + plat.w &&
+          p.y + p.h > plat.y + 8 && p.y < plat.y + plat.h - 2;
+        if (!overlap) continue;
+        // Side approach only: jumping up through the platform stays free.
+        if (dirX > 0 && prevRight <= px + 3) { p.x = wrapX(match, px - p.w); p.wallDir = 1; }
+        else if (dirX < 0 && prevLeft >= px + plat.w - 3) { p.x = wrapX(match, px + plat.w); p.wallDir = -1; }
+        if (p.wallDir !== 0) { p.wallTimer = 0.13; p.vx = 0; break; }
+      }
+      if (p.wallDir !== 0) break;
+    }
+  }
+  if (p.wallDir === 0 && p.vx !== 0) {
+    const dirX = Math.sign(p.vx);
+    const edge = dirX > 0 ? p.x + p.w + 2 : p.x - 2;
+    const gy = terrainHeightAt(course, edge);
+    // Feet more than 28px below the surface ahead = a real wall face.
+    // Slopes never trigger this (surface ahead is <20px above the feet),
+    // so running uphill and step assist keep working, nobody gets stuck.
+    if (gy !== Infinity && p.y + p.h > gy + 28) {
+      p.x = wrapX(match, prevLeft);
+      p.wallDir = dirX;
+      p.wallTimer = 0.13;
+      p.vx = 0;
+    }
+  }
 
   p.y += p.vy * dt;
   p.grounded = false;
@@ -649,7 +1005,7 @@ function stepPlayer(match, p, input, dt) {
             spawnPowerup(match, s.x + s.w / 2, s.y - 26, p, item);
           }
         } else if (s.type === 'brick') {
-          if (p.big || p.form === 'mega') {
+          if (p.big) {
             s.type = 'broken';
             burst(match, s.x + 24, s.y + 24, '#b85c38', 18, 280);
             emit(match, 'break', s.x + 24, s.y);
@@ -668,6 +1024,20 @@ function stepPlayer(match, p, input, dt) {
   }
 
   match.solids = match.solids.filter(s => s.type !== 'broken');
+  // Safety net: never end a frame embedded in a solid (e.g. growing into
+  // a block). Push out along the smallest overlap axis.
+  for (const s of match.solids) {
+    for (const offset of [-course.width, 0, course.width]) {
+      if (!overlapsSolid(match, p, s, offset)) continue;
+      const ox = Math.min(p.x + p.w - (s.x + offset), s.x + offset + s.w - p.x);
+      const oy = Math.min(p.y + p.h - s.y, s.y + s.h - p.y);
+      if (ox <= 2 || oy <= 2) continue;
+      if (oy <= ox && p.y + p.h - s.y <= s.y + s.h - p.y) { p.y = s.y - p.h; if (p.vy > 0) p.vy = 0; p.grounded = true; }
+      else if (oy <= ox) { p.y = s.y + s.h; if (p.vy < 0) p.vy = 30; }
+      else if (center(p).x < s.x + offset + s.w / 2) { p.x = wrapX(match, s.x + offset - p.w); p.wallDir = 1; p.wallTimer = 0.13; }
+      else { p.x = wrapX(match, s.x + offset + s.w); p.wallDir = -1; p.wallTimer = 0.13; }
+    }
+  }
   if (p.vy >= 0) {
     for (const platform of course.platforms) {
       for (const offset of [-course.width, 0, course.width]) {
@@ -679,7 +1049,7 @@ function stepPlayer(match, p, input, dt) {
       }
     }
     const ty = terrainHeightAt(course, center(p).x);
-    if (ty !== Infinity && prevBottom <= ty + 16 && p.y + p.h >= ty) {
+    if (ty !== Infinity && prevBottom <= ty + 30 && p.y + p.h >= ty) {
       p.y = ty - p.h; p.vy = 0; p.grounded = true;
     } else if (wasGrounded && ty !== Infinity && p.y + p.h < ty && ty - (p.y + p.h) <= 26 && p.vy >= 0) {
       p.y = ty - p.h; p.vy = 0; p.grounded = true;
@@ -717,13 +1087,44 @@ function stepPlayer(match, p, input, dt) {
     }
   }
 
+  if (!p.grounded) {
+    let probe = 0;
+    for (const side of [1, -1]) {
+      const edgeX = side > 0 ? p.x + p.w : p.x;
+      const gy = terrainHeightAt(course, edgeX + side * 3);
+      if (gy !== Infinity && p.y + p.h > gy + 28) { probe = side; break; }
+      for (const s of match.solids) {
+        for (const offset of [-course.width, 0, course.width]) {
+          const sx = s.x + offset;
+          const gap = side > 0 ? sx - edgeX : edgeX - (sx + s.w);
+          if (gap >= -2 && gap <= 4 && p.y + p.h > s.y + 10 && p.y < s.y + s.h - 8) probe = side;
+        }
+        if (probe) break;
+      }
+      if (probe) break;
+      for (const plat of course.platforms) {
+        for (const offset of [-course.width, 0, course.width]) {
+          const px = plat.x + offset;
+          const gap = side > 0 ? px - edgeX : edgeX - (px + plat.w);
+          if (gap >= -2 && gap <= 4 && p.y + p.h > plat.y + 8 && p.y < plat.y + plat.h - 2) probe = side;
+        }
+        if (probe) break;
+      }
+      if (probe) break;
+    }
+    if (probe !== 0 && (p.wallDir === 0 || dir === probe || dir === 0)) {
+      p.wallDir = probe;
+      p.wallTimer = Math.max(p.wallTimer, 0.13);
+    }
+  }
+
   if (p.grounded && Math.abs(p.vx) > 25) p.runCycle += dt * Math.abs(p.vx) * 0.045;
   p.animTime += dt * (p.grounded ? clamp(Math.abs(p.vx) / 150, 0.35, 3.4) : 1.6);
   if (p.invincibleTimer > 0 && Math.random() < 0.55) {
     burst(match, center(p).x, center(p).y, ['#ffd83d', '#ff6b9d', '#6be0ff'][Math.floor(Math.random() * 3)], 1, 60);
   }
 
-  if (p.y > 800 || (hazardAt(course, center(p).x) && p.y + p.h > 700)) {
+  if ((p.y > 800 && !p.inWater) || (hazardAt(course, center(p).x) && p.y + p.h > 700)) {
     emit(match, 'hurt', center(p).x, 620, hazardAt(course, center(p).x) ? 'LAVA!' : 'IN DIE GRUBE!', '#ff8a80');
     loseLife(match, p);
   }
@@ -806,8 +1207,8 @@ function handlePlayerCollision(match, a, b) {
   if (match.contactCooldown > 0) return;
   match.contactCooldown = 1.15;
   const direction = dx === 0 ? 1 : Math.sign(dx);
-  const aPowered = a.invincibleTimer > 0 || a.form === 'mega' || a.shellDashTimer > 0;
-  const bPowered = b.invincibleTimer > 0 || b.form === 'mega' || b.shellDashTimer > 0;
+  const aPowered = a.invincibleTimer > 0 || a.size === 'mega' || a.shellDashTimer > 0;
+  const bPowered = b.invincibleTimer > 0 || b.size === 'mega' || b.shellDashTimer > 0;
   if (aPowered && !bPowered) {
     dropStars(match, b, 1, 'SPRITE-POWER!');
     b.stun = Math.max(b.stun, 0.8); b.invulnTimer = Math.max(b.invulnTimer, 0.9);
@@ -861,90 +1262,241 @@ function collectChecks(match, p) {
   }
 }
 
+// Enemy behaviour (V6). Ground types (walker/turtle/spiky) patrol with
+// full tile collision: they turn at walls and pit edges and never fall
+// through floors. Turtle stomps into a kickable shell. Spiky cannot be
+// stomped (stomp = damage; a ground pound bounces off harmlessly —
+// decided so the pound stays a safe escape, documented here), but a
+// fireball kills it. Flyer patrols on a sine wave and is stompable.
+// Plant rises out of its pipe on a cycle (waits while a player stands
+// next to the pipe), is not stompable, fireball kills it. Ghost floats
+// through everything, chases the nearest player slowly and freezes /
+// looks away while a player looks at it; it is immune to fireballs and
+// stomps hurt. LavaBubble leaps out of lava pits on a cycle, contact
+// hurts, fireballs and stomps do not kill it.
+const ENEMY_COLORS = {
+  walker: '#c98a5a', turtle: '#8dff6b', ghost: '#e8f4ff', spiky: '#5a6b8a',
+  flyer: '#ffb74d', plant: '#66bb6a', lavaBubble: '#ff7043'
+};
+function killEnemy(match, e, coinFor = null) {
+  e.state = 'dead';
+  e.respawnTimer = 8;
+  e.vx = 0; e.vy = 0;
+  burst(match, e.x + e.w / 2, e.y + e.h / 2, ENEMY_COLORS[e.type] || '#ffffff', 16, 240);
+  if (coinFor) {
+    coinFor.coins += 1;
+    emit(match, 'coin', e.x + 21, e.y - 16, '● +1', '#ffd83d');
+    checkCoinPowerup(match, coinFor);
+  }
+}
+
 function updateEnemies(match, dt) {
   const course = match.course;
   for (const e of match.enemies) {
     e.animTime += dt * (e.state === 'shellSlide' ? 6 : 2.2);
+    e.phase = (e.phase + dt / 3.8) % 1;
     if (e.state === 'dead') {
       e.respawnTimer -= dt;
-      if (e.respawnTimer <= 0) {
-        e.x = e.spawnX; e.y = terrainHeightAt(course, e.x + 20) - e.h;
-        e.vx = -62; e.dir = -1; e.state = 'walk';
-      }
+      if (e.respawnTimer <= 0) resetEnemy(e);
       continue;
     }
+
+    // --- movement per type ---
     if (e.state === 'shell') {
-      e.shellTimer -= dt; e.vx = 0;
-      if (e.shellTimer <= 0) { e.state = 'walk'; e.vx = e.dir * 62; }
-    } else if (e.state === 'shellSlide') e.vx = e.dir * 645;
-    else e.vx = e.dir * 62;
-    e.vy = Math.min(900, e.vy + 1900 * dt);
-    e.x = wrapX(match, e.x + e.vx * dt);
-    e.y += e.vy * dt;
-    const ty = terrainHeightAt(course, e.x + e.w / 2);
-    if (ty !== Infinity && e.y + e.h >= ty) { e.y = ty - e.h; e.vy = 0; e.grounded = true; }
-    else e.grounded = false;
-    if (e.state === 'walk' && e.grounded) {
-      const ahead = terrainHeightAt(course, e.x + e.w / 2 + e.dir * 42);
-      const wall = match.solids.some(sol =>
-        Math.abs(wrappedDx(match, sol.x + sol.w / 2, e.x + e.w / 2) - e.dir * (sol.w / 2 + 24)) < 18 &&
-        e.y + e.h > sol.y + 14);
-      if (ahead === Infinity || ahead < ty - 66 || wall) { e.dir *= -1; e.x = wrapX(match, e.x + e.dir * 4); }
+      e.shellTimer -= dt;
+      e.vx = 0;
+      moveBody(match, e, dt, { gravity: 1900, floats: true });
+      if (e.inLava || e.y > 820) { e.state = 'dead'; e.respawnTimer = 6; continue; }
+      if (e.shellTimer <= 0) { e.state = 'walk'; e.vx = e.dir * ENEMY_SPEED[e.type]; }
+    } else if (e.state === 'shellSlide') {
+      e.vx = e.dir * 645;
+      moveBody(match, e, dt, { gravity: 1900, wallBounce: true });
+      if (e.hitWall) { e.dir = Math.sign(e.vx) || e.dir; emit(match, 'kick', e.x, e.y); }
+      if (e.inLava || e.y > 820) { e.state = 'dead'; e.respawnTimer = 6; continue; }
+    } else if (e.type === 'flyer') {
+      e.vx = e.dir * ENEMY_SPEED.flyer;
+      e.x = wrapX(match, e.x + e.vx * dt);
+      e.y = e.spawnY + Math.sin(e.phase * Math.PI * 2 * 1.6) * 22;
+      e.vy = Math.cos(e.phase * Math.PI * 2 * 1.6) * 60;
+      e.grounded = false;
+      const fromSpawn = wrappedDx(match, e.x, e.spawnX);
+      const wallAhead = match.solids.some(sol =>
+        Math.abs(wrappedDx(match, sol.x + sol.w / 2, e.x + e.w / 2) - e.dir * (sol.w / 2 + 26)) < 16 &&
+        e.y + e.h > sol.y + 8 && e.y < sol.y + sol.h - 8);
+      if ((fromSpawn > 130 && e.dir > 0) || (fromSpawn < -130 && e.dir < 0) || wallAhead) e.dir *= -1;
+    } else if (e.type === 'ghost') {
+      const ec = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
+      let nearest = null, nearestD = Infinity;
+      for (const p of match.players) {
+        const c = center(p);
+        const d = Math.hypot(wrappedDx(match, c.x, ec.x), c.y - ec.y);
+        if (d < nearestD) { nearestD = d; nearest = p; }
+      }
+      const looker = match.players.find(p => {
+        const c = center(p);
+        const dx = wrappedDx(match, ec.x, c.x);
+        return Math.sign(dx) === p.facing && Math.abs(dx) < 560 && Math.abs(ec.y - c.y) < 170;
+      });
+      e.frozen = !!looker;
+      if (looker) {
+        // Looked at: freeze and look away from that player.
+        e.vx = approach(e.vx, 0, 500 * dt);
+        e.vy = approach(e.vy, 0, 500 * dt);
+        e.dir = -looker.facing;
+      } else if (nearest) {
+        const c = center(nearest);
+        const dx = wrappedDx(match, c.x, ec.x);
+        const dy = (c.y - 10) - ec.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const speed = ENEMY_SPEED.ghost;
+        e.vx = approach(e.vx, dx / d * speed, 260 * dt);
+        e.vy = approach(e.vy, dy / d * speed * 0.72, 260 * dt);
+        if (Math.abs(e.vx) > 8) e.dir = Math.sign(e.vx);
+      }
+      e.x = wrapX(match, e.x + e.vx * dt);
+      e.y = clamp(e.y + e.vy * dt, 36, 648);
+      e.grounded = false;
+    } else if (e.type === 'plant') {
+      // Cycle via phase: hidden -> rise -> out -> sink. Rising waits
+      // while a player stands right next to the pipe.
+      const pipeTop = e.spawnY + e.h;
+      const playerNear = match.players.some(p =>
+        Math.abs(wrappedDx(match, center(p).x, e.x + e.w / 2)) < 76 &&
+        Math.abs((p.y + p.h) - pipeTop) < 120);
+      if (playerNear && e.phase > 0.24 && e.phase < 0.45) {
+        e.phase = 0.24; // hold inside the pipe
+      }
+      const t = e.phase;
+      e.exposed = t < 0.28 ? 0
+        : t < 0.45 ? (t - 0.28) / 0.17
+        : t < 0.78 ? 1
+        : t < 0.95 ? 1 - (t - 0.78) / 0.17
+        : 0;
+      e.y = e.spawnY + (1 - e.exposed) * (e.h - 2);
+      e.vx = 0; e.vy = 0; e.grounded = true;
+      const nearest = match.players.reduce((a, b) =>
+        Math.abs(wrappedDx(match, center(a).x, e.x)) < Math.abs(wrappedDx(match, center(b).x, e.x)) ? a : b);
+      e.dir = wrappedDx(match, center(nearest).x, e.x + e.w / 2) >= 0 ? 1 : -1;
+    } else if (e.type === 'lavaBubble') {
+      if (e.y >= e.spawnY && e.vy >= 0) {
+        e.y = e.spawnY; e.vy = 0; e.grounded = false;
+        e.waitTimer -= dt;
+        if (e.waitTimer <= 0) {
+          e.vy = -(780 + (e.phase * 140));
+          e.waitTimer = 1.15 + e.phase * 0.9;
+          burst(match, e.x + e.w / 2, LAVA_Y, '#ff9800', 8, 160);
+        }
+      } else {
+        e.vy += 1520 * dt;
+        e.y += e.vy * dt;
+        if (e.y >= e.spawnY && e.vy > 0) {
+          e.y = e.spawnY; e.vy = 0;
+          burst(match, e.x + e.w / 2, LAVA_Y, '#ff9800', 10, 180);
+        }
+      }
+      e.vx = 0;
+    } else {
+      // walker / turtle / spiky patrol
+      if (e.grounded) {
+        const aheadX = e.x + e.w / 2 + e.dir * (e.w / 2 + 12);
+        const ahead = terrainHeightAt(course, aheadX);
+        const here = terrainHeightAt(course, e.x + e.w / 2);
+        const onPlatform = here === Infinity || (e.y + e.h < here - 30);
+        if (!onPlatform && (ahead === Infinity || ahead > here + 72 || ahead < here - 72)) {
+          e.dir *= -1; // pit edge or cliff: turn around
+        }
+      }
+      e.vx = e.dir * ENEMY_SPEED[e.type];
+      // Turtles swim: they float and patrol across water pits.
+      moveBody(match, e, dt, { gravity: 1900, floats: e.type === 'turtle' });
+      if (e.hitWall) e.dir = -e.hitWall;
+      if (e.inLava || e.y > 820) { e.state = 'dead'; e.respawnTimer = 6; continue; }
     }
-    if (e.state === 'shellSlide') {
-      const wall = match.solids.some(sol =>
-        Math.abs(wrappedDx(match, sol.x + sol.w / 2, e.x + e.w / 2) - e.dir * (sol.w / 2 + 22)) < 16 &&
-        e.y + e.h > sol.y + 14);
-      if (wall) { e.dir *= -1; emit(match, 'kick', e.x, e.y); }
-    }
-    if (e.y > 820) { e.state = 'dead'; e.respawnTimer = 6; continue; }
+
     if (match.state !== 'playing') continue;
+    if (e.type === 'plant' && e.exposed <= 0.35) continue;
+    if (e.type === 'lavaBubble' && e.y >= e.spawnY - 4) continue; // submerged
+
+    // --- player contact ---
     for (const p of match.players) {
+      if (e.state === 'dead') break;
       const c = center(p);
       const dx = wrappedDx(match, c.x, e.x + e.w / 2);
       const dy = c.y - (e.y + e.h / 2);
       if (Math.abs(dx) > 46 || Math.abs(dy) > 58) continue;
       const stomping = p.vy > 150 && dy < -18;
-      const powered = p.invincibleTimer > 0 || p.form === 'mega' || p.shellDashTimer > 0;
+      const powered = p.invincibleTimer > 0 || p.size === 'mega';
+      const dashing = p.shellDashTimer > 0;
+      const hurt = (reason) => {
+        const result = damagePlayer(match, p, reason);
+        if (result === 'absorbed') {
+          p.stun = Math.max(p.stun, 0.65);
+          p.vx = (dx >= 0 ? 1 : -1) * 320;
+          p.vy = -300; p.grounded = false;
+        }
+        return result;
+      };
       if (e.state === 'shell') {
         e.state = 'shellSlide';
-        e.dir = dx >= 0 ? 1 : -1;
+        e.dir = dx >= 0 ? -1 : 1; // away from the kicking player
         e.x = wrapX(match, e.x + e.dir * 30);
         emit(match, 'kick', e.x, e.y);
+        if (stomping) { p.vy = p.groundPounding ? p.vy : -760; p.grounded = false; }
         continue;
       }
-      if (stomping && e.state !== 'shellSlide') {
-        if (e.type === 'turtle') {
-          e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
-          emit(match, 'stomp', e.x + 21, e.y - 16, 'PANZER!', '#8dff6b');
-        } else {
-          e.state = 'dead'; e.respawnTimer = 8;
-          p.coins += 1; checkCoinPowerup(match, p);
-          emit(match, 'coin', e.x + 21, e.y - 16, '● +1', '#ffd83d');
-          burst(match, e.x + 21, e.y + 16, '#c98a5a', 14, 220);
-        }
+      if (e.state === 'shellSlide' && stomping) {
+        e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
+        p.vy = p.groundPounding ? p.vy : -760; p.grounded = false;
+        emit(match, 'stomp', e.x, e.y);
+        continue;
+      }
+      if (stomping && (e.type === 'walker' || e.type === 'flyer')) {
+        killEnemy(match, e, p);
         p.vy = p.groundPounding ? p.vy : -760;
         p.grounded = false;
         match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
         emit(match, 'stomp', e.x, e.y);
+      } else if (stomping && e.type === 'turtle') {
+        e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
+        emit(match, 'stomp', e.x + 21, e.y - 16, 'PANZER!', '#8dff6b');
+        p.vy = p.groundPounding ? p.vy : -760;
+        p.grounded = false;
+        match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
+        emit(match, 'stomp', e.x, e.y);
+      } else if (stomping && e.type === 'spiky' && p.groundPounding) {
+        // Ground pound on spiky: bounce off, no damage (see header).
+        p.groundPounding = false;
+        p.vy = -820; p.grounded = false;
+        sparks(match, e.x + 21, e.y, '#bdeaff', 8);
+        emit(match, 'stomp', e.x, e.y);
+      } else if (powered && e.type !== 'ghost' && e.type !== 'lavaBubble') {
+        killEnemy(match, e);
+      } else if (dashing && e.type !== 'ghost' && e.type !== 'lavaBubble' && e.state !== 'shellSlide') {
+        killEnemy(match, e);
       } else if (powered) {
-        e.state = 'dead'; e.respawnTimer = 8;
-        burst(match, e.x + 21, e.y + 16, '#ffd83d', 18, 280);
+        // Mega / Sprite-Power passes through ghost and lava bubble.
+        continue;
       } else if (p.invulnTimer <= 0) {
-        dropStars(match, p, 1, e.state === 'shellSlide' ? 'PANZER!' : 'AUA!');
-        p.stun = Math.max(p.stun, 0.65);
-        p.invulnTimer = Math.max(p.invulnTimer, 1.1);
-        p.vx = (dx >= 0 ? 1 : -1) * 320;
-        p.vy = -300; p.grounded = false;
+        const reason = e.state === 'shellSlide' ? 'PANZER!'
+          : e.type === 'spiky' ? 'STACHELN!'
+          : e.type === 'ghost' ? 'GEIST!'
+          : e.type === 'plant' ? 'PFLANZE!'
+          : e.type === 'lavaBubble' ? 'LAVA!' : 'AUA!';
+        if (hurt(reason) && stomping) {
+          p.groundPounding = false;
+          p.vy = Math.min(p.vy, -520);
+          p.grounded = false;
+        }
         if (e.state === 'shellSlide') { e.state = 'shell'; e.shellTimer = 5; }
       }
     }
     if (e.state === 'shellSlide') {
       for (const other of match.enemies) {
         if (other === e || other.state === 'dead') continue;
+        if (other.type === 'ghost' || other.type === 'lavaBubble') continue;
+        if (other.type === 'plant' && other.exposed <= 0.35) continue;
         if (Math.abs(wrappedDx(match, other.x, e.x)) < 44 && Math.abs(other.y - e.y) < 46) {
-          other.state = 'dead'; other.respawnTimer = 8;
-          burst(match, other.x + 21, other.y + 16, '#c98a5a', 14, 240);
+          killEnemy(match, other);
         }
       }
     }
@@ -961,47 +1513,64 @@ function updateEntities(match, dt) {
     if (match.star.respawnTimer <= 0) spawnStar(match);
   }
   match.star.pulse += dt;
+  // Moving items share the tile collision (moveCentered/moveBody):
+  // walls bounce them back, floors/platforms/pipes catch them, ceilings
+  // bonk them, lava destroys them, water brakes and floats them.
   match.looseStars = match.looseStars.filter(s => {
     s.life -= dt; s.collectDelay -= dt; s.pulse += dt;
-    s.vy += 1500 * dt;
-    s.x = wrapX(match, s.x + s.vx * dt);
-    s.y += s.vy * dt;
-    const ty = terrainHeightAt(match.course, s.x);
-    if (ty !== Infinity && s.y > ty - 22 && s.vy > 0) {
-      s.y = ty - 22;
-      s.vy = -Math.max(150, Math.abs(s.vy) * 0.58);
-      s.vx *= 0.82;
+    moveCentered(match, s, dt, {
+      gravity: 1500, maxFall: 900, wallBounce: true,
+      bounce: 0.58, minBounce: 270, bounceFriction: 0.82,
+      floats: true, groundFriction: 420
+    });
+    if (s.inLava) {
+      burst(match, s.x, LAVA_Y, '#ff9800', 12, 200);
+      s.life = 0;
     }
     if (s.y > 820) s.life = 0;
     return s.life > 0;
   });
   match.powerups = match.powerups.filter(power => {
     power.life -= dt; power.pulse += dt;
-    power.vy = Math.min(420, power.vy + 1150 * dt);
-    power.x = wrapX(match, power.x + power.vx * dt);
-    power.y += power.vy * dt;
-    const ty = terrainHeightAt(match.course, power.x);
-    if (ty !== Infinity && power.y > ty - 22) { power.y = ty - 22; power.vy = 0; }
-    for (const s of match.solids) {
-      if (Math.abs(wrappedDx(match, power.x, s.x + s.w / 2)) < s.w / 2 + 14 &&
-          power.y > s.y - 24 && power.y < s.y + 12 && power.vy >= 0) {
-        power.y = s.y - 24; power.vy = 0;
-      }
+    const bouncy = power.type === 'starman' || power.type === 'mega';
+    moveCentered(match, power, dt, {
+      gravity: 1150, maxFall: 460, wallBounce: true,
+      bounce: bouncy ? 0.66 : 0, minBounce: 230, floats: true
+    });
+    if (power.inLava) {
+      burst(match, power.x, LAVA_Y, '#ff9800', 14, 220);
+      emit(match, 'hurt', power.x, LAVA_Y - 30, 'VERBRANNT!', '#ffab91');
+      power.life = 0;
+    }
+    // Walking items keep their pace on the ground (mushroom-style).
+    if (power.grounded && !power.inWater && Math.abs(power.vx) < 80) {
+      power.vx = (power.vx < 0 ? -1 : 1) * 85;
     }
     if (power.y > 820) power.life = 0;
     return power.life > 0;
   });
   match.fireballs = match.fireballs.filter(f => {
     f.life -= dt;
-    f.vy += 1450 * dt;
-    f.x = wrapX(match, f.x + f.vx * dt);
-    f.y += f.vy * dt;
-    const ty = terrainHeightAt(match.course, f.x);
-    if (ty !== Infinity && f.y > ty - 12 && f.vy > 0) { f.y = ty - 12; f.vy = -345; }
-    for (const platform of match.course.platforms) {
-      if (Math.abs(wrappedDx(match, f.x, platform.x + platform.w / 2)) < platform.w / 2 &&
-          f.y > platform.y - 12 && f.y < platform.y + 14 && f.vy > 0) {
-        f.y = platform.y - 12; f.vy = -345;
+    moveCentered(match, f, dt, {
+      gravity: 1450, maxFall: 920, wallBounce: true,
+      bounce: 0.62, minBounce: 190, ceilingBounce: 0.45
+    });
+    if (f.inLava || f.inWater) {
+      // Lava swallows it, water extinguishes it.
+      burst(match, f.x, f.inWater ? WATER_Y : LAVA_Y, f.inWater ? '#bdeaff' : '#ff9800', 10, 170);
+      return false;
+    }
+    if (match.state === 'playing') {
+      // Fireballs kill walker/turtle/spiky/flyer/plant; ghost and
+      // lava bubble are immune and let it pass through.
+      for (const e of match.enemies) {
+        if (e.state === 'dead' || e.type === 'ghost' || e.type === 'lavaBubble') continue;
+        if (e.type === 'plant' && e.exposed <= 0.35) continue;
+        if (Math.hypot(wrappedDx(match, f.x, e.x + e.w / 2), f.y - (e.y + e.h / 2)) <= 40) {
+          killEnemy(match, e, match.players[f.owner]);
+          burst(match, f.x, f.y, '#ff9800', 16, 240);
+          return false;
+        }
       }
     }
     const victim = match.players[1 - f.owner];

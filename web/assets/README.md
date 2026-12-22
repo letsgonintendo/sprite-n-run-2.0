@@ -12,6 +12,12 @@ Skalierung.
 python3 tools/gen-sprites.py
 ```
 
+V6: Gegner neu gezeichnet (walker, turtle, shell, ghost, spiky, flyer,
+plant, lavaBubble; eigene `enemies`-Palette in `src/pixelart.js`). Das
+Skript validiert die Maps (Zeilenlängen, Paletten-Keys) und erzeugt
+zusätzlich einen beschrifteten Kontaktbogen
+(`assets/sprites/contact-sheet.png`, Ziel per `--contact PATH` änderbar).
+
 Zum Ändern eines Sprites die Pixel-Map in `src/pixelart.js` editieren
 und den Export erneut laufen lassen. Animationsnamen (idle, walkA/B,
 jump, fall, crouch, sneakA/B, skid, pound, stun, win) sind der Vertrag

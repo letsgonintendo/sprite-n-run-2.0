@@ -1,4 +1,4 @@
-# Star Battle V5
+# Star Battle V6
 
 Jump-'n'-Run Battle PvP im Browser: **Sprite Bro Eins** (Astronaut) gegen
 **Spuraito Bruo Zuwai** (Ninja). Sammle die **Sprites** – weiß-blaue
@@ -7,6 +7,24 @@ Ground Pound (−3). Regeln und Spielgefühl orientieren sich am
 Mario-vs.-Luigi-Battle-Mode; Grafik, Kurse und Code sind eigenständig.
 
 **Spielen:** https://letsgonintendo.github.io/star-hop-pvp/
+
+## V6-Highlights
+
+- **Startbildschirm + Menüs:** Titel-Screen, Hauptmenü, Charakterwahl
+  (Sprite Bro Eins oder Spuraito Bruo Zuwai), Map-Wahl mit Vorschau,
+  Einstellungen, Hilfe, Pause-Menü – per Touch, Tastatur und Gamepad.
+- **15 Maps:** Grasland, Untergrund, Eiswelt, Röhrenland, Burg,
+  Geisterhaus, Festung, Wolkenhimmel, Wüste, Dschungel, Strand, Vulkan,
+  Pilzwald, Nacht, Höhle.
+- **Neue Gegner:** Geist (durch Wände, friert ein wenn man ihn ansieht),
+  Stachel, Flieger, Röhrenpflanze, Lava-Blase – plus schönere Walker/Turtles.
+- **Tiefe & Licht:** 5 Parallax-Ebenen, atmosphärische Perspektive,
+  Lichtstimmung pro Map, Glow, Schatten, Vignette, Nebel/Schnee/Glühwürmchen.
+- **Item-Regeln:** Größe und Fähigkeit getrennt (Pilz überschreibt Feuer
+  nicht); Treffer: Fähigkeit → groß → klein → Leben verlieren.
+- **Physik:** bewegte Items prallen an allem ab und fallen nie durch;
+  jede Wand (auch Grubenwände) ist wall-jumpbar; Movement per
+  Stresstest gegen Wonder-Zielwerte geprüft (`tests/movement-stress.mjs`).
 
 ## V5-Highlights
 
