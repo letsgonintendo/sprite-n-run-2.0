@@ -369,8 +369,8 @@ console.log("itemRules 'p3'/'p4' (alte Werte unveraendert)");
     pools.map(pool => pool.includes('coin')).join(',') === 'false,false,false,true');
   check("can 'off' fuer niemanden",
     pools.every(pool => !pool.includes('can')));
-  check("Roulette-Pool ohne 'off', nur can/potion/coin",
-    !roulettePool(m).includes('can') && roulettePool(m).join() === 'potion,coin');
+  check("Roulette-Pool ohne 'off', inkl. Ninja-Stern/Gleiter (V12.7)",
+    !roulettePool(m).includes('can') && roulettePool(m).join() === 'shuriken,glider,potion,coin');
 }
 
 console.log('Inputs: fehlende Eintraege = blankInput');

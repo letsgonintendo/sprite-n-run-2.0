@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V12.6 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V12.7 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V12.6</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V12.7</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -48,7 +48,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V12.6</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V12.7</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
           <p class="title-prompt">Tippen oder Enter / Start drücken</p>
         </section>
@@ -336,6 +336,19 @@
               seinen eigenen Charakter (B nimmt die eigene Wahl zurück), dann bestätigen
               beide <strong>„Start Game?“</strong> mit A, Start-Taste oder Tippen.
               Beide brauchen Internet; bei schwacher Verbindung kann es kurz warten.</p>
+            <h3>⬆️⬇️ Richtungsangriffe (Mori &amp; Leon)</h3>
+            <p>Mori und Leon können jetzt wie Eduard nach oben angreifen –
+              und zusätzlich nach unten: Rechten Stick (oder Look-Taste /
+              Touch-Look) hoch oder runter halten und dazu die Angriffstaste
+              drücken und loslassen. Mori schwingt die Zauberstab-Maus,
+              Leon den Heiligenschein. Ohne Angriffstaste bleibt der rechte
+              Stick reine Kamera.</p>
+            <h3>✴️ Ninja-Sterne &amp; 🪂 Gleiter</h3>
+            <p><strong>Ninja-Sterne</strong> gibt es wieder aus ?-Blöcken: 6 Schuss
+              mit der Aktionstaste, sie prallen zweimal ab.
+              <strong>Gleiter:</strong> In der Luft Sprung halten = ausklappen,
+              runter = Sturzflug (Speed und Energie aufbauen), hoch = mit dem
+              Speed wieder steigen. Energie und Sinkrate begrenzen das Fliegen.</p>
             <h3>🎒 Item-Freiheit</h3>
             <p>Unter <strong>Einstellungen → Items</strong> (oder oben im Charakter-Screen)
               stellst du für jedes Item ein, wer es bekommen darf: Tippen wechselt
@@ -356,6 +369,14 @@
               von ganz leicht bis legendär schwer – je seltener das Emblem (Bronze bis
               Legendär), desto härter war es. Online sieht dein Gegner deine Card auf
               dem Lade-Banner, bevor das Match startet.</p>
+            <h3>🤖 Was die Bots ausnutzen</h3>
+            <p>Alle Bots drücken nur normale Tasten, aber sie sehen exakte
+              Positionen und Timer und kennen die ganze Map. Stufe 1 ist
+              gemütlich, Stufe 4 routet über Plattformen und Ranken,
+              Stufe 7 nutzt Pound-Cancel, Chain-Jumps und Expert-Routen.
+              Stufe 10 denkt alle 50&nbsp;ms, macht keine Fehler, timed
+              sogar das ?-Block-Item – bewusst unfair als Herausforderung.
+              Warteschlange verlassen geht überall per großem Button, B oder Esc.</p>
             <h3>📲 iPhone-Tipp</h3>
             <p>Echtes Vollbild und Drehen per Knopf kann Safari auf dem iPhone nicht.
               Über Teilen → „Zum Home-Bildschirm“ startet Sprite n Run wie eine App
@@ -390,7 +411,7 @@
             <button class="menu-item menu-bar" id="onlineRelay" type="button"><span id="onlineRelayLabel">🛰️ Relay erzwingen: Aus</span><span class="menu-sub">Für Mobilfunk/strenges WLAN. Sonst wechselt das Spiel bei Hängern automatisch in den Relay-Modus.</span></button>
             <p class="online-status" id="onlineStatus">Nicht verbunden.</p>
             <div class="online-actions">
-              <button class="menu-item menu-bar" id="onlineCancel" type="button">✕ Abbrechen</button>
+              <button class="menu-item menu-bar" id="onlineCancel" type="button">✕ Warteschlange verlassen</button>
               <button class="menu-item menu-bar" id="onlineRetry" type="button">↻ Erneut versuchen</button>
               <button class="menu-item menu-bar" id="onlineDiagnose" type="button">📋 Diagnose kopieren</button>
             </div>
@@ -450,7 +471,7 @@
             <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
             <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Freundschaftsanfrage senden</button>
           </div>
-          <nav class="menu-list"><button class="menu-item menu-bar back" id="lobbyBack" type="button">← Zurück</button></nav>
+          <nav class="menu-list"><button class="menu-item menu-bar" id="lobbyLeaveQueue" type="button">✕ Warteschlange verlassen</button><button class="menu-item menu-bar back" id="lobbyBack" type="button">← Zurück</button></nav>
           <p class="hint">Lobbys sind temporäre Registrierungen: Sie verschwinden automatisch,
             wenn der Host schließt oder der Heartbeat ausbleibt. Kein Account, keine Kosten –
             die Liste hängt an einem Directory-Peer, per Code geht Beitreten immer.</p>
@@ -509,6 +530,16 @@
         <div class="online-loading-cards" id="onlineLoadingCards"></div>
         <p class="online-loading-status" id="onlineLoadingStatus">Verbinde …</p>
         <div class="online-loading-bar" aria-hidden="true"><span></span></div>
+        <div class="queue-actions">
+          <button class="queue-btn queue-leave" id="queueLeaveLoading" type="button">✕ Warteschlange verlassen</button>
+          <button class="queue-btn" id="queueDiagnoseLoading" type="button">📋 Diagnose kopieren</button>
+        </div>
+        <p class="hint">B / Esc: Warteschlange verlassen</p>
+      </div>
+      <!-- V12.7: schwebende Queue-Leiste über jeder Warteansicht -->
+      <div class="queue-bar hidden" id="queueBar" role="group" aria-label="Warteschlange">
+        <button class="queue-btn queue-leave" id="queueLeave" type="button">✕ Warteschlange verlassen</button>
+        <button class="queue-btn" id="queueDiagnose" type="button">📋 Diagnose</button>
       </div>
 
       <!-- Schwierigkeits-Fenster (V12): klappt nach der CPU-Wahl aus,

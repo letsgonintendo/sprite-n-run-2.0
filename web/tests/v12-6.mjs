@@ -135,20 +135,20 @@ console.log('Leon morningstar chain: portals, wrap, range/stun unchanged');
   run(m, DT, () => [inp({ actionPressed: true }), blankInput()]);
   const chain = m.chains[0];
   check('morningstar chain spawned', !!chain && chain.morningstar === true);
-  check('chain from Leon portal to 3 lengths', chain && Math.abs(chain.x - center(a).x - 3 * CHAR_LENGTH) < 60
+  check('chain portal at target auto-aim', chain && Math.abs(chain.x - center(b).x) < 60
     && chain.fromX > center(a).x, chain && `from=${chain.fromX} x=${chain.x}`);
   check('hit wraps target', chain.hit === true && chain.victim === 1);
-  check('stun 0.3-1.5s', b.stun > 0.2 && b.stun <= 1.5, `stun=${b.stun}`);
+  check('stun 2s', b.stun > 1.9 && b.stun <= 2, `stun=${b.stun}`);
   check('chain lives through wrap', chain.life >= b.chainStunTimer);
   const ev = m.events.find(e => e.type === 'chainStun');
-  check('chainStun event morningstar range 3', !!ev && ev.morningstar === true && ev.range === 3);
+  check('chainStun event morningstar range 3', !!ev && ev.morningstar === true && ev.range === 6 && ev.autoAim === true);
 }
 {
   const m = playing({ characters: ['leon', 'mori'] });
   const [a, b] = m.players;
-  a.x = 600; a.y = 300; b.x = 600 + 5 * CHAR_LENGTH; b.y = 300; a.facing = 1;
+  a.x = 600; a.y = 300; b.x = 600 + 7 * CHAR_LENGTH; b.y = 300; a.facing = 1;
   run(m, DT, () => [inp({ actionPressed: true }), blankInput()]);
-  check('no wrap/stun at 5 lengths', b.stun === 0 && m.chains[0].hit === false);
+  check('no wrap/stun beyond 6 lengths', b.stun === 0 && m.chains[0].hit === false);
 }
 
 console.log('Render/main wiring');
@@ -178,7 +178,7 @@ for (const [name, needle] of [
   ['select form preview', "['eduard', 'eduardForm1', 'eduardForm2', 'eduardForm3']"],
   ['form strip labels', "'FORM ' + i"]
 ]) check('main ' + name, main.includes(needle));
-check('version 12.6', html.includes('V12.6'));
+check('version 12.7', html.includes('V12.7'));
 console.log('Hotfix: Start tap + freeze watchdog');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
@@ -190,7 +190,7 @@ check('pointerup+touchend+click start', main.includes("['pointerup', 'touchend',
 check('tap-shield never on title', main.includes("if (screen === 'title') return; // V12.6"));
 check('audio never blocks input', main.includes('audio never blocks input'));
 check('freeze watchdog non-blocking', main.includes('freeze watchdog') && css.includes('.freeze-watchdog { pointer-events: none; }'));
-check('sw cache v12-6', sw.includes("sprite-n-run-v12-6"));
+check('sw cache v12-7', sw.includes('sprite-n-run-v12-7'));
 
 console.log(`\nV12.6: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

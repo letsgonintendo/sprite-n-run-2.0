@@ -36,7 +36,7 @@ export const EDUARD_FORMS = [
   { stage: 3, name: 'MAX-PUMP-FORM', duration: 11, cooldown: 6, speed: 1.18, damageBonus: 1, knock: 1.55 }
 ];
 export const CHARACTERS = [
-  { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.2, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Ketten aus Mini-Portalen stunnen genau drei Charakterlängen vor ihm.' },
+  { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.2, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Morgenstern-Kette aus Portalen visiert den nächsten Spieler an und stunnt 2 Sekunden – Schild negiert.' },
   { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.5, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt immer am Schreibtisch auf seinem Bürostuhl und rollt nur durch die Gegend. Steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
   { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.4, signature: 'dumbbell', signatureName: 'Charge-Hantel + Pump-Formen 1-3', desc: 'Eduard trainiert bei jedem Angriff und lädt stehend seine Hantel auf: Stufe 1 goldene Haare, Stufe 2 Blitz-Aura, Stufe 3 maximale Pump-Form. Die Form bleibt nach dem Wurf aktiv, ist aber beim Aufladen verwundbar.' },
   { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', role: 'Astronaut', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
@@ -67,21 +67,21 @@ const CHARACTER_META = {
 // weight = knockback resistance. Kept in a fair band (no dominator):
 // fast chars are light, heavy chars are slow but hard to launch.
 export const MOVEMENT_PROFILES = {
-  leon:          { speed:.98, accel:1.05, jump:1.06, air:1.12, gravity:.92, fall:.90, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
-  mori:          { speed:1.04, accel:.82, jump:.90, air:.88, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
-  eduard:        { speed:.92, accel:.90, jump:.94, air:.90, gravity:1.12, fall:1.15, wall:.85, climb:.90, swim:.75, weight:1.25, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
+  leon:          { speed:.98, accel:1.05, jump:1.06, air:1.12, gravity:.94, fall:.92, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
+  mori:          { speed:1.04, accel:.86, jump:.92, air:.90, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
+  eduard:        { speed:.92, accel:.93, jump:.94, air:.92, gravity:1.12, fall:1.15, wall:.85, climb:.90, swim:.75, weight:1.25, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
   astronaut:     { speed:1.00, accel:1.00, jump:1.02, air:1.08, gravity:.95, fall:.95, wall:1.00, climb:1.00, swim:1.00, weight:1.00, strengths:'Ausgeglichen, Jetpack-Luftkontrolle' },
   ninja:         { speed:1.08, accel:1.12, jump:1.04, air:1.10, gravity:1.00, fall:1.00, wall:.70, climb:1.35, swim:1.00, weight:.85, strengths:'Schnell, klebt an Wänden, klettert am schnellsten' },
   cowboy:        { speed:1.02, accel:.95, jump:.98, air:.95, gravity:1.02, fall:1.02, wall:1.00, climb:.95, swim:.95, weight:1.05, strengths:'Lässig schnell, standfest' },
   waldlaeuferin: { speed:1.03, accel:1.05, jump:1.05, air:1.05, gravity:.97, fall:.97, wall:.85, climb:1.30, swim:1.10, weight:.90, strengths:'Klettert und springt stark, gut im Wasser' },
   piratin:       { speed:1.00, accel:1.00, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:1.00, climb:1.05, swim:1.35, weight:1.00, strengths:'Beste Schwimmerin, sonst ausgeglichen' },
-  ritter:        { speed:.90, accel:.88, jump:.92, air:.85, gravity:1.10, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
-  roboter:       { speed:1.05, accel:1.15, jump:.95, air:.95, gravity:1.08, fall:1.08, wall:.90, climb:.90, swim:.60, weight:1.15, strengths:'Motor-Antritt, sinkt im Wasser' },
-  magierin:      { speed:.95, accel:1.00, jump:1.05, air:1.12, gravity:.88, fall:.85, wall:1.00, climb:.95, swim:1.00, weight:.85, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
+  ritter:        { speed:.90, accel:.91, jump:.92, air:.88, gravity:1.10, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
+  roboter:       { speed:1.05, accel:1.15, jump:.95, air:.95, gravity:1.08, fall:1.08, wall:.90, climb:.90, swim:.65, weight:1.15, strengths:'Motor-Antritt, sinkt im Wasser' },
+  magierin:      { speed:.95, accel:1.00, jump:1.05, air:1.12, gravity:.90, fall:.88, wall:1.00, climb:.95, swim:1.00, weight:.85, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
   samurai:       { speed:1.06, accel:1.18, jump:1.03, air:1.08, gravity:1.00, fall:1.00, wall:.85, climb:1.10, swim:.95, weight:.95, strengths:'Blitz-Antritt und präzise Luftkontrolle' },
   wikingerin:    { speed:.96, accel:.95, jump:.97, air:.92, gravity:1.06, fall:1.06, wall:.95, climb:1.00, swim:1.15, weight:1.20, strengths:'Kräftig und standfest, stark im Wasser' },
   detektiv:      { speed:1.00, accel:1.05, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:.95, climb:1.15, swim:.95, weight:.95, strengths:'Ausgeglichen, klettert gut' },
-  rennfahrerin:  { speed:1.11, accel:1.10, jump:.96, air:.92, gravity:1.03, fall:1.03, wall:1.00, climb:.85, swim:.90, weight:.90, strengths:'Schnellste am Boden, schwächer in der Luft' },
+  rennfahrerin:  { speed:1.11, accel:1.10, jump:.96, air:.95, gravity:1.03, fall:1.03, wall:1.00, climb:.85, swim:.90, weight:.90, strengths:'Schnellste am Boden, schwächer in der Luft' },
   cyberpunk:     { speed:1.07, accel:1.08, jump:1.02, air:1.06, gravity:.98, fall:.98, wall:.80, climb:1.10, swim:.95, weight:.90, strengths:'Schnell, guter Wall-Slide' }
 };
 for (const c of CHARACTERS) {
@@ -99,9 +99,11 @@ for (const c of CHARACTERS) {
 // size is a separate layer (the can never overwrites an ability).
 // V12.2 (Leon): items are ONLY cans, potions and coins. Signature
 // attacks stay character-bound abilities (cooldown, no item needed).
-export const ROULETTE_ITEMS = ['can', 'potion', 'coin'];
+// V12.7 (Leon): Ninja-Stern zurück im Block-Pool + neuer Gleiter.
+export const ROULETTE_ITEMS = ['can', 'potion', 'coin', 'shuriken', 'glider'];
 export const SIGNATURE_COOLDOWNS = {
-  chain: 4, nuke: 30, dumbbell: 0.45, grenade: 2.4, shuriken: 1.0,
+  chain: 6, nuke: 30, // V12.7: Auto-Aim + 2s Stun = längerer Cooldown
+  dumbbell: 0.45, grenade: 2.4, shuriken: 1.0,
   lasso: 1.6, leafarrow: 1.4, cannon: 1.8, shield: 7, core: 12,
   frost: 2.2, katana: 1.0, axe: 1.6, smoke: 6, turbo: 8, hack: 2.0
 };
@@ -111,7 +113,7 @@ export const ITEM_NAMES = {
   smoke: 'Rauchbombe', frost: 'Frost-Orb', chain: 'Ketten-Portale',
   nuke: 'Strategische Nuke', dumbbell: 'Charge-Hantel', lasso: 'Lasso-Zug',
   leafarrow: 'Blattpfeil', cannon: 'Enter-Kanone', katana: 'Katana-Welle',
-  axe: 'Axtwurf', turbo: 'Turbo-Kern', hack: 'Hack-Schock', potion: 'Sprite-Potion'
+  axe: 'Axtwurf', turbo: 'Turbo-Kern', hack: 'Hack-Schock', potion: 'Sprite-Potion', glider: 'Gleiter'
 };
 
 export const PHYS = {
@@ -120,7 +122,7 @@ export const PHYS = {
   // faster, the apex hangs briefly, falls are capped soft.
   gravity: 2350,
   fallGravityMultiplier: 1.28,
-  apexGravityMultiplier: 0.52,
+  apexGravityMultiplier: 0.55, // V12.7: etwas weniger Hang, knackigerer Apex
   apexWindow: 175,           // |vy| below this = soft apex hang
   maxFallSpeed: 985,
   walkSpeed: 288,
@@ -128,8 +130,8 @@ export const PHYS = {
   sneakSpeed: 122,
   groundAcceleration: 3450,  // snappy start, clear run-up curve
   airAcceleration: 2350,     // high air control
-  airTurnAcceleration: 3300, // reversing in air is quicker than speeding up
-  groundFriction: 3050,
+  airTurnAcceleration: 3450, // V12.7: Luft-Wende etwas direkter // reversing in air is quicker than speeding up
+  groundFriction: 3200, // V12.7: Anhalten etwas knackiger
   iceFriction: 430,
   iceAcceleration: 980,
   skidAcceleration: 4700,
@@ -147,8 +149,8 @@ export const PHYS = {
   jumpCutMinSpeed: -255,
   tripleMinSpeed: 312,
   longJumpMinSpeed: 240,
-  coyoteTime: 0.10,
-  jumpBufferTime: 0.14,
+  coyoteTime: 0.11, // V12.7: etwas mehr Kanten-Vergebung
+  jumpBufferTime: 0.16, // V12.7: Eingaben vor Landung seltener verloren
   chainWindow: 0.34,
   groundPoundHover: 0.17,
   groundPoundSpeed: 1210,
@@ -183,7 +185,7 @@ export const DEFAULT_OPTIONS = {
 // at a human reaction cadence (think ~84ms, never frame-perfect), with
 // no teleports, no physics cheats and no knowledge it could not see.
 // Level 10 "Unbesiegbar" (V9.2) squeezes the same legitimate inputs to
-// the limit: ~32ms reaction cadence, zero mistakes, ~1px aim noise and
+// the limit: ~50ms reaction cadence (V12.7, was 32ms), zero mistakes, ~1px aim noise and
 // maxed dodge/combat/item/greed values. Still no teleports, no physics
 // cheats, no extra speed/strength - only faster, cleaner decisions.
 //   think     seconds between decisions (reaction cadence, +-15% jitter)
@@ -207,13 +209,28 @@ export const BOT_SKILL = [
   { think: 0.092, mistake: 0.02,  aimErr: 11, routing: 3, dodge: 0.84, combat: 0.85, itemSkill: 0.88, greed: 0.8 },
   { think: 0.088, mistake: 0.01,  aimErr: 8,  routing: 3, dodge: 0.92, combat: 0.92, itemSkill: 0.94, greed: 0.87 },
   { think: 0.084, mistake: 0.004, aimErr: 5,  routing: 3, dodge: 0.97, combat: 0.98, itemSkill: 0.98, greed: 0.93 },
-  { think: 0.032, mistake: 0,     aimErr: 1,  routing: 3, dodge: 1,    combat: 1,    itemSkill: 1,    greed: 1 }
+  // V12.7: 32ms war unmenschlich, 50ms bleibt Unbesiegbar
+  { think: 0.050, mistake: 0, aimErr: 1, routing: 3, dodge: 1, combat: 1, itemSkill: 1, greed: 1 }
 ];
 export const BOT_LEVEL_MAX = 10;
 export const BOT_LEVEL_NAMES = [
   '', 'Gemütlich', 'Leicht', 'Locker', 'Normal', 'Fordernd',
   'Stark', 'Sehr stark', 'Knallhart', 'Fast unbesiegbar', 'Unbesiegbar'
 ];
+// V12.7 bot "exploit" inventory (Leon's report): what each level uses.
+// All bots only emit legitimate inputs; the unfair-feeling parts are
+// information (exact positions/velocities/timers, whole-map graph),
+// simultaneity (many inputs in one think = multi-bind equivalent) and,
+// at level 10, reaction cadence below human limits. V12.7 softened:
+// think 32->50ms, dodge no longer guaranteed, roulette timing 85%,
+// apex pound prediction noisy, no instant re-throw.
+export const BOT_EXPLOIT_REPORT = [
+  { level: 1, thinkMs: 115, uses: ['Legacy-Zielsuche (Sprite/Münze)', 'Sprung bei Wand/Grube/Gegner', 'Fähigkeit in Reichweite', 'Pound über Gegner'], fair: 'legitim, viele Fehler' },
+  { level: 4, thinkMs: 110, uses: ['Wegpunkt-Routing (Plattformen/Ranken)', 'Ausweichen Projektilen/Gegnern', 'Wurf-Vorhalt mit Zielrauschen', 'Pound-Vorhersage', 'Fehler/Hesitation'], fair: 'legitim, menschlich' },
+  { level: 7, thinkMs: 92, uses: ['Expert-Routing + Routen-Verbote nach Tod', 'Pound-Cancel bei Fehlprognose', 'Chain-Jumps + Speed-Aufbau', 'Spawn-Schutz nicht verschwenden', 'Charakter-Signaturen gezielt'], fair: 'stark, aber legitim' },
+  { level: 10, thinkMs: 50, uses: ['50ms Denk-Takt (unter Mensch)', 'fast kein Zielrauschen, keine Fehler', 'Roulette-Timing auf Wunsch-Item', 'Sprite-Rennen abfangen (Intercept)', 'exakte Nuke-/Ketten-/Charge-Steuerung'], fair: 'bewusst unfair = Herausforderung' }
+];
+
 
 // Hitboxes: always inside the player's cell footprint (1 tile wide,
 // up to 1.5 tiles tall). V7: only small/big sizes; ability forms
@@ -224,5 +241,6 @@ export const FORM_SIZE = {
   grenade: { w: 44, h: 72 },
   shuriken: { w: 44, h: 72 },
   frost: { w: 44, h: 72 },
-  shield: { w: 44, h: 72 }
+  shield: { w: 44, h: 72 },
+  glider: { w: 44, h: 72 }
 };

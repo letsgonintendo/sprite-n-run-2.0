@@ -153,7 +153,7 @@ export function createMatch(options = {}) {
     players: [],
     star: { x: 0, y: 0, active: false, respawnTimer: 0, pulse: 0 },
     looseStars: [], powerups: [], fireballs: [], enemies: [],
-    grenades: [], projectiles: [], debris: [], nukes: [], chains: [],
+    grenades: [], projectiles: [], debris: [], nukes: [], chains: [], hitFx: [],
     climbables: [], ropes: [], ropeArrows: [],
     coins: [], solids: [], particles: [], floaters: [], events: [],
     elapsed: 0, contactCooldown: 0, contactCooldowns: {}, hitstopTimer: 0, shakeTimer: 0,
@@ -363,7 +363,12 @@ function makePlayer(match, index) {
     mapPreview: false, eduardCharge: 0, eduardStage: 0, eduardBlockTimer: 0, eduardHairTimer: 0, eduardUpTimer: 0, lastAttackNearAt: -9,
     // V12.6 transformation forms: active form + remaining time, brief
     // vulnerable transform window, re-charge cooldown after reverting.
-    eduardForm: 0, eduardFormTimer: 0, eduardTransformTimer: 0, eduardFormCooldown: 0, eduardFormPeak: 0
+    eduardForm: 0, eduardFormTimer: 0, eduardTransformTimer: 0, eduardFormCooldown: 0, eduardFormPeak: 0,
+    // V12.7 glider item: deployed wings + energy (dive builds speed,
+    // climb trades speed/energy for height, stall when too slow).
+    gliderOpen: false, gliderEnergy: 100, gliderSpeed: 0, gliderPitch: 0,
+    swingTimer: 0, swingKind: null, hitFlashTimer: 0, hitDir: 1,
+    dirAttackIntent: 0, dirAttackTimer: 0, dirAttackDir: 0
   };
 }
 
@@ -432,7 +437,7 @@ export function startRound(match, first = false) {
   match.coins = match.coinLayout.map(c => ({ ...c, taken: false }));
   match.enemies = makeEnemies({ ...course, enemies: distributeEnemies(course, match.options.enemyCount, match.spawns) }, match);
   match.looseStars = []; match.powerups = []; match.fireballs = [];
-  match.grenades = []; match.projectiles = []; match.debris = []; match.nukes=[]; match.chains=[];
+  match.grenades = []; match.projectiles = []; match.debris = []; match.nukes=[]; match.chains=[]; match.hitFx=[];
   match.ropes = []; match.ropeArrows = [];
   // Vertical extension: vines from the course ({x,y,w,h,type:'vine'} px).
   match.climbables = (course.climbables || []).map(c => ({ ...c }));
@@ -497,8 +502,8 @@ function burst(match, x, y, color, count = 16, speed = 220) {
 export function signatureItemFor(character) { return SIGNATURE_ITEMS[character] || 'grenade'; }
 export function itemPoolFor(match, playerIndex) {
   const rules = match.options.itemRules || {};
-  // V12.2: only cans, potions, coins - signatures are abilities now.
-  const bound = ['can', 'potion', 'coin'];
+  // V12.7: can/potion/coin + Ninja-Stern + Gleiter (Leon).
+  const bound = ['can', 'potion', 'coin', 'shuriken', 'glider'];
   return bound.filter(item => {
     const r = rules[item] || 'both';
     return r === 'both' || r === `p${playerIndex + 1}`;
@@ -591,8 +596,8 @@ function smokeBlink(match, p) {
 
 function applyItem(match, p, type) {
   const c = center(p);
-  // V12.2: items are only can / potion / coin. Legacy types from old
-  // saves or foreign peers are ignored, never granted as abilities.
+  // V12.7: can / potion / coin / shuriken (6 shots, 2 bounces) /
+  // glider. Other legacy types are ignored, never granted.
   if (type === 'can') {
     p.size = 'big'; p.tankHits = Math.min(5, Math.max(p.tankHits || 0, 5));
     syncForm(match, p, true);
@@ -601,6 +606,14 @@ function applyItem(match, p, type) {
     p.potionTimer = 3; p.consumeTimer = 0.7; p.consumeKind = 'potion';
     burst(match,c.x,c.y,'#7dd7ff',24,220);
     emit(match,'potion',c.x,p.y-30,'SPRITE-POTION!','#7dd7ff',{player:p.index,item:type,effect:'cosmetic'});
+  } else if (type === 'shuriken') {
+    p.ability = 'shuriken'; p.ammo = 6; p.ammoType = 'shuriken';
+    syncForm(match, p, true);
+    emit(match, 'powerup', c.x, p.y - 30, 'NINJA-STERNE ×6!', '#eceff1', { player: p.index, item: 'shuriken', ammo: 6 });
+  } else if (type === 'glider') {
+    p.ability = 'glider'; p.gliderEnergy = 100; p.gliderOpen = false;
+    syncForm(match, p, true);
+    emit(match, 'powerup', c.x, p.y - 30, 'GLEITER!', '#7dd7ff', { player: p.index, item: 'glider' });
   } else if (type === 'coin') {
     p.coins += 1;
     emit(match, 'coin', c.x, p.y - 24, '', '#ffd83d', { player: p.index });
@@ -609,7 +622,7 @@ function applyItem(match, p, type) {
 }
 
 function pickupItem(match, p, type) {
-  if (!['can','potion','coin'].includes(type)) return; // V12.2 legacy guard
+  if (!['can','potion','coin','shuriken','glider'].includes(type)) return; // legacy guard
   // Stored slot: a can that would not help now (already big + full
   // tank) is stored; potion/coin always apply at once.
   const useful = type !== 'can' || p.size !== 'big' || (p.tankHits || 0) < 5;
@@ -625,7 +638,7 @@ function pickupItem(match, p, type) {
 }
 
 function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = null) {
-  if (forcedType && !['can','potion','coin'].includes(forcedType)) forcedType = 'can';
+  if (forcedType && !['can','potion','coin','shuriken','glider'].includes(forcedType)) forcedType = 'can';
   if (forcedType) {
     match.powerups.push({ x, y, w: 36, h: 36,
       vx: vel ? vel.vx : (forPlayer ? forPlayer.facing : 1) * 85,
@@ -892,6 +905,15 @@ function peelLayer(match, p) {
 }
 function absorbHit(match, p) { return peelLayer(match, p); }
 
+// V12.7 hit feedback: impact starburst + ring at the victim, capped
+// list (performance budget), no extra hitstop beyond the small cap.
+export function spawnHitFx(match, x, y, dir = 1, color = '#ffd83d', power = 1) {
+  if (!match.hitFx) match.hitFx = [];
+  if (match.hitFx.length >= 24) match.hitFx.shift();
+  match.hitFx.push({ x, y, dir: dir || 1, color, power,
+    life: 0.28, maxLife: 0.28, seed: rand(match) * 6.28 });
+  sparks(match, x, y, color, Math.min(14, 6 + power * 4));
+}
 // Central hit resolution. opts: { invuln, invulnExact, lethal }.
 // Returns 'negated' | 'shielded' | 'absorbed' | 'hit' | 'life'.
 // lethal: with no layer left the hit costs a life (enemy contact);
@@ -937,10 +959,15 @@ function hitPlayer(match, p, reason = '', opts = {}) {
   }
   const hasLayer = !!p.ability || p.size === 'big' || (p.tankHits||0)>0;
   if (opts.lethal && !hasLayer) {
+    p.hitFlashTimer = 0.3;
+    spawnHitFx(match, center(p).x, center(p).y, p.hitDir || 1, '#ff4757', 2);
     emit(match, 'hurt', center(p).x, p.y - 24, reason || 'AUA!', '#ff8a80');
     loseLife(match, p);
     return 'life';
   }
+  p.hitFlashTimer = 0.22; p.hitDir = p.vx >= 0 ? 1 : -1;
+  spawnHitFx(match, center(p).x, center(p).y, p.hitDir, '#ff7a00', 1);
+  match.hitstopTimer = Math.max(match.hitstopTimer, 0.022); // klar, kein Standbild
   dropSprites(match, p, reason);
   const absorbed = peelLayer(match, p);
   const invuln = opts.invuln ?? 0.9;
@@ -1093,13 +1120,19 @@ function botControlLegacy(match, p, dt) {
     (sigL === 'shuriken' && odist < 640 && Math.abs(ody) < 90) ||
     (sigL === 'frost' && odist < 500 && Math.abs(ody) < 130) ||
     (['lasso','leafarrow','cannon','katana','axe','hack'].includes(sigL) && odist < 560 && Math.abs(ody) < 140) ||
-    (sigL === 'chain' && Math.abs(Math.abs(odx) - 3 * CHAR_LENGTH) < 46 && Math.abs(ody) < 80));
+    (sigL === 'chain' && odist < 6 * CHAR_LENGTH && odist > 60));
   if (abilityReady) {
     p.facing = odx >= 0 ? 1 : -1;
     input.action = true; input.actionPressed = true;
   } else input.action = false;
-  // Push when the opponent is very close and in front.
-  if (p.pushCooldown <= 0 && Math.sign(odx) === p.facing &&
+  // Push when the opponent is very close and in front. Mori/Leon
+  // (V12.7) also directional up/down when opponent is above/below:
+  // look + push, released next think by the else-branch.
+  if ((p.character==='mori'||p.character==='leon') && p.pushCooldown <= 0 &&
+      Math.abs(odx) < 70 && Math.abs(ody) > 60 && Math.abs(ody) < 150) {
+    if (ody < 0) input.lookUp = true; else input.lookDown = true;
+    input.push = true; input.pushPressed = true;
+  } else if (p.pushCooldown <= 0 && Math.sign(odx) === p.facing &&
       Math.abs(odx) > 18 && Math.abs(odx) < 82 && Math.abs(ody) < 70) {
     input.push = true; input.pushPressed = true; input.push = true;
   } else input.push = false;
@@ -1124,6 +1157,12 @@ function botControlLegacy(match, p, dt) {
       Math.abs(odx) < 72 && ody > 56 && ody < 270 && p.vy > -120) {
     input.pound = true; input.poundPressed = true;
   } else input.pound = false;
+  if (p.ability==='shuriken' && (p.ammo||0)>0 && odist<620 && Math.abs(ody)<110 && !isDamageImmune(opponent)) {
+    p.facing = odx >= 0 ? 1 : -1; input.action = true; input.actionPressed = true;
+  }
+  if (p.ability==='glider' && !p.grounded && p.vy>-120) {
+    input.jump = true; input.down = ody>140; input.up = ody<-90 && Math.abs(p.vx)>360;
+  }
   const storedUseful = p.storedItem === 'can' &&
     (p.size !== 'big' || (p.tankHits || 0) < 5);
   if (storedUseful) { input.item = true; input.itemPressed = true; }
@@ -1471,7 +1510,8 @@ function botControlBrain(match, p, dt) {
   }
 
   // --- Dodging ------------------------------------------------------
-  const dodgeRoll = () => rand(match) < skill.dodge + 0.18;
+  // V12.7: dodge was guaranteed at high levels (dodge+0.18 > 1).
+  const dodgeRoll = () => rand(match) < Math.min(0.96, skill.dodge + 0.12);
   // Expert: never trade contact with an invincible opponent - break
   // away (jump the gap if there is room) until the core runs out.
   // V10.1: core contact is lethal, so level 7+ must flee it too.
@@ -1849,7 +1889,7 @@ function botControlBrain(match, p, dt) {
         heightAbove > 36 && heightAbove < 330 && p.vy > -170) {
       const fallTime = Math.sqrt(2 * Math.max(1, heightAbove) / 3000);
       const predDx = odx + opponent.vx * fallTime * skill.combat +
-        (apex ? 0 : noise() * 0.5);
+        (apex ? (rand(match) - 0.5) * 14 : noise() * 0.5); // V12.7: apex pound prediction no longer exact
       if (Math.abs(predDx) < 30 + skill.combat * 26 + (apex ? 10 : 0) &&
           !isDamageImmune(opponent) && rand(match) < skill.combat + 0.25) {
         input.pound = true; input.poundPressed = true;
@@ -2302,7 +2342,7 @@ function botControlBrain(match, p, dt) {
         !sol.used && Math.abs(sol.y - goal.blockY) < 4 &&
         Math.abs(wrappedDx(match, sol.x + sol.w / 2, goal.x)) < 40);
       if (block) {
-        const wanted = ['potion',
+        const wanted = ['potion','shuriken','glider',
           ...(p.size !== 'big' || (p.tankHits || 0) < 5 ? ['can'] : [])];
         const pool = roulettePool(match);
         const rate = match.options.rouletteRate || 7;
@@ -2313,7 +2353,8 @@ function botControlBrain(match, p, dt) {
         const idx = Math.floor(((match.elapsed + tHit) * rate +
           block.phase * pool.length)) % pool.length;
         const shown = pool[(idx + pool.length) % pool.length];
-        if (!wanted.includes(shown)) blockJump = false; // wait a beat
+        // V12.7: roulette timing is strong but not frame-exact.
+        if (!wanted.includes(shown) && rand(match) < 0.85) blockJump = false; // wait a beat
       }
     }
     // Chain jumps build speed only on clear flat ground: never on
@@ -2447,7 +2488,7 @@ function botControlBrain(match, p, dt) {
       if (rand(match) > 0.3 + skill.itemSkill * 0.65) { st.throwCd = 0.5; return; }
       setMove(Math.sign(odx) || p.facing, false);
       input.action = true; input.actionPressed = true;
-      st.throwCd = apex ? rand(match) * 0.03
+      st.throwCd = apex ? 0.12 + rand(match) * 0.08 // V12.7: no instant re-throw
         : (1 - skill.itemSkill) * 0.8 + rand(match) * 0.15;
     };
     if (sigB === 'grenade' && odist > 185 && odist < (apex ? 640 : 570) && Math.abs(ody) < 205) {
@@ -2487,7 +2528,7 @@ function botControlBrain(match, p, dt) {
       useSig = odist > 120 && odist < (apex ? 640 : 540) && Math.abs(ody) < 150 &&
         rand(match) < skill.itemSkill + 0.3;
     else if (sigB === 'chain')
-      useSig = Math.abs(Math.abs(odx) - 3 * CHAR_LENGTH) < 50 && Math.abs(ody) < 85;
+      useSig = odist < 6 * CHAR_LENGTH && odist > 60; // V12.7 Auto-Aim nächster Spieler
     else if (sigB === 'nuke')
       useSig = odist > 680 && p.grounded && match.elapsed > 6 && rand(match) < skill.itemSkill * 0.5;
     else if (sigB === 'shield') useSig = threatB && p.shieldTimer <= 0;
@@ -2508,6 +2549,18 @@ function botControlBrain(match, p, dt) {
     input.lookDown = ndy > 30; input.lookUp = ndy < -30;
     if (Math.hypot(ndx, ndy) < 2.4 * CHAR_LENGTH) input.itemPressed = true;
   }
+  // V12.7 Mori/Leon-Bot: Richtungsangriff, wenn Gegner fast direkt
+  // über/unter ihm ist (Look + Angriff, dann loslassen wie Eduard).
+  if((p.character==='mori'||p.character==='leon') && Math.abs(odx)<70 &&
+      Math.abs(ody)>60 && Math.abs(ody)<150 && p.pushCooldown<=0 &&
+      !isDamageImmune(opponent) &&
+      rand(match)<0.35+skill.combat*0.6){
+    if(ody<0)input.lookUp=true; else input.lookDown=true;
+    input.push=true; input.pushPressed=true; st.dirRelease=true; return input;
+  }
+  if(st.dirRelease){st.dirRelease=false;
+    if(ody<0)input.lookUp=true; else input.lookDown=true;
+    input.push=false; return input;}
   // Eduard bot: charge dumbbell standing, aim, pump-block, pound-cancel.
   // V12.6: once charging, keep holding until the form target is reached
   // (releasing early threw stage-0 dumbbells and never transformed).
@@ -2532,6 +2585,25 @@ function botControlBrain(match, p, dt) {
       if((p.eduardCharge||0)<chargeTarget&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;return input;}
       if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
     }
+  }
+  // V12.7: Schild-Reaktion gegen Leons Auto-Aim-Kette (Stufe skaliert).
+  if (opponent.character==='leon' && (opponent.signatureCooldown||0)<=0.4 &&
+      odist < 6*CHAR_LENGTH && level>=4 && rand(match) < skill.combat*0.55) {
+    input.push=true; input.pushPressed=true;
+  }
+  // V12.7: Ninja-Stern-Item werfen / Gleiter nutzen.
+  if (p.ability==='shuriken' && (p.ammo||0)>0 && odist<680 && Math.abs(ody)<130 &&
+      !isDamageImmune(opponent) && rand(match) < skill.itemSkill+0.35) {
+    setMove(Math.sign(odx)||p.facing,false);
+    input.action=true; input.actionPressed=true;
+  }
+  if (p.ability==='glider' && !p.grounded && p.vy>-120) {
+    input.jump=true; input.jumpPressed=false; // ausklappen
+    const wantDive = ody>120 || (p.gliderEnergy??100)<35;
+    const wantClimb = ody<-90 && Math.abs(p.vx)>360;
+    input.down=!!wantDive; input.lookDown=!!wantDive;
+    input.up=!!wantClimb; input.lookUp=!!wantClimb;
+    if (Math.abs(odx)>40) setMove(Math.sign(odx),true);
   }
   // --- Stored item timing -------------------------------------------------
   if (p.storedItem && st.itemCd <= 0) {
@@ -2924,7 +2996,7 @@ function stepClimbing(match, p, input, dt) {
   if (dir !== 0) p.facing = dir;
   const wantUp = input.up;
   const wantDown = input.down;
-  p.vy = (wantUp && !wantDown ? -190 : wantDown && !wantUp ? 230 : 0) * moveOf(p).climb;
+  p.vy = (wantUp && !wantDown ? -205 : wantDown && !wantUp ? 240 : 0) * moveOf(p).climb; // V12.7 climb snappier
   p.vx = 0;
   p.x = wrapX(match, climb.x - p.w / 2);
   p.y += p.vy * dt;
@@ -3009,9 +3081,43 @@ function doPunch(match,p,charge=0){
   if(p.punchCooldown>0) return false;
   const air=!p.grounded;
   if(air && p.airComboCount>=2 && !p.perfectShieldAir){ emit(match,'comboLimit',center(p).x,p.y,'LUFT-KOMBO MAX','#ffffff'); return false; }
-  p.punchCooldown=charge>0.25?0.55:0.32; p.punchTimer=0.22; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
+  p.punchCooldown=charge>0.25?0.55:0.32; p.punchTimer=0.22; p.swingTimer=0.24; p.swingKind=p.character==='mori'?'wand':'punch'; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
   p.comboCount=(p.comboCount||0)+1; if(air)p.airComboCount=(p.airComboCount||0)+1;
   p.perfectShieldAir=false;
+  // V12.7 Richtungsangriffe Mori/Leon (wie Eduard nach oben, hier
+  // oben UND unten): rechter Stick/Look-Up/Down NUR zusammen mit der
+  // Angriffs-(Push-)Taste; Look allein bleibt Kamera. Mori schwingt
+  // die Zauberstab-Maus, Leon den Heiligenschein. Faire Hitbox:
+  // 1,35 (Mori 1,5) Charakterlängen vertikal, 0,8 horizontal, 1 Schaden
+  // (Charge 2), gleicher Cooldown/Luft-Kombo-Zähler wie der Punch.
+  if((p.character==='mori'||p.character==='leon') && p.dirAttackIntent){
+    const dir=p.dirAttackIntent; p.dirAttackIntent=0;
+    p.dirAttackTimer=0.42; p.dirAttackDir=dir;
+    p.swingKind=(p.character==='mori'?'wand':'halo')+(dir<0?'Up':'Down');
+    const vRange=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
+    const targets=match.players.filter(o=>o!==p&&!o.eliminated&&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.8*CHAR_LENGTH &&
+      (center(o).y-center(p).y)*dir>0 &&
+      Math.abs(center(o).y-center(p).y)<=vRange)
+      .sort((a,b)=>Math.abs(center(a).y-center(p).y)-Math.abs(center(b).y-center(p).y));
+    const label=p.character==='mori'
+      ?(dir<0?'MAUS NACH OBEN!':'MAUS NACH UNTEN!')
+      :(dir<0?'HEILIGENSCHEIN NACH OBEN!':'HEILIGENSCHEIN NACH UNTEN!');
+    emit(match,'dirAttack',center(p).x,center(p).y+dir*vRange*0.7,label,
+      p.character==='mori'?'#22e6ff':'#ffd83d',
+      {player:p.index,dir,character:p.character,range:vRange/CHAR_LENGTH});
+    if(targets.length){
+      const victim=targets[0];
+      const status=combatHit(match,p,victim,charge>0.25?2:1,140,label);
+      if(['hit','absorbed','life'].includes(status)){
+        victim.vx*=0.35; victim.grounded=false;
+        // Oben: Launch nach oben. Unten: Spike nach unten (am Boden
+        // kleiner Bounce statt durch den Boden).
+        victim.vy=dir<0?-740:(victim.y+p.h>=match.course.height-8?-300:820);
+      }
+    }
+    return true;
+  }
   if(p.character==='eduard' && p.eduardUpIntent){
     p.eduardUpIntent=false; p.eduardUpTimer=0.42; p.eduardHairTimer=0;
     const upRange=1.25*CHAR_LENGTH;
@@ -3098,30 +3204,54 @@ function throwDumbbell(match,p,input={}){
 }
 function signatureAction(match,p,input){
   const c=center(p), sig=signatureItemFor(p.character);
+  p.swingTimer=0.26; p.swingKind=sig;
   if(p.character==='leon'){
     if(p.signatureCooldown>0)return false;
-    p.signatureCooldown=4; p.animItemTimer=0.35;
-    const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH), ty=c.y;
-    // V12.6: morningstar chain — gold/purple portals open at Leon, a heavy
-    // link chain with a spiked ball head shoots out to exactly 3 character
-    // lengths and wraps the target. Hitbox/range/stun unchanged.
-    const chain={x:tx,y:ty,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
-      owner:p.index,life:0.7,maxLife:0.7,hit:false,victim:-1,morningstar:true};
-    match.chains.push(chain);
-    emit(match,'chainStun',tx,ty,'MORGENSTERN-KETTE!','#ffd83d',{player:p.index,range:3,morningstar:true});
-    for(const victim of match.players){
-      if(victim===p||victim.eliminated)continue;
-      const dx=wrappedDx(match,center(victim).x,tx), dy=center(victim).y-ty;
-      if(Math.abs(dx)<=42&&Math.abs(dy)<=CHAR_LENGTH){
-        if(shieldedByPush(victim)){victim.perfectBlockReady=0.45;continue;}
-        victim.chainStunTimer=clamp(0.3+Math.abs(dx)/42*1.2,0.3,1.5);
-        chain.hit=true; chain.victim=victim.index;
-        chain.life=Math.max(chain.life,victim.chainStunTimer+0.25);
-        chain.maxLife=chain.life;
-        victim.stun=Math.max(victim.stun,victim.chainStunTimer);
-        emit(match,'stunned',center(victim).x,victim.y,'GESTUNNT!','#b388ff',{player:p.index,victim:victim.index,duration:victim.chainStunTimer});
-      }
+    p.animItemTimer=0.35;
+    // V12.7 (Leon): Auto-Aim auf den nächsten Spieler statt fester
+    // 3 Charakterlängen. Portal/Morgenstern-Kette erscheint beim Ziel.
+    // Ohne Schild: 2s Stun (unterbricht auch Moris Nuke-Steuerung).
+    // Schild/Perfect-Block/Kern/Spawn-Schutz negieren. Reichweite
+    // 6 Charakterlängen, Cooldown 6s (kein Ziel: 1,5s).
+    const RANGE=6*CHAR_LENGTH;
+    let victim=null, best=Infinity;
+    for(const o of match.players){
+      if(o===p||o.eliminated)continue;
+      const d=Math.hypot(wrappedDx(match,center(o).x,c.x),center(o).y-c.y);
+      if(d<best){best=d;victim=o;}
     }
+    if(!victim||best>RANGE){
+      p.signatureCooldown=1.5;
+      const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH);
+      match.chains.push({x:tx,y:c.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
+        owner:p.index,life:0.55,maxLife:0.55,hit:false,victim:-1,morningstar:true,autoAim:true});
+      emit(match,'chainStun',tx,c.y,'KETTE DANEBEN!','#b388ff',{player:p.index,range:6,morningstar:true,autoAim:true,hit:false});
+      return true;
+    }
+    p.signatureCooldown=6;
+    p.facing=wrappedDx(match,center(victim).x,c.x)>=0?1:-1;
+    const vc=center(victim);
+    const chain={x:vc.x,y:vc.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
+      owner:p.index,life:0.7,maxLife:0.7,hit:false,victim:victim.index,morningstar:true,autoAim:true};
+    match.chains.push(chain);
+    emit(match,'chainStun',vc.x,vc.y,'MORGENSTERN-KETTE!','#ffd83d',{player:p.index,range:6,morningstar:true,autoAim:true,victim:victim.index});
+    const shielded=shieldedByPush(victim)||(victim.blockHeld||0)>0||
+      victim.shieldTimer>0||victim.invincibleTimer>0||victim.spawnProtectTimer>0;
+    if(shielded){
+      victim.perfectBlockReady=0.45;
+      emit(match,'chainBlocked',vc.x,victim.y,'KETTE GEBLOCKT!','#8fd0ff',{player:p.index,victim:victim.index});
+      return true;
+    }
+    victim.chainStunTimer=2;
+    victim.stun=Math.max(victim.stun,2);
+    victim.vx=0; if(victim.grounded)victim.vy=0;
+    victim.gliderOpen=false;
+    chain.hit=true; chain.life=2.25; chain.maxLife=2.25;
+    // Mori: Nuke fliegt unkontrolliert weiter, kein Steuern/Zünden.
+    const nuke=match.nukes?.find(n=>n.owner===victim.index);
+    if(nuke){nuke.uncontrolled=true;
+      emit(match,'nukeUncontrolled',nuke.x,nuke.y,'NUKE UNKONTROLLIERT!','#ff7a00',{player:p.index,victim:victim.index});}
+    emit(match,'stunned',vc.x,victim.y,'2s GESTUNNT!','#b388ff',{player:p.index,victim:victim.index,duration:2});
     return true;
   }
   if(p.character==='mori'){
@@ -3202,10 +3332,12 @@ function stepPlayer(match, p, input, dt) {
   if (!(p.stun > 0 && p.grounded)) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
   p.poundCooldown = Math.max(0, (p.poundCooldown || 0) - dt);
   p.animHitTimer = Math.max(0, (p.animHitTimer || 0) - dt);
+  p.swingTimer = Math.max(0, (p.swingTimer || 0) - dt);
+  p.hitFlashTimer = Math.max(0, (p.hitFlashTimer || 0) - dt);
   p.animItemTimer = Math.max(0, (p.animItemTimer || 0) - dt);
   p.poundCancelTimer = Math.max(0, (p.poundCancelTimer || 0) - dt);
   p.wallTimer = Math.max(0, p.wallTimer - dt);
-  p.squash = approach(p.squash, 0, dt * 2.8);
+  p.squash = approach(p.squash, 0, dt * 3.4); // V12.7 squash recovers faster
   p.flipTimer = Math.max(0, p.flipTimer - dt);
   p.stun = Math.max(0, p.stun - dt);
   p.invincibleTimer = Math.max(0, p.invincibleTimer - dt);
@@ -3294,7 +3426,7 @@ function stepPlayer(match, p, input, dt) {
       }
     }
   }
-  p.eduardHairTimer=Math.max(0,(p.eduardHairTimer||0)-dt); p.eduardUpTimer=Math.max(0,(p.eduardUpTimer||0)-dt);
+  p.eduardHairTimer=Math.max(0,(p.eduardHairTimer||0)-dt); p.eduardUpTimer=Math.max(0,(p.eduardUpTimer||0)-dt); p.dirAttackTimer=Math.max(0,(p.dirAttackTimer||0)-dt);
   if(p.character==='eduard' && input.action && p.grounded && Math.abs(p.vx)<30 && p.stun<=0){
     const cap=(p.eduardFormCooldown||0)>0?0.79:3; // cooldown: stage-0 throw only
     p.eduardCharge=Math.min(cap,(p.eduardCharge||0)+dt);
@@ -3307,7 +3439,9 @@ function stepPlayer(match, p, input, dt) {
   }
   p.prevAction=!!input.action;
   const activeNuke=match.nukes?.find(n=>n.owner===p.index);
-  if(activeNuke){
+  // V12.7: gestunt / unkontrolliert = kein Steuern, kein Zünden,
+  // Mori ist nicht mehr eingefroren, Nuke fliegt geradeaus weiter.
+  if(activeNuke && !activeNuke.uncontrolled && p.stun<=0){
     p.vx=0;p.vy=0;p.grounded=true;
     const sx=(input.lookRight||input.right?1:0)-(input.lookLeft||input.left?1:0);
     const sy=(input.lookDown||input.down?1:0)-(input.lookUp||input.up?1:0);
@@ -3468,9 +3602,20 @@ function stepPlayer(match, p, input, dt) {
     p.blockHeld=(p.blockHeld||0)+dt;
     if(p.blockHeld>0.18)p.pushTimer=Math.max(p.pushTimer,0.12); // held shield
   }
+  // Richtungsangriff-Intent: nur solange die Angriffstaste gehalten
+  // wird (rechter Stick/Look oder Touch/Tastatur-Look, Mapping aus
+  // controls.js). Ohne Angriffstaste bleibt Look reine Kamera.
+  if(!stunned && input.push && (p.character==='mori'||p.character==='leon')){
+    if(input.lookUp||input.up) p.dirAttackIntent=-1;
+    else if(input.lookDown||input.down) p.dirAttackIntent=1;
+  }
   if (!stunned && !input.push && p.prevPush) {
     const charge=p.chargeLevel||0;
     p.eduardUpIntent=!!(input.lookUp||input.up);
+    if((p.character==='mori'||p.character==='leon') && !p.dirAttackIntent){
+      if(input.lookUp||input.up) p.dirAttackIntent=-1;
+      else if(input.lookDown||input.down) p.dirAttackIntent=1;
+    }
     if(p.perfectBlockReady>0){ p.perfectBlockReady=0; if(!doGrab(match,p)) doPunch(match,p,charge); }
     else doPunch(match,p,charge);
     p.chargeTimer=0;p.chargeLevel=0;p.blockHeld=0;
@@ -3484,6 +3629,18 @@ function stepPlayer(match, p, input, dt) {
         e.knockTimer=0.32;e.knockVx=p.facing*540;e.dir=p.facing;
       }
     }
+  }
+  // V12.7 Ninja-Stern-Item: 6 Schuss, prallt zweimal ab (Projektile
+  // unten), verbraucht sich vor der Signatur-Fähigkeit.
+  if (!stunned && input.actionPressed && p.ability==='shuriken' && (p.ammo||0)>0 &&
+      p.actionCooldown<=0) {
+    endSpawnProtection(match,p,'attack');
+    p.ammo-=1; p.actionCooldown=0.28; p.animItemTimer=0.24;
+    const c=center(p);
+    match.projectiles.push({type:'shuriken',x:c.x+p.facing*32,y:c.y-6,w:26,h:26,
+      vx:p.facing*825,vy:0,owner:p.index,life:2.4,bounces:2,grounded:false,rot:0,item:true});
+    emit(match,'shuriken',c.x,c.y,'NINJA-STERN!','#eceff1',{player:p.index,ammo:p.ammo,item:true});
+    if(p.ammo<=0){p.ability=null;p.ammoType=null;syncForm(match,p);}
   }
   // Signature ability (V12.2): innate per character, cooldown-gated,
   // no item needed. Eduard charges by holding (handled above), Leon/
@@ -3501,7 +3658,7 @@ function stepPlayer(match, p, input, dt) {
     // Swim stroke: jump in water pushes up; pressing away from a wall
     // plus jump still does a real wall jump out of the pit.
     p.jumpBuffer = 0;
-    p.vy = -565 * mv.swim;
+    p.vy = -585 * mv.swim; // V12.7 swim stroke stronger
     p.grounded = false;
     p.squash = -0.18;
     dustPuff(match, center(p).x, WATER_Y, 0, 4, 'rgba(160,225,255,.9)');
@@ -3523,7 +3680,44 @@ function stepPlayer(match, p, input, dt) {
     if (rand(match) < 0.3) {
       dustPuff(match, center(p).x, Math.min(p.y + p.h, WATER_Y + 16), 0, 1, 'rgba(160,225,255,.8)');
     }
+  } else if (p.ability==='glider' && !p.grounded && !stunned && input.jump &&
+      p.vy > -170 && (p.gliderEnergy ?? 100) > 0 && p.poundHover <= 0) {
+    // V12.7 Gleiter: Sprung halten = ausklappen. Runter = Sturzflug
+    // (Speed + Energie aufbauen), Hoch = steigen (Speed/Energie in
+    // Höhe umwandeln), neutral = sanft sinken. Energie + Sinkrate
+    // begrenzen endloses Fliegen fair; zu langsam = Stall.
+    if(!p.gliderOpen){p.gliderOpen=true;p.gliderSpeed=Math.max(260,Math.abs(p.vx));
+      emit(match,'glider',center(p).x,p.y-24,'GLEITER AUF!','#7dd7ff',{player:p.index});}
+    const dive = input.down||input.lookDown||input.sneak;
+    const climb = input.up||input.lookUp;
+    p.gliderPitch = dive?1:climb?-1:0;
+    let speed=Math.max(p.gliderSpeed||260,Math.abs(p.vx));
+    if(dive){
+      speed=Math.min(760,speed+620*dt);
+      p.vy=approach(p.vy,440,1500*dt);
+      p.gliderEnergy=Math.min(100,(p.gliderEnergy??100)+20*dt);
+    } else if(climb && speed>310){
+      const lift=Math.min(1,(speed-310)/360);
+      p.vy=approach(p.vy,-330*lift,1300*dt);
+      speed=Math.max(250,speed-400*dt);
+      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-30*dt);
+    } else if(climb){
+      p.vy=approach(p.vy,270,1100*dt); // Stall: zu langsam zum Steigen
+      speed=Math.min(430,speed+260*dt);
+      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-14*dt);
+    } else {
+      p.vy=approach(p.vy,96,900*dt); // sanftes Sinken
+      speed=approach(speed,345,240*dt);
+      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-9*dt);
+    }
+    p.gliderSpeed=speed;
+    const steer=dir!==0?dir:p.facing;
+    p.vx=approach(p.vx,steer*speed,950*dt);
+    p.vx=clamp(p.vx,-760,760);
+    if(rand(match)<0.5)dustPuff(match,center(p).x-p.facing*26,center(p).y-18,-p.facing,1,'rgba(160,225,255,.8)');
   } else if (p.poundHover <= 0) {
+    if(p.ability==='glider'){p.gliderOpen=false;
+      if(p.grounded){p.gliderEnergy=100;p.gliderSpeed=0;}}
     let gravity;
     if (p.vy < 0) gravity = PHYS.gravity * mv.gravity * (Math.abs(p.vy) < PHYS.apexWindow ? PHYS.apexGravityMultiplier : 1);
     else gravity = PHYS.gravity * mv.gravity * PHYS.fallGravityMultiplier * (Math.abs(p.vy) < PHYS.apexWindow ? 0.58 : 1);
@@ -3791,7 +3985,7 @@ function stepPlayer(match, p, input, dt) {
     : p.wallSliding ? p.wallDir * 0.12
     : clamp(p.vx / PHYS.runSpeed, -1.25, 1.25) * (p.grounded ? 0.17 : 0.13)
       + (p.grounded ? 0 : clamp(p.vy / 2400, -0.1, 0.14) * p.facing);
-  p.lean += (leanTarget - p.lean) * Math.min(1, dt * 11);
+  p.lean += (leanTarget - p.lean) * Math.min(1, dt * 13); // V12.7 lean follows input sooner
   updateAnimation(p, dt, match);
 }
 
@@ -3920,6 +4114,7 @@ function handlePlayerCollision(match, a, b) {
     victim.vx = (wrappedDx(match, center(victim).x, center(attacker).x) < 0 ? -1 : 1) * 270;
     attacker.vy = attacker.groundPounding ? attacker.vy : -795;
     attacker.grounded = false;
+    spawnHitFx(match, center(victim).x, victim.y + 10, attacker.facing, '#ffe45e', attacker.groundPounding ? 2 : 1);
     burst(match, center(victim).x, victim.y + 8, '#ffe45e', 20, 260);
     sparks(match, center(victim).x, victim.y + 8, '#ffe45e', 12);
     match.hitstopTimer = Math.max(match.hitstopTimer, 0.04);
@@ -4390,6 +4585,8 @@ function explodeGrenade(match, g) {
 }
 
 function updateEntities(match, dt) {
+  for(const fx of match.hitFx||[]) fx.life-=dt;
+  match.hitFx=(match.hitFx||[]).filter(fx=>fx.life>0);
   for(const chain of match.chains||[]) chain.life-=dt;
   match.chains=(match.chains||[]).filter(c=>c.life>0);
   for(const nuke of match.nukes||[]){nuke.fuse-=dt;nuke.life-=dt;nuke.x=wrapX(match,nuke.x+nuke.vx*dt);nuke.y+=nuke.vy*dt;nuke.rot=Math.atan2(nuke.vy,nuke.vx);

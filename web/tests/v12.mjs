@@ -26,7 +26,7 @@ check('all signature+color+label+grab 1.5-3',CHARACTERS.every(c=>c.signature&&c.
 for(const c of CHARACTERS){
   const m=playing({characters:[c.id,'astronaut']});
   const pool=itemPoolFor(m,0);
-  check(c.id+' pool only can/potion/coin',pool.join()==='can,potion,coin',pool.join());
+  check(c.id+' pool only can/potion/coin',pool.join()==='can,potion,coin,shuriken,glider',pool.join());
 }
 check('item rules filter can/potion/coin',(()=>{const m=playing({characters:['leon','mori'],itemRules:{can:'off'}});return !itemPoolFor(m,0).includes('can');})());
 
@@ -35,14 +35,14 @@ console.log('Leon chain stun exactly 3 lengths, 0.3-1.5s, ends on hit; potion co
   const m=playing({characters:['leon','mori']});const[a,b]=m.players;
   a.x=600;a.y=300;b.x=600+3*CHAR_LENGTH;b.y=300;a.facing=1;
   run(m,DT,()=>[inp({actionPressed:true}),blankInput()]);
-  check('stun at 3 lengths',b.stun>0.2&&b.stun<=1.5,`stun=${b.stun}`);
+  check('stun 2s auto-aim',b.stun>1.9&&b.stun<=2,`stun=${b.stun}`);
   check('chain portals spawned',m.chains.length===1);
 }
 {
   const m=playing({characters:['leon','mori']});const[a,b]=m.players;
-  a.x=600;a.y=300;b.x=600+5*CHAR_LENGTH;b.y=300;a.facing=1;
+  a.x=600;a.y=300;b.x=600+7*CHAR_LENGTH;b.y=300;a.facing=1;
   run(m,DT,()=>[inp({actionPressed:true}),blankInput()]);
-  check('no stun at 5 lengths',b.stun===0);
+  check('no stun beyond 6 lengths',b.stun===0);
 }
 
 console.log('Mori nuke steering/cooldown/insta-kill radius');

@@ -42,7 +42,7 @@ export const STAT_KEYS = [
   'matches', 'wins', 'losses', 'roundsWon', 'onlineMatches', 'onlineWins',
   'sprites', 'stomps', 'pounds', 'pushes', 'coins', 'climbs', 'portals',
   'questionBlocks', 'itemsUsed', 'canUses', 'grenadeHits',
-  'grenadeDoubleHits', 'shurikenHits', 'frostHits', 'smokeUses',
+  'grenadeDoubleHits', 'shurikenHits', 'frostHits', 'gliderUses', 'gliderOpens', 'shurikenPickups', 'smokeUses',
   'shieldBlocks', 'coreHits', 'comebacks', 'perfectRounds', 'deaths',
   'playtimeSec', 'distinctMapsPlayed', 'distinctMapsWon',
   'distinctCharsWon', 'distinctBotLevelsBeaten', 'winStreakBest', 'winStreakCurrent'

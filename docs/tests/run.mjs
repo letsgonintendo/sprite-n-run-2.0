@@ -87,7 +87,7 @@ console.log('?-block roulette gives the displayed item');
     Array.from({ length: 70 }, (_, i) => {
       const m = playingMatch(); m.elapsed = i / 7;
       return rouletteItemAt(m, m.solids.find(s => s.type === 'question'));
-    })).size === 3); // V12.2 only can/potion/coin
+    })).size === 5); // V12.7 +shuriken/glider
 }
 
 console.log('Sprite collect + 10s respawn');

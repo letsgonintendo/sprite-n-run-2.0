@@ -520,7 +520,15 @@ const CUES = {
   eduardInterrupt: [220, 0.28, 'sawtooth', 0.08, 0.4],
   dumbbell: [260, 0.14, 'triangle', 0.07, 0.55],
   chainStun: [392, 0.42, 'sawtooth', 0.07, 2.6],
-  stunned: [180, 0.3, 'square', 0.06, 0.5]
+  stunned: [180, 0.3, 'square', 0.06, 0.5],
+  // V12.7 hit feedback cues (swing whoosh + impact thock)
+  punch: [520, 0.08, 'sawtooth', 0.028, 0.45],
+  punchHit: [190, 0.13, 'triangle', 0.1, 0.42],
+  parry: [1180, 0.14, 'square', 0.06, 1.3],
+  projectileHit: [260, 0.12, 'triangle', 0.09, 0.45],
+  glider: [740, 0.2, 'sine', 0.05, 1.5],
+  chainBlocked: [980, 0.16, 'square', 0.06, 1.2],
+  dirAttack: [660, 0.11, 'sawtooth', 0.045, 1.6]
 };
 function playCue(type, event = null) {
   hapticFor(type);
@@ -932,13 +940,14 @@ function showScreen(name, focusIndex = 0) {
   if (name === 'character') updateStartBar();
   else $('startBar').classList.add('hidden');
   syncDifficultyPopup();
+  refreshQueueBar();
 }
 function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('flowFace'), $('flow3p'), $('flow4p'), $('modeBack')];
     case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineRelay'), $('onlineCancel'), $('onlineRetry'), $('onlineDiagnose'), $('onlineBack')];
-    case 'lobby': return [...lobbyFocusEls(), $('lobbyBack')];
+    case 'lobby': return [...lobbyFocusEls(), $('lobbyLeaveQueue'), $('lobbyBack')];
     case 'character':
       if (difficultyOpen) {
         return [...difficultyButtons.map(b => b.el),
@@ -977,7 +986,7 @@ function focusablesFor(name) {
 function colsFor(name) {
   if (name === 'character' && difficultyOpen) return difficultyCols();
   if (name === 'character') return Math.max(2, Math.min(6, Math.floor(($('charCards').getBoundingClientRect?.().width || 720) / 150) || 4));
-  if (name === 'items') return 3; // V12.2 only can/potion/coin
+  if (name === 'items') return 5; // V12.7 can/potion/coin/shuriken/glider
   if (name === 'profile') return 4;
   if (name === 'map') {
     const w = $('mapGrid').getBoundingClientRect?.().width || 720;
@@ -1799,7 +1808,7 @@ function cycleItemRule(item) {
 }
 function setItemPreset(preset) {
   if (screen !== 'items' || !itemRulesEditable()) return;
-  const classic = ['can', 'potion', 'coin']; // V12.2 only these exist
+  const classic = ['can', 'potion', 'coin', 'shuriken']; // V12.7 Klassiker inkl. Ninja-Stern
   selection.itemRules = {};
   for (const { item } of itemCells) {
     if (preset === 'none') selection.itemRules[item] = 'off';
@@ -1968,12 +1977,62 @@ function showOnlineLoading(status) {
   cards.appendChild(me); cards.appendChild(vs); cards.appendChild(foe);
   $('onlineLoadingStatus').textContent = status || 'Verbinde …';
   overlayEl.classList.remove('hidden');
+  refreshQueueBar();
 }
 function hideOnlineLoading(delay = 0) {
   clearTimeout(onlineLoadingTimer);
-  const hide = () => $('onlineLoading')?.classList.add('hidden');
+  const hide = () => { $('onlineLoading')?.classList.add('hidden'); refreshQueueBar(); };
   if (delay > 0) onlineLoadingTimer = setTimeout(hide, delay);
   else hide();
+}
+// V12.7: Warteschlange jederzeit verlassen. Die schwebende Leiste liegt
+// über jeder Warteansicht (Online, Lobby, Charakterwahl, Ladebanner),
+// damit kein Bildschirm Eingaben blockiert und die Diagnose immer
+// anklickbar bleibt (Leons Bericht: Queue nicht verlassbar).
+function queueActive() {
+  if (onlineState.started) return false;
+  const loading = !$('onlineLoading')?.classList.contains('hidden');
+  return loading || !!onlineState.session || !!onlineState.pendingStart ||
+    onlineState.connected;
+}
+function refreshQueueBar() {
+  const bar = $('queueBar');
+  if (!bar) return;
+  // Auf dem Online-Screen stehen die Buttons schon groß im Menü; die
+  // Leiste ist für alle anderen Warteansichten + Ladebanner da.
+  const show = queueActive() &&
+    (screen !== 'online' || !$('onlineLoading')?.classList.contains('hidden'));
+  bar.classList.toggle('hidden', !show);
+}
+function leaveQueue() {
+  stopOnlineStep();
+  onlineState.pendingStart = null;
+  onlineState.guestLoaded = false;
+  closeOnline(); // Peer schließen, Lobby-Eintrag entfernen, Banner weg
+  flow = false;
+  versus = selection.mode === 'cpu' ? 'cpu' : 'local';
+  chosen = [false, false, false, false];
+  refreshQueueBar();
+  showScreen('main', 1);
+  showToast('Warteschlange verlassen.', 2200);
+  playCue('menuBack');
+}
+async function copyDiagnose() {
+  const d = onlineState.session?.diagnostics?.() || { state: 'keine Session' };
+  const net = navigator.connection?.effectiveType || '-';
+  const text = 'Sprite n Run Online-Diagnose\n' +
+    `Fehlercode: ${d.errorCode || '-'} · Relay: ${d.relay ? 'an' : 'aus'} (erzwungen: ${d.forceRelay ? 'ja' : 'nein'})\n` +
+    `Status: ${d.state} · Rolle: ${d.role || '-'} · Code: ${d.code || '-'}\n` +
+    `Schritt: ${d.step || '-'} · Fehler: ${d.errorKind || '-'} · Ping: ${d.pingMs ?? '-'} ms\n` +
+    `Dauer: ${Math.round((d.elapsedMs || 0) / 100) / 10} s · Zeiten: ${JSON.stringify(d.stepTimes || {})}\n` +
+    `Netz: ${navigator.onLine ? 'online' : 'offline'} (${net}) · Gerät: ${navigator.userAgent}\n` +
+    `Meldung: ${onlineState.statusText}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('📋 Diagnose kopiert – einfach an Muse schicken.', 3600);
+  } catch {
+    showToast(text, 8000);
+  }
 }
 function sendOnlineCard() {
   onlineSend({ type: 'card', card: profileLib.publicCard(profile) });
@@ -2029,8 +2088,11 @@ function trackMatchEvent(ev) {
         trackStat('itemsUsed');
         if (ev.item === 'can') trackStat('canUses');
         if (ev.item === 'smoke') trackStat('smokeUses');
+        if (ev.item === 'glider') trackStat('gliderUses');
+        if (ev.item === 'shuriken') trackStat('shurikenPickups');
       }
       break;
+    case 'glider': if (mine) trackStat('gliderOpens'); break;
     case 'grenadeHit': if (mine) trackStat('grenadeHits'); break;
     case 'explosion':
       if (mine && Array.isArray(ev.doubleHit) && ev.doubleHit.length) {
@@ -2092,6 +2154,7 @@ function refreshOnline() {
       ? ` Ping: ${Math.round(onlineState.session.pingMs())} ms` : '');
   $('onlineCodeBox').classList.toggle('hidden', !(onlineState.isHost && onlineState.code));
   if (onlineState.code) $('onlineCode').textContent = onlineState.code;
+  refreshQueueBar();
   const relayLabel = $('onlineRelayLabel');
   if (relayLabel) relayLabel.textContent =
     `🛰️ Relay erzwingen: ${onlineState.forceRelay ? 'An' : 'Aus'}`;
@@ -2398,6 +2461,7 @@ function startOnlineMatch(msg) {
     onlineState.remoteInputs.set(f, 0);
   }
   onlineState.started = true;
+  refreshQueueBar();
   trackMatchStart('online');
   showOnlineLoading('Match startet … Viel Glück!');
   hideOnlineLoading(2200);
@@ -2425,11 +2489,13 @@ function closeOnline() {
   remoteCard = null;
   hideOnlineLoading();
   onlineState.connected = false; onlineState.started = false;
-  onlineState.startSent = false;
+  onlineState.startSent = false; onlineState.pendingStart = null;
+  onlineState.guestLoaded = false; stopOnlineStep();
   onlineState.code = ''; onlineState.localReady = false; onlineState.remoteReady = false;
   try { session?.close(); } catch { /* ignore */ }
   unpublishLobby();
   setOnlineStatus('Nicht verbunden.');
+  refreshQueueBar();
 }
 function readLocalInput() {
   const inputs = [blankInput(), blankInput()];
@@ -2658,7 +2724,12 @@ window.addEventListener('keydown', e => {
     // Menu navigation: arrows / WASD + Enter/Space, Esc/B back.
     if (e.code === 'Escape' || e.code === 'KeyB' || e.code === 'Backspace') {
       e.preventDefault();
-      if (!e.repeat) goBack();
+      // V12.7: In der Warteschlange (Ladebanner/Start vorgemerkt)
+      // verlässt Esc/B die Queue direkt statt nur eine Wahl zu lösen.
+      if (!e.repeat && queueActive() &&
+          (!$('onlineLoading')?.classList.contains('hidden') ||
+           onlineState.pendingStart)) leaveQueue();
+      else if (!e.repeat) goBack();
     } else if (e.code === 'ArrowUp' || e.code === 'KeyW') moveFocus(0, -1);
     else if (e.code === 'ArrowDown' || e.code === 'KeyS') moveFocus(0, 1);
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveFocus(-1, 0);
@@ -2809,7 +2880,14 @@ function pollMenuGamepad(now) {
     if (confirm || startBtn) { ensureAudio(); playCue('menuSelect'); showScreen('main'); }
     return;
   }
-  if (back) { goBack(); return; } // Charakterwahl: B deselektiert zuerst
+  if (back) {
+    // V12.7: B verlässt die Warteschlange, wenn das Ladebanner steht.
+    if (queueActive() &&
+        (!$('onlineLoading')?.classList.contains('hidden') ||
+         onlineState.pendingStart)) leaveQueue();
+    else goBack(); // Charakterwahl: B deselektiert zuerst
+    return;
+  }
   if (difficultyOpen && (confirm || startBtn)) {
     // A bestaetigt die fokussierte Stufe, Start die Vorschau-Stufe.
     if (startBtn && !confirm) confirmDifficulty();
@@ -3750,11 +3828,24 @@ $('onlineJoin').addEventListener('click', () => {
 $('onlineBack').addEventListener('click', goBack);
 // V12.3: Abbrechen / Erneut versuchen / Diagnose kopieren.
 $('onlineCancel')?.addEventListener('click', () => {
-  closeOnline();
-  setOnlineStatus('Abgebrochen. Raum erstellen oder Code eingeben.');
-  refreshOnline();
-  showToast('Online-Verbindung abgebrochen.', 2200);
+  // V12.7: Warteschlange verlassen führt zurück ins Hauptmenü.
+  leaveQueue();
 });
+// V12.7: Queue-Buttons in Ladebanner + schwebender Leiste + Lobby.
+for (const id of ['queueLeave', 'queueLeaveLoading', 'lobbyLeaveQueue']) {
+  $(id)?.addEventListener('click', leaveQueue);
+}
+for (const id of ['queueDiagnose', 'queueDiagnoseLoading']) {
+  $(id)?.addEventListener('click', copyDiagnose);
+}
+// Startzustand explizit setzen (nicht nur auf HTML-Klassen verlassen),
+// sonst gilt das Ladebanner fälschlich als aktiv und kapert Esc/B.
+$('onlineLoading')?.classList.add('hidden');
+$('queueBar')?.classList.add('hidden');
+// Sicherheitsnetz: Leiste folgt dem Verbindungszustand auch dann, wenn
+// ein Übergang keinen refresh ausgelöst hat.
+const queueBarTimer = setInterval(refreshQueueBar, 600);
+queueBarTimer?.unref?.(); // never keep a host/test process alive
 $('onlineRetry')?.addEventListener('click', () => {
   const session = onlineState.session;
   if (!session?.diagnostics?.().code) {
@@ -3764,23 +3855,7 @@ $('onlineRetry')?.addEventListener('click', () => {
   setOnlineStatus('Neuer Verbindungsversuch …');
   session.retry().catch(() => {});
 });
-$('onlineDiagnose')?.addEventListener('click', async () => {
-  const d = onlineState.session?.diagnostics?.() || { state: 'keine Session' };
-  const net = navigator.connection?.effectiveType || '-';
-  const text = 'Sprite n Run Online-Diagnose\n' +
-    `Fehlercode: ${d.errorCode || '-'} · Relay: ${d.relay ? 'an' : 'aus'} (erzwungen: ${d.forceRelay ? 'ja' : 'nein'})\n` +
-    `Status: ${d.state} · Rolle: ${d.role || '-'} · Code: ${d.code || '-'}\n` +
-    `Schritt: ${d.step || '-'} · Fehler: ${d.errorKind || '-'} · Ping: ${d.pingMs ?? '-'} ms\n` +
-    `Dauer: ${Math.round((d.elapsedMs || 0) / 100) / 10} s · Zeiten: ${JSON.stringify(d.stepTimes || {})}\n` +
-    `Netz: ${navigator.onLine ? 'online' : 'offline'} (${net}) · Gerät: ${navigator.userAgent}\n` +
-    `Meldung: ${onlineState.statusText}`;
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast('📋 Diagnose kopiert – einfach an Muse schicken.', 3600);
-  } catch {
-    showToast(text, 8000);
-  }
-});
+$('onlineDiagnose')?.addEventListener('click', copyDiagnose);
 $('onlineRelay')?.addEventListener('click', () => {
   onlineState.forceRelay = !onlineState.forceRelay;
   try { localStorage.setItem('snr-force-relay', onlineState.forceRelay ? '1' : '0'); } catch { /* egal */ }

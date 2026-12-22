@@ -20,10 +20,10 @@ function run(m, sec, fn = () => [blankInput(), blankInput()]) {
 }
 
 console.log('Items only can/potion/coin');
-check('roulette items exactly 3', ROULETTE_ITEMS.join() === 'can,potion,coin');
+check('roulette items exactly 5', ROULETTE_ITEMS.join() === 'can,potion,coin,shuriken,glider');
 for (const c of CHARACTERS) {
   const m = playing({ characters: [c.id, 'astronaut'] });
-  check(c.id + ' pool', itemPoolFor(m, 0).join() === 'can,potion,coin');
+  check(c.id + ' pool', itemPoolFor(m, 0).join() === 'can,potion,coin,shuriken,glider');
   check(c.id + ' roulette pool', roulettePool(m).every(i => ROULETTE_ITEMS.includes(i)));
 }
 {
@@ -37,9 +37,9 @@ for (const c of CHARACTERS) {
 }
 {
   const m = playing({ itemRules: { can: 'off', potion: 'p2', coin: 'both' } });
-  check('rules per player', itemPoolFor(m, 0).join() === 'coin' &&
-    itemPoolFor(m, 1).join() === 'potion,coin');
-  const m2 = playing({ itemRules: { can: 'off', potion: 'off', coin: 'off' } });
+  check('rules per player', itemPoolFor(m, 0).join() === 'coin,shuriken,glider' &&
+    itemPoolFor(m, 1).join() === 'potion,coin,shuriken,glider');
+  const m2 = playing({ itemRules: { can: 'off', potion: 'off', coin: 'off', shuriken: 'off', glider: 'off' } });
   check('empty pool falls back to coin', roulettePool(m2).join() === 'coin');
 }
 

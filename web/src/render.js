@@ -3542,6 +3542,25 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       }
     }
     if((p.potionTimer||0)>0){drawGlow(c,cx,p.y+8,34,'#7dd7ff',0.8);c.save();c.strokeStyle='#bfeaff';c.lineWidth=2;c.beginPath();c.moveTo(cx-12,p.y+4);c.lineTo(cx-4,p.y-4);c.lineTo(cx+2,p.y+5);c.moveTo(cx+12,p.y+4);c.lineTo(cx+4,p.y-4);c.stroke();c.restore();}
+    if(p.ability==='glider'&&p.gliderOpen){
+      // V12.7 Gleiter: Flügel klappen auf, Neigung folgt Sturzflug/Steigen.
+      const pitch=(p.gliderPitch||0)*0.38, flap=Math.sin(t*9+p.index)*3;
+      c.save();c.translate(cx,p.y+h*0.16);c.rotate(pitch*facing);
+      c.fillStyle='#3ec6ff';c.strokeStyle='#0b4a6e';c.lineWidth=3;
+      for(const s of [-1,1]){c.beginPath();c.moveTo(0,0);
+        c.lineTo(s*w*1.55,-h*0.16+flap*s);c.lineTo(s*w*1.25,h*0.10);
+        c.lineTo(s*w*0.35,h*0.08);c.closePath();c.fill();c.stroke();}
+      c.fillStyle='#ffd83d';c.fillRect(-w*0.30,-4,w*0.60,8);
+      c.restore();
+      const frac=Math.max(0,Math.min(1,(p.gliderEnergy??100)/100));
+      c.save();c.fillStyle='rgba(0,0,0,.45)';c.fillRect(cx-26,p.y-16,52,6);
+      c.fillStyle=frac>0.3?'#3ec6ff':'#ff7a00';c.fillRect(cx-26,p.y-16,52*frac,6);c.restore();
+    }
+    if(p.ability==='shuriken'&&(p.ammo||0)>0){
+      c.save();c.textAlign='center';c.font='900 14px system-ui';c.fillStyle='#eceff1';
+      c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=3;
+      c.strokeText('✴️×'+p.ammo,cx,p.y-10);c.fillText('✴️×'+p.ammo,cx,p.y-10);c.restore();
+    }
     if(base==='mori'){drawGlow(c,cx,p.y+p.h-h*0.55,h*0.55,p.emotionColor||'#22e6ff',0.28);}
     if(base==='leon'){
       // V12.5: pulsing double halo with gold glow + drifting sparkles.
@@ -3625,6 +3644,51 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         }
         c.restore();
       }
+    }
+    // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
+    // stars, others: fist/weapon swoosh), progress from swingTimer.
+    if ((p.swingTimer || 0) > 0) {
+      const prog = 1 - p.swingTimer / 0.26;
+      const wand = (p.swingKind || '').startsWith('wand') || base === 'mori';
+      const dirUp = (p.swingKind || '').endsWith('Up');
+      const dirDown = (p.swingKind || '').endsWith('Down');
+      c.save();
+      c.globalAlpha = alpha * (1 - prog * 0.55);
+      c.strokeStyle = wand ? '#22e6ff' : '#ffd83d';
+      c.lineWidth = wand ? 5 : 7; c.lineCap = 'round';
+      const r = w * (wand ? 1.05 : 0.85);
+      // Richtungsangriff: Bogen über/unter dem Charakter statt vorne.
+      const arcX = (dirUp || dirDown) ? 0 : w * 0.18;
+      const arcY = dirUp ? -h * 1.02 : dirDown ? h * 0.02 : -h * 0.55;
+      const a0 = dirUp ? -2.6 + prog * 2.2 : dirDown ? 0.5 + prog * 2.2 : -1.9 + prog * 2.2;
+      c.beginPath(); c.arc(arcX, arcY, r, a0, a0 + 1.15); c.stroke();
+      if ((dirUp || dirDown) && !wand) { // Leon: Heiligenschein-Ring
+        c.strokeStyle = '#b388ff'; c.lineWidth = 3;
+        c.beginPath(); c.ellipse(0, arcY, r * 0.72, r * 0.26, 0, 0, TAU); c.stroke();
+      }
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2.4;
+      c.beginPath(); c.arc(arcX, arcY, r * 0.92, a0 + 0.12, a0 + 1.05); c.stroke();
+      if (wand) {
+        const tx = arcX + Math.cos(a0 + 1.15) * r;
+        const ty = arcY + Math.sin(a0 + 1.15) * r;
+        c.fillStyle = '#22e6ff';
+        c.beginPath(); c.arc(tx, ty, 6, 0, TAU); c.fill();
+        sparkle(c, tx, ty, 9, '#bfeaff', alpha);
+        c.strokeStyle = '#e8f6ff'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(w * 0.30, -h * 0.48); c.lineTo(tx, ty); c.stroke();
+      }
+      c.restore();
+    }
+    // V12.7 hit flash: victim flashes white/red briefly.
+    if ((p.hitFlashTimer || 0) > 0) {
+      c.save();
+      c.globalAlpha = alpha * Math.min(0.75, p.hitFlashTimer / 0.22) * 0.75;
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = '#ff5a3c';
+      c.beginPath(); c.ellipse(0, -h / 2, w * 0.62, h * 0.54, 0, 0, TAU); c.fill();
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.ellipse(0, -h / 2, w * 0.40, h * 0.36, 0, 0, TAU); c.fill();
+      c.restore();
     }
     c.restore();
     // Pose-synced visual particles (deterministic, renderer-only):
@@ -3839,6 +3903,32 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.fillText(label, cx, p.y - h - 15);
   }
 
+  // V12.7 impact starbursts at the victim (capped list in sim).
+  function drawHitFx(c, match, offset, camX = -1e9, viewW = 1e9) {
+    for (const fx of match.hitFx || []) {
+      const x = fx.x + offset;
+      if (x < camX - 90 || x > camX + viewW + 90) continue;
+      const tt = clampR(fx.life / Math.max(0.01, fx.maxLife), 0, 1);
+      const grow = 1 - tt;
+      const R = (26 + 34 * grow) * (fx.power || 1);
+      c.save();
+      c.globalAlpha = tt;
+      c.strokeStyle = fx.color || '#ffd83d';
+      c.lineWidth = 4; c.lineCap = 'round';
+      for (let i = 0; i < 8; i++) {
+        const a = (fx.seed || 0) + i * TAU / 8;
+        c.beginPath();
+        c.moveTo(x + Math.cos(a) * R * 0.35, fx.y + Math.sin(a) * R * 0.35);
+        c.lineTo(x + Math.cos(a) * R, fx.y + Math.sin(a) * R);
+        c.stroke();
+      }
+      c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2.4;
+      c.beginPath(); c.arc(x, fx.y, R * 0.55, 0, TAU); c.stroke();
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.arc(x, fx.y, 7 * tt + 2, 0, TAU); c.fill();
+      c.restore();
+    }
+  }
   function drawParticles(c, match, offset, camX = -1e9, viewW = 1e9) {
     const t = match.elapsed || 0;
     const list = match.particles || [];
@@ -4017,6 +4107,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         if (pcx > camX - 160 && pcx < camX + viewW + 160) drawPlayer(c, match, pl, offset);
       }
       drawParticles(c, match, offset, camX, viewW);
+      drawHitFx(c, match, offset, camX, viewW);
     }
     // Foreground silhouettes scroll faster than the world.
     c.save();

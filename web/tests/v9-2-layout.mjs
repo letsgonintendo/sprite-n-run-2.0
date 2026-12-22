@@ -444,7 +444,7 @@ check('B/Esc: zurueck zur CPU-Wahl, Fenster zu',
 // Panel overlays + editor smoke at landscape size.
 byId.panelItems.click();
 check('Items-Panel-Overlay offen', screenName() === 'items' &&
-  byId.itemGrid.children.length === 3); // V12.2 can/potion/coin
+  byId.itemGrid.children.length === 5); // V12.2 can/potion/coin
 byId.itemsBack.click();
 check('Zurueck zur Charakterwahl', screenName() === 'character');
 byId.panelControls.click();

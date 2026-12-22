@@ -1864,3 +1864,23 @@ body.face-to-face .rotate-hint { display: none !important; }
 }
 .freeze-watchdog { pointer-events: none; }
 .freeze-watchdog button { pointer-events: auto; }
+
+/* V12.7: Warteschlange jederzeit verlassen + Diagnose immer anklickbar.
+   Die Leiste liegt über Ladebanner (55), Overlay und Tap-Shield, große
+   Tap-Flächen, Safe Areas, touch-action manipulation (kein Scroll-Schlucken). */
+.queue-bar{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(10px + var(--safe-b,0px));z-index:95;display:flex;gap:10px;
+  width:min(96vw,620px);pointer-events:none}
+.queue-bar.hidden{display:none!important}
+.queue-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:min(96vw,620px)}
+.queue-btn{pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  font-family:inherit;font-weight:1000;font-size:clamp(16px,2.6vmin,20px);cursor:pointer;
+  min-height:64px;flex:1 1 200px;border-radius:999px;padding:14px 22px;color:#fff;
+  background:rgba(13,22,40,.96);border:3px solid #3ec6ff;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.queue-btn.queue-leave{background:linear-gradient(180deg,#ff8a5c,#ff5a2e);border-color:#fff;color:#2a0d00}
+.queue-btn:active{transform:translateY(3px) scale(.98);filter:brightness(1.15)}
+.online-loading .queue-actions{margin-top:6px}
+@media (orientation:landscape) and (max-height:500px){
+  .queue-bar{bottom:calc(6px + var(--safe-b,0px))}
+  .queue-btn{min-height:56px;padding:10px 16px}
+}

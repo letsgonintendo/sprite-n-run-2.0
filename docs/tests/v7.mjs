@@ -97,7 +97,7 @@ for (const course of COURSES) {
 
 console.log('Items: no mega/mushroom, can drink + debris, magnet');
 {
-  check('roulette pool only can/potion/coin (V12.2)', ROULETTE_ITEMS.join() === 'can,potion,coin' &&
+  check('roulette pool only can/potion/coin (V12.2)', ROULETTE_ITEMS.join() === 'can,potion,coin,shuriken,glider' &&
     !ROULETTE_ITEMS.some(i => ['mega', 'mushroom', 'fire', 'mini', 'shell', 'starman'].includes(i)));
   const match = playingMatch();
   const p = match.players[0]; place(match, p, 900); match.players[1].x = 3000;
