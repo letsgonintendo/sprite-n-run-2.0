@@ -3274,6 +3274,18 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       // Crouched glide: low, smooth, leaning into the run.
       bobY = 2.5 + Math.sin(t * 7 + p.index * 2) * 1.4;
       extraLean = facing * 0.13;
+    } else if (base === 'mori' && p.grounded && Math.abs(p.vx || 0) > 20) {
+      // V12.5: Mori rolls everywhere on his chair at his desk — caster
+      // rumble bob + chair tilt into acceleration, desk wobbles along.
+      bobY = -Math.abs(Math.sin(t * 17 + p.index * 2)) * 1.6;
+      extraLean = Math.max(-0.09, Math.min(0.09, (p.vx || 0) * 0.00016))
+        + Math.sin(t * 13 + p.index) * 0.012;
+    } else if (base === 'mori' && !p.grounded) {
+      // Desk + chair fly with him: gentle tilt by vertical speed.
+      extraLean = Math.max(-0.12, Math.min(0.12, (p.vy || 0) * 0.00012)) * facing;
+    } else if (base === 'leon' && moving && p.grounded) {
+      bobY = -Math.abs(Math.sin(t * 8.5 + p.index * 2)) * 3.2; // robe glide
+      extraLean = Math.sin(t * 8.5 + p.index * 2) * 0.03 * facing;
     } else if (animName === 'climb') {
       swayX = Math.sin(t * 6.2 + p.index * 2) * (base === 'ninja' ? 4.5 : 2.6);
       bobY = Math.abs(Math.sin(t * 6.2 + p.index * 2)) * -3;
@@ -3378,6 +3390,25 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     if((p.potionTimer||0)>0){drawGlow(c,cx,p.y+8,34,'#7dd7ff',0.8);c.save();c.strokeStyle='#bfeaff';c.lineWidth=2;c.beginPath();c.moveTo(cx-12,p.y+4);c.lineTo(cx-4,p.y-4);c.lineTo(cx+2,p.y+5);c.moveTo(cx+12,p.y+4);c.lineTo(cx+4,p.y-4);c.stroke();c.restore();}
     if(base==='mori'){drawGlow(c,cx,p.y+p.h-h*0.55,h*0.55,p.emotionColor||'#22e6ff',0.28);}
+    if(base==='leon'){
+      // V12.5: pulsing double halo with gold glow + drifting sparkles.
+      const haloY=p.y+p.h-h+bobY+h*0.035, pulse=1+Math.sin(t*4.2+p.index*2)*0.07;
+      drawGlow(c,cx,haloY,h*0.42,'#ffd83d',0.55); addLight(cx,haloY,150,0.55);
+      c.save();c.globalAlpha=alpha;
+      c.strokeStyle='#ffd83d';c.lineWidth=3.4;
+      c.beginPath();c.ellipse(cx,haloY,w*0.34*pulse,h*0.045*pulse,0,0,TAU);c.stroke();
+      c.strokeStyle='#ff7a00';c.lineWidth=1.8;
+      c.beginPath();c.ellipse(cx,haloY,w*0.26*pulse,h*0.034*pulse,0,0,TAU);c.stroke();
+      for(let i=0;i<4;i++){const ph=mod(t*0.9+i/4+p.index*0.31,1);
+        sparkle(c,cx+Math.cos(ph*TAU)*w*0.42,haloY+Math.sin(ph*TAU)*h*0.07-4-ph*10,3,'#ffe98a',alpha*(1-ph));}
+      c.restore();c.globalAlpha=alpha;
+    }
+    if(base==='eduard'&&((p.eduardCharge||0)>0||p.groundPounding||p.poundHover>0)){
+      // V12.5: flex sparkles on the pumped muscles while charging/pounding.
+      for(let i=0;i<5;i++){const ph=mod(t*2.6+i/5+p.index*0.37,1);
+        sparkle(c,cx+Math.sin(ph*TAU+i)*w*0.52,p.y+p.h-h*(0.35+ph*0.5),3.4,'#ffe98a',alpha*(1-ph));}
+      c.globalAlpha=alpha;
+    }
     c.save();
     c.translate(cx + swayX, p.y + p.h + bobY);
     c.rotate(extraLean);
@@ -3417,6 +3448,31 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.restore();
     }
     c.drawImage(img, -w / 2, -h, w, h);
+    if (base === 'mori') {
+      // V12.5: monitor screen flickers gently in the emotion colour
+      // (sprite coords: monitor x 1..9/30, y 15..22/36), caster spokes
+      // rotate with travelled distance so the rolling reads in motion.
+      const flick = 0.16 + 0.10 * (0.5 + 0.5 * Math.sin(t * 7.3 + p.index * 2));
+      c.save();
+      c.globalAlpha = alpha * flick;
+      c.fillStyle = p.emotionColor || '#22e6ff';
+      c.fillRect(-w / 2 + w * (1 / 30), -h + h * (15 / 36), w * (9 / 30), h * (8 / 36));
+      c.restore();
+      if (p.grounded && Math.abs(p.vx || 0) > 20) {
+        c.save();
+        c.strokeStyle = '#22e6ff'; c.lineWidth = 1.6; c.globalAlpha = alpha * 0.85;
+        const ang = (p.x || 0) / 7;
+        for (const wx of [4, 15, 25]) {
+          const px = -w / 2 + w * (wx / 30), py = -h + h * (34.5 / 36);
+          for (let k = 0; k < 3; k++) {
+            const a = ang + k * TAU / 3;
+            c.beginPath(); c.moveTo(px, py);
+            c.lineTo(px + Math.cos(a) * w * 0.045, py + Math.sin(a) * h * 0.04); c.stroke();
+          }
+        }
+        c.restore();
+      }
+    }
     c.restore();
     // Pose-synced visual particles (deterministic, renderer-only):
     if (pose.pose === 'skid' || pose.pose === 'land') {

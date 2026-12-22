@@ -27,7 +27,7 @@ export const SIGNATURE_ITEMS = {
 };
 export const CHARACTERS = [
   { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.2, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Ketten aus Mini-Portalen stunnen genau drei Charakterlängen vor ihm.' },
-  { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.5, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt auf dem Bürostuhl, steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
+  { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.5, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt immer am Schreibtisch auf seinem Bürostuhl und rollt nur durch die Gegend. Steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
   { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.4, signature: 'dumbbell', signatureName: 'Charge-Hantel + Power-Stufen', desc: 'Eduard trainiert bei jedem Angriff, lädt seine Hantel stehend in Power-Stufen auf und wirft sie in jede Richtung.' },
   { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', role: 'Astronaut', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
   { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', role: 'Ninja', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' },
@@ -58,7 +58,7 @@ const CHARACTER_META = {
 // fast chars are light, heavy chars are slow but hard to launch.
 export const MOVEMENT_PROFILES = {
   leon:          { speed:.98, accel:1.05, jump:1.06, air:1.12, gravity:.92, fall:.90, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
-  mori:          { speed:1.04, accel:.82, jump:.90, air:.88, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Bürostuhl rollt schnell, aber träge Beschleunigung, schwacher Sprung' },
+  mori:          { speed:1.04, accel:.82, jump:.90, air:.88, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
   eduard:        { speed:.92, accel:.90, jump:.94, air:.90, gravity:1.12, fall:1.15, wall:.85, climb:.90, swim:.75, weight:1.25, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
   astronaut:     { speed:1.00, accel:1.00, jump:1.02, air:1.08, gravity:.95, fall:.95, wall:1.00, climb:1.00, swim:1.00, weight:1.00, strengths:'Ausgeglichen, Jetpack-Luftkontrolle' },
   ninja:         { speed:1.08, accel:1.12, jump:1.04, air:1.10, gravity:1.00, fall:1.00, wall:.70, climb:1.35, swim:1.00, weight:.85, strengths:'Schnell, klebt an Wänden, klettert am schnellsten' },

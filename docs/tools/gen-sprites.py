@@ -263,18 +263,18 @@ char('rennfahrerin', pal('#1c1016','#ffd9b3','#eda96f','#ff9db0','#3c2412','#241
      hat='racer', hair_style='ponytail', item='flag', detail='racer', glove='B', boot='C')
 
 # V12 foreground heroes
-char('leon', pal('#171126','#ffd9b3','#eda96f','#ff9db0','#ffd83d','#d98e00','#fff3b0',
-     '#f7faff','#c9d8ee','#ffffff','#7b2ff7','#48257f','#b388ff','#ff7a00','#d96f08','#ffc46b',
-     '#ffffff','#e6dcff','#ffd83d','#d98e00','#2c1a4d','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
-     hat='leon', hair_style='long_wavy', skirt='robe', item='chain', detail='leon')
-char('mori', pal('#10131f','#f2c79b','#d9a06b','#e08a6d','#23232e','#101018','#45455a',
-     '#23232e','#101018','#45455a','#323d63','#202743','#55639c','#ff7a00','#d96f08','#ffc46b',
-     '#ffffff','#d8e4f2','#ffd83d','#d98e00','#101018','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
-     hat='mori', hair_style='sides', item='mouse', detail='mori', mustache=False)
-char('eduard', pal('#1a0f14','#f2c79b','#d9a06b','#e08a6d','#23232e','#101018','#45455a',
-     '#f2c79b','#d9a06b','#ffe3c9','#e63946','#a51f2d','#ff8a94','#ffd83d','#d98e00','#ffe98a',
-     '#f2c79b','#d9a06b','#ffd83d','#d98e00','#e63946','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
-     hat='eduard', hair_style='sides', item='dumbbell', detail='eduard')
+char('leon', pal('#150f2b','#ffd9b3','#e8a05c','#ff9db0','#ffcf3d','#c77400','#fff6c9',
+     '#f4f0ff','#b9a8e8','#ffffff','#7b2ff7','#3d1a73','#c39bff','#ff7a00','#c75b00','#ffb85c',
+     '#ffffff','#e6dcff','#ffd83d','#d98e00','#241243','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
+     body_w=14, hat='leon', hair_style='long_wavy', skirt='robe', item='chain', detail='leon')
+char('mori', pal('#0d1017','#f2c79b','#cf9257','#e08a6d','#2a2438','#14101f','#453f5c',
+     '#2a3140','#141922','#46536e','#2b3a55','#182238','#4a6285','#ff7a00','#c75b00','#ffb85c',
+     '#ffffff','#d8e4f2','#ffd83d','#d98e00','#0d1017','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
+     body_w=13, hat='mori', hair_style='sides', item='mouse', detail='mori', mustache=False)
+char('eduard', pal('#190d12','#f7c489','#d98f4e','#e08a6d','#241a2e','#120c18','#453f5c',
+     '#f7c489','#d98f4e','#ffe9c9','#d7263d','#8f1220','#ff7a86','#ffd83d','#d98e00','#ffe98a',
+     '#f7c489','#d98f4e','#ffd83d','#d98e00','#23232e','#8f1220','#22e6ff','#35d07a','#1e8a4c'),
+     head_rx=7.5, body_w=14, sleeve='A', hat='eduard', hair_style='sides', item='dumbbell', detail='eduard')
 
 # ---------------------------------------------------------------- drawing
 def draw_char(spec, frame):
@@ -330,6 +330,18 @@ def draw_char(spec, frame):
         hand_ch = spec['glove'] or 'S'
         c.blob(hand[0], hand[1], 2, 2, hand_ch)
         return hand
+    if spec['id']=='mori':
+        # V12.5: Mori ALWAYS sits at his desk on his office chair and only
+        # rolls around. Gaming-chair backrest + headrest behind the torso;
+        # the desk itself is drawn in front further below (every frame:
+        # jump/fall/climb/swim/pound included).
+        c.rrect(cx-12,13+dy,cx+12,29+dy,3,'B')
+        c.rrect(cx-10,15+dy,cx+10,27+dy,3,'J')
+        c.rrect(cx-7,11+dy,cx+7,15+dy,2,'B')          # headrest
+        c.rect(cx-7,13+dy,cx+7,13+dy,'C')              # orange headrest stripe
+        for sx in (cx-12,cx+11):                       # side wings, orange trim
+            c.rect(sx,16+dy,sx+1,26+dy,'C')
+            c.px(sx,17+dy,'I'); c.px(sx+1,24+dy,'I')
     handL = arm('L', pose['armL']) if frame!='push' else (27+dx,23+dy)
 
     # legs
@@ -338,7 +350,9 @@ def draw_char(spec, frame):
     ff=(ff[0]+dx,ff[1]+ (dy if pose['legs'] in ('jump','fall','win','spin','climbA') else 0))
     bk=(bk[0]+dx,bk[1]+dy); fk=(fk[0]+dx,fk[1]+dy)
     pants = spec['pants']; leg_w = 6 if spec['skirt']=='hakama' else 4.4
-    if spec['id']=='roboter':
+    if spec['id']=='mori':
+        pass  # seated at the desk: no standing legs, chair+desk drawn instead
+    elif spec['id']=='roboter':
         for hip,knee,foot in (((cx-3,hip_y),bk,bf),((cx+3,hip_y),fk,ff)):
             c.line(hip,knee,4,'B'); c.blob(knee[0],knee[1],2.2,2.2,'C')
             c.line(knee,(foot[0],foot[1]-1),3.4,'B')
@@ -346,7 +360,7 @@ def draw_char(spec, frame):
         c.line((cx-3,hip_y),bk,leg_w,pants); c.line(bk,(bf[0],bf[1]-1),leg_w-0.6,pants)
         c.line((cx+3,hip_y),fk,leg_w,pants); c.line(fk,(ff[0],ff[1]-1),leg_w-0.6,pants)
     # boots / shoes
-    for foot, front in ((bf,False),(ff,True)):
+    for foot, front in (() if spec['id']=='mori' else ((bf,False),(ff,True))):
         if pose['legs']=='wall' and front:
             c.rrect(foot[0]-1,foot[1]-4,foot[0]+2,foot[1]+3,1,spec['boot'])
         elif spec['id']=='samurai':
@@ -422,11 +436,43 @@ def draw_char(spec, frame):
         draw_item('magnifier', c, handR, spec, small=True)
 
     if spec['id']=='mori':
-        # office chair + floating monitor; render.js animates emotion colours
-        c.rrect(1,18+dy,7,31+dy,2,'B'); c.rect(3,31+dy,5,34+dy,'K')
-        c.line((4,34+dy),(1,35+dy),2,'K'); c.line((4,34+dy),(8,35+dy),2,'K')
-        c.rrect(22,7+dy,29,15+dy,1,'K'); c.rect(23,8+dy,28,14+dy,'E')
-        c.px(24,10+dy,'W'); c.px(27,12+dy,'C'); c.line((25,15+dy),(25,18+dy),1.6,'K')
+        # V12.5 desk rig, drawn in EVERY frame: monitor on an arm (left),
+        # keyboard + glowing mouse on the desktop, desk front panel, chair
+        # stem and caster wheels below. Wheel spokes rotate between the
+        # walk/run frames; render.js adds rolling tilt/wobble + the
+        # emotion-colour screen flicker.
+        # monitor (left, so the mouse hand / punch side stays readable)
+        c.rrect(0,14+dy,10,23+dy,1,'K')
+        c.rect(1,15+dy,9,22+dy,'E')
+        c.rect(2,16+dy,6,16+dy,'W'); c.rect(2,18+dy,8,18+dy,'J')
+        c.rect(2,20+dy,5,20+dy,'C'); c.px(8,21+dy,'W'); c.px(3,21+dy,'K')
+        c.line((8,23+dy),(12,27+dy),1.8,'K')           # monitor arm
+        c.px(5,14+dy,'C')                              # webcam dot
+        # desktop slab with cyan LED edge (low, suit + tie stay visible)
+        c.rect(0,27+dy,29,27+dy,'E')
+        c.rrect(0,28+dy,29,30+dy,1,'J')
+        c.rect(0,30+dy,29,30+dy,'b')
+        # keyboard (centre) + mouse on pad (right, under his hand)
+        c.rrect(10,26+dy,19,27+dy,1,'K')
+        for kx in range(11,19,2): c.px(kx,26+dy,'E')
+        c.rect(21,26+dy,27,27+dy,'b')
+        c.blob(24,26+dy,2,1.4,'B'); c.px(24,25+dy,'C'); c.px(23,26+dy,'W')
+        # coffee cup on the left corner
+        c.rrect(2,24+dy,5,27+dy,1,'W'); c.rect(2,24+dy,5,24+dy,'C')
+        c.px(6,25+dy,'W')
+        # desk front panel + drawer lines
+        c.rrect(2,31+dy,27,33+dy,1,'B')
+        c.rect(4,32+dy,11,32+dy,'b'); c.rect(18,32+dy,25,32+dy,'b')
+        c.px(7,32+dy,'Y'); c.px(21,32+dy,'Y')
+        # chair stem + caster wheels (spokes rotate between walk/run)
+        c.rect(cx-1,33+dy,cx+1,34+dy,'K')
+        spoke = {'walkA':0,'runA':1,'walkB':2,'runB':3}.get(frame,0)
+        for wx in (4,15,25):
+            c.blob(wx,34+dy,2.4,2,'K',shade=False)
+            c.px(wx,34+dy,'J')
+            for k in range(3):
+                a=math.radians(spoke*40+k*120)
+                c.px(wx+math.cos(a)*1.7,34+dy+math.sin(a)*1.5,'E')
     if spec['id']=='eduard':
         for x,y,ch in ((2,10,'E'),(27,20,'C'),(4,27,'Y')): c.rect(x,y+dy,x+2,y+dy,ch)
     # ---- effects
@@ -617,19 +663,41 @@ def headgear(spec,c,cx,cy,dy,back):
         if not back:
             c.line((cx-6,cy+5),(cx-2,cy+7),1.4,'K',outline=False)  # chin strap
     if hat=='leon':
-        c.ring(cx,cy-12,7,2.2,'Y',2); c.ring(cx,cy-12,7,2.2,'C',1)
+        # double halo: gold outer ring, orange inner ring, cyan sparkles
+        c.ring(cx,cy-12,8,2.6,'Y',2); c.ring(cx,cy-12,6,1.8,'C',1)
+        for ox,oy in ((-10,-11),(10,-11)):
+            c.px(cx+ox,cy+oy,'E'); c.px(cx+ox,cy+oy-1,'W')
+        # big curly blond mane with light curls
         for ox in (-8,-6,-3,0,3,6,8):
-            c.blob(cx+ox,cy-6+abs(ox)//4,2.4,2.8,'H')
-        c.blob(cx-8,cy+2,2.4,5,'H'); c.blob(cx+8,cy+2,2.4,5,'H')
-        c.rect(cx-6,cy-3,cx+6,cy-2,'E')
+            c.blob(cx+ox,cy-6+abs(ox)//4,2.8,3.2,'H')
+            c.px(cx+ox-1,cy-8+abs(ox)//4,'u')
+        c.blob(cx-8,cy+2,2.6,5.5,'H'); c.blob(cx+8,cy+2,2.6,5.5,'H')
+        c.px(cx-9,cy,'u'); c.px(cx+9,cy+3,'u'); c.px(cx-8,cy+6,'u')
+        # cyberpunk visor pushed up on the forehead, segmented + glint
+        c.rrect(cx-6,cy-4,cx+6,cy-2,1,'B')
+        c.rect(cx-5,cy-3,cx+5,cy-3,'E')
+        c.px(cx-4,cy-3,'W'); c.px(cx+1,cy-3,'K'); c.px(cx+5,cy-3,'C')
+        # blond beard around the chin (cosplay)
+        if not back:
+            c.blob(cx-5,cy+6,2.4,2.2,'H'); c.blob(cx+5,cy+6,2.4,2.2,'H')
+            c.blob(cx,cy+8,3.4,1.8,'H'); c.px(cx-2,cy+8,'u'); c.px(cx+3,cy+7,'u')
     elif hat=='mori':
-        c.blob(cx,cy-6,spec['head_rx'],3,'H')
-        c.rect(cx-7,cy-4,cx-6,cy+4,'H'); c.rect(cx+6,cy-4,cx+7,cy+4,'H')
-        c.rect(cx-4,cy+5,cx+4,cy+7,'H')
-    elif hat=='eduard':  # slicked-back spy hair, swept fringe
+        # slick dark hair, long sides to the shoulders, full beard
         c.blob(cx,cy-6,spec['head_rx'],3.2,'H')
-        c.poly([(cx-7,cy-7),(cx+8,cy-10),(cx+7,cy-4),(cx-6,cy-3)],'H')
-        c.rect(cx-7,cy-4,cx-6,cy+2,'H'); c.rect(cx+6,cy-4,cx+7,cy+2,'H')
+        c.line((cx-6,cy-8),(cx+5,cy-9),1.6,'u',outline=False)  # shine streak
+        c.rrect(cx-8,cy-4,cx-6,cy+9,1,'H'); c.rrect(cx+6,cy-4,cx+8,cy+9,1,'H')
+        c.px(cx-7,cy+2,'u'); c.px(cx+7,cy+5,'u')
+        if not back:
+            c.blob(cx-4,cy+6,2.6,2.4,'H'); c.blob(cx+4,cy+6,2.6,2.4,'H')
+            c.blob(cx,cy+8,3.6,2,'H'); c.px(cx,cy+9,'u')
+    elif hat=='eduard':  # slicked-back spy hair, swept fringe, shine
+        c.blob(cx,cy-6,spec['head_rx'],3.4,'H')
+        c.poly([(cx-8,cy-7),(cx+9,cy-11),(cx+8,cy-4),(cx-7,cy-3)],'H')
+        c.line((cx-5,cy-8),(cx+6,cy-10),1.8,'u',outline=False)
+        c.line((cx-4,cy-6),(cx+5,cy-8),1.2,'u',outline=False)
+        c.rect(cx-8,cy-4,cx-7,cy+3,'H'); c.rect(cx+7,cy-4,cx+8,cy+3,'H')
+        if not back:  # strong jaw shadow
+            c.px(cx-6,cy+6,'s'); c.px(cx+6,cy+6,'s'); c.rect(cx-2,cy+7,cx+2,cy+7,'s')
     # aiyana braid over shoulder + leaf pin
     if hs=='long_braid' and not back:
         for i in range(5):
@@ -704,16 +772,31 @@ def detail(spec,c,cx,sy,hy,tx0,tx1,dy,back):
         c.rect(cx-1,sy+1,cx+1,hy-5,'C')                          # tie
         for y in (sy+4,sy+7): c.px(tx0+2,y,'D'); c.px(tx1-2,y,'D')
     elif d=='leon':
-        c.line((cx-5,sy),(cx+4,hy+3),3,'B'); c.line((cx+5,sy),(cx-4,hy+3),2,'E',outline=False)
-        c.blob(cx,sy+4,2.2,2.2,'Y'); c.px(cx,sy+4,'W')
+        # white robe, violet sash, cyan circuit seams, gold halo emblem
+        c.line((cx-5,sy),(cx+4,hy+3),3.4,'B'); c.line((cx+5,sy),(cx-4,hy+3),2,'E',outline=False)
+        c.ring(cx,sy+4,2.6,2.2,'Y',1); c.px(cx,sy+4,'W'); c.px(cx,sy+3,'E')
+        for ox,oy in ((-6,2),(6,3),(-5,7),(5,8)):
+            c.px(cx+ox,sy+oy,'E'); c.px(cx+ox,sy+oy+1,'B')
+        c.rect(tx0+1,hy+5,tx1-1,hy+5,'C')               # orange robe hem
+        for ox in range(tx0+2,tx1-1,3): c.px(ox,hy+5,'Y')
     elif d=='mori':
-        c.poly([(cx-3,sy),(cx+3,sy),(cx,hy-2)],'W'); c.rect(cx-1,sy+1,cx+1,hy-4,'C')
-        c.rect(tx0+1,sy+2,tx0+3,sy+5,'E')
-    elif d=='eduard':  # bare pumped chest, tiny red bodybuilder briefs
-        c.blob(cx-4,sy+3,3.4,2.6,'S'); c.blob(cx+4,sy+3,3.4,2.6,'S')
+        # black suit: lapels, white shirt, orange tie, cyan pocket square
+        c.poly([(cx-4,sy),(cx,sy+5),(cx-2,hy)],'a')
+        c.poly([(cx+4,sy),(cx,sy+5),(cx+2,hy)],'a')
+        c.poly([(cx-2,sy),(cx+2,sy),(cx,hy-3)],'W')
+        c.rect(cx-1,sy+1,cx+1,hy-4,'C'); c.px(cx,sy+2,'I')
+        c.rect(tx0+1,sy+2,tx0+3,sy+3,'E'); c.px(tx1-2,sy+5,'Y')
+    elif d=='eduard':  # bare pumped chest, gold chain, tiny red briefs
+        c.rect(tx0+1,sy+1,tx1-1,hy-4,'A')
+        c.blob(cx-4,sy+3,3.8,2.8,'S',outline=False); c.blob(cx+4,sy+3,3.8,2.8,'S',outline=False)
+        c.px(cx-5,sy+2,'L'); c.px(cx+3,sy+2,'L')        # pec shine
         c.line((cx,sy+1),(cx,hy-3),1.4,'s',outline=False)
         for yy in (sy+6,sy+8): c.line((cx-3,yy),(cx+3,yy),1.2,'s',outline=False)
-        c.rect(tx0,hy-3,tx1,hy+1,'C'); c.rect(tx0,hy-3,tx1,hy-2,'Y')
+        c.line((cx-3,sy),(cx,sy+3),1.4,'Y',outline=False)   # gold chain
+        c.line((cx+3,sy),(cx,sy+3),1.4,'Y',outline=False)
+        c.blob(cx,sy+4,1.6,1.6,'Y'); c.px(cx,sy+4,'W')
+        c.rect(tx0,hy-3,tx1,hy+1,'B'); c.rect(tx0,hy-3,tx1,hy-3,'Y')
+        c.rect(cx-1,hy-1,cx+1,hy+1,'W')                 # briefs stripe
     elif d=='racer':
         c.rect(cx-1,sy,cx+1,hy,'W')                              # zip stripe
         for i,ox in enumerate(range(tx0+1,tx1,2)):               # checker band
@@ -770,9 +853,9 @@ def draw_item(item,c,hand,spec,small=False):
             for col in range(3):
                 c.rect(x+col*2,y-9+r*2,x+1+col*2,y-8+r*2,'K' if (r+col)%2==0 else 'W')
     elif item=='chain':
-        c.ring(x+2,y-5,3.4,3.4,'Y',2); c.ring(x+6,y-8,2.6,2.6,'B',2); c.sparkle(x+9,y-10,'E')
+        c.ring(x+2,y-5,3.6,3.6,'Y',2); c.ring(x+6,y-8,2.8,2.8,'B',2); c.ring(x-1,y-9,2.2,2.2,'C',1); c.sparkle(x+9,y-10,'E'); c.sparkle(x-4,y-3,'Y')
     elif item=='mouse':
-        c.line((x,y),(x+3,y-6),1.6,'K',outline=False); c.blob(x+4,y-7,2.4,3,'B'); c.px(x+4,y-8,'E'); c.sparkle(x+7,y-10,'Y')
+        c.line((x,y),(x+3,y-6),1.6,'K',outline=False); c.blob(x+4,y-7,2.6,3.2,'B'); c.rect(x+3,y-9,x+5,y-8,'E'); c.px(x+4,y-7,'C'); c.sparkle(x+8,y-10,'Y'); c.sparkle(x+1,y-12,'E')
     elif item=='dumbbell':
         c.line((x-5,y-6),(x+6,y-6),2,'D'); c.rect(x-8,y-10,x-5,y-2,'B'); c.rect(x+6,y-10,x+9,y-2,'B'); c.rect(x-7,y-9,x-6,y-3,'Y'); c.rect(x+7,y-9,x+8,y-3,'Y')
     elif item=='thumb':
