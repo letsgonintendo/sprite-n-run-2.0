@@ -1,4 +1,6 @@
-// Renderer V7: portals instead of pipes (portal pedestal solids with
+// Renderer V9 (Paket B): seamless parallax strips (see stripsFor),
+// richer baked backgrounds, fragile destructible blocks with crack
+// stages. Based on V7: portals instead of pipes (portal pedestal solids with
 // animated energy swirl, portal creature instead of the plant), new item
 // icons/effects (can/grenade/shuriken/core/shield/smoke/frost), hero
 // push/drink/climb poses, jetpack flames + ninja shadow trail, vines/
@@ -37,6 +39,27 @@ const hash01 = (i, seed = 0) => {
   return (h >>> 0) / 4294967296;
 };
 const mod = (a, n) => ((a % n) + n) % n;
+
+// V9 destructible-block damage stage 0|1|2, defensive about which field
+// the simulation supplies: s.crack (0..1 or stage int), s.crackStage,
+// s.hp (+ s.maxHp/s.hpMax), or boolean s.cracked/s.damaged.
+function brickStage(s) {
+  if (!s) return 0;
+  if (typeof s.crack === 'number' && Number.isFinite(s.crack)) {
+    if (s.crack <= 0) return 0;
+    return s.crack > 1 ? clampR(Math.round(s.crack), 0, 2) : (s.crack < 0.5 ? 1 : 2);
+  }
+  if (typeof s.crackStage === 'number' && Number.isFinite(s.crackStage)) {
+    return clampR(Math.round(s.crackStage), 0, 2);
+  }
+  if (typeof s.hp === 'number' && Number.isFinite(s.hp)) {
+    const max = s.maxHp || s.hpMax || 3;
+    if (s.hp <= 0) return 2;
+    const ratio = s.hp / Math.max(1, max);
+    return ratio >= 0.99 ? 0 : (ratio > 0.4 ? 1 : 2);
+  }
+  return (s.cracked || s.damaged) ? 1 : 0;
+}
 
 // --- colour helpers (cached; only used while building strips/tints) ---
 const _rgbCache = new Map();
@@ -119,8 +142,8 @@ function buildSprites() {
   for (const [frame, rows] of Object.entries(TILES.frames)) sprites.tiles[frame] = mapToCanvas(rows, TILES.palette);
   for (const [frame, rows] of Object.entries(ENEMIES.frames)) sprites.enemies[frame] = mapToCanvas(rows, ENEMIES.palette);
   for (const [frame, rows] of Object.entries(ITEM_ICONS.frames)) sprites.items[frame] = mapToCanvas(rows, ITEM_ICONS.palette);
-  // Fire-form tinted copies of both characters (warm orange wash).
-  for (const name of ['astronaut', 'ninja']) {
+  // Fire-form tinted copies of every character (warm orange wash).
+  for (const name of Object.keys(CHARACTERS)) {
     sprites[name + 'Fire'] = {};
     for (const [frame, img] of Object.entries(sprites[name] || {})) sprites[name + 'Fire'][frame] = tinted(img, '#ff6e28', 0.42);
   }
@@ -129,7 +152,9 @@ function buildSprites() {
 
 // --- theme / mood -------------------------------------------------------
 const KNOWN_DECO = new Set(['flowers', 'crystals', 'snow', 'torches', 'pipes', 'ghost', 'fortress',
-  'clouds', 'desert', 'jungle', 'beach', 'volcano', 'mushrooms', 'night']);
+  'clouds', 'desert', 'jungle', 'beach', 'volcano', 'mushrooms', 'night', 'cybercity']);
+// Deco aliases other packages may use for the cyberpunk city map.
+const DECO_ALIASES = { cyber: 'cybercity', neon: 'cybercity', city: 'cybercity', cyberpunk: 'cybercity' };
 const DEFAULT_THEME = {
   skyTop: '#65bfff', skyBottom: '#dff6ff', ground: '#9b5a2e', groundDark: '#b8733b',
   top: '#42b84f', topLight: '#65d86c', hill: '#69bd62', hillDark: '#4da653',
@@ -138,11 +163,13 @@ const DEFAULT_THEME = {
 function themeOf(match) {
   const t = (match && match.course && match.course.theme) || {};
   const theme = { ...DEFAULT_THEME, ...t };
+  if (DECO_ALIASES[theme.deco]) theme.deco = DECO_ALIASES[theme.deco];
+  if (match && match.course && match.course.id === 'cybercity') theme.deco = 'cybercity';
   if (!KNOWN_DECO.has(theme.deco)) theme.deco = 'flowers';
   return theme;
 }
 // Light mood per deco: how dark the scene is, and the ambient tint.
-function moodOf(theme) {
+function moodOfDeco(theme) {
   switch (theme.deco) {
     case 'night': return { darkness: 0.52, tint: 'rgba(20,30,80,.16)', celestial: 'moon' };
     case 'ghost': return { darkness: 0.55, tint: 'rgba(30,40,70,.18)', celestial: 'moon' };
@@ -155,34 +182,155 @@ function moodOf(theme) {
     case 'beach': return { darkness: 0.04, tint: 'rgba(255,190,90,.10)', celestial: 'sun' };
     case 'mushrooms': return { darkness: 0.2, tint: 'rgba(80,40,110,.14)', celestial: 'duskSun' };
     case 'jungle': return { darkness: 0.12, tint: 'rgba(20,90,50,.10)', celestial: 'sun' };
+    case 'cybercity': return { darkness: 0.4, tint: 'rgba(70,30,110,.15)', celestial: 'moon' };
     default: return { darkness: theme.dark ? 0.45 : 0, tint: theme.dark ? 'rgba(20,30,80,.14)' : null, celestial: theme.dark ? 'moon' : 'sun' };
   }
 }
 
+// Theme weather/mood fields (Paket D) refine the deco mood:
+// mood 'night'/'dusk'/'day', weather 'rain' darkens + cools the scene.
+function moodOf(theme) {
+  const mood = { ...moodOfDeco(theme) };
+  if (theme.mood === 'night') {
+    mood.darkness = Math.max(mood.darkness, 0.45);
+    if (mood.celestial === 'sun') mood.celestial = 'moon';
+    mood.tint = mood.tint || 'rgba(20,30,80,.16)';
+  } else if (theme.mood === 'dusk') {
+    mood.darkness = Math.max(mood.darkness, 0.22);
+    if (mood.celestial === 'sun') mood.celestial = 'duskSun';
+  } else if (theme.mood === 'day') {
+    mood.darkness = Math.min(mood.darkness, 0.08);
+    if (mood.celestial === 'moon') mood.celestial = 'sun';
+  }
+  if (theme.weather === 'rain') {
+    mood.darkness = Math.max(mood.darkness, 0.34);
+    mood.tint = 'rgba(40,60,110,.16)';
+  } else if (theme.weather === 'snow') {
+    mood.tint = mood.tint || 'rgba(190,220,255,.10)';
+  } else if (theme.weather === 'ash' || theme.weather === 'embers') {
+    mood.tint = mood.tint || 'rgba(90,40,20,.14)';
+  }
+  return mood;
+}
+
 // --- parallax layer strips (pre-rendered per theme, tiled) --------------
 const STRIP_W = 1536;
+// V9 seam fix, two parts:
+// 1) Every strip painter runs once into a canvas widened by
+//    STRIP_OVERFLOW on both sides; the parts painted beyond the left /
+//    right edge are then composited onto the opposite edge. Any shape
+//    crossing an edge (rainbow, volcano, tree, star, sparkle, ...) is
+//    therefore continued on the other side with identical
+//    rasterisation, so strip start/end are pixel-continuous by
+//    construction. (Painting three shifted copies into the strip
+//    itself does NOT work: opaque full-strip fills like the sky
+//    gradient erase the wrap copy painted before them.) Painters must
+//    NOT wrap-draw motifs themselves (that double-drew translucent
+//    shapes near the seam and bunched extra motifs at the wrap point).
+// 2) The cached strip carries STRIP_PAD wrapped columns on both sides
+//    (copies of the opposite edge). When tiles are drawn at fractional
+//    camera offsets / scaled, the canvas filter samples those wrapped
+//    pixels instead of transparency, so no hairline gap or flickering
+//    seam column appears between neighbouring tiles.
+const STRIP_PAD = 8;
+const STRIP_OVERFLOW = 640; // > widest motif half-width (rainbow/volcano)
+// World-x origins of the strip tiles covering [camX, camX + viewW].
+// Consecutive origins differ by exactly STRIP_W (padded draws overlap
+// by 2*STRIP_PAD with identical wrapped content).
+function stripTilePositions(camX, factor, viewW) {
+  const startX = camX - mod(camX * factor, STRIP_W);
+  const xs = [];
+  for (let x = startX - STRIP_W; x < camX + viewW + 40; x += STRIP_W) xs.push(x);
+  return xs;
+}
 const _stripCache = new Map();
 
 function paintSky(g, theme, deco, mood) {
+  // V9: richer sky — 4-stop gradient, horizon glow, aurora / god rays /
+  // smoke / streak clouds per atmosphere. Everything is painted three
+  // times shifted by +-STRIP_W (stripsFor), so shapes crossing the edge
+  // (rainbow, milky way, stars, clouds) continue pixel-identically on
+  // the other side: no seam, no clipped motifs.
   const grad = g.createLinearGradient(0, 0, 0, VIEW_H);
   grad.addColorStop(0, theme.skyTop);
-  grad.addColorStop(0.62, mix(theme.skyTop, theme.skyBottom, 0.65));
+  grad.addColorStop(0.45, mix(theme.skyTop, theme.skyBottom, 0.45));
+  grad.addColorStop(0.78, mix(theme.skyTop, theme.skyBottom, 0.82));
   grad.addColorStop(1, theme.skyBottom);
   g.fillStyle = grad;
   g.fillRect(0, 0, STRIP_W, VIEW_H);
   const dark = mood.darkness > 0.3;
+  // Horizon glow band (warm/accent light pooling near the ground line).
+  const glowCol = dark ? theme.accent : (theme.sun || '#fff3b0');
+  const horizon = g.createLinearGradient(0, VIEW_H - 260, 0, VIEW_H);
+  horizon.addColorStop(0, rgba(glowCol, 0));
+  horizon.addColorStop(1, rgba(glowCol, dark ? 0.16 : 0.30));
+  g.fillStyle = horizon;
+  g.fillRect(0, VIEW_H - 260, STRIP_W, 260);
+  // Aurora ribbons on cold / night skies (integer sine periods = periodic).
+  if (deco === 'night' || deco === 'snow' || deco === 'crystals' || deco === 'ghost') {
+    const bands = [['#51ffb0', 0.13, 118, 2, 0], ['#45d2ff', 0.10, 162, 3, 1.7], ['#9775fa', 0.08, 204, 2, 3.4]];
+    g.lineCap = 'round';
+    for (const [col, alpha, baseY, cycles, phase] of bands) {
+      g.strokeStyle = rgba(col, alpha);
+      g.lineWidth = 30;
+      g.beginPath();
+      for (let x = 0; x <= STRIP_W; x += 32) {
+        const y = baseY + Math.sin((x / STRIP_W) * TAU * cycles + phase) * 34;
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+      g.strokeStyle = rgba(col, alpha * 1.7);
+      g.lineWidth = 7;
+      g.stroke();
+    }
+  }
+  // Slanted god rays on lush / bright maps (periodic spacing).
+  if (deco === 'jungle' || deco === 'flowers' || deco === 'beach' || deco === 'mushrooms') {
+    g.fillStyle = 'rgba(255,246,190,.055)';
+    for (let i = 0; i < 4; i++) {
+      const x = i * 384 + 90;
+      g.beginPath();
+      g.moveTo(x, -10); g.lineTo(x + 120, -10); g.lineTo(x + 330, VIEW_H); g.lineTo(x + 150, VIEW_H);
+      g.closePath(); g.fill();
+    }
+  }
+  if (deco === 'cybercity') {
+    // Searchlight beams + neon haze bands over the skyline.
+    for (let i = 0; i < 3; i++) {
+      const x = i * 512 + 180;
+      const beam = g.createLinearGradient(x, VIEW_H, x + 260, 0);
+      beam.addColorStop(0, i % 2 ? 'rgba(255,46,136,.14)' : 'rgba(34,230,255,.14)');
+      beam.addColorStop(1, 'rgba(34,230,255,0)');
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(x - 16, VIEW_H); g.lineTo(x + 16, VIEW_H);
+      g.lineTo(x + 330, -10); g.lineTo(x + 190, -10);
+      g.closePath(); g.fill();
+    }
+    for (const [y, col] of [[470, 'rgba(255,46,136,.10)'], [540, 'rgba(34,230,255,.10)'], [610, 'rgba(123,47,247,.12)']]) {
+      g.fillStyle = col;
+      g.fillRect(0, y, STRIP_W, 34);
+    }
+  }
   if (dark || deco === 'night' || deco === 'ghost') {
-    // Star field (twinkle is added dynamically on top).
-    for (let i = 0; i < 150; i++) {
-      const x = hash01(i, 11) * STRIP_W, y = hash01(i, 12) * 430;
-      const r = hash01(i, 13) < 0.12 ? 2.4 : 1.4;
-      g.fillStyle = `rgba(255,255,255,${0.35 + hash01(i, 14) * 0.6})`;
+    // Star field with colour temperature variety + a few cross sparkles
+    // (twinkle is added dynamically on top).
+    for (let i = 0; i < 170; i++) {
+      const x = hash01(i, 11) * STRIP_W, y = hash01(i, 12) * 450;
+      const r = hash01(i, 13) < 0.12 ? 2.6 : 1.5;
+      const tint = hash01(i, 15);
+      g.fillStyle = tint < 0.3 ? `rgba(190,220,255,${0.35 + hash01(i, 14) * 0.6})`
+        : tint < 0.45 ? `rgba(255,232,190,${0.35 + hash01(i, 14) * 0.6})`
+        : `rgba(255,255,255,${0.35 + hash01(i, 14) * 0.6})`;
       g.fillRect(x, y, r, r);
-      if (x < 4) g.fillRect(x + STRIP_W, y, r, r);
+      if (i % 23 === 0) { // tiny 4-point sparkle
+        g.fillRect(x - 4, y + r / 2 - 0.7, 9 + r, 1.4);
+        g.fillRect(x + r / 2 - 0.7, y - 4, 1.4, 9 + r);
+      }
     }
     if (deco === 'night') {
       // Milky way: soft diagonal band of faint dots.
-      for (let i = 0; i < 260; i++) {
+      for (let i = 0; i < 280; i++) {
         const t = hash01(i, 21);
         const x = t * STRIP_W, y = 60 + t * 300 + (hash01(i, 22) - 0.5) * 90;
         g.fillStyle = `rgba(200,220,255,${0.05 + hash01(i, 23) * 0.16})`;
@@ -191,27 +339,60 @@ function paintSky(g, theme, deco, mood) {
     }
   }
   if (deco === 'clouds' || deco === 'flowers' || deco === 'beach') {
-    // Rainbow arcs (soft, behind everything).
+    // Rainbow arcs (soft, behind everything) + pale outer halo arc.
     const cols = ['#ff6b6b', '#ffa53e', '#ffd83d', '#51cf66', '#3ec6ff', '#9775fa'];
     g.globalAlpha = deco === 'clouds' ? 0.5 : 0.28;
     cols.forEach((col, i) => {
       g.strokeStyle = col; g.lineWidth = 17;
       g.beginPath(); g.arc(STRIP_W * 0.72, 700, 560 - i * 18, Math.PI, TAU); g.stroke();
     });
+    g.globalAlpha = 0.16;
+    g.strokeStyle = '#ffffff'; g.lineWidth = 30;
+    g.beginPath(); g.arc(STRIP_W * 0.72, 700, 588, Math.PI, TAU); g.stroke();
     g.globalAlpha = 1;
   }
+  if (deco === 'volcano') {
+    // Dark smoke banks drifting across the top of the sky.
+    for (let i = 0; i < 6; i++) {
+      const x = i * 256 + hash01(i, 35) * 110, y = 34 + hash01(i, 36) * 90, sc = 0.9 + hash01(i, 37) * 0.9;
+      g.fillStyle = 'rgba(46,32,34,.55)';
+      g.beginPath();
+      g.ellipse(x, y, 120 * sc, 34 * sc, 0, 0, TAU);
+      g.ellipse(x + 84 * sc, y + 12 * sc, 86 * sc, 27 * sc, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = 'rgba(255,140,70,.14)';
+      g.beginPath(); g.ellipse(x + 10, y + 24 * sc, 104 * sc, 15 * sc, 0, 0, Math.PI); g.fill();
+    }
+  }
   if (!dark) {
-    // Distant pale cloud banks baked into the sky strip.
-    g.fillStyle = 'rgba(255,255,255,.55)';
-    for (let i = 0; i < 7; i++) {
-      const x = i * 256 + hash01(i, 31) * 90, y = 70 + hash01(i, 32) * 190, s = 0.8 + hash01(i, 33) * 0.9;
-      for (const ox of [x, x - STRIP_W, x + STRIP_W]) {
-        g.beginPath();
-        g.ellipse(ox, y, 74 * s, 22 * s, 0, 0, TAU);
-        g.ellipse(ox + 52 * s, y + 6 * s, 52 * s, 17 * s, 0, 0, TAU);
-        g.ellipse(ox - 54 * s, y + 8 * s, 46 * s, 15 * s, 0, 0, TAU);
-        g.fill();
-      }
+    // Distant pale cloud banks + thin streak clouds baked into the sky.
+    for (let i = 0; i < 6; i++) {
+      const x = i * 256 + hash01(i, 31) * 90, y = 70 + hash01(i, 32) * 190, sc = 0.8 + hash01(i, 33) * 0.9;
+      g.fillStyle = 'rgba(255,255,255,.55)';
+      g.beginPath();
+      g.ellipse(x, y, 74 * sc, 22 * sc, 0, 0, TAU);
+      g.ellipse(x + 52 * sc, y + 6 * sc, 52 * sc, 17 * sc, 0, 0, TAU);
+      g.ellipse(x - 54 * sc, y + 8 * sc, 46 * sc, 15 * sc, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = 'rgba(120,165,220,.20)'; // shaded underside
+      g.beginPath(); g.ellipse(x + 4 * sc, y + 14 * sc, 62 * sc, 12 * sc, 0, 0, Math.PI); g.fill();
+    }
+    g.fillStyle = 'rgba(255,255,255,.20)';
+    for (let i = 0; i < 8; i++) {
+      const x = hash01(i, 38) * STRIP_W, y = 36 + hash01(i, 39) * 230;
+      g.beginPath(); g.ellipse(x, y, 120 + hash01(i, 40) * 130, 6 + hash01(i, 41) * 5, 0, 0, TAU); g.fill();
+    }
+  } else {
+    // Enclosed / night maps: darkness pooling at the top + baked dust.
+    const topShade = g.createLinearGradient(0, 0, 0, 240);
+    topShade.addColorStop(0, 'rgba(4,6,18,.42)');
+    topShade.addColorStop(1, 'rgba(4,6,18,0)');
+    g.fillStyle = topShade;
+    g.fillRect(0, 0, STRIP_W, 240);
+    for (let i = 0; i < 60; i++) {
+      const x = hash01(i, 43) * STRIP_W, y = hash01(i, 44) * VIEW_H;
+      g.fillStyle = `rgba(220,232,255,${0.04 + hash01(i, 45) * 0.09})`;
+      g.beginPath(); g.arc(x, y, 1.2 + hash01(i, 46) * 2.4, 0, TAU); g.fill();
     }
   }
 }
@@ -373,6 +554,63 @@ function silVolcano(g, x, baseY, w, h, color, lavaCol) {
   g.quadraticCurveTo(x + w * 0.12, baseY - h * 0.5, x + w * 0.2, baseY - h * 0.16); g.stroke();
 }
 
+// Abstract neon-sign glyphs: invented stroke characters (no letters,
+// no brands) drawn inside a glowing sign board.
+function neonGlyphs(g, x, y, w, h, col, seed) {
+  g.strokeStyle = col;
+  g.lineWidth = 2.6;
+  g.lineCap = 'round';
+  const n = Math.max(2, Math.floor(w / 17));
+  for (let i = 0; i < n; i++) {
+    const gx = x + 7 + i * 17, gy = y + 5, gw = 10, gh = h - 10;
+    const kind = Math.floor(hash01(seed + i, 801) * 5);
+    g.beginPath();
+    if (kind === 0) { g.moveTo(gx, gy); g.lineTo(gx + gw, gy); g.moveTo(gx + gw / 2, gy); g.lineTo(gx + gw / 2, gy + gh); g.moveTo(gx, gy + gh); g.lineTo(gx + gw, gy + gh); }
+    else if (kind === 1) { g.moveTo(gx, gy + gh); g.lineTo(gx + gw / 2, gy); g.lineTo(gx + gw, gy + gh); g.moveTo(gx + 2, gy + gh * 0.62); g.lineTo(gx + gw - 2, gy + gh * 0.62); }
+    else if (kind === 2) { g.arc(gx + gw / 2, gy + gh / 2, gw / 2, 0, TAU); g.moveTo(gx + gw / 2, gy); g.lineTo(gx + gw / 2, gy + gh); }
+    else if (kind === 3) { g.moveTo(gx, gy); g.lineTo(gx + gw, gy + gh * 0.4); g.lineTo(gx, gy + gh * 0.7); g.lineTo(gx + gw, gy + gh); }
+    else { g.moveTo(gx + gw / 2, gy); g.lineTo(gx + gw, gy + gh / 2); g.lineTo(gx + gw / 2, gy + gh); g.lineTo(gx, gy + gh / 2); g.closePath(); }
+    g.stroke();
+  }
+}
+function silBuilding(g, x, baseY, w, h, color, seed, neonCols, layer) {
+  g.fillStyle = color;
+  g.fillRect(x - w / 2, baseY - h, w, h);
+  g.fillRect(x - w / 2 - 4, baseY - h - 7, w + 8, 8); // roof lip
+  // Lit windows (deterministic grid, warm + cyan).
+  const cols = Math.max(2, Math.floor(w / 26)), rows = Math.max(3, Math.floor(h / 34));
+  for (let cxI = 0; cxI < cols; cxI++) {
+    for (let ry = 0; ry < rows; ry++) {
+      const lit = hash01(seed * 31 + cxI * 7 + ry, 811);
+      if (lit < 0.42) continue;
+      g.fillStyle = lit > 0.82 ? 'rgba(34,230,255,.85)' : 'rgba(255,214,120,.8)';
+      g.fillRect(x - w / 2 + 9 + cxI * 26, baseY - h + 14 + ry * 34, 12, 16);
+    }
+  }
+  // Antenna + beacon.
+  g.strokeStyle = color; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(x + w * 0.28, baseY - h - 6); g.lineTo(x + w * 0.28, baseY - h - 44); g.stroke();
+  g.fillStyle = '#ff2e88';
+  g.beginPath(); g.arc(x + w * 0.28, baseY - h - 48, 4, 0, TAU); g.fill();
+  // Neon sign board on the facade (mid/near layers; far = tiny strip).
+  const col = neonCols[Math.abs(seed) % neonCols.length];
+  if (layer === 0) {
+    g.fillStyle = col;
+    g.fillRect(x - w / 2 + 6, baseY - h + 22, 5, Math.min(90, h * 0.4));
+  } else {
+    const sw = Math.min(w - 16, 96), sh = 30;
+    const sx = x - sw / 2, sy = baseY - h + 26 + hash01(seed, 812) * Math.max(10, h * 0.3);
+    g.fillStyle = 'rgba(10,10,26,.88)';
+    g.beginPath(); g.roundRect(sx, sy, sw, sh, 6); g.fill();
+    g.strokeStyle = col; g.lineWidth = 3;
+    g.beginPath(); g.roundRect(sx, sy, sw, sh, 6); g.stroke();
+    neonGlyphs(g, sx, sy, sw, sh, col, seed * 3 + layer);
+    // Wet-street reflection smear under the sign.
+    g.fillStyle = rgba(col, 0.16);
+    g.fillRect(sx + 4, baseY - 4, sw - 8, 5);
+  }
+}
+
 function paintLayer(g, theme, deco, layer) {
   // layer: 0 far, 1 mid, 2 near, 3 foreground. Atmospheric perspective:
   // far = pale & blue-shifted, near = saturated & darker.
@@ -382,10 +620,17 @@ function paintLayer(g, theme, deco, layer) {
   let colDark = mix(theme.hillDark, theme.skyBottom, pale);
   if (layer === 2) { col = shade(theme.hill, 0.94); colDark = shade(theme.hillDark, 0.9); }
   if (layer === 3) { col = shade(theme.hillDark, 0.42); colDark = col; }
+  if (deco === 'cybercity') {
+    // Lift the skyline out of the night: violet far towers, blue mid.
+    if (layer === 0) { col = mix(col, '#5a3a9a', 0.55); colDark = mix(colDark, '#3d2670', 0.55); }
+    if (layer === 1) { col = mix(col, '#2a2a6a', 0.45); colDark = mix(colDark, '#1d1d4d', 0.45); }
+  }
   const trunk = shade(colDark, 0.62);
   const accent = mix(theme.accent, theme.skyBottom, pale * 0.8);
   const seed = layer * 100;
-  const wrap = (x, fn) => { fn(x); if (x < 340) fn(x + STRIP_W); if (x > STRIP_W - 340) fn(x - STRIP_W); };
+  // Edge wrap is handled centrally by stripsFor (triple paint), so a
+  // motif is painted exactly once here — no double-drawn alpha at seams.
+  const wrap = (x, fn) => fn(x);
   const spacing = [384, 256, 192][layer] || 256;
   const s = [0.85, 1.05, 1.3][layer] || 1;
 
@@ -394,7 +639,7 @@ function paintLayer(g, theme, deco, layer) {
   // Ground ridge for the layer (clouds/beach/desert get special bases).
   if (deco === 'clouds') {
     g.fillStyle = layer === 2 ? 'rgba(255,255,255,.96)' : mix('#ffffff', theme.skyBottom, pale);
-    for (let i = 0; i < STRIP_W / 192 + 1; i++) {
+    for (let i = 0; i < STRIP_W / 192; i++) {
       const x = i * 192 + hash01(i + seed, 61) * 60;
       wrap(x, ox => {
         g.beginPath();
@@ -423,22 +668,83 @@ function paintLayer(g, theme, deco, layer) {
       g.fillRect(x, y, 22 + hash01(i, 73) * 42, 3);
     }
   }
-  // Rolling ridge base.
-  g.fillStyle = col;
-  g.beginPath();
-  g.moveTo(0, VIEW_H);
-  for (let x = 0; x <= STRIP_W; x += 48) {
-    const y = baseY - 26 - Math.sin((x / STRIP_W) * TAU * 3 + layer * 1.7) * 22 - Math.sin((x / STRIP_W) * TAU * 7 + layer) * 8;
-    g.lineTo(x, y);
+  // Rolling ridge base (V9): vertical gradient shading, an extra paler
+  // ridge behind the far layer for depth, a rim-light crest line and
+  // baked texture speckles. Sine periods divide STRIP_W exactly.
+  const ridgeY = (x, dy = 0) => baseY - 26 + dy
+    - Math.sin((x / STRIP_W) * TAU * 3 + layer * 1.7) * 22
+    - Math.sin((x / STRIP_W) * TAU * 7 + layer) * 8;
+  const ridgePath = dy => {
+    g.beginPath();
+    g.moveTo(0, VIEW_H);
+    for (let x = 0; x <= STRIP_W; x += 32) g.lineTo(x, ridgeY(x, dy));
+    g.lineTo(STRIP_W, VIEW_H);
+    g.closePath();
+  };
+  if (layer === 0) { // extra distant ridge = one more depth plane
+    g.fillStyle = mix(theme.hill, theme.skyBottom, 0.74);
+    ridgePath(-58);
+    g.fill();
   }
-  g.lineTo(STRIP_W, VIEW_H);
-  g.closePath(); g.fill();
+  const ridgeGrad = g.createLinearGradient(0, baseY - 80, 0, VIEW_H);
+  ridgeGrad.addColorStop(0, shade(col, 1.08));
+  ridgeGrad.addColorStop(0.45, col);
+  ridgeGrad.addColorStop(1, shade(colDark, 0.68));
+  g.fillStyle = ridgeGrad;
+  ridgePath(0);
+  g.fill();
+  // Rim light along the crest.
+  g.strokeStyle = layer === 2 ? rgba(theme.accent, 0.35) : 'rgba(255,255,255,.32)';
+  g.lineWidth = layer === 2 ? 3.4 : 2.4;
+  g.beginPath();
+  for (let x = 0; x <= STRIP_W; x += 32) {
+    if (x === 0) g.moveTo(x, ridgeY(x)); else g.lineTo(x, ridgeY(x));
+  }
+  g.stroke();
+  // Baked texture: speckles + per-atmosphere ground detail dots.
+  for (let i = 0; i < 110; i++) {
+    const x = hash01(i + seed, 85) * STRIP_W;
+    const y = ridgeY(x) + 10 + hash01(i + seed, 86) * Math.max(18, VIEW_H - ridgeY(x) - 16);
+    g.fillStyle = hash01(i + seed, 87) > 0.5 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.13)';
+    g.beginPath(); g.ellipse(x, y, 2 + hash01(i + seed, 88) * 4.5, 1.4 + hash01(i + seed, 89) * 2.6, 0, 0, TAU); g.fill();
+  }
+  const dotCols = {
+    flowers: [theme.accent, '#ffd83d', '#ffffff'], jungle: ['#ffd83d', '#ff8fb3'],
+    mushrooms: ['#9fe8ff', '#ffffff'], snow: ['#ffffff'], crystals: ['#45d2ff', '#9775fa'],
+    volcano: ['#ff8a3d', '#ffb703'], night: ['#ffe45e'], ghost: ['#ffd678'],
+    fortress: ['#ffb74d'], torches: ['#ffb74d'], pipes: ['#7dd7ff'], desert: ['#fff3d6'],
+    beach: ['#ffffff', '#ffd9e8'], cybercity: ['#ff2e88', '#22e6ff', '#ffe45e']
+  }[deco];
+  if (dotCols) {
+    for (let i = 0; i < 42; i++) {
+      const x = hash01(i + seed, 93) * STRIP_W;
+      const y = ridgeY(x) + 6 + hash01(i + seed, 94) * 54;
+      g.fillStyle = rgba(dotCols[i % dotCols.length], layer === 0 ? 0.4 : 0.75);
+      g.beginPath(); g.arc(x, y, 1.8 + hash01(i + seed, 95) * 2.6, 0, TAU); g.fill();
+    }
+  }
+  if (deco === 'desert' || deco === 'beach') {
+    // Dune / foam crest lines following the ridge (periodic sines).
+    g.strokeStyle = 'rgba(255,255,255,.35)';
+    g.lineWidth = 2.6;
+    for (const dy of [26, 52]) {
+      g.beginPath();
+      for (let x = 0; x <= STRIP_W; x += 32) {
+        const y = ridgeY(x) + dy + Math.sin((x / STRIP_W) * TAU * 5 + dy) * 5;
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+  }
 
-  for (let i = 0; i < STRIP_W / spacing + 1; i++) {
+  for (let i = 0; i < STRIP_W / spacing; i++) {
     const x = i * spacing + 40 + hash01(i + seed, 81) * (spacing - 80);
     const sc = s * (0.8 + hash01(i + seed, 82) * 0.45);
     const by = baseY - 14 - hash01(i + seed, 83) * 16;
     wrap(x, ox => {
+      // Soft baked ground shadow under every motif (grounds the layer).
+      g.fillStyle = 'rgba(8,12,28,.16)';
+      g.beginPath(); g.ellipse(ox + 6 * sc, by + 18, 58 * sc, 10 * sc, 0, 0, TAU); g.fill();
       switch (deco) {
         case 'flowers':
           silHill(g, ox, by + 16, 150 * sc, colDark);
@@ -518,6 +824,27 @@ function paintLayer(g, theme, deco, layer) {
             g.beginPath(); g.moveTo(ox - 20 * sc, by - 30 * sc); g.lineTo(ox + 4 * sc, by - 6 * sc); g.stroke();
           }
           break;
+        case 'cybercity': {
+          const neonCols = ['#ff2e88', '#22e6ff', '#ffe45e', '#7b2ff7', '#51ffb0'];
+          const bw = (layer === 2 ? 150 : 128) * sc;
+          const bh = (layer === 0 ? 440 : layer === 1 ? 335 : 215) * sc * (0.78 + hash01(i + seed, 821) * 0.45);
+          silBuilding(g, ox, by + 22, bw, bh, colDark, i + seed, neonCols, layer);
+          if (layer === 1) { // elevated track + support pillars
+            g.fillStyle = shade(colDark, 0.8);
+            g.fillRect(ox - spacing / 2, by - 118 * sc, spacing, 9);
+            g.fillRect(ox - 8, by - 110 * sc, 16, 128 * sc);
+            g.fillStyle = 'rgba(34,230,255,.75)';
+            g.fillRect(ox - spacing / 2, by - 121 * sc, spacing, 3);
+          }
+          if (layer === 2 && i % 2 === 0) { // rooftop AC box + hologram ring
+            g.fillStyle = shade(colDark, 1.18);
+            g.fillRect(ox - 44 * sc, by - 150 * sc, 52 * sc, 30 * sc);
+            g.strokeStyle = 'rgba(34,230,255,.8)';
+            g.lineWidth = 3.4;
+            g.beginPath(); g.ellipse(ox + 34 * sc, by - 168 * sc, 30 * sc, 11 * sc, 0, 0, TAU); g.stroke();
+          }
+          break;
+        }
         default:
           silHill(g, ox, by + 16, 150 * sc, colDark);
       }
@@ -531,10 +858,10 @@ function paintForeground(g, theme, deco, col) {
   g.globalAlpha = 0.5;
   g.fillStyle = col;
   g.strokeStyle = col;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 24; i++) {
     const x = i * 64 + hash01(i, 101) * 40;
     const h = 26 + hash01(i, 102) * 54;
-    for (const ox of [x, x - STRIP_W, x + STRIP_W]) {
+    for (const ox of [x]) {
       if (deco === 'jungle' || deco === 'flowers' || deco === 'mushrooms' || deco === 'beach') {
         // big leaf / grass blades
         g.lineWidth = 7; g.lineCap = 'round';
@@ -554,12 +881,21 @@ function paintForeground(g, theme, deco, col) {
     }
   }
   // Hanging silhouettes from the top on enclosed / lush maps.
-  if (['jungle', 'mushrooms', 'ghost', 'crystals', 'torches', 'pipes', 'fortress'].includes(deco)) {
-    for (let i = 0; i < 18; i++) {
-      const x = i * 92 + hash01(i, 111) * 44;
+  if (['jungle', 'mushrooms', 'ghost', 'crystals', 'torches', 'pipes', 'fortress', 'cybercity'].includes(deco)) {
+    for (let i = 0; i < 16; i++) {
+      const x = i * 96 + hash01(i, 111) * 44;
       const len = 34 + hash01(i, 112) * 84;
-      for (const ox of [x, x - STRIP_W, x + STRIP_W]) {
-        if (deco === 'crystals' || deco === 'torches' || deco === 'fortress') {
+      for (const ox of [x]) {
+        if (deco === 'cybercity') {
+          // Hanging power cables with a tiny neon tag.
+          g.lineWidth = 4; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(ox, -4); g.quadraticCurveTo(ox + 20, len * 0.6, ox + 6, len); g.stroke();
+          g.globalAlpha = 0.9;
+          g.fillStyle = i % 2 ? '#ff2e88' : '#22e6ff';
+          g.fillRect(ox + 2, len - 3, 9, 6);
+          g.globalAlpha = 0.5;
+          g.fillStyle = col; g.strokeStyle = col;
+        } else if (deco === 'crystals' || deco === 'torches' || deco === 'fortress') {
           g.beginPath(); g.moveTo(ox - 15, -4); g.lineTo(ox, len); g.lineTo(ox + 15, -4); g.closePath(); g.fill();
         } else {
           g.lineWidth = 6; g.lineCap = 'round';
@@ -574,13 +910,35 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = [deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.dark].join('|');
+  const key = [deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
+    // Paint once into a widened canvas, then wrap the overflow parts
+    // onto the opposite edge (alpha compositing: transparent overflow
+    // leaves the centre untouched, shapes crossing an edge continue).
+    const wide = document.createElement('canvas');
+    wide.width = STRIP_W + STRIP_OVERFLOW * 2; wide.height = VIEW_H;
+    const wg = wide.getContext('2d');
+    wg.save();
+    wg.translate(STRIP_OVERFLOW, 0);
+    painter(wg);
+    wg.restore();
+    const base = document.createElement('canvas');
+    base.width = STRIP_W; base.height = VIEW_H;
+    const bg = base.getContext('2d');
+    bg.drawImage(wide, STRIP_OVERFLOW, 0, STRIP_W, VIEW_H, 0, 0, STRIP_W, VIEW_H);
+    bg.drawImage(wide, STRIP_OVERFLOW + STRIP_W, 0, STRIP_OVERFLOW, VIEW_H,
+      0, 0, STRIP_OVERFLOW, VIEW_H);
+    bg.drawImage(wide, 0, 0, STRIP_OVERFLOW, VIEW_H,
+      STRIP_W - STRIP_OVERFLOW, 0, STRIP_OVERFLOW, VIEW_H);
+    // Compose the padded strip: wrapped edge columns on both sides.
     const c = document.createElement('canvas');
-    c.width = STRIP_W; c.height = VIEW_H;
-    painter(c.getContext('2d'));
+    c.width = STRIP_W + STRIP_PAD * 2; c.height = VIEW_H;
+    const g = c.getContext('2d');
+    g.drawImage(base, STRIP_PAD, 0);
+    g.drawImage(base, STRIP_W - STRIP_PAD, 0, STRIP_PAD, VIEW_H, 0, 0, STRIP_PAD, VIEW_H);
+    g.drawImage(base, 0, 0, STRIP_PAD, VIEW_H, STRIP_W + STRIP_PAD, 0, STRIP_PAD, VIEW_H);
     return c;
   };
   strips = {
@@ -594,6 +952,149 @@ function stripsFor(theme, deco, mood) {
   _stripCache.set(key, strips);
   return strips;
 }
+
+// --- V9 animation pose state machine -----------------------------------
+// Renderer-side only (never mutates the simulation, so online lockstep
+// stays deterministic): desired pose from player fields, with hold
+// times + hysteresis so poses never flicker, an apex pose between
+// jump and fall, speed-coupled frame phase, smoothed squash/lean/bob
+// and a short crossfade (blend) from the previous frame. Works for
+// every hero because all 13 share the same frame names.
+function createPoseState() {
+  return { pose: 'idle', frame: 'idle', prevFrame: null, enteredAt: 0,
+    blendStart: -9, phase: 0, lastT: null, squash: 0, lean: 0, bob: 0,
+    wasAirborne: false };
+}
+function poseFrameName(pose, alt) {
+  switch (pose) {
+    case 'walk': case 'swim': return alt ? 'walkB' : 'walkA';
+    case 'run': return alt ? 'runB' : 'runA';
+    case 'sneak': return alt ? 'sneakB' : 'sneakA';
+    case 'spin': case 'flip': return alt ? 'spinB' : 'spinA';
+    case 'apex': case 'jump': return 'jump';
+    case 'poundHover': case 'pound': return 'pound';
+    case 'hurt': return 'stun';
+    case 'pickup': return 'drink';
+    case 'wallJump': return 'jump';
+    default: return pose; // idle/crouch/fall/skid/wall/land/stun/win/push/drink/climb
+  }
+}
+function desiredPose(p, cur) {
+  const vx = Math.abs(p.vx || 0), vy = p.vy || 0;
+  if (p.stun > 0) return 'stun';
+  if (p.hurtTimer > 0) return 'hurt';
+  if (p.winPose || p.winner) return 'win';
+  if (p.consumeTimer > 0) return 'drink';
+  if (p.pickupTimer > 0 || p.itemTimer > 0) return 'pickup';
+  if (p.pushTimer > 0) return 'push';
+  if (p.climbing) return 'climb';
+  if (p.poundHover > 0) return 'poundHover';
+  if (p.groundPounding) return 'pound';
+  if (p.inWater) return 'swim';
+  if (p.flipTimer > 0) return 'spin';
+  if (p.wallSliding) return 'wall';
+  if (!p.grounded) {
+    // Apex band with hysteresis: jump -> apex -> fall, never flickers
+    // back and forth around vy = 0.
+    if (vy < -150) return 'jump';
+    if (vy > 150) return 'fall';
+    return (cur === 'jump' || cur === 'apex' || cur === 'fall') ? 'apex'
+      : (vy < 0 ? 'jump' : 'fall');
+  }
+  if (p.landTimer > 0.04 && vx < 320) return 'land';
+  if (p.skidding) return 'skid';
+  if (p.crouching) return vx > 24 ? 'sneak' : 'crouch';
+  if (vx > 350 || (cur === 'run' && vx > 295)) return 'run';
+  if (vx > 28 || ((cur === 'walk' || cur === 'run') && vx > 16)) return 'walk';
+  return 'idle';
+}
+const POSE_HOLD = { land: 0.13, skid: 0.1, apex: 0.07, pickup: 0.18, hurt: 0.16 };
+const POSE_SQUASH = { land: 0.3, crouch: 0.18, sneak: 0.14, skid: 0.12,
+  jump: -0.17, apex: -0.05, fall: 0.05, pound: -0.24, poundHover: 0.16,
+  wall: 0.08, swim: 0.05, stun: 0.13, hurt: 0.16, drink: 0.06, push: 0.1,
+  climb: 0.04, win: -0.08, pickup: -0.12, spin: -0.06, walk: 0.02, run: 0.03, idle: 0 };
+function stepPose(state, p, t) {
+  const dt = state.lastT == null ? 0 : clampR(t - state.lastT, 0, 0.05);
+  state.lastT = t;
+  const events = [];
+  let want = desiredPose(p, state.pose);
+  const heldFor = t - state.enteredAt;
+  // Hold frames: land/skid/apex/pickup/hurt finish their beat unless a
+  // clearly stronger pose interrupts (jump, stun, pound, climb, ...).
+  const interrupt = ['stun', 'hurt', 'jump', 'pound', 'poundHover', 'climb',
+    'wall', 'swim', 'spin', 'drink', 'push', 'win'].includes(want);
+  if (want !== state.pose && !interrupt &&
+      POSE_HOLD[state.pose] && heldFor < POSE_HOLD[state.pose]) {
+    want = state.pose;
+  }
+  if (want !== state.pose) {
+    if ((state.pose === 'pound' || state.pose === 'poundHover') &&
+        (want === 'jump' || want === 'apex' || want === 'fall')) {
+      events.push('poundCancel');
+    }
+    if (state.wasAirborne && (want === 'land' || want === 'idle' || want === 'walk')) {
+      events.push('land');
+    }
+    if (want === 'jump' && state.pose !== 'apex') events.push('jump');
+    if (want === 'wall') events.push('wallSlide');
+    state.prevFrame = state.frame;
+    state.blendStart = t;
+    state.pose = want;
+    state.enteredAt = t;
+  }
+  state.wasAirborne = !p.grounded && !p.climbing && !p.inWater;
+  // Speed-coupled frame phase (stride/climb/swim stroke rate ~ speed).
+  const vx = Math.abs(p.vx || 0), vy = Math.abs(p.vy || 0);
+  const phaseRate = state.pose === 'run' ? 5.5 + vx * 0.011
+    : state.pose === 'walk' ? 3.2 + vx * 0.012
+    : state.pose === 'sneak' ? 2.6 + vx * 0.01
+    : state.pose === 'climb' ? 2.2 + vy * 0.012 + vx * 0.004
+    : state.pose === 'swim' ? 2.8 + Math.hypot(vx, vy) * 0.008
+    : state.pose === 'spin' ? 11
+    : state.pose === 'win' ? 3.4 : 1.6;
+  state.phase += dt * phaseRate;
+  const alt = Math.floor(state.phase) % 2 === 1;
+  state.frame = poseFrameName(state.pose, alt);
+  // Smoothed squash / lean / bob (critically-damped-ish approach).
+  const k = Math.min(1, dt * 14 + (dt === 0 ? 0 : 0.08));
+  const squashTarget = POSE_SQUASH[state.pose] || 0;
+  if (dt === 0 && state.enteredAt === t) state.squash = squashTarget;
+  state.squash += (squashTarget - state.squash) * k;
+  const facing = p.facing || 1;
+  const leanTarget = state.pose === 'run' ? facing * 0.1
+    : state.pose === 'skid' ? -facing * 0.14
+    : state.pose === 'wall' ? (p.wallDir || -facing) * 0.1
+    : state.pose === 'swim' ? facing * 0.32
+    : state.pose === 'fall' ? facing * clampR((p.vy || 0) / 5200, 0, 0.12)
+    : state.pose === 'jump' ? -facing * 0.05 : 0;
+  state.lean += (leanTarget - state.lean) * Math.min(1, dt * 11 + (dt === 0 ? 0 : 0.06));
+  const bobTarget = state.pose === 'idle' ? Math.sin(t * 2.6 + (p.index || 0) * 2) * 1.6
+    : state.pose === 'win' ? -Math.abs(Math.sin(t * 6.4)) * 9
+    : state.pose === 'swim' ? Math.sin(t * 3.4 + (p.index || 0)) * 4.5
+    : state.pose === 'poundHover' ? Math.sin(t * 46) * 1.7
+    : (state.pose === 'walk' || state.pose === 'run')
+      ? -Math.abs(Math.sin(state.phase * Math.PI)) * (state.pose === 'run' ? 5 : 3)
+    : state.pose === 'climb' ? -Math.abs(Math.sin(state.phase * Math.PI)) * 3.4
+    : 0;
+  state.bob += (bobTarget - state.bob) * Math.min(1, dt * 16 + (dt === 0 ? 0 : 0.1));
+  const blendP = clampR((t - state.blendStart) / 0.075, 0, 1);
+  return {
+    pose: state.pose, frame: state.frame, alt, events,
+    squashX: 1 + state.squash * 0.72, squashY: 1 - state.squash * 0.62,
+    lean: state.lean, bobY: state.bob,
+    blendFrom: blendP < 1 ? state.prevFrame : null,
+    blendAlpha: blendP < 1 ? (1 - blendP) * 0.55 : 0,
+    enteredFor: t - state.enteredAt
+  };
+}
+
+// Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
+// seam test can render strips headlessly and compare edge columns.
+export const __v9Visual = {
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, brickStage,
+  paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
+  createPoseState, stepPose, poseFrameName, desiredPose
+};
 
 export function createRenderer(canvas, backdropCanvas = null) {
   const ctx = canvas.getContext('2d');
@@ -667,10 +1168,14 @@ export function createRenderer(canvas, backdropCanvas = null) {
     c.beginPath(); c.ellipse(x, y, rx * 0.62, rx * 0.15, 0, 0, TAU); c.fill();
   }
   function drawStrip(c, img, camX, factor, viewW, y = 0, h = VIEW_H) {
-    const startX = camX - mod(camX * factor, STRIP_W);
-    for (let x = startX - STRIP_W; x < camX + viewW + 40; x += STRIP_W) {
-      c.drawImage(img, x, y, STRIP_W, h);
+    // Padded strip (see STRIP_PAD): fractional camera offsets stay
+    // smooth, the filter samples wrapped edge pixels, no seam hairline.
+    c.save();
+    c.imageSmoothingEnabled = true;
+    for (const x of stripTilePositions(camX, factor, viewW)) {
+      c.drawImage(img, x - STRIP_PAD, y, STRIP_W + STRIP_PAD * 2, h);
     }
+    c.restore();
   }
 
   function drawCelestial(c, match, theme, mood, camX, viewW, camY = 0) {
@@ -923,6 +1428,60 @@ export function createRenderer(canvas, backdropCanvas = null) {
         drawGlow(c, x, baseY - 86, 78, theme.accent, 0.26 + pulse * 0.16);
         addLight(x, baseY - 86, 155, 0.55);
         if (pulse > 0.82) sparkle(c, x + 30, baseY - 116, 4.5, '#ffffff', (pulse - 0.82) * 4);
+      } else if (deco === 'cybercity') {
+        // Flickering neon sign post + hologram + steam vent + drone.
+        softShadow(c, x, baseY + 4, 40, 0.26);
+        const neonCols = ['#ff2e88', '#22e6ff', '#ffe45e', '#51ffb0'];
+        const col = neonCols[Math.abs(i) % neonCols.length];
+        c.fillStyle = '#232038';
+        c.fillRect(x - 4, baseY - 118, 8, 118);
+        // Deterministic flicker: mostly on, occasional dropout/stutter.
+        const ft = Math.floor(t * 14 + i * 7);
+        const flick = hash01(ft, 831) > 0.93 ? 0.25 : 0.82 + Math.sin(t * 23 + i * 3.1) * 0.18;
+        const sw = 92, sh = 40, sx = x - sw / 2, sy = baseY - 162;
+        drawGlow(c, x, sy + sh / 2, 86, col, 0.42 * flick);
+        addLight(x, sy + sh / 2, 200, 0.8 * flick);
+        c.fillStyle = 'rgba(10,10,26,.92)';
+        c.beginPath(); c.roundRect(sx, sy, sw, sh, 8); c.fill();
+        c.save();
+        c.globalAlpha = flick;
+        c.strokeStyle = col; c.lineWidth = 3.4;
+        c.beginPath(); c.roundRect(sx, sy, sw, sh, 8); c.stroke();
+        neonGlyphs(c, sx + 4, sy + 4, sw - 8, sh - 8, col, i * 5 + 2);
+        c.restore();
+        // Puddle reflection of the sign on the wet ground.
+        c.save();
+        c.globalAlpha = 0.30 * flick;
+        c.fillStyle = col;
+        for (let k = 0; k < 5; k++) {
+          const wob = Math.sin(t * 5 + k * 1.8 + i) * 4;
+          c.fillRect(sx + 8 + wob, baseY + 6 + k * 6, sw - 16 - k * 7, 3);
+        }
+        c.restore();
+        if (i % 2 === 0) { // steam vent puffs
+          for (let k = 0; k < 3; k++) {
+            const ph = mod(t * 0.34 + k / 3 + hash01(i, 841), 1);
+            c.fillStyle = `rgba(210,225,245,${0.20 * (1 - ph)})`;
+            c.beginPath();
+            c.ellipse(x + 52 + Math.sin(ph * 5 + i) * 9, baseY - 8 - ph * 74, 13 + ph * 22, 9 + ph * 13, 0, 0, TAU);
+            c.fill();
+          }
+        } else { // patrol drone with blinking light
+          const dx = x + Math.sin(t * 0.9 + i * 2.2) * 34;
+          const dy2 = baseY - 196 + Math.sin(t * 2.6 + i) * 8;
+          drawGlow(c, dx, dy2, 40, '#22e6ff', 0.35);
+          c.fillStyle = '#2a2450';
+          c.beginPath(); c.ellipse(dx, dy2, 17, 8, 0, 0, TAU); c.fill();
+          c.strokeStyle = 'rgba(200,220,255,.8)'; c.lineWidth = 2.6; c.lineCap = 'round';
+          const rot = Math.sin(t * 42 + i) * 13;
+          c.beginPath(); c.moveTo(dx - 20, dy2 - 8); c.lineTo(dx - 20 + rot, dy2 - 11); c.stroke();
+          c.beginPath(); c.moveTo(dx + 20, dy2 - 8); c.lineTo(dx + 20 - rot, dy2 - 11); c.stroke();
+          if (Math.sin(t * 5 + i * 2) > 0.2) {
+            c.fillStyle = '#ff2e88';
+            c.beginPath(); c.arc(dx, dy2 + 3, 3.4, 0, TAU); c.fill();
+          }
+          addLight(dx, dy2, 110, 0.45);
+        }
       } else if (deco === 'night') {
         softShadow(c, x, baseY + 4, 36, 0.24);
         silPine(c, x, baseY, 1.2, shade(theme.hillDark, 0.85), '#2c2438');
@@ -951,10 +1510,14 @@ export function createRenderer(canvas, backdropCanvas = null) {
     clouds: { n: 18, kind: 'petal', vx: -26, vy: 9, par: 0.8 },
     desert: { n: 38, kind: 'sand', vx: -95, vy: 8, par: 0.9 },
     beach: { n: 30, kind: 'spray', vx: -34, vy: -13, par: 0.88 },
-    volcano: { n: 40, kind: 'ash', vx: -17, vy: 24, par: 0.88 }
+    volcano: { n: 40, kind: 'ash', vx: -17, vy: 24, par: 0.88 },
+    cybercity: { n: 74, kind: 'rain', vx: -72, vy: 540, par: 0.92 }
   };
   function drawAmbient(c, match, theme, camX, viewW, camY = 0) {
-    const cfg = AMBIENT[theme.deco] || AMBIENT.flowers;
+    const weatherCfg = { rain: AMBIENT.cybercity, snow: AMBIENT.snow,
+      ash: AMBIENT.volcano, embers: AMBIENT.torches, petals: AMBIENT.flowers,
+      leaves: AMBIENT.jungle, sand: AMBIENT.desert }[theme.weather];
+    const cfg = weatherCfg || AMBIENT[theme.deco] || AMBIENT.flowers;
     const t = match.elapsed || 0;
     const W = viewW + 180, H = 780;
     for (let i = 0; i < cfg.n; i++) {
@@ -997,6 +1560,18 @@ export function createRenderer(canvas, backdropCanvas = null) {
           drawGlow(c, px, y + Math.sin(t * 0.9 + i * 3) * 12, 13 + hs * 9, col, pulse * 0.75);
           c.fillStyle = `rgba(255,255,235,${pulse})`;
           c.beginPath(); c.arc(px, y + Math.sin(t * 0.9 + i * 3) * 12, 2.1, 0, TAU); c.fill();
+          break;
+        }
+        case 'rain': {
+          // Slanted rain streaks (two depths by hash size).
+          const len = 17 + hs * 22;
+          c.strokeStyle = `rgba(175,225,255,${0.28 + hs * 0.4})`;
+          c.lineWidth = hs > 0.72 ? 2.4 : 1.6;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(px, y);
+          c.lineTo(px - len * 0.16, y + len);
+          c.stroke();
           break;
         }
         case 'sand':
@@ -1078,6 +1653,45 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.ellipse(x + 130, y + 14, 180, 26, 0, 0, TAU);
         c.fill();
       }
+    }
+    // V9 atmosphere extras (bounded counts, hash-deterministic):
+    if (deco === 'volcano') { // smoke puffs rising + drifting
+      for (let i = 0; i < 9; i++) {
+        const ph = mod(t * 0.09 + hash01(i, 431), 1);
+        const x = camX - 120 + mod(hash01(i, 432) * (viewW + 300) - camX * 0.3 - ph * 190, viewW + 300);
+        const y = 300 - ph * 270 + camY * 0.72;
+        const r = 26 + ph * 58;
+        c.fillStyle = `rgba(58,42,46,${0.30 * (1 - ph)})`;
+        c.beginPath(); c.ellipse(x, y, r, r * 0.52, 0, 0, TAU); c.fill();
+        c.fillStyle = `rgba(255,150,80,${0.10 * (1 - ph)})`;
+        c.beginPath(); c.ellipse(x, y + r * 0.3, r * 0.8, r * 0.24, 0, 0, Math.PI); c.fill();
+      }
+    } else if (deco === 'beach') { // animated sparkle on the sea band
+      for (let i = 0; i < 14; i++) {
+        const x = camX + mod(hash01(i, 441) * (viewW + 160) - camX * 0.16, viewW + 160) - 80;
+        const y = 548 + hash01(i, 442) * 104 + camY * 0.84;
+        const tw = Math.sin(t * 3.1 + i * 2.63);
+        if (tw > 0.35) sparkle(c, x, y, 3 + tw * 2.6, '#ffffff', (tw - 0.35) * 1.3);
+      }
+    } else if (deco === 'desert') { // heat shimmer lines near the horizon
+      c.strokeStyle = 'rgba(255,240,210,.20)';
+      c.lineWidth = 2.4; c.lineCap = 'round';
+      for (let i = 0; i < 7; i++) {
+        const x = camX + mod(i * 260 + hash01(i, 451) * 90 - camX * 0.4, viewW + 320) - 140;
+        const y = 586 + (i % 3) * 26 + Math.sin(t * 2.2 + i * 1.9) * 4 + camY * 0.6;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.quadraticCurveTo(x + 46, y - 7 + Math.sin(t * 3.4 + i) * 3, x + 96, y);
+        c.stroke();
+      }
+    } else if (deco === 'night' || deco === 'snow') { // aurora shimmer veil
+      const veil = 0.05 + Math.max(0, Math.sin(t * 0.45)) * 0.05;
+      const grad = c.createLinearGradient(0, camY, 0, camY + 300);
+      grad.addColorStop(0, `rgba(81,255,176,${veil})`);
+      grad.addColorStop(0.6, `rgba(69,210,255,${veil * 0.6})`);
+      grad.addColorStop(1, 'rgba(69,210,255,0)');
+      c.fillStyle = grad;
+      c.fillRect(camX - 4, camY - 4, viewW + 8, 304);
     }
     // Near drifting clouds with faces on bright maps (in front of far layer).
     if (mood.darkness < 0.25 && deco !== 'clouds') {
@@ -1286,6 +1900,18 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.moveTo(x1, seg.y1 + 8); c.lineTo(x2, seg.y2 + 8);
       c.lineTo(x2, seg.y2 + 46); c.lineTo(x1, seg.y1 + 46);
       c.closePath(); c.fill();
+      if (theme.deco === 'cybercity') {
+        // Wet-ground sheen: glossy band just under the surface line.
+        const sheen = c.createLinearGradient(0, Math.min(seg.y1, seg.y2) - 18, 0, Math.min(seg.y1, seg.y2) + 42);
+        sheen.addColorStop(0, 'rgba(140,220,255,.20)');
+        sheen.addColorStop(0.4, 'rgba(255,46,136,.08)');
+        sheen.addColorStop(1, 'rgba(140,220,255,0)');
+        c.fillStyle = sheen;
+        c.beginPath();
+        c.moveTo(x1, seg.y1 - 18); c.lineTo(x2, seg.y2 - 18);
+        c.lineTo(x2, seg.y2 + 42); c.lineTo(x1, seg.y1 + 42);
+        c.closePath(); c.fill();
+      }
       // Surface cap: main band, bright top highlight, darker under-edge.
       c.strokeStyle = shade(theme.top, 0.72); c.lineWidth = 22; c.lineCap = 'round';
       c.beginPath(); c.moveTo(x1, seg.y1 - 2); c.lineTo(x2, seg.y2 - 2); c.stroke();
@@ -1330,6 +1956,30 @@ export function createRenderer(canvas, backdropCanvas = null) {
           c.fillRect(x, y - 15, 30, 3);
           c.fillStyle = 'rgba(0,0,0,.22)';
           c.fillRect(x, y - 9, 30, 3);
+        } else if (deco === 'cybercity') {
+          // Wet asphalt: neon edge light + puddle with shimmering
+          // reflection streaks and rain ripples.
+          const neon = Math.floor(x / 68) % 2 ? '#ff2e88' : '#22e6ff';
+          c.fillStyle = rgba(neon, 0.75);
+          c.fillRect(x - 14, y - 15, 44, 3);
+          const px = x + 34, py = y - 6;
+          c.fillStyle = 'rgba(16,24,54,.88)';
+          c.beginPath(); c.ellipse(px, py, 30, 6.5, 0, 0, TAU); c.fill();
+          c.save();
+          c.beginPath(); c.ellipse(px, py, 30, 6.5, 0, 0, TAU); c.clip();
+          for (let k = 0; k < 4; k++) {
+            const wob = Math.sin(t * 6 + x * 0.1 + k * 2.1) * 5;
+            c.fillStyle = rgba(k % 2 ? '#22e6ff' : '#ff2e88', 0.5 - k * 0.09);
+            c.fillRect(px - 20 + wob, py - 4 + k * 3, 40 - k * 6, 2);
+          }
+          c.restore();
+          const rip = mod(t * 0.9 + hash01(Math.floor(x), 851), 1);
+          c.strokeStyle = `rgba(190,230,255,${0.55 * (1 - rip)})`;
+          c.lineWidth = 1.6;
+          c.beginPath(); c.ellipse(px - 8, py, 3 + rip * 13, 1 + rip * 3.4, 0, 0, TAU); c.stroke();
+          const rip2 = mod(t * 0.9 + 0.5 + hash01(Math.floor(x), 852), 1);
+          c.strokeStyle = `rgba(190,230,255,${0.45 * (1 - rip2)})`;
+          c.beginPath(); c.ellipse(px + 13, py + 1, 2 + rip2 * 9, 0.8 + rip2 * 2.4, 0, 0, TAU); c.stroke();
         } else { // grass tufts (flowers/jungle/mushrooms/night)
           c.strokeStyle = theme.topLight; c.lineWidth = 3.6; c.lineCap = 'round';
           c.beginPath();
@@ -1357,7 +2007,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
     crystals: ['#45d2ff', 0.26], torches: ['#b8733b', 0.22], pipes: ['#2ed3b7', 0.2],
     snow: ['#bfe6f7', 0.38], desert: ['#f2c879', 0.34], beach: ['#7dd7c8', 0.24],
     volcano: ['#5a3436', 0.42], mushrooms: ['#9775fa', 0.24], jungle: ['#35d07a', 0.18],
-    clouds: ['#ffffff', 0.3]
+    clouds: ['#ffffff', 0.3], cybercity: ['#7b2ff7', 0.3]
   };
   function tileImg(theme, name) {
     const img = sprites.tiles[name] || sprites.tiles.brick;
@@ -1524,8 +2174,65 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.fillRect(x + 2, y + 2, TILE - 4, 3);
         c.restore();
         if (pulse > 0.86) sparkle(c, x + TILE - 5, y + 5, 4.4, '#fff3b0', (pulse - 0.86) * 6);
+      } else if (s.type === 'brick' || s.type === 'destructible' ||
+                 s.type === 'breakable' || s.type === 'broken') {
+        // V9 fragile destructible block: crumbly pixel art with chipped
+        // corners, crack stages (brick / brickCrack1 / brickCrack2 from
+        // s.crack / s.hp, see brickStage), a nervous wobble while it
+        // bounces, crumbs trickling off the bottom edge and a dust halo.
+        const stage = s.type === 'broken' ? 2 : brickStage(s);
+        const frame = stage === 2 ? 'brickCrack2' : stage === 1 ? 'brickCrack1' : 'brick';
+        const img = tileImg(theme, frame);
+        const wob = s.bounceT > 0 ? Math.sin(t * 64 + x * 0.7) * 0.045 * (s.bounceT / 0.3) : 0;
+        const shakeX = s.bounceT > 0 ? Math.sin(t * 78 + x) * 1.7 * (s.bounceT / 0.3) : 0;
+        // Dust halo at the foot (breathes gently, stronger when cracked).
+        c.fillStyle = `rgba(232,195,154,${0.10 + stage * 0.05 + Math.sin(t * 2.4 + x * 0.05) * 0.03})`;
+        c.beginPath(); c.ellipse(x + TILE / 2, y + TILE + 3, TILE * 0.52, 6.5, 0, 0, TAU); c.fill();
+        c.save();
+        c.translate(x + TILE / 2 + shakeX, y + TILE / 2);
+        c.rotate(wob);
+        if (s.type === 'broken') c.globalAlpha = 0.55;
+        drawImage(c, img, -TILE / 2, -TILE / 2, TILE, TILE);
+        c.restore();
+        if (stage > 0) { // extra dark crack veins + pale dust in the cracks
+          c.strokeStyle = 'rgba(42,26,18,.75)';
+          c.lineWidth = 1.9; c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(x + 9, y + 3); c.lineTo(x + 17, y + 14); c.lineTo(x + 13, y + 25);
+          if (stage === 2) { c.lineTo(x + 22, y + 37); c.lineTo(x + 18, y + TILE - 3); }
+          c.moveTo(x + 35, y + 6); c.lineTo(x + 29, y + 17);
+          if (stage === 2) { c.lineTo(x + 37, y + 29); c.lineTo(x + 33, y + TILE - 5); }
+          c.stroke();
+          c.fillStyle = 'rgba(255,233,201,.5)';
+          for (let k = 0; k < 5; k++) {
+            const dx = x + 7 + hash01(Math.floor(x / TILE) * 7 + k, 711) * (TILE - 14);
+            const dy = y + 6 + hash01(Math.floor(x / TILE) * 7 + k, 712) * (TILE - 12);
+            c.fillRect(dx, dy, 2.6, 2.6);
+          }
+        }
+        // Crumbs trickling off the bottom edge (deterministic loop).
+        const crumbN = 2 + stage * 2;
+        for (let k = 0; k < crumbN; k++) {
+          const seedI = Math.floor(x / TILE) * 13 + k;
+          const ph = mod(t * (0.32 + hash01(seedI, 721) * 0.25) + hash01(seedI, 722), 1);
+          const cx = x + 6 + hash01(seedI, 723) * (TILE - 12);
+          const cy = y + TILE - 2 + ph * 26;
+          const sz = 2.2 + hash01(seedI, 724) * 3.2;
+          c.globalAlpha = (1 - ph) * (0.4 + stage * 0.25);
+          c.fillStyle = k % 2 ? '#c98d5a' : '#e8c39a';
+          c.save();
+          c.translate(cx, cy);
+          c.rotate(ph * 5 + k * 1.7);
+          c.fillRect(-sz / 2, -sz / 2, sz, sz * 0.78);
+          c.restore();
+        }
+        c.globalAlpha = 1;
+        c.fillStyle = 'rgba(255,255,255,.26)';
+        c.fillRect(x + 3, y + 2, TILE - 8, 3);
+        c.fillStyle = 'rgba(0,0,0,.28)';
+        c.fillRect(x + 3, y + TILE - 5, TILE - 8, 3);
       } else {
-        // Brick / used / unknown type fallback.
+        // Used / unknown type fallback.
         const name = s.type === 'question' ? 'used' : 'brick';
         drawImage(c, tileImg(theme, name), x, y, TILE, TILE);
         c.fillStyle = 'rgba(255,255,255,.34)';
@@ -1602,7 +2309,9 @@ export function createRenderer(canvas, backdropCanvas = null) {
     const ew = e.w || 42, eh = e.h || 42;
     const cx = e.x + offset + ew / 2;
     if (cx < camX - 130 || cx > camX + viewW + 130) return;
-    const img = sprites.enemies[enemyFrame(e, t)] || sprites.enemies.walkerA;
+    const cyberCity = match.course && match.course.id === 'cybercity';
+    const baseImg = sprites.enemies[enemyFrame(e, t)] || sprites.enemies.walkerA;
+    const img = cyberCity ? tinted(baseImg, '#7b2ff7', 0.28) : baseImg;
     const at = e.animTime || 0;
     const dir = e.dir != null ? e.dir : -1;
     // Ground shadow (flyers/ghosts cast a softer, smaller one).
@@ -1709,7 +2418,8 @@ export function createRenderer(canvas, backdropCanvas = null) {
   // Hanging vines (course.climbables, type 'vine'), ropes
   // (match.ropes {x, topY, bottomY}) and flying rope arrows
   // (match.ropeArrows {x, y}). All sway gently; pure optics here.
-  function drawClimbables(c, match, offset, camX, viewW) {
+  function drawClimbables(c, match, offset, camX, viewW, theme = null) {
+    const cyber = (theme || themeOf(match)).deco === 'cybercity';
     const t = match.elapsed || 0;
     for (const v of (match.course && match.course.climbables) || []) {
       if (v.type && v.type !== 'vine') continue;
@@ -1718,6 +2428,25 @@ export function createRenderer(canvas, backdropCanvas = null) {
       const cx = (v.w ? v.x + v.w / 2 : v.x) + offset;
       if (cx < camX - 90 || cx > camX + viewW + 90) continue;
       const len = Math.max(24, bottom - top);
+      if (cyber) {
+        // Feuerleiter: steel rails + rungs + neon edge light.
+        c.strokeStyle = '#3a4470'; c.lineWidth = 6; c.lineCap = 'round';
+        for (const dx of [-15, 15]) {
+          c.beginPath(); c.moveTo(cx + dx, top - 8); c.lineTo(cx + dx, bottom); c.stroke();
+        }
+        c.strokeStyle = '#22e6ff'; c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(cx - 19, top - 8); c.lineTo(cx - 19, bottom); c.stroke();
+        c.strokeStyle = '#ff2e88';
+        c.beginPath(); c.moveTo(cx + 19, top - 8); c.lineTo(cx + 19, bottom); c.stroke();
+        c.strokeStyle = '#8fa3c8'; c.lineWidth = 4.4;
+        for (let yy = top + 12; yy < bottom; yy += 26) {
+          c.beginPath(); c.moveTo(cx - 15, yy); c.lineTo(cx + 15, yy); c.stroke();
+        }
+        c.fillStyle = '#ffe45e';
+        c.beginPath(); c.arc(cx - 15, top - 12, 3.6, 0, TAU); c.arc(cx + 15, top - 12, 3.6, 0, TAU); c.fill();
+        addLight(cx, (top + bottom) / 2, 120, 0.4);
+        continue;
+      }
       const phase = (v.x || 0) * 0.013;
       const swayAt = yy => Math.sin(t * 1.35 + phase + (yy - top) * 0.012) * 9 * ((yy - top) / len);
       // anchor leaf cluster at the top
@@ -1783,8 +2512,11 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.beginPath(); c.arc(cx, top - 4, 8, 0, TAU); c.stroke();
       c.fillStyle = '#8a5a33';
       c.beginPath(); c.ellipse(cx, top + 7, 9, 7, 0, 0, TAU); c.fill();
-      // braided rope: base stroke + dashed highlight strands
-      for (const [col, lw, dash, dashOff] of [['#7a4a21', 8, null, 0], ['#c98d4e', 5, [9, 7], 0], ['#e8bd85', 2.6, [9, 7], 8]]) {
+      // Braided rope — in Cybercity a glowing neon cable instead.
+      const strands = cyber
+        ? [['#1b1738', 8, null, 0], ['#22e6ff', 3.4, [14, 10], -t * 60], ['#ff2e88', 2.2, [14, 10], -t * 60 + 12]]
+        : [['#7a4a21', 8, null, 0], ['#c98d4e', 5, [9, 7], 0], ['#e8bd85', 2.6, [9, 7], 8]];
+      for (const [col, lw, dash, dashOff] of strands) {
         c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round';
         c.setLineDash(dash || []);
         c.lineDashOffset = dashOff;
@@ -1799,7 +2531,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.setLineDash([]);
       // loop + frayed end at the bottom
       const bx = xAt(bottom);
-      c.strokeStyle = '#c98d4e'; c.lineWidth = 5;
+      c.strokeStyle = cyber ? '#22e6ff' : '#c98d4e'; c.lineWidth = 5;
       c.beginPath(); c.ellipse(bx, bottom + 11, 10, 13, sway * 0.01, 0, TAU); c.stroke();
       c.strokeStyle = '#e8bd85'; c.lineWidth = 2.4;
       for (let k = -1; k <= 1; k++) {
@@ -2055,6 +2787,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
     return set[frame] ? frame : 'idle';
   }
 
+  const poseStates = [createPoseState(), createPoseState(), createPoseState(), createPoseState()];
   function drawPlayer(c, match, p, offset) {
     const t = match.elapsed || 0;
     const x = p.x + offset;
@@ -2066,14 +2799,20 @@ export function createRenderer(canvas, backdropCanvas = null) {
       softShadow(c, cx, ty + 5, (form === 'mega' ? 40 : 26) * scale, 0.3 * scale + 0.04);
     }
     addLight(cx, p.y + p.h / 2, form === 'mega' ? 330 : 255, 0.92);
-    const base = (p.character === 'ninja' || p.character === 'astronaut')
-      ? p.character : (p.index === 0 ? 'astronaut' : 'ninja');
+    // V9 fix: use the chosen hero directly (all 13 incl. cyberpunk).
+    // The old astronaut/ninja-only fallback made P1 always look like
+    // Sprite Bro Eins when another hero was picked.
+    const base = sprites[p.character] ? p.character : 'astronaut';
     const set = sprites[(form === 'fire' || p.fire) ? base + 'Fire' : base] || sprites.astronaut;
-    // Timer-driven poses win over the locomotion anim (push/drink).
-    const animName = p.consumeTimer > 0 ? 'drink'
-      : p.pushTimer > 0 ? 'push'
-      : ((p.anim && p.anim.name) || 'idle');
-    let img = set[playerFrame({ ...p, anim: { ...(p.anim || {}), name: animName } }, set)] || set.idle;
+    // V9 pose state machine: hold/hysteresis/apex/blend, speed-coupled
+    // frames, smoothed squash/lean/bob for every hero + situation.
+    const poseP = { ...p,
+      winPose: (match.state === 'roundEnd' && match.roundWinner === p) ||
+               (match.state === 'matchEnd' && match.matchWinner === p) };
+    const pose = stepPose(poseStates[p.index || 0] || poseStates[0], poseP, t);
+    const animName = pose.pose;
+    let img = set[pose.frame] || set.idle;
+    const blendImg = pose.blendFrom && set[pose.blendFrom] ? set[pose.blendFrom] : null;
     if (p.slowTimer > 0) img = tinted(img, '#7dd7ff', 0.42); // frost tint
     let alpha = 1;
     if (p.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) alpha = 0.45;
@@ -2084,11 +2823,11 @@ export function createRenderer(canvas, backdropCanvas = null) {
     const boost = form === 'mini' ? 1.42 : form === 'mega' ? 1.3 : 1.22;
     const h = p.h * boost;
     const w = h * (img.width / img.height);
-    const squashX = 1 + (p.squash || 0) * 0.55;
-    const squashY = 1 - (p.squash || 0) * 0.45;
+    const squashX = (1 + (p.squash || 0) * 0.55) * pose.squashX;
+    const squashY = (1 - (p.squash || 0) * 0.45) * pose.squashY;
     const facing = p.facing || 1;
     const moving = animName === 'walk' || animName === 'run';
-    let bobY = 0, swayX = 0, extraLean = 0;
+    let bobY = pose.bobY, swayX = 0, extraLean = pose.lean;
     if (base === 'astronaut' && moving && p.grounded) {
       // Jetpack hopping: springy little bounds instead of a normal run.
       bobY = -Math.abs(Math.sin(t * (animName === 'run' ? 12.5 : 9) + p.index * 2)) * (animName === 'run' ? 8 : 5);
@@ -2101,7 +2840,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
       swayX = Math.sin(t * 6.2 + p.index * 2) * (base === 'ninja' ? 4.5 : 2.6);
       bobY = Math.abs(Math.sin(t * 6.2 + p.index * 2)) * -3;
     } else if (animName === 'drink') {
-      bobY = Math.sin(t * 9) * 1.6; // happy gulp bounce
+      bobY += Math.sin(t * 9) * 1.6; // happy gulp bounce
     }
     // Ninja shadow/smoke trail (behind the sprite).
     if (base === 'ninja' && (moving || animName === 'jump' || animName === 'fall' || animName === 'skid' || animName === 'wall' || animName === 'climb')) {
@@ -2125,6 +2864,23 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.fill();
         c.restore();
       }
+      c.globalAlpha = alpha;
+    }
+    // Nova (cyberpunk) neon afterimages: pink/cyan glitch ghosts.
+    if (base === 'cyberpunk' && (moving || animName === 'jump' || animName === 'fall' || animName === 'skid' || animName === 'wall' || animName === 'climb')) {
+      const ghosts = [tinted(img, '#ff2e88', 0.55), tinted(img, '#22e6ff', 0.55)];
+      for (let i = 2; i >= 1; i--) {
+        c.save();
+        c.globalAlpha = alpha * (0.30 - i * 0.09);
+        const glitch = Math.sin(t * 31 + i * 4.7) > 0.72 ? 3.5 : 0;
+        c.translate(cx - facing * i * 16 - (p.vx || 0) * 0.014 * i + glitch, p.y + p.h + bobY);
+        c.scale(facing * squashX, squashY);
+        c.imageSmoothingEnabled = false;
+        c.drawImage(ghosts[i - 1], -w / 2, -h, w, h);
+        c.restore();
+      }
+      drawGlow(c, cx, p.y + p.h - h * 0.45, h * 0.52, '#ff2e88', 0.20);
+      addLight(cx, p.y + p.h - h * 0.45, 150, 0.5);
       c.globalAlpha = alpha;
     }
     // Astronaut jetpack flames (jump/fall strong, run/climb supportive).
@@ -2183,8 +2939,63 @@ export function createRenderer(canvas, backdropCanvas = null) {
     }
     c.scale((p.facing || 1) * squashX, squashY);
     c.imageSmoothingEnabled = false;
+    if (blendImg && pose.blendAlpha > 0.02) {
+      // Crossfade from the previous pose frame (no pose pop).
+      c.save();
+      c.globalAlpha = alpha * pose.blendAlpha;
+      c.drawImage(blendImg, -w / 2, -h, w, h);
+      c.restore();
+    }
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
+    // Pose-synced visual particles (deterministic, renderer-only):
+    if (pose.pose === 'skid' || pose.pose === 'land') {
+      const n = pose.pose === 'land' ? 5 : 3;
+      for (let i = 0; i < n; i++) {
+        const ph = mod(t * 3.2 + i / n + (p.index || 0) * 0.37, 1);
+        c.save();
+        c.globalAlpha = alpha * 0.4 * (1 - ph);
+        c.fillStyle = '#e8dcc4';
+        c.beginPath();
+        c.ellipse(cx - facing * (10 + ph * 34) + (i - 1) * 9,
+          p.y + p.h - 3 - ph * 13, 7 + ph * 11, 4 + ph * 6, 0, 0, TAU);
+        c.fill();
+        c.restore();
+      }
+    } else if (pose.pose === 'wall') {
+      for (let i = 0; i < 3; i++) { // slide sparks at the wall side
+        const ph = mod(t * 4.4 + i / 3, 1);
+        sparkle(c, cx + (p.wallDir || facing) * w * 0.46,
+          p.y + p.h * (0.3 + ph * 0.55), 3 + ph * 2.4, '#ffe45e', alpha * (1 - ph));
+      }
+    } else if (pose.pose === 'swim') {
+      for (let i = 0; i < 4; i++) { // bubbles + splash droplets
+        const ph = mod(t * 1.5 + i / 4 + (p.index || 0) * 0.31, 1);
+        c.save();
+        c.globalAlpha = alpha * 0.75 * (1 - ph);
+        c.strokeStyle = '#bfeaff'; c.lineWidth = 2;
+        c.beginPath();
+        c.arc(cx + Math.sin(ph * 9 + i * 2.2) * w * 0.42,
+          p.y + p.h * 0.55 - ph * h * 0.62, 2.6 + ph * 4, 0, TAU);
+        c.stroke();
+        c.restore();
+      }
+    } else if (pose.pose === 'pound') {
+      c.save(); // wind streaks rushing past the pound dive
+      c.strokeStyle = 'rgba(220,240,255,.65)'; c.lineWidth = 3; c.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) {
+        const yy = p.y + mod(t * 900 + i * 47, Math.max(40, h));
+        c.beginPath();
+        c.moveTo(cx + i * w * 0.52, yy - 34);
+        c.lineTo(cx + i * w * 0.52, yy);
+        c.stroke();
+      }
+      c.restore();
+    }
+    if (pose.events.includes('poundCancel')) {
+      sparkle(c, cx, p.y + p.h * 0.4, 9, '#bdeaff', 0.95);
+      drawGlow(c, cx, p.y + p.h * 0.4, 54, '#45d2ff', 0.5);
+    }
     c.globalAlpha = 1;
     if (form === 'fire' || p.fire) { // ember sparkles around fire form
       for (let i = 0; i < 3; i++) {
@@ -2323,6 +3134,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
   }
 
   function drawParticles(c, match, offset, camX = -1e9, viewW = 1e9) {
+    const t = match.elapsed || 0;
     const list = match.particles || [];
     const n = Math.min(list.length, 240);
     for (let i = 0; i < n; i++) {
@@ -2373,6 +3185,36 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.moveTo(0, -p.size); c.lineTo(p.size * 0.42, 0); c.lineTo(0, p.size); c.lineTo(-p.size * 0.42, 0);
         c.closePath(); c.fill();
         c.restore();
+      } else if (p.kind === 'debris' || p.kind === 'chunk' ||
+                 p.kind === 'crumb' || p.kind === 'shard') {
+        // Tumbling rubble chunk (block-break debris): lit top face,
+        // dark underside, dust trail fading with life.
+        const sz = p.size * 1.7;
+        c.save();
+        c.translate(x, p.y);
+        c.rotate((p.rot != null ? p.rot : t * 7 + i * 1.93));
+        c.globalAlpha = tt;
+        c.fillStyle = p.color || '#b85c38';
+        c.beginPath();
+        c.moveTo(-sz / 2, -sz * 0.32); c.lineTo(sz * 0.18, -sz / 2);
+        c.lineTo(sz / 2, sz * 0.1); c.lineTo(sz * 0.1, sz / 2);
+        c.lineTo(-sz * 0.42, sz * 0.34);
+        c.closePath(); c.fill();
+        c.fillStyle = 'rgba(255,233,201,.55)';
+        c.beginPath();
+        c.moveTo(-sz / 2, -sz * 0.32); c.lineTo(sz * 0.18, -sz / 2);
+        c.lineTo(sz * 0.3, -sz * 0.08); c.lineTo(-sz * 0.2, sz * 0.02);
+        c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(42,26,18,.6)';
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(-sz / 2, -sz * 0.32); c.lineTo(sz * 0.18, -sz / 2);
+        c.lineTo(sz / 2, sz * 0.1); c.lineTo(sz * 0.1, sz / 2);
+        c.lineTo(-sz * 0.42, sz * 0.34); c.closePath(); c.stroke();
+        c.restore();
+        c.globalAlpha = tt * 0.35;
+        c.fillStyle = '#e8c39a';
+        c.beginPath(); c.ellipse(x, p.y + sz * 0.5, sz * 0.55, sz * 0.24, 0, 0, TAU); c.fill();
       } else if (p.kind === 'dust') {
         c.beginPath(); c.ellipse(x, p.y, p.size, p.size * 0.62, 0, 0, TAU); c.fill();
       } else if (p.kind === 'ring') {
@@ -2383,7 +3225,15 @@ export function createRenderer(canvas, backdropCanvas = null) {
       } else if (p.kind === 'line') {
         c.fillRect(x - p.size / 2, p.y - 1.6, p.size, 3.2);
       } else {
-        c.fillRect(x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        // Generic burst particle as a small tumbling chunk (reads as
+        // rubble/sparks flying, e.g. when a fragile block breaks).
+        c.save();
+        c.translate(x, p.y);
+        c.rotate(t * 8 + i * 1.71);
+        c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.8);
+        c.fillStyle = 'rgba(255,255,255,.4)';
+        c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.3);
+        c.restore();
       }
     }
     c.globalAlpha = 1;
@@ -2444,7 +3294,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
       if (offset + width < camX - 140 || offset > camX + viewW + 140) continue;
       drawTerrain(c, match, theme, offset, camX, viewW);
       drawSolids(c, match, theme, offset, camX, viewW);
-      drawClimbables(c, match, offset, camX, viewW);
+      drawClimbables(c, match, offset, camX, viewW, theme);
       drawEntities(c, match, offset, camX, viewW);
       for (const pl of match.players) {
         const pcx = pl.x + offset + pl.w / 2;

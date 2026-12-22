@@ -1,4 +1,4 @@
-// Fifteen battle courses (original layouts) built strictly on the block
+// Sixteen battle courses (original layouts) built strictly on the block
 // grid: one block = one tile = 48px. All coordinates below are given in
 // TILES and converted to pixels here. Every block, ?-block, pipe, platform,
 // coin, enemy spawn and Sprite spawn occupies whole cells; hitboxes stay
@@ -514,6 +514,58 @@ const BASE_COURSES = [
     ],
     climbables: [vine(18, -3, 12)],
     spawns: [px(1) + 4, px(69) + 4]
+  },
+  {
+    // Cyberpunk-Stadt (V9): rain-slick night city. Street level (row 13)
+    // alternates with rooftops (rows 10-12) and alley pits; the lower
+    // platforms are fire-escape landings / billboards reached via the
+    // Portal-Sockel, the upper tier is a rooftop chain entered west via
+    // a neon cable (vine, edge column 19 down to the row-10 rooftop) and
+    // east via a rope-arrow block (edge column 73 of the row -3 rooftop,
+    // reached from the fire escape at row 9). Theme fields for render:
+    // deco 'cybercity' + weather 'rain' + mood 'night' + dark, neon
+    // accent (pink) / accent2 (cyan); all other fields as usual.
+    id: 'cybercity', name: 'Cyberpunk-Stadt', width: px(76), ice: false, heightTiles: 29,
+    theme: { skyTop: '#07031a', skyBottom: '#2a0a4a', ground: '#1c1f3a', groundDark: '#2a2f55', top: '#00e5ff', topLight: '#7df9ff', hill: '#141033', hillDark: '#0d0a26', accent: '#ff2ea6', accent2: '#00e5ff', deco: 'cybercity', weather: 'rain', mood: 'night', sun: '#ff71ce', dark: true },
+    terrain: [
+      seg(0, 13, 13), seg(13, 17, 13, 10), seg(17, 26, 10), pit(26, 29),
+      seg(29, 38, 13), seg(38, 41, 13, 11), seg(41, 50, 11), pit(50, 54),
+      seg(54, 63, 12), seg(63, 66, 12, 13), seg(66, 76, 13)
+    ],
+    platforms: [
+      platform(7, 8), platform(25, 10, 5), platform(31, 8), platform(42, 7),
+      platform(49, 10, 6), platform(56, 7), platform(69, 9),
+      platform(15, -4, 5), platform(23, -7, 5), platform(31, -9, 5),
+      platform(39, -7, 4), platform(47, -5, 5), platform(55, -8, 5),
+      platform(63, -6, 5), platform(69, -3, 5)
+    ],
+    solids: [
+      pipe(5, 13, 3), pipe(22, 10, 2), pipe(46, 11, 2), pipe(70, 13, 2),
+      block(11, 10), block(12, 10, 'brick'),
+      block(35, 10), block(36, 10, 'brick'),
+      block(61, 9), block(62, 9, 'brick'),
+      block(25, -10), block(26, -10, 'brick'), block(33, -12), block(57, -11),
+      block(73, 6, 'ropeArrow')
+    ],
+    coins: [
+      ...coinRow(2, 12, 3), ...coinStairs(13, 12, 3), ...coinRow(30, 12, 3),
+      ...coinRow(24, -8, 3), ...coinRow(56, -9, 3)
+    ],
+    enemies: [
+      enemy('walker', 18), enemy('plant', 22, 8), enemy('flyer', 27, 6),
+      enemy('turtle', 35), enemy('spiky', 44), enemy('flyer', 52, 6),
+      enemy('walker', 60), enemy('walker', 67),
+      enemy('flyer', 33, -11), enemy('flyer', 65, -9)
+    ],
+    starSpawns: [
+      spawnPoint(6, 8), spawnPoint(20, 8), spawnPoint(27, 8),
+      spawnPoint(44, 5), spawnPoint(52, 8), spawnPoint(59, 5),
+      spawnPoint(71, 7), spawnPoint(0, 12), spawnPoint(75, 12),
+      spawnPoint(17, -6), spawnPoint(25, -9), spawnPoint(32, -11),
+      spawnPoint(57, -10), spawnPoint(65, -8), spawnPoint(71, -5)
+    ],
+    climbables: [vine(19, -4, 10)],
+    spawns: [px(1) + 4, px(66) + 4]
   }
 ];
 
@@ -538,7 +590,8 @@ const EXTENSION_SPECS = {
   volcano:    { hazard: 'lava',  mirror: true,  vineFirst: true,  ground: ['walker', 'spiky'],  air: 'flyer', extra: 'lavaBubble', coinKeep: 12 },
   mushrooms:  { hazard: 'pit',   mirror: false, vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'walker',     coinKeep: 12 },
   night:      { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'ghost', extra: 'walker',     coinKeep: 12 },
-  cave:       { hazard: 'pit',   mirror: false, vineFirst: false, ground: ['spiky', 'walker'],  air: 'ghost', extra: 'plant',      coinKeep: 12 }
+  cave:       { hazard: 'pit',   mirror: false, vineFirst: false, ground: ['spiky', 'walker'],  air: 'ghost', extra: 'plant',      coinKeep: 12 },
+  cybercity:  { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'flyer', extra: 'plant',      coinKeep: 12 }
 };
 
 // Terrain surface row at a tile position (fractional on slopes), or

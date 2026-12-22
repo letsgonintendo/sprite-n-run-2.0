@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V8.2 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V9 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -22,7 +22,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V8.2</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V9</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -40,101 +40,122 @@
       <div class="overlay" id="overlay">
 
         <!-- 1) Titelbildschirm -->
-        <section class="screen screen-title" id="screenTitle" aria-label="Titelbildschirm">
+        <section class="screen screen--title screen-title" id="screenTitle" data-screen="title" aria-label="Titelbildschirm">
           <div class="title-heroes">
             <canvas id="titleHero1" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V8.2</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V9</span></h1>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
         </section>
 
         <!-- 2) Hauptmenü: drei fliegende Kategorien -->
-        <section class="screen hidden" id="screenMain" aria-label="Hauptmenü">
+        <section class="screen screen--main hidden" id="screenMain" data-screen="main" aria-label="Hauptmenü">
           <div class="menu-head">
             <canvas id="menuHero1" width="60" height="72" aria-hidden="true"></canvas>
             <div>
-              <h2>Sprite n Run</h2>
+              <h2 class="menu-heading">Sprite n Run</h2>
               <p class="menu-summary" id="menuSummary"></p>
             </div>
             <canvas id="menuHero2" width="60" height="72" aria-hidden="true"></canvas>
           </div>
           <nav class="fly-menu" aria-label="Hauptmenü">
-            <button class="fly-item" id="versusLocal" type="button">
-              <span class="fly-symbol sym-local" aria-hidden="true">⚔️</span>
-              <span class="fly-label">Versus Lokal</span>
-              <span class="fly-sub">Gegen CPU oder 2 Spieler an einem Gerät</span>
+            <button class="fly-item cat-bar cat-local" id="versusLocal" type="button" data-cat="local">
+              <span class="fly-symbol cat-symbol sym-local" aria-hidden="true">⚔️</span>
+              <span class="fly-label cat-label">Versus Lokal</span>
+              <span class="fly-sub cat-sub">Gegen CPU oder 2 Spieler an einem Gerät</span>
             </button>
-            <button class="fly-item" id="versusOnline" type="button">
-              <span class="fly-symbol sym-online" aria-hidden="true">🌐</span>
-              <span class="fly-label">Versus Online</span>
-              <span class="fly-sub">Peer-to-Peer mit Raum-Code, kostenlos</span>
+            <button class="fly-item cat-bar cat-online" id="versusOnline" type="button" data-cat="online">
+              <span class="fly-symbol cat-symbol sym-online" aria-hidden="true">🌐</span>
+              <span class="fly-label cat-label">Versus Online</span>
+              <span class="fly-sub cat-sub">Peer-to-Peer mit Raum-Code, kostenlos</span>
             </button>
-            <button class="fly-item" id="settingsButton" type="button">
-              <span class="fly-symbol sym-settings" aria-hidden="true">⚙️</span>
-              <span class="fly-label">Einstellungen</span>
-              <span class="fly-sub">Match, Items, Steuerung, Sound, Hilfe</span>
+            <button class="fly-item cat-bar cat-settings" id="settingsButton" type="button" data-cat="settings">
+              <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
+              <span class="fly-label cat-label">Einstellungen</span>
+              <span class="fly-sub cat-sub">Match, Items, Steuerung, Sound, Hilfe</span>
             </button>
           </nav>
-          <p class="hint">Pfeile / WASD / D-Pad: Auswahl · Enter / A: OK · Esc / B: zurück · Touch: tippen</p>
+          <p class="hint">Pfeile / WASD / D-Pad: Auswahl · Enter / A / Start: OK · Esc / B: zurück · Touch: tippen</p>
         </section>
 
         <!-- 3) Modus (Match-Setup Schritt 1) -->
-        <section class="screen hidden" id="screenMode" aria-label="Modus wählen">
-          <h2>Versus Lokal</h2>
-          <p class="menu-summary">Wer spielt mit? Danach: Map, dann Charakter.</p>
-          <nav class="menu-list" aria-label="Modus">
-            <button class="menu-item primary" id="flowCpu" type="button">▶ Gegen CPU<span class="menu-sub">Du gegen den Computer</span></button>
-            <button class="menu-item primary alt" id="flowLocal" type="button">▶▶ 2 Spieler lokal<span class="menu-sub">Beide an einem Gerät</span></button>
-            <button class="menu-item back" id="modeBack" type="button">← Zurück</button>
+        <section class="screen screen--mode hidden" id="screenMode" data-screen="mode" aria-label="Modus wählen">
+          <h2 class="menu-heading">Versus Lokal</h2>
+          <p class="menu-summary">Wer spielt mit? Danach: Map, dann Charaktere wählen – bei CPU wählst du auch den CPU-Gegner und seine Stufe (1–9).</p>
+          <nav class="fly-menu cat-menu mode-menu" aria-label="Modus">
+            <button class="fly-item cat-bar mode-bar cat-cpu" id="flowCpu" type="button" data-cat="cpu">
+              <span class="fly-symbol cat-symbol sym-cpu" aria-hidden="true">🤖</span>
+              <span class="fly-label cat-label">Gegen CPU</span>
+              <span class="fly-sub cat-sub">Du gegen den Computer – Gegner + Stufe wählst du</span>
+            </button>
+            <button class="fly-item cat-bar mode-bar cat-2p" id="flowLocal" type="button" data-cat="2p">
+              <span class="fly-symbol cat-symbol sym-2p" aria-hidden="true">👥</span>
+              <span class="fly-label cat-label">2 Spieler lokal</span>
+              <span class="fly-sub cat-sub">Beide an einem Gerät</span>
+            </button>
+            <button class="fly-item cat-bar mode-bar cat-back back" id="modeBack" type="button" data-cat="back">
+              <span class="fly-symbol cat-symbol sym-back" aria-hidden="true">←</span>
+              <span class="fly-label cat-label">Zurück</span>
+              <span class="fly-sub cat-sub">Ins Hauptmenü</span>
+            </button>
           </nav>
         </section>
 
         <!-- 4) Charakterwahl (Setup Schritt 2 / eigenständig) -->
-        <section class="screen screen-wide hidden" id="screenCharacter" aria-label="Charakter wählen">
+        <section class="screen screen--character screen-wide hidden" id="screenCharacter" data-screen="character" aria-label="Charakter wählen">
           <div class="char-panel" role="toolbar" aria-label="Schnellzugriff">
-            <button class="panel-btn" id="panelMap" type="button">🗺<span>Map</span></button>
-            <button class="panel-btn" id="panelControls" type="button">🎮<span>Steuerung</span></button>
-            <button class="panel-btn" id="panelItems" type="button">🎒<span>Items</span></button>
+            <button class="panel-btn menu-bar panel-bar" id="panelMap" type="button">🗺<span>Map</span></button>
+            <button class="panel-btn menu-bar panel-bar" id="panelControls" type="button">🎮<span>Steuerung</span></button>
+            <button class="panel-btn menu-bar panel-bar" id="panelItems" type="button">🎒<span>Items</span></button>
           </div>
-          <h2 id="charTitle">Charakter wählen</h2>
+          <h2 class="menu-heading" id="charTitle">Charakter wählen</h2>
           <p class="menu-summary" id="charHint"></p>
-          <div class="char-cards" id="charCards"></div>
+          <div class="bot-level-bar hidden" id="botLevelBar" role="button" tabindex="-1"
+               data-setting="botLevel" aria-label="CPU-Stufe einstellen">
+            <span class="bot-level-label">🤖 CPU-Stufe</span>
+            <span class="step-btn bot-level-down" id="botLevelDown" aria-hidden="true">−</span>
+            <span class="bot-level-value" id="botLevelValue">Stufe 4/9</span>
+            <span class="bot-level-pips" id="botLevelPips" aria-hidden="true"></span>
+            <span class="step-btn bot-level-up" id="botLevelUp" aria-hidden="true">+</span>
+          </div>
+          <div class="char-cards char-cards--compact" id="charCards"></div>
+          <p class="hint char-flow-hint" id="charFlowHint">A / Enter / Tippen: wählen · B / Esc: Auswahl ändern · Bei „Start Game?“: A oder Start-Taste startet</p>
           <nav class="menu-list menu-list-row" aria-label="Charakterwahl">
-            <button class="menu-item back" id="charBack" type="button">← Zurück</button>
+            <button class="menu-item menu-bar back" id="charBack" type="button">← Zurück</button>
           </nav>
         </section>
 
         <!-- 5) Map-Wahl (Setup Schritt 3 / eigenständig) -->
-        <section class="screen screen-wide hidden" id="screenMap" aria-label="Map wählen">
-          <h2>Map wählen</h2>
+        <section class="screen screen--map screen-wide hidden" id="screenMap" data-screen="map" aria-label="Map wählen">
+          <h2 class="menu-heading">Map wählen</h2>
           <p class="menu-summary" id="mapHint"></p>
           <div class="map-grid" id="mapGrid"></div>
           <nav class="menu-list menu-list-row" aria-label="Map-Wahl">
-            <button class="menu-item back" id="mapBack" type="button">← Zurück</button>
+            <button class="menu-item menu-bar back" id="mapBack" type="button">← Zurück</button>
           </nav>
         </section>
 
         <!-- 6) Einstellungen -->
-        <section class="screen hidden" id="screenSettings" aria-label="Einstellungen">
-          <h2>Einstellungen</h2>
+        <section class="screen screen--settings hidden" id="screenSettings" data-screen="settings" aria-label="Einstellungen">
+          <h2 class="menu-heading">Einstellungen</h2>
           <p class="menu-summary">Tippen oder ◀ ▶ zum Ändern – wird sofort gespeichert.</p>
           <nav class="menu-list menu-list-row" aria-label="Einstellungsbereiche">
-            <button class="menu-item" id="itemsButton" type="button">🎒 Items<span class="menu-sub">Wer bekommt welches Item?</span></button>
-            <button class="menu-item" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Layout + Mapping Editor</span></button>
-            <button class="menu-item" id="helpButton" type="button">? Hilfe</button>
+            <button class="menu-item menu-bar" id="itemsButton" type="button">🎒 Items<span class="menu-sub">Wer bekommt welches Item?</span></button>
+            <button class="menu-item menu-bar" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Layout + Mapping Editor</span></button>
+            <button class="menu-item menu-bar" id="helpButton" type="button">? Hilfe</button>
           </nav>
           <div class="menu-list" id="settingsList"></div>
           <nav class="menu-list" aria-label="Einstellungen">
-            <button class="menu-item back" id="settingsBack" type="button">← Zurück</button>
+            <button class="menu-item menu-bar back" id="settingsBack" type="button">← Zurück</button>
           </nav>
         </section>
 
         <!-- 7) Hilfe -->
-        <section class="screen screen-wide hidden" id="screenHelp" aria-label="Hilfe">
-          <h2>Hilfe</h2>
-          <div class="help-body">
+        <section class="screen screen--help screen-wide hidden" id="screenHelp" data-screen="help" aria-label="Hilfe">
+          <h2 class="menu-heading">Hilfe</h2>
+          <div class="help-body menu-card">
             <h3>🎯 Ziel</h3>
             <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
@@ -164,8 +185,11 @@
               <strong>Komma</strong> (Spieler 2), Gamepad: <strong>ZL / ZR</strong>.</p>
             <h3>❓ ?-Blöcke &amp; Item-Boxen: Timing ist alles</h3>
             <p>Die ?-Blöcke sind Mini-Anzeigen: Sie zeigen nacheinander alle Items.
-              Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du von unten
-              dagegenspringst, kommt heraus. Warte also auf dein Wunsch-Item und spring dann!
+              Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du den Block
+              auslöst, kommt heraus. Das geht <strong>von unten</strong> (dagegenspringen)
+              und neu auch <strong>von oben</strong>: einfach auf dem ?-Block landen oder
+              mit der Stampfattacke (Ground Pound) darauf krachen. Warte also auf dein
+              Wunsch-Item und löse den Block dann aus – von der Seite, die gerade passt!
               Die Item-Boxen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
               richtig springen, um sie zu erreichen. Mit <strong>X</strong> benutzt du ein
               Item aus deiner Reserve, mit <strong>Y</strong> (Aktion) feuerst/wirfst du
@@ -220,22 +244,43 @@
               <strong>ZL / ZR</strong> Schubsen/Schild, <strong>Plus</strong> Pause.
               Sobald der Controller Input gibt, blendet sich die Touch-Steuerung sanft aus;
               eine Berührung des Bildschirms blendet sie wieder ein.
-              Im Menü: D-Pad/Stick + A bestätigen, B zurück.
+              Im Menü: D-Pad/Stick + A bestätigen, B nimmt die letzte Wahl zurück
+              bzw. geht zurück, die Start-Taste (Plus) startet bei „Start Game?“.
               Ein zweites Gamepad steuert im 2-Spieler-Modus Spieler 2.
               Die Belegung kannst du im Steuerungs-Editor ändern (Touch, Controller und
-              Tastatur): Eine Aktion darf nur auf mehreren Inputs liegen, wenn ihr
+              Tastatur) – als Tabelle mit Aktion, Belegung, Mehrfach-Kästchen und rotem ✕.
+              Mit dem Controller bedienst du Controller- und Tastatur-Mapping; das
+              <strong>Touch-Mapping ist für den Controller gesperrt</strong> (markiert mit
+              „Nur per Touch änderbar“) und geht nur per Touch. Eine Aktion darf nur auf
+              mehreren Inputs liegen, wenn ihr
               <strong>Mehrfach</strong>-Kästchen aktiv ist, sonst wird die Doppelbelegung
               verhindert. Das rote <strong>✕</strong> löscht eine Belegung.</p>
             <h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (im Lauf dreimal hintereinander springen),
               Wandsprung (an der Wand abspringen), Stampf-Sprung vom Gegnerkopf.
+              <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du abbrechen, bevor
+              du aufschlägst – drücke in der Schwebephase bzw. im Sturz einfach
+              <strong>Sprung (A)</strong>, dann brichst du den Pound ab und springst
+              normal weiter, statt ungebremst zu landen.
               Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
               (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>
+            <h3>👤 Charakterwahl &amp; 🤖 CPU-Stufe 1–9</h3>
+            <p>Die Auswahl läuft der Reihe nach: <strong>Versus Lokal gegen CPU</strong> –
+              erst wählst du deinen Helden, dann den <strong>CPU-Gegner</strong> und seine
+              <strong>Stufe von 1 (gemütlich) bis 9 (knallhart)</strong>, dann erscheint
+              „Start Game?“. Die Stufe stellst du direkt bei der CPU-Wahl oder in den
+              Einstellungen ein – sie wird gespeichert. <strong>2 Spieler lokal:</strong>
+              erst Spieler 1, dann Spieler 2, dann Start. <strong>Online:</strong> jeder
+              wählt seinen eigenen Helden und beide bestätigen. Mit <strong>B</strong>
+              (Controller) bzw. Esc oder dem Zurück-Button nimmst du die letzte Wahl
+              zurück und wählst neu. Bei „Start Game?“ startet die <strong>A-Taste oder
+              die Start-Taste (Plus)</strong> – Tippen geht natürlich auch.</p>
             <h3>🌐 Versus Online</h3>
             <p>Im Hauptmenü <strong>Versus Online</strong> wählen: Einer erstellt einen Raum
               und gibt den <strong>6-stelligen Code</strong> weiter, der andere tritt damit bei –
               Peer-to-Peer, ohne Account und kostenlos. Der Host wählt die Map, jeder wählt
-              seinen Charakter, dann bestätigen beide <strong>„Start Game?“</strong>.
+              seinen eigenen Charakter (B nimmt die eigene Wahl zurück), dann bestätigen
+              beide <strong>„Start Game?“</strong> mit A, Start-Taste oder Tippen.
               Beide brauchen Internet; bei schwacher Verbindung kann es kurz warten.</p>
             <h3>🎒 Item-Freiheit</h3>
             <p>Unter <strong>Einstellungen → Items</strong> (oder oben im Charakter-Screen)
@@ -244,9 +289,11 @@
               Das Leuchten hinter dem Item zeigt die Farbe. Hat ein Spieler kein Item
               aktiv, geben seine ?-Blöcke eine Münze. Sprites, Leben und Rundensiege
               lassen sich bis <strong>99</strong> einstellen.</p>
-            <h3>👥 12 Charaktere &amp; Musik</h3>
-            <p>Vom Astronauten und Ninja über Cowboy, Piratin und Roboter bis zur Magierin:
-              12 Helden mit eigenen Animationen stehen bereit. Jede Map hat ihre eigene
+            <h3>👥 13 Charaktere, 16 Maps &amp; Musik</h3>
+            <p>Vom Astronauten und Ninja über Cowboy, Piratin und Roboter bis zur Magierin
+              und <strong>Nova</strong>, der Cyberpunk-Heldin mit Neon-Glow:
+              13 Helden mit eigenen Animationen stehen bereit. Dazu kommen 16 Maps –
+              neu ist die neonhelle <strong>Cybercity</strong>. Jede Map hat ihre eigene
               Musik – Lautstärke unter Einstellungen.</p>
             <h3>📲 iPhone-Tipp</h3>
             <p>Echtes Vollbild und Drehen per Knopf kann Safari auf dem iPhone nicht.
@@ -254,67 +301,83 @@
               ohne Browserleisten, direkt im Querformat.</p>
           </div>
           <nav class="menu-list menu-list-row" aria-label="Hilfe">
-            <button class="menu-item back" id="helpBack" type="button">← Zurück</button>
+            <button class="menu-item menu-bar back" id="helpBack" type="button">← Zurück</button>
           </nav>
         </section>
 
         <!-- 7b) Versus Online -->
-        <section class="screen hidden" id="screenOnline" aria-label="Versus Online">
-          <h2>🌐 Versus Online</h2>
+        <section class="screen screen--online hidden" id="screenOnline" data-screen="online" aria-label="Versus Online">
+          <h2 class="menu-heading">🌐 Versus Online</h2>
           <p class="menu-summary">Peer-to-Peer ohne Account und ohne Kosten.
             Einer erstellt einen Raum und schickt den Code, der andere tritt bei.</p>
           <nav class="menu-list" aria-label="Online">
-            <button class="menu-item primary" id="onlineHost" type="button">🏠 Raum erstellen<span class="menu-sub">Du bekommst einen Code zum Weitergeben</span></button>
-            <div class="online-code hidden" id="onlineCodeBox">
+            <button class="menu-item menu-bar primary" id="onlineHost" type="button">🏠 Raum erstellen<span class="menu-sub">Du bekommst einen Code zum Weitergeben</span></button>
+            <div class="online-code menu-card hidden" id="onlineCodeBox">
               <span>Dein Raum-Code:</span>
               <strong id="onlineCode">––––––</strong>
               <span class="menu-sub">Warte auf Mitspieler …</span>
             </div>
             <div class="online-join">
-              <input id="onlineJoinCode" type="text" maxlength="10" autocomplete="off"
+              <input class="menu-input" id="onlineJoinCode" type="text" maxlength="10" autocomplete="off"
                      autocapitalize="characters" autocorrect="off" spellcheck="false"
                      enterkeyhint="go" placeholder="CODE" aria-label="Raum-Code eingeben">
-              <button class="menu-item primary alt" id="onlineJoin" type="button">▶ Raum beitreten</button>
+              <button class="menu-item menu-bar primary alt" id="onlineJoin" type="button">▶ Raum beitreten</button>
             </div>
             <p class="online-status" id="onlineStatus">Nicht verbunden.</p>
-            <button class="menu-item back" id="onlineBack" type="button">← Zurück</button>
+            <button class="menu-item menu-bar back" id="onlineBack" type="button">← Zurück</button>
           </nav>
           <p class="hint">Beide brauchen Internet. Der Host wählt die Map, jeder wählt
             seinen Charakter, dann bestätigen beide „Start Game?“.</p>
         </section>
 
         <!-- 7c) Item-Raster -->
-        <section class="screen screen-wide hidden" id="screenItems" aria-label="Items einstellen">
-          <h2>🎒 Items</h2>
+        <section class="screen screen--items screen-wide hidden" id="screenItems" data-screen="items" aria-label="Items einstellen">
+          <h2 class="menu-heading">🎒 Items</h2>
           <p class="menu-summary">Tippen wechselt: <strong>Beide</strong> → <strong>Aus</strong> →
             <span class="p1-text"><strong>Nur Spieler 1 (blau)</strong></span> →
             <span class="p2-text"><strong>Nur Spieler 2 (rot)</strong></span> → Beide …
             Hat ein Spieler kein Item aktiv, geben seine ?-Blöcke eine Münze.</p>
           <div class="item-grid" id="itemGrid"></div>
           <nav class="menu-list menu-list-row" aria-label="Item-Presets">
-            <button class="menu-item" id="itemsAll" type="button">Alle an</button>
-            <button class="menu-item" id="itemsNone" type="button">Keine</button>
-            <button class="menu-item" id="itemsClassic" type="button">Nur Klassiker</button>
-            <button class="menu-item back" id="itemsBack" type="button">← Zurück</button>
+            <button class="menu-item menu-bar" id="itemsAll" type="button">Alle an</button>
+            <button class="menu-item menu-bar" id="itemsNone" type="button">Keine</button>
+            <button class="menu-item menu-bar" id="itemsClassic" type="button">Nur Klassiker</button>
+            <button class="menu-item menu-bar back" id="itemsBack" type="button">← Zurück</button>
           </nav>
         </section>
 
         <!-- 8) Pause -->
-        <section class="screen hidden" id="screenPause" aria-label="Pause">
-          <h2>⏸ Pause</h2>
+        <section class="screen screen--pause hidden" id="screenPause" data-screen="pause" aria-label="Pause">
+          <h2 class="menu-heading">⏸ Pause</h2>
           <p class="menu-summary" id="pauseSummary"></p>
-          <nav class="menu-list" aria-label="Pause">
-            <button class="menu-item primary" id="pauseResume" type="button">▶ Weiter</button>
-            <button class="menu-item" id="pauseRestart" type="button">↻ Neustart</button>
-            <button class="menu-item" id="pauseControls" type="button">🎮 Steuerung<span class="menu-sub">Layout + Mapping Editor</span></button>
-            <button class="menu-item back" id="pauseMainMenu" type="button">☰ Hauptmenü</button>
+          <nav class="fly-menu cat-menu pause-menu" aria-label="Pause">
+            <button class="fly-item cat-bar pause-bar cat-resume" id="pauseResume" type="button" data-cat="resume">
+              <span class="fly-symbol cat-symbol sym-resume" aria-hidden="true">▶️</span>
+              <span class="fly-label cat-label">Weiter</span>
+              <span class="fly-sub cat-sub">Zurück ins Match</span>
+            </button>
+            <button class="fly-item cat-bar pause-bar cat-restart" id="pauseRestart" type="button" data-cat="restart">
+              <span class="fly-symbol cat-symbol sym-restart" aria-hidden="true">↻</span>
+              <span class="fly-label cat-label">Neustart</span>
+              <span class="fly-sub cat-sub">Match von vorn (nicht online)</span>
+            </button>
+            <button class="fly-item cat-bar pause-bar cat-controls" id="pauseControls" type="button" data-cat="controls">
+              <span class="fly-symbol cat-symbol sym-controls" aria-hidden="true">🎮</span>
+              <span class="fly-label cat-label">Steuerung</span>
+              <span class="fly-sub cat-sub">Layout + Mapping Editor</span>
+            </button>
+            <button class="fly-item cat-bar pause-bar cat-mainmenu" id="pauseMainMenu" type="button" data-cat="mainmenu">
+              <span class="fly-symbol cat-symbol sym-mainmenu" aria-hidden="true">☰</span>
+              <span class="fly-label cat-label">Hauptmenü</span>
+              <span class="fly-sub cat-sub">Match verlassen</span>
+            </button>
           </nav>
           <p class="hint">Esc / B: weiter spielen · Steuerungs-Änderungen gelten sofort
               beim Weiterspielen · Online gibt es keinen Neustart (Hauptmenü beendet).</p>
         </section>
       </div>
 
-      <button class="start-bar hidden" id="startBar" type="button">🔥 Start Game? 🔥</button>
+      <button class="start-bar flame-bar start-game-bar hidden" id="startBar" type="button" data-action="start-game" data-ready="false">🔥 Start Game? 🔥</button>
       <div class="editor hidden" id="editorPanel" aria-label="Steuerung anpassen"></div>
       <div class="toast hidden" id="toast" role="status"></div>
     </section>

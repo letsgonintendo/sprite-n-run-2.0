@@ -30,7 +30,8 @@ export const CHARACTERS = [
   { id: 'samurai', name: 'Kenji der Samurai', label: 'Ehre', role: 'Samurai', desc: 'Ruhig, präzise, blitzschnell: Kenji zieht sein Katana nur, wenn es zählt. Jeder Sprung sitzt wie ein Schnitt.' },
   { id: 'wikingerin', name: 'Freya die Wikingerin', label: 'Rune', role: 'Wikingerin', desc: 'Mit Rundschild, Zöpfen und Axt stürmt Freya in die Arena. Sie lacht dem Sturm ins Gesicht.' },
   { id: 'detektiv', name: 'Emil der Detektiv', label: 'Spur', role: 'Detektiv', desc: 'Emil findet jede Spur – und jede versteckte Sprite-Flamme. Seine Lupe ist immer griffbereit.' },
-  { id: 'rennfahrerin', name: 'Nina die Rennfahrerin', label: 'Turbo', role: 'Rennfahrerin', desc: 'Helm auf, Visier hoch, Vollgas: Nina ist die Schnellste der Arena. Die Zielflagge hat sie gleich dabei.' }
+  { id: 'rennfahrerin', name: 'Nina die Rennfahrerin', label: 'Turbo', role: 'Rennfahrerin', desc: 'Helm auf, Visier hoch, Vollgas: Nina ist die Schnellste der Arena. Die Zielflagge hat sie gleich dabei.' },
+  { id: 'cyberpunk', name: 'Nova die Cyberpunkerin', label: 'Neon', role: 'Cyberpunkerin', desc: 'Neonlicht, Chrom und ein Grinsen aus der Zukunft: Nova hackt sich durch jede Arena und sammelt Sprites wie Datenchips.' }
 ];
 
 // ?-block mini display: cycles through all items; the item shown in the
@@ -94,7 +95,7 @@ export const PHYS = {
 
 // Match rules mirroring the DS battle mode options.
 export const DEFAULT_OPTIONS = {
-  mode: 'cpu',          // 'cpu' | 'local'
+  mode: 'cpu',          // 'cpu' | 'local' | 'bot' (both CPU, self-play/tests)
   course: 'grassland',  // course id or 'random'
   starsToWin: 5,        // Sprites to win a round: 3 | 5 | 10
   roundsToWin: 2,       // 1 | 2 | 3
@@ -102,8 +103,37 @@ export const DEFAULT_OPTIONS = {
   starRespawnDelay: 10, // seconds until the next Sprite appears
   customMoves: false,   // long jump + sneak backflip (Leon's additions)
   characters: ['astronaut', 'ninja'], // character id per player (CHARACTERS)
-  rouletteRate: 7       // ?-block display items per second (timeable)
+  rouletteRate: 7,      // ?-block display items per second (timeable)
+  botLevel: 4,          // V9 CPU difficulty 1..9 (mode 'cpu': player 2)
+  botLevels: null       // optional [levelP1, levelP2] override (mode 'bot')
 };
+
+// V9 bot difficulty 1..9. Level 1 is the legacy V8 bot, unchanged.
+// Level 9 is near-optimal but fair: it only produces legitimate inputs
+// at a human reaction cadence (think ~84ms, never frame-perfect), with
+// no teleports, no physics cheats and no knowledge it could not see.
+//   think     seconds between decisions (reaction cadence, +-15% jitter)
+//   mistake   chance per ~second to hesitate / err / forget the goal
+//   aimErr    px of timing/aim noise on jumps, stomps and throws
+//   routing   0 legacy, 1 climb if entry close, 2 waypoint graph
+//             (platforms/vines/rope blocks, slow replan), 3 full
+//             graph + edge bans + precision platform chains
+//   dodge     0..1 quality of projectile/explosion/enemy evasion
+//   combat    0..1 stomp/pound/push timing + aggression
+//   itemSkill 0..1 throw leading, shield/smoke/core timing
+//   greed     0..1 opportunistic coins / ?-blocks / field items
+export const BOT_SKILL = [
+  null,
+  { think: 0.115, mistake: 0,     aimErr: 46, routing: 0, dodge: 0,    combat: 0.25, itemSkill: 0.2,  greed: 0.1 },
+  { think: 0.125, mistake: 0.16,  aimErr: 42, routing: 1, dodge: 0.1,  combat: 0.32, itemSkill: 0.28, greed: 0.2 },
+  { think: 0.118, mistake: 0.11,  aimErr: 34, routing: 1, dodge: 0.25, combat: 0.42, itemSkill: 0.4,  greed: 0.35 },
+  { think: 0.110, mistake: 0.075, aimErr: 26, routing: 2, dodge: 0.42, combat: 0.55, itemSkill: 0.55, greed: 0.5 },
+  { think: 0.102, mistake: 0.05,  aimErr: 20, routing: 2, dodge: 0.58, combat: 0.66, itemSkill: 0.68, greed: 0.62 },
+  { think: 0.096, mistake: 0.032, aimErr: 15, routing: 3, dodge: 0.72, combat: 0.76, itemSkill: 0.8,  greed: 0.72 },
+  { think: 0.092, mistake: 0.02,  aimErr: 11, routing: 3, dodge: 0.84, combat: 0.85, itemSkill: 0.88, greed: 0.8 },
+  { think: 0.088, mistake: 0.01,  aimErr: 8,  routing: 3, dodge: 0.92, combat: 0.92, itemSkill: 0.94, greed: 0.87 },
+  { think: 0.084, mistake: 0.004, aimErr: 5,  routing: 3, dodge: 0.97, combat: 0.98, itemSkill: 0.98, greed: 0.93 }
+];
 
 // Hitboxes: always inside the player's cell footprint (1 tile wide,
 // up to 1.5 tiles tall). V7: only small/big sizes; ability forms

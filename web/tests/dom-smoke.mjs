@@ -37,7 +37,7 @@ class El {
   querySelectorAll() { return []; }
   getBoundingClientRect() { return { width: 1200, height: 675, left: 0, top: 0 }; }
   getContext() { return ctxStub(); }
-  click() { (this.listeners.click || []).forEach(fn => fn({ currentTarget: this })); }
+  click() { (this.listeners.click || []).forEach(fn => fn({ currentTarget: this, stopPropagation() {}, preventDefault() {} })); }
 }
 const byId = {};
 const optionValues = { optCourse: 'grassland', optStars: '5', optRounds: '2', optLives: '5', optRoulette: '7' };
@@ -61,11 +61,20 @@ Object.defineProperty(globalThis, 'performance', { value: { now: () => 0 }, conf
 
 await import('../src/main.js');
 console.log('boot ok');
-// V8 flow: Versus Lokal -> Gegen CPU -> Map -> Charakter -> Start Game?
+// V9 flow: Versus Lokal -> Gegen CPU -> Map -> P1 waehlt -> CPU-Gegner
+// + Stufe waehlen -> Start Game? (kein Auto-Charakter mehr)
 byId.versusLocal.click();
 byId.flowCpu.click();
 byId.mapGrid.children[1].click(); // first real map (after Zufall)
-byId.charCards.children[0].click(); // Sprite Bro Eins, CPU auto-picks
+byId.charCards.children[2].click(); // P1: Jesse der Cowboy (nicht Default!)
+if (!byId.startBar.classList.contains('hidden')) {
+  throw new Error('Start Game darf erst nach CPU-Wahl erscheinen');
+}
+byId.charCards.children[5].click(); // CPU: Bruno der Ritter
+byId.botLevelUp.click(); // Stufe 4 -> 5
+if (byId.startBar.classList.contains('hidden')) {
+  throw new Error('Start Game fehlt nach P1+CPU-Wahl');
+}
 byId.startBar.click();
 console.log('match started, playing =', document.body.classList.contains('playing'));
 if (!document.body.classList.contains('playing')) throw new Error('match did not start');
@@ -77,6 +86,11 @@ for (let i = 0; i < 360; i++) {
 }
 console.log('360 frames rendered ok');
 console.log('HUD score1 =', byId.score1.textContent, '| score2 =', byId.score2.textContent);
-if (!byId.score1.textContent.startsWith('Sprite:')) throw new Error('HUD label P1 wrong');
-if (!/^[A-Za-zÄÖÜäöü]+: 0\/5$/.test(byId.score2.textContent)) throw new Error('HUD label P2 wrong: ' + byId.score2.textContent);
+console.log('HUD names =', byId.player1Name.textContent, '|', byId.player2Name.textContent);
+// Gewaehlte Charaktere spielen wirklich (Cowboy=Lasso, Ritter=Wappen),
+// nicht automatisch Sprite Bro Eins.
+if (!byId.score1.textContent.startsWith('Lasso:')) throw new Error('HUD label P1 wrong: ' + byId.score1.textContent);
+if (!byId.score2.textContent.startsWith('Wappen:')) throw new Error('HUD label P2 wrong: ' + byId.score2.textContent);
+if (!byId.player1Name.textContent.includes('Jesse')) throw new Error('HUD name P1 wrong: ' + byId.player1Name.textContent);
+if (!byId.player2Name.textContent.includes('Bruno')) throw new Error('HUD name P2 wrong: ' + byId.player2Name.textContent);
 console.log('DOM SMOKE OK');

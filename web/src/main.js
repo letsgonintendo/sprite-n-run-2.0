@@ -1,17 +1,29 @@
-// Browser shell V8 "Sprite n Run": title -> flying categories (Versus
-// Lokal / Versus Online / Einstellungen) -> Map -> Charakter (top panel
-// Map/Steuerung/Items, fiery Start-Game bar), item grid, online P2P
-// lockstep, per-map music, fullscreen dynamic viewport. Rules in game.js,
-// drawing in render.js, online in online.js, music in music.js.
+// Browser shell V9 "Sprite n Run": title -> category bars (Versus Lokal /
+// Versus Online / Einstellungen) -> Map -> Charakter-Select in Reihenfolge
+// (CPU: P1 -> CPU-Gegner + Bot-Stufe 1-9 -> Start Game; 2P: P1 -> P2 ->
+// Start; Online: jeder seinen, beide bestätigen; B = Wahl zurücknehmen,
+// A/Start = starten), item grid, online P2P lockstep, per-map music,
+// fullscreen dynamic viewport. Rules in game.js, drawing in render.js,
+// online in online.js, music in music.js.
 //
 // Contracts (Paket A/B): config.CHARACTERS = [{id, name, label, desc}],
-// courses.COURSES = 15 maps, createMatch({characters: [idP1, idP2], course,
-// mode, starsToWin, roundsToWin, lives, rouletteRate, customMoves}),
-// player.character / score / lives / coins. Everything is read defensively
-// so the shell also boots before those exports land.
+// courses.COURSES = map list (16 incl. cybercity, data-driven), createMatch({characters: [idP1, idP2], course,
+// mode, starsToWin, roundsToWin, lives, rouletteRate, customMoves,
+// botLevel: 1..9}), player.character / score / lives / coins. Everything
+// is read defensively so the shell also boots before those exports land.
+//
+// Paket-B class interface (styles.css): main menu .cat-bar[data-cat]
+// (.selected/.focused, data-distance, --fly-*), character cards
+// .char-card.char-card--compact[data-char] with --char-color /
+// --char-color-soft (.selected, .picked-p1/.picked-p2/.picked-cpu,
+// .picked-pop animation trigger), bot bar .bot-level-bar, start bar
+// .start-bar.flame-bar.start-game-bar[data-ready], mapping table
+// .mapping-table/.mapping-row.focus-row/.mapping-cell.focus-cell/
+// .mapping-locked (controls.js), editor focus .pad-focused +
+// .editor-focus + .is-focused on the control itself.
 import { createMatch, updateMatch, blankInput } from './game.js';
 import { createRenderer } from './render.js';
-import { createControls, toggleFullscreen, lockLandscape, actionsOf } from './controls.js';
+import { createControls, toggleFullscreen, lockLandscape, actionsOf, mappingEditableVia } from './controls.js';
 import { initNative, hapticFor } from './native.js';
 import { COURSES } from './courses.js';
 import * as config from './config.js';
@@ -61,6 +73,19 @@ const CHARACTERS = (Array.isArray(config.CHARACTERS) && config.CHARACTERS.length
   };
 });
 const characterById = id => CHARACTERS.find(c => c.id === id) || CHARACTERS[0];
+// V9: one signature colour per hero (card glow / picked-pop / HUD).
+const CHAR_COLORS = {
+  astronaut: '#3ec6ff', ninja: '#e63946', cowboy: '#f4a259',
+  waldlaeuferin: '#2fbf71', piratin: '#9b5de5', ritter: '#ffd166',
+  roboter: '#00c2a8', magierin: '#b388ff', samurai: '#ef476f',
+  wikingerin: '#ff8fab', detektiv: '#c9a227', rennfahrerin: '#ff6b35',
+  cyberpunk: '#ff2ea6'
+};
+const CHAR_COLOR_FALLBACK = ['#3ec6ff', '#e63946', '#2fbf71', '#ffd166',
+  '#9b5de5', '#00c2a8', '#f4a259', '#ef476f'];
+const charColor = id => CHAR_COLORS[id] ||
+  CHAR_COLOR_FALLBACK[Math.max(0, CHARACTERS.findIndex(c => c.id === id)) %
+    CHAR_COLOR_FALLBACK.length];
 const otherCharacterId = id => (CHARACTERS.find(c => c.id !== id) || CHARACTERS[0]).id;
 const courseById = id => COURSES.find(c => c.id === id) || null;
 const courseName = id => id === 'random' ? 'Zufalls-Map' : (courseById(id)?.name || id);
@@ -74,6 +99,7 @@ const selection = {
   course: COURSES[0]?.id || 'random',
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
   rouletteRate: 7, customMoves: false, sound: true, musicVolume: 70,
+  botLevel: 4, // CPU-Stufe 1..9 (V9, auch in Einstellungen, gespeichert)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
   touchVisibility: 'auto' // 'auto' | 'on' | 'off' (mirrored in controls)
 };
@@ -126,21 +152,22 @@ try {
     if (['auto', 'on', 'off'].includes(saved.touchVisibility)) {
       selection.touchVisibility = saved.touchVisibility;
     }
+    if (Number.isFinite(saved.botLevel)) {
+      selection.botLevel = Math.max(1, Math.min(9, Math.round(saved.botLevel)));
+    }
   }
 } catch { /* private mode / corrupt value: defaults stay */ }
 function saveSelection() {
   try { localStorage.setItem(MENU_KEY, JSON.stringify(selection)); } catch { /* ignore */ }
 }
-// CPU gets a different hero than P1; local/online may mirror-pick.
+// V9: exactly the picked heroes play - CPU opponent is chosen by Leon
+// in the select flow (no random/auto assignment, mirror picks allowed).
 function effectiveCharacters(mode) {
   const [p1, p2] = selection.characters;
-  if (mode === 'cpu') return [p1, p2 !== p1 ? p2 : otherCharacterId(p1)];
   return [p1, p2];
 }
-function randomOtherCharacter(id) {
-  const pool = CHARACTERS.filter(c => c.id !== id);
-  return pool[Math.floor(Math.random() * pool.length)]?.id || id;
-}
+const clampBotLevel = v =>
+  Number.isFinite(v) ? Math.max(1, Math.min(9, Math.round(v))) : 4;
 
 // --- Shell state -------------------------------------------------------------
 let match = createMatch(matchOptions(selection.mode));
@@ -174,6 +201,7 @@ function matchOptions(mode, extra = {}) {
     lives: selection.lives === 'Infinity' ? Infinity : selection.lives,
     rouletteRate: selection.rouletteRate,
     customMoves: selection.customMoves,
+    botLevel: clampBotLevel(selection.botLevel),
     itemRules: { ...selection.itemRules },
     viewW: vp.w * 720 / vp.h, viewH: 720,
     ...extra
@@ -202,6 +230,9 @@ const controls = createControls({
     }
     if (ev.type === 'connect' || ev.type === 'disconnect') {
       seedGamepad();
+      // Fokus-Hervorhebung bleibt nach Gerätewechsel sichtbar (V9).
+      if (editorOpen) paintEditorFocus();
+      else if (screen) paintFocus();
       if (bootDone && ev.type === 'connect') {
         showToast(`🎮 Controller verbunden (Spieler ${(ev.slot ?? 0) + 1}).`, 2600);
       }
@@ -476,7 +507,12 @@ function drawRandomThumb(cv) {
   g.fillText('?', W / 2, H / 2 + 2);
 }
 
-// --- Focus navigation (keyboard / gamepad / hover, visible gold frame) -----
+// --- Focus navigation (keyboard / gamepad / hover) -------------------------
+// Indicator colour everywhere: neon orange (Paket B uses the same
+// --focus-color for border/glow/scale; no gold indicators and NO
+// dashed outline frames anywhere in menus/screens/editor - the
+// neon-orange glow is the focus indicator, outline stays off).
+const FOCUS_COLOR = '#ff7a00';
 const focus = { list: [], index: 0, cols: 1 };
 function setFocusables(list, cols = 1, index = 0) {
   focus.list = list.filter(Boolean);
@@ -488,12 +524,29 @@ let lastPaintedFocus = [];
 function paintFocus() {
   // Alte Fokus-Rahmen entfernen, sonst leuchten mehrere Screens zugleich.
   for (const el of lastPaintedFocus) {
-    if (!focus.list.includes(el)) el.classList.remove('focused');
+    if (!focus.list.includes(el)) {
+      el.classList.remove('focused');
+      el.classList.remove('is-focused');
+      if (el.classList.contains('cat-bar')) {
+        el.classList.remove('selected');
+        el.dataset.selected = 'false';
+      }
+    }
   }
   lastPaintedFocus = [...focus.list];
   focus.list.forEach((el, i) => {
     el.classList.toggle('focused', i === focus.index);
-    if (screen === 'main' && el.classList.contains('fly-item')) {
+    el.classList.toggle('is-focused', i === focus.index);
+    if (i === focus.index) {
+      el.style.setProperty?.('--focus-color', FOCUS_COLOR);
+      el.style.outline = 'none';
+    }
+    if (el.classList.contains('cat-bar')) {
+      // Paket B: .selected = colour + full bar, others grey/fade-right.
+      el.classList.toggle('selected', i === focus.index);
+      el.dataset.selected = i === focus.index ? 'true' : 'false';
+    }
+    if (el.classList.contains('cat-bar')) {
       // Ausgewählt = viel größer; weiter weg = kleiner, weiter links,
       // mehr Fade (Übergang per CSS-Transition, V8.2).
       const dist = Math.abs(i - focus.index);
@@ -588,6 +641,9 @@ function showScreen(name, focusIndex = 0) {
   // stays visible behind, minimally blurred, selection recognisable.
   const panelOverlay = panelReturn === 'character' && (name === 'map' || name === 'items');
   for (const [key, el] of Object.entries(screenEls)) {
+    el.dataset.screen = key;
+    el.classList.add(`screen--${key}`);
+    el.classList.toggle('screen-active', key === name);
     el.classList.toggle('hidden', key !== name && !(panelOverlay && key === 'character'));
     el.classList.toggle('blurred-under', panelOverlay && key === 'character');
     el.classList.toggle('panel-overlay', panelOverlay && key === name);
@@ -624,7 +680,19 @@ function showScreen(name, focusIndex = 0) {
     idx = Math.max(0, mapCards.findIndex(c => c.id === selection.course));
   }
   if (name === 'character' && idx === 0) {
-    idx = Math.max(0, charCards.findIndex(c => c.id === selection.characters[picking]));
+    // BUGFIX (V9): focus list starts with the 3 panel buttons, so the
+    // card index needs +3 - without it A/Enter activated the panel or
+    // a card three slots earlier (often Sprite Bro Eins) instead of
+    // the hero Leon had navigated to / saved.
+    const list = focusablesFor('character');
+    if (chosen[0] && chosen[1] && list.includes($('startBar'))) {
+      idx = list.indexOf($('startBar'));
+    } else {
+      const slot = versus === 'online' ? onlineState.localIndex : picking;
+      const cardIdx = Math.max(0,
+        charCards.findIndex(c => c.id === selection.characters[slot]));
+      idx = Math.min(list.length - 1, 3 + cardIdx);
+    }
   }
   setFocusables(focusablesFor(name), colsFor(name), idx);
   if (name === 'character') updateStartBar();
@@ -637,6 +705,7 @@ function focusablesFor(name) {
     case 'online': return [$('onlineHost'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
     case 'character': return [$('panelMap'), $('panelControls'), $('panelItems'),
       ...charCards.map(c => c.el),
+      ...(botBarVisible() ? [$('botLevelBar')] : []),
       ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
       $('charBack')];
     case 'map': return [...mapCards.map(c => c.el), $('mapBack')];
@@ -652,7 +721,7 @@ function focusablesFor(name) {
   }
 }
 function colsFor(name) {
-  if (name === 'character') return Math.max(2, Math.min(6, Math.floor(($('charCards').getBoundingClientRect?.().width || 720) / 170) || 4));
+  if (name === 'character') return Math.max(2, Math.min(6, Math.floor(($('charCards').getBoundingClientRect?.().width || 720) / 150) || 4));
   if (name === 'items') return 4;
   if (name === 'map') {
     const w = $('mapGrid').getBoundingClientRect?.().width || 720;
@@ -668,6 +737,9 @@ function goBack() {
     case 'mode': flow = false; showScreen('main', 0); break;
     case 'online': closeOnline(); flow = false; showScreen('main', 1); break;
     case 'character':
+      // B/Esc/Zurück nimmt erst die letzte Charakterwahl zurück
+      // (V9 deselect), erst ohne Wahl geht es einen Screen zurück.
+      if (deselectCharacter()) break;
       if (versus === 'online') { showScreen('online'); }
       else if (flow) showScreen('map');
       else showScreen('main', 0);
@@ -694,7 +766,8 @@ function refreshMain() {
   const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
   $('menuSummary').textContent =
     `${c1.name} vs. ${c2.name} · ${courseName(selection.course)} · ` +
-    `${selection.starsToWin} Sprites · ${selection.roundsToWin} Rundensiege`;
+    `${selection.starsToWin} Sprites · ${selection.roundsToWin} Rundensiege` +
+    (selection.mode === 'cpu' ? ` · CPU-Stufe ${clampBotLevel(selection.botLevel)}/9` : '');
   updateHud();
 }
 
@@ -702,11 +775,18 @@ function refreshMain() {
 const charCards = CHARACTERS.map(c => {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = `char-card char-${c.id}`;
+  // V9 compact cards (CSS size/glow/pop: Paket B via --char-color).
+  el.className = `char-card char-card--compact char-${c.id}`;
+  el.dataset.char = c.id;
+  el.dataset.role = c.role || '';
+  el.style.setProperty?.('--char-color', charColor(c.id));
+  el.style.setProperty?.('--char-color-soft', charColor(c.id) + '33');
+  el.setAttribute?.('aria-label', `${c.name}, ${c.role}, sammelt ${c.label}`);
   const badge = document.createElement('span');
   badge.className = 'char-badge hidden';
   const cv = document.createElement('canvas');
-  cv.width = 180; cv.height = 216;
+  cv.className = 'char-sprite';
+  cv.width = 120; cv.height = 144;
   const name = document.createElement('span');
   name.className = 'char-name';
   name.textContent = c.name;
@@ -730,17 +810,79 @@ const charCards = CHARACTERS.map(c => {
   $('charCards').appendChild(el);
   return { id: c.id, el, canvas: cv, badge };
 });
+// V9 select flow state: picking 0 = P1 (or own hero online),
+// picking 1 = CPU opponent / P2, both chosen = Start-Game phase.
+// B/Esc/Zurück deselects step by step (deselectCharacter below).
+function botBarVisible() {
+  return versus !== 'online' && selection.mode === 'cpu' &&
+    (picking === 1 || (chosen[0] && chosen[1]));
+}
+function refreshBotBar() {
+  const bar = $('botLevelBar');
+  if (!bar) return;
+  const level = clampBotLevel(selection.botLevel);
+  selection.botLevel = level;
+  bar.classList.toggle('hidden', !botBarVisible() || screen !== 'character');
+  bar.dataset.botLevel = String(level);
+  bar.style.setProperty?.('--bot-level', String(level));
+  const value = $('botLevelValue');
+  if (value) value.textContent = `Stufe ${level}/9`;
+  const pips = $('botLevelPips');
+  if (pips) pips.textContent = '●'.repeat(level) + '○'.repeat(9 - level);
+}
+function focusCharacterTarget(el) {
+  if (screen !== 'character' || !el) return;
+  const list = focusablesFor('character');
+  const idx = list.indexOf(el);
+  if (idx >= 0) setFocusables(list, colsFor('character'), idx);
+}
+function focusCard(id) {
+  const card = charCards.find(c => c.id === id);
+  if (card) focusCharacterTarget(card.el);
+}
+function popCard(id) {
+  // Fette Select-Animation (Paket B: .picked-pop keyframes).
+  const card = charCards.find(c => c.id === id);
+  if (!card) return;
+  card.el.classList.remove('picked-pop');
+  void card.el.offsetWidth; // Animation neu starten
+  card.el.classList.add('picked-pop');
+  setTimeout(() => card.el.classList.remove('picked-pop'), 700);
+}
 function refreshCharacter() {
   const online = versus === 'online';
+  const ready = chosen[0] && chosen[1];
   if (online) {
-    $('charTitle').textContent = 'Charakter wählen (Online)';
-    $('charHint').textContent = onlineState.connected
-      ? `Du bist Spieler ${onlineState.localIndex + 1}. Wähle deinen Helden – ` +
-        (chosen[1 - onlineState.localIndex] ? 'dein Gegner hat schon gewählt!' : 'dein Gegner wählt gleichzeitig.')
-      : 'Warte auf Verbindung …';
+    const me = onlineState.localIndex;
+    $('charTitle').textContent = ready
+      ? 'Beide bereit?' : 'Charakter wählen (Online)';
+    $('charHint').textContent = !onlineState.connected
+      ? 'Warte auf Verbindung …'
+      : ready
+        ? `${characterById(selection.characters[0]).name} vs. ` +
+          `${characterById(selection.characters[1]).name} – ` +
+          'A / Start / Tippen bestätigt „Start Game?“, B nimmt deine Wahl zurück.'
+        : `Du bist Spieler ${me + 1}. Wähle deinen Helden – ` +
+          (chosen[1 - me] ? 'dein Gegner hat schon gewählt!' : 'dein Gegner wählt gleichzeitig.') +
+          (chosen[me] ? ' B nimmt deine Wahl zurück.' : '');
+  } else if (ready) {
+    const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
+    $('charTitle').textContent = 'Bereit?';
+    $('charHint').textContent =
+      `${c1.name} vs. ${c2.name}` +
+      (selection.mode === 'cpu' ? ` (CPU Stufe ${clampBotLevel(selection.botLevel)}/9)` : '') +
+      ' – A oder Start-Taste startet, B ändert die letzte Wahl.';
+  } else if (selection.mode === 'cpu' && picking === 0) {
+    $('charTitle').textContent = 'Spieler 1, wähle deinen Helden!';
+    $('charHint').textContent =
+      'Danach wählst du den CPU-Gegner und seine Stufe (1–9). ' +
+      'Oben: Map, Steuerung und Items anpassen.';
   } else if (selection.mode === 'cpu') {
-    $('charTitle').textContent = 'Charakter wählen';
-    $('charHint').textContent = 'Spieler 1, wähle deinen Helden! Die CPU bekommt einen anderen.';
+    $('charTitle').textContent = 'CPU-Gegner wählen';
+    $('charHint').textContent =
+      `${characterById(selection.characters[0]).name} spielt für dich – ` +
+      'gegen wen soll die CPU antreten? Stufe unten einstellen ' +
+      '(◀ ▶ oder − / +), B = eigene Wahl ändern.';
   } else if (picking === 0) {
     $('charTitle').textContent = 'Spieler 1, wähle deinen Helden!';
     $('charHint').textContent = 'Danach wählt Spieler 2. Oben: Map, Steuerung und Items anpassen.';
@@ -748,43 +890,70 @@ function refreshCharacter() {
     $('charTitle').textContent = 'Spieler 2, du bist dran!';
     $('charHint').textContent =
       `${characterById(selection.characters[0]).name} spielt für Spieler 1 – ` +
-      'du darfst denselben Helden nehmen oder einen anderen.';
+      'du darfst denselben Helden nehmen oder einen anderen. B = Spieler 1 ändert.';
   }
   const [p1, p2] = effectiveCharacters(online ? 'local' : selection.mode);
   for (const card of charCards) {
     const isP1 = chosen[0] && card.id === p1;
     const isP2 = chosen[1] && card.id === p2;
-    card.badge.textContent = isP1 && isP2 ? 'P1 + P2'
-      : isP1 ? 'P1' : isP2 ? (selection.mode === 'cpu' && !online ? 'CPU' : 'P2') : '';
+    const cpu = selection.mode === 'cpu' && !online;
+    card.badge.textContent = isP1 && isP2 ? (cpu ? 'P1 + CPU' : 'P1 + P2')
+      : isP1 ? 'P1' : isP2 ? (cpu ? 'CPU' : 'P2') : '';
     card.badge.classList.toggle('hidden', !card.badge.textContent);
     card.badge.classList.toggle('badge-p2', !isP1 && isP2);
-    card.el.classList.toggle('selected',
-      (chosen[0] && card.id === p1) || (chosen[1] && card.id === p2) ||
-      (!chosen[picking] && card.id === selection.characters[picking]));
+    // Only really chosen heroes are .selected (no pre-marked default:
+    // that made Sprite Bro Eins look auto-assigned).
+    card.el.classList.toggle('selected', !!(isP1 || isP2));
+    card.el.classList.toggle('is-picked', !!(isP1 || isP2));
+    card.el.classList.toggle('picked-p1', !!isP1);
+    card.el.classList.toggle('picked-p2', !!isP2 && !cpu);
+    card.el.classList.toggle('picked-cpu', !!isP2 && cpu);
+    card.el.dataset.picked = isP1 && isP2 ? (cpu ? 'p1+cpu' : 'p1+p2')
+      : isP1 ? 'p1' : isP2 ? (cpu ? 'cpu' : 'p2') : '';
   }
+  const back = $('charBack');
+  if (back) {
+    back.textContent = (chosen[0] || chosen[1])
+      ? '← Auswahl ändern (B)' : '← Zurück';
+  }
+  refreshBotBar();
   updateStartBar();
+  updateHud();
 }
 function updateStartBar() {
   const ready = chosen[0] && chosen[1];
   const bar = $('startBar');
   bar.classList.toggle('hidden', !ready || screen !== 'character' || editorOpen);
+  bar.classList.toggle('ready', ready);
+  bar.classList.toggle('is-ready', ready);
+  bar.dataset.ready = ready ? 'true' : 'false';
   if (ready) {
     bar.textContent = versus === 'online' && onlineState.localReady
       ? '⏳ Warte auf Gegner …' : '🔥 Start Game? 🔥';
   }
+  refreshBotBar();
   if (screen === 'character') {
     const cur = focus.list[focus.index];
-    setFocusables(focusablesFor('character'), colsFor('character'),
-      Math.max(0, focusablesFor('character').indexOf(cur)));
+    const list = focusablesFor('character');
+    setFocusables(list, colsFor('character'),
+      Math.max(0, list.indexOf(cur)));
   }
 }
 let lastPickAt = -1000;
+let lastPickKey = '';
 function pickCharacter(id) {
   if (screen !== 'character') return;
+  if (!CHARACTERS.some(c => c.id === id)) return;
   const now = performance.now();
-  if (now - lastPickAt < 300) return;
+  // Only swallow a true double-tap on the same card in the same phase;
+  // picking P1 then quickly a different CPU/P2 card must work.
+  const phaseKey = versus === 'online'
+    ? `online:${onlineState.localIndex}` : `${selection.mode}:${picking}`;
+  if (now - lastPickAt < 250 && lastPickKey === `${phaseKey}:${id}`) return;
   lastPickAt = now;
+  lastPickKey = `${phaseKey}:${id}`;
   ensureAudio();
+  playCue('menuSelect');
   if (versus === 'online') {
     const me = onlineState.localIndex;
     selection.characters[me] = id;
@@ -793,26 +962,77 @@ function pickCharacter(id) {
     saveSelection();
     onlineSend({ type: 'char', id });
     refreshCharacter();
-    showToast(`${characterById(id).name} gewählt!`, 1800);
+    popCard(id);
+    if (chosen[0] && chosen[1]) focusCharacterTarget($('startBar'));
+    else focusCard(id);
+    showToast(`${characterById(id).name} gewählt!` +
+      (chosen[1 - me] ? ' A / Start bestätigt.' : ' Warte auf Gegner …'), 2200);
     return;
   }
   selection.characters[picking] = id;
   chosen[picking] = true;
-  if (selection.mode === 'cpu') {
-    selection.characters[1] = randomOtherCharacter(id);
-    chosen[1] = true;
-  } else if (picking === 0) {
+  saveSelection();
+  if (picking === 0) {
     picking = 1;
-    saveSelection();
     refreshCharacter();
-    showToast(`${characterById(id).name} für Spieler 1 – jetzt Spieler 2!`, 2400);
+    popCard(id);
+    // Focus lands on the previously saved CPU/P2 hero card.
+    focusCard(selection.characters[1]);
+    showToast(selection.mode === 'cpu'
+      ? `${characterById(id).name} für dich – jetzt CPU-Gegner + Stufe wählen!`
+      : `${characterById(id).name} für Spieler 1 – jetzt Spieler 2!`, 2600);
     return;
   }
-  saveSelection();
-  updateHud();
   refreshCharacter();
+  popCard(id);
+  focusCharacterTarget($('startBar'));
   const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
-  showToast(`${c1.name} vs. ${c2.name} – bereit?`, 2200);
+  showToast(`${c1.name} vs. ${c2.name}` +
+    (selection.mode === 'cpu' ? ` (CPU Stufe ${clampBotLevel(selection.botLevel)}/9)` : '') +
+    ' – A oder Start startet!', 2600);
+}
+// B/Esc/Zurück in der Charakterwahl: letzte Wahl zurücknehmen.
+// Returns true when a deselect happened (screen stays), false when
+// there is nothing to deselect and the caller should navigate back.
+function deselectCharacter() {
+  if (screen !== 'character') return false;
+  ensureAudio();
+  if (versus === 'online') {
+    const me = onlineState.localIndex;
+    if (!chosen[me] || onlineState.started) return false;
+    const wasReady = onlineState.localReady;
+    chosen[me] = false;
+    onlineState.localReady = false;
+    saveSelection();
+    onlineSend({ type: 'unchar' });
+    if (wasReady) onlineSend({ type: 'unready' });
+    playCue('menuBack');
+    refreshCharacter();
+    focusCard(selection.characters[me]);
+    showToast('Auswahl zurückgenommen – wähle neu!', 2000);
+    return true;
+  }
+  if (chosen[0] && chosen[1]) {
+    // Start phase -> back to CPU/P2 selection.
+    chosen[1] = false;
+    picking = 1;
+  } else if (picking === 1 && chosen[0]) {
+    // CPU/P2 phase -> back to P1 selection.
+    chosen[0] = false;
+    picking = 0;
+  } else {
+    return false;
+  }
+  saveSelection();
+  playCue('menuBack');
+  refreshCharacter();
+  focusCard(selection.characters[picking]);
+  showToast(picking === 0
+    ? 'Spieler 1, wähle neu!'
+    : selection.mode === 'cpu'
+      ? 'CPU-Gegner neu wählen!'
+      : 'Spieler 2, wähle neu!', 2000);
+  return true;
 }
 function onStartBar() {
   if (screen !== 'character' || document.body.classList.contains('playing')) return;
@@ -840,7 +1060,7 @@ const mapCards = [];
 function makeMapCard(id, name, draw) {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = 'map-card';
+  el.className = 'map-card menu-card';
   const cv = document.createElement('canvas');
   cv.width = 240; cv.height = 135;
   draw(cv);
@@ -910,6 +1130,10 @@ function pickMap(id) {
 
 // --- Settings ------------------------------------------------------------------
 const SETTING_DEFS = [
+  {
+    key: 'botLevel', label: '🤖 CPU-Stufe (Bot-Level)', numeric: [1, 9],
+    fmt: v => `Stufe ${v}/9${v <= 2 ? ' 🌱' : v >= 8 ? ' 🔥' : ''}`
+  },
   { key: 'starsToWin', label: 'Sprites zum Sieg', numeric: [1, 99], fmt: v => `${v} Sprites` },
   { key: 'roundsToWin', label: 'Rundensiege zum Match', numeric: [1, 99], fmt: v => `${v}` },
   { key: 'lives', label: 'Leben pro Runde', numeric: [1, 100], fmt: v => v >= 100 || v === 'Infinity' ? '∞' : `${v}` },
@@ -927,7 +1151,7 @@ const SETTING_DEFS = [
 ];
 const settingRows = SETTING_DEFS.map(def => {
   const el = document.createElement('div');
-  el.className = 'menu-item setting-row';
+  el.className = 'menu-item menu-bar setting-row';
   el.dataset.setting = def.key;
   el.setAttribute?.('role', 'button');
   const label = document.createElement('span');
@@ -967,7 +1191,7 @@ for (const [id, text, handler] of [
   const el = document.createElement('button');
   el.type = 'button';
   el.id = id;
-  el.className = 'menu-item setting-row';
+  el.className = 'menu-item menu-bar setting-row';
   const label = document.createElement('span');
   label.className = 'setting-label';
   label.textContent = text;
@@ -989,6 +1213,10 @@ function setNumericSetting(key, value) {
   selection[key] = key === 'lives' && v >= 100 ? 'Infinity' : v;
   saveSelection();
   refreshSettings();
+  if (key === 'botLevel') {
+    refreshBotBar();
+    if (screen === 'character') refreshCharacter();
+  }
   if (key === 'musicVolume') {
     try { music.setVolume(v / 100); } catch { /* ignore */ }
     ensureAudio();
@@ -1044,7 +1272,7 @@ const ITEM_RULE_LABEL = {
 const itemCells = (config.ROULETTE_ITEMS || []).map(item => {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = 'item-cell rule-both';
+  el.className = 'item-cell menu-card rule-both';
   const cv = document.createElement('canvas');
   cv.width = 56; cv.height = 56;
   const name = document.createElement('span');
@@ -1062,7 +1290,7 @@ function itemRule(item) { return selection.itemRules[item] || 'both'; }
 function refreshItems() {
   for (const cell of itemCells) {
     const rule = itemRule(cell.item);
-    cell.el.className = `item-cell rule-${rule}`;
+    cell.el.className = `item-cell menu-card rule-${rule}`;
     cell.state.textContent = ITEM_RULE_LABEL[rule];
     drawPreview(cell.canvas, `item:${cell.item}`, 'idle', 0);
   }
@@ -1254,11 +1482,30 @@ function handleOnlineMessage(msg) {
         chosen[1 - onlineState.localIndex] = true;
         onlineState.remoteReady = false;
         saveSelection();
+        if (screen === 'character') {
+          refreshCharacter();
+          if (chosen[0] && chosen[1]) focusCharacterTarget($('startBar'));
+        }
+      }
+      break;
+    case 'unchar':
+      // Gegner hat seine Wahl mit B zurückgenommen (V9).
+      if (!onlineState.started) {
+        chosen[1 - onlineState.localIndex] = false;
+        onlineState.remoteReady = false;
         if (screen === 'character') refreshCharacter();
+      }
+      break;
+    case 'unready':
+      if (!onlineState.started) {
+        onlineState.remoteReady = false;
+        if (screen === 'character') updateStartBar();
       }
       break;
     case 'ready':
       if (!onlineState.started) {
+        // Ready darf vor der eigenen Wahl eintreffen; gestartet wird
+        // erst, wenn beide gewählt UND beide bereit sind (maybeStart).
         onlineState.remoteReady = true;
         if (screen === 'character') updateStartBar();
         maybeStartOnline();
@@ -1295,6 +1542,7 @@ function handleOnlineMessage(msg) {
 }
 function maybeStartOnline() {
   if (!onlineState.isHost || onlineState.started || onlineState.startSent ||
+      !chosen[0] || !chosen[1] ||
       !onlineState.localReady || !onlineState.remoteReady) return;
   const msg = {
     type: 'start',
@@ -1303,7 +1551,8 @@ function maybeStartOnline() {
     characters: [...selection.characters],
     starsToWin: selection.starsToWin, roundsToWin: selection.roundsToWin,
     lives: selection.lives, rouletteRate: selection.rouletteRate,
-    customMoves: selection.customMoves, itemRules: { ...selection.itemRules }
+    customMoves: selection.customMoves, itemRules: { ...selection.itemRules },
+    botLevel: clampBotLevel(selection.botLevel)
   };
   if (!onlineSend(msg)) {
     showToast('Start konnte nicht gesendet werden – Verbindung prüfen und erneut „Start Game?“ tippen.', 4200);
@@ -1330,6 +1579,7 @@ function startOnlineMatch(msg) {
   selection.rouletteRate = [4.5, 7, 10].includes(msg.rouletteRate)
     ? msg.rouletteRate : 7;
   selection.customMoves = msg.customMoves === true;
+  selection.botLevel = clampBotLevel(msg.botLevel);
   selection.itemRules = sanitizeItemRules(msg.itemRules);
   saveSelection();
   versus = 'online';
@@ -1522,13 +1772,18 @@ function updateHud() {
   const chars = inMatch ? matchCharacters : effectiveCharacters(selection.mode);
   const mode = inMatch ? match.options.mode : selection.mode;
   match.players.forEach((p, i) => {
-    const character = characterById(p.character || chars[i]);
+    // BUGFIX (V9): in menus the demo/previous match still holds its
+    // old heroes (P1 = Sprite Bro Eins) - the HUD must show the
+    // current selection there, the match heroes only while playing.
+    const character = characterById(inMatch ? (p.character || chars[i]) : chars[i]);
     scoreEls[i].textContent = `${character.label}: ${p.score}/${match.options.starsToWin}`;
     const lives = Number.isFinite(p.lives) ? `♥ ${Math.max(0, p.lives)}` : '♥ ∞';
     metaEls[i].textContent = `Siege ${match.wins[i]} · ${lives} · Münzen ${p.coins}`;
     nameEls[i].textContent = character.name + (i === 1 && mode === 'cpu' ? ' (CPU)' : '');
     scoreBoxEls[i].classList.toggle('char-astronaut', character.id === 'astronaut');
     scoreBoxEls[i].classList.toggle('char-ninja', character.id === 'ninja');
+    scoreBoxEls[i].dataset.char = character.id;
+    scoreBoxEls[i].style.setProperty?.('--char-color', charColor(character.id));
   });
   roundLabel.textContent = `${match.course?.name || ''} · Runde ${match.round}`;
 }
@@ -1578,7 +1833,11 @@ window.addEventListener('keydown', e => {
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveFocus(-1, 0);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') moveFocus(1, 0);
     else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
-      activateFocused();
+      // Bei „Start Game?“ startet A/Enter direkt (V9), egal wo der
+      // Fokus gerade steht; B/Esc nimmt vorher die Wahl zurück.
+      if (screen === 'character' && chosen[0] && chosen[1]) {
+        ensureAudio(); playCue('menuSelect'); onStartBar();
+      } else activateFocused();
     } else if (e.code === 'KeyP' && screen === 'pause' && !e.repeat) {
       if (onlineState.started) onlineSend({ type: 'pause', paused: false });
       resumeGame();
@@ -1678,7 +1937,7 @@ function pollMenuGamepad(now) {
   if (editorOpen) { pollEditorGamepad(now); return; }
   if (!screen) return;
   const pads = readPads();
-  let confirm = false, back = false, dx = 0, dy = 0;
+  let confirm = false, startBtn = false, back = false, dx = 0, dy = 0;
   pads.forEach((pad, slot) => {
     if (!pad) { padPrevButtons[slot] = new Set(); return; }
     const sup = suppressedTokens(slot);
@@ -1689,7 +1948,8 @@ function pollMenuGamepad(now) {
     }
     pad.buttons.forEach((btn, i) => {
       if (active(i) && !padPrevButtons[slot].has(i)) {
-        if (i === 1 || i === 9) confirm = true;       // A / Plus
+        if (i === 1) confirm = true;                  // A
+        if (i === 9) startBtn = true;                 // Plus / Start
         if (i === 0 || i === 8) back = true;          // B / Minus
       }
       if (btn.pressed) padPrevButtons[slot].add(i);
@@ -1702,11 +1962,16 @@ function pollMenuGamepad(now) {
     if ((ay > 0.55 && !sup.has('axisDown')) || active(13)) dy = 1;
   });
   if (screen === 'title') {
-    if (confirm) { ensureAudio(); playCue('menuSelect'); showScreen('main'); }
+    if (confirm || startBtn) { ensureAudio(); playCue('menuSelect'); showScreen('main'); }
     return;
   }
-  if (back) { goBack(); return; }
-  if (confirm) { activateFocused(); return; }
+  if (back) { goBack(); return; } // Charakterwahl: B deselektiert zuerst
+  if (screen === 'character' && chosen[0] && chosen[1] && (confirm || startBtn)) {
+    // „Start Game?“: A oder Start-Taste startet (V9).
+    ensureAudio(); playCue('menuSelect'); onStartBar();
+    return;
+  }
+  if (confirm || startBtn) { activateFocused(); return; }
   const dir = dx || dy ? `${dx},${dy}` : null;
   if (dir && (dir !== padDir || now >= padDirNextAt)) {
     moveFocus(dx, dy);
@@ -1751,7 +2016,24 @@ function editorCaptureKind() {
 }
 function editorFocusKey(el) {
   return [el.tagName, el.className, el.id || '', el.dataset?.id || '',
+    el.dataset?.mappingKind || '', el.dataset?.mappingAction || '',
+    el.dataset?.mappingControl || '',
     el.getAttribute?.('aria-label') || '', el.textContent || ''].join('|');
+}
+// V9: touch mapping is locked for controller + keyboard navigation
+// (marked .mapping-locked in controls.js); pad/key mapping stays
+// operable via controller. Touch/pointer may operate everything.
+function isLockedEditorControl(el, via = 'pad') {
+  const kind = el?.dataset?.mappingKind;
+  return !!kind && !mappingEditableVia(kind, via);
+}
+function editorAncestor(el, cls) {
+  let node = el;
+  while (node) {
+    if (node.classList?.contains?.(cls)) return node;
+    node = node.parentElement || node.parentNode || null;
+  }
+  return null;
 }
 function collectEditorFocusables() {
   const prev = editorFocus.list[editorFocus.index];
@@ -1765,13 +2047,36 @@ function collectEditorFocusables() {
   editorFocus.index = Math.max(0, idx);
   paintEditorFocus();
 }
+let lastEditorFocusRow = null;
+let lastEditorFocusCell = null;
 function paintEditorFocus() {
+  // Immer sichtbarer Fokus (Rahmen/Glow/Scale via Paket B), egal ob
+  // Touch, Controller oder Tastatur zuletzt benutzt wurde: Klassen
+  // bleiben stehen, bis der Fokus wirklich weiterwandert.
   editorFocus.list.forEach((el, i) => {
-    el.classList.toggle('pad-focused', i === editorFocus.index);
-    el.classList.toggle('pad-moving',
-      i === editorFocus.index && editorFocus.moving);
+    const on = i === editorFocus.index;
+    el.classList.toggle('pad-focused', on);
+    el.classList.toggle('editor-focus', on);
+    el.classList.toggle('is-focused', on);
+    el.classList.toggle('pad-moving', on && editorFocus.moving);
+    if (on) {
+      el.style.setProperty?.('--focus-color', FOCUS_COLOR);
+      el.style.outline = 'none';
+    }
   });
   const el = editorFocus.list[editorFocus.index];
+  const row = el ? editorAncestor(el, 'mapping-row') : null;
+  const cell = el ? editorAncestor(el, 'mapping-cell') : null;
+  if (lastEditorFocusRow && lastEditorFocusRow !== row) {
+    lastEditorFocusRow.classList.remove('focus-row', 'mapping-row--focused');
+  }
+  if (lastEditorFocusCell && lastEditorFocusCell !== cell) {
+    lastEditorFocusCell.classList.remove('focus-cell', 'mapping-cell--focused');
+  }
+  if (row) row.classList.add('focus-row', 'mapping-row--focused');
+  if (cell) cell.classList.add('focus-cell', 'mapping-cell--focused');
+  lastEditorFocusRow = row;
+  lastEditorFocusCell = cell;
   if (el && typeof el.scrollIntoView === 'function') {
     try { el.scrollIntoView({ block: 'nearest' }); } catch { /* alt */ }
   }
@@ -1783,10 +2088,23 @@ function refreshEditorFocus() {
     collectEditorFocusables();
   }
 }
-function moveEditorFocus(delta) {
+function moveEditorFocus(delta, via = 'pad') {
   const n = editorFocus.list.length;
-  if (!n) return;
-  editorFocus.index = ((editorFocus.index + delta) % n + n) % n;
+  if (!n || !delta) return;
+  // Locked touch-mapping controls are skipped by pad/keyboard
+  // navigation (they stay marked in the table with the lock hint);
+  // if focus currently sits on one (after touch use), the next move
+  // leaves it towards the next operable control.
+  const step = delta > 0 ? 1 : -1;
+  let remaining = Math.abs(delta);
+  let idx = editorFocus.index;
+  for (let guard = 0; guard < n * (remaining + 1); guard++) {
+    idx = ((idx + step) % n + n) % n;
+    if (isLockedEditorControl(editorFocus.list[idx], via)) continue;
+    remaining--;
+    if (remaining <= 0) break;
+  }
+  editorFocus.index = idx;
   paintEditorFocus();
   playCue('menuMove');
 }
@@ -1821,11 +2139,18 @@ function adjustEditorSlider(el, dir) {
   try { el.dispatchEvent(new Event('input')); } catch { /* ignore */ }
   playCue('menuMove');
 }
-function activateEditorFocused() {
+function activateEditorFocused(via = 'pad') {
   refreshEditorFocus();
   const el = editorFocus.list[editorFocus.index];
   if (!el) return;
   ensureAudio();
+  if (isLockedEditorControl(el, via)) {
+    playCue('menuBack');
+    paintEditorFocus();
+    showToast('🔒 Touch-Mapping ist für Controller und Tastatur gesperrt – ' +
+      'bitte per Touch ändern. Controller-/Tastatur-Mapping geht mit dem Controller.', 3600);
+    return;
+  }
   if (el.classList.contains('editor-item')) {
     editorFocus.moving = !editorFocus.moving;
     if (!editorFocus.moving) persistEditorSettings();
@@ -1881,10 +2206,10 @@ function handleEditorKey(e) {
       moveEditorItem(el, dir[0], dir[1]);
     } else if (el?.tagName === 'INPUT' && el.type === 'range' && dir[0] !== 0) {
       adjustEditorSlider(el, dir[0]);
-    } else moveEditorFocus(dir[0] + dir[1]);
+    } else moveEditorFocus(dir[0] + dir[1], 'keyboard');
   } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
     e.preventDefault();
-    activateEditorFocused();
+    activateEditorFocused('keyboard');
   }
 }
 function pollEditorGamepad(now) {
@@ -1947,7 +2272,7 @@ function pollEditorGamepad(now) {
     editorFocus.pendingActivate = null;
     padPrevButtons = heldNow;
     while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
-    activateEditorFocused();
+    activateEditorFocused('pad');
     return;
   }
   if (edge(0) || edge(8)) { // B / Minus = zurück
@@ -1959,8 +2284,8 @@ function pollEditorGamepad(now) {
     return;
   }
   if (edge(1) || edge(9)) editorFocus.pendingActivate = true; // A / Plus
-  if (edge(4)) moveEditorFocus(-8); // L springt eine Gruppe zurück
-  if (edge(5)) moveEditorFocus(8);  // R springt eine Gruppe vor
+  if (edge(4)) moveEditorFocus(-8, 'pad'); // L springt eine Gruppe zurück
+  if (edge(5)) moveEditorFocus(8, 'pad');  // R springt eine Gruppe vor
   let dx = 0, dy = 0;
   pads.forEach((pad, slot) => {
     if (!pad) return;
@@ -1980,7 +2305,7 @@ function pollEditorGamepad(now) {
     } else if (el?.tagName === 'INPUT' && el.type === 'range' && dx !== 0 && dy === 0) {
       adjustEditorSlider(el, dx);
     } else {
-      moveEditorFocus(dx + dy);
+      moveEditorFocus(dx + dy, 'pad');
     }
     padDirNextAt = now + (dirKey !== padDir ? 340 : 150);
   }
@@ -2058,6 +2383,51 @@ $('panelControls').addEventListener('click', () => {
   if (screen === 'character') openEditor('character');
 });
 $('startBar').addEventListener('click', onStartBar);
+$('botLevelBar').addEventListener('click', () => {
+  if (screen !== 'character') return;
+  ensureAudio();
+  // Tippen auf die Leiste: Stufe +1 (bei 9 wieder auf 1).
+  const next = clampBotLevel(selection.botLevel) >= 9
+    ? 1 : clampBotLevel(selection.botLevel) + 1;
+  setNumericSetting('botLevel', next);
+  playCue('menuSelect');
+});
+$('botLevelDown').addEventListener('click', e => {
+  e.stopPropagation?.();
+  if (screen !== 'character') return;
+  ensureAudio();
+  adjustSetting('botLevel', -1);
+});
+$('botLevelUp').addEventListener('click', e => {
+  e.stopPropagation?.();
+  if (screen !== 'character') return;
+  ensureAudio();
+  adjustSetting('botLevel', 1);
+});
+wireHover($('botLevelBar'));
+// Touch/pointer syncs the visible focus, so switching back to
+// controller/keyboard continues exactly where the finger was (V9).
+function syncFocusFromPointer(root, list, apply) {
+  root.addEventListener('pointerdown', e => {
+    let node = e.target;
+    while (node && node !== root) {
+      const idx = list().indexOf(node);
+      if (idx >= 0) { apply(idx); return; }
+      node = node.parentElement || node.parentNode || null;
+    }
+  });
+}
+syncFocusFromPointer(overlay, () => focus.list, idx => {
+  focus.index = idx;
+  paintFocus();
+});
+syncFocusFromPointer(editorPanel, () => {
+  collectEditorFocusables();
+  return editorFocus.list;
+}, idx => {
+  editorFocus.index = idx;
+  paintEditorFocus();
+});
 $('itemsAll').addEventListener('click', () => setItemPreset('all'));
 $('itemsNone').addEventListener('click', () => setItemPreset('none'));
 $('itemsClassic').addEventListener('click', () => setItemPreset('classic'));
@@ -2207,7 +2577,7 @@ function openEditor(returnScreen) {
   keys.clear();
   pendingKeyPresses.clear();
   document.body.classList.add('editor-open');
-  renderer.setBackdropEnabled?.(true); // outline + reduced blur only here
+  renderer.setBackdropEnabled?.(true); // reduced blur only here
   controls.openEditor(editorPanel, () => {
     editorOpen = false;
     editorFocus.list = []; editorFocus.moving = false;
@@ -2397,6 +2767,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('blur', handleAppHidden);
 window.addEventListener('focus', handleAppVisible);
 
+document.body.style.setProperty?.('--focus-color', FOCUS_COLOR);
 initNative();
 bootDone = true;
 syncSound(soundOn);

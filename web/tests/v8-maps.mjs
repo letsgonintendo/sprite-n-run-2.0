@@ -42,9 +42,10 @@ const overlaps = (a, b) =>
 const pointIn = (x, y, r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
 
 console.log('V8 maps: identity, size, structure');
-check('15 courses, ids/names/order unchanged',
-  COURSES.length === 15 &&
-  COURSES.every((c, i) => c.id === BASELINE[i][0] && c.name === BASELINE[i][1]));
+check('16 courses, first 15 ids/names/order unchanged + cybercity',
+  COURSES.length === 16 &&
+  BASELINE.every(([id, name], i) => COURSES[i].id === id && COURSES[i].name === name) &&
+  COURSES[15].id === 'cybercity');
 check('getCourse resolves every id and falls back to first',
   BASELINE.every(([id]) => getCourse(id).id === id) && getCourse('nope') === COURSES[0]);
 

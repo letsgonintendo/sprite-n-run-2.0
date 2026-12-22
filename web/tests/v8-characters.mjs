@@ -17,8 +17,8 @@ const EXPECTED_FRAMES = [
 ];
 const CANVAS_W = 30, CANVAS_H = 36;
 
-console.log('Config: 12 characters with unique ids/names and full fields');
-check('exactly 12 characters in config', CONFIG_CHARACTERS.length === 12,
+console.log('Config: 13 characters with unique ids/names and full fields');
+check('exactly 13 characters in config', CONFIG_CHARACTERS.length === 13,
   `got ${CONFIG_CHARACTERS.length}`);
 const ids = CONFIG_CHARACTERS.map(c => c.id);
 const names = CONFIG_CHARACTERS.map(c => c.name);

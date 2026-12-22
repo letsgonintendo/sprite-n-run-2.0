@@ -1,7 +1,7 @@
 // Core simulation: DOM-free, deterministic fixed-step friendly.
 // Rendering, input devices and audio live outside this module; the core
 // emits events (sound cues / floaters) that the shell consumes.
-import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS } from './config.js';
+import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL } from './config.js';
 import { COURSES, getCourse } from './courses.js';
 
 export const blankInput = () => ({
@@ -58,6 +58,15 @@ export function createMatch(options = {}) {
   opts.roundsToWin = clampCount(opts.roundsToWin, DEFAULT_OPTIONS.roundsToWin);
   opts.lives = opts.lives === Infinity ? Infinity : clampCount(opts.lives, DEFAULT_OPTIONS.lives);
   if (!Number.isFinite(opts.seed)) opts.seed = (Math.random() * 0xffffffff) >>> 0;
+  // V9 bot difficulty: botLevel 1..9 (mode 'cpu' -> player 2), optional
+  // botLevels [p1, p2] for mode 'bot' self-play. Invalid values fall
+  // back to the default level, never to a broken bot.
+  const clampLevel = v => Number.isFinite(v)
+    ? Math.max(1, Math.min(9, Math.round(v))) : DEFAULT_OPTIONS.botLevel;
+  opts.botLevel = clampLevel(opts.botLevel);
+  opts.botLevels = Array.isArray(opts.botLevels)
+    ? [clampLevel(opts.botLevels[0]), clampLevel(opts.botLevels[1])] : null;
+  if (!['cpu', 'local', 'bot'].includes(opts.mode)) opts.mode = 'cpu';
   // Character select: one valid character id per player, always.
   const validChars = CHARACTERS.map(c => c.id);
   opts.characters = [0, 1].map(i =>
@@ -149,8 +158,10 @@ function makePlayer(match, index) {
     runCycle: 0, animTime: rand(match) * 10, landTimer: 0, jumpTimer: 0,
     lean: 0, wallSliding: false, wallJumpTimer: 0, airTime: 0, camVelX: 0, camVelY: 0, fallSpeedAtLand: 0,
     skidTimer: 0, dustTimer: 0, blinkTimer: 2 + rand(match) * 3, squash: 0,
-    anim: { name: 'idle', frame: 0, time: 0 },
-    botThink: 0, botJumpCooldown: 0, botInput: blankInput()
+    anim: { name: 'idle', base: 'idle', frame: 0, time: 0 },
+    animHitTimer: 0, animItemTimer: 0, poundCancelTimer: 0,
+    botThink: 0, botJumpCooldown: 0, botInput: blankInput(),
+    poundCooldown: 0
   };
 }
 
@@ -205,6 +216,12 @@ export function startRound(match, first = false) {
   match.players = [makePlayer(match, 0), makePlayer(match, 1)];
   match.solids = course.solids.map((s, i) => ({
     ...s, used: false, bounceT: 0, frozenItem: null, freezeT: 0,
+    // V9 destructible bricks: hp 3..1 while standing, crack 0 (intact)
+    // .. 2 (about to break) for the renderer; broken bricks are removed
+    // (type 'broken' filtered out). Non-bricks: hp/maxHp null, crack 0.
+    hp: s.type === 'brick' ? 3 : null,
+    maxHp: s.type === 'brick' ? 3 : null,
+    crack: 0,
     phase: (i * 0.618) % 1 // golden-ratio offset: neighbouring displays differ
   }));
   match.coins = course.coins.map(c => ({ ...c, taken: false }));
@@ -223,8 +240,8 @@ export function startRound(match, first = false) {
   spawnStar(match, true);
 }
 
-function emit(match, type, x = 0, y = 0, text = '', color = '#ffffff') {
-  match.events.push({ type, x, y, text, color });
+function emit(match, type, x = 0, y = 0, text = '', color = '#ffffff', extra = null) {
+  match.events.push(extra ? { type, x, y, text, color, ...extra } : { type, x, y, text, color });
   if (text) match.floaters.push({ x, y, text, color, life: 0.95 });
 }
 function dustPuff(match, x, y, dir = 0, count = 3, color = 'rgba(255,255,255,.85)') {
@@ -415,9 +432,12 @@ function pickupItem(match, p, type) {
   applyItem(match, p, type);
 }
 
-function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
+function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = null) {
   if (forcedType) {
-    match.powerups.push({ x, y, w: 36, h: 36, vx: (forPlayer ? forPlayer.facing : 1) * 85, vy: -150, type: forcedType, life: 12, pulse: 0, grounded: false });
+    match.powerups.push({ x, y, w: 36, h: 36,
+      vx: vel ? vel.vx : (forPlayer ? forPlayer.facing : 1) * 85,
+      vy: vel ? vel.vy : -150,
+      type: forcedType, life: 12, pulse: 0, grounded: false });
     return;
   }
   // Coin power-up pool (8 coins): all V7 items except the coin itself.
@@ -433,6 +453,69 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
   else if (roll < 0.92) type = 'smoke';
   else type = 'core';
   match.powerups.push({ x, y, w: 36, h: 36, vx: (rand(match) < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0, grounded: false });
+}
+
+// V9: trigger a ?-block (roulette). The item shown at the trigger
+// moment comes out, exactly once per block until the next Sprite
+// collect resets it. From below the item pops up out of the block as
+// before; from above (landing / ground pound on top) it pops out
+// sideways past the player standing on the block, never inside it.
+function triggerQuestion(match, s, p, fromAbove) {
+  if (s.type !== 'question' || s.used) return false;
+  const item = rouletteItemFor(match, s, p.index);
+  s.used = true; s.frozenItem = item; s.freezeT = 0.7; s.bounceT = 0.3;
+  burst(match, s.x + s.w / 2, fromAbove ? s.y : s.y + s.h, '#ffd83d', 10, 170);
+  emit(match, 'question', s.x + s.w / 2, s.y - 30,
+    ITEM_NAMES[item].toUpperCase() + '!', '#ffd83d',
+    { item, fromAbove: !!fromAbove, player: p.index });
+  if (item === 'coin') {
+    p.coins += 1;
+    emit(match, 'coin', s.x + s.w / 2, s.y - 24);
+    checkCoinPowerup(match, p);
+  } else if (fromAbove) {
+    const dir = p.facing || 1;
+    spawnPowerup(match, s.x + s.w / 2 + dir * (s.w / 2 + 22), s.y - 20, p, item,
+      { vx: dir * 175, vy: -275 });
+  } else {
+    spawnPowerup(match, s.x + s.w / 2, s.y - 26, p, item);
+  }
+  return true;
+}
+
+// V9 destructible bricks. Damage model (hp 3, crack = 3 - hp):
+//   hit from below: small form 1 (crack stage), big form 3 (breaks,
+//     as before); ground pound from above: small 1, big 2;
+//   grenade explosion nearby: 2. At hp 0 the brick breaks and is
+//     removed. Events: 'brickCrack' (extra: crack, hp, maxHp) and
+//     'break' (extra: crack 3, hp 0); chip particles fly either way.
+// Returns true when the brick broke.
+function damageBrick(match, s, amount, fromAbove = false) {
+  if (s.type !== 'brick') return false;
+  if (!Number.isFinite(s.hp)) { s.hp = 3; s.maxHp = 3; s.crack = 0; }
+  s.hp -= amount;
+  s.crack = clamp((s.maxHp || 3) - s.hp, 0, 3);
+  s.bounceT = 0.3;
+  const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+  for (let i = 0; i < 7 + amount * 4; i++) {
+    match.particles.push({
+      kind: 'chip', x: cx + (rand(match) - 0.5) * 34,
+      y: (fromAbove ? s.y + 4 : s.y + s.h - 4) + (rand(match) - 0.5) * 8,
+      vx: (rand(match) - 0.5) * 260,
+      vy: (fromAbove ? -60 - rand(match) * 160 : 40 + rand(match) * 150),
+      life: 0.5 + rand(match) * 0.4, maxLife: 0.9,
+      color: rand(match) < 0.5 ? '#b85c38' : '#e8c39a', size: 4 + rand(match) * 6
+    });
+  }
+  if (s.hp <= 0) {
+    s.type = 'broken'; s.hp = 0; s.crack = 3;
+    burst(match, cx, cy, '#b85c38', 18, 280);
+    emit(match, 'break', cx, s.y, '', '#e8c39a',
+      { crack: 3, hp: 0, maxHp: s.maxHp || 3 });
+    return true;
+  }
+  emit(match, 'brickCrack', cx, s.y, '', '#e8c39a',
+    { crack: s.crack, hp: s.hp, maxHp: s.maxHp || 3 });
+  return false;
 }
 
 // --- V7 hit model -----------------------------------------------------
@@ -577,6 +660,7 @@ function absorbHit(match, p) { return peelLayer(match, p); }
 // loseLife drops the 1 Sprite, so it is never dropped twice.
 function hitPlayer(match, p, reason = '', opts = {}) {
   if (p.invincibleTimer > 0) return 'negated';
+  p.animHitTimer = 0.34; // 'hit' animation state (then 'stun')
   p.climbing = null; // a hit while climbing knocks you off
   if (p.shieldTimer > 0) {
     p.shieldTimer = 0;
@@ -638,7 +722,8 @@ function checkCoinPowerup(match, p) {
   }
 }
 
-function botControl(match, p, dt) {
+// Legacy V8 bot: this is difficulty level 1, behaviour unchanged.
+function botControlLegacy(match, p, dt) {
   p.botThink -= dt;
   p.botJumpCooldown -= dt;
   const input = p.botInput;
@@ -754,6 +839,887 @@ function botControl(match, p, dt) {
     (p.storedItem === 'smoke' && odist < 200));
   if (storedUseful) { input.item = true; input.itemPressed = true; }
   else input.item = false;
+  return input;
+}
+
+// --- V9 bot (difficulty 1..9) ----------------------------------------
+// Level 1 is the legacy V8 bot (botControlLegacy, unchanged behaviour).
+// Levels 2..9 use the brain below, scaled by BOT_SKILL (config.js):
+// reaction cadence, mistakes/hesitation, aim noise, waypoint routing
+// (platform graph + vines + rope-arrow blocks, incl. the upper tier),
+// stomp/pound/push timing, item leading/timing, dodging projectiles,
+// explosions, enemies and shockwaves, opportunistic coins/?-blocks.
+// Fairness: the bot only ever produces legitimate inputs (the same
+// blankInput shape a human produces), at a human decision cadence
+// (level 9 thinks every ~84ms, never frame-perfect), with no
+// teleports or physics cheats. All randomness goes through
+// rand(match), so a seeded match stays deterministic; the bot is
+// local-only (online lockstep never runs it).
+export function botLevelFor(match, p) {
+  if (match.options.botLevels) return match.options.botLevels[p.index];
+  return match.options.botLevel;
+}
+
+// Static waypoint graph per course: terrain samples, platform tops,
+// solid tops, vine bottoms/tops. Edges model one jump/run/fall hop.
+// Cached on the match; broken bricks / used blocks only make a node
+// stale, which the waypoint timeout + ban then routes around.
+function botGraph(match) {
+  const course = match.course;
+  const cached = match._botGraph;
+  if (cached && cached.courseId === course.id && cached.width === course.width) return cached;
+  const nodes = [];
+  const add = (x, y, kind, extra = {}) => {
+    nodes.push({ x: wrapX(match, x), y, kind, ...extra });
+    return nodes.length - 1;
+  };
+  for (const seg of course.terrain) {
+    if (seg.pit) continue;
+    for (let x = seg.x1 + 48; x < seg.x2; x += 96) {
+      const y = terrainHeightAt(course, x);
+      if (y !== Infinity) add(x, y, 'ground');
+    }
+  }
+  for (const plat of course.platforms) {
+    add(plat.x + 30, plat.y, 'platform');
+    if (plat.w > 150) add(plat.x + plat.w / 2, plat.y, 'platform');
+    add(plat.x + plat.w - 30, plat.y, 'platform');
+  }
+  for (const s of match.solids) {
+    add(s.x + s.w / 2, s.y, s.type === 'ropeArrow' ? 'ropeTop' : 'block',
+      { solidType: s.type });
+  }
+  const climbEdges = [];
+  for (const c of match.climbables || []) {
+    const cx = c.x + (c.w || 24) / 2;
+    const bottom = add(cx, c.y + (c.h || 0), 'climbBottom', { topY: c.y });
+    const top = add(cx, c.y, 'climbTop', { bottomY: c.y + (c.h || 0) });
+    climbEdges.push([bottom, top, (c.h || 0) * 0.55]);
+    climbEdges.push([top, bottom, 60]);
+  }
+  const adj = nodes.map(() => []);
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = 0; j < nodes.length; j++) {
+      if (i === j) continue;
+      const a = nodes[i], b = nodes[j];
+      const dx = wrappedDx(match, b.x, a.x);
+      const dy = b.y - a.y; // positive = target lower
+      if (Math.abs(dx) > 365 || dy < -158) continue;
+      if (dy < -42 && Math.abs(dx) > 305) continue;
+      // A rope-arrow top is only left upward via its rope (below) or
+      // by dropping off; never jump from it to a higher neighbour.
+      if (a.kind === 'ropeTop' && dy < -42) continue;
+      const cost = Math.hypot(dx, dy * 0.7) + (dy < -42 ? 125 : 0);
+      adj[i].push([j, cost]);
+    }
+  }
+  for (const [from, to, cost] of climbEdges) adj[from].push([to, cost]);
+  // Rope tops connect up to the nearest surface above the arrow.
+  nodes.forEach((node, i) => {
+    if (node.kind !== 'ropeTop') return;
+    let best = -1, bestScore = Infinity;
+    nodes.forEach((other, j) => {
+      if (j === i || other.y > node.y - 110) return;
+      const dx = Math.abs(wrappedDx(match, other.x, node.x));
+      if (dx > 190) return;
+      const score = dx + Math.abs((node.y - other.y) - 480) * 0.2;
+      if (score < bestScore) { bestScore = score; best = j; }
+    });
+    if (best >= 0) adj[i].push([best, 260]);
+  });
+  const graph = { courseId: course.id, width: course.width, nodes, adj };
+  match._botGraph = graph;
+  return graph;
+}
+
+// Dijkstra from the player's feet to a goal point (goal.y = center).
+// Returns a list of waypoint nodes, or null when nothing sensible.
+function botPlanPath(match, p, goal, ban) {
+  const graph = botGraph(match);
+  const { nodes, adj } = graph;
+  const c = center(p);
+  const feetY = p.y + p.h;
+  const goalFeetY = goal.y + 30;
+  const dist = new Array(nodes.length).fill(Infinity);
+  const prev = new Array(nodes.length).fill(-1);
+  const done = new Array(nodes.length).fill(false);
+  const banCost = node => (ban && ban[`${Math.round(node.x / 48)},${Math.round(node.y / 48)}`] > match.elapsed) ? 900 : 0;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const dx = wrappedDx(match, node.x, c.x);
+    const dy = node.y - feetY;
+    if (Math.abs(dx) > 430 || dy < -175) continue;
+    dist[i] = Math.hypot(dx, dy * 0.7) + banCost(node);
+  }
+  let goalIdx = -1, goalScore = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const score = Math.abs(wrappedDx(match, node.x, goal.x)) +
+      Math.abs(node.y - goalFeetY) * 1.6;
+    if (score < goalScore) { goalScore = score; goalIdx = i; }
+  }
+  for (let iter = 0; iter < nodes.length; iter++) {
+    let u = -1, best = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    }
+    if (u < 0) break;
+    done[u] = true;
+    if (u === goalIdx) break;
+    for (const [v, cost] of adj[u]) {
+      const nd = dist[u] + cost + banCost(nodes[v]);
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
+    }
+  }
+  if (goalIdx < 0 || !Number.isFinite(dist[goalIdx])) return null;
+  const path = [];
+  for (let at = goalIdx; at >= 0; at = prev[at]) path.unshift(nodes[at]);
+  // Drop waypoints the bot is already standing on.
+  while (path.length > 1 && path[0].kind !== 'ropeTop' &&
+      path[0].kind !== 'climbBottom' &&
+      Math.abs(wrappedDx(match, path[0].x, c.x)) < 40 &&
+      Math.abs(path[0].y - feetY) < 46) path.shift();
+  return path;
+}
+
+function botControl(match, p, dt) {
+  const level = botLevelFor(match, p);
+  if (level <= 1) return botControlLegacy(match, p, dt);
+  const skill = BOT_SKILL[level] || BOT_SKILL[4];
+  const st = p.botState || (p.botState = {
+    path: null, wp: 0, goalKey: '', replan: 0, wpTime: 0, ban: {},
+    hesitate: 0, wrongDir: 0, wrongTime: 0, forget: 0, mistakeCd: 0,
+    stuckTime: 0, reverseTime: 0, throwCd: 0, itemCd: 0, pendingThrow: 0,
+    watchX: null, watchY: 0, watchTime: 0,
+    goalAgeKey: '', goalAge: 0, goalBan: {}
+  });
+  p.botThink -= dt;
+  p.botJumpCooldown -= dt;
+  st.replan -= dt; st.hesitate -= dt; st.wrongTime -= dt; st.forget -= dt;
+  st.mistakeCd -= dt; st.reverseTime -= dt; st.throwCd -= dt;
+  st.itemCd -= dt; st.pendingThrow -= dt;
+  const input = p.botInput;
+  input.jumpPressed = false; input.actionPressed = false; input.itemPressed = false;
+  input.pushPressed = false; input.poundPressed = false;
+  if (p.botJumpRelease !== undefined) {
+    p.botJumpRelease -= dt;
+    if (p.botJumpRelease <= 0) { input.jump = false; p.botJumpRelease = undefined; }
+  }
+  if (p.botThink > 0) return input;
+  p.botThink = skill.think * (0.85 + rand(match) * 0.3);
+  const thinkDt = skill.think;
+  const c = center(p);
+  const feetY = p.y + p.h;
+  const opponent = match.players[1 - p.index];
+  const oc = center(opponent);
+  const odx = wrappedDx(match, oc.x, c.x);
+  const ody = oc.y - c.y;
+  const odist = Math.hypot(odx, ody);
+  const noise = () => (rand(match) - 0.5) * 2 * skill.aimErr;
+  const pressJump = hold => {
+    input.jump = true; input.jumpPressed = true;
+    p.botJumpCooldown = 0.3;
+    p.botJumpRelease = hold;
+  };
+  const setMove = (dir, run) => {
+    input.left = dir < 0; input.right = dir > 0;
+    input.run = !!run && dir !== 0;
+    input.sneak = false;
+  };
+
+  // Mistakes on lower levels: hesitate, run the wrong way briefly, or
+  // forget the Sprite and go for a coin instead. Rolled at most about
+  // once a second so the table chance is per-second, not per-think.
+  if (st.mistakeCd <= 0 && !p.climbing) {
+    st.mistakeCd = 0.9 + rand(match) * 0.4;
+    if (rand(match) < skill.mistake) {
+      const kind = rand(match);
+      if (kind < 0.45) st.hesitate = 0.22 + rand(match) * 0.3;
+      else if (kind < 0.75) { st.wrongDir = rand(match) < 0.5 ? -1 : 1; st.wrongTime = 0.2 + rand(match) * 0.25; }
+      else st.forget = 1 + rand(match) * 1.4;
+    }
+  }
+  if (st.hesitate > 0 && !p.climbing) {
+    setMove(0, false);
+    input.jump = false; input.action = false; input.push = false;
+    input.pound = false; input.item = false; input.up = false; input.down = false;
+    return input;
+  }
+
+  // Climbing: up toward the goal, jump off toward a goal below or
+  // sideways near the top, drop onto an opponent below (high level).
+  if (p.climbing) {
+    setMove(0, false);
+    input.action = false; input.push = false; input.pound = false; input.item = false;
+    const goal = st.goal;
+    const goalBelow = goal && goal.y > c.y + 190;
+    if (level >= 7 && opponent.climbing && ody > 70 && ody < 260 &&
+        Math.abs(odx) < 60 && rand(match) < skill.combat) {
+      input.jumpPressed = true; input.jump = true; // leap off, pound next think
+      st.pendingThrow = 0;
+      input.up = false; input.down = false;
+      return input;
+    }
+    if (goalBelow && level >= 5) {
+      const dir = Math.sign(wrappedDx(match, goal.x, c.x));
+      setMove(dir, false);
+      input.jumpPressed = true; input.jump = true;
+      input.up = false; input.down = false;
+      return input;
+    }
+    if (goal && p.y < p.climbing.topY + 36) {
+      const gdx = wrappedDx(match, goal.x, c.x);
+      if (Math.abs(gdx) > 150 && Math.abs(goal.y - c.y) < 170 && level >= 6) {
+        setMove(Math.sign(gdx), false);
+        input.jumpPressed = true; input.jump = true;
+        input.up = false; input.down = false;
+        return input;
+      }
+    }
+    input.up = true; input.down = false; input.jump = false;
+    return input;
+  }
+  input.up = false; input.down = false;
+
+  // --- Dodging ------------------------------------------------------
+  const dodgeRoll = () => rand(match) < skill.dodge + 0.18;
+  if (skill.dodge > 0 && !p.groundPounding && p.poundHover <= 0) {
+    // Incoming projectiles: jump / sidestep / push-deflect / duck.
+    for (const pr of match.projectiles) {
+      if (pr.owner === p.index) continue;
+      const pdx = wrappedDx(match, pr.x, c.x);
+      const approaching = Math.sign(pr.vx) !== 0 && Math.sign(pdx) !== Math.sign(pr.vx);
+      if (!approaching || Math.abs(pdx) > 300) continue;
+      const tHit = Math.abs(pdx) / Math.max(120, Math.abs(pr.vx));
+      const yAt = pr.y + (pr.vy || 0) * tHit + (pr.type === 'frost' ? 620 * tHit * tHit : 0);
+      if (tHit > 0.42 || Math.abs(yAt - c.y) > 52) continue;
+      if (!dodgeRoll()) break;
+      if (p.pushCooldown <= 0 && Math.abs(pdx) < 100 && level >= 6 &&
+          rand(match) < skill.combat) {
+        setMove(Math.sign(pdx), false);
+        input.push = true; input.pushPressed = true;
+        return input;
+      }
+      if (pr.type === 'shuriken' && yAt < c.y - 16 && p.grounded && level >= 7) {
+        setMove(0, false); input.sneak = true; // duck under it
+        return input;
+      }
+      setMove(pdx > 0 ? -1 : 1, true);
+      if (p.grounded && p.botJumpCooldown <= 0) pressJump(0.2);
+      return input;
+    }
+    // Grenades about to explode: flee the radius, jump late.
+    for (const g of match.grenades) {
+      const gdx = wrappedDx(match, c.x, g.x);
+      const gd = Math.hypot(gdx, c.y - g.y);
+      if (g.fuse > 0.62 || gd > 185) continue;
+      if (!dodgeRoll()) break;
+      setMove(gdx >= 0 ? 1 : -1, true);
+      if (p.grounded && g.fuse < 0.38 && p.botJumpCooldown <= 0) pressJump(0.24);
+      return input;
+    }
+    // Opponent pounding / falling onto the bot: sidestep, push, or
+    // jump the shockwave as they land.
+    if (ody < -40 && Math.abs(odx) < 150 &&
+        (opponent.groundPounding || opponent.poundHover > 0 || opponent.vy > 300)) {
+      if (dodgeRoll()) {
+        if (p.pushCooldown <= 0 && Math.abs(odx) < 84 && opponent.vy > 180 &&
+            level >= 5 && rand(match) < skill.combat) {
+          setMove(Math.sign(odx) || 1, false);
+          input.push = true; input.pushPressed = true;
+          return input;
+        }
+        setMove(odx > 0 ? -1 : 1, true);
+        if (p.grounded && opponent.groundPounding && ody > -230 &&
+            p.botJumpCooldown <= 0) pressJump(0.2);
+        return input;
+      }
+    }
+    // Ghosts chase through walls and kill on contact, but freeze
+    // while looked at. Jump OVER a ghost ahead (it stays frozen
+    // while the bot faces it during the approach); outrun one behind.
+    for (const e of match.enemies) {
+      if (e.type !== 'ghost' || e.state === 'dead' || e.frozenTimer > 0) continue;
+      const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+      const edy = (e.y + e.h / 2) - c.y;
+      if (Math.abs(edx) > 250 || Math.abs(edy) > 96) continue;
+      if (!dodgeRoll()) break;
+      const travel = Math.sign(p.vx) || p.facing || 1;
+      if (Math.sign(edx) === travel) {
+        setMove(travel, true);
+        if (p.grounded && Math.abs(edx) < 215 && p.botJumpCooldown <= 0) {
+          pressJump(0.3);
+        }
+        return input;
+      }
+      if (Math.abs(edx) < 125) {
+        setMove(-Math.sign(edx), true); // outrun it
+        if (p.grounded && Math.abs(edx) < 72 && p.botJumpCooldown <= 0) {
+          pressJump(0.24);
+        }
+        return input;
+      }
+    }
+    // Dangerous enemies at body height in front: jump over / retreat.
+    for (const e of match.enemies) {
+      if (e.state === 'dead' || e.frozenTimer > 0) continue;
+      const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+      const edy = (e.y + e.h / 2) - c.y;
+      const dangerous = e.type === 'spiky' || e.type === 'ghost' ||
+        e.state === 'shellSlide' || (e.type === 'plant' && e.exposed > 0.4);
+      if (!dangerous || Math.abs(edx) > 105 + Math.abs(p.vx) * 0.2 ||
+          Math.abs(edy) > 66) continue;
+      if (!dodgeRoll()) break;
+      if (e.type === 'ghost' && level >= 6 && !p.grounded) {
+        p.facing = Math.sign(edx) || p.facing; // face it: it freezes
+        setMove(Math.sign(edx), true);
+        return input;
+      }
+      setMove(edx > 0 ? -1 : 1, true);
+      if (p.grounded && Math.abs(edx) > 52 && p.botJumpCooldown <= 0) pressJump(0.26);
+      return input;
+    }
+  }
+
+  // --- Goal selection -------------------------------------------------
+  const distTo = (x, y) => Math.hypot(wrappedDx(match, x, c.x), y - c.y);
+  const vertPenalty = y => (y < c.y - 150 && skill.routing < 2 ? 520 : 0);
+  let goal = null;
+  // Distance weighs less for the main objective (Sprite) than for
+  // detours, so a nearby ?-block never beats a far Sprite unless it
+  // lies right on the way there (bonus below).
+  const consider = (x, y, value, kind, distWeight = 1, extra = {}) => {
+    const banKey = `${kind}:${Math.round(x / 48)},${Math.round(y / 48)}`;
+    if (st.goalBan[banKey] > match.elapsed) return;
+    const score = value - distTo(x, y) * distWeight - vertPenalty(y);
+    if (!goal || score > goal.score) goal = { x, y, kind, score, banKey, ...extra };
+  };
+  // A platform/solid between the bot and a point above it makes the
+  // point unreachable from below (item resting on a block, etc.).
+  const obstructedAbove = (x, y) => {
+    if (y > c.y - 70) return false;
+    const spans = [...match.solids, ...match.course.platforms];
+    return spans.some(sol => {
+      const dx = wrappedDx(match, x, sol.x + sol.w / 2);
+      return Math.abs(dx) < sol.w / 2 + 6 && sol.y > y && sol.y < c.y;
+    });
+  };
+  const onWayBonus = (x, y, bonus) => {
+    if (!match.star.active) return bonus * 0.4;
+    const toStar = distTo(match.star.x, match.star.y);
+    const via = distTo(x, y) +
+      Math.hypot(wrappedDx(match, match.star.x, x), match.star.y - y);
+    return via < toStar + 190 ? bonus : 0;
+  };
+  if (st.forget <= 0) {
+    for (const loose of match.looseStars) {
+      if (loose.collectDelay > 0.25 && loose.owner === p.index) continue;
+      consider(loose.x, loose.y, 1050, 'loose', 0.26);
+    }
+    if (match.star.active) {
+      let value = 980;
+      // Race awareness: if the opponent is clearly closer, a strong
+      // bot may intercept them instead of running a lost race.
+      if (level >= 7 && distTo(match.star.x, match.star.y) >
+          Math.hypot(wrappedDx(match, match.star.x, oc.x), match.star.y - oc.y) + 340) {
+        value -= 70;
+      }
+      consider(match.star.x, match.star.y, value, 'star', 0.26);
+    }
+    for (const power of match.powerups) {
+      if (distTo(power.x, power.y) < 480 && !obstructedAbove(power.x, power.y)) {
+        consider(power.x, power.y, 360, 'powerup', 0.8);
+      }
+    }
+    const wantsItem = !p.ability || !p.storedItem;
+    if (wantsItem) {
+      for (const s of match.solids) {
+        if (s.type !== 'question' || s.used) continue;
+        const d = distTo(s.x + s.w / 2, s.y + s.h / 2);
+        // Only from below (jump-hit) or falling onto its top; a block
+        // under the bot's platform is not a goal.
+        const fromBelow = feetY > s.y + s.h - 12;
+        const dropOnto = feetY < s.y - 80 &&
+          Math.abs(wrappedDx(match, s.x + s.w / 2, c.x)) < 90;
+        if (d < 140 + skill.greed * 220 && (fromBelow || dropOnto)) {
+          const bx = s.x + s.w / 2;
+          consider(bx, s.y + s.h + 60,
+            190 + skill.greed * 120 + onWayBonus(bx, s.y, 90),
+            'block', 1.35, { blockY: s.y });
+        }
+      }
+    }
+    // Attack the opponent when close, advantaged, or they carry a
+    // Sprite worth stealing; invincibility turns contact into a hit.
+    if (odist < 310 && opponent.invulnTimer <= 0 &&
+        (opponent.score > 0 || p.invincibleTimer > 0 || opponent.stun > 0 ||
+         opponent.slowTimer > 0 || !match.star.active || odist < 175)) {
+      let value = 310 + skill.combat * 270;
+      if (opponent.score > 0) value += 170;
+      if (opponent.stun > 0 || opponent.slowTimer > 0) value += 280;
+      if (p.invincibleTimer > 0) value += 340;
+      if (p.score >= match.options.starsToWin - 1) value -= 220; // protect the lead
+      consider(oc.x, oc.y, value, 'opponent', 0.9);
+    }
+  }
+  for (const coin of match.coins) {
+    if (coin.taken) continue;
+    const d = distTo(coin.x, coin.y);
+    if (d < 150 + skill.greed * 300) {
+      consider(coin.x, coin.y, 210 + onWayBonus(coin.x, coin.y, 90), 'coin', 1.15);
+    }
+  }
+  if (!goal) goal = { x: match.course.width / 2, y: 500, kind: 'wander', score: 0 };
+  // Goal timeout: a detour goal (block/powerup/coin) that does not
+  // get reached in a few seconds is banned for a while; the Sprite
+  // itself is never banned.
+  if (goal.banKey && goal.banKey === st.goalAgeKey) st.goalAge += thinkDt;
+  else { st.goalAgeKey = goal.banKey || ''; st.goalAge = 0; }
+  if (st.goalAge > 5.5 && ['block', 'powerup', 'coin'].includes(goal.kind)) {
+    st.goalBan[goal.banKey] = match.elapsed + 9;
+    st.goalAge = 0; st.goalAgeKey = '';
+    goal = match.star.active
+      ? { x: match.star.x, y: match.star.y, kind: 'star', score: 0 }
+      : { x: match.course.width / 2, y: 500, kind: 'wander', score: 0 };
+  }
+  st.goal = goal;
+  const gdx = wrappedDx(match, goal.x, c.x);
+  const gdy = goal.y - c.y;
+
+  // --- Air combat: stomp / pound / pound-cancel -----------------------
+  input.pound = false;
+  if (!p.grounded && !p.inWater) {
+    const heightAbove = (opponent.y) - feetY; // feet above opponent head
+    if ((p.groundPounding || p.poundHover > 0) && level >= 7 &&
+        Math.abs(odx) > 105 && rand(match) < skill.combat) {
+      // Pound will miss: cancel it with a jump (V9 cancel).
+      input.jump = true; input.jumpPressed = true;
+      p.botJumpRelease = 0.18;
+      setMove(Math.sign(odx), true);
+      return input;
+    }
+    if (p.poundHover <= 0 && !p.groundPounding && p.poundCooldown <= 0 &&
+        heightAbove > 36 && heightAbove < 330 && p.vy > -170) {
+      const fallTime = Math.sqrt(2 * Math.max(1, heightAbove) / 3000);
+      const predDx = odx + opponent.vx * fallTime * skill.combat + noise() * 0.5;
+      if (Math.abs(predDx) < 30 + skill.combat * 26 &&
+          opponent.invulnTimer <= 0 && rand(match) < skill.combat + 0.25) {
+        input.pound = true; input.poundPressed = true;
+        setMove(0, false);
+        return input;
+      }
+      // Pound a stompable/spiky enemy directly below instead.
+      if (level >= 6) {
+        for (const e of match.enemies) {
+          if (e.state === 'dead' || e.type === 'ghost' || e.type === 'lavaBubble') continue;
+          const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+          const eHeight = e.y - feetY;
+          if (Math.abs(edx) < 34 && eHeight > 50 && eHeight < 280) {
+            input.pound = true; input.poundPressed = true;
+            setMove(0, false);
+            return input;
+          }
+        }
+      }
+    }
+  }
+
+  // --- Routing / movement ---------------------------------------------
+  let moveTarget = { x: goal.x, y: goal.y };
+  let waypoint = null;
+  const goalAbove = goal.y + 30 < feetY - 125;
+  const useGraph = skill.routing >= 2 && goalAbove &&
+    ['star', 'loose', 'powerup', 'coin', 'wander'].includes(goal.kind);
+  if (useGraph) {
+    const key = `${goal.kind}:${Math.round(goal.x / 48)},${Math.round(goal.y / 48)}`;
+    // Keep following a valid path; replanning every think makes the
+    // bot flip-flop between routes. Replan on goal change, exhausted
+    // path, waypoint timeout/ban, or when knocked far off the path.
+    const curWp = st.path && st.path[st.wp];
+    const offPath = curWp &&
+      Math.hypot(wrappedDx(match, curWp.x, c.x), curWp.y - feetY) >
+        (curWp.kind === 'climbBottom' || curWp.kind === 'ropeTop' ? 1700 : 900);
+    if (key !== st.goalKey || !st.path || st.wp >= st.path.length || offPath) {
+      st.goalKey = key;
+      st.path = botPlanPath(match, p, goal, st.ban);
+      st.wp = 0;
+      st.wpTime = 0;
+      st.replan = skill.routing >= 3 ? 0.7 : 1.5;
+    }
+    if (st.path && st.wp < st.path.length) {
+      // Compression: if the path leads to a vine/rope entry and all
+      // intermediate nodes are near the bot's level, run straight to
+      // the entry instead of hopping every platform on the way.
+      const entryIdx = st.path.findIndex((n, i) => i >= st.wp &&
+        (n.kind === 'climbBottom' || n.kind === 'ropeTop'));
+      if (entryIdx > st.wp && feetY > 180 &&
+          st.path.slice(st.wp, entryIdx).every(n => n.y >= feetY - 175)) {
+        st.wp = entryIdx;
+      }
+      waypoint = st.path[st.wp];
+      // Entry waypoints are done once the bot is climbing or already
+      // above them (climb dismount): advance instead of waiting at
+      // the top for a bottom waypoint that will never be "reached".
+      while (waypoint && (waypoint.kind === 'climbBottom' ||
+             waypoint.kind === 'ropeTop') &&
+             (p.climbing || feetY < waypoint.y - 380)) {
+        st.wp += 1; st.wpTime = 0; st.wpBest = undefined;
+        waypoint = st.path[st.wp] || null;
+      }
+      if (!waypoint) {
+        moveTarget = { x: goal.x, y: goal.y };
+      } else {
+      const wdx = wrappedDx(match, waypoint.x, c.x);
+      const reached = Math.abs(wdx) < 36 && Math.abs(waypoint.y - feetY) < 54 &&
+        waypoint.kind !== 'climbBottom' && waypoint.kind !== 'ropeTop';
+      // Progress-based timeout: travelling far to an entry is not
+      // being stuck. Only a close waypoint without progress, or a
+      // long stretch without getting closer, counts as stuck.
+      const wpDist = Math.hypot(wdx, waypoint.y - feetY);
+      if (st.wpBest === undefined || wpDist < st.wpBest - 26) {
+        st.wpBest = wpDist; st.wpTime = 0;
+      } else st.wpTime += thinkDt;
+      const wpTimeout = skill.routing >= 3 ? 2.4 : 3.6;
+      if (reached) {
+        st.wp += 1; st.wpTime = 0; st.wpBest = undefined;
+        waypoint = st.path[st.wp] || null;
+      } else if (st.wpTime > wpTimeout && (wpDist < 430 || st.wpTime > 7)) {
+        if (skill.routing >= 3) {
+          st.ban[`${Math.round(waypoint.x / 48)},${Math.round(waypoint.y / 48)}`] =
+            match.elapsed + 5;
+        }
+        st.path = null; st.replan = 0; st.wpTime = 0; st.wpBest = undefined;
+        waypoint = null;
+      }
+      if (waypoint) moveTarget = { x: waypoint.x, y: waypoint.y - 30 };
+      }
+    }
+  } else if (!goalAbove) {
+    st.path = null; st.goalKey = ''; // stale path must not steer later
+  }
+  if (skill.routing === 1 && goalAbove) {
+    // Low routing: climb only when a vine/rope entry is already close.
+    let entry = null, entryD = Infinity;
+    for (const t of climbTargets(match)) {
+      const d = Math.abs(wrappedDx(match, t.x, c.x));
+      if (d < entryD && c.y > t.topY - 40 && c.y < t.bottomY + 90) { entry = t; entryD = d; }
+    }
+    if (entry && entryD < 130) moveTarget = { x: entry.x, y: entry.bottomY - 30, climb: entry };
+  }
+
+  const tdx = wrappedDx(match, moveTarget.x, c.x);
+  let dir = tdx < -16 ? -1 : tdx > 16 ? 1 : 0;
+  if (st.wrongTime > 0) dir = st.wrongDir;
+  if (st.reverseTime > 0 && dir !== 0) dir = -dir;
+  // Falling over a pit/lava: steer to the nearest solid edge and
+  // wall-jump out instead of dropping in.
+  if (!p.grounded && p.vy > 120 &&
+      terrainHeightAt(match.course, c.x) === Infinity) {
+    const leftSafe = terrainHeightAt(match.course, c.x - 175) !== Infinity;
+    const rightSafe = terrainHeightAt(match.course, c.x + 175) !== Infinity;
+    if (leftSafe !== rightSafe) dir = rightSafe ? 1 : -1;
+    else if (leftSafe && rightSafe) dir = Math.sign(p.vx) || dir;
+  }
+  // Airborne over an enemy: steer onto its head (stomp) instead of
+  // landing beside it, which is lethal in small form.
+  if (!p.grounded && p.vy > -60 && level >= 4) {
+    for (const e of match.enemies) {
+      if (e.state === 'dead' || e.frozenTimer > 0 || e.type === 'ghost' ||
+          e.type === 'lavaBubble' || e.type === 'spiky' || e.type === 'plant') continue;
+      const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+      const eHeight = e.y - feetY;
+      if (Math.abs(edx) < 105 && eHeight > -16 && eHeight < 150) {
+        dir = edx < -10 ? -1 : edx > 10 ? 1 : 0;
+        break;
+      }
+    }
+  }
+  // Brake over a close goal so the bot drops onto it instead of
+  // overshooting (precision grows with level).
+  if (!p.grounded && Math.abs(gdx) < 44 && Math.abs(gdy) < 130 && level >= 5) {
+    dir = Math.abs(p.vx) > 130 ? -Math.sign(p.vx) : 0;
+  }
+  // Goal far below but almost straight under the bot: walk to the
+  // platform edge and drop (prefer the side with safe ground below).
+  if (p.grounded && gdy > 130 && Math.abs(gdx) < 74 && !waypoint) {
+    const safe = side => terrainHeightAt(match.course, c.x + side * 135) !== Infinity;
+    const pref = Math.sign(gdx) || p.facing || 1;
+    dir = safe(pref) ? pref : (safe(-pref) ? -pref : pref);
+  }
+  const farGoal = Math.abs(gdx) > 240 || Math.abs(tdx) > 240;
+  // Precision on platform chains: no full run speed for a close,
+  // elevated waypoint (overshoot / ice slide off the edge).
+  const preciseWp = waypoint && Math.abs(tdx) < 350 && waypoint.y < feetY - 30;
+  setMove(dir, (farGoal || level >= 7) && !preciseWp);
+  input.action = false; input.push = false; input.item = false;
+
+  let suppressJump = false;
+  // Climb entry handling (waypoint or low-routing entry).
+  const climbEntry = moveTarget.climb ||
+    (waypoint && waypoint.kind === 'climbBottom' ? waypoint : null) ||
+    // Knocked off a vine: waypoint is already the climb top, but the
+    // bot is far below it — grab the vine again from here.
+    (waypoint && waypoint.kind === 'climbTop' && feetY > waypoint.y + 200
+      ? waypoint : null);
+  if (climbEntry) {
+    const cdx = wrappedDx(match, climbEntry.x, c.x);
+    setMove(cdx < -14 ? -1 : cdx > 14 ? 1 : 0, false);
+    if (Math.abs(cdx) <= 32) {
+      input.up = true;
+      if (p.grounded && climbEntry.y !== undefined &&
+          climbEntry.y < feetY - 46 && p.botJumpCooldown <= 0) pressJump(0.22);
+    }
+  }
+  // Rope-arrow waypoint: hit the block from below, then climb the rope.
+  if (waypoint && waypoint.kind === 'ropeTop') {
+    const block = match.solids.find(s => s.type === 'ropeArrow' &&
+      Math.abs(wrappedDx(match, s.x + s.w / 2, waypoint.x)) < 30 &&
+      Math.abs(s.y - waypoint.y) < 30);
+    const rope = (match.ropes || []).find(r =>
+      Math.abs(wrappedDx(match, r.x, waypoint.x)) < 30);
+    if (rope) {
+      const rdx = wrappedDx(match, rope.x, c.x);
+      input.up = true;
+      if (Math.abs(feetY - waypoint.y) < 26) {
+        // Standing on the block top: jump and grab the rope.
+        setMove(rdx < -14 ? -1 : rdx > 14 ? 1 : 0, false);
+        if (p.grounded && p.botJumpCooldown <= 0) pressJump(0.26);
+      } else if (feetY > waypoint.y + 40) {
+        // Below the block: grabbing from directly underneath is
+        // impossible (the head bonks the block), so jump up beside
+        // the block and grab the rope in mid-air.
+        const side = rdx > 0 ? -1 : 1;
+        const sideX = rope.x + side * 42;
+        const sdx = wrappedDx(match, sideX, c.x);
+        if (p.grounded) {
+          setMove(sdx < -12 ? -1 : sdx > 12 ? 1 : 0, false);
+          if (Math.abs(sdx) <= 26 && p.botJumpCooldown <= 0) pressJump(0.3);
+        } else if (p.y < waypoint.y + 8) {
+          // Head above the block top: steer in and grab the rope.
+          setMove(rdx < -8 ? -1 : rdx > 8 ? 1 : 0, false);
+        } else {
+          // Still rising beside the block: steering in now would
+          // side-collide with the block and kill the jump.
+          setMove(0, false);
+        }
+      } else {
+        setMove(rdx < -14 ? -1 : rdx > 14 ? 1 : 0, false);
+      }
+      if (feetY < waypoint.y - 190) { st.wp += 1; st.wpTime = 0; }
+    } else if (block && !block.used) {
+      const bdx = wrappedDx(match, block.x + block.w / 2, c.x);
+      if (feetY <= block.y + block.h + 34) {
+        // Standing on / level with the block: the arrow must be hit
+        // from below, so step off sideways and drop under it first.
+        const away = bdx > 6 ? -1 : bdx < -6 ? 1 : (p.facing || 1);
+        setMove(away, false);
+        input.jump = false;
+        suppressJump = true;
+      } else if (feetY < block.y + block.h + 78 && Math.abs(bdx) > 26) {
+        // Beside the block on a platform with low clearance: sneak
+        // under the block (crouched height fits), then jump-hit it.
+        setMove(bdx < 0 ? -1 : 1, false);
+        input.sneak = true;
+        suppressJump = true;
+      } else {
+        setMove(bdx < -16 ? -1 : bdx > 16 ? 1 : 0, Math.abs(bdx) > 200);
+        if (p.grounded && Math.abs(bdx) <= 30 && p.botJumpCooldown <= 0) {
+          pressJump(0.3);
+        }
+      }
+    } else {
+      // Arrow flying / block used: wait under the rope line, hold up.
+      const bdx = wrappedDx(match, waypoint.x, c.x);
+      setMove(bdx < -14 ? -1 : bdx > 14 ? 1 : 0, false);
+      input.up = true;
+      if (p.grounded && Math.abs(bdx) <= 30 && p.botJumpCooldown <= 0) pressJump(0.26);
+    }
+  }
+
+  // --- Jump triggers ----------------------------------------------------
+  const grounded = p.grounded;
+  if (p.inWater && p.botJumpCooldown <= 0) {
+    pressJump(0.14);
+  } else if (!grounded && p.wallTimer > 0 && p.wallDir !== 0 && level >= 4 &&
+      (goalAbove || waypoint || terrainHeightAt(match.course, c.x) === Infinity) &&
+      p.botJumpCooldown <= 0) {
+    // Wall jump: out of pits, up walls toward the goal.
+    setMove(-p.wallDir, true);
+    pressJump(0.24);
+  } else if (grounded && p.botJumpCooldown <= 0 && !suppressJump &&
+      (dir !== 0 || goal.kind === 'block' ||
+       (gdy < -84 && Math.abs(gdx) < 185))) {
+    const look = 52 + Math.abs(p.vx) * 0.13 + noise() * 0.6;
+    const groundAhead = terrainHeightAt(match.course, c.x + dir * look);
+    const pitAhead = groundAhead === Infinity && goal.y > c.y - 170;
+    const wallAhead = match.solids.some(s =>
+      Math.abs(wrappedDx(match, s.x + s.w / 2, c.x) - dir * (s.w / 2 + 36)) < 28 &&
+      feetY > s.y + 18 && p.y < s.y + s.h - 6);
+    const platWall = match.course.platforms.some(plat =>
+      Math.abs(wrappedDx(match, plat.x + plat.w / 2, c.x) - dir * (plat.w / 2 + 36)) < 40 &&
+      feetY > plat.y + 20 && p.y < plat.y + plat.h);
+    const enemyLook = 105 + Math.abs(p.vx) * 0.24 + skill.combat * 36;
+    const enemyAhead = match.enemies.some(e =>
+      e.state !== 'dead' && e.frozenTimer <= 0 &&
+      (e.type !== 'plant' || e.exposed > 0.35) &&
+      wrappedDx(match, e.x + e.w / 2, c.x) * dir > 30 &&
+      wrappedDx(match, e.x + e.w / 2, c.x) * dir < enemyLook &&
+      Math.abs((e.y + e.h / 2) - c.y) < 72);
+    // Sequence waypoints (rope block / vine entry) handle their own
+    // jumping; a generic jump here would stop the bot dropping under
+    // the rope block to hit it from below.
+    const wpAbove = waypoint && waypoint.y < feetY - 46 &&
+      waypoint.kind !== 'ropeTop' && waypoint.kind !== 'climbBottom' &&
+      Math.abs(wrappedDx(match, waypoint.x, c.x)) < 255;
+    const goalAboveClose = gdy < -84 && Math.abs(gdx) < 185 && !waypoint;
+    const blockJump = goal.kind === 'block' && Math.abs(gdx) < 36 &&
+      goal.blockY !== undefined && feetY > goal.blockY + 52;
+    // Chain jumps build speed only on clear flat ground: never on
+    // ice, never toward a pit/enemy/wall (that is how bots die).
+    const clearAhead = !match.course.ice &&
+      terrainHeightAt(match.course, c.x + dir * 210) !== Infinity &&
+      terrainHeightAt(match.course, c.x + dir * 390) !== Infinity &&
+      !match.enemies.some(e => e.state !== 'dead' &&
+        wrappedDx(match, e.x + e.w / 2, c.x) * dir > 0 &&
+        wrappedDx(match, e.x + e.w / 2, c.x) * dir < 400 &&
+        Math.abs((e.y + e.h / 2) - c.y) < 90);
+    const chainJump = level >= 8 && p.chainTimer > 0 && Math.abs(p.vx) > 320 &&
+      Math.abs(gdx) > 620 && !pitAhead && clearAhead && !wallAhead;
+    // On an elevated platform/block with no support ahead at feet
+    // level: jump the gap instead of running off the edge.
+    let edgeJump = false;
+    if (terrainHeightAt(match.course, c.x) > feetY + 70) {
+      const aheadX = c.x + dir * (58 + Math.abs(p.vx) * 0.1);
+      const support = match.course.platforms.some(plat =>
+        Math.abs(plat.y - feetY) < 64 &&
+        wrappedDx(match, aheadX, plat.x + plat.w / 2) > -plat.w / 2 &&
+        wrappedDx(match, aheadX, plat.x + plat.w / 2) < plat.w / 2) ||
+        match.solids.some(sol => Math.abs(sol.y - feetY) < 64 &&
+          Math.abs(wrappedDx(match, aheadX, sol.x + sol.w / 2)) < sol.w / 2);
+      // Only chain-jump on the upper tier / toward a platform
+      // waypoint; on a lower platform heading for a far entry the
+      // bot should drop to the ground and run instead.
+      edgeJump = !support && (feetY < 180 ||
+        (waypoint && ['platform', 'block', 'climbTop'].includes(waypoint.kind)));
+    }
+    const stompJump = goal.kind === 'opponent' && Math.abs(odx) > 52 &&
+      Math.abs(odx) < 150 && Math.abs(ody) < 80 && opponent.grounded &&
+      rand(match) < skill.combat + 0.3;
+    if (pitAhead || wallAhead || platWall || enemyAhead || wpAbove ||
+        goalAboveClose || blockJump || chainJump || stompJump || edgeJump) {
+      // A platform over a pit: a full jump bonks its underside and
+      // drops the bot in the pit/lava. Short-hop under it instead.
+      const overheadPlat = match.course.platforms.find(plat =>
+        plat.y + plat.h < p.y && plat.y + plat.h > p.y - 190 &&
+        Math.abs(wrappedDx(match, c.x + dir * 130, plat.x + plat.w / 2)) < plat.w / 2 + 30);
+      // Platform over the pit and bot not under it yet: full jump
+      // onto the platform (stepping stone). Already under it:
+      // short-hop across underneath.
+      const underPlat = overheadPlat &&
+        Math.abs(wrappedDx(match, c.x, overheadPlat.x + overheadPlat.w / 2)) <
+          overheadPlat.w / 2;
+      const hold = pitAhead && overheadPlat && underPlat ? 0.1
+        : pitAhead && overheadPlat ? 0.3
+        : enemyAhead && !pitAhead ? 0.17 + skill.combat * 0.1
+        : 0.24 + rand(match) * 0.1;
+      pressJump(hold);
+    }
+  } else if (!grounded && level >= 8 && !match.course.ice && p.vy > 520 &&
+      Math.abs(gdx) > 660 && p.botJumpCooldown <= 0) {
+    // Buffered chain jump just before landing keeps built-up speed.
+    const gy = terrainHeightAt(match.course, c.x + p.vx * 0.09);
+    if (gy !== Infinity && gy - feetY > 0 && gy - feetY < 78) pressJump(0.26);
+  }
+  // Stuck detection: jump, then briefly reverse / replan.
+  if (grounded && dir !== 0 && Math.abs(p.vx) < 38 && !climbEntry && !suppressJump) {
+    st.stuckTime += thinkDt;
+    if (st.stuckTime > 0.45 && p.botJumpCooldown <= 0) {
+      pressJump(0.26);
+      st.stuckTime = 0;
+      if (level >= 5) { st.reverseTime = 0.32; st.path = null; st.replan = 0; }
+    }
+  } else st.stuckTime = Math.max(0, st.stuckTime - thinkDt * 2);
+
+  // No-progress watchdog: whatever the cause (unreachable waypoint,
+  // platform edge, bonking a ceiling), a bot that has barely moved
+  // for a while jumps, reverses briefly and replans. Stronger bots
+  // notice sooner. This is the anti-hang guarantee.
+  if (st.watchX === null || Math.hypot(wrappedDx(match, c.x, st.watchX), c.y - st.watchY) > 64) {
+    st.watchX = c.x; st.watchY = c.y; st.watchTime = 0;
+  } else {
+    st.watchTime += thinkDt;
+    const limit = 2.7 - skill.combat * 1.3;
+    if (st.watchTime > limit && p.grounded) {
+      st.watchTime = 0; st.watchX = c.x; st.watchY = c.y;
+      st.reverseTime = 0.45; st.path = null; st.replan = 0;
+      if (p.botJumpCooldown <= 0) pressJump(0.28);
+    }
+  }
+
+  // --- Push (offensive) -------------------------------------------------
+  if (p.pushCooldown <= 0 && Math.sign(odx) === p.facing &&
+      Math.abs(odx) > 16 && Math.abs(odx) < 84 && Math.abs(ody) < 72 &&
+      rand(match) < skill.combat + 0.35) {
+    input.push = true; input.pushPressed = true;
+  }
+
+  // --- Ability throws (led by skill, aim noise by level) ----------------
+  if (p.actionCooldown <= 0 && st.throwCd <= 0 && opponent.invulnTimer <= 0) {
+    const lead = 0.3 + skill.itemSkill * 0.7;
+    const throwAt = () => {
+      setMove(Math.sign(odx) || p.facing, false);
+      input.action = true; input.actionPressed = true;
+      st.throwCd = (1 - skill.itemSkill) * 0.8 + rand(match) * 0.15;
+    };
+    if (p.ability === 'grenade' && odist > 185 && odist < 570 && Math.abs(ody) < 205) {
+      const flight = 0.85;
+      const predDx = odx + opponent.vx * flight * lead + noise();
+      if (Math.sign(predDx) === Math.sign(odx) &&
+          Math.abs(predDx) > 150 && Math.abs(predDx) < 610) throwAt();
+    } else if (p.ability === 'shuriken' && p.ammo > 0 && odist < 660) {
+      const tHit = Math.abs(odx) / 825;
+      const predDy = ody + opponent.vy * tHit * lead + noise() * 0.6;
+      if (Math.abs(predDy) < 40 + (1 - skill.itemSkill) * 46) throwAt();
+      else if (level >= 7 && ody < -68 && ody > -185 && p.grounded &&
+          Math.abs(odx) < 430 && p.botJumpCooldown <= 0) {
+        pressJump(0.2); // jump to line the throw up with their height
+        st.pendingThrow = 0.34;
+      }
+    } else if (p.ability === 'frost' && odist > 140 && odist < 530 && Math.abs(ody) < 165) {
+      const predDx = odx + opponent.vx * 0.7 * lead + noise();
+      if (Math.sign(predDx) === Math.sign(odx)) throwAt();
+    }
+    if (st.pendingThrow > 0 && p.ability === 'shuriken' && p.ammo > 0 &&
+        Math.abs(ody) < 62 && odist < 660) {
+      st.pendingThrow = 0;
+      throwAt();
+    }
+  }
+
+  // --- Stored item timing -------------------------------------------------
+  if (p.storedItem && st.itemCd <= 0) {
+    const threat = odist < 260 || match.projectiles.some(pr => pr.owner !== p.index &&
+      Math.abs(wrappedDx(match, pr.x, c.x)) < 300) ||
+      match.grenades.some(g => g.owner !== p.index && g.fuse < 0.7 &&
+        Math.hypot(wrappedDx(match, c.x, g.x), c.y - g.y) < 220);
+    let use = false;
+    if (p.storedItem === 'can' && p.size !== 'big') use = rand(match) < skill.itemSkill + 0.35;
+    else if (p.storedItem === 'shield' && p.shieldTimer <= 0) {
+      use = threat || (level < 4 && odist < 430 && rand(match) < 0.4);
+    } else if (p.storedItem === 'core') use = odist < 310 || (goal.kind === 'star' && odist < 430);
+    else if (p.storedItem === 'smoke') {
+      use = (odist < 175 && (p.score > 0 || level >= 6)) ||
+        (level >= 7 && goal.kind === 'star' && Math.abs(gdx) > 210 &&
+         Math.abs(gdx) < 540 && Math.sign(gdx) === p.facing && Math.abs(gdy) < 90);
+    } else if (['grenade', 'frost', 'shuriken'].includes(p.storedItem) &&
+        p.ability !== p.storedItem) {
+      use = odist < 520 && rand(match) < skill.itemSkill + 0.3;
+    }
+    if (use) {
+      input.item = true; input.itemPressed = true;
+      st.itemCd = 0.8;
+    }
+  }
   return input;
 }
 
@@ -1071,7 +2037,7 @@ function stepClimbing(match, p, input, dt) {
     p.vx = dir * 435; p.vy = dir !== 0 ? -725 : -775; p.grounded = false;
     p.jumpBuffer = 0; p.squash = -0.22;
     emit(match, 'jump', center(p).x, p.y);
-    updateAnimation(p, dt);
+    updateAnimation(p, dt, match);
     return;
   }
   if (dir !== 0) p.facing = dir;
@@ -1107,7 +2073,7 @@ function stepClimbing(match, p, input, dt) {
     }
   }
   p.lean += (0 - p.lean) * Math.min(1, dt * 11);
-  updateAnimation(p, dt);
+  updateAnimation(p, dt, match);
 }
 
 // Character-flavoured particles: astronaut jetpack flames, ninja smoke.
@@ -1135,7 +2101,13 @@ function stepPlayer(match, p, input, dt) {
   const course = match.course;
   p.coyote = Math.max(0, p.coyote - dt);
   p.perfectWindow = Math.max(0, p.perfectWindow - dt);
-  p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+  // A jump pressed during the short ground-pound landing stun stays
+  // buffered and fires the moment the stun ends (input buffering).
+  if (!(p.stun > 0 && p.grounded)) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+  p.poundCooldown = Math.max(0, (p.poundCooldown || 0) - dt);
+  p.animHitTimer = Math.max(0, (p.animHitTimer || 0) - dt);
+  p.animItemTimer = Math.max(0, (p.animItemTimer || 0) - dt);
+  p.poundCancelTimer = Math.max(0, (p.poundCancelTimer || 0) - dt);
   p.wallTimer = Math.max(0, p.wallTimer - dt);
   p.squash = approach(p.squash, 0, dt * 2.8);
   p.flipTimer = Math.max(0, p.flipTimer - dt);
@@ -1207,10 +2179,37 @@ function stepPlayer(match, p, input, dt) {
   }
   p.climbTimer = 0;
 
+  // V9 animation cancel: pressing jump again before landing cancels
+  // the ground pound in both phases (hover and fall) into a clean
+  // jump/fall. Against a wall it becomes a wall jump. The cancel
+  // consumes the jump press (no double jump afterwards) and starts a
+  // short pound cooldown, so pound -> cancel -> pound cannot loop.
+  // Input-level rule: identical for touch, controller and keyboard.
+  if (!stunned && input.jumpPressed && !p.grounded &&
+      (p.poundHover > 0 || p.groundPounding)) {
+    const wasHover = p.poundHover > 0;
+    p.poundHover = 0; p.groundPounding = false;
+    p.poundCooldown = 0.35; p.poundCancelTimer = 0.32;
+    p.jumpBuffer = 0; p.flipTimer = 0; p.squash = -0.22;
+    if (p.wallTimer > 0 && p.wallDir !== 0) {
+      p.vx = -p.wallDir * PHYS.wallJumpVelocityX;
+      p.vy = -PHYS.wallJumpVelocity;
+      p.facing = -p.wallDir; p.wallTimer = 0; p.wallSliding = false;
+      p.wallJumpTimer = 0.24;
+    } else {
+      if (dir !== 0) { p.facing = dir; p.vx = dir * 285; }
+      p.vy = wasHover ? -735 : -640;
+    }
+    p.jumpTimer = 0.22;
+    dustPuff(match, center(p).x, center(p).y + 16, -p.facing, 4);
+    emit(match, 'poundCancel', center(p).x, p.y, 'CANCEL!', '#bdeaff',
+      { player: p.index, hover: wasHover });
+  }
   // V8.1: pound only via its own (mappable, deletable) action — sneak/down
   // alone never triggers it unless the player bound pound there.
   if (!stunned && (input.poundPressed || (input.pound && !p.prevPound)) &&
-      !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding) {
+      !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding &&
+      p.poundCooldown <= 0) {
     p.poundHover = PHYS.groundPoundHover;
     p.vx = 0; p.vy = 0; p.squash = -0.2;
     startFlip(p, p.facing, PHYS.groundPoundHover + 0.06);
@@ -1335,6 +2334,7 @@ function stepPlayer(match, p, input, dt) {
         owner: p.index, fuse: 1.6, life: 1.6, grounded: false,
         impactDone: false, impactVictims: [], armTimer: 0.25, rot: 0
       });
+      p.animItemTimer = 0.24;
       emit(match, 'grenade', c.x, c.y);
     } else if (p.ability === 'shuriken' && p.ammo > 0) {
       p.actionCooldown = 0.32;
@@ -1344,6 +2344,7 @@ function stepPlayer(match, p, input, dt) {
         vx: p.facing * 825, vy: 0, owner: p.index, life: 2.4,
         bounces: 2, grounded: false, rot: 0
       });
+      p.animItemTimer = 0.24;
       emit(match, 'shuriken', c.x, c.y);
       if (p.ammo <= 0) { p.ability = null; p.ammoType = null; syncForm(match, p, true); }
     } else if (p.ability === 'frost' &&
@@ -1354,6 +2355,7 @@ function stepPlayer(match, p, input, dt) {
         vx: p.facing * 465 + p.vx * 0.25, vy: -265, owner: p.index,
         life: 2.6, bounces: 0, grounded: false, rot: 0
       });
+      p.animItemTimer = 0.24;
       emit(match, 'frost', c.x, c.y);
     }
   }
@@ -1471,6 +2473,20 @@ function stepPlayer(match, p, input, dt) {
     for (const offset of [-course.width, 0, course.width]) {
       if (!overlapsSolid(match, p, s, offset)) continue;
       if (p.vy >= 0 && prevBottom <= s.y + 14) {
+        // V9: landing on a ?-block from above triggers it too (real
+        // fall or ground pound, not walking across its top: impact
+        // speed separates the two). A pound on a brick cracks/breaks
+        // it; if it breaks, the player falls through instead of
+        // landing on air. Side contact never triggers anything.
+        const impactVy = p.vy;
+        if (s.type === 'question' && !s.used &&
+            (p.groundPounding || impactVy > 95)) {
+          triggerQuestion(match, s, p, true);
+        }
+        if (s.type === 'brick' && p.groundPounding) {
+          const broke = damageBrick(match, s, (p.big || p.size === 'big' || p.ability) ? 2 : 1, true);
+          if (broke) continue; // fall through the broken brick
+        }
         p.y = s.y - p.h; p.vy = 0; p.grounded = true;
       } else if (p.vy < 0 && prevTop >= s.y + s.h - 14) {
         // Corner correction: grazing a block edge nudges you around it
@@ -1483,17 +2499,7 @@ function stepPlayer(match, p, input, dt) {
         p.y = s.y + s.h; p.vy = 30; p.squash = 0.16;
         if (s.type === 'question' && !s.used) {
           // The display freezes on the shown item; exactly that item comes out.
-          const item = rouletteItemFor(match, s, p.index);
-          s.used = true; s.frozenItem = item; s.freezeT = 0.7; s.bounceT = 0.3;
-          burst(match, s.x + s.w / 2, s.y, '#ffd83d', 10, 170);
-          emit(match, 'question', s.x + s.w / 2, s.y - 30, ITEM_NAMES[item].toUpperCase() + '!', '#ffd83d');
-          if (item === 'coin') {
-            p.coins += 1;
-            emit(match, 'coin', s.x + s.w / 2, s.y - 24);
-            checkCoinPowerup(match, p);
-          } else {
-            spawnPowerup(match, s.x + s.w / 2, s.y - 26, p, item);
-          }
+          triggerQuestion(match, s, p, false);
         } else if (s.type === 'ropeArrow' && !s.used) {
           // Seilpfeil-Block: arrow shoots up to the nearest ceiling /
           // platform underside / map top (max 12 tiles); the rope is
@@ -1518,16 +2524,11 @@ function stepPlayer(match, p, input, dt) {
           match.ropeArrows.push({ x: arrowX, y: s.y, vy: -980, targetY, bottomY: s.y });
           emit(match, 'rope', arrowX, s.y - 30, 'SEIL!', '#d7b98a');
         } else if (s.type === 'brick') {
-          if (p.big) {
-            s.type = 'broken';
-            burst(match, s.x + 24, s.y + 24, '#b85c38', 18, 280);
-            emit(match, 'break', s.x + 24, s.y);
-            p.vy = -140;
-          } else {
-            s.bounceT = 0.3;
-            burst(match, s.x + s.w / 2, s.y, '#e8c39a', 6, 120);
-            emit(match, 'bump', s.x + s.w / 2, s.y);
-          }
+          // V9: big form breaks the brick from below (as before);
+          // small form cracks it one stage per hit (hp 3 -> break).
+          const broke = damageBrick(match, s, (p.big || p.size === 'big' || p.ability) ? 3 : 1, false);
+          if (broke) p.vy = -140;
+          else emit(match, 'bump', s.x + s.w / 2, s.y);
         } else if ((s.type === 'question' || s.type === 'ropeArrow') && s.used) {
           s.bounceT = 0.22;
           emit(match, 'bump', s.x + s.w / 2, s.y);
@@ -1652,46 +2653,85 @@ function stepPlayer(match, p, input, dt) {
     : clamp(p.vx / PHYS.runSpeed, -1.25, 1.25) * (p.grounded ? 0.17 : 0.13)
       + (p.grounded ? 0 : clamp(p.vy / 2400, -0.1, 0.14) * p.facing);
   p.lean += (leanTarget - p.lean) * Math.min(1, dt * 11);
-  updateAnimation(p, dt);
+  updateAnimation(p, dt, match);
 }
 
+// V9 animation states, delivered by the simulation for every
+// situation: idle, walk, run, skid, crouch, sneak, jump, apex, fall,
+// land, wall (wall-slide), wallJump, climb, pound, poundCancel,
+// push, hit, stun, drink (Power-Dose), item (throw/use), swim,
+// spin/flip, win. p.anim.base is a fallback name older renderers
+// already know (apex->jump, wallJump->jump, poundCancel->jump,
+// hit->stun, item->drink, swim->fall). Hysteresis on apex and
+// walk/run thresholds prevents state flicker at the boundaries.
 const ANIM_DEFS = {
   idle: { frames: [0, 0], fps: 3, loop: true },
   walk: { frames: [0, 1, 0, 1], fps: 10, loop: true },
   run: { frames: [0, 1, 0, 1], fps: 18, loop: true },
   skid: { frames: [0], fps: 1, loop: false },
   wall: { frames: [0], fps: 1, loop: false },
+  wallJump: { frames: [0], fps: 1, loop: false },
   land: { frames: [0], fps: 1, loop: false },
   spin: { frames: [0, 1], fps: 20, loop: true },
+  flip: { frames: [0, 1], fps: 18, loop: true },
   jump: { frames: [0], fps: 1, loop: false },
+  apex: { frames: [0], fps: 1, loop: false },
   fall: { frames: [0], fps: 1, loop: false },
   crouch: { frames: [0], fps: 1, loop: false },
   sneak: { frames: [0, 1], fps: 6, loop: true },
   pound: { frames: [0], fps: 1, loop: false },
-  flip: { frames: [0, 1], fps: 18, loop: true },
+  poundCancel: { frames: [0, 1], fps: 12, loop: false },
   stun: { frames: [0], fps: 1, loop: false },
+  hit: { frames: [0], fps: 1, loop: false },
   push: { frames: [0, 1], fps: 14, loop: false },
   drink: { frames: [0, 1], fps: 8, loop: true },
+  item: { frames: [0, 1], fps: 10, loop: false },
+  swim: { frames: [0, 1], fps: 7, loop: true },
   climb: { frames: [0, 1], fps: 7, loop: true },
   win: { frames: [0, 1], fps: 6, loop: true }
 };
-function updateAnimation(p, dt) {
+const ANIM_BASE = {
+  apex: 'jump', wallJump: 'jump', poundCancel: 'jump',
+  hit: 'stun', item: 'drink', swim: 'fall'
+};
+export const ANIM_STATES = Object.keys(ANIM_DEFS);
+function updateAnimation(p, dt, match = null) {
+  const st = p._animState || (p._animState = { apex: false, move: 'idle' });
+  // Apex hysteresis: enter |vy|<150, leave |vy|>215 or grounded.
+  if (p.grounded || p.climbing) st.apex = false;
+  else if (!st.apex && Math.abs(p.vy) < 150 && p.airTime > 0.12) st.apex = true;
+  else if (st.apex && Math.abs(p.vy) > 215) st.apex = false;
+  // Walk/run hysteresis.
+  const speed = Math.abs(p.vx);
+  if (st.move === 'run' && speed < 308) st.move = speed > 20 ? 'walk' : 'idle';
+  else if (st.move !== 'run' && speed > 352) st.move = 'run';
+  else if (st.move === 'idle' && speed > 30) st.move = 'walk';
+  else if (st.move === 'walk' && speed < 17) st.move = 'idle';
+
   let name = 'idle';
-  if (p.stun > 0) name = 'stun';
-  else if (p.pushTimer > 0) name = 'push';
-  else if (p.climbing) name = 'climb';
-  else if (p.consumeTimer > 0) name = 'drink';
-  else if (p.flipTimer > 0) name = 'spin';
+  const winner = match && (match.state === 'roundEnd' || match.state === 'matchEnd')
+    ? (match.matchWinner || match.roundWinner) : null;
+  if (winner && winner.index === p.index) name = 'win';
+  else if (p.animHitTimer > 0) name = 'hit';
+  else if (p.stun > 0) name = 'stun';
   else if (p.groundPounding || p.poundHover > 0) name = 'pound';
+  else if (p.poundCancelTimer > 0 && !p.grounded) name = 'poundCancel';
+  else if (p.pushTimer > 0) name = 'push';
+  else if (p.consumeTimer > 0) name = p.consumeKind === 'can' ? 'drink' : 'item';
+  else if (p.animItemTimer > 0) name = 'item';
+  else if (p.climbing) name = 'climb';
+  else if (p.inWater && !p.grounded) name = 'swim';
+  else if (p.flipTimer > 0) name = p.longJumping || p.currentJumpStage === 3 ? 'flip' : 'spin';
+  else if (!p.grounded && p.wallJumpTimer > 0.1) name = 'wallJump';
   else if (p.wallSliding) name = 'wall';
-  else if (!p.grounded) name = p.vy < -60 ? 'jump' : 'fall';
-  else if (p.landTimer > 0.06 && Math.abs(p.vx) < 300) name = 'land';
-  else if (p.skidding) name = 'skid';
-  else if (p.crouching) name = Math.abs(p.vx) > 24 ? 'sneak' : 'crouch';
-  else if (Math.abs(p.vx) > 350) name = 'run';
-  else if (Math.abs(p.vx) > 28) name = 'walk';
+  else if (!p.grounded) name = st.apex ? 'apex' : (p.vy < -40 ? 'jump' : 'fall');
+  else if (p.skidding || p.skidTimer > 0.05) name = 'skid';
+  else if (p.landTimer > 0.06 && speed < 300) name = 'land';
+  else if (p.crouching) name = speed > 24 ? 'sneak' : 'crouch';
+  else name = st.move;
   const def = ANIM_DEFS[name] || ANIM_DEFS.idle;
   if (p.anim.name !== name) { p.anim.name = name; p.anim.time = 0; p.anim.frame = 0; }
+  p.anim.base = ANIM_BASE[name] || name;
   p.anim.time += dt;
   const frameDuration = 1 / def.fps;
   while (p.anim.time >= frameDuration) {
@@ -2165,6 +3205,13 @@ function explodeGrenade(match, g) {
     const d = Math.hypot(wrappedDx(match, e.x + e.w / 2, g.x), (e.y + e.h / 2) - g.y);
     if (d <= 125) killEnemy(match, e, match.players[g.owner]);
   }
+  // V9: explosions crack destructible bricks (2 damage in radius).
+  for (const s of match.solids) {
+    if (s.type !== 'brick') continue;
+    const d = Math.hypot(wrappedDx(match, s.x + s.w / 2, g.x), (s.y + s.h / 2) - g.y);
+    if (d <= 110) damageBrick(match, s, 2, g.y < s.y);
+  }
+  match.solids = match.solids.filter(s => s.type !== 'broken');
 }
 
 function updateEntities(match, dt) {
@@ -2468,6 +3515,7 @@ export function updateMatch(match, inputs, dt) {
   }
   if (match.state === 'roundEnd') {
     match.roundEndTimer -= dt;
+    for (const p of match.players) updateAnimation(p, dt, match);
     updateEntities(match, dt);
     if (match.roundEndTimer <= 0) {
       if (match.wins[match.roundWinner.index] >= match.options.roundsToWin) {
@@ -2481,10 +3529,19 @@ export function updateMatch(match, inputs, dt) {
     }
     return;
   }
+  if (match.state === 'matchEnd') {
+    for (const p of match.players) updateAnimation(p, dt, match);
+    return;
+  }
   if (match.state !== 'playing') return;
 
-  const p1 = inputs[0];
-  const p2 = match.options.mode === 'cpu' ? botControl(match, match.players[1], dt) : inputs[1];
+  // mode 'cpu': P2 is the bot (options.botLevel). mode 'bot': both
+  // sides are bots (options.botLevels [p1, p2], self-play/tests).
+  // mode 'local' / online: both inputs come from the shell.
+  const p1 = match.options.mode === 'bot'
+    ? botControl(match, match.players[0], dt) : inputs[0];
+  const p2 = match.options.mode === 'cpu' || match.options.mode === 'bot'
+    ? botControl(match, match.players[1], dt) : inputs[1];
   stepPlayer(match, match.players[0], p1, dt);
   if (match.state === 'playing') stepPlayer(match, match.players[1], p2, dt);
   if (match.state === 'playing') {

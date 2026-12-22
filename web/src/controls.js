@@ -8,6 +8,12 @@
 // polling fallback, stable P1/P2 slots, no stuck/double inputs) and a
 // mapping-capture API for controller-driven editor navigation. The rules
 // are documented at the input device manager inside createControls.
+// V9: mapping editor is a clear table (Aktion | Touch | Controller |
+// Tastatur, each cell Belegung + Mehrfach-Kästchen + rotes ✕). The
+// touch mapping can only be changed by touch/pointer: gamepad and
+// keyboard navigation are locked out of the touch column (marked
+// .mapping-locked / data-locked-for), while pad + key mapping stay
+// fully operable via controller. See mappingEditableVia().
 // V8.2 multibind: with an action's "Mehrfach" checkbox on, that action may
 // be stacked onto an input that already carries other actions, one action
 // at a time, up to every action on a single input; runtime then fires all
@@ -75,6 +81,22 @@ export const DEFAULT_ALLOW_MULTI = {
 export const actionsOf = value =>
   [...new Set(Array.isArray(value) ? value.filter(Boolean) : value ? [value] : [])];
 export const ESSENTIAL_ACTIONS = ['jump', 'left', 'right'];
+// V9 device lock for the mapping table. `kind` is the mapping column
+// ('touch' | 'pad' | 'key'), `via` is how the user is operating the
+// editor ('touch'/'pointer' | 'pad'/'gamepad'/'controller' |
+// 'keyboard'/'key'). Touch mapping is touch-only: a controller (or
+// keyboard) must not arm a touch capture it cannot finish. Pad and
+// key mapping stay operable via controller and keyboard; touch /
+// pointer may operate every column (phone users pre-configure pad
+// and keyboard binds by tapping, then press the real input).
+export function mappingEditableVia(kind, via) {
+  if (!['touch', 'pad', 'key'].includes(kind)) return false;
+  const v = String(via || 'touch').toLowerCase();
+  if (v === 'touch' || v === 'pointer' || v === 'mouse') return true;
+  if (v === 'pad' || v === 'gamepad' || v === 'controller' ||
+      v === 'keyboard' || v === 'key') return kind !== 'touch';
+  return false;
+}
 // Pure bind logic (tested headlessly). map: input -> action|action[]|null.
 // Returns {ok, map, conflictInput?, inputActions}; never mutates the map.
 // With the action's Mehrfach checkbox on (allowMulti), the action is
@@ -1011,10 +1033,10 @@ export function createControls({
     applyTouchVisibility(); // editor elements stay visible even in 'off'/auto-hide
     panel.classList.remove('hidden');
     panel.innerHTML = `
-      <div class="editor-card">
+      <div class="editor-card menu-card screen screen--editor" data-screen="editor">
         <div class="editor-head">
           <h2>Steuerung anpassen</h2>
-          <button type="button" class="editor-close">✕ Fertig</button>
+          <button type="button" class="editor-close menu-bar">✕ Fertig</button>
         </div>
         <p class="editor-hint">Ziehe Pad und Buttons an ihre Position – wie auf einer Leinwand.
         Tippe ein Element an, um seine Größe zu ändern.</p>
@@ -1037,11 +1059,29 @@ export function createControls({
         du jeden Move einzeln auf dieselbe Taste/ denselben Button legen, bis alle
         Aktionen auf einem Input liegen und gleichzeitig auslösen. Ohne Kästchen
         ersetzt die neue Belegung die bisherigen Aktionen dieses Inputs.
-        Das rote <strong>✕</strong> löscht eine Belegung (Anzeige „—“).</p>
-        <div id="edMapping"></div>
+        Das rote <strong>✕</strong> löscht eine Belegung (Anzeige „—“).
+        Mit dem <strong>Controller</strong> bedienst du Controller- und
+        Tastatur-Mapping; das <strong>Touch-Mapping ist für Controller und
+        Tastatur gesperrt</strong> 🔒 und geht nur per Touch. Die markierte
+        Zeile/Zelle zeigt immer, wo du gerade bist – auch nach einem
+        Gerätewechsel.</p>
+        <div class="mapping-head mapping-header-row" role="row" aria-hidden="true">
+          <span class="mapping-col mapping-col-action" role="columnheader">Aktion</span>
+          <span class="mapping-col mapping-col-touch mapping-locked" role="columnheader"
+                data-kind="touch" data-locked-for="pad keyboard">📱 Touch 🔒<small>nur per Touch änderbar</small></span>
+          <span class="mapping-col mapping-col-pad" role="columnheader" data-kind="pad">🎮 Controller</span>
+          <span class="mapping-col mapping-col-key" role="columnheader" data-kind="key">⌨ Tastatur</span>
+        </div>
+        <div class="mapping-legend" aria-hidden="true">
+          <span class="mapping-legend-bind">Belegung</span>
+          <span class="mapping-legend-multi">☑ Mehrfach</span>
+          <span class="mapping-legend-delete">✕ löschen</span>
+        </div>
+        <div id="edMapping" class="mapping-table" role="table"
+             aria-label="Belegungstabelle: Aktion, Touch, Controller, Tastatur"></div>
         <div class="editor-row">
-          <button type="button" id="edResetLayout">Layout zurücksetzen</button>
-          <button type="button" id="edResetMapping">Belegung zurücksetzen</button>
+          <button type="button" class="menu-bar" id="edResetLayout">Layout zurücksetzen</button>
+          <button type="button" class="menu-bar" id="edResetMapping">Belegung zurücksetzen</button>
         </div>
         <p class="editor-status" id="edStatus"></p>
       </div>`;
@@ -1140,6 +1180,7 @@ export function createControls({
     for (const [key, preset] of Object.entries(LAYOUT_PRESETS)) {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = 'preset-btn menu-bar';
       b.textContent = preset.name;
       b.addEventListener('click', () => {
         settings.layout = clone(preset);
@@ -1252,9 +1293,17 @@ export function createControls({
     function cancelCapture(reason = 'cancel') {
       return finishCapture({ reason });
     }
-    function startCapture(action, kind) {
+    function startCapture(action, kind, via = 'touch') {
       if (!KEY_ACTIONS.some(a => a.id === action) ||
           !['touch', 'pad', 'key'].includes(kind)) return false;
+      // V9: controller/keyboard must not arm a touch capture.
+      if (!mappingEditableVia(kind, via)) {
+        status.textContent =
+          '🔒 Touch-Mapping ist für Controller und Tastatur gesperrt – ' +
+          'bitte per Touch ändern. Controller- und Tastatur-Mapping gehen ' +
+          'weiterhin mit dem Controller.';
+        return false;
+      }
       if (capture) finishCapture({ reason: 'replaced' });
       capture = { action, kind, seed: new Map() };
       const name = actionName(action);
@@ -1333,22 +1382,46 @@ export function createControls({
     function renderMapping() {
       const wrap = panel.querySelector('#edMapping');
       wrap.innerHTML = '';
+      // Table semantics/classes for Paket B (styles.css): .mapping-table
+      // rows .mapping-row[data-action], cells .mapping-cell--<kind>
+      // [data-kind][data-action]; touch cells .mapping-locked
+      // [data-locked-for="pad keyboard"] with .mapping-lock-hint.
+      // Focus (main.js): .pad-focused/.editor-focus/.is-focused on the
+      // control, .focus-cell on its cell, .focus-row on its row.
+      if (!wrap.classList.contains('mapping-table')) wrap.classList.add('mapping-table');
+      wrap.setAttribute?.('role', 'table');
       for (const action of KEY_ACTIONS) {
         const movement = ['left', 'right', 'sneak'].includes(action.id);
         const row = document.createElement('div');
         row.className = 'mapping-row';
+        row.dataset.action = action.id;
+        row.setAttribute?.('role', 'row');
         const name = document.createElement('span');
-        name.className = 'mapping-action';
+        name.className = 'mapping-action mapping-col-action';
         name.textContent = action.name;
+        name.setAttribute?.('role', 'rowheader');
         row.appendChild(name);
         for (const kind of ['touch', 'pad', 'key']) {
           const cell = document.createElement('span');
-          cell.className = 'mapping-cell';
+          cell.className = `mapping-cell mapping-cell--${kind} mapping-col-${kind}` +
+            (kind === 'touch' ? ' mapping-locked touch-only' : '');
+          cell.dataset.kind = kind;
+          cell.dataset.action = action.id;
+          if (kind === 'touch') cell.dataset.lockedFor = 'pad keyboard';
+          cell.setAttribute?.('role', 'cell');
+          const lockHint = () => {
+            if (kind !== 'touch') return;
+            const hint = document.createElement('span');
+            hint.className = 'mapping-lock-hint';
+            hint.textContent = '🔒 Nur per Touch änderbar';
+            cell.appendChild(hint);
+          };
           if (movement && kind !== 'key') {
             const fixed = document.createElement('span');
             fixed.className = 'mapping-fixed';
             fixed.textContent = kind === 'touch' ? 'Touch: Pad' : 'Controller: Kreuz/Stick';
             cell.appendChild(fixed);
+            lockHint();
             row.appendChild(cell);
             continue;
           }
@@ -1357,6 +1430,12 @@ export function createControls({
           const allowed = !!settings.allowMulti[kind][action.id];
           const btn = document.createElement('button');
           btn.type = 'button';
+          btn.className = `mapping-bind mapping-bind--${kind}` +
+            (kind === 'touch' ? ' mapping-locked touch-only' : '');
+          btn.dataset.mappingKind = kind;
+          btn.dataset.mappingAction = action.id;
+          btn.dataset.mappingControl = 'bind';
+          if (kind === 'touch') btn.dataset.lockedFor = 'pad keyboard';
           // "(+n)" marks an input that carries n further stacked actions.
           const bindLabel = i => {
             const count = actionsOf(MAPS[kind]()[i]).length;
@@ -1365,12 +1444,19 @@ export function createControls({
           btn.textContent = `${KIND_LABEL[kind]}: ${binds.map(bindLabel).join(', ') || '—'}` +
             (dup ? (allowed ? ' ⧉ mehrfach' : ' ⚠ doppelt') : '');
           if (dup && !allowed) row.classList.add('conflict');
-          btn.addEventListener('click', () => startCapture(action.id, kind));
+          btn.addEventListener('click', () => startCapture(action.id, kind, 'touch'));
           const label = document.createElement('label');
-          label.className = 'multi-check';
+          label.className = 'multi-check mapping-multi' +
+            (kind === 'touch' ? ' mapping-locked touch-only' : '');
           label.title = 'Mehrfachbelegung erlauben';
           const check = document.createElement('input');
           check.type = 'checkbox';
+          check.className = 'mapping-multi-check' +
+            (kind === 'touch' ? ' mapping-locked touch-only' : '');
+          check.dataset.mappingKind = kind;
+          check.dataset.mappingAction = action.id;
+          check.dataset.mappingControl = 'multi';
+          if (kind === 'touch') check.dataset.lockedFor = 'pad keyboard';
           check.checked = allowed;
           check.setAttribute('aria-label', `Mehrfachbelegung für ${action.name} (${KIND_LABEL[kind]}) erlauben`);
           check.addEventListener('change', () => {
@@ -1387,7 +1473,12 @@ export function createControls({
           label.appendChild(document.createTextNode('Mehrfach'));
           const del = document.createElement('button');
           del.type = 'button';
-          del.className = 'bind-delete';
+          del.className = 'bind-delete mapping-delete' +
+            (kind === 'touch' ? ' mapping-locked touch-only' : '');
+          del.dataset.mappingKind = kind;
+          del.dataset.mappingAction = action.id;
+          del.dataset.mappingControl = 'delete';
+          if (kind === 'touch') del.dataset.lockedFor = 'pad keyboard';
           del.textContent = '✕';
           del.title = `Belegung löschen (${KIND_LABEL[kind]})`;
           del.setAttribute('aria-label', `Belegung für ${action.name} (${KIND_LABEL[kind]}) löschen`);
@@ -1405,6 +1496,7 @@ export function createControls({
           cell.appendChild(btn);
           cell.appendChild(label);
           cell.appendChild(del);
+          lockHint();
           row.appendChild(cell);
         }
         wrap.appendChild(row);
@@ -1484,8 +1576,8 @@ export function createControls({
     getCaptureState: () => editorBridge
       ? editorBridge.getCaptureState()
       : { capturing: false, action: null, kind: null },
-    startMappingCapture: (action, kind) =>
-      editorBridge ? editorBridge.startCapture(action, kind) : false,
+    startMappingCapture: (action, kind, via = 'touch') =>
+      editorBridge ? editorBridge.startCapture(action, kind, via) : false,
     cancelCapture: reason =>
       editorBridge ? editorBridge.cancelCapture(reason) : false
   };

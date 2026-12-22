@@ -847,21 +847,23 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
   env.tap(0); // B zurück
   check('Pad B: Items -> Einstellungen', env.screen() === 'settings');
 
-  // Touch-Capture per B abbrechen, Editor bleibt offen.
+  // V9: Touch-Mapping ist für Controller gesperrt; Controller-Capture
+  // per B abbrechen, Editor bleibt offen.
   env.byId.controlsButton.click();
   const touchBtn = padDownUntil(env, el =>
     el.tagName === 'BUTTON' && el.textContent.startsWith('Touch:') &&
     el.parentNode?.parentNode?.children[0]?.textContent === 'Springen');
-  check('Touch-Mapping-Zelle erreichbar', !!touchBtn);
-  env.tap(1);
-  check('Touch-Capture läuft', /Touch-Button/.test(status()));
-  env.tap(0); // B bricht ab
+  check('Touch-Mapping-Zelle per Pad nicht erreichbar (V9-Sperre)', !touchBtn);
+  const padBtn = padDownUntil(env, el =>
+    el.dataset?.mappingKind === 'pad' && el.dataset?.mappingAction === 'jump' &&
+    el.dataset?.mappingControl === 'bind');
+  check('Controller-Mapping-Zelle per Pad erreichbar', !!padBtn);
+  env.tap(1); // A: Capture startet (gehaltenes A = Doppelbelegung verhindert)
+  check('Controller-Capture reagiert sicher', /Controller|Pad|Button|Doppelbelegung/.test(status()), status());
+  check('Editor bleibt offen nach Capture', !env.byId.editorPanel.classList.contains('hidden'));
+  env.tap(0); // B schließt
   env.frames(3);
-  check('B bricht Touch-Capture ab, Editor bleibt offen',
-    /abgebrochen/.test(status()) &&
-    !env.byId.editorPanel.classList.contains('hidden'), status());
-  env.tap(0);
-  check('Zweites B schließt Editor', env.screen() === 'settings');
+  check('B schließt Editor', env.screen() === 'settings');
 }
 
 // --- Boot 2: lokales Match, Pause/Resume, Visibility, 99, Sanierung ---------
@@ -911,11 +913,13 @@ console.log('Boot 2: Match/Pause/Visibility/Storage/Vollbild/Sound');
   check('Charakterwahl', env.screen() === 'character');
   check('Start-Bar noch versteckt', env.byId.startBar.classList.contains('hidden'));
   nowMs += 1000;
-  env.byId.charCards.children[0].click();
-  const cpuName1 = env.byId.player2Name.textContent;
-  env.byId.charCards.children[0].click(); // Doppel-Tap sofort
-  check('Doppel-Tap Charakter: CPU-Gegner nicht neu gewürfelt',
-    env.byId.player2Name.textContent === cpuName1);
+  env.byId.charCards.children[0].click(); // P1 wählt
+  check('Nach P1-Wahl: Start-Bar noch versteckt (CPU fehlt)',
+    env.byId.startBar.classList.contains('hidden'));
+  nowMs += 1000;
+  env.byId.charCards.children[0].click(); // CPU-Gegner wählen (V9-Flow)
+  check('CPU-Gegner selbst gewählt statt Zufall',
+    env.byId.player2Name.textContent.length > 0);
   check('Start-Bar sichtbar (fixed Mitte)', !env.byId.startBar.classList.contains('hidden'));
   // Panel-Items öffnen: Bar darf nicht über dem Panel liegen.
   env.byId.panelItems.click();

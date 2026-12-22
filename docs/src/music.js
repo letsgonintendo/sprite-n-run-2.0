@@ -155,6 +155,8 @@ const musDrumsSparse = ['x.......x.......', '....x.......x...', '...............
 const musDrumsFunky = ['x..x..x...x.x...', '..x...x...x...x.', '....x.......x..x'];
 const musDrumsMarch = ['x...x...x...x...', 'x.x.x.x.x.x.x.x.', '....x...x...x...'];
 const musDrumsLounge = ['x.......x.......', '..x...x...x...x.', '................'];
+// Synthwave: Four-on-the-Floor-Kick, Offbeat-Hats, Snare auf 2 und 4.
+const musDrumsSynthwave = ['x...x...x...x...', '..x...x...x...x.', '....x.......x...'];
 
 export const MUSIC_THEMES = {
   // Main Theme: peppiger Ohrwurm-Hook (8 Takte, Motiv-Wiederholung mit
@@ -285,6 +287,20 @@ export const MUSIC_THEMES = {
     '0 . . . | . . . . | 3 . . . | . . . . | 0 . . . | . . . . | 4 . . . | 0 . . .',
     '. . . 14 | . . . . | . . . 12 | . . . . | . . . 14 | . . . 17 | . . . 15 | . . . .',
     musDrumsSparse),
+
+  // Cyberpunk-Stadt (V9): eigener Synthwave-Track in A-Moll (i-VI-iv-v).
+  // Treibender Achtel-Bass (Grundton/Oktave, Saw), dichte Akkord-Arpeggien
+  // als Pad-Ersatz (Square, jeder Takt ein Akkord), sparsame Saw-Leadlinie
+  // darüber, Four-on-the-Floor-Drums. Wie alle Tracks 34 Takte mit
+  // 2 Takten Intro (Pad/Bass, kein Lead) + 32 Takten nahtlosem Loop.
+  // Themen-Id = Course-Id, themeForCourse('cybercity') trifft direkt.
+  cybercity: musTheme('cybercity', 'Cyberpunk-Stadt', 112, 45, 'minor',
+    { lead: 'sawtooth', bass: 'sawtooth', arp: 'square' },
+    '7 . . 10 | 9 . 7 . | 5 . . 7 | 4 . . . | 7 . . 10 | 12 . 10 9 | 7 . 5 4 | 2 . 0 .',
+    '0 0 7 0 | 0 0 7 0 | 5 5 12 5 | 5 5 12 5 | 3 3 10 3 | 3 3 10 3 | 4 4 11 4 | 4 4 11 4',
+    '7 9 11 9 7 9 11 9 | 7 9 11 9 7 9 11 14 | 5 7 9 7 5 7 9 12 | 5 7 9 7 5 7 9 7 | ' +
+    '3 5 7 5 3 5 7 10 | 3 5 7 5 3 5 7 3 | 4 6 8 6 4 6 8 11 | 4 6 8 6 4 6 8 4',
+    musDrumsSynthwave),
 
   generic: musTheme('generic', 'Standard', 120, 48, 'major',
     { lead: 'square', bass: 'triangle', arp: 'triangle' },

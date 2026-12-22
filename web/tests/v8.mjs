@@ -67,8 +67,8 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 }
 
 // Roster
-ok(CHARACTERS.length === 12, `12 characters (got ${CHARACTERS.length})`);
-ok(new Set(CHARACTERS.map(c => c.id)).size === 12, 'unique character ids');
+ok(CHARACTERS.length === 13, `13 characters (got ${CHARACTERS.length})`);
+ok(new Set(CHARACTERS.map(c => c.id)).size === 13, 'unique character ids');
 for (const c of CHARACTERS) {
   const m = createMatch({ mode: 'local', course: 'grassland', seed: 1, characters: [c.id, c.id] });
   ok(m.players[0].character === c.id, `match accepts ${c.id}`);
