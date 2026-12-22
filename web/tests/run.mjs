@@ -330,7 +330,7 @@ console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wa
   match.players[1].x = 3000;
   let sawHover = false, sawRing = false;
   run(match, 1.4, (t) => {
-    const a = blankInput(); a.sneak = t < 0.05;
+    const a = blankInput(); a.pound = t < 0.05; a.poundPressed = t < 0.05;
     if (p.poundHover > 0) sawHover = true;
     if (match.particles.some(pt => pt.kind === 'ring')) sawRing = true;
     return [a, blankInput()];

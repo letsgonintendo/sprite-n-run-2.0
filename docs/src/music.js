@@ -1,7 +1,10 @@
-// Musik (V8): eigene, synthetisierte Loops per WebAudio — keine Samples,
-// keine fremden Melodien. Jedes Map-Thema ist ein 32-Step-Loop (Achtelnoten,
-// 4 Takte) mit Lead, Bass, Arpeggio und synthetisiertem Schlagzeug
-// (Kick = Sinus-Pitchdrop, Hat/Snare = gefiltertes Rauschen).
+// Musik (V8/V8.1): eigene, synthetisierte Tracks per WebAudio — keine
+// Samples, keine fremden Melodien. Jedes Thema wird aus seinem 4- bzw.
+// 8-taktigen Kern zu einem langen Track ausgebaut: 2 Takte Intro, dann
+// A / B / A' / B' mit je 8 Takten (Transposition in der Skala, Oktav- und
+// Drum-Variationen, Turnaround im letzten Takt). Der Loop springt nahtlos
+// vom Track-Ende zurück zum Loop-Punkt nach dem Intro (Scheduler-Zeit
+// läuft ohne Lücke weiter), also 32 Takte Loop ohne hörbaren Bruch.
 //
 // Noten in den Patterns sind Skalenstufen (0 = Grundton, 7 = Oktave bei
 // 7-Ton-Skalen, negative Werte = darunter), '.' = Pause. Dadurch bleibt
@@ -52,18 +55,97 @@ function musDrum(str) {
 }
 
 function musTheme(id, name, bpm, root, scaleName, waves, lead, bass, arp, drums, swing = 0) {
+  const base = {
+    lead: musPat(lead), bass: musPat(bass), arp: musPat(arp),
+    kick: musDrum(drums[0]), hat: musDrum(drums[1]), snare: musDrum(drums[2])
+  };
+  const scale = musScales[scaleName];
+  const expanded = musExpand(base, scale.length);
   return {
     id, name, bpm, root,
-    scale: musScales[scaleName], scaleName,
+    scale, scaleName,
     waves, // {lead, bass, arp} WebAudio-Oszillator-Typen
-    lead: musPat(lead),
-    bass: musPat(bass),
-    arp: musPat(arp),
-    kick: musDrum(drums[0]),
-    hat: musDrum(drums[1]),
-    snare: musDrum(drums[2]),
+    ...expanded,
     swing
   };
+}
+
+// Baut aus dem Kern-Pattern (4 oder 8 Takte) den langen Track:
+// Intro (2 Takte, reduziert) + A/B/A'/B' (je 8 Takte). B-Teile sind um
+// Skalenstufen versetzt (Akkorwechsel-Gefühl, bleibt in der Tonart),
+// A' variiert mit Oktav-Sparkles und Fill, B' endet mit Turnaround, der
+// harmonisch/rhythmisch in den A-Anfang (Loop-Punkt) führt.
+function musExpand(base, scaleLen) {
+  const STEPS = 8; // Achtel pro Takt
+  const baseBars = Math.max(1, Math.round(base.lead.length / STEPS));
+  const reps = baseBars >= 8 ? 1 : 2; // jede Sektion = 8 Takte
+  const shift = (deg, by) => {
+    if (deg === null || deg === undefined) return null;
+    const v = deg + by;
+    return v > 24 ? deg : v; // Tonumfang deckeln
+  };
+  const barOf = (pattern, bar) => {
+    const bars = Math.max(1, Math.round(pattern.length / STEPS));
+    const start = (bar % bars) * STEPS;
+    return pattern.slice(start, start + STEPS);
+  };
+  const out = { lead: [], bass: [], arp: [], kick: [], hat: [], snare: [] };
+  const pushBar = (bar, opts = {}) => {
+    const leadBar = barOf(base.lead, bar);
+    const bassBar = barOf(base.bass, bar);
+    const arpBar = barOf(base.arp, bar);
+    for (let i = 0; i < STEPS; i++) {
+      out.lead.push(opts.noLead ? null : shift(leadBar[i], (opts.shift || 0) +
+        (opts.octaveLead && i % 4 === 0 ? scaleLen : 0)));
+      out.bass.push(opts.sparseBass && i % 4 !== 0 ? null : shift(bassBar[i], opts.shift || 0));
+      out.arp.push(shift(arpBar[i], (opts.shift || 0) +
+        (opts.sparkle && i % 2 === 0 ? scaleLen : 0)));
+      out.kick.push(opts.introDrums ? (i === 0 ? 1 : 0) : barOf(base.kick, bar)[i]);
+      out.hat.push(opts.introDrums ? (i === 4 ? 1 : 0)
+        : opts.denseHat ? 1 : barOf(base.hat, bar)[i]);
+      out.snare.push(opts.introDrums ? 0 : barOf(base.snare, bar)[i]);
+    }
+  };
+  // Intro: 2 Takte, kein Lead, ruhiger Bass/Drums -> Loop-Punkt danach.
+  for (let bar = 0; bar < 2; bar++) {
+    pushBar(bar, { noLead: true, sparseBass: true, introDrums: true });
+  }
+  const loopStartStep = out.lead.length;
+  const section = (opts, vary) => {
+    for (let repI = 0; repI < reps; repI++) {
+      for (let bar = 0; bar < baseBars; bar++) {
+        const globalBar = repI * baseBars + bar;
+        pushBar(bar, { ...opts, ...(vary ? vary(globalBar) : {}) });
+      }
+    }
+  };
+  section({}, bar => ({ sparkle: bar >= 4 }));                    // A
+  section({ shift: 3, denseHat: true });                          // B
+  section({}, bar => ({ octaveLead: bar % 2 === 1, sparkle: bar >= 2 })); // A'
+  section({ shift: 4, denseHat: true });                          // B'
+  // Turnaround im letzten Takt: Bass läuft hoch, Snare-Fill, Lead löst
+  // auf die erste A-Note auf -> nahtloser Übergang in den Loop.
+  const total = out.lead.length;
+  const firstLead = out.lead.slice(loopStartStep).find(n => n !== null) ?? 0;
+  for (let i = 0; i < STEPS; i++) {
+    out.bass[total - STEPS + i] = i; // Skalenstufen 0..7 aufwärts
+    if (i >= 4) out.snare[total - STEPS + i] = 1;
+  }
+  out.lead[total - 1] = firstLead;
+  return {
+    ...out,
+    bars: total / STEPS,
+    loopBars: (total - loopStartStep) / STEPS,
+    loopStartStep,
+    totalSteps: total
+  };
+}
+
+// Nächster Step im Scheduler: am Track-Ende zurück zum Loop-Punkt
+// (Intro wird nicht wiederholt), Zeitachse läuft lückenlos weiter.
+export function nextMusicStep(theme, step) {
+  const next = step + 1;
+  return next >= theme.totalSteps ? theme.loopStartStep : next;
 }
 
 const musDrumsPop = ['x...x...x...x...', '..x...x...x...x.', '....x.......x...'];
@@ -73,12 +155,17 @@ const musDrumsFunky = ['x..x..x...x.x...', '..x...x...x...x.', '....x.......x..x
 const musDrumsMarch = ['x...x...x...x...', 'x.x.x.x.x.x.x.x.', '....x...x...x...'];
 
 export const MUSIC_THEMES = {
-  menu: musTheme('menu', 'Menü', 112, 48, 'pentaMajor',
-    { lead: 'triangle', bass: 'triangle', arp: 'sine' },
-    '4 . 3 2 | 1 . 2 . | 3 . 2 1 | 0 . . . | 4 . 3 2 | 1 . 2 3 | 4 3 2 1 | 0 . . .',
-    '0 . . . | 3 . . . | 4 . . . | 2 . . . | 0 . . . | 3 . . . | 4 . 3 . | 0 . . .',
-    '0 1 2 3 | 4 3 2 1 | 0 1 2 3 | 2 1 0 . | 0 1 2 3 | 4 3 2 1 | 2 3 4 3 | 2 1 0 .',
-    musDrumsPop),
+  // Main Theme: peppiger Ohrwurm-Hook (8 Takte, Motiv-Wiederholung mit
+  // Variation, treibender Bass, dichte Drums, Harmonie-Stimme im Engine).
+  menu: musTheme('menu', 'Main Theme', 134, 48, 'pentaMajor',
+    { lead: 'square', bass: 'triangle', arp: 'square' },
+    '4 . 4 3 | 2 . 3 . | 4 . 4 5 | 4 3 2 . | 4 . 4 3 | 2 . 3 4 | 5 . 4 3 | 2 3 4 . | ' +
+    '4 . 4 3 | 2 . 3 . | 4 . 4 5 | 6 5 4 . | 5 . 4 3 | 2 . 3 4 | 3 2 1 2 | 0 . . .',
+    '0 . 0 3 | 0 . 0 3 | 4 . 4 3 | 2 . 2 . | 0 . 0 3 | 0 . 0 3 | 4 . 3 . | 2 . 3 . | ' +
+    '0 . 0 3 | 0 . 0 3 | 4 . 4 3 | 3 . 3 . | 2 . 2 3 | 4 . 4 . | 3 . 2 . | 0 . . .',
+    '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 1 | . 2 . 3 | . 2 . 3 | . 4 . 3 | . 2 . 3 | ' +
+    '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 5 . 4 | . 4 . 3 | . 3 . 4 | . 2 . 1 | . 0 . .',
+    musDrumsDriving),
 
   grassland: musTheme('grassland', 'Grasland', 132, 43, 'major',
     { lead: 'square', bass: 'triangle', arp: 'square' },
@@ -340,6 +427,11 @@ export function createMusicEngine(options = {}) {
     if (leadDeg !== null && leadDeg !== undefined) {
       playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
         t, stepDur * 1.8, theme.waves.lead, 0.16);
+      if (theme.id === 'menu') {
+        // Harmonie-Terz unter dem Hook (Main-Theme-Chor-Gefühl).
+        playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
+          t, stepDur * 1.8, 'triangle', 0.07);
+      }
     }
     const bassDeg = theme.bass[stepIndex % theme.bass.length];
     if (bassDeg !== null && bassDeg !== undefined) {
@@ -366,8 +458,8 @@ export function createMusicEngine(options = {}) {
     const stepDur = 60 / theme.bpm / 2;
     while (nextNoteTime < ctx.currentTime + 0.12) {
       scheduleStep(step, nextNoteTime);
-      nextNoteTime += stepDur;
-      step = (step + 1) % 1024; // Patterns rechnen selbst modulo ihrer Länge
+      nextNoteTime += stepDur; // lückenlos -> nahtloser Loop
+      step = nextMusicStep(theme, step);
     }
   }
 

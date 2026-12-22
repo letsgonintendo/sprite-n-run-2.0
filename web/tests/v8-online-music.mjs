@@ -418,13 +418,13 @@ console.log('Musik: Themen-Daten');
   for (const theme of Object.values(MUSIC_THEMES)) {
     for (const key of ['lead', 'bass', 'arp']) {
       const p = theme[key];
-      if (![16, 32].includes(p.length)) patternsOk = false;
+      if (p.length !== theme.totalSteps || p.length < 256) patternsOk = false;
       if (!p.every(n => n === null || (Number.isInteger(n) && n >= -14 && n <= 24))) patternsOk = false;
       if (!p.some(n => n !== null)) patternsOk = false; // keine leere Spur
     }
     for (const key of ['kick', 'hat', 'snare']) {
       const p = theme[key];
-      if (![16, 32].includes(p.length) || !p.every(n => n === 0 || n === 1)) patternsOk = false;
+      if (p.length !== theme.totalSteps || !p.every(n => n === 0 || n === 1)) patternsOk = false;
     }
     if (!(theme.bpm >= 60 && theme.bpm <= 180)) metaOk = false;
     if (!(theme.root >= 36 && theme.root <= 60)) metaOk = false;
@@ -432,7 +432,7 @@ console.log('Musik: Themen-Daten');
     if (!waves.includes(theme.waves.lead) || !waves.includes(theme.waves.bass) ||
         !waves.includes(theme.waves.arp)) metaOk = false;
   }
-  check('Patterns: Länge 16/32, gültige Stufen, keine leere Spur', patternsOk);
+  check('Patterns: lange Tracks (>=32 Takte Loop), gültige Stufen, keine leere Spur', patternsOk);
   check('Meta: bpm/root/Skala/Wellenformen gültig', metaOk);
   check('Themen sind unterschiedlich (bpm oder Melodie)',
     new Set(Object.values(MUSIC_THEMES).map(t => t.bpm + ':' + t.lead.join(','))).size >= 15);

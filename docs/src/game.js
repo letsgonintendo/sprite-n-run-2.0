@@ -8,8 +8,9 @@ export const blankInput = () => ({
   left: false, right: false, jump: false, sneak: false, run: false,
   action: false, item: false, jumpPressed: false, actionPressed: false, itemPressed: false,
   push: false, pushPressed: false,
-  // Climbing: `up`/`down` if the shell provides them; otherwise holding
-  // jump climbs up and sneak climbs down (see stepPlayer).
+  // V8.1: ground pound is its own mappable action (no hidden trigger).
+  pound: false, poundPressed: false,
+  // Climbing is steered with up/down (pad/stick/d-pad/keys, shell-provided).
   up: false, down: false
 });
 
@@ -139,7 +140,7 @@ function makePlayer(match, index) {
     // push (Schubsen) cooldown + active shield window, item consume.
     ammo: 0, ammoType: null, shieldTimer: 0, smokeTimer: 0, slowTimer: 0,
     pushCooldown: 0, pushTimer: 0, consumeTimer: 0, consumeKind: null,
-    climbing: null, climbTimer: 0,
+    climbing: null, climbTimer: 0, climbGrace: 0, prevPound: false,
     coyote: 0, jumpBuffer: 0, chainTimer: 0, chainStage: 0, currentJumpStage: 0,
     sneakTime: 0, prevSneak: false, prevJump: false,
     flipTimer: 0, flipDuration: 0.01, flipDirection: 1, longJumping: false,
@@ -642,14 +643,14 @@ function botControl(match, p, dt) {
   p.botJumpCooldown -= dt;
   const input = p.botInput;
   input.jumpPressed = false; input.actionPressed = false; input.itemPressed = false;
-  input.pushPressed = false; input.up = false; input.down = false;
+  input.pushPressed = false; input.poundPressed = false; input.up = false; input.down = false;
   if (p.botThink > 0) return input;
   p.botThink = 0.09 + rand(match) * 0.05;
   const c = center(p);
   const opponent = match.players[1 - p.index];
   if (p.climbing) {
     input.left = input.right = false; input.sneak = false;
-    input.up = true; input.jump = true; input.run = false;
+    input.up = true; input.jump = false; input.jumpPressed = false; input.run = false;
     return input;
   }
   let target = null;
@@ -735,9 +736,15 @@ function botControl(match, p, dt) {
       const cdx = wrappedDx(match, climb.x, c.x);
       input.left = cdx < -14; input.right = cdx > 14;
       input.run = false;
-      if (climbD <= 30) { input.up = true; input.jump = true; }
+      if (climbD <= 30) { input.up = true; }
     }
   }
+  // Ground pound when airborne above the opponent (CPU keeps the move
+  // even if the human unbinds it).
+  if (!p.grounded && !p.climbing && p.poundHover <= 0 && !p.groundPounding &&
+      Math.abs(odx) < 72 && ody > 56 && ody < 270 && p.vy > -120) {
+    input.pound = true; input.poundPressed = true;
+  } else input.pound = false;
   const storedUseful = p.storedItem && (
     (p.storedItem === 'can' && p.size !== 'big') ||
     ((p.storedItem === 'grenade' || p.storedItem === 'frost') && p.ability !== p.storedItem) ||
@@ -1015,9 +1022,9 @@ function climbTargets(match) {
   return targets;
 }
 function tryStartClimb(match, p, input) {
-  if (p.stun > 0 || p.climbing) return false;
-  const wantUp = input.up || input.jump;
-  const wantDown = input.down || input.sneak;
+  if (p.stun > 0 || p.climbing || p.climbGrace > 0) return false;
+  const wantUp = input.up;
+  const wantDown = input.down;
   if (!wantUp && !wantDown) return false;
   const c = center(p);
   for (const t of climbTargets(match)) {
@@ -1054,19 +1061,22 @@ function stepClimbing(match, p, input, dt) {
   const climb = p.climbing;
   p.climbTimer += dt;
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  // Sideways + jumpPressed: leap off with a horizontal impulse.
-  if (dir !== 0 && input.jumpPressed) {
+  // V8.1: jump button leaps off anywhere on the vine/rope, steered by
+  // left/right (neutral = straight up). Grace period prevents instantly
+  // re-grabbing the same vine/rope while still overlapping it.
+  if (input.jumpPressed) {
     p.climbing = null;
-    p.facing = dir;
-    p.vx = dir * 435; p.vy = -725; p.grounded = false;
+    p.climbGrace = 0.38;
+    if (dir !== 0) p.facing = dir;
+    p.vx = dir * 435; p.vy = dir !== 0 ? -725 : -775; p.grounded = false;
     p.jumpBuffer = 0; p.squash = -0.22;
     emit(match, 'jump', center(p).x, p.y);
     updateAnimation(p, dt);
     return;
   }
   if (dir !== 0) p.facing = dir;
-  const wantUp = input.up || input.jump;   // jump held = climb up
-  const wantDown = input.down || input.sneak;
+  const wantUp = input.up;
+  const wantDown = input.down;
   p.vy = wantUp && !wantDown ? -190 : wantDown && !wantUp ? 230 : 0;
   p.vx = 0;
   p.x = wrapX(match, climb.x - p.w / 2);
@@ -1187,22 +1197,27 @@ function stepPlayer(match, p, input, dt) {
   const stunned = p.stun > 0;
   const dir = stunned ? 0 : (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
+  if (p.climbGrace > 0) p.climbGrace -= dt;
   // Climbing replaces normal movement (no gravity, x locked to the
-  // vine/rope). Grabbing needs up/jump-hold or down/sneak at a target.
-  if (p.climbing) { stepClimbing(match, p, input, dt); return; }
+  // vine/rope), steered with up/down; jump leaps off anywhere.
+  if (p.climbing) { p.prevPound = input.pound; stepClimbing(match, p, input, dt); return; }
   if (!stunned && tryStartClimb(match, p, input)) {
     stepClimbing(match, p, input, dt);
     return;
   }
   p.climbTimer = 0;
 
-  if (!stunned && input.sneak && !p.prevSneak && !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding) {
+  // V8.1: pound only via its own (mappable, deletable) action — sneak/down
+  // alone never triggers it unless the player bound pound there.
+  if (!stunned && (input.poundPressed || (input.pound && !p.prevPound)) &&
+      !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding) {
     p.poundHover = PHYS.groundPoundHover;
     p.vx = 0; p.vy = 0; p.squash = -0.2;
     startFlip(p, p.facing, PHYS.groundPoundHover + 0.06);
     emit(match, 'groundPound', center(p).x, p.y);
   }
   p.prevSneak = input.sneak;
+  p.prevPound = input.pound;
 
   p.crouching = !stunned && input.sneak && p.grounded;
   p.sneakTime = p.crouching ? p.sneakTime + dt : 0;

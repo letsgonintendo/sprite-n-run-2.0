@@ -11,7 +11,7 @@
 // so the shell also boots before those exports land.
 import { createMatch, updateMatch, blankInput } from './game.js';
 import { createRenderer } from './render.js';
-import { createControls, toggleFullscreen, lockLandscape } from './controls.js';
+import { createControls, toggleFullscreen, lockLandscape, actionsOf } from './controls.js';
 import { initNative, hapticFor } from './native.js';
 import { COURSES } from './courses.js';
 import * as config from './config.js';
@@ -1120,6 +1120,7 @@ function withEdges(input, playerIndex) {
   input.actionPressed = input.action && !prev.action;
   input.itemPressed = input.item && !prev.item;
   input.pushPressed = input.push && !prev.push;
+  input.poundPressed = input.pound && !prev.pound;
   onlineState.prevInput[playerIndex] = { ...input };
   return input;
 }
@@ -1229,7 +1230,7 @@ function updateHud() {
 const keys = new Set();
 const KEYMAP = [
   { left: 'KeyA', right: 'KeyD', jump: 'KeyW', sneak: 'KeyS', run: 'ShiftLeft', action: 'KeyF', item: 'KeyG', push: 'KeyV' },
-  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', sneak: 'ArrowDown', run: 'ShiftRight', action: 'KeyL', item: 'KeyK', push: 'Comma' }
+  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', sneak: 'ArrowDown', pound: 'ArrowDown', run: 'ShiftRight', action: 'KeyL', item: 'KeyK', push: 'Comma' }
 ];
 const prevKeyboard = [blankInput(), blankInput()];
 window.addEventListener('keydown', e => {
@@ -1272,8 +1273,8 @@ function readKeyboard(inputs) {
   // settings.keyMap: code -> action, null = deleted); player 2 fixed.
   const keyMap = controls.settings.keyMap || {};
   const p1Map = {};
-  for (const [code, action] of Object.entries(keyMap)) {
-    if (action) (p1Map[action] ||= []).push(code);
+  for (const [code, value] of Object.entries(keyMap)) {
+    for (const action of actionsOf(value)) (p1Map[action] ||= []).push(code);
   }
   const maps = [p1Map, Object.fromEntries(
     Object.entries(KEYMAP[1]).map(([a, c]) => [a, [c]]))];
@@ -1286,6 +1287,16 @@ function readKeyboard(inputs) {
     if (input.action && !prevKeyboard[i].action) input.actionPressed = true;
     if (input.item && !prevKeyboard[i].item) input.itemPressed = true;
     if (input.push && !prevKeyboard[i].push) input.pushPressed = true;
+    if (input.pound && !prevKeyboard[i].pound) input.poundPressed = true;
+    // Climb steering: up/down keys (independent of action binds).
+    if (i === 0) {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) input.up = true;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) input.down = true;
+    } else {
+      if (keys.has('ArrowUp')) input.up = true;
+      if (keys.has('ArrowDown')) input.down = true;
+    }
+    if (input.sneak) input.down = true;
     prevKeyboard[i] = { ...input };
   });
 }

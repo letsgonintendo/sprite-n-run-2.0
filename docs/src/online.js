@@ -95,7 +95,8 @@ export function decodeMessage(str) {
 // (game.js blankInput) dazu, damit der Integrator nichts umbauen muss.
 export const INPUT_FIELDS = [
   'left', 'right', 'up', 'down', 'jump', 'run', 'action', 'item', 'push',
-  'pause', 'sneak', 'jumpPressed', 'actionPressed', 'itemPressed', 'pushPressed'
+  'pause', 'sneak', 'jumpPressed', 'actionPressed', 'itemPressed', 'pushPressed',
+  'pound', 'poundPressed'
 ];
 
 export function inputToWire(input) {

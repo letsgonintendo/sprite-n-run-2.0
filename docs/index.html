@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V8 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V8.1 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -22,7 +22,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V8</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V8.1</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -46,7 +46,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V8</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V8.1</span></h1>
           <p class="versus"><strong class="p1-text">Sprite Bro Eins</strong> (Astronaut)
             gegen <strong class="p2-text">Spuraito Bruo Zuwai</strong> (Ninja)</p>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
@@ -154,8 +154,11 @@
             <h3>👟 Stomp nur auf den Kopf</h3>
             <p>Ein <strong>Stomp</strong> zählt nur, wenn du von oben genau auf dem
               <strong>Kopf</strong> deines Gegners landest – seitlich oder von unten
-              gegen ihn zu springen ist kein Stomp. Mit einem <strong>Ground Pound</strong>
-              (in der Luft: Pad nach unten / S bzw. ↓) triffst du ihn von oben mit Wucht.
+              gegen ihn zu springen ist kein Stomp. Mit der <strong>Stampfattacke</strong>
+              (Ground Pound) triffst du ihn von oben mit Wucht. Sie ist eine eigene
+              Aktion in der Belegung: Standard ist Pad/Stick/Kreuz nach unten
+              (Tastatur S / Spieler 2 ↓) – im Steuerungs-Editor kannst du sie frei
+              umbelegen, mehrfach belegen oder mit dem roten ✕ ganz löschen.
               8 Münzen geben ein Power-up;
               pro Map warten <strong>8–15 Münzen</strong> auf dich.</p>
             <h3>🛡 Schubsen / Schild (PUSH)</h3>
@@ -190,15 +193,16 @@
             <h3>🧗 Klettern: Ranken &amp; Seilpfeile</h3>
             <p>Die Maps gehen jetzt auch <strong>nach oben</strong> weiter (bis doppelte
               Bildschirmhöhe). An <strong>Ranken</strong> kletterst du hoch: einfach
-              dranhängen und <strong>Springen gedrückt halten</strong> (hoch) bzw.
-              <strong>Pad nach unten / S</strong> (runter); seitlich + Springen = Absprung,
-              oben steigst du automatisch ab. <strong>Seilpfeil-Blöcke</strong> (Pfeil-Symbol)
+              dranhängen und mit <strong>hoch / runter</strong> steuern (Pad, Stick,
+              Kreuz oder W/S bzw. ↑/↓). Mit dem <strong>Sprung-Button springst du
+              jederzeit und überall ab</strong> – links, rechts oder gerade hoch,
+              je nachdem, wohin du steuerst. Oben steigst du automatisch ab. <strong>Seilpfeil-Blöcke</strong> (Pfeil-Symbol)
               schießen beim Treffen von unten einen Pfeil mit Seil nach oben – danach
               kannst du am Seil in die obere Ebene klettern. Oben warten Plattformen,
               Münzen, ?-Boxen und Sprites!</p>
             <h3>📱 Touch-Steuerung</h3>
             <p>Links das <strong>schwebende Pad</strong>: Es erscheint da, wo dein Daumen landet,
-              und folgt ihm. Schieben = laufen, weit schieben = rennen, nach unten = ducken / Ground Pound.
+              und folgt ihm. Schieben = laufen, weit schieben = rennen, nach unten = ducken (und Standard-Belegung der Stampfattacke), nach oben/runter = klettern.
               Rechts der <strong>Nintendo-Diamant</strong>: <strong>A</strong> (rechts, rot) springen ·
               <strong>B</strong> (unten, gelb) rennen · <strong>X</strong> (oben, blau) Item ·
               <strong>Y</strong> (links, grün) Aktion (Waffe feuern/werfen).

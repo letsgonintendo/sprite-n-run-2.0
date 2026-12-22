@@ -1,7 +1,8 @@
 // Input shell: floating touch pad, Nintendo-layout touch buttons with real
 // multi-touch, gamepad support, and user-editable layout + mapping
 // (persisted in localStorage). Gameplay actions: jump, run, action, item,
-// push (Schubsen/Schild), sneak (via pad down), left/right (pad/d-pad/stick).
+// push (Schubsen/Schild), pound (Stampfattacke, own mappable action),
+// sneak (via pad down), left/right/up/down (pad/d-pad/stick).
 // V7: PUSH touch button + gamepad ZL/ZR, controller auto-hide for touch.
 import { blankInput } from './game.js';
 
@@ -11,15 +12,20 @@ export const ACTIONS = [
   { id: 'action', name: 'Aktion (Waffe)' },
   { id: 'item', name: 'Item benutzen' },
   { id: 'push', name: 'Schubsen/Schild' },
+  { id: 'pound', name: 'Stampfattacke' },
   { id: 'pause', name: 'Pause' }
 ];
 // Physical touch buttons in Nintendo diamond layout: A right, B bottom,
 // X top, Y left, plus PUSH (left of the diamond), ITEM and PAUSE extras.
 export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE'];
-export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause' };
+// PAD_DOWN/PAD_UP are pseudo-inputs: pushing the floating pad down/up.
+// Pound ships bound to pad-down (the old hidden trigger, now explicit and
+// deletable in the mapping editor).
+export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', PAD_DOWN: 'pound' };
 // Gamepad standard mapping indices by physical position (Nintendo layout):
 // 1 = right (A), 0 = bottom (B), 3 = top (X), 2 = left (Y).
-export const DEFAULT_PAD_MAP = { 1: 'jump', 0: 'run', 3: 'item', 2: 'action', 5: 'item', 4: 'run', 6: 'push', 7: 'push', 9: 'pause' };
+// stickDown/stickUp are pseudo-inputs for stick directions; 13 = Kreuz ↓.
+export const DEFAULT_PAD_MAP = { 1: 'jump', 0: 'run', 3: 'item', 2: 'action', 5: 'item', 4: 'run', 6: 'push', 7: 'push', 9: 'pause', stickDown: 'pound', 13: 'pound' };
 export const PAD_BUTTON_NAMES = {
   0: 'B (unten)', 1: 'A (rechts)', 2: 'Y (links)', 3: 'X (oben)',
   4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: 'Minus', 9: 'Plus',
@@ -31,7 +37,7 @@ export const KEY_ACTIONS = [
   { id: 'sneak', name: 'Ducken' }, ...ACTIONS
 ];
 export const DEFAULT_KEY_MAP = {
-  KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyS: 'sneak',
+  KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyS: ['sneak', 'pound'],
   ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause'
 };
 export const KEY_NAMES = {
@@ -48,15 +54,20 @@ export const KEY_NAMES = {
 // duplicates (ITEM+X, R+X, B+L, ZL+ZR) start with the box ticked.
 export const DEFAULT_ALLOW_MULTI = {
   touch: { item: true },
-  pad: { item: true, run: true, push: true },
+  pad: { item: true, run: true, push: true, pound: true },
   key: {}
 };
+// A map value is an action id, an array of ids (one input, several
+// actions — e.g. KeyS = sneak + pound), or null (deleted).
+export const actionsOf = value =>
+  Array.isArray(value) ? value.filter(Boolean) : value ? [value] : [];
 export const ESSENTIAL_ACTIONS = ['jump', 'left', 'right'];
 // Pure bind logic (tested headlessly). map: input -> action|null.
 // Returns {ok, map, conflictInput?}; never mutates the input map.
 export function assignBind(map, input, action, allowMulti) {
   const next = { ...map };
-  const existing = Object.keys(next).filter(k => k !== String(input) && next[k] === action);
+  const existing = Object.keys(next).filter(k =>
+    k !== String(input) && actionsOf(next[k]).includes(action));
   if (existing.length && !allowMulti) {
     return { ok: false, map: next, conflictInput: existing[0] };
   }
@@ -65,19 +76,24 @@ export function assignBind(map, input, action, allowMulti) {
 }
 export function deleteBind(map, action) {
   const next = { ...map };
-  for (const k of Object.keys(next)) if (next[k] === action) next[k] = null;
+  for (const k of Object.keys(next)) {
+    const rest = actionsOf(next[k]).filter(a => a !== action);
+    if (rest.length !== actionsOf(next[k]).length) {
+      next[k] = rest.length === 0 ? null : rest.length === 1 ? rest[0] : rest;
+    }
+  }
   return next;
 }
 export function duplicateActions(map, allowMulti = {}) {
   const counts = {};
-  for (const action of Object.values(map)) {
-    if (action) counts[action] = (counts[action] || 0) + 1;
+  for (const value of Object.values(map)) {
+    for (const action of actionsOf(value)) counts[action] = (counts[action] || 0) + 1;
   }
   return new Set(Object.keys(counts).filter(a => counts[a] > 1 && !allowMulti[a]));
 }
 export function unboundEssentials(maps) {
   return ESSENTIAL_ACTIONS.filter(action =>
-    !maps.some(map => Object.values(map).includes(action)));
+    !maps.some(map => Object.values(map).some(v => actionsOf(v).includes(action))));
 }
 
 const SETTINGS_KEY = 'sprite-n-run-v8-settings';
@@ -134,6 +150,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 export function loadSettings() {
   const fallback = {
+    version: 2,
     layout: clone(LAYOUT_PRESETS.standard),
     touchMap: { ...DEFAULT_TOUCH_MAP },
     padMap: { ...DEFAULT_PAD_MAP },
@@ -154,6 +171,10 @@ export function loadSettings() {
       const out = { ...defaults };
       for (const [btn, action] of Object.entries(saved || {})) {
         if (action === null) out[btn] = null; // deleted bind stays deleted
+        else if (Array.isArray(action)) {
+          const valid = action.filter(a => known.has(a));
+          out[btn] = valid.length === 0 ? null : valid.length === 1 ? valid[0] : valid;
+        }
         else if (known.has(action)) out[btn] = action;
       }
       return out;
@@ -167,7 +188,8 @@ export function loadSettings() {
       }
       return out;
     };
-    return {
+    const loaded = {
+      version: 2,
       layout: { ...fallback.layout, ...parsed.layout, pad: { ...fallback.layout.pad, ...(parsed.layout?.pad || {}) }, buttons: { ...fallback.layout.buttons, ...(parsed.layout?.buttons || {}) } },
       touchMap: cleanMap(parsed.touchMap, fallback.touchMap),
       padMap: cleanMap(parsed.padMap, fallback.padMap),
@@ -176,6 +198,13 @@ export function loadSettings() {
       touchVisibility: ['auto', 'on', 'off'].includes(parsed.touchVisibility)
         ? parsed.touchVisibility : 'auto'
     };
+    // V8.1 migration: pre-pound settings get the old trigger as explicit,
+    // deletable default binds (pad/stick/d-pad down via defaults above,
+    // KeyS keeps sneak and gains pound). Version 2 saves never re-add it.
+    if (!(parsed.version >= 2) && loaded.keyMap.KeyS === 'sneak') {
+      loaded.keyMap.KeyS = ['sneak', 'pound'];
+    }
+    return loaded;
   } catch { return fallback; }
 }
 
@@ -243,8 +272,8 @@ export function createControls({ stage, layer, onPause }) {
       el.style.left = `${pos.x}%`;
       el.style.top = `${pos.y}%`;
       el.style.opacity = layout.opacity;
-      el.querySelector('.btn-action').textContent = actionName(settings.touchMap[id]).split(' ')[0];
-      el.setAttribute('aria-label', `${id}: ${actionName(settings.touchMap[id])}`);
+      el.querySelector('.btn-action').textContent = actionName(actionsOf(settings.touchMap[id])[0]).split(' ')[0];
+      el.setAttribute('aria-label', `${id}: ${actionsOf(settings.touchMap[id]).map(actionName).join(', ') || '—'}`);
     }
   }
 
@@ -317,7 +346,7 @@ export function createControls({ stage, layer, onPause }) {
       pointers.set(e.pointerId, { kind: 'button', id });
       touchState.held.add(id);
       el.classList.add('pressed');
-      if (settings.touchMap[id] === 'pause') onPause?.();
+      if (actionsOf(settings.touchMap[id]).includes('pause')) onPause?.();
     });
     const release = e => {
       if (pointers.get(e.pointerId)?.id === id) pointers.delete(e.pointerId);
@@ -390,15 +419,25 @@ export function createControls({ stage, layer, onPause }) {
     const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
     if (ax < -0.35 || pad.buttons[14]?.pressed) input.left = true;
     if (ax > 0.35 || pad.buttons[15]?.pressed) input.right = true;
-    if (ay > 0.55 || pad.buttons[13]?.pressed) input.sneak = true;
+    if (ay < -0.55 || pad.buttons[12]?.pressed) input.up = true;
+    if (ay > 0.55 || pad.buttons[13]?.pressed) { input.down = true; input.sneak = true; }
     if (Math.abs(ax) > 0.88) input.run = true;
+    // Pseudo-inputs: stick directions can carry any action (e.g. pound).
+    for (const [pseudo, active] of [['stickDown', ay > 0.55], ['stickUp', ay < -0.55]]) {
+      if (!active) { padPrev[index].delete(pseudo); continue; }
+      for (const action of actionsOf(settings.padMap[pseudo])) {
+        if (action !== 'pause') input[action] = true;
+        if (!padPrev[index].has(pseudo)) pressed.add(action);
+      }
+      padPrev[index].add(pseudo);
+    }
     pad.buttons.forEach((btn, i) => {
       if (!btn.pressed) { padPrev[index].delete(i); return; }
-      const action = settings.padMap[i];
-      if (action && action !== 'pause') input[action] = true;
+      const actions = actionsOf(settings.padMap[i]);
+      for (const action of actions) if (action !== 'pause') input[action] = true;
       if (!padPrev[index].has(i)) {
         padPrev[index].add(i);
-        if (action) pressed.add(action);
+        for (const action of actions) pressed.add(action);
       }
     });
   }
@@ -413,14 +452,29 @@ export function createControls({ stage, layer, onPause }) {
     if (touchState.padActive) {
       if (touchState.padX < -0.32) p1.left = true;
       if (touchState.padX > 0.32) p1.right = true;
-      if (touchState.padY > 0.55) p1.sneak = true;
+      if (touchState.padY < -0.55) {
+        p1.up = true;
+        for (const action of actionsOf(settings.touchMap.PAD_UP)) {
+          if (action !== 'pause') p1[action] = true;
+        }
+      }
+      if (touchState.padY > 0.55) {
+        p1.down = true; p1.sneak = true;
+        for (const action of actionsOf(settings.touchMap.PAD_DOWN)) {
+          if (action !== 'pause') p1[action] = true;
+        }
+      }
       if (Math.abs(touchState.padX) > 0.9) p1.run = true;
     }
     for (const id of touchState.held) {
-      const action = settings.touchMap[id];
-      if (action && action !== 'pause') p1[action] = true;
+      for (const action of actionsOf(settings.touchMap[id])) {
+        if (action !== 'pause') p1[action] = true;
+      }
     }
-    for (const action of touchState.p2Held) inputs[1][action] = true;
+    for (const action of touchState.p2Held) {
+      inputs[1][action] = true;
+      if (action === 'sneak') { inputs[1].down = true; inputs[1].pound = true; }
+    }
     readGamepad(0, p1, pressed[0]);
     readGamepad(1, inputs[1], pressed[1]);
     inputs.forEach((input, i) => {
@@ -431,6 +485,7 @@ export function createControls({ stage, layer, onPause }) {
       if (pressed[i].has('action')) input.actionPressed = true;
       if (pressed[i].has('item')) input.itemPressed = true;
       if (pressed[i].has('push')) input.pushPressed = true;
+      if (pressed[i].has('pound')) input.poundPressed = true;
       if (pressed[i].has('pause')) onPause?.();
     });
   }
@@ -473,8 +528,11 @@ export function createControls({ stage, layer, onPause }) {
         </div>
         <div class="editor-row" id="edPresets"></div>
         <h3>Belegung (Mapping)</h3>
-        <p class="editor-hint">Aktion antippen, dann Touch-Button, Controller-Button oder
-        Taste drücken. Eine Aktion darf nur auf mehreren Inputs liegen, wenn ihr
+        <p class="editor-hint">Aktion antippen, dann Touch-Button, Controller-Button/Stick
+        oder Taste drücken. Die <strong>Stampfattacke</strong> ist eine eigene Aktion:
+        Standard ist Pad/Stick/Kreuz nach unten (Tastatur S) – du kannst sie frei
+        umbelegen, mehrfach belegen (Kästchen) oder mit ✕ ganz löschen, dann ist sie aus.
+        Eine Aktion darf nur auf mehreren Inputs liegen, wenn ihr
         <strong>Mehrfach</strong>-Kästchen aktiv ist – sonst wird die Doppelbelegung
         verhindert. Das rote <strong>✕</strong> löscht eine Belegung (Anzeige „—“).</p>
         <div id="edMapping"></div>
@@ -500,8 +558,8 @@ export function createControls({ stage, layer, onPause }) {
       items[id] = el;
       el.addEventListener('pointerdown', e => {
         e.preventDefault();
-        if (capture?.kind === 'touch' && id !== 'pad') {
-          assign('touch', capture.action, id);
+        if (capture?.kind === 'touch') {
+          assign('touch', capture.action, id === 'pad' ? 'PAD_DOWN' : id);
           capture = null;
           renderMapping();
           return;
@@ -589,13 +647,17 @@ export function createControls({ stage, layer, onPause }) {
     };
     const KIND_LABEL = { touch: 'Touch', pad: 'Controller', key: 'Tastatur' };
     function inputLabel(kind, input) {
+      if (input === 'PAD_DOWN') return 'Pad ↓';
+      if (input === 'PAD_UP') return 'Pad ↑';
+      if (input === 'stickDown') return 'Stick ↓';
+      if (input === 'stickUp') return 'Stick ↑';
       if (kind === 'touch') return input;
       if (kind === 'pad') return PAD_BUTTON_NAMES[input] || 'Button ' + input;
       return KEY_NAMES[input] || input;
     }
     function bindsFor(kind, action) {
       return Object.entries(MAPS[kind]())
-        .filter(([, a]) => a === action).map(([i]) => i);
+        .filter(([, a]) => actionsOf(a).includes(action)).map(([i]) => i);
     }
     function essentialWarning() {
       const missing = unboundEssentials([settings.touchMap, settings.padMap, settings.keyMap]);
@@ -626,6 +688,13 @@ export function createControls({ stage, layer, onPause }) {
       if (!capture || capture.kind !== 'pad') return;
       const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
       for (const pad of pads) {
+        const ay = pad.axes[1] || 0;
+        if (Math.abs(ay) > 0.7) {
+          assign('pad', capture.action, ay > 0 ? 'stickDown' : 'stickUp');
+          capture = null;
+          renderMapping();
+          return;
+        }
         const idx = pad.buttons.findIndex(b => b.pressed);
         if (idx >= 0) {
           assign('pad', capture.action, idx);
@@ -679,9 +748,9 @@ export function createControls({ stage, layer, onPause }) {
           btn.addEventListener('click', () => {
             capture = { action: action.id, kind };
             status.textContent = kind === 'touch'
-              ? `Tippe jetzt oben den Touch-Button für „${action.name}“ an …`
+              ? `Tippe jetzt oben den Touch-Button für „${action.name}“ an (PAD = Pad nach unten) …`
               : kind === 'pad'
-                ? `Drücke jetzt den Controller-Button für „${action.name}“ … (Controller muss verbunden sein)`
+                ? `Drücke jetzt den Controller-Button für „${action.name}“ oder drücke den Stick hoch/runter … (Controller muss verbunden sein)`
                 : `Drücke jetzt die Taste für „${action.name}“ … (Esc bricht ab)`;
             if (kind === 'pad') { cancelAnimationFrame(captureRaf); pollCapture(); }
             if (kind === 'key') window.addEventListener('keydown', onCaptureKey, true);
