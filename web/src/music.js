@@ -54,7 +54,7 @@ function musDrum(str) {
   return str.replace(/[\s|]/g, '').split('').map(c => (c === 'x' ? 1 : 0));
 }
 
-function musTheme(id, name, bpm, root, scaleName, waves, lead, bass, arp, drums, swing = 0) {
+function musTheme(id, name, bpm, root, scaleName, waves, lead, bass, arp, drums, swing = 0, opts = {}) {
   const base = {
     lead: musPat(lead), bass: musPat(bass), arp: musPat(arp),
     kick: musDrum(drums[0]), hat: musDrum(drums[1]), snare: musDrum(drums[2])
@@ -66,7 +66,8 @@ function musTheme(id, name, bpm, root, scaleName, waves, lead, bass, arp, drums,
     scale, scaleName,
     waves, // {lead, bass, arp} WebAudio-Oszillator-Typen
     ...expanded,
-    swing
+    swing,
+    soft: opts.soft === true // Lounge-Synthese: leiser, gefiltert, lang
   };
 }
 
@@ -153,6 +154,7 @@ const musDrumsDriving = ['x..x..x.x..x..x.', 'x.x.x.x.x.x.x.x.', '....x.......x.
 const musDrumsSparse = ['x.......x.......', '....x.......x...', '................'];
 const musDrumsFunky = ['x..x..x...x.x...', '..x...x...x...x.', '....x.......x..x'];
 const musDrumsMarch = ['x...x...x...x...', 'x.x.x.x.x.x.x.x.', '....x...x...x...'];
+const musDrumsLounge = ['x.......x.......', '..x...x...x...x.', '................'];
 
 export const MUSIC_THEMES = {
   // Main Theme: peppiger Ohrwurm-Hook (8 Takte, Motiv-Wiederholung mit
@@ -166,6 +168,18 @@ export const MUSIC_THEMES = {
     '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 1 | . 2 . 3 | . 2 . 3 | . 4 . 3 | . 2 . 3 | ' +
     '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 5 . 4 | . 4 . 3 | . 3 . 4 | . 2 . 1 | . 0 . .',
     musDrumsDriving),
+
+  // Einstellungen: Lounge-/Bossa-Version des Main Themes – exakt der
+  // erkennbare Hook (erste 8 Takte), aber 92 statt 134 BPM, leichter
+  // Swing, Sinus/Triangle statt Square (E-Piano/Vibraphon-artig),
+  // weicher Bass, fast keine Drums. Loop wie alle Tracks (34 Takte,
+  // 32 Takte Loop nach dem Intro).
+  settings: musTheme('settings', 'Einstellungen (Lounge)', 92, 48, 'pentaMajor',
+    { lead: 'sine', bass: 'sine', arp: 'triangle' },
+    '4 . 4 3 | 2 . 3 . | 4 . 4 5 | 4 3 2 . | 4 . 4 3 | 2 . 3 4 | 5 . 4 3 | 2 3 4 .',
+    '0 . . 3 | 0 . . 3 | 4 . . 3 | 2 . . . | 0 . . 3 | 0 . . 3 | 4 . 3 . | 2 . 3 .',
+    '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 1 | . 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 3',
+    musDrumsLounge, 0.16, { soft: true }),
 
   grassland: musTheme('grassland', 'Grasland', 132, 43, 'major',
     { lead: 'square', bass: 'triangle', arp: 'square' },
@@ -280,6 +294,10 @@ export const MUSIC_THEMES = {
     musDrumsPop)
 };
 
+// Lounge hat auch im Turnaround keine Snare (musExpand setzt dort einen
+// Fill für alle Themen; in den Einstellungen bleibt es besenweich).
+MUSIC_THEMES.settings.snare.fill(0);
+
 // Course-Ids aus courses.js -> Themen-Ids (drei heißen dort anders).
 const musCourseThemeAliases = {
   pipes: 'portal',
@@ -323,6 +341,9 @@ export function createMusicEngine(options = {}) {
   let theme = null;
   let step = 0;
   let nextNoteTime = 0;
+  let paused = false; // pause(): Scheduler aus, Thema/Step bleiben (V8.2)
+  let pendingTheme = null; // Wechsel am nächsten Taktanfang (V8.2)
+  const lastJingleAt = {}; // name -> ctx-Zeit, gegen Doppel-Jingles
 
   function musClampVolume(v) {
     const n = Number(v);
@@ -332,7 +353,13 @@ export function createMusicEngine(options = {}) {
 
   function applyGain() {
     if (master && ctx) {
-      master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03);
+      if (muted) {
+        // Mute sofort (kein Ausklingen geplanter Noten), Unmute weich.
+        master.gain.cancelScheduledValues?.(ctx.currentTime);
+        master.gain.setValueAtTime(0, ctx.currentTime);
+      } else {
+        master.gain.setTargetAtTime(volume, ctx.currentTime, 0.03);
+      }
     }
   }
 
@@ -423,42 +450,72 @@ export function createMusicEngine(options = {}) {
   function scheduleStep(stepIndex, time) {
     const stepDur = 60 / theme.bpm / 2; // Achtelnoten
     const t = theme.swing && stepIndex % 2 === 1 ? time + theme.swing * stepDur : time;
+    const soft = theme.soft === true;
     const leadDeg = theme.lead[stepIndex % theme.lead.length];
     if (leadDeg !== null && leadDeg !== undefined) {
+      // Soft: Vibraphon/E-Piano – Sinus, Tiefpass, lange Hüllkurve, leise.
       playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
-        t, stepDur * 1.8, theme.waves.lead, 0.16);
-      if (theme.id === 'menu') {
-        // Harmonie-Terz unter dem Hook (Main-Theme-Chor-Gefühl).
+        t, stepDur * (soft ? 2.6 : 1.8), theme.waves.lead,
+        soft ? 0.11 : 0.16, soft ? 2400 : undefined);
+      if (theme.id === 'menu' || theme.id === 'settings') {
+        // Harmonie-Terz unter dem Hook (Main-Theme-Chor-Gefühl,
+        // in den Einstellungen nur ein Hauch davon).
         playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
-          t, stepDur * 1.8, 'triangle', 0.07);
+          t, stepDur * (soft ? 2.6 : 1.8), 'triangle', soft ? 0.035 : 0.07,
+          soft ? 1800 : undefined);
       }
     }
     const bassDeg = theme.bass[stepIndex % theme.bass.length];
     if (bassDeg !== null && bassDeg !== undefined) {
       playTone(noteFreq(degreeToMidi(theme.root, theme.scale, bassDeg)),
-        t, stepDur * 1.9, theme.waves.bass, 0.3, 900);
+        t, stepDur * (soft ? 2.4 : 1.9), theme.waves.bass,
+        soft ? 0.17 : 0.3, soft ? 520 : 900);
     }
     const arpDeg = theme.arp[stepIndex % theme.arp.length];
     if (arpDeg !== null && arpDeg !== undefined) {
       playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
-        t, stepDur * 0.95, theme.waves.arp, 0.07);
+        t, stepDur * (soft ? 1.6 : 0.95), theme.waves.arp,
+        soft ? 0.04 : 0.07, soft ? 2000 : undefined);
     }
-    if (theme.kick[stepIndex % theme.kick.length]) playKick(t);
+    if (theme.kick[stepIndex % theme.kick.length] && !soft) playKick(t);
+    if (theme.kick[stepIndex % theme.kick.length] && soft) {
+      // Lounge-Kick: nur ein weicher Sinus-Puls statt Punch.
+      playTone(72, t, 0.16, 'sine', 0.12, 300);
+    }
     if (theme.hat[stepIndex % theme.hat.length]) {
-      playNoise(t, 0.035, stepIndex % 4 === 2 ? 0.1 : 0.055, 'highpass', 6500);
+      playNoise(t, soft ? 0.06 : 0.035,
+        soft ? 0.018 : (stepIndex % 4 === 2 ? 0.1 : 0.055),
+        'highpass', soft ? 5200 : 6500);
     }
-    if (theme.snare[stepIndex % theme.snare.length]) {
+    if (theme.snare[stepIndex % theme.snare.length] && !soft) {
       playNoise(t, 0.1, 0.2, 'bandpass', 1900);
       playTone(196, t, 0.07, 'triangle', 0.1);
     }
   }
 
   function schedulerTick() {
-    if (!ctx || !theme) return;
+    if (!ctx || !theme || paused) return;
     const stepDur = 60 / theme.bpm / 2;
+    // Hintergrund-Tab: setInterval wird gedrosselt, ctx.currentTime läuft
+    // weiter. Verpasste Steps überspringen statt hunderte Noten in der
+    // Vergangenheit zu planen (Burst/Hänger beim Zurückkommen, V8.2).
+    if (nextNoteTime < ctx.currentTime - 0.25) {
+      nextNoteTime = ctx.currentTime + 0.06;
+    }
     while (nextNoteTime < ctx.currentTime + 0.12) {
+      if (pendingTheme && step % 8 === 0) {
+        // Am Taktanfang ins neue Thema, an entsprechender Loop-Position;
+        // nextNoteTime läuft unverändert weiter -> keine Lücke, kein
+        // Neustart-Intro, Hook bleibt im Takt (Menü <-> Einstellungen).
+        const oldBar = step >= theme.loopStartStep
+          ? Math.floor((step - theme.loopStartStep) / 8) : 0;
+        theme = MUSIC_THEMES[pendingTheme];
+        pendingTheme = null;
+        step = theme.loopStartStep + (oldBar % theme.loopBars) * 8;
+      }
+      const dur = 60 / theme.bpm / 2;
       scheduleStep(step, nextNoteTime);
-      nextNoteTime += stepDur; // lückenlos -> nahtloser Loop
+      nextNoteTime += dur; // lückenlos -> nahtloser Loop
       step = nextMusicStep(theme, step);
     }
   }
@@ -468,13 +525,28 @@ export function createMusicEngine(options = {}) {
     // ('pipes' -> portal usw.). Gleiches Thema erneut = kein Neustart.
     start(themeId) {
       const id = themeForCourse(themeId);
+      if (pendingTheme === id) { ensureContext(); return true; }
       if (theme && theme.id === id && timer !== null) {
+        pendingTheme = null; // Wechsel zurückgenommen
+        ensureContext();
+        return true; // gleiches Thema: kein Doppel-Start, kein Neustart
+      }
+      if (theme && theme.id === id && paused) {
+        pendingTheme = null;
+        return this.resume();
+      }
+      if (theme && timer !== null && !paused) {
+        // Läuft schon Musik: am nächsten Taktanfang wechseln statt hart
+        // zu schneiden (current() meldet schon das Zielthema).
+        pendingTheme = id;
         ensureContext();
         return true;
       }
       if (!ensureContext()) return false;
       theme = MUSIC_THEMES[id];
+      pendingTheme = null;
       step = 0;
+      paused = false;
       nextNoteTime = ctx.currentTime + 0.06;
       if (timer !== null) clearInterval(timer);
       timer = setInterval(schedulerTick, 25);
@@ -482,9 +554,33 @@ export function createMusicEngine(options = {}) {
       return true;
     },
 
+    // Pause ohne Positionsverlust (Pause-Menü / Hintergrund-Tab, V8.2):
+    // Scheduler stoppt, Thema + Step bleiben; resume() spielt dort weiter.
+    pause() {
+      if (!theme || paused) return false;
+      paused = true;
+      if (timer !== null) { clearInterval(timer); timer = null; }
+      return true;
+    },
+
+    resume() {
+      if (!theme || !paused) return false;
+      if (!ensureContext()) return false;
+      paused = false;
+      nextNoteTime = ctx.currentTime + 0.06;
+      if (timer !== null) clearInterval(timer);
+      timer = setInterval(schedulerTick, 25);
+      schedulerTick();
+      return true;
+    },
+
+    isPaused: () => paused,
+
     stop() {
       if (timer !== null) { clearInterval(timer); timer = null; }
       theme = null;
+      pendingTheme = null;
+      paused = false;
       // Bereits geplante Noten (max. 0,12 s Lookahead) klingen kurz aus.
     },
 
@@ -506,6 +602,10 @@ export function createMusicEngine(options = {}) {
       const notes = MUSIC_JINGLES[name];
       if (!notes) return false;
       if (!ensureContext()) return false;
+      // Doppel-Aufruf im selben Moment (z. B. roundWin + matchWin oder
+      // Doppel-Tap auf Start) spielt das Jingle nur einmal.
+      if (ctx.currentTime - (lastJingleAt[name] ?? -10) < 0.35) return true;
+      lastJingleAt[name] = ctx.currentTime;
       const eighth = 60 / 140 / 2;
       let t = ctx.currentTime + 0.03;
       for (const [midi, len] of notes) {
@@ -516,7 +616,7 @@ export function createMusicEngine(options = {}) {
       return true;
     },
 
-    current: () => (theme ? theme.id : null),
+    current: () => pendingTheme || (theme ? theme.id : null),
     volume: () => volume,
     isMuted: () => muted
   };

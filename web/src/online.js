@@ -582,6 +582,7 @@ export function createOnlineSession(options = {}) {
   }
 
   function beginSession(newRole, code) {
+    settlePending(new Error('Verbindungsversuch ersetzt'));
     stopTimers();
     teardownTransport();
     intentionalClose = false;
@@ -661,6 +662,7 @@ export function createOnlineSession(options = {}) {
       emitStatus('error', { errorKind: 'fatal', message });
       throw new Error(message);
     }
+    settlePending(new Error('Verbindungsversuch ersetzt'));
     stopTimers();
     teardownTransport();
     intentionalClose = false;
@@ -700,7 +702,7 @@ export function createOnlineSession(options = {}) {
       if (!normalized) {
         const message = 'Der Raum-Code muss aus 6 Zeichen bestehen ' +
           '(Buchstaben/Ziffern, ohne 0, 1, I, L, O).';
-        if (!isActive()) emitStatus('error', { errorKind: 'invalid-code', message });
+        emitStatus('error', { errorKind: 'invalid-code', message });
         const p = Promise.reject(new Error(message));
         p.catch(() => {});
         return p;

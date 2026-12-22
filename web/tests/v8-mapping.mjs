@@ -29,12 +29,18 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   const r = assignBind({ A: 'jump' }, 'X', 'jump', true);
   ok(r.ok && r.map.A === 'jump' && r.map.X === 'jump', 'multi allowed with checkbox');
 }
-// Reassigning the same input to another action steals the input.
+// V8.2 multibind: with the checkbox on, a second action on the same
+// input is APPENDED (A = [jump, run]), never overwriting the first.
+// Without the checkbox the old rules apply (duplicate blocked, and a
+// fresh assign replaces the input's previous actions).
 {
   const r = assignBind({ A: 'jump', B: 'run' }, 'A', 'run', true);
-  ok(r.ok && r.map.A === 'run', 'input reassigned');
+  ok(r.ok && JSON.stringify(r.map.A) === '["jump","run"]' && r.map.B === 'run',
+    'second move stacks onto same input instead of deleting the first');
   const r2 = assignBind({ A: 'jump', B: 'run' }, 'A', 'run', false);
-  ok(!r2.ok, 'steal that would duplicate is prevented without checkbox');
+  ok(!r2.ok, 'duplicate is prevented without checkbox');
+  const r3 = assignBind({ A: ['jump', 'run'] }, 'A', 'item', false);
+  ok(r3.ok && r3.map.A === 'item', 'without checkbox assign replaces input actions');
 }
 // Duplicate marking respects checkbox.
 {

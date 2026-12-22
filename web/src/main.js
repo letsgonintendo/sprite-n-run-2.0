@@ -16,7 +16,7 @@ import { initNative, hapticFor } from './native.js';
 import { COURSES } from './courses.js';
 import * as config from './config.js';
 import * as pixelart from './pixelart.js';
-import { createOnlineSession, inputToWire, wireToInput } from './online.js';
+import { createOnlineSession, inputToWire, wireToInput, normalizeRoomCode } from './online.js';
 import { createMusicEngine } from './music.js';
 
 const $ = id => document.getElementById(id);
@@ -77,6 +77,20 @@ const selection = {
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
   touchVisibility: 'auto' // 'auto' | 'on' | 'off' (mirrored in controls)
 };
+// Nur bekannte Items + bekannte Regeln übernehmen (kaputtes/fremdes
+// localStorage oder Online-Nachrichten dürfen nichts Fremdes einschleusen).
+function sanitizeItemRules(rules) {
+  const out = {};
+  if (rules && typeof rules === 'object' && !Array.isArray(rules)) {
+    const known = config.ROULETTE_ITEMS || [];
+    for (const [k, v] of Object.entries(rules)) {
+      if (known.includes(k) && ['both', 'p1', 'p2', 'off'].includes(v)) out[k] = v;
+    }
+  }
+  return out;
+}
+const clampCount99 = (v, dflt) =>
+  Number.isFinite(v) ? Math.max(1, Math.min(99, Math.round(v))) : dflt;
 try {
   const saved = JSON.parse(
     localStorage.getItem(MENU_KEY) || MENU_KEY_OLD.map(k => localStorage.getItem(k)).find(Boolean) || 'null');
@@ -88,20 +102,25 @@ try {
           ? saved.characters[i] : selection.characters[i]);
     }
     if (saved.course === 'random' || courseById(saved.course)) selection.course = saved.course;
-    for (const key of ['starsToWin', 'roundsToWin', 'rouletteRate']) {
-      if (Number.isFinite(saved[key])) selection[key] = saved[key];
+    for (const key of ['starsToWin', 'roundsToWin']) {
+      if (Number.isFinite(saved[key])) selection[key] = Math.round(saved[key]);
     }
-    if (saved.lives === 'Infinity' || (Number.isFinite(saved.lives) && saved.lives >= 1 && saved.lives <= 99)) {
-      selection.lives = saved.lives;
+    // Roulette-Tempo nur auf die drei angebotenen Stufen (fremde Werte
+    // wie 1e9 oder negativ würden die ?-Anzeige unspielbar machen).
+    if (Number.isFinite(saved.rouletteRate)) {
+      selection.rouletteRate = [4.5, 7, 10].reduce((best, v) =>
+        Math.abs(v - saved.rouletteRate) < Math.abs(best - saved.rouletteRate) ? v : best, 7);
+    }
+    if (saved.lives === 'Infinity') selection.lives = 'Infinity';
+    else if (Number.isFinite(saved.lives)) {
+      selection.lives = Math.max(1, Math.min(99, Math.round(saved.lives)));
     }
     selection.starsToWin = Math.max(1, Math.min(99, selection.starsToWin || 5));
     selection.roundsToWin = Math.max(1, Math.min(99, selection.roundsToWin || 2));
-    if (Number.isFinite(saved.musicVolume)) selection.musicVolume = Math.max(0, Math.min(100, saved.musicVolume));
-    if (saved.itemRules && typeof saved.itemRules === 'object') {
-      for (const [k, v] of Object.entries(saved.itemRules)) {
-        if (['both', 'p1', 'p2', 'off'].includes(v)) selection.itemRules[k] = v;
-      }
+    if (Number.isFinite(saved.musicVolume)) {
+      selection.musicVolume = Math.max(0, Math.min(100, Math.round(saved.musicVolume)));
     }
+    selection.itemRules = sanitizeItemRules(saved.itemRules);
     if (typeof saved.customMoves === 'boolean') selection.customMoves = saved.customMoves;
     if (typeof saved.sound === 'boolean') selection.sound = saved.sound;
     if (['auto', 'on', 'off'].includes(saved.touchVisibility)) {
@@ -135,6 +154,12 @@ let chosen = [false, false]; // both chosen -> fiery Start-Game bar
 let paused = false;
 let editorOpen = false;
 let soundOn = selection.sound;
+const keys = new Set();
+const pendingKeyPresses = new Set();
+let bootDone = false;
+let padPrevButtons = [new Set(), new Set()]; // pro Slot (P1/P2 stabil)
+let padDir = null;
+let padDirNextAt = 0;
 let audio = null;
 let toastTimer = 0;
 
@@ -165,7 +190,45 @@ function showToast(message, ms = 5200) {
 const controls = createControls({
   stage,
   layer: $('touchLayer'),
-  onPause: () => { if (document.body.classList.contains('playing')) togglePause(); }
+  onPause: () => { if (document.body.classList.contains('playing')) togglePause(); },
+  // Gerätewechsel/Release (controls.js Teil A): eigene Tastatur-Zustände
+  // leeren, Pad-Edges neu seeden (stabile Slots, keine Promotion),
+  // dem Spieler kurz sagen, was passiert ist.
+  onInputDeviceChange: ev => {
+    if (!ev) return;
+    if (ev.type === 'release' || ev.reason === 'blur' || ev.reason === 'hidden') {
+      keys.clear();
+      pendingKeyPresses.clear();
+    }
+    if (ev.type === 'connect' || ev.type === 'disconnect') {
+      seedGamepad();
+      if (bootDone && ev.type === 'connect') {
+        showToast(`🎮 Controller verbunden (Spieler ${(ev.slot ?? 0) + 1}).`, 2600);
+      }
+      if (bootDone && ev.type === 'disconnect' && ev.slot === 0 &&
+          document.body.classList.contains('playing')) {
+        showToast('🎮 Controller getrennt – Touch-Steuerung ist wieder da.', 3400);
+      }
+    }
+  },
+  // Capture-Lebenszyklus: Navigation pausiert (pollEditorGamepad prüft
+  // zusätzlich isCapturing()), danach Edges seeden + Fokus restaurieren.
+  onCaptureChange: ev => {
+    if (!ev) return;
+    if (ev.phase === 'start') {
+      editorFocus.waitNeutral = true;
+      editorFocus.prevCapture = ev.kind;
+      seedGamepad();
+    } else {
+      editorFocus.waitNeutral = true;
+      editorFocus.prevCapture = null;
+      seedGamepad();
+      if (ev.phase === 'done' && ev.ok) {
+        showToast('Belegung übernommen. Menü/Editor steuerst du immer fest ' +
+          'mit A = OK und B = zurück – egal, wie das Spiel-Mapping aussieht.', 4200);
+      }
+    }
+  }
 });
 // Touch visibility: controls settings are the persisted source; the menu
 // selection mirrors it so the settings row shows the right value.
@@ -180,12 +243,13 @@ function ensureAudio() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx) audio = new AudioCtx();
   }
-  if (audio && audio.state === 'suspended') audio.resume();
-  if (soundOn && musicTheme) {
+  if (audio && audio.state === 'suspended') audio.resume()?.catch?.(() => {});
+  if (soundOn && musicTheme && !paused && screen !== 'pause') {
     try {
       music.setVolume(selection.musicVolume / 100);
       music.setMuted(false);
       if (music.current() !== musicTheme) music.start(musicTheme);
+      else if (music.isPaused?.() && !document.hidden) music.resume();
     } catch { /* audio not ready yet */ }
   }
 }
@@ -420,14 +484,37 @@ function setFocusables(list, cols = 1, index = 0) {
   focus.index = Math.min(Math.max(0, index), Math.max(0, focus.list.length - 1));
   paintFocus();
 }
+let lastPaintedFocus = [];
 function paintFocus() {
-  focus.list.forEach((el, i) => el.classList.toggle('focused', i === focus.index));
+  // Alte Fokus-Rahmen entfernen, sonst leuchten mehrere Screens zugleich.
+  for (const el of lastPaintedFocus) {
+    if (!focus.list.includes(el)) el.classList.remove('focused');
+  }
+  lastPaintedFocus = [...focus.list];
+  focus.list.forEach((el, i) => {
+    el.classList.toggle('focused', i === focus.index);
+    if (screen === 'main' && el.classList.contains('fly-item')) {
+      // Ausgewählt = viel größer; weiter weg = kleiner, weiter links,
+      // mehr Fade (Übergang per CSS-Transition, V8.2).
+      const dist = Math.abs(i - focus.index);
+      el.dataset.distance = String(dist);
+      el.style.setProperty('--fly-scale', dist === 0 ? '1.16' : dist === 1 ? '0.74' : '0.58');
+      el.style.setProperty('--fly-x', dist === 0 ? '14px' : dist === 1 ? '-30px' : '-52px');
+      el.style.setProperty('--fly-opacity', dist === 0 ? '1' : dist === 1 ? '0.58' : '0.36');
+      el.style.setProperty('--fly-sat', dist === 0 ? '1.15' : dist === 1 ? '0.75' : '0.5');
+    }
+  });
   const el = focus.list[focus.index];
   if (el && typeof el.scrollIntoView === 'function') {
     try { el.scrollIntoView({ block: 'nearest' }); } catch { /* older browser */ }
   }
 }
 function moveFocus(dx, dy) {
+  if (screen === 'help' && dy !== 0) {
+    const el = screenEls.help;
+    el.scrollTop = Math.max(0, (el.scrollTop || 0) + dy * 150);
+    return;
+  }
   if (!focus.list.length) return;
   // Settings rows: left/right adjusts the value instead of moving.
   const current = focus.list[focus.index];
@@ -455,6 +542,10 @@ function activateFocused() {
   if (!el) return;
   ensureAudio();
   playCue('menuSelect');
+  if (el.tagName === 'INPUT' && el.type !== 'range' && el.type !== 'checkbox') {
+    el.focus?.();
+    return;
+  }
   el.click();
 }
 function wireHover(el) {
@@ -471,9 +562,26 @@ const screenEls = {
   items: $('screenItems'),
   settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause')
 };
+let tapShieldTimer = 0;
+// Nach jedem Screen-Wechsel schluckt das Overlay kurz echte Taps, damit
+// ein Doppel-Tap nicht auf dem Button darunter landet (Titel->Menü->Modus
+// in einem Wisch, Start-Bar doppelt, Map->Charakter versehentlich gewählt).
+// Programmierte .click()s (Tastatur/Pad/Tests) sind nicht betroffen.
+function armTapShield() {
+  overlay.classList.add('tap-shield');
+  document.body.classList.add('tap-shield');
+  clearTimeout(tapShieldTimer);
+  tapShieldTimer = setTimeout(() => {
+    overlay.classList.remove('tap-shield');
+    document.body.classList.remove('tap-shield');
+  }, 260);
+}
 function showScreen(name, focusIndex = 0) {
   const prev = screen;
   screen = name;
+  document.body.dataset.screen = name || '';
+  if (name !== prev) armTapShield();
+  if (name === 'title') ensureDemoMatch();
   overlay.classList.toggle('hidden', !name);
   document.body.classList.toggle('menu-open', !!name);
   // Panel overlays (Map/Items from character select): character screen
@@ -490,10 +598,19 @@ function showScreen(name, focusIndex = 0) {
     void el.offsetWidth;
     el.classList.add('dive-in');
   }
-  if (name && name !== 'pause') setMusic('menu');
+  if (name && name !== 'pause') {
+    // Einstellungen/Hilfe/Items: Lounge-Version des Main Themes,
+    // sonst Main Theme; Wechsel taktgenau in der Music-Engine (V8.2).
+    setMusic(['settings', 'help', 'items'].includes(name) ? 'settings' : 'menu');
+  }
   keys.clear();
+  pendingKeyPresses.clear();
   seedGamepad();
-  if (!name) { setFocusables([]); return; }
+  if (!name) {
+    setFocusables([]);
+    $('startBar').classList.add('hidden');
+    return;
+  }
   if (name === 'main') refreshMain();
   if (name === 'character') refreshCharacter();
   if (name === 'map') refreshMap();
@@ -510,12 +627,14 @@ function showScreen(name, focusIndex = 0) {
     idx = Math.max(0, charCards.findIndex(c => c.id === selection.characters[picking]));
   }
   setFocusables(focusablesFor(name), colsFor(name), idx);
+  if (name === 'character') updateStartBar();
+  else $('startBar').classList.add('hidden');
 }
 function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('settingsButton')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('modeBack')];
-    case 'online': return [$('onlineHost'), $('onlineJoin'), $('onlineBack')];
+    case 'online': return [$('onlineHost'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
     case 'character': return [$('panelMap'), $('panelControls'), $('panelItems'),
       ...charCards.map(c => c.el),
       ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
@@ -648,9 +767,9 @@ function refreshCharacter() {
 function updateStartBar() {
   const ready = chosen[0] && chosen[1];
   const bar = $('startBar');
-  bar.classList.toggle('hidden', !ready);
+  bar.classList.toggle('hidden', !ready || screen !== 'character' || editorOpen);
   if (ready) {
-    bar.textContent = versus === 'online' && onlineState.localReady && !onlineState.remoteReady
+    bar.textContent = versus === 'online' && onlineState.localReady
       ? '⏳ Warte auf Gegner …' : '🔥 Start Game? 🔥';
   }
   if (screen === 'character') {
@@ -659,7 +778,12 @@ function updateStartBar() {
       Math.max(0, focusablesFor('character').indexOf(cur)));
   }
 }
+let lastPickAt = -1000;
 function pickCharacter(id) {
+  if (screen !== 'character') return;
+  const now = performance.now();
+  if (now - lastPickAt < 300) return;
+  lastPickAt = now;
   ensureAudio();
   if (versus === 'online') {
     const me = onlineState.localIndex;
@@ -691,11 +815,19 @@ function pickCharacter(id) {
   showToast(`${c1.name} vs. ${c2.name} – bereit?`, 2200);
 }
 function onStartBar() {
+  if (screen !== 'character' || document.body.classList.contains('playing')) return;
   ensureAudio();
   if (!(chosen[0] && chosen[1])) return;
   if (versus === 'online') {
+    if (onlineState.localReady) { // Doppel-Tap: nur Feedback, kein Resend
+      showToast('Bereit! Warte auf deinen Gegner …', 1800);
+      return;
+    }
+    if (!onlineSend({ type: 'ready' })) {
+      showToast('Keine Verbindung – „Bereit“ konnte nicht gesendet werden.', 3000);
+      return;
+    }
     onlineState.localReady = true;
-    onlineSend({ type: 'ready' });
     updateStartBar();
     maybeStartOnline();
     return;
@@ -745,6 +877,7 @@ function refreshMap() {
   }
 }
 function pickMap(id) {
+  if (screen !== 'map') return;
   ensureAudio();
   if (versus === 'online' && !onlineState.isHost) {
     showToast('Der Host wählt die Map.', 2000);
@@ -890,9 +1023,16 @@ function syncSound(on) {
   selection.sound = on;
   saveSelection();
   $('soundButton').textContent = on ? '🔊 Sound' : '🔇 Stumm';
-  if (on) ensureAudio();
-  else { try { music.setMuted(true); music.stop(); } catch { /* ignore */ } }
-  if (on && musicTheme) setMusic(musicTheme);
+  if (on) {
+    ensureAudio(); // startet/entsperrt das aktuelle Thema
+    if (musicTheme && music.current() !== musicTheme) setMusic(musicTheme);
+    try { music.setMuted(false); } catch { /* ignore */ }
+  } else {
+    // Nur stumm schalten, nicht stoppen: Unmute spielt an derselben
+    // Stelle weiter statt das Intro neu zu starten (V8.2).
+    try { music.setMuted(true); } catch { /* ignore */ }
+    if (audio && audio.state === 'running') audio.suspend()?.catch?.(() => {});
+  }
   if (screen === 'settings') refreshSettings();
 }
 
@@ -927,7 +1067,15 @@ function refreshItems() {
     drawPreview(cell.canvas, `item:${cell.item}`, 'idle', 0);
   }
 }
+function itemRulesEditable() {
+  if (versus === 'online' && onlineState.connected && !onlineState.isHost) {
+    showToast('Der Host stellt die Items ein – du siehst hier seine Regeln.', 2600);
+    return false;
+  }
+  return true;
+}
 function cycleItemRule(item) {
+  if (screen !== 'items' || !itemRulesEditable()) return;
   ensureAudio();
   const next = ITEM_RULE_CYCLE[(ITEM_RULE_CYCLE.indexOf(itemRule(item)) + 1) % 4];
   if (next === 'both') delete selection.itemRules[item];
@@ -940,6 +1088,7 @@ function cycleItemRule(item) {
   }
 }
 function setItemPreset(preset) {
+  if (screen !== 'items' || !itemRulesEditable()) return;
   const classic = ['can', 'coin', 'core', 'shield'];
   selection.itemRules = {};
   for (const { item } of itemCells) {
@@ -949,6 +1098,9 @@ function setItemPreset(preset) {
   saveSelection();
   refreshItems();
   playCue('menuSelect');
+  if (versus === 'online' && onlineState.isHost) {
+    onlineSend({ type: 'rules', itemRules: selection.itemRules });
+  }
 }
 
 
@@ -959,10 +1111,15 @@ const onlineState = {
   session: null, isHost: false, connected: false, code: '',
   localIndex: 0, localReady: false, remoteReady: false,
   frame: 0, delay: 12, localInputs: new Map(), remoteInputs: new Map(),
-  prevInput: [blankInput(), blankInput()], started: false, stallToastAt: 0, statusText: 'Nicht verbunden.'
+  prevInput: [blankInput(), blankInput()], started: false, startSent: false,
+  stallToastAt: 0, stallSince: 0, needSentAt: 0,
+  statusText: 'Nicht verbunden.'
 };
+// true nur, wenn die Nachricht wirklich rausging (Session sendet nur
+// im Zustand 'connected') – Aufrufer können so Feedback geben statt
+// still zu verlieren (Ready/Start, V8.2).
 function onlineSend(obj) {
-  try { onlineState.session?.send(obj); } catch { /* status callback reports */ }
+  try { return onlineState.session?.send(obj) === true; } catch { return false; }
 }
 function refreshOnline() {
   $('onlineStatus').textContent = onlineState.statusText +
@@ -975,35 +1132,94 @@ function setOnlineStatus(text) {
   onlineState.statusText = text;
   if (screen === 'online') refreshOnline();
 }
+// Verlorene Inputs nach Reconnect/Stall erneut anfordern bzw. liefern:
+// Beide Seiten behalten ihre letzten Inputs (Fenster in stepOnline),
+// 'need' fragt ab Frame X, 'inputs' liefert [[frame, wire], …] gebündelt.
+function requestMissingInputs() {
+  onlineState.needSentAt = performance.now();
+  onlineSend({ type: 'need', from: onlineState.frame });
+}
+function sendRetainedInputs(from) {
+  const start = Math.max(0, Math.floor(from) || 0);
+  const batch = [];
+  for (const [f, w] of onlineState.localInputs) {
+    if (f >= start) batch.push([f, w]);
+    if (batch.length >= 900) break;
+  }
+  if (batch.length) onlineSend({ type: 'inputs', list: batch });
+}
+function acceptRemoteInput(f, w) {
+  if (!Number.isInteger(f) || f < onlineState.frame) return;
+  if (f > onlineState.frame + 1200) return; // Fremd-/Fehlerframes kappen
+  if (!onlineState.remoteInputs.has(f)) onlineState.remoteInputs.set(f, w | 0);
+}
 function ensureOnlineSession() {
   if (onlineState.session) return onlineState.session;
   onlineState.session = createOnlineSession({
     onStatus: (status, detail) => {
       if (status === 'connected') {
         onlineState.connected = true;
-        setOnlineStatus('Verbunden! 🎉');
         playCue('menuSelect');
-        if (onlineState.isHost) {
+        if (onlineState.started) {
+          // Reconnect mitten im Match: NICHT in die Map-Wahl springen.
+          // Lockstep steht auf beiden Seiten am selben Frame; fehlende
+          // Inputs werden per need/inputs nachgeliefert (V8.2).
+          setOnlineStatus('Wieder verbunden! 🎉');
+          showToast('Wieder verbunden – weiter geht’s!', 2600);
+          requestMissingInputs();
+          sendRetainedInputs(onlineState.frame);
+        } else if (onlineState.isHost) {
+          setOnlineStatus('Verbunden! 🎉');
           onlineSend({ type: 'map', course: selection.course });
           onlineSend({ type: 'rules', itemRules: selection.itemRules });
-          showScreen('map');
+          if (screen === 'online' || screen === 'map') showScreen('map');
         } else {
           setOnlineStatus('Verbunden! Der Host wählt die Map …');
-          showScreen('map');
+          if (screen === 'online' || screen === 'map') showScreen('map');
         }
       } else if (status === 'waiting') {
         onlineState.code = onlineState.session.code() || onlineState.code;
         setOnlineStatus('Raum offen – gib den Code an deinen Mitspieler weiter.');
         refreshOnline();
       } else if (status === 'connecting') {
-        setOnlineStatus('Verbinde …');
+        // Reconnect-Versuche / neuer Code stehen in detail.message.
+        setOnlineStatus(detail?.message || 'Verbinde …');
+        if (onlineState.started && detail?.attempt) {
+          showToast(detail.message, 3200);
+        }
+        if (screen === 'online') refreshOnline();
       } else if (status === 'closed') {
         const wasPlaying = onlineState.started;
+        const wasConnected = onlineState.connected;
         onlineState.connected = false; onlineState.started = false;
-        setOnlineStatus('Verbindung getrennt.');
-        if (wasPlaying) { showToast('Online-Verbindung getrennt.', 4000); goMainMenu(); }
+        onlineState.startSent = false;
+        onlineState.localReady = false; onlineState.remoteReady = false;
+        if (!wasPlaying) onlineState.code = '';
+        setOnlineStatus(detail?.message || 'Verbindung getrennt.');
+        if (wasPlaying) {
+          showToast('Online-Verbindung getrennt.', 4000);
+          goMainMenu();
+        } else if (wasConnected && (screen === 'map' || screen === 'character' || screen === 'items')) {
+          showToast('Online-Verbindung getrennt.', 4000);
+          showScreen('online');
+        }
+        if (screen === 'online') refreshOnline();
       } else if (status === 'error') {
+        const wasPlaying = onlineState.started;
+        const wasConnected = onlineState.connected;
+        onlineState.connected = false;
+        if (!wasPlaying) onlineState.code = ''; // alter Code ist tot
         setOnlineStatus(detail?.message || 'Online-Fehler. Internet prüfen und erneut versuchen.');
+        if (wasPlaying) {
+          // Kein ewiges „Warte auf Gegner“: sauber raus ins Hauptmenü.
+          showToast('Online-Verbindung verloren. ' +
+            (detail?.message || ''), 5200);
+          goMainMenu();
+        } else if (wasConnected && (screen === 'map' || screen === 'character' || screen === 'items')) {
+          onlineState.localReady = false; onlineState.remoteReady = false;
+          showScreen('online');
+        }
+        if (screen === 'online') refreshOnline();
       }
     },
     onMessage: msg => handleOnlineMessage(msg)
@@ -1014,22 +1230,26 @@ function handleOnlineMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
   switch (msg.type) {
     case 'map':
-      if (!onlineState.isHost && courseById(msg.course)) {
+      if (!onlineState.isHost && (msg.course === 'random' || courseById(msg.course))) {
         selection.course = msg.course; saveSelection();
         if (screen === 'map') refreshMap();
       }
       break;
     case 'rules':
       if (!onlineState.isHost && msg.itemRules) {
-        selection.itemRules = { ...msg.itemRules }; saveSelection();
+        selection.itemRules = sanitizeItemRules(msg.itemRules); saveSelection();
         if (screen === 'items') refreshItems();
       }
       break;
     case 'toCharacter':
-      if (!onlineState.isHost) { chosen = [false, false]; showScreen('character'); }
+      if (!onlineState.isHost && !onlineState.started) {
+        chosen = [false, false];
+        onlineState.localReady = false; onlineState.remoteReady = false;
+        showScreen('character');
+      }
       break;
     case 'char':
-      if (CHARACTERS.some(c => c.id === msg.id)) {
+      if (!onlineState.started && CHARACTERS.some(c => c.id === msg.id)) {
         selection.characters[1 - onlineState.localIndex] = msg.id;
         chosen[1 - onlineState.localIndex] = true;
         onlineState.remoteReady = false;
@@ -1038,24 +1258,44 @@ function handleOnlineMessage(msg) {
       }
       break;
     case 'ready':
-      onlineState.remoteReady = true;
-      if (screen === 'character') updateStartBar();
-      maybeStartOnline();
+      if (!onlineState.started) {
+        onlineState.remoteReady = true;
+        if (screen === 'character') updateStartBar();
+        maybeStartOnline();
+      }
       break;
     case 'start':
-      if (!onlineState.isHost) startOnlineMatch(msg);
+      // Doppeltes/verspätetes Start darf ein laufendes Match nie resetten.
+      if (!onlineState.isHost && !onlineState.started) startOnlineMatch(msg);
       break;
     case 'in':
-      if (Number.isFinite(msg.f)) onlineState.remoteInputs.set(msg.f, msg.w | 0);
+      if (onlineState.started) acceptRemoteInput(msg.f, msg.w);
+      break;
+    case 'need':
+      if (onlineState.started) sendRetainedInputs(msg.from);
+      break;
+    case 'inputs':
+      if (onlineState.started && Array.isArray(msg.list)) {
+        for (const entry of msg.list.slice(0, 1200)) {
+          if (Array.isArray(entry)) acceptRemoteInput(entry[0], entry[1]);
+        }
+      }
       break;
     case 'pause':
-      if (onlineState.started && !paused) openPause();
-      else if (onlineState.started && paused) resumeGame();
+      // Expliziter Zielzustand statt Toggle: gleichzeitiges Pausieren
+      // beider Spieler hebt sich nicht mehr gegenseitig auf (V8.2).
+      // Alte Clients ohne Feld: Toggle wie bisher.
+      if (onlineState.started) {
+        const wantPaused = typeof msg.paused === 'boolean' ? msg.paused : !paused;
+        if (wantPaused && !paused) openPause();
+        else if (!wantPaused && paused) resumeGame();
+      }
       break;
   }
 }
 function maybeStartOnline() {
-  if (!onlineState.isHost || !onlineState.localReady || !onlineState.remoteReady) return;
+  if (!onlineState.isHost || onlineState.started || onlineState.startSent ||
+      !onlineState.localReady || !onlineState.remoteReady) return;
   const msg = {
     type: 'start',
     seed: (Math.random() * 0xffffffff) >>> 0,
@@ -1065,25 +1305,44 @@ function maybeStartOnline() {
     lives: selection.lives, rouletteRate: selection.rouletteRate,
     customMoves: selection.customMoves, itemRules: { ...selection.itemRules }
   };
-  onlineSend(msg);
+  if (!onlineSend(msg)) {
+    showToast('Start konnte nicht gesendet werden – Verbindung prüfen und erneut „Start Game?“ tippen.', 4200);
+    onlineState.localReady = false;
+    updateStartBar();
+    return;
+  }
+  onlineState.startSent = true;
   startOnlineMatch(msg);
 }
 function startOnlineMatch(msg) {
-  selection.course = msg.course;
-  selection.characters = [...msg.characters];
-  selection.starsToWin = msg.starsToWin; selection.roundsToWin = msg.roundsToWin;
-  selection.lives = msg.lives; selection.rouletteRate = msg.rouletteRate;
-  selection.customMoves = msg.customMoves;
-  selection.itemRules = { ...(msg.itemRules || {}) };
+  if (onlineState.started) return;
+  // Fremde/kaputte Startdaten sanieren wie localStorage (V8.2).
+  const characters = [0, 1].map(i =>
+    CHARACTERS.some(c => c.id === msg.characters?.[i])
+      ? msg.characters[i] : selection.characters[i]);
+  selection.course = msg.course === 'random' || courseById(msg.course)
+    ? msg.course : selection.course;
+  selection.characters = characters;
+  selection.starsToWin = clampCount99(msg.starsToWin, selection.starsToWin);
+  selection.roundsToWin = clampCount99(msg.roundsToWin, selection.roundsToWin);
+  selection.lives = msg.lives === 'Infinity' || msg.lives === Infinity
+    ? 'Infinity' : clampCount99(msg.lives, 5);
+  selection.rouletteRate = [4.5, 7, 10].includes(msg.rouletteRate)
+    ? msg.rouletteRate : 7;
+  selection.customMoves = msg.customMoves === true;
+  selection.itemRules = sanitizeItemRules(msg.itemRules);
   saveSelection();
   versus = 'online';
-  matchCharacters = [...msg.characters];
+  matchCharacters = [...characters];
   match = createMatch(matchOptions('online', {
-    characters: [...msg.characters], seed: msg.seed, course: msg.course
+    characters: [...characters],
+    seed: Number.isFinite(msg.seed) ? msg.seed >>> 0 : 1,
+    course: selection.course
   }));
   onlineState.frame = 0;
   onlineState.localInputs.clear(); onlineState.remoteInputs.clear();
   onlineState.prevInput = [blankInput(), blankInput()];
+  onlineState.stallSince = 0;
   for (let f = 0; f < onlineState.delay; f++) {
     onlineState.localInputs.set(f, 0);
     onlineState.remoteInputs.set(f, 0);
@@ -1093,6 +1352,7 @@ function startOnlineMatch(msg) {
   document.body.classList.add('playing');
   showScreen(null);
   controls.setLocalMode(false);
+  controls.releaseAllInputs?.('start');
   controls.resetEdges?.();
   fitCanvas();
   setMusic(match.course?.id || 'menu');
@@ -1102,10 +1362,15 @@ function startOnlineMatch(msg) {
   showToast(`Online: ${c1.name} vs. ${c2.name} auf ${match.course?.name || ''} – viel Glück!`, 3000);
 }
 function closeOnline() {
-  try { onlineState.session?.close(); } catch { /* ignore */ }
+  // Zustand VOR session.close() zurücksetzen: Der synchrone
+  // 'closed'-Callback darf dann kein „Verbindung getrennt“ + Menü-
+  // Wechsel mehr auslösen, wenn der Spieler selbst geht (V8.2).
+  const session = onlineState.session;
   onlineState.session = null;
   onlineState.connected = false; onlineState.started = false;
+  onlineState.startSent = false;
   onlineState.code = ''; onlineState.localReady = false; onlineState.remoteReady = false;
+  try { session?.close(); } catch { /* ignore */ }
   setOnlineStatus('Nicht verbunden.');
 }
 function readLocalInput() {
@@ -1134,19 +1399,34 @@ function stepOnline() {
     onlineSend({ type: 'in', f: future, w: wire });
   }
   if (!onlineState.remoteInputs.has(f) || !onlineState.localInputs.has(f)) {
-    if (performance.now() - onlineState.stallToastAt > 4000) {
-      onlineState.stallToastAt = performance.now();
+    const now = performance.now();
+    if (!onlineState.stallSince) onlineState.stallSince = now;
+    // Verlorene Pakete aktiv nachfordern statt ewig zu warten (V8.2).
+    if (now - onlineState.stallSince > 1200 && now - onlineState.needSentAt > 1000) {
+      requestMissingInputs();
+    }
+    if (now - onlineState.stallToastAt > 4000) {
+      onlineState.stallToastAt = now;
       showToast('Warte auf Gegner-Daten …', 1800);
     }
     return false;
   }
+  onlineState.stallSince = 0;
   const wires = [0, 0];
   wires[onlineState.localIndex] = onlineState.localInputs.get(f);
   wires[1 - onlineState.localIndex] = onlineState.remoteInputs.get(f);
   const inputs = wires.map((w, i) => withEdges({ ...blankInput(), ...wireToInput(w) }, i));
   updateMatch(match, inputs, STEP);
-  onlineState.localInputs.delete(f);
-  onlineState.remoteInputs.delete(f);
+  // Inputs eine Weile behalten, damit der Gegner sie nach einem
+  // Reconnect per 'need' nachfordern kann; Fenster begrenzt (V8.2).
+  if (f % 120 === 0) {
+    for (const key of onlineState.localInputs.keys()) {
+      if (key < f - 600) onlineState.localInputs.delete(key);
+    }
+    for (const key of onlineState.remoteInputs.keys()) {
+      if (key < f) onlineState.remoteInputs.delete(key);
+    }
+  }
   onlineState.frame++;
   return true;
 }
@@ -1159,26 +1439,42 @@ function refreshPause() {
     `${match.course?.name || ''} · Runde ${match.round}`;
 }
 function openPause() {
-  if (!document.body.classList.contains('playing') || editorOpen) return;
+  if (!document.body.classList.contains('playing') || editorOpen || paused) return;
   paused = true;
   $('pauseButton').textContent = '▶ Weiter';
+  try { music.pause(); } catch { /* ignore */ }
   showScreen('pause');
 }
 function resumeGame() {
+  if (!paused && screen !== 'pause') return; // kein Doppel-Resume
   paused = false;
   $('pauseButton').textContent = '⏸ Pause';
   showScreen(null);
+  controls.releaseAllInputs?.('resume');
   controls.resetEdges?.();
+  keys.clear();
+  if (soundOn && !document.hidden) {
+    try { music.setMuted(false); music.resume(); } catch { /* ignore */ }
+  }
 }
 function togglePause() {
-  if (onlineState.started) onlineSend({ type: 'pause' });
-  if (screen === 'pause') resumeGame();
-  else if (!screen) openPause();
+  // Nur echte Übergänge melden (nicht aus Editor/Menü heraus, wo lokal
+  // gar nicht pausiert wird – sonst pausiert nur der Gegner, V8.2).
+  if (screen === 'pause' && paused) {
+    if (onlineState.started) onlineSend({ type: 'pause', paused: false });
+    resumeGame();
+  } else if (!screen && !editorOpen &&
+      document.body.classList.contains('playing')) {
+    if (onlineState.started) onlineSend({ type: 'pause', paused: true });
+    openPause();
+  }
 }
 function goMainMenu() {
   paused = false;
   flow = false;
-  if (onlineState.started) closeOnline();
+  panelReturn = null;
+  chosen = [false, false];
+  if (onlineState.started || onlineState.connected) closeOnline();
   versus = 'local';
   picking = 0;
   document.body.classList.remove('playing');
@@ -1187,7 +1483,17 @@ function goMainMenu() {
 }
 
 // --- Match start / HUD -----------------------------------------------------------
+let lastMatchStartAt = -10000;
 function startMatch(mode) {
+  if (onlineState.started) {
+    // Neustart-Taste/-Button im Online-Match würde lokal resetten und
+    // die Lockstep-Simulation desynchronisieren (V8.2).
+    showToast('Neustart geht online nicht – Pause → Hauptmenü beendet das Match.', 3600);
+    return;
+  }
+  const now = performance.now();
+  if (now - lastMatchStartAt < 400) return; // Doppel-Tap = kein Reset
+  lastMatchStartAt = now;
   ensureAudio();
   versus = 'local';
   selection.mode = mode;
@@ -1200,6 +1506,7 @@ function startMatch(mode) {
   document.body.classList.add('playing');
   showScreen(null);
   controls.setLocalMode(mode === 'local');
+  controls.releaseAllInputs?.('start');
   controls.resetEdges?.();
   $('pauseButton').textContent = '⏸ Pause';
   updateHud();
@@ -1227,16 +1534,32 @@ function updateHud() {
 }
 
 // --- Keyboard --------------------------------------------------------------------
-const keys = new Set();
 const KEYMAP = [
   { left: 'KeyA', right: 'KeyD', jump: 'KeyW', sneak: 'KeyS', run: 'ShiftLeft', action: 'KeyF', item: 'KeyG', push: 'KeyV' },
   { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', sneak: 'ArrowDown', pound: 'ArrowDown', run: 'ShiftRight', action: 'KeyL', item: 'KeyK', push: 'Comma' }
 ];
 const prevKeyboard = [blankInput(), blankInput()];
+// Kurze Tastendrücke zwischen zwei Sim-Schritten (120 Hz) dürfen nicht
+// verloren gehen: Press wird gepuffert (pendingKeyPresses, oben) und
+// beim nächsten Lesen als gehalten + *Pressed geliefert (V8.2).
 window.addEventListener('keydown', e => {
+  // In Eingabefeldern (Raum-Code!) ist Tippen Tippen: A/D/W/S/B/Backspace
+  // dürfen weder den Fokus bewegen noch zurücknavigieren (V8.2).
+  const target = e.target;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') &&
+      target.type !== 'range' && target.type !== 'checkbox') {
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      e.preventDefault();
+      if (target.id === 'onlineJoinCode') $('onlineJoin').click();
+    } else if (e.code === 'Escape') {
+      target.blur?.();
+    }
+    return;
+  }
+  if (!e.repeat) controls.noteKeyboardActivity?.();
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
   if (editorOpen) {
-    if (e.code === 'Escape') editorPanel.querySelector('.editor-close')?.click();
+    handleEditorKey(e);
     return;
   }
   if (screen === 'title') {
@@ -1256,13 +1579,25 @@ window.addEventListener('keydown', e => {
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') moveFocus(1, 0);
     else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
       activateFocused();
-    } else if (e.code === 'KeyP' && screen === 'pause' && !e.repeat) resumeGame();
-    else if (e.code === 'KeyR' && screen === 'pause' && !e.repeat) startMatch(match.options.mode);
+    } else if (e.code === 'KeyP' && screen === 'pause' && !e.repeat) {
+      if (onlineState.started) onlineSend({ type: 'pause', paused: false });
+      resumeGame();
+    } else if (e.code === 'KeyR' && screen === 'pause' && !e.repeat) startMatch(match.options.mode);
     return;
   }
-  keys.add(e.code);
+  // P/Esc = Pause, R = Neustart (Repeat ignorieren: gehaltenes R startete
+  // sonst endlos neu). Die Taste wird trotzdem als Spiel-Input registriert,
+  // damit einzeln darauf gestapelte Moves (Mehrfachbelegung bis alle
+  // Aktionen, V8.2) gleichzeitig feuern statt geschluckt zu werden.
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
-  if (e.code === 'KeyR' && document.body.classList.contains('playing')) startMatch(match.options.mode);
+  if (e.code === 'KeyR' && !e.repeat &&
+      document.body.classList.contains('playing')) {
+    startMatch(match.options.mode);
+  }
+  if (!e.repeat) {
+    keys.add(e.code);
+    pendingKeyPresses.add(e.code);
+  }
 });
 window.addEventListener('keyup', e => {
   keys.delete(e.code);
@@ -1281,7 +1616,9 @@ function readKeyboard(inputs) {
   maps.forEach((map, i) => {
     const input = inputs[i];
     for (const [action, codes] of Object.entries(map)) {
-      if (codes.some(code => keys.has(code))) input[action] = true;
+      if (codes.some(code => keys.has(code) || pendingKeyPresses.has(code))) {
+        input[action] = true;
+      }
     }
     if (input.jump && !prevKeyboard[i].jump) input.jumpPressed = true;
     if (input.action && !prevKeyboard[i].action) input.actionPressed = true;
@@ -1299,41 +1636,70 @@ function readKeyboard(inputs) {
     if (input.sneak) input.down = true;
     prevKeyboard[i] = { ...input };
   });
+  pendingKeyPresses.clear();
 }
 
 // --- Gamepad menu navigation (Nintendo layout: A = button 1, B = button 0) -----
-let padPrevButtons = [new Set(), new Set()];
-let padDir = null;
-let padDirNextAt = 0;
+// Stabile Slots aus controls.js (Teil A): [P1-Pad|null, P2-Pad|null].
+// Trennt sich P1, wird P2 NICHT promoviert – Menü-Polling folgt den
+// Slots statt filter(Boolean)-Indizes. Buttons/Stick-Richtungen, die
+// seit einem Gerätewechsel/Capture gehalten werden (suppressed),
+// ignoriert die Navigation bis zum Loslassen.
 function readPads() {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  return [...pads].filter(Boolean).slice(0, 2);
+  const raw = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+  try {
+    controls.pollGamepads?.();
+    const connected = controls.getConnectedGamepads?.();
+    if (Array.isArray(connected)) {
+      const bySlot = [null, null];
+      for (const info of connected) {
+        const pad = raw.find(p => p && p.index === info.index);
+        if (pad && (info.slot === 0 || info.slot === 1)) bySlot[info.slot] = pad;
+      }
+      return bySlot;
+    }
+  } catch { /* controls noch im Boot (Callback) oder API fehlt */ }
+  const list = raw.filter(Boolean).slice(0, 2);
+  return [list[0] || null, list[1] || null];
+}
+function suppressedTokens(slot) {
+  try {
+    return new Set(controls.getSuppressedPadButtons?.(slot) || []);
+  } catch { return new Set(); }
 }
 function seedGamepad() {
-  padPrevButtons = readPads().map(pad =>
-    new Set(pad.buttons.map((b, i) => b.pressed ? i : -1).filter(i => i >= 0)));
+  padPrevButtons = readPads().map(pad => pad
+    ? new Set(pad.buttons.map((b, i) => b.pressed ? i : -1).filter(i => i >= 0))
+    : new Set());
   while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
   padDir = null;
 }
 function pollMenuGamepad(now) {
-  if (!screen || editorOpen) return;
+  if (editorOpen) { pollEditorGamepad(now); return; }
+  if (!screen) return;
   const pads = readPads();
   let confirm = false, back = false, dx = 0, dy = 0;
-  pads.forEach((pad, pi) => {
-    if (pad.buttons.some(b => b.pressed || b.value > 0.3) ||
-        pad.axes.some(a => Math.abs(a) > 0.35)) controls.noteGamepadActivity?.();
+  pads.forEach((pad, slot) => {
+    if (!pad) { padPrevButtons[slot] = new Set(); return; }
+    const sup = suppressedTokens(slot);
+    const active = i => !!pad.buttons[i]?.pressed && !sup.has(i);
+    if (pad.buttons.some((b, i) => (b.pressed || b.value > 0.3) && !sup.has(i)) ||
+        pad.axes.some(a => Math.abs(a) > 0.35)) {
+      controls.noteGamepadActivity?.(slot);
+    }
     pad.buttons.forEach((btn, i) => {
-      if (btn.pressed && !padPrevButtons[pi].has(i)) {
+      if (active(i) && !padPrevButtons[slot].has(i)) {
         if (i === 1 || i === 9) confirm = true;       // A / Plus
         if (i === 0 || i === 8) back = true;          // B / Minus
       }
-      if (btn.pressed) padPrevButtons[pi].add(i); else padPrevButtons[pi].delete(i);
+      if (btn.pressed) padPrevButtons[slot].add(i);
+      else padPrevButtons[slot].delete(i);
     });
     const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
-    if (ax < -0.55 || pad.buttons[14]?.pressed) dx = -1;
-    if (ax > 0.55 || pad.buttons[15]?.pressed) dx = 1;
-    if (ay < -0.55 || pad.buttons[12]?.pressed) dy = -1;
-    if (ay > 0.55 || pad.buttons[13]?.pressed) dy = 1;
+    if ((ax < -0.55 && !sup.has('axisLeft')) || active(14)) dx = -1;
+    if ((ax > 0.55 && !sup.has('axisRight')) || active(15)) dx = 1;
+    if ((ay < -0.55 && !sup.has('axisUp')) || active(12)) dy = -1;
+    if ((ay > 0.55 && !sup.has('axisDown')) || active(13)) dy = 1;
   });
   if (screen === 'title') {
     if (confirm) { ensureAudio(); playCue('menuSelect'); showScreen('main'); }
@@ -1348,6 +1714,281 @@ function pollMenuGamepad(now) {
   }
   padDir = dir;
 }
+
+
+// --- Editor per Controller/Tastatur (V8.2) -----------------------------------
+// Der Editor selbst (Layout-Canvas + Mapping) kommt aus controls.js; die
+// Navigation darüber liegt hier in der Shell: Kreuz/Stick bewegt den
+// sichtbaren Fokus durch Layout-Elemente, Slider, Presets, Mapping-Zellen
+// (Button + Mehrfach-Kästchen + rotes ✕) und Reset-Buttons. A (Nintendo-
+// Position, Button 1) aktiviert beim LOSLASSEN, damit der Capture-Modus
+// von controls.js nicht sofort das noch gehaltene A als neue Belegung
+// frisst. B (Button 0) geht zurück bzw. schließt. Menü-Buttons sind fest
+// verdrahtet und unabhängig vom Spiel-Mapping: Wer z. B. A im Spiel auf
+// „Item“ legt, bestätigt im Menü/Editor trotzdem mit A (Hinweis-Toast
+// nach dem Belegen). Während eines Captures pausiert die Navigation
+// komplett; danach geht es erst weiter, wenn alle Buttons losgelassen
+// sind (kein Durchschlagen der Capture-Eingabe in die Navigation).
+const editorFocus = {
+  list: [], index: 0, moving: false, pendingActivate: null,
+  waitNeutral: false, prevCapture: null
+};
+function editorCaptureKind() {
+  // Echte API aus controls.js (Teil A); Status-Text nur als Fallback.
+  try {
+    if (controls.isCapturing?.()) {
+      return controls.getCaptureState?.().kind || 'pad';
+    }
+    if (typeof controls.isCapturing === 'function') return null;
+  } catch { /* Fallback unten */ }
+  const t = editorPanel.querySelector('#edStatus')?.textContent || '';
+  if (t.startsWith('Drücke jetzt den Controller') ||
+      t.startsWith('Verbinde den Controller') ||
+      t.startsWith('Controller verbunden')) return 'pad';
+  if (t.startsWith('Tippe jetzt')) return 'touch';
+  if (t.startsWith('Drücke jetzt die Taste')) return 'key';
+  return null;
+}
+function editorFocusKey(el) {
+  return [el.tagName, el.className, el.id || '', el.dataset?.id || '',
+    el.getAttribute?.('aria-label') || '', el.textContent || ''].join('|');
+}
+function collectEditorFocusables() {
+  const prev = editorFocus.list[editorFocus.index];
+  const prevKey = prev ? editorFocusKey(prev) : null;
+  const prevIndex = editorFocus.index;
+  editorFocus.list = [...editorPanel.querySelectorAll('button, input, .editor-item')]
+    .filter(el => !el.disabled && !el.classList.contains('hidden'));
+  let idx = prevKey
+    ? editorFocus.list.findIndex(el => editorFocusKey(el) === prevKey) : -1;
+  if (idx < 0) idx = Math.min(prevIndex, Math.max(0, editorFocus.list.length - 1));
+  editorFocus.index = Math.max(0, idx);
+  paintEditorFocus();
+}
+function paintEditorFocus() {
+  editorFocus.list.forEach((el, i) => {
+    el.classList.toggle('pad-focused', i === editorFocus.index);
+    el.classList.toggle('pad-moving',
+      i === editorFocus.index && editorFocus.moving);
+  });
+  const el = editorFocus.list[editorFocus.index];
+  if (el && typeof el.scrollIntoView === 'function') {
+    try { el.scrollIntoView({ block: 'nearest' }); } catch { /* alt */ }
+  }
+}
+function refreshEditorFocus() {
+  const cur = editorFocus.list[editorFocus.index];
+  if (!cur || cur.disabled ||
+      (typeof editorPanel.contains === 'function' && !editorPanel.contains(cur))) {
+    collectEditorFocusables();
+  }
+}
+function moveEditorFocus(delta) {
+  const n = editorFocus.list.length;
+  if (!n) return;
+  editorFocus.index = ((editorFocus.index + delta) % n + n) % n;
+  paintEditorFocus();
+  playCue('menuMove');
+}
+function editorItemPos(el) {
+  const layout = controls.settings.layout;
+  return el.dataset.id === 'pad' ? layout.pad : layout.buttons[el.dataset.id];
+}
+function moveEditorItem(el, dx, dy) {
+  const pos = editorItemPos(el);
+  if (!pos) return;
+  pos.x = Math.min(97, Math.max(3, pos.x + dx * 2));
+  pos.y = Math.min(95, Math.max(5, pos.y + dy * 2));
+  el.style.left = pos.x + '%';
+  el.style.top = pos.y + '%';
+  controls.applyLayout(); // wirkt sofort im Spiel-Layout
+}
+// controls.js exponiert kein save(); ein unveränderter Slider-Input löst
+// dort save() aus und persistiert damit auch die per Pad bewegte Position.
+function persistEditorSettings() {
+  const slider = editorPanel.querySelector('#edOpacity');
+  if (slider && typeof slider.dispatchEvent === 'function') {
+    try { slider.dispatchEvent(new Event('input')); } catch { /* ignore */ }
+  }
+}
+function adjustEditorSlider(el, dir) {
+  const step = Number(el.step) || 0.05;
+  const min = Number(el.min), max = Number(el.max);
+  let v = (Number(el.value) || 0) + dir * step;
+  if (Number.isFinite(min)) v = Math.max(min, v);
+  if (Number.isFinite(max)) v = Math.min(max, v);
+  el.value = String(Math.round(v * 1000) / 1000);
+  try { el.dispatchEvent(new Event('input')); } catch { /* ignore */ }
+  playCue('menuMove');
+}
+function activateEditorFocused() {
+  refreshEditorFocus();
+  const el = editorFocus.list[editorFocus.index];
+  if (!el) return;
+  ensureAudio();
+  if (el.classList.contains('editor-item')) {
+    editorFocus.moving = !editorFocus.moving;
+    if (!editorFocus.moving) persistEditorSettings();
+    paintEditorFocus();
+    showToast(editorFocus.moving
+      ? 'Bewegen: Kreuz/Stick verschiebt das Element, A oder B beendet.'
+      : 'Position gespeichert.', 2400);
+    playCue('menuSelect');
+    return;
+  }
+  if (el.tagName === 'INPUT' && el.type === 'range') {
+    showToast('Regler: ◀ ▶ stellt den Wert ein.', 2000);
+    return;
+  }
+  playCue('menuSelect');
+  el.click(); // Button, Mehrfach-Kästchen, ✕, Reset, Fertig, Mapping-Capture
+  if (editorOpen) {
+    collectEditorFocusables();
+    if (editorCaptureKind()) editorFocus.waitNeutral = true;
+  }
+}
+function closeEditorViaNav() {
+  editorPanel.querySelector('.editor-close')?.click();
+}
+function editorBack() {
+  if (editorFocus.moving) {
+    editorFocus.moving = false;
+    persistEditorSettings();
+    paintEditorFocus();
+    showToast('Position gespeichert.', 1800);
+    return;
+  }
+  closeEditorViaNav();
+}
+function handleEditorKey(e) {
+  const capture = editorCaptureKind();
+  if (capture === 'key') return; // controls.js fängt die Taste selbst ab
+  if (e.code === 'Escape') {
+    if (capture === 'touch') {
+      controls.cancelCapture?.('cancel');
+      showToast('Touch-Belegung abgebrochen.', 2200);
+    } else editorBack();
+    return;
+  }
+  if (capture) return; // Navigation pausiert während Capture
+  refreshEditorFocus();
+  const el = editorFocus.list[editorFocus.index];
+  const dir = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
+    ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[e.code];
+  if (dir) {
+    e.preventDefault();
+    if (editorFocus.moving && el?.classList.contains('editor-item')) {
+      moveEditorItem(el, dir[0], dir[1]);
+    } else if (el?.tagName === 'INPUT' && el.type === 'range' && dir[0] !== 0) {
+      adjustEditorSlider(el, dir[0]);
+    } else moveEditorFocus(dir[0] + dir[1]);
+  } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+    e.preventDefault();
+    activateEditorFocused();
+  }
+}
+function pollEditorGamepad(now) {
+  const pads = readPads(); // [P1-Slot, P2-Slot], stabil
+  const suppressed = [suppressedTokens(0), suppressedTokens(1)];
+  pads.forEach((pad, slot) => {
+    if (!pad) return;
+    if (pad.buttons.some((b, i) => (b.pressed || b.value > 0.3) &&
+          !suppressed[slot].has(i)) ||
+        pad.axes.some(a => Math.abs(a) > 0.35)) {
+      controls.noteGamepadActivity?.(slot);
+    }
+  });
+  // Für Edges zählen nur nicht-suppressed Buttons; gehaltene Capture-/
+  // Wechsel-Buttons feuern erst nach Loslassen + frischem Druck.
+  const pressedNow = pads.map((pad, slot) => pad
+    ? new Set(pad.buttons.map((b, i) =>
+        b.pressed && !suppressed[slot].has(i) ? i : -1).filter(i => i >= 0))
+    : new Set());
+  const heldNow = pads.map(pad => pad
+    ? new Set(pad.buttons.map((b, i) => b.pressed ? i : -1).filter(i => i >= 0))
+    : new Set());
+  const edge = idx => pressedNow.some((set, slot) =>
+    set.has(idx) && !padPrevButtons[slot]?.has(idx));
+  const capture = editorCaptureKind();
+  if (capture) {
+    // Capture frisst die Eingabe; Navigation steht still. B bricht nur
+    // Touch-/Tasten-Capture ab (beim Controller-Capture ist B eine
+    // legitime neue Belegung und wird von controls.js übernommen).
+    if (edge(0) && (capture === 'touch' || capture === 'key')) {
+      controls.cancelCapture?.('cancel');
+      showToast('Belegung abgebrochen.', 2200);
+    }
+    editorFocus.waitNeutral = true;
+    editorFocus.prevCapture = capture;
+    padPrevButtons = heldNow;
+    while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+    padDir = null;
+    return;
+  }
+  if (editorFocus.prevCapture) {
+    editorFocus.prevCapture = null;
+    seedGamepad(); // Capture-Button darf nichts nachfeuern
+    collectEditorFocusables(); // Mapping wurde neu gerendert
+  }
+  const anyPressed = heldNow.some(set => set.size > 0) ||
+    pads.some(pad => pad && pad.axes.some(a => Math.abs(a) > 0.35));
+  if (editorFocus.waitNeutral) {
+    if (anyPressed) {
+      padPrevButtons = heldNow;
+      while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+      padDir = null;
+      return;
+    }
+    editorFocus.waitNeutral = false;
+  }
+  refreshEditorFocus();
+  const confirmHeld = pressedNow.some(set => set.has(1) || set.has(9));
+  if (editorFocus.pendingActivate && !confirmHeld) {
+    editorFocus.pendingActivate = null;
+    padPrevButtons = heldNow;
+    while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+    activateEditorFocused();
+    return;
+  }
+  if (edge(0) || edge(8)) { // B / Minus = zurück
+    editorFocus.pendingActivate = null;
+    padPrevButtons = heldNow;
+    while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+    playCue('menuBack');
+    editorBack();
+    return;
+  }
+  if (edge(1) || edge(9)) editorFocus.pendingActivate = true; // A / Plus
+  if (edge(4)) moveEditorFocus(-8); // L springt eine Gruppe zurück
+  if (edge(5)) moveEditorFocus(8);  // R springt eine Gruppe vor
+  let dx = 0, dy = 0;
+  pads.forEach((pad, slot) => {
+    if (!pad) return;
+    const sup = suppressed[slot];
+    const active = i => !!pad.buttons[i]?.pressed && !sup.has(i);
+    const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
+    if ((ax < -0.55 && !sup.has('axisLeft')) || active(14)) dx = -1;
+    if ((ax > 0.55 && !sup.has('axisRight')) || active(15)) dx = 1;
+    if ((ay < -0.55 && !sup.has('axisUp')) || active(12)) dy = -1;
+    if ((ay > 0.55 && !sup.has('axisDown')) || active(13)) dy = 1;
+  });
+  const dirKey = dx || dy ? `${dx},${dy}` : null;
+  if (dirKey && (dirKey !== padDir || now >= padDirNextAt)) {
+    const el = editorFocus.list[editorFocus.index];
+    if (editorFocus.moving && el?.classList.contains('editor-item')) {
+      moveEditorItem(el, dx, dy);
+    } else if (el?.tagName === 'INPUT' && el.type === 'range' && dx !== 0 && dy === 0) {
+      adjustEditorSlider(el, dx);
+    } else {
+      moveEditorFocus(dx + dy);
+    }
+    padDirNextAt = now + (dirKey !== padDir ? 340 : 150);
+  }
+  padDir = dirKey;
+  padPrevButtons = heldNow;
+  while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+}
+
 
 // --- Canvas fit: fills the whole phone screen (V8) --------------------------
 // Internal resolution keeps world height 720; wider screens (19.5:9)
@@ -1371,61 +2012,117 @@ function fitCanvas() {
   }
   controls.applyLayout();
 }
-window.addEventListener('resize', fitCanvas);
-window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 60));
+let fitTimer = 0;
+function scheduleFitCanvas() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(fitCanvas, 40);
+  setTimeout(fitCanvas, 320); // Viewport nach Drehen/Vollbild nachziehen
+}
+window.addEventListener('resize', scheduleFitCanvas);
+window.addEventListener('orientationchange', scheduleFitCanvas);
+window.visualViewport?.addEventListener?.('resize', scheduleFitCanvas);
 
 // --- Buttons ---------------------------------------------------------------------
 $('versusLocal').addEventListener('click', () => {
+  if (screen !== 'main' && screen !== 'title') return;
   ensureAudio(); versus = 'local'; flow = true; showScreen('mode');
 });
 $('versusOnline').addEventListener('click', () => {
+  if (screen !== 'main' && screen !== 'title') return;
   ensureAudio(); versus = 'online'; flow = true; showScreen('online');
 });
-$('settingsButton').addEventListener('click', () => { ensureAudio(); showScreen('settings'); });
-$('itemsButton').addEventListener('click', () => { panelReturn = null; showScreen('items'); });
-$('helpButton').addEventListener('click', () => showScreen('help'));
+$('settingsButton').addEventListener('click', () => {
+  if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('settings'); }
+});
+$('itemsButton').addEventListener('click', () => {
+  if (screen === 'settings') { panelReturn = null; showScreen('items'); }
+});
+$('helpButton').addEventListener('click', () => {
+  if (screen === 'settings') showScreen('help');
+});
 $('flowCpu').addEventListener('click', () => {
+  if (screen !== 'mode') return;
   selection.mode = 'cpu'; saveSelection(); showScreen('map');
 });
 $('flowLocal').addEventListener('click', () => {
+  if (screen !== 'mode') return;
   selection.mode = 'local'; saveSelection(); showScreen('map');
 });
-$('panelMap').addEventListener('click', () => { panelReturn = 'character'; showScreen('map'); });
-$('panelItems').addEventListener('click', () => { panelReturn = 'character'; showScreen('items'); });
-$('panelControls').addEventListener('click', () => openEditor('character'));
+$('panelMap').addEventListener('click', () => {
+  if (screen === 'character') { panelReturn = 'character'; showScreen('map'); }
+});
+$('panelItems').addEventListener('click', () => {
+  if (screen === 'character') { panelReturn = 'character'; showScreen('items'); }
+});
+$('panelControls').addEventListener('click', () => {
+  if (screen === 'character') openEditor('character');
+});
 $('startBar').addEventListener('click', onStartBar);
 $('itemsAll').addEventListener('click', () => setItemPreset('all'));
 $('itemsNone').addEventListener('click', () => setItemPreset('none'));
 $('itemsClassic').addEventListener('click', () => setItemPreset('classic'));
 $('itemsBack').addEventListener('click', goBack);
 $('onlineHost').addEventListener('click', () => {
+  if (screen !== 'online') return;
   ensureAudio();
+  if (onlineState.connected) { // schon verbunden: weiter statt Sackgasse
+    versus = 'online'; flow = true;
+    showToast('Ihr seid schon verbunden – weiter zur Map-Wahl!', 2400);
+    showScreen('map');
+    return;
+  }
+  if (onlineState.session?.state() === 'waiting' && onlineState.isHost) {
+    showToast(`Raum ${onlineState.code} ist offen – warte auf deinen Mitspieler.`, 3000);
+    refreshOnline();
+    return;
+  }
   versus = 'online'; flow = true;
   onlineState.isHost = true; onlineState.localIndex = 0;
   chosen = [false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
+  onlineState.code = '';
   setOnlineStatus('Raum wird erstellt …');
+  refreshOnline();
   try {
-    const session = ensureOnlineSession();
-    session.host().catch(() => {
-      setOnlineStatus('Raum konnte nicht erstellt werden. Internet prüfen und erneut versuchen.');
+    ensureOnlineSession().host().catch(() => {
+      if (onlineState.statusText.startsWith('Raum wird erstellt')) {
+        setOnlineStatus('Raum konnte nicht erstellt werden. Internet prüfen und erneut versuchen.');
+      }
     });
-    onlineState.code = session.code() || onlineState.code;
-    refreshOnline();
   } catch (e) {
     setOnlineStatus('Raum konnte nicht erstellt werden. Internet prüfen und erneut versuchen.');
   }
 });
 $('onlineJoin').addEventListener('click', () => {
+  if (screen !== 'online') return;
   ensureAudio();
-  const code = ($('onlineJoinCode').value || '').trim().toUpperCase();
-  if (!code) { setOnlineStatus('Bitte zuerst den Raum-Code eingeben.'); return; }
+  if (onlineState.connected) {
+    versus = 'online'; flow = true;
+    showToast('Ihr seid schon verbunden – weiter zur Map-Wahl!', 2400);
+    showScreen('map');
+    return;
+  }
+  const raw = ($('onlineJoinCode').value || '').trim();
+  const code = normalizeRoomCode(raw);
+  if (!code) {
+    // Klare Meldung, kein Zustandswechsel (Host-Rolle/Code bleiben heil).
+    setOnlineStatus(raw
+      ? 'Der Raum-Code stimmt so nicht: 6 Zeichen, Buchstaben/Ziffern ' +
+        'ohne 0, 1, I, L und O. Bitte prüfen und erneut tippen.'
+      : 'Bitte zuerst den Raum-Code eingeben (6 Zeichen).');
+    $('onlineJoinCode').focus?.();
+    return;
+  }
   versus = 'online'; flow = true;
   onlineState.isHost = false; onlineState.localIndex = 1;
   chosen = [false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
+  onlineState.code = '';
   setOnlineStatus(`Verbinde mit Raum ${code} …`);
+  refreshOnline();
   try {
     ensureOnlineSession().join(code).catch(() => {
-      setOnlineStatus('Beitritt fehlgeschlagen. Code und Internet prüfen.');
+      if (onlineState.statusText.startsWith('Verbinde mit Raum')) {
+        setOnlineStatus('Beitritt fehlgeschlagen. Code und Internet prüfen.');
+      }
     });
   } catch (e) {
     setOnlineStatus('Beitritt fehlgeschlagen. Code und Internet prüfen.');
@@ -1448,44 +2145,173 @@ wireHover($('panelMap')); wireHover($('panelControls')); wireHover($('panelItems
 wireHover($('startBar')); wireHover($('itemsButton')); wireHover($('helpButton'));
 
 // Pause menu + toolbar.
-$('pauseResume').addEventListener('click', resumeGame);
-$('pauseRestart').addEventListener('click', () => startMatch(match.options.mode));
-$('pauseControls').addEventListener('click', () => openEditor('pause'));
-$('pauseMainMenu').addEventListener('click', goMainMenu);
+$('pauseResume').addEventListener('click', () => {
+  if (screen !== 'pause') return;
+  if (onlineState.started) onlineSend({ type: 'pause', paused: false });
+  resumeGame();
+});
+$('pauseRestart').addEventListener('click', () => {
+  if (screen === 'pause') startMatch(match.options.mode);
+});
+$('pauseControls').addEventListener('click', () => {
+  if (screen === 'pause') openEditor('pause');
+});
+$('pauseMainMenu').addEventListener('click', () => {
+  if (screen === 'pause') goMainMenu();
+});
 $('menuButton').addEventListener('click', goMainMenu);
 $('pauseButton').addEventListener('click', togglePause);
 $('restartButton').addEventListener('click', () => startMatch(match.options.mode));
 $('soundButton').addEventListener('click', () => syncSound(!soundOn));
+let displayActionBusy = false;
 async function onFullscreen() {
+  if (displayActionBusy) return;
+  displayActionBusy = true;
   ensureAudio();
-  const result = await toggleFullscreen(frame);
-  showToast(result.message);
-  setTimeout(fitCanvas, 80);
+  try {
+    const result = await toggleFullscreen(frame);
+    showToast(result?.message || 'Vollbild umgeschaltet.');
+  } catch {
+    showToast('Vollbild ging nicht. Tipp: „Zum Home-Bildschirm hinzufügen“ ' +
+      'für den App-Modus ohne Browserleisten.');
+  } finally {
+    displayActionBusy = false;
+    scheduleFitCanvas();
+  }
 }
 async function onRotate() {
-  const result = await lockLandscape();
-  showToast(result.message);
-  setTimeout(fitCanvas, 80);
+  if (displayActionBusy) return;
+  displayActionBusy = true;
+  try {
+    const result = await lockLandscape();
+    showToast(result?.message || 'Bildschirm gedreht.');
+  } catch {
+    showToast('Drehen ging nicht per Knopf – Handy einfach quer halten, ' +
+      'das Spiel passt sich sofort an.');
+  } finally {
+    displayActionBusy = false;
+    scheduleFitCanvas();
+  }
 }
 $('fullscreenButton').addEventListener('click', onFullscreen);
 $('rotateButton').addEventListener('click', onRotate);
 function openEditor(returnScreen) {
+  if (editorOpen) return;
+  if (onlineState.started && !paused) {
+    showToast('Steuerung online bitte über Pause ändern – so bleibt ihr synchron.', 3600);
+    return;
+  }
   editorOpen = true;
+  $('startBar').classList.add('hidden');
+  controls.releaseAllInputs?.('editor-open');
+  keys.clear();
+  pendingKeyPresses.clear();
   document.body.classList.add('editor-open');
   renderer.setBackdropEnabled?.(true); // outline + reduced blur only here
   controls.openEditor(editorPanel, () => {
     editorOpen = false;
+    editorFocus.list = []; editorFocus.moving = false;
+    editorFocus.pendingActivate = null; editorFocus.prevCapture = null;
     document.body.classList.remove('editor-open');
     renderer.setBackdropEnabled?.(false);
     fitCanvas();
+    armTapShield();
+    controls.releaseAllInputs?.('editor-close');
+    seedGamepad();
+    updateStartBar();
     if (returnScreen) showScreen(returnScreen);
     else seedGamepad();
+    showToast(returnScreen === 'pause'
+      ? 'Steuerung gespeichert – gilt sofort, sobald du weiterspielst.'
+      : 'Steuerung gespeichert – gilt ab dem nächsten Match.', 2600);
   });
+  if (!paused && returnScreen !== 'pause') setMusic('settings');
+  collectEditorFocusables();
+  const firstItem = editorFocus.list.findIndex(el =>
+    el.classList.contains('editor-item'));
+  if (firstItem >= 0) { editorFocus.index = firstItem; paintEditorFocus(); }
+  seedGamepad();
+  if (readPads().some(Boolean) ||
+      controls.getInputState?.().activeDevice === 'gamepad') {
+    showToast('Controller: Kreuz/Stick = Auswahl · A = OK · B = zurück · ' +
+      'L/R = Gruppe springen. Layout-Element mit A greifen, dann bewegen.', 5200);
+  }
 }
-$('controlsButton').addEventListener('click', () => openEditor('settings'));
+$('controlsButton').addEventListener('click', () => {
+  if (screen === 'settings') openEditor('settings');
+});
 $('controlsButton2').addEventListener('click', () =>
   openEditor(screen === 'pause' ? 'pause' : screen ? 'settings' : null));
-document.addEventListener('fullscreenchange', () => setTimeout(fitCanvas, 60));
+document.addEventListener('fullscreenchange', scheduleFitCanvas);
+
+
+// --- Titel-Demo / Attract-Mode (V8.2) ---------------------------------------
+// Hinter dem Titel läuft ein echtes Match als Demo: P2 ist die eingebaute
+// CPU (mode 'cpu'), P1 steuert eine simple Shell-KI (zum Sprite/Gegner
+// laufen, springen, gelegentlich Item/Aktion) – keine Sim-Änderung nötig.
+// Gerendert wird wie immer über renderer.draw(match) (Parallax/Licht der
+// Map inklusive). Die Demo läuft NUR auf dem Titel-Screen, pausiert bei
+// Menü-Interaktion (Screen-Wechsel) und Visibility-Wechsel (rAF steht +
+// handleAppHidden), spielt keine Sounds/Haptik und wird beim echten
+// Matchstart durch ein frisches Match ersetzt. Performance: max. 6
+// Sim-Schritte pro Frame, dt gedeckelt.
+let demoKey = '';
+let demoTime = 0;
+let demoAccumulator = 0;
+function ensureDemoMatch() {
+  const chars = effectiveCharacters('cpu');
+  const key = [selection.course, ...chars, selection.starsToWin,
+    selection.roundsToWin, selection.lives].join('|');
+  if (demoKey === key && match.options.mode === 'cpu' &&
+      match.state !== 'matchEnd') return;
+  demoKey = key;
+  demoTime = 0;
+  demoAccumulator = 0;
+  matchCharacters = chars;
+  match = createMatch(matchOptions('cpu'));
+  match.events.length = 0;
+}
+function demoInput() {
+  const input = blankInput();
+  const me = match.players[0];
+  const foe = match.players[1];
+  if (!me || match.state !== 'playing') return input;
+  const width = match.course?.width || 4000;
+  const target = match.star?.active ? match.star : foe;
+  if (!target) return input;
+  // Kürzester Weg auf der Loop-Map.
+  let dx = (target.x ?? 0) - me.x;
+  if (dx > width / 2) dx -= width;
+  if (dx < -width / 2) dx += width;
+  if (dx < -26) input.left = true;
+  if (dx > 26) input.right = true;
+  input.run = Math.abs(dx) > 220;
+  const targetAbove = (target.y ?? me.y) < me.y - 70;
+  const jumpPhase = demoTime % 1.7;
+  const wantJump = (targetAbove && Math.abs(dx) < 260) || jumpPhase < 0.16;
+  input.jump = wantJump;
+  input.jumpPressed = wantJump && jumpPhase >= 0.16 - STEP && jumpPhase < 0.16 + STEP ||
+    (targetAbove && Math.abs(dx) < 120 && me.grounded && demoTime % 0.9 < STEP);
+  if (me.storedItem && demoTime % 4.3 < STEP) input.itemPressed = true;
+  if (foe && Math.abs((foe.x ?? 0) - me.x) < 90 && demoTime % 2.9 < STEP) {
+    input.pushPressed = true;
+  }
+  input.up = targetAbove && Math.abs(dx) < 60;
+  return input;
+}
+function stepDemo(dt) {
+  demoAccumulator += Math.min(dt, 0.05);
+  let steps = 0;
+  while (demoAccumulator >= STEP && steps < 6) {
+    demoTime += STEP;
+    updateMatch(match, [demoInput(), blankInput()], STEP);
+    demoAccumulator -= STEP;
+    steps++;
+    if (match.state === 'matchEnd') { demoKey = ''; ensureDemoMatch(); break; }
+  }
+  if (steps === 6) demoAccumulator = 0;
+  match.events.length = 0; // Demo ist stumm, keine Cues/Haptik
+}
 
 // --- Main loop: fixed 120 Hz simulation ---------------------------------------
 const STEP = 1 / 120;
@@ -1496,6 +2322,10 @@ function frameLoop(now) {
   let dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
   pollMenuGamepad(now);
+  if (screen === 'title' && !editorOpen && !document.hidden) {
+    stepDemo((now - (frameLoop.prevNow ?? now)) / 1000);
+  }
+  frameLoop.prevNow = now;
   if (!paused && !editorOpen && !screen && document.body.classList.contains('playing')) {
     if (match.hitstopTimer > 0) {
       match.hitstopTimer -= dt;
@@ -1516,17 +2346,59 @@ function frameLoop(now) {
       steps++;
     }
     if (steps === 24) accumulator = 0;
+    let jingle = null;
     for (const event of match.events.splice(0)) {
       playCue(event.type);
-      if (event.type === 'roundWin') { try { music.jingle('round'); } catch { /* ignore */ } }
-      if (event.type === 'matchWin') { try { music.jingle('win'); } catch { /* ignore */ } }
+      if (event.type === 'roundWin' && jingle !== 'win') jingle = 'round';
+      if (event.type === 'matchWin') jingle = 'win'; // nur ein Jingle
     }
+    if (jingle) { try { music.jingle(jingle); } catch { /* ignore */ } }
     updateHud();
   }
   drawPreviews(now);
   renderer.draw(match);
 }
+// --- Hintergrund-Tab / Blur --------------------------------------------------
+// Wegschalten darf nichts kaputt machen: gehaltene Tasten vergessen
+// (keyup kommt sonst nie an -> Figur läuft endlos), Spiel sauber
+// pausieren (online mit explizitem Pause an den Gegner, Lockstep steht
+// dann auf beiden Seiten), Musik/Audio anhalten, und beim Zurückkommen
+// kein Zeit-Sprung (Accumulator + lastTime zurückgesetzt).
+let musicPausedByVisibility = false;
+function handleAppHidden() {
+  keys.clear();
+  pendingKeyPresses.clear();
+  accumulator = 0;
+  musicPausedByVisibility = !!(music.current() && !music.isPaused?.());
+  try { music.pause(); } catch { /* ignore */ }
+  if (audio && audio.state === 'running') audio.suspend()?.catch?.(() => {});
+  if (!paused && !screen && !editorOpen &&
+      document.body.classList.contains('playing')) {
+    if (onlineState.started) onlineSend({ type: 'pause', paused: true });
+    openPause();
+  }
+}
+function handleAppVisible() {
+  lastTime = performance.now();
+  accumulator = 0;
+  scheduleFitCanvas();
+  if (soundOn && audio && audio.state === 'suspended' && !paused) {
+    audio.resume()?.catch?.(() => {});
+  }
+  if (musicPausedByVisibility && soundOn && !paused && screen !== 'pause') {
+    try { music.setMuted(false); music.resume(); } catch { /* ignore */ }
+  }
+  musicPausedByVisibility = false;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) handleAppHidden();
+  else handleAppVisible();
+});
+window.addEventListener('blur', handleAppHidden);
+window.addEventListener('focus', handleAppVisible);
+
 initNative();
+bootDone = true;
 syncSound(soundOn);
 showScreen('title');
 fitCanvas();
