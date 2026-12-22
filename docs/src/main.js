@@ -1,4 +1,4 @@
-// Browser shell V6: title screen + menu system (main menu, match setup
+// Browser shell V7: title screen + menu system (main menu, match setup
 // Modus -> Charakter -> Map -> Start, character/map select, settings, help,
 // pause menu), keyboard + controls.js (touch/gamepad/editor), fixed-step
 // loop, HUD, synthesized audio. Rules live in game.js, drawing in render.js.
@@ -63,16 +63,19 @@ const courseById = id => COURSES.find(c => c.id === id) || null;
 const courseName = id => id === 'random' ? 'Zufalls-Map' : (courseById(id)?.name || id);
 
 // --- Persisted menu selection ----------------------------------------------
-const MENU_KEY = 'star-battle-v6-menu';
+const MENU_KEY = 'star-battle-v7-menu';
+const MENU_KEY_V6 = 'star-battle-v6-menu'; // migrated on first V7 load
 const selection = {
   mode: 'cpu',                                   // 'cpu' | 'local'
   characters: [CHARACTERS[0].id, otherCharacterId(CHARACTERS[0].id)],
   course: COURSES[0]?.id || 'random',
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
-  rouletteRate: 7, customMoves: false, sound: true
+  rouletteRate: 7, customMoves: false, sound: true,
+  touchVisibility: 'auto' // 'auto' | 'on' | 'off' (V7, mirrored in controls)
 };
 try {
-  const saved = JSON.parse(localStorage.getItem(MENU_KEY) || 'null');
+  const saved = JSON.parse(
+    localStorage.getItem(MENU_KEY) || localStorage.getItem(MENU_KEY_V6) || 'null');
   if (saved && typeof saved === 'object') {
     if (saved.mode === 'cpu' || saved.mode === 'local') selection.mode = saved.mode;
     if (Array.isArray(saved.characters)) {
@@ -87,6 +90,9 @@ try {
     if ([3, 5, 'Infinity'].includes(saved.lives)) selection.lives = saved.lives;
     if (typeof saved.customMoves === 'boolean') selection.customMoves = saved.customMoves;
     if (typeof saved.sound === 'boolean') selection.sound = saved.sound;
+    if (['auto', 'on', 'off'].includes(saved.touchVisibility)) {
+      selection.touchVisibility = saved.touchVisibility;
+    }
   }
 } catch { /* private mode / corrupt value: defaults stay */ }
 function saveSelection() {
@@ -135,6 +141,10 @@ const controls = createControls({
   layer: $('touchLayer'),
   onPause: () => { if (document.body.classList.contains('playing')) togglePause(); }
 });
+// Touch visibility: controls settings are the persisted source; the menu
+// selection mirrors it so the settings row shows the right value.
+selection.touchVisibility = controls.setTouchVisibility(
+  controls.settings.touchVisibility || selection.touchVisibility);
 
 // --- Audio: tiny synthesized cues ------------------------------------------
 function ensureAudio() {
@@ -151,7 +161,13 @@ const CUES = {
   tripleJump: [740, 0.18, 'square', 0.055, 2.1], coin: [1180, 0.1, 'sine', 0.055, 1.5],
   stomp: [240, 0.12, 'triangle', 0.09, 0.45], groundPound: [130, 0.24, 'triangle', 0.12, 0.4],
   starSpawn: [920, 0.18, 'sine', 0.05, 1.6], starCollect: [1175, 0.26, 'sine', 0.075, 1.7],
-  powerup: [660, 0.2, 'square', 0.055, 1.8], fireball: [520, 0.1, 'sawtooth', 0.035, 0.55],
+  powerup: [660, 0.2, 'square', 0.055, 1.8],
+  // V7 items / actions
+  grenade: [300, 0.16, 'square', 0.06, 0.55], explosion: [110, 0.45, 'sawtooth', 0.13, 0.32],
+  shuriken: [1500, 0.09, 'sawtooth', 0.03, 0.5], push: [420, 0.1, 'triangle', 0.08, 0.6],
+  shield: [880, 0.22, 'sine', 0.06, 1.35], drink: [520, 0.24, 'sine', 0.055, 1.65],
+  portal: [392, 0.32, 'sine', 0.06, 2.0], smoke: [240, 0.28, 'triangle', 0.05, 0.55],
+  frost: [1320, 0.26, 'sine', 0.05, 0.62], core: [1046, 0.4, 'square', 0.06, 1.8],
   hurt: [320, 0.18, 'sawtooth', 0.055, 0.5], kick: [360, 0.08, 'triangle', 0.07, 0.7],
   countdown: [660, 0.1, 'sine', 0.06, 1], go: [880, 0.28, 'sine', 0.08, 1.35],
   roundWin: [1046, 0.38, 'square', 0.055, 1.5], matchWin: [1318, 0.65, 'square', 0.065, 1.6],
@@ -312,9 +328,9 @@ function drawCourseThumb(cv, course) {
   for (const p of course.platforms || []) {
     g.fillRect(p.x * sx, p.y * sy, Math.max(3, p.w * sx), Math.max(2.5, p.h * sy));
   }
-  // Solids: pipes green, ?-blocks amber, bricks brown
+  // Solids: portals violet, ?-blocks amber, bricks brown
   for (const s of course.solids || []) {
-    g.fillStyle = s.type === 'pipe' ? '#2fbf71'
+    g.fillStyle = s.type === 'portal' ? '#7b5cff'
       : s.type === 'question' ? '#ffb703'
       : s.type === 'brick' ? '#b05a30' : (theme.accent || '#888');
     g.fillRect(s.x * sx, s.y * sy, Math.max(2.5, s.w * sx), Math.max(2.5, s.h * sy));
@@ -628,7 +644,11 @@ const SETTING_DEFS = [
     fmt: v => v <= 4.5 ? 'Ruhig' : v >= 10 ? 'Schnell' : 'Normal'
   },
   { key: 'customMoves', label: 'Custom Moves (Long Jump + Backflip)', values: [false, true], fmt: v => v ? 'An' : 'Aus' },
-  { key: 'sound', label: 'Sound', values: [false, true], fmt: v => v ? 'An 🔊' : 'Aus 🔇' }
+  { key: 'sound', label: 'Sound', values: [false, true], fmt: v => v ? 'An 🔊' : 'Aus 🔇' },
+  {
+    key: 'touchVisibility', label: 'Touch-Steuerung', values: ['auto', 'on', 'off'],
+    fmt: v => v === 'on' ? 'Immer an' : v === 'off' ? 'Immer aus' : 'Auto 🎮'
+  }
 ];
 const settingRows = SETTING_DEFS.map(def => {
   const el = document.createElement('button');
@@ -647,7 +667,7 @@ const settingRows = SETTING_DEFS.map(def => {
   $('settingsList').appendChild(el);
   return { def, el, value };
 });
-// Fullscreen / rotate actions live in settings too (ids kept from V5).
+// Fullscreen / rotate actions live in settings too.
 for (const [id, text, handler] of [
   ['fullscreenButton2', '⛶ Vollbild an/aus', onFullscreen],
   ['rotateButton2', '⟳ Bildschirm drehen', onRotate]
@@ -678,6 +698,7 @@ function adjustSetting(key, dir) {
   saveSelection();
   refreshSettings();
   if (key === 'sound') syncSound(next);
+  if (key === 'touchVisibility') controls.setTouchVisibility(next);
   ensureAudio();
   playCue('menuSelect');
 }
@@ -762,8 +783,8 @@ function updateHud() {
 // --- Keyboard --------------------------------------------------------------------
 const keys = new Set();
 const KEYMAP = [
-  { left: 'KeyA', right: 'KeyD', jump: 'KeyW', sneak: 'KeyS', run: 'ShiftLeft', action: 'KeyF', item: 'KeyG' },
-  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', sneak: 'ArrowDown', run: 'ShiftRight', action: 'KeyL', item: 'KeyK' }
+  { left: 'KeyA', right: 'KeyD', jump: 'KeyW', sneak: 'KeyS', run: 'ShiftLeft', action: 'KeyF', item: 'KeyG', push: 'KeyV' },
+  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', sneak: 'ArrowDown', run: 'ShiftRight', action: 'KeyL', item: 'KeyK', push: 'Comma' }
 ];
 const prevKeyboard = [blankInput(), blankInput()];
 window.addEventListener('keydown', e => {
@@ -810,6 +831,7 @@ function readKeyboard(inputs) {
     if (input.jump && !prevKeyboard[i].jump) input.jumpPressed = true;
     if (input.action && !prevKeyboard[i].action) input.actionPressed = true;
     if (input.item && !prevKeyboard[i].item) input.itemPressed = true;
+    if (input.push && !prevKeyboard[i].push) input.pushPressed = true;
     prevKeyboard[i] = { ...input };
   });
 }
@@ -833,6 +855,8 @@ function pollMenuGamepad(now) {
   const pads = readPads();
   let confirm = false, back = false, dx = 0, dy = 0;
   pads.forEach((pad, pi) => {
+    if (pad.buttons.some(b => b.pressed || b.value > 0.3) ||
+        pad.axes.some(a => Math.abs(a) > 0.35)) controls.noteGamepadActivity?.();
     pad.buttons.forEach((btn, i) => {
       if (btn.pressed && !padPrevButtons[pi].has(i)) {
         if (i === 1 || i === 9) confirm = true;       // A / Plus
@@ -872,7 +896,7 @@ window.addEventListener('resize', fitCanvas);
 window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 60));
 
 // --- Buttons ---------------------------------------------------------------------
-// Schnellstart: last selection, straight into the match (keeps the V5 ids).
+// Schnellstart: last selection, straight into the match.
 $('startCpu').addEventListener('click', () => startMatch('cpu'));
 $('startLocal').addEventListener('click', () => startMatch('local'));
 $('setupButton').addEventListener('click', () => { flow = true; picking = 0; showScreen('mode'); });

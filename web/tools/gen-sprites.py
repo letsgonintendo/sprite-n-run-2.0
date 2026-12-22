@@ -101,14 +101,14 @@ def font(size, bold=False):
 
 W = 1680
 sections = []  # (title, [(label, image, scale)], cols, dark_cells)
-hero_frames = ['idle', 'walkA', 'runA', 'jump', 'spinA', 'wall', 'pound', 'win']
+hero_frames = ['idle', 'runA', 'jump', 'wall', 'pound', 'push', 'drink', 'climb', 'win']
 for char_name, label in [('astronaut', 'Sprite Bro Eins (Astronaut)'),
                          ('ninja', 'Spuraito Bruo Zuwai (Ninja)')]:
     char = data['characters'][char_name]
     sections.append((label,
                      [(f, render(char['frames'][f], char['palette']), 5) for f in hero_frames if f in char['frames']],
                      8, False))
-sections.append(('Gegner V6 — walker / turtle / shell / ghost / spiky / flyer / plant / lavaBubble',
+sections.append(('Gegner V7 — Portal-Wesen statt Pflanze',
                  [(name, render(rows, data['enemies']['palette']), 5)
                   for name, rows in data['enemies']['frames'].items()], 8, True))
 sections.append(('Sprite-Flamme',
@@ -135,7 +135,7 @@ d = ImageDraw.Draw(img)
 for y in range(title_h):
     t = y / title_h
     d.line([(0, y), (W, y)], fill=(int(40 + 60 * t), int(90 + 70 * t), int(170 + 50 * t)))
-d.text((pad, 18), 'Star Battle V6 — Sprite-Kontaktbogen', font=font(42, bold=True), fill=(255, 255, 255))
+d.text((pad, 18), 'Star Battle V7 — Sprite-Kontaktbogen', font=font(42, bold=True), fill=(255, 255, 255))
 d.text((pad, 62), 'Eigene Pixel-Art aus src/pixelart.js (tools/gen-sprites.py)', font=font(21), fill=(220, 238, 255))
 
 y = title_h + pad

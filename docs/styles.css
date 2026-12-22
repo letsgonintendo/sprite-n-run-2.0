@@ -1,6 +1,7 @@
-/* Star Battle V6 shell: blurred gameplay backdrop, dashed frame a few
+/* Star Battle V7 shell: blurred gameplay backdrop, dashed frame a few
    millimetres from the display edge, floating touch pad + Nintendo
-   diamond buttons, layout/mapping editor, and the V6 menu system
+   diamond buttons (+ PUSH), controller auto-hide, layout/mapping editor,
+   and the menu system
    (title screen, main menu, character/map select, settings, help, pause). */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -54,8 +55,15 @@ html, body {
   image-rendering: pixelated;
   border-radius: 6px;
 }
-.touch-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.touch-layer {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  opacity: 1; transition: opacity .35s ease;
+}
 .touch-layer > * { pointer-events: auto; }
+/* Controller auto-hide (V7): fade out gently, touches pass through.
+   The layout editor has its own canvas (z-index 9) and stays visible. */
+.touch-layer.touch-hidden { opacity: 0; }
+.touch-layer.touch-hidden > * { pointer-events: none !important; }
 body:not(.playing) .touch-layer,
 body.menu-open .touch-layer,
 body.editor-open .touch-layer { display: none; }
@@ -102,6 +110,11 @@ body.editor-open .touch-layer { display: none; }
 .btn-x { background: radial-gradient(circle at 35% 30%, rgba(62,198,255,.95), rgba(22,104,180,.95)); }
 .btn-y { background: radial-gradient(circle at 35% 30%, rgba(47,191,113,.95), rgba(20,120,70,.95)); }
 .btn-item { border-radius: 16px; }
+.btn-push {
+  border-radius: 16px;
+  background: radial-gradient(circle at 35% 30%, rgba(150,110,255,.95), rgba(80,45,170,.95));
+}
+.btn-push .btn-letter, .btn-item .btn-letter { font-size: clamp(12px, 2.6vmin, 18px); }
 .btn-pause { border-radius: 14px; }
 .touch-btn.pressed { transform: translate(-50%, -50%) scale(.9); filter: brightness(1.35); }
 /* P2 mini cluster */
@@ -129,7 +142,7 @@ body.editor-open .touch-layer { display: none; }
 }
 .toolbar button:active, .editor button:active { background: rgba(125,215,255,.4); }
 
-/* ================= V6 menu system ================= */
+/* ================= Menu system (V7) ================= */
 .overlay {
   position: absolute; inset: 0; z-index: 8;
   display: flex; align-items: center; justify-content: center;
@@ -359,6 +372,12 @@ body.editor-open .touch-layer { display: none; }
   font-size: clamp(11px, 2.4vmin, 18px);
 }
 .editor-item.selected { outline: 3px solid #ffd83d; outline-offset: 2px; }
+.editor-item[data-id="PUSH"], .editor-item[data-id="ITEM"] {
+  border-radius: 16px; font-size: clamp(10px, 2vmin, 15px);
+}
+.editor-item[data-id="PUSH"] {
+  background: radial-gradient(circle at 35% 30%, rgba(150,110,255,.95), rgba(80,45,170,.95));
+}
 .editor-pad { border-style: dashed; background: radial-gradient(circle, rgba(125,215,255,.35), rgba(255,255,255,.06) 70%); }
 .editor-row {
   display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 12px 0;

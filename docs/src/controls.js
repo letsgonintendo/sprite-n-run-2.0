@@ -1,23 +1,25 @@
 // Input shell: floating touch pad, Nintendo-layout touch buttons with real
 // multi-touch, gamepad support, and user-editable layout + mapping
 // (persisted in localStorage). Gameplay actions: jump, run, action, item,
-// sneak (via pad down), left/right (via pad / d-pad / stick).
+// push (Schubsen/Schild), sneak (via pad down), left/right (pad/d-pad/stick).
+// V7: PUSH touch button + gamepad ZL/ZR, controller auto-hide for touch.
 import { blankInput } from './game.js';
 
 export const ACTIONS = [
   { id: 'jump', name: 'Springen' },
   { id: 'run', name: 'Rennen' },
-  { id: 'action', name: 'Aktion (Feuer/Panzer)' },
+  { id: 'action', name: 'Aktion (Waffe)' },
   { id: 'item', name: 'Item benutzen' },
+  { id: 'push', name: 'Schubsen/Schild' },
   { id: 'pause', name: 'Pause' }
 ];
 // Physical touch buttons in Nintendo diamond layout: A right, B bottom,
-// X top, Y left, plus ITEM and PAUSE extras.
-export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'ITEM', 'PAUSE'];
-export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', ITEM: 'item', PAUSE: 'pause' };
+// X top, Y left, plus PUSH (left of the diamond), ITEM and PAUSE extras.
+export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE'];
+export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause' };
 // Gamepad standard mapping indices by physical position (Nintendo layout):
 // 1 = right (A), 0 = bottom (B), 3 = top (X), 2 = left (Y).
-export const DEFAULT_PAD_MAP = { 1: 'jump', 0: 'run', 3: 'item', 2: 'action', 5: 'item', 4: 'run', 9: 'pause' };
+export const DEFAULT_PAD_MAP = { 1: 'jump', 0: 'run', 3: 'item', 2: 'action', 5: 'item', 4: 'run', 6: 'push', 7: 'push', 9: 'pause' };
 export const PAD_BUTTON_NAMES = {
   0: 'B (unten)', 1: 'A (rechts)', 2: 'Y (links)', 3: 'X (oben)',
   4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: 'Minus', 9: 'Plus',
@@ -33,6 +35,7 @@ export const LAYOUT_PRESETS = {
     buttons: {
       A: { x: 92, y: 68, size: 1.15 }, B: { x: 84.5, y: 82, size: 1.05 },
       X: { x: 84.5, y: 54, size: 1 }, Y: { x: 77, y: 68, size: 1 },
+      PUSH: { x: 68.5, y: 68, size: 0.95 },
       ITEM: { x: 92, y: 40, size: 0.8 }, PAUSE: { x: 92, y: 14, size: 0.7 }
     },
     opacity: 0.92, scale: 1
@@ -43,6 +46,7 @@ export const LAYOUT_PRESETS = {
     buttons: {
       A: { x: 91, y: 66, size: 1.45 }, B: { x: 81, y: 84, size: 1.3 },
       X: { x: 81, y: 48, size: 1.25 }, Y: { x: 71, y: 66, size: 1.25 },
+      PUSH: { x: 60.5, y: 66, size: 1.15 },
       ITEM: { x: 91, y: 36, size: 1 }, PAUSE: { x: 91, y: 13, size: 0.8 }
     },
     opacity: 0.95, scale: 1.15
@@ -53,6 +57,7 @@ export const LAYOUT_PRESETS = {
     buttons: {
       A: { x: 23, y: 68, size: 1.15 }, B: { x: 15.5, y: 82, size: 1.05 },
       X: { x: 15.5, y: 54, size: 1 }, Y: { x: 8, y: 68, size: 1 },
+      PUSH: { x: 31.5, y: 68, size: 0.95 },
       ITEM: { x: 8, y: 40, size: 0.8 }, PAUSE: { x: 8, y: 14, size: 0.7 }
     },
     opacity: 0.92, scale: 1
@@ -63,6 +68,7 @@ export const LAYOUT_PRESETS = {
     buttons: {
       A: { x: 93, y: 72, size: 1 }, B: { x: 86, y: 84, size: 0.9 },
       X: { x: 86, y: 60, size: 0.85 }, Y: { x: 79, y: 72, size: 0.85 },
+      PUSH: { x: 70.5, y: 72, size: 0.8 },
       ITEM: { x: 93, y: 48, size: 0.7 }, PAUSE: { x: 93, y: 14, size: 0.6 }
     },
     opacity: 0.55, scale: 0.9
@@ -75,16 +81,31 @@ export function loadSettings() {
   const fallback = {
     layout: clone(LAYOUT_PRESETS.standard),
     touchMap: { ...DEFAULT_TOUCH_MAP },
-    padMap: { ...DEFAULT_PAD_MAP }
+    padMap: { ...DEFAULT_PAD_MAP },
+    touchVisibility: 'auto' // 'auto' | 'on' | 'off' (V7 controller auto-hide)
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
+    // Migration: settings saved before V7 lack PUSH layout/mapping, the
+    // ZL/ZR push mapping and touchVisibility — the spreads below fill any
+    // missing key from the defaults while keeping the user's own values.
+    // Unknown/removed action ids from older versions are dropped.
+    const known = new Set(ACTIONS.map(a => a.id));
+    const cleanMap = (saved, defaults) => {
+      const out = { ...defaults };
+      for (const [btn, action] of Object.entries(saved || {})) {
+        if (known.has(action)) out[btn] = action;
+      }
+      return out;
+    };
     return {
-      layout: { ...fallback.layout, ...parsed.layout, buttons: { ...fallback.layout.buttons, ...(parsed.layout?.buttons || {}) } },
-      touchMap: { ...fallback.touchMap, ...parsed.touchMap },
-      padMap: { ...fallback.padMap, ...parsed.padMap }
+      layout: { ...fallback.layout, ...parsed.layout, pad: { ...fallback.layout.pad, ...(parsed.layout?.pad || {}) }, buttons: { ...fallback.layout.buttons, ...(parsed.layout?.buttons || {}) } },
+      touchMap: cleanMap(parsed.touchMap, fallback.touchMap),
+      padMap: cleanMap(parsed.padMap, fallback.padMap),
+      touchVisibility: ['auto', 'on', 'off'].includes(parsed.touchVisibility)
+        ? parsed.touchVisibility : 'auto'
     };
   } catch { return fallback; }
 }
@@ -112,7 +133,7 @@ export function createControls({ stage, layer, onPause }) {
     b.type = 'button';
     b.className = 'touch-btn btn-' + id.toLowerCase();
     b.dataset.button = id;
-    b.innerHTML = `<span class="btn-letter">${id === 'ITEM' ? 'ITEM' : id === 'PAUSE' ? '❚❚' : id}</span><span class="btn-action"></span>`;
+    b.innerHTML = `<span class="btn-letter">${id === 'ITEM' ? 'ITEM' : id === 'PUSH' ? 'PUSH' : id === 'PAUSE' ? '❚❚' : id}</span><span class="btn-action"></span>`;
     layer.appendChild(b);
     buttonEls[id] = b;
   }
@@ -125,7 +146,8 @@ export function createControls({ stage, layer, onPause }) {
     <button type="button" data-p2="sneak" aria-label="Spieler 2 ducken">▼</button>
     <button type="button" data-p2="jump" aria-label="Spieler 2 springen">A</button>
     <button type="button" data-p2="run" aria-label="Spieler 2 rennen">B</button>
-    <button type="button" data-p2="item" aria-label="Spieler 2 Item">X</button>`;
+    <button type="button" data-p2="item" aria-label="Spieler 2 Item">X</button>
+    <button type="button" data-p2="push" aria-label="Spieler 2 Schubsen/Schild">⇥</button>`;
   layer.appendChild(p2Cluster);
 
   const touchState = { padX: 0, padY: 0, padActive: false, held: new Set(), p2Held: new Set() };
@@ -145,9 +167,10 @@ export function createControls({ stage, layer, onPause }) {
     for (const id of TOUCH_BUTTONS) {
       const pos = layout.buttons[id];
       const el = buttonEls[id];
-      const size = base * pos.size * (id === 'ITEM' ? 1.25 : 1);
+      const pill = id === 'ITEM' || id === 'PUSH';
+      const size = base * pos.size * (pill ? 1.25 : 1);
       el.style.width = `${size}px`;
-      el.style.height = `${id === 'ITEM' ? size * 0.72 : size}px`;
+      el.style.height = `${pill ? size * 0.72 : size}px`;
       el.style.left = `${pos.x}%`;
       el.style.top = `${pos.y}%`;
       el.style.opacity = layout.opacity;
@@ -257,12 +280,44 @@ export function createControls({ stage, layer, onPause }) {
     el.addEventListener('contextmenu', e => e.preventDefault());
   });
 
+  // --- Touch visibility / controller auto-hide (V7) ------------------------
+  // 'auto': gamepad input fades the touch layer out, a touch brings it back.
+  // 'on'/'off': always shown / always hidden. The layout editor always
+  // shows its elements (its own canvas + the layer is un-hidden while open).
+  let gamepadActive = false;
+  let editorIsOpen = false;
+  function applyTouchVisibility() {
+    const mode = settings.touchVisibility || 'auto';
+    const hidden = !editorIsOpen &&
+      (mode === 'off' || (mode === 'auto' && gamepadActive));
+    layer.classList.toggle('touch-hidden', hidden);
+  }
+  function noteGamepadActivity() {
+    if (!gamepadActive) { gamepadActive = true; applyTouchVisibility(); }
+  }
+  function noteTouchActivity() {
+    if (gamepadActive) { gamepadActive = false; applyTouchVisibility(); }
+  }
+  function setTouchVisibility(mode) {
+    settings.touchVisibility = ['auto', 'on', 'off'].includes(mode) ? mode : 'auto';
+    save();
+    applyTouchVisibility();
+    return settings.touchVisibility;
+  }
+  // A real touch anywhere re-shows the controls (the hidden layer itself
+  // has pointer-events: none, so listen on the window, capture phase).
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') noteTouchActivity();
+  }, true);
+
   // --- Gamepad -------------------------------------------------------------
   const padPrev = [new Set(), new Set()];
   function readGamepad(index, input, pressed) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = [...pads].filter(Boolean)[index];
     if (!pad) return;
+    if (pad.buttons.some(b => b.pressed || b.value > 0.3) ||
+        pad.axes.some(a => Math.abs(a) > 0.35)) noteGamepadActivity();
     const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
     if (ax < -0.35 || pad.buttons[14]?.pressed) input.left = true;
     if (ax > 0.35 || pad.buttons[15]?.pressed) input.right = true;
@@ -306,6 +361,7 @@ export function createControls({ stage, layer, onPause }) {
       if (pressed[i].has('jump')) input.jumpPressed = true;
       if (pressed[i].has('action')) input.actionPressed = true;
       if (pressed[i].has('item')) input.itemPressed = true;
+      if (pressed[i].has('push')) input.pushPressed = true;
       if (pressed[i].has('pause')) onPause?.();
     });
   }
@@ -329,6 +385,8 @@ export function createControls({ stage, layer, onPause }) {
 
   // --- Editor ---------------------------------------------------------------
   function openEditor(panel, onClose) {
+    editorIsOpen = true;
+    applyTouchVisibility(); // editor elements stay visible even in 'off'/auto-hide
     panel.classList.remove('hidden');
     panel.innerHTML = `
       <div class="editor-card">
@@ -408,13 +466,13 @@ export function createControls({ stage, layer, onPause }) {
         el.style.left = pos.x + '%';
         el.style.top = pos.y + '%';
         el.style.width = sizePx + 'px';
-        el.style.height = (id === 'ITEM' ? sizePx * 0.72 : sizePx) + 'px';
+        el.style.height = (id === 'ITEM' || id === 'PUSH' ? sizePx * 0.72 : sizePx) + 'px';
         el.style.opacity = settings.layout.opacity;
         el.classList.toggle('selected', selected === id);
       };
       place('pad', settings.layout.pad, base * 1.9 * settings.layout.pad.size);
       for (const id of TOUCH_BUTTONS) {
-        place(id, settings.layout.buttons[id], base * settings.layout.buttons[id].size * (id === 'ITEM' ? 1.25 : 1));
+        place(id, settings.layout.buttons[id], base * settings.layout.buttons[id].size * (id === 'ITEM' || id === 'PUSH' ? 1.25 : 1));
       }
     }
     const sizeSlider = panel.querySelector('#edSize');
@@ -458,7 +516,7 @@ export function createControls({ stage, layer, onPause }) {
       const bad = new Set();
       for (const [btn, action] of Object.entries(map)) {
         if (action === 'pause') continue;
-        if (seen.has(action) && btn !== 'ITEM' && seen.get(action) !== 'ITEM') { bad.add(action); }
+        if (seen.has(action) && btn !== 'ITEM' && btn !== 'PUSH' && seen.get(action) !== 'ITEM' && seen.get(action) !== 'PUSH') { bad.add(action); }
         seen.set(action, btn);
       }
       return bad;
@@ -525,6 +583,8 @@ export function createControls({ stage, layer, onPause }) {
       status.textContent = 'Belegung auf Standard zurückgesetzt (Nintendo-Layout).';
     });
     panel.querySelector('.editor-close').addEventListener('click', () => {
+      editorIsOpen = false;
+      applyTouchVisibility();
       capture = null;
       cancelAnimationFrame(captureRaf);
       panel.classList.add('hidden');
@@ -535,8 +595,12 @@ export function createControls({ stage, layer, onPause }) {
   }
 
   applyLayout();
+  applyTouchVisibility();
   window.addEventListener('resize', applyLayout);
-  return { settings, readInputs, applyLayout, setLocalMode, openEditor, resetEdges };
+  return {
+    settings, readInputs, applyLayout, setLocalMode, openEditor, resetEdges,
+    setTouchVisibility, noteGamepadActivity, noteTouchActivity
+  };
 }
 
 // --- Fullscreen & orientation (honest about iOS limits) --------------------

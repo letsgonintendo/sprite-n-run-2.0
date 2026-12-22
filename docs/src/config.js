@@ -25,10 +25,14 @@ export const CHARACTERS = [
 
 // ?-block mini display: cycles through all items; the item shown in the
 // moment the block is hit from below is the one that comes out.
-export const ROULETTE_ITEMS = ['mushroom', 'coin', 'fire', 'mini', 'shell', 'starman', 'mega'];
+// V7 item set (own inventions, no Mario items): Power-Dose grows you,
+// the rest are abilities / instant effects. Ability replaces ability,
+// size is a separate layer (the can never overwrites an ability).
+export const ROULETTE_ITEMS = ['can', 'coin', 'grenade', 'shuriken', 'core', 'shield', 'smoke', 'frost'];
 export const ITEM_NAMES = {
-  mushroom: 'Pilz', coin: 'Münze', fire: 'Feuerblume', mini: 'Mini-Pilz',
-  shell: 'Blauer Panzer', starman: 'Sprite-Power', mega: 'Mega-Pilz'
+  can: 'Power-Dose', coin: 'Münze', grenade: 'Granatenwerfer',
+  shuriken: 'Ninja-Sterne', core: 'Kosmischer Kern', shield: 'Schild-Blase',
+  smoke: 'Rauchbombe', frost: 'Frost-Orb'
 };
 
 export const PHYS = {
@@ -92,12 +96,13 @@ export const DEFAULT_OPTIONS = {
 };
 
 // Hitboxes: always inside the player's cell footprint (1 tile wide,
-// up to 1.5 tiles tall; mega is a clean 1.5 x 2 tiles).
+// up to 1.5 tiles tall). V7: only small/big sizes; ability forms
+// (grenade/shuriken/frost/shield) use the big measures while active.
 export const FORM_SIZE = {
   small: { w: 40, h: 56 },
   big: { w: 44, h: 72 },
-  fire: { w: 44, h: 72 },
-  mini: { w: 32, h: 40 },
-  mega: { w: 72, h: 96 },
-  shell: { w: 44, h: 64 }
+  grenade: { w: 44, h: 72 },
+  shuriken: { w: 44, h: 72 },
+  frost: { w: 44, h: 72 },
+  shield: { w: 44, h: 72 }
 };

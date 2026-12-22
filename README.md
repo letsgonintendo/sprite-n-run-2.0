@@ -1,4 +1,4 @@
-# Star Battle V6
+# Star Battle V7
 
 Jump-'n'-Run Battle PvP im Browser: **Sprite Bro Eins** (Astronaut) gegen
 **Spuraito Bruo Zuwai** (Ninja). Sammle die **Sprites** (weiß-blaue
@@ -7,7 +7,7 @@ Ground Pound (−3). Triple Jump, Münzen, Power-ups, Item-Slot, 15 Kurse
 auf striktes Block-Raster, ?-Blöcke als Item-Mini-Anzeigen, CPU- und
 lokaler 2-Spieler-Modus mit Split-Screen und Minimap.
 PC, iOS und Android (Floating Touch-Pad, Nintendo-Button-Layout,
-Controller, Layout-/Mapping-Editor). V6: Startbildschirm mit Menüs und Charakterwahl, 15 Maps (u.a.
+Controller, Layout-/Mapping-Editor). V7: Startbildschirm mit Menüs und Charakterwahl, 15 Maps (u.a.
 Geisterhaus, Festung, Wolkenhimmel, Vulkan), neue Gegner (Geist,
 Stachel, Flieger, Röhrenpflanze, Lava-Blase), Parallax-Tiefe mit
 Lichtstimmung pro Map, getrennte Größen-/Fähigkeits-Items und ein
@@ -15,12 +15,12 @@ Movement-Stresstest gegen Wonder-Zielwerte.
 
 ## Spielen
 
-**https://letsgonintendo.github.io/star-hop-pvp/** – die V6-Web-Version
+**https://letsgonintendo.github.io/star-hop-pvp/** – die V7-Web-Version
 aus `docs/`, ausgeliefert über GitHub Pages. Einfach öffnen, kein Download.
 
 ## Struktur
 
-- `docs/` – V6-Web-Version (GitHub Pages, Hauptversion)
+- `docs/` – V7-Web-Version (GitHub Pages, Hauptversion)
 - `web/` – dieselbe Web-Version inkl. Capacitor-Vorbereitung für native
   iOS/Android-Apps, Tests und Tools
 - `unity/` – Unity-Projekt (C#): Simulation, Kurse, Bootstrap, BuildScript

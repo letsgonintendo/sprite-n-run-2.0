@@ -31,9 +31,9 @@ for (const course of COURSES) {
   check(`${course.id}: platforms cell-aligned`, course.platforms.every(p =>
     aligned(p.x) && aligned(p.y) && aligned(p.w)));
   check(`${course.id}: coins at cell centers`, course.coins.every(c =>
-    c.x % TILE === TILE / 2 && c.y % TILE === TILE / 2));
+    ((c.x % TILE)+TILE)%TILE === TILE/2 && ((c.y % TILE)+TILE)%TILE === TILE/2));
   check(`${course.id}: sprite spawns at cell centers`, course.starSpawns.every(s =>
-    s.x % TILE === TILE / 2 && s.y % TILE === TILE / 2));
+    ((s.x % TILE)+TILE)%TILE === TILE/2 && ((s.y % TILE)+TILE)%TILE === TILE/2));
   const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   let overlaps = 0;
   for (const s of course.solids) {
@@ -119,7 +119,7 @@ console.log('Stomp steals 1, ground pound steals up to 3');
   b.score = 4;
   a.x = b.x; a.y = b.y - 70; a.vy = 900; a.grounded = false; a.groundPounding = true;
   run(match, 0.05);
-  check('ground pound drops 3 sprites', b.score === 1 && match.looseStars.length === 3,
+  check('ground pound drops 1 sprite (V7: jeder Treffer = 1)', b.score === 3 && match.looseStars.length === 1,
     `b=${b.score} loose=${match.looseStars.length}`);
 }
 
@@ -138,7 +138,7 @@ console.log('Movement: run speed, triple jump chain builds speed');
 }
 {
   const match = playingMatch();
-  match.solids = []; match.enemies = []; match.coins = [];
+  match.solids = []; match.enemies = []; match.coins = []; match.climbables = [];
   const p = match.players[0];
   p.x = 200; p.y = terrainHeightAt(match.course, 220) - p.h;
   p.vx = 460; p.grounded = true;
@@ -218,7 +218,7 @@ console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wa
   // Apex hang: near the top of the jump, gravity is reduced, so the player
   // spends measurable time in the soft-apex band instead of snapping down.
   const match = playingMatch();
-  match.solids = []; match.enemies = []; match.coins = [];
+  match.solids = []; match.enemies = []; match.coins = []; match.climbables = [];
   const p = match.players[0];
   p.x = 400; p.y = terrainHeightAt(match.course, 420) - p.h; p.vx = 0; p.grounded = true;
   match.players[1].x = 3000;
@@ -238,7 +238,7 @@ console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wa
   // Variable jump height: tapping jump is clearly lower than holding it.
   function jumpHeight(holdSeconds) {
     const match = playingMatch();
-    match.solids = []; match.enemies = []; match.coins = [];
+    match.solids = []; match.enemies = []; match.coins = []; match.climbables = [];
     const p = match.players[0];
     const startY = terrainHeightAt(match.course, 420) - p.h;
     p.x = 400; p.y = startY; p.vx = 0; p.grounded = true;
@@ -259,7 +259,7 @@ console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wa
 {
   // Air control: reversing direction mid-air is fast (Wonder-like).
   const match = playingMatch();
-  match.solids = []; match.enemies = []; match.coins = [];
+  match.solids = []; match.enemies = []; match.coins = []; match.climbables = [];
   const p = match.players[0];
   p.x = 900; p.y = 300; p.vx = 420; p.vy = -200; p.grounded = false; p.facing = 1;
   match.players[1].x = 3000;
@@ -277,7 +277,7 @@ console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wa
   // Skid: running full speed then pressing opposite triggers skid + dust
   // and bleeds speed quickly without an instant flip.
   const match = playingMatch();
-  match.solids = []; match.enemies = []; match.coins = [];
+  match.solids = []; match.enemies = []; match.coins = []; match.climbables = [];
   const p = match.players[0];
   p.x = 600; p.y = terrainHeightAt(match.course, 620) - p.h;
   p.vx = 458; p.grounded = true; p.facing = 1;
@@ -324,7 +324,7 @@ console.log('V5 Wonder movement: apex hang, variable jump, air control, skid, wa
 {
   // Ground pound: hover spin, then impact ring particle.
   const match = playingMatch();
-  match.solids = []; match.enemies = []; match.coins = [];
+  match.solids = []; match.enemies = []; match.coins = []; match.climbables = [];
   const p = match.players[0];
   p.x = 600; p.y = 260; p.vx = 200; p.vy = 0; p.grounded = false;
   match.players[1].x = 3000;

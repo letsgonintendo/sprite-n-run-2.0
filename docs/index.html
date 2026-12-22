@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Battle">
-  <title>Star Battle V6 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Star Battle V7 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -22,7 +22,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>STAR BATTLE <span class="hud-version">V6</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>STAR BATTLE <span class="hud-version">V7</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -36,7 +36,7 @@
       <div class="touch-layer" id="touchLayer" aria-label="Touch-Steuerung"></div>
       <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
 
-      <!-- Menü-System (V6): Titel -> Hauptmenü -> Untermenüs / Match-Setup -->
+      <!-- Menü-System (V7): Titel -> Hauptmenü -> Untermenüs / Match-Setup -->
       <div class="overlay" id="overlay">
 
         <!-- 1) Titelbildschirm -->
@@ -46,12 +46,12 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">STAR</span> <span class="logo-battle">BATTLE</span> <span class="logo-version">V6</span></h1>
+          <h1 class="logo"><span class="logo-star">STAR</span> <span class="logo-battle">BATTLE</span> <span class="logo-version">V7</span></h1>
           <p class="versus"><strong class="p1-text">Sprite Bro Eins</strong> (Astronaut)
             gegen <strong class="p2-text">Spuraito Bruo Zuwai</strong> (Ninja)</p>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
           <p class="hint">Sammle die Sprites – die weiß-blauen Flammen mit Sonnenbrille –
-            und klaue sie deinem Gegner per Stomp und Ground Pound!</p>
+            und klaue sie deinem Gegner: Jeder Treffer kostet ihn 1 Sprite!</p>
         </section>
 
         <!-- 2) Hauptmenü -->
@@ -130,37 +130,83 @@
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
               anderen Stelle – schau auf die Minimap oben!</p>
-            <h3>👟 Sprites stehlen</h3>
-            <p>Spring deinem Gegner auf den Kopf (<strong>Stomp</strong>): Er verliert 1 Sprite.
-              Mit einem <strong>Ground Pound</strong> (in der Luft: Pad nach unten / S bzw. ↓)
-              verliert er sogar 3. Verlorene Sprites fliegen heraus – schnapp sie dir, bevor
-              er sie wieder einsammelt! Münzen geben Extra-Leben-Boni und Punkte für die Anzeige.</p>
-            <h3>❓ ?-Blöcke: Timing ist alles</h3>
+            <h3>💥 Treffer: 1 Sprite pro Hit</h3>
+            <p><strong>Jeder Treffer</strong> kostet den Getroffenen genau <strong>1 Sprite</strong>:
+              Er fliegt heraus und landet irgendwo auf der Stage – schnapp ihn dir, bevor
+              der Gegner ihn wieder einsammelt! Egal ob Stomp, Ground Pound, Granate,
+              Ninja-Stern oder Frost-Orb: 1 Hit = 1 Sprite. Nur ein Doppel-Hit
+              (siehe Granatenwerfer) kann 2 Sprites kosten.</p>
+            <h3>👟 Stomp nur auf den Kopf</h3>
+            <p>Ein <strong>Stomp</strong> zählt nur, wenn du von oben genau auf dem
+              <strong>Kopf</strong> deines Gegners landest – seitlich oder von unten
+              gegen ihn zu springen ist kein Stomp. Mit einem <strong>Ground Pound</strong>
+              (in der Luft: Pad nach unten / S bzw. ↓) triffst du ihn von oben mit Wucht.
+              8 Münzen geben ein Power-up;
+              pro Map warten <strong>8–15 Münzen</strong> auf dich.</p>
+            <h3>🛡 Schubsen / Schild (PUSH)</h3>
+            <p>Der neue <strong>PUSH</strong>-Button links vom Diamanten ist
+              <strong>Schubsen/Schild</strong>: Stoße deinen Gegner weg – am besten
+              Richtung Abgrund oder Portal – oder wehre mit dem Schild einen Treffer ab,
+              statt einen Sprite zu verlieren. Tastatur: <strong>V</strong> (Spieler 1) /
+              <strong>Komma</strong> (Spieler 2), Gamepad: <strong>ZL / ZR</strong>.</p>
+            <h3>❓ ?-Blöcke &amp; Item-Boxen: Timing ist alles</h3>
             <p>Die ?-Blöcke sind Mini-Anzeigen: Sie zeigen nacheinander alle Items.
               Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du von unten
               dagegenspringst, kommt heraus. Warte also auf dein Wunsch-Item und spring dann!
-              Items: Pilz (größer), Münze, Feuerblume (Feuerbälle), Mini-Pilz (klein &amp; flink),
-              Blauer Panzer, Sprite-Power (unverwundbar), Mega-Pilz (riesig &amp; stark).
-              Mit <strong>X</strong> benutzt du ein Item aus deiner Reserve.</p>
+              Die Item-Boxen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
+              richtig springen, um sie zu erreichen. Mit <strong>X</strong> benutzt du ein
+              Item aus deiner Reserve, mit <strong>Y</strong> (Aktion) feuerst/wirfst du
+              deine Waffe.</p>
+            <h3>🎒 Die Items</h3>
+            <p><strong>Power-Dose</strong> (austrinken = groß werden, Dose fliegt weg) · <strong>Münze</strong>
+              (Münzen-Bonus) · <strong>Granatenwerfer</strong> (Granaten mit Timer:
+              Direkt-Treffer + Explosion = Doppel-Hit, also 2 Sprites – aber Abstand
+              halten, die Explosion trifft auch dich!) · <strong>Ninja-Sterne</strong>
+              (schnelle Wurfsterne) · <strong>Kosmischer Kern</strong> (kurz unverwundbar) ·
+              <strong>Schild-Blase</strong> (schützt vor einem Treffer) ·
+              <strong>Rauchbombe</strong> (Blink nach vorn + kurz halb unsichtbar) ·
+              <strong>Frost-Orb</strong> (friert den Gegner kurz ein).</p>
+            <h3>🌀 Portale &amp; Portalland</h3>
+            <p>Die <strong>Portale</strong> sind nach oben geöffnete Energieringe – im
+              <strong>Portalland</strong> stehen besonders viele davon. Vorsicht: In jedem
+              Portal haust ein <strong>Wesen</strong>, das herausschaut und zuschnappt,
+              wenn du zu nah kommst. Direkt am Portal wartet es ab; von oben draufspringen
+              tut weh (Maul!), ein Ground Pound prallt sicher ab.</p>
+            <h3>🧗 Klettern: Ranken &amp; Seilpfeile</h3>
+            <p>Die Maps gehen jetzt auch <strong>nach oben</strong> weiter (bis doppelte
+              Bildschirmhöhe). An <strong>Ranken</strong> kletterst du hoch: einfach
+              dranhängen und <strong>Springen gedrückt halten</strong> (hoch) bzw.
+              <strong>Pad nach unten / S</strong> (runter); seitlich + Springen = Absprung,
+              oben steigst du automatisch ab. <strong>Seilpfeil-Blöcke</strong> (Pfeil-Symbol)
+              schießen beim Treffen von unten einen Pfeil mit Seil nach oben – danach
+              kannst du am Seil in die obere Ebene klettern. Oben warten Plattformen,
+              Münzen, ?-Boxen und Sprites!</p>
             <h3>📱 Touch-Steuerung</h3>
             <p>Links das <strong>schwebende Pad</strong>: Es erscheint da, wo dein Daumen landet,
               und folgt ihm. Schieben = laufen, weit schieben = rennen, nach unten = ducken / Ground Pound.
               Rechts der <strong>Nintendo-Diamant</strong>: <strong>A</strong> (rechts, rot) springen ·
               <strong>B</strong> (unten, gelb) rennen · <strong>X</strong> (oben, blau) Item ·
-              <strong>Y</strong> (links, grün) Aktion (Feuerball / Panzer werfen).
-              Dazu ITEM- und Pause-Button. Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste.
-              Alles lässt sich unter „Steuerung“ frei verschieben und neu belegen.</p>
+              <strong>Y</strong> (links, grün) Aktion (Waffe feuern/werfen).
+              Dazu <strong>PUSH</strong> (Schubsen/Schild, links vom Diamanten), ITEM- und Pause-Button.
+              Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste (inkl. Schubsen).
+              Alles lässt sich unter „Steuerung“ frei verschieben und neu belegen.
+              Spielst du mit Controller, blendet sich die Touch-Steuerung automatisch aus –
+              ein Fingertipp bringt sie zurück (Einstellungen: Touch-Steuerung Auto / Immer an / Immer aus).</p>
             <h3>⌨ Tastatur</h3>
             <p>Spieler 1: <strong>A/D</strong> laufen · <strong>W</strong> springen · <strong>S</strong> ducken ·
-              <strong>Shift links</strong> rennen · <strong>F</strong> Aktion · <strong>G</strong> Item.
+              <strong>Shift links</strong> rennen · <strong>F</strong> Aktion · <strong>G</strong> Item ·
+              <strong>V</strong> Schubsen/Schild.
               Spieler 2: <strong>Pfeile</strong> laufen/springen/ducken · <strong>Shift rechts</strong> rennen ·
-              <strong>L</strong> Aktion · <strong>K</strong> Item.
+              <strong>L</strong> Aktion · <strong>K</strong> Item · <strong>Komma</strong> Schubsen/Schild.
               <strong>P / Esc</strong> Pause · <strong>R</strong> Neustart.
               Im Menü: Pfeile/WASD + Enter, Esc/B zurück.</p>
             <h3>🎮 Gamepad</h3>
             <p>D-Pad oder Stick zum Laufen (Stick weit = rennen), <strong>A</strong> springen,
               <strong>B</strong> rennen, <strong>X</strong> Item, <strong>Y</strong> Aktion,
-              <strong>Plus</strong> Pause. Im Menü: D-Pad/Stick + A bestätigen, B zurück.
+              <strong>ZL / ZR</strong> Schubsen/Schild, <strong>Plus</strong> Pause.
+              Sobald der Controller Input gibt, blendet sich die Touch-Steuerung sanft aus;
+              eine Berührung des Bildschirms blendet sie wieder ein.
+              Im Menü: D-Pad/Stick + A bestätigen, B zurück.
               Ein zweites Gamepad steuert im 2-Spieler-Modus Spieler 2.
               Die Belegung kannst du im Steuerungs-Editor ändern.</p>
             <h3>🏃 Bewegungen</h3>
