@@ -834,38 +834,44 @@ export function parseInviteCode(urlOrSearch) {
 // Verbindung passen.
 // ---------------------------------------------------------------------------
 
-const snrLobbyPeerJsCdnUrl = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+const snrLobbyPeerJsCdnUrls = [
+  'src/vendor/peerjs.min.js',
+  'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+  'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'
+];
 let snrLobbyPeerJsLoadPromise = null;
+
+function snrLobbyLoadPeerJsFrom(url) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const timer = setTimeout(() => reject(new Error('Zeitüberschreitung beim Laden')), 6000);
+    script.src = url;
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      if (typeof globalThis.Peer === 'function') resolve(globalThis.Peer);
+      else reject(new Error('PeerJS nicht verfügbar'));
+    };
+    script.onerror = () => { clearTimeout(timer); reject(new Error('CDN nicht erreichbar')); };
+    document.head.appendChild(script);
+  });
+}
 
 function snrLobbyLoadPeerJs() {
   if (typeof globalThis !== 'undefined' && typeof globalThis.Peer === 'function') {
     return Promise.resolve(globalThis.Peer);
   }
   if (snrLobbyPeerJsLoadPromise) return snrLobbyPeerJsLoadPromise;
-  snrLobbyPeerJsLoadPromise = new Promise((resolve, reject) => {
-    if (typeof document === 'undefined') {
-      reject(new Error('Kein Browser verfügbar'));
-      return;
+  if (typeof document === 'undefined') return Promise.reject(new Error('Kein Browser verfügbar'));
+  snrLobbyPeerJsLoadPromise = (async () => {
+    let lastErr = null;
+    for (const url of snrLobbyPeerJsCdnUrls) {
+      try { return await snrLobbyLoadPeerJsFrom(url); }
+      catch (err) { lastErr = err; }
     }
-    const script = document.createElement('script');
-    const timer = setTimeout(() => {
-      snrLobbyPeerJsLoadPromise = null;
-      reject(new Error('Zeitüberschreitung beim Laden'));
-    }, 10000);
-    script.src = snrLobbyPeerJsCdnUrl;
-    script.async = true;
-    script.onload = () => {
-      clearTimeout(timer);
-      if (typeof globalThis.Peer === 'function') resolve(globalThis.Peer);
-      else { snrLobbyPeerJsLoadPromise = null; reject(new Error('PeerJS nicht verfügbar')); }
-    };
-    script.onerror = () => {
-      clearTimeout(timer);
-      snrLobbyPeerJsLoadPromise = null;
-      reject(new Error('CDN nicht erreichbar'));
-    };
-    document.head.appendChild(script);
-  });
+    snrLobbyPeerJsLoadPromise = null;
+    throw lastErr || new Error('CDN nicht erreichbar');
+  })();
   return snrLobbyPeerJsLoadPromise;
 }
 
@@ -886,7 +892,7 @@ export function createLobbyDirectory(options = {}) {
     ? opts.ttlMs : LOBBY_TTL_MS;
   const connectTimeoutMs = (typeof opts.connectTimeoutMs === 'number' &&
       Number.isFinite(opts.connectTimeoutMs) && opts.connectTimeoutMs > 0)
-    ? Math.max(100, Math.min(60000, opts.connectTimeoutMs)) : 10000;
+    ? Math.max(100, Math.min(60000, opts.connectTimeoutMs)) : 6000;
   const requestTimeoutMs = (typeof opts.requestTimeoutMs === 'number' &&
       Number.isFinite(opts.requestTimeoutMs) && opts.requestTimeoutMs > 0)
     ? Math.max(100, Math.min(60000, opts.requestTimeoutMs)) : 5000;

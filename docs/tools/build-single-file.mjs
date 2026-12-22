@@ -46,6 +46,8 @@ html = html
   .replace(/<link rel="stylesheet" href="styles.css">/, `<style>\n${css}\n</style>`)
   .replace('<script type="module" src="src/main.js"></script>',
     `<script>\n(() => {\n'use strict';\n${bundle}\n})();\n</script>`);
+const vendor = readFileSync(join(root, 'src/vendor/peerjs.min.js'), 'utf8');
+html = html.replace('<script>\n(() => {', `<script>\n${vendor}\n</script>\n<script>\n(() => {`);
 const out = process.argv[2] || join(root, 'dist', 'sprite-n-run.html');
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, html);

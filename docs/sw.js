@@ -1,19 +1,28 @@
-const CACHE = 'sprite-n-run-v8';
+const CACHE = 'sprite-n-run-v12-3';
 const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js',
   'src/render.js', 'src/controls.js', 'src/courses.js', 'src/config.js',
-  'src/assets.js', 'src/pixelart.js', 'src/native.js',
-  'manifest.webmanifest', 'icon.svg'];
+  'src/assets.js', 'src/pixelart.js', 'src/native.js', 'src/online.js',
+  'src/lobby.js', 'src/profile.js', 'src/music.js', 'src/voice.js',
+  'src/vendor/peerjs.min.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 // Network-first so updates arrive immediately; cache is the offline fallback.
+// V12.3: Nur eigene Dateien abfangen. Fremde Requests (PeerJS-Broker/CDN)
+// dürfen nie durch den Service Worker laufen – das hat Online-Verbindungen
+// verlangsamt bzw. ganz blockiert.
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  let url;
+  try { url = new URL(event.request.url); } catch { return; }
+  if (url.origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then(response => {

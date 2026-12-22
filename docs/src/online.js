@@ -214,39 +214,62 @@ export function decodeManualCode(code) {
 //   'peer-unavailable' | 'unavailable-id' | 'network' | 'cdn' | 'fatal' | 'unknown'
 // ---------------------------------------------------------------------------
 
-const snrPeerJsCdnUrl = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+export const PEERJS_CDN_URLS = [
+  'src/vendor/peerjs.min.js',
+  'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+  'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'
+];
+export const PEERJS_CDN_TIMEOUT_MS = 6000;
+// PeerJS-Defaults (inkl. kostenlosem TURN-Relay eu/us) plus Extra-STUN,
+// damit NAT-Erkennung auch bei einem toten STUN noch klappt.
+export const ONLINE_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+    username: 'peerjs', credential: 'peerjsp' }
+];
 let snrPeerJsLoadPromise = null;
+
+function snrPeerJsLoadFrom(url) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const timer = setTimeout(() => reject(new Error('Zeitüberschreitung beim Laden')), PEERJS_CDN_TIMEOUT_MS);
+    script.src = url;
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      if (typeof globalThis.Peer === 'function') resolve(globalThis.Peer);
+      else reject(new Error('PeerJS nicht verfügbar'));
+    };
+    script.onerror = () => { clearTimeout(timer); reject(new Error('CDN nicht erreichbar')); };
+    document.head.appendChild(script);
+  });
+}
 
 function snrPeerJsLoad() {
   if (typeof globalThis !== 'undefined' && typeof globalThis.Peer === 'function') {
     return Promise.resolve(globalThis.Peer);
   }
   if (snrPeerJsLoadPromise) return snrPeerJsLoadPromise;
-  snrPeerJsLoadPromise = new Promise((resolve, reject) => {
-    if (typeof document === 'undefined') {
-      reject(new Error('Kein Browser verfügbar'));
-      return;
+  if (typeof document === 'undefined') return Promise.reject(new Error('Kein Browser verfügbar'));
+  snrPeerJsLoadPromise = (async () => {
+    let lastErr = null;
+    for (const url of PEERJS_CDN_URLS) {
+      try { return await snrPeerJsLoadFrom(url); }
+      catch (err) { lastErr = err; }
     }
-    const script = document.createElement('script');
-    const timer = setTimeout(() => {
-      snrPeerJsLoadPromise = null;
-      reject(new Error('Zeitüberschreitung beim Laden'));
-    }, 10000);
-    script.src = snrPeerJsCdnUrl;
-    script.async = true;
-    script.onload = () => {
-      clearTimeout(timer);
-      if (typeof globalThis.Peer === 'function') resolve(globalThis.Peer);
-      else { snrPeerJsLoadPromise = null; reject(new Error('PeerJS nicht verfügbar')); }
-    };
-    script.onerror = () => {
-      clearTimeout(timer);
-      snrPeerJsLoadPromise = null;
-      reject(new Error('CDN nicht erreichbar'));
-    };
-    document.head.appendChild(script);
-  });
+    snrPeerJsLoadPromise = null;
+    throw lastErr || new Error('CDN nicht erreichbar');
+  })();
   return snrPeerJsLoadPromise;
+}
+
+// V12.3: Bibliothek schon beim Öffnen des Online-Menüs laden, damit der
+// Klick auf Raum erstellen/beitreten nicht erst auf das CDN wartet.
+export function preloadPeerJs() {
+  try { return snrPeerJsLoad().then(() => true).catch(() => false); }
+  catch { return Promise.resolve(false); }
 }
 
 function snrPeerJsTransport(opts) {
@@ -257,6 +280,8 @@ function snrPeerJsTransport(opts) {
   let connectTimer = null;
 
   const fail = (kind, message) => { if (!closed) opts.onError({ kind, message }); };
+  const step = (name) => { if (!closed && typeof opts.onStep === 'function') { try { opts.onStep(name); } catch { /* egal */ } } };
+  let peerOpened = false;
   const clearConnectTimer = () => {
     if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
   };
@@ -275,16 +300,29 @@ function snrPeerJsTransport(opts) {
     });
     c.on('close', () => { if (!closed) opts.onClose(); });
     c.on('error', (err) => fail('unknown', String((err && err.message) || err || 'Verbindungsfehler')));
+    const pc = c.peerConnection;
+    if (pc && typeof pc.addEventListener === 'function') {
+      pc.addEventListener('iceconnectionstatechange', () => {
+        if (closed || opened) return;
+        step('ice:' + pc.iceConnectionState);
+        if (pc.iceConnectionState === 'failed') {
+          fail('ice', 'Direktverbindung fehlgeschlagen (Netz/NAT). Tipp: gleiches WLAN, Hotspot wechseln oder erneut versuchen.');
+        }
+      });
+    }
   }
 
+  step('cdn');
   snrPeerJsLoad().then((Peer) => {
+    step('broker');
     if (closed) return;
     try {
       // Kein eigenes config-Objekt: PeerJS-Defaults (STUN/TURN des
       // öffentlichen Brokers) bleiben erhalten.
+      const peerOpts = { debug: 0, config: { iceServers: ONLINE_ICE_SERVERS, sdpSemantics: 'unified-plan' } };
       peer = opts.role === 'host'
-        ? new Peer(ROOM_CODE_PREFIX + opts.code.toLowerCase(), { debug: 0 })
-        : new Peer({ debug: 0 });
+        ? new Peer(ROOM_CODE_PREFIX + opts.code.toLowerCase(), peerOpts)
+        : new Peer(peerOpts);
     } catch (err) {
       fail('fatal', 'PeerJS konnte nicht starten: ' + String((err && err.message) || err));
       return;
@@ -292,15 +330,21 @@ function snrPeerJsTransport(opts) {
 
     connectTimer = setTimeout(() => {
       if (closed || opened) return;
-      if (opts.role === 'guest') {
+      if (opts.role === 'guest' && peerOpened) {
+        // Vermittlung ging, Direktverbindung (ICE) hängt: nicht der Code.
+        fail('ice', 'Raum gefunden, aber die Direktverbindung hängt (Netz/NAT). ' +
+          'Erneut versuchen, gleiches WLAN nutzen oder Hotspot wechseln.');
+      } else if (opts.role === 'guest') {
         fail('peer-unavailable', 'Keine Antwort vom Raum. Code prüfen und ob der Host noch wartet.');
       } else {
-        fail('network', 'Der Verbindungs-Server antwortet nicht.');
+        fail('network', 'Der Verbindungs-Server antwortet nicht. Internet prüfen und erneut versuchen.');
       }
-    }, 15000);
+    }, 12000);
 
     peer.on('open', () => {
       if (closed) return;
+      peerOpened = true;
+      step(opts.role === 'host' ? 'waiting' : 'room');
       if (opts.role === 'host') {
         clearConnectTimer();
         opts.onWaiting();
@@ -419,11 +463,15 @@ export function createOnlineSession(options = {}) {
   let codeRegenerations = 0;
   let rttMs = null;
   let pending = null;         // {resolve, reject} für host()/join()
+  let lastStep = 'idle';      // V12.3 Diagnose
+  let lastErrorKind = null;
+  let attemptStartedAt = 0;
+  const stepTimes = {};
 
   function emitStatus(state, extra = {}) {
     const prev = sm.state();
     if (!sm.transition(state)) return false;
-    if (prev !== state || extra.message || extra.attempt !== undefined) {
+    if (prev !== state || extra.message || extra.attempt !== undefined || extra.step) {
       try {
         onStatus(state, { code: roomCode, role, ...extra });
       } catch { /* Callback-Fehler dürfen die Session nicht killen */ }
@@ -478,6 +526,8 @@ export function createOnlineSession(options = {}) {
 
   function handleOpen() {
     reconnectAttempts = 0;
+    lastStep = 'connected';
+    stepTimes.connected = now() - attemptStartedAt;
     emitStatus('connected');
     startPing();
     settlePending(null, roomCode);
@@ -509,6 +559,7 @@ export function createOnlineSession(options = {}) {
   }
 
   function finalError(kind, message) {
+    lastErrorKind = kind;
     stopTimers();
     teardownTransport();
     emitStatus('error', { errorKind: kind, message });
@@ -521,7 +572,7 @@ export function createOnlineSession(options = {}) {
     if (intentionalClose || remoteBye) return;
     if (sm.state() === 'closed' || sm.state() === 'error' || sm.state() === 'idle') return;
 
-    if (kind === 'peer-unavailable' || kind === 'fatal' || kind === 'cdn') {
+    if (kind === 'peer-unavailable' || kind === 'fatal' || kind === 'cdn' || kind === 'ice') {
       finalError(kind, message);
       return;
     }
@@ -578,8 +629,16 @@ export function createOnlineSession(options = {}) {
         onCall: (call) => { if (alive() && onCall) onCall(call); },
         onData: (raw) => { if (alive()) handleData(raw); },
         onClose: () => { if (alive()) handleDrop('network', 'Verbindung zum Mitspieler verloren.'); },
+        onStep: (name) => {
+          if (!alive()) return;
+          lastStep = name;
+          stepTimes[name] = now() - attemptStartedAt;
+          emitStatus(sm.state() === 'idle' ? 'connecting' : sm.state(),
+            { step: name, message: undefined });
+        },
         onError: (err) => {
           if (!alive()) return;
+          lastErrorKind = (err && err.kind) || 'unknown';
           handleDrop((err && err.kind) || 'unknown',
             (err && err.message) || 'Verbindungsfehler.');
         }
@@ -602,6 +661,9 @@ export function createOnlineSession(options = {}) {
     rttMs = null;
     role = newRole;
     roomCode = code;
+    lastStep = 'start'; lastErrorKind = null;
+    attemptStartedAt = now();
+    for (const k of Object.keys(stepTimes)) delete stepTimes[k];
     // Aus 'closed'/'error'/'connected' heraus ist 'connecting' erlaubt;
     // aus 'waiting' ebenfalls. Nur zur Sicherheit über idle resetten, falls
     // die Maschine je in einem unerwarteten Zustand hängt.
@@ -745,6 +807,22 @@ export function createOnlineSession(options = {}) {
     },
 
     state: () => sm.state(),
+    // V12.3: kopierbare Diagnose für Leon (Schritt, Zeiten, Fehlerart).
+    diagnostics() {
+      return {
+        state: sm.state(), role, code: roomCode, step: lastStep,
+        errorKind: lastErrorKind, pingMs: rttMs,
+        elapsedMs: attemptStartedAt ? now() - attemptStartedAt : 0,
+        stepTimes: { ...stepTimes }
+      };
+    },
+    // Letzten Versuch (Host mit gleichem Code / Gast gleicher Raum) wiederholen.
+    retry() {
+      if (!role || !roomCode) return Promise.resolve(null);
+      const r = role, c = roomCode;
+      intentionalClose = false;
+      return beginSession(r, c);
+    },
     code: () => roomCode,
     isHost: () => role === 'host',
     // Gemessene Roundtrip-Zeit in ms (geglättet) oder null, solange kein

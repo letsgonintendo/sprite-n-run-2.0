@@ -29,7 +29,7 @@ import { initNative, hapticFor } from './native.js';
 import { COURSES } from './courses.js';
 import * as config from './config.js';
 import * as pixelart from './pixelart.js';
-import { createOnlineSession, inputToWire, wireToInput, normalizeRoomCode } from './online.js';
+import { createOnlineSession, inputToWire, wireToInput, normalizeRoomCode, preloadPeerJs } from './online.js';
 import { createMusicEngine } from './music.js';
 import * as profileLib from './profile.js';
 import * as lobbyLib from './lobby.js';
@@ -872,7 +872,7 @@ function showScreen(name, focusIndex = 0) {
   if (name === 'map') refreshMap();
   if (name === 'settings') refreshSettings();
   if (name === 'items') refreshItems();
-  if (name === 'online') refreshOnline();
+  if (name === 'online') { refreshOnline(); preloadPeerJs(); }
   if (name === 'lobby') refreshLobby();
   if (name === 'profile') refreshProfile();
   if (name === 'pause') refreshPause();
@@ -2034,6 +2034,35 @@ function setOnlineStatus(text) {
   onlineState.statusText = text;
   if (screen === 'online') refreshOnline();
 }
+// V12.3: Verbindungs-Schritte sichtbar machen statt endlos „Verbinde …“.
+const ONLINE_STEP_TEXT = {
+  start: 'Starte Verbindung …',
+  cdn: 'Schritt 1/4: Online-Bibliothek laden …',
+  broker: 'Schritt 2/4: Vermittlungs-Server kontaktieren …',
+  room: 'Schritt 3/4: Raum gefunden, Direktverbindung aufbauen …',
+  waiting: 'Raum offen – warte auf Mitspieler …',
+  connected: 'Verbunden! 🎉'
+};
+let onlineStepTimer = 0;
+let onlineStepSince = 0;
+let onlineStepBase = '';
+function setOnlineStep(step) {
+  const base = ONLINE_STEP_TEXT[step] ||
+    (String(step).startsWith('ice:') ? `Schritt 4/4: Direktverbindung (${String(step).slice(4)}) …` : null);
+  if (!base) return;
+  onlineStepBase = base;
+  onlineStepSince = Date.now();
+  setOnlineStatus(base);
+  clearInterval(onlineStepTimer);
+  if (step === 'waiting') return; // Warten auf Mitspieler ist kein Laden
+  onlineStepTimer = setInterval(() => {
+    const st = onlineState.session?.state();
+    if (st !== 'connecting') { clearInterval(onlineStepTimer); return; }
+    const secs = Math.floor((Date.now() - onlineStepSince) / 1000);
+    if (secs >= 2) setOnlineStatus(`${onlineStepBase} (${secs} s)`);
+  }, 1000);
+}
+function stopOnlineStep() { clearInterval(onlineStepTimer); }
 // Verlorene Inputs nach Reconnect/Stall erneut anfordern bzw. liefern:
 // Beide Seiten behalten ihre letzten Inputs (Fenster in stepOnline),
 // 'need' fragt ab Frame X, 'inputs' liefert [[frame, wire], …] gebündelt.
@@ -2061,6 +2090,7 @@ function ensureOnlineSession() {
     onCall: call => { voice.answerCall(call); },
     onStatus: (status, detail) => {
       if (status === 'connected') {
+        stopOnlineStep();
         onlineState.connected = true;
         unpublishLobby(); // Lobby voll: Eintrag entfernen
         maybeStartVoiceCall();
@@ -2094,13 +2124,15 @@ function ensureOnlineSession() {
         refreshOnline();
         publishLobby(); // temporäre Registrierung (V10.2)
       } else if (status === 'connecting') {
-        // Reconnect-Versuche / neuer Code stehen in detail.message.
-        setOnlineStatus(detail?.message || 'Verbinde …');
+        // V12.3: Schritt-Anzeige; Reconnect-Texte haben Vorrang.
+        if (detail?.step && !detail?.message) setOnlineStep(detail.step);
+        else setOnlineStatus(detail?.message || 'Verbinde …');
         if (onlineState.started && detail?.attempt) {
           showToast(detail.message, 3200);
         }
         if (screen === 'online') refreshOnline();
       } else if (status === 'closed') {
+        stopOnlineStep();
         const wasPlaying = onlineState.started;
         const wasConnected = onlineState.connected;
         onlineState.connected = false; onlineState.started = false;
@@ -2117,6 +2149,7 @@ function ensureOnlineSession() {
         }
         if (screen === 'online') refreshOnline();
       } else if (status === 'error') {
+        stopOnlineStep();
         const wasPlaying = onlineState.started;
         const wasConnected = onlineState.connected;
         onlineState.connected = false;
@@ -3146,9 +3179,10 @@ function ownLobby() {
 function ensureDirectory() {
   if (lobbyState.directory) return lobbyState.directory;
   try {
-    lobbyState.directory = lobbyLib.createLobbyDirectory({
-      peerFactory: id => new window.Peer(id)
-    });
+    // V12.3: Default-Factory nutzt den CDN-Loader. Vorher stand hier
+    // `new window.Peer(id)` – war PeerJS noch nicht geladen, blieb die
+    // Lobby-Liste für immer offline.
+    lobbyState.directory = lobbyLib.createLobbyDirectory({});
     lobbyState.directory.onList?.(list => {
       lobbyState.lobbies = list || [];
       if (screen === 'lobby') renderLobbyList();
@@ -3384,7 +3418,15 @@ function lobbyFocusEls() {
 }
 function refreshLobby() {
   buildLobbyFilters();
-  ensureDirectory();
+  const dir = ensureDirectory();
+  if (lobbyState.directoryMode === 'offline') {
+    // V12.3: ein Fehlversuch darf die Liste nicht für immer töten.
+    lobbyState.directoryMode = null;
+    dir?.start?.().then(mode => {
+      lobbyState.directoryMode = mode;
+      if (screen === 'lobby') refreshLobby();
+    }).catch(() => { lobbyState.directoryMode = 'offline'; });
+  }
   $('lobbyFriendsOnly').textContent =
     `⭐ Nur Freunde: ${lobbyState.friendsOnly ? 'An' : 'Aus'}`;
   $('lobbyStatus').textContent = lobbyState.directoryMode === 'offline'
@@ -3638,6 +3680,36 @@ $('onlineJoin').addEventListener('click', () => {
   }
 });
 $('onlineBack').addEventListener('click', goBack);
+// V12.3: Abbrechen / Erneut versuchen / Diagnose kopieren.
+$('onlineCancel')?.addEventListener('click', () => {
+  closeOnline();
+  setOnlineStatus('Abgebrochen. Raum erstellen oder Code eingeben.');
+  refreshOnline();
+  showToast('Online-Verbindung abgebrochen.', 2200);
+});
+$('onlineRetry')?.addEventListener('click', () => {
+  const session = onlineState.session;
+  if (!session?.diagnostics?.().code) {
+    showToast('Noch kein Versuch – erst Raum erstellen oder beitreten.', 2800);
+    return;
+  }
+  setOnlineStatus('Neuer Verbindungsversuch …');
+  session.retry().catch(() => {});
+});
+$('onlineDiagnose')?.addEventListener('click', async () => {
+  const d = onlineState.session?.diagnostics?.() || { state: 'keine Session' };
+  const text = 'Sprite n Run Online-Diagnose\n' +
+    `Status: ${d.state} · Rolle: ${d.role || '-'} · Code: ${d.code || '-'}\n` +
+    `Schritt: ${d.step || '-'} · Fehler: ${d.errorKind || '-'} · Ping: ${d.pingMs ?? '-'} ms\n` +
+    `Dauer: ${Math.round((d.elapsedMs || 0) / 100) / 10} s · Zeiten: ${JSON.stringify(d.stepTimes || {})}\n` +
+    `Meldung: ${onlineState.statusText}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('📋 Diagnose kopiert – einfach an Muse schicken.', 3600);
+  } catch {
+    showToast(text, 8000);
+  }
+});
 $('lobbyVisibility').addEventListener('click', () => {
   const order = ['public', 'private', 'code', 'friends'];
   lobbyState.visibility = order[(order.indexOf(lobbyState.visibility) + 1) % order.length];

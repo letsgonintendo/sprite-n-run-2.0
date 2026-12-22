@@ -1828,3 +1828,7 @@ body[data-transition="play-pose"] .menu-head{transform:translateY(-3px) scale(1.
 .touch-layer.face-to-face .pad-zone { top: 50%; height: 50%; }
 .touch-layer.face-to-face .face-pad-zone { top: 0; height: 100%; }
 body.face-to-face .rotate-hint { display: none !important; }
+
+/* V12.3: Online Abbrechen/Erneut/Diagnose */
+.online-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.online-actions .menu-item{flex:1 1 auto}
