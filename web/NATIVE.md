@@ -1,4 +1,4 @@
-# Star Battle als native App (iOS & Android)
+# Sprite n Run als native App (iOS & Android)
 
 Das Spiel ist mit [Capacitor](https://capacitorjs.com) als native App
 vorbereitet. Derselbe Code läuft im Browser, als PWA und als echte App.
@@ -6,7 +6,7 @@ vorbereitet. Derselbe Code läuft im Browser, als PWA und als echte App.
 ## Was schon eingerichtet ist
 
 - Capacitor-Projekte für **iOS** (`ios/`) und **Android** (`android/`)
-- App-Name „Star Battle“, App-ID `com.leon.starbattle`
+- App-Name „Sprite n Run“, App-ID `com.leon.starbattle`
   (vor Store-Veröffentlichung ggf. eigene Domain verwenden)
 - **Querformat** erzwungen, Statusleiste versteckt, Vollbild
 - **Haptik** bei Stomp, Ground Pound, Stern und Sieg

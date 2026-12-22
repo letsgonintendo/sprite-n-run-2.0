@@ -24,7 +24,7 @@
 // types / deco values / item icons fall back gracefully instead of crashing.
 // Also renders a low-resolution copy into the backdrop canvas, which CSS
 // blurs behind the dashed frame.
-import { VIEW_W, VIEW_H, MINIMAP_H, TILE, PLAYER_NAMES, COLLECTIBLE_LABELS } from './config.js';
+import { VIEW_W, VIEW_H, MINIMAP_H, TILE, PLAYER_NAMES, COLLECTIBLE_LABELS, CHARACTERS as CHAR_DEFS } from './config.js';
 import { PALETTES, CHARACTERS, FLAME, TILES, ENEMIES, ITEM_ICONS } from './pixelart.js';
 import { center, terrainHeightAt, wrappedDx, rouletteItemAt } from './game.js';
 
@@ -597,6 +597,13 @@ function stripsFor(theme, deco, mood) {
 
 export function createRenderer(canvas, backdropCanvas = null) {
   const ctx = canvas.getContext('2d');
+  // V8: dynamic viewport — canvas fills the phone screen, wider aspect
+  // shows more world instead of letterbox bars. VW/VH are the internal
+  // resolution (height normalised to 720 in landscape).
+  let VW = VIEW_W, VH = VIEW_H;
+  let backdropEnabled = false; // only in the layout editor (reduced blur)
+  const charName = id => (CHAR_DEFS.find(c => c.id === id) || {}).name || id;
+  const charLabel = id => (CHAR_DEFS.find(c => c.id === id) || {}).label || 'Sprite';
   const sprites = buildSprites();
   let backdropTick = 0;
   // Light sources collected while drawing a viewport (pooled, reused).
@@ -2463,18 +2470,18 @@ export function createRenderer(canvas, backdropCanvas = null) {
 
   function drawMinimap(c, match, theme) {
     const t = match.elapsed || 0;
-    const y = VIEW_H - MINIMAP_H;
-    const panel = c.createLinearGradient(0, y, 0, VIEW_H);
+    const y = VH - MINIMAP_H;
+    const panel = c.createLinearGradient(0, y, 0, VH);
     panel.addColorStop(0, 'rgba(16,24,44,.86)');
     panel.addColorStop(1, 'rgba(8,12,26,.92)');
     c.fillStyle = panel;
-    c.fillRect(0, y, VIEW_W, MINIMAP_H);
+    c.fillRect(0, y, VW, MINIMAP_H);
     c.strokeStyle = 'rgba(255,255,255,.35)';
     c.setLineDash([7, 6]);
     c.lineWidth = 2;
-    c.beginPath(); c.moveTo(0, y + 1); c.lineTo(VIEW_W, y + 1); c.stroke();
+    c.beginPath(); c.moveTo(0, y + 1); c.lineTo(VW, y + 1); c.stroke();
     c.setLineDash([]);
-    const mapX = 150, mapW = VIEW_W - 300;
+    const mapX = 150, mapW = VW - 300;
     const toX = wx => mapX + (wx / match.course.width) * mapW;
     // Height mapping: the full vertical course (upper area down to
     // y = -760, ground view bottom y = 720) fits the minimap strip, so
@@ -2534,7 +2541,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.font = '800 20px system-ui, sans-serif';
       c.textAlign = 'center';
       c.fillStyle = '#7dd7ff';
-      c.fillText(`${Math.ceil(match.star ? match.star.respawnTimer : 0)}s`, VIEW_W / 2, y + 30);
+      c.fillText(`${Math.ceil(match.star ? match.star.respawnTimer : 0)}s`, VW / 2, y + 30);
     }
     match.players.forEach((p, i) => {
       const x = toX(center(p).x);
@@ -2551,7 +2558,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.fillStyle = '#bdeaff';
         c.fillText(`${Math.ceil(-center(p).y / TILE)}▲`, x, py - 13);
       }
-      const slotX = i === 0 ? 18 : VIEW_W - 18 - 52;
+      const slotX = i === 0 ? 18 : VW - 18 - 52;
       if (p.storedItem) drawGlow(c, slotX + 26, y + 36, 38, '#ffd83d', 0.4 + Math.sin(t * 4) * 0.12);
       c.fillStyle = 'rgba(255,255,255,.08)';
       c.beginPath(); c.roundRect(slotX, y + 10, 52, 52, 9); c.fill();
@@ -2564,10 +2571,10 @@ export function createRenderer(canvas, backdropCanvas = null) {
       c.fillStyle = '#fff';
       c.font = '700 15px system-ui, sans-serif';
       c.textAlign = i === 0 ? 'left' : 'right';
-      c.fillText(`${COLLECTIBLE_LABELS[i]}: ${p.score}/${match.options.starsToWin}`, i === 0 ? 80 : VIEW_W - 80, y + 34);
+      c.fillText(`${charLabel(p.character)}: ${p.score}/${match.options.starsToWin}`, i === 0 ? 80 : VW - 80, y + 34);
       c.fillStyle = 'rgba(255,255,255,.75)';
       c.font = '600 13px system-ui, sans-serif';
-      c.fillText(PLAYER_NAMES[i], i === 0 ? 80 : VIEW_W - 80, y + 54);
+      c.fillText(charName(p.character), i === 0 ? 80 : VW - 80, y + 54);
     });
   }
 
@@ -2579,7 +2586,7 @@ export function createRenderer(canvas, backdropCanvas = null) {
       const frac = match.countdown - Math.floor(match.countdown);
       const pop = match.countdown > 3 ? 1 : 1 + frac * 0.24;
       c.save();
-      c.translate(VIEW_W / 2, 320);
+      c.translate(VW / 2, 320);
       c.scale(pop, pop);
       c.font = '900 110px system-ui, sans-serif';
       c.lineWidth = 10; c.strokeStyle = 'rgba(0,0,0,.5)';
@@ -2592,10 +2599,10 @@ export function createRenderer(canvas, backdropCanvas = null) {
       const winner = match.state === 'matchEnd' ? match.matchWinner : match.roundWinner;
       if (winner) {
         c.fillStyle = 'rgba(8,12,22,.45)';
-        c.fillRect(0, 0, VIEW_W, VIEW_H);
+        c.fillRect(0, 0, VW, VH);
         // Rotating celebration rays + confetti.
         c.save();
-        c.translate(VIEW_W / 2, 250);
+        c.translate(VW / 2, 250);
         c.rotate(t * 0.35);
         c.fillStyle = 'rgba(255,232,150,.16)';
         for (let i = 0; i < 12; i++) {
@@ -2605,23 +2612,23 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.restore();
         const confCols = ['#ff6b9d', '#ffd83d', '#45d2ff', '#51cf66', '#9775fa', '#ffa53e'];
         for (let i = 0; i < 70; i++) {
-          const cx = hash01(i, 601) * VIEW_W + Math.sin(t * 2 + i) * 16;
-          const cy = mod(hash01(i, 602) * VIEW_H + t * (46 + hash01(i, 603) * 60), VIEW_H);
+          const cx = hash01(i, 601) * VW + Math.sin(t * 2 + i) * 16;
+          const cy = mod(hash01(i, 602) * VH + t * (46 + hash01(i, 603) * 60), VH);
           c.save();
           c.translate(cx, cy); c.rotate(t * 3 + i * 1.7);
           c.fillStyle = confCols[i % confCols.length];
           c.fillRect(-5, -2.6, 10, 5.2);
           c.restore();
         }
-        drawFlame(c, match, VIEW_W / 2, 250, 110);
+        drawFlame(c, match, VW / 2, 250, 110);
         c.font = '900 64px system-ui, sans-serif';
         c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.55)';
         const text = match.state === 'matchEnd'
-          ? `${PLAYER_NAMES[winner.index]} gewinnt das Match!`
-          : `${PLAYER_NAMES[winner.index]} gewinnt die Runde!`;
-        c.strokeText(text, VIEW_W / 2, 420);
+          ? `${charName(winner.character)} gewinnt das Match!`
+          : `${charName(winner.character)} gewinnt die Runde!`;
+        c.strokeText(text, VW / 2, 420);
         c.fillStyle = '#fff';
-        c.fillText(text, VIEW_W / 2, 420);
+        c.fillText(text, VW / 2, 420);
       }
     }
   }
@@ -2630,28 +2637,42 @@ export function createRenderer(canvas, backdropCanvas = null) {
     const theme = themeOf(match);
     const mood = moodOf(theme);
     const strips = stripsFor(theme, theme.deco, mood);
-    c.clearRect(0, 0, VIEW_W, VIEW_H);
+    c.clearRect(0, 0, VW, VH);
     if (match.options && match.options.mode === 'local') {
-      drawViewport(c, match, theme, mood, strips, 0, 0, 0, VIEW_W / 2, VIEW_H, 0.72);
-      drawViewport(c, match, theme, mood, strips, 1, VIEW_W / 2, 0, VIEW_W / 2, VIEW_H, 0.72);
+      const sc = (VH / 720) * 0.72;
+      drawViewport(c, match, theme, mood, strips, 0, 0, 0, VW / 2, VH, sc);
+      drawViewport(c, match, theme, mood, strips, 1, VW / 2, 0, VW / 2, VH, sc);
       c.fillStyle = 'rgba(255,255,255,.85)';
-      c.fillRect(VIEW_W / 2 - 2, 0, 4, VIEW_H);
+      c.fillRect(VW / 2 - 2, 0, 4, VH);
     } else {
-      drawViewport(c, match, theme, mood, strips, 0, 0, 0, VIEW_W, VIEW_H, 1);
+      drawViewport(c, match, theme, mood, strips, 0, 0, 0, VW, VH, VH / 720);
     }
     drawMinimap(c, match, theme);
     drawOverlays(c, match);
   }
 
   return {
+    setViewport(w, h) {
+      VW = Math.max(320, Math.round(w)); VH = Math.max(320, Math.round(h));
+      canvas.width = VW; canvas.height = VH;
+      vignette.width = VW; vignette.height = VH;
+      const g = vignette.getContext('2d');
+      const grad = g.createRadialGradient(VW / 2, VH / 2, VH * 0.42, VW / 2, VH / 2, VH * 0.95);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(5,8,20,.42)');
+      g.fillStyle = grad; g.fillRect(0, 0, VW, VH);
+      lightMask.width = VW; lightMask.height = VH;
+    },
+    viewport() { return { w: VW, h: VH }; },
+    setBackdropEnabled(on) { backdropEnabled = !!on; },
     draw(match) {
       if (!match || !match.course || !match.players || !match.players.length) return;
       drawScene(ctx, match);
-      // Blurred backdrop: same scene at quarter resolution, CSS blurs it.
-      if (backdropCanvas && (backdropTick++ % 3 === 0)) {
+      // V8: blurred backdrop ONLY while designing the control layout.
+      if (backdropEnabled && backdropCanvas && (backdropTick++ % 3 === 0)) {
         const b = backdropCanvas.getContext('2d');
         b.save();
-        b.scale(backdropCanvas.width / VIEW_W, backdropCanvas.height / VIEW_H);
+        b.scale(backdropCanvas.width / VW, backdropCanvas.height / VH);
         drawScene(b, match);
         b.restore();
       }

@@ -1,6 +1,6 @@
 {
   "appId": "com.leon.starbattle",
-  "appName": "Star Battle",
+  "appName": "Sprite n Run",
   "webDir": "www",
   "backgroundColor": "#79c7ff",
   "server": { "androidScheme": "https" },

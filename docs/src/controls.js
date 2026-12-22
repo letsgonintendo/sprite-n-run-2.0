@@ -26,7 +26,62 @@ export const PAD_BUTTON_NAMES = {
   10: 'Stick L', 11: 'Stick R', 12: 'Kreuz ↑', 13: 'Kreuz ↓', 14: 'Kreuz ←', 15: 'Kreuz →'
 };
 
-const SETTINGS_KEY = 'star-battle-v4-settings';
+export const KEY_ACTIONS = [
+  { id: 'left', name: 'Links' }, { id: 'right', name: 'Rechts' },
+  { id: 'sneak', name: 'Ducken' }, ...ACTIONS
+];
+export const DEFAULT_KEY_MAP = {
+  KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyS: 'sneak',
+  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause'
+};
+export const KEY_NAMES = {
+  KeyA: 'A', KeyB: 'B', KeyC: 'C', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyG: 'G',
+  KeyH: 'H', KeyI: 'I', KeyJ: 'J', KeyK: 'K', KeyL: 'L', KeyM: 'M', KeyN: 'N',
+  KeyO: 'O', KeyP: 'P', KeyQ: 'Q', KeyR: 'R', KeyS: 'S', KeyT: 'T', KeyU: 'U',
+  KeyV: 'V', KeyW: 'W', KeyX: 'X', KeyY: 'Y', KeyZ: 'Z',
+  ShiftLeft: 'Shift links', ShiftRight: 'Shift rechts', Space: 'Leertaste',
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  Comma: 'Komma', Period: 'Punkt', Enter: 'Enter'
+};
+// V8 mapping rules: an action may sit on several inputs of one device
+// only if its "Mehrfachbelegung" checkbox is on. Defaults that ship with
+// duplicates (ITEM+X, R+X, B+L, ZL+ZR) start with the box ticked.
+export const DEFAULT_ALLOW_MULTI = {
+  touch: { item: true },
+  pad: { item: true, run: true, push: true },
+  key: {}
+};
+export const ESSENTIAL_ACTIONS = ['jump', 'left', 'right'];
+// Pure bind logic (tested headlessly). map: input -> action|null.
+// Returns {ok, map, conflictInput?}; never mutates the input map.
+export function assignBind(map, input, action, allowMulti) {
+  const next = { ...map };
+  const existing = Object.keys(next).filter(k => k !== String(input) && next[k] === action);
+  if (existing.length && !allowMulti) {
+    return { ok: false, map: next, conflictInput: existing[0] };
+  }
+  next[input] = action;
+  return { ok: true, map: next };
+}
+export function deleteBind(map, action) {
+  const next = { ...map };
+  for (const k of Object.keys(next)) if (next[k] === action) next[k] = null;
+  return next;
+}
+export function duplicateActions(map, allowMulti = {}) {
+  const counts = {};
+  for (const action of Object.values(map)) {
+    if (action) counts[action] = (counts[action] || 0) + 1;
+  }
+  return new Set(Object.keys(counts).filter(a => counts[a] > 1 && !allowMulti[a]));
+}
+export function unboundEssentials(maps) {
+  return ESSENTIAL_ACTIONS.filter(action =>
+    !maps.some(map => Object.values(map).includes(action)));
+}
+
+const SETTINGS_KEY = 'sprite-n-run-v8-settings';
+const SETTINGS_KEY_OLD = 'star-battle-v4-settings';
 // Layout positions are % of the stage; size is a multiplier.
 export const LAYOUT_PRESETS = {
   standard: {
@@ -82,21 +137,33 @@ export function loadSettings() {
     layout: clone(LAYOUT_PRESETS.standard),
     touchMap: { ...DEFAULT_TOUCH_MAP },
     padMap: { ...DEFAULT_PAD_MAP },
-    touchVisibility: 'auto' // 'auto' | 'on' | 'off' (V7 controller auto-hide)
+    keyMap: { ...DEFAULT_KEY_MAP },
+    allowMulti: clone(DEFAULT_ALLOW_MULTI),
+    touchVisibility: 'auto' // 'auto' | 'on' | 'off' (controller auto-hide)
   };
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(SETTINGS_KEY_OLD);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     // Migration: settings saved before V7 lack PUSH layout/mapping, the
     // ZL/ZR push mapping and touchVisibility — the spreads below fill any
     // missing key from the defaults while keeping the user's own values.
     // Unknown/removed action ids from older versions are dropped.
-    const known = new Set(ACTIONS.map(a => a.id));
+    const known = new Set(KEY_ACTIONS.map(a => a.id));
     const cleanMap = (saved, defaults) => {
       const out = { ...defaults };
       for (const [btn, action] of Object.entries(saved || {})) {
-        if (known.has(action)) out[btn] = action;
+        if (action === null) out[btn] = null; // deleted bind stays deleted
+        else if (known.has(action)) out[btn] = action;
+      }
+      return out;
+    };
+    const cleanAllow = saved => {
+      const out = clone(DEFAULT_ALLOW_MULTI);
+      for (const kind of ['touch', 'pad', 'key']) {
+        for (const [action, v] of Object.entries(saved?.[kind] || {})) {
+          if (known.has(action)) out[kind][action] = !!v;
+        }
       }
       return out;
     };
@@ -104,6 +171,8 @@ export function loadSettings() {
       layout: { ...fallback.layout, ...parsed.layout, pad: { ...fallback.layout.pad, ...(parsed.layout?.pad || {}) }, buttons: { ...fallback.layout.buttons, ...(parsed.layout?.buttons || {}) } },
       touchMap: cleanMap(parsed.touchMap, fallback.touchMap),
       padMap: cleanMap(parsed.padMap, fallback.padMap),
+      keyMap: cleanMap(parsed.keyMap, fallback.keyMap),
+      allowMulti: cleanAllow(parsed.allowMulti),
       touchVisibility: ['auto', 'on', 'off'].includes(parsed.touchVisibility)
         ? parsed.touchVisibility : 'auto'
     };
@@ -154,7 +223,7 @@ export function createControls({ stage, layer, onPause }) {
   const pointers = new Map(); // pointerId -> {kind:'pad'|'button'|'p2', id, originX, originY}
 
   function actionName(id) {
-    return (ACTIONS.find(a => a.id === id) || {}).name || id;
+    return (KEY_ACTIONS.find(a => a.id === id) || {}).name || (id ? id : '—');
   }
   function applyLayout() {
     const { layout } = settings;
@@ -404,8 +473,10 @@ export function createControls({ stage, layer, onPause }) {
         </div>
         <div class="editor-row" id="edPresets"></div>
         <h3>Belegung (Mapping)</h3>
-        <p class="editor-hint">Aktion antippen, dann den gewünschten Touch-Button oder
-        Controller-Button drücken. Doppelte Belegungen werden markiert.</p>
+        <p class="editor-hint">Aktion antippen, dann Touch-Button, Controller-Button oder
+        Taste drücken. Eine Aktion darf nur auf mehreren Inputs liegen, wenn ihr
+        <strong>Mehrfach</strong>-Kästchen aktiv ist – sonst wird die Doppelbelegung
+        verhindert. Das rote <strong>✕</strong> löscht eine Belegung (Anzeige „—“).</p>
         <div id="edMapping"></div>
         <div class="editor-row">
           <button type="button" id="edResetLayout">Layout zurücksetzen</button>
@@ -430,7 +501,7 @@ export function createControls({ stage, layer, onPause }) {
       el.addEventListener('pointerdown', e => {
         e.preventDefault();
         if (capture?.kind === 'touch' && id !== 'pad') {
-          assignTouch(capture.action, id);
+          assign('touch', capture.action, id);
           capture = null;
           renderMapping();
           return;
@@ -511,25 +582,45 @@ export function createControls({ stage, layer, onPause }) {
       presetsEl.appendChild(b);
     }
 
-    function conflicts(map) {
-      const seen = new Map();
-      const bad = new Set();
-      for (const [btn, action] of Object.entries(map)) {
-        if (action === 'pause') continue;
-        if (seen.has(action) && btn !== 'ITEM' && btn !== 'PUSH' && seen.get(action) !== 'ITEM' && seen.get(action) !== 'PUSH') { bad.add(action); }
-        seen.set(action, btn);
+    const MAPS = {
+      touch: () => settings.touchMap,
+      pad: () => settings.padMap,
+      key: () => settings.keyMap
+    };
+    const KIND_LABEL = { touch: 'Touch', pad: 'Controller', key: 'Tastatur' };
+    function inputLabel(kind, input) {
+      if (kind === 'touch') return input;
+      if (kind === 'pad') return PAD_BUTTON_NAMES[input] || 'Button ' + input;
+      return KEY_NAMES[input] || input;
+    }
+    function bindsFor(kind, action) {
+      return Object.entries(MAPS[kind]())
+        .filter(([, a]) => a === action).map(([i]) => i);
+    }
+    function essentialWarning() {
+      const missing = unboundEssentials([settings.touchMap, settings.padMap, settings.keyMap]);
+      return missing.length
+        ? ` ⚠ Achtung: ${missing.map(a => actionName(a)).join(', ')} ist nirgends belegt!`
+        : '';
+    }
+    function assign(kind, action, input) {
+      const allow = !!settings.allowMulti[kind][action];
+      const result = assignBind(MAPS[kind](), input, action, allow);
+      if (!result.ok) {
+        status.textContent =
+          `Doppelbelegung verhindert: „${actionName(action)}“ liegt schon auf ` +
+          `${KIND_LABEL[kind]} ${inputLabel(kind, result.conflictInput)}. ` +
+          `Aktiviere das Mehrfach-Kästchen, wenn du das erlauben willst. Alte Belegung bleibt.`;
+        return false;
       }
-      return bad;
-    }
-    function assignTouch(action, buttonId) {
-      settings.touchMap[buttonId] = action;
+      if (kind === 'touch') settings.touchMap = result.map;
+      if (kind === 'pad') settings.padMap = result.map;
+      if (kind === 'key') settings.keyMap = result.map;
       save(); applyLayout();
-      status.textContent = `Touch-Button ${buttonId} = ${actionName(action)} (gespeichert).`;
-    }
-    function assignPad(action, buttonIndex) {
-      settings.padMap[buttonIndex] = action;
-      save();
-      status.textContent = `Controller ${PAD_BUTTON_NAMES[buttonIndex] || 'Button ' + buttonIndex} = ${actionName(action)} (gespeichert).`;
+      status.textContent =
+        `${KIND_LABEL[kind]} ${inputLabel(kind, input)} = ${actionName(action)} (gespeichert).` +
+        essentialWarning();
+      return true;
     }
     function pollCapture() {
       if (!capture || capture.kind !== 'pad') return;
@@ -537,7 +628,7 @@ export function createControls({ stage, layer, onPause }) {
       for (const pad of pads) {
         const idx = pad.buttons.findIndex(b => b.pressed);
         if (idx >= 0) {
-          assignPad(capture.action, idx);
+          assign('pad', capture.action, idx);
           capture = null;
           renderMapping();
           return;
@@ -545,28 +636,96 @@ export function createControls({ stage, layer, onPause }) {
       }
       captureRaf = requestAnimationFrame(pollCapture);
     }
+    function onCaptureKey(e) {
+      if (!capture || capture.kind !== 'key') return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.removeEventListener('keydown', onCaptureKey, true);
+      if (e.code !== 'Escape') assign('key', capture.action, e.code);
+      else status.textContent = 'Tasten-Belegung abgebrochen.';
+      capture = null;
+      renderMapping();
+    }
     function renderMapping() {
       const wrap = panel.querySelector('#edMapping');
-      const touchBad = conflicts(settings.touchMap);
       wrap.innerHTML = '';
-      for (const action of ACTIONS) {
-        const touchBtns = TOUCH_BUTTONS.filter(b => settings.touchMap[b] === action.id);
-        const padBtns = Object.entries(settings.padMap).filter(([, a]) => a === action.id).map(([i]) => PAD_BUTTON_NAMES[i] || 'Button ' + i);
+      for (const action of KEY_ACTIONS) {
+        const movement = ['left', 'right', 'sneak'].includes(action.id);
         const row = document.createElement('div');
-        row.className = 'mapping-row' + (touchBad.has(action.id) ? ' conflict' : '');
-        row.innerHTML = `
-          <span class="mapping-action">${action.name}${touchBad.has(action.id) ? ' ⚠ doppelt' : ''}</span>
-          <button type="button" data-kind="touch">Touch: ${touchBtns.join(', ') || '—'}</button>
-          <button type="button" data-kind="pad">Controller: ${padBtns.join(', ') || '—'}</button>`;
-        row.querySelectorAll('button').forEach(btn => {
+        row.className = 'mapping-row';
+        const name = document.createElement('span');
+        name.className = 'mapping-action';
+        name.textContent = action.name;
+        row.appendChild(name);
+        for (const kind of ['touch', 'pad', 'key']) {
+          const cell = document.createElement('span');
+          cell.className = 'mapping-cell';
+          if (movement && kind !== 'key') {
+            const fixed = document.createElement('span');
+            fixed.className = 'mapping-fixed';
+            fixed.textContent = kind === 'touch' ? 'Touch: Pad' : 'Controller: Kreuz/Stick';
+            cell.appendChild(fixed);
+            row.appendChild(cell);
+            continue;
+          }
+          const binds = bindsFor(kind, action.id);
+          const dup = binds.length > 1;
+          const allowed = !!settings.allowMulti[kind][action.id];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = `${KIND_LABEL[kind]}: ${binds.map(i => inputLabel(kind, i)).join(', ') || '—'}` +
+            (dup ? (allowed ? ' ⧉ mehrfach' : ' ⚠ doppelt') : '');
+          if (dup && !allowed) row.classList.add('conflict');
           btn.addEventListener('click', () => {
-            capture = { action: action.id, kind: btn.dataset.kind };
-            status.textContent = btn.dataset.kind === 'touch'
+            capture = { action: action.id, kind };
+            status.textContent = kind === 'touch'
               ? `Tippe jetzt oben den Touch-Button für „${action.name}“ an …`
-              : `Drücke jetzt den Controller-Button für „${action.name}“ … (Controller muss verbunden sein)`;
-            if (capture.kind === 'pad') { cancelAnimationFrame(captureRaf); pollCapture(); }
+              : kind === 'pad'
+                ? `Drücke jetzt den Controller-Button für „${action.name}“ … (Controller muss verbunden sein)`
+                : `Drücke jetzt die Taste für „${action.name}“ … (Esc bricht ab)`;
+            if (kind === 'pad') { cancelAnimationFrame(captureRaf); pollCapture(); }
+            if (kind === 'key') window.addEventListener('keydown', onCaptureKey, true);
           });
-        });
+          const label = document.createElement('label');
+          label.className = 'multi-check';
+          label.title = 'Mehrfachbelegung erlauben';
+          const check = document.createElement('input');
+          check.type = 'checkbox';
+          check.checked = allowed;
+          check.setAttribute('aria-label', `Mehrfachbelegung für ${action.name} (${KIND_LABEL[kind]}) erlauben`);
+          check.addEventListener('change', () => {
+            settings.allowMulti[kind][action.id] = check.checked;
+            save();
+            status.textContent = check.checked
+              ? `Mehrfachbelegung für „${action.name}“ (${KIND_LABEL[kind]}) erlaubt.`
+              : `Mehrfachbelegung für „${action.name}“ (${KIND_LABEL[kind]}) gesperrt.` +
+                (binds.length > 1 ? ' Bestehende Doppelbelegung ist markiert – lösche sie mit ✕ oder aktiviere das Kästchen.' : '');
+            renderMapping();
+          });
+          label.appendChild(check);
+          label.appendChild(document.createTextNode('Mehrfach'));
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'bind-delete';
+          del.textContent = '✕';
+          del.title = `Belegung löschen (${KIND_LABEL[kind]})`;
+          del.setAttribute('aria-label', `Belegung für ${action.name} (${KIND_LABEL[kind]}) löschen`);
+          del.disabled = !binds.length;
+          del.addEventListener('click', () => {
+            const next = deleteBind(MAPS[kind](), action.id);
+            if (kind === 'touch') settings.touchMap = next;
+            if (kind === 'pad') settings.padMap = next;
+            if (kind === 'key') settings.keyMap = next;
+            save(); applyLayout(); renderMapping();
+            status.textContent =
+              `Belegung gelöscht: „${action.name}“ (${KIND_LABEL[kind]}) ist jetzt unbelegt (—).` +
+              essentialWarning();
+          });
+          cell.appendChild(btn);
+          cell.appendChild(label);
+          cell.appendChild(del);
+          row.appendChild(cell);
+        }
         wrap.appendChild(row);
       }
     }
@@ -579,8 +738,10 @@ export function createControls({ stage, layer, onPause }) {
     panel.querySelector('#edResetMapping').addEventListener('click', () => {
       settings.touchMap = { ...DEFAULT_TOUCH_MAP };
       settings.padMap = { ...DEFAULT_PAD_MAP };
+      settings.keyMap = { ...DEFAULT_KEY_MAP };
+      settings.allowMulti = clone(DEFAULT_ALLOW_MULTI);
       save(); applyLayout(); renderMapping();
-      status.textContent = 'Belegung auf Standard zurückgesetzt (Nintendo-Layout).';
+      status.textContent = 'Belegung und Mehrfach-Kästchen auf Standard zurückgesetzt (Nintendo-Layout).';
     });
     panel.querySelector('.editor-close').addEventListener('click', () => {
       editorIsOpen = false;
@@ -616,7 +777,7 @@ export async function toggleFullscreen(el) {
       return {
         ok: false,
         message: 'Echtes Vollbild geht in Safari auf dem iPhone leider nicht. ' +
-          'Tipp: Teilen → „Zum Home-Bildschirm“ – dann startet Star Battle wie eine App ohne Browserleisten.'
+          'Tipp: Teilen → „Zum Home-Bildschirm“ – dann startet Sprite n Run wie eine App ohne Browserleisten.'
       };
     }
     await request.call(el);

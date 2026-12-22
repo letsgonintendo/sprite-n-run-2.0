@@ -61,8 +61,14 @@ Object.defineProperty(globalThis, 'performance', { value: { now: () => 0 }, conf
 
 await import('../src/main.js');
 console.log('boot ok');
-byId.startCpu.click();
+// V8 flow: Versus Lokal -> Gegen CPU -> Map -> Charakter -> Start Game?
+byId.versusLocal.click();
+byId.flowCpu.click();
+byId.mapGrid.children[1].click(); // first real map (after Zufall)
+byId.charCards.children[0].click(); // Sprite Bro Eins, CPU auto-picks
+byId.startBar.click();
 console.log('match started, playing =', document.body.classList.contains('playing'));
+if (!document.body.classList.contains('playing')) throw new Error('match did not start');
 let now = 0;
 for (let i = 0; i < 360; i++) {
   const cb = rafCallback; rafCallback = null;
@@ -72,5 +78,5 @@ for (let i = 0; i < 360; i++) {
 console.log('360 frames rendered ok');
 console.log('HUD score1 =', byId.score1.textContent, '| score2 =', byId.score2.textContent);
 if (!byId.score1.textContent.startsWith('Sprite:')) throw new Error('HUD label P1 wrong');
-if (!byId.score2.textContent.startsWith('Spuraito:')) throw new Error('HUD label P2 wrong');
+if (!/^[A-Za-zÄÖÜäöü]+: 0\/5$/.test(byId.score2.textContent)) throw new Error('HUD label P2 wrong: ' + byId.score2.textContent);
 console.log('DOM SMOKE OK');

@@ -84,7 +84,7 @@ const vine = (tx, topTy, bottomTy) => ({
   cx: tx, cy: topTy, cw: 1, ch: bottomTy - topTy
 });
 
-export const COURSES = [
+const BASE_COURSES = [
   {
     id: 'grassland', name: 'Grasland', width: px(80), ice: false, heightTiles: 27,
     theme: { skyTop: '#65bfff', skyBottom: '#dff6ff', ground: '#9b5a2e', groundDark: '#b8733b', top: '#42b84f', topLight: '#65d86c', hill: '#69bd62', hillDark: '#4da653', accent: '#ff6b9d', deco: 'flowers', sun: '#fff3b0', dark: false },
@@ -516,6 +516,200 @@ export const COURSES = [
     spawns: [px(1) + 4, px(69) + 4]
   }
 ];
+
+// --- V8 eastern extension -------------------------------------------------
+// One spec per course: themed pit hazard, optional horizontal mirror,
+// which upper-tier entry (vine / rope-arrow) sits at the west end (the
+// other one goes to the east end), theme enemies for the new segment and
+// how many V7 coins to keep so the total stays within 8-15 (the dropped
+// tail is always whole coin formations; see header).
+const EXTENSION_SPECS = {
+  grassland:  { hazard: 'pit',   mirror: false, vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'plant',      coinKeep: 12 },
+  underground:{ hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'ghost', extra: 'walker',     coinKeep: 12 },
+  ice:        { hazard: 'pit',   mirror: true,  vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'walker',     coinKeep: 12 },
+  pipes:      { hazard: 'none',  mirror: false, vineFirst: false, ground: ['walker', 'turtle'], air: 'flyer', extra: 'plant',      coinKeep: 11 },
+  castle:     { hazard: 'lava',  mirror: true,  vineFirst: true,  ground: ['walker', 'spiky'],  air: 'ghost', extra: 'lavaBubble', coinKeep: 12 },
+  ghosthouse: { hazard: 'pit',   mirror: false, vineFirst: false, ground: ['walker', 'spiky'],  air: 'ghost', extra: 'walker',     coinKeep: 12 },
+  fortress:   { hazard: 'lava',  mirror: false, vineFirst: false, ground: ['spiky', 'turtle'],  air: 'ghost', extra: 'lavaBubble', coinKeep: 12 },
+  sky:        { hazard: 'pit',   mirror: true,  vineFirst: true,  ground: ['walker', 'spiky'],  air: 'flyer', extra: 'flyer',      coinKeep: 12 },
+  desert:     { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'flyer', extra: 'turtle',     coinKeep: 10 },
+  jungle:     { hazard: 'pit',   mirror: false, vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'plant',      coinKeep: 12 },
+  beach:      { hazard: 'water', mirror: true,  vineFirst: false, ground: ['turtle', 'walker'], air: 'flyer', extra: 'turtle',     coinKeep: 12 },
+  volcano:    { hazard: 'lava',  mirror: true,  vineFirst: true,  ground: ['walker', 'spiky'],  air: 'flyer', extra: 'lavaBubble', coinKeep: 12 },
+  mushrooms:  { hazard: 'pit',   mirror: false, vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'walker',     coinKeep: 12 },
+  night:      { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'ghost', extra: 'walker',     coinKeep: 12 },
+  cave:       { hazard: 'pit',   mirror: false, vineFirst: false, ground: ['spiky', 'walker'],  air: 'ghost', extra: 'plant',      coinKeep: 12 }
+};
+
+// Terrain surface row at a tile position (fractional on slopes), or
+// Infinity inside a pit. Local copy so courses.js stays self-contained.
+function terrainRowAt(terrain, tileX) {
+  for (const s of terrain) {
+    const x1 = s.x1 / TILE, x2 = s.x2 / TILE;
+    if (tileX >= x1 && tileX < x2) {
+      if (s.pit) return Infinity;
+      return (s.y1 + (s.y2 - s.y1) * ((tileX - x1) / (x2 - x1))) / TILE;
+    }
+  }
+  return Infinity;
+}
+
+// Mirror an extension bundle horizontally inside [X, X+E). Plant enemies
+// keep the left cell of their Portal-Sockel so they stay centered on it.
+function mirrorExtension(ext, X, E) {
+  const flipSpan = (cx, cw) => X + E - (cx - X) - cw;
+  const byPos = (a, b) => a.x - b.x || a.y - b.y;
+  return {
+    terrain: ext.terrain.map(s => ({
+      ...s,
+      x1: px(X + E - (s.x2 / TILE - X)), x2: px(X + E - (s.x1 / TILE - X)),
+      ...(s.pit ? {} : { y1: s.y2, y2: s.y1 })
+    })).sort((a, b) => a.x1 - b.x1),
+    platforms: ext.platforms.map(p => ({ ...p, cx: flipSpan(p.cx, p.cw), x: px(flipSpan(p.cx, p.cw)) })).sort(byPos),
+    solids: ext.solids.map(s => ({ ...s, cx: flipSpan(s.cx, s.cw), x: px(flipSpan(s.cx, s.cw)) })).sort(byPos),
+    coins: ext.coins.map(c => ({ ...c, cx: flipSpan(c.cx, 1), x: px(flipSpan(c.cx, 1)) + TILE / 2 })),
+    enemies: ext.enemies.map(e => {
+      const cx = e.type === 'plant' ? flipSpan(e.cx, 2) : flipSpan(e.cx, 1);
+      return { ...e, cx, x: px(cx) + 3 };
+    }),
+    starSpawns: ext.starSpawns.map(s => ({ ...s, cx: flipSpan(s.cx, 1), x: px(flipSpan(s.cx, 1)) + TILE / 2 })),
+    climbables: ext.climbables.map(c => ({ ...c, cx: flipSpan(c.cx, c.cw), x: px(flipSpan(c.cx, c.cw)) })).sort(byPos)
+  };
+}
+
+// Safe player-spawn tile nearest the opposite side of the loop from
+// player 1: solid, near-flat terrain, no solid/platform overlapping a
+// big-form player box (44x72), no enemy within 2 tiles, not next to P1.
+function oppositeSpawnTile(course) {
+  const total = course.width / TILE;
+  const p1Tile = Math.floor(course.spawns[0] / TILE);
+  const wrappedDist = (a, b) => Math.min(Math.abs(a - b), total - Math.abs(a - b));
+  const candidates = Array.from({ length: total }, (_, t) => t)
+    .sort((a, b) => Math.abs(a + 0.5 - total / 2) - Math.abs(b + 0.5 - total / 2) || a - b);
+  for (const t of candidates) {
+    const ground = terrainRowAt(course.terrain, t + 0.5);
+    if (!Number.isFinite(ground)) continue;
+    if (Math.abs(terrainRowAt(course.terrain, t + 0.9) - terrainRowAt(course.terrain, t + 0.1)) > 0.5) continue;
+    if (wrappedDist(t, p1Tile) < 8) continue;
+    const box = { x: px(t) + 4, y: px(ground) - 72, w: 44, h: 72 };
+    const overlaps = r => box.x < r.x + r.w && box.x + box.w > r.x && box.y < r.y + r.h && box.y + box.h > r.y;
+    if (course.solids.some(overlaps) || course.platforms.some(overlaps)) continue;
+    if (course.enemies.some(e => wrappedDist(e.cx, t) <= 2)) continue;
+    return t;
+  }
+  return Math.floor(total / 2);
+}
+
+function extendCourse(base) {
+  const spec = EXTENSION_SPECS[base.id];
+  const X = base.width / TILE;                       // first extension tile
+  const E = Math.round(X * 0.75 / 4) * 4;            // +74-78% loop length
+  const extra = E - 48, a = extra / 2, b = extra - a; // stretch flats
+  const u = n => X + n;                              // local -> absolute tile
+
+  // Terrain (local layout, E=48 base): flat, slope to an 11-plateau,
+  // slope down, themed pit (4 wide, platform over it), flat, slope to a
+  // 12-plateau, slope back to row 13 so the loop wraps seamlessly.
+  const pitSeg = spec.hazard === 'lava' ? pit(u(27 + a), u(31 + a), true)
+    : spec.hazard === 'water' ? waterPit(u(27 + a), u(31 + a))
+    : spec.hazard === 'pit' ? pit(u(27 + a), u(31 + a))
+    : seg(u(27 + a), u(31 + a), 13);                 // Portalland stays flat
+  const terrain = [
+    seg(u(0), u(10), 13), seg(u(10), u(13), 13, 11), seg(u(13), u(20 + a), 11),
+    seg(u(20 + a), u(23 + a), 11, 13), seg(u(23 + a), u(27 + a), 13), pitSeg,
+    seg(u(31 + a), u(38 + a + b), 13), seg(u(38 + a + b), u(41 + a + b), 13, 12),
+    seg(u(41 + a + b), u(45 + a + b), 12), seg(u(E - 3), u(E), 12, 13)
+  ];
+  // A base course ending above row 13 (Geisterhaus, row 12) slopes down
+  // into the extension instead of stepping. (Its spec is not mirrored.)
+  const startRow = base.terrain[base.terrain.length - 1].y2 / TILE;
+  if (startRow !== 13) {
+    terrain.splice(0, 1, seg(u(0), u(3), startRow, 13), seg(u(3), u(10), 13));
+  }
+
+  // Upper-tier chain: 5-6 platforms from tile 11 to E-7, rows -3..-8,
+  // rise <= 3 and gap <= 4 between neighbours (jump height ~3.3 tiles).
+  const upperCount = E >= 56 ? 6 : 5;
+  // Palindromic rows, so mirroring keeps every rise <= 3 in both directions.
+  const upperRows = upperCount === 6 ? [-3, -6, -8, -8, -6, -3] : [-3, -6, -8, -6, -3];
+  const upper = upperRows.map((row, i) => ({
+    u: Math.round(11 + i * ((E - 7 - 11) / (upperCount - 1))), row
+  }));
+
+  const platforms = [
+    platform(u(7), 10, 4),                 // step up from Portal-Sockel 1
+    platform(u(20 + a), 7, 4),             // above the 11-plateau
+    platform(u(26 + a), 10, 6),            // bridge over the pit
+    platform(u(34 + a), 8, 4),             // chain on from the bridge
+    platform(u(E - 9), 9, 4),              // above the 12-plateau
+    ...upper.map(p => platform(u(p.u), p.row, 5))
+  ];
+  if (E >= 60) platforms.push(platform(u(40 + a), 9, 4)); // keep chain gap small
+
+  // Entries to the upper tier, one at each end: a vine hanging from the
+  // entry platform's edge column down to the terrain, and a rope-arrow
+  // block in the other entry platform's edge column with exactly 2 tiles
+  // of clearance below it (jump on top, hit it, climb the rope up).
+  const climbables = [];
+  const entryBlocks = [];
+  if (spec.vineFirst) {
+    climbables.push(vine(u(11), -3, 12));
+    entryBlocks.push(block(u(E - 3), 9, 'ropeArrow'));
+  } else {
+    entryBlocks.push(block(u(11), 8, 'ropeArrow'));
+    climbables.push(vine(u(E - 3), -3, 12));
+  }
+
+  const solids = [
+    pipe(u(4), 13, 3), pipe(u(16 + a), 11, 2),
+    block(u(8), 7), block(u(9), 7, 'brick'), block(u(10), 7),
+    block(u(21 + a), 4),
+    block(u(29 + a), 7),
+    block(u(E - 6), 6),
+    block(u(upper[1].u + 2), -9), block(u(upper[1].u + 3), -9, 'brick'),
+    ...entryBlocks
+  ];
+
+  const enemies = [
+    enemy(spec.ground[0], u(9)),
+    enemy(spec.ground[1], u(33 + a)),
+    enemy(spec.air, u(25 + a), 5),                       // lower air patrol
+    enemy(spec.air, u(upper[3].u + 2), -9),              // upper air patrol
+    spec.extra === 'plant' ? enemy('plant', u(4), 10)    // Portal-Wesen, sockel 1
+      : spec.extra === 'lavaBubble' ? enemy('lavaBubble', u(29 + a))
+      : spec.extra === 'flyer' ? enemy('flyer', u(E - 14), 5)
+      : enemy(spec.extra, u(E - 6))                      // ground, 12-plateau
+  ];
+
+  const ext = {
+    terrain, platforms, solids, enemies, climbables,
+    coins: coinRow(u(upper[2].u + 1), -9, 3),            // above highest platform
+    starSpawns: [
+      spawnPoint(u(5), 8), spawnPoint(u(17 + a), 7), spawnPoint(u(28 + a), 8),
+      spawnPoint(u(37 + a + b), 11), spawnPoint(u(E - 4), 10),
+      spawnPoint(u(upper[1].u + 1), -8),
+      spawnPoint(u(upper[upperCount - 2].u + 1), upper[upperCount - 2].row - 2)
+    ]
+  };
+  const add = spec.mirror ? mirrorExtension(ext, X, E) : ext;
+
+  const course = {
+    ...base,
+    width: px(X + E),
+    terrain: [...base.terrain, ...add.terrain],
+    platforms: [...base.platforms, ...add.platforms],
+    solids: [...base.solids, ...add.solids],
+    coins: [...base.coins.slice(0, spec.coinKeep), ...add.coins],
+    enemies: [...base.enemies, ...add.enemies],
+    starSpawns: [...base.starSpawns, ...add.starSpawns],
+    climbables: [...(base.climbables || []), ...add.climbables],
+    spawns: [base.spawns[0], base.spawns[1]]
+  };
+  course.spawns = [base.spawns[0], px(oppositeSpawnTile(course)) + 4];
+  return course;
+}
+
+export const COURSES = BASE_COURSES.map(extendCourse);
 
 export function getCourse(id) {
   return COURSES.find(c => c.id === id) || COURSES[0];

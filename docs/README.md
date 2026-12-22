@@ -1,14 +1,33 @@
-# Star Battle V6
+# Sprite n Run V8
 
-Jump-'n'-Run Battle PvP im Browser: **Sprite Bro Eins** (Astronaut) gegen
-**Spuraito Bruo Zuwai** (Ninja). Sammle die **Sprites** – weiß-blaue
-Pixel-Flammen mit Sonnenbrille – und klaue sie per Stomp (−1) und
-Ground Pound (−3). Regeln und Spielgefühl orientieren sich am
-Mario-vs.-Luigi-Battle-Mode; Grafik, Kurse und Code sind eigenständig.
+Jump-'n'-Run Battle PvP im Browser mit **12 Helden** (u. a. **Sprite Bro
+Eins**, Astronaut, und **Spuraito Bruo Zuwai**, Ninja) auf **15 großen
+Maps**, lokal gegen CPU/2 Spieler oder **online per Peer-to-Peer**.
+Sammle die **Sprites** – weiß-blaue Pixel-Flammen mit Sonnenbrille –
+jeder Treffer kostet den Gegner 1 Sprite. Grafik, Kurse, Musik und
+Code sind eigenständig.
 
 **Spielen:** https://letsgonintendo.github.io/star-hop-pvp/
 
-## V6-Highlights
+## V8-Highlights
+
+- **Sprite n Run:** neuer Name, Gameplay füllt den ganzen Handy-Bildschirm
+  (kein Rahmen/Blur; Outline + reduzierter Blur nur im Layout-Editor).
+- **Menü:** fliegende Kategorien **Versus Lokal / Versus Online /
+  Einstellungen** mit Eintauch-Animationen, dann Map-Select, dann
+  Charakter-Select mit Top-Panel (Map/Steuerung/Items) und feuriger
+  **„Start Game?“**-Leiste.
+- **Versus Online:** kostenloses WebRTC-Peer-to-Peer mit 6-stelligem
+  Raum-Code (PeerJS-Broker, manueller SDP-Fallback), deterministische
+  Simulation mit Input-Lockstep, Ping-Anzeige. Kein Account, kein Server.
+- **12 Charaktere** mit eigenen Animationen für jede Situation inkl.
+  Select-Pose; **Item-Raster** (Beide/Aus/Nur P1 blau/Nur P2 rot),
+  Sprites/Leben/Runden bis **99** einstellbar.
+- **Musik:** eigene synthetisierte Themen pro Map plus Menü-Musik und
+  Jingles, Lautstärke in den Einstellungen.
+- **Größere Maps** mit oberen Ebenen, Ranken und Seilpfeilen.
+
+## V6/V7-Highlights
 
 - **Startbildschirm + Menüs:** Titel-Screen, Hauptmenü, Charakterwahl
   (Sprite Bro Eins oder Spuraito Bruo Zuwai), Map-Wahl mit Vorschau,
@@ -102,7 +121,7 @@ tools/              Single-File-Build, www-Build, Sprite-Export
 
 ```
 node tests/run.mjs && node tests/dom-smoke.mjs
-node tools/build-single-file.mjs dist/star-battle.html
+node tools/build-single-file.mjs dist/sprite-n-run.html
 python3 tools/gen-sprites.py   # Pixel-Maps als PNG-Sheets exportieren
 npm run cap:sync               # native Shells aktualisieren (Capacitor)
 ```

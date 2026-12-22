@@ -1,17 +1,17 @@
 {
-  "name": "star-battle",
-  "version": "0.7.0",
+  "name": "sprite-n-run",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
-  "description": "Star Battle \u2013 Jump-'n'-Run Battle PvP (Web + native via Capacitor)",
+  "description": "Sprite n Run – Jump-'n'-Run Battle PvP (Web + native via Capacitor)",
   "scripts": {
     "build:www": "node tools/build-www.mjs",
-    "build:single": "node tools/build-single-file.mjs dist/star-battle.html",
+    "build:single": "node tools/build-single-file.mjs dist/sprite-n-run.html",
     "cap:sync": "npm run build:www && cap sync",
     "cap:android": "npm run cap:sync && cap open android",
     "cap:ios": "npm run cap:sync && cap open ios",
     "serve": "npx --yes serve . -l 8080",
-    "test": "node tests/run.mjs && node tests/movement-stress.mjs && node tests/v7.mjs && node tests/dom-smoke.mjs"
+    "test": "node tests/run.mjs && node tests/movement-stress.mjs && node tests/v7.mjs && node tests/v8.mjs && node tests/v8-mapping.mjs && node tests/v8-characters.mjs && node tests/v8-online-music.mjs && node tests/v8-maps.mjs && node tests/dom-smoke.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

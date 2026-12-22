@@ -17,8 +17,46 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const approach = (v, target, amount) => v < target ? Math.min(target, v + amount) : Math.max(target, v - amount);
 export const center = p => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
 
+// V8: seeded RNG (mulberry32) so online peers with the same seed and the
+// same inputs simulate the identical match (lockstep). All randomness in
+// the simulation goes through rand(match); particles included.
+export function seedRng(seed) {
+  let a = (seed >>> 0) || 0x9e3779b9;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function rand(match) {
+  if (!match._rng) match._rng = seedRng(match.options?.seed ?? 1);
+  return match._rng();
+}
+// Deterministic state hash for online desync detection / tests.
+export function matchHash(match) {
+  const parts = [match.state, match.round, match.wins.join(','),
+    match.star.active ? `${Math.round(match.star.x)},${Math.round(match.star.y)}` : 'x'];
+  for (const p of match.players) {
+    parts.push([Math.round(p.x * 10), Math.round(p.y * 10), Math.round(p.vx),
+      Math.round(p.vy), p.score, p.coins, p.lives, p.size, p.ability || '-'].join(','));
+  }
+  for (const e of match.enemies) parts.push(`${e.type}:${Math.round(e.x)},${Math.round(e.y)},${e.state}`);
+  const str = parts.join('|');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 export function createMatch(options = {}) {
   const opts = { ...DEFAULT_OPTIONS, ...options };
+  // V8: counts adjustable 1..99 (lives may be Infinity).
+  const clampCount = (v, dflt) => Number.isFinite(v) ? Math.max(1, Math.min(99, Math.round(v))) : dflt;
+  opts.starsToWin = clampCount(opts.starsToWin, DEFAULT_OPTIONS.starsToWin);
+  opts.roundsToWin = clampCount(opts.roundsToWin, DEFAULT_OPTIONS.roundsToWin);
+  opts.lives = opts.lives === Infinity ? Infinity : clampCount(opts.lives, DEFAULT_OPTIONS.lives);
+  if (!Number.isFinite(opts.seed)) opts.seed = (Math.random() * 0xffffffff) >>> 0;
   // Character select: one valid character id per player, always.
   const validChars = CHARACTERS.map(c => c.id);
   opts.characters = [0, 1].map(i =>
@@ -46,7 +84,7 @@ export function createMatch(options = {}) {
 
 function pickCourse(match) {
   if (match.options.course === 'random') {
-    return COURSES[Math.floor(Math.random() * COURSES.length)];
+    return COURSES[Math.floor(rand(match) * COURSES.length)];
   }
   return getCourse(match.options.course);
 }
@@ -107,20 +145,20 @@ function makePlayer(match, index) {
     flipTimer: 0, flipDuration: 0.01, flipDirection: 1, longJumping: false,
     wallDir: 0, wallTimer: 0, groundPounding: false, poundHover: 0,
     actionCooldown: 0, cameraX: spawnX - 500, cameraY: 0,
-    runCycle: 0, animTime: Math.random() * 10, landTimer: 0, jumpTimer: 0,
+    runCycle: 0, animTime: rand(match) * 10, landTimer: 0, jumpTimer: 0,
     lean: 0, wallSliding: false, wallJumpTimer: 0, airTime: 0, camVelX: 0, camVelY: 0, fallSpeedAtLand: 0,
-    skidTimer: 0, dustTimer: 0, blinkTimer: 2 + Math.random() * 3, squash: 0,
+    skidTimer: 0, dustTimer: 0, blinkTimer: 2 + rand(match) * 3, squash: 0,
     anim: { name: 'idle', frame: 0, time: 0 },
     botThink: 0, botJumpCooldown: 0, botInput: blankInput()
   };
 }
 
 const ENEMY_SPEED = { walker: 62, turtle: 62, spiky: 55, flyer: 88, ghost: 98, plant: 0, lavaBubble: 0 };
-function makeEnemies(course) {
+function makeEnemies(course, match) {
   return course.enemies.map((d, i) => {
     const e = {
       type: d.type, x: d.x, y: 0, w: 42, h: 42,
-      vx: 0, vy: 0, dir: -1, state: 'walk', animTime: Math.random() * 6,
+      vx: 0, vy: 0, dir: -1, state: 'walk', animTime: rand(match) * 6,
       respawnTimer: 0, shellTimer: 0, grounded: true,
       spawnX: d.x, spawnY: 0, phase: (i * 0.37) % 1,
       frozen: false, frozenTimer: 0, exposed: 1, waitTimer: 0.6 + ((i * 0.37) % 1) * 1.4,
@@ -169,7 +207,7 @@ export function startRound(match, first = false) {
     phase: (i * 0.618) % 1 // golden-ratio offset: neighbouring displays differ
   }));
   match.coins = course.coins.map(c => ({ ...c, taken: false }));
-  match.enemies = makeEnemies(course);
+  match.enemies = makeEnemies(course, match);
   match.looseStars = []; match.powerups = []; match.fireballs = [];
   match.grenades = []; match.projectiles = []; match.debris = [];
   match.ropes = []; match.ropeArrows = [];
@@ -191,20 +229,20 @@ function emit(match, type, x = 0, y = 0, text = '', color = '#ffffff') {
 function dustPuff(match, x, y, dir = 0, count = 3, color = 'rgba(255,255,255,.85)') {
   for (let i = 0; i < count; i++) {
     match.particles.push({
-      kind: 'dust', x: x + (Math.random() - 0.5) * 22, y: y - Math.random() * 5,
-      vx: dir * (30 + Math.random() * 70) + (Math.random() - 0.5) * 40,
-      vy: -18 - Math.random() * 42, life: 0.38 + Math.random() * 0.3, maxLife: 0.68,
-      color, size: 5 + Math.random() * 7
+      kind: 'dust', x: x + (rand(match) - 0.5) * 22, y: y - rand(match) * 5,
+      vx: dir * (30 + rand(match) * 70) + (rand(match) - 0.5) * 40,
+      vy: -18 - rand(match) * 42, life: 0.38 + rand(match) * 0.3, maxLife: 0.68,
+      color, size: 5 + rand(match) * 7
     });
   }
 }
 function sparks(match, x, y, color = '#ffe45e', count = 10) {
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const sp = 120 + Math.random() * 260;
+    const a = rand(match) * Math.PI * 2;
+    const sp = 120 + rand(match) * 260;
     match.particles.push({
       kind: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
-      life: 0.28 + Math.random() * 0.25, maxLife: 0.53, color, size: 3 + Math.random() * 3
+      life: 0.28 + rand(match) * 0.25, maxLife: 0.53, color, size: 3 + rand(match) * 3
     });
   }
 }
@@ -213,22 +251,53 @@ function shockRing(match, x, y, color = 'rgba(255,255,255,.9)') {
 }
 function burst(match, x, y, color, count = 16, speed = 220) {
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const s = speed * (0.25 + Math.random() * 0.75);
+    const a = rand(match) * Math.PI * 2;
+    const s = speed * (0.25 + rand(match) * 0.75);
     match.particles.push({
       x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 70,
-      life: 0.45 + Math.random() * 0.45, maxLife: 0.9, color, size: 3 + Math.random() * 5
+      life: 0.45 + rand(match) * 0.45, maxLife: 0.9, color, size: 3 + rand(match) * 5
     });
   }
 }
 
 // The ?-block mini display: cycles all items at options.rouletteRate per
 // second. The item visible in the hit moment is the one that comes out.
+// V8 item freedom: options.itemRules maps item -> 'both'|'p1'|'p2'|'off'.
+// The block display cycles the union pool; the hitting player receives
+// the shown item if allowed for them, otherwise the next allowed item in
+// the cycle. If a player has no item allowed at all, the block gives a
+// coin instead (documented fallback, never a dead block).
+export function itemPoolFor(match, playerIndex) {
+  const rules = match.options.itemRules || {};
+  return ROULETTE_ITEMS.filter(item => {
+    const r = rules[item] || 'both';
+    return r === 'both' || r === (playerIndex === 0 ? 'p1' : 'p2');
+  });
+}
+export function roulettePool(match) {
+  const rules = match.options.itemRules || {};
+  const pool = ROULETTE_ITEMS.filter(item => (rules[item] || 'both') !== 'off');
+  return pool.length ? pool : ['coin'];
+}
 export function rouletteItemAt(match, solid) {
   if (solid.frozenItem) return solid.frozenItem;
+  const pool = roulettePool(match);
   const rate = match.options.rouletteRate || 7;
-  const idx = Math.floor((match.elapsed * rate + solid.phase * ROULETTE_ITEMS.length)) % ROULETTE_ITEMS.length;
-  return ROULETTE_ITEMS[(idx + ROULETTE_ITEMS.length) % ROULETTE_ITEMS.length];
+  const idx = Math.floor((match.elapsed * rate + solid.phase * pool.length)) % pool.length;
+  return pool[(idx + pool.length) % pool.length];
+}
+export function rouletteItemFor(match, solid, playerIndex) {
+  const shown = rouletteItemAt(match, solid);
+  const pool = itemPoolFor(match, playerIndex);
+  if (!pool.length) return 'coin';
+  if (pool.includes(shown)) return shown;
+  const display = roulettePool(match);
+  const start = display.indexOf(shown);
+  for (let k = 1; k <= display.length; k++) {
+    const cand = display[(start + k) % display.length];
+    if (pool.includes(cand)) return cand;
+  }
+  return pool[0];
 }
 
 function spawnStar(match, first = false) {
@@ -237,7 +306,7 @@ function spawnStar(match, first = false) {
     return Math.hypot(wrappedDx(match, point.x, c.x), point.y - c.y) > (first ? 260 : 420);
   }));
   if (!candidates.length) candidates = match.course.starSpawns;
-  const point = candidates[Math.floor(Math.random() * candidates.length)];
+  const point = candidates[Math.floor(rand(match) * candidates.length)];
   match.star = { x: point.x, y: point.y, active: true, respawnTimer: 0, pulse: 0 };
   burst(match, point.x, point.y, '#7dd7ff', 22, 220);
   emit(match, 'starSpawn', point.x, point.y);
@@ -351,7 +420,7 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
     return;
   }
   // Coin power-up pool (8 coins): all V7 items except the coin itself.
-  const roll = Math.random();
+  const roll = rand(match);
   const losing = forPlayer && match.players[1 - forPlayer.index].score - forPlayer.score >= 2;
   let type;
   if (losing && roll < 0.18) type = 'core';
@@ -362,7 +431,7 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null) {
   else if (roll < 0.84) type = 'shield';
   else if (roll < 0.92) type = 'smoke';
   else type = 'core';
-  match.powerups.push({ x, y, w: 36, h: 36, vx: (Math.random() < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0, grounded: false });
+  match.powerups.push({ x, y, w: 36, h: 36, vx: (rand(match) < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0, grounded: false });
 }
 
 // --- V7 hit model -----------------------------------------------------
@@ -445,7 +514,7 @@ function safeDropTarget(match, p) {
   }
   for (const s of match.solids) addCandidate(s.x + s.w / 2, s.y);
   if (!candidates.length) return { x: wrapX(match, c.x + 160), y: 606 };
-  const side = Math.random() < 0.5 ? -1 : 1;
+  const side = rand(match) < 0.5 ? -1 : 1;
   const score = t => Math.abs(t.dx) + Math.abs(t.y - clamp(c.y, -700, 620)) * 0.35;
   const onSide = candidates.filter(t => Math.sign(t.dx) === side);
   const pool = onSide.length ? onSide : candidates;
@@ -466,7 +535,7 @@ export function dropSprites(match, p, reason = '') {
   const dist = Math.abs(wrappedDx(match, target.x, c.x));
   match.looseStars.push({
     x: c.x, y: startY, vx: 0, vy: 0, w: 36, h: 36, grounded: false,
-    life: 14, collectDelay: 0.6, owner: p.index, pulse: Math.random() * 6,
+    life: 14, collectDelay: 0.6, owner: p.index, pulse: rand(match) * 6,
     startX: c.x, startY, targetX: target.x, targetY: target.y,
     flightTimer: clamp(dist / 430, 0.55, 1.15),
     flightDuration: clamp(dist / 430, 0.55, 1.15)
@@ -575,7 +644,7 @@ function botControl(match, p, dt) {
   input.jumpPressed = false; input.actionPressed = false; input.itemPressed = false;
   input.pushPressed = false; input.up = false; input.down = false;
   if (p.botThink > 0) return input;
-  p.botThink = 0.09 + Math.random() * 0.05;
+  p.botThink = 0.09 + rand(match) * 0.05;
   const c = center(p);
   const opponent = match.players[1 - p.index];
   if (p.climbing) {
@@ -614,7 +683,7 @@ function botControl(match, p, dt) {
   if (p.grounded && p.botJumpCooldown <= 0 && (targetAbove || pitAhead || wallAhead || blocked)) {
     input.jump = true; input.jumpPressed = true;
     p.botJumpCooldown = 0.42;
-    p.botJumpRelease = 0.16 + Math.random() * 0.14;
+    p.botJumpRelease = 0.16 + rand(match) * 0.14;
   }
   if (p.botJumpRelease !== undefined) {
     p.botJumpRelease -= 0.1;
@@ -1036,17 +1105,17 @@ function characterParticles(match, p, x, y, dir = 0, count = 2) {
   for (let i = 0; i < count; i++) {
     if (p.character === 'ninja') {
       match.particles.push({
-        kind: 'smoke', x: x + (Math.random() - 0.5) * 18, y: y - Math.random() * 8,
-        vx: dir * (20 + Math.random() * 50) + (Math.random() - 0.5) * 30,
-        vy: -24 - Math.random() * 36, life: 0.42 + Math.random() * 0.3, maxLife: 0.72,
-        color: 'rgba(43,51,80,.72)', size: 7 + Math.random() * 8
+        kind: 'smoke', x: x + (rand(match) - 0.5) * 18, y: y - rand(match) * 8,
+        vx: dir * (20 + rand(match) * 50) + (rand(match) - 0.5) * 30,
+        vy: -24 - rand(match) * 36, life: 0.42 + rand(match) * 0.3, maxLife: 0.72,
+        color: 'rgba(43,51,80,.72)', size: 7 + rand(match) * 8
       });
     } else {
       match.particles.push({
-        kind: 'flame', x: x + (Math.random() - 0.5) * 14, y: y - Math.random() * 5,
-        vx: dir * (30 + Math.random() * 60) + (Math.random() - 0.5) * 26,
-        vy: 46 + Math.random() * 70, life: 0.2 + Math.random() * 0.16, maxLife: 0.36,
-        color: Math.random() < 0.5 ? '#ffb74d' : '#7dd7ff', size: 4 + Math.random() * 5
+        kind: 'flame', x: x + (rand(match) - 0.5) * 14, y: y - rand(match) * 5,
+        vx: dir * (30 + rand(match) * 60) + (rand(match) - 0.5) * 26,
+        vy: 46 + rand(match) * 70, life: 0.2 + rand(match) * 0.16, maxLife: 0.36,
+        color: rand(match) < 0.5 ? '#ffb74d' : '#7dd7ff', size: 4 + rand(match) * 5
       });
     }
   }
@@ -1099,7 +1168,7 @@ function stepPlayer(match, p, input, dt) {
     }
   }
   p.blinkTimer -= dt;
-  if (p.blinkTimer < -0.13) p.blinkTimer = 2.2 + Math.random() * 3.2;
+  if (p.blinkTimer < -0.13) p.blinkTimer = 2.2 + rand(match) * 3.2;
   p.inWater = (() => {
     const seg = pitSegmentAt(course, center(p).x);
     return !!(seg && seg.water && p.y + p.h > WATER_Y);
@@ -1184,8 +1253,8 @@ function stepPlayer(match, p, input, dt) {
       dustPuff(match, center(p).x - Math.sign(p.vx) * 16, p.y + p.h - 2, -Math.sign(p.vx), 1);
       characterParticles(match, p, center(p).x - Math.sign(p.vx) * 14, p.y + p.h - 4, -Math.sign(p.vx), 1);
       if (Math.abs(p.vx) > 505) {
-        match.particles.push({ kind: 'line', x: center(p).x - Math.sign(p.vx) * 34, y: center(p).y + (Math.random() - 0.5) * 44,
-          vx: -p.vx * 0.55, vy: 0, life: 0.22, maxLife: 0.22, color: 'rgba(255,255,255,.75)', size: 26 + Math.random() * 22 });
+        match.particles.push({ kind: 'line', x: center(p).x - Math.sign(p.vx) * 34, y: center(p).y + (rand(match) - 0.5) * 44,
+          vx: -p.vx * 0.55, vy: 0, life: 0.22, maxLife: 0.22, color: 'rgba(255,255,255,.75)', size: 26 + rand(match) * 22 });
       }
     }
   } else if (dir !== 0 && !p.groundPounding) {
@@ -1298,7 +1367,7 @@ function stepPlayer(match, p, input, dt) {
     const floatVy = clamp((WATER_Y + 34 - (p.y + p.h)) * 2.4, -150, 118);
     p.vy = approach(p.vy, floatVy, 1650 * dt);
     p.vx = clamp(p.vx, -275, 275);
-    if (Math.random() < 0.3) {
+    if (rand(match) < 0.3) {
       dustPuff(match, center(p).x, Math.min(p.y + p.h, WATER_Y + 16), 0, 1, 'rgba(160,225,255,.8)');
     }
   } else if (p.poundHover <= 0) {
@@ -1312,7 +1381,7 @@ function stepPlayer(match, p, input, dt) {
     if (p.wallSliding) {
       if (p.vy > 220) p.vy = 220; // wall grab catches the fall
       if (p.vy > PHYS.wallSlideSpeed) p.vy = approach(p.vy, PHYS.wallSlideSpeed, 7200 * dt);
-      if (Math.random() < 0.5) {
+      if (rand(match) < 0.5) {
         // Astronaut kicks up dust, ninja leaves shadow-smoke.
         characterParticles(match, p, center(p).x + p.wallDir * 20, center(p).y + 14, -p.wallDir, 1);
       }
@@ -1399,7 +1468,7 @@ function stepPlayer(match, p, input, dt) {
         p.y = s.y + s.h; p.vy = 30; p.squash = 0.16;
         if (s.type === 'question' && !s.used) {
           // The display freezes on the shown item; exactly that item comes out.
-          const item = rouletteItemAt(match, s);
+          const item = rouletteItemFor(match, s, p.index);
           s.used = true; s.frozenItem = item; s.freezeT = 0.7; s.bounceT = 0.3;
           burst(match, s.x + s.w / 2, s.y, '#ffd83d', 10, 170);
           emit(match, 'question', s.x + s.w / 2, s.y - 30, ITEM_NAMES[item].toUpperCase() + '!', '#ffd83d');
@@ -1553,8 +1622,8 @@ function stepPlayer(match, p, input, dt) {
 
   if (p.grounded && Math.abs(p.vx) > 25) p.runCycle += dt * Math.abs(p.vx) * 0.045;
   p.animTime += dt * (p.grounded ? clamp(Math.abs(p.vx) / 150, 0.35, 3.4) : 1.6);
-  if (p.invincibleTimer > 0 && Math.random() < 0.55) {
-    burst(match, center(p).x, center(p).y, ['#ffd83d', '#ff6b9d', '#6be0ff'][Math.floor(Math.random() * 3)], 1, 60);
+  if (p.invincibleTimer > 0 && rand(match) < 0.55) {
+    burst(match, center(p).x, center(p).y, ['#ffd83d', '#ff6b9d', '#6be0ff'][Math.floor(rand(match) * 3)], 1, 60);
   }
 
   if ((p.y > 800 && !p.inWater) || (hazardAt(course, center(p).x) && p.y + p.h > 700)) {
@@ -2251,7 +2320,7 @@ function updateEntities(match, dt) {
         burst(match, pr.x, pr.y, '#9fe8ff', 14, 220);
         return false;
       }
-      if (Math.random() < 0.7) {
+      if (rand(match) < 0.7) {
         match.particles.push({ kind: 'spark', x: pr.x, y: pr.y, vx: -pr.vx * 0.15,
           vy: 30, life: 0.3, maxLife: 0.3, color: '#9fe8ff', size: 3 });
       }
@@ -2338,10 +2407,11 @@ function updateCameras(match, dt) {
   // negative down to -720. Deadzone + lookahead mirror the x axis.
   const course = match.course;
   const heightPx = course.heightPx || (course.heightTiles ? course.heightTiles * 48 : 1440);
-  const minCamY = Math.min(0, 720 - heightPx);
+  const minCamY = Math.min(0, (match.options.viewH || 720) - heightPx);
   for (const p of match.players) {
     const c = center(p);
-    const viewW = match.options.mode === 'local' ? VIEW_W / 0.72 : VIEW_W;
+    const baseViewW = match.options.viewW || VIEW_W;
+    const viewW = match.options.mode === 'local' ? (baseViewW / 2) / 0.72 : baseViewW;
     const screenX = wrappedDx(match, c.x, p.cameraX + viewW / 2);
     const lookahead = p.facing * 86 + p.vx * 0.21;
     let desired = p.cameraX;
@@ -2353,7 +2423,7 @@ function updateCameras(match, dt) {
     const dx = wrappedDx(match, desired, p.cameraX);
     p.camVelX += (dx * 26 - p.camVelX * 9.5) * dt;
     p.cameraX = wrapX(match, p.cameraX + p.camVelX * dt);
-    const viewH = 720;
+    const viewH = match.options.viewH || 720;
     const anchor = match.options.mode === 'local' ? 272 : viewH / 2;
     const screenY = c.y - (p.cameraY + anchor);
     const lookaheadY = clamp(p.vy * 0.16, -92, 92);

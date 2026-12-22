@@ -19,8 +19,18 @@ export const COLLECTIBLE_NAME = 'Sprites';
 // counter label that belongs to the character: astronaut -> Sprite,
 // ninja -> Spuraito. match.options.characters holds one id per player.
 export const CHARACTERS = [
-  { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
-  { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' }
+  { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', role: 'Astronaut', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
+  { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', role: 'Ninja', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' },
+  { id: 'cowboy', name: 'Jesse der Cowboy', label: 'Lasso', role: 'Cowboy', desc: 'Hut, Halstuch und ein Lasso, das nie daneben geht. Jesse bleibt auch im größten Getümmel lässig.' },
+  { id: 'waldlaeuferin', name: 'Aiyana die Waldläuferin', label: 'Blatt', role: 'Waldläuferin', desc: 'Aiyana kennt jeden Pfad, jeden Bach und jeden Ast der Arena. Mit Bogen und ruhiger Hand findet sie jede Sprite-Flamme.' },
+  { id: 'piratin', name: 'Mara die Piratin', label: 'Beute', role: 'Piratin', desc: 'Kapitänin Mara entert jede Arena wie ein Schiff. Ihr Säbel blitzt, und keine Sprite-Flamme ist vor ihr sicher.' },
+  { id: 'ritter', name: 'Bruno der Ritter', label: 'Wappen', role: 'Ritter', desc: 'In glänzender Rüstung und mit rotem Helmbusch stürmt Bruno voran. Sein Wappen leuchtet bei jedem Sprung.' },
+  { id: 'roboter', name: 'BOLT der Roboter', label: 'Volt', role: 'Roboter', desc: 'BOLT piept, blinkt und düst mit leuchtendem Kern durch die Arena. Seine Antenne findet Sprites wie ein Radar.' },
+  { id: 'magierin', name: 'Luna die Magierin', label: 'Mana', role: 'Magierin', desc: 'Lunas Zauberstab sprüht Sternenfunken bei jedem Schritt. Mit spitzem Hut und Mondschein im Blick verzaubert sie die Arena.' },
+  { id: 'samurai', name: 'Kenji der Samurai', label: 'Ehre', role: 'Samurai', desc: 'Ruhig, präzise, blitzschnell: Kenji zieht sein Katana nur, wenn es zählt. Jeder Sprung sitzt wie ein Schnitt.' },
+  { id: 'wikingerin', name: 'Freya die Wikingerin', label: 'Rune', role: 'Wikingerin', desc: 'Mit Rundschild, Zöpfen und Axt stürmt Freya in die Arena. Sie lacht dem Sturm ins Gesicht.' },
+  { id: 'detektiv', name: 'Emil der Detektiv', label: 'Spur', role: 'Detektiv', desc: 'Emil findet jede Spur – und jede versteckte Sprite-Flamme. Seine Lupe ist immer griffbereit.' },
+  { id: 'rennfahrerin', name: 'Nina die Rennfahrerin', label: 'Turbo', role: 'Rennfahrerin', desc: 'Helm auf, Visier hoch, Vollgas: Nina ist die Schnellste der Arena. Die Zielflagge hat sie gleich dabei.' }
 ];
 
 // ?-block mini display: cycles through all items; the item shown in the

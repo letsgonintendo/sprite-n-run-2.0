@@ -1,4 +1,4 @@
-const CACHE = 'star-battle-v4';
+const CACHE = 'sprite-n-run-v8';
 const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js',
   'src/render.js', 'src/controls.js', 'src/courses.js', 'src/config.js',
   'src/assets.js', 'src/pixelart.js', 'src/native.js',
