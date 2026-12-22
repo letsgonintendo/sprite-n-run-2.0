@@ -663,7 +663,7 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
     env.byId.settingsButton];
   check('Kategorie ausgewählt: groß + voll sichtbar',
     local.dataset.distance === '0' &&
-    local.style.getPropertyValue('--fly-scale') === '1.16' &&
+    local.style.getPropertyValue('--fly-scale') === '1.13' &&
     local.style.getPropertyValue('--fly-opacity') === '1');
   check('Kategorien weiter weg: kleiner, links, mehr Fade',
     online.dataset.distance === '1' && settings.dataset.distance === '2' &&
@@ -917,9 +917,13 @@ console.log('Boot 2: Match/Pause/Visibility/Storage/Vollbild/Sound');
   check('Nach P1-Wahl: Start-Bar noch versteckt (CPU fehlt)',
     env.byId.startBar.classList.contains('hidden'));
   nowMs += 1000;
-  env.byId.charCards.children[0].click(); // CPU-Gegner wählen (V9-Flow)
+  env.byId.charCards.children[0].click(); // CPU-Gegner wählen
   check('CPU-Gegner selbst gewählt statt Zufall',
     env.byId.player2Name.textContent.length > 0);
+  check('Schwierigkeits-Fenster offen, Start-Bar noch versteckt (V9.2)',
+    !env.byId.difficultyPopup.classList.contains('hidden') &&
+    env.byId.startBar.classList.contains('hidden'));
+  env.byId.difficultyConfirm.click(); // Stufe bestaetigen
   check('Start-Bar sichtbar (fixed Mitte)', !env.byId.startBar.classList.contains('hidden'));
   // Panel-Items öffnen: Bar darf nicht über dem Panel liegen.
   env.byId.panelItems.click();

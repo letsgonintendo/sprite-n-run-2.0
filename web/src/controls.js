@@ -1065,6 +1065,7 @@ export function createControls({
         Tastatur gesperrt</strong> 🔒 und geht nur per Touch. Die markierte
         Zeile/Zelle zeigt immer, wo du gerade bist – auch nach einem
         Gerätewechsel.</p>
+        <div class="mapping-scroll">
         <div class="mapping-head mapping-header-row" role="row" aria-hidden="true">
           <span class="mapping-col mapping-col-action" role="columnheader">Aktion</span>
           <span class="mapping-col mapping-col-touch mapping-locked" role="columnheader"
@@ -1079,6 +1080,7 @@ export function createControls({
         </div>
         <div id="edMapping" class="mapping-table" role="table"
              aria-label="Belegungstabelle: Aktion, Touch, Controller, Tastatur"></div>
+        </div>
         <div class="editor-row">
           <button type="button" class="menu-bar" id="edResetLayout">Layout zurücksetzen</button>
           <button type="button" class="menu-bar" id="edResetMapping">Belegung zurücksetzen</button>

@@ -61,8 +61,8 @@ Object.defineProperty(globalThis, 'performance', { value: { now: () => 0 }, conf
 
 await import('../src/main.js');
 console.log('boot ok');
-// V9 flow: Versus Lokal -> Gegen CPU -> Map -> P1 waehlt -> CPU-Gegner
-// + Stufe waehlen -> Start Game? (kein Auto-Charakter mehr)
+// V9.2 flow: Versus Lokal -> Gegen CPU -> Map -> P1 waehlt -> CPU-Gegner
+// -> Schwierigkeits-Fenster -> Stufe bestaetigen -> Start Game?
 byId.versusLocal.click();
 byId.flowCpu.click();
 byId.mapGrid.children[1].click(); // first real map (after Zufall)
@@ -71,9 +71,18 @@ if (!byId.startBar.classList.contains('hidden')) {
   throw new Error('Start Game darf erst nach CPU-Wahl erscheinen');
 }
 byId.charCards.children[5].click(); // CPU: Bruno der Ritter
-byId.botLevelUp.click(); // Stufe 4 -> 5
+if (byId.difficultyPopup.classList.contains('hidden')) {
+  throw new Error('Schwierigkeits-Fenster fehlt nach CPU-Wahl');
+}
+if (!byId.startBar.classList.contains('hidden')) {
+  throw new Error('Start Game darf erst nach Stufen-Bestaetigung erscheinen');
+}
+byId.difficultyLevels.children[4].click(); // Tap auf Stufe 5 = bestaetigen
+if (!byId.difficultyPopup.classList.contains('hidden')) {
+  throw new Error('Schwierigkeits-Fenster muss nach Bestaetigung zu sein');
+}
 if (byId.startBar.classList.contains('hidden')) {
-  throw new Error('Start Game fehlt nach P1+CPU-Wahl');
+  throw new Error('Start Game fehlt nach Stufen-Bestaetigung');
 }
 byId.startBar.click();
 console.log('match started, playing =', document.body.classList.contains('playing'));

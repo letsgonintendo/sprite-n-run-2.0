@@ -149,8 +149,11 @@ for (const r of rows) {
 console.log('\nFuzz-Stresstest (Zufalls-Eingaben, alle Maps):');
 let seed = 1234567;
 const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-for (const course of COURSES) {
-  const m = createMatch({ mode: 'cpu', course: course.id, lives: Infinity });
+COURSES.forEach((course, ci) => {
+  // Fixed seed per map: the fuzz must be reproducible (a random seed
+  // made rare clipping flakes impossible to replay/debug).
+  const m = createMatch({ mode: 'cpu', course: course.id, lives: Infinity,
+    seed: 4242 + ci });
   m.state = 'playing'; m.countdown = 0;
   let bad = '';
   const FRAMES = 120 * 25;
@@ -189,7 +192,7 @@ for (const course of COURSES) {
     }
   }
   check(`${course.id}: ${FRAMES} Frames ohne Clipping/NaN/Durchfallen`, !bad, bad);
-}
+});
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

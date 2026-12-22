@@ -33,12 +33,14 @@ const inp = o => Object.assign(blankInput(), o);
 console.log('Options: botLevel / botLevels / mode bot / characters');
 {
   check('DEFAULT_OPTIONS.botLevel = 4', DEFAULT_OPTIONS.botLevel === 4);
-  check('BOT_SKILL table 1..9, level 9 think ~84ms (human)',
-    BOT_SKILL.length === 10 && BOT_SKILL[9].think >= 0.08 && BOT_SKILL[9].think <= 0.12);
-  check('think cadence decreases with level (2..9)',
+  check('BOT_SKILL table 1..10, level 9 think ~84ms (human), 10 faster',
+    BOT_SKILL.length === 11 && BOT_SKILL[9].think >= 0.08 &&
+    BOT_SKILL[9].think <= 0.12 && BOT_SKILL[10].think < BOT_SKILL[9].think &&
+    BOT_SKILL[10].mistake === 0 && BOT_SKILL[10].aimErr < BOT_SKILL[9].aimErr);
+  check('think cadence decreases with level (2..10)',
     BOT_SKILL.slice(2).every((s, i, a) => i === 0 || s.think < a[i - 1].think));
   const m = createMatch({ mode: 'cpu', botLevel: 99, seed: 1 });
-  check('botLevel clamped to 9', m.options.botLevel === 9);
+  check('botLevel clamped to 10', m.options.botLevel === 10);
   const m2 = createMatch({ mode: 'bot', botLevels: [9, 1], seed: 1 });
   check('botLevels stored + botLevelFor per player',
     botLevelFor(m2, m2.players[0]) === 9 && botLevelFor(m2, m2.players[1]) === 1);
@@ -467,32 +469,59 @@ console.log('Bot: Item-Nutzung / Schild-Timing / Push (Stufe 9)');
   }
 }
 
-console.log('Bot erreicht Sprite oben (mind. 3 Maps, Stufe 9)');
+console.log('Bot erreicht oberes Sprite auf jeder Map (Stufe 9, V9.1-Routing)');
 {
-  const candidates = ['grassland', 'castle', 'ghosthouse', 'sky', 'mushrooms', 'desert', 'beach', 'cybercity']
-    .map(id => COURSES.find(c => c.id === id)).filter(Boolean);
-  let reached = 0;
-  for (const course of candidates) {
-    const spawn = course.starSpawns.find(s => s.y < 0);
-    if (!spawn) continue;
+  // V9.1: every map, first upper Sprite spawn, bot alone (opponent
+  // parked invincible), enemies present, seed 2, <=35s per map.
+  // Before the fix this was 8/16 (seed 5, enemies) with stalls on
+  // e.g. desert/cybercity; geometry-only (no enemies, seed 5) was
+  // 10/16 and is now 16/16, proving the routing itself.
+  const runUpper = (course, { seed = 2, level = 9, enemies = true, secs = 35 } = {}) => {
+    const spawn = course.starSpawns.find(sp => sp.y < 0);
+    if (!spawn) return -1;
     const m = createMatch({
-      mode: 'cpu', botLevel: 9, course: course.id, seed: 5,
+      mode: 'cpu', botLevel: level, course: course.id, seed,
       lives: Infinity, starsToWin: 99, roundsToWin: 99, starRespawnDelay: 999
     });
     m.state = 'playing';
+    if (!enemies) m.enemies.forEach(e => { e.state = 'dead'; e.respawnTimer = 9999; });
     m.star = { x: spawn.x, y: spawn.y, active: true, respawnTimer: 0, pulse: 0 };
     m.players[0].x = course.width - 300;
     m.players[0].invincibleTimer = 9999;
-    let t = -1;
-    for (let i = 0; i < 120 * 35; i++) {
+    for (let i = 0; i < 120 * secs; i++) {
       updateMatch(m, [blankInput(), blankInput()], DT);
       m.events.length = 0;
-      if (m.players[1].score > 0) { t = i / 120; break; }
+      if (m.players[1].score > 0) return i / 120;
     }
+    return -1;
+  };
+  let reached = 0;
+  for (const course of COURSES) {
+    const t = runUpper(course);
     if (t >= 0) reached++;
     console.log(`    ${course.id}: oberes Sprite ${t >= 0 ? `in ${t.toFixed(1)}s` : 'nicht erreicht'}`);
+    check(`Stufe 9 erreicht oberes Sprite: ${course.id} (<=35s, Gegner an)`, t >= 0 && t <= 35);
   }
-  check(`Bot erreicht oberes Sprite auf >=3 Maps (${reached}/${candidates.length})`, reached >= 3);
+  check(`Bot erreicht oberes Sprite auf jeder Map (${reached}/${COURSES.length})`,
+    reached === COURSES.length);
+  // Geometry/routing alone, seed 5, no enemies: also every map.
+  let geo = 0;
+  for (const course of COURSES) {
+    const t = runUpper(course, { seed: 5, enemies: false });
+    if (t >= 0) geo++;
+    console.log(`    ${course.id} ohne Gegner: ${t >= 0 ? `in ${t.toFixed(1)}s` : 'nicht erreicht'}`);
+  }
+  check(`Routing-Geometrie ohne Gegner jede Map (${geo}/${COURSES.length})`,
+    geo === COURSES.length);
+  // Expert levels 7-8 share the routing fixes (sample maps).
+  for (const level of [7, 8]) {
+    for (const id of ['grassland', 'desert', 'cybercity']) {
+      const course = COURSES.find(c => c.id === id);
+      const t = runUpper(course, { seed: 5, level, secs: 45 });
+      console.log(`    Stufe ${level} ${id}: ${t >= 0 ? `in ${t.toFixed(1)}s` : 'nicht erreicht'}`);
+      check(`Stufe ${level} erreicht oberes Sprite: ${id} (<=45s)`, t >= 0 && t <= 45);
+    }
+  }
 }
 
 console.log('Selbstspiel: höhere Stufe gewinnt deutlich häufiger');

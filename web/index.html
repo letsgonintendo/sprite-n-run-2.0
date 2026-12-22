@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V9.1 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V9.2 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -22,7 +22,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V9.1</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V9.2</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -46,7 +46,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V9.1</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V9.2</span></h1>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
         </section>
 
@@ -83,7 +83,7 @@
         <!-- 3) Modus (Match-Setup Schritt 1) -->
         <section class="screen screen--mode hidden" id="screenMode" data-screen="mode" aria-label="Modus wählen">
           <h2 class="menu-heading">Versus Lokal</h2>
-          <p class="menu-summary">Wer spielt mit? Danach: Map, dann Charaktere wählen – bei CPU wählst du auch den CPU-Gegner und seine Stufe (1–9).</p>
+          <p class="menu-summary">Wer spielt mit? Danach: Map, dann Charaktere wählen – bei CPU wählst du auch den CPU-Gegner und danach seine Stufe (1–10).</p>
           <nav class="fly-menu cat-menu mode-menu" aria-label="Modus">
             <button class="fly-item cat-bar mode-bar cat-cpu" id="flowCpu" type="button" data-cat="cpu">
               <span class="fly-symbol cat-symbol sym-cpu" aria-hidden="true">🤖</span>
@@ -112,14 +112,6 @@
           </div>
           <h2 class="menu-heading" id="charTitle">Charakter wählen</h2>
           <p class="menu-summary" id="charHint"></p>
-          <div class="bot-level-bar hidden" id="botLevelBar" role="button" tabindex="-1"
-               data-setting="botLevel" aria-label="CPU-Stufe einstellen">
-            <span class="bot-level-label">🤖 CPU-Stufe</span>
-            <span class="step-btn bot-level-down" id="botLevelDown" aria-hidden="true">−</span>
-            <span class="bot-level-value" id="botLevelValue">Stufe 4/9</span>
-            <span class="bot-level-pips" id="botLevelPips" aria-hidden="true"></span>
-            <span class="step-btn bot-level-up" id="botLevelUp" aria-hidden="true">+</span>
-          </div>
           <div class="char-cards char-cards--compact" id="charCards"></div>
           <p class="hint char-flow-hint" id="charFlowHint">A / Enter / Tippen: wählen · B / Esc: Auswahl ändern · Bei „Start Game?“: A oder Start-Taste startet</p>
           <nav class="menu-list menu-list-row" aria-label="Charakterwahl">
@@ -264,12 +256,17 @@
               normal weiter, statt ungebremst zu landen.
               Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
               (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>
-            <h3>👤 Charakterwahl &amp; 🤖 CPU-Stufe 1–9</h3>
+            <h3>👤 Charakterwahl &amp; 🤖 CPU-Stufe 1–10</h3>
             <p>Die Auswahl läuft der Reihe nach: <strong>Versus Lokal gegen CPU</strong> –
-              erst wählst du deinen Helden, dann den <strong>CPU-Gegner</strong> und seine
-              <strong>Stufe von 1 (gemütlich) bis 9 (knallhart)</strong>, dann erscheint
-              „Start Game?“. Die Stufe stellst du direkt bei der CPU-Wahl oder in den
-              Einstellungen ein – sie wird gespeichert. <strong>2 Spieler lokal:</strong>
+              erst wählst du deinen Helden, dann den <strong>CPU-Gegner</strong>. Danach
+              klappt das <strong>Schwierigkeits-Fenster</strong> aus: Wähle die
+              <strong>Stufe von 1 (gemütlich) bis 10</strong> und bestätige sie
+              (A / Enter / Start oder Tippen auf die Stufe) – erst dann erscheint
+              „Start Game?“. Mit <strong>B</strong> geht es vom Fenster zurück zur
+              CPU-Wahl. <strong>Stufe 10 „Unbesiegbar“</strong> ⚠ ist maximal stark:
+              blitzschnelle Reaktion, keine Fehler, perfektes Timing – nur für
+              echte Profis! Die Stufe kannst du auch in den Einstellungen
+              einstellen – sie wird gespeichert. <strong>2 Spieler lokal:</strong>
               erst Spieler 1, dann Spieler 2, dann Start. <strong>Online:</strong> jeder
               wählt seinen eigenen Helden und beide bestätigen. Mit <strong>B</strong>
               (Controller) bzw. Esc oder dem Zurück-Button nimmst du die letzte Wahl
@@ -375,6 +372,24 @@
           <p class="hint">Esc / B: weiter spielen · Steuerungs-Änderungen gelten sofort
               beim Weiterspielen · Online gibt es keinen Neustart (Hauptmenü beendet).</p>
         </section>
+      </div>
+
+      <!-- Schwierigkeits-Fenster (V9.2): klappt nach der CPU-Wahl aus,
+           erst nach Bestätigung erscheint der Start-Game-Balken. -->
+      <div class="difficulty-popup hidden" id="difficultyPopup" role="dialog"
+           aria-modal="true" aria-labelledby="difficultyTitle">
+        <div class="difficulty-card">
+          <div class="difficulty-flames" aria-hidden="true"></div>
+          <h2 class="difficulty-title" id="difficultyTitle">🤖 CPU-Stufe wählen</h2>
+          <p class="difficulty-sub" id="difficultySub"></p>
+          <div class="difficulty-levels" id="difficultyLevels" role="listbox"
+               aria-label="Schwierigkeit Stufe 1 bis 10"></div>
+          <div class="difficulty-actions">
+            <button class="menu-item menu-bar back" id="difficultyBack" type="button">← CPU-Gegner ändern (B)</button>
+            <button class="menu-item menu-bar primary" id="difficultyConfirm" type="button">✓ Stufe bestätigen</button>
+          </div>
+          <p class="hint difficulty-hint">Pfeile / D-Pad: Stufe wählen · A / Enter / Start / Tippen auf Stufe: bestätigen · B / Esc: zurück zur CPU-Wahl</p>
+        </div>
       </div>
 
       <button class="start-bar flame-bar start-game-bar hidden" id="startBar" type="button" data-action="start-game" data-ready="false">🔥 Start Game? 🔥</button>

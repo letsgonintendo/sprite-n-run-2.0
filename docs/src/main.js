@@ -1,6 +1,7 @@
-// Browser shell V9 "Sprite n Run": title -> category bars (Versus Lokal /
+// Browser shell V9.2 "Sprite n Run": title -> category bars (Versus Lokal /
 // Versus Online / Einstellungen) -> Map -> Charakter-Select in Reihenfolge
-// (CPU: P1 -> CPU-Gegner + Bot-Stufe 1-9 -> Start Game; 2P: P1 -> P2 ->
+// (CPU: P1 -> CPU-Gegner -> Schwierigkeits-Fenster Stufe 1-10 bestaetigen
+// -> Start Game; 2P: P1 -> P2 ->
 // Start; Online: jeder seinen, beide bestätigen; B = Wahl zurücknehmen,
 // A/Start = starten), item grid, online P2P lockstep, per-map music,
 // fullscreen dynamic viewport. Rules in game.js, drawing in render.js,
@@ -9,7 +10,7 @@
 // Contracts (Paket A/B): config.CHARACTERS = [{id, name, label, desc}],
 // courses.COURSES = map list (16 incl. cybercity, data-driven), createMatch({characters: [idP1, idP2], course,
 // mode, starsToWin, roundsToWin, lives, rouletteRate, customMoves,
-// botLevel: 1..9}), player.character / score / lives / coins. Everything
+// botLevel: 1..10}), player.character / score / lives / coins. Everything
 // is read defensively so the shell also boots before those exports land.
 //
 // Paket-B class interface (styles.css): main menu .cat-bar[data-cat]
@@ -99,7 +100,7 @@ const selection = {
   course: COURSES[0]?.id || 'random',
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
   rouletteRate: 7, customMoves: false, sound: true, musicVolume: 70,
-  botLevel: 4, // CPU-Stufe 1..9 (V9, auch in Einstellungen, gespeichert)
+  botLevel: 4, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
   touchVisibility: 'auto' // 'auto' | 'on' | 'off' (mirrored in controls)
 };
@@ -153,7 +154,8 @@ try {
       selection.touchVisibility = saved.touchVisibility;
     }
     if (Number.isFinite(saved.botLevel)) {
-      selection.botLevel = Math.max(1, Math.min(9, Math.round(saved.botLevel)));
+      // Alte gespeicherte Stufen (1-9) bleiben gueltig, 10 ist neu (V9.2).
+      selection.botLevel = Math.max(1, Math.min(10, Math.round(saved.botLevel)));
     }
   }
 } catch { /* private mode / corrupt value: defaults stay */ }
@@ -167,7 +169,15 @@ function effectiveCharacters(mode) {
   return [p1, p2];
 }
 const clampBotLevel = v =>
-  Number.isFinite(v) ? Math.max(1, Math.min(9, Math.round(v))) : 4;
+  Number.isFinite(v) ? Math.max(1, Math.min(10, Math.round(v))) : 4;
+const BOT_LEVEL_NAMES = (Array.isArray(config.BOT_LEVEL_NAMES) &&
+  config.BOT_LEVEL_NAMES.length > 10) ? config.BOT_LEVEL_NAMES
+  : ['', 'Gemütlich', 'Leicht', 'Locker', 'Normal', 'Fordernd', 'Stark',
+     'Sehr stark', 'Knallhart', 'Fast unbesiegbar', 'Unbesiegbar'];
+const botLevelLabel = v => {
+  const level = clampBotLevel(v);
+  return `Stufe ${level}/10${level === 10 ? ' – Unbesiegbar ⚠' : ''}`;
+};
 
 // --- Shell state -------------------------------------------------------------
 let match = createMatch(matchOptions(selection.mode));
@@ -177,7 +187,12 @@ let flow = false;            // inside Versus flow (Map -> Charakter -> Start)
 let versus = 'local';        // 'local' | 'online'
 let panelReturn = null;      // 'character' when Map/Items opened from char panel
 let picking = 0;             // character select: which player is picking
-let chosen = [false, false]; // both chosen -> fiery Start-Game bar
+let chosen = [false, false]; // both chosen (+ Stufe bestaetigt) -> Start bar
+// V9.2 Schwierigkeits-Fenster (nur Versus CPU): klappt nach der
+// CPU-Wahl aus; erst nach Bestaetigung erscheint Start Game.
+let difficultyOpen = false;
+let difficultyConfirmed = false;
+let difficultyPrevLevel = 4; // Wert vor dem Fenster (B = verwerfen)
 let paused = false;
 let editorOpen = false;
 let soundOn = selection.sound;
@@ -551,8 +566,8 @@ function paintFocus() {
       // mehr Fade (Übergang per CSS-Transition, V8.2).
       const dist = Math.abs(i - focus.index);
       el.dataset.distance = String(dist);
-      el.style.setProperty('--fly-scale', dist === 0 ? '1.16' : dist === 1 ? '0.74' : '0.58');
-      el.style.setProperty('--fly-x', dist === 0 ? '14px' : dist === 1 ? '-30px' : '-52px');
+      el.style.setProperty('--fly-scale', dist === 0 ? '1.13' : dist === 1 ? '0.78' : '0.64');
+      el.style.setProperty('--fly-x', dist === 0 ? '8px' : dist === 1 ? '-14px' : '-24px');
       el.style.setProperty('--fly-opacity', dist === 0 ? '1' : dist === 1 ? '0.58' : '0.36');
       el.style.setProperty('--fly-sat', dist === 0 ? '1.15' : dist === 1 ? '0.75' : '0.5');
     }
@@ -587,6 +602,7 @@ function moveFocus(dx, dy) {
   if (next !== focus.index) {
     focus.index = next;
     paintFocus();
+    if (difficultyOpen) syncDifficultyPreview();
     playCue('menuMove');
   }
 }
@@ -665,6 +681,7 @@ function showScreen(name, focusIndex = 0) {
   if (!name) {
     setFocusables([]);
     $('startBar').classList.add('hidden');
+    syncDifficultyPopup();
     return;
   }
   if (name === 'main') refreshMain();
@@ -685,7 +702,10 @@ function showScreen(name, focusIndex = 0) {
     // a card three slots earlier (often Sprite Bro Eins) instead of
     // the hero Leon had navigated to / saved.
     const list = focusablesFor('character');
-    if (chosen[0] && chosen[1] && list.includes($('startBar'))) {
+    if (difficultyOpen) {
+      idx = Math.max(0, list.findIndex(el =>
+        Number(el.dataset?.level) === clampBotLevel(selection.botLevel)));
+    } else if (chosen[0] && chosen[1] && list.includes($('startBar'))) {
       idx = list.indexOf($('startBar'));
     } else {
       const slot = versus === 'online' ? onlineState.localIndex : picking;
@@ -697,17 +717,22 @@ function showScreen(name, focusIndex = 0) {
   setFocusables(focusablesFor(name), colsFor(name), idx);
   if (name === 'character') updateStartBar();
   else $('startBar').classList.add('hidden');
+  syncDifficultyPopup();
 }
 function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('settingsButton')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('modeBack')];
     case 'online': return [$('onlineHost'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
-    case 'character': return [$('panelMap'), $('panelControls'), $('panelItems'),
-      ...charCards.map(c => c.el),
-      ...(botBarVisible() ? [$('botLevelBar')] : []),
-      ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
-      $('charBack')];
+    case 'character':
+      if (difficultyOpen) {
+        return [...difficultyButtons.map(b => b.el),
+          $('difficultyConfirm'), $('difficultyBack')];
+      }
+      return [$('panelMap'), $('panelControls'), $('panelItems'),
+        ...charCards.map(c => c.el),
+        ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
+        $('charBack')];
     case 'map': return [...mapCards.map(c => c.el), $('mapBack')];
     case 'items': return [...itemCells.map(c => c.el),
       $('itemsAll'), $('itemsNone'), $('itemsClassic'), $('itemsBack')];
@@ -721,6 +746,7 @@ function focusablesFor(name) {
   }
 }
 function colsFor(name) {
+  if (name === 'character' && difficultyOpen) return difficultyCols();
   if (name === 'character') return Math.max(2, Math.min(6, Math.floor(($('charCards').getBoundingClientRect?.().width || 720) / 150) || 4));
   if (name === 'items') return 4;
   if (name === 'map') {
@@ -767,7 +793,7 @@ function refreshMain() {
   $('menuSummary').textContent =
     `${c1.name} vs. ${c2.name} · ${courseName(selection.course)} · ` +
     `${selection.starsToWin} Sprites · ${selection.roundsToWin} Rundensiege` +
-    (selection.mode === 'cpu' ? ` · CPU-Stufe ${clampBotLevel(selection.botLevel)}/9` : '');
+    (selection.mode === 'cpu' ? ` · CPU-${botLevelLabel(selection.botLevel)}` : '');
   updateHud();
 }
 
@@ -810,25 +836,145 @@ const charCards = CHARACTERS.map(c => {
   $('charCards').appendChild(el);
   return { id: c.id, el, canvas: cv, badge };
 });
-// V9 select flow state: picking 0 = P1 (or own hero online),
-// picking 1 = CPU opponent / P2, both chosen = Start-Game phase.
+// Select flow state: picking 0 = P1 (or own hero online), picking 1 =
+// CPU opponent / P2. Versus CPU then opens the difficulty window
+// (V9.2); only after confirming a level does Start Game appear.
 // B/Esc/Zurück deselects step by step (deselectCharacter below).
-function botBarVisible() {
-  return versus !== 'online' && selection.mode === 'cpu' &&
-    (picking === 1 || (chosen[0] && chosen[1]));
+const difficultyButtons = [];
+for (let level = 1; level <= 10; level++) {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'difficulty-level menu-bar' +
+    (level === 10 ? ' difficulty-level--max' : '');
+  el.dataset.level = String(level);
+  el.style.setProperty?.('--diff', String((level - 1) / 9));
+  el.setAttribute?.('role', 'option');
+  el.setAttribute?.('aria-label',
+    `Stufe ${level} von 10: ${BOT_LEVEL_NAMES[level]}` +
+    (level === 10 ? ', Warnung: maximal stark' : ''));
+  const num = document.createElement('span');
+  num.className = 'difficulty-num';
+  num.textContent = String(level);
+  const name = document.createElement('span');
+  name.className = 'difficulty-name';
+  name.textContent = level === 10
+    ? '10 – Unbesiegbar ⚠' : `${level} – ${BOT_LEVEL_NAMES[level]}`;
+  const flames = document.createElement('span');
+  flames.className = 'difficulty-flame-pips';
+  flames.textContent = '🔥'.repeat(Math.ceil(level / 2));
+  el.appendChild(num);
+  el.appendChild(name);
+  el.appendChild(flames);
+  // Tap/click on a level confirms it immediately (V9.2).
+  el.addEventListener('click', () => confirmDifficulty(level));
+  el.addEventListener('mouseenter', () => {
+    if (!difficultyOpen) return;
+    const list = focusablesFor('character');
+    const idx = list.indexOf(el);
+    if (idx >= 0 && idx !== focus.index) {
+      focus.index = idx;
+      paintFocus();
+      syncDifficultyPreview();
+    }
+  });
+  $('difficultyLevels').appendChild(el);
+  difficultyButtons.push({ level, el });
 }
-function refreshBotBar() {
-  const bar = $('botLevelBar');
-  if (!bar) return;
+function difficultyCols() {
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  return w > h ? 5 : 2; // matches the CSS grid (landscape 5, portrait 2)
+}
+function refreshDifficulty() {
   const level = clampBotLevel(selection.botLevel);
   selection.botLevel = level;
-  bar.classList.toggle('hidden', !botBarVisible() || screen !== 'character');
-  bar.dataset.botLevel = String(level);
-  bar.style.setProperty?.('--bot-level', String(level));
-  const value = $('botLevelValue');
-  if (value) value.textContent = `Stufe ${level}/9`;
-  const pips = $('botLevelPips');
-  if (pips) pips.textContent = '●'.repeat(level) + '○'.repeat(9 - level);
+  const sub = $('difficultySub');
+  if (sub) {
+    sub.textContent =
+      `${characterById(selection.characters[1]).name} als CPU-Gegner · ` +
+      `${botLevelLabel(level)} – ${BOT_LEVEL_NAMES[level]}` +
+      (level === 10 ? ' · Maximal stark, nur für Profis!' : '');
+    sub.classList.toggle('difficulty-sub--max', level === 10);
+  }
+  for (const btn of difficultyButtons) {
+    const on = btn.level === level;
+    btn.el.classList.toggle('selected', on);
+    btn.el.dataset.selected = on ? 'true' : 'false';
+    btn.el.setAttribute?.('aria-selected', on ? 'true' : 'false');
+  }
+  const confirm = $('difficultyConfirm');
+  if (confirm) confirm.textContent = `✓ ${botLevelLabel(level)} bestätigen`;
+}
+function syncDifficultyPreview() {
+  const el = focus.list[focus.index];
+  const level = Number(el?.dataset?.level);
+  if (Number.isFinite(level) && level >= 1 && level <= 10) {
+    selection.botLevel = level; // preview only, saved on confirm
+  }
+  refreshDifficulty();
+}
+function syncDifficultyPopup() {
+  const popup = $('difficultyPopup');
+  if (popup) {
+    popup.classList.toggle('hidden',
+      !difficultyOpen || screen !== 'character' || editorOpen);
+    popup.dataset.open = difficultyOpen ? 'true' : 'false';
+    popup.dataset.level = String(clampBotLevel(selection.botLevel));
+  }
+  if (difficultyOpen && screen === 'character') {
+    screenEls.character.classList.add('blurred-under');
+  } else if (screen === 'character' && panelReturn !== 'character') {
+    screenEls.character.classList.remove('blurred-under');
+  }
+}
+function openDifficulty() {
+  difficultyOpen = true;
+  difficultyConfirmed = false;
+  difficultyPrevLevel = clampBotLevel(selection.botLevel);
+  selection.botLevel = difficultyPrevLevel;
+  refreshDifficulty();
+  syncDifficultyPopup();
+  const list = focusablesFor('character');
+  const idx = Math.max(0, list.findIndex(el =>
+    Number(el.dataset?.level) === difficultyPrevLevel));
+  setFocusables(list, colsFor('character'), idx);
+  updateStartBar(); // Start bleibt versteckt, bis bestaetigt ist
+}
+function confirmDifficulty(level) {
+  if (!difficultyOpen || screen !== 'character') return;
+  ensureAudio();
+  playCue('menuSelect');
+  selection.botLevel = clampBotLevel(
+    Number.isFinite(level) ? level : selection.botLevel);
+  saveSelection();
+  difficultyOpen = false;
+  difficultyConfirmed = true;
+  syncDifficultyPopup();
+  refreshCharacter();
+  focusCharacterTarget($('startBar'));
+  const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
+  showToast(`${c1.name} vs. ${c2.name} (CPU ${botLevelLabel(selection.botLevel)})` +
+    ' – A oder Start startet!', 2600);
+}
+function cancelDifficulty() {
+  if (!difficultyOpen) return false;
+  ensureAudio();
+  playCue('menuBack');
+  selection.botLevel = difficultyPrevLevel; // unconfirmed preview discarded
+  difficultyOpen = false;
+  difficultyConfirmed = false;
+  chosen[1] = false;
+  picking = 1;
+  syncDifficultyPopup();
+  refreshCharacter();
+  focusCard(selection.characters[1]);
+  showToast('CPU-Gegner neu wählen!', 2000);
+  return true;
+}
+function resetDifficulty() {
+  difficultyOpen = false;
+  difficultyConfirmed = false;
+  syncDifficultyPopup();
 }
 function focusCharacterTarget(el) {
   if (screen !== 'character' || !el) return;
@@ -865,24 +1011,29 @@ function refreshCharacter() {
         : `Du bist Spieler ${me + 1}. Wähle deinen Helden – ` +
           (chosen[1 - me] ? 'dein Gegner hat schon gewählt!' : 'dein Gegner wählt gleichzeitig.') +
           (chosen[me] ? ' B nimmt deine Wahl zurück.' : '');
+  } else if (difficultyOpen) {
+    $('charTitle').textContent = 'CPU-Stufe wählen';
+    $('charHint').textContent =
+      'Wähle die Stufe (1–10) im Fenster und bestätige sie – ' +
+      'erst dann erscheint „Start Game?“. B = CPU-Gegner ändern.';
   } else if (ready) {
     const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
     $('charTitle').textContent = 'Bereit?';
     $('charHint').textContent =
       `${c1.name} vs. ${c2.name}` +
-      (selection.mode === 'cpu' ? ` (CPU Stufe ${clampBotLevel(selection.botLevel)}/9)` : '') +
+      (selection.mode === 'cpu' ? ` (CPU ${botLevelLabel(selection.botLevel)})` : '') +
       ' – A oder Start-Taste startet, B ändert die letzte Wahl.';
   } else if (selection.mode === 'cpu' && picking === 0) {
     $('charTitle').textContent = 'Spieler 1, wähle deinen Helden!';
     $('charHint').textContent =
-      'Danach wählst du den CPU-Gegner und seine Stufe (1–9). ' +
+      'Danach wählst du den CPU-Gegner und seine Stufe (1–10). ' +
       'Oben: Map, Steuerung und Items anpassen.';
   } else if (selection.mode === 'cpu') {
     $('charTitle').textContent = 'CPU-Gegner wählen';
     $('charHint').textContent =
       `${characterById(selection.characters[0]).name} spielt für dich – ` +
-      'gegen wen soll die CPU antreten? Stufe unten einstellen ' +
-      '(◀ ▶ oder − / +), B = eigene Wahl ändern.';
+      'gegen wen soll die CPU antreten? Danach klappt das ' +
+      'Schwierigkeits-Fenster aus (Stufe 1–10). B = eigene Wahl ändern.';
   } else if (picking === 0) {
     $('charTitle').textContent = 'Spieler 1, wähle deinen Helden!';
     $('charHint').textContent = 'Danach wählt Spieler 2. Oben: Map, Steuerung und Items anpassen.';
@@ -916,12 +1067,13 @@ function refreshCharacter() {
     back.textContent = (chosen[0] || chosen[1])
       ? '← Auswahl ändern (B)' : '← Zurück';
   }
-  refreshBotBar();
+  if (difficultyOpen) refreshDifficulty();
   updateStartBar();
   updateHud();
 }
 function updateStartBar() {
-  const ready = chosen[0] && chosen[1];
+  const ready = chosen[0] && chosen[1] && !difficultyOpen &&
+    (versus === 'online' || selection.mode !== 'cpu' || difficultyConfirmed);
   const bar = $('startBar');
   bar.classList.toggle('hidden', !ready || screen !== 'character' || editorOpen);
   bar.classList.toggle('ready', ready);
@@ -931,7 +1083,7 @@ function updateStartBar() {
     bar.textContent = versus === 'online' && onlineState.localReady
       ? '⏳ Warte auf Gegner …' : '🔥 Start Game? 🔥';
   }
-  refreshBotBar();
+  syncDifficultyPopup();
   if (screen === 'character') {
     const cur = focus.list[focus.index];
     const list = focusablesFor('character');
@@ -969,6 +1121,7 @@ function pickCharacter(id) {
       (chosen[1 - me] ? ' A / Start bestätigt.' : ' Warte auf Gegner …'), 2200);
     return;
   }
+  if (difficultyOpen) return; // Fenster offen: erst Stufe bestaetigen
   selection.characters[picking] = id;
   chosen[picking] = true;
   saveSelection();
@@ -979,17 +1132,23 @@ function pickCharacter(id) {
     // Focus lands on the previously saved CPU/P2 hero card.
     focusCard(selection.characters[1]);
     showToast(selection.mode === 'cpu'
-      ? `${characterById(id).name} für dich – jetzt CPU-Gegner + Stufe wählen!`
+      ? `${characterById(id).name} für dich – jetzt CPU-Gegner wählen!`
       : `${characterById(id).name} für Spieler 1 – jetzt Spieler 2!`, 2600);
+    return;
+  }
+  if (selection.mode === 'cpu' && versus !== 'online') {
+    // V9.2: Schwierigkeits-Fenster klappt aus, Start erst danach.
+    refreshCharacter();
+    popCard(id);
+    openDifficulty();
+    refreshCharacter();
     return;
   }
   refreshCharacter();
   popCard(id);
   focusCharacterTarget($('startBar'));
   const [c1, c2] = effectiveCharacters(selection.mode).map(characterById);
-  showToast(`${c1.name} vs. ${c2.name}` +
-    (selection.mode === 'cpu' ? ` (CPU Stufe ${clampBotLevel(selection.botLevel)}/9)` : '') +
-    ' – A oder Start startet!', 2600);
+  showToast(`${c1.name} vs. ${c2.name} – A oder Start startet!`, 2600);
 }
 // B/Esc/Zurück in der Charakterwahl: letzte Wahl zurücknehmen.
 // Returns true when a deselect happened (screen stays), false when
@@ -997,6 +1156,8 @@ function pickCharacter(id) {
 function deselectCharacter() {
   if (screen !== 'character') return false;
   ensureAudio();
+  // B im Schwierigkeits-Fenster: zurueck zur CPU-Wahl (V9.2).
+  if (difficultyOpen) return cancelDifficulty();
   if (versus === 'online') {
     const me = onlineState.localIndex;
     if (!chosen[me] || onlineState.started) return false;
@@ -1012,10 +1173,21 @@ function deselectCharacter() {
     showToast('Auswahl zurückgenommen – wähle neu!', 2000);
     return true;
   }
+  if (chosen[0] && chosen[1] && selection.mode === 'cpu' &&
+      versus !== 'online' && difficultyConfirmed) {
+    // Start phase -> Schwierigkeits-Fenster erneut oeffnen (V9.2),
+    // B darin geht dann zur CPU-Wahl zurueck.
+    playCue('menuBack');
+    openDifficulty();
+    refreshCharacter();
+    showToast('CPU-Stufe ändern!', 1800);
+    return true;
+  }
   if (chosen[0] && chosen[1]) {
     // Start phase -> back to CPU/P2 selection.
     chosen[1] = false;
     picking = 1;
+    difficultyConfirmed = false;
   } else if (picking === 1 && chosen[0]) {
     // CPU/P2 phase -> back to P1 selection.
     chosen[0] = false;
@@ -1038,6 +1210,9 @@ function onStartBar() {
   if (screen !== 'character' || document.body.classList.contains('playing')) return;
   ensureAudio();
   if (!(chosen[0] && chosen[1])) return;
+  if (difficultyOpen) return;
+  if (versus !== 'online' && selection.mode === 'cpu' &&
+      !difficultyConfirmed) return;
   if (versus === 'online') {
     if (onlineState.localReady) { // Doppel-Tap: nur Feedback, kein Resend
       showToast('Bereit! Warte auf deinen Gegner …', 1800);
@@ -1116,12 +1291,14 @@ function pickMap(id) {
     onlineSend({ type: 'map', course: id });
     onlineSend({ type: 'toCharacter' });
     chosen = [false, false];
+    resetDifficulty();
     showScreen('character');
     return;
   }
   if (flow) {
     picking = 0;
     chosen = [false, false];
+    resetDifficulty();
     showScreen('character');
   } else {
     showToast(`Map: ${courseName(id)} – gespeichert!`, 2200);
@@ -1131,8 +1308,9 @@ function pickMap(id) {
 // --- Settings ------------------------------------------------------------------
 const SETTING_DEFS = [
   {
-    key: 'botLevel', label: '🤖 CPU-Stufe (Bot-Level)', numeric: [1, 9],
-    fmt: v => `Stufe ${v}/9${v <= 2 ? ' 🌱' : v >= 8 ? ' 🔥' : ''}`
+    key: 'botLevel', label: '🤖 CPU-Stufe (Bot-Level)', numeric: [1, 10],
+    fmt: v => v === 10 ? 'Stufe 10/10 – Unbesiegbar ⚠🔥'
+      : `Stufe ${v}/10${v <= 2 ? ' 🌱' : v >= 8 ? ' 🔥' : ''}`
   },
   { key: 'starsToWin', label: 'Sprites zum Sieg', numeric: [1, 99], fmt: v => `${v} Sprites` },
   { key: 'roundsToWin', label: 'Rundensiege zum Match', numeric: [1, 99], fmt: v => `${v}` },
@@ -1214,8 +1392,8 @@ function setNumericSetting(key, value) {
   saveSelection();
   refreshSettings();
   if (key === 'botLevel') {
-    refreshBotBar();
-    if (screen === 'character') refreshCharacter();
+    refreshDifficulty();
+    if (screen === 'character' && !difficultyOpen) refreshCharacter();
   }
   if (key === 'musicVolume') {
     try { music.setVolume(v / 100); } catch { /* ignore */ }
@@ -1472,6 +1650,7 @@ function handleOnlineMessage(msg) {
     case 'toCharacter':
       if (!onlineState.isHost && !onlineState.started) {
         chosen = [false, false];
+        resetDifficulty();
         onlineState.localReady = false; onlineState.remoteReady = false;
         showScreen('character');
       }
@@ -1724,6 +1903,7 @@ function goMainMenu() {
   flow = false;
   panelReturn = null;
   chosen = [false, false];
+  resetDifficulty();
   if (onlineState.started || onlineState.connected) closeOnline();
   versus = 'local';
   picking = 0;
@@ -1753,6 +1933,7 @@ function startMatch(mode) {
   paused = false;
   flow = false;
   picking = 0;
+  resetDifficulty();
   document.body.classList.add('playing');
   showScreen(null);
   controls.setLocalMode(mode === 'local');
@@ -1833,9 +2014,12 @@ window.addEventListener('keydown', e => {
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveFocus(-1, 0);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') moveFocus(1, 0);
     else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
-      // Bei „Start Game?“ startet A/Enter direkt (V9), egal wo der
+      // Im Schwierigkeits-Fenster bestaetigt Enter die fokussierte
+      // Stufe (oder den fokussierten Button), Start gibt es erst danach.
+      if (difficultyOpen) activateFocused();
+      // Bei „Start Game?“ startet A/Enter direkt, egal wo der
       // Fokus gerade steht; B/Esc nimmt vorher die Wahl zurück.
-      if (screen === 'character' && chosen[0] && chosen[1]) {
+      else if (screen === 'character' && chosen[0] && chosen[1]) {
         ensureAudio(); playCue('menuSelect'); onStartBar();
       } else activateFocused();
     } else if (e.code === 'KeyP' && screen === 'pause' && !e.repeat) {
@@ -1966,8 +2150,14 @@ function pollMenuGamepad(now) {
     return;
   }
   if (back) { goBack(); return; } // Charakterwahl: B deselektiert zuerst
+  if (difficultyOpen && (confirm || startBtn)) {
+    // A bestaetigt die fokussierte Stufe, Start die Vorschau-Stufe.
+    if (startBtn && !confirm) confirmDifficulty();
+    else activateFocused();
+    return;
+  }
   if (screen === 'character' && chosen[0] && chosen[1] && (confirm || startBtn)) {
-    // „Start Game?“: A oder Start-Taste startet (V9).
+    // „Start Game?“: A oder Start-Taste startet.
     ensureAudio(); playCue('menuSelect'); onStartBar();
     return;
   }
@@ -2336,6 +2526,9 @@ function fitCanvas() {
     match.options.viewH = 720;
   }
   controls.applyLayout();
+  if (difficultyOpen && focus.cols !== difficultyCols()) {
+    setFocusables(focusablesFor('character'), colsFor('character'), focus.index);
+  }
 }
 let fitTimer = 0;
 function scheduleFitCanvas() {
@@ -2374,37 +2567,27 @@ $('flowLocal').addEventListener('click', () => {
   selection.mode = 'local'; saveSelection(); showScreen('map');
 });
 $('panelMap').addEventListener('click', () => {
-  if (screen === 'character') { panelReturn = 'character'; showScreen('map'); }
+  if (screen === 'character' && !difficultyOpen) {
+    panelReturn = 'character'; showScreen('map');
+  }
 });
 $('panelItems').addEventListener('click', () => {
-  if (screen === 'character') { panelReturn = 'character'; showScreen('items'); }
+  if (screen === 'character' && !difficultyOpen) {
+    panelReturn = 'character'; showScreen('items');
+  }
 });
 $('panelControls').addEventListener('click', () => {
-  if (screen === 'character') openEditor('character');
+  if (screen === 'character' && !difficultyOpen) openEditor('character');
 });
 $('startBar').addEventListener('click', onStartBar);
-$('botLevelBar').addEventListener('click', () => {
-  if (screen !== 'character') return;
-  ensureAudio();
-  // Tippen auf die Leiste: Stufe +1 (bei 9 wieder auf 1).
-  const next = clampBotLevel(selection.botLevel) >= 9
-    ? 1 : clampBotLevel(selection.botLevel) + 1;
-  setNumericSetting('botLevel', next);
-  playCue('menuSelect');
+$('difficultyConfirm').addEventListener('click', () => confirmDifficulty());
+$('difficultyBack').addEventListener('click', () => cancelDifficulty());
+$('difficultyPopup').addEventListener('click', e => {
+  // Tippen auf den abgedunkelten Hintergrund = Abbrechen (wie B).
+  if (e.target === $('difficultyPopup')) cancelDifficulty();
 });
-$('botLevelDown').addEventListener('click', e => {
-  e.stopPropagation?.();
-  if (screen !== 'character') return;
-  ensureAudio();
-  adjustSetting('botLevel', -1);
-});
-$('botLevelUp').addEventListener('click', e => {
-  e.stopPropagation?.();
-  if (screen !== 'character') return;
-  ensureAudio();
-  adjustSetting('botLevel', 1);
-});
-wireHover($('botLevelBar'));
+wireHover($('difficultyConfirm'));
+wireHover($('difficultyBack'));
 // Touch/pointer syncs the visible focus, so switching back to
 // controller/keyboard continues exactly where the finger was (V9).
 function syncFocusFromPointer(root, list, apply) {

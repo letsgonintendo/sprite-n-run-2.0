@@ -58,11 +58,12 @@ export function createMatch(options = {}) {
   opts.roundsToWin = clampCount(opts.roundsToWin, DEFAULT_OPTIONS.roundsToWin);
   opts.lives = opts.lives === Infinity ? Infinity : clampCount(opts.lives, DEFAULT_OPTIONS.lives);
   if (!Number.isFinite(opts.seed)) opts.seed = (Math.random() * 0xffffffff) >>> 0;
-  // V9 bot difficulty: botLevel 1..9 (mode 'cpu' -> player 2), optional
+  // Bot difficulty: botLevel 1..10 (mode 'cpu' -> player 2), optional
   // botLevels [p1, p2] for mode 'bot' self-play. Invalid values fall
-  // back to the default level, never to a broken bot.
+  // back to the default level, never to a broken bot. Saved values
+  // from older versions (1..9) stay valid as-is.
   const clampLevel = v => Number.isFinite(v)
-    ? Math.max(1, Math.min(9, Math.round(v))) : DEFAULT_OPTIONS.botLevel;
+    ? Math.max(1, Math.min(10, Math.round(v))) : DEFAULT_OPTIONS.botLevel;
   opts.botLevel = clampLevel(opts.botLevel);
   opts.botLevels = Array.isArray(opts.botLevels)
     ? [clampLevel(opts.botLevels[0]), clampLevel(opts.botLevels[1])] : null;
@@ -842,17 +843,20 @@ function botControlLegacy(match, p, dt) {
   return input;
 }
 
-// --- V9 bot (difficulty 1..9) ----------------------------------------
+// --- Bot brain (difficulty 1..10) -------------------------------------
 // Level 1 is the legacy V8 bot (botControlLegacy, unchanged behaviour).
-// Levels 2..9 use the brain below, scaled by BOT_SKILL (config.js):
+// Levels 2..10 use the brain below, scaled by BOT_SKILL (config.js):
 // reaction cadence, mistakes/hesitation, aim noise, waypoint routing
 // (platform graph + vines + rope-arrow blocks, incl. the upper tier),
 // stomp/pound/push timing, item leading/timing, dodging projectiles,
 // explosions, enemies and shockwaves, opportunistic coins/?-blocks.
 // Fairness: the bot only ever produces legitimate inputs (the same
-// blankInput shape a human produces), at a human decision cadence
-// (level 9 thinks every ~84ms, never frame-perfect), with no
-// teleports or physics cheats. All randomness goes through
+// blankInput shape a human produces), at a bounded decision cadence
+// (level 9 ~84ms human, level 10 ~32ms "Unbesiegbar", never
+// frame-perfect), with no teleports or physics cheats. Level 10
+// additionally widens its dodge/intercept windows and tightens its
+// timeouts (the `apex` branches below) - same moves, sharper timing.
+// All randomness goes through
 // rand(match), so a seeded match stays deterministic; the bot is
 // local-only (online lockstep never runs it).
 export function botLevelFor(match, p) {
@@ -934,7 +938,7 @@ function botGraph(match) {
 
 // Dijkstra from the player's feet to a goal point (goal.y = center).
 // Returns a list of waypoint nodes, or null when nothing sensible.
-function botPlanPath(match, p, goal, ban, banPenalty = 900) {
+function botPlanPath(match, p, goal, ban, banPenalty = 900, apex = false) {
   const graph = botGraph(match);
   const { nodes, adj } = graph;
   const c = center(p);
@@ -944,12 +948,16 @@ function botPlanPath(match, p, goal, ban, banPenalty = 900) {
   const prev = new Array(nodes.length).fill(-1);
   const done = new Array(nodes.length).fill(false);
   const banCost = node => (ban && ban[`${Math.round(node.x / 48)},${Math.round(node.y / 48)}`] > match.elapsed) ? banPenalty : 0;
+  // Apex routing prefers reliable climb/rope entries over long
+  // platform-hop chains (fewer missed landings, fewer loops).
+  const nodeCost = node => apex &&
+    (node.kind === 'platform' || node.kind === 'block') ? 70 : 0;
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
     const dx = wrappedDx(match, node.x, c.x);
     const dy = node.y - feetY;
     if (Math.abs(dx) > 430 || dy < -175) continue;
-    dist[i] = Math.hypot(dx, dy * 0.7) + banCost(node);
+    dist[i] = Math.hypot(dx, dy * 0.7) + banCost(node) + nodeCost(node);
   }
   let goalIdx = -1, goalScore = Infinity;
   for (let i = 0; i < nodes.length; i++) {
@@ -967,7 +975,7 @@ function botPlanPath(match, p, goal, ban, banPenalty = 900) {
     done[u] = true;
     if (u === goalIdx) break;
     for (const [v, cost] of adj[u]) {
-      const nd = dist[u] + cost + banCost(nodes[v]);
+      const nd = dist[u] + cost + banCost(nodes[v]) + nodeCost(nodes[v]);
       if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
     }
   }
@@ -986,9 +994,10 @@ function botControl(match, p, dt) {
   const level = botLevelFor(match, p);
   if (level <= 1) return botControlLegacy(match, p, dt);
   const skill = BOT_SKILL[level] || BOT_SKILL[4];
-  // V9.1 routing fixes are expert-only (levels 7-9): lower levels keep
+  // V9.1 routing fixes are expert-only (levels 7-10): lower levels keep
   // their V9 behaviour exactly, level 1 stays the legacy bot.
   const expert = level >= 7;
+  const apex = level >= 10; // V9.2 "Unbesiegbar": sharpened windows
   const st = p.botState || (p.botState = {
     path: null, wp: 0, goalKey: '', replan: 0, wpTime: 0, ban: {},
     hesitate: 0, wrongDir: 0, wrongTime: 0, forget: 0, mistakeCd: 0,
@@ -1086,6 +1095,15 @@ function botControl(match, p, dt) {
       input.up = false; input.down = false;
       return input;
     }
+    if (apex && goal && goal.y > c.y - 40 && goal.y < c.y + 190) {
+      const gdx = wrappedDx(match, goal.x, c.x);
+      if (Math.abs(gdx) > 190) {
+        setMove(Math.sign(gdx), true);
+        input.jumpPressed = true; input.jump = true;
+        input.up = false; input.down = false;
+        return input;
+      }
+    }
     if (goal && p.y < p.climbing.topY + 36 && !expert) {
       const gdx = wrappedDx(match, goal.x, c.x);
       if (Math.abs(gdx) > 150 && Math.abs(goal.y - c.y) < 170 && level >= 6) {
@@ -1113,18 +1131,34 @@ function botControl(match, p, dt) {
 
   // --- Dodging ------------------------------------------------------
   const dodgeRoll = () => rand(match) < skill.dodge + 0.18;
-  if (skill.dodge > 0 && !p.groundPounding && p.poundHover <= 0) {
+  // Apex: never trade contact with an invincible opponent - break away
+  // (jump the gap if there is room) until the core runs out.
+  if (apex && opponent.invincibleTimer > 0 && odist < 380 &&
+      (odist < 240 || Math.sign(opponent.vx) === -Math.sign(odx)) &&
+      !p.groundPounding && p.poundHover <= 0) {
+    const fleeDir = odx > 0 ? -1 : 1;
+    // Never flee straight into a pit/lava: jump it or hold ground.
+    if (p.grounded && terrainHeightAt(match.course, c.x + fleeDir * 120) === Infinity &&
+        p.botJumpCooldown <= 0) pressJump(0.3);
+    setMove(fleeDir, true);
+    if (p.grounded && odist < 210 && p.botJumpCooldown <= 0) pressJump(0.26);
+    return input;
+  }
+  // Apex spends its post-respawn invulnerability window sprinting
+  // through danger instead of dodging inside it.
+  if (skill.dodge > 0 && !p.groundPounding && p.poundHover <= 0 &&
+      !(apex && p.invulnTimer > 0.35)) {
     // Incoming projectiles: jump / sidestep / push-deflect / duck.
     for (const pr of match.projectiles) {
       if (pr.owner === p.index) continue;
       const pdx = wrappedDx(match, pr.x, c.x);
       const approaching = Math.sign(pr.vx) !== 0 && Math.sign(pdx) !== Math.sign(pr.vx);
-      if (!approaching || Math.abs(pdx) > 300) continue;
+      if (!approaching || Math.abs(pdx) > (apex ? 400 : 300)) continue;
       const tHit = Math.abs(pdx) / Math.max(120, Math.abs(pr.vx));
       const yAt = pr.y + (pr.vy || 0) * tHit + (pr.type === 'frost' ? 620 * tHit * tHit : 0);
-      if (tHit > 0.42 || Math.abs(yAt - c.y) > 52) continue;
+      if (tHit > (apex ? 0.58 : 0.42) || Math.abs(yAt - c.y) > (apex ? 60 : 52)) continue;
       if (!dodgeRoll()) break;
-      if (p.pushCooldown <= 0 && Math.abs(pdx) < 100 && level >= 6 &&
+      if (p.pushCooldown <= 0 && Math.abs(pdx) < (apex ? 128 : 100) && level >= 6 &&
           rand(match) < skill.combat) {
         setMove(Math.sign(pdx), false);
         input.push = true; input.pushPressed = true;
@@ -1142,7 +1176,7 @@ function botControl(match, p, dt) {
     for (const g of match.grenades) {
       const gdx = wrappedDx(match, c.x, g.x);
       const gd = Math.hypot(gdx, c.y - g.y);
-      if (g.fuse > 0.62 || gd > 185) continue;
+      if (g.fuse > (apex ? 0.85 : 0.62) || gd > (apex ? 225 : 185)) continue;
       if (!dodgeRoll()) break;
       setMove(gdx >= 0 ? 1 : -1, true);
       if (p.grounded && g.fuse < 0.38 && p.botJumpCooldown <= 0) pressJump(0.24);
@@ -1150,7 +1184,7 @@ function botControl(match, p, dt) {
     }
     // Opponent pounding / falling onto the bot: sidestep, push, or
     // jump the shockwave as they land.
-    if (ody < -40 && Math.abs(odx) < 150 &&
+    if (ody < -40 && Math.abs(odx) < (apex ? 190 : 150) &&
         (opponent.groundPounding || opponent.poundHover > 0 || opponent.vy > 300)) {
       if (dodgeRoll()) {
         if (p.pushCooldown <= 0 && Math.abs(odx) < 84 && opponent.vy > 180 &&
@@ -1329,8 +1363,20 @@ function botControl(match, p, dt) {
       // Race awareness: if the opponent is clearly closer, a strong
       // bot may intercept them instead of running a lost race.
       if (level >= 7 && distTo(match.star.x, match.star.y) >
-          Math.hypot(wrappedDx(match, match.star.x, oc.x), match.star.y - oc.y) + 340) {
-        value -= 70;
+          Math.hypot(wrappedDx(match, match.star.x, oc.x), match.star.y - oc.y) +
+            (apex ? 170 : 340)) {
+        value -= apex ? 150 : 70;
+      }
+      if (apex) value += 40; // the Sprite race is the whole game
+      // Apex intercept: if the opponent will clearly reach the Sprite
+      // first, hunting them (steal on arrival) beats a lost race.
+      if (apex && opponent.invulnTimer <= 0 && opponent.invincibleTimer <= 0) {
+        const myD = distTo(match.star.x, match.star.y);
+        const oppD = Math.hypot(wrappedDx(match, match.star.x, oc.x),
+          match.star.y - oc.y);
+        if (oppD + 260 < myD && odist < 950) {
+          consider(oc.x + opponent.vx * 0.35, oc.y, 1250, 'opponent', 0.55);
+        }
       }
       consider(match.star.x, match.star.y, value, 'star', 0.26);
     }
@@ -1364,10 +1410,10 @@ function botControl(match, p, dt) {
     }
     // Attack the opponent when close, advantaged, or they carry a
     // Sprite worth stealing; invincibility turns contact into a hit.
-    if (odist < 310 && opponent.invulnTimer <= 0 &&
+    if (odist < (apex ? 400 : 310) && opponent.invulnTimer <= 0 &&
         (opponent.score > 0 || p.invincibleTimer > 0 || opponent.stun > 0 ||
          opponent.slowTimer > 0 || !match.star.active || odist < 175)) {
-      let value = 310 + skill.combat * 270;
+      let value = 310 + skill.combat * 270 + (apex ? 130 : 0);
       if (opponent.score > 0) value += 170;
       if (opponent.stun > 0 || opponent.slowTimer > 0) value += 280;
       if (p.invincibleTimer > 0) value += 340;
@@ -1390,7 +1436,7 @@ function botControl(match, p, dt) {
   // itself is never banned.
   if (goal.banKey && goal.banKey === st.goalAgeKey) st.goalAge += thinkDt;
   else { st.goalAgeKey = goal.banKey || ''; st.goalAge = 0; }
-  if (st.goalAge > 5.5 && ['block', 'powerup', 'coin'].includes(goal.kind)) {
+  if (st.goalAge > (apex ? 4.5 : 5.5) && ['block', 'powerup', 'coin'].includes(goal.kind)) {
     st.goalBan[goal.banKey] = match.elapsed + 9;
     st.goalAge = 0; st.goalAgeKey = '';
     goal = match.star.active
@@ -1406,7 +1452,7 @@ function botControl(match, p, dt) {
   if (!p.grounded && !p.inWater) {
     const heightAbove = (opponent.y) - feetY; // feet above opponent head
     if ((p.groundPounding || p.poundHover > 0) && level >= 7 &&
-        Math.abs(odx) > 105 && rand(match) < skill.combat) {
+        Math.abs(odx) > (apex ? 88 : 105) && rand(match) < skill.combat) {
       // Pound will miss: cancel it with a jump (V9 cancel).
       input.jump = true; input.jumpPressed = true;
       p.botJumpRelease = 0.18;
@@ -1416,8 +1462,9 @@ function botControl(match, p, dt) {
     if (p.poundHover <= 0 && !p.groundPounding && p.poundCooldown <= 0 &&
         heightAbove > 36 && heightAbove < 330 && p.vy > -170) {
       const fallTime = Math.sqrt(2 * Math.max(1, heightAbove) / 3000);
-      const predDx = odx + opponent.vx * fallTime * skill.combat + noise() * 0.5;
-      if (Math.abs(predDx) < 30 + skill.combat * 26 &&
+      const predDx = odx + opponent.vx * fallTime * skill.combat +
+        (apex ? 0 : noise() * 0.5);
+      if (Math.abs(predDx) < 30 + skill.combat * 26 + (apex ? 10 : 0) &&
           opponent.invulnTimer <= 0 && rand(match) < skill.combat + 0.25) {
         input.pound = true; input.poundPressed = true;
         setMove(0, false);
@@ -1463,7 +1510,7 @@ function botControl(match, p, dt) {
         (curWp.kind === 'climbBottom' || curWp.kind === 'ropeTop' ? 1700 : 900));
     if (key !== st.goalKey || !st.path || st.wp >= st.path.length || offPath) {
       st.goalKey = key;
-      st.path = botPlanPath(match, p, goal, st.ban, expert ? 2500 : 900);
+      st.path = botPlanPath(match, p, goal, st.ban, expert ? 2500 : 900, apex);
       st.wp = 0;
       st.wpTime = 0; st.wpAge = 0;
       st.replan = skill.routing >= 3 ? 0.7 : 1.5;
@@ -1580,7 +1627,8 @@ function botControl(match, p, dt) {
   }
 
   const tdx = wrappedDx(match, moveTarget.x, c.x);
-  let dir = tdx < -16 ? -1 : tdx > 16 ? 1 : 0;
+  const dead = apex ? 9 : 16;
+  let dir = tdx < -dead ? -1 : tdx > dead ? 1 : 0;
   if (st.wrongTime > 0) dir = st.wrongDir;
   if (st.reverseTime > 0 && dir !== 0) dir = -dir;
   // Falling over a pit/lava: steer to the nearest solid edge and
@@ -1604,6 +1652,17 @@ function botControl(match, p, dt) {
         dir = edx < -10 ? -1 : edx > 10 ? 1 : 0;
         break;
       }
+    }
+  }
+  // Apex air control: falling near the opponent, steer onto their
+  // head (predicted) instead of landing beside them.
+  if (apex && !p.grounded && p.vy > -140 && !p.inWater &&
+      opponent.invulnTimer <= 0 && opponent.invincibleTimer <= 0) {
+    const heightAbove = opponent.y - feetY;
+    if (heightAbove > -10 && heightAbove < 300 && Math.abs(odx) < 240) {
+      const tFall = Math.sqrt(2 * Math.max(1, heightAbove) / 3000);
+      const predDx = odx + opponent.vx * tFall - p.vx * tFall * 0.55;
+      dir = predDx < -12 ? -1 : predDx > 12 ? 1 : 0;
     }
   }
   // Brake over a close goal so the bot drops onto it instead of
@@ -1837,8 +1896,28 @@ function botControl(match, p, dt) {
       waypoint.kind !== 'ropeTop' && waypoint.kind !== 'climbBottom' &&
       Math.abs(wrappedDx(match, waypoint.x, c.x)) < 255;
     const goalAboveClose = gdy < -84 && Math.abs(gdx) < 185 && !waypoint;
-    const blockJump = goal.kind === 'block' && Math.abs(gdx) < 36 &&
+    let blockJump = goal.kind === 'block' && Math.abs(gdx) < 36 &&
       goal.blockY !== undefined && feetY > goal.blockY + 52;
+    if (apex && blockJump && odist > 300) {
+      const block = match.solids.find(sol => sol.type === 'question' &&
+        !sol.used && Math.abs(sol.y - goal.blockY) < 4 &&
+        Math.abs(wrappedDx(match, sol.x + sol.w / 2, goal.x)) < 40);
+      if (block) {
+        const wanted = ['core', 'grenade', 'frost', 'shuriken',
+          ...(p.shieldTimer <= 0 ? ['shield'] : []),
+          ...(p.size !== 'big' ? ['can'] : [])];
+        const pool = roulettePool(match);
+        const rate = match.options.rouletteRate || 7;
+        // Head reaches the block bottom almost immediately (gap is
+        // small); predict the shown item at that moment.
+        const gap = Math.max(4, p.y - (block.y + block.h));
+        const tHit = Math.min(0.3, gap / 760);
+        const idx = Math.floor(((match.elapsed + tHit) * rate +
+          block.phase * pool.length)) % pool.length;
+        const shown = pool[(idx + pool.length) % pool.length];
+        if (!wanted.includes(shown)) blockJump = false; // wait a beat
+      }
+    }
     // Chain jumps build speed only on clear flat ground: never on
     // ice, never toward a pit/enemy/wall (that is how bots die).
     const clearAhead = !match.course.ice &&
@@ -1849,8 +1928,9 @@ function botControl(match, p, dt) {
         wrappedDx(match, e.x + e.w / 2, c.x) * dir < 400 &&
         Math.abs((e.y + e.h / 2) - c.y) < 90);
     const chainJump = level >= 8 && !(expert && feetY < 180) &&
-      p.chainTimer > 0 && Math.abs(p.vx) > 320 &&
-      Math.abs(gdx) > 620 && !pitAhead && clearAhead && !wallAhead;
+      (p.chainTimer > 0 || (apex && feetY > 420 && Math.abs(p.vx) > 390)) &&
+      Math.abs(p.vx) > (apex ? 295 : 320) &&
+      Math.abs(gdx) > (apex ? 430 : 620) && !pitAhead && clearAhead && !wallAhead;
     // On an elevated platform/block with no support ahead at feet
     // level: jump the gap instead of running off the edge.
     let edgeJump = false;
@@ -1876,7 +1956,8 @@ function botControl(match, p, dt) {
            terrainHeightAt(match.course, aheadX) === Infinity)));
     }
     const stompJump = goal.kind === 'opponent' && Math.abs(odx) > 52 &&
-      Math.abs(odx) < 150 && Math.abs(ody) < 80 && opponent.grounded &&
+      Math.abs(odx) < (apex ? 185 : 150) && Math.abs(ody) < (apex ? 95 : 80) &&
+      opponent.grounded &&
       rand(match) < skill.combat + 0.3;
     if (pitAhead || wallAhead || platWall || enemyAhead || wpAbove ||
         goalAboveClose || blockJump || chainJump || stompJump || edgeJump) {
@@ -1897,8 +1978,9 @@ function botControl(match, p, dt) {
         : 0.24 + rand(match) * 0.1;
       pressJump(hold);
     }
-  } else if (!grounded && level >= 8 && !match.course.ice && p.vy > 520 &&
-      Math.abs(gdx) > 660 && p.botJumpCooldown <= 0) {
+  } else if (!grounded && level >= 8 && !match.course.ice &&
+      p.vy > (apex ? 430 : 520) &&
+      Math.abs(gdx) > (apex ? 400 : 660) && p.botJumpCooldown <= 0) {
     // Buffered chain jump just before landing keeps built-up speed.
     const gy = terrainHeightAt(match.course, c.x + p.vx * 0.09);
     if (gy !== Infinity && gy - feetY > 0 && gy - feetY < 78) pressJump(0.26);
@@ -1936,7 +2018,8 @@ function botControl(match, p, dt) {
 
   // --- Push (offensive) -------------------------------------------------
   if (p.pushCooldown <= 0 && Math.sign(odx) === p.facing &&
-      Math.abs(odx) > 16 && Math.abs(odx) < 84 && Math.abs(ody) < 72 &&
+      Math.abs(odx) > 16 && Math.abs(odx) < (apex ? 96 : 84) &&
+      Math.abs(ody) < (apex ? 84 : 72) &&
       rand(match) < skill.combat + 0.35) {
     input.push = true; input.pushPressed = true;
   }
@@ -1964,14 +2047,15 @@ function botControl(match, p, dt) {
     const throwAt = () => {
       setMove(Math.sign(odx) || p.facing, false);
       input.action = true; input.actionPressed = true;
-      st.throwCd = (1 - skill.itemSkill) * 0.8 + rand(match) * 0.15;
+      st.throwCd = apex ? rand(match) * 0.03
+        : (1 - skill.itemSkill) * 0.8 + rand(match) * 0.15;
     };
-    if (p.ability === 'grenade' && odist > 185 && odist < 570 && Math.abs(ody) < 205) {
+    if (p.ability === 'grenade' && odist > 185 && odist < (apex ? 640 : 570) && Math.abs(ody) < 205) {
       const flight = 0.85;
       const predDx = odx + opponent.vx * flight * lead + noise();
       if (Math.sign(predDx) === Math.sign(odx) &&
           Math.abs(predDx) > 150 && Math.abs(predDx) < 610) throwAt();
-    } else if (p.ability === 'shuriken' && p.ammo > 0 && odist < 660) {
+    } else if (p.ability === 'shuriken' && p.ammo > 0 && odist < (apex ? 740 : 660)) {
       const tHit = Math.abs(odx) / 825;
       const predDy = ody + opponent.vy * tHit * lead + noise() * 0.6;
       if (Math.abs(predDy) < 40 + (1 - skill.itemSkill) * 46) throwAt();
@@ -1980,7 +2064,7 @@ function botControl(match, p, dt) {
         pressJump(0.2); // jump to line the throw up with their height
         st.pendingThrow = 0.34;
       }
-    } else if (p.ability === 'frost' && odist > 140 && odist < 530 && Math.abs(ody) < 165) {
+    } else if (p.ability === 'frost' && odist > 140 && odist < (apex ? 600 : 530) && Math.abs(ody) < 165) {
       const predDx = odx + opponent.vx * 0.7 * lead + noise();
       if (Math.sign(predDx) === Math.sign(odx)) throwAt();
     }
@@ -2001,14 +2085,15 @@ function botControl(match, p, dt) {
     if (p.storedItem === 'can' && p.size !== 'big') use = rand(match) < skill.itemSkill + 0.35;
     else if (p.storedItem === 'shield' && p.shieldTimer <= 0) {
       use = threat || (level < 4 && odist < 430 && rand(match) < 0.4);
-    } else if (p.storedItem === 'core') use = odist < 310 || (goal.kind === 'star' && odist < 430);
+    } else if (p.storedItem === 'core') use = odist < (apex ? 400 : 310) ||
+      (goal.kind === 'star' && odist < (apex ? 560 : 430));
     else if (p.storedItem === 'smoke') {
-      use = (odist < 175 && (p.score > 0 || level >= 6)) ||
+      use = (odist < (apex ? 230 : 175) && (p.score > 0 || level >= 6)) ||
         (level >= 7 && goal.kind === 'star' && Math.abs(gdx) > 210 &&
          Math.abs(gdx) < 540 && Math.sign(gdx) === p.facing && Math.abs(gdy) < 90);
     } else if (['grenade', 'frost', 'shuriken'].includes(p.storedItem) &&
         p.ability !== p.storedItem) {
-      use = odist < 520 && rand(match) < skill.itemSkill + 0.3;
+      use = odist < (apex ? 640 : 520) && rand(match) < skill.itemSkill + 0.3;
     }
     if (use) {
       input.item = true; input.itemPressed = true;

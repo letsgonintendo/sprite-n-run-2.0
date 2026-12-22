@@ -3436,9 +3436,10 @@ export function createRenderer(canvas, backdropCanvas = null) {
       const frac = match.countdown - Math.floor(match.countdown);
       const pop = match.countdown > 3 ? 1 : 1 + frac * 0.24;
       c.save();
-      c.translate(VW / 2, 320);
+      c.translate(VW / 2, VH / 2);
       c.scale(pop, pop);
-      c.font = '900 110px system-ui, sans-serif';
+      const cdSize = Math.max(44, Math.min(110, VW * 0.16, VH * 0.2));
+      c.font = `900 ${cdSize}px system-ui, sans-serif`;
       c.lineWidth = 10; c.strokeStyle = 'rgba(0,0,0,.5)';
       const text = match.countdown > 3 ? 'Bereit?' : String(Math.max(1, n));
       c.strokeText(text, 0, 0);
@@ -3451,13 +3452,15 @@ export function createRenderer(canvas, backdropCanvas = null) {
         c.fillStyle = 'rgba(8,12,22,.45)';
         c.fillRect(0, 0, VW, VH);
         // Rotating celebration rays + confetti.
+        const centerY = VH * 0.42;
         c.save();
-        c.translate(VW / 2, 250);
+        c.translate(VW / 2, centerY);
         c.rotate(t * 0.35);
         c.fillStyle = 'rgba(255,232,150,.16)';
         for (let i = 0; i < 12; i++) {
           c.rotate(TAU / 12);
-          c.beginPath(); c.moveTo(0, 0); c.lineTo(430, -26); c.lineTo(430, 26); c.closePath(); c.fill();
+          const ray = Math.max(VW, VH) * 0.62;
+          c.beginPath(); c.moveTo(0, 0); c.lineTo(ray, -26); c.lineTo(ray, 26); c.closePath(); c.fill();
         }
         c.restore();
         const confCols = ['#ff6b9d', '#ffd83d', '#45d2ff', '#51cf66', '#9775fa', '#ffa53e'];
@@ -3470,15 +3473,25 @@ export function createRenderer(canvas, backdropCanvas = null) {
           c.fillRect(-5, -2.6, 10, 5.2);
           c.restore();
         }
-        drawFlame(c, match, VW / 2, 250, 110);
-        c.font = '900 64px system-ui, sans-serif';
-        c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.55)';
-        const text = match.state === 'matchEnd'
-          ? `${charName(winner.character)} gewinnt das Match!`
-          : `${charName(winner.character)} gewinnt die Runde!`;
-        c.strokeText(text, VW / 2, 420);
+        drawFlame(c, match, VW / 2, centerY, Math.min(110, VW * 0.16));
+        // Fit the winner text into the viewport (portrait VW is only
+        // 720 world px): shrink the font, then wrap name / verdict.
+        const lines = [charName(winner.character),
+          match.state === 'matchEnd' ? 'gewinnt das Match!' : 'gewinnt die Runde!'];
+        let size = Math.min(64, VH * 0.09);
+        const fitFont = () => { c.font = `900 ${size}px system-ui, sans-serif`; };
+        fitFont();
+        while (size > 24 && lines.some(l => c.measureText(l).width > VW - 48)) {
+          size -= 4; fitFont();
+        }
+        c.lineWidth = Math.max(4, size / 8);
+        c.strokeStyle = 'rgba(0,0,0,.55)';
         c.fillStyle = '#fff';
-        c.fillText(text, VW / 2, 420);
+        lines.forEach((line, i) => {
+          const y = centerY + Math.min(110, VW * 0.16) * 0.95 + size * (i + 0.4);
+          c.strokeText(line, VW / 2, y);
+          c.fillText(line, VW / 2, y);
+        });
       }
     }
   }

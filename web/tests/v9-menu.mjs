@@ -179,8 +179,8 @@ for (const [id, cat] of [['pauseResume', 'resume'], ['pauseRestart', 'restart'],
   el.className = `fly-item cat-bar pause-bar cat-${cat}`; el.dataset.cat = cat;
 }
 document.getElementById('startBar').className = 'start-bar flame-bar start-game-bar hidden';
-const botBar = document.getElementById('botLevelBar');
-botBar.className = 'bot-level-bar hidden'; botBar.dataset.setting = 'botLevel';
+const difficultyPopup = document.getElementById('difficultyPopup');
+difficultyPopup.className = 'difficulty-popup hidden';
 document.getElementById('onlineJoinCode').tagName = 'INPUT';
 
 let rafQueue = new Map(); let rafId = 0;
@@ -257,7 +257,7 @@ key('ArrowRight');
 ok(cards()[1].classList.contains('focused'), 'Pfeil bewegt Fokus auf Ninja-Karte');
 key('Enter');
 ok(byId.charTitle.textContent.includes('CPU-Gegner'), 'Phase 2: CPU-Gegner waehlen');
-ok(!botBar.classList.contains('hidden'), 'Bot-Stufen-Leiste sichtbar');
+ok(difficultyPopup.classList.contains('hidden'), 'Schwierigkeits-Fenster noch zu (erst nach CPU-Wahl)');
 ok(byId.startBar.classList.contains('hidden'), 'Start Game erst nach CPU-Wahl');
 ok(cardById('ninja').classList.contains('picked-p1') &&
    cardById('ninja').classList.contains('picked-pop'), 'P1-Badge-Klasse + Picked-Pop');
@@ -269,29 +269,58 @@ key('KeyB');
 ok(byId.charTitle.textContent.includes('Spieler 1'), 'B: zurueck zur P1-Wahl');
 ok(!cardById('ninja').classList.contains('selected'), 'B: Auswahl aufgehoben');
 
-// P1 = Cowboy per Touch, Bot-Stufe per Touch + Tastatur.
+// P1 = Cowboy, CPU = Ritter -> Schwierigkeits-Fenster klappt aus (V9.2).
 cardById('cowboy').click();
-byId.botLevelUp.click(); byId.botLevelUp.click();
-ok(byId.botLevelValue.textContent === 'Stufe 6/9', 'Bot-Stufe per + auf 6', byId.botLevelValue.textContent);
-ok(menuSave().botLevel === 6, 'Bot-Stufe gespeichert (settings.botLevel)');
-byId.overlay.dispatch('pointerdown', { target: botBar });
-ok(botBar.classList.contains('focused'), 'Touch synchronisiert Fokus auf Bot-Leiste');
-key('ArrowLeft');
-ok(menuSave().botLevel === 5, 'Bot-Stufe per Tastatur ◀ auf 5');
-key('ArrowRight');
-ok(menuSave().botLevel === 6, 'Bot-Stufe per Tastatur ▶ auf 6');
-
-// CPU = Ritter, dann B-Deselect, dann Magierin.
 cardById('ritter').click();
+ok(!difficultyPopup.classList.contains('hidden'),
+  'Schwierigkeits-Fenster offen nach CPU-Wahl');
+ok(byId.startBar.classList.contains('hidden'),
+  'Start Game versteckt, bis Stufe bestaetigt ist');
+ok(byId.difficultyLevels.children.length === 10,
+  'Fenster bietet Stufe 1-10');
+ok(byId.difficultyLevels.children[9].children.some(
+  c => c.textContent.includes('Unbesiegbar')),
+  'Stufe 10 heisst Unbesiegbar');
+ok(byId.difficultyLevels.children[3].classList.contains('focused') &&
+   byId.difficultyLevels.children[3].classList.contains('selected'),
+  'Fokus + Auswahl starten auf gespeicherter Stufe 4');
+// Tastatur: Vorschau wandert, gespeichert wird erst bei Bestaetigung.
+key('ArrowRight'); key('ArrowRight');
+ok(byId.difficultyLevels.children[5].classList.contains('focused') &&
+   byId.difficultySub.textContent.includes('Stufe 6/10'),
+  'Pfeile waehlen Stufe 6 (Vorschau)', byId.difficultySub.textContent);
+ok(menuSave().botLevel === 4, 'Vorschau noch nicht gespeichert');
+key('ArrowLeft');
+ok(byId.difficultySub.textContent.includes('Stufe 5/10'),
+  'Tastatur ◀ auf Stufe 5');
+key('ArrowRight');
+ok(byId.difficultySub.textContent.includes('Stufe 6/10'),
+  'Tastatur ▶ auf Stufe 6');
+key('Enter'); // bestaetigen
+ok(difficultyPopup.classList.contains('hidden'), 'Fenster zu nach Bestaetigung');
+ok(menuSave().botLevel === 6, 'Bot-Stufe gespeichert (settings.botLevel)');
 ok(!byId.startBar.classList.contains('hidden') && byId.startBar.dataset.ready === 'true',
-  'Start-Game-Balken erscheint nach CPU-Wahl (.ready/data-ready)');
+  'Start-Game-Balken erscheint erst nach Bestaetigung (.ready/data-ready)');
 ok(byId.startBar.classList.contains('flame-bar'), 'Start-Balken hat Flammen-Klasse');
 ok(byId.startBar.classList.contains('focused'), 'Fokus springt auf Start Game');
 ok(cardById('ritter').classList.contains('picked-cpu'), 'CPU-Badge-Klasse an Ritter-Karte');
+// B in Start-Phase oeffnet Fenster erneut, B darin -> CPU-Wahl.
 key('Escape');
-ok(byId.startBar.classList.contains('hidden') && byId.charTitle.textContent.includes('CPU-Gegner'),
-  'B/Esc in Start-Phase: CPU-Wahl zurueckgenommen');
+ok(!difficultyPopup.classList.contains('hidden') &&
+   byId.startBar.classList.contains('hidden'),
+  'B in Start-Phase: Schwierigkeits-Fenster wieder offen');
+key('Escape');
+ok(difficultyPopup.classList.contains('hidden') &&
+   byId.charTitle.textContent.includes('CPU-Gegner'),
+  'B im Fenster: zurueck zur CPU-Wahl');
+ok(menuSave().botLevel === 6, 'Stufe bleibt nach Abbrechen gespeichert');
+// CPU = Magierin, Stufe per Bestaetigen-Button.
 cardById('magierin').click();
+ok(!difficultyPopup.classList.contains('hidden') &&
+   byId.startBar.classList.contains('hidden'),
+  'Fenster wieder offen, Start versteckt');
+byId.difficultyConfirm.click();
+ok(!byId.startBar.classList.contains('hidden'), 'Start nach Bestaetigen-Button');
 ok(menuSave().characters.join(',') === 'cowboy,magierin',
   'Auswahl gespeichert: cowboy vs magierin', JSON.stringify(menuSave().characters));
 
@@ -323,7 +352,7 @@ byId.menuButton.click();
 byId.versusLocal.click();
 byId.flowLocal.click();
 byId.mapGrid.children[1].click();
-ok(botBar.classList.contains('hidden'), '2P: keine Bot-Leiste');
+ok(difficultyPopup.classList.contains('hidden'), '2P: kein Schwierigkeits-Fenster');
 cardById('astronaut').click();
 ok(byId.charTitle.textContent.includes('Spieler 2'), '2P Phase 2: Spieler 2');
 cardById('astronaut').click(); // Mirror erlaubt
@@ -344,7 +373,7 @@ const botRow = byId.settingsList.children.find(c => c.dataset?.setting === 'botL
 ok(!!botRow, 'Bot-Stufe als Einstellungs-Zeile vorhanden');
 const before = menuSave().botLevel;
 botRow.click();
-ok(menuSave().botLevel === Math.min(9, before + 1), 'Bot-Stufe in Einstellungen aenderbar + gespeichert');
+ok(menuSave().botLevel === Math.min(10, before + 1), 'Bot-Stufe in Einstellungen aenderbar + gespeichert (1-10)');
 
 console.log('Mapping-Editor: Tabelle, Sperre, Fokus');
 byId.controlsButton.click();

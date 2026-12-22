@@ -33,12 +33,14 @@ const inp = o => Object.assign(blankInput(), o);
 console.log('Options: botLevel / botLevels / mode bot / characters');
 {
   check('DEFAULT_OPTIONS.botLevel = 4', DEFAULT_OPTIONS.botLevel === 4);
-  check('BOT_SKILL table 1..9, level 9 think ~84ms (human)',
-    BOT_SKILL.length === 10 && BOT_SKILL[9].think >= 0.08 && BOT_SKILL[9].think <= 0.12);
-  check('think cadence decreases with level (2..9)',
+  check('BOT_SKILL table 1..10, level 9 think ~84ms (human), 10 faster',
+    BOT_SKILL.length === 11 && BOT_SKILL[9].think >= 0.08 &&
+    BOT_SKILL[9].think <= 0.12 && BOT_SKILL[10].think < BOT_SKILL[9].think &&
+    BOT_SKILL[10].mistake === 0 && BOT_SKILL[10].aimErr < BOT_SKILL[9].aimErr);
+  check('think cadence decreases with level (2..10)',
     BOT_SKILL.slice(2).every((s, i, a) => i === 0 || s.think < a[i - 1].think));
   const m = createMatch({ mode: 'cpu', botLevel: 99, seed: 1 });
-  check('botLevel clamped to 9', m.options.botLevel === 9);
+  check('botLevel clamped to 10', m.options.botLevel === 10);
   const m2 = createMatch({ mode: 'bot', botLevels: [9, 1], seed: 1 });
   check('botLevels stored + botLevelFor per player',
     botLevelFor(m2, m2.players[0]) === 9 && botLevelFor(m2, m2.players[1]) === 1);

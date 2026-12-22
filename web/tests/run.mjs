@@ -14,7 +14,7 @@ function run(match, seconds, inputFn = () => [blankInput(), blankInput()]) {
   for (let i = 0; i < steps; i++) updateMatch(match, inputFn(i * DT), DT);
 }
 function playingMatch(options = {}) {
-  const match = createMatch({ mode: 'local', course: 'grassland', ...options });
+  const match = createMatch({ mode: 'local', course: 'grassland', seed: 42, ...options });
   match.state = 'playing';
   match.countdown = 0;
   return match;
@@ -193,6 +193,9 @@ console.log('Coin formations + 8 coins = power-up');
   const p = match.players[0];
   p.coins = 7;
   const coin = match.coins[0];
+  // Isolate the target coin: a neighbouring formation coin collected
+  // in the same 0.05s would refill coins to 1 (random-seed flake).
+  match.coins.forEach((c, i) => { c.taken = i !== 0; });
   p.x = coin.x - p.w / 2; p.y = coin.y - p.h / 2; p.vx = 0; p.vy = 0;
   match.players[1].x = 3000;
   run(match, 0.05);

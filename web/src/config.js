@@ -104,14 +104,18 @@ export const DEFAULT_OPTIONS = {
   customMoves: false,   // long jump + sneak backflip (Leon's additions)
   characters: ['astronaut', 'ninja'], // character id per player (CHARACTERS)
   rouletteRate: 7,      // ?-block display items per second (timeable)
-  botLevel: 4,          // V9 CPU difficulty 1..9 (mode 'cpu': player 2)
+  botLevel: 4,          // CPU difficulty 1..10 (mode 'cpu': player 2)
   botLevels: null       // optional [levelP1, levelP2] override (mode 'bot')
 };
 
-// V9 bot difficulty 1..9. Level 1 is the legacy V8 bot, unchanged.
+// Bot difficulty 1..10. Level 1 is the legacy V8 bot, unchanged.
 // Level 9 is near-optimal but fair: it only produces legitimate inputs
 // at a human reaction cadence (think ~84ms, never frame-perfect), with
 // no teleports, no physics cheats and no knowledge it could not see.
+// Level 10 "Unbesiegbar" (V9.2) squeezes the same legitimate inputs to
+// the limit: ~32ms reaction cadence, zero mistakes, ~1px aim noise and
+// maxed dodge/combat/item/greed values. Still no teleports, no physics
+// cheats, no extra speed/strength - only faster, cleaner decisions.
 //   think     seconds between decisions (reaction cadence, +-15% jitter)
 //   mistake   chance per ~second to hesitate / err / forget the goal
 //   aimErr    px of timing/aim noise on jumps, stomps and throws
@@ -132,7 +136,13 @@ export const BOT_SKILL = [
   { think: 0.096, mistake: 0.032, aimErr: 15, routing: 3, dodge: 0.72, combat: 0.76, itemSkill: 0.8,  greed: 0.72 },
   { think: 0.092, mistake: 0.02,  aimErr: 11, routing: 3, dodge: 0.84, combat: 0.85, itemSkill: 0.88, greed: 0.8 },
   { think: 0.088, mistake: 0.01,  aimErr: 8,  routing: 3, dodge: 0.92, combat: 0.92, itemSkill: 0.94, greed: 0.87 },
-  { think: 0.084, mistake: 0.004, aimErr: 5,  routing: 3, dodge: 0.97, combat: 0.98, itemSkill: 0.98, greed: 0.93 }
+  { think: 0.084, mistake: 0.004, aimErr: 5,  routing: 3, dodge: 0.97, combat: 0.98, itemSkill: 0.98, greed: 0.93 },
+  { think: 0.032, mistake: 0,     aimErr: 1,  routing: 3, dodge: 1,    combat: 1,    itemSkill: 1,    greed: 1 }
+];
+export const BOT_LEVEL_MAX = 10;
+export const BOT_LEVEL_NAMES = [
+  '', 'Gemütlich', 'Leicht', 'Locker', 'Normal', 'Fordernd',
+  'Stark', 'Sehr stark', 'Knallhart', 'Fast unbesiegbar', 'Unbesiegbar'
 ];
 
 // Hitboxes: always inside the player's cell footprint (1 tile wide,
