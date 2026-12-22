@@ -908,7 +908,7 @@ function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('flowFace'), $('flow3p'), $('flow4p'), $('modeBack')];
-    case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
+    case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineRelay'), $('onlineCancel'), $('onlineRetry'), $('onlineDiagnose'), $('onlineBack')];
     case 'lobby': return [...lobbyFocusEls(), $('lobbyBack')];
     case 'character':
       if (difficultyOpen) {
@@ -2015,7 +2015,9 @@ const onlineState = {
   frame: 0, delay: 12, localInputs: new Map(), remoteInputs: new Map(),
   prevInput: [blankInput(), blankInput()], started: false, startSent: false,
   stallToastAt: 0, stallSince: 0, needSentAt: 0, pendingStart: null, pendingStartAt: 0, guestLoaded: false,
-  statusText: 'Nicht verbunden.'
+  statusText: 'Nicht verbunden.',
+  // V12.4: „Relay erzwingen“ bleibt gespeichert (schwierige Netze).
+  forceRelay: (() => { try { return localStorage.getItem('snr-force-relay') === '1'; } catch { return false; } })()
 };
 // true nur, wenn die Nachricht wirklich rausging (Session sendet nur
 // im Zustand 'connected') – Aufrufer können so Feedback geben statt
@@ -2024,11 +2026,19 @@ function onlineSend(obj) {
   try { return onlineState.session?.send(obj) === true; } catch { return false; }
 }
 function refreshOnline() {
-  $('onlineStatus').textContent = onlineState.statusText +
+  const diag = onlineState.session?.diagnostics?.();
+  const rolePrefix = onlineState.code || onlineState.connected
+    ? (onlineState.isHost ? '🏠 Host · ' : '🎮 Gast · ') : '';
+  const relayNote = diag?.relay && (onlineState.connected || diag.state === 'connecting' || diag.state === 'waiting')
+    ? ' · 🛰️ Relay-Modus' : '';
+  $('onlineStatus').textContent = rolePrefix + onlineState.statusText + relayNote +
     (onlineState.connected && onlineState.session?.pingMs?.() != null
       ? ` Ping: ${Math.round(onlineState.session.pingMs())} ms` : '');
   $('onlineCodeBox').classList.toggle('hidden', !(onlineState.isHost && onlineState.code));
   if (onlineState.code) $('onlineCode').textContent = onlineState.code;
+  const relayLabel = $('onlineRelayLabel');
+  if (relayLabel) relayLabel.textContent =
+    `🛰️ Relay erzwingen: ${onlineState.forceRelay ? 'An' : 'Aus'}`;
 }
 function setOnlineStatus(text) {
   onlineState.statusText = text;
@@ -2041,6 +2051,7 @@ const ONLINE_STEP_TEXT = {
   broker: 'Schritt 2/4: Vermittlungs-Server kontaktieren …',
   room: 'Schritt 3/4: Raum gefunden, Direktverbindung aufbauen …',
   waiting: 'Raum offen – warte auf Mitspieler …',
+  relay: '🛰️ Relay-Modus: Verbindung über Relay-Server …',
   connected: 'Verbunden! 🎉'
 };
 let onlineStepTimer = 0;
@@ -2087,6 +2098,7 @@ function acceptRemoteInput(f, w) {
 function ensureOnlineSession() {
   if (onlineState.session) return onlineState.session;
   onlineState.session = createOnlineSession({
+    forceRelay: onlineState.forceRelay,
     onCall: call => { voice.answerCall(call); },
     onStatus: (status, detail) => {
       if (status === 'connected') {
@@ -3698,10 +3710,13 @@ $('onlineRetry')?.addEventListener('click', () => {
 });
 $('onlineDiagnose')?.addEventListener('click', async () => {
   const d = onlineState.session?.diagnostics?.() || { state: 'keine Session' };
+  const net = navigator.connection?.effectiveType || '-';
   const text = 'Sprite n Run Online-Diagnose\n' +
+    `Fehlercode: ${d.errorCode || '-'} · Relay: ${d.relay ? 'an' : 'aus'} (erzwungen: ${d.forceRelay ? 'ja' : 'nein'})\n` +
     `Status: ${d.state} · Rolle: ${d.role || '-'} · Code: ${d.code || '-'}\n` +
     `Schritt: ${d.step || '-'} · Fehler: ${d.errorKind || '-'} · Ping: ${d.pingMs ?? '-'} ms\n` +
     `Dauer: ${Math.round((d.elapsedMs || 0) / 100) / 10} s · Zeiten: ${JSON.stringify(d.stepTimes || {})}\n` +
+    `Netz: ${navigator.onLine ? 'online' : 'offline'} (${net}) · Gerät: ${navigator.userAgent}\n` +
     `Meldung: ${onlineState.statusText}`;
   try {
     await navigator.clipboard.writeText(text);
@@ -3709,6 +3724,15 @@ $('onlineDiagnose')?.addEventListener('click', async () => {
   } catch {
     showToast(text, 8000);
   }
+});
+$('onlineRelay')?.addEventListener('click', () => {
+  onlineState.forceRelay = !onlineState.forceRelay;
+  try { localStorage.setItem('snr-force-relay', onlineState.forceRelay ? '1' : '0'); } catch { /* egal */ }
+  onlineState.session?.setForceRelay?.(onlineState.forceRelay);
+  refreshOnline();
+  showToast(onlineState.forceRelay
+    ? '🛰️ Relay an: Verbindung läuft über den Relay-Server (gut bei Mobilfunk/strenges WLAN).'
+    : 'Relay aus: Direktverbindung, bei Hängern wechselt das Spiel automatisch auf Relay.', 4200);
 });
 $('lobbyVisibility').addEventListener('click', () => {
   const order = ['public', 'private', 'code', 'friends'];

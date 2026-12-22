@@ -60,13 +60,14 @@ console.log('ICE error is final + honest');
       opts.onStep('room');
       opts.onError({ kind: 'ice', message: 'Direktverbindung hängt (Netz/NAT).' });
     }),
+    relayRetryDelayMs: 5,
     reconnectDelays: [10, 10, 10],
     onStatus: (st, d) => statuses.push([st, d]),
     onMessage: () => {}
   });
   await session.join('AB3K9Z').catch(() => {});
   await new Promise(r => setTimeout(r, 60));
-  check('no reconnect loop on ICE error', instances.length === 1);
+  check('ICE -> one relay restart, then final (V12.4)', instances.length === 2 && instances[1].opts.relay === true);
   check('error state with ice kind', session.state() === 'error' &&
     session.diagnostics().errorKind === 'ice');
   check('message blames network not code',
@@ -81,7 +82,7 @@ console.log('Retry reuses code');
   const session = createOnlineSession({
     transportFactory: fakeFactory(instances, (inst, opts) => {
       n++;
-      if (n === 1) opts.onError({ kind: 'ice', message: 'hängt' });
+      if (n <= 2) opts.onError({ kind: 'ice', message: 'hängt' });
       else opts.onOpen();
     }),
     onStatus: () => {}, onMessage: () => {}
@@ -89,8 +90,8 @@ console.log('Retry reuses code');
   await session.join('AB3K9Z').catch(() => {});
   await session.retry();
   check('retry connected with same code', session.state() === 'connected' &&
-    session.code() === 'AB3K9Z' && instances.length === 2 &&
-    instances[1].opts.code === 'AB3K9Z');
+    session.code() === 'AB3K9Z' && instances.length === 3 &&
+    instances[2].opts.code === 'AB3K9Z');
   check('diagnostics connected step', session.diagnostics().step === 'connected');
   session.close();
 }

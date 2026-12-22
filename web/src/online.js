@@ -9,9 +9,11 @@
 // Ehrliche Grenzen:
 // - Hängt am öffentlichen PeerJS-Broker und am unpkg-CDN. Sind die down,
 //   gibt es Status 'error' (deutsche Meldung) und der manuelle SDP-Weg bleibt.
-// - Kein eigener TURN-Server: Hinter striktem/symmetrischem NAT (manche
-//   Mobilfunk-/Firmennetze) kann die P2P-Verbindung scheitern. Dann hilft
-//   oft: gleiches WLAN oder Hotspot wechseln.
+// - Kein eigener (bezahlter) TURN-Server, aber das kostenlose PeerJS-TURN
+//   (EU/US, UDP+TCP) ist als Relay eingebaut: Hängt die Direktverbindung
+//   (ICE) >8 s, wechselt die Session automatisch in den Relay-Modus
+//   (iceTransportPolicy 'relay', V12.4). Hinter sehr striktem NAT kann es
+//   trotzdem scheitern; dann hilft gleiches WLAN oder Hotspot wechseln.
 // - Der 6-Zeichen-Raum-Code ist kein Passwort: Wer ihn kennt/errät, kann
 //   beitreten. Für ein Freundschaftsspiel ok, nicht für Ranglisten.
 //
@@ -226,9 +228,37 @@ export const ONLINE_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun2.l.google.com:19302' },
-  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+  // Kostenloses PeerJS-TURN (EU/US). TCP-Varianten dazu: Netze, die UDP
+  // blockieren (manches Mobilfunk-/Hotel-WLAN), kommen so trotzdem durch.
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478',
+           'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
+           'turn:us-0.turn.peerjs.com:3478?transport=tcp'],
     username: 'peerjs', credential: 'peerjsp' }
 ];
+// RTCConfiguration für PeerJS + manuelle Verbindung. Safari/iOS:
+// - mDNS-Host-Kandidaten (.local) sind geräteübergreifend oft nicht
+//   auflösbar und verzögern ICE -> Relay-Modus umgeht sie komplett.
+// - bundlePolicy/rtcpMuxPolicy explizit, weil Safari sonst gern eigene
+//   Defaults wählt; iceCandidatePoolSize beschleunigt den Start.
+export function onlineRtcConfig(relay) {
+  return {
+    iceServers: ONLINE_ICE_SERVERS,
+    iceTransportPolicy: relay ? 'relay' : 'all',
+    iceCandidatePoolSize: 2,
+    bundlePolicy: 'max-bundle',
+    rtcpMuxPolicy: 'require',
+    sdpSemantics: 'unified-plan'
+  };
+}
+// Kurzer, tippbarer Fehlercode für die Diagnose (statt nur langem Text).
+export function onlineErrorCode(diag) {
+  const d = diag && typeof diag === 'object' ? diag : {};
+  if (!d.errorKind) return d.state === 'connected' ? 'SNR-OK' : 'SNR-LAEUFT';
+  const kind = { ice: 'ICE', network: 'NETZ', 'peer-unavailable': 'RAUM',
+    'unavailable-id': 'CODE', cdn: 'LIB', fatal: 'BROWSER',
+    'invalid-code': 'CODE', unknown: 'UNBEKANNT' }[d.errorKind] || 'UNBEKANNT';
+  return 'SNR-' + kind + (d.relay ? '-RELAY' : '-DIREKT');
+}
 let snrPeerJsLoadPromise = null;
 
 function snrPeerJsLoadFrom(url) {
@@ -278,6 +308,9 @@ function snrPeerJsTransport(opts) {
   let closed = false;
   let opened = false;
   let connectTimer = null;
+  let iceTimer = null;
+  const relay = opts.relay === true;
+  const iceTimeoutMs = opts.iceTimeoutMs ?? 8000;
 
   const fail = (kind, message) => { if (!closed) opts.onError({ kind, message }); };
   const step = (name) => { if (!closed && typeof opts.onStep === 'function') { try { opts.onStep(name); } catch { /* egal */ } } };
@@ -285,13 +318,30 @@ function snrPeerJsTransport(opts) {
   const clearConnectTimer = () => {
     if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
   };
+  const clearIceTimer = () => {
+    if (iceTimer !== null) { clearTimeout(iceTimer); iceTimer = null; }
+  };
+  // V12.4: Hängt ICE (Gast: nach Beitritt, Host: eingehende Verbindung
+  // öffnet nicht), meldet der Transport 'ice' -> Session wechselt in den
+  // Relay-Modus, statt 12+ s zu laden und dann falsch zu meckern.
+  const armIceTimer = () => {
+    clearIceTimer();
+    iceTimer = setTimeout(() => {
+      if (closed || opened) return;
+      fail('ice', relay
+        ? 'Auch über Relay keine Verbindung (Netz/NAT). Gleiches WLAN oder Hotspot wechseln und erneut versuchen.'
+        : 'Direktverbindung hängt (Netz/NAT) – wechsle in den Relay-Modus …');
+    }, iceTimeoutMs);
+  };
 
   function wireConnection(c) {
     conn = c;
+    armIceTimer();
     c.on('open', () => {
       if (closed) return;
       opened = true;
       clearConnectTimer();
+      clearIceTimer();
       opts.onOpen();
     });
     c.on('data', (data) => {
@@ -306,20 +356,22 @@ function snrPeerJsTransport(opts) {
         if (closed || opened) return;
         step('ice:' + pc.iceConnectionState);
         if (pc.iceConnectionState === 'failed') {
-          fail('ice', 'Direktverbindung fehlgeschlagen (Netz/NAT). Tipp: gleiches WLAN, Hotspot wechseln oder erneut versuchen.');
+          clearIceTimer();
+          fail('ice', relay
+            ? 'Relay-Verbindung fehlgeschlagen (Netz/NAT). Gleiches WLAN oder Hotspot wechseln und erneut versuchen.'
+            : 'Direktverbindung fehlgeschlagen (Netz/NAT) – wechsle in den Relay-Modus …');
         }
       });
     }
   }
 
+  if (relay) step('relay');
   step('cdn');
   snrPeerJsLoad().then((Peer) => {
     step('broker');
     if (closed) return;
     try {
-      // Kein eigenes config-Objekt: PeerJS-Defaults (STUN/TURN des
-      // öffentlichen Brokers) bleiben erhalten.
-      const peerOpts = { debug: 0, config: { iceServers: ONLINE_ICE_SERVERS, sdpSemantics: 'unified-plan' } };
+      const peerOpts = { debug: 0, config: onlineRtcConfig(relay) };
       peer = opts.role === 'host'
         ? new Peer(ROOM_CODE_PREFIX + opts.code.toLowerCase(), peerOpts)
         : new Peer(peerOpts);
@@ -329,21 +381,15 @@ function snrPeerJsTransport(opts) {
     }
 
     connectTimer = setTimeout(() => {
-      if (closed || opened) return;
-      if (opts.role === 'guest' && peerOpened) {
-        // Vermittlung ging, Direktverbindung (ICE) hängt: nicht der Code.
-        fail('ice', 'Raum gefunden, aber die Direktverbindung hängt (Netz/NAT). ' +
-          'Erneut versuchen, gleiches WLAN nutzen oder Hotspot wechseln.');
-      } else if (opts.role === 'guest') {
-        fail('peer-unavailable', 'Keine Antwort vom Raum. Code prüfen und ob der Host noch wartet.');
-      } else {
-        fail('network', 'Der Verbindungs-Server antwortet nicht. Internet prüfen und erneut versuchen.');
-      }
-    }, 12000);
+      if (closed || opened || peerOpened) return;
+      // Broker selbst antwortet nicht (ICE-Hänger fängt der iceTimer).
+      fail('network', 'Der Vermittlungs-Server antwortet nicht. Internet prüfen und erneut versuchen.');
+    }, 10000);
 
     peer.on('open', () => {
       if (closed) return;
       peerOpened = true;
+      clearConnectTimer();
       step(opts.role === 'host' ? 'waiting' : 'room');
       if (opts.role === 'host') {
         clearConnectTimer();
@@ -409,6 +455,7 @@ function snrPeerJsTransport(opts) {
     close() {
       closed = true;
       clearConnectTimer();
+      clearIceTimer();
       try { if (conn) conn.close(); } catch { /* egal */ }
       try { if (peer) peer.destroy(); } catch { /* egal */ }
       conn = null;
@@ -446,6 +493,11 @@ export function createOnlineSession(options = {}) {
   const reconnectDelays = Array.isArray(options.reconnectDelays)
     ? options.reconnectDelays : [1000, 2000, 4000];
   const manualIceTimeoutMs = options.manualIceTimeoutMs ?? 4000;
+  // V12.4 Relay: forceRelay = sofort Relay (schwierige Netze), sonst
+  // automatisch einmal umschalten, wenn ICE hängt.
+  let forceRelay = options.forceRelay === true;
+  const relayRetryDelayMs = options.relayRetryDelayMs ?? 900;
+  const relayMaxRetries = options.relayMaxRetries ?? 6;
 
   const sm = createStateMachine('idle');
   let role = null;            // 'host' | 'guest' | null
@@ -463,6 +515,9 @@ export function createOnlineSession(options = {}) {
   let codeRegenerations = 0;
   let rttMs = null;
   let pending = null;         // {resolve, reject} für host()/join()
+  let relayActive = false;    // aktueller Transport läuft über Relay
+  let relayTried = false;     // Relay-Umschaltung schon verbraucht
+  let relayRetries = 0;       // Warten auf Gegenüber während Relay-Neustart
   let lastStep = 'idle';      // V12.3 Diagnose
   let lastErrorKind = null;
   let attemptStartedAt = 0;
@@ -526,6 +581,8 @@ export function createOnlineSession(options = {}) {
 
   function handleOpen() {
     reconnectAttempts = 0;
+    relayRetries = 0;
+    relayTried = relayActive; // nach Drop darf Direkt erneut Relay bekommen
     lastStep = 'connected';
     stepTimes.connected = now() - attemptStartedAt;
     emitStatus('connected');
@@ -572,8 +629,45 @@ export function createOnlineSession(options = {}) {
     if (intentionalClose || remoteBye) return;
     if (sm.state() === 'closed' || sm.state() === 'error' || sm.state() === 'idle') return;
 
+    // V12.4: ICE hängt -> einmal automatisch Relay (gleicher Raum-Code).
+    // Gast verbindet neu über TURN, Host registriert denselben Code neu.
+    if (kind === 'ice' && !manual && !relayTried) {
+      relayTried = true;
+      relayActive = true;
+      relayRetries = 0;
+      teardownTransport();
+      if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+      lastStep = 'relay';
+      emitStatus('connecting', {
+        step: 'relay',
+        message: 'Direktverbindung hängt – Relay-Modus wird versucht …'
+      });
+      startTransport();
+      return;
+    }
+    // Während des Relay-Neustarts ist die Gegenseite kurz weg (Host
+    // registriert Code neu / Gast kommt neu rein): kurz warten statt
+    // falscher „Code prüfen“-Meldung.
+    if (relayActive && !manual && relayRetries < relayMaxRetries &&
+        (kind === 'peer-unavailable' || kind === 'unavailable-id')) {
+      relayRetries++;
+      teardownTransport();
+      emitStatus('connecting', {
+        step: 'relay',
+        message: 'Relay-Modus: warte auf Mitspieler … (Versuch ' +
+          relayRetries + ' von ' + relayMaxRetries + ')'
+      });
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (intentionalClose) return;
+        startTransport();
+      }, relayRetryDelayMs);
+      return;
+    }
     if (kind === 'peer-unavailable' || kind === 'fatal' || kind === 'cdn' || kind === 'ice') {
-      finalError(kind, message);
+      finalError(kind, kind === 'ice'
+        ? message + ' Fehlercode ' + onlineErrorCode({ errorKind: 'ice', relay: relayActive }) + '.'
+        : message);
       return;
     }
     if (kind === 'unavailable-id' && role === 'host' && codeRegenerations < 3) {
@@ -620,6 +714,7 @@ export function createOnlineSession(options = {}) {
       transport = transportFactory({
         role,
         code: roomCode,
+        relay: relayActive,
         onWaiting: () => {
           if (!alive()) return;
           emitStatus('waiting');
@@ -658,6 +753,9 @@ export function createOnlineSession(options = {}) {
     manual = false;
     reconnectAttempts = 0;
     codeRegenerations = 0;
+    relayActive = forceRelay;
+    relayTried = forceRelay;
+    relayRetries = 0;
     rttMs = null;
     role = newRole;
     roomCode = code;
@@ -686,9 +784,8 @@ export function createOnlineSession(options = {}) {
     const Ctor = typeof globalThis !== 'undefined'
       ? (globalThis.RTCPeerConnection || globalThis.webkitRTCPeerConnection)
       : null;
-    return typeof Ctor === 'function' ? () => new Ctor({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-    }) : null;
+    return typeof Ctor === 'function'
+      ? () => new Ctor(onlineRtcConfig(forceRelay)) : null;
   }
 
   function snrOnlineOn(target, event, fn) {
@@ -812,6 +909,9 @@ export function createOnlineSession(options = {}) {
       return {
         state: sm.state(), role, code: roomCode, step: lastStep,
         errorKind: lastErrorKind, pingMs: rttMs,
+        relay: relayActive, relayTried, forceRelay,
+        errorCode: onlineErrorCode({ state: sm.state(),
+          errorKind: lastErrorKind, relay: relayActive }),
         elapsedMs: attemptStartedAt ? now() - attemptStartedAt : 0,
         stepTimes: { ...stepTimes }
       };
@@ -823,6 +923,29 @@ export function createOnlineSession(options = {}) {
       intentionalClose = false;
       return beginSession(r, c);
     },
+    // „Relay erzwingen“ (Online-Einstellungen). Wirkt sofort, wenn ein
+    // Versuch läuft (Neustart gleicher Code), sonst ab dem nächsten.
+    setForceRelay(value) {
+      forceRelay = value === true;
+      if (manual || !role || !roomCode) return forceRelay;
+      const st = sm.state();
+      if ((st === 'connecting' || st === 'waiting') && relayActive !== forceRelay) {
+        relayActive = forceRelay;
+        relayTried = forceRelay;
+        relayRetries = 0;
+        stopTimers();
+        teardownTransport();
+        emitStatus('connecting', {
+          step: forceRelay ? 'relay' : 'broker',
+          message: forceRelay
+            ? 'Relay-Modus erzwungen – verbinde über Relay-Server …'
+            : 'Relay aus – verbinde direkt …'
+        });
+        startTransport();
+      }
+      return forceRelay;
+    },
+    forceRelay: () => forceRelay,
     code: () => roomCode,
     isHost: () => role === 'host',
     // Gemessene Roundtrip-Zeit in ms (geglättet) oder null, solange kein

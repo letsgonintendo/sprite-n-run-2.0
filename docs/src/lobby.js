@@ -875,9 +875,21 @@ function snrLobbyLoadPeerJs() {
   return snrLobbyPeerJsLoadPromise;
 }
 
+// V12.4: Directory-Verbindung auch mit STUN/TURN (kostenloses PeerJS-
+// Relay), sonst scheitert die Lobby-Liste hinter NAT, obwohl das Match
+// per Relay ginge. Eigene Konstante: Single-File-Bundle teilt den Scope.
+const LOBBY_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478',
+           'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
+           'turn:us-0.turn.peerjs.com:3478?transport=tcp'],
+    username: 'peerjs', credential: 'peerjsp' }
+];
 async function snrLobbyDefaultPeerFactory(idOrNull) {
   const Peer = await snrLobbyLoadPeerJs();
-  return idOrNull ? new Peer(idOrNull, { debug: 0 }) : new Peer({ debug: 0 });
+  const opts = { debug: 0, config: { iceServers: LOBBY_ICE_SERVERS,
+    bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' } };
+  return idOrNull ? new Peer(idOrNull, opts) : new Peer(opts);
 }
 
 export function createLobbyDirectory(options = {}) {
