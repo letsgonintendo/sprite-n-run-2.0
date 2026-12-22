@@ -262,6 +262,20 @@ char('rennfahrerin', pal('#1c1016','#ffd9b3','#eda96f','#ff9db0','#3c2412','#241
      '#ffffff','#d8e4f2','#ffd83d','#d98e00','#23232e','#a51f2d','#45d2ff','#35d07a','#1e8a4c'),
      hat='racer', hair_style='ponytail', item='flag', detail='racer', glove='B', boot='C')
 
+# V12 foreground heroes
+char('leon', pal('#171126','#ffd9b3','#eda96f','#ff9db0','#ffd83d','#d98e00','#fff3b0',
+     '#f7faff','#c9d8ee','#ffffff','#7b2ff7','#48257f','#b388ff','#ff7a00','#d96f08','#ffc46b',
+     '#ffffff','#e6dcff','#ffd83d','#d98e00','#2c1a4d','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
+     hat='leon', hair_style='long_wavy', skirt='robe', item='chain', detail='leon')
+char('mori', pal('#10131f','#f2c79b','#d9a06b','#e08a6d','#23232e','#101018','#45455a',
+     '#23232e','#101018','#45455a','#323d63','#202743','#55639c','#ff7a00','#d96f08','#ffc46b',
+     '#ffffff','#d8e4f2','#ffd83d','#d98e00','#101018','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
+     hat='mori', hair_style='sides', item='mouse', detail='mori', mustache=False)
+char('eduard', pal('#1a0f14','#f2c79b','#d9a06b','#e08a6d','#23232e','#101018','#45455a',
+     '#f2c79b','#d9a06b','#ffe3c9','#e63946','#a51f2d','#ff8a94','#ffd83d','#d98e00','#ffe98a',
+     '#f2c79b','#d9a06b','#ffd83d','#d98e00','#e63946','#a51f2d','#22e6ff','#35d07a','#1e8a4c'),
+     hat='eduard', hair_style='sides', item='dumbbell', detail='eduard')
+
 # ---------------------------------------------------------------- drawing
 def draw_char(spec, frame):
     pose = dict(V8_POSES[frame])
@@ -407,6 +421,14 @@ def draw_char(spec, frame):
     if spec['id']=='detektiv' and not pose.get('item') and frame in ('idle','walkA','walkB'):
         draw_item('magnifier', c, handR, spec, small=True)
 
+    if spec['id']=='mori':
+        # office chair + floating monitor; render.js animates emotion colours
+        c.rrect(1,18+dy,7,31+dy,2,'B'); c.rect(3,31+dy,5,34+dy,'K')
+        c.line((4,34+dy),(1,35+dy),2,'K'); c.line((4,34+dy),(8,35+dy),2,'K')
+        c.rrect(22,7+dy,29,15+dy,1,'K'); c.rect(23,8+dy,28,14+dy,'E')
+        c.px(24,10+dy,'W'); c.px(27,12+dy,'C'); c.line((25,15+dy),(25,18+dy),1.6,'K')
+    if spec['id']=='eduard':
+        for x,y,ch in ((2,10,'E'),(27,20,'C'),(4,27,'Y')): c.rect(x,y+dy,x+2,y+dy,ch)
     # ---- effects
     fx = pose.get('fx')
     if fx=='spin':
@@ -594,6 +616,20 @@ def headgear(spec,c,cx,cy,dy,back):
         c.px(cx-7,cy+1,'Y'); c.px(cx+7,cy+1,'Y')
         if not back:
             c.line((cx-6,cy+5),(cx-2,cy+7),1.4,'K',outline=False)  # chin strap
+    if hat=='leon':
+        c.ring(cx,cy-12,7,2.2,'Y',2); c.ring(cx,cy-12,7,2.2,'C',1)
+        for ox in (-8,-6,-3,0,3,6,8):
+            c.blob(cx+ox,cy-6+abs(ox)//4,2.4,2.8,'H')
+        c.blob(cx-8,cy+2,2.4,5,'H'); c.blob(cx+8,cy+2,2.4,5,'H')
+        c.rect(cx-6,cy-3,cx+6,cy-2,'E')
+    elif hat=='mori':
+        c.blob(cx,cy-6,spec['head_rx'],3,'H')
+        c.rect(cx-7,cy-4,cx-6,cy+4,'H'); c.rect(cx+6,cy-4,cx+7,cy+4,'H')
+        c.rect(cx-4,cy+5,cx+4,cy+7,'H')
+    elif hat=='eduard':  # slicked-back spy hair, swept fringe
+        c.blob(cx,cy-6,spec['head_rx'],3.2,'H')
+        c.poly([(cx-7,cy-7),(cx+8,cy-10),(cx+7,cy-4),(cx-6,cy-3)],'H')
+        c.rect(cx-7,cy-4,cx-6,cy+2,'H'); c.rect(cx+6,cy-4,cx+7,cy+2,'H')
     # aiyana braid over shoulder + leaf pin
     if hs=='long_braid' and not back:
         for i in range(5):
@@ -667,6 +703,17 @@ def detail(spec,c,cx,sy,hy,tx0,tx1,dy,back):
         c.poly([(cx-2,sy),(cx+2,sy),(cx,hy-4)],'W')              # shirt
         c.rect(cx-1,sy+1,cx+1,hy-5,'C')                          # tie
         for y in (sy+4,sy+7): c.px(tx0+2,y,'D'); c.px(tx1-2,y,'D')
+    elif d=='leon':
+        c.line((cx-5,sy),(cx+4,hy+3),3,'B'); c.line((cx+5,sy),(cx-4,hy+3),2,'E',outline=False)
+        c.blob(cx,sy+4,2.2,2.2,'Y'); c.px(cx,sy+4,'W')
+    elif d=='mori':
+        c.poly([(cx-3,sy),(cx+3,sy),(cx,hy-2)],'W'); c.rect(cx-1,sy+1,cx+1,hy-4,'C')
+        c.rect(tx0+1,sy+2,tx0+3,sy+5,'E')
+    elif d=='eduard':  # bare pumped chest, tiny red bodybuilder briefs
+        c.blob(cx-4,sy+3,3.4,2.6,'S'); c.blob(cx+4,sy+3,3.4,2.6,'S')
+        c.line((cx,sy+1),(cx,hy-3),1.4,'s',outline=False)
+        for yy in (sy+6,sy+8): c.line((cx-3,yy),(cx+3,yy),1.2,'s',outline=False)
+        c.rect(tx0,hy-3,tx1,hy+1,'C'); c.rect(tx0,hy-3,tx1,hy-2,'Y')
     elif d=='racer':
         c.rect(cx-1,sy,cx+1,hy,'W')                              # zip stripe
         for i,ox in enumerate(range(tx0+1,tx1,2)):               # checker band
@@ -722,6 +769,12 @@ def draw_item(item,c,hand,spec,small=False):
         for r in range(3):
             for col in range(3):
                 c.rect(x+col*2,y-9+r*2,x+1+col*2,y-8+r*2,'K' if (r+col)%2==0 else 'W')
+    elif item=='chain':
+        c.ring(x+2,y-5,3.4,3.4,'Y',2); c.ring(x+6,y-8,2.6,2.6,'B',2); c.sparkle(x+9,y-10,'E')
+    elif item=='mouse':
+        c.line((x,y),(x+3,y-6),1.6,'K',outline=False); c.blob(x+4,y-7,2.4,3,'B'); c.px(x+4,y-8,'E'); c.sparkle(x+7,y-10,'Y')
+    elif item=='dumbbell':
+        c.line((x-5,y-6),(x+6,y-6),2,'D'); c.rect(x-8,y-10,x-5,y-2,'B'); c.rect(x+6,y-10,x+9,y-2,'B'); c.rect(x-7,y-9,x-6,y-3,'Y'); c.rect(x+7,y-9,x+8,y-3,'Y')
     elif item=='thumb':
         c.sparkle(x+3,y-4,'E'); c.sparkle(x-3,y-6,'Y')
         c.rect(x-1,y-5,x+1,y-2,'B'); c.px(x,y-6,'B')

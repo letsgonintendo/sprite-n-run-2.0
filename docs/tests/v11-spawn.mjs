@@ -23,7 +23,7 @@ function run(match, seconds, inputFn = () => [blankInput(), blankInput()]) {
 function playing(options = {}) {
   const match = createMatch({
     mode: 'local', course: 'grassland', seed: 42,
-    starsToWin: 99, roundsToWin: 99, lives: 5, ...options
+    starsToWin: 99, roundsToWin: 99, lives: 5, characters: ['astronaut','ninja'], ...options
   });
   match.state = 'playing'; match.countdown = 0;
   match.enemies.forEach(e => { e.state = 'dead'; e.respawnTimer = 999; });

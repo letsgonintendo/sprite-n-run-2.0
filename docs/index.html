@@ -7,9 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V11 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V12 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -22,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V11</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V12</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -46,7 +48,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V11</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V12</span></h1>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
         </section>
 
@@ -146,7 +148,7 @@
           </nav>
         </section>
 
-        <!-- Player Card + Achievements (V11) -->
+        <!-- Player Card + Achievements (V12) -->
         <section class="screen screen--profile screen-wide hidden" id="screenProfile" data-screen="profile" aria-label="Player Card">
           <h2 class="menu-heading">🪪 Player Card</h2>
           <div id="profileCardSlot"></div>
@@ -174,6 +176,7 @@
 
         <!-- 6) Einstellungen -->
         <section class="screen screen--settings hidden" id="screenSettings" data-screen="settings" aria-label="Einstellungen">
+          <div class="menu-heroes-bg" aria-hidden="true"><span>🥋 Leon · Mori · Eduard · Sprite Bro · Spuraito</span></div>
           <h2 class="menu-heading">Einstellungen</h2>
           <p class="menu-summary">Tippen oder ◀ ▶ zum Ändern – wird sofort gespeichert.</p>
           <nav class="menu-list menu-list-row" aria-label="Einstellungsbereiche">
@@ -332,7 +335,7 @@
             <h3>👥 13 Charaktere, 16 Maps &amp; Musik</h3>
             <p>Vom Astronauten und Ninja über Cowboy, Piratin und Roboter bis zur Magierin
               und <strong>Nova</strong>, der Cyberpunk-Heldin mit Neon-Glow:
-              13 Helden mit eigenen Animationen stehen bereit. Dazu kommen 16 Maps –
+              16 Helden mit eigenen Animationen stehen bereit. Dazu kommen 16 Maps –
               neu ist die neonhelle <strong>Cybercity</strong>. Jede Map hat ihre eigene
               Musik – Lautstärke unter Einstellungen.</p>
             <h3>🪪 Player Card &amp; Achievements</h3>
@@ -378,7 +381,8 @@
           <div class="voice-box menu-card" id="voiceBox">
             <strong>🎙️ Voice Chat</strong>
             <span class="menu-sub" id="voiceStatus">Aus. Mikrofon wird erst nach Antippen angefragt.</span>
-            <button class="menu-item menu-bar" id="voiceToggle" type="button">🎙️ Voice an (Mikrofon erlauben)</button>
+            <button class="menu-item menu-bar primary" id="voiceAllow" type="button">🎙️ Mikrofon zulassen</button>
+            <button class="menu-item menu-bar" id="voiceToggle" type="button">🎙️ Voice an/aus</button>
             <button class="menu-item menu-bar" id="voiceMute" type="button">🔇 Stumm: Aus</button>
             <button class="menu-item menu-bar" id="voicePtt" type="button">🎤 Push-to-Talk: Aus</button>
             <label class="voice-row">Mikrofon
@@ -398,7 +402,7 @@
         </section>
 
 
-        <!-- 7d) Lobby-Liste (V11) -->
+        <!-- 7d) Lobby-Liste (V12) -->
         <section class="screen screen--lobby hidden" id="screenLobby" data-screen="lobby" aria-label="Lobby-Liste">
           <h2 class="menu-heading">📋 Lobby-Liste</h2>
           <p class="menu-summary" id="lobbyStatus">Öffentliche Lobbys werden geladen …</p>
@@ -490,7 +494,7 @@
         <div class="online-loading-bar" aria-hidden="true"><span></span></div>
       </div>
 
-      <!-- Schwierigkeits-Fenster (V11): klappt nach der CPU-Wahl aus,
+      <!-- Schwierigkeits-Fenster (V12): klappt nach der CPU-Wahl aus,
            erst nach Bestätigung erscheint der Start-Game-Balken. -->
       <div class="difficulty-popup hidden" id="difficultyPopup" role="dialog"
            aria-modal="true" aria-labelledby="difficultyTitle">

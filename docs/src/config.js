@@ -18,7 +18,17 @@ export const COLLECTIBLE_NAME = 'Sprites';
 // Playable characters (V6 character select). `label` is the collectible
 // counter label that belongs to the character: astronaut -> Sprite,
 // ninja -> Spuraito. match.options.characters holds one id per player.
+export const CHAR_LENGTH = 72; // standing Sprite Bro Eins height = 1 character length
+export const SIGNATURE_ITEMS = {
+  leon:'chain', mori:'nuke', eduard:'dumbbell', astronaut:'grenade', ninja:'shuriken',
+  cowboy:'lasso', waldlaeuferin:'leafarrow', piratin:'cannon', ritter:'shield',
+  roboter:'core', magierin:'frost', samurai:'katana', wikingerin:'axe',
+  detektiv:'smoke', rennfahrerin:'turbo', cyberpunk:'hack'
+};
 export const CHARACTERS = [
+  { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.2, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Ketten aus Mini-Portalen stunnen genau drei Charakterlängen vor ihm.' },
+  { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.5, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt auf dem Bürostuhl, steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
+  { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.4, signature: 'dumbbell', signatureName: 'Charge-Hantel + Power-Stufen', desc: 'Eduard trainiert bei jedem Angriff, lädt seine Hantel stehend in Power-Stufen auf und wirft sie in jede Richtung.' },
   { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', role: 'Astronaut', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
   { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', role: 'Ninja', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' },
   { id: 'cowboy', name: 'Jesse der Cowboy', label: 'Lasso', role: 'Cowboy', desc: 'Hut, Halstuch und ein Lasso, das nie daneben geht. Jesse bleibt auch im größten Getümmel lässig.' },
@@ -32,18 +42,35 @@ export const CHARACTERS = [
   { id: 'detektiv', name: 'Emil der Detektiv', label: 'Spur', role: 'Detektiv', desc: 'Emil findet jede Spur – und jede versteckte Sprite-Flamme. Seine Lupe ist immer griffbereit.' },
   { id: 'rennfahrerin', name: 'Nina die Rennfahrerin', label: 'Turbo', role: 'Rennfahrerin', desc: 'Helm auf, Visier hoch, Vollgas: Nina ist die Schnellste der Arena. Die Zielflagge hat sie gleich dabei.' },
   { id: 'cyberpunk', name: 'Nova die Cyberpunkerin', label: 'Neon', role: 'Cyberpunkerin', desc: 'Neonlicht, Chrom und ein Grinsen aus der Zukunft: Nova hackt sich durch jede Arena und sammelt Sprites wie Datenchips.' }
-];
+,];
+const CHARACTER_META = {
+ astronaut:['#3ec6ff',1.8,'Jetpack-Granaten'], ninja:['#e63946',2.0,'Ninja-Sterne'],
+ cowboy:['#c98d4e',3.0,'Lasso-Zug'], waldlaeuferin:['#35d07a',2.8,'Blattpfeil'],
+ piratin:['#2a97a3',2.0,'Enter-Kanone'], ritter:['#b9c6d8',1.6,'Wappen-Schild'],
+ roboter:['#2ed3b7',1.8,'Kosmischer Kern'], magierin:['#9775fa',2.4,'Frost-Zauber'],
+ samurai:['#4a72b0',2.2,'Katana-Welle'], wikingerin:['#e2703a',2.0,'Axtwurf'],
+ detektiv:['#c9b18a',2.6,'Rauchbombe'], rennfahrerin:['#e63946',1.8,'Turbo-Kern'],
+ cyberpunk:['#ff2e88',2.4,'Hack-Schock']
+};
+for (const c of CHARACTERS) {
+  const meta = CHARACTER_META[c.id];
+  if (meta) { c.color = meta[0]; c.grabRange = meta[1]; c.signatureName = meta[2]; }
+  c.signature = SIGNATURE_ITEMS[c.id];
+}
 
 // ?-block mini display: cycles through all items; the item shown in the
 // moment the block is hit from below is the one that comes out.
 // V7 item set (own inventions, no Mario items): Power-Dose grows you,
 // the rest are abilities / instant effects. Ability replaces ability,
 // size is a separate layer (the can never overwrites an ability).
-export const ROULETTE_ITEMS = ['can', 'coin', 'grenade', 'shuriken', 'core', 'shield', 'smoke', 'frost'];
+export const ROULETTE_ITEMS = ['can', 'coin', ...new Set(Object.values(SIGNATURE_ITEMS)), 'potion'];
 export const ITEM_NAMES = {
   can: 'Power-Dose', coin: 'Münze', grenade: 'Granatenwerfer',
   shuriken: 'Ninja-Sterne', core: 'Kosmischer Kern', shield: 'Schild-Blase',
-  smoke: 'Rauchbombe', frost: 'Frost-Orb'
+  smoke: 'Rauchbombe', frost: 'Frost-Orb', chain: 'Ketten-Portale',
+  nuke: 'Strategische Nuke', dumbbell: 'Charge-Hantel', lasso: 'Lasso-Zug',
+  leafarrow: 'Blattpfeil', cannon: 'Enter-Kanone', katana: 'Katana-Welle',
+  axe: 'Axtwurf', turbo: 'Turbo-Kern', hack: 'Hack-Schock', potion: 'Sprite-Potion'
 };
 
 export const PHYS = {
@@ -102,10 +129,12 @@ export const DEFAULT_OPTIONS = {
   lives: 5,             // 3 | 5 | Infinity
   starRespawnDelay: 10, // seconds until the next Sprite appears
   customMoves: false,   // long jump + sneak backflip (Leon's additions)
-  characters: ['astronaut', 'ninja'], // character id per player (CHARACTERS)
+  characters: ['leon', 'mori', 'eduard', 'astronaut'], // character id per player (CHARACTERS)
   rouletteRate: 7,      // ?-block display items per second (timeable)
   botLevel: 4,          // CPU difficulty 1..10 (mode 'cpu': player 2)
-  botLevels: null       // optional [levelP1, levelP2] override (mode 'bot')
+  botLevels: null,      // optional [levelP1, levelP2] override (mode 'bot')
+  coinCount: 12,        // V12: 0..50, fair symmetric distribution
+  enemyCount: 6         // V12: 0..50
 };
 
 // Bot difficulty 1..10. Level 1 is the legacy V8 bot, unchanged.

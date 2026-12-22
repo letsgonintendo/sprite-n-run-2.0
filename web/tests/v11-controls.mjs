@@ -150,7 +150,7 @@ console.log('Defaults: lookLeft/lookRight, Geraete, Tastatur-Haelften');
     'lookLeft deutsch im Mapping');
   ok(ACTIONS.some(a => a.id === 'lookRight' && a.name === 'Nach rechts schauen'),
     'lookRight deutsch im Mapping');
-  ok(KEY_ACTIONS.length === 16, '16 Tastatur-Aktionen (links/rechts/ducken + 13)');
+  ok(KEY_ACTIONS.length === 17, '17 Tastatur-Aktionen (+Map Preview)');
   eq([DEFAULT_KEY_MAP.KeyQ, DEFAULT_KEY_MAP.KeyE], ['lookLeft', 'lookRight'],
     'P1 Tastatur Q/E = schauen');
   eq([DEFAULT_PAD_MAP.rstickLeft, DEFAULT_PAD_MAP.rstickRight],
@@ -274,9 +274,8 @@ console.log('Mapping pro Spieler: P1 aendern laesst P2-P4 unveraendert, Mehrfach
   ok(s.controls.getPlayerMapping(2).padMap[7] === 'push',
     'P3 ZL unveraendert (nur push)');
   // Ground Pound bleibt frei bindbar, pro Spieler.
-  ok(s.controls.deletePlayerBind(2, 'touch', 'pound') &&
-     s.controls.getPlayerMapping(2).touchMap.PAD_DOWN === null &&
-     s.controls.getPlayerMapping(0).touchMap.PAD_DOWN === 'pound',
+  ok(s.controls.deletePlayerBind(2, 'pad', 'pound') &&
+     s.controls.getPlayerMapping(0).padMap[6] === 'pound',
     'Stampfattacke pro Spieler loeschbar, P1 behaelt sie');
   ok(s.controls.getPlayerMapping(9) === null &&
      s.controls.setPlayerBind(9, 'pad', 'jump', 1).ok === false,

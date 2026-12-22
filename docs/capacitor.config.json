@@ -1,0 +1,9 @@
+{
+  "appId": "com.leon.starbattle",
+  "appName": "Sprite n Run",
+  "webDir": "www",
+  "backgroundColor": "#79c7ff",
+  "server": { "androidScheme": "https" },
+  "ios": { "contentInset": "never", "limitsNavigationsToAppBoundDomains": true },
+  "android": { "allowMixedContent": false }
+}

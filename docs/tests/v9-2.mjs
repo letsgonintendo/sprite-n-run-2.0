@@ -4,7 +4,7 @@
 // migration of saved level 9. Run: node tests/v9-2.mjs
 import { createMatch, updateMatch, blankInput, matchHash, botLevelFor }
   from '../src/game.js';
-import { COURSES } from '../src/courses.js';
+import { COURSES, courseForPlayers } from '../src/courses.js';
 import { BOT_SKILL, BOT_LEVEL_MAX, BOT_LEVEL_NAMES } from '../src/config.js';
 
 let passed = 0, failed = 0;
@@ -54,14 +54,14 @@ console.log('Stufe 10 erreicht oberes Sprite auf jeder Map (<=35s, Gegner an)');
 {
   let reached = 0;
   for (const course of COURSES) {
-    const spawn = course.starSpawns.find(sp => sp.y < 0);
+    const compact = courseForPlayers(course,2); const spawn = compact.starSpawns.find(sp => sp.y < 0);
     const m = createMatch({
       mode: 'cpu', botLevel: 10, course: course.id, seed: 2,
-      lives: Infinity, starsToWin: 99, roundsToWin: 99, starRespawnDelay: 999
+      lives: Infinity, starsToWin: 99, roundsToWin: 99, starRespawnDelay: 999, characters:['astronaut','ninja']
     });
     m.state = 'playing';
     m.star = { x: spawn.x, y: spawn.y, active: true, respawnTimer: 0, pulse: 0 };
-    m.players[0].x = course.width - 300;
+    m.players[0].x = compact.width - 300;
     m.players[0].invincibleTimer = 9999;
     let t = -1;
     for (let i = 0; i < 120 * 35; i++) {
@@ -370,13 +370,13 @@ check('Controller B im Fenster: zurueck zur CPU-Wahl',
   byId.difficultyPopup.classList.contains('hidden') &&
   byId.charTitle.textContent.includes('CPU-Gegner'));
 nowMs += 1000;
-cards()[7].click(); // CPU Magierin
+cards()[10].click(); // CPU Magierin
 byId.difficultyBack.click(); // Abbrechen-Button
 check('Abbrechen-Button: zurueck zur CPU-Wahl',
   byId.difficultyPopup.classList.contains('hidden') &&
   byId.charTitle.textContent.includes('CPU-Gegner'));
 nowMs += 1000;
-cards()[7].click();
+cards()[10].click();
 byId.difficultyConfirm.click();
 check('Bestaetigen-Button: Start-Balken da',
   !byId.startBar.classList.contains('hidden'));

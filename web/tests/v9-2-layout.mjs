@@ -155,8 +155,8 @@ check('Kompakt-Modus fuer kurzes Landscape (Balken/Kopf/Fenster)',
 check('Schmales Portrait: Aktionen gestapelt, Bestaetigen oben',
   v92.includes('@media (max-width: 430px)') &&
   v92.includes('flex-direction: column-reverse'));
-check('Version V11 in Titel + HUD + Logo',
-  (html.match(/V11/g) || []).length >= 3 && !html.includes('V9.2'));
+check('Version V12 in Titel + HUD + Logo',
+  (html.match(/V12/g) || []).length >= 3 && !html.includes('V9.2'));
 check('Kein altes Bot-Level-Bar mehr im HTML',
   !html.includes('botLevelBar') && html.includes('id="difficultyPopup"'));
 
@@ -415,7 +415,7 @@ check('Map-Screen mit 17 Karten', screenName() === 'map' &&
   byId.mapGrid.children.length === 17);
 byId.mapGrid.children[1].click();
 check('Charakter-Screen mit 13 Karten', screenName() === 'character' &&
-  byId.charCards.children.length === 13);
+  byId.charCards.children.length === 16);
 byId.charCards.children[0].click(); // P1
 byId.charCards.children[1].click(); // CPU -> Fenster
 check('Portrait: Schwierigkeits-Fenster offen, Start versteckt',
@@ -444,7 +444,7 @@ check('B/Esc: zurueck zur CPU-Wahl, Fenster zu',
 // Panel overlays + editor smoke at landscape size.
 byId.panelItems.click();
 check('Items-Panel-Overlay offen', screenName() === 'items' &&
-  byId.itemGrid.children.length === 8);
+  byId.itemGrid.children.length >= 16);
 byId.itemsBack.click();
 check('Zurueck zur Charakterwahl', screenName() === 'character');
 byId.panelControls.click();

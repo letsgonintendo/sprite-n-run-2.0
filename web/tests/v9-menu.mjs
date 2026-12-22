@@ -259,15 +259,15 @@ key('Enter');
 ok(byId.charTitle.textContent.includes('CPU-Gegner'), 'Phase 2: CPU-Gegner waehlen');
 ok(difficultyPopup.classList.contains('hidden'), 'Schwierigkeits-Fenster noch zu (erst nach CPU-Wahl)');
 ok(byId.startBar.classList.contains('hidden'), 'Start Game erst nach CPU-Wahl');
-ok(cardById('ninja').classList.contains('picked-p1') &&
-   cardById('ninja').classList.contains('picked-pop'), 'P1-Badge-Klasse + Picked-Pop');
-ok(byId.player1Name.textContent.includes('Spuraito'),
+ok(cardById('mori').classList.contains('picked-p1') &&
+   cardById('mori').classList.contains('picked-pop'), 'P1-Badge-Klasse + Picked-Pop');
+ok(byId.player1Name.textContent.includes('Mori'),
   'HUD im Menue zeigt Auswahl, nicht Demo-Helden', byId.player1Name.textContent);
 
 // B deselektiert P1.
 key('KeyB');
 ok(byId.charTitle.textContent.includes('Spieler 1'), 'B: zurueck zur P1-Wahl');
-ok(!cardById('ninja').classList.contains('selected'), 'B: Auswahl aufgehoben');
+ok(!cardById('mori').classList.contains('selected'), 'B: Auswahl aufgehoben');
 
 // P1 = Cowboy, CPU = Ritter -> Schwierigkeits-Fenster klappt aus (V9.2).
 cardById('cowboy').click();
@@ -382,7 +382,7 @@ ok(panel.innerHTML.includes('mapping-head') && panel.innerHTML.includes('nur per
   'Tabellen-Kopfzeile + Sperr-Hinweis im Editor');
 const wrap = panel.querySelector('#edMapping');
 ok(wrap.classList.contains('mapping-table'), 'Mapping-Wrap ist .mapping-table');
-ok(wrap.children.length === 16, '16 Aktions-Zeilen (inkl. Look + Push-to-Talk)', String(wrap.children.length));
+ok(wrap.children.length === 17, '17 Aktions-Zeilen (inkl. Map Preview)', String(wrap.children.length));
 const jumpRow = wrap.children.find(r => r.dataset.action === 'jump');
 ok(jumpRow.children.length === 4, 'Zeile: Aktion + Touch + Controller + Tastatur');
 const [touchCell, padCell, keyCell] = jumpRow.children.slice(1);

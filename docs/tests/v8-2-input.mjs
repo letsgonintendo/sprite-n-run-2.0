@@ -280,15 +280,15 @@ console.log('Climbing / pound: up-down steering across switches');
   pad.axes[1] = 1;
   s.connect(pad);
   [p1] = s.read();
-  ok(p1.down && p1.sneak && !p1.pound,
-    'stick down held at connect: down/sneak level, pound only via ZL (V11)');
+  ok(p1.down && !p1.sneak && !p1.pound,
+    'V12 stick down: climb-down only, no duck/pound');
   s.touchDown(null, 7);
   [p1] = s.read();
   ok(!p1.down && !p1.pound && !s.hidden(), 'touch tap suppresses held stick-down');
   pad.axes[1] = 0; s.read();
   pad.axes[1] = 1;
   [p1] = s.read();
-  ok(p1.down && p1.sneak && !p1.pound && s.hidden(), 'fresh stick-down sneaks + hides touch (pound=ZL)');
+  ok(p1.down && !p1.sneak && !p1.pound && s.hidden(), 'V12 fresh stick-down: climb only, no duck/pound');
   s.done();
 }
 

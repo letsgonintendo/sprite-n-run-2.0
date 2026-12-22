@@ -20,7 +20,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 // Item rules: pools per player
 {
   const m = createMatch({ mode: 'local', course: 'grassland', seed: 7,
-    itemRules: { grenade: 'p1', shuriken: 'p2', can: 'off' } });
+    characters: ['astronaut','ninja'], itemRules: { grenade: 'p1', shuriken: 'p2', can: 'off' } });
   const p1 = itemPoolFor(m, 0), p2 = itemPoolFor(m, 1);
   ok(p1.includes('grenade') && !p1.includes('shuriken') && !p1.includes('can'), 'P1 pool filtered');
   ok(p2.includes('shuriken') && !p2.includes('grenade') && !p2.includes('can'), 'P2 pool filtered');
@@ -67,8 +67,8 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 }
 
 // Roster
-ok(CHARACTERS.length === 13, `13 characters (got ${CHARACTERS.length})`);
-ok(new Set(CHARACTERS.map(c => c.id)).size === 13, 'unique character ids');
+ok(CHARACTERS.length === 16, `13 characters (got ${CHARACTERS.length})`);
+ok(new Set(CHARACTERS.map(c => c.id)).size === 16, 'unique character ids');
 for (const c of CHARACTERS) {
   const m = createMatch({ mode: 'local', course: 'grassland', seed: 1, characters: [c.id, c.id] });
   ok(m.players[0].character === c.id, `match accepts ${c.id}`);

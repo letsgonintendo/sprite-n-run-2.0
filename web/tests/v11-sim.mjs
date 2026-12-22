@@ -52,7 +52,7 @@ console.log('4P-Match erzeugen: Spieler, wins, Charaktere, Spawns');
   check('options.playerCount = 4, match.playerCount = 4',
     m.options.playerCount === 4 && m.playerCount === 4);
   check('Default-Roster P1..P4',
-    m.options.characters.join(',') === 'astronaut,ninja,cowboy,waldlaeuferin',
+    m.options.characters.join(',') === 'leon,mori,eduard,astronaut',
     m.options.characters.join(','));
   check('Spieler tragen Index/Farbe/Label/Spawn',
     m.players.every((p, i) => p.index === i && p.color === PLAYER_COLORS[i] &&
@@ -65,7 +65,7 @@ console.log('4P-Match erzeugen: Spieler, wins, Charaktere, Spawns');
     custom.players.map(p => p.character).join(',') === 'cyberpunk,ritter,magierin,samurai');
   const partial = createMatch({ playerCount: 4, seed: 1, characters: ['ninja'] });
   check('fehlende Charaktere = Default-Roster',
-    partial.options.characters.join(',') === 'ninja,ninja,cowboy,waldlaeuferin',
+    partial.options.characters.join(',') === 'ninja,mori,eduard,astronaut',
     partial.options.characters.join(','));
   check('playerCount geklemmt (99->4, 1->2, NaN->2, 3->3)',
     createMatch({ playerCount: 99, seed: 1 }).players.length === 4 &&
@@ -360,7 +360,7 @@ console.log('Gleichstand: gleichzeitiger Collect -> niedrigster Index');
 
 console.log("itemRules 'p3'/'p4' (alte Werte unveraendert)");
 {
-  const m = createMatch({ playerCount: 4, mode: 'local', seed: 1,
+  const m = createMatch({ playerCount: 4, mode: 'local', seed: 1, characters:['magierin','detektiv','astronaut','ninja'],
     itemRules: { grenade: 'p3', shuriken: 'p4', can: 'off', frost: 'p1', smoke: 'p2' } });
   const pools = [0, 1, 2, 3].map(i => itemPoolFor(m, i));
   check("grenade 'p3' nur fuer P3",
@@ -395,8 +395,8 @@ console.log('2P-Regression (Default)');
   check('Default playerCount=2, 2 Spieler, wins [0,0]',
     m.options.playerCount === 2 && m.players.length === 2 &&
     m.wins.join(',') === '0,0');
-  check('Default-Charaktere astronaut/ninja, botLevels null',
-    m.options.characters.join(',') === 'astronaut,ninja' &&
+  check('Default-Charaktere leon/mori, botLevels null',
+    m.options.characters.join(',') === 'leon,mori' &&
     m.options.botLevels === null);
   check('Spawns = Kurs-Spawns, P1 facing rechts, P2 links',
     m.spawns[0] === m.course.spawns[0] && m.spawns[1] === m.course.spawns[1] &&

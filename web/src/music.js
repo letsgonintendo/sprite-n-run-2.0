@@ -324,8 +324,8 @@ MUSIC_THEMES.settings.snare.fill(0);
 // perfekt zur Map passend. Parameter steuern die Synthese unten.
 // ---------------------------------------------------------------------------
 export const MUSIC_GENRES = {
-  menu:       { genre: 'Pop-Banger',            drive: 0.9,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.8,  hats: 0.8 },
-  settings:   { genre: 'Lounge (Fahrstuhl)',    drive: 0.15, pad: 0.7,  verb: 0.5,  delay: 0.2,  sub: 0.4,  hats: 0.25 },
+  menu:       { genre: 'Dojo-Banger (Taiko/Shamisen)',            drive: 0.9,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.8,  hats: 0.8 },
+  settings:   { genre: 'Dojo-Lounge (Shamisen)',    drive: 0.15, pad: 0.7,  verb: 0.5,  delay: 0.2,  sub: 0.4,  hats: 0.25 },
   grassland:  { genre: 'Funky Pop',             drive: 0.85, pad: 0.45, verb: 0.3,  delay: 0.2,  sub: 0.75, hats: 0.9 },
   underground:{ genre: 'Dub / Grime',           drive: 0.7,  pad: 0.35, verb: 0.65, delay: 0.55, sub: 1.0,  hats: 0.5 },
   ice:        { genre: 'Ambient-Pop',           drive: 0.35, pad: 0.9,  verb: 0.8,  delay: 0.45, sub: 0.5,  hats: 0.35 },
@@ -631,6 +631,12 @@ export function createMusicEngine(options = {}) {
         { pan: stepIndex % 2 ? 0.55 : -0.55, bus: duckBus, delay: prod.delay, verb: prod.verb * 0.5 });
     }
     if (theme.kick[stepIndex % theme.kick.length] && !soft) playKick(t, prod.drive);
+    // Dojo layer: taiko skin on bar starts, shamisen-like pluck harmony.
+    if (stepIndex % 8 === 0) { playTone(58, t, 0.42, 'sine', soft?0.16:0.30, 240); playNoise(t,0.08,soft?0.03:0.07,'bandpass',420); }
+    if (stepIndex % 8 === 4) playTone(73, t, 0.3, 'sine', soft?0.10:0.20, 260);
+    if (arpDeg !== null && arpDeg !== undefined && stepIndex % 2 === 0) {
+      playTone(noteFreq(degreeToMidi(theme.root + 12, theme.scale, arpDeg)), t, 0.18, 'triangle', soft?0.05:0.075, 3400, {pan:-0.2, verb:prod.verb*0.5});
+    }
     if (theme.kick[stepIndex % theme.kick.length] && soft) {
       playTone(72, t, 0.16, 'sine', 0.12, 300);
     }
@@ -672,6 +678,8 @@ export function createMusicEngine(options = {}) {
         // Neustart-Intro, Hook bleibt im Takt (Menü <-> Einstellungen).
         const oldBar = step >= theme.loopStartStep
           ? Math.floor((step - theme.loopStartStep) / 8) : 0;
+        // Pleasant crossfade: brief master dip, no hard cut.
+        if (master?.gain) { const g=master.gain; g.cancelScheduledValues?.(nextNoteTime); g.setValueAtTime(g.value, nextNoteTime); g.linearRampToValueAtTime(g.value*0.55, nextNoteTime+0.18); g.linearRampToValueAtTime(volume, nextNoteTime+0.85); }
         theme = MUSIC_THEMES[pendingTheme];
         pendingTheme = null;
         step = theme.loopStartStep + (oldBar % theme.loopBars) * 8;

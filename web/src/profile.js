@@ -164,7 +164,7 @@ const GOLD = [
 
 const PLATIN = [
   a('all-maps-played', 'Weltenbummler', 'Spiele auf allen 16 Maps mindestens ein Match.', '🗺️', 'platin', 'distinctMapsPlayed', 16),
-  a('all-chars-won', 'Jeder kann siegen', 'Gewinne mit jedem der 13 Charaktere mindestens ein Match.', '🎭', 'platin', 'distinctCharsWon', 13),
+  a('all-chars-won', 'Jeder kann siegen', 'Gewinne mit jedem der 16 Charaktere mindestens ein Match.', '🎭', 'platin', 'distinctCharsWon', 16),
   a('maps-won-8', 'Halbe Welt erobert', 'Gewinne auf 8 verschiedenen Maps.', '🚩', 'platin', 'distinctMapsWon', 8),
   a('wins-100', 'Hundert Siege', 'Gewinne insgesamt 100 Matches.', '🏆', 'platin', 'wins', 100),
   a('matches-250', 'Dauerbrenner', 'Spiele insgesamt 250 Matches.', '🎮', 'platin', 'matches', 250),

@@ -117,7 +117,7 @@ console.log('Pound: own action, no hidden trigger');
 console.log('Pound mapping: defaults, multi checkbox, red-X delete, migration');
 {
   ok(ACTIONS.some(a => a.id === 'pound'), 'pound is a mappable action');
-  ok(DEFAULT_TOUCH_MAP.PAD_DOWN === 'pound', 'default touch: pad down = pound');
+  ok(DEFAULT_TOUCH_MAP.PAD_DOWN === undefined, 'V12: pad down no pound');
   ok(DEFAULT_PAD_MAP[6] === 'pound',
     'default pad: ZL = pound (Switch-Standard V11)');
   ok(duplicateActions(DEFAULT_PAD_MAP, DEFAULT_ALLOW_MULTI.pad).size === 0,
@@ -141,8 +141,8 @@ console.log('Pound mapping: defaults, multi checkbox, red-X delete, migration');
   }));
   const migrated = loadSettings();
   ok(actionsOf(migrated.keyMap.KeyS).includes('pound'), 'old settings migrate pound onto S');
-  ok(migrated.touchMap.PAD_DOWN === 'pound' && migrated.padMap.stickDown === 'pound',
-    'old settings migrate pad/stick-down pound defaults');
+  ok(migrated.touchMap.PAD_DOWN !== 'pound' && migrated.padMap.stickDown !== 'pound',
+    'V12: no pad/stick-down pound migration');
   // Deleted pound (version 2) stays deleted after reload.
   migrated.touchMap = deleteBind(migrated.touchMap, 'pound');
   migrated.padMap = deleteBind(migrated.padMap, 'pound');

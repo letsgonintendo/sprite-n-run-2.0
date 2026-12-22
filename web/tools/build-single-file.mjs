@@ -42,8 +42,8 @@ for (const file of order) {
 let html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'styles.css'), 'utf8');
 html = html
-  .replace('<link rel="manifest" href="manifest.webmanifest">\n  <link rel="icon" href="icon.svg" type="image/svg+xml">\n  <link rel="stylesheet" href="styles.css">',
-    `<style>\n${css}\n</style>`)
+  .replace(/<link rel="manifest"[^>]*>\n/, '')
+  .replace(/<link rel="stylesheet" href="styles.css">/, `<style>\n${css}\n</style>`)
   .replace('<script type="module" src="src/main.js"></script>',
     `<script>\n(() => {\n'use strict';\n${bundle}\n})();\n</script>`);
 const out = process.argv[2] || join(root, 'dist', 'sprite-n-run.html');

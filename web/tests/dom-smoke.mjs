@@ -66,11 +66,11 @@ console.log('boot ok');
 byId.versusLocal.click();
 byId.flowCpu.click();
 byId.mapGrid.children[1].click(); // first real map (after Zufall)
-byId.charCards.children[2].click(); // P1: Jesse der Cowboy (nicht Default!)
+byId.charCards.children[5].click(); // P1: Jesse der Cowboy (nicht Default!)
 if (!byId.startBar.classList.contains('hidden')) {
   throw new Error('Start Game darf erst nach CPU-Wahl erscheinen');
 }
-byId.charCards.children[5].click(); // CPU: Bruno der Ritter
+byId.charCards.children[8].click(); // CPU: Bruno der Ritter
 if (byId.difficultyPopup.classList.contains('hidden')) {
   throw new Error('Schwierigkeits-Fenster fehlt nach CPU-Wahl');
 }

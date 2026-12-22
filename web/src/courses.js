@@ -767,3 +767,17 @@ export const COURSES = BASE_COURSES.map(extendCourse);
 export function getCourse(id) {
   return COURSES.find(c => c.id === id) || COURSES[0];
 }
+
+// V12: compact 2P arena = the original (pre-extension) course, fewer
+// platforms and constant encounters; 3-4P keeps the extended loop.
+export function courseForPlayers(course, playerCount = 2) {
+  if (playerCount > 2) return course;
+  const base = BASE_COURSES.find(c => c.id === course.id) || course;
+  const compact = { ...base, compact: true,
+    platforms: base.platforms }; // keep authored routing; smaller loop = encounters
+  compact.spawns = [base.spawns[0], px(oppositeSpawnTile(compact)) + 4];
+  return compact;
+}
+export function getCourseForPlayers(id, playerCount = 2) {
+  return courseForPlayers(getCourse(id), playerCount);
+}

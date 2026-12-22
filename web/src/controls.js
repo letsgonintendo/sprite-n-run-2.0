@@ -76,17 +76,18 @@ export const ACTIONS = [
   { id: 'lookUp', name: 'Nach oben schauen' },
   { id: 'lookDown', name: 'Nach unten schauen' },
   { id: 'pushToTalk', name: 'Push-to-Talk (Voice)' },
+  { id: 'mapPreview', name: 'Map Preview' },
   { id: 'pause', name: 'Pause' }
 ];
 // Physical touch buttons in Nintendo diamond layout: A right, B bottom,
 // X top, Y left, plus PUSH (left of the diamond), ITEM and PAUSE extras
 // and the optional LOOK_L/LOOK_R pills (placeable in the layout editor,
 // freely remappable/deletable like every other touch button).
-export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE', 'LOOK_L', 'LOOK_R'];
+export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE', 'LOOK_L', 'LOOK_R', 'MAP'];
 // PAD_DOWN/PAD_UP are pseudo-inputs: pushing the floating pad down/up.
 // Pound ships bound to pad-down (the old hidden trigger, now explicit and
 // deletable in the mapping editor).
-export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', PAD_DOWN: 'pound' };
+export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview' }; // V12: pad-down no longer pounds/ducks
 // Gamepad standard-mapping indices (Nintendo Switch layout):
 // 0=B (unten), 1=A (rechts), 2=Y (links), 3=X (oben), 4=L, 5=R, 6=ZL,
 // 7=ZR, 8=Minus, 9=Plus, 10=Stick L, 11=Stick R, 12-15=Kreuz.
@@ -103,7 +104,7 @@ export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', 
 // dominant direction is ever active, see dominantLookDirection).
 export const DEFAULT_PAD_MAP = {
   0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
-  6: 'pound', 7: 'push', 9: 'pause',
+  6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
   'combo:2+0+5': 'longJump',
   rstickLeft: 'lookLeft', rstickRight: 'lookRight',
   rstickUp: 'lookUp', rstickDown: 'lookDown'
@@ -309,7 +310,7 @@ export function defaultPadMapFor(type) {
   void type; // indices are type-independent; labels live in CONTROLLER_TYPES
   return {
     0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
-    6: 'pound', 7: 'push', 9: 'pause',
+    6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     [comboInput([2, 0, 5])]: 'longJump',
     rstickLeft: 'lookLeft', rstickRight: 'lookRight',
     rstickUp: 'lookUp', rstickDown: 'lookDown'
@@ -351,7 +352,7 @@ export function defaultPadMapType(map) {
   // The untouched pre-correction Teil-E preset (jump on A/1) still
   // counts as a default, so type switches/load migration can move it
   // to the corrected B-jump preset; anything else is customised.
-  if (padMapsEqual(map, OLD_TEIL_E_PAD_MAP)) return 'switch';
+  const stripped={...map}; delete stripped[8]; if (padMapsEqual(stripped, OLD_TEIL_E_PAD_MAP)) return 'switch';
   return null;
 }
 // Teil-E default before Leon's Teil-G correction (jump = A rechts).
@@ -409,7 +410,7 @@ export const DEFAULT_KEY_MAP_LEFT = {
   KeyA: 'left', KeyD: 'right', KeyW: 'jump', Space: 'jump',
   KeyS: ['sneak', 'pound'], KeyQ: 'lookLeft', KeyE: 'lookRight',
   KeyT: 'lookUp', KeyB: 'lookDown',
-  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause',
+  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause', Tab: 'mapPreview',
   'combo:ShiftLeft+Space+KeyR': 'longJump'
 };
 // Right half (P2 default, laptop-friendly, no numpad needed): arrows move /
@@ -420,7 +421,7 @@ export const DEFAULT_KEY_MAP_RIGHT = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump',
   ArrowDown: ['sneak', 'pound'], Comma: 'lookLeft', Period: 'lookRight',
   Semicolon: 'lookUp', Slash: 'lookDown',
-  ShiftRight: 'run', KeyL: 'action', KeyK: 'item', KeyM: 'push',
+  ShiftRight: 'run', KeyL: 'action', KeyK: 'item', KeyM: 'push', Backslash: 'mapPreview',
   NumpadEnter: 'pause',
   'combo:ShiftRight+ArrowUp+KeyO': 'longJump'
 };
@@ -616,7 +617,7 @@ export const LAYOUT_PRESETS = {
       X: { x: 84.5, y: 54, size: 1 }, Y: { x: 77, y: 68, size: 1 },
       PUSH: { x: 68.5, y: 68, size: 0.95 },
       ITEM: { x: 92, y: 40, size: 0.8 }, PAUSE: { x: 92, y: 14, size: 0.7 },
-      LOOK_L: { x: 68.5, y: 40, size: 0.8 }, LOOK_R: { x: 77, y: 40, size: 0.8 }
+      LOOK_L: { x: 68.5, y: 40, size: 0.8 }, LOOK_R: { x: 77, y: 40, size: 0.8 }, MAP: { x: 50, y: 12, size: 0.75 }
     },
     opacity: 0.92, scale: 1
   },
@@ -628,7 +629,7 @@ export const LAYOUT_PRESETS = {
       X: { x: 81, y: 48, size: 1.25 }, Y: { x: 71, y: 66, size: 1.25 },
       PUSH: { x: 60.5, y: 66, size: 1.15 },
       ITEM: { x: 91, y: 36, size: 1 }, PAUSE: { x: 91, y: 13, size: 0.8 },
-      LOOK_L: { x: 60.5, y: 38, size: 1 }, LOOK_R: { x: 71, y: 38, size: 1 }
+      LOOK_L: { x: 60.5, y: 38, size: 1 }, LOOK_R: { x: 71, y: 38, size: 1 }, MAP: { x: 50, y: 12, size: 0.75 }
     },
     opacity: 0.95, scale: 1.15
   },
@@ -640,7 +641,7 @@ export const LAYOUT_PRESETS = {
       X: { x: 15.5, y: 54, size: 1 }, Y: { x: 8, y: 68, size: 1 },
       PUSH: { x: 31.5, y: 68, size: 0.95 },
       ITEM: { x: 8, y: 40, size: 0.8 }, PAUSE: { x: 8, y: 14, size: 0.7 },
-      LOOK_L: { x: 23, y: 40, size: 0.8 }, LOOK_R: { x: 31.5, y: 40, size: 0.8 }
+      LOOK_L: { x: 23, y: 40, size: 0.8 }, LOOK_R: { x: 31.5, y: 40, size: 0.8 }, MAP: { x: 50, y: 12, size: 0.75 }
     },
     opacity: 0.92, scale: 1
   },
@@ -652,7 +653,7 @@ export const LAYOUT_PRESETS = {
       X: { x: 86, y: 60, size: 0.85 }, Y: { x: 79, y: 72, size: 0.85 },
       PUSH: { x: 70.5, y: 72, size: 0.8 },
       ITEM: { x: 93, y: 48, size: 0.7 }, PAUSE: { x: 93, y: 14, size: 0.6 },
-      LOOK_L: { x: 70.5, y: 44, size: 0.7 }, LOOK_R: { x: 79, y: 44, size: 0.7 }
+      LOOK_L: { x: 70.5, y: 44, size: 0.7 }, LOOK_R: { x: 79, y: 44, size: 0.7 }, MAP: { x: 50, y: 12, size: 0.75 }
     },
     opacity: 0.55, scale: 0.9
   }
@@ -835,6 +836,15 @@ export function loadSettings() {
         if (player.padMap[4] === 'run') player.padMap[4] = 'lookLeft';
         if (player.padMap[5] === 'item') player.padMap[5] = 'lookRight';
       }
+    }
+    // V12 migration: left-stick/pad down no longer ducks or pounds.
+    for (const player of loaded.players) {
+      for (const [map,key] of [[player.padMap,'stickDown'],[player.touchMap,'PAD_DOWN']]) {
+        const orig=actionsOf(map[key]); const acts=(orig.length===1&&['pound','sneak'].includes(orig[0]))?[]:orig;
+        if(key in map) map[key]=acts.length===0?null:acts.length===1?acts[0]:acts;
+      }
+      if(!actionsOf(player.padMap[8]).length) player.padMap[8]='mapPreview';
+      if(!actionsOf(player.touchMap.MAP).length) player.touchMap.MAP='mapPreview';
     }
     return loaded;
   } catch { return fallback; }
@@ -1450,12 +1460,12 @@ export function createControls({
     if (pad) {
       if (left.x < -0.35 || pad.buttons[14]?.pressed) held.add('left');
       if (left.x > 0.35 || pad.buttons[15]?.pressed) held.add('right');
-      if (left.y > 0.55 || pad.buttons[13]?.pressed) held.add('sneak');
+      if (pad.buttons[13]?.pressed) held.add('sneak'); // V12: left-stick-down no duck/pound
     }
     if (touchOwner() === playerIndex && touchState.padActive) {
       if (touchState.padX < -0.32) held.add('left');
       if (touchState.padX > 0.32) held.add('right');
-      if (touchState.padY > 0.55) held.add('sneak');
+      
     }
     const actions = {};
     for (const a of KEY_ACTIONS) actions[a.id] = held.has(a.id);
@@ -2066,9 +2076,8 @@ export function createControls({
     if ((ax < -0.35 && !sup('axisLeft')) || (pad.buttons[14]?.pressed && !sup(14))) input.left = true;
     if ((ax > 0.35 && !sup('axisRight')) || (pad.buttons[15]?.pressed && !sup(15))) input.right = true;
     if ((ay < -0.55 && !sup('axisUp')) || (pad.buttons[12]?.pressed && !sup(12))) input.up = true;
-    if ((ay > 0.55 && !sup('axisDown')) || (pad.buttons[13]?.pressed && !sup(13))) {
-      input.down = true; input.sneak = true;
-    }
+    if (pad.buttons[13]?.pressed && !sup(13)) { input.down = true; input.sneak = true; }
+    if (ay > 0.55 && !sup('axisDown')) input.down = true; // climb down only, no duck/pound
     if (Math.abs(ax) > 0.88 && !sup(ax < 0 ? 'axisLeft' : 'axisRight')) input.run = true;
     // Pseudo-inputs + combos: stick directions (stickDown/Up, dominant
     // rstick*) and combo keys can carry any action. A combo fires only
@@ -2140,7 +2149,7 @@ export function createControls({
           }
         }
         if (touchState.padY > 0.55) {
-          input.down = true; input.sneak = true;
+          input.down = true;
           for (const action of actionsOf(map.PAD_DOWN)) {
             if (action !== 'pause') input[action] = true;
           }
@@ -2231,6 +2240,7 @@ export function createControls({
       if (pressed[i].has('push')) input.pushPressed = true;
       if (pressed[i].has('pound')) input.poundPressed = true;
       if (pressed[i].has('longJump')) input.longJumpPressed = true;
+      if (pressed[i].has('mapPreview')) input.mapPreviewPressed = true;
       if (pressed[i].has('pause')) pausePressed = true;
     }
     if (pausePressed) onPause?.(); // once, even if several players pressed it
@@ -2326,7 +2336,7 @@ export function createControls({
     panel.innerHTML = `
       <div class="editor-card menu-card screen screen--editor" data-screen="editor">
         <div class="editor-head">
-          <h2>Steuerung anpassen</h2>
+          <h2 id="edTitle">Touch Steuerung anpassen</h2>
           <button type="button" class="editor-close menu-bar">✕ Fertig</button>
         </div>
         <p class="editor-hint">Ziehe Pad und Buttons an ihre Position – wie auf einer Leinwand.
@@ -2381,6 +2391,7 @@ export function createControls({
         und den ◀◀/▶▶-Touch-Buttons. Unten stellst du pro Spieler die
         <strong>Stick-Deadzone</strong> ein, kalibrierst die Stick-Mitte
         und siehst live, welche Buttons/Sticks gerade ankommen.</p>
+        <div class="editor-row" id="edInputKind" role="group" aria-label="Input für diesen Spieler wählen"></div>
         <div class="mapping-player-tabs" id="edPlayerTabs" role="tablist"
              aria-label="Spieler für die Belegung wählen"></div>
         <div class="mapping-scroll">
@@ -2566,12 +2577,47 @@ export function createControls({
         tab.title = `Spieler ${i + 1}: ${devices}`;
       });
     }
+    const inputKindEl = panel.querySelector('#edInputKind');
+    const inputKindButtons = {};
+    for (const [kind,label] of [['touch','📱 Touch'],['pad','🎮 Controller'],['key','⌨ Tastatur']]) {
+      const b=document.createElement('button');b.type='button';b.className='menu-bar mapping-input-kind';
+      b.dataset.inputKind=kind;b.textContent=label;
+      b.addEventListener('click',()=>{playerAt(editorPlayer).editorInputKind=kind;save();syncInputKind();renderMapping();syncStickPanel();});
+      inputKindEl.appendChild(b);inputKindButtons[kind]=b;
+    }
+    function editorInputKind(){
+      const pl=playerAt(editorPlayer);
+      if(['touch','pad','key'].includes(pl.editorInputKind))return pl.editorInputKind;
+      const dev=pl.devices||[];
+      return dev.some(d=>d.startsWith('gamepad'))?'pad':dev.some(d=>d.startsWith('keyboard'))?'key':'touch';
+    }
+    function syncInputKind(){
+      const kind=editorInputKind();
+      panel.dataset.inputKind=kind;
+      const title=panel.querySelector('#edTitle');
+      if(title)title.textContent=kind==='touch'?'Touch Steuerung anpassen':kind==='pad'?'Controller Steuerung anpassen':'Tastatur Steuerung anpassen';
+      for(const [k,b] of Object.entries(inputKindButtons)){
+        b.classList.toggle('selected',k===kind);
+        b.style.background=k===kind?'var(--indicator, #ff7a00)':'';
+        b.style.color=k===kind?'#1a0d00':'';
+      }
+      // Only show what this player's chosen input uses.
+      const show=(sel,on)=>panel.querySelectorAll(sel).forEach(el=>{el.style.display=on?'':'none';});
+      show('#editorCanvas,.editor-row:not(#edInputKind)',kind==='touch');
+      show('.mapping-col-touch',kind==='touch');
+      show('.mapping-col-pad',kind==='pad');
+      show('.mapping-col-key',kind==='key');
+      show('#edControllerType,#edInputViz,#edStickValues',kind==='pad');
+      panel.querySelectorAll('.mapping-cell').forEach(el=>{
+        el.style.display=el.dataset.kind===kind?'':'none';
+      });
+    }
     function setEditorPlayer(i) {
       if (!validPlayer(i)) return false;
       if (capture && capture.playerIndex !== i) finishCapture({ reason: 'replaced' });
       editorPlayer = i;
-      renderPlayerTabs();
-      renderMapping();
+      renderPlayerTabs(); syncInputKind();
+      renderMapping(); syncInputKind();
       syncStickPanel(); // deadzone sliders + viz follow the player tab
       status.textContent =
         `Belegung für Spieler ${i + 1} (Geräte: ` +
@@ -2826,7 +2872,7 @@ export function createControls({
         vizRaf = requestAnimationFrame(updateInputViz);
       }
     }
-    function syncStickPanel() {
+    function syncStickPanel() { syncInputKind();
       for (const stick of ['left', 'right']) {
         const dz = getDeadzone(editorPlayer, stick);
         deadzoneSliders[stick].value = dz;

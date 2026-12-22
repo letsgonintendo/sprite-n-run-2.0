@@ -5,7 +5,7 @@ import {
   createMatch, updateMatch, blankInput, center, terrainHeightAt,
   matchHash, ANIM_STATES, botLevelFor
 } from '../src/game.js';
-import { COURSES } from '../src/courses.js';
+import { COURSES, courseForPlayers } from '../src/courses.js';
 import { DEFAULT_OPTIONS, BOT_SKILL, CHARACTERS, TILE } from '../src/config.js';
 
 let passed = 0, failed = 0;
@@ -45,7 +45,7 @@ console.log('Options: botLevel / botLevels / mode bot / characters');
   check('botLevels stored + botLevelFor per player',
     botLevelFor(m2, m2.players[0]) === 9 && botLevelFor(m2, m2.players[1]) === 1);
   check('13 characters incl. cyberpunk/Nova/Neon',
-    CHARACTERS.length === 13 &&
+    CHARACTERS.length === 16 &&
     CHARACTERS.some(c => c.id === 'cyberpunk' && c.label === 'Neon' && /Nova/.test(c.name)));
   const m3 = createMatch({ mode: 'local', characters: ['cyberpunk', 'ninja'], seed: 1 });
   check('cyberpunk selectable in match', m3.players[0].character === 'cyberpunk');
@@ -476,16 +476,16 @@ console.log('Bot erreicht oberes Sprite auf jeder Map (Stufe 9, V9.1-Routing)');
   // e.g. desert/cybercity; geometry-only (no enemies, seed 5) was
   // 10/16 and is now 16/16, proving the routing itself.
   const runUpper = (course, { seed = 2, level = 9, enemies = true, secs = 35 } = {}) => {
-    const spawn = course.starSpawns.find(sp => sp.y < 0);
+    const compact = courseForPlayers(course, 2); const spawn = compact.starSpawns.find(sp => sp.y < 0);
     if (!spawn) return -1;
     const m = createMatch({
       mode: 'cpu', botLevel: level, course: course.id, seed,
-      lives: Infinity, starsToWin: 99, roundsToWin: 99, starRespawnDelay: 999
+      lives: Infinity, starsToWin: 99, roundsToWin: 99, starRespawnDelay: 999, characters: ['astronaut','ninja']
     });
     m.state = 'playing';
     if (!enemies) m.enemies.forEach(e => { e.state = 'dead'; e.respawnTimer = 9999; });
     m.star = { x: spawn.x, y: spawn.y, active: true, respawnTimer: 0, pulse: 0 };
-    m.players[0].x = course.width - 300;
+    m.players[0].x = compact.width - 300;
     m.players[0].invincibleTimer = 9999;
     for (let i = 0; i < 120 * secs; i++) {
       updateMatch(m, [blankInput(), blankInput()], DT);
@@ -544,7 +544,7 @@ console.log('Selbstspiel: höhere Stufe gewinnt deutlich häufiger');
       played++;
       const m = createMatch({
         mode: 'bot', botLevels: [hi, lo], course, seed,
-        starsToWin: 3, roundsToWin: 2, lives: 5, starRespawnDelay: 4
+        starsToWin: 3, roundsToWin: 2, lives: 5, starRespawnDelay: 4, characters: ['astronaut','ninja']
       });
       const samples = [];
       for (let i = 0; i < 120 * 120 && m.state !== 'matchEnd'; i++) {

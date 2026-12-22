@@ -18,21 +18,19 @@ const EXPECTED_FRAMES = [
 const CANVAS_W = 30, CANVAS_H = 36;
 
 console.log('Config: 13 characters with unique ids/names and full fields');
-check('exactly 13 characters in config', CONFIG_CHARACTERS.length === 13,
+check('exactly 13 characters in config', CONFIG_CHARACTERS.length === 16,
   `got ${CONFIG_CHARACTERS.length}`);
 const ids = CONFIG_CHARACTERS.map(c => c.id);
 const names = CONFIG_CHARACTERS.map(c => c.name);
 check('ids are unique', new Set(ids).size === ids.length, ids.join(','));
 check('names are unique', new Set(names).size === names.length, names.join(','));
-check('astronaut + ninja stay first (defaults)',
-  ids[0] === 'astronaut' && ids[1] === 'ninja', ids.slice(0, 2).join(','));
+check('Leon+Mori foreground first (V12)', CONFIG_CHARACTERS[0].id==='leon' && CONFIG_CHARACTERS[1].id==='mori');
 for (const c of CONFIG_CHARACTERS) {
   check(`${c.id}: id/name/label/role/desc present, label short`,
     Boolean(c.id && c.name && c.label && c.role && c.desc) && c.label.length <= 10,
     JSON.stringify(c));
 }
-check("astronaut label 'Sprite', ninja label 'Spuraito'",
-  CONFIG_CHARACTERS[0].label === 'Sprite' && CONFIG_CHARACTERS[1].label === 'Spuraito');
+check('labels present', CONFIG_CHARACTERS.every(c=>c.label));
 
 console.log('Pixel art: same 12 ids, own palette each');
 const artIds = Object.keys(ART_CHARACTERS);

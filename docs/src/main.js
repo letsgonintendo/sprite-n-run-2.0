@@ -1,4 +1,4 @@
-// Browser shell V11 "Sprite n Run": title -> category bars (Versus Lokal /
+// Browser shell V12 "Sprite n Run": title -> category bars (Versus Lokal /
 // Versus Online / Einstellungen) -> Map -> Charakter-Select in Reihenfolge
 // (CPU: P1 -> CPU-Gegner -> Schwierigkeits-Fenster Stufe 1-10 bestaetigen
 // -> Start Game; 2P: P1 -> P2 ->
@@ -83,7 +83,7 @@ const CHAR_COLORS = {
   waldlaeuferin: '#2fbf71', piratin: '#9b5de5', ritter: '#ffd166',
   roboter: '#00c2a8', magierin: '#b388ff', samurai: '#ef476f',
   wikingerin: '#ff8fab', detektiv: '#c9a227', rennfahrerin: '#ff6b35',
-  cyberpunk: '#ff2ea6'
+  cyberpunk: '#ff2ea6', leon:'#ffd83d', mori:'#ff7a00', eduard:'#ff4757'
 };
 const CHAR_COLOR_FALLBACK = ['#3ec6ff', '#e63946', '#2fbf71', '#ffd166',
   '#9b5de5', '#00c2a8', '#f4a259', '#ef476f'];
@@ -105,11 +105,11 @@ const selection = {
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
   rouletteRate: 7, customMoves: false, sound: true, musicVolume: 70,
   botLevel: 4, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
-  playerCount: 2, // V11: 2..4 lokal (Online bleibt 2)
-  slotBots: [null, null, null, null], // V11: null=Mensch, Zahl=CPU-Stufe pro Slot
-  zoom: 1.25, // V11: Kamera-Zoom 1.0..1.6 (reinzoomen statt skalieren)
+  playerCount: 2, // V12: 2..4 lokal (Online bleibt 2)
+  slotBots: [null, null, null, null], // V12: null=Mensch, Zahl=CPU-Stufe pro Slot
+  zoom: 1.25, // V12: Kamera-Zoom 1.0..1.6 (reinzoomen statt skalieren)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
-  touchVisibility: 'auto' // 'auto' | 'on' | 'off' (mirrored in controls)
+  touchVisibility: 'auto', coinCount: 12, enemyCount: 6, mapPreviewMode: 'hold'
 };
 // Nur bekannte Items + bekannte Regeln übernehmen (kaputtes/fremdes
 // localStorage oder Online-Nachrichten dürfen nichts Fremdes einschleusen).
@@ -171,6 +171,8 @@ try {
       selection.slotBots = [0, 1, 2, 3].map(i => Number.isFinite(saved.slotBots[i])
         ? Math.max(1, Math.min(10, Math.round(saved.slotBots[i]))) : null);
     }
+    for (const k of ['coinCount','enemyCount']) if(Number.isFinite(saved[k])) selection[k]=Math.max(0,Math.min(50,Math.round(saved[k])));
+    if(['hold','toggle'].includes(saved.mapPreviewMode)) selection.mapPreviewMode=saved.mapPreviewMode;
     if (Number.isFinite(saved.zoom)) {
       selection.zoom = Math.max(1, Math.min(1.6, saved.zoom));
     }
@@ -277,9 +279,9 @@ function renderPlayerCard(container, view) {
     `💥 Pounds ${st.pounds || 0}`, `🪙 Münzen ${st.coins || 0}`,
     `🌐 Online-Siege ${st.onlineWins || 0}`,
     `🤖 Höchste Bot-Stufe ${highestBotBeaten() || '–'}`,
-    `🏅 ${profile.unlocked.length}/100 Achievements`
+    `🏅 ${profile.unlocked.length}/103 Achievements`
   ] : [`🏆 Siege ${view.wins || 0}`,
-    `🏅 ${view.achievementsCount || 0}/100 Achievements`];
+    `🏅 ${view.achievementsCount || 0}/103 Achievements`];
   for (const line of lines) {
     const span = document.createElement('span'); span.textContent = line;
     stats.appendChild(span);
@@ -377,7 +379,7 @@ function matchOptions(mode, extra = {}) {
     rouletteRate: selection.rouletteRate,
     customMoves: selection.customMoves,
     botLevel: clampBotLevel(selection.botLevel),
-    itemRules: { ...selection.itemRules },
+    itemRules: { ...selection.itemRules }, coinCount: selection.coinCount, enemyCount: selection.enemyCount, mapPreviewMode: selection.mapPreviewMode,
     viewW: vp.w * 720 / vp.h, viewH: 720,
     ...extra
   };
@@ -578,13 +580,13 @@ const runFrame = now => (Math.floor(now / 150) % 2 === 0 ? 'runA' : 'runB');
 function drawPreviews(now) {
   if (screen === 'title') {
     const bob = Math.sin(now / 180) * 5;
-    drawPreview($('titleHero1'), 'astronaut', runFrame(now), bob);
-    drawPreview($('titleHero2'), 'ninja', runFrame(now + 150), -bob, true);
+    drawPreview($('titleHero1'), 'leon', runFrame(now), bob);
+    drawPreview($('titleHero2'), 'mori', runFrame(now + 150), -bob, true);
     drawPreview($('titleFlame'), 'flame', Math.floor(now / 170) % 4, Math.sin(now / 240) * 7);
   } else if (screen === 'main') {
     const [c1, c2] = effectiveCharacters(selection.mode);
-    drawPreview($('menuHero1'), c1, runFrame(now), Math.sin(now / 200) * 3);
-    drawPreview($('menuHero2'), c2, runFrame(now + 150), Math.cos(now / 200) * 3, true);
+    drawPreview($('menuHero1'), ['leon','mori','eduard','astronaut','ninja'][Math.floor(now/2400)%5], runFrame(now), Math.sin(now / 200) * 3);
+    drawPreview($('menuHero2'), ['eduard','astronaut','ninja','leon','mori'][Math.floor(now/2400)%5], runFrame(now + 150), Math.cos(now / 200) * 3, true);
   } else if (screen === 'character') {
     for (const card of charCards) {
       const focused = focus.list[focus.index] === card.el;
@@ -824,7 +826,9 @@ function showScreen(name, focusIndex = 0) {
     el.classList.toggle('blurred-under', panelOverlay && key === 'character');
     el.classList.toggle('panel-overlay', panelOverlay && key === name);
   }
-  if (name && name !== prev) { // dive-in category transition
+  if (name && name !== prev) {
+    document.body.dataset.transition = ['settings','help','profile'].includes(name) ? 'settings-pose' : 'play-pose';
+    document.body.dataset.heroPose = name;
     const el = screenEls[name];
     el.classList.remove('dive-in');
     void el.offsetWidth;
@@ -1001,7 +1005,7 @@ const charCards = CHARACTERS.map(c => {
   role.textContent = c.role;
   const desc = document.createElement('span');
   desc.className = 'char-desc';
-  desc.textContent = c.desc;
+  desc.textContent = (c.signatureName ? `✦ ${c.signatureName} · ` : '') + c.desc;
   const label = document.createElement('span');
   label.className = 'char-label';
   label.textContent = `Sammelt: ${c.label}`;
@@ -1288,7 +1292,7 @@ function refreshCharacter() {
   updateHud();
 }
 function updateStartBar() {
-  const ready = allChosen() && !difficultyOpen &&
+  const ready = (allChosen() || (versus==='online' && onlineState.isHost && chosen[onlineState.localIndex])) && !difficultyOpen &&
     (versus === 'online' || selection.mode !== 'cpu' || difficultyConfirmed);
   const bar = $('startBar');
   bar.classList.toggle('hidden', !ready || screen !== 'character' || editorOpen);
@@ -1422,7 +1426,7 @@ function deselectCharacter() {
 function onStartBar() {
   if (screen !== 'character' || document.body.classList.contains('playing')) return;
   ensureAudio();
-  if (!(chosen[0] && chosen[1])) return;
+  if (!(chosen[0] && chosen[1]) && !(versus==='online' && onlineState.isHost && chosen[onlineState.localIndex])) return;
   if (difficultyOpen) return;
   if (versus !== 'online' && selection.mode === 'cpu' &&
       !difficultyConfirmed) return;
@@ -1431,7 +1435,7 @@ function onStartBar() {
       showToast('Bereit! Warte auf deinen Gegner …', 1800);
       return;
     }
-    if (!onlineSend({ type: 'ready' })) {
+    if (!onlineSend({ type: 'ready' }) && !onlineState.isHost) {
       showToast('Keine Verbindung – „Bereit“ konnte nicht gesendet werden.', 3000);
       return;
     }
@@ -1539,6 +1543,9 @@ const SETTING_DEFS = [
     key: 'zoom', label: '🔍 Kamera-Zoom', values: [1, 1.1, 1.25, 1.4, 1.6],
     fmt: v => `${Math.round(v * 100)}%${v === 1.25 ? ' (Standard)' : ''}`
   },
+  { key: 'coinCount', label: '🪙 Münzen auf der Map', numeric: [0,50], fmt: v=>v===0?'Aus':`${v}` },
+  { key: 'enemyCount', label: '👾 Gegner auf der Map', numeric: [0,50], fmt: v=>v===0?'Aus':`${v}` },
+  { key: 'mapPreviewMode', label: '🗺 Map Preview (Minus/View/Create)', values: ['hold','toggle'], fmt: v=>v==='toggle'?'Umschalten':'Halten' },
   {
     key: 'touchVisibility', label: 'Touch-Steuerung', values: ['auto', 'on', 'off'],
     fmt: v => v === 'on' ? 'Immer an' : v === 'off' ? 'Immer aus' : 'Auto 🎮'
@@ -1834,7 +1841,7 @@ function refreshProfile() {
       !!(b.unlock && !profile.unlocked.includes(b.unlock)));
   }
   $('profileAchHead').textContent =
-    `🏅 Achievements (${profile.unlocked.length}/100)`;
+    `🏅 Achievements (${profile.unlocked.length}/103)`;
   $('profileEmblemHint').textContent =
     `Ausgerüstet: ${profile.emblems.filter(Boolean).length}/3 – ` +
     'freigeschaltetes Achievement antippen zum Ausrüsten/Ablegen.';
@@ -1984,7 +1991,7 @@ const onlineState = {
   localIndex: 0, localReady: false, remoteReady: false,
   frame: 0, delay: 12, localInputs: new Map(), remoteInputs: new Map(),
   prevInput: [blankInput(), blankInput()], started: false, startSent: false,
-  stallToastAt: 0, stallSince: 0, needSentAt: 0,
+  stallToastAt: 0, stallSince: 0, needSentAt: 0, pendingStart: null, pendingStartAt: 0, guestLoaded: false,
   statusText: 'Nicht verbunden.'
 };
 // true nur, wenn die Nachricht wirklich rausging (Session sendet nur
@@ -2040,6 +2047,7 @@ function ensureOnlineSession() {
           showOnlineLoading('Verbunden! Map und Charaktere wählen …');
           hideOnlineLoading(2600);
         }
+        if (onlineState.pendingStart && onlineState.isHost) maybeStartOnline();
         if (onlineState.started) {
           // Reconnect mitten im Match: NICHT in die Map-Wahl springen.
           // Lockstep steht auf beiden Seiten am selben Frame; fehlende
@@ -2118,7 +2126,8 @@ function handleOnlineMessage(msg) {
       break;
     case 'rules':
       if (!onlineState.isHost && msg.itemRules) {
-        selection.itemRules = sanitizeItemRules(msg.itemRules); saveSelection();
+        selection.itemRules = sanitizeItemRules(msg.itemRules);
+  for(const k of ['coinCount','enemyCount']) if(Number.isFinite(msg[k])) selection[k]=Math.max(0,Math.min(50,Math.round(msg[k]))); saveSelection();
         if (screen === 'items') refreshItems();
       }
       break;
@@ -2160,10 +2169,13 @@ function handleOnlineMessage(msg) {
       if (!onlineState.started) {
         // Ready darf vor der eigenen Wahl eintreffen; gestartet wird
         // erst, wenn beide gewählt UND beide bereit sind (maybeStart).
-        onlineState.remoteReady = true;
+        onlineState.remoteReady = true; onlineState.guestLoaded = true;
         if (screen === 'character') updateStartBar();
         maybeStartOnline();
       }
+      break;
+    case 'startPending':
+      if (!onlineState.isHost) showOnlineLoading('Host hat gestartet – du lädst nach …');
       break;
     case 'start':
       // Doppeltes/verspätetes Start darf ein laufendes Match nie resetten.
@@ -2196,8 +2208,16 @@ function handleOnlineMessage(msg) {
 }
 function maybeStartOnline() {
   if (!onlineState.isHost || onlineState.started || onlineState.startSent ||
-      !chosen[0] || !chosen[1] ||
-      !onlineState.localReady || !onlineState.remoteReady) return;
+      !chosen[0] || !onlineState.localReady) return;
+  if (!onlineState.connected || !onlineState.remoteReady || !chosen[1]) {
+    // Host may start anytime: queue start, guest loads in afterwards.
+    onlineState.pendingStart = true;
+    onlineState.pendingStartAt = Date.now();
+    showOnlineLoading('Start vorgemerkt – warte auf Mitspieler … (lädt nach)'); onlineSend({type:'startPending'});
+    setOnlineStatus('Start vorgemerkt – Spiel beginnt, sobald beide verbunden & bereit sind.');
+    return;
+  }
+  onlineState.pendingStart = null;
   const msg = {
     type: 'start',
     seed: (Math.random() * 0xffffffff) >>> 0,
@@ -2205,7 +2225,7 @@ function maybeStartOnline() {
     characters: [...selection.characters],
     starsToWin: selection.starsToWin, roundsToWin: selection.roundsToWin,
     lives: selection.lives, rouletteRate: selection.rouletteRate,
-    customMoves: selection.customMoves, itemRules: { ...selection.itemRules },
+    customMoves: selection.customMoves, itemRules: { ...selection.itemRules }, coinCount: selection.coinCount, enemyCount: selection.enemyCount,
     botLevel: clampBotLevel(selection.botLevel)
   };
   if (!onlineSend(msg)) {
@@ -2235,6 +2255,7 @@ function startOnlineMatch(msg) {
   selection.customMoves = msg.customMoves === true;
   selection.botLevel = clampBotLevel(msg.botLevel);
   selection.itemRules = sanitizeItemRules(msg.itemRules);
+  for(const k of ['coinCount','enemyCount']) if(Number.isFinite(msg[k])) selection[k]=Math.max(0,Math.min(50,Math.round(msg[k])));
   saveSelection();
   versus = 'online';
   matchCharacters = [...characters];
@@ -3343,7 +3364,7 @@ function refreshVisibilityButton() {
 }
 
 
-// --- Voice Chat (V11) ---------------------------------------------------------
+// --- Voice Chat (V12) ---------------------------------------------------------
 // Mikrofon erst nach Antippen (Einwilligung), P2P-Audio über PeerJS-Call.
 const voice = voiceLib.createVoiceChat({
   storage: localStorage,
@@ -3570,7 +3591,16 @@ $('lobbyVisibility').addEventListener('click', () => {
   const order = ['public', 'private', 'code', 'friends'];
   lobbyState.visibility = order[(order.indexOf(lobbyState.visibility) + 1) % order.length];
   refreshVisibilityButton();
+$('voiceAllow')?.addEventListener('click', async () => {
+  showToast('🎙️ Mikrofon wird angefragt – bitte im System-Dialog „Erlauben“ tippen.', 3200);
+  const ok = await voice.enable();
+  await refreshMicList(); refreshVoice();
+  showToast(ok ? '✅ Mikrofon erlaubt – Gerät unten auswählen und Pegel testen.' :
+    `⚠️ ${voice.getState().error || 'Mikrofon nicht erlaubt.'} Erneut tippen zum Wiederholen.`, 5200);
+  if (ok) maybeStartVoiceCall();
+});
 $('voiceToggle').addEventListener('click', async () => {
+  showToast('🎙️ Voice-Button gedrückt …', 1400);
   const st = voice.getState();
   if (st.state === 'off' || st.state === 'error') {
     await voice.enable();
@@ -3581,9 +3611,9 @@ $('voiceToggle').addEventListener('click', async () => {
   }
   refreshVoice();
 });
-$('voiceMute').addEventListener('click', () => { voice.toggleMute(); refreshVoice(); });
+$('voiceMute').addEventListener('click', () => { voice.toggleMute(); refreshVoice(); showToast(voice.getState().muted?'🔇 Stumm an':'🎙️ Stumm aus',1600); });
 $('voicePtt').addEventListener('click', () => {
-  voice.setPushToTalk(!voice.getState().pushToTalk); refreshVoice();
+  voice.setPushToTalk(!voice.getState().pushToTalk); refreshVoice(); showToast(`Push-to-Talk ${voice.getState().pushToTalk?'an':'aus'}`,1600);
 });
 $('voiceMic').addEventListener('change', async () => {
   voice.selectMicrophone($('voiceMic').value);
@@ -3592,7 +3622,7 @@ $('voiceMic').addEventListener('change', async () => {
   refreshVoice();
 });
 $('voiceMicTest').addEventListener('click', async () => {
-  await voice.testMicrophone($('voiceMic').value);
+  showToast('🎚️ Mikrofon-Test startet …',1800); const res = await voice.testMicrophone($('voiceMic').value); if(res && res.ok===false) showToast(`⚠️ ${res.error||voice.getState().error||'Test fehlgeschlagen'}`,5200);
   await refreshMicList();
   setTimeout(() => voice.stopTestMicrophone(), 6000);
   showToast('🎚️ Sprich ins Mikrofon – der Balken zeigt den Pegel (6 Sekunden).', 3600);
@@ -3881,6 +3911,11 @@ function frameLoop(now) {
   let dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
   pollMenuGamepad(now);
+  if (onlineState.pendingStart && Date.now() - onlineState.pendingStartAt > 120000) {
+    onlineState.pendingStart = null; onlineState.localReady = false;
+    hideOnlineLoading(); showToast('Start abgebrochen: Mitspieler nicht rechtzeitig verbunden (Timeout).', 5200);
+    updateStartBar();
+  }
   if (screen === 'title' && !editorOpen && !document.hidden) {
     stepDemo((now - (frameLoop.prevNow ?? now)) / 1000);
   }
@@ -3900,6 +3935,9 @@ function frameLoop(now) {
         readKeyboard(inputs);
         controls.readInputs(inputs);
         renderer.setLookInputs?.(inputs);
+        inputs.forEach((inp,i)=>{const pl=match.players[i];if(!pl)return;
+          if(selection.mapPreviewMode==='toggle'){if(inp.mapPreviewPressed)pl.mapPreview=!pl.mapPreview;}
+          else pl.mapPreview=!!inp.mapPreview;});
         if (voice.getState().pushToTalk) {
           const held = !!inputs[0].pushToTalk;
           if (held !== voicePttHeld) { voicePttHeld = held; voice.setTalking(held); }

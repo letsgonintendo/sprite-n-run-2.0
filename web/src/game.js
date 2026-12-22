@@ -1,8 +1,8 @@
 // Core simulation: DOM-free, deterministic fixed-step friendly.
 // Rendering, input devices and audio live outside this module; the core
 // emits events (sound cues / floaters) that the shell consumes.
-import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL } from './config.js';
-import { COURSES, getCourse } from './courses.js';
+import { PHYS, DEFAULT_OPTIONS, FORM_SIZE, VIEW_W, ROULETTE_ITEMS, ITEM_NAMES, CHARACTERS, BOT_SKILL, CHAR_LENGTH, SIGNATURE_ITEMS } from './config.js';
+import { COURSES, getCourse, courseForPlayers } from './courses.js';
 
 export const blankInput = () => ({
   left: false, right: false, jump: false, sneak: false, run: false,
@@ -13,7 +13,8 @@ export const blankInput = () => ({
   // Climbing is steered with up/down (pad/stick/d-pad/keys, shell-provided).
   up: false, down: false,
   lookLeft: false, lookRight: false, lookUp: false, lookDown: false,
-  longJump: false, longJumpPressed: false, pushToTalk: false
+  longJump: false, longJumpPressed: false, pushToTalk: false,
+  mapPreview: false, mapPreviewPressed: false, punch: false, punchPressed: false
 });
 
 // V11: per-player identity for HUD/render (index = player slot).
@@ -106,6 +107,9 @@ export function createMatch(options = {}) {
   if (!Number.isFinite(opts.seed)) opts.seed = (Math.random() * 0xffffffff) >>> 0;
   // V11: 2..4 players (default 2, clamped). The 2-player defaults are
   // unchanged in every respect (online lockstep + bot balance).
+  const clamp50 = (v, d) => Number.isFinite(v) ? Math.max(0, Math.min(50, Math.round(v))) : d;
+  opts.coinCount = clamp50(opts.coinCount, DEFAULT_OPTIONS.coinCount);
+  opts.enemyCount = clamp50(opts.enemyCount, DEFAULT_OPTIONS.enemyCount);
   opts.playerCount = Number.isFinite(opts.playerCount)
     ? Math.max(2, Math.min(4, Math.round(opts.playerCount))) : 2;
   const playerCount = opts.playerCount;
@@ -144,7 +148,7 @@ export function createMatch(options = {}) {
     players: [],
     star: { x: 0, y: 0, active: false, respawnTimer: 0, pulse: 0 },
     looseStars: [], powerups: [], fireballs: [], enemies: [],
-    grenades: [], projectiles: [], debris: [],
+    grenades: [], projectiles: [], debris: [], nukes: [], chains: [],
     climbables: [], ropes: [], ropeArrows: [],
     coins: [], solids: [], particles: [], floaters: [], events: [],
     elapsed: 0, contactCooldown: 0, contactCooldowns: {}, hitstopTimer: 0, shakeTimer: 0,
@@ -155,10 +159,80 @@ export function createMatch(options = {}) {
 }
 
 function pickCourse(match) {
-  if (match.options.course === 'random') {
-    return COURSES[Math.floor(rand(match) * COURSES.length)];
+  const base = match.options.course === 'random'
+    ? COURSES[Math.floor(rand(match) * COURSES.length)]
+    : getCourse(match.options.course);
+  return courseForPlayers(base, match.options.playerCount || 2);
+}
+export { CHAR_LENGTH };
+// V12 fair distribution: deterministic, sector-balanced (equal +/-1 per
+// player sector), farthest-point spread, spawn exclusion. Authored
+// positions are preferred seeds; extra coins/enemies fill valid cells.
+export function distributeCoins(course, count, spawns = course.spawns) {
+  count = Math.max(0, Math.min(50, Math.round(count || 0)));
+  if (!count) return [];
+  const widthTiles = Math.round(course.width / 48);
+  const candidates = [];
+  const seen = new Set();
+  const add = (cx, cy, authored=false) => {
+    const key = cx+','+cy; if (seen.has(key)) return; seen.add(key);
+    candidates.push({x:cx*48+24,y:cy*48+24,cx,cy,authored});
+  };
+  for (const c of course.coins) add(c.cx,c.cy,true);
+  for (let cx=1;cx<widthTiles-1;cx++) {
+    const ground = terrainHeightAt(course,cx*48+24);
+    if (Number.isFinite(ground)) add(cx,Math.floor(ground/48)-1);
+    for (const pl of course.platforms) if (cx>=pl.cx && cx<pl.cx+pl.cw) add(cx,pl.cy-1);
   }
-  return getCourse(match.options.course);
+  const valid = candidates.filter(c => !course.solids.some(s=>c.cx>=s.cx&&c.cx<s.cx+(s.cw||1)&&c.cy>=s.cy&&c.cy<s.cy+(s.ch||1)));
+  const sectors = Math.max(2, spawns.length);
+  const chosen=[];
+  const sectorOf = c => Math.min(sectors-1, Math.floor(c.cx/widthTiles*sectors));
+  for (let i=0;i<count;i++) {
+    const quota = Math.ceil((i+1)/sectors);
+    let best=null,bestScore=-Infinity;
+    for (const c of valid) {
+      if (chosen.includes(c)) continue;
+      const inSector = chosen.filter(x=>sectorOf(x)===sectorOf(c)).length;
+      if (inSector>=quota && chosen.length<count- (sectors-1)) continue;
+      const minD = chosen.length?Math.min(...chosen.map(x=>Math.abs(x.cx-c.cx)+Math.abs(x.cy-c.cy)*0.7)):20;
+      const spawnD = Math.min(...spawns.map(x=>Math.abs(x/48-c.cx)));
+      if (spawnD<2) continue;
+      const score=minD*10+(c.authored?18:0)+Math.min(spawnD,12);
+      if(score>bestScore){bestScore=score;best=c;}
+    }
+    if(!best) break; chosen.push(best);
+  }
+  return chosen.map(({authored,...c})=>c);
+}
+export function distributeEnemies(course, count, spawns = course.spawns) {
+  count = Math.max(0, Math.min(50, Math.round(count || 0)));
+  if (!count) return [];
+  const widthTiles=Math.round(course.width/48), defs=[...course.enemies];
+  const types=['walker','turtle','spiky','flyer','ghost'];
+  let guard=0;
+  while(defs.length<count*4 && guard++<2000){
+    const cx=2+((defs.length*7+guard*3)%(widthTiles-4));
+    const ground=terrainHeightAt(course,cx*48+24);
+    const type=types[defs.length%types.length];
+    if((type==='flyer'||type==='ghost')) defs.push({type,x:cx*48+3,cx,cy:defs.length%2?6:-5});
+    else if(Number.isFinite(ground)) defs.push({type,x:cx*48+3,cx});
+  }
+  const sectors=Math.max(2,spawns.length), chosen=[];
+  for(let i=0;i<count;i++){
+    let best=null,bestScore=-Infinity;
+    for(const e of defs){
+      if(chosen.includes(e))continue;
+      const spawnD=Math.min(...spawns.map(x=>Math.abs(x/48-e.cx))); if(spawnD<6)continue;
+      const minD=chosen.length?Math.min(...chosen.map(x=>Math.abs(x.cx-e.cx))):20;
+      const sector=Math.min(sectors-1,Math.floor(e.cx/widthTiles*sectors));
+      const inSector=chosen.filter(x=>Math.min(sectors-1,Math.floor(x.cx/widthTiles*sectors))===sector).length;
+      const score=minD*10-inSector*25+Math.min(spawnD,12);
+      if(score>bestScore){bestScore=score;best=e;}
+    }
+    if(!best)break;chosen.push(best);
+  }
+  return chosen;
 }
 
 export function terrainHeightAt(course, x) {
@@ -275,7 +349,13 @@ function makePlayer(match, index) {
     anim: { name: 'idle', base: 'idle', frame: 0, time: 0 },
     animHitTimer: 0, animItemTimer: 0, poundCancelTimer: 0,
     botThink: 0, botJumpCooldown: 0, botInput: blankInput(),
-    poundCooldown: 0
+    poundCooldown: 0,
+    tankHits: 0, comboCount: 0, airComboCount: 0, comboTimer: 0,
+    chargeTimer: 0, chargeLevel: 0, punchTimer: 0, punchCooldown: 0,
+    blockHeld: 0, perfectBlockReady: 0, parryCount: 0, grabbedTimer: 0,
+    signatureCooldown: 0, nukeCooldown: 0, chainStunTimer: 0,
+    potionTimer: 0, emotion: 'neutral', emotionTimer: 0, emotionColor: '#22e6ff',
+    mapPreview: false, eduardCharge: 0, eduardStage: 0, eduardBlockTimer: 0, eduardHairTimer: 0, eduardUpTimer: 0, lastAttackNearAt: -9
   };
 }
 
@@ -340,10 +420,11 @@ export function startRound(match, first = false) {
     crack: 0,
     phase: (i * 0.618) % 1 // golden-ratio offset: neighbouring displays differ
   }));
-  match.coins = course.coins.map(c => ({ ...c, taken: false }));
-  match.enemies = makeEnemies(course, match);
+  match.coinLayout = distributeCoins(course, match.options.coinCount, match.spawns);
+  match.coins = match.coinLayout.map(c => ({ ...c, taken: false }));
+  match.enemies = makeEnemies({ ...course, enemies: distributeEnemies(course, match.options.enemyCount, match.spawns) }, match);
   match.looseStars = []; match.powerups = []; match.fireballs = [];
-  match.grenades = []; match.projectiles = []; match.debris = [];
+  match.grenades = []; match.projectiles = []; match.debris = []; match.nukes=[]; match.chains=[];
   match.ropes = []; match.ropeArrows = [];
   // Vertical extension: vines from the course ({x,y,w,h,type:'vine'} px).
   match.climbables = (course.climbables || []).map(c => ({ ...c }));
@@ -402,16 +483,19 @@ function burst(match, x, y, color, count = 16, speed = 220) {
 // the shown item if allowed for them, otherwise the next allowed item in
 // the cycle. If a player has no item allowed at all, the block gives a
 // coin instead (documented fallback, never a dead block).
+export function signatureItemFor(character) { return SIGNATURE_ITEMS[character] || 'grenade'; }
 export function itemPoolFor(match, playerIndex) {
   const rules = match.options.itemRules || {};
-  return ROULETTE_ITEMS.filter(item => {
+  const character = match.players?.[playerIndex]?.character || match.options.characters?.[playerIndex];
+  const bound = ['can','coin',signatureItemFor(character)];
+  if (character === 'leon') bound.push('potion');
+  return bound.filter(item => {
     const r = rules[item] || 'both';
     return r === 'both' || r === `p${playerIndex + 1}`;
   });
 }
 export function roulettePool(match) {
-  const rules = match.options.itemRules || {};
-  const pool = ROULETTE_ITEMS.filter(item => (rules[item] || 'both') !== 'off');
+  const pool = [...new Set(match.players.flatMap((_,i)=>itemPoolFor(match,i)))];
   return pool.length ? pool : ['coin'];
 }
 export function rouletteItemAt(match, solid) {
@@ -454,7 +538,7 @@ function spawnStar(match, first = false) {
 // ability never changes the size layer (losing the ability shrinks back
 // to whatever the size layer says).
 function derivedForm(p) {
-  if (p.ability && FORM_SIZE[p.ability]) return p.ability;
+  if (p.ability) return FORM_SIZE[p.ability] ? p.ability : 'big';
   return p.size === 'big' ? 'big' : 'small';
 }
 function syncForm(match, p, fx = false) {
@@ -470,8 +554,8 @@ function syncForm(match, p, fx = false) {
 function setAbility(match, p, type) {
   if (p.ability === 'shield' && type !== 'shield') p.shieldTimer = 0;
   p.ability = type;
-  p.ammo = type === 'shuriken' ? 6 : 0;
-  p.ammoType = type === 'shuriken' ? 'shuriken' : null;
+  p.ammo = ['shuriken','leafarrow','katana','axe','hack'].includes(type) ? 6 : 0;
+  p.ammoType = p.ammo ? type : null;
   if (type === 'shield') p.shieldTimer = 20;
   syncForm(match, p, true);
 }
@@ -507,17 +591,22 @@ function smokeBlink(match, p) {
 function applyItem(match, p, type) {
   const c = center(p);
   if (type === 'can') {
-    p.size = 'big';
+    p.size = 'big'; p.tankHits = Math.min(5, Math.max(p.tankHits || 0, 5));
     syncForm(match, p, true);
     emit(match, 'powerup', c.x, p.y - 30, 'POWER-DOSE!', '#ffd83d', { player: p.index, item: 'can' });
-  } else if (type === 'grenade' || type === 'shuriken' || type === 'frost' || type === 'shield') {
+  } else if (type === 'potion') {
+    p.potionTimer = 3; p.consumeTimer = 0.7; p.consumeKind = 'potion';
+    burst(match,c.x,c.y,'#7dd7ff',24,220);
+    emit(match,'potion',c.x,p.y-30,'SPRITE-POTION!','#7dd7ff',{player:p.index,item:type,effect:'cosmetic'});
+  } else if (!['core','smoke','turbo'].includes(type)) {
     setAbility(match, p, type);
-    const label = { grenade: 'GRANATENWERFER!', shuriken: 'NINJA-STERNE!', frost: 'FROST-ORB!', shield: 'SCHILD-BLASE!' }[type];
-    const color = { grenade: '#a5d6a7', shuriken: '#b0bec5', frost: '#9fe8ff', shield: '#8fd0ff' }[type];
+    const label = (ITEM_NAMES[type] || type).toUpperCase() + '!';
+    const color = '#ff7a00';
     emit(match, 'powerup', c.x, p.y - 30, label, color, { player: p.index, item: type });
   } else if (type === 'core') {
     p.invincibleTimer = 8;
     emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
+  } else if (type === 'turbo') { p.invincibleTimer = Math.max(p.invincibleTimer,5); p.vx = p.facing*620; emit(match,'powerup',c.x,p.y-30,'TURBO-KERN!','#ffd83d',{player:p.index,item:type});
   } else if (type === 'smoke') {
     p.smokeTimer = 1.2;
     smokeBlink(match, p);
@@ -532,11 +621,11 @@ function pickupItem(match, p, type) {
   // applies at once. Smoke always helps (blink), so it never stores.
   let useful = true;
   if (type === 'can') useful = p.size !== 'big';
-  else if (type === 'grenade' || type === 'frost') useful = p.ability !== type;
-  else if (type === 'shuriken') useful = p.ability !== 'shuriken' || p.ammo < 6;
+  else if (p.ammoType === type) useful = p.ammo < 6;
+  else if (!['core','smoke','turbo','potion'].includes(type)) useful = p.ability !== type;
   else if (type === 'shield') useful = p.shieldTimer <= 0;
   else if (type === 'core') useful = p.invincibleTimer <= 0;
-  if (!useful && type !== 'smoke' && !p.storedItem) {
+  if (!useful && !['smoke','potion'].includes(type) && !p.storedItem) {
     p.storedItem = type;
     emit(match, 'powerup', center(p).x, p.y - 30, 'ITEM GESPEICHERT', '#bdeaff');
     return;
@@ -557,21 +646,9 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = nu
       type: forcedType, life: 12, pulse: 0, grounded: false });
     return;
   }
-  // Coin power-up pool (8 coins): all V7 items except the coin itself.
-  const roll = rand(match);
-  const bestOther = forPlayer
-    ? Math.max(forPlayer.score, ...match.players.filter(pl => pl !== forPlayer).map(pl => pl.score))
-    : 0;
-  const losing = forPlayer && bestOther - forPlayer.score >= 2;
-  let type;
-  if (losing && roll < 0.18) type = 'core';
-  else if (roll < 0.24) type = 'can';
-  else if (roll < 0.42) type = 'grenade';
-  else if (roll < 0.58) type = 'shuriken';
-  else if (roll < 0.72) type = 'frost';
-  else if (roll < 0.84) type = 'shield';
-  else if (roll < 0.92) type = 'smoke';
-  else type = 'core';
+  // Coin power-up: character-bound signature (or can), item rules filter.
+  const pool = forPlayer ? itemPoolFor(match, forPlayer.index).filter(i=>i!=='coin') : ['can'];
+  let type = pool.length ? pool[Math.floor(rand(match)*pool.length)] : 'can';
   match.powerups.push({ x, y, w: 36, h: 36, vx: (rand(match) < 0.5 ? -1 : 1) * 85, vy: 40, type, life: 12, pulse: 0, grounded: false });
 }
 
@@ -806,6 +883,12 @@ export function dropStars(match, p, count, reason = '') {
 // big shrinks to small. Returns true when a layer absorbed the damage
 // (the Sprite is lost either way; see hitPlayer).
 function peelLayer(match, p) {
+  if ((p.tankHits || 0) > 0) {
+    p.tankHits -= 1;
+    emit(match, 'hurt', center(p).x, p.y - 20, `DOSE TANKT! ${p.tankHits}`, '#ffd83d');
+    if (p.tankHits <= 0 && p.size === 'big') { p.size='small'; syncForm(match,p,true); }
+    return true;
+  }
   if (p.ability) {
     p.ability = null; p.ammo = 0; p.ammoType = null; p.shieldTimer = 0;
     syncForm(match, p, true);
@@ -827,11 +910,25 @@ function absorbHit(match, p) { return peelLayer(match, p); }
 // lethal: with no layer left the hit costs a life (enemy contact);
 // loseLife drops the 1 Sprite, so it is never dropped twice.
 function hitPlayer(match, p, reason = '', opts = {}) {
+  if ((opts.damage || 1) > 1 && !opts._multi) {
+    let status = 'negated';
+    for (let i=0;i<opts.damage;i++) {
+      status = hitPlayer(match,p,reason,{...opts,damage:1,_multi:true,invuln:0,invulnExact:true});
+      if (status==='negated'||status==='shielded'||status==='life') break;
+      p.invulnTimer = 0;
+    }
+    p.invulnTimer = Math.max(p.invulnTimer, opts.invuln ?? 0.9);
+    return status;
+  }
   if (p.eliminated) return 'negated'; // V11 spectator: untouchable
   if (p.invincibleTimer > 0) return 'negated';
   if (p.spawnProtectTimer > 0) return 'negated'; // V11 spawn protection
   p.animHitTimer = 0.34; // 'hit' animation state (then 'stun')
   p.climbing = null; // a hit while climbing knocks you off
+  if(p.character==='eduard' && (p.eduardBlockTimer||0)>0 && reason!=='NUKE!'){
+    p.eduardBlockTimer=0; emit(match,'eduardBlock',center(p).x,p.y,'PUMP-BLOCK!','#ffd83d',{player:p.index}); return 'shielded';
+  }
+  if((p.chainStunTimer||0)>0){p.chainStunTimer=0;p.stun=0;}
   if (p.shieldTimer > 0) {
     p.shieldTimer = 0;
     if (p.ability === 'shield') { p.ability = null; syncForm(match, p, true); }
@@ -840,7 +937,7 @@ function hitPlayer(match, p, reason = '', opts = {}) {
     emit(match, 'shieldBlock', center(p).x, p.y - 24, 'SCHILD HÄLT!', '#8fd0ff', { player: p.index });
     return 'shielded';
   }
-  const hasLayer = !!p.ability || p.size === 'big';
+  const hasLayer = !!p.ability || p.size === 'big' || (p.tankHits||0)>0;
   if (opts.lethal && !hasLayer) {
     emit(match, 'hurt', center(p).x, p.y - 24, reason || 'AUA!', '#ff8a80');
     loseLife(match, p);
@@ -1003,7 +1100,7 @@ function botControlLegacy(match, p, dt) {
   // Push when the opponent is very close and in front.
   if (p.pushCooldown <= 0 && Math.sign(odx) === p.facing &&
       Math.abs(odx) > 18 && Math.abs(odx) < 82 && Math.abs(ody) < 70) {
-    input.push = true; input.pushPressed = true;
+    input.push = true; input.pushPressed = true; input.push = true;
   } else input.push = false;
   // Climb when the target is far above and a vine/rope is close:
   // walk to it, then hold up (stepPlayer grabs and climbs).
@@ -1419,7 +1516,7 @@ function botControlBrain(match, p, dt) {
       if (p.pushCooldown <= 0 && Math.abs(pdx) < (apex ? 128 : 100) && level >= 6 &&
           rand(match) < skill.combat) {
         setMove(Math.sign(pdx), false);
-        input.push = true; input.pushPressed = true;
+        input.push = true; input.pushPressed = true; input.push = true;
         return input;
       }
       if (pr.type === 'shuriken' && yAt < c.y - 16 && p.grounded && level >= 7) {
@@ -1449,7 +1546,7 @@ function botControlBrain(match, p, dt) {
         if (p.pushCooldown <= 0 && Math.abs(odx) < 84 && opponent.vy > 180 &&
             level >= 5 && rand(match) < skill.combat) {
           setMove(Math.sign(odx) || 1, false);
-          input.push = true; input.pushPressed = true;
+          input.push = true; input.pushPressed = true; input.push = true;
           return input;
         }
         setMove(odx > 0 ? -1 : 1, true);
@@ -2324,8 +2421,8 @@ function botControlBrain(match, p, dt) {
   if (p.pushCooldown <= 0 && Math.sign(odx) === p.facing &&
       Math.abs(odx) > 16 && Math.abs(odx) < (apex ? 96 : 84) &&
       Math.abs(ody) < (apex ? 84 : 72) &&
-      rand(match) < skill.combat + 0.35) {
-    input.push = true; input.pushPressed = true;
+      rand(match) < skill.combat) {
+    input.push = true; input.pushPressed = true; input.push = true;
   }
 
   // --- Ability throws (led by skill, aim noise by level) ----------------
@@ -2379,6 +2476,22 @@ function botControlBrain(match, p, dt) {
     }
   }
 
+  // Eduard bot: charge dumbbell standing, aim, pump-block, pound-cancel.
+  if(p.character==='eduard'){
+    if((p.groundPounding||p.poundHover>0)&&Math.abs(odx)>130&&rand(match)<skill.combat){
+      input.pound=true;input.poundPressed=true;return input;
+    }
+    if(ody<-60&&ody>-150&&Math.abs(odx)<70&&p.pushCooldown<=0){input.lookUp=true;input.push=true;input.pushPressed=true;st.eduardUpRelease=true;return input;}
+    if(st.eduardUpRelease){st.eduardUpRelease=false;input.lookUp=true;input.push=false;return input;}
+    const threat=opponent.punchTimer>0&&odist<180||match.projectiles.some(pr=>pr.owner!==p.index&&Math.abs(wrappedDx(match,pr.x,c.x))<150);
+    if(threat&&p.poundCooldown<=0&&rand(match)<0.35+skill.combat*0.6){
+      input.pound=true;input.poundPressed=true;return input;
+    }
+    if(p.grounded&&odist>240&&odist<680&&Math.abs(ody)<220){
+      if((p.eduardCharge||0)<1.7&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;return input;}
+      if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
+    }
+  }
   // --- Stored item timing -------------------------------------------------
   if (p.storedItem && st.itemCd <= 0) {
     const threat = odist < 260 || match.projectiles.some(pr => pr.owner !== p.index &&
@@ -2834,6 +2947,155 @@ function characterParticles(match, p, x, y, dir = 0, count = 2) {
   }
 }
 
+
+// V12 combat + signature abilities. 1 character length = CHAR_LENGTH.
+export function characterDef(p){ return CHARACTERS.find(c=>c.id===p.character)||CHARACTERS[0]; }
+function opponentsInFront(match,p,range){
+  return match.players.filter(o=>o!==p&&!o.eliminated).filter(o=>{
+    const dx=wrappedDx(match,center(o).x,center(p).x);
+    return Math.sign(dx||p.facing)===p.facing && Math.abs(dx)<=range &&
+      Math.abs(center(o).y-center(p).y)<=CHAR_LENGTH*1.25;
+  }).sort((a,b)=>Math.abs(wrappedDx(match,center(a).x,center(p).x))-Math.abs(wrappedDx(match,center(b).x,center(p).x)));
+}
+function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
+  if(shieldedByPush(victim)){
+    victim.perfectBlockReady=0.45; victim.parryCount=(victim.parryCount||0)+1;
+    attacker.vx=-attacker.facing*(240+victim.parryCount*90);
+    attacker.vy=Math.min(attacker.vy,-(220+victim.parryCount*70)); attacker.grounded=false;
+    emit(match,'parry',center(victim).x,victim.y,'PARRY!','#ff7a00',{player:victim.index,parries:victim.parryCount});
+    return 'parried';
+  }
+  const status=hitPlayer(match,victim,reason,{lethal:true,damage,invuln:0.55});
+  if(['hit','absorbed','life'].includes(status)){
+    victim.stun=Math.max(victim.stun,0.42);
+    victim.vx=attacker.facing*knock; victim.vy=Math.min(victim.vy,-150); victim.grounded=false;
+    emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboCount});
+  }
+  return status;
+}
+function doPunch(match,p,charge=0){
+  if(p.punchCooldown>0) return false;
+  const air=!p.grounded;
+  if(air && p.airComboCount>=2 && !p.perfectShieldAir){ emit(match,'comboLimit',center(p).x,p.y,'LUFT-KOMBO MAX','#ffffff'); return false; }
+  p.punchCooldown=charge>0.25?0.55:0.32; p.punchTimer=0.22; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
+  p.comboCount=(p.comboCount||0)+1; if(air)p.airComboCount=(p.airComboCount||0)+1;
+  p.perfectShieldAir=false;
+  if(p.character==='eduard' && p.eduardUpIntent){
+    p.eduardUpIntent=false; p.eduardUpTimer=0.42; p.eduardHairTimer=0;
+    const upRange=1.25*CHAR_LENGTH;
+    const targets=match.players.filter(o=>o!==p&&!o.eliminated&&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.75*CHAR_LENGTH &&
+      center(p).y-center(o).y>0 && center(p).y-center(o).y<=upRange);
+    emit(match,'eduardUpPunch',center(p).x,p.y-40,'FAUST NACH OBEN!','#ffd83d',{player:p.index,range:1.25});
+    if(targets.length){
+      const victim=targets[0];
+      const status=combatHit(match,p,victim,1,120,'UPPERCUT!');
+      if(['hit','absorbed','life'].includes(status)){victim.vy=-780;victim.vx*=0.35;victim.grounded=false;}
+    }
+    return true;
+  }
+  const range=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
+  const targets=opponentsInFront(match,p,range);
+  emit(match,'punch',center(p).x+p.facing*range*0.6,center(p).y,'','#ff7a00',{player:p.index,combo:p.comboCount,charge});
+  if(!targets.length) return true;
+  const victim=targets[0];
+  const dist=Math.abs(wrappedDx(match,center(victim).x,center(p).x));
+  const damage=charge>0.25?Math.max(1,Math.min(3,Math.ceil(3*(1-dist/(range*1.25))))):1;
+  const knock=(150+damage*55)/(1+p.comboCount*0.18);
+  combatHit(match,p,victim,damage,knock,charge>0.25?'CHARGE-PUNCH!':'PUNCH!');
+  p.vx*=0.92; // minimal movement influence
+  return true;
+}
+function doGrab(match,p){
+  const range=(characterDef(p).grabRange||1.8)*CHAR_LENGTH;
+  const targets=opponentsInFront(match,p,range);
+  if(!targets.length)return false;
+  const victim=targets[0];
+  victim.x=wrapX(match,center(p).x+p.facing*52-victim.w/2); victim.y=p.y;
+  victim.vx=p.facing*180; victim.grabbedTimer=0.35; victim.stun=Math.max(victim.stun,0.35);
+  emit(match,'grab',center(victim).x,victim.y,'GRAB!','#ff7a00',{player:p.index,victim:victim.index,range:range/CHAR_LENGTH});
+  combatHit(match,p,victim,1,300,'GRAB-HIT!');
+  return true;
+}
+function explodeNuke(match,nuke){
+  burst(match,nuke.x,nuke.y,'#ff7a00',70,520); shockRing(match,nuke.x,nuke.y,'rgba(255,122,0,.95)');
+  match.shakeTimer=Math.max(match.shakeTimer,0.5);
+  emit(match,'nukeExplode',nuke.x,nuke.y,'NUKE!','#ff7a00',{player:nuke.owner,radius:3*CHAR_LENGTH});
+  for(const victim of match.players){
+    if(victim.eliminated)continue;
+    const d=Math.hypot(wrappedDx(match,center(victim).x,nuke.x),center(victim).y-nuke.y);
+    if(d<=3*CHAR_LENGTH){
+      // Insta-kill: bypass tank/ability/size layers, shield/core/spawn still negate via hitPlayer checks first
+      if(victim.shieldTimer>0||victim.invincibleTimer>0||victim.spawnProtectTimer>0){ hitPlayer(match,victim,'NUKE!',{lethal:true}); continue; }
+      dropSprites(match,victim,'NUKE!'); loseLife(match,victim);
+    }
+  }
+  for(const e of match.enemies){
+    const d=Math.hypot(wrappedDx(match,e.x+e.w/2,nuke.x),e.y+e.h/2-nuke.y);
+    if(d<=3*CHAR_LENGTH && e.state!=='dead') killEnemy(match,e,match.players[nuke.owner]);
+  }
+}
+export function eduardStageFor(charge){ return charge>=2.4?3:charge>=1.6?2:charge>=0.8?1:0; }
+function throwDumbbell(match,p,input={}){
+  const c=center(p), stage=p.eduardStage||0;
+  let dx=(input.lookRight||input.right?1:0)-(input.lookLeft||input.left?1:0);
+  let dy=(input.lookDown||input.down?1:0)-(input.lookUp||input.up?1:0);
+  if(!dx&&!dy)dx=p.facing;
+  const len=Math.hypot(dx,dy);dx/=len;dy/=len;
+  const speed=560+stage*90;
+  match.projectiles.push({type:'dumbbell',x:c.x+dx*38,y:c.y+dy*38-8,w:34,h:34,vx:dx*speed,vy:dy*speed,owner:p.index,life:2.2,bounces:stage>=2?1:0,grounded:false,rot:0,gravity:dy===0?420:120,damage:1+stage,stage});
+  emit(match,'dumbbell',c.x,c.y,stage?`POWER-STUFE ${stage}!`:'HANTEL!','#ffd83d',{player:p.index,stage,damage:1+stage,dx,dy});
+  p.eduardCharge=0;p.eduardStage=0;p.animItemTimer=0.3;p.signatureCooldown=0.45;
+  return true;
+}
+function signatureAction(match,p,input){
+  const c=center(p), sig=signatureItemFor(p.character);
+  if(p.character==='leon'){
+    if(p.signatureCooldown>0)return false;
+    p.signatureCooldown=4; p.animItemTimer=0.35;
+    const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH), ty=c.y;
+    match.chains.push({x:tx,y:ty,owner:p.index,life:0.45});
+    emit(match,'chainStun',tx,ty,'KETTEN-PORTALE!','#ffd83d',{player:p.index,range:3});
+    for(const victim of match.players){
+      if(victim===p||victim.eliminated)continue;
+      const dx=wrappedDx(match,center(victim).x,tx), dy=center(victim).y-ty;
+      if(Math.abs(dx)<=42&&Math.abs(dy)<=CHAR_LENGTH){
+        if(shieldedByPush(victim)){victim.perfectBlockReady=0.45;continue;}
+        victim.chainStunTimer=clamp(0.3+Math.abs(dx)/42*1.2,0.3,1.5);
+        victim.stun=Math.max(victim.stun,victim.chainStunTimer);
+        emit(match,'stunned',center(victim).x,victim.y,'GESTUNNT!','#b388ff',{player:p.index,victim:victim.index,duration:victim.chainStunTimer});
+      }
+    }
+    return true;
+  }
+  if(p.character==='mori'){
+    const active=match.nukes.find(n=>n.owner===p.index);
+    if(active){ active.fuse=0; return true; }
+    if(p.nukeCooldown>0||p.signatureCooldown>0)return false;
+    p.nukeCooldown=30; p.signatureCooldown=30; p.animItemTimer=0.35;
+    match.nukes.push({x:c.x+p.facing*60,y:c.y-30,vx:p.facing*190,vy:-40,owner:p.index,fuse:10,life:10,rot:0});
+    emit(match,'nukeLaunch',c.x,c.y,'NUKE!','#ff7a00',{player:p.index,cooldown:30});
+    return true;
+  }
+  if(p.character==='eduard'){
+    // Release throw handled in stepPlayer (charge while standing).
+    return throwDumbbell(match,p,input);
+  }
+  return false;
+}
+function genericProjectile(match,p,type){
+  const c=center(p);
+  const specs={
+    lasso:{vx:620,vy:-80,gravity:300,life:1.2}, leafarrow:{vx:760,vy:-120,gravity:500,life:1.6},
+    cannon:{vx:560,vy:-260,gravity:900,life:2}, katana:{vx:720,vy:0,gravity:0,life:0.55},
+    axe:{vx:600,vy:-420,gravity:1100,life:2}, hack:{vx:680,vy:0,gravity:0,life:1.4}
+  };
+  const sp=specs[type]; if(!sp)return false;
+  match.projectiles.push({type,x:c.x+p.facing*34,y:c.y-8,w:28,h:28,vx:p.facing*sp.vx+p.vx*0.2,vy:sp.vy,owner:p.index,life:sp.life,bounces:type==='axe'?1:0,grounded:false,rot:0,gravity:sp.gravity});
+  emit(match,type,c.x,c.y,'','#ff7a00',{player:p.index});
+  return true;
+}
+
 function stepPlayer(match, p, input, dt) {
   const course = match.course;
   p.coyote = Math.max(0, p.coyote - dt);
@@ -2904,6 +3166,42 @@ function stepPlayer(match, p, input, dt) {
     }
   }
 
+  p.signatureCooldown=Math.max(0,(p.signatureCooldown||0)-dt);
+  p.nukeCooldown=Math.max(0,(p.nukeCooldown||0)-dt);
+  p.punchCooldown=Math.max(0,(p.punchCooldown||0)-dt);
+  p.punchTimer=Math.max(0,(p.punchTimer||0)-dt);
+  p.perfectBlockReady=Math.max(0,(p.perfectBlockReady||0)-dt);
+  p.potionTimer=Math.max(0,(p.potionTimer||0)-dt);
+  p.comboTimer=Math.max(0,(p.comboTimer||0)-dt); if(p.comboTimer<=0){p.comboCount=0;if(p.grounded)p.airComboCount=0;}
+  if(p.grounded)p.airComboCount=0;
+  if(p.chainStunTimer>0){p.chainStunTimer-=dt; if(p.chainStunTimer<=0)p.stun=Math.min(p.stun,0);}
+  if(p.character==='mori'){
+    p.emotionTimer-=dt;
+    if(p.emotionTimer<=0){p.emotionTimer=1.4+rand(match)*2.2;
+      const emotions=[['wuetend','#ff4757'],['sauer','#ff7a00'],['traurig','#45d2ff'],['beschaemt','#ff9db0'],['verliebt','#ff2e88'],['neutral','#22e6ff']];
+      const e=emotions[Math.floor(rand(match)*emotions.length)];p.emotion=e[0];p.emotionColor=e[1];}
+  }
+  p.eduardBlockTimer=Math.max(0,(p.eduardBlockTimer||0)-dt);
+  p.eduardHairTimer=Math.max(0,(p.eduardHairTimer||0)-dt); p.eduardUpTimer=Math.max(0,(p.eduardUpTimer||0)-dt);
+  if(p.character==='eduard' && input.action && p.grounded && Math.abs(p.vx)<30 && p.stun<=0){
+    p.eduardCharge=Math.min(3,(p.eduardCharge||0)+dt);
+    const st=eduardStageFor(p.eduardCharge);
+    if(st>(p.eduardStage||0)){p.eduardStage=st;emit(match,'eduardStage',center(p).x,p.y,`POWER-STUFE ${st}!`,'#ffd83d',{player:p.index,stage:st});burst(match,center(p).x,center(p).y,'#ffd83d',18,260);}
+    p.vx=0;
+  }
+  if(p.character==='eduard' && !input.action && p.prevAction && (p.eduardCharge>0 || p.actionPressed)){
+    throwDumbbell(match,p,input);
+  }
+  p.prevAction=!!input.action;
+  const activeNuke=match.nukes?.find(n=>n.owner===p.index);
+  if(activeNuke){
+    p.vx=0;p.vy=0;p.grounded=true;
+    const sx=(input.lookRight||input.right?1:0)-(input.lookLeft||input.left?1:0);
+    const sy=(input.lookDown||input.down?1:0)-(input.lookUp||input.up?1:0);
+    if(sx||sy){const len=Math.hypot(sx,sy);activeNuke.vx=sx/len*230;activeNuke.vy=sy/len*230;}
+    if(input.itemPressed||input.actionPressed)activeNuke.fuse=0;
+    updateAnimation(p,dt,match); return;
+  }
   const stunned = p.stun > 0;
   const dir = stunned ? 0 : (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
@@ -2945,9 +3243,20 @@ function stepPlayer(match, p, input, dt) {
   }
   // V8.1: pound only via its own (mappable, deletable) action — sneak/down
   // alone never triggers it unless the player bound pound there.
-  if (!stunned && (input.poundPressed || (input.pound && !p.prevPound)) &&
-      !p.grounded && !p.longJumping && p.poundHover <= 0 && !p.groundPounding &&
+  if (!stunned && p.character==='eduard' && (input.poundPressed || (input.pound && !p.prevPound)) &&
+      (p.poundHover > 0 || p.groundPounding)) {
+    // Eduard cancels his own pump pound by pressing pound again.
+    p.poundHover=0;p.groundPounding=false;p.vy=-420;p.poundCooldown=0.35;
+    emit(match,'eduardPoundCancel',center(p).x,p.y,'PUMP-CANCEL!','#ffd83d',{player:p.index});
+  } else if (!stunned && (input.poundPressed || (input.pound && !p.prevPound)) &&
+      (!p.grounded || p.character==='eduard') && !p.longJumping && p.poundHover <= 0 && !p.groundPounding &&
       p.poundCooldown <= 0) {
+    if(p.character==='eduard'){
+      // Precise timing: 120ms block window, pound continues regardless.
+      p.eduardBlockTimer=0.12; p.eduardHairTimer=0.3;
+      if(p.grounded){p.vy=-520;p.grounded=false;}
+      emit(match,'eduardPump',center(p).x,p.y,'AUF PUMP!','#ffd83d',{player:p.index,blockWindow:0.12});
+    }
     endSpawnProtection(match, p, 'attack'); // pound start = attack
     p.poundHover = PHYS.groundPoundHover;
     p.vx = 0; p.vy = 0; p.squash = -0.2;
@@ -2967,6 +3276,7 @@ function stepPlayer(match, p, input, dt) {
 
   const speedCap = (input.run ? PHYS.runSpeed : PHYS.walkSpeed) *
     (p.invincibleTimer > 0 ? 1.18 : 1) * (p.slowTimer > 0 ? 0.55 : 1);
+  if(input.push && !stunned){p.chargeTimer=(p.chargeTimer||0)+dt;p.chargeLevel=clamp(p.chargeTimer/0.8,0,1);if(!p.grounded)p.vx*=Math.max(0.2,1-dt*3.2);} 
   const maxSpeed = p.crouching
     ? (Math.abs(p.vx) > PHYS.sneakSpeed + 30 ? Math.abs(p.vx) : PHYS.sneakSpeed)
     : speedCap;
@@ -3031,48 +3341,50 @@ function stepPlayer(match, p, input, dt) {
     sparks(match, center(p).x, center(p).y, '#ffffff', 8);
     applyItem(match, p, type);
   }
-  // Schubsen (push): 0.28s active window, 1.1s cooldown. Opponents /
-  // enemies in front get knocked back without damage; during the
-  // window incoming projectiles, grenade impact and stomp attempts
-  // are negated (shieldedByPush checks at those call sites).
-  if (!stunned && input.pushPressed && p.pushCooldown <= 0) {
-    endSpawnProtection(match, p, 'attack'); // push = attack
-    p.pushTimer = 0.28;
-    p.pushCooldown = 1.1;
-    emit(match, 'push', center(p).x + p.facing * 30, center(p).y, '', '#ffffff', { player: p.index });
-    characterParticles(match, p, center(p).x + p.facing * 24, center(p).y, p.facing, 2);
+  // V12 punch/combo/charge/block: push button taps = punch, hold =
+  // charge + shield window, release after perfect timing = grab.
+  if (!stunned && input.pushPressed && p.punchCooldown<=0 && p.pushCooldown<=0) {
+    endSpawnProtection(match,p,'attack');
+    p.pushTimer=0.28; p.pushCooldown=0.32; p.blockHeld=0;
+    p.parryCount=0;
+    emit(match,'push',center(p).x+p.facing*30,center(p).y,'','#ff7a00',{player:p.index});
   }
+  if (!stunned && input.push) {
+    p.blockHeld=(p.blockHeld||0)+dt;
+    if(p.blockHeld>0.18)p.pushTimer=Math.max(p.pushTimer,0.12); // held shield
+  }
+  if (!stunned && !input.push && p.prevPush) {
+    const charge=p.chargeLevel||0;
+    p.eduardUpIntent=!!(input.lookUp||input.up);
+    if(p.perfectBlockReady>0){ p.perfectBlockReady=0; if(!doGrab(match,p)) doPunch(match,p,charge); }
+    else doPunch(match,p,charge);
+    p.chargeTimer=0;p.chargeLevel=0;p.blockHeld=0;
+  }
+  p.prevPush=!!input.push;
   if (p.pushTimer > 0) {
-    // V11: every living opponent in front is shoved (2P: the one).
-    for (const opponent of match.players) {
-      if (opponent === p || opponent.eliminated) continue;
-      const odx = wrappedDx(match, center(opponent).x, center(p).x);
-      if (Math.sign(odx) === p.facing && Math.abs(odx) < 85 &&
-          Math.abs(center(opponent).y - center(p).y) < 70) {
-        opponent.climbing = null;
-        if (!opponent.pushHitAt || match.elapsed - opponent.pushHitAt > 0.5) {
-          opponent.pushHitAt = match.elapsed;
-          emit(match, 'pushHit', center(opponent).x, opponent.y, '', '#ffffff', { player: p.index });
-        }
-        opponent.vx = p.facing * 540;
-        opponent.vy = Math.min(opponent.vy, -170);
-        opponent.grounded = false;
-      }
-    }
     for (const e of match.enemies) {
-      if (e.state === 'dead' || e.type === 'plant' || e.type === 'lavaBubble') continue;
-      const edx = wrappedDx(match, e.x + e.w / 2, center(p).x);
-      if (Math.sign(edx) === p.facing && Math.abs(edx) < 85 &&
-          Math.abs((e.y + e.h / 2) - center(p).y) < 70) {
-        e.knockTimer = 0.32;
-        e.knockVx = p.facing * 540;
-        e.dir = p.facing;
+      if (e.state==='dead'||e.type==='plant'||e.type==='lavaBubble') continue;
+      const edx=wrappedDx(match,e.x+e.w/2,center(p).x);
+      if(Math.sign(edx)===p.facing&&Math.abs(edx)<1.5*CHAR_LENGTH&&Math.abs(e.y+e.h/2-center(p).y)<70){
+        e.knockTimer=0.32;e.knockVx=p.facing*540;e.dir=p.facing;
       }
     }
   }
   // Ability action (held or pressed; cooldown gates the rate).
+  if (!stunned && input.actionPressed && ['leon','mori'].includes(p.character)) {
+    endSpawnProtection(match,p,'attack'); signatureAction(match,p,input);
+  }
   if (!stunned && (input.action || input.actionPressed) && p.actionCooldown <= 0) {
     const c = center(p);
+    if (['lasso','leafarrow','cannon','katana','axe','hack'].includes(p.ability) &&
+        (p.ammoType!==p.ability || p.ammo>0)) {
+      endSpawnProtection(match,p,'attack'); p.actionCooldown=p.ability==='katana'?0.45:0.65;
+      if(p.ammoType===p.ability){p.ammo-=1; if(p.ammo<=0){p.ability=null;p.ammoType=null;syncForm(match,p,true);}}
+      genericProjectile(match,p,p.ability || signatureItemFor(p.character));
+      p.animItemTimer=0.24;
+    } else if (p.ability==='chain'||p.ability==='nuke') {
+      signatureAction(match,p,input);
+    } else
     if (p.ability === 'grenade' &&
         match.grenades.filter(g => g.owner === p.index).length < 2) {
       endSpawnProtection(match, p, 'attack'); // throwing = attack
@@ -3589,7 +3901,7 @@ function collectChecks(match, p) {
   if (match.star.active && Math.hypot(wrappedDx(match, match.star.x, c.x), match.star.y - c.y) <= 60) {
     match.star.active = false;
     match.star.respawnTimer = match.options.starRespawnDelay;
-    match.coins = match.course.coins.map(coin => ({ ...coin, taken: false }));
+    match.coins = (match.coinLayout || match.course.coins).map(coin => ({ ...coin, taken: false }));
     match.solids.forEach(s => {
       if (s.type === 'question' || s.type === 'ropeArrow') { s.used = false; s.frozenItem = null; s.freezeT = 0; }
     });
@@ -4004,6 +4316,11 @@ function explodeGrenade(match, g) {
 }
 
 function updateEntities(match, dt) {
+  for(const chain of match.chains||[]) chain.life-=dt;
+  match.chains=(match.chains||[]).filter(c=>c.life>0);
+  for(const nuke of match.nukes||[]){nuke.fuse-=dt;nuke.life-=dt;nuke.x=wrapX(match,nuke.x+nuke.vx*dt);nuke.y+=nuke.vy*dt;nuke.rot=Math.atan2(nuke.vy,nuke.vx);
+    if(nuke.fuse<=0)explodeNuke(match,nuke);}
+  match.nukes=(match.nukes||[]).filter(n=>n.fuse>0);
   for (const s of match.solids) {
     s.bounceT = Math.max(0, (s.bounceT || 0) - dt);
     if (s.freezeT > 0) { s.freezeT -= dt; if (s.freezeT <= 0 && s.used) s.frozenItem = null; }

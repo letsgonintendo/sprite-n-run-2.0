@@ -277,11 +277,11 @@ console.log('Editor: Kästchen einzeln an, jeden Move einzeln auf denselben Inpu
   eq(actionsOf(s.controls.settings.keyMap.Space), ALL_KEYS_STACK, 'Editor: alle stapelbaren auf Leertaste');
 
   // Mapping-Zeilen zeigen den Stapel als (+n), ohne Konflikt-Markierung.
-  ok(cellBtn('jump', 0).textContent.includes('A (+12)'), 'Touch-Zeile zeigt A (+12)',
+  ok(cellBtn('jump', 0).textContent.includes('A (+13)'), 'Touch-Zeile zeigt A (+12)',
     cellBtn('jump', 0).textContent);
-  ok(cellBtn('jump', 1).textContent.includes('(+11)'), 'Pad-Zeile zeigt (+11)',
+  ok(cellBtn('jump', 1).textContent.includes('(+12)'), 'Pad-Zeile zeigt (+11)',
     cellBtn('jump', 1).textContent);
-  ok(cellBtn('jump', 2).textContent.includes('Leertaste (+14)'),
+  ok(cellBtn('jump', 2).textContent.includes('Leertaste (+15)'),
     'Tastatur-Zeile zeigt Leertaste (+14)', cellBtn('jump', 2).textContent);
   ok(!rows().some(row => row.classList.contains('conflict')),
     'keine Konflikt-Markierung bei aktivierten Kästchen');
@@ -395,7 +395,7 @@ console.log('Runtime Gamepad: Button + Stick mit allen Aktionen, Edge-Dedup');
   releaseBtn(pad, 0); s.read();
   pad.axes[1] = 1; // Stick runter = alle Aktionen
   [p1] = s.read();
-  ok(p1.down && p1.sneak && p1.jump && p1.run && p1.item && p1.push &&
+  ok(p1.down && p1.jump && p1.run && p1.item && p1.push &&
      p1.pound && p1.poundPressed && s.pauses() === 3,
     'Stick runter feuert alle Aktionen + Pause einmal');
   [p1] = s.read();

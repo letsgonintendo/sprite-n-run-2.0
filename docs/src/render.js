@@ -1,4 +1,4 @@
-// Renderer V11 (Teil C): camera lives in the renderer now (see
+// Renderer V12 (Teil C): camera lives in the renderer now (see
 // computeCamera below): player locked to the viewport centre (hard lag
 // clamp, so falling can never leave the focus), manual lookLeft/
 // lookRight lookahead, user zoom 1.0-1.6 (default 1.25, HUD unzoomed),
@@ -3127,9 +3127,27 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.translate(cx, pr.y);
         c.rotate(pr.spin != null ? pr.spin : t * 22);
         c.imageSmoothingEnabled = false;
-        c.drawImage(sprites.items.shuriken, -20, -20, 40, 40);
+        c.drawImage(sprites.items[pr.type] || sprites.items.shuriken, -20, -20, 40, 40);
         c.restore();
       }
+    }
+    for (const chain of match.chains || []) {
+      const cx=chain.x+offset; if(cx<camX-120||cx>camX+viewW+120)continue;
+      for(const [dx,dy,col] of [[-46,-54,'#ffd83d'],[46,-54,'#b388ff'],[-46,54,'#b388ff'],[46,54,'#ffd83d']]){
+        drawGlow(c,cx+dx,chain.y+dy,42,col,0.8);
+        c.strokeStyle=col;c.lineWidth=5;c.beginPath();c.ellipse(cx+dx,chain.y+dy,16,26,t*4,0,TAU);c.stroke();
+        c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=3;c.beginPath();c.moveTo(cx+dx,chain.y+dy);c.lineTo(cx,chain.y);c.stroke();
+      }
+    }
+    for (const nuke of match.nukes || []) {
+      const cx=nuke.x+offset; if(cx<camX-160||cx>camX+viewW+160)continue;
+      drawGlow(c,cx,nuke.y,90,'#ff7a00',0.85);
+      c.save();c.translate(cx,nuke.y);c.rotate(nuke.rot||0);
+      c.fillStyle='#e8edf5';c.fillRect(-42,-13,72,26);
+      c.fillStyle='#ff7a00';c.beginPath();c.moveTo(30,-13);c.lineTo(58,0);c.lineTo(30,13);c.closePath();c.fill();
+      c.fillStyle='#26324a';c.fillRect(-48,-24,18,12);c.fillRect(-48,12,18,12);
+      c.fillStyle='#ff4757';c.font='900 13px system-ui';c.textAlign='center';c.fillText(Math.ceil(nuke.fuse),-4,5);
+      c.restore(); addLight(cx,nuke.y,180,0.9);
     }
     // Empty cans (debris) lying around, fading out at the end.
     for (const d of match.debris || []) {
@@ -3317,6 +3335,38 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       }
       c.globalAlpha = alpha;
     }
+    if(base==='eduard'&&(p.groundPounding||p.poundHover>0)) squashX*=1.35;
+    if(base==='eduard'){
+      const stage=p.eduardStage||0;
+      if(stage>0||(p.eduardCharge||0)>0){
+        const cols=['#ffe45e','#ffd83d','#ff7a00','#ff4757'];
+        drawGlow(c,cx,p.y+p.h-h*0.5,h*(0.65+stage*0.22),cols[stage],0.55);
+        c.save();c.strokeStyle=cols[stage];c.lineWidth=3+stage;
+        for(let i=0;i<7+stage*3;i++){const a=t*7+i;c.beginPath();c.moveTo(cx+Math.cos(a)*w*0.55,p.y+p.h-h*0.5+Math.sin(a)*h*0.55);c.lineTo(cx+Math.cos(a)*(w*0.75+stage*8),p.y+p.h-h*0.5+Math.sin(a)*(h*0.75+stage*10));c.stroke();}
+        c.restore();addLight(cx,p.y+p.h-h*0.5,170+stage*50,0.8);
+      }
+      if(p.groundPounding||p.poundHover>0){ // pump pose: wider, flex glow
+        drawGlow(c,cx,p.y+p.h-h*0.5,h*0.8,'#ffd83d',0.5);
+        c.save();c.fillStyle='#ffd83d';c.font='900 15px system-ui';c.textAlign='center';c.fillText('💪 PUMP!',cx,p.y-14);c.restore();
+      }
+      if((p.eduardHairTimer||0)>0){ // hair-sweep side strike swoosh
+        c.save();c.strokeStyle='#ffffff';c.lineWidth=4;c.beginPath();
+        c.arc(cx+facing*w*0.25,p.y+h*0.18,w*0.55,facing>0?-2.4:-0.7,facing>0?-0.4:1.4,facing<0);c.stroke();c.restore();
+      }
+      if((p.eduardUpTimer||0)>0){
+        // Humorous up-punch: oversized fist above, tight-briefs butt presented behind.
+        c.save();
+        c.fillStyle='#e63946';c.beginPath();c.ellipse(cx-facing*w*0.42,p.y+p.h-h*0.34,w*0.34,h*0.20,0,0,TAU);c.fill();
+        c.strokeStyle='#a51f2d';c.lineWidth=3;c.beginPath();c.moveTo(cx-facing*w*0.42,p.y+p.h-h*0.46);c.lineTo(cx-facing*w*0.42,p.y+p.h-h*0.22);c.stroke();
+        drawGlow(c,cx,p.y-h*0.28,h*0.5,'#ffd83d',0.65);
+        c.fillStyle='#f2c79b';c.beginPath();c.arc(cx,p.y-h*0.30,w*0.52,0,TAU);c.fill();
+        c.strokeStyle='#d9a06b';c.lineWidth=3;
+        for(let i=-1;i<=1;i++){c.beginPath();c.arc(cx+i*w*0.28,p.y-h*0.38,w*0.16,0,TAU);c.stroke();}
+        c.restore();
+      }
+    }
+    if((p.potionTimer||0)>0){drawGlow(c,cx,p.y+8,34,'#7dd7ff',0.8);c.save();c.strokeStyle='#bfeaff';c.lineWidth=2;c.beginPath();c.moveTo(cx-12,p.y+4);c.lineTo(cx-4,p.y-4);c.lineTo(cx+2,p.y+5);c.moveTo(cx+12,p.y+4);c.lineTo(cx+4,p.y-4);c.stroke();c.restore();}
+    if(base==='mori'){drawGlow(c,cx,p.y+p.h-h*0.55,h*0.55,p.emotionColor||'#22e6ff',0.28);}
     c.save();
     c.translate(cx + swayX, p.y + p.h + bobY);
     c.rotate(extraLean);
@@ -3832,10 +3882,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillRect(toX(x), toY(ty), mapW / (match.course.width / TILE) - 1, y + MINIMAP_H - 6 - toY(ty));
     }
     // Platforms, portal pedestals, vines and ropes as height markers.
-    c.fillStyle = 'rgba(255,255,255,.75)';
-    for (const plat of match.course.platforms || []) {
-      c.fillRect(toX(plat.x), toY(plat.y), Math.max(3, (plat.w / match.course.width) * mapW), 2.6);
-    }
+    // V12 preview/minimap: NO platforms. Coins/items glow instead.
+    c.fillStyle = '#ffd83d';
+    for (const coin of match.coins || []) if(!coin.taken){c.beginPath();c.arc(toX(coin.x),toY(coin.y),2.6,0,TAU);c.fill();}
+    c.fillStyle = '#ff7a00';
+    for (const sol of match.solids || []) if(sol.type==='question'&&!sol.used)c.fillRect(toX(sol.x+24)-3,toY(sol.y+24)-3,6,6);
+    for (const pw of match.powerups || []){drawGlow(c,toX(pw.x),toY(pw.y),14,'#ff7a00',0.8);c.beginPath();c.arc(toX(pw.x),toY(pw.y),3.4,0,TAU);c.fill();}
     c.fillStyle = 'rgba(201,184,255,.9)';
     for (const sol of match.solids || []) {
       if (sol.type === 'pipe') c.fillRect(toX(sol.x), toY(sol.y), Math.max(3, ((sol.w || 96) / match.course.width) * mapW), Math.max(3, toY(sol.y + (sol.h || 96)) - toY(sol.y)));
@@ -3848,6 +3900,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.beginPath(); c.moveTo(toX(vx), toY(vTop)); c.lineTo(toX(vx), toY(vBot)); c.stroke();
     }
     c.strokeStyle = 'rgba(232,189,133,.9)';
+    for (const sol of match.solids || []) if(sol.type==='ropeArrow'){
+      const flash=sol.used?(Math.sin(t*10)>0?1:0.25):0.55;
+      c.save();c.globalAlpha=flash;c.setLineDash([4,4]);
+      c.beginPath();c.moveTo(toX(sol.x+24),toY(sol.y));c.lineTo(toX(sol.x+24),toY(sol.y-384));c.stroke();
+      c.setLineDash([]);c.fillStyle='#ffe1a8';c.fillText('▲',toX(sol.x+24)-5,toY(sol.y-384));c.restore();
+    }
     for (const r of match.ropes || []) {
       c.beginPath(); c.moveTo(toX(r.x), toY(r.topY || 0)); c.lineTo(toX(r.x), toY(r.bottomY || 0)); c.stroke();
     }
@@ -4102,7 +4160,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       // 2P local split-screen, each camera centre-locked on its player.
       const baseScale = (VH / 720) * 0.72;
       for (let i = 0; i < 2; i++) {
-        const cam = cameraFor(match, 'split' + i, [match.players[i]],
+        const cam = cameraFor(match, 'split' + i, [match.nukes?.find(nk=>nk.owner===i) ? {...match.players[i],x:match.nukes.find(nk=>nk.owner===i).x-24,y:match.nukes.find(nk=>nk.owner===i).y-36} : match.players[i]],
           VW / 2, VH, baseScale, false, lookFor(match, i), dt);
         drawViewport(c, match, theme, mood, strips, cam, i * VW / 2, 0, VW / 2, VH, false);
       }
@@ -4114,11 +4172,33 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         (match.options && (match.options.localPlayerIndex != null
           ? match.options.localPlayerIndex : match.options.focusPlayer)) || 0,
         0, n - 1);
-      const cam = cameraFor(match, 'single', [match.players[focus]],
+      const cam = cameraFor(match, 'single', [match.nukes?.find(nk=>nk.owner===focus) ? {...match.players[focus],x:match.nukes.find(nk=>nk.owner===focus).x-24,y:match.nukes.find(nk=>nk.owner===focus).y-36} : match.players[focus]],
         VW, VH, VH / 720, false, lookFor(match, focus), dt);
       drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
     }
     drawMinimap(c, match, theme);
+    // V12 per-player Map Preview: transparent, own colour, symbols only.
+    match.players.forEach((pl,i)=>{
+      if(!pl.mapPreview)return;
+      const col=['#3ec6ff','#ff6b7a','#ffd83d','#b388ff'][i];
+      const w=Math.min(VW*0.72,760),h=Math.min(VH*0.58,360),x=(VW-w)/2,y=(VH-h)/2-30;
+      c.save();c.globalAlpha=0.92;c.fillStyle='rgba(8,14,28,.62)';c.fillRect(x,y,w,h);
+      c.strokeStyle=col;c.lineWidth=3;c.strokeRect(x,y,w,h);
+      const tx=wx=>x+wx/match.course.width*w, ty=wy=>y+clampR((wy+760)/1480,0,1)*h;
+      c.strokeStyle='#51cf66';c.lineWidth=3;
+      for(const v of match.course.climbables||[]){c.beginPath();c.moveTo(tx(v.x+24),ty(v.y));c.lineTo(tx(v.x+24),ty(v.y+(v.h||192)));c.stroke();}
+      c.strokeStyle='#e8bd85';c.setLineDash([5,5]);
+      for(const sol of match.solids||[])if(sol.type==='ropeArrow'){c.globalAlpha=sol.used?(Math.sin((match.elapsed||0)*10)>0?1:.3):.7;c.beginPath();c.moveTo(tx(sol.x+24),ty(sol.y));c.lineTo(tx(sol.x+24),ty(sol.y-384));c.stroke();c.fillStyle='#ffe1a8';c.fillText('▲',tx(sol.x+24)-5,ty(sol.y-384));}
+      c.setLineDash([]);c.globalAlpha=1;
+      const dot=(wx,wy,color,r=5)=>{drawGlow(c,tx(wx),ty(wy),22,color,.85);c.fillStyle=color;c.beginPath();c.arc(tx(wx),ty(wy),r,0,TAU);c.fill();};
+      for(const coin of match.coins||[])if(!coin.taken)dot(coin.x,coin.y,'#ffd83d',3);
+      for(const e of match.enemies||[])if(e.state!=='dead')dot(e.x+21,e.y+21,'#ff4757',4);
+      for(const sol of match.solids||[]){if(sol.type==='pipe')dot(sol.x+48,sol.y,'#b388ff',6);if(sol.type==='question'&&!sol.used)dot(sol.x+24,sol.y+24,'#ff7a00',5);}
+      if(match.star?.active)dot(match.star.x,match.star.y,'#45d2ff',8);
+      match.players.forEach((o,j)=>{if(!o.eliminated)dot(o.x+o.w/2,o.y+o.h/2,['#3ec6ff','#ff6b7a','#ffd83d','#b388ff'][j],j===i?8:6);});
+      c.fillStyle=col;c.font='900 17px system-ui';c.textAlign='left';c.fillText(`MAP PREVIEW P${i+1}`,x+14,y+24);
+      c.restore();
+    });
     drawOverlays(c, match);
   }
 

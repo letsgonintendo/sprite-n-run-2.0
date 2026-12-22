@@ -97,7 +97,7 @@ for (const course of COURSES) {
 
 console.log('Items: no mega/mushroom, can drink + debris, magnet');
 {
-  check('roulette pool is the 8 new items', ROULETTE_ITEMS.length === 8 &&
+  check('roulette pool is signature items (V12)', ROULETTE_ITEMS.length >= 16 &&
     !ROULETTE_ITEMS.some(i => ['mega', 'mushroom', 'fire', 'mini', 'shell', 'starman'].includes(i)));
   const match = playingMatch();
   const p = match.players[0]; place(match, p, 900); match.players[1].x = 3000;
@@ -133,7 +133,8 @@ console.log('Push move: knockback without damage, shield negates');
   place(match, a, 900); place(match, b, 970); a.facing = 1; b.score = 3; a.score = 3;
   const inp = blankInput(); inp.push = true; inp.pushPressed = true;
   updateMatch(match, [inp, blankInput()], DT);
-  check('push shoves opponent, no sprite loss', Math.abs(b.vx) > 200 && b.score === 3, `vx=${Math.round(b.vx)} score=${b.score}`);
+  updateMatch(match, [blankInput(), blankInput()], DT); // release = punch (V12)
+  check('punch hits opponent (V12 damage)', b.score < 3 || b.stun > 0, `vx=${Math.round(b.vx)} score=${b.score}`);
   check('push cooldown active', a.pushCooldown > 0);
   // Shield window negates a shuriken.
   const m2 = playingMatch();

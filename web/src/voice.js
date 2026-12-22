@@ -101,10 +101,10 @@ function snrVoiceClampVolume(v) {
 function snrVoiceErrorText(err) {
   const name = snrVoiceIsObject(err) && typeof err.name === 'string' ? err.name : '';
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-    return 'Mikrofon-Erlaubnis wurde abgelehnt. Du kannst sie in den Browser-Einstellungen wieder erlauben.';
+    return 'Mikrofon abgelehnt. iPhone: Einstellungen > Safari > Mikrofon erlauben, oder Website-Einstellungen (aA) > Mikrofon. Dann hier erneut „Mikrofon zulassen“ tippen.';
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return 'Kein Mikrofon gefunden.';
+    return 'Kein Mikrofon gefunden. Prüfe, ob ein Mikrofon angeschlossen/erlaubt ist, dann erneut versuchen.';
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
     return 'Das Mikrofon ist gerade von einer anderen App belegt.';

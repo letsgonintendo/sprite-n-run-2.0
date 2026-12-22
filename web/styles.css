@@ -1806,3 +1806,13 @@ body.editor-open .frame { border: none; border-radius: 0; }
 .voice-level { height: 12px; border-radius: 6px; background: rgba(255,255,255,.15); overflow: hidden; }
 #voiceLevelBar { height: 100%; width: 0%; background: #ff7a1a; transition: width .08s linear; }
 .voice-speaking { color: #7dff8a !important; }
+
+/* V12: calm clear menus, settings embedded in scene, hero transitions */
+.screen--settings,.screen--main{background:linear-gradient(180deg,rgba(14,22,38,.25),rgba(14,22,38,.72));}
+.menu-heroes-bg{opacity:.9;font-weight:900;letter-spacing:.04em;color:#ffd83d;text-align:center;margin:.2rem 0;}
+body[data-transition="settings-pose"] .menu-head,body[data-transition="play-pose"] .menu-head{transition:transform .45s ease;}
+body[data-transition="settings-pose"] .menu-head{transform:translateY(4px) scale(.98);}
+body[data-transition="play-pose"] .menu-head{transform:translateY(-3px) scale(1.02);}
+.difficulty-popup{position:relative;inset:auto;margin:.6rem auto;max-width:min(92vw,760px);}
+.fly-item,.menu-bar{animation:none;}
+@media (orientation:portrait){.menu-heroes-bg{font-size:.82rem}.difficulty-popup{max-width:96vw}}

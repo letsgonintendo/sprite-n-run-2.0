@@ -1,6 +1,6 @@
 {
   "name": "sprite-n-run",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "Sprite n Run \u2013 Jump-'n'-Run Battle PvP (Web + native via Capacitor)",
@@ -11,7 +11,7 @@
     "cap:android": "npm run cap:sync && cap open android",
     "cap:ios": "npm run cap:sync && cap open ios",
     "serve": "npx --yes serve . -l 8080",
-    "test": "node tests/run.mjs && node tests/movement-stress.mjs && node tests/v7.mjs && node tests/v8.mjs && node tests/v8-mapping.mjs && node tests/v8-characters.mjs && node tests/v8-online-music.mjs && node tests/v8-maps.mjs && node tests/v8-1.mjs && node tests/v8-2-input.mjs && node tests/v8-2-stress.mjs && node tests/v8-2-multibind.mjs && node tests/dom-smoke.mjs && node tests/v9-sim.mjs && node tests/v9-visual.mjs && node tests/v9-menu.mjs && node tests/v9-cyber.mjs && node tests/v9-2-layout.mjs && node tests/v9-2.mjs && node tests/v10-profile.mjs && node tests/v10.mjs && node tests/v10-1.mjs && node tests/v10-2-lobby.mjs && node tests/v10-3-friends.mjs && node tests/v11-sim.mjs && node tests/v11-controls.mjs && node tests/v11-camera.mjs && node tests/v11-spawn.mjs && node tests/v11-switch.mjs && node tests/v11-voice.mjs && node tests/v11-padtypes.mjs"
+    "test": "node tests/run.mjs && node tests/movement-stress.mjs && node tests/v7.mjs && node tests/v8.mjs && node tests/v8-mapping.mjs && node tests/v8-characters.mjs && node tests/v8-online-music.mjs && node tests/v8-maps.mjs && node tests/v8-1.mjs && node tests/v8-2-input.mjs && node tests/v8-2-stress.mjs && node tests/v8-2-multibind.mjs && node tests/dom-smoke.mjs && node tests/v9-sim.mjs && node tests/v9-visual.mjs && node tests/v9-menu.mjs && node tests/v9-cyber.mjs && node tests/v9-2-layout.mjs && node tests/v9-2.mjs && node tests/v10-profile.mjs && node tests/v10.mjs && node tests/v10-1.mjs && node tests/v10-2-lobby.mjs && node tests/v10-3-friends.mjs && node tests/v11-sim.mjs && node tests/v11-controls.mjs && node tests/v11-camera.mjs && node tests/v11-spawn.mjs && node tests/v11-switch.mjs && node tests/v11-voice.mjs && node tests/v11-padtypes.mjs && node tests/v12.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

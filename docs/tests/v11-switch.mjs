@@ -147,17 +147,17 @@ console.log('Switch-Defaults exakt (frisch)');
     'longJump (Weitsprung) in ACTIONS');
   ok(ACTIONS.some(a => a.id === 'lookUp') && ACTIONS.some(a => a.id === 'lookDown'),
     'lookUp/lookDown in ACTIONS');
-  ok(KEY_ACTIONS.length === 16, '16 Tastatur-Aktionen (links/rechts/ducken + 13)');
+  ok(KEY_ACTIONS.length === 17, '17 Tastatur-Aktionen (+Map Preview)');
   eq(DEFAULT_PAD_MAP, {
     0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
-    6: 'pound', 7: 'push', 9: 'pause',
+    6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     'combo:2+0+5': 'longJump',
     rstickLeft: 'lookLeft', rstickRight: 'lookRight',
     rstickUp: 'lookUp', rstickDown: 'lookDown'
   }, 'Pad-Default exakt: B jump, Y run+item, X action, ZL pound, ZR push, Plus pause, Combo Y+B+R, R-Stick schauen');
   ok(DEFAULT_PAD_MAP[1] === undefined && DEFAULT_PAD_MAP[4] === 'pushToTalk' &&
-     DEFAULT_PAD_MAP[5] === undefined && DEFAULT_PAD_MAP[8] === undefined,
-    'A/R/Minus ohne Spiel-Belegung, L = Push-to-Talk');
+     DEFAULT_PAD_MAP[5] === undefined && DEFAULT_PAD_MAP[8] === 'mapPreview',
+    'Minus = Map Preview, L = Push-to-Talk');
   ok(DEFAULT_ALLOW_MULTI.pad.run === true && DEFAULT_ALLOW_MULTI.pad.item === true,
     'Mehrfach-Kaestchen fuer Sprint+Item (Y-Doppelbelegung) aktiv');
   ok(!DEFAULT_ALLOW_MULTI.pad.push && !DEFAULT_ALLOW_MULTI.pad.pound,
@@ -477,7 +477,7 @@ console.log('Migration: alte Saves bleiben, frisch = Switch, Reset = Switch');
     }]
   }));
   const migrated = loadSettings();
-  eq(migrated.players[0].padMap, oldPad,
+  eq(migrated.players[0].padMap, {...oldPad, 8:'mapPreview', stickDown:null},
     'v3-Save: alte Pad-Belegung exakt erhalten (kein Switch-Inject)');
   ok(migrated.players[0].padMap['combo:2+1+5'] === undefined &&
      migrated.players[0].padMap.rstickLeft === undefined &&
