@@ -459,7 +459,8 @@ function spawnPowerup(match, x, y, forPlayer = null, forcedType = null, vel = nu
 // V9: trigger a ?-block (roulette). The item shown at the trigger
 // moment comes out, exactly once per block until the next Sprite
 // collect resets it. From below the item pops up out of the block as
-// before; from above (landing / ground pound on top) it pops out
+// before; from above ONLY a ground pound triggers it (V10.1, landing
+// or standing on top does nothing) and it pops out
 // sideways past the player standing on the block, never inside it.
 function triggerQuestion(match, s, p, fromAbove) {
   if (s.type !== 'question' || s.used) return false;
@@ -690,6 +691,16 @@ function hitPlayer(match, p, reason = '', opts = {}) {
 function damagePlayer(match, p, reason = 'AUA!') {
   if (p.invincibleTimer > 0 || p.invulnTimer > 0) return false;
   return hitPlayer(match, p, reason, { lethal: true, invuln: 1.1 });
+}
+
+// V10.1: Item-Treffer machen IMMER Schaden und können töten (lethal:
+// klein ohne Schicht = Leben verlieren, groß/Fähigkeit = Schicht runter
+// + 1 Sprite). Ausnahmen nur Schild-Blase, Kosmischer Kern und
+// Schubs-Schild (an den Aufrufstellen geprüft). Gilt für Granaten-
+// Impact, Explosion (auch Schütze), Shuriken, Frost und Kern-Kontakt;
+// Panzer läuft über damagePlayer (ebenfalls lethal).
+function itemHit(match, p, reason, opts = {}) {
+  return hitPlayer(match, p, reason, { lethal: true, ...opts });
 }
 
 function endRound(match, winner) {
@@ -1114,6 +1125,21 @@ function botControl(match, p, dt) {
         return input;
       }
     }
+    // V10.1: enemy closing in while climbing (flyer swoop etc.) -
+    // leap off away from it instead of taking a lethal side hit.
+    if (expert) {
+      for (const e of match.enemies) {
+        if (e.state === 'dead' || e.frozenTimer > 0 || e.type === 'plant') continue;
+        const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+        const edy = (e.y + e.h / 2) - c.y;
+        if (Math.hypot(edx, edy) < 135) {
+          setMove(edx >= 0 ? -1 : 1, true);
+          input.jumpPressed = true; input.jump = true;
+          input.up = false; input.down = false;
+          return input;
+        }
+      }
+    }
     input.up = true; input.down = false; input.jump = false;
     if (expert) {
       for (const e of match.enemies) {
@@ -1130,10 +1156,44 @@ function botControl(match, p, dt) {
   }
   input.up = false; input.down = false;
 
+  // V10.1: ?-blocks from above only trigger via ground pound. An
+  // expert bot standing on an unused ?-block (and wanting an item:
+  // small or no ability) jumps and pounds it; landing alone is not
+  // enough anymore. No detours: only when already standing on it.
+  st.poundBlock = Math.max(0, (st.poundBlock || 0) - thinkDt);
+  if (expert && st.poundBlock > 0 && !p.grounded && !p.climbing &&
+      !p.groundPounding && p.poundHover <= 0 && p.poundCooldown <= 0) {
+    st.poundBlock = 0;
+    input.pound = true; input.poundPressed = true;
+    setMove(0, false);
+    return input;
+  }
+  if (expert && p.grounded && (p.size !== 'big') &&
+      p.poundCooldown <= 0 && p.botJumpCooldown <= 0) {
+    const block = match.solids.find(sol => sol.type === 'question' && !sol.used &&
+      Math.abs(wrappedDx(match, sol.x + sol.w / 2, c.x)) < 26 &&
+      Math.abs(feetY - sol.y) < 6);
+    if (block) {
+      st.poundBlock = 0.6;
+      pressJump(0.22);
+      setMove(0, false);
+      return input;
+    }
+  }
+
   // --- Dodging ------------------------------------------------------
   const dodgeRoll = () => rand(match) < skill.dodge + 0.18;
-  // Apex: never trade contact with an invincible opponent - break away
-  // (jump the gap if there is room) until the core runs out.
+  // Expert: never trade contact with an invincible opponent - break
+  // away (jump the gap if there is room) until the core runs out.
+  // V10.1: core contact is lethal, so level 7+ must flee it too.
+  if (expert && !apex && opponent.invincibleTimer > 0 && odist < 300 &&
+      !p.groundPounding && p.poundHover <= 0) {
+    // Level 7-9: jump OVER the core opponent instead of fleeing
+    // forever (a parked invincible opponent must not block the route).
+    setMove(Math.sign(odx) || 1, true);
+    if (p.grounded && odist < 235 && p.botJumpCooldown <= 0) pressJump(0.3);
+    return input;
+  }
   if (apex && opponent.invincibleTimer > 0 && odist < 380 &&
       (odist < 240 || Math.sign(opponent.vx) === -Math.sign(odx)) &&
       !p.groundPounding && p.poundHover <= 0) {
@@ -1178,7 +1238,8 @@ function botControl(match, p, dt) {
       const gdx = wrappedDx(match, c.x, g.x);
       const gd = Math.hypot(gdx, c.y - g.y);
       if (g.fuse > (apex ? 0.85 : 0.62) || gd > (apex ? 225 : 185)) continue;
-      if (!dodgeRoll()) break;
+      // V10.1: own grenade explosion kills too - experts always flee it.
+      if (!(expert && g.owner === p.index) && !dodgeRoll()) break;
       setMove(gdx >= 0 ? 1 : -1, true);
       if (p.grounded && g.fuse < 0.38 && p.botJumpCooldown <= 0) pressJump(0.24);
       return input;
@@ -1238,6 +1299,20 @@ function botControl(match, p, dt) {
         return input;
       }
     }
+    // Ghosts close by (expert, V10.1): face it (freezes) and back
+    // away / jump clear instead of letting it touch from behind.
+    if (expert) {
+      for (const e of match.enemies) {
+        if (e.type !== 'ghost' || e.state === 'dead' || e.frozenTimer > 0) continue;
+        const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+        const edy = (e.y + e.h / 2) - c.y;
+        if (Math.hypot(edx, edy) > 175) continue;
+        // Move toward it while facing it (it freezes), jump over.
+        setMove(Math.sign(edx) || 1, true);
+        if (p.grounded && p.botJumpCooldown <= 0) pressJump(0.26);
+        return input;
+      }
+    }
     // Swooping flyers ahead (expert): jump past / pound-cancel over
     // them instead of running under the swoop.
     if (expert) {
@@ -1282,6 +1357,25 @@ function botControl(match, p, dt) {
         } else {
           setMove(-travel, true);
         }
+        return input;
+      }
+    }
+    // V10.1: a small expert bot with no layer dies to any side contact,
+    // so jump ground enemies ahead early instead of running into them.
+    if (expert && p.grounded && p.size !== 'big' && !p.ability &&
+        p.botJumpCooldown <= 0) {
+      const travel = Math.sign(p.vx) || p.facing || 1;
+      const threat = match.enemies.some(e => {
+        if (e.state === 'dead' || e.frozenTimer > 0 || e.state === 'shell') return false;
+        if (!['walker', 'turtle', 'spiky'].includes(e.type) && e.state !== 'shellSlide') return false;
+        const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+        const edy = (e.y + e.h / 2) - c.y;
+        return Math.sign(edx) === travel && Math.abs(edx) > 55 &&
+          Math.abs(edx) < 175 && Math.abs(edy) < 70;
+      });
+      if (threat) {
+        setMove(travel, true);
+        pressJump(0.3);
         return input;
       }
     }
@@ -2860,14 +2954,12 @@ function stepPlayer(match, p, input, dt) {
     for (const offset of [-course.width, 0, course.width]) {
       if (!overlapsSolid(match, p, s, offset)) continue;
       if (p.vy >= 0 && prevBottom <= s.y + 14) {
-        // V9: landing on a ?-block from above triggers it too (real
-        // fall or ground pound, not walking across its top: impact
-        // speed separates the two). A pound on a brick cracks/breaks
-        // it; if it breaks, the player falls through instead of
-        // landing on air. Side contact never triggers anything.
-        const impactVy = p.vy;
-        if (s.type === 'question' && !s.used &&
-            (p.groundPounding || impactVy > 95)) {
+        // V10.1: ?-Block von oben NUR durch Stampfattacke auslösbar.
+        // Normales Landen/Daraufstehen löst nichts aus, der Block
+        // bleibt Plattform. Von unten wie bisher Dagegenspringen.
+        // A pound on a brick cracks/breaks it; if it breaks, the
+        // player falls through instead of landing on air.
+        if (s.type === 'question' && !s.used && p.groundPounding) {
           triggerQuestion(match, s, p, true);
         }
         if (s.type === 'brick' && p.groundPounding) {
@@ -3177,16 +3269,16 @@ function handlePlayerCollision(match, a, b) {
   const bPowered = b.invincibleTimer > 0;
   if (aPowered && !bPowered) {
     if (b.invulnTimer <= 0) {
-      const status = hitPlayer(match, b, 'KOSMISCHER KERN!');
-      if (status === 'hit' || status === 'absorbed') {
+      const status = itemHit(match, b, 'KOSMISCHER KERN!');
+      if (status === 'hit' || status === 'absorbed' || status === 'life') {
         b.stun = Math.max(b.stun, 0.8);
         emit(match, 'coreHit', bc.x, bc.y, '', '#c39bff', { player: a.index });
       }
     }
   } else if (bPowered && !aPowered) {
     if (a.invulnTimer <= 0) {
-      const status = hitPlayer(match, a, 'KOSMISCHER KERN!');
-      if (status === 'hit' || status === 'absorbed') {
+      const status = itemHit(match, a, 'KOSMISCHER KERN!');
+      if (status === 'hit' || status === 'absorbed' || status === 'life') {
         a.stun = Math.max(a.stun, 0.8);
         emit(match, 'coreHit', ac.x, ac.y, '', '#c39bff', { player: b.index });
       }
@@ -3556,7 +3648,8 @@ function updateEnemies(match, dt) {
 }
 
 // Grenade explosion (fuse end only): radius 125, knockback falloff.
-// Victims lose 1 Sprite + layer; the shooter only gets knocked back.
+// Victims lose 1 Sprite + layer and can die (V10.1: auch der Schütze
+// nimmt Schaden, keine Immunität außer Schild/Kern/Schubs).
 // A player who took the direct impact from this grenade can be hit
 // again by its explosion (double hit), bypassing the short 0.35s
 // impact invulnerability. Shield/invincibility still negate.
@@ -3576,18 +3669,11 @@ function explodeGrenade(match, g) {
     if (d > 125) continue;
     const falloff = 1 - d / 160;
     const dir = dx === 0 ? (p.facing || 1) : Math.sign(dx);
-    if (p.index === g.owner) {
-      p.vx = dir * (300 + 340 * falloff);
-      p.vy = Math.min(p.vy, -(240 + 260 * falloff));
-      p.grounded = false;
-      p.climbing = null;
-      continue;
-    }
     const impactVictim = g.impactVictims.includes(p.index);
     if (p.invulnTimer > 0 && !impactVictim) continue;
-    const status = hitPlayer(match, p, 'EXPLOSION!');
-    if (impactVictim && (status === 'hit' || status === 'absorbed')) doubleHit.push(p.index);
-    if (status === 'hit' || status === 'absorbed') {
+    const status = itemHit(match, p, 'EXPLOSION!');
+    if (impactVictim && (status === 'hit' || status === 'absorbed' || status === 'life')) doubleHit.push(p.index);
+    if (status === 'hit' || status === 'absorbed' || status === 'life') {
       p.stun = Math.max(p.stun, 0.7);
       p.vx = dir * (330 + 380 * falloff);
       p.vy = Math.min(p.vy, -(260 + 280 * falloff));
@@ -3729,8 +3815,8 @@ function updateEntities(match, dt) {
         if (p.invulnTimer > 0) continue;
         g.impactDone = true;
         g.impactVictims.push(p.index);
-        const status = hitPlayer(match, p, 'GRANATE!', { invuln: 0.35, invulnExact: true });
-        if (status === 'hit' || status === 'absorbed') {
+        const status = itemHit(match, p, 'GRANATE!', { invuln: 0.35, invulnExact: true });
+        if (status === 'hit' || status === 'absorbed' || status === 'life') {
           emit(match, 'grenadeHit', g.x, g.y, '', '#a5d6a7', { player: g.owner, victim: p.index });
         }
         if (status === 'hit' || status === 'absorbed') {
@@ -3819,9 +3905,11 @@ function updateEntities(match, dt) {
         return true;
       }
       if (victim.invulnTimer > 0) return true; // passes through
-      const status = hitPlayer(match, victim,
+      const status = itemHit(match, victim,
         pr.type === 'frost' ? 'FROST!' : 'SHURIKEN!');
-      if (status === 'hit' || status === 'absorbed') {
+      if (status === 'life') {
+        emit(match, 'projectileHit', pr.x, pr.y, '', '#ffffff', { player: pr.owner, kind: pr.type });
+      } else if (status === 'hit' || status === 'absorbed') {
         emit(match, 'projectileHit', pr.x, pr.y, '', '#ffffff', { player: pr.owner, kind: pr.type });
         victim.stun = Math.max(victim.stun, pr.type === 'frost' ? 0.45 : 0.6);
         victim.vx = (wrappedDx(match, center(victim).x, pr.x) >= 0 ? 1 : -1) * 330;

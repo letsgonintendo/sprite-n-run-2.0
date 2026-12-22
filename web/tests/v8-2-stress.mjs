@@ -146,8 +146,8 @@ console.log('Musik V8.2: Settings-Theme, Übergang, Scheduler');
     !afterOscs.slice(-25).some(o => o.type === 'square'));
   engine.start('menu');
   for (let i = 0; i < 24; i++) { ctx.currentTime += 0.125; advanceTimers(30); }
-  check('Zurück ins Menü: Main Theme wieder da',
-    engine.current() === 'menu' && ctx.oscs.slice(-60).some(o => o.type === 'square'));
+  check('Zurück ins Menü: Main Theme wieder da (V10.1 Saw-Lead statt Square)',
+    engine.current() === 'menu' && ctx.oscs.slice(-60).some(o => o.type === 'sawtooth'));
 
   // Hintergrund-Tab: ctx-Zeit springt, Scheduler darf nicht bursten.
   const oscBeforeBurst = ctx.oscs.length;
@@ -176,7 +176,7 @@ console.log('Musik V8.2: Settings-Theme, Übergang, Scheduler');
   const oscJingle = ctx.oscs.length;
   engine.jingle('start'); engine.jingle('start');
   check('Doppel-Jingle spielt nur einmal',
-    ctx.oscs.length - oscJingle === 8, `+${ctx.oscs.length - oscJingle}`);
+    ctx.oscs.length - oscJingle === 12, `+${ctx.oscs.length - oscJingle}`);
   engine.stop();
   check('stop -> current null, nicht pausiert',
     engine.current() === null && !engine.isPaused());
@@ -831,8 +831,8 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
     for (const c of audioContexts) c.currentTime += 0.25;
     advanceTimers(30); env.frames(1);
   }
-  check('Zurück im Menü: Main Theme (Square) wieder da',
-    allOscs().slice(oscMark2).some(o => o.type === 'square'));
+  check('Zurück im Menü: Main Theme (V10.1 Saw-Lead) wieder da',
+    allOscs().slice(oscMark2).some(o => o.type === 'sawtooth'));
   env.byId.settingsButton.click();
   env.byId.itemsButton.click();
   check('Item-Raster offen', env.screen() === 'items');

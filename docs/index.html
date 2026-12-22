@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V10 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V10.2 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -22,7 +22,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V10</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V10.2</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -46,7 +46,7 @@
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V10</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V10.2</span></h1>
           <p class="title-prompt">▶ Tippen oder Enter / Start drücken ◀</p>
         </section>
 
@@ -135,7 +135,7 @@
           </nav>
         </section>
 
-        <!-- Player Card + Achievements (V10) -->
+        <!-- Player Card + Achievements (V10.2) -->
         <section class="screen screen--profile screen-wide hidden" id="screenProfile" data-screen="profile" aria-label="Player Card">
           <h2 class="menu-heading">🪪 Player Card</h2>
           <div id="profileCardSlot"></div>
@@ -211,8 +211,8 @@
             <p>Die ?-Blöcke sind Mini-Anzeigen: Sie zeigen nacheinander alle Items.
               Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du den Block
               auslöst, kommt heraus. Das geht <strong>von unten</strong> (dagegenspringen)
-              und neu auch <strong>von oben</strong>: einfach auf dem ?-Block landen oder
-              mit der Stampfattacke (Ground Pound) darauf krachen. Warte also auf dein
+              und <strong>von oben nur mit der Stampfattacke</strong> (Ground Pound) –
+              bloßes Landen löst nichts aus. Warte also auf dein
               Wunsch-Item und löse den Block dann aus – von der Seite, die gerade passt!
               Die Item-Boxen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
               richtig springen, um sie zu erreichen. Mit <strong>X</strong> benutzt du ein
@@ -347,12 +347,15 @@
           <p class="menu-summary">Peer-to-Peer ohne Account und ohne Kosten.
             Einer erstellt einen Raum und schickt den Code, der andere tritt bei.</p>
           <nav class="menu-list" aria-label="Online">
+            <button class="menu-item menu-bar" id="lobbyVisibility" type="button"><span id="lobbyVisibilityLabel">👁️ Sichtbarkeit: Öffentlich</span><span class="menu-sub">Tippen wechselt: Öffentlich → Privat (Einladung) → Nur Code → Nur Freunde</span></button>
             <button class="menu-item menu-bar primary" id="onlineHost" type="button">🏠 Raum erstellen<span class="menu-sub">Du bekommst einen Code zum Weitergeben</span></button>
             <div class="online-code menu-card hidden" id="onlineCodeBox">
               <span>Dein Raum-Code:</span>
               <strong id="onlineCode">––––––</strong>
               <span class="menu-sub">Warte auf Mitspieler …</span>
+              <button class="menu-item menu-bar" id="lobbyInvite" type="button">🔗 Einladung teilen (Link kopieren)</button>
             </div>
+            <button class="menu-item menu-bar" id="lobbyOpen" type="button">📋 Lobby-Liste<span class="menu-sub">Öffentliche Lobbys mit Filtern + Freunde</span></button>
             <div class="online-join">
               <input class="menu-input" id="onlineJoinCode" type="text" maxlength="10" autocomplete="off"
                      autocapitalize="characters" autocorrect="off" spellcheck="false"
@@ -364,6 +367,44 @@
           </nav>
           <p class="hint">Beide brauchen Internet. Der Host wählt die Map, jeder wählt
             seinen Charakter, dann bestätigen beide „Start Game?“.</p>
+        </section>
+
+
+        <!-- 7d) Lobby-Liste (V10.2) -->
+        <section class="screen screen--lobby hidden" id="screenLobby" data-screen="lobby" aria-label="Lobby-Liste">
+          <h2 class="menu-heading">📋 Lobby-Liste</h2>
+          <p class="menu-summary" id="lobbyStatus">Öffentliche Lobbys werden geladen …</p>
+          <div class="lobby-filters">
+            <label>Map <select id="lobbyFilterMap" class="menu-input"><option value="any">Alle Maps</option></select></label>
+            <label>Sprites <select id="lobbyFilterStars" class="menu-input"><option value="any">Egal</option></select></label>
+            <label>Leben <select id="lobbyFilterLives" class="menu-input"><option value="any">Egal</option></select></label>
+            <label>Runden <select id="lobbyFilterRounds" class="menu-input"><option value="any">Egal</option></select></label>
+            <label>Items <select id="lobbyFilterItems" class="menu-input">
+              <option value="any">Egal</option><option value="alle">Alle Items</option>
+              <option value="keine">Keine Items</option><option value="klassiker">Nur Klassiker</option>
+              <option value="custom">Eigene Regeln</option></select></label>
+            <button class="menu-item menu-bar" id="lobbyFriendsOnly" type="button">⭐ Nur Freunde: Aus</button>
+            <button class="menu-item menu-bar" id="lobbyRefresh" type="button">↻ Aktualisieren</button>
+          </div>
+          <div class="lobby-list" id="lobbyList" aria-label="Offene Lobbys"></div>
+          <h3 class="lobby-sub">⭐ Freunde (lokal gespeichert)</h3>
+          <div class="online-code menu-card">
+            <span>Dein Freundescode:</span>
+            <strong id="ownFriendCode">––––-––––</strong>
+            <button class="menu-item menu-bar" id="friendCodeShare" type="button">🔗 Freundescode teilen</button>
+            <span class="menu-sub">Freunde geben deinen Code ein und schicken dir eine Anfrage.
+              Kein Account nötig, Name frei wählbar.</span>
+          </div>
+          <div class="lobby-friends" id="lobbyFriends"></div>
+          <div class="online-join">
+            <input class="menu-input" id="friendName" type="text" maxlength="16" placeholder="Freund-Name (optional)" aria-label="Freund-Name">
+            <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
+            <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Freundschaftsanfrage senden</button>
+          </div>
+          <nav class="menu-list"><button class="menu-item menu-bar back" id="lobbyBack" type="button">← Zurück</button></nav>
+          <p class="hint">Lobbys sind temporäre Registrierungen: Sie verschwinden automatisch,
+            wenn der Host schließt oder der Heartbeat ausbleibt. Kein Account, keine Kosten –
+            die Liste hängt an einem Directory-Peer, per Code geht Beitreten immer.</p>
         </section>
 
         <!-- 7c) Item-Raster -->
@@ -421,7 +462,7 @@
         <div class="online-loading-bar" aria-hidden="true"><span></span></div>
       </div>
 
-      <!-- Schwierigkeits-Fenster (V10): klappt nach der CPU-Wahl aus,
+      <!-- Schwierigkeits-Fenster (V10.2): klappt nach der CPU-Wahl aus,
            erst nach Bestätigung erscheint der Start-Game-Balken. -->
       <div class="difficulty-popup hidden" id="difficultyPopup" role="dialog"
            aria-modal="true" aria-labelledby="difficultyTitle">

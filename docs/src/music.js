@@ -1,4 +1,8 @@
-// Musik (V8/V8.1): eigene, synthetisierte Tracks per WebAudio — keine
+// Musik (V10.1 Banger-Produktion): eigene Songs per WebAudio — keine
+// 8-Bit-Chiptunes mehr, sondern satte Drums (Kick/Snare/Hats mit Noise
+// und Filtern), Sub-Bass, Akkord-Pads, Lead mit Vibrato/Detune,
+// Arpeggios, Sidechain-Pumpen, Reverb/Delay, Master-Kompressor und
+// Stereo-Breite. Genre pro Map siehe MUSIC_GENRES. Ursprünglich V8/V8.1:
 // Samples, keine fremden Melodien. Jedes Thema wird aus seinem 4- bzw.
 // 8-taktigen Kern zu einem langen Track ausgebaut: 2 Takte Intro, dann
 // A / B / A' / B' mit je 8 Takten (Transposition in der Skala, Oktav- und
@@ -314,6 +318,48 @@ export const MUSIC_THEMES = {
 // Fill für alle Themen; in den Einstellungen bleibt es besenweich).
 MUSIC_THEMES.settings.snare.fill(0);
 
+
+// ---------------------------------------------------------------------------
+// Genres + Produktions-Profile (V10.1): jeder Track als richtiger Song,
+// perfekt zur Map passend. Parameter steuern die Synthese unten.
+// ---------------------------------------------------------------------------
+export const MUSIC_GENRES = {
+  menu:       { genre: 'Pop-Banger',            drive: 0.9,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.8,  hats: 0.8 },
+  settings:   { genre: 'Lounge (Fahrstuhl)',    drive: 0.15, pad: 0.7,  verb: 0.5,  delay: 0.2,  sub: 0.4,  hats: 0.25 },
+  grassland:  { genre: 'Funky Pop',             drive: 0.85, pad: 0.45, verb: 0.3,  delay: 0.2,  sub: 0.75, hats: 0.9 },
+  underground:{ genre: 'Dub / Grime',           drive: 0.7,  pad: 0.35, verb: 0.65, delay: 0.55, sub: 1.0,  hats: 0.5 },
+  ice:        { genre: 'Ambient-Pop',           drive: 0.35, pad: 0.9,  verb: 0.8,  delay: 0.45, sub: 0.5,  hats: 0.35 },
+  portal:     { genre: 'Electro-Swing',         drive: 0.85, pad: 0.4,  verb: 0.3,  delay: 0.2,  sub: 0.7,  hats: 0.9 },
+  castle:     { genre: 'Dark Synth',            drive: 0.8,  pad: 0.6,  verb: 0.55, delay: 0.3,  sub: 0.9,  hats: 0.6 },
+  ghost:      { genre: 'Dark Ambient / Trap',   drive: 0.55, pad: 0.8,  verb: 0.9,  delay: 0.5,  sub: 1.0,  hats: 0.65 },
+  fortress:   { genre: 'Orchestral-Episch',     drive: 0.9,  pad: 0.85, verb: 0.7,  delay: 0.25, sub: 0.85, hats: 0.55 },
+  sky:        { genre: 'Uplifting Trance-Pop',  drive: 0.9,  pad: 0.8,  verb: 0.6,  delay: 0.4,  sub: 0.8,  hats: 0.95 },
+  desert:     { genre: 'Oriental-Electronic',   drive: 0.75, pad: 0.55, verb: 0.5,  delay: 0.4,  sub: 0.85, hats: 0.7 },
+  jungle:     { genre: 'Afrobeat / Percussion', drive: 0.9,  pad: 0.4,  verb: 0.35, delay: 0.25, sub: 0.85, hats: 1.0 },
+  beach:      { genre: 'Tropical House',        drive: 0.8,  pad: 0.6,  verb: 0.45, delay: 0.35, sub: 0.8,  hats: 0.85 },
+  volcano:    { genre: 'Metal / Industrial',    drive: 1.0,  pad: 0.45, verb: 0.4,  delay: 0.2,  sub: 1.0,  hats: 0.75 },
+  mushroom:   { genre: 'Jazz-Funk',             drive: 0.75, pad: 0.6,  verb: 0.4,  delay: 0.3,  sub: 0.75, hats: 0.9 },
+  night:      { genre: 'Lo-Fi / Chill',         drive: 0.4,  pad: 0.85, verb: 0.7,  delay: 0.45, sub: 0.65, hats: 0.45 },
+  cave:       { genre: 'Deep Electronic',       drive: 0.65, pad: 0.7,  verb: 0.85, delay: 0.6,  sub: 1.0,  hats: 0.5 },
+  cybercity:  { genre: 'Synthwave / Techno',    drive: 1.0,  pad: 0.75, verb: 0.5,  delay: 0.4,  sub: 1.0,  hats: 0.95 },
+  generic:    { genre: 'Pop',                   drive: 0.8,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.75, hats: 0.8 }
+};
+for (const [id, theme] of Object.entries(MUSIC_THEMES)) {
+  theme.genre = MUSIC_GENRES[id]?.genre || 'Pop';
+  theme.production = MUSIC_GENRES[id] || MUSIC_GENRES.generic;
+}
+
+// Achievement-Sounds je Seltenheit (V10.1): Bronze kurz und freundlich,
+// Legendär epische Fanfare mit Shimmer. [MIDI, Länge in Achteln @150 BPM]
+export const ACHIEVEMENT_SOUNDS = {
+  bronze:    { notes: [[76, 1], [81, 2]], shimmer: 0 },
+  silber:    { notes: [[76, 1], [81, 1], [88, 2]], shimmer: 1 },
+  gold:      { notes: [[72, 1], [76, 1], [79, 1], [84, 3]], shimmer: 2 },
+  platin:    { notes: [[72, 1], [79, 1], [84, 1], [88, 1], [91, 3]], shimmer: 3 },
+  diamant:   { notes: [[72, 1], [76, 1], [79, 1], [84, 1], [88, 1], [96, 4]], shimmer: 5 },
+  legendaer: { notes: [[60, 1], [67, 1], [72, 1], [76, 1], [79, 1], [84, 2], [88, 1], [96, 6]], shimmer: 8 }
+};
+
 // Course-Ids aus courses.js -> Themen-Ids (drei heißen dort anders).
 const musCourseThemeAliases = {
   pipes: 'portal',
@@ -352,6 +398,7 @@ export function createMusicEngine(options = {}) {
   let muted = options.muted === true;
   let ctx = null;
   let master = null;
+  let verbSend = null, delaySend = null, duckBus = null;
   let noiseBuffer = null;
   let timer = null;
   let theme = null;
@@ -397,9 +444,44 @@ export function createMusicEngine(options = {}) {
     } catch { created = null; }
     if (!created) return false;
     ctx = created;
+    // Master-Kette: Gain -> Kompressor/Limiter -> Ausgang. Reverb
+    // (Convolver, generierter Impuls) und Feedback-Delay als Sends,
+    // duckBus für Sidechain-Pumpen von Pad/Arp bei jedem Kick.
     master = ctx.createGain();
     master.gain.value = muted ? 0 : volume;
-    master.connect(ctx.destination);
+    let out = master;
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const comp = ctx.createDynamicsCompressor();
+      if (comp.threshold) comp.threshold.value = -14;
+      if (comp.ratio) comp.ratio.value = 8;
+      if (comp.attack) comp.attack.value = 0.003;
+      if (comp.release) comp.release.value = 0.18;
+      master.connect(comp);
+      out = comp;
+    }
+    out.connect(ctx.destination);
+    duckBus = ctx.createGain();
+    duckBus.connect(master);
+    if (typeof ctx.createConvolver === 'function') {
+      verbSend = ctx.createGain(); verbSend.gain.value = 0.5;
+      const conv = ctx.createConvolver();
+      const irLen = Math.floor(ctx.sampleRate * 1.8);
+      const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.4);
+      }
+      conv.buffer = ir;
+      verbSend.connect(conv); conv.connect(master);
+    }
+    if (typeof ctx.createDelay === 'function') {
+      delaySend = ctx.createGain(); delaySend.gain.value = 0.35;
+      const delay = ctx.createDelay(1); delay.delayTime.value = 0.28;
+      const fb = ctx.createGain(); fb.gain.value = 0.34;
+      const damp = ctx.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 2600;
+      delaySend.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay);
+      delay.connect(master);
+    }
     // Einmaliges Rausch-Buffer für Hat/Snare.
     const len = Math.floor(ctx.sampleRate * 0.5);
     noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -411,43 +493,77 @@ export function createMusicEngine(options = {}) {
     return true;
   }
 
-  function playTone(freq, time, dur, type, gainValue, filterFreq) {
-    const osc = ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, time);
+  // Ton mit optionalem Pan, Detune-Doppel, Vibrato und Effekt-Sends.
+  function playTone(freq, time, dur, type, gainValue, filterFreq, opts = {}) {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, time);
-    gain.gain.linearRampToValueAtTime(gainValue, time + 0.008);
+    gain.gain.linearRampToValueAtTime(gainValue, time + (opts.attack ?? 0.008));
     gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-    let node = osc;
-    if (filterFreq) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = filterFreq;
-      osc.connect(filter);
-      node = filter;
+    let dest = opts.bus || master;
+    if (opts.pan && typeof ctx.createStereoPanner === 'function') {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.max(-1, Math.min(1, opts.pan));
+      gain.connect(pan); pan.connect(dest);
+    } else gain.connect(dest);
+    if (verbSend && opts.verb) {
+      const send = ctx.createGain(); send.gain.value = opts.verb;
+      gain.connect(send); send.connect(verbSend);
     }
-    node.connect(gain);
-    gain.connect(master);
-    osc.start(time);
-    osc.stop(time + dur + 0.05);
+    if (delaySend && opts.delay) {
+      const send = ctx.createGain(); send.gain.value = opts.delay;
+      gain.connect(send); send.connect(delaySend);
+    }
+    const voices = opts.detune ? [-opts.detune, opts.detune] : [0];
+    for (const det of voices) {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, time);
+      if (osc.detune) osc.detune.value = det;
+      if (opts.vibrato && typeof ctx.createOscillator === 'function') {
+        const lfo = ctx.createOscillator(); lfo.frequency.value = 5.4;
+        const lfoGain = ctx.createGain(); lfoGain.gain.value = freq * 0.006;
+        lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+        lfo.start(time + 0.08); lfo.stop(time + dur + 0.05);
+      }
+      let node = osc;
+      if (filterFreq) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(filterFreq, time);
+        if (opts.filterSweep) filter.frequency.exponentialRampToValueAtTime(
+          Math.max(120, filterFreq * 0.35), time + dur);
+        osc.connect(filter);
+        node = filter;
+      }
+      node.connect(gain);
+      osc.start(time);
+      osc.stop(time + dur + 0.05);
+    }
   }
 
-  function playKick(time) {
+  function playKick(time, drive = 0.85) {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(150, time);
-    osc.frequency.exponentialRampToValueAtTime(48, time + 0.11);
+    osc.frequency.setValueAtTime(165, time);
+    osc.frequency.exponentialRampToValueAtTime(44, time + 0.12);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.5, time);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.13);
+    gain.gain.setValueAtTime(0.62 * drive + 0.18, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
     osc.connect(gain);
     gain.connect(master);
     osc.start(time);
-    osc.stop(time + 0.16);
+    osc.stop(time + 0.2);
+    playNoise(time, 0.02, 0.12 * drive, 'highpass', 3200); // Kick-Click
+    // Sidechain: Pad/Arp-Bus kurz absenken -> Pumpen wie im Club.
+    if (duckBus) {
+      const g = duckBus.gain;
+      g.cancelScheduledValues?.(time);
+      g.setValueAtTime(0.45, time);
+      g.linearRampToValueAtTime(1, time + 0.22);
+    }
   }
 
-  function playNoise(time, dur, gainValue, filterType, filterFreq) {
+  function playNoise(time, dur, gainValue, filterType, filterFreq, pan = 0) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
     const filter = ctx.createBiquadFilter();
@@ -458,7 +574,10 @@ export function createMusicEngine(options = {}) {
     gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(master);
+    if (pan && typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner(); p.pan.value = pan;
+      gain.connect(p); p.connect(master);
+    } else gain.connect(master);
     src.start(time);
     src.stop(time + dur + 0.02);
   }
@@ -467,45 +586,73 @@ export function createMusicEngine(options = {}) {
     const stepDur = 60 / theme.bpm / 2; // Achtelnoten
     const t = theme.swing && stepIndex % 2 === 1 ? time + theme.swing * stepDur : time;
     const soft = theme.soft === true;
+    const prod = theme.production || MUSIC_GENRES.generic;
+    const inIntro = stepIndex < theme.loopStartStep;
+    // Akkord-Pad am Taktanfang (Grundton/Terz/Quinte der Skala über dem
+    // Bass-Grundton des Takts), breit und weich, duckt bei jedem Kick.
+    if (stepIndex % 8 === 0 && prod.pad > 0) {
+      const barBass = theme.bass.slice(stepIndex, stepIndex + 8).find(n => n !== null && n !== undefined) ?? 0;
+      for (const [deg, pan] of [[0, -0.35], [2, 0], [4, 0.35]]) {
+        playTone(noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
+          t, stepDur * 8.4, 'triangle', (soft ? 0.05 : 0.075) * prod.pad,
+          soft ? 1600 : 2800, { pan, detune: 7, attack: 0.25, bus: duckBus, verb: prod.verb * 0.7 });
+      }
+    }
     const leadDeg = theme.lead[stepIndex % theme.lead.length];
     if (leadDeg !== null && leadDeg !== undefined) {
-      // Soft: Vibraphon/E-Piano – Sinus, Tiefpass, lange Hüllkurve, leise.
+      // Lead als Song-Stimme: Detune-Doppel + Vibrato + Delay/Reverb,
+      // statt nacktem Square (kein 8-Bit mehr).
       playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
-        t, stepDur * (soft ? 2.6 : 1.8), theme.waves.lead,
-        soft ? 0.11 : 0.16, soft ? 2400 : undefined);
+        t, stepDur * (soft ? 2.6 : 1.9),
+        soft ? theme.waves.lead : (theme.waves.lead === 'square' ? 'sawtooth' : theme.waves.lead),
+        soft ? 0.11 : 0.13, soft ? 2400 : 5200,
+        soft ? { verb: prod.verb } : { detune: 6, vibrato: true, filterSweep: true, verb: prod.verb * 0.8, delay: prod.delay * 0.7 });
       if (theme.id === 'menu' || theme.id === 'settings') {
-        // Harmonie-Terz unter dem Hook (Main-Theme-Chor-Gefühl,
-        // in den Einstellungen nur ein Hauch davon).
         playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
-          t, stepDur * (soft ? 2.6 : 1.8), 'triangle', soft ? 0.035 : 0.07,
-          soft ? 1800 : undefined);
+          t, stepDur * (soft ? 2.6 : 1.9), 'triangle', soft ? 0.035 : 0.06,
+          soft ? 1800 : 3800, { pan: 0.25, verb: prod.verb * 0.6 });
       }
     }
     const bassDeg = theme.bass[stepIndex % theme.bass.length];
     if (bassDeg !== null && bassDeg !== undefined) {
-      playTone(noteFreq(degreeToMidi(theme.root, theme.scale, bassDeg)),
-        t, stepDur * (soft ? 2.4 : 1.9), theme.waves.bass,
-        soft ? 0.17 : 0.3, soft ? 520 : 900);
+      const bassFreq = noteFreq(degreeToMidi(theme.root, theme.scale, bassDeg));
+      playTone(bassFreq, t, stepDur * (soft ? 2.4 : 1.9),
+        soft ? theme.waves.bass : 'sawtooth',
+        soft ? 0.17 : 0.2, soft ? 520 : 1100, { filterSweep: !soft });
+      // Sub-Bass eine Oktave tiefer für den Druck.
+      playTone(bassFreq / 2, t, stepDur * 1.9, 'sine',
+        (soft ? 0.1 : 0.26) * prod.sub, 220);
     }
     const arpDeg = theme.arp[stepIndex % theme.arp.length];
     if (arpDeg !== null && arpDeg !== undefined) {
       playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
-        t, stepDur * (soft ? 1.6 : 0.95), theme.waves.arp,
-        soft ? 0.04 : 0.07, soft ? 2000 : undefined);
+        t, stepDur * (soft ? 1.6 : 0.95), 'triangle',
+        soft ? 0.04 : 0.065, soft ? 2000 : 6000,
+        { pan: stepIndex % 2 ? 0.55 : -0.55, bus: duckBus, delay: prod.delay, verb: prod.verb * 0.5 });
     }
-    if (theme.kick[stepIndex % theme.kick.length] && !soft) playKick(t);
+    if (theme.kick[stepIndex % theme.kick.length] && !soft) playKick(t, prod.drive);
     if (theme.kick[stepIndex % theme.kick.length] && soft) {
-      // Lounge-Kick: nur ein weicher Sinus-Puls statt Punch.
       playTone(72, t, 0.16, 'sine', 0.12, 300);
     }
     if (theme.hat[stepIndex % theme.hat.length]) {
-      playNoise(t, soft ? 0.06 : 0.035,
-        soft ? 0.018 : (stepIndex % 4 === 2 ? 0.1 : 0.055),
-        'highpass', soft ? 5200 : 6500);
+      const open = stepIndex % 8 === 6;
+      playNoise(t, soft ? 0.06 : (open ? 0.16 : 0.04),
+        soft ? 0.018 : (stepIndex % 4 === 2 ? 0.11 : 0.06) * prod.hats,
+        'highpass', soft ? 5200 : 7200, stepIndex % 2 ? 0.3 : -0.3);
+    }
+    // Ghost-Hats auf den Sechzehnteln dazwischen (Groove), nicht im Intro.
+    if (!soft && !inIntro && prod.hats > 0.55 && stepIndex % 2 === 1) {
+      playNoise(t + stepDur / 2, 0.03, 0.028 * prod.hats, 'highpass', 8000,
+        stepIndex % 4 === 1 ? -0.4 : 0.4);
     }
     if (theme.snare[stepIndex % theme.snare.length] && !soft) {
-      playNoise(t, 0.1, 0.2, 'bandpass', 1900);
-      playTone(196, t, 0.07, 'triangle', 0.1);
+      playNoise(t, 0.13, 0.24 * prod.drive + 0.05, 'bandpass', 1900);
+      playNoise(t, 0.06, 0.1, 'highpass', 5000);
+      playTone(196, t, 0.08, 'triangle', 0.12);
+      if (prod.drive > 0.8) { // Clap-Layer für Banger
+        playNoise(t + 0.012, 0.09, 0.1, 'bandpass', 1200, -0.2);
+        playNoise(t + 0.024, 0.11, 0.09, 'bandpass', 1200, 0.2);
+      }
     }
   }
 
@@ -625,10 +772,33 @@ export function createMusicEngine(options = {}) {
       const eighth = 60 / 140 / 2;
       let t = ctx.currentTime + 0.03;
       for (const [midi, len] of notes) {
-        playTone(noteFreq(midi), t, eighth * len * 1.6, 'square', 0.14);
-        playTone(noteFreq(midi - 12), t, eighth * len * 1.6, 'triangle', 0.1);
+        playTone(noteFreq(midi), t, eighth * len * 1.6, 'triangle', 0.16, 6000,
+          { detune: 5, verb: 0.5, delay: 0.25 });
+        playTone(noteFreq(midi - 12), t, eighth * len * 1.6, 'sine', 0.12, 900);
         t += eighth * len;
       }
+      return true;
+    },
+
+    // Achievement-Sound je Seltenheit (V10.1), über Master-Gain.
+    achievement(rarityId) {
+      const def = ACHIEVEMENT_SOUNDS[rarityId] || ACHIEVEMENT_SOUNDS.bronze;
+      if (!ensureContext()) return false;
+      const eighth = 60 / 150 / 2;
+      let t = ctx.currentTime + 0.02;
+      for (const [midi, len] of def.notes) {
+        playTone(noteFreq(midi), t, eighth * len * 1.8, 'triangle', 0.17, 7000,
+          { detune: 4, verb: 0.65, delay: 0.2 });
+        playTone(noteFreq(midi - 12), t, eighth * len * 1.8, 'sine', 0.1, 1000);
+        t += eighth * len;
+      }
+      // Shimmer-Arpeggio obendrauf, mehr bei selteneren Emblemen.
+      for (let i = 0; i < def.shimmer; i++) {
+        playTone(noteFreq(84 + [0, 4, 7, 12, 16, 19, 24, 28][i % 8]),
+          t - eighth * 2 + i * eighth * 0.5, 0.5, 'sine', 0.05, 9000,
+          { pan: i % 2 ? 0.6 : -0.6, verb: 0.9 });
+      }
+      if (def.shimmer >= 5) playKick(ctx.currentTime + 0.02, 0.7); // Fanfaren-Druck
       return true;
     },
 

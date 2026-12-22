@@ -1,4 +1,4 @@
-// Browser shell V10 "Sprite n Run": title -> category bars (Versus Lokal /
+// Browser shell V10.2 "Sprite n Run": title -> category bars (Versus Lokal /
 // Versus Online / Einstellungen) -> Map -> Charakter-Select in Reihenfolge
 // (CPU: P1 -> CPU-Gegner -> Schwierigkeits-Fenster Stufe 1-10 bestaetigen
 // -> Start Game; 2P: P1 -> P2 ->
@@ -32,6 +32,7 @@ import * as pixelart from './pixelart.js';
 import { createOnlineSession, inputToWire, wireToInput, normalizeRoomCode } from './online.js';
 import { createMusicEngine } from './music.js';
 import * as profileLib from './profile.js';
+import * as lobbyLib from './lobby.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game');
@@ -184,12 +185,17 @@ function showNextAchievementToast() {
   if (!ach || !el) { achToastTimer = 0; return; }
   const rarity = profileLib.RARITIES.find(r => r.id === ach.rarity);
   el.textContent = `🏅 Achievement: ${ach.icon} ${ach.name} (${rarity?.name || ach.rarity})`;
-  el.classList.remove('hidden');
-  playCue('powerup');
+  el.classList.remove('hidden', 'ach-hide');
+  // Eigener Achievement-Sound, je Seltenheit gesteigert (V10.1).
+  if (soundOn) { ensureAudio(); try { music.achievement?.(ach.rarity); } catch { /* ignore */ } }
   achToastTimer = setTimeout(() => {
-    el.classList.add('hidden');
-    achToastTimer = 0;
-    showNextAchievementToast();
+    el.classList.add('ach-hide');
+    achToastTimer = setTimeout(() => {
+      el.classList.add('hidden');
+      el.classList.remove('ach-hide');
+      achToastTimer = 0;
+      showNextAchievementToast();
+    }, 320);
   }, 3400);
 }
 function trackStat(key, amount = 1) {
@@ -752,7 +758,7 @@ function wireHover(el) {
 // --- Screens -----------------------------------------------------------------
 const screenEls = {
   title: $('screenTitle'), main: $('screenMain'), mode: $('screenMode'),
-  online: $('screenOnline'), character: $('screenCharacter'), map: $('screenMap'),
+  online: $('screenOnline'), lobby: $('screenLobby'), character: $('screenCharacter'), map: $('screenMap'),
   items: $('screenItems'), profile: $('screenProfile'),
   settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause')
 };
@@ -815,6 +821,7 @@ function showScreen(name, focusIndex = 0) {
   if (name === 'settings') refreshSettings();
   if (name === 'items') refreshItems();
   if (name === 'online') refreshOnline();
+  if (name === 'lobby') refreshLobby();
   if (name === 'profile') refreshProfile();
   if (name === 'pause') refreshPause();
   // Land the focus on the current selection in the pickers.
@@ -849,7 +856,8 @@ function focusablesFor(name) {
   switch (name) {
     case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('modeBack')];
-    case 'online': return [$('onlineHost'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
+    case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineBack')];
+    case 'lobby': return [...lobbyFocusEls(), $('lobbyBack')];
     case 'character':
       if (difficultyOpen) {
         return [...difficultyButtons.map(b => b.el),
@@ -902,6 +910,7 @@ function goBack() {
     case 'main': showScreen('title'); break;
     case 'mode': flow = false; showScreen('main', 0); break;
     case 'online': closeOnline(); flow = false; showScreen('main', 1); break;
+    case 'lobby': showScreen('online'); break;
     case 'character':
       // B/Esc/Zurück nimmt erst die letzte Charakterwahl zurück
       // (V9 deselect), erst ohne Wahl geht es einen Screen zurück.
@@ -1963,6 +1972,7 @@ function ensureOnlineSession() {
     onStatus: (status, detail) => {
       if (status === 'connected') {
         onlineState.connected = true;
+        unpublishLobby(); // Lobby voll: Eintrag entfernen
         playCue('menuSelect');
         sendOnlineCard();
         if (!onlineState.started) {
@@ -1990,6 +2000,7 @@ function ensureOnlineSession() {
         onlineState.code = onlineState.session.code() || onlineState.code;
         setOnlineStatus('Raum offen – gib den Code an deinen Mitspieler weiter.');
         refreshOnline();
+        publishLobby(); // temporäre Registrierung (V10.2)
       } else if (status === 'connecting') {
         // Reconnect-Versuche / neuer Code stehen in detail.message.
         setOnlineStatus(detail?.message || 'Verbinde …');
@@ -2208,6 +2219,7 @@ function closeOnline() {
   onlineState.startSent = false;
   onlineState.code = ''; onlineState.localReady = false; onlineState.remoteReady = false;
   try { session?.close(); } catch { /* ignore */ }
+  unpublishLobby();
   setOnlineStatus('Nicht verbunden.');
 }
 function readLocalInput() {
@@ -2954,6 +2966,310 @@ window.addEventListener('resize', scheduleFitCanvas);
 window.addEventListener('orientationchange', scheduleFitCanvas);
 window.visualViewport?.addEventListener?.('resize', scheduleFitCanvas);
 
+
+// --- Lobby-Liste (V10.2) -----------------------------------------------------
+// Temporäre Registrierung statt Repo-Datei: Der Host meldet seine Lobby
+// bei einem Directory-Peer an (bekannte Peer-ID, kostenloses PeerJS).
+// Heartbeat hält den Eintrag am Leben; schließt der Host oder bleibt der
+// Heartbeat aus, läuft der Eintrag automatisch ab. KEINE GitHub-Daten im
+// Spiel (jeder könnte sonst das Repo ändern). Beitreten per Code geht
+// immer, auch wenn kein Directory erreichbar ist.
+const lobbyState = {
+  visibility: 'public',
+  directory: null, directoryMode: null,
+  lobbies: [], friends: lobbyLib.loadFriends(localStorage),
+  friendsOnly: false, publishedCode: '',
+  filtersBuilt: false, presence: [],
+  identity: lobbyLib.loadPlayerIdentity?.(localStorage) || null
+};
+function lobbyVisibilityLabel(v) {
+  return lobbyLib.LOBBY_VISIBILITIES?.find(x => x.id === v)?.label ||
+    { public: 'Öffentlich', private: 'Privat (Einladung)', code: 'Nur per Code',
+      friends: 'Nur Freunde' }[v] || v;
+}
+function itemPresetOf() {
+  const vals = Object.values(selection.itemRules || {});
+  if (!vals.length) return 'alle';
+  if (vals.every(v => v === 'off') && vals.length >= 8) return 'keine';
+  return 'custom';
+}
+function ownLobby() {
+  return {
+    code: onlineState.code, hostName: profile.name,
+    mapId: selection.course, starsToWin: selection.starsToWin,
+    lives: selection.lives, roundsToWin: selection.roundsToWin,
+    itemPreset: itemPresetOf(), players: 1, maxPlayers: 2,
+    visibility: lobbyState.visibility,
+    characterId: selection.characters[0],
+    hostFriendCode: lobbyState.identity?.friendCode || '',
+    level: profileLib.levelFor(profile).level
+  };
+}
+function ensureDirectory() {
+  if (lobbyState.directory) return lobbyState.directory;
+  try {
+    lobbyState.directory = lobbyLib.createLobbyDirectory({
+      peerFactory: id => new window.Peer(id)
+    });
+    lobbyState.directory.onList?.(list => {
+      lobbyState.lobbies = list || [];
+      if (screen === 'lobby') renderLobbyList();
+    });
+    lobbyState.directory.setBlockedCodes?.(
+      lobbyState.friends.filter(f => f.status === 'blocked').map(f => f.code));
+    lobbyState.directory.onPresence?.(list => {
+      lobbyState.presence = list || [];
+      if (screen === 'lobby') renderFriends();
+    });
+    lobbyState.directory.onFriendRequest?.(req => {
+      if (!req?.from?.friendCode) return;
+      if (lobbyLib.isBlocked?.(lobbyState.friends, req.from.friendCode)) return;
+      lobbyState.friends = lobbyLib.addFriend(lobbyState.friends, {
+        name: req.from.name, code: req.from.friendCode,
+        playerId: req.from.playerId, level: req.from.level,
+        characterId: req.from.characterId, status: 'pending-in' });
+      lobbyLib.saveFriends(localStorage, lobbyState.friends);
+      showToast(`⭐ Freundschaftsanfrage von ${req.from.name}! In der Lobby-Liste annehmen.`, 5000);
+      playCue('powerup');
+      if (screen === 'lobby') renderFriends();
+    });
+    lobbyState.directory.onFriendResponse?.(res => {
+      if (!res?.from?.friendCode) return;
+      lobbyState.friends = lobbyLib.setFriendStatus?.(lobbyState.friends,
+        res.from.friendCode, res.accepted ? 'friend' : 'blocked') || lobbyState.friends;
+      if (!res.accepted) { // abgelehnt: Eintrag entfernen statt blockieren
+        lobbyState.friends = lobbyLib.removeFriend(lobbyState.friends, res.from.friendCode);
+      }
+      lobbyLib.saveFriends(localStorage, lobbyState.friends);
+      showToast(res.accepted
+        ? `⭐ ${res.from.name} hat deine Anfrage angenommen!`
+        : `${res.from.name} hat die Anfrage abgelehnt.`, 4000);
+      if (screen === 'lobby') renderFriends();
+    });
+    lobbyState.directory.onFriendInvite?.(inv => {
+      if (!inv?.from?.friendCode || !inv.lobbyCode) return;
+      if (lobbyLib.isBlocked?.(lobbyState.friends, inv.from.friendCode)) return;
+      showToast(`🎮 ${inv.from.name} lädt dich ein! Code ${inv.lobbyCode} – in der Lobby-Liste beitreten.`, 6000);
+      playCue('powerup');
+      $('onlineJoinCode').value = inv.lobbyCode;
+    });
+    if (lobbyState.identity) {
+      lobbyState.directory.registerPresence?.({
+        friendCode: lobbyState.identity.friendCode, name: profile.name,
+        level: profileLib.levelFor(profile).level,
+        characterId: selection.characters[0] });
+    }
+    lobbyState.directory.start()
+      .then(mode => { lobbyState.directoryMode = mode; if (screen === 'lobby') refreshLobby(); })
+      .catch(() => { lobbyState.directoryMode = 'offline'; });
+  } catch { lobbyState.directoryMode = 'offline'; }
+  return lobbyState.directory;
+}
+function publishLobby() {
+  if (!onlineState.code || !onlineState.isHost) return;
+  if (lobbyState.visibility === 'private' || lobbyState.visibility === 'code') return;
+  const dir = ensureDirectory();
+  try {
+    dir?.publish?.(ownLobby());
+    lobbyState.publishedCode = onlineState.code;
+  } catch { /* Liste optional, Code geht immer */ }
+}
+function unpublishLobby() {
+  if (!lobbyState.publishedCode) return;
+  try { lobbyState.directory?.unpublish?.(lobbyState.publishedCode); } catch { /* ignore */ }
+  lobbyState.publishedCode = '';
+}
+function lobbyFilters() {
+  const num = id => { const v = $(id).value; return v === 'any' ? 'any' : Number(v); };
+  return {
+    mapId: $('lobbyFilterMap').value,
+    starsToWin: num('lobbyFilterStars'),
+    lives: $('lobbyFilterLives').value === 'any' ? 'any'
+      : $('lobbyFilterLives').value === 'Infinity' ? 'Infinity'
+      : Number($('lobbyFilterLives').value),
+    roundsToWin: num('lobbyFilterRounds'),
+    itemPreset: $('lobbyFilterItems').value,
+    friendsOnly: lobbyState.friendsOnly,
+    friendCodes: lobbyLib.friendCodesOf?.(lobbyState.friends) || lobbyState.friends.map(f => f.code)
+  };
+}
+function buildLobbyFilters() {
+  if (lobbyState.filtersBuilt) return;
+  lobbyState.filtersBuilt = true;
+  const mapSel = $('lobbyFilterMap');
+  for (const c of COURSES) {
+    const o = document.createElement('option');
+    o.value = c.id; o.textContent = c.name; mapSel.appendChild(o);
+  }
+  const fill = (id, values) => {
+    const sel = $(id);
+    for (const v of values) {
+      const o = document.createElement('option');
+      o.value = String(v); o.textContent = v === 'Infinity' ? '∞' : String(v);
+      sel.appendChild(o);
+    }
+  };
+  fill('lobbyFilterStars', [3, 5, 7, 10, 15, 20]);
+  fill('lobbyFilterLives', [1, 3, 5, 10, 'Infinity']);
+  fill('lobbyFilterRounds', [1, 2, 3, 5]);
+}
+function lobbyCourseName(id) { return COURSES.find(c => c.id === id)?.name || id; }
+function renderLobbyList() {
+  const box = $('lobbyList');
+  box.innerHTML = '';
+  const list = lobbyLib.filterLobbies(lobbyState.lobbies, lobbyFilters());
+  if (!list.length) {
+    const d = document.createElement('div');
+    d.className = 'lobby-empty';
+    d.textContent = lobbyState.directoryMode === 'offline'
+      ? 'Lobby-Liste gerade nicht erreichbar – Beitreten per Code geht trotzdem.'
+      : 'Keine offene Lobby passt zu den Filtern. Erstelle selbst eine!';
+    box.appendChild(d);
+  }
+  for (const lob of list) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'menu-item menu-bar lobby-entry';
+    b.dataset.code = lob.code;
+    const hero = characterById(lob.characterId);
+    const friend = lobbyState.friends.some(f => f.code === lob.code);
+    const main = document.createElement('span');
+    main.textContent = `${friend ? '⭐ ' : ''}${lob.hostName} · Level ${lob.level} · ${hero?.name || ''}`;
+    const meta = document.createElement('span');
+    meta.className = 'lobby-meta';
+    meta.textContent = `${lobbyCourseName(lob.mapId)} · 🔥 ${lob.starsToWin} Sprites · ` +
+      `❤️ ${lob.lives === 'Infinity' ? '∞' : lob.lives} Leben · 🏁 ${lob.roundsToWin} Runden · ` +
+      `Items: ${lob.itemPreset} · ${lob.players}/${lob.maxPlayers} Spieler · ` +
+      lobbyVisibilityLabel(lob.visibility);
+    main.appendChild(meta);
+    const join = document.createElement('span');
+    join.textContent = 'Beitreten ▶';
+    b.appendChild(main); b.appendChild(join);
+    b.addEventListener('click', () => joinLobbyByCode(lob.code));
+    wireHover(b);
+    box.appendChild(b);
+  }
+  renderFriends();
+  if (screen === 'lobby') {
+    setFocusables(focusablesFor('lobby'), 1,
+      Math.min(focus.index, Math.max(0, focusablesFor('lobby').length - 1)));
+  }
+}
+function myIdentityCard() {
+  return { name: profile.name, friendCode: lobbyState.identity?.friendCode || '',
+    playerId: lobbyState.identity?.playerId || '',
+    level: profileLib.levelFor(profile).level,
+    characterId: selection.characters[0] };
+}
+function saveFriendsNow() {
+  lobbyLib.saveFriends(localStorage, lobbyState.friends);
+  lobbyState.directory?.setBlockedCodes?.(
+    lobbyState.friends.filter(f => f.status === 'blocked').map(f => f.code));
+}
+function renderFriends() {
+  const box = $('lobbyFriends');
+  if ($('ownFriendCode') && lobbyState.identity) {
+    $('ownFriendCode').textContent =
+      lobbyLib.formatFriendCode?.(lobbyState.identity.friendCode) ||
+      lobbyState.identity.friendCode;
+  }
+  box.innerHTML = '';
+  const visible = lobbyState.friends.filter(f => f.status !== 'blocked');
+  if (!visible.length) {
+    const d = document.createElement('div');
+    d.className = 'lobby-empty';
+    d.textContent = 'Noch keine Freunde. Teile deinen Freundescode oder trage den Code eines Freundes ein.';
+    box.appendChild(d);
+    return;
+  }
+  for (const f of visible) {
+    const row = document.createElement('div');
+    row.className = 'lobby-entry menu-card';
+    const label = document.createElement('span');
+    const online = lobbyState.presence.some(pr => pr.friendCode === f.code);
+    const lobbyOpen = lobbyState.lobbies.some(l =>
+      l.hostFriendCode === f.code || l.code === f.code);
+    const statusText = f.status === 'pending-in' ? ' · Anfrage erhalten!'
+      : f.status === 'pending-out' ? ' · Anfrage gesendet …'
+      : online ? ' · 🟢 online' : ' · ⚪ offline';
+    label.textContent = `⭐ ${f.name}${f.level ? ` · Level ${f.level}` : ''}${statusText}` +
+      (lobbyOpen ? ' · Lobby offen!' : '');
+    row.appendChild(label);
+    const mkBtn = (text, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'menu-item menu-bar'; b.textContent = text;
+      b.addEventListener('click', fn); wireHover(b); row.appendChild(b);
+      return b;
+    };
+    if (f.status === 'pending-in') {
+      mkBtn('✓ Annehmen', () => {
+        lobbyState.friends = lobbyLib.setFriendStatus?.(lobbyState.friends, f.code, 'friend') || lobbyState.friends;
+        saveFriendsNow();
+        ensureDirectory()?.respondFriendRequest?.(f.code, myIdentityCard(), true);
+        showToast(`⭐ ${f.name} ist jetzt dein Freund!`, 3000);
+        renderFriends();
+      });
+      mkBtn('✕ Ablehnen', () => {
+        lobbyState.friends = lobbyLib.removeFriend(lobbyState.friends, f.code);
+        saveFriendsNow();
+        ensureDirectory()?.respondFriendRequest?.(f.code, myIdentityCard(), false);
+        renderFriends();
+      });
+    }
+    if (f.status === 'friend' && onlineState.code && onlineState.isHost) {
+      mkBtn('🎮 Einladen', async () => {
+        const ok = await ensureDirectory()?.sendFriendInvite?.(
+          f.code, myIdentityCard(), onlineState.code);
+        showToast(ok ? `Einladung an ${f.name} gesendet!`
+          : `${f.name} ist gerade nicht online – teile den Code ${onlineState.code}.`, 3600);
+      });
+    }
+    mkBtn('🚫', () => {
+      lobbyState.friends = lobbyLib.blockFriend?.(lobbyState.friends, f.code, f.name) ||
+        lobbyLib.removeFriend(lobbyState.friends, f.code);
+      saveFriendsNow(); renderFriends();
+      showToast(`${f.name} blockiert – keine Anfragen/Einladungen mehr.`, 3200);
+    });
+    mkBtn('✕', () => {
+      lobbyState.friends = lobbyLib.removeFriend(lobbyState.friends, f.code);
+      saveFriendsNow(); renderFriends();
+    });
+    box.appendChild(row);
+  }
+}
+function lobbyFocusEls() {
+  return [$('lobbyFilterMap'), $('lobbyFilterStars'), $('lobbyFilterLives'),
+    $('lobbyFilterRounds'), $('lobbyFilterItems'), $('lobbyFriendsOnly'),
+    $('lobbyRefresh'),
+    ...$('lobbyList').querySelectorAll('.lobby-entry'),
+    ...$('lobbyFriends').querySelectorAll('button'),
+    $('friendName'), $('friendCode'), $('friendAdd')];
+}
+function refreshLobby() {
+  buildLobbyFilters();
+  ensureDirectory();
+  $('lobbyFriendsOnly').textContent =
+    `⭐ Nur Freunde: ${lobbyState.friendsOnly ? 'An' : 'Aus'}`;
+  $('lobbyStatus').textContent = lobbyState.directoryMode === 'offline'
+    ? 'Liste nicht erreichbar – per Code beitreten geht immer.'
+    : 'Öffentliche Lobbys (temporär registriert, verschwinden beim Schließen).';
+  renderLobbyList();
+  lobbyState.directory?.requestPresence?.()
+    .then(list => { if (Array.isArray(list)) { lobbyState.presence = list; renderFriends(); } })
+    .catch(() => { /* offline ok */ });
+  lobbyState.directory?.requestList?.()
+    .then(list => { if (Array.isArray(list)) { lobbyState.lobbies = list; renderLobbyList(); } })
+    .catch(() => { /* offline ok */ });
+}
+function joinLobbyByCode(code) {
+  showScreen('online');
+  $('onlineJoinCode').value = code;
+  $('onlineJoin').click();
+}
+function refreshVisibilityButton() {
+  $('lobbyVisibilityLabel').textContent =
+    `👁️ Sichtbarkeit: ${lobbyVisibilityLabel(lobbyState.visibility)}`;
+}
+
 // --- Buttons ---------------------------------------------------------------------
 $('versusLocal').addEventListener('click', () => {
   if (screen !== 'main' && screen !== 'title') return;
@@ -3101,6 +3417,92 @@ $('onlineJoin').addEventListener('click', () => {
   }
 });
 $('onlineBack').addEventListener('click', goBack);
+$('lobbyVisibility').addEventListener('click', () => {
+  const order = ['public', 'private', 'code', 'friends'];
+  lobbyState.visibility = order[(order.indexOf(lobbyState.visibility) + 1) % order.length];
+  refreshVisibilityButton(); playCue('menuMove');
+  if (onlineState.code && onlineState.isHost) {
+    if (lobbyState.visibility === 'private' || lobbyState.visibility === 'code') unpublishLobby();
+    else publishLobby();
+  }
+});
+$('lobbyOpen').addEventListener('click', () => { ensureAudio(); showScreen('lobby'); });
+$('lobbyBack').addEventListener('click', goBack);
+$('lobbyRefresh').addEventListener('click', () => refreshLobby());
+$('lobbyFriendsOnly').addEventListener('click', () => {
+  lobbyState.friendsOnly = !lobbyState.friendsOnly; refreshLobby();
+});
+for (const id of ['lobbyFilterMap', 'lobbyFilterStars', 'lobbyFilterLives',
+                  'lobbyFilterRounds', 'lobbyFilterItems']) {
+  $(id).addEventListener('change', renderLobbyList);
+}
+$('friendAdd').addEventListener('click', async () => {
+  const name = $('friendName').value.trim();
+  const code = lobbyLib.normalizeFriendCode?.($('friendCode').value.trim()) ||
+    normalizeRoomCode($('friendCode').value.trim());
+  if (!code) { showToast('Bitte einen gültigen Freundescode eingeben (8 Zeichen).', 3000); return; }
+  if (code === lobbyState.identity?.friendCode) {
+    showToast('Das ist dein eigener Freundescode. 😉', 2600); return;
+  }
+  lobbyState.friends = lobbyLib.addFriend(lobbyState.friends,
+    { name: name || 'Freund', code, status: 'pending-out' });
+  saveFriendsNow();
+  $('friendName').value = ''; $('friendCode').value = '';
+  renderFriends();
+  const delivered = await ensureDirectory()?.sendFriendRequest?.(code, myIdentityCard());
+  showToast(delivered
+    ? '⭐ Anfrage gesendet! Sobald sie angenommen wird, seid ihr Freunde.'
+    : 'Gespeichert. Dein Freund ist gerade nicht online – Anfrage geht raus, sobald ihr beide im Spiel seid, oder er trägt deinen Code ein.', 5200);
+});
+$('friendCodeShare').addEventListener('click', async () => {
+  const code = lobbyState.identity?.friendCode;
+  if (!code) return;
+  const shown = lobbyLib.formatFriendCode?.(code) || code;
+  const link = `${location.origin}${location.pathname}?friend=${code}`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'Sprite n Run',
+        text: `Füge mich als Freund hinzu! Mein Freundescode: ${shown}`, url: link });
+      return;
+    }
+    throw new Error('no share');
+  } catch {
+    try { await navigator.clipboard.writeText(link); showToast('🔗 Freundes-Link kopiert!', 2600); }
+    catch { showToast(`Dein Freundescode: ${shown}`, 5000); }
+  }
+});
+$('lobbyInvite').addEventListener('click', async () => {
+  if (!onlineState.code) return;
+  const link = lobbyLib.buildInviteLink(location.href, onlineState.code);
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Sprite n Run', text: `Spiel mit mir! Code ${onlineState.code}`, url: link }); return; }
+    throw new Error('no share');
+  } catch {
+    try { await navigator.clipboard.writeText(link); showToast('🔗 Einladungs-Link kopiert!', 2600); }
+    catch { showToast(`Einladung: ${link}`, 5000); }
+  }
+});
+// Einladungs-Link (?lobby=CODE): Code vorbefüllen, Online-Screen öffnen.
+try {
+  const friendParam = new URLSearchParams(location.search).get('friend');
+  const friendCodeParam = friendParam &&
+    lobbyLib.normalizeFriendCode?.(friendParam);
+  if (friendCodeParam) {
+    versus = 'online'; flow = true;
+    showScreen('lobby');
+    $('friendCode').value = friendCodeParam;
+    showToast('Freundescode eingetragen – tippe auf „Freundschaftsanfrage senden“.', 4200);
+  }
+  const invite = lobbyLib.parseInviteCode(location.search);
+  if (invite) {
+    versus = 'online'; flow = true;
+    showScreen('online');
+    $('onlineJoinCode').value = invite;
+    setOnlineStatus(`Einladung zu Raum ${invite} – tippe auf „Raum beitreten“.`);
+  }
+} catch { /* ignore */ }
+refreshVisibilityButton();
+
 $('modeBack').addEventListener('click', goBack);
 $('charBack').addEventListener('click', goBack);
 $('mapBack').addEventListener('click', goBack);
