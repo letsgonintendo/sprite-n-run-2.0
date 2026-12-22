@@ -934,7 +934,7 @@ function botGraph(match) {
 
 // Dijkstra from the player's feet to a goal point (goal.y = center).
 // Returns a list of waypoint nodes, or null when nothing sensible.
-function botPlanPath(match, p, goal, ban) {
+function botPlanPath(match, p, goal, ban, banPenalty = 900) {
   const graph = botGraph(match);
   const { nodes, adj } = graph;
   const c = center(p);
@@ -943,7 +943,7 @@ function botPlanPath(match, p, goal, ban) {
   const dist = new Array(nodes.length).fill(Infinity);
   const prev = new Array(nodes.length).fill(-1);
   const done = new Array(nodes.length).fill(false);
-  const banCost = node => (ban && ban[`${Math.round(node.x / 48)},${Math.round(node.y / 48)}`] > match.elapsed) ? 900 : 0;
+  const banCost = node => (ban && ban[`${Math.round(node.x / 48)},${Math.round(node.y / 48)}`] > match.elapsed) ? banPenalty : 0;
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
     const dx = wrappedDx(match, node.x, c.x);
@@ -986,18 +986,22 @@ function botControl(match, p, dt) {
   const level = botLevelFor(match, p);
   if (level <= 1) return botControlLegacy(match, p, dt);
   const skill = BOT_SKILL[level] || BOT_SKILL[4];
+  // V9.1 routing fixes are expert-only (levels 7-9): lower levels keep
+  // their V9 behaviour exactly, level 1 stays the legacy bot.
+  const expert = level >= 7;
   const st = p.botState || (p.botState = {
     path: null, wp: 0, goalKey: '', replan: 0, wpTime: 0, ban: {},
     hesitate: 0, wrongDir: 0, wrongTime: 0, forget: 0, mistakeCd: 0,
     stuckTime: 0, reverseTime: 0, throwCd: 0, itemCd: 0, pendingThrow: 0,
     watchX: null, watchY: 0, watchTime: 0,
-    goalAgeKey: '', goalAge: 0, goalBan: {}
+    goalAgeKey: '', goalAge: 0, goalBan: {},
+    wpAge: 0, deathBanCd: 0
   });
   p.botThink -= dt;
   p.botJumpCooldown -= dt;
   st.replan -= dt; st.hesitate -= dt; st.wrongTime -= dt; st.forget -= dt;
   st.mistakeCd -= dt; st.reverseTime -= dt; st.throwCd -= dt;
-  st.itemCd -= dt; st.pendingThrow -= dt;
+  st.itemCd -= dt; st.pendingThrow -= dt; st.deathBanCd -= dt;
   const input = p.botInput;
   input.jumpPressed = false; input.actionPressed = false; input.itemPressed = false;
   input.pushPressed = false; input.poundPressed = false;
@@ -1015,6 +1019,21 @@ function botControl(match, p, dt) {
   const odx = wrappedDx(match, oc.x, c.x);
   const ody = oc.y - c.y;
   const odist = Math.hypot(odx, ody);
+  // Expert watchdog: a death/respawn (invulnTimer is set to 2 only by
+  // loseLife) means the current route just killed the bot. Ban its
+  // entry/waypoint node so the replan prefers the other way around
+  // the loop; if it is the only route, the ban cost alone cannot
+  // disconnect it and the same path is simply retried.
+  if (expert && p.invulnTimer > 1.6 && st.deathBanCd <= 0 && st.path) {
+    st.deathBanCd = 3;
+    const entry = st.path.find((n, i) => i >= st.wp &&
+      (n.kind === 'climbBottom' || n.kind === 'ropeTop')) || st.path[st.wp];
+    if (entry) {
+      st.ban[`${Math.round(entry.x / 48)},${Math.round(entry.y / 48)}`] =
+        match.elapsed + 8;
+    }
+    st.path = null; st.goalKey = ''; st.wpAge = 0; st.wpBest = undefined;
+  }
   const noise = () => (rand(match) - 0.5) * 2 * skill.aimErr;
   const pressJump = hold => {
     input.jump = true; input.jumpPressed = true;
@@ -1067,7 +1086,7 @@ function botControl(match, p, dt) {
       input.up = false; input.down = false;
       return input;
     }
-    if (goal && p.y < p.climbing.topY + 36) {
+    if (goal && p.y < p.climbing.topY + 36 && !expert) {
       const gdx = wrappedDx(match, goal.x, c.x);
       if (Math.abs(gdx) > 150 && Math.abs(goal.y - c.y) < 170 && level >= 6) {
         setMove(Math.sign(gdx), false);
@@ -1077,6 +1096,17 @@ function botControl(match, p, dt) {
       }
     }
     input.up = true; input.down = false; input.jump = false;
+    if (expert) {
+      for (const e of match.enemies) {
+        if (e.type !== 'ghost' || e.state === 'dead' || e.frozenTimer > 0) continue;
+        const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+        const edy = (e.y + e.h / 2) - c.y;
+        if (Math.abs(edx) < 300 && Math.abs(edy) < 170 && edx !== 0) {
+          setMove(Math.sign(edx), false); // face it: it freezes
+          break;
+        }
+      }
+    }
     return input;
   }
   input.up = false; input.down = false;
@@ -1142,13 +1172,26 @@ function botControl(match, p, dt) {
       if (e.type !== 'ghost' || e.state === 'dead' || e.frozenTimer > 0) continue;
       const edx = wrappedDx(match, e.x + e.w / 2, c.x);
       const edy = (e.y + e.h / 2) - c.y;
-      if (Math.abs(edx) > 250 || Math.abs(edy) > 96) continue;
+      if (Math.abs(edx) > (expert ? 380 : 250) ||
+          Math.abs(edy) > (expert ? 120 : 96)) continue;
       if (!dodgeRoll()) break;
       const travel = Math.sign(p.vx) || p.facing || 1;
       if (Math.sign(edx) === travel) {
         setMove(travel, true);
-        if (p.grounded && Math.abs(edx) < 215 && p.botJumpCooldown <= 0) {
+        if (p.grounded && p.botJumpCooldown <= 0 &&
+            (Math.abs(edx) < (expert ? 330 : 215) ||
+             (expert && Math.abs(p.vx) < 60))) {
           pressJump(0.3);
+        } else if (expert && !p.grounded && Math.abs(edx) < 215 &&
+            p.vy > -320 && !p.inWater) {
+          // Flying into the ghost: pound, then cancel into a jump
+          // over it on the next think (air-combat section). While
+          // the pound is on cooldown, brake and land short instead.
+          if (p.poundCooldown <= 0) {
+            input.pound = true; input.poundPressed = true;
+          } else if (Math.abs(edx) < 160) {
+            setMove(-travel, true);
+          }
         }
         return input;
       }
@@ -1156,6 +1199,53 @@ function botControl(match, p, dt) {
         setMove(-Math.sign(edx), true); // outrun it
         if (p.grounded && Math.abs(edx) < 72 && p.botJumpCooldown <= 0) {
           pressJump(0.24);
+        }
+        return input;
+      }
+    }
+    // Swooping flyers ahead (expert): jump past / pound-cancel over
+    // them instead of running under the swoop.
+    if (expert) {
+      for (const e of match.enemies) {
+        if (e.type !== 'flyer' || e.state === 'dead' || e.frozenTimer > 0) continue;
+        const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+        const edy = (e.y + e.h / 2) - c.y;
+        const travel = Math.sign(p.vx) || p.facing || 1;
+        if (Math.sign(edx) !== travel || Math.abs(edx) > 300 ||
+            edy < -185 || edy > 60) continue;
+        if (p.grounded) continue;
+        if (!dodgeRoll()) break;
+        setMove(travel, true);
+        if (Math.abs(edx) < 190 && p.vy > -380 && !p.inWater) {
+          if (p.poundCooldown <= 0) {
+            input.pound = true; input.poundPressed = true;
+          } else if (Math.abs(edx) < 150) {
+            setMove(-travel, true); // brake, land short of the flyer
+          } else continue;
+          return input;
+        }
+        continue;
+      }
+    }
+    if (expert && !p.grounded && p.vy > -60 && !p.inWater) {
+      for (const e of match.enemies) {
+        if (e.type !== 'flyer' ||
+            e.state === 'dead' || e.frozenTimer > 0 ||
+            e.state === 'shell' || e.state === 'shellSlide') continue;
+        const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+        const travel = Math.sign(p.vx) || p.facing || 1;
+        if (Math.sign(edx) !== travel || Math.abs(edx) > 200) continue;
+        const drop = e.y - feetY;
+        if (drop < -30 || drop > 125) continue;
+        const tFall = p.vy > 60 ? drop / p.vy : 0.35;
+        const predDx = edx - p.vx * tFall;
+        if (p.vy > 120 && Math.abs(predDx) < 30) continue; // head stomp
+        if (!dodgeRoll()) break;
+        if (p.poundCooldown <= 0 && Math.abs(edx) < 185) {
+          setMove(travel, true);
+          input.pound = true; input.poundPressed = true;
+        } else {
+          setMove(-travel, true);
         }
         return input;
       }
@@ -1170,13 +1260,31 @@ function botControl(match, p, dt) {
       if (!dangerous || Math.abs(edx) > 105 + Math.abs(p.vx) * 0.2 ||
           Math.abs(edy) > 66) continue;
       if (!dodgeRoll()) break;
+      if (expert && !p.grounded && feetY > 180 &&
+          terrainHeightAt(match.course, c.x) === Infinity) continue;
+      const travel = Math.sign(p.vx) || p.facing || 1;
+      if (expert && p.grounded && Math.sign(edx) === travel &&
+          e.type !== 'plant' && e.state !== 'shellSlide' &&
+          p.botJumpCooldown <= 0) {
+        setMove(travel, true);
+        pressJump(0.28);
+        return input;
+      }
+      if (expert && !p.grounded && Math.sign(edx) === travel &&
+          Math.abs(edx) < 170 && p.vy > -380 && p.poundCooldown <= 0 &&
+          !p.inWater && e.type !== 'plant') {
+        setMove(travel, true);
+        input.pound = true; input.poundPressed = true;
+        return input;
+      }
       if (e.type === 'ghost' && level >= 6 && !p.grounded) {
         p.facing = Math.sign(edx) || p.facing; // face it: it freezes
         setMove(Math.sign(edx), true);
         return input;
       }
       setMove(edx > 0 ? -1 : 1, true);
-      if (p.grounded && Math.abs(edx) > 52 && p.botJumpCooldown <= 0) pressJump(0.26);
+      if (p.grounded && p.botJumpCooldown <= 0 &&
+          (Math.abs(edx) > 52 || (expert && Math.abs(p.vx) < 60))) pressJump(0.26);
       return input;
     }
   }
@@ -1209,7 +1317,7 @@ function botControl(match, p, dt) {
     const toStar = distTo(match.star.x, match.star.y);
     const via = distTo(x, y) +
       Math.hypot(wrappedDx(match, match.star.x, x), match.star.y - y);
-    return via < toStar + 190 ? bonus : 0;
+    return via < toStar + (expert ? 60 : 190) ? bonus : 0;
   };
   if (st.forget <= 0) {
     for (const loose of match.looseStars) {
@@ -1227,7 +1335,10 @@ function botControl(match, p, dt) {
       consider(match.star.x, match.star.y, value, 'star', 0.26);
     }
     for (const power of match.powerups) {
-      if (distTo(power.x, power.y) < 480 && !obstructedAbove(power.x, power.y)) {
+      const pd = distTo(power.x, power.y);
+      if (expert && match.star.active && pd > 180 &&
+          onWayBonus(power.x, power.y, 1) <= 0) continue;
+      if (pd < 480 && !obstructedAbove(power.x, power.y)) {
         consider(power.x, power.y, 360, 'powerup', 0.8);
       }
     }
@@ -1243,8 +1354,10 @@ function botControl(match, p, dt) {
           Math.abs(wrappedDx(match, s.x + s.w / 2, c.x)) < 90;
         if (d < 140 + skill.greed * 220 && (fromBelow || dropOnto)) {
           const bx = s.x + s.w / 2;
+          const bonus = onWayBonus(bx, s.y, 90);
+          if (expert && match.star.active && bonus <= 0) continue;
           consider(bx, s.y + s.h + 60,
-            190 + skill.greed * 120 + onWayBonus(bx, s.y, 90),
+            190 + skill.greed * 120 + bonus,
             'block', 1.35, { blockY: s.y });
         }
       }
@@ -1266,7 +1379,9 @@ function botControl(match, p, dt) {
     if (coin.taken) continue;
     const d = distTo(coin.x, coin.y);
     if (d < 150 + skill.greed * 300) {
-      consider(coin.x, coin.y, 210 + onWayBonus(coin.x, coin.y, 90), 'coin', 1.15);
+      const bonus = onWayBonus(coin.x, coin.y, 90);
+      if (expert && match.star.active && bonus <= 0) continue;
+      consider(coin.x, coin.y, 210 + bonus, 'coin', 1.15);
     }
   }
   if (!goal) goal = { x: match.course.width / 2, y: 500, kind: 'wander', score: 0 };
@@ -1336,14 +1451,21 @@ function botControl(match, p, dt) {
     // bot flip-flop between routes. Replan on goal change, exhausted
     // path, waypoint timeout/ban, or when knocked far off the path.
     const curWp = st.path && st.path[st.wp];
-    const offPath = curWp &&
+    const staleUpper = expert && curWp && p.grounded &&
+      (curWp.kind === 'platform' || curWp.kind === 'block') &&
+      curWp.y < feetY - 210;
+    if (staleUpper) {
+      st.ban[`${Math.round(curWp.x / 48)},${Math.round(curWp.y / 48)}`] =
+        match.elapsed + 8;
+    }
+    const offPath = staleUpper || (curWp &&
       Math.hypot(wrappedDx(match, curWp.x, c.x), curWp.y - feetY) >
-        (curWp.kind === 'climbBottom' || curWp.kind === 'ropeTop' ? 1700 : 900);
+        (curWp.kind === 'climbBottom' || curWp.kind === 'ropeTop' ? 1700 : 900));
     if (key !== st.goalKey || !st.path || st.wp >= st.path.length || offPath) {
       st.goalKey = key;
-      st.path = botPlanPath(match, p, goal, st.ban);
+      st.path = botPlanPath(match, p, goal, st.ban, expert ? 2500 : 900);
       st.wp = 0;
-      st.wpTime = 0;
+      st.wpTime = 0; st.wpAge = 0;
       st.replan = skill.routing >= 3 ? 0.7 : 1.5;
     }
     if (st.path && st.wp < st.path.length) {
@@ -1352,9 +1474,45 @@ function botControl(match, p, dt) {
       // the entry instead of hopping every platform on the way.
       const entryIdx = st.path.findIndex((n, i) => i >= st.wp &&
         (n.kind === 'climbBottom' || n.kind === 'ropeTop'));
-      if (entryIdx > st.wp && feetY > 180 &&
+      if (!expert && entryIdx > st.wp && feetY > 180 &&
           st.path.slice(st.wp, entryIdx).every(n => n.y >= feetY - 175)) {
         st.wp = entryIdx;
+      }
+      // Expert safe compression: skip intermediate nodes only when
+      // the straight run to the entry is sampled clear - continuous
+      // non-hazard terrain near feet level and no solid/platform
+      // side blocking the run. Unsafe stretches (pits, lava, walls)
+      // keep following every node, which is what fixed the stalls;
+      // clear stretches stay fast, which is what outruns ghosts.
+      if (expert && entryIdx > st.wp && feetY > 180 &&
+          st.path.slice(st.wp, entryIdx).every(n => n.y >= feetY - 175)) {
+        const entry = st.path[entryIdx];
+        const dxEntry = wrappedDx(match, entry.x, c.x);
+        let clear = Math.abs(dxEntry) < 1900;
+        if (clear) {
+          const dirE = Math.sign(dxEntry) || 1;
+          for (let d = 48; d < Math.abs(dxEntry) && clear; d += 48) {
+            const sx = c.x + dirE * d;
+            const ty = terrainHeightAt(match.course, sx);
+            if (ty === Infinity || hazardAt(match.course, sx) ||
+                ty < feetY - 70 || ty > feetY + 170) clear = false;
+          }
+          if (clear) {
+            clear = !match.solids.some(sol => {
+              const sdx = wrappedDx(match, sol.x + sol.w / 2, c.x);
+              return Math.sign(sdx) === dirE &&
+                Math.abs(sdx) < Math.abs(dxEntry) &&
+                sol.y < feetY - 10 && sol.y + sol.h > feetY - 76;
+            }) && !match.course.platforms.some(plat => {
+              const pdx = wrappedDx(match, plat.x + plat.w / 2, c.x);
+              return Math.sign(pdx) === dirE &&
+                Math.abs(pdx) < Math.abs(dxEntry) - plat.w / 2 &&
+                plat.y < feetY - 10 && plat.y + plat.h > feetY - 76 &&
+                plat.y > 180;
+            });
+          }
+        }
+        if (clear) st.wp = entryIdx;
       }
       waypoint = st.path[st.wp];
       // Entry waypoints are done once the bot is climbing or already
@@ -1370,8 +1528,16 @@ function botControl(match, p, dt) {
         moveTarget = { x: goal.x, y: goal.y };
       } else {
       const wdx = wrappedDx(match, waypoint.x, c.x);
-      const reached = Math.abs(wdx) < 36 && Math.abs(waypoint.y - feetY) < 54 &&
-        waypoint.kind !== 'climbBottom' && waypoint.kind !== 'ropeTop';
+      const nextWp = st.path[st.wp + 1];
+      const passed = expert && nextWp &&
+        waypoint.kind !== 'climbBottom' && waypoint.kind !== 'ropeTop' &&
+        Math.abs(wdx) < 115 &&
+        (Math.abs(waypoint.y - feetY) < 95 || waypoint.y > feetY - 40) &&
+        Math.sign(wdx) !== 0 &&
+        Math.sign(wrappedDx(match, nextWp.x, c.x)) === -Math.sign(wdx);
+      const reached = (Math.abs(wdx) < (expert ? 64 : 36) &&
+        Math.abs(waypoint.y - feetY) < (expert ? 72 : 54) &&
+        waypoint.kind !== 'climbBottom' && waypoint.kind !== 'ropeTop') || passed;
       // Progress-based timeout: travelling far to an entry is not
       // being stuck. Only a close waypoint without progress, or a
       // long stretch without getting closer, counts as stuck.
@@ -1380,15 +1546,21 @@ function botControl(match, p, dt) {
         st.wpBest = wpDist; st.wpTime = 0;
       } else st.wpTime += thinkDt;
       const wpTimeout = skill.routing >= 3 ? 2.4 : 3.6;
+      st.wpAge += thinkDt;
       if (reached) {
-        st.wp += 1; st.wpTime = 0; st.wpBest = undefined;
+        st.wp += 1; st.wpTime = 0; st.wpAge = 0; st.wpBest = undefined;
         waypoint = st.path[st.wp] || null;
-      } else if (st.wpTime > wpTimeout && (wpDist < 430 || st.wpTime > 7)) {
+      } else if ((st.wpTime > wpTimeout && (wpDist < 430 || st.wpTime > 7)) ||
+          (expert && st.wpAge > 7)) {
+        // Expert age cap: oscillating in a local trap keeps making
+        // small "progress" toward a far entry and reset wpTime, so a
+        // waypoint that is not reached in 7s is banned and replanned.
         if (skill.routing >= 3) {
           st.ban[`${Math.round(waypoint.x / 48)},${Math.round(waypoint.y / 48)}`] =
-            match.elapsed + 5;
+            match.elapsed + (expert ? 8 : 5);
         }
-        st.path = null; st.replan = 0; st.wpTime = 0; st.wpBest = undefined;
+        st.path = null; st.replan = 0; st.wpTime = 0; st.wpAge = 0;
+        st.wpBest = undefined;
         waypoint = null;
       }
       if (waypoint) moveTarget = { x: waypoint.x, y: waypoint.y - 30 };
@@ -1446,6 +1618,14 @@ function botControl(match, p, dt) {
     const pref = Math.sign(gdx) || p.facing || 1;
     dir = safe(pref) ? pref : (safe(-pref) ? -pref : pref);
   }
+  if (expert && p.grounded && waypoint && waypoint.y > feetY + 130 &&
+      Math.abs(wrappedDx(match, waypoint.x, c.x)) < 90) {
+    const safe = side => terrainHeightAt(match.course, c.x + side * 135) !== Infinity;
+    const nextWp = st.path && st.path[st.wp + 1];
+    const pref = Math.sign(nextWp ? wrappedDx(match, nextWp.x, c.x) : gdx) ||
+      p.facing || 1;
+    dir = safe(pref) ? pref : (safe(-pref) ? -pref : pref);
+  }
   const farGoal = Math.abs(gdx) > 240 || Math.abs(tdx) > 240;
   // Precision on platform chains: no full run speed for a close,
   // elevated waypoint (overshoot / ice slide off the edge).
@@ -1463,7 +1643,10 @@ function botControl(match, p, dt) {
       ? waypoint : null);
   if (climbEntry) {
     const cdx = wrappedDx(match, climbEntry.x, c.x);
-    setMove(cdx < -14 ? -1 : cdx > 14 ? 1 : 0, false);
+    // Expert: only the final approach is walked; a distant entry is
+    // run to (the override used to cap the whole route at walk speed).
+    setMove(cdx < -14 ? -1 : cdx > 14 ? 1 : 0,
+      expert && Math.abs(cdx) > 170);
     if (Math.abs(cdx) <= 32) {
       input.up = true;
       if (p.grounded && climbEntry.y !== undefined &&
@@ -1477,7 +1660,10 @@ function botControl(match, p, dt) {
       Math.abs(s.y - waypoint.y) < 30);
     const rope = (match.ropes || []).find(r =>
       Math.abs(wrappedDx(match, r.x, waypoint.x)) < 30);
-    if (rope) {
+    const ropeDx = wrappedDx(match, waypoint.x, c.x);
+    if (expert && Math.abs(ropeDx) > 190) {
+      setMove(ropeDx < 0 ? -1 : 1, true);
+    } else if (rope) {
       const rdx = wrappedDx(match, rope.x, c.x);
       input.up = true;
       if (Math.abs(feetY - waypoint.y) < 26) {
@@ -1487,8 +1673,19 @@ function botControl(match, p, dt) {
       } else if (feetY > waypoint.y + 40) {
         // Below the block: grabbing from directly underneath is
         // impossible (the head bonks the block), so jump up beside
-        // the block and grab the rope in mid-air.
-        const side = rdx > 0 ? -1 : 1;
+        // the block and grab the rope in mid-air. Expert picks the
+        // side without a ceiling over the jump (a block row beside
+        // the rope block otherwise bonks every attempt).
+        let side = rdx > 0 ? -1 : 1;
+        if (expert) {
+          const clear = sd => {
+            const sx = rope.x + sd * 42;
+            return !match.solids.some(sol =>
+              Math.abs(wrappedDx(match, sx, sol.x + sol.w / 2)) < sol.w / 2 + 16 &&
+              sol.y + sol.h < feetY - 8 && sol.y > feetY - 280);
+          };
+          if (!clear(side) && clear(-side)) side = -side;
+        }
         const sideX = rope.x + side * 42;
         const sdx = wrappedDx(match, sideX, c.x);
         if (p.grounded) {
@@ -1506,6 +1703,54 @@ function botControl(match, p, dt) {
         setMove(rdx < -14 ? -1 : rdx > 14 ? 1 : 0, false);
       }
       if (feetY < waypoint.y - 190) { st.wp += 1; st.wpTime = 0; }
+    } else if (block && !block.used && expert) {
+      const bdx = wrappedDx(match, block.x + block.w / 2, c.x);
+      if (feetY <= block.y + block.h + 34 && Math.abs(bdx) > 70) {
+        // Beside the block at its level (e.g. on a contiguous block
+        // row): walk across to the block top first. Stepping away
+        // toward a platform only loops back here.
+        setMove(bdx < 0 ? -1 : 1, false);
+        input.jump = false;
+        suppressJump = true;
+      } else if (feetY <= block.y + block.h + 34) {
+        // On the block: step off the side without a contiguous
+        // solid at block level (that drop lands under the block),
+        // otherwise toward the higher support beside it.
+        const supportY = side => {
+          const sx = block.x + block.w / 2 + side * 78;
+          let best = terrainHeightAt(match.course, sx);
+          for (const plat of match.course.platforms) {
+            if (Math.abs(wrappedDx(match, sx, plat.x + plat.w / 2)) < plat.w / 2 &&
+                plat.y > block.y && plat.y < best) best = plat.y;
+          }
+          return best;
+        };
+        const contiguous = side => match.solids.some(sol => sol !== block &&
+          Math.abs(wrappedDx(match, sol.x + sol.w / 2,
+            block.x + block.w / 2 + side * 48)) < 30 &&
+          Math.abs(sol.y - block.y) < 30);
+        let side = supportY(-1) <= supportY(1) ? -1 : 1;
+        if (contiguous(side) && !contiguous(-side)) side = -side;
+        setMove(side, false);
+        input.jump = false;
+        suppressJump = true;
+      } else if ((feetY < block.y + block.h + 78 ||
+          p.y < block.y + block.h + 44) && Math.abs(bdx) > 26) {
+        setMove(bdx < 0 ? -1 : 1, false);
+        input.sneak = true;
+        suppressJump = true;
+      } else if (Math.abs(bdx) > 24) {
+        setMove(bdx < 0 ? -1 : 1, Math.abs(bdx) > 230);
+        if (Math.abs(bdx) < 190) suppressJump = true;
+      } else {
+        // Aligned under the block: brake, then a vertical jump-hit.
+        setMove(p.vx > 95 ? -1 : p.vx < -95 ? 1 : 0, false);
+        suppressJump = true;
+        if (p.grounded && Math.abs(p.vx) <= 135 &&
+            feetY > block.y + block.h + 54 && p.botJumpCooldown <= 0) {
+          pressJump(0.3);
+        }
+      }
     } else if (block && !block.used) {
       const bdx = wrappedDx(match, block.x + block.w / 2, c.x);
       if (feetY <= block.y + block.h + 34) {
@@ -1538,33 +1783,53 @@ function botControl(match, p, dt) {
 
   // --- Jump triggers ----------------------------------------------------
   const grounded = p.grounded;
+  // Expert: falling beside a platform/pipe side on the lower tier
+  // with safe ground below, a wall jump only throws the bot back
+  // where it came from (platform-edge loop). Drop past the side and
+  // continue on the ground instead. Over a pit/lava, or on the upper
+  // tier where the wall jump is the way up, it still fires.
+  const dropInstead = expert && !grounded && p.vy > 40 && feetY > 180 &&
+    terrainHeightAt(match.course, c.x) !== Infinity &&
+    !hazardAt(match.course, c.x) &&
+    !(waypoint && waypoint.y < feetY - 190 &&
+      Math.abs(wrappedDx(match, waypoint.x, c.x)) < 220);
   if (p.inWater && p.botJumpCooldown <= 0) {
     pressJump(0.14);
   } else if (!grounded && p.wallTimer > 0 && p.wallDir !== 0 && level >= 4 &&
-      (goalAbove || waypoint || terrainHeightAt(match.course, c.x) === Infinity) &&
+      !dropInstead &&
+      (goalAbove || waypoint || (expert && feetY < 180) ||
+       terrainHeightAt(match.course, c.x) === Infinity) &&
       p.botJumpCooldown <= 0) {
     // Wall jump: out of pits, up walls toward the goal.
     setMove(-p.wallDir, true);
     pressJump(0.24);
   } else if (grounded && p.botJumpCooldown <= 0 && !suppressJump &&
       (dir !== 0 || goal.kind === 'block' ||
-       (gdy < -84 && Math.abs(gdx) < 185))) {
+       (gdy < -84 && Math.abs(gdx) < 185) ||
+       (expert && waypoint && waypoint.y < feetY - 46 &&
+        Math.abs(wrappedDx(match, waypoint.x, c.x)) < 110))) {
     const look = 52 + Math.abs(p.vx) * 0.13 + noise() * 0.6;
     const groundAhead = terrainHeightAt(match.course, c.x + dir * look);
-    const pitAhead = groundAhead === Infinity && goal.y > c.y - 170;
+    const pitAhead = groundAhead === Infinity &&
+      (goal.y > c.y - 170 || (expert && feetY > 180));
     const wallAhead = match.solids.some(s =>
       Math.abs(wrappedDx(match, s.x + s.w / 2, c.x) - dir * (s.w / 2 + 36)) < 28 &&
       feetY > s.y + 18 && p.y < s.y + s.h - 6);
     const platWall = match.course.platforms.some(plat =>
       Math.abs(wrappedDx(match, plat.x + plat.w / 2, c.x) - dir * (plat.w / 2 + 36)) < 40 &&
-      feetY > plat.y + 20 && p.y < plat.y + plat.h);
+      ((feetY > plat.y + 20 && p.y < plat.y + plat.h) ||
+       // Expert: a platform side the jump arc would hit (bottom within
+       // jump rise above the head, top above the feet) also counts,
+       // while the bot is still approaching it from the side.
+       (expert && plat.y < feetY - 24 && plat.y + plat.h > p.y - 175 &&
+        wrappedDx(match, c.x, plat.x + plat.w / 2) * dir < -plat.w / 2 + 12)));
     const enemyLook = 105 + Math.abs(p.vx) * 0.24 + skill.combat * 36;
     const enemyAhead = match.enemies.some(e =>
       e.state !== 'dead' && e.frozenTimer <= 0 &&
       (e.type !== 'plant' || e.exposed > 0.35) &&
       wrappedDx(match, e.x + e.w / 2, c.x) * dir > 30 &&
       wrappedDx(match, e.x + e.w / 2, c.x) * dir < enemyLook &&
-      Math.abs((e.y + e.h / 2) - c.y) < 72);
+      Math.abs((e.y + e.h / 2) - c.y) < (expert ? 102 : 72));
     // Sequence waypoints (rope block / vine entry) handle their own
     // jumping; a generic jump here would stop the bot dropping under
     // the rope block to hit it from below.
@@ -1583,7 +1848,8 @@ function botControl(match, p, dt) {
         wrappedDx(match, e.x + e.w / 2, c.x) * dir > 0 &&
         wrappedDx(match, e.x + e.w / 2, c.x) * dir < 400 &&
         Math.abs((e.y + e.h / 2) - c.y) < 90);
-    const chainJump = level >= 8 && p.chainTimer > 0 && Math.abs(p.vx) > 320 &&
+    const chainJump = level >= 8 && !(expert && feetY < 180) &&
+      p.chainTimer > 0 && Math.abs(p.vx) > 320 &&
       Math.abs(gdx) > 620 && !pitAhead && clearAhead && !wallAhead;
     // On an elevated platform/block with no support ahead at feet
     // level: jump the gap instead of running off the edge.
@@ -1598,9 +1864,16 @@ function botControl(match, p, dt) {
           Math.abs(wrappedDx(match, aheadX, sol.x + sol.w / 2)) < sol.w / 2);
       // Only chain-jump on the upper tier / toward a platform
       // waypoint; on a lower platform heading for a far entry the
-      // bot should drop to the ground and run instead.
+      // bot should drop to the ground and run instead. Expert also
+      // jumps when the entry waypoint is at/above feet level or the
+      // ground ahead is a pit: running off the edge there means
+      // falling beside the next platform (wall-jump loop) or into
+      // the pit, while a jump clears the gap / lands on it.
       edgeJump = !support && (feetY < 180 ||
-        (waypoint && ['platform', 'block', 'climbTop'].includes(waypoint.kind)));
+        (waypoint && ['platform', 'block', 'climbTop'].includes(waypoint.kind)) ||
+        (expert && dir !== 0 &&
+          ((waypoint && waypoint.y <= feetY + 70) ||
+           terrainHeightAt(match.course, aheadX) === Infinity)));
     }
     const stompJump = goal.kind === 'opponent' && Math.abs(odx) > 52 &&
       Math.abs(odx) < 150 && Math.abs(ody) < 80 && opponent.grounded &&
@@ -1618,7 +1891,7 @@ function botControl(match, p, dt) {
       const underPlat = overheadPlat &&
         Math.abs(wrappedDx(match, c.x, overheadPlat.x + overheadPlat.w / 2)) <
           overheadPlat.w / 2;
-      const hold = pitAhead && overheadPlat && underPlat ? 0.1
+      const hold = pitAhead && overheadPlat && underPlat && !expert ? 0.1
         : pitAhead && overheadPlat ? 0.3
         : enemyAhead && !pitAhead ? 0.17 + skill.combat * 0.1
         : 0.24 + rand(match) * 0.1;
@@ -1651,7 +1924,12 @@ function botControl(match, p, dt) {
     const limit = 2.7 - skill.combat * 1.3;
     if (st.watchTime > limit && p.grounded) {
       st.watchTime = 0; st.watchX = c.x; st.watchY = c.y;
-      st.reverseTime = 0.45; st.path = null; st.replan = 0;
+      st.reverseTime = 0.45;
+      if (expert && waypoint) {
+        st.ban[`${Math.round(waypoint.x / 48)},${Math.round(waypoint.y / 48)}`] =
+          match.elapsed + 8;
+      }
+      st.path = null; st.replan = 0; st.wpAge = 0; st.wpBest = undefined;
       if (p.botJumpCooldown <= 0) pressJump(0.28);
     }
   }
@@ -1664,6 +1942,23 @@ function botControl(match, p, dt) {
   }
 
   // --- Ability throws (led by skill, aim noise by level) ----------------
+  if (expert && p.actionCooldown <= 0 && st.throwCd <= 0 &&
+      (p.ability === 'frost' || (p.ability === 'shuriken' && p.ammo > 0))) {
+    const travel = Math.sign(p.vx) || p.facing || 1;
+    for (const e of match.enemies) {
+      if (!['ghost', 'flyer', 'spiky'].includes(e.type) ||
+          e.state === 'dead' || e.frozenTimer > 0) continue;
+      if (p.ability === 'shuriken' && e.type === 'ghost') continue;
+      const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+      const edy = (e.y + e.h / 2) - c.y;
+      if (Math.sign(edx) !== travel || Math.abs(edx) < 130 ||
+          Math.abs(edx) > 430 || edy < -150 || edy > 95) continue;
+      setMove(travel, false);
+      input.action = true; input.actionPressed = true;
+      st.throwCd = 0.55;
+      break;
+    }
+  }
   if (p.actionCooldown <= 0 && st.throwCd <= 0 && opponent.invulnTimer <= 0) {
     const lead = 0.3 + skill.itemSkill * 0.7;
     const throwAt = () => {
