@@ -2239,6 +2239,7 @@ function startOnlineMatch(msg) {
   versus = 'online';
   matchCharacters = [...characters];
   match = createMatch(matchOptions('online', {
+    localPlayerIndex: onlineState.localIndex,
     characters: [...characters],
     seed: Number.isFinite(msg.seed) ? msg.seed >>> 0 : 1,
     course: selection.course
@@ -2304,7 +2305,10 @@ function stepOnline() {
   // Produce + send our input for f+delay.
   const future = f + onlineState.delay;
   if (!onlineState.localInputs.has(future)) {
-    const wire = inputToWire(readLocalInput());
+    const localIn = readLocalInput();
+    renderer.setLook?.(onlineState.localIndex,
+      localIn.lookLeft, localIn.lookRight, localIn.lookUp, localIn.lookDown);
+    const wire = inputToWire(localIn);
     onlineState.localInputs.set(future, wire);
     onlineSend({ type: 'in', f: future, w: wire });
   }
@@ -2420,6 +2424,7 @@ function startMatch(mode) {
   showScreen(null);
   controls.setLocalMode(mode === 'local');
   renderer.setZoom?.(selection.zoom);
+  if (match.options) match.options.localPlayerIndex = 0;
   controls.releaseAllInputs?.('start');
   controls.resetEdges?.();
   $('pauseButton').textContent = '⏸ Pause';
@@ -2582,10 +2587,10 @@ function readPads() {
     controls.pollGamepads?.();
     const connected = controls.getConnectedGamepads?.();
     if (Array.isArray(connected)) {
-      const bySlot = [null, null];
+      const bySlot = [null, null, null, null];
       for (const info of connected) {
         const pad = raw.find(p => p && p.index === info.index);
-        if (pad && (info.slot === 0 || info.slot === 1)) bySlot[info.slot] = pad;
+        if (pad && info.slot >= 0 && info.slot < 4) bySlot[info.slot] = pad;
       }
       return bySlot;
     }
@@ -2602,7 +2607,7 @@ function seedGamepad() {
   padPrevButtons = readPads().map(pad => pad
     ? new Set(pad.buttons.map((b, i) => b.pressed ? i : -1).filter(i => i >= 0))
     : new Set());
-  while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+  while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
   padDir = null;
 }
 function pollMenuGamepad(now) {
@@ -2618,11 +2623,16 @@ function pollMenuGamepad(now) {
         pad.axes.some(a => Math.abs(a) > 0.35)) {
       controls.noteGamepadActivity?.(slot);
     }
+    // Bestätigen/Zurück pro Controller-Typ: Switch A(1)/B(0),
+    // Xbox A(0)/B(1), PS Kreuz(0)/Kreis(1).
+    const typeInfo = controls.getControllerTypeInfo?.(slot);
+    const confirmBtn = typeInfo?.confirmButton ?? 1;
+    const backBtn = typeInfo?.backButton ?? 0;
     pad.buttons.forEach((btn, i) => {
       if (active(i) && !padPrevButtons[slot].has(i)) {
-        if (i === 1) confirm = true;                  // A
+        if (i === confirmBtn) confirm = true;
         if (i === 9) startBtn = true;                 // Plus / Start
-        if (i === 0 || i === 8) back = true;          // B / Minus
+        if (i === backBtn || i === 8) back = true;
       }
       if (btn.pressed) padPrevButtons[slot].add(i);
       else padPrevButtons[slot].delete(i);
@@ -2924,7 +2934,7 @@ function pollEditorGamepad(now) {
     editorFocus.waitNeutral = true;
     editorFocus.prevCapture = capture;
     padPrevButtons = heldNow;
-    while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+    while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
     padDir = null;
     return;
   }
@@ -2938,7 +2948,7 @@ function pollEditorGamepad(now) {
   if (editorFocus.waitNeutral) {
     if (anyPressed) {
       padPrevButtons = heldNow;
-      while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+      while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
       padDir = null;
       return;
     }
@@ -2949,14 +2959,14 @@ function pollEditorGamepad(now) {
   if (editorFocus.pendingActivate && !confirmHeld) {
     editorFocus.pendingActivate = null;
     padPrevButtons = heldNow;
-    while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+    while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
     activateEditorFocused('pad');
     return;
   }
   if (edge(0) || edge(8)) { // B / Minus = zurück
     editorFocus.pendingActivate = null;
     padPrevButtons = heldNow;
-    while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+    while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
     playCue('menuBack');
     editorBack();
     return;
@@ -2989,7 +2999,7 @@ function pollEditorGamepad(now) {
   }
   padDir = dirKey;
   padPrevButtons = heldNow;
-  while (padPrevButtons.length < 2) padPrevButtons.push(new Set());
+  while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
 }
 
 
@@ -3889,6 +3899,7 @@ function frameLoop(now) {
         const inputs = [blankInput(), blankInput(), blankInput(), blankInput()];
         readKeyboard(inputs);
         controls.readInputs(inputs);
+        renderer.setLookInputs?.(inputs);
         if (voice.getState().pushToTalk) {
           const held = !!inputs[0].pushToTalk;
           if (held !== voicePttHeld) { voicePttHeld = held; voice.setTalking(held); }
