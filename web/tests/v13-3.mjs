@@ -9,7 +9,7 @@ const online = readFileSync(new URL('../src/online.js', import.meta.url), 'utf8'
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 
-check('Version V17 + Cache v17', index.includes('V18') && sw.includes('sprite-n-run-v18-1'));
+check('Version V17 + Cache v17', index.includes('V19') && sw.includes('sprite-n-run-v19'));
 check('kein zweites Remote-Audio-Element (Doppelstimme)', !main.includes("audio.id = 'voiceRemoteAudio'"));
 check('voiceReady Handshake vorhanden', main.includes("case 'voiceReady'") && main.includes("onlineSend({ type: 'voiceReady' })"));
 check('iOS interrupted wird resumed (main/music/voice)',

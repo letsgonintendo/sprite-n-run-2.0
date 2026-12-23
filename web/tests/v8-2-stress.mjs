@@ -667,7 +667,7 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
     local.style.getPropertyValue('--fly-opacity') === '1');
   check('Kategorien weiter weg: kleiner, links, mehr Fade',
     online.dataset.distance === '1' && profileBtn.dataset.distance === '2' &&
-    settings.dataset.distance === '3' &&
+    settings.dataset.distance === '4' &&
     Number(settings.style.getPropertyValue('--fly-opacity')) <
       Number(online.style.getPropertyValue('--fly-opacity')) &&
     Number(settings.style.getPropertyValue('--fly-scale')) < 0.74);
@@ -679,8 +679,10 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
   env.key('ArrowDown');
   check('Tastatur runter: Player Card fokussiert', focusedEl(env) === profileBtn);
   env.key('ArrowDown');
+  check('Tastatur runter: Foto-Modus fokussiert', focusedEl(env) === env.byId.photoButton);
+  env.key('ArrowDown');
   check('Tastatur runter: Einstellungen fokussiert', focusedEl(env) === settings);
-  env.key('ArrowUp'); env.key('ArrowUp'); env.key('ArrowUp');
+  env.key('ArrowUp'); env.key('ArrowUp'); env.key('ArrowUp'); env.key('ArrowUp');
   check('Tastatur hoch zurück zu Versus Lokal', focusedEl(env) === local);
 
   // Settings-Musik: Lounge statt Square-Lead nach Taktwechsel.

@@ -44,6 +44,7 @@ import { center, terrainHeightAt, wrappedDx, rouletteItemAt } from './game.js';
 // defensively if/when game.js exports them (V11 4P), without a hard
 // dependency on them existing yet.
 import * as gameModule from './game.js';
+import { createModel3DRenderer } from './model3d.js';
 
 // V16: Alle 16 Charaktere im von Leon bestaetigten Stil (Mori-Referenz:
 // 144x176 echte Pixel, 48 Farben, minimalistische Pixel-Art,
@@ -4335,6 +4336,18 @@ export const __v9Visual = {
 
 export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   const ctx = canvas.getContext('2d');
+  // V19: echtes 3D (WebGL) fuer Charaktere, keine Sprites. Overlay-
+  // Canvas ueber der 2D-Welt, Gameplay bleibt 2D-Ebene. Fallback:
+  // ohne WebGL bleibt der alte Sprite-Pfad aktiv.
+  let glCanvas = (typeof document !== 'undefined' && document.getElementById)
+    ? document.getElementById('game3d') : null;
+  if (!glCanvas && typeof document !== 'undefined' && canvas.parentNode) {
+    glCanvas = document.createElement('canvas'); glCanvas.id = 'game3d';
+    canvas.parentNode.insertBefore(glCanvas, canvas.nextSibling);
+  }
+  const renderer3d = glCanvas ? createModel3DRenderer(glCanvas) : null;
+  const use3D = !!renderer3d && options.model3d !== false;
+  let items3d = [], collect3d = true;
   // V8: dynamic viewport — canvas fills the phone screen, wider aspect
   // shows more world instead of letterbox bars. VW/VH are the internal
   // resolution (height normalised to 720 in landscape).
@@ -6871,6 +6884,47 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const x = p.x + offset;
     const cx = x + p.w / 2;
     const form = p.form || (p.fire ? 'fire' : 'small');
+    if (use3D && collect3d && c === ctx) {
+      // V19: 3D-Modell statt Sprite, kein Schatten, kein Background.
+      const base3 = sprites[p.character] ? p.character : 'astronaut';
+      const poseP3 = { ...p, winPose: (match.state === 'roundEnd' && match.roundWinner === p) ||
+        (match.state === 'matchEnd' && match.matchWinner === p) };
+      const pose3 = stepPose(poseStates[p.index || 0] || poseStates[0], poseP3, t);
+      const combat3 = combatStateFor(poseP3, t, poseP3.winPose);
+      let anim = pose3.pose, phase = 0;
+      if ((p.dodgeTimer || 0) > 0) { anim = 'dodge'; phase = 1 - p.dodgeTimer / 0.18; }
+      else if (combat3) {
+        phase = combat3.phase || 0;
+        const cp = combat3.pose;
+        anim = cp === 'special' ? 'heavy' : cp === 'up' ? 'heavyUp' : cp === 'down' ? 'heavyDown'
+          : cp.startsWith('punch') ? 'quick' : cp === 'hurt' ? 'hit' : cp === 'parry' ? 'shield' : cp;
+      } else if (anim === 'walk') anim = 'run';
+      else if (anim === 'apex' || anim === 'spin') anim = 'jump';
+      else if (anim === 'sneak') anim = 'crouch';
+      else if (anim === 'poundHover') anim = 'pound';
+      else if (!['idle','run','jump','fall','crouch','climb','swim','pound','win'].includes(anim)) anim = 'idle';
+      const m = c.getTransform ? c.getTransform() : {a:1,b:0,c:0,d:1,e:0,f:0};
+      const feetY = p.y + p.h;
+      const sx = m.a * cx + m.c * feetY + m.e, sy = m.b * cx + m.d * feetY + m.f;
+      const sc = Math.hypot(m.a, m.b) || 1;
+      const formSize3 = (configModule.FORM_SIZE || {})[form];
+      const hh = (formSize3 ? formSize3.h : p.h) * 1.52 * sc;
+      let alpha3 = isPlayerAlive(p) ? 1 : 0.45;
+      if (p.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) alpha3 = 0.45;
+      if (p.smokeTimer > 0) alpha3 = Math.min(alpha3, 0.42);
+      items3d.push({ id: base3, x: sx, y: sy, h: hh, flip: (p.facing || 1) < 0,
+        rot: Math.atan2(m.b, m.a), t, alpha: alpha3,
+        tint: (p.hitFlashTimer || 0) > 0 ? [1, .35, .3] : [1,1,1],
+        state: { anim, phase, speed: Math.abs(p.vx || 0),
+          form: base3 === 'eduard' ? Math.max(p.eduardForm || 0, p.eduardStage || 0) : 0,
+          lean: clampR((p.vx || 0) * 0.00035 * (p.facing || 1), -.16, .16) } });
+      addLight(cx, p.y + p.h / 2, 255, 0.92);
+      if ((p.shieldTimer || 0) > 0 || (p.blockHeld || 0) > 0.18) {
+        c.save(); c.strokeStyle = 'rgba(150,220,255,.9)'; c.lineWidth = 3;
+        c.beginPath(); c.ellipse(cx, p.y + p.h / 2, 46, 58, 0, 0, TAU); c.stroke(); c.restore();
+      }
+      return;
+    }
     const ty = terrainHeightAt(match.course, center(p).x);
     if (ty !== Infinity && ty - (p.y + p.h) < 360) {
       const scale = clampR(1 - (ty - (p.y + p.h)) / 430, 0.32, 1);
@@ -8482,9 +8536,13 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       return qualityFactor;
     },
     quality() { return qualityFactor; },
+    use3D() { return use3D; },
     draw(match) {
       if (!match || !match.course || !match.players || !match.players.length) return;
+      items3d = []; collect3d = true;
       drawScene(ctx, match);
+      if (use3D) renderer3d.draw(items3d, VW, VH);
+      collect3d = false;
       // V8: blurred backdrop ONLY while designing the control layout.
       if (backdropEnabled && backdropCanvas && (backdropTick++ % 3 === 0)) {
         const b = backdropCanvas.getContext('2d');

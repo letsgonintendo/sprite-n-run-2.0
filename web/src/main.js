@@ -36,6 +36,7 @@ import * as lobbyLib from './lobby.js';
 import * as voiceLib from './voice.js';
 import { currentPlatform, renderSize, createAdaptiveScaler } from './platform.js';
 import * as matchflow from './matchflow.js';
+import { createModel3DRenderer } from './model3d.js';
 
 // V14: Plattform (Desktop/Android/iOS) steuert Defaults, Render-Skalierung
 // und Hinweise, statt alles aufs iPhone zu konfigurieren.
@@ -1515,7 +1516,7 @@ const screenEls = {
   title: $('screenTitle'), main: $('screenMain'), mode: $('screenMode'),
   online: $('screenOnline'), lobby: $('screenLobby'), character: $('screenCharacter'), map: $('screenMap'),
   items: $('screenItems'), profile: $('screenProfile'),
-  settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause'),
+  settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause'), photo: $('screenPhoto'),
   result: $('screenResult')
 };
 let tapShieldTimer = 0;
@@ -1618,7 +1619,8 @@ function showScreen(name, focusIndex = 0) {
 }
 function focusablesFor(name) {
   switch (name) {
-    case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('settingsButton')];
+    case 'main': return [$('versusLocal'), $('versusOnline'), $('profileButton'), $('photoButton'), $('settingsButton')];
+    case 'photo': return [$('photoPrev'), $('photoNext'), $('photoPose'), $('photoBg'), $('photoZoom'), $('photoRoll'), $('photoFov'), $('photoReset'), $('photoShot'), $('photoBack')];
     case 'mode': return [$('flowCpu'), $('flowLocal'), $('flowFace'), $('flow3p'), $('flow4p'), $('modeBack')];
     case 'online': return [$('lobbyVisibility'), $('onlineHost'), $('lobbyInvite'), $('lobbyOpen'), $('onlineJoinCode'), $('onlineJoin'), $('onlineRelay'), $('onlineCancel'), $('onlineRetry'), $('onlineDiagnose'), $('onlineBack')];
     case 'lobby': return [...lobbyFocusEls(), $('lobbyLeaveQueue'), $('lobbyBack')];
@@ -1689,7 +1691,8 @@ function goBack() {
       else showScreen('settings');
       break;
     case 'profile': showScreen('main', 2); break;
-    case 'settings': showScreen('main', 3); break;
+    case 'photo': showScreen('main', 3); break;
+    case 'settings': showScreen('main', 4); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
     case 'result':
@@ -4817,6 +4820,80 @@ function maybeStartVoiceCall() {
   }
 }
 
+
+// --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
+const photoState = { idx: 1, yaw: .49, pitch: .14, roll: 0, dist: 3.4, fov: 30,
+  panX: 0, panY: 0, pose: 'idle', bg: 'studio', raf: 0, renderer: null };
+const PHOTO_BGS = { studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
+function drawPhotoFrame(now) {
+  if (screen !== 'photo') { photoState.raf = 0; return; }
+  const cv = $('photo3d');
+  if (!photoState.renderer) photoState.renderer = createModel3DRenderer(cv);
+  const c = CHARACTERS[photoState.idx % CHARACTERS.length];
+  $('photoName').textContent = c.name + ' · 3D';
+  const t = now / 1000;
+  const phase = ['quick','heavy','heavyUp','dodge'].includes(photoState.pose) ? (t % 1.15) / 1.15 : 0;
+  if (photoState.renderer) {
+    photoState.renderer.drawPhoto(c.id, { anim: photoState.pose, phase, form: c.id === 'eduard' ? 2 : 0 }, t,
+      { yaw: photoState.yaw, pitch: photoState.pitch, roll: photoState.roll,
+        dist: photoState.dist, fov: photoState.fov, panX: photoState.panX, panY: photoState.panY,
+        bg: PHOTO_BGS[photoState.bg] });
+  } else {
+    const g = cv.getContext('2d'); g.fillStyle = '#0d1220'; g.fillRect(0,0,cv.width,cv.height);
+    g.fillStyle = '#fff'; g.font = '800 28px system-ui'; g.textAlign = 'center';
+    g.fillText('WebGL nicht verfügbar – 3D-Foto-Modus braucht WebGL.', cv.width/2, cv.height/2);
+  }
+  photoState.raf = requestAnimationFrame(drawPhotoFrame);
+}
+function openPhoto() {
+  showScreen('photo');
+  if (!photoState.raf) photoState.raf = requestAnimationFrame(drawPhotoFrame);
+}
+function wirePhoto() {
+  const cv = $('photo3d'); if (!cv || cv._wired) return; cv._wired = true;
+  let drag = null; const pointers = new Map();
+  cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    drag = { x: e.clientX, y: e.clientY, shift: e.shiftKey }; cv.setPointerCapture?.(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
+      if (cv._pinch) photoState.dist = Math.max(1.8, Math.min(6, photoState.dist * cv._pinch / d));
+      cv._pinch = d; $('photoZoom').value = Math.round(photoState.dist * 10); return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+    if (drag.shift) { photoState.panX += dx * .004; photoState.panY -= dy * .004; }
+    else { photoState.yaw += dx * .012; photoState.pitch = Math.max(-1.1, Math.min(1.1, photoState.pitch + dy * .01)); }
+  });
+  const end = e => { pointers.delete(e.pointerId); if (!pointers.size) { drag = null; cv._pinch = 0; } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { e.preventDefault();
+    photoState.dist = Math.max(1.8, Math.min(6, photoState.dist + Math.sign(e.deltaY) * .22));
+    $('photoZoom').value = Math.round(photoState.dist * 10); }, { passive: false });
+  $('photoPrev').addEventListener('click', () => { photoState.idx = (photoState.idx + CHARACTERS.length - 1) % CHARACTERS.length; });
+  $('photoNext').addEventListener('click', () => { photoState.idx = (photoState.idx + 1) % CHARACTERS.length; });
+  $('photoPose').addEventListener('change', e => { photoState.pose = e.target.value; });
+  $('photoBg').addEventListener('change', e => { photoState.bg = e.target.value; });
+  $('photoZoom').addEventListener('input', e => { photoState.dist = Number(e.target.value) / 10; });
+  $('photoRoll').addEventListener('input', e => { photoState.roll = Number(e.target.value) * Math.PI / 180; });
+  $('photoFov').addEventListener('input', e => { photoState.fov = Number(e.target.value); });
+  $('photoReset').addEventListener('click', () => { Object.assign(photoState,
+    { yaw:.49, pitch:.14, roll:0, dist:3.4, fov:30, panX:0, panY:0 });
+    $('photoZoom').value = 34; $('photoRoll').value = 0; $('photoFov').value = 30; });
+  $('photoShot').addEventListener('click', () => {
+    const c = CHARACTERS[photoState.idx % CHARACTERS.length];
+    const a = document.createElement('a');
+    a.download = 'sprite-n-run-3d-' + c.id + '.png';
+    a.href = cv.toDataURL('image/png'); a.click();
+    showToast('📸 Foto gespeichert: ' + c.name, 2400);
+  });
+  $('photoBack').addEventListener('click', goBack);
+}
+wirePhoto();
+
 // --- Buttons ---------------------------------------------------------------------
 $('versusLocal').addEventListener('click', () => {
   if (screen !== 'main' && screen !== 'title') return;
@@ -4831,6 +4908,9 @@ $('profileButton').addEventListener('click', () => {
 });
 $('profileBack').addEventListener('click', goBack);
 $('profileNameSave').addEventListener('click', saveProfileName);
+$('photoButton').addEventListener('click', () => {
+  if (screen === 'main' || screen === 'title') { ensureAudio(); openPhoto(); }
+});
 $('settingsButton').addEventListener('click', () => {
   if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('settings'); }
 });
