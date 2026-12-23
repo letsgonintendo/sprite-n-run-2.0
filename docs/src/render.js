@@ -1623,6 +1623,7 @@ export const BG_LOOP_V40={style:'loop-locked-3d-deco-v40',stripW:STRIP_W,layers:
 // V42: Hintergrund ebenfalls 3-dimensional, Layering + Pixel-Art bleiben.
 // Extrusion (Front/Top/Seite) wird in die Parallax-Strips gebacken:
 // null Frame-Kosten, Loop-Lock/Nahtlosigkeit unveraendert.
+export const BG_3D_V43={style:'dense-pixel-city-3d-assets-v43',detail:'windows-lights-reflections',assets3d:true};
 export const BG_3D_V42={style:'layered-pixel-3d-background-v42',baked:true,pixelArt:true,layering:true,depth:{far:[16,-11],mid:[24,-16],near:[34,-22],fore:[44,-28]},spacing:{far:384,mid:256,near:192,fore:384},layers:BG_LOOP_V40.layers};
 export function loopCycles(mapW,factor,period=STRIP_W){return Math.max(0,Math.round((mapW||STRIP_W)*factor/period));}
 export function loopOffset(camX,mapW,factor,period=STRIP_W){
@@ -3160,6 +3161,30 @@ function paintDepthLayer3D(g, theme, deco, layer) {
       g.moveTo(x+38*sc,baseY-h);g.lineTo(x+44*sc,baseY);g.lineTo(x+31*sc,baseY);g.closePath();g.fill();
       box(x+2*sc,baseY,74*sc,14*sc,side,shade(side,0.7),topC);
     }
+    // V43 Detailgrad (Referenz-Prinzip, eigenes Design): dichte
+    // Fenster/Lichter, Neon-Schilder, Antennen, nasse Reflexionen.
+    const winCols=[K.win,acc,acc2,'#ffd166','#ffffff'];
+    for(let wy=0;wy<6;wy++)for(let wx=0;wx<4;wx++){
+      if(hash01(hi*31+wx*7+wy,7401+layer)<0.42)continue;
+      g.fillStyle=rgba(winCols[(hi+wx+wy)%winCols.length],0.55+hash01(hi+wx,7402)*0.45);
+      g.fillRect(pxSnap(x+(10+wx*19)*sc),pxSnap(baseY-(118-wy*17)*sc),pxSnap(7*sc),pxSnap(9*sc));
+    }
+    if(hi%2===0){ // vertikales Leuchtschild + Antenne mit Beacon
+      g.fillStyle=rgba(acc,0.92);g.fillRect(pxSnap(x+82*sc),pxSnap(baseY-112*sc),pxSnap(8*sc),pxSnap(44*sc));
+      g.fillStyle='rgba(255,255,255,.9)';
+      for(let k=0;k<4;k++)g.fillRect(pxSnap(x+84*sc),pxSnap(baseY-(106-k*11)*sc),pxSnap(4*sc),pxSnap(6*sc));
+      g.strokeStyle='rgba(16,18,36,.85)';g.lineWidth=2.4;g.beginPath();
+      g.moveTo(x+40*sc,baseY-132*sc);g.lineTo(x+40*sc,baseY-158*sc);g.stroke();
+      g.fillStyle=acc;g.fillRect(pxSnap(x+37*sc),pxSnap(baseY-163*sc),6,6);
+    }
+    // Reflexionen: gestrichelte Pixel-Saeulen unter den Lichtern
+    for(let rx=0;rx<5;rx++){
+      const col=winCols[(hi+rx)%winCols.length];
+      for(let seg=0;seg<4;seg++){
+        g.fillStyle=rgba(col,0.34-seg*0.07);
+        g.fillRect(pxSnap(x+(12+rx*17)*sc+((seg%2)?3:-3)),pxSnap(baseY+10+seg*11),pxSnap((13-seg*2.4)*sc),4);
+      }
+    }
     pxSpeckle(g,x,baseY-150*sc,96*sc,140*sc,
       ['rgba(255,255,255,.14)','rgba(0,0,0,.13)',rgba(acc2,0.10)],7300+hi*13+layer*101,26,5);
   }
@@ -3681,7 +3706,7 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = ['v42-3d-bg', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
+  const key = ['v43-dense-3d-bg', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
@@ -4415,7 +4440,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, paintDepthLayer3D, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, paintDepthLayer3D, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -4523,6 +4548,22 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     } else {
       c.drawImage(img, x, y, w, h);
     }
+    c.restore();
+  }
+  // V43: Pixel-Art-Asset als 3D-Objekt (gestufte Extrusion nach
+  // hinten-rechts-oben, dunkle Rueckseiten-Kopien + Front), nicht platt.
+  function drawPixel3D(c, img, x, y, w, h, depth = 9) {
+    if (!img) return;
+    const steps = qualityFactor > 0.55 ? 3 : 2;
+    const back = tinted(img, '#10162e', 0.74);
+    c.save(); c.imageSmoothingEnabled = false;
+    for (let k = steps; k >= 1; k--) {
+      const f = k / steps;
+      c.globalAlpha = 0.55 + (1 - f) * 0.3;
+      c.drawImage(back, x + depth * f, y - depth * 0.68 * f, w, h);
+    }
+    c.globalAlpha = 1;
+    c.drawImage(img, x, y, w, h);
     c.restore();
   }
   function drawGlow(c, x, y, r, color, alpha) {
@@ -6154,7 +6195,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillRect(x + 3, y + h, w - 6, 26);
       // V18 3D-Block: Deckflaeche + Seitenflaeche extrudiert
       {
-        const dx = SMASH_CAM.depthX * 0.45, dy = SMASH_CAM.depthY * 0.45;
+        const dx = SMASH_CAM.depthX * 0.85, dy = SMASH_CAM.depthY * 0.85; // V43 Block-Tiefe
         c.fillStyle = saturate(shade(theme.top, 0.8), 0.18);
         c.beginPath();
         c.moveTo(x, y); c.lineTo(x + w, y);
@@ -6302,7 +6343,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         const scale = frozen ? 1 + Math.sin(s.freezeT * 22) * 0.09 : 1 + pulse * 0.05;
         const iw = 34 * scale, ih = 30 * scale;
         const bob = Math.sin(t * 4 + (s.phase || 0) * TAU) * 1.6;
-        drawImage(c, icon, x + (TILE - iw) / 2, y + (TILE - ih) / 2 + bob, iw, ih);
+        drawPixel3D(c, icon, x + (TILE - iw) / 2, y + (TILE - ih) / 2 + bob, iw, ih, 5);
         // Gloss sweep: diagonal shine travelling across the display.
         c.save();
         c.beginPath(); c.rect(x + 2, y + 2, TILE - 4, TILE - 4); c.clip();
@@ -6463,7 +6504,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       drawCollectionSprite(c, charId, x, y + bob * 0.4, size * 1.22, t + phase);
     } else {
       const frame = sprites.flame[Math.floor(t * 9 + phase) % sprites.flame.length];
-      drawImage(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.08);
+      drawPixel3D(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.08, size * 0.16);
     }
     for (let i = 0; i < 3; i++) {
       const a = t * 2.6 + phase + i * (TAU / 3);
@@ -6571,7 +6612,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.scale((dir < 0 ? -1 : 1) * (2 - squashY) * (state === 'dead' ? 0.6 + deathFrac * 0.4 : 1),
       squashY * (state === 'dead' ? 0.45 + deathFrac * 0.55 : 1));
     c.imageSmoothingEnabled = false; // V15 crisp cluster enemy
-    c.drawImage(img, -w / 2, -h, w, h);
+    drawPixel3D(c, img, -w / 2, -h, w, h, Math.min(11, w * 0.16));
     c.restore();
     // Pixel dust puffs / wisps (animation accent, quality-gated).
     if (qualityFactor > 0.55 && state !== 'dead') {
@@ -6782,7 +6823,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const w = 10 + spin * 23;
       const bob = Math.sin(t * 3 + coin.x * 0.04) * 2.6;
       drawGlow(c, cx, coin.y + bob, 26, '#ffd83d', 0.3 + spin * 0.18);
-      drawImage(c, sprites.items.coin, cx - w / 2, coin.y - 17 + bob, w, 34);
+      drawPixel3D(c, sprites.items.coin, cx - w / 2, coin.y - 17 + bob, w, 34, 6);
       c.fillStyle = 'rgba(255,255,255,.85)';
       c.fillRect(pxSnap(cx - w * 0.26), pxSnap(coin.y - 11 + bob), 4.4, 6.4);
       if (spin > 0.9) sparkle(c, cx + 8, coin.y - 11 + bob, 5, '#ffffff', (spin - 0.9) * 9);
@@ -6848,7 +6889,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.rotate(spin);
       c.scale(scale, scale);
       c.imageSmoothingEnabled = true;
-      c.drawImage(icon, -23, -23, 46, 46);
+      drawPixel3D(c, icon, -23, -23, 46, 46, 8);
       c.restore();
       if (Math.sin(t * 6.4 + (power.pulse || 0) * 9) > 0.72) {
         sparkle(c, ix + 20, iy - 18, 4.6, '#ffffff', 0.95);
@@ -7501,7 +7542,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       if (fade > 0 && ts.rigPrev !== undefined && ts.rigPrev !== fi)
         drawRigFrame(ts.rigPrev, fade * 0.85);
       drawRigFrame(fi, 1);
-    } else c.drawImage(img, -w / 2, -h, w, h);
+    } else drawPixel3D(c, img, -w / 2, -h, w, h, Math.min(11, w * 0.16));
     if (base === 'mori' && !img._v16) {
       // V12.5: monitor screen flickers gently in the emotion colour
       // (sprite coords: monitor x 1..9/30, y 15..22/36), caster spokes
