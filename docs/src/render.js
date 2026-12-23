@@ -1644,6 +1644,7 @@ export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,s
  christmas:['sled','skate','drink','eat','dance','chess','run','ball']}};
 export const ASSETS_V46={style:'detailed-isometric-voxel-assets-v46',baked:true,house:['windows','frames','curtains','door','knob','steps','roof-tiles','chimney','smoke','balcony','flower-boxes','bricks','sign'],car:['body','cabin','windows','wheels','hubcaps','headlights','taillights','grille','bumpers','mirrors','door-lines','handles','exhaust'],person:['head','hair','face','torso','clothing','arms','legs','shoes','activity-props'],activities:['walk','run','dance','eat','drink','chess','read','ball','garden','wave']};
 export const ATMOSPHERE_V47={style:'dense-isometric-voxel-atmosphere-v47',dense:true,spacing:{far:192,mid:128,near:128},animations:{christmas:['string-lights','snow-sparkle','chimney-smoke','lantern-glow','choir-notes','ice-sparkle'],cybercity:['neon-flicker','hologram','drone','rain-reflections','traffic-lights','window-blink'],all:['twinkle-lights','smoke','birds','glow','life']},fill:['house','car','person','tree','bush','lamp','path','props']};
+export const BG_HEIGHT_V48={style:'raised-kulisse-thin-ground-v48',raise:96,groundSurface:624,layerBaseY:[560,592,620,VIEW_H+6],depthBaseY:[560,592,620,VIEW_H+6],isoBaseY:[556,588,612],dynamicBaseY:{depth:618,kulisse:614,atmosphere:602,life:632,deco:616},horizon:.84,floorDepth:.16};
 export const ISO_V45={style:'isometric-voxel-assets-v47',spacing:{far:192,mid:128,near:128},baked:true,assets:{
  flowers:['tree','house','bush','car','person','path'],crystals:['crystal','house','rock','car','person','path'],snow:['pine','house','rock','car','person','path'],
  torches:['tower','house','rock','car','person','path'],pipes:['tree','house','bush','car','person','path'],ghost:['deadtree','house','rock','car','person','path'],
@@ -3117,7 +3118,7 @@ function paintTownRow(g, theme, deco, layer, baseY, pale) {
 // STRIP_W, Hash modulo => nahtlos + Loop-Lock-kompatibel, kein Flackern.
 function paintDepthLayer3D(g, theme, deco, layer) {
   const names=['far','mid','near','fore'], name=names[layer]||'mid';
-  const baseY=[656,688,716,VIEW_H+6][layer], pale=[0.42,0.2,0,0][layer];
+  const baseY=BG_HEIGHT_V48.depthBaseY[layer], pale=[0.42,0.2,0,0][layer];
   const dep=BG_3D_V42.depth[name], dx=dep[0], dy=dep[1];
   const spacing=BG_3D_V42.spacing[name], K=kulisseOf(deco);
   const front=saturate(mix(theme.hill,theme.skyBottom,pale),0.3,0.2);
@@ -3223,7 +3224,7 @@ function paintDepthLayer3D(g, theme, deco, layer) {
 // Hash modulo + Loop-Lock => nahtlos, kein Flackern, nicht platt.
 function paintIsoVoxelLayer(g,theme,deco,layer){
   const names=['far','mid','near'],name=names[layer]||'mid';
-  const baseY=[668,700,728][layer],pale=[0.42,0.2,0][layer];
+  const baseY=BG_HEIGHT_V48.isoBaseY[layer],pale=[0.42,0.2,0][layer];
   const spacing=ISO_V45.spacing[name],sc=[0.72,0.95,1.18][layer],K=kulisseOf(deco);
   const mixP=c=>saturate(mix(c,theme.skyBottom,pale*0.55),0.28,0.18);
   const leaf=mixP(theme.top||theme.hill),leafHi=mixP(theme.topLight||theme.top||theme.hill);
@@ -3370,11 +3371,11 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     const fx=x+spacing*0.5,fby=by-26*sc;
     const fillKind=kinds[mod(hi+layer+2,kinds.length)];
     (painters[fillKind]||bush)(fx,fby,hi*23+layer*13+5);
-    if(i%2===0) car(x+spacing*0.30,by+22*sc,hi*13+layer*7);
-    else person(x+spacing*0.32,by+24*sc,hi*17+layer*5);
-    person(x-spacing*0.32,by+24*sc,hi*19+layer*3+1);
-    bush(x-spacing*0.46,by+18*sc,hi*11+3);
-    lamp(x+spacing*0.46,by+16*sc,hi*29+layer);
+    if(i%2===0) car(x+spacing*0.30,by+6*sc,hi*13+layer*7);
+    else person(x+spacing*0.32,by+8*sc,hi*17+layer*5);
+    person(x-spacing*0.32,by+8*sc,hi*19+layer*3+1);
+    bush(x-spacing*0.46,by+4*sc,hi*11+3);
+    lamp(x+spacing*0.46,by+2*sc,hi*29+layer);
     // Lichterkette / Neon-Girlande zwischen den Assets (gebaken)
     for(let q=0;q<6;q++){const gx=x-spacing*0.42+q*spacing*0.17,gy=by-(118+Math.sin(q*1.1+hi)*10)*sc;
       rect(gx,gy,6*sc,6*sc,[acc,acc2,'#ffd83d','#ff4757','#51ffb0','#45d2ff'][mod(q+hi,6)]);}
@@ -3386,7 +3387,7 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
 function paintLayer(g, theme, deco, layer) {
   // layer: 0 far, 1 mid, 2 near, 3 foreground. Atmospheric perspective:
   // far = pale & blue-shifted, near = saturated & darker.
-  const baseY = [656, 688, 716, VIEW_H + 6][layer];
+  const baseY = BG_HEIGHT_V48.layerBaseY[layer];
   // V15: less pale wash, saturated layer colours (far still lighter
   // for atmospheric perspective, but colours stay intense).
   const pale = [0.42, 0.2, 0, 0][layer];
@@ -3438,11 +3439,11 @@ function paintLayer(g, theme, deco, layer) {
   }
   if (deco === 'beach' && layer === 0) {
     // Sea band with static sparkle lines.
-    const sea = g.createLinearGradient(0, 520, 0, 680);
+    const sea = g.createLinearGradient(0, 448, 0, 620);
     sea.addColorStop(0, mix('#2ea8d8', theme.skyBottom, 0.35));
     sea.addColorStop(1, mix('#1a74c9', theme.skyBottom, 0.15));
     g.fillStyle = sea;
-    g.fillRect(0, 528, STRIP_W, 190);
+    g.fillRect(0, 456, STRIP_W, 178);
     g.fillStyle = 'rgba(255,255,255,.5)';
     for (let i = 0; i < 46; i++) {
       const x = hash01(i, 71) * STRIP_W, y = 544 + hash01(i, 72) * 120;
@@ -3576,11 +3577,11 @@ function paintLayer(g, theme, deco, layer) {
 
   // V14/V15: Stadt/Baumhaus-Kulisse hinter den Motiven (beach far = Meer).
   if (!(deco === 'beach' && layer === 0)) {
-    paintTownRow(g, theme, deco, layer, baseY + 20, pale);
+    paintTownRow(g, theme, deco, layer, baseY + 4, pale); // V48 Kulisse ueber Boden
   }
   // V15 See/Steg/Spiegelung (mid+near): shoreline in front of the
   // town bases, motifs rise behind/above it. Beach far has its sea.
-  if (layer >= 1) pxLake(g, theme, deco, layer, baseY + 20, pale);
+  if (layer >= 1) pxLake(g, theme, deco, layer, baseY + 4, pale);
   for (let i = 0; i < STRIP_W / spacing; i++) {
     const x = i * spacing + 40 + hash01(i + seed, 81) * (spacing - 80);
     const sc = s * (0.8 + hash01(i + seed, 82) * 0.45);
@@ -3790,7 +3791,7 @@ function paintForeground(g, theme, deco, col) {
   // Bottom mounds: dark rocks / leaf piles / snow drifts at intervals.
   for (let i = 0; i < 5; i++) {
     const mx = i * 320 + 90 + hash01(i, 4111) * 110;
-    const mr = 78 + hash01(i, 4112) * 46, mh = 26 + hash01(i, 4113) * 20;
+    const mr = 62 + hash01(i, 4112) * 36, mh = 15 + hash01(i, 4113) * 12; // V48
     const moundCol = deco === 'snow' || deco === 'christmas' ? 'rgba(235,246,255,.94)'
       : deco === 'desert' || deco === 'beach' ? saturate(shade(theme.ground, 0.82), 0.3)
       : darkCol;
@@ -3899,7 +3900,7 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = ['v47-dense-iso-voxel-atmosphere', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
+  const key = ['v48-raised-kulisse-thin-ground', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
@@ -4633,7 +4634,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -4850,7 +4851,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const end = start + Math.ceil(viewW / spacing) + 3;
     for (let i = start; i < end; i++) {
       const hi = mod(i, 6); const x = camX + i * spacing - off + hash01(hi, 201) * 70;
-      const baseY = 700 + hash01(hi, 202) * 16 + camY * 0.62;
+      const baseY = BG_HEIGHT_V48.dynamicBaseY.deco + hash01(hi, 202) * 10 + camY * 0.62;
       const sway = Math.sin(t * 1.7 + i * 1.31) * 3.4;
       if (deco === 'flowers' || deco === 'jungle') {
         softShadow(c, x, baseY + 4, 30, 0.18);
@@ -5367,7 +5368,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const hi = mod(i, Math.round(STRIP_W / spacing));
       const kind = kinds[mod(hi * 2 + Math.floor(hash01(hi, 1301) * kinds.length), kinds.length)];
       const x = camX + i * spacing - off + 90 + hash01(hi, 1302) * 120;
-      const baseY = 702 + hash01(hi, 1303) * 10 + camY * factor;
+      const baseY = BG_HEIGHT_V48.dynamicBaseY.kulisse + hash01(hi, 1303) * 8 + camY * factor;
       const seed = hi * 13 + deco.length;
       switch (kind) {
         case 'crepe': case 'market': case 'ramen': case 'tea':
@@ -5741,7 +5742,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const start=Math.floor(off/spacing)-1,end=start+Math.ceil(viewW/spacing)+3;
     const period=Math.round(STRIP_W/spacing);
     for(let i=start;i<end;i++){
-      const hi=mod(i,period),x=camX+i*spacing-off+64,y=690+camY*factor;
+      const hi=mod(i,period),x=camX+i*spacing-off+64,y=BG_HEIGHT_V48.dynamicBaseY.atmosphere+camY*factor;
       // Lichterkette mit Twinkle (Winter + alle)
       for(let q=0;q<7;q++){const gx=x-54+q*18,gy=y-150+Math.sin(q*1.05+hi)*9;
         const tw=.45+.55*Math.abs(Math.sin(t*2.6+q*1.3+hi));
@@ -5784,7 +5785,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const hi=mod(i,period);
       const kind=kinds[mod(hi*3+Math.floor(hash01(hi,4401)*kinds.length),kinds.length)];
       const x=camX+i*spacing-off+70+hash01(hi,4402)*110;
-      const y=724+hash01(hi,4403)*8+camY*factor;
+      const y=BG_HEIGHT_V48.dynamicBaseY.life+hash01(hi,4403)*6+camY*factor;
       drawLifeScene(c,kind,x,y,t,hi*17+theme.deco.length,K);
     }
   }
@@ -6026,7 +6027,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     for (let i = start; i < end; i++) {
       const hi = mod(i, 4);
       const x = camX + i * spacing - off + 70 + hash01(hi, 7101) * 150;
-      const baseY = 706 + camY * factor;
+      const baseY = BG_HEIGHT_V48.dynamicBaseY.depth + camY * factor;
       const kind = mod(hi + deco.length, 4);
       const front = shade(theme.hill, 0.92), side = shade(theme.hillDark, 0.78),
         top = saturate(theme.top, 0.25, 0.25), acc = theme.accent, acc2 = accent2Of(theme);
@@ -6141,12 +6142,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // Fluchtlinien + Tiefen-Streifen geben Raum, ohne Lesbarkeit
     // oder Hitboxen zu veraendern.
     {
-      const horizon = camY + viewHWorld * 0.66;
+      const horizon = camY + viewHWorld * BG_HEIGHT_V48.horizon; // V48 schmaler Boden, Kulissen frei
       const floorGrad = c.createLinearGradient(0, horizon, 0, camY + viewHWorld);
       floorGrad.addColorStop(0, rgba(theme.ground, 0.10));
       floorGrad.addColorStop(1, rgba(theme.ground, 0.34));
       c.fillStyle = floorGrad;
-      c.fillRect(camX - 4, horizon, viewW + 8, viewHWorld * 0.34 + 4);
+      c.fillRect(camX - 4, horizon, viewW + 8, viewHWorld * BG_HEIGHT_V48.floorDepth + 4);
       c.strokeStyle = 'rgba(255,255,255,.10)'; c.lineWidth = 2;
       c.beginPath();
       const vanishX = camX + viewW * 0.62;
@@ -6158,7 +6159,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.strokeStyle = 'rgba(0,0,0,.14)';
       c.beginPath();
       for (let i = 1; i <= 4; i++) {
-        const yy = horizon + Math.pow(i / 4, 1.7) * viewHWorld * 0.34;
+        const yy = horizon + Math.pow(i / 4, 1.7) * viewHWorld * BG_HEIGHT_V48.floorDepth;
         c.moveTo(camX - 4, yy); c.lineTo(camX + viewW + 4, yy);
       }
       c.stroke();
@@ -6318,7 +6319,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       // hinten-oben extrudiert (man schaut auf die Stage wie bei
       // Smash, Hintergrund bleibt sichtbar/lesbar).
       {
-        const dx = SMASH_CAM.depthX, dy = SMASH_CAM.depthY;
+        const dx = SMASH_CAM.depthX * 0.55, dy = SMASH_CAM.depthY * 0.55; // V48 schmalere Boden-Tiefe
         const topGrad = c.createLinearGradient(0, Math.min(seg.y1, seg.y2) + dy, 0, Math.max(seg.y1, seg.y2));
         topGrad.addColorStop(0, saturate(shade(theme.top, 0.82), 0.2));
         topGrad.addColorStop(1, saturate(theme.top, 0.3, 0.18));
