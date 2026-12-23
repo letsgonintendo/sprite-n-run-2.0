@@ -3446,6 +3446,7 @@ function startMatch(mode) {
   saveSelection();
   matchCharacters = effectiveCharacters(mode);
   match = createMatch(matchOptions(mode));
+  renderer.prewarm3d?.(match.players.map(p => p.character)); // V41 Pose-Cache vorwaermen
   trackMatchStart(mode);
   paused = false;
   flow = false;
@@ -4843,7 +4844,7 @@ const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset
 function drawPhotoFrame(now) {
   if (screen !== 'photo') { photoState.raf = 0; return; }
   const cv = $('photo3d');
-  if (!photoState.renderer) photoState.renderer = createModel3DRenderer(cv);
+  if (!photoState.renderer) photoState.renderer = createModel3DRenderer(cv,{photo:true}); // V41 Foto: preserve+MSAA nur hier
   const c = CHARACTERS[photoState.idx % CHARACTERS.length];
   $('photoName').textContent = c.name + ' · 3D';
   const t = now / 1000;

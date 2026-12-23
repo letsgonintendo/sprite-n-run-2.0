@@ -1,3 +1,8 @@
+// V41: Lag-Fix. Polygonzahl je Charakter 8,5k-13,8k Dreiecke (GPU ok),
+// Bremse war CPU: Geometrie wurde bei 24fps je Figur neu gebaut
+// (50-230ms) + komplett neu zur GPU hochgeladen. Jetzt: numerische
+// Voxel-Keys, periodischer Pose-Cache (Lauf/Idle-Zyklen wiederverwendet),
+// persistente VBOs, kein preserveDrawingBuffer im Spiel.
 // V39: Raeumliche Tiefe nachgeruestet. Voxel-Grafik bleibt schmal, aber
 // Koerper ist jetzt echt tief: Brust/Ruecken, versetzte Arme/Beine,
 // Haar-/Mantel-Schichten auf getrennten Z-Ebenen, Smash-3/4-Kamera,
@@ -176,7 +181,7 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='true-voxel-slim-depth-v39';
+export const MODEL3D_STYLE='true-voxel-slim-depth-v41-perf';
 export const LEON_REFERENCE_ANATOMY={headHeights:8,legScale:1.06,armScale:1.09,waist:.3,slim:true,longLegs:true,longArms:true,ownDesign:true};
 export const JUMPFORCE_ANATOMY={headHeights:7.5,legShare:.5,armTo:'mid-thigh',shoulder:.52,waist:.33,hip:.36,smoothSurfaces:true,pixelArt:false,pbrShading:true,subtleAura:true};
 export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:false}; // V33 menschliche Proportionen, ohne Pixel Art
@@ -211,17 +216,25 @@ class Geo {
   countBlocks(n){ this.blocks+=Math.max(1,Math.round(n)); this.sizes.add(1); this.sizes.add(2);
     this.unit+=Math.round(n*.7); this.half+=Math.round(n*.6); }
   // Pixel-Zellen-Farbvariation: gleiche Zelle = gleiche Nuance (gepixelt)
-  pixCol(col,p){ const cell=Math.sin(Math.floor(p[0]/VOXEL_GRID)*12.9898+Math.floor(p[1]/VOXEL_GRID)*78.233+Math.floor(p[2]/VOXEL_GRID)*37.719)*43758.5453;
+  pixCol(col,x,y,z){ const cell=Math.sin(Math.floor(x/VOXEL_GRID)*12.9898+Math.floor(y/VOXEL_GRID)*78.233+Math.floor(z/VOXEL_GRID)*37.719)*43758.5453;
     const v=.975+((cell-Math.floor(cell))*.05); // feine Voxel-Farbnuance, kein Blockschatten
-    return col.map(x=>clamp3(Math.round(clamp3(x*v,0,1)*24)/24,0,1)); } // 18 Farbstufen
+    return [clamp3(Math.round(clamp3(col[0]*v,0,1)*24)/24,0,1),
+            clamp3(Math.round(clamp3(col[1]*v,0,1)*24)/24,0,1),
+            clamp3(Math.round(clamp3(col[2]*v,0,1)*24)/24,0,1)]; }
   quad(a,b,c,d,col){ this.tri(a,b,c,col); this.tri(a,c,d,col); }
   // glattes Dreieck mit Vertex-Normalen (runde Schattierung)
-  triS(pts,norms,col){ const q=pts.map(p=>p.map(snap));
-    const u=[q[1][0]-q[0][0],q[1][1]-q[0][1],q[1][2]-q[0][2]],v=[q[2][0]-q[0][0],q[2][1]-q[0][1],q[2][2]-q[0][2]];
-    let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]; const l=Math.hypot(...n);
-    n=l>1e-9?n.map(x=>x/l):norms[0]; // flache Voxel-Facette, Shading als Licht/Farbe
-    const pc=this.pixCol(col,q[0]);
-    for(let i=0;i<3;i++){const p=q[i];this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],pc[0],pc[1],pc[2]);} }
+  triS(pts,norms,col){ const v=this.v;
+    const ax=snap(pts[0][0]),ay=snap(pts[0][1]),az=snap(pts[0][2]);
+    const bx=snap(pts[1][0]),by=snap(pts[1][1]),bz=snap(pts[1][2]);
+    const cx=snap(pts[2][0]),cy=snap(pts[2][1]),cz=snap(pts[2][2]);
+    const ux=bx-ax,uy=by-ay,uz=bz-az,wx=cx-ax,wy=cy-ay,wz=cz-az;
+    let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;
+    const l=Math.sqrt(nx*nx+ny*ny+nz*nz);
+    if(l>1e-9){nx/=l;ny/=l;nz/=l;}else{nx=norms[0][0];ny=norms[0][1];nz=norms[0][2];}
+    const pc=this.pixCol(col,ax,ay,az);
+    v.push(ax,ay,az,nx,ny,nz,pc[0],pc[1],pc[2],
+           bx,by,bz,nx,ny,nz,pc[0],pc[1],pc[2],
+           cx,cy,cz,nx,ny,nz,pc[0],pc[1],pc[2]); }
   xform(m,p){return[m[0]*p[0]+m[1]*p[1]+m[2]*p[2]+m[3],m[4]*p[0]+m[5]*p[1]+m[6]*p[2]+m[7],m[8]*p[0]+m[9]*p[1]+m[10]*p[2]+m[11]];}
   xnorm(m,n){const vx=m[0]*n[0]+m[1]*n[1]+m[2]*n[2],vy=m[4]*n[0]+m[5]*n[1]+m[6]*n[2],vz=m[8]*n[0]+m[9]*n[1]+m[10]*n[2];
     const l=Math.hypot(vx,vy,vz)||1;return[vx/l,vy/l,vz/l];}
@@ -355,28 +368,40 @@ export function poseFor(state={}, t=0){
 // V38 echte Voxel: Oberflaechen-Dreiecke -> besetzte Zellen -> nur
 // exponierte Wuerfelflaechen. Kein glattes Ellipsoid mehr sichtbar.
 export function voxelizeGeometry(src,cell=VOXEL_CELL,slimX=VOXEL_SLIM_X,depthZ=VOXEL_DEPTH_Z){
-  const cells=new Map();
-  const key=(x,y,z)=>x+','+y+','+z;
+  // V41: numerische Keys statt Strings, keine Array-Allocs im Hot-Loop.
+  // Zellkoordinaten liegen in [-128,127] (Modell ~2 Einheiten / 0,034).
+  const cells=new Map(); // key -> Index
+  const cx=[],cy=[],cz=[],cr=[],cg=[],cb=[],cpz=[];
+  const keyOf=(x,y,z)=>((x+128)<<16)|((y+128)<<8)|(z+128);
   for(let t=0;t<src.length;t+=27){
-    const A=[src[t]*slimX,src[t+1],src[t+2]*depthZ],B=[src[t+9]*slimX,src[t+10],src[t+11]*depthZ],C=[src[t+18]*slimX,src[t+19],src[t+20]*depthZ];
-    const col=[src[t+6],src[t+7],src[t+8]];
-    const u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],v=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
-    const area=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
+    const ax=src[t]*slimX,ay=src[t+1],az=src[t+2]*depthZ;
+    const bx=src[t+9]*slimX,by=src[t+10],bz=src[t+11]*depthZ;
+    const qx=src[t+18]*slimX,qy=src[t+19],qz=src[t+20]*depthZ;
+    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=qx-ax,vy=qy-ay,vz=qz-az;
+    const crx=uy*vz-uz*vy,cry=uz*vx-ux*vz,crz=ux*vy-uy*vx;
+    const area=Math.sqrt(crx*crx+cry*cry+crz*crz)/2;
     const steps=Math.max(1,Math.min(16,Math.ceil(Math.sqrt(area)/(cell*.65))));
+    const inv=1/steps, r=src[t+6],g=src[t+7],b=src[t+8];
     for(let i=0;i<=steps;i++)for(let j=0;j<=steps-i;j++){
-      const a=i/steps,b=j/steps,c=1-a-b;
-      const p=[A[0]*c+B[0]*a+C[0]*b,A[1]*c+B[1]*a+C[1]*b,A[2]*c+B[2]*a+C[2]*b];
-      const ix=Math.floor(p[0]/cell),iy=Math.floor(p[1]/cell),iz=Math.floor(p[2]/cell),k=key(ix,iy,iz);
-      const old=cells.get(k);
+      const a=i*inv,bb=j*inv,c=1-a-bb;
+      const px=ax*c+bx*a+qx*bb,py=ay*c+by*a+qy*bb,pz=az*c+bz*a+qz*bb;
+      const ix=Math.floor(px/cell),iy=Math.floor(py/cell),iz=Math.floor(pz/cell);
+      const k=keyOf(ix,iy,iz),old=cells.get(k);
       // Frontdetails (Gesicht/Kleidung) gewinnen gegen dahinterliegende Flaechen
-      if(!old||p[2]>old.pz)cells.set(k,{x:ix,y:iy,z:iz,c:col,pz:p[2]}); // V39 Bugfix: z-Zelle nicht ueberschreiben (war platt!)
+      if(old===undefined){cells.set(k,cx.length);cx.push(ix);cy.push(iy);cz.push(iz);
+        cr.push(r);cg.push(g);cb.push(b);cpz.push(pz);}
+      else if(pz>cpz[old]){cr[old]=r;cg[old]=g;cb[old]=b;cpz[old]=pz;}
     }
   }
-  // V39 Volumen fuellen: Oberflaechen allein hatten Loecher/platt gewirkt.
-  // Jede X/Y-Saeule zwischen Vorder- und Rueckseite wird solid gefuellt.
-  const cols=new Map();
-  for(const v of cells.values()){const k=v.x+','+v.y;const c=cols.get(k);if(!c)cols.set(k,{min:v,max:v});else{if(v.z<c.min.z)c.min=v;if(v.z>c.max.z)c.max=v;}}
-  for(const c of cols.values())for(let z=c.min.z;z<=c.max.z;z++){const k=key(c.min.x,c.min.y,z);if(!cells.has(k))cells.set(k,{x:c.min.x,y:c.min.y,z,c:(z-c.min.z<c.max.z-z?c.min.c:c.max.c),pz:z*cell});}
+  // V39 Volumen fuellen: jede X/Y-Saeule zwischen Vorder- und Rueckseite solid.
+  const cols=new Map(); // x,y -> [minIdx,maxIdx]
+  for(let i=0;i<cx.length;i++){const k=((cx[i]+128)<<8)|(cy[i]+128);const c=cols.get(k);
+    if(!c)cols.set(k,[i,i]);else{if(cz[i]<cz[c[0]])c[0]=i;if(cz[i]>cz[c[1]])c[1]=i;}}
+  for(const c of cols.values()){const mn=c[0],mx=c[1];
+    for(let z=cz[mn];z<=cz[mx];z++){const k=keyOf(cx[mn],cy[mn],z);
+      if(!cells.has(k)){const srcI=(z-cz[mn]<cz[mx]-z)?mn:mx;
+        cells.set(k,cx.length);cx.push(cx[mn]);cy.push(cy[mn]);cz.push(z);
+        cr.push(cr[srcI]);cg.push(cg[srcI]);cb.push(cb[srcI]);cpz.push(z*cell);}}}
   const out=[];
   const faces=[
     {d:[1,0,0],n:[1,0,0],axis:0,u:2,v:1,flip:false},
@@ -385,29 +410,38 @@ export function voxelizeGeometry(src,cell=VOXEL_CELL,slimX=VOXEL_SLIM_X,depthZ=V
     {d:[0,-1,0],n:[0,-1,0],axis:1,u:0,v:2,flip:false},
     {d:[0,0,1],n:[0,0,1],axis:2,u:0,v:1,flip:false},
     {d:[0,0,-1],n:[0,0,-1],axis:2,u:0,v:1,flip:true}];
+  const co=[0,0,0];
   // Greedy-Meshing: gleichfarbige Voxelflaechen zu Rechtecken verschmelzen,
   // Silhouette bleibt echte Voxel-Treppe, Dreiecke sinken stark.
+  // V41 Farb-Quantisierung /10 -> /7: Shader quantisiert ohnehin auf 24
+  // Stufen, Look bleibt, Rechtecke werden groesser = weniger Dreiecke.
   for(const f of faces){
-    const planes=new Map();
-    for(const v of cells.values()){
-      if(cells.has(key(v.x+f.d[0],v.y+f.d[1],v.z+f.d[2])))continue;
-      const co=[v.x,v.y,v.z],plane=co[f.axis]+(f.d[f.axis]>0?1:0);
-      const qc=v.c.map(x=>Math.round(x*10)/10); const ck=qc.join('/');
-      if(!planes.has(plane))planes.set(plane,new Map());
-      planes.get(plane).set(co[f.u]+','+co[f.v],{u:co[f.u],v:co[f.v],c:qc,ck});
+    const planes=new Map(); // plane -> Map(uvKey -> {u,v,ck,r,g,b})
+    for(let i=0;i<cx.length;i++){
+      if(cells.has(keyOf(cx[i]+f.d[0],cy[i]+f.d[1],cz[i]+f.d[2])))continue;
+      co[0]=cx[i];co[1]=cy[i];co[2]=cz[i];
+      const plane=co[f.axis]+(f.d[f.axis]>0?1:0);
+      const qr=Math.round(cr[i]*7)/7,qg=Math.round(cg[i]*7)/7,qb=Math.round(cb[i]*7)/7;
+      const ck=(Math.round(qr*7)<<6)|(Math.round(qg*7)<<3)|Math.round(qb*7);
+      let map=planes.get(plane); if(!map){map=new Map();planes.set(plane,map);}
+      map.set(((co[f.u]+128)<<8)|(co[f.v]+128),{u:co[f.u],v:co[f.v],ck,r:qr,g:qg,b:qb});
     }
     for(const [plane,map] of planes){
-      const used=new Set();
+      const used=new Set(), uvk=(u,v)=>((u+128)<<8)|(v+128);
       for(const cell0 of map.values()){
-        if(used.has(cell0.u+','+cell0.v))continue;
-        let w=1;while(map.get((cell0.u+w)+','+cell0.v)?.ck===cell0.ck&&!used.has((cell0.u+w)+','+cell0.v))w++;
+        if(used.has(uvk(cell0.u,cell0.v)))continue;
+        let w=1;while(true){const q=map.get(uvk(cell0.u+w,cell0.v));
+          if(!q||q.ck!==cell0.ck||used.has(uvk(cell0.u+w,cell0.v)))break;w++;}
         let h=1,can=true;
-        while(can){for(let i=0;i<w;i++){const q=map.get((cell0.u+i)+','+(cell0.v+h));if(!q||q.ck!==cell0.ck||used.has((cell0.u+i)+','+(cell0.v+h))){can=false;break;}}if(can)h++;}
-        for(let j=0;j<h;j++)for(let i=0;i<w;i++)used.add((cell0.u+i)+','+(cell0.v+j));
-        const corners=[[cell0.u,cell0.v],[cell0.u+w,cell0.v],[cell0.u+w,cell0.v+h],[cell0.u,cell0.v+h]];
+        while(can){for(let i=0;i<w;i++){const q=map.get(uvk(cell0.u+i,cell0.v+h));
+          if(!q||q.ck!==cell0.ck||used.has(uvk(cell0.u+i,cell0.v+h))){can=false;break;}}if(can)h++;}
+        for(let j=0;j<h;j++)for(let i=0;i<w;i++)used.add(uvk(cell0.u+i,cell0.v+j));
+        let corners=[[cell0.u,cell0.v],[cell0.u+w,cell0.v],[cell0.u+w,cell0.v+h],[cell0.u,cell0.v+h]];
         if(f.flip)corners.reverse();
-        const pts=corners.map(([uu,vv])=>{const p=[0,0,0];p[f.axis]=plane*cell;p[f.u]=uu*cell;p[f.v]=vv*cell;return p;});
-        for(const idx of [0,1,2,0,2,3]){const p=pts[idx];out.push(p[0],p[1],p[2],f.n[0],f.n[1],f.n[2],cell0.c[0],cell0.c[1],cell0.c[2]);}
+        const pts=corners.map(([uu,vv])=>{const pp=[0,0,0];
+          pp[f.axis]=plane*cell;pp[f.u]=uu*cell;pp[f.v]=vv*cell;return pp;});
+        for(const idx of [0,1,2,0,2,3]){const pp=pts[idx];
+          out.push(pp[0],pp[1],pp[2],f.n[0],f.n[1],f.n[2],cell0.r,cell0.g,cell0.b);}
       }
     }
   }
@@ -925,6 +959,28 @@ export function buildCharacter(id, state={}, t=0){
 }
 export const MODEL3D_TRIANGLES = id => buildCharacter(id).length/27;
 
+
+// V41 Pose-Cache: periodische Animationen (Idle/Lauf/Klettern/Schwimmen/
+// Sieg) werden als Zyklus gecacht und wiederverwendet statt bei 24fps
+// endlos neu gebaut zu werden. Statische Posen = 1 Geometrie.
+export const POSE_CYCLES={idle:{period:Math.PI*2/2.4,frames:16},
+  run:{period:Math.PI*2/11,frames:10},walk:{period:Math.PI*2/8,frames:12},
+  climb:{period:Math.PI*2/6,frames:12},swim:{period:Math.PI*2/5,frames:12},
+  win:{period:Math.PI/5,frames:12}};
+export function poseCacheKey(id,state={},t=0){
+  const anim=state.anim||'idle', form=state.form||0;
+  const lean=Math.round((state.lean||0)/.08);
+  const cyc=POSE_CYCLES[anim];
+  if(cyc){const f=Math.floor((((t%cyc.period)+cyc.period)%cyc.period/cyc.period*cyc.frames)+1e-6)%cyc.frames;
+    return {key:`${id}|${anim}|${f}|${form}|${lean}`,t:f/cyc.frames*cyc.period};}
+  if(anim.startsWith('quick')||anim.startsWith('heavy')||anim==='dodge'){
+    const ph=Math.round((state.phase||0)*24);
+    return {key:`${id}|${anim}|p${ph}|${form}|${lean}`,t:0};}
+  return {key:`${id}|${anim}|s|${form}|${lean}`,t:0};
+}
+export const PERF_V41={poseCache:'periodic-cycles',vbo:'persistent-per-geometry',
+  preserveDrawingBufferGame:false,cacheByteCap:64*1024*1024};
+
 // --- WebGL-Renderer ---
 const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;
 uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3 vP;
@@ -952,9 +1008,9 @@ float lum=dot(col,vec3(.299,.587,.114));
 col=mix(vec3(lum),col,1.32); col=floor(col*24.+.5)/24.; // Voxel-Farbstufen, lebendig
 gl_FragColor=vec4(col*tint,alpha);}`;
 
-export function createModel3DRenderer(canvas){
+export function createModel3DRenderer(canvas,opts={}){
   let gl=null;
-  try{ gl=canvas.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true})||canvas.getContext('experimental-webgl'); }catch(e){}
+  try{ gl=canvas.getContext('webgl',{alpha:true,antialias:!!opts.photo,preserveDrawingBuffer:!!opts.photo})||canvas.getContext('experimental-webgl'); }catch(e){} // V41 preserve/MSAA nur Foto
   if(!gl) return null;
   const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;};
   const prog=gl.createProgram();
@@ -965,16 +1021,54 @@ export function createModel3DRenderer(canvas){
   const loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),c:gl.getAttribLocation(prog,'c'),
     mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),
     alpha:gl.getUniformLocation(prog,'alpha'),tint:gl.getUniformLocation(prog,'tint')};
-  const buf=gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  const geoCache=new Map();
-  function drawModel(id,state,t,model,viewProj,alpha=1,tint=[1,1,1]){
-    const key=id+'|'+(state.anim||'')+'|'+Math.round((state.phase||0)*24)+'|'+Math.round(t*24)+'|'+(state.form||0);
-    let data=geoCache.get(key);
-    if(!data){data=buildCharacter(id,state,Math.round(t*24)/24);
-      if(geoCache.size>320)geoCache.clear(); geoCache.set(key,data);}
+  // V41: LRU-Cache mit Byte-Deckel + persistentes VBO je Geometrie.
+  // Vorher: bufferData mit ~360KB je Figur und Frame neu hochgeladen.
+  const geoCache=new Map(); let cacheBytes=0;
+  function ensureEntry(id,state,t){
+    const pk=poseCacheKey(id,state,t);
+    let entry=geoCache.get(pk.key);
+    if(entry){geoCache.delete(pk.key);geoCache.set(pk.key,entry);return entry;} // LRU touch
+    const data=buildCharacter(id,{...state,lean:Math.round((state.lean||0)/.08)*.08},pk.t);
+    const buf=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-    gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+    entry={buf,count:data.length/9,bytes:data.byteLength};
+    geoCache.set(pk.key,entry); cacheBytes+=entry.bytes;
+    while(cacheBytes>PERF_V41.cacheByteCap&&geoCache.size>1){
+      const oldest=geoCache.keys().next().value,old=geoCache.get(oldest);
+      geoCache.delete(oldest);cacheBytes-=old.bytes;gl.deleteBuffer(old.buf);}
+    return entry;
+  }
+  // V41 Prewarm: Pose-Zyklen der Match-Charaktere in Leerlauf-Zeit
+  // vorbauen (Menue/Countdown), damit Gameplay nicht ruckelt.
+  const warmQueue=[]; let warmScheduled=false;
+  function prewarm(ids){
+    for(const id of [...new Set(ids)]){
+      for(const anim of ['idle','run','climb','swim','win']){
+        const cyc=POSE_CYCLES[anim];
+        for(let f=0;f<cyc.frames;f++)warmQueue.push([id,{anim},f/cyc.frames*cyc.period]);
+      }
+      for(const anim of ['jump','fall','crouch','shield','hit','ko','charge'])
+        warmQueue.push([id,{anim},0]);
+      for(const anim of ['quick','quickUp','quickDown','quickBack','heavy','heavyUp','heavyDown','dodge'])
+        for(let ph=0;ph<=24;ph+=3)warmQueue.push([id,{anim,phase:ph/24},0]);
+    }
+    if(warmScheduled||!warmQueue.length)return; warmScheduled=true;
+    const step=()=>{ const job=warmQueue.shift();
+      if(job){try{ensureEntry(job[0],job[1],job[2]);}catch(e){}}
+      if(warmQueue.length){
+        if(typeof requestIdleCallback==='function')requestIdleCallback(step,{timeout:120});
+        else setTimeout(step,16);
+      }else warmScheduled=false;
+    };
+    if(typeof requestIdleCallback==='function')requestIdleCallback(step,{timeout:120});
+    else setTimeout(step,16);
+  }
+  function drawModel(id,state,t,model,viewProj,alpha=1,tint=[1,1,1]){
+    const entry=ensureEntry(id,state,t);
+    const data={length:entry.count*9};
+    gl.bindBuffer(gl.ARRAY_BUFFER,entry.buf);
     const stride=9*4;
     gl.enableVertexAttribArray(loc.p);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,stride,0);
     gl.enableVertexAttribArray(loc.n);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,stride,12);
@@ -986,7 +1080,8 @@ export function createModel3DRenderer(canvas){
     return data.length/27;
   }
   return {
-    gl, canvas,
+    gl, canvas, prewarm,
+    cacheStats:()=>({entries:geoCache.size,bytes:cacheBytes,queued:warmQueue.length}),
     // items: {id,x,y,h,flip,rot,state,t,alpha,tint,clip:[x,y,w,h]}
     draw(items,W,H){
       if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}

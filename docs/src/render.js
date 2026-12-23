@@ -8641,6 +8641,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     },
     quality() { return qualityFactor; },
     use3D() { return use3D; },
+    prewarm3d(ids) { if (renderer3d) renderer3d.prewarm(ids); }, // V41 Lag-Fix
     draw(match) {
       if (!match || !match.course || !match.players || !match.players.length) return;
       items3d = []; collect3d = true;
