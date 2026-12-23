@@ -1615,6 +1615,22 @@ function stripTilePositions(camX, factor, viewW) {
   for (let x = startX - STRIP_W; x < camX + viewW + 40; x += STRIP_W) xs.push(x);
   return xs;
 }
+// V40 Loop-Lock: Hintergrund-Periode entspricht Map-Laenge. Offset
+// avanciert pro Map-Runde exakt um cycles*Periode (ganzzahlig), damit
+// nach dem Loopen dasselbe Bild steht - kein Flackern/Springen.
+// Smoothstep-Korrektur verteilt die Differenz ueber die Runde.
+export const BG_LOOP_V40={style:'loop-locked-3d-deco-v40',stripW:STRIP_W,layers:{sky:.06,far:.10,mid:.28,near:.55,kulisse:.5,depth3d:.68,deco:.62,fore:1.22}};
+export function loopCycles(mapW,factor,period=STRIP_W){return Math.max(0,Math.round((mapW||STRIP_W)*factor/period));}
+export function loopOffset(camX,mapW,factor,period=STRIP_W){
+  if(!mapW||mapW<=0)return camX*factor;
+  const delta=loopCycles(mapW,factor,period)*period-mapW*factor;
+  const u=camX/mapW,n=Math.floor(u),fr=u-n,sm=fr*fr*(3-2*fr);
+  return camX*factor+delta*(n+sm);
+}
+function stripTilePositionsOffset(camX,offset,viewW){
+  const startX=camX-mod(offset,STRIP_W);const xs=[];
+  for(let x=startX-STRIP_W;x<camX+viewW+40;x+=STRIP_W)xs.push(x);return xs;
+}
 const _stripCache = new Map();
 
 function paintSky(g, theme, deco, mood) {
@@ -4300,7 +4316,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -4434,12 +4450,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.fillStyle = `rgba(10,14,30,${alpha * 0.55})`;
     c.beginPath(); c.ellipse(x, y, rx * 0.62, rx * 0.15, 0, 0, TAU); c.fill();
   }
-  function drawStrip(c, img, camX, factor, viewW, y = 0, h = VIEW_H) {
-    // Padded strip (see STRIP_PAD): fractional camera offsets stay
-    // smooth, the filter samples wrapped edge pixels, no seam hairline.
+  function drawStrip(c, img, camX, factor, viewW, y = 0, h = VIEW_H, mapW = 0) {
     c.save();
     c.imageSmoothingEnabled = true;
-    for (const x of stripTilePositions(camX, factor, viewW)) {
+    for (const x of stripTilePositionsOffset(camX, loopOffset(camX, mapW, factor), viewW)) {
       c.drawImage(img, x - STRIP_PAD, y, STRIP_W + STRIP_PAD * 2, h);
     }
     c.restore();
@@ -4448,7 +4462,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   function drawCelestial(c, match, theme, mood, camX, viewW, camY = 0) {
     if (mood.celestial === 'none') return;
     const t = match.elapsed || 0;
-    const sx = camX + viewW * 0.8 - mod(camX * 0.05, 170);
+    const sx = camX + viewW * 0.8 - mod(loopOffset(camX, match.course && match.course.width, 0.05, 170), 170);
     if (mood.celestial === 'moon') {
       const sy = 104 + camY * 0.9;
       drawGlow(c, sx, sy, 150, '#bdeaff', 0.5);
@@ -4498,12 +4512,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   function drawDecoProps(c, match, theme, camX, viewW, camY = 0) {
     const deco = theme.deco;
     const t = match.elapsed || 0;
-    const factor = 0.62, spacing = 232;
-    const start = Math.floor((camX * factor) / spacing) - 1;
+    const factor = 0.62, spacing = 256; const off = loopOffset(camX, match.course && match.course.width, factor);
+    const start = Math.floor(off / spacing) - 1;
     const end = start + Math.ceil(viewW / spacing) + 3;
     for (let i = start; i < end; i++) {
-      const x = camX + i * spacing - camX * factor + hash01(i, 201) * 70;
-      const baseY = 700 + hash01(i, 202) * 16 + camY * 0.62;
+      const hi = mod(i, 6); const x = camX + i * spacing - off + hash01(hi, 201) * 70;
+      const baseY = 700 + hash01(hi, 202) * 16 + camY * 0.62;
       const sway = Math.sin(t * 1.7 + i * 1.31) * 3.4;
       if (deco === 'flowers' || deco === 'jungle') {
         softShadow(c, x, baseY + 4, 30, 0.18);
@@ -5010,16 +5024,18 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const K = kulisseOf(deco);
     const t = match.elapsed || 0;
     const factor = 0.5;
-    const spacing = qualityFactor < 0.6 ? 560 : 384;
-    const start = Math.floor((camX * factor) / spacing) - 1;
+    const spacing = qualityFactor < 0.6 ? 512 : 384;
+    const off = loopOffset(camX, match.course && match.course.width, factor);
+    const start = Math.floor(off / spacing) - 1;
     const end = start + Math.ceil(viewW / spacing) + 3;
     const kinds = K.vignettes;
     for (let i = start; i < end; i++) {
-      if (qualityFactor < 0.6 && i % 2 === 0) continue; // lite: half the scenes
-      const kind = kinds[mod(i * 2 + Math.floor(hash01(i, 1301) * kinds.length), kinds.length)];
-      const x = camX + i * spacing - camX * factor + 90 + hash01(i, 1302) * 120;
-      const baseY = 702 + hash01(i, 1303) * 10 + camY * factor;
-      const seed = i * 13 + deco.length;
+      if (qualityFactor < 0.6 && mod(i,3) === 0) continue; // lite: half the scenes
+      const hi = mod(i, Math.round(STRIP_W / spacing));
+      const kind = kinds[mod(hi * 2 + Math.floor(hash01(hi, 1301) * kinds.length), kinds.length)];
+      const x = camX + i * spacing - off + 90 + hash01(hi, 1302) * 120;
+      const baseY = 702 + hash01(hi, 1303) * 10 + camY * factor;
+      const seed = hi * 13 + deco.length;
       switch (kind) {
         case 'crepe': case 'market': case 'ramen': case 'tea':
           kulisseStall(c, x, baseY, t, seed, K, kind); break;
@@ -5301,7 +5317,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const ambientN = Math.round(cfg.n * qualityFactor);
     for (let i = 0; i < ambientN; i++) {
       const hx = hash01(i, 301), hy = hash01(i, 302), hs = hash01(i, 303);
-      const x = camX - 90 + mod(hx * W - camX * cfg.par + t * cfg.vx * (0.6 + hs), W);
+      const x = camX - 90 + mod(hx * W - loopOffset(camX, match.course && match.course.width, cfg.par, W) + t * cfg.vx * (0.6 + hs), W);
       const y = -30 + mod(hy * H + t * cfg.vy * (0.6 + hs * 0.8), H) + camY * cfg.par;
       const swayX = Math.sin(t * (1.1 + hs) + i * 1.7) * (cfg.kind === 'sand' ? 3 : 15);
       const px = x + swayX;
@@ -5369,7 +5385,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     // A few big soft foreground motes drifting faster than the world.
     for (let i = 0; i < 7; i++) {
-      const x = camX - 90 + mod(hash01(i, 311) * W - camX * 1.18 + t * cfg.vx * 1.6, W);
+      const x = camX - 90 + mod(hash01(i, 311) * W - loopOffset(camX, match.course && match.course.width, 1.18, W) + t * cfg.vx * 1.6, W);
       const y = 90 + hash01(i, 312) * 560 + Math.sin(t * 0.8 + i * 2) * 16 + camY * 0.9;
       c.fillStyle = 'rgba(255,255,255,.10)';
       c.beginPath(); c.arc(x, y, 9 + hash01(i, 313) * 13, 0, TAU); c.fill();
@@ -5382,7 +5398,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // Twinkling stars over the baked star field.
     if (mood.darkness > 0.3 || deco === 'night' || deco === 'ghost') {
       for (let i = 0; i < 26; i++) {
-        const x = camX + mod(hash01(i, 401) * (viewW + 120) - camX * 0.12, viewW + 120) - 60;
+        const x = camX + mod(hash01(i, 401) * (viewW + 120) - loopOffset(camX, match.course && match.course.width, 0.12, viewW + 120), viewW + 120) - 60;
         const y = 26 + hash01(i, 402) * 330 + camY * 0.88;
         const tw = Math.sin(t * 2.6 + i * 2.39);
         if (tw > 0.45) sparkle(c, x, y, 2.6 + tw * 2.2, '#ffffff', (tw - 0.45) * 1.5);
@@ -5408,7 +5424,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const n = bats ? 6 : 5;
       for (let i = 0; i < n; i++) {
         const speed = bats ? 64 : 30;
-        const x = camX - 80 + mod(hash01(i, 411) * (viewW + 320) - camX * 0.24 + t * speed * (0.7 + hash01(i, 412) * 0.6), viewW + 320);
+        const x = camX - 80 + mod(hash01(i, 411) * (viewW + 320) - loopOffset(camX, match.course && match.course.width, 0.24, viewW + 320) + t * speed * (0.7 + hash01(i, 412) * 0.6), viewW + 320);
         const y = 84 + hash01(i, 413) * 170 + Math.sin(t * (bats ? 2.6 : 1.3) + i * 2.1) * (bats ? 22 : 9) + camY * 0.76;
         const flap = Math.sin(t * (bats ? 15 : 9) + i * 1.83) * (bats ? 9 : 6);
         c.strokeStyle = bats ? 'rgba(18,20,38,.9)' : 'rgba(45,70,105,.75)';
@@ -5424,7 +5440,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // Drifting fog banks on eerie / enclosed maps.
     if (deco === 'ghost' || deco === 'crystals' || deco === 'torches' || deco === 'mushrooms') {
       for (let i = 0; i < 6; i++) {
-        const x = camX - 260 + mod(hash01(i, 421) * (viewW + 620) - camX * 0.48 + t * (9 + i * 2.4), viewW + 620);
+        const x = camX - 260 + mod(hash01(i, 421) * (viewW + 620) - loopOffset(camX, match.course && match.course.width, 0.48, viewW + 620) + t * (9 + i * 2.4), viewW + 620);
         const y = 470 + hash01(i, 422) * 190 + camY * 0.52;
         c.fillStyle = `rgba(205,220,245,${0.05 + hash01(i, 423) * 0.055})`;
         c.beginPath();
@@ -5437,7 +5453,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     if (deco === 'volcano') { // smoke puffs rising + drifting
       for (let i = 0; i < 9; i++) {
         const ph = mod(t * 0.09 + hash01(i, 431), 1);
-        const x = camX - 120 + mod(hash01(i, 432) * (viewW + 300) - camX * 0.3 - ph * 190, viewW + 300);
+        const x = camX - 120 + mod(hash01(i, 432) * (viewW + 300) - loopOffset(camX, match.course && match.course.width, 0.3, viewW + 300) - ph * 190, viewW + 300);
         const y = 300 - ph * 270 + camY * 0.72;
         const r = 26 + ph * 58;
         c.fillStyle = `rgba(58,42,46,${0.30 * (1 - ph)})`;
@@ -5447,7 +5463,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       }
     } else if (deco === 'beach') { // animated sparkle on the sea band
       for (let i = 0; i < 14; i++) {
-        const x = camX + mod(hash01(i, 441) * (viewW + 160) - camX * 0.16, viewW + 160) - 80;
+        const x = camX + mod(hash01(i, 441) * (viewW + 160) - loopOffset(camX, match.course && match.course.width, 0.16, viewW + 160), viewW + 160) - 80;
         const y = 548 + hash01(i, 442) * 104 + camY * 0.84;
         const tw = Math.sin(t * 3.1 + i * 2.63);
         if (tw > 0.35) sparkle(c, x, y, 3 + tw * 2.6, '#ffffff', (tw - 0.35) * 1.3);
@@ -5456,7 +5472,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.strokeStyle = 'rgba(255,240,210,.20)';
       c.lineWidth = 2.4; c.lineCap = 'round';
       for (let i = 0; i < 7; i++) {
-        const x = camX + mod(i * 260 + hash01(i, 451) * 90 - camX * 0.4, viewW + 320) - 140;
+        const x = camX + mod(i * 260 + hash01(i, 451) * 90 - loopOffset(camX, match.course && match.course.width, 0.4, viewW + 320), viewW + 320) - 140;
         const y = 586 + (i % 3) * 26 + Math.sin(t * 2.2 + i * 1.9) * 4 + camY * 0.6;
         c.beginPath();
         c.moveTo(x, y);
@@ -5476,7 +5492,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     if (mood.darkness < 0.25 && deco !== 'clouds') {
       c.fillStyle = 'rgba(255,255,255,.92)';
       for (let i = 0; i < 6; i++) {
-        const x = camX - 190 + mod(i * 470 + 120 - camX * 0.3 + t * 8, viewW + 420);
+        const x = camX - 190 + mod(i * 470 + 120 - loopOffset(camX, match.course && match.course.width, 0.3, viewW + 420) + t * 8, viewW + 420);
         const y = 58 + (i % 3) * 46 + Math.sin(t * 0.5 + i * 1.7) * 5 + camY * 0.7;
         const s = 0.72 + (i % 3) * 0.17;
         c.beginPath();
@@ -5497,6 +5513,84 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
   }
 
+  // V40: 3D-Elemente nur als Schmuck-Sprites (extrudierte Front/Top/
+  // Seitenflaechen, isometrisch angedeutet), keine Hitbox/Gameplay.
+  // Spacing 384 teilt STRIP_W, Hash mod 4 => Loop-identisch.
+  function drawDepthProps3D(c, match, theme, camX, viewW, camY = 0) {
+    const deco = theme.deco, t = match.elapsed || 0;
+    const factor = 0.68, spacing = 384;
+    const off = loopOffset(camX, match.course && match.course.width, factor);
+    const start = Math.floor(off / spacing) - 1;
+    const end = start + Math.ceil(viewW / spacing) + 3;
+    const dx = 26, dy = -18; // Tiefen-Versatz (hinten rechts oben)
+    for (let i = start; i < end; i++) {
+      const hi = mod(i, 4);
+      const x = camX + i * spacing - off + 70 + hash01(hi, 7101) * 150;
+      const baseY = 706 + camY * factor;
+      const kind = mod(hi + deco.length, 4);
+      const front = shade(theme.hill, 0.92), side = shade(theme.hillDark, 0.78),
+        top = saturate(theme.top, 0.25, 0.25), acc = theme.accent, acc2 = accent2Of(theme);
+      softShadow(c, x + 34, baseY + 5, 62, 0.20);
+      const box = (bx, by, w, h, fcol, scol, tcol) => {
+        c.fillStyle = scol; c.beginPath();
+        c.moveTo(bx + w, by - h); c.lineTo(bx + w + dx, by - h + dy);
+        c.lineTo(bx + w + dx, by + dy); c.lineTo(bx + w, by); c.closePath(); c.fill();
+        c.fillStyle = tcol; c.beginPath();
+        c.moveTo(bx, by - h); c.lineTo(bx + dx, by - h + dy);
+        c.lineTo(bx + w + dx, by - h + dy); c.lineTo(bx + w, by - h); c.closePath(); c.fill();
+        c.fillStyle = fcol; c.fillRect(bx, by - h, w, h);
+        c.fillStyle = 'rgba(255,255,255,.20)'; c.fillRect(bx, by - h, w, 4);
+      };
+      if (kind === 0) { // Haus/Turm mit Dach-Tiefe + Fenster
+        const w = 74, h = 92 + hash01(hi, 7102) * 44;
+        box(x, baseY, w, h, front, side, top);
+        c.fillStyle = shade(acc, 0.9); c.beginPath();
+        c.moveTo(x - 8, baseY - h); c.lineTo(x + w / 2, baseY - h - 38);
+        c.lineTo(x + w / 2 + dx, baseY - h - 38 + dy); c.lineTo(x + w + 8 + dx, baseY - h + dy);
+        c.lineTo(x + w + 8, baseY - h); c.closePath(); c.fill();
+        c.fillStyle = shade(acc, 0.62); c.beginPath();
+        c.moveTo(x + w / 2, baseY - h - 38); c.lineTo(x + w + 8, baseY - h);
+        c.lineTo(x + w + 8 + dx, baseY - h + dy); c.lineTo(x + w / 2 + dx, baseY - h - 38 + dy);
+        c.closePath(); c.fill();
+        c.fillStyle = 'rgba(255,214,120,.95)';
+        c.fillRect(x + 14, baseY - h + 24, 16, 20); c.fillRect(x + 44, baseY - h + 24, 16, 20);
+        c.fillStyle = shade(side, 0.8); c.fillRect(x + 28, baseY - 36, 20, 36);
+      } else if (kind === 1) { // Baum: Stamm-Box + gestufte Krone mit Tiefe
+        box(x + 26, baseY, 18, 58, '#7a4a2e', '#5a341e', '#96603a');
+        for (let k = 0; k < 3; k++) {
+          const w = 96 - k * 22, y = baseY - 52 - k * 34;
+          box(x + 35 - w / 2, y, w, 30, shade(top, 0.92 - k * 0.05), shade(side, 0.9), saturate(top, 0.2, 0.3));
+        }
+        c.fillStyle = acc; for (let k = 0; k < 5; k++)
+          c.fillRect(x + 8 + hash01(hi * 9 + k, 7103) * 62, baseY - 138 + hash01(hi * 9 + k, 7104) * 70, 6, 6);
+      } else if (kind === 2) { // Kristall/Saeule-Prisma
+        const h = 118 + hash01(hi, 7105) * 40, sway = Math.sin(t * 1.6 + hi * 2) * 2;
+        c.fillStyle = shade(acc2, 0.55); c.beginPath();
+        c.moveTo(x + 36, baseY - h); c.lineTo(x + 36 + dx, baseY - h + dy);
+        c.lineTo(x + 62 + dx, baseY + dy); c.lineTo(x + 62, baseY); c.closePath(); c.fill();
+        c.fillStyle = rgba(acc2, 0.88); c.beginPath();
+        c.moveTo(x + 36 + sway, baseY - h); c.lineTo(x + 62, baseY); c.lineTo(x + 10, baseY);
+        c.closePath(); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath();
+        c.moveTo(x + 36 + sway, baseY - h); c.lineTo(x + 42, baseY); c.lineTo(x + 30, baseY);
+        c.closePath(); c.fill();
+        drawGlow(c, x + 36, baseY - h * 0.55, 62, acc2, 0.30 + Math.sin(t * 2.2 + hi) * 0.08);
+        box(x + 2, baseY, 72, 14, side, shade(side, 0.7), top);
+      } else { // Torbogen/Laternen-Paar mit Tiefenbalken
+        box(x, baseY, 16, 104, front, side, top);
+        box(x + 78, baseY, 16, 104, front, side, top);
+        box(x - 8, baseY - 104, 126, 18, shade(acc, 0.95), shade(acc, 0.6), saturate(acc, 0.2, 0.3));
+        const lx = x + 47, ly = baseY - 78 + Math.sin(t * 1.8 + hi * 1.7) * 3;
+        c.strokeStyle = 'rgba(30,24,20,.8)'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(lx, baseY - 104); c.lineTo(lx, ly - 12); c.stroke();
+        drawGlow(c, lx, ly, 44, '#ffcf7a', 0.42);
+        c.fillStyle = '#ffd166'; c.fillRect(lx - 10, ly - 12, 20, 26);
+        c.fillStyle = shade(acc2, 0.7); c.fillRect(lx + 10, ly - 12, 7, 26);
+        c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(lx - 4, ly - 6, 8, 14);
+      }
+    }
+  }
+
   function drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld) {
     // Vertical parallax: a layer with factor f is drawn at world
     // y = camY * (1 - f), so on screen it shifts by -camY * f. The sky
@@ -5512,7 +5606,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.fillStyle = skyGrad;
     c.fillRect(camX - 4, camY - 4, viewW + 8, viewHWorld + 8);
     const layerY = f => camY * (1 - f);
-    drawStrip(c, strips.sky, camX, 0.06, viewW, layerY(0.06), viewHWorld);
+    const mapW = (match.course && match.course.width) || 0;
+    drawStrip(c, strips.sky, camX, 0.06, viewW, layerY(0.06), viewHWorld, mapW);
     drawCelestial(c, match, theme, mood, camX, viewW, camY);
     // Animated light rays (warm gold on bright maps, neon accent/
     // accent2 shafts on dusk maps); 3 polygons, quality-gated.
@@ -5530,9 +5625,9 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.closePath(); c.fill();
       }
     }
-    drawStrip(c, strips.far, camX, 0.10, viewW, layerY(0.10), viewHWorld); // V18 Smash-Tiefe
+    drawStrip(c, strips.far, camX, 0.10, viewW, layerY(0.10), viewHWorld, mapW); // V18 Smash-Tiefe
     drawSkyLife(c, match, theme, mood, camX, viewW, camY);
-    drawStrip(c, strips.mid, camX, 0.28, viewW, layerY(0.28), viewHWorld);
+    drawStrip(c, strips.mid, camX, 0.28, viewW, layerY(0.28), viewHWorld, mapW);
     if (dusk) { // neon haze plane between mid and near skyline
       const haze = c.createLinearGradient(0, camY + viewHWorld * 0.42, 0, camY + viewHWorld);
       haze.addColorStop(0, rgba(accent2, 0));
@@ -5540,7 +5635,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillStyle = haze;
       c.fillRect(camX - 4, camY + viewHWorld * 0.42, viewW + 8, viewHWorld * 0.58);
     }
-    drawStrip(c, strips.near, camX, 0.55, viewW, layerY(0.55), viewHWorld);
+    drawStrip(c, strips.near, camX, 0.55, viewW, layerY(0.55), viewHWorld, mapW);
     // V18 3D-Welt: Bodenebene in Perspektive hinter der Gameplay-
     // Ebene (Smash-Darstellung: Welt ist 3D, gespielt wird in 2D).
     // Fluchtlinien + Tiefen-Streifen geben Raum, ohne Lesbarkeit
@@ -5568,6 +5663,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       }
       c.stroke();
     }
+    drawDepthProps3D(c, match, theme, camX, viewW, camY); // V40 3D-Schmuck-Sprites
     drawKulisseLife(c, match, theme, camX, viewW, camY); // V14 lebendige Kulisse
     drawDecoProps(c, match, theme, camX, viewW, camY);
     drawAmbient(c, match, theme, camX, viewW, camY);
@@ -7841,7 +7937,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // Foreground silhouettes scroll faster than the world.
     c.save();
     c.translate(0, -camY * 0.22);
-    drawStrip(c, strips.fore, camX, 1.22, viewW, 0, viewHWorld);
+    drawStrip(c, strips.fore, camX, 1.22, viewW, 0, viewHWorld, match.course && match.course.width);
     c.restore();
     applyLighting(c, mood, camX, camY, viewW, viewHWorld);
     c.restore();
