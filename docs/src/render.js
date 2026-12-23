@@ -86,7 +86,7 @@ export const RIG_FRAME_W = 176, RIG_FRAME_H = 208, RIG_COLS = 8, RIG_ANCHOR_Y = 
 // und Plattformen werden nach hinten-oben extrudiert (Tiefenvektor),
 // Hintergrund-Ebenen staerker gestaffelt. Hitboxen bleiben 2D/fair,
 // nur die Darstellung bekommt Tiefe.
-export const SMASH_CAM = { yawDeg: 28, pitchDeg: 8, depthX: 30, depthY: -20 };
+export const SMASH_CAM = { yawDeg: 20, pitchDeg: 9, depthX: 46, depthY: -30 };
 const _rigSheets = {};
 export function rigSheet(id) {
   if (!V16_CHARACTER_IDS.includes(id) || typeof Image === 'undefined') return null;
@@ -7949,7 +7949,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   const _renderImgs = {};
   function figureRender(id) {
     if (typeof Image === 'undefined') return null;
-    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v38/${id}.png`; _renderImgs[id] = im; }
+    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v39/${id}.png`; _renderImgs[id] = im; }
     const im = _renderImgs[id];
     return im.complete && im.naturalWidth > 0 ? im : null;
   }

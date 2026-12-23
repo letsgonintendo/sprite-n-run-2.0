@@ -1,6 +1,7 @@
-// V38: Echte Voxel-Grafik wie feines Sample, nur schmaler: Geometrie wird
-// in achsenparallele Voxel-Wuerfel (0.03) ueberfuehrt, Shading Farbe/Licht,
-// mehr Gesichtsdetail, geriggt, Sprites=Render v38, Mori Stuhl+PC,
+// V39: Raeumliche Tiefe nachgeruestet. Voxel-Grafik bleibt schmal, aber
+// Koerper ist jetzt echt tief: Brust/Ruecken, versetzte Arme/Beine,
+// Haar-/Mantel-Schichten auf getrennten Z-Ebenen, Smash-3/4-Kamera,
+// Parallax/Tiefen-Shading. Sprites=Render v39, Mori Stuhl+PC,
 // Eduard rote Haare, keine Transparenz/Hintergrund/Plattform/Schatten.
 // V36: Leon ehrlich neu als echtes detailliertes 3D-Modell nach Sheet:
 // langer weisser Mantel mit spitzen Schwaenzen/Oranger Unterseite, Fluegel-
@@ -92,7 +93,7 @@
 // Fragment-Shader (weniger Details wie vor dem Reskin, klare Farbflaechen).
 
 export const MODEL3D_IDS = ['leon','mori','eduard','astronaut','ninja','cowboy','waldlaeuferin','piratin','ritter','roboter','magierin','samurai','wikingerin','detektiv','rennfahrerin','cyberpunk'];
-export const SMASH_CAMERA = { yawDeg: 28, pitchDeg: 8, fovDeg: 30 };
+export const SMASH_CAMERA = { yawDeg: 20, pitchDeg: 9, fovDeg: 32 };
 
 // Charakter-Definitionen: weniger Details (pre-Reskin), realistische
 // Koerpermasse (build: Breite/Hoehe/Masse), eigene Farbpalette + Props.
@@ -175,13 +176,13 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='true-voxel-slim-v38';
+export const MODEL3D_STYLE='true-voxel-slim-depth-v39';
 export const LEON_REFERENCE_ANATOMY={headHeights:8,legScale:1.06,armScale:1.09,waist:.3,slim:true,longLegs:true,longArms:true,ownDesign:true};
 export const JUMPFORCE_ANATOMY={headHeights:7.5,legShare:.5,armTo:'mid-thigh',shoulder:.52,waist:.33,hip:.36,smoothSurfaces:true,pixelArt:false,pbrShading:true,subtleAura:true};
 export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:false}; // V33 menschliche Proportionen, ohne Pixel Art
 export const SLIM_ANATOMY=HUMAN_ANATOMY;
-export const MODEL3D_RENDER_DIR='assets/portraits-v38';
-export const VOXEL_GRID=0.034; export const VOXEL_CELL=0.034; export const VOXEL_SLIM_X=0.9; // V38 kleine Voxel // chunky Pixel: Vertices aufs Voxel-Raster
+export const MODEL3D_RENDER_DIR='assets/portraits-v39';
+export const VOXEL_GRID=0.034; export const VOXEL_CELL=0.034; export const VOXEL_SLIM_X=1.0; export const VOXEL_DEPTH_Z=1.24; export const DEPTH_LAYERS={limb:0.065,chest:0.21,back:-0.24,hair:-0.2,coat:-0.3}; // V39 schmal vorne, echt tief // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
 const palQ=c=>c.map(x=>clamp3(x,0,1)); // V33 keine Pixel-Palette/Quantisierung, glatte Farben // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
@@ -353,11 +354,11 @@ export function poseFor(state={}, t=0){
 
 // V38 echte Voxel: Oberflaechen-Dreiecke -> besetzte Zellen -> nur
 // exponierte Wuerfelflaechen. Kein glattes Ellipsoid mehr sichtbar.
-export function voxelizeGeometry(src,cell=VOXEL_CELL,slimX=VOXEL_SLIM_X){
+export function voxelizeGeometry(src,cell=VOXEL_CELL,slimX=VOXEL_SLIM_X,depthZ=VOXEL_DEPTH_Z){
   const cells=new Map();
   const key=(x,y,z)=>x+','+y+','+z;
   for(let t=0;t<src.length;t+=27){
-    const A=[src[t]*slimX,src[t+1],src[t+2]*.84],B=[src[t+9]*slimX,src[t+10],src[t+11]*.84],C=[src[t+18]*slimX,src[t+19],src[t+20]*.84];
+    const A=[src[t]*slimX,src[t+1],src[t+2]*depthZ],B=[src[t+9]*slimX,src[t+10],src[t+11]*depthZ],C=[src[t+18]*slimX,src[t+19],src[t+20]*depthZ];
     const col=[src[t+6],src[t+7],src[t+8]];
     const u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],v=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
     const area=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
@@ -368,9 +369,14 @@ export function voxelizeGeometry(src,cell=VOXEL_CELL,slimX=VOXEL_SLIM_X){
       const ix=Math.floor(p[0]/cell),iy=Math.floor(p[1]/cell),iz=Math.floor(p[2]/cell),k=key(ix,iy,iz);
       const old=cells.get(k);
       // Frontdetails (Gesicht/Kleidung) gewinnen gegen dahinterliegende Flaechen
-      if(!old||p[2]>old.z)cells.set(k,{x:ix,y:iy,z:iz,c:col,z:p[2]});
+      if(!old||p[2]>old.pz)cells.set(k,{x:ix,y:iy,z:iz,c:col,pz:p[2]}); // V39 Bugfix: z-Zelle nicht ueberschreiben (war platt!)
     }
   }
+  // V39 Volumen fuellen: Oberflaechen allein hatten Loecher/platt gewirkt.
+  // Jede X/Y-Saeule zwischen Vorder- und Rueckseite wird solid gefuellt.
+  const cols=new Map();
+  for(const v of cells.values()){const k=v.x+','+v.y;const c=cols.get(k);if(!c)cols.set(k,{min:v,max:v});else{if(v.z<c.min.z)c.min=v;if(v.z>c.max.z)c.max=v;}}
+  for(const c of cols.values())for(let z=c.min.z;z<=c.max.z;z++){const k=key(c.min.x,c.min.y,z);if(!cells.has(k))cells.set(k,{x:c.min.x,y:c.min.y,z,c:(z-c.min.z<c.max.z-z?c.min.c:c.max.c),pz:z*cell});}
   const out=[];
   const faces=[
     {d:[1,0,0],n:[1,0,0],axis:0,u:2,v:1,flip:false},
@@ -422,8 +428,8 @@ export function buildCharacter(id, state={}, t=0){
   // Beine (Mori: sitzend gebeugt, Fuesse am Boden)
   for(const side of [1,-1]){
     const hip=side>0?P.hipL:P.hipR, knee=side>0?P.kneeL:P.kneeR;
-    const hipM=seated?chain(root,T(side*.13,.64,.02),RX(-1.45),RZ(side*.05))
-                     :chain(hips,T(side*.11*bw,-.04,0),RX(hip[0]),RZ(hip[2]||0));
+    const hipM=seated?chain(root,T(side*.13,.64,side*DEPTH_LAYERS.limb),RX(-1.45),RZ(side*.05))
+                     :chain(hips,T(side*.11*bw,-.04,side*DEPTH_LAYERS.limb),RX(hip[0]),RZ(hip[2]||0));
     g.cyl(chain(hipM,T(0,-.24*legS,0)),.082*bulkF,.105*bulkF,.48*legS,bot); // V32 Oberschenkel: oben Muskel, zum Knie schmaler
     const kneeM=chain(hipM,T(0,-.48*legS,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
@@ -445,16 +451,21 @@ export function buildCharacter(id, state={}, t=0){
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
   if(d.robe&&id!=='leon')g.cyl(chain(hips,T(0,-.3,0)),.36,.17,.62,top,10);
   // Huefte + Torso
-  g.box(chain(hips,T(0,.02,0)),.34*bw*bulkF,.24,.25*bulkF,d.bare?bot:top,.86); // V32 Huefte menschlich
+  g.box(chain(hips,T(0,.02,0)),.34*bw*bulkF,.24,.38*bulkF,d.bare?bot:top,.86); // V32 Huefte menschlich
   const torso=chain(hips,T(0,.12,0),RX(P.torsoPitch),RY(P.torsoYaw));
-  g.box(chain(torso,T(0,.29,0)),.4*bw*(.72+bulkF*.28),.6,.29*(.75+bulkF*.25),top,1.22); // V32 Torso: Taille schmal, Brust/Schultern breiter, menschliche Tiefe
+  g.box(chain(torso,T(0,.29,0)),.4*bw*(.72+bulkF*.28),.6,.44*(.75+bulkF*.25),top,1.22); // V39 Torso echt tief, vorne schmal
+  g.box(chain(torso,T(0,.38,DEPTH_LAYERS.chest)),.34*bw,.38,.1,shade(top,1.08),1.12); // Brust-Ebene vorne
+  g.box(chain(torso,T(0,.34,DEPTH_LAYERS.back)),.36*bw,.48,.1,shade(top,.72),1.08); // Ruecken-Ebene hinten
+  g.box(chain(torso,T(-.2*bw,.3,-.08)),.07,.5,.34,shade(top,.82));g.box(chain(torso,T(.2*bw,.3,-.08)),.07,.5,.34,shade(top,.9)); // Seitenwaende Tiefe
   // V24 Mitte rechts: langer Mantel (Ruecken + Seitenteile), Kragen,
   // breiter Guertel mit Schnalle + Taschen, geschichtete Kleidung.
   const coat=shade(top,.82), leather=C('#7a3d12');
   if(!seated&&!d.bare&&id!=='roboter'&&id!=='leon'){
-    g.box(chain(torso,T(0,-.18,-.16*bulkF)),.42*bw,.72,.07,coat,.82); // Mantelruecken bis Knie
-    g.box(chain(torso,T(-.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
-    g.box(chain(torso,T(.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
+    g.box(chain(torso,T(0,-.18,DEPTH_LAYERS.coat)),.42*bw,.72,.08,coat,.82); // V39 Mantelruecken weit hinten
+    g.box(chain(torso,T(0,-.24,DEPTH_LAYERS.coat-.09)),.38*bw,.62,.06,shade(coat,.72),.78); // zweite Mantelschicht
+    g.box(chain(torso,T(-.18*bw,-.2,DEPTH_LAYERS.coat+.05)),.08,.66,.07,shade(coat,1.08));g.box(chain(torso,T(.18*bw,-.2,DEPTH_LAYERS.coat+.05)),.08,.66,.07,shade(coat,.9));
+    g.box(chain(torso,T(-.24*bw,-.12,-.1)),.07,.6,.42*bulkF,coat,.85);
+    g.box(chain(torso,T(.24*bw,-.12,-.1)),.07,.6,.42*bulkF,coat,.85);
     g.box(chain(torso,T(0,.56,-.06)),.36*bw,.14,.3*bulkF,coat,.9); // Kragen
     g.box(chain(torso,T(-.13*bw,.3,.15*bulkF)),.1,.44,.025,coat); // Mantelaufschlag
     g.box(chain(torso,T(.13*bw,.3,.15*bulkF)),.1,.44,.025,coat);
@@ -497,11 +508,11 @@ export function buildCharacter(id, state={}, t=0){
   for(const side of [1,-1]){
     const sh=side>0?P.shL:P.shR, el=side>0?P.elL:P.elR;
     const shM=seated&&!(state.anim||'').startsWith('quick')&&!(state.anim||'').startsWith('heavy')
-      ?chain(torso,T(side*.21*bw,.5,0),RX(side>0?-.95:-.8),RZ(side*.18))
-      :chain(torso,T(side*.21*bw*bulkF,.5,0),RX(sh[0]),RZ(sh[2]||0)); // V32 Schulterbreite menschlich
+      ?chain(torso,T(side*.21*bw,.5,side*DEPTH_LAYERS.limb),RX(side>0?-.95:-.8),RZ(side*.18))
+      :chain(torso,T(side*.21*bw*bulkF,.5,side*DEPTH_LAYERS.limb),RX(sh[0]),RZ(sh[2]||0)); // V32 Schulterbreite menschlich
     g.sphere(shM,.115*bulkF,top);
-    g.box(chain(shM,T(side*.02,.06,0)),.16,.06,.16,acc); // Schulterpolster rund
-    g.box(chain(shM,T(side*.02,.11,0)),.15,.04,.15,acc2);
+    g.box(chain(shM,T(side*.02,.06,side*.035)),.16,.06,.25,acc); // Schulterpolster rund
+    g.box(chain(shM,T(side*.02,.11,-side*.025)),.15,.04,.22,acc2);
     g.cyl(chain(shM,T(0,-.19*armS,0)),.066*bulkF,.086*bulkF,.38*armS,d.bare?skin:top); // V32 Oberarm Muskel oben
     const elM=chain(shM,T(0,-.38*armS,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
@@ -513,12 +524,12 @@ export function buildCharacter(id, state={}, t=0){
   }
   // Kopf
   g.cyl(chain(torso,T(0,.62,0)),.062,.07,.16,skin); // V32 Hals menschlich
-  const head=chain(torso,T(0,.68,0),RX(P.headPitch),RY(P.headYaw),S(id==='leon'?.66:.71,id==='leon'?.72:.77,id==='leon'?.7:.75)); // V34 Leon kleinerer Kopf, V33 Kopf ~1/7,5 Koerperhoehe, Jump-Force-Anatomie
+  const head=chain(torso,T(0,.68,0),RX(P.headPitch),RY(P.headYaw),S(id==='leon'?.66:.71,id==='leon'?.72:.77,id==='leon'?.86:.9)); // V34 Leon kleinerer Kopf, V33 Kopf ~1/7,5 Koerperhoehe, Jump-Force-Anatomie
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
   const fd=FACE_DEFS[id]||FACE_DEFS.astronaut, iris=C(fd.iris), cheekC=C(fd.cheek);
   const skinD=shade(skin,.82),skinDD=shade(skin,.62),skinL=shade(skin,1.14);
   // V26 Gesicht neu: Schaedel, Stirn, Schlaefen, Wangenknochen, Kiefer, Kinn
-  g.box(chain(head,T(0,.24,-.01)),.34,.42,.33,skin,.94);
+  g.box(chain(head,T(0,.24,-.03)),.34,.42,.44,skin,.94); // V39 Kopf Tiefe Hinterkopf-Gesicht
   g.box(chain(head,T(0,.4,.1)),.3,.1,.14,skinL,.92); // Stirn
   g.box(chain(head,T(-.155,.32,.08)),.05,.18,.16,skinD);g.box(chain(head,T(.155,.32,.08)),.05,.18,.16,skinD); // Schlaefen
   g.box(chain(head,T(-.125,.19,.13)),.1,.09,.09,skinL);g.box(chain(head,T(.125,.19,.13)),.1,.09,.09,skinL); // Wangenknochen
@@ -713,6 +724,10 @@ export function buildCharacter(id, state={}, t=0){
   else if(hs==='hat'){g.cyl(chain(head,T(0,.42,0)),.34,.34,.035,C('#6b4426'),12);g.cyl(chain(head,T(0,.52,0)),.19,.16,.2,C('#7a4f2c'),10);}
   else if(hs==='wizard'){g.cyl(chain(head,T(0,.42,0)),.36,.36,.035,top,12);g.cone(chain(head,T(.03,.72,-.02),RZ(-.16)),.22,.62,top,10);}
   else if(hs==='cap'){g.box(chain(head,T(0,.42,-.02)),.4,.18,.4,top,.9);g.box(chain(head,T(0,.5,-.02)),.3,.07,.3,acc);g.box(chain(head,T(0,.36,.24)),.26,.03,.18,top);}
+  // V39 Haar-/Kragen-Schichten auf getrennten Tiefenebenen (Parallax)
+  for(let dl=0;dl<3;dl++)g.box(chain(head,T((dl-1)*.09,.34-dl*.13,DEPTH_LAYERS.hair-dl*.07)),.3-dl*.04,.34,.055,dl%2?shade(hair,.78):shade(hair,1.08));
+  g.box(chain(torso,T(0,.57,-.18)),.38*bw,.13,.2,shade(top,.78)); // Kragen hinten
+  g.box(chain(torso,T(0,.52,.2)),.3*bw,.09,.07,shade(top,1.12)); // Kragen vorne
   // Props / Waffen (nur Assets, kein Hintergrund/Schatten)
   const handR=chain(hands.R,RX(P.weaponPitch)), handL=hands.L;
   const steel=C('#cfd8e3'),wood=C('#7a4f2c'),gold=C('#ffd83d');
@@ -906,7 +921,7 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(root,T(.38,.865,.42)),.02,.012,.12,C('#22e6ff'));
     g.cyl(chain(root,T(.5,.88,.62)),.055,.045,.11,C('#f2f2f2'),8); // Kaffee
   }
-  return voxelizeGeometry(g.v); // V38 echte schmale Voxel statt glatter Form
+  return voxelizeGeometry(g.v); // V39 echte schmale Voxel mit Tiefe
 }
 export const MODEL3D_TRIANGLES = id => buildCharacter(id).length/27;
 
@@ -916,7 +931,7 @@ uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3
 void main(){vN=mat3(model)*n;vC=c;vP=p;gl_Position=mvp*vec4(p,1.);}`;
 const FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 uniform float alpha;uniform vec3 tint;
-// V38 echte Voxel 3D-Pixel-/Voxel-Stil: Farbband-Shading als Licht/Farbe,
+// V39 echte Voxel + raeumliche Tiefe: Seiten/Ruecken dunkler, Front heller,
 // keine Blockschatten, Details durch Kontrast/Rim/AO hervorgehoben.
 void main(){vec3 N=normalize(vN);vec3 V=vec3(0.,0.,1.);
 vec3 L=normalize(vec3(-.55,.85,.65));
@@ -932,7 +947,7 @@ vec3 col=mix(shadowTint,vC*1.08,wrap)*(.55+.62*wrap);
 col+=fill*vec3(.07,.09,.13);
 col+=spec*vec3(1.,.97,.92);
 col+=fres*vec3(.55,.75,1.)*.22; // dezente Aura-/Rim-Kante
-col*=ao;
+col*=ao*(.72+.28*clamp(N.z*.5+.5,0.,1.)); col*=1.-abs(N.x)*.16; // V39 Tiefen-Shading
 float lum=dot(col,vec3(.299,.587,.114));
 col=mix(vec3(lum),col,1.32); col=floor(col*24.+.5)/24.; // Voxel-Farbstufen, lebendig
 gl_FragColor=vec4(col*tint,alpha);}`;

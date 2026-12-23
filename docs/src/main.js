@@ -1253,7 +1253,7 @@ function v16Portrait(artKey) {
   if (!(ids.includes(artKey) || /^eduard-form[123]$/.test(artKey)) || typeof Image === 'undefined') return null;
   if (!V16_PORTRAITS[artKey]) {
     const img = new Image();
-    img.src = `assets/portraits-v38/${artKey}.png`; // V28 Render der Figur
+    img.src = `assets/portraits-v39/${artKey}.png`; // V28 Render der Figur
     V16_PORTRAITS[artKey] = img;
   }
   const img = V16_PORTRAITS[artKey];
@@ -4837,7 +4837,7 @@ function maybeStartVoiceCall() {
 
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
-const photoState = { idx: 1, yaw: .49, pitch: .14, roll: 0, dist: 3.4, fov: 30,
+const photoState = { idx: 1, yaw: .42, pitch: .16, roll: 0, dist: 3.4, fov: 30,
   panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V28: ohne Hintergrund/Plattform/Schatten
 const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
 function drawPhotoFrame(now) {
@@ -4896,7 +4896,7 @@ function wirePhoto() {
   $('photoRoll').addEventListener('input', e => { photoState.roll = Number(e.target.value) * Math.PI / 180; });
   $('photoFov').addEventListener('input', e => { photoState.fov = Number(e.target.value); });
   $('photoReset').addEventListener('click', () => { Object.assign(photoState,
-    { yaw:.49, pitch:.14, roll:0, dist:3.4, fov:30, panX:0, panY:0 });
+    { yaw:.42, pitch:.16, roll:0, dist:3.4, fov:30, panX:0, panY:0 });
     $('photoZoom').value = 34; $('photoRoll').value = 0; $('photoFov').value = 30; });
   $('photoShot').addEventListener('click', () => {
     const c = CHARACTERS[photoState.idx % CHARACTERS.length];
