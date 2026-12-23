@@ -1643,7 +1643,8 @@ export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,s
  cybercity:['car','bike','smoke','eat','drink','dance','run','chess'],
  christmas:['sled','skate','drink','eat','dance','chess','run','ball']}};
 export const ASSETS_V46={style:'detailed-isometric-voxel-assets-v46',baked:true,house:['windows','frames','curtains','door','knob','steps','roof-tiles','chimney','smoke','balcony','flower-boxes','bricks','sign'],car:['body','cabin','windows','wheels','hubcaps','headlights','taillights','grille','bumpers','mirrors','door-lines','handles','exhaust'],person:['head','hair','face','torso','clothing','arms','legs','shoes','activity-props'],activities:['walk','run','dance','eat','drink','chess','read','ball','garden','wave']};
-export const ISO_V45={style:'isometric-voxel-assets-v46',spacing:{far:384,mid:256,near:256},baked:true,assets:{
+export const ATMOSPHERE_V47={style:'dense-isometric-voxel-atmosphere-v47',dense:true,spacing:{far:192,mid:128,near:128},animations:{christmas:['string-lights','snow-sparkle','chimney-smoke','lantern-glow','choir-notes','ice-sparkle'],cybercity:['neon-flicker','hologram','drone','rain-reflections','traffic-lights','window-blink'],all:['twinkle-lights','smoke','birds','glow','life']},fill:['house','car','person','tree','bush','lamp','path','props']};
+export const ISO_V45={style:'isometric-voxel-assets-v47',spacing:{far:192,mid:128,near:128},baked:true,assets:{
  flowers:['tree','house','bush','car','person','path'],crystals:['crystal','house','rock','car','person','path'],snow:['pine','house','rock','car','person','path'],
  torches:['tower','house','rock','car','person','path'],pipes:['tree','house','bush','car','person','path'],ghost:['deadtree','house','rock','car','person','path'],
  fortress:['tower','house','rock','car','person','path'],clouds:['tree','house','bush','car','person','path'],desert:['cactus','house','rock','car','person','path'],
@@ -3241,10 +3242,10 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     for(let k=0;k<levels;k++){const w=w0*(1-k*0.17);
       cube(cx+(hash01(seed+k,7501)-0.5)*6*sc,by-k*w0*0.62,w,w*0.72,k%2?colB:colA);}
   };
-  const tree=(x,by,seed)=>{cube(x,by-34*sc,11*sc,38*sc,trunk);
-    stack(x,by-58*sc,4,52*sc,leaf,leafHi,seed);
+  const tree=(x,by,seed)=>{cube(x,by-34*sc,11*sc,38*sc,trunk);cube(x-16*sc,by-62*sc,10*sc,24*sc,trunk);cube(x+16*sc,by-70*sc,10*sc,28*sc,trunk);
+    stack(x,by-58*sc,5,54*sc,leaf,leafHi,seed);stack(x-34*sc,by-76*sc,3,34*sc,leafD,leaf,seed+4);stack(x+34*sc,by-84*sc,3,32*sc,leafHi,leaf,seed+8);
     g.fillStyle=acc;for(let k=0;k<6;k++)g.fillRect(pxSnap(x+(hash01(seed+k,7502)-0.5)*76*sc),pxSnap(by-(66+hash01(seed+k,7503)*92)*sc),5,5);};
-  const pine=(x,by,seed)=>{cube(x,by-26*sc,10*sc,30*sc,trunk);stack(x,by-44*sc,5,46*sc,leafD,leaf,seed);
+  const pine=(x,by,seed)=>{cube(x,by-26*sc,10*sc,30*sc,trunk);stack(x,by-44*sc,6,48*sc,leafD,leaf,seed);stack(x-28*sc,by-58*sc,3,28*sc,leafD,leaf,seed+3);stack(x+28*sc,by-66*sc,3,26*sc,leaf,leafHi,seed+6);
     if(deco==='snow'||deco==='christmas'){g.fillStyle='rgba(255,255,255,.92)';g.fillRect(pxSnap(x-10*sc),pxSnap(by-176*sc),20*sc,6);}
     if(deco==='christmas')for(let k=0;k<8;k++){g.fillStyle=['#ffd83d','#ff4757','#45d2ff','#51ffb0'][k%4];
       g.fillRect(pxSnap(x+(hash01(seed+k,7504)-0.5)*64*sc),pxSnap(by-(58+hash01(seed+k,7505)*104)*sc),5,5);}};
@@ -3364,12 +3365,21 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     const by=baseY+8+(hi%2)*14*sc,kind=kinds[mod(hi+layer,kinds.length)];
     g.fillStyle='rgba(8,12,28,.22)';g.beginPath();g.ellipse(x,by+12*sc,62*sc,10*sc,0,0,TAU);g.fill();
     (painters[kind]||tree)(x,by,hi*7+layer*31);
-    // V46: detailed house/car/person assets in every map/layer,
-    // deterministic slots (spacing divides strip => seamless loop).
-    if(i%3===0) car(x+spacing*0.34,by+18*sc,hi*13+layer*7);
-    if(i%3===1) person(x+spacing*0.36,by+20*sc,hi*17+layer*5);
-    if(i%3===2) person(x-spacing*0.34,by+20*sc,hi*19+layer*3+1);
-    if(layer===2) bush(x+spacing*0.34,by+16*sc,hi*11+3);
+    // V47: ganze Map dicht befuellt - zweite Reihe + Vordergrund,
+    // alles gleicher Iso-Voxel-Stil wie Baeume (cube/stack).
+    const fx=x+spacing*0.5,fby=by-26*sc;
+    const fillKind=kinds[mod(hi+layer+2,kinds.length)];
+    (painters[fillKind]||bush)(fx,fby,hi*23+layer*13+5);
+    if(i%2===0) car(x+spacing*0.30,by+22*sc,hi*13+layer*7);
+    else person(x+spacing*0.32,by+24*sc,hi*17+layer*5);
+    person(x-spacing*0.32,by+24*sc,hi*19+layer*3+1);
+    bush(x-spacing*0.46,by+18*sc,hi*11+3);
+    lamp(x+spacing*0.46,by+16*sc,hi*29+layer);
+    // Lichterkette / Neon-Girlande zwischen den Assets (gebaken)
+    for(let q=0;q<6;q++){const gx=x-spacing*0.42+q*spacing*0.17,gy=by-(118+Math.sin(q*1.1+hi)*10)*sc;
+      rect(gx,gy,6*sc,6*sc,[acc,acc2,'#ffd83d','#ff4757','#51ffb0','#45d2ff'][mod(q+hi,6)]);}
+    if(deco==='christmas'||deco==='snow')for(let q=0;q<7;q++)rect(x-spacing*0.45+q*spacing*0.15,by+8*sc,16*sc,5*sc,'rgba(255,255,255,.92)');
+    if(deco==='cybercity')for(let q=0;q<5;q++)rect(x-spacing*0.4+q*spacing*0.2,by+14*sc,22*sc,4*sc,rgba([acc,acc2,'#ffe45e'][q%3],0.55));
   }
 }
 
@@ -3889,7 +3899,7 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = ['v46-detailed-iso-voxel-assets', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
+  const key = ['v47-dense-iso-voxel-atmosphere', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
@@ -4623,7 +4633,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -5721,6 +5731,47 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       default: lifePerson(c,x,y,.8,col,t,seed,{walk:true});
     }
   }
+
+  // V47 animierte Atmosphaere: detailverliebte Lichter/Animationen,
+  // budgetiert (~12 Slots), Loop-Lock Spacing 128 teilt STRIP_W.
+  function drawAtmosphereV47(c,match,theme,camX,viewW,camY=0){
+    const deco=theme.deco,t=match.elapsed||0,K=kulisseOf(deco);
+    const spacing=qualityFactor<0.6?256:128,factor=.58;
+    const off=loopOffset(camX,match.course&&match.course.width,factor);
+    const start=Math.floor(off/spacing)-1,end=start+Math.ceil(viewW/spacing)+3;
+    const period=Math.round(STRIP_W/spacing);
+    for(let i=start;i<end;i++){
+      const hi=mod(i,period),x=camX+i*spacing-off+64,y=690+camY*factor;
+      // Lichterkette mit Twinkle (Winter + alle)
+      for(let q=0;q<7;q++){const gx=x-54+q*18,gy=y-150+Math.sin(q*1.05+hi)*9;
+        const tw=.45+.55*Math.abs(Math.sin(t*2.6+q*1.3+hi));
+        c.globalAlpha=tw;c.fillStyle=K.signs[mod(q+hi,K.signs.length)];c.fillRect(gx,gy,6,6);
+        if(deco==='christmas'||deco==='cybercity')drawGlow(c,gx+3,gy+3,20,c.fillStyle,.35*tw);}
+      c.globalAlpha=1;
+      // Rauch / Dampf steigt
+      kulisseSteam(c,x+34,y-168,t,hi*7,3,deco==='cybercity'?'rgba(120,220,255,':'rgba(235,242,255,');
+      if(deco==='christmas'||deco==='snow'){
+        for(let q=0;q<6;q++){const sx=x-50+mod(q*37+hi*13,110),sy=y-190+mod(t*(26+q*4)+q*53+hi*29,190);
+          c.fillStyle='rgba(255,255,255,.92)';c.fillRect(sx+Math.sin(t*2+q)*5,sy,4,4);}
+        drawGlow(c,x,y-70,74,'#ffd83d',.20+.08*Math.sin(t*2+hi));
+        c.fillStyle='#ffd83d';for(let q=0;q<3;q++)c.fillRect(x-30+q*28,y-118-Math.sin(t*3+q+hi)*7,5,11); // Chor-Noten
+      }else if(deco==='cybercity'){
+        const flick=(Math.sin(t*17+hi*9)>.82)?.25:1;
+        c.globalAlpha=flick;c.fillStyle=K.signs[mod(hi,K.signs.length)];c.fillRect(x-8,y-196,16,58);
+        c.fillStyle='rgba(255,255,255,.92)';for(let q=0;q<4;q++)c.fillRect(x-4,y-188+q*14,8,4);c.globalAlpha=1;
+        drawGlow(c,x,y-166,62,K.signs[mod(hi,K.signs.length)],.42*flick);
+        const dx=x+Math.sin(t*.9+hi)*44,dy=y-218+Math.sin(t*2.4+hi)*7; // Drohne
+        c.fillStyle='#d7f6ff';c.fillRect(dx-13,dy,26,7);c.fillStyle='#ff2ea6';c.fillRect(dx-3,dy+7,6,5);
+        drawGlow(c,dx,dy+10,30,'#22e6ff',.4);
+        for(let q=0;q<4;q++){c.fillStyle=rgba(K.signs[mod(q+hi,K.signs.length)],.5);
+          c.fillRect(x-44+q*26,y+18+Math.sin(t*5+q)*2,18,4);} // Regen-Reflexionen
+      }else{
+        for(let q=0;q<4;q++){const gx=x-42+q*28,gy=y-120+Math.sin(t*2.2+q+hi)*10;
+          c.fillStyle=rgba(K.signs[mod(q+hi,K.signs.length)],.75);c.fillRect(gx,gy,5,5);}
+        drawGlow(c,x,y-86,54,K.win,.14+.05*Math.sin(t*2+hi));
+      }
+    }
+  }
   function drawLifeV44(c,match,theme,camX,viewW,camY=0){
     const K=kulisseOf(theme.deco),t=match.elapsed||0;
     const kinds=LIFE_V44.scenes[theme.deco]||LIFE_V44.scenes.flowers;
@@ -6114,6 +6165,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     drawDepthProps3D(c, match, theme, camX, viewW, camY); // V40 3D-Schmuck-Sprites
     drawKulisseLife(c, match, theme, camX, viewW, camY); // V14 lebendige Kulisse
+    drawAtmosphereV47(c, match, theme, camX, viewW, camY); // V47 Atmosphaere
     drawLifeV44(c, match, theme, camX, viewW, camY); // V44 Leben
     drawDecoProps(c, match, theme, camX, viewW, camY);
     drawAmbient(c, match, theme, camX, viewW, camY);
