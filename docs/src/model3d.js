@@ -1,5 +1,6 @@
-// V21: 3D-Pixel-Art-Aequivalent (Voxel/Pixel-Bloecke, chunky Pixel,
-// begrenzte Palette, Nearest-Neighbor-Quantisierung im Shader).
+// V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+// grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
+// ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: Alle 16 im freigegebenen Leon-Verfahren (3D realistic Pixel Art,
 // Rigging/Mesh-Deforming/Shading/Sculpting/Baking/Low-Poly-Cleaning),
 // direkt im Spiel + Foto-Modus. Kein Charakter hat transparente Stellen:
@@ -58,10 +59,11 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const VOXEL_GRID=0.045; // chunky Pixel: Vertices aufs Voxel-Raster
+export const VOXEL_GRID=0.055; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 Stufen) // V21: 3D-Pixel-Art-Aequivalent (Voxel/Pixel-Bloecke, chunky Pixel,
-// begrenzte Palette, Nearest-Neighbor-Quantisierung im Shader).
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 Stufen) // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+// grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
+// ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
@@ -83,22 +85,15 @@ class Geo {
     this.quad(D,C,G,H,col); this.quad(B,A,E,F,col); this.quad(C,B,F,G,col);
     this.quad(A,D,H,E,col); this.quad(H,G,F,E,col); this.quad(A,B,C,D,col);
   }
-  sphere(m,r,col,seg=7,rings=5){
-    const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
-    for(let i=0;i<rings;i++){const p0=Math.PI*i/rings,p1=Math.PI*(i+1)/rings;
-      for(let j=0;j<seg;j++){const t0=2*Math.PI*j/seg,t1=2*Math.PI*(j+1)/seg;
-        const q=(p,t)=>P(r*Math.sin(p)*Math.cos(t),r*Math.cos(p),r*Math.sin(p)*Math.sin(t));
-        this.quad(q(p0,t0),q(p0,t1),q(p1,t1),q(p1,t0),col);}}
+  sphere(m,r,col,seg=7,rings=5){ // Voxel-Ball: gestufte Bloecke statt Kugel
+    this.box(m,r*1.55,r*.72,r*1.55,col);
+    this.box(chain(m,T(0,r*.62,0)),r*1.25,r*.62,r*1.25,col);
+    this.box(chain(m,T(0,-r*.62,0)),r*1.25,r*.62,r*1.25,col);
   }
-  cyl(m,r0,r1,h,col,seg=6){ // Achse Y, zentriert
-    const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
-    for(let j=0;j<seg;j++){const t0=2*Math.PI*j/seg,t1=2*Math.PI*(j+1)/seg;
-      const a=P(r0*Math.cos(t0),-h/2,r0*Math.sin(t0)),b=P(r0*Math.cos(t1),-h/2,r0*Math.sin(t1));
-      const c=P(r1*Math.cos(t1),h/2,r1*Math.sin(t1)),d=P(r1*Math.cos(t0),h/2,r1*Math.sin(t0));
-      this.quad(a,b,c,d,col);
-      this.tri(P(0,h/2,0),d,c,col); this.tri(P(0,-h/2,0),b,a,col);}
+  cyl(m,r0,r1,h,col,seg=6){ // Voxel-Prisma: quadratischer Querschnitt
+    this.box(m,r0*1.72,h,r0*1.72,col,r0?r1/r0:1);
   }
-  cone(m,r,h,col,seg=8){ this.cyl(m,r,0.001,h,col,seg); }
+  cone(m,r,h,col,seg=8){ this.box(chain(m,T(0,-h*.32,0)),r*1.6,h*.38,r*1.6,col); this.box(chain(m,T(0,h*.05,0)),r*1.1,h*.38,r*1.1,col); this.box(chain(m,T(0,h*.38,0)),r*.55,h*.3,r*.55,col); }
   torus(m,R,r,col,seg=10,tube=4){
     const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
     for(let i=0;i<seg;i++){const a0=2*Math.PI*i/seg,a1=2*Math.PI*(i+1)/seg;
@@ -166,11 +161,11 @@ export function buildCharacter(id, state={}, t=0){
     const hip=side>0?P.hipL:P.hipR, knee=side>0?P.kneeL:P.kneeR;
     const hipM=seated?chain(root,T(side*.15,.98,.02),RX(-1.45),RZ(side*.05))
                      :chain(hips,T(side*.15*bw,-.04,0),RX(hip[0]),RZ(hip[2]||0));
-    g.cyl(chain(hipM,T(0,-.21,0)),.105*bulkF,.085*bulkF,.44,bot);
+    g.cyl(chain(hipM,T(0,-.21,0)),.125*bulkF,.105*bulkF,.44,bot);
     const kneeM=chain(hipM,T(0,-.44,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
-    g.cyl(chain(kneeM,T(0,-.2,0)),.08*bulkF,.062*bulkF,.42,d.bare?skin:bot);
-    g.box(chain(kneeM,T(0,-.44,.07)),.13,.09,.27,shoe);
+    g.cyl(chain(kneeM,T(0,-.2,0)),.1*bulkF,.082*bulkF,.42,d.bare?skin:bot);
+    g.box(chain(kneeM,T(0,-.42,.09)),.17,.14,.34,shoe);g.box(chain(kneeM,T(0,-.5,.1)),.18,.055,.37,C('#f4efe6'));
   }
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
   if(d.robe)g.cyl(chain(hips,T(0,-.3,0)),.36,.22,.62,top,10);
@@ -196,17 +191,17 @@ export function buildCharacter(id, state={}, t=0){
       ?chain(torso,T(side*.27*bw,.48,0),RX(side>0?-.95:-.8),RZ(side*.18))
       :chain(torso,T(side*.27*bw*bulkF,.48,0),RX(sh[0]),RZ(sh[2]||0));
     g.sphere(shM,.115*bulkF,top);
-    g.cyl(chain(shM,T(0,-.17,0)),.09*bulkF,.075*bulkF,.36,d.bare?skin:top);
+    g.cyl(chain(shM,T(0,-.17,0)),.105*bulkF,.09*bulkF,.36,d.bare?skin:top);
     const elM=chain(shM,T(0,-.36,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
-    g.cyl(chain(elM,T(0,-.16,0)),.07*bulkF,.058*bulkF,.34,skin);
+    g.cyl(chain(elM,T(0,-.16,0)),.085*bulkF,.07*bulkF,.34,skin);
     const hand=chain(elM,T(0,-.36,0)); hands[side>0?'L':'R']=hand;
     g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
   // Kopf
   const head=chain(torso,T(0,.62,0),RX(P.headPitch),RY(P.headYaw));
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
-  g.sphere(chain(head,T(0,.24,0),S(.92,1.08,.98)),.21,skin,14,10);
+  g.box(chain(head,T(0,.24,0)),.4,.46,.38,skin,.94); // Voxel-Kopf
   g.sphere(chain(head,T(-.2,.24,0)),.045,skin,7,5);g.sphere(chain(head,T(.2,.24,0)),.045,skin,7,5); // Ohren
   g.box(chain(head,T(-.075,.315,.2)),.07,.018,.015,shade(hair,.75));g.box(chain(head,T(.075,.315,.2)),.07,.018,.015,shade(hair,.75)); // Brauen
   g.box(chain(head,T(0,.115,.205)),.07,.016,.015,shade(skin,.62)); // Mund
@@ -215,8 +210,14 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(head,T(.075,.26,.195)),.035,.05,.02,C('#1c1c22'));
   g.box(chain(head,T(0,.17,.21)),.045,.07,.04,skin); // Nase
   if(d.beard)g.box(chain(head,T(0,.055,.1),RX(.25)),.27,.2,.16,C(d.beard),.8);
-  // Haare / Kopfbedeckung
+  // Haare / Kopfbedeckung: gestufte Voxel-Haarkappe (Referenz)
   const hs=d.hairStyle;
+  if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap'].includes(hs)){
+    g.box(chain(head,T(0,.44,-.03)),.45,.2,.43,hair,.9);
+    g.box(chain(head,T(0,.52,-.06)),.38,.12,.36,hair,.85);
+    g.box(chain(head,T(-.2,.28,-.08)),.09,.34,.3,hair);
+    g.box(chain(head,T(.2,.28,-.08)),.09,.34,.3,hair);
+  }
   if(hs==='curly'){for(let i=0;i<9;i++){const a=i/8*Math.PI;g.sphere(chain(head,T(Math.cos(a)*.17,.34+Math.sin(a)*.1,-.03)),.105,hair,7,5);}g.sphere(chain(head,T(0,.42,-.02)),.16,hair,8,6);}
   else if(hs==='slick'){g.sphere(chain(head,T(0,.36,-.045),S(1,.72,1.05)),.215,hair,10,7);
     g.box(chain(head,T(-.19,.12,-.05)),.07,.34,.16,hair);g.box(chain(head,T(.19,.12,-.05)),.07,.34,.16,hair);}
@@ -301,9 +302,10 @@ uniform float alpha;uniform vec3 tint;
 float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){vec3 N=normalize(vN);vec3 L=normalize(vec3(-.45,.8,.65));
 float dif=max(dot(N,L),0.);float rim=pow(1.-abs(N.z),2.2)*.28;
-vec3 q=floor(vP*14.);float dith=(hash(q)-.5)*.14; // chunky Pixel-Zellen, Nearest
-vec3 col=vC*(.42+.72*dif+dith)+rim*vec3(.65,.8,1.)*.35;
-col=floor(col*6.)/6.;col=mix(col,tint,.18); // begrenzte Palettegl_FragColor=vec4(col,alpha);}`;
+vec3 q=floor(vP*18.);float dith=(hash(q)-.5)*.05;
+vec3 col=vC*(.62+.48*dif+dith)+rim*vec3(.65,.8,1.)*.18;
+col=floor(col*7.)/7.;col=mix(col,tint,.12);
+gl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
   let gl=null;
@@ -366,8 +368,8 @@ export function createModel3DRenderer(canvas){
     drawPhoto(id,state,t,opts={}){
       const W=canvas.width,H=canvas.height;
       gl.viewport(0,0,W,H);
-      const bg=opts.bg||[0.05,0.07,0.13];
-      gl.clearColor(bg[0],bg[1],bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      const bg=opts.bg||null; // V22: ohne Hintergrund (transparent), ohne Plattform, ohne Schatten
+      if(bg)gl.clearColor(bg[0],bg[1],bg[2],1);else gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       const fov=(opts.fov||30)*Math.PI/180, dist=opts.dist||3.4;
       const proj=perspective(fov,W/H,.1,100);
       const model=chain(T(opts.panX||0,(opts.panY||0)-.92,-dist),RZ(opts.roll||0),

@@ -8,8 +8,8 @@ const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const renderSrc = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-ok((index.match(/V20/g) || []).length >= 3, 'V17 in Titel/HUD/Logo');
-ok(sw.includes("'sprite-n-run-v20'"), 'SW-Cache v17-1');
+ok((index.match(/V21/g) || []).length >= 3, 'V17 in Titel/HUD/Logo');
+ok(sw.includes("sprite-n-run-v22"), 'SW-Cache v17-1');
 const render = await import('../src/render.js');
 ok(render.V16_CHARACTER_IDS.length === 16, '16 V16-Charaktere');
 for (const id of render.V16_CHARACTER_IDS) {

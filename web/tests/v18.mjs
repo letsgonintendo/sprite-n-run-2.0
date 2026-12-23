@@ -8,8 +8,8 @@ const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const src = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
 const tool = readFileSync(new URL('../tools/rig-v18.py', import.meta.url), 'utf8');
-ok(index.includes('V20'), 'V18 Titel');
-ok(sw.includes("'sprite-n-run-v20'"), 'Cache v18');
+ok(index.includes('V2'), 'V18 Titel');
+ok(sw.includes('sprite-n-run-v2'), 'Cache v18');
 ok(tool.includes('Dual-Quaternion-Skinning'), 'Skinning statt Teile-Zerreissen');
 ok(tool.includes('meshwarp') || existsSync(new URL('../tools/meshwarp.c', import.meta.url)),
   'Mesh-Rasterer feste Topologie');

@@ -137,7 +137,7 @@ console.log('Source guards (UI)');
   check('diagnose error code', main.includes('Fehlercode:'));
   check('host ice timer', online.includes('armIceTimer'));
   check('lobby TURN config', lobby.includes('LOBBY_ICE_SERVERS'));
-  check('version 17', index.includes('V20'));
+  check('version 17', index.includes('V22'));
 }
 
 console.log(`\nV12.4: ${passed} passed, ${failed} failed`);

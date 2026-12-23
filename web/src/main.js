@@ -37,6 +37,9 @@ import * as voiceLib from './voice.js';
 import { currentPlatform, renderSize, createAdaptiveScaler } from './platform.js';
 import * as matchflow from './matchflow.js';
 import { createModel3DRenderer } from './model3d.js';
+import * as settingsProfile from './settings-profile.js';
+// V20.1: eigener Standard wird bei jedem Start geladen (vor Auswahl/Profil/Steuerung).
+try { settingsProfile.seedBuiltinDefault(localStorage); settingsProfile.applyMyDefaultAtBoot(localStorage); } catch { /* privater Modus */ }
 
 // V14: Plattform (Desktop/Android/iOS) steuert Defaults, Render-Skalierung
 // und Hinweise, statt alles aufs iPhone zu konfigurieren.
@@ -51,7 +54,7 @@ const backdrop = $('backdrop');
 const stage = $('stage');
 const frame = $('frame');
 const renderer = createRenderer(canvas, backdrop);
-renderer.setQuality?.(platform.quality);
+renderer.setQuality?.(platform.quality); // Auswahl wird nach dem Laden unten angewandt
 const overlay = $('overlay');
 const editorPanel = $('editorPanel');
 const toast = $('toast');
@@ -110,19 +113,19 @@ const courseName = id => id === 'random' ? 'Zufalls-Map' : (courseById(id)?.name
 const MENU_KEY = 'sprite-n-run-v8-menu';
 const MENU_KEY_OLD = ['star-battle-v7-menu', 'star-battle-v6-menu']; // migrated
 const selection = {
-  mode: 'cpu',                                   // 'cpu' | 'local'
-  characters: [CHARACTERS[0].id, otherCharacterId(CHARACTERS[0].id),
-    CHARACTERS[2]?.id || CHARACTERS[0].id, CHARACTERS[3]?.id || CHARACTERS[0].id],
-  course: COURSES[0]?.id || 'random',
+  mode: 'local',                                   // 'cpu' | 'local'
+  characters: ['eduard', 'waldlaeuferin', 'eduard', 'astronaut'],
+  course: 'random',
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
-  rouletteRate: 7, customMoves: false, sound: true, musicVolume: 70,
-  botLevel: 4, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
-  playerCount: 2, // V12: 2..4 lokal (Online bleibt 2)
-  slotBots: [null, null, null, null], // V12: null=Mensch, Zahl=CPU-Stufe pro Slot
+  rouletteRate: 7, customMoves: true, sound: true, musicVolume: 70,
+  botLevel: 7, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
+  playerCount: 4, // V12: 2..4 lokal (Online bleibt 2)
+  slotBots: [null, null, 7, 7], // V12: null=Mensch, Zahl=CPU-Stufe pro Slot
   zoom: 1.25, // V12: Kamera-Zoom 1.0..1.6 (reinzoomen statt skalieren)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
   touchVisibility: 'auto', coinCount: 12, enemyCount: 6, mapPreviewMode: 'hold',
-  faceToFace: false // V12.1: 2P Touch gegenüber (obere Hälfte 180°)
+  faceToFace: false, // V12.1: 2P Touch gegenüber (obere Hälfte 180°)
+  graphicsQuality: 'auto' // V20.1: auto|high|balanced|lite
 };
 // Nur bekannte Items + bekannte Regeln übernehmen (kaputtes/fremdes
 // localStorage oder Online-Nachrichten dürfen nichts Fremdes einschleusen).
@@ -187,6 +190,7 @@ try {
     for (const k of ['coinCount','enemyCount']) if(Number.isFinite(saved[k])) selection[k]=Math.max(0,Math.min(50,Math.round(saved[k])));
     if(['hold','toggle'].includes(saved.mapPreviewMode)) selection.mapPreviewMode=saved.mapPreviewMode;
     if (typeof saved.faceToFace === 'boolean') selection.faceToFace = saved.faceToFace;
+    if (['auto','high','balanced','lite'].includes(saved.graphicsQuality)) selection.graphicsQuality = saved.graphicsQuality;
     if (Number.isFinite(saved.zoom)) {
       selection.zoom = Math.max(1, Math.min(1.6, saved.zoom));
     }
@@ -195,6 +199,10 @@ try {
 function saveSelection() {
   try { localStorage.setItem(MENU_KEY, JSON.stringify(selection)); } catch { /* ignore */ }
 }
+function applyGraphicsQuality() {
+  renderer.setQuality?.(selection.graphicsQuality === 'auto' ? platform.quality : selection.graphicsQuality);
+}
+applyGraphicsQuality();
 
 // --- Player Card / Achievements (V10) -------------------------------------
 let profile = profileLib.loadProfile(localStorage);
@@ -362,11 +370,11 @@ const botLevelLabel = v => {
 };
 
 // --- Shell state -------------------------------------------------------------
+let versus = 'local';        // 'local' | 'online' (vor Match-Erstellung, V20.2)
 let match = createMatch(matchOptions(selection.mode));
 let matchCharacters = effectiveCharacters(selection.mode);
 let screen = 'title'; // title|main|mode|online|character|map|items|settings|help|pause|profile|null
 let flow = false;            // inside Versus flow (Map -> Charakter -> Start)
-let versus = 'local';        // 'local' | 'online'
 let panelReturn = null;      // 'character' when Map/Items opened from char panel
 let picking = 0;             // character select: which player is picking
 let chosen = [false, false, false, false]; // both chosen (+ Stufe bestaetigt) -> Start bar
@@ -1639,7 +1647,9 @@ function focusablesFor(name) {
       $('itemsAll'), $('itemsNone'), $('itemsClassic'), $('itemsBack')];
     case 'settings': return [$('itemsButton'), $('controlsButton'), $('helpButton'),
       ...settingRows.map(r => r.el), $('fullscreenButton2'),
-      $('rotateButton2'), $('settingsBack')];
+      $('rotateButton2'), $('saveMyDefault'), $('resetMyDefault'),
+      $('exportMyDefault'), $('myDefaultCode'), $('importMyDefault'),
+      $('factoryReset'), $('settingsBack')];
     case 'profile':
       buildProfileScreen();
       return [$('profileName'), $('profileNameSave'),
@@ -2311,6 +2321,10 @@ const SETTING_DEFS = [
   { key: 'enemyCount', label: '👾 Gegner auf der Map', numeric: [0,50], fmt: v=>v===0?'Aus':`${v}` },
   { key: 'mapPreviewMode', label: '🗺 Map Preview (Minus/View/Create)', values: ['hold','toggle'], fmt: v=>v==='toggle'?'Umschalten':'Halten' },
   {
+    key: 'graphicsQuality', label: '🖥 Grafik / Performance', values: ['auto','high','balanced','lite'],
+    fmt: v => ({auto:'Auto',high:'Hoch',balanced:'Ausgewogen',lite:'Sparsam'})[v] || v
+  },
+  {
     key: 'touchVisibility', label: 'Touch-Steuerung', values: ['auto', 'on', 'off'],
     fmt: v => v === 'on' ? 'Immer an' : v === 'off' ? 'Immer aus' : 'Auto 🎮'
   }
@@ -2409,6 +2423,7 @@ function adjustSetting(key, dir) {
     if (key === 'sound') syncSound(selection[key]);
     if (key === 'touchVisibility') controls.setTouchVisibility(selection[key]);
     if (key === 'zoom') renderer.setZoom?.(selection.zoom);
+    if (key === 'graphicsQuality') applyGraphicsQuality();
   }
   ensureAudio();
   playCue('menuSelect');
@@ -4440,7 +4455,7 @@ window.visualViewport?.addEventListener?.('resize', scheduleFitCanvas);
 // Spiel (jeder könnte sonst das Repo ändern). Beitreten per Code geht
 // immer, auch wenn kein Directory erreichbar ist.
 const lobbyState = {
-  visibility: 'public',
+  visibility: (() => { try { const v = JSON.parse(localStorage.getItem('sprite-n-run-online-options') || '{}').visibility; return ['public','private','code','friends'].includes(v) ? v : 'public'; } catch { return 'public'; } })(),
   directory: null, directoryMode: null,
   lobbies: [], friends: lobbyLib.loadFriends(localStorage),
   friendsOnly: false, publishedCode: '',
@@ -4823,8 +4838,8 @@ function maybeStartVoiceCall() {
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
 const photoState = { idx: 1, yaw: .49, pitch: .14, roll: 0, dist: 3.4, fov: 30,
-  panX: 0, panY: 0, pose: 'idle', bg: 'studio', raf: 0, renderer: null };
-const PHOTO_BGS = { studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
+  panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V22: ohne Hintergrund/Plattform/Schatten
+const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
 function drawPhotoFrame(now) {
   if (screen !== 'photo') { photoState.raf = 0; return; }
   const cv = $('photo3d');
@@ -4914,6 +4929,56 @@ $('photoButton').addEventListener('click', () => {
 $('settingsButton').addEventListener('click', () => {
   if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('settings'); }
 });
+// --- V20.1: Mein Standard -------------------------------------------------
+function refreshMyDefaultStatus() {
+  const el = $('myDefaultStatus'); if (!el) return;
+  const saved = settingsProfile.loadMyDefault(localStorage);
+  el.textContent = saved
+    ? '⭐ Dein Standard ist gespeichert und wird bei jedem Start geladen.\n' + settingsProfile.snapshotSummary(saved)
+    : 'Noch kein eigener Standard gespeichert. Stelle alles so ein, wie du es willst, und tippe dann auf Speichern.';
+}
+function currentSettingsOverrides() {
+  saveSelection(); saveProfileNow();
+  try { localStorage.setItem('sprite-n-run-online-options', JSON.stringify({ visibility: lobbyState.visibility })); } catch {}
+  try { localStorage.setItem('snr-force-relay', onlineState.forceRelay ? '1' : '0'); } catch {}
+  return {};
+}
+function confirmSettings(text) {
+  try { return typeof confirm !== 'function' || confirm(text); } catch { return true; }
+}
+$('saveMyDefault')?.addEventListener('click', () => {
+  const preview = settingsProfile.snapshotSettings(localStorage, currentSettingsOverrides());
+  if (!confirmSettings('Diese Einstellungen als deinen Standard speichern?\n\n' + settingsProfile.snapshotSummary(preview) + '\n\nSie werden bei jedem Start geladen. Spielfortschritt und Freunde bleiben unverändert.')) return;
+  const saved = settingsProfile.saveMyDefault(localStorage, currentSettingsOverrides());
+  refreshMyDefaultStatus();
+  showToast(saved ? '⭐ Gespeichert! Das ist jetzt dein Standard bei jedem Start.' : '⚠ Speichern nicht möglich (privater Modus?).', 4200);
+});
+$('resetMyDefault')?.addEventListener('click', () => {
+  const saved = settingsProfile.loadMyDefault(localStorage);
+  if (!saved) { showToast('Noch kein eigener Standard gespeichert.', 3200); return; }
+  if (!confirmSettings('Auf deinen Standard zurücksetzen?\n\n' + settingsProfile.snapshotSummary(saved))) return;
+  if (settingsProfile.applySnapshot(localStorage, saved)) location.reload();
+});
+$('exportMyDefault')?.addEventListener('click', async () => {
+  const saved = settingsProfile.loadMyDefault(localStorage) ||
+    settingsProfile.snapshotSettings(localStorage, currentSettingsOverrides());
+  const code = settingsProfile.encodeSettingsCode(saved);
+  if ($('myDefaultCode')) $('myDefaultCode').value = code;
+  try { await navigator.clipboard.writeText(code); showToast('📋 Standard-Code kopiert. Damit kannst du ihn sichern oder teilen.', 4200); }
+  catch { showToast('📋 Code steht im Feld – bitte manuell kopieren.', 4200); }
+});
+$('importMyDefault')?.addEventListener('click', () => {
+  const imported = settingsProfile.decodeSettingsCode($('myDefaultCode')?.value);
+  if (!imported) { showToast('⚠ Code nicht erkannt. Bitte vollständigen SNRSET1-Code einfügen.', 4200); return; }
+  if (!confirmSettings('Diesen Code importieren und als deinen Standard setzen?\n\n' + settingsProfile.snapshotSummary(imported))) return;
+  try { localStorage.setItem(settingsProfile.DEFAULT_PROFILE_KEY, JSON.stringify(imported)); } catch {}
+  if (settingsProfile.applySnapshot(localStorage, imported)) location.reload();
+});
+$('factoryReset')?.addEventListener('click', () => {
+  if (!confirmSettings('Werkseinstellungen?\n\nAlle Einstellungen und dein gespeicherter Standard werden gelöscht. Spielfortschritt, Achievements und Freunde bleiben erhalten.')) return;
+  if (settingsProfile.resetToFactory(localStorage)) location.reload();
+});
+refreshMyDefaultStatus();
 $('itemsButton').addEventListener('click', () => {
   if (screen === 'settings') { panelReturn = null; showScreen('items'); }
 });
@@ -5108,6 +5173,7 @@ $('onlineRelay')?.addEventListener('click', () => {
 $('lobbyVisibility').addEventListener('click', () => {
   const order = ['public', 'private', 'code', 'friends'];
   lobbyState.visibility = order[(order.indexOf(lobbyState.visibility) + 1) % order.length];
+  try { localStorage.setItem('sprite-n-run-online-options', JSON.stringify({ visibility: lobbyState.visibility })); } catch {}
   refreshVisibilityButton();
   playCue('menuMove');
   if (onlineState.code && onlineState.isHost) {
