@@ -3232,6 +3232,10 @@ function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
       if (attacker.comboHits >= 3) match.zoomPunch = Math.max(match.zoomPunch || 0, 0.55);
       emit(match,'comboHit',center(victim).x,victim.y-46,attacker.comboHits+'x KOMBO!','#ffd83d',{player:attacker.index,count:attacker.comboHits});
     }
+    // V14.1 Hit-Confirm: Treffer verkuerzt die Punch-Erholung
+    // (0.32 -> max 0.20s), Whiff bleibt bestrafbar. Kombos fliessen,
+    // Button-Mashing ins Leere lohnt sich nicht.
+    if (attacker.punchCooldown > 0.20) attacker.punchCooldown = 0.20;
     attacker.squash = Math.min(attacker.squash || 0, -0.12);
     emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboHits});
   }

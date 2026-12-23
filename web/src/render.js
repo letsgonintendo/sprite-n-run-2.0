@@ -1417,7 +1417,7 @@ function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
     for (let ri = 0; ri < rows; ri++) {
       const wx = x + 10 + ci * ((w - 20) / cols) + 3;
       const wy = ry + 16 + ri * 44;
-      const ww = Math.min(22, (w - 24) / cols - 7), wh = 27;
+      const ww = Math.max(6, Math.min(22, (w - 24) / cols - 7)), wh = 27;
       if (wy + wh > baseY - lift - 34) continue;
       const lit = rnd(ci * 7 + ri, 91) > 0.34;
       g.fillStyle = shade(wall, 0.6);
