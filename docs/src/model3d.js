@@ -1,3 +1,5 @@
+// V28: Ordentliche Schattierung Gesicht/Koerper (Key/Fill/Rim/Hemisphaere,
+// weicher Terminator, AO, warme Lichter/kuehle Schatten, Tiefe).
 // V27: Gesichter mit Charakter je Archetyp (boese/heldenhaft/unscheinbar/
 // muede/frech/geheimnisvoll), Augen+Mund weniger glossy, Iris darf leuchten.
 // V26: Gesichter aller 16 mit sehr viel Detail neu designt
@@ -7,7 +9,7 @@
 // ignoriert): satte Farben, starke Kontraste, Rim-Light, feinere
 // symmetrische Bloecke/Halbbloecke, Gesicht/Haare/Kleidung/Accessoires/
 // Waffen detailreich. Alle Sprites im Spiel sind Render der jeweiligen
-// Figur (assets/portraits-v27/). Ohne Hintergrund/Plattform/Schatten.
+// Figur (assets/portraits-v28/). Ohne Hintergrund/Plattform/Schatten.
 // V23: Block-Modellierung wie gestapelte symmetrische Bloecke.
 // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
@@ -94,8 +96,8 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='gesichter-charakter-v27';
-export const MODEL3D_RENDER_DIR='assets/portraits-v27';
+export const MODEL3D_STYLE='schattierung-v28';
+export const MODEL3D_RENDER_DIR='assets/portraits-v28';
 export const VOXEL_GRID=0.04; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
 const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*15)/15); // V25 satte Palette, kaum Abstufungsverlust // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
@@ -300,6 +302,14 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(torso,T(.16*bw,.24,.155*bulkF)),.1,.09,.02,shade(top,.7)); // Brusttaschen
   for(let st2=-2;st2<=2;st2++)if(st2)g.sphere(chain(torso,T(st2*.085*bw,.02,.16*bulkF)),.02,C('#ffd400'),6,5); // Guertelstifte
   g.sphere(chain(torso,T(0,.02,.185*bulkF)),.032,acc2,7,5); // Schnallen-Edelstein
+  // V28 Schattierung Koerper: Seiten-/Falten-/AO-Schatten + Lichtkante (Face-Quads)
+  const tsh=(x,y,w,h,c)=>g.face(torso,[[x-w/2,y-h/2,.162*bulkF],[x+w/2,y-h/2,.162*bulkF],[x+w/2,y+h/2,.162*bulkF],[x-w/2,y+h/2,.162*bulkF]],[0,0,1],c);
+  tsh(-.2*bw,.27,.07,.52,shade(top,.58)); // Torso Schattenseite
+  tsh(.2*bw,.27,.07,.52,shade(top,1.18)); // Torso Lichtseite
+  tsh(0,-.045,.42*bw,.05,shade(top,.55)); // AO unter Guertel
+  tsh(0,.55,.34*bw,.045,shade(top,.6)); // AO unter Kragen/Kinn
+  for(let fo=0;fo<3;fo++)tsh(-.12*bw+fo*.12*bw,.26,.022,.42,shade(top,.62)); // Falten-Schatten
+  tsh(-.18*bw,.5,.09,.06,shade(top,.5));tsh(.18*bw,.5,.09,.06,shade(top,.5)); // Achsel-AO
   if(d.robe||d.skirt)for(let h2=0;h2<7;h2++)g.box(chain(hips,T(-.27+h2*.09,-.56,.2)),.07,.07,.03,h2%2?acc:acc2); // Saummuster
   if(d.tie)g.box(chain(torso,T(0,.3,.15)),.09,.42,.025,C(d.tie));
   if(id==='mori')g.box(chain(torso,T(.13,.38,.145)),.09,.07,.02,C('#22e6ff'));
@@ -462,6 +472,16 @@ export function buildCharacter(id, state={}, t=0){
   }
   if(fd.beardStyle==='stubble')for(let sI=0;sI<14;sI++){const sx=((sI*29)%13-6)*.02, sy=.04+((sI*17)%6)*.014;
     g.box(chain(head,T(sx,sy,.185-Math.abs(sx)*.25)),.012,.012,.01,shade(hair,.6));}
+  // V28 Schattierung Gesicht: Haarschatten Stirn, Schlaefen-/Wangen-/Kieferschatten,
+  // Nasenseite, Halsschatten unterm Kinn -> Tiefe statt flacher Flaeche (Face-Quads)
+  const fsh=(x,y,w,h,z,c)=>g.face(head,[[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]],[0,0,1],c);
+  fsh(0,.385,.3,.045,.172,shade(skin,.68)); // Haarschatten Stirn
+  fsh(-.155,.26,.045,.2,.165,shade(skin,.66));fsh(.155,.26,.045,.2,.165,shade(skin,.76)); // Seiten Schatten/Licht
+  fsh(-.135,.14,.07,.09,.175,shade(skin,.72));fsh(.135,.14,.07,.09,.175,shade(skin,.82)); // unter Wangenknochen
+  fsh(.045,.2,.025,.12,.215,shade(skin,.7)); // Nasenseite Schatten
+  fsh(-.028,.2,.018,.1,.218,shade(skin,1.18)); // Nasenruecken Licht
+  fsh(0,.05,.22*fd.jaw,.045,.185,shade(skin,.62)); // Kiefer-/Halsschatten
+  fsh(-.09,.302,.07,.028,.19,shade(skin,.78));fsh(.09,.302,.07,.028,.19,shade(skin,.78)); // Brauen-Schatten
   // Haaransatz vorne (unter Frisur sichtbar)
   for(let hI=0;hI<7;hI++)g.box(chain(head,T(-.135+hI*.045,.405-Math.abs(hI-3)*.006,.14)),.04,.035,.06,hI%2?shade(hair,1.18):hair);
   // Haare / Kopfbedeckung: gestufte Voxel-Haarkappe (Referenz)
@@ -578,14 +598,28 @@ uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3
 void main(){vN=mat3(model)*n;vC=c;vP=p;gl_Position=mvp*vec4(p,1.);}`;
 const FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 uniform float alpha;uniform vec3 tint;
-// Realistische Pixel-Art: Pixel-Dither statt glatter Verlaeufe
+// V28 ordentliche Schattierung: warmes Key-Licht oben links, kuehles Fill
+// rechts, Rim-Licht hinten, Hemisphaeren-Ambient, weicher Terminator
+// (Wrapped Diffuse), AO (unten/Abwaertsflaechen dunkler), Split-Toning
+// (warme Lichter, kuehle Schatten), matte Mini-Specular, Pixel-Dither.
 float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
-void main(){vec3 N=normalize(vN);vec3 L=normalize(vec3(-.45,.8,.65));
-float dif=max(dot(N,L),0.);float rim=pow(1.-abs(N.z),1.8)*.5;
-vec3 q=floor(vP*18.);float dith=(hash(q)-.5)*.05;
-vec3 col=vC*(.66+.58*dif+dith)+rim*mix(vec3(.7,.85,1.),vC*1.6,.55)*.32;
-float lum=dot(col,vec3(.299,.587,.114));col=mix(vec3(lum),col,1.42);col=(col-.5)*1.12+.52;
-col=floor(clamp(col,0.,1.)*15.)/15.;col=mix(col,tint,.06);
+void main(){vec3 N=normalize(vN);
+vec3 L=normalize(vec3(-.55,.85,.6));
+float wrap=max((dot(N,L)+.45)/1.45,0.);float key=pow(wrap,1.35);
+vec3 Lf=normalize(vec3(.75,.15,.45));float fill=max(dot(N,Lf),0.)*.28;
+float hemi=.5+.5*N.y;vec3 amb=mix(vec3(.32,.36,.48),vec3(.62,.66,.72),hemi);
+float rim=pow(1.-abs(N.z),2.2)*max(dot(N,normalize(vec3(.35,.5,-.8)))*.5+.5,0.);
+float ao=clamp(.72+.28*N.y,0.,1.)*clamp(.82+.18*smoothstep(-.2,1.7,vP.y),0.,1.);
+vec3 V=vec3(0.,0.,1.);vec3 Hv=normalize(L+V);
+float spec=pow(max(dot(N,Hv),0.),22.)*.07;
+vec3 q=floor(vP*18.);float dith=(hash(q)-.5)*.035;
+vec3 light=amb*.55+vec3(1.08,.96,.82)*key*.95+vec3(.65,.78,1.)*fill;
+vec3 col=vC*light*ao+dith;
+col+=rim*mix(vec3(.65,.82,1.),vC*1.7,.5)*.38+spec;
+float lum=dot(col,vec3(.299,.587,.114));
+col=mix(vec3(lum),col,1.28);col=(col-.5)*1.1+.5;
+col+=mix(vec3(-.015,.005,.045),vec3(.045,.02,-.02),smoothstep(.25,.85,lum)); // Split-Toning
+col=floor(clamp(col,0.,1.)*23.)/23.;col=mix(col,tint,.06);
 gl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
