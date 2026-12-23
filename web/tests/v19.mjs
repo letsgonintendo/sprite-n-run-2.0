@@ -19,7 +19,7 @@ for(const id of m3.MODEL3D_IDS){
     ok(data.length>7000&&data.every(Number.isFinite),`${id} ${anim} 3D-Geometrie`);
   }
   const tris=m3.MODEL3D_TRIANGLES(id);
-  ok(tris>700&&tris<4200,`${id} Dreiecke ${tris}`);
+  ok(tris>700&&tris<6000,`${id} Dreiecke ${tris}`);
 }
 // Pose fluessig: Quick-Phase monoton in Torso-Drehung (Antizipation->Schlag)
 let prev=-9,mono=true;

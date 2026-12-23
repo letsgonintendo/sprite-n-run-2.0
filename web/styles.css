@@ -3117,3 +3117,7 @@ body.menu-open .touch-gesture-hint { display: none; }
 .photo-controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:920px}
 .photo-controls button,.photo-controls select{background:rgba(20,30,52,.92);color:#fff;border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:9px 13px;font-weight:800}
 .photo-controls label{color:#fff;font-weight:700;display:flex;gap:6px;align-items:center}
+
+/* V20.1 Mein Standard */
+#myDefaultStatus { white-space: pre-line; text-align: left; }
+#myDefaultCode { width: 100%; min-height: 64px; resize: vertical; }

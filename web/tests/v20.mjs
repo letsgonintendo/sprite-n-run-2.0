@@ -18,7 +18,7 @@ for(const id of m3.MODEL3D_IDS){
     ok(colOk,`${id} ${anim} Farben opak`);
   }
   const tris=m3.MODEL3D_TRIANGLES(id);
-  ok(tris>700&&tris<4200,`${id} Dreiecke ${tris}`);
+  ok(tris>700&&tris<6000,`${id} Dreiecke ${tris}`);
 }
 // Animation flüssig: Phase-Schritte klein
 let prev=m3.poseFor({anim:'quick',phase:0}).torsoYaw,maxStep=0;

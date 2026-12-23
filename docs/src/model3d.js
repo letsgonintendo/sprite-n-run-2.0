@@ -1,3 +1,4 @@
+// V23: Block-Modellierung wie gestapelte symmetrische Bloecke.
 // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
@@ -67,40 +68,76 @@ const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 S
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
+export const BLOCK_UNIT=0.11; // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_HALF=BLOCK_UNIT/2;
+let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
+export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
+// Laenge auf halbe Bloecke runden, in Einheits-/Halbsegmente zerlegen
+function segments(len){
+  const halves=Math.max(1,Math.round(len/BLOCK_HALF));
+  const segs=[]; let rest=halves;
+  while(rest>=2){segs.push(BLOCK_UNIT);rest-=2;}
+  if(rest===1)segs.push(BLOCK_HALF);
+  return segs;
+}
 class Geo {
-  constructor(){ this.v=[]; }
-  tri(a,b,c,col){ a=a.map(snap);b=b.map(snap);c=c.map(snap);col=palQ(col);
-    if(a.join()===b.join()||b.join()===c.join()||a.join()===c.join())return; // degenerierte Voxel weg
+  constructor(){ this.v=[]; this.blocks=0; this.unit=0; this.half=0; this.sizes=new Set(); }
+  tri(a,b,c,col){ col=palQ(col);
     const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
     const l=Math.hypot(...n)||1; n=n.map(x=>x/l);
     for(const p of [a,b,c]) this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],col[0],col[1],col[2]);
   }
   quad(a,b,c,d,col){ this.tri(a,b,c,col); this.tri(a,c,d,col); }
-  // Box zentriert, optional verjuengt (oben schmaler/breiter)
-  box(m,w,h,d,col,topScale=1){
-    const x=w/2,y=h/2,z=d/2,tx=x*topScale,tz=z*topScale;
-    const P=(px,py,pz)=>{const r=[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];return r;};
-    const A=P(-x,-y,-z),B=P(x,-y,-z),C=P(x,-y,z),D=P(-x,-y,z),E=P(-tx,y,-tz),F=P(tx,y,-tz),G=P(tx,y,tz),H=P(-tx,y,tz);
-    this.quad(D,C,G,H,col); this.quad(B,A,E,F,col); this.quad(C,B,F,G,col);
-    this.quad(A,D,H,E,col); this.quad(H,G,F,E,col); this.quad(A,B,C,D,col);
-  }
-  sphere(m,r,col,seg=7,rings=5){ // Voxel-Ball: gestufte Bloecke statt Kugel
-    this.box(m,r*1.55,r*.72,r*1.55,col);
-    this.box(chain(m,T(0,r*.62,0)),r*1.25,r*.62,r*1.25,col);
-    this.box(chain(m,T(0,-r*.62,0)),r*1.25,r*.62,r*1.25,col);
-  }
-  cyl(m,r0,r1,h,col,seg=6){ // Voxel-Prisma: quadratischer Querschnitt
-    this.box(m,r0*1.72,h,r0*1.72,col,r0?r1/r0:1);
-  }
-  cone(m,r,h,col,seg=8){ this.box(chain(m,T(0,-h*.32,0)),r*1.6,h*.38,r*1.6,col); this.box(chain(m,T(0,h*.05,0)),r*1.1,h*.38,r*1.1,col); this.box(chain(m,T(0,h*.38,0)),r*.55,h*.3,r*.55,col); }
-  torus(m,R,r,col,seg=10,tube=4){
+  // EIN symmetrischer Block (Einheit oder Halbblock je Achse), zentriert auf Raster
+  block(m,sx,sy,sz,col,faces){
+    this.blocks++;
+    for(const s of [sx,sy,sz]){this.sizes.add(Math.round(s/BLOCK_HALF)); if(Math.abs(s-BLOCK_UNIT)<1e-6)this.unit++; else if(Math.abs(s-BLOCK_HALF)<1e-6)this.half++;}
+    const x=sx/2,y=sy/2,z=sz/2;
     const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
-    for(let i=0;i<seg;i++){const a0=2*Math.PI*i/seg,a1=2*Math.PI*(i+1)/seg;
-      for(let j=0;j<tube;j++){const b0=2*Math.PI*j/tube,b1=2*Math.PI*(j+1)/tube;
-        const q=(a,b)=>P((R+r*Math.cos(b))*Math.cos(a),(R+r*Math.cos(b))*Math.sin(a),r*Math.sin(b));
-        this.quad(q(a0,b0),q(a1,b0),q(a1,b1),q(a0,b1),col);}}
+    const A=P(-x,-y,-z),B=P(x,-y,-z),C=P(x,-y,z),D=P(-x,-y,z),E=P(-x,y,-z),F=P(x,y,-z),G=P(x,y,z),H=P(-x,y,z);
+    const FC=faces||[1,1,1,1,1,1];
+    if(FC[0])this.quad(D,C,G,H,col); if(FC[1])this.quad(B,A,E,F,col);
+    if(FC[2])this.quad(C,B,F,G,col); if(FC[3])this.quad(A,D,H,E,col);
+    if(FC[4])this.quad(H,G,F,E,col); if(FC[5])this.quad(A,B,C,D,col);
   }
+  // Volumen aus gestapelten Bloecken: Rundung/Tiefe durch Stufung (topScale),
+  // nur Oberflaechen-Bloecke, jeder Block massstabsgetreu (1 oder 1/2 Einheit)
+  box(m,w,h,d,col,topScale=1){
+    const xs=segments(w),ys=segments(h),zs=segments(d);
+    const W=xs.reduce((a,b)=>a+b,0),H=ys.reduce((a,b)=>a+b,0),D=zs.reduce((a,b)=>a+b,0);
+    let cy=-H/2;
+    const rowScale=ys.map((_,yi)=>1+(topScale-1)*(ys.length>1?yi/(ys.length-1):0));
+    ys.forEach((sy,yi)=>{
+      const t=ys.length>1?yi/(ys.length-1):0;
+      const sc=1+(topScale-1)*t; // Stufung: oben schmaler/breiter = Rundung
+      const rowW=W*sc,rowD=D*sc;
+      const rxs=segments(rowW),rzs=segments(rowD);
+      let cz=-rowD/2;
+      rzs.forEach((sz,zi)=>{
+        let cx=-rowW/2;
+        rxs.forEach((sx,xi)=>{
+          const surface=xi===0||zi===0||xi===rxs.length-1||zi===rzs.length-1||yi===0||yi===ys.length-1;
+          if(surface) this.block(chain(m,T(cx+sx/2,cy+sy/2,cz+sz/2)),sx,sy,sz,col,[zi===rzs.length-1,zi===0,xi===rxs.length-1,xi===0,yi===ys.length-1||rowScale[yi+1]<rowScale[yi]-1e-9,yi===0||rowScale[yi-1]<rowScale[yi]-1e-9]);
+          cx+=sx;
+        });
+        cz+=sz;
+      });
+      cy+=sy;
+    });
+  }
+  sphere(m,r,col){ // Rundung nur durch Block-Stufung (3 Schichten)
+    this.box(m,r*1.7,BLOCK_UNIT,r*1.7,col);
+    this.box(chain(m,T(0,BLOCK_UNIT,0)),r*1.3,BLOCK_HALF,r*1.3,col);
+    this.box(chain(m,T(0,-BLOCK_UNIT,0)),r*1.3,BLOCK_HALF,r*1.3,col);
+  }
+  cyl(m,r0,r1,h,col){ this.box(m,r0*1.8,h,r0*1.8,col,r0?r1/r0:1); }
+  cone(m,r,h,col){ const n=Math.max(2,Math.round(h/BLOCK_UNIT));
+    for(let i=0;i<n;i++){const t=i/(n-1||1),rr=r*(1-t*.75);
+      this.box(chain(m,T(0,-h/2+BLOCK_UNIT/2+i*BLOCK_UNIT,0)),rr*1.8,BLOCK_UNIT,rr*1.8,col);} }
+  torus(m,R,r,col){ const n=Math.max(8,Math.round(2*Math.PI*R/BLOCK_UNIT));
+    for(let i=0;i<n;i++){const a=2*Math.PI*i/n;
+      this.block(chain(m,T(Math.cos(a)*R,Math.sin(a)*R,0)),BLOCK_HALF,BLOCK_HALF,BLOCK_HALF,col);} }
 }
 
 // --- Pose: Skelett-Winkel aus Animationszustand (fluessig, Easing) ---
@@ -288,6 +325,7 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(root,T(.38,.865,.42)),.02,.012,.12,C('#22e6ff'));
     g.cyl(chain(root,T(.5,.88,.62)),.055,.045,.11,C('#f2f2f2'),8); // Kaffee
   }
+  lastBlockStats={blocks:g.blocks,unit:g.unit,half:g.half,sizes:g.sizes};
   return new Float32Array(g.v);
 }
 export const MODEL3D_TRIANGLES = id => buildCharacter(id).length/27;
@@ -322,11 +360,12 @@ export function createModel3DRenderer(canvas){
     alpha:gl.getUniformLocation(prog,'alpha'),tint:gl.getUniformLocation(prog,'tint')};
   const buf=gl.createBuffer();
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  let cacheKey='',cacheData=null;
+  const geoCache=new Map();
   function drawModel(id,state,t,model,viewProj,alpha=1,tint=[1,1,1]){
-    const key=id+'|'+(state.anim||'')+'|'+Math.round((state.phase||0)*24)+'|'+Math.round(t*30)+'|'+(state.form||0);
-    // Geometrie pro Frame neu aus Rig (wenige tausend Dreiecke, kein Sprite)
-    const data=buildCharacter(id,state,t);
+    const key=id+'|'+(state.anim||'')+'|'+Math.round((state.phase||0)*24)+'|'+Math.round(t*24)+'|'+(state.form||0);
+    let data=geoCache.get(key);
+    if(!data){data=buildCharacter(id,state,Math.round(t*24)/24);
+      if(geoCache.size>320)geoCache.clear(); geoCache.set(key,data);}
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
     gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
     const stride=9*4;

@@ -17,7 +17,7 @@ console.log('Icon files');
 for(const f of ['favicon-32.png','icon-192.png','icon-512.png','apple-touch-icon.png','resources/icon.png','resources/splash.png'])
   check(f+' exists PNG',existsSync(new URL('../'+f,import.meta.url))&&readFileSync(new URL('../'+f,import.meta.url)).subarray(1,4).toString()==='PNG');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-check('V16 + icons linked',html.includes('V22')&&html.includes('apple-touch-icon')&&html.includes('icon-192'));
+check('V16 + icons linked',html.includes('V23')&&html.includes('apple-touch-icon')&&html.includes('icon-192'));
 
 console.log('16 characters, foreground first, signature-bound');
 check('16 chars',CHARACTERS.length===16);
