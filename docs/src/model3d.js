@@ -1,3 +1,12 @@
+// V33: Jump-Force-Stil (eigene Designs, keine kopierten Figuren):
+// realistische Anime-3D-Modelle komplett OHNE Pixel Art - glatte
+// Oberflaechen, keine Pixel-Zellen/Palette/Quantisierung, PBR-artiges
+// Shading (Key/Fill/Rim, Specular, Fresnel, dezente Aura-Kante),
+// menschliche Anatomie/Proportionen (ca. 7,5 Kopfhoehen, breite
+// Schultern, Muskel-Taper), detaillierte Kleidung/Haare/Gesichter,
+// kleinere realistische Anime-Augen. Keine Transparenz/Hintergrund/
+// Plattform/Schatten, Mori Stuhl+PC, Eduard rote Haare.
+// Alle Sprites = Render (assets/portraits-v33/).
 // V32: Realistische Proportionen wie ein echter Mensch (ca. 7 Kopfhoehen,
 // Beine ~48% der Hoehe, Arme bis Mitte Oberschenkel), aber NICHT
 // realistisch dargestellt: alle Koerperteile sind gepixelt (kleine
@@ -149,13 +158,14 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='human-anime-pixel-v32';
-export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:true}; // V32 menschliche Proportionen, gepixelt statt realistisch
+export const MODEL3D_STYLE='jumpforce-anime-3d-v33';
+export const JUMPFORCE_ANATOMY={headHeights:7.5,legShare:.5,armTo:'mid-thigh',shoulder:.52,waist:.33,hip:.36,smoothSurfaces:true,pixelArt:false,pbrShading:true,subtleAura:true};
+export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:false}; // V33 menschliche Proportionen, ohne Pixel Art
 export const SLIM_ANATOMY=HUMAN_ANATOMY;
-export const MODEL3D_RENDER_DIR='assets/portraits-v32';
+export const MODEL3D_RENDER_DIR='assets/portraits-v33';
 export const VOXEL_GRID=0.028; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*24)/24); // V32 lebendige Pixel-Palette, keine Pastell-Aufhellung // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+const palQ=c=>c.map(x=>clamp3(x,0,1)); // V33 keine Pixel-Palette/Quantisierung, glatte Farben // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
@@ -182,15 +192,7 @@ class Geo {
   countBlocks(n){ this.blocks+=Math.max(1,Math.round(n)); this.sizes.add(1); this.sizes.add(2);
     this.unit+=Math.round(n*.7); this.half+=Math.round(n*.6); }
   // Pixel-Zellen-Farbvariation: gleiche Zelle = gleiche Nuance (gepixelt)
-  pixCol(col,p){ const qx=Math.floor(p[0]/BLOCK_UNIT),qy=Math.floor(p[1]/BLOCK_UNIT),qz=Math.floor(p[2]/BLOCK_UNIT);
-    let h=(qx*374761393+qy*668265263+qz*2246822519)>>>0; h=((h^(h>>13))*1274126177)>>>0;
-    const f=.93+(h%1000)/1000*.14; return palQ(col.map(x=>clamp3(x*f,0,1))); }
-  tri(a,b,c,col){ col=palQ(col);
-    const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
-    let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
-    const l=Math.hypot(...n)||1; n=n.map(x=>x/l);
-    for(const p of [a,b,c]){const pc=this.pixCol(col,p);this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],pc[0],pc[1],pc[2]);}
-  }
+  pixCol(col,p){ return col.map(x=>clamp3(x,0,1)); } // V33 glatte Oberflaeche, keine Pixel-Zellen
   quad(a,b,c,d,col){ this.tri(a,b,c,col); this.tri(a,c,d,col); }
   // glattes Dreieck mit Vertex-Normalen (runde Schattierung)
   triS(pts,norms,col){ for(let i=0;i<3;i++){const p=pts[i],n=norms[i],pc=this.pixCol(col,p);
@@ -207,8 +209,8 @@ class Geo {
       for(const f of [[2,0,4],[2,4,1],[2,1,5],[2,5,0],[3,4,0],[3,1,4],[3,5,1],[3,0,5]])
         this.triS(f.map(i=>V[i][0]),f.map(i=>V[i][1]),col);
       return; }
-    const lon=maxD<.16?6:maxD<.34?8:11;
-    const lat=maxD<.16?4:maxD<.34?5:7;
+    const lon=maxD<.16?7:maxD<.34?10:14; // V33 glatte Jump-Force-Silhouette
+    const lat=maxD<.16?5:maxD<.34?7:9;
     this.countBlocks((rx*ry+ry*rz+rx*rz)*4/(BLOCK_UNIT*BLOCK_UNIT));
     const P=(i,j)=>{ const th=j/lat*Math.PI, ph=i/lon*Math.PI*2;
       const sp=Math.sin(th),cp=Math.cos(th);
@@ -230,7 +232,7 @@ class Geo {
   // Lathe: Profil (r,y) um Y-Achse, glatte Normalen (Kapseln, Kegel, Roecke)
   lathe(m,profile,col,seg){
     const maxR=Math.max(...profile.map(p=>p[0]));
-    const lon=seg||(maxR<.05?6:maxR<.12?8:10);
+    const lon=seg||(maxR<.05?7:maxR<.12?10:14);
     this.countBlocks(profile.length*lon*2);
     const P=(i,k)=>{ const ph=i/lon*Math.PI*2,[r,y]=profile[k];
       const local=[Math.cos(ph)*r,y,Math.sin(ph)*r];
@@ -265,7 +267,7 @@ class Geo {
     this.lathe(m,prof,col);
   }
   torus(m,R,r,col){ // glatter Ring (Halo, Lasso, Brille)
-    const lon=Math.max(12,Math.min(20,Math.round(R*70))),tub=6;
+    const lon=Math.max(16,Math.min(28,Math.round(R*90))),tub=8;
     this.countBlocks(lon*tub);
     const P=(i,j)=>{const a=i/lon*Math.PI*2,b=j/tub*Math.PI*2;
       const local=[(R+Math.cos(b)*r)*Math.cos(a),(R+Math.cos(b)*r)*Math.sin(a),Math.sin(b)*r];
@@ -424,7 +426,7 @@ export function buildCharacter(id, state={}, t=0){
   }
   // Kopf
   g.cyl(chain(torso,T(0,.62,0)),.062,.07,.16,skin); // V32 Hals menschlich
-  const head=chain(torso,T(0,.68,0),RX(P.headPitch),RY(P.headYaw),S(.76,.82,.8)); // V32 Kopf ~1/7 Koerperhoehe, Anime-Gesicht bleibt
+  const head=chain(torso,T(0,.68,0),RX(P.headPitch),RY(P.headYaw),S(.71,.77,.75)); // V33 Kopf ~1/7,5 Koerperhoehe, Jump-Force-Anatomie
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
   const fd=FACE_DEFS[id]||FACE_DEFS.astronaut, iris=C(fd.iris), cheekC=C(fd.cheek);
   const skinD=shade(skin,.82),skinDD=shade(skin,.62),skinL=shade(skin,1.14);
@@ -453,12 +455,12 @@ export function buildCharacter(id, state={}, t=0){
   const eyeWhite=C(fd.mood==='plain'||fd.mood==='tired'?'#ddd6c8':'#e9e2d4');
   for(const sd of [1,-1]){
     const ex=sd*.078, wink=(fd.mood==='evil'&&id==='piratin'&&sd>0)?.028:0;
-    g.box(chain(head,T(ex,.27,.16)),.115,.145,.045,skinD); // V30 Anime Augenhoehle gross
-    g.box(chain(head,T(ex,.258,.185)),.098,.122,.03,C('#ffffff')); // V30 grosses Anime-Auge, klares Weiss
-    if(glowC)g.box(chain(head,T(ex,.258,.196)),.078,.1,.014,glowC); // Iris-Leuchten Ring
-    g.box(chain(head,T(ex,.258,.202)),.064,.088,.016,iris); // V30 grosse Anime-Iris, satt
-    g.box(chain(head,T(ex,.252,.212)),.042,.062,.012,shade(iris,1.35)); // V30 Iris-Verlauf unten hell (Cel)
-    g.box(chain(head,T(ex,.262,.22)),.026,.044,.01,C('#0a0a12')); // V30 grosse Pupille
+    g.box(chain(head,T(ex,.27,.16)),.1,.12,.045,skinD); // V30 Anime Augenhoehle gross
+    g.box(chain(head,T(ex,.258,.185)),.086,.102,.03,C('#ffffff')); // V30 grosses Anime-Auge, klares Weiss
+    if(glowC)g.box(chain(head,T(ex,.258,.196)),.068,.084,.014,glowC); // Iris-Leuchten Ring
+    g.box(chain(head,T(ex,.258,.202)),.056,.074,.016,iris); // V30 grosse Anime-Iris, satt
+    g.box(chain(head,T(ex,.252,.212)),.037,.052,.012,shade(iris,1.35)); // V30 Iris-Verlauf unten hell (Cel)
+    g.box(chain(head,T(ex,.262,.22)),.022,.037,.01,C('#0a0a12')); // V30 grosse Pupille
     g.box(chain(head,T(ex-.016,.29,.228)),.018,.024,.006,C('#ffffff'));g.box(chain(head,T(ex+.018,.232,.228)),.011,.014,.006,C('#ffffff')); // V30 Anime-Lichtpunkte
     if(glowC)g.box(chain(head,T(ex,.262,.226)),.01,.018,.006,glowC); // Leucht-Kern
     
@@ -748,27 +750,26 @@ uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3
 void main(){vN=mat3(model)*n;vC=c;vP=p;gl_Position=mvp*vec4(p,1.);}`;
 const FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 uniform float alpha;uniform vec3 tint;
-// V32 gepixelt statt realistisch: glatte runde Formen, ordentliche
-// Schattierung (warmes Key-Licht, kuehles Fill, Rim, AO), Pixel-Zellen
-// als Oberflaechen-Textur, lebendige Farben, keine harten Ecken/Baender.
-float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
-void main(){vec3 N=normalize(vN);
-vec3 L=normalize(vec3(-.55,.85,.6));
-float wrap=clamp((dot(N,L)+.55)/1.55,0.,1.); // weicher Terminator
-float fill=clamp(dot(N,normalize(vec3(.7,.25,.45)))*.5+.5,0.,1.);
-float ao=.72+.28*clamp(N.y*.5+.5,0.,1.);
-vec3 shadowTint=mix(vC,vec3(.32,.36,.62),.28); // kuehler Schatten
-vec3 col=mix(shadowTint,vC*1.12,wrap)*(.62+.5*wrap);
-col+=fill*vec3(.1,.12,.16);
-col+=pow(1.-abs(N.z),2.8)*vec3(.65,.8,1.)*.18; // Rim-Licht
+// V33 Jump-Force-Stil, komplett ohne Pixel Art: PBR-artiges Shading,
+// glatte Verlaeufe, Specular-Highlight, Fresnel-Rim, dezente Aura-Kante,
+// keine Pixel-Zellen, keine Farb-Quantisierung, keine harte Outline.
+void main(){vec3 N=normalize(vN);vec3 V=vec3(0.,0.,1.);
+vec3 L=normalize(vec3(-.55,.85,.65));
+float ndl=max(dot(N,L),0.);
+float wrap=clamp((dot(N,L)+.35)/1.35,0.,1.);
+float fill=clamp(dot(N,normalize(vec3(.7,.2,.5)))*.5+.5,0.,1.);
+vec3 H=normalize(L+V);
+float spec=pow(max(dot(N,H),0.),42.)*.38; // PBR-artiges Specular (Haut/Kleidung/Metall)
+float fres=pow(1.-max(dot(N,V),0.),3.);
+float ao=.78+.22*clamp(N.y*.5+.5,0.,1.);
+vec3 shadowTint=mix(vC,vec3(.30,.34,.58),.22);
+vec3 col=mix(shadowTint,vC*1.08,wrap)*(.55+.62*wrap);
+col+=fill*vec3(.07,.09,.13);
+col+=spec*vec3(1.,.97,.92);
+col+=fres*vec3(.55,.75,1.)*.22; // dezente Aura-/Rim-Kante
 col*=ao;
 float lum=dot(col,vec3(.299,.587,.114));
-col=mix(vec3(lum),col,1.28); // lebendig, nicht blass
-vec3 cell=floor(vP/.028); // Pixel-Zellen (gepixelt)
-col*= .94+hash(cell)*.12;
-col=floor(clamp(col,0.,1.)*24.)/24.; // Pixel-Palette
-float outline=smoothstep(.16,.05,abs(N.z)); // weiche duenne Kontur
-col=mix(col,vec3(.14,.11,.2),outline*.45);
+col=mix(vec3(lum),col,1.22); // lebendig, nicht blass
 gl_FragColor=vec4(col*tint,alpha);}`;
 
 export function createModel3DRenderer(canvas){
