@@ -1,6 +1,6 @@
-// V37: Alle 16 wieder viel duenner wie vorher, feiner 3D-Pixel-/Voxel-Stil:
-// kleine Voxel, Shading nur als Farbe/Licht (keine Blockschatten), mehr
-// Gesichtsdetail, geriggt, alle Sprites=Render v37, Mori Stuhl+PC,
+// V38: Echte Voxel-Grafik wie feines Sample, nur schmaler: Geometrie wird
+// in achsenparallele Voxel-Wuerfel (0.03) ueberfuehrt, Shading Farbe/Licht,
+// mehr Gesichtsdetail, geriggt, Sprites=Render v38, Mori Stuhl+PC,
 // Eduard rote Haare, keine Transparenz/Hintergrund/Plattform/Schatten.
 // V36: Leon ehrlich neu als echtes detailliertes 3D-Modell nach Sheet:
 // langer weisser Mantel mit spitzen Schwaenzen/Oranger Unterseite, Fluegel-
@@ -175,13 +175,13 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='fine-voxel-slim-v37';
+export const MODEL3D_STYLE='true-voxel-slim-v38';
 export const LEON_REFERENCE_ANATOMY={headHeights:8,legScale:1.06,armScale:1.09,waist:.3,slim:true,longLegs:true,longArms:true,ownDesign:true};
 export const JUMPFORCE_ANATOMY={headHeights:7.5,legShare:.5,armTo:'mid-thigh',shoulder:.52,waist:.33,hip:.36,smoothSurfaces:true,pixelArt:false,pbrShading:true,subtleAura:true};
 export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:false}; // V33 menschliche Proportionen, ohne Pixel Art
 export const SLIM_ANATOMY=HUMAN_ANATOMY;
-export const MODEL3D_RENDER_DIR='assets/portraits-v37';
-export const VOXEL_GRID=0.008; // V37 kleine Voxel // chunky Pixel: Vertices aufs Voxel-Raster
+export const MODEL3D_RENDER_DIR='assets/portraits-v38';
+export const VOXEL_GRID=0.034; export const VOXEL_CELL=0.034; export const VOXEL_SLIM_X=0.9; // V38 kleine Voxel // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
 const palQ=c=>c.map(x=>clamp3(x,0,1)); // V33 keine Pixel-Palette/Quantisierung, glatte Farben // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
@@ -189,7 +189,7 @@ const palQ=c=>c.map(x=>clamp3(x,0,1)); // V33 keine Pixel-Palette/Quantisierung,
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
-export const BLOCK_UNIT=0.008; // V37 kleinere Voxel, feiner Detailgrad // V29 kleinere Bloecke = mehr Realismus/Detail // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_UNIT=0.034; // V38 kleinere Voxel, feiner Detailgrad // V29 kleinere Bloecke = mehr Realismus/Detail // ein Block; Halbblock = BLOCK_UNIT/2
 export const BLOCK_HALF=BLOCK_UNIT/2;
 let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
 export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
@@ -233,8 +233,8 @@ class Geo {
       for(const f of [[2,0,4],[2,4,1],[2,1,5],[2,5,0],[3,4,0],[3,1,4],[3,5,1],[3,0,5]])
         this.triS(f.map(i=>V[i][0]),f.map(i=>V[i][1]),col);
       return; }
-    const lon=maxD<.16?7:maxD<.34?10:14; // V33 glatte Jump-Force-Silhouette
-    const lat=maxD<.16?5:maxD<.34?7:9;
+    const lon=maxD<.16?6:maxD<.34?8:10; // V38 Quelle fuer Voxelisierung
+    const lat=maxD<.16?4:maxD<.34?6:7;
     this.countBlocks((rx*ry+ry*rz+rx*rz)*4/(BLOCK_UNIT*BLOCK_UNIT));
     const P=(i,j)=>{ const th=j/lat*Math.PI, ph=i/lon*Math.PI*2;
       const sp=Math.sin(th),cp=Math.cos(th);
@@ -256,7 +256,7 @@ class Geo {
   // Lathe: Profil (r,y) um Y-Achse, glatte Normalen (Kapseln, Kegel, Roecke)
   lathe(m,profile,col,seg){
     const maxR=Math.max(...profile.map(p=>p[0]));
-    const lon=seg||(maxR<.05?7:maxR<.12?10:14);
+    const lon=seg||(maxR<.05?6:maxR<.12?8:10);
     this.countBlocks(profile.length*lon*2);
     const P=(i,k)=>{ const ph=i/lon*Math.PI*2,[r,y]=profile[k];
       const local=[Math.cos(ph)*r,y,Math.sin(ph)*r];
@@ -350,11 +350,70 @@ export function poseFor(state={}, t=0){
   return P;
 }
 
+
+// V38 echte Voxel: Oberflaechen-Dreiecke -> besetzte Zellen -> nur
+// exponierte Wuerfelflaechen. Kein glattes Ellipsoid mehr sichtbar.
+export function voxelizeGeometry(src,cell=VOXEL_CELL,slimX=VOXEL_SLIM_X){
+  const cells=new Map();
+  const key=(x,y,z)=>x+','+y+','+z;
+  for(let t=0;t<src.length;t+=27){
+    const A=[src[t]*slimX,src[t+1],src[t+2]*.84],B=[src[t+9]*slimX,src[t+10],src[t+11]*.84],C=[src[t+18]*slimX,src[t+19],src[t+20]*.84];
+    const col=[src[t+6],src[t+7],src[t+8]];
+    const u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],v=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
+    const area=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
+    const steps=Math.max(1,Math.min(16,Math.ceil(Math.sqrt(area)/(cell*.65))));
+    for(let i=0;i<=steps;i++)for(let j=0;j<=steps-i;j++){
+      const a=i/steps,b=j/steps,c=1-a-b;
+      const p=[A[0]*c+B[0]*a+C[0]*b,A[1]*c+B[1]*a+C[1]*b,A[2]*c+B[2]*a+C[2]*b];
+      const ix=Math.floor(p[0]/cell),iy=Math.floor(p[1]/cell),iz=Math.floor(p[2]/cell),k=key(ix,iy,iz);
+      const old=cells.get(k);
+      // Frontdetails (Gesicht/Kleidung) gewinnen gegen dahinterliegende Flaechen
+      if(!old||p[2]>old.z)cells.set(k,{x:ix,y:iy,z:iz,c:col,z:p[2]});
+    }
+  }
+  const out=[];
+  const faces=[
+    {d:[1,0,0],n:[1,0,0],axis:0,u:2,v:1,flip:false},
+    {d:[-1,0,0],n:[-1,0,0],axis:0,u:2,v:1,flip:true},
+    {d:[0,1,0],n:[0,1,0],axis:1,u:0,v:2,flip:true},
+    {d:[0,-1,0],n:[0,-1,0],axis:1,u:0,v:2,flip:false},
+    {d:[0,0,1],n:[0,0,1],axis:2,u:0,v:1,flip:false},
+    {d:[0,0,-1],n:[0,0,-1],axis:2,u:0,v:1,flip:true}];
+  // Greedy-Meshing: gleichfarbige Voxelflaechen zu Rechtecken verschmelzen,
+  // Silhouette bleibt echte Voxel-Treppe, Dreiecke sinken stark.
+  for(const f of faces){
+    const planes=new Map();
+    for(const v of cells.values()){
+      if(cells.has(key(v.x+f.d[0],v.y+f.d[1],v.z+f.d[2])))continue;
+      const co=[v.x,v.y,v.z],plane=co[f.axis]+(f.d[f.axis]>0?1:0);
+      const qc=v.c.map(x=>Math.round(x*10)/10); const ck=qc.join('/');
+      if(!planes.has(plane))planes.set(plane,new Map());
+      planes.get(plane).set(co[f.u]+','+co[f.v],{u:co[f.u],v:co[f.v],c:qc,ck});
+    }
+    for(const [plane,map] of planes){
+      const used=new Set();
+      for(const cell0 of map.values()){
+        if(used.has(cell0.u+','+cell0.v))continue;
+        let w=1;while(map.get((cell0.u+w)+','+cell0.v)?.ck===cell0.ck&&!used.has((cell0.u+w)+','+cell0.v))w++;
+        let h=1,can=true;
+        while(can){for(let i=0;i<w;i++){const q=map.get((cell0.u+i)+','+(cell0.v+h));if(!q||q.ck!==cell0.ck||used.has((cell0.u+i)+','+(cell0.v+h))){can=false;break;}}if(can)h++;}
+        for(let j=0;j<h;j++)for(let i=0;i<w;i++)used.add((cell0.u+i)+','+(cell0.v+j));
+        const corners=[[cell0.u,cell0.v],[cell0.u+w,cell0.v],[cell0.u+w,cell0.v+h],[cell0.u,cell0.v+h]];
+        if(f.flip)corners.reverse();
+        const pts=corners.map(([uu,vv])=>{const p=[0,0,0];p[f.axis]=plane*cell;p[f.u]=uu*cell;p[f.v]=vv*cell;return p;});
+        for(const idx of [0,1,2,0,2,3]){const p=pts[idx];out.push(p[0],p[1],p[2],f.n[0],f.n[1],f.n[2],cell0.c[0],cell0.c[1],cell0.c[2]);}
+      }
+    }
+  }
+  lastBlockStats={blocks:cells.size,unit:cells.size,half:0,sizes:new Set([1])};
+  return new Float32Array(out);
+}
+
 // --- Modell bauen: ein zusammenhaengendes artikuliertes Modell ---
 export function buildCharacter(id, state={}, t=0){
   const d=MODEL3D_DEFS[id]||MODEL3D_DEFS.astronaut, P=poseFor(state,t), g=new Geo();
   const gold0=c=>c; const C=h=>hex3(h), skin=C(d.skin),hair=C(d.hair),top=C(d.top),bot=C(d.bottom),acc=C(d.accent),acc2=C(d.accent2||d.accent),shoe=C(d.shoe);
-  const [bw0,bh,bulk0]=d.build, form=state.form||0; const bw=bw0, bulk=bulk0; // V37 viel duenner
+  const [bw0,bh,bulk0]=d.build, form=state.form||0; const bw=bw0, bulk=bulk0; // V38 viel duenner
   const bulkF=bulk*(id==='eduard'?1+form*.13:1);
   const seated=id==='mori';
   const legS=id==='leon'?LEON_REFERENCE_ANATOMY.legScale:1, armS=id==='leon'?LEON_REFERENCE_ANATOMY.armScale:1; // V34 nur Leon
@@ -773,7 +832,7 @@ export function buildCharacter(id, state={}, t=0){
   for(const sd of [1,-1]){const hm=sd>0?hands.L:hands.R;
     g.cyl(chain(hm,T(sd*.07,-.05,.03),RZ(sd*.7)),.015,.012,.08,skin,5);
     for(let fn=0;fn<3;fn++)g.box(chain(hm,T((fn-1)*.04,-.13,.035)),.02,.025,.008,C('#e8c8b8'));}
-  // V37 mehr Gesichtsdetail: Irisring/Speichen, Lidrand, Nasen-/Wangenlicht,
+  // V38 mehr Gesichtsdetail: Irisring/Speichen, Lidrand, Nasen-/Wangenlicht,
   // Lippenkontur, Kinn-/Kieferlicht als feine Farb-Voxel (keine Blockschatten)
   for(const sd of [1,-1]){
     for(let sp=0;sp<8;sp++){const a2=sp/8*Math.PI*2;
@@ -788,6 +847,15 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(head,T(0,.118,.214)),.07,.006,.006,shade(lip,.55));
   g.box(chain(head,T(0,.088,.21)),.055,.006,.006,shade(lip,1.25));
   g.box(chain(head,T(0,.045,.2)),.04,.008,.008,skinL);
+  // V38 Gesicht noch feiner: Pupillenlicht, Unterlid, Nasenruecken, Mundwinkel
+  for(const sd of [1,-1]){
+    g.box(chain(head,T(sd*.078-.012,.282-lidDrop,.228)),.008,.012,.004,C('#ffffff'));
+    g.box(chain(head,T(sd*.078,.238,.226)),.014,.02,.004,shade(iris,1.6));
+    g.box(chain(head,T(sd*.078,.202,.22)),.058,.005,.005,skinDD);
+    g.box(chain(head,T(sd*.028*fd.nose,.19,.222)),.006,.07,.004,skinL);
+    g.box(chain(head,T(sd*.052,.112,.218)),.012,.006,.004,shade(lip,.7));
+    g.box(chain(head,T(sd*.132,.245,.2)),.008,.035,.005,cheekM);
+  }
   // V30 eigene coole Anime-Designs, Block fuer Block 3D gepixelt
   const animeSpike=(m,len,col)=>g.cone(m,.04,len,col);
   if(id==='leon'){for(const sd of [1,-1])for(let wI=0;wI<4;wI++)
@@ -838,8 +906,7 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(root,T(.38,.865,.42)),.02,.012,.12,C('#22e6ff'));
     g.cyl(chain(root,T(.5,.88,.62)),.055,.045,.11,C('#f2f2f2'),8); // Kaffee
   }
-  lastBlockStats={blocks:g.blocks,unit:g.unit,half:g.half,sizes:g.sizes};
-  return new Float32Array(g.v);
+  return voxelizeGeometry(g.v); // V38 echte schmale Voxel statt glatter Form
 }
 export const MODEL3D_TRIANGLES = id => buildCharacter(id).length/27;
 
@@ -849,7 +916,7 @@ uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3
 void main(){vN=mat3(model)*n;vC=c;vP=p;gl_Position=mvp*vec4(p,1.);}`;
 const FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 uniform float alpha;uniform vec3 tint;
-// V37 feiner 3D-Pixel-/Voxel-Stil: Farbband-Shading als Licht/Farbe,
+// V38 echte Voxel 3D-Pixel-/Voxel-Stil: Farbband-Shading als Licht/Farbe,
 // keine Blockschatten, Details durch Kontrast/Rim/AO hervorgehoben.
 void main(){vec3 N=normalize(vN);vec3 V=vec3(0.,0.,1.);
 vec3 L=normalize(vec3(-.55,.85,.65));
