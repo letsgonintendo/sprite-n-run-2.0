@@ -1624,6 +1624,24 @@ export const BG_LOOP_V40={style:'loop-locked-3d-deco-v40',stripW:STRIP_W,layers:
 // Extrusion (Front/Top/Seite) wird in die Parallax-Strips gebacken:
 // null Frame-Kosten, Loop-Lock/Nahtlosigkeit unveraendert.
 export const BG_3D_V43={style:'dense-pixel-city-3d-assets-v43',detail:'windows-lights-reflections',assets3d:true};
+
+export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,scenes:{
+ flowers:['bike','chess','picnic','dance','eat','run','ball','garden'],
+ crystals:['cart','chess','drink','eat','run','dance','read','ball'],
+ snow:['ski','sled','skate','drink','chess','dance','run','eat'],
+ torches:['carriage','chess','eat','drink','dance','run','ball','smoke'],
+ pipes:['bike','swim','dance','chess','eat','run','ball','drink'],
+ ghost:['chess','read','smoke','dance','drink','run','ball','eat'],
+ fortress:['carriage','chess','eat','drink','dance','run','ball','smoke'],
+ clouds:['airship','swim','dance','chess','picnic','run','ball','drink'],
+ desert:['car','drink','chess','dance','eat','run','swim','smoke'],
+ jungle:['swim','dance','eat','run','ball','boat','chess','drink'],
+ beach:['swim','boat','dance','eat','drink','run','ball','bike'],
+ volcano:['car','barbecue','drink','chess','dance','run','smoke','ball'],
+ mushrooms:['picnic','dance','chess','eat','drink','run','ball','swim'],
+ night:['car','smoke','drink','chess','dance','read','run','eat'],
+ cybercity:['car','bike','smoke','eat','drink','dance','run','chess'],
+ christmas:['sled','skate','drink','eat','dance','chess','run','ball']}};
 export const BG_3D_V42={style:'layered-pixel-3d-background-v42',baked:true,pixelArt:true,layering:true,depth:{far:[16,-11],mid:[24,-16],near:[34,-22],fore:[44,-28]},spacing:{far:384,mid:256,near:192,fore:384},layers:BG_LOOP_V40.layers};
 export function loopCycles(mapW,factor,period=STRIP_W){return Math.max(0,Math.round((mapW||STRIP_W)*factor/period));}
 export function loopOffset(camX,mapW,factor,period=STRIP_W){
@@ -4440,7 +4458,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, paintDepthLayer3D, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, paintDepthLayer3D, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -5429,6 +5447,132 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
   }
 
+  // V44 Leben: viel mehr Variationen + kleine Details. Zweite, naehere
+  // Lebens-Ebene (Parallax .62, Spacing 256 teilt STRIP_W=1536 exakt,
+  // Slot-Hash modulo => Loop-identisch, kein Flackern). Pixel-3D:
+  // dunkle Extrusions-Kopie versetzt + Front, Schattenellipse.
+  // Budget: ~8 kleine Szenen, qualityFactor duennt aus (kein Lag).
+  function px3(c,x,y,w,h,col,dx=5,dy=-4){c.fillStyle='rgba(8,10,28,.38)';c.fillRect(x+dx,y+dy,w,h);c.fillStyle=col;c.fillRect(x,y,w,h);c.fillStyle='rgba(255,255,255,.28)';c.fillRect(x,y,w,2);}
+  function lifePerson(c,x,y,s,col,t,seed,opts={}){tinyPerson(c,x,y,s,col,t,seed,opts);}
+  function drawLifeScene(c,kind,x,y,t,seed,K){
+    const col=K.signs[Math.abs(seed)%K.signs.length],col2=K.signs[(Math.abs(seed)+1)%K.signs.length];
+    softShadow(c,x,y+3,52,.20);
+    const bob=Math.abs(Math.sin(t*5+seed))*4;
+    switch(kind){
+      case 'car': case 'cart': case 'carriage': {
+        const mx=x+Math.sin(t*.55+seed)*46,dir=Math.cos(t*.55+seed)>=0?1:-1;
+        c.save();c.translate(mx,y);c.scale(dir,1);
+        px3(c,-46,-28,92,24,col,7,-6);px3(c,-28,-46,52,20,shade(col,.82),7,-6);
+        c.fillStyle='#bdeaff';c.fillRect(-22,-43,18,13);c.fillRect(2,-43,18,13);
+        c.fillStyle='#fff3b0';c.fillRect(40,-22,7,7);drawGlow(c,48,-18,26,'#ffe45e',.45);
+        c.fillStyle='#ff4757';c.fillRect(-48,-22,5,7);
+        for(const wx of[-28,28]){c.fillStyle='#141824';c.beginPath();c.arc(wx,-3,11,0,TAU);c.fill();c.strokeStyle='#c7d2e0';c.lineWidth=3;c.beginPath();c.moveTo(wx-7,-3);c.lineTo(wx+7,-3);c.moveTo(wx,-10);c.lineTo(wx,4);c.stroke();}
+        if(kind!=='car'){c.fillStyle='#8a5a33';c.fillRect(-58,-52,16,12);c.fillStyle='#ffd83d';c.beginPath();c.arc(-50,-56,6,0,TAU);c.fill();}
+        c.restore();break;}
+      case 'swim': {
+        c.fillStyle='rgba(38,150,220,.82)';c.beginPath();c.ellipse(x,y-4,66,17,0,0,TAU);c.fill();
+        c.strokeStyle='rgba(220,248,255,.8)';c.lineWidth=2.4;
+        for(let k=0;k<3;k++){c.beginPath();c.ellipse(x-28+k*28,y-5+Math.sin(t*3+k+seed)*2,15,4,0,0,TAU);c.stroke();}
+        const sx=x+Math.sin(t*.8+seed)*34,sy=y-13+Math.sin(t*3.2+seed)*3;
+        c.strokeStyle='#f2c49b';c.lineWidth=5;c.lineCap='round';
+        c.beginPath();c.moveTo(sx-14,sy);c.lineTo(sx+16,sy-2);c.stroke();
+        c.beginPath();c.moveTo(sx+8,sy-2);c.quadraticCurveTo(sx+24,sy-20+Math.sin(t*5+seed)*7,sx+34,sy-4);c.stroke();
+        c.fillStyle='#f2c49b';c.beginPath();c.arc(sx+20,sy-8,7,0,TAU);c.fill();
+        c.fillStyle=col;c.beginPath();c.arc(sx+20,sy-11,7.4,Math.PI,TAU);c.fill();
+        break;}
+      case 'dance': {
+        for(let k=0;k<3;k++)lifePerson(c,x-34+k*34,y-bob*(k%2?1:.6),.78,[col,col2,'#ffd83d'][k],t,seed+k,{armL:-2.6+Math.sin(t*6+k)*.7,armR:-2.6-Math.sin(t*6+k)*.7});
+        for(let k=0;k<5;k++){c.fillStyle=K.signs[k%K.signs.length];c.fillRect(x-48+k*24,y-72-Math.sin(t*4+k+seed)*6,5,5);}
+        break;}
+      case 'chess': {
+        px3(c,-30,-34,60,8,'#8a5a33',6,-5);c.fillStyle='#5d3a24';c.fillRect(x-24,y-26,7,26);c.fillRect(x+17,y-26,7,26);
+        for(let r=0;r<4;r++)for(let q=0;q<6;q++){c.fillStyle=(r+q)%2?'#33415e':'#f7ead2';c.fillRect(x-27+q*9,y-42+r*2.2,8,2);}
+        for(let k=0;k<6;k++){c.fillStyle=k%2?'#f7ead2':'#22222e';c.fillRect(x-24+k*9,y-50-(k%3)*2,5,8);}
+        lifePerson(c,x-46,y,.74,col,t,seed,{armR:-1.5+Math.sin(t*1.8+seed)*.35});
+        lifePerson(c,x+46,y,.74,col2,t,seed+2,{armL:-1.5-Math.sin(t*1.6+seed)*.35});
+        break;}
+      case 'eat': case 'drink': case 'picnic': case 'barbecue': {
+        if(kind==='picnic'){c.fillStyle=col;c.fillRect(x-52,y-8,104,9);c.fillStyle='rgba(255,255,255,.75)';for(let k=0;k<6;k++)c.fillRect(x-52+k*18,y-8,8,9);}
+        else px3(c,-34,-30,68,7,'#8a5a33',6,-5);
+        lifePerson(c,x-42,y,.76,col,t,seed,{armR:-1.7+Math.sin(t*3+seed)*.3});
+        lifePerson(c,x+42,y,.76,col2,t,seed+3,{armL:-1.7-Math.sin(t*2.7+seed)*.3});
+        c.fillStyle='#ffffff';c.beginPath();c.ellipse(x-10,y-35,13,4,0,0,TAU);c.fill();c.beginPath();c.ellipse(x+14,y-35,13,4,0,0,TAU);c.fill();
+        c.fillStyle='#ff8a3d';c.beginPath();c.arc(x-10,y-37,6,0,TAU);c.fill();c.fillStyle='#51cf66';c.beginPath();c.arc(x+14,y-37,6,0,TAU);c.fill();
+        c.fillStyle=col2;c.fillRect(x-2,y-48,9,14);kulisseSteam(c,x+2,y-52,t,seed,2);
+        if(kind==='barbecue'){drawGlow(c,x,y-28,42,'#ff8a3d',.5);kulisseSteam(c,x,y-44,t,seed,3,'rgba(200,200,210,');}
+        break;}
+      case 'smoke': {
+        lifePerson(c,x-16,y,.8,col,t,seed,{armR:-2.15,armL:.25});
+        c.fillStyle='#ffffff';c.fillRect(x+2,y-43,12,3);c.fillStyle='#ff8a3d';c.fillRect(x+13,y-43,3,3);drawGlow(c,x+15,y-42,15,'#ff9f2e',.55);
+        kulisseSteam(c,x+16,y-48,t,seed,4,'rgba(220,228,245,');
+        lifePerson(c,x+38,y,.76,col2,t,seed+4,{armL:-.8});
+        break;}
+      case 'run': {
+        const rx=x+Math.sin(t*1.1+seed)*52,dir=Math.cos(t*1.1+seed)>=0?1:-1;
+        c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=2.4;
+        for(let k=0;k<3;k++){c.beginPath();c.moveTo(rx-dir*(18+k*9),y-34+k*10);c.lineTo(rx-dir*(34+k*9),y-34+k*10);c.stroke();}
+        c.save();c.translate(rx,y);c.scale(dir,1);lifePerson(c,0,0,.82,col,t*1.7,seed,{walk:true,hat:col2});c.restore();
+        break;}
+      case 'ball': {
+        lifePerson(c,x-38,y,.78,col,t,seed,{armR:-1.2});
+        lifePerson(c,x+38,y-bob,.78,col2,t,seed+2,{armL:-2.2,armR:-2.2});
+        const bx=x+Math.sin(t*2.2+seed)*38,by=y-58-Math.abs(Math.sin(t*3.4+seed))*28;
+        c.fillStyle='#ffffff';c.beginPath();c.arc(bx,by,10,0,TAU);c.fill();c.fillStyle=col;c.beginPath();c.arc(bx-3,by-2,4,0,TAU);c.fill();c.fillStyle='#22222e';c.beginPath();c.arc(bx+5,by+4,3,0,TAU);c.fill();
+        break;}
+      case 'bike': {
+        const mx=x+Math.sin(t*.7+seed)*42,dir=Math.cos(t*.7+seed)>=0?1:-1;
+        c.save();c.translate(mx,y);c.scale(dir,1);
+        c.strokeStyle='#22222e';c.lineWidth=3.4;
+        for(const wx of[-24,24]){c.beginPath();c.arc(wx,-11,11,0,TAU);c.stroke();}
+        c.strokeStyle=col;c.beginPath();c.moveTo(-24,-11);c.lineTo(-4,-30);c.lineTo(18,-30);c.lineTo(24,-11);c.lineTo(0,-11);c.lineTo(-4,-30);c.stroke();
+        lifePerson(c,-2,-24,.72,col2,t*1.4,seed,{walk:true,armR:-1.15,armL:-1.0});
+        c.restore();break;}
+      case 'boat': case 'airship': {
+        const bx=x+Math.sin(t*.6+seed)*30,by=y-16+Math.sin(t*2+seed)*3;
+        if(kind==='airship'){c.fillStyle=col;c.beginPath();c.ellipse(bx,by-58,52,22,0,0,TAU);c.fill();c.fillStyle=col2;c.fillRect(bx-52,by-62,104,8);px3(c,bx-18,by-38,36,14,'#8a5a33',5,-4);}
+        else{c.fillStyle='#8a5a33';c.beginPath();c.moveTo(bx-52,by-14);c.lineTo(bx+52,by-14);c.lineTo(bx+34,by+2);c.lineTo(bx-34,by+2);c.closePath();c.fill();
+        c.strokeStyle='#5d3a24';c.lineWidth=4;c.beginPath();c.moveTo(bx,by-14);c.lineTo(bx,by-76);c.stroke();
+        c.fillStyle='#ffffff';c.beginPath();c.moveTo(bx+3,by-74);c.lineTo(bx+38,by-18);c.lineTo(bx+3,by-18);c.closePath();c.fill();
+        c.fillStyle=col;c.beginPath();c.moveTo(bx-3,by-66);c.lineTo(bx-30,by-18);c.lineTo(bx-3,by-18);c.closePath();c.fill();}
+        lifePerson(c,bx+12,by-12,.66,col2,t,seed,{armR:-2.5+Math.sin(t*7+seed)*.4});
+        break;}
+      case 'ski': case 'sled': case 'skate': {
+        const mx=x+Math.sin(t*.9+seed)*48,dir=Math.cos(t*.9+seed)>=0?1:-1;
+        c.save();c.translate(mx,y);c.scale(dir,1);
+        c.strokeStyle=col;c.lineWidth=4;c.beginPath();c.moveTo(-30,-2);c.lineTo(34,-2);c.stroke();
+        if(kind==='sled'){px3(c,-24,-18,48,10,col2,5,-4);lifePerson(c,-4,-14,.7,col,t,seed,{armR:-2.4,armL:-2.4,scarf:'#ff4757'});}
+        else lifePerson(c,0,-4,.8,col,t*1.5,seed,{walk:true,scarf:'#ff4757',hat:col2});
+        c.restore();break;}
+      case 'read': {
+        px3(c,-28,-26,56,7,'#6b4226',5,-4);
+        lifePerson(c,x-40,y,.76,col,t,seed,{armR:-1.3});
+        c.fillStyle='#ffffff';c.fillRect(x-24,y-48,20,15);c.fillRect(x-2,y-48,20,15);c.strokeStyle='#8d99b0';c.lineWidth=1.6;c.strokeRect(x-24,y-48,42,15);
+        lifePerson(c,x+42,y,.76,col2,t,seed+2,{armL:-1.3});
+        break;}
+      case 'garden': {
+        for(let k=0;k<7;k++){c.strokeStyle='#2e9e5b';c.lineWidth=2.6;c.beginPath();c.moveTo(x-48+k*16,y);c.lineTo(x-48+k*16,y-18-(k%3)*5);c.stroke();c.fillStyle=K.signs[k%K.signs.length];c.beginPath();c.arc(x-48+k*16,y-22-(k%3)*5,5,0,TAU);c.fill();}
+        lifePerson(c,x+34,y,.76,col,t,seed,{armL:-1.4+Math.sin(t*3+seed)*.3,hat:'#ffd83d'});
+        break;}
+      default: lifePerson(c,x,y,.8,col,t,seed,{walk:true});
+    }
+  }
+  function drawLifeV44(c,match,theme,camX,viewW,camY=0){
+    const K=kulisseOf(theme.deco),t=match.elapsed||0;
+    const kinds=LIFE_V44.scenes[theme.deco]||LIFE_V44.scenes.flowers;
+    const spacing=qualityFactor<0.6?384:LIFE_V44.spacing,factor=LIFE_V44.factor;
+    const off=loopOffset(camX,match.course&&match.course.width,factor);
+    const start=Math.floor(off/spacing)-1,end=start+Math.ceil(viewW/spacing)+3;
+    const period=Math.round(STRIP_W/spacing);
+    for(let i=start;i<end;i++){
+      if(qualityFactor<0.6&&mod(i,2)===0)continue;
+      const hi=mod(i,period);
+      const kind=kinds[mod(hi*3+Math.floor(hash01(hi,4401)*kinds.length),kinds.length)];
+      const x=camX+i*spacing-off+70+hash01(hi,4402)*110;
+      const y=724+hash01(hi,4403)*8+camY*factor;
+      drawLifeScene(c,kind,x,y,t,hi*17+theme.deco.length,K);
+    }
+  }
+
   // Bounded deterministic ambient particles per atmosphere.
   const AMBIENT = {
     flowers: { n: 26, kind: 'petal', vx: -16, vy: 15, par: 0.85 },
@@ -5805,6 +5949,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     drawDepthProps3D(c, match, theme, camX, viewW, camY); // V40 3D-Schmuck-Sprites
     drawKulisseLife(c, match, theme, camX, viewW, camY); // V14 lebendige Kulisse
+    drawLifeV44(c, match, theme, camX, viewW, camY); // V44 Leben
     drawDecoProps(c, match, theme, camX, viewW, camY);
     drawAmbient(c, match, theme, camX, viewW, camY);
   }
