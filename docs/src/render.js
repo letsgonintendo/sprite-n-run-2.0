@@ -7949,7 +7949,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   const _renderImgs = {};
   function figureRender(id) {
     if (typeof Image === 'undefined') return null;
-    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v33/${id}.png`; _renderImgs[id] = im; }
+    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v34/${id}.png`; _renderImgs[id] = im; }
     const im = _renderImgs[id];
     return im.complete && im.naturalWidth > 0 ? im : null;
   }
