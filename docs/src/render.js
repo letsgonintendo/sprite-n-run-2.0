@@ -1645,6 +1645,7 @@ export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,s
 export const ASSETS_V46={style:'detailed-isometric-voxel-assets-v46',baked:true,house:['windows','frames','curtains','door','knob','steps','roof-tiles','chimney','smoke','balcony','flower-boxes','bricks','sign'],car:['body','cabin','windows','wheels','hubcaps','headlights','taillights','grille','bumpers','mirrors','door-lines','handles','exhaust'],person:['head','hair','face','torso','clothing','arms','legs','shoes','activity-props'],activities:['walk','run','dance','eat','drink','chess','read','ball','garden','wave']};
 export const ATMOSPHERE_V47={style:'dense-isometric-voxel-atmosphere-v47',dense:true,spacing:{far:192,mid:128,near:128},animations:{christmas:['string-lights','snow-sparkle','chimney-smoke','lantern-glow','choir-notes','ice-sparkle'],cybercity:['neon-flicker','hologram','drone','rain-reflections','traffic-lights','window-blink'],all:['twinkle-lights','smoke','birds','glow','life']},fill:['house','car','person','tree','bush','lamp','path','props']};
 export const BG_HEIGHT_V48={style:'raised-kulisse-thin-ground-v48',raise:96,groundSurface:624,layerBaseY:[560,592,620,VIEW_H+6],depthBaseY:[560,592,620,VIEW_H+6],isoBaseY:[556,588,612],dynamicBaseY:{depth:618,kulisse:614,atmosphere:602,life:632,deco:616},horizon:.84,floorDepth:.16};
+export const ITEM_BOX_V49={style:'simple-cube-item-box-v49',cube:true,extrusion:false,platform:false,types:['question','ropeArrow']};
 export const ISO_V45={style:'isometric-voxel-assets-v47',spacing:{far:192,mid:128,near:128},baked:true,assets:{
  flowers:['tree','house','bush','car','person','path'],crystals:['crystal','house','rock','car','person','path'],snow:['pine','house','rock','car','person','path'],
  torches:['tower','house','rock','car','person','path'],pipes:['tree','house','bush','car','person','path'],ghost:['deadtree','house','rock','car','person','path'],
@@ -4634,7 +4635,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -6548,6 +6549,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const bounce = s.bounceT > 0 ? -Math.sin((1 - s.bounceT / 0.3) * Math.PI) * 11 : 0;
       const y = s.y + bounce;
       const w = s.w || TILE, h = s.h || TILE;
+      const isItemBox = ITEM_BOX_V49.types.includes(s.type); // V49 einfacher Wuerfel, kein Quader
+      if (!isItemBox) {
       // Drop shadow + AO strip under the block (grounds it in the scene).
       c.fillStyle = 'rgba(8,12,28,.20)';
       c.beginPath(); c.roundRect(x + 6, y + h - 4, w, 15, 7); c.fill();
@@ -6569,6 +6572,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.moveTo(x + w, y); c.lineTo(x + w + dx, y + dy);
         c.lineTo(x + w + dx, y + h + dy); c.lineTo(x + w, y + h);
         c.closePath(); c.fill();
+      }
       }
       if (s.type === 'pipe') {
         // Portal (V7): stone/metal pedestal (still wall-jumpable, pure
@@ -6706,7 +6710,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         const scale = frozen ? 1 + Math.sin(s.freezeT * 22) * 0.09 : 1 + pulse * 0.05;
         const iw = 34 * scale, ih = 30 * scale;
         const bob = Math.sin(t * 4 + (s.phase || 0) * TAU) * 1.6;
-        drawPixel3D(c, icon, x + (TILE - iw) / 2, y + (TILE - ih) / 2 + bob, iw, ih, 5);
+        drawImage(c, icon, x + (TILE - iw) / 2, y + (TILE - ih) / 2 + bob, iw, ih); // V49 flaches Icon im Wuerfel
         // Gloss sweep: diagonal shine travelling across the display.
         c.save();
         c.beginPath(); c.rect(x + 2, y + 2, TILE - 4, TILE - 4); c.clip();
