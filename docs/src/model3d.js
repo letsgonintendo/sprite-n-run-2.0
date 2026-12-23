@@ -1,3 +1,8 @@
+// V35: Leon ehrlich neu als echtes detailliertes 3D-Modell nach Sheet:
+// langer weisser Mantel mit spitzen Schwaenzen/Oranger Unterseite, Fluegel-
+// Schulterstuecke, schwarzes Circuit-Shirt, lila Diagonal+Taillen-Schaerpe,
+// dunkle Slim-Hose, Chunky Sneakers, Lockenmaehne/Bart, Halo-Scheibe, Visier.
+// Turntable beweist 3D; kein AAA/handmodelliert. Alle Sprites=Render v35.
 // V34: Leon ins Spiel (Referenz-Anatomie: gross, schlank, lange Beine/
 // Arme, schmale Taille, kleinerer Kopf; eigenes Cyberpunk-Jesus-Design
 // mit Lockenmaehne, Doppel-Halo, Visier, weissem Gewand, diagonaler
@@ -88,7 +93,7 @@ export const SMASH_CAMERA = { yawDeg: 28, pitchDeg: 8, fovDeg: 30 };
 // Charakter-Definitionen: weniger Details (pre-Reskin), realistische
 // Koerpermasse (build: Breite/Hoehe/Masse), eigene Farbpalette + Props.
 export const MODEL3D_DEFS = {
-  leon:        { skin:'#f2b27a', hair:'#ffcf3f', top:'#fff6e8', bottom:'#6d4bd8', accent:'#8b3dff', accent2:'#00d5ff', shoe:'#ff8a00', build:[.76,1.14,.74], hairStyle:'curly', refAnatomy:true, beard:'#f5b921', prop:'halo', robe:true },
+  leon:        { skin:'#eebd94', hair:'#e9b84f', top:'#eef3f7', bottom:'#17243d', accent:'#6d28c9', accent2:'#19d7f2', shoe:'#1b2b47', build:[.76,1.14,.74], hairStyle:'curly', refAnatomy:true, beard:'#f5b921', prop:'halo', robe:true },
   mori:        { skin:'#eda66a', hair:'#101018', top:'#1b1b2e', bottom:'#23233a', accent:'#ff6a00', accent2:'#00e5ff', shoe:'#0c0c14', build:[.86,1.06,.84], hairStyle:'slick', beard:'#101018', prop:'desk', tie:'#ff6a00' },
   eduard:      { skin:'#f0a868', hair:'#e83a17', top:'#f0a868', bottom:'#e01e2b', accent:'#ffd400', accent2:'#ff7a00', shoe:'#ffffff', build:[1.02,1.04,1.05], hairStyle:'spiky', prop:'dumbbell', bare:true },
   astronaut:   { skin:'#f7c491', hair:'#4a2a16', top:'#f4f8ff', bottom:'#ff7a1a', accent:'#00c8ff', accent2:'#ffcf00', shoe:'#ff5a1f', build:[.88,1.07,.9], hairStyle:'helmet', prop:'jetpack' },
@@ -166,12 +171,12 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='leon-referenz-anatomie-v34';
+export const MODEL3D_STYLE='leon-sheet-modell-v35';
 export const LEON_REFERENCE_ANATOMY={headHeights:8,legScale:1.06,armScale:1.09,waist:.3,slim:true,longLegs:true,longArms:true,ownDesign:true};
 export const JUMPFORCE_ANATOMY={headHeights:7.5,legShare:.5,armTo:'mid-thigh',shoulder:.52,waist:.33,hip:.36,smoothSurfaces:true,pixelArt:false,pbrShading:true,subtleAura:true};
 export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:false}; // V33 menschliche Proportionen, ohne Pixel Art
 export const SLIM_ANATOMY=HUMAN_ANATOMY;
-export const MODEL3D_RENDER_DIR='assets/portraits-v34';
+export const MODEL3D_RENDER_DIR='assets/portraits-v35';
 export const VOXEL_GRID=0.028; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
 const palQ=c=>c.map(x=>clamp3(x,0,1)); // V33 keine Pixel-Palette/Quantisierung, glatte Farben // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
@@ -354,19 +359,22 @@ export function buildCharacter(id, state={}, t=0){
     const kneeM=chain(hipM,T(0,-.48*legS,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
     g.cyl(chain(kneeM,T(0,-.22*legS,0)),.055*bulkF,.082*bulkF,.44*legS,d.bare?skin:bot); // V32 Wade oben, Knoechel schmal
-    g.cyl(chain(kneeM,T(0,-.33*legS,0)),.07*bulkF,.082*bulkF,.2,C('#4a3220')); // Stiefelschaft
-    g.box(chain(kneeM,T(0,-.21*legS,.02)),.17,.06,.19,C('#6b4a2c')); // Stulpe
+    g.cyl(chain(kneeM,T(0,-.33*legS,0)),.07*bulkF,.082*bulkF,.2,id==='leon'?bot:C('#4a3220')); // V35 Leon Hose statt Stiefel
+    if(id!=='leon')g.box(chain(kneeM,T(0,-.21*legS,.02)),.17,.06,.19,C('#6b4a2c')); // Stulpe
     g.box(chain(kneeM,T(0,-.46*legS,.07)),.13,.11,.29,shoe);g.box(chain(kneeM,T(0,-.525*legS,.08)),.14,.045,.32,C('#f4efe6')); // V32 Fuss menschlich lang
     g.box(chain(kneeM,T(0,-.02,.1*bulkF)),.1,.09,.03,acc); // Kniepolster
     g.box(chain(kneeM,T(side*.075*bulkF,-.2*legS,0)),.02,.3*legS,.05,acc2); // Hosenstreifen schmal
-    g.box(chain(kneeM,T(0,-.44*legS,.22)),.16,.11,.07,acc2); // Zehenkappe
-    for(let l=0;l<3;l++)g.box(chain(kneeM,T(0,(-.39-l*.04)*legS,.16+l*.03)),.1,.018,.03,C('#ffffff')); // Schnuersenkel
-    g.box(chain(kneeM,T(0,-.525*legS,.08)),.15,.03,.33,acc); // Sohlenstreifen
+    g.box(chain(kneeM,T(0,-.44*legS,.22)),.16,.11,.07,id==='leon'?C('#eef3f7'):acc2); // Zehenkappe
+    for(let l=0;l<3;l++)g.box(chain(kneeM,T(0,(-.39-l*.04)*legS,.16+l*.03)),.1,.018,.03,id==='leon'?acc2:C('#ffffff')); // Schnuersenkel
+    g.box(chain(kneeM,T(0,-.525*legS,.08)),.15,.03,.33,id==='leon'?C('#ff7a00'):acc); // Sohlenstreifen
     for(let tr=0;tr<4;tr++)g.box(chain(kneeM,T(0,-.54*legS,-.04+tr*.09)),.15,.012,.04,shade(shoe,.55)); // Stiefelprofil
     g.box(chain(kneeM,T(side*.055*bulkF,-.2*legS,.09*bulkF)),.02,.34*legS,.02,shade(bot,.68)); // V29 Schienbein-Schatten
+    if(id==='leon'){for(let ci=0;ci<4;ci++)g.box(chain(hipM,T(side*.045,-.12-ci*.09,.095)),.014,.07,.012,acc2);
+      g.box(chain(kneeM,T(side*.06,-.18*legS,.075)),.014,.24,.012,acc2);g.box(chain(kneeM,T(0,-.3*legS,.085)),.07,.014,.012,acc2);
+      g.box(chain(kneeM,T(side*.075,-.47*legS,.08)),.025,.09,.24,C('#eef3f7'));g.box(chain(kneeM,T(0,-.5*legS,.2)),.13,.05,.08,acc2);}
   }
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
-  if(d.robe)g.cyl(chain(hips,T(0,id==='leon'?-.26:-.3,0)),id==='leon'?.25:.36,.17,id==='leon'?.56:.62,top,10); // V34 Leon langes Gewand
+  if(d.robe&&id!=='leon')g.cyl(chain(hips,T(0,-.3,0)),.36,.17,.62,top,10);
   // Huefte + Torso
   g.box(chain(hips,T(0,.02,0)),.34*bw*bulkF,.24,.25*bulkF,d.bare?bot:top,.86); // V32 Huefte menschlich
   const torso=chain(hips,T(0,.12,0),RX(P.torsoPitch),RY(P.torsoYaw));
@@ -374,7 +382,7 @@ export function buildCharacter(id, state={}, t=0){
   // V24 Mitte rechts: langer Mantel (Ruecken + Seitenteile), Kragen,
   // breiter Guertel mit Schnalle + Taschen, geschichtete Kleidung.
   const coat=shade(top,.82), leather=C('#7a3d12');
-  if(!seated&&!d.bare&&id!=='roboter'){
+  if(!seated&&!d.bare&&id!=='roboter'&&id!=='leon'){
     g.box(chain(torso,T(0,-.18,-.16*bulkF)),.42*bw,.72,.07,coat,.82); // Mantelruecken bis Knie
     g.box(chain(torso,T(-.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
     g.box(chain(torso,T(.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
@@ -382,7 +390,7 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(torso,T(-.13*bw,.3,.15*bulkF)),.1,.44,.025,coat); // Mantelaufschlag
     g.box(chain(torso,T(.13*bw,.3,.15*bulkF)),.1,.44,.025,coat);
   }
-  g.box(chain(torso,T(0,.0,0)),.36*bw,.09,.24*bulkF,leather); // schmaler Guertel an schmaler Taille
+  g.box(chain(torso,T(0,.0,0)),.36*bw,.09,.24*bulkF,id==='leon'?acc:leather); // schmaler Guertel an schmaler Taille
   g.box(chain(torso,T(-.2*bw,-.09,.13*bulkF)),.11,.14,.06,leather); // Guerteltasche
   g.box(chain(torso,T(.2*bw,-.09,.13*bulkF)),.11,.14,.06,shade(leather,.85));
   g.box(chain(torso,T(0,.28,.155*bulkF)),.05,.5,.02,leather); // Riemen quer
@@ -391,7 +399,7 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(torso,T(-.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72)); // Naht/Falte
   g.box(chain(torso,T(.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72));
   g.sphere(chain(torso,T(0,.44,.15*bulkF)),.045,acc,8,6); // Emblem
-  // V25 Detail: Brustmuster, Knoepfe, Kragen, Taschen, Guertelstifte
+  if(id!=='leon'){ // V25 Detail: Brustmuster, Knoepfe, Kragen, Taschen, Guertelstifte
   for(let r=0;r<3;r++)for(let c2=0;c2<4;c2++)if(!d.bare&&(r+c2)%2===0)
     g.box(chain(torso,T(-.135*bw+c2*.09*bw,.16+r*.11,.152*bulkF)),.07,.085,.012,r%2?shade(top,.72):shade(top,1.22));
   for(let b=0;b<4;b++)g.sphere(chain(torso,T(0,.12+b*.13,.165*bulkF)),.022,b%2?acc2:C('#ffd400'),6,5);
@@ -400,7 +408,7 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(torso,T(-.16*bw,.24,.155*bulkF)),.1,.09,.02,shade(top,.7));
   g.box(chain(torso,T(.16*bw,.24,.155*bulkF)),.1,.09,.02,shade(top,.7)); // Brusttaschen
   for(let st2=-2;st2<=2;st2++)if(st2)g.sphere(chain(torso,T(st2*.085*bw,.02,.16*bulkF)),.02,C('#ffd400'),6,5); // Guertelstifte
-  g.sphere(chain(torso,T(0,.02,.185*bulkF)),.032,acc2,7,5); // Schnallen-Edelstein
+  g.sphere(chain(torso,T(0,.02,.185*bulkF)),.032,acc2,7,5); } // Schnallen-Edelstein
   // V28 Schattierung Koerper: Seiten-/Falten-/AO-Schatten + Lichtkante (Face-Quads)
   const tsh=(x,y,w,h,c)=>g.face(torso,[[x-w/2,y-h/2,.162*bulkF],[x+w/2,y-h/2,.162*bulkF],[x+w/2,y+h/2,.162*bulkF],[x-w/2,y+h/2,.162*bulkF]],[0,0,1],c);
   tsh(-.2*bw,.27,.07,.52,shade(top,.58)); // Torso Schattenseite
@@ -409,7 +417,7 @@ export function buildCharacter(id, state={}, t=0){
   tsh(0,.55,.34*bw,.045,shade(top,.6)); // AO unter Kragen/Kinn
   for(let fo=0;fo<3;fo++)tsh(-.12*bw+fo*.12*bw,.26,.022,.42,shade(top,.62)); // Falten-Schatten
   tsh(-.18*bw,.5,.09,.06,shade(top,.5));tsh(.18*bw,.5,.09,.06,shade(top,.5)); // Achsel-AO
-  if(d.robe||d.skirt)for(let h2=0;h2<7;h2++)g.box(chain(hips,T(-.27+h2*.09,-.56,.2)),.07,.07,.03,h2%2?acc:acc2); // Saummuster
+  if((d.robe||d.skirt)&&id!=='leon')for(let h2=0;h2<7;h2++)g.box(chain(hips,T(-.27+h2*.09,-.56,.2)),.07,.07,.03,h2%2?acc:acc2); // Saummuster
   if(d.tie)g.box(chain(torso,T(0,.3,.15)),.09,.42,.025,C(d.tie));
   if(id==='mori')g.box(chain(torso,T(.13,.38,.145)),.09,.07,.02,C('#22e6ff'));
   if(d.prop==='core')g.sphere(chain(torso,T(0,.32,.16)),.085,acc);
@@ -428,9 +436,9 @@ export function buildCharacter(id, state={}, t=0){
     g.cyl(chain(shM,T(0,-.19*armS,0)),.066*bulkF,.086*bulkF,.38*armS,d.bare?skin:top); // V32 Oberarm Muskel oben
     const elM=chain(shM,T(0,-.38*armS,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
-    g.cyl(chain(elM,T(0,-.18*armS,0)),.05*bulkF,.068*bulkF,.36*armS,skin); // V32 Unterarm bis Mitte Oberschenkel
-    g.cyl(chain(elM,T(0,-.05,0)),.1*bulkF,.095*bulkF,.09,acc); // Manschette
-    g.box(chain(elM,T(0,-.2*armS,.075*bulkF)),.1,.22*armS,.025,acc2); // Unterarm-Streifen
+    g.cyl(chain(elM,T(0,-.18*armS,0)),.05*bulkF,.068*bulkF,.36*armS,id==='leon'?top:skin); // V35 Leon Mantelaermel bis Mitte Oberschenkel
+    g.cyl(chain(elM,T(0,-.05,0)),.1*bulkF,.095*bulkF,.09,id==='leon'?C('#c9972f'):acc); // Manschette
+    g.box(chain(elM,T(0,-.2*armS,.075*bulkF)),.1,.22*armS,.025,id==='leon'?acc2:acc2); // Unterarm-Streifen
     const hand=chain(elM,T(0,-.38*armS,0)); hands[side>0?'L':'R']=hand;
     g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
@@ -589,7 +597,7 @@ export function buildCharacter(id, state={}, t=0){
   for(let hI=0;hI<7;hI++)g.box(chain(head,T(-.135+hI*.045,.405-Math.abs(hI-3)*.006,.14)),.04,.035,.06,hI%2?shade(hair,1.18):hair);
   // Haare / Kopfbedeckung: gestufte Voxel-Haarkappe (Referenz)
   const hs=d.hairStyle;
-  if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap'].includes(hs)){
+  if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap','curly'].includes(hs)){
     g.box(chain(head,T(0,.44,-.03)),.45,.2,.43,hair,.9);
     g.box(chain(head,T(0,.52,-.06)),.38,.12,.36,hair,.85);
     g.box(chain(head,T(-.2,.28,-.08)),.09,.34,.3,hair);
@@ -605,7 +613,15 @@ export function buildCharacter(id, state={}, t=0){
     // V31 lange fliessende Haarstraehnen Ruecken (Referenz), gestuft
     for(let lh=0;lh<5;lh++)g.box(chain(head,T(-.14+lh*.07,-.22-Math.abs(lh-2)*.05,-.2)),.055,.78-Math.abs(lh-2)*.1,.06,lh%2?shade(hair,1.18):shade(hair,.8));
   }
-  if(hs==='curly'){for(let i=0;i<11;i++){const a=i/10*Math.PI;g.sphere(chain(head,T(Math.cos(a)*.19,.32+Math.sin(a)*.12,-.04)),.12,hair,7,5);}g.sphere(chain(head,T(0,.44,-.03)),.18,hair,8,6);for(const sd of [1,-1])for(let i=0;i<4;i++)g.sphere(chain(head,T(sd*.2,.22-i*.13,-.08)),.1-i*.012,i%2?shade(hair,1.18):hair,7,5);} // V34 Lockenmaehne
+  if(hs==='curly'){ // V35 Lockenmaehne wie Sheet: viele einzelne Locken, Gold-Nuancen, Seiten+Ruecken bis Kinn/Schultern
+    const curl=(x,y,z,r,k)=>g.sphere(chain(head,T(x,y,z)),r,[hair,shade(hair,1.22),shade(hair,.72),C('#f7d774')][((k%4)+4)%4]);
+    curl(0,.46,-.05,.2,1);curl(0,.4,.08,.17,0);
+    for(let ring=0;ring<3;ring++)for(let i=0;i<14;i++){const a=i/14*Math.PI*2+ring*.35;
+      curl(Math.cos(a)*(.17+ring*.025),.42-ring*.09+Math.sin(a*3)*.018,Math.sin(a)*.16-.03,.085-ring*.008,i+ring);}
+    for(const sd of [1,-1])for(let i=0;i<7;i++){curl(sd*(.2+((i*7)%3)*.018),.34-i*.075,-.02-((i*5)%3)*.035,.082-i*.005,i+sd);
+      curl(sd*.16,.3-i*.07,.1,.07-i*.004,i+2);}
+    for(let i=0;i<9;i++)curl(-.16+i*.04,.34-((i*7)%3)*.05,-.19,.08,i); // Rueckenlocken
+    for(let i=0;i<7;i++)curl(-.15+i*.05,.43+((i*5)%3)*.025,.15,.068,i+1);} // Pony-Locken ueber Visier
   else if(hs==='slick'){g.sphere(chain(head,T(0,.36,-.045),S(1,.72,1.05)),.215,hair,10,7);
     g.box(chain(head,T(-.19,.12,-.05)),.07,.34,.16,hair);g.box(chain(head,T(.19,.12,-.05)),.07,.34,.16,hair);}
   else if(hs==='long'){g.sphere(chain(head,T(0,.35,-.04),S(1,.8,1.05)),.215,hair,10,7);
@@ -632,7 +648,7 @@ export function buildCharacter(id, state={}, t=0){
   const handR=chain(hands.R,RX(P.weaponPitch)), handL=hands.L;
   const steel=C('#cfd8e3'),wood=C('#7a4f2c'),gold=C('#ffd83d');
   switch(d.prop){
-    case 'halo': g.torus(chain(head,T(0,.64,0),RX(Math.PI/2.25)),.24,.03,gold); break;
+    case 'halo': break; // V35 Halo-Scheibe unten
     case 'dumbbell': {const m=chain(handR,T(0,-.04,.16),RZ(1.05));g.cyl(m,.035,.035,.62,steel,7);
       for(const s of [1,-1]){g.cyl(chain(m,T(0,s*.28,0)),.14,.14,.09,C('#33333d'),9);g.cyl(chain(m,T(0,s*.2,0)),.11,.11,.07,gold,9);} break;}
     case 'shuriken': for(let i=0;i<4;i++)g.cone(chain(handR,RZ(i*Math.PI/2),T(0,.14,0)),.055,.2,steel,4); break;
@@ -657,12 +673,58 @@ export function buildCharacter(id, state={}, t=0){
       for(let i=0;i<5;i++)g.cone(chain(head,T(-.14+i*.07,.68,-.02),RZ((i-2)*.22)),.06,.3+form*.07,hairC,6);}
   }
   // V25 Accessoires je Figur (satt, detailreich)
-  if(id==='leon'){g.torus(chain(head,T(0,.72,0),RX(Math.PI/2.25)),.26,.02,acc2);
-    for(let i=0;i<6;i++){const a=i/6*Math.PI*2;g.sphere(chain(head,T(Math.cos(a)*.23,.63+Math.sin(a)*.07,Math.sin(a)*.1)),.028,i%2?acc:C('#ffd400'),6,5);}
-    g.box(chain(head,T(0,.38,.21)),.3,.05,.03,acc2); // Cyberpunk-Visier
-    g.face(torso,[[-.19,.48,.185*bulkF],[-.08,.55,.185*bulkF],[.2,.08,.185*bulkF],[.09,.01,.185*bulkF]],[0,0,1],acc); // V34 diagonale lila Schaerpe
-    for(const sd of [1,-1])g.box(chain(torso,T(sd*.15*bw,.28,.165*bulkF)),.018,.5,.015,acc2); // Cyan-Circuit-Naehte
-    g.box(chain(hips,T(0,-.52,.13)),.42,.05,.03,C('#ff8a00'));} // orange Saum
+  if(id==='leon'){ // V35 Sheet-Modell: Mantel, Fluegel-Schultern, Shirt, Schaerpe, Halo-Scheibe, Visier
+    const goldM=C('#c9972f'),white=top,whiteD=shade(top,.82),orange=C('#ff7a00'),black=C('#101722'),purple=acc,purpleD=shade(acc,.68);
+    // Halo-Scheibe: Goldrand + Cyan-Ringe + helle Scheibe (echte flache Geometrie)
+    const haloM=chain(head,T(0,.74,-.02),RX(Math.PI/2.15));
+    g.torus(haloM,.27,.022,goldM);g.torus(chain(haloM,T(0,0,.012)),.215,.012,acc2);g.torus(chain(haloM,T(0,0,.02)),.16,.009,C('#bffcff'));
+    for(let i=0;i<20;i++){const a=i/20*Math.PI*2,b=(i+1)/20*Math.PI*2;
+      g.face(haloM,[[0,0,0],[Math.cos(a)*.255,Math.sin(a)*.255,0],[Math.cos(b)*.255,Math.sin(b)*.255,0],[0,0,0]],[0,0,1],C('#dff9ff'));}
+    // Visier-Band um Stirn: dunkelblau, Cyan-Licht, Goldkante, Segmentierung
+    for(let i=0;i<9;i++){const a=-.95+i*.2375,x=Math.sin(a)*.185,z=Math.cos(a)*.175;
+      g.box(chain(head,T(x,.395,z),RY(a)),.085,.055,.028,i%2?C('#123a63'):C('#0d2440'));
+      g.box(chain(head,T(x,.395,z+.016),RY(a)),.06,.016,.008,acc2);}
+    g.box(chain(head,T(0,.365,.19)),.24,.012,.02,goldM);
+    // Schwarzes V-Shirt mit Circuit (offene Mantelfront wie Sheet)
+    g.face(torso,[[-.13,.58,.145],[.13,.58,.145],[.1,.02,.155],[-.1,.02,.155]],[0,0,1],black);
+    g.face(torso,[[-.13,.58,.15],[0,.42,.16],[.13,.58,.15],[0,.5,.155]],[0,0,1],skin); // V-Ausschnitt Haut
+    for(let i=0;i<5;i++){g.box(chain(torso,T(-.07+((i*37)%3)*.05,.14+i*.085,.162)),.014,.065,.008,acc2);
+      g.box(chain(torso,T(-.04+((i*29)%3)*.04,.17+i*.085,.162)),.055,.012,.008,acc2);}
+    // Lila Schaerpe diagonal breit mit Falten + Taillenwicklung + Haenge-Ende
+    g.face(torso,[[-.18,.48,.175],[-.09,.56,.175],[.16,.05,.18],[.07,-.03,.18]],[0,0,1],purple);
+    for(let i=0;i<4;i++)g.face(torso,[[-.17+i*.035,.47-i*.01,.182],[-.15+i*.035,.49-i*.01,.182],[.1+i*.02,.02,.186],[.08+i*.02,0,.186]],[0,0,1],i%2?purpleD:shade(purple,1.25));
+    g.box(chain(torso,T(0,-.015,0)),.37*bw,.13,.27*bulkF,purple);
+    g.box(chain(torso,T(0,-.07,0)),.36*bw,.045,.26*bulkF,purpleD);
+    g.face(torso,[[-.16,-.06,.16],[-.07,-.06,.16],[-.08,-.48,.17],[-.15,-.42,.17]],[0,0,1],purple); // Haenge-Ende
+    g.face(torso,[[-.15,-.42,.175],[-.08,-.48,.175],[-.115,-.55,.175],[-.115,-.55,.175]],[0,0,1],goldM);
+    g.box(chain(torso,T(.1,-.02,.17)),.07,.09,.025,goldM); // Schnalle
+    // Langer weisser Mantel: offene Frontpanels + Ruecken, spitze Schwaenze bis Wade, Orange innen
+    for(const sd of [1,-1]){
+      // Frontpanel (Brust -> spitzer Saum)
+      g.face(torso,[[sd*.1,.6,.15],[sd*.24,.56,.13],[sd*.27,-.72,.1],[sd*.15,-.55,.14]],[0,0,1],white);
+      g.face(torso,[[sd*.15,-.55,.14],[sd*.27,-.72,.1],[sd*.2,-.98,.06],[sd*.2,-.98,.06]],[0,0,1],whiteD);
+      g.face(torso,[[sd*.15,-.55,.145],[sd*.2,-.98,.07],[sd*.13,-.8,.12],[sd*.13,-.8,.12]],[0,0,1],orange); // orange Unterseite
+      // Seiten-/Rueckenpanel
+      g.face(torso,[[sd*.24,.56,.13],[sd*.26,.5,-.14],[sd*.28,-.78,-.16],[sd*.27,-.72,.1]],[sd,0,0],whiteD);
+      g.face(torso,[[sd*.27,-.72,.1],[sd*.28,-.78,-.16],[sd*.21,-1.02,-.1],[sd*.2,-.98,.06]],[sd,0,0],white);
+      g.face(torso,[[sd*.2,-.98,.06],[sd*.21,-1.02,-.1],[sd*.16,-.82,-.05],[sd*.16,-.82,-.05]],[sd,0,0],orange);
+      // Goldkante Front + Circuit-Linien Mantel
+      for(let i=0;i<6;i++)g.box(chain(torso,T(sd*(.115+i*.012),.48-i*.19,.158-i*.006),RZ(sd*.08)),.016,.17,.01,goldM);
+      for(let i=0;i<4;i++){g.box(chain(torso,T(sd*.21,.34-i*.24,.145-i*.01)),.013,.18,.008,acc2);
+        g.box(chain(torso,T(sd*.185,.26-i*.24,.148-i*.01)),.05,.011,.008,acc2);}
+      // Fluegel-Schulterstueck: 4 geschichtete Federn nach aussen/oben
+      for(let f=0;f<4;f++){
+        g.face(torso,[[sd*.18,.52-f*.045,.02],[sd*(.38+f*.025),.62-f*.055,-.04],[sd*(.4+f*.025),.55-f*.055,-.04],[sd*.2,.45-f*.045,.02]],[0,0,1],f%2?whiteD:white);
+        g.face(torso,[[sd*.2,.5-f*.045,.035],[sd*(.36+f*.025),.59-f*.055,.0],[sd*(.36+f*.025),.57-f*.055,.0],[sd*.2,.48-f*.045,.035]],[0,0,1],acc2);}
+      g.sphere(chain(torso,T(sd*.22,.56,.06)),.045,goldM,7,5);
+    }
+    // Mantelruecken Mitte + Ruecken-Circuit/Goldnaht
+    g.face(torso,[[-.24,.56,-.15],[.24,.56,-.15],[.2,-.95,-.17],[-.2,-.95,-.17]],[0,0,-1],white);
+    g.box(chain(torso,T(0,.1,-.175)),.016,1.25,.01,goldM);
+    for(const sd of [1,-1])for(let i=0;i<4;i++)g.box(chain(torso,T(sd*.14,.34-i*.27,-.175)),.013,.2,.008,acc2);
+    // Hoher Kragen
+    g.box(chain(torso,T(0,.62,-.08)),.3,.14,.18,whiteD);g.box(chain(torso,T(0,.66,-.1)),.26,.05,.14,goldM);
+  }
   if(id==='ninja'){g.box(chain(head,T(-.24,.3,-.12),RZ(.5)),.07,.42,.03,acc);g.box(chain(head,T(-.32,.22,-.14),RZ(.9)),.06,.34,.03,acc2);} // Schal-Enden
   if(id==='cowboy'){g.box(chain(head,T(0,.44,.3)),.12,.1,.03,C('#ffd400'));g.box(chain(torso,T(-.18,.42,.16)),.09,.09,.03,C('#ffd400'));} // Stern
   if(id==='waldlaeuferin'){g.cyl(chain(torso,T(.2,.34,-.2),RZ(.4)),.07,.07,.42,C('#6b3d1e'));
@@ -691,7 +753,7 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(head,T(0,mouthY+.002,.202)),.062,.006,.008,shade(lip,.62)); // Lippenlinie matt
   g.box(chain(head,T(0,.032,.19)),.07,.012,.012,skinD); // Kinn-Schattenlinie
   // Haar-Mikrostraehnen (nicht bei Helm/Maske/Hut)
-  if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap'].includes(hs))
+  if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap','curly'].includes(hs))
     for(let ms=0;ms<12;ms++)g.box(chain(head,T(-.17+ms*.031,.5-((ms*7)%3)*.018,-.04+((ms*5)%3)*.05)),.014,.09,.2,ms%2?shade(hair,1.3):shade(hair,.62));
   // Stoffwebung + Naehte Torso (feine Linien, matte Schattierung)
   // V32 keine Stoffwebung-Gridflaeche: Torso bleibt rund gepixelt
