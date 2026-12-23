@@ -250,7 +250,7 @@ console.log('1/3/5/6/10/11/12/13 Source-Guards (main/styles/sw/controls)');
   check('Toast z-index über Ladebanner', toastZ > loadingZ, `${toastZ} > ${loadingZ}`);
   const sw = read('sw.js');
   check('SW Cache v17 + nur response.ok cachen',
-    sw.includes("'sprite-n-run-v19'") && sw.includes('if (response.ok)'));
+    sw.includes("'sprite-n-run-v20'") && sw.includes('if (response.ok)'));
   const controls = read('src/controls.js');
   check('Deadzone/Kalibrierung/Reset nicht versteckt (Pad/Key)',
     controls.includes("show('.ed-stick-controls,#edResetRow',true)") &&

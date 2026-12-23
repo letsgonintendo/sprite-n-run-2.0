@@ -1,3 +1,7 @@
+// V20: Alle 16 im freigegebenen Leon-Verfahren (3D realistic Pixel Art,
+// Rigging/Mesh-Deforming/Shading/Sculpting/Baking/Low-Poly-Cleaning),
+// direkt im Spiel + Foto-Modus. Kein Charakter hat transparente Stellen:
+// opake Geometrie, Blend nur bei Spawn-Blinken (alpha<1), Audit in tests/v20.mjs.
 // V19: Echtes 3D statt Sprites. Alle 16 Charaktere sind von neu auf
 // modellierte, artikulierte Low-Poly-Modelle (Skelett-Hierarchie:
 // Huefte -> Torso -> Kopf / Oberarm -> Unterarm -> Hand,
@@ -19,7 +23,7 @@ export const SMASH_CAMERA = { yawDeg: 28, pitchDeg: 8, fovDeg: 30 };
 export const MODEL3D_DEFS = {
   leon:        { skin:'#e8b48a', hair:'#e8c85a', top:'#f2ead8', bottom:'#e8dfc8', accent:'#8b5cf6', shoe:'#7a5a3a', build:[1,.98,.95], hairStyle:'curly', beard:'#d9b45a', prop:'halo', robe:true },
   mori:        { skin:'#d9a06b', hair:'#1c1c22', top:'#23232b', bottom:'#2b2b33', accent:'#ff7a00', shoe:'#17171c', build:[1,1,1], hairStyle:'slick', beard:'#1c1c22', prop:'desk', tie:'#ff7a00' },
-  eduard:      { skin:'#e0a878', hair:'#3a2a1c', top:'#e0a878', bottom:'#c62828', accent:'#ffd83d', shoe:'#5a3a22', build:[1.28,.96,1.35], hairStyle:'slick', prop:'dumbbell', bare:true },
+  eduard:      { skin:'#e0a878', hair:'#c23b22', top:'#e0a878', bottom:'#c62828', accent:'#ffd83d', shoe:'#5a3a22', build:[1.28,.96,1.35], hairStyle:'spiky', prop:'dumbbell', bare:true },
   astronaut:   { skin:'#f0c8a0', hair:'#5a3a22', top:'#eef2f6', bottom:'#dfe7ee', accent:'#3ec6ff', shoe:'#8a97a5', build:[1.05,1,1.1], hairStyle:'helmet', prop:'jetpack' },
   ninja:       { skin:'#d9a06b', hair:'#14141c', top:'#23232e', bottom:'#1c1c26', accent:'#e63946', shoe:'#14141c', build:[.92,1,.9], hairStyle:'mask', prop:'shuriken' },
   cowboy:      { skin:'#d9a06b', hair:'#4a2f1c', top:'#8a5a33', bottom:'#3a4a6b', accent:'#c98d4e', shoe:'#4a2f1c', build:[1,1.02,1], hairStyle:'hat', prop:'lasso' },
@@ -50,6 +54,8 @@ const hex3=h=>{const n=parseInt(h.slice(1),16);return[((n>>16)&255)/255,((n>>8)&
 const clamp3=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
+const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
+export const MODEL3D_OPAQUE=true; // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
 class Geo {
@@ -141,7 +147,7 @@ export function poseFor(state={}, t=0){
 // --- Modell bauen: ein zusammenhaengendes artikuliertes Modell ---
 export function buildCharacter(id, state={}, t=0){
   const d=MODEL3D_DEFS[id]||MODEL3D_DEFS.astronaut, P=poseFor(state,t), g=new Geo();
-  const C=h=>hex3(h), skin=C(d.skin),hair=C(d.hair),top=C(d.top),bot=C(d.bottom),acc=C(d.accent),shoe=C(d.shoe);
+  const gold0=c=>c; const C=h=>hex3(h), skin=C(d.skin),hair=C(d.hair),top=C(d.top),bot=C(d.bottom),acc=C(d.accent),shoe=C(d.shoe);
   const [bw,bh,bulk]=d.build, form=state.form||0;
   const bulkF=bulk*(id==='eduard'?1+form*.13:1);
   const seated=id==='mori';
@@ -154,7 +160,7 @@ export function buildCharacter(id, state={}, t=0){
                      :chain(hips,T(side*.15*bw,-.04,0),RX(hip[0]),RZ(hip[2]||0));
     g.cyl(chain(hipM,T(0,-.21,0)),.105*bulkF,.085*bulkF,.44,bot);
     const kneeM=chain(hipM,T(0,-.44,0),RX(seated?1.42:knee));
-    g.sphere(kneeM,.085*bulkF,bot);
+    g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
     g.cyl(chain(kneeM,T(0,-.2,0)),.08*bulkF,.062*bulkF,.42,d.bare?skin:bot);
     g.box(chain(kneeM,T(0,-.44,.07)),.13,.09,.27,shoe);
   }
@@ -165,6 +171,10 @@ export function buildCharacter(id, state={}, t=0){
   const torso=chain(hips,T(0,.12,0),RX(P.torsoPitch),RY(P.torsoYaw));
   g.box(chain(torso,T(0,.27,0)),.44*bw*(.72+bulkF*.28),.56,.27*(.75+bulkF*.25),top,1.12);
   g.box(chain(torso,T(0,.02,.145*bulkF)),.3*bw,.07,.02,acc); // Guertel/Emblem
+  g.box(chain(torso,T(0,.02,.16*bulkF)),.09,.09,.03,gold0(acc)); // Guertelschnalle
+  g.box(chain(torso,T(-.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72)); // Naht/Falte
+  g.box(chain(torso,T(.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72));
+  g.sphere(chain(torso,T(0,.44,.15*bulkF)),.045,acc,8,6); // Emblem
   if(d.tie)g.box(chain(torso,T(0,.3,.15)),.09,.42,.025,C(d.tie));
   if(id==='mori')g.box(chain(torso,T(.13,.38,.145)),.09,.07,.02,C('#22e6ff'));
   if(d.prop==='core')g.sphere(chain(torso,T(0,.32,.16)),.085,acc);
@@ -180,15 +190,19 @@ export function buildCharacter(id, state={}, t=0){
     g.sphere(shM,.115*bulkF,top);
     g.cyl(chain(shM,T(0,-.17,0)),.09*bulkF,.075*bulkF,.36,d.bare?skin:top);
     const elM=chain(shM,T(0,-.36,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
-    g.sphere(elM,.075*bulkF,d.bare?skin:top);
+    g.sphere(elM,.08*bulkF,d.bare?skin:top);
     g.cyl(chain(elM,T(0,-.16,0)),.07*bulkF,.058*bulkF,.34,skin);
     const hand=chain(elM,T(0,-.36,0)); hands[side>0?'L':'R']=hand;
-    g.sphere(hand,.075,skin);
+    g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
   // Kopf
   const head=chain(torso,T(0,.62,0),RX(P.headPitch),RY(P.headYaw));
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
-  g.sphere(chain(head,T(0,.24,0),S(.92,1.08,.98)),.21,skin,10,8);
+  g.sphere(chain(head,T(0,.24,0),S(.92,1.08,.98)),.21,skin,14,10);
+  g.sphere(chain(head,T(-.2,.24,0)),.045,skin,7,5);g.sphere(chain(head,T(.2,.24,0)),.045,skin,7,5); // Ohren
+  g.box(chain(head,T(-.075,.315,.2)),.07,.018,.015,shade(hair,.75));g.box(chain(head,T(.075,.315,.2)),.07,.018,.015,shade(hair,.75)); // Brauen
+  g.box(chain(head,T(0,.115,.205)),.07,.016,.015,shade(skin,.62)); // Mund
+  g.box(chain(head,T(-.062,.27,.212)),.012,.018,.008,[1,1,1]);g.box(chain(head,T(.088,.27,.212)),.012,.018,.008,[1,1,1]); // Augenlicht
   g.box(chain(head,T(-.075,.26,.195)),.035,.05,.02,C('#1c1c22'));
   g.box(chain(head,T(.075,.26,.195)),.035,.05,.02,C('#1c1c22'));
   g.box(chain(head,T(0,.17,.21)),.045,.07,.04,skin); // Nase
@@ -202,6 +216,8 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(head,T(0,-.05,-.17)),.34,.62,.09,hair);}
   else if(hs==='braids'){g.sphere(chain(head,T(0,.36,-.03),S(1,.75,1.02)),.215,hair,10,7);
     for(const s of [1,-1])for(let i=0;i<4;i++)g.sphere(chain(head,T(s*.21,.16-i*.13,.06)),.062,hair,6,5);}
+  else if(hs==='spiky'){g.sphere(chain(head,T(0,.37,-.04),S(1,.72,1.02)),.215,hair,12,8);
+    for(let i=0;i<7;i++)g.cone(chain(head,T(-.16+i*.053,.52,-.03),RZ((i-3)*.2)),.055,.26,hair,6);}
   else if(hs==='mohawk'){for(let i=0;i<6;i++)g.cone(chain(head,T(0,.5,-.14+i*.06)),.07,.24,hair,6);}
   else if(hs==='topknot'){g.sphere(chain(head,T(0,.37,-.05),S(1,.68,1.02)),.21,hair,10,7);g.sphere(chain(head,T(0,.52,-.06)),.075,hair,7,5);}
   else if(hs==='mask'){g.sphere(chain(head,T(0,.25,-.015),S(.98,1.06,1)),.218,top,10,8);
@@ -309,7 +325,7 @@ export function createModel3DRenderer(canvas){
     gl.enableVertexAttribArray(loc.c);gl.vertexAttribPointer(loc.c,3,gl.FLOAT,false,stride,24);
     gl.uniformMatrix4fv(loc.model,false,colMajor(model));
     gl.uniformMatrix4fv(loc.mvp,false,colMajor(mul(viewProj,model)));
-    gl.uniform1f(loc.alpha,alpha);gl.uniform3fv(loc.tint,tint);
+    if(alpha>=.99){gl.disable(gl.BLEND);gl.depthMask(true);}else{gl.enable(gl.BLEND);gl.depthMask(false);} gl.uniform1f(loc.alpha,alpha);gl.uniform3fv(loc.tint,tint);
     gl.drawArrays(gl.TRIANGLES,0,data.length/9);
     return data.length/27;
   }

@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>V20 Kontaktbogen</title>
+<style>body{margin:0;background:#10141f;color:#fff;font-family:sans-serif}h1{font-size:28px;margin:14px}
+.grid{display:grid;grid-template-columns:repeat(4,320px);gap:8px;padding:8px}.cell{background:#1a2130;border-radius:10px;text-align:center;padding:6px}
+canvas{width:300px;height:300px}.anim{display:flex;flex-wrap:wrap;gap:8px;padding:8px}.anim canvas{width:200px;height:200px}</style>
+<h1>Sprite n Run V20 – alle 16, 3D realistic Pixel Art, opak</h1><div class="grid" id="g"></div>
+<h1>Animationen: Lauf / Quick / Heavy / Sieg (Leon, Mori, Eduard, Mara)</h1><div class="anim" id="a"></div>
+<div id="audit">AUDIT …</div>
+<script type="module">
+import {createModel3DRenderer,MODEL3D_IDS} from '../src/model3d.js';
+const names={leon:'Leon',mori:'Mori am Schreibtisch',eduard:'Eduard (rote Haare)',astronaut:'Sprite Bro Eins',ninja:'Spuraito Bruo',cowboy:'Jesse',waldlaeuferin:'Aiyana',piratin:'Mara',ritter:'Bruno',roboter:'BOLT',magierin:'Luna',samurai:'Kenji',wikingerin:'Freya',detektiv:'Emil',rennfahrerin:'Nina',cyberpunk:'Nova'};
+let semi=0,opaque=0;
+function cell(parent,id,anim,label){
+  const d=document.createElement('div');d.className='cell';
+  const c=document.createElement('canvas');c.width=c.height=300;d.append(c);
+  const l=document.createElement('div');l.textContent=label;d.append(l);parent.append(d);
+  const glc=document.createElement('canvas');glc.width=glc.height=300;const r=createModel3DRenderer(glc);
+  if(r){r.drawPhoto(id,{anim,phase:.5},1.2,{yaw:.49,pitch:.14,dist:id==='mori'?5.2:4.6,bg:[.1,.13,.19]});
+    const t=document.createElement('canvas');t.width=t.height=300;const x=t.getContext('2d');x.drawImage(glc,0,0);c.getContext('2d').drawImage(glc,0,0);
+    const px=x.getImageData(0,0,300,300).data;
+    for(let i=3;i<px.length;i+=4){if(px[i]>0&&px[i]<255)semi++;if(px[i]===255)opaque++;}}
+}
+for(const id of MODEL3D_IDS)cell(document.getElementById('g'),id,'idle',names[id]);
+for(const id of ['leon','mori','eduard','piratin'])for(const anim of ['run','quick','heavy','win'])
+  cell(document.getElementById('a'),id,anim,names[id]+' '+anim);
+document.getElementById('audit').textContent=`AUDIT semi=${semi} opaque=${opaque}`;
+document.title=`V20 AUDIT semi=${semi}`;
+</script>

@@ -67,3 +67,9 @@ Alle verlinkten Bilder gehören ihren jeweiligen Urhebern. Diese Datenbank speic
 2. In `index.json` unter der Umgebung 2–3 Referenzen öffnen (verschiedene `motiv_tags`/Lichtstimmungen), Technik notieren, dann **ohne Vorlage** eigene Komposition zeichnen.
 3. Gegen Anti-Wiederholungs-Regeln und Lesbarkeit prüfen (Spielfläche frei?).
 4. Für Figuren: Porträt-Referenz für Detail-Technik, Sprite-Ableitung auf drei Merkmale reduzieren.
+
+## 3D realistic Pixel Art (23.12.2026)
+- Low-Poly-Mesh + Pixel-Textur, Nearest-Neighbor, keine Mipmaps, Texel-Dichte einheitlich.
+- Workflow: Blockout realistische Proportionen, Sculpting, Retopo/Low-Poly-Cleaning, UV, Baking (AO/Licht in Textur), Shading flach, Rig/Skinning weiche Gewichte, Mesh-Deforming an Gelenken.
+- Referenzen: PixelCharStudio3D, PixelKiln 3D characters, Blockbench, Crocotile/picoCAD/Dust3D, Blender Pixel-Texture-Painting.
+- Leon Ziel: lockig blond, Cyberpunk-Jesus, Halo, weisses Gewand lila Schaerpe, Cyan-Circuit, kein Schatten/Background. Eduard spaeter rote Haare.
