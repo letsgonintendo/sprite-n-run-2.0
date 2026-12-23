@@ -37,8 +37,8 @@ check('durations 7/9/11', EDUARD_FORMS.slice(1).map(f => f.duration).join() === 
 check('cooldowns 4/5/6', EDUARD_FORMS.slice(1).map(f => f.cooldown).join() === '4,5,6');
 check('speed scales capped 1.18', EDUARD_FORMS[3].speed === 1.18 && EDUARD_FORMS[1].speed > 1);
 check('knock scales', EDUARD_FORMS[3].knock > EDUARD_FORMS[2].knock && EDUARD_FORMS[2].knock > EDUARD_FORMS[1].knock);
-check('stage thresholds unchanged', eduardStageFor(0.7) === 0 && eduardStageFor(0.8) === 1
-  && eduardStageFor(1.6) === 2 && eduardStageFor(2.4) === 3);
+check('stage thresholds v13.1 faster', eduardStageFor(0.6) === 0 && eduardStageFor(0.7) === 1
+  && eduardStageFor(1.4) === 2 && eduardStageFor(2.1) === 3);
 check('eduardFormStats clamps', eduardFormStats(9).stage === 3 && eduardFormStats(-1).stage === 0);
 
 console.log('Charge -> throw -> form persists, then reverts into cooldown');

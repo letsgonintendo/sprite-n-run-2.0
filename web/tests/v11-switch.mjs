@@ -150,14 +150,15 @@ console.log('Switch-Defaults exakt (frisch)');
   ok(KEY_ACTIONS.length === 17, '17 Tastatur-Aktionen (+Map Preview)');
   eq(DEFAULT_PAD_MAP, {
     0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+    5: 'longJump',
     6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     'combo:2+0+5': 'longJump',
     rstickLeft: 'lookLeft', rstickRight: 'lookRight',
     rstickUp: 'lookUp', rstickDown: 'lookDown'
   }, 'Pad-Default exakt: B jump, Y run+item, X action, ZL pound, ZR push, Plus pause, Combo Y+B+R, R-Stick schauen');
   ok(DEFAULT_PAD_MAP[1] === undefined && DEFAULT_PAD_MAP[4] === 'pushToTalk' &&
-     DEFAULT_PAD_MAP[5] === undefined && DEFAULT_PAD_MAP[8] === 'mapPreview',
-    'Minus = Map Preview, L = Push-to-Talk');
+     DEFAULT_PAD_MAP[5] === 'longJump' && DEFAULT_PAD_MAP[8] === 'mapPreview',
+    'Minus = Map Preview, L = Push-to-Talk, R = Weitsprung (V13.2)');
   ok(DEFAULT_ALLOW_MULTI.pad.run === true && DEFAULT_ALLOW_MULTI.pad.item === true,
     'Mehrfach-Kaestchen fuer Sprint+Item (Y-Doppelbelegung) aktiv');
   ok(!DEFAULT_ALLOW_MULTI.pad.push && !DEFAULT_ALLOW_MULTI.pad.pound,
@@ -234,11 +235,16 @@ console.log('Runtime: Switch-Belegung am Fake-Pad');
   input = s.read()[0];
   ok(input.push && input.pushPressed && !input.pound, 'ZR = Schubsen/Schild');
   releaseAll(pad); s.read();
-  press(pad, 1); press(pad, 4); press(pad, 5); press(pad, 8); // A/L/R/Minus
+  press(pad, 5); // R allein = Weitsprung (V13.2, ein Knopf)
+  input = s.read()[0];
+  ok(input.longJump && input.longJumpPressed && !input.jump,
+    'R allein = Weitsprung (keine Fingerakrobatik)');
+  releaseAll(pad); s.read();
+  press(pad, 1); press(pad, 4); press(pad, 8); // A/L/Minus
   input = s.read()[0];
   ok(!input.jump && !input.run && !input.item && !input.longJump &&
      !input.lookLeft && !input.lookRight,
-    'A/L/R/Minus allein loesen keine Spiel-Aktion aus');
+    'A/L/Minus allein loesen keine Spiel-Aktion aus');
   releaseAll(pad); s.read();
   press(pad, 9); // Plus
   s.read();
@@ -270,7 +276,7 @@ console.log('Combo Weitsprung: nur alle drei, Loslassen beendet');
   ok(input.longJump && input.longJumpPressed, 'R erneut: frischer Edge');
   releaseBtn(pad, 2);
   input = s.read()[0];
-  ok(!input.longJump, 'Y losgelassen: Weitsprung aus');
+  ok(input.longJump, 'Y losgelassen: R allein haelt Weitsprung (V13.2)');
   releaseAll(pad); s.read();
   // Suppression: Combo gehalten + Release -> nichts haengt nach.
   press(pad, 2); press(pad, 0); press(pad, 5);
@@ -293,7 +299,7 @@ console.log('Combo Weitsprung: nur alle drei, Loslassen beendet');
   ok(input.longJump && input.longJumpPressed,
     'Shift+Leertaste+R: Weitsprung per Tastatur');
   s.key('Space', false);
-  ok(!s.read()[0].longJump, 'Leertaste losgelassen: Weitsprung aus');
+  ok(s.read()[0].longJump, 'Leertaste losgelassen: R allein haelt Weitsprung (V13.2)');
   s.key('ShiftLeft', false); s.key('KeyR', false); s.read();
   s.key('ShiftRight'); s.key('ArrowUp'); s.key('KeyO');
   const inputs = s.read();

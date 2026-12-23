@@ -523,7 +523,11 @@ const CUES = {
   stunned: [180, 0.3, 'square', 0.06, 0.5],
   // V12.7 hit feedback cues (swing whoosh + impact thock)
   punch: [520, 0.08, 'sawtooth', 0.028, 0.45],
+  // V13.2: Cooldown bereit (heller Ping) + Gegner besiegt (1 HP).
+  cooldownReady: [1318, 0.16, 'sine', 0.05, 1.6],
+  enemyDown: [392, 0.14, 'triangle', 0.07, 0.5],
   punchHit: [190, 0.13, 'triangle', 0.1, 0.42],
+  comboHit: [1046, 0.12, 'square', 0.045, 1.5],
   parry: [1180, 0.14, 'square', 0.06, 1.3],
   projectileHit: [260, 0.12, 'triangle', 0.09, 0.45],
   glider: [740, 0.2, 'sine', 0.05, 1.5],
@@ -540,6 +544,13 @@ function playCue(type, event = null) {
   if ((type === 'eduardStage' || type === 'eduardTransform') && event?.stage) {
     freq *= 1 - event.stage * 0.16; dur *= 1 + event.stage * 0.25; gain *= 1 + event.stage * 0.2;
   }
+  // V13.2 Sound-Schichtung: Treffer werden mit Kombo/Damage hoeher
+  // und fetter (Smash-Eskalation), Kombo-Zaehler eigener Ping.
+  if (type === 'punchHit' && event) {
+    const combo = Math.min(8, event.combo || 1);
+    freq *= 1 + combo * 0.07; gain *= 1 + combo * 0.12; dur *= 1 + (event.damage || 1) * 0.18;
+  }
+  if (type === 'comboHit' && event) freq *= 1 + Math.min(8, event.count || 2) * 0.09;
   const osc = audio.createOscillator();
   const amp = audio.createGain();
   osc.type = wave;
@@ -4332,9 +4343,14 @@ function frameLoop(now) {
   frameLoop.prevNow = now;
   if (!paused && !editorOpen && !screen && document.body.classList.contains('playing')) {
     if (match.hitstopTimer > 0) {
-      // V12.2: hitstop was 0.12x = felt like Standbilder on every hit.
-      match.hitstopTimer = Math.min(match.hitstopTimer, 0.045) - dt;
-      dt *= 0.3;
+      // V13.2 Hitlag skaliert mit Schaden/Kombo, aber gedeckelt
+      // (max 80 ms bei 0.25x) - spuerbar, kein Standbild.
+      match.hitstopTimer = Math.min(match.hitstopTimer, 0.08) - dt;
+      dt *= 0.25;
+    } else if (match.slowmoTimer > 0) {
+      // K.O.-Moment: kurze Slow-Mo, dann sofort wieder Tempo.
+      match.slowmoTimer -= dt;
+      dt *= 0.35;
     }
     accumulator += dt;
     let steps = 0;

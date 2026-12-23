@@ -37,12 +37,12 @@ check('queue bar follows state (interval net)', main.includes('setInterval(refre
 check('version V13 + cache bump', html.includes('V13') && sw.includes('sprite-n-run-v13'));
 
 console.log('Movement refinement values');
-check('coyote 0.11 / buffer 0.16', PHYS.coyoteTime === 0.11 && PHYS.jumpBufferTime === 0.16);
+check('coyote 0.13 / buffer 0.16', PHYS.coyoteTime === 0.13 && PHYS.jumpBufferTime === 0.16);
 check('apex hang softer 0.55', PHYS.apexGravityMultiplier === 0.55);
 check('air turn 3450 / friction 3200', PHYS.airTurnAcceleration === 3450 && PHYS.groundFriction === 3200);
-check('mori less sluggish', MOVEMENT_PROFILES.mori.accel === 0.86 && MOVEMENT_PROFILES.mori.jump === 0.92);
+check('mori less sluggish', MOVEMENT_PROFILES.mori.accel === 0.86 && MOVEMENT_PROFILES.mori.jump === 0.95);
 check('heavy chars accel up', MOVEMENT_PROFILES.eduard.accel === 0.93 && MOVEMENT_PROFILES.ritter.accel === 0.91);
-check('magierin less floaty', MOVEMENT_PROFILES.magierin.gravity === 0.90);
+check('magierin less floaty', MOVEMENT_PROFILES.magierin.gravity === 0.92);
 check('all 16 profiles present', CHARACTERS.every(c => MOVEMENT_PROFILES[c.id]));
 
 const DT = 1 / 120;

@@ -157,6 +157,7 @@ export function createMatch(options = {}) {
     climbables: [], ropes: [], ropeArrows: [],
     coins: [], solids: [], particles: [], floaters: [], events: [],
     elapsed: 0, contactCooldown: 0, contactCooldowns: {}, hitstopTimer: 0, shakeTimer: 0,
+    shakePower: 0, slowmoTimer: 0, zoomPunch: 0, comboFx: null,
     roundWinner: null, matchWinner: null, lastStarCollector: null
   };
   startRound(match, true);
@@ -385,7 +386,7 @@ function makeEnemies(course, match) {
       spawnX: d.x, spawnY: 0, phase: (i * 0.37) % 1,
       frozen: false, frozenTimer: 0, exposed: 1, waitTimer: 0.6 + ((i * 0.37) % 1) * 1.4,
       biteTimer: 0, biteCooldown: 0, biteHitDone: false, lungeDir: 1,
-      knockTimer: 0, knockVx: 0
+      knockTimer: 0, knockVx: 0, hp: 1, deathTimer: 0 // V13.2: jeder Gegner 1 HP
     };
     if (d.type === 'plant') {
       // cy = tile row of the pipe top; the plant is centered on the
@@ -414,7 +415,7 @@ function resetEnemy(e) {
   e.vx = -1 * (ENEMY_SPEED[e.type] || 0); e.vy = 0; e.dir = -1;
   e.state = 'walk'; e.shellTimer = 0; e.frozen = false; e.frozenTimer = 0;
   e.biteTimer = 0; e.biteCooldown = 0; e.biteHitDone = false;
-  e.knockTimer = 0; e.knockVx = 0;
+  e.knockTimer = 0; e.knockVx = 0; e.hp = 1; e.deathTimer = 0;
   e.exposed = e.type === 'plant' ? 0 : 1;
   e.grounded = !['flyer', 'ghost', 'lavaBubble'].includes(e.type);
   e.waitTimer = 0.8;
@@ -446,6 +447,7 @@ export function startRound(match, first = false) {
   match.climbables = (course.climbables || []).map(c => ({ ...c }));
   match.particles = []; match.floaters = [];
   match.contactCooldown = 0; match.contactCooldowns = {}; match.hitstopTimer = 0; match.shakeTimer = 0;
+  match.shakePower = 0; match.slowmoTimer = 0; match.zoomPunch = 0; match.comboFx = null;
   match.roundWinner = null;
   match.state = 'countdown';
   match.countdown = 3.2;
@@ -963,14 +965,24 @@ function hitPlayer(match, p, reason = '', opts = {}) {
   const hasLayer = !!p.ability || p.size === 'big' || (p.tankHits||0)>0;
   if (opts.lethal && !hasLayer) {
     p.hitFlashTimer = 0.3;
-    spawnHitFx(match, center(p).x, center(p).y, p.hitDir || 1, '#ff4757', 2);
+    spawnHitFx(match, center(p).x, center(p).y, p.hitDir || 1, '#ff4757', 2.4);
+    match.hitstopTimer = Math.max(match.hitstopTimer, 0.07);
+    match.shakePower = 1; match.shakeTimer = Math.max(match.shakeTimer, 0.3);
+    match.zoomPunch = 1; match.slowmoTimer = Math.max(match.slowmoTimer || 0, 0.38); // K.O.-Slow-Mo kurz
     emit(match, 'hurt', center(p).x, p.y - 24, reason || 'AUA!', '#ff8a80');
     loseLife(match, p);
     return 'life';
   }
   p.hitFlashTimer = 0.22; p.hitDir = p.vx >= 0 ? 1 : -1;
-  spawnHitFx(match, center(p).x, center(p).y, p.hitDir, '#ff7a00', 1);
-  match.hitstopTimer = Math.max(match.hitstopTimer, 0.022); // klar, kein Standbild
+  // V13.2 Smash-Feedback: Hitlag skaliert mit Schaden (gedeckelt,
+  // kein Standbild), Trauma-Shake + Squash in Trefferrichtung.
+  const dmg = opts.damage || 1;
+  spawnHitFx(match, center(p).x, center(p).y, p.hitDir, '#ff7a00', Math.min(2.4, 0.9 + dmg * 0.55));
+  match.hitstopTimer = Math.max(match.hitstopTimer, Math.min(0.075, 0.024 + dmg * 0.016));
+  match.shakePower = Math.min(1, (match.shakePower || 0) + 0.28 + dmg * 0.22);
+  match.shakeTimer = Math.max(match.shakeTimer, 0.16 + dmg * 0.05);
+  if (dmg >= 2) match.zoomPunch = Math.max(match.zoomPunch || 0, 0.7);
+  p.squash = -0.34;
   dropSprites(match, p, reason);
   const absorbed = peelLayer(match, p);
   const invuln = opts.invuln ?? 0.9;
@@ -2482,6 +2494,22 @@ function botControlBrain(match, p, dt) {
     input.push = true; input.pushPressed = true; input.push = true;
   }
 
+  // V13.2 Gegner-Abwehr: Gegner haben 1 HP - Bot puncht sie weg,
+  // statt seitlich reinzulaufen und zu sterben (Training zeigte
+  // ~9 Tode/Match-Minute, groesstenteils Gegnerkontakt).
+  if (!input.push && p.pushCooldown <= 0 && p.grounded) {
+    for (const e of match.enemies) {
+      if (e.state === 'dead' || (e.type === 'plant' && e.exposed <= 0.1)) continue;
+      const edx = wrappedDx(match, e.x + e.w / 2, c.x);
+      const edy = (e.y + e.h / 2) - c.y;
+      if (Math.sign(edx) === p.facing && Math.abs(edx) > 14 && Math.abs(edx) < 88 &&
+          Math.abs(edy) < 66 && rand(match) < 0.35 + skill.combat * 0.65) {
+        input.push = true; input.pushPressed = true;
+        break;
+      }
+    }
+  }
+
   // --- Ability throws (led by skill, aim noise by level) ----------------
   const sigB = signatureItemFor(p.character);
   if (expert && p.actionCooldown <= 0 && (p.signatureCooldown || 0) <= 0 && st.throwCd <= 0 &&
@@ -2599,7 +2627,9 @@ function botControlBrain(match, p, dt) {
     if(threat&&p.poundCooldown<=0&&rand(match)<0.35+skill.combat*0.6){
       input.pound=true;input.poundPressed=true;return input;
     }
-    if(p.grounded&&odist>240&&odist<760&&Math.abs(ody)<260&&(p.signatureCooldown||0)<=0){
+    // V13.2: auch aus grosser Entfernung laden, wenn keine Form aktiv
+    // ist (Bot hing sonst im Routing und transformierte nie).
+    if(p.grounded&&odist>240&&(odist<760||((p.eduardForm||0)===0&&(p.eduardFormCooldown||0)<=0))&&Math.abs(ody)<900&&(p.signatureCooldown||0)<=0){
       const chargeTarget=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?0.75:1.45);
       if((p.eduardCharge||0)<chargeTarget&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;input.jump=false;input.jumpPressed=false;input.pound=false;input.push=false;return input;}
       if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
@@ -2648,6 +2678,88 @@ function botControlBrain(match, p, dt) {
 // (movement, jumps and enemy stomps that clear the route stay).
 // Near expiry the trade is cheap again. Lower levels keep wasting
 // the window like a human might; level 1 stays legacy.
+
+// V13.2 menschliche Input-Grenzen fuer Bots (Leon: keine
+// menschenunmoeglichen Kombos). Der Bot darf nur, was Haende koennen:
+// max. 4 Aktions-Buttons (Daumen 2 + Trigger 2) gleichzeitig, max. 2 neue Druecke pro Schritt
+// (Rest wird verzoegert, nicht frame-perfekt gestapelt), gleicher
+// Button max. alle 90 ms neu (Mash-Limit), Richtungswechsel nur mit
+// menschlicher Stick-Geschwindigkeit je Stufe, nie links+rechts oder
+// oben+unten gleichzeitig. Audit-Zaehler protokollieren das Ergebnis.
+export const HUMAN_LIMITS = {
+  maxButtons: 4, maxNewPresses: 2, repressMs: 70,
+  dirFlipMs: level => level >= 10 ? 60 : level >= 7 ? 75 : level >= 4 ? 100 : 140
+};
+const BOT_BUTTONS = ['jump', 'push', 'action', 'pound', 'item', 'run', 'longJump'];
+const BOT_PRESSED = { jump: 'jumpPressed', push: 'pushPressed', action: 'actionPressed',
+  pound: 'poundPressed', item: 'itemPressed', longJump: 'longJumpPressed' };
+export function limitBotInput(match, p, input, dt) {
+  const level = botLevelFor(match, p) || 4;
+  const st = p.botLimit || (p.botLimit = { prev: {}, lastPress: {}, lastDir: 0, lastFlipAt: -9, pending: [] });
+  const audit = p.botAudit || (p.botAudit = { steps: 0, maxButtons: 0, maxNewPresses: 0,
+    minDirFlipMs: Infinity, contradictions: 0, deferred: 0, dropped: 0 });
+  const now = match.elapsed;
+  audit.steps++;
+  // Widerspruechliche Richtungen: Stick kann nicht beides - neutral.
+  if (input.left && input.right) { input.left = input.right = false; audit.contradictions++; }
+  if (input.up && input.down) { input.up = input.down = false; audit.contradictions++; }
+  if (input.lookUp && input.lookDown) { input.lookUp = input.lookDown = false; audit.contradictions++; }
+  if (input.lookLeft && input.lookRight) { input.lookLeft = input.lookRight = false; audit.contradictions++; }
+  // Stick-Richtungswechsel mit menschlicher Geschwindigkeit.
+  const dir = input.left ? -1 : input.right ? 1 : 0;
+  if (dir !== 0 && st.lastDir !== 0 && dir !== st.lastDir) {
+    const flipMs = (now - st.lastFlipAt) * 1000;
+    if (flipMs < HUMAN_LIMITS.dirFlipMs(level)) {
+      // Stick braucht Reisezeit: alte Richtung kurz halten statt
+      // Instant-Flip (neutral wuerde Momentum/Routing zerstoeren).
+      input.left = st.lastDir < 0; input.right = st.lastDir > 0;
+    } else {
+      audit.minDirFlipMs = Math.min(audit.minDirFlipMs, flipMs);
+      st.lastFlipAt = now;
+    }
+  }
+  if (dir !== 0 && (input.left || input.right)) st.lastDir = dir;
+  // Verzoegerte Druecke aus dem letzten Schritt zuerst einspielen.
+  for (const b of st.pending.splice(0)) {
+    input[b] = true;
+    if (BOT_PRESSED[b]) input[BOT_PRESSED[b]] = true;
+  }
+  // Neue Druecke zaehlen + Repress-/Stapel-Limit.
+  let newPresses = 0;
+  for (const b of BOT_BUTTONS) {
+    const pressedKey = BOT_PRESSED[b];
+    const isNew = input[b] && !st.prev[b];
+    if (!isNew) continue;
+    const sinceMs = (now - (st.lastPress[b] ?? -9)) * 1000;
+    if (sinceMs < HUMAN_LIMITS.repressMs) {
+      input[b] = false; if (pressedKey) input[pressedKey] = false; audit.dropped++;
+      continue;
+    }
+    if (newPresses >= HUMAN_LIMITS.maxNewPresses) {
+      input[b] = false; if (pressedKey) input[pressedKey] = false;
+      st.pending.push(b); audit.deferred++;
+      continue;
+    }
+    newPresses++;
+    st.lastPress[b] = now;
+  }
+  audit.maxNewPresses = Math.max(audit.maxNewPresses, newPresses);
+  // Max. gleichzeitig gehaltene Aktions-Buttons (Prioritaet = Liste).
+  let held = 0;
+  for (const b of BOT_BUTTONS) {
+    if (!input[b]) continue;
+    held++;
+    if (held > HUMAN_LIMITS.maxButtons) {
+      input[b] = false;
+      if (BOT_PRESSED[b]) input[BOT_PRESSED[b]] = false;
+      audit.dropped++; held--;
+    }
+  }
+  audit.maxButtons = Math.max(audit.maxButtons, held);
+  for (const b of BOT_BUTTONS) st.prev[b] = !!input[b];
+  return input;
+}
+
 function botControl(match, p, dt) {
   const input = botControlBrain(match, p, dt);
   if (botLevelFor(match, p) >= 7 && p.spawnProtectTimer > 0.15) {
@@ -2656,7 +2768,7 @@ function botControl(match, p, dt) {
     input.action = false; input.actionPressed = false;
     input.item = false; input.itemPressed = false;
   }
-  return input;
+  return limitBotInput(match, p, input, dt);
 }
 
 function startFlip(p, direction, duration = 0.52) {
@@ -2901,6 +3013,10 @@ function moveCentered(match, e, dt, opts = {}) {
 
 function loseLife(match, p) {
   if (p.eliminated) return;
+  match.slowmoTimer = Math.max(match.slowmoTimer || 0, 0.32);
+  match.zoomPunch = Math.max(match.zoomPunch || 0, 0.85);
+  match.shakePower = Math.max(match.shakePower || 0, 0.8);
+  match.shakeTimer = Math.max(match.shakeTimer, 0.28);
   emit(match, 'death', center(p).x, p.y, '', '#ff8a80', { player: p.index });
   // Death (pit / lava / lethal hit) drops exactly 1 Sprite, which arcs
   // to a safe surface like every other drop.
@@ -3106,9 +3222,35 @@ function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
   if(['hit','absorbed','life'].includes(status)){
     victim.stun=Math.max(victim.stun,0.42);
     victim.vx=attacker.facing*knock/moveOf(victim).weight; victim.vy=Math.min(victim.vy,-150/moveOf(victim).weight); victim.grounded=false;
-    emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboCount});
+    // V13.2 Combo-Zähler: Treffer im Fenster zählen hoch, Feedback
+    // eskaliert (Hitlag/Shake/Zoom), Zähler-Anzeige oben im Bild.
+    attacker.comboHits = (attacker.comboWindow > 0 ? (attacker.comboHits || 0) : 0) + 1;
+    attacker.comboWindow = 1.15;
+    if (attacker.comboHits >= 2) {
+      match.comboFx = { player: attacker.index, count: attacker.comboHits, life: 1.15, maxLife: 1.15 };
+      match.hitstopTimer = Math.max(match.hitstopTimer, Math.min(0.08, 0.03 + attacker.comboHits * 0.008));
+      if (attacker.comboHits >= 3) match.zoomPunch = Math.max(match.zoomPunch || 0, 0.55);
+      emit(match,'comboHit',center(victim).x,victim.y-46,attacker.comboHits+'x KOMBO!','#ffd83d',{player:attacker.index,count:attacker.comboHits});
+    }
+    attacker.squash = Math.min(attacker.squash || 0, -0.12);
+    emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboHits});
   }
   return status;
+}
+
+// V13.2 (Leon): Gegner haben 1 HP - jeder Treffer toetet. Punch/
+// Richtungsangriff trifft Gegner in derselben Box wie Spieler.
+function punchEnemies(match, p, inBox) {
+  let killed = 0;
+  for (const e of match.enemies) {
+    if (e.state === 'dead') continue;
+    if (e.type === 'plant' && e.exposed <= 0.1) continue; // versteckt im Portal
+    if (!inBox(e.x + e.w / 2, e.y + e.h / 2)) continue;
+    killEnemy(match, e, p);
+    killed++;
+  }
+  if (killed) emit(match, 'enemyDown', center(p).x + p.facing * 60, center(p).y, '', '#ffd83d', { player: p.index, count: killed });
+  return killed;
 }
 function doPunch(match,p,charge=0){
   if(p.punchCooldown>0) return false;
@@ -3139,6 +3281,8 @@ function doPunch(match,p,charge=0){
     emit(match,'dirAttack',center(p).x,center(p).y+dir*vRange*0.7,label,
       p.character==='mori'?'#22e6ff':'#ffd83d',
       {player:p.index,dir,character:p.character,range:vRange/CHAR_LENGTH});
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,center(p).x))<=0.8*CHAR_LENGTH &&
+      (ey-center(p).y)*dir>0 && Math.abs(ey-center(p).y)<=vRange);
     if(targets.length){
       const victim=targets[0];
       const status=combatHit(match,p,victim,charge>0.25?2:1,140,label);
@@ -3158,6 +3302,8 @@ function doPunch(match,p,charge=0){
       Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.75*CHAR_LENGTH &&
       center(p).y-center(o).y>0 && center(p).y-center(o).y<=upRange);
     emit(match,'eduardUpPunch',center(p).x,p.y-40,'FAUST NACH OBEN!','#ffd83d',{player:p.index,range:1.25});
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,center(p).x))<=0.75*CHAR_LENGTH &&
+      center(p).y-ey>0 && center(p).y-ey<=upRange);
     if(targets.length){
       const victim=targets[0];
       const status=combatHit(match,p,victim,(p.eduardForm||0)>=3?2:1,120*(1+(p.eduardForm||0)*0.2),'UPPERCUT!');
@@ -3168,6 +3314,10 @@ function doPunch(match,p,charge=0){
   const range=(p.character==='mori'?1.5:p.character==='eduard'?1.45:1.35)*CHAR_LENGTH; // V13 Eduard
   const targets=opponentsInFront(match,p,range);
   emit(match,'punch',center(p).x+p.facing*range*0.6,center(p).y,'','#ff7a00',{player:p.index,combo:p.comboCount,charge});
+  punchEnemies(match,p,(ex,ey)=>{
+    const dx=wrappedDx(match,ex,center(p).x);
+    return Math.sign(dx)===p.facing && Math.abs(dx)<=range && Math.abs(ey-center(p).y)<=72;
+  });
   if(!targets.length) return true;
   const victim=targets[0];
   const dist=Math.abs(wrappedDx(match,center(victim).x,center(p).x));
@@ -3274,6 +3424,23 @@ function signatureAction(match,p,input){
       if(d<best){best=d;victim=o;}
     }
     if(!victim||best>RANGE){
+      // V13.2: kein Spieler in Reichweite -> Kette trifft Gegner (1 HP).
+      let foe=null, foeD=Infinity;
+      for(const e of match.enemies){
+        if(e.state==='dead')continue;
+        if(e.type==='plant'&&e.exposed<=0.1)continue;
+        const d=Math.hypot(wrappedDx(match,e.x+e.w/2,c.x),e.y+e.h/2-c.y);
+        if(d<foeD){foeD=d;foe=e;}
+      }
+      if(foe&&foeD<=RANGE){
+        p.signatureCooldown=6;
+        p.facing=wrappedDx(match,foe.x+foe.w/2,c.x)>=0?1:-1;
+        match.chains.push({x:foe.x+foe.w/2,y:foe.y+foe.h/2,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
+          owner:p.index,life:0.7,maxLife:0.7,hit:true,victim:-1,morningstar:true,autoAim:true});
+        emit(match,'chainStun',foe.x+foe.w/2,foe.y+foe.h/2,'MORGENSTERN-KETTE!','#ffd83d',{player:p.index,range:6,morningstar:true,autoAim:true,enemy:foe.type});
+        killEnemy(match,foe,p);
+        return true;
+      }
       p.signatureCooldown=1.5;
       const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH);
       match.chains.push({x:tx,y:c.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
@@ -3453,7 +3620,16 @@ function stepPlayer(match, p, input, dt) {
     }
   }
 
-  p.signatureCooldown=Math.max(0,(p.signatureCooldown||0)-dt);
+  { const prevCd=p.signatureCooldown||0;
+    if(prevCd>=0.9) p._cdWasLong=true;
+    p.signatureCooldown=Math.max(0,prevCd-dt);
+    // V13.2: Bereit-Aufblitzen + Sound in der Cooldown-Anzeige
+    // (nur nach laengeren Cooldowns, kein Spam bei Kurz-CDs).
+    if(prevCd>0&&p.signatureCooldown<=0&&p._cdWasLong&&match.state==='playing'){
+      p._cdWasLong=false;
+      emit(match,'cooldownReady',center(p).x,p.y-26,'BEREIT!','#8dff6b',{player:p.index,character:p.character});
+    }
+  }
   p.nukeCooldown=Math.max(0,(p.nukeCooldown||0)-dt);
   p.punchCooldown=Math.max(0,(p.punchCooldown||0)-dt);
   p.punchTimer=Math.max(0,(p.punchTimer||0)-dt);
@@ -4325,8 +4501,9 @@ function collectChecks(match, p) {
   }
 }
 
-// Enemy behaviour (V7). Ground types (walker/turtle/spiky) patrol with
-// full tile collision. Turtle stomps into a kickable shell. Head hits
+// Enemy behaviour (V7, V13.2: alle Gegner 1 HP, jeder Treffer
+// toetet - Stomp/Pound/Punch/Projektil/Signatur). Ground types patrol with
+// full tile collision. Head hits
 // use classifyHeadHit only; side/below contact hurts (1 Sprite + layer
 // or life). Spiky cannot be stomped (ground pound bounces off).
 // Flyer patrols on a sine wave, stompable. 'plant' is the Portal-Wesen:
@@ -4342,10 +4519,17 @@ const ENEMY_COLORS = {
   flyer: '#ffb74d', plant: '#66bb6a', lavaBubble: '#ff7043'
 };
 function killEnemy(match, e, coinFor = null) {
+  if (e.state === 'dead') return;
   e.state = 'dead';
+  e.hp = 0;
+  e.deathTimer = 0.45; // V13.2: kurze Tod-Animation (Squash/Flip/Fade)
   e.respawnTimer = 8;
   e.vx = 0; e.vy = 0;
   burst(match, e.x + e.w / 2, e.y + e.h / 2, ENEMY_COLORS[e.type] || '#ffffff', 16, 240);
+  shockRing(match, e.x + e.w / 2, e.y + e.h / 2, 'rgba(255,216,61,.85)');
+  sparks(match, e.x + e.w / 2, e.y + e.h / 2, '#ffd83d', 8);
+  emit(match, 'enemyDown', e.x + e.w / 2, e.y - 10, '', ENEMY_COLORS[e.type] || '#ffffff',
+    { player: coinFor ? coinFor.index : -1, enemy: e.type });
   if (coinFor) {
     coinFor.coins += 1;
     emit(match, 'coin', e.x + 21, e.y - 16, '● +1', '#ffd83d');
@@ -4359,6 +4543,7 @@ function updateEnemies(match, dt) {
     e.animTime += dt * (e.state === 'shellSlide' ? 6 : 2.2);
     e.phase = (e.phase + dt / 3.8) % 1;
     if (e.state === 'dead') {
+      e.deathTimer = Math.max(0, (e.deathTimer || 0) - dt);
       e.respawnTimer -= dt;
       if (e.respawnTimer <= 0) resetEnemy(e);
       continue;
@@ -4561,70 +4746,35 @@ function updateEnemies(match, dt) {
         }
         return result;
       };
-      if (e.frozenTimer > 0) {
-        // Frozen solid: harmless, head hit shatters/kills as usual.
-        if (headHit && (e.type === 'walker' || e.type === 'flyer' || e.type === 'plant')) {
-          endSpawnProtection(match, p, 'attack'); // stomping an enemy
-          killEnemy(match, e, p);
-          p.vy = p.groundPounding ? p.vy : -760;
-          p.grounded = false;
-          emit(match, 'stomp', e.x, e.y);
-        } else if (headHit && e.type === 'turtle') {
-          endSpawnProtection(match, p, 'attack'); // stomping an enemy
-          e.state = 'shell'; e.shellTimer = 7; e.vx = 0; e.frozenTimer = 0;
-          p.vy = p.groundPounding ? p.vy : -760;
-          p.grounded = false;
-          emit(match, 'stomp', e.x, e.y);
-        }
+      // V13.2 (Leon): ALLE Gegner haben 1 HP. Kopf-Treffer (Stomp/
+      // Pound) toetet jeden Typ - auch Schildkroete (kein Panzer
+      // mehr), Stachler, Portal-Wesen, Geist und Lava-Blase.
+      // Seitenkontakt bleibt gefaehrlich (Gegner trifft Spieler).
+      if (headHit) {
+        endSpawnProtection(match, p, 'attack'); // stomping an enemy
+        killEnemy(match, e, p);
+        if (p.groundPounding) { p.groundPounding = false; p.vy = -820; }
+        else p.vy = -760;
+        p.grounded = false;
+        match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
+        emit(match, 'stomp', e.x, e.y);
         continue;
       }
+      if (e.frozenTimer > 0) continue; // eingefroren: harmlos, Punch/Projektil zerschmettert
       if (e.state === 'shell') {
         endSpawnProtection(match, p, 'attack'); // kicking the shell
         e.state = 'shellSlide';
         e.dir = dx >= 0 ? -1 : 1; // away from the kicking player
         e.x = wrapX(match, e.x + e.dir * 30);
         emit(match, 'kick', e.x, e.y);
-        if (headHit) { p.vy = p.groundPounding ? p.vy : -760; p.grounded = false; }
         continue;
       }
-      if (e.state === 'shellSlide' && headHit) {
-        endSpawnProtection(match, p, 'attack'); // stomping the shell
-        e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
-        p.vy = p.groundPounding ? p.vy : -760; p.grounded = false;
-        emit(match, 'stomp', e.x, e.y);
+      if (powered) {
+        killEnemy(match, e, p); // Kern/Turbo: Kontakt toetet jeden Typ
         continue;
       }
-      if (headHit && (e.type === 'walker' || e.type === 'flyer')) {
-        endSpawnProtection(match, p, 'attack'); // stomping an enemy
-        killEnemy(match, e, p);
-        p.vy = p.groundPounding ? p.vy : -760;
-        p.grounded = false;
-        match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
-        emit(match, 'stomp', e.x, e.y);
-      } else if (headHit && e.type === 'turtle') {
-        endSpawnProtection(match, p, 'attack'); // stomping an enemy
-        e.state = 'shell'; e.shellTimer = 7; e.vx = 0;
-        emit(match, 'stomp', e.x + 21, e.y - 16, 'PANZER!', '#8dff6b');
-        p.vy = p.groundPounding ? p.vy : -760;
-        p.grounded = false;
-        match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
-        emit(match, 'stomp', e.x, e.y);
-      } else if (headHit && (e.type === 'spiky' || e.type === 'plant') && p.groundPounding) {
-        endSpawnProtection(match, p, 'attack'); // pounding an enemy
-        // Ground pound on spiky / Portal-Wesen mouth: bounce off.
-        p.groundPounding = false;
-        p.vy = -820; p.grounded = false;
-        p.y = Math.min(p.y, e.y - p.h - 2); // separate, no contact hit
-        p.invulnTimer = Math.max(p.invulnTimer, 0.35);
-        sparks(match, e.x + 21, e.y, '#bdeaff', 8);
-        emit(match, 'stomp', e.x, e.y);
-      } else if (powered && e.type !== 'ghost' && e.type !== 'lavaBubble') {
-        killEnemy(match, e);
-      } else if (powered) {
-        // Kosmischer Kern passes through ghost and lava bubble.
-        continue;
-      } else if (!isDamageImmune(p)) {
-        // Side/below contact, spiky/plant/ghost/lava head hits: hurt.
+      if (!isDamageImmune(p)) {
+        // Side/below contact hurts (head hits already killed above).
         const reason = e.state === 'shellSlide' ? 'PANZER!'
           : e.type === 'spiky' ? 'STACHELN!'
           : e.type === 'ghost' ? 'GEIST!'
@@ -4641,8 +4791,7 @@ function updateEnemies(match, dt) {
     if (e.state === 'shellSlide') {
       for (const other of match.enemies) {
         if (other === e || other.state === 'dead') continue;
-        if (other.type === 'ghost' || other.type === 'lavaBubble') continue;
-        if (other.type === 'plant' && other.exposed <= 0.35) continue;
+        if (other.type === 'plant' && other.exposed <= 0.1) continue;
         if (Math.abs(wrappedDx(match, other.x, e.x)) < 44 && Math.abs(other.y - e.y) < 46) {
           killEnemy(match, other);
         }
@@ -4689,8 +4838,8 @@ function explodeGrenade(match, g) {
     }
   }
   for (const e of match.enemies) {
-    if (e.state === 'dead' || e.type === 'ghost' || e.type === 'lavaBubble') continue;
-    if (e.type === 'plant' && e.exposed <= 0.2) continue;
+    if (e.state === 'dead') continue;
+    if (e.type === 'plant' && e.exposed <= 0.1) continue;
     const d = Math.hypot(wrappedDx(match, e.x + e.w / 2, g.x), (e.y + e.h / 2) - g.y);
     if (d <= 125) killEnemy(match, e, match.players[g.owner]);
   }
@@ -4848,8 +4997,8 @@ function updateEntities(match, dt) {
       }
       if (!g.impactDone) {
         for (const e of match.enemies) {
-          if (e.state === 'dead' || e.type === 'ghost' || e.type === 'lavaBubble') continue;
-          if (e.type === 'plant' && e.exposed <= 0.35) continue;
+          if (e.state === 'dead') continue;
+          if (e.type === 'plant' && e.exposed <= 0.1) continue;
           if (!circleHitsBox(match, g.x, g.y, 15, e)) continue;
           g.impactDone = true;
           killEnemy(match, e, match.players[g.owner]);
@@ -4893,21 +5042,15 @@ function updateEntities(match, dt) {
     if (match.state !== 'playing') return true;
     const radius = pr.type === 'shuriken' ? 14 : 16;
     for (const e of match.enemies) {
-      if (e.state === 'dead' || e.type === 'lavaBubble') continue;
-      if (pr.type === 'shuriken' && e.type === 'ghost') continue; // immune
-      if (e.type === 'plant' && e.exposed <= 0.35) continue;
+      // V13.2: 1 HP - jedes Projektil toetet jeden Gegner (Frost
+      // zerschmettert statt einzufrieren, Geist/Lava nicht immun).
+      if (e.state === 'dead') continue;
+      if (e.type === 'plant' && e.exposed <= 0.1) continue;
       if (!circleHitsBox(match, pr.x, pr.y, radius, e)) continue;
-      if (pr.type === 'frost') {
-        e.frozenTimer = 3;
-        e.frozen = true;
-        burst(match, e.x + e.w / 2, e.y + e.h / 2, '#9fe8ff', 18, 240);
-        emit(match, 'frost', e.x + e.w / 2, e.y - 16, 'EINGEFROREN!', '#9fe8ff');
-        emit(match, 'projectileHit', pr.x, pr.y, '', '#9fe8ff', { player: pr.owner, kind: 'frost' });
-      } else {
-        killEnemy(match, e, match.players[pr.owner]);
-        emit(match, 'projectileHit', pr.x, pr.y, '', '#eceff1', { player: pr.owner, kind: 'shuriken' });
-        burst(match, pr.x, pr.y, '#eceff1', 12, 220);
-      }
+      killEnemy(match, e, match.players[pr.owner]);
+      emit(match, 'projectileHit', pr.x, pr.y, '', pr.type === 'frost' ? '#9fe8ff' : '#eceff1',
+        { player: pr.owner, kind: pr.type });
+      burst(match, pr.x, pr.y, pr.type === 'frost' ? '#9fe8ff' : '#eceff1', 14, 230);
       return false;
     }
     // V11: any living non-owner can be hit (first in index order);
@@ -5029,6 +5172,12 @@ export function updateMatch(match, inputs, dt) {
     }
   }
   match.shakeTimer = Math.max(0, match.shakeTimer - dt);
+  match.shakePower = Math.max(0, (match.shakePower || 0) - dt * 3.2);
+  match.zoomPunch = Math.max(0, (match.zoomPunch || 0) - dt * 3.4);
+  if (match.comboFx) { match.comboFx.life -= dt; if (match.comboFx.life <= 0) match.comboFx = null; }
+  for (const p of match.players) {
+    if ((p.comboWindow || 0) > 0) { p.comboWindow -= dt; if (p.comboWindow <= 0) p.comboHits = 0; }
+  }
 
   if (match.state === 'countdown') {
     const before = Math.ceil(match.countdown);

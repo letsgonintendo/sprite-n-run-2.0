@@ -171,6 +171,62 @@ export function playerScore(p) {
   return Number.isFinite(v) ? v : 0;
 }
 
+// V13.2 (Leon): Cooldown-Anzeige. Reine Logik (unit-getestet):
+// Signatur, Schild/Schubs, Item/Ladungen, Charge. frac 0..1 =
+// bereit-Anteil, ready = sofort nutzbar.
+export const SIGNATURE_ICONS = {
+  chain: '⛓', nuke: '☢', dumbbell: '🏋', grenade: '💣', shuriken: '✴',
+  lasso: '🪢', leafarrow: '🍃', cannon: '💥', shield: '🛡', core: '🔮',
+  frost: '❄', katana: '⚔', axe: '🪓', smoke: '💨', turbo: '⚡', hack: '💻'
+};
+export function cooldownState(p) {
+  if (!p) return [];
+  const cds = configModule.SIGNATURE_COOLDOWNS || {};
+  const sig = (configModule.SIGNATURE_ITEMS || {})[p.character] || null;
+  const out = [];
+  // Signatur (Mori: Nuke-CD; Eduard: Form-CD schlaegt Hantel-CD).
+  let sigRem = Math.max(0, p.signatureCooldown || 0);
+  let sigMax = cds[sig] || 1;
+  let sigLabel = 'Signatur';
+  if (p.character === 'mori') { sigRem = Math.max(sigRem, p.nukeCooldown || 0); sigMax = 30; sigLabel = 'Nuke'; }
+  if (p.character === 'eduard' && (p.eduardFormCooldown || 0) > 0) {
+    sigRem = p.eduardFormCooldown;
+    const forms = configModule.EDUARD_FORMS || [];
+    sigMax = (forms[p.eduardFormPeak || 3] || {}).cooldown || 6;
+    sigLabel = 'Pump-Form';
+  }
+  out.push({ key: 'signature', label: sigLabel, icon: SIGNATURE_ICONS[sig] || '★',
+    remaining: sigRem, max: Math.max(sigMax, sigRem, 0.01),
+    frac: sigRem <= 0 ? 1 : clampR(1 - sigRem / Math.max(sigMax, sigRem), 0, 1),
+    ready: sigRem <= 0 });
+  // Schild/Schubs (Push-Fenster).
+  const pushRem = Math.max(0, p.pushCooldown || 0);
+  out.push({ key: 'shield', label: 'Schild', icon: '🛡',
+    remaining: pushRem, max: 0.32,
+    frac: pushRem <= 0 ? 1 : clampR(1 - pushRem / 0.32, 0, 1),
+    ready: pushRem <= 0 });
+  // Item: gespeichert = bereit, Ninja-Stern-Ladungen, Gleiter-Energie.
+  if (p.ability === 'shuriken' && (p.ammo || 0) > 0) {
+    out.push({ key: 'item', label: 'Ninja-Sterne', icon: '✴', count: p.ammo,
+      remaining: 0, max: 6, frac: clampR(p.ammo / 6, 0, 1), ready: true });
+  } else if (p.ability === 'glider') {
+    const en = clampR((p.gliderEnergy ?? 100) / 100, 0, 1);
+    out.push({ key: 'item', label: 'Gleiter', icon: '🪽',
+      remaining: 0, max: 100, frac: en, ready: en > 0.05 });
+  } else if (p.storedItem) {
+    out.push({ key: 'item', label: 'Item', icon: '🎁', item: p.storedItem,
+      remaining: 0, max: 1, frac: 1, ready: true });
+  }
+  // Charge laeuft gerade (Halten): Fuellstand statt Cooldown.
+  if ((p.chargeLevel || 0) > 0.02 || (p.eduardCharge || 0) > 0.02) {
+    const frac = p.character === 'eduard' && (p.eduardCharge || 0) > 0
+      ? clampR(p.eduardCharge / 2.1, 0, 1) : clampR(p.chargeLevel || 0, 0, 1);
+    out.push({ key: 'charge', label: 'Charge', icon: '🔥',
+      remaining: 0, max: 1, frac, ready: frac >= 1, charging: true });
+  }
+  return out;
+}
+
 const playerCenterOf = p => ({
   x: Number.isFinite(p.cx) ? p.cx : (Number.isFinite(p.centerX) ? p.centerX : (p.x || 0) + (p.w || 44) / 2),
   y: Number.isFinite(p.cy) ? p.cy : (Number.isFinite(p.centerY) ? p.centerY : (p.y || 0) + (p.h || 56) / 2)
@@ -2947,7 +3003,9 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   function drawEnemy(c, match, e, offset, camX, viewW) {
     const t = match.elapsed || 0;
     const state = e.state || 'walk';
-    if (state === 'dead') return;
+    // V13.2: Tod-Animation statt Verschwinden (Squash + Flip + Fade).
+    const deathFrac = state === 'dead' ? clampR((e.deathTimer || 0) / 0.45, 0, 1) : 1;
+    if (state === 'dead' && deathFrac <= 0) return;
     if (e.type === 'plant' && (e.exposed != null ? e.exposed <= 0.02 : state === 'hidden')) return;
     const ew = e.w || 42, eh = e.h || 42;
     const cx = e.x + offset + ew / 2;
@@ -3021,9 +3079,11 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.rect(cx - w, surfaceY - h - 60, w * 2, h + 60 + 9);
       c.clip();
     }
-    c.translate(cx, anchorY + bobY);
-    c.rotate(rot);
-    c.scale((dir < 0 ? -1 : 1) * (2 - squashY), squashY);
+    c.translate(cx, anchorY + bobY - (state === 'dead' ? (1 - deathFrac) * 26 : 0));
+    c.rotate(rot + (state === 'dead' ? (1 - deathFrac) * Math.PI * 0.9 : 0));
+    if (state === 'dead') c.globalAlpha = alpha * deathFrac;
+    c.scale((dir < 0 ? -1 : 1) * (2 - squashY) * (state === 'dead' ? 0.6 + deathFrac * 0.4 : 1),
+      squashY * (state === 'dead' ? 0.45 + deathFrac * 0.55 : 1));
     c.imageSmoothingEnabled = true;
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
@@ -3766,6 +3826,18 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.save();c.fillStyle='rgba(0,0,0,.45)';c.fillRect(cx-26,p.y-16,52,6);
       c.fillStyle=frac>0.3?'#3ec6ff':'#ff7a00';c.fillRect(cx-26,p.y-16,52*frac,6);c.restore();
     }
+    // V13.2: Signatur-Cooldown als schmaler Balken ueber dem Kopf
+    // (nur bei laengeren Cooldowns, sonst HUD-Scheiben).
+    if((p.signatureCooldown||0)>=0.95){
+      const sigMax=(configModule.SIGNATURE_COOLDOWNS||{})[(configModule.SIGNATURE_ITEMS||{})[p.character]]||6;
+      const frac=clampR(1-p.signatureCooldown/Math.max(sigMax,p.signatureCooldown),0,1);
+      c.save();
+      c.fillStyle='rgba(0,0,0,.5)';
+      c.beginPath();c.roundRect(cx-24,p.y-22,48,6,3);c.fill();
+      c.fillStyle=playerColor(p.index,match);
+      if(frac>0){c.beginPath();c.roundRect(cx-24,p.y-22,48*frac,6,3);c.fill();}
+      c.restore();
+    }
     if(p.ability==='shuriken'&&(p.ammo||0)>0){
       c.save();c.textAlign='center';c.font='900 14px system-ui';c.fillStyle='#eceff1';
       c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=3;
@@ -4320,8 +4392,17 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     c.save();
     c.beginPath(); c.rect(vx, vy, vw, vh); c.clip();
-    c.translate(vx, vy);
-    c.scale(scale, scale);
+    // V13.2 Kamera-Punch + Trauma-Shake (Smash-Feedback): Zoom stoesst
+    // bei entscheidenden Treffern kurz rein, Shake skaliert quadratisch
+    // mit der Trauma und klingt weich ab - kein Standbild-Gefuehl.
+    const punch = 1 + 0.055 * clampR(match.zoomPunch || 0, 0, 1);
+    const trauma = clampR(match.shakePower || 0, 0, 1);
+    const tShake = (match.elapsed || 0) * 91;
+    const shX = trauma * trauma * 13 * Math.sin(tShake * 1.31);
+    const shY = trauma * trauma * 10 * Math.cos(tShake * 1.73);
+    c.translate(vx + vw / 2 + shX, vy + vh / 2 + shY);
+    c.scale(scale * punch, scale * punch);
+    c.translate(-vw / (2 * scale), -vh / (2 * scale));
     c.translate(-camX, -camY);
     drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld);
     // V11 centre rule: at zoom > 1 the view overshoots the course
@@ -4386,6 +4467,101 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
   }
 
+
+  // V13.2: Radial-Cooldown-Scheiben (Signatur gross, Rest kleiner).
+  // Bereit = gruener Ring + kurzes Aufblitzen beim Bereitwerden.
+  const cdReadyFlash = new Map();
+  function drawCooldowns(c, match, p, i, x, y, align = 1) {
+    if (!isPlayerAlive(p)) return;
+    const t = match.elapsed || 0;
+    const entries = cooldownState(p);
+    let cx = x;
+    entries.forEach((en, k) => {
+      const r = k === 0 ? 17 : 13;
+      const key = i + ':' + en.key;
+      const prev = cdReadyFlash.get(key);
+      if (prev && !prev.ready && en.ready && en.key === 'signature') {
+        cdReadyFlash.set(key, { ready: true, flashUntil: t + 0.7 });
+      } else if (!prev || prev.ready !== en.ready) {
+        cdReadyFlash.set(key, { ready: en.ready, flashUntil: prev ? prev.flashUntil : 0 });
+      }
+      const flash = en.ready && (cdReadyFlash.get(key)?.flashUntil || 0) > t;
+      const pulse = flash ? 1 + Math.sin(t * 26) * 0.14 : 1;
+      c.save();
+      c.translate(cx + align * r, y);
+      c.scale(pulse, pulse);
+      c.fillStyle = 'rgba(8,12,26,.78)';
+      c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+      // Fuellring: Anteil bereit, Signatur in Spielerfarbe.
+      c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 3.4;
+      c.beginPath(); c.arc(0, 0, r - 2.4, 0, TAU); c.stroke();
+      c.strokeStyle = en.ready ? '#8dff6b' : (k === 0 ? playerColor(i, match) : '#ffd83d');
+      c.lineCap = 'round';
+      c.beginPath();
+      c.arc(0, 0, r - 2.4, -Math.PI / 2, -Math.PI / 2 + TAU * clampR(en.frac, 0, 1));
+      c.stroke();
+      if (flash) drawGlow(c, 0, 0, r * 2.1, '#8dff6b', 0.75);
+      c.globalAlpha = en.ready ? 1 : 0.55;
+      c.font = `${k === 0 ? 16 : 12}px system-ui, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(en.icon, 0, 1);
+      c.globalAlpha = 1;
+      if (!en.ready && en.remaining >= 0.95) {
+        c.font = '900 12px system-ui, sans-serif';
+        c.fillStyle = '#fff';
+        c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3;
+        const txt = String(Math.ceil(en.remaining));
+        c.strokeText(txt, 0, r + 9); c.fillText(txt, 0, r + 9);
+      }
+      if (en.count != null) {
+        c.font = '900 11px system-ui, sans-serif'; c.fillStyle = '#fff';
+        c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3;
+        c.strokeText('×' + en.count, 0, r + 8); c.fillText('×' + en.count, 0, r + 8);
+      }
+      c.restore();
+      cx += align * (r * 2 + 7);
+    });
+  }
+
+  // V13.2: Spieler-Icon fuer Minimap/Map-Preview - Mini-Held im
+  // farbigen Ring, Blickrichtung als kleine Spitze, eigener Spieler
+  // groesser + weisser Aussenring.
+  function drawPlayerIcon(c, match, p, i, x, y, r, own = false) {
+    const alive = isPlayerAlive(p);
+    const col = alive ? playerColor(i, match) : '#6e7480';
+    c.save();
+    if (!alive) c.globalAlpha = 0.45;
+    if (own) drawGlow(c, x, y, r * 2.6, col, 0.65);
+    c.fillStyle = 'rgba(8,14,28,.85)';
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    const set = sprites[p.character] || sprites.astronaut;
+    const img = set && (set.idle || set.runA || set.select);
+    if (img) {
+      c.save();
+      c.beginPath(); c.arc(x, y, r - 1.6, 0, TAU); c.clip();
+      const ih = r * 2.15, iw = ih * (img.width / img.height);
+      if ((p.facing || 1) < 0) { c.translate(x, y); c.scale(-1, 1); c.translate(-x, -y); }
+      c.imageSmoothingEnabled = true;
+      c.drawImage(img, x - iw / 2, y - ih * 0.42, iw, ih);
+      c.restore();
+    }
+    c.strokeStyle = col; c.lineWidth = own ? 3.2 : 2.4;
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
+    if (own) {
+      c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.6;
+      c.beginPath(); c.arc(x, y, r + 3.4, 0, TAU); c.stroke();
+    }
+    // Blickrichtung.
+    const fx = (p.facing || 1) >= 0 ? 1 : -1;
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(x + fx * (r + 6), y);
+    c.lineTo(x + fx * (r - 1), y - 4.6);
+    c.lineTo(x + fx * (r - 1), y + 4.6);
+    c.closePath(); c.fill();
+    c.restore();
+  }
+
   function drawMinimap(c, match, theme) {
     const t = match.elapsed || 0;
     const y = VH - MINIMAP_H;
@@ -4411,36 +4587,25 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // player/star/enemy dots stay correct above y = 0.
     const MAP_TOP = -760, MAP_BOTTOM = 720;
     const toY = wy => y + 5 + clampR((wy - MAP_TOP) / (MAP_BOTTOM - MAP_TOP), 0, 1) * (MINIMAP_H - 12);
-    // Upper-area tint + dashed ground-view boundary (y = 0).
-    c.fillStyle = 'rgba(125,215,255,.13)';
-    c.fillRect(mapX, y + 4, mapW, toY(0) - y - 4);
-    c.strokeStyle = 'rgba(255,255,255,.4)';
-    c.setLineDash([5, 5]); c.lineWidth = 1.6;
+    // V13.2 (Leon): minimalistisch + schoen. Nur duenne Terrain-
+    // Linie (keine Plattformen/Muenzen/Items/Gegner-Punkte), Ranken,
+    // Seil-Arrow-Blitz, Sprite-Flamme und Spieler-Icons.
+    c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 1;
+    c.setLineDash([3, 7]);
     c.beginPath(); c.moveTo(mapX, toY(0)); c.lineTo(mapX + mapW, toY(0)); c.stroke();
     c.setLineDash([]);
-    c.fillStyle = 'rgba(190,240,255,.85)';
-    c.font = '800 11px system-ui, sans-serif';
-    c.textAlign = 'left';
-    c.fillText('▲', mapX + 3, y + 15);
-    // Terrain profile (columns from surface to map bottom).
-    c.fillStyle = rgba(theme.top, 0.55);
-    for (let x = 0; x < match.course.width; x += TILE) {
-      const ty = terrainHeightAt(match.course, x + TILE / 2);
-      if (ty === Infinity) continue;
-      c.fillRect(toX(x), toY(ty), mapW / (match.course.width / TILE) - 1, y + MINIMAP_H - 6 - toY(ty));
+    // Terrain as one clean silhouette line with a soft fill below.
+    c.beginPath();
+    let pen = false;
+    for (let x = 0; x <= match.course.width; x += TILE / 2) {
+      const ty = terrainHeightAt(match.course, Math.min(x, match.course.width - 1));
+      if (ty === Infinity) { pen = false; continue; }
+      if (!pen) { c.moveTo(toX(x), toY(ty)); pen = true; }
+      else c.lineTo(toX(x), toY(ty));
     }
-    // Platforms, portal pedestals, vines and ropes as height markers.
-    // V12 preview/minimap: NO platforms. Coins/items glow instead.
-    c.fillStyle = '#ffd83d';
-    for (const coin of match.coins || []) if(!coin.taken){c.beginPath();c.arc(toX(coin.x),toY(coin.y),2.6,0,TAU);c.fill();}
-    c.fillStyle = '#ff7a00';
-    for (const sol of match.solids || []) if(sol.type==='question'&&!sol.used)c.fillRect(toX(sol.x+24)-3,toY(sol.y+24)-3,6,6);
-    for (const pw of match.powerups || []){drawGlow(c,toX(pw.x),toY(pw.y),14,'#ff7a00',0.8);c.beginPath();c.arc(toX(pw.x),toY(pw.y),3.4,0,TAU);c.fill();}
-    c.fillStyle = 'rgba(201,184,255,.9)';
-    for (const sol of match.solids || []) {
-      if (sol.type === 'pipe') c.fillRect(toX(sol.x), toY(sol.y), Math.max(3, ((sol.w || 96) / match.course.width) * mapW), Math.max(3, toY(sol.y + (sol.h || 96)) - toY(sol.y)));
-    }
-    c.strokeStyle = 'rgba(81,207,102,.85)'; c.lineWidth = 2;
+    c.strokeStyle = rgba(theme.top, 0.95); c.lineWidth = 2.4; c.lineJoin = 'round';
+    c.stroke();
+    c.strokeStyle = 'rgba(81,207,102,.75)'; c.lineWidth = 2; c.lineCap = 'round';
     for (const v of match.course.climbables || []) {
       const vx = v.w ? v.x + v.w / 2 : v.x;
       const vTop = v.topY != null ? v.topY : (v.y || 0);
@@ -4448,20 +4613,17 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.beginPath(); c.moveTo(toX(vx), toY(vTop)); c.lineTo(toX(vx), toY(vBot)); c.stroke();
     }
     c.strokeStyle = 'rgba(232,189,133,.9)';
-    for (const sol of match.solids || []) if(sol.type==='ropeArrow'){
-      const flash=sol.used?(Math.sin(t*10)>0?1:0.25):0.55;
-      c.save();c.globalAlpha=flash;c.setLineDash([4,4]);
-      c.beginPath();c.moveTo(toX(sol.x+24),toY(sol.y));c.lineTo(toX(sol.x+24),toY(sol.y-384));c.stroke();
-      c.setLineDash([]);c.fillStyle='#ffe1a8';c.fillText('▲',toX(sol.x+24)-5,toY(sol.y-384));c.restore();
+    for (const sol of match.solids || []) if (sol.type === 'ropeArrow' && sol.used) {
+      const flash = Math.sin(t * 10) > 0 ? 1 : 0.25;
+      c.save(); c.globalAlpha = flash; c.setLineDash([4, 4]);
+      c.beginPath(); c.moveTo(toX(sol.x + 24), toY(sol.y)); c.lineTo(toX(sol.x + 24), toY(sol.y - 384)); c.stroke();
+      c.setLineDash([]); c.fillStyle = '#ffe1a8';
+      c.font = '800 11px system-ui, sans-serif'; c.textAlign = 'center';
+      c.fillText('▲', toX(sol.x + 24), toY(sol.y - 384));
+      c.restore();
     }
     for (const r of match.ropes || []) {
       c.beginPath(); c.moveTo(toX(r.x), toY(r.topY || 0)); c.lineTo(toX(r.x), toY(r.bottomY || 0)); c.stroke();
-    }
-    // Enemy dots at their real height.
-    c.fillStyle = 'rgba(255,120,120,.85)';
-    for (const e of match.enemies || []) {
-      if (e.state === 'dead') continue;
-      c.beginPath(); c.arc(toX(e.x + (e.w || 42) / 2), toY(e.y + (e.h || 42) / 2), 3, 0, TAU); c.fill();
     }
     if (match.star && match.star.active) {
       const pulse = 1 + Math.sin(t * 5) * 0.14;
@@ -4479,19 +4641,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     match.players.forEach((p, i) => {
       const alive = isPlayerAlive(p);
       const col = alive ? playerColor(i, match) : '#6e7480';
-      // Minimap dot in the player colour (grey when eliminated).
+      // V13.2: Spieler-Icon (Mini-Held) statt Punkt; eigener Spieler
+      // groesser mit weissem Ring, Gegner kleiner.
       const x = toX(center(p).x);
-      const py = clampR(toY(center(p).y), y + 13, y + MINIMAP_H - 11);
-      c.save();
-      if (!alive) c.globalAlpha = 0.55;
-      c.fillStyle = col;
-      c.beginPath(); c.arc(x, py, 9.5, 0, TAU); c.fill();
-      c.strokeStyle = '#fff'; c.lineWidth = 2.2; c.stroke();
-      c.fillStyle = '#fff';
-      c.font = '800 12px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.fillText(String(i + 1), x, py + 4);
-      c.restore();
+      const py = clampR(toY(center(p).y), y + 15, y + MINIMAP_H - 13);
+      const localIdx = clampR((match.options && match.options.localPlayerIndex) || 0, 0, playerCount - 1);
+      drawPlayerIcon(c, match, p, i, x, py, i === localIdx ? 13 : 11, i === localIdx);
       if (alive && center(p).y < 0) { // height label while in the upper area
         c.font = '800 11px system-ui, sans-serif';
         c.fillStyle = '#bdeaff';
@@ -4533,8 +4688,14 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
           c.fillText('✕', px + panelW / 2, pyTop + rowH - 9);
         }
         c.restore();
+        // V13.2: Cooldowns kompakt ueber der Leiste, pro Seite gestapelt.
+        drawCooldowns(c, match, p, i, left ? 14 : VW - 14,
+          y - 22 - (i % 2) * 40, left ? 1 : -1);
         return;
       }
+      // V13.2 Cooldown-Scheiben ueber der Minimap-Leiste (links P1,
+      // rechts P2), lesbar und nicht im Spielfeld-Weg.
+      drawCooldowns(c, match, p, i, i === 0 ? 16 : VW - 16, y - 24, i === 0 ? 1 : -1);
       // Classic 1-2P HUD: item slot + P-label chip, Sprites, lives.
       const slotX = i === 0 ? 18 : VW - 18 - 52;
       c.save();
@@ -4747,6 +4908,24 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         VW, VH, VH / 720, false, lookFor(match, focus), dt);
       drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
     }
+    // V13.2 Combo-Zaehler: poppt oben mittig, eskaliert mit der Serie.
+    if (match.comboFx && match.comboFx.life > 0) {
+      const fx = match.comboFx;
+      const age = 1 - fx.life / fx.maxLife;
+      const pop = 1 + Math.max(0, 0.45 - age * 2.2);
+      c.save();
+      c.translate(VW / 2, 64);
+      c.scale(pop, pop);
+      c.globalAlpha = clampR(fx.life / 0.45, 0, 1);
+      c.font = `900 ${30 + Math.min(22, fx.count * 3)}px system-ui, sans-serif`;
+      c.textAlign = 'center';
+      c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.55)';
+      const txt = fx.count + '× KOMBO!';
+      c.strokeText(txt, 0, 0);
+      c.fillStyle = fx.count >= 5 ? '#ff4757' : fx.count >= 3 ? '#ff7a00' : '#ffd83d';
+      c.fillText(txt, 0, 0);
+      c.restore();
+    }
     if (face) {
       drawFaceHud(c, match, theme, 0, false);
       drawFaceHud(c, match, theme, 1, true);
@@ -4754,26 +4933,79 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       drawMinimap(c, match, theme);
     }
     // V12 per-player Map Preview: transparent, own colour, symbols only.
+    // V13.2 (Leon): eingeblendete Map minimalistisch + schoen -
+    // abgerundetes transparentes Panel in eigener Spielerfarbe,
+    // duenne Terrain-Linie (keine Plattformen), Ranken + Seil-Arrow,
+    // Sprite-Flamme, Gegner nur als winzige Punkte, Spieler als
+    // Mini-Held-Icons (du gross mit Ring, Gegner kleiner).
     const drawMapPreviews = onlyIndex => match.players.forEach((pl,i)=>{
       if(!pl.mapPreview)return;
       if (onlyIndex != null && i !== onlyIndex) return;
-      const col=['#3ec6ff','#ff6b7a','#ffd83d','#b388ff'][i];
-      const w=Math.min(VW*0.72,760),h=Math.min(VH*0.58,360),x=(VW-w)/2,y=(VH-h)/2-30;
-      c.save();c.globalAlpha=0.92;c.fillStyle='rgba(8,14,28,.62)';c.fillRect(x,y,w,h);
-      c.strokeStyle=col;c.lineWidth=3;c.strokeRect(x,y,w,h);
-      const tx=wx=>x+wx/match.course.width*w, ty=wy=>y+clampR((wy+760)/1480,0,1)*h;
-      c.strokeStyle='#51cf66';c.lineWidth=3;
-      for(const v of match.course.climbables||[]){c.beginPath();c.moveTo(tx(v.x+24),ty(v.y));c.lineTo(tx(v.x+24),ty(v.y+(v.h||192)));c.stroke();}
-      c.strokeStyle='#e8bd85';c.setLineDash([5,5]);
-      for(const sol of match.solids||[])if(sol.type==='ropeArrow'){c.globalAlpha=sol.used?(Math.sin((match.elapsed||0)*10)>0?1:.3):.7;c.beginPath();c.moveTo(tx(sol.x+24),ty(sol.y));c.lineTo(tx(sol.x+24),ty(sol.y-384));c.stroke();c.fillStyle='#ffe1a8';c.fillText('▲',tx(sol.x+24)-5,ty(sol.y-384));}
-      c.setLineDash([]);c.globalAlpha=1;
-      const dot=(wx,wy,color,r=5)=>{drawGlow(c,tx(wx),ty(wy),22,color,.85);c.fillStyle=color;c.beginPath();c.arc(tx(wx),ty(wy),r,0,TAU);c.fill();};
-      for(const coin of match.coins||[])if(!coin.taken)dot(coin.x,coin.y,'#ffd83d',3);
-      for(const e of match.enemies||[])if(e.state!=='dead')dot(e.x+21,e.y+21,'#ff4757',4);
-      for(const sol of match.solids||[]){if(sol.type==='pipe')dot(sol.x+48,sol.y,'#b388ff',6);if(sol.type==='question'&&!sol.used)dot(sol.x+24,sol.y+24,'#ff7a00',5);}
-      if(match.star?.active)dot(match.star.x,match.star.y,'#45d2ff',8);
-      match.players.forEach((o,j)=>{if(!o.eliminated)dot(o.x+o.w/2,o.y+o.h/2,['#3ec6ff','#ff6b7a','#ffd83d','#b388ff'][j],j===i?8:6);});
-      c.fillStyle=col;c.font='900 17px system-ui';c.textAlign='left';c.fillText(`MAP PREVIEW P${i+1}`,x+14,y+24);
+      const col=playerColor(i, match);
+      const w=Math.min(VW*0.78,820),h=Math.min(VH*0.60,380),x=(VW-w)/2,y=(VH-h)/2-26;
+      const tx=wx=>x+26+(wx/match.course.width)*(w-52);
+      const ty=wy=>y+34+clampR((wy+760)/1480,0,1)*(h-58);
+      c.save();
+      const grad=c.createLinearGradient(0,y,0,y+h);
+      grad.addColorStop(0,'rgba(14,22,42,.72)');
+      grad.addColorStop(1,'rgba(8,12,26,.78)');
+      c.fillStyle=grad;
+      c.beginPath(); c.roundRect(x,y,w,h,20); c.fill();
+      c.strokeStyle=col; c.lineWidth=2.6; c.stroke();
+      c.save();
+      c.beginPath(); c.roundRect(x,y,w,h,20); c.clip();
+      // Terrain silhouette line only.
+      c.beginPath();
+      let pen=false;
+      for(let wx=0;wx<=match.course.width;wx+=TILE/2){
+        const th=terrainHeightAt(match.course,Math.min(wx,match.course.width-1));
+        if(th===Infinity){pen=false;continue;}
+        if(!pen){c.moveTo(tx(wx),ty(th));pen=true;}else c.lineTo(tx(wx),ty(th));
+      }
+      c.strokeStyle=rgba(theme.top,0.95); c.lineWidth=3; c.lineJoin='round'; c.stroke();
+      // Vines + deployed rope (flashing arrow), nothing else static.
+      c.strokeStyle='rgba(81,207,102,.85)'; c.lineWidth=3; c.lineCap='round';
+      for(const v of match.course.climbables||[]){
+        const vx=v.w?v.x+v.w/2:v.x;
+        const vTop=v.topY!=null?v.topY:(v.y||0);
+        const vBot=v.bottomY!=null?v.bottomY:vTop+(v.h||192);
+        c.beginPath();c.moveTo(tx(vx),ty(vTop));c.lineTo(tx(vx),ty(vBot));c.stroke();
+      }
+      c.strokeStyle='rgba(232,189,133,.95)';
+      for(const sol of match.solids||[])if(sol.type==='ropeArrow'&&sol.used){
+        c.save();c.globalAlpha=Math.sin((match.elapsed||0)*10)>0?1:.3;c.setLineDash([5,5]);
+        c.beginPath();c.moveTo(tx(sol.x+24),ty(sol.y));c.lineTo(tx(sol.x+24),ty(sol.y-384));c.stroke();
+        c.setLineDash([]);c.fillStyle='#ffe1a8';c.font='900 15px system-ui';c.textAlign='center';
+        c.fillText('▲',tx(sol.x+24),ty(sol.y-384));c.restore();
+      }
+      for(const r of match.ropes||[]){
+        c.beginPath();c.moveTo(tx(r.x),ty(r.topY||0));c.lineTo(tx(r.x),ty(r.bottomY||0));c.stroke();
+      }
+      // Enemies: tiny quiet dots only.
+      c.fillStyle='rgba(255,110,110,.75)';
+      for(const e of match.enemies||[])if(e.state!=='dead'){
+        c.beginPath();c.arc(tx(e.x+21),ty(e.y+21),3,0,TAU);c.fill();
+      }
+      // Sprite flame.
+      if(match.star?.active){
+        const pulse=1+Math.sin((match.elapsed||0)*5)*0.14;
+        drawGlow(c,tx(match.star.x),ty(match.star.y),34*pulse,'#45d2ff',0.75);
+        drawImage(c,sprites.flame[0],tx(match.star.x)-17*pulse,ty(match.star.y)-18*pulse,34*pulse,36*pulse);
+      }
+      // Players as hero icons: you big + ring + DU, opponents smaller.
+      match.players.forEach((o,j)=>{
+        if(o.eliminated)return;
+        drawPlayerIcon(c,match,o,j,tx(center(o).x),ty(center(o).y),j===i?21:16,j===i);
+        c.font='900 12px system-ui';c.textAlign='center';
+        c.fillStyle=j===i?'#ffffff':playerColor(j,match);
+        c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=3;
+        const label=j===i?'DU':playerLabel(j,match);
+        c.strokeText(label,tx(center(o).x),ty(center(o).y)-(j===i?30:25));
+        c.fillText(label,tx(center(o).x),ty(center(o).y)-(j===i?30:25));
+      });
+      c.restore();
+      c.fillStyle=col;c.font='900 15px system-ui';c.textAlign='left';
+      c.fillText('🗺 MAP · '+playerLabel(i,match),x+18,y+24);
       c.restore();
     });
     if (face) {
@@ -4831,12 +5063,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     match.players.forEach((o, j) => {
       if (!isPlayerAlive(o)) return;
-      c.fillStyle = playerColor(j, match);
-      c.beginPath();
-      c.arc(toX(center(o).x), y + stripH / 2, j === i ? 7 : 5.5, 0, TAU);
-      c.fill();
-      c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke();
+      drawPlayerIcon(c, match, o, j, toX(center(o).x), y + stripH / 2, j === i ? 11 : 9, j === i);
     });
+    // V13.2 Cooldowns in eigener Haelfte, ueber der Leiste.
+    drawCooldowns(c, match, pl, i, 14, y - 22, 1);
     c.restore();
   }
 

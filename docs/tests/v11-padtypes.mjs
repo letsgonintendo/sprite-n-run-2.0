@@ -242,6 +242,7 @@ console.log('defaultPadMapFor: physisch identisch, Jump Index 0');
 {
   const expected = {
     0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+    5: 'longJump',
     6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     'combo:2+0+5': 'longJump',
     rstickLeft: 'lookLeft', rstickRight: 'lookRight',

@@ -63,6 +63,10 @@
 // to the corrected B-jump preset on load; customised maps stay exact.
 import { blankInput } from './game.js';
 
+// V13.2 Kern-Buttons (menschliche Haende): Sprung, Sprint/Item,
+// Spezial, Angriff/Schild, Stampf, Weitsprung - Richtungen ueber
+// Stick/Pad, Halten/Loslassen/Charge statt Zusatz-Knopf-Kombos.
+export const CORE_BUTTONS = ['jump', 'run', 'action', 'push', 'pound', 'longJump'];
 export const ACTIONS = [
   { id: 'jump', name: 'Springen' },
   { id: 'run', name: 'Rennen' },
@@ -101,7 +105,7 @@ export function faceLocalPercent(clientX, clientY, rect) {
 // PAD_DOWN/PAD_UP are pseudo-inputs: pushing the floating pad down/up.
 // Pound ships bound to pad-down (the old hidden trigger, now explicit and
 // deletable in the mapping editor).
-export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview' }; // V12: pad-down no longer pounds/ducks
+export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'longJump', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview' }; // V13.2: X=Weitsprung (1 Knopf), ITEM bleibt Item
 // Gamepad standard-mapping indices (Nintendo Switch layout):
 // 0=B (unten), 1=A (rechts), 2=Y (links), 3=X (oben), 4=L, 5=R, 6=ZL,
 // 7=ZR, 8=Minus, 9=Plus, 10=Stick L, 11=Stick R, 12-15=Kreuz.
@@ -118,6 +122,7 @@ export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'item', Y: 'action', 
 // dominant direction is ever active, see dominantLookDirection).
 export const DEFAULT_PAD_MAP = {
   0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+  5: 'longJump', // V13.2: Weitsprung ein Knopf (R/RB/R1), Kombo bleibt
   6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
   'combo:2+0+5': 'longJump',
   rstickLeft: 'lookLeft', rstickRight: 'lookRight',
@@ -324,6 +329,7 @@ export function defaultPadMapFor(type) {
   void type; // indices are type-independent; labels live in CONTROLLER_TYPES
   return {
     0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+    5: 'longJump',
     6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     [comboInput([2, 0, 5])]: 'longJump',
     rstickLeft: 'lookLeft', rstickRight: 'lookRight',
@@ -424,7 +430,7 @@ export const DEFAULT_KEY_MAP_LEFT = {
   KeyA: 'left', KeyD: 'right', KeyW: 'jump', Space: 'jump',
   KeyS: ['sneak', 'pound'], KeyQ: 'lookLeft', KeyE: 'lookRight',
   KeyT: 'lookUp', KeyB: 'lookDown',
-  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause', Tab: 'mapPreview',
+  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause', Tab: 'mapPreview', KeyR: 'longJump',
   'combo:ShiftLeft+Space+KeyR': 'longJump'
 };
 // Right half (P2 default, laptop-friendly, no numpad needed): arrows move /
@@ -435,7 +441,7 @@ export const DEFAULT_KEY_MAP_RIGHT = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump',
   ArrowDown: ['sneak', 'pound'], Comma: 'lookLeft', Period: 'lookRight',
   Semicolon: 'lookUp', Slash: 'lookDown',
-  ShiftRight: 'run', KeyL: 'action', KeyK: 'item', KeyM: 'push', Backslash: 'mapPreview',
+  ShiftRight: 'run', KeyL: 'action', KeyK: 'item', KeyM: 'push', Backslash: 'mapPreview', KeyO: 'longJump',
   NumpadEnter: 'pause',
   'combo:ShiftRight+ArrowUp+KeyO': 'longJump'
 };
@@ -497,8 +503,8 @@ export const KEY_NAMES = {
 // one by one.
 export const DEFAULT_ALLOW_MULTI = {
   touch: { item: true },
-  pad: { run: true, item: true },
-  key: { jump: true }
+  pad: { run: true, item: true, longJump: true },
+  key: { jump: true, longJump: true }
 };
 // Pre-Teil-E defaults, used ONLY to fill missing keys of a saved
 // version<=3 mapping during migration (existing saves keep their old
@@ -901,8 +907,18 @@ export function loadSettings() {
         const orig=actionsOf(map[key]); const acts=(orig.length===1&&['pound','sneak'].includes(orig[0]))?[]:orig;
         if(key in map) map[key]=acts.length===0?null:acts.length===1?acts[0]:acts;
       }
-      if (parsed.mapPreviewMigrated === true) return;
       const raw = rawPlayers[i] || {};
+      // V13.2 minimales Mapping auch fuer alte Saves: Weitsprung auf
+      // EINEN Knopf (Pad R/RB/R1, Touch X, Tastatur R/O), sofern der
+      // Knopf frei bzw. noch Standard ist und nie geloescht wurde.
+      if (!actionsOf(player.padMap[5]).length && raw.padMap?.[5] !== null)
+        player.padMap[5] = 'longJump';
+      if (player.touchMap.X === 'item' && player.touchMap.ITEM === 'item')
+        player.touchMap.X = 'longJump';
+      for (const k of ['KeyR', 'KeyO'])
+        if (!actionsOf(player.keyMap?.[k]).length && raw.keyMap?.[k] !== null &&
+            (k === 'KeyR') === (i % 2 === 0)) player.keyMap[k] = 'longJump';
+      if (parsed.mapPreviewMigrated === true) return;
       if (!actionsOf(player.padMap[8]).length && raw.padMap?.[8] !== null) {
         player.padMap[8] = 'mapPreview';
       }
