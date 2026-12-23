@@ -24,7 +24,7 @@ console.log('Toast oben + Version');
   check('Toast pointer-events none + Neon-Orange', toastRule.includes('pointer-events: none') && toastRule.includes('#ff7a00'));
   check('Ein-/Ausblend-Animation (ach-pop + ach-hide)', css.includes('@keyframes ach-pop') && css.includes('.achievement-toast.ach-hide'));
   check('Queue + Sound-Aufruf im Toast', main.includes('achToastQueue') && main.includes("music.achievement?.(ach.rarity)"));
-  check('Version V12 in Titel/HUD/Logo', (html.match(/V12/g) || []).length >= 3);
+  check('Version V15 in Titel/HUD/Logo', (html.match(/V15/g) || []).length >= 3);
 }
 
 console.log('Genres pro Map');

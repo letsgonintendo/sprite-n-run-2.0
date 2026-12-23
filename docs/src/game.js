@@ -3758,7 +3758,10 @@ function stepPlayer(match, p, input, dt) {
   p.crouching = !stunned && input.sneak && p.grounded;
   p.sneakTime = p.crouching ? p.sneakTime + dt : 0;
   const baseH = (FORM_SIZE[p.form] || FORM_SIZE.small).h;
-  const targetHeight = p.crouching ? Math.round(baseH * 0.68) : baseH;
+  // V15 ducken ohne Schrumpfen: fair duck hitbox 75% of standing
+  // height (was 68%): small 56->42 (was 38), big 72->54 (was 49).
+  // Same for every character; width unchanged, no tiny-target exploit.
+  const targetHeight = p.crouching ? Math.round(baseH * 0.75) : baseH;
   if (targetHeight !== p.h) { p.y += p.h - targetHeight; p.h = targetHeight; }
 
   if (dir !== 0 && !p.longJumping && p.poundHover <= 0) p.facing = dir;

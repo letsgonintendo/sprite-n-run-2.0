@@ -61,6 +61,25 @@
 // Switch A (1) / B (0), Xbox A (0) / B (1), PS Kreuz (0) / Kreis (1).
 // A saved untouched Teil-E default (jump on A/1, combo 2+1+5) migrates
 // to the corrected B-jump preset on load; customised maps stay exact.
+// V15 Touch-Pad (Leon, Orientierung CoD Mobile – nur Prinzipien, keine
+// Assets): links schwebender Joystick (Deadzone, voller Ausschlag =
+// Sprint), rechts wenige grosse Buttons (Angriff gross, Sprung, Spezial,
+// Weitsprung; Item/Map/Pause/Blick/Sprint klein am Rand). Gesten sind
+// echte, pro Spieler belegbare Pseudo-Inputs im touchMap (SWIPE_UP /
+// SWIPE_DOWN / SWIPE_SIDE / DOUBLE_TAP, im Editor per Touch-Chip
+// zuweisbar und per ✕ loeschbar): Wisch hoch = Sprung (aus Ducken =
+// Backflip-/Long-Jump-Kontext des Spiels), Wisch runter = Ducken am
+// Boden / Ground Pound in der Luft (Kontext via getTouchContext aus
+// main.js, ohne Kontext entscheidet das Spiel), Wisch seitlich =
+// Weitsprung in Wischrichtung, Doppeltipp = Spezial (kein Delay fuer
+// den Einzeltipp: die Geste feuert zusaetzlich beim zweiten Tippen),
+// Halten = Charge/Schild (Angriff), Gleiten/Schwimmen (Sprung),
+// Charge (Spezial). Wisch auf dem Angriff-Button zielt den
+// Richtungsangriff (Blick hoch/runter/links/rechts, Loslassen schlaegt).
+// Langsam Pad hoch/runter halten bleibt Klettern/Ducken – nur der
+// schnelle Wisch (Flick) loest die Geste aus. Controller-Regeln
+// unveraendert: Switch Jump = B, linker Stick runter duckt/poundet
+// NICHT am Controller (nur Touch-Pad/Geste ducken).
 import { currentPlatform } from './platform.js';
 import { blankInput } from './game.js';
 
@@ -84,11 +103,114 @@ export const ACTIONS = [
   { id: 'mapPreview', name: 'Map Preview' },
   { id: 'pause', name: 'Pause' }
 ];
-// Physical touch buttons in Nintendo diamond layout: A right, B bottom,
-// X top, Y left, plus PUSH (left of the diamond), ITEM and PAUSE extras
-// and the optional LOOK_L/LOOK_R pills (placeable in the layout editor,
-// freely remappable/deletable like every other touch button).
+// Physical touch buttons. The ids are the stable mapping/layout keys
+// (old saves + editor keep working); V15 only re-skins/re-positions
+// them CoD-style: PUSH = Angriff (gross, unten rechts), A = Sprung,
+// Y = Spezial, X = Weitsprung, B = Sprint (klein, Sprint geht auch
+// ueber vollen Pad-Ausschlag), ITEM/MAP/PAUSE/LOOK_L/LOOK_R klein am
+// Rand. Alle bleiben im Layout-Editor verschiebbar/skalierbar und im
+// Mapping-Editor frei belegbar/loeschbar.
 export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE', 'LOOK_L', 'LOOK_R', 'MAP'];
+// V15 Gesten-Pseudo-Inputs (touchMap-Schluessel wie PAD_DOWN). Default:
+// Wisch hoch = Sprung, Wisch runter = Ducken/Ground Pound (Kontext),
+// Wisch seitlich = Weitsprung, Doppeltipp = Spezial (Aktion). Die
+// Doppelbelegung zu den Buttons ist per Mehrfach-Haekchen erlaubt
+// (DEFAULT_ALLOW_MULTI.touch), loeschen/umbelegen geht wie sonst auch.
+export const TOUCH_GESTURES = ['SWIPE_UP', 'SWIPE_DOWN', 'SWIPE_SIDE', 'DOUBLE_TAP'];
+export const TOUCH_GESTURE_LABELS = {
+  SWIPE_UP: 'Wisch ↑', SWIPE_DOWN: 'Wisch ↓',
+  SWIPE_SIDE: 'Wisch ↔', DOUBLE_TAP: 'Doppeltipp'
+};
+// Anzeige-Rollen der Buttons (Icon + Klartext statt nur Buchstaben).
+// Das Label folgt der tatsaechlich gebundenen Aktion (applyLayout);
+// diese Tabelle ist die Standard-Rolle je Button-id.
+export const TOUCH_BUTTON_ROLES = {
+  PUSH: { icon: '⚔', label: 'Angriff', hint: 'Halten: Schild' },
+  A: { icon: '⤴', label: 'Sprung', hint: 'Halten: Gleiten' },
+  Y: { icon: '✦', label: 'Spezial', hint: 'Halten: Charge' },
+  X: { icon: '➶', label: 'Weitsprung', hint: '' },
+  B: { icon: '»', label: 'Sprint', hint: '' },
+  ITEM: { icon: '🎒', label: 'Item', hint: '' },
+  MAP: { icon: '🗺', label: 'Map', hint: '' },
+  PAUSE: { icon: '❚❚', label: 'Pause', hint: '' },
+  LOOK_L: { icon: '◀◀', label: 'Blick', hint: '' },
+  LOOK_R: { icon: '▶▶', label: 'Blick', hint: '' }
+};
+// Klartext + Icon je Aktion (Button-Beschriftung folgt der Belegung).
+export const TOUCH_ACTION_LABELS = {
+  jump: { icon: '⤴', label: 'Sprung' }, run: { icon: '»', label: 'Sprint' },
+  action: { icon: '✦', label: 'Spezial' }, item: { icon: '🎒', label: 'Item' },
+  push: { icon: '⚔', label: 'Angriff' }, pound: { icon: '⬇', label: 'Stampf' },
+  longJump: { icon: '➶', label: 'Weitsprung' }, sneak: { icon: '▼', label: 'Ducken' },
+  left: { icon: '◀', label: 'Links' }, right: { icon: '▶', label: 'Rechts' },
+  lookLeft: { icon: '◀◀', label: 'Blick' }, lookRight: { icon: '▶▶', label: 'Blick' },
+  lookUp: { icon: '▲', label: 'Blick ↑' }, lookDown: { icon: '▼', label: 'Blick ↓' },
+  mapPreview: { icon: '🗺', label: 'Map' }, pause: { icon: '❚❚', label: 'Pause' },
+  pushToTalk: { icon: '🎙', label: 'Voice' }
+};
+// Gesten-Schwellen (Test-Hooks unten): ein Wisch ist ein schneller
+// Flick – Strecke + Dominanz + Tempo. Langsames Schieben (Klettern,
+// Ducken halten, Laufen) loest bewusst KEINE Geste aus.
+export const TOUCH_GESTURE_TUNING = {
+  swipeMinPx: 40,        // Mindeststrecke eines Wischs
+  swipeFlickPx: 26,      // kuerzere Strecke reicht bei hohem Tempo
+  swipeFlickVelocity: 0.55, // px/ms fuer den kurzen Flick
+  swipeMaxMs: 420,       // laenger = Schieben, kein Wisch
+  swipeMinVelocity: 0.3, // px/ms: langsames Schieben ist kein Flick
+  dominance: 1.3,        // Hauptachse muss so viel staerker sein
+  doubleTapMs: 340,      // Abstand zweier Tipps
+  doubleTapMaxPx: 76,    // max. Abstand der Tipp-Positionen
+  tapMaxMs: 260,         // laenger gehalten = kein Tipp
+  tapMaxPx: 18           // weiter bewegt = kein Tipp
+};
+// Reine Gesten-Erkennung (headless testbar): dx/dy = Strecke seit
+// Touch-Start (bzw. seit Rearm), dtMs = Dauer, velocity = px/ms des
+// letzten Bewegungsfensters. Rueckgabe 'SWIPE_UP'|'SWIPE_DOWN'|
+// 'SWIPE_SIDE'|null plus Richtung bei seitlich.
+export function classifyTouchGesture({ dx = 0, dy = 0, dtMs = 0, velocity = 0 } = {},
+  tuning = TOUCH_GESTURE_TUNING) {
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  const dist = Math.max(ax, ay);
+  if (dtMs > tuning.swipeMaxMs) return null;
+  const fastEnough = velocity >= tuning.swipeMinVelocity &&
+    (dist >= tuning.swipeMinPx ||
+     (dist >= tuning.swipeFlickPx && velocity >= tuning.swipeFlickVelocity));
+  if (!fastEnough) return null;
+  if (ay >= ax * tuning.dominance) {
+    return { gesture: dy < 0 ? 'SWIPE_UP' : 'SWIPE_DOWN', dir: 0 };
+  }
+  if (ax >= ay * tuning.dominance) {
+    return { gesture: 'SWIPE_SIDE', dir: dx < 0 ? -1 : 1 };
+  }
+  return null; // diagonal ohne klare Hauptachse: kein Wisch
+}
+// Doppeltipp? prev = letzter abgeschlossener Tipp {x,y,t}, now = neuer
+// Touch-Start {x,y,t}. Gefeuert wird beim zweiten Aufsetzen (kein
+// Warten, Einzeltipp/Button bleibt ohne Delay).
+export function isDoubleTap(prev, now, tuning = TOUCH_GESTURE_TUNING) {
+  if (!prev || !now) return false;
+  const dt = now.t - prev.t;
+  return dt >= 0 && dt <= tuning.doubleTapMs &&
+    Math.hypot(now.x - prev.x, now.y - prev.y) <= tuning.doubleTapMaxPx;
+}
+// Kontext-Aufloesung der gebundenen Gesten-Aktionen: SWIPE_DOWN traegt
+// standardmaessig Ducken + Stampf; am Boden/an Ranke/im Wasser zaehlt
+// nur Ducken, in der Luft nur Stampf (Eduard wuerde sonst am Boden
+// per Duck-Wisch pumpen). Ohne Kontext (null) bleiben beide – das
+// Spiel entscheidet dann selbst (Stampf nur in der Luft). Andere
+// Belegungen (eigene Aktionen auf der Geste) feuern unveraendert.
+export function resolveGestureActions(boundActions, gesture, context) {
+  const bound = [...new Set(boundActions || [])];
+  if (gesture !== 'SWIPE_DOWN' || !context) return bound;
+  const groundedLike = !!(context.grounded || context.climbing || context.inWater);
+  if (groundedLike && bound.includes('sneak') && bound.includes('pound')) {
+    return bound.filter(a => a !== 'pound');
+  }
+  if (!groundedLike && bound.includes('sneak') && bound.includes('pound')) {
+    return bound.filter(a => a !== 'sneak');
+  }
+  return bound;
+}
 // V12.1 "2P Touch gegenüber": screen split horizontally, top half
 // rotated 180° for the player sitting opposite. Pure helpers (tests):
 // which half a client Y belongs to, delta in the rotated player's
@@ -106,7 +228,7 @@ export function faceLocalPercent(clientX, clientY, rect) {
 // PAD_DOWN/PAD_UP are pseudo-inputs: pushing the floating pad down/up.
 // Pound ships bound to pad-down (the old hidden trigger, now explicit and
 // deletable in the mapping editor).
-export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'longJump', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview' }; // V13.2: X=Weitsprung (1 Knopf), ITEM bleibt Item
+export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'longJump', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview', SWIPE_UP: 'jump', SWIPE_DOWN: ['sneak', 'pound'], SWIPE_SIDE: 'longJump', DOUBLE_TAP: 'action' }; // V13.2: X=Weitsprung (1 Knopf), ITEM bleibt Item; V15: Gesten (Wisch/Doppeltipp)
 // Gamepad standard-mapping indices (Nintendo Switch layout):
 // 0=B (unten), 1=A (rechts), 2=Y (links), 3=X (oben), 4=L, 5=R, 6=ZL,
 // 7=ZR, 8=Minus, 9=Plus, 10=Stick L, 11=Stick R, 12-15=Kreuz.
@@ -503,7 +625,8 @@ export const KEY_NAMES = {
 // overwriting), so every action can be put on one and the same input,
 // one by one.
 export const DEFAULT_ALLOW_MULTI = {
-  touch: { item: true },
+  // V15: Sprung/Spezial/Weitsprung liegen auf Button + Geste zugleich.
+  touch: { item: true, jump: true, action: true, longJump: true },
   pad: { run: true, item: true, longJump: true },
   key: { jump: true, longJump: true }
 };
@@ -629,57 +752,76 @@ export function unboundEssentials(maps) {
 const SETTINGS_KEY = 'sprite-n-run-v8-settings';
 const SETTINGS_KEY_OLD = 'star-battle-v4-settings';
 // Layout positions are % of the stage; size is a multiplier.
+// V15 CoD-artiges Cluster: Pad links, rechts Daumen-Bogen mit Angriff
+// (PUSH) gross unten rechts, Sprung (A) links darunter, Spezial (Y)
+// darueber, Weitsprung (X) oben rechts; Sprint/Item/Blick/Map/Pause
+// klein am Rand. Positionen sind % der Safe-Area (styles.css), Groessen
+// Multiplikatoren; applyLayout erzwingt Mindest-Tap-Flaechen.
 export const LAYOUT_PRESETS = {
   standard: {
     name: 'Standard',
-    pad: { x: 14, y: 74, size: 1 },
+    pad: { x: 14, y: 72, size: 1 },
     buttons: {
-      A: { x: 92, y: 68, size: 1.15 }, B: { x: 84.5, y: 82, size: 1.05 },
-      X: { x: 84.5, y: 54, size: 1 }, Y: { x: 77, y: 68, size: 1 },
-      PUSH: { x: 68.5, y: 68, size: 0.95 },
-      ITEM: { x: 92, y: 40, size: 0.8 }, PAUSE: { x: 92, y: 14, size: 0.7 },
-      LOOK_L: { x: 68.5, y: 40, size: 0.8 }, LOOK_R: { x: 77, y: 40, size: 0.8 }, MAP: { x: 50, y: 12, size: 0.75 }
+      PUSH: { x: 90, y: 72, size: 1.5 }, A: { x: 77, y: 85, size: 1.3 },
+      Y: { x: 78.5, y: 60, size: 1.15 }, X: { x: 91, y: 47, size: 1 },
+      B: { x: 66, y: 85, size: 0.8 }, ITEM: { x: 67.5, y: 60, size: 0.75 },
+      MAP: { x: 50, y: 10, size: 0.7 }, PAUSE: { x: 93, y: 12, size: 0.7 },
+      LOOK_L: { x: 63, y: 12, size: 0.65 }, LOOK_R: { x: 71, y: 12, size: 0.65 }
     },
     opacity: 0.92, scale: 1
   },
   gross: {
     name: 'Groß',
-    pad: { x: 16, y: 72, size: 1.25 },
+    pad: { x: 15, y: 70, size: 1.25 },
     buttons: {
-      A: { x: 91, y: 66, size: 1.45 }, B: { x: 81, y: 84, size: 1.3 },
-      X: { x: 81, y: 48, size: 1.25 }, Y: { x: 71, y: 66, size: 1.25 },
-      PUSH: { x: 60.5, y: 66, size: 1.15 },
-      ITEM: { x: 91, y: 36, size: 1 }, PAUSE: { x: 91, y: 13, size: 0.8 },
-      LOOK_L: { x: 60.5, y: 38, size: 1 }, LOOK_R: { x: 71, y: 38, size: 1 }, MAP: { x: 50, y: 12, size: 0.75 }
+      PUSH: { x: 88, y: 70, size: 1.55 }, A: { x: 74, y: 86, size: 1.35 },
+      Y: { x: 75, y: 57, size: 1.2 }, X: { x: 89, y: 41, size: 1.05 },
+      B: { x: 62, y: 86, size: 0.85 }, ITEM: { x: 63, y: 57, size: 0.8 },
+      MAP: { x: 50, y: 10, size: 0.75 }, PAUSE: { x: 92, y: 12, size: 0.75 },
+      LOOK_L: { x: 60, y: 12, size: 0.7 }, LOOK_R: { x: 68, y: 12, size: 0.7 }
     },
     opacity: 0.95, scale: 1.15
   },
   gespiegelt: {
     name: 'Gespiegelt (Pad rechts)',
-    pad: { x: 86, y: 74, size: 1 },
+    pad: { x: 86, y: 72, size: 1 },
     buttons: {
-      A: { x: 23, y: 68, size: 1.15 }, B: { x: 15.5, y: 82, size: 1.05 },
-      X: { x: 15.5, y: 54, size: 1 }, Y: { x: 8, y: 68, size: 1 },
-      PUSH: { x: 31.5, y: 68, size: 0.95 },
-      ITEM: { x: 8, y: 40, size: 0.8 }, PAUSE: { x: 8, y: 14, size: 0.7 },
-      LOOK_L: { x: 23, y: 40, size: 0.8 }, LOOK_R: { x: 31.5, y: 40, size: 0.8 }, MAP: { x: 50, y: 12, size: 0.75 }
+      PUSH: { x: 10, y: 72, size: 1.5 }, A: { x: 23, y: 85, size: 1.3 },
+      Y: { x: 21.5, y: 60, size: 1.15 }, X: { x: 9, y: 47, size: 1 },
+      B: { x: 34, y: 85, size: 0.8 }, ITEM: { x: 32.5, y: 60, size: 0.75 },
+      MAP: { x: 50, y: 10, size: 0.7 }, PAUSE: { x: 7, y: 12, size: 0.7 },
+      LOOK_L: { x: 29, y: 12, size: 0.65 }, LOOK_R: { x: 37, y: 12, size: 0.65 }
     },
     opacity: 0.92, scale: 1
   },
   minimal: {
     name: 'Minimal',
-    pad: { x: 12, y: 78, size: 0.85 },
+    pad: { x: 12, y: 76, size: 0.85 },
     buttons: {
-      A: { x: 93, y: 72, size: 1 }, B: { x: 86, y: 84, size: 0.9 },
-      X: { x: 86, y: 60, size: 0.85 }, Y: { x: 79, y: 72, size: 0.85 },
-      PUSH: { x: 70.5, y: 72, size: 0.8 },
-      ITEM: { x: 93, y: 48, size: 0.7 }, PAUSE: { x: 93, y: 14, size: 0.6 },
-      LOOK_L: { x: 70.5, y: 44, size: 0.7 }, LOOK_R: { x: 79, y: 44, size: 0.7 }, MAP: { x: 50, y: 12, size: 0.75 }
+      PUSH: { x: 91, y: 74, size: 1.3 }, A: { x: 79, y: 86, size: 1.15 },
+      Y: { x: 80, y: 62, size: 1 }, X: { x: 92, y: 50, size: 0.9 },
+      B: { x: 68, y: 86, size: 0.7 }, ITEM: { x: 69, y: 62, size: 0.65 },
+      MAP: { x: 50, y: 10, size: 0.6 }, PAUSE: { x: 93, y: 12, size: 0.6 },
+      LOOK_L: { x: 64, y: 12, size: 0.6 }, LOOK_R: { x: 71.5, y: 12, size: 0.6 }
     },
     opacity: 0.55, scale: 0.9
   }
 };
 
+// V15: ein unberuehrtes altes Standard-Layout (Nintendo-Diamant) wird
+// aufs neue Touch-Cluster migriert; jedes angepasste Layout bleibt.
+const OLD_STANDARD_LAYOUT = {
+  pad: { x: 14, y: 74, size: 1 },
+  buttons: {
+    A: { x: 92, y: 68, size: 1.15 }, B: { x: 84.5, y: 82, size: 1.05 },
+    X: { x: 84.5, y: 54, size: 1 }, Y: { x: 77, y: 68, size: 1 },
+    PUSH: { x: 68.5, y: 68, size: 0.95 },
+    ITEM: { x: 92, y: 40, size: 0.8 }, PAUSE: { x: 92, y: 14, size: 0.7 },
+    LOOK_L: { x: 68.5, y: 40, size: 0.8 }, LOOK_R: { x: 77, y: 40, size: 0.8 },
+    MAP: { x: 50, y: 12, size: 0.75 }
+  },
+  opacity: 0.92, scale: 1
+};
 const clone = o => JSON.parse(JSON.stringify(o));
 
 // V13.1: Touch-Layout aus localStorage ist Fremdinput. Korrupte Werte
@@ -785,6 +927,10 @@ export function loadSettings() {
     };
     const cleanAllow = saved => {
       const out = clone(legacy ? LEGACY_ALLOW_MULTI : DEFAULT_ALLOW_MULTI);
+      // V15 Gesten-Doppelbelegung (Button + Wisch) startet erlaubt,
+      // auch fuer Legacy-Saves; ein gespeichertes Haekchen (an/aus)
+      // gewinnt unten wie bisher.
+      Object.assign(out.touch, { jump: true, action: true, longJump: true });
       for (const kind of ['touch', 'pad', 'key']) {
         for (const [action, v] of Object.entries(saved?.[kind] || {})) {
           if (known.has(action)) out[kind][action] = !!v;
@@ -873,7 +1019,17 @@ export function loadSettings() {
     const loaded = aliasPlayerOne({
       version: 4,
       // V13.1: korruptes Layout darf den Boot nicht crashen.
-      layout: sanitizeLayout(parsed.layout),
+      // V15: unberuehrtes Alt-Standard -> neues Touch-Cluster.
+      layout: (() => {
+        const clean = sanitizeLayout(parsed.layout);
+        const samePos = (a, b) => a && b &&
+          Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 &&
+          Math.abs(a.size - b.size) < 0.01;
+        const untouched = samePos(clean.pad, OLD_STANDARD_LAYOUT.pad) &&
+          TOUCH_BUTTONS.every(id =>
+            samePos(clean.buttons[id], OLD_STANDARD_LAYOUT.buttons[id]));
+        return untouched ? clone(LAYOUT_PRESETS.standard) : clean;
+      })(),
       players,
       touchVisibility: ['auto', 'on', 'off'].includes(parsed.touchVisibility)
         ? parsed.touchVisibility : 'auto'
@@ -919,6 +1075,17 @@ export function loadSettings() {
       for (const k of ['KeyR', 'KeyO'])
         if (!actionsOf(player.keyMap?.[k]).length && raw.keyMap?.[k] !== null &&
             (k === 'KeyR') === (i % 2 === 0)) player.keyMap[k] = 'longJump';
+      // V15 Gesten-Defaults (cleanMap fuellt sie in alte Saves) duerfen
+      // eine bewusst geloeschte Aktion nicht wiederbeleben: war der
+      // Button mit derselben Aktion geloescht (null) und die Geste
+      // noch nie gespeichert, bleibt die Geste unbelegt.
+      for (const [button, gesture] of [['A', 'SWIPE_UP'],
+          ['Y', 'DOUBLE_TAP'], ['X', 'SWIPE_SIDE']]) {
+        if (raw.touchMap?.[button] === null &&
+            !(gesture in (raw.touchMap || {}))) {
+          player.touchMap[gesture] = null;
+        }
+      }
       if (parsed.mapPreviewMigrated === true) return;
       if (!actionsOf(player.padMap[8]).length && raw.padMap?.[8] !== null) {
         player.padMap[8] = 'mapPreview';
@@ -938,7 +1105,10 @@ export function loadSettings() {
 let lastControls = null;
 
 export function createControls({
-  stage, layer, onPause, onInputDeviceChange, onCaptureChange, pollMs
+  stage, layer, onPause, onInputDeviceChange, onCaptureChange, pollMs,
+  // V15: optionaler Spiel-Kontext je Spieler ({grounded, climbing,
+  // inWater}) fuer die Wisch-runter-Aufloesung Ducken vs. Ground Pound.
+  getTouchContext
 } = {}) {
   const settings = loadSettings();
   const save = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* private mode */ } };
@@ -955,40 +1125,70 @@ export function createControls({
   const gamepadOwner = slot => deviceOwner('gamepad-' + slot);
   let editorPlayer = 0; // mapping-editor tab (P1-P4), survives reopen
 
-  // --- DOM: floating pad + diamond buttons + P2 mini cluster -------------
+  // --- DOM: Joystick links + Button-Cluster rechts + Wisch-Zone -------
+  // V15: Pad-Zone nur auf der Pad-Haelfte (ein verfehlter Button rechts
+  // startet keinen Joystick), Wisch-Zone auf der Button-Haelfte fuer
+  // Gesten/Doppeltipp neben den Buttons. Buttons tragen Icon + Klartext
+  // + Halten-Hinweis (applyLayout pflegt sie nach der Belegung).
   layer.innerHTML = '';
   const padZone = document.createElement('div');
   padZone.className = 'pad-zone';
-  padZone.setAttribute('aria-label', 'Bewegungs-Pad');
+  padZone.setAttribute('aria-label',
+    'Bewegungs-Pad: schieben laufen, weit Sprint, runter ducken, ' +
+    'Wisch hoch Sprung, Wisch runter Stampf, Doppeltipp Spezial');
   const padBase = document.createElement('div');
   padBase.className = 'pad-base';
+  const padBaseHTML =
+    '<span class="pad-arrow pad-arrow-up">▲</span>' +
+    '<span class="pad-arrow pad-arrow-down">▼</span>' +
+    '<span class="pad-arrow pad-arrow-left">◀</span>' +
+    '<span class="pad-arrow pad-arrow-right">▶</span>' +
+    '<span class="pad-sprint-label">SPRINT</span>';
+  padBase.innerHTML = padBaseHTML;
   const padKnob = document.createElement('div');
   padKnob.className = 'pad-knob';
   padBase.appendChild(padKnob);
   padZone.appendChild(padBase);
   layer.appendChild(padZone);
 
+  const touchButtonHTML = id => {
+    const role = TOUCH_BUTTON_ROLES[id] || { icon: id, label: id, hint: '' };
+    return `<span class="btn-letter">${role.icon}</span>` +
+      `<span class="btn-action">${role.label}</span>` +
+      `<span class="btn-hint">${role.hint || ''}</span>`;
+  };
   const buttonEls = {};
   for (const id of TOUCH_BUTTONS) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'touch-btn btn-' + id.toLowerCase();
     b.dataset.button = id;
-    b.innerHTML = `<span class="btn-letter">${id === 'ITEM' ? 'ITEM' : id === 'PUSH' ? 'PUSH' : id === 'PAUSE' ? '❚❚' : id === 'LOOK_L' ? '◀◀' : id === 'LOOK_R' ? '▶▶' : id}</span><span class="btn-action"></span>`;
+    b.innerHTML = touchButtonHTML(id);
     layer.appendChild(b);
     buttonEls[id] = b;
   }
+  // Wisch-Zone auf der Button-Haelfte (unter den Buttons): Wisch hoch/
+  // runter/seitlich + Doppeltipp gehen auch neben den Buttons.
+  const gestureZone = document.createElement('div');
+  gestureZone.className = 'gesture-zone';
+  gestureZone.setAttribute('aria-label',
+    'Wisch-Zone: Wisch hoch Sprung, Wisch runter Ducken/Stampf, ' +
+    'Wisch seitlich Weitsprung, Doppeltipp Spezial');
+  layer.appendChild(gestureZone);
   // Player 2 mini cluster for local mode (fixed, multi-touch capable).
+  // V15: Spezial + Weitsprung ergaenzt (Ducken traegt Stampf mit).
   const p2Cluster = document.createElement('div');
   p2Cluster.className = 'p2-cluster hidden';
   p2Cluster.innerHTML = `
     <button type="button" data-p2="left" aria-label="Spieler 2 links">◀</button>
     <button type="button" data-p2="right" aria-label="Spieler 2 rechts">▶</button>
-    <button type="button" data-p2="sneak" aria-label="Spieler 2 ducken">▼</button>
-    <button type="button" data-p2="jump" aria-label="Spieler 2 springen">A</button>
-    <button type="button" data-p2="run" aria-label="Spieler 2 rennen">B</button>
-    <button type="button" data-p2="item" aria-label="Spieler 2 Item">X</button>
-    <button type="button" data-p2="push" aria-label="Spieler 2 Schubsen/Schild">⇥</button>`;
+    <button type="button" data-p2="sneak" aria-label="Spieler 2 ducken / Stampf">▼</button>
+    <button type="button" data-p2="jump" aria-label="Spieler 2 Sprung">⤴</button>
+    <button type="button" data-p2="push" aria-label="Spieler 2 Angriff / Schild">⚔</button>
+    <button type="button" data-p2="action" aria-label="Spieler 2 Spezial">✦</button>
+    <button type="button" data-p2="longJump" aria-label="Spieler 2 Weitsprung">➶</button>
+    <button type="button" data-p2="run" aria-label="Spieler 2 Sprint">»</button>
+    <button type="button" data-p2="item" aria-label="Spieler 2 Item">🎒</button>`;
   layer.appendChild(p2Cluster);
 
   // V12.1 face-to-face: full second touch set for P2 in the top half.
@@ -1002,6 +1202,7 @@ export function createControls({
   facePadZone.className = 'pad-zone face-pad-zone';
   const facePadBase = document.createElement('div');
   facePadBase.className = 'pad-base';
+  facePadBase.innerHTML = padBaseHTML;
   const facePadKnob = document.createElement('div');
   facePadKnob.className = 'pad-knob';
   facePadBase.appendChild(facePadKnob);
@@ -1013,10 +1214,14 @@ export function createControls({
     b.type = 'button';
     b.className = 'touch-btn btn-' + id.toLowerCase();
     b.dataset.button = id;
-    b.innerHTML = `<span class="btn-letter">${id === 'ITEM' ? 'ITEM' : id === 'PUSH' ? 'PUSH' : id === 'PAUSE' ? '❚❚' : id === 'LOOK_L' ? '◀◀' : id === 'LOOK_R' ? '▶▶' : id}</span><span class="btn-action"></span>`;
+    b.innerHTML = touchButtonHTML(id);
     faceLayer.appendChild(b);
     faceButtonEls[id] = b;
   }
+  const faceGestureZone = document.createElement('div');
+  faceGestureZone.className = 'gesture-zone face-gesture-zone';
+  faceGestureZone.setAttribute('aria-label', 'Wisch-Zone Spieler 2');
+  faceLayer.appendChild(faceGestureZone);
   layer.appendChild(faceLayer);
   let faceMode = false;
   const faceState = { padX: 0, padY: 0, padActive: false, held: new Set() };
@@ -1024,8 +1229,210 @@ export function createControls({
   const touchState = { padX: 0, padY: 0, padActive: false, held: new Set(), p2Held: new Set() };
   const pointers = new Map(); // pointerId -> {kind:'pad'|'button'|'p2', id, originX, originY}
 
+  // --- V15 Gesten-Laufzeit ------------------------------------------------
+  // Gefeuerte Gesten-Aktionen werden kurz "gelatcht" (mind. ~170ms bzw.
+  // solange der Finger unten bleibt), damit readInputs sie als Level +
+  // genau eine Pressed-Edge sieht – parallel zu anderen Fingern
+  // (laufen + springen + angreifen gleichzeitig, echtes Multi-Touch).
+  const nowMs = () => (typeof performance !== 'undefined' &&
+    typeof performance.now === 'function' ? performance.now() : Date.now());
+  const eventMs = e => (Number.isFinite(e?.timeStamp) && e.timeStamp > 0
+    ? e.timeStamp : nowMs());
+  // player -> Map(action -> {until, pointerId})
+  const gestureLatch = [new Map(), new Map(), new Map(), new Map()];
+  const lookLatch = [null, null, null, null]; // {action, until, pointerId}
+  const dirLatch = [null, null, null, null]; // {dir, until} Wisch-Seite
+  const lastTap = [null, null, null, null]; // {x, y, t} Doppeltipp
+  function gestureContext(player) {
+    try { return getTouchContext?.(player) || null; } catch { return null; }
+  }
+  function latchGestureAction(player, action, pointerId, holdMs = 170) {
+    const map = gestureLatch[player];
+    const prev = map.get(action);
+    map.set(action, {
+      until: Math.max(prev?.until || 0, nowMs() + holdMs),
+      pointerId: pointerId ?? prev?.pointerId ?? null
+    });
+  }
+  function fireGesture(player, gesture, { dir = 0, pointerId = null,
+      wasSneaking = false } = {}) {
+    if (!validPlayer(player) || !TOUCH_GESTURES.includes(gesture)) return [];
+    const bound = actionsOf(playerAt(player).touchMap[gesture]);
+    const actions = resolveGestureActions(bound, gesture,
+      gestureContext(player));
+    for (const action of actions) {
+      if (action === 'pause') {
+        if (!stillHeldActions(player).has('pause')) {
+          prevHeldActions[player].add('pause');
+          onPause?.();
+        }
+        continue;
+      }
+      latchGestureAction(player, action,
+        gesture === 'DOUBLE_TAP' ? null : pointerId,
+        gesture === 'DOUBLE_TAP' ? 150 : 180);
+    }
+    // Wisch seitlich: Richtung + Sprint kurz halten, damit der
+    // Weitsprung in Wischrichtung geht (auch ohne Pad-Finger).
+    if (gesture === 'SWIPE_SIDE' && dir !== 0) {
+      dirLatch[player] = { dir, until: nowMs() + 260 };
+    }
+    // Wisch hoch aus dem Ducken: Sneak kurz mit-latchen, damit das
+    // Spiel Backflip (Stand) bzw. Long Jump (Lauf) erkennen kann.
+    if (gesture === 'SWIPE_UP' && wasSneaking && actions.includes('jump')) {
+      latchGestureAction(player, 'sneak', pointerId, 200);
+    }
+    return actions;
+  }
+  function activeGestureActions(player) {
+    const out = new Set();
+    const now = nowMs();
+    for (const [action, latch] of gestureLatch[player]) {
+      if (latch.until > now ||
+          (latch.pointerId !== null && pointers.has(latch.pointerId))) {
+        out.add(action);
+      } else gestureLatch[player].delete(action);
+    }
+    const look = lookLatch[player];
+    if (look && (look.until > now ||
+        (look.pointerId !== null && pointers.has(look.pointerId)))) {
+      out.add(look.action);
+    } else if (look) lookLatch[player] = null;
+    return out;
+  }
+  // Finger losgelassen: Latches dieses Fingers laufen noch kurz nach
+  // (Pressed-Edge + Richtungsangriff beim Loslassen sicher treffen).
+  function releaseGesturePointer(pointerId) {
+    // Wurde die Geste schon von readInputs gelesen, endet sie mit dem
+    // Finger (wie ein Button). Nur ein Flick, der vor dem naechsten
+    // Frame schon losgelassen wurde, laeuft kurz nach, damit seine
+    // Pressed-Edge nicht verloren geht. Blick-Ziel laeuft immer kurz
+    // nach: der Richtungsangriff liest es im Loslass-Frame.
+    for (const map of gestureLatch) {
+      for (const latch of map.values()) {
+        if (latch.pointerId === pointerId) {
+          latch.until = latch.consumed
+            ? Math.min(latch.until, nowMs())
+            : Math.max(latch.until, nowMs() + 110);
+          latch.pointerId = null;
+        }
+      }
+    }
+    for (let i = 0; i < lookLatch.length; i++) {
+      if (lookLatch[i]?.pointerId === pointerId) {
+        lookLatch[i].until = Math.max(lookLatch[i].until, nowMs() + 170);
+        lookLatch[i].pointerId = null;
+      }
+    }
+  }
+  const padSneaking = state => state.padActive && state.padY > 0.5 &&
+    state.padY > Math.abs(state.padX) * 1.15;
+  // Bewegungs-Tracking je Finger: Samples der letzten 260ms, Flick =
+  // classifyTouchGesture ueber das Fenster. Nach einem Wisch wird neu
+  // "scharf" gestellt (Samples leeren), langsames Schieben segmentiert
+  // sich selbst weg. Rueckgabe: gefeuerte Geste oder null.
+  function trackGestureMove(p, clientX, clientY, ts, { invert = false,
+      player, surface, buttonId = null } = {}) {
+    if (!p.gSamples) p.gSamples = [{ x: clientX, y: clientY, t: ts }];
+    p.gSamples.push({ x: clientX, y: clientY, t: ts });
+    while (p.gSamples.length > 2 &&
+        ts - p.gSamples[0].t > 260) {
+      p.gSamples.shift();
+    }
+    const first = p.gSamples[0];
+    let dx = clientX - first.x, dy = clientY - first.y;
+    if (invert) { dx = -dx; dy = -dy; }
+    const dtMs = Math.max(1, ts - first.t);
+    const velocity = Math.hypot(dx, dy) / dtMs;
+    const hit = classifyTouchGesture({ dx, dy, dtMs, velocity });
+    if (!hit) return null;
+    // Pad-Wisch seitlich nur aus dem Lauf heraus (Pad schon seitlich
+    // ausgelenkt): das erste schnelle Rausschieben ist Sprint, kein
+    // Weitsprung. Auf Buttons/Wisch-Zone geht seitlich immer.
+    if (surface === 'pad' && hit.gesture === 'SWIPE_SIDE') {
+      const state = player === 1 && p.kind === 'facePad' ? faceState : touchState;
+      const running = ts - (p.downT || ts) > 200 &&
+        Math.sign(state.padX) === hit.dir && Math.abs(state.padX) > 0.5;
+      if (!running) { p.gSamples = [{ x: clientX, y: clientY, t: ts }]; return null; }
+    }
+    p.gSamples = [{ x: clientX, y: clientY, t: ts }];
+    p.gestureFired = hit.gesture;
+    // Wisch auf dem Angriff-Button zielt den Richtungsangriff statt
+    // eine Gesten-Aktion zu feuern (Loslassen = Schlag in die Richtung).
+    const bound = buttonId
+      ? actionsOf(playerAt(player).touchMap[buttonId]) : [];
+    if (buttonId && bound.includes('push')) {
+      const look = hit.gesture === 'SWIPE_UP' ? 'lookUp'
+        : hit.gesture === 'SWIPE_DOWN' ? 'lookDown'
+        : hit.dir < 0 ? 'lookLeft' : 'lookRight';
+      lookLatch[player] = { action: look, until: nowMs() + 150,
+        pointerId: p.pointerId ?? null };
+      return hit.gesture;
+    }
+    fireGesture(player, hit.gesture, {
+      dir: hit.dir, pointerId: p.pointerId ?? null,
+      wasSneaking: !!p.wasSneaking
+    });
+    return hit.gesture;
+  }
+  // Doppeltipp-Pruefung beim Aufsetzen (Pad/Wisch-Zone/Angriff-Button).
+  function noteTapDown(p, player, clientX, clientY, ts) {
+    p.downT = ts; p.downX = clientX; p.downY = clientY;
+    p.gSamples = [{ x: clientX, y: clientY, t: ts }];
+    p.gestureFired = null; p.doubleFired = false;
+    if (isDoubleTap(lastTap[player], { x: clientX, y: clientY, t: ts })) {
+      lastTap[player] = null;
+      p.doubleFired = true;
+      fireGesture(player, 'DOUBLE_TAP', {});
+      return true;
+    }
+    return false;
+  }
+  function noteTapUp(p, player, clientX, clientY, ts) {
+    if (p.doubleFired || p.gestureFired) return;
+    if (ts - (p.downT || ts) <= TOUCH_GESTURE_TUNING.tapMaxMs &&
+        Math.hypot(clientX - (p.downX ?? clientX),
+          clientY - (p.downY ?? clientY)) <= TOUCH_GESTURE_TUNING.tapMaxPx) {
+      lastTap[player] = { x: p.downX ?? clientX, y: p.downY ?? clientY, t: ts };
+    }
+  }
+
   function actionName(id) {
     return (KEY_ACTIONS.find(a => a.id === id) || {}).name || (id ? id : '—');
+  }
+  // V15 Mindest-Tap-Flaechen (px, vor Face-Skalierung): Haupt-Buttons
+  // gross, Rand-Buttons nie unter 44px Hoehe (Apple-HIG-Minimum), auch
+  // wenn Layout-Slider klein eingestellt sind.
+  const TOUCH_MIN_PX = { PUSH: 76, A: 64, Y: 64, X: 56 };
+  const TOUCH_PILLS = ['B', 'ITEM', 'MAP', 'PAUSE', 'LOOK_L', 'LOOK_R'];
+  function paintTouchButton(el, id, bound, prefix = '') {
+    const first = bound[0];
+    const role = TOUCH_ACTION_LABELS[first] || TOUCH_BUTTON_ROLES[id] || {};
+    const letter = el.querySelector('.btn-letter');
+    if (letter) letter.textContent = first ? (role.icon || first) : '—';
+    const label = el.querySelector('.btn-action');
+    if (label) {
+      label.textContent = first
+        ? (role.label || actionName(first)) +
+          (bound.length > 1 ? ` +${bound.length - 1}` : '')
+        : 'frei';
+    }
+    const hint = el.querySelector('.btn-hint');
+    if (hint) {
+      hint.textContent =
+        first === 'push' ? 'Halten: Schild'
+        : first === 'jump' ? 'Halten: Gleiten'
+        : first === 'action' ? 'Halten: Charge' : '';
+    }
+    el.setAttribute('aria-label',
+      `${prefix}${TOUCH_BUTTON_ROLES[id]?.label || id}: ` +
+      `${bound.map(actionName).join(', ') || 'nicht belegt'}`);
+    el.classList.toggle('btn-unbound', !bound.length);
+  }
+  // Pad-Position (% der Buehne) -> % innerhalb der 46%-Pad-Zone.
+  function zoneLocalX(stagePercentX, layout = settings.layout) {
+    const zoneLeft = layout.pad.x <= 50 ? 0 : 54;
+    return ((stagePercentX - zoneLeft) / 46) * 100;
   }
   function applyLayout() {
     // V13.1: auch zur Laufzeit nie auf korruptem Layout crashen
@@ -1033,78 +1440,113 @@ export function createControls({
     const layout = settings.layout = sanitizeLayout(settings.layout);
     const rect = stage.getBoundingClientRect();
     const base = Math.min(rect.width, rect.height * 1.6) * 0.115 * layout.scale;
-    padBase.style.width = padBase.style.height = `${base * 1.9 * layout.pad.size}px`;
-    padBase.style.left = `${layout.pad.x}%`;
+    const padPx = Math.max(96, base * 1.9 * layout.pad.size);
+    padBase.style.width = padBase.style.height = `${padPx}px`;
+    padBase.style.left = `${zoneLocalX(layout.pad.x, layout)}%`;
     padBase.style.top = `${layout.pad.y}%`;
     padBase.style.opacity = layout.opacity;
+    // V15 Zonen: Joystick-Haelfte = Seite der Pad-Position, Wisch-Zone
+    // auf der anderen Haelfte (gespiegeltes Layout dreht beides mit).
+    const padLeft = layout.pad.x <= 50;
+    for (const [zone, isPad] of [[padZone, true], [gestureZone, false],
+                                 [facePadZone, true], [faceGestureZone, false]]) {
+      const onLeft = isPad ? padLeft : !padLeft;
+      zone.style.left = onLeft ? '0%' : '54%';
+      zone.style.width = '46%';
+    }
     // V12.1: P2 face set mirrors the same layout inside the rotated
     // top half; P1 buttons remap into the bottom half (y 50..100%).
     facePadBase.style.width = facePadBase.style.height =
-      `${base * 1.9 * layout.pad.size * 0.85}px`;
-    facePadBase.style.left = `${layout.pad.x}%`;
+      `${Math.max(84, base * 1.9 * layout.pad.size * 0.85)}px`;
+    facePadBase.style.left = `${zoneLocalX(layout.pad.x, layout)}%`;
     facePadBase.style.top = `${layout.pad.y}%`;
     facePadBase.style.opacity = layout.opacity;
     for (const id of TOUCH_BUTTONS) {
       const pos = layout.buttons[id];
       const el = buttonEls[id];
-      const pill = id === 'ITEM' || id === 'PUSH' || id === 'LOOK_L' || id === 'LOOK_R';
-      const size = base * pos.size * (pill ? 1.25 : 1) * (faceMode ? 0.85 : 1);
+      const pill = TOUCH_PILLS.includes(id);
+      const faceScale = faceMode ? 0.85 : 1;
+      let size = base * pos.size * (pill ? 1.25 : 1) * faceScale;
+      size = Math.max(size, (TOUCH_MIN_PX[id] || 56) * faceScale);
+      const height = pill ? Math.max(44 * faceScale, size * 0.72) : size;
       el.style.width = `${size}px`;
-      el.style.height = `${pill ? size * 0.72 : size}px`;
+      el.style.height = `${height}px`;
       el.style.left = `${pos.x}%`;
       el.style.top = `${faceMode ? 50 + pos.y / 2 : pos.y}%`;
       el.style.opacity = layout.opacity;
-      const bound = actionsOf(playerAt(touchOwner() ?? 0).touchMap[id]);
-      el.querySelector('.btn-action').textContent =
-        actionName(bound[0]).split(' ')[0] + (bound.length > 1 ? ` +${bound.length - 1}` : '');
-      el.setAttribute('aria-label', `${id}: ${actionsOf(playerAt(touchOwner() ?? 0).touchMap[id]).map(actionName).join(', ') || '—'}`);
+      paintTouchButton(el, id,
+        actionsOf(playerAt(touchOwner() ?? 0).touchMap[id]));
       const fel = faceButtonEls[id];
       fel.style.width = `${size}px`;
-      fel.style.height = `${pill ? size * 0.72 : size}px`;
+      fel.style.height = `${height}px`;
       fel.style.left = `${pos.x}%`;
       fel.style.top = `${pos.y}%`;
       fel.style.opacity = layout.opacity;
-      const fbound = actionsOf(playerAt(1).touchMap[id]);
-      fel.querySelector('.btn-action').textContent =
-        actionName(fbound[0]).split(' ')[0] + (fbound.length > 1 ? ` +${fbound.length - 1}` : '');
-      fel.setAttribute('aria-label', `Spieler 2 ${id}: ${fbound.map(actionName).join(', ') || '—'}`);
+      paintTouchButton(fel, id, actionsOf(playerAt(1).touchMap[id]),
+        'Spieler 2 ');
     }
   }
 
-  function setKnob(dx, dy) {
-    const radius = padBase.offsetWidth / 2;
-    const max = radius * 0.62;
+  // Joystick-Wert mit radialer Deadzone (18%): darunter exakt 0,
+  // darueber neu skaliert, voller Ausschlag = 1 (Sprint ab 0.88).
+  function knobValue(dx, dy, baseEl) {
+    const max = (baseEl.offsetWidth / 2) * 0.62;
     const len = Math.hypot(dx, dy);
     const cl = len > max ? max / len : 1;
-    padKnob.style.transform = `translate(calc(-50% + ${dx * cl}px), calc(-50% + ${dy * cl}px))`;
-    touchState.padX = len > 6 ? (dx * cl) / max : 0;
-    touchState.padY = len > 6 ? (dy * cl) / max : 0;
+    let nx = max > 0 ? (dx * cl) / max : 0;
+    let ny = max > 0 ? (dy * cl) / max : 0;
+    const mag = Math.hypot(nx, ny);
+    if (mag < 0.18) { nx = 0; ny = 0; }
+    else {
+      const scaled = Math.min(1, (mag - 0.18) / 0.82) / mag;
+      nx *= scaled; ny *= scaled;
+    }
+    return { x: nx, y: ny, knobX: dx * cl, knobY: dy * cl };
+  }
+  function setKnob(dx, dy) {
+    const v = knobValue(dx, dy, padBase);
+    padKnob.style.transform =
+      `translate(calc(-50% + ${v.knobX}px), calc(-50% + ${v.knobY}px))`;
+    touchState.padX = v.x;
+    touchState.padY = v.y;
+    padBase.classList.toggle('sprint', Math.abs(v.x) > 0.88);
+    padBase.classList.toggle('sneaking', padSneaking(touchState));
   }
   function resetPad() {
     touchState.padActive = false;
     touchState.padX = 0; touchState.padY = 0;
     padBase.classList.remove('active');
-    padBase.style.left = `${settings.layout.pad.x}%`;
+    padBase.classList.remove('sprint');
+    padBase.classList.remove('sneaking');
+    padBase.style.left = `${zoneLocalX(settings.layout.pad.x)}%`;
     padBase.style.top = `${settings.layout.pad.y}%`;
     padKnob.style.transform = 'translate(-50%, -50%)';
   }
 
-  // Floating pad: appears where the thumb lands in the left/right pad zone
-  // and follows the thumb once it pushes past the rim.
+  // Floating pad: appears where the thumb lands in the pad half and
+  // follows the thumb once it pushes past the rim. Flicks on the pad
+  // fire gestures (up/down/double-tap; side only out of a run).
   padZone.addEventListener('pointerdown', e => {
     e.preventDefault();
-    padZone.setPointerCapture(e.pointerId);
+    try { padZone.setPointerCapture(e.pointerId); } catch { /* stub */ }
     const rect = padZone.getBoundingClientRect();
-    pointers.set(e.pointerId, { kind: 'pad', el: padZone, originX: e.clientX, originY: e.clientY });
+    const p = { kind: 'pad', el: padZone, pointerId: e.pointerId,
+      originX: e.clientX, originY: e.clientY, wasSneaking: false };
+    pointers.set(e.pointerId, p);
     touchState.padActive = true;
     padBase.classList.add('active');
     padBase.style.left = `${((e.clientX - rect.left) / rect.width) * 100}%`;
     padBase.style.top = `${((e.clientY - rect.top) / rect.height) * 100}%`;
     setKnob(0, 0);
+    const owner = touchOwner();
+    if (owner !== null) noteTapDown(p, owner, e.clientX, e.clientY, eventMs(e));
+    else { p.downT = eventMs(e); p.gSamples = [{ x: e.clientX, y: e.clientY, t: p.downT }]; }
   });
   padZone.addEventListener('pointermove', e => {
     const p = pointers.get(e.pointerId);
     if (!p || p.kind !== 'pad') return;
+    e.preventDefault();
+    p.wasSneaking = padSneaking(touchState);
     let dx = e.clientX - p.originX;
     let dy = e.clientY - p.originY;
     const radius = padBase.offsetWidth / 2;
@@ -1121,54 +1563,165 @@ export function createControls({
       dy = e.clientY - p.originY;
     }
     setKnob(dx, dy);
+    const owner = touchOwner();
+    if (owner !== null) {
+      trackGestureMove(p, e.clientX, e.clientY, eventMs(e),
+        { player: owner, surface: 'pad' });
+    }
   });
-  const endPad = e => {
-    if (pointers.get(e.pointerId)?.kind === 'pad') {
+  const endPad = (e, isUp = false) => {
+    const p = pointers.get(e.pointerId);
+    if (p?.kind === 'pad') {
       pointers.delete(e.pointerId);
+      releaseGesturePointer(e.pointerId);
+      const owner = touchOwner();
+      if (owner !== null && isUp) {
+        noteTapUp(p, owner, e.clientX, e.clientY, eventMs(e));
+      }
       resetPad();
     }
   };
-  padZone.addEventListener('pointerup', endPad);
+  padZone.addEventListener('pointerup', e => endPad(e, true));
   padZone.addEventListener('pointercancel', endPad);
   padZone.addEventListener('lostpointercapture', endPad);
 
-  // Buttons: each pointer tracked separately -> true multi-touch.
-  for (const id of TOUCH_BUTTONS) {
-    const el = buttonEls[id];
-    el.addEventListener('pointerdown', e => {
+  // Wisch-Zone (Button-Haelfte, unter den Buttons): Gesten + Doppeltipp
+  // neben den Buttons, eigener Finger parallel zu Pad/Buttons.
+  function wireGestureZone(zone, kind, playerOf, invert) {
+    zone.addEventListener('pointerdown', e => {
+      if (kind === 'faceGesture' && !faceMode) return;
       e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { kind: 'button', id, el });
-      // Pause stacked on several buttons/inputs fires once per press:
-      // if pause is already held via any input, this tap adds no edge.
-      // Seeding prevHeldActions keeps readInputs from firing it again.
-      const owner = touchOwner() ?? 0;
-      const pauseAlreadyHeld = stillHeldActions(owner).has('pause');
-      touchState.held.add(id);
-      el.classList.add('pressed');
-      if (touchOwner() !== null &&
-          !pauseAlreadyHeld && actionsOf(playerAt(owner).touchMap[id]).includes('pause')) {
-        prevHeldActions[owner].add('pause');
-        onPause?.();
+      try { zone.setPointerCapture(e.pointerId); } catch { /* stub */ }
+      const p = { kind, el: zone, pointerId: e.pointerId,
+        originX: e.clientX, originY: e.clientY,
+        wasSneaking: kind === 'faceGesture'
+          ? padSneaking(faceState) : padSneaking(touchState) };
+      pointers.set(e.pointerId, p);
+      const player = playerOf();
+      if (player !== null) noteTapDown(p, player, e.clientX, e.clientY, eventMs(e));
+    });
+    zone.addEventListener('pointermove', e => {
+      const p = pointers.get(e.pointerId);
+      if (!p || p.kind !== kind) return;
+      e.preventDefault();
+      const player = playerOf();
+      if (player !== null) {
+        trackGestureMove(p, e.clientX, e.clientY, eventMs(e),
+          { player, surface: 'zone', invert });
       }
     });
-    const release = e => {
-      if (pointers.get(e.pointerId)?.id === id) pointers.delete(e.pointerId);
-      if (![...pointers.values()].some(p => p.kind === 'button' && p.id === id)) {
-        touchState.held.delete(id);
-        el.classList.remove('pressed');
+    const end = (e, isUp = false) => {
+      const p = pointers.get(e.pointerId);
+      if (!p || p.kind !== kind) return;
+      pointers.delete(e.pointerId);
+      releaseGesturePointer(e.pointerId);
+      const player = playerOf();
+      if (player !== null && isUp) {
+        noteTapUp(p, player, e.clientX, e.clientY, eventMs(e));
       }
     };
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('lostpointercapture', release);
-    el.addEventListener('contextmenu', e => e.preventDefault());
+    zone.addEventListener('pointerup', e => end(e, true));
+    zone.addEventListener('pointercancel', end);
+    zone.addEventListener('lostpointercapture', end);
+    zone.addEventListener('contextmenu', e => e.preventDefault());
   }
+  wireGestureZone(gestureZone, 'gesture', () => touchOwner(), false);
+  wireGestureZone(faceGestureZone, 'faceGesture', () => 1, true);
+  // iOS Safari/Android Chrome: kein Scroll/Zoom/Pinch in der Touch-
+  // Ebene (touch-action:none in CSS + diese Sperren als Netz darunter).
+  if (typeof layer.addEventListener === 'function') {
+    layer.addEventListener('touchmove', e => e.preventDefault(),
+      { passive: false });
+    layer.addEventListener('gesturestart', e => e.preventDefault());
+    layer.addEventListener('dblclick', e => e.preventDefault());
+    layer.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  // Buttons: each pointer tracked separately -> true multi-touch
+  // (Pad-Finger + Sprung + Angriff gleichzeitig). Wisch auf den
+  // Haupt-Buttons feuert Gesten; Wisch auf Angriff zielt den
+  // Richtungsangriff; Doppeltipp auf Angriff = Spezial zusaetzlich
+  // (nicht auf Sprung – Dreifachsprung-Tippen bleibt sauber).
+  const GESTURE_BUTTONS = ['PUSH', 'A', 'Y', 'X', 'B'];
+  function wireTouchButtons(els, kind, heldSet, playerOf, invert) {
+    for (const id of TOUCH_BUTTONS) {
+      const el = els[id];
+      el.addEventListener('pointerdown', e => {
+        if (kind === 'faceButton' && !faceMode) return;
+        e.preventDefault();
+        try { el.setPointerCapture(e.pointerId); } catch { /* stub */ }
+        const player = playerOf() ?? 0;
+        const p = { kind, id, el, pointerId: e.pointerId,
+          originX: e.clientX, originY: e.clientY,
+          wasSneaking: kind === 'faceButton'
+            ? padSneaking(faceState) : padSneaking(touchState) };
+        pointers.set(e.pointerId, p);
+        // Pause stacked on several buttons/inputs fires once per press:
+        // if pause is already held via any input, this tap adds no edge.
+        // Seeding prevHeldActions keeps readInputs from firing it again.
+        const pauseAlreadyHeld = stillHeldActions(player).has('pause');
+        heldSet.add(id);
+        el.classList.add('pressed');
+        if (typeof setTimeout === 'function') {
+          p.holdTimer = setTimeout(() => el.classList.add('holding'), 220);
+          p.holdTimer?.unref?.();
+        }
+        if (playerOf() !== null && !pauseAlreadyHeld &&
+            actionsOf(playerAt(player).touchMap[id]).includes('pause')) {
+          prevHeldActions[player].add('pause');
+          onPause?.();
+        }
+        if (id === 'PUSH' && playerOf() !== null) {
+          noteTapDown(p, player, e.clientX, e.clientY, eventMs(e));
+        } else {
+          p.downT = eventMs(e);
+          p.gSamples = [{ x: e.clientX, y: e.clientY, t: p.downT }];
+        }
+      });
+      el.addEventListener('pointermove', e => {
+        const p = pointers.get(e.pointerId);
+        if (!p || p.kind !== kind || p.id !== id) return;
+        e.preventDefault();
+        if (!GESTURE_BUTTONS.includes(id)) return;
+        const player = playerOf();
+        if (player === null) return;
+        p.wasSneaking = kind === 'faceButton'
+          ? padSneaking(faceState) : padSneaking(touchState);
+        trackGestureMove(p, e.clientX, e.clientY, eventMs(e),
+          { player, surface: 'button', buttonId: id, invert });
+      });
+      const release = (e, isUp = false) => {
+        const p = pointers.get(e.pointerId);
+        if (p?.kind === kind && p.id === id) {
+          pointers.delete(e.pointerId);
+          releaseGesturePointer(e.pointerId);
+          if (p.holdTimer) clearTimeout(p.holdTimer);
+          const player = playerOf();
+          if (id === 'PUSH' && player !== null && isUp) {
+            noteTapUp(p, player, e.clientX, e.clientY, eventMs(e));
+          }
+        }
+        if (![...pointers.values()].some(q => q.kind === kind && q.id === id)) {
+          heldSet.delete(id);
+          el.classList.remove('pressed');
+          el.classList.remove('holding');
+        }
+      };
+      el.addEventListener('pointerup', e => release(e, true));
+      el.addEventListener('pointercancel', release);
+      el.addEventListener('lostpointercapture', release);
+      el.addEventListener('contextmenu', e => e.preventDefault());
+    }
+  }
+  wireTouchButtons(buttonEls, 'button', touchState.held,
+    () => touchOwner(), false);
+  wireTouchButtons(faceButtonEls, 'faceButton', faceState.held,
+    () => 1, true);
   p2Cluster.querySelectorAll('button').forEach(el => {
     const action = el.dataset.p2;
     el.addEventListener('pointerdown', e => {
       e.preventDefault();
-      el.setPointerCapture(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch { /* stub */ }
       pointers.set(e.pointerId, { kind: 'p2', id: action, el });
       touchState.p2Held.add(action);
       el.classList.add('pressed');
@@ -1191,39 +1744,46 @@ export function createControls({
   // V12.1 face-to-face P2 handlers: own pointers (kind facePad/
   // faceButton), never mixed with P1 fingers. Deltas are inverted
   // because P2 sits opposite; base position uses rotated local %.
+  // V15: gleiche Gesten wie P1, in P2-Blickrichtung (invertiert).
   function setFaceKnob(dx, dy) {
-    const radius = facePadBase.offsetWidth / 2;
-    const max = radius * 0.62;
-    const len = Math.hypot(dx, dy);
-    const cl = len > max ? max / len : 1;
+    const v = knobValue(dx, dy, facePadBase);
     facePadKnob.style.transform =
-      `translate(calc(-50% + ${dx * cl}px), calc(-50% + ${dy * cl}px))`;
-    faceState.padX = len > 6 ? (dx * cl) / max : 0;
-    faceState.padY = len > 6 ? (dy * cl) / max : 0;
+      `translate(calc(-50% + ${v.knobX}px), calc(-50% + ${v.knobY}px))`;
+    faceState.padX = v.x;
+    faceState.padY = v.y;
+    facePadBase.classList.toggle('sprint', Math.abs(v.x) > 0.88);
+    facePadBase.classList.toggle('sneaking', padSneaking(faceState));
   }
   function resetFacePad() {
     faceState.padActive = false;
     faceState.padX = 0; faceState.padY = 0;
     facePadBase.classList.remove('active');
-    facePadBase.style.left = `${settings.layout.pad.x}%`;
+    facePadBase.classList.remove('sprint');
+    facePadBase.classList.remove('sneaking');
+    facePadBase.style.left = `${zoneLocalX(settings.layout.pad.x)}%`;
     facePadBase.style.top = `${settings.layout.pad.y}%`;
     facePadKnob.style.transform = 'translate(-50%, -50%)';
   }
   facePadZone.addEventListener('pointerdown', e => {
     if (!faceMode) return;
     e.preventDefault();
-    facePadZone.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { kind: 'facePad', el: facePadZone, originX: e.clientX, originY: e.clientY });
+    try { facePadZone.setPointerCapture(e.pointerId); } catch { /* stub */ }
+    const p = { kind: 'facePad', el: facePadZone, pointerId: e.pointerId,
+      originX: e.clientX, originY: e.clientY, wasSneaking: false };
+    pointers.set(e.pointerId, p);
     faceState.padActive = true;
     facePadBase.classList.add('active');
     const pct = faceLocalPercent(e.clientX, e.clientY, stage.getBoundingClientRect());
-    facePadBase.style.left = `${pct.x}%`;
+    facePadBase.style.left = `${zoneLocalX(pct.x)}%`;
     facePadBase.style.top = `${pct.y}%`;
     setFaceKnob(0, 0);
+    noteTapDown(p, 1, e.clientX, e.clientY, eventMs(e));
   });
   facePadZone.addEventListener('pointermove', e => {
     const p = pointers.get(e.pointerId);
     if (!p || p.kind !== 'facePad') return;
+    e.preventDefault();
+    p.wasSneaking = padSneaking(faceState);
     let d = rotatedDelta(e.clientX - p.originX, e.clientY - p.originY);
     const radius = facePadBase.offsetWidth / 2;
     const len = Math.hypot(d.x, d.y);
@@ -1232,50 +1792,28 @@ export function createControls({
       p.originX -= (d.x / len) * shift;
       p.originY -= (d.y / len) * shift;
       const pct = faceLocalPercent(p.originX, p.originY, stage.getBoundingClientRect());
-      facePadBase.style.left = `${pct.x}%`;
+      facePadBase.style.left = `${zoneLocalX(pct.x)}%`;
       facePadBase.style.top = `${pct.y}%`;
       d = rotatedDelta(e.clientX - p.originX, e.clientY - p.originY);
     }
     setFaceKnob(d.x, d.y);
+    trackGestureMove(p, e.clientX, e.clientY, eventMs(e),
+      { player: 1, surface: 'pad', invert: true });
   });
-  const endFacePad = e => {
-    if (pointers.get(e.pointerId)?.kind === 'facePad') {
+  const endFacePad = (e, isUp = false) => {
+    const p = pointers.get(e.pointerId);
+    if (p?.kind === 'facePad') {
       pointers.delete(e.pointerId);
+      releaseGesturePointer(e.pointerId);
+      if (isUp) {
+        noteTapUp(p, 1, e.clientX, e.clientY, eventMs(e));
+      }
       resetFacePad();
     }
   };
-  facePadZone.addEventListener('pointerup', endFacePad);
+  facePadZone.addEventListener('pointerup', e => endFacePad(e, true));
   facePadZone.addEventListener('pointercancel', endFacePad);
   facePadZone.addEventListener('lostpointercapture', endFacePad);
-  for (const id of TOUCH_BUTTONS) {
-    const el = faceButtonEls[id];
-    el.addEventListener('pointerdown', e => {
-      if (!faceMode) return;
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { kind: 'faceButton', id, el });
-      const pauseAlreadyHeld = stillHeldActions(1).has('pause');
-      faceState.held.add(id);
-      el.classList.add('pressed');
-      if (!pauseAlreadyHeld &&
-          actionsOf(playerAt(1).touchMap[id]).includes('pause')) {
-        prevHeldActions[1].add('pause');
-        onPause?.();
-      }
-    });
-    const release = e => {
-      if (pointers.get(e.pointerId)?.kind === 'faceButton' &&
-          pointers.get(e.pointerId)?.id === id) pointers.delete(e.pointerId);
-      if (![...pointers.values()].some(p => p.kind === 'faceButton' && p.id === id)) {
-        faceState.held.delete(id);
-        el.classList.remove('pressed');
-      }
-    };
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('lostpointercapture', release);
-    el.addEventListener('contextmenu', e => e.preventDefault());
-  }
 
   // --- Input device manager (V8.2): seamless touch <-> gamepad swap ------
   // Rules (also the contract for main.js):
@@ -1683,8 +2221,9 @@ export function createControls({
       if (pad.buttons[13]?.pressed) held.add('sneak'); // V12: left-stick-down no duck/pound
     }
     if (touchOwner() === playerIndex && touchState.padActive) {
-      if (touchState.padX < -0.32) held.add('left');
-      if (touchState.padX > 0.32) held.add('right');
+      if (touchState.padX < -0.22) held.add('left');
+      if (touchState.padX > 0.22) held.add('right');
+      if (padSneaking(touchState)) held.add('sneak');
       
     }
     const actions = {};
@@ -1807,6 +2346,10 @@ export function createControls({
         for (const a of actionsOf(map[key])) out.add(a);
       }
     }
+    // V15: Pad runter halten = Ducken (Touch darf das, Controller
+    // nicht), aktive Gesten-/Blick-Latches zaehlen als gehalten.
+    if (padSneaking(touchState)) out.add('sneak');
+    activeGestureActions(owner).forEach(a => out.add(a));
     return out;
   }
   const touchActionsP1 = touchActions; // legacy name
@@ -1830,6 +2373,8 @@ export function createControls({
         for (const a of actionsOf(map[key])) out.add(a);
       }
     }
+    if (padSneaking(faceState)) out.add('sneak');
+    activeGestureActions(1).forEach(a => out.add(a));
     return out;
   }
   function padActions(slot) {
@@ -1961,21 +2506,33 @@ export function createControls({
       faceActions().forEach(a => released[1].add(a));
     }
     for (const [pointerId, p] of [...pointers]) {
-      const isP2 = p.kind === 'p2' || p.kind === 'facePad' || p.kind === 'faceButton';
+      const isP2 = p.kind === 'p2' || p.kind === 'facePad' ||
+        p.kind === 'faceButton' || p.kind === 'faceGesture';
       if (isP2 ? !p2 : !p1) continue;
       pointers.delete(pointerId);
       try { p.el?.releasePointerCapture?.(pointerId); } catch { /* already gone */ }
     }
     if (p1) {
       touchState.held.clear();
-      for (const id of TOUCH_BUTTONS) buttonEls[id].classList.remove('pressed');
+      for (const id of TOUCH_BUTTONS) {
+        buttonEls[id].classList.remove('pressed');
+        buttonEls[id].classList.remove('holding');
+      }
+      // V15: Gesten-Latches des Touch-Besitzers mit loeschen.
+      gestureLatch[owner]?.clear();
+      lookLatch[owner] = null; dirLatch[owner] = null; lastTap[owner] = null;
       resetPad();
     }
     if (p2) {
       touchState.p2Held.clear();
       p2Cluster.querySelectorAll('button').forEach(el => el.classList.remove('pressed'));
       faceState.held.clear();
-      for (const id of TOUCH_BUTTONS) faceButtonEls[id].classList.remove('pressed');
+      for (const id of TOUCH_BUTTONS) {
+        faceButtonEls[id].classList.remove('pressed');
+        faceButtonEls[id].classList.remove('holding');
+      }
+      gestureLatch[1].clear();
+      lookLatch[1] = null; dirLatch[1] = null; lastTap[1] = null;
       resetFacePad();
     }
     reconcilePrev(owner, released[0]);
@@ -2363,6 +2920,56 @@ export function createControls({
     });
   }
 
+  // Ein Touch-Set (Pad + Buttons + Gesten) in ein Input-Objekt mergen.
+  // Pad: links/rechts ab 0.22 (nach Deadzone-Skalierung), Sprint >0.88,
+  // hoch = up (Klettern/Richtungsangriff), runter dominant = down +
+  // sneak (Ducken; diagonal runter im Lauf duckt nicht versehentlich).
+  function applyTouchState(input, state, map, player) {
+    if (state.padActive) {
+      if (state.padX < -0.22) input.left = true;
+      if (state.padX > 0.22) input.right = true;
+      if (state.padY < -0.45) {
+        input.up = true;
+        for (const action of actionsOf(map.PAD_UP)) {
+          if (action !== 'pause') input[action] = true;
+        }
+      }
+      if (state.padY > 0.45) {
+        input.down = true;
+        for (const action of actionsOf(map.PAD_DOWN)) {
+          if (action !== 'pause') input[action] = true;
+        }
+      }
+      if (padSneaking(state)) { input.sneak = true; input.down = true; }
+      if (Math.abs(state.padX) > 0.88) input.run = true;
+    }
+    for (const id of state.held) {
+      for (const action of actionsOf(map[id])) {
+        if (action !== 'pause') input[action] = true;
+      }
+    }
+    for (const key of Object.keys(map)) {
+      const parts = comboParts(key);
+      if (parts && parts.every(id => state.held.has(id))) {
+        for (const action of actionsOf(map[key])) {
+          if (action !== 'pause') input[action] = true;
+        }
+      }
+    }
+    // V15 Gesten-/Blick-Latches + Wisch-Seite-Richtung.
+    for (const action of activeGestureActions(player)) {
+      if (action !== 'pause') input[action] = true;
+      if (action === 'sneak') input.down = true;
+      const latch = gestureLatch[player].get(action);
+      if (latch) latch.consumed = true;
+    }
+    const dir = dirLatch[player];
+    if (dir && dir.until > nowMs()) {
+      if (dir.dir < 0) input.left = true; else input.right = true;
+      input.run = true;
+    } else if (dir) dirLatch[player] = null;
+  }
+
   // Merge every assigned device into up to 4 input objects
   // (inputs[0..3] = P1..P4; pass blankPlayerInput() or blankInput() —
   // lookLeft/lookRight/lookUp/lookDown/longJump/longJumpPressed are
@@ -2385,41 +2992,11 @@ export function createControls({
         if (typeof inputs[i][field] !== 'boolean') inputs[i][field] = !!inputs[i][field];
       }
     }
-    // Touch (floating pad + buttons) -> touch owner.
+    // Touch (Joystick + Buttons + Gesten) -> touch owner.
     const tOwner = touchOwner();
     if (tOwner !== null && tOwner < count) {
-      const input = inputs[tOwner];
-      const map = playerAt(tOwner).touchMap;
-      if (touchState.padActive) {
-        if (touchState.padX < -0.32) input.left = true;
-        if (touchState.padX > 0.32) input.right = true;
-        if (touchState.padY < -0.55) {
-          input.up = true;
-          for (const action of actionsOf(map.PAD_UP)) {
-            if (action !== 'pause') input[action] = true;
-          }
-        }
-        if (touchState.padY > 0.55) {
-          input.down = true;
-          for (const action of actionsOf(map.PAD_DOWN)) {
-            if (action !== 'pause') input[action] = true;
-          }
-        }
-        if (Math.abs(touchState.padX) > 0.9) input.run = true;
-      }
-      for (const id of touchState.held) {
-        for (const action of actionsOf(map[id])) {
-          if (action !== 'pause') input[action] = true;
-        }
-      }
-      for (const key of Object.keys(map)) {
-        const parts = comboParts(key);
-        if (parts && parts.every(id => touchState.held.has(id))) {
-          for (const action of actionsOf(map[key])) {
-            if (action !== 'pause') input[action] = true;
-          }
-        }
-      }
+      applyTouchState(inputs[tOwner], touchState,
+        playerAt(tOwner).touchMap, tOwner);
     }
     // Legacy P2 mini cluster (only while touch belongs to P1).
     if (tOwner === 0 && count > 1) {
@@ -2428,40 +3005,10 @@ export function createControls({
         if (action === 'sneak') { inputs[1].down = true; inputs[1].pound = true; }
       }
     }
-    // V12.1 face-to-face: P2 top-half touch -> inputs[1], own mapping.
+    // V12.1 face-to-face: P2 top-half touch -> inputs[1], own mapping
+    // (inkl. eigener Gesten in P2-Blickrichtung).
     if (faceMode && count > 1) {
-      const input = inputs[1];
-      const map = playerAt(1).touchMap;
-      if (faceState.padActive) {
-        if (faceState.padX < -0.32) input.left = true;
-        if (faceState.padX > 0.32) input.right = true;
-        if (faceState.padY < -0.55) {
-          input.up = true;
-          for (const action of actionsOf(map.PAD_UP)) {
-            if (action !== 'pause') input[action] = true;
-          }
-        }
-        if (faceState.padY > 0.55) {
-          input.down = true;
-          for (const action of actionsOf(map.PAD_DOWN)) {
-            if (action !== 'pause') input[action] = true;
-          }
-        }
-        if (Math.abs(faceState.padX) > 0.9) input.run = true;
-      }
-      for (const id of faceState.held) {
-        for (const action of actionsOf(map[id])) {
-          if (action !== 'pause') input[action] = true;
-        }
-      }
-      for (const key of Object.keys(map)) {
-        const parts = comboParts(key);
-        if (parts && parts.every(id => faceState.held.has(id))) {
-          for (const action of actionsOf(map[key])) {
-            if (action !== 'pause') input[action] = true;
-          }
-        }
-      }
+      applyTouchState(inputs[1], faceState, playerAt(1).touchMap, 1);
     }
     // Keyboard halves, exclusive per physical code (P1 claims first).
     // An active combo (all parts held, none suppressed/claimed) fires
@@ -2647,6 +3194,16 @@ export function createControls({
           <label>Alle Buttons <input type="range" id="edScale" min="0.7" max="1.4" step="0.05"></label>
         </div>
         <div class="editor-row ed-touch-only" id="edPresets"></div>
+        <div class="editor-row ed-touch-only gesture-chips" id="edGestures"
+             role="group" aria-label="Touch-Gesten belegen (nur per Touch)"></div>
+        <p class="editor-hint ed-touch-only">Gesten: <strong>Wisch ↑</strong> Sprung
+        (aus Ducken: Backflip/Weitsprung) · <strong>Wisch ↓</strong> Ducken am Boden,
+        Ground Pound in der Luft · <strong>Wisch ↔</strong> Weitsprung ·
+        <strong>Doppeltipp</strong> (Pad/Wisch-Zone/Angriff) Spezial ·
+        <strong>Halten</strong> Angriff = Schild/Charge, Sprung = Gleiten/Schwimmen,
+        Spezial = Charge · <strong>Wisch auf Angriff</strong> = Richtungsangriff zielen,
+        Loslassen schlägt. Zum Umbelegen: Aktion in der Touch-Spalte antippen,
+        dann Gesten-Chip oder Button oben antippen.</p>
         <h3>Belegung (Mapping)</h3>
         <p class="editor-hint">Aktion antippen, dann Touch-Button, Controller-Button/Stick
         oder Taste drücken. <strong>Standard-Belegung</strong> (frisch/zurückgesetzt,
@@ -2789,7 +3346,10 @@ export function createControls({
       });
     };
     makeItem('pad', 'PAD', 'editor-pad');
-    for (const id of TOUCH_BUTTONS) makeItem(id, id === 'PAUSE' ? '❚❚' : id === 'LOOK_L' ? '◀◀' : id === 'LOOK_R' ? '▶▶' : id, 'editor-btn');
+    for (const id of TOUCH_BUTTONS) {
+      const role = TOUCH_BUTTON_ROLES[id];
+      makeItem(id, role ? `${role.icon} ${role.label}` : id, 'editor-btn');
+    }
 
     function placeItems() {
       const rect = canvasEl.getBoundingClientRect();
@@ -2799,13 +3359,13 @@ export function createControls({
         el.style.left = pos.x + '%';
         el.style.top = pos.y + '%';
         el.style.width = sizePx + 'px';
-        el.style.height = (id === 'ITEM' || id === 'PUSH' || id === 'LOOK_L' || id === 'LOOK_R' ? sizePx * 0.72 : sizePx) + 'px';
+        el.style.height = (TOUCH_PILLS.includes(id) ? sizePx * 0.72 : sizePx) + 'px';
         el.style.opacity = settings.layout.opacity;
         el.classList.toggle('selected', selected === id);
       };
       place('pad', settings.layout.pad, base * 1.9 * settings.layout.pad.size);
       for (const id of TOUCH_BUTTONS) {
-        place(id, settings.layout.buttons[id], base * settings.layout.buttons[id].size * (id === 'ITEM' || id === 'PUSH' || id === 'LOOK_L' || id === 'LOOK_R' ? 1.25 : 1));
+        place(id, settings.layout.buttons[id], base * settings.layout.buttons[id].size * (TOUCH_PILLS.includes(id) ? 1.25 : 1));
       }
     }
     const sizeSlider = panel.querySelector('#edSize');
@@ -2843,6 +3403,40 @@ export function createControls({
         status.textContent = `Preset „${preset.name}“ übernommen und gespeichert.`;
       });
       presetsEl.appendChild(b);
+    }
+
+    // V15 Gesten-Chips: Touch-Mapping per Chip zuweisen (nur per
+    // Touch – dataset.mappingKind='touch' sperrt Controller/Tastatur
+    // in der Editor-Navigation von main.js, wie die Touch-Spalte).
+    const gesturesEl = panel.querySelector('#edGestures');
+    if (gesturesEl) {
+      const caption = document.createElement('span');
+      caption.textContent = 'Gesten belegen:';
+      gesturesEl.appendChild(caption);
+      for (const gesture of TOUCH_GESTURES) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'gesture-chip menu-bar mapping-locked touch-only';
+        chip.dataset.gesture = gesture;
+        chip.dataset.mappingKind = 'touch';
+        chip.dataset.mappingControl = 'gesture';
+        chip.dataset.lockedFor = 'pad keyboard';
+        chip.textContent = TOUCH_GESTURE_LABELS[gesture];
+        chip.setAttribute('aria-label',
+          `Geste ${TOUCH_GESTURE_LABELS[gesture]} belegen (nur per Touch)`);
+        chip.addEventListener('click', () => {
+          if (capture?.kind === 'touch') {
+            finishCapture({ input: gesture });
+          } else {
+            status.textContent =
+              'Erst unten eine Aktion in der Touch-Spalte antippen, ' +
+              `dann den Chip „${TOUCH_GESTURE_LABELS[gesture]}“ – ` +
+              'so liegt die Aktion auf dieser Geste (Mehrfach-Häkchen ' +
+              'erlaubt Button + Geste zugleich).';
+          }
+        });
+        gesturesEl.appendChild(chip);
+      }
     }
 
     // V11 player tabs P1-P4: the table below always edits editorPlayer's
@@ -3224,6 +3818,7 @@ export function createControls({
     };
     const KIND_LABEL = { touch: 'Touch', pad: 'Controller', key: 'Tastatur' };
     function inputLabel(kind, input) {
+      if (TOUCH_GESTURE_LABELS[input]) return TOUCH_GESTURE_LABELS[input];
       if (input === 'PAD_DOWN') return 'Pad ↓';
       if (input === 'PAD_UP') return 'Pad ↑';
       if (input === 'stickDown') return 'Stick ↓';
@@ -3382,7 +3977,7 @@ export function createControls({
           `gleichzeitig gedrückt (z. B. ${comboExample}) und lasse dann alle los …`
         : null;
       status.textContent = `Spieler ${playerIndex + 1}: ` + (comboHint || (kind === 'touch'
-        ? `Tippe jetzt oben den Touch-Button für „${name}“ an (PAD = Pad nach unten) …`
+        ? `Tippe jetzt oben den Touch-Button oder einen Gesten-Chip (Wisch/Doppeltipp) für „${name}“ an (PAD = Pad nach unten) …`
         : kind === 'pad'
           ? (connectedGamepads().length
             ? `Drücke jetzt den Controller-Button für „${name}“, drücke den linken Stick hoch/runter oder den rechten Stick in eine Richtung …`
@@ -3778,7 +4373,16 @@ export function createControls({
     startMappingCapture: (action, kind, via = 'touch', playerIndex = editorPlayer) =>
       editorBridge ? editorBridge.startCapture(action, kind, via, playerIndex) : false,
     cancelCapture: reason =>
-      editorBridge ? editorBridge.cancelCapture(reason) : false
+      editorBridge ? editorBridge.cancelCapture(reason) : false,
+    // V15 Touch-Gesten (Test-Hooks + main.js): aktive Latch-Aktionen
+    // je Spieler lesen bzw. eine Geste programmatisch feuern.
+    getTouchGestureState: playerIndex => validPlayer(playerIndex)
+      ? { actions: [...activeGestureActions(playerIndex)],
+          look: lookLatch[playerIndex]?.action || null,
+          dir: dirLatch[playerIndex]?.dir || 0 }
+      : null,
+    fireTouchGesture: (playerIndex, gesture, dir = 0) =>
+      fireGesture(playerIndex, gesture, { dir })
   };
   lastControls = api;
   return api;

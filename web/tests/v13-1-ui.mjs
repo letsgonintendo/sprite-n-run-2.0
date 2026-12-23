@@ -82,7 +82,7 @@ console.log('2 Korruptes Touch-Layout crasht Boot nicht');
     pad: null, scale: 1000, opacity: -5
   });
   check('buttons.A=null -> Standardposition',
-    layout.buttons.A.x === 92 && layout.buttons.A.y === 68);
+    layout.buttons.A.x === 77 && layout.buttons.A.y === 85);
   check('x/y/size geklemmt', layout.buttons.B.x === 97 &&
     layout.buttons.B.y === 5 && layout.buttons.B.size === 1.8);
   check('scale/opacity geklemmt', layout.scale === 1.4 && layout.opacity === 0.25);
@@ -97,7 +97,7 @@ console.log('2 Korruptes Touch-Layout crasht Boot nicht');
   }));
   const loaded = loadSettings();
   check('loadSettings mit korruptem Layout ok + geklemmt',
-    loaded.layout.buttons.A.x === 92 && loaded.layout.scale === 1.4 &&
+    loaded.layout.buttons.A.x === 77 && loaded.layout.scale === 1.4 &&
     loaded.layout.opacity === 0.25);
   console.log('7 Map-Preview-Migration mit Gate');
   check('gelöschte Map-Preview-Belegung bleibt gelöscht (Pad+Touch)',
@@ -250,7 +250,7 @@ console.log('1/3/5/6/10/11/12/13 Source-Guards (main/styles/sw/controls)');
   check('Toast z-index über Ladebanner', toastZ > loadingZ, `${toastZ} > ${loadingZ}`);
   const sw = read('sw.js');
   check('SW Cache v14 + nur response.ok cachen',
-    sw.includes("'sprite-n-run-v14'") && sw.includes('if (response.ok)'));
+    sw.includes("'sprite-n-run-v15'") && sw.includes('if (response.ok)'));
   const controls = read('src/controls.js');
   check('Deadzone/Kalibrierung/Reset nicht versteckt (Pad/Key)',
     controls.includes("show('.ed-stick-controls,#edResetRow',true)") &&

@@ -123,7 +123,7 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-ok(index.includes('V14') && sw.includes('sprite-n-run-v14') && sw.includes('src/platform.js'), 'V14 + Cache + platform.js im SW');
+ok(index.includes('V15') && sw.includes('sprite-n-run-v15') && sw.includes('src/platform.js'), 'V15 + Cache + platform.js im SW');
 ok(index.includes('titleHero3') && index.includes('installButton') && index.includes('platformHint'), 'Titel-Trio + Install + Plattform-Tipp');
 ok(main.includes('titleMusicStarted') && main.includes("setMusic('menu')"), 'Titel-Musik ab erstem Tap');
 ok(main.includes('beforeinstallprompt') && main.includes('adaptiveScaler') && main.includes('renderSize'), 'Install-Prompt + adaptiv');
@@ -190,4 +190,12 @@ ok(main.includes('confirmResultKey') && main.includes('confirmResultPad'),
 ok(css.includes('result-hero') && css.includes('mods-panel'), 'Ergebnis/Mods CSS');
 ok(sw.includes('src/matchflow.js'), 'matchflow.js im SW-Cache');
 
+// V14.1 Regressionen: Kulisse-Fensterbreite nie negativ (arc-Radius),
+// Hit-Confirm verkuerzt Punch-Erholung.
+{
+  const renderSrc = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+  const gameSrc = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  ok(renderSrc.includes('Math.max(6, Math.min(22, (w - 24) / cols - 7))'), 'V14.1 Fensterbreite geclamped');
+  ok(gameSrc.includes('attacker.punchCooldown = 0.20'), 'V14.1 Hit-Confirm Punch-Refund');
+}
 console.log(`\nV14: ${n} ok`);

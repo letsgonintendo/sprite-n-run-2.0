@@ -1,4 +1,9 @@
-// Renderer V12 (Teil C): camera lives in the renderer now (see
+// Renderer V15 style: detailreiche farbintensive Pixel-Art (eigene
+// Art, zwei Referenzen interpretiert): helle Maps ueppig-natuerlich
+// mit Baeumen/Baumhaeusern/See+Steg/Bergen, duestere Maps Neon-
+// Daemmerung mit dunklen Wolkenbaendern + Skyline-Tiefe; crisp
+// Cluster-Bake statt Smooth-Painted. Siehe STYLE_V15 / paintSky /
+// pxTreehouse / pxLake / pxFarSilhouette. Camera: V12 (Teil C), see
 // computeCamera below): player locked to the viewport centre (hard lag
 // clamp, so falling can never leave the focus), manual lookLeft/
 // lookRight lookahead, user zoom 1.0-1.6 (default 1.25, HUD unzoomed),
@@ -521,9 +526,18 @@ const _rgbCache = new Map();
 function rgb(hex) {
   let v = _rgbCache.get(hex);
   if (!v) {
-    const s = String(hex || '#888888').replace('#', '');
-    const n = parseInt(s.length === 3 ? s.split('').map(c => c + c).join('') : s, 16);
-    v = Number.isNaN(n) ? [136, 136, 136] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const str = String(hex || '#888888');
+    // V15: also parse rgb()/rgba() strings so mix()/shade() results can
+    // be fed back into rgba()/shade() (before, they silently became
+    // grey, e.g. rgba(mix(...)) window/roof tints in the Kulisse).
+    const m = str.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (m) {
+      v = [+m[1], +m[2], +m[3]];
+    } else {
+      const s = str.replace('#', '');
+      const n = parseInt(s.length === 3 ? s.split('').map(c => c + c).join('') : s, 16);
+      v = Number.isNaN(n) ? [136, 136, 136] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
     _rgbCache.set(hex, v);
   }
   return v;
@@ -535,20 +549,147 @@ const mix = (a, b, t) => {
 const shade = (hex, f) => mix(hex, f < 1 ? '#000000' : '#ffffff', Math.abs(f - 1));
 const rgba = (hex, a) => { const c = rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
 
-// --- V13 painted sprite bake -------------------------------------------
-// The pixel maps in pixelart.js are the design source; here each frame is
-// baked ONCE into a larger soft-shaded sprite (heroes 180x216, items /
-// enemies / tiles ~112px) so the game reads as painted art instead of
-// hard nearest-neighbour pixels: smooth stepwise upscale, form light
-// from the top-left, warm highlights / cool shadows, saturation lift,
-// emboss shading on colour-region borders (sculpted cloth/metal/hair),
-// rim light in the character's signature colour on the top-left
-// silhouette, ambient occlusion on the bottom-right edge, low-frequency
-// brush streaks and material gloss (PAINT_PROFILES in pixelart.js).
-// Dark ink (outlines, eyes) is composited back softened so faces stay
-// readable. Bakes are cached by content and hero frames bake lazily on
-// first use (see buildSprites), so menu load and iPhone memory stay
-// flat: a match only ever bakes the heroes actually playing.
+// --- V15 pixel-art style (Leon reference interpretation, own art) ------
+// Detailreiche, farbintensive Pixel-Art: ueppige Baeume + Baumhaeuser,
+// See/Steg mit Spiegelung, ferne leuchtende Berge/Architektur, warmes
+// Licht, geschichtete Tiefe, kleine Details ueberall. Fast alles wird
+// einmalig in die Parallax-Strips gebacken (null Frame-Kosten); die
+// Sprite-Bakes werden crisp Cluster statt Smooth-Painted. Per-Frame
+// kommen nur wenige, qualityFactor-gedrosselte Cluster-Details dazu.
+const STYLE_V15 = {
+  name: 'v15-pixel-cluster',
+  pixel: 4,               // base cluster cell (px) for baked detail
+  saturation: 0.34,       // colour-intensity lift for strip palettes
+  warmLight: '#ffd9a0',   // warm key light (rays, windows, rim)
+  features: ['lush-trees', 'treehouses', 'lake-reflection', 'pier',
+    'distant-mountains', 'warm-windows', 'god-rays', 'foreground-framing',
+    'dither-clusters', 'crisp-sprite-bake', 'layered-depth',
+    'portrait-cluster-detail', 'dusk-neon-skyline', 'dark-cloud-bands'],
+  // Per-frame additions stay far below the V14 budget (<9000 ops);
+  // baked strip detail is free at frame time.
+  frameOpsBudget: 9000,
+  bakedStrips: true,
+  crispBake: true
+};
+// Per-deco V15 dressing: what the lush equivalent is on each map.
+const V15_DECO = {
+  flowers:   { tree: 'leaf',    house: 'treehouse', water: 'lake',   far: 'mountains' },
+  jungle:    { tree: 'leaf',    house: 'treehouse', water: 'lake',   far: 'mountains' },
+  mushrooms: { tree: 'shroom',  house: 'treehouse', water: 'lake',   far: 'mountains' },
+  beach:     { tree: 'palm',    house: 'treehouse', water: 'sea',    far: 'mountains' },
+  snow:      { tree: 'pine',    house: 'treehouse', water: 'frozen', far: 'mountains' },
+  christmas: { tree: 'pine',    house: 'treehouse', water: 'frozen', far: 'mountains' },
+  night:     { tree: 'pine',    house: 'treehouse', water: 'lake',   far: 'mountains' },
+  pipes:     { tree: 'leaf',    house: 'treehouse', water: 'lake',   far: 'mountains' },
+  clouds:    { tree: 'cloud',   house: 'treehouse', water: 'cloudsea', far: 'mountains' },
+  desert:    { tree: 'palm',    house: 'none',      water: 'oasis',  far: 'mesa' },
+  volcano:   { tree: 'dead',    house: 'none',      water: 'lava',   far: 'spires' },
+  crystals:  { tree: 'crystal', house: 'none',      water: 'lake',   far: 'arches' },
+  torches:   { tree: 'dead',    house: 'none',      water: 'moat',   far: 'towers' },
+  fortress:  { tree: 'dead',    house: 'none',      water: 'moat',   far: 'towers' },
+  ghost:     { tree: 'dead',    house: 'treehouse', water: 'pond',   far: 'towers' },
+  cybercity: { tree: 'holo',    house: 'none',      water: 'canal',  far: 'towers' }
+};
+const v15Of = deco => V15_DECO[deco] || V15_DECO.flowers;
+// V15 second reference: gloomy maps get the neon-dusk treatment
+// (pink-orange dusk sky, dark flat cloud bands, layered skyline,
+// cyan/pink/orange windows + signs, haze between depth planes).
+// Castle/christmas stay warm-gloomy instead of full neon.
+const DUSK_DECOS = new Set(['cybercity', 'night', 'ghost', 'fortress',
+  'crystals', 'volcano']);
+const WARM_DUSK_DECOS = new Set(['torches', 'christmas']);
+const isDusk = (theme, deco, mood) =>
+  DUSK_DECOS.has(deco) || WARM_DUSK_DECOS.has(deco) ||
+  (mood && mood.darkness > 0.34);
+// courses.js provides accent2 on every theme; fall back gracefully.
+const accent2Of = theme => (theme && theme.accent2) || (theme && theme.accent) || '#ffd83d';
+// Saturation + warmth lift, returns a hex colour (composable).
+function saturate(hex, amt = STYLE_V15.saturation, warm = 0) {
+  const c = rgb(hex);
+  const gray = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const f = 1 + amt;
+  const ch = v => clampR(Math.round(gray + (v - gray) * f), 0, 255)
+    .toString(16).padStart(2, '0');
+  const r = clampR(Math.round(gray + (c[0] - gray) * f + warm * 14), 0, 255);
+  const b = clampR(Math.round(gray + (c[2] - gray) * f - warm * 12), 0, 255);
+  return '#' + r.toString(16).padStart(2, '0') + ch(c[1]) +
+    b.toString(16).padStart(2, '0');
+}
+// Chunky pixel primitives (bake-time). Coordinates snap to the 4px
+// cluster grid so shapes read as pixel art, not vector silhouettes.
+const pxSnap = v => Math.round(v / STYLE_V15.pixel) * STYLE_V15.pixel;
+function pxRect(g, x, y, w, h, col) {
+  g.fillStyle = col;
+  g.fillRect(pxSnap(x), pxSnap(y), Math.max(4, pxSnap(w)), Math.max(4, pxSnap(h)));
+}
+// Stepped ellipse made of horizontal pixel bands.
+function pxBlob(g, cx, cy, rx, ry, col) {
+  g.fillStyle = col;
+  const step = Math.max(6, ry / 5.5);
+  for (let dy = -ry; dy < ry; dy += step) {
+    const f = Math.sqrt(Math.max(0, 1 - (dy / ry) * (dy / ry)));
+    const w = Math.max(8, pxSnap(rx * 2 * f));
+    g.fillRect(pxSnap(cx - w / 2), pxSnap(cy + dy), w, Math.ceil(step) + 1);
+  }
+}
+// Deterministic cluster speckles inside a box (dither texture).
+function pxSpeckle(g, x, y, w, h, cols, seed, n, cell = 5) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = cols[i % cols.length];
+    const sx = x + hash01(seed + i, 1501) * Math.max(4, w - cell);
+    const sy = y + hash01(seed + i, 1502) * Math.max(4, h - cell);
+    const sz = cell * (0.7 + hash01(seed + i, 1503) * 0.9);
+    g.fillRect(pxSnap(sx), pxSnap(sy), pxSnap(sz) || 4, pxSnap(sz * 0.8) || 4);
+  }
+}
+// Checker dither fade band (density 0..1 left->right or top->bottom).
+function pxDither(g, x, y, w, h, col, seed, cell = 6) {
+  g.fillStyle = col;
+  const cols = Math.floor(w / cell), rows = Math.floor(h / cell);
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const density = 1 - j / Math.max(1, rows);
+      if (hash01(seed + i * 31 + j, 1511) < density * 0.85)
+        g.fillRect(x + i * cell, y + j * cell, cell - 1, cell - 1);
+    }
+  }
+}
+// Warm lit window with glow halo, frame, cross bars and sill light.
+function warmWindow(g, x, y, w, h, col, seed = 0) {
+  g.fillStyle = rgba(col, 0.22);
+  g.fillRect(x - 5, y - 5, w + 10, h + 10); // halo pooling on the wall
+  g.fillStyle = 'rgba(38,26,20,.92)';
+  g.fillRect(x - 2.5, y - 2.5, w + 5, h + 5);
+  g.fillStyle = col;
+  g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.fillRect(x + 1.5, y + 1.5, Math.max(3, w * 0.34), Math.max(3, h * 0.3));
+  g.fillStyle = 'rgba(120,70,20,.55)';
+  g.fillRect(x, y + h * 0.62, w, h * 0.38); // warm lower shade
+  g.strokeStyle = 'rgba(38,26,20,.85)'; g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h);
+  g.moveTo(x, y + h / 2); g.lineTo(x + w, y + h / 2);
+  g.stroke();
+  if (seed % 3 === 0) { // tiny plant / cat silhouette on the sill
+    g.fillStyle = 'rgba(38,26,20,.9)';
+    g.beginPath(); g.ellipse(x + w * 0.72, y + h - 4, 4.6, 3.4, 0, 0, TAU); g.fill();
+    g.beginPath(); g.arc(x + w * 0.72 + 4.4, y + h - 8, 2.8, 0, TAU); g.fill();
+  }
+}
+
+// --- V15 crisp pixel-cluster sprite bake -------------------------------
+// The pixel maps in pixelart.js are the design source; here each frame
+// is baked ONCE into a larger crisp cluster sprite (heroes 180x216,
+// items / enemies / tiles ~112px): every source pixel becomes a solid
+// cluster block with a bevel (light top/left, shade bottom/right),
+// checker dithering inside the block, form light from the top-left,
+// warm highlights / cool shadows, saturation lift, emboss on colour-
+// region borders, rim light in the signature colour on the top-left
+// silhouette and AO on the bottom-right edge (PAINT_PROFILES). Dark
+// ink (outlines, eyes) stays near-original so faces stay readable.
+// Bakes are cached by content and hero frames bake lazily on first
+// use (see buildSprites), so a match only pays for the heroes playing.
 const _paintCache = new Map();
 function flatMapCanvas(rows, palette, inkOnly) {
   const w = Math.max(1, ...rows.map(r => r.length));
@@ -569,88 +710,142 @@ function flatMapCanvas(rows, palette, inkOnly) {
   });
   return c;
 }
-function upscaleSmooth(img, tw, th) {
-  // Stepwise x2 upscales with smoothing approximate a bicubic kernel and
-  // avoid the ringing a single big bilinear jump would leave.
-  let cur = img;
-  while (cur.width < tw || cur.height < th) {
-    const nw = Math.min(tw, cur.width * 2), nh = Math.min(th, cur.height * 2);
-    const c = document.createElement('canvas');
-    c.width = nw; c.height = nh;
-    const g = c.getContext('2d');
-    g.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in g) g.imageSmoothingQuality = 'high';
-    g.drawImage(cur, 0, 0, nw, nh);
-    cur = c;
-  }
-  return cur;
-}
-function gradePainted(canvas, profile) {
+// Crisp cluster bake: pure ImageData work, no smoothing anywhere.
+function clusterBake(rows, palette, profile, ss) {
+  const sw = Math.max(1, ...rows.map(r => r.length)), sh = Math.max(1, rows.length);
+  const tw = sw * ss, th = sh * ss;
+  const canvas = document.createElement('canvas');
+  canvas.width = tw; canvas.height = th;
   const g = canvas.getContext('2d');
-  let img;
-  try { img = g.getImageData(0, 0, canvas.width, canvas.height); } catch { return canvas; }
-  if (!img || !img.data || img.data.length < canvas.width * canvas.height * 4) return canvas;
-  const W = canvas.width, H = canvas.height, d = img.data;
-  const rim = rgb(profile.rim || '#ffe9b0');
-  const sat = profile.sat || 1.15, gloss = profile.gloss || 0.5;
-  const lightAmp = profile.light || 1;
-  // Luminance + alpha fields first (emboss / rim / AO read gradients).
-  const lumF = new Float32Array(W * H), alpF = new Float32Array(W * H);
-  for (let i = 0, p = 0; i < W * H; i++, p += 4) {
-    alpF[i] = d[p + 3] / 255;
-    lumF[i] = (0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]) / 255;
+  let img = null;
+  try { img = g.createImageData(tw, th); } catch { img = null; }
+  if (!img || !img.data || img.data.length < tw * th * 4) {
+    // Stub ctx without ImageData (headless tests): nearest upscale.
+    g.imageSmoothingEnabled = false;
+    g.drawImage(flatMapCanvas(rows, palette, false), 0, 0, tw, th);
+    return canvas;
   }
-  const wobble = new Float32Array(256);
-  for (let i = 0; i < 256; i++) wobble[i] = 1 + 0.045 * (hash01(i * 131 + 17, 977) - 0.5);
-  const colLight = new Float32Array(W), rowLight = new Float32Array(H);
-  for (let x = 0; x < W; x++) colLight[x] = 0.07 * (1 - (W > 1 ? x / (W - 1) : 0)) + 0.03 * Math.sin(x * 0.16);
-  for (let y = 0; y < H; y++) rowLight[y] = (1.14 - 0.26 * (H > 1 ? y / (H - 1) : 0)) * lightAmp;
-  for (let y = 0; y < H; y++) {
-    const v = H > 1 ? y / (H - 1) : 0;
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x, p = i * 4;
-      const a0 = alpF[i];
-      if (a0 <= 0.02) { d[p + 3] = 0; continue; }
-      const u = W > 1 ? x / (W - 1) : 0;
-      // Un-darken semi-transparent edge pixels (transparent-black bleed
-      // from the upscale), then firm the silhouette back up.
-      const un = 1 / Math.max(0.35, a0);
-      let r = d[p] * un, gg = d[p + 1] * un, b = d[p + 2] * un;
-      const L = lumF[i] * un;
+  const d = img.data;
+  const rim = rgb(profile.rim || '#ffe9b0');
+  const sat = (profile.sat || 1.15) * 1.12; // V15: extra colour pop
+  const gloss = profile.gloss || 0.5;
+  const lightAmp = profile.light || 1;
+  // Source colour / luminance / alpha fields (emboss, rim, AO read them).
+  const cellCol = new Array(sw * sh).fill(null);
+  const lumF = new Float32Array(sw * sh), alpF = new Float32Array(sw * sh);
+  for (let y = 0; y < sh; y++) {
+    const row = rows[y] || '';
+    for (let x = 0; x < sw; x++) {
+      const col = palette[row[x]];
+      if (!col) continue;
+      const cc = rgb(col), i = y * sw + x;
+      cellCol[i] = cc; alpF[i] = 1;
+      lumF[i] = (0.2126 * cc[0] + 0.7152 * cc[1] + 0.0722 * cc[2]) / 255;
+    }
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= sw || y >= sh) ? 0 : y * sw + x;
+  for (let y = 0; y < sh; y++) {
+    const v = sh > 1 ? y / (sh - 1) : 0;
+    for (let x = 0; x < sw; x++) {
+      const i = y * sw + x, cc = cellCol[i];
+      if (!cc) continue;
+      const u = sw > 1 ? x / (sw - 1) : 0;
+      const L = lumF[i];
+      const ink = L < 0.17;
       // Saturation lift + warm highlights / cool shadows.
-      r = L * 255 + (r - L * 255) * sat;
-      gg = L * 255 + (gg - L * 255) * sat;
-      b = L * 255 + (b - L * 255) * sat;
-      const warm = (L - 0.5) * 20;
+      let r = L * 255 + (cc[0] - L * 255) * sat;
+      let gg = L * 255 + (cc[1] - L * 255) * sat;
+      let b = L * 255 + (cc[2] - L * 255) * sat;
+      const warm = (L - 0.5) * 26;
       r += warm; gg += warm * 0.35; b -= warm * 0.85;
-      // Form light: bright top-left, shaded feet; brush streaks and a
-      // low-frequency value wobble keep flat areas from looking digital.
-      let light = rowLight[y] + colLight[x] + 0.03 * Math.sin(y * 0.42);
-      light *= wobble[((x >> 4) & 15) + ((y >> 4) & 15) * 16];
+      // Form light: bright top-left, shaded feet (quantised = cluster feel).
+      let light = (1.16 - 0.3 * v + 0.07 * (1 - u)) * lightAmp;
       // Emboss: colour-region borders catch light top-left, shade below.
-      const gxL = lumF[y * W + Math.min(W - 1, x + 1)] - lumF[y * W + Math.max(0, x - 1)];
-      const gyL = lumF[Math.min(H - 1, y + 1) * W + x] - lumF[Math.max(0, y - 1) * W + x];
-      light *= 1 + clampR(-(gxL + gyL) * 0.85, -0.22, 0.27);
+      const gxL = lumF[at(x + 1, y)] - lumF[at(x - 1, y)];
+      const gyL = lumF[at(x, y + 1)] - lumF[at(x, y - 1)];
+      light *= 1 + clampR(-(gxL + gyL) * 0.8, -0.2, 0.25);
+      light = Math.round(light * 14) / 14; // stepped shading bands
+      if (ink) light = 1 + (light - 1) * 0.25; // ink stays ink
       r *= light; gg *= light; b *= light;
       // Material gloss: specular lift on bright upper areas.
-      const gl = clampR((L - 0.7) * 2.2, 0, 1) * (1 - v) * gloss * 0.45;
+      const gl = ink ? 0 : clampR((L - 0.7) * 2.2, 0, 1) * (1 - v) * gloss * 0.4;
       if (gl > 0) { r += (255 - r) * gl; gg += (255 - gg) * gl; b += (255 - b) * gl; }
-      // Rim light (signature colour) + AO from the alpha gradient.
-      const gxA = alpF[y * W + Math.min(W - 1, x + 1)] - alpF[y * W + Math.max(0, x - 1)];
-      const gyA = alpF[Math.min(H - 1, y + 1) * W + x] - alpF[Math.max(0, y - 1) * W + x];
-      const rimK = clampR(-(gxA + gyA) * 1.7, 0, 1) * 0.55;
+      // Rim light (signature colour) + AO from the alpha neighbourhood.
+      const rimK = (!alpF[at(x - 1, y)] || !alpF[at(x, y - 1)]) && !ink ? 0.42 : 0;
       if (rimK > 0) {
         r = r * (1 - rimK) + rim[0] * rimK;
         gg = gg * (1 - rimK) + rim[1] * rimK;
         b = b * (1 - rimK) + rim[2] * rimK;
       }
-      const aoK = clampR((gxA + gyA) * 1.5, 0, 1) * 0.35;
+      const aoK = (!alpF[at(x + 1, y)] || !alpF[at(x, y + 1)]) ? 0.3 : 0;
       if (aoK > 0) { r *= 1 - aoK; gg *= 1 - aoK; b *= 1 - aoK; }
-      d[p] = clampR(r, 0, 255); d[p + 1] = clampR(gg, 0, 255); d[p + 2] = clampR(b, 0, 255);
-      d[p + 3] = clampR((a0 - 0.3) / 0.4, 0, 1) * 255;
+      // V15 portrait detail (third reference): material-aware fine
+      // clusters inside every block — hair strands, skin shading,
+      // metal speculars, cloth weave, dark contour, eye glints.
+      const warmHue = cc[0] > cc[1] && cc[1] >= cc[2];
+      const skin = !ink && warmHue && cc[0] > 150 && L > 0.38 && L < 0.88 &&
+        (cc[0] - cc[2]) > 34 && (cc[0] - cc[2]) < 150;
+      const hairZone = !ink && v < 0.48 && L < 0.52 &&
+        (warmHue || gloss < 0.65);
+      const metal = !ink && gloss >= 0.7 && L > 0.3;
+      const cloth = !ink && gloss < 0.55 && !skin && !hairZone;
+      // 2x2-cell cluster shade variation breaks flat regions up.
+      const clusterShade = 1 + (hash01((x >> 1) * 13 + (y >> 1) * 29, 4702) - 0.5) * 0.08
+        + (hash01(x * 31 + y * 57, 4701) - 0.5) * 0.035;
+      const edgeR = !alpF[at(x + 1, y)], edgeB = !alpF[at(x, y + 1)];
+      const eyeGlint = ink && alpF[at(x - 1, y)] && alpF[at(x + 1, y)] &&
+        lumF[at(x - 1, y)] > 0.55 && lumF[at(x + 1, y)] > 0.55;
+      for (let py = 0; py < ss; py++) {
+        for (let px = 0; px < ss; px++) {
+          let f = clusterShade;
+          let rr = r, gg2 = gg, bb = b;
+          if (!ink) {
+            if (py === 0) f *= 1.13; else if (py === ss - 1) f *= 0.82;
+            if (px === 0) f *= 1.07; else if (px === ss - 1) f *= 0.88;
+            f *= ((px >> 1) + (py >> 1)) % 2 ? 0.968 : 1.032; // dither
+            // Quantised form gradient inside the block (top-left light).
+            const grad = ss > 1 ? ((ss - 1 - px) + (ss - 1 - py)) / (2 * (ss - 1)) : 0.5;
+            f *= 0.94 + Math.round(grad * 3) / 3 * 0.12;
+            if (hairZone) {
+              // Diagonal strand streaks: light + shadow strands.
+              if ((px + py + x) % 3 === 0) f *= 1.17;
+              else if ((px - py + y) % 4 === 0) f *= 0.87;
+              if (py === 0 && px < ss - 1) { // warm crown highlight
+                rr = rr * 0.82 + 255 * 0.18; gg2 = gg2 * 0.86 + 217 * 0.14;
+              }
+            }
+            if (skin) {
+              // Warm highlight, rosy lower shadow (skin shading).
+              rr *= 1 + grad * 0.055;
+              bb *= 1 - (1 - grad) * 0.07;
+              if (py >= ss * 0.62) { rr *= 1.045; gg2 *= 0.97; }
+              if (px === 0 && py < ss * 0.5) { rr *= 1.05; gg2 *= 1.03; }
+            }
+            if (metal) {
+              // Diagonal specular streak (armour / chrome / visor).
+              if (Math.abs(px - py) <= 1 && grad > 0.35) {
+                const spec = 0.22 * gloss;
+                rr += (255 - rr) * spec; gg2 += (255 - gg2) * spec; bb += (255 - bb) * spec;
+              }
+              if (py === ss - 1) f *= 0.9; // hard metal edge
+            }
+            if (cloth && ((px & 1) ^ (py & 1))) f *= 0.965; // weave
+            // Dark contour on the shadow silhouette edge.
+            if (edgeR && px === ss - 1) f *= 0.66;
+            if (edgeB && py === ss - 1) f *= 0.62;
+          } else if (eyeGlint && px <= 1 && py <= 1) {
+            rr = 255; gg2 = 255; bb = 255; f = 1; // eye sparkle
+          }
+          const p = ((y * ss + py) * tw + x * ss + px) * 4;
+          d[p] = clampR(rr * f, 0, 255);
+          d[p + 1] = clampR(gg2 * f, 0, 255);
+          d[p + 2] = clampR(bb * f, 0, 255);
+          d[p + 3] = 255; // crisp silhouette, no semi-transparent fringe
+        }
+      }
     }
   }
-  try { g.putImageData(img, 0, 0); } catch { /* stub ctx: keep upscale */ }
+  try { g.putImageData(img, 0, 0); } catch { /* stub ctx */ }
   return canvas;
 }
 function mapToCanvas(rows, paletteName, profileKey) {
@@ -660,37 +855,484 @@ function mapToCanvas(rows, paletteName, profileKey) {
   const hit = _paintCache.get(cacheKey);
   if (hit) return hit;
   const sw = Math.max(1, ...rows.map(r => r.length)), sh = Math.max(1, rows.length);
-  // Heroes 4x (120x144); small sprites up to ~112px on the long side.
-  const ss = sh >= 30 ? 6 : clampR(Math.round(128 / Math.max(sw, sh)), 4, 6); // V13.5 hi-res 180x216 Helden
-  const tw = sw * ss, th = sh * ss;
-  // Bake at double resolution and downsample at the end: the extra
-  // averaging melts colour-region borders into painted gradients.
-  const bw = Math.round(tw * 1.5), bh = Math.round(th * 1.5);
-  let c = gradePainted(upscaleSmooth(flatMapCanvas(rows, palette, false), bw, bh), profile);
-  // Softened ink back on top: outlines/eyes stay crisp but painted.
-  try {
-    const ink = upscaleSmooth(flatMapCanvas(rows, palette, true), bw, bh);
-    const ig = ink.getContext('2d');
-    const idata = ig.getImageData(0, 0, bw, bh);
-    if (idata && idata.data && idata.data.length >= bw * bh * 4) {
-      for (let p = 3; p < idata.data.length; p += 4)
-        idata.data[p] = clampR((idata.data[p] / 255 - 0.35) / 0.4, 0, 1) * 225;
-      ig.putImageData(idata, 0, 0);
-      c.getContext('2d').drawImage(ink, 0, 0);
-    }
-  } catch { /* stub ctx without ImageData: graded upscale is enough */ }
-  { // downsample bake -> final sprite size (smooth painted gradients)
-    const fin = document.createElement('canvas');
-    fin.width = tw; fin.height = th;
-    const fg = fin.getContext('2d');
-    fg.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in fg) fg.imageSmoothingQuality = 'high';
-    fg.drawImage(c, 0, 0, tw, th);
-    c = fin;
-  }
+  // Heroes 6x (180x216); small sprites up to ~112px on the long side.
+  const ss = sh >= 30 ? 6 : clampR(Math.round(128 / Math.max(sw, sh)), 4, 6);
+  const c = clusterBake(rows, palette, profile, ss);
   if (_paintCache.size > 300) _paintCache.clear(); // hi-res Budget
   _paintCache.set(cacheKey, c);
   return c;
+}
+
+// V15 portrait bake hook (Select / Player Card / winner screen):
+// same crisp cluster detail at portrait resolution. Returns a canvas
+// (full frame or bust crop) or null for unknown characters. Cached;
+// the caller draws it with imageSmoothingEnabled=false for pixel read.
+const _portraitCache = new Map();
+function portraitBake(charId, opts = {}) {
+  const def = CHARACTERS[charId];
+  if (!def) return null;
+  const frame = opts.frame && def.frames[opts.frame] ? opts.frame
+    : (def.frames.select ? 'select' : 'idle');
+  const ss = clampR(Math.round(opts.scale || 14), 8, 20);
+  const crop = opts.crop === 'full' ? 'full' : 'bust';
+  const key = `${charId}|${frame}|${ss}|${crop}`;
+  const hit = _portraitCache.get(key);
+  if (hit) return hit;
+  let rows = def.frames[frame];
+  if (crop === 'bust') rows = rows.slice(0, Math.ceil(rows.length * 0.64));
+  const palette = PALETTES[def.palette] || {};
+  const profile = (PAINT_PROFILES && PAINT_PROFILES[charId]) || {};
+  const canvas = clusterBake(rows, palette, profile, ss);
+  canvas._portrait = { charId, frame, scale: ss, crop,
+    width: canvas.width, height: canvas.height };
+  if (_portraitCache.size > 40) _portraitCache.clear();
+  _portraitCache.set(key, canvas);
+  return canvas;
+}
+
+// --- V15 Collection-Sprites: 16 eigene Arten, detailreich gebacken --
+// Jede Figur sammelt ihre eigene Sprite-Art (COLLECTION_SPRITES in
+// config.js): erkennbar eigene Flamme + Emblem (Halo, Maus, Hantel,
+// Sternen, Spuraito, Lasso, Blatt, Beute, Wappen, Volt, Mana, Ehren,
+// Runen, Spuren, Turbo, Neon), feine Cluster/Highlights/Konturen,
+// 2 Flicker-Frames, einmal gebacken + gecacht (160px, HUD-tauglich).
+const COLLECTION_V15 = {
+  leon: 'halo', mori: 'mouse', eduard: 'dumbbell', astronaut: 'star',
+  ninja: 'spuraito', cowboy: 'lasso', waldlaeuferin: 'leaf',
+  piratin: 'loot', ritter: 'crest', roboter: 'volt', magierin: 'mana',
+  samurai: 'honor', wikingerin: 'rune', detektiv: 'tracks',
+  rennfahrerin: 'turbo', cyberpunk: 'neon'
+};
+const _collectionCache = new Map();
+function paintCollectionSprite(g, id, frame = 0) {
+  const def = (typeof COLLECTION_SPRITES !== 'undefined' && COLLECTION_SPRITES[id]) || null;
+  const kind = COLLECTION_V15[id] || 'star';
+  const base = saturate(def ? def.color : '#45d2ff', 0.3, 0.25);
+  const dark = shade(base, 0.52), mid = base;
+  const light = saturate(shade(base, 1.38), 0.22, 0.5);
+  const pale = mix(light, '#ffffff', 0.62);
+  const ink = '#221a2e';
+  const sway = frame ? 5 : -4;
+  const cx = 80;
+  // Stepped teardrop flame body: dark contour, outer, mid, inner, core.
+  const body = (scale, col, dy = 0) => {
+    g.fillStyle = col;
+    for (let row = 0; row < 15; row++) {
+      const f = row / 14; // 0 tip -> 1 bottom
+      const wdt = (10 + Math.sin(Math.min(1, f * 1.12) * Math.PI * 0.72) * 76) * scale;
+      const y = 16 + dy + f * 118 * scale;
+      const tipX = cx + sway * (1 - f) * (1 - f);
+      g.fillRect(pxSnap(tipX - wdt / 2), pxSnap(y), pxSnap(wdt) || 4, 10);
+    }
+    pxBlob(g, cx, 126 * scale + dy, 40 * scale, 17 * scale, col);
+  };
+  body(1.07, ink, 3);
+  body(1, dark, 2);
+  body(0.88, mid, 8);
+  body(0.64, light, 26);
+  body(0.4, pale, 52);
+  pxBlob(g, cx - 4, 112, 17, 13, '#ffffff');
+  // Cluster texture + warm rim on the flame.
+  pxSpeckle(g, cx - 42, 34, 84, 104,
+    [rgba(light, 0.8), rgba(dark, 0.75), 'rgba(255,255,255,.55)'],
+    4800 + id.length * 31 + frame * 7, 52, 5);
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.fillRect(pxSnap(cx - 30), 66, 6, 26);
+  g.fillRect(pxSnap(cx - 24), 52, 5, 14);
+  // Face (variants per kind below may cover it).
+  const eyeY = 92;
+  const eyes = (angry = false, led = false) => {
+    for (const dir of [-1, 1]) {
+      g.fillStyle = led ? '#5af0ff' : ink;
+      g.beginPath(); g.roundRect(cx + dir * 17 - 6, eyeY - 8, 12, 17, 6); g.fill();
+      g.fillStyle = '#ffffff';
+      g.fillRect(pxSnap(cx + dir * 17 - 3), eyeY - 5, 4.4, 5.4);
+      if (angry) {
+        g.strokeStyle = ink; g.lineWidth = 5; g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(cx + dir * 26, eyeY - 17); g.lineTo(cx + dir * 8, eyeY - 10);
+        g.stroke();
+      }
+    }
+    g.strokeStyle = ink; g.lineWidth = 4.4; g.lineCap = 'round';
+    g.beginPath(); g.arc(cx, 106, 10, 0.3, Math.PI - 0.3); g.stroke();
+    g.fillStyle = 'rgba(255,130,150,.55)';
+    g.beginPath(); g.ellipse(cx - 30, 106, 8, 5, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(cx + 30, 106, 8, 5, 0, 0, TAU); g.fill();
+  };
+  const star = (x, y, r, col) => {
+    g.fillStyle = col;
+    g.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.46 : r;
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    g.fillRect(pxSnap(x - r * 0.3), pxSnap(y - r * 0.42), 4, 4);
+  };
+  const bolt = (x, y, s, col) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(x + 6 * s, y - 18 * s); g.lineTo(x - 9 * s, y + 3 * s);
+    g.lineTo(x - 1 * s, y + 3 * s); g.lineTo(x - 6 * s, y + 19 * s);
+    g.lineTo(x + 10 * s, y - 4 * s); g.lineTo(x + 1 * s, y - 4 * s);
+    g.closePath(); g.fill();
+  };
+  const coin = (x, y, r) => {
+    g.fillStyle = '#c98d1e'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.fillStyle = '#ffd83d'; g.beginPath(); g.arc(x, y - 1.6, r * 0.86, 0, TAU); g.fill();
+    g.strokeStyle = '#c98d1e'; g.lineWidth = 2.4;
+    g.beginPath(); g.arc(x, y - 1.6, r * 0.58, 0, TAU); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    g.fillRect(pxSnap(x - r * 0.42), pxSnap(y - r * 0.62), 4, 5);
+  };
+  switch (kind) {
+    case 'halo': { // Leon: gold halo + purple portal sparkles + chain
+      eyes();
+      g.strokeStyle = '#c98d1e'; g.lineWidth = 9;
+      g.beginPath(); g.ellipse(cx + sway, 24, 34, 11, -0.08, 0, TAU); g.stroke();
+      g.strokeStyle = '#ffe45e'; g.lineWidth = 5.4;
+      g.beginPath(); g.ellipse(cx + sway, 22, 34, 11, -0.08, Math.PI * 1.02, Math.PI * 1.98); g.stroke();
+      for (const [dx, dy] of [[-52, 52], [52, 44], [-46, 104], [50, 100]])
+        star(cx + dx, dy + (frame ? -4 : 3), 9, '#b388ff');
+      g.strokeStyle = '#ffd83d'; g.lineWidth = 4.4;
+      for (let k = 0; k < 3; k++) {
+        g.beginPath(); g.ellipse(cx - 50 + k * 4, 76 + k * 15, 8, 5.4, 0.7, 0, TAU); g.stroke();
+      }
+      break;
+    }
+    case 'mouse': { // Mori: gaming mouse + cable tail
+      eyes();
+      g.strokeStyle = '#ff7a00'; g.lineWidth = 6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx + 34, 128);
+      g.quadraticCurveTo(cx + 74, 116, cx + 64, 80 + (frame ? -8 : 4)); g.stroke();
+      g.strokeStyle = ink; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(cx + 34, 128);
+      g.quadraticCurveTo(cx + 74, 116, cx + 64, 80 + (frame ? -8 : 4)); g.stroke();
+      g.fillStyle = ink;
+      g.beginPath(); g.ellipse(cx + 40, 122, 25, 17, -0.35, 0, TAU); g.fill();
+      g.fillStyle = '#ff7a00';
+      g.beginPath(); g.ellipse(cx + 38, 119, 21, 14, -0.35, 0, TAU); g.fill();
+      g.strokeStyle = ink; g.lineWidth = 3.4;
+      g.beginPath(); g.moveTo(cx + 24, 110); g.lineTo(cx + 52, 128); g.stroke();
+      g.fillStyle = '#22e6ff';
+      g.fillRect(pxSnap(cx + 34), 108, 6, 12); // scroll wheel glow
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      g.fillRect(pxSnap(cx + 26), 110, 5, 5);
+      break;
+    }
+    case 'dumbbell': { // Eduard: mini dumbbell stemmed overhead
+      eyes(true);
+      const by = 24 + (frame ? -5 : 2);
+      g.fillStyle = ink; g.fillRect(cx - 48, by - 5, 96, 10);
+      g.fillStyle = '#8f9bb3'; g.fillRect(cx - 48, by - 5, 96, 3.4);
+      for (const dir of [-1, 1]) {
+        for (let p = 0; p < 3; p++) {
+          g.fillStyle = ['#3a4358', '#525f7a', '#2c3448'][p];
+          const px = cx + dir * (30 + p * 11) - 5;
+          g.beginPath(); g.roundRect(px, by - 17 + p * 3.4, 10, 34 - p * 6.8, 4); g.fill();
+          g.fillStyle = 'rgba(255,255,255,.5)';
+          g.fillRect(pxSnap(px + 1.6), pxSnap(by - 14 + p * 3.4), 3.4, 10);
+        }
+      }
+      g.fillStyle = '#7dd7ff'; // sweat drops
+      for (const [dx, dy] of [[-54, 58], [54, 52], [-48, 84]])
+        { g.beginPath(); g.ellipse(cx + dx, dy + (frame ? 5 : 0), 4.6, 7, 0.3, 0, TAU); g.fill(); }
+      break;
+    }
+    case 'star': { // Astronaut: sunglasses + star dust
+      g.fillStyle = ink;
+      g.beginPath(); g.roundRect(cx - 36, eyeY - 13, 30, 21, 8); g.fill();
+      g.beginPath(); g.roundRect(cx + 6, eyeY - 13, 30, 21, 8); g.fill();
+      g.fillRect(cx - 8, eyeY - 9, 16, 6);
+      g.fillStyle = 'rgba(125,215,255,.85)';
+      g.fillRect(pxSnap(cx - 31), eyeY - 9, 9, 6);
+      g.fillRect(pxSnap(cx + 11), eyeY - 9, 9, 6);
+      g.strokeStyle = ink; g.lineWidth = 4.4; g.lineCap = 'round';
+      g.beginPath(); g.arc(cx, 106, 10, 0.3, Math.PI - 0.3); g.stroke();
+      star(cx - 52, 44, 11, '#ffe45e'); star(cx + 54, 58, 8.4, '#ffffff');
+      star(cx + 48, 116, 7, '#7dd7ff'); star(cx - 50, 118, 6.4, '#ffffff');
+      break;
+    }
+    case 'spuraito': { // Ninja: red headband tails + shuriken
+      eyes(true);
+      g.fillStyle = '#e63946';
+      g.fillRect(pxSnap(cx - 40), 62, 80, 15);
+      g.fillStyle = '#ff6b7a'; g.fillRect(pxSnap(cx - 40), 62, 80, 5);
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(cx, 69.5, 6.4, 0, TAU); g.fill();
+      g.fillStyle = '#e63946';
+      const tw = frame ? 8 : -3;
+      g.beginPath();
+      g.moveTo(cx + 38, 66); g.lineTo(cx + 72, 52 + tw); g.lineTo(cx + 66, 72 + tw);
+      g.lineTo(cx + 40, 76); g.closePath(); g.fill();
+      g.beginPath();
+      g.moveTo(cx + 38, 74); g.lineTo(cx + 68, 82 - tw); g.lineTo(cx + 60, 96 - tw);
+      g.lineTo(cx + 38, 82); g.closePath(); g.fill();
+      // shuriken bottom-left
+      g.save(); g.translate(cx - 50, 122); g.rotate(frame ? 0.7 : 0.1);
+      g.fillStyle = '#c9d8ee';
+      for (let k = 0; k < 4; k++) {
+        g.rotate(TAU / 4);
+        g.beginPath(); g.moveTo(0, -17); g.lineTo(6, -3); g.lineTo(-6, -3); g.closePath(); g.fill();
+      }
+      g.fillStyle = ink; g.beginPath(); g.arc(0, 0, 4.4, 0, TAU); g.fill();
+      g.restore();
+      break;
+    }
+    case 'lasso': { // Cowboy: hat + circling lasso
+      eyes();
+      g.fillStyle = '#8a5a33';
+      g.beginPath(); g.ellipse(cx, 58, 48, 13, 0, 0, TAU); g.fill();
+      g.fillStyle = '#a87347';
+      g.beginPath(); g.ellipse(cx, 50, 27, 19, 0, Math.PI, TAU); g.fill();
+      g.fillRect(pxSnap(cx - 27), 48, 54, 8);
+      g.fillStyle = '#e63946'; g.fillRect(pxSnap(cx - 27), 51, 54, 6);
+      g.strokeStyle = '#e8bd85'; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath();
+      g.ellipse(cx + 52, 42 + (frame ? -6 : 3), 24, 15, frame ? 0.35 : -0.15, 0, TAU);
+      g.stroke();
+      g.beginPath(); g.moveTo(cx + 36, 54); g.quadraticCurveTo(cx + 30, 82, cx + 40, 104); g.stroke();
+      break;
+    }
+    case 'leaf': { // Waldlaeuferin: leaf crown + arrow sparkles
+      eyes();
+      for (let k = -2; k <= 2; k++) {
+        const lx = cx + k * 19, ly = 44 - Math.abs(k) * -4 - (Math.abs(k) === 0 ? 8 : 0);
+        g.fillStyle = k % 2 ? '#35d07a' : '#1e9e57';
+        g.beginPath(); g.ellipse(lx, ly, 17, 9.4, k * 0.42, 0, TAU); g.fill();
+        g.strokeStyle = 'rgba(16,80,44,.8)'; g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(lx - 13, ly + 4); g.lineTo(lx + 13, ly - 4); g.stroke();
+      }
+      g.strokeStyle = '#c98d4e'; g.lineWidth = 4.6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx - 56, 128); g.lineTo(cx - 30, 102); g.stroke();
+      g.fillStyle = '#e8f4ff';
+      g.beginPath(); g.moveTo(cx - 24, 96); g.lineTo(cx - 38, 100); g.lineTo(cx - 30, 110); g.closePath(); g.fill();
+      g.fillStyle = '#ff8fb3';
+      g.beginPath(); g.moveTo(cx - 56, 128); g.lineTo(cx - 66, 118); g.lineTo(cx - 52, 116); g.closePath(); g.fill();
+      star(cx + 54, 96, 7.4, '#b8ffc9');
+      break;
+    }
+    case 'loot': { // Piratin: pirate hat + gold coins + gem
+      eyes();
+      g.fillStyle = ink;
+      g.beginPath(); g.ellipse(cx, 54, 47, 15, 0, Math.PI, TAU); g.fill();
+      g.fillRect(pxSnap(cx - 47), 50, 94, 9);
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(cx, 40, 10, 0, TAU); g.fill();
+      g.fillStyle = ink;
+      g.beginPath(); g.arc(cx - 4, 39, 2.8, 0, TAU); g.arc(cx + 4, 39, 2.8, 0, TAU); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx - 12, 52); g.lineTo(cx + 12, 44);
+      g.moveTo(cx - 12, 44); g.lineTo(cx + 12, 52); g.stroke();
+      coin(cx - 44, 128, 14); coin(cx - 20, 136, 12); coin(cx + 46, 130, 13);
+      g.fillStyle = '#51ffb0'; // gem
+      g.beginPath();
+      g.moveTo(cx + 28, 118); g.lineTo(cx + 40, 130); g.lineTo(cx + 28, 144);
+      g.lineTo(cx + 16, 130); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      g.fillRect(pxSnap(cx + 23), 124, 4.4, 5.4);
+      break;
+    }
+    case 'crest': { // Ritter: shield crest in front
+      eyes();
+      const sx = cx, sy = 116;
+      g.fillStyle = ink;
+      g.beginPath();
+      g.moveTo(sx - 27, sy - 24); g.lineTo(sx + 27, sy - 24); g.lineTo(sx + 27, sy + 2);
+      g.quadraticCurveTo(sx + 27, sy + 24, sx, sy + 34);
+      g.quadraticCurveTo(sx - 27, sy + 24, sx - 27, sy + 2);
+      g.closePath(); g.fill();
+      g.fillStyle = '#dbe7f5';
+      g.beginPath();
+      g.moveTo(sx - 22, sy - 19); g.lineTo(sx + 22, sy - 19); g.lineTo(sx + 22, sy + 1);
+      g.quadraticCurveTo(sx + 22, sy + 19, sx, sy + 28);
+      g.quadraticCurveTo(sx - 22, sy + 19, sx - 22, sy + 1);
+      g.closePath(); g.fill();
+      g.fillStyle = '#e63946';
+      g.fillRect(pxSnap(sx - 22), pxSnap(sy - 19), 22, 24);
+      g.fillStyle = '#ffd83d';
+      star(sx, sy - 2, 11, '#ffd83d');
+      g.fillStyle = 'rgba(255,255,255,.85)';
+      g.fillRect(pxSnap(sx - 18), pxSnap(sy - 16), 5, 20);
+      break;
+    }
+    case 'volt': { // Roboter: antenna + bolts + core
+      eyes(false, true);
+      g.strokeStyle = ink; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx + sway, 30); g.lineTo(cx + sway, 12); g.stroke();
+      g.fillStyle = frame ? '#ffe45e' : '#2ed3b7';
+      g.beginPath(); g.arc(cx + sway, 10, 8, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      g.beginPath(); g.arc(cx + sway - 2.6, 7.4, 2.8, 0, TAU); g.fill();
+      bolt(cx - 54, 76, 1, '#ffe45e'); bolt(cx + 56, 96, 0.8, '#5af0ff');
+      g.fillStyle = ink; g.beginPath(); g.arc(cx, 128, 13, 0, TAU); g.fill();
+      g.fillStyle = '#2ed3b7'; g.beginPath(); g.arc(cx, 128, 9.4, 0, TAU); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx - 3, 124, 3.4, 0, TAU); g.fill();
+      break;
+    }
+    case 'mana': { // Magierin: moon + stars + crystal ball
+      eyes();
+      g.fillStyle = '#ffe9a8';
+      g.beginPath();
+      g.arc(cx + 46, 40, 19, 0, TAU);
+      g.arc(cx + 57, 33, 16, 0, TAU);
+      g.fill('evenodd');
+      star(cx - 52, 48, 10, '#dcb4ff'); star(cx - 44, 96, 7.4, '#ffffff');
+      star(cx + 54, 108, 7, '#ffe45e');
+      g.fillStyle = 'rgba(150,110,255,.9)';
+      g.beginPath(); g.arc(cx - 42, 128, 15, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(220,200,255,.95)';
+      g.beginPath(); g.arc(cx - 47, 122, 6, 0, TAU); g.fill();
+      g.fillStyle = '#5d4468'; g.fillRect(pxSnap(cx - 54), 140, 24, 6);
+      break;
+    }
+    case 'honor': { // Samurai: cherry blossoms + katana
+      eyes();
+      for (const [dx, dy, r] of [[-48, 46, 12], [50, 40, 10], [-54, 92, 9], [54, 118, 11], [-38, 128, 8]]) {
+        for (let k = 0; k < 5; k++) {
+          const a = k / 5 * TAU + (frame ? 0.4 : 0);
+          g.fillStyle = '#ffb7d1';
+          g.beginPath();
+          g.ellipse(cx + dx + Math.cos(a) * r * 0.55, dy + Math.sin(a) * r * 0.55, r * 0.52, r * 0.36, a, 0, TAU);
+          g.fill();
+        }
+        g.fillStyle = '#fff3b0';
+        g.beginPath(); g.arc(cx + dx, dy, 3.4, 0, TAU); g.fill();
+      }
+      g.strokeStyle = '#dbe7f5'; g.lineWidth = 6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx + 30, 138); g.lineTo(cx + 62, 104); g.stroke();
+      g.strokeStyle = ink; g.lineWidth = 7;
+      g.beginPath(); g.moveTo(cx + 22, 146); g.lineTo(cx + 32, 136); g.stroke();
+      break;
+    }
+    case 'rune': { // Wikingerin: horned helm band + glowing runes
+      eyes(true);
+      g.fillStyle = '#8a5a33'; g.fillRect(pxSnap(cx - 40), 58, 80, 16);
+      g.fillStyle = '#c9d8ee';
+      for (const dir of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(cx + dir * 38, 62);
+        g.quadraticCurveTo(cx + dir * 68, 54, cx + dir * 72, 30);
+        g.quadraticCurveTo(cx + dir * 52, 44, cx + dir * 38, 74);
+        g.closePath(); g.fill();
+      }
+      g.fillStyle = '#ffd83d';
+      g.beginPath(); g.arc(cx, 66, 7, 0, TAU); g.fill();
+      // rune glyphs (invented strokes) glowing at the sides
+      g.strokeStyle = frame ? '#ffe45e' : '#ffb74d'; g.lineWidth = 4.6; g.lineCap = 'round';
+      for (const [dx, dy] of [[-56, 104], [56, 104]]) {
+        g.beginPath();
+        g.moveTo(cx + dx, dy - 14); g.lineTo(cx + dx, dy + 14);
+        g.moveTo(cx + dx, dy - 14); g.lineTo(cx + dx + 10, dy - 4);
+        g.moveTo(cx + dx, dy - 2); g.lineTo(cx + dx + 10, dy + 8);
+        g.stroke();
+      }
+      break;
+    }
+    case 'tracks': { // Detektiv: magnifier + footprints
+      eyes();
+      g.strokeStyle = '#8a5a33'; g.lineWidth = 8; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx + 44, 118); g.lineTo(cx + 62, 140); g.stroke();
+      g.fillStyle = 'rgba(190,230,255,.4)';
+      g.beginPath(); g.arc(cx + 34, 106, 23, 0, TAU); g.fill();
+      g.strokeStyle = '#c98d1e'; g.lineWidth = 6;
+      g.beginPath(); g.arc(cx + 34, 106, 23, 0, TAU); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      g.fillRect(pxSnap(cx + 22), 92, 6, 10);
+      g.fillStyle = 'rgba(60,44,30,.85)';
+      for (const [dx, dy, r] of [[-52, 126, 0.4], [-34, 140, -0.3], [-58, 104, 0.2]]) {
+        g.beginPath(); g.ellipse(cx + dx, dy, 6.4, 9.4, r, 0, TAU); g.fill();
+        for (let toe = -1; toe <= 1; toe++) {
+          g.beginPath(); g.arc(cx + dx + toe * 6, dy - 11, 2.8, 0, TAU); g.fill();
+        }
+      }
+      break;
+    }
+    case 'turbo': { // Rennfahrerin: checkered flag + speed lines
+      eyes();
+      g.strokeStyle = ink; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx + 40, 132); g.lineTo(cx + 40, 58); g.stroke();
+      const wave = frame ? 4 : -3;
+      for (let r2 = 0; r2 < 3; r2++) for (let c2 = 0; c2 < 4; c2++) {
+        g.fillStyle = (r2 + c2) % 2 ? ink : '#ffffff';
+        g.fillRect(pxSnap(cx + 42 + c2 * 11), pxSnap(56 + r2 * 11 + Math.sin(c2 * 1.2) * wave * 0.4), 11, 11);
+      }
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5;
+      for (let k = 0; k < 3; k++) {
+        g.beginPath();
+        g.moveTo(cx - 70, 84 + k * 18); g.lineTo(cx - 44 - (frame ? 8 : 0), 84 + k * 18);
+        g.stroke();
+      }
+      g.fillStyle = '#e63946'; // helmet stripe
+      g.fillRect(pxSnap(cx - 9), 30, 18, 30);
+      g.fillStyle = 'rgba(255,255,255,.8)';
+      g.fillRect(pxSnap(cx - 9), 30, 6, 30);
+      break;
+    }
+    case 'neon': { // Cyberpunk: visor + glitch stripes + circuits
+      g.fillStyle = ink;
+      g.beginPath(); g.roundRect(cx - 38, eyeY - 14, 76, 23, 10); g.fill();
+      g.fillStyle = '#22e6ff'; g.fillRect(pxSnap(cx - 32), eyeY - 8, 26, 7);
+      g.fillStyle = '#ff2ea6'; g.fillRect(pxSnap(cx + 4), eyeY - 8, 26, 7);
+      g.strokeStyle = ink; g.lineWidth = 4.4; g.lineCap = 'round';
+      g.beginPath(); g.arc(cx, 108, 10, 0.3, Math.PI - 0.3); g.stroke();
+      const gl = frame ? 7 : -5;
+      g.fillStyle = 'rgba(34,230,255,.75)';
+      g.fillRect(pxSnap(cx - 52 + gl), 56, 34, 7);
+      g.fillStyle = 'rgba(255,46,166,.75)';
+      g.fillRect(pxSnap(cx + 20 - gl), 72, 36, 7);
+      g.fillStyle = 'rgba(255,228,94,.8)';
+      g.fillRect(pxSnap(cx - 58 - gl), 122, 30, 6);
+      g.strokeStyle = '#22e6ff'; g.lineWidth = 3.4;
+      g.beginPath();
+      g.moveTo(cx - 56, 138); g.lineTo(cx - 40, 138); g.lineTo(cx - 40, 126);
+      g.moveTo(cx + 56, 138); g.lineTo(cx + 42, 138); g.lineTo(cx + 42, 128);
+      g.stroke();
+      g.fillStyle = '#ff2ea6';
+      g.beginPath(); g.arc(cx - 40, 124, 4, 0, TAU); g.fill();
+      g.beginPath(); g.arc(cx + 42, 126, 4, 0, TAU); g.fill();
+      break;
+    }
+    default:
+      eyes();
+  }
+}
+function collectionSpriteBake(id, frame = 0) {
+  const key = id + '|' + (frame ? 1 : 0);
+  let c = _collectionCache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = 160; c.height = 160;
+  paintCollectionSprite(c.getContext('2d'), id, frame ? 1 : 0);
+  c._collection = { id, kind: COLLECTION_V15[id] || 'star', frame: frame ? 1 : 0 };
+  if (_collectionCache.size > 40) _collectionCache.clear();
+  _collectionCache.set(key, c);
+  return c;
+}
+// Draw one collection sprite centred at (x, y); size = full height px.
+// Animated: 2-frame flicker + orbiting pixel sparkles. Cheap: one
+// drawImage + <=4 sparkle rects; readable down to HUD/minimap size.
+function drawCollectionSprite(c, id, x, y, size, t = 0) {
+  const frame = Math.floor(t * 7) % 2;
+  const img = collectionSpriteBake(id, frame);
+  const bob = Math.sin(t * 3.2) * size * 0.05;
+  c.save();
+  c.imageSmoothingEnabled = false;
+  c.drawImage(img, x - size / 2, y - size / 2 + bob, size, size);
+  c.restore();
+  const def = (typeof COLLECTION_SPRITES !== 'undefined' && COLLECTION_SPRITES[id]) || null;
+  const col = def ? def.color : '#45d2ff';
+  for (let k = 0; k < 3; k++) {
+    const a = t * 2.6 + k * TAU / 3;
+    const sx = x + Math.cos(a) * size * 0.58, sy = y + bob + Math.sin(a) * size * 0.4;
+    c.fillStyle = k % 2 ? '#ffffff' : col;
+    const sz = Math.max(2.4, size * 0.055);
+    c.fillRect(pxSnap(sx - sz / 2), pxSnap(sy - sz / 2), sz, sz);
+  }
+  return img;
 }
 
 // Cached tinted copy of a sprite (theme-tinted tiles, fire heroes, glows).
@@ -879,41 +1521,75 @@ function stripTilePositions(camX, factor, viewW) {
 const _stripCache = new Map();
 
 function paintSky(g, theme, deco, mood) {
-  // V9: richer sky — 4-stop gradient, horizon glow, aurora / god rays /
-  // smoke / streak clouds per atmosphere. Everything is painted three
-  // times shifted by +-STRIP_W (stripsFor), so shapes crossing the edge
-  // (rainbow, milky way, stars, clouds) continue pixel-identically on
-  // the other side: no seam, no clipped motifs.
+  // V15: saturated pixel sky. Bright maps: lush warm daylight with
+  // pixel cloud clusters + god rays. Gloomy maps (second reference):
+  // pink-orange dusk gradient over deep indigo, dark flat cloud bands
+  // with neon-lit undersides, accent/accent2 glow pooling at the
+  // horizon. Painted into the widened strip canvas (stripsFor), so
+  // shapes crossing the edge continue pixel-identically: no seam.
+  const dark = mood.darkness > 0.3;
+  const dusk = isDusk(theme, deco, mood);
+  const warmDusk = WARM_DUSK_DECOS.has(deco);
+  const accent2 = accent2Of(theme);
   const grad = g.createLinearGradient(0, 0, 0, VIEW_H);
-  grad.addColorStop(0, theme.skyTop);
-  grad.addColorStop(0.45, mix(theme.skyTop, theme.skyBottom, 0.45));
-  grad.addColorStop(0.78, mix(theme.skyTop, theme.skyBottom, 0.82));
-  grad.addColorStop(1, theme.skyBottom);
+  if (dusk) {
+    // Deep indigo zenith -> violet -> pink -> orange dusk band.
+    grad.addColorStop(0, saturate(mix(theme.skyTop, '#12082e', 0.55), 0.25));
+    grad.addColorStop(0.3, saturate(mix(theme.skyTop, '#3d1a6e', 0.45), 0.3));
+    grad.addColorStop(0.47, saturate(mix(theme.accent, '#ff2e88', warmDusk ? 0.18 : 0.42), 0.3));
+    grad.addColorStop(0.63, saturate(mix(accent2, '#ff7a2e', warmDusk ? 0.3 : 0.45), 0.32));
+    grad.addColorStop(0.82, saturate(mix(theme.skyBottom, '#ffb703', 0.3), 0.25));
+    grad.addColorStop(1, saturate(mix(theme.skyBottom, '#ffb703', 0.18), 0.22));
+  } else {
+    grad.addColorStop(0, saturate(theme.skyTop, 0.3, 0.2));
+    grad.addColorStop(0.45, saturate(mix(theme.skyTop, theme.skyBottom, 0.45), 0.26, 0.3));
+    grad.addColorStop(0.78, saturate(mix(theme.skyTop, theme.skyBottom, 0.82), 0.2, 0.55));
+    grad.addColorStop(1, saturate(theme.skyBottom, 0.16, 0.7));
+  }
   g.fillStyle = grad;
   g.fillRect(0, 0, STRIP_W, VIEW_H);
-  const dark = mood.darkness > 0.3;
-  // Horizon glow band (warm/accent light pooling near the ground line).
-  const glowCol = dark ? theme.accent : (theme.sun || '#fff3b0');
-  const horizon = g.createLinearGradient(0, VIEW_H - 260, 0, VIEW_H);
+  // Stepped dither bands across the gradient (pixel-art sky, no smooth
+  // digital ramp): alternating cluster rows in accent / accent2 tints.
+  for (let band = 0; band < 5; band++) {
+    const by = 70 + band * 118;
+    const col = band % 2 ? accent2 : theme.accent;
+    pxDither(g, 0, by, STRIP_W, 24, rgba(col, dusk ? 0.10 : 0.05), 1600 + band * 97, 10);
+  }
+  // Horizon glow: warm light (bright) or neon accent+accent2 (dusk).
+  const glowCol = dusk ? theme.accent : (theme.sun || '#fff3b0');
+  const horizon = g.createLinearGradient(0, VIEW_H - 300, 0, VIEW_H);
   horizon.addColorStop(0, rgba(glowCol, 0));
-  horizon.addColorStop(1, rgba(glowCol, dark ? 0.16 : 0.30));
+  horizon.addColorStop(0.62, rgba(accent2, dusk ? 0.20 : 0.10));
+  horizon.addColorStop(1, rgba(glowCol, dusk ? 0.30 : 0.32));
   g.fillStyle = horizon;
-  g.fillRect(0, VIEW_H - 260, STRIP_W, 260);
-  // V13 painted sky: soft horizontal brush bands (light pooling in
-  // strokes, not a flat digital gradient). Deterministic, baked once.
-  g.lineCap = 'round';
-  for (let i = 0; i < 90; i++) {
-    const bx = hash01(i, 901) * STRIP_W, by = hash01(i, 902) * VIEW_H * 0.92;
-    const len = 90 + hash01(i, 903) * 260;
-    const warmBand = by > VIEW_H * 0.55;
-    g.strokeStyle = warmBand
-      ? rgba(glowCol, 0.028 + hash01(i, 904) * 0.05)
-      : `rgba(255,255,255,${0.02 + hash01(i, 904) * 0.045})`;
-    g.lineWidth = 7 + hash01(i, 905) * 17;
-    g.beginPath();
-    g.moveTo(bx, by);
-    g.quadraticCurveTo(bx + len * 0.5, by + (hash01(i, 906) - 0.5) * 16, bx + len, by);
-    g.stroke();
+  g.fillRect(0, VIEW_H - 300, STRIP_W, 300);
+  // Pixel cluster texture over the whole sky (tiny details everywhere).
+  pxSpeckle(g, 0, 0, STRIP_W, VIEW_H * 0.8,
+    [rgba('#ffffff', dusk ? 0.05 : 0.09), rgba(accent2, 0.07), rgba(theme.accent, 0.06)],
+    1700, 90, 4);
+  if (dusk) {
+    // Dark flat cloud bands with neon undersides (pink/orange/cyan),
+    // three depth rows; stepped pixel edges, deterministic placement.
+    const rimCols = [theme.accent, accent2, '#22e6ff', '#ff7a2e'];
+    for (let row = 0; row < 3; row++) {
+      const baseY = 64 + row * 104;
+      const n = 4 + row;
+      for (let i = 0; i < n; i++) {
+        const cx = (i + 0.5) * (STRIP_W / n) + (hash01(i + row * 9, 1801) - 0.5) * 130;
+        const cy = baseY + hash01(i + row * 9, 1802) * 44;
+        const w = 230 + hash01(i + row * 9, 1803) * 240 - row * 26;
+        const h = 20 + hash01(i + row * 9, 1804) * 16;
+        const body = mix('#0d0a26', theme.skyTop, 0.24 + row * 0.1);
+        pxBlob(g, cx, cy, w / 2, h, rgba(body, 0.82));
+        pxBlob(g, cx - w * 0.22, cy - h * 0.42, w * 0.3, h * 0.72, rgba(body, 0.7));
+        // Neon rim light along the underside + dithered falloff.
+        const rim = rimCols[(i + row) % rimCols.length];
+        g.fillStyle = rgba(rim, 0.5);
+        g.fillRect(pxSnap(cx - w * 0.42), pxSnap(cy + h * 0.72), pxSnap(w * 0.84), 4);
+        pxDither(g, cx - w * 0.42, cy + h * 0.72 + 5, w * 0.84, 18,
+          rgba(rim, 0.16), 1850 + i * 13 + row * 101, 6);
+      }
+    }
   }
   // Aurora ribbons on cold / night skies (integer sine periods = periodic).
   if (deco === 'night' || deco === 'snow' || deco === 'crystals' || deco === 'ghost') {
@@ -933,14 +1609,17 @@ function paintSky(g, theme, deco, mood) {
       g.stroke();
     }
   }
-  // Slanted god rays on lush / bright maps (periodic spacing).
-  if (deco === 'jungle' || deco === 'flowers' || deco === 'beach' || deco === 'mushrooms') {
-    g.fillStyle = 'rgba(255,246,190,.055)';
+  // Slanted warm god rays on lush / bright maps (periodic spacing),
+  // alternating warm gold and accent2 tint, dithered edges.
+  if (!dusk) {
     for (let i = 0; i < 4; i++) {
       const x = i * 384 + 90;
+      g.fillStyle = i % 2 ? rgba(accent2, 0.05) : 'rgba(255,240,180,.075)';
       g.beginPath();
       g.moveTo(x, -10); g.lineTo(x + 120, -10); g.lineTo(x + 330, VIEW_H); g.lineTo(x + 150, VIEW_H);
       g.closePath(); g.fill();
+      pxSpeckle(g, x + 60, 40, 190, VIEW_H - 160,
+        ['rgba(255,246,200,.20)', rgba(accent2, 0.14)], 1900 + i * 77, 42, 4);
     }
   }
   if (deco === 'cybercity') {
@@ -1014,22 +1693,29 @@ function paintSky(g, theme, deco, mood) {
     }
   }
   if (!dark) {
-    // Distant pale cloud banks + thin streak clouds baked into the sky.
-    for (let i = 0; i < 6; i++) {
-      const x = i * 256 + hash01(i, 31) * 90, y = 70 + hash01(i, 32) * 190, sc = 0.8 + hash01(i, 33) * 0.9;
-      g.fillStyle = 'rgba(255,255,255,.55)';
-      g.beginPath();
-      g.ellipse(x, y, 74 * sc, 22 * sc, 0, 0, TAU);
-      g.ellipse(x + 52 * sc, y + 6 * sc, 52 * sc, 17 * sc, 0, 0, TAU);
-      g.ellipse(x - 54 * sc, y + 8 * sc, 46 * sc, 15 * sc, 0, 0, TAU);
-      g.fill();
-      g.fillStyle = 'rgba(120,165,220,.20)'; // shaded underside
-      g.beginPath(); g.ellipse(x + 4 * sc, y + 14 * sc, 62 * sc, 12 * sc, 0, 0, Math.PI); g.fill();
+    // Pixel cloud clusters: stepped white puffs, blue shade, warm
+    // sunlit underside in accent2 tint (baked, deterministic).
+    for (let i = 0; i < 7; i++) {
+      const x = i * 220 + hash01(i, 31) * 90, y = 62 + hash01(i, 32) * 200;
+      const sc = 0.8 + hash01(i, 33) * 0.95;
+      pxBlob(g, x, y + 12 * sc, 76 * sc, 20 * sc, 'rgba(120,165,220,.34)');
+      pxBlob(g, x, y, 74 * sc, 24 * sc, 'rgba(255,255,255,.88)');
+      pxBlob(g, x + 54 * sc, y + 7 * sc, 52 * sc, 18 * sc, 'rgba(255,255,255,.82)');
+      pxBlob(g, x - 56 * sc, y + 9 * sc, 46 * sc, 16 * sc, 'rgba(255,255,255,.78)');
+      pxBlob(g, x - 18 * sc, y - 14 * sc, 40 * sc, 17 * sc, 'rgba(255,255,255,.92)');
+      g.fillStyle = rgba(accent2, 0.20);
+      g.fillRect(pxSnap(x - 62 * sc), pxSnap(y + 17 * sc), pxSnap(124 * sc), 5);
+      pxSpeckle(g, x - 70 * sc, y - 22 * sc, 150 * sc, 40 * sc,
+        ['rgba(255,255,255,.9)', 'rgba(190,220,255,.55)'], 1950 + i * 31, 16, 4);
     }
-    g.fillStyle = 'rgba(255,255,255,.20)';
-    for (let i = 0; i < 8; i++) {
-      const x = hash01(i, 38) * STRIP_W, y = 36 + hash01(i, 39) * 230;
-      g.beginPath(); g.ellipse(x, y, 120 + hash01(i, 40) * 130, 6 + hash01(i, 41) * 5, 0, 0, TAU); g.fill();
+    // Thin streak clouds as stepped pixel dashes.
+    for (let i = 0; i < 9; i++) {
+      const x = hash01(i, 38) * STRIP_W, y = 36 + hash01(i, 39) * 240;
+      const len = 110 + hash01(i, 40) * 150;
+      g.fillStyle = 'rgba(255,255,255,.30)';
+      g.fillRect(pxSnap(x), pxSnap(y), pxSnap(len), 6);
+      g.fillStyle = rgba(accent2, 0.14);
+      g.fillRect(pxSnap(x + 14), pxSnap(y + 7), pxSnap(len * 0.7), 4);
     }
   } else {
     // Enclosed / night maps: darkness pooling at the top + baked dust.
@@ -1051,47 +1737,51 @@ function silHill(g, x, baseY, r, color) {
   g.fillStyle = color;
   g.beginPath(); g.ellipse(x, baseY, r, r * 0.44, 0, Math.PI, TAU); g.fill();
   g.fillRect(x - r, baseY - 2, r * 2, VIEW_H - baseY + 2);
+  // V15: crest light + cluster texture so hills are not flat shapes.
+  g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 3.4; g.lineCap = 'round';
+  g.beginPath(); g.ellipse(x, baseY, r * 0.96, r * 0.42, 0, Math.PI * 1.12, Math.PI * 1.72); g.stroke();
+  pxSpeckle(g, x - r * 0.85, baseY - r * 0.4, r * 1.7, r * 0.42,
+    ['rgba(255,255,255,.20)', 'rgba(0,0,0,.18)'], Math.round(x) + 2800, 34, 6);
 }
 function silMountain(g, x, baseY, w, h, color, snowCol) {
-  g.fillStyle = color;
-  g.beginPath(); g.moveTo(x - w / 2, baseY); g.lineTo(x, baseY - h); g.lineTo(x + w / 2, baseY); g.closePath(); g.fill();
-  if (snowCol) {
-    g.fillStyle = snowCol;
-    g.beginPath(); g.moveTo(x - w * 0.14, baseY - h * 0.72); g.lineTo(x, baseY - h); g.lineTo(x + w * 0.14, baseY - h * 0.72);
-    g.lineTo(x + w * 0.05, baseY - h * 0.64); g.lineTo(x, baseY - h * 0.7); g.lineTo(x - w * 0.05, baseY - h * 0.64);
-    g.closePath(); g.fill();
-  }
+  pxMountain(g, x, baseY, w, h, color, 'rgba(255,255,255,.55)', snowCol,
+    Math.round(x / 10), '#ffcd6e');
 }
 function silTree(g, x, baseY, s, color, trunk) {
-  g.fillStyle = trunk;
-  g.fillRect(x - 5 * s, baseY - 52 * s, 10 * s, 52 * s);
-  g.fillStyle = color;
-  g.beginPath();
-  g.arc(x, baseY - 92 * s, 44 * s, 0, TAU);
-  g.arc(x - 36 * s, baseY - 66 * s, 30 * s, 0, TAU);
-  g.arc(x + 36 * s, baseY - 66 * s, 30 * s, 0, TAU);
-  g.fill();
+  // V15 lush cluster tree (bigger canopy than the old 3-circle tree).
+  pxTree(g, x, baseY, s * 0.62, {
+    leaf: saturate(color, 0.28), leafHi: saturate(shade(color, 1.32), 0.3, 0.5),
+    leafDark: shade(color, 0.6), trunk,
+    accent: '#ffd83d', accent2: '#ff8fb3'
+  }, Math.round(x / 8));
 }
 function silPine(g, x, baseY, s, color, trunk) {
-  g.fillStyle = trunk;
-  g.fillRect(x - 4 * s, baseY - 26 * s, 8 * s, 26 * s);
-  g.fillStyle = color;
-  for (let i = 0; i < 3; i++) {
-    const w = (52 - i * 13) * s, y = baseY - (22 + i * 34) * s;
-    g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(x, y - 52 * s); g.lineTo(x + w / 2, y); g.closePath(); g.fill();
-  }
+  pxPine(g, x, baseY, s * 0.78, {
+    leaf: saturate(color, 0.26), leafHi: saturate(shade(color, 1.34), 0.3, 0.4),
+    leafDark: shade(color, 0.58), trunk, accent: '#ffd83d', accent2: '#ff8fb3'
+  }, Math.round(x / 8), false);
 }
 function silPalm(g, x, baseY, s, color, trunk) {
   g.strokeStyle = trunk; g.lineWidth = 9 * s; g.lineCap = 'round';
   g.beginPath(); g.moveTo(x, baseY); g.quadraticCurveTo(x + 14 * s, baseY - 70 * s, x + 34 * s, baseY - 118 * s); g.stroke();
   g.strokeStyle = color; g.lineWidth = 7 * s;
-  for (let i = 0; i < 6; i++) {
-    const a = Math.PI * (0.08 + i * 0.17);
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI * (0.04 + i * 0.13);
     g.beginPath(); g.moveTo(x + 34 * s, baseY - 118 * s);
     g.quadraticCurveTo(x + 34 * s + Math.cos(a) * 44 * s, baseY - 118 * s - Math.sin(a) * 30 * s,
       x + 34 * s + Math.cos(a) * 72 * s, baseY - 118 * s - Math.sin(a) * 30 * s + 26 * s);
     g.stroke();
+    // Leaf cluster blobs along each frond (pixel palm, not lines only).
+    pxBlob(g, x + 34 * s + Math.cos(a) * 52 * s,
+      baseY - 118 * s - Math.sin(a) * 30 * s + 12 * s, 12 * s, 7 * s, saturate(color, 0.3));
   }
+  // Coconuts + trunk rings.
+  g.fillStyle = '#8a5a33';
+  for (const [dx, dy] of [[26, -108], [40, -104], [33, -98]]) {
+    g.beginPath(); g.arc(x + dx * s, baseY + dy * s, 6.4 * s, 0, TAU); g.fill();
+  }
+  pxSpeckle(g, x - 6 * s, baseY - 112 * s, 34 * s, 108 * s,
+    ['rgba(0,0,0,.26)', 'rgba(255,255,255,.18)'], Math.round(x) + 2900, 18, 5);
 }
 function silCactus(g, x, baseY, s, color) {
   g.fillStyle = color;
@@ -1101,6 +1791,21 @@ function silCactus(g, x, baseY, s, color) {
   g.fillRect(x - w / 2 - 20 * s, baseY - 44 * s, 22 * s, 12 * s);
   g.beginPath(); g.roundRect(x + w / 2 + 8 * s, baseY - 84 * s, 13 * s, 44 * s, 7 * s); g.fill();
   g.fillRect(x + w / 2 - 2 * s, baseY - 52 * s, 22 * s, 12 * s);
+  // Ribs, spines, flower crown.
+  g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2.2;
+  for (const dx of [-0.26, 0, 0.26]) {
+    g.beginPath(); g.moveTo(x + w * dx, baseY - 92 * s);
+    g.lineTo(x + w * dx, baseY - 6 * s); g.stroke();
+  }
+  pxSpeckle(g, x - 30 * s, baseY - 96 * s, 60 * s, 92 * s,
+    ['rgba(255,255,255,.55)', saturate(color, 0.4)], Math.round(x) + 2950, 22, 4);
+  g.fillStyle = '#ff6b9d';
+  for (let k = 0; k < 5; k++) {
+    const a = k / 5 * TAU;
+    g.beginPath(); g.arc(x + Math.cos(a) * 6 * s, baseY - 100 * s + Math.sin(a) * 6 * s, 4.4 * s, 0, TAU); g.fill();
+  }
+  g.fillStyle = '#ffd83d';
+  g.beginPath(); g.arc(x, baseY - 100 * s, 4 * s, 0, TAU); g.fill();
 }
 function silMushroom(g, x, baseY, s, cap, stem, spot) {
   g.fillStyle = stem;
@@ -1117,6 +1822,24 @@ function silMushroom(g, x, baseY, s, cap, stem, spot) {
   g.ellipse(x + 16 * s, baseY - 108 * s, 13 * s, 8 * s, 0.3, 0, TAU);
   g.ellipse(x + 38 * s, baseY - 90 * s, 8 * s, 5 * s, 0.5, 0, TAU);
   g.fill();
+  // V15 mushroom house: cap cluster texture, gills, warm window + door.
+  pxSpeckle(g, x - 54 * s, baseY - 112 * s, 108 * s, 34 * s,
+    ['rgba(255,255,255,.5)', 'rgba(0,0,0,.16)'], Math.round(x) + 3000, 26, 6);
+  g.strokeStyle = 'rgba(120,80,50,.55)'; g.lineWidth = 2;
+  for (let gx = -44; gx <= 44; gx += 11) {
+    g.beginPath(); g.moveTo(x + gx * s, baseY - 80 * s);
+    g.lineTo(x + gx * 1.14 * s, baseY - 70 * s); g.stroke();
+  }
+  if (s > 0.55) {
+    warmWindow(g, x - 26 * s, baseY - 58 * s, 17 * s, 20 * s, '#ffcd6e', Math.round(x));
+    g.fillStyle = '#7a4a2e';
+    g.beginPath();
+    g.moveTo(x + 4 * s, baseY); g.lineTo(x + 4 * s, baseY - 34 * s);
+    g.arc(x + 14 * s, baseY - 34 * s, 10 * s, Math.PI, TAU);
+    g.lineTo(x + 24 * s, baseY); g.closePath(); g.fill();
+    g.fillStyle = '#ffd83d';
+    g.beginPath(); g.arc(x + 20 * s, baseY - 20 * s, 2.6 * s, 0, TAU); g.fill();
+  }
 }
 function silCrystal(g, x, baseY, s, color, hi) {
   g.fillStyle = color;
@@ -1128,6 +1851,18 @@ function silCrystal(g, x, baseY, s, color, hi) {
   g.fillStyle = hi;
   g.beginPath();
   g.moveTo(x - 2 * s, baseY); g.lineTo(x + 6 * s, baseY - 92 * s); g.lineTo(x + 12 * s, baseY); g.closePath(); g.fill();
+  // Facet lines, glow speckles, small satellite shards.
+  g.strokeStyle = rgba(hi, 0.75); g.lineWidth = Math.max(1.6, 2.4 * s);
+  g.beginPath();
+  g.moveTo(x - 12 * s, baseY); g.lineTo(x + 2 * s, baseY - 70 * s);
+  g.moveTo(x + 16 * s, baseY); g.lineTo(x + 8 * s, baseY - 96 * s);
+  g.stroke();
+  pxSpeckle(g, x - 20 * s, baseY - 100 * s, 62 * s, 96 * s,
+    ['rgba(255,255,255,.85)', rgba(hi, 0.7)], Math.round(x) + 3100, 20, 4);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(x - 34 * s, baseY); g.lineTo(x - 26 * s, baseY - 40 * s);
+  g.lineTo(x - 16 * s, baseY); g.closePath(); g.fill();
 }
 function silTower(g, x, baseY, w, h, color, roof, winCol, seed) {
   g.fillStyle = color;
@@ -1137,12 +1872,13 @@ function silTower(g, x, baseY, w, h, color, roof, winCol, seed) {
     g.fillStyle = roof;
     g.beginPath(); g.moveTo(x - w / 2 - 10, baseY - h - 14); g.lineTo(x, baseY - h - 74); g.lineTo(x + w / 2 + 10, baseY - h - 14); g.closePath(); g.fill();
   }
+  pxSpeckle(g, x - w / 2, baseY - h, w, h,
+    ['rgba(255,255,255,.14)', 'rgba(0,0,0,.20)'], 3200 + seed * 7, 40, 6);
   if (winCol) {
-    g.fillStyle = winCol;
-    for (let i = 0; i < 4; i++) {
-      const wx = x - w / 2 + 14 + hash01(seed + i, 41) * (w - 34);
-      const wy = baseY - h + 26 + hash01(seed + i, 42) * (h - 70);
-      g.beginPath(); g.roundRect(wx, wy, 11, 17, 5); g.fill();
+    for (let i = 0; i < 7; i++) {
+      const wx = x - w / 2 + 12 + hash01(seed + i, 41) * Math.max(10, w - 36);
+      const wy = baseY - h + 24 + hash01(seed + i, 42) * Math.max(20, h - 66);
+      warmWindow(g, wx, wy, 12, 18, i % 3 === 2 ? '#22e6ff' : winCol, seed + i);
     }
   }
 }
@@ -1153,13 +1889,19 @@ function silHouse(g, x, baseY, s, color, roof, winCol, seed) {
   g.fillStyle = roof;
   g.beginPath(); g.moveTo(x - 76 * s, baseY - 112 * s); g.lineTo(x - 6 * s, baseY - 196 * s); g.lineTo(x + 48 * s, baseY - 112 * s); g.closePath(); g.fill();
   g.beginPath(); g.moveTo(x + 26 * s, baseY - 190 * s); g.lineTo(x + 56 * s, baseY - 258 * s); g.lineTo(x + 86 * s, baseY - 190 * s); g.closePath(); g.fill();
-  g.fillStyle = winCol;
-  for (let i = 0; i < 5; i++) {
-    const wx = x - 48 * s + hash01(seed + i, 51) * 104 * s;
-    const wy = baseY - 100 * s + hash01(seed + i, 52) * 74 * s;
-    g.fillRect(wx, wy, 13 * s, 19 * s);
+  pxSpeckle(g, x - 62 * s, baseY - 118 * s, 140 * s, 116 * s,
+    ['rgba(255,255,255,.12)', 'rgba(0,0,0,.20)'], 3300 + seed * 7, 36, 6);
+  for (let i = 0; i < 7; i++) {
+    const wx = x - 50 * s + hash01(seed + i, 51) * 100 * s;
+    const wy = baseY - 102 * s + hash01(seed + i, 52) * 70 * s;
+    warmWindow(g, wx, wy, 14 * s, 20 * s, i % 4 === 3 ? '#b8f1ff' : winCol, seed + i);
   }
-  g.beginPath(); g.arc(x + 56 * s, baseY - 168 * s, 10 * s, 0, TAU); g.fill(); // round tower window
+  g.fillStyle = rgba(winCol, 0.3);
+  g.beginPath(); g.arc(x + 56 * s, baseY - 168 * s, 17 * s, 0, TAU); g.fill();
+  g.fillStyle = winCol;
+  g.beginPath(); g.arc(x + 56 * s, baseY - 168 * s, 10 * s, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.85)';
+  g.beginPath(); g.arc(x + 52 * s, baseY - 172 * s, 3.4 * s, 0, TAU); g.fill();
 }
 function silDeadTree(g, x, baseY, s, color) {
   g.strokeStyle = color; g.lineCap = 'round';
@@ -1172,6 +1914,16 @@ function silDeadTree(g, x, baseY, s, color) {
   branch(x - 4 * s, baseY - 112 * s, -16 * s, -48 * s);
   branch(x + 30 * s, baseY - 128 * s, 26 * s, -22 * s);
   branch(x - 38 * s, baseY - 104 * s, -24 * s, -26 * s);
+  // Hanging warm lanterns + ghostly wisps in the branches.
+  for (const [dx, dy, col] of [[-46, -112, '#ffcd6e'], [40, -134, '#b8f1ff'], [-12, -152, '#ff8fb3']]) {
+    g.strokeStyle = color; g.lineWidth = 2.2 * s;
+    g.beginPath(); g.moveTo(x + dx * s, baseY + dy * s);
+    g.lineTo(x + dx * s, baseY + (dy + 14) * s); g.stroke();
+    g.fillStyle = rgba(col, 0.28);
+    g.beginPath(); g.arc(x + dx * s, baseY + (dy + 22) * s, 13 * s, 0, TAU); g.fill();
+    g.fillStyle = col;
+    g.fillRect(pxSnap(x + (dx - 4.4) * s), pxSnap(baseY + (dy + 14) * s), 9 * s, 13 * s);
+  }
 }
 function silPortal(g, x, baseY, s, color, hi) {
   // Portal pedestal silhouette: tapered stone base + floating energy ring.
@@ -1187,6 +1939,14 @@ function silPortal(g, x, baseY, s, color, hi) {
   g.beginPath(); g.ellipse(x, baseY - 116 * s, 46 * s, 19 * s, 0, 0, TAU); g.stroke();
   g.strokeStyle = hi; g.lineWidth = 4 * s;
   g.beginPath(); g.ellipse(x, baseY - 116 * s, 38 * s, 14 * s, 0, Math.PI * 1.05, Math.PI * 1.8); g.stroke();
+  // Rune dots around the ring + pedestal cluster texture.
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * TAU;
+    g.fillStyle = k % 2 ? hi : '#ffd83d';
+    g.fillRect(pxSnap(x + Math.cos(a) * 46 * s - 3), pxSnap(baseY - 116 * s + Math.sin(a) * 19 * s - 3), 6, 6);
+  }
+  pxSpeckle(g, x - 28 * s, baseY - 94 * s, 56 * s, 90 * s,
+    [rgba(hi, 0.55), 'rgba(0,0,0,.25)'], Math.round(x) + 3400, 22, 5);
 }
 function silVolcano(g, x, baseY, w, h, color, lavaCol) {
   g.fillStyle = color;
@@ -1201,6 +1961,12 @@ function silVolcano(g, x, baseY, w, h, color, lavaCol) {
   g.quadraticCurveTo(x - w * 0.08, baseY - h * 0.55, x - w * 0.16, baseY - h * 0.2); g.stroke();
   g.beginPath(); g.moveTo(x + 10, baseY - h + 4);
   g.quadraticCurveTo(x + w * 0.12, baseY - h * 0.5, x + w * 0.2, baseY - h * 0.16); g.stroke();
+  // Facet clusters + ember dots + warm rim on the crater.
+  pxSpeckle(g, x - w * 0.4, baseY - h * 0.9, w * 0.8, h * 0.85,
+    ['rgba(255,140,50,.55)', 'rgba(255,220,110,.7)', 'rgba(0,0,0,.3)'],
+    Math.round(x) + 3500, 70, 6);
+  g.fillStyle = 'rgba(255,230,150,.9)';
+  g.fillRect(pxSnap(x - w * 0.09), pxSnap(baseY - h - 4), pxSnap(w * 0.18), 5);
 }
 
 // Abstract neon-sign glyphs: invented stroke characters (no letters,
@@ -1231,11 +1997,17 @@ function silBuilding(g, x, baseY, w, h, color, seed, neonCols, layer) {
   for (let cxI = 0; cxI < cols; cxI++) {
     for (let ry = 0; ry < rows; ry++) {
       const lit = hash01(seed * 31 + cxI * 7 + ry, 811);
-      if (lit < 0.42) continue;
-      g.fillStyle = lit > 0.82 ? 'rgba(34,230,255,.85)' : 'rgba(255,214,120,.8)';
-      g.fillRect(x - w / 2 + 9 + cxI * 26, baseY - h + 14 + ry * 34, 12, 16);
+      if (lit < 0.3) continue;
+      g.fillStyle = lit > 0.86 ? 'rgba(34,230,255,.92)'
+        : lit > 0.74 ? 'rgba(255,122,46,.92)'
+        : lit > 0.64 ? 'rgba(255,46,136,.88)' : 'rgba(255,205,110,.9)';
+      g.fillRect(x - w / 2 + 8 + cxI * 26, baseY - h + 13 + ry * 34, 13, 17);
+      g.fillStyle = 'rgba(255,255,255,.75)';
+      g.fillRect(x - w / 2 + 10 + cxI * 26, baseY - h + 15 + ry * 34, 4, 5);
     }
   }
+  pxSpeckle(g, x - w / 2, baseY - h, w, h,
+    ['rgba(140,120,255,.20)', 'rgba(0,0,0,.28)'], 3600 + seed * 11, 44, 6);
   // Antenna + beacon.
   g.strokeStyle = color; g.lineWidth = 4;
   g.beginPath(); g.moveTo(x + w * 0.28, baseY - h - 6); g.lineTo(x + w * 0.28, baseY - h - 44); g.stroke();
@@ -1249,7 +2021,9 @@ function silBuilding(g, x, baseY, w, h, color, seed, neonCols, layer) {
   } else {
     const sw = Math.min(w - 16, 96), sh = 30;
     const sx = x - sw / 2, sy = baseY - h + 26 + hash01(seed, 812) * Math.max(10, h * 0.3);
-    g.fillStyle = 'rgba(10,10,26,.88)';
+    g.fillStyle = rgba(col, 0.30); // neon halo pooling on the facade
+    g.beginPath(); g.roundRect(sx - 9, sy - 9, sw + 18, sh + 18, 10); g.fill();
+    g.fillStyle = 'rgba(10,10,26,.92)';
     g.beginPath(); g.roundRect(sx, sy, sw, sh, 6); g.fill();
     g.strokeStyle = col; g.lineWidth = 3;
     g.beginPath(); g.roundRect(sx, sy, sw, sh, 6); g.stroke();
@@ -1260,6 +2034,497 @@ function silBuilding(g, x, baseY, w, h, color, seed, neonCols, layer) {
   }
 }
 
+
+
+// --- V15 lush nature / architecture painters (baked into strips) -----
+// Big layered trees: tapered bark-cluster trunk, branches, stepped
+// pixel canopy blobs (dark base, saturated mid, warm-lit top-left),
+// fruit/flower dots in accent+accent2, hanging vines + lanterns.
+function pxTree(g, x, baseY, s, pal, seed = 0) {
+  const trunkH = 134 * s;
+  // Roots + tapered trunk with bark clusters.
+  g.fillStyle = pal.trunk;
+  g.beginPath();
+  g.moveTo(x - 26 * s, baseY + 4); g.lineTo(x - 11 * s, baseY - trunkH);
+  g.lineTo(x + 11 * s, baseY - trunkH); g.lineTo(x + 26 * s, baseY + 4);
+  g.closePath(); g.fill();
+  pxSpeckle(g, x - 14 * s, baseY - trunkH, 28 * s, trunkH,
+    [rgba('#000000', 0.28), rgba('#ffffff', 0.14), rgba(pal.accent2, 0.10)],
+    2000 + seed * 13, Math.round(16 * s), 5);
+  g.fillStyle = rgba('#ffffff', 0.16);
+  g.fillRect(pxSnap(x - 12 * s), pxSnap(baseY - trunkH), 5, trunkH);
+  // Branches into the canopy.
+  g.strokeStyle = pal.trunk; g.lineCap = 'round';
+  for (const [dx, dy, lw] of [[-62, -196, 13], [58, -204, 12], [-24, -232, 10], [30, -240, 9]]) {
+    g.lineWidth = lw * s;
+    g.beginPath();
+    g.moveTo(x, baseY - trunkH + 18 * s);
+    g.quadraticCurveTo(x + dx * 0.5 * s, baseY + (dy + 46) * s, x + dx * s, baseY + dy * s);
+    g.stroke();
+  }
+  // Canopy: dark silhouette blobs, saturated body, warm-lit crown.
+  const cy = baseY - 208 * s;
+  const blobs = [[0, 0, 92, 76], [-62, 30, 60, 48], [64, 26, 62, 50],
+    [-34, -46, 58, 46], [38, -50, 54, 44], [0, 46, 72, 42]];
+  for (const [dx, dy, rx, ry] of blobs)
+    pxBlob(g, x + dx * s, cy + dy * s + 10 * s, rx * s, ry * s, pal.leafDark);
+  for (const [dx, dy, rx, ry] of blobs)
+    pxBlob(g, x + dx * s, cy + dy * s, rx * 0.94 * s, ry * 0.92 * s, pal.leaf);
+  for (const [dx, dy, rx, ry] of blobs.slice(0, 5))
+    pxBlob(g, x + (dx - 16) * s, cy + (dy - 20) * s, rx * 0.58 * s, ry * 0.52 * s, pal.leafHi);
+  // Cluster texture + fruit/flower/lantern dots everywhere.
+  pxSpeckle(g, x - 102 * s, cy - 86 * s, 204 * s, 168 * s,
+    [rgba(pal.leafHi, 0.85), rgba(pal.leafDark, 0.8), rgba('#ffffff', 0.35)],
+    2100 + seed * 17, Math.round(54 * s), 6);
+  for (let i = 0; i < 16; i++) {
+    const fx = x + (hash01(seed + i, 2201) - 0.5) * 184 * s;
+    const fy = cy + (hash01(seed + i, 2202) - 0.42) * 168 * s;
+    g.fillStyle = i % 3 === 0 ? pal.accent2 : pal.accent;
+    g.fillRect(pxSnap(fx), pxSnap(fy), Math.max(4, 7 * s), Math.max(4, 7 * s));
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    g.fillRect(pxSnap(fx), pxSnap(fy), 3, 3);
+  }
+  // Hanging vines with leaf clusters.
+  g.strokeStyle = rgba(pal.leafDark, 0.9); g.lineWidth = Math.max(2.4, 4 * s);
+  for (let i = 0; i < 5; i++) {
+    const vx = x + (-72 + i * 36 + hash01(seed + i, 2211) * 16) * s;
+    const len = (46 + hash01(seed + i, 2212) * 62) * s;
+    const vy = cy + 62 * s;
+    g.beginPath(); g.moveTo(vx, vy);
+    g.quadraticCurveTo(vx + 8 * s, vy + len * 0.55, vx - 3 * s, vy + len); g.stroke();
+    pxBlob(g, vx, vy + len, 13 * s, 9 * s, pal.leaf);
+  }
+}
+// Detailed pine: stepped tier clusters, snow/neon dusting, trunk.
+function pxPine(g, x, baseY, s, pal, seed = 0, snow = false) {
+  g.fillStyle = pal.trunk;
+  g.fillRect(pxSnap(x - 7 * s), pxSnap(baseY - 42 * s), Math.max(5, 14 * s), 44 * s);
+  const tiers = 5;
+  for (let i = 0; i < tiers; i++) {
+    const f = i / tiers;
+    const w = (128 - i * 21) * s, y = baseY - (30 + i * 46) * s;
+    pxBlob(g, x + 5 * s, y + 8 * s, w / 2, 30 * s, pal.leafDark);
+    pxBlob(g, x, y, w / 2, 30 * s, pal.leaf);
+    pxBlob(g, x - w * 0.16, y - 12 * s, w * 0.3, 16 * s, pal.leafHi);
+    if (snow) pxBlob(g, x - w * 0.1, y - 20 * s, w * 0.34, 9 * s, 'rgba(255,255,255,.92)');
+  }
+  pxSpeckle(g, x - 58 * s, baseY - 268 * s, 116 * s, 238 * s,
+    [rgba(pal.leafHi, 0.8), rgba(pal.leafDark, 0.75),
+     snow ? 'rgba(255,255,255,.9)' : rgba(pal.accent, 0.55)],
+    2300 + seed * 19, Math.round(44 * s), 5);
+}
+// Treehouse: giant tree + hut high in the canopy, platform, rope
+// ladder, swing, warm windows, hanging lanterns, chimney smoke.
+function pxTreehouse(g, x, baseY, s, theme, deco, seed = 0, pale = 0) {
+  const K = kulisseOf(deco);
+  const accent2 = accent2Of(theme);
+  const leafBase = deco === 'ghost' ? '#3d4a5e'
+    : deco === 'christmas' || deco === 'snow' ? '#1e6b45'
+    : deco === 'mushrooms' ? '#3f9e57' : saturate(theme.top, 0.3);
+  const pal = {
+    leaf: mix(leafBase, theme.skyBottom, pale * 0.5),
+    leafHi: mix(saturate(theme.topLight || '#69db7c', 0.35, 0.4), theme.skyBottom, pale * 0.45),
+    leafDark: mix(shade(leafBase, 0.58), theme.skyBottom, pale * 0.4),
+    trunk: mix('#7a4a2e', theme.skyBottom, pale * 0.4),
+    accent: theme.accent, accent2
+  };
+  pxTree(g, x, baseY, s, pal, seed);
+  if (K.snowCap) {
+    pxBlob(g, x - 28 * s, baseY - 278 * s, 66 * s, 18 * s, 'rgba(255,255,255,.9)');
+    pxBlob(g, x + 48 * s, baseY - 256 * s, 48 * s, 14 * s, 'rgba(255,255,255,.85)');
+  }
+  // Platform planks + support struts.
+  const platY = baseY - 156 * s, platW = 162 * s;
+  g.fillStyle = mix('#8a5a33', theme.skyBottom, pale * 0.35);
+  g.fillRect(pxSnap(x - platW / 2), pxSnap(platY), platW, Math.max(6, 11 * s));
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  for (let px = x - platW / 2 + 12 * s; px < x + platW / 2 - 6; px += 18 * s)
+    g.fillRect(pxSnap(px), pxSnap(platY), 3, Math.max(6, 11 * s));
+  g.strokeStyle = mix('#6b4226', theme.skyBottom, pale * 0.35);
+  g.lineWidth = Math.max(3, 6 * s); g.lineCap = 'round';
+  for (const dir of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(x + dir * platW * 0.44, platY + 8 * s);
+    g.lineTo(x + dir * 12 * s, baseY - 96 * s);
+    g.stroke();
+  }
+  // Hut: walls with dither texture, roof, warm windows, door.
+  const hw = 134 * s, hh = 104 * s, hx = x - hw / 2, hy = platY - hh;
+  const wall = mix(K.walls[Math.abs(seed) % K.walls.length], theme.skyBottom, pale * 0.5);
+  const roofCol = mix(K.roofs[Math.abs(seed + 1) % K.roofs.length], theme.skyBottom, pale * 0.42);
+  g.fillStyle = wall;
+  g.fillRect(pxSnap(hx), pxSnap(hy), hw, hh);
+  g.fillStyle = 'rgba(10,14,34,.18)';
+  g.fillRect(pxSnap(hx + hw * 0.76), pxSnap(hy), hw * 0.24, hh);
+  pxSpeckle(g, hx, hy, hw, hh,
+    ['rgba(255,255,255,.16)', 'rgba(0,0,0,.13)', rgba(accent2, 0.10)],
+    2400 + seed * 23, Math.round(30 * s), 5);
+  g.strokeStyle = 'rgba(38,26,20,.75)'; g.lineWidth = Math.max(2.4, 4 * s);
+  g.strokeRect(pxSnap(hx), pxSnap(hy), hw, hh);
+  // Roof (cap for mushrooms, gable otherwise) + tile clusters.
+  g.fillStyle = roofCol;
+  if (K.roof === 'cap') {
+    pxBlob(g, x, hy - 8 * s, hw * 0.72, 42 * s, roofCol);
+    pxSpeckle(g, hx - 10 * s, hy - 46 * s, hw + 20 * s, 40 * s,
+      ['rgba(255,255,255,.9)'], 2450 + seed, 12, 7);
+  } else {
+    g.beginPath();
+    g.moveTo(hx - 14 * s, hy + 4 * s); g.lineTo(x, hy - 56 * s);
+    g.lineTo(hx + hw + 14 * s, hy + 4 * s); g.closePath(); g.fill();
+    pxSpeckle(g, hx, hy - 50 * s, hw, 48 * s,
+      ['rgba(0,0,0,.20)', 'rgba(255,255,255,.18)'], 2460 + seed, Math.round(30 * s), 6);
+    if (K.snowCap) {
+      g.fillStyle = 'rgba(255,255,255,.95)';
+      g.beginPath();
+      g.moveTo(hx - 14 * s, hy + 4 * s); g.lineTo(x, hy - 56 * s);
+      g.lineTo(hx + hw + 14 * s, hy + 4 * s); g.lineTo(hx + hw - 2 * s, hy + 4 * s);
+      g.lineTo(x, hy - 42 * s); g.lineTo(hx + 2 * s, hy + 4 * s);
+      g.closePath(); g.fill();
+    }
+  }
+  // Chimney + pixel smoke puffs.
+  const chx = hx + hw * 0.76;
+  g.fillStyle = shade(wall, 0.66);
+  g.fillRect(pxSnap(chx), pxSnap(hy - 52 * s), Math.max(6, 13 * s), 30 * s);
+  for (let k = 0; k < 4; k++)
+    pxBlob(g, chx + 8 * s + k * 9 * s, hy - 62 * s - k * 15 * s,
+      (8 + k * 4) * s, (6 + k * 3) * s, `rgba(240,244,252,${0.4 - k * 0.07})`);
+  // Warm windows + arched door + balcony rail.
+  warmWindow(g, hx + 13 * s, hy + 20 * s, 24 * s, 30 * s, K.win, seed);
+  warmWindow(g, hx + hw - 37 * s, hy + 20 * s, 24 * s, 30 * s, K.win, seed + 1);
+  g.fillStyle = mix(K.trim, theme.skyBottom, pale * 0.3);
+  g.beginPath();
+  g.moveTo(x - 13 * s, platY); g.lineTo(x - 13 * s, platY - 40 * s);
+  g.arc(x, platY - 40 * s, 13 * s, Math.PI, TAU);
+  g.lineTo(x + 13 * s, platY); g.closePath(); g.fill();
+  g.fillStyle = '#ffd83d';
+  g.beginPath(); g.arc(x + 7 * s, platY - 24 * s, Math.max(2.4, 3.4 * s), 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(38,26,20,.8)'; g.lineWidth = Math.max(2, 3.4 * s);
+  g.beginPath();
+  g.moveTo(x - platW / 2, platY - 26 * s); g.lineTo(hx - 4 * s, platY - 26 * s);
+  g.moveTo(hx + hw + 4 * s, platY - 26 * s); g.lineTo(x + platW / 2, platY - 26 * s);
+  g.stroke();
+  // Rope ladder down the trunk + swing from a branch.
+  g.strokeStyle = 'rgba(90,62,36,.95)'; g.lineWidth = Math.max(2, 3.2 * s);
+  const ladX = x + 34 * s;
+  for (const dx of [-8, 8]) {
+    g.beginPath(); g.moveTo(ladX + dx * s, platY + 8 * s);
+    g.lineTo(ladX + dx * s - 6 * s, baseY - 6 * s); g.stroke();
+  }
+  g.lineWidth = Math.max(2, 3.6 * s);
+  for (let ry = platY + 22 * s; ry < baseY - 12 * s; ry += 17 * s) {
+    const f = (ry - platY) / Math.max(1, baseY - platY);
+    g.beginPath();
+    g.moveTo(ladX - 8 * s - 6 * s * f, ry); g.lineTo(ladX + 8 * s - 6 * s * f, ry);
+    g.stroke();
+  }
+  const swX = x - 80 * s, swTop = baseY - 196 * s;
+  g.strokeStyle = 'rgba(90,62,36,.9)'; g.lineWidth = Math.max(1.8, 2.8 * s);
+  for (const dx of [-11, 11]) {
+    g.beginPath(); g.moveTo(swX + dx * s, swTop);
+    g.lineTo(swX + dx * s, swTop + 74 * s); g.stroke();
+  }
+  g.fillStyle = mix('#a87347', theme.skyBottom, pale * 0.3);
+  g.fillRect(pxSnap(swX - 17 * s), pxSnap(swTop + 74 * s), 34 * s, Math.max(5, 8 * s));
+  // Hanging lanterns in accent / accent2 (warm light points).
+  for (let i = 0; i < 4; i++) {
+    const lx = x + (-96 + i * 64) * s, ly = platY - 34 * s - (i % 2) * 22 * s;
+    const col = i % 2 ? accent2 : theme.accent;
+    g.strokeStyle = 'rgba(38,26,20,.85)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(lx, ly - 20 * s); g.lineTo(lx, ly); g.stroke();
+    g.fillStyle = rgba(col, 0.26);
+    g.beginPath(); g.arc(lx, ly + 7 * s, 15 * s, 0, TAU); g.fill();
+    g.fillStyle = col;
+    g.fillRect(pxSnap(lx - 5 * s), pxSnap(ly), Math.max(5, 10 * s), Math.max(7, 14 * s));
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    g.fillRect(pxSnap(lx - 2 * s), pxSnap(ly + 3 * s), 4, 5);
+  }
+}
+// Stepped pixel mountain with facet shading, glowing ridge, snow /
+// dither cap and tiny lit dots (windows / trees) on the slopes.
+function pxMountain(g, x, baseY, w, h, col, hi, snowCol, seed = 0, glowCol = null) {
+  const step = 14;
+  for (let dx = -w / 2; dx < w / 2; dx += step) {
+    const f = 1 - Math.abs(dx + step / 2) / (w / 2);
+    const mh = h * Math.pow(Math.max(0, f), 0.82) *
+      (0.92 + hash01(seed + Math.round(dx), 2501) * 0.14);
+    g.fillStyle = dx < 0 ? col : shade(col, 0.78);
+    g.fillRect(pxSnap(x + dx), pxSnap(baseY - mh), step + 1, mh + 4);
+    if (snowCol && mh > h * 0.62) {
+      g.fillStyle = snowCol;
+      g.fillRect(pxSnap(x + dx), pxSnap(baseY - mh), step + 1,
+        Math.max(6, (mh - h * 0.62) * 0.55));
+    }
+  }
+  // Ridge highlight segments + slope cluster texture.
+  g.fillStyle = hi;
+  for (let dx = -w / 2; dx < 0; dx += step) {
+    const f = 1 - Math.abs(dx + step / 2) / (w / 2);
+    const mh = h * Math.pow(Math.max(0, f), 0.82);
+    g.fillRect(pxSnap(x + dx), pxSnap(baseY - mh), step + 1, 5);
+  }
+  pxSpeckle(g, x - w * 0.42, baseY - h * 0.72, w * 0.84, h * 0.66,
+    [rgba(hi, 0.5), 'rgba(0,0,0,.22)'], 2550 + seed * 7, 40, 6);
+  if (glowCol) {
+    for (let i = 0; i < 14; i++) {
+      const dx = (hash01(seed + i, 2561) - 0.5) * w * 0.8;
+      const f = 1 - Math.abs(dx) / (w / 2);
+      const dy = hash01(seed + i, 2562) * h * Math.pow(Math.max(0, f), 0.82) * 0.8;
+      g.fillStyle = rgba(glowCol, 0.85);
+      g.fillRect(pxSnap(x + dx), pxSnap(baseY - 12 - dy), 5, 5);
+    }
+  }
+}
+// Lake / sea / oasis / moat / canal band with reflections of the warm
+// windows + accent/accent2, pier with lanterns, boat, reeds, lilies.
+function pxLake(g, theme, deco, layer, baseY, pale) {
+  const kind = v15Of(deco).water;
+  const accent2 = accent2Of(theme);
+  const topY = baseY - (layer === 1 ? 88 : 94);
+  const cols = {
+    lake: ['#2fb9e8', '#1477c9', '#0b4a8f'], sea: ['#2fb9e8', '#1477c9', '#0b4a8f'],
+    oasis: ['#2fe0c8', '#14a8b9', '#0b6e8f'], frozen: ['#dff4ff', '#a8d8f2', '#7fb8e0'],
+    lava: ['#ffb703', '#ff7a2e', '#c22e1e'], moat: ['#3d2a6e', '#2a1a52', '#180f38'],
+    pond: ['#4a7a9e', '#2e5578', '#1c3852'], canal: ['#1c2a5e', '#141c44', '#0a0f2e'],
+    cloudsea: ['#ffffff', '#d8ecff', '#a8cbe8']
+  }[kind] || ['#2fb9e8', '#1477c9', '#0b4a8f'];
+  const grad = g.createLinearGradient(0, topY, 0, VIEW_H);
+  grad.addColorStop(0, saturate(mix(cols[0], theme.skyBottom, pale * 0.4), 0.3));
+  grad.addColorStop(0.4, saturate(mix(cols[1], theme.skyBottom, pale * 0.3), 0.3));
+  grad.addColorStop(1, saturate(cols[2], 0.24));
+  g.globalAlpha = layer === 1 ? 0.94 : 0.97;
+  g.fillStyle = grad;
+  g.fillRect(0, topY, STRIP_W, VIEW_H - topY);
+  g.globalAlpha = 1;
+  // Shoreline: bright foam / snow / glow edge with pixel steps.
+  const shoreCol = kind === 'lava' ? '#ffe45e' : kind === 'frozen' || kind === 'cloudsea'
+    ? '#ffffff' : 'rgba(255,255,255,.92)';
+  g.fillStyle = shoreCol;
+  for (let x = 0; x < STRIP_W; x += 28) {
+    const wob = Math.sin((x / STRIP_W) * TAU * 6 + layer * 2) * 3;
+    g.fillRect(x, pxSnap(topY + wob), 28, 5);
+  }
+  // Horizontal sparkle dashes (pixel water surface).
+  for (let i = 0; i < 92; i++) {
+    const x = hash01(i + layer * 40, 2601) * STRIP_W;
+    const y = topY + 10 + hash01(i + layer * 40, 2602) * (VIEW_H - topY - 22);
+    g.fillStyle = hash01(i, 2603) > 0.72 ? rgba(accent2, 0.55)
+      : `rgba(255,255,255,${0.16 + hash01(i, 2604) * 0.4})`;
+    g.fillRect(pxSnap(x), pxSnap(y), 10 + hash01(i, 2605) * 30, 3.4);
+  }
+  // Vertical reflection streaks: warm windows + accent/accent2 neon,
+  // wobbling segments that fade with depth (the mirror of the town).
+  const reflCols = ['#ffcd6e', theme.accent, accent2, '#ffffff'];
+  for (let i = 0; i < 26; i++) {
+    const x = (i + 0.5) * (STRIP_W / 26) + (hash01(i + layer * 7, 2611) - 0.5) * 34;
+    const col = reflCols[i % reflCols.length];
+    const len = 34 + hash01(i, 2612) * 52;
+    for (let seg = 0; seg < 6; seg++) {
+      const f = seg / 6;
+      g.fillStyle = rgba(col, (kind === 'frozen' ? 0.34 : 0.5) * (1 - f * 0.75));
+      const wob = Math.sin(seg * 1.7 + i * 2.3) * 5 * f;
+      g.fillRect(pxSnap(x + wob - (7 - seg)), pxSnap(topY + 8 + f * len),
+        Math.max(4, 14 - seg * 1.7), 5);
+    }
+  }
+  if (kind === 'frozen') { // ice cracks + snow drifts
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2.2; g.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const x = hash01(i, 2621) * STRIP_W, y = topY + 16 + hash01(i, 2622) * 56;
+      g.beginPath(); g.moveTo(x, y);
+      g.lineTo(x + 26 - hash01(i, 2623) * 52, y + 9);
+      g.lineTo(x + 44 - hash01(i, 2624) * 88, y + 20); g.stroke();
+    }
+  }
+  if (kind === 'lava') { // dark crust plates with glowing rims
+    for (let i = 0; i < 16; i++) {
+      const x = hash01(i, 2631) * STRIP_W, y = topY + 14 + hash01(i, 2632) * 58;
+      pxBlob(g, x, y, 26 + hash01(i, 2633) * 30, 8, 'rgba(70,26,22,.92)');
+      g.fillStyle = 'rgba(255,220,110,.9)';
+      g.fillRect(pxSnap(x - 20), pxSnap(y - 7), 40, 3.4);
+    }
+  }
+  // Reeds / cattails / lily pads on natural water.
+  if (kind === 'lake' || kind === 'oasis' || kind === 'pond') {
+    for (let i = 0; i < 22; i++) {
+      const x = hash01(i + layer * 3, 2641) * STRIP_W;
+      const hgt = 26 + hash01(i, 2642) * 30;
+      g.strokeStyle = deco === 'ghost' ? 'rgba(90,120,110,.9)' : 'rgba(30,140,80,.95)';
+      g.lineWidth = 3.4; g.lineCap = 'round';
+      for (let b = -1; b <= 1; b++) {
+        g.beginPath(); g.moveTo(x + b * 7, topY + 16);
+        g.quadraticCurveTo(x + b * 11, topY + 16 - hgt * 0.6, x + b * 15, topY + 14 - hgt);
+        g.stroke();
+      }
+      g.fillStyle = '#8a5a33';
+      g.fillRect(pxSnap(x - 2.4), pxSnap(topY + 8 - hgt), 5, 13);
+    }
+    if (deco === 'jungle' || deco === 'flowers' || deco === 'mushrooms') {
+      for (let i = 0; i < 10; i++) {
+        const x = hash01(i, 2651) * STRIP_W, y = topY + 22 + hash01(i, 2652) * 48;
+        pxBlob(g, x, y, 17, 6, 'rgba(35,170,90,.95)');
+        if (i % 3 === 0) {
+          g.fillStyle = theme.accent;
+          g.beginPath(); g.arc(x + 6, y - 4, 4.6, 0, TAU); g.fill();
+        }
+      }
+    }
+  }
+  // Pier / Steg with posts, lanterns and a little boat (near layer).
+  if (layer === 2 && kind !== 'lava' && kind !== 'cloudsea') {
+    for (const slot of [0.24, 0.74]) {
+      const px0 = STRIP_W * slot + (hash01(Math.round(slot * 100), 2661) - 0.5) * 90;
+      const deckY = topY + 20, deckW = 190;
+      g.fillStyle = 'rgba(10,14,34,.25)';
+      g.fillRect(px0 + 6, deckY + 26, deckW, 9); // water shadow
+      g.fillStyle = '#6b4226';
+      for (let p = 0; p < 5; p++)
+        g.fillRect(pxSnap(px0 + 12 + p * 42), deckY, 9, 44);
+      g.fillStyle = '#a87347';
+      g.fillRect(pxSnap(px0), pxSnap(deckY - 8), deckW, 11);
+      g.fillStyle = 'rgba(0,0,0,.28)';
+      for (let p = 0; p < 9; p++) g.fillRect(pxSnap(px0 + 10 + p * 21), pxSnap(deckY - 8), 3, 11);
+      g.fillStyle = 'rgba(255,255,255,.30)';
+      g.fillRect(pxSnap(px0), pxSnap(deckY - 8), deckW, 3);
+      // Lantern posts (accent + accent2) with reflection streaks.
+      for (const [lx, col] of [[px0 + 14, theme.accent], [px0 + deckW - 14, accent2]]) {
+        g.fillStyle = '#4a3220';
+        g.fillRect(pxSnap(lx - 3), pxSnap(deckY - 52), 6, 46);
+        g.fillStyle = rgba(col, 0.30);
+        g.beginPath(); g.arc(lx, deckY - 58, 19, 0, TAU); g.fill();
+        g.fillStyle = col;
+        g.fillRect(pxSnap(lx - 6), pxSnap(deckY - 66), 12, 16);
+        g.fillStyle = 'rgba(255,255,255,.92)';
+        g.fillRect(pxSnap(lx - 2.4), pxSnap(deckY - 62), 5, 7);
+        for (let seg = 0; seg < 5; seg++) {
+          g.fillStyle = rgba(col, 0.5 - seg * 0.09);
+          g.fillRect(pxSnap(lx - 7 + Math.sin(seg * 2.1) * 4), pxSnap(deckY + 8 + seg * 11),
+            14 - seg * 2, 4.6);
+        }
+      }
+      // Boat tied to the pier: hull, mast, sail, lantern.
+      const bx = px0 + deckW + 62, by = deckY + 16;
+      g.fillStyle = 'rgba(10,14,34,.30)';
+      g.beginPath(); g.ellipse(bx, by + 17, 54, 8, 0, 0, TAU); g.fill();
+      g.fillStyle = mix(KULISSE[deco] ? KULISSE[deco].roofs[0] : '#c65d3b', '#000000', 0.12);
+      g.beginPath();
+      g.moveTo(bx - 52, by - 8); g.lineTo(bx + 52, by - 8);
+      g.lineTo(bx + 34, by + 15); g.lineTo(bx - 34, by + 15);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.4)';
+      g.fillRect(pxSnap(bx - 52), pxSnap(by - 8), 104, 4);
+      g.strokeStyle = '#5d3a24'; g.lineWidth = 4.4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(bx, by - 8); g.lineTo(bx, by - 76); g.stroke();
+      g.fillStyle = 'rgba(255,250,238,.96)';
+      g.beginPath();
+      g.moveTo(bx + 4, by - 74); g.lineTo(bx + 4, by - 14); g.lineTo(bx + 42, by - 14);
+      g.closePath(); g.fill();
+      g.fillStyle = rgba(accent2, 0.85);
+      g.beginPath();
+      g.moveTo(bx - 4, by - 68); g.lineTo(bx - 4, by - 14); g.lineTo(bx - 30, by - 14);
+      g.closePath(); g.fill();
+      g.fillStyle = theme.accent;
+      g.beginPath();
+      g.moveTo(bx, by - 76); g.lineTo(bx + 19, by - 71); g.lineTo(bx, by - 66);
+      g.closePath(); g.fill();
+    }
+  }
+}
+// Distant depth plane: glowing mountains (bright), layered neon
+// skyline (dusk), obsidian spires / cave arches / mesas (thematic).
+function pxFarSilhouette(g, theme, deco, layer, baseY, pale) {
+  const kind = v15Of(deco).far;
+  const accent2 = accent2Of(theme);
+  const dusk = isDusk(theme, deco, null) || DUSK_DECOS.has(deco) || WARM_DUSK_DECOS.has(deco);
+  if (kind === 'mountains' || kind === 'mesa') {
+    const col = mix(saturate(theme.hill, 0.3), theme.skyBottom, 0.52);
+    const hi = mix('#ffffff', theme.skyBottom, 0.35);
+    const snow = (deco === 'snow' || deco === 'christmas' || deco === 'night')
+      ? 'rgba(255,255,255,.95)' : 'rgba(240,248,255,.85)';
+    for (let i = 0; i < 4; i++) {
+      const x = i * 420 + 130 + hash01(i, 2701) * 120;
+      const w = 520 + hash01(i, 2702) * 220;
+      const h = (kind === 'mesa' ? 190 : 300) + hash01(i, 2703) * 130;
+      if (kind === 'mesa') {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(x - w / 2, baseY + 30); g.lineTo(x - w * 0.3, baseY - h);
+        g.lineTo(x + w * 0.3, baseY - h); g.lineTo(x + w / 2, baseY + 30);
+        g.closePath(); g.fill();
+        g.fillStyle = hi; g.fillRect(pxSnap(x - w * 0.3), pxSnap(baseY - h), w * 0.6, 6);
+        pxSpeckle(g, x - w * 0.4, baseY - h + 14, w * 0.8, h * 0.8,
+          [rgba(accent2, 0.4), 'rgba(0,0,0,.18)'], 2710 + i * 31, 46, 6);
+      } else {
+        pxMountain(g, x, baseY + 34, w, h, col, hi, snow, i * 7 + layer,
+          dusk ? accent2 : theme.accent);
+      }
+    }
+    return;
+  }
+  if (kind === 'spires' || kind === 'arches') {
+    const col = mix('#241430', theme.skyBottom, 0.3);
+    for (let i = 0; i < 6; i++) {
+      const x = i * 276 + 90 + hash01(i, 2721) * 90;
+      const h = 250 + hash01(i, 2722) * 190, w = 120 + hash01(i, 2723) * 90;
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(x - w / 2, baseY + 34); g.lineTo(x - w * 0.14, baseY - h);
+      g.lineTo(x + w * 0.14, baseY - h); g.lineTo(x + w / 2, baseY + 34);
+      g.closePath(); g.fill();
+      // Glowing cracks / crystal veins in accent + accent2.
+      g.strokeStyle = rgba(i % 2 ? accent2 : theme.accent, 0.85);
+      g.lineWidth = 3.4; g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x, baseY - h + 12);
+      g.lineTo(x - w * 0.12, baseY - h * 0.55);
+      g.lineTo(x + w * 0.08, baseY - h * 0.2);
+      g.stroke();
+      pxSpeckle(g, x - w * 0.4, baseY - h, w * 0.8, h,
+        [rgba(theme.accent, 0.6), rgba(accent2, 0.6), 'rgba(255,255,255,.5)'],
+        2730 + i * 37, 30, 5);
+    }
+    return;
+  }
+  // Towers / neon skyline: dark blue-violet slabs, lit windows and
+  // signs in cyan / pink / orange (accent, accent2, warm), haze-ready.
+  const winCols = ['#22e6ff', theme.accent, accent2, '#ffb703', '#ffcd6e'];
+  let x = -40, i = layer * 31;
+  while (x < STRIP_W + 60) {
+    const w = 92 + hash01(i, 2741) * 96;
+    const h = 270 + hash01(i, 2742) * 210;
+    const body = mix(deco === 'cybercity' ? '#2a1a5e' : '#2c2448',
+      theme.skyBottom, 0.34);
+    g.fillStyle = body;
+    g.fillRect(pxSnap(x), pxSnap(baseY - h), w, h + 34);
+    g.fillStyle = 'rgba(255,255,255,.14)';
+    g.fillRect(pxSnap(x), pxSnap(baseY - h), 5, h + 34);
+    // Roof details: antenna + beacon, water tank, spire.
+    g.strokeStyle = body; g.lineWidth = 4; g.lineCap = 'round';
+    const ax = x + w * (0.3 + hash01(i, 2743) * 0.4);
+    g.beginPath(); g.moveTo(ax, baseY - h); g.lineTo(ax, baseY - h - 38); g.stroke();
+    g.fillStyle = winCols[i % winCols.length];
+    g.beginPath(); g.arc(ax, baseY - h - 42, 4.4, 0, TAU); g.fill();
+    // Lit window grid (pixel clusters).
+    const cols = Math.max(2, Math.floor(w / 24)), rows = Math.floor(h / 30);
+    for (let cxI = 0; cxI < cols; cxI++) {
+      for (let ry = 0; ry < rows; ry++) {
+        if (hash01(i * 91 + cxI * 7 + ry, 2751) < 0.32) continue;
+        g.fillStyle = rgba(winCols[(i + cxI + ry) % winCols.length], 0.92);
+        g.fillRect(pxSnap(x + 10 + cxI * 24), pxSnap(baseY - h + 16 + ry * 30), 11, 15);
+      }
+    }
+    // Vertical neon sign strip on some towers.
+    if (i % 3 === 0) {
+      const col = winCols[(i + 1) % winCols.length];
+      g.fillStyle = rgba(col, 0.28);
+      g.fillRect(pxSnap(x + w - 20), pxSnap(baseY - h + 30), 15, Math.min(150, h * 0.5));
+      g.fillStyle = col;
+      g.fillRect(pxSnap(x + w - 16), pxSnap(baseY - h + 34), 7, Math.min(142, h * 0.5 - 8));
+    }
+    x += w + 8 + hash01(i, 2744) * 26;
+    i++;
+  }
+}
 
 // --- V14 lebendige Kulisse (Leon): ganze Staedte/Doerfer im Hintergrund
 // jeder Map, detailverliebte Pixel-Art-Mikrodetails (Fenster mit
@@ -1300,8 +2565,10 @@ function kulissePerson(g, x, y, s, shirt, skin, hair) {
 }
 
 function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
-  const wall = mix(K.walls[Math.abs(seed) % K.walls.length], theme.skyBottom, pale * 0.55);
-  const roofCol = mix(K.roofs[Math.abs(seed * 3 + 1) % K.roofs.length], theme.skyBottom, pale * 0.45);
+  // V15: saturated walls/roofs (less pale wash), accent2 details.
+  const wall = saturate(mix(K.walls[Math.abs(seed) % K.walls.length], theme.skyBottom, pale * 0.38), 0.22, 0.3);
+  const roofCol = saturate(mix(K.roofs[Math.abs(seed * 3 + 1) % K.roofs.length], theme.skyBottom, pale * 0.3), 0.3, 0.2);
+  const accent2 = accent2Of(theme);
   const trim = mix(K.trim, theme.skyBottom, pale * 0.4);
   const top = baseY - h;
   const rnd = (a, b) => hash01(seed * 17 + a, b);
@@ -1326,6 +2593,12 @@ function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
   for (let ry = top + 16; ry < baseY - lift - 8; ry += 15) {
     g.beginPath(); g.moveTo(x + 3, ry); g.lineTo(x + w - 3, ry); g.stroke();
   }
+  // Pixel cluster texture + dark outline (crisp pixel-art house).
+  pxSpeckle(g, x, top, w, h - lift,
+    ['rgba(255,255,255,.15)', 'rgba(0,0,0,.13)', rgba(accent2, 0.10)],
+    3700 + seed * 13, Math.round(w * 0.38), 5);
+  g.strokeStyle = 'rgba(30,22,34,.55)'; g.lineWidth = 3;
+  g.strokeRect(x + 1.5, top + 1.5, w - 3, h - lift - 3);
   if (seed % 3 === 0) { // timber frame beams (Fachwerk)
     g.strokeStyle = rgba(trim, 0.55); g.lineWidth = 4;
     g.strokeRect(x + 3, top + 3, w - 6, h - lift - 6);
@@ -1394,6 +2667,10 @@ function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
       g.strokeRect(x + w * 0.62 + 3, ry - 19, 20, 11);
     }
   }
+  // Roof pixel clusters (tiles / shingles / snow sparkle).
+  pxSpeckle(g, x - 6, ry - h * 0.4, w + 12, h * 0.42,
+    ['rgba(255,255,255,.20)', 'rgba(0,0,0,.18)', rgba(accent2, 0.12)],
+    3800 + seed * 17, Math.round(w * 0.34), 6);
   // Chimney with static smoke curls (dynamic smoke is a vignette).
   if (seed % 2 === 0 && K.roof !== 'flat' && K.roof !== 'crystal') {
     const cx = x + w * (0.22 + rnd(9, 81) * 0.5);
@@ -1419,11 +2696,15 @@ function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
       const wy = ry + 16 + ri * 44;
       const ww = Math.max(6, Math.min(22, (w - 24) / cols - 7)), wh = 27;
       if (wy + wh > baseY - lift - 34) continue;
-      const lit = rnd(ci * 7 + ri, 91) > 0.34;
+      const lit = rnd(ci * 7 + ri, 91) > 0.3;
+      if (lit) { // warm halo pooling on the wall around lit windows
+        g.fillStyle = rgba((ci + ri) % 4 === 3 ? accent2 : K.win, 0.20);
+        g.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
+      }
       g.fillStyle = shade(wall, 0.6);
       if (K.roundWin) { g.beginPath(); g.arc(wx + ww / 2, wy + wh / 2, ww * 0.62, 0, TAU); g.fill(); }
       else g.fillRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5);
-      g.fillStyle = lit ? rgba(K.win, 0.96) : 'rgba(24,34,58,.88)';
+      g.fillStyle = lit ? rgba((ci + ri) % 4 === 3 ? accent2 : K.win, 0.97) : 'rgba(24,34,58,.88)';
       if (K.roundWin) { g.beginPath(); g.arc(wx + ww / 2, wy + wh / 2, ww * 0.52, 0, TAU); g.fill(); }
       else g.fillRect(wx, wy, ww, wh);
       if (lit && rnd(ci + ri, 92) > 0.55) { // person looking out
@@ -1591,31 +2872,80 @@ function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
 // the strip overflow-wrap in stripsFor() makes it seamless.
 function paintTownRow(g, theme, deco, layer, baseY, pale) {
   const K = kulisseOf(deco);
-  const scale = [0.6, 0.84, 1.02][layer] || 0.84;
-  const alpha = [0.62, 0.82, 0.94][layer] || 0.82;
+  const V15 = v15Of(deco);
+  // V15: towns/treehouses much taller + more visible (reference:
+  // houses high in the canopy, layered depth), still baked once.
+  const scale = [0.78, 1.0, 1.16][layer] || 1.0;
+  const alpha = [0.78, 0.92, 1][layer] || 0.92;
   g.save();
   g.globalAlpha = alpha;
-  let x = -70;
+  let x = -90;
   let i = layer * 40;
-  while (x < STRIP_W + 90) {
-    const w = (86 + hash01(i, 111) * 74) * scale;
-    const h = (104 + hash01(i, 112) * 104) * scale;
-    // Occasional landmark gap: clock tower / church / lighthouse-ish.
-    if (i % 7 === 3) {
-      const tw = 54 * scale, th = h * 1.55;
+  while (x < STRIP_W + 110) {
+    const w = (92 + hash01(i, 111) * 82) * scale;
+    const h = (138 + hash01(i, 112) * 128) * scale;
+    const slot = ((i % 7) + 7) % 7;
+    if (V15.house === 'treehouse' && (slot === 1 || slot === 5)) {
+      // Baumhaus high in a giant tree (the reference centrepiece).
+      const ts = scale * (0.8 + hash01(i, 114) * 0.22);
+      pxTreehouse(g, x + 84 * scale, baseY + 6, ts, theme, deco, i, pale);
+      x += 208 * scale;
+    } else if (slot === 3) {
+      // Landmark: clock tower / church / lighthouse-ish, taller.
+      const tw = 58 * scale, th = h * 1.62;
       paintKulisseHouse(g, x, baseY, tw, th, K, i + 500, layer, pale, theme);
-      // clock face
-      const cx = x + tw / 2, cy = baseY - th + 44 * scale;
+      const cx = x + tw / 2, cy = baseY - th + 48 * scale;
+      g.fillStyle = rgba(accent2Of(theme), 0.3);
+      g.beginPath(); g.arc(cx, cy, 24 * scale, 0, TAU); g.fill();
       g.fillStyle = '#fff8e1';
-      g.beginPath(); g.arc(cx, cy, 15 * scale, 0, TAU); g.fill();
+      g.beginPath(); g.arc(cx, cy, 16 * scale, 0, TAU); g.fill();
       g.strokeStyle = 'rgba(40,30,24,.9)'; g.lineWidth = 2.6;
-      g.beginPath(); g.arc(cx, cy, 15 * scale, 0, TAU); g.stroke();
+      g.beginPath(); g.arc(cx, cy, 16 * scale, 0, TAU); g.stroke();
       g.lineCap = 'round';
-      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - 10 * scale); g.stroke();
-      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + 7 * scale, cy + 3 * scale); g.stroke();
-      x += tw + 10 * scale;
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - 11 * scale); g.stroke();
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + 8 * scale, cy + 3 * scale); g.stroke();
+      x += tw + 12 * scale;
     } else {
       paintKulisseHouse(g, x, baseY, w, h, K, i, layer, pale, theme);
+      // Lush tree / thematic equivalent squeezing between houses.
+      if (slot === 0 || slot === 4) {
+        const tx = x + w + 24 * scale, ts = scale * (0.58 + hash01(i, 115) * 0.26);
+        const pal = {
+          leaf: saturate(mix(theme.top, theme.skyBottom, pale * 0.4), 0.3),
+          leafHi: saturate(mix(theme.topLight || '#69db7c', theme.skyBottom, pale * 0.35), 0.32, 0.4),
+          leafDark: mix(shade(theme.hillDark, 0.72), theme.skyBottom, pale * 0.35),
+          trunk: mix('#7a4a2e', theme.skyBottom, pale * 0.35),
+          accent: theme.accent, accent2: accent2Of(theme)
+        };
+        if (V15.tree === 'pine') pxPine(g, tx, baseY + 4, ts * 1.06, pal, i, !!K.snowCap);
+        else if (V15.tree === 'palm') silPalm(g, tx, baseY + 4, ts * 1.5, pal.leaf, pal.trunk);
+        else if (V15.tree === 'shroom')
+          silMushroom(g, tx, baseY + 6, ts * 1.7, saturate(theme.accent, 0.3),
+            mix('#ffe9c9', theme.skyBottom, pale * 0.4), 'rgba(255,255,255,.9)');
+        else if (V15.tree === 'crystal')
+          silCrystal(g, tx, baseY + 6, ts * 1.9, mix('#45d2ff', theme.skyBottom, pale * 0.4),
+            'rgba(216,244,255,.95)');
+        else if (V15.tree === 'dead') silDeadTree(g, tx, baseY + 4, ts * 1.55, shade(pal.leafDark, 0.8));
+        else if (V15.tree === 'holo') {
+          // Hologram tree: neon trunk + translucent cyan/pink canopy.
+          g.strokeStyle = 'rgba(34,230,255,.85)'; g.lineWidth = 5 * ts; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(tx, baseY + 4);
+          g.quadraticCurveTo(tx + 10 * ts, baseY - 90 * ts, tx, baseY - 170 * ts); g.stroke();
+          pxBlob(g, tx, baseY - 216 * ts, 74 * ts, 58 * ts, 'rgba(34,230,255,.30)');
+          pxBlob(g, tx - 30 * ts, baseY - 186 * ts, 48 * ts, 38 * ts, rgba(theme.accent, 0.32));
+          pxBlob(g, tx + 34 * ts, baseY - 192 * ts, 44 * ts, 36 * ts, rgba(accent2Of(theme), 0.32));
+          pxSpeckle(g, tx - 70 * ts, baseY - 268 * ts, 140 * ts, 110 * ts,
+            ['rgba(160,245,255,.9)', rgba(theme.accent, 0.8), rgba(accent2Of(theme), 0.8)],
+            3900 + i * 13, 36, 5);
+        } else if (V15.tree === 'cloud') {
+          pxBlob(g, tx, baseY - 120 * ts, 66 * ts, 42 * ts, 'rgba(255,255,255,.92)');
+          pxBlob(g, tx - 20 * ts, baseY - 152 * ts, 46 * ts, 34 * ts, 'rgba(255,255,255,.95)');
+          pxSpeckle(g, tx - 60 * ts, baseY - 180 * ts, 120 * ts, 80 * ts,
+            [rgba(theme.accent, 0.6), rgba(accent2Of(theme), 0.6), 'rgba(190,220,255,.8)'],
+            3950 + i * 13, 28, 5);
+        } else pxTree(g, tx, baseY + 4, ts, pal, i);
+        x += 52 * scale;
+      }
       x += w + (4 + hash01(i, 113) * 16) * scale;
     }
     i++;
@@ -1627,10 +2957,12 @@ function paintLayer(g, theme, deco, layer) {
   // layer: 0 far, 1 mid, 2 near, 3 foreground. Atmospheric perspective:
   // far = pale & blue-shifted, near = saturated & darker.
   const baseY = [656, 688, 716, VIEW_H + 6][layer];
-  const pale = [0.58, 0.3, 0, 0][layer];
-  let col = mix(theme.hill, theme.skyBottom, pale);
-  let colDark = mix(theme.hillDark, theme.skyBottom, pale);
-  if (layer === 2) { col = shade(theme.hill, 0.94); colDark = shade(theme.hillDark, 0.9); }
+  // V15: less pale wash, saturated layer colours (far still lighter
+  // for atmospheric perspective, but colours stay intense).
+  const pale = [0.42, 0.2, 0, 0][layer];
+  let col = saturate(mix(theme.hill, theme.skyBottom, pale), 0.3, 0.25);
+  let colDark = saturate(mix(theme.hillDark, theme.skyBottom, pale), 0.28, 0.15);
+  if (layer === 2) { col = saturate(shade(theme.hill, 0.96), 0.34, 0.3); colDark = saturate(shade(theme.hillDark, 0.92), 0.3, 0.15); }
   if (layer === 3) { col = shade(theme.hillDark, 0.42); colDark = col; }
   if (deco === 'cybercity') {
     // Lift the skyline out of the night: violet far towers, blue mid.
@@ -1638,18 +2970,20 @@ function paintLayer(g, theme, deco, layer) {
     if (layer === 1) { col = mix(col, '#2a2a6a', 0.45); colDark = mix(colDark, '#1d1d4d', 0.45); }
   }
   const trunk = shade(colDark, 0.62);
-  const accent = mix(theme.accent, theme.skyBottom, pale * 0.8);
+  const accent = saturate(mix(theme.accent, theme.skyBottom, pale * 0.55), 0.3);
+  const accent2 = accent2Of(theme);
   const seed = layer * 100;
   // Edge wrap is handled centrally by stripsFor (triple paint), so a
   // motif is painted exactly once here — no double-drawn alpha at seams.
   const wrap = (x, fn) => fn(x);
   const spacing = [384, 256, 192][layer] || 256;
-  const s = [0.85, 1.05, 1.3][layer] || 1;
+  const s = [0.95, 1.18, 1.42][layer] || 1; // V15: bigger motifs
 
   if (layer === 3) { paintForeground(g, theme, deco, col); return; }
 
   // Ground ridge for the layer (clouds/beach/desert get special bases).
   if (deco === 'clouds') {
+    if (layer === 0) pxFarSilhouette(g, theme, deco, layer, baseY, pale);
     g.fillStyle = layer === 2 ? 'rgba(255,255,255,.96)' : mix('#ffffff', theme.skyBottom, pale);
     for (let i = 0; i < STRIP_W / 192; i++) {
       const x = i * 192 + hash01(i + seed, 61) * 60;
@@ -1665,7 +2999,11 @@ function paintLayer(g, theme, deco, layer) {
       g.fillStyle = 'rgba(90,130,190,.18)';
       g.fillRect(0, baseY + 16, STRIP_W, 26);
     }
-    paintTownRow(g, theme, deco, layer, baseY + 6, pale); // V14 Wolkenstadt
+    // Cloud-sea sparkle + accent/accent2 reflection dashes.
+    pxSpeckle(g, 0, baseY - 40, STRIP_W, 84,
+      ['rgba(255,255,255,.9)', rgba(theme.accent, 0.5), rgba(accent2, 0.5)],
+      4000 + layer * 101, 90, 5);
+    paintTownRow(g, theme, deco, layer, baseY + 6, pale); // Wolkenstadt + Baumhaeuser
     return;
   }
   if (deco === 'beach' && layer === 0) {
@@ -1679,6 +3017,16 @@ function paintLayer(g, theme, deco, layer) {
     for (let i = 0; i < 46; i++) {
       const x = hash01(i, 71) * STRIP_W, y = 544 + hash01(i, 72) * 120;
       g.fillRect(x, y, 22 + hash01(i, 73) * 42, 3);
+    }
+    // Sun/window reflection streaks on the sea (accent + accent2).
+    for (let i = 0; i < 22; i++) {
+      const x = (i + 0.5) * (STRIP_W / 22) + (hash01(i, 74) - 0.5) * 30;
+      const colr = ['#ffcd6e', theme.accent, accent2, '#ffffff'][i % 4];
+      for (let seg = 0; seg < 6; seg++) {
+        g.fillStyle = rgba(colr, 0.5 - seg * 0.07);
+        g.fillRect(pxSnap(x + Math.sin(seg * 1.8 + i) * 5 - 7 + seg),
+          pxSnap(540 + seg * 17), Math.max(4, 15 - seg * 1.8), 5);
+      }
     }
   }
   // Rolling ridge base (V9): vertical gradient shading, an extra paler
@@ -1698,6 +3046,21 @@ function paintLayer(g, theme, deco, layer) {
     g.fillStyle = mix(theme.hill, theme.skyBottom, 0.74);
     ridgePath(-58);
     g.fill();
+    // V15 distant plane: glowing mountains / neon skyline / spires.
+    if (!(deco === 'beach')) pxFarSilhouette(g, theme, deco, layer, baseY, pale);
+    else pxFarSilhouette(g, theme, deco, layer, 560, pale);
+  }
+  if (layer === 1 && (DUSK_DECOS.has(deco) || WARM_DUSK_DECOS.has(deco))) {
+    // Second skyline plane behind the mid town (dusk depth + haze).
+    g.save();
+    g.globalAlpha = 0.82;
+    pxFarSilhouette(g, theme, deco, layer, baseY + 8, pale);
+    g.restore();
+    const haze2 = g.createLinearGradient(0, baseY - 260, 0, baseY + 20);
+    haze2.addColorStop(0, rgba(accent2, 0));
+    haze2.addColorStop(1, rgba(accent2, 0.16));
+    g.fillStyle = haze2;
+    g.fillRect(0, baseY - 260, STRIP_W, 280);
   }
   const ridgeGrad = g.createLinearGradient(0, baseY - 80, 0, VIEW_H);
   ridgeGrad.addColorStop(0, shade(col, 1.08));
@@ -1714,34 +3077,37 @@ function paintLayer(g, theme, deco, layer) {
     if (x === 0) g.moveTo(x, ridgeY(x)); else g.lineTo(x, ridgeY(x));
   }
   g.stroke();
-  // Baked texture: speckles + per-atmosphere ground detail dots.
-  for (let i = 0; i < 110; i++) {
+  // Baked texture: chunky pixel clusters + dither along the crest.
+  for (let i = 0; i < 170; i++) {
     const x = hash01(i + seed, 85) * STRIP_W;
-    const y = ridgeY(x) + 10 + hash01(i + seed, 86) * Math.max(18, VIEW_H - ridgeY(x) - 16);
-    g.fillStyle = hash01(i + seed, 87) > 0.5 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.13)';
-    g.beginPath(); g.ellipse(x, y, 2 + hash01(i + seed, 88) * 4.5, 1.4 + hash01(i + seed, 89) * 2.6, 0, 0, TAU); g.fill();
+    const y = ridgeY(x) + 8 + hash01(i + seed, 86) * Math.max(18, VIEW_H - ridgeY(x) - 16);
+    g.fillStyle = hash01(i + seed, 87) > 0.62 ? 'rgba(255,255,255,.16)'
+      : hash01(i + seed, 87) > 0.3 ? 'rgba(0,0,0,.17)' : rgba(accent2, 0.13);
+    const sz = 4 + hash01(i + seed, 88) * 7;
+    g.fillRect(pxSnap(x), pxSnap(y), pxSnap(sz) || 4, pxSnap(sz * 0.7) || 4);
   }
-  // V13 painted ridge: directional brush strokes following the crest
-  // (light strokes above, shade strokes below) + a soft haze wash so
-  // far layers melt into the sky instead of ending in a hard silhouette.
-  g.lineCap = 'round';
-  for (let i = 0; i < 70; i++) {
+  // Stepped crest highlight segments (pixel rim light).
+  g.fillStyle = layer === 2 ? rgba(theme.accent, 0.5) : 'rgba(255,255,255,.45)';
+  for (let x = 0; x < STRIP_W; x += 32) {
+    if (hash01(x + seed, 90) < 0.3) continue;
+    g.fillRect(x, pxSnap(ridgeY(x + 16) - 3), 30, 4.4);
+  }
+  // V15 ridge cluster strokes: stepped light/shade dashes following
+  // the crest + haze wash so far layers melt into the dusk/sky.
+  for (let i = 0; i < 80; i++) {
     const bx = hash01(i + seed, 911) * STRIP_W;
-    const by = ridgeY(bx) + 8 + hash01(i + seed, 912) * 90;
-    const len = 46 + hash01(i + seed, 913) * 120;
-    g.strokeStyle = hash01(i + seed, 914) > 0.45
-      ? `rgba(255,255,255,${0.05 + hash01(i + seed, 915) * 0.07})`
-      : `rgba(10,14,34,${0.05 + hash01(i + seed, 915) * 0.08})`;
-    g.lineWidth = 5 + hash01(i + seed, 916) * 9;
-    g.beginPath();
-    g.moveTo(bx, by);
-    g.quadraticCurveTo(bx + len * 0.5, by - 5 + hash01(i + seed, 917) * 10, bx + len, by);
-    g.stroke();
+    const by = ridgeY(bx) + 10 + hash01(i + seed, 912) * 96;
+    const len = 30 + hash01(i + seed, 913) * 86;
+    g.fillStyle = hash01(i + seed, 914) > 0.45
+      ? `rgba(255,255,255,${0.07 + hash01(i + seed, 915) * 0.09})`
+      : `rgba(10,14,34,${0.07 + hash01(i + seed, 915) * 0.10})`;
+    g.fillRect(pxSnap(bx), pxSnap(by), pxSnap(len), 5 + hash01(i + seed, 916) * 6);
   }
   if (layer < 2) {
     const haze = g.createLinearGradient(0, baseY - 150, 0, baseY + 30);
     haze.addColorStop(0, rgba(theme.skyBottom, 0));
-    haze.addColorStop(1, rgba(theme.skyBottom, layer === 0 ? 0.34 : 0.18));
+    haze.addColorStop(0.7, rgba(accent2, layer === 0 ? 0.13 : 0.07));
+    haze.addColorStop(1, rgba(theme.skyBottom, layer === 0 ? 0.30 : 0.16));
     g.fillStyle = haze;
     g.fillRect(0, baseY - 150, STRIP_W, 180);
   }
@@ -1753,11 +3119,15 @@ function paintLayer(g, theme, deco, layer) {
     beach: ['#ffffff', '#ffd9e8'], cybercity: ['#ff2e88', '#22e6ff', '#ffe45e'], christmas: ['#ffd83d', '#ff4757', '#51ffb0', '#ffffff']
   }[deco];
   if (dotCols) {
-    for (let i = 0; i < 42; i++) {
+    const cols15 = [...dotCols, accent2, theme.accent];
+    for (let i = 0; i < 64; i++) {
       const x = hash01(i + seed, 93) * STRIP_W;
-      const y = ridgeY(x) + 6 + hash01(i + seed, 94) * 54;
-      g.fillStyle = rgba(dotCols[i % dotCols.length], layer === 0 ? 0.4 : 0.75);
-      g.beginPath(); g.arc(x, y, 1.8 + hash01(i + seed, 95) * 2.6, 0, TAU); g.fill();
+      const y = ridgeY(x) + 6 + hash01(i + seed, 94) * 60;
+      g.fillStyle = rgba(cols15[i % cols15.length], layer === 0 ? 0.5 : 0.85);
+      const sz = 4 + hash01(i + seed, 95) * 5;
+      g.fillRect(pxSnap(x), pxSnap(y), sz, sz * 0.85);
+      g.fillStyle = 'rgba(255,255,255,.8)';
+      g.fillRect(pxSnap(x), pxSnap(y), 2.4, 2.4);
     }
   }
   if (deco === 'desert' || deco === 'beach') {
@@ -1774,10 +3144,13 @@ function paintLayer(g, theme, deco, layer) {
     }
   }
 
-  // V14: ganze Stadt/Dorf-Kulisse hinter den Motiven (beach far = Meer).
+  // V14/V15: Stadt/Baumhaus-Kulisse hinter den Motiven (beach far = Meer).
   if (!(deco === 'beach' && layer === 0)) {
     paintTownRow(g, theme, deco, layer, baseY + 20, pale);
   }
+  // V15 See/Steg/Spiegelung (mid+near): shoreline in front of the
+  // town bases, motifs rise behind/above it. Beach far has its sea.
+  if (layer >= 1) pxLake(g, theme, deco, layer, baseY + 20, pale);
   for (let i = 0; i < STRIP_W / spacing; i++) {
     const x = i * spacing + 40 + hash01(i + seed, 81) * (spacing - 80);
     const sc = s * (0.8 + hash01(i + seed, 82) * 0.45);
@@ -1789,23 +3162,29 @@ function paintLayer(g, theme, deco, layer) {
       switch (deco) {
         case 'flowers':
           silHill(g, ox, by + 16, 150 * sc, colDark);
-          if (i % 2 === 0) silTree(g, ox + 30, by + 8, sc, colDark, trunk);
+          if (i % 2 === 0) silTree(g, ox + 30, by + 8, sc * 1.02, colDark, trunk);
+          else silTree(g, ox - 40 * sc, by + 12, sc * 0.78, col, trunk);
           break;
         case 'jungle':
-          silTree(g, ox, by + 10, sc * 1.25, colDark, trunk);
-          silTree(g, ox + 74 * sc, by + 14, sc * 0.8, col, trunk);
+          silTree(g, ox, by + 10, sc * 1.18, colDark, trunk);
+          if (i % 2 === 0) silTree(g, ox + 92 * sc, by + 14, sc * 0.82, col, trunk);
           break;
         case 'mushrooms':
-          silMushroom(g, ox, by + 12, sc * 1.15, accent, mix('#ffe9c9', theme.skyBottom, pale), 'rgba(255,255,255,.85)');
+          silMushroom(g, ox, by + 12, sc * 1.45, accent, mix('#ffe9c9', theme.skyBottom, pale), 'rgba(255,255,255,.85)');
           if (i % 2) silMushroom(g, ox + 92 * sc, by + 14, sc * 0.6, colDark, mix('#ffe9c9', theme.skyBottom, pale), 'rgba(255,255,255,.7)');
           break;
         case 'snow':
-          if (layer === 0) silMountain(g, ox, by + 30, 430 * sc, 300 * sc, colDark, 'rgba(255,255,255,.95)');
-          else { silPine(g, ox, by + 12, sc, colDark, trunk); silHill(g, ox + 80, by + 22, 120 * sc, 'rgba(255,255,255,.75)'); }
+          if (layer === 0) silMountain(g, ox, by + 30, 430 * sc, 330 * sc, colDark, 'rgba(255,255,255,.95)');
+          else {
+            pxPine(g, ox, by + 12, sc * 0.92, { leaf: colDark, leafHi: saturate(shade(colDark, 1.4), 0.3),
+              leafDark: shade(colDark, 0.6), trunk, accent: theme.accent, accent2 }, i + seed, true);
+            silHill(g, ox + 92, by + 22, 120 * sc, 'rgba(255,255,255,.75)');
+          }
           break;
         case 'night':
-          if (layer === 0) silMountain(g, ox, by + 30, 460 * sc, 280 * sc, colDark, mix('#cfe4ff', theme.skyBottom, pale));
-          else silPine(g, ox, by + 12, sc * 1.1, colDark, trunk);
+          if (layer === 0) silMountain(g, ox, by + 30, 460 * sc, 320 * sc, colDark, mix('#cfe4ff', theme.skyBottom, pale));
+          else pxPine(g, ox, by + 12, sc * 0.98, { leaf: colDark, leafHi: saturate(shade(colDark, 1.45), 0.3),
+            leafDark: shade(colDark, 0.58), trunk, accent: theme.accent, accent2 }, i + seed, false);
           break;
         case 'crystals': case 'torches': {
           // Cave: stalactites from the top + pillars / crystals.
@@ -1820,11 +3199,11 @@ function paintLayer(g, theme, deco, layer) {
           break;
         }
         case 'pipes':
-          silPortal(g, ox, by + 14, sc, colDark, mix('#7dd7ff', theme.skyBottom, 0.35));
+          silPortal(g, ox, by + 14, sc * 1.3, colDark, mix('#7dd7ff', theme.skyBottom, 0.35));
           if (layer === 0) { g.fillStyle = col; g.fillRect(ox + 70, by - 120 * sc, 150 * sc, 134 * sc); }
           break;
         case 'ghost':
-          if (layer === 0 && i % 2 === 0) silHouse(g, ox, by + 16, sc * 1.05, colDark, shade(colDark, 0.7), 'rgba(255,214,120,.95)', i + seed);
+          if (layer === 0 && i % 2 === 0) silHouse(g, ox, by + 16, sc * 1.3, colDark, shade(colDark, 0.7), 'rgba(255,214,120,.95)', i + seed);
           else if (i % 2 === 0) silDeadTree(g, ox, by + 12, sc, shade(colDark, 0.75));
           else { // gravestones + fence
             g.fillStyle = mix('#9aa7bd', theme.skyBottom, pale);
@@ -1922,8 +3301,76 @@ function paintLayer(g, theme, deco, layer) {
 }
 
 function paintForeground(g, theme, deco, col) {
-  // Sparse dark fringe scrolling faster than the world (parallax 1.22).
-  // Kept at the very bottom/top edges so gameplay stays readable.
+  // V15 foreground framing (parallax 1.22): dark branches + leaf
+  // clusters hanging from the top, rock/leaf mounds at the bottom,
+  // hanging lanterns in accent/accent2. Sparse and edge-bound so
+  // gameplay stays readable; baked once into the fore strip.
+  const accent2 = accent2Of(theme);
+  const darkCol = saturate(shade(col, 0.72), 0.22);
+  const foreDusk = DUSK_DECOS.has(deco) || WARM_DUSK_DECOS.has(deco);
+  const leafCol = foreDusk ? saturate(shade(theme.hillDark, 0.8), 0.24)
+    : saturate(shade(theme.hillDark, 0.66), 0.3);
+  const leafHi = foreDusk ? saturate(mix(theme.hill, accent2, 0.3), 0.26)
+    : saturate(shade(theme.top, 0.8), 0.3, 0.3);
+  g.globalAlpha = 0.82;
+  for (let i = 0; i < 4; i++) {
+    const bx = i * 384 + 70 + hash01(i, 4101) * 120;
+    const dir = i % 2 ? -1 : 1;
+    // Thick branch sweeping in from the top edge.
+    g.strokeStyle = darkCol; g.lineCap = 'round';
+    g.lineWidth = 12;
+    g.beginPath(); g.moveTo(bx, -14);
+    g.quadraticCurveTo(bx + dir * 66, 30, bx + dir * 148, 58 + hash01(i, 4102) * 26);
+    g.stroke();
+    g.lineWidth = 9;
+    g.beginPath(); g.moveTo(bx + dir * 52, 22);
+    g.quadraticCurveTo(bx + dir * 96, 52, bx + dir * 128, 96);
+    g.stroke();
+    // Leaf / crystal / rock clusters along the branch.
+    for (let k = 0; k < 6; k++) {
+      const f = k / 5;
+      const lx = bx + dir * (18 + f * 138), ly = 6 + f * 58 + hash01(i * 7 + k, 4103) * 22;
+      const rx = 33 - f * 10, ry = 21 - f * 6;
+      if (deco === 'crystals') silCrystal(g, lx, ly + 44, 0.5, 'rgba(125,215,255,.85)', 'rgba(230,250,255,.95)');
+      else if (deco === 'cybercity') {
+        g.fillStyle = 'rgba(16,14,40,.92)';
+        g.fillRect(pxSnap(lx - rx), pxSnap(ly - ry * 0.5), rx * 2, ry);
+        g.fillStyle = k % 2 ? theme.accent : accent2;
+        g.fillRect(pxSnap(lx - rx), pxSnap(ly + ry * 0.5 - 4), rx * 2, 4.4);
+      } else {
+        pxBlob(g, lx, ly, rx, ry, leafCol);
+        pxBlob(g, lx - 12, ly - 9, rx * 0.55, ry * 0.55, leafHi);
+      }
+    }
+    pxSpeckle(g, bx - 30, -6, 210, 104,
+      [rgba(leafHi, 0.8), rgba(theme.accent, 0.65), rgba(accent2, 0.65)],
+      4150 + i * 41, 28, 5);
+    // Hanging lantern from the branch tip.
+    const lx = bx + dir * 148, ly = 64 + hash01(i, 4102) * 26;
+    const lcol = i % 2 ? accent2 : theme.accent;
+    g.strokeStyle = darkCol; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx, ly + 26); g.stroke();
+    g.fillStyle = rgba(lcol, 0.30);
+    g.beginPath(); g.arc(lx, ly + 36, 20, 0, TAU); g.fill();
+    g.fillStyle = lcol;
+    g.fillRect(pxSnap(lx - 6.4), pxSnap(ly + 26), 13, 19);
+    g.fillStyle = 'rgba(255,255,255,.92)';
+    g.fillRect(pxSnap(lx - 2.6), pxSnap(ly + 31), 5.4, 8);
+  }
+  // Bottom mounds: dark rocks / leaf piles / snow drifts at intervals.
+  for (let i = 0; i < 5; i++) {
+    const mx = i * 320 + 90 + hash01(i, 4111) * 110;
+    const mr = 78 + hash01(i, 4112) * 46, mh = 26 + hash01(i, 4113) * 20;
+    const moundCol = deco === 'snow' || deco === 'christmas' ? 'rgba(235,246,255,.94)'
+      : deco === 'desert' || deco === 'beach' ? saturate(shade(theme.ground, 0.82), 0.3)
+      : darkCol;
+    pxBlob(g, mx, VIEW_H + 12, mr, mh, moundCol);
+    pxBlob(g, mx - mr * 0.3, VIEW_H - mh * 0.42, mr * 0.5, mh * 0.5,
+      deco === 'snow' || deco === 'christmas' ? '#ffffff' : leafCol);
+    pxSpeckle(g, mx - mr * 0.8, VIEW_H - mh, mr * 1.6, mh,
+      [rgba(leafHi, 0.75), rgba(theme.accent, 0.6), rgba(accent2, 0.6), 'rgba(255,255,255,.5)'],
+      4200 + i * 43, 24, 5);
+  }
   g.globalAlpha = 0.5;
   g.fillStyle = col;
   g.strokeStyle = col;
@@ -2121,7 +3568,7 @@ function desiredPose(p, cur) {
   return 'idle';
 }
 const POSE_HOLD = { land: 0.13, skid: 0.1, apex: 0.07, pickup: 0.18, hurt: 0.16 };
-const POSE_SQUASH = { land: 0.3, crouch: 0.18, sneak: 0.14, skid: 0.12,
+const POSE_SQUASH = { land: 0.3, crouch: 0, sneak: 0, skid: 0.12, // V15: ducken = echte Haltung, kein Schrumpfen
   jump: -0.17, apex: -0.05, fall: 0.05, pound: -0.24, poundHover: 0.16,
   wall: 0.08, swim: 0.05, stun: 0.13, hurt: 0.16, drink: 0.06, push: 0.1,
   climb: 0.04, win: -0.08, pickup: -0.12, spin: -0.06, walk: 0.02, run: 0.03, idle: 0 };
@@ -2178,7 +3625,8 @@ function stepPose(state, p, t) {
     : state.pose === 'wall' ? (p.wallDir || -facing) * 0.1
     : state.pose === 'swim' ? facing * 0.32
     : state.pose === 'fall' ? facing * clampR((p.vy || 0) / 5200, 0, 0.12)
-    : state.pose === 'jump' ? -facing * 0.05 : 0;
+    : state.pose === 'jump' ? -facing * 0.05
+    : (state.pose === 'crouch' || state.pose === 'sneak') ? facing * 0.10 : 0;
   state.lean += (leanTarget - state.lean) * Math.min(1, dt * 11 + (dt === 0 ? 0 : 0.06));
   const bobTarget = state.pose === 'idle' ? Math.sin(t * 2.6 + (p.index || 0) * 2) * 1.6
     : state.pose === 'win' ? -Math.abs(Math.sin(t * 6.4)) * 9
@@ -2200,15 +3648,583 @@ function stepPose(state, p, t) {
   };
 }
 
+
+// --- V15 combat animation: articulated arms/legs over baked sprites ---
+// Renderer-only (never mutates the sim). Every pose is keyframed as
+// guard -> anticipation (wind-up) -> swing (fast ease-out) ->
+// follow-through (overshoot) -> recovery (back to guard), driven by
+// real game timers via combatStateFor(). Limbs are segment draws
+// (shoulder/elbow/hand, hip/knee/foot) in per-character colours with
+// the character's weapon/accessory in the striking hand; the baked
+// sprite stays the head/torso, so identity + Eduard pump forms and
+// Mori's desk/chair are preserved. ~50-110 canvas ops per fighter,
+// only while a combat/crouch state is active.
+const COMBAT_POSES = ['punch1', 'punch2', 'punch3', 'up', 'down',
+  'charge', 'shield', 'parry', 'special', 'hurt', 'ko', 'win',
+  'crouch', 'guard'];
+// weapon = accessory in the striking hand; bulk = limb thickness;
+// stance = leg spread. Colours default from the hero palette
+// (S skin, A sleeve, B pants, D shoe, C/E accent), overrides inline.
+const COMBAT_STYLE = {
+  leon:          { weapon: 'chain',     bulk: 1.0,  stance: 1.0 },
+  mori:          { weapon: 'mouse',     bulk: 0.95, stance: 1.0, seated: true },
+  eduard:        { weapon: 'dumbbell',  bulk: 1.22, stance: 1.12 },
+  astronaut:     { weapon: 'jetpack',   bulk: 1.08, stance: 1.0, sleeve: '#f7faff', pants: '#1a74c9', shoe: '#173a6e' },
+  ninja:         { weapon: 'shuriken',  bulk: 0.88, stance: 1.14, sleeve: '#323d63', pants: '#202743', shoe: '#10131f' },
+  cowboy:        { weapon: 'lasso',     bulk: 1.0,  stance: 1.06 },
+  waldlaeuferin: { weapon: 'bow',       bulk: 0.92, stance: 1.08 },
+  piratin:       { weapon: 'saber',     bulk: 0.98, stance: 1.06 },
+  ritter:        { weapon: 'shieldarm', bulk: 1.22, stance: 1.1 },
+  roboter:       { weapon: 'robot',     bulk: 1.16, stance: 1.04, skin: '#9fd4ee' },
+  magierin:      { weapon: 'staff',     bulk: 0.9,  stance: 0.96 },
+  samurai:       { weapon: 'katana',    bulk: 0.96, stance: 1.16 },
+  wikingerin:    { weapon: 'axe',       bulk: 1.18, stance: 1.12 },
+  detektiv:      { weapon: 'magnifier', bulk: 0.94, stance: 1.0 },
+  rennfahrerin:  { weapon: 'turbo',     bulk: 0.94, stance: 1.1 },
+  cyberpunk:     { weapon: 'chrome',    bulk: 0.96, stance: 1.08, sleeve: '#ff2e88', pants: '#2a2450' }
+};
+// Keyframe layout (units of sprite height, y up from the feet, +x =
+// facing): [lean, crouch, frontHand, frontElbow, backHand, backElbow,
+// frontFoot, frontKnee, backFoot, backKnee] with xy pairs flattened.
+const K_GUARD = [0.03, 0.07, .30, .50, .19, .33, .15, .57, .01, .37,
+  .21, 0, .17, .16, -.21, 0, -.13, .15];
+// [anticipation, strike, follow-through] per pose.
+const COMBAT_KEYS = {
+  // Jab: front hand snaps straight out, chin tucked behind back fist.
+  punch1: [
+    [-0.04, 0.10, .20, .52, .12, .34, .16, .58, .02, .38, .20, 0, .16, .16, -.22, 0, -.14, .15],
+    [0.13, 0.05, .58, .56, .38, .50, .14, .58, .00, .38, .24, 0, .19, .15, -.24, .02, -.15, .16],
+    [0.10, 0.06, .50, .53, .34, .45, .15, .57, .01, .37, .23, 0, .18, .15, -.23, 0, -.14, .15]],
+  // Cross: back hand travels long, torso twists, back heel lifts.
+  punch2: [
+    [-0.10, 0.12, .28, .54, .18, .36, .02, .55, -.10, .36, .19, 0, .15, .16, -.20, 0, -.12, .15],
+    [0.16, 0.04, .24, .56, .14, .40, .62, .57, .40, .52, .25, 0, .20, .15, -.26, .07, -.17, .18],
+    [0.12, 0.06, .25, .55, .15, .39, .52, .54, .35, .47, .24, 0, .19, .15, -.24, .03, -.15, .16]],
+  // Finisher: deep wind-up, overhead haymaker / weapon slash, lunge.
+  punch3: [
+    [-0.14, 0.24, .10, .78, -.02, .60, .20, .50, .08, .34, .16, 0, .12, .15, -.24, 0, -.16, .16],
+    [0.22, 0.10, .64, .42, .44, .52, .18, .44, .04, .30, .34, 0, .27, .14, -.28, .04, -.19, .17],
+    [0.18, 0.16, .56, .32, .40, .42, .16, .42, .02, .28, .32, 0, .25, .13, -.26, 0, -.17, .15]],
+  // Uppercut: knees load, fist rises from hip to above the head.
+  up: [
+    [0.02, 0.26, .26, .22, .14, .34, .18, .48, .04, .34, .23, 0, .20, .14, -.23, 0, -.15, .14],
+    [0.08, -0.04, .34, .88, .30, .62, .10, .40, -.02, .28, .20, .03, .17, .17, -.20, .05, -.13, .18],
+    [0.06, 0.02, .32, .78, .28, .56, .12, .42, .00, .30, .20, 0, .17, .16, -.20, 0, -.13, .15]],
+  // Hammer down: both fists up, slam down in front, deep crouch.
+  down: [
+    [-0.06, 0.06, .16, .86, .06, .66, .02, .82, -.06, .62, .20, 0, .16, .16, -.21, 0, -.13, .15],
+    [0.18, 0.30, .48, .16, .36, .32, .40, .20, .28, .34, .27, 0, .24, .13, -.25, 0, -.16, .14],
+    [0.15, 0.34, .44, .10, .34, .26, .37, .14, .26, .28, .26, 0, .23, .12, -.24, 0, -.15, .13]],
+  // Special/signature: weapon raised high, then thrust/slash forward.
+  special: [
+    [-0.12, 0.16, .06, .88, -.04, .66, .24, .46, .10, .32, .18, 0, .14, .15, -.24, 0, -.16, .16],
+    [0.20, 0.08, .66, .60, .46, .56, .16, .50, .02, .36, .32, 0, .26, .14, -.27, .03, -.18, .16],
+    [0.16, 0.12, .58, .52, .42, .48, .17, .48, .03, .34, .30, 0, .24, .14, -.26, 0, -.17, .15]],
+  // Hurt: head/torso snap back, arms flail, knees buckle.
+  hurt: [
+    [-0.16, 0.10, .34, .72, .20, .56, -.24, .68, -.14, .50, .22, 0, .20, .13, -.20, 0, -.12, .13],
+    [-0.20, 0.18, .38, .80, .22, .62, -.30, .76, -.18, .56, .24, .02, .22, .12, -.22, 0, -.13, .12],
+    [-0.12, 0.20, .30, .62, .18, .48, -.22, .60, -.12, .44, .22, 0, .19, .12, -.20, 0, -.12, .12]],
+  // K.O.: sprawl (whole figure tips over in drawCombatPose; Mori
+  // slumps over his desk instead and never leaves the chair).
+  ko: [
+    [-0.10, 0.16, .36, .74, .22, .58, -.28, .72, -.16, .54, .22, 0, .19, .13, -.21, 0, -.13, .13],
+    [-0.06, 0.10, .44, .66, .28, .52, -.36, .62, -.22, .48, .26, .04, .20, .15, -.24, .03, -.14, .15],
+    [-0.04, 0.08, .42, .60, .27, .48, -.34, .56, -.21, .44, .25, .02, .19, .14, -.23, 0, -.13, .14]]
+};
+// Held poses: phase = how far into the hold (charge amount, block
+// raise, crouch depth, win bounce), guard -> key.
+const COMBAT_HOLD = {
+  // Charge: sink low, striking fist pulled far back, guard arm up.
+  charge: [ -0.08, 0.30, -.16, .44, -.10, .28, .30, .60, .16, .42,
+    .24, 0, .21, .13, -.26, 0, -.17, .13],
+  // Shield/block: both forearms vertical in front of the face.
+  shield: [0.06, 0.20, .34, .62, .34, .40, .26, .58, .26, .38,
+    .24, 0, .21, .13, -.24, 0, -.16, .13],
+  // Parry: front forearm sweeps across, body slips back then in.
+  parry: [0.10, 0.14, .40, .66, .30, .48, .14, .54, .02, .38,
+    .22, 0, .18, .14, -.23, .02, -.15, .15],
+  // Win: both arms up, one knee lifted (bounce added at draw time).
+  win: [0.0, 0.02, .34, .92, .22, .72, -.30, .90, -.18, .70,
+    .16, .14, .20, .22, -.14, 0, -.10, .15],
+  // True crouch (no shrinking): knees bent wide, hips low, torso
+  // leaned forward, head down via the crouch frame + lean, arms low.
+  crouch: [0.14, 0.42, .36, .30, .24, .20, .20, .36, .08, .24,
+    .30, 0, .34, .15, -.28, 0, -.32, .14],
+  guard: K_GUARD
+};
+const _smooth = t => { t = clampR(t, 0, 1); return t * t * (3 - 2 * t); };
+const _easeOut = t => 1 - Math.pow(1 - clampR(t, 0, 1), 3);
+function combatKeyAt(pose, phase) {
+  const ph = clampR(phase || 0, 0, 1);
+  const mixK = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  if (COMBAT_HOLD[pose]) {
+    const k = mixK(K_GUARD, COMBAT_HOLD[pose],
+      pose === 'charge' ? ph : _smooth(Math.min(1, ph * 1.6)));
+    if (pose === 'win') { // celebration bounce, arms stay up
+      const b = Math.abs(Math.sin(ph * Math.PI * 2)) * 0.07;
+      k[1] += b * 0.6; k[3] += b; k[7] += b;
+    }
+    if (pose === 'charge') { // tremble grows with the charge
+      const tr = Math.sin(ph * 46) * 0.008 * ph;
+      k[2] += tr; k[3] += tr * 0.6;
+    }
+    return k;
+  }
+  const [wind, strike, follow] = COMBAT_KEYS[pose] || COMBAT_KEYS.punch1;
+  if (ph < 0.28) return mixK(K_GUARD, wind, _smooth(ph / 0.28));
+  if (ph < 0.55) return mixK(wind, strike, _easeOut((ph - 0.28) / 0.27));
+  if (ph < 0.72) return mixK(strike, follow, _smooth((ph - 0.55) / 0.17));
+  return mixK(follow, K_GUARD, _smooth((ph - 0.72) / 0.28));
+}
+function combatStyleOf(charId) {
+  const st = COMBAT_STYLE[charId] || COMBAT_STYLE.astronaut;
+  const pal = PALETTES[charId] || {};
+  return {
+    weapon: st.weapon, bulk: st.bulk, stance: st.stance, seated: !!st.seated,
+    skin: st.skin || pal.S || '#f2c79b',
+    sleeve: st.sleeve || pal.A || pal.C || '#45d2ff',
+    pants: st.pants || pal.B || '#2b3a55',
+    shoe: st.shoe || pal.D || '#23232e',
+    accent: pal.C || pal.E || '#ffd83d',
+    ink: pal.K || '#1c2438'
+  };
+}
+// One articulated limb: outline pass + colour pass + joint dots.
+// pts = [root, joint, end] in px; cols = [upper, lower].
+function drawLimb(g, pts, wdt, cols, ink) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [col, w] of [[ink, wdt + 3.2], [cols[0], wdt]]) {
+    g.strokeStyle = col; g.lineWidth = w;
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+    g.lineTo(pts[1][0], pts[1][1]); g.stroke();
+  }
+  for (const [col, w] of [[ink, wdt * 0.86 + 3], [cols[1], wdt * 0.86]]) {
+    g.strokeStyle = col; g.lineWidth = w;
+    g.beginPath(); g.moveTo(pts[1][0], pts[1][1]);
+    g.lineTo(pts[2][0], pts[2][1]); g.stroke();
+  }
+  g.fillStyle = cols[0];
+  g.beginPath(); g.arc(pts[1][0], pts[1][1], wdt * 0.42, 0, TAU); g.fill();
+}
+function drawShoe(g, foot, size, col, ink) {
+  g.fillStyle = ink;
+  g.beginPath(); g.ellipse(foot[0] + size * 0.035, foot[1] - size * 0.018,
+    size * 0.085, size * 0.042, 0, 0, TAU); g.fill();
+  g.fillStyle = col;
+  g.beginPath(); g.ellipse(foot[0] + size * 0.04, foot[1] - size * 0.028,
+    size * 0.075, size * 0.034, 0, 0, TAU); g.fill();
+}
+// Weapon/accessory at the striking hand. ang = forearm direction.
+function drawWeapon(g, kind, hand, ang, size, st, pose, phase, form) {
+  const u = size / 100, big = pose === 'special' || pose === 'punch3';
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  const px = -dy, py = dx;
+  g.save(); g.lineCap = 'round';
+  const line = (x1, y1, x2, y2, col, w) => {
+    g.strokeStyle = col; g.lineWidth = w;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  };
+  const dot = (x, y, r, col) => {
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  };
+  switch (kind) {
+    case 'chain': { // Leon: gold chain links + morningstar / portal
+      for (let i = 1; i <= 4; i++)
+        dot(hand[0] + dx * i * 5.5 * u, hand[1] + dy * i * 5.5 * u + i * i * 0.55 * u,
+          3.4 * u, i % 2 ? '#ffd83d' : '#b388ff');
+      const bx = hand[0] + dx * 27 * u, by = hand[1] + dy * 27 * u + 9 * u;
+      dot(bx, by, (big ? 11 : 8) * u, '#7b2ff7');
+      dot(bx - 3 * u, by - 3 * u, 3.4 * u, '#e6dcff');
+      if (big) { g.strokeStyle = '#ffd83d'; g.lineWidth = 3 * u;
+        g.beginPath(); g.ellipse(bx, by, 17 * u, 7 * u, ang, 0, TAU); g.stroke(); }
+      break;
+    }
+    case 'mouse': { // Mori: gaming mouse + cable (desk stays put)
+      line(hand[0], hand[1], hand[0] - 26 * u, hand[1] + 16 * u, '#22e6ff', 2.4 * u);
+      g.fillStyle = '#141922';
+      g.beginPath(); g.ellipse(hand[0] + dx * 5 * u, hand[1] + dy * 5 * u,
+        8 * u, 5.6 * u, ang, 0, TAU); g.fill();
+      g.strokeStyle = '#ff7a00'; g.lineWidth = 2 * u;
+      g.beginPath(); g.ellipse(hand[0] + dx * 5 * u, hand[1] + dy * 5 * u,
+        8 * u, 5.6 * u, ang, 0, TAU); g.stroke();
+      dot(hand[0] + dx * 10 * u, hand[1] + dy * 10 * u, 2.6 * u, '#22e6ff');
+      break;
+    }
+    case 'dumbbell': { // Eduard: dumbbell grows with pump form
+      const s = (1 + (form || 0) * 0.17) * (big ? 1.12 : 1);
+      line(hand[0] - px * 13 * u * s, hand[1] - py * 13 * u * s,
+        hand[0] + px * 13 * u * s, hand[1] + py * 13 * u * s, '#3a4658', 4.4 * u);
+      for (const sgn of [-1, 1]) for (const off of [9, 13]) {
+        const cx = hand[0] + px * sgn * off * u * s, cy = hand[1] + py * sgn * off * u * s;
+        dot(cx, cy, (off === 9 ? 7 : 5.4) * u * s, off === 9 ? '#23232e' : '#d7263d');
+      }
+      break;
+    }
+    case 'katana': case 'saber': case 'chrome': {
+      const len = (big ? 52 : 42) * u;
+      line(hand[0], hand[1], hand[0] + dx * len, hand[1] + dy * len, '#2a2438', 7 * u);
+      line(hand[0], hand[1], hand[0] + dx * len, hand[1] + dy * len,
+        kind === 'chrome' ? '#22e6ff' : '#e8f2ff', 4.6 * u);
+      line(hand[0], hand[1], hand[0] + dx * len * 0.92, hand[1] + dy * len * 0.92,
+        kind === 'chrome' ? '#ff2e88' : '#9fb6cc', 2 * u);
+      line(hand[0] - px * 6 * u, hand[1] - py * 6 * u,
+        hand[0] + px * 6 * u, hand[1] + py * 6 * u,
+        kind === 'saber' ? '#ffd83d' : '#2a2438', 3.4 * u);
+      break;
+    }
+    case 'axe': {
+      const hx = hand[0] + dx * 34 * u, hy = hand[1] + dy * 34 * u;
+      line(hand[0] - dx * 8 * u, hand[1] - dy * 8 * u, hx, hy, '#7a4a26', 5 * u);
+      g.fillStyle = '#c9d6e6';
+      g.beginPath();
+      g.moveTo(hx, hy);
+      g.lineTo(hx + px * 21 * u + dx * 9 * u, hy + py * 21 * u + dy * 9 * u);
+      g.lineTo(hx + dx * 22 * u, hy + dy * 22 * u);
+      g.lineTo(hx - px * 6 * u + dx * 7 * u, hy - py * 6 * u + dy * 7 * u);
+      g.closePath(); g.fill();
+      break;
+    }
+    case 'lasso': {
+      g.strokeStyle = '#d9b98a'; g.lineWidth = 3.4 * u;
+      const r = (big ? 24 : 18) * u;
+      g.beginPath(); g.ellipse(hand[0] + dx * r, hand[1] + dy * r - 6 * u,
+        r, r * 0.72, ang + phase * 2.4, 0, TAU); g.stroke();
+      line(hand[0], hand[1], hand[0] + dx * r * 0.4, hand[1] + dy * r * 0.4, '#b98d54', 3 * u);
+      break;
+    }
+    case 'bow': { // Aiyana: bow in front hand, string pulled to back
+      const bx = hand[0] + dx * 10 * u, by = hand[1] + dy * 10 * u;
+      g.strokeStyle = '#7a4a26'; g.lineWidth = 4.4 * u;
+      g.beginPath();
+      g.moveTo(bx + px * 30 * u, by + py * 30 * u);
+      g.quadraticCurveTo(bx + dx * 16 * u, by + dy * 16 * u,
+        bx - px * 30 * u, by - py * 30 * u);
+      g.stroke();
+      line(bx + px * 30 * u, by + py * 30 * u, bx - px * 30 * u, by - py * 30 * u,
+        'rgba(255,255,255,.85)', 1.8 * u);
+      if (big) line(bx - dx * 12 * u, by - dy * 12 * u,
+        bx + dx * 34 * u, by + dy * 34 * u, '#35d07a', 3 * u);
+      break;
+    }
+    case 'shieldarm': { // Bruno: heater shield on the front forearm
+      const cx = hand[0] + dx * 8 * u, cy = hand[1] + dy * 8 * u;
+      g.fillStyle = '#b9c6d8'; g.strokeStyle = '#5d7488'; g.lineWidth = 3 * u;
+      g.beginPath();
+      g.moveTo(cx - 15 * u, cy - 20 * u); g.lineTo(cx + 15 * u, cy - 20 * u);
+      g.lineTo(cx + 15 * u, cy + 4 * u);
+      g.quadraticCurveTo(cx + 14 * u, cy + 20 * u, cx, cy + 27 * u);
+      g.quadraticCurveTo(cx - 14 * u, cy + 20 * u, cx - 15 * u, cy + 4 * u);
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#e63946';
+      g.fillRect(cx - 3.4 * u, cy - 17 * u, 6.8 * u, 34 * u);
+      g.fillRect(cx - 12 * u, cy - 8 * u, 24 * u, 6.8 * u);
+      break;
+    }
+    case 'robot': { // BOLT: ringed metal forearm + claw fingers
+      for (let i = 1; i <= 3; i++)
+        dot(hand[0] - dx * i * 7 * u, hand[1] - dy * i * 7 * u, 5.4 * u,
+          i % 2 ? '#2ed3b7' : '#8fa8bc');
+      for (const s of [-0.55, 0, 0.55])
+        line(hand[0], hand[1],
+          hand[0] + Math.cos(ang + s) * 15 * u,
+          hand[1] + Math.sin(ang + s) * 15 * u, '#c9dcea', 4 * u);
+      dot(hand[0], hand[1], 4.4 * u, '#45f2ff');
+      break;
+    }
+    case 'staff': { // Luna: star-tipped staff
+      const tx = hand[0] + dx * 40 * u, ty = hand[1] + dy * 40 * u;
+      line(hand[0] - dx * 14 * u, hand[1] - dy * 14 * u, tx, ty, '#6d3fc0', 4.6 * u);
+      dot(tx, ty, (big ? 10 : 7.5) * u, '#ffd83d');
+      dot(tx, ty, 3.6 * u, '#fff8ff');
+      break;
+    }
+    case 'magnifier': { // Emil: brass magnifying glass
+      const cx = hand[0] + dx * 18 * u, cy = hand[1] + dy * 18 * u;
+      line(hand[0], hand[1], cx, cy, '#6b4226', 4.4 * u);
+      g.fillStyle = 'rgba(190,240,255,.4)';
+      g.beginPath(); g.arc(cx, cy, 13 * u, 0, TAU); g.fill();
+      g.strokeStyle = '#d98e00'; g.lineWidth = 4 * u;
+      g.beginPath(); g.arc(cx, cy, 13 * u, 0, TAU); g.stroke();
+      break;
+    }
+    case 'turbo': { // Nina: checkered flag / exhaust flame on strike
+      if (big || pose === 'punch3') {
+        g.fillStyle = '#ff9f2e';
+        g.beginPath();
+        g.moveTo(hand[0], hand[1] - 8 * u);
+        g.lineTo(hand[0] - dx * 34 * u, hand[1] - dy * 34 * u);
+        g.lineTo(hand[0], hand[1] + 8 * u);
+        g.closePath(); g.fill();
+        g.fillStyle = '#ffe45e';
+        g.beginPath();
+        g.moveTo(hand[0], hand[1] - 4.5 * u);
+        g.lineTo(hand[0] - dx * 20 * u, hand[1] - dy * 20 * u);
+        g.lineTo(hand[0], hand[1] + 4.5 * u);
+        g.closePath(); g.fill();
+      }
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+        g.fillStyle = (r + c) % 2 ? '#23232e' : '#ffffff';
+        g.fillRect(hand[0] + dx * 6 * u + c * 6.4 * u,
+          hand[1] - 20 * u + r * 6.4 * u, 6.4 * u, 6.4 * u);
+      }
+      line(hand[0], hand[1], hand[0] + dx * 6 * u, hand[1] - 20 * u, '#8a8f98', 3 * u);
+      break;
+    }
+    case 'shuriken': {
+      const cx = hand[0] + dx * 12 * u, cy = hand[1] + dy * 12 * u;
+      g.fillStyle = '#d8e4f2';
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = ang + phase * 9 + i * Math.PI / 4;
+        const r = (i % 2 ? 6 : 15) * u;
+        const vx = cx + Math.cos(a) * r, vy = cy + Math.sin(a) * r;
+        if (i === 0) g.moveTo(vx, vy); else g.lineTo(vx, vy);
+      }
+      g.closePath(); g.fill();
+      dot(cx, cy, 3.2 * u, '#e63946');
+      break;
+    }
+    case 'jetpack': { // Sprite Bro: forearm thruster + flame
+      g.fillStyle = '#c9d8ee';
+      g.beginPath(); g.ellipse(hand[0] - dx * 8 * u, hand[1] - dy * 8 * u,
+        12 * u, 8 * u, ang, 0, TAU); g.fill();
+      g.fillStyle = '#45d2ff';
+      g.fillRect(hand[0] - dx * 16 * u - 3 * u, hand[1] - dy * 16 * u - 3 * u, 6 * u, 6 * u);
+      if (big || pose.startsWith('punch')) {
+        g.fillStyle = '#ff9f2e';
+        g.beginPath();
+        g.moveTo(hand[0] - dx * 14 * u, hand[1] - dy * 14 * u - 6 * u);
+        g.lineTo(hand[0] - dx * 40 * u, hand[1] - dy * 40 * u);
+        g.lineTo(hand[0] - dx * 14 * u, hand[1] - dy * 14 * u + 6 * u);
+        g.closePath(); g.fill();
+      }
+      break;
+    }
+    default: break;
+  }
+  g.restore();
+}
+// Articulated limbs only (in-game overlay; origin = feet centre,
+// facing +x, size = sprite height in px). opts: {form, step, alpha}
+function drawCombatLimbs(g, charId, pose, phase, size, opts = {}) {
+  const st = combatStyleOf(charId);
+  const k = combatKeyAt(pose, phase);
+  const form = opts.form || 0;
+  const bulk = st.bulk * (charId === 'eduard' ? 1 + form * 0.10 : 1);
+  const P = (x, y) => [x * size, -y * size];
+  const lean = k[0], crouch = k[1];
+  const hipY = 0.27 - crouch * 0.12, shoY = 0.55 - crouch * 0.18;
+  const hipF = P(lean * 0.35 + 0.045, hipY), hipB = P(lean * 0.35 - 0.045, hipY);
+  const shoF = P(lean + 0.075, shoY), shoB = P(lean - 0.075, shoY + 0.012);
+  let fHand = P(k[2], k[3]), fElb = P(k[4], k[5]);
+  let bHand = P(k[6], k[7]), bElb = P(k[8], k[9]);
+  let fFoot = P(k[10] * st.stance * 0.85, k[11]), fKnee = P(k[12] * st.stance * 0.85, k[13]);
+  let bFoot = P(k[14] * st.stance * 0.85, k[15]), bKnee = P(k[16] * st.stance * 0.85, k[17]);
+  if (pose === 'crouch' && opts.step) { // sneak shuffle, knees stay bent
+    const s = Math.sin(opts.step * 9) * 0.045 * size;
+    fFoot = [fFoot[0] + s, fFoot[1] - Math.max(0, s) * 0.35];
+    bFoot = [bFoot[0] - s, bFoot[1] - Math.max(0, -s) * 0.35];
+    fKnee = [fKnee[0] + s * 0.5, fKnee[1]];
+    bKnee = [bKnee[0] - s * 0.5, bKnee[1]];
+  }
+  if (st.seated) { // Mori: legs always on the chair, feet on the rest
+    const slump = pose === 'ko' ? 0.10 : pose === 'crouch' ? 0.05 : 0;
+    fKnee = P(0.26, 0.27); fFoot = P(0.28, 0.055);
+    bKnee = P(0.15, 0.235); bFoot = P(0.13, 0.04);
+    if (slump) { fHand = P(k[2] + slump, k[3] - slump * 1.4);
+      bHand = P(k[6] + slump, k[7] - slump * 1.4); }
+  }
+  const armW = size * 0.082 * bulk, legW = size * 0.096 * bulk;
+  const shadeCol = c => shade(c, 0.78);
+  // Back limbs first (darker), then front limbs + weapon on top.
+  drawLimb(g, [hipB, bKnee, bFoot], legW, [shadeCol(st.pants), shadeCol(st.pants)], st.ink);
+  drawShoe(g, bFoot, size, shadeCol(st.shoe), st.ink);
+  drawLimb(g, [shoB, bElb, bHand], armW, [shadeCol(st.sleeve), shadeCol(st.skin)], st.ink);
+  drawLimb(g, [hipF, fKnee, fFoot], legW, [st.pants, st.pants], st.ink);
+  drawShoe(g, fFoot, size, st.shoe, st.ink);
+  // Striking hand: punch2/special cross with the back hand for
+  // weapon heroes, everything else leads with the front hand.
+  const cross = pose === 'punch2';
+  const sHand = cross ? bHand : fHand, sElb = cross ? bElb : fElb;
+  const ang = Math.atan2(sHand[1] - sElb[1], sHand[0] - sElb[0]);
+  if (pose === 'charge') { // growing charge orb at the pulled fist
+    const r = size * (0.05 + phase * 0.11);
+    g.save(); g.globalAlpha = 0.35 + phase * 0.5;
+    g.fillStyle = st.accent;
+    g.beginPath(); g.arc(sHand[0], sHand[1], r, 0, TAU); g.fill();
+    g.globalAlpha = 0.9; g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(sHand[0], sHand[1], r * 0.45, 0, TAU); g.fill();
+    g.restore();
+  }
+  if (pose === 'shield' || pose === 'parry') { // guard arc / parry flash
+    g.save();
+    g.strokeStyle = pose === 'parry' ? '#ffe45e' : '#8fd0ff';
+    g.globalAlpha = pose === 'parry' ? 0.95 - phase * 0.5 : 0.75;
+    g.lineWidth = size * (pose === 'parry' ? 0.045 : 0.032);
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(size * 0.10, -size * 0.46, size * 0.42,
+      -1.15 + (pose === 'parry' ? phase * 0.7 : 0),
+      1.15 + (pose === 'parry' ? phase * 0.7 : 0));
+    g.stroke(); g.restore();
+  }
+  drawLimb(g, [shoF, fElb, fHand], armW, [st.sleeve, st.skin], st.ink);
+  // Gloves/fists (front bigger), then the weapon in the striking hand.
+  for (const [hand, r] of [[bHand, 0.052], [fHand, 0.06]]) {
+    g.fillStyle = st.ink;
+    g.beginPath(); g.arc(hand[0], hand[1], size * r * bulk + 1.6, 0, TAU); g.fill();
+    g.fillStyle = st.skin;
+    g.beginPath(); g.arc(hand[0], hand[1], size * r * bulk, 0, TAU); g.fill();
+  }
+  if (!['crouch', 'guard', 'hurt', 'ko', 'win'].includes(pose))
+    drawWeapon(g, st.weapon, sHand, ang, size, st, pose, phase, form);
+  if (pose === 'hurt' || pose === 'ko') { // circling stars
+    g.fillStyle = '#ffe45e';
+    for (let i = 0; i < 3; i++) {
+      const a = phase * 9 + i * TAU / 3;
+      const sx = Math.cos(a) * size * 0.20 + lean * size;
+      const sy = -size * (0.82 - crouch * 0.2) + Math.sin(a) * size * 0.045;
+      g.beginPath(); g.arc(sx, sy, size * 0.032, 0, TAU); g.fill();
+    }
+  }
+  return k;
+}
+let _combatSprites = null;
+// Contact-sheet hook: full fighter (baked sprite + articulated
+// limbs) with feet at (x, y), height `size`, facing ±1, phase 0..1.
+// opts: {form: Eduard pump stage 0-3, sprite: false = limbs only,
+// step: sneak shuffle clock}. Mori always sits at his desk/chair;
+// Eduard forms 1-3 recolour + bulk up in every pose.
+function drawCombatPose(g, charId, pose, phase, x, y, size, facing = 1, opts = {}) {
+  if (!COMBAT_POSES.includes(pose)) pose = 'guard';
+  const ph = clampR(phase || 0, 0, 1);
+  const form = charId === 'eduard' ? clampR(opts.form || 0, 0, 3) : 0;
+  g.save();
+  g.translate(x, y);
+  g.scale(facing < 0 ? -1 : 1, 1);
+  if (pose === 'ko' && charId !== 'mori') // tip over backwards
+    g.rotate(-1.22 * _easeOut(Math.min(1, ph * 1.5)));
+  if (opts.sprite !== false) {
+    if (!_combatSprites) _combatSprites = buildSprites();
+    const set = _combatSprites[form > 0 ? 'eduardForm' + form : charId]
+      || _combatSprites.astronaut;
+    const frame = pose === 'crouch' ? 'crouch'
+      : pose === 'hurt' || pose === 'ko' ? 'stun'
+      : pose === 'win' ? 'win'
+      : pose === 'special' || pose === 'shield' ? 'push' : 'idle';
+    const img = set[frame] || set.idle;
+    const w = size * (img.width / img.height);
+    const k = combatKeyAt(pose, ph);
+    g.save();
+    g.rotate(k[0] * 0.55); // torso lean follows the pose keys
+    g.translate(0, k[1] * size * 0.10); // hips sink, body never scales
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, -w / 2, -size, w, size);
+    g.restore();
+    if (form > 0) { // pump hair spikes + aura ring, every pose
+      g.fillStyle = form >= 3 ? '#ffe98a' : '#ffd83d';
+      for (let i = 0; i < 5 + form * 2; i++) {
+        const f = i / (4 + form * 2), hx = (f - 0.5) * size * 0.42;
+        const hy = -size * (0.94 - combatKeyAt(pose, ph)[1] * 0.16 - (pose === 'crouch' ? 0.22 : 0));
+        g.beginPath();
+        g.moveTo(hx - size * 0.05, hy);
+        g.lineTo(hx + (f - 0.5) * size * 0.12, hy - size * (0.10 + form * 0.05));
+        g.lineTo(hx + size * 0.05, hy);
+        g.closePath(); g.fill();
+      }
+      g.strokeStyle = 'rgba(255,183,3,.55)'; g.lineWidth = size * 0.03;
+      g.beginPath(); g.ellipse(0, -size * 0.48, size * 0.40, size * 0.52, 0, 0, TAU); g.stroke();
+    }
+  }
+  drawCombatLimbs(g, charId, pose, ph, size, { ...opts, form });
+  g.restore();
+}
+// Map real game state/timers to a combat pose (null = no overlay).
+// Uses only existing fields: swingTimer/swingKind/comboCount,
+// dirAttackTimer/eduardUpTimer, chargeLevel/eduardCharge,
+// pushTimer/blockHeld/shieldTimer/eduardBlockTimer,
+// perfectBlockReady (parry), animHitTimer/hitFlashTimer/stun,
+// eliminated (K.O.), winPose, crouching/sneakTime.
+const SIGNATURE_KINDS = new Set(['chain', 'nuke', 'dumbbell', 'grenade',
+  'shuriken', 'lasso', 'leafarrow', 'cannon', 'shield', 'core', 'smoke',
+  'turbo', 'frost', 'katana', 'axe', 'hack']);
+function combatStateFor(p, t = 0, winPose = false) {
+  if (p.eliminated) return { pose: 'ko', phase: 1 };
+  if (winPose || p.winPose || p.winner)
+    return { pose: 'win', phase: (t * 0.55 + (p.index || 0) * 0.23) % 1 };
+  if ((p.animHitTimer || 0) > 0)
+    return { pose: 'hurt', phase: clampR(1 - p.animHitTimer / 0.34, 0, 1) };
+  if ((p.hitFlashTimer || 0) > 0)
+    return { pose: 'hurt', phase: clampR(1 - p.hitFlashTimer / 0.3, 0, 1) * 0.6 };
+  if ((p.perfectBlockReady || 0) > 0)
+    return { pose: 'parry', phase: clampR(1 - p.perfectBlockReady / 0.45, 0, 1) };
+  if ((p.eduardBlockTimer || 0) > 0)
+    return { pose: 'parry', phase: clampR(1 - p.eduardBlockTimer / 0.18, 0, 1) };
+  if ((p.dirAttackTimer || 0) > 0)
+    return { pose: p.dirAttackDir < 0 ? 'up' : 'down',
+      phase: clampR(1 - p.dirAttackTimer / 0.42, 0, 1) };
+  if ((p.eduardUpTimer || 0) > 0)
+    return { pose: 'up', phase: clampR(1 - p.eduardUpTimer / 0.42, 0, 1) };
+  if ((p.swingTimer || 0) > 0) {
+    if (SIGNATURE_KINDS.has(p.swingKind))
+      return { pose: 'special', phase: clampR(1 - p.swingTimer / 0.26, 0, 1) };
+    const combo = Math.max(1, p.comboCount || 1);
+    return { pose: 'punch' + (((combo - 1) % 3) + 1),
+      phase: clampR(1 - (p.punchTimer || p.swingTimer) / 0.24, 0, 1) };
+  }
+  if ((p.eduardCharge || 0) > 0.02)
+    return { pose: 'charge', phase: clampR(p.eduardCharge / 2.1, 0, 1) };
+  if ((p.chargeLevel || 0) > 0.03 && (p.blockHeld || 0) <= 0.18)
+    return { pose: 'charge', phase: clampR(p.chargeLevel, 0, 1) };
+  if ((p.shieldTimer || 0) > 0)
+    return { pose: 'shield', phase: 0.85 };
+  if ((p.blockHeld || 0) > 0.18 || (p.pushTimer || 0) > 0)
+    return { pose: (p.chargeLevel || 0) > 0.45 ? 'charge' : 'shield',
+      phase: (p.chargeLevel || 0) > 0.45 ? clampR(p.chargeLevel, 0, 1)
+        : clampR(0.4 + (p.blockHeld || 0), 0, 1) };
+  if (p.stun > 0) return { pose: 'hurt', phase: 0.55 + Math.sin(t * 9) * 0.08 };
+  if (p.crouching)
+    return { pose: 'crouch', phase: clampR((p.sneakTime || 0) * 7, 0, 1),
+      step: Math.abs(p.vx || 0) > 24 ? t : 0 };
+  return null;
+}
+
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
   STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
-  // V13 painted bake (contact sheets / visual checks)
+  COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
+  // V15 crisp cluster bake (contact sheets / visual checks)
   mapToCanvas, buildSprites, paintCacheSize: () => _paintCache.size,
-  KULISSE, kulisseOf, paintTownRow
+  KULISSE, kulisseOf, paintTownRow,
+  // V15 style hooks for tests: metadata, per-deco dressing, painters.
+  STYLE_V15, V15_DECO, DUSK_DECOS, WARM_DUSK_DECOS,
+  v15Of, isDusk, accent2Of, saturate,
+  pxBlob, pxSpeckle, pxDither, pxTree, pxPine, pxTreehouse,
+  pxMountain, pxLake, pxFarSilhouette, warmWindow, clusterBake,
+  portraitBake, portraitCacheSize: () => _portraitCache.size,
+  COLLECTION_V15, paintCollectionSprite, collectionSpriteBake,
+  drawCollectionSprite, collectionCacheSize: () => _collectionCache.size,
+  styleV15Info(themeOrDeco, mood = null) {
+    const theme = typeof themeOrDeco === 'string'
+      ? themeOf({ course: { theme: { deco: themeOrDeco } } })
+      : (themeOrDeco && themeOrDeco.deco ? themeOrDeco : themeOf(themeOrDeco));
+    const deco = theme.deco;
+    const dusk = isDusk(theme, deco, mood || moodOf(theme));
+    return {
+      style: STYLE_V15.name, deco, dusk,
+      warmDusk: WARM_DUSK_DECOS.has(deco),
+      tree: v15Of(deco).tree, house: v15Of(deco).house,
+      water: v15Of(deco).water, far: v15Of(deco).far,
+      accent: theme.accent, accent2: accent2Of(theme),
+      features: STYLE_V15.features,
+      crispBake: STYLE_V15.crispBake, bakedStrips: STYLE_V15.bakedStrips,
+      frameOpsBudget: STYLE_V15.frameOpsBudget
+    };
+  }
 };
 
 export function createRenderer(canvas, backdropCanvas = null, options = {}) {
@@ -2264,8 +4280,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   function drawImage(c, img, x, y, w, h, flip = false) {
     if (!img) return;
     c.save();
-    c.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in c) c.imageSmoothingQuality = 'high';
+    // V15 crisp cluster sprites: nearest-neighbour keeps pixel blocks.
+    c.imageSmoothingEnabled = false;
     if (flip) {
       c.translate(x + w, y);
       c.scale(-1, 1);
@@ -3368,18 +5384,43 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // gradient fill underneath guarantees no gaps when the camera climbs
     // to camY = -720 (upper course area); ground layers sink below the
     // viewport while sky/celestial/clouds stay with the player.
+    const dusk = isDusk(theme, theme.deco, mood);
+    const accent2 = accent2Of(theme);
     const skyGrad = c.createLinearGradient(0, camY, 0, camY + viewHWorld);
-    skyGrad.addColorStop(0, theme.skyTop);
-    skyGrad.addColorStop(0.62, mix(theme.skyTop, theme.skyBottom, 0.65));
-    skyGrad.addColorStop(1, theme.skyBottom);
+    skyGrad.addColorStop(0, saturate(theme.skyTop, 0.28, dusk ? 0 : 0.2));
+    skyGrad.addColorStop(0.62, saturate(mix(theme.skyTop, dusk ? theme.accent : theme.skyBottom, dusk ? 0.4 : 0.65), 0.26, 0.3));
+    skyGrad.addColorStop(1, saturate(mix(theme.skyBottom, accent2, dusk ? 0.3 : 0.12), 0.2, 0.5));
     c.fillStyle = skyGrad;
     c.fillRect(camX - 4, camY - 4, viewW + 8, viewHWorld + 8);
     const layerY = f => camY * (1 - f);
     drawStrip(c, strips.sky, camX, 0.06, viewW, layerY(0.06), viewHWorld);
     drawCelestial(c, match, theme, mood, camX, viewW, camY);
+    // Animated light rays (warm gold on bright maps, neon accent/
+    // accent2 shafts on dusk maps); 3 polygons, quality-gated.
+    if (qualityFactor > 0.55) {
+      const t = match.elapsed || 0;
+      const rayCols = dusk
+        ? [rgba(theme.accent, 0.055), rgba(accent2, 0.05), 'rgba(34,230,255,.04)']
+        : ['rgba(255,240,180,.07)', rgba(accent2, 0.045), 'rgba(255,246,200,.055)'];
+      for (let i = 0; i < 3; i++) {
+        const rx = camX + viewW * (0.18 + i * 0.3) + Math.sin(t * 0.14 + i * 2.1) * 46;
+        c.fillStyle = rayCols[i];
+        c.beginPath();
+        c.moveTo(rx, camY - 10); c.lineTo(rx + 92, camY - 10);
+        c.lineTo(rx + 300, camY + viewHWorld); c.lineTo(rx + 130, camY + viewHWorld);
+        c.closePath(); c.fill();
+      }
+    }
     drawStrip(c, strips.far, camX, 0.16, viewW, layerY(0.16), viewHWorld);
     drawSkyLife(c, match, theme, mood, camX, viewW, camY);
     drawStrip(c, strips.mid, camX, 0.36, viewW, layerY(0.36), viewHWorld);
+    if (dusk) { // neon haze plane between mid and near skyline
+      const haze = c.createLinearGradient(0, camY + viewHWorld * 0.42, 0, camY + viewHWorld);
+      haze.addColorStop(0, rgba(accent2, 0));
+      haze.addColorStop(1, rgba(accent2, 0.13));
+      c.fillStyle = haze;
+      c.fillRect(camX - 4, camY + viewHWorld * 0.42, viewW + 8, viewHWorld * 0.58);
+    }
     drawStrip(c, strips.near, camX, 0.62, viewW, layerY(0.62), viewHWorld);
     drawKulisseLife(c, match, theme, camX, viewW, camY); // V14 lebendige Kulisse
     drawDecoProps(c, match, theme, camX, viewW, camY);
@@ -3430,6 +5471,30 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const tw = Math.sin(t * 3.2 + i * 2.5);
       if (tw > 0.5) sparkle(c, gx, topY + 12 + hash01(i, 512) * 30, 3.4, '#ffffff', (tw - 0.5) * 1.6);
     }
+    // V15 pixel surface: chunky sparkle dashes + warm/accent reflection
+    // streaks wobbling under the surface (quality-gated count).
+    const theme15 = themeOf(match);
+    const reflCols = ['#ffcd6e', theme15.accent, accent2Of(theme15), '#ffffff'];
+    const dashN = Math.round((qualityFactor < 0.6 ? 8 : 16) *
+      clampR((x2 - x1) / 420, 0.4, 1.6));
+    for (let i = 0; i < dashN; i++) {
+      const dx = x1 + 12 + hash01(i + Math.floor(x1 / 48), 515) * Math.max(24, x2 - x1 - 24);
+      const dy = topY + 10 + hash01(i, 516) * 64;
+      const tw = 0.5 + 0.5 * Math.sin(t * 3.6 + i * 1.9 + dx * 0.02);
+      c.fillStyle = rgba(reflCols[i % reflCols.length], 0.18 + tw * 0.42);
+      c.fillRect(pxSnap(dx), pxSnap(dy), 12 + tw * 22, 3.6);
+    }
+    if (qualityFactor > 0.55) {
+      for (let i = 0; i < 6; i++) {
+        const rx = x1 + (i + 0.5) * ((x2 - x1) / 6) + Math.sin(t * 1.4 + i * 2.4) * 6;
+        const col = reflCols[i % reflCols.length];
+        for (let seg = 0; seg < 4; seg++) {
+          c.fillStyle = rgba(col, 0.42 - seg * 0.09);
+          c.fillRect(pxSnap(rx - 8 + seg * 1.6 + Math.sin(t * 2.6 + seg * 1.8 + i) * 4),
+            pxSnap(topY + 8 + seg * 15), Math.max(4, 16 - seg * 3), 4.6);
+        }
+      }
+    }
   }
 
   function drawLava(c, match, x1, x2, topY) {
@@ -3465,6 +5530,15 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillStyle = `rgba(255,214,90,${0.9 - ph * 0.55})`;
       c.beginPath(); c.arc(bx, topY + 8 + Math.sin(t * 2.1 + bx * 0.05) * 3.6, r, Math.PI, TAU); c.fill();
       if (ph > 0.9) sparkle(c, bx, topY - 4, 4, '#ffd65a', (ph - 0.9) * 8);
+    }
+    // Pixel cluster texture on the lava surface.
+    const lavaN = qualityFactor < 0.6 ? 12 : 26;
+    for (let i = 0; i < lavaN; i++) {
+      const dx = x1 + 10 + hash01(i + Math.floor(x1 / 48), 545) * Math.max(24, x2 - x1 - 20);
+      const dy = topY + 8 + hash01(i, 546) * 62;
+      c.fillStyle = i % 3 ? 'rgba(255,220,110,.65)' : 'rgba(90,30,20,.7)';
+      const sz = 5 + hash01(i, 547) * 7;
+      c.fillRect(pxSnap(dx), pxSnap(dy), sz, sz * 0.7);
     }
     // Rising embers above the surface.
     for (let i = 0; i < 10; i++) {
@@ -3537,12 +5611,25 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.beginPath(); c.roundRect(x + 48, y + 66, 42, 13, 6); c.fill();
         c.globalAlpha = 1;
       }
+      // V15 pixel cluster texture in the earth body (stones, roots,
+      // accent/accent2 mineral glints), count thinned by qualityFactor.
+      const clusterPerTile = qualityFactor < 0.6 ? 1 : 2;
       for (let tx = Math.floor(x1 / TILE); tx * TILE < x2; tx++) {
-        const sx = tx * TILE + 8 + hash01(tx, 551) * 30;
-        if (sx < x1 + 4 || sx > x2 - 6) continue;
-        const sy = yAt(sx) + 30 + hash01(tx, 552) * 130;
-        c.fillStyle = hash01(tx, 553) > 0.5 ? 'rgba(255,255,255,.13)' : 'rgba(0,0,0,.16)';
-        c.beginPath(); c.ellipse(sx, sy, 4 + hash01(tx, 554) * 6, 3 + hash01(tx, 555) * 3.4, 0, 0, TAU); c.fill();
+        for (let k = 0; k < clusterPerTile; k++) {
+          const sx = tx * TILE + 6 + hash01(tx * 3 + k, 551) * 34;
+          if (sx < x1 + 4 || sx > x2 - 6) continue;
+          const sy = yAt(sx) + 28 + hash01(tx * 3 + k, 552) * 140;
+          const pick = hash01(tx * 3 + k, 553);
+          c.fillStyle = pick > 0.82 ? rgba(accent2Of(theme), 0.4)
+            : pick > 0.68 ? rgba(theme.accent, 0.34)
+            : pick > 0.4 ? 'rgba(255,255,255,.15)' : 'rgba(0,0,0,.19)';
+          const sz = 5 + hash01(tx * 3 + k, 554) * 8;
+          c.fillRect(pxSnap(sx), pxSnap(sy), sz, sz * 0.72);
+          if (pick > 0.68) {
+            c.fillStyle = 'rgba(255,255,255,.75)';
+            c.fillRect(pxSnap(sx), pxSnap(sy), 2.6, 2.6);
+          }
+        }
       }
       // Ambient occlusion just under the surface lip.
       const ao = c.createLinearGradient(0, Math.min(seg.y1, seg.y2) + 8, 0, Math.min(seg.y1, seg.y2) + 46);
@@ -3565,15 +5652,25 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.lineTo(x2, seg.y2 + 42); c.lineTo(x1, seg.y1 + 42);
         c.closePath(); c.fill();
       }
-      // Surface cap: main band, bright top highlight, darker under-edge.
-      c.strokeStyle = shade(theme.top, 0.72); c.lineWidth = 22; c.lineCap = 'round';
+      // Surface cap: saturated band, bright highlight, darker under-
+      // edge, stepped pixel teeth + accent2 rim light segments.
+      c.strokeStyle = saturate(shade(theme.top, 0.7), 0.3); c.lineWidth = 22; c.lineCap = 'round';
       c.beginPath(); c.moveTo(x1, seg.y1 - 2); c.lineTo(x2, seg.y2 - 2); c.stroke();
-      c.strokeStyle = theme.top; c.lineWidth = 17;
+      c.strokeStyle = saturate(theme.top, 0.34, 0.25); c.lineWidth = 17;
       c.beginPath(); c.moveTo(x1, seg.y1 - 6); c.lineTo(x2, seg.y2 - 6); c.stroke();
-      c.strokeStyle = theme.topLight; c.lineWidth = 6.5;
+      c.strokeStyle = saturate(theme.topLight, 0.3, 0.45); c.lineWidth = 6.5;
       c.beginPath(); c.moveTo(x1, seg.y1 - 13); c.lineTo(x2, seg.y2 - 13); c.stroke();
-      c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 2.2;
+      c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2.2;
       c.beginPath(); c.moveTo(x1, seg.y1 - 16.5); c.lineTo(x2, seg.y2 - 16.5); c.stroke();
+      const toothStep = qualityFactor < 0.6 ? 48 : 32;
+      for (let x = Math.ceil(x1 / toothStep) * toothStep; x < x2; x += toothStep) {
+        const y = yAt(x);
+        c.fillStyle = hash01(Math.round(x / toothStep), 565) > 0.5
+          ? rgba(accent2Of(theme), 0.5) : 'rgba(255,255,255,.4)';
+        c.fillRect(pxSnap(x), pxSnap(y - 17), 13, 4);
+        c.fillStyle = 'rgba(0,0,0,.22)';
+        c.fillRect(pxSnap(x + 8), pxSnap(y + 3), 11, 4.4);
+      }
       // Surface dressing per atmosphere.
       const deco = theme.deco;
       for (let x = x1 + 24; x < x2 - 10; x += 68) {
@@ -3709,6 +5806,16 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.strokeStyle = 'rgba(16,14,36,.45)'; c.lineWidth = 2.4;
         for (let ry = y + 52; ry < y + h - 8; ry += 42) {
           c.beginPath(); c.moveTo(x + 8, ry); c.lineTo(x + w - 8, ry); c.stroke();
+        }
+        // Pixel dither texture on the pedestal stone.
+        if (qualityFactor > 0.55) {
+          for (let k = 0; k < 10; k++) {
+            const dx = x + 9 + hash01(Math.round(x / TILE) * 17 + k, 605) * Math.max(10, w - 18);
+            const dy = y + 22 + hash01(Math.round(x / TILE) * 17 + k, 606) * Math.max(16, h - 40);
+            c.fillStyle = k % 4 === 0 ? rgba(accent2Of(theme), 0.5)
+              : k % 2 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.24)';
+            c.fillRect(pxSnap(dx), pxSnap(dy), 5.4, 4.4);
+          }
         }
         c.fillStyle = `rgba(125,215,255,${0.5 + pulse * 0.4})`;
         for (let ry = y + 30; ry < y + h - 16; ry += 30) {
@@ -3884,6 +5991,11 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.fillRect(x + 3, y + 2, TILE - 8, 3);
         c.fillStyle = 'rgba(0,0,0,.28)';
         c.fillRect(x + 3, y + TILE - 5, TILE - 8, 3);
+        // Corner rivet clusters (pixel bevel read).
+        c.fillStyle = 'rgba(255,255,255,.5)';
+        c.fillRect(x + 4, y + 4, 4.4, 4.4);
+        c.fillStyle = 'rgba(0,0,0,.4)';
+        c.fillRect(x + TILE - 8.4, y + TILE - 8.4, 4.4, 4.4);
       } else {
         // Used / unknown type fallback.
         const name = s.type === 'question' ? 'used' : 'brick';
@@ -3906,6 +6018,15 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillRect(x + 2, p.y + 2, p.w - 4, 3.2);
       c.fillStyle = 'rgba(0,0,0,.3)';
       c.fillRect(x + 2, p.y + TILE / 2 - 4.4, p.w - 4, 3.2);
+      // Pixel moss/mineral clusters along the platform top edge.
+      if (qualityFactor > 0.55) {
+        for (let hx = x + 14; hx < x + p.w - 10; hx += 44) {
+          const pick = hash01(Math.round(hx / 34), 595);
+          c.fillStyle = pick > 0.78 ? rgba(accent2Of(theme), 0.65)
+            : pick > 0.45 ? saturate(theme.top, 0.35) : 'rgba(255,255,255,.4)';
+          c.fillRect(pxSnap(hx), pxSnap(p.y - 2), 9 + pick * 8, 4.6);
+        }
+      }
       // Hanging dressing: vines / icicles / moss per atmosphere.
       const deco = theme.deco;
       for (let hx = x + 20; hx < x + p.w - 8; hx += 44) {
@@ -3928,13 +6049,19 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   // --- entities ---------------------------------------------------------
   function drawFlame(c, match, x, y, size, phase = 0) {
     const t = match.elapsed || 0;
-    const frame = sprites.flame[Math.floor(t * 9 + phase) % sprites.flame.length];
     const bob = Math.sin(t * 3.2 + phase) * 5;
-    const coll = (typeof COLLECTION_SPRITES !== 'undefined' && COLLECTION_SPRITES[match.players?.[0]?.character]) || null;
+    const charId = match.players?.[0]?.character;
+    const coll = (typeof COLLECTION_SPRITES !== 'undefined' && COLLECTION_SPRITES[charId]) || null;
     drawGlow(c, x, y + bob, size * 1.05, coll?.color || '#45d2ff', 0.62);
     addLight(x, y + bob, size * 3.6, 0.95);
-    drawImage(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.08);
-    if (coll?.icon) { c.save(); c.font = `${Math.round(size * 0.42)}px sans-serif`; c.textAlign = 'center'; c.fillText(coll.icon, x + size * 0.42, y - size * 0.42 + bob); c.restore(); }
+    // V15: character-own collection sprite (baked, 2-frame flicker)
+    // instead of the generic flame + emoji icon.
+    if (coll && COLLECTION_V15[charId]) {
+      drawCollectionSprite(c, charId, x, y + bob * 0.4, size * 1.22, t + phase);
+    } else {
+      const frame = sprites.flame[Math.floor(t * 9 + phase) % sprites.flame.length];
+      drawImage(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.08);
+    }
     for (let i = 0; i < 3; i++) {
       const a = t * 2.6 + phase + i * (TAU / 3);
       sparkle(c, x + Math.cos(a) * size * 0.62, y + bob + Math.sin(a) * size * 0.4,
@@ -4040,9 +6167,24 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     if (state === 'dead') c.globalAlpha = alpha * deathFrac;
     c.scale((dir < 0 ? -1 : 1) * (2 - squashY) * (state === 'dead' ? 0.6 + deathFrac * 0.4 : 1),
       squashY * (state === 'dead' ? 0.45 + deathFrac * 0.55 : 1));
-    c.imageSmoothingEnabled = true;
+    c.imageSmoothingEnabled = false; // V15 crisp cluster enemy
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
+    // Pixel dust puffs / wisps (animation accent, quality-gated).
+    if (qualityFactor > 0.55 && state !== 'dead') {
+      const moving = Math.abs(e.vx || 0) > 24 || e.type === 'ghost' || e.type === 'flyer';
+      if (moving) {
+        for (let k = 0; k < 3; k++) {
+          const ph = mod(t * 2.2 + at * 0.7 + k / 3, 1);
+          const dx = cx - dir * (w * 0.4 + ph * 26);
+          const dy = (groundAnchored ? e.y + eh - 4 - ph * 14 : e.y + eh * 0.7 + ph * 20);
+          c.fillStyle = e.type === 'ghost' || e.type === 'flyer'
+            ? `rgba(190,230,255,${0.4 * (1 - ph)})` : `rgba(255,240,214,${0.42 * (1 - ph)})`;
+          const sz = 4.6 + ph * 6;
+          c.fillRect(pxSnap(dx), pxSnap(dy), sz, sz * 0.75);
+        }
+      }
+    }
     // State extras.
     if (e.type === 'ghost' && state === 'frozen') {
       c.save();
@@ -4238,6 +6380,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const bob = Math.sin(t * 3 + coin.x * 0.04) * 2.6;
       drawGlow(c, cx, coin.y + bob, 26, '#ffd83d', 0.3 + spin * 0.18);
       drawImage(c, sprites.items.coin, cx - w / 2, coin.y - 17 + bob, w, 34);
+      c.fillStyle = 'rgba(255,255,255,.85)';
+      c.fillRect(pxSnap(cx - w * 0.26), pxSnap(coin.y - 11 + bob), 4.4, 6.4);
       if (spin > 0.9) sparkle(c, cx + 8, coin.y - 11 + bob, 5, '#ffffff', (spin - 0.9) * 9);
     }
     if (match.star && match.star.active) drawFlame(c, match, match.star.x + offset, match.star.y, 58);
@@ -4305,6 +6449,16 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.restore();
       if (Math.sin(t * 6.4 + (power.pulse || 0) * 9) > 0.72) {
         sparkle(c, ix + 20, iy - 18, 4.6, '#ffffff', 0.95);
+      }
+      // Orbiting pixel sparkle clusters in glow colour + white.
+      if (qualityFactor > 0.55) {
+        for (let k = 0; k < 4; k++) {
+          const a = t * 2.8 + (power.pulse || 0) * 6 + k * TAU / 4;
+          c.fillStyle = k % 2 ? '#ffffff' : glowCol;
+          const sz = 4 + Math.sin(t * 7 + k * 2) * 1.4;
+          c.fillRect(pxSnap(ix + Math.cos(a) * 31 - sz / 2),
+            pxSnap(iy + Math.sin(a) * 17 - sz / 2), sz, sz);
+        }
       }
       addLight(ix, iy, 115, 0.55);
     }
@@ -4556,13 +6710,20 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // Sprite a little larger than the hitbox, anchored at the feet.
     // Mini gets a readability boost, Mega a touch of extra presence.
     const boost = form === 'mini' ? 1.52 : form === 'mega' ? 1.4 : 1.34; // V13: bigger painted heroes
-    const h = p.h * boost;
+    // V15 ducken ohne Schrumpfen: sprite always at standing height,
+    // anchored at the feet; the crouch/sneak frames themselves put
+    // head+torso lower and the articulated legs bend (combat overlay).
+    const formSize = (configModule.FORM_SIZE || {})[form];
+    const h = (formSize ? formSize.h : p.h) * boost;
     const w = h * (img.width / img.height);
     let squashX = (1 + (p.squash || 0) * 0.55) * pose.squashX; // let: Eduard pump/form widening
     const squashY = (1 - (p.squash || 0) * 0.45) * pose.squashY;
     const facing = p.facing || 1;
     const moving = animName === 'walk' || animName === 'run';
     let bobY = pose.bobY, swayX = 0, extraLean = pose.lean;
+    if (base === 'mori' && p.crouching) extraLean = facing * 0.05; // ueber den Tisch, Stuhl bleibt
+    if (p.eliminated && base !== 'mori') extraLean = -facing * 1.12; // K.O.: umfallen
+    if (p.eliminated && base === 'mori') extraLean = facing * 0.14; // K.O.: auf den Tisch sacken
     if (base === 'astronaut' && moving && p.grounded) {
       // Jetpack hopping: springy little bounds instead of a normal run.
       bobY = -Math.abs(Math.sin(t * (animName === 'run' ? 12.5 : 9) + p.index * 2)) * (animName === 'run' ? 8 : 5);
@@ -4712,7 +6873,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         }
         // Spiky golden hair above the sprite head (longer per stage),
         // glowing eyes, glowing briefs + gold chain at max form.
-        const headY=p.y+p.h-h+bobY+h*0.10;
+        const headY=p.y+p.h-h+bobY+h*0.10+(p.crouching?h*0.22:0); // crouch frame: head lower
         c.save();
         const spikes=5+stage*2, hairLen=h*(0.16+stage*0.11);
         for(let i=0;i<spikes;i++){
@@ -4844,12 +7005,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.save();
       c.translate(-(p.facing || 1) * w * 0.16, -h * 0.3);
       if (p.shellDashTimer > 0) c.rotate(Math.sin(t * 26) * 0.14);
-      c.imageSmoothingEnabled = true;
+      c.imageSmoothingEnabled = false;
       c.drawImage(shellImg, -sw / 2, -sh / 2, sw, sh);
       c.restore();
     }
     c.scale((p.facing || 1) * squashX, squashY);
-    c.imageSmoothingEnabled = true;
+    c.imageSmoothingEnabled = false; // V15 crisp cluster hero
     if (blendImg && pose.blendAlpha > 0.02) {
       // Crossfade from the previous pose frame (no pose pop).
       c.save();
@@ -4883,6 +7044,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.restore();
       }
     }
+    // V15 combat animation: articulated arms/legs + weapon over the
+    // baked sprite, driven by real timers (combatStateFor). Local
+    // coords: origin at the feet, facing already applied by scale().
+    const combat = combatStateFor(poseP, t, poseP.winPose);
+    if (combat) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
+      { form: eduardFormStage, step: combat.step || 0 });
     // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
     // stars, others: fist/weapon swoosh), progress from swingTimer.
     if ((p.swingTimer || 0) > 0) {
@@ -5394,6 +7561,14 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.save();
     c.beginPath(); c.rect(vx, vy, vw, vh); c.clip();
     if (mood.tint) { c.fillStyle = mood.tint; c.fillRect(vx, vy, vw, vh); }
+    // V15 warm light wash (bright) / neon dusk wash (gloomy), accent2.
+    const wash = c.createLinearGradient(vx, vy, vx + vw * 0.4, vy + vh);
+    const duskWash = isDusk(theme, theme.deco, mood);
+    wash.addColorStop(0, duskWash ? rgba(theme.accent, 0.05) : 'rgba(255,214,140,.06)');
+    wash.addColorStop(0.55, 'rgba(0,0,0,0)');
+    wash.addColorStop(1, rgba(accent2Of(theme), duskWash ? 0.07 : 0.045));
+    c.fillStyle = wash;
+    c.fillRect(vx, vy, vw, vh);
     c.globalAlpha = mood.darkness > 0.3 ? 1 : 0.72;
     c.drawImage(vignette, vx, vy, vw, vh);
     c.restore();
@@ -5585,7 +7760,11 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const pulse = 1 + Math.sin(t * 5) * 0.14;
       const sy = clampR(toY(match.star.y), y + 14, y + MINIMAP_H - 12);
       drawGlow(c, toX(match.star.x), sy, 24 * pulse, '#45d2ff', 0.7);
-      drawImage(c, sprites.flame[0], toX(match.star.x) - 13 * pulse, sy - 13.5 * pulse, 26 * pulse, 27 * pulse);
+      const mmChar = match.players?.[0]?.character;
+      if (mmChar && COLLECTION_V15[mmChar])
+        drawCollectionSprite(c, mmChar, toX(match.star.x), sy, 30 * pulse, match.elapsed || 0);
+      else
+        drawImage(c, sprites.flame[0], toX(match.star.x) - 13 * pulse, sy - 13.5 * pulse, 26 * pulse, 27 * pulse);
     } else if (match.state === 'playing') {
       c.font = '800 20px system-ui, sans-serif';
       c.textAlign = 'center';

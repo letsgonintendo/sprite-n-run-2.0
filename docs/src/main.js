@@ -323,7 +323,7 @@ function renderPlayerCard(container, view) {
     xp.appendChild(fill); card.appendChild(xp);
   }
   container.appendChild(card);
-  drawPreview(cv, hero.id, 'select', 0, hero.id === 'ninja');
+  drawPreview(cv, hero.id, 'select', 0, hero.id === 'ninja', true);
   return card;
 }
 function highestBotBeaten() {
@@ -421,6 +421,16 @@ const controls = createControls({
   stage,
   layer: $('touchLayer'),
   onPause: () => { if (document.body.classList.contains('playing')) togglePause(); },
+  // V15: Kontext fuer Wisch ↓ (Ducken am Boden vs. Ground Pound in
+  // der Luft) und Wisch ↑ aus dem Ducken (Backflip/Weitsprung macht
+  // das Spiel selbst aus Sneak + Sprung).
+  getTouchContext: playerIndex => {
+    const p = match?.players?.[playerIndex];
+    return p ? {
+      grounded: !!p.grounded, climbing: !!p.climbing,
+      inWater: !!p.inWater, crouching: !!p.crouching
+    } : null;
+  },
   // Gerätewechsel/Release (controls.js Teil A): eigene Tastatur-Zustände
   // leeren, Pad-Edges neu seeden (stabile Slots, keine Promotion),
   // dem Spieler kurz sagen, was passiert ist.
@@ -467,6 +477,33 @@ const controls = createControls({
 // selection mirrors it so the settings row shows the right value.
 selection.touchVisibility = controls.setTouchVisibility(
   controls.settings.touchVisibility || selection.touchVisibility);
+
+// V15: kurze Gesten-Uebersicht beim ersten Touch im Spiel (einmalig,
+// danach nur noch in der Hilfe). Blockiert keine Eingabe
+// (pointer-events: none in styles.css), verschwindet von selbst.
+const TOUCH_GESTURE_HINT_KEY = 'sprite-n-run-touch-gestures-seen-v15';
+let touchGestureHintTimer = 0;
+function maybeShowTouchGestureHint() {
+  try {
+    if (localStorage.getItem(TOUCH_GESTURE_HINT_KEY)) return;
+    localStorage.setItem(TOUCH_GESTURE_HINT_KEY, '1');
+  } catch { /* privater Modus: Hinweis trotzdem einmal zeigen */ }
+  const el = $('touchGestureHint');
+  if (!el) return;
+  el.classList.remove('hidden');
+  clearTimeout(touchGestureHintTimer);
+  touchGestureHintTimer = setTimeout(() => el.classList.add('hidden'), 9000);
+}
+if (typeof window !== 'undefined' &&
+    typeof window.addEventListener === 'function') {
+  window.addEventListener('pointerdown', e => {
+    if ((e.pointerType === 'touch' || e.pointerType === 'pen') &&
+        document.body.classList.contains('playing') &&
+        !document.body.classList.contains('menu-open')) {
+      maybeShowTouchGestureHint();
+    }
+  }, true);
+}
 
 // --- Audio: tiny synthesized cues ------------------------------------------
 const music = createMusicEngine();
@@ -575,18 +612,33 @@ function playCue(type, event = null) {
 }
 
 // --- Pixel-art previews (title heroes, character cards, menu minis) --------
+// V15 Portrait-Bake: Die grossen Vorschauen (Charakter-Select 120x144,
+// Player-Card-Favorit 120x144, Titel-Helden 180x216, Gewinner 300x300)
+// zeichnen nicht mehr die rohen 30x36-Rows flach hochskaliert, sondern ein
+// gecachtes, detailreiches Pixel-Portraet: Jeder Quellpixel wird zu einem
+// SxS-Block (S = 4/6/8 je nach Canvas) mit Cluster-Schattierung (Gradient
+// ueber zusammenhaengende Farbcluster), Bayer-Dithering, warmem Key-Light
+// von links oben, kuehler Schatten-/Rim-Seite rechts, Material-Details
+// (Haarstraehnen + Glanzband, weiche Haut, Stoffwebung/Falten, Metall-/
+// Gold-Speculars + Glitzer, Glow-Kerne) und farbiger Kontur mit Rim-Light.
+// Deterministisch (Hash statt Zufall), lazy beim ersten Zeichnen, LRU-Cache
+// mit Limit; danach ist jede Vorschau nur noch ein drawImage (30fps ok).
+// Kleine Sprites bleiben unveraendert roh: Menue-Minis (60x72), Items,
+// Flamme und Eduards Formen-Streifen laufen weiter ueber spriteCanvas.
 const spriteCache = new Map();
-function spriteCanvas(artKey, frameName) {
-  const cacheKey = `${artKey}:${frameName}`;
-  if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
+function spriteSource(artKey, frameName) {
   let rows = null;
   let palette = null;
+  let profileId = artKey;
+  let kind = 'char';
   if (artKey.startsWith('item:')) {
     rows = pixelart.ITEM_ICONS?.[artKey.slice(5)];
     palette = pixelart.PALETTES?.items;
+    profileId = 'items'; kind = 'item';
   } else if (artKey === 'flame') {
     rows = pixelart.FLAME?.frames?.[frameName];
     palette = pixelart.PALETTES?.[pixelart.FLAME?.palette || 'flame'];
+    profileId = 'flame'; kind = 'flame';
   } else if (/^eduardForm[123]$/.test(artKey)) {
     // V12.6 select preview of Eduard's forms (gold hair recolour).
     const def = pixelart.CHARACTERS?.eduard;
@@ -597,20 +649,27 @@ function spriteCanvas(artKey, frameName) {
     rows = (def?.frames?.[frameName] || def?.frames?.idle)
       ?.map(r => [...r].map(ch => map[ch] || ch).join(''));
     palette = pixelart.PALETTES?.eduard;
+    profileId = 'eduard';
   } else {
     const def = pixelart.CHARACTERS?.[artKey];
     rows = def?.frames?.[frameName] || def?.frames?.idle;
     palette = pixelart.PALETTES?.[def?.palette || artKey];
   }
+  return rows && palette ? { rows, palette, profileId, kind } : null;
+}
+function spriteCanvas(artKey, frameName) {
+  const cacheKey = `${artKey}:${frameName}`;
+  if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
+  const src = spriteSource(artKey, frameName);
   let img = null;
-  if (rows && palette) {
+  if (src) {
     img = document.createElement('canvas');
-    img.width = Math.max(...rows.map(r => r.length));
-    img.height = rows.length;
+    img.width = Math.max(...src.rows.map(r => r.length));
+    img.height = src.rows.length;
     const g = img.getContext('2d');
-    rows.forEach((row, y) => {
+    src.rows.forEach((row, y) => {
       [...row].forEach((ch, x) => {
-        const col = palette[ch];
+        const col = src.palette[ch];
         if (!col) return;
         g.fillStyle = col;
         g.fillRect(x, y, 1, 1);
@@ -620,14 +679,571 @@ function spriteCanvas(artKey, frameName) {
   spriteCache.set(cacheKey, img);
   return img;
 }
+
+// --- Farb-/Material-Helfer fuer den Portrait-Bake ---------------------------
+const rgbCache = new Map();
+function hexRgb(hex) {
+  if (typeof hex !== 'string') return null;
+  if (rgbCache.has(hex)) return rgbCache.get(hex);
+  let rgb = null;
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (m) {
+    const h = m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1];
+    rgb = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+  }
+  rgbCache.set(hex, rgb);
+  return rgb;
+}
+const clamp255 = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+// f > 1: Richtung warmes Weiss aufhellen; f < 1: abdunkeln.
+// warm: +1 warmes Key-Light, -1 kuehles Fuell-/Schattenlicht.
+function shadeRgb(rgb, f, warm = 0) {
+  let [r, g, b] = rgb;
+  if (f >= 1) {
+    const t = Math.min(1, (f - 1) * 1.55);
+    r += (255 - r) * t; g += (250 - g) * t; b += (238 - b) * t;
+  } else {
+    r *= f; g *= f; b *= f;
+  }
+  return [clamp255(r * (1 + 0.055 * warm)), clamp255(g * (1 + 0.012 * warm)),
+    clamp255(b * (1 - 0.075 * warm))];
+}
+const rgbHex = rgb => '#' + rgb.map(v =>
+  clamp255(v).toString(16).padStart(2, '0')).join('');
+const tintHex = (hex, f, warm = 0) => {
+  const rgb = hexRgb(hex);
+  return rgb ? rgbHex(shadeRgb(rgb, f, warm)) : hex;
+};
+function mixHex(a, b, t) {
+  const ra = hexRgb(a), rb = hexRgb(b);
+  if (!ra || !rb) return a;
+  return rgbHex(ra.map((v, i) => v + (rb[i] - v) * t));
+}
+// Material je Paletten-Key (die Keys sind in pixelart.js semantisch:
+// K Kontur, S/s/P Haut, H/h/u Haar, Y/y Gold, E/C Glow, W/w/L hell ...).
+function portraitMaterial(ch, rgb, gloss) {
+  if (ch === 'K') return 'outline';
+  if (ch === 'S' || ch === 's') return 'skin';
+  if (ch === 'P') { // Wange (warm/hell) vs. Cyberpunk-Pink (Haar)
+    const [r, g, b] = rgb;
+    return (r > g && g >= b) || (r + g + b) / 765 > 0.72 ? 'skin' : 'hair';
+  }
+  if (ch === 'H' || ch === 'h' || ch === 'u') return 'hair';
+  if (ch === 'Y' || ch === 'y') return 'gold';
+  if (ch === 'E' || ch === 'C') return 'glow';
+  if (ch === 'W' || ch === 'w' || ch === 'L' || ch === 'X') return 'white';
+  if (ch === 'M') return 'mouth';
+  if (ch === 'D' || ch === 'B' && gloss < 0.5) return 'dark';
+  // Ruestung/Metall/Chrom: Hauptfarben glanzstarker Helden als Platte.
+  if (gloss >= 0.8 && 'AaBbJj'.includes(ch)) return 'plate';
+  return 'cloth';
+}
+const PORTRAIT_MATERIALS = {
+  outline: { cluster: 0.16, form: 0.20, dither: 0.055, spec: 0 },
+  skin:    { cluster: 0.26, form: 0.24, dither: 0.03, spec: 0.12 },
+  hair:    { cluster: 0.44, form: 0.34, dither: 0.055, spec: 0.55 },
+  cloth:   { cluster: 0.38, form: 0.32, dither: 0.055, spec: 0.08 },
+  plate:   { cluster: 0.30, form: 0.38, dither: 0.075, spec: 1 },
+  gold:    { cluster: 0.36, form: 0.40, dither: 0.065, spec: 1 },
+  white:   { cluster: 0.27, form: 0.31, dither: 0.055, spec: 0.7 },
+  glow:    { cluster: 0.20, form: 0.18, dither: 0.065, spec: 0.85 },
+  dark:    { cluster: 0.26, form: 0.28, dither: 0.055, spec: 0.18 },
+  mouth:   { cluster: 0.20, form: 0.20, dither: 0.055, spec: 0.2 }
+};
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function portraitHash(x, y, seed) {
+  let h = (x * 374761393 + y * 668265263 + seed * 974634211) | 0;
+  h = Math.imul(h ^ (h >> 13), 1274126177);
+  return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+}
+const seedOf = str => [...String(str)].reduce(
+  (a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) | 0, 7);
+
+// Kern-Bake: Rows+Palette -> grosses, detailreiches Pixel-Portraet.
+// Liefert null, wenn ImageData nicht verfuegbar ist (Aufrufer faellt dann
+// auf das rohe Sprite bzw. das Emoji zurueck).
+function bakePortrait(rows, palette, { profileId = null, scale = 4,
+  seedKey = '', rim = null } = {}) {
+  const w = Math.max(...rows.map(r => r.length));
+  const h = rows.length;
+  const S = Math.max(2, Math.min(8, Math.round(scale)));
+  const profile = (profileId && pixelart.PAINT_PROFILES?.[profileId]) || {};
+  const gloss = Number.isFinite(profile.gloss) ? profile.gloss : 0.55;
+  const sat = Number.isFinite(profile.sat) ? profile.sat : 1.14;
+  const light = Number.isFinite(profile.light) ? profile.light : 1;
+  const rimRgb = hexRgb(rim || profile.rim ||
+    (profileId ? charColor(profileId) : '#ffe9b0')) || [255, 233, 176];
+  const seed = seedOf(seedKey || profileId || 'portrait');
+  const keyAt = (x, y) => (x < 0 || y < 0 || x >= w || y >= h)
+    ? '.' : (rows[y][x] || '.');
+  const filledGrid = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    filledGrid[y * w + x] = hexRgb(palette[keyAt(x, y)]) ? 1 : 0;
+  }
+  const filledAt = (x, y) => x >= 0 && y >= 0 && x < w && y < h &&
+    filledGrid[y * w + x] === 1;
+  // Farbcluster (zusammenhaengende gleiche Keys): Position im Cluster
+  // steuert den Farbverlauf, die Cluster-ID die Detail-Phase.
+  const clusterU = new Float32Array(w * h).fill(0.5);
+  const clusterV = new Float32Array(w * h).fill(0.5);
+  const clusterSeed = new Float32Array(w * h);
+  const seen = new Uint8Array(w * h);
+  let clusterId = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (seen[y * w + x] || !filledAt(x, y)) continue;
+    const ch = keyAt(x, y);
+    const cells = [];
+    const stack = [[x, y]];
+    seen[y * w + x] = 1;
+    let minX = x, maxX = x, minY = y, maxY = y;
+    while (stack.length) {
+      const [cx, cy] = stack.pop();
+      cells.push(cx, cy);
+      if (cx < minX) minX = cx; if (cx > maxX) maxX = cx;
+      if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[ny * w + nx]) continue;
+        if (keyAt(nx, ny) !== ch || !filledAt(nx, ny)) continue;
+        seen[ny * w + nx] = 1;
+        stack.push([nx, ny]);
+      }
+    }
+    const phase = portraitHash(clusterId, seed, 17);
+    for (let i = 0; i < cells.length; i += 2) {
+      const cx = cells[i], cy = cells[i + 1], idx = cy * w + cx;
+      clusterU[idx] = maxX > minX ? (cx - minX) / (maxX - minX) : 0.5;
+      clusterV[idx] = maxY > minY ? (cy - minY) / (maxY - minY) : 0.5;
+      clusterSeed[idx] = phase;
+    }
+    clusterId++;
+  }
+  // Basis-Farben je Key: Saettigung/Licht des Paint-Profils einmal anwenden.
+  const keyInfo = new Map();
+  for (const [ch, hex] of Object.entries(palette)) {
+    const rgb = hexRgb(hex);
+    if (!rgb) continue;
+    const gray = (rgb[0] + rgb[1] + rgb[2]) / 3;
+    const base = rgb.map(v => clamp255((gray + (v - gray) * sat) * light));
+    keyInfo.set(ch, { base, idx: keyInfo.size,
+      mat: PORTRAIT_MATERIALS[portraitMaterial(ch, rgb, gloss)],
+      matName: portraitMaterial(ch, rgb, gloss) });
+  }
+  const img = document.createElement('canvas');
+  img.width = w * S; img.height = h * S;
+  const g = img.getContext?.('2d');
+  let imageData = null;
+  try { imageData = g?.createImageData?.(img.width, img.height); } catch { /* Fallback */ }
+  if (!imageData?.data || imageData.data.length < img.width * img.height * 4) {
+    return null;
+  }
+  const data = imageData.data;
+  const shadeCache = new Map();
+  let lastShadeKey = -1, lastShadeRgb = null;
+  const shaded = (info, f, warm, rimAmt) => {
+    const fB = Math.max(0, Math.min(96, Math.round((f - 0.25) * 56)));
+    const wB = Math.max(0, Math.min(16, Math.round((warm + 1) * 8)));
+    const rB = Math.max(0, Math.min(12, Math.round(rimAmt * 12)));
+    const key = ((info.idx * 97 + fB) * 17 + wB) * 13 + rB;
+    if (key === lastShadeKey) return lastShadeRgb;
+    let rgb = shadeCache.get(key);
+    if (!rgb) {
+      rgb = shadeRgb(info.base, 0.25 + fB / 56, wB / 8 - 1);
+      if (rB) {
+        const t = rB / 12;
+        rgb = rgb.map((v, i) => clamp255(v + (rimRgb[i] - v) * t));
+      }
+      shadeCache.set(key, rgb);
+    }
+    lastShadeKey = key; lastShadeRgb = rgb;
+    return rgb;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const info = keyInfo.get(keyAt(x, y));
+    if (!info) continue;
+    const mat = info.mat, matName = info.matName;
+    const idx = y * w + x;
+    const nx = w > 1 ? x / (w - 1) : 0.5;
+    const ny = h > 1 ? y / (h - 1) : 0.5;
+    const diag = (clusterU[idx] + clusterV[idx]) / 2;
+    const phase = clusterSeed[idx];
+    const eL = !filledAt(x - 1, y), eR = !filledAt(x + 1, y);
+    const eT = !filledAt(x, y - 1), eB = !filledAt(x, y + 1);
+    // AO an Materialgrenzen: Schatten unter Haar/Kinn/Belt (von oben/links),
+    // Lichtkante an der Unterseite des oberen Elements.
+    const dT = !eT && keyAt(x, y - 1) !== keyAt(x, y);
+    const dL = !eL && keyAt(x - 1, y) !== keyAt(x, y);
+    const dB = !eB && keyAt(x, y + 1) !== keyAt(x, y);
+    const dR = !eR && keyAt(x + 1, y) !== keyAt(x, y);
+    const formLight = ((0.5 - nx) * 0.52 + (0.5 - ny) * 0.34) * mat.form;
+    const clusterLight = (0.5 - diag) * mat.cluster * 0.58;
+    const warmBase = (0.5 - nx) * 0.95 + (0.5 - ny) * 0.3;
+    // Material-Glanz haengt nur an der Cluster-Position: einmal pro
+    // Quellpixel statt pro Subpixel (Bake-Budget, keine Freeze-Frames).
+    let specF = 1, glintAt = -1, poreAt = -1;
+    if (matName === 'hair') {
+      specF = 1 + Math.exp(-((diag - 0.3) ** 2) / 0.018) *
+        0.3 * mat.spec * (0.5 + gloss);
+    } else if (matName === 'skin') {
+      specF = 1 + Math.exp(-((diag - 0.28) ** 2) / 0.03) * 0.07;
+      const pore = portraitHash(x, y, seed);
+      if (pore > 0.88) poreAt = Math.floor(pore * 997) % (S * S);
+    } else if (matName === 'plate' || matName === 'gold' ||
+        matName === 'white') {
+      specF = 1 + Math.exp(-((diag - 0.3) ** 2) / 0.012) *
+          0.42 * mat.spec * (0.4 + gloss) -
+        Math.exp(-((diag - 0.64) ** 2) / 0.02) * 0.16 * mat.spec;
+      const glint = portraitHash(x, y, seed ^ 0x9e37);
+      if (glint > 0.955) glintAt = Math.floor(glint * 991) % (S * S);
+    } else if (matName === 'glow') {
+      specF = 1 + (1 - Math.abs(diag - 0.5) * 2) * 0.22;
+      const glint = portraitHash(x, y, seed ^ 0x51f7);
+      if (glint > 0.94) glintAt = Math.floor(glint * 983) % (S * S);
+    } else if (matName === 'outline') {
+      specF = 0.9 + (1 - nx) * (1 - ny) * 0.22;
+    }
+    const foldF = matName === 'cloth'
+      ? 1 + Math.sin(x * 0.85 + phase * 6.28) * 0.045 : 1;
+    for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
+      const fx = (sx + 0.5) / S, fy = (sy + 0.5) / S;
+      const gx = x * S + sx, gy = y * S + sy;
+      let f = 1 + formLight + clusterLight + (0.5 - (fx + fy) / 2) * 0.1;
+      // Bevel an der Silhouette: oben/links Licht, unten/rechts Schatten.
+      if (eT) f += (1 - fy) * 0.17;
+      if (eL) f += (1 - fx) * 0.14;
+      if (eB) f -= fy * 0.16;
+      if (eR) f -= fx * 0.13;
+      if (dT) f -= Math.max(0, 0.5 - fy) * 0.3;
+      if (dL) f -= Math.max(0, 0.5 - fx) * 0.18;
+      if (dB) f += Math.max(0, fy - 0.6) * 0.16;
+      if (dR) f += Math.max(0, fx - 0.65) * 0.1;
+      // Material-Details in Subpixeln (Glanzfaktor s.o. vorberechnet).
+      f *= specF;
+      if (matName === 'hair') {
+        const strand = (gx + (gy >> 1) + Math.floor(phase * 6)) % 6;
+        if (strand === 0) f *= 0.8;
+        else if (strand === 3) f *= 1.11;
+      } else if (matName === 'cloth') {
+        f *= ((gx + gy) % 2 ? 0.986 : 1.014) * foldF; // Webung + Falten
+      }
+      const subIdx = sy * S + sx;
+      if (subIdx === glintAt) f = Math.max(f, 1.6);
+      else if (subIdx === poreAt) f *= 0.94;
+      // Ordered Dithering: Tonstufen mit Bayer-Muster statt glatter Rampe.
+      const step = mat.dither;
+      const scaled = f / step;
+      const baseStep = Math.floor(scaled);
+      f = (baseStep + (scaled - baseStep >
+        (BAYER4[(gy & 3) * 4 + (gx & 3)] + 0.5) / 16 ? 1 : 0)) * step;
+      // Rim-Light: kuehle Signaturfarbe an rechter/oberer Silhouette,
+      // auf der Kontur am staerksten (wie im Referenz-Portraet).
+      let rimAmt = 0;
+      if (eR) rimAmt = Math.max(rimAmt, fx ** 3 * 0.5);
+      if (eT) rimAmt = Math.max(rimAmt, (1 - fy) ** 3 * 0.32);
+      rimAmt *= (0.62 + 0.38 * (1 - ny)) *
+        (matName === 'outline' ? 1.45 : matName === 'hair' ? 1.15 : 0.9);
+      const warm = Math.max(-1, Math.min(1,
+        warmBase + (f > 1 ? 0.28 : matName === 'skin' ? 0.05 : -0.22)));
+      const rgb = shaded(info, f, warm, Math.min(0.78, rimAmt));
+      const o = (gy * img.width + gx) * 4;
+      data[o] = rgb[0]; data[o + 1] = rgb[1]; data[o + 2] = rgb[2];
+      data[o + 3] = 255;
+    }
+  }
+  try { g.putImageData(imageData, 0, 0); } catch { return null; }
+  return img;
+}
+
+// Gecachtes Portraet fuer eine Vorschau-Canvas; null = roh zeichnen
+// (kleine Canvas, Item/Flamme oder kein ImageData).
+const portraitCache = new Map();
+const PORTRAIT_CACHE_MAX = 72;
+// Bake-Budget: Pro Preview-Tick (33ms) nur ~7ms neue Bakes, der Rest
+// zeichnet roh und wird im naechsten Tick upgegradet - so friert das
+// Charakter-Select beim ersten Oeffnen nicht ein (16 Karten). Statische
+// Stellen (Player Card) erzwingen den Bake mit force=true.
+let portraitBakeWindowAt = -1e9;
+let portraitBakesInWindow = 0;
+function portraitCanvas(artKey, frameName, canvasW, canvasH, force = false) {
+  if (artKey.startsWith('item:') || artKey === 'flame') return null;
+  const src = spriteSource(artKey, frameName);
+  if (!src || src.kind !== 'char') return null;
+  const srcW = Math.max(...src.rows.map(r => r.length));
+  const scale = Math.floor(Math.min(canvasW / srcW, canvasH / src.rows.length));
+  if (scale < 4) return null; // Menue-Minis & Co. bleiben roh
+  const S = Math.min(8, scale);
+  const cacheKey = `${artKey}:${frameName}:${S}`;
+  const hit = portraitCache.get(cacheKey);
+  if (hit) { // LRU: Treffer ans Ende schieben
+    portraitCache.delete(cacheKey);
+    portraitCache.set(cacheKey, hit);
+    return hit;
+  }
+  if (!force) {
+    const now = globalThis.performance?.now?.() ?? Date.now();
+    if (now - portraitBakeWindowAt >= 33) {
+      portraitBakeWindowAt = now;
+      portraitBakesInWindow = 0;
+    }
+    if (portraitBakesInWindow > 0 && now - portraitBakeWindowAt > 7) {
+      return null;
+    }
+    portraitBakesInWindow++;
+  }
+  const img = bakePortrait(src.rows, src.palette,
+    { profileId: src.profileId, scale: S, seedKey: cacheKey });
+  if (!img) return null;
+  portraitCache.set(cacheKey, img);
+  while (portraitCache.size > PORTRAIT_CACHE_MAX) {
+    portraitCache.delete(portraitCache.keys().next().value);
+  }
+  return img;
+}
+
+// --- Collection-Sprites (Player Card): eigene detailreiche Flammen -------
+// Jede der 16 Arten bekommt eine prozedural gezeichnete Sprite-Flamme in
+// ihrer config-Farbe mit charakteristischem Accessoire (Halo, Maus,
+// Hantel, Sonnenbrille, Stirnband, Hut+Lasso, Blattkrone, Muenzen, Schild,
+// Antenne+Blitz, Mond, Sakura, Hoerner+Rune, Lupe, Zielflagge, Glitch),
+// durch denselben Portrait-Bake geschickt (Cluster/Dither/Rim). Gecacht
+// (max. 16), Fallback bleibt das Emoji-Icon aus der Config.
+const collectionCache = new Map();
+function collectionRows(id, def) {
+  const W = 28, H = 32;
+  const grid = Array.from({ length: H }, () => Array(W).fill('.'));
+  const set = (x, y, ch) => {
+    x = Math.round(x); y = Math.round(y);
+    if (x >= 0 && y >= 0 && x < W && y < H) grid[y][x] = ch;
+  };
+  const rect = (x0, y0, x1, y1, ch) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, ch);
+  };
+  const disc = (cx, cy, r, ch, edge) => {
+    for (let y = Math.floor(cy - r); y <= cy + r; y++)
+      for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d <= r) set(x, y, edge && d > r - 1.1 ? edge : ch);
+      }
+  };
+  const ellipse = (cx, cy, rx, ry, ch, edge) => {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
+      for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+        const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        if (d <= 1) set(x, y, edge && d > 0.62 ? edge : ch);
+      }
+  };
+  const ring = (cx, cy, rx, ry, ch, ch2) => {
+    for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++)
+      for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        const d = Math.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
+        if (d > 0.78 && d <= 1.08) set(x, y, ch2 && y > cy ? ch2 : ch);
+      }
+  };
+  const line = (x0, y0, x1, y1, ch) => {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= n; i++) {
+      set(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, ch);
+    }
+  };
+  const sparkle = (cx, cy, ch) => {
+    set(cx, cy, ch); set(cx - 1, cy, ch); set(cx + 1, cy, ch);
+    set(cx, cy - 1, ch); set(cx, cy + 1, ch);
+  };
+  // Flammenkoerper: Spitze oben (leicht geneigt), runder Bauch unten,
+  // Innenflamme + weissheisser Kern.
+  const half = (t, m) => m * Math.min(Math.pow(Math.min(1, t / 0.5), 0.62),
+    t > 0.76 ? Math.sqrt(Math.max(0, 1 - ((t - 0.76) / 0.3) ** 2)) : 1);
+  const layer = (top, bottom, m, lean, ch) => {
+    for (let y = top; y <= bottom; y++) {
+      const t = (y - top) / (bottom - top);
+      const cx = 13.5 + lean * Math.pow(1 - t, 2.2);
+      for (let x = 0; x < W; x++) {
+        if (Math.abs(x - cx) <= half(t, m)) set(x, y, ch);
+      }
+    }
+  };
+  layer(2, 30, 9.4, 3.4, 'A');
+  layer(9, 29, 6.6, 1.4, 'I');
+  layer(17, 28, 3.4, 0.4, 'W');
+  // Aussen-Schattierung der Flammenhaut + dunkle Kontur.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (grid[y][x] !== 'A') continue;
+    if (x >= 20 || y >= 28) grid[y][x] = 'a';
+    else if (x <= 7 && y >= 12) grid[y][x] = 'L';
+  }
+  const body = grid.map(row => [...row]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (body[y][x] === '.') continue;
+    const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
+      x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= H ||
+      body[y + dy][x + dx] === '.');
+    if (open && 'AaL'.includes(body[y][x])) grid[y][x] = 'K';
+  }
+  // Gesicht: grosse Augen mit Glanzpunkt, Laecheln, Wangen.
+  for (const ex of [9, 16]) {
+    rect(ex, 18, ex + 1, 20, 'K');
+    set(ex, 18, 'X');
+  }
+  set(12, 23, 'M'); set(13, 24, 'M'); set(14, 23, 'M');
+  ellipse(7, 22, 1.6, 1, 'P'); ellipse(20, 22, 1.6, 1, 'P');
+  // Charakteristisches Accessoire je Art.
+  switch (id) {
+    case 'leon':
+      ring(14, 2, 8, 2, 'X', 'Y');
+      sparkle(4, 9, 'V'); sparkle(24, 11, 'V'); sparkle(3, 15, 'V');
+      break;
+    case 'mori':
+      line(21, 21, 26, 16, 'X'); line(26, 16, 24, 11, 'X');
+      ellipse(21, 25, 4.6, 3.8, 'b', 'C');
+      rect(21, 22, 21, 24, 'C'); set(19, 23, 'X'); set(23, 27, 'C');
+      break;
+    case 'eduard':
+      rect(4, 5, 23, 5, 'D'); rect(11, 5, 16, 5, 'Y');
+      rect(2, 2, 4, 8, 'D'); rect(23, 2, 25, 8, 'D');
+      rect(2, 2, 2, 8, 'R'); rect(25, 2, 25, 8, 'R');
+      set(3, 3, 'X'); set(24, 3, 'X');
+      break;
+    case 'astronaut':
+      rect(6, 17, 21, 20, 'D');
+      rect(7, 18, 11, 19, 'B'); rect(16, 18, 20, 19, 'B');
+      line(8, 19, 10, 18, 'C'); line(17, 19, 19, 18, 'C');
+      sparkle(4, 7, 'Y'); sparkle(24, 9, 'X');
+      break;
+    case 'ninja':
+      rect(5, 12, 22, 14, 'r'); rect(5, 12, 22, 12, 'R');
+      rect(11, 12, 16, 14, 'X'); set(13, 13, 'D'); set(14, 13, 'D');
+      line(22, 13, 26, 17, 'r'); line(22, 14, 25, 19, 'R');
+      break;
+    case 'cowboy':
+      ellipse(14, 10, 10, 2, 'N', 'n');
+      ellipse(14, 7, 5.5, 3.4, 'N', 'n');
+      rect(9, 9, 19, 9, 'R');
+      ring(23, 23, 3.6, 3.6, 'Y', 'y');
+      line(23, 19, 20, 15, 'y');
+      break;
+    case 'waldlaeuferin':
+      for (const [lx, ly] of [[7, 8], [11, 4], [16, 4], [20, 8]]) {
+        ellipse(lx, ly, 2.6, 1.8, 'g', 'G');
+        set(lx, ly, 'Y');
+      }
+      sparkle(24, 16, 'Y'); sparkle(3, 18, 'G');
+      break;
+    case 'piratin':
+      rect(6, 11, 21, 13, 'R'); rect(6, 13, 21, 13, 'r');
+      set(21, 12, 'Y');
+      disc(5, 27, 2.6, 'Y', 'y'); disc(22, 27, 2.6, 'Y', 'y');
+      disc(24, 20, 2, 'Y', 'y');
+      set(5, 27, 'y'); set(22, 27, 'y');
+      sparkle(4, 16, 'X'); sparkle(25, 12, 'Y');
+      break;
+    case 'ritter':
+      for (let y = 21; y <= 29; y++) {
+        const inset = y > 26 ? y - 26 : 0;
+        rect(10 + inset, y, 17 - inset, y, 'B');
+      }
+      rect(10, 21, 17, 21, 'X'); rect(13, 22, 14, 28, 'Y');
+      rect(11, 24, 16, 25, 'Y');
+      set(10, 22, 'X'); set(17, 22, 'X');
+      break;
+    case 'roboter':
+      line(14, 5, 14, 2, 'D');
+      disc(14, 2, 2.2, 'C', 'B'); set(13, 1, 'X');
+      for (const [bx, by] of [[24, 11], [23, 12], [22, 14], [23, 14],
+          [24, 14], [22, 16], [21, 18], [22, 15], [23, 17]]) set(bx, by, 'Y');
+      sparkle(4, 12, 'C');
+      break;
+    case 'magierin':
+      disc(22, 6, 4.4, 'Y', 'y');
+      disc(24.6, 3.6, 3.6, '.');
+      sparkle(4, 8, 'V'); sparkle(6, 15, 'X'); sparkle(24, 15, 'V');
+      break;
+    case 'samurai':
+      for (const [fx, fy] of [[5, 8], [23, 14], [6, 25]]) {
+        for (const [dx, dy] of [[0, -2], [2, -1], [2, 1], [0, 2], [-2, 0]]) {
+          disc(fx + dx, fy + dy, 1.3, 'X', 'P');
+        }
+        set(fx, fy, 'Y');
+      }
+      break;
+    case 'wikingerin':
+      line(6, 11, 3, 6, 'X'); line(7, 12, 4, 6, 'w');
+      line(21, 11, 24, 6, 'X'); line(20, 12, 23, 6, 'w');
+      line(14, 25, 14, 29, 'C'); line(14, 25, 17, 27, 'C');
+      line(14, 27, 17, 29, 'C');
+      break;
+    case 'detektiv':
+      ring(20, 22, 4.6, 4.6, 'D', 'D');
+      disc(20, 22, 3.2, 'C');
+      set(18, 20, 'X'); set(19, 20, 'X');
+      line(23, 26, 26, 30, 'N'); line(24, 26, 27, 30, 'n');
+      ellipse(5, 28, 1.6, 1, 'n'); ellipse(9, 30, 1.6, 1, 'n');
+      break;
+    case 'rennfahrerin':
+      line(23, 3, 23, 17, 'D');
+      for (let y = 3; y <= 8; y++) for (let x = 15; x <= 22; x++) {
+        set(x, y, ((x >> 1) + (y >> 1)) % 2 ? 'D' : 'X');
+      }
+      line(2, 14, 7, 14, 'C'); line(3, 18, 8, 18, 'C');
+      line(2, 22, 6, 22, 'X');
+      break;
+    case 'cyberpunk':
+      rect(2, 13, 10, 14, 'C'); rect(17, 16, 26, 17, 'V');
+      rect(4, 25, 12, 26, 'V'); rect(19, 27, 25, 27, 'C');
+      rect(7, 18, 20, 18, 'D'); rect(8, 18, 19, 18, 'C');
+      break;
+    default:
+      sparkle(5, 9, 'Y'); sparkle(23, 12, 'X');
+  }
+  const base = def?.color || charColor(id);
+  const palette = {
+    K: mixHex(base, '#14101f', 0.72), A: base,
+    a: tintHex(base, 0.66, -0.4), L: tintHex(base, 1.3, 0.5),
+    I: tintHex(base, 1.38, 0.7), W: '#fff6e0', X: '#ffffff',
+    Y: '#ffd83d', y: '#d98e00', P: '#ff9db0', M: '#8f2c3e',
+    R: '#e63946', r: '#9e1b29', B: '#2a5fa8', b: '#173a6e',
+    G: '#35d07a', g: '#1e8a4c', V: '#7b2ff7', C: '#22e6ff',
+    D: '#23232e', N: '#8a5a2e', n: '#5f3c1c', w: '#d8e4f2'
+  };
+  return { rows: grid.map(row => row.join('')), palette };
+}
+function collectionSprite(id, def) {
+  if (!def) return null;
+  const hit = collectionCache.get(id);
+  if (hit) return hit;
+  let img = null;
+  try {
+    const { rows, palette } = collectionRows(id, def);
+    img = bakePortrait(rows, palette, { scale: 4,
+      seedKey: `collection:${id}`, rim: tintHex(def.color || '#ffd83d', 1.35, 0.4) });
+  } catch { img = null; }
+  if (!img) return null; // Fallback: Emoji-Icon
+  img.className = 'collection-sprite';
+  if (img.style) {
+    img.style.width = '44px'; img.style.height = '50px';
+    img.style.flexShrink = '0'; img.style.imageRendering = 'pixelated';
+  }
+  img.setAttribute?.('role', 'img');
+  img.setAttribute?.('aria-label', def.name || id);
+  img.title = `${def.icon || ''} ${def.name || id}`.trim();
+  collectionCache.set(id, img);
+  while (collectionCache.size > 16) {
+    collectionCache.delete(collectionCache.keys().next().value);
+  }
+  return img;
+}
+
 // Draw a hero/flame sprite bottom-centred into a preview canvas, with a
 // soft shadow and a little bob. flip = face left (ninja on the title).
-function drawPreview(cv, artKey, frameName, bobPx = 0, flip = false) {
+// Grosse Charakter-Canvas bekommen das Portrait-Bake (s.o.), alles andere
+// das rohe Sprite; Silhouette/Bob/Flip bleiben identisch.
+function drawPreview(cv, artKey, frameName, bobPx = 0, flip = false,
+    forcePortrait = false) {
   if (!cv) return;
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
-  const img = spriteCanvas(artKey, frameName);
+  const portrait = portraitCanvas(artKey, frameName, W, H, forcePortrait);
+  const img = portrait || spriteCanvas(artKey, frameName);
   if (!img) return;
   const scale = Math.min((W * 0.94) / img.width, (H * 0.94) / img.height);
   const w = img.width * scale, h = img.height * scale;
@@ -636,7 +1252,9 @@ function drawPreview(cv, artKey, frameName, bobPx = 0, flip = false) {
   g.beginPath();
   g.ellipse(W / 2, H - 4, w * 0.34, Math.max(3, H * 0.028), 0, 0, Math.PI * 2);
   g.fill();
-  g.imageSmoothingEnabled = false;
+  // Portrait-Bake liegt fast 1:1 auf der Canvas: leichtes Glaetten
+  // verhindert Subpixel-Flimmern beim Bob, Roh-Sprites bleiben nearest.
+  g.imageSmoothingEnabled = !!portrait && scale < 1;
   if (flip) {
     g.save();
     g.translate(x + w, y);
@@ -1914,7 +2532,12 @@ function buildProfileScreen() {
       const el = document.createElement('div');
       el.className = 'achievement collection-item'; el.dataset.collection = c.id;
       el.innerHTML = '';
-      const ic = document.createElement('span'); ic.textContent = def.icon; ic.style.fontSize = '28px';
+      // V15: detailreiches Canvas-Sprite je Art, Emoji bleibt Fallback.
+      const ic = collectionSprite(c.id, def) || (() => {
+        const span = document.createElement('span');
+        span.textContent = def.icon; span.style.fontSize = '28px';
+        return span;
+      })();
       const tx = document.createElement('span');
       const t = document.createElement('b'); t.textContent = def.name;
       const d = document.createElement('small'); d.textContent = `${c.name} · ${def.desc}`;
@@ -1979,6 +2602,8 @@ function refreshProfile() {
   collItems.forEach(el => { const n = profile.stats[`collection:${el.dataset.collection}`] || 0;
     if (n > 0) collHave++;
     el.classList.toggle('locked', n === 0);
+    const cv = el.querySelector('.collection-sprite');
+    if (cv?.style) cv.style.filter = n > 0 ? '' : 'grayscale(1)';
     const m = el.querySelector('.collection-count'); if (m) m.textContent = n > 0 ? `✓ ${n}× gesammelt` : 'Noch nicht gesammelt'; });
   const ch = $('collectionHead'); if (ch) ch.textContent = `🎨 Sprite-Collection (${collHave}/16 Arten)`;
   $('profileAchHead').textContent =

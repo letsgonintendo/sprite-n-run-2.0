@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V14.1 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V15 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V14.1</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V15</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -36,6 +36,11 @@
     <section class="stage" id="stage">
       <canvas id="game" width="1280" height="720" aria-label="Sprite n Run Spielfeld"></canvas>
       <div class="touch-layer" id="touchLayer" aria-label="Touch-Steuerung"></div>
+      <div class="touch-gesture-hint hidden" id="touchGestureHint" role="status">
+        <strong>Touch-Gesten:</strong> Wisch ↑ Sprung · Wisch ↓ Ducken/Stampf ·
+        Wisch ↔ Weitsprung · Doppeltipp Spezial · Angriff halten = Schild ·
+        Wisch auf Angriff = Richtungsangriff
+      </div>
       <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
 
       <!-- Menü-System (V8): Titel -> Versus Lokal/Online/Einstellungen -> Map -> Charakter -->
@@ -49,7 +54,7 @@
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleHero3" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V14.1</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V15</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
           <p class="title-prompt">Tippen für Musik · ▶ START zum Spielen</p>
           <p class="title-sub">16 Helden · 17 lebendige Maps · lokal &amp; online</p>
@@ -233,14 +238,14 @@
               8 Münzen geben ein Power-up;
               pro Map warten <strong>8–15 Münzen</strong> auf dich.</p>
             <h3>🎮 Kern-Buttons (wenig Fingerakrobatik)</h3>
-            <p>Nur <strong>6 Kern-Buttons</strong>: <strong>Sprung</strong> (Pad B/A/Kreuz unten, Touch A),
-              <strong>Sprint + Item</strong> (Y/X/Quadrat, Touch B), <strong>Spezial</strong> (X/Y/Dreieck, Touch Y),
-              <strong>Angriff/Schild</strong> (ZR/RT/R2, Touch PUSH – tippen = Punch, halten = Charge/Schild,
+            <p>Nur <strong>6 Kern-Buttons</strong>: <strong>Sprung</strong> (Pad B/A/Kreuz unten, Touch ⤴ Sprung oder Wisch ↑),
+              <strong>Sprint + Item</strong> (Y/X/Quadrat, Touch voller Pad-Ausschlag + 🎒), <strong>Spezial</strong> (X/Y/Dreieck, Touch ✦ oder Doppeltipp),
+              <strong>Angriff/Schild</strong> (ZR/RT/R2, Touch ⚔ Angriff – tippen = Punch, halten = Charge/Schild,
               loslassen = Schlag), <strong>Stampf</strong> (ZL/LT/L2) und <strong>Weitsprung</strong>
-              (R/RB/R1, Touch X, Tastatur R) – ein Knopf statt Kombos. Richtungen kommen über den
+              (R/RB/R1, Touch ➶ oder Wisch ↔, Tastatur R) – ein Knopf statt Kombos. Richtungen kommen über den
               Stick: Stick + Angriff = Richtungsangriffe. Alles frei umbelegbar im Steuerungs-Editor.</p>
             <h3>🛡 Schubsen / Schild (PUSH)</h3>
-            <p>Der neue <strong>PUSH</strong>-Button links vom Diamanten ist
+            <p>Der große <strong>⚔ Angriff</strong>-Button unten rechts ist
               <strong>Schubsen/Schild</strong>: Stoße deinen Gegner weg – am besten
               Richtung Abgrund oder Portal – oder wehre mit dem Schild einen Treffer ab,
               statt einen Sprite zu verlieren. Tastatur: <strong>V</strong> (Spieler 1) /
@@ -283,18 +288,44 @@
               schießen beim Treffen von unten einen Pfeil mit Seil nach oben – danach
               kannst du am Seil in die obere Ebene klettern. Oben warten Plattformen,
               Münzen, ?-Boxen und Sprites!</p>
-            <h3>📱 Touch-Steuerung</h3>
-            <p>Links das <strong>schwebende Pad</strong>: Es erscheint da, wo dein Daumen landet,
-              und folgt ihm. Schieben = laufen, weit schieben = rennen, nach unten = ducken (und Standard-Belegung der Stampfattacke), nach oben/runter = klettern.
-              Rechts der <strong>Nintendo-Diamant</strong>: <strong>A</strong> (rechts, rot) springen ·
-              <strong>B</strong> (unten, gelb) rennen · <strong>X</strong> (oben, blau) Item ·
-              <strong>Y</strong> (links, grün) Aktion (Waffe feuern/werfen).
-              Dazu <strong>PUSH</strong> (Schubsen/Schild, links vom Diamanten), ITEM- und Pause-Button.
-              Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste (inkl. Schubsen).
+            <h3>📱 Touch-Steuerung (wenige große Buttons + Gesten)</h3>
+            <p>Links der <strong>schwebende Joystick</strong>: Er erscheint da, wo dein
+              Daumen landet, und folgt ihm. Schieben = laufen, <strong>voller Ausschlag =
+              Sprint</strong> (Ring leuchtet), langsam hoch/runter = klettern/ducken.
+              Rechts nur wenige große Buttons im Daumen-Bogen:
+              <strong>⚔ Angriff</strong> (groß, unten rechts – tippen = Punch/Kombo,
+              <strong>halten = Charge/Schild</strong>, loslassen = Schlag),
+              <strong>⤴ Sprung</strong> (halten = gleiten/schwimmen, mehrmals tippen =
+              Doppel-/Dreifach-/Wandsprung), <strong>✦ Spezial</strong> (Signatur,
+              halten = Charge), <strong>➶ Weitsprung</strong>. Klein am Rand:
+              🎒 Item, 🗺 Map, ❚❚ Pause, ◀◀/▶▶ Blick und » Sprint.
+              Alles geht <strong>gleichzeitig mit mehreren Fingern</strong>:
+              laufen + springen + angreifen in einem Zug.</p>
+            <p><strong>Gesten</strong> (schneller Wisch auf Pad, Buttons oder der
+              freien Fläche rechts; langsames Schieben bleibt Laufen/Klettern):</p>
+            <ul>
+              <li><strong>Wisch ↑</strong> = Sprung. Aus dem Ducken im Stand =
+                <strong>Backflip</strong>, aus dem Lauf = <strong>Weitsprung</strong>
+                (Custom Moves), an der Wand = Wandsprung, an der Ranke = abspringen.</li>
+              <li><strong>Wisch ↓</strong> = am Boden <strong>ducken</strong> (halten =
+                geduckt bleiben), in der Luft <strong>Ground Pound</strong>.</li>
+              <li><strong>Wisch ↔</strong> = <strong>Weitsprung</strong> in Wischrichtung
+                (auf dem Pad aus dem Lauf heraus wischen).</li>
+              <li><strong>Doppeltipp</strong> auf Pad, freie Fläche oder Angriff =
+                <strong>Spezial</strong> (der erste Tipp wirkt sofort, kein Warten).</li>
+              <li><strong>Wisch auf ⚔ Angriff</strong> (↑/↓/←/→) = Richtungsangriff
+                zielen, loslassen schlägt in die Richtung. Oder Pad hoch/runter
+                halten + Angriff.</li>
+              <li><strong>Halten</strong>: Angriff = Schild/Charge, Sprung = Gleiten
+                (runter = Sturzflug, hoch = steigen) und Schwimmen, Spezial = Charge.</li>
+            </ul>
+            <p>Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste.
               Oder wähle <strong>„2P Touch gegenüber“</strong>: Der Bildschirm teilt sich
               waagerecht, die obere Hälfte ist um 180° gedreht – ihr sitzt euch gegenüber
-              und jeder spielt seine Hälfte mit eigener Touch-Steuerung in eigener Blickrichtung.
-              Alles lässt sich unter „Steuerung“ frei verschieben und neu belegen.
+              und jeder spielt seine Hälfte mit eigenem Joystick, Buttons und Gesten
+              in eigener Blickrichtung.
+              Unter „Steuerung“ lässt sich alles frei verschieben, skalieren und neu
+              belegen – auch die Gesten (Wisch ↑/↓/↔, Doppeltipp) pro Spieler.
               Spielst du mit Controller, blendet sich die Touch-Steuerung automatisch aus –
               ein Fingertipp bringt sie zurück (Einstellungen: Touch-Steuerung Auto / Immer an / Immer aus).</p>
             <h3>⌨ Tastatur</h3>
@@ -327,7 +358,7 @@
               Wandsprung (an der Wand abspringen), Stampf-Sprung vom Gegnerkopf.
               <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du abbrechen, bevor
               du aufschlägst – drücke in der Schwebephase bzw. im Sturz einfach
-              <strong>Sprung (A)</strong>, dann brichst du den Pound ab und springst
+              <strong>Sprung</strong> (Touch: ⤴ oder Wisch ↑), dann brichst du den Pound ab und springst
               normal weiter, statt ungebremst zu landen.
               Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
               (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>

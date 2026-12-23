@@ -84,10 +84,15 @@ const vine = (tx, topTy, bottomTy) => ({
   cx: tx, cy: topTy, cw: 1, ch: bottomTy - topTy
 });
 
+// V15 palettes (reference style, own art): day maps = saturated turquoise
+// sky, warm cream horizon, lush green hills, rich warm earth; night/dark
+// maps stay readable in saturated indigo/violet/teal with warm amber
+// window light (accent/accent2). groundDark is the lighter strata patch
+// colour and topLight the surface highlight, as render.js uses them.
 const BASE_COURSES = [
   {
     id: 'grassland', name: 'Grasland', width: px(80), ice: false, heightTiles: 27,
-    theme: { skyTop: '#65bfff', skyBottom: '#dff6ff', ground: '#9b5a2e', groundDark: '#b8733b', top: '#42b84f', topLight: '#65d86c', hill: '#69bd62', hillDark: '#4da653', accent: '#ff6b9d', deco: 'flowers', sun: '#fff3b0', dark: false },
+    theme: { skyTop: '#0fa8dd', skyBottom: '#fff0bd', ground: '#8a4f24', groundDark: '#b06a32', top: '#2fbf4a', topLight: '#8ee653', hill: '#2e9e6b', hillDark: '#1f7a4d', accent: '#ff4f7b', accent2: '#ffb703', deco: 'flowers', sun: '#ffd95e', dark: false },
     terrain: [
       seg(0, 13, 13), seg(13, 16, 13, 11), seg(16, 25, 11), seg(25, 28, 11, 13),
       seg(28, 37, 13), seg(37, 40, 13, 11), seg(40, 47, 11), seg(47, 50, 11, 13),
@@ -116,7 +121,7 @@ const BASE_COURSES = [
   },
   {
     id: 'underground', name: 'Untergrund', width: px(72), ice: false, heightTiles: 26,
-    theme: { skyTop: '#10131f', skyBottom: '#232946', ground: '#3d4a7a', groundDark: '#4d5d99', top: '#5f74c9', topLight: '#8298e8', hill: '#1b2138', hillDark: '#141a2e', accent: '#7dd7ff', deco: 'crystals', sun: '#bdeaff', dark: true },
+    theme: { skyTop: '#120a38', skyBottom: '#7a2e6e', ground: '#3a4a8f', groundDark: '#5568b8', top: '#6f8dff', topLight: '#a8c6ff', hill: '#18224a', hillDark: '#121a3d', accent: '#38e1ff', accent2: '#ffb85e', deco: 'crystals', sun: '#ffe2a0', dark: true },
     terrain: [
       seg(0, 15, 13), seg(15, 18, 13, 11), seg(18, 27, 11), seg(27, 30, 11, 13),
       seg(30, 40, 13), pit(40, 43), seg(43, 52, 13), seg(52, 55, 13, 11),
@@ -144,7 +149,7 @@ const BASE_COURSES = [
   },
   {
     id: 'ice', name: 'Eiswelt', width: px(80), ice: true, heightTiles: 27,
-    theme: { skyTop: '#8fd0ff', skyBottom: '#eaf9ff', ground: '#bfe6f7', groundDark: '#9fd2ee', top: '#ffffff', topLight: '#ffffff', hill: '#d8f2ff', hillDark: '#b9e2f7', accent: '#3ec6ff', deco: 'snow', sun: '#ffffff', dark: false },
+    theme: { skyTop: '#1aa3e8', skyBottom: '#ffeec2', ground: '#6fb9e6', groundDark: '#9fd8f5', top: '#eefaff', topLight: '#ffffff', hill: '#4fb3d9', hillDark: '#2b84b8', accent: '#ff5a7a', accent2: '#ffb703', deco: 'snow', sun: '#ffd95e', dark: false },
     terrain: [
       seg(0, 16, 13), seg(16, 19, 13, 11), seg(19, 30, 11), seg(30, 33, 11, 13),
       seg(33, 45, 13), pit(45, 48), seg(48, 58, 13), seg(58, 61, 13, 11),
@@ -172,7 +177,7 @@ const BASE_COURSES = [
   },
   {
     id: 'pipes', name: 'Portalland', width: px(64), ice: false, heightTiles: 27,
-    theme: { skyTop: '#5fb8ff', skyBottom: '#d8f4ff', ground: '#8a5a33', groundDark: '#a87347', top: '#37b24d', topLight: '#69db7c', hill: '#51cf66', hillDark: '#37b24d', accent: '#ffd83d', deco: 'pipes', sun: '#fff3b0', dark: false },
+    theme: { skyTop: '#0bb5c9', skyBottom: '#fff0bd', ground: '#7c4a26', groundDark: '#a36636', top: '#22b84f', topLight: '#7ee85a', hill: '#1f9e6e', hillDark: '#14734f', accent: '#ffb703', accent2: '#ff4f9a', deco: 'pipes', sun: '#ffd95e', dark: false },
     terrain: [seg(0, 64, 13)],
     platforms: [platform(15, 7), platform(31, 6, 5), platform(48, 7), platform(11, -4, 5), platform(19, -7, 5), platform(3, -6, 5), platform(31, -5, 5), platform(39, -8, 5), platform(47, -6, 5), platform(55, -3, 5)],
     solids: [
@@ -195,7 +200,7 @@ const BASE_COURSES = [
   },
   {
     id: 'castle', name: 'Burg', width: px(72), ice: false, heightTiles: 28,
-    theme: { skyTop: '#2b2038', skyBottom: '#57405e', ground: '#6b5a6e', groundDark: '#7d6a80', top: '#9a8aa0', topLight: '#b8a8be', hill: '#3d2f45', hillDark: '#2e2436', accent: '#ff9800', deco: 'torches', sun: '#ffb74d', dark: true },
+    theme: { skyTop: '#1c0a38', skyBottom: '#a83a5e', ground: '#5e4a6e', groundDark: '#7d648c', top: '#b39cc4', topLight: '#d8c2e8', hill: '#38224a', hillDark: '#271736', accent: '#ff9a2e', accent2: '#ffd95e', deco: 'torches', sun: '#ffc46b', dark: true },
     terrain: [
       seg(0, 13, 13), pit(13, 16, true), seg(16, 27, 13), seg(27, 30, 13, 11),
       seg(30, 38, 11), pit(38, 41, true), seg(41, 51, 13), seg(51, 54, 13, 11),
@@ -224,7 +229,7 @@ const BASE_COURSES = [
   },
   {
     id: 'ghosthouse', name: 'Geisterhaus', width: px(72), ice: false, heightTiles: 27,
-    theme: { skyTop: '#17122b', skyBottom: '#33264d', ground: '#4a3f5e', groundDark: '#5d4f73', top: '#7a6a94', topLight: '#9a88b5', hill: '#241a38', hillDark: '#1a1229', accent: '#b8f1ff', deco: 'ghost', sun: '#e8e4ff', dark: true },
+    theme: { skyTop: '#140a3d', skyBottom: '#8a3a72', ground: '#4a3a6e', groundDark: '#63508c', top: '#9a86c8', topLight: '#c4b2e8', hill: '#241a45', hillDark: '#1d1438', accent: '#5eeaff', accent2: '#ffb85e', deco: 'ghost', sun: '#ffe9b8', dark: true },
     terrain: [
       seg(0, 12, 13), pit(12, 15), seg(15, 24, 13), seg(24, 27, 13, 11),
       seg(27, 36, 11), seg(36, 39, 11, 13), seg(39, 48, 13), pit(48, 52),
@@ -252,7 +257,7 @@ const BASE_COURSES = [
   },
   {
     id: 'fortress', name: 'Festung', width: px(76), ice: false, heightTiles: 28,
-    theme: { skyTop: '#241a2e', skyBottom: '#4a2c3a', ground: '#5e4a52', groundDark: '#715a62', top: '#8a7078', topLight: '#a88a92', hill: '#33222e', hillDark: '#261824', accent: '#ff7043', deco: 'fortress', sun: '#ffb74d', dark: true },
+    theme: { skyTop: '#1a0a38', skyBottom: '#b03a52', ground: '#5c4048', groundDark: '#7a5560', top: '#b07a86', topLight: '#d8a8b2', hill: '#331c30', hillDark: '#28152a', accent: '#ff7a2e', accent2: '#ffd95e', deco: 'fortress', sun: '#ffc46b', dark: true },
     terrain: [
       seg(0, 14, 13), pit(14, 18, true), seg(18, 28, 13), seg(28, 31, 13, 11),
       seg(31, 40, 11), pit(40, 43, true), seg(43, 52, 13), seg(52, 55, 13, 11),
@@ -279,7 +284,7 @@ const BASE_COURSES = [
   },
   {
     id: 'sky', name: 'Wolkenhimmel', width: px(80), ice: false, heightTiles: 30,
-    theme: { skyTop: '#4db8ff', skyBottom: '#e3f7ff', ground: '#8fb8d8', groundDark: '#a8cbe8', top: '#ffffff', topLight: '#ffffff', hill: '#bfe6ff', hillDark: '#9fd2f2', accent: '#ffd83d', deco: 'clouds', sun: '#fff3b0', dark: false },
+    theme: { skyTop: '#0f9fe8', skyBottom: '#ffeec2', ground: '#6fa8d8', groundDark: '#94c4ec', top: '#f2fbff', topLight: '#ffffff', hill: '#7cc4ec', hillDark: '#4a9ad8', accent: '#ff4f7b', accent2: '#ffb703', deco: 'clouds', sun: '#ffd95e', dark: false },
     terrain: [
       seg(0, 12, 13), pit(12, 16), seg(16, 26, 12), pit(26, 30),
       seg(30, 40, 13), pit(40, 45), seg(45, 55, 11), pit(55, 59),
@@ -312,7 +317,7 @@ const BASE_COURSES = [
   },
   {
     id: 'desert', name: 'Wüste', width: px(72), ice: false, heightTiles: 26,
-    theme: { skyTop: '#ffb74d', skyBottom: '#fff3d6', ground: '#d9a05b', groundDark: '#e8b877', top: '#f2d492', topLight: '#ffe9b0', hill: '#e0aa6e', hillDark: '#c98f4e', accent: '#e65100', deco: 'desert', sun: '#fff8e1', dark: false },
+    theme: { skyTop: '#0fa8c9', skyBottom: '#ffe3a3', ground: '#c47a34', groundDark: '#e09a4e', top: '#f7c95e', topLight: '#ffe08a', hill: '#d98e4a', hillDark: '#b06a2e', accent: '#0e9e8a', accent2: '#ff5a3c', deco: 'desert', sun: '#ffdf7e', dark: false },
     terrain: [
       seg(0, 16, 13), seg(16, 20, 13, 10), seg(20, 30, 10), seg(30, 34, 10, 13),
       seg(34, 42, 13), pit(42, 45), seg(45, 54, 13), seg(54, 57, 13, 11),
@@ -341,7 +346,7 @@ const BASE_COURSES = [
   },
   {
     id: 'jungle', name: 'Dschungel', width: px(76), ice: false, heightTiles: 29,
-    theme: { skyTop: '#2e7d5b', skyBottom: '#c8f2d8', ground: '#5d4037', groundDark: '#795548', top: '#2fa84f', topLight: '#57cc6e', hill: '#1e6b45', hillDark: '#155236', accent: '#ffeb3b', deco: 'jungle', sun: '#fff9c4', dark: false },
+    theme: { skyTop: '#0bb58a', skyBottom: '#e8f7b8', ground: '#5a3a22', groundDark: '#7c522e', top: '#1fa84f', topLight: '#5ee86a', hill: '#14734f', hillDark: '#0b5238', accent: '#ff5a8a', accent2: '#ffb703', deco: 'jungle', sun: '#ffe27a', dark: false },
     terrain: [
       seg(0, 13, 13), seg(13, 16, 13, 11), seg(16, 25, 11), pit(25, 28),
       seg(28, 37, 12), seg(37, 40, 12, 10), seg(40, 49, 10), seg(49, 52, 10, 13),
@@ -369,7 +374,7 @@ const BASE_COURSES = [
   },
   {
     id: 'beach', name: 'Strand', width: px(72), ice: false, heightTiles: 25,
-    theme: { skyTop: '#29b6f6', skyBottom: '#e0f7ff', ground: '#e8c87a', groundDark: '#f2d894', top: '#ffe9a8', topLight: '#fff3c4', hill: '#7fd4c1', hillDark: '#4fb3a0', accent: '#ff7043', deco: 'beach', sun: '#fff8e1', dark: false },
+    theme: { skyTop: '#0aa8e0', skyBottom: '#ffe9ae', ground: '#d99a4e', groundDark: '#f0bc6e', top: '#ffe08a', topLight: '#fff0b8', hill: '#1fbfa8', hillDark: '#0e8a7d', accent: '#ff5a3c', accent2: '#ff4f9a', deco: 'beach', sun: '#ffd95e', dark: false },
     terrain: [
       seg(0, 14, 13), waterPit(14, 18), seg(18, 27, 13), seg(27, 30, 13, 11),
       seg(30, 38, 11), waterPit(38, 42), seg(42, 51, 13), seg(51, 54, 13, 12),
@@ -397,7 +402,7 @@ const BASE_COURSES = [
   },
   {
     id: 'volcano', name: 'Vulkan', width: px(76), ice: false, heightTiles: 28,
-    theme: { skyTop: '#3e2723', skyBottom: '#8d4a2f', ground: '#4e342e', groundDark: '#6d4c41', top: '#ff7043', topLight: '#ffab91', hill: '#2b1a16', hillDark: '#1d110e', accent: '#ffd54f', deco: 'volcano', sun: '#ffcc80', dark: true },
+    theme: { skyTop: '#260a30', skyBottom: '#c94a2e', ground: '#4a2a2e', groundDark: '#6b3d3a', top: '#f95d22', topLight: '#ffb03a', hill: '#33161f', hillDark: '#221017', accent: '#ffd23e', accent2: '#ff8a3d', deco: 'volcano', sun: '#ffb03a', dark: true },
     terrain: [
       seg(0, 12, 13), pit(12, 17, true), seg(17, 26, 13), seg(26, 29, 13, 11),
       seg(29, 37, 11), pit(37, 41, true), seg(41, 50, 12), seg(50, 53, 12, 10),
@@ -429,7 +434,7 @@ const BASE_COURSES = [
   },
   {
     id: 'mushrooms', name: 'Pilzwald', width: px(72), ice: false, heightTiles: 26,
-    theme: { skyTop: '#64b5f6', skyBottom: '#e3f2fd', ground: '#8d6e63', groundDark: '#a1887f', top: '#ef5350', topLight: '#ff8a80', hill: '#66bb6a', hillDark: '#43a047', accent: '#ffee58', deco: 'mushrooms', sun: '#fff3b0', dark: false },
+    theme: { skyTop: '#12a8dd', skyBottom: '#fff0c2', ground: '#7c4a2e', groundDark: '#a3663e', top: '#e83e4f', topLight: '#ff7a6b', hill: '#2e9e5b', hillDark: '#1c7340', accent: '#ffcf3e', accent2: '#ff4f9a', deco: 'mushrooms', sun: '#ffd95e', dark: false },
     terrain: [
       seg(0, 15, 13), seg(15, 18, 13, 11), seg(18, 27, 11), pit(27, 30),
       seg(30, 39, 13), seg(39, 42, 13, 10), seg(42, 51, 10), seg(51, 54, 10, 13),
@@ -459,7 +464,7 @@ const BASE_COURSES = [
   },
   {
     id: 'night', name: 'Nacht', width: px(76), ice: false, heightTiles: 29,
-    theme: { skyTop: '#0d1440', skyBottom: '#2a3a7a', ground: '#37474f', groundDark: '#455a64', top: '#5c7c8a', topLight: '#7fa3b3', hill: '#1a2440', hillDark: '#121a30', accent: '#ffe082', deco: 'night', sun: '#f5f3ce', dark: true },
+    theme: { skyTop: '#0d0a45', skyBottom: '#8a3a7d', ground: '#2e4a5e', groundDark: '#40667c', top: '#3f9e8a', topLight: '#7dd8b8', hill: '#16265c', hillDark: '#0f1a42', accent: '#ffb85e', accent2: '#7df0ff', deco: 'night', sun: '#ffe9b8', dark: true },
     terrain: [
       seg(0, 14, 13), seg(14, 17, 13, 11), seg(17, 26, 11), pit(26, 29),
       seg(29, 38, 13), seg(38, 41, 13, 11), seg(41, 50, 11), pit(50, 54),
@@ -488,7 +493,7 @@ const BASE_COURSES = [
   },
   {
     id: 'cave', name: 'Höhle', width: px(72), ice: false, heightTiles: 28,
-    theme: { skyTop: '#0a1622', skyBottom: '#14313d', ground: '#2e4a52', groundDark: '#3d6068', top: '#4fa3a5', topLight: '#7fd1c8', hill: '#10242e', hillDark: '#0a1a22', accent: '#80ffdb', deco: 'crystals', sun: '#b2fff2', dark: true },
+    theme: { skyTop: '#0a0a38', skyBottom: '#6e2e6e', ground: '#1f4a52', groundDark: '#2e6b6e', top: '#2ec4a8', topLight: '#7df0d0', hill: '#0a2a36', hillDark: '#08222e', accent: '#4df0ff', accent2: '#ffb85e', deco: 'crystals', sun: '#ffe2a0', dark: true },
     terrain: [
       seg(0, 13, 13), pit(13, 16), seg(16, 25, 12), seg(25, 28, 12, 10),
       seg(28, 37, 10), seg(37, 40, 10, 13), seg(40, 48, 13), pit(48, 52),
@@ -526,7 +531,7 @@ const BASE_COURSES = [
     // deco 'cybercity' + weather 'rain' + mood 'night' + dark, neon
     // accent (pink) / accent2 (cyan); all other fields as usual.
     id: 'cybercity', name: 'Cyberpunk-Stadt', width: px(76), ice: false, heightTiles: 29,
-    theme: { skyTop: '#07031a', skyBottom: '#2a0a4a', ground: '#1c1f3a', groundDark: '#2a2f55', top: '#00e5ff', topLight: '#7df9ff', hill: '#141033', hillDark: '#0d0a26', accent: '#ff2ea6', accent2: '#00e5ff', deco: 'cybercity', weather: 'rain', mood: 'night', sun: '#ff71ce', dark: true },
+    theme: { skyTop: '#160a3d', skyBottom: '#e84a7d', ground: '#23204d', groundDark: '#35306e', top: '#00e5ff', topLight: '#a8fbff', hill: '#180e3d', hillDark: '#120a33', accent: '#ff2ea6', accent2: '#00e5ff', deco: 'cybercity', weather: 'rain', mood: 'night', sun: '#ffb03a', dark: true },
     terrain: [
       seg(0, 13, 13), seg(13, 17, 13, 10), seg(17, 26, 10), pit(26, 29),
       seg(29, 38, 13), seg(38, 41, 13, 11), seg(41, 50, 11), pit(50, 54),
@@ -572,7 +577,7 @@ const BASE_COURSES = [
     // Plateaus, Tannenbaum-Aufstieg, Riesenrad-Silhouette im Hintergrund,
     // Lichterketten, Schnee (ice=false, fair), warme Fenster.
     id: 'christmas', name: 'Weihnachtsmarkt', width: px(76), ice: false, heightTiles: 29,
-    theme: { skyTop: '#0b1e3f', skyBottom: '#2b4a7a', ground: '#5b3a2a', groundDark: '#6f4a34', top: '#ffffff', topLight: '#ffffff', hill: '#16324f', hillDark: '#10263e', accent: '#ffd83d', accent2: '#ff4757', deco: 'christmas', weather: 'snow', mood: 'night', sun: '#ffe9b0', dark: true },
+    theme: { skyTop: '#0a2450', skyBottom: '#2a5a8f', ground: '#6b4028', groundDark: '#8a5636', top: '#f4fbff', topLight: '#ffffff', hill: '#174a5e', hillDark: '#0f3547', accent: '#ffc93e', accent2: '#ff4757', deco: 'christmas', weather: 'snow', mood: 'night', sun: '#ffe2a0', dark: true },
     terrain: [
       seg(0, 14, 13), seg(14, 17, 13, 11), seg(17, 27, 11), pit(27, 30),
       seg(30, 40, 13), seg(40, 43, 13, 11), seg(43, 52, 11), pit(52, 55),
