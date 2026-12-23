@@ -342,7 +342,7 @@ export function createVoiceChat(options) {
   function snrVoiceGetAudioContext() {
     if (snrVoiceAudioCtx) {
       try {
-        if (snrVoiceAudioCtx.state === 'suspended' &&
+        if ((snrVoiceAudioCtx.state === 'suspended' || snrVoiceAudioCtx.state === 'interrupted') &&
             typeof snrVoiceAudioCtx.resume === 'function') {
           const p = snrVoiceAudioCtx.resume();
           if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -355,6 +355,11 @@ export function createVoiceChat(options) {
       else if (typeof AudioContext !== 'undefined') snrVoiceAudioCtx = new AudioContext();
       else if (typeof webkitAudioContext !== 'undefined') snrVoiceAudioCtx = new webkitAudioContext();
     } catch (e) { snrVoiceAudioCtx = null; }
+    if (snrVoiceAudioCtx && (snrVoiceAudioCtx.state === 'suspended' ||
+        snrVoiceAudioCtx.state === 'interrupted') &&
+        typeof snrVoiceAudioCtx.resume === 'function') {
+      try { const p = snrVoiceAudioCtx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
     return snrVoiceIsObject(snrVoiceAudioCtx) ? snrVoiceAudioCtx : null;
   }
 
@@ -375,6 +380,7 @@ export function createVoiceChat(options) {
     if (kind === 'local') {
       snrVoiceSpeaking = false;
       snrVoiceLevel = 0;
+      snrVoiceSafeCall(opts.onLevel, 0, 'local'); // Balken nicht einfrieren
     }
   }
 
@@ -908,6 +914,12 @@ export function createVoiceChat(options) {
     const inputs = devices.filter((d) => snrVoiceIsObject(d) && d.kind === 'audioinput');
     if (!inputs.length) return fallback;
 
+    // V13.3: ohne Erlaubnis (keine Labels/IDs) nur ein ehrlicher Eintrag
+    // statt n Fake-Mikrofonen mit derselben deviceId.
+    if (!inputs.some((d) => typeof d.label === 'string' && d.label.trim())) {
+      return [{ deviceId: 'default', label: 'Standardmikrofon (Erlaubnis nötig)',
+        isDefault: true, needsPermission: true }];
+    }
     const hasDefaultEntry = inputs.some((d) => snrVoiceSanitizeDeviceId(d.deviceId) === 'default');
     const list = inputs.map((d, i) => {
       const rawId = snrVoiceSanitizeDeviceId(d.deviceId);

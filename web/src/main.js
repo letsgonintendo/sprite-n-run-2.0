@@ -469,7 +469,7 @@ function ensureAudioInner() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx) audio = new AudioCtx();
   }
-  if (audio && audio.state === 'suspended') audio.resume()?.catch?.(() => {});
+  if (audio && (audio.state === 'suspended' || audio.state === 'interrupted')) audio.resume()?.catch?.(() => {});
   if (soundOn && musicTheme && !paused && screen !== 'pause') {
     try {
       music.setVolume(selection.musicVolume / 100);
@@ -2388,6 +2388,14 @@ function handleOnlineMessage(msg) {
         maybeStartOnline();
       }
       break;
+    case 'voiceReady':
+      // V13.3: Gegner hat Voice (nachträglich) eingeschaltet. Gast ruft
+      // an; Host antwortet mit eigenem voiceReady, falls er schon an ist.
+      if (onlineState.isHost) {
+        const vst = voice.getState();
+        if (vst.state === 'on' || vst.state === 'muted') onlineSend({ type: 'voiceReady' });
+      } else maybeStartVoiceCall();
+      break;
     case 'startPending':
       if (!onlineState.isHost) showOnlineLoading('Host hat gestartet – du lädst nach …');
       break;
@@ -2630,6 +2638,7 @@ function resumeGame() {
   controls.resetEdges?.();
   keys.clear();
   if (soundOn && !document.hidden) {
+    ensureAudio(); // V13.3: SFX-Context nach Hintergrund-Pause resumen
     try { music.setMuted(false); music.resume(); } catch { /* ignore */ }
   }
 }
@@ -3701,17 +3710,9 @@ const voice = voiceLib.createVoiceChat({
     const bar = $('voiceLevelBar');
     if (bar) bar.style.width = `${Math.round(Math.min(1, level) * 100)}%`;
   },
-  onRemoteStream: stream => {
-    let audio = $('voiceRemoteAudio');
-    if (!audio) {
-      audio = document.createElement('audio');
-      audio.id = 'voiceRemoteAudio'; audio.autoplay = true;
-      document.body.appendChild(audio);
-    }
-    audio.srcObject = stream;
-    audio.volume = voice.getState().volume;
-    audio.play?.().catch(() => { /* Autoplay erst nach Interaktion */ });
-  }
+  // V13.3: voice.js besitzt das Remote-Audio-Element allein; ein zweites
+  // Element hier spielte die Gegnerstimme doppelt/phasig.
+  onRemoteStream: () => {}
 });
 let voicePttHeld = false;
 // V13.1: PTT-Zustand aus dem lokalen Input übernehmen – lokal UND
@@ -3739,6 +3740,8 @@ function refreshVoice() {
     `🎤 Push-to-Talk: ${st.pushToTalk ? 'An (Taste im Mapping bindbar)' : 'Aus'}`;
   $('voiceHint').textContent =
     `${voiceLib.VOICE_PRIVACY_HINT} ${voiceLib.VOICE_IOS_HINT}`;
+  const volEl = $('voiceVolume');
+  if (volEl && document.activeElement !== volEl) volEl.value = Math.round(st.volume * 100);
   const nameEl = nameEls[1 - onlineState.localIndex];
   if (nameEl) nameEl.classList.toggle('voice-speaking', !!st.remoteSpeaking);
 }
@@ -3751,11 +3754,12 @@ async function refreshMicList() {
     o.value = mic.deviceId; o.textContent = mic.label;
     sel.appendChild(o);
   }
-  sel.value = voice.getSelectedMicrophone() || 'default';
+  sel.value = [...sel.options].some(o => o.value === voice.getSelectedMicrophone()) ? voice.getSelectedMicrophone() : 'default';
 }
 function maybeStartVoiceCall() {
   const st = voice.getState();
   if (st.state !== 'on' && st.state !== 'muted') return;
+  if (onlineState.connected) onlineSend({ type: 'voiceReady' });
   const session = onlineState.session;
   const peer = session?.peer?.();
   const remoteId = session?.remotePeerId?.();
@@ -4015,19 +4019,25 @@ $('voiceMic').addEventListener('change', async () => {
   if (st.state === 'on' || st.state === 'muted') { await voice.enable(); maybeStartVoiceCall(); }
   refreshVoice();
 });
+let micTestToken = 0;
 $('voiceMicTest').addEventListener('click', async () => {
-  showToast('🎚️ Mikrofon-Test startet …',1800); const res = await voice.testMicrophone($('voiceMic').value); if(res && res.ok===false) showToast(`⚠️ ${res.error||voice.getState().error||'Test fehlgeschlagen'}`,5200);
+  const token = ++micTestToken;
+  showToast('🎚️ Mikrofon-Test startet …',1800);
+  const res = await voice.testMicrophone($('voiceMic').value);
   await refreshMicList();
-  setTimeout(() => voice.stopTestMicrophone(), 6000);
+  if (res && res.ok === false) {
+    showToast(`⚠️ ${res.error || voice.getState().error || 'Test fehlgeschlagen'}`, 5200);
+    return;
+  }
+  setTimeout(() => { if (token === micTestToken) voice.stopTestMicrophone(); }, 6000);
   showToast('🎚️ Sprich ins Mikrofon – der Balken zeigt den Pegel (6 Sekunden).', 3600);
 });
 $('voiceVolume').addEventListener('input', () => {
   voice.setVolume(Number($('voiceVolume').value) / 100);
-  const audio = $('voiceRemoteAudio');
-  if (audio) audio.volume = voice.getState().volume;
 });
 refreshVoice();
-refreshMicList();
+// V13.3: kein enumerateDevices ohne Tap (iOS-Erlaubnis); Liste füllt
+// sich nach Voice-an / Mikrofon-Test.
 $('lobbyOpen').addEventListener('click', () => { ensureAudio(); showScreen('lobby'); });
 $('lobbyBack').addEventListener('click', goBack);
 $('lobbyRefresh').addEventListener('click', () => refreshLobby());
@@ -4400,7 +4410,10 @@ function frameLoop(now) {
 // dann auf beiden Seiten), Musik/Audio anhalten, und beim Zurückkommen
 // kein Zeit-Sprung (Accumulator + lastTime zurückgesetzt).
 let musicPausedByVisibility = false;
+let appHiddenHandled = false;
 function handleAppHidden() {
+  if (appHiddenHandled) return; // blur+visibilitychange feuern beide
+  appHiddenHandled = true;
   flushProfileSave();
   keys.clear();
   pendingKeyPresses.clear();
@@ -4415,10 +4428,11 @@ function handleAppHidden() {
   }
 }
 function handleAppVisible() {
+  appHiddenHandled = false;
   lastTime = performance.now();
   accumulator = 0;
   scheduleFitCanvas();
-  if (soundOn && audio && audio.state === 'suspended' && !paused) {
+  if (soundOn && audio && (audio.state === 'suspended' || audio.state === 'interrupted') && !paused) {
     audio.resume()?.catch?.(() => {});
   }
   if (musicPausedByVisibility && soundOn && !paused && screen !== 'pause') {

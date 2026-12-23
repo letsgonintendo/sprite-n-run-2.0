@@ -1,0 +1,27 @@
+// V13.3 Online/Audio Trial-and-Error fixes.
+import { readFileSync } from 'node:fs';
+let ok = 0, fail = 0;
+const check = (name, cond) => { console.log((cond ? '  ok   ' : '  FAIL ') + name); cond ? ok++ : fail++; };
+const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const music = readFileSync(new URL('../src/music.js', import.meta.url), 'utf8');
+const voice = readFileSync(new URL('../src/voice.js', import.meta.url), 'utf8');
+const online = readFileSync(new URL('../src/online.js', import.meta.url), 'utf8');
+const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+
+check('Version V13.3 + Cache v13-3', index.includes('V13.3') && sw.includes('sprite-n-run-v13-3'));
+check('kein zweites Remote-Audio-Element (Doppelstimme)', !main.includes("audio.id = 'voiceRemoteAudio'"));
+check('voiceReady Handshake vorhanden', main.includes("case 'voiceReady'") && main.includes("onlineSend({ type: 'voiceReady' })"));
+check('iOS interrupted wird resumed (main/music/voice)',
+  main.includes("'interrupted'") && music.includes("'interrupted'") && voice.includes("'interrupted'"));
+check('handleAppHidden idempotent', main.includes('appHiddenHandled'));
+check('resumeGame ensured Audio', /function resumeGame[\s\S]{0,600}ensureAudio\(\)/.test(main));
+check('Voice-Slider synchronisiert', main.includes("volEl.value = Math.round(st.volume * 100)"));
+check('kein Mic-Enumerate beim Boot', !/refreshVoice\(\);\nrefreshMicList\(\);/.test(main));
+check('Mic-Test Fehler-Toast gewinnt', main.includes('micTestToken'));
+check('Crossfade respektiert Mute', music.includes('muted ? 0 : volume'));
+check('Scheduler verwirft verpasste Steps', music.includes('verpasste Steps verwerfen'));
+check('Pegelbalken Reset bei Stop', voice.includes("snrVoiceSafeCall(opts.onLevel, 0, 'local')"));
+check('Mic-Liste ehrlich ohne Erlaubnis', voice.includes('Standardmikrofon (Erlaubnis nötig)'));
+console.log(`\nV13.3: ${ok} ok, ${fail} FAIL`);
+process.exit(fail ? 1 : 0);

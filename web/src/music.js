@@ -428,7 +428,7 @@ export function createMusicEngine(options = {}) {
 
   function ensureContext() {
     if (ctx) {
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
         ctx.resume().catch(() => {});
       }
       return true;
@@ -487,7 +487,7 @@ export function createMusicEngine(options = {}) {
     noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
       ctx.resume().catch(() => {});
     }
     return true;
@@ -671,8 +671,13 @@ export function createMusicEngine(options = {}) {
     // Hintergrund-Tab: setInterval wird gedrosselt, ctx.currentTime läuft
     // weiter. Verpasste Steps überspringen statt hunderte Noten in der
     // Vergangenheit zu planen (Burst/Hänger beim Zurückkommen, V8.2).
-    if (nextNoteTime < ctx.currentTime - 0.25) {
-      nextNoteTime = ctx.currentTime + 0.06;
+    if (nextNoteTime < ctx.currentTime - 0.05) {
+      // V13.3: verpasste Steps verwerfen statt Burst in der Vergangenheit;
+      // Step-Zaehler um verstrichene Zeit vorziehen (Tempo bleibt).
+      const missed = Math.floor((ctx.currentTime - nextNoteTime) / stepDur);
+      for (let i = 0; i < missed; i++) step = nextMusicStep(theme, step);
+      nextNoteTime += missed * stepDur;
+      if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.03;
     }
     while (nextNoteTime < ctx.currentTime + 0.12) {
       if (pendingTheme && step % 8 === 0) {
@@ -682,7 +687,7 @@ export function createMusicEngine(options = {}) {
         const oldBar = step >= theme.loopStartStep
           ? Math.floor((step - theme.loopStartStep) / 8) : 0;
         // Pleasant crossfade: brief master dip, no hard cut.
-        if (master?.gain) { const g=master.gain; g.cancelScheduledValues?.(nextNoteTime); g.setValueAtTime(g.value, nextNoteTime); g.linearRampToValueAtTime(g.value*0.55, nextNoteTime+0.18); g.linearRampToValueAtTime(volume, nextNoteTime+0.85); }
+        if (master?.gain) { const g=master.gain; g.cancelScheduledValues?.(nextNoteTime); g.setValueAtTime(g.value, nextNoteTime); g.linearRampToValueAtTime(g.value*0.55, nextNoteTime+0.18); g.linearRampToValueAtTime(muted ? 0 : volume, nextNoteTime+0.85); }
         theme = MUSIC_THEMES[pendingTheme];
         pendingTheme = null;
         step = theme.loopStartStep + (oldBar % theme.loopBars) * 8;
