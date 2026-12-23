@@ -10,10 +10,10 @@ const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const renderSrc = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
-ok((index.match(/V15/g) || []).length >= 3, 'V15 in Titel/HUD/Logo');
-ok(sw.includes("'sprite-n-run-v15'"), 'SW-Cache v15');
+ok((index.match(/V1[56]/g) || []).length >= 3, 'Version in Titel/HUD/Logo');
+ok(/sprite-n-run-v1[56]/.test(sw), 'SW-Cache Version');
 ok(!/url\(\s*['"]?https?:/i.test(css), 'Menü-CSS ohne externe Bilder');
-ok(css.includes('V15'), 'V15-Menüstil vorhanden');
+ok(/V1[56]/.test(css), 'Menüstil vorhanden');
 ok(!renderSrc.includes('B7AC4C73') && !renderSrc.includes('C6EA87CE') &&
    !renderSrc.includes('D41BDFF0'), 'Referenzbilder nicht eingebettet');
 

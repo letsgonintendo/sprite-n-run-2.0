@@ -45,6 +45,24 @@ import { center, terrainHeightAt, wrappedDx, rouletteItemAt } from './game.js';
 // dependency on them existing yet.
 import * as gameModule from './game.js';
 
+// V16: Alle 16 Charaktere im von Leon bestaetigten Stil (Mori-Referenz:
+// 144x176 echte Pixel, 48 Farben, minimalistische Pixel-Art,
+// realistische Koerpermasse). Transparente Cutouts in assets/sprites-v16/,
+// Portraets in assets/portraits/. Lazy geladen, Fallback = alte Sprites.
+export const V16_CHARACTER_IDS = ['leon','mori','eduard','astronaut','ninja','cowboy','waldlaeuferin','piratin','ritter','roboter','magierin','samurai','wikingerin','detektiv','rennfahrerin','cyberpunk'];
+const _v16Sprites = {};
+export function v16Sprite(id) {
+  if (!V16_CHARACTER_IDS.includes(id) || typeof Image === 'undefined') return null;
+  if (!_v16Sprites[id]) {
+    const img = new Image();
+    img._v16 = true;
+    img.src = `assets/sprites-v16/${id}.png`;
+    _v16Sprites[id] = img;
+  }
+  const img = _v16Sprites[id];
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
 const clampR = (v, min, max) => Math.max(min, Math.min(max, v));
 const TAU = Math.PI * 2;
 // Deterministic 0..1 hash for particles/speckles (no allocation, stable).
@@ -6696,8 +6714,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const pose = stepPose(poseStates[p.index || 0] || poseStates[0], poseP, t);
     const animName = pose.pose;
     let img = set[pose.frame] || set.idle;
-    const blendImg = pose.blendFrom && set[pose.blendFrom] ? set[pose.blendFrom] : null;
-    if (p.slowTimer > 0) img = tinted(img, '#7dd7ff', 0.42); // frost tint
+    let blendImg = pose.blendFrom && set[pose.blendFrom] ? set[pose.blendFrom] : null;
+    const v16 = v16Sprite(base);
+    if (v16) { img = v16; blendImg = null; } // V16 realistischer Sprite
+    if (p.slowTimer > 0 && !v16) img = tinted(img, '#7dd7ff', 0.42); // frost tint
     if (!isPlayerAlive(p)) img = tinted(img, '#8a8f98', 0.68); // V11 eliminated: grey spectator
     let alpha = isPlayerAlive(p) ? 1 : 0.45;
     if (p.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) alpha = 0.45;
@@ -6709,7 +6729,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.globalAlpha = alpha;
     // Sprite a little larger than the hitbox, anchored at the feet.
     // Mini gets a readability boost, Mega a touch of extra presence.
-    const boost = form === 'mini' ? 1.52 : form === 'mega' ? 1.4 : 1.34; // V13: bigger painted heroes
+    const boost = form === 'mini' ? 1.52 : form === 'mega' ? 1.4 : (img._v16 ? 1.52 : 1.34); // V16: realistische Proportionen, groesser
     // V15 ducken ohne Schrumpfen: sprite always at standing height,
     // anchored at the feet; the crouch/sneak frames themselves put
     // head+torso lower and the articulated legs bend (combat overlay).
@@ -6752,7 +6772,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     // Ninja shadow/smoke trail (behind the sprite).
     if (base === 'ninja' && (moving || animName === 'jump' || animName === 'fall' || animName === 'skid' || animName === 'wall' || animName === 'climb')) {
-      const ghost = tinted(img, '#141a30', 0.82);
+      const ghost = img._v16 ? img : tinted(img, '#141a30', 0.82);
       for (let i = 3; i >= 1; i--) {
         c.save();
         c.globalAlpha = alpha * (0.2 - i * 0.045);
@@ -6776,7 +6796,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     // Nova (cyberpunk) neon afterimages: pink/cyan glitch ghosts.
     if (base === 'cyberpunk' && (moving || animName === 'jump' || animName === 'fall' || animName === 'skid' || animName === 'wall' || animName === 'climb')) {
-      const ghosts = [tinted(img, '#ff2e88', 0.55), tinted(img, '#22e6ff', 0.55)];
+      const ghosts = img._v16 ? [img, img] : [tinted(img, '#ff2e88', 0.55), tinted(img, '#22e6ff', 0.55)];
       for (let i = 2; i >= 1; i--) {
         c.save();
         c.globalAlpha = alpha * (0.30 - i * 0.09);
@@ -7019,7 +7039,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.restore();
     }
     c.drawImage(img, -w / 2, -h, w, h);
-    if (base === 'mori') {
+    if (base === 'mori' && !img._v16) {
       // V12.5: monitor screen flickers gently in the emotion colour
       // (sprite coords: monitor x 1..9/30, y 15..22/36), caster spokes
       // rotate with travelled distance so the rolling reads in motion.
@@ -7048,7 +7068,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // baked sprite, driven by real timers (combatStateFor). Local
     // coords: origin at the feet, facing already applied by scale().
     const combat = combatStateFor(poseP, t, poseP.winPose);
-    if (combat) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
+    if (combat && !img._v16) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
       { form: eduardFormStage, step: combat.step || 0 });
     // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
     // stars, others: fist/weapon swoosh), progress from swingTimer.

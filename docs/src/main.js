@@ -1236,12 +1236,38 @@ function collectionSprite(id, def) {
 // soft shadow and a little bob. flip = face left (ninja on the title).
 // Grosse Charakter-Canvas bekommen das Portrait-Bake (s.o.), alles andere
 // das rohe Sprite; Silhouette/Bob/Flip bleiben identisch.
+// V16: echte Portraets aller 16 Charaktere (144x176, 48 Farben,
+// realistische Koerpermasse, Mori-Stil) fuer grosse Vorschauen.
+const V16_PORTRAITS = {};
+function v16Portrait(artKey) {
+  const ids = ['leon','mori','eduard','astronaut','ninja','cowboy','waldlaeuferin','piratin','ritter','roboter','magierin','samurai','wikingerin','detektiv','rennfahrerin','cyberpunk'];
+  if (!ids.includes(artKey) || typeof Image === 'undefined') return null;
+  if (!V16_PORTRAITS[artKey]) {
+    const img = new Image();
+    img.src = `assets/portraits/${artKey}.png`;
+    V16_PORTRAITS[artKey] = img;
+  }
+  const img = V16_PORTRAITS[artKey];
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 function drawPreview(cv, artKey, frameName, bobPx = 0, flip = false,
     forcePortrait = false) {
   if (!cv) return;
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
+  const v16 = H >= 90 ? v16Portrait(artKey) : null;
+  if (v16) {
+    const scale = Math.min(W / v16.width, H / v16.height);
+    const w = v16.width * scale, h = v16.height * scale;
+    const x = (W - w) / 2, y = H - h - Math.abs(bobPx) * 0.3;
+    g.imageSmoothingEnabled = false;
+    if (flip) {
+      g.save(); g.translate(x + w, y); g.scale(-1, 1);
+      g.drawImage(v16, 0, 0, w, h); g.restore();
+    } else g.drawImage(v16, x, y, w, h);
+    return;
+  }
   const portrait = portraitCanvas(artKey, frameName, W, H, forcePortrait);
   const img = portrait || spriteCanvas(artKey, frameName);
   if (!img) return;
