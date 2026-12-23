@@ -1642,13 +1642,14 @@ export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,s
  night:['car','smoke','drink','chess','dance','read','run','eat'],
  cybercity:['car','bike','smoke','eat','drink','dance','run','chess'],
  christmas:['sled','skate','drink','eat','dance','chess','run','ball']}};
-export const ISO_V45={style:'isometric-voxel-assets-v45',spacing:{far:384,mid:256,near:256},baked:true,assets:{
- flowers:['tree','house','bush','path'],crystals:['crystal','house','rock','path'],snow:['pine','house','rock','path'],
- torches:['tower','house','rock','path'],pipes:['tree','house','bush','path'],ghost:['deadtree','house','rock','path'],
- fortress:['tower','house','rock','path'],clouds:['tree','house','bush','path'],desert:['cactus','house','rock','path'],
- jungle:['tree','house','bush','path'],beach:['palm','house','bush','path'],volcano:['rock','tower','crystal','path'],
- mushrooms:['mushroom','house','bush','path'],night:['pine','house','rock','path'],cybercity:['tower','house','lamp','path'],
- christmas:['pine','house','bush','path']}};
+export const ASSETS_V46={style:'detailed-isometric-voxel-assets-v46',baked:true,house:['windows','frames','curtains','door','knob','steps','roof-tiles','chimney','smoke','balcony','flower-boxes','bricks','sign'],car:['body','cabin','windows','wheels','hubcaps','headlights','taillights','grille','bumpers','mirrors','door-lines','handles','exhaust'],person:['head','hair','face','torso','clothing','arms','legs','shoes','activity-props'],activities:['walk','run','dance','eat','drink','chess','read','ball','garden','wave']};
+export const ISO_V45={style:'isometric-voxel-assets-v46',spacing:{far:384,mid:256,near:256},baked:true,assets:{
+ flowers:['tree','house','bush','car','person','path'],crystals:['crystal','house','rock','car','person','path'],snow:['pine','house','rock','car','person','path'],
+ torches:['tower','house','rock','car','person','path'],pipes:['tree','house','bush','car','person','path'],ghost:['deadtree','house','rock','car','person','path'],
+ fortress:['tower','house','rock','car','person','path'],clouds:['tree','house','bush','car','person','path'],desert:['cactus','house','rock','car','person','path'],
+ jungle:['tree','house','bush','car','person','path'],beach:['palm','house','bush','car','person','path'],volcano:['rock','house','crystal','car','person','path'],
+ mushrooms:['mushroom','house','bush','car','person','path'],night:['pine','house','rock','car','person','path'],cybercity:['tower','house','lamp','car','person','path'],
+ christmas:['pine','house','bush','car','person','path']}};
 export const BG_3D_V42={style:'layered-pixel-3d-background-v42',baked:true,pixelArt:true,layering:true,depth:{far:[16,-11],mid:[24,-16],near:[34,-22],fore:[44,-28]},spacing:{far:384,mid:256,near:192,fore:384},layers:BG_LOOP_V40.layers};
 export function loopCycles(mapW,factor,period=STRIP_W){return Math.max(0,Math.round((mapW||STRIP_W)*factor/period));}
 export function loopOffset(camX,mapW,factor,period=STRIP_W){
@@ -3247,12 +3248,85 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     if(deco==='snow'||deco==='christmas'){g.fillStyle='rgba(255,255,255,.92)';g.fillRect(pxSnap(x-10*sc),pxSnap(by-176*sc),20*sc,6);}
     if(deco==='christmas')for(let k=0;k<8;k++){g.fillStyle=['#ffd83d','#ff4757','#45d2ff','#51ffb0'][k%4];
       g.fillRect(pxSnap(x+(hash01(seed+k,7504)-0.5)*64*sc),pxSnap(by-(58+hash01(seed+k,7505)*104)*sc),5,5);}};
+  const rect=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(pxSnap(x),pxSnap(y),Math.max(2,pxSnap(w)),Math.max(2,pxSnap(h)));};
   const house=(x,by,seed)=>{const wall=mixP(K.walls[seed%K.walls.length]),roof=mixP(K.roofs[seed%K.roofs.length]);
-    cube(x,by-52*sc,58*sc,56*sc,wall);
-    stack(x,by-104*sc,3,64*sc,roof,shade(roof,1.12),seed+9);
-    g.fillStyle=rgba(K.win,0.95);
-    g.fillRect(pxSnap(x-34*sc),pxSnap(by-66*sc),13*sc,16*sc);g.fillRect(pxSnap(x+16*sc),pxSnap(by-58*sc),12*sc,15*sc);
-    g.fillStyle=shade(wall,0.55);g.fillRect(pxSnap(x-8*sc),pxSnap(by-40*sc),15*sc,34*sc);};
+    cube(x,by-8*sc,66*sc,10*sc,shade(wall,0.62)); // foundation / steps base
+    cube(x,by-58*sc,58*sc,62*sc,wall);
+    // brick courses + corner stones (small pixel detail, baked)
+    for(let r=0;r<5;r++)for(let q=0;q<4;q++)rect(x-(44-q*22-(r%2)*8)*sc,by-(22+r*13)*sc,11*sc,3*sc,r%2?'rgba(0,0,0,.13)':'rgba(255,255,255,.16)');
+    for(let r=0;r<4;r++){rect(x-55*sc,by-(28+r*16)*sc,7*sc,9*sc,'rgba(255,255,255,.28)');rect(x+48*sc,by-(20+r*16)*sc,7*sc,9*sc,'rgba(0,0,0,.20)');}
+    stack(x,by-112*sc,3,66*sc,roof,shade(roof,1.14),seed+9);
+    // roof tile rows, ridge, chimney + smoke pixels
+    for(let r=0;r<3;r++)for(let q=0;q<6;q++)rect(x-(48-q*17)*sc,by-(126+r*17)*sc,10*sc,3*sc,r%2?'rgba(0,0,0,.18)':'rgba(255,255,255,.22)');
+    cube(x+34*sc,by-142*sc,13*sc,30*sc,mixP('#8a5a4a'));rect(x+25*sc,by-158*sc,19*sc,6*sc,shade(roof,.7));
+    for(let k=0;k<4;k++)rect(x+(38+k*5)*sc,by-(166+k*11)*sc,(7+k*2)*sc,5*sc,'rgba(235,242,255,.55)');
+    const win=(wx,wy,ww,wh,side)=>{rect(wx-3*sc,wy-3*sc,ww+6*sc,wh+6*sc,side?'rgba(30,28,44,.75)':'#fff4dc');
+      rect(wx,wy,ww,wh,rgba(K.win,0.96));rect(wx+ww*.42,wy,3*sc,wh,'rgba(40,36,52,.8)');rect(wx,wy+wh*.46,ww,3*sc,'rgba(40,36,52,.8)');
+      rect(wx+2*sc,wy+2*sc,ww*.28,wh*.72,rgba(acc,0.55));rect(wx+ww*.68,wy+2*sc,ww*.24,wh*.72,rgba(acc2,0.5));
+      rect(wx-4*sc,wy+wh+4*sc,ww+8*sc,5*sc,shade(wall,.62));
+      for(let f=0;f<4;f++)rect(wx+(2+f*ww/4),wy+wh+1*sc,4*sc,4*sc,[acc,acc2,'#ff5d8f','#ffd83d'][f]);};
+    win(x-42*sc,by-82*sc,17*sc,22*sc);win(x+20*sc,by-74*sc,15*sc,20*sc,1);win(x-38*sc,by-42*sc,14*sc,17*sc);
+    // balcony / awning / sign
+    rect(x+12*sc,by-48*sc,34*sc,5*sc,shade(roof,.75));
+    for(let q=0;q<5;q++)rect(x+(14+q*7)*sc,by-60*sc,3*sc,12*sc,'rgba(35,30,45,.8)');
+    rect(x-52*sc,by-104*sc,28*sc,10*sc,acc);rect(x-48*sc,by-101*sc,18*sc,3*sc,'rgba(255,255,255,.9)');
+    // door with frame, panels, knob, lamp and steps
+    rect(x-11*sc,by-48*sc,24*sc,48*sc,'#fff4dc');rect(x-7*sc,by-44*sc,16*sc,44*sc,shade(roof,.62));
+    rect(x-4*sc,by-40*sc,10*sc,14*sc,'rgba(255,255,255,.18)');rect(x-4*sc,by-21*sc,10*sc,14*sc,'rgba(0,0,0,.16)');
+    rect(x+5*sc,by-25*sc,4*sc,4*sc,'#ffd83d');rect(x+16*sc,by-46*sc,7*sc,10*sc,rgba(K.win,.95));
+    rect(x-16*sc,by-5*sc,34*sc,5*sc,shade(wall,.55));rect(x-11*sc,by,24*sc,4*sc,shade(wall,.72));};
+  const car=(x,by,seed)=>{const body=mixP([acc,acc2,'#e63946','#2a9d8f','#f4a261','#4361ee'][Math.abs(seed)%6]);
+    const isoBox=(cx,cy,w,h,col)=>{poly([[cx-w,cy],[cx,cy+w*.32],[cx,cy+w*.32+h],[cx-w,cy+h]],shade(col,.82));
+      poly([[cx+w,cy],[cx,cy+w*.32],[cx,cy+w*.32+h],[cx+w,cy+h]],shade(col,.56));
+      poly([[cx,cy-w*.32],[cx+w,cy],[cx,cy+w*.32],[cx-w,cy]],saturate(col,.18,.24));};
+    isoBox(x,by-30*sc,62*sc,27*sc,body);isoBox(x-4*sc,by-62*sc,38*sc,25*sc,shade(body,1.05));
+    // cabin glass, pillars, roof highlight
+    rect(x-34*sc,by-66*sc,25*sc,17*sc,'#bdeaff');rect(x+1*sc,by-60*sc,24*sc,16*sc,'#9fdcff');
+    rect(x-9*sc,by-68*sc,6*sc,22*sc,shade(body,.72));rect(x-28*sc,by-78*sc,48*sc,5*sc,'rgba(255,255,255,.42)');
+    // doors, handles, side stripe, grille/bumpers/lights/mirrors
+    rect(x-42*sc,by-39*sc,34*sc,3*sc,'rgba(0,0,0,.28)');rect(x-2*sc,by-34*sc,36*sc,3*sc,'rgba(255,255,255,.34)');
+    rect(x-18*sc,by-35*sc,11*sc,3*sc,'#22222e');rect(x+18*sc,by-30*sc,11*sc,3*sc,'#22222e');
+    rect(x+48*sc,by-36*sc,13*sc,17*sc,shade(body,.62));rect(x+52*sc,by-31*sc,7*sc,4*sc,'#22222e');rect(x+52*sc,by-24*sc,7*sc,4*sc,'#22222e');
+    rect(x+55*sc,by-42*sc,8*sc,8*sc,'#fff3b0');rect(x-64*sc,by-34*sc,7*sc,9*sc,'#ff4757');
+    rect(x-68*sc,by-17*sc,16*sc,7*sc,'#d7dee8');rect(x+50*sc,by-13*sc,18*sc,7*sc,'#d7dee8');
+    rect(x-42*sc,by-58*sc,10*sc,7*sc,shade(body,.7));rect(x+34*sc,by-52*sc,10*sc,7*sc,shade(body,.7));
+    // wheels with tyres, hubcaps, spokes; exhaust puffs
+    for(const wx of[-38,38]){g.fillStyle='#11141f';g.beginPath();g.ellipse(x+wx*sc,by-4*sc,15*sc,15*sc,0,0,TAU);g.fill();
+      g.fillStyle='#c7d2e0';g.beginPath();g.ellipse(x+wx*sc,by-4*sc,7*sc,7*sc,0,0,TAU);g.fill();
+      rect(x+(wx-1)*sc,by-17*sc,3*sc,25*sc,'#5b6779');rect(x+(wx-11)*sc,by-6*sc,22*sc,3*sc,'#5b6779');}
+    for(let k=0;k<3;k++)rect(x-(76+k*9)*sc,by-(10+k*4)*sc,(6+k*2)*sc,4*sc,'rgba(230,238,248,.5)');};
+  const person=(x,by,seed)=>{const acts=ASSETS_V46.activities,act=acts[Math.abs(seed)%acts.length];
+    const skin=mixP(['#f2c49b','#c68642','#8d5524','#ffdbac'][Math.abs(seed)%4]);
+    const cloth=mixP([acc,acc2,'#e63946','#2a9d8f','#ffd166','#4361ee'][Math.abs(seed+2)%6]);
+    const pants=mixP(['#26324f','#5d3a24','#31572c','#6d597a'][Math.abs(seed+1)%4]);
+    const hair=mixP(['#2b2118','#6b4226','#d9a441','#22222e','#b5651d'][Math.abs(seed+3)%5]);
+    const run=act==='run'||act==='walk',dance=act==='dance';
+    // legs / shoes in activity pose, torso clothing with belt/buttons
+    rect(x-(run?15:10)*sc,by-34*sc,9*sc,31*sc,pants);rect(x+(run?7:2)*sc,by-(run?27:34)*sc,9*sc,31*sc,shade(pants,.82));
+    rect(x-(run?19:13)*sc,by-5*sc,15*sc,6*sc,'#22222e');rect(x+(run?5:0)*sc,by-(run?8:5)*sc,15*sc,6*sc,'#f1fa8c');
+    cube(x,by-72*sc,19*sc,40*sc,cloth);rect(x-17*sc,by-43*sc,34*sc,6*sc,'#3a2a20');
+    for(let q=0;q<3;q++)rect(x-2*sc,by-(66-q*9)*sc,4*sc,4*sc,'#ffffff');
+    rect(x-15*sc,by-70*sc,8*sc,18*sc,rgba(acc2,.65));
+    // arms/hands posed by activity
+    const arm=(ax,ay,w,h,col)=>rect(x+ax*sc,by+ay*sc,w*sc,h*sc,col);
+    if(dance||act==='wave'){arm(-27,-96,8,34,cloth);arm(19,-96,8,34,cloth);arm(-28,-104,9,10,skin);arm(20,-104,9,10,skin);}
+    else if(act==='eat'||act==='drink'||act==='read'||act==='chess'){arm(-27,-70,8,28,cloth);arm(8,-66,24,8,cloth);arm(29,-68,9,9,skin);}
+    else if(run){arm(-28,-66,22,8,cloth);arm(8,-76,22,8,cloth);arm(-32,-68,9,9,skin);arm(28,-78,9,9,skin);}
+    else{arm(-27,-72,8,34,cloth);arm(19,-72,8,34,cloth);arm(-28,-40,9,9,skin);arm(20,-40,9,9,skin);}
+    // head, hair/hat, face
+    cube(x,by-104*sc,17*sc,25*sc,skin);rect(x-17*sc,by-116*sc,34*sc,12*sc,hair);
+    rect(x-19*sc,by-106*sc,7*sc,24*sc,hair);if(seed%3===0){rect(x-22*sc,by-118*sc,44*sc,6*sc,acc);rect(x-14*sc,by-130*sc,28*sc,13*sc,acc2);}
+    rect(x-9*sc,by-96*sc,4*sc,5*sc,'#161824');rect(x+6*sc,by-96*sc,4*sc,5*sc,'#161824');
+    rect(x-3*sc,by-88*sc,8*sc,3*sc,'#9c4a3c');rect(x-14*sc,by-90*sc,6*sc,4*sc,'rgba(255,120,150,.55)');
+    // activity props: chess/eat/drink/read/ball/garden/dance notes
+    if(act==='chess'){rect(x+24*sc,by-48*sc,42*sc,6*sc,'#8a5a33');for(let r=0;r<3;r++)for(let q=0;q<5;q++)rect(x+(27+q*8)*sc,by-(54+r*3)*sc,7*sc,3*sc,(r+q)%2?'#33415e':'#f7ead2');
+      for(let q=0;q<4;q++)rect(x+(29+q*10)*sc,by-64*sc,5*sc,9*sc,q%2?'#fff':'#22222e');}
+    else if(act==='eat'){rect(x+24*sc,by-58*sc,24*sc,5*sc,'#fff');rect(x+31*sc,by-66*sc,10*sc,8*sc,'#ff8a3d');}
+    else if(act==='drink'){rect(x+28*sc,by-72*sc,11*sc,15*sc,acc2);rect(x+31*sc,by-84*sc,3*sc,12*sc,'#fff');}
+    else if(act==='read'){rect(x+18*sc,by-76*sc,30*sc,22*sc,'#fff');rect(x+31*sc,by-76*sc,3*sc,22*sc,'#8d99b0');}
+    else if(act==='ball'){g.fillStyle='#fff';g.beginPath();g.ellipse(x+42*sc,by-18*sc,13*sc,13*sc,0,0,TAU);g.fill();rect(x+35*sc,by-25*sc,8*sc,8*sc,acc);}
+    else if(act==='garden'){for(let q=0;q<4;q++){rect(x+(28+q*11)*sc,by-24*sc,3*sc,22*sc,'#2e9e5b');rect(x+(25+q*11)*sc,by-32*sc,9*sc,9*sc,[acc,acc2,'#ff5d8f','#ffd83d'][q]);}}
+    else if(dance){for(let q=0;q<4;q++)rect(x+(30+q*10)*sc,by-(112+q%2*12)*sc,5*sc,12*sc,[acc,acc2,'#ffd83d','#51ffb0'][q]);}};
   const tower=(x,by,seed)=>{stack(x,by-30*sc,4,42*sc,mixP(theme.hill),mixP(theme.hillDark),seed);
     cube(x,by-168*sc,30*sc,20*sc,mixP(K.roofs[seed%K.roofs.length]));
     g.fillStyle=rgba(K.win,0.95);g.fillRect(pxSnap(x-7*sc),pxSnap(by-128*sc),13*sc,17*sc);
@@ -3276,7 +3350,7 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     cube(x+30*sc,by-126*sc,13*sc,30*sc,shade(mixP(theme.hillDark),0.75));};
   const lamp=(x,by,seed)=>{cube(x,by-20*sc,12*sc,64*sc,mixP(theme.hillDark));cube(x,by-96*sc,24*sc,18*sc,mixP(acc));
     g.fillStyle=rgba(acc2,0.5);g.beginPath();g.ellipse(x,by-92*sc,42*sc,16*sc,0,0,TAU);g.fill();};
-  const painters={tree,pine,house,tower,crystal,rock,bush,mushroom,cactus,palm,deadtree,lamp};
+  const painters={tree,pine,house,car,person,tower,crystal,rock,bush,mushroom,cactus,palm,deadtree,lamp};
   const kinds=(ISO_V45.assets[deco]||ISO_V45.assets.flowers).filter(k=>k!=='path');
   const n=Math.round(STRIP_W/spacing);
   // Iso-Boden: Rauten-Kacheln + Weg (Spacing teilt Strip exakt).
@@ -3290,6 +3364,11 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     const by=baseY+8+(hi%2)*14*sc,kind=kinds[mod(hi+layer,kinds.length)];
     g.fillStyle='rgba(8,12,28,.22)';g.beginPath();g.ellipse(x,by+12*sc,62*sc,10*sc,0,0,TAU);g.fill();
     (painters[kind]||tree)(x,by,hi*7+layer*31);
+    // V46: detailed house/car/person assets in every map/layer,
+    // deterministic slots (spacing divides strip => seamless loop).
+    if(i%3===0) car(x+spacing*0.34,by+18*sc,hi*13+layer*7);
+    if(i%3===1) person(x+spacing*0.36,by+20*sc,hi*17+layer*5);
+    if(i%3===2) person(x-spacing*0.34,by+20*sc,hi*19+layer*3+1);
     if(layer===2) bush(x+spacing*0.34,by+16*sc,hi*11+3);
   }
 }
@@ -3810,7 +3889,7 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = ['v45-iso-voxel-assets', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
+  const key = ['v46-detailed-iso-voxel-assets', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
@@ -4544,7 +4623,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
