@@ -1642,6 +1642,13 @@ export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,s
  night:['car','smoke','drink','chess','dance','read','run','eat'],
  cybercity:['car','bike','smoke','eat','drink','dance','run','chess'],
  christmas:['sled','skate','drink','eat','dance','chess','run','ball']}};
+export const ISO_V45={style:'isometric-voxel-assets-v45',spacing:{far:384,mid:256,near:256},baked:true,assets:{
+ flowers:['tree','house','bush','path'],crystals:['crystal','house','rock','path'],snow:['pine','house','rock','path'],
+ torches:['tower','house','rock','path'],pipes:['tree','house','bush','path'],ghost:['deadtree','house','rock','path'],
+ fortress:['tower','house','rock','path'],clouds:['tree','house','bush','path'],desert:['cactus','house','rock','path'],
+ jungle:['tree','house','bush','path'],beach:['palm','house','bush','path'],volcano:['rock','tower','crystal','path'],
+ mushrooms:['mushroom','house','bush','path'],night:['pine','house','rock','path'],cybercity:['tower','house','lamp','path'],
+ christmas:['pine','house','bush','path']}};
 export const BG_3D_V42={style:'layered-pixel-3d-background-v42',baked:true,pixelArt:true,layering:true,depth:{far:[16,-11],mid:[24,-16],near:[34,-22],fore:[44,-28]},spacing:{far:384,mid:256,near:192,fore:384},layers:BG_LOOP_V40.layers};
 export function loopCycles(mapW,factor,period=STRIP_W){return Math.max(0,Math.round((mapW||STRIP_W)*factor/period));}
 export function loopOffset(camX,mapW,factor,period=STRIP_W){
@@ -3208,6 +3215,85 @@ function paintDepthLayer3D(g, theme, deco, layer) {
   }
 }
 
+// V45: Assets als isometrische Voxel-Objekte (Referenz-Prinzip:
+// gestapelte Wuerfel, gestufte Kronen, Iso-Boden mit Weg), eigenes
+// Design. In Strips gebacken = 0 Frame-Kosten, Spacing teilt STRIP_W,
+// Hash modulo + Loop-Lock => nahtlos, kein Flackern, nicht platt.
+function paintIsoVoxelLayer(g,theme,deco,layer){
+  const names=['far','mid','near'],name=names[layer]||'mid';
+  const baseY=[668,700,728][layer],pale=[0.42,0.2,0][layer];
+  const spacing=ISO_V45.spacing[name],sc=[0.72,0.95,1.18][layer],K=kulisseOf(deco);
+  const mixP=c=>saturate(mix(c,theme.skyBottom,pale*0.55),0.28,0.18);
+  const leaf=mixP(theme.top||theme.hill),leafHi=mixP(theme.topLight||theme.top||theme.hill);
+  const leafD=shade(mixP(theme.hillDark),0.78),trunk=mixP('#7a4a2e');
+  const acc=theme.accent,acc2=accent2Of(theme);
+  const poly=(pts,col)=>{g.fillStyle=col;g.beginPath();pts.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fill();};
+  // Iso-Wuerfel: Top-Raute hell, links mittel, rechts dunkel.
+  const cube=(cx,cy,w,h,col)=>{
+    const d=w*0.5;
+    poly([[cx-w,cy],[cx,cy+d],[cx,cy+d+h],[cx-w,cy+h]],shade(col,0.82));
+    poly([[cx+w,cy],[cx,cy+d],[cx,cy+d+h],[cx+w,cy+h]],shade(col,0.58));
+    poly([[cx,cy-d],[cx+w,cy],[cx,cy+d],[cx-w,cy]],saturate(col,0.16,0.22));
+    g.fillStyle='rgba(255,255,255,.20)';g.fillRect(pxSnap(cx-w*0.4),pxSnap(cy-d*0.35),Math.max(3,w*0.28),3);
+  };
+  const stack=(cx,by,levels,w0,colA,colB,seed)=>{
+    for(let k=0;k<levels;k++){const w=w0*(1-k*0.17);
+      cube(cx+(hash01(seed+k,7501)-0.5)*6*sc,by-k*w0*0.62,w,w*0.72,k%2?colB:colA);}
+  };
+  const tree=(x,by,seed)=>{cube(x,by-34*sc,11*sc,38*sc,trunk);
+    stack(x,by-58*sc,4,52*sc,leaf,leafHi,seed);
+    g.fillStyle=acc;for(let k=0;k<6;k++)g.fillRect(pxSnap(x+(hash01(seed+k,7502)-0.5)*76*sc),pxSnap(by-(66+hash01(seed+k,7503)*92)*sc),5,5);};
+  const pine=(x,by,seed)=>{cube(x,by-26*sc,10*sc,30*sc,trunk);stack(x,by-44*sc,5,46*sc,leafD,leaf,seed);
+    if(deco==='snow'||deco==='christmas'){g.fillStyle='rgba(255,255,255,.92)';g.fillRect(pxSnap(x-10*sc),pxSnap(by-176*sc),20*sc,6);}
+    if(deco==='christmas')for(let k=0;k<8;k++){g.fillStyle=['#ffd83d','#ff4757','#45d2ff','#51ffb0'][k%4];
+      g.fillRect(pxSnap(x+(hash01(seed+k,7504)-0.5)*64*sc),pxSnap(by-(58+hash01(seed+k,7505)*104)*sc),5,5);}};
+  const house=(x,by,seed)=>{const wall=mixP(K.walls[seed%K.walls.length]),roof=mixP(K.roofs[seed%K.roofs.length]);
+    cube(x,by-52*sc,58*sc,56*sc,wall);
+    stack(x,by-104*sc,3,64*sc,roof,shade(roof,1.12),seed+9);
+    g.fillStyle=rgba(K.win,0.95);
+    g.fillRect(pxSnap(x-34*sc),pxSnap(by-66*sc),13*sc,16*sc);g.fillRect(pxSnap(x+16*sc),pxSnap(by-58*sc),12*sc,15*sc);
+    g.fillStyle=shade(wall,0.55);g.fillRect(pxSnap(x-8*sc),pxSnap(by-40*sc),15*sc,34*sc);};
+  const tower=(x,by,seed)=>{stack(x,by-30*sc,4,42*sc,mixP(theme.hill),mixP(theme.hillDark),seed);
+    cube(x,by-168*sc,30*sc,20*sc,mixP(K.roofs[seed%K.roofs.length]));
+    g.fillStyle=rgba(K.win,0.95);g.fillRect(pxSnap(x-7*sc),pxSnap(by-128*sc),13*sc,17*sc);
+    g.fillStyle=acc;g.fillRect(pxSnap(x-3),pxSnap(by-196*sc),6,6);};
+  const crystal=(x,by,seed)=>{stack(x,by-18*sc,4,34*sc,mixP(acc2),mixP(acc),seed);
+    g.fillStyle='rgba(255,255,255,.75)';g.fillRect(pxSnap(x-4),pxSnap(by-118*sc),5,34*sc);};
+  const rock=(x,by,seed)=>{cube(x,by-20*sc,44*sc,26*sc,mixP(theme.hillDark));
+    cube(x+24*sc,by-38*sc,28*sc,22*sc,mixP(theme.hill));cube(x-30*sc,by-30*sc,22*sc,16*sc,mixP(theme.hill));};
+  const bush=(x,by,seed)=>{cube(x,by-18*sc,36*sc,24*sc,leaf);cube(x+30*sc,by-28*sc,26*sc,20*sc,leafHi);
+    cube(x-32*sc,by-26*sc,24*sc,18*sc,leafD);
+    g.fillStyle=acc2;for(let k=0;k<5;k++)g.fillRect(pxSnap(x+(hash01(seed+k,7506)-0.5)*72*sc),pxSnap(by-(30+hash01(seed+k,7507)*24)*sc),5,5);};
+  const mushroom=(x,by,seed)=>{cube(x,by-30*sc,20*sc,34*sc,mixP('#ffe9c9'));stack(x,by-62*sc,3,54*sc,mixP(acc),mixP(acc2),seed);
+    g.fillStyle='rgba(255,255,255,.9)';for(let k=0;k<5;k++)g.fillRect(pxSnap(x+(hash01(seed+k,7508)-0.5)*70*sc),pxSnap(by-(76+hash01(seed+k,7509)*42)*sc),6,5);};
+  const cactus=(x,by,seed)=>{stack(x,by-24*sc,4,24*sc,mixP('#1f9e6e'),mixP('#2fbf7a'),seed);
+    cube(x-34*sc,by-72*sc,15*sc,30*sc,mixP('#1f9e6e'));cube(x+34*sc,by-92*sc,15*sc,34*sc,mixP('#2fbf7a'));
+    g.fillStyle=acc;g.fillRect(pxSnap(x-4),pxSnap(by-148*sc),8,8);};
+  const palm=(x,by,seed)=>{for(let k=0;k<4;k++)cube(x+k*7*sc,by-(18+k*26)*sc,12*sc,24*sc,trunk);
+    stack(x+30*sc,by-118*sc,3,48*sc,leaf,leafHi,seed);};
+  const deadtree=(x,by,seed)=>{stack(x,by-24*sc,4,22*sc,shade(mixP(theme.hillDark),0.7),shade(mixP(theme.hillDark),0.9),seed);
+    cube(x-30*sc,by-104*sc,13*sc,26*sc,shade(mixP(theme.hillDark),0.75));
+    cube(x+30*sc,by-126*sc,13*sc,30*sc,shade(mixP(theme.hillDark),0.75));};
+  const lamp=(x,by,seed)=>{cube(x,by-20*sc,12*sc,64*sc,mixP(theme.hillDark));cube(x,by-96*sc,24*sc,18*sc,mixP(acc));
+    g.fillStyle=rgba(acc2,0.5);g.beginPath();g.ellipse(x,by-92*sc,42*sc,16*sc,0,0,TAU);g.fill();};
+  const painters={tree,pine,house,tower,crystal,rock,bush,mushroom,cactus,palm,deadtree,lamp};
+  const kinds=(ISO_V45.assets[deco]||ISO_V45.assets.flowers).filter(k=>k!=='path');
+  const n=Math.round(STRIP_W/spacing);
+  // Iso-Boden: Rauten-Kacheln + Weg (Spacing teilt Strip exakt).
+  for(let i=0;i<n;i++)for(let r=0;r<2;r++){
+    const cx=i*spacing+spacing/2+(r?spacing/4:-spacing/4),cy=baseY+16+r*22*sc,w=spacing*0.46;
+    poly([[cx,cy-w*0.24],[cx+w,cy],[cx,cy+w*0.24],[cx-w,cy]],rgba(r?theme.hillDark:theme.top,0.20));
+    poly([[cx,cy-9*sc],[cx+30*sc,cy],[cx,cy+9*sc],[cx-30*sc,cy]],rgba(K.roofs[0],0.34));
+  }
+  for(let i=0;i<n;i++){
+    const hi=mod(i+layer*2,12),x=i*spacing+spacing/2+(hash01(hi,7510+layer)-0.5)*44;
+    const by=baseY+8+(hi%2)*14*sc,kind=kinds[mod(hi+layer,kinds.length)];
+    g.fillStyle='rgba(8,12,28,.22)';g.beginPath();g.ellipse(x,by+12*sc,62*sc,10*sc,0,0,TAU);g.fill();
+    (painters[kind]||tree)(x,by,hi*7+layer*31);
+    if(layer===2) bush(x+spacing*0.34,by+16*sc,hi*11+3);
+  }
+}
+
 function paintLayer(g, theme, deco, layer) {
   // layer: 0 far, 1 mid, 2 near, 3 foreground. Atmospheric perspective:
   // far = pale & blue-shifted, near = saturated & darker.
@@ -3724,7 +3810,7 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = ['v43-dense-3d-bg', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
+  const key = ['v45-iso-voxel-assets', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
@@ -3757,9 +3843,9 @@ function stripsFor(theme, deco, mood) {
   };
   strips = {
     sky: make(g => paintSky(g, theme, deco, mood)),
-    far: make(g => { paintLayer(g, theme, deco, 0); paintDepthLayer3D(g, theme, deco, 0); }),
-    mid: make(g => { paintLayer(g, theme, deco, 1); paintDepthLayer3D(g, theme, deco, 1); }),
-    near: make(g => { paintLayer(g, theme, deco, 2); paintDepthLayer3D(g, theme, deco, 2); }),
+    far: make(g => { paintLayer(g, theme, deco, 0); paintDepthLayer3D(g, theme, deco, 0); paintIsoVoxelLayer(g, theme, deco, 0); }),
+    mid: make(g => { paintLayer(g, theme, deco, 1); paintDepthLayer3D(g, theme, deco, 1); paintIsoVoxelLayer(g, theme, deco, 1); }),
+    near: make(g => { paintLayer(g, theme, deco, 2); paintDepthLayer3D(g, theme, deco, 2); paintIsoVoxelLayer(g, theme, deco, 2); }),
     fore: make(g => { paintLayer(g, theme, deco, 3); paintDepthLayer3D(g, theme, deco, 3); })
   };
   if (_stripCache.size > 6) _stripCache.clear();
@@ -4458,7 +4544,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, paintDepthLayer3D, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
