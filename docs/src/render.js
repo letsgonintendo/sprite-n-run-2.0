@@ -63,6 +63,69 @@ export function v16Sprite(id) {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+
+// V17 Rigging: Jeder Charakter ist in echte Koerperteile zerlegt
+// (Kopf/Torso/Ober-/Unterarme/Ober-/Unterschenkel/Fuesse, Waffen in den
+// Arm-Teilen, Mori Stuhl/Schreibtisch/PC eigene Teile) und als
+// Ganzkoerper-Animations-Sheet aus den Modell-Pixeln gebacken
+// (tools/rig-v17.py). Keine drueber gemalten Gliedmassen mehr.
+export const RIG_FRAMES = ['idle0','idle1','run0','run1','run2','run3','jump','fall','crouch','punch10','punch11','punch12','punch20','punch21','punch22','punch30','punch31','punch32','up0','up1','up2','down0','down1','down2','charge','special0','special1','special2','airpunch0','airpunch1','airpunch2','airup0','airup1','airup2','airdown0','airdown1','airdown2','shield','parry','hurt','ko','win0','win1','climb0','climb1','swim0','swim1','pound','skid','wall','land','push','back','side'];
+export const RIG_FRAME_W = 176, RIG_FRAME_H = 208, RIG_COLS = 8, RIG_ANCHOR_Y = 196;
+const _rigSheets = {};
+export function rigSheet(id) {
+  if (!V16_CHARACTER_IDS.includes(id) || typeof Image === 'undefined') return null;
+  if (!_rigSheets[id]) {
+    const img = new Image();
+    img._rig = true;
+    img.src = `assets/rig-v17/${id}.png`;
+    _rigSheets[id] = img;
+  }
+  const img = _rigSheets[id];
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+export function rigFrameIndex(animName, combat, t = 0, p = {}) {
+  const F = n => RIG_FRAMES.indexOf(n);
+  if (combat) {
+    const ph = combat.phase || 0;
+    switch (combat.pose) {
+      case 'punch1': case 'punch2': case 'punch3': case 'up': case 'down': case 'special': {
+        // Smash-Prinzip: Antizipation -> Schlag -> Follow-through/Recovery.
+        // In der Luft eigene Luftkampf-Frames (Beine angezogen, mehr Rotation).
+        let base = combat.pose;
+        if (p.grounded === false) {
+          if (base.startsWith('punch')) base = 'airpunch';
+          else if (base === 'up') base = 'airup';
+          else if (base === 'down') base = 'airdown';
+        }
+        return F(base + (ph < 0.32 ? '0' : ph < 0.68 ? '1' : '2'));
+      }
+      case 'win': return F('win' + (Math.floor(t * 2.4 + (p.index || 0)) % 2));
+      case 'guard': break;
+      default: if (RIG_FRAMES.includes(combat.pose)) return F(combat.pose);
+    }
+  }
+  switch (animName) {
+    case 'walk': case 'run': {
+      const rate = animName === 'run' ? 11 : 7.5;
+      return F('run' + (Math.floor(t * rate + (p.index || 0) * 2) % 4));
+    }
+    case 'jump': case 'apex': case 'spin': return F('jump');
+    case 'fall': return F('fall');
+    case 'crouch': case 'sneak': return F('crouch');
+    case 'climb': return F('back'); // Klettern: Rueckseite zur Kamera
+    case 'swim': return F('swim' + (Math.floor(t * 3.2 + (p.index || 0)) % 2));
+    case 'pound': case 'poundHover': return F('pound');
+    case 'skid': return F('skid');
+    case 'wall': return F('wall');
+    case 'land': return F('land');
+    case 'push': case 'pickup': return F('push');
+    case 'drink': return F('charge');
+    case 'stun': case 'hurt': return F('hurt');
+    case 'win': return F('win' + (Math.floor(t * 2.4 + (p.index || 0)) % 2));
+    default: return F('idle' + (Math.floor(t * 1.6 + (p.index || 0)) % 2));
+  }
+}
+
 const clampR = (v, min, max) => Math.max(min, Math.min(max, v));
 const TAU = Math.PI * 2;
 // Deterministic 0..1 hash for particles/speckles (no allocation, stable).
@@ -210,8 +273,8 @@ export function cooldownState(p) {
   // Signatur (Mori: Nuke-CD; Eduard: Form-CD schlaegt Hantel-CD).
   let sigRem = Math.max(0, p.signatureCooldown || 0);
   let sigMax = cds[sig] || 1;
-  let sigLabel = 'Signatur';
-  if (p.character === 'mori') { sigRem = Math.max(sigRem, p.nukeCooldown || 0); sigMax = 30; sigLabel = 'Nuke'; }
+  let sigLabel = 'Heavy';
+  if (p.character === 'mori') { sigRem = Math.max(sigRem, p.nukeCooldown || 0); sigMax = 4; sigLabel = 'Nuke'; }
   if (p.character === 'eduard' && (p.eduardFormCooldown || 0) > 0) {
     sigRem = p.eduardFormCooldown;
     const forms = configModule.EDUARD_FORMS || [];
@@ -222,11 +285,11 @@ export function cooldownState(p) {
     remaining: sigRem, max: Math.max(sigMax, sigRem, 0.01),
     frac: sigRem <= 0 ? 1 : clampR(1 - sigRem / Math.max(sigMax, sigRem), 0, 1),
     ready: sigRem <= 0 });
-  // Schild/Schubs (Push-Fenster).
-  const pushRem = Math.max(0, p.pushCooldown || 0);
-  out.push({ key: 'shield', label: 'Schild', icon: '🛡',
-    remaining: pushRem, max: 0.32,
-    frac: pushRem <= 0 ? 1 : clampR(1 - pushRem / 0.32, 0, 1),
+  // Schild/Ausweichen (Dodge-Cooldown 0.9s).
+  const pushRem = Math.max(0, p.dodgeCooldown || 0);
+  out.push({ key: 'shield', label: 'Schild/Ausweichen', icon: '🛡',
+    remaining: pushRem, max: 0.9,
+    frac: pushRem <= 0 ? 1 : clampR(1 - pushRem / 0.9, 0, 1),
     ready: pushRem <= 0 });
   // Item: gespeichert = bereit, Ninja-Stern-Ladungen, Gleiter-Energie.
   if (p.ability === 'shuriken' && (p.ammo || 0) > 0) {
@@ -4199,7 +4262,7 @@ function combatStateFor(p, t = 0, winPose = false) {
       return { pose: 'special', phase: clampR(1 - p.swingTimer / 0.26, 0, 1) };
     const combo = Math.max(1, p.comboCount || 1);
     return { pose: 'punch' + (((combo - 1) % 3) + 1),
-      phase: clampR(1 - (p.punchTimer || p.swingTimer) / 0.24, 0, 1) };
+      phase: clampR(1 - (p.punchTimer || p.swingTimer) / 0.34, 0, 1) }; // V17 Startup/Strike/Recovery
   }
   if ((p.eduardCharge || 0) > 0.02)
     return { pose: 'charge', phase: clampR(p.eduardCharge / 2.1, 0, 1) };
@@ -6697,6 +6760,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   }
 
   const poseStates = [createPoseState(), createPoseState(), createPoseState(), createPoseState()];
+  // V17 Umdreh-Animation: Facing-Wechsel -> Seite -> Ruecken -> Seite -> Front
+  const turnStates = [{}, {}, {}, {}];
   function drawPlayer(c, match, p, offset) {
     const t = match.elapsed || 0;
     const x = p.x + offset;
@@ -6727,6 +6792,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     let blendImg = pose.blendFrom && set[pose.blendFrom] ? set[pose.blendFrom] : null;
     const v16 = v16Sprite(base);
     if (v16) { img = v16; blendImg = null; } // V16 realistischer Sprite
+    const rig = rigSheet(base); // V17: geriggtes Ganzkoerper-Sheet
     if (p.slowTimer > 0 && !v16) img = tinted(img, '#7dd7ff', 0.42); // frost tint
     if (!isPlayerAlive(p)) img = tinted(img, '#8a8f98', 0.68); // V11 eliminated: grey spectator
     let alpha = isPlayerAlive(p) ? 1 : 0.45;
@@ -6946,7 +7012,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.save();c.strokeStyle='#ffffff';c.lineWidth=4;c.beginPath();
         c.arc(cx+facing*w*0.25,p.y+h*0.18,w*0.55,facing>0?-2.4:-0.7,facing>0?-0.4:1.4,facing<0);c.stroke();c.restore();
       }
-      if((p.eduardUpTimer||0)>0){
+      if((p.eduardUpTimer||0)>0 && !rigSheet(base)){
         // Humorous up-punch: oversized fist above, tight-briefs butt presented behind.
         c.save();
         c.fillStyle='#e63946';c.beginPath();c.ellipse(cx-facing*w*0.42,p.y+p.h-h*0.34,w*0.34,h*0.20,0,0,TAU);c.fill();
@@ -7015,9 +7081,9 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const combat = combatStateFor(poseP, t, poseP.winPose);
     const combatKey = combat ? combatKeyAt(combat.pose, combat.phase) : null;
     c.save();
-    c.translate(cx + swayX + (combatKey ? facing * combatKey[0] * h * 0.16 : 0),
+    c.translate(cx + swayX + (combatKey ? facing * combatKey[0] * h * (rig ? 0.05 : 0.16) : 0),
       p.y + p.h + bobY + (combatKey ? combatKey[1] * h * 0.05 : 0));
-    c.rotate(extraLean + (combatKey ? facing * combatKey[0] * 0.30 : 0));
+    c.rotate(extraLean + (combatKey ? facing * combatKey[0] * (rig ? 0.08 : 0.30) : 0));
     if (!(p.flipTimer > 0)) c.rotate(p.lean || 0);
     if (p.anim && p.anim.name === 'idle' && p.grounded) {
       const breathe = 1 + Math.sin(t * 2.6 + p.index * 2) * 0.018;
@@ -7053,7 +7119,20 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.drawImage(blendImg, -w / 2, -h, w, h);
       c.restore();
     }
-    c.drawImage(img, -w / 2, -h, w, h);
+    if (rig) {
+      const ts = turnStates[p.index || 0] || (turnStates[p.index || 0] = {});
+      if (ts.facing !== undefined && ts.facing !== facing && p.grounded && !combat)
+        ts.start = t;
+      ts.facing = facing;
+      const turnPh = ts.start !== undefined ? (t - ts.start) / 0.24 : 1;
+      let fi = rigFrameIndex(animName, combat, t, p);
+      if (turnPh < 1 && p.grounded && !combat)
+        fi = RIG_FRAMES.indexOf(turnPh < 0.34 || turnPh >= 0.67 ? 'side' : 'back');
+      const FH = h * RIG_FRAME_H / 176, FW = FH * RIG_FRAME_W / RIG_FRAME_H;
+      c.drawImage(rig, (fi % RIG_COLS) * RIG_FRAME_W,
+        Math.floor(fi / RIG_COLS) * RIG_FRAME_H, RIG_FRAME_W, RIG_FRAME_H,
+        -FW / 2, -FH * RIG_ANCHOR_Y / RIG_FRAME_H, FW, FH);
+    } else c.drawImage(img, -w / 2, -h, w, h);
     if (base === 'mori' && !img._v16) {
       // V12.5: monitor screen flickers gently in the emotion colour
       // (sprite coords: monitor x 1..9/30, y 15..22/36), caster spokes
@@ -7082,7 +7161,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // V15 combat animation: articulated arms/legs + weapon over the
     // baked sprite, driven by real timers (combatStateFor). Local
     // coords: origin at the feet, facing already applied by scale().
-    if (combat) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
+    // V17: Mit Rig-Sheet kaempft der Koerper selbst — kein Overlay.
+    if (combat && !rig) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
       { form: eduardFormStage, step: combat.step || 0, v16: !!img._v16 });
     // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
     // stars, others: fist/weapon swoosh), progress from swingTimer.

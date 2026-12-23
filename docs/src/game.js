@@ -7,7 +7,7 @@ import { COURSES, getCourse, courseForPlayers } from './courses.js';
 export const blankInput = () => ({
   left: false, right: false, jump: false, sneak: false, run: false,
   action: false, item: false, jumpPressed: false, actionPressed: false, itemPressed: false,
-  push: false, pushPressed: false,
+  push: false, pushPressed: false, shield: false, shieldPressed: false, // V17: Schild eigene Aktion, getrennt von Sprung/Angriff
   // V8.1: ground pound is its own mappable action (no hidden trigger).
   pound: false, poundPressed: false,
   // Climbing is steered with up/down (pad/stick/d-pad/keys, shell-provided).
@@ -59,7 +59,7 @@ export const PLAYER_LABELS = ['P1', 'P2', 'P3', 'P4'];
 //   Boden) sind kein Angriff und beenden ihn ebenfalls nicht.
 // - Ende meldet Event {type:'spawnProtectEnd', player, reason}
 //   mit reason 'attack' | 'expired'.
-export const SPAWN_PROTECTION_SEC = 1.6; // V12.2 re-tuned with movement profiles (94%->>=95% leave)
+export const SPAWN_PROTECTION_SEC = 1.75; // V17 Traegheit: 1.6s nur 94% raus, 1.75s >=95%, weiter <2s
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const approach = (v, target, amount) => v < target ? Math.min(target, v + amount) : Math.max(target, v - amount);
@@ -729,7 +729,7 @@ function damageBrick(match, s, amount, fromAbove = false) {
 // window negates projectiles / grenade impact / stomp attempts (checked
 // at those call sites via shieldedByPush). Death (loseLife: pit, lava,
 // lethal enemy hit at small size) also drops exactly 1 Sprite.
-export function shieldedByPush(p) { return p.pushTimer > 0; }
+export function shieldedByPush(p) { return p.pushTimer > 0 && !p.pendingPunch; } // V17: Angriff bricht Schild
 
 // V11 spawn protection helpers. isDamageImmune is the gate every
 // damage call site uses (post-hit invulnerability OR spawn
@@ -936,6 +936,7 @@ function hitPlayer(match, p, reason = '', opts = {}) {
   }
   if (p.eliminated) return 'negated'; // V11 spectator: untouchable
   if (p.invincibleTimer > 0) return 'negated';
+  if ((p.dodgeTimer || 0) > 0) return 'negated'; // V17 Ausweichen: kurze I-Frames
   if (p.spawnProtectTimer > 0) return 'negated'; // V11 spawn protection
   p.animHitTimer = 0.34; // 'hit' animation state (then 'stun')
   p.climbing = null; // a hit while climbing knocks you off
@@ -2635,6 +2636,17 @@ function botControlBrain(match, p, dt) {
       if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
     }
   }
+  // V17: Antizipation lesen — Gegner im Angriffs-Startup (pendingPunch)
+  // wird geblockt, hohe Stufen reagieren zuverlaessiger; Recovery des
+  // Gegners (Whiff) wird bestraft. Menschliche Reaktionszeit bleibt.
+  if (opponent.pendingPunch && odist < 2.2*CHAR_LENGTH && level >= 3 && p.grounded &&
+      rand(match) < (level >= 10 ? 1 : skill.dodge * 0.75)) {
+    input.shield = true; input.shieldPressed = true; // Schild-Taste, Luft = Dodge
+  }
+  if (opponent.punchCooldown > 0.30 && !opponent.pendingPunch &&
+      odist < 1.6*CHAR_LENGTH && level >= 6 && rand(match) < skill.combat * 0.7) {
+    input.push = true; input.pushPressed = true; st.dirRelease = true;
+  }
   // V12.7: Schild-Reaktion gegen Leons Auto-Aim-Kette (Stufe skaliert).
   if (opponent.character==='leon' && (opponent.signatureCooldown||0)<=0.4 &&
       odist < 6*CHAR_LENGTH && level>=4 && rand(match) < skill.combat*0.55) {
@@ -3218,6 +3230,11 @@ function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
     emit(match,'parry',center(victim).x,victim.y,'PARRY!','#ff7a00',{player:victim.index,parries:victim.parryCount});
     return 'parried';
   }
+  // V17 Whiff-Punish: wer in der Recovery des Gegners trifft (er hat
+  // zu Ende geschlagen und ist offen), macht +1 Schaden, mehr Knockback.
+  const whiffPunish = (victim.punchCooldown||0) > 0.24 && !victim.pendingPunch;
+  if (whiffPunish) { damage = Math.min(3, damage + 1); knock *= 1.35;
+    emit(match,'whiffPunish',center(victim).x,victim.y-52,'WHIFF-PUNISH!','#ffe45e',{player:attacker.index}); }
   const status=hitPlayer(match,victim,reason,{lethal:true,damage,invuln:0.55});
   if(['hit','absorbed','life'].includes(status)){
     victim.stun=Math.max(victim.stun,0.42);
@@ -3235,7 +3252,7 @@ function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
     // V14.1 Hit-Confirm: Treffer verkuerzt die Punch-Erholung
     // (0.32 -> max 0.20s), Whiff bleibt bestrafbar. Kombos fliessen,
     // Button-Mashing ins Leere lohnt sich nicht.
-    if (attacker.punchCooldown > 0.20) attacker.punchCooldown = 0.20;
+    if (attacker.punchCooldown > 0.26) attacker.punchCooldown = 0.26;
     attacker.squash = Math.min(attacker.squash || 0, -0.12);
     emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboHits});
   }
@@ -3256,20 +3273,30 @@ function punchEnemies(match, p, inBox) {
   if (killed) emit(match, 'enemyDown', center(p).x + p.facing * 60, center(p).y, '', '#ffd83d', { player: p.index, count: killed });
   return killed;
 }
+// V17 Spielgefuehl: Angriff hat lesbaren Startup (Antizipation 70ms,
+// Windup-Frame + Sound/Flash-Event), dann Schlag, dann Recovery
+// (Cooldown 0.42s, Whiff bestrafbar; Treffer refundet auf 0.26s).
+// Perfekter Moment: Gegner kann in der Antizipation blocken/ausweichen.
 function doPunch(match,p,charge=0){
   if(p.punchCooldown>0) return false;
   const air=!p.grounded;
   if(air && p.airComboCount>=2 && !p.perfectShieldAir){ emit(match,'comboLimit',center(p).x,p.y,'LUFT-KOMBO MAX','#ffffff'); return false; }
-  p.punchCooldown=charge>0.25?0.55:0.32; p.punchTimer=0.22; p.swingTimer=0.24; p.swingKind=p.character==='mori'?'wand':'punch'; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
+  p.punchCooldown=charge>0.25?0.62:0.42; p.punchTimer=0.34; p.swingTimer=0.40; p.swingKind=p.character==='mori'?'wand':'punch'; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
   p.comboCount=(p.comboCount||0)+1; if(air)p.airComboCount=(p.airComboCount||0)+1;
   p.perfectShieldAir=false;
+  p.pushTimer=0; p.blockHeld=0; // Angriff bricht Schild (nur verteidigend)
+  p.pendingPunch={timer:0.07,charge};
+  emit(match,'punchWindup',center(p).x+p.facing*30,center(p).y-30,'','#ffffff',{player:p.index,charge});
+  return true;
+}
+function resolvePunch(match,p,charge=0){
   // V12.7 Richtungsangriffe Mori/Leon (wie Eduard nach oben, hier
   // oben UND unten): rechter Stick/Look-Up/Down NUR zusammen mit der
   // Angriffs-(Push-)Taste; Look allein bleibt Kamera. Mori schwingt
   // die Zauberstab-Maus, Leon den Heiligenschein. Faire Hitbox:
   // 1,35 (Mori 1,5) Charakterlängen vertikal, 0,8 horizontal, 1 Schaden
   // (Charge 2), gleicher Cooldown/Luft-Kombo-Zähler wie der Punch.
-  if((p.character==='mori'||p.character==='leon') && p.dirAttackIntent){
+  if(p.dirAttackIntent && !(p.character==='eduard' && p.dirAttackIntent<0)){ // Eduard oben = Uppercut unten
     const dir=p.dirAttackIntent; p.dirAttackIntent=0;
     p.dirAttackTimer=0.42; p.dirAttackDir=dir;
     p.swingKind=(p.character==='mori'?'wand':'halo')+(dir<0?'Up':'Down');
@@ -3279,9 +3306,15 @@ function doPunch(match,p,charge=0){
       (center(o).y-center(p).y)*dir>0 &&
       Math.abs(center(o).y-center(p).y)<=vRange)
       .sort((a,b)=>Math.abs(center(a).y-center(p).y)-Math.abs(center(b).y-center(p).y));
+    const airQuick=!p.grounded;
     const label=p.character==='mori'
       ?(dir<0?'MAUS NACH OBEN!':'MAUS NACH UNTEN!')
-      :(dir<0?'HEILIGENSCHEIN NACH OBEN!':'HEILIGENSCHEIN NACH UNTEN!');
+      :p.character==='leon'
+      ?(dir<0?'HEILIGENSCHEIN NACH OBEN!':'HEILIGENSCHEIN NACH UNTEN!')
+      :(dir<0?(airQuick?'LUFT-QUICK OBEN!':'QUICK OBEN!'):(airQuick?'LUFT-QUICK UNTEN!':'QUICK UNTEN!'));
+    // Luft-Quick variiert: oben steigt mit, unten spiket + bremst Fall
+    if(airQuick && dir<0) p.vy=Math.min(p.vy,-260);
+    if(airQuick && dir>0) p.vy=Math.max(p.vy,180);
     emit(match,'dirAttack',center(p).x,center(p).y+dir*vRange*0.7,label,
       p.character==='mori'?'#22e6ff':'#ffd83d',
       {player:p.index,dir,character:p.character,range:vRange/CHAR_LENGTH});
@@ -3315,6 +3348,28 @@ function doPunch(match,p,charge=0){
     }
     return true;
   }
+  // V17 Quick nach hinten: Ellbogen/Rueckhandschlag, trifft hinter
+  // dem Charakter, Knockback nach hinten, Luft = Rueckstoss vorwaerts.
+  if(p.backAttackIntent){
+    p.backAttackIntent=false; p.dirAttackTimer=0.42; p.dirAttackDir=0;
+    const bRange=1.3*CHAR_LENGTH, back=-p.facing;
+    const bTargets=match.players.filter(o=>o!==p&&!o.eliminated&&
+      Math.sign(wrappedDx(match,center(o).x,center(p).x)||back)===back &&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=bRange &&
+      Math.abs(center(o).y-center(p).y)<=CHAR_LENGTH*1.25);
+    emit(match,'dirAttack',center(p).x+back*bRange*0.6,center(p).y,
+      p.grounded?'QUICK HINTEN!':'LUFT-QUICK HINTEN!','#ffd83d',{player:p.index,dir:0,back:true});
+    punchEnemies(match,p,(ex,ey)=>Math.sign(wrappedDx(match,ex,center(p).x))===back &&
+      Math.abs(wrappedDx(match,ex,center(p).x))<=bRange && Math.abs(ey-center(p).y)<=72);
+    if(bTargets.length){
+      const v=bTargets[0]; const st=combatHit(match,p,v,charge>0.25?2:1,240,'QUICK HINTEN!');
+      if(['hit','absorbed','life'].includes(st)){ v.vx=back*300/moveOf(v).weight; v.grounded=false; }
+    }
+    if(!p.grounded) p.vx+=p.facing*140; // Luft: Rueckstoss
+    return true;
+  }
+  // Luft-Quick vorne: kleiner Lunge (anders als Boden-Quick)
+  if(!p.grounded) p.vx+=p.facing*110;
   const range=(p.character==='mori'?1.5:p.character==='eduard'?1.45:1.35)*CHAR_LENGTH; // V13 Eduard
   const targets=opponentsInFront(match,p,range);
   emit(match,'punch',center(p).x+p.facing*range*0.6,center(p).y,'','#ff7a00',{player:p.index,combo:p.comboCount,charge});
@@ -3335,7 +3390,7 @@ function doPunch(match,p,charge=0){
 // V13.1: same target box as doPunch (incl. Mori/Leon directional and
 // Eduard up-punch), used to decide whether holding push auto-punches.
 function punchTargetInRange(match,p){
-  if((p.character==='mori'||p.character==='leon') && p.dirAttackIntent){
+  if(p.dirAttackIntent && !(p.character==='eduard' && p.dirAttackIntent<0)){ // Eduard oben = Uppercut unten
     const dir=p.dirAttackIntent;
     const vRange=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
     return match.players.some(o=>o!==p&&!o.eliminated&&
@@ -3409,7 +3464,62 @@ function throwDumbbell(match,p,input={}){
   if(stage>0) activateEduardForm(match,p,stage); else if((p.eduardForm||0)===0)p.eduardStage=0;
   return true;
 }
+// V17 Heavy Attack Richtungen: oben = Angriff nach oben + Extra-
+// Sprung in der Luft (1x pro Luftphase), unten = Welle/Spike
+// (Leon: Knockback-Welle mit Schaden), Seite = Signatur-Heavy.
+// Traeger Startup (160ms) + Recovery, mehr Schaden als Quick, toetet.
+function heavyDirectional(match,p,dir){
+  p.pushTimer=0; p.blockHeld=0;
+  p.pendingHeavy={timer:0.16,dir};
+  p.swingTimer=0.5; p.swingKind='heavy'+(dir<0?'Up':'Down');
+  p.signatureCooldown=Math.max(p.signatureCooldown||0,0.9);
+  emit(match,'heavyWindup',center(p).x,center(p).y+dir*40,'','#ffffff',{player:p.index,dir});
+  return true;
+}
+function resolveHeavy(match,p,dir){
+  const c=center(p);
+  if(dir<0){
+    if(!p.grounded && !p.heavyUpUsed){ p.heavyUpUsed=true; p.vy=-800; p.grounded=false; }
+    else if(p.grounded){ p.vy=-620; p.grounded=false; }
+    const vRange=1.6*CHAR_LENGTH;
+    emit(match,'heavyAttack',c.x,c.y-vRange*0.6,'HEAVY OBEN!','#ff7a00',{player:p.index,dir});
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=0.9*CHAR_LENGTH && c.y-ey>0 && c.y-ey<=vRange);
+    const t=match.players.filter(o=>o!==p&&!o.eliminated&&
+      Math.abs(wrappedDx(match,center(o).x,c.x))<=0.9*CHAR_LENGTH &&
+      c.y-center(o).y>0 && c.y-center(o).y<=vRange);
+    if(t.length){ const v=t[0]; const st=combatHit(match,p,v,2,200,'HEAVY OBEN!');
+      if(['hit','absorbed','life'].includes(st)){v.vy=-860;v.vx*=0.3;v.grounded=false;} }
+    return true;
+  }
+  // Heavy unten: Boden = Knockback-Welle beidseitig, Luft = Spike.
+  if(p.grounded){
+    const wRange=(p.character==='leon'?2.6:2.2)*CHAR_LENGTH;
+    emit(match,'heavyAttack',c.x,c.y+30,p.character==='leon'?'HEILIGE WELLE!':'HEAVY UNTEN-WELLE!','#ffd83d',{player:p.index,dir,wave:true});
+    shockRing(match,c.x,p.y+p.h,'rgba(255,216,61,.9)');
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=wRange && Math.abs(ey-c.y)<=90);
+    for(const v of match.players){
+      if(v===p||v.eliminated)continue;
+      const dx=wrappedDx(match,center(v).x,c.x);
+      if(Math.abs(dx)<=wRange && Math.abs(center(v).y-c.y)<=100){
+        const st=combatHit(match,p,v,1,340,'HEAVY-WELLE!');
+        if(['hit','absorbed','life'].includes(st)){v.vx=Math.sign(dx||p.facing)*420/moveOf(v).weight;v.vy=-380;v.grounded=false;}
+      }
+    }
+  } else {
+    p.vy=Math.max(p.vy,420);
+    const vRange=1.6*CHAR_LENGTH;
+    emit(match,'heavyAttack',c.x,c.y+vRange*0.6,'HEAVY UNTEN!','#ff7a00',{player:p.index,dir});
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=0.9*CHAR_LENGTH && ey-c.y>0 && ey-c.y<=vRange);
+    const t=match.players.filter(o=>o!==p&&!o.eliminated&&
+      Math.abs(wrappedDx(match,center(o).x,c.x))<=0.9*CHAR_LENGTH &&
+      center(o).y-c.y>0 && center(o).y-c.y<=vRange);
+    if(t.length){ const v=t[0]; const st=combatHit(match,p,v,2,200,'HEAVY UNTEN!');
+      if(['hit','absorbed','life'].includes(st)){v.vy=900;v.vx*=0.3;v.grounded=false;} }
+  }
+  return true;
+}
 function signatureAction(match,p,input){
+  p.pushTimer=0; p.blockHeld=0; // Angriff bricht Schild
   const c=center(p), sig=signatureItemFor(p.character);
   p.swingTimer=0.26; p.swingKind=sig;
   if(p.character==='leon'){
@@ -3437,7 +3547,7 @@ function signatureAction(match,p,input){
         if(d<foeD){foeD=d;foe=e;}
       }
       if(foe&&foeD<=RANGE){
-        p.signatureCooldown=6;
+        p.signatureCooldown=2.4; // Heavy-Recovery statt Cooldown
         p.facing=wrappedDx(match,foe.x+foe.w/2,c.x)>=0?1:-1;
         match.chains.push({x:foe.x+foe.w/2,y:foe.y+foe.h/2,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
           owner:p.index,life:0.7,maxLife:0.7,hit:true,victim:-1,morningstar:true,autoAim:true});
@@ -3445,14 +3555,14 @@ function signatureAction(match,p,input){
         killEnemy(match,foe,p);
         return true;
       }
-      p.signatureCooldown=1.5;
+      p.signatureCooldown=1.2;
       const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH);
       match.chains.push({x:tx,y:c.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
         owner:p.index,life:0.55,maxLife:0.55,hit:false,victim:-1,morningstar:true,autoAim:true});
       emit(match,'chainStun',tx,c.y,'KETTE DANEBEN!','#b388ff',{player:p.index,range:6,morningstar:true,autoAim:true,hit:false});
       return true;
     }
-    p.signatureCooldown=6;
+    p.signatureCooldown=2.4;
     p.facing=wrappedDx(match,center(victim).x,c.x)>=0?1:-1;
     const vc=center(victim);
     const chain={x:vc.x,y:vc.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
@@ -3482,9 +3592,9 @@ function signatureAction(match,p,input){
     const active=match.nukes.find(n=>n.owner===p.index);
     if(active){ active.fuse=0; return true; }
     if(p.nukeCooldown>0||p.signatureCooldown>0)return false;
-    p.nukeCooldown=30; p.signatureCooldown=30; p.animItemTimer=0.35;
+    p.nukeCooldown=4; p.signatureCooldown=4; // Heavy: nur eine Nuke aktiv + Recovery p.animItemTimer=0.35;
     match.nukes.push({x:c.x+p.facing*60,y:c.y-30,vx:p.facing*190,vy:-40,owner:p.index,fuse:10,life:10,rot:0});
-    emit(match,'nukeLaunch',c.x,c.y,'NUKE!','#ff7a00',{player:p.index,cooldown:30});
+    emit(match,'nukeLaunch',c.x,c.y,'NUKE!','#ff7a00',{player:p.index,cooldown:4});
     return true;
   }
   if(p.character==='eduard'){
@@ -3519,7 +3629,7 @@ function signatureAction(match,p,input){
     p.shieldTimer = 2.5;
     emit(match, 'powerup', c.x, p.y - 30, 'WAPPEN-SCHILD!', '#8fd0ff', { player: p.index, item: 'shield' });
   } else if (sig === 'core') {
-    p.invincibleTimer = Math.max(p.invincibleTimer, 1.9); // V13: Kern war Dominator (75%)
+    p.invincibleTimer = Math.max(p.invincibleTimer, 1.4); // V17 Heavy ohne Cooldown: kuerzer + Recovery
     emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
   } else if (sig === 'smoke') {
     p.smokeTimer = 1.2; smokeBlink(match, p);
@@ -3529,7 +3639,10 @@ function signatureAction(match,p,input){
     p.vx = p.facing * 620;
     emit(match, 'powerup', c.x, p.y - 30, 'TURBO!', '#ffd83d', { player: p.index, item: 'turbo' });
   } else return false;
-  p.signatureCooldown = cd;
+  // Heavy-Recovery statt Ability-Cooldown: defensive Heavys duerfen
+  // nicht dauerhaft aktiv sein (Recovery > Wirkdauer).
+  const heavyRecovery = { core: 7, shield: 5, turbo: 3, smoke: 2.5 }[sig];
+  p.signatureCooldown = heavyRecovery ?? Math.min(cd, 1.4);
   p.actionCooldown = Math.min(cd, 0.55);
   p.animItemTimer = 0.24;
   return true;
@@ -3637,6 +3750,17 @@ function stepPlayer(match, p, input, dt) {
   p.nukeCooldown=Math.max(0,(p.nukeCooldown||0)-dt);
   p.punchCooldown=Math.max(0,(p.punchCooldown||0)-dt);
   p.punchTimer=Math.max(0,(p.punchTimer||0)-dt);
+  if(p.grounded) p.heavyUpUsed=false;
+  if(p.pendingHeavy){
+    if(p.stun>0||p.eliminated) p.pendingHeavy=null;
+    else { p.pendingHeavy.timer-=dt;
+      if(p.pendingHeavy.timer<=0){ const d=p.pendingHeavy.dir; p.pendingHeavy=null; resolveHeavy(match,p,d); } }
+  }
+  if(p.pendingPunch){
+    if(p.stun>0||p.eliminated) p.pendingPunch=null; // Antizipation unterbrochen
+    else { p.pendingPunch.timer-=dt;
+      if(p.pendingPunch.timer<=0){ const ch=p.pendingPunch.charge; p.pendingPunch=null; resolvePunch(match,p,ch); } }
+  }
   p.perfectBlockReady=Math.max(0,(p.perfectBlockReady||0)-dt);
   p.potionTimer=Math.max(0,(p.potionTimer||0)-dt);
   p.comboTimer=Math.max(0,(p.comboTimer||0)-dt); if(p.comboTimer<=0){p.comboCount=0;if(p.grounded)p.airComboCount=0;}
@@ -3843,6 +3967,23 @@ function stepPlayer(match, p, input, dt) {
     sparks(match, center(p).x, center(p).y, '#ffffff', 8);
     applyItem(match, p, type);
   }
+  // V17 Schild eigene Taste (getrennt von Sprung/Angriff): am Boden
+  // halten = Schildfenster, in der Luft druecken = Ausweichen (Dash
+  // mit kurzen I-Frames, 0.9s Cooldown, nicht spam-bar/unangreifbar).
+  p.dodgeTimer=Math.max(0,(p.dodgeTimer||0)-dt);
+  p.dodgeCooldown=Math.max(0,(p.dodgeCooldown||0)-dt);
+  if (!stunned && input.shieldPressed && !p.grounded && !p.inWater &&
+      (p.dodgeCooldown||0)<=0 && !p.pendingPunch) {
+    const dd = dir !== 0 ? dir : p.facing;
+    p.dodgeTimer=0.18; p.dodgeCooldown=0.9; p.facing=dd;
+    p.vx=dd*640; p.vy=Math.min(p.vy,-60); p.pushTimer=0; p.blockHeld=0;
+    emit(match,'dodge',center(p).x,center(p).y,'AUSWEICHEN!','#8fd0ff',{player:p.index});
+    dustPuff(match,center(p).x-dd*16,center(p).y,-dd,2);
+  }
+  if (!stunned && input.shield && p.grounded) {
+    p.blockHeld=(p.blockHeld||0)+dt;
+    if(p.blockHeld>0.05 && !p.pendingPunch) p.pushTimer=Math.max(p.pushTimer,0.12);
+  }
   // V12 punch/combo/charge/block: push button taps = punch, hold =
   // charge + shield window, release after perfect timing = grab.
   if (!stunned && input.pushPressed && p.punchCooldown<=0 && p.pushCooldown<=0) {
@@ -3858,9 +3999,12 @@ function stepPlayer(match, p, input, dt) {
   // Richtungsangriff-Intent: nur solange die Angriffstaste gehalten
   // wird (rechter Stick/Look oder Touch/Tastatur-Look, Mapping aus
   // controls.js). Ohne Angriffstaste bleibt Look reine Kamera.
-  if(!stunned && input.push && (p.character==='mori'||p.character==='leon')){
+  // V17 Quick Attack Richtungen fuer ALLE: oben/unten/vorne/hinten
+  // (Look entgegen Blickrichtung = Quick nach hinten, Move variiert).
+  if(!stunned && input.push){
     if(input.lookUp||input.up) p.dirAttackIntent=-1;
     else if(input.lookDown||input.down) p.dirAttackIntent=1;
+    else if((input.lookLeft && p.facing>0)||(input.lookRight && p.facing<0)) p.backAttackIntent=true;
   }
   if(!stunned && input.push && p.character==='eduard') p.eduardUpIntent=!!(input.lookUp||input.up);
   // V13.1 hold instead of mash (design decision): holding push with an
@@ -3892,9 +4036,10 @@ function stepPlayer(match, p, input, dt) {
   if (!stunned && !input.push && p.prevPush) {
     const charge=p.chargeLevel||0;
     p.eduardUpIntent=!!(input.lookUp||input.up);
-    if((p.character==='mori'||p.character==='leon') && !p.dirAttackIntent){
+    if(!p.dirAttackIntent){
       if(input.lookUp||input.up) p.dirAttackIntent=-1;
       else if(input.lookDown||input.down) p.dirAttackIntent=1;
+      else if((input.lookLeft && p.facing>0)||(input.lookRight && p.facing<0)) p.backAttackIntent=true;
     }
     if(p.perfectBlockReady>0){ p.perfectBlockReady=0; if(!doGrab(match,p)) doPunch(match,p,charge); }
     else doPunch(match,p,charge);
@@ -3926,7 +4071,11 @@ function stepPlayer(match, p, input, dt) {
   // Signature ability (V12.2): innate per character, cooldown-gated,
   // no item needed. Eduard charges by holding (handled above), Leon/
   // Mori trigger on press, everyone else on press or hold.
-  if (!stunned && input.actionPressed && ['leon','mori'].includes(p.character)) {
+  if (!stunned && input.actionPressed && (input.lookUp||input.up||input.lookDown||input.down) &&
+      (p.signatureCooldown||0) <= 0 && !(p.character==='eduard' && p.grounded)) { // Eduard Boden = Charge
+    endSpawnProtection(match,p,'attack');
+    heavyDirectional(match,p,(input.lookUp||input.up)?-1:1);
+  } else if (!stunned && input.actionPressed && ['leon','mori'].includes(p.character)) {
     endSpawnProtection(match,p,'attack'); signatureAction(match,p,input);
   } else if (!stunned && p.character !== 'eduard' &&
       (input.action || input.actionPressed) && p.actionCooldown <= 0 &&

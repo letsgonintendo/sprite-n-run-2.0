@@ -142,29 +142,29 @@ export const PHYS = {
   // V5 Wonder-style feel: weightier and snappier than V4, less floaty,
   // strong momentum, expressive poses. Gravity is higher, jumps start
   // faster, the apex hangs briefly, falls are capped soft.
-  gravity: 2350,
-  fallGravityMultiplier: 1.28,
+  gravity: 2120, // V17: mehr Gewicht, weniger hastig
+  fallGravityMultiplier: 1.20,
   apexGravityMultiplier: 0.55, // V12.7: etwas weniger Hang, knackigerer Apex
   apexWindow: 175,           // |vy| below this = soft apex hang
-  maxFallSpeed: 985,
-  walkSpeed: 288,
-  runSpeed: 458,
+  maxFallSpeed: 930,
+  walkSpeed: 274,
+  runSpeed: 450,
   sneakSpeed: 122,
-  groundAcceleration: 3450,  // snappy start, clear run-up curve
-  airAcceleration: 2350,     // high air control
-  airTurnAcceleration: 3450, // V12.7: Luft-Wende etwas direkter // reversing in air is quicker than speeding up
-  groundFriction: 3200, // V12.7: Anhalten etwas knackiger
+  groundAcceleration: 2760,  // V17 Traegheit: Anlauf braucht einen Moment
+  airAcceleration: 1960,     // V17: Luft-Traegheit, Richtung frueh waehlen
+  airTurnAcceleration: 2620, // V17: Wende in der Luft dauert, lesbar
+  groundFriction: 2520, // V17: Auslaufen statt Sofort-Stopp
   iceFriction: 430,
   iceAcceleration: 980,
-  skidAcceleration: 4700,
+  skidAcceleration: 3420,
   skidMinSpeed: 205,
-  jumpVelocity: 862,
-  doubleJumpVelocity: 942,
-  tripleJumpVelocity: 1112,
-  backflipVelocity: 1112, // custom move, only with customMoves enabled
+  jumpVelocity: 832, // gleiche Hoehe bei weniger Gravitation, mehr Hangzeit-Gewicht
+  doubleJumpVelocity: 910,
+  tripleJumpVelocity: 1074,
+  backflipVelocity: 1074, // custom move, only with customMoves enabled
   longJumpVelocityY: 648,
   longJumpVelocityX: 718,
-  wallJumpVelocity: 902,
+  wallJumpVelocity: 872,
   wallJumpVelocityX: 414,
   wallSlideSpeed: 148,      // slow wall slide, easy wall jumps
   jumpCutFactor: 0.44,      // releasing jump keeps 44% upward speed
@@ -178,7 +178,7 @@ export const PHYS = {
   groundPoundSpeed: 1210,
   // Momentum: well-timed jump chains build speed instead of losing it.
   chainSpeedBonus: [0, 0, 28, 58],   // extra px/s cap per jump stage
-  perfectLandingBoost: 36,           // px/s gained on a buffered chain jump
+  perfectLandingBoost: 54, // V17: perfektes Timing lohnt sich           // px/s gained on a buffered chain jump
   perfectLandingWindow: 0.18,        // V13.1 (war 0.14): jump pressed this soon after landing
   maxChainSpeed: 575,                // absolute cap for chain-built speed
   cornerCorrection: 12,              // px of edge forgiveness, no clipping
@@ -224,11 +224,11 @@ export const BOT_SKILL = [
   null,
   { think: 0.115, mistake: 0,     aimErr: 46, routing: 0, dodge: 0,    combat: 0.25, itemSkill: 0.2,  greed: 0.1 },
   { think: 0.125, mistake: 0.16,  aimErr: 42, routing: 1, dodge: 0.1,  combat: 0.32, itemSkill: 0.28, greed: 0.2 },
-  { think: 0.118, mistake: 0.11,  aimErr: 34, routing: 1, dodge: 0.25, combat: 0.42, itemSkill: 0.4,  greed: 0.35 },
+  { think: 0.118, mistake: 0.11,  aimErr: 34, routing: 1, dodge: 0.25, combat: 0.38, itemSkill: 0.4,  greed: 0.35 },
   { think: 0.110, mistake: 0.075, aimErr: 26, routing: 2, dodge: 0.42, combat: 0.55, itemSkill: 0.55, greed: 0.5 },
   { think: 0.102, mistake: 0.05,  aimErr: 20, routing: 2, dodge: 0.58, combat: 0.66, itemSkill: 0.68, greed: 0.62 },
   { think: 0.096, mistake: 0.032, aimErr: 15, routing: 3, dodge: 0.72, combat: 0.76, itemSkill: 0.8,  greed: 0.72 },
-  { think: 0.092, mistake: 0.02,  aimErr: 11, routing: 3, dodge: 0.84, combat: 0.85, itemSkill: 0.88, greed: 0.8 },
+  { think: 0.092, mistake: 0.02,  aimErr: 11, routing: 3, dodge: 0.84, combat: 0.90, itemSkill: 0.88, greed: 0.8 },
   { think: 0.088, mistake: 0.01,  aimErr: 8,  routing: 3, dodge: 0.92, combat: 0.92, itemSkill: 0.94, greed: 0.87 },
   { think: 0.084, mistake: 0.004, aimErr: 5,  routing: 3, dodge: 0.97, combat: 0.98, itemSkill: 0.98, greed: 0.93 },
   // V12.7: 32ms war unmenschlich, 50ms bleibt Unbesiegbar
