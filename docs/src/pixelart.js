@@ -14904,3 +14904,35 @@ export const ITEM_ICONS = {
     ]
   }
 };
+
+// --- V13 painted-art profiles (additive; existing exports unchanged) ----
+// The 30x36 maps above stay the readable design source (tests pin their
+// size). render.js bakes them into larger, soft-shaded "painted" sprites
+// (smooth upscale + form light from top-left, warm highlights / cool
+// shadows, rim light, ambient occlusion, brush streaks, material gloss).
+// Each profile sharpens the character's archetype through light and
+// material only — rim colour, gloss (metal/glass vs cloth/skin) and a
+// saturation/light strength — never through caricature. `detail` names
+// the signature read the bake must preserve at gameplay size.
+export const PAINT_PROFILES = {
+  leon:         { rim: '#ffd83d', gloss: 0.55, sat: 1.16, light: 1.0,  material: 'gold halo, visor', detail: 'double halo + cyan visor' },
+  mori:         { rim: '#22e6ff', gloss: 0.7,  sat: 1.14, light: 0.96, material: 'monitor, desk, chair', detail: 'always seated at rolling desk' },
+  eduard:       { rim: '#ffb45a', gloss: 0.45, sat: 1.2,  light: 1.05, material: 'skin, gold chain', detail: 'bodybuilder-spy silhouette' },
+  astronaut:    { rim: '#7dd7ff', gloss: 0.85, sat: 1.14, light: 1.04, material: 'visor glass, white suit', detail: 'big visor, star antenna, scarf' },
+  ninja:        { rim: '#ff5a6e', gloss: 0.3,  sat: 1.12, light: 0.92, material: 'dark cloth, red headband', detail: 'angry eyes, flowing headband tails' },
+  cowboy:       { rim: '#ffbe6e', gloss: 0.35, sat: 1.16, light: 1.05, material: 'leather, felt hat, denim', detail: 'Jesse: hat, neckerchief, lasso' },
+  waldlaeuferin:{ rim: '#8cffb4', gloss: 0.3,  sat: 1.18, light: 1.0,  material: 'forest cloth, wood bow', detail: 'Aiyana: bow, leaf-green cloak' },
+  piratin:      { rim: '#ffd278', gloss: 0.55, sat: 1.18, light: 1.02, material: 'sea coat, brass, sabre steel', detail: 'Mara: captain hat, sabre' },
+  ritter:       { rim: '#bee1ff', gloss: 0.95, sat: 1.1,  light: 1.06, material: 'polished plate armour', detail: 'Bruno: plume, shield crest' },
+  roboter:      { rim: '#5af0ff', gloss: 0.95, sat: 1.14, light: 1.02, material: 'brushed metal, glowing core', detail: 'BOLT: antenna, chest core' },
+  magierin:     { rim: '#dcb4ff', gloss: 0.5,  sat: 1.2,  light: 1.0,  material: 'velvet robe, star wand', detail: 'Luna: pointed hat, moon sparkles' },
+  samurai:      { rim: '#ffaa96', gloss: 0.6,  sat: 1.12, light: 0.98, material: 'lacquered armour, katana steel', detail: 'Kenji: topknot, katana' },
+  wikingerin:   { rim: '#ffdc96', gloss: 0.5,  sat: 1.16, light: 1.03, material: 'fur, leather, round shield', detail: 'Freya: braids, shield, axe' },
+  detektiv:     { rim: '#ffdcaa', gloss: 0.35, sat: 1.08, light: 1.0,  material: 'tweed coat, brass magnifier', detail: 'Emil: hat, coat, magnifier' },
+  rennfahrerin: { rim: '#ff9696', gloss: 0.8,  sat: 1.18, light: 1.04, material: 'gloss helmet, racing suit', detail: 'Nina: helmet, checkered suit' },
+  cyberpunk:    { rim: '#ff50be', gloss: 0.85, sat: 1.22, light: 0.98, material: 'neon chrome, pink hair', detail: 'Nova: neon visor, chrome' },
+  flame:        { rim: '#7dd7ff', gloss: 0.9,  sat: 1.2,  light: 1.08, material: 'sprite flame, glassy core', detail: 'blue flame with bright heart' },
+  items:        { rim: '#ffe9b0', gloss: 0.75, sat: 1.18, light: 1.05, material: 'enamel, metal, glass', detail: 'readable item silhouette' },
+  enemies:      { rim: '#c9b8ff', gloss: 0.45, sat: 1.16, light: 1.0,  material: 'soft creature forms', detail: 'big eyes, clear type read' },
+  blocks:       { rim: '#ffd08a', gloss: 0.4,  sat: 1.12, light: 1.02, material: 'painted stone and wood', detail: 'bevelled block faces' }
+};

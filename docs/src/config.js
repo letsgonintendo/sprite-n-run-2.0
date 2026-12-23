@@ -31,14 +31,14 @@ export const SIGNATURE_ITEMS = {
 // re-charging past stage 0. Speed/damage/knockback scale fairly.
 export const EDUARD_FORMS = [
   { stage: 0, name: 'Basisform', duration: 0, cooldown: 0, speed: 1, damageBonus: 0, knock: 1 },
-  { stage: 1, name: 'Pump-Form 1', duration: 7, cooldown: 4, speed: 1.06, damageBonus: 0, knock: 1.18 },
-  { stage: 2, name: 'Pump-Form 2', duration: 9, cooldown: 5, speed: 1.12, damageBonus: 1, knock: 1.36 },
+  { stage: 1, name: 'Pump-Form 1', duration: 7, cooldown: 4, speed: 1.10, damageBonus: 0, knock: 1.25 },
+  { stage: 2, name: 'Pump-Form 2', duration: 9, cooldown: 5, speed: 1.15, damageBonus: 1, knock: 1.45 },
   { stage: 3, name: 'MAX-PUMP-FORM', duration: 11, cooldown: 6, speed: 1.18, damageBonus: 1, knock: 1.55 }
 ];
 export const CHARACTERS = [
-  { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.2, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Morgenstern-Kette aus Portalen visiert den nächsten Spieler an und stunnt 2 Sekunden – Schild negiert.' },
-  { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.5, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt immer am Schreibtisch auf seinem Bürostuhl und rollt nur durch die Gegend. Steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
-  { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.4, signature: 'dumbbell', signatureName: 'Charge-Hantel + Pump-Formen 1-3', desc: 'Eduard trainiert bei jedem Angriff und lädt stehend seine Hantel auf: Stufe 1 goldene Haare, Stufe 2 Blitz-Aura, Stufe 3 maximale Pump-Form. Die Form bleibt nach dem Wurf aktiv, ist aber beim Aufladen verwundbar.' },
+  { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.1, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Morgenstern-Kette aus Portalen visiert den nächsten Spieler an und stunnt 2 Sekunden – Schild negiert.' },
+  { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.7, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt immer am Schreibtisch auf seinem Bürostuhl und rollt nur durch die Gegend. Steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
+  { id: 'eduard', name: 'Eduard der Eisen-Spion', label: 'Pump', role: 'Bodybuilder-Spion', color: '#ff4757', foreground: true, grabRange: 2.6, signature: 'dumbbell', signatureName: 'Charge-Hantel + Pump-Formen 1-3', desc: 'Eduard trainiert bei jedem Angriff und lädt stehend seine Hantel auf: Stufe 1 goldene Haare, Stufe 2 Blitz-Aura, Stufe 3 maximale Pump-Form. Die Form bleibt nach dem Wurf aktiv, ist aber beim Aufladen verwundbar.' },
   { id: 'astronaut', name: 'Sprite Bro Eins', label: 'Sprite', role: 'Astronaut', desc: 'Freundlicher, cooler Astronaut. Sammelt Sprites.' },
   { id: 'ninja', name: 'Spuraito Bruo Zuwai', label: 'Spuraito', role: 'Ninja', desc: 'Mysteriöser, grimmiger Ninja. Sammelt Spuraitos.' },
   { id: 'cowboy', name: 'Jesse der Cowboy', label: 'Lasso', role: 'Cowboy', desc: 'Hut, Halstuch und ein Lasso, das nie daneben geht. Jesse bleibt auch im größten Getümmel lässig.' },
@@ -55,7 +55,7 @@ export const CHARACTERS = [
 ,];
 const CHARACTER_META = {
  astronaut:['#3ec6ff',1.8,'Jetpack-Granaten'], ninja:['#e63946',2.0,'Ninja-Sterne'],
- cowboy:['#c98d4e',3.0,'Lasso-Zug'], waldlaeuferin:['#35d07a',2.8,'Blattpfeil'],
+ cowboy:['#c98d4e',2.9,'Lasso-Zug'], waldlaeuferin:['#35d07a',2.8,'Blattpfeil'],
  piratin:['#2a97a3',2.0,'Enter-Kanone'], ritter:['#b9c6d8',1.6,'Wappen-Schild'],
  roboter:['#2ed3b7',1.8,'Kosmischer Kern'], magierin:['#9775fa',2.4,'Frost-Zauber'],
  samurai:['#4a72b0',2.2,'Katana-Welle'], wikingerin:['#e2703a',2.0,'Axtwurf'],
@@ -67,22 +67,22 @@ const CHARACTER_META = {
 // weight = knockback resistance. Kept in a fair band (no dominator):
 // fast chars are light, heavy chars are slow but hard to launch.
 export const MOVEMENT_PROFILES = {
-  leon:          { speed:.98, accel:1.05, jump:1.06, air:1.12, gravity:.94, fall:.92, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
-  mori:          { speed:1.04, accel:.86, jump:.92, air:.90, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
-  eduard:        { speed:.92, accel:.93, jump:.94, air:.92, gravity:1.12, fall:1.15, wall:.85, climb:.90, swim:.75, weight:1.25, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
-  astronaut:     { speed:1.00, accel:1.00, jump:1.02, air:1.08, gravity:.95, fall:.95, wall:1.00, climb:1.00, swim:1.00, weight:1.00, strengths:'Ausgeglichen, Jetpack-Luftkontrolle' },
+  leon:          { speed:.98, accel:1.05, jump:1.06, air:1.09, gravity:.94, fall:.92, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
+  mori:          { speed:1.05, accel:.86, jump:.92, air:.92, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
+  eduard:        { speed:.98, accel:.93, jump:.99, air:.97, gravity:1.07, fall:1.09, wall:.90, climb:.95, swim:.85, weight:1.28, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
+  astronaut:     { speed:1.00, accel:1.03, jump:1.02, air:1.08, gravity:.95, fall:.95, wall:1.00, climb:1.00, swim:1.00, weight:1.00, strengths:'Ausgeglichen, Jetpack-Luftkontrolle' },
   ninja:         { speed:1.08, accel:1.12, jump:1.04, air:1.10, gravity:1.00, fall:1.00, wall:.70, climb:1.35, swim:1.00, weight:.85, strengths:'Schnell, klebt an Wänden, klettert am schnellsten' },
-  cowboy:        { speed:1.02, accel:.95, jump:.98, air:.95, gravity:1.02, fall:1.02, wall:1.00, climb:.95, swim:.95, weight:1.05, strengths:'Lässig schnell, standfest' },
-  waldlaeuferin: { speed:1.03, accel:1.05, jump:1.05, air:1.05, gravity:.97, fall:.97, wall:.85, climb:1.30, swim:1.10, weight:.90, strengths:'Klettert und springt stark, gut im Wasser' },
+  cowboy:        { speed:1.03, accel:.98, jump:.98, air:.95, gravity:1.02, fall:1.02, wall:1.00, climb:.95, swim:.95, weight:1.08, strengths:'Lässig schnell, standfest' },
+  waldlaeuferin: { speed:1.02, accel:1.05, jump:1.05, air:1.05, gravity:.97, fall:.97, wall:.85, climb:1.24, swim:1.10, weight:.90, strengths:'Klettert und springt stark, gut im Wasser' },
   piratin:       { speed:1.00, accel:1.00, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:1.00, climb:1.05, swim:1.35, weight:1.00, strengths:'Beste Schwimmerin, sonst ausgeglichen' },
-  ritter:        { speed:.90, accel:.91, jump:.92, air:.88, gravity:1.10, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
-  roboter:       { speed:1.05, accel:1.15, jump:.95, air:.95, gravity:1.08, fall:1.08, wall:.90, climb:.90, swim:.65, weight:1.15, strengths:'Motor-Antritt, sinkt im Wasser' },
-  magierin:      { speed:.95, accel:1.00, jump:1.05, air:1.12, gravity:.90, fall:.88, wall:1.00, climb:.95, swim:1.00, weight:.85, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
+  ritter:        { speed:.92, accel:.91, jump:.94, air:.90, gravity:1.10, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
+  roboter:       { speed:1.03, accel:1.10, jump:.95, air:.95, gravity:1.08, fall:1.08, wall:.90, climb:.90, swim:.65, weight:1.10, strengths:'Motor-Antritt, sinkt im Wasser' },
+  magierin:      { speed:.96, accel:1.00, jump:1.05, air:1.12, gravity:.90, fall:.88, wall:1.00, climb:.95, swim:1.00, weight:.87, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
   samurai:       { speed:1.06, accel:1.18, jump:1.03, air:1.08, gravity:1.00, fall:1.00, wall:.85, climb:1.10, swim:.95, weight:.95, strengths:'Blitz-Antritt und präzise Luftkontrolle' },
-  wikingerin:    { speed:.96, accel:.95, jump:.97, air:.92, gravity:1.06, fall:1.06, wall:.95, climb:1.00, swim:1.15, weight:1.20, strengths:'Kräftig und standfest, stark im Wasser' },
-  detektiv:      { speed:1.00, accel:1.05, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:.95, climb:1.15, swim:.95, weight:.95, strengths:'Ausgeglichen, klettert gut' },
-  rennfahrerin:  { speed:1.11, accel:1.10, jump:.96, air:.95, gravity:1.03, fall:1.03, wall:1.00, climb:.85, swim:.90, weight:.90, strengths:'Schnellste am Boden, schwächer in der Luft' },
-  cyberpunk:     { speed:1.07, accel:1.08, jump:1.02, air:1.06, gravity:.98, fall:.98, wall:.80, climb:1.10, swim:.95, weight:.90, strengths:'Schnell, guter Wall-Slide' }
+  wikingerin:    { speed:.98, accel:.95, jump:.97, air:.92, gravity:1.06, fall:1.06, wall:.95, climb:1.00, swim:1.15, weight:1.20, strengths:'Kräftig und standfest, stark im Wasser' },
+  detektiv:      { speed:1.01, accel:1.05, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:.95, climb:1.15, swim:.95, weight:.95, strengths:'Ausgeglichen, klettert gut' },
+  rennfahrerin:  { speed:1.11, accel:1.12, jump:.96, air:.95, gravity:1.03, fall:1.03, wall:1.00, climb:.85, swim:.90, weight:.90, strengths:'Schnellste am Boden, schwächer in der Luft' },
+  cyberpunk:     { speed:1.07, accel:1.08, jump:1.02, air:1.06, gravity:.98, fall:.98, wall:.80, climb:1.10, swim:.95, weight:.92, strengths:'Schnell, guter Wall-Slide' }
 };
 for (const c of CHARACTERS) {
   const meta = CHARACTER_META[c.id];
@@ -101,11 +101,14 @@ for (const c of CHARACTERS) {
 // attacks stay character-bound abilities (cooldown, no item needed).
 // V12.7 (Leon): Ninja-Stern zurück im Block-Pool + neuer Gleiter.
 export const ROULETTE_ITEMS = ['can', 'potion', 'coin', 'shuriken', 'glider'];
+// V13 balance (bot round robin, tests/v13-balance.mjs; 60 matches/char):
+// roboter was the dominator (75%), eduard the weakling (35%),
+// cyberpunk/wikingerin weak, rennfahrerin/waldlaeuferin strong.
 export const SIGNATURE_COOLDOWNS = {
   chain: 6, nuke: 30, // V12.7: Auto-Aim + 2s Stun = längerer Cooldown
-  dumbbell: 0.45, grenade: 2.4, shuriken: 1.0,
-  lasso: 1.6, leafarrow: 1.4, cannon: 1.8, shield: 7, core: 12,
-  frost: 2.2, katana: 1.0, axe: 1.6, smoke: 6, turbo: 8, hack: 2.0
+  dumbbell: 0.35, grenade: 2.2, shuriken: 1.1,
+  lasso: 1.4, leafarrow: 1.65, cannon: 1.75, shield: 6, core: 16,
+  frost: 2.2, katana: 1.2, axe: 1.5, smoke: 5.5, turbo: 7, hack: 1.8
 };
 export const ITEM_NAMES = {
   can: 'Power-Dose', coin: 'Münze', grenade: 'Granatenwerfer',

@@ -3132,7 +3132,7 @@ function doPunch(match,p,charge=0){
     }
     return true;
   }
-  const range=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
+  const range=(p.character==='mori'?1.5:p.character==='eduard'?1.45:1.35)*CHAR_LENGTH; // V13 Eduard
   const targets=opponentsInFront(match,p,range);
   emit(match,'punch',center(p).x+p.facing*range*0.6,center(p).y,'','#ff7a00',{player:p.index,combo:p.comboCount,charge});
   if(!targets.length) return true;
@@ -3195,10 +3195,10 @@ function throwDumbbell(match,p,input={}){
   let dy=(input.lookDown||input.down?1:0)-(input.lookUp||input.up?1:0);
   if(!dx&&!dy)dx=p.facing;
   const len=Math.hypot(dx,dy);dx/=len;dy/=len;
-  const speed=560+stage*90;
-  match.projectiles.push({type:'dumbbell',x:c.x+dx*38,y:c.y+dy*38-8,w:34,h:34,vx:dx*speed,vy:dy*speed,owner:p.index,life:2.2,bounces:stage>=2?1:0,grounded:false,rot:0,gravity:dy===0?420:120,damage:1+stage,stage});
+  const speed=640+stage*90; // V13: Eduard war Schwächling (35%)
+  match.projectiles.push({type:'dumbbell',x:c.x+dx*38,y:c.y+dy*38-8,w:34,h:34,vx:dx*speed,vy:dy*speed,owner:p.index,life:2.2,bounces:stage>=1?1:0,grounded:false,rot:0,gravity:dy===0?420:120,damage:1+stage,stage});
   emit(match,'dumbbell',c.x,c.y,stage?`POWER-STUFE ${stage}!`:'HANTEL!','#ffd83d',{player:p.index,stage,damage:1+stage,dx,dy});
-  p.eduardCharge=0;p.animItemTimer=0.3;p.signatureCooldown=0.45;
+  p.eduardCharge=0;p.animItemTimer=0.3;p.signatureCooldown=0.35;
   if(stage>0) activateEduardForm(match,p,stage); else if((p.eduardForm||0)===0)p.eduardStage=0;
   return true;
 }
@@ -3295,7 +3295,7 @@ function signatureAction(match,p,input){
     p.shieldTimer = 2.5;
     emit(match, 'powerup', c.x, p.y - 30, 'WAPPEN-SCHILD!', '#8fd0ff', { player: p.index, item: 'shield' });
   } else if (sig === 'core') {
-    p.invincibleTimer = Math.max(p.invincibleTimer, 2.2);
+    p.invincibleTimer = Math.max(p.invincibleTimer, 1.9); // V13: Kern war Dominator (75%)
     emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
   } else if (sig === 'smoke') {
     p.smokeTimer = 1.2; smokeBlink(match, p);

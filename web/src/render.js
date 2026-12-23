@@ -33,7 +33,7 @@
 // blurs behind the dashed frame.
 import { VIEW_W, VIEW_H, MINIMAP_H, TILE, PLAYER_NAMES, COLLECTIBLE_LABELS, CHARACTERS as CHAR_DEFS } from './config.js';
 import * as configModule from './config.js';
-import { PALETTES, CHARACTERS, FLAME, TILES, ENEMIES, ITEM_ICONS } from './pixelart.js';
+import { PALETTES, CHARACTERS, FLAME, TILES, ENEMIES, ITEM_ICONS, PAINT_PROFILES } from './pixelart.js';
 import { center, terrainHeightAt, wrappedDx, rouletteItemAt } from './game.js';
 // Namespace import so PLAYER_COLORS / PLAYER_LABELS are picked up
 // defensively if/when game.js exports them (V11 4P), without a hard
@@ -479,8 +479,22 @@ const mix = (a, b, t) => {
 const shade = (hex, f) => mix(hex, f < 1 ? '#000000' : '#ffffff', Math.abs(f - 1));
 const rgba = (hex, a) => { const c = rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
 
-function mapToCanvas(rows, paletteName) {
-  const palette = PALETTES[paletteName] || {};
+// --- V13 painted sprite bake -------------------------------------------
+// The pixel maps in pixelart.js are the design source; here each frame is
+// baked ONCE into a larger soft-shaded sprite (heroes 120x144, items /
+// enemies / tiles ~112px) so the game reads as painted art instead of
+// hard nearest-neighbour pixels: smooth stepwise upscale, form light
+// from the top-left, warm highlights / cool shadows, saturation lift,
+// emboss shading on colour-region borders (sculpted cloth/metal/hair),
+// rim light in the character's signature colour on the top-left
+// silhouette, ambient occlusion on the bottom-right edge, low-frequency
+// brush streaks and material gloss (PAINT_PROFILES in pixelart.js).
+// Dark ink (outlines, eyes) is composited back softened so faces stay
+// readable. Bakes are cached by content and hero frames bake lazily on
+// first use (see buildSprites), so menu load and iPhone memory stay
+// flat: a match only ever bakes the heroes actually playing.
+const _paintCache = new Map();
+function flatMapCanvas(rows, palette, inkOnly) {
   const w = Math.max(1, ...rows.map(r => r.length));
   const c = document.createElement('canvas');
   c.width = w; c.height = Math.max(1, rows.length);
@@ -489,10 +503,137 @@ function mapToCanvas(rows, paletteName) {
     for (let x = 0; x < row.length; x++) {
       const col = palette[row[x]];
       if (!col) continue;
+      if (inkOnly) {
+        const cc = rgb(col);
+        if ((0.2126 * cc[0] + 0.7152 * cc[1] + 0.0722 * cc[2]) / 255 >= 0.17) continue;
+      }
       g.fillStyle = col;
       g.fillRect(x, y, 1, 1);
     }
   });
+  return c;
+}
+function upscaleSmooth(img, tw, th) {
+  // Stepwise x2 upscales with smoothing approximate a bicubic kernel and
+  // avoid the ringing a single big bilinear jump would leave.
+  let cur = img;
+  while (cur.width < tw || cur.height < th) {
+    const nw = Math.min(tw, cur.width * 2), nh = Math.min(th, cur.height * 2);
+    const c = document.createElement('canvas');
+    c.width = nw; c.height = nh;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in g) g.imageSmoothingQuality = 'high';
+    g.drawImage(cur, 0, 0, nw, nh);
+    cur = c;
+  }
+  return cur;
+}
+function gradePainted(canvas, profile) {
+  const g = canvas.getContext('2d');
+  let img;
+  try { img = g.getImageData(0, 0, canvas.width, canvas.height); } catch { return canvas; }
+  if (!img || !img.data || img.data.length < canvas.width * canvas.height * 4) return canvas;
+  const W = canvas.width, H = canvas.height, d = img.data;
+  const rim = rgb(profile.rim || '#ffe9b0');
+  const sat = profile.sat || 1.15, gloss = profile.gloss || 0.5;
+  const lightAmp = profile.light || 1;
+  // Luminance + alpha fields first (emboss / rim / AO read gradients).
+  const lumF = new Float32Array(W * H), alpF = new Float32Array(W * H);
+  for (let i = 0, p = 0; i < W * H; i++, p += 4) {
+    alpF[i] = d[p + 3] / 255;
+    lumF[i] = (0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]) / 255;
+  }
+  const wobble = new Float32Array(256);
+  for (let i = 0; i < 256; i++) wobble[i] = 1 + 0.045 * (hash01(i * 131 + 17, 977) - 0.5);
+  const colLight = new Float32Array(W), rowLight = new Float32Array(H);
+  for (let x = 0; x < W; x++) colLight[x] = 0.07 * (1 - (W > 1 ? x / (W - 1) : 0)) + 0.03 * Math.sin(x * 0.16);
+  for (let y = 0; y < H; y++) rowLight[y] = (1.14 - 0.26 * (H > 1 ? y / (H - 1) : 0)) * lightAmp;
+  for (let y = 0; y < H; y++) {
+    const v = H > 1 ? y / (H - 1) : 0;
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x, p = i * 4;
+      const a0 = alpF[i];
+      if (a0 <= 0.02) { d[p + 3] = 0; continue; }
+      const u = W > 1 ? x / (W - 1) : 0;
+      // Un-darken semi-transparent edge pixels (transparent-black bleed
+      // from the upscale), then firm the silhouette back up.
+      const un = 1 / Math.max(0.35, a0);
+      let r = d[p] * un, gg = d[p + 1] * un, b = d[p + 2] * un;
+      const L = lumF[i] * un;
+      // Saturation lift + warm highlights / cool shadows.
+      r = L * 255 + (r - L * 255) * sat;
+      gg = L * 255 + (gg - L * 255) * sat;
+      b = L * 255 + (b - L * 255) * sat;
+      const warm = (L - 0.5) * 20;
+      r += warm; gg += warm * 0.35; b -= warm * 0.85;
+      // Form light: bright top-left, shaded feet; brush streaks and a
+      // low-frequency value wobble keep flat areas from looking digital.
+      let light = rowLight[y] + colLight[x] + 0.03 * Math.sin(y * 0.42);
+      light *= wobble[((x >> 4) & 15) + ((y >> 4) & 15) * 16];
+      // Emboss: colour-region borders catch light top-left, shade below.
+      const gxL = lumF[y * W + Math.min(W - 1, x + 1)] - lumF[y * W + Math.max(0, x - 1)];
+      const gyL = lumF[Math.min(H - 1, y + 1) * W + x] - lumF[Math.max(0, y - 1) * W + x];
+      light *= 1 + clampR(-(gxL + gyL) * 0.85, -0.22, 0.27);
+      r *= light; gg *= light; b *= light;
+      // Material gloss: specular lift on bright upper areas.
+      const gl = clampR((L - 0.7) * 2.2, 0, 1) * (1 - v) * gloss * 0.45;
+      if (gl > 0) { r += (255 - r) * gl; gg += (255 - gg) * gl; b += (255 - b) * gl; }
+      // Rim light (signature colour) + AO from the alpha gradient.
+      const gxA = alpF[y * W + Math.min(W - 1, x + 1)] - alpF[y * W + Math.max(0, x - 1)];
+      const gyA = alpF[Math.min(H - 1, y + 1) * W + x] - alpF[Math.max(0, y - 1) * W + x];
+      const rimK = clampR(-(gxA + gyA) * 1.7, 0, 1) * 0.55;
+      if (rimK > 0) {
+        r = r * (1 - rimK) + rim[0] * rimK;
+        gg = gg * (1 - rimK) + rim[1] * rimK;
+        b = b * (1 - rimK) + rim[2] * rimK;
+      }
+      const aoK = clampR((gxA + gyA) * 1.5, 0, 1) * 0.35;
+      if (aoK > 0) { r *= 1 - aoK; gg *= 1 - aoK; b *= 1 - aoK; }
+      d[p] = clampR(r, 0, 255); d[p + 1] = clampR(gg, 0, 255); d[p + 2] = clampR(b, 0, 255);
+      d[p + 3] = clampR((a0 - 0.3) / 0.4, 0, 1) * 255;
+    }
+  }
+  try { g.putImageData(img, 0, 0); } catch { /* stub ctx: keep upscale */ }
+  return canvas;
+}
+function mapToCanvas(rows, paletteName, profileKey) {
+  const palette = PALETTES[paletteName] || {};
+  const profile = (PAINT_PROFILES && (PAINT_PROFILES[profileKey] || PAINT_PROFILES[paletteName])) || {};
+  const cacheKey = paletteName + '|' + (profileKey || '') + '|' + rows.join('/');
+  const hit = _paintCache.get(cacheKey);
+  if (hit) return hit;
+  const sw = Math.max(1, ...rows.map(r => r.length)), sh = Math.max(1, rows.length);
+  // Heroes 4x (120x144); small sprites up to ~112px on the long side.
+  const ss = sh >= 30 ? 4 : clampR(Math.round(96 / Math.max(sw, sh)), 3, 5);
+  const tw = sw * ss, th = sh * ss;
+  // Bake at double resolution and downsample at the end: the extra
+  // averaging melts colour-region borders into painted gradients.
+  const bw = Math.round(tw * 1.5), bh = Math.round(th * 1.5);
+  let c = gradePainted(upscaleSmooth(flatMapCanvas(rows, palette, false), bw, bh), profile);
+  // Softened ink back on top: outlines/eyes stay crisp but painted.
+  try {
+    const ink = upscaleSmooth(flatMapCanvas(rows, palette, true), bw, bh);
+    const ig = ink.getContext('2d');
+    const idata = ig.getImageData(0, 0, bw, bh);
+    if (idata && idata.data && idata.data.length >= bw * bh * 4) {
+      for (let p = 3; p < idata.data.length; p += 4)
+        idata.data[p] = clampR((idata.data[p] / 255 - 0.35) / 0.4, 0, 1) * 225;
+      ig.putImageData(idata, 0, 0);
+      c.getContext('2d').drawImage(ink, 0, 0);
+    }
+  } catch { /* stub ctx without ImageData: graded upscale is enough */ }
+  { // downsample bake -> final sprite size (smooth painted gradients)
+    const fin = document.createElement('canvas');
+    fin.width = tw; fin.height = th;
+    const fg = fin.getContext('2d');
+    fg.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in fg) fg.imageSmoothingQuality = 'high';
+    fg.drawImage(c, 0, 0, tw, th);
+    c = fin;
+  }
+  if (_paintCache.size > 420) _paintCache.clear();
+  _paintCache.set(cacheKey, c);
   return c;
 }
 
@@ -533,14 +674,29 @@ function glowSprite(color) {
 
 function buildSprites() {
   const sprites = { astronaut: {}, ninja: {}, flame: [], tiles: {}, enemies: {}, items: {} };
+  // V13: hero frames bake lazily on first access (getter + cache), so a
+  // match only pays the painted bake for the heroes actually playing;
+  // the full 16-hero set never sits in memory at once.
+  const lazySet = (makeFrame, frames) => {
+    const set = {};
+    for (const frame of frames) {
+      let baked = null;
+      Object.defineProperty(set, frame, {
+        enumerable: true,
+        get() { if (!baked) baked = makeFrame(frame); return baked; }
+      });
+    }
+    return set;
+  };
   for (const [name, def] of Object.entries(CHARACTERS)) {
-    sprites[name] = sprites[name] || {};
-    for (const [frame, rows] of Object.entries(def.frames)) sprites[name][frame] = mapToCanvas(rows, def.palette);
+    sprites[name] = lazySet(
+      frame => mapToCanvas(def.frames[frame], def.palette, name),
+      Object.keys(def.frames));
   }
-  sprites.flame = FLAME.frames.map(rows => mapToCanvas(rows, FLAME.palette));
-  for (const [frame, rows] of Object.entries(TILES.frames)) sprites.tiles[frame] = mapToCanvas(rows, TILES.palette);
-  for (const [frame, rows] of Object.entries(ENEMIES.frames)) sprites.enemies[frame] = mapToCanvas(rows, ENEMIES.palette);
-  for (const [frame, rows] of Object.entries(ITEM_ICONS.frames)) sprites.items[frame] = mapToCanvas(rows, ITEM_ICONS.palette);
+  sprites.flame = FLAME.frames.map(rows => mapToCanvas(rows, FLAME.palette, 'flame'));
+  for (const [frame, rows] of Object.entries(TILES.frames)) sprites.tiles[frame] = mapToCanvas(rows, TILES.palette, 'blocks');
+  for (const [frame, rows] of Object.entries(ENEMIES.frames)) sprites.enemies[frame] = mapToCanvas(rows, ENEMIES.palette, 'enemies');
+  for (const [frame, rows] of Object.entries(ITEM_ICONS.frames)) sprites.items[frame] = mapToCanvas(rows, ITEM_ICONS.palette, 'items');
   // V12.6: Eduard transformation forms — same frames, hair recoloured
   // gold (stage 1), brighter + glowing eyes/briefs (2), max glow (3).
   // Procedural hair spikes/aura/lightning are drawn in drawPlayer, so
@@ -554,15 +710,18 @@ function buildSprites() {
       { H: 'I', h: 'Y', u: 'W', E: 'I', B: 'J', S: 'L', A: 'L' }
     ];
     formMaps.forEach((map, i) => {
-      sprites['eduardForm' + (i + 1)] = {};
-      for (const [frame, rows] of Object.entries(eduardDef.frames))
-        sprites['eduardForm' + (i + 1)][frame] = mapToCanvas(recolor(rows, map), eduardDef.palette);
+      sprites['eduardForm' + (i + 1)] = lazySet(
+        frame => mapToCanvas(recolor(eduardDef.frames[frame], map), eduardDef.palette, 'eduard'),
+        Object.keys(eduardDef.frames));
     });
   }
-  // Fire-form tinted copies of every character (warm orange wash).
+  // Fire-form tinted copies of every character (warm orange wash),
+  // also lazy: tinting a baked painted frame only when first drawn.
   for (const name of Object.keys(CHARACTERS)) {
-    sprites[name + 'Fire'] = {};
-    for (const [frame, img] of Object.entries(sprites[name] || {})) sprites[name + 'Fire'][frame] = tinted(img, '#ff6e28', 0.42);
+    const baseSet = sprites[name];
+    sprites[name + 'Fire'] = lazySet(
+      frame => tinted(baseSet[frame], '#ff6e28', 0.42),
+      Object.keys(CHARACTERS[name].frames));
   }
   return sprites;
 }
@@ -683,6 +842,22 @@ function paintSky(g, theme, deco, mood) {
   horizon.addColorStop(1, rgba(glowCol, dark ? 0.16 : 0.30));
   g.fillStyle = horizon;
   g.fillRect(0, VIEW_H - 260, STRIP_W, 260);
+  // V13 painted sky: soft horizontal brush bands (light pooling in
+  // strokes, not a flat digital gradient). Deterministic, baked once.
+  g.lineCap = 'round';
+  for (let i = 0; i < 90; i++) {
+    const bx = hash01(i, 901) * STRIP_W, by = hash01(i, 902) * VIEW_H * 0.92;
+    const len = 90 + hash01(i, 903) * 260;
+    const warmBand = by > VIEW_H * 0.55;
+    g.strokeStyle = warmBand
+      ? rgba(glowCol, 0.028 + hash01(i, 904) * 0.05)
+      : `rgba(255,255,255,${0.02 + hash01(i, 904) * 0.045})`;
+    g.lineWidth = 7 + hash01(i, 905) * 17;
+    g.beginPath();
+    g.moveTo(bx, by);
+    g.quadraticCurveTo(bx + len * 0.5, by + (hash01(i, 906) - 0.5) * 16, bx + len, by);
+    g.stroke();
+  }
   // Aurora ribbons on cold / night skies (integer sine periods = periodic).
   if (deco === 'night' || deco === 'snow' || deco === 'crystals' || deco === 'ghost') {
     const bands = [['#51ffb0', 0.13, 118, 2, 0], ['#45d2ff', 0.10, 162, 3, 1.7], ['#9775fa', 0.08, 204, 2, 3.4]];
@@ -1125,6 +1300,30 @@ function paintLayer(g, theme, deco, layer) {
     g.fillStyle = hash01(i + seed, 87) > 0.5 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.13)';
     g.beginPath(); g.ellipse(x, y, 2 + hash01(i + seed, 88) * 4.5, 1.4 + hash01(i + seed, 89) * 2.6, 0, 0, TAU); g.fill();
   }
+  // V13 painted ridge: directional brush strokes following the crest
+  // (light strokes above, shade strokes below) + a soft haze wash so
+  // far layers melt into the sky instead of ending in a hard silhouette.
+  g.lineCap = 'round';
+  for (let i = 0; i < 70; i++) {
+    const bx = hash01(i + seed, 911) * STRIP_W;
+    const by = ridgeY(bx) + 8 + hash01(i + seed, 912) * 90;
+    const len = 46 + hash01(i + seed, 913) * 120;
+    g.strokeStyle = hash01(i + seed, 914) > 0.45
+      ? `rgba(255,255,255,${0.05 + hash01(i + seed, 915) * 0.07})`
+      : `rgba(10,14,34,${0.05 + hash01(i + seed, 915) * 0.08})`;
+    g.lineWidth = 5 + hash01(i + seed, 916) * 9;
+    g.beginPath();
+    g.moveTo(bx, by);
+    g.quadraticCurveTo(bx + len * 0.5, by - 5 + hash01(i + seed, 917) * 10, bx + len, by);
+    g.stroke();
+  }
+  if (layer < 2) {
+    const haze = g.createLinearGradient(0, baseY - 150, 0, baseY + 30);
+    haze.addColorStop(0, rgba(theme.skyBottom, 0));
+    haze.addColorStop(1, rgba(theme.skyBottom, layer === 0 ? 0.34 : 0.18));
+    g.fillStyle = haze;
+    g.fillRect(0, baseY - 150, STRIP_W, 180);
+  }
   const dotCols = {
     flowers: [theme.accent, '#ffd83d', '#ffffff'], jungle: ['#ffd83d', '#ff8fb3'],
     mushrooms: ['#9fe8ff', '#ffffff'], snow: ['#ffffff'], crystals: ['#45d2ff', '#9775fa'],
@@ -1510,7 +1709,9 @@ function stepPose(state, p, t) {
 export const __v9Visual = {
   STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
-  createPoseState, stepPose, poseFrameName, desiredPose
+  createPoseState, stepPose, poseFrameName, desiredPose,
+  // V13 painted bake (contact sheets / visual checks)
+  mapToCanvas, buildSprites, paintCacheSize: () => _paintCache.size
 };
 
 export function createRenderer(canvas, backdropCanvas = null, options = {}) {
@@ -1566,7 +1767,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   function drawImage(c, img, x, y, w, h, flip = false) {
     if (!img) return;
     c.save();
-    c.imageSmoothingEnabled = false;
+    c.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in c) c.imageSmoothingQuality = 'high';
     if (flip) {
       c.translate(x + w, y);
       c.scale(-1, 1);
@@ -2302,12 +2504,20 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.moveTo(x, yAt(x) + 20); c.lineTo(x, VIEW_H + 40);
       }
       c.stroke();
+      // V13 painted strata: wavy hand-drawn bands with a light lip
+      // above each shadow line (periodic sine, no per-frame allocation).
       for (let row = 0; row < 3; row++) {
-        c.strokeStyle = `rgba(0,0,0,${0.1 - row * 0.02})`;
-        c.beginPath();
-        c.moveTo(x1, seg.y1 + 58 + row * 52);
-        c.lineTo(x2, seg.y2 + 58 + row * 52);
-        c.stroke();
+        for (const [dy, colr, lw] of [[-3, 'rgba(255,255,255,.10)', 3],
+                                      [0, `rgba(0,0,0,${0.12 - row * 0.02})`, 3.4]]) {
+          c.strokeStyle = colr; c.lineWidth = lw; c.lineCap = 'round';
+          c.beginPath();
+          for (let x = x1; x <= x2; x += 42) {
+            const yy = yAt(x) + 58 + row * 52 + dy
+              + Math.sin(x * 0.021 + row * 2.3) * 4.5;
+            if (x === x1) c.moveTo(x, yy); else c.lineTo(x, yy);
+          }
+          c.stroke();
+        }
       }
       c.fillStyle = theme.groundDark;
       for (let x = x1 + 16; x < x2 - 26; x += 92) {
@@ -2755,7 +2965,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         (e.type === 'ghost' || e.type === 'flyer' ? 0.15 : 0.27) * air + 0.05);
     }
     // Draw size: a bit larger than the hitbox, anchored per type.
-    let h = Math.max(50, eh * 1.38);
+    let h = Math.max(54, eh * 1.46); // V13 painted, a touch larger
     if (e.type === 'turtle' && state !== 'shell' && state !== 'shellSlide') h = Math.max(46, eh * 1.18);
     if (state === 'shell' || state === 'shellSlide') h = Math.max(38, eh * 0.98);
     if (e.type === 'plant') h = Math.max(84, eh * 1.5);
@@ -2814,7 +3024,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.translate(cx, anchorY + bobY);
     c.rotate(rot);
     c.scale((dir < 0 ? -1 : 1) * (2 - squashY), squashY);
-    c.imageSmoothingEnabled = false;
+    c.imageSmoothingEnabled = true;
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
     // State extras.
@@ -3074,7 +3284,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.translate(ix, iy);
       c.rotate(spin);
       c.scale(scale, scale);
-      c.imageSmoothingEnabled = false;
+      c.imageSmoothingEnabled = true;
       c.drawImage(icon, -23, -23, 46, 46);
       c.restore();
       if (Math.sin(t * 6.4 + (power.pulse || 0) * 9) > 0.72) {
@@ -3105,7 +3315,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.save();
       c.translate(cx, gr.y);
       c.rotate(t * 7 * Math.sign(gr.vx || 1) + (gr.spin || 0));
-      c.imageSmoothingEnabled = false;
+      c.imageSmoothingEnabled = true;
       c.drawImage(sprites.items.grenadeBall, -18, -18, 36, 36);
       c.restore();
       if (blink) { // warning ring closing in
@@ -3136,7 +3346,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.save();
         c.translate(cx, pr.y);
         c.rotate(Math.sin(t * 4.2) * 0.3);
-        c.imageSmoothingEnabled = false;
+        c.imageSmoothingEnabled = true;
         c.drawImage(sprites.items.frost, -21, -21, 42, 42);
         c.restore();
         sparkle(c, cx + 13, pr.y - 14, 4.4, '#ffffff', 0.95);
@@ -3155,7 +3365,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.save();
         c.translate(cx, pr.y);
         c.rotate(pr.spin != null ? pr.spin : t * 22);
-        c.imageSmoothingEnabled = false;
+        c.imageSmoothingEnabled = true;
         c.drawImage(sprites.items[pr.type] || sprites.items.shuriken, -20, -20, 40, 40);
         c.restore();
       }
@@ -3238,7 +3448,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.globalAlpha = fade;
       c.translate(cx, d.y);
       c.rotate(clampR((d.vx || 0) * 0.0006, -0.24, 0.24) + Math.sin((d.x || 0) * 0.05) * 0.08);
-      c.imageSmoothingEnabled = false;
+      c.imageSmoothingEnabled = true;
       c.drawImage(sprites.items.canEmpty, -24, -24, 48, 48);
       c.restore();
     }
@@ -3329,7 +3539,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.globalAlpha = alpha;
     // Sprite a little larger than the hitbox, anchored at the feet.
     // Mini gets a readability boost, Mega a touch of extra presence.
-    const boost = form === 'mini' ? 1.42 : form === 'mega' ? 1.3 : 1.22;
+    const boost = form === 'mini' ? 1.52 : form === 'mega' ? 1.4 : 1.34; // V13: bigger painted heroes
     const h = p.h * boost;
     const w = h * (img.width / img.height);
     let squashX = (1 + (p.squash || 0) * 0.55) * pose.squashX; // let: Eduard pump/form widening
@@ -3371,7 +3581,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.globalAlpha = alpha * (0.2 - i * 0.045);
         c.translate(cx - facing * i * 15 - (p.vx || 0) * 0.012 * i, p.y + p.h + bobY + i * 1.6);
         c.scale(facing * squashX, squashY);
-        c.imageSmoothingEnabled = false;
+        c.imageSmoothingEnabled = true;
         c.drawImage(ghost, -w / 2, -h, w, h);
         c.restore();
       }
@@ -3396,7 +3606,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         const glitch = Math.sin(t * 31 + i * 4.7) > 0.72 ? 3.5 : 0;
         c.translate(cx - facing * i * 16 - (p.vx || 0) * 0.014 * i + glitch, p.y + p.h + bobY);
         c.scale(facing * squashX, squashY);
-        c.imageSmoothingEnabled = false;
+        c.imageSmoothingEnabled = true;
         c.drawImage(ghosts[i - 1], -w / 2, -h, w, h);
         c.restore();
       }
@@ -3606,12 +3816,12 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.save();
       c.translate(-(p.facing || 1) * w * 0.16, -h * 0.3);
       if (p.shellDashTimer > 0) c.rotate(Math.sin(t * 26) * 0.14);
-      c.imageSmoothingEnabled = false;
+      c.imageSmoothingEnabled = true;
       c.drawImage(shellImg, -sw / 2, -sh / 2, sw, sh);
       c.restore();
     }
     c.scale((p.facing || 1) * squashX, squashY);
-    c.imageSmoothingEnabled = false;
+    c.imageSmoothingEnabled = true;
     if (blendImg && pose.blendAlpha > 0.02) {
       // Crossfade from the previous pose frame (no pose pop).
       c.save();
@@ -3692,6 +3902,20 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
     c.restore();
     // Pose-synced visual particles (deterministic, renderer-only):
+    if ((pose.pose === 'run' || pose.pose === 'walk') && p.grounded) {
+      // V13: soft foot dust puffs timed to the stride phase.
+      for (let i = 0; i < 3; i++) {
+        const ph = mod(t * (pose.pose === 'run' ? 5.2 : 3.4) + i / 3 + (p.index || 0) * 0.37, 1);
+        c.save();
+        c.globalAlpha = alpha * 0.26 * (1 - ph);
+        c.fillStyle = '#e8dcc4';
+        c.beginPath();
+        c.ellipse(cx - facing * (8 + ph * 30), p.y + p.h - 2 - ph * 9,
+          6 + ph * 10, 3.5 + ph * 5, 0, 0, TAU);
+        c.fill();
+        c.restore();
+      }
+    }
     if (pose.pose === 'skid' || pose.pose === 'land') {
       const n = pose.pose === 'land' ? 5 : 3;
       for (let i = 0; i < n; i++) {
@@ -3911,16 +4135,29 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const tt = clampR(fx.life / Math.max(0.01, fx.maxLife), 0, 1);
       const grow = 1 - tt;
       const R = (26 + 34 * grow) * (fx.power || 1);
+      // V13 painted impact: soft glow core, tapered brush strokes
+      // (thick at the base, thin at the tip) and drifting sparkles.
+      drawGlow(c, x, fx.y, R * 1.25, fx.color || '#ffd83d', 0.5 * tt);
       c.save();
       c.globalAlpha = tt;
       c.strokeStyle = fx.color || '#ffd83d';
-      c.lineWidth = 4; c.lineCap = 'round';
+      c.lineCap = 'round';
       for (let i = 0; i < 8; i++) {
         const a = (fx.seed || 0) + i * TAU / 8;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        c.lineWidth = 6.5 * tt + 1.5;
         c.beginPath();
-        c.moveTo(x + Math.cos(a) * R * 0.35, fx.y + Math.sin(a) * R * 0.35);
-        c.lineTo(x + Math.cos(a) * R, fx.y + Math.sin(a) * R);
+        c.moveTo(x + ca * R * 0.32, fx.y + sa * R * 0.32);
+        c.lineTo(x + ca * R * 0.72, fx.y + sa * R * 0.72);
         c.stroke();
+        c.lineWidth = 2.6 * tt + 0.8;
+        c.beginPath();
+        c.moveTo(x + ca * R * 0.7, fx.y + sa * R * 0.7);
+        c.lineTo(x + ca * R * 1.08, fx.y + sa * R * 1.08);
+        c.stroke();
+        if (i % 2 === 0)
+          sparkle(c, x + ca * R * 1.18, fx.y + sa * R * 1.18,
+            4.5 * tt + 1, '#fff3b0', tt);
       }
       c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2.4;
       c.beginPath(); c.arc(x, fx.y, R * 0.55, 0, TAU); c.stroke();
@@ -4026,9 +4263,9 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.save();
         c.translate(x, p.y);
         c.rotate(t * 8 + i * 1.71);
-        c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.8);
-        c.fillStyle = 'rgba(255,255,255,.4)';
-        c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.3);
+        c.beginPath(); c.roundRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.8, p.size * 0.28); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.45)';
+        c.beginPath(); c.ellipse(-p.size * 0.14, -p.size * 0.26, p.size * 0.3, p.size * 0.16, -0.4, 0, TAU); c.fill();
         c.restore();
       }
     }

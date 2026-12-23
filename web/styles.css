@@ -1884,3 +1884,34 @@ body.face-to-face .rotate-hint { display: none !important; }
   .queue-bar{bottom:calc(6px + var(--safe-b,0px))}
   .queue-btn{min-height:56px;padding:10px 16px}
 }
+
+/* V13 painted art: smooth (non-pixelated) sprite scaling everywhere the
+   painted bake / previews are shown, painted menu backdrop with soft
+   colour pools, glossy character cards. Gameplay layout unchanged. */
+#game, .title-heroes canvas, .menu-head canvas, .char-card canvas,
+.map-card canvas, .item-cell canvas, .player-card canvas,
+.char-card .char-forms {
+  image-rendering: auto;
+}
+body {
+  background:
+    radial-gradient(1100px 620px at 18% -10%, rgba(62,198,255,.34), transparent 62%),
+    radial-gradient(950px 560px at 88% 8%, rgba(255,46,136,.22), transparent 60%),
+    radial-gradient(1200px 700px at 50% 115%, rgba(255,159,46,.26), transparent 62%),
+    linear-gradient(180deg, #16264a 0%, #101c38 46%, #0b1428 100%);
+}
+.screen-title, .screen--main, .screen--settings {
+  background:
+    radial-gradient(760px 420px at 50% 18%, rgba(255,216,61,.16), transparent 65%),
+    radial-gradient(900px 520px at 12% 88%, rgba(46,211,183,.14), transparent 62%),
+    linear-gradient(180deg, rgba(14,22,38,.18), rgba(14,22,38,.66));
+}
+.char-card {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35),
+    inset 0 -18px 28px rgba(8,12,28,.28), 0 8px 22px rgba(4,8,20,.35);
+}
+.title-heroes canvas { height: clamp(104px, 30vmin, 228px); }
+.menu-head canvas { filter: drop-shadow(0 6px 10px rgba(4,8,20,.45)); }
+.char-card canvas, .player-card canvas {
+  filter: drop-shadow(0 7px 9px rgba(4,8,20,.4));
+}
