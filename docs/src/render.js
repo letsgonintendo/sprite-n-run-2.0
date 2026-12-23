@@ -7945,6 +7945,14 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   // V13.2: Spieler-Icon fuer Minimap/Map-Preview - Mini-Held im
   // farbigen Ring, Blickrichtung als kleine Spitze, eigener Spieler
   // groesser + weisser Aussenring.
+  // V24: Minimap/HUD-Icon = Render (Foto) der jeweiligen Figur.
+  const _renderImgs = {};
+  function figureRender(id) {
+    if (typeof Image === 'undefined') return null;
+    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v24/${id}.png`; _renderImgs[id] = im; }
+    const im = _renderImgs[id];
+    return im.complete && im.naturalWidth > 0 ? im : null;
+  }
   function drawPlayerIcon(c, match, p, i, x, y, r, own = false) {
     const alive = isPlayerAlive(p);
     const col = alive ? playerColor(i, match) : '#6e7480';
@@ -7954,7 +7962,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.fillStyle = 'rgba(8,14,28,.85)';
     c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
     const set = sprites[p.character] || sprites.astronaut;
-    const img = set && (set.idle || set.runA || set.select);
+    const img = figureRender(p.character) || (set && (set.idle || set.runA || set.select));
     if (img) {
       c.save();
       c.beginPath(); c.arc(x, y, r - 1.6, 0, TAU); c.clip();

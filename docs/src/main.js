@@ -1250,10 +1250,10 @@ function collectionSprite(id, def) {
 const V16_PORTRAITS = {};
 function v16Portrait(artKey) {
   const ids = ['leon','mori','eduard','astronaut','ninja','cowboy','waldlaeuferin','piratin','ritter','roboter','magierin','samurai','wikingerin','detektiv','rennfahrerin','cyberpunk'];
-  if (!ids.includes(artKey) || typeof Image === 'undefined') return null;
+  if (!(ids.includes(artKey) || /^eduard-form[123]$/.test(artKey)) || typeof Image === 'undefined') return null;
   if (!V16_PORTRAITS[artKey]) {
     const img = new Image();
-    img.src = `assets/portraits/${artKey}.png`;
+    img.src = `assets/portraits-v24/${artKey}.png`; // V24 Render der Figur
     V16_PORTRAITS[artKey] = img;
   }
   const img = V16_PORTRAITS[artKey];
@@ -1265,7 +1265,7 @@ function drawPreview(cv, artKey, frameName, bobPx = 0, flip = false,
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
-  const v16 = H >= 90 ? v16Portrait(artKey) : null;
+  const v16 = v16Portrait(artKey); // V24: alle Sprites = Render der Figur, jede Groesse
   if (v16) {
     const scale = Math.min(W / v16.width, H / v16.height);
     const w = v16.width * scale, h = v16.height * scale;
@@ -1764,9 +1764,9 @@ const charCards = CHARACTERS.map(c => {
     el.appendChild(strip);
     const g = strip.getContext?.('2d');
     if (g) {
-      const keys = ['eduard', 'eduardForm1', 'eduardForm2', 'eduardForm3'];
+      const keys = ['eduard', 'eduard-form1', 'eduard-form2', 'eduard-form3'];
       keys.forEach((key, i) => {
-        const img = spriteCanvas(key, 'idle');
+        const img = v16Portrait(key) || spriteCanvas(key === 'eduard' ? key : 'eduardForm' + key.slice(-1), 'idle');
         if (!img) return;
         if (i > 0) { // aura glow behind transformed forms
           const grad = g.createRadialGradient(30 + i * 60, 34, 4, 30 + i * 60, 34, 34);
@@ -4838,7 +4838,7 @@ function maybeStartVoiceCall() {
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
 const photoState = { idx: 1, yaw: .49, pitch: .14, roll: 0, dist: 3.4, fov: 30,
-  panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V23.2: ohne Hintergrund/Plattform/Schatten
+  panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V24: ohne Hintergrund/Plattform/Schatten
 const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
 function drawPhotoFrame(now) {
   if (screen !== 'photo') { photoState.raf = 0; return; }

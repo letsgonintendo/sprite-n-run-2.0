@@ -1,3 +1,8 @@
+// V24: Stil Mitte rechts (Leons Referenz): feiner detailreicher Voxel,
+// braune/erdige Palette, Bart, langer Mantel, Guertel mit Taschen,
+// Stiefel mit Stulpen, kleine symmetrische Bloecke/Halbbloecke,
+// Tiefe/Rundungen durch Stufung. Alle Sprites im Spiel sind Render
+// der jeweiligen Figur (assets/portraits-v24/).
 // V23: Block-Modellierung wie gestapelte symmetrische Bloecke.
 // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
@@ -25,22 +30,22 @@ export const SMASH_CAMERA = { yawDeg: 28, pitchDeg: 8, fovDeg: 30 };
 // Charakter-Definitionen: weniger Details (pre-Reskin), realistische
 // Koerpermasse (build: Breite/Hoehe/Masse), eigene Farbpalette + Props.
 export const MODEL3D_DEFS = {
-  leon:        { skin:'#e8b48a', hair:'#e8c85a', top:'#f2ead8', bottom:'#e8dfc8', accent:'#8b5cf6', shoe:'#7a5a3a', build:[1,.98,.95], hairStyle:'curly', beard:'#d9b45a', prop:'halo', robe:true },
+  leon:        { skin:'#e8b48a', hair:'#e8c85a', top:'#e8dcc4', bottom:'#8a6a4a', accent:'#8b5cf6', shoe:'#7a5a3a', build:[1,.98,.95], hairStyle:'curly', beard:'#d9b45a', prop:'halo', robe:true },
   mori:        { skin:'#d9a06b', hair:'#1c1c22', top:'#23232b', bottom:'#2b2b33', accent:'#ff7a00', shoe:'#17171c', build:[1,1,1], hairStyle:'slick', beard:'#1c1c22', prop:'desk', tie:'#ff7a00' },
   eduard:      { skin:'#e0a878', hair:'#c23b22', top:'#e0a878', bottom:'#c62828', accent:'#ffd83d', shoe:'#5a3a22', build:[1.28,.96,1.35], hairStyle:'spiky', prop:'dumbbell', bare:true },
-  astronaut:   { skin:'#f0c8a0', hair:'#5a3a22', top:'#eef2f6', bottom:'#dfe7ee', accent:'#3ec6ff', shoe:'#8a97a5', build:[1.05,1,1.1], hairStyle:'helmet', prop:'jetpack' },
-  ninja:       { skin:'#d9a06b', hair:'#14141c', top:'#23232e', bottom:'#1c1c26', accent:'#e63946', shoe:'#14141c', build:[.92,1,.9], hairStyle:'mask', prop:'shuriken' },
-  cowboy:      { skin:'#d9a06b', hair:'#4a2f1c', top:'#8a5a33', bottom:'#3a4a6b', accent:'#c98d4e', shoe:'#4a2f1c', build:[1,1.02,1], hairStyle:'hat', prop:'lasso' },
-  waldlaeuferin:{ skin:'#c98a5e', hair:'#2c1c12', top:'#3f7a4a', bottom:'#5a4632', accent:'#35d07a', shoe:'#4a3524', build:[.9,1,.88], hairStyle:'long', prop:'bow' },
-  piratin:     { skin:'#e0aa7a', hair:'#6b2a1c', top:'#a51f2d', bottom:'#2c2c3a', accent:'#2a97a3', shoe:'#3a2a1c', build:[.95,.99,.95], hairStyle:'long', prop:'sabre', skirt:true },
-  ritter:      { skin:'#e8b48a', hair:'#7a5a3a', top:'#b9c6d8', bottom:'#8a97a5', accent:'#c62828', shoe:'#6b7885', build:[1.15,1.02,1.25], hairStyle:'helm', prop:'shield' },
-  roboter:     { skin:'#b9c6d8', hair:'#2ed3b7', top:'#5a6b7a', bottom:'#46545f', accent:'#2ed3b7', shoe:'#333f47', build:[1.1,.98,1.2], hairStyle:'antenna', prop:'core', robot:true },
-  magierin:    { skin:'#f0c8b0', hair:'#8b5cf6', top:'#5b3a8a', bottom:'#4a2f73', accent:'#9775fa', shoe:'#3a2560', build:[.9,.98,.88], hairStyle:'wizard', prop:'wand', robe:true },
-  samurai:     { skin:'#e0aa7a', hair:'#1c1c22', top:'#33507a', bottom:'#2c3a52', accent:'#ff8fb3', shoe:'#2c2c33', build:[.98,1.01,.95], hairStyle:'topknot', prop:'katana' },
-  wikingerin:  { skin:'#f0c0a0', hair:'#c96a2c', top:'#7a4a2c', bottom:'#5a4632', accent:'#e2703a', shoe:'#4a3524', build:[1.08,1,1.15], hairStyle:'braids', prop:'axe' },
-  detektiv:    { skin:'#e8b48a', hair:'#4a3524', top:'#8a7355', bottom:'#5f4f3a', accent:'#ffe45e', shoe:'#3f3226', build:[.98,1,.95], hairStyle:'cap', prop:'magnifier' },
-  rennfahrerin:{ skin:'#d9a06b', hair:'#2c1c12', top:'#e63946', bottom:'#23232b', accent:'#51ffb0', shoe:'#f2f2f2', build:[.92,.99,.9], hairStyle:'helmet2', prop:'flag' },
-  cyberpunk:   { skin:'#c98a6b', hair:'#ff2e88', top:'#23232e', bottom:'#1c1c26', accent:'#22e6ff', shoe:'#ff2e88', build:[.94,1,.92], hairStyle:'mohawk', prop:'hack' }
+  astronaut:   { skin:'#f0c8a0', hair:'#5a3a22', top:'#d8cfc0', bottom:'#7a6a55', accent:'#3ec6ff', shoe:'#8a97a5', build:[1.05,1,1.1], hairStyle:'helmet', prop:'jetpack' },
+  ninja:       { skin:'#d9a06b', hair:'#14141c', top:'#3a2f28', bottom:'#2c241e', accent:'#c23b22', shoe:'#14141c', build:[.92,1,.9], hairStyle:'mask', prop:'shuriken' },
+  cowboy:      { skin:'#d9a06b', hair:'#4a2f1c', top:'#8a5a33', bottom:'#3a4a6b', accent:'#c98d4e', shoe:'#4a2f1c', build:[1,1.02,1], hairStyle:'hat', beard:'#3a2618', prop:'lasso' },
+  waldlaeuferin:{ skin:'#c98a5e', hair:'#2c1c12', top:'#5a6b3f', bottom:'#5a4632', accent:'#35d07a', shoe:'#4a3524', build:[.9,1,.88], hairStyle:'long', prop:'bow' },
+  piratin:     { skin:'#e0aa7a', hair:'#6b2a1c', top:'#7a3a2c', bottom:'#4a3524', accent:'#2a97a3', shoe:'#3a2a1c', build:[.95,.99,.95], hairStyle:'long', prop:'sabre', skirt:true },
+  ritter:      { skin:'#e8b48a', hair:'#7a5a3a', top:'#9a8f7d', bottom:'#6b5a44', accent:'#c62828', shoe:'#6b7885', build:[1.15,1.02,1.25], hairStyle:'helm', beard:'#5a4632', prop:'shield' },
+  roboter:     { skin:'#b9c6d8', hair:'#2ed3b7', top:'#7a6a55', bottom:'#5a4a38', accent:'#2ed3b7', shoe:'#333f47', build:[1.1,.98,1.2], hairStyle:'antenna', prop:'core', robot:true },
+  magierin:    { skin:'#f0c8b0', hair:'#8b5cf6', top:'#6b4a3a', bottom:'#4f3828', accent:'#9775fa', shoe:'#3a2560', build:[.9,.98,.88], hairStyle:'wizard', prop:'wand', robe:true },
+  samurai:     { skin:'#e0aa7a', hair:'#1c1c22', top:'#5a4632', bottom:'#453522', accent:'#ff8fb3', shoe:'#2c2c33', build:[.98,1.01,.95], hairStyle:'topknot', beard:'#1c1c22', prop:'katana' },
+  wikingerin:  { skin:'#f0c0a0', hair:'#c96a2c', top:'#6e4526', bottom:'#54402c', accent:'#e2703a', shoe:'#4a3524', build:[1.08,1,1.15], hairStyle:'braids', prop:'axe' },
+  detektiv:    { skin:'#e8b48a', hair:'#4a3524', top:'#7d6244', bottom:'#57452f', accent:'#ffe45e', shoe:'#3f3226', build:[.98,1,.95], hairStyle:'cap', beard:'#4a3524', prop:'magnifier' },
+  rennfahrerin:{ skin:'#d9a06b', hair:'#2c1c12', top:'#9a3a2c', bottom:'#3a2f28', accent:'#51ffb0', shoe:'#f2f2f2', build:[.92,.99,.9], hairStyle:'helmet2', prop:'flag' },
+  cyberpunk:   { skin:'#c98a6b', hair:'#ff2e88', top:'#4a3a30', bottom:'#33281f', accent:'#d98a3d', shoe:'#ff2e88', build:[.94,1,.92], hairStyle:'mohawk', prop:'hack' }
 };
 
 // --- Mathe (4x4, row-major intern) ---
@@ -60,15 +65,17 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
+export const MODEL3D_STYLE='mitte-rechts-v24';
+export const MODEL3D_RENDER_DIR='assets/portraits-v24';
 export const VOXEL_GRID=0.055; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 Stufen) // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*11)/11); // V24 erdige Palette, fein abgestuft // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
-export const BLOCK_UNIT=0.06; // feine Voxel wie Referenz // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_UNIT=0.055; // V24 feiner Voxel Mitte rechts // ein Block; Halbblock = BLOCK_UNIT/2
 export const BLOCK_HALF=BLOCK_UNIT/2;
 let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
 export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
@@ -205,6 +212,8 @@ export function buildCharacter(id, state={}, t=0){
     const kneeM=chain(hipM,T(0,-.44,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
     g.cyl(chain(kneeM,T(0,-.2,0)),.1*bulkF,.082*bulkF,.42,d.bare?skin:bot);
+    g.cyl(chain(kneeM,T(0,-.3,0)),.115*bulkF,.105*bulkF,.2,C('#4a3220')); // Stiefelschaft
+    g.box(chain(kneeM,T(0,-.19,.02)),.24,.07,.26,C('#6b4a2c')); // Stulpe
     g.box(chain(kneeM,T(0,-.42,.09)),.17,.14,.34,shoe);g.box(chain(kneeM,T(0,-.5,.1)),.18,.055,.37,C('#f4efe6'));
   }
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
@@ -213,6 +222,21 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(hips,T(0,.02,0)),.36*bw*bulkF,.24,.24*bulkF,d.bare?bot:top,.92);
   const torso=chain(hips,T(0,.12,0),RX(P.torsoPitch),RY(P.torsoYaw));
   g.box(chain(torso,T(0,.27,0)),.44*bw*(.72+bulkF*.28),.56,.27*(.75+bulkF*.25),top,1.12);
+  // V24 Mitte rechts: langer Mantel (Ruecken + Seitenteile), Kragen,
+  // breiter Guertel mit Schnalle + Taschen, geschichtete Kleidung.
+  const coat=shade(top,.78), leather=C('#5a3d26');
+  if(!seated&&!d.bare&&id!=='roboter'){
+    g.box(chain(torso,T(0,-.18,-.16*bulkF)),.42*bw,.72,.07,coat,.82); // Mantelruecken bis Knie
+    g.box(chain(torso,T(-.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
+    g.box(chain(torso,T(.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
+    g.box(chain(torso,T(0,.56,-.06)),.36*bw,.14,.3*bulkF,coat,.9); // Kragen
+    g.box(chain(torso,T(-.13*bw,.3,.15*bulkF)),.1,.44,.025,coat); // Mantelaufschlag
+    g.box(chain(torso,T(.13*bw,.3,.15*bulkF)),.1,.44,.025,coat);
+  }
+  g.box(chain(torso,T(0,.0,0)),.46*bw,.11,.3*bulkF,leather); // breiter Lederguertel
+  g.box(chain(torso,T(-.2*bw,-.09,.13*bulkF)),.11,.14,.06,leather); // Guerteltasche
+  g.box(chain(torso,T(.2*bw,-.09,.13*bulkF)),.11,.14,.06,shade(leather,.85));
+  g.box(chain(torso,T(0,.28,.155*bulkF)),.05,.5,.02,leather); // Riemen quer
   g.box(chain(torso,T(0,.02,.145*bulkF)),.3*bw,.07,.02,acc); // Guertel/Emblem
   g.box(chain(torso,T(0,.02,.16*bulkF)),.09,.09,.03,gold0(acc)); // Guertelschnalle
   g.box(chain(torso,T(-.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72)); // Naht/Falte
@@ -345,7 +369,7 @@ void main(){vec3 N=normalize(vN);vec3 L=normalize(vec3(-.45,.8,.65));
 float dif=max(dot(N,L),0.);float rim=pow(1.-abs(N.z),2.2)*.28;
 vec3 q=floor(vP*18.);float dith=(hash(q)-.5)*.05;
 vec3 col=vC*(.62+.48*dif+dith)+rim*vec3(.65,.8,1.)*.18;
-col=floor(col*7.)/7.;col=mix(col,tint,.12);
+col=floor(col*11.)/11.;col=mix(col,tint,.12);
 gl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
