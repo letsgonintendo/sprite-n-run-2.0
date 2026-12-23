@@ -7945,11 +7945,11 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   // V13.2: Spieler-Icon fuer Minimap/Map-Preview - Mini-Held im
   // farbigen Ring, Blickrichtung als kleine Spitze, eigener Spieler
   // groesser + weisser Aussenring.
-  // V25: Minimap/HUD-Icon = Render (Foto) der jeweiligen Figur.
+  // V26: Minimap/HUD-Icon = Render (Foto) der jeweiligen Figur.
   const _renderImgs = {};
   function figureRender(id) {
     if (typeof Image === 'undefined') return null;
-    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v25/${id}.png`; _renderImgs[id] = im; }
+    if (!_renderImgs[id]) { const im = new Image(); im.src = `assets/portraits-v26/${id}.png`; _renderImgs[id] = im; }
     const im = _renderImgs[id];
     return im.complete && im.naturalWidth > 0 ? im : null;
   }

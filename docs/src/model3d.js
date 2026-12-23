@@ -1,8 +1,11 @@
+// V26: Gesichter aller 16 mit sehr viel Detail neu designt
+// (Augen/Iris/Pupille/Lid/Wimpern/Brauen, Nase, Mund/Lippen, Wangen,
+// Kinn, Ohren, Bart/Haaransatz, individuelle Zuege je Figur).
 // V25: Viel mehr Detail, lebendig statt blass (Mitte-rechts-Vorgabe
 // ignoriert): satte Farben, starke Kontraste, Rim-Light, feinere
 // symmetrische Bloecke/Halbbloecke, Gesicht/Haare/Kleidung/Accessoires/
 // Waffen detailreich. Alle Sprites im Spiel sind Render der jeweiligen
-// Figur (assets/portraits-v25/). Ohne Hintergrund/Plattform/Schatten.
+// Figur (assets/portraits-v26/). Ohne Hintergrund/Plattform/Schatten.
 // V23: Block-Modellierung wie gestapelte symmetrische Bloecke.
 // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
@@ -48,6 +51,26 @@ export const MODEL3D_DEFS = {
   cyberpunk:   { skin:'#e09a6b', hair:'#ff2e88', top:'#101828', bottom:'#2b0a4a', accent:'#00e5ff', accent2:'#ffcf00', shoe:'#ff2e88', build:[.94,1,.92], hairStyle:'mohawk', prop:'hack' }
 };
 
+// V26 Gesichts-Definitionen: individuelle Zuege je Figur
+export const FACE_DEFS = {
+  leon:{iris:'#00b8ff',brow:'soft',mouth:'smile',nose:1,cheek:'#ff9d7a',freckles:0,beardStyle:'full',jaw:.95,mark:'halo-glow'},
+  mori:{iris:'#3a2a1a',brow:'stern',mouth:'serious',nose:1.05,cheek:'#e08a5a',freckles:0,beardStyle:'full',jaw:1.05,mark:'tired'},
+  eduard:{iris:'#2e7d32',brow:'bold',mouth:'grin',nose:1.1,cheek:'#ff8a5a',freckles:6,beardStyle:'stubble',jaw:1.15,mark:'scar'},
+  astronaut:{iris:'#4a2a16',brow:'soft',mouth:'smile',nose:.95,cheek:'#ff9d7a',freckles:4,beardStyle:'none',jaw:.95,mark:'visor'},
+  ninja:{iris:'#101018',brow:'stern',mouth:'serious',nose:.9,cheek:'#e08a5a',freckles:0,beardStyle:'none',jaw:.9,mark:'mask'},
+  cowboy:{iris:'#5a3410',brow:'bold',mouth:'smirk',nose:1.08,cheek:'#d97a4a',freckles:5,beardStyle:'full',jaw:1.05,mark:'sun'},
+  waldlaeuferin:{iris:'#1e7d32',brow:'arched',mouth:'smile',nose:.9,cheek:'#ff8fa3',freckles:8,beardStyle:'none',jaw:.88,mark:'leaf'},
+  piratin:{iris:'#0f766e',brow:'arched',mouth:'grin',nose:.95,cheek:'#ff7a8a',freckles:3,beardStyle:'none',jaw:.92,mark:'mole'},
+  ritter:{iris:'#34548f',brow:'bold',mouth:'serious',nose:1.1,cheek:'#e08a5a',freckles:0,beardStyle:'full',jaw:1.12,mark:'scar'},
+  roboter:{iris:'#00ffc8',brow:'none',mouth:'grille',nose:0,cheek:'#00e5c8',freckles:0,beardStyle:'none',jaw:1,mark:'led'},
+  magierin:{iris:'#b03dff',brow:'arched',mouth:'smile',nose:.88,cheek:'#ff8fd8',freckles:4,beardStyle:'none',jaw:.86,mark:'star'},
+  samurai:{iris:'#101018',brow:'stern',mouth:'serious',nose:1,cheek:'#e08a5a',freckles:0,beardStyle:'goatee',jaw:1,mark:'scar'},
+  wikingerin:{iris:'#00a8c8',brow:'bold',mouth:'grin',nose:1.02,cheek:'#ff8a6a',freckles:9,beardStyle:'none',jaw:1.02,mark:'paint'},
+  detektiv:{iris:'#3a2412',brow:'bold',mouth:'smirk',nose:1.12,cheek:'#e08a5a',freckles:2,beardStyle:'mustache',jaw:1,mark:'glasses'},
+  rennfahrerin:{iris:'#5a3410',brow:'arched',mouth:'grin',nose:.92,cheek:'#ff8fa3',freckles:5,beardStyle:'none',jaw:.9,mark:'visor'},
+  cyberpunk:{iris:'#ff2e88',brow:'thin',mouth:'smirk',nose:.94,cheek:'#ff4fd8',freckles:0,beardStyle:'none',jaw:.9,mark:'circuit'}
+};
+
 // --- Mathe (4x4, row-major intern) ---
 const I = () => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 function mul(a,b){ const o=new Array(16); for(let r=0;r<4;r++)for(let c=0;c<4;c++){let s=0;for(let k=0;k<4;k++)s+=a[r*4+k]*b[k*4+c];o[r*4+c]=s;} return o; }
@@ -65,8 +88,8 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='lebendig-detail-v25';
-export const MODEL3D_RENDER_DIR='assets/portraits-v25';
+export const MODEL3D_STYLE='gesichter-detail-v26';
+export const MODEL3D_RENDER_DIR='assets/portraits-v26';
 export const VOXEL_GRID=0.04; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
 const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*15)/15); // V25 satte Palette, kaum Abstufungsverlust // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
@@ -299,19 +322,109 @@ export function buildCharacter(id, state={}, t=0){
   // Kopf
   const head=chain(torso,T(0,.62,0),RX(P.headPitch),RY(P.headYaw));
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
-  g.box(chain(head,T(0,.22,0)),.34,.4,.33,skin,.94); // feiner Voxel-Kopf, weniger Chibi
-  g.sphere(chain(head,T(-.2,.24,0)),.045,skin,7,5);g.sphere(chain(head,T(.2,.24,0)),.045,skin,7,5); // Ohren
-  g.box(chain(head,T(-.075,.315,.2)),.07,.018,.015,shade(hair,.75));g.box(chain(head,T(.075,.315,.2)),.07,.018,.015,shade(hair,.75)); // Brauen
-  g.box(chain(head,T(0,.115,.205)),.07,.016,.015,shade(skin,.62)); // Mund
-  g.box(chain(head,T(-.062,.27,.212)),.012,.018,.008,[1,1,1]);g.box(chain(head,T(.088,.27,.212)),.012,.018,.008,[1,1,1]); // Augenlicht
-  g.box(chain(head,T(-.075,.26,.19)),.055,.075,.025,C('#ffffff'));g.box(chain(head,T(-.075,.26,.205)),.032,.055,.015,acc);g.box(chain(head,T(-.075,.26,.215)),.016,.03,.01,C('#101018'));
-  g.box(chain(head,T(.075,.26,.19)),.055,.075,.025,C('#ffffff'));g.box(chain(head,T(.075,.26,.205)),.032,.055,.015,acc);g.box(chain(head,T(.075,.26,.215)),.016,.03,.01,C('#101018'));
-  g.box(chain(head,T(0,.17,.21)),.045,.07,.04,skin); // Nase
-  g.box(chain(head,T(-.13,.17,.185)),.07,.045,.02,C('#ff8fa3'));g.box(chain(head,T(.13,.17,.185)),.07,.045,.02,C('#ff8fa3')); // Wangen
-  g.box(chain(head,T(0,.1,.21)),.075,.025,.015,C('#c23b4e')); // Lippen
-  g.box(chain(head,T(-.17,.24,.06)),.03,.06,.06,shade(skin,.8));g.box(chain(head,T(.17,.24,.06)),.03,.06,.06,shade(skin,.8)); // Ohrmuschel
-  g.box(chain(head,T(0,.045,.14)),.1,.04,.05,shade(skin,.88)); // Kinn
-  if(d.beard)g.box(chain(head,T(0,.055,.1),RX(.25)),.27,.2,.16,C(d.beard),.8);
+  const fd=FACE_DEFS[id]||FACE_DEFS.astronaut, iris=C(fd.iris), cheekC=C(fd.cheek);
+  const skinD=shade(skin,.82),skinDD=shade(skin,.62),skinL=shade(skin,1.14);
+  // V26 Gesicht neu: Schaedel, Stirn, Schlaefen, Wangenknochen, Kiefer, Kinn
+  g.box(chain(head,T(0,.24,-.01)),.34,.42,.33,skin,.94);
+  g.box(chain(head,T(0,.4,.1)),.3,.1,.14,skinL,.92); // Stirn
+  g.box(chain(head,T(-.155,.32,.08)),.05,.18,.16,skinD);g.box(chain(head,T(.155,.32,.08)),.05,.18,.16,skinD); // Schlaefen
+  g.box(chain(head,T(-.125,.19,.13)),.1,.09,.09,skinL);g.box(chain(head,T(.125,.19,.13)),.1,.09,.09,skinL); // Wangenknochen
+  g.box(chain(head,T(0,.06,.06)),.26*fd.jaw,.16,.24,skin,.82); // Kiefer
+  g.box(chain(head,T(-.11*fd.jaw,.08,.1)),.07,.12,.12,skinD);g.box(chain(head,T(.11*fd.jaw,.08,.1)),.07,.12,.12,skinD); // Kieferwinkel
+  g.box(chain(head,T(0,.015,.13)),.11,.06,.09,skinL,.85); // Kinn
+  g.box(chain(head,T(0,.0,.175)),.018,.035,.02,skinDD); // Kinnspalte
+  g.box(chain(head,T(0,.345,.165)),.2,.018,.02,skinD); // Stirnfalte
+  // Ohren: Aussen, Innen, Ohrlaeppchen
+  for(const sd of [1,-1]){
+    g.box(chain(head,T(sd*.185,.24,0)),.045,.13,.1,skin);
+    g.box(chain(head,T(sd*.21,.25,.01)),.02,.08,.055,skinD);
+    g.box(chain(head,T(sd*.205,.26,.015)),.015,.04,.03,skinDD);
+    g.box(chain(head,T(sd*.19,.165,.01)),.04,.05,.06,skinL); // Laeppchen
+    g.box(chain(head,T(sd*.17,.33,.06)),.035,.1,.05,hair); // Koteletten/Haaransatz
+  }
+  // Augen: Hoehle, Weiss, Iris-Ring, Pupille, Licht, Lid, Wimpern, Wasserlinie
+  for(const sd of [1,-1]){
+    const ex=sd*.078;
+    g.box(chain(head,T(ex,.27,.16)),.095,.1,.045,skinD); // Augenhoehle
+    g.box(chain(head,T(ex,.265,.185)),.078,.082,.03,C('#ffffff')); // Augapfel
+    g.box(chain(head,T(ex,.265,.2)),.052,.062,.018,iris); // Iris
+    g.box(chain(head,T(ex,.265,.21)),.036,.046,.014,shade(iris,.55)); // Iris-Ring innen
+    g.box(chain(head,T(ex,.265,.218)),.02,.03,.012,C('#0a0a12')); // Pupille
+    g.box(chain(head,T(ex-.012,.282,.228)),.014,.016,.008,C('#ffffff')); // Hauptlicht
+    g.box(chain(head,T(ex+.014,.25,.228)),.009,.01,.008,C('#cfefff')); // Nebenlicht
+    g.box(chain(head,T(ex,.312,.195)),.088,.026,.035,skinL); // Oberlid
+    g.box(chain(head,T(ex,.322,.2)),.09,.014,.03,skinDD); // Lidfalte
+    g.box(chain(head,T(ex,.222,.195)),.08,.018,.03,skinD); // Unterlid
+    g.box(chain(head,T(ex,.232,.21)),.07,.009,.012,C('#ffb3c2')); // Wasserlinie
+    for(let l=0;l<4;l++)g.box(chain(head,T(ex+(l-1.5)*.02,.325,.215),RZ(sd*(.5-l*.25))),.012,.032,.012,C('#141018')); // Wimpern
+    g.box(chain(head,T(ex-sd*.045,.265,.2)),.014,.03,.02,skinDD); // innerer Augenwinkel
+    // Brauen: mehrteilig, Form je Figur
+    const browC=shade(hair,.72), lift=fd.brow==='arched'?.018:fd.brow==='stern'?-.012:0;
+    const thick=fd.brow==='bold'?.03:fd.brow==='thin'?.014:.022;
+    if(fd.brow!=='none')for(let b=0;b<4;b++){
+      const bx=ex+(b-1.5)*.024, by=.355+lift*(1-Math.abs(b-1.5)/1.5)+(fd.brow==='stern'?sd*(b-1.5)*-.012:0);
+      g.box(chain(head,T(bx,by,.185),RZ(sd*(fd.brow==='arched'?.28:.12)*(b<2?1:-1))),.028,thick,.03,browC);
+    }
+  }
+  g.box(chain(head,T(0,.3,.17)),.035,.09,.04,skinD); // Nasenwurzel zwischen Augen
+  // Nase: Ruecken, Spitze, Fluegel, Nasenloecher
+  if(fd.nose>0){
+    g.box(chain(head,T(0,.235,.19)),.04*fd.nose,.11,.05,skinL);
+    g.box(chain(head,T(0,.185,.215)),.055*fd.nose,.055,.055,skin);
+    g.sphere(chain(head,T(0,.17,.225)),.032*fd.nose,skinL,7,5);
+    g.box(chain(head,T(-.038*fd.nose,.165,.2)),.032,.04,.04,skinD);
+    g.box(chain(head,T(.038*fd.nose,.165,.2)),.032,.04,.04,skinD); // Nasenfluegel
+    g.box(chain(head,T(-.02,.148,.225)),.018,.014,.015,skinDD);
+    g.box(chain(head,T(.02,.148,.225)),.018,.014,.015,skinDD); // Nasenloecher
+    g.box(chain(head,T(0,.135,.19)),.02,.035,.025,skinD); // Philtrum
+  }
+  // Wangen, Sommersprossen, Muttermal, Narbe, Make-up/Markierung
+  g.box(chain(head,T(-.13,.175,.165)),.075,.05,.025,cheekC);g.box(chain(head,T(.13,.175,.165)),.075,.05,.025,cheekC);
+  g.box(chain(head,T(-.13,.155,.17)),.06,.025,.02,shade(cheekC,.82));g.box(chain(head,T(.13,.155,.17)),.06,.025,.02,shade(cheekC,.82));
+  for(let f=0;f<fd.freckles;f++){const fx=((f*37)%11-5)*.018, fy=.19+((f*23)%5)*.012;
+    g.box(chain(head,T(fx,fy,.2)),.011,.011,.01,shade(skin,.55));}
+  if(fd.mark==='mole')g.box(chain(head,T(.105,.135,.19)),.016,.016,.012,C('#2e180a'));
+  if(fd.mark==='scar'){for(let sc2=0;sc2<4;sc2++)g.box(chain(head,T(-.125+sc2*.014,.3-sc2*.028,.195),RZ(.6)),.013,.03,.012,C('#f7c8b8'));}
+  if(fd.mark==='paint'){g.box(chain(head,T(-.14,.22,.17)),.03,.09,.02,acc2);g.box(chain(head,T(.14,.22,.17)),.03,.09,.02,acc2);}
+  if(fd.mark==='circuit'){g.box(chain(head,T(-.14,.3,.17)),.018,.12,.015,acc);g.box(chain(head,T(-.11,.24,.185)),.07,.015,.015,acc);g.sphere(chain(head,T(-.07,.24,.19)),.014,acc,6,5);}
+  if(fd.mark==='star')g.sphere(chain(head,T(.13,.32,.18)),.02,C('#ffd400'),6,5);
+  if(fd.mark==='tired'){g.box(chain(head,T(-.078,.215,.19)),.07,.016,.02,shade(skin,.68));g.box(chain(head,T(.078,.215,.19)),.07,.016,.02,shade(skin,.68));}
+  // Mund/Lippen: Ober-/Unterlippe, Winkel, Zaehne bei Grinsen
+  const lip=C('#c23b4e'),lipL=C('#e85a6e'),mouthY=.105;
+  if(fd.mouth==='grin'){
+    g.box(chain(head,T(0,mouthY,.185)),.105,.045,.03,C('#5a1620'));
+    for(let t2=0;t2<4;t2++)g.box(chain(head,T(-.036+t2*.024,mouthY+.008,.202)),.02,.026,.012,C('#ffffff'));
+    g.box(chain(head,T(0,mouthY+.032,.19)),.11,.018,.025,lip);
+    g.box(chain(head,T(0,mouthY-.032,.19)),.09,.02,.025,lipL);
+  }else if(fd.mouth==='open'||fd.mouth==='grille'){
+    g.box(chain(head,T(0,mouthY,.185)),.07,.05,.03,C('#40121c'));
+    for(let t2=0;t2<3;t2++)g.box(chain(head,T(-.025+t2*.025,mouthY,.2)),.012,.04,.012,acc);
+  }else{
+    const curve=fd.mouth==='smile'?.014:fd.mouth==='smirk'?.008:0;
+    for(let mI=0;mI<5;mI++){const mx=(mI-2)*.022, my=mouthY+curve*(1-Math.abs(mI-2)/2)+(fd.mouth==='smirk'&&mI>2?.01:0);
+      g.box(chain(head,T(mx,my,.19)),.024,.016,.022,lip);}
+    g.box(chain(head,T(0,mouthY-.02,.188)),.075,.02,.025,lipL); // Unterlippe
+    g.box(chain(head,T(-.058,mouthY+curve*.4,.185)),.016,.02,.02,skinDD);
+    g.box(chain(head,T(.058,mouthY+curve*.4+(fd.mouth==='smirk'?.012:0),.185)),.016,.02,.02,skinDD); // Mundwinkel
+  }
+  g.box(chain(head,T(0,mouthY+.045,.18)),.05,.014,.02,skinD); // Lippenbogen-Schatten
+  // Bart: Straehnen um Kiefer/Kinn, Mund bleibt frei; Schnurrbart/Goatee/Stoppeln
+  if(d.beard&&fd.beardStyle!=='none'){
+    const bc=C(d.beard);
+    for(let bI=0;bI<9;bI++){const bx=(bI-4)*.032, by=.045-Math.abs(bI-4)*.006;
+      g.box(chain(head,T(bx,by,.145-Math.abs(bI-4)*.008)),.03,.11,.045,bI%2?shade(bc,1.2):shade(bc,.78));}
+    for(const sd of [1,-1]){g.box(chain(head,T(sd*.145,.12,.09)),.05,.2,.14,bc);
+      g.box(chain(head,T(sd*.13,.16,.14)),.045,.14,.06,shade(bc,1.15));}
+    if(fd.beardStyle==='full'||fd.beardStyle==='mustache'||fd.beardStyle==='goatee'){
+      g.box(chain(head,T(-.032,.132,.2),RZ(.18)),.06,.026,.03,bc);
+      g.box(chain(head,T(.032,.132,.2),RZ(-.18)),.06,.026,.03,shade(bc,1.12)); // Schnurrbart
+    }
+    if(fd.beardStyle==='goatee')g.box(chain(head,T(0,.04,.17)),.055,.1,.04,bc);
+  }
+  if(fd.beardStyle==='stubble')for(let sI=0;sI<14;sI++){const sx=((sI*29)%13-6)*.02, sy=.04+((sI*17)%6)*.014;
+    g.box(chain(head,T(sx,sy,.185-Math.abs(sx)*.25)),.012,.012,.01,shade(hair,.6));}
+  // Haaransatz vorne (unter Frisur sichtbar)
+  for(let hI=0;hI<7;hI++)g.box(chain(head,T(-.135+hI*.045,.405-Math.abs(hI-3)*.006,.14)),.04,.035,.06,hI%2?shade(hair,1.18):hair);
   // Haare / Kopfbedeckung: gestufte Voxel-Haarkappe (Referenz)
   const hs=d.hairStyle;
   if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap'].includes(hs)){
@@ -335,12 +448,12 @@ export function buildCharacter(id, state={}, t=0){
   else if(hs==='topknot'){g.sphere(chain(head,T(0,.37,-.05),S(1,.68,1.02)),.21,hair,10,7);g.sphere(chain(head,T(0,.52,-.06)),.075,hair,7,5);}
   else if(hs==='mask'){g.box(chain(head,T(0,.24,-.02)),.4,.46,.4,top,.92);g.box(chain(head,T(0,.13,.19)),.3,.2,.04,shade(top,1.25));
     g.box(chain(head,T(0,.31,.19)),.34,.07,.05,acc); // Stirnband
-    g.box(chain(head,T(-.075,.25,.205)),.06,.035,.02,C('#ffffff'));g.box(chain(head,T(.075,.25,.205)),.06,.035,.02,C('#ffffff'));}
+    g.box(chain(head,T(-.078,.265,.205)),.07,.055,.02,C('#ffffff'));g.box(chain(head,T(.078,.265,.205)),.07,.055,.02,C('#ffffff'));g.box(chain(head,T(-.078,.265,.218)),.03,.04,.012,C('#101018'));g.box(chain(head,T(.078,.265,.218)),.03,.04,.012,C('#101018'));g.box(chain(head,T(-.09,.28,.228)),.012,.014,.008,C('#ffffff'));g.box(chain(head,T(.066,.28,.228)),.012,.014,.008,C('#ffffff'));for(let l=0;l<3;l++){g.box(chain(head,T(-.1+l*.022,.3,.22),RZ(.4)),.01,.028,.01,C('#101018'));g.box(chain(head,T(.056+l*.022,.3,.22),RZ(-.4)),.01,.028,.01,C('#101018'))}}
   else if(hs==='helmet'||hs==='helmet2'){g.box(chain(head,T(0,.3,-.02)),.42,.42,.42,hs==='helmet'?C('#eef2f6'):top,.88);g.box(chain(head,T(0,.52,-.02)),.34,.08,.34,acc);g.box(chain(head,T(-.22,.28,0)),.05,.2,.24,acc2);g.box(chain(head,T(.22,.28,0)),.05,.2,.24,acc2);
-    g.box(chain(head,T(0,.25,.19)),.3,.17,.06,C('#18324a'));}
+    g.box(chain(head,T(0,.26,.185)),.3,.19,.05,C('#18324a'));g.box(chain(head,T(-.078,.275,.215)),.065,.06,.02,C('#ffffff'));g.box(chain(head,T(.078,.275,.215)),.065,.06,.02,C('#ffffff'));g.box(chain(head,T(-.078,.275,.228)),.032,.042,.012,iris);g.box(chain(head,T(.078,.275,.228)),.032,.042,.012,iris);g.box(chain(head,T(-.078,.275,.238)),.016,.026,.01,C('#0a0a12'));g.box(chain(head,T(.078,.275,.238)),.016,.026,.01,C('#0a0a12'));g.box(chain(head,T(-.09,.29,.248)),.012,.014,.008,C('#ffffff'));g.box(chain(head,T(.066,.29,.248)),.012,.014,.008,C('#ffffff'));g.box(chain(head,T(0,.2,.22)),.04,.05,.03,skinL);g.box(chain(head,T(0,.145,.215)),.07,.02,.02,C('#e85a6e'));g.box(chain(head,T(-.11,.32,.21)),.16,.025,.02,C('#bfefff'));}
   else if(hs==='helm'){g.cyl(chain(head,T(0,.34,0)),.235,.2,.26,top,10);g.box(chain(head,T(0,.55,-.02)),.07,.16,.34,acc);}
   else if(hs==='antenna'){g.box(chain(head,T(0,.25,0)),.36,.38,.34,top);g.box(chain(head,T(0,.27,.18)),.27,.1,.03,C('#10222b'));
-    g.box(chain(head,T(-.07,.27,.2)),.05,.05,.02,acc);g.box(chain(head,T(.07,.27,.2)),.05,.05,.02,acc);
+    g.box(chain(head,T(-.07,.27,.2)),.06,.06,.02,acc);g.box(chain(head,T(.07,.27,.2)),.06,.06,.02,acc);g.box(chain(head,T(-.07,.27,.215)),.028,.028,.012,C('#ffffff'));g.box(chain(head,T(.07,.27,.215)),.028,.028,.012,C('#ffffff'));g.box(chain(head,T(-.07,.34,.2)),.08,.018,.015,acc2);g.box(chain(head,T(.07,.34,.2)),.08,.018,.015,acc2);for(let gi=0;gi<5;gi++)g.box(chain(head,T(-.06+gi*.03,.13,.2)),.016,.055,.015,acc);g.box(chain(head,T(0,.165,.195)),.16,.015,.015,shade(top,1.4));
     g.cyl(chain(head,T(0,.55,0)),.018,.018,.24,top,6);g.sphere(chain(head,T(0,.69,0)),.05,acc,7,5);}
   else if(hs==='hat'){g.cyl(chain(head,T(0,.42,0)),.34,.34,.035,C('#6b4426'),12);g.cyl(chain(head,T(0,.52,0)),.19,.16,.2,C('#7a4f2c'),10);}
   else if(hs==='wizard'){g.cyl(chain(head,T(0,.42,0)),.36,.36,.035,top,12);g.cone(chain(head,T(.03,.72,-.02),RZ(-.16)),.22,.62,top,10);}
