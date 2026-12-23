@@ -675,6 +675,42 @@ export const LAYOUT_PRESETS = {
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
+// V13.1: Touch-Layout aus localStorage ist Fremdinput. Korrupte Werte
+// (buttons.A=null, scale:1000, opacity:-5, NaN, Strings) crashen sonst
+// applyLayout() beim Boot oder machen die Buttons unsichtbar/riesig.
+// Alles wird auf die Editor-Sliderbereiche geklemmt, Fehlendes/Kaputtes
+// fällt auf das Standard-Preset zurück. Reine Funktion (testbar).
+export function sanitizeLayout(raw) {
+  const base = LAYOUT_PRESETS.standard;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const clamp = (v, min, max, fallback) =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.min(max, Math.max(min, v)) : fallback;
+  const pos = (saved, fallback) => {
+    const s = saved && typeof saved === 'object' && !Array.isArray(saved)
+      ? saved : {};
+    return {
+      x: clamp(s.x, 3, 97, fallback.x),
+      y: clamp(s.y, 5, 95, fallback.y),
+      size: clamp(s.size, 0.55, 1.8, fallback.size)
+    };
+  };
+  const buttons = {};
+  const savedButtons = src.buttons && typeof src.buttons === 'object' &&
+    !Array.isArray(src.buttons) ? src.buttons : {};
+  for (const id of TOUCH_BUTTONS) {
+    buttons[id] = pos(savedButtons[id], base.buttons[id]);
+  }
+  const layout = {
+    pad: pos(src.pad, base.pad),
+    buttons,
+    opacity: clamp(src.opacity, 0.25, 1, base.opacity),
+    scale: clamp(src.scale, 0.7, 1.4, base.scale)
+  };
+  if (typeof src.name === 'string' && src.name) layout.name = src.name.slice(0, 40);
+  return layout;
+}
+
 // settings.touchMap/padMap/keyMap/allowMulti are live aliases of
 // players[0] (legacy API for main.js and older tests); the persisted
 // source of truth is settings.players. Enumerable so JSON.stringify
@@ -707,6 +743,7 @@ export function loadSettings() {
     version: 4,
     layout: clone(LAYOUT_PRESETS.standard),
     players: [0, 1, 2, 3].map(i => defaultPlayerMapping(i)),
+    mapPreviewMigrated: true, // frische Installation: Defaults haben Map-Preview schon
     touchVisibility: 'auto' // 'auto' | 'on' | 'off' (controller auto-hide)
   });
   try {
@@ -828,7 +865,8 @@ export function loadSettings() {
     enforceExclusiveDevices(players);
     const loaded = aliasPlayerOne({
       version: 4,
-      layout: { ...fallback.layout, ...parsed.layout, pad: { ...fallback.layout.pad, ...(parsed.layout?.pad || {}) }, buttons: { ...fallback.layout.buttons, ...(parsed.layout?.buttons || {}) } },
+      // V13.1: korruptes Layout darf den Boot nicht crashen.
+      layout: sanitizeLayout(parsed.layout),
       players,
       touchVisibility: ['auto', 'on', 'off'].includes(parsed.touchVisibility)
         ? parsed.touchVisibility : 'auto'
@@ -852,14 +890,27 @@ export function loadSettings() {
       }
     }
     // V12 migration: left-stick/pad down no longer ducks or pounds.
-    for (const player of loaded.players) {
+    // V13.1 Gate: Die Map-Preview-Belegung (Pad-Minus/Touch-MAP) wird
+    // nur EINMAL migriert (Marker mapPreviewMigrated wird mitgespeichert)
+    // und nie gegen eine explizite Löschung (null im Save): Wer die
+    // Belegung gelöscht hat, bekam sie vorher bei jedem Laden zurück.
+    const rawPlayers = Array.isArray(parsed.players) ? parsed.players
+      : [{ padMap: parsed.padMap, touchMap: parsed.touchMap }];
+    loaded.players.forEach((player, i) => {
       for (const [map,key] of [[player.padMap,'stickDown'],[player.touchMap,'PAD_DOWN']]) {
         const orig=actionsOf(map[key]); const acts=(orig.length===1&&['pound','sneak'].includes(orig[0]))?[]:orig;
         if(key in map) map[key]=acts.length===0?null:acts.length===1?acts[0]:acts;
       }
-      if(!actionsOf(player.padMap[8]).length) player.padMap[8]='mapPreview';
-      if(!actionsOf(player.touchMap.MAP).length) player.touchMap.MAP='mapPreview';
-    }
+      if (parsed.mapPreviewMigrated === true) return;
+      const raw = rawPlayers[i] || {};
+      if (!actionsOf(player.padMap[8]).length && raw.padMap?.[8] !== null) {
+        player.padMap[8] = 'mapPreview';
+      }
+      if (!actionsOf(player.touchMap.MAP).length && raw.touchMap?.MAP !== null) {
+        player.touchMap.MAP = 'mapPreview';
+      }
+    });
+    loaded.mapPreviewMigrated = true;
     return loaded;
   } catch { return fallback; }
 }
@@ -960,7 +1011,9 @@ export function createControls({
     return (KEY_ACTIONS.find(a => a.id === id) || {}).name || (id ? id : '—');
   }
   function applyLayout() {
-    const { layout } = settings;
+    // V13.1: auch zur Laufzeit nie auf korruptem Layout crashen
+    // (loadSettings sanitisiert schon; das hier ist das Netz darunter).
+    const layout = settings.layout = sanitizeLayout(settings.layout);
     const rect = stage.getBoundingClientRect();
     const base = Math.min(rect.width, rect.height * 1.6) * 0.115 * layout.scale;
     padBase.style.width = padBase.style.height = `${base * 1.9 * layout.pad.size}px`;
@@ -2571,12 +2624,12 @@ export function createControls({
         <p class="editor-hint">Ziehe Pad und Buttons an ihre Position – wie auf einer Leinwand.
         Tippe ein Element an, um seine Größe zu ändern.</p>
         <div class="editor-canvas" id="editorCanvas"></div>
-        <div class="editor-row">
+        <div class="editor-row ed-touch-only">
           <label>Größe <input type="range" id="edSize" min="0.55" max="1.8" step="0.05"></label>
           <label>Deckkraft <input type="range" id="edOpacity" min="0.25" max="1" step="0.05"></label>
           <label>Alle Buttons <input type="range" id="edScale" min="0.7" max="1.4" step="0.05"></label>
         </div>
-        <div class="editor-row" id="edPresets"></div>
+        <div class="editor-row ed-touch-only" id="edPresets"></div>
         <h3>Belegung (Mapping)</h3>
         <p class="editor-hint">Aktion antippen, dann Touch-Button, Controller-Button/Stick
         oder Taste drücken. <strong>Standard-Belegung</strong> (frisch/zurückgesetzt,
@@ -2644,7 +2697,7 @@ export function createControls({
         Kleine Auslenkungen darunter werden ignoriert. Kalibrieren setzt
         die aktuelle Stick-Position als neue Mitte – Stick dafür loslassen
         bzw. in Ruheposition halten, dann antippen.</p>
-        <div class="editor-row stick-row">
+        <div class="editor-row stick-row ed-stick-controls">
           <label>Deadzone linker Stick
             <input type="range" id="edDeadzoneLeft" min="0" max="0.4" step="0.01">
             <span id="edDeadzoneLeftVal"></span></label>
@@ -2652,7 +2705,7 @@ export function createControls({
             <input type="range" id="edDeadzoneRight" min="0" max="0.4" step="0.01">
             <span id="edDeadzoneRightVal"></span></label>
         </div>
-        <div class="editor-row stick-row">
+        <div class="editor-row stick-row ed-stick-controls">
           <button type="button" class="menu-bar" id="edCalibrateLeft">Mitte links kalibrieren</button>
           <button type="button" class="menu-bar" id="edCalibrateRight">Mitte rechts kalibrieren</button>
           <button type="button" class="menu-bar" id="edResetCalibration">Kalibrierung zurücksetzen</button>
@@ -2664,7 +2717,7 @@ export function createControls({
         <div class="editor-row">
           <span id="edStickValues" class="stick-values"></span>
         </div>
-        <div class="editor-row">
+        <div class="editor-row" id="edResetRow">
           <button type="button" class="menu-bar" id="edResetLayout">Layout zurücksetzen</button>
           <button type="button" class="menu-bar" id="edResetMapping">Belegung zurücksetzen</button>
         </div>
@@ -2831,12 +2884,16 @@ export function createControls({
         b.style.color=k===kind?'#1a0d00':'';
       }
       // Only show what this player's chosen input uses.
+      // V13.1: Deadzone/Kalibrierung + Reset-Zeile bleiben in JEDEM
+      // Modus sichtbar (vorher versteckte die pauschale .editor-row-
+      // Regel sie in Pad/Key-Modus, wo man sie gerade braucht).
       const show=(sel,on)=>panel.querySelectorAll(sel).forEach(el=>{el.style.display=on?'':'none';});
-      show('#editorCanvas,.editor-row:not(#edInputKind)',kind==='touch');
+      show('#editorCanvas,.ed-touch-only',kind==='touch');
       show('.mapping-col-touch',kind==='touch');
       show('.mapping-col-pad',kind==='pad');
       show('.mapping-col-key',kind==='key');
       show('#edControllerType,#edInputViz,#edStickValues',kind==='pad');
+      show('.ed-stick-controls,#edResetRow',true);
       panel.querySelectorAll('.mapping-cell').forEach(el=>{
         el.style.display=el.dataset.kind===kind?'':'none';
       });

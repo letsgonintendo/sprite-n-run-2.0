@@ -346,6 +346,9 @@ function makePlayer(match, index) {
     coyote: 0, jumpBuffer: 0, chainTimer: 0, chainStage: 0, currentJumpStage: 0,
     sneakTime: 0, prevSneak: false, prevJump: false,
     flipTimer: 0, flipDuration: 0.01, flipDirection: 1, longJumping: false,
+    // V13.1 hold-instead-of-mash timers: buffered long-jump intent,
+    // backflip air-control lock, auto-punch hold clock, swim stroke.
+    longJumpIntent: 0, backflipTimer: 0, backflipAir: false, pushHoldTimer: 0, swimStrokeTimer: 0,
     wallDir: 0, wallTimer: 0, groundPounding: false, poundHover: 0,
     actionCooldown: 0, cameraX: spawnX - 500, cameraY: 0,
     runCycle: 0, animTime: rand(match) * 10, landTimer: 0, jumpTimer: 0,
@@ -1046,9 +1049,13 @@ function botControlLegacy(match, p, dt) {
   p.botJumpCooldown -= dt;
   const input = p.botInput;
   input.jumpPressed = false; input.actionPressed = false; input.itemPressed = false;
-  input.pushPressed = false; input.poundPressed = false; input.up = false; input.down = false;
+  input.pushPressed = false; input.poundPressed = false;
+  // V13.1 fix: up/down used to be reset here every step, so a climbing
+  // Lv1 bot only held "up" on think frames (~14px/s instead of 205).
+  // They are held inputs like left/right: recomputed per think below.
   if (p.botThink > 0) return input;
   p.botThink = 0.09 + rand(match) * 0.05;
+  input.up = false; input.down = false;
   const c = center(p);
   const opponent = nearestOpponent(match, p); // V11: nearest living rival
   if (p.climbing) {
@@ -2565,8 +2572,8 @@ function botControlBrain(match, p, dt) {
   // V12.6: once charging, keep holding until the form target is reached
   // (releasing early threw stage-0 dumbbells and never transformed).
   if(p.character==='eduard' && (p.eduardCharge||0)>0 && odist>170){
-    const target=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?1.0:1.7);
-    if(p.eduardCharge<target){setMove(0,false);input.action=true;input.actionPressed=false;return input;}
+    const target=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?0.75:1.45); // V13.1 thresholds 0.7/1.4
+    if(p.eduardCharge<target){setMove(0,false);input.action=true;input.actionPressed=false;input.jump=false;input.jumpPressed=false;input.pound=false;input.push=false;return input;}
     input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;
     input.lookUp=ody<-70;input.lookDown=ody>70;return input;
   }
@@ -2581,8 +2588,8 @@ function botControlBrain(match, p, dt) {
       input.pound=true;input.poundPressed=true;return input;
     }
     if(p.grounded&&odist>240&&odist<760&&Math.abs(ody)<260&&(p.signatureCooldown||0)<=0){
-      const chargeTarget=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?1.0:1.7);
-      if((p.eduardCharge||0)<chargeTarget&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;return input;}
+      const chargeTarget=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?0.75:1.45);
+      if((p.eduardCharge||0)<chargeTarget&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;input.jump=false;input.jumpPressed=false;input.pound=false;input.push=false;return input;}
       if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
     }
   }
@@ -2666,12 +2673,22 @@ function tryJump(match, p, input) {
   characterParticles(match, p, center(p).x, p.y + p.h - 2, -p.facing, 3);
   const jumpScale = moveOf(p).jump; // V12.2 character profile
 
-  if (match.options.customMoves && input.sneak && speed >= PHYS.longJumpMinSpeed) {
+  // V13.1: the long-jump combo (Leon's Y+B+R mapping, input.longJump)
+  // works always, not only with customMoves - it was never read before.
+  // Buffered intent counts too, so pressing it just before landing
+  // still long-jumps. Sneak+jump stays the customMoves variant.
+  const wantLongJump = input.longJump || input.longJumpPressed || (p.longJumpIntent || 0) > 0;
+  p.longJumpIntent = 0;
+  if ((wantLongJump && speed >= 200) ||
+      (match.options.customMoves && input.sneak && speed >= PHYS.longJumpMinSpeed)) {
+    const dirSign = Math.sign(p.vx) || p.facing;
+    p.facing = dirSign;
     p.currentJumpStage = 0; p.chainStage = 0; p.chainTimer = 0;
-    p.vx = p.facing * PHYS.longJumpVelocityX * moveOf(p).speed;
+    p.vx = dirSign * PHYS.longJumpVelocityX * moveOf(p).speed;
     p.vy = -PHYS.longJumpVelocityY * jumpScale;
     p.longJumping = true;
-    startFlip(p, p.facing, 0.42);
+    p.chainBoost = Math.abs(p.vx); // landing keeps this cap (see landing)
+    startFlip(p, dirSign, 0.42);
     emit(match, 'jump', center(p).x, p.y - 18, 'LONG JUMP!', '#bdeaff');
     return true;
   }
@@ -2679,6 +2696,10 @@ function tryJump(match, p, input) {
     p.currentJumpStage = 3; p.chainStage = 0; p.chainTimer = 0;
     p.vx = -p.facing * 272;
     p.vy = -PHYS.backflipVelocity * jumpScale;
+    // V13.1: air control is strongly reduced for 0.35s, so holding
+    // forward no longer turns the backflip into a +8-tile forward
+    // jump; it stays a backward/high move (net forward <= ~2 tiles).
+    p.backflipTimer = 0.35; p.backflipAir = true; // reduced until landing
     startFlip(p, -p.facing, 0.62);
     emit(match, 'jump', center(p).x, p.y - 18, 'BACKFLIP!', '#ffd1dc');
     return true;
@@ -3145,6 +3166,25 @@ function doPunch(match,p,charge=0){
   p.vx*=0.92; // minimal movement influence
   return true;
 }
+// V13.1: same target box as doPunch (incl. Mori/Leon directional and
+// Eduard up-punch), used to decide whether holding push auto-punches.
+function punchTargetInRange(match,p){
+  if((p.character==='mori'||p.character==='leon') && p.dirAttackIntent){
+    const dir=p.dirAttackIntent;
+    const vRange=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
+    return match.players.some(o=>o!==p&&!o.eliminated&&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.8*CHAR_LENGTH &&
+      (center(o).y-center(p).y)*dir>0 &&
+      Math.abs(center(o).y-center(p).y)<=vRange);
+  }
+  if(p.character==='eduard' && p.eduardUpIntent){
+    return match.players.some(o=>o!==p&&!o.eliminated&&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.75*CHAR_LENGTH &&
+      center(p).y-center(o).y>0 && center(p).y-center(o).y<=1.25*CHAR_LENGTH);
+  }
+  const range=(p.character==='mori'?1.5:p.character==='eduard'?1.45:1.35)*CHAR_LENGTH;
+  return opponentsInFront(match,p,range).length>0;
+}
 function doGrab(match,p){
   const range=(characterDef(p).grabRange||1.8)*CHAR_LENGTH;
   const targets=opponentsInFront(match,p,range);
@@ -3174,7 +3214,8 @@ function explodeNuke(match,nuke){
     if(d<=3*CHAR_LENGTH && e.state!=='dead') killEnemy(match,e,match.players[nuke.owner]);
   }
 }
-export function eduardStageFor(charge){ return charge>=2.4?3:charge>=1.6?2:charge>=0.8?1:0; }
+// V13.1: thresholds eased 0.8/1.6/2.4 -> 0.7/1.4/2.1 (charge was slow).
+export function eduardStageFor(charge){ return charge>=2.1?3:charge>=1.4?2:charge>=0.7?1:0; }
 export function eduardFormStats(form){ return EDUARD_FORMS[Math.max(0,Math.min(3,form||0))]; }
 // V12.6: release of a charged throw activates the visible form. The
 // transform window is brief and vulnerable (hitPlayer interrupts it);
@@ -3337,6 +3378,9 @@ function stepPlayer(match, p, input, dt) {
   p.animItemTimer = Math.max(0, (p.animItemTimer || 0) - dt);
   p.poundCancelTimer = Math.max(0, (p.poundCancelTimer || 0) - dt);
   p.wallTimer = Math.max(0, p.wallTimer - dt);
+  p.longJumpIntent = Math.max(0, (p.longJumpIntent || 0) - dt);
+  p.backflipTimer = Math.max(0, (p.backflipTimer || 0) - dt);
+  p.swimStrokeTimer = Math.max(0, (p.swimStrokeTimer || 0) - dt);
   p.squash = approach(p.squash, 0, dt * 3.4); // V12.7 squash recovers faster
   p.flipTimer = Math.max(0, p.flipTimer - dt);
   p.stun = Math.max(0, p.stun - dt);
@@ -3386,6 +3430,8 @@ function stepPlayer(match, p, input, dt) {
   })();
   if (p.inWater) { p.groundPounding = false; p.poundHover = 0; }
   if (input.jumpPressed) p.jumpBuffer = PHYS.jumpBufferTime;
+  // V13.1: long-jump combo press buffers like a jump press.
+  if (input.longJumpPressed) { p.jumpBuffer = PHYS.jumpBufferTime; p.longJumpIntent = PHYS.jumpBufferTime; }
 
   if (p.grounded) {
     p.coyote = PHYS.coyoteTime;
@@ -3427,12 +3473,16 @@ function stepPlayer(match, p, input, dt) {
     }
   }
   p.eduardHairTimer=Math.max(0,(p.eduardHairTimer||0)-dt); p.eduardUpTimer=Math.max(0,(p.eduardUpTimer||0)-dt); p.dirAttackTimer=Math.max(0,(p.dirAttackTimer||0)-dt);
-  if(p.character==='eduard' && input.action && p.grounded && Math.abs(p.vx)<30 && p.stun<=0){
-    const cap=(p.eduardFormCooldown||0)>0?0.79:3; // cooldown: stage-0 throw only
+  // V13.1: Eduard may crawl-charge at sneak speed (was: stand still,
+  // |vx|<30 and vx forced to 0). Crawl direction is limited to his
+  // facing - sliding/knocked backward does not charge.
+  if(p.character==='eduard' && input.action && p.grounded && Math.abs(p.vx)<140 &&
+      (p.vx===0 || Math.sign(p.vx)===p.facing) && p.stun<=0){
+    const cap=(p.eduardFormCooldown||0)>0?0.69:3; // cooldown: stage-0 throw only (<0.7)
     p.eduardCharge=Math.min(cap,(p.eduardCharge||0)+dt);
     const st=eduardStageFor(p.eduardCharge);
     if(st>(p.eduardStage||0)){p.eduardStage=st;emit(match,'eduardStage',center(p).x,p.y,`PUMP-FORM ${st} LÄDT …`,'#ffd83d',{player:p.index,stage:st});burst(match,center(p).x,center(p).y,'#ffd83d',18,260);if(st>=2)match.shakeTimer=Math.max(match.shakeTimer,0.12+st*0.06);}
-    p.vx=0;
+    if(Math.abs(p.vx)<=30 && !input.sneak) p.vx=0; // standing charge stays planted
   }
   if(p.character==='eduard' && !input.action && p.prevAction && (p.eduardCharge>0 || p.actionPressed)){
     throwDumbbell(match,p,input);
@@ -3499,10 +3549,10 @@ function stepPlayer(match, p, input, dt) {
       (!p.grounded || p.character==='eduard') && !p.longJumping && p.poundHover <= 0 && !p.groundPounding &&
       p.poundCooldown <= 0) {
     if(p.character==='eduard'){
-      // Precise timing: 120ms block window, pound continues regardless.
-      p.eduardBlockTimer=0.12; p.eduardHairTimer=0.3;
+      // Precise timing: 180ms block window (V13.1, was 120ms), pound continues regardless.
+      p.eduardBlockTimer=0.18; p.eduardHairTimer=0.3;
       if(p.grounded){p.vy=-520;p.grounded=false;}
-      emit(match,'eduardPump',center(p).x,p.y,'AUF PUMP!','#ffd83d',{player:p.index,blockWindow:0.12});
+      emit(match,'eduardPump',center(p).x,p.y,'AUF PUMP!','#ffd83d',{player:p.index,blockWindow:0.18});
     }
     endSpawnProtection(match, p, 'attack'); // pound start = attack
     p.poundHover = PHYS.groundPoundHover;
@@ -3551,7 +3601,10 @@ function stepPlayer(match, p, input, dt) {
       // Chain-built overspeed bleeds off slowly while you keep running,
       // so a good jump chain carries its speed into the next jump.
       const chainCap = p.chainTimer > 0 ? Math.max(maxSpeed, p.chainBoost) : maxSpeed;
-      if (!turning && Math.abs(p.vx) > chainCap) accel *= 0.32;
+      // V13.1 momentum: chain/long-jump overspeed bleeds off at only
+      // ~180px/s^2 while running forward (was ~770: 575->458 in 0.34s).
+      // Turning/skidding and stopping (no dir) keep full friction.
+      if (!turning && Math.abs(p.vx) > chainCap) accel = Math.min(accel * 0.32, 180);
       p.vx = approach(p.vx, dir * chainCap, accel * dt);
     } else {
       p.skidding = false;
@@ -3574,6 +3627,11 @@ function stepPlayer(match, p, input, dt) {
     const reversing = Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== dir;
     let accel = (p.longJumping ? PHYS.airAcceleration * 0.28
       : reversing ? PHYS.airTurnAcceleration : PHYS.airAcceleration) * mv.air;
+    // V13.1 backflip lock: near-zero air control for 0.35s, then
+    // still reduced until landing - otherwise full air accel for
+    // the rest of the long flight re-creates the forward exploit.
+    if ((p.backflipTimer || 0) > 0) accel *= 0.05;
+    else if (p.backflipAir) accel *= 0.30;
     // Gentle curve: strong at first, softer near top speed (Wonder-like).
     accel *= 1.18 - clamp(Math.abs(p.vx) / PHYS.runSpeed, 0, 1) * 0.38;
     const airMax = Math.max(maxSpeed, Math.abs(p.vx));
@@ -3609,6 +3667,33 @@ function stepPlayer(match, p, input, dt) {
     if(input.lookUp||input.up) p.dirAttackIntent=-1;
     else if(input.lookDown||input.down) p.dirAttackIntent=1;
   }
+  if(!stunned && input.push && p.character==='eduard') p.eduardUpIntent=!!(input.lookUp||input.up);
+  // V13.1 hold instead of mash (design decision): holding push with an
+  // opponent inside punch range auto-punches every 0.34s (~176/min,
+  // the old mash rate) instead of needing 174-180 presses/min.
+  // Preserved mechanics:
+  // - Tap = release punch, exactly as before (auto needs 0.34s hold).
+  // - Charge/shield: with NO opponent in range, holding still builds
+  //   charge + shield window; release fires the charged punch. If an
+  //   opponent steps in after a long charge (>0.6s), the first auto
+  //   punch carries that charge, later autos are plain punches.
+  // - Perfect-block: while perfectBlockReady>0 auto-punch is paused,
+  //   so release still grabs.
+  // - Tradeoff: holding push next to an opponent is offense now, not
+  //   a permanent shield - each auto punch drops the shield window.
+  if (!stunned && input.push) {
+    p.pushHoldTimer=(p.pushHoldTimer||0)+dt;
+    const airCapped=!p.grounded && p.airComboCount>=2 && !p.perfectShieldAir;
+    if (p.pushHoldTimer>=0.34 && p.punchCooldown<=0 && p.perfectBlockReady<=0 &&
+        !airCapped && punchTargetInRange(match,p)) {
+      const charge=(p.chargeTimer||0)>0.6 ? (p.chargeLevel||0) : 0;
+      if (doPunch(match,p,charge)) {
+        endSpawnProtection(match,p,'attack');
+        p.pushHoldTimer=0; p.chargeTimer=0; p.chargeLevel=0; p.blockHeld=0;
+        p.pushTimer=0; p.pushCooldown=0.32;
+      }
+    }
+  } else p.pushHoldTimer=0;
   if (!stunned && !input.push && p.prevPush) {
     const charge=p.chargeLevel||0;
     p.eduardUpIntent=!!(input.lookUp||input.up);
@@ -3618,7 +3703,7 @@ function stepPlayer(match, p, input, dt) {
     }
     if(p.perfectBlockReady>0){ p.perfectBlockReady=0; if(!doGrab(match,p)) doPunch(match,p,charge); }
     else doPunch(match,p,charge);
-    p.chargeTimer=0;p.chargeLevel=0;p.blockHeld=0;
+    p.chargeTimer=0;p.chargeLevel=0;p.blockHeld=0;p.pushHoldTimer=0;
   }
   p.prevPush=!!input.push;
   if (p.pushTimer > 0) {
@@ -3632,10 +3717,11 @@ function stepPlayer(match, p, input, dt) {
   }
   // V12.7 Ninja-Stern-Item: 6 Schuss, prallt zweimal ab (Projektile
   // unten), verbraucht sich vor der Signatur-Fähigkeit.
-  if (!stunned && input.actionPressed && p.ability==='shuriken' && (p.ammo||0)>0 &&
+  // V13.1: holding action refires every 0.30s (200/min vs 216 mash).
+  if (!stunned && (input.action || input.actionPressed) && p.ability==='shuriken' && (p.ammo||0)>0 &&
       p.actionCooldown<=0) {
     endSpawnProtection(match,p,'attack');
-    p.ammo-=1; p.actionCooldown=0.28; p.animItemTimer=0.24;
+    p.ammo-=1; p.actionCooldown=0.30; p.animItemTimer=0.24;
     const c=center(p);
     match.projectiles.push({type:'shuriken',x:c.x+p.facing*32,y:c.y-6,w:26,h:26,
       vx:p.facing*825,vy:0,owner:p.index,life:2.4,bounces:2,grounded:false,rot:0,item:true});
@@ -3653,12 +3739,18 @@ function stepPlayer(match, p, input, dt) {
     if (signatureAction(match, p, input)) endSpawnProtection(match, p, 'attack');
   }
 
-  if (p.inWater && p.jumpBuffer > 0 && !stunned &&
+  // V13.1: holding jump auto-strokes every 0.42s (was: mash 120-240
+  // presses/min, holding did nothing after the first stroke). Stroke
+  // eased -585 -> -470*swim so the steady cadence stays fair; a fresh
+  // press still strokes immediately. Exiting the water sideways /
+  // wall-jumping out works as before.
+  if (p.inWater && (p.jumpBuffer > 0 || (input.jump && (p.swimStrokeTimer || 0) <= 0)) && !stunned &&
       !(p.wallTimer > 0 && p.wallDir !== 0 && dir === -p.wallDir)) {
     // Swim stroke: jump in water pushes up; pressing away from a wall
     // plus jump still does a real wall jump out of the pit.
     p.jumpBuffer = 0;
-    p.vy = -585 * mv.swim; // V12.7 swim stroke stronger
+    p.swimStrokeTimer = 0.42;
+    p.vy = -470 * mv.swim; // V13.1 auto-stroke cadence
     p.grounded = false;
     p.squash = -0.18;
     dustPuff(match, center(p).x, WATER_Y, 0, 4, 'rgba(160,225,255,.9)');
@@ -3681,7 +3773,10 @@ function stepPlayer(match, p, input, dt) {
       dustPuff(match, center(p).x, Math.min(p.y + p.h, WATER_Y + 16), 0, 1, 'rgba(160,225,255,.8)');
     }
   } else if (p.ability==='glider' && !p.grounded && !stunned && input.jump &&
-      p.vy > -170 && (p.gliderEnergy ?? 100) > 0 && p.poundHover <= 0) {
+      (p.gliderOpen || p.vy > -170) && (p.gliderEnergy ?? 100) > 0 && p.poundHover <= 0) {
+    // V13.1 gate fix: an open glider stays open while climbing
+    // (vy -260); the old vy>-170 gate closed it mid-climb, which made
+    // climbing worse than neutral gliding.
     // V12.7 Gleiter: Sprung halten = ausklappen. Runter = Sturzflug
     // (Speed + Energie aufbauen), Hoch = steigen (Speed/Energie in
     // Höhe umwandeln), neutral = sanft sinken. Energie + Sinkrate
@@ -3692,21 +3787,27 @@ function stepPlayer(match, p, input, dt) {
     const climb = input.up||input.lookUp;
     p.gliderPitch = dive?1:climb?-1:0;
     let speed=Math.max(p.gliderSpeed||260,Math.abs(p.vx));
+    // V13.1 retune: dive recharges 35/s, climb vy -260 above 380
+    // speed (scaled in from the 280 stall), speed bleeds 220/s while
+    // climbing, neutral sink 80. A dive->climb cycle now covers at
+    // least the neutral-glide distance. Climb drain is 16/s on top
+    // of the 9/s base drain (25/s total): at a flat 16/s the cycle
+    // was energy-positive and flew forever (measured 60s+).
     if(dive){
       speed=Math.min(760,speed+620*dt);
       p.vy=approach(p.vy,440,1500*dt);
-      p.gliderEnergy=Math.min(100,(p.gliderEnergy??100)+20*dt);
-    } else if(climb && speed>310){
-      const lift=Math.min(1,(speed-310)/360);
-      p.vy=approach(p.vy,-330*lift,1300*dt);
-      speed=Math.max(250,speed-400*dt);
-      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-30*dt);
+      p.gliderEnergy=Math.min(100,(p.gliderEnergy??100)+35*dt);
+    } else if(climb && speed>280){
+      const lift=Math.min(1,(speed-280)/100); // full -260 above 380
+      p.vy=approach(p.vy,-260*lift,1300*dt);
+      speed=Math.max(280,speed-220*dt);
+      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-25*dt); // 16 climb + 9 base
     } else if(climb){
-      p.vy=approach(p.vy,270,1100*dt); // Stall: zu langsam zum Steigen
-      speed=Math.min(430,speed+260*dt);
-      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-14*dt);
+      p.vy=approach(p.vy,190,1100*dt); // Stall (<=280): sink, regain speed
+      speed=Math.min(430,speed+300*dt);
+      p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-10*dt);
     } else {
-      p.vy=approach(p.vy,96,900*dt); // sanftes Sinken
+      p.vy=approach(p.vy,80,900*dt); // sanftes Sinken
       speed=approach(speed,345,240*dt);
       p.gliderEnergy=Math.max(0,(p.gliderEnergy??100)-9*dt);
     }
@@ -3758,7 +3859,7 @@ function stepPlayer(match, p, input, dt) {
       if (p.vx > 0) { p.x = wrapX(match, s.x + offset - p.w); p.wallDir = 1; }
       else if (p.vx < 0) { p.x = wrapX(match, s.x + offset + s.w); p.wallDir = -1; }
       else continue;
-      p.wallTimer = 0.13;
+      p.wallTimer = 0.16;
       p.vx = 0;
     }
   }
@@ -3777,7 +3878,7 @@ function stepPlayer(match, p, input, dt) {
         // Side approach only: jumping up through the platform stays free.
         if (dirX > 0 && prevRight <= px + 3) { p.x = wrapX(match, px - p.w); p.wallDir = 1; }
         else if (dirX < 0 && prevLeft >= px + plat.w - 3) { p.x = wrapX(match, px + plat.w); p.wallDir = -1; }
-        if (p.wallDir !== 0) { p.wallTimer = 0.13; p.vx = 0; break; }
+        if (p.wallDir !== 0) { p.wallTimer = 0.16; p.vx = 0; break; }
       }
       if (p.wallDir !== 0) break;
     }
@@ -3792,7 +3893,7 @@ function stepPlayer(match, p, input, dt) {
     if (gy !== Infinity && p.y + p.h > gy + 28) {
       p.x = wrapX(match, prevLeft);
       p.wallDir = dirX;
-      p.wallTimer = 0.13;
+      p.wallTimer = 0.16;
       p.vx = 0;
     }
   }
@@ -3877,8 +3978,8 @@ function stepPlayer(match, p, input, dt) {
       if (ox <= 2 || oy <= 2) continue;
       if (oy <= ox && p.y + p.h - s.y <= s.y + s.h - p.y) { p.y = s.y - p.h; if (p.vy > 0) p.vy = 0; p.grounded = true; }
       else if (oy <= ox) { p.y = s.y + s.h; if (p.vy < 0) p.vy = 30; }
-      else if (center(p).x < s.x + offset + s.w / 2) { p.x = wrapX(match, s.x + offset - p.w); p.wallDir = 1; p.wallTimer = 0.13; }
-      else { p.x = wrapX(match, s.x + offset + s.w); p.wallDir = -1; p.wallTimer = 0.13; }
+      else if (center(p).x < s.x + offset + s.w / 2) { p.x = wrapX(match, s.x + offset - p.w); p.wallDir = 1; p.wallTimer = 0.16; }
+      else { p.x = wrapX(match, s.x + offset + s.w); p.wallDir = -1; p.wallTimer = 0.16; }
     }
   }
   if (p.vy >= 0) {
@@ -3908,6 +4009,13 @@ function stepPlayer(match, p, input, dt) {
     p.chainStage = p.currentJumpStage;
     p.chainTimer = p.currentJumpStage >= 1 && p.currentJumpStage < 3 ? PHYS.chainWindow : 0;
     p.currentJumpStage = 0;
+    // V13.1: long-jump landing keeps its speed cap for 0.5s, so the
+    // momentum carries into the run / next jump instead of bleeding.
+    p.backflipAir = false;
+    if (p.longJumping) {
+      p.chainBoost = Math.max(p.chainBoost || 0, Math.abs(p.vx));
+      p.chainTimer = Math.max(p.chainTimer, 0.5);
+    }
     p.longJumping = false;
     burst(match, center(p).x, p.y + p.h - 2, 'rgba(255,255,255,.9)', 5, 90);
     if (p.groundPounding) {
@@ -3965,7 +4073,7 @@ function stepPlayer(match, p, input, dt) {
     }
     if (probe !== 0 && (p.wallDir === 0 || dir === probe || dir === 0)) {
       p.wallDir = probe;
-      p.wallTimer = Math.max(p.wallTimer, 0.13);
+      p.wallTimer = Math.max(p.wallTimer, 0.16);
     }
   }
 

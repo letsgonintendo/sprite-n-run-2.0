@@ -68,6 +68,7 @@ export const DIRECTORY_PEER_ID = 'snr-lobby-directory-v1';
 export const LOBBY_TTL_MS = 45000;        // ohne Heartbeat verfällt eine Lobby
 export const LOBBY_HEARTBEAT_MS = 15000;  // Heartbeat-/Prune-Intervall
 export const LOBBY_MAX_LIST = 100;        // Deckel für übertragene Listen
+export const LOBBY_REGISTRY_MAX = 500;    // V13.1: Deckel der Directory-Registry (Flood-Schutz)
 export const FRIENDS_STORAGE_KEY = 'sprite-n-run-v10-2-friends';
 export const MAX_FRIENDS = 50;
 export const PLAYER_ID_STORAGE_KEY = 'sprite-n-run-player-id';
@@ -123,10 +124,12 @@ function snrLobbyCleanId(v) {
 }
 
 // Duplikat von normalizeRoomCode (src/online.js), siehe Kopfkommentar.
+// V13.1: SNR-Präfix nur bei Gesamtlänge 9 schneiden, damit ein echter
+// 6-Zeichen-Alt-Code mit SNR-Anfang eintippbar bleibt.
 function snrLobbyNormalizeCode(code) {
   if (typeof code !== 'string') return null;
   let c = code.trim().toUpperCase().replace(/[\s-]/g, '');
-  if (c.startsWith('SNR')) c = c.slice(3);
+  if (c.length === 9 && c.startsWith('SNR')) c = c.slice(3);
   if (c.length !== 6) return null;
   for (const ch of c) if (!snrLobbyCodeAlphabet.includes(ch)) return null;
   return c;
@@ -413,6 +416,13 @@ export function createLobbyRegistry(options = {}) {
   const nowFn = () => snrLobbyNowValue(opts.now);
   const ttlMs = (typeof opts.ttlMs === 'number' && Number.isFinite(opts.ttlMs) && opts.ttlMs > 0)
     ? opts.ttlMs : LOBBY_TTL_MS;
+  // V13.1 Flood-Schutz: Registry hart deckeln (Default 500). Ein
+  // Directory-Host darf nicht per lobby-register-Spam unbegrenzt
+  // Speicher füllen; bei vollem Register fliegt der am längsten nicht
+  // aufgefrischte Eintrag raus (Heartbeat hält echte Lobbys frisch).
+  const maxEntries = (typeof opts.maxEntries === 'number' &&
+      Number.isFinite(opts.maxEntries) && opts.maxEntries > 0)
+    ? Math.floor(opts.maxEntries) : LOBBY_REGISTRY_MAX;
   const entries = new Map(); // code -> Lobby (saniert)
 
   function prune() {
@@ -435,6 +445,15 @@ export function createLobbyRegistry(options = {}) {
       prune();
       const existing = entries.get(clean.code);
       if (existing) clean.createdAt = Math.min(existing.createdAt, clean.createdAt);
+      else if (entries.size >= maxEntries) {
+        // Voll: ältesten (am längsten ohne Heartbeat) Eintrag verdrängen,
+        // damit neue echte Lobbys trotzdem reinkommen.
+        let oldestCode = null, oldestAt = Infinity;
+        for (const [code, lobby] of entries) {
+          if (lobby.updatedAt < oldestAt) { oldestAt = lobby.updatedAt; oldestCode = code; }
+        }
+        if (oldestCode !== null) entries.delete(oldestCode);
+      }
       clean.updatedAt = nowFn();
       entries.set(clean.code, clean);
       return snrLobbyCopyLobby(clean);
@@ -607,16 +626,35 @@ export function sanitizeFriend(raw, now) {
 
 export function sanitizeFriends(rawList, now) {
   if (!Array.isArray(rawList)) return [];
-  const seen = new Set();
-  const result = [];
+  const byCode = new Map();
+  // Status-Rang für Duplikate: blocked/friend dürfen nie von einem
+  // späteren pending-Duplikat desselben Codes verdrängt werden.
+  const rank = { blocked: 3, friend: 2, 'pending-in': 1, 'pending-out': 1 };
   for (const raw of rawList.slice(0, 500)) {
     const friend = sanitizeFriend(raw, now);
-    if (!friend || seen.has(friend.code)) continue;
-    seen.add(friend.code);
-    result.push(friend);
-    if (result.length >= MAX_FRIENDS) break;
+    if (!friend) continue;
+    const existing = byCode.get(friend.code);
+    if (!existing) byCode.set(friend.code, friend);
+    else if (rank[friend.status] > rank[existing.status]) {
+      existing.status = friend.status;
+    }
   }
-  return result;
+  const all = [...byCode.values()];
+  if (all.length <= MAX_FRIENDS) return all;
+  // V13.1: Cap darf Blockierte nicht wegwerfen (sonst hebt eine volle
+  // Liste faktisch Blockaden auf). Blockierte bleiben zuerst erhalten,
+  // der Rest füllt in ursprünglicher Reihenfolge auf; Ausgabe bleibt
+  // in der ursprünglichen Reihenfolge.
+  const keep = new Set();
+  for (const friend of all) {
+    if (keep.size >= MAX_FRIENDS) break;
+    if (friend.status === 'blocked') keep.add(friend.code);
+  }
+  for (const friend of all) {
+    if (keep.size >= MAX_FRIENDS) break;
+    keep.add(friend.code);
+  }
+  return all.filter(friend => keep.has(friend.code));
 }
 
 // storage: localStorage-artig {getItem,setItem} (Plain Object geht auch).
@@ -646,25 +684,36 @@ export function saveFriends(storage, friends) {
 }
 
 // Neuer Eintrag ans Ende; bekannter Code aktualisiert Name und die
-// mitgegebenen Optionalfelder (playerId/level/characterId) sowie den
-// Status, wenn er explizit gültig mitgegeben wurde – Position +
+// mitgegebenen Optionalfelder (playerId/level/characterId) – Position +
 // addedAt bleiben. So wird z. B. aus 'pending-in' per addFriend mit
 // status 'friend' ein bestätigter Freund. Bei voller Liste
 // (MAX_FRIENDS) wird ein neuer Eintrag abgelehnt (Liste unverändert),
 // Aktualisieren geht weiter.
+// V13.1 Status-Schutz (addFriend ist kein destruktiver Überschreiber):
+// - 'blocked' bleibt blocked: kein Unblock/Umbenennen per addFriend
+//   (Entblocken geht nur explizit per setFriendStatus/removeFriend).
+// - 'friend' wird nie auf pending-* zurückgestuft (eine erneute
+//   Anfrage desselben Codes macht aus einem Freund kein pending-in).
+// - Blockieren per addFriend geht nicht (dafür blockFriend).
+// - Name wird nur überschrieben, wenn wirklich einer mitgegeben wurde
+//   (fehlender Name darf den gespeicherten nicht durch 'Freund' ersetzen).
 export function addFriend(friends, friend) {
   const list = sanitizeFriends(friends);
   const clean = sanitizeFriend(friend);
   if (!clean) return list;
   const existing = list.find(fr => fr.code === clean.code);
   if (existing) {
-    existing.name = clean.name;
+    if (existing.status === 'blocked') return list;
+    const givenName = snrLobbyIsPlainObject(friend)
+      ? snrLobbyCleanName(friend.name) : '';
+    if (givenName) existing.name = givenName;
     if (clean.playerId) existing.playerId = clean.playerId;
     if (clean.level !== undefined) existing.level = clean.level;
     if (clean.characterId) existing.characterId = clean.characterId;
-    if (snrLobbyIsPlainObject(friend) && FRIEND_STATUSES.includes(friend.status)) {
-      existing.status = friend.status;
-    }
+    const wanted = snrLobbyIsPlainObject(friend) &&
+        FRIEND_STATUSES.includes(friend.status) ? friend.status : null;
+    if (wanted === 'friend') existing.status = 'friend';
+    // pending-* / blocked / kein Status: bestehenden Status in Ruhe lassen.
     return list;
   }
   if (list.length >= MAX_FRIENDS) return list;

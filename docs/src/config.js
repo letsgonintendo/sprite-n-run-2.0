@@ -67,17 +67,17 @@ const CHARACTER_META = {
 // weight = knockback resistance. Kept in a fair band (no dominator):
 // fast chars are light, heavy chars are slow but hard to launch.
 export const MOVEMENT_PROFILES = {
-  leon:          { speed:.98, accel:1.05, jump:1.06, air:1.09, gravity:.94, fall:.92, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
-  mori:          { speed:1.05, accel:.86, jump:.92, air:.92, gravity:1.05, fall:1.05, wall:.80, climb:.75, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
+  leon:          { speed:.98, accel:1.05, jump:1.04, air:1.09, gravity:.94, fall:.92, wall:1.00, climb:1.00, swim:1.00, weight:.90, strengths:'Leicht und gleitend, starker Sprung, viel Luftkontrolle' },
+  mori:          { speed:1.05, accel:.86, jump:.95, air:.92, gravity:1.05, fall:1.05, wall:.80, climb:.85, swim:.80, weight:1.05, strengths:'Rollt am Schreibtisch schnell, aber träge Beschleunigung, schwacher Sprung' },
   eduard:        { speed:.98, accel:.93, jump:.99, air:.97, gravity:1.07, fall:1.09, wall:.90, climb:.95, swim:.85, weight:1.28, strengths:'Schwer und stark, fällt schnell, kaum wegzuschubsen' },
   astronaut:     { speed:1.00, accel:1.03, jump:1.02, air:1.08, gravity:.95, fall:.95, wall:1.00, climb:1.00, swim:1.00, weight:1.00, strengths:'Ausgeglichen, Jetpack-Luftkontrolle' },
   ninja:         { speed:1.08, accel:1.12, jump:1.04, air:1.10, gravity:1.00, fall:1.00, wall:.70, climb:1.35, swim:1.00, weight:.85, strengths:'Schnell, klebt an Wänden, klettert am schnellsten' },
   cowboy:        { speed:1.03, accel:.98, jump:.98, air:.95, gravity:1.02, fall:1.02, wall:1.00, climb:.95, swim:.95, weight:1.08, strengths:'Lässig schnell, standfest' },
   waldlaeuferin: { speed:1.02, accel:1.05, jump:1.05, air:1.05, gravity:.97, fall:.97, wall:.85, climb:1.24, swim:1.10, weight:.90, strengths:'Klettert und springt stark, gut im Wasser' },
   piratin:       { speed:1.00, accel:1.00, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:1.00, climb:1.05, swim:1.35, weight:1.00, strengths:'Beste Schwimmerin, sonst ausgeglichen' },
-  ritter:        { speed:.92, accel:.91, jump:.94, air:.90, gravity:1.10, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
+  ritter:        { speed:.92, accel:.91, jump:.97, air:.90, gravity:1.07, fall:1.12, wall:.90, climb:.80, swim:.65, weight:1.30, strengths:'Rüstung: langsam, aber am schwersten zu bewegen' },
   roboter:       { speed:1.03, accel:1.10, jump:.95, air:.95, gravity:1.08, fall:1.08, wall:.90, climb:.90, swim:.65, weight:1.10, strengths:'Motor-Antritt, sinkt im Wasser' },
-  magierin:      { speed:.96, accel:1.00, jump:1.05, air:1.12, gravity:.90, fall:.88, wall:1.00, climb:.95, swim:1.00, weight:.87, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
+  magierin:      { speed:.96, accel:1.00, jump:1.03, air:1.12, gravity:.92, fall:.88, wall:1.00, climb:.95, swim:1.00, weight:.87, strengths:'Schwebt, langsamster Fall, hohe Sprünge' },
   samurai:       { speed:1.06, accel:1.18, jump:1.03, air:1.08, gravity:1.00, fall:1.00, wall:.85, climb:1.10, swim:.95, weight:.95, strengths:'Blitz-Antritt und präzise Luftkontrolle' },
   wikingerin:    { speed:.98, accel:.95, jump:.97, air:.92, gravity:1.06, fall:1.06, wall:.95, climb:1.00, swim:1.15, weight:1.20, strengths:'Kräftig und standfest, stark im Wasser' },
   detektiv:      { speed:1.01, accel:1.05, jump:1.00, air:1.00, gravity:1.00, fall:1.00, wall:.95, climb:1.15, swim:.95, weight:.95, strengths:'Ausgeglichen, klettert gut' },
@@ -152,7 +152,7 @@ export const PHYS = {
   jumpCutMinSpeed: -255,
   tripleMinSpeed: 312,
   longJumpMinSpeed: 240,
-  coyoteTime: 0.11, // V12.7: etwas mehr Kanten-Vergebung
+  coyoteTime: 0.13, // V13.1: mehr Kanten-Vergebung (war 0.11)
   jumpBufferTime: 0.16, // V12.7: Eingaben vor Landung seltener verloren
   chainWindow: 0.34,
   groundPoundHover: 0.17,
@@ -160,7 +160,7 @@ export const PHYS = {
   // Momentum: well-timed jump chains build speed instead of losing it.
   chainSpeedBonus: [0, 0, 28, 58],   // extra px/s cap per jump stage
   perfectLandingBoost: 36,           // px/s gained on a buffered chain jump
-  perfectLandingWindow: 0.14,        // jump pressed this soon after landing
+  perfectLandingWindow: 0.18,        // V13.1 (war 0.14): jump pressed this soon after landing
   maxChainSpeed: 575,                // absolute cap for chain-built speed
   cornerCorrection: 12,              // px of edge forgiveness, no clipping
   stepAssist: 49                     // one full block: feet glide up 1-tile steps

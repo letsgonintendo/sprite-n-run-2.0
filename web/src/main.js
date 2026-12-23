@@ -1806,9 +1806,10 @@ function cycleItemRule(item) {
     onlineSend({ type: 'rules', itemRules: selection.itemRules });
   }
 }
+const CLASSIC_ITEMS = ['can', 'potion', 'coin', 'shuriken']; // V12.7 Klassiker inkl. Ninja-Stern
 function setItemPreset(preset) {
   if (screen !== 'items' || !itemRulesEditable()) return;
-  const classic = ['can', 'potion', 'coin', 'shuriken']; // V12.7 Klassiker inkl. Ninja-Stern
+  const classic = CLASSIC_ITEMS;
   selection.itemRules = {};
   for (const { item } of itemCells) {
     if (preset === 'none') selection.itemRules[item] = 'off';
@@ -2218,7 +2219,21 @@ function ensureOnlineSession() {
   if (onlineState.session) return onlineState.session;
   onlineState.session = createOnlineSession({
     forceRelay: onlineState.forceRelay,
-    onCall: call => { voice.answerCall(call); },
+    onCall: call => {
+      // V13.1: Nur annehmen, wenn Voice an ist UND der Anrufer der
+      // verbundene Gegner ist (Peer-ID der Datenverbindung). Fremde
+      // Calls an die Raum-Peer-ID werden geschlossen statt beantwortet
+      // (vorher: nur-hoerend für jeden, auch bei Voice aus).
+      const st = voice.getState();
+      const remoteId = onlineState.session?.remotePeerId?.();
+      const expected = onlineState.connected && remoteId &&
+        call?.peer === remoteId;
+      if ((st.state === 'on' || st.state === 'muted') && expected) {
+        voice.answerCall(call);
+      } else {
+        try { call?.close?.(); } catch { /* egal */ }
+      }
+    },
     onStatus: (status, detail) => {
       if (status === 'connected') {
         stopOnlineStep();
@@ -2276,6 +2291,7 @@ function ensureOnlineSession() {
           goMainMenu();
         } else if (wasConnected && (screen === 'map' || screen === 'character' || screen === 'items')) {
           showToast('Online-Verbindung getrennt.', 4000);
+          try { voice.disable(); voicePttHeld = false; } catch { /* Boot */ }
           showScreen('online');
         }
         if (screen === 'online') refreshOnline();
@@ -2481,6 +2497,9 @@ function startOnlineMatch(msg) {
   showToast(`Online: ${c1.name} vs. ${c2.name} auf ${match.course?.name || ''} – viel Glück!`, 3000);
 }
 function closeOnline() {
+  // V13.1: Queue-/Online-Ausstieg schaltet Voice ab (Mikrofon darf
+  // nicht nach dem Verlassen weiterlaufen/verbunden bleiben).
+  try { voice.disable(); voicePttHeld = false; } catch { /* Boot-Phase */ }
   // Zustand VOR session.close() zurücksetzen: Der synchrone
   // 'closed'-Callback darf dann kein „Verbindung getrennt“ + Menü-
   // Wechsel mehr auslösen, wenn der Spieler selbst geht (V8.2).
@@ -2510,6 +2529,12 @@ function withEdges(input, playerIndex) {
   input.itemPressed = input.item && !prev.item;
   input.pushPressed = input.push && !prev.push;
   input.poundPressed = input.pound && !prev.pound;
+  // V13.1: Wire trägt die *Pressed schon; Edge zusätzlich ableiten,
+  // damit alte Clients (ohne die neuen Bits) sie nicht verlieren.
+  input.longJumpPressed = !!input.longJumpPressed ||
+    (input.longJump && !prev.longJump);
+  input.mapPreviewPressed = !!input.mapPreviewPressed ||
+    (input.mapPreview && !prev.mapPreview);
   onlineState.prevInput[playerIndex] = { ...input };
   return input;
 }
@@ -2519,6 +2544,7 @@ function stepOnline() {
   const future = f + onlineState.delay;
   if (!onlineState.localInputs.has(future)) {
     const localIn = readLocalInput();
+    updateVoicePtt(localIn.pushToTalk);
     renderer.setLook?.(onlineState.localIndex,
       localIn.lookLeft, localIn.lookRight, localIn.lookUp, localIn.lookDown);
     const wire = inputToWire(localIn);
@@ -2543,6 +2569,18 @@ function stepOnline() {
   wires[onlineState.localIndex] = onlineState.localInputs.get(f);
   wires[1 - onlineState.localIndex] = onlineState.remoteInputs.get(f);
   const inputs = wires.map((w, i) => withEdges({ ...blankInput(), ...wireToInput(w) }, i));
+  // V13.1: Map-Preview + Schauen auch online aus dem Wire-Input
+  // übernehmen (wie im lokalen Zweig), sonst sieht nur der Sender sie.
+  inputs.forEach((inp, i) => {
+    const pl = match.players[i];
+    if (!pl) return;
+    if (selection.mapPreviewMode === 'toggle') {
+      if (inp.mapPreviewPressed) pl.mapPreview = !pl.mapPreview;
+    } else pl.mapPreview = !!inp.mapPreview;
+    if (i === onlineState.localIndex) {
+      renderer.setLook?.(i, inp.lookLeft, inp.lookRight, inp.lookUp, inp.lookDown);
+    }
+  });
   updateMatch(match, inputs, STEP);
   // Inputs eine Weile behalten, damit der Gegner sie nach einem
   // Reconnect per 'need' nachfordern kann; Fenster begrenzt (V8.2).
@@ -2602,7 +2640,10 @@ function goMainMenu() {
   panelReturn = null;
   chosen = [false, false, false, false];
   resetDifficulty();
-  if (onlineState.started || onlineState.connected) closeOnline();
+  // V13.1: Toolbar-Menü beendet auch eine wartende/verbindende
+  // Session (vorher lief der Raum im Hintergrund weiter).
+  if (onlineState.started || onlineState.connected ||
+      onlineState.session || onlineState.pendingStart) closeOnline();
   versus = 'local';
   picking = 0;
   controls.setFaceToFace?.(false);
@@ -2963,12 +3004,34 @@ function editorAncestor(el, cls) {
   }
   return null;
 }
+// V13.1: display:none filtern (Element UND Vorfahren) – syncInputKind
+// versteckt Mapping-Spalten/Zeilen per Inline-Style, der Fokus landete
+// sonst auf unsichtbaren Controls.
+function isVisibleEditorEl(el) {
+  let node = el;
+  while (node && node !== editorPanel) {
+    if (node.classList?.contains?.('hidden')) return false;
+    if (node.style?.display === 'none') return false;
+    node = node.parentElement || node.parentNode || null;
+  }
+  try {
+    const cs = typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function'
+      ? window.getComputedStyle(el) : null;
+    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+  } catch { /* Fake-DOM/alt: Inline-Check oben reicht */ }
+  return true;
+}
 function collectEditorFocusables() {
   const prev = editorFocus.list[editorFocus.index];
   const prevKey = prev ? editorFocusKey(prev) : null;
   const prevIndex = editorFocus.index;
   editorFocus.list = [...editorPanel.querySelectorAll('button, input, .editor-item')]
-    .filter(el => !el.disabled && !el.classList.contains('hidden'));
+    .filter(el => !el.disabled &&
+      // Ausnahme: gesperrte Touch-Mapping-Controls bleiben per Touch
+      // fokussierbar (Sperr-Hinweis, V9); Pad/Tastatur überspringen
+      // sie in moveEditorFocus (locked + unsichtbar).
+      (isVisibleEditorEl(el) || isLockedEditorControl(el, 'pad') || el.classList?.contains?.('editor-item') || el.dataset?.mappingKind));
   let idx = prevKey
     ? editorFocus.list.findIndex(el => editorFocusKey(el) === prevKey) : -1;
   if (idx < 0) idx = Math.min(prevIndex, Math.max(0, editorFocus.list.length - 1));
@@ -3011,7 +3074,7 @@ function paintEditorFocus() {
 }
 function refreshEditorFocus() {
   const cur = editorFocus.list[editorFocus.index];
-  if (!cur || cur.disabled ||
+  if (!cur || cur.disabled || !isVisibleEditorEl(cur) ||
       (typeof editorPanel.contains === 'function' && !editorPanel.contains(cur))) {
     collectEditorFocusables();
   }
@@ -3029,6 +3092,7 @@ function moveEditorFocus(delta, via = 'pad') {
   for (let guard = 0; guard < n * (remaining + 1); guard++) {
     idx = ((idx + step) % n + n) % n;
     if (isLockedEditorControl(editorFocus.list[idx], via)) continue;
+    if (!isVisibleEditorEl(editorFocus.list[idx]) && !editorFocus.list[idx].classList?.contains?.('editor-item') && !editorFocus.list[idx].dataset?.mappingKind) continue;
     remaining--;
     if (remaining <= 0) break;
   }
@@ -3084,7 +3148,7 @@ function activateEditorFocused(via = 'pad') {
     if (!editorFocus.moving) persistEditorSettings();
     paintEditorFocus();
     showToast(editorFocus.moving
-      ? 'Bewegen: Kreuz/Stick verschiebt das Element, A oder B beendet.'
+      ? 'Bewegen: Kreuz/Stick verschiebt das Element, Bestätigen/Zurück beendet.'
       : 'Position gespeichert.', 2400);
     playCue('menuSelect');
     return;
@@ -3162,12 +3226,24 @@ function pollEditorGamepad(now) {
     : new Set());
   const edge = idx => pressedNow.some((set, slot) =>
     set.has(idx) && !padPrevButtons[slot]?.has(idx));
+  // V13.1: Bestätigen/Zurück pro Controller-Typ statt hart Switch:
+  // Switch A(1)/B(0), Xbox A(0)/B(1), PS Kreuz(0)/Kreis(1) – wie in
+  // pollMenuGamepad. Plus/Menu/Options (9) + Minus/View/Create (8)
+  // liegen auf allen Typen gleich.
+  const typeBtn = slot => {
+    const info = controls.getControllerTypeInfo?.(slot);
+    return { confirm: info?.confirmButton ?? 1, back: info?.backButton ?? 0 };
+  };
+  const edgeKind = kind => pressedNow.some((set, slot) => {
+    const idx = typeBtn(slot)[kind];
+    return set.has(idx) && !padPrevButtons[slot]?.has(idx);
+  });
   const capture = editorCaptureKind();
   if (capture) {
-    // Capture frisst die Eingabe; Navigation steht still. B bricht nur
-    // Touch-/Tasten-Capture ab (beim Controller-Capture ist B eine
-    // legitime neue Belegung und wird von controls.js übernommen).
-    if (edge(0) && (capture === 'touch' || capture === 'key')) {
+    // Capture frisst die Eingabe; Navigation steht still. Zurück bricht
+    // nur Touch-/Tasten-Capture ab (beim Controller-Capture ist der
+    // Button eine legitime neue Belegung, controls.js übernimmt ihn).
+    if (edgeKind('back') && (capture === 'touch' || capture === 'key')) {
       controls.cancelCapture?.('cancel');
       showToast('Belegung abgebrochen.', 2200);
     }
@@ -3195,7 +3271,8 @@ function pollEditorGamepad(now) {
     editorFocus.waitNeutral = false;
   }
   refreshEditorFocus();
-  const confirmHeld = pressedNow.some(set => set.has(1) || set.has(9));
+  const confirmHeld = pressedNow.some((set, slot) =>
+    set.has(typeBtn(slot).confirm) || set.has(9));
   if (editorFocus.pendingActivate && !confirmHeld) {
     editorFocus.pendingActivate = null;
     padPrevButtons = heldNow;
@@ -3203,7 +3280,7 @@ function pollEditorGamepad(now) {
     activateEditorFocused('pad');
     return;
   }
-  if (edge(0) || edge(8)) { // B / Minus = zurück
+  if (edgeKind('back') || edge(8)) { // Zurück (typabhängig) / Minus
     editorFocus.pendingActivate = null;
     padPrevButtons = heldNow;
     while (padPrevButtons.length < 4) padPrevButtons.push(new Set());
@@ -3211,7 +3288,7 @@ function pollEditorGamepad(now) {
     editorBack();
     return;
   }
-  if (edge(1) || edge(9)) editorFocus.pendingActivate = true; // A / Plus
+  if (edgeKind('confirm') || edge(9)) editorFocus.pendingActivate = true;
   if (edge(4)) moveEditorFocus(-8, 'pad'); // L springt eine Gruppe zurück
   if (edge(5)) moveEditorFocus(8, 'pad');  // R springt eine Gruppe vor
   let dx = 0, dy = 0;
@@ -3305,9 +3382,16 @@ function lobbyVisibilityLabel(v) {
       friends: 'Nur Freunde' }[v] || v;
 }
 function itemPresetOf() {
-  const vals = Object.values(selection.itemRules || {});
-  if (!vals.length) return 'alle';
-  if (vals.every(v => v === 'off') && vals.length >= 8) return 'keine';
+  // V13.1: gegen die echte Item-Liste prüfen (5 Items). Vorher
+  // verlangte 'keine' >= 8 ausgeschaltete Items und 'klassiker'
+  // wurde nie erkannt – beides war in der Lobby nicht filterbar.
+  const items = config.ROULETTE_ITEMS || [];
+  if (!items.length) return 'alle';
+  const rule = item => selection.itemRules?.[item] || 'both';
+  if (items.every(item => rule(item) === 'both')) return 'alle';
+  if (items.every(item => rule(item) === 'off')) return 'keine';
+  if (items.every(item => CLASSIC_ITEMS.includes(item)
+        ? rule(item) === 'both' : rule(item) === 'off')) return 'klassiker';
   return 'custom';
 }
 function ownLobby() {
@@ -3619,6 +3703,13 @@ const voice = voiceLib.createVoiceChat({
   }
 });
 let voicePttHeld = false;
+// V13.1: PTT-Zustand aus dem lokalen Input übernehmen – lokal UND
+// online (stepOnline), vorher nur im lokalen Zweig der Frame-Loop.
+function updateVoicePtt(held) {
+  if (!voice.getState().pushToTalk) return;
+  const now = !!held;
+  if (now !== voicePttHeld) { voicePttHeld = now; voice.setTalking(now); }
+}
 function refreshVoice() {
   const st = voice.getState();
   const status = $('voiceStatus');
@@ -3848,8 +3939,12 @@ const queueBarTimer = setInterval(refreshQueueBar, 600);
 queueBarTimer?.unref?.(); // never keep a host/test process alive
 $('onlineRetry')?.addEventListener('click', () => {
   const session = onlineState.session;
-  if (!session?.diagnostics?.().code) {
-    showToast('Noch kein Versuch – erst Raum erstellen oder beitreten.', 2800);
+  // V13.1: Retry nur aus dem Error-Zustand – während waiting/
+  // connecting/connected würde er die laufende Session abreißen.
+  if (!session || session.state() !== 'error' || !session.diagnostics?.().code) {
+    showToast(session && session.state() !== 'error'
+      ? 'Verbindung läuft noch – „Erneut versuchen“ geht erst nach einem Fehler.'
+      : 'Noch kein Versuch – erst Raum erstellen oder beitreten.', 2800);
     return;
   }
   setOnlineStatus('Neuer Verbindungsversuch …');
@@ -3869,6 +3964,16 @@ $('lobbyVisibility').addEventListener('click', () => {
   const order = ['public', 'private', 'code', 'friends'];
   lobbyState.visibility = order[(order.indexOf(lobbyState.visibility) + 1) % order.length];
   refreshVisibilityButton();
+  playCue('menuMove');
+  if (onlineState.code && onlineState.isHost) {
+    if (lobbyState.visibility === 'private' || lobbyState.visibility === 'code') unpublishLobby();
+    else publishLobby();
+  }
+});
+// V13.1: Voice-Buttons EINMALIG verdrahten. Vorher standen diese
+// Listener im lobbyVisibility-Handler: Voice ging erst nach einem
+// Sichtbarkeits-Tap und jeder weitere Tap stapelte Duplikate
+// (Mikrofon mehrfach angefragt, Toggle doppelt = wieder aus).
 $('voiceAllow')?.addEventListener('click', async () => {
   showToast('🎙️ Mikrofon wird angefragt – bitte im System-Dialog „Erlauben“ tippen.', 3200);
   const ok = await voice.enable();
@@ -3911,12 +4016,7 @@ $('voiceVolume').addEventListener('input', () => {
   if (audio) audio.volume = voice.getState().volume;
 });
 refreshVoice();
-refreshMicList(); playCue('menuMove');
-  if (onlineState.code && onlineState.isHost) {
-    if (lobbyState.visibility === 'private' || lobbyState.visibility === 'code') unpublishLobby();
-    else publishLobby();
-  }
-});
+refreshMicList();
 $('lobbyOpen').addEventListener('click', () => { ensureAudio(); showScreen('lobby'); });
 $('lobbyBack').addEventListener('click', goBack);
 $('lobbyRefresh').addEventListener('click', () => refreshLobby());
@@ -3974,12 +4074,16 @@ $('lobbyInvite').addEventListener('click', async () => {
   }
 });
 // Einladungs-Link (?lobby=CODE): Code vorbefüllen, Online-Screen öffnen.
+// V13.1: deepLinkScreen gewinnt gegen das showScreen('title') am
+// Boot-Ende, das den Deep-Link vorher wieder überschrieben hat.
+let deepLinkScreen = null;
 try {
   const friendParam = new URLSearchParams(location.search).get('friend');
   const friendCodeParam = friendParam &&
     lobbyLib.normalizeFriendCode?.(friendParam);
   if (friendCodeParam) {
     versus = 'online'; flow = true;
+    deepLinkScreen = 'lobby';
     showScreen('lobby');
     $('friendCode').value = friendCodeParam;
     showToast('Freundescode eingetragen – tippe auf „Freundschaftsanfrage senden“.', 4200);
@@ -3987,6 +4091,7 @@ try {
   const invite = lobbyLib.parseInviteCode(location.search);
   if (invite) {
     versus = 'online'; flow = true;
+    deepLinkScreen = 'online';
     showScreen('online');
     $('onlineJoinCode').value = invite;
     setOnlineStatus(`Einladung zu Raum ${invite} – tippe auf „Raum beitreten“.`);
@@ -4245,10 +4350,7 @@ function frameLoop(now) {
         inputs.forEach((inp,i)=>{const pl=match.players[i];if(!pl)return;
           if(selection.mapPreviewMode==='toggle'){if(inp.mapPreviewPressed)pl.mapPreview=!pl.mapPreview;}
           else pl.mapPreview=!!inp.mapPreview;});
-        if (voice.getState().pushToTalk) {
-          const held = !!inputs[0].pushToTalk;
-          if (held !== voicePttHeld) { voicePttHeld = held; voice.setTalking(held); }
-        }
+        updateVoicePtt(inputs[0].pushToTalk);
         updateMatch(match, inputs, STEP);
       }
       accumulator -= STEP;
@@ -4322,7 +4424,7 @@ window.__snrBooted = true; // disarms the inline boot watchdog
 clearTimeout(window.__snrBootWatchdog);
 $('bootWatchdog')?.classList.add('hidden');
 syncSound(soundOn);
-showScreen('title');
+if (!deepLinkScreen) showScreen('title'); // Deep-Link (Invite/Freund) gewinnt
 fitCanvas();
 updateHud();
 requestAnimationFrame(frameLoop);

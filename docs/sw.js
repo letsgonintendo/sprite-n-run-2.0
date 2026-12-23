@@ -1,4 +1,4 @@
-const CACHE = 'sprite-n-run-v13'; // V13: bump every release, old caches purged on activate
+const CACHE = 'sprite-n-run-v13-1'; // V13.1: bump every release, old caches purged on activate
 const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js',
   'src/render.js', 'src/controls.js', 'src/courses.js', 'src/config.js',
   'src/assets.js', 'src/pixelart.js', 'src/native.js', 'src/online.js',
@@ -26,8 +26,12 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        // V13.1: Nur erfolgreiche Antworten cachen – ein 404/500 darf
+        // die gute Offline-Kopie nicht überschreiben.
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(event.request))

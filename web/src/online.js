@@ -32,23 +32,41 @@ export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_PREFIX = 'snr-';
 
 // Erzeugt einen 6-Zeichen-Raum-Code. rand: Funktion wie Math.random ([0,1)).
+// V13.1: Codes mit SNR-Anfang werden neu gewürfelt – sie sehen aus wie
+// das optionale "snr-"-Präfix und waren früher gar nicht eintippbar
+// (normalizeRoomCode hat das SNR weggeschnitten). Der Normalizer
+// akzeptiert solche Alt-Codes trotzdem noch (siehe unten).
 export function makeRoomCode(rand) {
   const next = typeof rand === 'function' ? rand : Math.random;
-  let code = '';
-  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
-    let r = Number(next());
-    if (!Number.isFinite(r)) r = 0;
-    r = Math.min(0.999999999, Math.max(0, r));
-    code += ROOM_CODE_ALPHABET[Math.floor(r * ROOM_CODE_ALPHABET.length)];
+  const roll = () => {
+    let code = '';
+    for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+      let r = Number(next());
+      if (!Number.isFinite(r)) r = 0;
+      r = Math.min(0.999999999, Math.max(0, r));
+      code += ROOM_CODE_ALPHABET[Math.floor(r * ROOM_CODE_ALPHABET.length)];
+    }
+    return code;
+  };
+  let code = roll();
+  for (let attempt = 0; attempt < 16 && code.startsWith('SNR'); attempt++) {
+    code = roll();
   }
+  // Pathologisches rand (liefert immer SNR…): deterministisch ausweichen,
+  // statt endlos zu würfeln.
+  if (code.startsWith('SNR')) code = 'A' + code.slice(1);
   return code;
 }
 
 // Normalisiert Eingaben wie " snr-ab3k9z " -> "AB3K9Z". null wenn ungültig.
+// Das SNR-Präfix wird nur geschnitten, wenn danach noch ein voller
+// 6-Zeichen-Code übrig bleibt (Gesamtlänge 9): ein echter Alt-Code wie
+// "SNRABC" (6 Zeichen, von makeRoomCode vor V13.1 erzeugt) bleibt als
+// Code gültig und eintippbar.
 export function normalizeRoomCode(code) {
   if (typeof code !== 'string') return null;
   let c = code.trim().toUpperCase().replace(/[\s-]/g, '');
-  if (c.startsWith('SNR')) c = c.slice(3);
+  if (c.length === ROOM_CODE_LENGTH + 3 && c.startsWith('SNR')) c = c.slice(3);
   if (c.length !== ROOM_CODE_LENGTH) return null;
   for (const ch of c) if (!ROOM_CODE_ALPHABET.includes(ch)) return null;
   return c;
@@ -95,10 +113,17 @@ export function decodeMessage(str) {
 // Input <-> Bitmaske. Reihenfolge = Bit-Position. Die ersten 10 Felder sind
 // der V8-Vertrag; sneak + *Pressed kommen aus dem bestehenden Input-Objekt
 // (game.js blankInput) dazu, damit der Integrator nichts umbauen muss.
+// V13.1: longJump/look*/mapPreview/pushToTalk (+ *Pressed) fehlten im
+// Wire-Format – online kamen Weitsprung, Schauen, Map-Preview und PTT
+// beim Gegner nie an. Sie werden NUR hinten angehängt (Bits 17-25):
+// alte Clients ignorieren die hohen Bits, neue lesen alte Masken mit
+// false für die neuen Felder. Reihenfolge nie umsortieren!
 export const INPUT_FIELDS = [
   'left', 'right', 'up', 'down', 'jump', 'run', 'action', 'item', 'push',
   'pause', 'sneak', 'jumpPressed', 'actionPressed', 'itemPressed', 'pushPressed',
-  'pound', 'poundPressed'
+  'pound', 'poundPressed',
+  'longJump', 'longJumpPressed', 'lookLeft', 'lookRight', 'lookUp', 'lookDown',
+  'mapPreview', 'mapPreviewPressed', 'pushToTalk'
 ];
 
 export function inputToWire(input) {

@@ -268,6 +268,11 @@ export function createVoiceChat(options) {
   let snrVoiceLevel = 0;
   let snrVoiceRemoteLevel = 0;
   let snrVoiceEnablePromise = null;
+  // V13.1 Generation-Guard: disable() während 'requesting' entwertet den
+  // laufenden enable()/testMicrophone()-Versuch. Ohne Guard schaltete
+  // das spät auflösende getUserMedia das Mikrofon wieder an, obwohl der
+  // Spieler Voice schon ausgeschaltet hatte.
+  let snrVoiceGeneration = 0;
   let snrVoiceTestStream = null;
   let snrVoiceAudioCtx = null;
   let snrVoiceRemoteElement = snrVoiceIsObject(opts.remoteAudioElement) ? opts.remoteAudioElement : null;
@@ -753,6 +758,7 @@ export function createVoiceChat(options) {
     }
     if (snrVoiceEnablePromise) return snrVoiceEnablePromise;
 
+    const generation = ++snrVoiceGeneration;
     snrVoiceEnablePromise = (async () => {
       snrVoiceStopTestStream();
       if (!snrVoiceMediaDevices || typeof snrVoiceMediaDevices.getUserMedia !== 'function') {
@@ -766,6 +772,12 @@ export function createVoiceChat(options) {
       snrVoiceEmitState(false);
       try {
         const stream = await snrVoiceAcquireStream(snrVoiceDeviceId, true);
+        if (generation !== snrVoiceGeneration) {
+          // disable() kam dazwischen: Stream sofort freigeben, State
+          // bleibt 'off', kein Fehler, kein Meter, keine Tracks senden.
+          snrVoiceStopStream(stream);
+          return false;
+        }
         if (!snrVoiceIsObject(stream) || !snrVoiceStreamTracks(stream).length) {
           snrVoiceStopStream(stream);
           throw new Error('Kein Mikrofon-Track erhalten.');
@@ -780,6 +792,7 @@ export function createVoiceChat(options) {
         snrVoiceEmitState(true);
         return true;
       } catch (err) {
+        if (generation !== snrVoiceGeneration) return false; // disable() war schneller
         snrVoiceLocalStream = null;
         snrVoicePhase = 'error';
         snrVoiceSpeaking = false;
@@ -787,7 +800,9 @@ export function createVoiceChat(options) {
         snrVoiceEmitState(false);
         return false;
       } finally {
-        snrVoiceEnablePromise = null;
+        // Nur den eigenen Versuch aufräumen; ein neuerer enable() nach
+        // disable() darf nicht von diesem finally gelöscht werden.
+        if (generation === snrVoiceGeneration) snrVoiceEnablePromise = null;
       }
     })();
     return snrVoiceEnablePromise;
@@ -797,6 +812,8 @@ export function createVoiceChat(options) {
   // schliessen, Meter stoppen, State 'off'. Auswahl/Lautstaerke/PTT-
   // Einstellung bleiben gespeichert; Mute wird zurueckgesetzt.
   function disable() {
+    snrVoiceGeneration++; // laufendes enable()/testMicrophone() entwerten
+    snrVoiceEnablePromise = null;
     snrVoiceStopTestStream();
     snrVoiceStopMeter('local');
     snrVoiceStopMeter('remote');
@@ -963,8 +980,13 @@ export function createVoiceChat(options) {
     }
     const wanted = snrVoiceSanitizeDeviceId(deviceId) || snrVoiceDeviceId;
     snrVoiceStopTestStream();
+    const generation = snrVoiceGeneration;
     try {
       const stream = await snrVoiceAcquireStream(wanted, wanted === snrVoiceDeviceId);
+      if (generation !== snrVoiceGeneration) {
+        snrVoiceStopStream(stream); // disable() während des Tests
+        return { ok: false, error: 'Mikrofon-Test abgebrochen.', stream: null, stop: noop };
+      }
       if (!snrVoiceIsObject(stream) || !snrVoiceStreamTracks(stream).length) {
         snrVoiceStopStream(stream);
         return { ok: false, error: 'Kein Mikrofon-Track erhalten.', stream: null, stop: noop };
