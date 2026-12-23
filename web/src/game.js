@@ -2612,7 +2612,7 @@ function botControlBrain(match, p, dt) {
   // V12.6: once charging, keep holding until the form target is reached
   // (releasing early threw stage-0 dumbbells and never transformed).
   if(p.character==='eduard' && (p.eduardCharge||0)>0 && odist>170){
-    const target=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?0.75:1.45); // V13.1 thresholds 0.7/1.4
+    const target=(p.eduardFormCooldown||0)>0?0.08:((p.eduardForm||0)>=3?0.08:((p.eduardForm||0)===2?(odist>520?2.15:1.45):1.45)); // V13.4 naechste Stufe, nie zurueckstufen
     if(p.eduardCharge<target){setMove(0,false);input.action=true;input.actionPressed=false;input.jump=false;input.jumpPressed=false;input.pound=false;input.push=false;return input;}
     input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;
     input.lookUp=ody<-70;input.lookDown=ody>70;return input;
@@ -2629,8 +2629,8 @@ function botControlBrain(match, p, dt) {
     }
     // V13.2: auch aus grosser Entfernung laden, wenn keine Form aktiv
     // ist (Bot hing sonst im Routing und transformierte nie).
-    if(p.grounded&&odist>240&&(odist<760||((p.eduardForm||0)===0&&(p.eduardFormCooldown||0)<=0))&&Math.abs(ody)<900&&(p.signatureCooldown||0)<=0){
-      const chargeTarget=(p.eduardFormCooldown||0)>0?0.5:((p.eduardForm||0)>0?0.75:1.45);
+    if(p.grounded&&odist>300&&Math.abs(ody)<260&&(p.signatureCooldown||0)<=0){
+      const chargeTarget=(p.eduardFormCooldown||0)>0?0.08:((p.eduardForm||0)>=3?0.08:((p.eduardForm||0)===2?(odist>520?2.15:1.45):1.45));
       if((p.eduardCharge||0)<chargeTarget&&odist>300){setMove(0,false);input.action=true;input.actionPressed=(p.eduardCharge||0)===0;input.jump=false;input.jumpPressed=false;input.pound=false;input.push=false;return input;}
       if((p.eduardCharge||0)>0){input.action=false;input.lookRight=odx>0;input.lookLeft=odx<0;input.lookUp=ody<-70;input.lookDown=ody>70;return input;}
     }

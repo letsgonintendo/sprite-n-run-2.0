@@ -30,7 +30,7 @@ console.log('Toast oben + Version');
 console.log('Genres pro Map');
 {
   const courseIds = COURSES.map(c => c.id);
-  check('16 Maps', courseIds.length === 16, courseIds.join(','));
+  check('17 Maps', courseIds.length === 17, courseIds.join(','));
   check('jede Map hat eigenes Genre (nicht generic)',
     courseIds.every(id => MUSIC_THEMES[themeForCourse(id)].genre && themeForCourse(id) !== 'generic'));
   check('Genres sind vielfältig (>=14 verschiedene Map-Genres)',

@@ -45,7 +45,7 @@ export const STAT_KEYS = [
   'grenadeDoubleHits', 'shurikenHits', 'frostHits', 'gliderUses', 'gliderOpens', 'shurikenPickups', 'smokeUses',
   'shieldBlocks', 'coreHits', 'comebacks', 'perfectRounds', 'deaths',
   'playtimeSec', 'distinctMapsPlayed', 'distinctMapsWon',
-  'distinctCharsWon', 'distinctBotLevelsBeaten', 'winStreakBest', 'winStreakCurrent'
+  'distinctCharsWon', 'distinctBotLevelsBeaten', 'distinctCollection', 'winStreakBest', 'winStreakCurrent'
 ];
 const MODES = ['cpu', 'local', 'online'];
 const CHAR_IDS = CHARACTERS.map(c => c.id);
@@ -54,11 +54,11 @@ const COURSE_IDS = COURSES.map(c => c.id);
 function isKnownStatKey(key) {
   if (typeof key !== 'string') return false;
   if (STAT_KEYS.includes(key)) return true;
-  const m = /^(mapPlays|mapWins|charWins|botWins|modeWins):(.+)$/.exec(key);
+  const m = /^(mapPlays|mapWins|charWins|botWins|modeWins|collection):(.+)$/.exec(key);
   if (!m) return false;
   const [, kind, arg] = m;
   if (kind === 'mapPlays' || kind === 'mapWins') return COURSE_IDS.includes(arg);
-  if (kind === 'charWins') return CHAR_IDS.includes(arg);
+  if (kind === 'charWins' || kind === 'collection') return CHAR_IDS.includes(arg);
   if (kind === 'botWins') return /^[1-9]$|^10$/.test(arg);
   return MODES.includes(arg);
 }
@@ -71,7 +71,7 @@ const MAP_ICONS = {
   grassland: '🌿', underground: '💎', ice: '❄️', pipes: '🌀', castle: '🏰',
   ghosthouse: '👻', fortress: '🛡️', sky: '☁️', desert: '🏜️', jungle: '🌴',
   beach: '🏖️', volcano: '🌋', mushrooms: '🍄', night: '🌙', cave: '🦇',
-  cybercity: '🌆'
+  cybercity: '🌆', christmas: '🎄'
 };
 const mapPlay = COURSES.map(c => a(
   `map-play-${c.id}`, `Willkommen: ${c.name}`,
@@ -163,7 +163,7 @@ const GOLD = [
 ];
 
 const PLATIN = [
-  a('all-maps-played', 'Weltenbummler', 'Spiele auf allen 16 Maps mindestens ein Match.', '🗺️', 'platin', 'distinctMapsPlayed', 16),
+  a('all-maps-played', 'Weltenbummler', 'Spiele auf allen 17 Maps mindestens ein Match.', '🗺️', 'platin', 'distinctMapsPlayed', 17),
   a('all-chars-won', 'Jeder kann siegen', 'Gewinne mit jedem der 16 Charaktere mindestens ein Match.', '🎭', 'platin', 'distinctCharsWon', 16),
   a('maps-won-8', 'Halbe Welt erobert', 'Gewinne auf 8 verschiedenen Maps.', '🚩', 'platin', 'distinctMapsWon', 8),
   a('wins-100', 'Hundert Siege', 'Gewinne insgesamt 100 Matches.', '🏆', 'platin', 'wins', 100),
@@ -179,7 +179,7 @@ const PLATIN = [
 ];
 
 const DIAMANT = [
-  a('all-maps-won', 'Meister aller Maps', 'Gewinne auf allen 16 Maps mindestens ein Match.', '🌍', 'diamant', 'distinctMapsWon', 16),
+  a('all-maps-won', 'Meister aller Maps', 'Gewinne auf allen 17 Maps mindestens ein Match.', '🌍', 'diamant', 'distinctMapsWon', 17),
   a('wins-500', 'Fünfhundert Siege', 'Gewinne insgesamt 500 Matches.', '🏆', 'diamant', 'wins', 500),
   a('online-wins-200', 'Online-Legende', 'Gewinne 200 Online-Matches.', '🌐', 'diamant', 'onlineWins', 200, { mode: 'online' }),
   a('sprites-5000', 'Flammenmeer', 'Sammle insgesamt 5.000 Sprite-Flammen.', '🌊', 'diamant', 'sprites', 5000),
@@ -196,7 +196,13 @@ const LEGENDAER = [
   a('playtime-100h', 'Hundert Stunden Sprite n Run', 'Spiele insgesamt 100 Stunden.', '🌟', 'legendaer', 'playtimeSec', 360000)
 ];
 
-export const ACHIEVEMENTS = [...BRONZE, ...SILBER, ...GOLD, ...PLATIN, ...DIAMANT, ...LEGENDAER];
+const COLLECTION_ACH = [
+  a('collection-first', 'Erste Sammlung', 'Sammle deine erste charakter-eigene Sprite-Art.', '✨', 'bronze', 'distinctCollection', 1),
+  a('collection-8', 'Halbe Sammlung', 'Sammle 8 verschiedene Charakter-Sprite-Arten.', '🎨', 'gold', 'distinctCollection', 8),
+  a('collection-all', 'Komplette Collection', 'Sammle alle 16 Charakter-Sprite-Arten.', '🌈', 'platin', 'distinctCollection', 16),
+  a('map-win-christmas', 'Winter-Wunderland', 'Gewinne ein Match auf dem Weihnachtsmarkt.', '🎄', 'gold', 'mapWins:christmas', 1, { map: 'christmas' })
+];
+export const ACHIEVEMENTS = [...BRONZE, ...SILBER, ...GOLD, ...PLATIN, ...DIAMANT, ...LEGENDAER, ...COLLECTION_ACH];
 const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map(x => [x.id, x]));
 
 // --- Karten-Design --------------------------------------------------------
@@ -249,6 +255,7 @@ function syncDistinct(stats) {
   stats.distinctMapsWon = Math.max(stats.distinctMapsWon || 0, count('mapWins:'));
   stats.distinctCharsWon = Math.max(stats.distinctCharsWon || 0, count('charWins:'));
   stats.distinctBotLevelsBeaten = Math.max(stats.distinctBotLevelsBeaten || 0, count('botWins:'));
+  stats.distinctCollection = Math.max(stats.distinctCollection || 0, count('collection:'));
   return stats;
 }
 

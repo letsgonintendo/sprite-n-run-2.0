@@ -22,7 +22,7 @@ async function runShard(shard, matches, seconds) {
     const level = [4, 7, 9, 10][(shard + i) % 4];
     try {
       const m = createMatch({ mode: 'bot', course, seed, lives: Infinity, starsToWin: 99,
-        characters: [c1, c2], botLevels: [level, level], enemies: 12, coins: 12 });
+        characters: [c1, c2], botLevels: [level, level], enemyCount: 12, coinCount: 12 });
       m.state = 'playing'; m.countdown = 0;
       const steps = Math.round(seconds / DT);
       for (let sIdx = 0; sIdx < steps; sIdx++) {

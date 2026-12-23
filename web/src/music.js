@@ -306,6 +306,15 @@ export const MUSIC_THEMES = {
     '3 5 7 5 3 5 7 10 | 3 5 7 5 3 5 7 3 | 4 6 8 6 4 6 8 11 | 4 6 8 6 4 6 8 4',
     musDrumsSynthwave),
 
+  // Weihnachtsmarkt: Glocken-Arp (Sine hoch), warme Streicher-Pads,
+  // Walzer-naher Schwung, eigene Melodie (kein Weihnachtslied-Copy).
+  christmas: musTheme('christmas', 'Weihnachtsmarkt', 112, 43, 'major',
+    { lead: 'triangle', bass: 'triangle', arp: 'sine' },
+    '7 . 5 4 | 5 . 4 2 | 4 . 5 7 | 9 . 7 . | 7 . 5 4 | 5 . 4 2 | 2 3 4 5 | 4 . . .',
+    '0 . 4 . | 3 . 4 . | 2 . 4 . | 4 . 7 . | 0 . 4 . | 3 . 4 . | 4 . 3 . | 0 . . .',
+    '12 11 9 11 | 12 9 7 9 | 11 9 7 9 | 12 14 12 11 | 12 11 9 11 | 12 9 7 9 | 9 11 12 11 | 9 7 4 .',
+    musDrumsPop, 0.1),
+
   generic: musTheme('generic', 'Standard', 120, 48, 'major',
     { lead: 'square', bass: 'triangle', arp: 'triangle' },
     '4 . 5 . | 7 . 5 . | 4 . 2 . | 0 . . . | 4 . 5 . | 7 . 9 . | 7 5 4 2 | 4 . . .',
@@ -342,6 +351,7 @@ export const MUSIC_GENRES = {
   night:      { genre: 'Lo-Fi / Chill',         drive: 0.4,  pad: 0.85, verb: 0.7,  delay: 0.45, sub: 0.65, hats: 0.45 },
   cave:       { genre: 'Deep Electronic',       drive: 0.65, pad: 0.7,  verb: 0.85, delay: 0.6,  sub: 1.0,  hats: 0.5 },
   cybercity:  { genre: 'Synthwave / Techno',    drive: 1.0,  pad: 0.75, verb: 0.5,  delay: 0.4,  sub: 1.0,  hats: 0.95 },
+  christmas:  { genre: 'Winter-Wunderland (Glocken/Walzer-Pop)', drive: 0.6, pad: 0.9, verb: 0.6, delay: 0.35, sub: 0.6, hats: 0.7 },
   generic:    { genre: 'Pop',                   drive: 0.8,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.75, hats: 0.8 }
 };
 for (const [id, theme] of Object.entries(MUSIC_THEMES)) {

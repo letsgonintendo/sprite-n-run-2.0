@@ -566,6 +566,48 @@ const BASE_COURSES = [
     ],
     climbables: [vine(19, -4, 10)],
     spawns: [px(1) + 4, px(66) + 4]
+  },
+  {
+    // Weihnachtsmarkt / Winter-Wunderland (V13.5, Leon): Buden-Daecher als
+    // Plateaus, Tannenbaum-Aufstieg, Riesenrad-Silhouette im Hintergrund,
+    // Lichterketten, Schnee (ice=false, fair), warme Fenster.
+    id: 'christmas', name: 'Weihnachtsmarkt', width: px(76), ice: false, heightTiles: 29,
+    theme: { skyTop: '#0b1e3f', skyBottom: '#2b4a7a', ground: '#5b3a2a', groundDark: '#6f4a34', top: '#ffffff', topLight: '#ffffff', hill: '#16324f', hillDark: '#10263e', accent: '#ffd83d', accent2: '#ff4757', deco: 'christmas', weather: 'snow', mood: 'night', sun: '#ffe9b0', dark: true },
+    terrain: [
+      seg(0, 14, 13), seg(14, 17, 13, 11), seg(17, 27, 11), pit(27, 30),
+      seg(30, 40, 13), seg(40, 43, 13, 11), seg(43, 52, 11), pit(52, 55),
+      seg(55, 64, 12), seg(64, 67, 12, 13), seg(67, 76, 13)
+    ],
+    platforms: [
+      platform(8, 9), platform(21, 8), platform(34, 9), platform(46, 8),
+      platform(58, 8), platform(69, 9),
+      platform(14, -3, 5), platform(22, -6, 5), platform(30, -8, 5),
+      platform(38, -6, 5), platform(46, -5, 5), platform(54, -7, 5), platform(62, -4, 5)
+    ],
+    solids: [
+      pipe(5, 13, 2), pipe(33, 13, 3), pipe(60, 12, 2),
+      block(18, 8), block(19, 8, 'brick'), block(20, 8),
+      block(44, 8), block(45, 8, 'brick'),
+      block(74, 9), block(24, -9), block(32, -11, 'brick'), block(56, -10),
+      block(64, 6, 'ropeArrow')
+    ],
+    coins: [
+      ...coinRow(2, 12, 3), ...coinRow(35, 12, 3), ...coinRow(68, 12, 3),
+      ...coinRow(23, -7, 3), ...coinRow(55, -8, 3)
+    ],
+    enemies: [
+      enemy('walker', 12), enemy('turtle', 24), enemy('flyer', 36, 7),
+      enemy('walker', 48), enemy('turtle', 62), enemy('walker', 72),
+      enemy('flyer', 32, -9), enemy('flyer', 60, -8)
+    ],
+    starSpawns: [
+      spawnPoint(9, 7), spawnPoint(22, 6), spawnPoint(28, 9),
+      spawnPoint(38, 8), spawnPoint(47, 6), spawnPoint(59, 6),
+      spawnPoint(70, 7), spawnPoint(0, 12), spawnPoint(75, 12),
+      spawnPoint(16, -5), spawnPoint(24, -8), spawnPoint(48, -7), spawnPoint(64, -6)
+    ],
+    climbables: [vine(18, -3, 11)],
+    spawns: [px(1) + 4, px(66) + 4]
   }
 ];
 
@@ -591,7 +633,8 @@ const EXTENSION_SPECS = {
   mushrooms:  { hazard: 'pit',   mirror: false, vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'walker',     coinKeep: 12 },
   night:      { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'ghost', extra: 'walker',     coinKeep: 12 },
   cave:       { hazard: 'pit',   mirror: false, vineFirst: false, ground: ['spiky', 'walker'],  air: 'ghost', extra: 'plant',      coinKeep: 12 },
-  cybercity:  { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'flyer', extra: 'plant',      coinKeep: 12 }
+  cybercity:  { hazard: 'pit',   mirror: true,  vineFirst: false, ground: ['walker', 'spiky'],  air: 'flyer', extra: 'plant',      coinKeep: 12 },
+  christmas:  { hazard: 'pit',   mirror: false, vineFirst: true,  ground: ['walker', 'turtle'], air: 'flyer', extra: 'plant',      coinKeep: 12 }
 };
 
 // Terrain surface row at a tile position (fractional on slopes), or

@@ -293,9 +293,9 @@ function renderPlayerCard(container, view) {
     `💥 Pounds ${st.pounds || 0}`, `🪙 Münzen ${st.coins || 0}`,
     `🌐 Online-Siege ${st.onlineWins || 0}`,
     `🤖 Höchste Bot-Stufe ${highestBotBeaten() || '–'}`,
-    `🏅 ${profile.unlocked.length}/103 Achievements`
+    `🏅 ${profile.unlocked.length}/${profileLib.ACHIEVEMENTS.length} Achievements`
   ] : [`🏆 Siege ${view.wins || 0}`,
-    `🏅 ${view.achievementsCount || 0}/103 Achievements`];
+    `🏅 ${view.achievementsCount || 0}/${profileLib.ACHIEVEMENTS.length} Achievements`];
   for (const line of lines) {
     const span = document.createElement('span'); span.textContent = line;
     stats.appendChild(span);
@@ -968,13 +968,6 @@ function focusablesFor(name) {
         ...charCards.map(c => c.el),
         ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
         $('charBack')];
-    case 'card':
-      remoteCard = profileLib.sanitizePublicCard(msg.card);
-      if (!$('onlineLoading').classList.contains('hidden')) {
-        showOnlineLoading($('onlineLoadingStatus').textContent);
-      }
-      updateHud();
-      break;
     case 'map': return [...mapCards.map(c => c.el), $('mapBack')];
     case 'items': return [...itemCells.map(c => c.el),
       $('itemsAll'), $('itemsNone'), $('itemsClassic'), $('itemsBack')];
@@ -1377,7 +1370,7 @@ function refreshCharacter() {
   if (strip) {
     const lvl = profileLib.levelFor(profile);
     strip.textContent = `🪪 ${profile.name} · Level ${lvl.level} ${lvl.rankName} · ` +
-      `🏅 ${profile.unlocked.length}/103` +
+      `🏅 ${profile.unlocked.length}/${profileLib.ACHIEVEMENTS.length}` +
       (versus === 'online' && remoteCard
         ? ` · Gegner: ${remoteCard.name} (Level ${remoteCard.level})` : '');
   }
@@ -1479,6 +1472,7 @@ function deselectCharacter() {
     const me = onlineState.localIndex;
     if (!chosen[me] || onlineState.started) return false;
     const wasReady = onlineState.localReady;
+    if (onlineState.pendingStart) { onlineState.pendingStart = null; onlineSend({ type: 'startCancel' }); hideOnlineLoading(); }
     chosen[me] = false;
     onlineState.localReady = false;
     saveSelection();
@@ -1889,6 +1883,22 @@ function buildProfileScreen() {
     $('profileBannerGrid').appendChild(el);
     profilePickButtons.banner.push({ id: bn.id, el, unlock: bn.unlock });
   }
+  const collGrid = $('collectionGrid');
+  if (collGrid && config.COLLECTION_SPRITES) {
+    for (const c of CHARACTERS) {
+      const def = config.COLLECTION_SPRITES[c.id]; if (!def) continue;
+      const el = document.createElement('div');
+      el.className = 'achievement collection-item'; el.dataset.collection = c.id;
+      el.innerHTML = '';
+      const ic = document.createElement('span'); ic.textContent = def.icon; ic.style.fontSize = '28px';
+      const tx = document.createElement('span');
+      const t = document.createElement('b'); t.textContent = def.name;
+      const d = document.createElement('small'); d.textContent = `${c.name} · ${def.desc}`;
+      const m = document.createElement('small'); m.className = 'ach-meta collection-count';
+      tx.appendChild(t); tx.appendChild(d); tx.appendChild(m);
+      el.appendChild(ic); el.appendChild(tx); collGrid.appendChild(el);
+    }
+  }
   for (const ach of profileLib.ACHIEVEMENTS) {
     const el = document.createElement('button');
     el.type = 'button'; el.className = 'achievement locked';
@@ -1940,8 +1950,15 @@ function refreshProfile() {
     b.el.classList.toggle('locked',
       !!(b.unlock && !profile.unlocked.includes(b.unlock)));
   }
+  const collItems = document.querySelectorAll?.('.collection-item') || [];
+  let collHave = 0;
+  collItems.forEach(el => { const n = profile.stats[`collection:${el.dataset.collection}`] || 0;
+    if (n > 0) collHave++;
+    el.classList.toggle('locked', n === 0);
+    const m = el.querySelector('.collection-count'); if (m) m.textContent = n > 0 ? `✓ ${n}× gesammelt` : 'Noch nicht gesammelt'; });
+  const ch = $('collectionHead'); if (ch) ch.textContent = `🎨 Sprite-Collection (${collHave}/16 Arten)`;
   $('profileAchHead').textContent =
-    `🏅 Achievements (${profile.unlocked.length}/103)`;
+    `🏅 Achievements (${profile.unlocked.length}/${profileLib.ACHIEVEMENTS.length})`;
   $('profileEmblemHint').textContent =
     `Ausgerüstet: ${profile.emblems.filter(Boolean).length}/3 – ` +
     'freigeschaltetes Achievement antippen zum Ausrüsten/Ablegen.';
@@ -2030,7 +2047,7 @@ function leaveQueue() {
   playCue('menuBack');
 }
 async function copyDiagnose() {
-  const d = onlineState.session?.diagnostics?.() || { state: 'keine Session' };
+  const d = onlineState.session?.diagnostics?.() || onlineState.lastDiagnose || { state: 'keine Session' };
   const net = navigator.connection?.effectiveType || '-';
   const text = 'Sprite n Run Online-Diagnose\n' +
     `Fehlercode: ${d.errorCode || '-'} · Relay: ${d.relay ? 'an' : 'aus'} (erzwungen: ${d.forceRelay ? 'ja' : 'nein'})\n` +
@@ -2086,7 +2103,7 @@ function trackMatchEvent(ev) {
   const me = localPlayerIndex();
   const mine = ev.player === me;
   switch (ev.type) {
-    case 'starCollect': if (mine) trackStat('sprites'); break;
+    case 'starCollect': if (mine) { trackStat('sprites'); const ch = matchCharacters[me]; if (ch) trackStat(`collection:${ch}`); } break;
     case 'coin': if (mine) trackStat('coins'); break;
     case 'stomp':
       if (mine) trackStat(ev.pound ? 'pounds' : 'stomps');
@@ -2253,6 +2270,11 @@ function ensureOnlineSession() {
         maybeStartVoiceCall();
         playCue('menuSelect');
         sendOnlineCard();
+        // V13.4 Reconnect-Resync: eigene Wahl/Bereit erneut senden
+        if (!onlineState.started && chosen[onlineState.localIndex]) {
+          onlineSend({ type: 'char', id: selection.characters[onlineState.localIndex] });
+          if (onlineState.localReady) onlineSend({ type: 'ready' });
+        }
         if (!onlineState.started) {
           showOnlineLoading('Verbunden! Map und Charaktere wählen …');
           hideOnlineLoading(2600);
@@ -2396,8 +2418,21 @@ function handleOnlineMessage(msg) {
         if (vst.state === 'on' || vst.state === 'muted') onlineSend({ type: 'voiceReady' });
       } else maybeStartVoiceCall();
       break;
+    case 'card':
+      remoteCard = profileLib.sanitizePublicCard(msg.card);
+      if (!$('onlineLoading').classList.contains('hidden')) {
+        showOnlineLoading($('onlineLoadingStatus').textContent);
+      }
+      updateHud();
+      break;
     case 'startPending':
-      if (!onlineState.isHost) showOnlineLoading('Host hat gestartet – du lädst nach …');
+      // V13.4: kein modales Banner beim Gast (Deadlock) - nur Hinweis,
+      // Charakterwahl bleibt bedienbar.
+      if (!onlineState.isHost) showToast('Host ist bereit – wähle deinen Charakter und tippe Start!', 4200);
+      break;
+    case 'startCancel':
+      hideOnlineLoading();
+      showToast('Host hat den Start zurückgenommen.', 3200);
       break;
     case 'start':
       // Doppeltes/verspätetes Start darf ein laufendes Match nie resetten.
@@ -2435,7 +2470,7 @@ function maybeStartOnline() {
     // Host may start anytime: queue start, guest loads in afterwards.
     onlineState.pendingStart = true;
     onlineState.pendingStartAt = Date.now();
-    showOnlineLoading('Start vorgemerkt – warte auf Mitspieler … (lädt nach)'); onlineSend({type:'startPending'});
+    showToast('Start vorgemerkt – warte auf Mitspieler … B nimmt zurück.', 4200); onlineSend({type:'startPending'});
     setOnlineStatus('Start vorgemerkt – Spiel beginnt, sobald beide verbunden & bereit sind.');
     return;
   }
@@ -2523,6 +2558,7 @@ function closeOnline() {
   // 'closed'-Callback darf dann kein „Verbindung getrennt“ + Menü-
   // Wechsel mehr auslösen, wenn der Spieler selbst geht (V8.2).
   const session = onlineState.session;
+  try { onlineState.lastDiagnose = session?.diagnostics?.() || onlineState.lastDiagnose; } catch { /* egal */ }
   onlineState.session = null;
   remoteCard = null;
   hideOnlineLoading();
@@ -3553,9 +3589,10 @@ function renderLobbyList() {
     b.type = 'button'; b.className = 'menu-item menu-bar lobby-entry';
     b.dataset.code = lob.code;
     const hero = characterById(lob.characterId);
-    const friend = lobbyState.friends.some(f => f.code === lob.code);
+    const friend = lobbyState.friends.some(f => f.code === lob.hostFriendCode);
+    const own = onlineState.isHost && onlineState.code && lob.code === onlineState.code;
     const main = document.createElement('span');
-    main.textContent = `${friend ? '⭐ ' : ''}${lob.hostName} · Level ${lob.level} · ${hero?.name || ''}`;
+    main.textContent = `${own ? '🏠 Dein Raum · ' : friend ? '⭐ ' : ''}${lob.hostName} · Level ${lob.level} · ${hero?.name || ''}`;
     const meta = document.createElement('span');
     meta.className = 'lobby-meta';
     meta.textContent = `${lobbyCourseName(lob.mapId)} · 🔥 ${lob.starsToWin} Sprites · ` +
@@ -3564,9 +3601,9 @@ function renderLobbyList() {
       lobbyVisibilityLabel(lob.visibility);
     main.appendChild(meta);
     const join = document.createElement('span');
-    join.textContent = 'Beitreten ▶';
+    join.textContent = own ? 'Wartet …' : 'Beitreten ▶';
     b.appendChild(main); b.appendChild(join);
-    b.addEventListener('click', () => joinLobbyByCode(lob.code));
+    b.addEventListener('click', () => { if (own) { showToast('Das ist dein eigener Raum – warte auf deinen Mitspieler!', 3000); return; } joinLobbyByCode(lob.code); });
     wireHover(b);
     box.appendChild(b);
   }
@@ -3915,6 +3952,7 @@ $('onlineJoin').addEventListener('click', () => {
     $('onlineJoinCode').focus?.();
     return;
   }
+  unpublishLobby(); // Geister-Lobby vermeiden
   versus = 'online'; flow = true;
   onlineState.isHost = false; onlineState.localIndex = 1;
   chosen = [false, false, false, false]; onlineState.localReady = false; onlineState.remoteReady = false;
@@ -4344,6 +4382,7 @@ function frameLoop(now) {
   pollMenuGamepad(now);
   if (onlineState.pendingStart && Date.now() - onlineState.pendingStartAt > 120000) {
     onlineState.pendingStart = null; onlineState.localReady = false;
+    onlineSend({ type: 'startCancel' });
     hideOnlineLoading(); showToast('Start abgebrochen: Mitspieler nicht rechtzeitig verbunden (Timeout).', 5200);
     updateStartBar();
   }

@@ -433,7 +433,7 @@ function snrPeerJsTransport(opts) {
     });
     peer.on('connection', (c) => {
       if (closed) return;
-      if (conn && conn.open) { try { c.close(); } catch { /* zweiter Gast wird abgewiesen */ } return; }
+      if (conn || opts.role === 'guest') { try { c.close(); } catch { /* V13.4: zweiter Gast/Fremder abgewiesen, auch waehrend ICE */ } return; }
       wireConnection(c);
     });
 
@@ -467,7 +467,7 @@ function snrPeerJsTransport(opts) {
     });
   }).catch(() => {
     fail('cdn', 'Die Online-Bibliothek (PeerJS) konnte nicht geladen werden. ' +
-      'Internetverbindung prüfen oder die manuelle Verbindung per Code nutzen.');
+      'Internetverbindung prüfen und erneut versuchen.');
   });
 
   return {
@@ -537,6 +537,9 @@ export function createOnlineSession(options = {}) {
   let pingTimer = null;
   let reconnectTimer = null;
   let reconnectAttempts = 0;
+  let wasConnected = false;
+  let unavailableRetries = 0;
+  let lastPongAt = 0;
   let codeRegenerations = 0;
   let rttMs = null;
   let pending = null;         // {resolve, reject} für host()/join()
@@ -600,11 +603,17 @@ export function createOnlineSession(options = {}) {
     if (!(pingIntervalMs > 0)) return;
     pingTimer = setInterval(() => {
       if (sm.state() !== 'connected') return;
+      // V13.4 Dead-Peer: >6s kein Pong -> Drop + Reconnect statt ewig warten
+      if (lastPongAt && now() - lastPongAt > 6000) { handleDrop('network', 'Verbindung zum Mitspieler verloren.'); return; }
       rawSend(encodeMessage({ type: '__ping', t: now() }));
     }, pingIntervalMs);
   }
 
   function handleOpen() {
+    lastErrorKind = null; // Diagnose nach Relay-Erfolg: SNR-OK
+    lastPongAt = now();
+    wasConnected = true;
+    unavailableRetries = 0;
     reconnectAttempts = 0;
     relayRetries = 0;
     relayTried = relayActive; // nach Drop darf Direkt erneut Relay bekommen
@@ -623,6 +632,7 @@ export function createOnlineSession(options = {}) {
       return;
     }
     if (msg.type === '__pong') {
+      lastPongAt = now();
       if (Number.isFinite(msg.t)) {
         const sample = Math.max(0, now() - msg.t);
         rttMs = rttMs === null ? sample : Math.round(rttMs * 0.7 + sample * 0.3);
@@ -687,6 +697,15 @@ export function createOnlineSession(options = {}) {
         if (intentionalClose) return;
         startTransport();
       }, relayRetryDelayMs);
+      return;
+    }
+    if (kind === 'peer-unavailable' && !manual && unavailableRetries < 3) {
+      // V13.4: Host erstellt/reconnectet/registriert gerade neu -> warten
+      // statt final 'Code pruefen' (Reconnect-Rennen + Beitritt zu frueh).
+      unavailableRetries++;
+      teardownTransport();
+      emitStatus('connecting', { message: 'Raum wird gesucht … (Versuch ' + unavailableRetries + ' von 3)' });
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; if (!intentionalClose) startTransport(); }, 1300);
       return;
     }
     if (kind === 'peer-unavailable' || kind === 'fatal' || kind === 'cdn' || kind === 'ice') {
@@ -922,7 +941,10 @@ export function createOnlineSession(options = {}) {
       }
       intentionalClose = true;
       stopTimers();
-      teardownTransport();
+      const t = transport; transport = null;
+      // V13.4: __bye erst flushen lassen, dann zerstoeren (Gegner sieht
+      // 'Mitspieler getrennt' statt Drop+Reconnect ins Leere).
+      if (t) setTimeout(() => { try { t.close(); } catch { /* egal */ } }, 300);
       settlePending(new Error('Verbindung wurde geschlossen'));
       if (sm.state() !== 'idle') emitStatus('closed');
       else sm.transition('closed');
@@ -954,6 +976,10 @@ export function createOnlineSession(options = {}) {
       forceRelay = value === true;
       if (manual || !role || !roomCode) return forceRelay;
       const st = sm.state();
+      if (st === 'error' && relayActive !== forceRelay) {
+        relayActive = forceRelay; relayTried = forceRelay; relayRetries = 0;
+        intentionalClose = false; beginSession(role, roomCode); return forceRelay;
+      }
       if ((st === 'connecting' || st === 'waiting') && relayActive !== forceRelay) {
         relayActive = forceRelay;
         relayTried = forceRelay;

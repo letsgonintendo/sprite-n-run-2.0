@@ -31,7 +31,7 @@
 // types / deco values / item icons fall back gracefully instead of crashing.
 // Also renders a low-resolution copy into the backdrop canvas, which CSS
 // blurs behind the dashed frame.
-import { VIEW_W, VIEW_H, MINIMAP_H, TILE, PLAYER_NAMES, COLLECTIBLE_LABELS, CHARACTERS as CHAR_DEFS } from './config.js';
+import { VIEW_W, VIEW_H, MINIMAP_H, TILE, PLAYER_NAMES, COLLECTIBLE_LABELS, COLLECTION_SPRITES, CHARACTERS as CHAR_DEFS } from './config.js';
 import * as configModule from './config.js';
 import { PALETTES, CHARACTERS, FLAME, TILES, ENEMIES, ITEM_ICONS, PAINT_PROFILES } from './pixelart.js';
 import { center, terrainHeightAt, wrappedDx, rouletteItemAt } from './game.js';
@@ -661,7 +661,7 @@ function mapToCanvas(rows, paletteName, profileKey) {
   if (hit) return hit;
   const sw = Math.max(1, ...rows.map(r => r.length)), sh = Math.max(1, rows.length);
   // Heroes 4x (120x144); small sprites up to ~112px on the long side.
-  const ss = sh >= 30 ? 4 : clampR(Math.round(96 / Math.max(sw, sh)), 3, 5);
+  const ss = sh >= 30 ? 6 : clampR(Math.round(128 / Math.max(sw, sh)), 4, 6); // V13.5 hi-res 180x216 Helden
   const tw = sw * ss, th = sh * ss;
   // Bake at double resolution and downsample at the end: the extra
   // averaging melts colour-region borders into painted gradients.
@@ -688,7 +688,7 @@ function mapToCanvas(rows, paletteName, profileKey) {
     fg.drawImage(c, 0, 0, tw, th);
     c = fin;
   }
-  if (_paintCache.size > 420) _paintCache.clear();
+  if (_paintCache.size > 300) _paintCache.clear(); // hi-res Budget
   _paintCache.set(cacheKey, c);
   return c;
 }
@@ -1385,7 +1385,7 @@ function paintLayer(g, theme, deco, layer) {
     mushrooms: ['#9fe8ff', '#ffffff'], snow: ['#ffffff'], crystals: ['#45d2ff', '#9775fa'],
     volcano: ['#ff8a3d', '#ffb703'], night: ['#ffe45e'], ghost: ['#ffd678'],
     fortress: ['#ffb74d'], torches: ['#ffb74d'], pipes: ['#7dd7ff'], desert: ['#fff3d6'],
-    beach: ['#ffffff', '#ffd9e8'], cybercity: ['#ff2e88', '#22e6ff', '#ffe45e']
+    beach: ['#ffffff', '#ffd9e8'], cybercity: ['#ff2e88', '#22e6ff', '#ffe45e'], christmas: ['#ffd83d', '#ff4757', '#51ffb0', '#ffffff']
   }[deco];
   if (dotCols) {
     for (let i = 0; i < 42; i++) {
@@ -1514,6 +1514,34 @@ function paintLayer(g, theme, deco, layer) {
             g.strokeStyle = 'rgba(34,230,255,.8)';
             g.lineWidth = 3.4;
             g.beginPath(); g.ellipse(ox + 34 * sc, by - 168 * sc, 30 * sc, 11 * sc, 0, 0, TAU); g.stroke();
+          }
+          break;
+        }
+        case 'christmas': {
+          // V13.5 Winter-Wunderland: Riesenrad, Buden, Tannenbaum, Lichter
+          if (layer === 0) { // Riesenrad-Silhouette mit Gondeln + Lichtern
+            const rx = ox, ry = by - 190 * sc, rr = 150 * sc;
+            g.strokeStyle = colDark; g.lineWidth = 7 * sc;
+            g.beginPath(); g.arc(rx, ry, rr, 0, TAU); g.stroke();
+            g.beginPath(); g.arc(rx, ry, rr * 0.62, 0, TAU); g.stroke();
+            for (let k = 0; k < 8; k++) { const a = k * TAU / 8;
+              g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx + Math.cos(a) * rr, ry + Math.sin(a) * rr); g.stroke();
+              g.fillStyle = ['#ffd83d','#ff4757','#51ffb0','#45d2ff'][k % 4];
+              g.beginPath(); g.arc(rx + Math.cos(a) * rr, ry + Math.sin(a) * rr + 10 * sc, 11 * sc, 0, TAU); g.fill(); }
+            g.strokeStyle = colDark; g.lineWidth = 9 * sc;
+            g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx - 70 * sc, by + 18); g.moveTo(rx, ry); g.lineTo(rx + 70 * sc, by + 18); g.stroke();
+          } else if (i % 2 === 0) { // Weihnachtsbude, warmes Fenster, Schneedach
+            g.fillStyle = colDark; g.fillRect(ox - 72 * sc, by - 92 * sc, 144 * sc, 106 * sc);
+            g.fillStyle = '#7a2e2e'; g.beginPath(); g.moveTo(ox - 86 * sc, by - 92 * sc); g.lineTo(ox, by - 142 * sc); g.lineTo(ox + 86 * sc, by - 92 * sc); g.closePath(); g.fill();
+            g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(ox - 86 * sc, by - 92 * sc); g.lineTo(ox, by - 142 * sc); g.lineTo(ox + 86 * sc, by - 92 * sc); g.lineTo(ox + 70 * sc, by - 92 * sc); g.lineTo(ox, by - 128 * sc); g.lineTo(ox - 70 * sc, by - 92 * sc); g.closePath(); g.fill();
+            g.fillStyle = 'rgba(255,205,110,.98)'; g.fillRect(ox - 48 * sc, by - 72 * sc, 96 * sc, 46 * sc);
+            for (let k = 0; k < 7; k++) { g.fillStyle = ['#ffd83d','#ff4757','#51ffb0','#45d2ff'][k % 4];
+              g.beginPath(); g.arc(ox - 66 * sc + k * 22 * sc, by - 96 * sc + Math.sin(k) * 5 * sc, 5.5 * sc, 0, TAU); g.fill(); }
+          } else { // geschmueckter Tannenbaum
+            silPine(g, ox, by + 14, sc * 1.5, '#14532d', trunk);
+            for (let k = 0; k < 12; k++) { g.fillStyle = ['#ffd83d','#ff4757','#45d2ff','#ff8fb3'][k % 4];
+              g.beginPath(); g.arc(ox + (hash01(k + i, 55) - 0.5) * 90 * sc, by - 30 * sc - hash01(k + i, 56) * 150 * sc, 5 * sc, 0, TAU); g.fill(); }
+            g.fillStyle = '#ffd83d'; g.beginPath(); g.arc(ox, by - 205 * sc, 9 * sc, 0, TAU); g.fill();
           }
           break;
         }
@@ -2976,9 +3004,11 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const t = match.elapsed || 0;
     const frame = sprites.flame[Math.floor(t * 9 + phase) % sprites.flame.length];
     const bob = Math.sin(t * 3.2 + phase) * 5;
-    drawGlow(c, x, y + bob, size * 1.05, '#45d2ff', 0.62);
+    const coll = (typeof COLLECTION_SPRITES !== 'undefined' && COLLECTION_SPRITES[match.players?.[0]?.character]) || null;
+    drawGlow(c, x, y + bob, size * 1.05, coll?.color || '#45d2ff', 0.62);
     addLight(x, y + bob, size * 3.6, 0.95);
     drawImage(c, frame, x - size / 2, y - size / 2 + bob, size, size * 1.08);
+    if (coll?.icon) { c.save(); c.font = `${Math.round(size * 0.42)}px sans-serif`; c.textAlign = 'center'; c.fillText(coll.icon, x + size * 0.42, y - size * 0.42 + bob); c.restore(); }
     for (let i = 0; i < 3; i++) {
       const a = t * 2.6 + phase + i * (TAU / 3);
       sparkle(c, x + Math.cos(a) * size * 0.62, y + bob + Math.sin(a) * size * 0.4,

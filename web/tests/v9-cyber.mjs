@@ -33,8 +33,8 @@ const width = course.width / TILE;
 const BASE_WIDTH = 76; // base layout before the eastern extension
 
 console.log('V9 cybercity: identity, theme, size');
-check('16 courses, cybercity is the new 16th',
-  COURSES.length === 16 && COURSES[15].id === 'cybercity' &&
+check('17 courses, christmas 17th',
+  COURSES.length === 17 && COURSES[15].id === 'cybercity' &&
   course === COURSES[15] && course.name === 'Cyberpunk-Stadt');
 check('theme fields for render: deco/weather/mood/dark + neon accents',
   course.theme.deco === 'cybercity' && course.theme.weather === 'rain' &&

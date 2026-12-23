@@ -398,7 +398,7 @@ console.log('Mikrofon-Liste und Auswahl');
   ];
   voice.selectMicrophone('mic-a');
   const preList = await voice.listMicrophones();
-  check('Ohne Labels: ein ehrlicher Standard-Eintrag + needsPermission (V13.3)',
+  check('Ohne Labels: ein ehrlicher Standard-Eintrag + needsPermission (V13.4)',
     preList.length === 1 &&
     preList[0].deviceId === 'default' &&
     preList.every((d) => d.needsPermission === true));

@@ -35,6 +35,25 @@ export const EDUARD_FORMS = [
   { stage: 2, name: 'Pump-Form 2', duration: 9, cooldown: 5, speed: 1.15, damageBonus: 1, knock: 1.45 },
   { stage: 3, name: 'MAX-PUMP-FORM', duration: 11, cooldown: 6, speed: 1.18, damageBonus: 1, knock: 1.55 }
 ];
+// V13.5 Collection-Sprites: jede Figur sammelt ihre eigene Art.
+export const COLLECTION_SPRITES = {
+  leon:{name:'Halo-Sprite',icon:'😇',color:'#ffd83d',desc:'Goldene Flamme mit Heiligenschein und lila Portal-Funken.'},
+  mori:{name:'Maus-Sprite',icon:'🖱️',color:'#ff7a00',desc:'Orange Flamme mit leuchtender Gaming-Maus und Kabel-Schweif.'},
+  eduard:{name:'Hantel-Sprite',icon:'🏋️',color:'#ff4757',desc:'Rote Pump-Flamme, die eine Mini-Hantel stemmt.'},
+  astronaut:{name:'Sternen-Sprite',icon:'🚀',color:'#3ec6ff',desc:'Blau-weisse Flamme mit Sonnenbrille und Sternenstaub.'},
+  ninja:{name:'Spuraito',icon:'🥷',color:'#e63946',desc:'Dunkle Schattenflamme mit rotem Stirnband.'},
+  cowboy:{name:'Lasso-Sprite',icon:'🤠',color:'#c98d4e',desc:'Sandige Flamme mit kreisendem Mini-Lasso.'},
+  waldlaeuferin:{name:'Blatt-Sprite',icon:'🍃',color:'#35d07a',desc:'Gruene Flamme mit Blatt-Krone und Pfeil-Funken.'},
+  piratin:{name:'Beute-Sprite',icon:'🏴‍☠️',color:'#2a97a3',desc:'Tuerkise Flamme mit Goldmuenzen-Glitzer.'},
+  ritter:{name:'Wappen-Sprite',icon:'🛡️',color:'#b9c6d8',desc:'Silberne Flamme mit Wappen-Schild.'},
+  roboter:{name:'Volt-Sprite',icon:'⚡',color:'#2ed3b7',desc:'Elektrische Flamme mit Antenne und Blitzen.'},
+  magierin:{name:'Mana-Sprite',icon:'🔮',color:'#9775fa',desc:'Lila Flamme mit Mond und Sternenfunken.'},
+  samurai:{name:'Ehren-Sprite',icon:'🌸',color:'#ff8fb3',desc:'Rosa Flamme mit Kirschblueten.'},
+  wikingerin:{name:'Runen-Sprite',icon:'🪓',color:'#ffb74d',desc:'Bernstein-Flamme mit Runenzeichen.'},
+  detektiv:{name:'Spuren-Sprite',icon:'🔍',color:'#ffe45e',desc:'Gelbe Flamme mit Lupe und Fussabdruecken.'},
+  rennfahrerin:{name:'Turbo-Sprite',icon:'🏁',color:'#51ffb0',desc:'Gruene Speed-Flamme mit Zielflagge.'},
+  cyberpunk:{name:'Neon-Sprite',icon:'🦾',color:'#ff2ea6',desc:'Neon-pinke Flamme mit Glitch-Streifen.'}
+};
 export const CHARACTERS = [
   { id: 'leon', name: 'Leon', label: 'Halo', role: 'Cyberpunk-Jesus-Cosplay', color: '#ffd83d', foreground: true, grabRange: 2.1, signature: 'chain', signatureName: 'Gold-Lila Ketten-Portale', desc: 'Lockiger blonder Typ mit Heiligenschein. Morgenstern-Kette aus Portalen visiert den nächsten Spieler an und stunnt 2 Sekunden – Schild negiert.' },
   { id: 'mori', name: 'Mori', label: 'Maus', role: 'Bürostuhl-Stratege', color: '#ff7a00', foreground: true, grabRange: 1.7, signature: 'nuke', signatureName: 'Steuerbare Strategische Nuke', desc: 'Sitzt immer am Schreibtisch auf seinem Bürostuhl und rollt nur durch die Gegend. Steuert alles mit einer Hand an der Maus und lenkt seine Nuke per rechtem Stick.' },
