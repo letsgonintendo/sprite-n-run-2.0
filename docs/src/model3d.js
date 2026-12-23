@@ -1,8 +1,8 @@
-// V24: Stil Mitte rechts (Leons Referenz): feiner detailreicher Voxel,
-// braune/erdige Palette, Bart, langer Mantel, Guertel mit Taschen,
-// Stiefel mit Stulpen, kleine symmetrische Bloecke/Halbbloecke,
-// Tiefe/Rundungen durch Stufung. Alle Sprites im Spiel sind Render
-// der jeweiligen Figur (assets/portraits-v24/).
+// V25: Viel mehr Detail, lebendig statt blass (Mitte-rechts-Vorgabe
+// ignoriert): satte Farben, starke Kontraste, Rim-Light, feinere
+// symmetrische Bloecke/Halbbloecke, Gesicht/Haare/Kleidung/Accessoires/
+// Waffen detailreich. Alle Sprites im Spiel sind Render der jeweiligen
+// Figur (assets/portraits-v25/). Ohne Hintergrund/Plattform/Schatten.
 // V23: Block-Modellierung wie gestapelte symmetrische Bloecke.
 // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
@@ -30,22 +30,22 @@ export const SMASH_CAMERA = { yawDeg: 28, pitchDeg: 8, fovDeg: 30 };
 // Charakter-Definitionen: weniger Details (pre-Reskin), realistische
 // Koerpermasse (build: Breite/Hoehe/Masse), eigene Farbpalette + Props.
 export const MODEL3D_DEFS = {
-  leon:        { skin:'#e8b48a', hair:'#e8c85a', top:'#e8dcc4', bottom:'#8a6a4a', accent:'#8b5cf6', shoe:'#7a5a3a', build:[1,.98,.95], hairStyle:'curly', beard:'#d9b45a', prop:'halo', robe:true },
-  mori:        { skin:'#d9a06b', hair:'#1c1c22', top:'#23232b', bottom:'#2b2b33', accent:'#ff7a00', shoe:'#17171c', build:[1,1,1], hairStyle:'slick', beard:'#1c1c22', prop:'desk', tie:'#ff7a00' },
-  eduard:      { skin:'#e0a878', hair:'#c23b22', top:'#e0a878', bottom:'#c62828', accent:'#ffd83d', shoe:'#5a3a22', build:[1.28,.96,1.35], hairStyle:'spiky', prop:'dumbbell', bare:true },
-  astronaut:   { skin:'#f0c8a0', hair:'#5a3a22', top:'#d8cfc0', bottom:'#7a6a55', accent:'#3ec6ff', shoe:'#8a97a5', build:[1.05,1,1.1], hairStyle:'helmet', prop:'jetpack' },
-  ninja:       { skin:'#d9a06b', hair:'#14141c', top:'#3a2f28', bottom:'#2c241e', accent:'#c23b22', shoe:'#14141c', build:[.92,1,.9], hairStyle:'mask', prop:'shuriken' },
-  cowboy:      { skin:'#d9a06b', hair:'#4a2f1c', top:'#8a5a33', bottom:'#3a4a6b', accent:'#c98d4e', shoe:'#4a2f1c', build:[1,1.02,1], hairStyle:'hat', beard:'#3a2618', prop:'lasso' },
-  waldlaeuferin:{ skin:'#c98a5e', hair:'#2c1c12', top:'#5a6b3f', bottom:'#5a4632', accent:'#35d07a', shoe:'#4a3524', build:[.9,1,.88], hairStyle:'long', prop:'bow' },
-  piratin:     { skin:'#e0aa7a', hair:'#6b2a1c', top:'#7a3a2c', bottom:'#4a3524', accent:'#2a97a3', shoe:'#3a2a1c', build:[.95,.99,.95], hairStyle:'long', prop:'sabre', skirt:true },
-  ritter:      { skin:'#e8b48a', hair:'#7a5a3a', top:'#9a8f7d', bottom:'#6b5a44', accent:'#c62828', shoe:'#6b7885', build:[1.15,1.02,1.25], hairStyle:'helm', beard:'#5a4632', prop:'shield' },
-  roboter:     { skin:'#b9c6d8', hair:'#2ed3b7', top:'#7a6a55', bottom:'#5a4a38', accent:'#2ed3b7', shoe:'#333f47', build:[1.1,.98,1.2], hairStyle:'antenna', prop:'core', robot:true },
-  magierin:    { skin:'#f0c8b0', hair:'#8b5cf6', top:'#6b4a3a', bottom:'#4f3828', accent:'#9775fa', shoe:'#3a2560', build:[.9,.98,.88], hairStyle:'wizard', prop:'wand', robe:true },
-  samurai:     { skin:'#e0aa7a', hair:'#1c1c22', top:'#5a4632', bottom:'#453522', accent:'#ff8fb3', shoe:'#2c2c33', build:[.98,1.01,.95], hairStyle:'topknot', beard:'#1c1c22', prop:'katana' },
-  wikingerin:  { skin:'#f0c0a0', hair:'#c96a2c', top:'#6e4526', bottom:'#54402c', accent:'#e2703a', shoe:'#4a3524', build:[1.08,1,1.15], hairStyle:'braids', prop:'axe' },
-  detektiv:    { skin:'#e8b48a', hair:'#4a3524', top:'#7d6244', bottom:'#57452f', accent:'#ffe45e', shoe:'#3f3226', build:[.98,1,.95], hairStyle:'cap', beard:'#4a3524', prop:'magnifier' },
-  rennfahrerin:{ skin:'#d9a06b', hair:'#2c1c12', top:'#9a3a2c', bottom:'#3a2f28', accent:'#51ffb0', shoe:'#f2f2f2', build:[.92,.99,.9], hairStyle:'helmet2', prop:'flag' },
-  cyberpunk:   { skin:'#c98a6b', hair:'#ff2e88', top:'#4a3a30', bottom:'#33281f', accent:'#d98a3d', shoe:'#ff2e88', build:[.94,1,.92], hairStyle:'mohawk', prop:'hack' }
+  leon:        { skin:'#f2b27a', hair:'#ffcf3f', top:'#fff6e8', bottom:'#6d4bd8', accent:'#8b3dff', accent2:'#00d5ff', shoe:'#ff8a00', build:[1,.98,.95], hairStyle:'curly', beard:'#f5b921', prop:'halo', robe:true },
+  mori:        { skin:'#eda66a', hair:'#101018', top:'#1b1b2e', bottom:'#23233a', accent:'#ff6a00', accent2:'#00e5ff', shoe:'#0c0c14', build:[1,1,1], hairStyle:'slick', beard:'#101018', prop:'desk', tie:'#ff6a00' },
+  eduard:      { skin:'#f0a868', hair:'#e83a17', top:'#f0a868', bottom:'#e01e2b', accent:'#ffd400', accent2:'#ff7a00', shoe:'#ffffff', build:[1.28,.96,1.35], hairStyle:'spiky', prop:'dumbbell', bare:true },
+  astronaut:   { skin:'#f7c491', hair:'#4a2a16', top:'#f4f8ff', bottom:'#ff7a1a', accent:'#00c8ff', accent2:'#ffcf00', shoe:'#ff5a1f', build:[1.05,1,1.1], hairStyle:'helmet', prop:'jetpack' },
+  ninja:       { skin:'#eda66a', hair:'#0d0d18', top:'#26348f', bottom:'#141a4d', accent:'#ff2233', accent2:'#00e5ff', shoe:'#0d0d18', build:[.92,1,.9], hairStyle:'mask', prop:'shuriken' },
+  cowboy:      { skin:'#eda66a', hair:'#3a1e0e', top:'#d94f1e', bottom:'#1e5fd6', accent:'#ffcf00', accent2:'#19c37d', shoe:'#6b3410', build:[1,1.02,1], hairStyle:'hat', beard:'#2e180a', prop:'lasso' },
+  waldlaeuferin:{ skin:'#d98d57', hair:'#1e1208', top:'#149a4a', bottom:'#6b3d1e', accent:'#7dff3a', accent2:'#ffcf00', shoe:'#4a2a12', build:[.9,1,.88], hairStyle:'long', prop:'bow' },
+  piratin:     { skin:'#f2b27a', hair:'#a62b12', top:'#e01e4f', bottom:'#173f8f', accent:'#00c8c8', accent2:'#ffd400', shoe:'#2e180a', build:[.95,.99,.95], hairStyle:'long', prop:'sabre', skirt:true },
+  ritter:      { skin:'#f2b27a', hair:'#6b3d1e', top:'#c9d6e8', bottom:'#34548f', accent:'#e01e2b', accent2:'#ffd400', shoe:'#8fa6bd', build:[1.15,1.02,1.25], hairStyle:'helm', beard:'#4a2a12', prop:'shield' },
+  roboter:     { skin:'#d7e6f5', hair:'#00e5c8', top:'#2b3a4a', bottom:'#ff7a1a', accent:'#00ffc8', accent2:'#ffcf00', shoe:'#101820', build:[1.1,.98,1.2], hairStyle:'antenna', prop:'core', robot:true },
+  magierin:    { skin:'#f7c8a8', hair:'#b03dff', top:'#5b21b6', bottom:'#2e1065', accent:'#ff4fd8', accent2:'#00e5ff', shoe:'#3b1470', build:[.9,.98,.88], hairStyle:'wizard', prop:'wand', robe:true },
+  samurai:     { skin:'#f0a868', hair:'#101018', top:'#1e3a8f', bottom:'#101c4d', accent:'#ff5fa8', accent2:'#ffd400', shoe:'#101018', build:[.98,1.01,.95], hairStyle:'topknot', beard:'#101018', prop:'katana' },
+  wikingerin:  { skin:'#f7bd94', hair:'#ff6a1a', top:'#8f3d12', bottom:'#0f766e', accent:'#ffcf00', accent2:'#00c8ff', shoe:'#3a1e0e', build:[1.08,1,1.15], hairStyle:'braids', prop:'axe' },
+  detektiv:    { skin:'#f2b27a', hair:'#3a2412', top:'#c98a12', bottom:'#4a2f16', accent:'#ffe600', accent2:'#e01e2b', shoe:'#241608', build:[.98,1,.95], hairStyle:'cap', beard:'#3a2412', prop:'magnifier' },
+  rennfahrerin:{ skin:'#eda66a', hair:'#1e1208', top:'#e01e2b', bottom:'#101828', accent:'#39ff88', accent2:'#ffcf00', shoe:'#ffffff', build:[.92,.99,.9], hairStyle:'helmet2', prop:'flag' },
+  cyberpunk:   { skin:'#e09a6b', hair:'#ff2e88', top:'#101828', bottom:'#2b0a4a', accent:'#00e5ff', accent2:'#ffcf00', shoe:'#ff2e88', build:[.94,1,.92], hairStyle:'mohawk', prop:'hack' }
 };
 
 // --- Mathe (4x4, row-major intern) ---
@@ -65,17 +65,17 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='mitte-rechts-v24';
-export const MODEL3D_RENDER_DIR='assets/portraits-v24';
-export const VOXEL_GRID=0.055; // chunky Pixel: Vertices aufs Voxel-Raster
+export const MODEL3D_STYLE='lebendig-detail-v25';
+export const MODEL3D_RENDER_DIR='assets/portraits-v25';
+export const VOXEL_GRID=0.04; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*11)/11); // V24 erdige Palette, fein abgestuft // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*15)/15); // V25 satte Palette, kaum Abstufungsverlust // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
-export const BLOCK_UNIT=0.055; // V24 feiner Voxel Mitte rechts // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_UNIT=0.04; // V25 feinere Bloecke = viel mehr Detail // ein Block; Halbblock = BLOCK_UNIT/2
 export const BLOCK_HALF=BLOCK_UNIT/2;
 let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
 export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
@@ -112,27 +112,41 @@ class Geo {
     if(FC[4])quad(H,G,F,E,N(0,1,0)); if(FC[5])quad(A,B,C,D,N(0,-1,0));
   }
   // Volumen aus gestapelten Bloecken: Rundung/Tiefe durch Stufung (topScale),
-  // nur Oberflaechen-Bloecke, jeder Block massstabsgetreu (1 oder 1/2 Einheit)
+  // nur Oberflaechen-Bloecke, jeder Block massstabsgetreu (1 oder 1/2 Einheit).
+  // V25 Performance: koplanare Blockflaechen einer Reihe werden zu einer
+  // Flaeche verschmolzen (identische Silhouette/Farbe, viel weniger Dreiecke),
+  // die Block-Zaehlung bleibt die echte gestapelte Blockzahl.
+  face(m,corners,n,col){
+    col=palQ(col);
+    const P=([px,py,pz])=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
+    const vx=m[0]*n[0]+m[1]*n[1]+m[2]*n[2],vy=m[4]*n[0]+m[5]*n[1]+m[6]*n[2],vz=m[8]*n[0]+m[9]*n[1]+m[10]*n[2];
+    const l=Math.hypot(vx,vy,vz)||1,N=[vx/l,vy/l,vz/l];
+    const q=corners.map(P);
+    for(const pt of [q[0],q[1],q[2],q[0],q[2],q[3]])this.v.push(pt[0],pt[1],pt[2],N[0],N[1],N[2],col[0],col[1],col[2]);
+  }
   box(m,w,h,d,col,topScale=1){
-    const xs=segments(w),ys=segments(h),zs=segments(d);
-    const W=xs.reduce((a,b)=>a+b,0),H=ys.reduce((a,b)=>a+b,0),D=zs.reduce((a,b)=>a+b,0);
-    let cy=-H/2;
+    const ys=segments(h),H=ys.reduce((a,b)=>a+b,0);
     const rowScale=ys.map((_,yi)=>1+(topScale-1)*(ys.length>1?yi/(ys.length-1):0));
+    let cy=-H/2;
     ys.forEach((sy,yi)=>{
-      const t=ys.length>1?yi/(ys.length-1):0;
-      const sc=1+(topScale-1)*t; // Stufung: oben schmaler/breiter = Rundung
-      const rowW=W*sc,rowD=D*sc;
+      const sc=rowScale[yi],rowW=segments(w*sc).reduce((a,b)=>a+b,0),rowD=segments(d*sc).reduce((a,b)=>a+b,0);
       const rxs=segments(rowW),rzs=segments(rowD);
-      let cz=-rowD/2;
-      rzs.forEach((sz,zi)=>{
-        let cx=-rowW/2;
-        rxs.forEach((sx,xi)=>{
-          const surface=xi===0||zi===0||xi===rxs.length-1||zi===rzs.length-1||yi===0||yi===ys.length-1;
-          if(surface) this.block(m,sx,sy,sz,col,[zi===rzs.length-1,zi===0,xi===rxs.length-1,xi===0,yi===ys.length-1||rowScale[yi+1]<rowScale[yi]-1e-9,yi===0||rowScale[yi-1]<rowScale[yi]-1e-9],[cx+sx/2,cy+sy/2,cz+sz/2]);
-          cx+=sx;
-        });
-        cz+=sz;
-      });
+      // echte Block-Zaehlung der Oberflaechen-Bloecke dieser Reihe
+      rzs.forEach((sz,zi)=>rxs.forEach((sx,xi)=>{
+        const surface=xi===0||zi===0||xi===rxs.length-1||zi===rzs.length-1||yi===0||yi===ys.length-1;
+        if(!surface)return;this.blocks++;
+        for(const s2 of [sx,sy,sz]){this.sizes.add(Math.round(s2/BLOCK_HALF));
+          if(Math.abs(s2-BLOCK_UNIT)<1e-6)this.unit++;else if(Math.abs(s2-BLOCK_HALF)<1e-6)this.half++;}
+      }));
+      const x=rowW/2,z=rowD/2,y0=cy,y1=cy+sy;
+      this.face(m,[[-x,y0,z],[x,y0,z],[x,y1,z],[-x,y1,z]],[0,0,1],col);
+      this.face(m,[[x,y0,-z],[-x,y0,-z],[-x,y1,-z],[x,y1,-z]],[0,0,-1],col);
+      this.face(m,[[x,y0,z],[x,y0,-z],[x,y1,-z],[x,y1,z]],[1,0,0],col);
+      this.face(m,[[-x,y0,-z],[-x,y0,z],[-x,y1,z],[-x,y1,-z]],[-1,0,0],col);
+      if(yi===ys.length-1||rowScale[yi+1]<sc-1e-9)
+        this.face(m,[[-x,y1,z],[x,y1,z],[x,y1,-z],[-x,y1,-z]],[0,1,0],col);
+      if(yi===0||rowScale[yi-1]<sc-1e-9)
+        this.face(m,[[-x,y0,-z],[x,y0,-z],[x,y0,z],[-x,y0,z]],[0,-1,0],col);
       cy+=sy;
     });
   }
@@ -197,7 +211,7 @@ export function poseFor(state={}, t=0){
 // --- Modell bauen: ein zusammenhaengendes artikuliertes Modell ---
 export function buildCharacter(id, state={}, t=0){
   const d=MODEL3D_DEFS[id]||MODEL3D_DEFS.astronaut, P=poseFor(state,t), g=new Geo();
-  const gold0=c=>c; const C=h=>hex3(h), skin=C(d.skin),hair=C(d.hair),top=C(d.top),bot=C(d.bottom),acc=C(d.accent),shoe=C(d.shoe);
+  const gold0=c=>c; const C=h=>hex3(h), skin=C(d.skin),hair=C(d.hair),top=C(d.top),bot=C(d.bottom),acc=C(d.accent),acc2=C(d.accent2||d.accent),shoe=C(d.shoe);
   const [bw,bh,bulk]=d.build, form=state.form||0;
   const bulkF=bulk*(id==='eduard'?1+form*.13:1);
   const seated=id==='mori';
@@ -215,6 +229,11 @@ export function buildCharacter(id, state={}, t=0){
     g.cyl(chain(kneeM,T(0,-.3,0)),.115*bulkF,.105*bulkF,.2,C('#4a3220')); // Stiefelschaft
     g.box(chain(kneeM,T(0,-.19,.02)),.24,.07,.26,C('#6b4a2c')); // Stulpe
     g.box(chain(kneeM,T(0,-.42,.09)),.17,.14,.34,shoe);g.box(chain(kneeM,T(0,-.5,.1)),.18,.055,.37,C('#f4efe6'));
+    g.box(chain(kneeM,T(0,-.02,.13*bulkF)),.12,.11,.035,acc); // Kniepolster
+    g.box(chain(kneeM,T(side*.1*bulkF,-.2,0)),.025,.36,.16,acc2); // Hosenstreifen
+    g.box(chain(kneeM,T(0,-.4,.27)),.17,.12,.07,acc2); // Zehenkappe
+    for(let l=0;l<3;l++)g.box(chain(kneeM,T(0,-.34-l*.045,.2+l*.035)),.11,.018,.03,C('#ffffff')); // Schnuersenkel
+    g.box(chain(kneeM,T(0,-.5,.1)),.19,.03,.38,acc); // Sohlenstreifen
   }
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
   if(d.robe)g.cyl(chain(hips,T(0,-.3,0)),.36,.22,.62,top,10);
@@ -224,7 +243,7 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(torso,T(0,.27,0)),.44*bw*(.72+bulkF*.28),.56,.27*(.75+bulkF*.25),top,1.12);
   // V24 Mitte rechts: langer Mantel (Ruecken + Seitenteile), Kragen,
   // breiter Guertel mit Schnalle + Taschen, geschichtete Kleidung.
-  const coat=shade(top,.78), leather=C('#5a3d26');
+  const coat=shade(top,.82), leather=C('#7a3d12');
   if(!seated&&!d.bare&&id!=='roboter'){
     g.box(chain(torso,T(0,-.18,-.16*bulkF)),.42*bw,.72,.07,coat,.82); // Mantelruecken bis Knie
     g.box(chain(torso,T(-.24*bw,-.12,-.02)),.07,.6,.24*bulkF,coat,.85);
@@ -242,6 +261,17 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(torso,T(-.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72)); // Naht/Falte
   g.box(chain(torso,T(.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72));
   g.sphere(chain(torso,T(0,.44,.15*bulkF)),.045,acc,8,6); // Emblem
+  // V25 Detail: Brustmuster, Knoepfe, Kragen, Taschen, Guertelstifte
+  for(let r=0;r<3;r++)for(let c2=0;c2<4;c2++)if((r+c2)%2===0)
+    g.box(chain(torso,T(-.135*bw+c2*.09*bw,.16+r*.11,.152*bulkF)),.07,.085,.012,r%2?shade(top,.72):shade(top,1.22));
+  for(let b=0;b<4;b++)g.sphere(chain(torso,T(0,.12+b*.13,.165*bulkF)),.022,b%2?acc2:C('#ffd400'),6,5);
+  g.box(chain(torso,T(-.09*bw,.53,.13*bulkF),RZ(.5)),.16,.05,.03,acc);
+  g.box(chain(torso,T(.09*bw,.53,.13*bulkF),RZ(-.5)),.16,.05,.03,acc); // V-Kragen
+  g.box(chain(torso,T(-.16*bw,.24,.155*bulkF)),.1,.09,.02,shade(top,.7));
+  g.box(chain(torso,T(.16*bw,.24,.155*bulkF)),.1,.09,.02,shade(top,.7)); // Brusttaschen
+  for(let st2=-2;st2<=2;st2++)if(st2)g.sphere(chain(torso,T(st2*.085*bw,.02,.16*bulkF)),.02,C('#ffd400'),6,5); // Guertelstifte
+  g.sphere(chain(torso,T(0,.02,.185*bulkF)),.032,acc2,7,5); // Schnallen-Edelstein
+  if(d.robe||d.skirt)for(let h2=0;h2<7;h2++)g.box(chain(hips,T(-.27+h2*.09,-.56,.2)),.07,.07,.03,h2%2?acc:acc2); // Saummuster
   if(d.tie)g.box(chain(torso,T(0,.3,.15)),.09,.42,.025,C(d.tie));
   if(id==='mori')g.box(chain(torso,T(.13,.38,.145)),.09,.07,.02,C('#22e6ff'));
   if(d.prop==='core')g.sphere(chain(torso,T(0,.32,.16)),.085,acc);
@@ -255,10 +285,14 @@ export function buildCharacter(id, state={}, t=0){
       ?chain(torso,T(side*.27*bw,.48,0),RX(side>0?-.95:-.8),RZ(side*.18))
       :chain(torso,T(side*.27*bw*bulkF,.48,0),RX(sh[0]),RZ(sh[2]||0));
     g.sphere(shM,.115*bulkF,top);
+    g.box(chain(shM,T(side*.02,.06,0)),.2,.07,.2,acc); // Schulterpolster
+    g.box(chain(shM,T(side*.02,.11,0)),.15,.04,.15,acc2);
     g.cyl(chain(shM,T(0,-.17,0)),.105*bulkF,.09*bulkF,.36,d.bare?skin:top);
     const elM=chain(shM,T(0,-.36,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
     g.cyl(chain(elM,T(0,-.16,0)),.085*bulkF,.07*bulkF,.34,skin);
+    g.cyl(chain(elM,T(0,-.05,0)),.1*bulkF,.095*bulkF,.09,acc); // Manschette
+    g.box(chain(elM,T(0,-.2,.075*bulkF)),.1,.22,.025,acc2); // Unterarm-Streifen
     const hand=chain(elM,T(0,-.36,0)); hands[side>0?'L':'R']=hand;
     g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
@@ -270,9 +304,13 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(head,T(-.075,.315,.2)),.07,.018,.015,shade(hair,.75));g.box(chain(head,T(.075,.315,.2)),.07,.018,.015,shade(hair,.75)); // Brauen
   g.box(chain(head,T(0,.115,.205)),.07,.016,.015,shade(skin,.62)); // Mund
   g.box(chain(head,T(-.062,.27,.212)),.012,.018,.008,[1,1,1]);g.box(chain(head,T(.088,.27,.212)),.012,.018,.008,[1,1,1]); // Augenlicht
-  g.box(chain(head,T(-.075,.26,.195)),.035,.05,.02,C('#1c1c22'));
-  g.box(chain(head,T(.075,.26,.195)),.035,.05,.02,C('#1c1c22'));
+  g.box(chain(head,T(-.075,.26,.19)),.055,.075,.025,C('#ffffff'));g.box(chain(head,T(-.075,.26,.205)),.032,.055,.015,acc);g.box(chain(head,T(-.075,.26,.215)),.016,.03,.01,C('#101018'));
+  g.box(chain(head,T(.075,.26,.19)),.055,.075,.025,C('#ffffff'));g.box(chain(head,T(.075,.26,.205)),.032,.055,.015,acc);g.box(chain(head,T(.075,.26,.215)),.016,.03,.01,C('#101018'));
   g.box(chain(head,T(0,.17,.21)),.045,.07,.04,skin); // Nase
+  g.box(chain(head,T(-.13,.17,.185)),.07,.045,.02,C('#ff8fa3'));g.box(chain(head,T(.13,.17,.185)),.07,.045,.02,C('#ff8fa3')); // Wangen
+  g.box(chain(head,T(0,.1,.21)),.075,.025,.015,C('#c23b4e')); // Lippen
+  g.box(chain(head,T(-.17,.24,.06)),.03,.06,.06,shade(skin,.8));g.box(chain(head,T(.17,.24,.06)),.03,.06,.06,shade(skin,.8)); // Ohrmuschel
+  g.box(chain(head,T(0,.045,.14)),.1,.04,.05,shade(skin,.88)); // Kinn
   if(d.beard)g.box(chain(head,T(0,.055,.1),RX(.25)),.27,.2,.16,C(d.beard),.8);
   // Haare / Kopfbedeckung: gestufte Voxel-Haarkappe (Referenz)
   const hs=d.hairStyle;
@@ -281,6 +319,8 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(head,T(0,.52,-.06)),.38,.12,.36,hair,.85);
     g.box(chain(head,T(-.2,.28,-.08)),.09,.34,.3,hair);
     g.box(chain(head,T(.2,.28,-.08)),.09,.34,.3,hair);
+    for(let h3=0;h3<6;h3++)g.box(chain(head,T(-.16+h3*.065,.47,-.02+((h3%2)*.05))),.045,.16,.3,h3%2?shade(hair,1.25):shade(hair,.72)); // Straehnen Licht/Schatten
+    g.box(chain(head,T(0,.36,.2)),.36,.06,.04,shade(hair,1.15)); // Pony-Kante
   }
   if(hs==='curly'){for(let i=0;i<9;i++){const a=i/8*Math.PI;g.sphere(chain(head,T(Math.cos(a)*.17,.34+Math.sin(a)*.1,-.03)),.105,hair,7,5);}g.sphere(chain(head,T(0,.42,-.02)),.16,hair,8,6);}
   else if(hs==='slick'){g.sphere(chain(head,T(0,.36,-.045),S(1,.72,1.05)),.215,hair,10,7);
@@ -293,10 +333,10 @@ export function buildCharacter(id, state={}, t=0){
     for(let i=0;i<7;i++)g.cone(chain(head,T(-.16+i*.053,.52,-.03),RZ((i-3)*.2)),.055,.26,hair,6);}
   else if(hs==='mohawk'){for(let i=0;i<6;i++)g.cone(chain(head,T(0,.5,-.14+i*.06)),.07,.24,hair,6);}
   else if(hs==='topknot'){g.sphere(chain(head,T(0,.37,-.05),S(1,.68,1.02)),.21,hair,10,7);g.sphere(chain(head,T(0,.52,-.06)),.075,hair,7,5);}
-  else if(hs==='mask'){g.sphere(chain(head,T(0,.25,-.015),S(.98,1.06,1)),.218,top,10,8);
+  else if(hs==='mask'){g.box(chain(head,T(0,.24,-.02)),.4,.46,.4,top,.92);g.box(chain(head,T(0,.13,.19)),.3,.2,.04,shade(top,1.25));
     g.box(chain(head,T(0,.31,.19)),.34,.07,.05,acc); // Stirnband
     g.box(chain(head,T(-.075,.25,.205)),.06,.035,.02,C('#ffffff'));g.box(chain(head,T(.075,.25,.205)),.06,.035,.02,C('#ffffff'));}
-  else if(hs==='helmet'||hs==='helmet2'){g.sphere(chain(head,T(0,.27,-.01),S(1.06,1.1,1.06)),.235,hs==='helmet'?C('#eef2f6'):acc,11,8);
+  else if(hs==='helmet'||hs==='helmet2'){g.box(chain(head,T(0,.3,-.02)),.42,.42,.42,hs==='helmet'?C('#eef2f6'):top,.88);g.box(chain(head,T(0,.52,-.02)),.34,.08,.34,acc);g.box(chain(head,T(-.22,.28,0)),.05,.2,.24,acc2);g.box(chain(head,T(.22,.28,0)),.05,.2,.24,acc2);
     g.box(chain(head,T(0,.25,.19)),.3,.17,.06,C('#18324a'));}
   else if(hs==='helm'){g.cyl(chain(head,T(0,.34,0)),.235,.2,.26,top,10);g.box(chain(head,T(0,.55,-.02)),.07,.16,.34,acc);}
   else if(hs==='antenna'){g.box(chain(head,T(0,.25,0)),.36,.38,.34,top);g.box(chain(head,T(0,.27,.18)),.27,.1,.03,C('#10222b'));
@@ -304,17 +344,17 @@ export function buildCharacter(id, state={}, t=0){
     g.cyl(chain(head,T(0,.55,0)),.018,.018,.24,top,6);g.sphere(chain(head,T(0,.69,0)),.05,acc,7,5);}
   else if(hs==='hat'){g.cyl(chain(head,T(0,.42,0)),.34,.34,.035,C('#6b4426'),12);g.cyl(chain(head,T(0,.52,0)),.19,.16,.2,C('#7a4f2c'),10);}
   else if(hs==='wizard'){g.cyl(chain(head,T(0,.42,0)),.36,.36,.035,top,12);g.cone(chain(head,T(.03,.72,-.02),RZ(-.16)),.22,.62,top,10);}
-  else if(hs==='cap'){g.sphere(chain(head,T(0,.38,-.02),S(1,.62,1.02)),.22,top,10,6);g.box(chain(head,T(0,.36,.24)),.26,.03,.18,top);}
+  else if(hs==='cap'){g.box(chain(head,T(0,.42,-.02)),.4,.18,.4,top,.9);g.box(chain(head,T(0,.5,-.02)),.3,.07,.3,acc);g.box(chain(head,T(0,.36,.24)),.26,.03,.18,top);}
   // Props / Waffen (nur Assets, kein Hintergrund/Schatten)
   const handR=chain(hands.R,RX(P.weaponPitch)), handL=hands.L;
   const steel=C('#cfd8e3'),wood=C('#7a4f2c'),gold=C('#ffd83d');
   switch(d.prop){
-    case 'halo': g.torus(chain(head,T(0,.62,0),RX(Math.PI/2.25)),.2,.028,gold); break;
-    case 'dumbbell': {const m=chain(handR,RZ(Math.PI/2));g.cyl(m,.035,.035,.62,steel,7);
+    case 'halo': g.torus(chain(head,T(0,.64,0),RX(Math.PI/2.25)),.24,.03,gold); break;
+    case 'dumbbell': {const m=chain(handR,T(0,-.04,.16),RZ(1.05));g.cyl(m,.035,.035,.62,steel,7);
       for(const s of [1,-1]){g.cyl(chain(m,T(0,s*.28,0)),.14,.14,.09,C('#33333d'),9);g.cyl(chain(m,T(0,s*.2,0)),.11,.11,.07,gold,9);} break;}
     case 'shuriken': for(let i=0;i<4;i++)g.cone(chain(handR,RZ(i*Math.PI/2),T(0,.14,0)),.055,.2,steel,4); break;
     case 'lasso': g.torus(chain(handR,T(0,-.18,.08),RX(.4)),.24,.028,C('#c9a86a')); break;
-    case 'bow': {for(let i=0;i<7;i++){const a=-1.1+i*.37;g.box(chain(handL,T(Math.sin(a)*.34,Math.cos(a)*.34,.05),RZ(-a)),.045,.16,.045,wood);} break;}
+    case 'bow': {for(let i=0;i<7;i++){const a=-1.15+i*.38;g.box(chain(handL,T(.1+Math.sin(a)*.12,-.05+Math.cos(a)*.42,.12),RZ(-a*.7)),.05,.17,.05,wood);}g.box(chain(handL,T(.02,-.05,.12)),.015,.78,.015,C('#ffffff'));g.cyl(chain(handL,T(.08,-.05,.14),RZ(Math.PI/2)),.012,.012,.5,C('#e8dcc4')); break;}
     case 'sabre': g.box(chain(handR,T(0,-.34,.02),RX(.2)),.035,.62,.09,steel);g.box(chain(handR,T(0,-.04,0)),.14,.04,.12,gold); break;
     case 'shield': g.cyl(chain(handL,T(-.12,-.1,.05),RZ(Math.PI/2)),.34,.34,.06,top,12);
       g.box(chain(handL,T(-.16,-.1,.05)),.03,.44,.13,acc);g.box(chain(handL,T(-.16,-.1,.05)),.03,.13,.44,acc); break;
@@ -333,6 +373,27 @@ export function buildCharacter(id, state={}, t=0){
     if(form>0){const hairC=form>=1?gold:hair;g.sphere(chain(head,T(0,.48,-.02),S(.9,1.25,.9)),.19,hairC,8,6);
       for(let i=0;i<5;i++)g.cone(chain(head,T(-.14+i*.07,.68,-.02),RZ((i-2)*.22)),.06,.3+form*.07,hairC,6);}
   }
+  // V25 Accessoires je Figur (satt, detailreich)
+  if(id==='leon'){g.torus(chain(head,T(0,.72,0),RX(Math.PI/2.25)),.26,.02,acc2);
+    for(let i=0;i<6;i++){const a=i/6*Math.PI*2;g.sphere(chain(head,T(Math.cos(a)*.23,.63+Math.sin(a)*.07,Math.sin(a)*.1)),.028,i%2?acc:C('#ffd400'),6,5);}
+    g.box(chain(head,T(0,.38,.21)),.3,.05,.03,acc2); // Cyberpunk-Visier
+    g.box(chain(torso,T(0,.3,.17*bulkF)),.3,.09,.02,acc);} // Schaerpe
+  if(id==='ninja'){g.box(chain(head,T(-.24,.3,-.12),RZ(.5)),.07,.42,.03,acc);g.box(chain(head,T(-.32,.22,-.14),RZ(.9)),.06,.34,.03,acc2);} // Schal-Enden
+  if(id==='cowboy'){g.box(chain(head,T(0,.44,.3)),.12,.1,.03,C('#ffd400'));g.box(chain(torso,T(-.18,.42,.16)),.09,.09,.03,C('#ffd400'));} // Stern
+  if(id==='waldlaeuferin'){g.cyl(chain(torso,T(.2,.34,-.2),RZ(.4)),.07,.07,.42,C('#6b3d1e'));
+    for(let i=0;i<3;i++)g.cyl(chain(torso,T(.26+i*.04,.62,-.22),RZ(.3)),.012,.012,.3,C('#e8dcc4'));
+    g.sphere(chain(head,T(-.18,.44,.08)),.05,C('#7dff3a'),6,5);} // Koecher+Pfeile+Blatt
+  if(id==='piratin'){g.torus(chain(head,T(-.2,.2,.05)),.055,.014,C('#ffd400'));g.box(chain(head,T(0,.46,.12)),.34,.09,.2,acc);} // Ohrring+Kopftuch
+  if(id==='ritter'){for(let i=0;i<3;i++)g.box(chain(torso,T(0,.18+i*.14,.17*bulkF)),.36,.1,.03,i%2?acc:C('#e8f0fa'));} // Plattenpanzer
+  if(id==='roboter'){for(let i=0;i<4;i++)g.sphere(chain(torso,T(-.12+i*.08,.46,.17)),.025,[C('#ff2233'),C('#ffd400'),C('#39ff88'),acc][i],6,5);
+    g.box(chain(torso,T(0,.14,.17)),.24,.07,.02,C('#101820'));} // Statuslichter
+  if(id==='magierin'){for(let i=0;i<5;i++)g.sphere(chain(head,T(-.14+i*.07,.58+i*.09,.14-i*.03)),.03,i%2?C('#ffd400'):acc2,6,5);} // Hutsterne
+  if(id==='samurai'){for(let i=0;i<3;i++)g.box(chain(torso,T(0,.16+i*.15,.17*bulkF)),.38,.11,.03,i%2?acc:shade(top,1.3));} // Lamellen
+  if(id==='wikingerin'){g.box(chain(torso,T(0,.52,.1)),.4,.1,.24,C('#f4efe6'));} // Fellkragen
+  if(id==='detektiv'){g.box(chain(head,T(0,.3,.2)),.3,.04,.03,C('#101018'));g.box(chain(torso,T(.17,.3,.16)),.08,.14,.03,C('#ffffff'));} // Brille+Notizbuch
+  if(id==='rennfahrerin'){g.box(chain(torso,T(0,.3,.17*bulkF)),.4,.12,.02,acc2);} // Rennstreifen
+  if(id==='cyberpunk'){g.box(chain(head,T(0,.3,.21)),.32,.07,.03,acc);g.box(chain(torso,T(-.14,.3,.17*bulkF)),.05,.4,.02,acc);g.box(chain(torso,T(.14,.3,.17*bulkF)),.05,.4,.02,acc2);} // Neon-Visier+Leitungen
+  if(id==='astronaut'){g.box(chain(torso,T(-.14,.42,.17)),.1,.12,.03,C('#e01e2b'));g.box(chain(torso,T(.14,.42,.17)),.1,.12,.03,acc);} // Patches
   if(seated){ // Mori: Stuhl + Schreibtisch/PC als echte 3D-Assets
     const chair=C('#23232b'),chairAcc=C('#ff7a00'),deskC=C('#3a3f47');
     g.box(chain(root,T(0,.92,-.3),RX(-.1)),.62,.95,.13,chair);
@@ -348,6 +409,8 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(root,T(-.18,1.12,.65)),.64,.4,.02,C('#123a4a'));
     g.box(chain(root,T(-.18,.84,.68)),.09,.18,.05,deskC);
     g.box(chain(root,T(-.05,.83,.42)),.52,.035,.19,C('#1c1c24')); // Tastatur
+    for(let i=0;i<5;i++)g.box(chain(root,T(-.32+(i%2)*.08,1.26-i*.07,.672)),.34-(i%3)*.07,.028,.012,[C('#00e5ff'),C('#39ff88'),C('#ffcf00'),C('#ff4fd8'),C('#ffffff')][i]); // Codezeilen
+    for(let r=0;r<3;r++)for(let c3=0;c3<8;c3++)g.box(chain(root,T(-.26+c3*.06,.855,.37+r*.05)),.045,.018,.035,(r+c3)%5===0?C('#ff6a00'):C('#3a3f47')); // Tasten
     g.sphere(chain(root,T(.38,.84,.42),S(1,.55,1.35)),.075,C('#1c1c24'),8,6); // Maus
     g.box(chain(root,T(.38,.865,.42)),.02,.012,.12,C('#22e6ff'));
     g.cyl(chain(root,T(.5,.88,.62)),.055,.045,.11,C('#f2f2f2'),8); // Kaffee
@@ -366,10 +429,11 @@ uniform float alpha;uniform vec3 tint;
 // Realistische Pixel-Art: Pixel-Dither statt glatter Verlaeufe
 float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){vec3 N=normalize(vN);vec3 L=normalize(vec3(-.45,.8,.65));
-float dif=max(dot(N,L),0.);float rim=pow(1.-abs(N.z),2.2)*.28;
+float dif=max(dot(N,L),0.);float rim=pow(1.-abs(N.z),1.8)*.5;
 vec3 q=floor(vP*18.);float dith=(hash(q)-.5)*.05;
-vec3 col=vC*(.62+.48*dif+dith)+rim*vec3(.65,.8,1.)*.18;
-col=floor(col*11.)/11.;col=mix(col,tint,.12);
+vec3 col=vC*(.66+.58*dif+dith)+rim*mix(vec3(.7,.85,1.),vC*1.6,.55)*.32;
+float lum=dot(col,vec3(.299,.587,.114));col=mix(vec3(lum),col,1.42);col=(col-.5)*1.12+.52;
+col=floor(clamp(col,0.,1.)*15.)/15.;col=mix(col,tint,.06);
 gl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
