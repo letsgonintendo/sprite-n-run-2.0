@@ -68,7 +68,7 @@ const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 S
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
-export const BLOCK_UNIT=0.11; // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_UNIT=0.07; // feine Voxel wie Referenz // ein Block; Halbblock = BLOCK_UNIT/2
 export const BLOCK_HALF=BLOCK_UNIT/2;
 let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
 export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
@@ -90,16 +90,19 @@ class Geo {
   }
   quad(a,b,c,d,col){ this.tri(a,b,c,col); this.tri(a,c,d,col); }
   // EIN symmetrischer Block (Einheit oder Halbblock je Achse), zentriert auf Raster
-  block(m,sx,sy,sz,col,faces){
+  block(m,sx,sy,sz,col,faces,off){
     this.blocks++;
     for(const s of [sx,sy,sz]){this.sizes.add(Math.round(s/BLOCK_HALF)); if(Math.abs(s-BLOCK_UNIT)<1e-6)this.unit++; else if(Math.abs(s-BLOCK_HALF)<1e-6)this.half++;}
-    const x=sx/2,y=sy/2,z=sz/2;
-    const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
+    col=palQ(col);
+    const x=sx/2,y=sy/2,z=sz/2,o=off||[0,0,0];
+    const P=(px,py,pz)=>{px+=o[0];py+=o[1];pz+=o[2];return[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];};
     const A=P(-x,-y,-z),B=P(x,-y,-z),C=P(x,-y,z),D=P(-x,-y,z),E=P(-x,y,-z),F=P(x,y,-z),G=P(x,y,z),H=P(-x,y,z);
     const FC=faces||[1,1,1,1,1,1];
-    if(FC[0])this.quad(D,C,G,H,col); if(FC[1])this.quad(B,A,E,F,col);
-    if(FC[2])this.quad(C,B,F,G,col); if(FC[3])this.quad(A,D,H,E,col);
-    if(FC[4])this.quad(H,G,F,E,col); if(FC[5])this.quad(A,B,C,D,col);
+    const N=(nx,ny,nz)=>{const vx=m[0]*nx+m[1]*ny+m[2]*nz,vy=m[4]*nx+m[5]*ny+m[6]*nz,vz=m[8]*nx+m[9]*ny+m[10]*nz;const l=Math.hypot(vx,vy,vz)||1;return[vx/l,vy/l,vz/l];};
+    const quad=(a,b,c,d,n)=>{for(const q of [a,b,c,a,c,d])this.v.push(q[0],q[1],q[2],n[0],n[1],n[2],col[0],col[1],col[2]);};
+    if(FC[0])quad(D,C,G,H,N(0,0,1)); if(FC[1])quad(B,A,E,F,N(0,0,-1));
+    if(FC[2])quad(C,B,F,G,N(1,0,0)); if(FC[3])quad(A,D,H,E,N(-1,0,0));
+    if(FC[4])quad(H,G,F,E,N(0,1,0)); if(FC[5])quad(A,B,C,D,N(0,-1,0));
   }
   // Volumen aus gestapelten Bloecken: Rundung/Tiefe durch Stufung (topScale),
   // nur Oberflaechen-Bloecke, jeder Block massstabsgetreu (1 oder 1/2 Einheit)
@@ -118,7 +121,7 @@ class Geo {
         let cx=-rowW/2;
         rxs.forEach((sx,xi)=>{
           const surface=xi===0||zi===0||xi===rxs.length-1||zi===rzs.length-1||yi===0||yi===ys.length-1;
-          if(surface) this.block(chain(m,T(cx+sx/2,cy+sy/2,cz+sz/2)),sx,sy,sz,col,[zi===rzs.length-1,zi===0,xi===rxs.length-1,xi===0,yi===ys.length-1||rowScale[yi+1]<rowScale[yi]-1e-9,yi===0||rowScale[yi-1]<rowScale[yi]-1e-9]);
+          if(surface) this.block(m,sx,sy,sz,col,[zi===rzs.length-1,zi===0,xi===rxs.length-1,xi===0,yi===ys.length-1||rowScale[yi+1]<rowScale[yi]-1e-9,yi===0||rowScale[yi-1]<rowScale[yi]-1e-9],[cx+sx/2,cy+sy/2,cz+sz/2]);
           cx+=sx;
         });
         cz+=sz;

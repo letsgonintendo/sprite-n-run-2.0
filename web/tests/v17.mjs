@@ -7,8 +7,8 @@ const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exit(1); } n+
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const src = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
-ok(index.includes('V23'), 'V17 Titel');
-ok(sw.includes("sprite-n-run-v23"), 'Cache v17');
+ok(index.includes('V23.1'), 'V17 Titel');
+ok(sw.includes("sprite-n-run-v23-1"), 'Cache v17');
 ok(render.RIG_FRAMES.length === 106, '106 Rig-Frames (Zwischenframes)');
 for (const need of ['idle0','run0','run3','jump','fall','crouch','punch11',
   'punch23','punch33','up3','down3','charge','special3','shield','parry',

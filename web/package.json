@@ -1,6 +1,6 @@
 {
   "name": "sprite-n-run",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "private": true,
   "type": "module",
   "description": "Sprite n Run \u2013 Jump-'n'-Run Battle PvP (Web + native via Capacitor)",

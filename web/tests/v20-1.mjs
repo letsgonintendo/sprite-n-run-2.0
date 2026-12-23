@@ -32,5 +32,5 @@ const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 for(const id of ['saveMyDefault','resetMyDefault','exportMyDefault','importMyDefault','factoryReset']) ok(index.includes(id)&&main.includes(id),id);
 ok(index.includes('Meine Einstellungen als Standard speichern'),'button label');
 ok(main.includes('applyMyDefaultAtBoot'),'boot load');
-ok(sw.includes('sprite-n-run-v23')&&sw.includes('settings-profile.js'),'cache');
+ok(sw.includes('sprite-n-run-v23-1')&&sw.includes('settings-profile.js'),'cache');
 console.log(`V20.1: ${n} ok`);

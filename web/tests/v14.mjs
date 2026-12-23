@@ -123,7 +123,7 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-ok(index.includes('V23') && sw.includes('sprite-n-run-v23') && sw.includes('src/platform.js'), 'V16 + Cache + platform.js im SW');
+ok(index.includes('V23.1') && sw.includes('sprite-n-run-v23-1') && sw.includes('src/platform.js'), 'V16 + Cache + platform.js im SW');
 ok(index.includes('titleHero3') && index.includes('installButton') && index.includes('platformHint'), 'Titel-Trio + Install + Plattform-Tipp');
 ok(main.includes('titleMusicStarted') && main.includes("setMusic('menu')"), 'Titel-Musik ab erstem Tap');
 ok(main.includes('beforeinstallprompt') && main.includes('adaptiveScaler') && main.includes('renderSize'), 'Install-Prompt + adaptiv');

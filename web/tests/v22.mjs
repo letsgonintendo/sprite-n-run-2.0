@@ -1,11 +1,11 @@
-// V23: Voxel-Stil Referenz, ohne Hintergrund/Plattform/Schatten, keine Transparenz.
+// V23.1: Voxel-Stil Referenz, ohne Hintergrund/Plattform/Schatten, keine Transparenz.
 import {readFileSync} from 'node:fs'; import * as m3 from '../src/model3d.js';
 let n=0;const ok=(c,m)=>{if(!c){console.error('FAIL',m);process.exit(1);}n++;};
 const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const src=readFileSync(new URL('../src/model3d.js',import.meta.url),'utf8');
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-ok(index.includes('V23')&&sw.includes('sprite-n-run-v23'),'V23+Cache');
+ok(index.includes('V23.1')&&sw.includes('sprite-n-run-v23-1'),'V23.1+Cache');
 ok(src.includes('Block-Modellierung'),'Voxel-Primitiven');
 ok(src.includes('gl_FragColor=vec4(col,alpha)')&&!src.includes('Palettegl'),'Shader gueltig');
 ok(main.includes("bg: 'none'")&&index.includes('Ohne (transparent)'),'Foto ohne Hintergrund');
@@ -15,4 +15,4 @@ for(const id of m3.MODEL3D_IDS)for(const anim of ['idle','run','jump','crouch','
  ok(d.length>3000&&d.every(Number.isFinite),id+' '+anim);
  ok(m3.blockStats().sizes.every(x=>x===1||x===2),id+' Block-Raster');
 }
-console.log(`V23: ${n} ok`);
+console.log(`V23.1: ${n} ok`);

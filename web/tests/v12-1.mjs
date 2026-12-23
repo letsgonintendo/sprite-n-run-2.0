@@ -172,7 +172,7 @@ controls.destroy();
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 ok(html.includes('id="flowFace"') && html.includes('2P Touch gegenüber'), 'Modus-Button');
-ok(html.includes('V23'), 'Version im Titel');
+ok(html.includes('V23.1'), 'Version im Titel');
 ok(main.includes('setFaceToFace') && main.includes('faceToFace:'), 'Main-Verdrahtung');
 
 console.log(`v12-1: ${checks} checks ok`);

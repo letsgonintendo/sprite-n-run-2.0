@@ -4838,7 +4838,7 @@ function maybeStartVoiceCall() {
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
 const photoState = { idx: 1, yaw: .49, pitch: .14, roll: 0, dist: 3.4, fov: 30,
-  panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V23: ohne Hintergrund/Plattform/Schatten
+  panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V23.1: ohne Hintergrund/Plattform/Schatten
 const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
 function drawPhotoFrame(now) {
   if (screen !== 'photo') { photoState.raf = 0; return; }
