@@ -277,11 +277,11 @@ console.log('Editor: Kästchen einzeln an, jeden Move einzeln auf denselben Inpu
   eq(actionsOf(s.controls.settings.keyMap.Space), ALL_KEYS_STACK, 'Editor: alle stapelbaren auf Leertaste');
 
   // Mapping-Zeilen zeigen den Stapel als (+n), ohne Konflikt-Markierung.
-  ok(cellBtn('jump', 0).textContent.includes('A (+13)'), 'Touch-Zeile zeigt A (+12)',
+  ok(cellBtn('jump', 0).textContent.includes('A (+14)'), 'Touch-Zeile zeigt A (+12)',
     cellBtn('jump', 0).textContent);
-  ok(cellBtn('jump', 1).textContent.includes('(+12)'), 'Pad-Zeile zeigt (+11)',
+  ok(cellBtn('jump', 1).textContent.includes('(+13)'), 'Pad-Zeile zeigt (+11)',
     cellBtn('jump', 1).textContent);
-  ok(cellBtn('jump', 2).textContent.includes('Leertaste (+15)'),
+  ok(cellBtn('jump', 2).textContent.includes('Leertaste (+16)'),
     'Tastatur-Zeile zeigt Leertaste (+14)', cellBtn('jump', 2).textContent);
   ok(!rows().some(row => row.classList.contains('conflict')),
     'keine Konflikt-Markierung bei aktivierten Kästchen');

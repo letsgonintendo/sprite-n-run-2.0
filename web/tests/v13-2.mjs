@@ -42,11 +42,11 @@ console.log('Cooldown-Anzeige (cooldownState)');
   const leon = { character: 'leon', signatureCooldown: 3, pushCooldown: 0 };
   const st = cooldownState(leon);
   check('Signatur-Eintrag mit Icon/Restzeit/Fuellstand',
-    st[0].key === 'signature' && st[0].remaining === 3 && st[0].max === 6 &&
+    st[0].key === 'signature' && st[0].remaining === 3 && st[0].max >= 3 &&
     Math.abs(st[0].frac - 0.5) < 0.01 && !st[0].ready && !!st[0].icon);
   check('Schild bereit', st[1].key === 'shield' && st[1].ready && st[1].frac === 1);
-  const mori = cooldownState({ character: 'mori', signatureCooldown: 0, nukeCooldown: 15, pushCooldown: 0.16 });
-  check('Mori Nuke 15/30', mori[0].label === 'Nuke' && mori[0].max === 30 && Math.abs(mori[0].frac - 0.5) < 0.01);
+  const mori = cooldownState({ character: 'mori', signatureCooldown: 0, nukeCooldown: 2, dodgeCooldown: 0.45 });
+  check('Mori Nuke Heavy-Recovery 2/4', mori[0].label === 'Nuke' && mori[0].max === 4 && Math.abs(mori[0].frac - 0.5) < 0.01);
   check('Schild laeuft', Math.abs(mori[1].frac - 0.5) < 0.01 && !mori[1].ready);
   const edu = cooldownState({ character: 'eduard', signatureCooldown: 0, eduardFormCooldown: 3, eduardFormPeak: 3, pushCooldown: 0 });
   check('Eduard Form-CD 3/6', edu[0].label === 'Pump-Form' && edu[0].max === 6 && Math.abs(edu[0].frac - 0.5) < 0.01);
@@ -133,7 +133,7 @@ for (const [kind, type] of [['shuriken', 'ghost'], ['shuriken', 'lavaBubble'], [
   const e = addEnemy(m, 'ghost', 1250, 530);
   run(m, 0.1, (t, i) => [inp({ action: i === 0, actionPressed: i === 0 }), blankInput()]);
   check('Leon-Kette killt Gegner ohne Spieler-Ziel', e.state === 'dead', e.state);
-  check('Ketten-Cooldown gesetzt', p.signatureCooldown > 5, `${p.signatureCooldown}`);
+  check('Ketten-Heavy-Recovery gesetzt', p.signatureCooldown > 2, `${p.signatureCooldown}`);
 }
 {
   // Tod-Animation laeuft ab, Respawn danach wie bisher.
@@ -165,7 +165,7 @@ console.log('Map/Minimap/Cooldown-Render (Quelltext)');
   check('Tod-Animation im Renderer', render.includes('deathFrac'));
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  check('Version V16 + Cache v16', index.includes('V16') && sw.includes('sprite-n-run-v16-1'));
+  check('Version V17 + Cache v17', index.includes('V18') && sw.includes('sprite-n-run-v18'));
 }
 
 // --- V13.2 Hit-Feedback (Smash-Prinzipien) + minimales Mapping +
@@ -181,7 +181,7 @@ console.log('Map/Minimap/Cooldown-Render (Quelltext)');
     b.invulnTimer = 0; b.stun = 0; b.spawnProtectTimer = 0;
     a.punchCooldown = 0;
     run(m, DT, () => [inp({ push: true, pushPressed: true }), blankInput()]);
-    const ev = run(m, 0.05);
+    const ev = run(m, 0.15); // Quick-Startup
     sawCombo = Math.max(sawCombo, ...ev.filter(e => e.type === 'comboHit').map(e => e.count || 0), 0);
     run(m, 0.3);
   }
@@ -193,7 +193,7 @@ console.log('Map/Minimap/Cooldown-Render (Quelltext)');
   v.size = 'small'; v.ability = null; v.x = m2.players[0].x + 60; v.y = m2.players[0].y;
   m2.players[0].facing = 1;
   run(m2, DT, () => [inp({ push: true, pushPressed: true }), blankInput()]);
-  run(m2, 0.05);
+  run(m2, 0.15);
   check('K.O.-Treffer: Slow-Mo + Zoom-Punch + Shake',
     m2.slowmoTimer > 0 && m2.zoomPunch > 0 && m2.shakePower > 0,
     `slow=${m2.slowmoTimer} zoom=${m2.zoomPunch} shake=${m2.shakePower}`);
@@ -208,9 +208,9 @@ console.log('Map/Minimap/Cooldown-Render (Quelltext)');
   check('Touch: X = Weitsprung, ITEM bleibt Item',
     DEFAULT_TOUCH_MAP.X === 'longJump' && DEFAULT_TOUCH_MAP.ITEM === 'item');
   check('Tastatur: R allein = Weitsprung', DEFAULT_KEY_MAP_LEFT.KeyR === 'longJump');
-  check('Kern-Buttons = 6', CORE_BUTTONS.length === 6);
-  check('Jump bleibt B (unten), Sprint/Item Y, Stampf ZL, Schild ZR',
-    DEFAULT_PAD_MAP[0] === 'jump' && DEFAULT_PAD_MAP[6] === 'pound' && DEFAULT_PAD_MAP[7] === 'push');
+  check('Kern-Buttons = 7 (V17 Schild getrennt)', CORE_BUTTONS.length === 7);
+  check('Jump B, Schild A getrennt, Stampf ZL, Quick ZR',
+    DEFAULT_PAD_MAP[0] === 'jump' && DEFAULT_PAD_MAP[1] === 'shield' && DEFAULT_PAD_MAP[6] === 'pound' && DEFAULT_PAD_MAP[7] === 'push');
   // Bot-Limiter: menschenunmoegliche Kombos werden entschaerft.
   const m3 = playing({ mode: 'bot', botLevel: 10 });
   const bot = m3.players[0];

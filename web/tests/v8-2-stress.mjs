@@ -810,8 +810,8 @@ console.log('Boot 1: Titel/Kategorien/Settings-Musik/Editor+Items per Gamepad');
   const savedMulti = JSON.parse(env.store.get('sprite-n-run-v8-settings') || '{}');
   // Mehrfachbelegung (V8.2): jeder Move einzeln auf dieselbe Taste,
   // assignBind hängt an statt zu überschreiben: A = [jump, run].
-  check('Stapelung: A ist [run], Springen bleibt auf B',
-    JSON.stringify(savedMulti.padMap?.['1']) === '"run"' && savedMulti.padMap?.['0'] === 'jump',
+  check('Stapelung: A ist [shield, run], Springen bleibt auf B (V17 Schild getrennt)',
+    JSON.stringify(savedMulti.padMap?.['1']) === '["run","shield"]' && savedMulti.padMap?.['0'] === 'jump',
     JSON.stringify(savedMulti.padMap?.['1']));
   padDownUntil(env, el => el.id === 'edResetMapping', 220);
   env.tap(1);

@@ -37,7 +37,7 @@ function inp(o = {}) { return Object.assign(blankInput(), o); }
     else if (left) break;
   }
   measure('Sprunghöhe (Hold)', (groundY - apex) / TILE, 'Tiles', 3.0, 3.9);
-  measure('Zeit bis Apex', apexT, 's', 0.30, 0.48);
+  measure('Zeit bis Apex', apexT, 's', 0.30, 0.54); // V17 mehr Gewicht/Hangzeit
   measure('Apex-Hang (|vy|<175)', hang, 's', 0.10, 0.30);
   measure('Luftzeit gesamt (Hold)', airT, 's', 0.62, 0.95);
 }

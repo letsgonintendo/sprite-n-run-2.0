@@ -34,12 +34,12 @@ check('diagnose shared + always wired',
 check('Esc/B leaves queue in loading', main.includes("onlineState.pendingStart)) leaveQueue();"));
 check('gamepad B leaves queue', /pollMenuGamepad[\s\S]*?leaveQueue\(\)/.test(main));
 check('queue bar follows state (interval net)', main.includes('setInterval(refreshQueueBar, 600)'));
-check('version V16 + cache bump', html.includes('V16') && sw.includes('sprite-n-run-v16-1'));
+check('version V16 + cache bump', html.includes('V18') && sw.includes('sprite-n-run-v18'));
 
 console.log('Movement refinement values');
 check('coyote 0.13 / buffer 0.16', PHYS.coyoteTime === 0.13 && PHYS.jumpBufferTime === 0.16);
 check('apex hang softer 0.55', PHYS.apexGravityMultiplier === 0.55);
-check('air turn 3450 / friction 3200', PHYS.airTurnAcceleration === 3450 && PHYS.groundFriction === 3200);
+check('air turn 2620 / friction 2520 (V17 Traegheit)', PHYS.airTurnAcceleration === 2620 && PHYS.groundFriction === 2520);
 check('mori less sluggish', MOVEMENT_PROFILES.mori.accel === 0.86 && MOVEMENT_PROFILES.mori.jump === 0.95);
 check('heavy chars accel up', MOVEMENT_PROFILES.eduard.accel === 0.93 && MOVEMENT_PROFILES.ritter.accel === 0.91);
 check('magierin less floaty', MOVEMENT_PROFILES.magierin.gravity === 0.92);
@@ -146,7 +146,7 @@ console.log('Leon chain auto-aim / shield / nuke interrupt');
   run2(m, DT, () => [inp2({ actionPressed: true }), blankInput(), blankInput(), blankInput()]);
   check('nearest target stunned 2s', c.stun > 1.9 && b.stun === 0, `c=${c.stun} b=${b.stun}`);
   check('chain portal at target', Math.abs(m.chains[0].x - center(c).x) < 60);
-  check('cooldown 6s', a.signatureCooldown > 5.5);
+  check('Heavy-Recovery 2.4s statt Cooldown', a.signatureCooldown > 2 && a.signatureCooldown < 3);
 }
 {
   const m = playing2({ characters: ['leon', 'mori'] });
@@ -190,7 +190,7 @@ console.log('Hit animations (swing, flash, impact fx, sound cues)');
   b.x = 690; b.y = 560; b.grounded = true; b.size = 'big'; b.tankHits = 5;
   // Mori wand punch: press + release
   run2(m, DT, () => [inp2({ push: true, pushPressed: true }), blankInput()]);
-  run2(m, DT, () => [blankInput(), blankInput()]);
+  run2(m, 0.15, () => [blankInput(), blankInput()]); // Quick-Startup 70ms
   check('mori swing wand visible', a.swingKind === 'wand' && a.swingTimer > 0);
   check('victim hit flash + impact fx', b.hitFlashTimer > 0 && m.hitFx.length >= 1,
     `flash=${b.hitFlashTimer} fx=${m.hitFx.length}`);
@@ -220,7 +220,7 @@ function dirAttackTest(attacker, victimAbove) {
   b.grounded = false; b.vy = 0; b.size = 'big'; b.tankHits = 5;
   const look = victimAbove ? { lookUp: true } : { lookDown: true };
   run2(m, DT, () => [inp2({ push: true, pushPressed: true, ...look }), blankInput()]);
-  run2(m, DT, () => [inp2({ ...look }), blankInput()]); // release = attack
+  run2(m, 0.15, () => [inp2({ ...look }), blankInput()]); // release + Quick-Startup
   return { m, a, b };
 }
 {
@@ -254,7 +254,7 @@ function dirAttackTest(attacker, victimAbove) {
   // Angriff ohne Richtung bleibt normaler Punch (kein dirAttack)
   b.x = 690; b.y = 400;
   run2(m, DT, () => [inp2({ push: true, pushPressed: true }), blankInput()]);
-  run2(m, DT, () => [blankInput(), blankInput()]);
+  run2(m, 0.15, () => [blankInput(), blankInput()]); // Quick-Startup 70ms
   check('plain attack stays punch', a.swingKind === 'wand' &&
     !m.events.some(e => e.type === 'dirAttack'));
 }

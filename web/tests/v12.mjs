@@ -17,7 +17,7 @@ console.log('Icon files');
 for(const f of ['favicon-32.png','icon-192.png','icon-512.png','apple-touch-icon.png','resources/icon.png','resources/splash.png'])
   check(f+' exists PNG',existsSync(new URL('../'+f,import.meta.url))&&readFileSync(new URL('../'+f,import.meta.url)).subarray(1,4).toString()==='PNG');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-check('V16 + icons linked',html.includes('V16')&&html.includes('apple-touch-icon')&&html.includes('icon-192'));
+check('V16 + icons linked',html.includes('V18')&&html.includes('apple-touch-icon')&&html.includes('icon-192'));
 
 console.log('16 characters, foreground first, signature-bound');
 check('16 chars',CHARACTERS.length===16);
@@ -49,7 +49,7 @@ console.log('Mori nuke steering/cooldown/insta-kill radius');
 {
   const m=playing({characters:['mori','leon']});
   run(m,DT,()=>[inp({actionPressed:true}),blankInput()]);
-  check('nuke launched, 30s cooldown',m.nukes.length===1&&m.players[0].nukeCooldown>29);
+  check('nuke launched, Heavy-Recovery 4s (kein Ability-Cooldown)',m.nukes.length===1&&m.players[0].nukeCooldown>3&&m.players[0].nukeCooldown<=4);
   const y0=m.nukes[0].y;
   run(m,0.5,()=>[inp({lookUp:true}),blankInput()]);
   check('right-stick steers up, Mori stopped',m.nukes[0].vy<0&&m.nukes[0].y<y0&&m.players[0].vx===0);

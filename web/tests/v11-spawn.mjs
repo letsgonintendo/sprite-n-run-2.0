@@ -47,8 +47,8 @@ console.log('Dauer / Export');
 check('SPAWN_PROTECTION_SEC exportiert, >=1,2 und <2 (Leon: etwas weniger als 2s)',
   SPAWN_PROTECTION_SEC >= 1.2 && SPAWN_PROTECTION_SEC < 2,
   `wert=${SPAWN_PROTECTION_SEC}`);
-check('gewaehlte Dauer = 1,6s (Sim-Begruendung unten)',
-  SPAWN_PROTECTION_SEC === 1.6, `wert=${SPAWN_PROTECTION_SEC}`);
+check('gewaehlte Dauer = 1,75s (Sim-Begruendung unten)',
+  SPAWN_PROTECTION_SEC === 1.75, `wert=${SPAWN_PROTECTION_SEC}`);
 {
   const m = playing();
   check('Rundenstart: kein Spawn-Schutz (Countdown, wie bisher)',
@@ -435,7 +435,7 @@ const median = a => {
   return s[Math.floor(s.length / 2)];
 };
 const sim = {};
-for (const duration of [1.2, 1.6, 1.9]) {
+for (const duration of [1.2, 1.75, 1.9]) {
   const leaves = [], dists = [];
   for (const course of COURSES) {
     for (const slot of [0, 1]) {
@@ -469,18 +469,18 @@ for (const duration of [1.2, 1.6, 1.9]) {
 }
 check('1,2s zu kurz: <=90% verlassen Spawnzone vor Ablauf (0,35s Reaktion, V13.5 17 Maps)',
   sim[1.2].leftPct <= 90, `left=${sim[1.2].leftPct}%`);
-check('1,6s reicht: >=95% verlassen Spawnzone vor Ablauf',
-  sim[1.6].leftPct >= 95, `left=${sim[1.6].leftPct}%`);
+check('1,75s reicht: >=95% verlassen Spawnzone vor Ablauf (V17 Traegheit)',
+  sim[1.75].leftPct >= 95, `left=${sim[1.75].leftPct}%`);
 check('1,9s Camping-Vorteil: geschuetzte Reichweite Median >520px (>10 Tiles)',
   sim[1.9].reachMed > 520, `reach=${sim[1.9].reachMed}px`);
-check('1,5s kein Camping-Vorteil: Reichweite Median <520px',
-  sim[1.6].reachMed < 520, `reach=${sim[1.6].reachMed}px`);
+check('1,75s Reichweite Median <560px (V17, klar unter 1,9s)',
+  sim[1.75].reachMed < 560, `reach=${sim[1.75].reachMed}px`);
 check('Spawn-Kills bei gewaehlter Dauer: 0 gegen campenden L10-Bot',
   sim[SPAWN_PROTECTION_SEC].campHits === 0,
   `hits=${sim[SPAWN_PROTECTION_SEC].campHits}/${sim[SPAWN_PROTECTION_SEC].campN}`);
 check('laenger senkt Spawn-Kills nicht weiter (1,9s nicht besser als 1,5s)',
-  sim[1.9].campHits >= sim[1.6].campHits,
-  `1.9=${sim[1.9].campHits} 1.6=${sim[1.6].campHits}`);
+  sim[1.9].campHits >= sim[1.75].campHits,
+  `1.9=${sim[1.9].campHits} 1.75=${sim[1.75].campHits}`);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,1156 @@
+{
+ "leon": {
+  "stats": {
+   "idle0": {
+    "opaque": 7235,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 7138,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 11191,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run3": {
+    "opaque": 7479,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 6098,
+    "components": 2,
+    "largestShare": 0.997
+   },
+   "punch10": {
+    "opaque": 7820,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch13": {
+    "opaque": 11169,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 7267,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 7178,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 6716,
+    "components": 2,
+    "largestShare": 0.9969
+   }
+  },
+  "maxCentroidJumpPx": 21.79,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "mori": {
+  "stats": {
+   "idle0": {
+    "opaque": 12364,
+    "components": 23,
+    "largestShare": 0.8077
+   },
+   "idle3": {
+    "opaque": 12457,
+    "components": 25,
+    "largestShare": 0.8105
+   },
+   "run0": {
+    "opaque": 12840,
+    "components": 22,
+    "largestShare": 0.9102
+   },
+   "run3": {
+    "opaque": 12832,
+    "components": 23,
+    "largestShare": 0.9109
+   },
+   "crouch": {
+    "opaque": 12855,
+    "components": 21,
+    "largestShare": 0.9197
+   },
+   "punch10": {
+    "opaque": 12106,
+    "components": 24,
+    "largestShare": 0.9057
+   },
+   "punch13": {
+    "opaque": 13213,
+    "components": 25,
+    "largestShare": 0.8147
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 12663,
+    "components": 20,
+    "largestShare": 0.8161
+   },
+   "ellbogenExtrem": {
+    "opaque": 12965,
+    "components": 23,
+    "largestShare": 0.9105
+   },
+   "hockeTief": {
+    "opaque": 12917,
+    "components": 18,
+    "largestShare": 0.9328
+   }
+  },
+  "maxCentroidJumpPx": 11.59,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR",
+   "chair",
+   "desk"
+  ],
+  "meshVertices": 2080
+ },
+ "eduard": {
+  "stats": {
+   "idle0": {
+    "opaque": 9252,
+    "components": 3,
+    "largestShare": 0.9693
+   },
+   "idle3": {
+    "opaque": 9257,
+    "components": 2,
+    "largestShare": 0.9998
+   },
+   "run0": {
+    "opaque": 9082,
+    "components": 4,
+    "largestShare": 0.9996
+   },
+   "run3": {
+    "opaque": 10844,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 9000,
+    "components": 4,
+    "largestShare": 0.9996
+   },
+   "punch10": {
+    "opaque": 9127,
+    "components": 3,
+    "largestShare": 0.9996
+   },
+   "punch13": {
+    "opaque": 8371,
+    "components": 2,
+    "largestShare": 0.9998
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 8600,
+    "components": 3,
+    "largestShare": 0.9969
+   },
+   "ellbogenExtrem": {
+    "opaque": 9009,
+    "components": 3,
+    "largestShare": 0.9685
+   },
+   "hockeTief": {
+    "opaque": 8780,
+    "components": 2,
+    "largestShare": 0.9998
+   }
+  },
+  "maxCentroidJumpPx": 13.69,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "astronaut": {
+  "stats": {
+   "idle0": {
+    "opaque": 8081,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 7996,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 11076,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "run3": {
+    "opaque": 7826,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 6946,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch10": {
+    "opaque": 7544,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "punch13": {
+    "opaque": 11869,
+    "components": 2,
+    "largestShare": 0.9999
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 8105,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 7833,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 6979,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 21.64,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "ninja": {
+  "stats": {
+   "idle0": {
+    "opaque": 7795,
+    "components": 4,
+    "largestShare": 0.9641
+   },
+   "idle3": {
+    "opaque": 7855,
+    "components": 2,
+    "largestShare": 0.9927
+   },
+   "run0": {
+    "opaque": 12383,
+    "components": 7,
+    "largestShare": 0.9827
+   },
+   "run3": {
+    "opaque": 7219,
+    "components": 5,
+    "largestShare": 0.9821
+   },
+   "crouch": {
+    "opaque": 7190,
+    "components": 3,
+    "largestShare": 0.9993
+   },
+   "punch10": {
+    "opaque": 7524,
+    "components": 7,
+    "largestShare": 0.9551
+   },
+   "punch13": {
+    "opaque": 11516,
+    "components": 5,
+    "largestShare": 0.9981
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 8386,
+    "components": 4,
+    "largestShare": 0.9287
+   },
+   "ellbogenExtrem": {
+    "opaque": 7980,
+    "components": 4,
+    "largestShare": 0.9778
+   },
+   "hockeTief": {
+    "opaque": 7193,
+    "components": 6,
+    "largestShare": 0.9873
+   }
+  },
+  "maxCentroidJumpPx": 19.24,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "cowboy": {
+  "stats": {
+   "idle0": {
+    "opaque": 6864,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 6760,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 11051,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run3": {
+    "opaque": 6022,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 6723,
+    "components": 2,
+    "largestShare": 0.9955
+   },
+   "punch10": {
+    "opaque": 7600,
+    "components": 4,
+    "largestShare": 0.9984
+   },
+   "punch13": {
+    "opaque": 11381,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 7169,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "ellbogenExtrem": {
+    "opaque": 6877,
+    "components": 3,
+    "largestShare": 0.9997
+   },
+   "hockeTief": {
+    "opaque": 7280,
+    "components": 4,
+    "largestShare": 0.9953
+   }
+  },
+  "maxCentroidJumpPx": 27.05,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "waldlaeuferin": {
+  "stats": {
+   "idle0": {
+    "opaque": 6753,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 6641,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 13292,
+    "components": 2,
+    "largestShare": 0.9959
+   },
+   "run3": {
+    "opaque": 8366,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 6174,
+    "components": 2,
+    "largestShare": 0.9997
+   },
+   "punch10": {
+    "opaque": 9742,
+    "components": 3,
+    "largestShare": 0.9953
+   },
+   "punch13": {
+    "opaque": 9987,
+    "components": 2,
+    "largestShare": 0.9999
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 7591,
+    "components": 8,
+    "largestShare": 0.997
+   },
+   "ellbogenExtrem": {
+    "opaque": 9559,
+    "components": 2,
+    "largestShare": 0.9971
+   },
+   "hockeTief": {
+    "opaque": 7702,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 19.36,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "piratin": {
+  "stats": {
+   "idle0": {
+    "opaque": 7547,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 7408,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 11460,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "run3": {
+    "opaque": 6722,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 6845,
+    "components": 2,
+    "largestShare": 0.9997
+   },
+   "punch10": {
+    "opaque": 8711,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch13": {
+    "opaque": 12068,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 8059,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 7656,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 7337,
+    "components": 2,
+    "largestShare": 0.9963
+   }
+  },
+  "maxCentroidJumpPx": 23.22,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "ritter": {
+  "stats": {
+   "idle0": {
+    "opaque": 9785,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 9476,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 14268,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run3": {
+    "opaque": 9294,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 8821,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch10": {
+    "opaque": 9402,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "punch13": {
+    "opaque": 14200,
+    "components": 2,
+    "largestShare": 0.9982
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 9354,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 9612,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 8812,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 25.3,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "roboter": {
+  "stats": {
+   "idle0": {
+    "opaque": 4524,
+    "components": 6,
+    "largestShare": 0.689
+   },
+   "idle3": {
+    "opaque": 4676,
+    "components": 3,
+    "largestShare": 0.7725
+   },
+   "run0": {
+    "opaque": 7920,
+    "components": 4,
+    "largestShare": 0.6878
+   },
+   "run3": {
+    "opaque": 5266,
+    "components": 3,
+    "largestShare": 0.9994
+   },
+   "crouch": {
+    "opaque": 5528,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch10": {
+    "opaque": 5996,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch13": {
+    "opaque": 7202,
+    "components": 4,
+    "largestShare": 0.9996
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 5134,
+    "components": 3,
+    "largestShare": 0.9996
+   },
+   "ellbogenExtrem": {
+    "opaque": 5597,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 5670,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 31.43,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "magierin": {
+  "stats": {
+   "idle0": {
+    "opaque": 10319,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 10225,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 15218,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "run3": {
+    "opaque": 11242,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 11056,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch10": {
+    "opaque": 12314,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch13": {
+    "opaque": 16147,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 9946,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 12539,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 11672,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 26.43,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "samurai": {
+  "stats": {
+   "idle0": {
+    "opaque": 4922,
+    "components": 5,
+    "largestShare": 0.5479
+   },
+   "idle3": {
+    "opaque": 4874,
+    "components": 5,
+    "largestShare": 0.5499
+   },
+   "run0": {
+    "opaque": 6592,
+    "components": 5,
+    "largestShare": 0.8524
+   },
+   "run3": {
+    "opaque": 6600,
+    "components": 2,
+    "largestShare": 0.9667
+   },
+   "crouch": {
+    "opaque": 5199,
+    "components": 2,
+    "largestShare": 0.9602
+   },
+   "punch10": {
+    "opaque": 4999,
+    "components": 2,
+    "largestShare": 0.9344
+   },
+   "punch13": {
+    "opaque": 6607,
+    "components": 6,
+    "largestShare": 0.7963
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 5221,
+    "components": 2,
+    "largestShare": 0.9889
+   },
+   "ellbogenExtrem": {
+    "opaque": 5866,
+    "components": 3,
+    "largestShare": 0.9797
+   },
+   "hockeTief": {
+    "opaque": 5417,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 17.17,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "wikingerin": {
+  "stats": {
+   "idle0": {
+    "opaque": 8999,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 8872,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 11982,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run3": {
+    "opaque": 9674,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 7634,
+    "components": 2,
+    "largestShare": 0.9983
+   },
+   "punch10": {
+    "opaque": 7657,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch13": {
+    "opaque": 11543,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 8068,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 8975,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 7406,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 23.36,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "detektiv": {
+  "stats": {
+   "idle0": {
+    "opaque": 8362,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 8274,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 12564,
+    "components": 3,
+    "largestShare": 0.9998
+   },
+   "run3": {
+    "opaque": 7020,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 7685,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch10": {
+    "opaque": 8467,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch13": {
+    "opaque": 13563,
+    "components": 3,
+    "largestShare": 0.9998
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 9237,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 8424,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 7506,
+    "components": 1,
+    "largestShare": 1.0
+   }
+  },
+  "maxCentroidJumpPx": 27.45,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "rennfahrerin": {
+  "stats": {
+   "idle0": {
+    "opaque": 4962,
+    "components": 3,
+    "largestShare": 0.9391
+   },
+   "idle3": {
+    "opaque": 4917,
+    "components": 3,
+    "largestShare": 0.9386
+   },
+   "run0": {
+    "opaque": 8084,
+    "components": 7,
+    "largestShare": 0.9373
+   },
+   "run3": {
+    "opaque": 4928,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 5950,
+    "components": 7,
+    "largestShare": 0.9346
+   },
+   "punch10": {
+    "opaque": 5247,
+    "components": 2,
+    "largestShare": 0.9424
+   },
+   "punch13": {
+    "opaque": 7045,
+    "components": 10,
+    "largestShare": 0.9465
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 6306,
+    "components": 4,
+    "largestShare": 0.9611
+   },
+   "ellbogenExtrem": {
+    "opaque": 5824,
+    "components": 2,
+    "largestShare": 0.959
+   },
+   "hockeTief": {
+    "opaque": 6636,
+    "components": 4,
+    "largestShare": 0.9571
+   }
+  },
+  "maxCentroidJumpPx": 17.41,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ },
+ "cyberpunk": {
+  "stats": {
+   "idle0": {
+    "opaque": 7094,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "idle3": {
+    "opaque": 7014,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "run0": {
+    "opaque": 10842,
+    "components": 2,
+    "largestShare": 0.9994
+   },
+   "run3": {
+    "opaque": 6490,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "crouch": {
+    "opaque": 7125,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "punch10": {
+    "opaque": 8378,
+    "components": 2,
+    "largestShare": 0.9999
+   },
+   "punch13": {
+    "opaque": 11420,
+    "components": 4,
+    "largestShare": 0.9977
+   }
+  },
+  "bend": {
+   "knieExtrem": {
+    "opaque": 7973,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "ellbogenExtrem": {
+    "opaque": 7222,
+    "components": 1,
+    "largestShare": 1.0
+   },
+   "hockeTief": {
+    "opaque": 7387,
+    "components": 2,
+    "largestShare": 0.9999
+   }
+  },
+  "maxCentroidJumpPx": 19.64,
+  "bones": [
+   "torso",
+   "head",
+   "upperArmL",
+   "foreArmL",
+   "upperArmR",
+   "foreArmR",
+   "thighL",
+   "shinL",
+   "footL",
+   "thighR",
+   "shinR",
+   "footR"
+  ],
+  "meshVertices": 2080
+ }
+}

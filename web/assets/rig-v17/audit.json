@@ -1,0 +1,386 @@
+{
+ "leon": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 2,
+   "edgeTouchBeforePad": true,
+   "size": [
+    77,
+    162
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 2,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "mori": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 17,
+   "components": 36,
+   "edgeTouchBeforePad": true,
+   "size": [
+    123,
+    157
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 24,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "eduard": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    127,
+    163
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "astronaut": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    77,
+    166
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "ninja": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 2,
+   "edgeTouchBeforePad": true,
+   "size": [
+    76,
+    141
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 2,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "cowboy": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    66,
+    170
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "waldlaeuferin": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    74,
+    143
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "piratin": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 1,
+   "components": 2,
+   "edgeTouchBeforePad": true,
+   "size": [
+    75,
+    168
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "ritter": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    101,
+    163
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "roboter": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 6,
+   "edgeTouchBeforePad": true,
+   "size": [
+    66,
+    164
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 6,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "magierin": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 1,
+   "components": 2,
+   "edgeTouchBeforePad": true,
+   "size": [
+    108,
+    170
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "samurai": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 4,
+   "edgeTouchBeforePad": true,
+   "size": [
+    82,
+    130
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 4,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "wikingerin": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    80,
+    162
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "detektiv": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    73,
+    134
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "rennfahrerin": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 3,
+   "edgeTouchBeforePad": true,
+   "size": [
+    68,
+    166
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 3,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ },
+ "cyberpunk": {
+  "sprite": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": true,
+   "size": [
+    66,
+    161
+   ]
+  },
+  "portrait": {
+   "semiTransparent": 0,
+   "holesFilled": 0,
+   "specksRemoved": 0,
+   "components": 1,
+   "edgeTouchBeforePad": false,
+   "size": [
+    160,
+    192
+   ]
+  }
+ }
+}

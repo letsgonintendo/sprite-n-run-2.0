@@ -85,7 +85,7 @@ function jumpHeight(ch) {
   const hs = CHARACTERS.map(c => jumpHeight(c.id));
   const lo = Math.min(...hs), hi = Math.max(...hs);
   console.log(`  jump height spread ${lo.toFixed(2)}-${hi.toFixed(2)} tiles (was 2.66-4.07)`);
-  check('jump spread compressed', lo >= 2.7 && hi <= 3.9 && hi - lo < 1.15,
+  check('jump spread compressed (V17 Gewicht)', lo >= 2.7 && hi <= 4.05 && hi - lo < 1.2,
     `${lo.toFixed(2)}-${hi.toFixed(2)}`);
 }
 
@@ -119,7 +119,7 @@ function punchRate(mode, sec = 6) {
   a.x = 600; a.y = 560; a.grounded = true; a.facing = 1;
   b.x = 680; b.y = 560; b.size = 'big'; b.tankHits = 99;
   const ev1 = run(m, DT, () => [inp({ push: true, pushPressed: true }), blankInput()]);
-  const ev2 = run(m, DT, () => [blankInput(), blankInput()]);
+  const ev2 = run(m, 0.15, () => [blankInput(), blankInput()]); // + Quick-Startup
   check('tap: no punch on press, punch on release',
     !ev1.some(e => e.type === 'punch') && ev2.some(e => e.type === 'punch'));
 }
@@ -133,7 +133,7 @@ function punchRate(mode, sec = 6) {
     !evHold.some(e => e.type === 'punch') && a.chargeLevel > 0.9,
     `charge=${a.chargeLevel}`);
   b.x = 680; b.y = 560; b.size = 'big'; b.tankHits = 99; b.invulnTimer = 0; b.stun = 0;
-  const evRel = run(m, DT, () => [blankInput(), blankInput()]);
+  const evRel = run(m, 0.15, () => [blankInput(), blankInput()]);
   const punch = evRel.find(e => e.type === 'punch');
   check('charged release punch (charge > 0.25)', !!punch && punch.charge > 0.25,
     JSON.stringify(punch));

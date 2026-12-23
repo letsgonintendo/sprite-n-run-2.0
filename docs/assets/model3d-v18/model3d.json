@@ -1,0 +1,73 @@
+{
+ "camera": {
+  "yawDeg": 28.0,
+  "pitchDeg": 8.0,
+  "note": "Smash: seitliche Kamera, leicht von oben, Koerper 3/4 zur Kamera"
+ },
+ "characters": {
+  "leon": {
+   "triangles": 5640,
+   "vertices": 4160
+  },
+  "mori": {
+   "triangles": 6296,
+   "vertices": 4160
+  },
+  "eduard": {
+   "triangles": 4610,
+   "vertices": 4160
+  },
+  "astronaut": {
+   "triangles": 5094,
+   "vertices": 4160
+  },
+  "ninja": {
+   "triangles": 5432,
+   "vertices": 4160
+  },
+  "cowboy": {
+   "triangles": 5642,
+   "vertices": 4160
+  },
+  "waldlaeuferin": {
+   "triangles": 4902,
+   "vertices": 4160
+  },
+  "piratin": {
+   "triangles": 5320,
+   "vertices": 4160
+  },
+  "ritter": {
+   "triangles": 5428,
+   "vertices": 4160
+  },
+  "roboter": {
+   "triangles": 5652,
+   "vertices": 4160
+  },
+  "magierin": {
+   "triangles": 4836,
+   "vertices": 4160
+  },
+  "samurai": {
+   "triangles": 4004,
+   "vertices": 4160
+  },
+  "wikingerin": {
+   "triangles": 5392,
+   "vertices": 4160
+  },
+  "detektiv": {
+   "triangles": 5146,
+   "vertices": 4160
+  },
+  "rennfahrerin": {
+   "triangles": 4424,
+   "vertices": 4160
+  },
+  "cyberpunk": {
+   "triangles": 5460,
+   "vertices": 4160
+  }
+ }
+}

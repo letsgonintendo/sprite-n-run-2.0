@@ -150,7 +150,7 @@ console.log('Defaults: lookLeft/lookRight, Geraete, Tastatur-Haelften');
     'lookLeft deutsch im Mapping');
   ok(ACTIONS.some(a => a.id === 'lookRight' && a.name === 'Nach rechts schauen'),
     'lookRight deutsch im Mapping');
-  ok(KEY_ACTIONS.length === 17, '17 Tastatur-Aktionen (+Map Preview)');
+  ok(KEY_ACTIONS.length === 18, '18 Tastatur-Aktionen (V17 Schild) (+Map Preview)');
   eq([DEFAULT_KEY_MAP.KeyQ, DEFAULT_KEY_MAP.KeyE], ['lookLeft', 'lookRight'],
     'P1 Tastatur Q/E = schauen');
   eq([DEFAULT_PAD_MAP.rstickLeft, DEFAULT_PAD_MAP.rstickRight],

@@ -64,20 +64,35 @@ export function v16Sprite(id) {
 }
 
 
-// V17 Rigging: Jeder Charakter ist in echte Koerperteile zerlegt
-// (Kopf/Torso/Ober-/Unterarme/Ober-/Unterschenkel/Fuesse, Waffen in den
-// Arm-Teilen, Mori Stuhl/Schreibtisch/PC eigene Teile) und als
-// Ganzkoerper-Animations-Sheet aus den Modell-Pixeln gebacken
-// (tools/rig-v17.py). Keine drueber gemalten Gliedmassen mehr.
-export const RIG_FRAMES = ['idle0','idle1','run0','run1','run2','run3','jump','fall','crouch','punch10','punch11','punch12','punch20','punch21','punch22','punch30','punch31','punch32','up0','up1','up2','down0','down1','down2','charge','special0','special1','special2','airpunch0','airpunch1','airpunch2','airup0','airup1','airup2','airdown0','airdown1','airdown2','shield','parry','hurt','ko','win0','win1','climb0','climb1','swim0','swim1','pound','skid','wall','land','push','back','side'];
+// V18 Ordentliches Rigging (tools/rig-v18.py + tools/meshwarp.c):
+// Die Modelle bleiben EIN zusammenhaengendes Mesh mit Skelett,
+// weichen Skinning-Gewichten und Dual-Quaternion-Deformation --
+// Beine/Arme biegen sich kontinuierlich, nichts wird zerrissen.
+// Animationen sind mit Easing interpoliert (Zwischenframes:
+// Lauf x8, Quick/Heavy x7, Idle/Sieg x4, Klettern/Schwimmen x6),
+// dazu Laufzeit-Crossfade bei Animationswechsel (keine Spruenge).
+export const RIG_ANIMS = { idle: 4, run: 8, jump: 1, fall: 1, crouch: 1,
+  punch1: 7, punch2: 7, punch3: 7, up: 7, down: 7, charge: 1, special: 7,
+  airpunch: 7, airup: 7, airdown: 7, shield: 1, parry: 1,
+  hurt: 1, ko: 1, win: 4, climb: 6, swim: 6, pound: 1, skid: 1,
+  wall: 1, land: 1, push: 1, back: 1, side: 1 };
+export const RIG_FRAMES = Object.entries(RIG_ANIMS).flatMap(([n, c]) =>
+  c > 1 ? Array.from({ length: c }, (_, i) => n + i) : [n]);
 export const RIG_FRAME_W = 176, RIG_FRAME_H = 208, RIG_COLS = 8, RIG_ANCHOR_Y = 196;
+// V18 Smash-Kamera: seitliche Kamera, leicht erhoeht (Pitch 8 Grad),
+// Charaktere als 3D-Modelle 28 Grad zur Kamera gedreht (3/4-Ansicht,
+// tools/model3d-v18.py). Welt bekommt dieselbe Perspektive: Terrain
+// und Plattformen werden nach hinten-oben extrudiert (Tiefenvektor),
+// Hintergrund-Ebenen staerker gestaffelt. Hitboxen bleiben 2D/fair,
+// nur die Darstellung bekommt Tiefe.
+export const SMASH_CAM = { yawDeg: 28, pitchDeg: 8, depthX: 30, depthY: -20 };
 const _rigSheets = {};
 export function rigSheet(id) {
   if (!V16_CHARACTER_IDS.includes(id) || typeof Image === 'undefined') return null;
   if (!_rigSheets[id]) {
     const img = new Image();
     img._rig = true;
-    img.src = `assets/rig-v17/${id}.png`;
+    img.src = `assets/rig-v18/${id}.png`;
     _rigSheets[id] = img;
   }
   const img = _rigSheets[id];
@@ -89,31 +104,31 @@ export function rigFrameIndex(animName, combat, t = 0, p = {}) {
     const ph = combat.phase || 0;
     switch (combat.pose) {
       case 'punch1': case 'punch2': case 'punch3': case 'up': case 'down': case 'special': {
-        // Smash-Prinzip: Antizipation -> Schlag -> Follow-through/Recovery.
-        // In der Luft eigene Luftkampf-Frames (Beine angezogen, mehr Rotation).
+        // 7 easing-interpolierte Frames: Antizipation langsam,
+        // Schlag schnell, Recovery ausklingen (Phase linear lesen).
         let base = combat.pose;
         if (p.grounded === false) {
           if (base.startsWith('punch')) base = 'airpunch';
           else if (base === 'up') base = 'airup';
           else if (base === 'down') base = 'airdown';
         }
-        return F(base + (ph < 0.32 ? '0' : ph < 0.68 ? '1' : '2'));
+        return F(base + Math.min(6, Math.floor(ph * 7)));
       }
-      case 'win': return F('win' + (Math.floor(t * 2.4 + (p.index || 0)) % 2));
+      case 'win': return F('win' + (Math.floor(t * 3.2 + (p.index || 0)) % 4));
       case 'guard': break;
       default: if (RIG_FRAMES.includes(combat.pose)) return F(combat.pose);
     }
   }
   switch (animName) {
     case 'walk': case 'run': {
-      const rate = animName === 'run' ? 11 : 7.5;
-      return F('run' + (Math.floor(t * rate + (p.index || 0) * 2) % 4));
+      const rate = animName === 'run' ? 13 : 9;
+      return F('run' + (Math.floor(t * rate + (p.index || 0) * 2) % 8));
     }
     case 'jump': case 'apex': case 'spin': return F('jump');
     case 'fall': return F('fall');
     case 'crouch': case 'sneak': return F('crouch');
     case 'climb': return F('back'); // Klettern: Rueckseite zur Kamera
-    case 'swim': return F('swim' + (Math.floor(t * 3.2 + (p.index || 0)) % 2));
+    case 'swim': return F('swim' + (Math.floor(t * 5 + (p.index || 0)) % 6));
     case 'pound': case 'poundHover': return F('pound');
     case 'skid': return F('skid');
     case 'wall': return F('wall');
@@ -121,8 +136,8 @@ export function rigFrameIndex(animName, combat, t = 0, p = {}) {
     case 'push': case 'pickup': return F('push');
     case 'drink': return F('charge');
     case 'stun': case 'hurt': return F('hurt');
-    case 'win': return F('win' + (Math.floor(t * 2.4 + (p.index || 0)) % 2));
-    default: return F('idle' + (Math.floor(t * 1.6 + (p.index || 0)) % 2));
+    case 'win': return F('win' + (Math.floor(t * 3.2 + (p.index || 0)) % 4));
+    default: return F('idle' + (Math.floor(t * 2.6 + (p.index || 0)) % 4));
   }
 }
 
@@ -5502,9 +5517,9 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.closePath(); c.fill();
       }
     }
-    drawStrip(c, strips.far, camX, 0.16, viewW, layerY(0.16), viewHWorld);
+    drawStrip(c, strips.far, camX, 0.10, viewW, layerY(0.10), viewHWorld); // V18 Smash-Tiefe
     drawSkyLife(c, match, theme, mood, camX, viewW, camY);
-    drawStrip(c, strips.mid, camX, 0.36, viewW, layerY(0.36), viewHWorld);
+    drawStrip(c, strips.mid, camX, 0.28, viewW, layerY(0.28), viewHWorld);
     if (dusk) { // neon haze plane between mid and near skyline
       const haze = c.createLinearGradient(0, camY + viewHWorld * 0.42, 0, camY + viewHWorld);
       haze.addColorStop(0, rgba(accent2, 0));
@@ -5512,7 +5527,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillStyle = haze;
       c.fillRect(camX - 4, camY + viewHWorld * 0.42, viewW + 8, viewHWorld * 0.58);
     }
-    drawStrip(c, strips.near, camX, 0.62, viewW, layerY(0.62), viewHWorld);
+    drawStrip(c, strips.near, camX, 0.55, viewW, layerY(0.55), viewHWorld);
     drawKulisseLife(c, match, theme, camX, viewW, camY); // V14 lebendige Kulisse
     drawDecoProps(c, match, theme, camX, viewW, camY);
     drawAmbient(c, match, theme, camX, viewW, camY);
@@ -5661,6 +5676,37 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         continue;
       }
       const yAt = x => seg.y1 + (seg.y2 - seg.y1) * ((x - x1) / Math.max(1, x2 - x1));
+      // V18 Smash-Perspektive: Oberflaeche als Tiefen-Ebene nach
+      // hinten-oben extrudiert (man schaut auf die Stage wie bei
+      // Smash, Hintergrund bleibt sichtbar/lesbar).
+      {
+        const dx = SMASH_CAM.depthX, dy = SMASH_CAM.depthY;
+        const topGrad = c.createLinearGradient(0, Math.min(seg.y1, seg.y2) + dy, 0, Math.max(seg.y1, seg.y2));
+        topGrad.addColorStop(0, saturate(shade(theme.top, 0.82), 0.2));
+        topGrad.addColorStop(1, saturate(theme.top, 0.3, 0.18));
+        c.fillStyle = topGrad;
+        c.beginPath();
+        c.moveTo(x1, seg.y1 - 14); c.lineTo(x2, seg.y2 - 14);
+        c.lineTo(x2 + dx, seg.y2 - 14 + dy); c.lineTo(x1 + dx, seg.y1 - 14 + dy);
+        c.closePath(); c.fill();
+        // Hinterkante + Tiefen-Linien (Perspektiv-Flucht)
+        c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(x1 + dx, seg.y1 - 14 + dy); c.lineTo(x2 + dx, seg.y2 - 14 + dy);
+        c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,.16)'; c.lineWidth = 2;
+        c.beginPath();
+        for (let x = Math.ceil(x1 / 96) * 96; x < x2; x += 96) {
+          c.moveTo(x, yAt(x) - 14); c.lineTo(x + dx, yAt(x) - 14 + dy);
+        }
+        c.stroke();
+        // Rechte Seitenflaeche dunkler (Volumen)
+        c.fillStyle = shade(theme.ground, 0.62);
+        c.beginPath();
+        c.moveTo(x2, seg.y2 - 14); c.lineTo(x2 + dx, seg.y2 - 14 + dy);
+        c.lineTo(x2 + dx, seg.y2 + 60 + dy); c.lineTo(x2, seg.y2 + 60);
+        c.closePath(); c.fill();
+      }
       // Body with vertical shading (lighter near surface, darker deep).
       const body = c.createLinearGradient(0, Math.min(seg.y1, seg.y2), 0, VIEW_H + 60);
       body.addColorStop(0, theme.ground);
@@ -6103,6 +6149,23 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       // Soft shadow cast below the platform.
       c.fillStyle = 'rgba(8,12,28,.17)';
       c.beginPath(); c.roundRect(x + 8, p.y + TILE / 2 + 12, p.w - 8, 15, 7); c.fill();
+      // V18 Plattform mit Tiefe: Deckflaeche nach hinten-oben,
+      // Seitenflaeche rechts dunkler (Smash-Stage-Volumen).
+      {
+        const dx = SMASH_CAM.depthX * 0.7, dy = SMASH_CAM.depthY * 0.7;
+        c.fillStyle = saturate(shade(theme.top, 0.85), 0.22);
+        c.beginPath();
+        c.moveTo(x, p.y); c.lineTo(x + p.w, p.y);
+        c.lineTo(x + p.w + dx, p.y + dy); c.lineTo(x + dx, p.y + dy);
+        c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(x + dx, p.y + dy); c.lineTo(x + p.w + dx, p.y + dy); c.stroke();
+        c.fillStyle = shade(theme.ground, 0.6);
+        c.beginPath();
+        c.moveTo(x + p.w, p.y); c.lineTo(x + p.w + dx, p.y + dy);
+        c.lineTo(x + p.w + dx, p.y + TILE / 2 + dy); c.lineTo(x + p.w, p.y + TILE / 2);
+        c.closePath(); c.fill();
+      }
       const img = tileImg(theme, 'platform');
       for (let i = 0; i < p.w / TILE; i++) drawImage(c, img, x + i * TILE, p.y, TILE, TILE / 2);
       c.fillStyle = 'rgba(255,255,255,.42)';
@@ -7129,9 +7192,25 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       if (turnPh < 1 && p.grounded && !combat)
         fi = RIG_FRAMES.indexOf(turnPh < 0.34 || turnPh >= 0.67 ? 'side' : 'back');
       const FH = h * RIG_FRAME_H / 176, FW = FH * RIG_FRAME_W / RIG_FRAME_H;
-      c.drawImage(rig, (fi % RIG_COLS) * RIG_FRAME_W,
-        Math.floor(fi / RIG_COLS) * RIG_FRAME_H, RIG_FRAME_W, RIG_FRAME_H,
-        -FW / 2, -FH * RIG_ANCHOR_Y / RIG_FRAME_H, FW, FH);
+      const drawRigFrame = (idx, a) => {
+        c.save(); c.globalAlpha = alpha * a;
+        c.drawImage(rig, (idx % RIG_COLS) * RIG_FRAME_W,
+          Math.floor(idx / RIG_COLS) * RIG_FRAME_H, RIG_FRAME_W, RIG_FRAME_H,
+          -FW / 2, -FH * RIG_ANCHOR_Y / RIG_FRAME_H, FW, FH);
+        c.restore();
+      };
+      // V18 Crossfade: Animationswechsel blenden 90ms ueber statt
+      // zu springen (innerhalb einer Animation sind die gebackenen
+      // Zwischenframes schon fluessig).
+      const group = (RIG_FRAMES[fi] || '').replace(/\d+$/, '');
+      if (ts.rigGroup !== undefined && ts.rigGroup !== group && ts.rigFi !== undefined) {
+        ts.rigPrev = ts.rigFi; ts.rigPrevT = t;
+      }
+      ts.rigGroup = group; ts.rigFi = fi;
+      const fade = ts.rigPrevT !== undefined ? 1 - (t - ts.rigPrevT) / 0.09 : 0;
+      if (fade > 0 && ts.rigPrev !== undefined && ts.rigPrev !== fi)
+        drawRigFrame(ts.rigPrev, fade * 0.85);
+      drawRigFrame(fi, 1);
     } else c.drawImage(img, -w / 2, -h, w, h);
     if (base === 'mori' && !img._v16) {
       // V12.5: monitor screen flickers gently in the emotion colour

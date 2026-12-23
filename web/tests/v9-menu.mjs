@@ -382,7 +382,7 @@ ok(panel.innerHTML.includes('mapping-head') && panel.innerHTML.includes('nur per
   'Tabellen-Kopfzeile + Sperr-Hinweis im Editor');
 const wrap = panel.querySelector('#edMapping');
 ok(wrap.classList.contains('mapping-table'), 'Mapping-Wrap ist .mapping-table');
-ok(wrap.children.length === 17, '17 Aktions-Zeilen (inkl. Map Preview)', String(wrap.children.length));
+ok(wrap.children.length === 18, '18 Aktions-Zeilen (V17 Schild) (inkl. Map Preview)', String(wrap.children.length));
 const jumpRow = wrap.children.find(r => r.dataset.action === 'jump');
 ok(jumpRow.children.length === 4, 'Zeile: Aktion + Touch + Controller + Tastatur');
 const [touchCell, padCell, keyCell] = jumpRow.children.slice(1);

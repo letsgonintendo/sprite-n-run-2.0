@@ -160,7 +160,7 @@ console.log('Performance / freeze guards');
   const music = readFileSync(new URL('../src/music.js', import.meta.url), 'utf8');
   check('audio nodes disconnect on ended', music.includes('osc.onended'));
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  check('V12.2 title + help items', html.includes('V16') &&
+  check('V12.2 title + help items', html.includes('V18') &&
     html.includes('nur noch <strong>Power-Dose</strong>'));
 }
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -147,18 +147,18 @@ console.log('Switch-Defaults exakt (frisch)');
     'longJump (Weitsprung) in ACTIONS');
   ok(ACTIONS.some(a => a.id === 'lookUp') && ACTIONS.some(a => a.id === 'lookDown'),
     'lookUp/lookDown in ACTIONS');
-  ok(KEY_ACTIONS.length === 17, '17 Tastatur-Aktionen (+Map Preview)');
+  ok(KEY_ACTIONS.length === 18, '18 Tastatur-Aktionen (V17 Schild) (+Map Preview)');
   eq(DEFAULT_PAD_MAP, {
-    0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+    0: 'jump', 1: 'shield', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
     5: 'longJump',
     6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     'combo:2+0+5': 'longJump',
     rstickLeft: 'lookLeft', rstickRight: 'lookRight',
     rstickUp: 'lookUp', rstickDown: 'lookDown'
   }, 'Pad-Default exakt: B jump, Y run+item, X action, ZL pound, ZR push, Plus pause, Combo Y+B+R, R-Stick schauen');
-  ok(DEFAULT_PAD_MAP[1] === undefined && DEFAULT_PAD_MAP[4] === 'pushToTalk' &&
+  ok(DEFAULT_PAD_MAP[1] === 'shield' && DEFAULT_PAD_MAP[4] === 'pushToTalk' &&
      DEFAULT_PAD_MAP[5] === 'longJump' && DEFAULT_PAD_MAP[8] === 'mapPreview',
-    'Minus = Map Preview, L = Push-to-Talk, R = Weitsprung (V13.2)');
+    'A = Schild (V17, getrennt von Sprung B), Minus = Map Preview, L = Push-to-Talk, R = Weitsprung');
   ok(DEFAULT_ALLOW_MULTI.pad.run === true && DEFAULT_ALLOW_MULTI.pad.item === true,
     'Mehrfach-Kaestchen fuer Sprint+Item (Y-Doppelbelegung) aktiv');
   ok(!DEFAULT_ALLOW_MULTI.pad.push && !DEFAULT_ALLOW_MULTI.pad.pound,

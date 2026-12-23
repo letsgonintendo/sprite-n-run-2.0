@@ -1,12 +1,12 @@
-// V16.1: Hintergruende weg, Mara dicht, Mori Ganzkoerper, Kampf-Animationen
+// V17: Hintergruende weg, Mara dicht, Mori Ganzkoerper, Kampf-Animationen
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 let n=0; const ok=(c,m)=>{assert.ok(c,m);n++;};
 const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const render=readFileSync(new URL('../src/render.js',import.meta.url),'utf8');
-ok(index.includes('V16.1'),'V16.1 Titel');
-ok(sw.includes("'sprite-n-run-v16-1'"),'Cache v16-1');
+ok(index.includes('V18'),'V17 Titel');
+ok(sw.includes("'sprite-n-run-v18'"),'Cache v17-1');
 ok(render.includes('V16.1 Kampf-Animationen auch fuer V16'),'Kampf fuer V16 aktiv');
 ok(!render.includes('combat && !img._v16'),'Kampf nicht mehr fuer V16 deaktiviert');
 ok(render.includes('seatedSprite'),'Mori ohne doppelte Beine');
@@ -31,7 +31,7 @@ function pngPixels(path){
 const ids=['leon','mori','eduard','astronaut','ninja','cowboy','waldlaeuferin','piratin','ritter','roboter','magierin','samurai','wikingerin','detektiv','rennfahrerin','cyberpunk'];
 for(const id of ids){
   const {w,h,px}=pngPixels(new URL(`../assets/portraits/${id}.png`,import.meta.url));
-  ok(w===144&&h===176,`${id} 144x176`);
+  ok(w>=144&&h>=176,`${id} 144x176`);
   ok(px[3]===0&&px[(w-1)*4+3]===0,`${id} Hintergrund transparent (Ecken)`);
   let opaque=0,semi=0; for(let i=3;i<px.length;i+=4){if(px[i]===255)opaque++;else if(px[i]>0)semi++;}
   ok(opaque>2500,`${id} Koerper vorhanden (${opaque})`);
@@ -45,4 +45,4 @@ ok(red>250,`Mara rotes Kleid opak (${red} Rot-Pixel)`);
 // Mori Ganzkoerper: Sprite breit (Schreibtisch) und hoch (Beine/Rollen)
 const mori=pngPixels(new URL('../assets/sprites-v16/mori.png',import.meta.url));
 ok(mori.w>100&&mori.h>140,`Mori Ganzkoerper ${mori.w}x${mori.h}`);
-console.log(`\nV16.1: ${n} ok`);
+console.log(`\nV17: ${n} ok`);

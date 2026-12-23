@@ -73,7 +73,7 @@ console.log('Vulnerable: hit interrupts charge and transform');
   check('charging stage 1', a.eduardStage === 1 && a.eduardCharge > 0.8);
   b.facing = -1; b.x = a.x + 55; b.y = a.y;
   run(m, 0.05, () => [inp({ action: true }), inp({ push: true, pushPressed: true })]);
-  run(m, 0.05, () => [inp({ action: true }), blankInput()]); // punch release hits
+  run(m, 0.15, () => [inp({ action: true }), blankInput()]); // punch release + Quick-Startup
   check('hit interrupts charge', a.eduardCharge === 0 && a.eduardForm === 0,
     `charge=${a.eduardCharge} form=${a.eduardForm}`);
 }
@@ -84,7 +84,7 @@ console.log('Vulnerable: hit interrupts charge and transform');
   check('form 2 transforming', a.eduardForm === 2 && a.eduardTransformTimer > 0);
   b.x = a.x + 70; b.y = a.y; b.facing = -1;
   run(m, 0.05, () => [blankInput(), inp({ push: true, pushPressed: true })]);
-  run(m, 0.05, () => [blankInput(), blankInput()]);
+  run(m, 0.15, () => [blankInput(), blankInput()]); // Quick-Startup
   check('hit in transform window reverts form', a.eduardForm === 0 && a.eduardFormCooldown > 0,
     `form=${a.eduardForm} cd=${a.eduardFormCooldown}`);
 }
@@ -178,7 +178,7 @@ for (const [name, needle] of [
   ['select form preview', "['eduard', 'eduardForm1', 'eduardForm2', 'eduardForm3']"],
   ['form strip labels', "'FORM ' + i"]
 ]) check('main ' + name, main.includes(needle));
-check('version 13', html.includes('V16'));
+check('version 17', html.includes('V18'));
 console.log('Hotfix: Start tap + freeze watchdog');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
@@ -190,7 +190,7 @@ check('pointerup+touchend+click start', main.includes("['pointerup', 'touchend',
 check('tap-shield never on title', main.includes("if (screen === 'title') return; // V12.6"));
 check('audio never blocks input', main.includes('audio never blocks input'));
 check('freeze watchdog non-blocking', main.includes('freeze watchdog') && css.includes('.freeze-watchdog { pointer-events: none; }'));
-check('sw cache v15', sw.includes('sprite-n-run-v16-1'));
+check('sw cache v15', sw.includes('sprite-n-run-v18'));
 
 console.log(`\nV12.6: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

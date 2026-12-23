@@ -241,7 +241,7 @@ console.log('detectControllerType: typische IDs, robust');
 console.log('defaultPadMapFor: physisch identisch, Jump Index 0');
 {
   const expected = {
-    0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+    0: 'jump', 1: 'shield', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
     5: 'longJump',
     6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     'combo:2+0+5': 'longJump',
@@ -255,8 +255,8 @@ console.log('defaultPadMapFor: physisch identisch, Jump Index 0');
   eq(defaultPadMapFor('auto'), expected, 'auto -> gleiches Preset');
   eq(defaultPadMapFor('quatsch'), expected, 'unbekannt -> gleiches Preset');
   eq(DEFAULT_PAD_MAP, expected, 'DEFAULT_PAD_MAP = korrigierter Standard (B-Sprung) + L Push-to-Talk');
-  ok(DEFAULT_PAD_MAP[1] === undefined,
-    'Index 1 (Switch A / Xbox B / PS Kreis) ohne Spiel-Belegung (Menue)');
+  ok(DEFAULT_PAD_MAP[1] === 'shield',
+    'Index 1 (Switch A / Xbox B / PS Kreis) = Schild/Ausweichen (V17), Menue-Bestaetigen bleibt');
   const copy = defaultPadMapFor('xbox');
   copy[2].push('pause'); copy[0] = 'run';
   eq(defaultPadMapFor('xbox'), expected, 'Preset-Kopien sind tief');
@@ -366,9 +366,9 @@ console.log('Manueller Typwechsel + Persistenz, pro Spieler');
     ['playstation', 'xbox', 'auto'], 'Persistenz: Typen pro Spieler');
   eq(reloaded.players[0].padMap, defaultPadMapFor('playstation'),
     'Persistenz: PS-Map ohne injizierte Fremd-Defaults');
-  ok(reloaded.players[0].padMap[1] === undefined &&
+  ok(reloaded.players[0].padMap[1] === 'shield' &&
      reloaded.players[0].padMap['combo:2+1+5'] === undefined,
-    'Persistenz: kein alter A-Sprung/Combo eingeschleust');
+    'Persistenz: A = Schild (V17), keine alte A-Sprung-Combo');
   s.done();
   // Neuer Lauf mit gespeichertem Stand: Auswahl + Labels bleiben.
   const t = setup({ keepStore: true });

@@ -86,13 +86,14 @@ import { blankInput } from './game.js';
 // V13.2 Kern-Buttons (menschliche Haende): Sprung, Sprint/Item,
 // Spezial, Angriff/Schild, Stampf, Weitsprung - Richtungen ueber
 // Stick/Pad, Halten/Loslassen/Charge statt Zusatz-Knopf-Kombos.
-export const CORE_BUTTONS = ['jump', 'run', 'action', 'push', 'pound', 'longJump'];
+export const CORE_BUTTONS = ['jump', 'run', 'action', 'push', 'shield', 'pound', 'longJump']; // V17 Schild getrennt von Sprung/Angriff
 export const ACTIONS = [
   { id: 'jump', name: 'Springen' },
   { id: 'run', name: 'Rennen' },
-  { id: 'action', name: 'Aktion (Waffe)' },
+  { id: 'action', name: 'Heavy Attack' },
   { id: 'item', name: 'Item benutzen' },
-  { id: 'push', name: 'Schubsen/Schild' },
+  { id: 'push', name: 'Schnellangriff (Quick)' },
+  { id: 'shield', name: 'Schild/Ausweichen' },
   { id: 'pound', name: 'Stampfattacke' },
   { id: 'longJump', name: 'Weitsprung' },
   { id: 'lookLeft', name: 'Nach links schauen' },
@@ -110,7 +111,7 @@ export const ACTIONS = [
 // ueber vollen Pad-Ausschlag), ITEM/MAP/PAUSE/LOOK_L/LOOK_R klein am
 // Rand. Alle bleiben im Layout-Editor verschiebbar/skalierbar und im
 // Mapping-Editor frei belegbar/loeschbar.
-export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'ITEM', 'PAUSE', 'LOOK_L', 'LOOK_R', 'MAP'];
+export const TOUCH_BUTTONS = ['A', 'B', 'X', 'Y', 'PUSH', 'SHIELD', 'ITEM', 'PAUSE', 'LOOK_L', 'LOOK_R', 'MAP'];
 // V15 Gesten-Pseudo-Inputs (touchMap-Schluessel wie PAD_DOWN). Default:
 // Wisch hoch = Sprung, Wisch runter = Ducken/Ground Pound (Kontext),
 // Wisch seitlich = Weitsprung, Doppeltipp = Spezial (Aktion). Die
@@ -125,9 +126,10 @@ export const TOUCH_GESTURE_LABELS = {
 // Das Label folgt der tatsaechlich gebundenen Aktion (applyLayout);
 // diese Tabelle ist die Standard-Rolle je Button-id.
 export const TOUCH_BUTTON_ROLES = {
-  PUSH: { icon: '⚔', label: 'Angriff', hint: 'Halten: Schild' },
+  PUSH: { icon: '⚔', label: 'Quick', hint: 'Richtung: vorne/hinten/oben/unten' },
+  SHIELD: { icon: '🛡', label: 'Schild', hint: 'Luft: Ausweichen' },
   A: { icon: '⤴', label: 'Sprung', hint: 'Halten: Gleiten' },
-  Y: { icon: '✦', label: 'Spezial', hint: 'Halten: Charge' },
+  Y: { icon: '✦', label: 'Heavy', hint: 'Richtung: oben/unten/Seite' },
   X: { icon: '➶', label: 'Weitsprung', hint: '' },
   B: { icon: '»', label: 'Sprint', hint: '' },
   ITEM: { icon: '🎒', label: 'Item', hint: '' },
@@ -139,8 +141,8 @@ export const TOUCH_BUTTON_ROLES = {
 // Klartext + Icon je Aktion (Button-Beschriftung folgt der Belegung).
 export const TOUCH_ACTION_LABELS = {
   jump: { icon: '⤴', label: 'Sprung' }, run: { icon: '»', label: 'Sprint' },
-  action: { icon: '✦', label: 'Spezial' }, item: { icon: '🎒', label: 'Item' },
-  push: { icon: '⚔', label: 'Angriff' }, pound: { icon: '⬇', label: 'Stampf' },
+  action: { icon: '✦', label: 'Heavy' }, item: { icon: '🎒', label: 'Item' },
+  push: { icon: '⚔', label: 'Quick' }, shield: { icon: '🛡', label: 'Schild' }, pound: { icon: '⬇', label: 'Stampf' },
   longJump: { icon: '➶', label: 'Weitsprung' }, sneak: { icon: '▼', label: 'Ducken' },
   left: { icon: '◀', label: 'Links' }, right: { icon: '▶', label: 'Rechts' },
   lookLeft: { icon: '◀◀', label: 'Blick' }, lookRight: { icon: '▶▶', label: 'Blick' },
@@ -228,7 +230,7 @@ export function faceLocalPercent(clientX, clientY, rect) {
 // PAD_DOWN/PAD_UP are pseudo-inputs: pushing the floating pad down/up.
 // Pound ships bound to pad-down (the old hidden trigger, now explicit and
 // deletable in the mapping editor).
-export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'longJump', Y: 'action', PUSH: 'push', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview', SWIPE_UP: 'jump', SWIPE_DOWN: ['sneak', 'pound'], SWIPE_SIDE: 'longJump', DOUBLE_TAP: 'action' }; // V13.2: X=Weitsprung (1 Knopf), ITEM bleibt Item; V15: Gesten (Wisch/Doppeltipp)
+export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'longJump', Y: 'action', PUSH: 'push', SHIELD: 'shield', ITEM: 'item', PAUSE: 'pause', LOOK_L: 'lookLeft', LOOK_R: 'lookRight', MAP: 'mapPreview', SWIPE_UP: 'jump', SWIPE_DOWN: ['sneak', 'pound'], SWIPE_SIDE: 'longJump', DOUBLE_TAP: 'action' }; // V13.2: X=Weitsprung (1 Knopf), ITEM bleibt Item; V15: Gesten (Wisch/Doppeltipp)
 // Gamepad standard-mapping indices (Nintendo Switch layout):
 // 0=B (unten), 1=A (rechts), 2=Y (links), 3=X (oben), 4=L, 5=R, 6=ZL,
 // 7=ZR, 8=Minus, 9=Plus, 10=Stick L, 11=Stick R, 12-15=Kreuz.
@@ -244,7 +246,7 @@ export const DEFAULT_TOUCH_MAP = { A: 'jump', B: 'run', X: 'longJump', Y: 'actio
 // rstickLeft/rstickRight/rstickUp/rstickDown (right stick; only the
 // dominant direction is ever active, see dominantLookDirection).
 export const DEFAULT_PAD_MAP = {
-  0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+  0: 'jump', 1: 'shield', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
   5: 'longJump', // V13.2: Weitsprung ein Knopf (R/RB/R1), Kombo bleibt
   6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
   'combo:2+0+5': 'longJump',
@@ -451,7 +453,7 @@ export function detectControllerType(gamepadId) {
 export function defaultPadMapFor(type) {
   void type; // indices are type-independent; labels live in CONTROLLER_TYPES
   return {
-    0: 'jump', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
+    0: 'jump', 1: 'shield', 2: ['run', 'item'], 3: 'action', 4: 'pushToTalk',
     5: 'longJump',
     6: 'pound', 7: 'push', 8: 'mapPreview', 9: 'pause',
     [comboInput([2, 0, 5])]: 'longJump',
@@ -553,7 +555,7 @@ export const DEFAULT_KEY_MAP_LEFT = {
   KeyA: 'left', KeyD: 'right', KeyW: 'jump', Space: 'jump',
   KeyS: ['sneak', 'pound'], KeyQ: 'lookLeft', KeyE: 'lookRight',
   KeyT: 'lookUp', KeyB: 'lookDown',
-  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyP: 'pause', Tab: 'mapPreview', KeyR: 'longJump',
+  ShiftLeft: 'run', KeyF: 'action', KeyG: 'item', KeyV: 'push', KeyC: 'shield', KeyP: 'pause', Tab: 'mapPreview', KeyR: 'longJump',
   'combo:ShiftLeft+Space+KeyR': 'longJump'
 };
 // Right half (P2 default, laptop-friendly, no numpad needed): arrows move /
@@ -564,7 +566,7 @@ export const DEFAULT_KEY_MAP_RIGHT = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump',
   ArrowDown: ['sneak', 'pound'], Comma: 'lookLeft', Period: 'lookRight',
   Semicolon: 'lookUp', Slash: 'lookDown',
-  ShiftRight: 'run', KeyL: 'action', KeyK: 'item', KeyM: 'push', Backslash: 'mapPreview', KeyO: 'longJump',
+  ShiftRight: 'run', KeyL: 'action', KeyK: 'item', KeyM: 'push', KeyN: 'shield', Backslash: 'mapPreview', KeyO: 'longJump',
   NumpadEnter: 'pause',
   'combo:ShiftRight+ArrowUp+KeyO': 'longJump'
 };
@@ -762,7 +764,7 @@ export const LAYOUT_PRESETS = {
     name: 'Standard',
     pad: { x: 14, y: 72, size: 1 },
     buttons: {
-      PUSH: { x: 90, y: 72, size: 1.5 }, A: { x: 77, y: 85, size: 1.3 },
+      PUSH: { x: 90, y: 72, size: 1.5 }, SHIELD: { x: 90, y: 56, size: 1.05 }, A: { x: 77, y: 85, size: 1.3 },
       Y: { x: 78.5, y: 60, size: 1.15 }, X: { x: 91, y: 47, size: 1 },
       B: { x: 66, y: 85, size: 0.8 }, ITEM: { x: 67.5, y: 60, size: 0.75 },
       MAP: { x: 50, y: 10, size: 0.7 }, PAUSE: { x: 93, y: 12, size: 0.7 },
@@ -774,7 +776,7 @@ export const LAYOUT_PRESETS = {
     name: 'Groß',
     pad: { x: 15, y: 70, size: 1.25 },
     buttons: {
-      PUSH: { x: 88, y: 70, size: 1.55 }, A: { x: 74, y: 86, size: 1.35 },
+      PUSH: { x: 88, y: 70, size: 1.55 }, SHIELD: { x: 88, y: 52, size: 1.1 }, A: { x: 74, y: 86, size: 1.35 },
       Y: { x: 75, y: 57, size: 1.2 }, X: { x: 89, y: 41, size: 1.05 },
       B: { x: 62, y: 86, size: 0.85 }, ITEM: { x: 63, y: 57, size: 0.8 },
       MAP: { x: 50, y: 10, size: 0.75 }, PAUSE: { x: 92, y: 12, size: 0.75 },
@@ -786,7 +788,7 @@ export const LAYOUT_PRESETS = {
     name: 'Gespiegelt (Pad rechts)',
     pad: { x: 86, y: 72, size: 1 },
     buttons: {
-      PUSH: { x: 10, y: 72, size: 1.5 }, A: { x: 23, y: 85, size: 1.3 },
+      PUSH: { x: 10, y: 72, size: 1.5 }, SHIELD: { x: 10, y: 56, size: 1.05 }, A: { x: 23, y: 85, size: 1.3 },
       Y: { x: 21.5, y: 60, size: 1.15 }, X: { x: 9, y: 47, size: 1 },
       B: { x: 34, y: 85, size: 0.8 }, ITEM: { x: 32.5, y: 60, size: 0.75 },
       MAP: { x: 50, y: 10, size: 0.7 }, PAUSE: { x: 7, y: 12, size: 0.7 },
@@ -798,7 +800,7 @@ export const LAYOUT_PRESETS = {
     name: 'Minimal',
     pad: { x: 12, y: 76, size: 0.85 },
     buttons: {
-      PUSH: { x: 91, y: 74, size: 1.3 }, A: { x: 79, y: 86, size: 1.15 },
+      PUSH: { x: 91, y: 74, size: 1.3 }, SHIELD: { x: 91, y: 58, size: 0.95 }, A: { x: 79, y: 86, size: 1.15 },
       Y: { x: 80, y: 62, size: 1 }, X: { x: 92, y: 50, size: 0.9 },
       B: { x: 68, y: 86, size: 0.7 }, ITEM: { x: 69, y: 62, size: 0.65 },
       MAP: { x: 50, y: 10, size: 0.6 }, PAUSE: { x: 93, y: 12, size: 0.6 },
@@ -3211,7 +3213,7 @@ export function createControls({
         Button (Switch <strong>B</strong>, Xbox <strong>A</strong>, PlayStation
         <strong>Kreuz ✕</strong>), Rennen + Item = linker Button (Y / X /
         Quadrat □), Aktion = oberer Button (X / Y / Dreieck △),
-        Stampfattacke = ZL / LT / L2, Schubsen/Schild = ZR / RT / R2,
+        Stampfattacke = ZL / LT / L2, Angriff = ZR / RT / R2, Schild/Ausweichen = A / B / Kreis,
         Pause = Plus / Menu / Options, <strong>Weitsprung = Rennen +
         Springen + rechter Bumper gleichzeitig</strong> (Switch Y+B+R,
         Xbox X+A+RB, PlayStation Quadrat+Kreuz+R1; Tastatur links:

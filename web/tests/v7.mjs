@@ -134,6 +134,7 @@ console.log('Push move: knockback without damage, shield negates');
   const inp = blankInput(); inp.push = true; inp.pushPressed = true;
   updateMatch(match, [inp, blankInput()], DT);
   updateMatch(match, [blankInput(), blankInput()], DT); // release = punch (V12)
+  run(match, 0.12); // V17: lesbarer Angriffs-Startup (70ms Antizipation)
   check('punch hits opponent (V12 damage)', b.score < 3 || b.stun > 0, `vx=${Math.round(b.vx)} score=${b.score}`);
   check('push cooldown active', a.pushCooldown > 0);
   // Shield window negates a shuriken.
