@@ -108,7 +108,7 @@ export const SIGNATURE_COOLDOWNS = {
   chain: 6, nuke: 30, // V12.7: Auto-Aim + 2s Stun = längerer Cooldown
   dumbbell: 0.35, grenade: 2.2, shuriken: 1.1,
   lasso: 1.4, leafarrow: 1.65, cannon: 1.75, shield: 6, core: 16,
-  frost: 2.2, katana: 1.2, axe: 1.5, smoke: 5.5, turbo: 7, hack: 1.8
+  frost: 2.2, katana: 1.5, axe: 1.5, smoke: 5.5, turbo: 7, hack: 1.8
 };
 export const ITEM_NAMES = {
   can: 'Power-Dose', coin: 'Münze', grenade: 'Granatenwerfer',

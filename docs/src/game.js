@@ -1079,8 +1079,20 @@ function botControlLegacy(match, p, dt) {
     }
   }
   if (!target) target = { x: match.course.width / 2, y: 500, d: 9999 };
+  // V13.1 anti-stuck watchdog: legacy bot has no routing, so if it
+  // barely moved for ~2.5s (wall/platform lip), hop and reverse
+  // briefly instead of hanging for the whole match.
+  if (p.botStuckX === undefined || Math.abs(wrappedDx(match, c.x, p.botStuckX)) > 90 || Math.abs(c.y - p.botStuckY) > 90) {
+    p.botStuckX = c.x; p.botStuckY = c.y; p.botStuckT = 0;
+  } else p.botStuckT = (p.botStuckT || 0) + p.botThink + 0.11;
   const dx = wrappedDx(match, target.x, c.x);
-  const dir = dx < -24 ? -1 : dx > 24 ? 1 : 0;
+  let dir = dx < -24 ? -1 : dx > 24 ? 1 : 0;
+  if (p.botStuckT > 2.5 && p.grounded) {
+    dir = dir === 0 ? (p.facing || 1) : -dir;
+    input.jump = true; input.jumpPressed = true;
+    p.botJumpCooldown = 0.42; p.botJumpRelease = 0.2;
+    p.botStuckT = 0; p.botStuckX = c.x; p.botStuckY = c.y;
+  }
   input.left = dir < 0; input.right = dir > 0;
   input.run = Math.abs(dx) > 170;
   input.sneak = false;
