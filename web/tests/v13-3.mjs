@@ -1,4 +1,4 @@
-// V13.5 Online/Audio Trial-and-Error fixes.
+// V13.6 Online/Audio Trial-and-Error fixes.
 import { readFileSync } from 'node:fs';
 let ok = 0, fail = 0;
 const check = (name, cond) => { console.log((cond ? '  ok   ' : '  FAIL ') + name); cond ? ok++ : fail++; };
@@ -9,7 +9,7 @@ const online = readFileSync(new URL('../src/online.js', import.meta.url), 'utf8'
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 
-check('Version V13.5 + Cache v13-5', index.includes('V13.5') && sw.includes('sprite-n-run-v13-5'));
+check('Version V13.6 + Cache v13-6', index.includes('V13.6') && sw.includes('sprite-n-run-v13-6'));
 check('kein zweites Remote-Audio-Element (Doppelstimme)', !main.includes("audio.id = 'voiceRemoteAudio'"));
 check('voiceReady Handshake vorhanden', main.includes("case 'voiceReady'") && main.includes("onlineSend({ type: 'voiceReady' })"));
 check('iOS interrupted wird resumed (main/music/voice)',
@@ -29,6 +29,6 @@ check('peer-unavailable Retry', online.includes('unavailableRetries'));
 check('Dead-Peer Pong-Timeout', online.includes('lastPongAt'));
 check('zweiter Gast abgewiesen', online.includes("opts.role === 'guest'"));
 check('eigene Lobby nicht joinbar', main.includes('Dein Raum'));
-console.log(`\nV13.5: ${ok} ok, ${fail} FAIL`);
+console.log(`\nV13.6: ${ok} ok, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
-// V13.5 checks appended: christmas + collection + hi-res
+// V13.6 checks appended: christmas + collection + hi-res

@@ -537,7 +537,7 @@ const rgba = (hex, a) => { const c = rgb(hex); return `rgba(${c[0]},${c[1]},${c[
 
 // --- V13 painted sprite bake -------------------------------------------
 // The pixel maps in pixelart.js are the design source; here each frame is
-// baked ONCE into a larger soft-shaded sprite (heroes 120x144, items /
+// baked ONCE into a larger soft-shaded sprite (heroes 180x216, items /
 // enemies / tiles ~112px) so the game reads as painted art instead of
 // hard nearest-neighbour pixels: smooth stepwise upscale, form light
 // from the top-left, warm highlights / cool shadows, saturation lift,
@@ -784,7 +784,7 @@ function buildSprites() {
 
 // --- theme / mood -------------------------------------------------------
 const KNOWN_DECO = new Set(['flowers', 'crystals', 'snow', 'torches', 'pipes', 'ghost', 'fortress',
-  'clouds', 'desert', 'jungle', 'beach', 'volcano', 'mushrooms', 'night', 'cybercity']);
+  'clouds', 'desert', 'jungle', 'beach', 'volcano', 'mushrooms', 'night', 'cybercity', 'christmas']);
 // Deco aliases other packages may use for the cyberpunk city map.
 const DECO_ALIASES = { cyber: 'cybercity', neon: 'cybercity', city: 'cybercity', cyberpunk: 'cybercity' };
 const DEFAULT_THEME = {
@@ -814,6 +814,7 @@ function moodOfDeco(theme) {
     case 'beach': return { darkness: 0.04, tint: 'rgba(255,190,90,.10)', celestial: 'sun' };
     case 'mushrooms': return { darkness: 0.2, tint: 'rgba(80,40,110,.14)', celestial: 'duskSun' };
     case 'jungle': return { darkness: 0.12, tint: 'rgba(20,90,50,.10)', celestial: 'sun' };
+    case 'christmas': return { darkness: 0.38, tint: 'rgba(90,50,20,.14)', celestial: 'moon' };
     case 'cybercity': return { darkness: 0.4, tint: 'rgba(70,30,110,.15)', celestial: 'moon' };
     default: return { darkness: theme.dark ? 0.45 : 0, tint: theme.dark ? 'rgba(20,30,80,.14)' : null, celestial: theme.dark ? 'moon' : 'sun' };
   }
