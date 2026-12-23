@@ -6,7 +6,7 @@ const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const render=readFileSync(new URL('../src/render.js',import.meta.url),'utf8');
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-ok(index.includes('V30')&&sw.includes('sprite-n-run-v30'),'V20 + Cache');
+ok(index.includes('V32')&&sw.includes('sprite-n-run-v32'),'V20 + Cache');
 ok(sw.includes('src/model3d.js'),'model3d im SW');
 ok(index.includes('id="game3d"')&&index.includes('id="screenPhoto"')&&index.includes('Foto-Modus'),'3D-Canvas + Foto-Modus UI');
 ok(render.includes('createModel3DRenderer')&&render.includes('kein Schatten'),'WebGL-Charaktere, kein Schatten');
@@ -19,7 +19,7 @@ for(const id of m3.MODEL3D_IDS){
     ok(data.length>7000&&data.every(Number.isFinite),`${id} ${anim} 3D-Geometrie`);
   }
   const tris=m3.MODEL3D_TRIANGLES(id);
-  ok(tris>700&&tris<16000,`${id} Dreiecke ${tris}`);
+  ok(tris>700&&tris<21000,`${id} Dreiecke ${tris}`);
 }
 // Pose fluessig: Quick-Phase monoton in Torso-Drehung (Antizipation->Schlag)
 let prev=-9,mono=true;

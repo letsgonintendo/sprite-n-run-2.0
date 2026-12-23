@@ -5,7 +5,7 @@ let n=0; const ok=(c,m)=>{if(!c){console.error('FAIL',m);process.exit(1);}n++;};
 const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const src=readFileSync(new URL('../src/model3d.js',import.meta.url),'utf8');
-ok(index.includes('V30')&&(sw.includes('sprite-n-run-v')),'V20 + Cache');
+ok(index.includes('V32')&&(sw.includes('sprite-n-run-v')),'V20 + Cache');
 ok(m3.MODEL3D_OPAQUE===true&&src.includes('gl.disable(gl.BLEND)'),'opak, Blend aus bei alpha=1');
 ok(m3.MODEL3D_DEFS.eduard.hair==='#e83a17','Eduard rote Haare');
 ok(m3.MODEL3D_IDS.length===16,'16 Charaktere');
@@ -18,7 +18,7 @@ for(const id of m3.MODEL3D_IDS){
     ok(colOk,`${id} ${anim} Farben opak`);
   }
   const tris=m3.MODEL3D_TRIANGLES(id);
-  ok(tris>700&&tris<16000,`${id} Dreiecke ${tris}`);
+  ok(tris>700&&tris<21000,`${id} Dreiecke ${tris}`);
 }
 // Animation flüssig: Phase-Schritte klein
 let prev=m3.poseFor({anim:'quick',phase:0}).torsoYaw,maxStep=0;

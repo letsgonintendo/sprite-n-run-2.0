@@ -11,7 +11,7 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const renderSrc = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
 ok((index.match(/V31/g) || []).length >= 3, 'Version in Titel/HUD/Logo');
-ok(/sprite-n-run-v31/.test(sw), 'SW-Cache Version');
+ok(/sprite-n-run-v32/.test(sw), 'SW-Cache Version');
 ok(!/url\(\s*['"]?https?:/i.test(css), 'Menü-CSS ohne externe Bilder');
 ok(/V1[56]/.test(css), 'Menüstil vorhanden');
 ok(!renderSrc.includes('B7AC4C73') && !renderSrc.includes('C6EA87CE') &&

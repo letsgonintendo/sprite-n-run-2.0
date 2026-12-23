@@ -4,7 +4,7 @@ let n=0;const ok=(c,m)=>{if(!c){console.error('FAIL',m);process.exit(1);}n++;};
 const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const src=readFileSync(new URL('../src/model3d.js',import.meta.url),'utf8');
-ok(index.includes('V30')&&sw.includes('sprite-n-run-v30'),'V24+Cache');
+ok(index.includes('V32')&&sw.includes('sprite-n-run-v32'),'V24+Cache');
 ok(m3.BLOCK_HALF===m3.BLOCK_UNIT/2,'Halbblock = halbe Einheit');
 ok(src.includes('Block-Modellierung')&&src.includes('segments('),'Block-Prinzip');
 ok(m3.MODEL3D_OPAQUE===true&&m3.MODEL3D_DEFS.eduard.hair==='#e83a17','opak + Eduard rote Haare');

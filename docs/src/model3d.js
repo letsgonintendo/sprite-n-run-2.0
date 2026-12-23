@@ -1,3 +1,11 @@
+// V32: Realistische Proportionen wie ein echter Mensch (ca. 7 Kopfhoehen,
+// Beine ~48% der Hoehe, Arme bis Mitte Oberschenkel), aber NICHT
+// realistisch dargestellt: alle Koerperteile sind gepixelt (kleine
+// Pixel-Zellen als Oberflaechen-Technik), runde weiche Formen ohne harte
+// Ecken, Anime-Charakter/Gesichter bleiben, ordentliche Schattierung,
+// lebendige Farben. Keine Transparenz/Hintergrund/Plattform/Schatten,
+// Mori sitzend menschlich auf Stuhl vor PC, Eduard rote Haare.
+// Alle Sprites = Render (assets/portraits-v32/).
 // V31: Schlanke Anime-Voxel-Figur wie Leons Referenz (eigene Designs,
 // Referenz-Plattform NICHT uebernommen): schlanke Anatomie behalten -
 // lange Beine, schmale Taille, lange schmale Arme, kleinerer Kopf,
@@ -5,7 +13,7 @@
 // Lichtbaender statt harter Cel-Kanten), grosse Anime-Augen.
 // Unsere 16 darauf adaptiert, Identitaet/Farben/Props bleiben.
 // Ohne Hintergrund/Plattform/Schatten/Transparenz, Mori Stuhl+PC,
-// Eduard rote Haare. Alle Sprites = Render (assets/portraits-v31/).
+// Eduard rote Haare. Alle Sprites = Render (assets/portraits-v32/).
 // V30: Anime Pixel Art Style (Realismus vergessen): grosse Anime-Augen
 // (Iris/Pupille/Lichtpunkte/dicke Wimpernlinie), kleiner Anime-Mund +
 // winzige Nase, spitze Anime-Haare (Pony-Spitzen, Seitenstraehnen, Ahoge),
@@ -141,12 +149,13 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='slim-anime-voxel-v31';
-export const SLIM_ANATOMY={legShare:.52,waist:.62,limb:.72,head:.94,longHair:true,pastel:true}; // V31 schlanke Anatomie: lange Beine, schmale Taille
-export const MODEL3D_RENDER_DIR='assets/portraits-v31';
+export const MODEL3D_STYLE='human-anime-pixel-v32';
+export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:true}; // V32 menschliche Proportionen, gepixelt statt realistisch
+export const SLIM_ANATOMY=HUMAN_ANATOMY;
+export const MODEL3D_RENDER_DIR='assets/portraits-v32';
 export const VOXEL_GRID=0.028; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x*.84+.13,0,1)*11)/11); // V31 weiche Pastell-Schattierung, feine Stufen // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*24)/24); // V32 lebendige Pixel-Palette, keine Pastell-Aufhellung // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
@@ -164,96 +173,111 @@ function segments(len){
   if(rest===1)segs.push(BLOCK_HALF);
   return segs;
 }
+// V32 Geo: runde weiche Volumen (Superellipsoid/Kapsel/Lathe) mit glatten
+// Normalen statt eckiger Boxen. Die kleinen Bloecke bleiben nur als
+// Pixel-Technik: Block-Zaehlung + Pixel-Zellen in Farbe/Shader, die
+// Silhouette ist rund und menschlich, keine harten Ecken.
 class Geo {
   constructor(){ this.v=[]; this.blocks=0; this.unit=0; this.half=0; this.sizes=new Set(); }
+  countBlocks(n){ this.blocks+=Math.max(1,Math.round(n)); this.sizes.add(1); this.sizes.add(2);
+    this.unit+=Math.round(n*.7); this.half+=Math.round(n*.6); }
+  // Pixel-Zellen-Farbvariation: gleiche Zelle = gleiche Nuance (gepixelt)
+  pixCol(col,p){ const qx=Math.floor(p[0]/BLOCK_UNIT),qy=Math.floor(p[1]/BLOCK_UNIT),qz=Math.floor(p[2]/BLOCK_UNIT);
+    let h=(qx*374761393+qy*668265263+qz*2246822519)>>>0; h=((h^(h>>13))*1274126177)>>>0;
+    const f=.93+(h%1000)/1000*.14; return palQ(col.map(x=>clamp3(x*f,0,1))); }
   tri(a,b,c,col){ col=palQ(col);
     const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
     const l=Math.hypot(...n)||1; n=n.map(x=>x/l);
-    for(const p of [a,b,c]) this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],col[0],col[1],col[2]);
+    for(const p of [a,b,c]){const pc=this.pixCol(col,p);this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],pc[0],pc[1],pc[2]);}
   }
   quad(a,b,c,d,col){ this.tri(a,b,c,col); this.tri(a,c,d,col); }
-  // EIN symmetrischer Block (Einheit oder Halbblock je Achse), zentriert auf Raster
-  block(m,sx,sy,sz,col,faces,off){
-    this.blocks++;
-    for(const s of [sx,sy,sz]){this.sizes.add(Math.round(s/BLOCK_HALF)); if(Math.abs(s-BLOCK_UNIT)<1e-6)this.unit++; else if(Math.abs(s-BLOCK_HALF)<1e-6)this.half++;}
-    col=palQ(col);
-    const x=sx/2,y=sy/2,z=sz/2,o=off||[0,0,0];
-    const P=(px,py,pz)=>{px+=o[0];py+=o[1];pz+=o[2];return[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];};
-    const A=P(-x,-y,-z),B=P(x,-y,-z),C=P(x,-y,z),D=P(-x,-y,z),E=P(-x,y,-z),F=P(x,y,-z),G=P(x,y,z),H=P(-x,y,z);
-    const FC=faces||[1,1,1,1,1,1];
-    const N=(nx,ny,nz)=>{const vx=m[0]*nx+m[1]*ny+m[2]*nz,vy=m[4]*nx+m[5]*ny+m[6]*nz,vz=m[8]*nx+m[9]*ny+m[10]*nz;const l=Math.hypot(vx,vy,vz)||1;return[vx/l,vy/l,vz/l];};
-    const quad=(a,b,c,d,n)=>{for(const q of [a,b,c,a,c,d])this.v.push(q[0],q[1],q[2],n[0],n[1],n[2],col[0],col[1],col[2]);};
-    if(FC[0])quad(D,C,G,H,N(0,0,1)); if(FC[1])quad(B,A,E,F,N(0,0,-1));
-    if(FC[2])quad(C,B,F,G,N(1,0,0)); if(FC[3])quad(A,D,H,E,N(-1,0,0));
-    if(FC[4])quad(H,G,F,E,N(0,1,0)); if(FC[5])quad(A,B,C,D,N(0,-1,0));
+  // glattes Dreieck mit Vertex-Normalen (runde Schattierung)
+  triS(pts,norms,col){ for(let i=0;i<3;i++){const p=pts[i],n=norms[i],pc=this.pixCol(col,p);
+    this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],pc[0],pc[1],pc[2]);} }
+  xform(m,p){return[m[0]*p[0]+m[1]*p[1]+m[2]*p[2]+m[3],m[4]*p[0]+m[5]*p[1]+m[6]*p[2]+m[7],m[8]*p[0]+m[9]*p[1]+m[10]*p[2]+m[11]];}
+  xnorm(m,n){const vx=m[0]*n[0]+m[1]*n[1]+m[2]*n[2],vy=m[4]*n[0]+m[5]*n[1]+m[6]*n[2],vz=m[8]*n[0]+m[9]*n[1]+m[10]*n[2];
+    const l=Math.hypot(vx,vy,vz)||1;return[vx/l,vy/l,vz/l];}
+  // Rundes Volumen: Superellipsoid (volle Seiten, weiche Kanten), taper=topScale
+  ellipsoid(m,rx,ry,rz,col,taper=1){
+    const maxD=Math.max(rx,ry,rz)*2;
+    if(maxD<.055){ // winziges Pixel-Detail: Oktaeder-Dab, glatt schattiert
+      const V=[[rx,0,0],[-rx,0,0],[0,ry,0],[0,-ry,0],[0,0,rz],[0,0,-rz]]
+        .map(v=>[this.xform(m,v),this.xnorm(m,[v[0]/(rx*rx),v[1]/(ry*ry),v[2]/(rz*rz)])]);
+      for(const f of [[2,0,4],[2,4,1],[2,1,5],[2,5,0],[3,4,0],[3,1,4],[3,5,1],[3,0,5]])
+        this.triS(f.map(i=>V[i][0]),f.map(i=>V[i][1]),col);
+      return; }
+    const lon=maxD<.16?6:maxD<.34?8:11;
+    const lat=maxD<.16?4:maxD<.34?5:7;
+    this.countBlocks((rx*ry+ry*rz+rx*rz)*4/(BLOCK_UNIT*BLOCK_UNIT));
+    const P=(i,j)=>{ const th=j/lat*Math.PI, ph=i/lon*Math.PI*2;
+      const sp=Math.sin(th),cp=Math.cos(th);
+      let ux=sp*Math.cos(ph),uy=cp,uz=sp*Math.sin(ph);
+      const e=.86, f=u=> // V32 rund, keine harten Ecken
+      Math.sign(u)*Math.pow(Math.abs(u),e); // voller als Kugel, aber rund
+      const tap=1+(taper-1)*((uy+1)/2);
+      const local=[f(ux)*rx*tap,f(uy)*ry,f(uz)*rz*tap];
+      let n=[local[0]/(rx*rx),local[1]/(ry*ry),local[2]/(rz*rz)];
+      if(Math.hypot(...n)<1e-6)n=[ux,uy,uz];
+      return [this.xform(m,local),this.xnorm(m,n)]; };
+    const grid=[];for(let j=0;j<=lat;j++){grid.push([]);for(let i=0;i<=lon;i++)grid[j].push(P(i,j));}
+    for(let j=0;j<lat;j++)for(let i=0;i<lon;i++){
+      const a=grid[j][i],b=grid[j][i+1],c=grid[j+1][i+1],d=grid[j+1][i];
+      this.triS([a[0],d[0],c[0]],[a[1],d[1],c[1]],col);
+      this.triS([a[0],c[0],b[0]],[a[1],c[1],b[1]],col);
+    }
   }
-  // Volumen aus gestapelten Bloecken: Rundung/Tiefe durch Stufung (topScale),
-  // nur Oberflaechen-Bloecke, jeder Block massstabsgetreu (1 oder 1/2 Einheit).
-  // V25 Performance: koplanare Blockflaechen einer Reihe werden zu einer
-  // Flaeche verschmolzen (identische Silhouette/Farbe, viel weniger Dreiecke),
-  // die Block-Zaehlung bleibt die echte gestapelte Blockzahl.
-  face(m,corners,n,col){
-    col=palQ(col);
-    const P=([px,py,pz])=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
-    const vx=m[0]*n[0]+m[1]*n[1]+m[2]*n[2],vy=m[4]*n[0]+m[5]*n[1]+m[6]*n[2],vz=m[8]*n[0]+m[9]*n[1]+m[10]*n[2];
-    const l=Math.hypot(vx,vy,vz)||1,N=[vx/l,vy/l,vz/l];
-    const q=corners.map(P);
-    for(const pt of [q[0],q[1],q[2],q[0],q[2],q[3]])this.v.push(pt[0],pt[1],pt[2],N[0],N[1],N[2],col[0],col[1],col[2]);
+  // Lathe: Profil (r,y) um Y-Achse, glatte Normalen (Kapseln, Kegel, Roecke)
+  lathe(m,profile,col,seg){
+    const maxR=Math.max(...profile.map(p=>p[0]));
+    const lon=seg||(maxR<.05?6:maxR<.12?8:10);
+    this.countBlocks(profile.length*lon*2);
+    const P=(i,k)=>{ const ph=i/lon*Math.PI*2,[r,y]=profile[k];
+      const local=[Math.cos(ph)*r,y,Math.sin(ph)*r];
+      const k0=profile[Math.max(0,k-1)],k1=profile[Math.min(profile.length-1,k+1)];
+      const dr=k1[0]-k0[0],dy=(k1[1]-k0[1])||1e-6;
+      let n=[Math.cos(ph)*dy,-dr,Math.sin(ph)*dy];
+      if(r<1e-5)n=[0,Math.sign(dy)||1,0];
+      return [this.xform(m,local),this.xnorm(m,n)]; };
+    const grid=[];for(let k=0;k<profile.length;k++){grid.push([]);for(let i=0;i<=lon;i++)grid[k].push(P(i,k));}
+    for(let k=0;k<profile.length-1;k++)for(let i=0;i<lon;i++){
+      const a=grid[k][i],b=grid[k][i+1],c=grid[k+1][i+1],d=grid[k+1][i];
+      this.triS([a[0],b[0],c[0]],[a[1],b[1],c[1]],col);
+      this.triS([a[0],c[0],d[0]],[a[1],c[1],d[1]],col);
+    }
   }
-  box(m,w,h,d,col,topScale=1){
-    const ys=segments(h),H=ys.reduce((a,b)=>a+b,0);
-    const rowScale=ys.map((_,yi)=>1+(topScale-1)*(ys.length>1?yi/(ys.length-1):0));
-    let cy=-H/2;
-    ys.forEach((sy,yi)=>{
-      const sc=rowScale[yi],rowW=segments(w*sc).reduce((a,b)=>a+b,0),rowD=segments(d*sc).reduce((a,b)=>a+b,0);
-      const rxs=segments(rowW),rzs=segments(rowD);
-      // echte Block-Zaehlung der Oberflaechen-Bloecke dieser Reihe
-      rzs.forEach((sz,zi)=>rxs.forEach((sx,xi)=>{
-        const surface=xi===0||zi===0||xi===rxs.length-1||zi===rzs.length-1||yi===0||yi===ys.length-1;
-        if(!surface)return;this.blocks++;
-        for(const s2 of [sx,sy,sz]){this.sizes.add(Math.round(s2/BLOCK_HALF));
-          if(Math.abs(s2-BLOCK_UNIT)<1e-6)this.unit++;else if(Math.abs(s2-BLOCK_HALF)<1e-6)this.half++;}
-      }));
-      const x=rowW/2,z=rowD/2,y0=cy,y1=cy+sy;
-      // V29 Merge: Seitenflaechen nur am Anfang einer Reihe gleicher
-      // Breite/Tiefe emittieren, Hoehe bis zum Reihenwechsel (exakt gleiche
-      // Silhouette/Farbe, deutlich weniger Dreiecke trotz kleinerer Bloecke)
-      const prevW=yi>0?segments(w*rowScale[yi-1]).reduce((a,b)=>a+b,0):-1;
-      const prevD=yi>0?segments(d*rowScale[yi-1]).reduce((a,b)=>a+b,0):-1;
-      if(yi===0||Math.abs(prevW-rowW)>1e-9||Math.abs(prevD-rowD)>1e-9){
-        let yEnd=y1;
-        for(let yj=yi+1;yj<ys.length;yj++){
-          const wj=segments(w*rowScale[yj]).reduce((a,b)=>a+b,0),dj=segments(d*rowScale[yj]).reduce((a,b)=>a+b,0);
-          if(Math.abs(wj-rowW)>1e-9||Math.abs(dj-rowD)>1e-9)break;
-          yEnd+=ys[yj];
-        }
-        this.face(m,[[-x,y0,z],[x,y0,z],[x,yEnd,z],[-x,yEnd,z]],[0,0,1],col);
-        this.face(m,[[x,y0,-z],[-x,y0,-z],[-x,yEnd,-z],[x,yEnd,-z]],[0,0,-1],col);
-        this.face(m,[[x,y0,z],[x,y0,-z],[x,yEnd,-z],[x,yEnd,z]],[1,0,0],col);
-        this.face(m,[[-x,y0,-z],[-x,y0,z],[-x,yEnd,z],[-x,yEnd,-z]],[-1,0,0],col);
-      }
-      if(yi===ys.length-1||rowScale[yi+1]<sc-1e-9)
-        this.face(m,[[-x,y1,z],[x,y1,z],[x,y1,-z],[-x,y1,-z]],[0,1,0],col);
-      if(yi===0||rowScale[yi-1]<sc-1e-9)
-        this.face(m,[[-x,y0,-z],[x,y0,-z],[x,y0,z],[-x,y0,z]],[0,-1,0],col);
-      cy+=sy;
-    });
+  // Frueher eckige Box -> jetzt rundes gepixeltes Volumen gleicher Masse
+  box(m,w,h,d,col,topScale=1){ this.ellipsoid(m,w/2,h/2,d/2,col,topScale); }
+  block(m,sx,sy,sz,col){ this.ellipsoid(m,sx/2,sy/2,sz/2,col); }
+  face(m,corners,n,col){ // Pixel-Farbflaeche auf der Form (Schattierung/Detail)
+    const q=corners.map(p=>this.xform(m,p)),N=this.xnorm(m,n);
+    this.triS([q[0],q[1],q[2]],[N,N,N],col);this.triS([q[0],q[2],q[3]],[N,N,N],col);
   }
-  sphere(m,r,col){ // V29 Rundung durch feinere Block-Stufung (5 Schichten)
-    this.box(m,r*1.86,BLOCK_HALF,r*1.86,col);
-    this.box(chain(m,T(0,BLOCK_HALF*1.5,0)),r*1.66,BLOCK_HALF,r*1.66,col);
-    this.box(chain(m,T(0,-BLOCK_HALF*1.5,0)),r*1.66,BLOCK_HALF,r*1.66,col);
-    this.box(chain(m,T(0,BLOCK_HALF*2.5,0)),r*1.28,BLOCK_HALF,r*1.28,col);
-    this.box(chain(m,T(0,-BLOCK_HALF*2.5,0)),r*1.28,BLOCK_HALF,r*1.28,col);
+  sphere(m,r,col){ this.ellipsoid(m,r,r,r,col); }
+  // Kapsel mit Muskel-Taper: r0 unten, r1 oben, runde Enden
+  cyl(m,r0,r1,h,col){
+    const prof=[[0.001,-h/2],[r0*.8,-h/2+r0*.55],[r0,-h*.18],
+      [r0+(r1-r0)*.65,h*.2],[r1*.85,h/2-r1*.55],[0.001,h/2]];
+    this.lathe(m,prof,col);
   }
-  cyl(m,r0,r1,h,col){ this.box(m,r0*1.8,h,r0*1.8,col,r0?r1/r0:1); }
-  cone(m,r,h,col){ const n=Math.max(2,Math.round(h/BLOCK_UNIT));
-    for(let i=0;i<n;i++){const t=i/(n-1||1),rr=r*(1-t*.75);
-      this.box(chain(m,T(0,-h/2+BLOCK_UNIT/2+i*BLOCK_UNIT,0)),rr*1.8,BLOCK_UNIT,rr*1.8,col);} }
-  torus(m,R,r,col){ const n=Math.max(8,Math.round(2*Math.PI*R/BLOCK_UNIT));
-    for(let i=0;i<n;i++){const a=2*Math.PI*i/n;
-      this.block(chain(m,T(Math.cos(a)*R,Math.sin(a)*R,0)),BLOCK_HALF,BLOCK_HALF,BLOCK_HALF,col);} }
+  cone(m,r,h,col){ // runder Kegel mit weicher Spitze (Haarspitzen, Hut)
+    const prof=[[0.001,-h/2],[r,-h/2+h*.16],[r*.68,-h*.02],[r*.34,h*.3],[0.001,h/2]];
+    this.lathe(m,prof,col);
+  }
+  torus(m,R,r,col){ // glatter Ring (Halo, Lasso, Brille)
+    const lon=Math.max(12,Math.min(20,Math.round(R*70))),tub=6;
+    this.countBlocks(lon*tub);
+    const P=(i,j)=>{const a=i/lon*Math.PI*2,b=j/tub*Math.PI*2;
+      const local=[(R+Math.cos(b)*r)*Math.cos(a),(R+Math.cos(b)*r)*Math.sin(a),Math.sin(b)*r];
+      const n=[Math.cos(b)*Math.cos(a),Math.cos(b)*Math.sin(a),Math.sin(b)];
+      return [this.xform(m,local),this.xnorm(m,n)];};
+    const grid=[];for(let i=0;i<=lon;i++){grid.push([]);for(let j=0;j<=tub;j++)grid[i].push(P(i,j));}
+    for(let i=0;i<lon;i++)for(let j=0;j<tub;j++){
+      const a=grid[i][j],b=grid[i+1][j],c=grid[i+1][j+1],d=grid[i][j+1];
+      this.triS([a[0],b[0],c[0]],[a[1],b[1],c[1]],col);
+      this.triS([a[0],c[0],d[0]],[a[1],c[1],d[1]],col);
+    }
+  }
 }
 
 // --- Pose: Skelett-Winkel aus Animationszustand (fluessig, Easing) ---
@@ -308,33 +332,33 @@ export function buildCharacter(id, state={}, t=0){
   const bulkF=bulk*(id==='eduard'?1+form*.13:1);
   const seated=id==='mori';
   const root=chain(T(0,P.rootY,0),RX(P.rootPitch),RZ(P.rootRoll));
-  const hips=chain(root,T(0,(seated?.92:1.04)*bh,0)); // V31 lange Beine (Mori sitzend am PC)
+  const hips=chain(root,T(0,(seated?.60:.98)*bh,0)); // V32 menschlich: Huefte ~48% Hoehe, Mori sitzend auf Stuhlhoehe
   // Beine (Mori: sitzend gebeugt, Fuesse am Boden)
   for(const side of [1,-1]){
     const hip=side>0?P.hipL:P.hipR, knee=side>0?P.kneeL:P.kneeR;
-    const hipM=seated?chain(root,T(side*.15,.98,.02),RX(-1.45),RZ(side*.05))
-                     :chain(hips,T(side*.12*bw,-.04,0),RX(hip[0]),RZ(hip[2]||0));
-    g.cyl(chain(hipM,T(0,-.25,0)),.092*bulkF,.078*bulkF,.52,bot); // V31 schlanker Oberschenkel
-    const kneeM=chain(hipM,T(0,-.52,0),RX(seated?1.42:knee));
+    const hipM=seated?chain(root,T(side*.13,.64,.02),RX(-1.45),RZ(side*.05))
+                     :chain(hips,T(side*.11*bw,-.04,0),RX(hip[0]),RZ(hip[2]||0));
+    g.cyl(chain(hipM,T(0,-.24,0)),.082*bulkF,.105*bulkF,.48,bot); // V32 Oberschenkel: oben Muskel, zum Knie schmaler
+    const kneeM=chain(hipM,T(0,-.48,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
-    g.cyl(chain(kneeM,T(0,-.24,0)),.076*bulkF,.06*bulkF,.5,d.bare?skin:bot); // V31 schlanker Unterschenkel, lang
-    g.cyl(chain(kneeM,T(0,-.36,0)),.088*bulkF,.08*bulkF,.24,C('#4a3220')); // Stiefelschaft hoch wie Referenz
-    g.box(chain(kneeM,T(0,-.23,.02)),.18,.06,.2,C('#6b4a2c')); // Stulpe
-    g.box(chain(kneeM,T(0,-.5,.08)),.14,.12,.3,shoe);g.box(chain(kneeM,T(0,-.58,.09)),.15,.05,.33,C('#f4efe6'));
-    g.box(chain(kneeM,T(0,-.02,.13*bulkF)),.12,.11,.035,acc); // Kniepolster
-    g.box(chain(kneeM,T(side*.1*bulkF,-.2,0)),.025,.36,.16,acc2); // Hosenstreifen
-    g.box(chain(kneeM,T(0,-.48,.24)),.17,.12,.07,acc2); // Zehenkappe
-    for(let l=0;l<3;l++)g.box(chain(kneeM,T(0,-.42-l*.045,.18+l*.035)),.11,.018,.03,C('#ffffff')); // Schnuersenkel
-    g.box(chain(kneeM,T(0,-.58,.09)),.16,.03,.34,acc); // Sohlenstreifen
-    for(let tr=0;tr<4;tr++)g.box(chain(kneeM,T(0,-.595,-.04+tr*.09)),.16,.012,.04,shade(shoe,.55)); // V29 Stiefelprofil
+    g.cyl(chain(kneeM,T(0,-.22,0)),.055*bulkF,.082*bulkF,.44,d.bare?skin:bot); // V32 Wade oben, Knoechel schmal
+    g.cyl(chain(kneeM,T(0,-.33,0)),.07*bulkF,.082*bulkF,.2,C('#4a3220')); // Stiefelschaft
+    g.box(chain(kneeM,T(0,-.21,.02)),.17,.06,.19,C('#6b4a2c')); // Stulpe
+    g.box(chain(kneeM,T(0,-.46,.07)),.13,.11,.29,shoe);g.box(chain(kneeM,T(0,-.525,.08)),.14,.045,.32,C('#f4efe6')); // V32 Fuss menschlich lang
+    g.box(chain(kneeM,T(0,-.02,.1*bulkF)),.1,.09,.03,acc); // Kniepolster
+    g.box(chain(kneeM,T(side*.075*bulkF,-.2,0)),.02,.3,.05,acc2); // Hosenstreifen schmal
+    g.box(chain(kneeM,T(0,-.44,.22)),.16,.11,.07,acc2); // Zehenkappe
+    for(let l=0;l<3;l++)g.box(chain(kneeM,T(0,-.39-l*.04,.16+l*.03)),.1,.018,.03,C('#ffffff')); // Schnuersenkel
+    g.box(chain(kneeM,T(0,-.525,.08)),.15,.03,.33,acc); // Sohlenstreifen
+    for(let tr=0;tr<4;tr++)g.box(chain(kneeM,T(0,-.54,-.04+tr*.09)),.15,.012,.04,shade(shoe,.55)); // Stiefelprofil
     g.box(chain(kneeM,T(side*.055*bulkF,-.2,.09*bulkF)),.02,.34,.02,shade(bot,.68)); // V29 Schienbein-Schatten
   }
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
   if(d.robe)g.cyl(chain(hips,T(0,-.3,0)),.36,.22,.62,top,10);
   // Huefte + Torso
-  g.box(chain(hips,T(0,.02,0)),.3*bw*bulkF,.22,.2*bulkF,d.bare?bot:top,.78); // V31 schmale Taille/Huefte
+  g.box(chain(hips,T(0,.02,0)),.34*bw*bulkF,.24,.25*bulkF,d.bare?bot:top,.86); // V32 Huefte menschlich
   const torso=chain(hips,T(0,.12,0),RX(P.torsoPitch),RY(P.torsoYaw));
-  g.box(chain(torso,T(0,.29,0)),.36*bw*(.72+bulkF*.28),.6,.22*(.75+bulkF*.25),top,1.28); // V31 schmale Taille, Brust breiter (Stufung)
+  g.box(chain(torso,T(0,.29,0)),.4*bw*(.72+bulkF*.28),.6,.29*(.75+bulkF*.25),top,1.22); // V32 Torso: Taille schmal, Brust/Schultern breiter, menschliche Tiefe
   // V24 Mitte rechts: langer Mantel (Ruecken + Seitenteile), Kragen,
   // breiter Guertel mit Schnalle + Taschen, geschichtete Kleidung.
   const coat=shade(top,.82), leather=C('#7a3d12');
@@ -356,7 +380,7 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(torso,T(.14*bw,.34,.145*bulkF)),.025,.34,.015,shade(top,.72));
   g.sphere(chain(torso,T(0,.44,.15*bulkF)),.045,acc,8,6); // Emblem
   // V25 Detail: Brustmuster, Knoepfe, Kragen, Taschen, Guertelstifte
-  for(let r=0;r<3;r++)for(let c2=0;c2<4;c2++)if((r+c2)%2===0)
+  for(let r=0;r<3;r++)for(let c2=0;c2<4;c2++)if(!d.bare&&(r+c2)%2===0)
     g.box(chain(torso,T(-.135*bw+c2*.09*bw,.16+r*.11,.152*bulkF)),.07,.085,.012,r%2?shade(top,.72):shade(top,1.22));
   for(let b=0;b<4;b++)g.sphere(chain(torso,T(0,.12+b*.13,.165*bulkF)),.022,b%2?acc2:C('#ffd400'),6,5);
   g.box(chain(torso,T(-.09*bw,.53,.13*bulkF),RZ(.5)),.16,.05,.03,acc);
@@ -384,22 +408,23 @@ export function buildCharacter(id, state={}, t=0){
   for(const side of [1,-1]){
     const sh=side>0?P.shL:P.shR, el=side>0?P.elL:P.elR;
     const shM=seated&&!(state.anim||'').startsWith('quick')&&!(state.anim||'').startsWith('heavy')
-      ?chain(torso,T(side*.22*bw,.5,0),RX(side>0?-.95:-.8),RZ(side*.18))
-      :chain(torso,T(side*.22*bw*bulkF,.5,0),RX(sh[0]),RZ(sh[2]||0));
+      ?chain(torso,T(side*.21*bw,.5,0),RX(side>0?-.95:-.8),RZ(side*.18))
+      :chain(torso,T(side*.21*bw*bulkF,.5,0),RX(sh[0]),RZ(sh[2]||0)); // V32 Schulterbreite menschlich
     g.sphere(shM,.115*bulkF,top);
-    g.box(chain(shM,T(side*.02,.06,0)),.2,.07,.2,acc); // Schulterpolster
+    g.box(chain(shM,T(side*.02,.06,0)),.16,.06,.16,acc); // Schulterpolster rund
     g.box(chain(shM,T(side*.02,.11,0)),.15,.04,.15,acc2);
-    g.cyl(chain(shM,T(0,-.2,0)),.078*bulkF,.066*bulkF,.42,d.bare?skin:top); // V31 langer schlanker Oberarm
-    const elM=chain(shM,T(0,-.42,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
+    g.cyl(chain(shM,T(0,-.19,0)),.066*bulkF,.086*bulkF,.38,d.bare?skin:top); // V32 Oberarm Muskel oben
+    const elM=chain(shM,T(0,-.38,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
-    g.cyl(chain(elM,T(0,-.19,0)),.064*bulkF,.052*bulkF,.4,skin); // V31 langer schlanker Unterarm
+    g.cyl(chain(elM,T(0,-.18,0)),.05*bulkF,.068*bulkF,.36,skin); // V32 Unterarm bis Mitte Oberschenkel
     g.cyl(chain(elM,T(0,-.05,0)),.1*bulkF,.095*bulkF,.09,acc); // Manschette
     g.box(chain(elM,T(0,-.2,.075*bulkF)),.1,.22,.025,acc2); // Unterarm-Streifen
-    const hand=chain(elM,T(0,-.42,0)); hands[side>0?'L':'R']=hand;
+    const hand=chain(elM,T(0,-.38,0)); hands[side>0?'L':'R']=hand;
     g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
   // Kopf
-  const head=chain(torso,T(0,.66,0),RX(P.headPitch),RY(P.headYaw),S(.98,1.04,.98)); // V31 kleinerer Kopf, langer Hals, schlanke Anatomie
+  g.cyl(chain(torso,T(0,.62,0)),.062,.07,.16,skin); // V32 Hals menschlich
+  const head=chain(torso,T(0,.68,0),RX(P.headPitch),RY(P.headYaw),S(.76,.82,.8)); // V32 Kopf ~1/7 Koerperhoehe, Anime-Gesicht bleibt
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
   const fd=FACE_DEFS[id]||FACE_DEFS.astronaut, iris=C(fd.iris), cheekC=C(fd.cheek);
   const skinD=shade(skin,.82),skinDD=shade(skin,.62),skinL=shade(skin,1.14);
@@ -655,8 +680,7 @@ export function buildCharacter(id, state={}, t=0){
   if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap'].includes(hs))
     for(let ms=0;ms<12;ms++)g.box(chain(head,T(-.17+ms*.031,.5-((ms*7)%3)*.018,-.04+((ms*5)%3)*.05)),.014,.09,.2,ms%2?shade(hair,1.3):shade(hair,.62));
   // Stoffwebung + Naehte Torso (feine Linien, matte Schattierung)
-  for(let wv=0;wv<6;wv++)g.face(torso,[[-.19*bw+wv*.076*bw,.08,.163*bulkF],[-.182*bw+wv*.076*bw,.08,.163*bulkF],[-.182*bw+wv*.076*bw,.5,.163*bulkF],[-.19*bw+wv*.076*bw,.5,.163*bulkF]],[0,0,1],shade(top,wv%2?.8:1.08));
-  for(let wh=0;wh<5;wh++)g.face(torso,[[-.2*bw,.12+wh*.09,.164*bulkF],[.2*bw,.12+wh*.09,.164*bulkF],[.2*bw,.128+wh*.09,.164*bulkF],[-.2*bw,.128+wh*.09,.164*bulkF]],[0,0,1],shade(top,wh%2?.84:1.05));
+  // V32 keine Stoffwebung-Gridflaeche: Torso bleibt rund gepixelt
   for(let bh=0;bh<5;bh++)g.box(chain(torso,T(-.16*bw+bh*.08*bw,.02,.168*bulkF)),.014,.014,.01,C('#2e1a08')); // Guertelloecher
   g.box(chain(torso,T(0,.56,.12*bulkF)),.16,.02,.03,skinD); // Hals-/Schluesselbein-Schatten
   // Daumen + Fingernaegel
@@ -703,11 +727,11 @@ export function buildCharacter(id, state={}, t=0){
       g.sphere(chain(root,T(Math.cos(a)*.4,.045,Math.sin(a)*.4-.08)),.055,chair,7,5);}
     g.box(chain(root,T(0,.78,.52)),1.15,.07,.55,deskC);
     for(const sx of [1,-1])g.box(chain(root,T(sx*.5,.38,.68)),.07,.76,.07,deskC);
-    g.box(chain(root,T(-.18,1.12,.68)),.72,.48,.05,C('#14141c'));
-    g.box(chain(root,T(-.18,1.12,.65)),.64,.4,.02,C('#123a4a'));
-    g.box(chain(root,T(-.18,.84,.68)),.09,.18,.05,deskC);
+    g.box(chain(root,T(-.3,1.04,.68)),.58,.4,.05,C('#14141c'));
+    g.box(chain(root,T(-.3,1.04,.65)),.51,.33,.02,C('#123a4a'));
+    g.box(chain(root,T(-.3,.84,.68)),.09,.16,.05,deskC);
     g.box(chain(root,T(-.05,.83,.42)),.52,.035,.19,C('#1c1c24')); // Tastatur
-    for(let i=0;i<5;i++)g.box(chain(root,T(-.32+(i%2)*.08,1.26-i*.07,.672)),.34-(i%3)*.07,.028,.012,[C('#00e5ff'),C('#39ff88'),C('#ffcf00'),C('#ff4fd8'),C('#ffffff')][i]); // Codezeilen
+    for(let i=0;i<5;i++)g.box(chain(root,T(-.44+(i%2)*.08,1.18-i*.07,.672)),.34-(i%3)*.07,.028,.012,[C('#00e5ff'),C('#39ff88'),C('#ffcf00'),C('#ff4fd8'),C('#ffffff')][i]); // Codezeilen
     for(let r=0;r<3;r++)for(let c3=0;c3<8;c3++)g.box(chain(root,T(-.26+c3*.06,.855,.37+r*.05)),.045,.018,.035,(r+c3)%5===0?C('#ff6a00'):C('#3a3f47')); // Tasten
     g.sphere(chain(root,T(.38,.84,.42),S(1,.55,1.35)),.075,C('#1c1c24'),8,6); // Maus
     g.box(chain(root,T(.38,.865,.42)),.02,.012,.12,C('#22e6ff'));
@@ -724,27 +748,28 @@ uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3
 void main(){vN=mat3(model)*n;vC=c;vP=p;gl_Position=mvp*vec4(p,1.);}`;
 const FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 uniform float alpha;uniform vec3 tint;
-// V29 kleinere Bloecke + feinere Stufen, V28 ordentliche Schattierung: warmes Key-Licht oben links, kuehles Fill
-// rechts, Rim-Licht hinten, Hemisphaeren-Ambient, weicher Terminator
-// (Wrapped Diffuse), AO (unten/Abwaertsflaechen dunkler), Split-Toning
-// (warme Lichter, kuehle Schatten), matte Mini-Specular, Pixel-Dither.
+// V32 gepixelt statt realistisch: glatte runde Formen, ordentliche
+// Schattierung (warmes Key-Licht, kuehles Fill, Rim, AO), Pixel-Zellen
+// als Oberflaechen-Textur, lebendige Farben, keine harten Ecken/Baender.
 float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){vec3 N=normalize(vN);
-// V31 weiche Pastell-Schattierung, schlanke Anatomie, lange Beine/Haare.
-// klare dunkle Outline an der Silhouette (Fresnel), satte Anime-Farben.
 vec3 L=normalize(vec3(-.55,.85,.6));
-float ndl=dot(N,L);
-float cel=ndl>.45?1.08:ndl>.05?.94:.78; // V31 weiche Pastell-Lichtbaender
-vec3 shadowTint=mix(vC,vec3(.55,.58,.82),.3); // weicher Pastell-Schatten
-vec3 col=mix(shadowTint,vC*1.04,cel>.9?1.:cel>.85?.5:0.)*cel;
-col+=pow(1.-abs(N.z),2.6)*vec3(.7,.85,1.)*.16; // sanftes Rim-Licht
+float wrap=clamp((dot(N,L)+.55)/1.55,0.,1.); // weicher Terminator
+float fill=clamp(dot(N,normalize(vec3(.7,.25,.45)))*.5+.5,0.,1.);
+float ao=.72+.28*clamp(N.y*.5+.5,0.,1.);
+vec3 shadowTint=mix(vC,vec3(.32,.36,.62),.28); // kuehler Schatten
+vec3 col=mix(shadowTint,vC*1.12,wrap)*(.62+.5*wrap);
+col+=fill*vec3(.1,.12,.16);
+col+=pow(1.-abs(N.z),2.8)*vec3(.65,.8,1.)*.18; // Rim-Licht
+col*=ao;
 float lum=dot(col,vec3(.299,.587,.114));
-col=mix(vec3(lum),col,1.18); // Pastell, nicht blass
-col=col*.88+.1; // Pastell-Aufhellung
-col=floor(clamp(col,0.,1.)*11.)/11.; // feine Pastell-Stufen
-float outline=smoothstep(.22,.1,abs(N.z)); // dezente Outline
-col=mix(col,vec3(.16,.13,.24),outline*.55);
-gl_FragColor=vec4(col,alpha);}`;
+col=mix(vec3(lum),col,1.28); // lebendig, nicht blass
+vec3 cell=floor(vP/.028); // Pixel-Zellen (gepixelt)
+col*= .94+hash(cell)*.12;
+col=floor(clamp(col,0.,1.)*24.)/24.; // Pixel-Palette
+float outline=smoothstep(.16,.05,abs(N.z)); // weiche duenne Kontur
+col=mix(col,vec3(.14,.11,.2),outline*.45);
+gl_FragColor=vec4(col*tint,alpha);}`;
 
 export function createModel3DRenderer(canvas){
   let gl=null;

@@ -5,9 +5,9 @@ const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const src=readFileSync(new URL('../src/model3d.js',import.meta.url),'utf8');
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-ok(index.includes('V30')&&sw.includes('sprite-n-run-v30'),'V24+Cache');
+ok(index.includes('V32')&&sw.includes('sprite-n-run-v32'),'V24+Cache');
 ok(src.includes('Block-Modellierung'),'Voxel-Primitiven');
-ok(src.includes('gl_FragColor=vec4(col,alpha)')&&!src.includes('Palettegl'),'Shader gueltig');
+ok(src.includes('gl_FragColor=vec4(col*tint,alpha)')&&!src.includes('Palettegl'),'Shader gueltig');
 ok(main.includes("bg: 'none'")&&index.includes('Ohne (transparent)'),'Foto ohne Hintergrund');
 ok(m3.MODEL3D_OPAQUE===true&&m3.MODEL3D_DEFS.eduard.hair==='#e83a17','opak + Eduard rote Haare');
 for(const id of m3.MODEL3D_IDS)for(const anim of ['idle','run','jump','crouch','quick','quickUp','heavy','heavyDown','shield','dodge','win','ko']){
