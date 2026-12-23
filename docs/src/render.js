@@ -1646,6 +1646,11 @@ export const ASSETS_V46={style:'detailed-isometric-voxel-assets-v46',baked:true,
 export const ATMOSPHERE_V47={style:'dense-isometric-voxel-atmosphere-v47',dense:true,spacing:{far:192,mid:128,near:128},animations:{christmas:['string-lights','snow-sparkle','chimney-smoke','lantern-glow','choir-notes','ice-sparkle'],cybercity:['neon-flicker','hologram','drone','rain-reflections','traffic-lights','window-blink'],all:['twinkle-lights','smoke','birds','glow','life']},fill:['house','car','person','tree','bush','lamp','path','props']};
 export const BG_HEIGHT_V48={style:'raised-kulisse-thin-ground-v48',raise:96,groundSurface:624,layerBaseY:[560,592,620,VIEW_H+6],depthBaseY:[560,592,620,VIEW_H+6],isoBaseY:[556,588,612],dynamicBaseY:{depth:618,kulisse:614,atmosphere:602,life:632,deco:616},horizon:.84,floorDepth:.16};
 export const ITEM_BOX_V49={style:'simple-cube-item-box-v49',cube:true,extrusion:false,platform:false,types:['question','ropeArrow']};
+// V50 Proportionen: Haus immer viel groesser als Mensch. Nominale
+// Iso-Masse bei sc=1: Haus ~216px hoch, Tuer 48px, Mensch 130px ->
+// Mensch x0.30 = ~39px (0.81x Tuer, 0.18x Haus), Auto x0.62 =
+// ~84x48px (2.2 Menschenlaengen, 1.2 Menschenhoehen).
+export const PROPORTIONS_V50={style:'tiny-background-people-house-scale-v50',isoHouseHeight:216,isoDoorHeight:48,isoPersonScale:.30,isoPersonHeight:39,isoCarScale:.62,isoCarWidth:84,isoCarHeight:48,dynamicPersonScale:.78,dynamicPersonHeight:39,kulisseHouseHeight:172,lifeCarScale:.82};
 export const ISO_V45={style:'isometric-voxel-assets-v47',spacing:{far:192,mid:128,near:128},baked:true,assets:{
  flowers:['tree','house','bush','car','person','path'],crystals:['crystal','house','rock','car','person','path'],snow:['pine','house','rock','car','person','path'],
  torches:['tower','house','rock','car','person','path'],pipes:['tree','house','bush','car','person','path'],ghost:['deadtree','house','rock','car','person','path'],
@@ -3278,7 +3283,7 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     rect(x-4*sc,by-40*sc,10*sc,14*sc,'rgba(255,255,255,.18)');rect(x-4*sc,by-21*sc,10*sc,14*sc,'rgba(0,0,0,.16)');
     rect(x+5*sc,by-25*sc,4*sc,4*sc,'#ffd83d');rect(x+16*sc,by-46*sc,7*sc,10*sc,rgba(K.win,.95));
     rect(x-16*sc,by-5*sc,34*sc,5*sc,shade(wall,.55));rect(x-11*sc,by,24*sc,4*sc,shade(wall,.72));};
-  const car=(x,by,seed)=>{const body=mixP([acc,acc2,'#e63946','#2a9d8f','#f4a261','#4361ee'][Math.abs(seed)%6]);
+  const carDetailed=(x,by,seed)=>{const body=mixP([acc,acc2,'#e63946','#2a9d8f','#f4a261','#4361ee'][Math.abs(seed)%6]);
     const isoBox=(cx,cy,w,h,col)=>{poly([[cx-w,cy],[cx,cy+w*.32],[cx,cy+w*.32+h],[cx-w,cy+h]],shade(col,.82));
       poly([[cx+w,cy],[cx,cy+w*.32],[cx,cy+w*.32+h],[cx+w,cy+h]],shade(col,.56));
       poly([[cx,cy-w*.32],[cx+w,cy],[cx,cy+w*.32],[cx-w,cy]],saturate(col,.18,.24));};
@@ -3298,7 +3303,7 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
       g.fillStyle='#c7d2e0';g.beginPath();g.ellipse(x+wx*sc,by-4*sc,7*sc,7*sc,0,0,TAU);g.fill();
       rect(x+(wx-1)*sc,by-17*sc,3*sc,25*sc,'#5b6779');rect(x+(wx-11)*sc,by-6*sc,22*sc,3*sc,'#5b6779');}
     for(let k=0;k<3;k++)rect(x-(76+k*9)*sc,by-(10+k*4)*sc,(6+k*2)*sc,4*sc,'rgba(230,238,248,.5)');};
-  const person=(x,by,seed)=>{const acts=ASSETS_V46.activities,act=acts[Math.abs(seed)%acts.length];
+  const personDetailed=(x,by,seed)=>{const acts=ASSETS_V46.activities,act=acts[Math.abs(seed)%acts.length];
     const skin=mixP(['#f2c49b','#c68642','#8d5524','#ffdbac'][Math.abs(seed)%4]);
     const cloth=mixP([acc,acc2,'#e63946','#2a9d8f','#ffd166','#4361ee'][Math.abs(seed+2)%6]);
     const pants=mixP(['#26324f','#5d3a24','#31572c','#6d597a'][Math.abs(seed+1)%4]);
@@ -3330,6 +3335,10 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     else if(act==='ball'){g.fillStyle='#fff';g.beginPath();g.ellipse(x+42*sc,by-18*sc,13*sc,13*sc,0,0,TAU);g.fill();rect(x+35*sc,by-25*sc,8*sc,8*sc,acc);}
     else if(act==='garden'){for(let q=0;q<4;q++){rect(x+(28+q*11)*sc,by-24*sc,3*sc,22*sc,'#2e9e5b');rect(x+(25+q*11)*sc,by-32*sc,9*sc,9*sc,[acc,acc2,'#ff5d8f','#ffd83d'][q]);}}
     else if(dance){for(let q=0;q<4;q++)rect(x+(30+q*10)*sc,by-(112+q%2*12)*sc,5*sc,12*sc,[acc,acc2,'#ffd83d','#51ffb0'][q]);}};
+  // V50: super kleine Hintergrund-Menschen, proportional zum Haus;
+  // Auto passend dazu. Detailzeichnung bleibt, nur Massstab kleiner.
+  const car=(x,by,seed)=>{g.save();g.translate(x,by);g.scale(PROPORTIONS_V50.isoCarScale,PROPORTIONS_V50.isoCarScale);carDetailed(0,0,seed);g.restore();};
+  const person=(x,by,seed)=>{g.save();g.translate(x,by);g.scale(PROPORTIONS_V50.isoPersonScale,PROPORTIONS_V50.isoPersonScale);personDetailed(0,0,seed);g.restore();};
   const tower=(x,by,seed)=>{stack(x,by-30*sc,4,42*sc,mixP(theme.hill),mixP(theme.hillDark),seed);
     cube(x,by-168*sc,30*sc,20*sc,mixP(K.roofs[seed%K.roofs.length]));
     g.fillStyle=rgba(K.win,0.95);g.fillRect(pxSnap(x-7*sc),pxSnap(by-128*sc),13*sc,17*sc);
@@ -3375,6 +3384,7 @@ function paintIsoVoxelLayer(g,theme,deco,layer){
     if(i%2===0) car(x+spacing*0.30,by+6*sc,hi*13+layer*7);
     else person(x+spacing*0.32,by+8*sc,hi*17+layer*5);
     person(x-spacing*0.32,by+8*sc,hi*19+layer*3+1);
+    person(x+spacing*0.08,by+11*sc,hi*23+layer*7+2); // V50 extra tiny figure
     bush(x-spacing*0.46,by+4*sc,hi*11+3);
     lamp(x+spacing*0.46,by+2*sc,hi*29+layer);
     // Lichterkette / Neon-Girlande zwischen den Assets (gebaken)
@@ -4635,7 +4645,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, PROPORTIONS_V50, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
@@ -5117,6 +5127,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   // per Slot-Hash. qualityFactor (adaptive Scaler) duennt sie aus.
   let qualityFactor = 1;
   function tinyPerson(c, x, y, s, shirt, t, seed, opts = {}) {
+    s *= PROPORTIONS_V50.dynamicPersonScale; // V50 super klein vs. Haus
     const bob = opts.walk ? Math.abs(Math.sin(t * 7 + seed)) * 2.2 * s : Math.sin(t * 2 + seed) * 0.8 * s;
     const skin = opts.skin || '#f2c49b';
     const hair = opts.hair || ['#3a2a1e', '#6b4226', '#d9b36a', '#22222e'][Math.abs(seed) % 4];
@@ -5164,6 +5175,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
   }
   function kulisseCat(c, x, y, s, t, seed, col = '#2c2c38') {
+    s *= 0.68; // V50 proportional zum kleinen Menschen
     const tail = Math.sin(t * 2.6 + seed) * 0.5;
     const blink = mod(t * 0.3 + hash01(seed, 1211), 1) > 0.95 ? 0.12 : 1;
     c.fillStyle = col;
@@ -5638,7 +5650,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     switch(kind){
       case 'car': case 'cart': case 'carriage': {
         const mx=x+Math.sin(t*.55+seed)*46,dir=Math.cos(t*.55+seed)>=0?1:-1;
-        c.save();c.translate(mx,y);c.scale(dir,1);
+        c.save();c.translate(mx,y);c.scale(dir*PROPORTIONS_V50.lifeCarScale,PROPORTIONS_V50.lifeCarScale);
         px3(c,-46,-28,92,24,col,7,-6);px3(c,-28,-46,52,20,shade(col,.82),7,-6);
         c.fillStyle='#bdeaff';c.fillRect(-22,-43,18,13);c.fillRect(2,-43,18,13);
         c.fillStyle='#fff3b0';c.fillRect(40,-22,7,7);drawGlow(c,48,-18,26,'#ffe45e',.45);
