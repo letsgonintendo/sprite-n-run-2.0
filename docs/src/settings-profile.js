@@ -53,7 +53,7 @@ export function applySnapshot(storage, snapshot) {
   if (!s || !storage?.setItem) return false;
   for (const [key] of SETTINGS_SNAPSHOT_KEYS) {
     try {
-      if (!(key in s.values)) { storage.removeItem?.(key); continue; }
+      if (!(key in s.values)) continue;
       if (key === PROFILE_KEY) {
         const current = parse(storage.getItem?.(key)) || {};
         const card = parse(s.values[key]) || {};
@@ -72,6 +72,28 @@ export function loadMyDefault(storage) {
   try { return sanitizeSnapshot(storage?.getItem?.(DEFAULT_PROFILE_KEY)); }
   catch { return null; }
 }
+
+// V20.2: Leons SNRSET1-Standard (2026-12-23) als eingebautes Default-Profil.
+// Wird nur gesetzt, wenn noch kein eigener Standard gespeichert ist.
+export const BUILTIN_DEFAULT_SNAPSHOT = {
+  app: 'sprite-n-run', kind: 'settings-default', version: 1,
+  savedAt: '2026-12-23T17:35:41.499Z',
+  values: {
+    'sprite-n-run-v8-menu': JSON.stringify({mode:'local',characters:['eduard','waldlaeuferin','eduard','astronaut'],course:'random',starsToWin:5,roundsToWin:2,lives:5,rouletteRate:7,customMoves:true,sound:true,musicVolume:70,botLevel:7,playerCount:4,slotBots:[null,null,7,7],zoom:1.25,itemRules:{},touchVisibility:'auto',coinCount:12,enemyCount:6,mapPreviewMode:'hold',faceToFace:false,graphicsQuality:'auto'}),
+    'sprite-n-run-v10-profile': JSON.stringify({name:'Spieler 1',favoriteChar:'astronaut',background:'bg-grassland',banner:'banner-sprite',emblems:[null,null,null]}),
+    'snr-force-relay': '0',
+    'sprite-n-run-online-options': JSON.stringify({visibility:'public'})
+  }
+};
+export function seedBuiltinDefault(storage) {
+  try {
+    if (loadMyDefault(storage)) return false;
+    const s = sanitizeSnapshot(BUILTIN_DEFAULT_SNAPSHOT);
+    storage.setItem(DEFAULT_PROFILE_KEY, JSON.stringify(s));
+    return applySnapshot(storage, s);
+  } catch { return false; }
+}
+
 export function applyMyDefaultAtBoot(storage) {
   const s = loadMyDefault(storage);
   return s ? applySnapshot(storage, s) : false;

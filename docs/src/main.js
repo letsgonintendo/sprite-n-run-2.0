@@ -39,7 +39,7 @@ import * as matchflow from './matchflow.js';
 import { createModel3DRenderer } from './model3d.js';
 import * as settingsProfile from './settings-profile.js';
 // V20.1: eigener Standard wird bei jedem Start geladen (vor Auswahl/Profil/Steuerung).
-try { settingsProfile.applyMyDefaultAtBoot(localStorage); } catch { /* privater Modus */ }
+try { settingsProfile.seedBuiltinDefault(localStorage); settingsProfile.applyMyDefaultAtBoot(localStorage); } catch { /* privater Modus */ }
 
 // V14: Plattform (Desktop/Android/iOS) steuert Defaults, Render-Skalierung
 // und Hinweise, statt alles aufs iPhone zu konfigurieren.
@@ -113,15 +113,14 @@ const courseName = id => id === 'random' ? 'Zufalls-Map' : (courseById(id)?.name
 const MENU_KEY = 'sprite-n-run-v8-menu';
 const MENU_KEY_OLD = ['star-battle-v7-menu', 'star-battle-v6-menu']; // migrated
 const selection = {
-  mode: 'cpu',                                   // 'cpu' | 'local'
-  characters: [CHARACTERS[0].id, otherCharacterId(CHARACTERS[0].id),
-    CHARACTERS[2]?.id || CHARACTERS[0].id, CHARACTERS[3]?.id || CHARACTERS[0].id],
-  course: COURSES[0]?.id || 'random',
+  mode: 'local',                                   // 'cpu' | 'local'
+  characters: ['eduard', 'waldlaeuferin', 'eduard', 'astronaut'],
+  course: 'random',
   starsToWin: 5, roundsToWin: 2, lives: 5,       // lives: 3 | 5 | 'Infinity'
-  rouletteRate: 7, customMoves: false, sound: true, musicVolume: 70,
-  botLevel: 4, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
-  playerCount: 2, // V12: 2..4 lokal (Online bleibt 2)
-  slotBots: [null, null, null, null], // V12: null=Mensch, Zahl=CPU-Stufe pro Slot
+  rouletteRate: 7, customMoves: true, sound: true, musicVolume: 70,
+  botLevel: 7, // CPU-Stufe 1..10 (auch in Einstellungen, gespeichert)
+  playerCount: 4, // V12: 2..4 lokal (Online bleibt 2)
+  slotBots: [null, null, 7, 7], // V12: null=Mensch, Zahl=CPU-Stufe pro Slot
   zoom: 1.25, // V12: Kamera-Zoom 1.0..1.6 (reinzoomen statt skalieren)
   itemRules: {}, // item -> 'both'|'p1'|'p2'|'off' (V8 item grid)
   touchVisibility: 'auto', coinCount: 12, enemyCount: 6, mapPreviewMode: 'hold',
@@ -371,11 +370,11 @@ const botLevelLabel = v => {
 };
 
 // --- Shell state -------------------------------------------------------------
+let versus = 'local';        // 'local' | 'online' (vor Match-Erstellung, V20.2)
 let match = createMatch(matchOptions(selection.mode));
 let matchCharacters = effectiveCharacters(selection.mode);
 let screen = 'title'; // title|main|mode|online|character|map|items|settings|help|pause|profile|null
 let flow = false;            // inside Versus flow (Map -> Charakter -> Start)
-let versus = 'local';        // 'local' | 'online'
 let panelReturn = null;      // 'character' when Map/Items opened from char panel
 let picking = 0;             // character select: which player is picking
 let chosen = [false, false, false, false]; // both chosen (+ Stufe bestaetigt) -> Start bar
