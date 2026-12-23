@@ -5528,6 +5528,33 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.fillRect(camX - 4, camY + viewHWorld * 0.42, viewW + 8, viewHWorld * 0.58);
     }
     drawStrip(c, strips.near, camX, 0.55, viewW, layerY(0.55), viewHWorld);
+    // V18 3D-Welt: Bodenebene in Perspektive hinter der Gameplay-
+    // Ebene (Smash-Darstellung: Welt ist 3D, gespielt wird in 2D).
+    // Fluchtlinien + Tiefen-Streifen geben Raum, ohne Lesbarkeit
+    // oder Hitboxen zu veraendern.
+    {
+      const horizon = camY + viewHWorld * 0.66;
+      const floorGrad = c.createLinearGradient(0, horizon, 0, camY + viewHWorld);
+      floorGrad.addColorStop(0, rgba(theme.ground, 0.10));
+      floorGrad.addColorStop(1, rgba(theme.ground, 0.34));
+      c.fillStyle = floorGrad;
+      c.fillRect(camX - 4, horizon, viewW + 8, viewHWorld * 0.34 + 4);
+      c.strokeStyle = 'rgba(255,255,255,.10)'; c.lineWidth = 2;
+      c.beginPath();
+      const vanishX = camX + viewW * 0.62;
+      for (let i = -6; i <= 6; i++) {
+        c.moveTo(vanishX + i * 26, horizon);
+        c.lineTo(vanishX + i * 190, camY + viewHWorld + 4);
+      }
+      c.stroke();
+      c.strokeStyle = 'rgba(0,0,0,.14)';
+      c.beginPath();
+      for (let i = 1; i <= 4; i++) {
+        const yy = horizon + Math.pow(i / 4, 1.7) * viewHWorld * 0.34;
+        c.moveTo(camX - 4, yy); c.lineTo(camX + viewW + 4, yy);
+      }
+      c.stroke();
+    }
     drawKulisseLife(c, match, theme, camX, viewW, camY); // V14 lebendige Kulisse
     drawDecoProps(c, match, theme, camX, viewW, camY);
     drawAmbient(c, match, theme, camX, viewW, camY);
@@ -5917,6 +5944,20 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       ao.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = ao;
       c.fillRect(x + 3, y + h, w - 6, 26);
+      // V18 3D-Block: Deckflaeche + Seitenflaeche extrudiert
+      {
+        const dx = SMASH_CAM.depthX * 0.45, dy = SMASH_CAM.depthY * 0.45;
+        c.fillStyle = saturate(shade(theme.top, 0.8), 0.18);
+        c.beginPath();
+        c.moveTo(x, y); c.lineTo(x + w, y);
+        c.lineTo(x + w + dx, y + dy); c.lineTo(x + dx, y + dy);
+        c.closePath(); c.fill();
+        c.fillStyle = shade(theme.ground, 0.55);
+        c.beginPath();
+        c.moveTo(x + w, y); c.lineTo(x + w + dx, y + dy);
+        c.lineTo(x + w + dx, y + h + dy); c.lineTo(x + w, y + h);
+        c.closePath(); c.fill();
+      }
       if (s.type === 'pipe') {
         // Portal (V7): stone/metal pedestal (still wall-jumpable, pure
         // optics) with an upward-open energy ring: ellipse, animated

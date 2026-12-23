@@ -190,7 +190,7 @@ check('pointerup+touchend+click start', main.includes("['pointerup', 'touchend',
 check('tap-shield never on title', main.includes("if (screen === 'title') return; // V12.6"));
 check('audio never blocks input', main.includes('audio never blocks input'));
 check('freeze watchdog non-blocking', main.includes('freeze watchdog') && css.includes('.freeze-watchdog { pointer-events: none; }'));
-check('sw cache v15', sw.includes('sprite-n-run-v18'));
+check('sw cache v15', sw.includes('sprite-n-run-v18-1'));
 
 console.log(`\nV12.6: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

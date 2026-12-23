@@ -6,7 +6,7 @@ const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const render=readFileSync(new URL('../src/render.js',import.meta.url),'utf8');
 ok(index.includes('V18'),'V17 Titel');
-ok(sw.includes("'sprite-n-run-v18'"),'Cache v17-1');
+ok(sw.includes("'sprite-n-run-v18-1'"),'Cache v17-1');
 ok(render.includes('V16.1 Kampf-Animationen auch fuer V16'),'Kampf fuer V16 aktiv');
 ok(!render.includes('combat && !img._v16'),'Kampf nicht mehr fuer V16 deaktiviert');
 ok(render.includes('seatedSprite'),'Mori ohne doppelte Beine');
