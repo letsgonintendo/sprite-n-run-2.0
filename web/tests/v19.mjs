@@ -6,7 +6,7 @@ const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const render=readFileSync(new URL('../src/render.js',import.meta.url),'utf8');
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-ok(index.includes('V2')&&sw.includes('sprite-n-run-v2'),'V20 + Cache');
+ok(index.includes('V30')&&sw.includes('sprite-n-run-v30'),'V20 + Cache');
 ok(sw.includes('src/model3d.js'),'model3d im SW');
 ok(index.includes('id="game3d"')&&index.includes('id="screenPhoto"')&&index.includes('Foto-Modus'),'3D-Canvas + Foto-Modus UI');
 ok(render.includes('createModel3DRenderer')&&render.includes('kein Schatten'),'WebGL-Charaktere, kein Schatten');

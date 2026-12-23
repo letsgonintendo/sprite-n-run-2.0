@@ -1,3 +1,13 @@
+// V30: Anime Pixel Art Style (Realismus vergessen): grosse Anime-Augen
+// (Iris/Pupille/Lichtpunkte/dicke Wimpernlinie), kleiner Anime-Mund +
+// winzige Nase, spitze Anime-Haare (Pony-Spitzen, Seitenstraehnen, Ahoge),
+// groesserer Anime-Kopf, Cel-Shading (3 harte Lichtbaender, keine weichen
+// Verlaeufe), klare dunkle Outlines (Fresnel-Kante im Shader + Outline-
+// Pass in den Rendern), satte lebendige Farben, grobe Pixel-Palette
+// (8 Stufen). Charakter bleibt: boese/heldenhaft/unscheinbar/muede,
+// Iris leuchtet wo passend, kleine Bloecke + Detailgrad gehalten.
+// Alle Sprites im Spiel sind Render der jeweiligen Figur
+// (assets/portraits-v30/). Ohne Hintergrund/Plattform/Schatten.
 // V29: Kleinere Bloecke (Einheit 0,04 -> 0,028, Halbblock 0,014),
 // mehr Realismus, Detailgrad gehalten + gesteigert: feinere Rundungen
 // (5-stufige Kugeln, feinere Kegel/Ringe), Mikro-Details (Iris-Speichen,
@@ -87,6 +97,25 @@ export const FACE_DEFS = {
   cyberpunk:{iris:'#d11068',brow:'evil',mouth:'sly',nose:.94,cheek:'#c96a9e',freckles:0,beardStyle:'none',jaw:.9,mark:'circuit',mood:'evil',lid:.38,glow:'#ff2e88',lip:'#7d3a58'}
 };
 
+// V30 Jedes Anime-Design eigen: coole Signatur je Figur, Block fuer Block 3D
+export const ANIME_DESIGNS={
+ leon:'Cyberpunk-Jesus: Doppel-Halo, Visier, Engelsfluegel-Schultern, Locken-Spitzen',
+ mori:'Hacker-Boss: Headset, Glow-Brille, Anzug, Stuhl+PC, muede Anime-Augen',
+ eduard:'Shonen-Kaempfer: rote Spike-Haare, Stirnband, Narbe, Goldkette, Pump-Formen',
+ astronaut:'Space-Held: Sternen-Visier, Jetpack, Patches, heldenhafte Augen',
+ ninja:'Schatten-Ninja: Maske, roter Schal, Stirnband, boese Glow-Augen',
+ cowboy:'Anime-Cowboy: Hut mit Stern, Lasso, freches Grinsen',
+ waldlaeuferin:'Wald-Elfe: Blatt-Kranz, Zopf, Bogen, ruhige Glow-Augen',
+ piratin:'Piraten-Kapitaenin: Federhut, Ohrring, Saebel, boeses Zwinkern',
+ ritter:'Anime-Ritter: Helm-Plume, Umhang, Plattenpanzer, Schild',
+ roboter:'Mecha-Roboter: Antennen-Ohren, LED-Augen, Core, Statuslichter',
+ magierin:'Magical Girl: Riesen-Zauberhut mit Sternen, Zauberstab, Glow-Augen',
+ samurai:'Ronin: Topknot mit Band, Katana, Lamellen, scharfer Blick',
+ wikingerin:'Walkuere: Horn-Helm, Zopfe, Fellkragen, Axt, wilde Augen',
+ detektiv:'Unscheinbarer Detektiv: Kappe, Brille, Lupe, flacher Blick',
+ rennfahrerin:'Racer-Heldin: Helmstreifen, Flagge, heldenhaftes Grinsen',
+ cyberpunk:'Cyberpunk-Hackerin: Neon-Mohawk, Visier, Leitungen, Glow-Augen'};
+
 // --- Mathe (4x4, row-major intern) ---
 const I = () => [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 function mul(a,b){ const o=new Array(16); for(let r=0;r<4;r++)for(let c=0;c<4;c++){let s=0;for(let k=0;k<4;k++)s+=a[r*4+k]*b[k*4+c];o[r*4+c]=s;} return o; }
@@ -104,11 +133,11 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='realismus-v29';
-export const MODEL3D_RENDER_DIR='assets/portraits-v29';
+export const MODEL3D_STYLE='anime-pixel-art-v30';
+export const MODEL3D_RENDER_DIR='assets/portraits-v30';
 export const VOXEL_GRID=0.028; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*31)/31); // V29 feinere Palette (32 Stufen) = realistischere Farbverlaeufe // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*7)/7); // V30 Anime: grobe Pixel-Palette (8 Stufen), flache Cel-Farben statt Realismus-Verlaeufe // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
@@ -361,7 +390,7 @@ export function buildCharacter(id, state={}, t=0){
     g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
   // Kopf
-  const head=chain(torso,T(0,.62,0),RX(P.headPitch),RY(P.headYaw));
+  const head=chain(torso,T(0,.62,0),RX(P.headPitch),RY(P.headYaw),S(1.16,1.1,1.16)); // V30 groesserer Anime-Kopf
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
   const fd=FACE_DEFS[id]||FACE_DEFS.astronaut, iris=C(fd.iris), cheekC=C(fd.cheek);
   const skinD=shade(skin,.82),skinDD=shade(skin,.62),skinL=shade(skin,1.14);
@@ -390,17 +419,20 @@ export function buildCharacter(id, state={}, t=0){
   const eyeWhite=C(fd.mood==='plain'||fd.mood==='tired'?'#ddd6c8':'#e9e2d4');
   for(const sd of [1,-1]){
     const ex=sd*.078, wink=(fd.mood==='evil'&&id==='piratin'&&sd>0)?.028:0;
-    g.box(chain(head,T(ex,.27,.16)),.095,.1,.045,skinD); // Augenhoehle
-    g.box(chain(head,T(ex,.262,.185)),.078,.08,.03,eyeWhite); // Augapfel matt
-    if(glowC)g.box(chain(head,T(ex,.262,.196)),.06,.07,.014,glowC); // Iris-Leuchten Ring
-    g.box(chain(head,T(ex,.262,.202)),.048,.058,.016,iris); // Iris matt/tief
-    g.box(chain(head,T(ex,.262,.212)),.03,.04,.012,shade(iris,.5)); // Iris-Ring innen
-    g.box(chain(head,T(ex,.262,.22)),.018,.028,.01,C('#0a0a12')); // Pupille
-    if(glowC)g.box(chain(head,T(ex,.262,.226)),.008,.014,.006,glowC); // Leucht-Kern statt Gloss
-    else g.box(chain(head,T(ex-.01,.276,.226)),.008,.009,.006,C('#d8d2c4')); // winziger matter Punkt
-    g.box(chain(head,T(ex,.312-lidDrop-wink,.198)),.09,.028+lidDrop+wink,.038,skinL); // Oberlid gesenkt
+    g.box(chain(head,T(ex,.27,.16)),.115,.145,.045,skinD); // V30 Anime Augenhoehle gross
+    g.box(chain(head,T(ex,.258,.185)),.098,.122,.03,C('#ffffff')); // V30 grosses Anime-Auge, klares Weiss
+    if(glowC)g.box(chain(head,T(ex,.258,.196)),.078,.1,.014,glowC); // Iris-Leuchten Ring
+    g.box(chain(head,T(ex,.258,.202)),.064,.088,.016,iris); // V30 grosse Anime-Iris, satt
+    g.box(chain(head,T(ex,.252,.212)),.042,.062,.012,shade(iris,1.35)); // V30 Iris-Verlauf unten hell (Cel)
+    g.box(chain(head,T(ex,.262,.22)),.026,.044,.01,C('#0a0a12')); // V30 grosse Pupille
+    g.box(chain(head,T(ex-.016,.29,.228)),.018,.024,.006,C('#ffffff'));g.box(chain(head,T(ex+.018,.232,.228)),.011,.014,.006,C('#ffffff')); // V30 Anime-Lichtpunkte
+    if(glowC)g.box(chain(head,T(ex,.262,.226)),.01,.018,.006,glowC); // Leucht-Kern
+    
+    g.box(chain(head,T(ex,.322-lidDrop-wink,.198)),.108,.026+lidDrop+wink,.038,skinL); // Oberlid gesenkt
+    g.box(chain(head,T(ex,.31-lidDrop-wink,.212)),.112,.02,.02,C('#14101c')); // V30 dicke Anime-Wimpernlinie oben
     g.box(chain(head,T(ex,.326-lidDrop-wink,.2)),.09,.013,.03,skinDD); // Lidfalte
-    g.box(chain(head,T(ex,.222,.195)),.08,.018,.03,skinD); // Unterlid
+    g.box(chain(head,T(ex,.2,.2)),.09,.014,.025,C('#14101c')); // V30 Wimpernlinie unten
+    g.box(chain(head,T(ex,.212,.195)),.08,.016,.03,skinD); // Unterlid
     g.box(chain(head,T(ex,.232,.208)),.07,.008,.01,C('#c99a92')); // Wasserlinie matt
     const lashN=fd.mood==='plain'?2:4;
     for(let l=0;l<lashN;l++)g.box(chain(head,T(ex+(l-(lashN-1)/2)*.02,.322-lidDrop-wink,.212),RZ(sd*(.45-l*.22))),.011,.028,.011,C('#241a16')); // Wimpern
@@ -431,7 +463,7 @@ export function buildCharacter(id, state={}, t=0){
   g.box(chain(head,T(0,.3,.17)),.035,.09,.04,skinD); // Nasenwurzel zwischen Augen
   // Nase: Ruecken, Spitze, Fluegel, Nasenloecher
   if(fd.nose>0){
-    g.box(chain(head,T(0,.235,.19)),.04*fd.nose,.11,.05,skinL);
+    g.box(chain(head,T(0,.225,.195)),.022*fd.nose,.05,.04,skinL); // V30 winzige Anime-Nase
     g.box(chain(head,T(0,.185,.215)),.055*fd.nose,.055,.055,skin);
     g.sphere(chain(head,T(0,.17,.225)),.032*fd.nose,skinL,7,5);
     g.box(chain(head,T(-.038*fd.nose,.165,.2)),.032,.04,.04,skinD);
@@ -518,6 +550,12 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(head,T(.2,.28,-.08)),.09,.34,.3,hair);
     for(let h3=0;h3<6;h3++)g.box(chain(head,T(-.16+h3*.065,.47,-.02+((h3%2)*.05))),.045,.16,.3,h3%2?shade(hair,1.25):shade(hair,.72)); // Straehnen Licht/Schatten
     g.box(chain(head,T(0,.36,.2)),.36,.06,.04,shade(hair,1.15)); // Pony-Kante
+    // V30 spitze Anime-Haare: Pony-Spitzen nach unten, Seitenstraehnen, Ahoge
+    for(let sp3=0;sp3<5;sp3++){const px=-.14+sp3*.07,pl=.13+((sp3*7)%3)*.045;
+      g.cone(chain(head,T(px,.4-pl/2,.17),RX(Math.PI),RZ((sp3-3)*.14)),.038,pl,sp3%2?shade(hair,1.22):hair);}
+    for(const sd2 of [1,-1]){g.cone(chain(head,T(sd2*.21,.24,.1),RX(Math.PI),RZ(sd2*.18)),.045,.34,hair);
+      g.cone(chain(head,T(sd2*.13,.55,-.05),RZ(sd2*-.55)),.04,.22,shade(hair,1.2));}
+    g.cone(chain(head,T(.03,.62,0),RZ(-.7)),.028,.2,shade(hair,1.25)); // Ahoge
   }
   if(hs==='curly'){for(let i=0;i<9;i++){const a=i/8*Math.PI;g.sphere(chain(head,T(Math.cos(a)*.17,.34+Math.sin(a)*.1,-.03)),.105,hair,7,5);}g.sphere(chain(head,T(0,.42,-.02)),.16,hair,8,6);}
   else if(hs==='slick'){g.sphere(chain(head,T(0,.36,-.045),S(1,.72,1.05)),.215,hair,10,7);
@@ -614,6 +652,35 @@ export function buildCharacter(id, state={}, t=0){
   for(const sd of [1,-1]){const hm=sd>0?hands.L:hands.R;
     g.cyl(chain(hm,T(sd*.07,-.05,.03),RZ(sd*.7)),.015,.012,.08,skin,5);
     for(let fn=0;fn<3;fn++)g.box(chain(hm,T((fn-1)*.04,-.13,.035)),.02,.025,.008,C('#e8c8b8'));}
+  // V30 eigene coole Anime-Designs, Block fuer Block 3D gepixelt
+  const animeSpike=(m,len,col)=>g.cone(m,.04,len,col);
+  if(id==='leon'){for(const sd of [1,-1])for(let wI=0;wI<4;wI++)
+    g.face(torso,[[sd*.24,.56-wI*.08,-.15],[sd*(.52+wI*.06),.66-wI*.1,-.15],[sd*(.54+wI*.06),.6-wI*.1,-.15],[sd*.24,.5-wI*.08,-.15]],[0,0,-1],wI%2?C('#ffffff'):acc2);} // Engelsfluegel (Cel-Flaechen)
+  if(id==='mori'){g.torus(chain(head,T(0,.34,-.02),RZ(Math.PI/2)),.24,.025,C('#101018'));
+    for(const sd of [1,-1])g.box(chain(head,T(sd*.22,.28,0)),.07,.14,.14,C('#101018')); // Headset
+    g.box(chain(head,T(0,.27,.24)),.3,.035,.02,acc2);g.cyl(chain(head,T(.24,.16,.1),RZ(.5)),.014,.014,.16,C('#101018'));g.sphere(chain(head,T(.18,.1,.16)),.03,acc,6,5);} // Glow-Brille+Mikro
+  if(id==='eduard'){g.box(chain(head,T(0,.4,.2)),.36,.07,.04,C('#e01e2b'));
+    g.box(chain(head,T(-.24,.34,-.05),RZ(.7)),.05,.3,.03,C('#e01e2b'));g.box(chain(head,T(-.3,.28,-.05),RZ(1)),.045,.24,.03,C('#ffd400'));} // Stirnband-Baender
+  if(id==='astronaut'){for(let st3=0;st3<5;st3++)g.sphere(chain(head,T(-.12+st3*.06,.36,.23)),.018,C('#ffd400'),6,5);}
+  if(id==='ninja'){for(let sc3=0;sc3<5;sc3++)g.box(chain(torso,T(-.3-sc3*.07,.48-sc3*.05,-.12),RZ(.6+sc3*.12)),.16,.06,.03,sc3%2?acc:shade(acc,.7));} // flatternder Schal
+  if(id==='cowboy'){g.sphere(chain(head,T(0,.56,.18)),.045,C('#ffd400'),6,5);}
+  if(id==='waldlaeuferin'){for(let lf=0;lf<7;lf++){const a2=lf/6*Math.PI;g.sphere(chain(head,T(Math.cos(a2)*.19,.42+Math.sin(a2)*.06,.12)),.035,lf%2?C('#7dff3a'):C('#ff8ac2'),6,5);}
+    for(let br=0;br<5;br++)g.sphere(chain(head,T(.22,.2-br*.13,.08)),.055,hair,6,5);} // Blatt-Kranz+Zopf
+  if(id==='piratin'){g.box(chain(head,T(0,.5,.05)),.44,.07,.34,C('#2e180a'));
+    g.cone(chain(head,T(.16,.66,.02),RZ(-.6)),.05,.34,C('#00c8c8'));} // Federhut
+  if(id==='ritter'){g.box(chain(torso,T(0,.05,-.22)),.44,.85,.05,C('#e01e2b'),.8);
+    for(let pl=0;pl<5;pl++)g.box(chain(head,T(0,.58+pl*.02,-.16+pl*.07)),.05,.14,.07,C('#e01e2b'));} // Umhang+Plume
+  if(id==='roboter'){for(const sd of [1,-1]){g.cone(chain(head,T(sd*.24,.42,0),RZ(sd*-.8)),.05,.2,acc);
+    g.sphere(chain(head,T(sd*.32,.5,0)),.04,acc2,6,5);}} // Antennen-Ohren
+  if(id==='magierin'){for(let st4=0;st4<6;st4++)g.sphere(chain(head,T(-.15+st4*.06,.5+st4*.07,.16-st4*.02)),.028,st4%2?C('#ffd400'):acc,6,5);}
+  if(id==='samurai'){g.box(chain(head,T(.08,.56,-.06),RZ(.8)),.04,.24,.03,acc);
+    g.box(chain(head,T(.14,.5,-.06),RZ(1.1)),.035,.2,.03,acc2);} // Topknot-Band
+  if(id==='wikingerin'){for(const sd of [1,-1]){g.cone(chain(head,T(sd*.26,.46,0),RZ(sd*-1.1)),.055,.3,C('#f4efe6'));
+    g.cone(chain(head,T(sd*.38,.56,0),RZ(sd*-.5)),.04,.18,C('#f4efe6'));}} // Horn-Helm
+  if(id==='detektiv'){g.box(chain(head,T(0,.27,.23)),.32,.025,.02,C('#101018'));
+    for(const sd of [1,-1])g.torus(chain(head,T(sd*.085,.27,.24)),.055,.012,C('#101018'));} // Brille
+  if(id==='rennfahrerin'){for(let rs=0;rs<3;rs++)g.box(chain(head,T(-.08+rs*.08,.54,.1)),.05,.06,.24,rs===1?acc2:C('#ffffff'));}
+  if(id==='cyberpunk'){for(let mh=0;mh<6;mh++)animeSpike(chain(head,T(0,.56,-.16+mh*.065),RX(-.3+mh*.1)),.26,mh%2?acc:acc2);}
   if(seated){ // Mori: Stuhl + Schreibtisch/PC als echte 3D-Assets
     const chair=C('#23232b'),chairAcc=C('#ff7a00'),deskC=C('#3a3f47');
     g.box(chain(root,T(0,.92,-.3),RX(-.1)),.62,.95,.13,chair);
@@ -652,22 +719,19 @@ uniform float alpha;uniform vec3 tint;
 // (warme Lichter, kuehle Schatten), matte Mini-Specular, Pixel-Dither.
 float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){vec3 N=normalize(vN);
+// V30 Cel-Shading: 3 harte Lichtbaender statt weicher Realismus-Verlaeufe,
+// klare dunkle Outline an der Silhouette (Fresnel), satte Anime-Farben.
 vec3 L=normalize(vec3(-.55,.85,.6));
-float wrap=max((dot(N,L)+.45)/1.45,0.);float key=pow(wrap,1.35);
-vec3 Lf=normalize(vec3(.75,.15,.45));float fill=max(dot(N,Lf),0.)*.28;
-float hemi=.5+.5*N.y;vec3 amb=mix(vec3(.32,.36,.48),vec3(.62,.66,.72),hemi);
-float rim=pow(1.-abs(N.z),2.2)*max(dot(N,normalize(vec3(.35,.5,-.8)))*.5+.5,0.);
-float ao=clamp(.72+.28*N.y,0.,1.)*clamp(.82+.18*smoothstep(-.2,1.7,vP.y),0.,1.);
-vec3 V=vec3(0.,0.,1.);vec3 Hv=normalize(L+V);
-float spec=pow(max(dot(N,Hv),0.),22.)*.07;
-vec3 q=floor(vP*28.);float dith=(hash(q)-.5)*.022; // V29 feineres Dither
-vec3 light=amb*.55+vec3(1.08,.96,.82)*key*.95+vec3(.65,.78,1.)*fill;
-vec3 col=vC*light*ao+dith;
-col+=rim*mix(vec3(.65,.82,1.),vC*1.7,.5)*.38+spec;
+float ndl=dot(N,L);
+float cel=ndl>.45?1.12:ndl>.05?.88:.62; // Cel-Baender Licht/Mitte/Schatten
+vec3 shadowTint=mix(vC,vec3(.32,.3,.62),.28); // kuehler Anime-Schatten
+vec3 col=mix(shadowTint,vC*1.06,cel>.8?1.:cel>.7?.45:0.)*cel;
+col+=pow(1.-abs(N.z),2.6)*vec3(.55,.75,1.)*.22; // Rim-Licht Cel
 float lum=dot(col,vec3(.299,.587,.114));
-col=mix(vec3(lum),col,1.28);col=(col-.5)*1.1+.5;
-col+=mix(vec3(-.015,.005,.045),vec3(.045,.02,-.02),smoothstep(.25,.85,lum)); // Split-Toning
-col=floor(clamp(col,0.,1.)*31.)/31.; // V29 feinere Farbstufencol=mix(col,tint,.06);
+col=mix(vec3(lum),col,1.45); // satte lebendige Anime-Farben
+col=floor(clamp(col,0.,1.)*7.)/7.; // grobe Pixel-Palette 8 Stufen
+float outline=smoothstep(.28,.12,abs(N.z)); // klare Outline an Kanten
+col=mix(col,vec3(.07,.05,.12),outline*.85);
 gl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
