@@ -1253,7 +1253,7 @@ function v16Portrait(artKey) {
   if (!(ids.includes(artKey) || /^eduard-form[123]$/.test(artKey)) || typeof Image === 'undefined') return null;
   if (!V16_PORTRAITS[artKey]) {
     const img = new Image();
-    img.src = `assets/portraits-v36/${artKey}.png`; // V28 Render der Figur
+    img.src = `assets/portraits-v37/${artKey}.png`; // V28 Render der Figur
     V16_PORTRAITS[artKey] = img;
   }
   const img = V16_PORTRAITS[artKey];
