@@ -4030,7 +4030,12 @@ function drawCombatLimbs(g, charId, pose, phase, size, opts = {}) {
   const k = combatKeyAt(pose, phase);
   const form = opts.form || 0;
   const bulk = st.bulk * (charId === 'eduard' ? 1 + form * 0.10 : 1);
-  const P = (x, y) => [x * size, -y * size];
+  // V16.1: realistische Koerpermasse — Keys (Chibi) auf lange Beine/
+  // hohen Schulterpunkt strecken, schmaler und duenner zeichnen.
+  const real = !!opts.v16;
+  const P = real
+    ? (x, y) => [x * size * 0.82, -(0.16 + y * 0.84) * size]
+    : (x, y) => [x * size, -y * size];
   const lean = k[0], crouch = k[1];
   const hipY = 0.27 - crouch * 0.12, shoY = 0.55 - crouch * 0.18;
   const hipF = P(lean * 0.35 + 0.045, hipY), hipB = P(lean * 0.35 - 0.045, hipY);
@@ -4053,14 +4058,19 @@ function drawCombatLimbs(g, charId, pose, phase, size, opts = {}) {
     if (slump) { fHand = P(k[2] + slump, k[3] - slump * 1.4);
       bHand = P(k[6] + slump, k[7] - slump * 1.4); }
   }
-  const armW = size * 0.082 * bulk, legW = size * 0.096 * bulk;
+  const armW = size * (real ? 0.058 : 0.082) * bulk, legW = size * (real ? 0.068 : 0.096) * bulk;
   const shadeCol = c => shade(c, 0.78);
   // Back limbs first (darker), then front limbs + weapon on top.
-  drawLimb(g, [hipB, bKnee, bFoot], legW, [shadeCol(st.pants), shadeCol(st.pants)], st.ink);
-  drawShoe(g, bFoot, size, shadeCol(st.shoe), st.ink);
+  const seatedSprite = real && st.seated; // Mori Ganzkoerper-Sprite
+  if (!seatedSprite) {
+    drawLimb(g, [hipB, bKnee, bFoot], legW, [shadeCol(st.pants), shadeCol(st.pants)], st.ink);
+    drawShoe(g, bFoot, size, shadeCol(st.shoe), st.ink);
+  }
   drawLimb(g, [shoB, bElb, bHand], armW, [shadeCol(st.sleeve), shadeCol(st.skin)], st.ink);
-  drawLimb(g, [hipF, fKnee, fFoot], legW, [st.pants, st.pants], st.ink);
-  drawShoe(g, fFoot, size, st.shoe, st.ink);
+  if (!seatedSprite) {
+    drawLimb(g, [hipF, fKnee, fFoot], legW, [st.pants, st.pants], st.ink);
+    drawShoe(g, fFoot, size, st.shoe, st.ink);
+  }
   // Striking hand: punch2/special cross with the back hand for
   // weapon heroes, everything else leads with the front hand.
   const cross = pose === 'punch2';
@@ -7000,9 +7010,14 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         sparkle(c,cx+Math.sin(ph*TAU+i)*w*0.52,p.y+p.h-h*(0.35+ph*0.5),3.4,'#ffe98a',alpha*(1-ph));}
       c.globalAlpha=alpha;
     }
+    // V16.1 Kampf-Animationen auch fuer V16-Sprites: Koerper lehnt/
+    // lungt mit der Pose (Antizipation zurueck, Schlag nach vorn).
+    const combat = combatStateFor(poseP, t, poseP.winPose);
+    const combatKey = combat ? combatKeyAt(combat.pose, combat.phase) : null;
     c.save();
-    c.translate(cx + swayX, p.y + p.h + bobY);
-    c.rotate(extraLean);
+    c.translate(cx + swayX + (combatKey ? facing * combatKey[0] * h * 0.16 : 0),
+      p.y + p.h + bobY + (combatKey ? combatKey[1] * h * 0.05 : 0));
+    c.rotate(extraLean + (combatKey ? facing * combatKey[0] * 0.30 : 0));
     if (!(p.flipTimer > 0)) c.rotate(p.lean || 0);
     if (p.anim && p.anim.name === 'idle' && p.grounded) {
       const breathe = 1 + Math.sin(t * 2.6 + p.index * 2) * 0.018;
@@ -7067,9 +7082,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // V15 combat animation: articulated arms/legs + weapon over the
     // baked sprite, driven by real timers (combatStateFor). Local
     // coords: origin at the feet, facing already applied by scale().
-    const combat = combatStateFor(poseP, t, poseP.winPose);
-    if (combat && !img._v16) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
-      { form: eduardFormStage, step: combat.step || 0 });
+    if (combat) drawCombatLimbs(c, base, combat.pose, combat.phase, h,
+      { form: eduardFormStage, step: combat.step || 0, v16: !!img._v16 });
     // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
     // stars, others: fist/weapon swoosh), progress from swingTimer.
     if ((p.swingTimer || 0) > 0) {
