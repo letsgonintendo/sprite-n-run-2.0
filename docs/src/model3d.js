@@ -1,3 +1,5 @@
+// V21: 3D-Pixel-Art-Aequivalent (Voxel/Pixel-Bloecke, chunky Pixel,
+// begrenzte Palette, Nearest-Neighbor-Quantisierung im Shader).
 // V20: Alle 16 im freigegebenen Leon-Verfahren (3D realistic Pixel Art,
 // Rigging/Mesh-Deforming/Shading/Sculpting/Baking/Low-Poly-Cleaning),
 // direkt im Spiel + Foto-Modus. Kein Charakter hat transparente Stellen:
@@ -55,12 +57,18 @@ const clamp3=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
-export const MODEL3D_OPAQUE=true; // V20: keine transparenten Stellen an Charakteren
+export const MODEL3D_OPAQUE=true;
+export const VOXEL_GRID=0.045; // chunky Pixel: Vertices aufs Voxel-Raster
+const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 Stufen) // V21: 3D-Pixel-Art-Aequivalent (Voxel/Pixel-Bloecke, chunky Pixel,
+// begrenzte Palette, Nearest-Neighbor-Quantisierung im Shader).
+// V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
 class Geo {
   constructor(){ this.v=[]; }
-  tri(a,b,c,col){ // Normalen aus Flaeche
+  tri(a,b,c,col){ a=a.map(snap);b=b.map(snap);c=c.map(snap);col=palQ(col);
+    if(a.join()===b.join()||b.join()===c.join()||a.join()===c.join())return; // degenerierte Voxel weg
     const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
     const l=Math.hypot(...n)||1; n=n.map(x=>x/l);
@@ -75,14 +83,14 @@ class Geo {
     this.quad(D,C,G,H,col); this.quad(B,A,E,F,col); this.quad(C,B,F,G,col);
     this.quad(A,D,H,E,col); this.quad(H,G,F,E,col); this.quad(A,B,C,D,col);
   }
-  sphere(m,r,col,seg=9,rings=7){
+  sphere(m,r,col,seg=7,rings=5){
     const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
     for(let i=0;i<rings;i++){const p0=Math.PI*i/rings,p1=Math.PI*(i+1)/rings;
       for(let j=0;j<seg;j++){const t0=2*Math.PI*j/seg,t1=2*Math.PI*(j+1)/seg;
         const q=(p,t)=>P(r*Math.sin(p)*Math.cos(t),r*Math.cos(p),r*Math.sin(p)*Math.sin(t));
         this.quad(q(p0,t0),q(p0,t1),q(p1,t1),q(p1,t0),col);}}
   }
-  cyl(m,r0,r1,h,col,seg=8){ // Achse Y, zentriert
+  cyl(m,r0,r1,h,col,seg=6){ // Achse Y, zentriert
     const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
     for(let j=0;j<seg;j++){const t0=2*Math.PI*j/seg,t1=2*Math.PI*(j+1)/seg;
       const a=P(r0*Math.cos(t0),-h/2,r0*Math.sin(t0)),b=P(r0*Math.cos(t1),-h/2,r0*Math.sin(t1));
@@ -91,7 +99,7 @@ class Geo {
       this.tri(P(0,h/2,0),d,c,col); this.tri(P(0,-h/2,0),b,a,col);}
   }
   cone(m,r,h,col,seg=8){ this.cyl(m,r,0.001,h,col,seg); }
-  torus(m,R,r,col,seg=14,tube=6){
+  torus(m,R,r,col,seg=10,tube=4){
     const P=(px,py,pz)=>[m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11]];
     for(let i=0;i<seg;i++){const a0=2*Math.PI*i/seg,a1=2*Math.PI*(i+1)/seg;
       for(let j=0;j<tube;j++){const b0=2*Math.PI*j/tube,b1=2*Math.PI*(j+1)/tube;
@@ -293,9 +301,9 @@ uniform float alpha;uniform vec3 tint;
 float hash(vec3 q){return fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);}
 void main(){vec3 N=normalize(vN);vec3 L=normalize(vec3(-.45,.8,.65));
 float dif=max(dot(N,L),0.);float rim=pow(1.-abs(N.z),2.2)*.28;
-vec3 q=floor(vP*26.);float dith=(hash(q)-.5)*.09;
+vec3 q=floor(vP*14.);float dith=(hash(q)-.5)*.14; // chunky Pixel-Zellen, Nearest
 vec3 col=vC*(.42+.72*dif+dith)+rim*vec3(.65,.8,1.)*.35;
-col=mix(col,tint,.18);gl_FragColor=vec4(col,alpha);}`;
+col=floor(col*6.)/6.;col=mix(col,tint,.18); // begrenzte Palettegl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
   let gl=null;
