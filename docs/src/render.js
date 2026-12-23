@@ -1620,6 +1620,10 @@ function stripTilePositions(camX, factor, viewW) {
 // nach dem Loopen dasselbe Bild steht - kein Flackern/Springen.
 // Smoothstep-Korrektur verteilt die Differenz ueber die Runde.
 export const BG_LOOP_V40={style:'loop-locked-3d-deco-v40',stripW:STRIP_W,layers:{sky:.06,far:.10,mid:.28,near:.55,kulisse:.5,depth3d:.68,deco:.62,fore:1.22}};
+// V42: Hintergrund ebenfalls 3-dimensional, Layering + Pixel-Art bleiben.
+// Extrusion (Front/Top/Seite) wird in die Parallax-Strips gebacken:
+// null Frame-Kosten, Loop-Lock/Nahtlosigkeit unveraendert.
+export const BG_3D_V42={style:'layered-pixel-3d-background-v42',baked:true,pixelArt:true,layering:true,depth:{far:[16,-11],mid:[24,-16],near:[34,-22],fore:[44,-28]},spacing:{far:384,mid:256,near:192,fore:384},layers:BG_LOOP_V40.layers};
 export function loopCycles(mapW,factor,period=STRIP_W){return Math.max(0,Math.round((mapW||STRIP_W)*factor/period));}
 export function loopOffset(camX,mapW,factor,period=STRIP_W){
   if(!mapW||mapW<=0)return camX*factor;
@@ -2695,6 +2699,19 @@ function paintKulisseHouse(g, x, baseY, w, h, K, seed, layer, pale, theme) {
       g.beginPath(); g.moveTo(x + w * fx, baseY - lift); g.lineTo(x + w * fx - 4, baseY + 4); g.stroke();
     }
   }
+  // V42 3D-Extrusion: Seitenwand + Dach-Tiefe (hinten rechts oben),
+  // Pixel-Speckle auf der Seite, Front bleibt Pixel-Art wie bisher.
+  const dep=BG_3D_V42.depth[['far','mid','near'][layer]||'mid'];
+  const ddx=dep[0], ddy=dep[1], wallTop=top+(K.roof==='cap'?14:0);
+  g.fillStyle=shade(wall,0.58); g.beginPath();
+  g.moveTo(x+w,wallTop); g.lineTo(x+w+ddx,wallTop+ddy);
+  g.lineTo(x+w+ddx,baseY-lift+ddy); g.lineTo(x+w,baseY-lift); g.closePath(); g.fill();
+  g.fillStyle=shade(roofCol,0.62); g.beginPath(); // Dach-Rueckkante/Tiefe
+  g.moveTo(x-9,top+4); g.lineTo(x+w/2,top-h*0.34); g.lineTo(x+w/2+ddx,top-h*0.34+ddy);
+  g.lineTo(x+w+9+ddx,top+4+ddy); g.lineTo(x+w+9,top+4); g.closePath(); g.fill();
+  g.fillStyle=rgba(K.win,0.85); // Seitenfenster in der Tiefe
+  for(let sy=wallTop+26;sy<baseY-lift-30;sy+=46) g.fillRect(x+w+ddx*0.38,sy+ddy*0.38,7,11);
+  pxSpeckle(g,x+w,wallTop+ddy,ddx,h-lift,['rgba(255,255,255,.12)','rgba(0,0,0,.16)'],3900+seed*7,Math.round(ddx*0.7),4);
   // Wall body + side shade + brick/timber micro-texture.
   g.fillStyle = wall;
   g.fillRect(x, top + (K.roof === 'cap' ? 14 : 0), w, h - lift - (K.roof === 'cap' ? 14 : 0));
@@ -3064,6 +3081,88 @@ function paintTownRow(g, theme, deco, layer, baseY, pale) {
     i++;
   }
   g.restore();
+}
+
+// V42: gebackene 3D-Tiefenreihe je Layer (Haeuser/Baeume/Tuerme/
+// Kristalle/Boegen als extrudierte Pixel-Sprites: Front hell, Top
+// hellste Flaeche, Seite dunkel, Pixel-Dither/Speckle). Spacing teilt
+// STRIP_W, Hash modulo => nahtlos + Loop-Lock-kompatibel, kein Flackern.
+function paintDepthLayer3D(g, theme, deco, layer) {
+  const names=['far','mid','near','fore'], name=names[layer]||'mid';
+  const baseY=[656,688,716,VIEW_H+6][layer], pale=[0.42,0.2,0,0][layer];
+  const dep=BG_3D_V42.depth[name], dx=dep[0], dy=dep[1];
+  const spacing=BG_3D_V42.spacing[name], K=kulisseOf(deco);
+  const front=saturate(mix(theme.hill,theme.skyBottom,pale),0.3,0.2);
+  const side=shade(saturate(mix(theme.hillDark,theme.skyBottom,pale),0.28),0.72);
+  const topC=saturate(mix(theme.top||theme.hill,theme.skyBottom,pale*0.6),0.3,0.35);
+  const acc=theme.accent, acc2=accent2Of(theme);
+  const box=(bx,by,w,h,fc,sc,tc)=>{
+    bx=pxSnap(bx);by=pxSnap(by);w=pxSnap(w);h=pxSnap(h);
+    g.fillStyle=sc;g.beginPath();g.moveTo(bx+w,by-h);g.lineTo(bx+w+dx,by-h+dy);
+    g.lineTo(bx+w+dx,by+dy);g.lineTo(bx+w,by);g.closePath();g.fill();
+    g.fillStyle=tc;g.beginPath();g.moveTo(bx,by-h);g.lineTo(bx+dx,by-h+dy);
+    g.lineTo(bx+w+dx,by-h+dy);g.lineTo(bx+w,by-h);g.closePath();g.fill();
+    g.fillStyle=fc;g.fillRect(bx,by-h,w,h);
+    g.fillStyle='rgba(255,255,255,.22)';g.fillRect(bx,by-h,w,4);
+    g.fillStyle='rgba(0,0,0,.18)';g.fillRect(bx+w-5,by-h,5,h);
+  };
+  // Gestufte Boden-Terrassen mit Perspektiv-Linien (Pixel-Baender).
+  for(let band=0;band<3;band++){
+    const yy=baseY+6+band*16;
+    g.fillStyle=rgba(band%2?theme.hillDark:theme.hill,0.20-band*0.04);
+    g.fillRect(0,yy,STRIP_W,7);
+    g.strokeStyle='rgba(255,255,255,.13)';g.lineWidth=2;g.beginPath();
+    for(let x=0;x<=STRIP_W;x+=192){g.moveTo(x+band*26,yy);g.lineTo(x+band*26+dx*1.6,yy+13);}
+    g.stroke();
+  }
+  const n=Math.round(STRIP_W/spacing);
+  for(let i=0;i<n;i++){
+    const hi=mod(i+layer*3,8), x=i*spacing+34+hash01(hi,7201+layer)*56;
+    const kind=mod(hi+deco.length+layer,4), sc=[0.72,0.92,1.12,1.3][layer];
+    g.fillStyle='rgba(8,12,28,.20)';g.beginPath();
+    g.ellipse(x+42*sc,baseY+6,58*sc,8,0,0,TAU);g.fill();
+    if(layer===3){ // Vordergrund: dunkle extrudierte Felsen/Balken
+      box(x,baseY+4,86*sc,44*sc,shade(front,0.5),shade(side,0.55),shade(topC,0.6));
+      box(x+22*sc,baseY-38*sc,40*sc,34*sc,shade(front,0.55),shade(side,0.6),shade(topC,0.65));
+      continue;
+    }
+    if(kind===0){ // Haus mit Dach-Prisma
+      const w=76*sc,h=(96+hash01(hi,7202)*42)*sc;
+      box(x,baseY,w,h,saturate(mix(K.walls[hi%K.walls.length],theme.skyBottom,pale*0.4),0.22,0.25),side,topC);
+      g.fillStyle=shade(K.roofs[hi%K.roofs.length],0.62);g.beginPath();
+      g.moveTo(x-8,baseY-h);g.lineTo(x+w/2,baseY-h-36*sc);g.lineTo(x+w/2+dx,baseY-h-36*sc+dy);
+      g.lineTo(x+w+8+dx,baseY-h+dy);g.lineTo(x+w+8,baseY-h);g.closePath();g.fill();
+      g.fillStyle=saturate(K.roofs[hi%K.roofs.length],0.3,0.15);g.beginPath();
+      g.moveTo(x-8,baseY-h);g.lineTo(x+w/2,baseY-h-36*sc);g.lineTo(x+w+8,baseY-h);g.closePath();g.fill();
+      g.fillStyle=rgba(K.win,0.95);
+      g.fillRect(x+13*sc,baseY-h+24*sc,15*sc,19*sc);g.fillRect(x+44*sc,baseY-h+24*sc,15*sc,19*sc);
+      g.fillStyle=rgba(K.win,0.7);g.fillRect(x+w+dx*0.4,baseY-h+24*sc+dy*0.4,7,12);
+    }else if(kind===1){ // Baum: Stamm + gestufte Voxel-Krone
+      box(x+30*sc,baseY,17*sc,56*sc,'#7a4a2e','#54301a','#96603a');
+      for(let k=0;k<3;k++){const w=(98-k*22)*sc;
+        box(x+38*sc-w/2,baseY-(50+k*33)*sc,w,29*sc,shade(topC,0.94-k*0.06),shade(side,0.9),saturate(topC,0.2,0.35));}
+      g.fillStyle=acc;for(let k=0;k<5;k++)
+        g.fillRect(pxSnap(x+8*sc+hash01(hi*9+k,7203)*64*sc),pxSnap(baseY-(132-hash01(hi*9+k,7204)*66)*sc),6,6);
+    }else if(kind===2){ // Turm/Saeule mit Zinnen-Tiefe
+      const w=52*sc,h=(138+hash01(hi,7205)*52)*sc;
+      box(x+12*sc,baseY,w,h,front,side,topC);
+      for(let bx=0;bx<3;bx++)box(x+(8+bx*20)*sc,baseY-h,15*sc,17*sc,front,side,topC);
+      g.fillStyle=rgba(acc2,0.9);g.fillRect(x+32*sc,baseY-h+30*sc,12*sc,17*sc);
+      g.fillStyle=rgba(K.win,0.85);g.fillRect(x+32*sc,baseY-h+66*sc,12*sc,17*sc);
+    }else{ // Kristall-/Tor-Prisma
+      const h=(112+hash01(hi,7206)*38)*sc;
+      g.fillStyle=shade(acc2,0.52);g.beginPath();
+      g.moveTo(x+38*sc,baseY-h);g.lineTo(x+38*sc+dx,baseY-h+dy);
+      g.lineTo(x+64*sc+dx,baseY+dy);g.lineTo(x+64*sc,baseY);g.closePath();g.fill();
+      g.fillStyle=rgba(acc2,0.88);g.beginPath();
+      g.moveTo(x+38*sc,baseY-h);g.lineTo(x+64*sc,baseY);g.lineTo(x+12*sc,baseY);g.closePath();g.fill();
+      g.fillStyle='rgba(255,255,255,.55)';g.beginPath();
+      g.moveTo(x+38*sc,baseY-h);g.lineTo(x+44*sc,baseY);g.lineTo(x+31*sc,baseY);g.closePath();g.fill();
+      box(x+2*sc,baseY,74*sc,14*sc,side,shade(side,0.7),topC);
+    }
+    pxSpeckle(g,x,baseY-150*sc,96*sc,140*sc,
+      ['rgba(255,255,255,.14)','rgba(0,0,0,.13)',rgba(acc2,0.10)],7300+hi*13+layer*101,26,5);
+  }
 }
 
 function paintLayer(g, theme, deco, layer) {
@@ -3582,7 +3681,7 @@ function paintForeground(g, theme, deco, col) {
 }
 
 function stripsFor(theme, deco, mood) {
-  const key = [deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
+  const key = ['v42-3d-bg', deco, theme.skyTop, theme.skyBottom, theme.hill, theme.hillDark, theme.accent, theme.accent2, theme.dark, theme.weather, theme.mood].join('|');
   let strips = _stripCache.get(key);
   if (strips) return strips;
   const make = painter => {
@@ -3615,10 +3714,10 @@ function stripsFor(theme, deco, mood) {
   };
   strips = {
     sky: make(g => paintSky(g, theme, deco, mood)),
-    far: make(g => paintLayer(g, theme, deco, 0)),
-    mid: make(g => paintLayer(g, theme, deco, 1)),
-    near: make(g => paintLayer(g, theme, deco, 2)),
-    fore: make(g => paintLayer(g, theme, deco, 3))
+    far: make(g => { paintLayer(g, theme, deco, 0); paintDepthLayer3D(g, theme, deco, 0); }),
+    mid: make(g => { paintLayer(g, theme, deco, 1); paintDepthLayer3D(g, theme, deco, 1); }),
+    near: make(g => { paintLayer(g, theme, deco, 2); paintDepthLayer3D(g, theme, deco, 2); }),
+    fore: make(g => { paintLayer(g, theme, deco, 3); paintDepthLayer3D(g, theme, deco, 3); })
   };
   if (_stripCache.size > 6) _stripCache.clear();
   _stripCache.set(key, strips);
@@ -4316,7 +4415,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, paintDepthLayer3D, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
