@@ -1,3 +1,11 @@
+// V29: Kleinere Bloecke (Einheit 0,04 -> 0,028, Halbblock 0,014),
+// mehr Realismus, Detailgrad gehalten + gesteigert: feinere Rundungen
+// (5-stufige Kugeln, feinere Kegel/Ringe), Mikro-Details (Iris-Speichen,
+// Lidlinie, Lippenlinie, Haar-Mikrostraehnen, Stoffwebung/Naehte,
+// Guertelloecher, Stiefelprofil, Daumen/Fingernaegel), feinere Palette
+// (32 Stufen) + feineres Dither, ordentliche Schattierung bleibt.
+// Performance: koplanare Blockreihen gleicher Breite/Tiefe werden zu
+// einer Flaeche verschmolzen (Silhouette/Farbe identisch).
 // V28: Ordentliche Schattierung Gesicht/Koerper (Key/Fill/Rim/Hemisphaere,
 // weicher Terminator, AO, warme Lichter/kuehle Schatten, Tiefe).
 // V27: Gesichter mit Charakter je Archetyp (boese/heldenhaft/unscheinbar/
@@ -96,17 +104,17 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='schattierung-v28';
-export const MODEL3D_RENDER_DIR='assets/portraits-v28';
-export const VOXEL_GRID=0.04; // chunky Pixel: Vertices aufs Voxel-Raster
+export const MODEL3D_STYLE='realismus-v29';
+export const MODEL3D_RENDER_DIR='assets/portraits-v29';
+export const VOXEL_GRID=0.028; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
-const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*15)/15); // V25 satte Palette, kaum Abstufungsverlust // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
+const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*31)/31); // V29 feinere Palette (32 Stufen) = realistischere Farbverlaeufe // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
 // grosse Schuhe, gestufte Haare). Ohne Hintergrund, ohne Plattform,
 // ohne Schatten. Keine Transparenz an den Charakteren.
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
-export const BLOCK_UNIT=0.04; // V25 feinere Bloecke = viel mehr Detail // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_UNIT=0.028; // V29 kleinere Bloecke = mehr Realismus/Detail // ein Block; Halbblock = BLOCK_UNIT/2
 export const BLOCK_HALF=BLOCK_UNIT/2;
 let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
 export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
@@ -170,10 +178,23 @@ class Geo {
           if(Math.abs(s2-BLOCK_UNIT)<1e-6)this.unit++;else if(Math.abs(s2-BLOCK_HALF)<1e-6)this.half++;}
       }));
       const x=rowW/2,z=rowD/2,y0=cy,y1=cy+sy;
-      this.face(m,[[-x,y0,z],[x,y0,z],[x,y1,z],[-x,y1,z]],[0,0,1],col);
-      this.face(m,[[x,y0,-z],[-x,y0,-z],[-x,y1,-z],[x,y1,-z]],[0,0,-1],col);
-      this.face(m,[[x,y0,z],[x,y0,-z],[x,y1,-z],[x,y1,z]],[1,0,0],col);
-      this.face(m,[[-x,y0,-z],[-x,y0,z],[-x,y1,z],[-x,y1,-z]],[-1,0,0],col);
+      // V29 Merge: Seitenflaechen nur am Anfang einer Reihe gleicher
+      // Breite/Tiefe emittieren, Hoehe bis zum Reihenwechsel (exakt gleiche
+      // Silhouette/Farbe, deutlich weniger Dreiecke trotz kleinerer Bloecke)
+      const prevW=yi>0?segments(w*rowScale[yi-1]).reduce((a,b)=>a+b,0):-1;
+      const prevD=yi>0?segments(d*rowScale[yi-1]).reduce((a,b)=>a+b,0):-1;
+      if(yi===0||Math.abs(prevW-rowW)>1e-9||Math.abs(prevD-rowD)>1e-9){
+        let yEnd=y1;
+        for(let yj=yi+1;yj<ys.length;yj++){
+          const wj=segments(w*rowScale[yj]).reduce((a,b)=>a+b,0),dj=segments(d*rowScale[yj]).reduce((a,b)=>a+b,0);
+          if(Math.abs(wj-rowW)>1e-9||Math.abs(dj-rowD)>1e-9)break;
+          yEnd+=ys[yj];
+        }
+        this.face(m,[[-x,y0,z],[x,y0,z],[x,yEnd,z],[-x,yEnd,z]],[0,0,1],col);
+        this.face(m,[[x,y0,-z],[-x,y0,-z],[-x,yEnd,-z],[x,yEnd,-z]],[0,0,-1],col);
+        this.face(m,[[x,y0,z],[x,y0,-z],[x,yEnd,-z],[x,yEnd,z]],[1,0,0],col);
+        this.face(m,[[-x,y0,-z],[-x,y0,z],[-x,yEnd,z],[-x,yEnd,-z]],[-1,0,0],col);
+      }
       if(yi===ys.length-1||rowScale[yi+1]<sc-1e-9)
         this.face(m,[[-x,y1,z],[x,y1,z],[x,y1,-z],[-x,y1,-z]],[0,1,0],col);
       if(yi===0||rowScale[yi-1]<sc-1e-9)
@@ -181,10 +202,12 @@ class Geo {
       cy+=sy;
     });
   }
-  sphere(m,r,col){ // Rundung nur durch Block-Stufung (3 Schichten)
-    this.box(m,r*1.7,BLOCK_UNIT,r*1.7,col);
-    this.box(chain(m,T(0,BLOCK_UNIT,0)),r*1.3,BLOCK_HALF,r*1.3,col);
-    this.box(chain(m,T(0,-BLOCK_UNIT,0)),r*1.3,BLOCK_HALF,r*1.3,col);
+  sphere(m,r,col){ // V29 Rundung durch feinere Block-Stufung (5 Schichten)
+    this.box(m,r*1.86,BLOCK_HALF,r*1.86,col);
+    this.box(chain(m,T(0,BLOCK_HALF*1.5,0)),r*1.66,BLOCK_HALF,r*1.66,col);
+    this.box(chain(m,T(0,-BLOCK_HALF*1.5,0)),r*1.66,BLOCK_HALF,r*1.66,col);
+    this.box(chain(m,T(0,BLOCK_HALF*2.5,0)),r*1.28,BLOCK_HALF,r*1.28,col);
+    this.box(chain(m,T(0,-BLOCK_HALF*2.5,0)),r*1.28,BLOCK_HALF,r*1.28,col);
   }
   cyl(m,r0,r1,h,col){ this.box(m,r0*1.8,h,r0*1.8,col,r0?r1/r0:1); }
   cone(m,r,h,col){ const n=Math.max(2,Math.round(h/BLOCK_UNIT));
@@ -265,6 +288,8 @@ export function buildCharacter(id, state={}, t=0){
     g.box(chain(kneeM,T(0,-.4,.27)),.17,.12,.07,acc2); // Zehenkappe
     for(let l=0;l<3;l++)g.box(chain(kneeM,T(0,-.34-l*.045,.2+l*.035)),.11,.018,.03,C('#ffffff')); // Schnuersenkel
     g.box(chain(kneeM,T(0,-.5,.1)),.19,.03,.38,acc); // Sohlenstreifen
+    for(let tr=0;tr<4;tr++)g.box(chain(kneeM,T(0,-.515,-.04+tr*.09)),.16,.012,.04,shade(shoe,.55)); // V29 Stiefelprofil
+    g.box(chain(kneeM,T(side*.055*bulkF,-.2,.09*bulkF)),.02,.34,.02,shade(bot,.68)); // V29 Schienbein-Schatten
   }
   if(d.skirt)g.cyl(chain(hips,T(0,-.08,0)),.34,.2,.34,top,10);
   if(d.robe)g.cyl(chain(hips,T(0,-.3,0)),.36,.22,.62,top,10);
@@ -566,6 +591,29 @@ export function buildCharacter(id, state={}, t=0){
   if(id==='rennfahrerin'){g.box(chain(torso,T(0,.3,.17*bulkF)),.4,.12,.02,acc2);} // Rennstreifen
   if(id==='cyberpunk'){g.box(chain(head,T(0,.3,.21)),.32,.07,.03,acc);g.box(chain(torso,T(-.14,.3,.17*bulkF)),.05,.4,.02,acc);g.box(chain(torso,T(.14,.3,.17*bulkF)),.05,.4,.02,acc2);} // Neon-Visier+Leitungen
   if(id==='astronaut'){g.box(chain(torso,T(-.14,.42,.17)),.1,.12,.03,C('#e01e2b'));g.box(chain(torso,T(.14,.42,.17)),.1,.12,.03,acc);} // Patches
+  // V29 Mikro-Detail (kleinere Bloecke): Realismus steigern, Charakter bleibt
+  // Gesicht: Iris-Speichen, Lidlinie, Lippenlinie, Nasenfluegel-Schatten
+  for(const sd of [1,-1]){
+    for(let sp2=0;sp2<4;sp2++){const a2=sp2*Math.PI/2+.4;
+      g.box(chain(head,T(sd*.078+Math.cos(a2)*.013,.262+Math.sin(a2)*.016,.218)),.006,.01,.005,shade(iris,.45));}
+    g.box(chain(head,T(sd*.078,.3-lidDrop,.212)),.072,.007,.008,skinDD); // Lidlinie fein
+    g.box(chain(head,T(sd*.042*fd.nose,.158,.212)),.012,.02,.01,skinDD); // Nasenfluegel-Schatten
+    g.box(chain(head,T(sd*.185,.27,.045)),.018,.05,.02,skinDD); // Ohrmuschel-Rand
+  }
+  g.box(chain(head,T(0,mouthY+.002,.202)),.062,.006,.008,shade(lip,.62)); // Lippenlinie matt
+  g.box(chain(head,T(0,.032,.19)),.07,.012,.012,skinD); // Kinn-Schattenlinie
+  // Haar-Mikrostraehnen (nicht bei Helm/Maske/Hut)
+  if(!['helmet','helmet2','helm','antenna','mask','hat','wizard','cap'].includes(hs))
+    for(let ms=0;ms<12;ms++)g.box(chain(head,T(-.17+ms*.031,.5-((ms*7)%3)*.018,-.04+((ms*5)%3)*.05)),.014,.09,.2,ms%2?shade(hair,1.3):shade(hair,.62));
+  // Stoffwebung + Naehte Torso (feine Linien, matte Schattierung)
+  for(let wv=0;wv<6;wv++)g.face(torso,[[-.19*bw+wv*.076*bw,.08,.163*bulkF],[-.182*bw+wv*.076*bw,.08,.163*bulkF],[-.182*bw+wv*.076*bw,.5,.163*bulkF],[-.19*bw+wv*.076*bw,.5,.163*bulkF]],[0,0,1],shade(top,wv%2?.8:1.08));
+  for(let wh=0;wh<5;wh++)g.face(torso,[[-.2*bw,.12+wh*.09,.164*bulkF],[.2*bw,.12+wh*.09,.164*bulkF],[.2*bw,.128+wh*.09,.164*bulkF],[-.2*bw,.128+wh*.09,.164*bulkF]],[0,0,1],shade(top,wh%2?.84:1.05));
+  for(let bh=0;bh<5;bh++)g.box(chain(torso,T(-.16*bw+bh*.08*bw,.02,.168*bulkF)),.014,.014,.01,C('#2e1a08')); // Guertelloecher
+  g.box(chain(torso,T(0,.56,.12*bulkF)),.16,.02,.03,skinD); // Hals-/Schluesselbein-Schatten
+  // Daumen + Fingernaegel
+  for(const sd of [1,-1]){const hm=sd>0?hands.L:hands.R;
+    g.cyl(chain(hm,T(sd*.07,-.05,.03),RZ(sd*.7)),.015,.012,.08,skin,5);
+    for(let fn=0;fn<3;fn++)g.box(chain(hm,T((fn-1)*.04,-.13,.035)),.02,.025,.008,C('#e8c8b8'));}
   if(seated){ // Mori: Stuhl + Schreibtisch/PC als echte 3D-Assets
     const chair=C('#23232b'),chairAcc=C('#ff7a00'),deskC=C('#3a3f47');
     g.box(chain(root,T(0,.92,-.3),RX(-.1)),.62,.95,.13,chair);
@@ -598,7 +646,7 @@ uniform mat4 mvp;uniform mat4 model;varying vec3 vN;varying vec3 vC;varying vec3
 void main(){vN=mat3(model)*n;vC=c;vP=p;gl_Position=mvp*vec4(p,1.);}`;
 const FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec3 vP;
 uniform float alpha;uniform vec3 tint;
-// V28 ordentliche Schattierung: warmes Key-Licht oben links, kuehles Fill
+// V29 kleinere Bloecke + feinere Stufen, V28 ordentliche Schattierung: warmes Key-Licht oben links, kuehles Fill
 // rechts, Rim-Licht hinten, Hemisphaeren-Ambient, weicher Terminator
 // (Wrapped Diffuse), AO (unten/Abwaertsflaechen dunkler), Split-Toning
 // (warme Lichter, kuehle Schatten), matte Mini-Specular, Pixel-Dither.
@@ -612,14 +660,14 @@ float rim=pow(1.-abs(N.z),2.2)*max(dot(N,normalize(vec3(.35,.5,-.8)))*.5+.5,0.);
 float ao=clamp(.72+.28*N.y,0.,1.)*clamp(.82+.18*smoothstep(-.2,1.7,vP.y),0.,1.);
 vec3 V=vec3(0.,0.,1.);vec3 Hv=normalize(L+V);
 float spec=pow(max(dot(N,Hv),0.),22.)*.07;
-vec3 q=floor(vP*18.);float dith=(hash(q)-.5)*.035;
+vec3 q=floor(vP*28.);float dith=(hash(q)-.5)*.022; // V29 feineres Dither
 vec3 light=amb*.55+vec3(1.08,.96,.82)*key*.95+vec3(.65,.78,1.)*fill;
 vec3 col=vC*light*ao+dith;
 col+=rim*mix(vec3(.65,.82,1.),vC*1.7,.5)*.38+spec;
 float lum=dot(col,vec3(.299,.587,.114));
 col=mix(vec3(lum),col,1.28);col=(col-.5)*1.1+.5;
 col+=mix(vec3(-.015,.005,.045),vec3(.045,.02,-.02),smoothstep(.25,.85,lum)); // Split-Toning
-col=floor(clamp(col,0.,1.)*23.)/23.;col=mix(col,tint,.06);
+col=floor(clamp(col,0.,1.)*31.)/31.; // V29 feinere Farbstufencol=mix(col,tint,.06);
 gl_FragColor=vec4(col,alpha);}`;
 
 export function createModel3DRenderer(canvas){
