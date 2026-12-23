@@ -1,4 +1,4 @@
-// V35: Leon ehrlich neu als echtes detailliertes 3D-Modell nach Sheet:
+// V36: Leon ehrlich neu als echtes detailliertes 3D-Modell nach Sheet:
 // langer weisser Mantel mit spitzen Schwaenzen/Oranger Unterseite, Fluegel-
 // Schulterstuecke, schwarzes Circuit-Shirt, lila Diagonal+Taillen-Schaerpe,
 // dunkle Slim-Hose, Chunky Sneakers, Lockenmaehne/Bart, Halo-Scheibe, Visier.
@@ -171,12 +171,12 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
 const shade=(c,f)=>c.map(x=>clamp3(x*f,0,1));
 export const MODEL3D_OPAQUE=true;
-export const MODEL3D_STYLE='leon-sheet-modell-v35';
+export const MODEL3D_STYLE='leon-blender-v36';
 export const LEON_REFERENCE_ANATOMY={headHeights:8,legScale:1.06,armScale:1.09,waist:.3,slim:true,longLegs:true,longArms:true,ownDesign:true};
 export const JUMPFORCE_ANATOMY={headHeights:7.5,legShare:.5,armTo:'mid-thigh',shoulder:.52,waist:.33,hip:.36,smoothSurfaces:true,pixelArt:false,pbrShading:true,subtleAura:true};
 export const HUMAN_ANATOMY={headHeights:7,legShare:.48,armTo:'mid-thigh',shoulder:.46,waist:.34,hip:.36,roundForms:true,pixelCells:false}; // V33 menschliche Proportionen, ohne Pixel Art
 export const SLIM_ANATOMY=HUMAN_ANATOMY;
-export const MODEL3D_RENDER_DIR='assets/portraits-v35';
+export const MODEL3D_RENDER_DIR='assets/portraits-v36';
 export const VOXEL_GRID=0.028; // chunky Pixel: Vertices aufs Voxel-Raster
 const snap=v=>Math.round(v/VOXEL_GRID)*VOXEL_GRID;
 const palQ=c=>c.map(x=>clamp3(x,0,1)); // V33 keine Pixel-Palette/Quantisierung, glatte Farben // V22: Voxel-Stil wie Leons Referenz (blockige Voxel-Figur, weiche Farben,
@@ -359,7 +359,7 @@ export function buildCharacter(id, state={}, t=0){
     const kneeM=chain(hipM,T(0,-.48*legS,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
     g.cyl(chain(kneeM,T(0,-.22*legS,0)),.055*bulkF,.082*bulkF,.44*legS,d.bare?skin:bot); // V32 Wade oben, Knoechel schmal
-    g.cyl(chain(kneeM,T(0,-.33*legS,0)),.07*bulkF,.082*bulkF,.2,id==='leon'?bot:C('#4a3220')); // V35 Leon Hose statt Stiefel
+    g.cyl(chain(kneeM,T(0,-.33*legS,0)),.07*bulkF,.082*bulkF,.2,id==='leon'?bot:C('#4a3220')); // V36 Leon Hose statt Stiefel
     if(id!=='leon')g.box(chain(kneeM,T(0,-.21*legS,.02)),.17,.06,.19,C('#6b4a2c')); // Stulpe
     g.box(chain(kneeM,T(0,-.46*legS,.07)),.13,.11,.29,shoe);g.box(chain(kneeM,T(0,-.525*legS,.08)),.14,.045,.32,C('#f4efe6')); // V32 Fuss menschlich lang
     g.box(chain(kneeM,T(0,-.02,.1*bulkF)),.1,.09,.03,acc); // Kniepolster
@@ -436,7 +436,7 @@ export function buildCharacter(id, state={}, t=0){
     g.cyl(chain(shM,T(0,-.19*armS,0)),.066*bulkF,.086*bulkF,.38*armS,d.bare?skin:top); // V32 Oberarm Muskel oben
     const elM=chain(shM,T(0,-.38*armS,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
-    g.cyl(chain(elM,T(0,-.18*armS,0)),.05*bulkF,.068*bulkF,.36*armS,id==='leon'?top:skin); // V35 Leon Mantelaermel bis Mitte Oberschenkel
+    g.cyl(chain(elM,T(0,-.18*armS,0)),.05*bulkF,.068*bulkF,.36*armS,id==='leon'?top:skin); // V36 Leon Mantelaermel bis Mitte Oberschenkel
     g.cyl(chain(elM,T(0,-.05,0)),.1*bulkF,.095*bulkF,.09,id==='leon'?C('#c9972f'):acc); // Manschette
     g.box(chain(elM,T(0,-.2*armS,.075*bulkF)),.1,.22*armS,.025,id==='leon'?acc2:acc2); // Unterarm-Streifen
     const hand=chain(elM,T(0,-.38*armS,0)); hands[side>0?'L':'R']=hand;
@@ -613,7 +613,7 @@ export function buildCharacter(id, state={}, t=0){
     // V31 lange fliessende Haarstraehnen Ruecken (Referenz), gestuft
     for(let lh=0;lh<5;lh++)g.box(chain(head,T(-.14+lh*.07,-.22-Math.abs(lh-2)*.05,-.2)),.055,.78-Math.abs(lh-2)*.1,.06,lh%2?shade(hair,1.18):shade(hair,.8));
   }
-  if(hs==='curly'){ // V35 Lockenmaehne wie Sheet: viele einzelne Locken, Gold-Nuancen, Seiten+Ruecken bis Kinn/Schultern
+  if(hs==='curly'){ // V36 Lockenmaehne wie Sheet: viele einzelne Locken, Gold-Nuancen, Seiten+Ruecken bis Kinn/Schultern
     const curl=(x,y,z,r,k)=>g.sphere(chain(head,T(x,y,z)),r,[hair,shade(hair,1.22),shade(hair,.72),C('#f7d774')][((k%4)+4)%4]);
     curl(0,.46,-.05,.2,1);curl(0,.4,.08,.17,0);
     for(let ring=0;ring<3;ring++)for(let i=0;i<14;i++){const a=i/14*Math.PI*2+ring*.35;
@@ -648,7 +648,7 @@ export function buildCharacter(id, state={}, t=0){
   const handR=chain(hands.R,RX(P.weaponPitch)), handL=hands.L;
   const steel=C('#cfd8e3'),wood=C('#7a4f2c'),gold=C('#ffd83d');
   switch(d.prop){
-    case 'halo': break; // V35 Halo-Scheibe unten
+    case 'halo': break; // V36 Halo-Scheibe unten
     case 'dumbbell': {const m=chain(handR,T(0,-.04,.16),RZ(1.05));g.cyl(m,.035,.035,.62,steel,7);
       for(const s of [1,-1]){g.cyl(chain(m,T(0,s*.28,0)),.14,.14,.09,C('#33333d'),9);g.cyl(chain(m,T(0,s*.2,0)),.11,.11,.07,gold,9);} break;}
     case 'shuriken': for(let i=0;i<4;i++)g.cone(chain(handR,RZ(i*Math.PI/2),T(0,.14,0)),.055,.2,steel,4); break;
@@ -673,7 +673,7 @@ export function buildCharacter(id, state={}, t=0){
       for(let i=0;i<5;i++)g.cone(chain(head,T(-.14+i*.07,.68,-.02),RZ((i-2)*.22)),.06,.3+form*.07,hairC,6);}
   }
   // V25 Accessoires je Figur (satt, detailreich)
-  if(id==='leon'){ // V35 Sheet-Modell: Mantel, Fluegel-Schultern, Shirt, Schaerpe, Halo-Scheibe, Visier
+  if(id==='leon'){ // V36 Sheet-Modell: Mantel, Fluegel-Schultern, Shirt, Schaerpe, Halo-Scheibe, Visier
     const goldM=C('#c9972f'),white=top,whiteD=shade(top,.82),orange=C('#ff7a00'),black=C('#101722'),purple=acc,purpleD=shade(acc,.68);
     // Halo-Scheibe: Goldrand + Cyan-Ringe + helle Scheibe (echte flache Geometrie)
     const haloM=chain(head,T(0,.74,-.02),RX(Math.PI/2.15));
