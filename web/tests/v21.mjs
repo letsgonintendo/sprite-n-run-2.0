@@ -4,7 +4,7 @@ let n=0;const ok=(c,m)=>{if(!c){console.error('FAIL',m);process.exit(1);}n++;};
 const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const src=readFileSync(new URL('../src/model3d.js',import.meta.url),'utf8');
-ok(index.includes('V23.1')&&sw.includes('sprite-n-run-v23-1'),'V21+Cache');
+ok(index.includes('V23.2')&&sw.includes('sprite-n-run-v23-2'),'V21+Cache');
 ok(m3.VOXEL_GRID>0&&src.includes('palQ')&&src.includes('floor(vP*18'),'Voxel+Palette+Nearest');
 ok(m3.MODEL3D_DEFS.eduard.hair==='#c23b22','Eduard rote Haare');
 for(const id of m3.MODEL3D_IDS)for(const anim of ['idle','run','quick','heavyUp','shield','win']){

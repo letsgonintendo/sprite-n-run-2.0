@@ -93,7 +93,7 @@ for (const [name, needle] of [
 ]) check(`render: ${name}`, render.includes(needle));
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-check('version 17', index.includes('V23.1'));
+check('version 17', index.includes('V23.2'));
 
 console.log(`\nV12.5: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

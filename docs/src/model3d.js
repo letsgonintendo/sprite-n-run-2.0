@@ -68,7 +68,7 @@ const palQ=c=>c.map(x=>Math.round(clamp3(x,0,1)*5)/5); // begrenzte Palette (6 S
 // V20: keine transparenten Stellen an Charakteren
 
 // --- Geometrie-Builder: echte 3D-Volumen, Vertex-Farben ---
-export const BLOCK_UNIT=0.07; // feine Voxel wie Referenz // ein Block; Halbblock = BLOCK_UNIT/2
+export const BLOCK_UNIT=0.06; // feine Voxel wie Referenz // ein Block; Halbblock = BLOCK_UNIT/2
 export const BLOCK_HALF=BLOCK_UNIT/2;
 let lastBlockStats={blocks:0,sizes:new Set(),unit:0,half:0};
 export function blockStats(){return {blocks:lastBlockStats.blocks,unitBlocks:lastBlockStats.unit,halfBlocks:lastBlockStats.half,sizes:[...lastBlockStats.sizes].sort((a,b)=>a-b),unit:BLOCK_UNIT,half:BLOCK_HALF};}
@@ -241,7 +241,7 @@ export function buildCharacter(id, state={}, t=0){
   // Kopf
   const head=chain(torso,T(0,.62,0),RX(P.headPitch),RY(P.headYaw));
   g.cyl(chain(head,T(0,.02,0)),.075,.085,.14,skin);
-  g.box(chain(head,T(0,.24,0)),.4,.46,.38,skin,.94); // Voxel-Kopf
+  g.box(chain(head,T(0,.22,0)),.34,.4,.33,skin,.94); // feiner Voxel-Kopf, weniger Chibi
   g.sphere(chain(head,T(-.2,.24,0)),.045,skin,7,5);g.sphere(chain(head,T(.2,.24,0)),.045,skin,7,5); // Ohren
   g.box(chain(head,T(-.075,.315,.2)),.07,.018,.015,shade(hair,.75));g.box(chain(head,T(.075,.315,.2)),.07,.018,.015,shade(hair,.75)); // Brauen
   g.box(chain(head,T(0,.115,.205)),.07,.016,.015,shade(skin,.62)); // Mund
