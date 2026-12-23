@@ -411,8 +411,8 @@ check('Hauptmenue erreichbar', screenName() === 'main');
 byId.versusLocal.click();
 check('Modus-Screen (Versus Lokal)', screenName() === 'mode');
 byId.flowCpu.click();
-check('Map-Screen mit 17 Karten', screenName() === 'map' &&
-  byId.mapGrid.children.length === 17);
+check('Map-Screen mit 18 Karten (17+Zufall)', screenName() === 'map' &&
+  byId.mapGrid.children.length === 18);
 byId.mapGrid.children[1].click();
 check('Charakter-Screen mit 13 Karten', screenName() === 'character' &&
   byId.charCards.children.length === 16);

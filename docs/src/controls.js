@@ -61,6 +61,7 @@
 // Switch A (1) / B (0), Xbox A (0) / B (1), PS Kreuz (0) / Kreis (1).
 // A saved untouched Teil-E default (jump on A/1, combo 2+1+5) migrates
 // to the corrected B-jump preset on load; customised maps stay exact.
+import { currentPlatform } from './platform.js';
 import { blankInput } from './game.js';
 
 // V13.2 Kern-Buttons (menschliche Haende): Sprung, Sprint/Item,
@@ -3819,8 +3820,7 @@ export async function toggleFullscreen(el) {
     if (!request) {
       return {
         ok: false,
-        message: 'Echtes Vollbild geht in Safari auf dem iPhone leider nicht. ' +
-          'Tipp: Teilen → „Zum Home-Bildschirm“ – dann startet Sprite n Run wie eine App ohne Browserleisten.'
+        message: currentPlatform().fullscreenFailHint
       };
     }
     await request.call(el);
@@ -3828,7 +3828,7 @@ export async function toggleFullscreen(el) {
   } catch {
     return {
       ok: false,
-      message: 'Vollbild wurde vom Browser blockiert. Tipp: „Zum Home-Bildschirm hinzufügen“ für den App-Modus ohne Leisten.'
+      message: currentPlatform().fullscreenFailHint
     };
   }
 }
@@ -3838,9 +3838,7 @@ export async function lockLandscape() {
   if (!orientation || typeof orientation.lock !== 'function') {
     return {
       ok: false,
-      message: 'Bildschirm drehen kann Safari auf dem iPhone nicht per Knopfdruck – ' +
-        'drehe das Handy einfach quer, das Spiel passt sich sofort an. ' +
-        'Im Home-Bildschirm-Modus startet es direkt im Querformat.'
+      message: currentPlatform().rotateFailHint
     };
   }
   try {
@@ -3850,7 +3848,7 @@ export async function lockLandscape() {
   } catch {
     return {
       ok: false,
-      message: 'Drehen geht nur im Vollbild. Erst Vollbild einschalten, dann drehen – oder Handy einfach quer halten.'
+      message: currentPlatform().rotateFailHint
     };
   }
 }

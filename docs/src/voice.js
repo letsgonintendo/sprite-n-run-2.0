@@ -67,6 +67,20 @@ export const VOICE_IOS_HINT =
   'kann iOS das Mikrofon unterbrechen. Wohin der Ton ausgegeben wird ' +
   '(Lautsprecher oder Hörer), entscheidet iOS selbst.';
 
+// V14: plattformgerechte Hinweise (Desktop/Android/iOS).
+export const VOICE_PLATFORM_HINTS = {
+  ios: VOICE_IOS_HINT,
+  android: 'Hinweis für Android: Mikrofon-Namen erscheinen nach der Erlaubnis, ' +
+    'die Geräteliste zeigt eingebaute Mikrofone und Headsets, Wechsel geht ' +
+    'live. Erlaubnis verweigert? Chrome-Menü > Website-Einstellungen > ' +
+    'Mikrofon erlauben, dann hier erneut antippen.',
+  desktop: 'Hinweis für Desktop: Alle Mikrofone/Headsets erscheinen in der ' +
+    'Liste, Wechsel geht live. Erlaubnis verweigert? Schloss-Symbol in der ' +
+    'Adressleiste > Mikrofon erlauben, dann hier erneut antippen.'
+};
+export const voiceHintForPlatform = kind =>
+  VOICE_PLATFORM_HINTS[kind] || VOICE_PLATFORM_HINTS.desktop;
+
 export const VOICE_STORAGE_KEY = 'sprite-n-run-voice';
 // Pegel (0..1, normalisiert) ab dem "spricht gerade" gilt.
 export const VOICE_SPEAKING_THRESHOLD = 0.1;
@@ -101,7 +115,10 @@ function snrVoiceClampVolume(v) {
 function snrVoiceErrorText(err) {
   const name = snrVoiceIsObject(err) && typeof err.name === 'string' ? err.name : '';
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-    return 'Mikrofon abgelehnt. iPhone: Einstellungen > Safari > Mikrofon erlauben, oder Website-Einstellungen (aA) > Mikrofon. Dann hier erneut „Mikrofon zulassen“ tippen.';
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    if (/Android/.test(ua)) return 'Mikrofon abgelehnt. Android: Chrome-Menü > Website-Einstellungen > Mikrofon erlauben. Dann hier erneut „Mikrofon zulassen“ tippen.';
+    if (/iPhone|iPad|iPod/.test(ua)) return 'Mikrofon abgelehnt. iPhone: Einstellungen > Safari > Mikrofon erlauben, oder Website-Einstellungen (aA) > Mikrofon. Dann hier erneut „Mikrofon zulassen“ tippen.';
+    return 'Mikrofon abgelehnt. Desktop: Schloss-Symbol in der Adressleiste > Mikrofon erlauben. Dann hier erneut „Mikrofon zulassen“ klicken.';
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
     return 'Kein Mikrofon gefunden. Prüfe, ob ein Mikrofon angeschlossen/erlaubt ist, dann erneut versuchen.';

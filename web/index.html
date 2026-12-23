@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V13.6 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V14 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V13.6</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V14</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -47,10 +47,12 @@
             <canvas id="titleHero1" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
+            <canvas id="titleHero3" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V13.6</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V14</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
-          <p class="title-prompt">Tippen oder Enter / Start drücken</p>
+          <p class="title-prompt">Tippen für Musik · ▶ START zum Spielen</p>
+          <p class="title-sub">16 Helden · 17 lebendige Maps · lokal &amp; online</p>
         </section>
 
         <!-- 2) Hauptmenü: drei fliegende Kategorien -->
@@ -137,6 +139,10 @@
           <p class="menu-summary" id="charHint"></p>
           <p class="hint" id="charProfileStrip"></p>
           <div class="slot-chips" id="slotChips" aria-label="Spieler-Slots"></div>
+          <div class="mods-panel" id="modsPanelChar">
+            <button class="mods-toggle menu-bar" id="modsToggleChar" type="button" aria-expanded="false">⚙️ Spielregeln &amp; Modifikationen <span class="mods-summary" id="modsSummaryChar"></span></button>
+            <div class="mods-body hidden" id="modsBodyChar"></div>
+          </div>
           <div class="char-cards char-cards--compact" id="charCards"></div>
           <p class="hint char-flow-hint" id="charFlowHint">A / Enter / Tippen: wählen · B / Esc: Auswahl ändern · Bei „Start Game?“: A oder Start-Taste startet</p>
           <nav class="menu-list menu-list-row" aria-label="Charakterwahl">
@@ -149,6 +155,10 @@
           <h2 class="menu-heading">Map wählen</h2>
           <p class="menu-summary" id="mapHint"></p>
           <div class="map-grid" id="mapGrid"></div>
+          <div class="mods-panel" id="modsPanelMap">
+            <button class="mods-toggle menu-bar" id="modsToggleMap" type="button" aria-expanded="false">⚙️ Spielregeln &amp; Modifikationen <span class="mods-summary" id="modsSummaryMap"></span></button>
+            <div class="mods-body hidden" id="modsBodyMap"></div>
+          </div>
           <nav class="menu-list menu-list-row" aria-label="Map-Wahl">
             <button class="menu-item menu-bar back" id="mapBack" type="button">← Zurück</button>
           </nav>
@@ -385,10 +395,9 @@
               Stufe 10 denkt alle 50&nbsp;ms, macht keine Fehler, timed
               sogar das ?-Block-Item – bewusst unfair als Herausforderung.
               Warteschlange verlassen geht überall per großem Button, B oder Esc.</p>
-            <h3>📲 iPhone-Tipp</h3>
-            <p>Echtes Vollbild und Drehen per Knopf kann Safari auf dem iPhone nicht.
-              Über Teilen → „Zum Home-Bildschirm“ startet Sprite n Run wie eine App
-              ohne Browserleisten, direkt im Querformat.</p>
+            <h3 id="platformHintTitle">📲 Geräte-Tipp</h3>
+            <p id="platformHint">Vollbild, Drehen und Installation passen sich deinem Gerät an.</p>
+            <button class="menu-item menu-bar" id="installButton" type="button">📲 App installieren<span class="menu-sub">Sprite n Run auf Startbildschirm / Desktop legen</span></button>
           </div>
           <nav class="menu-list menu-list-row" aria-label="Hilfe">
             <button class="menu-item menu-bar back" id="helpBack" type="button">← Zurück</button>
@@ -529,6 +538,19 @@
           </nav>
           <p class="hint">Esc / B: weiter spielen · Steuerungs-Änderungen gelten sofort
               beim Weiterspielen · Online gibt es keinen Neustart (Hauptmenü beendet).</p>
+        </section>
+
+        <!-- V14: Gewinner-Screen wie Smash: Siegesanimation, Stats,
+             beide Spieler bestaetigen, dann zurueck in die Map-Wahl. -->
+        <section class="screen screen--result screen-wide hidden" id="screenResult" data-screen="result" aria-label="Ergebnis">
+          <div class="result-confetti" aria-hidden="true"></div>
+          <p class="result-kicker">🏆 Match-Ergebnis</p>
+          <canvas class="result-hero" id="resultHero" width="300" height="300" aria-hidden="true"></canvas>
+          <h2 class="result-winner" id="resultWinner">Sieger!</h2>
+          <p class="result-sub" id="resultSub"></p>
+          <div class="result-stats" id="resultStats" role="table" aria-label="Match-Statistiken"></div>
+          <p class="hint result-hint" id="resultHint">Beide Spieler bestätigen, dann geht es zurück zur Map-Wahl.</p>
+          <nav class="result-confirms" id="resultConfirms" aria-label="Ergebnis bestätigen"></nav>
         </section>
       </div>
 

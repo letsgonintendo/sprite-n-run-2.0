@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const order = ['src/config.js', 'src/assets.js', 'src/pixelart.js', 'src/courses.js', 'src/game.js', 'src/render.js', 'src/controls.js', 'src/native.js', 'src/online.js', 'src/music.js', 'src/profile.js', 'src/lobby.js', 'src/voice.js', 'src/main.js'];
+const order = ['src/config.js', 'src/assets.js', 'src/pixelart.js', 'src/courses.js', 'src/game.js', 'src/render.js', 'src/platform.js', 'src/matchflow.js', 'src/controls.js', 'src/native.js', 'src/online.js', 'src/music.js', 'src/profile.js', 'src/lobby.js', 'src/voice.js', 'src/main.js'];
 let bundle = '';
 for (const file of order) {
   let src = readFileSync(join(root, file), 'utf8');

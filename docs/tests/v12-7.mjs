@@ -34,7 +34,7 @@ check('diagnose shared + always wired',
 check('Esc/B leaves queue in loading', main.includes("onlineState.pendingStart)) leaveQueue();"));
 check('gamepad B leaves queue', /pollMenuGamepad[\s\S]*?leaveQueue\(\)/.test(main));
 check('queue bar follows state (interval net)', main.includes('setInterval(refreshQueueBar, 600)'));
-check('version V13 + cache bump', html.includes('V13') && sw.includes('sprite-n-run-v13'));
+check('version V14 + cache bump', html.includes('V14') && sw.includes('sprite-n-run-v14'));
 
 console.log('Movement refinement values');
 check('coyote 0.13 / buffer 0.16', PHYS.coyoteTime === 0.13 && PHYS.jumpBufferTime === 0.16);

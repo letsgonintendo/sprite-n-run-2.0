@@ -176,7 +176,7 @@ for(const opp of ['leon','mori']){
 {
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
   check('online host early start queued, guest loads in, timeout',
-    main.includes('pendingStart')&&main.includes('startPending')&&main.includes('120000')&&main.includes('lädt nach'));
+    main.includes('pendingStart')&&main.includes('startPending')&&main.includes('120000')&&main.includes('startCancel'));
   // Fake-peer logic mirror: start only when both connected+ready.
   const fake={connected:false,remoteReady:false,pending:true,started:false};
   const tryStart=()=>{if(fake.pending&&fake.connected&&fake.remoteReady)fake.started=true;};

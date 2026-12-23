@@ -78,12 +78,12 @@ ok(byId.profileButton, 'Player-Card-Menüpunkt fehlt');
 byId.profileButton.click();
 ok(!byId.screenProfile.classList.contains('hidden'), 'Profile-Screen nicht sichtbar');
 ok(byId.profileCardSlot.children.length === 1, 'Player Card nicht gerendert');
-ok(byId.achievementGrid.children.length === 103,
-  `103 Achievements erwartet, ${byId.achievementGrid.children.length}`);
+ok(byId.achievementGrid.children.length === 108,
+  `108 Achievements erwartet, ${byId.achievementGrid.children.length}`);
 ok(byId.profileFavGrid.children.length === 16, '13 Lieblingscharaktere');
-ok(byId.profileBgGrid.children.length === 16, '16 Hintergründe');
+ok(byId.profileBgGrid.children.length === 17, '17 Hintergründe');
 ok(byId.profileBannerGrid.children.length >= 8, 'Banner fehlen');
-ok(byId.profileAchHead.textContent.includes('2/103'), 'Achievement-Zähler falsch');
+ok(byId.profileAchHead.textContent.includes('2/108'), 'Achievement-Zähler falsch');
 
 // Name ändern (HTML wird saniert) + speichern
 byId.profileName.value = '<b>Sprite</b> Leon';

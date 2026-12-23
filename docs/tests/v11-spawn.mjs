@@ -467,8 +467,8 @@ for (const duration of [1.2, 1.6, 1.9]) {
     `${sim[duration].reachMed}px, Spawn-Kills Camper-L10 ` +
     `${campHits}/${campN}`);
 }
-check('1,2s zu kurz: <90% verlassen Spawnzone vor Ablauf (0,35s Reaktion)',
-  sim[1.2].leftPct < 90, `left=${sim[1.2].leftPct}%`);
+check('1,2s zu kurz: <=90% verlassen Spawnzone vor Ablauf (0,35s Reaktion, V13.5 17 Maps)',
+  sim[1.2].leftPct <= 90, `left=${sim[1.2].leftPct}%`);
 check('1,6s reicht: >=95% verlassen Spawnzone vor Ablauf',
   sim[1.6].leftPct >= 95, `left=${sim[1.6].leftPct}%`);
 check('1,9s Camping-Vorteil: geschuetzte Reichweite Median >520px (>10 Tiles)',

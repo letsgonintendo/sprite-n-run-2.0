@@ -165,7 +165,7 @@ console.log('Map/Minimap/Cooldown-Render (Quelltext)');
   check('Tod-Animation im Renderer', render.includes('deathFrac'));
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  check('Version V13.2 + Cache v13-2', index.includes('V13.2') && sw.includes('sprite-n-run-v13-2'));
+  check('Version V14 + Cache v14', index.includes('V14') && sw.includes('sprite-n-run-v14'));
 }
 
 // --- V13.2 Hit-Feedback (Smash-Prinzipien) + minimales Mapping +

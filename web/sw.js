@@ -1,8 +1,8 @@
-const CACHE = 'sprite-n-run-v13-6'; // V13.6: bump every release, old caches purged on activate
+const CACHE = 'sprite-n-run-v14'; // V14: bump every release, old caches purged on activate
 const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js',
   'src/render.js', 'src/controls.js', 'src/courses.js', 'src/config.js',
   'src/assets.js', 'src/pixelart.js', 'src/native.js', 'src/online.js',
-  'src/lobby.js', 'src/profile.js', 'src/music.js', 'src/voice.js',
+  'src/lobby.js', 'src/profile.js', 'src/music.js', 'src/voice.js', 'src/platform.js', 'src/matchflow.js',
   'src/vendor/peerjs.min.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));

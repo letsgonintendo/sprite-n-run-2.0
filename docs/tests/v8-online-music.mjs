@@ -197,6 +197,7 @@ console.log('Session: Host-Flow mit Fake-Transport');
     pong.type === '__pong' && pong.t === 555);
 
   session.close();
+  await new Promise(r => setTimeout(r, 350)); // V13.4 Bye-Flush-Delay
   check('close: closed + Bye gesendet + Transport zu',
     session.state() === 'closed' && instances[0].closed &&
     instances[0].sent.some(s => decodeMessage(s)?.type === '__bye'));
@@ -254,12 +255,15 @@ console.log('Session: Join, Fehlerfälle, Reconnect');
     onStatus: (s, info) => { if (s === 'error') lastInfo = info; }
   });
   const p = session.join('AB3K9Z');
-  instances[0].opts.onError({ kind: 'peer-unavailable', message: 'Raum nicht gefunden.' });
+  // V13.4: erst 3 Warte-Versuche (Host erstellt/reconnectet), dann error.
+  for (let i = 0; i < 4; i++) {
+    instances.at(-1).opts.onError({ kind: 'peer-unavailable', message: 'Raum nicht gefunden.' });
+    await sleep(1400);
+  }
   let rejected = false;
   await p.catch(() => { rejected = true; });
-  await sleep(20);
-  check('peer-unavailable: error, deutsche Meldung, kein Retry',
-    session.state() === 'error' && rejected && instances.length === 1 &&
+  check('peer-unavailable: 3 Retries, dann error mit deutscher Meldung',
+    session.state() === 'error' && rejected && instances.length === 4 &&
     /Raum nicht gefunden/.test(lastInfo.message));
 }
 {

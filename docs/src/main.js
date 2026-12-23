@@ -34,6 +34,15 @@ import { createMusicEngine } from './music.js';
 import * as profileLib from './profile.js';
 import * as lobbyLib from './lobby.js';
 import * as voiceLib from './voice.js';
+import { currentPlatform, renderSize, createAdaptiveScaler } from './platform.js';
+import * as matchflow from './matchflow.js';
+
+// V14: Plattform (Desktop/Android/iOS) steuert Defaults, Render-Skalierung
+// und Hinweise, statt alles aufs iPhone zu konfigurieren.
+const platform = currentPlatform();
+const adaptiveScaler = createAdaptiveScaler();
+document.body.dataset.platform = platform.kind;
+document.body.dataset.inputDefault = platform.defaultInput;
 
 const $ = id => document.getElementById(id);
 const canvas = $('game');
@@ -41,6 +50,7 @@ const backdrop = $('backdrop');
 const stage = $('stage');
 const frame = $('frame');
 const renderer = createRenderer(canvas, backdrop);
+renderer.setQuality?.(platform.quality);
 const overlay = $('overlay');
 const editorPanel = $('editorPanel');
 const toast = $('toast');
@@ -646,11 +656,17 @@ function drawPreviews(now) {
     const bob = Math.sin(now / 180) * 5;
     drawPreview($('titleHero1'), 'leon', runFrame(now), bob);
     drawPreview($('titleHero2'), 'mori', runFrame(now + 150), -bob, true);
+    if ($('titleHero3')) drawPreview($('titleHero3'), 'eduard',
+      Math.floor(now / 300) % 2 ? 'select' : 'win', Math.abs(Math.sin(now / 210)) * 8);
     drawPreview($('titleFlame'), 'flame', Math.floor(now / 170) % 4, Math.sin(now / 240) * 7);
   } else if (screen === 'main') {
     const [c1, c2] = effectiveCharacters(selection.mode);
     drawPreview($('menuHero1'), ['leon','mori','eduard','astronaut','ninja'][Math.floor(now/2400)%5], runFrame(now), Math.sin(now / 200) * 3);
     drawPreview($('menuHero2'), ['eduard','astronaut','ninja','leon','mori'][Math.floor(now/2400)%5], runFrame(now + 150), Math.cos(now / 200) * 3, true);
+  } else if (screen === 'result' && resultState) {
+    const frame = Math.floor(now / 280) % 2 === 0 ? 'win' : 'select';
+    drawPreview($('resultHero'), resultState.winnerChar, frame,
+      Math.abs(Math.sin(now / 200)) * 12, resultState.winnerChar === 'ninja');
   } else if (screen === 'character') {
     for (const card of charCards) {
       const focused = focus.list[focus.index] === card.el;
@@ -855,7 +871,8 @@ const screenEls = {
   title: $('screenTitle'), main: $('screenMain'), mode: $('screenMode'),
   online: $('screenOnline'), lobby: $('screenLobby'), character: $('screenCharacter'), map: $('screenMap'),
   items: $('screenItems'), profile: $('screenProfile'),
-  settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause')
+  settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause'),
+  result: $('screenResult')
 };
 let tapShieldTimer = 0;
 // Nach jedem Screen-Wechsel schluckt das Overlay kurz echte Taps, damit
@@ -924,6 +941,8 @@ function showScreen(name, focusIndex = 0) {
   if (name === 'lobby') refreshLobby();
   if (name === 'profile') refreshProfile();
   if (name === 'pause') refreshPause();
+  if (name === 'result') refreshResult();
+  if (name === 'character' || name === 'map') refreshModsPanels();
   // Land the focus on the current selection in the pickers.
   let idx = focusIndex;
   if (name === 'map' && idx === 0) {
@@ -967,8 +986,9 @@ function focusablesFor(name) {
       return [$('panelMap'), $('panelControls'), $('panelItems'),
         ...charCards.map(c => c.el),
         ...(!$('startBar').classList.contains('hidden') ? [$('startBar')] : []),
-        $('charBack')];
-    case 'map': return [...mapCards.map(c => c.el), $('mapBack')];
+        ...modsFocusEls('Char'), $('charBack')];
+    case 'map': return [...mapCards.map(c => c.el), ...modsFocusEls('Map'), $('mapBack')];
+    case 'result': return resultConfirmEls();
     case 'items': return [...itemCells.map(c => c.el),
       $('itemsAll'), $('itemsNone'), $('itemsClassic'), $('itemsBack')];
     case 'settings': return [$('itemsButton'), $('controlsButton'), $('helpButton'),
@@ -1028,6 +1048,10 @@ function goBack() {
     case 'settings': showScreen('main', 3); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
+    case 'result':
+      // Kein Ueberspringen: beide bestaetigen erst das Ergebnis (V14).
+      showToast('Erst bestätigen – dann geht es zur Map-Wahl.', 2200);
+      break;
     default: break;
   }
 }
@@ -2069,6 +2093,9 @@ function sendOnlineCard() {
 
 // --- Achievement tracking from match events (V10) ---------------------------
 function trackMatchStart(mode) {
+  matchStats = matchflow.emptyMatchStats(match.players.length);
+  resultState = null;
+  clearTimeout(resultTimer); resultTimer = 0;
   profileMatchCounted = true;
   profileRound = { behind: false, lostSprite: false, counted: false };
   trackStat('matches');
@@ -2355,6 +2382,12 @@ function handleOnlineMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
   switch (msg.type) {
     case 'map':
+      if (!onlineState.isHost && screen === 'result' &&
+          (msg.course === 'random' || courseById(msg.course))) {
+        selection.course = msg.course; saveSelection();
+        pendingAfterResult = 'character';
+        break;
+      }
       if (!onlineState.isHost && (msg.course === 'random' || courseById(msg.course))) {
         selection.course = msg.course; saveSelection();
         if (screen === 'map') refreshMap();
@@ -2367,8 +2400,22 @@ function handleOnlineMessage(msg) {
         if (screen === 'items') refreshItems();
       }
       break;
+    case 'mods':
+      // Host-autoritativ: Gast uebernimmt die Spielregeln (V14).
+      if (!onlineState.isHost && msg.mods) {
+        matchflow.applyMods(selection, matchflow.sanitizeMods(msg.mods, matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || [])), config.ROULETTE_ITEMS || []);
+        saveSelection(); refreshModsPanels();
+        if (screen === 'character') refreshCharacter();
+      }
+      break;
+    case 'resultConfirm':
+      if (resultState && versus === 'online') {
+        confirmResultPlayer(1 - onlineState.localIndex, { remote: true });
+      }
+      break;
     case 'toCharacter':
       if (!onlineState.isHost && !onlineState.started) {
+        if (screen === 'result') { pendingAfterResult = 'character'; break; }
         chosen = [false, false, false, false];
         resetDifficulty();
         onlineState.localReady = false; onlineState.remoteReady = false;
@@ -2483,6 +2530,7 @@ function maybeStartOnline() {
     starsToWin: selection.starsToWin, roundsToWin: selection.roundsToWin,
     lives: selection.lives, rouletteRate: selection.rouletteRate,
     customMoves: selection.customMoves, itemRules: { ...selection.itemRules }, coinCount: selection.coinCount, enemyCount: selection.enemyCount,
+    mods: matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || []),
     botLevel: clampBotLevel(selection.botLevel)
   };
   if (!onlineSend(msg)) {
@@ -2513,6 +2561,7 @@ function startOnlineMatch(msg) {
   selection.botLevel = clampBotLevel(msg.botLevel);
   selection.itemRules = sanitizeItemRules(msg.itemRules);
   for(const k of ['coinCount','enemyCount']) if(Number.isFinite(msg[k])) selection[k]=Math.max(0,Math.min(50,Math.round(msg[k])));
+  if (msg.mods) matchflow.applyMods(selection, matchflow.sanitizeMods(msg.mods, matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || [])), config.ROULETTE_ITEMS || []);
   saveSelection();
   versus = 'online';
   matchCharacters = [...characters];
@@ -2691,6 +2740,7 @@ function togglePause() {
   }
 }
 function goMainMenu() {
+  clearTimeout(resultTimer); resultTimer = 0; resultState = null;
   paused = false;
   flow = false;
   panelReturn = null;
@@ -2781,6 +2831,307 @@ function updateHud() {
   setTextCached(roundLabel, `${match.course?.name || ''} · Runde ${match.round}`);
 }
 
+
+// --- V14: Gewinner-Screen + Spielregeln in Char/Map-Select ------------------
+// Smash-Ablauf: Siegesanimation im Spiel (Konfetti + Win-Pose, ~2,4 s),
+// dann Ergebnis-Screen mit Stats. BEIDE Spieler bestaetigen (CPU/Bots
+// automatisch, online jeder auf seinem Geraet), danach zurueck in die
+// Map-Wahl - kein Umweg ueber Hauptmenue.
+let matchStats = matchflow.emptyMatchStats(2);
+let resultState = null;
+let resultTimer = 0;
+let pendingAfterResult = null; // Online-Gast: Host hat schon Map gewaehlt
+
+function scheduleResultScreen(winnerIndex) {
+  if (!document.body.classList.contains('playing') || screen) return;
+  clearTimeout(resultTimer);
+  // Erst die Siegesanimation im Spiel geniessen, dann Stats.
+  resultTimer = setTimeout(() => openResultScreen(winnerIndex), 2400);
+}
+function resultPlayerName(i) {
+  const char = characterById(matchCharacters[i] || selection.characters[i]);
+  if (versus === 'online') {
+    return i === onlineState.localIndex
+      ? `${profile.name} · ${char.name}`
+      : `${remoteCard?.name || 'Gegner'} · ${char.name}`;
+  }
+  if (selection.mode === 'cpu' && i === 1) return `CPU · ${char.name}`;
+  if (Number.isFinite(selection.slotBots[i]) && i > 0) return `CPU P${i + 1} · ${char.name}`;
+  return i === 0 ? `${profile.name} · ${char.name}` : `Spieler ${i + 1} · ${char.name}`;
+}
+function openResultScreen(winnerIndex) {
+  resultTimer = 0;
+  if (!document.body.classList.contains('playing')) return;
+  const n = match.players.length;
+  const required = matchflow.requiredConfirmers({
+    mode: selection.mode, playerCount: n,
+    slotBots: selection.slotBots, online: versus === 'online'
+  });
+  resultState = {
+    winner: winnerIndex,
+    winnerChar: matchCharacters[winnerIndex] || selection.characters[winnerIndex],
+    wins: [...match.wins],
+    stats: matchStats,
+    playerCount: n,
+    confirm: matchflow.createConfirmState(required)
+  };
+  paused = false;
+  document.body.classList.remove('playing');
+  controls.releaseAllInputs?.('result');
+  try { music.jingle('win'); } catch { /* ignore */ }
+  showScreen('result');
+}
+function resultConfirmEls() {
+  return [...($('resultConfirms')?.children || [])].filter(el => !el.disabled);
+}
+function refreshResult() {
+  if (!resultState) return;
+  const { winner, playerCount: n } = resultState;
+  $('resultWinner').textContent = `${characterById(resultState.winnerChar).name} gewinnt!`;
+  $('resultSub').textContent =
+    `${resultPlayerName(winner)} holt das Match auf ${match.course?.name || courseName(selection.course)} ` +
+    `(${resultState.wins.map((w, i) => `P${i + 1}: ${w}`).join(' · ')} Rundensiege).`;
+  const box = $('resultStats');
+  box.innerHTML = '';
+  const cols = `1.4fr repeat(${n}, 1fr)`;
+  const head = document.createElement('div');
+  head.className = 'result-row result-head';
+  head.style.gridTemplateColumns = cols;
+  head.innerHTML = '<span class="result-label">Statistik</span>' +
+    Array.from({ length: n }, (_, i) =>
+      `<span class="result-val${i === winner ? ' is-winner' : ''}">${i === winner ? '👑 ' : ''}${resultPlayerName(i)}</span>`).join('');
+  box.appendChild(head);
+  for (const row of matchflow.resultRows(resultState.stats, resultState.wins)) {
+    const el = document.createElement('div');
+    el.className = 'result-row';
+    el.style.gridTemplateColumns = cols;
+    el.innerHTML = `<span class="result-label">${row.label}</span>` +
+      row.values.slice(0, n).map((v, i) =>
+        `<span class="result-val${i === winner ? ' is-winner' : ''}">${v}</span>`).join('');
+    box.appendChild(el);
+  }
+  const nav = $('resultConfirms');
+  nav.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'result-confirm';
+    btn.dataset.player = String(i);
+    btn.style.setProperty?.('--char-color', charColor(matchCharacters[i]));
+    if (selection.faceToFace && versus !== 'online' && i === 1 && n === 2) {
+      btn.classList.add('face-flip');
+    }
+    const required = resultState.confirm.required.includes(i);
+    const done = !!resultState.confirm.confirmed[i];
+    if (!required) {
+      btn.textContent = `🤖 Spieler ${i + 1} (CPU) ist bereit ✓`;
+      btn.disabled = true; btn.classList.add('confirmed');
+    } else if (done) {
+      btn.textContent = `✓ Spieler ${i + 1} hat bestätigt`;
+      btn.disabled = true; btn.classList.add('confirmed');
+    } else if (versus === 'online' && i !== onlineState.localIndex) {
+      btn.textContent = `⏳ Warte auf Spieler ${i + 1} …`;
+      btn.disabled = true;
+    } else {
+      btn.textContent = `✓ Spieler ${i + 1}: Weiter zur Map-Wahl`;
+      btn.addEventListener('click', () => confirmResultPlayer(i));
+      wireHover(btn);
+    }
+    nav.appendChild(btn);
+  }
+  const pending = matchflow.pendingConfirmers(resultState.confirm);
+  $('resultHint').textContent = pending.length
+    ? (versus === 'online'
+      ? 'Beide bestätigen auf ihrem Gerät (Tippen / A / Enter), dann geht es zurück zur Map-Wahl.'
+      : 'Beide Spieler bestätigen (Tippen · Enter = P1 · rechte Umschalttaste = P2 · A am jeweiligen Controller), dann Map-Wahl.')
+    : 'Alle bereit – zurück zur Map-Wahl …';
+}
+function confirmResultPlayer(index, { remote = false } = {}) {
+  if (!resultState || screen !== 'result') return;
+  if (versus === 'online' && !remote && index !== onlineState.localIndex) return;
+  if (!matchflow.confirmPlayer(resultState.confirm, index)) return;
+  ensureAudio(); playCue('menuSelect');
+  if (versus === 'online' && !remote) onlineSend({ type: 'resultConfirm' });
+  refreshResult();
+  if (matchflow.allConfirmed(resultState.confirm)) {
+    setTimeout(leaveResultToMapSelect, 450);
+  }
+}
+function confirmResultKey(code) {
+  if (!resultState) return;
+  if (versus === 'online') { confirmResultPlayer(onlineState.localIndex); return; }
+  const wanted = code === 'ShiftRight' ? 1 : 0;
+  const pending = matchflow.pendingConfirmers(resultState.confirm);
+  confirmResultPlayer(pending.includes(wanted) ? wanted : pending[0]);
+}
+function confirmResultPad(slot) {
+  if (!resultState) return;
+  if (versus === 'online') { confirmResultPlayer(onlineState.localIndex); return; }
+  const pending = matchflow.pendingConfirmers(resultState.confirm);
+  confirmResultPlayer(pending.includes(slot) ? slot : pending[0]);
+}
+function leaveResultToMapSelect() {
+  if (!resultState) return;
+  resultState = null;
+  chosen = [false, false, false, false];
+  picking = 0;
+  resetDifficulty();
+  controls.setFaceToFace?.(false);
+  document.body.classList.remove('face-to-face');
+  if (versus === 'online') {
+    // Session bleibt verbunden: Host waehlt die naechste Map, Gast
+    // wartet bzw. springt direkt in die Charakterwahl, wenn der Host
+    // schon gewaehlt hat (pendingAfterResult).
+    onlineState.started = false;
+    onlineState.startSent = false;
+    onlineState.pendingStart = null;
+    onlineState.localReady = false;
+    onlineState.remoteReady = false;
+    onlineState.localInputs.clear(); onlineState.remoteInputs.clear();
+    flow = false;
+    const next = pendingAfterResult === 'character' && !onlineState.isHost
+      ? 'character' : 'map';
+    pendingAfterResult = null;
+    showScreen(next);
+    showToast(onlineState.isHost
+      ? 'Neue Runde: Wähle die nächste Map!'
+      : 'Neue Runde: Der Host wählt die Map …', 3000);
+  } else {
+    flow = true; // Map -> Charakter -> Start, ohne Hauptmenue
+    showScreen('map');
+    showToast('Neue Runde: Map wählen! Regeln oben über ⚙️ Spielregeln änderbar.', 3200);
+  }
+  playCue('menuSelect');
+}
+
+// --- Spielregeln/Modifikationen direkt in Charakter- + Map-Select ----------
+// Sprites/Leben/Runden/Muenzen/Gegner/Spieler/CPU-Stufe/Items/Custom
+// Moves, ohne Hauptmenue-Umweg. Gespeichert wie Einstellungen; online
+// stellt nur der Host ein (host-autoritativ), der Gast sieht read-only.
+const modsPanels = {}; // suffix -> {open, rows: Map key->{value,minus,plus}}
+function modsEditable() { return versus !== 'online' || onlineState.isHost; }
+function modsSummaryText() {
+  const m = matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || []);
+  return `${m.starsToWin} Sprites · ${m.roundsToWin} Rundensiege · ` +
+    `${matchflow.modValueLabel('lives', m.lives)} Leben · ${m.enemyCount} Gegner · ` +
+    `${m.coinCount} Münzen · Items ${m.itemsOn ? 'an' : 'aus'}` +
+    (versus === 'online' && !onlineState.isHost ? ' · Host stellt ein' : '');
+}
+function buildModsPanel(suffix) {
+  if (modsPanels[suffix]) return modsPanels[suffix];
+  const body = $(`modsBody${suffix}`);
+  const toggle = $(`modsToggle${suffix}`);
+  if (!body || !toggle) return null;
+  const panel = { open: false, rows: new Map(), body, toggle };
+  for (const def of matchflow.MOD_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'mods-row';
+    row.dataset.mod = def.key;
+    const label = document.createElement('span');
+    label.className = 'mods-label';
+    label.textContent = def.label;
+    const minus = document.createElement('button');
+    minus.type = 'button'; minus.className = 'mods-step';
+    minus.textContent = def.toggle ? '◀' : '−';
+    minus.setAttribute('aria-label', `${def.label} weniger`);
+    minus.addEventListener('click', () => adjustMod(def.key, -1));
+    const value = document.createElement('span');
+    value.className = 'mods-value';
+    const plus = document.createElement('button');
+    plus.type = 'button'; plus.className = 'mods-step';
+    plus.textContent = def.toggle ? '▶' : '+';
+    plus.setAttribute('aria-label', `${def.label} mehr`);
+    plus.addEventListener('click', () => adjustMod(def.key, 1));
+    wireHover(minus); wireHover(plus);
+    row.appendChild(label); row.appendChild(minus);
+    row.appendChild(value); row.appendChild(plus);
+    body.appendChild(row);
+    panel.rows.set(def.key, { def, value, minus, plus });
+  }
+  const note = document.createElement('p');
+  note.className = 'mods-note';
+  note.textContent = 'Wird sofort gespeichert und gilt ab dem nächsten Match. ' +
+    'Items fein einstellen geht über 🎒 Items. Online stellt der Host die Regeln ein.';
+  body.appendChild(note);
+  toggle.addEventListener('click', () => {
+    ensureAudio(); playCue('menuMove');
+    panel.open = !panel.open;
+    body.classList.toggle('hidden', !panel.open);
+    toggle.setAttribute('aria-expanded', String(panel.open));
+    refreshModsPanels();
+    if (screen === 'character' || screen === 'map') {
+      const list = focusablesFor(screen);
+      setFocusables(list, colsFor(screen), Math.max(0, list.indexOf(toggle)));
+    }
+  });
+  wireHover(toggle);
+  modsPanels[suffix] = panel;
+  return panel;
+}
+function modsFocusEls(suffix) {
+  const panel = buildModsPanel(suffix);
+  if (!panel) return [];
+  const els = [panel.toggle];
+  if (panel.open) {
+    for (const { minus, plus } of panel.rows.values()) {
+      if (!minus.disabled) els.push(minus);
+      if (!plus.disabled) els.push(plus);
+    }
+  }
+  return els;
+}
+function refreshModsPanels() {
+  const m = matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || []);
+  for (const suffix of ['Char', 'Map']) {
+    const panel = buildModsPanel(suffix);
+    if (!panel) continue;
+    const summary = $(`modsSummary${suffix}`);
+    if (summary) summary.textContent = modsSummaryText();
+    for (const { def, value, minus, plus } of panel.rows.values()) {
+      value.textContent = matchflow.modValueLabel(def.key, m[def.key]);
+      let disabled = !modsEditable();
+      if (def.key === 'playerCount' &&
+          (versus === 'online' || selection.mode === 'cpu')) disabled = true;
+      minus.disabled = disabled;
+      plus.disabled = disabled;
+    }
+  }
+}
+function adjustMod(key, dir) {
+  if (!modsEditable()) {
+    showToast('Online stellt der Host die Spielregeln ein.', 2400);
+    return;
+  }
+  const def = matchflow.MOD_DEFS.find(d => d.key === key);
+  if (!def) return;
+  if (key === 'playerCount' && (versus === 'online' || selection.mode === 'cpu')) {
+    showToast(selection.mode === 'cpu'
+      ? 'Gegen CPU bleibt es 1 gegen 1 – Spielerzahl geht im lokalen Modus.'
+      : 'Online bleibt 2 Spieler.', 2600);
+    return;
+  }
+  const mods = matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || []);
+  if (def.toggle) mods[key] = !mods[key];
+  else {
+    const cur = key === 'lives' && mods.lives === 'Infinity' ? 100 : mods[key];
+    mods[key] = Math.max(def.min, Math.min(def.max, cur + dir * def.step));
+  }
+  matchflow.applyMods(selection, mods, config.ROULETTE_ITEMS || []);
+  saveSelection();
+  ensureAudio(); playCue('menuSelect');
+  refreshModsPanels();
+  refreshSettings();
+  if (key === 'playerCount') {
+    chosen = [false, false, false, false];
+    picking = 0;
+    if (screen === 'character') refreshCharacter();
+  }
+  if (key === 'botLevel') refreshDifficulty();
+  if (versus === 'online' && onlineState.isHost) {
+    onlineSend({ type: 'mods', mods: matchflow.modsFromSelection(selection, config.ROULETTE_ITEMS || []) });
+  }
+}
+
 // --- Keyboard --------------------------------------------------------------------
 const KEYMAP = [
   { left: 'KeyA', right: 'KeyD', jump: 'KeyW', sneak: 'KeyS', run: 'ShiftLeft', action: 'KeyF', item: 'KeyG', push: 'KeyV' },
@@ -2840,6 +3191,10 @@ window.addEventListener('keydown', e => {
       else if (screen === 'character' && chosen[0] && chosen[1]) {
         ensureAudio(); playCue('menuSelect'); onStartBar();
       } else activateFocused();
+    } else if (screen === 'result' && !e.repeat &&
+        ['Enter', 'NumpadEnter', 'Space', 'ShiftRight'].includes(e.code)) {
+      e.preventDefault();
+      confirmResultKey(e.code);
     } else if (e.code === 'KeyP' && screen === 'pause' && !e.repeat) {
       if (onlineState.started) onlineSend({ type: 'pause', paused: false });
       resumeGame();
@@ -2945,6 +3300,7 @@ function pollMenuGamepad(now) {
   if (!screen) return;
   const pads = readPads();
   let confirm = false, startBtn = false, back = false, dx = 0, dy = 0;
+  const confirmSlots = [];
   pads.forEach((pad, slot) => {
     if (!pad) { padPrevButtons[slot] = new Set(); return; }
     const sup = suppressedTokens(slot);
@@ -2960,7 +3316,7 @@ function pollMenuGamepad(now) {
     const backBtn = typeInfo?.backButton ?? 0;
     pad.buttons.forEach((btn, i) => {
       if (active(i) && !padPrevButtons[slot].has(i)) {
-        if (i === confirmBtn) confirm = true;
+        if (i === confirmBtn) { confirm = true; confirmSlots.push(slot); }
         if (i === 9) startBtn = true;                 // Plus / Start
         if (i === backBtn || i === 8) back = true;
       }
@@ -2975,6 +3331,12 @@ function pollMenuGamepad(now) {
   });
   if (screen === 'title') {
     if (confirm || startBtn) { ensureAudio(); playCue('menuSelect'); showScreen('main'); }
+    return;
+  }
+  if (screen === 'result') {
+    // Jeder Controller bestaetigt seinen eigenen Spieler (V14).
+    for (const slot of confirmSlots) confirmResultPad(slot);
+    if (startBtn && !confirmSlots.length) confirmResultPad(0);
     return;
   }
   if (back) {
@@ -3384,11 +3746,10 @@ function fitCanvas() {
   const rect = stage.getBoundingClientRect();
   const w = Math.max(320, rect.width || window.innerWidth || 1280);
   const h = Math.max(320, rect.height || window.innerHeight || 720);
-  const aspect = w / h;
-  let vw, vh;
-  if (aspect >= 1) { vh = 720; vw = Math.round(720 * aspect); }
-  else { vw = 720; vh = Math.round(720 / aspect); }
-  vw = Math.min(vw, 2200); vh = Math.min(vh, 1600);
+  // V14: scharfe interne Aufloesung je Plattform/DPR (Desktop bis 2x,
+  // schwache Androids gedeckelt), adaptiv unter Frame-Druck reduziert.
+  const { vw, vh } = renderSize(w, h, platform,
+    window.devicePixelRatio || 1, adaptiveScaler.step);
   // V12.2: iOS visualViewport resize (URL bar) fired constantly and
   // resetting canvas.width = full clear + rebuild = Standbild.
   const cur = renderer.viewport?.();
@@ -3776,7 +4137,7 @@ function refreshVoice() {
   $('voicePtt').textContent =
     `🎤 Push-to-Talk: ${st.pushToTalk ? 'An (Taste im Mapping bindbar)' : 'Aus'}`;
   $('voiceHint').textContent =
-    `${voiceLib.VOICE_PRIVACY_HINT} ${voiceLib.VOICE_IOS_HINT}`;
+    `${voiceLib.VOICE_PRIVACY_HINT} ${voiceLib.voiceHintForPlatform(platform.kind)}`;
   const volEl = $('voiceVolume');
   if (volEl && document.activeElement !== volEl) volEl.value = Math.round(st.volume * 100);
   const nameEl = nameEls[1 - onlineState.localIndex];
@@ -4181,6 +4542,26 @@ for (const type of ['pointerup', 'touchend', 'click']) {
   screenEls.title.addEventListener(type, startFromTitle, { passive: false });
   $('titleStart')?.addEventListener(type, startFromTitle, { passive: false });
 }
+// V14 Start-Screen: erster Tap irgendwo (ausser START selbst) entsperrt
+// Audio und startet die Main-Menue-Musik schon auf dem Titelbildschirm
+// (iOS-Regel: Audio nur nach User-Geste). START wechselt dann ins Menue,
+// music.start('menu') ist bei gleichem Thema ein No-Op -> kein Neustart,
+// die Musik laeuft nahtlos weiter.
+let titleMusicStarted = false;
+screenEls.title.addEventListener('pointerdown', ev => {
+  if (screen !== 'title' || titleMusicStarted) return;
+  if (ev.target?.closest?.('#titleStart')) return;
+  titleMusicStarted = true;
+  try {
+    if (!musicTheme) musicTheme = 'menu';
+    ensureAudio();
+    setMusic('menu');
+    playCue('menuMove');
+  } catch { /* Audio darf Eingaben nie blockieren */ }
+  const prompt = document.querySelector('.title-prompt');
+  if (prompt) prompt.textContent = '🎵 Musik läuft – ▶ START drücken';
+  document.body.dataset.titleMusic = 'on';
+}, { passive: true });
 // Expired tap-shield is removed on the next pointerdown even if the
 // timer was throttled (iOS background timers).
 window.addEventListener('pointerdown', () => {
@@ -4376,6 +4757,12 @@ let lastTime = performance.now();
 let lastFrameAt = performance.now();
 function frameLoop(now) {
   requestAnimationFrame(frameLoop);
+  // V14 adaptive Qualitaet: Frame-Druck senkt Render-Skalierung +
+  // Kulissen-/Partikel-Budget, Headroom hebt sie langsam wieder an.
+  if (frameLoop.prevNow != null && adaptiveScaler.sample(now - frameLoop.prevNow)) {
+    renderer.setQuality?.(adaptiveScaler.quality);
+    fitCanvas();
+  }
   lastFrameAt = now;
   let dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
@@ -4433,6 +4820,8 @@ function frameLoop(now) {
     for (const event of match.events.splice(0)) {
       if (cueBudget-- > 0) playCue(event.type, event);
       trackMatchEvent(event);
+      matchflow.applyStatEvent(matchStats, event);
+      if (event.type === 'matchWin') scheduleResultScreen(event.player);
       if (event.type === 'roundWin' && jingle !== 'win') jingle = 'round';
       if (event.type === 'matchWin') jingle = 'win'; // nur ein Jingle
     }
@@ -4493,6 +4882,42 @@ window.__snrBooted = true; // disarms the inline boot watchdog
 clearTimeout(window.__snrBootWatchdog);
 $('bootWatchdog')?.classList.add('hidden');
 syncSound(soundOn);
+// V14: plattformgerechter Tipp in der Hilfe + PWA-Install (Android/Desktop).
+{
+  const hintEl = $('platformHint');
+  if (hintEl) hintEl.textContent = platform.hint;
+  const titleEl = $('platformHintTitle');
+  if (titleEl) titleEl.textContent = platform.kind === 'ios' ? '📲 iPhone-Tipp'
+    : platform.kind === 'android' ? '📱 Android-Tipp' : '🖥️ Desktop-Tipp';
+  let deferredInstall = null;
+  const installBtn = $('installButton');
+  window.addEventListener('beforeinstallprompt', ev => {
+    ev.preventDefault();
+    deferredInstall = ev;
+    installBtn?.classList.remove('hidden');
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstall = null;
+    installBtn?.classList.add('hidden');
+    showToast('Sprite n Run ist installiert. Viel Spaß!');
+  });
+  installBtn?.addEventListener('click', async () => {
+    ensureAudio();
+    if (!deferredInstall) {
+      showToast(platform.kind === 'ios'
+        ? 'Teilen → „Zum Home-Bildschirm“ installiert die App.'
+        : 'Installation über das Browser-Menü: „App installieren“ / „Zum Startbildschirm hinzufügen“.', 5200);
+      return;
+    }
+    try {
+      await deferredInstall.prompt();
+      const choice = await deferredInstall.userChoice;
+      if (choice?.outcome === 'accepted') installBtn.classList.add('hidden');
+    } catch { /* Nutzer entscheidet */ }
+    deferredInstall = null;
+  });
+  if (platform.standalone) installBtn?.classList.add('hidden');
+}
 if (!deepLinkScreen) showScreen('title'); // Deep-Link (Invite/Freund) gewinnt
 fitCanvas();
 updateHud();

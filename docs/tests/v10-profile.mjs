@@ -14,11 +14,11 @@ let n = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 
 // --- 100 Achievements, eindeutige IDs, Verteilung -------------------------
-ok(ACHIEVEMENTS.length === 103, `exakt 103 Achievements (100+3 neue Helden) (${ACHIEVEMENTS.length})`);
-ok(new Set(ACHIEVEMENTS.map(x => x.id)).size === 103, 'IDs eindeutig');
+ok(ACHIEVEMENTS.length === 108, `exakt 108 Achievements (${ACHIEVEMENTS.length})`);
+ok(new Set(ACHIEVEMENTS.map(x => x.id)).size === 108, 'IDs eindeutig');
 const dist = {};
 for (const x of ACHIEVEMENTS) dist[x.rarity] = (dist[x.rarity] || 0) + 1;
-assert.deepEqual(dist, { bronze: 30, silber: 25, gold: 23, platin: 13, diamant: 8, legendaer: 4 });
+assert.deepEqual(dist, { bronze: 31, silber: 26, gold: 25, platin: 14, diamant: 8, legendaer: 4 });
 n++;
 ok(RARITIES.length === 6 && RARITIES.every(r => r.color && r.glow && r.rare > 0), 'Rarities komplett');
 for (const x of ACHIEVEMENTS) {
@@ -32,7 +32,7 @@ ok(RARITIES.every((r, i) => i === 0 || xpByRarity[r.id] > xpByRarity[RARITIES[i 
   'XP steigt mit Seltenheit');
 
 // --- Abdeckung: Maps, Charaktere, Bot 1..10, Items ------------------------
-ok(COURSES.length === 16 && CHARACTERS.length === 16, '16 Maps, 13 Charaktere (Quelle)');
+ok(COURSES.length === 17 && CHARACTERS.length === 16, '17 Maps, 16 Charaktere');
 for (const c of COURSES) {
   ok(ACHIEVEMENTS.some(x => x.map === c.id), `Map abgedeckt: ${c.id}`);
 }
@@ -178,7 +178,7 @@ ok(!/[<>&]/.test(evilCard.name) && evilCard.name.length <= 16, 'Fremde Karte: Na
 ok(evilCard.favoriteChar === 'astronaut' && evilCard.background === CARD_BACKGROUNDS[0].id
   && evilCard.banner === CARD_BANNERS[0].id, 'Fremde Karte: fremde IDs -> Standard');
 assert.deepEqual(evilCard.emblems, ['first-win', null, null]); n++;
-ok(evilCard.level === 99 && evilCard.wins === 0 && evilCard.achievementsCount === 103,
+ok(evilCard.level === 99 && evilCard.wins === 0 && evilCard.achievementsCount === 108,
   'Fremde Karte: Zahlen gedeckelt');
 assert.deepEqual(sanitizePublicCard(null).emblems, [null, null, null]); n++;
 

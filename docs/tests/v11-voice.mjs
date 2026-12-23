@@ -398,9 +398,9 @@ console.log('Mikrofon-Liste und Auswahl');
   ];
   voice.selectMicrophone('mic-a');
   const preList = await voice.listMicrophones();
-  check('Ohne Labels: Platzhalter Mikrofon 1..n + needsPermission',
-    preList.length === 2 &&
-    preList[0].label === 'Mikrofon 1' && preList[1].label === 'Mikrofon 2' &&
+  check('Ohne Labels: ein ehrlicher Standard-Eintrag + needsPermission (V13.4)',
+    preList.length === 1 &&
+    preList[0].deviceId === 'default' &&
     preList.every((d) => d.needsPermission === true));
   check('Liste vor Erlaubnis loescht gespeicherte Auswahl nicht',
     voice.getSelectedMicrophone() === 'mic-a');

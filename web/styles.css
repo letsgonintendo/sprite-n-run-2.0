@@ -1918,3 +1918,88 @@ body {
 .char-card canvas, .player-card canvas {
   filter: drop-shadow(0 7px 9px rgba(4,8,20,.4));
 }
+
+/* V14 Start-Screen + Plattformen (Desktop/Android/iOS) */
+.screen-title{position:relative}
+.screen-title::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+   radial-gradient(560px 300px at 16% 12%,rgba(255,216,61,.20),transparent 65%),
+   radial-gradient(620px 340px at 86% 16%,rgba(62,198,255,.20),transparent 65%),
+   radial-gradient(760px 380px at 50% 108%,rgba(255,107,157,.20),transparent 65%)}
+.screen-title::after{content:"";position:absolute;left:4vw;right:4vw;top:calc(8px + env(safe-area-inset-top,0px));height:26px;pointer-events:none;
+  background:
+   radial-gradient(circle 5px at 4% 16px,#ffd83d 96%,transparent),
+   radial-gradient(circle 5px at 14% 22px,#ff6b7a 96%,transparent),
+   radial-gradient(circle 5px at 24% 15px,#51ffb0 96%,transparent),
+   radial-gradient(circle 5px at 34% 22px,#45d2ff 96%,transparent),
+   radial-gradient(circle 5px at 44% 15px,#ffd83d 96%,transparent),
+   radial-gradient(circle 5px at 54% 22px,#ff6b9d 96%,transparent),
+   radial-gradient(circle 5px at 64% 15px,#51ffb0 96%,transparent),
+   radial-gradient(circle 5px at 74% 22px,#45d2ff 96%,transparent),
+   radial-gradient(circle 5px at 84% 15px,#ffd83d 96%,transparent),
+   radial-gradient(circle 5px at 94% 22px,#ff6b7a 96%,transparent);
+  filter:drop-shadow(0 0 7px rgba(255,216,61,.85));
+  animation:title-garland 1.6s ease-in-out infinite alternate}
+@keyframes title-garland{from{opacity:.72}to{opacity:1}}
+.title-sub{margin:2px 0 0;font-weight:800;letter-spacing:.6px;color:#dff2ff;
+  font-size:clamp(13px,2.6vmin,19px);text-shadow:0 2px 0 rgba(0,0,0,.6)}
+.title-start{min-height:72px;font-size:clamp(30px,7vmin,50px)}
+body[data-title-music="on"] .title-prompt{animation:none;color:#a7f3c9}
+@media (hover:hover) and (pointer:fine){
+  .menu-item,.fly-item,.title-start,.toolbar button{cursor:pointer}
+  .menu-item:hover,.fly-item:hover{filter:brightness(1.13)}
+  .title-start:hover{filter:brightness(1.1)}
+  .toolbar button:hover{filter:brightness(1.18)}
+}
+@media (min-width:1400px){.menu-list{max-width:560px}.logo{font-size:clamp(56px,7vmin,92px)}}
+@media (prefers-reduced-motion:reduce){.screen-title::after{animation:none}}
+
+/* V14: Gewinner-Screen (Smash-artig) + Mods-Panel in Char/Map-Select */
+.screen--result { text-align: center; overflow-y: auto; }
+.result-kicker { letter-spacing: .18em; text-transform: uppercase; opacity: .85; margin: 4px 0 0; }
+.result-hero { width: min(34vmin, 260px); height: min(34vmin, 260px); image-rendering: pixelated;
+  animation: result-hero-pop .7s cubic-bezier(.2,1.6,.4,1) both, result-hero-bob 1.1s .7s ease-in-out infinite alternate; }
+@keyframes result-hero-pop { from { transform: scale(.2) translateY(60px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+@keyframes result-hero-bob { from { transform: translateY(0); } to { transform: translateY(-14px); } }
+.result-winner { font-size: clamp(30px, 7vmin, 58px); margin: 2px 0; color: #ffe45e;
+  text-shadow: 0 3px 0 #b25b00, 0 6px 22px rgba(0,0,0,.55); animation: result-hero-pop .6s .15s both; }
+.result-sub { margin: 0 0 10px; opacity: .92; }
+.result-stats { display: inline-block; min-width: min(92vw, 560px); background: rgba(10,16,32,.72);
+  border: 2px solid rgba(255,228,94,.5); border-radius: 16px; padding: 10px 14px; }
+.result-row { display: grid; gap: 8px; padding: 5px 2px; align-items: center; }
+.result-row + .result-row { border-top: 1px solid rgba(255,255,255,.14); }
+.result-row .result-label { text-align: left; opacity: .9; }
+.result-row .result-val { font-weight: 800; font-size: 1.08em; }
+.result-row .result-val.is-winner { color: #ffe45e; }
+.result-head .result-val { font-size: .95em; }
+.result-confirms { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+.result-confirm { min-height: 64px; min-width: min(42vw, 240px); font-size: 1.05em; font-weight: 800;
+  border-radius: 16px; border: 3px solid var(--char-color, #ffd83d); background: rgba(10,16,32,.8); color: #fff; cursor: pointer; }
+.result-confirm.confirmed { background: #1d7a3a; border-color: #51cf66; }
+.result-confirm:disabled { opacity: .75; cursor: default; }
+.result-confirm.face-flip { transform: rotate(180deg); }
+.result-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 18%, #ff6b9d 0 5px, transparent 6px),
+    radial-gradient(circle at 84% 12%, #ffd83d 0 5px, transparent 6px),
+    radial-gradient(circle at 68% 30%, #45d2ff 0 4px, transparent 5px),
+    radial-gradient(circle at 26% 42%, #51cf66 0 4px, transparent 5px),
+    radial-gradient(circle at 92% 48%, #9775fa 0 5px, transparent 6px),
+    radial-gradient(circle at 6% 62%, #ffa53e 0 4px, transparent 5px);
+  animation: result-confetti-fall 2.6s linear infinite; }
+@keyframes result-confetti-fall { from { background-position: 0 -40px; } to { background-position: 0 120px; } }
+@media (prefers-reduced-motion: reduce) {
+  .result-hero, .result-winner, .result-confetti { animation: none; }
+}
+.mods-panel { margin: 8px auto; max-width: min(94vw, 760px); text-align: left; }
+.mods-toggle { width: 100%; min-height: 52px; font-weight: 800; border-radius: 14px; cursor: pointer; }
+.mods-summary { display: block; font-weight: 500; opacity: .85; font-size: .86em; }
+.mods-body { background: rgba(10,16,32,.78); border: 2px solid rgba(255,255,255,.22);
+  border-radius: 14px; padding: 8px 12px; margin-top: 6px; }
+.mods-row { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
+.mods-row + .mods-row { border-top: 1px solid rgba(255,255,255,.12); }
+.mods-row .mods-label { flex: 1; }
+.mods-row .mods-value { min-width: 64px; text-align: center; font-weight: 800; }
+.mods-step { width: 48px; height: 48px; font-size: 22px; font-weight: 900; border-radius: 12px; cursor: pointer; }
+.mods-step:disabled { opacity: .35; cursor: default; }
+.mods-note { opacity: .85; font-size: .9em; margin: 6px 2px 2px; }
