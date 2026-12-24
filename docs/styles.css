@@ -3373,3 +3373,45 @@ body.game-photo .stage::after{
   .result-confirm{min-height:52px}
   .player-card{width:min(720px,100%);padding:10px 14px;margin-bottom:8px}
 }
+
+/* V69 (Leon): virtueller Controller / Tastatur+Maus nur waehrend
+   der Belegung, immer in der oberen Haelfte des gerade sichtbaren
+   Screens. Snapt von oben dorthin, wo man gerade ist (fixed,
+   unabhaengig vom Scroll-Stand), genau ein Geraet sichtbar (nie
+   Ueberlappung), darunter ist nichts bedienbar. Nach dem Belegen
+   oder nach 5 s verschwindet es wieder. */
+.editor-layout-top{display:none}
+.editor-layout-top.capture-overlay{
+  display:block;position:fixed;z-index:999;
+  top:calc(6px + var(--safe-t,0px));left:50%;
+  transform:translateX(-50%);
+  width:min(680px,calc(100vw - 16px));
+  max-height:50dvh;overflow:hidden;
+  pointer-events:auto;touch-action:manipulation;
+  background:rgba(10,14,36,.97);
+  border:2px solid var(--indicator,#ff7a00);border-radius:22px;
+  padding:8px 10px;
+  box-shadow:0 18px 48px rgba(0,0,0,.65),0 0 24px rgba(255,122,0,.35);
+  animation:captureSnap .18s ease-out;
+}
+@keyframes captureSnap{
+  from{transform:translate(-50%,-115%)}
+  to{transform:translate(-50%,0)}
+}
+.capture-countdown{
+  text-align:center;font-weight:900;color:#fff;
+  font-size:clamp(13px,2.6vmin,17px);padding:2px 4px 6px;
+}
+.editor-layout-top.capture-overlay #edInputViz{
+  height:min(248px,38dvh)!important;margin:0 auto!important;
+}
+.editor-layout-top.capture-overlay #edKeyboardLayout{
+  margin:0 auto!important;padding:6px!important;
+}
+.editor-layout-top.capture-overlay .kb-key{min-height:34px!important}
+@media (orientation:landscape) and (max-height:560px){
+  .editor-layout-top.capture-overlay{max-height:50dvh;padding:4px 8px}
+  .editor-layout-top.capture-overlay #edInputViz{height:min(200px,36dvh)!important}
+  .editor-layout-top.capture-overlay .kb-key{min-height:24px!important;font-size:12px}
+  .capture-countdown{padding:0 4px 3px;font-size:13px}
+}

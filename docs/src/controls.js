@@ -86,6 +86,9 @@ import { blankInput } from './game.js';
 // V13.2 Kern-Buttons (menschliche Haende): Sprung, Sprint/Item,
 // Spezial, Angriff/Schild, Stampf, Weitsprung - Richtungen ueber
 // Stick/Pad, Halten/Loslassen/Charge statt Zusatz-Knopf-Kombos.
+// V69 (Leon): nur 5 Sekunden Zeit, eine Taste zu druecken,
+// sonst bricht die Belegung automatisch ab.
+export const MAPPING_CAPTURE_TIMEOUT_MS = 5000;
 export const CORE_BUTTONS = ['jump', 'run', 'action', 'push', 'shield', 'pound', 'longJump']; // V17 Schild getrennt von Sprung/Angriff
 export const ACTIONS = [
   { id: 'jump', name: 'Springen' },
@@ -3287,6 +3290,34 @@ export function createControls({
     // capturable buttons (fresh press), not confirm/back.
     let capture = null; // {action, kind:'touch'|'pad'|'key', seed:Map}
     let captureRaf = 0;
+    // V69: 5-Sekunden-Abbruch + virtuelles Layout als Overlay oben.
+    let captureTimer = 0, captureCountdownTimer = 0, captureDeadline = 0;
+    let layoutTopEl = null, captureBarEl = null;
+    function updateCaptureOverlay() {
+      const viz = panel.querySelector('#edInputViz');
+      const kb = panel.querySelector('#edKeyboardLayout');
+      const showPad = capture?.kind === 'pad';
+      const showKey = capture?.kind === 'key';
+      // Genau EIN virtuelles Geraet sichtbar: Controller und
+      // Tastatur/Maus koennen nie ueberlappen. Ohne laufende
+      // Belegung ist keins eingeblendet (verschwindet nach Belegen).
+      if (viz) viz.style.display = showPad ? 'block' : 'none';
+      if (kb) kb.style.display = showKey ? 'block' : 'none';
+      if (layoutTopEl) {
+        layoutTopEl.classList.toggle('capture-overlay', showPad || showKey);
+        layoutTopEl.classList.toggle('is-capturing', showPad || showKey);
+        layoutTopEl.dataset.captureKind = showPad ? 'pad' : showKey ? 'key' : '';
+        layoutTopEl.setAttribute?.('aria-hidden', showPad || showKey ? 'false' : 'true');
+      }
+      if (captureBarEl) {
+        const left = capture ? Math.max(0, Math.ceil((captureDeadline - Date.now()) / 1000)) : 0;
+        captureBarEl.textContent = capture
+          ? `${showPad ? '🎮' : '⌨'} „${actionName(capture.action)}“ belegen – ` +
+            `Eingabe druecken/tippen · noch ${left} s`
+          : '';
+        captureBarEl.style.display = (showPad || showKey) ? '' : 'none';
+      }
+    }
 
     const items = {};
     const makeItem = (id, label, cls) => {
@@ -3492,8 +3523,10 @@ export function createControls({
         el.style.display=el.dataset.kind===kind?'':'none';
         if(el.dataset.kind!==kind)el.remove();
       });
-      show('#edControllerType,#edInputViz,#edStickValues',kind==='pad');
-      show('#edKeyboardLayout',kind==='key'); // V60 Tastatur/Maus-Layout oben
+      show('#edControllerType,#edStickValues',kind==='pad');
+      // V69: virtueller Controller / Tastatur+Maus nur waehrend der
+      // Belegung als Overlay in der oberen Screen-Haelfte.
+      updateCaptureOverlay();
       show('.ed-stick-controls',kind==='pad'); show('#edResetRow',true); // V58 Sticks nur Controller
       panel.querySelectorAll('.mapping-cell').forEach(el=>{
         el.style.display=el.dataset.kind===kind?'':'none';
@@ -3728,7 +3761,16 @@ export function createControls({
     // per Touchscreen tippbar zum Einstellen. Selbiges Tastatur/Maus.
     const layoutTop = document.createElement('div');
     layoutTop.className = 'editor-layout-top';
-    layoutTop.style.cssText = 'order:-1;width:100%';
+    layoutTopEl = layoutTop;
+    // V69: kein Platz im Fluss mehr – fixed Overlay oben (CSS
+    // .capture-overlay), snapt von oben in die sichtbare Haelfte,
+    // egal wo in der Liste man gerade ist. Darunter ist nichts
+    // bedienbar (Overlay faengt alle Taps), nach dem Belegen weg.
+    const captureBar = document.createElement('div');
+    captureBar.className = 'capture-countdown';
+    captureBar.setAttribute?.('role', 'status');
+    captureBarEl = captureBar;
+    layoutTop.appendChild(captureBar);
     const mappingScroll = panel.querySelector('.mapping-scroll');
     if (mappingScroll?.parentNode) mappingScroll.parentNode.insertBefore(layoutTop, mappingScroll);
     layoutTop.appendChild(vizEl);
@@ -3778,6 +3820,7 @@ export function createControls({
         (acts.length ? acts.map(actionName).join(' + ') :
           'nicht belegt – tippe unten eine Aktion an und dann hier den Button.');
     });
+    updateCaptureOverlay();
     kbLayout.addEventListener('click', e => {
       const btn = e.target.closest?.('[data-key-code]');
       if (!btn) return;
@@ -3946,9 +3989,13 @@ export function createControls({
     function stopCaptureListeners() {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(captureRaf);
       captureRaf = 0;
+      if (captureTimer) clearTimeout(captureTimer);
+      if (captureCountdownTimer) clearInterval(captureCountdownTimer);
+      captureTimer = 0; captureCountdownTimer = 0; captureDeadline = 0;
       if (typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', onCaptureKey, true);
         window.removeEventListener('keyup', onCaptureKeyUp, true);
+        window.removeEventListener('mousedown', onCaptureMouse, true);
       }
     }
     function finishCapture({ input = null, reason = null, slot = null, pad = null } = {}) {
@@ -3963,6 +4010,10 @@ export function createControls({
       } else if (reason === 'disconnect') {
         status.textContent =
           'Controller getrennt – Belegung abgebrochen. Tippe die Aktion erneut an, sobald er wieder verbunden ist.';
+      } else if (reason === 'timeout') {
+        status.textContent =
+          '⏱ Zeit um (5 Sekunden) – Belegung automatisch abgebrochen. ' +
+          'Tippe die Aktion erneut an, wenn du bereit bist.';
       } else if (reason === 'escape') {
         status.textContent = 'Tasten-Belegung abgebrochen.';
       } else if (reason && reason !== 'replaced' && reason !== 'close') {
@@ -3984,6 +4035,7 @@ export function createControls({
         action: done.action, kind: done.kind, input, ok, reason, slot,
         playerIndex: done.playerIndex
       });
+      updateCaptureOverlay(); // belegt/abgebrochen: Layout verschwindet
       renderMapping();
       return true;
     }
@@ -4031,7 +4083,17 @@ export function createControls({
             ? `Drücke jetzt den Controller-Button für „${name}“, drücke den linken Stick hoch/runter oder den rechten Stick in eine Richtung …`
             : `Tippe oben im Controller-Layout den Button für „${name}“ an (oder drücke ihn am Controller) …`)
           : `Tippe oben im Tastatur-Layout die Taste für „${name}“ an oder drücke sie … (Esc bricht ab)`));
-      emitCapture({ phase: 'start', action, kind, input: null, ok: false, reason: null, slot: null, playerIndex });
+      // V69: 5 Sekunden ab jetzt, dann automatisch abbrechen.
+      captureDeadline = Date.now() + MAPPING_CAPTURE_TIMEOUT_MS;
+      captureTimer = setTimeout(() => {
+        if (capture) finishCapture({ reason: 'timeout' });
+      }, MAPPING_CAPTURE_TIMEOUT_MS);
+      captureTimer?.unref?.();
+      captureCountdownTimer = setInterval(updateCaptureOverlay, 200);
+      captureCountdownTimer?.unref?.();
+      updateCaptureOverlay(); // Controller/Tastatur blendet oben ein
+      emitCapture({ phase: 'start', action, kind, input: null, ok: false, reason: null, slot: null, playerIndex,
+        timeoutMs: MAPPING_CAPTURE_TIMEOUT_MS });
       if (kind === 'pad') {
         pollGamepads();
         for (const pad of rawPads()) seedCapturePad(pad);
@@ -4040,6 +4102,7 @@ export function createControls({
       if (kind === 'key') {
         window.addEventListener('keydown', onCaptureKey, true);
         window.addEventListener('keyup', onCaptureKeyUp, true);
+        window.addEventListener('mousedown', onCaptureMouse, true);
       }
       return true;
     }
@@ -4122,6 +4185,17 @@ export function createControls({
       }
       finishCapture({ input: e.code });
     }
+    // V69: echte Maus-Taste sofort uebernehmen (analog Controller).
+    // Klicks auf die virtuellen Tasten selbst laesst der Layout-
+    // Click-Handler uebernehmen, sonst wuerde MouseLeft gewinnen.
+    function onCaptureMouse(e) {
+      if (!capture || capture.kind !== 'key') return;
+      if (e.target?.closest?.('[data-key-code]')) return;
+      const input = ['MouseLeft', 'MouseMiddle', 'MouseRight'][e.button];
+      if (!input) return;
+      e.preventDefault?.(); e.stopPropagation?.();
+      finishCapture({ input });
+    }
     function onCaptureKeyUp(e) {
       if (!capture || capture.kind !== 'key' ||
           capture.action !== 'longJump') return;
@@ -4160,7 +4234,9 @@ export function createControls({
       },
       isCapturing: () => !!capture,
       getCaptureState: () => capture
-        ? { capturing: true, action: capture.action, kind: capture.kind, playerIndex: capture.playerIndex }
+        ? { capturing: true, action: capture.action, kind: capture.kind, playerIndex: capture.playerIndex,
+            timeoutMs: MAPPING_CAPTURE_TIMEOUT_MS,
+            remainingMs: Math.max(0, captureDeadline - Date.now()) }
         : { capturing: false, action: null, kind: null, playerIndex: editorPlayer }
     };
     function renderMapping() {
@@ -4276,7 +4352,11 @@ export function createControls({
           del.title = `Belegung löschen (${KIND_LABEL[kind]})`;
           del.setAttribute('aria-label', `Belegung für ${action.name} (${KIND_LABEL[kind]}) löschen`);
           del.disabled = !binds.length;
+          del.dataset.deleteImmediate = 'true';
+          // V69 (Leon): ✕ druecken loescht SOFORT – kein Doppel-Tap,
+          // kein zweites Loeschen, keine Bestaetigung.
           del.addEventListener('click', () => {
+            if (capture) finishCapture({ reason: 'replaced' });
             const next = deleteBind(MAPS[kind](), action.id);
             playerAt(editorPlayer)[MAP_FIELD[kind]] = next;
             save(); applyLayout(); renderMapping();
