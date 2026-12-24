@@ -411,6 +411,14 @@ export function spawnProtectionState(p, t = 0) {
 // {x, y} plus centre, effective zoom/scale, visible world size and
 // the look state (lookOffset/appliedLook = legacy horizontal,
 // lookOffsetX/Y + appliedLookX/Y + dominant lookX/lookY).
+// V55 Foto-Modus im Spiel: freie Kamera ueber der pausierten Map.
+// x/y = Welt-Mittelpunkt, zoom 0.35 (ganze Map) .. 2.6 (nah dran).
+export const PHOTO_CAM_V55={zoomMin:.35,zoomMax:2.6,zoomDefault:1};
+export function photoCameraView(cam,VW,VH){
+  const zoom=Math.max(PHOTO_CAM_V55.zoomMin,Math.min(PHOTO_CAM_V55.zoomMax,cam?.zoom||1));
+  const scale=(VH/720)*zoom, viewW=VW/scale, viewH=VH/scale;
+  return {x:(cam?.x||0)-viewW/2,y:(cam?.y||0)-viewH/2,viewW,viewH,scale,centerX:cam?.x||0,centerY:cam?.y||0,zoom};
+}
 export function computeCamera(opts = {}) {
   const view = opts.view || {};
   const vw = Math.max(1, view.w || view.width || VIEW_W);
@@ -4886,6 +4894,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
   // setLookInputs() array, match.inputs, match.options.inputs,
   // player.input, lookLeft/Right/Up/Down fields on the player itself.
   let lookInputs = (options && options.lookInputs) || null;
+  let photoCam=null; // V55 freie Foto-Kamera (null = normale Kamera)
   const lookOverride = [null, null, null, null];
   // Smoothed camera state per viewport ('single' | 'split0' | 'split1'
   // | 'shared'); reset on match/round change so respawns snap.
@@ -9078,6 +9087,11 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     lastDrawAt = now;
     c.clearRect(0, 0, VW, VH);
     const n = match.players.length;
+    if (photoCam) { // V55: pausierte Map, frei fliegen, keine HUD/Minimap
+      const cam=photoCameraView(photoCam,VW,VH); lastCameras.photo=cam;
+      drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
+      return;
+    }
     const face = n === 2 && match.options &&
       match.options.mode === 'local' && !!match.options.faceToFace;
     if (n >= 3) {
@@ -9317,6 +9331,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // or lookX/lookY, read live each frame). Shared 3-4P camera uses
     // the first living player's look, moderately clamped.
     setLookInputs(inputs) { lookInputs = Array.isArray(inputs) ? inputs : null; },
+    setPhotoCamera(cam) { photoCam = cam ? {...cam} : null; return photoCam; }, // V55
+    photoCamera() { return photoCam ? {...photoCam} : null; },
     setLook(playerIndex, left, right, up = false, down = false) {
       const i = Math.floor(playerIndex) || 0;
       if (i >= 0 && i < lookOverride.length) {

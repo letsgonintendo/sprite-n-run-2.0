@@ -1661,7 +1661,7 @@ function focusablesFor(name) {
         ...profilePickButtons.banner.map(b => b.el),
         ...achievementButtons.map(b => b.el), $('profileBack')];
     case 'help': return [$('helpBack')];
-    case 'pause': return [$('pauseResume'), $('pauseRestart'),
+    case 'pause': return [$('pauseResume'), $('pausePhoto'), $('pauseRestart'),
       $('pauseControls'), $('pauseMainMenu')];
     default: return [];
   }
@@ -3433,6 +3433,7 @@ function togglePause() {
   }
 }
 function goMainMenu() {
+  exitGamePhoto(false);
   clearTimeout(resultTimer); resultTimer = 0; resultState = null;
   paused = false;
   flow = false;
@@ -3836,6 +3837,11 @@ const prevKeyboard = [blankInput(), blankInput()];
 // verloren gehen: Press wird gepuffert (pendingKeyPresses, oben) und
 // beim nächsten Lesen als gehalten + *Pressed geliefert (V8.2).
 window.addEventListener('keydown', e => {
+  if (gamePhoto.active) { // V55 Foto-Flug statt Spiel-Inputs
+    if (e.code === 'Escape' && !e.repeat) { exitGamePhoto(true); return; }
+    if ((e.code === 'KeyF' || e.code === 'Enter') && !e.repeat) gamePhotoShot();
+    gamePhoto.keys.add(e.code); e.preventDefault(); return;
+  }
   // In Eingabefeldern (Raum-Code!) ist Tippen Tippen: A/D/W/S/B/Backspace
   // dürfen weder den Fokus bewegen noch zurücknavigieren (V8.2).
   const target = e.target;
@@ -3910,6 +3916,7 @@ window.addEventListener('keydown', e => {
   }
 });
 window.addEventListener('keyup', e => {
+  gamePhoto.keys.delete(e.code);
   keys.delete(e.code);
   if (screen && e.code === 'Space') e.preventDefault();
 });
@@ -4862,7 +4869,7 @@ function maybeStartVoiceCall() {
 
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
-const photoState = { idx: 1, yaw: .42, pitch: .16, roll: 0, dist: 3.4, fov: 30,
+const photoState = { idx: 1, yaw: .42, pitch: .16, roll: 0, dist: 5.4, fov: 30, // V55: ganz sehen (war 3.4, Modell abgeschnitten)
   panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V28: ohne Hintergrund/Plattform/Schatten
 const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
 function drawPhotoFrame(now) {
@@ -4900,7 +4907,7 @@ function wirePhoto() {
     if (pointers.size === 2) {
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
-      if (cv._pinch) photoState.dist = Math.max(1.8, Math.min(6, photoState.dist * cv._pinch / d));
+      if (cv._pinch) photoState.dist = Math.max(2.8, Math.min(9, photoState.dist * cv._pinch / d));
       cv._pinch = d; $('photoZoom').value = Math.round(photoState.dist * 10); return;
     }
     if (!drag) return;
@@ -4911,7 +4918,7 @@ function wirePhoto() {
   const end = e => { pointers.delete(e.pointerId); if (!pointers.size) { drag = null; cv._pinch = 0; } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { e.preventDefault();
-    photoState.dist = Math.max(1.8, Math.min(6, photoState.dist + Math.sign(e.deltaY) * .22));
+    photoState.dist = Math.max(2.8, Math.min(9, photoState.dist + Math.sign(e.deltaY) * .3));
     $('photoZoom').value = Math.round(photoState.dist * 10); }, { passive: false });
   $('photoPrev').addEventListener('click', () => { photoState.idx = (photoState.idx + CHARACTERS.length - 1) % CHARACTERS.length; });
   $('photoNext').addEventListener('click', () => { photoState.idx = (photoState.idx + 1) % CHARACTERS.length; });
@@ -4921,8 +4928,8 @@ function wirePhoto() {
   $('photoRoll').addEventListener('input', e => { photoState.roll = Number(e.target.value) * Math.PI / 180; });
   $('photoFov').addEventListener('input', e => { photoState.fov = Number(e.target.value); });
   $('photoReset').addEventListener('click', () => { Object.assign(photoState,
-    { yaw:.42, pitch:.16, roll:0, dist:3.4, fov:30, panX:0, panY:0 });
-    $('photoZoom').value = 34; $('photoRoll').value = 0; $('photoFov').value = 30; });
+    { yaw:.42, pitch:.16, roll:0, dist:5.4, fov:30, panX:0, panY:0 });
+    $('photoZoom').value = 54; $('photoRoll').value = 0; $('photoFov').value = 30; });
   $('photoShot').addEventListener('click', () => {
     const c = CHARACTERS[photoState.idx % CHARACTERS.length];
     const a = document.createElement('a');
@@ -4933,6 +4940,131 @@ function wirePhoto() {
   $('photoBack').addEventListener('click', goBack);
 }
 wirePhoto();
+
+// --- V55 Foto-Modus im Spiel: Map pausiert, frei durch die 3D-Welt
+// fliegen (Parallax-Layer geben die Tiefe), Fotos speichern.
+// Hauptmenue-Foto-Modus bleibt unveraendert daneben bestehen.
+const gamePhoto = { active:false, x:0, y:360, zoom:1, padPrev:{}, keys:new Set() };
+function enterGamePhoto() {
+  if (!document.body.classList.contains('playing')) return;
+  paused = true; // Simulation steht, Welt bleibt sichtbar
+  const cam = renderer.cameras?.().single || renderer.cameras?.().shared || {};
+  const pl = match.players[0] || { x:0, y:360, w:48, h:72 };
+  gamePhoto.x = cam.centerX ?? (pl.x + (pl.w||48)/2);
+  gamePhoto.y = cam.centerY ?? (pl.y + (pl.h||72)/2);
+  gamePhoto.zoom = 1; gamePhoto.active = true; gamePhoto.padPrev = {};
+  renderer.setPhotoCamera?.(gamePhoto);
+  document.body.classList.add('game-photo');
+  $('gamePhotoBar')?.classList.remove('hidden');
+  showScreen(null);
+  showToast('📷 Foto-Modus: Map pausiert – frei fliegen, F = Foto, Esc = zurück', 3200);
+}
+function exitGamePhoto(backToPause = true) {
+  if (!gamePhoto.active) return;
+  gamePhoto.active = false; gamePhoto.keys.clear();
+  renderer.setPhotoCamera?.(null);
+  document.body.classList.remove('game-photo');
+  $('gamePhotoBar')?.classList.add('hidden');
+  controls.releaseAllInputs?.('photo-exit'); controls.resetEdges?.(); keys.clear();
+  if (backToPause) { paused = true; showScreen('pause'); }
+}
+function gamePhotoShot() {
+  // Naechsten Frame ohne Foto-Leiste/HUD aufnehmen: 2D + 3D-Layer mergen.
+  const bar = $('gamePhotoBar'); bar?.classList.add('hidden');
+  requestAnimationFrame(() => {
+    try {
+      const src = $('game'), gl = $('game3d');
+      const out = document.createElement('canvas');
+      out.width = src.width; out.height = src.height;
+      const g = out.getContext('2d');
+      g.drawImage(src, 0, 0);
+      if (gl) g.drawImage(gl, 0, 0, out.width, out.height);
+      const a = document.createElement('a');
+      a.download = 'sprite-n-run-foto-' + (match.course?.id || 'map') + '.png';
+      a.href = out.toDataURL('image/png'); a.click();
+      showToast('📸 Foto gespeichert', 2200);
+    } catch { showToast('Foto konnte nicht gespeichert werden.', 2600); }
+    if (gamePhoto.active) bar?.classList.remove('hidden');
+  });
+}
+function updateGamePhoto(dt) {
+  if (!gamePhoto.active) return;
+  const speed = 900 / gamePhoto.zoom;
+  let mx = 0, my = 0, mz = 0;
+  const k = gamePhoto.keys;
+  if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
+  if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
+  if (k.has('KeyW') || k.has('ArrowUp')) my -= 1;
+  if (k.has('KeyS') || k.has('ArrowDown')) my += 1;
+  if (k.has('KeyQ')) mz -= 1;
+  if (k.has('KeyE')) mz += 1;
+  // Controller: linker Stick fliegt, rechter Stick Y / Trigger zoomen,
+  // A (0) = Foto, B (1) = zurueck.
+  try {
+    const pad = (navigator.getGamepads ? [...navigator.getGamepads()] : [])
+      .find(p => p && p.connected !== false);
+    if (pad) {
+      const dz = v => Math.abs(v || 0) > .18 ? v : 0;
+      mx += dz(pad.axes[0]); my += dz(pad.axes[1]);
+      mz += -dz(pad.axes[3]);
+      if (pad.buttons[7]?.pressed) mz += 1;
+      if (pad.buttons[6]?.pressed) mz -= 1;
+      const a = !!pad.buttons[0]?.pressed, b = !!pad.buttons[1]?.pressed;
+      if (a && !gamePhoto.padPrev.a) gamePhotoShot();
+      if (b && !gamePhoto.padPrev.b) { exitGamePhoto(true); return; }
+      gamePhoto.padPrev = { a, b };
+    }
+  } catch { /* kein Pad */ }
+  const w = match.course?.width || 3840;
+  gamePhoto.x = ((gamePhoto.x + mx * speed * dt) % w + w) % w; // Map loopt
+  gamePhoto.y = Math.max(-900, Math.min(900, gamePhoto.y + my * speed * dt));
+  gamePhoto.zoom = Math.max(.35, Math.min(2.6,
+    gamePhoto.zoom * Math.exp(mz * dt * 1.6)));
+  renderer.setPhotoCamera?.(gamePhoto);
+}
+function wireGamePhoto() {
+  const stage = $('stage'); if (!stage || stage._photoWired) return;
+  stage._photoWired = true;
+  const pointers = new Map(); let pinch = 0;
+  stage.addEventListener('pointerdown', e => {
+    if (!gamePhoto.active || e.target.closest?.('button')) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!gamePhoto.active || !pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    const rect = stage.getBoundingClientRect();
+    const scale = (rect.height / 720) * gamePhoto.zoom || 1;
+    if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
+      if (pinch) gamePhoto.zoom = Math.max(.35, Math.min(2.6,
+        gamePhoto.zoom * d / pinch));
+      pinch = d;
+    } else {
+      gamePhoto.x -= (e.clientX - prev[0]) / scale;
+      gamePhoto.y -= (e.clientY - prev[1]) / scale;
+      const w = match.course?.width || 3840;
+      gamePhoto.x = ((gamePhoto.x % w) + w) % w;
+      gamePhoto.y = Math.max(-900, Math.min(900, gamePhoto.y));
+    }
+    renderer.setPhotoCamera?.(gamePhoto);
+  });
+  const end = e => { pointers.delete(e.pointerId); if (!pointers.size) pinch = 0; };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+  stage.addEventListener('wheel', e => {
+    if (!gamePhoto.active) return;
+    e.preventDefault();
+    gamePhoto.zoom = Math.max(.35, Math.min(2.6,
+      gamePhoto.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    renderer.setPhotoCamera?.(gamePhoto);
+  }, { passive:false });
+  $('gamePhotoShot')?.addEventListener('click', gamePhotoShot);
+  $('gamePhotoExit')?.addEventListener('click', () => exitGamePhoto(true));
+}
+wireGamePhoto();
 
 // --- Buttons ---------------------------------------------------------------------
 $('versusLocal').addEventListener('click', () => {
@@ -5407,6 +5539,9 @@ $('pauseResume').addEventListener('click', () => {
   if (onlineState.started) onlineSend({ type: 'pause', paused: false });
   resumeGame();
 });
+$('pausePhoto').addEventListener('click', () => {
+  if (screen === 'pause') enterGamePhoto();
+});
 $('pauseRestart').addEventListener('click', () => {
   if (screen === 'pause') startMatch(match.options.mode);
 });
@@ -5653,6 +5788,7 @@ function frameLoop(now) {
     if (jingle) { try { music.jingle(jingle); } catch { /* ignore */ } }
     updateHud();
   }
+  updateGamePhoto(dt);
   drawPreviews(now);
   renderer.draw(match);
 }
