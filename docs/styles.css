@@ -3121,3 +3121,35 @@ body.menu-open .touch-gesture-hint { display: none; }
 /* V20.1 Mein Standard */
 #myDefaultStatus { white-space: pre-line; text-align: left; }
 #myDefaultCode { width: 100%; min-height: 64px; resize: vertical; }
+
+/* V53 Menü-Hintergrund: Schriftzug + alle 16 Charaktere statt Spiel.
+   Startbildschirm bleibt gleich (Backdrop dort versteckt). */
+.menu-backdrop{display:none}
+body[data-screen]:not([data-screen="title"]):not([data-screen=""]) .overlay{
+  background:radial-gradient(900px 520px at 50% -10%,rgba(255,159,46,.28),transparent 62%),
+    radial-gradient(820px 480px at 12% 8%,rgba(255,46,136,.22),transparent 60%),
+    linear-gradient(180deg,#241332 0%,#12352c 58%,#072a40 100%);
+  backdrop-filter:none}
+body[data-screen]:not([data-screen="title"]):not([data-screen=""]) .menu-backdrop{
+  display:flex;position:absolute;inset:0;z-index:0;flex-direction:column;
+  align-items:center;justify-content:space-between;pointer-events:none;
+  padding:calc(10px + var(--safe-t)) 8px calc(6px + var(--safe-b));overflow:hidden}
+.menu-backdrop-logo{font-size:clamp(34px,8vmin,72px);font-weight:900;letter-spacing:2px;
+  line-height:1;text-align:center;filter:drop-shadow(0 6px 18px rgba(0,0,0,.65))}
+.menu-backdrop-chars{display:flex;align-items:flex-end;justify-content:center;width:100%;
+  max-width:1280px;opacity:.92}
+.menu-backdrop-chars img{width:6.25%;max-height:24vmin;object-fit:contain;image-rendering:pixelated;
+  filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
+.overlay>.screen{position:relative;z-index:1}
+#screenControlsHub{width:100%;max-width:none;background:transparent;border:none;box-shadow:none;text-align:center}
+.controls-hub-menu{width:min(700px,100%);margin-inline:auto}
+/* V53 Geräte-Menüs: leicht transparent, nach allen vier Richtungen
+   ausfadend wie Hauptmenü-Punkte, kein hartes Popup-Fenster. */
+.editor-fade-window{
+  background:radial-gradient(ellipse 92% 88% at 50% 50%,rgba(18,28,52,.88) 58%,rgba(18,28,52,.55) 82%,rgba(18,28,52,0) 100%) !important;
+  border:none !important;box-shadow:none !important;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent),linear-gradient(180deg,transparent,#000 3%,#000 97%,transparent);
+  -webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent),linear-gradient(180deg,transparent,#000 3%,#000 97%,transparent);
+  mask-composite:intersect}
+.sprint-setting-row{align-items:center;gap:10px}
+#edSprintToggle{font-weight:900}

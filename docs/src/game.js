@@ -364,6 +364,7 @@ function makePlayer(match, index) {
     blockHeld: 0, perfectBlockReady: 0, parryCount: 0, grabbedTimer: 0,
     signatureCooldown: 0, nukeCooldown: 0, chainStunTimer: 0,
     heavyCd: { side:0, up:0, down:0, neutral:0 }, heavyLock:0, heavyKind:null, heavyBuffer:null,
+    airJumpsUsed:0, comboSeq:[], comboSeqTimer:0, comboAttackCooldown:0, lastComboAttack:null,
     potionTimer: 0, emotion: 'neutral', emotionTimer: 0, emotionColor: '#22e6ff',
     mapPreview: false, eduardCharge: 0, eduardStage: 0, eduardBlockTimer: 0, eduardHairTimer: 0, eduardUpTimer: 0, lastAttackNearAt: -9,
     // V12.6 transformation forms: active form + remaining time, brief
@@ -2810,6 +2811,17 @@ function tryJump(match, p, input) {
     emit(match, 'jump', center(p).x, p.y - 14, 'WALL JUMP!', '#ffffff');
     return true;
   }
+  // V53 zweiter Sprung in der Luft (1x pro Luftphase, Reset am Boden).
+  if (!p.grounded && p.coyote <= 0) {
+    if ((p.airJumpsUsed||0) >= 1 || p.inWater || p.climbing || p.groundPounding || p.poundHover > 0) return false;
+    p.airJumpsUsed = (p.airJumpsUsed||0) + 1;
+    p.jumpBuffer = 0; p.vy = -PHYS.doubleJumpVelocity * 0.92 * moveOf(p).jump;
+    p.grounded = false; p.longJumping = false; p.jumpTimer = 0.22; p.squash = -0.24;
+    startFlip(p, p.facing, 0.42);
+    dustPuff(match, center(p).x, center(p).y + 24, -p.facing, 5);
+    emit(match, 'airJump', center(p).x, p.y - 16, 'ZWEITER SPRUNG!', '#7dd7ff', { player:p.index, airJumpsUsed:p.airJumpsUsed });
+    return true;
+  }
   if (!(p.grounded || p.coyote > 0)) return false;
   const speed = Math.abs(p.vx);
   p.jumpBuffer = 0; p.coyote = 0; p.grounded = false;
@@ -3322,6 +3334,63 @@ export const HEAVY_UP_VY_V52 = {
   detektiv:-1390, rennfahrerin:-1410, cyberpunk:-1450,
 };
 export function heavyUpVelocity(character){ return HEAVY_UP_VY_V52[character] ?? -1385; }
+// V53 Kombi-Angriffe (Leon): Q=Quick-Knopf, H=Heavy-Knopf. Heavy wird
+// NIE ueber den Quick-Knopf ausgeloest und ist kein Teil der normalen
+// Quick-Kombo; erst die vollstaendige Input-Folge (max. 4 Inputs)
+// loest einen eigenen Kombi-Angriff je Charakter aus. Beispiele:
+// Q-H, Q-Q-H, Q-Q-Q-H, H-Q-Q. Dazu alle 4er-Folgen, die nicht schon
+// durch eine kuerzere Beispiel-Folge vorzeitig ausgeloest wuerden.
+export const COMBO_SEQUENCES_V53=['QH','QQH','HQQ','QQQH','HHQQ','HQHQ','HQQH','HHHQ','HHHH','HHQH','HQHH'];
+const COMBO_BASE_V53={
+ leon:['Halo-Ketten','Portal-Morgenstern','Heiligenschein','Ketten-Wirbel'],mori:['Maus-Klick','Stuhl-Roll','Monitor-Blitz','Tastatur-Salve'],
+ eduard:['Pump-Schlag','Hantel-Wirbel','Posing-Hieb','Max-Pump'],astronaut:['Jetpack-Schlag','Sternen-Punch','Orbit-Kick','Nova-Ramm'],
+ ninja:['Schatten-Schnitt','Shuriken-Tanz','Rauch-Klinge','Spuraito-Finale'],cowboy:['Lasso-Zug','Sporen-Kick','Revolver-Wirbel','Rodeo-Finale'],
+ waldlaeuferin:['Blatt-Schnitt','Pfeil-Tanz','Wald-Wirbel','Blattsturm'],piratin:['Saebel-Hieb','Enter-Kick','Kanonen-Wirbel','Beute-Finale'],
+ ritter:['Wappen-Stoss','Schwert-Bogen','Schild-Ramm','Ritter-Finale'],roboter:['Volt-Punch','Kern-Puls','Servo-Kick','Ueberladung'],
+ magierin:['Mana-Schlag','Sternen-Wirbel','Frost-Bogen','Nova-Zauber'],samurai:['Katana-Schnitt','Ehren-Bogen','Blitz-Zug','Kirschblueten-Finale'],
+ wikingerin:['Axt-Hieb','Runen-Kick','Schild-Wirbel','Sturm-Finale'],detektiv:['Lupen-Schlag','Spuren-Kick','Rauch-Wirbel','Fall-geloest'],
+ rennfahrerin:['Turbo-Punch','Drift-Kick','Speed-Wirbel','Zielflaggen-Finale'],cyberpunk:['Neon-Schnitt','Hack-Puls','Chrom-Kick','Glitch-Finale']};
+export const COMBO_ATTACKS_V53=Object.fromEntries(Object.entries(COMBO_BASE_V53).map(([id,names])=>[
+ id,Object.fromEntries(COMBO_SEQUENCES_V53.map((seq,i)=>[seq,{
+   sequence:seq,name:`${names[i%names.length]} ${seq.split('').join('-')}!`,
+   damage:seq.length>=4?3:2,knock:300+seq.length*55,range:(1.55+seq.length*0.18)*CHAR_LENGTH,
+   heavyFinisher:seq.endsWith('H')}]))]));
+export function comboAttackFor(character,sequence){return COMBO_ATTACKS_V53[character]?.[sequence]||null;}
+function executeComboAttack(match,p,seq,input={}){
+  const spec=comboAttackFor(p.character,seq); if(!spec)return false;
+  const c=center(p); const dirY=input.lookUp||input.up?-1:input.lookDown||input.down?1:0;
+  p.comboSeq=[];p.comboSeqTimer=0;p.comboAttackCooldown=0.9;p.lastComboAttack={sequence:seq,name:spec.name,at:match.time||0};
+  p.swingTimer=HIT_VISUAL_V51.heavyDuration;p.swingKind='combo'+seq;
+  startAttackVisual(p,spec.heavyFinisher?'heavySide':'quickFront',dirY);
+  if(spec.heavyFinisher){p.heavyLock=Math.max(p.heavyLock||0,0.45);p.heavyKind='combo';}
+  else p.punchCooldown=Math.max(p.punchCooldown||0,0.34);
+  p.pushTimer=0;p.blockHeld=0;p.vx+=p.facing*(90+seq.length*25);
+  if(dirY<0&&!p.grounded)p.vy=Math.min(p.vy,-320);
+  emit(match,'comboAttack',c.x+p.facing*spec.range*0.6,c.y+dirY*40,spec.name,'#ffd83d',
+    {player:p.index,sequence:seq,character:p.character,damage:spec.damage,range:spec.range/CHAR_LENGTH});
+  const inBox=(ex,ey)=>{const dx=wrappedDx(match,ex,c.x);
+    return Math.sign(dx||p.facing)===p.facing&&Math.abs(dx)<=spec.range&&Math.abs(ey-c.y-dirY*36)<=92;};
+  punchEnemies(match,p,inBox);
+  const targets=match.players.filter(o=>o!==p&&!o.eliminated&&inBox(center(o).x,center(o).y));
+  if(targets.length){const v=targets[0];
+    const st=combatHit(match,p,v,spec.damage,spec.knock,spec.name,{combo:!spec.heavyFinisher});
+    if(['hit','absorbed','life'].includes(st)){v.vx=p.facing*spec.knock/moveOf(v).weight;
+      v.vy=dirY<0?-720:dirY>0?620:-260;v.grounded=false;}}
+  return true;
+}
+// Registriert einen frischen Q/H-Input. true = Kombi-Angriff wurde
+// statt des normalen Angriffs ausgefuehrt.
+export function registerComboInput(match,p,token,input={}){
+  if(!p.comboSeq)p.comboSeq=[];
+  if((p.comboAttackCooldown||0)>0){p.comboSeq=[];return false;}
+  const seq=[...p.comboSeq,token].slice(-4);
+  for(let len=Math.min(4,seq.length);len>=2;len--){
+    const cand=seq.slice(-len).join('');
+    if(comboAttackFor(p.character,cand)) return executeComboAttack(match,p,cand,input);
+  }
+  p.comboSeq=seq;p.comboSeqTimer=0.95;return false;
+}
+
 export function ensureHeavyState(p){
   if(!p.heavyCd) p.heavyCd={side:0,up:0,down:0,neutral:0};
   if(p.heavyLock==null)p.heavyLock=0;
@@ -3520,7 +3589,7 @@ function punchTargetInRange(match,p){
   }
   if(p.character==='eduard' && p.eduardUpIntent){
     return match.players.some(o=>o!==p&&!o.eliminated&&
-      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=upSpec.halfCross &&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=attackHitSpec(p.character,'eduardUp').halfCross &&
       center(p).y-center(o).y>0 && center(p).y-center(o).y<=1.25*CHAR_LENGTH);
   }
   const range=attackHitSpec(p.character,'quickFront').range;
@@ -3894,7 +3963,9 @@ function stepPlayer(match, p, input, dt) {
   p.nukeCooldown=Math.max(0,(p.nukeCooldown||0)-dt);
   p.punchCooldown=Math.max(0,(p.punchCooldown||0)-dt);
   p.punchTimer=Math.max(0,(p.punchTimer||0)-dt);
-  if(p.grounded) p.heavyUpUsed=false;
+  if(p.grounded){p.heavyUpUsed=false;p.airJumpsUsed=0;}
+  p.comboAttackCooldown=Math.max(0,(p.comboAttackCooldown||0)-dt);
+  if(p.comboSeqTimer>0){p.comboSeqTimer-=dt;if(p.comboSeqTimer<=0)p.comboSeq=[];}
   if(p.pendingHeavy){
     if(p.stun>0||p.eliminated) p.pendingHeavy=null;
     else { p.pendingHeavy.timer-=dt;
@@ -3945,7 +4016,8 @@ function stepPlayer(match, p, input, dt) {
     if(Math.abs(p.vx)<=30 && !input.sneak) p.vx=0; // standing charge stays planted
   }
   if(p.character==='eduard' && !input.action && p.prevAction && p.eduardCharge>0){
-    if(heavyReady(p,'neutral')) startHeavy(match,p,'neutral',input); else p.eduardCharge=0;
+    if(registerComboInput(match,p,'H',input)) p.eduardCharge=0;
+    else if(heavyReady(p,'neutral')) startHeavy(match,p,'neutral',input); else p.eduardCharge=0;
   }
   p.prevAction=!!input.action;
   const activeNuke=match.nukes?.find(n=>n.owner===p.index);
@@ -4170,7 +4242,7 @@ function stepPlayer(match, p, input, dt) {
     if (p.pushHoldTimer>=HEAVY_V52.quickHoldInterval && p.punchCooldown<=0 && p.perfectBlockReady<=0 &&
         !airCapped && punchTargetInRange(match,p)) {
       const charge=(p.chargeTimer||0)>0.6 ? (p.chargeLevel||0) : 0;
-      if (doPunch(match,p,charge)) {
+      if (registerComboInput(match,p,'Q',input) || doPunch(match,p,charge)) {
         endSpawnProtection(match,p,'attack');
         p.pushHoldTimer=0; p.chargeTimer=0; p.chargeLevel=0; p.blockHeld=0;
         p.pushTimer=0; p.pushCooldown=0.32;
@@ -4186,7 +4258,7 @@ function stepPlayer(match, p, input, dt) {
       else if((input.lookLeft && p.facing>0)||(input.lookRight && p.facing<0)) p.backAttackIntent=true;
     }
     if(p.perfectBlockReady>0){ p.perfectBlockReady=0; if(!doGrab(match,p)) doPunch(match,p,charge); }
-    else doPunch(match,p,charge);
+    else if(!registerComboInput(match,p,'Q',input)) doPunch(match,p,charge);
     p.chargeTimer=0;p.chargeLevel=0;p.blockHeld=0;p.pushHoldTimer=0;
   }
   p.prevPush=!!input.push;
@@ -4221,7 +4293,8 @@ function stepPlayer(match, p, input, dt) {
     const side=(input.lookLeft||input.lookRight); // Seite = Stick/Look, Laufen allein bleibt neutral
     const kind=up?'up':down?'down':side?'side':'neutral';
     if(!(p.character==='eduard' && kind==='neutral' && p.grounded)){
-      const r=startHeavy(match,p,kind,input);
+      const moriDetonate=p.character==='mori'&&kind==='neutral'&&match.nukes?.some(n=>n.owner===p.index);
+      const r=(!moriDetonate&&registerComboInput(match,p,'H',input))||startHeavy(match,p,kind,input);
       if(r) endSpawnProtection(match,p,'attack');
     }
   }

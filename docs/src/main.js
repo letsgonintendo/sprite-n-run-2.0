@@ -385,6 +385,7 @@ let difficultyConfirmed = false;
 let difficultyPrevLevel = 4; // Wert vor dem Fenster (B = verwerfen)
 let paused = false;
 let editorOpen = false;
+let controlsReturn = 'settings'; // V53 Steuerungs-Hub Rueckweg
 let soundOn = selection.sound;
 const keys = new Set();
 const pendingKeyPresses = new Set();
@@ -1524,7 +1525,7 @@ const screenEls = {
   title: $('screenTitle'), main: $('screenMain'), mode: $('screenMode'),
   online: $('screenOnline'), lobby: $('screenLobby'), character: $('screenCharacter'), map: $('screenMap'),
   items: $('screenItems'), profile: $('screenProfile'),
-  settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause'), photo: $('screenPhoto'),
+  settings: $('screenSettings'), help: $('screenHelp'), pause: $('screenPause'), photo: $('screenPhoto'), controlsHub: $('screenControlsHub'),
   result: $('screenResult')
 };
 let tapShieldTimer = 0;
@@ -1589,6 +1590,7 @@ function showScreen(name, focusIndex = 0) {
   if (name === 'character') refreshCharacter();
   if (name === 'map') refreshMap();
   if (name === 'settings') refreshSettings();
+  if (name === 'controlsHub') refreshControlsHub();
   if (name === 'items') refreshItems();
   if (name === 'online') { refreshOnline(); preloadPeerJs(); }
   if (name === 'lobby') refreshLobby();
@@ -1645,6 +1647,7 @@ function focusablesFor(name) {
     case 'result': return resultConfirmEls();
     case 'items': return [...itemCells.map(c => c.el),
       $('itemsAll'), $('itemsNone'), $('itemsClassic'), $('itemsBack')];
+    case 'controlsHub': return [$('mobileSettingsButton'),$('controllerSettingsButton'),$('keyboardSettingsButton'),$('controlsHubBack')].filter(el=>el&&!el.classList.contains('hidden'));
     case 'settings': return [$('itemsButton'), $('controlsButton'), $('helpButton'),
       ...settingRows.map(r => r.el), $('fullscreenButton2'),
       $('rotateButton2'), $('saveMyDefault'), $('resetMyDefault'),
@@ -1673,6 +1676,26 @@ function colsFor(name) {
     return Math.max(2, Math.min(6, Math.floor(w / 160) || 4));
   }
   return 1;
+}
+
+// V53 Steuerungs-Hub: nur das jeweilige Geraet ploppt auf. Mobile =
+// Touch-Geraet, Controller = verbundenes Pad, Tastatur = feiner Zeiger
+// (Desktop) oder bereits benutzte Tastatur. Mindestens Mobile bleibt
+// immer erreichbar, damit niemand ausgesperrt wird.
+function refreshControlsHub(){
+  const touchCapable = (navigator?.maxTouchPoints||0)>0 || 'ontouchstart' in window;
+  const finePointer = typeof matchMedia==='function' && matchMedia('(pointer:fine)').matches;
+  const padConnected = !!(controls.getConnectedGamepads?.().length);
+  const show={touch:touchCapable||!finePointer,pad:padConnected,key:finePointer||!touchCapable};
+  if(!show.touch&&!show.pad&&!show.key)show.touch=true;
+  $('mobileSettingsButton')?.classList.toggle('hidden',!show.touch);
+  $('controllerSettingsButton')?.classList.toggle('hidden',!show.pad);
+  $('keyboardSettingsButton')?.classList.toggle('hidden',!show.key);
+  document.body.dataset.controlsDevices=[show.touch&&'mobile',show.pad&&'controller',show.key&&'keyboard'].filter(Boolean).join(',');
+}
+function openControlsHub(returnScreen){
+  controlsReturn=returnScreen||screen||'settings';
+  showScreen('controlsHub');
 }
 function goBack() {
   ensureAudio();
@@ -1703,6 +1726,7 @@ function goBack() {
     case 'profile': showScreen('main', 2); break;
     case 'photo': showScreen('main', 3); break;
     case 'settings': showScreen('main', 4); break;
+    case 'controlsHub': showScreen(controlsReturn || 'settings'); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
     case 'result':
@@ -5022,7 +5046,7 @@ $('panelItems').addEventListener('click', () => {
   }
 });
 $('panelControls').addEventListener('click', () => {
-  if (screen === 'character' && !difficultyOpen) openEditor('character');
+  if (screen === 'character' && !difficultyOpen) openControlsHub('character');
 });
 $('startBar').addEventListener('click', onStartBar);
 $('difficultyConfirm').addEventListener('click', () => confirmDifficulty());
@@ -5333,7 +5357,7 @@ function startFromTitle(ev) {
   titleStartAt = now;
   ev?.preventDefault?.();
   $('titleStart')?.classList.add('tapped');
-  try { ensureAudio(); playCue('menuSelect'); } catch { /* ignore */ }
+  try { ensureAudio(); setMusic('menu'); document.body.dataset.titleMusic='on'; playCue('menuSelect'); } catch { /* ignore */ }
   showScreen('main');
 }
 for (const type of ['pointerup', 'touchend', 'click']) {
@@ -5348,8 +5372,7 @@ for (const type of ['pointerup', 'touchend', 'click']) {
 let titleMusicStarted = false;
 screenEls.title.addEventListener('pointerdown', ev => {
   if (screen !== 'title' || titleMusicStarted) return;
-  if (ev.target?.closest?.('#titleStart')) return;
-  titleMusicStarted = true;
+  titleMusicStarted = true; // V53 Main Theme auch per START-Tap
   try {
     if (!musicTheme) musicTheme = 'menu';
     ensureAudio();
@@ -5357,7 +5380,7 @@ screenEls.title.addEventListener('pointerdown', ev => {
     playCue('menuMove');
   } catch { /* Audio darf Eingaben nie blockieren */ }
   const prompt = document.querySelector('.title-prompt');
-  if (prompt) prompt.textContent = '🎵 Musik läuft – ▶ START drücken';
+  if (prompt) prompt.textContent = '🎵 Main Theme läuft – ▶ START drücken';
   document.body.dataset.titleMusic = 'on';
 }, { passive: true });
 // Expired tap-shield is removed on the next pointerdown even if the
@@ -5388,7 +5411,7 @@ $('pauseRestart').addEventListener('click', () => {
   if (screen === 'pause') startMatch(match.options.mode);
 });
 $('pauseControls').addEventListener('click', () => {
-  if (screen === 'pause') openEditor('pause');
+  if (screen === 'pause') openControlsHub('pause');
 });
 $('pauseMainMenu').addEventListener('click', () => {
   if (screen === 'pause') goMainMenu();
@@ -5429,7 +5452,7 @@ async function onRotate() {
 }
 $('fullscreenButton').addEventListener('click', onFullscreen);
 $('rotateButton').addEventListener('click', onRotate);
-function openEditor(returnScreen) {
+function openEditor(returnScreen, kind = null) {
   if (editorOpen) return;
   if (onlineState.started && !paused) {
     showToast('Steuerung online bitte über Pause ändern – so bleibt ihr synchron.', 3600);
@@ -5458,7 +5481,7 @@ function openEditor(returnScreen) {
     showToast(returnScreen === 'pause'
       ? 'Steuerung gespeichert – gilt sofort, sobald du weiterspielst.'
       : 'Steuerung gespeichert – gilt ab dem nächsten Match.', 2600);
-  });
+  }, { kind });
   if (!paused && returnScreen !== 'pause') setMusic('settings');
   collectEditorFocusables();
   const firstItem = editorFocus.list.findIndex(el =>
@@ -5472,10 +5495,14 @@ function openEditor(returnScreen) {
   }
 }
 $('controlsButton').addEventListener('click', () => {
-  if (screen === 'settings') openEditor('settings');
+  if (screen === 'settings') openControlsHub('settings');
 });
 $('controlsButton2').addEventListener('click', () =>
-  openEditor(screen === 'pause' ? 'pause' : screen ? 'settings' : null));
+  openControlsHub(screen === 'pause' ? 'pause' : screen ? screen : 'settings'));
+$('mobileSettingsButton')?.addEventListener('click',()=>{if(screen==='controlsHub')openEditor('controlsHub','touch');});
+$('controllerSettingsButton')?.addEventListener('click',()=>{if(screen==='controlsHub')openEditor('controlsHub','pad');});
+$('keyboardSettingsButton')?.addEventListener('click',()=>{if(screen==='controlsHub')openEditor('controlsHub','key');});
+$('controlsHubBack')?.addEventListener('click',goBack);
 document.addEventListener('fullscreenchange', scheduleFitCanvas);
 
 

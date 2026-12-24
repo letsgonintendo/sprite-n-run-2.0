@@ -1619,6 +1619,7 @@ function stripTilePositions(camX, factor, viewW) {
 // avanciert pro Map-Runde exakt um cycles*Periode (ganzzahlig), damit
 // nach dem Loopen dasselbe Bild steht - kein Flackern/Springen.
 // Smoothstep-Korrektur verteilt die Differenz ueber die Runde.
+export const FOREGROUND_OBJECTS_V53=false; // Leon: keine Objekte vor der Spielebene (alle Maps)
 export const BG_LOOP_V40={style:'loop-locked-3d-deco-v40',stripW:STRIP_W,layers:{sky:.06,far:.10,mid:.28,near:.55,kulisse:.5,depth3d:.68,deco:.62,fore:1.22}};
 // V42: Hintergrund ebenfalls 3-dimensional, Layering + Pixel-Art bleiben.
 // Extrusion (Front/Top/Seite) wird in die Parallax-Strips gebacken:
@@ -3947,7 +3948,7 @@ function stripsFor(theme, deco, mood) {
     far: make(g => { paintLayer(g, theme, deco, 0); paintDepthLayer3D(g, theme, deco, 0); paintIsoVoxelLayer(g, theme, deco, 0); }),
     mid: make(g => { paintLayer(g, theme, deco, 1); paintDepthLayer3D(g, theme, deco, 1); paintIsoVoxelLayer(g, theme, deco, 1); }),
     near: make(g => { paintLayer(g, theme, deco, 2); paintDepthLayer3D(g, theme, deco, 2); paintIsoVoxelLayer(g, theme, deco, 2); }),
-    fore: make(g => { paintLayer(g, theme, deco, 3); paintDepthLayer3D(g, theme, deco, 3); })
+    fore: make(g => { /* V53 leer: keine Vordergrund-Objekte */ })
   };
   if (_stripCache.size > 6) _stripCache.clear();
   _stripCache.set(key, strips);
@@ -6073,13 +6074,6 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
           c.fillStyle = `rgba(220,228,245,${0.16 + hs * 0.3})`;
           c.beginPath(); c.arc(px, y, 1.6 + hs * 2.6, 0, TAU); c.fill();
       }
-    }
-    // A few big soft foreground motes drifting faster than the world.
-    for (let i = 0; i < 7; i++) {
-      const x = camX - 90 + mod(hash01(i, 311) * W - loopOffset(camX, match.course && match.course.width, 1.18, W) + t * cfg.vx * 1.6, W);
-      const y = 90 + hash01(i, 312) * 560 + Math.sin(t * 0.8 + i * 2) * 16 + camY * 0.9;
-      c.fillStyle = 'rgba(255,255,255,.10)';
-      c.beginPath(); c.arc(x, y, 9 + hash01(i, 313) * 13, 0, TAU); c.fill();
     }
   }
 
@@ -8638,11 +8632,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       drawParticles(c, match, offset, camX, viewW);
       drawHitFx(c, match, offset, camX, viewW);
     }
-    // Foreground silhouettes scroll faster than the world.
-    c.save();
-    c.translate(0, -camY * 0.22);
-    drawStrip(c, strips.fore, camX, 1.22, viewW, 0, viewHWorld, match.course && match.course.width);
-    c.restore();
+    // V53: keine Objekte vor der Spielebene (irritieren, haesslich).
     applyLighting(c, mood, camX, camY, viewW, viewHWorld);
     c.restore();
     // Screen-space mood tint + vignette for this viewport.

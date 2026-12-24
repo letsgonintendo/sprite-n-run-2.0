@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V52 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V53 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V52</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V53</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -46,6 +46,11 @@
 
       <!-- Menü-System (V8): Titel -> Versus Lokal/Online/Einstellungen -> Map -> Charakter -->
       <div class="overlay" id="overlay">
+        <div class="menu-backdrop" id="menuBackdrop" aria-hidden="true">
+          <div class="menu-backdrop-logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span></div>
+          <div class="menu-backdrop-chars"><img src="assets/portraits-v39/leon.png" alt="" loading="lazy"><img src="assets/portraits-v39/mori.png" alt="" loading="lazy"><img src="assets/portraits-v39/eduard.png" alt="" loading="lazy"><img src="assets/portraits-v39/astronaut.png" alt="" loading="lazy"><img src="assets/portraits-v39/ninja.png" alt="" loading="lazy"><img src="assets/portraits-v39/cowboy.png" alt="" loading="lazy"><img src="assets/portraits-v39/waldlaeuferin.png" alt="" loading="lazy"><img src="assets/portraits-v39/piratin.png" alt="" loading="lazy"><img src="assets/portraits-v39/ritter.png" alt="" loading="lazy"><img src="assets/portraits-v39/roboter.png" alt="" loading="lazy"><img src="assets/portraits-v39/magierin.png" alt="" loading="lazy"><img src="assets/portraits-v39/samurai.png" alt="" loading="lazy"><img src="assets/portraits-v39/wikingerin.png" alt="" loading="lazy"><img src="assets/portraits-v39/detektiv.png" alt="" loading="lazy"><img src="assets/portraits-v39/rennfahrerin.png" alt="" loading="lazy"><img src="assets/portraits-v39/cyberpunk.png" alt="" loading="lazy"></div>
+        </div>
+
 
         <!-- 1) Titelbildschirm -->
         <section class="screen screen--title screen-title" id="screenTitle" data-screen="title" aria-label="Titelbildschirm">
@@ -55,9 +60,9 @@
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleHero3" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V52</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V53</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
-          <p class="title-prompt">Tippen für Musik · ▶ START zum Spielen</p>
+          <p class="title-prompt">🎵 Main Theme · Tippen für Musik · ▶ START zum Spielen</p>
           <p class="title-sub">16 Helden · 17 lebendige Maps · lokal &amp; online</p>
         </section>
 
@@ -202,7 +207,7 @@
           </nav>
         </section>
 
-        <!-- Foto-Modus (V52): 3D-Modell komplett betrachten -->
+        <!-- Foto-Modus (V53): 3D-Modell komplett betrachten -->
         <section class="screen screen--photo hidden" id="screenPhoto" data-screen="photo" aria-label="Foto-Modus">
           <h2 class="menu-heading">📷 Foto-Modus · 3D-Modelle</h2>
           <div class="photo-stage">
@@ -232,6 +237,34 @@
             <button type="button" id="photoBack">Zurück</button>
           </div>
           <p class="hint">Ziehen: drehen · Mausrad / Zwei Finger: zoomen · Shift+Ziehen: verschieben</p>
+        </section>
+
+        <!-- V53 Steuerungs-Hub: Mobile / Controller / Tastatur getrennt -->
+        <section class="screen screen--controls-hub hidden" id="screenControlsHub" data-screen="controlsHub" aria-label="Steuerung wählen">
+          <h2 class="menu-heading">🎮 Steuerung</h2>
+          <p class="menu-summary">Wähle dein Gerät. Sprint: einmal drücken statt halten – im jeweiligen Menü umstellbar.</p>
+          <nav class="fly-menu cat-menu controls-hub-menu" aria-label="Steuerungsart">
+            <button class="fly-item cat-bar" id="mobileSettingsButton" type="button" data-device-kind="touch">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">📱</span>
+              <span class="fly-label cat-label">Mobile Settings</span>
+              <span class="fly-sub cat-sub">Touch-Layout, Gesten, Belegung &amp; Sprint</span>
+            </button>
+            <button class="fly-item cat-bar" id="controllerSettingsButton" type="button" data-device-kind="pad">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
+              <span class="fly-label cat-label">Controller Setting</span>
+              <span class="fly-sub cat-sub">Belegung, Deadzone, Kalibrierung &amp; Sprint</span>
+            </button>
+            <button class="fly-item cat-bar" id="keyboardSettingsButton" type="button" data-device-kind="key">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">⌨</span>
+              <span class="fly-label cat-label">Tastatur Setting</span>
+              <span class="fly-sub cat-sub">Tastenbelegung &amp; Sprint</span>
+            </button>
+            <button class="fly-item cat-bar back" id="controlsHubBack" type="button">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">←</span>
+              <span class="fly-label cat-label">Zurück</span>
+              <span class="fly-sub cat-sub">Vorheriges Menü</span>
+            </button>
+          </nav>
         </section>
 
         <!-- 6) Einstellungen -->
@@ -403,7 +436,7 @@
               mehreren Inputs liegen, wenn ihr
               <strong>Mehrfach</strong>-Kästchen aktiv ist, sonst wird die Doppelbelegung
               verhindert. Das rote <strong>✕</strong> löscht eine Belegung.</p>
-            <h3>🏃 Bewegungen</h3>
+            <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (im Lauf dreimal hintereinander springen),
               Wandsprung (an der Wand abspringen), Stampf-Sprung vom Gegnerkopf.
               <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du abbrechen, bevor

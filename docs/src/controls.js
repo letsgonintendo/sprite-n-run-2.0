@@ -889,13 +889,27 @@ function enforceExclusiveDevices(players) {
   return players;
 }
 
+
+// V53 Sprint-Toggle (rein/testbar): einmal druecken an, nochmal aus;
+// nach 900ms ohne Richtung faellt der Latch zurueck.
+export function sprintToggleStep(state, pressed, moving, now=0){
+  let {latch=false,idleSince=0}=state||{};
+  if(pressed){latch=!latch;idleSince=0;}
+  if(latch&&!moving){
+    if(!idleSince)idleSince=now;
+    else if(now-idleSince>900){latch=false;idleSince=0;}
+  }else idleSince=0;
+  return {latch,idleSince,run:latch};
+}
+
 export function loadSettings() {
   const fallback = aliasPlayerOne({
     version: 4,
     layout: clone(LAYOUT_PRESETS.standard),
     players: [0, 1, 2, 3].map(i => defaultPlayerMapping(i)),
     mapPreviewMigrated: true, // frische Installation: Defaults haben Map-Preview schon
-    touchVisibility: 'auto' // 'auto' | 'on' | 'off' (controller auto-hide)
+    touchVisibility: 'auto', // 'auto' | 'on' | 'off' (controller auto-hide)
+    sprintToggle: true // V53: Sprint einmal druecken statt halten
   });
   try {
     const raw = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(SETTINGS_KEY_OLD);
@@ -1034,7 +1048,8 @@ export function loadSettings() {
       })(),
       players,
       touchVisibility: ['auto', 'on', 'off'].includes(parsed.touchVisibility)
-        ? parsed.touchVisibility : 'auto'
+        ? parsed.touchVisibility : 'auto',
+      sprintToggle: parsed.sprintToggle !== false
     });
     // V8.1 migration: pre-pound settings get the old trigger as explicit,
     // deletable default binds (pad/stick/d-pad down via defaults above,
@@ -1126,6 +1141,7 @@ export function createControls({
   const touchOwner = () => deviceOwner('touch');
   const gamepadOwner = slot => deviceOwner('gamepad-' + slot);
   let editorPlayer = 0; // mapping-editor tab (P1-P4), survives reopen
+  const sprintLatch=[false,false,false,false]; const sprintIdleSince=[0,0,0,0]; // V53
 
   // --- DOM: Joystick links + Button-Cluster rechts + Wisch-Zone -------
   // V15: Pad-Zone nur auf der Pad-Haelfte (ein verfehlter Button rechts
@@ -2500,6 +2516,7 @@ export function createControls({
 
   // Drop tracked touch pointers cleanly (capture released, visuals reset).
   function releaseTouchInputs({ p1 = true, p2 = true } = {}) {
+    if(p1){sprintLatch[0]=false;sprintIdleSince[0]=0;} if(p2){sprintLatch[1]=false;sprintIdleSince[1]=0;}
     const owner = touchOwner() ?? 0;
     const released = [new Set(), new Set()];
     if (p1) touchActions().forEach(a => released[0].add(a));
@@ -2636,6 +2653,7 @@ export function createControls({
       padSuppressed[slot].clear();
       const owner = gamepadOwner(slot);
       if (owner !== null) {
+        sprintLatch[owner]=false; sprintIdleSince[owner]=0;
         slotDevice[owner] = touchOwner() === owner ? 'touch' : null;
         reconcilePrev(owner, allPadMapActions(owner));
       }
@@ -3077,6 +3095,16 @@ export function createControls({
       if (pressed[i].has('longJump')) input.longJumpPressed = true;
       if (pressed[i].has('mapPreview')) input.mapPreviewPressed = true;
       if (pressed[i].has('pause')) pausePressed = true;
+      if (pressed[i].has('run')) input.runPressed = true;
+      // V53 Sprint: einmal druecken = an, nochmal druecken = aus
+      // (Touch/Controller/Tastatur gleich). Im Steuerungsmenue auf
+      // Halten umstellbar (settings.sprintToggle=false).
+      if (settings.sprintToggle !== false) {
+        const st=sprintToggleStep({latch:sprintLatch[i],idleSince:sprintIdleSince[i]},
+          pressed[i].has('run'),!!(input.left||input.right),nowMs());
+        sprintLatch[i]=st.latch; sprintIdleSince[i]=st.idleSince;
+        input.run = st.run; input.sprintToggled = st.latch;
+      } else { sprintLatch[i]=false; input.sprintToggled=false; }
     }
     if (pausePressed) onPause?.(); // once, even if several players pressed it
   }
@@ -3112,7 +3140,7 @@ export function createControls({
       }
     }
     for (let i = 0; i < PLAYER_COUNT; i++) {
-      prevHeldActions[i] = stillHeldActions(i);
+      prevHeldActions[i] = stillHeldActions(i); sprintLatch[i]=false; sprintIdleSince[i]=0;
     }
   }
 
@@ -3177,12 +3205,13 @@ export function createControls({
   }
 
   // --- Editor ---------------------------------------------------------------
-  function openEditor(panel, onClose) {
+  function openEditor(panel, onClose, options = {}) {
+    const forcedKind=['touch','pad','key'].includes(options.kind)?options.kind:null;
     editorIsOpen = true;
     applyTouchVisibility(); // editor elements stay visible even in 'off'/auto-hide
     panel.classList.remove('hidden');
     panel.innerHTML = `
-      <div class="editor-card menu-card screen screen--editor" data-screen="editor">
+      <div class="editor-card menu-card screen screen--editor editor-fade-window" data-screen="editor" data-device-kind="${forcedKind||'all'}">
         <div class="editor-head">
           <h2 id="edTitle">Touch Steuerung anpassen</h2>
           <button type="button" class="editor-close menu-bar">✕ Fertig</button>
@@ -3250,6 +3279,10 @@ export function createControls({
         <strong>Stick-Deadzone</strong> ein, kalibrierst die Stick-Mitte
         und siehst live, welche Buttons/Sticks gerade ankommen.</p>
         <div class="editor-row" id="edInputKind" role="group" aria-label="Input für diesen Spieler wählen"></div>
+        <div class="editor-row sprint-setting-row">
+          <button type="button" class="menu-bar" id="edSprintToggle" aria-pressed="true">🏃 Sprint: Einmal drücken (Toggle)</button>
+          <span class="editor-hint">Einmal Sprint drücken = sprinten, nochmal drücken = stoppen. Antippen stellt auf Halten um.</span>
+        </div>
         <div class="mapping-player-tabs" id="edPlayerTabs" role="tablist"
              aria-label="Spieler für die Belegung wählen"></div>
         <div class="mapping-scroll">
@@ -3480,7 +3513,13 @@ export function createControls({
       b.addEventListener('click',()=>{playerAt(editorPlayer).editorInputKind=kind;save();syncInputKind();renderMapping();syncStickPanel();});
       inputKindEl.appendChild(b);inputKindButtons[kind]=b;
     }
+    if(forcedKind){inputKindEl.style.display='none';playerAt(editorPlayer).editorInputKind=forcedKind;}
+    const sprintBtn=panel.querySelector('#edSprintToggle');
+    const syncSprintBtn=()=>{if(!sprintBtn)return;const on=settings.sprintToggle!==false;sprintBtn.textContent=on?'🏃 Sprint: Einmal drücken (Toggle)':'🏃 Sprint: Gedrückt halten';sprintBtn.setAttribute('aria-pressed',String(on));};
+    sprintBtn?.addEventListener('click',()=>{settings.sprintToggle=settings.sprintToggle===false;if(!settings.sprintToggle)sprintLatch.fill(false);save();syncSprintBtn();status.textContent=settings.sprintToggle?'Sprint: einmal drücken genügt.':'Sprint: gedrückt halten.';});
+    syncSprintBtn();
     function editorInputKind(){
+      if(forcedKind)return forcedKind;
       const pl=playerAt(editorPlayer);
       if(['touch','pad','key'].includes(pl.editorInputKind))return pl.editorInputKind;
       const dev=pl.devices||[];
@@ -3490,7 +3529,7 @@ export function createControls({
       const kind=editorInputKind();
       panel.dataset.inputKind=kind;
       const title=panel.querySelector('#edTitle');
-      if(title)title.textContent=kind==='touch'?'Touch Steuerung anpassen':kind==='pad'?'Controller Steuerung anpassen':'Tastatur Steuerung anpassen';
+      if(title)title.textContent=kind==='touch'?'📱 Mobile Settings · Touch Steuerung':kind==='pad'?'🎮 Controller Setting':'⌨ Tastatur Setting';
       for(const [k,b] of Object.entries(inputKindButtons)){
         b.classList.toggle('selected',k===kind);
         b.style.background=k===kind?'var(--indicator, #ff7a00)':'';
@@ -4103,6 +4142,9 @@ export function createControls({
       startCapture,
       setEditorPlayer,
       getEditorPlayer: () => editorPlayer,
+    getSprintToggle: () => settings.sprintToggle !== false,
+    setSprintToggle: on => { settings.sprintToggle=!!on; if(!on)sprintLatch.fill(false); save(); return settings.sprintToggle; },
+    getSprintState: i => validPlayer(i) ? !!sprintLatch[i] : null,
       refreshMapping: () => {
         renderPlayerTabs(); renderMapping(); syncStickPanel(); return true;
       },
@@ -4347,6 +4389,9 @@ export function createControls({
     applyControllerPreset, hasCustomPadMap,
     getDeviceOwner: device => deviceOwner(device),
     getEditorPlayer: () => editorPlayer,
+    getSprintToggle: () => settings.sprintToggle !== false,
+    setSprintToggle: on => { settings.sprintToggle=!!on; if(!on)sprintLatch.fill(false); save(); return settings.sprintToggle; },
+    getSprintState: i => validPlayer(i) ? !!sprintLatch[i] : null,
     setEditorPlayer: i => editorBridge
       ? editorBridge.setEditorPlayer(i)
       : (validPlayer(i) ? (editorPlayer = i, true) : false),
