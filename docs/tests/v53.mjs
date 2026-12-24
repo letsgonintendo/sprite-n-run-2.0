@@ -49,7 +49,7 @@ for(const [seq,fn] of [['QH',m=>{quick(m);heavy(m,{lookRight:true});}],
  const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
  const render=readFileSync(new URL('../src/render.js',import.meta.url),'utf8');
  const controls=readFileSync(new URL('../src/controls.js',import.meta.url),'utf8');
- t(html.includes('V53')&&html.includes('Mobile Settings')&&html.includes('Controller Setting')&&html.includes('Tastatur Setting'),'Geraete-Menues');
+ t(html.includes('V54')&&html.includes('Mobile Settings')&&html.includes('Controller Setting')&&html.includes('Tastatur Setting'),'Geraete-Menues');
  t((html.match(/menu-backdrop-chars/g)||[]).length===1&&(html.match(/portraits-v39\//g)||[]).length===16,'alle 16 Charaktere im Menue-Hintergrund');
  t(html.includes('menu-backdrop-logo')&&css.includes('body[data-screen]:not([data-screen="title"])'),'Schriftzug-Hintergrund, Start gleich');
  t(main.includes('refreshControlsHub')&&main.includes("openEditor('controlsHub','touch')")&&main.includes("openEditor('controlsHub','pad')")&&main.includes("openEditor('controlsHub','key')"),'nur jeweiliges Geraet');

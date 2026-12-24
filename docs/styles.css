@@ -3153,3 +3153,9 @@ body[data-screen]:not([data-screen="title"]):not([data-screen=""]) .menu-backdro
   mask-composite:intersect}
 .sprint-setting-row{align-items:center;gap:10px}
 #edSprintToggle{font-weight:900}
+
+/* V54: Spieler 1-4 ganz oben, darunter direkt die Tastenbelegung. */
+.editor-topbar{display:flex;align-items:stretch;gap:8px;margin-bottom:8px}
+.editor-topbar .mapping-player-tabs{display:flex;flex:1 1 auto;gap:6px;min-width:0}
+.editor-topbar .mapping-player-tab{flex:1 1 0;min-width:0}
+.editor-topbar .editor-close{flex:0 0 auto}

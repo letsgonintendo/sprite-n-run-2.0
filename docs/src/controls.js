@@ -706,15 +706,20 @@ export function mappingEditableVia(kind, via) {
 // inputs): assigning jump, then run, then item … to the same input stacks
 // them all — up to every action on one input, no cap and no warning
 // blockade. Re-assigning an action the input already has is a no-op.
-// With the checkbox off, the old rules apply: the action may not also sit
-// on another input (blocked, old bind stays), and the target input's
-// previous actions are replaced by this one.
+// V54 (Leon): with the checkbox off, clicking a bind and pressing a new
+// input replaces the old bind immediately (no delete-first dance): the
+// action is removed from every other input and the target input's
+// previous actions are replaced by this one. With the checkbox on, the
+// new input is simply added and all existing binds stay.
 export function assignBind(map, input, action, allowMulti) {
   const next = { ...map };
   const existing = Object.keys(next).filter(k =>
     k !== String(input) && actionsOf(next[k]).includes(action));
-  if (existing.length && !allowMulti) {
-    return { ok: false, map: next, conflictInput: existing[0], inputActions: actionsOf(next[input]) };
+  if (!allowMulti) {
+    for (const k of existing) {
+      const rest = actionsOf(next[k]).filter(a => a !== action);
+      next[k] = rest.length === 0 ? null : rest.length === 1 ? rest[0] : rest;
+    }
   }
   if (allowMulti) {
     const stacked = actionsOf(next[input]);
@@ -727,7 +732,7 @@ export function assignBind(map, input, action, allowMulti) {
   } else {
     next[input] = action;
   }
-  return { ok: true, map: next, inputActions: actionsOf(next[input]) };
+  return { ok: true, map: next, inputActions: actionsOf(next[input]), replacedInputs: allowMulti ? [] : existing };
 }
 export function deleteBind(map, action) {
   const next = { ...map };
@@ -3210,14 +3215,34 @@ export function createControls({
     editorIsOpen = true;
     applyTouchVisibility(); // editor elements stay visible even in 'off'/auto-hide
     panel.classList.remove('hidden');
+    // V54 (Leon): ganz oben Spieler 1-4, darunter direkt die
+    // Tastenbelegung. Keine Beschreibungen ueber der Belegung.
     panel.innerHTML = `
       <div class="editor-card menu-card screen screen--editor editor-fade-window" data-screen="editor" data-device-kind="${forcedKind||'all'}">
-        <div class="editor-head">
-          <h2 id="edTitle">Touch Steuerung anpassen</h2>
+        <div class="editor-topbar">
+          <div class="mapping-player-tabs" id="edPlayerTabs" role="tablist"
+               aria-label="Spieler für die Belegung wählen"></div>
           <button type="button" class="editor-close menu-bar">✕ Fertig</button>
         </div>
-        <p class="editor-hint">Ziehe Pad und Buttons an ihre Position – wie auf einer Leinwand.
-        Tippe ein Element an, um seine Größe zu ändern.</p>
+        <div class="mapping-scroll">
+        <div class="mapping-head mapping-header-row" role="row" aria-hidden="true">
+          <span class="mapping-col mapping-col-action" role="columnheader">Aktion</span>
+          <span class="mapping-col mapping-col-touch mapping-locked" role="columnheader"
+                data-kind="touch" data-locked-for="pad keyboard">📱 Touch 🔒<small>nur per Touch änderbar</small></span>
+          <span class="mapping-col mapping-col-pad" role="columnheader" data-kind="pad">🎮 Controller</span>
+          <span class="mapping-col mapping-col-key" role="columnheader" data-kind="key">⌨ Tastatur</span>
+        </div>
+        <div id="edMapping" class="mapping-table" role="table"
+             aria-label="Belegungstabelle: Aktion, Touch, Controller, Tastatur"></div>
+        </div>
+        <p class="editor-status" id="edStatus"></p>
+        <div class="editor-head">
+          <h2 id="edTitle">Touch Steuerung anpassen</h2>
+        </div>
+        <div class="editor-row" id="edInputKind" role="group" aria-label="Input für diesen Spieler wählen"></div>
+        <div class="editor-row sprint-setting-row">
+          <button type="button" class="menu-bar" id="edSprintToggle" aria-pressed="true">🏃 Sprint: Einmal drücken (Toggle)</button>
+        </div>
         <div class="editor-canvas" id="editorCanvas"></div>
         <div class="editor-row ed-touch-only">
           <label>Größe <input type="range" id="edSize" min="0.55" max="1.8" step="0.05"></label>
@@ -3227,85 +3252,7 @@ export function createControls({
         <div class="editor-row ed-touch-only" id="edPresets"></div>
         <div class="editor-row ed-touch-only gesture-chips" id="edGestures"
              role="group" aria-label="Touch-Gesten belegen (nur per Touch)"></div>
-        <p class="editor-hint ed-touch-only">Gesten: <strong>Wisch ↑</strong> Sprung
-        (aus Ducken: Backflip/Weitsprung) · <strong>Wisch ↓</strong> Ducken am Boden,
-        Ground Pound in der Luft · <strong>Wisch ↔</strong> Weitsprung ·
-        <strong>Doppeltipp</strong> (Pad/Wisch-Zone/Angriff) Spezial ·
-        <strong>Halten</strong> Angriff = Schild/Charge, Sprung = Gleiten/Schwimmen,
-        Spezial = Charge · <strong>Wisch auf Angriff</strong> = Richtungsangriff zielen,
-        Loslassen schlägt. Zum Umbelegen: Aktion in der Touch-Spalte antippen,
-        dann Gesten-Chip oder Button oben antippen.</p>
-        <h3>Belegung (Mapping)</h3>
-        <p class="editor-hint">Aktion antippen, dann Touch-Button, Controller-Button/Stick
-        oder Taste drücken. <strong>Standard-Belegung</strong> (frisch/zurückgesetzt,
-        auf Switch/Xbox/PlayStation physisch gleich): Springen = unterer
-        Button (Switch <strong>B</strong>, Xbox <strong>A</strong>, PlayStation
-        <strong>Kreuz ✕</strong>), Rennen + Item = linker Button (Y / X /
-        Quadrat □), Aktion = oberer Button (X / Y / Dreieck △),
-        Stampfattacke = ZL / LT / L2, Angriff = ZR / RT / R2, Schild/Ausweichen = A / B / Kreis,
-        Pause = Plus / Menu / Options, <strong>Weitsprung = Rennen +
-        Springen + rechter Bumper gleichzeitig</strong> (Switch Y+B+R,
-        Xbox X+A+RB, PlayStation Quadrat+Kreuz+R1; Tastatur links:
-        Shift+Leertaste+R), rechter Stick = in 4 Richtungen schauen (nur
-        die stärkste Richtung zählt, keine Diagonal-Mischung). Unten beim
-        Live-Test wählst du pro Spieler den <strong>Controller-Typ</strong>
-        (Auto = Erkennung, sonst Switch/Xbox/PlayStation/Generisch) –
-        Tabelle und Zeichnung zeigen dann die passenden Button-Namen.
-        Eine eigene Belegung wird beim Typwechsel <strong>nicht</strong>
-        überschrieben; nur eine unberührte Standard-Belegung wechselt
-        mit. „Belegung zurücksetzen“ übernimmt den Standard des
-        gewählten Typs. Eine gespeicherte alte Belegung bleibt sonst
-        unverändert erhalten. Die <strong>Stampfattacke</strong> ist eine eigene Aktion:
-        du kannst sie frei umbelegen, mehrfach belegen (Kästchen) oder mit
-        ✕ ganz löschen, dann ist sie aus.
-        Eine Aktion darf nur auf mehreren Inputs liegen, wenn ihr
-        <strong>Mehrfach</strong>-Kästchen aktiv ist – sonst wird die Doppelbelegung
-        verhindert. Mit aktivem Kästchen wird die Aktion zusätzlich auf einen
-        Input <strong>gestapelt</strong>, der schon andere Aktionen trägt: So kannst
-        du jeden Move einzeln auf dieselbe Taste/ denselben Button legen, bis alle
-        Aktionen auf einem Input liegen und gleichzeitig auslösen. Ohne Kästchen
-        ersetzt die neue Belegung die bisherigen Aktionen dieses Inputs.
-        Das rote <strong>✕</strong> löscht eine Belegung (Anzeige „—“).
-        Mit dem <strong>Controller</strong> bedienst du Controller- und
-        Tastatur-Mapping; das <strong>Touch-Mapping ist für Controller und
-        Tastatur gesperrt</strong> 🔒 und geht nur per Touch. Die markierte
-        Zeile/Zelle zeigt immer, wo du gerade bist – auch nach einem
-        Gerätewechsel. Oben wählst du den <strong>Spieler (P1–P4)</strong>:
-        Jeder Spieler hat seine eigene Belegung und seine eigenen Geräte
-        (Touch, Tastatur links/rechts, Controller 1–4) – ein Gerät steuert
-        immer nur einen Spieler. <strong>Schauen</strong> liegt standardmäßig
-        auf dem rechten Stick (4 Richtungen), Q/E + T/B (Tastatur links)
-        und den ◀◀/▶▶-Touch-Buttons. Unten stellst du pro Spieler die
-        <strong>Stick-Deadzone</strong> ein, kalibrierst die Stick-Mitte
-        und siehst live, welche Buttons/Sticks gerade ankommen.</p>
-        <div class="editor-row" id="edInputKind" role="group" aria-label="Input für diesen Spieler wählen"></div>
-        <div class="editor-row sprint-setting-row">
-          <button type="button" class="menu-bar" id="edSprintToggle" aria-pressed="true">🏃 Sprint: Einmal drücken (Toggle)</button>
-          <span class="editor-hint">Einmal Sprint drücken = sprinten, nochmal drücken = stoppen. Antippen stellt auf Halten um.</span>
-        </div>
-        <div class="mapping-player-tabs" id="edPlayerTabs" role="tablist"
-             aria-label="Spieler für die Belegung wählen"></div>
-        <div class="mapping-scroll">
-        <div class="mapping-head mapping-header-row" role="row" aria-hidden="true">
-          <span class="mapping-col mapping-col-action" role="columnheader">Aktion</span>
-          <span class="mapping-col mapping-col-touch mapping-locked" role="columnheader"
-                data-kind="touch" data-locked-for="pad keyboard">📱 Touch 🔒<small>nur per Touch änderbar</small></span>
-          <span class="mapping-col mapping-col-pad" role="columnheader" data-kind="pad">🎮 Controller</span>
-          <span class="mapping-col mapping-col-key" role="columnheader" data-kind="key">⌨ Tastatur</span>
-        </div>
-        <div class="mapping-legend" aria-hidden="true">
-          <span class="mapping-legend-bind">Belegung</span>
-          <span class="mapping-legend-multi">☑ Mehrfach</span>
-          <span class="mapping-legend-delete">✕ löschen</span>
-        </div>
-        <div id="edMapping" class="mapping-table" role="table"
-             aria-label="Belegungstabelle: Aktion, Touch, Controller, Tastatur"></div>
-        </div>
         <h3>Sticks: Deadzone, Kalibrierung &amp; Live-Test</h3>
-        <p class="editor-hint">Deadzone pro Stick (0–40&nbsp;%, Standard 15&nbsp;%):
-        Kleine Auslenkungen darunter werden ignoriert. Kalibrieren setzt
-        die aktuelle Stick-Position als neue Mitte – Stick dafür loslassen
-        bzw. in Ruheposition halten, dann antippen.</p>
         <div class="editor-row stick-row ed-stick-controls">
           <label>Deadzone linker Stick
             <input type="range" id="edDeadzoneLeft" min="0" max="0.4" step="0.01">
@@ -3330,7 +3277,6 @@ export function createControls({
           <button type="button" class="menu-bar" id="edResetLayout">Layout zurücksetzen</button>
           <button type="button" class="menu-bar" id="edResetMapping">Belegung zurücksetzen</button>
         </div>
-        <p class="editor-status" id="edStatus"></p>
       </div>`;
     const canvasEl = panel.querySelector('#editorCanvas');
     const status = panel.querySelector('#edStatus');
@@ -3901,13 +3847,7 @@ export function createControls({
     function assign(kind, action, input) {
       const allow = !!playerAt(editorPlayer).allowMulti[kind][action];
       const result = assignBind(MAPS[kind](), input, action, allow);
-      if (!result.ok) {
-        status.textContent =
-          `Doppelbelegung verhindert: „${actionName(action)}“ liegt schon auf ` +
-          `${KIND_LABEL[kind]} ${inputLabel(kind, result.conflictInput)}. ` +
-          `Aktiviere das Mehrfach-Kästchen, wenn du das erlauben willst. Alte Belegung bleibt.`;
-        return false;
-      }
+      if (!result.ok) return false; // V54: direkt ersetzen bzw. bei Mehrfach dazu
       playerAt(editorPlayer)[MAP_FIELD[kind]] = result.map;
       save(); applyLayout();
       const stacked = result.inputActions || [action];
