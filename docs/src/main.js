@@ -36,7 +36,7 @@ import * as lobbyLib from './lobby.js';
 import * as voiceLib from './voice.js';
 import { currentPlatform, renderSize, createAdaptiveScaler } from './platform.js';
 import * as matchflow from './matchflow.js';
-import { createModel3DRenderer } from './model3d.js';
+import { createModel3DRenderer, photoPanDelta } from './model3d.js'; // V62 Zwei-Finger X/Y
 import * as settingsProfile from './settings-profile.js';
 // V20.1: eigener Standard wird bei jedem Start geladen (vor Auswahl/Profil/Steuerung).
 try { settingsProfile.seedBuiltinDefault(localStorage); settingsProfile.applyMyDefaultAtBoot(localStorage); } catch { /* privater Modus */ }
@@ -4929,7 +4929,7 @@ function maybeStartVoiceCall() {
 
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
-const photoState = { idx: 1, yaw: .42, pitch: .16, roll: 0, dist: 5.4, fov: 30, // V55: ganz sehen (war 3.4, Modell abgeschnitten)
+const photoState = { idx: 1, yaw: .42, pitch: .16, roll: 0, dist: 5.9, fov: 30, // V62: Mittelpunkt-Fokus + Rand (V55: 5.4)
   panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V28: ohne Hintergrund/Plattform/Schatten
 const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
 function drawPhotoFrame(now) {
@@ -4958,38 +4958,53 @@ function openPhoto() {
 }
 function wirePhoto() {
   const cv = $('photo3d'); if (!cv || cv._wired) return; cv._wired = true;
-  let drag = null; const pointers = new Map();
+  let drag = null; const pointers = new Map(); let pinchCentroid = null;
+  const clampPan = () => { photoState.panX = Math.max(-2.2, Math.min(2.2, photoState.panX));
+    photoState.panY = Math.max(-2.2, Math.min(2.2, photoState.panY)); };
   cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) { cv._pinch = 0; pinchCentroid = null; } // kein Sprung beim 2. Finger
     drag = { x: e.clientX, y: e.clientY, shift: e.shiftKey }; cv.setPointerCapture?.(e.pointerId); });
   cv.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId)) return;
     const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2) {
+      // V62: Zwei Finger ziehen = Figur auf X/Y bewegen (Mittelpunkt der
+      // beiden Finger), Pinch-Abstand = Zoom, beides gleichzeitig.
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
+      const centroid = [(pts[0][0]+pts[1][0])/2, (pts[0][1]+pts[1][1])/2];
+      if (pinchCentroid) {
+        const [px, py] = photoPanDelta(centroid[0]-pinchCentroid[0],
+          centroid[1]-pinchCentroid[1], photoState.dist, photoState.fov,
+          cv.getBoundingClientRect().height);
+        photoState.panX += px; photoState.panY += py; clampPan();
+      }
+      pinchCentroid = centroid;
       if (cv._pinch) photoState.dist = Math.max(2.8, Math.min(9, photoState.dist * cv._pinch / d));
       cv._pinch = d; $('photoZoom').value = Math.round(photoState.dist * 10); return;
     }
     if (!drag) return;
     const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
-    if (drag.shift) { photoState.panX += dx * .004; photoState.panY -= dy * .004; }
+    if (drag.shift) { const [px, py] = photoPanDelta(dx, dy, photoState.dist,
+        photoState.fov, cv.getBoundingClientRect().height);
+      photoState.panX += px; photoState.panY += py; clampPan(); }
     else { photoState.yaw += dx * .012; photoState.pitch = Math.max(-1.1, Math.min(1.1, photoState.pitch + dy * .01)); }
   });
-  const end = e => { pointers.delete(e.pointerId); if (!pointers.size) { drag = null; cv._pinch = 0; } };
+  const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) { cv._pinch = 0; pinchCentroid = null; } if (!pointers.size) drag = null; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { e.preventDefault();
     photoState.dist = Math.max(2.8, Math.min(9, photoState.dist + Math.sign(e.deltaY) * .3));
     $('photoZoom').value = Math.round(photoState.dist * 10); }, { passive: false });
-  $('photoPrev').addEventListener('click', () => { photoState.idx = (photoState.idx + CHARACTERS.length - 1) % CHARACTERS.length; });
-  $('photoNext').addEventListener('click', () => { photoState.idx = (photoState.idx + 1) % CHARACTERS.length; });
+  $('photoPrev').addEventListener('click', () => { photoState.idx = (photoState.idx + CHARACTERS.length - 1) % CHARACTERS.length; photoState.panX = 0; photoState.panY = 0; });
+  $('photoNext').addEventListener('click', () => { photoState.idx = (photoState.idx + 1) % CHARACTERS.length; photoState.panX = 0; photoState.panY = 0; });
   $('photoPose').addEventListener('change', e => { photoState.pose = e.target.value; });
   $('photoBg').addEventListener('change', e => { photoState.bg = e.target.value; });
   $('photoZoom').addEventListener('input', e => { photoState.dist = Number(e.target.value) / 10; });
   $('photoRoll').addEventListener('input', e => { photoState.roll = Number(e.target.value) * Math.PI / 180; });
   $('photoFov').addEventListener('input', e => { photoState.fov = Number(e.target.value); });
   $('photoReset').addEventListener('click', () => { Object.assign(photoState,
-    { yaw:.42, pitch:.16, roll:0, dist:5.4, fov:30, panX:0, panY:0 });
-    $('photoZoom').value = 54; $('photoRoll').value = 0; $('photoFov').value = 30; });
+    { yaw:.42, pitch:.16, roll:0, dist:5.9, fov:30, panX:0, panY:0 });
+    $('photoZoom').value = 59; $('photoRoll').value = 0; $('photoFov').value = 30; });
   $('photoShot').addEventListener('click', () => {
     const c = CHARACTERS[photoState.idx % CHARACTERS.length];
     const a = document.createElement('a');
@@ -5008,16 +5023,16 @@ const gamePhoto = { active:false, x:0, y:360, zoom:1, padPrev:{}, keys:new Set()
 function enterGamePhoto() {
   if (!document.body.classList.contains('playing')) return;
   paused = true; // Simulation steht, Welt bleibt sichtbar
-  const cam = renderer.cameras?.().single || renderer.cameras?.().shared || {};
   const pl = match.players[0] || { x:0, y:360, w:48, h:72 };
-  gamePhoto.x = cam.centerX ?? (pl.x + (pl.w||48)/2);
-  gamePhoto.y = cam.centerY ?? (pl.y + (pl.h||72)/2);
+  // V62: Figur-Mittelpunkt ist der Fokus (nicht Kamera-Mitte daneben).
+  gamePhoto.x = pl.x + (pl.w||48)/2;
+  gamePhoto.y = pl.y + (pl.h||72)/2;
   gamePhoto.zoom = 1; gamePhoto.active = true; gamePhoto.padPrev = {};
   renderer.setPhotoCamera?.(gamePhoto);
   document.body.classList.add('game-photo');
   $('gamePhotoBar')?.classList.remove('hidden');
   showScreen(null);
-  showToast('📷 Foto-Modus: Map pausiert – frei fliegen, F = Foto, Esc = zurück', 3200);
+  showToast('📷 Foto-Modus: Map pausiert – 2 Finger ziehen: X/Y bewegen · Pinch: Zoom · F = Foto', 3200);
 }
 function exitGamePhoto(backToPause = true) {
   if (!gamePhoto.active) return;
@@ -5085,10 +5100,11 @@ function updateGamePhoto(dt) {
 function wireGamePhoto() {
   const stage = $('stage'); if (!stage || stage._photoWired) return;
   stage._photoWired = true;
-  const pointers = new Map(); let pinch = 0;
+  const pointers = new Map(); let pinch = 0, pinchCentroid = null;
   stage.addEventListener('pointerdown', e => {
     if (!gamePhoto.active || e.target.closest?.('button')) return;
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) { pinch = 0; pinchCentroid = null; }
   });
   stage.addEventListener('pointermove', e => {
     if (!gamePhoto.active || !pointers.has(e.pointerId)) return;
@@ -5097,8 +5113,19 @@ function wireGamePhoto() {
     const rect = stage.getBoundingClientRect();
     const scale = (rect.height / 720) * gamePhoto.zoom || 1;
     if (pointers.size === 2) {
+      // V62: Zwei Finger ziehen bewegt die Ansicht auf X/Y (Figur folgt
+      // den Fingern), Pinch zoomt gleichzeitig.
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
+      const centroid = [(pts[0][0]+pts[1][0])/2, (pts[0][1]+pts[1][1])/2];
+      if (pinchCentroid) {
+        gamePhoto.x -= (centroid[0]-pinchCentroid[0]) / scale;
+        gamePhoto.y -= (centroid[1]-pinchCentroid[1]) / scale;
+        const w = match.course?.width || 3840;
+        gamePhoto.x = ((gamePhoto.x % w) + w) % w;
+        gamePhoto.y = Math.max(-900, Math.min(900, gamePhoto.y));
+      }
+      pinchCentroid = centroid;
       if (pinch) gamePhoto.zoom = Math.max(.35, Math.min(2.6,
         gamePhoto.zoom * d / pinch));
       pinch = d;
@@ -5111,7 +5138,7 @@ function wireGamePhoto() {
     }
     renderer.setPhotoCamera?.(gamePhoto);
   });
-  const end = e => { pointers.delete(e.pointerId); if (!pointers.size) pinch = 0; };
+  const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) { pinch = 0; pinchCentroid = null; } };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   stage.addEventListener('wheel', e => {

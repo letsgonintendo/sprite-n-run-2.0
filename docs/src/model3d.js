@@ -971,6 +971,34 @@ export function buildCharacter(id, state={}, t=0){
 }
 export const MODEL3D_TRIANGLES = id => buildCharacter(id).length/27;
 
+// V62 Foto-Fokus: echter Mittelpunkt der Figur (Idle-Geometrie-Grenzen,
+// stabil fuer alle Posen, damit die Figur beim Animieren nicht schwimmt).
+// Vorher zielte die Kamera fest auf y=.92, der Mittelpunkt liegt aber bei
+// y~1.0-1.34 -> FOV verschoben, Kopf abgeschnitten, Figur nicht im Fokus.
+export function geometryBounds(data){
+  const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<data.length;i+=9)for(let j=0;j<3;j++){
+    const v=data[i+j]; if(v<min[j])min[j]=v; if(v>max[j])max[j]=v;
+  }
+  return {min,max,
+    center:min.map((v,j)=>(v+max[j])/2),
+    size:max.map((v,j)=>v-min[j])};
+}
+const photoFocusCache=new Map();
+export function characterPhotoFocus(id){
+  if(!photoFocusCache.has(id))
+    photoFocusCache.set(id,geometryBounds(buildCharacter(id,{anim:'idle'},0)));
+  return photoFocusCache.get(id);
+}
+export const PHOTO_FOCUS_V62={centeredOnFigureMidpoint:true,twoFingerPanXY:true,panLimit:2.2};
+// Zwei-Finger-Ziehen -> Figur auf X/Y bewegen: Welt-Einheiten pro
+// Bildschirm-Pixel aus FOV/Distanz, damit die Figur dem Finger folgt.
+export function photoPanDelta(dx,dy,dist,fovDeg,canvasClientH){
+  const visibleH=2*Math.max(.1,dist)*Math.tan(Math.max(5,fovDeg)*Math.PI/360);
+  const perPx=visibleH/Math.max(1,canvasClientH||640);
+  return [dx*perPx,-dy*perPx];
+}
+
 
 // V41 Pose-Cache: periodische Animationen (Idle/Lauf/Klettern/Schwimmen/
 // Sieg) werden als Zyklus gecacht und wiederverwendet statt bei 24fps
@@ -1123,10 +1151,13 @@ export function createModel3DRenderer(canvas,opts={}){
       gl.viewport(0,0,W,H);
       const bg=opts.bg||null; // V22: ohne Hintergrund (transparent), ohne Plattform, ohne Schatten
       if(bg)gl.clearColor(bg[0],bg[1],bg[2],1);else gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      const fov=(opts.fov||30)*Math.PI/180, dist=opts.dist||3.4;
+      const fov=(opts.fov||30)*Math.PI/180, dist=opts.dist||5.9;
       const proj=perspective(fov,W/H,.1,100);
-      const model=chain(T(opts.panX||0,(opts.panY||0)-.92,-dist),RZ(opts.roll||0),
-        RX(opts.pitch||0),RY(opts.yaw||0));
+      // V62: Orbit um den echten Figuren-Mittelpunkt; panX/panY verschieben
+      // die Figur auf der X-/Y-Achse (Zwei-Finger-Ziehen).
+      const c=characterPhotoFocus(id).center;
+      const model=chain(T(opts.panX||0,opts.panY||0,-dist),RZ(opts.roll||0),
+        RX(opts.pitch||0),RY(opts.yaw||0),T(-c[0],-c[1],-c[2]));
       return drawModel(id,state,t,model,proj,1,[1,1,1]);
     }
   };

@@ -3184,3 +3184,6 @@ body.game-photo .hud,body.game-photo .toolbar,body.game-photo .touch-layer{visib
   content:'  ▶ nochmal tippen';font-size:.52em;font-weight:900;color:#ffd9ad;
   text-shadow:2px 2px 0 rgba(36,19,50,.9);white-space:nowrap;
 }
+
+/* V62 Foto-Hinweis */
+.photo-hint{color:#dbe7ff;font-weight:700;font-size:14px;text-align:center}
