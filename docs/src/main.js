@@ -5579,12 +5579,12 @@ function frameLoop(now) {
     if (match.hitstopTimer > 0) {
       // V13.2 Hitlag skaliert mit Schaden/Kombo, aber gedeckelt
       // (max 80 ms bei 0.25x) - spuerbar, kein Standbild.
-      match.hitstopTimer = Math.min(match.hitstopTimer, 0.08) - dt;
-      dt *= 0.25;
+      match.hitstopTimer = Math.min(match.hitstopTimer, 0.02) - dt; // V52 kein Freeze
+      dt *= 0.72;
     } else if (match.slowmoTimer > 0) {
       // K.O.-Moment: kurze Slow-Mo, dann sofort wieder Tempo.
       match.slowmoTimer -= dt;
-      dt *= 0.35;
+      dt *= 0.55; // V52 K.O. Slow-Mo ohne Standbild
     }
     accumulator += dt;
     let steps = 0;

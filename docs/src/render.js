@@ -4784,9 +4784,9 @@ function combatStateFor(p, t = 0, winPose = false) {
   if (av) { // V51 laengere Animation, Phase = echte Hitbox-Phase
     if (av.kind === 'quickUp' || av.kind === 'eduardUp' || av.kind === 'heavyUp')
       return { pose: 'up', phase: av.phase };
-    if (av.kind === 'quickDown' || av.kind === 'heavyDown' || av.kind === 'heavyWave')
+    if (av.kind === 'quickDown' || av.kind === 'heavyDown' || av.kind === 'heavyKick' || av.kind === 'heavyWave')
       return { pose: 'down', phase: av.phase };
-    if (av.kind === 'heavySide') return { pose: 'special', phase: av.phase };
+    if (av.kind === 'heavySide' || av.kind === 'heavyNeutral') return { pose: 'special', phase: av.phase };
     const combo = Math.max(1, p.comboCount || 1);
     return { pose: 'punch' + (((combo - 1) % 3) + 1), phase: av.phase };
   }
@@ -7690,7 +7690,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       else if (combat3) {
         phase = combat3.phase || 0;
         const cp = combat3.pose;
-        anim = cp === 'special' ? 'heavy' : cp === 'up' ? ((p.attackVisual?.kind||'').startsWith('heavy')?'heavyUp':'quickUp') : cp === 'down' ? ((p.attackVisual?.kind||'').startsWith('heavy')?'heavyDown':'quickDown')
+        anim = cp === 'special' ? (p.attackVisual?.kind==='heavyNeutral'?'heavyNeutral':p.attackVisual?.kind==='heavySide'?'heavySide':'heavy') : cp === 'up' ? ((p.attackVisual?.kind||'').startsWith('heavy')?'heavyUp':'quickUp') : cp === 'down' ? ((p.attackVisual?.kind||'').startsWith('heavy')?'heavyDown':'quickDown')
           : cp.startsWith('punch') ? 'quick' : cp === 'hurt' ? 'hit' : cp === 'parry' ? 'shield' : cp;
         if (p.attackVisual?.kind === 'quickBack') anim = 'quickBack';
       } else if (anim === 'walk') anim = 'run';
@@ -7713,7 +7713,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         state: { anim, phase, speed: Math.abs(p.vx || 0),
           form: base3 === 'eduard' ? Math.max(p.eduardForm || 0, p.eduardStage || 0) : 0,
           lean: clampR((p.vx || 0) * 0.00035 * (p.facing || 1), -.16, .16) } });
-      drawStrikeVisual(c, p, offset); // V51 Arm/Objekt bis Hit-Grenze
+      // V52: kein Overlay-Arm, der Modell-Arm im Rig schlaegt zu.
       addLight(cx, p.y + p.h / 2, 255, 0.92);
       if ((p.shieldTimer || 0) > 0 || (p.blockHeld || 0) > 0.18) {
         c.save(); c.strokeStyle = 'rgba(150,220,255,.9)'; c.lineWidth = 3;
@@ -8136,7 +8136,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       { form: eduardFormStage, step: combat.step || 0, v16: !!img._v16 });
     // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
     // stars, others: fist/weapon swoosh), progress from swingTimer.
-    if ((p.swingTimer || 0) > 0) {
+    if (false && (p.swingTimer || 0) > 0) { // V52 kein drueber animierter Schwung/Arm
       const prog = clampR(1 - p.swingTimer / (p.attackVisual?.duration || 0.52), 0, 1);
       const wand = (p.swingKind || '').startsWith('wand') || base === 'mori';
       const dirUp = (p.swingKind || '').endsWith('Up');
@@ -8255,7 +8255,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         sparkle(c, cx + Math.cos(a) * 26, p.y - h * 0.92 + Math.sin(a) * 7, 4.6, '#ffe45e', 1);
       }
     }
-    drawStrikeVisual(c, p, offset); // V51 Arm/Objekt bis Hit-Grenze
+    // V52: kein Overlay-Arm (Modell/Rig-Arm), nur Status-Effekte.
     // Status effects: shield bubble, push arc, frost crystals, smoke.
     const feetY = p.y + p.h + bobY;
     if (p.shieldTimer > 0) {

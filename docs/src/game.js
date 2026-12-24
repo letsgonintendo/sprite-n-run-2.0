@@ -363,6 +363,7 @@ function makePlayer(match, index) {
     chargeTimer: 0, chargeLevel: 0, punchTimer: 0, punchCooldown: 0,
     blockHeld: 0, perfectBlockReady: 0, parryCount: 0, grabbedTimer: 0,
     signatureCooldown: 0, nukeCooldown: 0, chainStunTimer: 0,
+    heavyCd: { side:0, up:0, down:0, neutral:0 }, heavyLock:0, heavyKind:null, heavyBuffer:null,
     potionTimer: 0, emotion: 'neutral', emotionTimer: 0, emotionColor: '#22e6ff',
     mapPreview: false, eduardCharge: 0, eduardStage: 0, eduardBlockTimer: 0, eduardHairTimer: 0, eduardUpTimer: 0, lastAttackNearAt: -9,
     // V12.6 transformation forms: active form + remaining time, brief
@@ -967,7 +968,7 @@ function hitPlayer(match, p, reason = '', opts = {}) {
   if (opts.lethal && !hasLayer) {
     p.hitFlashTimer = 0.3;
     spawnHitFx(match, center(p).x, center(p).y, p.hitDir || 1, '#ff4757', 2.4);
-    match.hitstopTimer = Math.max(match.hitstopTimer, 0.07);
+    match.hitstopTimer = Math.max(match.hitstopTimer, 0.012); // V52 kein Freeze
     match.shakePower = 1; match.shakeTimer = Math.max(match.shakeTimer, 0.3);
     match.zoomPunch = 1; match.slowmoTimer = Math.max(match.slowmoTimer || 0, 0.38); // K.O.-Slow-Mo kurz
     emit(match, 'hurt', center(p).x, p.y - 24, reason || 'AUA!', '#ff8a80');
@@ -979,7 +980,7 @@ function hitPlayer(match, p, reason = '', opts = {}) {
   // kein Standbild), Trauma-Shake + Squash in Trefferrichtung.
   const dmg = opts.damage || 1;
   spawnHitFx(match, center(p).x, center(p).y, p.hitDir, '#ff7a00', Math.min(2.4, 0.9 + dmg * 0.55));
-  match.hitstopTimer = Math.max(match.hitstopTimer, Math.min(0.075, 0.024 + dmg * 0.016));
+  match.hitstopTimer = Math.max(match.hitstopTimer, Math.min(0.016, 0.006 + dmg * 0.004)); // V52 kein Freeze
   match.shakePower = Math.min(1, (match.shakePower || 0) + 0.28 + dmg * 0.22);
   match.shakeTimer = Math.max(match.shakeTimer, 0.16 + dmg * 0.05);
   if (dmg >= 2) match.zoomPunch = Math.max(match.zoomPunch || 0, 0.7);
@@ -3228,10 +3229,10 @@ function characterParticles(match, p, x, y, dir = 0, count = 2) {
 // (Gameplay/Fairness unveraendert), nur die Darstellung ist ehrlich.
 export const HIT_VISUAL_V51 = {
   style: 'arm-object-matches-hitbox-v51',
-  quickDuration: 0.52, quickActiveAt: 0.07,
+  quickDuration: 0.38, quickActiveAt: 0.055,
   heavyDuration: 0.68, heavyActiveAt: 0.16,
-  signatureDuration: 0.46, signatureActiveAt: 0.08,
-  grabDuration: 0.52, grabActiveAt: 0.05,
+  signatureDuration: 0.52, signatureActiveAt: 0.10,
+  grabDuration: 0.44, grabActiveAt: 0.05,
   holdUntil: 0.62,
 };
 export function attackHitSpec(character, kind) {
@@ -3250,8 +3251,12 @@ export function attackHitSpec(character, kind) {
       duration: HIT_VISUAL_V51.heavyDuration, activeAt: HIT_VISUAL_V51.heavyActiveAt };
     case 'heavyWave': return { kind, range: (character === 'leon' ? 2.6 : 2.2) * CHAR_LENGTH, halfCross: 100,
       duration: HIT_VISUAL_V51.heavyDuration, activeAt: HIT_VISUAL_V51.heavyActiveAt };
-    case 'heavySide': return { kind, range: 0.62 * CHAR_LENGTH, halfCross: 0.55 * CHAR_LENGTH,
+    case 'heavySide': return { kind, range: 1.62 * CHAR_LENGTH, halfCross: 0.9 * CHAR_LENGTH,
       duration: HIT_VISUAL_V51.signatureDuration, activeAt: HIT_VISUAL_V51.signatureActiveAt };
+    case 'heavyNeutral': return { kind, range: 1.25 * CHAR_LENGTH, halfCross: 0.8 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.signatureDuration, activeAt: HIT_VISUAL_V51.signatureActiveAt };
+    case 'heavyKick': return { kind, range: 1.55 * CHAR_LENGTH, halfCross: 0.85 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.heavyDuration, activeAt: HIT_VISUAL_V51.heavyActiveAt };
     case 'grab': {
       const def = CHARACTERS.find(c => c.id === character) || CHARACTERS[0];
       return { kind, range: (def.grabRange || 1.8) * CHAR_LENGTH, halfCross: 1.25 * CHAR_LENGTH,
@@ -3290,7 +3295,7 @@ export function attackVisualState(p) {
 // V51 Projektile: sichtbarer Durchmesser = 2 * Hit-Radius.
 export const PROJECTILE_HIT_RADIUS_V51 = {
   shuriken: 14, frost: 16, dumbbell: 17, lasso: 18, leafarrow: 15,
-  cannon: 18, katana: 16, axe: 17, hack: 15,
+  cannon: 18, katana: 16, axe: 17, hack: 15, shield: 18, core: 17, smoke: 16, turbo: 16,
 };
 export function projectileHitRadius(type) {
   return PROJECTILE_HIT_RADIUS_V51[type] ?? 16;
@@ -3298,6 +3303,31 @@ export function projectileHitRadius(type) {
 export const GRENADE_HIT_RADIUS_V51 = 15;
 export const GRENADE_BLAST_RADIUS_V51 = 125;
 export const NUKE_BLAST_RADIUS_V51 = 3 * CHAR_LENGTH;
+// V52 Combat (Leon): Heavy = Seite Move / oben Recovery / neutral
+// Projektil / unten Tritt. Keine Heavy-Kombos. Dieselbe Heavy hat
+// eigenen Cooldown, eine andere Heavy darf direkt danach kommen
+// (gepuffert, sie cancelt die laufende Heavy nicht). Quick ist
+// schneller spam-/kombobar. Recovery-Hoehe = 3x V51, je Charakter
+// individuell (V51 Luft vy -800 -> Faktor sqrt(3) fuer 3x Hoehe).
+export const HEAVY_V52 = {
+  lock: { side:0.52, up:0.62, down:0.62, neutral:0.48 },
+  cooldown: { side:1.25, up:1.5, down:1.25, neutral:1.5 },
+  quickCooldown: 0.24, quickChargeCooldown: 0.38, quickHitRefund: 0.15,
+  quickHoldInterval: 0.22, hitstopMax: 0.016, modelArm: true,
+};
+export const HEAVY_UP_VY_V52 = {
+  leon:-1460, mori:-1240, eduard:-1320, astronaut:-1420, ninja:-1500,
+  cowboy:-1330, waldlaeuferin:-1480, piratin:-1370, ritter:-1260,
+  roboter:-1300, magierin:-1520, samurai:-1470, wikingerin:-1340,
+  detektiv:-1390, rennfahrerin:-1410, cyberpunk:-1450,
+};
+export function heavyUpVelocity(character){ return HEAVY_UP_VY_V52[character] ?? -1385; }
+export function ensureHeavyState(p){
+  if(!p.heavyCd) p.heavyCd={side:0,up:0,down:0,neutral:0};
+  if(p.heavyLock==null)p.heavyLock=0;
+  return p;
+}
+export function heavyReady(p,kind){ ensureHeavyState(p); return (p.heavyCd[kind]||0)<=0; }
 
 // V12 combat + signature abilities. 1 character length = CHAR_LENGTH.
 export function characterDef(p){ return CHARACTERS.find(c=>c.id===p.character)||CHARACTERS[0]; }
@@ -3308,7 +3338,7 @@ function opponentsInFront(match,p,range){
       Math.abs(center(o).y-center(p).y)<=CHAR_LENGTH*1.25;
   }).sort((a,b)=>Math.abs(wrappedDx(match,center(a).x,center(p).x))-Math.abs(wrappedDx(match,center(b).x,center(p).x)));
 }
-function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
+function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!',opts={}){
   if(shieldedByPush(victim)){
     victim.perfectBlockReady=0.45; victim.parryCount=(victim.parryCount||0)+1;
     attacker.vx=-attacker.facing*(240+victim.parryCount*90);
@@ -3327,18 +3357,21 @@ function combatHit(match,attacker,victim,damage=1,knock=260,reason='PUNCH!'){
     victim.vx=attacker.facing*knock/moveOf(victim).weight; victim.vy=Math.min(victim.vy,-150/moveOf(victim).weight); victim.grounded=false;
     // V13.2 Combo-Zähler: Treffer im Fenster zählen hoch, Feedback
     // eskaliert (Hitlag/Shake/Zoom), Zähler-Anzeige oben im Bild.
+    if(opts.combo===false){ attacker.comboHits=0; attacker.comboWindow=0; } // V52 Heavy keine Kombos
+    else {
     attacker.comboHits = (attacker.comboWindow > 0 ? (attacker.comboHits || 0) : 0) + 1;
     attacker.comboWindow = 1.15;
-    if (attacker.comboHits >= 2) {
+    }
+    if (opts.combo!==false && attacker.comboHits >= 2) {
       match.comboFx = { player: attacker.index, count: attacker.comboHits, life: 1.15, maxLife: 1.15 };
-      match.hitstopTimer = Math.max(match.hitstopTimer, Math.min(0.08, 0.03 + attacker.comboHits * 0.008));
+      match.hitstopTimer = Math.max(match.hitstopTimer, Math.min(HEAVY_V52.hitstopMax, 0.008 + attacker.comboHits * 0.002));
       if (attacker.comboHits >= 3) match.zoomPunch = Math.max(match.zoomPunch || 0, 0.55);
       emit(match,'comboHit',center(victim).x,victim.y-46,attacker.comboHits+'x KOMBO!','#ffd83d',{player:attacker.index,count:attacker.comboHits});
     }
     // V14.1 Hit-Confirm: Treffer verkuerzt die Punch-Erholung
     // (0.32 -> max 0.20s), Whiff bleibt bestrafbar. Kombos fliessen,
     // Button-Mashing ins Leere lohnt sich nicht.
-    if (attacker.punchCooldown > 0.26) attacker.punchCooldown = 0.26;
+    if (opts.combo!==false && attacker.punchCooldown > HEAVY_V52.quickHitRefund) attacker.punchCooldown = HEAVY_V52.quickHitRefund;
     attacker.squash = Math.min(attacker.squash || 0, -0.12);
     emit(match,'punchHit',center(victim).x,victim.y,'', '#ff7a00',{player:attacker.index,victim:victim.index,damage,combo:attacker.comboHits});
   }
@@ -3364,10 +3397,10 @@ function punchEnemies(match, p, inBox) {
 // (Cooldown 0.42s, Whiff bestrafbar; Treffer refundet auf 0.26s).
 // Perfekter Moment: Gegner kann in der Antizipation blocken/ausweichen.
 function doPunch(match,p,charge=0){
-  if(p.punchCooldown>0) return false;
+  ensureHeavyState(p); if(p.punchCooldown>0 || p.heavyLock>0) return false; // Quick cancelt Heavy nicht
   const air=!p.grounded;
   if(air && p.airComboCount>=2 && !p.perfectShieldAir){ emit(match,'comboLimit',center(p).x,p.y,'LUFT-KOMBO MAX','#ffffff'); return false; }
-  p.punchCooldown=charge>0.25?0.62:0.42; p.punchTimer=HIT_VISUAL_V51.quickDuration; p.swingTimer=HIT_VISUAL_V51.quickDuration;
+  p.punchCooldown=charge>0.25?HEAVY_V52.quickChargeCooldown:HEAVY_V52.quickCooldown; p.punchTimer=HIT_VISUAL_V51.quickDuration; p.swingTimer=HIT_VISUAL_V51.quickDuration;
   startAttackVisual(p, p.backAttackIntent ? 'quickBack' : p.dirAttackIntent ? (p.dirAttackIntent<0?'quickUp':'quickDown') : (p.character==='eduard'&&p.eduardUpIntent)?'eduardUp':'quickFront', p.dirAttackIntent||0); p.swingKind=p.character==='mori'?'wand':'punch'; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
   p.comboCount=(p.comboCount||0)+1; if(air)p.airComboCount=(p.airComboCount||0)+1;
   p.perfectShieldAir=false;
@@ -3547,77 +3580,86 @@ function throwDumbbell(match,p,input={}){
   const speed=640+stage*90; // V13: Eduard war Schwächling (35%)
   match.projectiles.push({type:'dumbbell',x:c.x+dx*38,y:c.y+dy*38-8,w:34,h:34,vx:dx*speed,vy:dy*speed,owner:p.index,life:2.2,bounces:stage>=1?1:0,grounded:false,rot:0,gravity:dy===0?420:120,damage:1+stage,stage});
   emit(match,'dumbbell',c.x,c.y,stage?`POWER-STUFE ${stage}!`:'HANTEL!','#ffd83d',{player:p.index,stage,damage:1+stage,dx,dy});
-  p.eduardCharge=0;p.animItemTimer=0.3;p.signatureCooldown=0.35;
+  p.eduardCharge=0;p.animItemTimer=0.3;setNeutralCd(p,1.5);
   if(stage>0) activateEduardForm(match,p,stage); else if((p.eduardForm||0)===0)p.eduardStage=0;
   return true;
 }
-// V17 Heavy Attack Richtungen: oben = Angriff nach oben + Extra-
-// Sprung in der Luft (1x pro Luftphase), unten = Welle/Spike
-// (Leon: Knockback-Welle mit Schaden), Seite = Signatur-Heavy.
-// Traeger Startup (160ms) + Recovery, mehr Schaden als Quick, toetet.
+// V52 Heavy: oben Recovery (3x Hoehe, individuell), unten Tritt,
+// Seite Move, neutral Projektil (signatureAction). Keine Kombos.
 function heavyDirectional(match,p,dir){
   p.pushTimer=0; p.blockHeld=0;
-  p.pendingHeavy={timer:0.16,dir};
+  p.pendingHeavy={timer:0.14,dir};
   p.swingTimer=HIT_VISUAL_V51.heavyDuration; p.swingKind='heavy'+(dir<0?'Up':'Down');
-  startAttackVisual(p, dir<0?'heavyUp':(p.grounded?'heavyWave':'heavyDown'), dir);
-  p.signatureCooldown=Math.max(p.signatureCooldown||0,0.9);
+  startAttackVisual(p, dir<0?'heavyUp':'heavyKick', dir);
   emit(match,'heavyWindup',center(p).x,center(p).y+dir*40,'','#ffffff',{player:p.index,dir});
   return true;
 }
 function resolveHeavy(match,p,dir){
   const c=center(p);
   if(dir<0){
-    if(!p.grounded && !p.heavyUpUsed){ p.heavyUpUsed=true; p.vy=-800; p.grounded=false; }
-    else if(p.grounded){ p.vy=-620; p.grounded=false; }
+    const vy=heavyUpVelocity(p.character);
+    if(!p.grounded && p.heavyUpUsed){ /* Recovery nur 1x pro Luftphase */ }
+    else { if(!p.grounded)p.heavyUpUsed=true; p.vy=vy; p.grounded=false; }
     const vRange=attackHitSpec(p.character,'heavyUp').range;
-    emit(match,'heavyAttack',c.x,c.y-vRange*0.6,'HEAVY OBEN!','#ff7a00',{player:p.index,dir});
+    emit(match,'heavyAttack',c.x,c.y-vRange*0.6,'RECOVERY!','#ff7a00',{player:p.index,dir,vy});
     punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=0.9*CHAR_LENGTH && c.y-ey>0 && c.y-ey<=vRange);
     const t=match.players.filter(o=>o!==p&&!o.eliminated&&
       Math.abs(wrappedDx(match,center(o).x,c.x))<=0.9*CHAR_LENGTH &&
       c.y-center(o).y>0 && c.y-center(o).y<=vRange);
-    if(t.length){ const v=t[0]; const st=combatHit(match,p,v,2,200,'HEAVY OBEN!');
+    if(t.length){ const v=t[0]; const st=combatHit(match,p,v,2,200,'HEAVY OBEN!',{combo:false});
       if(['hit','absorbed','life'].includes(st)){v.vy=-860;v.vx*=0.3;v.grounded=false;} }
     return true;
   }
-  // Heavy unten: Boden = Knockback-Welle beidseitig, Luft = Spike.
-  if(p.grounded){
-    const wRange=attackHitSpec(p.character,'heavyWave').range;
-    emit(match,'heavyAttack',c.x,c.y+30,p.character==='leon'?'HEILIGE WELLE!':'HEAVY UNTEN-WELLE!','#ffd83d',{player:p.index,dir,wave:true});
-    shockRing(match,c.x,p.y+p.h,'rgba(255,216,61,.9)',wRange);
-    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=wRange && Math.abs(ey-c.y)<=90);
-    for(const v of match.players){
-      if(v===p||v.eliminated)continue;
-      const dx=wrappedDx(match,center(v).x,c.x);
-      if(Math.abs(dx)<=wRange && Math.abs(center(v).y-c.y)<=100){
-        const st=combatHit(match,p,v,1,340,'HEAVY-WELLE!');
-        if(['hit','absorbed','life'].includes(st)){v.vx=Math.sign(dx||p.facing)*420/moveOf(v).weight;v.vy=-380;v.grounded=false;}
-      }
-    }
-  } else {
-    p.vy=Math.max(p.vy,420);
-    const vRange=attackHitSpec(p.character,'heavyDown').range;
-    emit(match,'heavyAttack',c.x,c.y+vRange*0.6,'HEAVY UNTEN!','#ff7a00',{player:p.index,dir});
-    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=0.9*CHAR_LENGTH && ey-c.y>0 && ey-c.y<=vRange);
-    const t=match.players.filter(o=>o!==p&&!o.eliminated&&
-      Math.abs(wrappedDx(match,center(o).x,c.x))<=0.9*CHAR_LENGTH &&
-      center(o).y-c.y>0 && center(o).y-c.y<=vRange);
-    if(t.length){ const v=t[0]; const st=combatHit(match,p,v,2,200,'HEAVY UNTEN!');
-      if(['hit','absorbed','life'].includes(st)){v.vy=900;v.vx*=0.3;v.grounded=false;} }
-  }
+  // Heavy unten = Tritt: Boden Sweep-Kick vorwaerts, Luft Dive-Kick.
+  const spec=attackHitSpec(p.character,'heavyKick'), range=spec.range;
+  if(!p.grounded){ p.vy=Math.max(p.vy,520); p.vx+=p.facing*180; }
+  else p.vx+=p.facing*160;
+  emit(match,'heavyAttack',c.x+p.facing*range*0.6,c.y+34,'HEAVY-TRITT!','#ffd83d',{player:p.index,dir,kick:true});
+  const inKick=(ex,ey)=>{const dx=wrappedDx(match,ex,c.x);
+    return Math.sign(dx||p.facing)===p.facing && Math.abs(dx)<=range &&
+      ey-c.y>-20 && ey-c.y<=spec.halfCross+42;};
+  punchEnemies(match,p,inKick);
+  const t=match.players.filter(o=>o!==p&&!o.eliminated&&inKick(center(o).x,center(o).y));
+  if(t.length){ const v=t[0]; const st=combatHit(match,p,v,2,320,'HEAVY-TRITT!',{combo:false});
+    if(['hit','absorbed','life'].includes(st)){
+      v.vx=p.facing*460/moveOf(v).weight;
+      v.vy=p.grounded?-260:760; v.grounded=false; } }
   return true;
 }
-function signatureAction(match,p,input){
-  p.pushTimer=0; p.blockHeld=0; // Angriff bricht Schild
+const HEAVY_SIDE_NAMES={leon:'KETTEN-WHIP!',mori:'MAUS-SWEEP!',eduard:'HANTEL-SWING!',
+  astronaut:'JETPACK-RAMM!',ninja:'SHURIKEN-SCHNITT!',cowboy:'LASSO-SCHWUNG!',
+  waldlaeuferin:'BOGEN-SCHLAG!',piratin:'SAEBEL-HIEB!',ritter:'SCHILD-STOSS!',
+  roboter:'KERN-PULS!',magierin:'STAB-SCHWUNG!',samurai:'KATANA-HIEB!',
+  wikingerin:'AXT-HIEB!',detektiv:'LUPEN-SCHLAG!',rennfahrerin:'TURBO-RAMM!',
+  cyberpunk:'CHROM-SCHNITT!'};
+function heavySideMove(match,p,input={}){
+  p.pushTimer=0; p.blockHeld=0;
+  const side=input.lookLeft?-1:input.lookRight?1:p.facing;
+  p.facing=side;
+  const c=center(p), spec=attackHitSpec(p.character,'heavySide'), range=spec.range;
+  p.swingTimer=HIT_VISUAL_V51.signatureDuration; p.swingKind='heavySide';
+  startAttackVisual(p,'heavySide',0);
+  p.vx+=side*(p.character==='rennfahrerin'?430:p.character==='astronaut'?300:190);
+  if(p.character==='ritter')p.shieldTimer=Math.max(p.shieldTimer||0,0.55);
+  if(p.character==='detektiv'){p.smokeTimer=Math.max(p.smokeTimer||0,0.7);}
+  const label=HEAVY_SIDE_NAMES[p.character]||'HEAVY SEITE!';
+  emit(match,'heavyAttack',c.x+side*range*0.6,c.y,label,'#ff7a00',{player:p.index,dir:0,side:true});
+  const inBox=(ex,ey)=>{const dx=wrappedDx(match,ex,c.x);
+    return Math.sign(dx||side)===side && Math.abs(dx)<=range && Math.abs(ey-c.y)<=spec.halfCross;};
+  punchEnemies(match,p,inBox);
+  const t=match.players.filter(o=>o!==p&&!o.eliminated&&inBox(center(o).x,center(o).y));
+  if(t.length){const v=t[0];const st=combatHit(match,p,v,2,340,label,{combo:false});
+    if(['hit','absorbed','life'].includes(st)){v.vx=side*480/moveOf(v).weight;v.vy=Math.min(v.vy,-240);v.grounded=false;}}
+  return true;
+}
+function setNeutralCd(p,sec){ensureHeavyState(p);p.heavyCd.neutral=Math.max(p.heavyCd.neutral||0,sec);p.signatureCooldown=p.heavyCd.neutral;}
+// Neutral Heavy = Projektil werfen (Signatur-Projektil je Charakter).
+function signatureAction(match,p,input={}){
+  p.pushTimer=0; p.blockHeld=0;
   const c=center(p), sig=signatureItemFor(p.character);
-  p.swingTimer=HIT_VISUAL_V51.signatureDuration; p.swingKind=sig; startAttackVisual(p,'heavySide',0);
+  p.swingTimer=HIT_VISUAL_V51.signatureDuration; p.swingKind=sig; startAttackVisual(p,'heavyNeutral',0);
   if(p.character==='leon'){
-    if(p.signatureCooldown>0)return false;
     p.animItemTimer=0.35;
-    // V12.7 (Leon): Auto-Aim auf den nächsten Spieler statt fester
-    // 3 Charakterlängen. Portal/Morgenstern-Kette erscheint beim Ziel.
-    // Ohne Schild: 2s Stun (unterbricht auch Moris Nuke-Steuerung).
-    // Schild/Perfect-Block/Kern/Spawn-Schutz negieren. Reichweite
-    // 6 Charakterlängen, Cooldown 6s (kein Ziel: 1,5s).
     const RANGE=6*CHAR_LENGTH;
     let victim=null, best=Infinity;
     for(const o of match.players){
@@ -3626,7 +3668,6 @@ function signatureAction(match,p,input){
       if(d<best){best=d;victim=o;}
     }
     if(!victim||best>RANGE){
-      // V13.2: kein Spieler in Reichweite -> Kette trifft Gegner (1 HP).
       let foe=null, foeD=Infinity;
       for(const e of match.enemies){
         if(e.state==='dead')continue;
@@ -3635,7 +3676,7 @@ function signatureAction(match,p,input){
         if(d<foeD){foeD=d;foe=e;}
       }
       if(foe&&foeD<=RANGE){
-        p.signatureCooldown=2.4; // Heavy-Recovery statt Cooldown
+        setNeutralCd(p,2.4);
         p.facing=wrappedDx(match,foe.x+foe.w/2,c.x)>=0?1:-1;
         match.chains.push({x:foe.x+foe.w/2,y:foe.y+foe.h/2,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
           owner:p.index,life:0.7,maxLife:0.7,hit:true,victim:-1,morningstar:true,autoAim:true});
@@ -3643,14 +3684,14 @@ function signatureAction(match,p,input){
         killEnemy(match,foe,p);
         return true;
       }
-      p.signatureCooldown=1.2;
+      setNeutralCd(p,1.5);
       const tx=wrapX(match,c.x+p.facing*3*CHAR_LENGTH);
       match.chains.push({x:tx,y:c.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
         owner:p.index,life:0.55,maxLife:0.55,hit:false,victim:-1,morningstar:true,autoAim:true});
       emit(match,'chainStun',tx,c.y,'KETTE DANEBEN!','#b388ff',{player:p.index,range:6,morningstar:true,autoAim:true,hit:false});
       return true;
     }
-    p.signatureCooldown=2.4;
+    setNeutralCd(p,2.4);
     p.facing=wrappedDx(match,center(victim).x,c.x)>=0?1:-1;
     const vc=center(victim);
     const chain={x:vc.x,y:vc.y,fromX:c.x+p.facing*40,fromY:c.y-6,facing:p.facing,
@@ -3664,12 +3705,9 @@ function signatureAction(match,p,input){
       emit(match,'chainBlocked',vc.x,victim.y,'KETTE GEBLOCKT!','#8fd0ff',{player:p.index,victim:victim.index});
       return true;
     }
-    victim.chainStunTimer=2;
-    victim.stun=Math.max(victim.stun,2);
-    victim.vx=0; if(victim.grounded)victim.vy=0;
-    victim.gliderOpen=false;
+    victim.chainStunTimer=2; victim.stun=Math.max(victim.stun,2);
+    victim.vx=0; if(victim.grounded)victim.vy=0; victim.gliderOpen=false;
     chain.hit=true; chain.life=2.25; chain.maxLife=2.25;
-    // Mori: Nuke fliegt unkontrolliert weiter, kein Steuern/Zünden.
     const nuke=match.nukes?.find(n=>n.owner===victim.index);
     if(nuke){nuke.uncontrolled=true;
       emit(match,'nukeUncontrolled',nuke.x,nuke.y,'NUKE UNKONTROLLIERT!','#ff7a00',{player:p.index,victim:victim.index});}
@@ -3678,20 +3716,14 @@ function signatureAction(match,p,input){
   }
   if(p.character==='mori'){
     const active=match.nukes.find(n=>n.owner===p.index);
-    if(active){ active.fuse=0; return true; }
-    if(p.nukeCooldown>0||p.signatureCooldown>0)return false;
-    p.nukeCooldown=4; p.signatureCooldown=4; // Heavy: nur eine Nuke aktiv + Recovery p.animItemTimer=0.35;
+    if(active){ detonateNuke(match,p,active); return true; }
+    if(p.nukeCooldown>0)return false;
+    p.nukeCooldown=4; p.animItemTimer=0.35; setNeutralCd(p,4);
     match.nukes.push({x:c.x+p.facing*60,y:c.y-30,vx:p.facing*190,vy:-40,owner:p.index,fuse:10,life:10,rot:0});
     emit(match,'nukeLaunch',c.x,c.y,'NUKE!','#ff7a00',{player:p.index,cooldown:4});
     return true;
   }
-  if(p.character==='eduard'){
-    // Release throw handled in stepPlayer (charge while standing).
-    return throwDumbbell(match,p,input);
-  }
-  // V12.2: every other signature is an innate ability with cooldown,
-  // no item pickup needed (items are only can/potion/coin now).
-  if ((p.signatureCooldown || 0) > 0) return false;
+  if(p.character==='eduard') return throwDumbbell(match,p,input);
   const cd = SIGNATURE_COOLDOWNS[sig] ?? 1;
   if (sig === 'grenade') {
     if (match.grenades.filter(g => g.owner === p.index).length >= 2) return false;
@@ -3703,47 +3735,66 @@ function signatureAction(match,p,input){
   } else if (sig === 'shuriken') {
     match.projectiles.push({ type: 'shuriken', x: c.x + p.facing * 32, y: c.y - 6,
       w: 26, h: 26, vx: p.facing * 825, vy: 0, owner: p.index, life: 2.4,
-      bounces: 2, grounded: false, rot: 0 });
+      bounces: 2, grounded: false, rot: 0, gravity:0 });
     emit(match, 'shuriken', c.x, c.y, '', '#ffffff', { player: p.index });
   } else if (sig === 'frost') {
     if (match.projectiles.filter(pr => pr.owner === p.index && pr.type === 'frost').length >= 2) return false;
     match.projectiles.push({ type: 'frost', x: c.x + p.facing * 32, y: c.y - 12,
       w: 30, h: 30, vx: p.facing * 465 + p.vx * 0.25, vy: -265, owner: p.index,
-      life: 2.6, bounces: 0, grounded: false, rot: 0 });
+      life: 2.6, bounces: 0, grounded: false, rot: 0, gravity:1250 });
     emit(match, 'frost', c.x, c.y, '', '#ffffff', { player: p.index });
-  } else if (['lasso','leafarrow','cannon','katana','axe','hack'].includes(sig)) {
+  } else if (['lasso','leafarrow','cannon','katana','axe','hack','shield','core','smoke','turbo'].includes(sig)) {
     if (!genericProjectile(match, p, sig)) return false;
-  } else if (sig === 'shield') {
-    p.shieldTimer = 2.5;
-    emit(match, 'powerup', c.x, p.y - 30, 'WAPPEN-SCHILD!', '#8fd0ff', { player: p.index, item: 'shield' });
-  } else if (sig === 'core') {
-    p.invincibleTimer = Math.max(p.invincibleTimer, 1.4); // V17 Heavy ohne Cooldown: kuerzer + Recovery
-    emit(match, 'powerup', c.x, p.y - 30, 'KOSMISCHER KERN!', '#c39bff', { player: p.index, item: 'core' });
-  } else if (sig === 'smoke') {
-    p.smokeTimer = 1.2; smokeBlink(match, p);
-    emit(match, 'powerup', center(p).x, p.y - 30, 'RAUCHBOMBE!', '#b0bec5', { player: p.index, item: 'smoke' });
-  } else if (sig === 'turbo') {
-    p.invincibleTimer = Math.max(p.invincibleTimer, 1.2);
-    p.vx = p.facing * 620;
-    emit(match, 'powerup', c.x, p.y - 30, 'TURBO!', '#ffd83d', { player: p.index, item: 'turbo' });
   } else return false;
-  // Heavy-Recovery statt Ability-Cooldown: defensive Heavys duerfen
-  // nicht dauerhaft aktiv sein (Recovery > Wirkdauer).
-  const heavyRecovery = { core: 7, shield: 5, turbo: 3, smoke: 2.5 }[sig];
-  p.signatureCooldown = heavyRecovery ?? Math.min(cd, 1.4);
-  p.actionCooldown = Math.min(cd, 0.55);
+  setNeutralCd(p, Math.max(HEAVY_V52.cooldown.neutral, Math.min(cd, 2.4)));
+  p.actionCooldown = 0.3;
   p.animItemTimer = 0.24;
   return true;
+}
+function detonateNuke(match,p,nuke){
+  // V52: Zuenden spawnt NIE direkt eine neue Rakete. Neutral-Heavy
+  // bekommt frischen Cooldown + Lock, erst danach darf neu gestartet
+  // werden (frischer Druck, kein Halten/Auto-Retrigger).
+  nuke.fuse=0; ensureHeavyState(p);
+  p.nukeCooldown=2.4;
+  p.heavyCd.neutral=2.4; p.signatureCooldown=2.4; p.heavyLock=Math.max(p.heavyLock||0,0.4); p.heavyKind='neutral';
+  emit(match,'nukeDetonate',nuke.x,nuke.y,'NUKE GEZUENDET!','#ff7a00',{player:p.index});
+  return true;
+}
+// V52 Heavy-Router: gleiche Heavy = eigener Cooldown (nicht spam-bar),
+// andere Heavy = direkt danach (Buffer, kein Cancel der laufenden).
+export function startHeavy(match,p,kind,input={}){
+  ensureHeavyState(p);
+  const activeNuke = kind==='neutral' && p.character==='mori' &&
+    match.nukes?.some(n=>n.owner===p.index);
+  if(!activeNuke && (p.heavyCd[kind]||0)>0) return false;
+  const quickActive=p.attackVisual && String(p.attackVisual.kind).startsWith('quick') &&
+    p.attackVisual.timer>p.attackVisual.duration*0.38;
+  if(p.heavyLock>0 || quickActive){
+    if(kind!==p.heavyKind) p.heavyBuffer={kind,input:{...input}};
+    return 'buffered';
+  }
+  p.heavyKind=kind; p.heavyLock=HEAVY_V52.lock[kind]||0.5;
+  if(kind!=='neutral') p.heavyCd[kind]=HEAVY_V52.cooldown[kind];
+  let ok=false;
+  if(kind==='up') ok=heavyDirectional(match,p,-1);
+  else if(kind==='down') ok=heavyDirectional(match,p,1);
+  else if(kind==='side') ok=heavySideMove(match,p,input);
+  else ok=signatureAction(match,p,input);
+  if(!ok){p.heavyLock=0;p.heavyKind=null;if(kind!=='neutral')p.heavyCd[kind]=0;}
+  return ok;
 }
 function genericProjectile(match,p,type){
   const c=center(p);
   const specs={
     lasso:{vx:620,vy:-80,gravity:300,life:1.2}, leafarrow:{vx:760,vy:-120,gravity:500,life:1.6},
     cannon:{vx:560,vy:-260,gravity:900,life:2}, katana:{vx:720,vy:0,gravity:0,life:0.55},
-    axe:{vx:600,vy:-420,gravity:1100,life:2}, hack:{vx:680,vy:0,gravity:0,life:1.4}
+    axe:{vx:600,vy:-420,gravity:1100,life:2}, hack:{vx:680,vy:0,gravity:0,life:1.4},
+    shield:{vx:540,vy:-160,gravity:500,life:1.8}, core:{vx:600,vy:-120,gravity:250,life:1.8},
+    smoke:{vx:520,vy:-300,gravity:800,life:1.8}, turbo:{vx:760,vy:-60,gravity:150,life:1.4}
   };
   const sp=specs[type]; if(!sp)return false;
-  match.projectiles.push({type,x:c.x+p.facing*34,y:c.y-8,w:28,h:28,vx:p.facing*sp.vx+p.vx*0.2,vy:sp.vy,owner:p.index,life:sp.life,bounces:type==='axe'?1:0,grounded:false,rot:0,gravity:sp.gravity});
+  match.projectiles.push({type,x:c.x+p.facing*34,y:c.y-8,w:28,h:28,vx:p.facing*sp.vx+p.vx*0.2,vy:sp.vy,owner:p.index,life:sp.life,bounces:type==='axe'||type==='shield'?1:0,grounded:false,rot:0,gravity:sp.gravity});
   emit(match,type,c.x,c.y,'','#ff7a00',{player:p.index});
   return true;
 }
@@ -3826,15 +3877,19 @@ function stepPlayer(match, p, input, dt) {
     }
   }
 
-  { const prevCd=p.signatureCooldown||0;
+  { ensureHeavyState(p);
+    if((p.signatureCooldown||0)>(p.heavyCd.neutral||0))p.heavyCd.neutral=p.signatureCooldown;
+    const prevCd=p.heavyCd.neutral||0;
     if(prevCd>=0.9) p._cdWasLong=true;
-    p.signatureCooldown=Math.max(0,prevCd-dt);
-    // V13.2: Bereit-Aufblitzen + Sound in der Cooldown-Anzeige
-    // (nur nach laengeren Cooldowns, kein Spam bei Kurz-CDs).
-    if(prevCd>0&&p.signatureCooldown<=0&&p._cdWasLong&&match.state==='playing'){
+    for(const k of ['side','up','down','neutral']) p.heavyCd[k]=Math.max(0,(p.heavyCd[k]||0)-dt);
+    p.signatureCooldown=p.heavyCd.neutral; // HUD zeigt Neutral-Heavy
+    if(prevCd>0&&p.heavyCd.neutral<=0&&p._cdWasLong&&match.state==='playing'){
       p._cdWasLong=false;
       emit(match,'cooldownReady',center(p).x,p.y-26,'BEREIT!','#8dff6b',{player:p.index,character:p.character});
     }
+    if(p.heavyLock>0){ p.heavyLock=Math.max(0,p.heavyLock-dt);
+      if(p.heavyLock<=0){ const buf=p.heavyBuffer; p.heavyBuffer=null; p.heavyKind=null;
+        if(buf && p.stun<=0 && !p.eliminated) startHeavy(match,p,buf.kind,buf.input); } }
   }
   p.nukeCooldown=Math.max(0,(p.nukeCooldown||0)-dt);
   p.punchCooldown=Math.max(0,(p.punchCooldown||0)-dt);
@@ -3881,7 +3936,7 @@ function stepPlayer(match, p, input, dt) {
   // V13.1: Eduard may crawl-charge at sneak speed (was: stand still,
   // |vx|<30 and vx forced to 0). Crawl direction is limited to his
   // facing - sliding/knocked backward does not charge.
-  if(p.character==='eduard' && input.action && p.grounded && Math.abs(p.vx)<140 &&
+  if(p.character==='eduard' && input.action && !input.lookUp && !input.up && !input.lookDown && !input.down && !input.lookLeft && !input.lookRight && p.grounded && Math.abs(p.vx)<140 &&
       (p.vx===0 || Math.sign(p.vx)===p.facing) && p.stun<=0){
     const cap=(p.eduardFormCooldown||0)>0?0.69:3; // cooldown: stage-0 throw only (<0.7)
     p.eduardCharge=Math.min(cap,(p.eduardCharge||0)+dt);
@@ -3889,8 +3944,8 @@ function stepPlayer(match, p, input, dt) {
     if(st>(p.eduardStage||0)){p.eduardStage=st;emit(match,'eduardStage',center(p).x,p.y,`PUMP-FORM ${st} LÄDT …`,'#ffd83d',{player:p.index,stage:st});burst(match,center(p).x,center(p).y,'#ffd83d',18,260);if(st>=2)match.shakeTimer=Math.max(match.shakeTimer,0.12+st*0.06);}
     if(Math.abs(p.vx)<=30 && !input.sneak) p.vx=0; // standing charge stays planted
   }
-  if(p.character==='eduard' && !input.action && p.prevAction && (p.eduardCharge>0 || p.actionPressed)){
-    throwDumbbell(match,p,input);
+  if(p.character==='eduard' && !input.action && p.prevAction && p.eduardCharge>0){
+    if(heavyReady(p,'neutral')) startHeavy(match,p,'neutral',input); else p.eduardCharge=0;
   }
   p.prevAction=!!input.action;
   const activeNuke=match.nukes?.find(n=>n.owner===p.index);
@@ -3901,7 +3956,7 @@ function stepPlayer(match, p, input, dt) {
     const sx=(input.lookRight||input.right?1:0)-(input.lookLeft||input.left?1:0);
     const sy=(input.lookDown||input.down?1:0)-(input.lookUp||input.up?1:0);
     if(sx||sy){const len=Math.hypot(sx,sy);activeNuke.vx=sx/len*230;activeNuke.vy=sy/len*230;}
-    if(input.itemPressed||input.actionPressed)activeNuke.fuse=0;
+    if(input.itemPressed||input.actionPressed)detonateNuke(match,p,activeNuke);
     updateAnimation(p,dt,match); return;
   }
   const stunned = p.stun > 0;
@@ -4112,7 +4167,7 @@ function stepPlayer(match, p, input, dt) {
   if (!stunned && input.push) {
     p.pushHoldTimer=(p.pushHoldTimer||0)+dt;
     const airCapped=!p.grounded && p.airComboCount>=2 && !p.perfectShieldAir;
-    if (p.pushHoldTimer>=0.34 && p.punchCooldown<=0 && p.perfectBlockReady<=0 &&
+    if (p.pushHoldTimer>=HEAVY_V52.quickHoldInterval && p.punchCooldown<=0 && p.perfectBlockReady<=0 &&
         !airCapped && punchTargetInRange(match,p)) {
       const charge=(p.chargeTimer||0)>0.6 ? (p.chargeLevel||0) : 0;
       if (doPunch(match,p,charge)) {
@@ -4157,21 +4212,19 @@ function stepPlayer(match, p, input, dt) {
     emit(match,'shuriken',c.x,c.y,'NINJA-STERN!','#eceff1',{player:p.index,ammo:p.ammo,item:true});
     if(p.ammo<=0){p.ability=null;p.ammoType=null;syncForm(match,p);}
   }
-  // Signature ability (V12.2): innate per character, cooldown-gated,
-  // no item needed. Eduard charges by holding (handled above), Leon/
-  // Mori trigger on press, everyone else on press or hold.
-  if (!stunned && input.actionPressed && (input.lookUp||input.up||input.lookDown||input.down) &&
-      (p.signatureCooldown||0) <= 0 && !(p.character==='eduard' && p.grounded)) { // Eduard Boden = Charge
-    endSpawnProtection(match,p,'attack');
-    heavyDirectional(match,p,(input.lookUp||input.up)?-1:1);
-  } else if (!stunned && input.actionPressed && ['leon','mori'].includes(p.character)) {
-    endSpawnProtection(match,p,'attack'); signatureAction(match,p,input);
-  } else if (!stunned && p.character !== 'eduard' &&
-      (input.action || input.actionPressed) && p.actionCooldown <= 0 &&
-      (p.signatureCooldown || 0) <= 0) {
-    if (signatureAction(match, p, input)) endSpawnProtection(match, p, 'attack');
+  // V52 Heavy (Action-Taste): oben Recovery, unten Tritt, Seite
+  // (Look/Move links/rechts) Move, neutral Projektil. Nur frischer
+  // Druck (actionPressed), Halten triggert nie neu (Mori-Fix).
+  // Eduard neutral = Charge halten + loslassen (oben in stepPlayer).
+  if (!stunned && input.actionPressed) {
+    const up=input.lookUp||input.up, down=input.lookDown||input.down;
+    const side=(input.lookLeft||input.lookRight); // Seite = Stick/Look, Laufen allein bleibt neutral
+    const kind=up?'up':down?'down':side?'side':'neutral';
+    if(!(p.character==='eduard' && kind==='neutral' && p.grounded)){
+      const r=startHeavy(match,p,kind,input);
+      if(r) endSpawnProtection(match,p,'attack');
+    }
   }
-
   // V13.1: holding jump auto-strokes every 0.42s (was: mash 120-240
   // presses/min, holding did nothing after the first stroke). Stroke
   // eased -585 -> -470*swim so the steady cadence stays fair; a fresh
@@ -4455,7 +4508,7 @@ function stepPlayer(match, p, input, dt) {
       p.groundPounding = false;
       p.stun = Math.max(p.stun, 0.24);
       match.shakeTimer = 0.28;
-      match.hitstopTimer = Math.max(match.hitstopTimer, 0.055);
+      match.hitstopTimer = Math.max(match.hitstopTimer, 0.010);
       burst(match, center(p).x, p.y + p.h - 4, '#ffffff', 26, 340);
       shockRing(match, center(p).x, p.y + p.h - 6);
       sparks(match, center(p).x, p.y + p.h - 8, '#ffd83d', 12);
@@ -4658,7 +4711,7 @@ function handlePlayerCollision(match, a, b) {
     spawnHitFx(match, center(victim).x, victim.y + 10, attacker.facing, '#ffe45e', attacker.groundPounding ? 2 : 1);
     burst(match, center(victim).x, victim.y + 8, '#ffe45e', 20, 260);
     sparks(match, center(victim).x, victim.y + 8, '#ffe45e', 12);
-    match.hitstopTimer = Math.max(match.hitstopTimer, 0.04);
+    match.hitstopTimer = Math.max(match.hitstopTimer, 0.008);
     emit(match, 'stomp', center(victim).x, victim.y, '', '#ffe45e',
       { player: attacker.index, victim: victim.index, pound: !!attacker.groundPounding });
     return;
@@ -5001,7 +5054,7 @@ function updateEnemies(match, dt) {
         if (p.groundPounding) { p.groundPounding = false; p.vy = -820; }
         else p.vy = -760;
         p.grounded = false;
-        match.hitstopTimer = Math.max(match.hitstopTimer, 0.035);
+        match.hitstopTimer = Math.max(match.hitstopTimer, 0.008);
         emit(match, 'stomp', e.x, e.y);
         continue;
       }
@@ -5270,15 +5323,18 @@ function updateEntities(match, dt) {
         emit(match, 'kick', pr.x, pr.y);
       }
       pr.vy = approach(pr.vy, 0, 900 * dt);
-    } else { // frost
+    } else { // V52 alle Neutral-Projektile mit eigener Gravitation
       moveCentered(match, pr, dt, {
-        gravity: 1250, maxFall: 880, wallBounce: false, ceilingBounce: 0.2
+        gravity: pr.gravity ?? (pr.type==='frost'?1250:0), maxFall: 880,
+        wallBounce: (pr.bounces||0)>0, ceilingBounce: 0.2
       });
-      if (pr.hitWall || pr.hitCeiling || pr.grounded) {
-        burst(match, pr.x, pr.y, '#9fe8ff', 14, 220);
+      if ((pr.hitWall || pr.hitCeiling || pr.grounded) && (pr.bounces||0)>0) {
+        pr.bounces-=1; pr.vy=Math.min(pr.vy,-220); pr.grounded=false;
+      } else if (pr.hitWall || pr.hitCeiling || pr.grounded) {
+        burst(match, pr.x, pr.y, pr.type==='frost'?'#9fe8ff':'#ffd83d', 14, 220);
         return false;
       }
-      if (rand(match) < 0.7) {
+      if (pr.type==='frost' && rand(match) < 0.7) {
         match.particles.push({ kind: 'spark', x: pr.x, y: pr.y, vx: -pr.vx * 0.15,
           vy: 30, life: 0.3, maxLife: 0.3, color: '#9fe8ff', size: 3 });
       }
@@ -5314,7 +5370,7 @@ function updateEntities(match, dt) {
       }
       if (isDamageImmune(victim)) continue; // passes through
       const status = itemHit(match, victim,
-        pr.type === 'frost' ? 'FROST!' : 'SHURIKEN!');
+        ({frost:'FROST!',shuriken:'SHURIKEN!',dumbbell:'HANTEL!',lasso:'LASSO!',leafarrow:'BLATTPFEIL!',cannon:'KANONE!',katana:'KATANA!',axe:'AXT!',hack:'HACK!',shield:'WAPPEN!',core:'KERN!',smoke:'RAUCHBOMBE!',turbo:'TURBO!'})[pr.type]||'PROJEKTIL!');
       if (status === 'life') {
         emit(match, 'projectileHit', pr.x, pr.y, '', '#ffffff', { player: pr.owner, kind: pr.type });
       } else if (status === 'hit' || status === 'absorbed') {
@@ -5324,6 +5380,7 @@ function updateEntities(match, dt) {
         victim.vy = Math.min(victim.vy, -240);
         victim.grounded = false;
         if (pr.type === 'frost') victim.slowTimer = 2.5;
+        if (pr.type === 'smoke') victim.smokeTimer = Math.max(victim.smokeTimer||0,1.2);
       }
       burst(match, pr.x, pr.y, pr.type === 'frost' ? '#9fe8ff' : '#eceff1', 16, 250);
       return false;

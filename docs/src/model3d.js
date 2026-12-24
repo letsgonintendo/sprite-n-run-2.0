@@ -322,11 +322,12 @@ class Geo {
 
 // --- Pose: Skelett-Winkel aus Animationszustand (fluessig, Easing) ---
 export const HIT_POSE_V51={windupEnd:.18,strikeEnd:.42,holdUntil:.62,armObjectMatchesHitbox:true};
+export const MODEL_ARM_V52={modelArm:true,overlayArm:false,forearmReach:1.65,kickReach:1.5};
 export function poseFor(state={}, t=0){
   const a=state.anim||'idle', ph=clamp3(state.phase??0,0,1), sp=state.speed||0;
   const P={rootY:0,rootPitch:0,rootRoll:0,torsoPitch:.06,torsoYaw:0,headPitch:0,headYaw:0,
     shL:[.12,0,.18],elL:-.35,shR:[.12,0,-.18],elR:-.35,
-    hipL:[-.05,0,.04],kneeL:.08,hipR:[-.05,0,-.04],kneeR:.08,weaponPitch:0};
+    hipL:[-.05,0,.04],kneeL:.08,hipR:[-.05,0,-.04],kneeR:.08,weaponPitch:0,armReach:1,kickReach:1};
   const sw=Math.sin(t*2.4)*.03;
   if(a==='idle'){P.rootY=Math.sin(t*2.4)*.012;P.shL[0]+=sw;P.shR[0]-=sw;P.torsoPitch+=Math.sin(t*2.4)*.02;}
   else if(a==='run'||a==='walk'){const f=a==='run'?11:8,s=Math.sin(t*f),c=Math.cos(t*f),amp=a==='run'?.85:.55;
@@ -353,7 +354,14 @@ export function poseFor(state={}, t=0){
     P.torsoYaw=(dir==='back'?1:-1)*(w*.55-k*.75); P.torsoPitch=.1+w*-.12+k*(heavy?.42:.3);
     P.rootY=dir==='up'?k*.22:dir==='down'?-k*.16:0;
     const reach=heavy?1: .92;
+    // V52: Der Arm DES MODELLS (Schulter/Ellbogen/Unterarm/Waffe im
+    // Rig) streckt sich bis zur Hitbox, kein 2D-Overlay-Arm mehr.
+    P.armReach=1+(MODEL_ARM_V52.forearmReach-1)*k;
     if(dir==='up'){P.shR=[lerp(.6,-3.05,k),0,-.15];P.elR=lerp(-1.6,-.05,k);}
+    else if(dir==='down'&&heavy){ // Heavy unten = Tritt-Bein des Modells
+      P.armReach=1; P.kickReach=1+(MODEL_ARM_V52.kickReach-1)*k;
+      P.hipR[0]=lerp(.3,-1.35,k); P.kneeR=lerp(1.2,.05,k);
+      P.shR=[lerp(-.4,.65,k),0,-.45]; P.elR=-.9; P.torsoPitch+=k*.18; }
     else if(dir==='down'){P.shR=[lerp(-2.6,-.25,k),0,-.15];P.elR=lerp(-.4,-.1,k);P.torsoPitch+=k*.35;}
     else if(dir==='back'){P.shR=[lerp(-.4,1.45*reach,k),0,-.3];P.elR=lerp(-1.7,-.08,k);}
     else{P.shR=[lerp(.75,-1.62*reach,k),0,-.12];P.elR=lerp(-1.9,-.04,k);}
@@ -469,7 +477,8 @@ export function buildCharacter(id, state={}, t=0){
     g.cyl(chain(hipM,T(0,-.24*legS,0)),.082*bulkF,.105*bulkF,.48*legS,bot); // V32 Oberschenkel: oben Muskel, zum Knie schmaler
     const kneeM=chain(hipM,T(0,-.48*legS,0),RX(seated?1.42:knee));
     g.sphere(kneeM,.09*bulkF,bot);g.sphere(chain(kneeM,T(0,0,.07)),.055*bulkF,shade(bot,.8),7,5);
-    g.cyl(chain(kneeM,T(0,-.22*legS,0)),.055*bulkF,.082*bulkF,.44*legS,d.bare?skin:bot); // V32 Wade oben, Knoechel schmal
+    const shinS=legS*(side<0?(P.kickReach||1):1); // V52 Tritt-Bein des Modells
+    g.cyl(chain(kneeM,T(0,-.22*shinS,0)),.055*bulkF,.082*bulkF,.44*shinS,d.bare?skin:bot);
     g.cyl(chain(kneeM,T(0,-.33*legS,0)),.07*bulkF,.082*bulkF,.2,id==='leon'?bot:C('#4a3220')); // V36 Leon Hose statt Stiefel
     if(id!=='leon')g.box(chain(kneeM,T(0,-.21*legS,.02)),.17,.06,.19,C('#6b4a2c')); // Stulpe
     g.box(chain(kneeM,T(0,-.46*legS,.07)),.13,.11,.29,shoe);g.box(chain(kneeM,T(0,-.525*legS,.08)),.14,.045,.32,C('#f4efe6')); // V32 Fuss menschlich lang
@@ -552,10 +561,11 @@ export function buildCharacter(id, state={}, t=0){
     g.cyl(chain(shM,T(0,-.19*armS,0)),.066*bulkF,.086*bulkF,.38*armS,d.bare?skin:top); // V32 Oberarm Muskel oben
     const elM=chain(shM,T(0,-.38*armS,0),RX(seated&&!(state.anim||'').match(/quick|heavy/)?-.55:el));
     g.sphere(elM,.08*bulkF,d.bare?skin:top);
-    g.cyl(chain(elM,T(0,-.18*armS,0)),.05*bulkF,.068*bulkF,.36*armS,id==='leon'?top:skin); // V36 Leon Mantelaermel bis Mitte Oberschenkel
+    const foreS=armS*(side<0?(P.armReach||1):1); // V52 Modell-Arm streckt sich
+    g.cyl(chain(elM,T(0,-.18*foreS,0)),.05*bulkF,.068*bulkF,.36*foreS,id==='leon'?top:skin);
     g.cyl(chain(elM,T(0,-.05,0)),.1*bulkF,.095*bulkF,.09,id==='leon'?C('#c9972f'):acc); // Manschette
-    g.box(chain(elM,T(0,-.2*armS,.075*bulkF)),.1,.22*armS,.025,id==='leon'?acc2:acc2); // Unterarm-Streifen
-    const hand=chain(elM,T(0,-.38*armS,0)); hands[side>0?'L':'R']=hand;
+    g.box(chain(elM,T(0,-.2*foreS,.075*bulkF)),.1,.22*foreS,.025,acc2); // Unterarm-Streifen
+    const hand=chain(elM,T(0,-.38*foreS,0)); hands[side>0?'L':'R']=hand;
     g.sphere(hand,.075,skin);for(let f=0;f<3;f++)g.cyl(chain(hand,T((f-1)*.04,-.09,.01),RX(.35)),.016,.013,.09,skin,5); // Finger
   }
   // Kopf
@@ -976,7 +986,7 @@ export function poseCacheKey(id,state={},t=0){
   if(cyc){const f=Math.floor((((t%cyc.period)+cyc.period)%cyc.period/cyc.period*cyc.frames)+1e-6)%cyc.frames;
     return {key:`${id}|${anim}|${f}|${form}|${lean}`,t:f/cyc.frames*cyc.period};}
   if(anim.startsWith('quick')||anim.startsWith('heavy')||anim==='dodge'){
-    const ph=Math.round((state.phase||0)*24);
+    const ph=Math.round((state.phase||0)*12); // V52 weniger Geometrie-Neubauten = weniger Lag
     return {key:`${id}|${anim}|p${ph}|${form}|${lean}`,t:0};}
   return {key:`${id}|${anim}|s|${form}|${lean}`,t:0};
 }
@@ -1053,8 +1063,8 @@ export function createModel3DRenderer(canvas,opts={}){
       }
       for(const anim of ['jump','fall','crouch','shield','hit','ko','charge'])
         warmQueue.push([id,{anim},0]);
-      for(const anim of ['quick','quickUp','quickDown','quickBack','heavy','heavyUp','heavyDown','dodge'])
-        for(let ph=0;ph<=24;ph+=3)warmQueue.push([id,{anim,phase:ph/24},0]);
+      for(const anim of ['quick','quickUp','quickDown','quickBack','heavy','heavyUp','heavyDown','heavySide','heavyNeutral','dodge'])
+        for(let ph=0;ph<=12;ph+=2)warmQueue.push([id,{anim,phase:ph/12},0]);
     }
     if(warmScheduled||!warmQueue.length)return; warmScheduled=true;
     const step=()=>{ const job=warmQueue.shift();
