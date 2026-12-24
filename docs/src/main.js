@@ -544,6 +544,11 @@ function ensureAudio() {
   try { ensureAudioInner(); } catch { /* V12.6: audio never blocks input */ }
 }
 function ensureAudioInner() {
+  // V71: Vor der ersten User-Geste KEINEN AudioContext erzeugen.
+  // iOS Safari laesst ohne Geste erzeugte Contexts suspended/
+  // interrupted haengen -> Main Theme im Startmenue blieb stumm.
+  const ua = navigator.userActivation;
+  if (!audio && ua && !ua.hasBeenActive && !ua.isActive) return;
   if (!audio && soundOn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (AudioCtx) audio = new AudioCtx();
@@ -553,6 +558,7 @@ function ensureAudioInner() {
     try {
       music.setVolume(selection.musicVolume / 100);
       music.setMuted(false);
+      music.unlock?.();
       if (music.current() !== musicTheme) music.start(musicTheme);
       else if (music.isPaused?.() && !document.hidden) music.resume();
     } catch { /* audio not ready yet */ }
@@ -5704,19 +5710,34 @@ for (const type of ['pointerup', 'touchend', 'click']) {
 // music.start('menu') ist bei gleichem Thema ein No-Op -> kein Neustart,
 // die Musik laeuft nahtlos weiter.
 let titleMusicStarted = false;
-screenEls.title.addEventListener('pointerdown', ev => {
-  if (screen !== 'title' || titleMusicStarted) return;
-  titleMusicStarted = true; // V53 Main Theme auch per START-Tap
+function tryTitleMusic() {
+  if (screen !== 'title' && screen !== 'main') return;
   try {
     if (!musicTheme) musicTheme = 'menu';
     ensureAudio();
     setMusic('menu');
-    playCue('menuMove');
+    music.unlock?.();
   } catch { /* Audio darf Eingaben nie blockieren */ }
-  const prompt = document.querySelector('.title-prompt');
-  if (prompt) prompt.textContent = '🎵 Main Theme läuft – ▶ START drücken';
-  document.body.dataset.titleMusic = 'on';
-}, { passive: true });
+  const running = music.state?.() === 'running';
+  if (running && !titleMusicStarted) {
+    titleMusicStarted = true;
+    const prompt = document.querySelector('.title-prompt');
+    if (prompt) prompt.textContent = '🎵 Main Theme läuft – ▶ START drücken';
+    document.body.dataset.titleMusic = 'on';
+  }
+}
+// V71: iOS zaehlt pointerdown allein oft nicht als Audio-Geste.
+// Darum bei JEDER Geste (down/up/touchend/click/Taste) erneut
+// entsperren, bis der Context wirklich 'running' ist.
+for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown']) {
+  window.addEventListener(type, () => {
+    if (!soundOn) return;
+    if (screen === 'title' || screen === 'main') tryTitleMusic();
+    else if (musicTheme && music.state?.() !== 'running') {
+      try { ensureAudio(); music.unlock?.(); } catch { /* ignore */ }
+    }
+  }, { passive: true, capture: true });
+}
 // Expired tap-shield is removed on the next pointerdown even if the
 // timer was throttled (iOS background timers).
 window.addEventListener('pointerdown', () => {

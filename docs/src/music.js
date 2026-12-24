@@ -500,7 +500,34 @@ export function createMusicEngine(options = {}) {
     if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
       ctx.resume().catch(() => {});
     }
+    // V71 iOS-Unlock: stummer Buffer in der Geste entsperrt Safari,
+    // statechange setzt den Scheduler auf die echte Zeit zurueck.
+    try {
+      const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource(); src.buffer = b;
+      src.connect(ctx.destination); src.start(0);
+    } catch { /* ignore */ }
+    try { ctx.onstatechange = () => {
+      if (ctx.state === 'running' && theme && timer !== null && !paused) {
+        if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.06;
+        schedulerTick();
+      }
+    }; } catch { /* ignore */ }
     return true;
+  }
+
+  // V71: in jeder User-Geste aufrufbar, bis der Context wirklich laeuft.
+  function unlockContext() {
+    if (!ensureContext()) return false;
+    if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+      ctx.resume().catch(() => {});
+    }
+    try {
+      const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource(); src.buffer = b;
+      src.connect(ctx.destination); src.start(0);
+    } catch { /* ignore */ }
+    return ctx.state === 'running';
   }
 
   // Ton mit optionalem Pan, Detune-Doppel, Vibrato und Effekt-Sends.
@@ -764,6 +791,8 @@ export function createMusicEngine(options = {}) {
     },
 
     isPaused: () => paused,
+    unlock: () => unlockContext(),
+    state: () => (ctx ? ctx.state : 'none'),
 
     stop() {
       if (timer !== null) { clearInterval(timer); timer = null; }
