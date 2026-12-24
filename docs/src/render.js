@@ -1633,6 +1633,10 @@ export const BG_LOOP_V40={style:'loop-locked-3d-deco-v40',stripW:STRIP_W,layers:
 // Extrusion (Front/Top/Seite) wird in die Parallax-Strips gebacken:
 // null Frame-Kosten, Loop-Lock/Nahtlosigkeit unveraendert.
 export const BG_3D_V43={style:'dense-pixel-city-3d-assets-v43',detail:'windows-lights-reflections',assets3d:true};
+// V63: Licht-Maske in voller Canvas-Groesse (keine dunkle Haelfte/
+// Kante), Dunkelheit auf 32% reduziert = alles beleuchtet wie der
+// hellere Bereich, Vignette weich statt dunkler Raender.
+export const LIGHTING_V63={style:'full-canvas-bright-lighting-v63',maskFullCanvas:true,darknessScale:.32,vignetteAlpha:.16};
 
 export const LIFE_V44={style:'living-pixel-3d-life-v44',spacing:256,factor:.62,scenes:{
  flowers:['bike','chess','picnic','dance','eat','run','ball','garden'],
@@ -4831,7 +4835,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, PROPORTIONS_V50, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, PROPORTIONS_V50, LIGHTING_V63, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt, strikeVisualGeometry, drawStrikeVisual,
@@ -4921,7 +4925,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const g = vignette.getContext('2d');
     const grad = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.42, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(5,8,20,.42)');
+    grad.addColorStop(1, `rgba(5,8,20,${LIGHTING_V63.vignetteAlpha})`); // V63 weich
     g.fillStyle = grad;
     g.fillRect(0, 0, VIEW_W, VIEW_H);
   }
@@ -8569,23 +8573,34 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.globalAlpha = 1;
   }
 
+  // V63 Bildfehler (Leon): Die Maske wurde nur VIEW_W x VIEW_H
+  // (1280x720) bemalt, das Canvas ist auf dem iPhone aber groesser
+  // (VW x VH). Dadurch endete die Abdunkelung mit harter senkrechter
+  // Kante mitten im Bild (linke Haelfte + Teil der rechten anders
+  // beleuchtet als der Rest). Jetzt: Maske immer in voller
+  // Canvas-Groesse bemalen (keine Kante, auf allen Maps, Foto +
+  // Spiel, auch Split) und die Dunkelheit stark zuruecknehmen,
+  // damit alles gleichmaessig beleuchtet ist wie der hellere
+  // Bereich - Stimmung bleibt, dunkle Haelfte ist weg.
   // Darkness mask with radial light cutouts (cached glow sprite, no blur).
   function applyLighting(c, mood, camX, camY, viewW, viewHWorld) {
-    if (mood.darkness <= 0.03) return;
+    const darkness = mood.darkness * LIGHTING_V63.darknessScale;
+    if (darkness <= 0.01) return;
+    const MW = lightMask.width, MH = lightMask.height;
     const g = lightMask.getContext('2d');
     g.save();
     g.globalCompositeOperation = 'source-over';
-    g.clearRect(0, 0, VIEW_W, VIEW_H);
-    g.fillStyle = `rgba(6,9,28,${mood.darkness})`;
-    g.fillRect(0, 0, VIEW_W, VIEW_H);
+    g.clearRect(0, 0, MW, MH);
+    g.fillStyle = `rgba(6,9,28,${darkness})`;
+    g.fillRect(0, 0, MW, MH);
     g.globalCompositeOperation = 'destination-out';
-    const sx = VIEW_W / viewW, sy = VIEW_H / viewHWorld;
+    const sx = MW / viewW, sy = MH / viewHWorld;
     const glow = glowSprite('#ffffff');
     for (let i = 0; i < lightCount; i++) {
       const L = lights[i];
       const mx = (L.x - camX) * sx, my = (L.y - camY) * sy;
       const mr = L.r * sx;
-      if (mx < -mr || mx > VIEW_W + mr || my < -mr || my > VIEW_H + mr) continue;
+      if (mx < -mr || mx > MW + mr || my < -mr || my > MH + mr) continue;
       g.globalAlpha = clampR(L.s, 0, 1);
       g.drawImage(glow, mx - mr, my - mr, mr * 2, mr * 2);
     }
@@ -8656,7 +8671,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     wash.addColorStop(1, rgba(accent2Of(theme), duskWash ? 0.07 : 0.045));
     c.fillStyle = wash;
     c.fillRect(vx, vy, vw, vh);
-    c.globalAlpha = mood.darkness > 0.3 ? 1 : 0.72;
+    c.globalAlpha = mood.darkness > 0.3 ? 0.55 : 0.4; // V63: keine dunklen Raender
     c.drawImage(vignette, vx, vy, vw, vh);
     c.restore();
     // V11 shared camera: if the 0.55x zoom cap still cannot fit a
@@ -9313,7 +9328,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       const g = vignette.getContext('2d');
       const grad = g.createRadialGradient(VW / 2, VH / 2, VH * 0.42, VW / 2, VH / 2, VH * 0.95);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, 'rgba(5,8,20,.42)');
+      grad.addColorStop(1, `rgba(5,8,20,${LIGHTING_V63.vignetteAlpha})`); // V63 weich
       g.fillStyle = grad; g.fillRect(0, 0, VW, VH);
       lightMask.width = VW; lightMask.height = VH;
     },
