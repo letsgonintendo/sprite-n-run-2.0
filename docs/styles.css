@@ -3291,3 +3291,83 @@ body.game-photo .stage::after{
   text-shadow:2px 2px 0 rgba(36,19,50,.9);white-space:nowrap;
 }
 .mapping-bind.double-armed::after{content:' \25B6 nochmal';font-weight:900;color:#ff7a00;white-space:nowrap}
+
+/* V67 (Leon): Menues fuer die Horizontale (Querformat) neu angepasst.
+   Layout verrutschte in fast allen Menues: Balken liefen ueber den
+   rechten Rand (calc(50vw + 50%)), Screens wurden zentriert
+   abgeschnitten, Logo/Charakter-Reihe des Backdrops lag ueber dem
+   Inhalt, Foto-Canvas war hoeher als das Display.
+   Jetzt: Screens fuellen die Hoehe und scrollen sauber von oben,
+   Balken bleiben im Bild, Backdrop kompakt, alles kompakter. */
+@media (orientation:landscape) and (max-height:560px){
+  .overlay{align-items:stretch;padding:calc(6px + var(--safe-t)) calc(8px + var(--safe-r)) calc(6px + var(--safe-b)) calc(8px + var(--safe-l))}
+  .screen{width:min(1040px,100%);max-width:min(1040px,100%);height:100%;max-height:100%;
+    margin:0 auto;padding:8px 14px;overflow-y:auto;overflow-x:hidden}
+  .screen-wide{max-width:min(1040px,100%)}
+  .screen h2,.menu-heading{font-size:clamp(19px,5.2vmin,26px);margin:0 0 2px}
+  .menu-summary{font-size:12.5px!important;margin:2px 0}
+  .hint{font-size:11px!important;margin:3px 0}
+  /* Backdrop: Schriftzug + Charaktere kompakt, nicht ueber Inhalt */
+  .menu-backdrop{padding:calc(4px + var(--safe-t)) 8px calc(2px + var(--safe-b))}
+  .menu-backdrop-logo{font-size:clamp(20px,6vmin,32px);opacity:.85}
+  .menu-backdrop-chars{opacity:.5}
+  .menu-backdrop-chars img{max-height:15vmin}
+  /* Hauptmenue-artige Balken: im Bild bleiben, nicht verrutschen */
+  .fly-menu{width:min(720px,100%);gap:7px;padding:6px 0}
+  .fly-item,.cat-bar{width:100%;max-width:100%;min-height:48px;
+    padding:6px 14px;column-gap:12px}
+  .fly-symbol,.cat-symbol{font-size:clamp(22px,6vmin,32px)}
+  .fly-label,.cat-label{font-size:clamp(17px,4.6vmin,23px)}
+  .fly-sub,.cat-sub{display:none}
+  #screenMain,#screenMode,#screenPause,#screenControlsHub{
+    display:flex;flex-direction:column;justify-content:safe center}
+  #screenMain.hidden,#screenMode.hidden,#screenPause.hidden,
+  #screenControlsHub.hidden{display:none}
+  .menu-head{gap:10px}
+  .menu-head canvas{height:38px}
+  #screenPause .menu-list{width:min(680px,100%);gap:7px;padding:6px 0}
+  #screenPause .menu-item,#screenPause .cat-bar{min-height:48px;padding:6px 14px;
+    font-size:clamp(16px,4.4vmin,22px)}
+  #screenPause .cat-bar.focused,#screenPause .cat-bar.selected{transform:scale(1.03)}
+  .controls-hub-menu{width:min(720px,100%)}
+  /* Titel */
+  .title-heroes canvas{height:clamp(54px,22vmin,110px)}
+  #titleFlame{height:clamp(42px,16vmin,84px);margin-bottom:1vmin}
+  .logo{font-size:clamp(30px,9vmin,48px);margin:0}
+  .title-start{min-height:56px;font-size:clamp(22px,6vmin,32px);padding:8px 40px;margin-top:4px}
+  .title-prompt{font-size:14px!important;margin:4px 0}
+  .title-sub{font-size:12px;margin:0}
+  /* Auswahl-Grids kompakt, mehr Spalten in der Breite */
+  .char-cards{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .char-card{padding:8px 6px 10px}
+  .char-card canvas{height:64px}
+  .char-card .char-name{font-size:15px}
+  .char-card .char-desc{display:none}
+  .map-grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+  .item-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+  .profile-pick-grid,.achievement-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+  .char-panel{padding:4px 8px}
+  .panel-btn{font-size:18px;padding:4px 10px}
+  /* Listen/Einstellungen/Online nutzen die Breite */
+  .menu-list{max-width:min(720px,100%);gap:6px;margin-top:6px}
+  .menu-item{padding:8px 14px;font-size:15px}
+  .setting-row{padding:5px 2px}
+  .lobby-list,.lobby-friends{max-height:30dvh}
+  .help-body{max-width:min(860px,100%)}
+  .difficulty-levels{grid-template-columns:repeat(5,minmax(0,1fr))}
+  /* Foto-Modus: Anzeige passt in die Hoehe, Menue darunter erreichbar */
+  .screen--photo{width:min(1040px,100%);max-width:min(1040px,100%)}
+  .photo-frame{width:min(820px,100%);padding:14px 22px 20px}
+  .photo-stage{width:min(100%,calc(52dvh*1.5));margin-inline:auto}
+  .photo-hint,.photo-controls{width:min(820px,100%)}
+  /* Editor/Belegung */
+  .editor-card{max-width:min(980px,100%);padding:8px 12px}
+  .editor-canvas{width:min(100%,calc(44dvh*16/9))}
+  .mapping-scroll .mapping-head,.mapping-scroll .mapping-legend,
+  .mapping-scroll #edMapping{min-width:0;width:100%}
+  /* Ergebnis */
+  .result-hero{width:auto;height:24vmin}
+  .result-winner{font-size:clamp(24px,7vmin,38px)}
+  .result-confirm{min-height:52px}
+  .player-card{width:min(720px,100%);padding:10px 14px;margin-bottom:8px}
+}

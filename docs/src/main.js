@@ -5080,7 +5080,7 @@ function enterGamePhoto() {
   document.body.classList.add('game-photo');
   $('gamePhotoBar')?.classList.remove('hidden');
   showScreen(null);
-  showToast('📷 Foto-Modus: 1 Finger: durch den Raum X/Y · 2 Finger: Kamera um die Kugel drehen · Pinch: Zoom · F = Foto', 3600);
+  showToast('📷 Foto-Modus: 1 Finger: anvisierten Punkt X/Y · 2 Finger: Kamera nur auf der Kugeloberfläche um deinen Character bewegen (wie im Menü) · Pinch: Kugelradius/Zoom · F = Foto', 3600); // V67
 }
 function exitGamePhoto(backToPause = true) {
   if (!gamePhoto.active) return;

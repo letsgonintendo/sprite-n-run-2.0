@@ -1001,6 +1001,25 @@ export const PHOTO_CONTROL_V64={oneFinger:'move-xy',twoFinger:'orbit-sphere-all-
 export function photoOrbitDelta(dx,dy,twist=0){
   return {yaw:dx*.011,pitch:dy*.009,roll:twist};
 }
+// V67 (Leon): Foto-Orbit im Spiel exakt wie im Hauptmenue-Foto:
+// Kamera wie um eine Kugel um den Character (Figuren-Mittelpunkt),
+// nicht die Welt scheren. Yaw/Pitch/Roll drehen das Modell selbst.
+export const PHOTO_ORBIT_V67={aroundCharacter:true,sameAsMenuPhoto:true,
+  center:'figure-midpoint',worldShear:false,
+  camera:'sphere-surface-only',target:'character-or-aimed-point',
+  pinch:'sphere-radius'};
+export function photoSphereCamera(yaw=0,pitch=0,dist=5.9,target=[0,0,0]){
+  const p=Math.max(-1.35,Math.min(1.35,pitch));
+  const r=Math.max(.1,dist), cp=Math.cos(p);
+  return {target:[...target],radius:r,yaw,pitch:p,
+    position:[target[0]+r*cp*Math.sin(yaw),
+      target[1]+r*Math.sin(p),target[2]+r*cp*Math.cos(yaw)]};
+}
+export function photoItemOrbit(orbit,flip=false){
+  if(!orbit) return null;
+  return {yaw:(orbit.yaw||0)*(flip?-1:1),pitch:orbit.pitch||0,
+    roll:orbit.roll||0,centered:true};
+}
 export function photoTwistDelta(prevAngle,angle){
   let d=angle-prevAngle;
   while(d>Math.PI)d-=Math.PI*2;
@@ -1154,7 +1173,14 @@ export function createModel3DRenderer(canvas,opts={}){
         const nx=(it.x/W)*2-1, ny=1-(it.y/H)*2;
         const wx=nx*worldH*(W/H)/2, wy=ny*worldH/2;
         const yaw=(it.yaw??SMASH_CAMERA.yawDeg*Math.PI/180)*(it.flip?-1:1);
-        const model=chain(T(wx,wy,-dist),RZ(it.rot||0),RX(-SMASH_CAMERA.pitchDeg*Math.PI/180),
+        const orb=photoItemOrbit(it.orbit,it.flip); // V67 Kugel um Character
+        let model;
+        if(orb){
+          const c=characterPhotoFocus(it.id).center;
+          model=chain(T(wx,wy+scale*c[1],-dist),RZ((it.rot||0)+orb.roll),
+            RX(orb.pitch-SMASH_CAMERA.pitchDeg*Math.PI/180),RY(yaw+orb.yaw),
+            S(scale,scale,scale),T(-c[0],-c[1],-c[2]));
+        } else model=chain(T(wx,wy,-dist),RZ(it.rot||0),RX(-SMASH_CAMERA.pitchDeg*Math.PI/180),
           RY(yaw),S(scale,scale,scale),T(0,-.02,0));
         tris+=drawModel(it.id,it.state||{},it.t||0,model,proj,it.alpha??1,it.tint||[1,1,1]);
       }

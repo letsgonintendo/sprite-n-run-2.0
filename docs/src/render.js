@@ -417,6 +417,9 @@ export const PHOTO_CAM_V55={zoomMin:.35,zoomMax:2.6,zoomDefault:1};
 // V64: Ingame-Foto-Orbit (Yaw/Pitch/Roll) als Kugel-Kamera-Winkel;
 // 1 Finger X/Y, 2 Finger Orbit alle Achsen, Pinch Zoom.
 export const PHOTO_ORBIT_V64={oneFinger:'move-xy',twoFinger:'orbit-sphere-all-axes',pinch:'zoom',twist:'roll'};
+// V67 (Leon): Orbit im Spiel wie im Menue-Foto um den Character
+// (Modell dreht um Figuren-Mittelpunkt), keine Welt-Scherung mehr.
+export const PHOTO_ORBIT_V67={aroundCharacter:true,sameAsMenuPhoto:true,worldShear:false};
 export function photoCameraView(cam,VW,VH){
   const zoom=Math.max(PHOTO_CAM_V55.zoomMin,Math.min(PHOTO_CAM_V55.zoomMax,cam?.zoom||1));
   const scale=(VH/720)*zoom, viewW=VW/scale, viewH=VH/scale;
@@ -7718,6 +7721,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       if (p.invulnTimer > 0 && Math.floor(t * 16) % 2 === 0) alpha3 = 0.45;
       if (p.smokeTimer > 0) alpha3 = Math.min(alpha3, 0.42);
       items3d.push({ id: base3, x: sx, y: sy, h: hh, flip: (p.facing || 1) < 0,
+        orbit: photoCam ? { yaw: photoCam.yaw||0, pitch: photoCam.pitch||0, roll: photoCam.roll||0 } : null, // V67
         rot: Math.atan2(m.b, m.a), t, alpha: alpha3,
         tint: (p.hitFlashTimer || 0) > 0 ? [1, .35, .3] : [1,1,1],
         state: { anim, phase, speed: Math.abs(p.vx || 0),
@@ -9107,19 +9111,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const n = match.players.length;
     if (photoCam) { // V55: pausierte Map, frei fliegen, keine HUD/Minimap
       const cam=photoCameraView(photoCam,VW,VH); lastCameras.photo=cam;
-      // V64: Zwei-Finger-Orbit wie um eine Kugel: Yaw/Pitch als
-      // Perspektiv-Scherung + leichte Stauchung, Roll als Drehung um
-      // die Bildmitte. 3D-Charaktere folgen ueber die Canvas-Matrix.
-      const yaw=photoCam.yaw||0, pitch=photoCam.pitch||0, roll=photoCam.roll||0;
-      if (yaw||pitch||roll) {
-        c.save();
-        c.translate(VW/2,VH/2); c.rotate(roll);
-        c.transform(1-Math.abs(Math.sin(yaw))*.14, Math.sin(pitch)*.10,
-          -Math.sin(yaw)*.20, 1-Math.abs(Math.sin(pitch))*.10, 0, 0);
-        c.scale(1.10,1.10); c.translate(-VW/2,-VH/2);
-        drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
-        c.restore();
-      } else drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
+      // V67: Kein Welt-Scheren mehr. Der Zwei-Finger-Orbit dreht die
+      // 3D-Charaktere selbst um ihren Mittelpunkt (drawPlayer gibt
+      // photoCam als item.orbit weiter) - exakt wie im Menue-Foto.
+      drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
       return;
     }
     const face = n === 2 && match.options &&
