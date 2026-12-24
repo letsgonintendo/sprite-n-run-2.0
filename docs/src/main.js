@@ -1514,7 +1514,12 @@ function activateFocused() {
   el.click();
 }
 function wireHover(el) {
-  el.addEventListener('mouseenter', () => {
+  // V56 (Leon): Menuepunkte oeffneten erst beim zweiten Antippen.
+  // Ursache: iOS feuert beim Tippen ein emuliertes mouseenter ->
+  // paintFocus skalierte/verschob den Punkt unter dem Finger, der
+  // Click ging verloren. Hover-Fokus jetzt nur noch fuer echte Maus.
+  el.addEventListener('pointerenter', e => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
     const i = focus.list.indexOf(el);
     if (i >= 0 && i !== focus.index) { focus.index = i; paintFocus(); }
   });
@@ -1535,6 +1540,10 @@ let tapShieldTimer = 0;
 // Programmierte .click()s (Tastatur/Pad/Tests) sind nicht betroffen.
 let tapShieldUntil = 0;
 function armTapShield() {
+  // V56 (Leon): kein Tap-Shield mehr - er schluckte den ersten Tap
+  // nach jedem Screen-Wechsel (260 ms), Punkte oeffneten erst beim
+  // zweiten Antippen. Erster Tap muss immer sofort oeffnen.
+  return;
   if (screen === 'title') return; // V12.6: Start tap is never shielded
   tapShieldUntil = performance.now() + 260;
   overlay.classList.add('tap-shield');
@@ -1846,7 +1855,8 @@ for (let level = 1; level <= 10; level++) {
   el.appendChild(flames);
   // Tap/click on a level confirms it immediately (V9.2).
   el.addEventListener('click', () => confirmDifficulty(level));
-  el.addEventListener('mouseenter', () => {
+  el.addEventListener('pointerenter', e => { // V56 nur echte Maus
+    if (e.pointerType && e.pointerType !== 'mouse') return;
     if (!difficultyOpen) return;
     const list = focusablesFor('character');
     const idx = list.indexOf(el);
