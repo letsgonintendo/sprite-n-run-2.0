@@ -3937,6 +3937,13 @@ window.addEventListener('keyup', e => {
   if (screen && e.code === 'Space') e.preventDefault();
 });
 let kbMapsCache = null, kbMapsAt = 0;
+const mouseButtons = new Set(); // V60 MouseLeft/Middle/Right als Inputs
+window.addEventListener('mousedown', e => {
+  if (!screen) mouseButtons.add(['MouseLeft','MouseMiddle','MouseRight'][e.button] || 'MouseLeft');
+});
+window.addEventListener('mouseup', e => {
+  mouseButtons.delete(['MouseLeft','MouseMiddle','MouseRight'][e.button] || 'MouseLeft');
+});
 function readKeyboard(inputs) {
   // V12.2: rebuilding bind maps 120x/s allocated heavily; cache 250ms.
   const nowMs = performance.now();
@@ -3954,7 +3961,7 @@ function readKeyboard(inputs) {
   maps.forEach((map, i) => {
     const input = inputs[i];
     for (const [action, codes] of Object.entries(map)) {
-      if (codes.some(code => keys.has(code) || pendingKeyPresses.has(code))) {
+      if (codes.some(code => keys.has(code) || pendingKeyPresses.has(code) || mouseButtons.has(code))) { // V60 Maus
         input[action] = true;
       }
     }

@@ -3493,6 +3493,7 @@ export function createControls({
         if(el.dataset.kind!==kind)el.remove();
       });
       show('#edControllerType,#edInputViz,#edStickValues',kind==='pad');
+      show('#edKeyboardLayout',kind==='key'); // V60 Tastatur/Maus-Layout oben
       show('.ed-stick-controls',kind==='pad'); show('#edResetRow',true); // V58 Sticks nur Controller
       panel.querySelectorAll('.mapping-cell').forEach(el=>{
         el.style.display=el.dataset.kind===kind?'':'none';
@@ -3562,7 +3563,7 @@ export function createControls({
         return el;
       };
       const makeButton = (index, x, y, { round = false, text = null } = {}) => {
-        const el = document.createElement('span');
+        const el = document.createElement('button'); el.type='button'; // V60 tippbar
         el.className = 'viz-btn viz-btn--' + def.id;
         el.dataset.vizButton = String(index);
         el.dataset.controllerType = def.id;
@@ -3623,7 +3624,7 @@ export function createControls({
       // button (10/11) and lights up when clicked, dot moves live.
       for (const stick of ['left', 'right']) {
         const index = stick === 'left' ? 10 : 11;
-        const box = document.createElement('span');
+        const box = document.createElement('button'); box.type='button'; // V60 tippbar
         box.className = 'viz-stick viz-stick--' + stick;
         box.dataset.vizStick = stick;
         box.dataset.vizButton = String(index);
@@ -3723,6 +3724,70 @@ export function createControls({
       if (vizBuiltType !== effective) buildInputViz(effective);
     }
     buildInputViz(effectiveControllerType(editorPlayer));
+    // V60 (Leon): Controller-Button-Layout in der oberen Haelfte,
+    // per Touchscreen tippbar zum Einstellen. Selbiges Tastatur/Maus.
+    const layoutTop = document.createElement('div');
+    layoutTop.className = 'editor-layout-top';
+    layoutTop.style.cssText = 'order:-1;width:100%';
+    const mappingScroll = panel.querySelector('.mapping-scroll');
+    if (mappingScroll?.parentNode) mappingScroll.parentNode.insertBefore(layoutTop, mappingScroll);
+    layoutTop.appendChild(vizEl);
+    const kbLayout = document.createElement('div');
+    kbLayout.className = 'kb-layout'; kbLayout.id = 'edKeyboardLayout';
+    kbLayout.style.cssText = 'display:none;width:100%;max-width:680px;margin:8px auto;padding:10px;border:1px solid var(--indicator,#ff7a00);border-radius:18px;background:rgba(127,127,127,.08)';
+    layoutTop.appendChild(kbLayout);
+    {
+      const rows = [
+        [['Escape','Esc'],['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T']],
+        [['Tab','Tab'],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['Enter','⏎']],
+        [['ShiftLeft','Shift'],['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['ShiftRight','Shift']],
+        [['ControlLeft','Strg'],['AltLeft','Alt'],['Space','Leertaste'],['ArrowLeft','←'],['ArrowUp','↑'],['ArrowDown','↓'],['ArrowRight','→']]
+      ];
+      for (const row of rows) {
+        const r = document.createElement('div');
+        r.style.cssText = 'display:flex;gap:5px;justify-content:center;margin:4px 0';
+        for (const [code,label] of row) {
+          const b = document.createElement('button'); b.type='button';
+          b.className='kb-key'; b.dataset.keyCode=code; b.textContent=label;
+          b.style.cssText='flex:1;min-height:44px;border-radius:9px;border:1px solid var(--indicator,#ff7a00);background:rgba(255,255,255,.08);color:inherit;font-weight:800;cursor:pointer;touch-action:manipulation';
+          if (code==='Space') b.style.flex='3';
+          r.appendChild(b);
+        }
+        kbLayout.appendChild(r);
+      }
+      const mouse = document.createElement('div');
+      mouse.style.cssText='display:flex;gap:5px;justify-content:center;margin-top:8px';
+      for (const [code,label] of [['MouseLeft','🖱 Links'],['MouseMiddle','🖱 Mitte'],['MouseRight','🖱 Rechts']]) {
+        const b=document.createElement('button'); b.type='button';
+        b.className='kb-key mouse-btn'; b.dataset.keyCode=code; b.textContent=label;
+        b.style.cssText='flex:1;min-height:44px;border-radius:12px;border:1px solid var(--indicator,#ff7a00);background:rgba(255,255,255,.08);color:inherit;font-weight:800;cursor:pointer;touch-action:manipulation';
+        mouse.appendChild(b);
+      }
+      kbLayout.appendChild(mouse);
+    }
+    // Tippen aufs Layout: laeuft eine Belegung, wird der getippte
+    // Button/die Taste uebernommen (ohne Geraet anschliessen).
+    // Sonst zeigt der Status, welche Aktion darauf liegt.
+    vizEl.addEventListener('click', e => {
+      const btn = e.target.closest?.('[data-viz-button]');
+      if (!btn) return;
+      const input = String(btn.dataset.vizButton);
+      if (capture?.kind === 'pad') { finishCapture({ input }); return; }
+      const acts = actionsOf(playerAt(editorPlayer).padMap[input]);
+      status.textContent = `Controller ${inputLabel('pad', input)}: ` +
+        (acts.length ? acts.map(actionName).join(' + ') :
+          'nicht belegt – tippe unten eine Aktion an und dann hier den Button.');
+    });
+    kbLayout.addEventListener('click', e => {
+      const btn = e.target.closest?.('[data-key-code]');
+      if (!btn) return;
+      const input = btn.dataset.keyCode;
+      if (capture?.kind === 'key') { finishCapture({ input }); return; }
+      const acts = actionsOf(playerAt(editorPlayer).keyMap[input]);
+      status.textContent = `Tastatur/Maus ${inputLabel('key', input)}: ` +
+        (acts.length ? acts.map(actionName).join(' + ') :
+          'nicht belegt – tippe unten eine Aktion an und dann hier die Taste.');
+    });
     let vizRaf = 0;
     function updateInputViz() {
       const viz = getInputVizState(editorPlayer);
@@ -3964,8 +4029,8 @@ export function createControls({
         : kind === 'pad'
           ? (connectedGamepads().length
             ? `Drücke jetzt den Controller-Button für „${name}“, drücke den linken Stick hoch/runter oder den rechten Stick in eine Richtung …`
-            : `Verbinde den Controller und drücke dann den Button für „${name}“ …`)
-          : `Drücke jetzt die Taste für „${name}“ … (Esc bricht ab)`));
+            : `Tippe oben im Controller-Layout den Button für „${name}“ an (oder drücke ihn am Controller) …`)
+          : `Tippe oben im Tastatur-Layout die Taste für „${name}“ an oder drücke sie … (Esc bricht ab)`));
       emitCapture({ phase: 'start', action, kind, input: null, ok: false, reason: null, slot: null, playerIndex });
       if (kind === 'pad') {
         pollGamepads();
