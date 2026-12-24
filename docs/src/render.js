@@ -414,6 +414,9 @@ export function spawnProtectionState(p, t = 0) {
 // V55 Foto-Modus im Spiel: freie Kamera ueber der pausierten Map.
 // x/y = Welt-Mittelpunkt, zoom 0.35 (ganze Map) .. 2.6 (nah dran).
 export const PHOTO_CAM_V55={zoomMin:.35,zoomMax:2.6,zoomDefault:1};
+// V64: Ingame-Foto-Orbit (Yaw/Pitch/Roll) als Kugel-Kamera-Winkel;
+// 1 Finger X/Y, 2 Finger Orbit alle Achsen, Pinch Zoom.
+export const PHOTO_ORBIT_V64={oneFinger:'move-xy',twoFinger:'orbit-sphere-all-axes',pinch:'zoom',twist:'roll'};
 export function photoCameraView(cam,VW,VH){
   const zoom=Math.max(PHOTO_CAM_V55.zoomMin,Math.min(PHOTO_CAM_V55.zoomMax,cam?.zoom||1));
   const scale=(VH/720)*zoom, viewW=VW/scale, viewH=VH/scale;
@@ -4835,7 +4838,7 @@ function combatStateFor(p, t = 0, winPose = false) {
 // Test hooks (tests/v9-visual.mjs): strip geometry + painters so the
 // seam test can render strips headlessly and compare edge columns.
 export const __v9Visual = {
-  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, PROPORTIONS_V50, LIGHTING_V63, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
+  STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, PROPORTIONS_V50, LIGHTING_V63, PHOTO_ORBIT_V64, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
   COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt, strikeVisualGeometry, drawStrikeVisual,
@@ -9104,7 +9107,19 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     const n = match.players.length;
     if (photoCam) { // V55: pausierte Map, frei fliegen, keine HUD/Minimap
       const cam=photoCameraView(photoCam,VW,VH); lastCameras.photo=cam;
-      drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
+      // V64: Zwei-Finger-Orbit wie um eine Kugel: Yaw/Pitch als
+      // Perspektiv-Scherung + leichte Stauchung, Roll als Drehung um
+      // die Bildmitte. 3D-Charaktere folgen ueber die Canvas-Matrix.
+      const yaw=photoCam.yaw||0, pitch=photoCam.pitch||0, roll=photoCam.roll||0;
+      if (yaw||pitch||roll) {
+        c.save();
+        c.translate(VW/2,VH/2); c.rotate(roll);
+        c.transform(1-Math.abs(Math.sin(yaw))*.14, Math.sin(pitch)*.10,
+          -Math.sin(yaw)*.20, 1-Math.abs(Math.sin(pitch))*.10, 0, 0);
+        c.scale(1.10,1.10); c.translate(-VW/2,-VH/2);
+        drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
+        c.restore();
+      } else drawViewport(c, match, theme, mood, strips, cam, 0, 0, VW, VH, false);
       return;
     }
     const face = n === 2 && match.options &&

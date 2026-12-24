@@ -991,6 +991,22 @@ export function characterPhotoFocus(id){
   return photoFocusCache.get(id);
 }
 export const PHOTO_FOCUS_V62={centeredOnFigureMidpoint:true,twoFingerPanXY:true,panLimit:2.2};
+// V64 Foto-Steuerung (Leon): 1 Finger bewegt sich durch den Raum
+// (X/Y), 2 Finger bewegen die Kamera wie um eine Kugel (Yaw/Pitch,
+// Twist der beiden Finger = Roll, also alle Achsen), Pinch-Abstand
+// bleibt Zoom rein/raus. Wechsel 1<->2 Finger ohne Sprung, damit man
+// erst den 3D-Winkel einstellen und dann angenehm weiterfahren kann.
+export const PHOTO_CONTROL_V64={oneFinger:'move-xy',twoFinger:'orbit-sphere-all-axes',
+  pinch:'zoom',twist:'roll',seamlessFingerSwitch:true};
+export function photoOrbitDelta(dx,dy,twist=0){
+  return {yaw:dx*.011,pitch:dy*.009,roll:twist};
+}
+export function photoTwistDelta(prevAngle,angle){
+  let d=angle-prevAngle;
+  while(d>Math.PI)d-=Math.PI*2;
+  while(d<-Math.PI)d+=Math.PI*2;
+  return d;
+}
 // Zwei-Finger-Ziehen -> Figur auf X/Y bewegen: Welt-Einheiten pro
 // Bildschirm-Pixel aus FOV/Distanz, damit die Figur dem Finger folgt.
 export function photoPanDelta(dx,dy,dist,fovDeg,canvasClientH){

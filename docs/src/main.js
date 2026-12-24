@@ -36,7 +36,7 @@ import * as lobbyLib from './lobby.js';
 import * as voiceLib from './voice.js';
 import { currentPlatform, renderSize, createAdaptiveScaler } from './platform.js';
 import * as matchflow from './matchflow.js';
-import { createModel3DRenderer, photoPanDelta } from './model3d.js'; // V62 Zwei-Finger X/Y
+import { createModel3DRenderer, photoPanDelta, photoOrbitDelta, photoTwistDelta } from './model3d.js'; // V64 1 Finger X/Y, 2 Finger Orbit-Kugel
 import * as settingsProfile from './settings-profile.js';
 // V20.1: eigener Standard wird bei jedem Start geladen (vor Auswahl/Profil/Steuerung).
 try { settingsProfile.seedBuiltinDefault(localStorage); settingsProfile.applyMyDefaultAtBoot(localStorage); } catch { /* privater Modus */ }
@@ -4958,39 +4958,56 @@ function openPhoto() {
 }
 function wirePhoto() {
   const cv = $('photo3d'); if (!cv || cv._wired) return; cv._wired = true;
-  let drag = null; const pointers = new Map(); let pinchCentroid = null;
+  let drag = null; const pointers = new Map();
+  let pinchCentroid = null, pinchAngle = null; // V64 Orbit-Kugel
   const clampPan = () => { photoState.panX = Math.max(-2.2, Math.min(2.2, photoState.panX));
     photoState.panY = Math.max(-2.2, Math.min(2.2, photoState.panY)); };
   cv.addEventListener('pointerdown', e => { pointers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pointers.size === 2) { cv._pinch = 0; pinchCentroid = null; } // kein Sprung beim 2. Finger
+    // V64: Wechsel 1->2 Finger ohne Sprung (Baselines neu setzen), damit
+    // man erst den 3D-Winkel bestimmen und dann weiterfahren kann.
+    if (pointers.size === 2) { cv._pinch = 0; pinchCentroid = null; pinchAngle = null; }
     drag = { x: e.clientX, y: e.clientY, shift: e.shiftKey }; cv.setPointerCapture?.(e.pointerId); });
   cv.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId)) return;
     const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2) {
-      // V62: Zwei Finger ziehen = Figur auf X/Y bewegen (Mittelpunkt der
-      // beiden Finger), Pinch-Abstand = Zoom, beides gleichzeitig.
+      // V64: Zwei Finger = Kamera wie um eine Kugel bewegen (alle
+      // Achsen): Mittelpunkt ziehen = Yaw/Pitch, Finger-Twist = Roll,
+      // Pinch-Abstand rein/raus = Zoom wie bisher, alles gleichzeitig.
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
       const centroid = [(pts[0][0]+pts[1][0])/2, (pts[0][1]+pts[1][1])/2];
+      const angle = Math.atan2(pts[1][1]-pts[0][1], pts[1][0]-pts[0][0]);
       if (pinchCentroid) {
-        const [px, py] = photoPanDelta(centroid[0]-pinchCentroid[0],
-          centroid[1]-pinchCentroid[1], photoState.dist, photoState.fov,
-          cv.getBoundingClientRect().height);
-        photoState.panX += px; photoState.panY += py; clampPan();
+        const o = photoOrbitDelta(centroid[0]-pinchCentroid[0],
+          centroid[1]-pinchCentroid[1],
+          pinchAngle == null ? 0 : photoTwistDelta(pinchAngle, angle));
+        photoState.yaw += o.yaw;
+        photoState.pitch = Math.max(-1.35, Math.min(1.35, photoState.pitch + o.pitch));
+        photoState.roll += o.roll;
+        $('photoRoll').value = Math.max(-30, Math.min(30,
+          Math.round(photoState.roll * 180 / Math.PI)));
       }
-      pinchCentroid = centroid;
+      pinchCentroid = centroid; pinchAngle = angle;
       if (cv._pinch) photoState.dist = Math.max(2.8, Math.min(9, photoState.dist * cv._pinch / d));
       cv._pinch = d; $('photoZoom').value = Math.round(photoState.dist * 10); return;
     }
     if (!drag) return;
     const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
-    if (drag.shift) { const [px, py] = photoPanDelta(dx, dy, photoState.dist,
+    // V64: Ein Finger bewegt sich durch den Raum auf X/Y (Figur folgt
+    // dem Finger). Shift+Maus bleibt als Desktop-Orbit-Alternative.
+    if (drag.shift) { const o = photoOrbitDelta(dx, dy);
+      photoState.yaw += o.yaw;
+      photoState.pitch = Math.max(-1.35, Math.min(1.35, photoState.pitch + o.pitch)); }
+    else { const [px, py] = photoPanDelta(dx, dy, photoState.dist,
         photoState.fov, cv.getBoundingClientRect().height);
       photoState.panX += px; photoState.panY += py; clampPan(); }
-    else { photoState.yaw += dx * .012; photoState.pitch = Math.max(-1.1, Math.min(1.1, photoState.pitch + dy * .01)); }
   });
-  const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) { cv._pinch = 0; pinchCentroid = null; } if (!pointers.size) drag = null; };
+  const end = e => { pointers.delete(e.pointerId);
+    // V64: 2->1 Finger ohne Sprung: verbleibender Finger faehrt ab
+    // seiner aktuellen Position als X/Y-Bewegung weiter (prev bleibt).
+    if (pointers.size < 2) { cv._pinch = 0; pinchCentroid = null; pinchAngle = null; }
+    if (!pointers.size) drag = null; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { e.preventDefault();
     photoState.dist = Math.max(2.8, Math.min(9, photoState.dist + Math.sign(e.deltaY) * .3));
@@ -5019,7 +5036,7 @@ wirePhoto();
 // --- V55 Foto-Modus im Spiel: Map pausiert, frei durch die 3D-Welt
 // fliegen (Parallax-Layer geben die Tiefe), Fotos speichern.
 // Hauptmenue-Foto-Modus bleibt unveraendert daneben bestehen.
-const gamePhoto = { active:false, x:0, y:360, zoom:1, padPrev:{}, keys:new Set() };
+const gamePhoto = { active:false, x:0, y:360, zoom:1, yaw:0, pitch:0, roll:0, padPrev:{}, keys:new Set() }; // V64 Orbit-Winkel
 function enterGamePhoto() {
   if (!document.body.classList.contains('playing')) return;
   paused = true; // Simulation steht, Welt bleibt sichtbar
@@ -5027,12 +5044,13 @@ function enterGamePhoto() {
   // V62: Figur-Mittelpunkt ist der Fokus (nicht Kamera-Mitte daneben).
   gamePhoto.x = pl.x + (pl.w||48)/2;
   gamePhoto.y = pl.y + (pl.h||72)/2;
-  gamePhoto.zoom = 1; gamePhoto.active = true; gamePhoto.padPrev = {};
+  gamePhoto.zoom = 1; gamePhoto.yaw = 0; gamePhoto.pitch = 0; gamePhoto.roll = 0;
+  gamePhoto.active = true; gamePhoto.padPrev = {};
   renderer.setPhotoCamera?.(gamePhoto);
   document.body.classList.add('game-photo');
   $('gamePhotoBar')?.classList.remove('hidden');
   showScreen(null);
-  showToast('📷 Foto-Modus: Map pausiert – 2 Finger ziehen: X/Y bewegen · Pinch: Zoom · F = Foto', 3200);
+  showToast('📷 Foto-Modus: 1 Finger: durch den Raum X/Y · 2 Finger: Kamera um die Kugel drehen · Pinch: Zoom · F = Foto', 3600);
 }
 function exitGamePhoto(backToPause = true) {
   if (!gamePhoto.active) return;
@@ -5100,11 +5118,11 @@ function updateGamePhoto(dt) {
 function wireGamePhoto() {
   const stage = $('stage'); if (!stage || stage._photoWired) return;
   stage._photoWired = true;
-  const pointers = new Map(); let pinch = 0, pinchCentroid = null;
+  const pointers = new Map(); let pinch = 0, pinchCentroid = null, pinchAngle = null; // V64
   stage.addEventListener('pointerdown', e => {
     if (!gamePhoto.active || e.target.closest?.('button')) return;
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pointers.size === 2) { pinch = 0; pinchCentroid = null; }
+    if (pointers.size === 2) { pinch = 0; pinchCentroid = null; pinchAngle = null; } // V64 kein Sprung
   });
   stage.addEventListener('pointermove', e => {
     if (!gamePhoto.active || !pointers.has(e.pointerId)) return;
@@ -5113,23 +5131,28 @@ function wireGamePhoto() {
     const rect = stage.getBoundingClientRect();
     const scale = (rect.height / 720) * gamePhoto.zoom || 1;
     if (pointers.size === 2) {
-      // V62: Zwei Finger ziehen bewegt die Ansicht auf X/Y (Figur folgt
-      // den Fingern), Pinch zoomt gleichzeitig.
+      // V64: Zwei Finger = Kamera wie um eine Kugel um die Welt
+      // bewegen (alle Achsen): Mittelpunkt = Yaw/Pitch, Twist = Roll,
+      // Pinch-Abstand rein/raus = Zoom wie bisher. Danach faehrt ein
+      // Finger im eingestellten Winkel durch den Raum weiter.
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
       const centroid = [(pts[0][0]+pts[1][0])/2, (pts[0][1]+pts[1][1])/2];
+      const angle = Math.atan2(pts[1][1]-pts[0][1], pts[1][0]-pts[0][0]);
       if (pinchCentroid) {
-        gamePhoto.x -= (centroid[0]-pinchCentroid[0]) / scale;
-        gamePhoto.y -= (centroid[1]-pinchCentroid[1]) / scale;
-        const w = match.course?.width || 3840;
-        gamePhoto.x = ((gamePhoto.x % w) + w) % w;
-        gamePhoto.y = Math.max(-900, Math.min(900, gamePhoto.y));
+        const o = photoOrbitDelta(centroid[0]-pinchCentroid[0],
+          centroid[1]-pinchCentroid[1],
+          pinchAngle == null ? 0 : photoTwistDelta(pinchAngle, angle));
+        gamePhoto.yaw += o.yaw;
+        gamePhoto.pitch = Math.max(-1.35, Math.min(1.35, gamePhoto.pitch + o.pitch));
+        gamePhoto.roll += o.roll;
       }
-      pinchCentroid = centroid;
+      pinchCentroid = centroid; pinchAngle = angle;
       if (pinch) gamePhoto.zoom = Math.max(.35, Math.min(2.6,
         gamePhoto.zoom * d / pinch));
       pinch = d;
     } else {
+      // V64: Ein Finger bewegt sich durch den Raum auf X/Y.
       gamePhoto.x -= (e.clientX - prev[0]) / scale;
       gamePhoto.y -= (e.clientY - prev[1]) / scale;
       const w = match.course?.width || 3840;
@@ -5138,7 +5161,7 @@ function wireGamePhoto() {
     }
     renderer.setPhotoCamera?.(gamePhoto);
   });
-  const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) { pinch = 0; pinchCentroid = null; } };
+  const end = e => { pointers.delete(e.pointerId); if (pointers.size < 2) { pinch = 0; pinchCentroid = null; pinchAngle = null; } }; // V64 2->1 ohne Sprung
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   stage.addEventListener('wheel', e => {
