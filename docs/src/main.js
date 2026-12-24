@@ -1462,9 +1462,23 @@ function paintFocus() {
       // mehr Fade (Übergang per CSS-Transition, V8.2).
       const dist = Math.abs(i - focus.index);
       el.dataset.distance = String(dist);
-      el.style.setProperty('--fly-scale', dist === 0 ? '1.13' : dist === 1 ? '0.78' : '0.64');
-      el.style.setProperty('--fly-x', dist === 0 ? '8px' : dist === 1 ? '-14px' : '-24px');
-      el.style.setProperty('--fly-opacity', dist === 0 ? '1' : dist === 1 ? '0.58' : '0.36');
+      // V57 (Leon): Inputs wurden durch Zoom-Anzeigen falsch gelesen.
+      // Kleine Buehne (Display-Zoom/kleines Fenster): Punkte kaum
+      // schrumpfen lassen, sonst sind Trefferflaechen winzig und Taps
+      // landen auf dem falschen Punkt. Grosse Buehne: wie bisher.
+      const stageH = (typeof window !== 'undefined' && window.innerHeight) || 720;
+      const stageW = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+      const smallStage = stageH < 540 || stageW < 760;
+      el.dataset.stage = smallStage ? 'small' : 'large';
+      el.style.setProperty('--fly-scale', smallStage
+        ? (dist === 0 ? '1' : dist === 1 ? '0.94' : '0.88')
+        : (dist === 0 ? '1.13' : dist === 1 ? '0.78' : '0.64'));
+      el.style.setProperty('--fly-x', smallStage
+        ? (dist === 0 ? '4px' : '-4px')
+        : (dist === 0 ? '8px' : dist === 1 ? '-14px' : '-24px'));
+      el.style.setProperty('--fly-opacity', smallStage
+        ? (dist === 0 ? '1' : dist === 1 ? '0.9' : '0.8')
+        : (dist === 0 ? '1' : dist === 1 ? '0.58' : '0.36'));
       el.style.setProperty('--fly-sat', dist === 0 ? '1.15' : dist === 1 ? '0.75' : '0.5');
     }
   });

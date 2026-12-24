@@ -3167,3 +3167,10 @@ body[data-screen]:not([data-screen="title"]):not([data-screen=""]) .menu-backdro
 .game-photo-bar button{background:rgba(255,255,255,.14);color:#fff;border:2px solid rgba(255,255,255,.35);border-radius:12px;padding:9px 14px;font-weight:900;cursor:pointer}
 body.game-photo .hud,body.game-photo .toolbar,body.game-photo .touch-layer{visibility:hidden}
 @media (max-width:700px){.game-photo-hint{display:none}}
+
+/* V57 Menue-Inputs an Buehnen-Groesse angepasst (Zoom-Anzeigen) */
+.fly-item,.cat-bar{min-height:56px;touch-action:manipulation}
+@media (max-height:540px),(max-width:760px){
+ .fly-item,.cat-bar{min-height:52px;padding-top:6px;padding-bottom:6px}
+ .fly-sub,.cat-sub{display:none}
+}
