@@ -1,4 +1,4 @@
-const CACHE = 'sprite-n-run-v69'; // V16: bump every release, old caches purged on activate
+const CACHE = 'sprite-n-run-v70'; // V16: bump every release, old caches purged on activate
 const ASSETS = ['./', 'index.html', 'styles.css', 'src/main.js', 'src/game.js',
   'src/render.js', 'src/model3d.js', 'src/controls.js', 'src/courses.js', 'src/config.js',
   'src/assets.js', 'src/pixelart.js', 'src/native.js', 'src/online.js',

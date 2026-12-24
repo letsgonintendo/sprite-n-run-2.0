@@ -25,6 +25,12 @@ import { CHARACTERS, BOT_LEVEL_NAMES } from './config.js';
 import { COURSES } from './courses.js';
 
 export const PROFILE_STORAGE_KEY = 'sprite-n-run-v10-profile';
+// V70 (Leon): eigenes Profil je Spieler (1-4), nicht ein allgemeines
+// fuer jeden. Zuletzt gewaehltes Profil bleibt ausgewaehlt (active),
+// alles bleibt ueber Updates gespeichert (eigener Key, Migration
+// vom alten Einzel-Profil in Spieler 1, alter Key bleibt als Backup).
+export const PROFILES_STORAGE_KEY = 'sprite-n-run-profiles-v2';
+export const PROFILE_COUNT = 4;
 const MAX_STAT = 9_999_999;
 const MAX_NAME = 16;
 
@@ -428,6 +434,54 @@ export function loadProfile(storage) {
   } catch {
     return defaultProfile();
   }
+}
+
+export function defaultProfileFor(index) {
+  const i = Math.max(0, Math.min(PROFILE_COUNT - 1, Math.floor(index) || 0));
+  return { ...defaultProfile(), name: `Spieler ${i + 1}` };
+}
+export function sanitizeProfiles(raw, legacyRaw = null) {
+  const list = Array.isArray(raw?.profiles) ? raw.profiles
+    : Array.isArray(raw) ? raw : [];
+  const profiles = [0, 1, 2, 3].map(i => {
+    const src = list[i] ?? (i === 0 ? legacyRaw : null);
+    if (!src || typeof src !== 'object') return defaultProfileFor(i);
+    const p = sanitizeProfile(src);
+    if (!src.name && !src.playerName) p.name = `Spieler ${i + 1}`;
+    return p;
+  });
+  const active = Number.isFinite(raw?.active)
+    ? Math.max(0, Math.min(PROFILE_COUNT - 1, Math.floor(raw.active))) : 0;
+  return { version: 2, active, profiles };
+}
+const readKey = (storage, key) => {
+  try {
+    const raw = storage?.getItem ? storage.getItem(key) : storage?.[key];
+    return typeof raw === 'string' ? JSON.parse(raw) : raw ?? null;
+  } catch { return null; }
+};
+export function loadProfiles(storage) {
+  const raw = readKey(storage, PROFILES_STORAGE_KEY);
+  const legacy = readKey(storage, PROFILE_STORAGE_KEY);
+  const store = sanitizeProfiles(raw, legacy);
+  // Migration einmalig festschreiben, damit Updates nichts verlieren.
+  if (!raw && legacy) saveProfiles(storage, store);
+  return store;
+}
+export function saveProfiles(storage, store) {
+  try {
+    const clean = sanitizeProfiles(store);
+    const text = JSON.stringify(clean);
+    if (storage?.setItem) {
+      storage.setItem(PROFILES_STORAGE_KEY, text);
+      // Alter Einzel-Key = Spieler 1 (Backup / aeltere Versionen).
+      storage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(clean.profiles[0]));
+    } else if (storage && typeof storage === 'object') {
+      storage[PROFILES_STORAGE_KEY] = text;
+      storage[PROFILE_STORAGE_KEY] = JSON.stringify(clean.profiles[0]);
+    } else return false;
+    return true;
+  } catch { return false; }
 }
 
 export function saveProfile(storage, profile) {

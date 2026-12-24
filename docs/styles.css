@@ -3415,3 +3415,8 @@ body.game-photo .stage::after{
   .editor-layout-top.capture-overlay .kb-key{min-height:24px!important;font-size:12px}
   .capture-countdown{padding:0 4px 3px;font-size:13px}
 }
+
+/* V70: eigenes Profil je Spieler – Tabs Spieler 1-4 */
+.profile-tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:6px 0}
+.profile-tab{min-height:48px;padding:8px 14px;border-radius:12px;font-weight:900}
+.profile-tab.picked,.profile-tab.selected{background:var(--indicator,#ff7a00);color:#1a0d00}

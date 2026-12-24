@@ -38,7 +38,8 @@ import { currentPlatform, renderSize, createAdaptiveScaler } from './platform.js
 import * as matchflow from './matchflow.js';
 import { createModel3DRenderer, photoPanDelta, photoOrbitDelta, photoTwistDelta } from './model3d.js'; // V64 1 Finger X/Y, 2 Finger Orbit-Kugel
 import * as settingsProfile from './settings-profile.js';
-// V20.1: eigener Standard wird bei jedem Start geladen (vor Auswahl/Profil/Steuerung).
+// V70: Standard nur bei frischer Installation – Profil/Spielername
+// und zuletzt Ausgewaehltes bleiben ueber Updates erhalten.
 try { settingsProfile.seedBuiltinDefault(localStorage); settingsProfile.applyMyDefaultAtBoot(localStorage); } catch { /* privater Modus */ }
 
 // V14: Plattform (Desktop/Android/iOS) steuert Defaults, Render-Skalierung
@@ -205,7 +206,11 @@ function applyGraphicsQuality() {
 applyGraphicsQuality();
 
 // --- Player Card / Achievements (V10) -------------------------------------
-let profile = profileLib.loadProfile(localStorage);
+// V70: eigenes Profil je Spieler 1-4 (Migration vom alten Einzel-
+// Profil in Spieler 1), zuletzt gewaehltes Profil bleibt aktiv.
+let profileStore = profileLib.loadProfiles(localStorage);
+let activeProfileIndex = profileStore.active;
+let profile = profileStore.profiles[activeProfileIndex];
 let remoteCard = null; // sanitized public card of the online opponent
 const achToastQueue = [];
 let achToastTimer = 0;
@@ -213,7 +218,24 @@ let profileMatchCounted = false;
 let profileRound = { behind: false, lostSprite: false, counted: false };
 let playtimeAcc = 0;
 let profileSaveTimer = 0;
-function saveProfileNow() { profileLib.saveProfile(localStorage, profile); }
+function saveProfileNow() {
+  profileStore.active = activeProfileIndex;
+  profileStore.profiles[activeProfileIndex] = profile;
+  profileLib.saveProfiles(localStorage, profileStore);
+}
+function switchProfile(index) {
+  const i = Math.max(0, Math.min(3, Math.floor(index) || 0));
+  if (i === activeProfileIndex) return;
+  saveProfileNow();
+  activeProfileIndex = i;
+  profile = profileStore.profiles[i];
+  saveProfileNow(); // zuletzt gewaehlt merken (auch nach Updates)
+  const nameInput = $('profileName');
+  if (nameInput) nameInput.value = profile.name;
+  refreshProfile(); updateHud(); playCue('menuSelect');
+  showToast(`🪪 Eigenes Profil Spieler ${i + 1}: ${profile.name}`, 2400);
+  if (versus === 'online' && onlineState.connected) sendOnlineCard();
+}
 // V12.2: stats fire many times per second; synchronous localStorage on
 // iOS hitches the frame. Debounce, flush on hide.
 function saveProfileSoon() {
@@ -2618,6 +2640,7 @@ function setItemPreset(preset) {
 
 // --- Player Card screen (V10) ----------------------------------------------
 const profilePickButtons = { fav: [], bg: [], banner: [] };
+const profileTabButtons = [];
 const achievementButtons = [];
 function pickButton(label, bgGradient) {
   const el = document.createElement('button');
@@ -2630,6 +2653,19 @@ function pickButton(label, bgGradient) {
 }
 function buildProfileScreen() {
   if (profilePickButtons.fav.length) return;
+  const tabsEl = $('profileTabs');
+  if (tabsEl) {
+    for (let i = 0; i < 4; i++) {
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'profile-tab menu-bar';
+      el.dataset.profileIndex = String(i);
+      el.setAttribute?.('role', 'tab');
+      el.addEventListener('click', () => switchProfile(i));
+      wireHover(el);
+      tabsEl.appendChild(el);
+      profileTabButtons.push(el);
+    }
+  }
   for (const c of CHARACTERS) {
     const el = pickButton(`${c.name}`, [charColor(c.id), '#141c3f']);
     el.dataset.char = c.id;
@@ -2724,6 +2760,12 @@ function toggleEmblem(ach) {
 }
 function refreshProfile() {
   buildProfileScreen();
+  profileTabButtons.forEach((el, i) => {
+    el.textContent = `Spieler ${i + 1} · ${profileStore.profiles[i].name}`;
+    el.classList.toggle('picked', i === activeProfileIndex);
+    el.classList.toggle('selected', i === activeProfileIndex);
+    el.setAttribute?.('aria-selected', i === activeProfileIndex ? 'true' : 'false');
+  });
   renderPlayerCard($('profileCardSlot'), cardViewOwn());
   const nameInput = $('profileName');
   if (nameInput && document.activeElement !== nameInput) {
@@ -5251,7 +5293,7 @@ function refreshMyDefaultStatus() {
   const el = $('myDefaultStatus'); if (!el) return;
   const saved = settingsProfile.loadMyDefault(localStorage);
   el.textContent = saved
-    ? '⭐ Dein Standard ist gespeichert und wird bei jedem Start geladen.\n' + settingsProfile.snapshotSummary(saved)
+    ? '⭐ Dein Standard ist gespeichert. Zuletzt Ausgewähltes bleibt beim Start erhalten – Standard nur über „Auf meinen Standard zurücksetzen“.\n' + settingsProfile.snapshotSummary(saved)
     : 'Noch kein eigener Standard gespeichert. Stelle alles so ein, wie du es willst, und tippe dann auf Speichern.';
 }
 function currentSettingsOverrides() {
@@ -5265,10 +5307,10 @@ function confirmSettings(text) {
 }
 $('saveMyDefault')?.addEventListener('click', () => {
   const preview = settingsProfile.snapshotSettings(localStorage, currentSettingsOverrides());
-  if (!confirmSettings('Diese Einstellungen als deinen Standard speichern?\n\n' + settingsProfile.snapshotSummary(preview) + '\n\nSie werden bei jedem Start geladen. Spielfortschritt und Freunde bleiben unverändert.')) return;
+  if (!confirmSettings('Diese Einstellungen als deinen Standard speichern?\n\n' + settingsProfile.snapshotSummary(preview) + '\n\nDeine letzte Auswahl bleibt beim Start erhalten. Spielfortschritt und Freunde bleiben unverändert.')) return;
   const saved = settingsProfile.saveMyDefault(localStorage, currentSettingsOverrides());
   refreshMyDefaultStatus();
-  showToast(saved ? '⭐ Gespeichert! Das ist jetzt dein Standard bei jedem Start.' : '⚠ Speichern nicht möglich (privater Modus?).', 4200);
+  showToast(saved ? '⭐ Gespeichert! Dein Standard – letzte Auswahl bleibt trotzdem erhalten.' : '⚠ Speichern nicht möglich (privater Modus?).', 4200);
 });
 $('resetMyDefault')?.addEventListener('click', () => {
   const saved = settingsProfile.loadMyDefault(localStorage);

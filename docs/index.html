@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V69 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V70 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V69</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V70</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -60,7 +60,7 @@
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleHero3" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V69</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V70</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
           <p class="title-prompt">🎵 Main Theme · Tippen für Musik · ▶ START zum Spielen</p>
           <p class="title-sub">16 Helden · 17 lebendige Maps · lokal &amp; online</p>
@@ -183,6 +183,9 @@
         <!-- Player Card + Achievements (V12) -->
         <section class="screen screen--profile screen-wide hidden" id="screenProfile" data-screen="profile" aria-label="Player Card">
           <h2 class="menu-heading">🪪 Player Card</h2>
+          <div class="profile-tabs" id="profileTabs" role="tablist"
+               aria-label="Eigenes Profil je Spieler wählen"></div>
+          <p class="hint">Jeder Spieler hat sein eigenes Profil – Name, Lieblingscharakter, Design und Fortschritt getrennt. Zuletzt gewähltes Profil bleibt ausgewählt, auch nach Updates.</p>
           <div id="profileCardSlot"></div>
           <div class="profile-editor menu-card">
             <label class="profile-name-row">Dein Name
