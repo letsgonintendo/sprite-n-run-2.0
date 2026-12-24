@@ -5030,6 +5030,12 @@ function wirePhoto() {
     showToast('📸 Foto gespeichert: ' + c.name, 2400);
   });
   $('photoBack').addEventListener('click', goBack);
+  // V65: Scroll-Hinweis im Rahmen scrollt zum Menue darunter; der Rahmen
+  // selbst ist per Wischen scrollbar (touch-action:pan-y im CSS), nur das
+  // Canvas behaelt seine Foto-Gesten (touch-action:none).
+  $('photoScrollCue')?.addEventListener('click', () => {
+    $('photoControls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 wirePhoto();
 
