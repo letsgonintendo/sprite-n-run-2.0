@@ -420,6 +420,24 @@ export const PHOTO_ORBIT_V64={oneFinger:'move-xy',twoFinger:'orbit-sphere-all-ax
 // V67 (Leon): Orbit im Spiel wie im Menue-Foto um den Character
 // (Modell dreht um Figuren-Mittelpunkt), keine Welt-Scherung mehr.
 export const PHOTO_ORBIT_V67={aroundCharacter:true,sameAsMenuPhoto:true,worldShear:false};
+// V68 (Leon): Hintergruende behalten Position + Skalierung, Kulisse
+// steht rundum (auch hinter der Kamera / auf der anderen Seite),
+// Seiten werden mit denselben Assets/Hintergruenden ueberbrueckt.
+// Die Kulisse ist ein Panorama: eine volle Drehung (Yaw 2*PI) =
+// exakt eine Strip-Periode (STRIP_W), halbe Drehung = andere Seite.
+// Nur Translation (kein Skalieren/Scheren), Shift modulo Periode,
+// alle Layer/Props haben Periode STRIP_W (Spacing teilt STRIP_W,
+// Hash modulo) -> nahtloses Loopen, kein Flackern/Springen.
+export const PHOTO_BG_V68={style:'panorama-kulisse-rundum-v68',around:true,
+  behindCamera:true,sidesBridged:true,keepPosition:true,keepScale:true,
+  period:1536,fullTurnPeriods:1,halfTurnOppositeSide:true,
+  noFlicker:true,bothPhotoModes:true};
+export function photoBackdropShift(yaw=0,pitch=0){
+  const raw=-(yaw||0)/(Math.PI*2)*1536; // Kamera dreht rechts, Kulisse links
+  const x=raw-Math.round(raw/1536)*1536; // (-768, 768]
+  const p=Math.max(-1.35,Math.min(1.35,pitch||0));
+  return {x:x===0?0:x,y:p*120,period:1536};
+}
 export function photoCameraView(cam,VW,VH){
   const zoom=Math.max(PHOTO_CAM_V55.zoomMin,Math.min(PHOTO_CAM_V55.zoomMax,cam?.zoom||1));
   const scale=(VH/720)*zoom, viewW=VW/scale, viewH=VH/scale;
@@ -3973,6 +3991,43 @@ function stripsFor(theme, deco, mood) {
   return strips;
 }
 
+// V68 Menue-Foto: dieselbe Panorama-Kulisse wie im Spiel hinter
+// dem Character - rundum, andere Seite bei halber Drehung, Seiten
+// mit denselben Strips ueberbrueckt, feste Position/Skalierung
+// (Strip-Hoehe = Canvas-Hoehe, nur Translation/Gegen-Roll),
+// Periode = eine volle Drehung -> nahtloses Loop, kein Flackern.
+export function drawPhotoBackdrop(c, W, H, deco, yaw = 0, pitch = 0, roll = 0) {
+  if (!c || !W || !H || !deco) return false;
+  const theme = themeOf({ course: { theme: { deco } } });
+  const mood = moodOf(theme);
+  const strips = stripsFor(theme, theme.deco, mood);
+  const scale = H / VIEW_H; // feste Skalierung, unabhaengig vom Orbit
+  const period = STRIP_W * scale;
+  const sh = photoBackdropShift(yaw, pitch);
+  const shiftX = sh.x * scale, shiftY = sh.y * scale;
+  c.save();
+  c.clearRect(0, 0, W, H);
+  c.translate(W / 2, H / 2); c.rotate(-(roll || 0)); c.translate(-W / 2, -H / 2);
+  // Himmel-Fuellung ueber alle Raender (Roll/Pitch ohne Kante).
+  const grad = c.createLinearGradient(0, -H * 0.4, 0, H * 1.4);
+  grad.addColorStop(0, theme.skyTop); grad.addColorStop(1, theme.skyBottom);
+  c.fillStyle = grad; c.fillRect(-W, -H, W * 3, H * 3);
+  // Layer in fester Reihenfolge/Position, Kacheln decken links,
+  // Mitte, rechts und damit auch hinter der Kamera ab.
+  for (const img of [strips.sky, strips.far, strips.mid, strips.near]) {
+    const startX = -period + ((shiftX % period) + period) % period - period;
+    for (let x = startX; x < W + period; x += period) {
+      c.drawImage(img, x - STRIP_PAD * scale, shiftY,
+        (STRIP_W + STRIP_PAD * 2) * scale, H);
+    }
+  }
+  // Bodenband unten (Pitch nach oben zeigt Boden statt Leere).
+  c.fillStyle = theme.ground || '#9b5a2e';
+  c.fillRect(-W, H * 0.94 + shiftY, W * 3, H);
+  c.restore();
+  return true;
+}
+
 // --- V9 animation pose state machine -----------------------------------
 // Renderer-side only (never mutates the simulation, so online lockstep
 // stays deterministic): desired pose from player fields, with hold
@@ -6295,7 +6350,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     }
   }
 
-  function drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld) {
+  function drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld, panorama=false) {
     // Vertical parallax: a layer with factor f is drawn at world
     // y = camY * (1 - f), so on screen it shifts by -camY * f. The sky
     // gradient fill underneath guarantees no gaps when the camera climbs
@@ -6308,7 +6363,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     skyGrad.addColorStop(0.62, saturate(mix(theme.skyTop, dusk ? theme.accent : theme.skyBottom, dusk ? 0.4 : 0.65), 0.26, 0.3));
     skyGrad.addColorStop(1, saturate(mix(theme.skyBottom, accent2, dusk ? 0.3 : 0.12), 0.2, 0.5));
     c.fillStyle = skyGrad;
-    c.fillRect(camX - 4, camY - 4, viewW + 8, viewHWorld + 8);
+    // V68 Panorama: Fuellung grosszuegig ueber die Raender, damit
+    // Drehung/Roll/Pitch nie eine leere Kante zeigt (Skala gleich).
+    const pad = panorama ? STRIP_W : 4;
+    c.fillRect(camX - pad, camY - pad, viewW + pad * 2, viewHWorld + pad * 2);
     const layerY = f => camY * (1 - f);
     const mapW = (match.course && match.course.width) || 0;
     drawStrip(c, strips.sky, camX, 0.06, viewW, layerY(0.06), viewHWorld, mapW);
@@ -8640,7 +8698,28 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     c.scale(scale * punch, scale * punch);
     c.translate(-vw / (2 * scale), -vh / (2 * scale));
     c.translate(-camX, -camY);
-    drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld);
+    if (photoCam) {
+      // V68: Kulisse rundum - Panorama-Shift aus dem Orbit-Yaw,
+      // Kopien links/rechts ueberbruecken die Seiten und stehen
+      // auch hinter der Kamera (andere Seite bei halber Drehung).
+      // Nur Translation + Gegen-Roll um die Bildmitte: Position
+      // und Skalierung der Hintergruende bleiben exakt erhalten,
+      // Periode STRIP_W = volle Drehung -> Loop ohne Flackern.
+      const sh = photoBackdropShift(photoCam.yaw || 0, photoCam.pitch || 0);
+      c.save();
+      c.translate(camX + viewW / 2, camY + viewHWorld / 2);
+      c.rotate(-(photoCam.roll || 0));
+      c.translate(-(camX + viewW / 2), -(camY + viewHWorld / 2));
+      c.translate(sh.x, sh.y);
+      for (const k of [-1, 0, 1]) {
+        c.save(); c.translate(k * STRIP_W, 0);
+        drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld, true);
+        c.restore();
+      }
+      c.restore();
+    } else {
+      drawBackground(c, match, theme, mood, strips, camX, camY, viewW, viewHWorld);
+    }
     // V11 centre rule: at zoom > 1 the view overshoots the course
     // bottom (VIEW_H) while the player stands on the ground. Fill the
     // overshoot as dark earth (one rect, terrain/pits draw over it)

@@ -23,7 +23,7 @@
 // .mapping-locked (controls.js), editor focus .pad-focused +
 // .editor-focus + .is-focused on the control itself.
 import { createMatch, updateMatch, blankInput } from './game.js';
-import { createRenderer } from './render.js';
+import { createRenderer, drawPhotoBackdrop } from './render.js'; // V68 Panorama-Kulisse Menue-Foto
 import { createControls, toggleFullscreen, lockLandscape, actionsOf, mappingEditableVia } from './controls.js';
 import { initNative, hapticFor } from './native.js';
 import { COURSES } from './courses.js';
@@ -4954,8 +4954,11 @@ function maybeStartVoiceCall() {
 
 // --- Foto-Modus V19: 3D-Modell komplett betrachten (Smash Camera) ---
 const photoState = { idx: 1, yaw: .42, pitch: .16, roll: 0, dist: 5.9, fov: 30, // V62: Mittelpunkt-Fokus + Rand (V55: 5.4)
-  panX: 0, panY: 0, pose: 'idle', bg: 'none', raf: 0, renderer: null }; // V28: ohne Hintergrund/Plattform/Schatten
-const PHOTO_BGS = { none:null, studio:[.05,.07,.13], night:[.02,.03,.09], sunset:[.45,.18,.28], grass:[.16,.38,.2], white:[.94,.95,.97] };
+  panX: 0, panY: 0, pose: 'idle', bg: 'kulisse', raf: 0, renderer: null }; // V68: Kulisse rundum als Standard
+// V68: Hintergrund = Panorama-Kulisse (Deco), die rundum steht,
+// auch hinter der Kamera; Seiten ueberbrueckt, Loop ohne Flackern.
+// 'none' bleibt transparent ohne Hintergrund.
+const PHOTO_BGS = { none:null, kulisse:'flowers', studio:'cybercity', night:'night', sunset:'desert', grass:'flowers', white:'snow' };
 function drawPhotoFrame(now) {
   if (screen !== 'photo') { photoState.raf = 0; return; }
   const cv = $('photo3d');
@@ -4964,11 +4967,21 @@ function drawPhotoFrame(now) {
   $('photoName').textContent = c.name + ' · 3D';
   const t = now / 1000;
   const phase = ['quick','heavy','heavyUp','dodge'].includes(photoState.pose) ? (t % 1.15) / 1.15 : 0;
+  // V68: Panorama-Kulisse auf dem Canvas hinter dem 3D-Modell,
+  // gleicher Orbit wie die Figur (Position/Skalierung fest).
+  const bgCv = $('photoBg3d');
+  if (bgCv) {
+    const bgCtx = bgCv.getContext('2d');
+    const deco = PHOTO_BGS[photoState.bg];
+    if (deco) drawPhotoBackdrop(bgCtx, bgCv.width, bgCv.height, deco,
+      photoState.yaw, photoState.pitch, photoState.roll);
+    else bgCtx.clearRect(0, 0, bgCv.width, bgCv.height);
+  }
   if (photoState.renderer) {
     photoState.renderer.drawPhoto(c.id, { anim: photoState.pose, phase, form: c.id === 'eduard' ? 2 : 0 }, t,
       { yaw: photoState.yaw, pitch: photoState.pitch, roll: photoState.roll,
         dist: photoState.dist, fov: photoState.fov, panX: photoState.panX, panY: photoState.panY,
-        bg: PHOTO_BGS[photoState.bg] });
+        bg: null });
   } else {
     const g = cv.getContext('2d'); g.fillStyle = '#0d1220'; g.fillRect(0,0,cv.width,cv.height);
     g.fillStyle = '#fff'; g.font = '800 28px system-ui'; g.textAlign = 'center';
@@ -5050,7 +5063,14 @@ function wirePhoto() {
     const c = CHARACTERS[photoState.idx % CHARACTERS.length];
     const a = document.createElement('a');
     a.download = 'sprite-n-run-3d-' + c.id + '.png';
-    a.href = cv.toDataURL('image/png'); a.click();
+    // V68: Kulisse + Figur zusammen speichern.
+    const shot = document.createElement('canvas');
+    shot.width = cv.width; shot.height = cv.height;
+    const sg = shot.getContext('2d');
+    const bgCv = $('photoBg3d');
+    if (bgCv && PHOTO_BGS[photoState.bg]) sg.drawImage(bgCv, 0, 0);
+    sg.drawImage(cv, 0, 0);
+    a.href = shot.toDataURL('image/png'); a.click();
     showToast('📸 Foto gespeichert: ' + c.name, 2400);
   });
   $('photoBack').addEventListener('click', goBack);
@@ -5080,7 +5100,7 @@ function enterGamePhoto() {
   document.body.classList.add('game-photo');
   $('gamePhotoBar')?.classList.remove('hidden');
   showScreen(null);
-  showToast('📷 Foto-Modus: 1 Finger: anvisierten Punkt X/Y · 2 Finger: Kamera nur auf der Kugeloberfläche um deinen Character bewegen (wie im Menü) · Pinch: Kugelradius/Zoom · F = Foto', 3600); // V67
+  showToast('📷 Foto-Modus: 1 Finger: anvisierten Punkt X/Y · 2 Finger: Kamera nur auf der Kugeloberfläche um deinen Character bewegen (wie im Menü) · Pinch: Kugelradius/Zoom · Kulisse steht rundum und loopt · F = Foto', 3600); // V67
 }
 function exitGamePhoto(backToPause = true) {
   if (!gamePhoto.active) return;

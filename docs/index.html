@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
-  <title>Sprite n Run V67 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
+  <title>Sprite n Run V68 – Sprite Bro Eins vs. Spuraito Bruo Zuwai</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
@@ -24,7 +24,7 @@
         <strong id="score1">Sprite: 0/5</strong>
         <span class="meta" id="meta1"></span>
       </div>
-      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V67</span></strong><span id="roundLabel">Runde 1</span></div>
+      <div class="title"><strong>SPRITE n RUN <span class="hud-version">V68</span></strong><span id="roundLabel">Runde 1</span></div>
       <div class="player-score p2" id="playerScore2">
         <span class="meta" id="meta2"></span>
         <strong id="score2">Spuraito: 0/5</strong>
@@ -60,7 +60,7 @@
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleHero3" width="180" height="216" aria-hidden="true"></canvas>
           </div>
-          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V67</span></h1>
+          <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">V68</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
           <p class="title-prompt">🎵 Main Theme · Tippen für Musik · ▶ START zum Spielen</p>
           <p class="title-sub">16 Helden · 17 lebendige Maps · lokal &amp; online</p>
@@ -214,12 +214,13 @@
                (nicht das Canvas) ist die Scroll-Flaeche nach unten zum Menue. -->
           <div class="photo-frame" id="photoFrame">
             <div class="photo-stage">
+              <canvas id="photoBg3d" width="960" height="640" aria-hidden="true"></canvas>
               <canvas id="photo3d" width="960" height="640" aria-label="3D-Modell Ansicht"></canvas>
               <div class="photo-name" id="photoName">Mori</div>
             </div>
             <button type="button" class="photo-scroll-cue" id="photoScrollCue" aria-label="Nach unten zum Foto-Menü scrollen">⌄ Menü</button>
           </div>
-          <div class="photo-hint">1 Finger: anvisierten Punkt X/Y bewegen · 2 Finger: Kamera nur auf der Kugeloberfläche um den Character bewegen (Twist = Roll) · Pinch: Kugelradius/Zoom</div>
+          <div class="photo-hint">1 Finger: anvisierten Punkt X/Y bewegen · 2 Finger: Kamera nur auf der Kugeloberfläche um den Character bewegen (Twist = Roll) · Pinch: Kugelradius/Zoom · Kulisse steht rundum, auch hinter der Kamera, und loopt ohne Flackern</div>
           <div class="photo-controls" id="photoControls">
             <button type="button" id="photoPrev">◀ Charakter</button>
             <button type="button" id="photoNext">Charakter ▶</button>
@@ -231,7 +232,7 @@
               <option value="win">Sieg</option><option value="crouch">Ducken</option>
             </select></label>
             <label>Hintergrund <select id="photoBg">
-              <option value="none" selected>Ohne (transparent)</option><option value="studio">Studio</option><option value="night">Nacht</option>
+              <option value="kulisse" selected>Kulisse rundum</option><option value="none">Ohne (transparent)</option><option value="studio">Cyberpunk-Stadt</option><option value="night">Nacht</option>
               <option value="sunset">Sonnenuntergang</option><option value="grass">Wiese</option>
               <option value="white">Weiß</option>
             </select></label>

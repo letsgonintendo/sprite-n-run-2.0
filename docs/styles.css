@@ -3112,8 +3112,10 @@ body.menu-open .touch-gesture-hint { display: none; }
 #game3d{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .screen--photo{display:flex;flex-direction:column;align-items:center;gap:10px;overflow:auto}
 .photo-stage{position:relative;width:min(92vw,860px)}
-#photo3d{width:100%;height:auto;border-radius:18px;background:#0d1220;touch-action:none;cursor:grab}
-.photo-name{position:absolute;left:14px;bottom:12px;font-weight:900;font-size:22px;color:#fff;text-shadow:0 2px 10px #000}
+#photo3d{width:100%;height:auto;border-radius:18px;background:transparent;touch-action:none;cursor:grab;position:relative;z-index:1}
+/* V68 Panorama-Kulisse hinter dem Modell, gleiche Groesse/Position */
+#photoBg3d{position:absolute;inset:0;width:100%;height:100%;border-radius:18px;background:#0d1220;pointer-events:none}
+.photo-name{position:absolute;z-index:2;left:14px;bottom:12px;font-weight:900;font-size:22px;color:#fff;text-shadow:0 2px 10px #000}
 .photo-controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:920px}
 .photo-controls button,.photo-controls select{background:rgba(20,30,52,.92);color:#fff;border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:9px 13px;font-weight:800}
 .photo-controls label{color:#fff;font-weight:700;display:flex;gap:6px;align-items:center}
