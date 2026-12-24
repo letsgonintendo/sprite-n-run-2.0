@@ -1425,6 +1425,42 @@ function drawRandomThumb(cv) {
 // neon-orange glow is the focus indicator, outline stays off).
 const FOCUS_COLOR = '#ff7a00';
 const focus = { list: [], index: 0, cols: 1 };
+// V61 (Leon): Hauptmenue mit zwei Klicks/Taps. Erster echter
+// Pointer-Klick waehlt den Punkt aus und vergroessert ihn ueber den
+// bestehenden Fokus (Hitboxen unveraendert), erst der zweite Klick
+// auf denselben Punkt oeffnet die Kategorie. Tastatur/Controller
+// bestaetigen die bereits ausgewaehlte Kategorie direkt.
+let mainMenuArmedId = null;
+const MAIN_MENU_IDS = ['versusLocal', 'versusOnline', 'profileButton', 'photoButton', 'settingsButton'];
+function clearMainMenuArm() {
+  mainMenuArmedId = null;
+  for (const id of MAIN_MENU_IDS) {
+    const el = $(id);
+    el?.classList?.remove('main-armed');
+    if (el?.dataset) el.dataset.armed = 'false';
+    el?.setAttribute?.('aria-pressed', 'false');
+  }
+}
+function mainMenuSecondTap(id, event) {
+  if (screen !== 'main' || !(event?.detail > 0)) return true;
+  const index = MAIN_MENU_IDS.indexOf(id);
+  if (index < 0) return true;
+  if (mainMenuArmedId !== id) {
+    clearMainMenuArm();
+    mainMenuArmedId = id;
+    focus.index = index;
+    paintFocus();
+    const el = $(id);
+    el?.classList?.add('main-armed');
+    if (el?.dataset) el.dataset.armed = 'true';
+    el?.setAttribute?.('aria-pressed', 'true');
+    ensureAudio();
+    playCue('menuMove');
+    return false;
+  }
+  clearMainMenuArm();
+  return true;
+}
 function setFocusables(list, cols = 1, index = 0) {
   focus.list = list.filter(Boolean);
   focus.cols = Math.max(1, cols);
@@ -1570,6 +1606,7 @@ function armTapShield() {
 }
 function showScreen(name, focusIndex = 0) {
   const prev = screen;
+  if (name !== prev || name === 'main') clearMainMenuArm();
   screen = name;
   document.body.dataset.screen = name || '';
   if (name !== prev) armTapShield();
@@ -5090,23 +5127,28 @@ function wireGamePhoto() {
 wireGamePhoto();
 
 // --- Buttons ---------------------------------------------------------------------
-$('versusLocal').addEventListener('click', () => {
+$('versusLocal').addEventListener('click', event => {
+  if (!mainMenuSecondTap('versusLocal', event)) return;
   if (screen !== 'main' && screen !== 'title') return;
   ensureAudio(); versus = 'local'; flow = true; showScreen('mode');
 });
-$('versusOnline').addEventListener('click', () => {
+$('versusOnline').addEventListener('click', event => {
+  if (!mainMenuSecondTap('versusOnline', event)) return;
   if (screen !== 'main' && screen !== 'title') return;
   ensureAudio(); versus = 'online'; flow = true; showScreen('online');
 });
-$('profileButton').addEventListener('click', () => {
+$('profileButton').addEventListener('click', event => {
+  if (!mainMenuSecondTap('profileButton', event)) return;
   if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('profile'); }
 });
 $('profileBack').addEventListener('click', goBack);
 $('profileNameSave').addEventListener('click', saveProfileName);
-$('photoButton').addEventListener('click', () => {
+$('photoButton').addEventListener('click', event => {
+  if (!mainMenuSecondTap('photoButton', event)) return;
   if (screen === 'main' || screen === 'title') { ensureAudio(); openPhoto(); }
 });
-$('settingsButton').addEventListener('click', () => {
+$('settingsButton').addEventListener('click', event => {
+  if (!mainMenuSecondTap('settingsButton', event)) return;
   if (screen === 'main' || screen === 'title') { ensureAudio(); showScreen('settings'); }
 });
 // --- V20.1: Mein Standard -------------------------------------------------

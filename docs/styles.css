@@ -3174,3 +3174,13 @@ body.game-photo .hud,body.game-photo .toolbar,body.game-photo .touch-layer{visib
  .fly-item,.cat-bar{min-height:52px;padding-top:6px;padding-bottom:6px}
  .fly-sub,.cat-sub{display:none}
 }
+
+/* V61: erster Hauptmenue-Tap waehlt aus (Fokus-Vergroesserung),
+   zweiter Tap oeffnet. Nur Glow, keine Geometrie/Hitbox-Aenderung. */
+#screenMain .fly-item.main-armed{
+  box-shadow:-8px 0 34px var(--indicator-glow),0 0 0 2px rgba(255,122,0,.55),0 14px 30px rgba(6,4,18,.5);
+}
+#screenMain .fly-item.main-armed .fly-label::after{
+  content:'  ▶ nochmal tippen';font-size:.52em;font-weight:900;color:#ffd9ad;
+  text-shadow:2px 2px 0 rgba(36,19,50,.9);white-space:nowrap;
+}
