@@ -4447,6 +4447,173 @@ function drawWeapon(g, kind, hand, ang, size, st, pose, phase, form) {
   }
   g.restore();
 }
+
+// V51 (Leon): Arm/Objekt reicht exakt bis zur Hitbox-Grenze.
+// Geometrie kommt aus game.js (attackVisualState), Renderer erfindet
+// keine eigene Reichweite. endpoint = Center + Richtung * range *
+// reach01; bei reach01=1 ist die Spitze exakt an der Treffergrenze.
+function strikeVisualGeometry(p, offset = 0) {
+  const v = gameModule.attackVisualState ? gameModule.attackVisualState(p) : null;
+  if (!v) return null;
+  const cx = p.x + offset + p.w / 2, cy = p.y + p.h / 2;
+  const facing = v.facing || p.facing || 1;
+  let ux = facing, uy = 0;
+  if (v.kind === 'quickBack') ux = -facing;
+  if (v.kind === 'quickUp' || v.kind === 'eduardUp' || v.kind === 'heavyUp') { ux = 0; uy = -1; }
+  if (v.kind === 'quickDown' || v.kind === 'heavyDown') { ux = 0; uy = 1; }
+  const px = -uy, py = ux;
+  const sweep = (1 - v.reach01) * v.halfCross * 0.58 *
+    (v.phase <= v.activePhase ? -1 : 1);
+  const endpoint = {
+    x: cx + ux * v.range * v.reach01 + px * sweep,
+    y: cy + uy * v.range * v.reach01 + py * sweep,
+  };
+  const shoulder = {
+    x: cx + (ux ? ux * 12 : facing * 10),
+    y: cy - 18 + (uy > 0 ? 8 : 0),
+  };
+  return { ...v, cx, cy, ux, uy, px, py, endpoint, shoulder, facing };
+}
+function drawStrikeObject(c, p, geo, hand, tip) {
+  const st = combatStyleOf(p.character);
+  const dx = tip.x - hand.x, dy = tip.y - hand.y;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const ux = dx / len, uy = dy / len, px = -uy, py = ux;
+  const line = (x1, y1, x2, y2, col, w) => {
+    c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+  };
+  const dot = (x, y, r, col) => {
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  };
+  c.save();
+  switch (st.weapon) {
+    case 'chain': { // Leon: Kette + Morgenstern, Spitze = Hit-Grenze
+      for (let i = 1; i <= 5; i++) {
+        const f = i / 6;
+        dot(hand.x + dx * f, hand.y + dy * f + Math.sin(f * Math.PI) * 7,
+          4.2, i % 2 ? '#ffd83d' : '#b388ff');
+      }
+      dot(tip.x - ux * 13, tip.y - uy * 13, 14, '#3a4358');
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * TAU;
+        line(tip.x - ux * 13 + Math.cos(a) * 10, tip.y - uy * 13 + Math.sin(a) * 10,
+          tip.x - ux * 13 + Math.cos(a) * 21, tip.y - uy * 13 + Math.sin(a) * 21,
+          '#8f9bb3', 3.4);
+      }
+      dot(tip.x - ux * 13, tip.y - uy * 13, 5, '#ffd83d');
+      break;
+    }
+    case 'mouse': { // Mori: Maus am Kabel, Mausspitze = Hit-Grenze
+      line(hand.x, hand.y, tip.x - ux * 18, tip.y - uy * 18, '#22e6ff', 3.2);
+      c.fillStyle = '#141922'; c.strokeStyle = '#ff7a00'; c.lineWidth = 2.6;
+      c.beginPath(); c.ellipse(tip.x - ux * 13, tip.y - uy * 13, 15, 10,
+        Math.atan2(uy, ux), 0, TAU); c.fill(); c.stroke();
+      dot(tip.x - ux * 5, tip.y - uy * 5, 3.4, '#22e6ff');
+      break;
+    }
+    case 'dumbbell': { // Eduard: Hantel/Faust an der Grenze
+      const cx = tip.x - ux * 14, cy = tip.y - uy * 14;
+      line(cx - px * 22, cy - py * 22, cx + px * 22, cy + py * 22, '#3a4658', 6);
+      for (const sgn of [-1, 1]) {
+        dot(cx + px * sgn * 17, cy + py * sgn * 17, 12, '#23232e');
+        dot(cx + px * sgn * 24, cy + py * sgn * 24, 9, '#d7263d');
+      }
+      break;
+    }
+    case 'katana': case 'saber': case 'chrome': case 'staff': case 'axe': {
+      line(hand.x, hand.y, tip.x, tip.y, '#2a2438', 9);
+      line(hand.x, hand.y, tip.x, tip.y,
+        st.weapon === 'chrome' ? '#22e6ff' : st.weapon === 'staff' ? '#8b5cf6' : '#e8f2ff', 5.5);
+      if (st.weapon === 'axe') {
+        c.fillStyle = '#c9d6e6'; c.beginPath();
+        c.moveTo(tip.x, tip.y);
+        c.lineTo(tip.x - ux * 24 + px * 22, tip.y - uy * 24 + py * 22);
+        c.lineTo(tip.x - ux * 34, tip.y - uy * 34);
+        c.lineTo(tip.x - ux * 18 - px * 8, tip.y - uy * 18 - py * 8);
+        c.closePath(); c.fill();
+      } else if (st.weapon === 'staff') dot(tip.x - ux * 8, tip.y - uy * 8, 9, '#ffd83d');
+      break;
+    }
+    case 'lasso': case 'bow': {
+      c.strokeStyle = st.weapon === 'lasso' ? '#d9b98a' : '#7a4a26';
+      c.lineWidth = 4.5; c.beginPath();
+      c.ellipse(tip.x - ux * 20, tip.y - uy * 20, 21, 15,
+        Math.atan2(uy, ux), 0, TAU); c.stroke();
+      line(hand.x, hand.y, tip.x - ux * 20, tip.y - uy * 20, '#b98d54', 3.4);
+      break;
+    }
+    case 'shieldarm': {
+      const cx = tip.x - ux * 16, cy = tip.y - uy * 16;
+      c.fillStyle = '#b9c6d8'; c.strokeStyle = '#5d7488'; c.lineWidth = 3.4;
+      c.beginPath(); c.ellipse(cx, cy, 17, 25, Math.atan2(uy, ux), 0, TAU);
+      c.fill(); c.stroke();
+      c.fillStyle = '#e63946'; c.fillRect(cx - 3.5, cy - 18, 7, 36);
+      c.fillRect(cx - 13, cy - 3.5, 26, 7);
+      break;
+    }
+    case 'shuriken': {
+      const cx = tip.x - ux * 14, cy = tip.y - uy * 14;
+      c.fillStyle = '#d8e4f2'; c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = Math.atan2(uy, ux) + i * Math.PI / 4, r = i % 2 ? 7 : 17;
+        const vx = cx + Math.cos(a) * r, vy = cy + Math.sin(a) * r;
+        if (i === 0) c.moveTo(vx, vy); else c.lineTo(vx, vy);
+      }
+      c.closePath(); c.fill(); dot(cx, cy, 3.6, '#e63946');
+      break;
+    }
+    default: { // Faust/Handschuh: vorderste Kante exakt an der Grenze
+      dot(tip.x - ux * 13, tip.y - uy * 13, 14.5, st.ink);
+      dot(tip.x - ux * 13, tip.y - uy * 13, 12.5, st.skin);
+      dot(tip.x - ux * 18, tip.y - uy * 18, 5, st.accent);
+      break;
+    }
+  }
+  c.restore();
+}
+function drawStrikeVisual(c, p, offset = 0) {
+  const geo = strikeVisualGeometry(p, offset);
+  if (!geo || geo.reach01 <= 0.02) return null;
+  const st = combatStyleOf(p.character);
+  const alpha = geo.phase > 0.86 ? 1 - (geo.phase - 0.86) / 0.14 : 1;
+  c.save(); c.globalAlpha = alpha;
+  if (geo.kind === 'heavyWave') {
+    // Welle beidseitig: beide Enden exakt bei +/- range.
+    const feetY = p.y + p.h - 7;
+    for (const sgn of [-1, 1]) {
+      const ex = geo.cx + sgn * geo.range * geo.reach01;
+      c.strokeStyle = 'rgba(255,216,61,.20)'; c.lineWidth = 34; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(geo.cx, feetY); c.lineTo(ex, feetY); c.stroke();
+      c.strokeStyle = '#ffd83d'; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(geo.cx, feetY); c.lineTo(ex, feetY); c.stroke();
+      c.fillStyle = '#fff3b0'; c.beginPath(); c.arc(ex, feetY, 10, 0, TAU); c.fill();
+    }
+    c.restore(); return geo;
+  }
+  // Lesbarer Schwungbereich: Bogenradius = range, Breite = halfCross.
+  const baseAng = Math.atan2(geo.uy, geo.ux);
+  const spread = Math.asin(Math.min(0.92, geo.halfCross / Math.max(1, geo.range)));
+  c.strokeStyle = geo.active ? 'rgba(255,216,61,.34)' : 'rgba(255,255,255,.17)';
+  c.lineWidth = 22; c.lineCap = 'round';
+  c.beginPath(); c.arc(geo.cx, geo.cy, geo.range * geo.reach01,
+    baseAng - spread, baseAng + spread); c.stroke();
+  // Arm: Schulter -> Ellbogen -> Hand; Objekt endet an endpoint.
+  const tip = geo.endpoint;
+  const objectLen = Math.min(58, Math.max(30, geo.range * 0.42));
+  const hand = { x: tip.x - geo.ux * objectLen, y: tip.y - geo.uy * objectLen };
+  const elbow = {
+    x: (geo.shoulder.x + hand.x) / 2 + geo.px * 16 * (1 - geo.reach01 * 0.55),
+    y: (geo.shoulder.y + hand.y) / 2 + geo.py * 16 * (1 - geo.reach01 * 0.55) + 8,
+  };
+  drawLimb(c, [[geo.shoulder.x, geo.shoulder.y], [elbow.x, elbow.y], [hand.x, hand.y]],
+    13 * st.bulk, [st.sleeve, st.skin], st.ink);
+  drawStrikeObject(c, p, geo, hand, tip);
+  if (geo.active) sparkle(c, tip.x, tip.y, 9, '#ffffff', 0.95);
+  c.restore();
+  return geo;
+}
+
 // Articulated limbs only (in-game overlay; origin = feet centre,
 // facing +x, size = sprite height in px). opts: {form, step, alpha}
 function drawCombatLimbs(g, charId, pose, phase, size, opts = {}) {
@@ -4613,17 +4780,27 @@ function combatStateFor(p, t = 0, winPose = false) {
     return { pose: 'parry', phase: clampR(1 - p.perfectBlockReady / 0.45, 0, 1) };
   if ((p.eduardBlockTimer || 0) > 0)
     return { pose: 'parry', phase: clampR(1 - p.eduardBlockTimer / 0.18, 0, 1) };
+  const av = gameModule.attackVisualState ? gameModule.attackVisualState(p) : null;
+  if (av) { // V51 laengere Animation, Phase = echte Hitbox-Phase
+    if (av.kind === 'quickUp' || av.kind === 'eduardUp' || av.kind === 'heavyUp')
+      return { pose: 'up', phase: av.phase };
+    if (av.kind === 'quickDown' || av.kind === 'heavyDown' || av.kind === 'heavyWave')
+      return { pose: 'down', phase: av.phase };
+    if (av.kind === 'heavySide') return { pose: 'special', phase: av.phase };
+    const combo = Math.max(1, p.comboCount || 1);
+    return { pose: 'punch' + (((combo - 1) % 3) + 1), phase: av.phase };
+  }
   if ((p.dirAttackTimer || 0) > 0)
     return { pose: p.dirAttackDir < 0 ? 'up' : 'down',
-      phase: clampR(1 - p.dirAttackTimer / 0.42, 0, 1) };
+      phase: clampR(1 - p.dirAttackTimer / 0.52, 0, 1) };
   if ((p.eduardUpTimer || 0) > 0)
-    return { pose: 'up', phase: clampR(1 - p.eduardUpTimer / 0.42, 0, 1) };
+    return { pose: 'up', phase: clampR(1 - p.eduardUpTimer / 0.52, 0, 1) };
   if ((p.swingTimer || 0) > 0) {
     if (SIGNATURE_KINDS.has(p.swingKind))
-      return { pose: 'special', phase: clampR(1 - p.swingTimer / 0.26, 0, 1) };
+      return { pose: 'special', phase: clampR(1 - p.swingTimer / 0.46, 0, 1) };
     const combo = Math.max(1, p.comboCount || 1);
     return { pose: 'punch' + (((combo - 1) % 3) + 1),
-      phase: clampR(1 - (p.punchTimer || p.swingTimer) / 0.34, 0, 1) }; // V17 Startup/Strike/Recovery
+      phase: clampR(1 - (p.punchTimer || p.swingTimer) / 0.52, 0, 1) };
   }
   if ((p.eduardCharge || 0) > 0.02)
     return { pose: 'charge', phase: clampR(p.eduardCharge / 2.1, 0, 1) };
@@ -4648,7 +4825,7 @@ export const __v9Visual = {
   STRIP_W, STRIP_PAD, STRIP_OVERFLOW, stripTilePositions, BG_LOOP_V40, BG_3D_V42, BG_3D_V43, LIFE_V44, ISO_V45, ASSETS_V46, ATMOSPHERE_V47, BG_HEIGHT_V48, ITEM_BOX_V49, PROPORTIONS_V50, paintDepthLayer3D, paintIsoVoxelLayer, loopCycles, loopOffset, brickStage,
   paintSky, paintLayer, paintForeground, stripsFor, moodOf, themeOf,
   createPoseState, stepPose, poseFrameName, desiredPose,
-  COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt,
+  COMBAT_POSES, COMBAT_STYLE, drawCombatPose, drawCombatLimbs, combatStateFor, combatKeyAt, strikeVisualGeometry, drawStrikeVisual,
   // V15 crisp cluster bake (contact sheets / visual checks)
   mapToCanvas, buildSprites, paintCacheSize: () => _paintCache.size,
   KULISSE, kulisseOf, paintTownRow,
@@ -7309,7 +7486,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       c.translate(cx, gr.y);
       c.rotate(t * 7 * Math.sign(gr.vx || 1) + (gr.spin || 0));
       c.imageSmoothingEnabled = true;
-      c.drawImage(sprites.items.grenadeBall, -18, -18, 36, 36);
+      const gd=(gameModule.GRENADE_HIT_RADIUS_V51||15)*2; c.drawImage(sprites.items.grenadeBall, -gd/2, -gd/2, gd, gd); // V51 Durchmesser=Hitbox
       c.restore();
       if (blink) { // warning ring closing in
         c.strokeStyle = 'rgba(255,71,87,.8)'; c.lineWidth = 3;
@@ -7323,7 +7500,8 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       if (cx < camX - 90 || cx > camX + viewW + 90) continue;
       const spd = Math.hypot(pr.vx || 0, pr.vy || 0) || 1;
       const ux = (pr.vx || 0) / spd, uy = (pr.vy || 0) / spd;
-      if (pr.kind === 'frost') {
+      const hitR=gameModule.projectileHitRadius?gameModule.projectileHitRadius(pr.type):16;
+      if (pr.type === 'frost' || pr.kind === 'frost') {
         drawGlow(c, cx, pr.y, 46, '#45d2ff', 0.65);
         for (let i = 1; i <= 4; i++) { // icy crystal trail
           const tx = cx - ux * i * 16, ty = pr.y - uy * i * 16 + Math.sin(t * 14 + i * 2) * 4;
@@ -7340,7 +7518,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.translate(cx, pr.y);
         c.rotate(Math.sin(t * 4.2) * 0.3);
         c.imageSmoothingEnabled = true;
-        c.drawImage(sprites.items.frost, -21, -21, 42, 42);
+        c.drawImage(sprites.items.frost, -hitR, -hitR, hitR*2, hitR*2); // V51 Durchmesser=Hitbox
         c.restore();
         sparkle(c, cx + 13, pr.y - 14, 4.4, '#ffffff', 0.95);
         addLight(cx, pr.y, 130, 0.75);
@@ -7359,7 +7537,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.translate(cx, pr.y);
         c.rotate(pr.spin != null ? pr.spin : t * 22);
         c.imageSmoothingEnabled = true;
-        c.drawImage(sprites.items[pr.type] || sprites.items.shuriken, -20, -20, 40, 40);
+        c.drawImage(sprites.items[pr.type] || sprites.items.shuriken, -hitR, -hitR, hitR*2, hitR*2); // V51 Durchmesser=Hitbox
         c.restore();
       }
     }
@@ -7424,6 +7602,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     for (const nuke of match.nukes || []) {
       const cx=nuke.x+offset; if(cx<camX-160||cx>camX+viewW+160)continue;
       drawGlow(c,cx,nuke.y,90,'#ff7a00',0.85);
+      c.save();c.strokeStyle='rgba(255,122,0,.38)';c.lineWidth=3;c.setLineDash([12,10]);c.beginPath();c.arc(cx,nuke.y,gameModule.NUKE_BLAST_RADIUS_V51||216,0,TAU);c.stroke();c.restore(); // V51 Gefahrenradius=Hitbox
       c.save();c.translate(cx,nuke.y);c.rotate(nuke.rot||0);
       c.fillStyle='#e8edf5';c.fillRect(-42,-13,72,26);
       c.fillStyle='#ff7a00';c.beginPath();c.moveTo(30,-13);c.lineTo(58,0);c.lineTo(30,13);c.closePath();c.fill();
@@ -7511,8 +7690,9 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
       else if (combat3) {
         phase = combat3.phase || 0;
         const cp = combat3.pose;
-        anim = cp === 'special' ? 'heavy' : cp === 'up' ? 'heavyUp' : cp === 'down' ? 'heavyDown'
+        anim = cp === 'special' ? 'heavy' : cp === 'up' ? ((p.attackVisual?.kind||'').startsWith('heavy')?'heavyUp':'quickUp') : cp === 'down' ? ((p.attackVisual?.kind||'').startsWith('heavy')?'heavyDown':'quickDown')
           : cp.startsWith('punch') ? 'quick' : cp === 'hurt' ? 'hit' : cp === 'parry' ? 'shield' : cp;
+        if (p.attackVisual?.kind === 'quickBack') anim = 'quickBack';
       } else if (anim === 'walk') anim = 'run';
       else if (anim === 'apex' || anim === 'spin') anim = 'jump';
       else if (anim === 'sneak') anim = 'crouch';
@@ -7533,6 +7713,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         state: { anim, phase, speed: Math.abs(p.vx || 0),
           form: base3 === 'eduard' ? Math.max(p.eduardForm || 0, p.eduardStage || 0) : 0,
           lean: clampR((p.vx || 0) * 0.00035 * (p.facing || 1), -.16, .16) } });
+      drawStrikeVisual(c, p, offset); // V51 Arm/Objekt bis Hit-Grenze
       addLight(cx, p.y + p.h / 2, 255, 0.92);
       if ((p.shieldTimer || 0) > 0 || (p.blockHeld || 0) > 0.18) {
         c.save(); c.strokeStyle = 'rgba(150,220,255,.9)'; c.lineWidth = 3;
@@ -7956,7 +8137,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
     // V12.7 swing: visible arc in front (Mori: mouse-wand with trail
     // stars, others: fist/weapon swoosh), progress from swingTimer.
     if ((p.swingTimer || 0) > 0) {
-      const prog = 1 - p.swingTimer / 0.26;
+      const prog = clampR(1 - p.swingTimer / (p.attackVisual?.duration || 0.52), 0, 1);
       const wand = (p.swingKind || '').startsWith('wand') || base === 'mori';
       const dirUp = (p.swingKind || '').endsWith('Up');
       const dirDown = (p.swingKind || '').endsWith('Down');
@@ -8074,6 +8255,7 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         sparkle(c, cx + Math.cos(a) * 26, p.y - h * 0.92 + Math.sin(a) * 7, 4.6, '#ffe45e', 1);
       }
     }
+    drawStrikeVisual(c, p, offset); // V51 Arm/Objekt bis Hit-Grenze
     // Status effects: shield bubble, push arc, frost crystals, smoke.
     const feetY = p.y + p.h + bobY;
     if (p.shieldTimer > 0) {
@@ -8350,7 +8532,10 @@ export function createRenderer(canvas, backdropCanvas = null, options = {}) {
         c.beginPath(); c.ellipse(x, p.y, p.size, p.size * 0.62, 0, 0, TAU); c.fill();
       } else if (p.kind === 'ring') {
         c.strokeStyle = p.color; c.lineWidth = 5 * tt + 1;
-        c.beginPath(); c.ellipse(x, p.y, p.size, p.size * 0.3, 0, 0, TAU); c.stroke();
+        c.beginPath();
+        if (p.maxRadius) c.arc(x, p.y, p.size, 0, TAU); // V51 Ring=Blastradius
+        else c.ellipse(x, p.y, p.size, p.size * 0.3, 0, 0, TAU);
+        c.stroke();
       } else if (p.kind === 'spark') {
         sparkle(c, x, p.y, p.size, p.color, tt);
       } else if (p.kind === 'line') {

@@ -321,6 +321,7 @@ class Geo {
 }
 
 // --- Pose: Skelett-Winkel aus Animationszustand (fluessig, Easing) ---
+export const HIT_POSE_V51={windupEnd:.18,strikeEnd:.42,holdUntil:.62,armObjectMatchesHitbox:true};
 export function poseFor(state={}, t=0){
   const a=state.anim||'idle', ph=clamp3(state.phase??0,0,1), sp=state.speed||0;
   const P={rootY:0,rootPitch:0,rootRoll:0,torsoPitch:.06,torsoYaw:0,headPitch:0,headYaw:0,
@@ -345,9 +346,10 @@ export function poseFor(state={}, t=0){
   else if(a==='win'){const b=Math.abs(Math.sin(t*5));P.rootY=b*.16;P.shL=[-3,0,.45];P.shR=[-3,0,-.45];P.elL=P.elR=-.15;P.hipL[0]=-.25;P.hipR[0]=.2;P.kneeL=.35;P.kneeR=.25;P.headPitch=-.18;}
   else if(a.startsWith('quick')||a.startsWith('heavy')){
     const heavy=a.startsWith('heavy'), dir=a.includes('Up')?'up':a.includes('Down')?'down':a.includes('Back')?'back':'front';
-    // Antizipation (0-.3) -> Schlag (.3-.55) -> Recovery (.55-1)
-    const wind=ph<.3?ease(ph/.3):1, strike=ph<.3?0:ph<.55?ease((ph-.3)/.25):1, rec=ph<.55?0:ease((ph-.55)/.45);
-    const k=strike*(1-rec*.75), w=wind*(1-strike);
+    // V51 laenger lesbar: Antizipation -> Schlag zur Hit-Grenze ->
+    // Halten (.42-.62) -> Recovery. Phase kommt aus attackVisual.
+    const wind=ph<.18?ease(ph/.18):1, strike=ph<.18?0:ph<.42?ease((ph-.18)/.24):1, rec=ph<.62?0:ease((ph-.62)/.38);
+    const k=strike*(1-rec*.82), w=wind*(1-strike);
     P.torsoYaw=(dir==='back'?1:-1)*(w*.55-k*.75); P.torsoPitch=.1+w*-.12+k*(heavy?.42:.3);
     P.rootY=dir==='up'?k*.22:dir==='down'?-k*.16:0;
     const reach=heavy?1: .92;

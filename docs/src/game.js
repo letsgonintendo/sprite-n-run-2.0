@@ -371,7 +371,7 @@ function makePlayer(match, index) {
     // V12.7 glider item: deployed wings + energy (dive builds speed,
     // climb trades speed/energy for height, stall when too slow).
     gliderOpen: false, gliderEnergy: 100, gliderSpeed: 0, gliderPitch: 0,
-    swingTimer: 0, swingKind: null, hitFlashTimer: 0, hitDir: 1,
+    swingTimer: 0, swingKind: null, attackVisual: null, hitFlashTimer: 0, hitDir: 1,
     dirAttackIntent: 0, dirAttackTimer: 0, dirAttackDir: 0
   };
 }
@@ -481,8 +481,8 @@ function sparks(match, x, y, color = '#ffe45e', count = 10) {
     });
   }
 }
-function shockRing(match, x, y, color = 'rgba(255,255,255,.9)') {
-  match.particles.push({ kind: 'ring', x, y, vx: 0, vy: 0, life: 0.34, maxLife: 0.34, color, size: 12 });
+function shockRing(match, x, y, color = 'rgba(255,255,255,.9)', maxRadius = 0) {
+  match.particles.push({ kind: 'ring', x, y, vx: 0, vy: 0, life: maxRadius ? 0.52 : 0.34, maxLife: maxRadius ? 0.52 : 0.34, color, size: 12, maxRadius });
 }
 function burst(match, x, y, color, count = 16, speed = 220) {
   if (match.particles.length > 360) count = Math.min(count, 4); // V12.2 particle budget, degrade not freeze
@@ -1384,12 +1384,18 @@ function botControlBrain(match, p, dt) {
   const input = p.botInput;
   input.jumpPressed = false; input.actionPressed = false; input.itemPressed = false;
   input.pushPressed = false; input.poundPressed = false;
+  // Schild ist seit V17 eine eigene Taste: Pressed-Flag wie alle
+  // anderen nur fuer den Druck-Frame (sonst Auto-Dodge bei jedem
+  // Luft-Frame nach Cooldown), gehalten nur bis zum naechsten Think
+  // (sonst Dauer-Schildfenster am Boden nach einem einzigen Block).
+  input.shieldPressed = false;
   if (p.botJumpRelease !== undefined) {
     p.botJumpRelease -= dt;
     if (p.botJumpRelease <= 0) { input.jump = false; p.botJumpRelease = undefined; }
   }
   if (p.botThink > 0) return input;
   p.botThink = skill.think * (0.85 + rand(match) * 0.3);
+  input.shield = false; // nur die Antizipation unten setzt ihn neu
   const thinkDt = skill.think;
   const c = center(p);
   const feetY = p.y + p.h;
@@ -2702,8 +2708,10 @@ export const HUMAN_LIMITS = {
   maxButtons: 4, maxNewPresses: 2, repressMs: 70,
   dirFlipMs: level => level >= 10 ? 60 : level >= 7 ? 75 : level >= 4 ? 100 : 140
 };
-const BOT_BUTTONS = ['jump', 'push', 'action', 'pound', 'item', 'run', 'longJump'];
-const BOT_PRESSED = { jump: 'jumpPressed', push: 'pushPressed', action: 'actionPressed',
+// Schild zaehlt mit: eigene Taste seit V17, sonst umgeht der Bot
+// Max-Buttons/Max-Neudruecke/Repress-Limit mit einem 5. Button.
+const BOT_BUTTONS = ['jump', 'shield', 'push', 'action', 'pound', 'item', 'run', 'longJump'];
+const BOT_PRESSED = { jump: 'jumpPressed', shield: 'shieldPressed', push: 'pushPressed', action: 'actionPressed',
   pound: 'poundPressed', item: 'itemPressed', longJump: 'longJumpPressed' };
 export function limitBotInput(match, p, input, dt) {
   const level = botLevelFor(match, p) || 4;
@@ -3213,6 +3221,84 @@ function characterParticles(match, p, x, y, dir = 0, count = 2) {
 }
 
 
+// V51 (Leon): Schlag-Animationen sind laenger und Arm/Objekt reicht
+// exakt bis zur echten Hitbox-Grenze. Eine gemeinsame Quelle fuer
+// Simulation + Renderer, damit Visual und Trefferbereich nie wieder
+// auseinanderlaufen. Reichweiten sind Center-zu-Center wie bisher
+// (Gameplay/Fairness unveraendert), nur die Darstellung ist ehrlich.
+export const HIT_VISUAL_V51 = {
+  style: 'arm-object-matches-hitbox-v51',
+  quickDuration: 0.52, quickActiveAt: 0.07,
+  heavyDuration: 0.68, heavyActiveAt: 0.16,
+  signatureDuration: 0.46, signatureActiveAt: 0.08,
+  grabDuration: 0.52, grabActiveAt: 0.05,
+  holdUntil: 0.62,
+};
+export function attackHitSpec(character, kind) {
+  const front = (character === 'mori' ? 1.5 : character === 'eduard' ? 1.45 : 1.35) * CHAR_LENGTH;
+  const vertical = (character === 'mori' ? 1.5 : 1.35) * CHAR_LENGTH;
+  switch (kind) {
+    case 'quickFront': return { kind, range: front, halfCross: 1.25 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.quickDuration, activeAt: HIT_VISUAL_V51.quickActiveAt };
+    case 'quickBack': return { kind, range: 1.3 * CHAR_LENGTH, halfCross: 1.25 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.quickDuration, activeAt: HIT_VISUAL_V51.quickActiveAt };
+    case 'quickUp': case 'quickDown': return { kind, range: vertical, halfCross: 0.8 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.quickDuration, activeAt: HIT_VISUAL_V51.quickActiveAt };
+    case 'eduardUp': return { kind, range: 1.25 * CHAR_LENGTH, halfCross: 0.75 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.quickDuration, activeAt: HIT_VISUAL_V51.quickActiveAt };
+    case 'heavyUp': case 'heavyDown': return { kind, range: 1.6 * CHAR_LENGTH, halfCross: 0.9 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.heavyDuration, activeAt: HIT_VISUAL_V51.heavyActiveAt };
+    case 'heavyWave': return { kind, range: (character === 'leon' ? 2.6 : 2.2) * CHAR_LENGTH, halfCross: 100,
+      duration: HIT_VISUAL_V51.heavyDuration, activeAt: HIT_VISUAL_V51.heavyActiveAt };
+    case 'heavySide': return { kind, range: 0.62 * CHAR_LENGTH, halfCross: 0.55 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.signatureDuration, activeAt: HIT_VISUAL_V51.signatureActiveAt };
+    case 'grab': {
+      const def = CHARACTERS.find(c => c.id === character) || CHARACTERS[0];
+      return { kind, range: (def.grabRange || 1.8) * CHAR_LENGTH, halfCross: 1.25 * CHAR_LENGTH,
+        duration: HIT_VISUAL_V51.grabDuration, activeAt: HIT_VISUAL_V51.grabActiveAt };
+    }
+    default: return { kind: kind || 'quickFront', range: front, halfCross: 1.25 * CHAR_LENGTH,
+      duration: HIT_VISUAL_V51.quickDuration, activeAt: HIT_VISUAL_V51.quickActiveAt };
+  }
+}
+export function startAttackVisual(p, kind, dir = 0) {
+  const spec = attackHitSpec(p.character, kind);
+  p.attackVisual = { ...spec, dir, facing: p.facing || 1,
+    timer: spec.duration, character: p.character };
+  return p.attackVisual;
+}
+// reach01: 0 = Guard, 1 = Arm/Objekt exakt an der Hitbox-Grenze.
+// Erreicht 1 genau im aktiven Treffer-Frame, haelt lesbar, dann Recovery.
+export function attackVisualState(p) {
+  const v = p?.attackVisual;
+  if (!v || !(v.timer > 0)) return null;
+  const elapsed = Math.max(0, v.duration - v.timer);
+  const phase = Math.max(0, Math.min(1, elapsed / v.duration));
+  const activePhase = v.activeAt / v.duration;
+  let reach01;
+  if (phase < activePhase) {
+    const t = activePhase > 0 ? phase / activePhase : 1;
+    reach01 = t * t * (3 - 2 * t);
+  } else if (phase <= HIT_VISUAL_V51.holdUntil) reach01 = 1;
+  else {
+    const t = (phase - HIT_VISUAL_V51.holdUntil) / (1 - HIT_VISUAL_V51.holdUntil);
+    reach01 = 1 - t * t * (3 - 2 * t);
+  }
+  return { ...v, elapsed, phase, activePhase, reach01,
+    active: Math.abs(elapsed - v.activeAt) < 1 / 60 };
+}
+// V51 Projektile: sichtbarer Durchmesser = 2 * Hit-Radius.
+export const PROJECTILE_HIT_RADIUS_V51 = {
+  shuriken: 14, frost: 16, dumbbell: 17, lasso: 18, leafarrow: 15,
+  cannon: 18, katana: 16, axe: 17, hack: 15,
+};
+export function projectileHitRadius(type) {
+  return PROJECTILE_HIT_RADIUS_V51[type] ?? 16;
+}
+export const GRENADE_HIT_RADIUS_V51 = 15;
+export const GRENADE_BLAST_RADIUS_V51 = 125;
+export const NUKE_BLAST_RADIUS_V51 = 3 * CHAR_LENGTH;
+
 // V12 combat + signature abilities. 1 character length = CHAR_LENGTH.
 export function characterDef(p){ return CHARACTERS.find(c=>c.id===p.character)||CHARACTERS[0]; }
 function opponentsInFront(match,p,range){
@@ -3281,7 +3367,8 @@ function doPunch(match,p,charge=0){
   if(p.punchCooldown>0) return false;
   const air=!p.grounded;
   if(air && p.airComboCount>=2 && !p.perfectShieldAir){ emit(match,'comboLimit',center(p).x,p.y,'LUFT-KOMBO MAX','#ffffff'); return false; }
-  p.punchCooldown=charge>0.25?0.62:0.42; p.punchTimer=0.34; p.swingTimer=0.40; p.swingKind=p.character==='mori'?'wand':'punch'; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
+  p.punchCooldown=charge>0.25?0.62:0.42; p.punchTimer=HIT_VISUAL_V51.quickDuration; p.swingTimer=HIT_VISUAL_V51.quickDuration;
+  startAttackVisual(p, p.backAttackIntent ? 'quickBack' : p.dirAttackIntent ? (p.dirAttackIntent<0?'quickUp':'quickDown') : (p.character==='eduard'&&p.eduardUpIntent)?'eduardUp':'quickFront', p.dirAttackIntent||0); p.swingKind=p.character==='mori'?'wand':'punch'; if(p.character==='eduard')p.eduardHairTimer=0.45; p.comboTimer=0.8;
   p.comboCount=(p.comboCount||0)+1; if(air)p.airComboCount=(p.airComboCount||0)+1;
   p.perfectShieldAir=false;
   p.pushTimer=0; p.blockHeld=0; // Angriff bricht Schild (nur verteidigend)
@@ -3300,9 +3387,9 @@ function resolvePunch(match,p,charge=0){
     const dir=p.dirAttackIntent; p.dirAttackIntent=0;
     p.dirAttackTimer=0.42; p.dirAttackDir=dir;
     p.swingKind=(p.character==='mori'?'wand':'halo')+(dir<0?'Up':'Down');
-    const vRange=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
+    const spec=attackHitSpec(p.character,dir<0?'quickUp':'quickDown'); const vRange=spec.range;
     const targets=match.players.filter(o=>o!==p&&!o.eliminated&&
-      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.8*CHAR_LENGTH &&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=spec.halfCross &&
       (center(o).y-center(p).y)*dir>0 &&
       Math.abs(center(o).y-center(p).y)<=vRange)
       .sort((a,b)=>Math.abs(center(a).y-center(p).y)-Math.abs(center(b).y-center(p).y));
@@ -3318,7 +3405,7 @@ function resolvePunch(match,p,charge=0){
     emit(match,'dirAttack',center(p).x,center(p).y+dir*vRange*0.7,label,
       p.character==='mori'?'#22e6ff':'#ffd83d',
       {player:p.index,dir,character:p.character,range:vRange/CHAR_LENGTH});
-    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,center(p).x))<=0.8*CHAR_LENGTH &&
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,center(p).x))<=spec.halfCross &&
       (ey-center(p).y)*dir>0 && Math.abs(ey-center(p).y)<=vRange);
     if(targets.length){
       const victim=targets[0];
@@ -3334,12 +3421,12 @@ function resolvePunch(match,p,charge=0){
   }
   if(p.character==='eduard' && p.eduardUpIntent){
     p.eduardUpIntent=false; p.eduardUpTimer=0.42; p.eduardHairTimer=0;
-    const upRange=1.25*CHAR_LENGTH;
+    const upSpec=attackHitSpec(p.character,'eduardUp'); const upRange=upSpec.range;
     const targets=match.players.filter(o=>o!==p&&!o.eliminated&&
-      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.75*CHAR_LENGTH &&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=upSpec.halfCross &&
       center(p).y-center(o).y>0 && center(p).y-center(o).y<=upRange);
     emit(match,'eduardUpPunch',center(p).x,p.y-40,'FAUST NACH OBEN!','#ffd83d',{player:p.index,range:1.25});
-    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,center(p).x))<=0.75*CHAR_LENGTH &&
+    punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,center(p).x))<=upSpec.halfCross &&
       center(p).y-ey>0 && center(p).y-ey<=upRange);
     if(targets.length){
       const victim=targets[0];
@@ -3352,11 +3439,11 @@ function resolvePunch(match,p,charge=0){
   // dem Charakter, Knockback nach hinten, Luft = Rueckstoss vorwaerts.
   if(p.backAttackIntent){
     p.backAttackIntent=false; p.dirAttackTimer=0.42; p.dirAttackDir=0;
-    const bRange=1.3*CHAR_LENGTH, back=-p.facing;
+    const bSpec=attackHitSpec(p.character,'quickBack'); const bRange=bSpec.range, back=-p.facing;
     const bTargets=match.players.filter(o=>o!==p&&!o.eliminated&&
       Math.sign(wrappedDx(match,center(o).x,center(p).x)||back)===back &&
       Math.abs(wrappedDx(match,center(o).x,center(p).x))<=bRange &&
-      Math.abs(center(o).y-center(p).y)<=CHAR_LENGTH*1.25);
+      Math.abs(center(o).y-center(p).y)<=bSpec.halfCross);
     emit(match,'dirAttack',center(p).x+back*bRange*0.6,center(p).y,
       p.grounded?'QUICK HINTEN!':'LUFT-QUICK HINTEN!','#ffd83d',{player:p.index,dir:0,back:true});
     punchEnemies(match,p,(ex,ey)=>Math.sign(wrappedDx(match,ex,center(p).x))===back &&
@@ -3370,7 +3457,7 @@ function resolvePunch(match,p,charge=0){
   }
   // Luft-Quick vorne: kleiner Lunge (anders als Boden-Quick)
   if(!p.grounded) p.vx+=p.facing*110;
-  const range=(p.character==='mori'?1.5:p.character==='eduard'?1.45:1.35)*CHAR_LENGTH; // V13 Eduard
+  const range=attackHitSpec(p.character,'quickFront').range; // V51 Visual = Hitbox
   const targets=opponentsInFront(match,p,range);
   emit(match,'punch',center(p).x+p.facing*range*0.6,center(p).y,'','#ff7a00',{player:p.index,combo:p.comboCount,charge});
   punchEnemies(match,p,(ex,ey)=>{
@@ -3392,7 +3479,7 @@ function resolvePunch(match,p,charge=0){
 function punchTargetInRange(match,p){
   if(p.dirAttackIntent && !(p.character==='eduard' && p.dirAttackIntent<0)){ // Eduard oben = Uppercut unten
     const dir=p.dirAttackIntent;
-    const vRange=(p.character==='mori'?1.5:1.35)*CHAR_LENGTH;
+    const vRange=attackHitSpec(p.character,dir<0?'quickUp':'quickDown').range;
     return match.players.some(o=>o!==p&&!o.eliminated&&
       Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.8*CHAR_LENGTH &&
       (center(o).y-center(p).y)*dir>0 &&
@@ -3400,14 +3487,14 @@ function punchTargetInRange(match,p){
   }
   if(p.character==='eduard' && p.eduardUpIntent){
     return match.players.some(o=>o!==p&&!o.eliminated&&
-      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=0.75*CHAR_LENGTH &&
+      Math.abs(wrappedDx(match,center(o).x,center(p).x))<=upSpec.halfCross &&
       center(p).y-center(o).y>0 && center(p).y-center(o).y<=1.25*CHAR_LENGTH);
   }
-  const range=(p.character==='mori'?1.5:p.character==='eduard'?1.45:1.35)*CHAR_LENGTH;
+  const range=attackHitSpec(p.character,'quickFront').range;
   return opponentsInFront(match,p,range).length>0;
 }
 function doGrab(match,p){
-  const range=(characterDef(p).grabRange||1.8)*CHAR_LENGTH;
+  const range=attackHitSpec(p.character,'grab').range; startAttackVisual(p,'grab',0); p.swingTimer=HIT_VISUAL_V51.grabDuration; p.swingKind='grab';
   const targets=opponentsInFront(match,p,range);
   if(!targets.length)return false;
   const victim=targets[0];
@@ -3418,13 +3505,13 @@ function doGrab(match,p){
   return true;
 }
 function explodeNuke(match,nuke){
-  burst(match,nuke.x,nuke.y,'#ff7a00',70,520); shockRing(match,nuke.x,nuke.y,'rgba(255,122,0,.95)');
+  burst(match,nuke.x,nuke.y,'#ff7a00',70,520); shockRing(match,nuke.x,nuke.y,'rgba(255,122,0,.95)',NUKE_BLAST_RADIUS_V51);
   match.shakeTimer=Math.max(match.shakeTimer,0.5);
-  emit(match,'nukeExplode',nuke.x,nuke.y,'NUKE!','#ff7a00',{player:nuke.owner,radius:3*CHAR_LENGTH});
+  emit(match,'nukeExplode',nuke.x,nuke.y,'NUKE!','#ff7a00',{player:nuke.owner,radius:NUKE_BLAST_RADIUS_V51});
   for(const victim of match.players){
     if(victim.eliminated)continue;
     const d=Math.hypot(wrappedDx(match,center(victim).x,nuke.x),center(victim).y-nuke.y);
-    if(d<=3*CHAR_LENGTH){
+    if(d<=NUKE_BLAST_RADIUS_V51){
       // Insta-kill: bypass tank/ability/size layers, shield/core/spawn still negate via hitPlayer checks first
       if(victim.shieldTimer>0||victim.invincibleTimer>0||victim.spawnProtectTimer>0){ hitPlayer(match,victim,'NUKE!',{lethal:true}); continue; }
       dropSprites(match,victim,'NUKE!'); loseLife(match,victim);
@@ -3432,7 +3519,7 @@ function explodeNuke(match,nuke){
   }
   for(const e of match.enemies){
     const d=Math.hypot(wrappedDx(match,e.x+e.w/2,nuke.x),e.y+e.h/2-nuke.y);
-    if(d<=3*CHAR_LENGTH && e.state!=='dead') killEnemy(match,e,match.players[nuke.owner]);
+    if(d<=NUKE_BLAST_RADIUS_V51 && e.state!=='dead') killEnemy(match,e,match.players[nuke.owner]);
   }
 }
 // V13.1: thresholds eased 0.8/1.6/2.4 -> 0.7/1.4/2.1 (charge was slow).
@@ -3471,7 +3558,8 @@ function throwDumbbell(match,p,input={}){
 function heavyDirectional(match,p,dir){
   p.pushTimer=0; p.blockHeld=0;
   p.pendingHeavy={timer:0.16,dir};
-  p.swingTimer=0.5; p.swingKind='heavy'+(dir<0?'Up':'Down');
+  p.swingTimer=HIT_VISUAL_V51.heavyDuration; p.swingKind='heavy'+(dir<0?'Up':'Down');
+  startAttackVisual(p, dir<0?'heavyUp':(p.grounded?'heavyWave':'heavyDown'), dir);
   p.signatureCooldown=Math.max(p.signatureCooldown||0,0.9);
   emit(match,'heavyWindup',center(p).x,center(p).y+dir*40,'','#ffffff',{player:p.index,dir});
   return true;
@@ -3481,7 +3569,7 @@ function resolveHeavy(match,p,dir){
   if(dir<0){
     if(!p.grounded && !p.heavyUpUsed){ p.heavyUpUsed=true; p.vy=-800; p.grounded=false; }
     else if(p.grounded){ p.vy=-620; p.grounded=false; }
-    const vRange=1.6*CHAR_LENGTH;
+    const vRange=attackHitSpec(p.character,'heavyUp').range;
     emit(match,'heavyAttack',c.x,c.y-vRange*0.6,'HEAVY OBEN!','#ff7a00',{player:p.index,dir});
     punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=0.9*CHAR_LENGTH && c.y-ey>0 && c.y-ey<=vRange);
     const t=match.players.filter(o=>o!==p&&!o.eliminated&&
@@ -3493,9 +3581,9 @@ function resolveHeavy(match,p,dir){
   }
   // Heavy unten: Boden = Knockback-Welle beidseitig, Luft = Spike.
   if(p.grounded){
-    const wRange=(p.character==='leon'?2.6:2.2)*CHAR_LENGTH;
+    const wRange=attackHitSpec(p.character,'heavyWave').range;
     emit(match,'heavyAttack',c.x,c.y+30,p.character==='leon'?'HEILIGE WELLE!':'HEAVY UNTEN-WELLE!','#ffd83d',{player:p.index,dir,wave:true});
-    shockRing(match,c.x,p.y+p.h,'rgba(255,216,61,.9)');
+    shockRing(match,c.x,p.y+p.h,'rgba(255,216,61,.9)',wRange);
     punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=wRange && Math.abs(ey-c.y)<=90);
     for(const v of match.players){
       if(v===p||v.eliminated)continue;
@@ -3507,7 +3595,7 @@ function resolveHeavy(match,p,dir){
     }
   } else {
     p.vy=Math.max(p.vy,420);
-    const vRange=1.6*CHAR_LENGTH;
+    const vRange=attackHitSpec(p.character,'heavyDown').range;
     emit(match,'heavyAttack',c.x,c.y+vRange*0.6,'HEAVY UNTEN!','#ff7a00',{player:p.index,dir});
     punchEnemies(match,p,(ex,ey)=>Math.abs(wrappedDx(match,ex,c.x))<=0.9*CHAR_LENGTH && ey-c.y>0 && ey-c.y<=vRange);
     const t=match.players.filter(o=>o!==p&&!o.eliminated&&
@@ -3521,7 +3609,7 @@ function resolveHeavy(match,p,dir){
 function signatureAction(match,p,input){
   p.pushTimer=0; p.blockHeld=0; // Angriff bricht Schild
   const c=center(p), sig=signatureItemFor(p.character);
-  p.swingTimer=0.26; p.swingKind=sig;
+  p.swingTimer=HIT_VISUAL_V51.signatureDuration; p.swingKind=sig; startAttackVisual(p,'heavySide',0);
   if(p.character==='leon'){
     if(p.signatureCooldown>0)return false;
     p.animItemTimer=0.35;
@@ -3670,6 +3758,7 @@ function stepPlayer(match, p, input, dt) {
   p.poundCooldown = Math.max(0, (p.poundCooldown || 0) - dt);
   p.animHitTimer = Math.max(0, (p.animHitTimer || 0) - dt);
   p.swingTimer = Math.max(0, (p.swingTimer || 0) - dt);
+  if (p.attackVisual) { p.attackVisual.timer -= dt; if (p.attackVisual.timer <= 0 || (p.stun > 0 && p.attackVisual.duration - p.attackVisual.timer < p.attackVisual.activeAt)) p.attackVisual = null; }
   p.hitFlashTimer = Math.max(0, (p.hitFlashTimer || 0) - dt);
   p.animItemTimer = Math.max(0, (p.animItemTimer || 0) - dt);
   p.poundCancelTimer = Math.max(0, (p.poundCancelTimer || 0) - dt);
@@ -4965,7 +5054,7 @@ function updateEnemies(match, dt) {
 function explodeGrenade(match, g) {
   burst(match, g.x, g.y, '#ffb74d', 30, 380);
   burst(match, g.x, g.y, '#ff7043', 18, 260);
-  shockRing(match, g.x, g.y, 'rgba(255,183,77,.9)');
+  shockRing(match, g.x, g.y, 'rgba(255,183,77,.9)', GRENADE_BLAST_RADIUS_V51);
   sparks(match, g.x, g.y, '#ffd83d', 14);
   match.shakeTimer = Math.max(match.shakeTimer, 0.22);
   const doubleHit = [];
@@ -4977,7 +5066,7 @@ function explodeGrenade(match, g) {
     const dx = wrappedDx(match, c.x, g.x);
     const dy = c.y - g.y;
     const d = Math.hypot(dx, dy);
-    if (d > 125) continue;
+    if (d > GRENADE_BLAST_RADIUS_V51) continue;
     const falloff = 1 - d / 160;
     const dir = dx === 0 ? (p.facing || 1) : Math.sign(dx);
     const impactVictim = g.impactVictims.includes(p.index);
@@ -4997,7 +5086,7 @@ function explodeGrenade(match, g) {
     if (e.state === 'dead') continue;
     if (e.type === 'plant' && e.exposed <= 0.1) continue;
     const d = Math.hypot(wrappedDx(match, e.x + e.w / 2, g.x), (e.y + e.h / 2) - g.y);
-    if (d <= 125) killEnemy(match, e, match.players[g.owner]);
+    if (d <= GRENADE_BLAST_RADIUS_V51) killEnemy(match, e, match.players[g.owner]);
   }
   // V9: explosions crack destructible bricks (2 damage in radius).
   for (const s of match.solids) {
@@ -5127,7 +5216,7 @@ function updateEntities(match, dt) {
       for (const p of match.players) {
         if (p.eliminated) continue;
         if (p.index === g.owner && g.armTimer > 0) continue;
-        if (!circleHitsBox(match, g.x, g.y, 15, p)) continue;
+        if (!circleHitsBox(match, g.x, g.y, GRENADE_HIT_RADIUS_V51, p)) continue;
         if (shieldedByPush(p)) {
           g.vx = p.facing * 430; g.vy = -330; g.grounded = false;
           sparks(match, g.x, g.y, '#ffffff', 8);
@@ -5155,7 +5244,7 @@ function updateEntities(match, dt) {
         for (const e of match.enemies) {
           if (e.state === 'dead') continue;
           if (e.type === 'plant' && e.exposed <= 0.1) continue;
-          if (!circleHitsBox(match, g.x, g.y, 15, e)) continue;
+          if (!circleHitsBox(match, g.x, g.y, GRENADE_HIT_RADIUS_V51, e)) continue;
           g.impactDone = true;
           killEnemy(match, e, match.players[g.owner]);
           g.vx *= -0.25; g.vy = Math.min(g.vy, -140);
@@ -5196,7 +5285,7 @@ function updateEntities(match, dt) {
     }
     if (pr.inLava || pr.y > 820 || pr.life <= 0) return false;
     if (match.state !== 'playing') return true;
-    const radius = pr.type === 'shuriken' ? 14 : 16;
+    const radius = projectileHitRadius(pr.type); // V51 = sichtbarer Radius
     for (const e of match.enemies) {
       // V13.2: 1 HP - jedes Projektil toetet jeden Gegner (Frost
       // zerschmettert statt einzufrieren, Geist/Lava nicht immun).
@@ -5264,7 +5353,7 @@ function updateEntities(match, dt) {
       p.life -= dt;
       p.x = wrapX(match, p.x + p.vx * dt);
       p.y += p.vy * dt;
-      if (p.kind === 'ring') p.size += 620 * dt;
+      if (p.kind === 'ring') p.size = p.maxRadius ? p.maxRadius * Math.min(1, (p.maxLife - p.life) / 0.18) : p.size + 620 * dt;
       else if (p.kind === 'dust') { p.vy -= 60 * dt; p.vx *= (1 - 2.4 * dt); p.size += 14 * dt; }
       else if (p.kind === 'smoke') { p.vy -= 42 * dt; p.vx *= (1 - 2.0 * dt); p.size += 20 * dt; }
       else if (p.kind === 'flame') { p.vy -= 260 * dt; p.vx *= (1 - 3.2 * dt); p.size = Math.max(1, p.size - 12 * dt); }
