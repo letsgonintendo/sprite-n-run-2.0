@@ -3487,11 +3487,13 @@ export function createControls({
       // Regel sie in Pad/Key-Modus, wo man sie gerade braucht).
       const show=(sel,on)=>panel.querySelectorAll(sel).forEach(el=>{el.style.display=on?'':'none';});
       show('#editorCanvas,.ed-touch-only',kind==='touch');
-      show('.mapping-col-touch',kind==='touch');
-      show('.mapping-col-pad',kind==='pad');
-      show('.mapping-col-key',kind==='key');
+      // V58: fremde Belegungs-Spalten komplett entfernen
+      panel.querySelectorAll('.mapping-head .mapping-col[data-kind]').forEach(el=>{
+        el.style.display=el.dataset.kind===kind?'':'none';
+        if(el.dataset.kind!==kind)el.remove();
+      });
       show('#edControllerType,#edInputViz,#edStickValues',kind==='pad');
-      show('.ed-stick-controls,#edResetRow',true);
+      show('.ed-stick-controls',kind==='pad'); show('#edResetRow',true); // V58 Sticks nur Controller
       panel.querySelectorAll('.mapping-cell').forEach(el=>{
         el.style.display=el.dataset.kind===kind?'':'none';
       });
@@ -4115,12 +4117,15 @@ export function createControls({
         row.dataset.action = action.id;
         row.dataset.player = String(editorPlayer);
         row.setAttribute?.('role', 'row');
+        row.style.gridTemplateColumns='minmax(90px,1fr) 2fr'; // V58 nur eigene Spalte
         const name = document.createElement('span');
         name.className = 'mapping-action mapping-col-action';
         name.textContent = action.name;
         name.setAttribute?.('role', 'rowheader');
         row.appendChild(name);
-        for (const kind of ['touch', 'pad', 'key']) {
+        // V58 (Leon): Touch-Steuerung ohne Tastatur/Controller,
+        // Controller ohne Touch/Tastatur, Tastatur ohne Touch/Controller.
+        for (const kind of [editorInputKind()]) {
           const cell = document.createElement('span');
           cell.className = `mapping-cell mapping-cell--${kind} mapping-col-${kind}` +
             (kind === 'touch' ? ' mapping-locked touch-only' : '');
