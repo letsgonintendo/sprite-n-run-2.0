@@ -150,6 +150,7 @@ function showScreen(name){
     el?.classList.remove('dive-in'); void el?.offsetWidth; el?.classList.add('dive-in');
     paintCatBars(el);
   }
+  if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
   if(name==='main') refreshMain();
   if(name==='settings') refreshSettings();
   if(name==='profile') refreshProfile();
@@ -414,6 +415,12 @@ function adjustSetting(key,dir){
 }
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
 function applyGraphics(){
+  // Leon 25.12.: Touch-Elemente muessen im Gameplay sichtbar sein.
+  // Ein einmalig gespeichertes 'off' wird auf 'on' migriert; danach
+  // kann er es in den Grafikeinstellungen bewusst wieder aendern.
+  if(selection.touchVisibility==='off'&&!store.get('touchVisibleFix1',false)){
+    selection.touchVisibility='on'; store.set('touchVisibleFix1',true); saveSelection();
+  }
   document.body.dataset.graphicsQuality=selection.graphicsQuality;
   document.body.dataset.cameraZoom=String(selection.zoom);
   $('touchLayer')?.classList.toggle('touch-hidden',
@@ -524,6 +531,18 @@ for(const layout of touchLayouts){
   }
   for(const [id] of TOUCH_BUTTONS)
     if(!layout[id]) layout[id]=cloneLayout(TOUCH_PRESETS.standard)[id];
+  // Gespeicherte Layouts bereinigen: keine unsichtbaren/ausserhalb
+  // liegenden Touch-Elemente im Gameplay (Leon muss nichts raten).
+  for(const [id] of TOUCH_BUTTONS){
+    const v=layout[id], d=TOUCH_PRESETS.standard[id];
+    const num=(x,fb)=>Number.isFinite(Number(x))?Number(x):fb;
+    layout[id]=[
+      Math.max(5,Math.min(id==='pad'?42:95,num(v[0],d[0]))),
+      Math.max(15,Math.min(95,num(v[1],d[1]))),
+      Math.max(56,Math.min(170,num(v[2],d[2]))),
+      Math.max(.55,Math.min(1,num(v[3],d[3]))),
+    ];
+  }
 }
 function applyTouchLayout(){
   const layout=touchLayouts[0]; // Touch-Steuerung im Spiel = Spieler 1
@@ -997,4 +1016,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-btn-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-visible-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=pause-btn-1">
+  <link rel="stylesheet" href="styles.css?v=touch-visible-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -44,8 +44,8 @@
             <span class="touch-pad-arrow right">▶</span>
             <div class="touch-pad-knob" id="touchPadKnob"></div>
           </div>
-          <button type="button" data-touch="attack" aria-label="Angriff">⚔</button>
-          <button type="button" data-touch="jump" aria-label="Sprung">⬆</button>
+          <button type="button" data-touch="attack" aria-label="Angriff"><span>⚔</span><small>Angriff</small></button>
+          <button type="button" data-touch="jump" aria-label="Sprung"><span>⬆</span><small>Sprung</small></button>
         </div>
       </div>
       <button class="game-pause-button" id="gamePauseButton" type="button"
@@ -771,7 +771,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=pause-btn-1"></script>
-    <script type="module" src="src/menus.js?v=pause-btn-1"></script>
+    <script type="module" src="src/basic.js?v=touch-visible-1"></script>
+    <script type="module" src="src/menus.js?v=touch-visible-1"></script>
 </body>
 </html>

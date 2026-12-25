@@ -3533,3 +3533,24 @@ body.playing:not(.menu-open):not(.game-photo) .game-pause-button{display:block}
   box-shadow:inset 0 0 0 2px rgba(10,16,28,.25)!important}
 .touch-layout-item .touch-pad-knob{pointer-events:none}
 .touch-layout-item.selected{outline:3px solid #ff7a00;outline-offset:2px}
+
+/* 2.0 Touch-Elemente im Gameplay immer sichtbar (Leon) */
+body.playing:not(.menu-open):not(.game-photo) .touch-layer{
+  display:block!important;visibility:visible!important;opacity:1!important;z-index:12}
+body.playing:not(.menu-open):not(.game-photo) .touch-basic{
+  display:block!important;visibility:visible!important;opacity:1!important}
+body.playing:not(.menu-open):not(.game-photo) .touch-pad,
+body.playing:not(.menu-open):not(.game-photo) .touch-basic button{
+  visibility:visible!important}
+.touch-pad{border:3px solid rgba(255,255,255,.92);
+  background:radial-gradient(circle,rgba(255,255,255,.28),rgba(10,16,28,.38));
+  box-shadow:0 4px 16px rgba(0,0,0,.55),inset 0 0 0 2px rgba(255,255,255,.25)}
+.touch-pad-knob{border-color:#fff;background:rgba(255,255,255,.55);
+  box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.touch-basic button{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:1px;border:3px solid rgba(255,255,255,.92);
+  background:rgba(10,16,28,.52);box-shadow:0 4px 16px rgba(0,0,0,.55);
+  text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.touch-basic button span{font-size:28px;line-height:1}
+.touch-basic button small{font-size:11px;font-weight:900;line-height:1}
+body.playing:not(.menu-open):not(.game-photo) .game-pause-button{z-index:13}
