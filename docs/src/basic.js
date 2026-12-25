@@ -145,6 +145,16 @@ export function makeState(mode = 'cpu') {
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrapX = x => ((x % WORLD.w) + WORLD.w) % WORLD.w;
+// Nahtloser Loop (Leon): Die Welt wiederholt sich alle WORLD.w, aber
+// Kamera/Protagonist springen nie auf die andere Seite. Fuer jede
+// Position gibt es die Kopie, die der Kamera am naechsten liegt;
+// beim Ueberqueren der Naht laeuft die Kamera einfach weiter.
+export function nearestLoopX(x, refX) {
+  return x + Math.round((refX - x) / WORLD.w) * WORLD.w;
+}
+export function loopDelta(fromX, toX) {
+  return nearestLoopX(toX, fromX) - fromX;
+}
 
 function solidsAround(p) {
   const out = [];
@@ -348,7 +358,8 @@ export function stepPlayer(state, p, input, dt) {
     if (attackIsActive(p) && !p.hitDone) {
       const foe = state.players[1 - p.id];
       const box = armHitbox(p);
-      for (const shift of [-WORLD.w, 0, WORLD.w]) {
+      const foeX = nearestLoopX(foe.x, p.x);
+      for (const shift of [foeX - foe.x]) {
         if (overlap(box, { ...foe, x: foe.x + shift })) {
           if (hurt(state, p, foe, p.face)) p.hitDone = true;
         }
@@ -359,9 +370,7 @@ export function stepPlayer(state, p, input, dt) {
 
 export function botInput(state, dt) {
   const [me, foe] = [state.players[1], state.players[0]];
-  let dx = foe.x - me.x;
-  if (dx > WORLD.w / 2) dx -= WORLD.w;
-  if (dx < -WORLD.w / 2) dx += WORLD.w;
+  const dx = loopDelta(me.x, foe.x);
   const input = { left: dx < -52, right: dx > 52, jump: false, jumpPressed: false, attackPressed: false };
   me._botT = (me._botT || 0) - dt;
   if (me._botT <= 0) {
@@ -380,7 +389,8 @@ export function step(state, inputs, dt) {
   stepPlayer(state, state.players[0], inputs[0], dt);
   stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
   const [a, b] = state.players;
-  if (overlap(a, b)) {
+  const bNear = { ...b, x: nearestLoopX(b.x, a.x) };
+  if (overlap(a, bNear)) {
     if (a.vy > 120 && a.y + a.h - b.y < 30) { if (hurt(state, a, b, a.face)) a.vy = -560; }
     else if (b.vy > 120 && b.y + b.h - a.y < 30) { if (hurt(state, b, a, b.face)) b.vy = -560; }
   }
@@ -401,6 +411,8 @@ if (typeof document !== 'undefined') {
   const touch = { left: false, right: false, jump: false, attack: false };
   let prev = [{}, {}];
   let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
+  let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
+  let camX = null; // kontinuierlich, loopt mit der Welt (kein Teleport)
 
   addEventListener('keydown', e => { keys.add(e.code); if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault(); });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -520,7 +532,8 @@ if (typeof document !== 'undefined') {
   // Crash Dummy: Kopf, Hals, Torso, Becken, Ober-/Unterarme, Ober-/
   // Unterschenkel mit Gelenken. Schlagarm exakt ARM_LENGTH lang.
   function drawDummy(p, camX) {
-    for (const shift of [-WORLD.w, 0, WORLD.w]) {
+    const baseShift = nearestLoopX(p.x, camX + canvas.width / 2) - p.x;
+    for (const shift of [baseShift - WORLD.w, baseShift, baseShift + WORLD.w]) {
       const x = p.x + shift - camX, y = p.y;
       if (x < -160 || x > canvas.width + 160) continue;
       ctx.save();
@@ -606,25 +619,43 @@ if (typeof document !== 'undefined') {
 
   function draw() {
     const p1 = state.players[0];
-    const camX = photoCam.active ? clamp(photoCam.x - canvas.width/2, 0, WORLD.w - canvas.width)
-      : clamp(p1.x + p1.w / 2 - canvas.width / 2, 0, WORLD.w - canvas.width);
+    if (photoCam.active) {
+      // Foto: anvisierter Punkt bleibt Mittelpunkt, Kulisse loopt rundum
+      camX = photoCam.x - canvas.width / 2;
+    } else {
+      // Kamera folgt der naechsten Loop-Kopie des Protagonisten und
+      // laeuft ueber die Naht weiter – kein Spawn auf der anderen Seite.
+      const ref = (camX ?? p1.x) + canvas.width / 2;
+      const target = nearestLoopX(p1.x + p1.w / 2, ref) - canvas.width / 2;
+      camX = camX === null || Math.abs(target - camX) > WORLD.w / 2
+        ? target : camX + (target - camX) * 0.22;
+    }
     ctx.fillStyle = '#20262e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.save();
     if (photoCam.active) {
       ctx.translate(canvas.width/2, canvas.height/2);
       ctx.rotate(photoCam.roll);
       ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
-      ctx.translate(-canvas.width/2, -canvas.height/2 + photoCam.pitch*120);
+      ctx.translate(-canvas.width/2, -photoCam.y + photoCam.pitch*120);
+    } else if (graphics.zoom !== 1) {
+      ctx.translate(canvas.width/2, canvas.height/2);
+      ctx.scale(graphics.zoom, graphics.zoom);
+      ctx.translate(-canvas.width/2, -canvas.height/2);
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
-    for (let gx = -(camX % UNIT); gx < canvas.width; gx += UNIT) {
-      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+    if (graphics.quality !== 'lite') {
+      ctx.strokeStyle = graphics.quality === 'high'
+        ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let gx = -(((camX % UNIT) + UNIT) % UNIT); gx < canvas.width; gx += UNIT) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+      }
+      for (let gy = 0; gy < canvas.height; gy += UNIT) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+      }
     }
-    for (let gy = 0; gy < canvas.height; gy += UNIT) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
-    }
+    const sphereX = nearestLoopX(state.sphere.x, camX + canvas.width / 2);
     ctx.fillStyle = '#e5e7eb';
-    ctx.beginPath(); ctx.arc(state.sphere.x - camX, state.sphere.y, state.sphere.r, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(sphereX - camX, state.sphere.y, state.sphere.r, 0, 7); ctx.fill();
     ctx.strokeStyle = '#222'; ctx.stroke();
     const tx0 = Math.floor(camX / UNIT) - 1, tx1 = tx0 + canvas.width / UNIT + 2;
     for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
@@ -683,7 +714,7 @@ if (typeof document !== 'undefined') {
     document.body.classList.add('playing');
     state = makeState(mode === 'cpu' ? 'cpu' : '2p');
     prev = [{}, {}]; paused = false; resultShown = false;
-    photoCam.active = false;
+    photoCam.active = false; camX = null;
     last = performance.now();
   }
   // Hooks fuer die 1.0-Menues (src/menus.js)
@@ -692,6 +723,9 @@ if (typeof document !== 'undefined') {
     pause: () => { paused = true; },
     resume: () => { paused = false; last = performance.now(); },
     suppressPadJump: () => { suppressPadJump = true; },
+    setGraphics: (g) => { graphics = { ...graphics, ...g }; },
+    get graphics() { return graphics; },
+    get camX() { return camX; },
     get state() { return state; },
     get paused() { return paused; },
     photoCam,
@@ -701,7 +735,8 @@ if (typeof document !== 'undefined') {
       if (on) resetPad();
       if (on && state) {
         const pl = state.players[0];
-        photoCam.x = pl.x + pl.w/2; photoCam.y = pl.y + pl.h/2;
+        photoCam.x = nearestLoopX(pl.x + pl.w/2, (camX ?? pl.x) + canvas.width/2);
+        photoCam.y = pl.y + pl.h/2;
         photoCam.zoom = 1; photoCam.yaw = 0; photoCam.pitch = 0; photoCam.roll = 0;
       }
     },
@@ -762,5 +797,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-pad-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-loop-1',{updateViaCache:'none'}).catch(() => {});
 }

@@ -6,25 +6,25 @@ const menus=fs.readFileSync(root+'src/menus.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 // Alle Screens/Kategorien wie 1.0
 for(const s of ['title','main','mode','character','map','profile','photo',
-  'controlsHub','settings','help','online','lobby','items','pause','result'])
+  'controlsHub','settings','help','online','lobby','items','pause','pauseSettings','graphics','result'])
   ok(html.includes(`data-screen="${s}"`),'screen '+s);
 for(const label of ['Versus Lokal','Versus Online','Player Card','Foto-Modus 3D',
   'Einstellungen','Gegen CPU','2 Spieler lokal','2P Touch gegenüber','3 Spieler',
   '4 Spieler','Mobile Settings','Controller Setting','Tastatur Setting',
-  'Foto-Modus','Steuerung','Hauptmenü','Weiter','Neustart'])
+  'Foto-Modus','Steuerung','Zurück zum Hauptmenü','Weiter','Settings','Grafikeinstellungen','Tastenbelegung'])
   ok(html.includes(label),'kategorie '+label);
 for(const id of ['titleStart','versusLocal','versusOnline','profileButton',
   'photoButton','settingsButton','modeBack','charBack','mapBack','profileBack',
   'photoBack','controlsHubBack','settingsBack','helpBack','onlineBack',
   'lobbyBack','itemsBack','pauseResume','pausePhoto','pauseSettings',
-  'pauseControls','pauseMainMenu','gamePhotoBar','gamePhotoShot','gamePhotoExit',
+  'pauseGraphics','pauseBindings','pauseSettingsBack','graphicsBack','graphicsList','pauseMainMenu','gamePhotoBar','gamePhotoShot','gamePhotoExit',
   'resultWinner','resultStats','resultConfirms','startBar','editorPanel'])
   ok(html.includes(`id="${id}"`),'id '+id);
 // Zurueck-Logik wie 1.0 + Doppelt-Tap + Winner beide bestaetigen -> Map
 for(const frag of ["case 'profile': case 'photo': showScreen('main')",
   "case 'lobby': showScreen('online')","case 'help': showScreen('settings')",
   "case 'pause': resumeGame()","cat-bar","resultConfirms.every(Boolean)",
-  "showScreen('map')","settingsReturn='pause'","setPhoto(true)"])
+  "showScreen('map')","showScreen('pauseSettings')","graphicsReturn='pauseSettings'","controlsReturn='pauseSettings'","setPhoto(true)"])
   ok(menus.includes(frag),'logik '+frag);
 // Portraits fuer Backdrop/Charaktere vorhanden
 for(const id of ['leon','mori','eduard','astronaut','ninja','cyberpunk'])

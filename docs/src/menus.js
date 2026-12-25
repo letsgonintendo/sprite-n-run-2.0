@@ -56,13 +56,17 @@ const saveProfiles = () => { store.set('profiles',profiles); store.set('activePr
 
 let screen = 'title', flow = false, versus = 'local', picking = 0;
 let chosen = [false,false], panelReturn = null, controlsReturn = 'settings';
-let settingsReturn = 'main', pauseReturn = false;
+let settingsReturn = 'main', pauseReturn = false, graphicsReturn = 'pauseSettings';
 const screenEls = {};
 document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.screen]=el; });
 
-// --- Nur EIN Menuepunkt je Menue ausgewaehlt (Leon): der zuletzt
-// angetippte ist aktiv, alle anderen werden ausgegraut. Vorher blieben
-// selected/focused an jedem angetippten Punkt haengen. ---
+// --- Ausgrauen NUR in Hauptmenue, Einstellungen und Layout-
+// Auswahlmenue (Steuerungs-Hub + Layout-Editor), Leon 25.12.
+// Map-/Charakterwahl und alle anderen Menues grauen NICHT aus. ---
+const DIM_SCREENS=new Set(['main','settings','controlsHub',
+  'pauseSettings','graphics']);
+const isDimRoot=root=>!!root&&(root.id==='editorPanel'||
+  DIM_SCREENS.has(root.dataset?.screen));
 const MENU_POINT_SEL='.cat-bar,.menu-bar,.menu-item,.map-card,.char-card,'+
   '.item-cell,.panel-btn,.mapping-bind,.title-start,.photo-controls button';
 const menuPoints=root=>root?[...root.querySelectorAll(MENU_POINT_SEL)]
@@ -76,12 +80,16 @@ function selectMenuPoint(el,root){
     other.classList.toggle('selected',on);
     other.classList.toggle('focused',on);
     other.classList.toggle('is-focused',on);
-    other.classList.toggle('menu-dimmed',!on);
+    other.classList.toggle('menu-dimmed',isDimRoot(root)&&!on);
     if(other.dataset) other.dataset.selected=on?'true':'false';
     other.setAttribute?.('aria-selected',on?'true':'false');
   }
 }
+function clearDimmed(root){
+  for(const el of menuPoints(root)) el.classList.remove('menu-dimmed');
+}
 function normalizeMenuSelection(root,keep){
+  if(!isDimRoot(root)){ clearDimmed(root); return; }
   const points=menuPoints(root);
   if(!points.length) return;
   const chosen=(keep&&points.includes(keep)&&keep)||
@@ -103,16 +111,16 @@ function clearArm(){ armed?.classList.remove('main-armed','double-armed');
 document.addEventListener('click', e=>{
   const el = e.target.closest?.(MENU_POINT_SEL);
   if(!el || el.id==='menuBackTop' || e.target.closest?.('.editor-item')) return;
-  selectMenuPoint(el); // immer nur dieser eine, Rest ausgegraut
-  // Handler koennen danach Werte neu markieren (Charakter/Map/Profil) oder
-  // den Screen wechseln: danach noch einmal auf genau einen Punkt setzen.
-  queueMicrotask(()=>{
-    if(el.isConnected) selectMenuPoint(el);
-    else if(screenEls[screen]) normalizeMenuSelection(screenEls[screen]);
-    const panel=$('editorPanel');
-    if(panel&&!panel.classList.contains('hidden')&&!panel.contains(el))
-      normalizeMenuSelection(panel);
-  });
+  const root=el.closest?.('[data-screen]')||
+    el.closest?.('#editorPanel,.difficulty-popup')||overlay;
+  if(isDimRoot(root)){
+    selectMenuPoint(el,root); // nur dieser eine, Rest ausgegraut
+    queueMicrotask(()=>{
+      if(el.isConnected) selectMenuPoint(el,root);
+      else if(screenEls[screen]) normalizeMenuSelection(screenEls[screen]);
+    });
+  } else clearDimmed(root); // Map/Charakter etc.: nichts ausgrauen
+  if(el.dataset?.single==='true') return; // Grafik-Balken: direkt verstellen
   if(!el.matches('.cat-bar,.mapping-bind')) return;
   if(!(e.detail>0)) return; // Tastatur/Controller direkt
   if(armed!==el){
@@ -135,7 +143,8 @@ function showScreen(name){
   }
   if(name){
     const el=screenEls[name];
-    clearMenuSelection(el); // keine Alt-Auswahl aus frueheren Besuchen
+    if(isDimRoot(el)) clearMenuSelection(el);
+    else clearDimmed(el); // Auswahl (Map/Charakter) bleibt, kein Ausgrauen
     el?.classList.remove('dive-in'); void el?.offsetWidth; el?.classList.add('dive-in');
     paintCatBars(el);
   }
@@ -145,6 +154,7 @@ function showScreen(name){
   if(name==='character') refreshCharacter();
   if(name==='map') refreshMap();
   if(name==='photo') drawPhoto();
+  if(name==='graphics') refreshGraphics();
   if(name) normalizeMenuSelection(screenEls[name]);
   updateMenuBackTop();
 }
@@ -153,8 +163,10 @@ function paintCatBars(root){
   const bars=[...root.querySelectorAll('.cat-bar')];
   bars.forEach((el,i)=>{
     const dist=i; // erster Punkt gross, Rest kleiner/Fade wie 1.0
-    el.classList.toggle('selected',i===0);
-    el.dataset.selected=i===0?'true':'false';
+    if(isDimRoot(root)){
+      el.classList.toggle('selected',i===0);
+      el.dataset.selected=i===0?'true':'false';
+    }
     el.dataset.distance=String(dist);
     const small=innerHeight<540||innerWidth<760;
     el.dataset.stage=small?'small':'large';
@@ -222,6 +234,8 @@ function goBack(){
     case 'profile': case 'photo': showScreen('main'); break;
     case 'settings': showScreen(settingsReturn||'main'); break;
     case 'controlsHub': showScreen(controlsReturn||'settings'); break;
+    case 'pauseSettings': showScreen('pause'); break;
+    case 'graphics': showScreen(graphicsReturn||'pauseSettings'); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
     case 'result': toast('Erst bestätigen – dann geht es zur Map-Wahl.'); break;
@@ -379,6 +393,7 @@ function refreshSettings(){
     row.value.textContent=row.def.numeric?row.def.fmt(v):`◀ ${row.def.fmt(v)} ▶`;
     if(row.slider) row.slider.value=v;
   }
+  applyGraphics();
   const st=$('myDefaultStatus');
   if(st) st.textContent=store.get('myDefault',null)
     ?'Dein Standard ist gespeichert und wird bei frischer Installation geladen.'
@@ -395,8 +410,38 @@ function adjustSetting(key,dir){
   else{
     const i=def.values.indexOf(selection[key]);
     selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
-    saveSelection(); refreshSettings();
+    saveSelection(); refreshSettings(); refreshGraphics();
   }
+}
+// Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
+function applyGraphics(){
+  document.body.dataset.graphicsQuality=selection.graphicsQuality;
+  document.body.dataset.cameraZoom=String(selection.zoom);
+  $('touchLayer')?.classList.toggle('touch-hidden',
+    selection.touchVisibility==='off');
+  window.__snr2?.setGraphics?.({quality:selection.graphicsQuality,
+    zoom:selection.zoom,touchVisibility:selection.touchVisibility});
+}
+const GRAPHICS_KEYS=['graphicsQuality','zoom','touchVisibility'];
+const graphicsRows=[];
+if($('graphicsList') && !$('graphicsList').children.length){
+  for(const key of GRAPHICS_KEYS){
+    const def=SETTING_DEFS.find(d=>d.key===key);
+    const b=document.createElement('button');
+    b.type='button'; b.className='fly-item cat-bar graphics-bar';
+    b.dataset.setting=key; b.dataset.single='true';
+    b.innerHTML=`<span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
+      <span class="fly-label cat-label">${def.label}</span>
+      <span class="fly-sub cat-sub graphics-value"></span>`;
+    b.addEventListener('click',()=>adjustSetting(key,1));
+    $('graphicsList').appendChild(b);
+    graphicsRows.push({def,el:b,value:b.querySelector('.graphics-value')});
+  }
+}
+function refreshGraphics(){
+  for(const row of graphicsRows)
+    if(row.value) row.value.textContent=`◀ ${row.def.fmt(selection[row.def.key])} ▶`;
+  applyGraphics();
 }
 $('settingsBack')?.addEventListener('click',goBack);
 $('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('items');});
@@ -683,9 +728,7 @@ function refreshProfile(keep){
   if(ach && !ach.children.length)
     ach.innerHTML=['Erster Sprung','Triple Jump','Wall Jump','Doppelsprung','Erster K.O.']
       .map(a=>`<div class="achievement-cell">🏅<span>${a}</span></div>`).join('');
-  // Genau ein aktiver Punkt: angetippter (falls noch da), sonst Profil-Tab
-  if(screen==='profile') normalizeMenuSelection(screenEls.profile,
-    (keep&&keep.isConnected&&keep)||tabs?.children[activeProfile]);
+  clearDimmed(screenEls.profile); // Player Card graut nicht aus
 }
 $('profileNameSave')?.addEventListener('click',()=>{
   profiles[activeProfile].name=($('profileName').value||'Spieler').slice(0,16);
@@ -825,10 +868,14 @@ function pauseGame(){
     `${s.players[0].name} HP ${s.players[0].hp} · ${s.players[1].name} HP ${s.players[1].hp}`;
 }
 $('pauseResume')?.addEventListener('click',resumeGame);
-$('pauseRestart')?.addEventListener('click',()=>startMatch());
 $('pauseMainMenu')?.addEventListener('click',()=>showScreen('main'));
-$('pauseControls')?.addEventListener('click',()=>{controlsReturn='pause';showScreen('controlsHub');});
-$('pauseSettings')?.addEventListener('click',()=>{settingsReturn='pause';showScreen('settings');});
+$('pauseSettings')?.addEventListener('click',()=>showScreen('pauseSettings'));
+$('pauseGraphics')?.addEventListener('click',()=>{
+  graphicsReturn='pauseSettings'; showScreen('graphics');});
+$('pauseBindings')?.addEventListener('click',()=>{
+  controlsReturn='pauseSettings'; showScreen('controlsHub');});
+$('pauseSettingsBack')?.addEventListener('click',goBack);
+$('graphicsBack')?.addEventListener('click',goBack);
 $('pausePhoto')?.addEventListener('click',()=>{
   showScreen(null);
   window.__snr2?.setPhoto(true);
@@ -955,8 +1002,9 @@ function pollPadMenu(){
 }
 requestAnimationFrame(pollPadMenu);
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
-  selectMenuPoint,normalizeMenuSelection,
+  selectMenuPoint,normalizeMenuSelection,isDimRoot,DIM_SCREENS,applyGraphics,refreshGraphics,
   get screen(){return screen;}};
+applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-pad-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-loop-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

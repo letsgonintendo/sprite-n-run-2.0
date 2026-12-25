@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=touch-pad-1">
+  <link rel="stylesheet" href="styles.css?v=pause-loop-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -645,7 +645,7 @@
           </nav>
         </section>
 
-        <!-- 8) Pause -->
+        <!-- 8) Pause: Balken wie im Hauptmenue -->
         <section class="screen screen--pause hidden" id="screenPause" data-screen="pause" aria-label="Pause">
           <h2 class="menu-heading">⏸ Pause</h2>
           <p class="menu-summary" id="pauseSummary"></p>
@@ -655,11 +655,6 @@
               <span class="fly-label cat-label">Weiter</span>
               <span class="fly-sub cat-sub">Zurück ins Match</span>
             </button>
-            <button class="fly-item cat-bar pause-bar cat-restart" id="pauseRestart" type="button" data-cat="restart">
-              <span class="fly-symbol cat-symbol sym-restart" aria-hidden="true">↻</span>
-              <span class="fly-label cat-label">Neustart</span>
-              <span class="fly-sub cat-sub">Match von vorn (nicht online)</span>
-            </button>
             <button class="fly-item cat-bar pause-bar cat-photo" id="pausePhoto" type="button" data-cat="photo">
               <span class="fly-symbol cat-symbol sym-photo" aria-hidden="true">📷</span>
               <span class="fly-label cat-label">Foto-Modus</span>
@@ -667,22 +662,53 @@
             </button>
             <button class="fly-item cat-bar pause-bar cat-settings" id="pauseSettings" type="button" data-cat="settings">
               <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
-              <span class="fly-label cat-label">Einstellungen</span>
-              <span class="fly-sub cat-sub">Match, Items, Steuerung, Sound, Hilfe</span>
-            </button>
-            <button class="fly-item cat-bar pause-bar cat-controls" id="pauseControls" type="button" data-cat="controls">
-              <span class="fly-symbol cat-symbol sym-controls" aria-hidden="true">🎮</span>
-              <span class="fly-label cat-label">Steuerung</span>
-              <span class="fly-sub cat-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span>
+              <span class="fly-label cat-label">Settings</span>
+              <span class="fly-sub cat-sub">Grafikeinstellungen &amp; Tastenbelegung</span>
             </button>
             <button class="fly-item cat-bar pause-bar cat-mainmenu" id="pauseMainMenu" type="button" data-cat="mainmenu">
               <span class="fly-symbol cat-symbol sym-mainmenu" aria-hidden="true">☰</span>
-              <span class="fly-label cat-label">Hauptmenü</span>
+              <span class="fly-label cat-label">Zurück zum Hauptmenü</span>
               <span class="fly-sub cat-sub">Match verlassen</span>
             </button>
           </nav>
-          <p class="hint">Esc / Controller A: weiter spielen · Steuerungs-Änderungen gelten sofort
-              beim Weiterspielen · Online gibt es keinen Neustart (Hauptmenü beendet).</p>
+          <p class="hint">1× tippen auswählen · 2× tippen öffnen · Esc / Controller A: weiter spielen</p>
+        </section>
+
+        <!-- Pause-Settings: Balken wie im Hauptmenue -->
+        <section class="screen screen--pause-settings hidden" id="screenPauseSettings" data-screen="pauseSettings" aria-label="Pause Settings">
+          <h2 class="menu-heading">⚙️ Settings</h2>
+          <p class="menu-summary">Das Spiel bleibt pausiert.</p>
+          <nav class="fly-menu cat-menu pause-settings-menu" aria-label="Pause Settings">
+            <button class="fly-item cat-bar" id="pauseGraphics" type="button" data-cat="graphics">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
+              <span class="fly-label cat-label">Grafikeinstellungen</span>
+              <span class="fly-sub cat-sub">Grafik / Performance, Kamera-Zoom &amp; Touch-Steuerung wie in 1.0</span>
+            </button>
+            <button class="fly-item cat-bar" id="pauseBindings" type="button" data-cat="bindings">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
+              <span class="fly-label cat-label">Tastenbelegung</span>
+              <span class="fly-sub cat-sub">Erst Input wählen: Mobile, Controller oder Tastatur</span>
+            </button>
+            <button class="fly-item cat-bar back" id="pauseSettingsBack" type="button" data-cat="back">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">←</span>
+              <span class="fly-label cat-label">Zurück</span>
+              <span class="fly-sub cat-sub">Ins Pause-Menü</span>
+            </button>
+          </nav>
+        </section>
+
+        <!-- Grafikeinstellungen: Balken wie im Hauptmenue, wie in 1.0 -->
+        <section class="screen screen--graphics hidden" id="screenGraphics" data-screen="graphics" aria-label="Grafikeinstellungen">
+          <h2 class="menu-heading">🖥 Grafikeinstellungen</h2>
+          <p class="menu-summary">Tippen verstellt den Wert – wird sofort gespeichert und angewendet.</p>
+          <nav class="fly-menu cat-menu graphics-menu" id="graphicsList" aria-label="Grafikeinstellungen"></nav>
+          <nav class="fly-menu cat-menu" aria-label="Grafikeinstellungen zurück">
+            <button class="fly-item cat-bar back" id="graphicsBack" type="button" data-cat="back">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">←</span>
+              <span class="fly-label cat-label">Zurück</span>
+              <span class="fly-sub cat-sub">Zu den Settings</span>
+            </button>
+          </nav>
         </section>
 
         <!-- V14: Gewinner-Screen wie Smash: Siegesanimation, Stats,
@@ -784,7 +810,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=touch-pad-1"></script>
-    <script type="module" src="src/menus.js?v=touch-pad-1"></script>
+    <script type="module" src="src/basic.js?v=pause-loop-1"></script>
+    <script type="module" src="src/menus.js?v=pause-loop-1"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-touch-pad-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=touch-pad-1', 'src/basic.js?v=touch-pad-1', 'src/menus.js?v=touch-pad-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-pause-loop-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=pause-loop-1', 'src/basic.js?v=pause-loop-1', 'src/menus.js?v=pause-loop-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

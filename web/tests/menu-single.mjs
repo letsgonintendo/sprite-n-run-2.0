@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('touch-pad-1'), 'cache bust ' + name);
+  ok(src.includes('pause-loop-1'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -71,7 +71,7 @@ for (const id of ['editorPanel','menuBackTop','overlay']) {
 }
 const getEl = id => byId[id] ||= Object.assign(new El(), { id });
 const screens = {};
-for (const name of ['title', 'main', 'mode', 'pause', 'controlsHub', 'settings']) {
+for (const name of ['title', 'main', 'mode', 'pause', 'controlsHub', 'settings', 'map', 'character', 'pauseSettings', 'graphics']) {
   const s = new El('section'); s.dataset.screen = name; screens[name] = s;
 }
 function addPoints(screen, count, cls = 'fly-item cat-bar') {
@@ -85,6 +85,9 @@ function addPoints(screen, count, cls = 'fly-item cat-bar') {
 const mainPts = addPoints(screens.main, 3);
 const modePts = addPoints(screens.mode, 3);
 const pausePts = addPoints(screens.pause, 3);
+const mapPts = addPoints(screens.map, 3, 'map-card menu-bar');
+const charPts = addPoints(screens.character, 3, 'char-card menu-bar');
+const settingsPts = addPoints(screens.settings, 3, 'menu-item menu-bar');
 addPoints(screens.controlsHub, 2);
 const docListeners = {};
 const pad = { buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0] };
@@ -149,14 +152,14 @@ ok(menus.screen === 'title' && backTop._cls.has('hidden'), 'back button to title
 
 // Controller A im Menue = zurueck (Mode -> Hauptmenue)
 menus.showScreen('mode');
-ok(selectedIn(modePts).length === 1, 'mode one selected');
+ok(modePts.every(p => !p._cls.has('menu-dimmed')), 'mode not dimmed');
 pad.buttons[1].pressed = true; rafCb(); // Switch A
 ok(menus.screen === 'main', 'pad A back mode->main');
 pad.buttons[1].pressed = false; rafCb();
 
 // Pause-Menue: A = Spiel fortgesetzt
 menus.showScreen('pause');
-ok(selectedIn(pausePts).length === 1, 'pause one selected');
+ok(pausePts.every(p => !p._cls.has('menu-dimmed')), 'pause not dimmed');
 pad.buttons[0].pressed = true; rafCb(); // Xbox/PS A unten
 ok(menus.screen === null, 'pad A resume leaves pause');
 ok(calls.resume === 1 && calls.suppress === 1, 'resume + jump suppressed');
@@ -166,6 +169,26 @@ pad.buttons[0].pressed = false; rafCb();
 pad.buttons[0].pressed = true; rafCb();
 ok(menus.screen === null && calls.resume === 1, 'pad A in gameplay no menu action');
 pad.buttons[0].pressed = false; rafCb();
+
+// Map-/Charakterwahl grauen NICHT aus (Leon), Einstellungen schon
+for (const [name, pts] of [['map', mapPts], ['character', charPts]]) {
+  menus.showScreen(name);
+  clickCapture(pts[1]); await Promise.resolve();
+  clickCapture(pts[2]); await Promise.resolve();
+  ok(pts.every(p => !p._cls.has('menu-dimmed')), name + ' never dimmed');
+}
+menus.showScreen('settings');
+ok(settingsPts.filter(p => p._cls.has('menu-dimmed')).length === 2,
+  'settings others dimmed');
+clickCapture(settingsPts[2]); await Promise.resolve();
+ok(settingsPts[2]._cls.has('selected') &&
+   settingsPts.filter(p => p._cls.has('menu-dimmed')).length === 2,
+  'settings tap moves dimming');
+ok(menus.isDimRoot(screens.main) && menus.isDimRoot(screens.settings) &&
+   menus.isDimRoot(screens.controlsHub) && menus.isDimRoot(screens.pauseSettings) &&
+   menus.isDimRoot(screens.graphics) && !menus.isDimRoot(screens.map) &&
+   !menus.isDimRoot(screens.character) && !menus.isDimRoot(screens.pause),
+  'dim scope main/settings/layout only');
 
 // Editor: Zurueckknopf sichtbar, A schliesst Editor -> Steuerungs-Hub
 menus.showScreen('controlsHub');

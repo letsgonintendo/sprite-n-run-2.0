@@ -3469,3 +3469,34 @@ body.menu-open .touch-basic{display:none}
 .touch-basic button{z-index:3}
 body.menu-open .touch-basic,body.game-photo .touch-basic{display:none}
 body.playing:not(.menu-open) .touch-layer{display:block}
+
+/* 2.0 Pause/Settings/Grafik (Leon): Balken wie Hauptmenue.
+   Ausgrauen NUR Hauptmenue, Einstellungen, Layout-Auswahlmenue
+   (Steuerungs-Hub + Editor). Map-/Charakterwahl und alle anderen
+   Menues bleiben in Farbe. */
+body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .cat-bar,
+body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .fly-item{
+  filter:none;opacity:1}
+body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .cat-symbol,
+body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .fly-symbol{
+  filter:none}
+body:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .screen .menu-dimmed{
+  filter:none!important;opacity:1!important}
+#screenPauseSettings,#screenGraphics{
+  background:transparent;border:none;box-shadow:none;
+  max-width:700px;overflow:visible;text-align:left}
+#screenPauseSettings h2,#screenGraphics h2{text-align:left;padding-left:6px}
+#screenPauseSettings .menu-summary,#screenGraphics .menu-summary{
+  padding-left:6px;text-shadow:2px 2px 0 rgba(4,8,22,.85)}
+#screenPauseSettings .cat-bar,#screenGraphics .cat-bar{
+  width:calc(50vw + 50%);max-width:none;text-align:left;
+  font-size:clamp(19px,4.2vmin,29px);font-weight:900;color:#fff;
+  padding:clamp(13px,2.8vmin,20px) clamp(18px,3.6vmin,30px);
+  display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;
+  cursor:pointer;font-family:inherit}
+#screenPauseSettings .cat-bar:nth-child(1){--cat-color:#3ec6ff}
+#screenPauseSettings .cat-bar:nth-child(2){--cat-color:#ffb703}
+#screenGraphics .cat-bar:nth-child(1){--cat-color:#3ec6ff}
+#screenGraphics .cat-bar:nth-child(2){--cat-color:#51ffb0}
+#screenGraphics .cat-bar:nth-child(3){--cat-color:#ff2e88}
+.graphics-bar .graphics-value{grid-column:2}
