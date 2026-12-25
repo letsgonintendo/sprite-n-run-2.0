@@ -565,8 +565,10 @@ function openTouchLayoutEditor(){
       `<button type="button" class="menu-item menu-bar" data-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
     <div class="editor-canvas touch-layout-canvas" id="touchLayoutCanvas" aria-label="Touch-Layout gestalten">
       ${TOUCH_BUTTONS.map(([id,icon,label])=>
-        `<button type="button" class="editor-item touch-layout-item" data-touch-layout="${id}"
-          aria-label="${label} verschieben">${icon}</button>`).join('')}
+        `<button type="button" class="editor-item touch-layout-item touch-layout-${id}" data-touch-layout="${id}"
+          aria-label="${label} verschieben" title="${label}">${id==='pad'
+            ? '<span class="touch-pad-arrow left">◀</span><span class="touch-pad-arrow right">▶</span><span class="touch-pad-knob"></span>'
+            : icon}</button>`).join('')}
     </div>
     <div class="editor-row touch-layout-row">
       <label>Größe <input type="range" id="touchSize" min="44" max="170" step="2"></label>
@@ -908,6 +910,7 @@ addEventListener('keydown',e=>{
 // Toolbar wie 1.0
 $('menuButton')?.addEventListener('click',()=>{window.__snr2?.pause();showScreen('main');});
 $('pauseButton')?.addEventListener('click',pauseGame);
+$('gamePauseButton')?.addEventListener('click',pauseGame); // Pause-Knopf im Spiel
 $('restartButton')?.addEventListener('click',()=>startMatch());
 $('soundButton')?.addEventListener('click',()=>{selection.sound=!selection.sound;saveSelection();
   toast(selection.sound?'🔊 Sound an':'🔇 Sound aus');});
@@ -994,4 +997,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dim-bars-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-btn-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -3505,3 +3505,31 @@ body:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen
 #screenGraphics .cat-bar:nth-child(2){--cat-color:#51ffb0}
 #screenGraphics .cat-bar:nth-child(3){--cat-color:#ff2e88}
 .graphics-bar .graphics-value{grid-column:2}
+
+/* 2.0 Pause-Knopf im Spiel (Leon): sichtbar oben rechts im Spielfeld,
+   oeffnet Pause mit allen Auswahlmoeglichkeiten. Nur im Spiel,
+   nicht in Menues/Foto-Modus. */
+.game-pause-button{display:none;position:absolute;z-index:8;
+  top:calc(8px + env(safe-area-inset-top,0px));
+  right:calc(8px + env(safe-area-inset-right,0px));
+  width:52px;height:52px;border-radius:50%;padding:0;
+  border:2px solid rgba(255,255,255,.75);background:rgba(10,16,28,.72);
+  color:#fff;font-size:19px;font-weight:900;line-height:1;cursor:pointer;
+  box-shadow:0 4px 14px rgba(0,0,0,.45);touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent}
+body.playing:not(.menu-open):not(.game-photo) .game-pause-button{display:block}
+.game-pause-button:active{background:rgba(255,122,0,.85)}
+/* 2.0 Touch-Layout-Elemente exakt wie im Spiel (Leon): keine braunen
+   Boxen/Holz-Optik, sondern Pad + Buttons wie .touch-pad/.touch-basic. */
+.touch-layout-canvas{background:linear-gradient(180deg,#16263f,#0e1626)!important;
+  border:2px solid rgba(255,255,255,.35)!important;box-shadow:none!important}
+.touch-layout-item{border-radius:50%!important;
+  border:2px solid rgba(255,255,255,.7)!important;
+  background:rgba(255,255,255,.16)!important;color:#fff!important;
+  box-shadow:none!important;text-shadow:none!important;
+  display:flex;align-items:center;justify-content:center;padding:0}
+.touch-layout-pad{border-color:rgba(255,255,255,.65)!important;
+  background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,.22))!important;
+  box-shadow:inset 0 0 0 2px rgba(10,16,28,.25)!important}
+.touch-layout-item .touch-pad-knob{pointer-events:none}
+.touch-layout-item.selected{outline:3px solid #ff7a00;outline-offset:2px}
