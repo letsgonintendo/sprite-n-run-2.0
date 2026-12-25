@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('pause-loop-2'), 'cache bust ' + name);
+  ok(src.includes('dim-bars-1'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -177,18 +177,25 @@ for (const [name, pts] of [['map', mapPts], ['character', charPts]]) {
   clickCapture(pts[2]); await Promise.resolve();
   ok(pts.every(p => !p._cls.has('menu-dimmed')), name + ' never dimmed');
 }
+// Einstellungen/Tastenbelegung: KEIN Ausgrauen (Leon: nur Balken,
+// nicht alle anklickbaren Elemente im Bild)
 menus.showScreen('settings');
-ok(settingsPts.filter(p => p._cls.has('menu-dimmed')).length === 2,
-  'settings others dimmed');
+ok(settingsPts.every(p => !p._cls.has('menu-dimmed')),
+  'settings never dimmed');
 clickCapture(settingsPts[2]); await Promise.resolve();
-ok(settingsPts[2]._cls.has('selected') &&
-   settingsPts.filter(p => p._cls.has('menu-dimmed')).length === 2,
-  'settings tap moves dimming');
-ok(menus.isDimRoot(screens.main) && menus.isDimRoot(screens.settings) &&
+clickCapture(settingsPts[1]); await Promise.resolve();
+ok(settingsPts.every(p => !p._cls.has('menu-dimmed')),
+  'settings taps never dim others');
+ok(menus.isDimRoot(screens.main) && !menus.isDimRoot(screens.settings) &&
    menus.isDimRoot(screens.controlsHub) && menus.isDimRoot(screens.pauseSettings) &&
    menus.isDimRoot(screens.graphics) && !menus.isDimRoot(screens.map) &&
-   !menus.isDimRoot(screens.character) && !menus.isDimRoot(screens.pause),
-  'dim scope main/settings/layout only');
+   !menus.isDimRoot(screens.character) && !menus.isDimRoot(screens.pause) &&
+   !menus.isDimRoot({ id: 'editorPanel', dataset: {} }),
+  'dim scope bars main/layout/pause-settings only, no settings/editor');
+ok(menusSrc.includes("isBar(other)") && css.includes('.cat-bar.menu-dimmed') &&
+   css.includes('#screenSettings .menu-dimmed') &&
+   css.includes('#editorPanel .menu-bar.menu-dimmed'),
+  'dim only cat-bar, settings/editor exempt in css');
 
 // Editor: Zurueckknopf sichtbar, A schliesst Editor -> Steuerungs-Hub
 menus.showScreen('controlsHub');

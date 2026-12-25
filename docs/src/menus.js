@@ -60,13 +60,15 @@ let settingsReturn = 'main', pauseReturn = false, graphicsReturn = 'pauseSetting
 const screenEls = {};
 document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.screen]=el; });
 
-// --- Ausgrauen NUR in Hauptmenue, Einstellungen und Layout-
-// Auswahlmenue (Steuerungs-Hub + Layout-Editor), Leon 25.12.
-// Map-/Charakterwahl und alle anderen Menues grauen NICHT aus. ---
-const DIM_SCREENS=new Set(['main','settings','controlsHub',
+// --- Ausgrauen NUR nicht ausgewaehlte Balken (.cat-bar) im
+// Hauptmenue, Layout-Auswahlmenue (Steuerungs-Hub) und Pause-
+// Settings/Grafik-Balken, Leon 25.12. Einstellungsmenue,
+// Tastenbelegung/Editor und alle anderen anklickbaren Elemente
+// im Bild grauen NICHT aus. ---
+const DIM_SCREENS=new Set(['main','controlsHub',
   'pauseSettings','graphics']);
-const isDimRoot=root=>!!root&&(root.id==='editorPanel'||
-  DIM_SCREENS.has(root.dataset?.screen));
+const isDimRoot=root=>!!root&&DIM_SCREENS.has(root.dataset?.screen);
+const isBar=el=>!!el?.matches?.('.cat-bar');
 const MENU_POINT_SEL='.cat-bar,.menu-bar,.menu-item,.map-card,.char-card,'+
   '.item-cell,.panel-btn,.mapping-bind,.title-start,.photo-controls button';
 const menuPoints=root=>root?[...root.querySelectorAll(MENU_POINT_SEL)]
@@ -80,7 +82,7 @@ function selectMenuPoint(el,root){
     other.classList.toggle('selected',on);
     other.classList.toggle('focused',on);
     other.classList.toggle('is-focused',on);
-    other.classList.toggle('menu-dimmed',isDimRoot(root)&&!on);
+    other.classList.toggle('menu-dimmed',isDimRoot(root)&&isBar(other)&&!on);
     if(other.dataset) other.dataset.selected=on?'true':'false';
     other.setAttribute?.('aria-selected',on?'true':'false');
   }
@@ -114,7 +116,7 @@ document.addEventListener('click', e=>{
   const root=el.closest?.('[data-screen]')||
     el.closest?.('#editorPanel,.difficulty-popup')||overlay;
   if(isDimRoot(root)){
-    selectMenuPoint(el,root); // nur dieser eine, Rest ausgegraut
+    selectMenuPoint(el,root); // nur dieser Balken aktiv, andere Balken grau
     queueMicrotask(()=>{
       if(el.isConnected) selectMenuPoint(el,root);
       else if(screenEls[screen]) normalizeMenuSelection(screenEls[screen]);
@@ -593,13 +595,14 @@ function openTouchLayoutEditor(){
     });
     const v=touchLayouts[player][selected];
     size.value=v[2]; opacity.value=Math.round(v[3]*100);
-    // Nur ein Menuepunkt aktiv: Spieler-Tab, Presets grauen aus
+    // Spieler-Tab markiert; Presets/Buttons sind keine Balken
+    // und grauen nicht aus (Leon: nur Balken, nicht alles Anklickbare)
     panel.querySelectorAll('.menu-bar').forEach(b=>{
-      const on=Number(b.dataset.player)===player&&b.dataset.player!==undefined;
+      const on=b.dataset.player!==undefined&&Number(b.dataset.player)===player;
       b.classList.toggle('selected',on);
       b.classList.toggle('focused',on);
       b.classList.toggle('is-focused',on);
-      b.classList.toggle('menu-dimmed',!on);
+      b.classList.remove('menu-dimmed');
       if(b.dataset) b.dataset.selected=on?'true':'false';
     });
   }
@@ -991,4 +994,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-loop-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dim-bars-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

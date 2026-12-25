@@ -27,7 +27,7 @@ for (const frag of ["showScreen('pauseSettings')",
 ok(css.includes('#screenPauseSettings .cat-bar') &&
    css.includes('#screenGraphics .cat-bar'), 'settings bars css');
 // Ausgrauen nur Hauptmenue/Einstellungen/Layout
-ok(menus.includes("DIM_SCREENS=new Set(['main','settings','controlsHub'"),
+ok(menus.includes("DIM_SCREENS=new Set(['main','controlsHub'"),
   'dim scope');
 ok(css.includes(':not([data-screen="main"])') &&
    css.includes('.screen .menu-dimmed'), 'dim css scope');

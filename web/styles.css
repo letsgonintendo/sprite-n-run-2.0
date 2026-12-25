@@ -3437,8 +3437,12 @@ body.menu-open .touch-basic{display:none}
 
 /* 2.0 Menue-Auswahl (Leon): nur ein Punkt aktiv, Rest ausgegraut.
    Kleiner Zurueckknopf immer oben rechts in jedem Menue. */
-.menu-dimmed{filter:grayscale(.85) brightness(.62)!important;opacity:.55!important}
-.menu-dimmed .fly-symbol,.menu-dimmed .cat-symbol{filter:grayscale(1)!important}
+.cat-bar.menu-dimmed{filter:grayscale(.85) brightness(.62)!important;opacity:.55!important}
+.cat-bar.menu-dimmed .fly-symbol,.cat-bar.menu-dimmed .cat-symbol{filter:grayscale(1)!important}
+/* Einstellungen/Tastenbelegung/Editor: nichts ausgrauen, nur Balken */
+#screenSettings .menu-dimmed,#editorPanel .menu-bar.menu-dimmed,
+#editorPanel .menu-item.menu-dimmed,#editorPanel .mapping-bind.menu-dimmed{
+  filter:none!important;opacity:1!important}
 .cat-bar.selected,.menu-bar.selected,.menu-item.selected{filter:none;opacity:1}
 .menu-back-top{position:absolute;z-index:30;
   top:calc(8px + env(safe-area-inset-top,0px));
@@ -3471,16 +3475,17 @@ body.menu-open .touch-basic,body.game-photo .touch-basic{display:none}
 body.playing:not(.menu-open) .touch-layer{display:block}
 
 /* 2.0 Pause/Settings/Grafik (Leon): Balken wie Hauptmenue.
-   Ausgrauen NUR Hauptmenue, Einstellungen, Layout-Auswahlmenue
-   (Steuerungs-Hub + Editor). Map-/Charakterwahl und alle anderen
-   Menues bleiben in Farbe. */
-body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .cat-bar,
-body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .fly-item{
+   Ausgrauen NUR nicht ausgewaehlte Balken im Hauptmenue,
+   Layout-Auswahlmenue und Pause-Settings/Grafik. Einstellungen,
+   Tastenbelegung/Editor, Map-/Charakterwahl und alle anderen
+   anklickbaren Elemente bleiben in Farbe. */
+body[data-screen]:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .cat-bar,
+body[data-screen]:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .fly-item{
   filter:none;opacity:1}
-body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .cat-symbol,
-body[data-screen]:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .fly-symbol{
+body[data-screen]:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .cat-symbol,
+body[data-screen]:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .fly-symbol{
   filter:none}
-body:not([data-screen="main"]):not([data-screen="settings"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .screen .menu-dimmed{
+body:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen="pauseSettings"]):not([data-screen="graphics"]) .screen .menu-dimmed{
   filter:none!important;opacity:1!important}
 #screenPauseSettings,#screenGraphics{
   background:transparent;border:none;box-shadow:none;
