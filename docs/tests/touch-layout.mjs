@@ -1,0 +1,17 @@
+import assert from 'node:assert'; import fs from 'node:fs';
+const root=new URL('../',import.meta.url).pathname;
+const menus=fs.readFileSync(root+'src/menus.js','utf8');
+const css=fs.readFileSync(root+'styles.css','utf8');
+let n=0; const ok=(c,m)=>{assert(c,m);n++;};
+ok(menus.includes("openTouchLayoutEditor()"),'mobile oeffnet Layout');
+const touch=menus.slice(menus.indexOf('function openTouchLayoutEditor'),menus.indexOf('function openEditor'));
+ok(touch.includes('touch-layout-canvas'),'Layout-Flaeche');
+ok(touch.includes('data-touch-layout'),'ziehbare Buttons');
+ok(!touch.includes('mapping-bind')&&!touch.includes('Belegung wählen'),'keine Tabelle/Belegung Touch');
+ok(touch.includes('pointermove')&&touch.includes('setPointerCapture'),'Ziehen');
+ok(touch.includes('touchSize')&&touch.includes('touchOpacity'),'Groesse Deckkraft');
+ok(touch.includes('data-preset')&&touch.includes('touchLayoutReset'),'Presets Reset');
+ok(menus.includes("store.set('touchLayouts'")&&menus.includes('applyTouchLayout()'),'gespeichert angewendet');
+ok(css.includes('.touch-layout-canvas')&&css.includes('.touch-basic{position:absolute;inset:0'),'CSS Layout');
+ok(menus.includes("openEditor('Controller Setting')")&&menus.includes("openEditor('Tastatur Setting')"),'Controller Tastatur unveraendert');
+console.log(`touch-layout tests ${n} ok`);

@@ -3422,7 +3422,15 @@ body.game-photo .stage::after{
 .profile-tab.picked,.profile-tab.selected{background:var(--indicator,#ff7a00);color:#1a0d00}
 
 /* 2.0 Zusatz: Touch-Buttons im Spiel (Menues exakt wie 1.0) */
-.touch-basic{position:absolute;inset:auto 0 max(10px,env(safe-area-inset-bottom)) 0;display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:6}
+.touch-basic{position:absolute;inset:0;pointer-events:none;z-index:6}
 .touch-basic-side{display:flex;gap:12px}
 .touch-basic button{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.16);color:#fff;font-size:28px;touch-action:none;user-select:none;-webkit-user-select:none}
 body.menu-open .touch-basic{display:none}
+
+/* 2.0 Touch: nur gestaltbares Layout, keine Tabelle */
+.touch-layout-card{max-width:960px}
+.touch-layout-canvas{min-height:300px}
+.touch-layout-item{font-size:28px;touch-action:none;user-select:none;-webkit-user-select:none}
+.touch-layout-row{justify-content:center}
+.touch-layout-row .menu-item{min-height:48px;padding:8px 14px}
+@media (orientation:landscape) and (max-height:560px){.touch-layout-canvas{min-height:220px}}

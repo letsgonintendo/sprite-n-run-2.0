@@ -384,18 +384,131 @@ $('itemsBack')?.addEventListener('click',goBack);
 for(const id of ['itemsAll','itemsNone','itemsClassic'])
   $(id)?.addEventListener('click',()=>toast('Item-Regeln gespeichert'));
 
-// --- Steuerungs-Hub + Editor (Mobile/Controller/Tastatur wie 1.0) ---
-$('mobileSettingsButton')?.addEventListener('click',()=>openEditor('Mobile Settings'));
+// --- Steuerungs-Hub: Mobile nur Layout, Controller/Tastatur Belegung ---
+$('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor());
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
 $('controlsHubBack')?.addEventListener('click',goBack);
+
+// Touch: nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
+// Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
+const TOUCH_BUTTONS=[
+  ['left','◀','Links'],['right','▶','Rechts'],
+  ['attack','⚔','Angriff'],['jump','⬆','Sprung'],
+];
+const TOUCH_PRESETS={
+  standard:{left:[8,82,72,.72],right:[20,82,72,.72],attack:[80,82,72,.72],jump:[92,82,72,.72]},
+  kompakt:{left:[7,86,58,.6],right:[17,86,58,.6],attack:[83,86,58,.6],jump:[93,86,58,.6]},
+  gross:{left:[10,78,92,.82],right:[25,78,92,.82],attack:[75,78,92,.82],jump:[90,78,92,.82]},
+};
+const cloneLayout=l=>JSON.parse(JSON.stringify(l));
+let touchLayouts=store.get('touchLayouts',null);
+if(!Array.isArray(touchLayouts)||touchLayouts.length!==4)
+  touchLayouts=[0,1,2,3].map(()=>cloneLayout(TOUCH_PRESETS.standard));
+function applyTouchLayout(){
+  const layout=touchLayouts[0]; // Touch-Steuerung im Spiel = Spieler 1
+  document.querySelectorAll('[data-touch]').forEach(btn=>{
+    const v=layout[btn.dataset.touch]; if(!v) return;
+    btn.style.position='absolute';
+    btn.style.left=v[0]+'%'; btn.style.top=v[1]+'%';
+    btn.style.width=v[2]+'px'; btn.style.height=v[2]+'px';
+    btn.style.opacity=v[3];
+    btn.style.transform='translate(-50%,-50%)';
+  });
+}
+applyTouchLayout();
+function openTouchLayoutEditor(){
+  const panel=$('editorPanel'); if(!panel) return;
+  panel.classList.remove('hidden');
+  document.body.classList.add('editor-open');
+  let player=0, selected='jump';
+  panel.innerHTML=`<div class="editor-card touch-layout-card">
+    <div class="profile-tabs" id="touchPlayerTabs">${[1,2,3,4].map(i=>
+      `<button type="button" class="menu-item menu-bar" data-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
+    <div class="editor-canvas touch-layout-canvas" id="touchLayoutCanvas" aria-label="Touch-Layout gestalten">
+      ${TOUCH_BUTTONS.map(([id,icon,label])=>
+        `<button type="button" class="editor-item touch-layout-item" data-touch-layout="${id}"
+          aria-label="${label} verschieben">${icon}</button>`).join('')}
+    </div>
+    <div class="editor-row touch-layout-row">
+      <label>Größe <input type="range" id="touchSize" min="44" max="120" step="2"></label>
+      <label>Deckkraft <input type="range" id="touchOpacity" min="25" max="100" step="5"></label>
+    </div>
+    <div class="editor-row touch-layout-row">
+      <button type="button" class="menu-item menu-bar" data-preset="standard">Standard</button>
+      <button type="button" class="menu-item menu-bar" data-preset="kompakt">Kompakt</button>
+      <button type="button" class="menu-item menu-bar" data-preset="gross">Groß</button>
+      <button type="button" class="menu-item menu-bar" id="touchLayoutReset">↺ Zurücksetzen</button>
+    </div>
+    <button type="button" class="menu-item menu-bar back" id="editorBack">← Zurück</button>
+  </div>`;
+  const canvas=panel.querySelector('#touchLayoutCanvas');
+  const size=panel.querySelector('#touchSize');
+  const opacity=panel.querySelector('#touchOpacity');
+  const save=()=>{ store.set('touchLayouts',touchLayouts); applyTouchLayout(); };
+  function render(){
+    panel.querySelectorAll('[data-player]').forEach(b=>
+      b.classList.toggle('selected',Number(b.dataset.player)===player));
+    canvas.querySelectorAll('[data-touch-layout]').forEach(el=>{
+      const v=touchLayouts[player][el.dataset.touchLayout];
+      el.style.left=v[0]+'%'; el.style.top=v[1]+'%';
+      el.style.width=v[2]+'px'; el.style.height=v[2]+'px';
+      el.style.opacity=v[3];
+      el.classList.toggle('selected',el.dataset.touchLayout===selected);
+    });
+    const v=touchLayouts[player][selected];
+    size.value=v[2]; opacity.value=Math.round(v[3]*100);
+  }
+  panel.querySelectorAll('[data-player]').forEach(b=>b.addEventListener('click',()=>{
+    player=Number(b.dataset.player); render();
+  }));
+  canvas.querySelectorAll('[data-touch-layout]').forEach(el=>{
+    el.addEventListener('pointerdown',e=>{
+      e.preventDefault(); selected=el.dataset.touchLayout; render();
+      el.setPointerCapture?.(e.pointerId);
+      const move=ev=>{
+        const r=canvas.getBoundingClientRect();
+        const v=touchLayouts[player][selected];
+        v[0]=Math.max(3,Math.min(97,(ev.clientX-r.left)/r.width*100));
+        v[1]=Math.max(5,Math.min(95,(ev.clientY-r.top)/r.height*100));
+        render(); save();
+      };
+      const up=()=>{
+        el.removeEventListener('pointermove',move);
+        el.removeEventListener('pointerup',up);
+        el.removeEventListener('pointercancel',up);
+      };
+      el.addEventListener('pointermove',move);
+      el.addEventListener('pointerup',up);
+      el.addEventListener('pointercancel',up);
+    });
+  });
+  size.addEventListener('input',()=>{
+    touchLayouts[player][selected][2]=Number(size.value); render(); save();
+  });
+  opacity.addEventListener('input',()=>{
+    touchLayouts[player][selected][3]=Number(opacity.value)/100; render(); save();
+  });
+  panel.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{
+    touchLayouts[player]=cloneLayout(TOUCH_PRESETS[b.dataset.preset]);
+    render(); save(); toast('Touch-Layout gespeichert');
+  }));
+  panel.querySelector('#touchLayoutReset').addEventListener('click',()=>{
+    touchLayouts[player]=cloneLayout(TOUCH_PRESETS.standard);
+    render(); save(); toast('Touch-Layout zurückgesetzt');
+  });
+  panel.querySelector('#editorBack').addEventListener('click',()=>{
+    panel.classList.add('hidden');
+    document.body.classList.remove('editor-open');
+    showScreen('controlsHub');
+  });
+  render();
+}
 function openEditor(title){
   const panel=$('editorPanel'); if(!panel) return;
   panel.classList.remove('hidden');
   const actions=['Links','Rechts','Sprung','Angriff'];
   panel.innerHTML=`<div class="editor-card"><h2>${title}</h2>
-    <p class="hint">Spieler 1–4 Auswahl oben, darunter direkt die Tastenbelegung.
-    Direkt neu belegen, ✕ löscht sofort, Mehrfach kommt dazu. 5 Sekunden Zeit.</p>
     <div class="profile-tabs">${[1,2,3,4].map(i=>`<button type="button" class="menu-item menu-bar">Spieler ${i}</button>`).join('')}</div>
     ${actions.map(a=>`<div class="menu-item menu-bar"><span class="setting-label">${a}</span>
       <button type="button" class="mapping-bind menu-item menu-bar" data-action="${a}">Belegung wählen</button>

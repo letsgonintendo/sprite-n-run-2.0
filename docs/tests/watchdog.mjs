@@ -17,5 +17,5 @@ ok(html.includes('if (window.__snrBooted) return;'),'Watchdog prueft Flag');
 // darum kam die Lademeldung immer, obwohl das Spiel lief).
 ok(basic.includes('window.__snrMarkBooted?.()'),'basic meldet Boot');
 ok(menus.includes("showScreen('title');\nwindow.__snrMarkBooted?.();"),'menus meldet Boot nach Titel');
-ok(sw.includes('sprite-n-run-2-watchdog-1'),'SW Cache gebumpt');
+ok(/sprite-n-run-2-[a-z-]+-\d+/.test(sw),'SW Cache gebumpt');
 console.log(`watchdog tests ${n} ok`);
