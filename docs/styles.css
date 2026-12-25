@@ -3448,3 +3448,24 @@ body.menu-open .touch-basic{display:none}
   color:#fff;font-size:24px;line-height:1;font-weight:900;cursor:pointer;
   box-shadow:0 6px 18px rgba(0,0,0,.45);touch-action:manipulation}
 .menu-back-top:active{background:rgba(255,122,0,.85)}
+
+/* 2.0 Dynamisches Touch-Pad (Leon): Layout im Spiel benutzbar, Pad
+   folgt dem Finger, bleibt in der linken Haelfte (nie ueber Mitte). */
+.touch-pad-zone{position:absolute;left:0;top:0;width:50%;height:100%;
+  pointer-events:auto;touch-action:none;z-index:1}
+.touch-pad{position:absolute;z-index:2;pointer-events:none;
+  transform:translate(-50%,-50%);border-radius:50%;
+  border:2px solid rgba(255,255,255,.65);
+  background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,.22));
+  box-shadow:inset 0 0 0 2px rgba(10,16,28,.25)}
+.touch-pad.active{border-color:#ff7a00;background:radial-gradient(circle,rgba(255,122,0,.16),rgba(255,255,255,.26))}
+.touch-pad-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;
+  transform:translate(-50%,-50%);border-radius:50%;
+  border:2px solid rgba(255,255,255,.85);background:rgba(255,255,255,.34)}
+.touch-pad.active .touch-pad-knob{background:rgba(255,122,0,.55)}
+.touch-pad-arrow{position:absolute;top:50%;transform:translateY(-50%);
+  color:rgba(255,255,255,.85);font-size:18px;pointer-events:none}
+.touch-pad-arrow.left{left:7%}.touch-pad-arrow.right{right:7%}
+.touch-basic button{z-index:3}
+body.menu-open .touch-basic,body.game-photo .touch-basic{display:none}
+body.playing:not(.menu-open) .touch-layer{display:block}

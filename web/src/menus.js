@@ -128,6 +128,7 @@ function showScreen(name){
   document.body.dataset.screen=name||'';
   overlay.classList.toggle('hidden',!name);
   document.body.classList.toggle('menu-open',!!name);
+  document.body.classList.toggle('playing',!name);
   for(const [key,el] of Object.entries(screenEls)){
     el.classList.toggle('screen-active',key===name);
     el.classList.toggle('hidden',key!==name);
@@ -462,18 +463,28 @@ $('controlsHubBack')?.addEventListener('click',goBack);
 // Touch: nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
 const TOUCH_BUTTONS=[
-  ['left','◀','Links'],['right','▶','Rechts'],
-  ['attack','⚔','Angriff'],['jump','⬆','Sprung'],
+  ['pad','◎','Touch-Pad'],['attack','⚔','Angriff'],['jump','⬆','Sprung'],
 ];
 const TOUCH_PRESETS={
-  standard:{left:[8,82,72,.72],right:[20,82,72,.72],attack:[80,82,72,.72],jump:[92,82,72,.72]},
-  kompakt:{left:[7,86,58,.6],right:[17,86,58,.6],attack:[83,86,58,.6],jump:[93,86,58,.6]},
-  gross:{left:[10,78,92,.82],right:[25,78,92,.82],attack:[75,78,92,.82],jump:[90,78,92,.82]},
+  standard:{pad:[14,82,116,.62],attack:[80,82,72,.72],jump:[92,82,72,.72]},
+  kompakt:{pad:[13,86,96,.52],attack:[83,86,58,.6],jump:[93,86,58,.6]},
+  gross:{pad:[17,78,140,.72],attack:[75,78,92,.82],jump:[90,78,92,.82]},
 };
 const cloneLayout=l=>JSON.parse(JSON.stringify(l));
 let touchLayouts=store.get('touchLayouts',null);
 if(!Array.isArray(touchLayouts)||touchLayouts.length!==4)
   touchLayouts=[0,1,2,3].map(()=>cloneLayout(TOUCH_PRESETS.standard));
+// Alte Layouts (Links/Rechts-Buttons) aufs dynamische Pad migrieren:
+// Pad-Heimat = Mitte der alten Buttons, groesser, Deckkraft uebernommen.
+for(const layout of touchLayouts){
+  if(!layout.pad){
+    const l=layout.left||[8,82,72,.62], r=layout.right||[20,82,72,.62];
+    layout.pad=[Math.min(42,(l[0]+r[0])/2),(l[1]+r[1])/2,
+      Math.min(150,Math.max(l[2],r[2])*1.55),l[3]];
+  }
+  for(const [id] of TOUCH_BUTTONS)
+    if(!layout[id]) layout[id]=cloneLayout(TOUCH_PRESETS.standard)[id];
+}
 function applyTouchLayout(){
   const layout=touchLayouts[0]; // Touch-Steuerung im Spiel = Spieler 1
   document.querySelectorAll('[data-touch]').forEach(btn=>{
@@ -484,6 +495,23 @@ function applyTouchLayout(){
     btn.style.opacity=v[3];
     btn.style.transform='translate(-50%,-50%)';
   });
+  // Dynamisches Pad: Heimat/Groesse/Deckkraft aus dem Layout, im Spiel
+  // folgt es dem Finger (basic.js), Mitte nie ueber Bildschirmmitte.
+  const pad=$('touchPad'), v=layout.pad;
+  if(pad&&v){
+    pad.style.width=v[2]+'px'; pad.style.height=v[2]+'px';
+    pad.style.opacity=v[3];
+    pad.dataset.homeX=v[0]; pad.dataset.homeY=v[1];
+    const stage=$('stage');
+    if(stage?.getBoundingClientRect&&!pad.classList.contains('active')){
+      const r=stage.getBoundingClientRect();
+      if(r.width){
+        const radius=v[2]/2;
+        pad.style.left=Math.max(radius,Math.min(r.width/2-radius,v[0]/100*r.width))+'px';
+        pad.style.top=Math.max(radius,Math.min(r.height-radius,v[1]/100*r.height))+'px';
+      }
+    }
+  }
 }
 applyTouchLayout();
 function openTouchLayoutEditor(){
@@ -492,7 +520,7 @@ function openTouchLayoutEditor(){
   document.body.classList.add('editor-open');
   let player=0, selected='jump';
   panel.innerHTML=`<div class="editor-card touch-layout-card">
-    <h2>📱 Touch-Layout gestalten</h2><p class="hint">Buttons direkt ziehen – keine Tabelle.</p>
+    <h2>📱 Touch-Layout gestalten</h2><p class="hint">Pad + Buttons direkt ziehen – keine Tabelle. Pad folgt im Spiel dem Finger, bleibt links der Mitte.</p>
     <div class="profile-tabs" id="touchPlayerTabs">${[1,2,3,4].map(i=>
       `<button type="button" class="menu-item menu-bar" data-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
     <div class="editor-canvas touch-layout-canvas" id="touchLayoutCanvas" aria-label="Touch-Layout gestalten">
@@ -501,7 +529,7 @@ function openTouchLayoutEditor(){
           aria-label="${label} verschieben">${icon}</button>`).join('')}
     </div>
     <div class="editor-row touch-layout-row">
-      <label>Größe <input type="range" id="touchSize" min="44" max="120" step="2"></label>
+      <label>Größe <input type="range" id="touchSize" min="44" max="170" step="2"></label>
       <label>Deckkraft <input type="range" id="touchOpacity" min="25" max="100" step="5"></label>
     </div>
     <div class="editor-row touch-layout-row">
@@ -931,4 +959,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   get screen(){return screen;}};
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=menu-single-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-pad-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=menu-single-1">
+  <link rel="stylesheet" href="styles.css?v=touch-pad-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -37,15 +37,15 @@
       <canvas id="game" width="1280" height="720" aria-label="Sprite n Run Spielfeld"></canvas>
       <canvas id="game3d" width="1280" height="720" aria-hidden="true"></canvas>
       <div class="touch-layer" id="touchLayer" aria-label="Touch-Steuerung">
-        <div class="touch-basic" id="touchBasic" aria-label="Touch-Buttons">
-          <div class="touch-basic-side">
-            <button type="button" data-touch="left" aria-label="Links">◀</button>
-            <button type="button" data-touch="right" aria-label="Rechts">▶</button>
+        <div class="touch-basic" id="touchBasic" aria-label="Touch-Steuerung">
+          <div class="touch-pad-zone" id="touchPadZone" aria-label="Dynamisches Touch-Pad"></div>
+          <div class="touch-pad" id="touchPad" aria-hidden="true">
+            <span class="touch-pad-arrow left">◀</span>
+            <span class="touch-pad-arrow right">▶</span>
+            <div class="touch-pad-knob" id="touchPadKnob"></div>
           </div>
-          <div class="touch-basic-side">
-            <button type="button" data-touch="attack" aria-label="Angriff">⚔</button>
-            <button type="button" data-touch="jump" aria-label="Sprung">⬆</button>
-          </div>
+          <button type="button" data-touch="attack" aria-label="Angriff">⚔</button>
+          <button type="button" data-touch="jump" aria-label="Sprung">⬆</button>
         </div>
       </div>
       <div class="touch-gesture-hint hidden" id="touchGestureHint" role="status">
@@ -784,7 +784,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=menu-single-1"></script>
-    <script type="module" src="src/menus.js?v=menu-single-1"></script>
+    <script type="module" src="src/basic.js?v=touch-pad-1"></script>
+    <script type="module" src="src/menus.js?v=touch-pad-1"></script>
 </body>
 </html>

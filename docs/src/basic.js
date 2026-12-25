@@ -37,6 +37,22 @@ export const DUMMY = Object.freeze({
   thigh: 24, shin: 22,
 });
 export const ARM_LENGTH = DUMMY.upperArm + DUMMY.forearm; // 54
+// Dynamisches Touch-Pad (Leon): Finger setzt Pad, Knopf folgt dem Finger,
+// Pad-Mitte bleibt immer links der Bildschirmmitte (nie ueber die Mitte).
+export function clampTouchPadCenter(x, y, stageW, stageH, radius) {
+  return {
+    x: Math.max(radius, Math.min(stageW / 2 - radius, x)),
+    y: Math.max(radius, Math.min(stageH - radius, y)),
+  };
+}
+export function touchPadVector(dx, dy, travel) {
+  const dist = Math.hypot(dx, dy);
+  const scale = dist > travel && dist > 0 ? travel / dist : 1;
+  const kx = dx * scale, ky = dy * scale;
+  const nx = travel > 0 ? kx / travel : 0;
+  return { knobX: kx, knobY: ky, nx,
+    left: nx < -0.25, right: nx > 0.25 };
+}
 export const FIGHT = Object.freeze({
   hp: 5, attackTime: 0.34, attackWindup: 0.09, attackActive: 0.13,
   attackCooldown: 0.46, reach: ARM_LENGTH, height: DUMMY.fistR * 2,
@@ -390,13 +406,83 @@ if (typeof document !== 'undefined') {
   addEventListener('keyup', e => keys.delete(e.code));
   document.querySelectorAll('[data-touch]').forEach(btn => {
     const k = btn.dataset.touch;
-    const on = e => { e.preventDefault(); touch[k] = true; };
+    const on = e => { e.preventDefault(); e.stopPropagation(); touch[k] = true; };
     const off = e => { e.preventDefault(); touch[k] = false; };
     btn.addEventListener('pointerdown', on);
     btn.addEventListener('pointerup', off);
     btn.addEventListener('pointercancel', off);
     btn.addEventListener('pointerleave', off);
   });
+  // Dynamisches Touch-Pad: in der linken Haelfte beruehren = Pad erscheint
+  // am Finger und folgt ihm; Mitte bleibt links der Bildschirmmitte.
+  // Layout (Mobile Settings) bestimmt Heimat-Position/Groesse/Deckkraft.
+  const padEl = document.getElementById('touchPad');
+  const knobEl = document.getElementById('touchPadKnob');
+  const stageEl = document.getElementById('stage');
+  let padPointer = null, padCenter = null;
+  function padHome() {
+    const r = stageEl.getBoundingClientRect();
+    const hx = Number(padEl?.dataset.homeX || 14) / 100 * r.width;
+    const hy = Number(padEl?.dataset.homeY || 82) / 100 * r.height;
+    return { r, x: hx, y: hy };
+  }
+  function placePad(cx, cy, kx = 0, ky = 0) {
+    if (!padEl) return;
+    padEl.style.left = cx + 'px'; padEl.style.top = cy + 'px';
+    if (knobEl) knobEl.style.transform =
+      `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+  }
+  function resetPad() {
+    padPointer = null; padCenter = null;
+    touch.left = touch.right = false;
+    padEl?.classList.remove('active');
+    const { r, x, y } = padHome();
+    const radius = (padEl?.offsetWidth || 110) / 2;
+    const c = clampTouchPadCenter(x, y, r.width, r.height, radius);
+    placePad(c.x, c.y);
+  }
+  function movePad(e) {
+    const r = stageEl.getBoundingClientRect();
+    const radius = (padEl?.offsetWidth || 110) / 2;
+    const travel = radius * 0.55;
+    let fx = e.clientX - r.left, fy = e.clientY - r.top;
+    // Pad folgt dem Finger, wenn er ueber den Knopf-Weg hinaus zieht
+    let dx = fx - padCenter.x, dy = fy - padCenter.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > travel) {
+      padCenter = clampTouchPadCenter(
+        fx - dx / dist * travel, fy - dy / dist * travel,
+        r.width, r.height, radius);
+      dx = fx - padCenter.x; dy = fy - padCenter.y;
+    }
+    const v = touchPadVector(dx, dy, travel);
+    touch.left = v.left; touch.right = v.right;
+    placePad(padCenter.x, padCenter.y, v.knobX, v.knobY);
+  }
+  const padZone = document.getElementById('touchPadZone');
+  padZone?.addEventListener('pointerdown', e => {
+    if (paused || photoCam.active || padPointer !== null) return;
+    if (document.body.classList.contains('menu-open')) return;
+    e.preventDefault();
+    const r = stageEl.getBoundingClientRect();
+    if (e.clientX - r.left >= r.width / 2) return; // nie ueber die Mitte
+    padPointer = e.pointerId;
+    padZone.setPointerCapture?.(e.pointerId);
+    const radius = (padEl?.offsetWidth || 110) / 2;
+    padCenter = clampTouchPadCenter(e.clientX - r.left, e.clientY - r.top,
+      r.width, r.height, radius);
+    padEl?.classList.add('active');
+    movePad(e);
+  });
+  padZone?.addEventListener('pointermove', e => {
+    if (e.pointerId === padPointer) { e.preventDefault(); movePad(e); }
+  });
+  for (const type of ['pointerup', 'pointercancel'])
+    padZone?.addEventListener(type, e => {
+      if (e.pointerId === padPointer) resetPad();
+    });
+  addEventListener('resize', () => { if (padPointer === null) resetPad(); });
+  resetPad();
 
   function readInput(i) {
     let cur;
@@ -594,6 +680,7 @@ if (typeof document !== 'undefined') {
   window.__snrMarkBooted?.();
 
   function start(mode) {
+    document.body.classList.add('playing');
     state = makeState(mode === 'cpu' ? 'cpu' : '2p');
     prev = [{}, {}]; paused = false; resultShown = false;
     photoCam.active = false;
@@ -610,6 +697,8 @@ if (typeof document !== 'undefined') {
     photoCam,
     setPhoto: (on) => {
       photoCam.active = !!on;
+      document.body.classList.toggle('game-photo', !!on);
+      if (on) resetPad();
       if (on && state) {
         const pl = state.players[0];
         photoCam.x = pl.x + pl.w/2; photoCam.y = pl.y + pl.h/2;
@@ -673,5 +762,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=menu-single-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-pad-1',{updateViaCache:'none'}).catch(() => {});
 }
