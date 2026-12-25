@@ -60,18 +60,65 @@ let settingsReturn = 'main', pauseReturn = false;
 const screenEls = {};
 document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.screen]=el; });
 
+// --- Nur EIN Menuepunkt je Menue ausgewaehlt (Leon): der zuletzt
+// angetippte ist aktiv, alle anderen werden ausgegraut. Vorher blieben
+// selected/focused an jedem angetippten Punkt haengen. ---
+const MENU_POINT_SEL='.cat-bar,.menu-bar,.menu-item,.map-card,.char-card,'+
+  '.item-cell,.panel-btn,.mapping-bind,.title-start,.photo-controls button';
+const menuPoints=root=>root?[...root.querySelectorAll(MENU_POINT_SEL)]
+  .filter(el=>el.id!=='menuBackTop'):[];
+function selectMenuPoint(el,root){
+  if(!el) return;
+  root=root||el.closest?.('[data-screen]')||
+    el.closest?.('#editorPanel,.difficulty-popup')||overlay;
+  for(const other of menuPoints(root)){
+    const on=other===el;
+    other.classList.toggle('selected',on);
+    other.classList.toggle('focused',on);
+    other.classList.toggle('is-focused',on);
+    other.classList.toggle('menu-dimmed',!on);
+    if(other.dataset) other.dataset.selected=on?'true':'false';
+    other.setAttribute?.('aria-selected',on?'true':'false');
+  }
+}
+function normalizeMenuSelection(root,keep){
+  const points=menuPoints(root);
+  if(!points.length) return;
+  const chosen=(keep&&points.includes(keep)&&keep)||
+    points.find(el=>el.classList.contains('selected'))||points[0];
+  selectMenuPoint(chosen,root);
+}
+function clearMenuSelection(root){
+  for(const el of menuPoints(root)){
+    el.classList.remove('selected','focused','is-focused','menu-dimmed',
+      'main-armed','double-armed');
+    if(el.dataset){ el.dataset.selected='false'; el.dataset.armed='false'; }
+    el.setAttribute?.('aria-selected','false');
+  }
+}
 // --- Doppelt-Tap wie 1.0 V66: cat-bar erst auswaehlen, dann oeffnen ---
 let armed = null;
 function clearArm(){ armed?.classList.remove('main-armed','double-armed');
   if(armed?.dataset) armed.dataset.armed='false'; armed=null; }
 document.addEventListener('click', e=>{
-  const el = e.target.closest?.('.cat-bar,.mapping-bind');
-  if(!el || e.target.closest?.('.editor-item')) return;
+  const el = e.target.closest?.(MENU_POINT_SEL);
+  if(!el || el.id==='menuBackTop' || e.target.closest?.('.editor-item')) return;
+  selectMenuPoint(el); // immer nur dieser eine, Rest ausgegraut
+  // Handler koennen danach Werte neu markieren (Charakter/Map/Profil) oder
+  // den Screen wechseln: danach noch einmal auf genau einen Punkt setzen.
+  queueMicrotask(()=>{
+    if(el.isConnected) selectMenuPoint(el);
+    else if(screenEls[screen]) normalizeMenuSelection(screenEls[screen]);
+    const panel=$('editorPanel');
+    if(panel&&!panel.classList.contains('hidden')&&!panel.contains(el))
+      normalizeMenuSelection(panel);
+  });
+  if(!el.matches('.cat-bar,.mapping-bind')) return;
   if(!(e.detail>0)) return; // Tastatur/Controller direkt
   if(armed!==el){
     clearArm(); armed=el;
-    el.classList.add('main-armed','double-armed','selected','focused','is-focused');
-    el.dataset.armed='true'; el.dataset.selected='true';
+    el.classList.add('main-armed','double-armed');
+    el.dataset.armed='true';
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
   } else clearArm();
 }, true);
@@ -87,6 +134,7 @@ function showScreen(name){
   }
   if(name){
     const el=screenEls[name];
+    clearMenuSelection(el); // keine Alt-Auswahl aus frueheren Besuchen
     el?.classList.remove('dive-in'); void el?.offsetWidth; el?.classList.add('dive-in');
     paintCatBars(el);
   }
@@ -96,6 +144,8 @@ function showScreen(name){
   if(name==='character') refreshCharacter();
   if(name==='map') refreshMap();
   if(name==='photo') drawPhoto();
+  if(name) normalizeMenuSelection(screenEls[name]);
+  updateMenuBackTop();
 }
 function paintCatBars(root){
   if(!root) return;
@@ -129,7 +179,26 @@ function refreshMain(){
     `${selection.roundsToWin} Rundensiege`;
 }
 // Zurueck exakt wie 1.0 goBack()
+function editorOpen(){
+  const panel=$('editorPanel');
+  return !!panel&&!panel.classList.contains('hidden');
+}
+function closeEditor(){
+  const panel=$('editorPanel');
+  panel?.classList.add('hidden');
+  document.body.classList.remove('editor-open');
+  showScreen('controlsHub');
+}
+// Kleiner Zurueckknopf oben rechts in jedem Menue (nicht Titel/Spiel)
+function updateMenuBackTop(){
+  const btn=$('menuBackTop'); if(!btn) return;
+  const show=editorOpen()||(!!screen&&screen!=='title');
+  btn.classList.toggle('hidden',!show);
+  btn.dataset.screen=editorOpen()?'editor':(screen||'');
+}
 function goBack(){
+  if(editorOpen()){ closeEditor(); return; }
+  if(window.__snr2?.photoCam?.active){ exitGamePhoto(); return; }
   switch(screen){
     case 'main': showScreen('title'); break;
     case 'mode': flow=false; showScreen('main'); break;
@@ -163,7 +232,7 @@ function startMatch(){
   $('startBar')?.classList.add('hidden');
   window.__snr2?.start(selection.mode);
 }
-function resumeGame(){ showScreen(null); window.__snr2?.resume(); }
+function resumeGame(){ showScreen(null); window.__snr2?.suppressPadJump?.(); window.__snr2?.resume(); }
 
 // --- Titel / Hauptmenue ---
 $('titleStart')?.addEventListener('click',()=>showScreen('main'));
@@ -459,6 +528,15 @@ function openTouchLayoutEditor(){
     });
     const v=touchLayouts[player][selected];
     size.value=v[2]; opacity.value=Math.round(v[3]*100);
+    // Nur ein Menuepunkt aktiv: Spieler-Tab, Presets grauen aus
+    panel.querySelectorAll('.menu-bar').forEach(b=>{
+      const on=Number(b.dataset.player)===player&&b.dataset.player!==undefined;
+      b.classList.toggle('selected',on);
+      b.classList.toggle('focused',on);
+      b.classList.toggle('is-focused',on);
+      b.classList.toggle('menu-dimmed',!on);
+      if(b.dataset) b.dataset.selected=on?'true':'false';
+    });
   }
   panel.querySelectorAll('[data-player]').forEach(b=>b.addEventListener('click',()=>{
     player=Number(b.dataset.player); render();
@@ -498,12 +576,11 @@ function openTouchLayoutEditor(){
     touchLayouts[player]=cloneLayout(TOUCH_PRESETS.standard);
     render(); save(); toast('Touch-Layout zurückgesetzt');
   });
-  panel.querySelector('#editorBack').addEventListener('click',()=>{
-    panel.classList.add('hidden');
-    document.body.classList.remove('editor-open');
-    showScreen('controlsHub');
-  });
+  panel.querySelector('#editorBack').addEventListener('click',closeEditor);
   render();
+  normalizeMenuSelection(panel,
+    panel.querySelector('[data-player].selected')||undefined);
+  updateMenuBackTop();
 }
 function openEditor(title){
   const panel=$('editorPanel'); if(!panel) return;
@@ -515,9 +592,9 @@ function openEditor(title){
       <button type="button" class="mapping-bind menu-item menu-bar" data-action="${a}">Belegung wählen</button>
       <button type="button" class="menu-item menu-bar" data-del="${a}">✕</button></div>`).join('')}
     <button type="button" class="menu-item menu-bar back" id="editorBack">← Zurück</button></div>`;
-  panel.querySelector('#editorBack').addEventListener('click',()=>{
-    panel.classList.add('hidden'); showScreen('controlsHub');
-  });
+  panel.querySelector('#editorBack').addEventListener('click',closeEditor);
+  normalizeMenuSelection(panel);
+  updateMenuBackTop();
   panel.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{
     toast(`${b.dataset.del}: Belegung gelöscht`);
   }));
@@ -533,7 +610,7 @@ function openEditor(title){
 }
 
 // --- Player Card ---
-function refreshProfile(){
+function refreshProfile(keep){
   const tabs=$('profileTabs');
   if(tabs){
     tabs.innerHTML='';
@@ -557,7 +634,7 @@ function refreshProfile(){
       const b=document.createElement('button');
       b.type='button'; b.className='menu-item menu-bar';
       b.innerHTML=`<img src="assets/portraits-v39/${id}.png" alt="" width="44"><span>${name}</span>`;
-      b.addEventListener('click',()=>{profiles[activeProfile].fav=id;saveProfiles();refreshProfile();});
+      b.addEventListener('click',()=>{profiles[activeProfile].fav=id;saveProfiles();refreshProfile(b);});
       fav.appendChild(b);
     }
   }
@@ -566,7 +643,7 @@ function refreshProfile(){
     if(g && !g.children.length) for(const v of vals){
       const b=document.createElement('button');
       b.type='button'; b.className='menu-item menu-bar'; b.textContent=v;
-      b.addEventListener('click',()=>{profiles[activeProfile][key]=v;saveProfiles();refreshProfile();});
+      b.addEventListener('click',()=>{profiles[activeProfile][key]=v;saveProfiles();refreshProfile(b);});
       g.appendChild(b);
     }
   }
@@ -578,6 +655,9 @@ function refreshProfile(){
   if(ach && !ach.children.length)
     ach.innerHTML=['Erster Sprung','Triple Jump','Wall Jump','Doppelsprung','Erster K.O.']
       .map(a=>`<div class="achievement-cell">🏅<span>${a}</span></div>`).join('');
+  // Genau ein aktiver Punkt: angetippter (falls noch da), sonst Profil-Tab
+  if(screen==='profile') normalizeMenuSelection(screenEls.profile,
+    (keep&&keep.isConnected&&keep)||tabs?.children[activeProfile]);
 }
 $('profileNameSave')?.addEventListener('click',()=>{
   profiles[activeProfile].name=($('profileName').value||'Spieler').slice(0,16);
@@ -819,8 +899,36 @@ for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHer
   img.onload=()=>c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   img.src=`assets/portraits-v39/${charId}.png`;
 }
+$('menuBackTop')?.addEventListener('click',goBack);
+// Controller: A druecken = zurueck in jedem Menue, NICHT im Spiel.
+// Im Pause-Menue setzt A das Spiel fort (goBack 'pause' -> resumeGame).
+// A ist je nach Pad buttons[1] (Switch) oder buttons[0] (Xbox/PS unten),
+// deshalb beide Face-Buttons; im Spiel loest das nichts aus (Sprung bleibt).
+// Start/Plus (buttons[9]) oeffnet/schliesst Pause wie die Pause-Taste.
+let padPrev={a:false,start:false};
+function pollPadMenu(){
+  requestAnimationFrame(pollPadMenu);
+  const pad=navigator.getGamepads?.()[0];
+  const a=!!(pad?.buttons?.[0]?.pressed||pad?.buttons?.[1]?.pressed);
+  const start=!!pad?.buttons?.[9]?.pressed;
+  const capturing=!!document.querySelector('.mapping-bind')&&
+    [...document.querySelectorAll('.mapping-bind')]
+      .some(b=>b.textContent.includes('Eingabe drücken'));
+  if(a&&!padPrev.a&&!capturing){
+    if(editorOpen()||screen) goBack(); // Pause: A = weiter spielen
+    else if(window.__snr2?.photoCam?.active) exitGamePhoto();
+    // sonst Gameplay: A macht hier nichts
+  }
+  if(start&&!padPrev.start&&!capturing){
+    if(screen==='pause') resumeGame();
+    else if(!screen&&!window.__snr2?.photoCam?.active) pauseGame();
+  }
+  padPrev={a,start};
+}
+requestAnimationFrame(pollPadMenu);
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
+  selectMenuPoint,normalizeMenuSelection,
   get screen(){return screen;}};
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-layout-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=menu-single-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -1,0 +1,179 @@
+// Menue-Auswahl (Leon): nur ein Punkt aktiv, Rest ausgegraut;
+// kleiner Zurueckknopf oben rechts; Controller A = zurueck im Menue,
+// nicht im Spiel, im Pause-Menue A = weiter spielen.
+import assert from 'node:assert';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const root = new URL('../', import.meta.url).pathname;
+const html = fs.readFileSync(root + 'index.html', 'utf8');
+const css = fs.readFileSync(root + 'styles.css', 'utf8');
+const menusSrc = fs.readFileSync(root + 'src/menus.js', 'utf8');
+const basicSrc = fs.readFileSync(root + 'src/basic.js', 'utf8');
+const sw = fs.readFileSync(root + 'sw.js', 'utf8');
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+
+// Statisch: Zurueckknopf, Ausgrauen, Cache-Bust
+ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back button html');
+ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
+ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
+for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
+  ok(src.includes('menu-single-1'), 'cache bust ' + name);
+ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
+ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
+
+// --- Verhalten mit DOM-Stub ---
+class El {
+  constructor(tag = 'div') {
+    this.tagName = tag; this.children = []; this.dataset = {};
+    this.style = { setProperty() {} }; this._cls = new Set();
+    this._listeners = {}; this._points = []; this._screen = null;
+    this.isConnected = true; this.textContent = ''; this.value = '';
+    const cls = this._cls;
+    this.classList = {
+      add: (...c) => c.forEach(x => cls.add(x)),
+      remove: (...c) => c.forEach(x => cls.delete(x)),
+      contains: c => cls.has(c),
+      toggle: (c, f) => { if (f === undefined) f = !cls.has(c); f ? cls.add(c) : cls.delete(c); return f; },
+    };
+  }
+  set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean));
+    const cls = this._cls;
+    this.classList = { add: (...c) => c.forEach(x => cls.add(x)),
+      remove: (...c) => c.forEach(x => cls.delete(x)), contains: c => cls.has(c),
+      toggle: (c, f) => { if (f === undefined) f = !cls.has(c); f ? cls.add(c) : cls.delete(c); return f; } }; }
+  get className() { return [...this._cls].join(' '); }
+  set innerHTML(v) { this._html = v; this.children = []; }
+  get innerHTML() { return this._html || ''; }
+  addEventListener(t, f) { (this._listeners[t] ||= []).push(f); }
+  removeEventListener() {}
+  appendChild(c) { this.children.push(c); return c; }
+  append(...c) { this.children.push(...c); }
+  setAttribute() {} getContext() { return new Proxy({}, { get: () => () => {} }); }
+  querySelector() { return new El(); }
+  querySelectorAll(sel) {
+    if (sel === '.cat-bar') return this._points.filter(p => p._cls.has('cat-bar'));
+    if (sel.includes('.cat-bar')) return this._points;
+    return [];
+  }
+  closest(sel) {
+    if (sel.includes('data-screen')) return this._screen;
+    if (sel.includes('editor-item')) return null;
+    if (sel.includes('#editorPanel')) return null;
+    return this._isPoint ? this : null;
+  }
+  matches(sel) { return sel.split(',').some(s => this._cls.has(s.trim().slice(1))); }
+  click() { (this._listeners.click || []).forEach(f => f({ target: this, detail: 0, preventDefault() {}, stopPropagation() {} })); }
+}
+const byId = {};
+// wie im HTML: Editor + Zurueckknopf starten versteckt
+for (const id of ['editorPanel','menuBackTop','overlay']) {
+  const e = new El(); e.id = id; e.className = 'hidden'; byId[id] = e;
+}
+const getEl = id => byId[id] ||= Object.assign(new El(), { id });
+const screens = {};
+for (const name of ['title', 'main', 'mode', 'pause', 'controlsHub', 'settings']) {
+  const s = new El('section'); s.dataset.screen = name; screens[name] = s;
+}
+function addPoints(screen, count, cls = 'fly-item cat-bar') {
+  const pts = [];
+  for (let i = 0; i < count; i++) {
+    const b = new El('button'); b.className = cls; b._isPoint = true; b._screen = screen;
+    screen._points.push(b); pts.push(b);
+  }
+  return pts;
+}
+const mainPts = addPoints(screens.main, 3);
+const modePts = addPoints(screens.mode, 3);
+const pausePts = addPoints(screens.pause, 3);
+addPoints(screens.controlsHub, 2);
+const docListeners = {};
+const pad = { buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0] };
+let rafCb = null;
+const calls = { resume: 0, suppress: 0, pause: 0 };
+const sandbox = {
+  console, setTimeout, clearTimeout, queueMicrotask, btoa, atob,
+  innerWidth: 1200, innerHeight: 800,
+  localStorage: { _d: {}, getItem(k) { return this._d[k] ?? null; },
+    setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } },
+  navigator: { getGamepads: () => [pad] },
+  Image: class { set src(v) {} },
+  requestAnimationFrame: cb => { rafCb = cb; return 1; },
+  addEventListener: () => {}, removeEventListener: () => {},
+  document: {
+    body: new El('body'),
+    getElementById: getEl,
+    createElement: t => new El(t),
+    querySelector: () => null,
+    querySelectorAll: sel => sel === '[data-screen]' ? Object.values(screens) : [],
+    addEventListener: (t, f) => { (docListeners[t] ||= []).push(f); },
+  },
+};
+sandbox.window = sandbox;
+sandbox.window.__snr2 = {
+  resume: () => calls.resume++, pause: () => calls.pause++,
+  suppressPadJump: () => calls.suppress++,
+  photoCam: { active: false }, state: null,
+};
+vm.createContext(sandbox);
+vm.runInContext(menusSrc, sandbox);
+const menus = sandbox.window.__snrMenus;
+const backTop = getEl('menuBackTop');
+const selectedIn = pts => pts.filter(p => p._cls.has('selected'));
+const clickCapture = el => docListeners.click.forEach(f => f({
+  target: el, detail: 1, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {},
+}));
+
+// Titel: kein Zurueckknopf
+ok(menus.screen === 'title', 'start title');
+ok(backTop._cls.has('hidden'), 'back hidden on title');
+
+// Hauptmenue: genau einer aktiv, Rest ausgegraut, Zurueckknopf sichtbar
+menus.showScreen('main');
+ok(selectedIn(mainPts).length === 1, 'main one selected');
+ok(mainPts.filter(p => p._cls.has('menu-dimmed')).length === 2, 'main others dimmed');
+ok(!backTop._cls.has('hidden'), 'back visible in main');
+
+// Mehrere antippen: nie mehr als einer aktiv (Leons Fehler)
+clickCapture(mainPts[1]); await Promise.resolve();
+ok(selectedIn(mainPts).length === 1 && mainPts[1]._cls.has('selected'), 'tap2 only selected');
+clickCapture(mainPts[2]); await Promise.resolve();
+ok(selectedIn(mainPts).length === 1 && mainPts[2]._cls.has('selected'), 'tap3 only selected');
+ok(!mainPts[1]._cls.has('selected') && !mainPts[1]._cls.has('focused') &&
+   mainPts[1]._cls.has('menu-dimmed'), 'tap2 greyed out again');
+clickCapture(mainPts[0]); await Promise.resolve();
+ok(selectedIn(mainPts).length === 1 && mainPts[0]._cls.has('selected'), 'tap1 only selected');
+
+// Zurueckknopf oben rechts: Hauptmenue -> Titel
+backTop.click();
+ok(menus.screen === 'title' && backTop._cls.has('hidden'), 'back button to title');
+
+// Controller A im Menue = zurueck (Mode -> Hauptmenue)
+menus.showScreen('mode');
+ok(selectedIn(modePts).length === 1, 'mode one selected');
+pad.buttons[1].pressed = true; rafCb(); // Switch A
+ok(menus.screen === 'main', 'pad A back mode->main');
+pad.buttons[1].pressed = false; rafCb();
+
+// Pause-Menue: A = Spiel fortgesetzt
+menus.showScreen('pause');
+ok(selectedIn(pausePts).length === 1, 'pause one selected');
+pad.buttons[0].pressed = true; rafCb(); // Xbox/PS A unten
+ok(menus.screen === null, 'pad A resume leaves pause');
+ok(calls.resume === 1 && calls.suppress === 1, 'resume + jump suppressed');
+pad.buttons[0].pressed = false; rafCb();
+
+// Gameplay: A macht im Menue-System nichts
+pad.buttons[0].pressed = true; rafCb();
+ok(menus.screen === null && calls.resume === 1, 'pad A in gameplay no menu action');
+pad.buttons[0].pressed = false; rafCb();
+
+// Editor: Zurueckknopf sichtbar, A schliesst Editor -> Steuerungs-Hub
+menus.showScreen('controlsHub');
+getEl('controllerSettingsButton').click();
+ok(!getEl('editorPanel')._cls.has('hidden'), 'editor open');
+ok(!backTop._cls.has('hidden') && backTop.dataset.screen === 'editor', 'back visible in editor');
+pad.buttons[1].pressed = true; rafCb();
+ok(menus.screen === 'controlsHub' && getEl('editorPanel')._cls.has('hidden'), 'pad A closes editor');
+pad.buttons[1].pressed = false; rafCb();
+
+console.log(`menu-single tests ${n} ok`);

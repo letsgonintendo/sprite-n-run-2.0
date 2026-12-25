@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=touch-layout-2">
+  <link rel="stylesheet" href="styles.css?v=menu-single-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -114,7 +114,7 @@
               <span class="fly-sub cat-sub">Match, Items, Steuerung, Sound, Hilfe</span>
             </button>
           </nav>
-          <p class="hint">Pfeile / WASD / D-Pad: Auswahl · Enter / A / Start: OK · Esc / B: zurück · Touch: 1× tippen auswählen · 2× tippen öffnen</p>
+          <p class="hint">Pfeile / WASD / D-Pad: Auswahl · Enter / Start: OK · Esc / Controller A: zurück · Touch: 1× tippen auswählen · 2× tippen öffnen</p>
         </section>
 
         <!-- 3) Modus (Match-Setup Schritt 1) -->
@@ -681,7 +681,7 @@
               <span class="fly-sub cat-sub">Match verlassen</span>
             </button>
           </nav>
-          <p class="hint">Esc / B: weiter spielen · Steuerungs-Änderungen gelten sofort
+          <p class="hint">Esc / Controller A: weiter spielen · Steuerungs-Änderungen gelten sofort
               beim Weiterspielen · Online gibt es keinen Neustart (Hauptmenü beendet).</p>
         </section>
 
@@ -699,6 +699,8 @@
         </section>
       </div>
 
+      <button type="button" class="menu-back-top hidden" id="menuBackTop"
+        aria-label="Zurück">←</button>
       <div class="game-photo-bar hidden" id="gamePhotoBar" role="group" aria-label="Foto-Modus im Spiel">
         <span class="game-photo-hint">📷 Foto-Modus · 1 Finger/Stick/WASD: durch den Raum X/Y · 2 Finger: Kamera um die Kugel drehen · Pinch/Q·E: Zoom · F: Foto · Esc: zurück</span>
         <button type="button" id="gamePhotoShot">📸 Foto</button>
@@ -782,7 +784,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=touch-layout-2"></script>
-    <script type="module" src="src/menus.js?v=touch-layout-2"></script>
+    <script type="module" src="src/basic.js?v=menu-single-1"></script>
+    <script type="module" src="src/menus.js?v=menu-single-1"></script>
 </body>
 </html>

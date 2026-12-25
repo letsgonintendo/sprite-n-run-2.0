@@ -384,6 +384,7 @@ if (typeof document !== 'undefined') {
   const keys = new Set();
   const touch = { left: false, right: false, jump: false, attack: false };
   let prev = [{}, {}];
+  let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
 
   addEventListener('keydown', e => { keys.add(e.code); if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault(); });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -402,10 +403,14 @@ if (typeof document !== 'undefined') {
     if (i === 0) {
       const pad = navigator.getGamepads?.()[0];
       const ax = pad?.axes?.[0] || 0;
+      const padJump = !!pad?.buttons?.[0]?.pressed;
+      if (suppressPadJump && !padJump && !pad?.buttons?.[1]?.pressed)
+        suppressPadJump = false;
       cur = {
         left: keys.has('KeyA') || touch.left || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
         right: keys.has('KeyD') || touch.right || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
-        jump: keys.has('KeyW') || keys.has('Space') || touch.jump || !!pad?.buttons?.[0]?.pressed,
+        jump: keys.has('KeyW') || keys.has('Space') || touch.jump ||
+          (padJump && !suppressPadJump),
         attack: keys.has('KeyF') || keys.has('KeyJ') || touch.attack || !!pad?.buttons?.[2]?.pressed,
       };
     } else {
@@ -599,6 +604,7 @@ if (typeof document !== 'undefined') {
     start,
     pause: () => { paused = true; },
     resume: () => { paused = false; last = performance.now(); },
+    suppressPadJump: () => { suppressPadJump = true; },
     get state() { return state; },
     get paused() { return paused; },
     photoCam,
@@ -667,5 +673,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-layout-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=menu-single-1',{updateViaCache:'none'}).catch(() => {});
 }
