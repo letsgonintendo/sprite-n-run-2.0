@@ -1,21 +1,78 @@
-// Sprite N Run 2.0 — Basic Reset.
-// Keine Texturen, keine Charakter-Profile, keine Spezial-Moves.
-// Nur Unity-Standard-Platzhalter: Capsule (Spieler), Cube (Blöcke),
-// Plane (Boden), Sphere (Punkt). Alle Spieler identisch.
+// Sprite N Run 2.0 — Movement-Aufbau auf Basic-Basis.
+// Keine Texturen. Crash Dummy (menschliche Anatomie) + Cube-Bloecke.
+// Movement nach Leons Spec 25.12. (Frame-Werte bei 60 fps):
+// Triple Jump Fenster 12 Frames, Instant Wall Jump Frames 0-6,
+// Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
+// Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
+// Angriffe / spezielle Manoever.
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
+export const FPS = 60;
 export const MOVE = Object.freeze({
-  maxSpeed: 330, accel: 2400, friction: 2600, airAccel: 1700,
-  gravity: 1900, jumpSpeed: 820, jumpCut: 0.45, maxFall: 1050,
+  maxSpeed: 330, accel: 2400, friction: 2600,
+  gravity: 1900, jumpCut: 0.45, maxFall: 1050,
   coyote: 0.08, jumpBuffer: 0.10,
+  // Triple Jump: Sprung 1/2/3, Fenster nach Landung
+  jumpSpeeds: Object.freeze([820, 905, 995]),
+  tripleWindowFrames: 12, tripleMinSpeed: 170, tripleBoost: 70,
+  // Doppelsprung (einmal pro Luftphase, auch nach Sprung 3)
+  doubleJumpSpeed: 760,
+  // Wall Slide / Wall Jump
+  wallSlideSpeed: 175, wallInstantFrames: 6, wallSlideReadyFrames: 10,
+  wallJumpSpeed: 850, wallJumpAway: 365, wallJumpMinimalAway: 135,
+  // Momentum-Lenkung in der Luft
+  airAccelBase: 450, airAccelMomentum: 1050, airReverseDecel: 780,
+  headBonkDown: 300,
 });
+export const tripleWindow = MOVE.tripleWindowFrames / FPS;
+export const wallInstantWindow = MOVE.wallInstantFrames / FPS;
+export const wallSlideReady = MOVE.wallSlideReadyFrames / FPS;
+
+// Crash Dummy, normale menschliche Anatomie (Seitenansicht, ~7 Kopfhoehen
+// auf 96 px). Armmasse sind die einzige Quelle fuer Animation + Hitbox.
+export const DUMMY = Object.freeze({
+  w: 36, h: 96, headR: 11, neck: 5,
+  shoulderY: 30, hipY: 56,
+  upperArm: 28, forearm: 26, fistR: 9,
+  thigh: 24, shin: 22,
+});
+export const ARM_LENGTH = DUMMY.upperArm + DUMMY.forearm; // 54
 export const FIGHT = Object.freeze({
-  hp: 5, attackTime: 0.28, attackCooldown: 0.42, reach: 58,
-  height: 64, knockX: 360, knockY: -260, invuln: 0.45, winKOs: 3,
+  hp: 5, attackTime: 0.34, attackWindup: 0.09, attackActive: 0.13,
+  attackCooldown: 0.46, reach: ARM_LENGTH, height: DUMMY.fistR * 2,
+  knockX: 360, knockY: -260, invuln: 0.45, winKOs: 3,
 });
 
-// Standard-Blöcke (alle Cube, nur Typ/Farbe unterscheidet sie).
-// # = Cube solid, = = Cube-Plattform, ? = Item-Cube, B = bröckeliger Cube
+// Schulterpunkt des Schlagarms (Weltkoordinaten)
+export function shoulderPoint(p) {
+  return { x: p.x + p.w / 2 + p.face * 6, y: p.y + DUMMY.shoulderY };
+}
+// Hitbox = exakt der ausgestreckte Arm: Schulter bis Fingerspitze,
+// Hoehe = Faustdurchmesser. Was man sieht, ist das, was trifft.
+export function armHitbox(p) {
+  const s = shoulderPoint(p);
+  return {
+    x: p.face > 0 ? s.x : s.x - ARM_LENGTH,
+    y: s.y - DUMMY.fistR, w: ARM_LENGTH, h: DUMMY.fistR * 2,
+    tipX: s.x + p.face * ARM_LENGTH, shoulderX: s.x, shoulderY: s.y,
+  };
+}
+// Angriffsphase 0..1 (Windup -> Strike -> Recovery), Ausstreckung 0..1
+export function attackExtension(p) {
+  if (p.attackT <= 0) return 0;
+  const t = FIGHT.attackTime - p.attackT;
+  if (t < FIGHT.attackWindup) return -0.35 * (t / FIGHT.attackWindup); // Ausholen
+  const a = FIGHT.attackWindup + FIGHT.attackActive;
+  if (t < a) return (t - FIGHT.attackWindup) / FIGHT.attackActive; // Strike
+  return 1 - (t - a) / (FIGHT.attackTime - a); // Recovery
+}
+export const attackIsActive = p =>
+  p.attackT > 0 &&
+  (FIGHT.attackTime - p.attackT) >= FIGHT.attackWindup + FIGHT.attackActive * 0.55 &&
+  (FIGHT.attackTime - p.attackT) <= FIGHT.attackWindup + FIGHT.attackActive;
+
+// Standard-Bloecke (alle Cube). # solid, = Plattform, ? Item, B broeckelig.
+// Zwei Cube-Waende (Spalten 17 und 29) zum Wall-Slide/Wall-Jump-Testen.
 export const MAP = [
   '........................................',
   '........................................',
@@ -25,12 +82,12 @@ export const MAP = [
   '........................................',
   '.......?....................?...........',
   '.....=====......==========......=====...',
-  '........................................',
-  '..=====..........B....B..........=====..',
-  '........................................',
-  '..........=====..........=====..........',
-  '........................................',
-  '........................................',
+  '.................#...........#..........',
+  '..=====..........#....B......#....=====.',
+  '.................#...........#..........',
+  '..........=====..#.....=====.#..........',
+  '.................#...........#..........',
+  '.................#...........#..........',
   '########################################',
 ];
 export const BLOCK_TYPES = Object.freeze({
@@ -49,9 +106,13 @@ export function blockAt(tx, ty) {
 
 export function makePlayer(id, x) {
   return {
-    id, x, y: WORLD.h - UNIT - 84, w: 36, h: 84, // Unity Capsule: 0.75 x 1.75 Units
+    id, x, y: WORLD.h - UNIT - DUMMY.h, w: DUMMY.w, h: DUMMY.h,
     vx: 0, vy: 0, face: id === 0 ? 1 : -1, grounded: false,
     coyote: 0, jumpBuffer: 0, jumpHeld: false,
+    // Movement-Zustand
+    jumpStage: 0, chainStage: 1, chainWindow: 0, airJump: true,
+    wallDir: 0, wallContactT: 0, slideT: 0, wallSliding: false,
+    lastJump: '',
     hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, invuln: 0,
     hitDone: false, color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
@@ -81,8 +142,28 @@ function solidsAround(p) {
 }
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+// Wandprobe: liegt direkt links/rechts ein solider Cube an?
+export function probeWall(p) {
+  for (const dir of [1, -1]) {
+    const probe = { x: p.x + dir * 3, y: p.y + 4, w: p.w, h: p.h - 8 };
+    if (solidsAround(probe).some(b => overlap(probe, b))) return dir;
+  }
+  return 0;
+}
+
+function land(p) {
+  p.grounded = true; p.vy = 0; p.airJump = true;
+  p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; p.wallSliding = false;
+  // Triple-Kette: Landung startet das Frame Window fuer den naechsten Sprung
+  if ((p.jumpStage === 1 || p.jumpStage === 2) && Math.abs(p.vx) >= MOVE.tripleMinSpeed) {
+    p.chainStage = p.jumpStage + 1;
+    p.chainWindow = tripleWindow;
+  } else { p.chainStage = 1; p.chainWindow = 0; }
+  p.jumpStage = 0;
+}
+
 function moveAndCollide(state, p, dt) {
-  // X
+  // X: Wand stoppt horizontales Momentum komplett
   p.x += p.vx * dt;
   for (const b of solidsAround(p)) if (overlap(p, b)) {
     if (p.vx > 0) p.x = b.x - p.w; else if (p.vx < 0) p.x = b.x + b.w;
@@ -94,15 +175,17 @@ function moveAndCollide(state, p, dt) {
   p.grounded = false;
   p.y += p.vy * dt;
   for (const b of solidsAround(p)) if (overlap(p, b)) {
-    if (p.vy > 0) { p.y = b.y - p.h; p.vy = 0; p.grounded = true; }
+    if (p.vy > 0) { p.y = b.y - p.h; land(p); }
     else if (p.vy < 0) {
-      p.y = b.y + b.h; p.vy = 0;
+      // Kopf gegen Block: Aufstieg bricht ab, aktiv nach unten
+      // beschleunigt -> schneller Boden, schneller Distanz.
+      p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
       if (b.ch === '?') hitItemCube(state, p, b);
     }
   }
   if (p.grounded) p.coyote = MOVE.coyote;
   else if (wasGrounded) p.coyote = Math.max(p.coyote, MOVE.coyote);
-  if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; p.vy = 0; p.grounded = true; }
+  if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; land(p); }
 }
 
 function hitItemCube(state, p, b) {
@@ -133,29 +216,111 @@ export function hurt(state, attacker, victim, dir) {
   return true;
 }
 
+export function wallJumpReady(p) {
+  if (!p.wallDir || p.grounded) return false;
+  // Instant nur Frames 0-6 nach Wandkontakt, sonst erst nach
+  // Slide-Frame 10 (Slide-Animation muss gelaufen sein).
+  return p.wallContactT <= wallInstantWindow || p.slideT >= wallSlideReady;
+}
+
+function doGroundJump(p) {
+  const inChain = p.chainWindow > 0 && p.chainStage > 1 &&
+    Math.abs(p.vx) >= MOVE.tripleMinSpeed;
+  const stage = inChain ? p.chainStage : 1;
+  p.jumpStage = stage;
+  p.vy = -MOVE.jumpSpeeds[stage - 1];
+  if (stage === 3) p.vx += Math.sign(p.vx) * MOVE.tripleBoost;
+  p.lastJump = stage === 1 ? 'Sprung' : stage === 2 ? 'Triple 2' : 'Triple 3';
+  p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
+  p.chainWindow = 0; p.chainStage = 1;
+}
+
+function doWallJump(p, dir) {
+  const holdingToward = dir === p.wallDir;
+  p.vy = -MOVE.wallJumpSpeed;
+  // Richtung Wand halten: minimal weg, danach ohne Momentum zurueck
+  // zur Wand. Weg/neutral halten: normaler Abpraller mit Distanz.
+  p.vx = -p.wallDir * (holdingToward ? MOVE.wallJumpMinimalAway : MOVE.wallJumpAway);
+  p.face = -p.wallDir;
+  p.lastJump = holdingToward ? 'Wall Jump (minimal)' : 'Wall Jump';
+  p.jumpStage = 0; p.chainStage = 1; p.chainWindow = 0;
+  p.airJump = true; // Wandkontakt resettet Doppelsprung
+  p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; p.wallSliding = false;
+  p.jumpBuffer = 0; p.grounded = false;
+}
+
 export function stepPlayer(state, p, input, dt) {
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
   p.coyote = Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
   if (input.jumpPressed) p.jumpBuffer = MOVE.jumpBuffer;
-
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  if (dir) {
-    p.face = dir;
-    p.vx += dir * (p.grounded ? MOVE.accel : MOVE.airAccel) * dt;
-  } else if (p.grounded) {
-    const s = Math.sign(p.vx);
-    p.vx -= s * Math.min(Math.abs(p.vx), MOVE.friction * dt);
-  }
-  p.vx = clamp(p.vx, -MOVE.maxSpeed, MOVE.maxSpeed);
 
-  if (p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) {
-    p.vy = -MOVE.jumpSpeed; p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
+  // Triple-Fenster laeuft; gestoppt = Kette reset
+  if (p.chainWindow > 0) {
+    p.chainWindow = Math.max(0, p.chainWindow - dt);
+    if (p.chainWindow === 0 || Math.abs(p.vx) < MOVE.tripleMinSpeed * 0.6) {
+      p.chainWindow = 0; p.chainStage = 1;
+    }
+  }
+
+  // Wandzustand vor der Bewegung (aus letzter Position)
+  const touching = p.grounded ? 0 : probeWall(p);
+  if (touching) {
+    if (p.wallDir !== touching) { p.wallDir = touching; p.wallContactT = 0; p.slideT = 0; }
+    p.wallContactT += dt;
+    p.airJump = true; // Reset bei Wandkontakt
+  } else { p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; }
+  p.wallSliding = !!touching && dir === touching && p.vy > -60;
+  if (p.wallSliding) p.slideT += dt; else if (!touching) p.slideT = 0;
+  if (dir) p.face = dir;
+
+  // Horizontale Steuerung
+  if (p.grounded) {
+    if (dir && Math.abs(p.vx) <= MOVE.maxSpeed) {
+      p.vx = clamp(p.vx + dir * MOVE.accel * dt, -MOVE.maxSpeed, MOVE.maxSpeed);
+    } else if (!dir) {
+      const s = Math.sign(p.vx);
+      p.vx -= s * Math.min(Math.abs(p.vx), MOVE.friction * dt);
+    }
+    // Triple-Boost baut sich am Boden auf maxSpeed ab
+    if (Math.abs(p.vx) > MOVE.maxSpeed) {
+      p.vx = Math.sign(p.vx) * Math.max(MOVE.maxSpeed, Math.abs(p.vx) - 900 * dt);
+    }
+  } else if (dir) {
+    const momentum = Math.min(1, Math.abs(p.vx) / MOVE.maxSpeed);
+    if (p.vx === 0 || Math.sign(p.vx) === dir) {
+      // Je mehr Momentum, desto mehr Lenkung; ohne Momentum halbwegs
+      p.vx += dir * (MOVE.airAccelBase + momentum * MOVE.airAccelMomentum) * dt;
+    } else {
+      // Richtungswechsel: Momentum langsam abbauen, erst langsamer
+      // in alte Richtung, dann langsam in die neue. Kein Instant-Turn.
+      p.vx += dir * MOVE.airReverseDecel * dt;
+    }
+    const cap = MOVE.maxSpeed + MOVE.tripleBoost;
+    p.vx = clamp(p.vx, -cap, cap);
+    // Luft-Lenkung beschleunigt nicht ueber Laufgeschwindigkeit
+    // (nur Triple-3-Boost darf darueber liegen)
+    if (Math.sign(p.vx) === dir && Math.abs(p.vx) > MOVE.maxSpeed && p.jumpStage !== 3) {
+      p.vx = dir * MOVE.maxSpeed;
+    }
+  }
+
+  // Spruenge: Boden/Triple > Wall > Doppel
+  if (p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
+  else if (p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
+  else if (p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump) {
+    p.vy = -MOVE.doubleJumpSpeed;
+    p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung';
+    p.jumpStage = 0;
   }
   if (!input.jump && p.jumpHeld && p.vy < 0) p.vy *= MOVE.jumpCut;
   p.jumpHeld = !!input.jump;
+
+  // Schwerkraft / Wall Slide
   p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
+  if (p.wallSliding && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
 
   if (input.attackPressed && p.attackCd <= 0) {
     p.attackT = FIGHT.attackTime; p.attackCd = FIGHT.attackCooldown; p.hitDone = false;
@@ -164,15 +329,13 @@ export function stepPlayer(state, p, input, dt) {
 
   if (p.attackT > 0) {
     p.attackT -= dt;
-    const foe = state.players[1 - p.id];
-    const box = {
-      x: p.face > 0 ? p.x + p.w : p.x - FIGHT.reach,
-      y: p.y + 10, w: FIGHT.reach, h: FIGHT.height,
-    };
-    // Loop-Welt: Gegner ggf. um eine Weltbreite versetzt prüfen
-    for (const shift of [-WORLD.w, 0, WORLD.w]) {
-      if (!p.hitDone && overlap(box, { ...foe, x: foe.x + shift })) {
-        if (hurt(state, p, foe, p.face)) p.hitDone = true;
+    if (attackIsActive(p) && !p.hitDone) {
+      const foe = state.players[1 - p.id];
+      const box = armHitbox(p);
+      for (const shift of [-WORLD.w, 0, WORLD.w]) {
+        if (overlap(box, { ...foe, x: foe.x + shift })) {
+          if (hurt(state, p, foe, p.face)) p.hitDone = true;
+        }
       }
     }
   }
@@ -199,8 +362,7 @@ export function step(state, inputs, dt) {
   if (state.over) return state;
   state.t += dt;
   stepPlayer(state, state.players[0], inputs[0], dt);
-  stepPlayer(state, state.players[1], state.mode === 'cpu' ? botInput(state, dt) : inputs[1], dt);
-  // Stomp: von oben auf den Gegner = Treffer + Abpraller (Basic Jump'n'Run)
+  stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
   const [a, b] = state.players;
   if (overlap(a, b)) {
     if (a.vy > 120 && a.y + a.h - b.y < 30) { if (hurt(state, a, b, a.face)) a.vy = -560; }
@@ -254,41 +416,96 @@ if (typeof document !== 'undefined') {
     return out;
   }
 
-  function drawCapsule(p, camX) {
-    // Unity Capsule als Platzhalter: Kapselkörper + einfache Arme/Beine aus Cubes
+  function limb(x1, y1, x2, y2, w, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.fillStyle = '#e5e7eb';
+    ctx.beginPath(); ctx.arc(x2, y2, w * 0.42, 0, 7); ctx.fill(); // Gelenk
+  }
+
+  // Crash Dummy: Kopf, Hals, Torso, Becken, Ober-/Unterarme, Ober-/
+  // Unterschenkel mit Gelenken. Schlagarm exakt ARM_LENGTH lang.
+  function drawDummy(p, camX) {
     for (const shift of [-WORLD.w, 0, WORLD.w]) {
       const x = p.x + shift - camX, y = p.y;
-      if (x < -120 || x > canvas.width + 120) continue;
+      if (x < -160 || x > canvas.width + 160) continue;
       ctx.save();
       if (p.invuln > 0 && Math.floor(state.t * 16) % 2) ctx.globalAlpha = 0.45;
-      // Beine (Cube)
-      ctx.fillStyle = '#555f6a';
-      const run = p.grounded && Math.abs(p.vx) > 30 ? Math.sin(state.t * 14) * 8 : 0;
-      ctx.fillRect(x + 4 + run, y + p.h - 22, 11, 22);
-      ctx.fillRect(x + p.w - 15 - run, y + p.h - 22, 11, 22);
-      // Capsule-Körper
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.roundRect(x, y, p.w, p.h - 18, 18);
-      ctx.fill();
-      ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.stroke();
-      // Auge = Blickrichtung
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(x + p.w / 2 + p.face * 8, y + 24, 6, 0, 7); ctx.fill();
-      ctx.fillStyle = '#222';
-      ctx.beginPath(); ctx.arc(x + p.w / 2 + p.face * 10, y + 24, 3, 0, 7); ctx.fill();
-      // Arm (Cube) / Angriff
-      ctx.fillStyle = p.color;
-      if (p.attackT > 0) {
-        const ext = Math.sin((1 - p.attackT / FIGHT.attackTime) * Math.PI) * FIGHT.reach;
-        const ax = p.face > 0 ? x + p.w : x - ext;
-        ctx.fillRect(ax, y + 34, Math.max(14, ext), 13);
-        ctx.strokeRect(ax, y + 34, Math.max(14, ext), 13);
-      } else {
-        ctx.fillRect(p.face > 0 ? x + p.w - 4 : x - 10, y + 36, 14, 13);
+      const cx = x + p.w / 2, f = p.face;
+      const shoulder = { x: cx + f * 6, y: y + DUMMY.shoulderY };
+      const hip = { x: cx, y: y + DUMMY.hipY };
+      const run = p.grounded && Math.abs(p.vx) > 30 ? Math.sin(state.t * 14) : 0;
+      const air = !p.grounded;
+      // Beine: Huefte -> Knie -> Fuss (thigh/shin)
+      for (const side of [1, -1]) {
+        const swing = p.wallSliding ? 0.25 * side
+          : air ? (side > 0 ? 0.55 : -0.35) : run * side;
+        const knee = { x: hip.x + f * swing * 16 + side * 3, y: hip.y + DUMMY.thigh - Math.abs(swing) * 6 };
+        const foot = { x: knee.x + f * swing * 14, y: y + DUMMY.h - 3 - Math.max(0, swing) * 8 };
+        limb(hip.x, hip.y, knee.x, knee.y, 11, side > 0 ? '#4b5563' : '#374151');
+        limb(knee.x, knee.y, foot.x, foot.y, 9, side > 0 ? '#6b7280' : '#4b5563');
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(foot.x - 3, foot.y - 3, 15 * f > 0 ? 15 : 15, 6);
       }
+      // Torso + Becken (Dummy-Gelb mit Zielscheibe)
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(cx - 13, y + 24); ctx.lineTo(cx + 13, y + 24);
+      ctx.lineTo(cx + 10, hip.y + 6); ctx.lineTo(cx - 10, hip.y + 6);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = p.color; ctx.fillRect(cx - 12, hip.y, 24, 10); // Becken/Guertel
+      for (const [r, c] of [[9, '#111827'], [6, '#facc15'], [3, '#dc2626']]) {
+        ctx.fillStyle = c; ctx.beginPath();
+        ctx.arc(cx, y + 42, r, 0, 7); ctx.fill();
+      }
+      // Hinterer Arm
+      const backElbow = { x: shoulder.x - f * 14, y: shoulder.y + 22 };
+      const backHand = { x: backElbow.x - f * 6, y: backElbow.y + 22 };
+      limb(shoulder.x, shoulder.y, backElbow.x, backElbow.y, 10, '#d6a419');
+      limb(backElbow.x, backElbow.y, backHand.x, backHand.y, 8, '#eab308');
+      // Kopf + Hals mit Zielmarkierung
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(cx - 4, y + 18, 8, DUMMY.neck + 4);
+      ctx.beginPath(); ctx.arc(cx + f * 2, y + DUMMY.headR, DUMMY.headR, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#111827'; ctx.stroke();
+      ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + f * 2 - 7, y + DUMMY.headR); ctx.lineTo(cx + f * 2 + 7, y + DUMMY.headR);
+      ctx.moveTo(cx + f * 2, y + DUMMY.headR - 7); ctx.lineTo(cx + f * 2, y + DUMMY.headR + 7);
+      ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(cx + f * 7, y + DUMMY.headR - 2, 2.4, 0, 7); ctx.fill();
+      // Schlagarm: Oberarm + Unterarm, Spitze exakt bei ARM_LENGTH
+      const ext = attackExtension(p);
+      let elbow, hand;
+      if (p.attackT > 0) {
+        const reach = ext * ARM_LENGTH;
+        hand = { x: shoulder.x + f * reach, y: shoulder.y - Math.max(0, -ext) * 10 };
+        const bend = Math.sqrt(Math.max(0,
+          DUMMY.upperArm ** 2 - (reach / 2) ** 2)) * (ext >= 1 ? 0 : 1);
+        elbow = { x: shoulder.x + f * reach / 2, y: shoulder.y + bend * 0.55 };
+        // Hitbox-Umriss nur waehrend aktiver Frames (Lesbarkeit)
+        if (attackIsActive(p)) {
+          const box = armHitbox({ ...p, x: p.x + shift });
+          ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
+          ctx.strokeRect(box.x - camX, box.y, box.w, box.h);
+        }
+      } else if (p.wallSliding) {
+        elbow = { x: shoulder.x + f * 16, y: shoulder.y + 18 };
+        hand = { x: elbow.x + f * 14, y: elbow.y - 16 };
+      } else {
+        const sway = air ? -14 : run * 10;
+        elbow = { x: shoulder.x + f * (8 + sway * 0.4), y: shoulder.y + 24 };
+        hand = { x: elbow.x + f * (4 - sway * 0.5), y: elbow.y + 22 };
+      }
+      limb(shoulder.x, shoulder.y, elbow.x, elbow.y, 11, '#eab308');
+      limb(elbow.x, elbow.y, hand.x, hand.y, 9, '#facc15');
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(hand.x, hand.y, DUMMY.fistR * 0.72, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(p.name, x + p.w / 2, y - 8);
+      ctx.fillText(p.name, cx, y - 8);
       ctx.restore();
     }
   }
@@ -296,7 +513,6 @@ if (typeof document !== 'undefined') {
   function draw() {
     const p1 = state.players[0];
     const camX = clamp(p1.x + p1.w / 2 - canvas.width / 2, 0, WORLD.w - canvas.width);
-    // Hintergrund: einfarbig + Unit-Gitter (keine Textur)
     ctx.fillStyle = '#20262e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
     for (let gx = -(camX % UNIT); gx < canvas.width; gx += UNIT) {
@@ -305,11 +521,9 @@ if (typeof document !== 'undefined') {
     for (let gy = 0; gy < canvas.height; gy += UNIT) {
       ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
     }
-    // Sphere (Punkt-Markierung Mitte)
     ctx.fillStyle = '#e5e7eb';
     ctx.beginPath(); ctx.arc(state.sphere.x - camX, state.sphere.y, state.sphere.r, 0, 7); ctx.fill();
     ctx.strokeStyle = '#222'; ctx.stroke();
-    // Blöcke: Unity Cube, flache Farbe + Kante
     const tx0 = Math.floor(camX / UNIT) - 1, tx1 = tx0 + canvas.width / UNIT + 2;
     for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const b = blockAt(tx, ty);
@@ -320,7 +534,6 @@ if (typeof document !== 'undefined') {
       ctx.fillRect(x, y, UNIT, UNIT);
       ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, UNIT - 2, UNIT - 2);
-      // Cube-Oberseite andeuten (flach, keine Textur)
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.fillRect(x, y, UNIT, 7);
       if (b.ch === '?') {
@@ -328,11 +541,16 @@ if (typeof document !== 'undefined') {
         ctx.fillText(used ? '·' : '?', x + UNIT / 2, y + 34);
       }
     }
-    drawCapsule(state.players[1], camX);
-    drawCapsule(state.players[0], camX);
+    drawDummy(state.players[1], camX);
+    drawDummy(state.players[0], camX);
     const [a, b] = state.players;
+    const moveInfo = a.wallSliding ? 'Wall Slide'
+      : a.chainWindow > 0 ? `Triple-Fenster → Sprung ${a.chainStage}`
+      : !a.grounded && a.airJump ? 'Doppelsprung bereit'
+      : a.lastJump || '';
     hud.textContent = `P1  HP ${'♥'.repeat(Math.max(0, a.hp))}  K.O. ${a.kos}/${FIGHT.winKOs}` +
       `    ·    ${state.mode === 'cpu' ? 'CPU' : 'P2'}  HP ${'♥'.repeat(Math.max(0, b.hp))}  K.O. ${b.kos}/${FIGHT.winKOs}` +
+      (moveInfo ? `    ·    ${moveInfo}` : '') +
       (state.message ? `    ·    ${state.message}` : '');
     if (state.over) {
       overlay.classList.remove('hidden');
@@ -346,7 +564,11 @@ if (typeof document !== 'undefined') {
     if (!state) return;
     acc += Math.min(0.1, (now - last) / 1000); last = now;
     const dt = 1 / 120;
-    while (acc >= dt) { step(state, [readInput(0), readInput(1)], dt); acc -= dt; }
+    while (acc >= dt) {
+      const i0 = readInput(0);
+      const i1 = state.mode === 'cpu' ? botInput(state, dt) : readInput(1);
+      step(state, [i0, i1], dt); acc -= dt;
+    }
     draw();
   }
   requestAnimationFrame(frame);
