@@ -423,6 +423,7 @@ function openTouchLayoutEditor(){
   document.body.classList.add('editor-open');
   let player=0, selected='jump';
   panel.innerHTML=`<div class="editor-card touch-layout-card">
+    <h2>📱 Touch-Layout gestalten</h2><p class="hint">Buttons direkt ziehen – keine Tabelle.</p>
     <div class="profile-tabs" id="touchPlayerTabs">${[1,2,3,4].map(i=>
       `<button type="button" class="menu-item menu-bar" data-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
     <div class="editor-canvas touch-layout-canvas" id="touchLayoutCanvas" aria-label="Touch-Layout gestalten">
@@ -822,4 +823,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   get screen(){return screen;}};
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-layout-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=touch-layout-2">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -268,7 +268,7 @@
             <button class="fly-item cat-bar" id="mobileSettingsButton" type="button" data-device-kind="touch">
               <span class="fly-symbol cat-symbol" aria-hidden="true">📱</span>
               <span class="fly-label cat-label">Mobile Settings</span>
-              <span class="fly-sub cat-sub">Touch-Layout, Gesten, Belegung &amp; Sprint</span>
+              <span class="fly-sub cat-sub">Nur Layout gestalten – keine Tabelle</span>
             </button>
             <button class="fly-item cat-bar" id="controllerSettingsButton" type="button" data-device-kind="pad">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
@@ -295,7 +295,7 @@
           <p class="menu-summary">Tippen oder ◀ ▶ zum Ändern – wird sofort gespeichert.</p>
           <nav class="menu-list menu-list-row" aria-label="Einstellungsbereiche">
             <button class="menu-item menu-bar" id="itemsButton" type="button">🎒 Items<span class="menu-sub">Wer bekommt welches Item?</span></button>
-            <button class="menu-item menu-bar" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Layout + Mapping Editor</span></button>
+            <button class="menu-item menu-bar" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span></button>
             <button class="menu-item menu-bar" id="helpButton" type="button">? Hilfe</button>
           </nav>
           <div class="menu-list" id="settingsList"></div>
@@ -673,7 +673,7 @@
             <button class="fly-item cat-bar pause-bar cat-controls" id="pauseControls" type="button" data-cat="controls">
               <span class="fly-symbol cat-symbol sym-controls" aria-hidden="true">🎮</span>
               <span class="fly-label cat-label">Steuerung</span>
-              <span class="fly-sub cat-sub">Layout + Mapping Editor</span>
+              <span class="fly-sub cat-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span>
             </button>
             <button class="fly-item cat-bar pause-bar cat-mainmenu" id="pauseMainMenu" type="button" data-cat="mainmenu">
               <span class="fly-symbol cat-symbol sym-mainmenu" aria-hidden="true">☰</span>
@@ -782,7 +782,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js"></script>
-    <script type="module" src="src/menus.js"></script>
+    <script type="module" src="src/basic.js?v=touch-layout-2"></script>
+    <script type="module" src="src/menus.js?v=touch-layout-2"></script>
 </body>
 </html>

@@ -14,4 +14,10 @@ ok(touch.includes('data-preset')&&touch.includes('touchLayoutReset'),'Presets Re
 ok(menus.includes("store.set('touchLayouts'")&&menus.includes('applyTouchLayout()'),'gespeichert angewendet');
 ok(css.includes('.touch-layout-canvas')&&css.includes('.touch-basic{position:absolute;inset:0'),'CSS Layout');
 ok(menus.includes("openEditor('Controller Setting')")&&menus.includes("openEditor('Tastatur Setting')"),'Controller Tastatur unveraendert');
+const html=fs.readFileSync(root+'index.html','utf8');
+const sw=fs.readFileSync(root+'sw.js','utf8');
+ok(html.includes('Nur Layout gestalten – keine Tabelle'),'sichtbar keine Tabelle');
+ok(html.includes('menus.js?v=touch-layout-2')&&html.includes('styles.css?v=touch-layout-2'),'Cache-Bust Assets');
+ok(sw.includes('touch-layout-2')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
+ok(menus.includes('Touch-Layout gestalten')&&menus.includes('Buttons direkt ziehen – keine Tabelle'),'Editor Ueberschrift');
 console.log(`touch-layout tests ${n} ok`);
