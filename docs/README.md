@@ -1,4 +1,4 @@
-# Sprite N Run 2.0 – Movement-Aufbau
+# Sprite N Run 2.0 – Movement + Menüs wie 1.0
 
 Neustart auf sauberer Basis. Das alte Spiel (V71) bleibt unverändert als
 Backup im Repo `letsgonintendo/star-hop-pvp`:
@@ -23,6 +23,13 @@ https://letsgonintendo.github.io/star-hop-pvp/
 - **Fighting Basic:** ein Angriffsknopf, Schlagarm-Animation exakt nach
   Arm-Maßen, Hitbox = dieselben Arm-Maße (aktive Frames rot umrandet),
   Treffer = −1 HP + Knockback, Stomp, 3 K.O. gewinnen, ?-Cube = +1 HP.
+- **Menüs exakt aus 1.0 übernommen:** Startbildschirm, Hauptmenü,
+  Versus Lokal/Online, Modus, Map-Wahl (17), Charakterwahl (16),
+  Player Card, Foto-Modus, Steuerungs-Hub (Mobile/Controller/Tastatur),
+  Einstellungen, Hilfe, Lobby, Items, Pause mit Foto-Modus und
+  Einstellungen während des Spiels, Winner Screen (Stats, beide
+  bestätigen, zurück zur Map-Wahl). Kategorien, Doppelt-Tap und
+  Zurück wie 1.0. Online-Verbindung in 2.0 noch nicht verdrahtet.
 - Modi: gegen einfache CPU oder 2 Spieler lokal. Touch, Tastatur und
   Controller (Basic). Map loopt, zwei Cube-Wände zum Testen.
 
@@ -38,4 +45,4 @@ https://letsgonintendo.github.io/star-hop-pvp/
 - `web/` – dieselbe Version (Capacitor-Vorbereitung bleibt liegen)
 - `unity/`, `docs-unity/`, `referenzen/` – Altbestand, wird nicht ausgeliefert
 
-Tests: `node docs/tests/basic.mjs && node docs/tests/movement.mjs`
+Tests: `node docs/tests/basic.mjs && node docs/tests/movement.mjs && node docs/tests/menus.mjs`

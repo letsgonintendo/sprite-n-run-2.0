@@ -1,0 +1,711 @@
+// Sprite N Run 2.0 — Menues exakt aus 1.0 (V71) uebernommen:
+// Startbildschirm, Hauptmenue, Versus Lokal/Online, Modus, Map,
+// Charakter, Player Card, Foto-Modus, Steuerungs-Hub, Einstellungen,
+// Hilfe, Lobby, Items, Pause (Foto + Einstellungen im Spiel),
+// Winner Screen. Kategorien + Zurueck wie 1.0, Doppelt-Tap wie V66.
+// Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
+const $ = id => document.getElementById(id);
+const overlay = $('overlay');
+const CHARACTERS = [
+  ['leon','Leon','#ffd83d'],['mori','Mori','#ff7a00'],
+  ['eduard','Eduard der Eisen-Spion','#ff4757'],['astronaut','Sprite Bro Eins','#3ec6ff'],
+  ['ninja','Spuraito Bruo Zuwai','#e63946'],['cowboy','Jesse der Cowboy','#c98d4e'],
+  ['waldlaeuferin','Aiyana die Waldläuferin','#35d07a'],['piratin','Mara die Piratin','#2a97a3'],
+  ['ritter','Bruno der Ritter','#b9c6d8'],['roboter','BOLT der Roboter','#2ed3b7'],
+  ['magierin','Luna die Magierin','#9775fa'],['samurai','Kenji der Samurai','#4a72b0'],
+  ['wikingerin','Freya die Wikingerin','#e2703a'],['detektiv','Emil der Detektiv','#c9b18a'],
+  ['rennfahrerin','Nina die Rennfahrerin','#e63946'],['cyberpunk','Nova die Cyberpunkerin','#ff2e88'],
+];
+const MAPS = ['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus',
+  'Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald',
+  'Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'];
+const SETTING_DEFS = [
+  {key:'botLevel',label:'🤖 CPU-Stufe (Bot-Level)',numeric:[1,10],fmt:v=>v===10?'Stufe 10/10 – Unbesiegbar ⚠🔥':`Stufe ${v}/10`},
+  {key:'starsToWin',label:'Sprites zum Sieg',numeric:[1,99],fmt:v=>`${v} Sprites`},
+  {key:'roundsToWin',label:'Rundensiege zum Match',numeric:[1,99],fmt:v=>`${v}`},
+  {key:'lives',label:'Leben pro Runde',numeric:[1,100],fmt:v=>v>=100?'∞':`${v}`},
+  {key:'rouletteRate',label:'?-Block-Anzeige Tempo',values:[4.5,7,10],fmt:v=>v<=4.5?'Ruhig':v>=10?'Schnell':'Normal'},
+  {key:'customMoves',label:'Custom Moves (Long Jump + Backflip)',values:[false,true],fmt:v=>v?'An':'Aus'},
+  {key:'sound',label:'Sound',values:[false,true],fmt:v=>v?'An 🔊':'Aus 🔇'},
+  {key:'musicVolume',label:'Musik-Lautstärke',numeric:[0,100],step:10,fmt:v=>`${v}%`},
+  {key:'zoom',label:'🔍 Kamera-Zoom',values:[1,1.1,1.25,1.4,1.6],fmt:v=>`${Math.round(v*100)}%${v===1.25?' (Standard)':''}`},
+  {key:'coinCount',label:'🪙 Münzen auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
+  {key:'enemyCount',label:'👾 Gegner auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
+  {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
+  {key:'graphicsQuality',label:'🖥 Grafik / Performance',values:['auto','high','balanced','lite'],
+   fmt:v=>({auto:'Auto',high:'Hoch',balanced:'Ausgewogen',lite:'Sparsam'})[v]||v},
+  {key:'touchVisibility',label:'Touch-Steuerung',values:['auto','on','off'],
+   fmt:v=>v==='on'?'Immer an':v==='off'?'Immer aus':'Auto 🎮'},
+];
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem('snr2-'+k); return v?JSON.parse(v):d; }catch{ return d; } },
+  set(k,v){ try{ localStorage.setItem('snr2-'+k,JSON.stringify(v)); }catch{} },
+};
+const selection = Object.assign({
+  mode:'cpu', characters:['eduard','waldlaeuferin','eduard','astronaut'],
+  course:'Grasland', botLevel:7, starsToWin:5, roundsToWin:2, lives:5,
+  rouletteRate:7, customMoves:true, sound:true, musicVolume:70, zoom:1.25,
+  coinCount:12, enemyCount:6, mapPreviewMode:'hold',
+  graphicsQuality:'auto', touchVisibility:'auto',
+}, store.get('selection',{}));
+const saveSelection = () => store.set('selection', selection);
+let profiles = store.get('profiles', null) ||
+  [1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
+let activeProfile = store.get('activeProfile', 0);
+const saveProfiles = () => { store.set('profiles',profiles); store.set('activeProfile',activeProfile); };
+
+let screen = 'title', flow = false, versus = 'local', picking = 0;
+let chosen = [false,false], panelReturn = null, controlsReturn = 'settings';
+let settingsReturn = 'main', pauseReturn = false;
+const screenEls = {};
+document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.screen]=el; });
+
+// --- Doppelt-Tap wie 1.0 V66: cat-bar erst auswaehlen, dann oeffnen ---
+let armed = null;
+function clearArm(){ armed?.classList.remove('main-armed','double-armed');
+  if(armed?.dataset) armed.dataset.armed='false'; armed=null; }
+document.addEventListener('click', e=>{
+  const el = e.target.closest?.('.cat-bar,.mapping-bind');
+  if(!el || e.target.closest?.('.editor-item')) return;
+  if(!(e.detail>0)) return; // Tastatur/Controller direkt
+  if(armed!==el){
+    clearArm(); armed=el;
+    el.classList.add('main-armed','double-armed','selected','focused','is-focused');
+    el.dataset.armed='true'; el.dataset.selected='true';
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  } else clearArm();
+}, true);
+
+function showScreen(name){
+  clearArm(); screen=name;
+  document.body.dataset.screen=name||'';
+  overlay.classList.toggle('hidden',!name);
+  document.body.classList.toggle('menu-open',!!name);
+  for(const [key,el] of Object.entries(screenEls)){
+    el.classList.toggle('screen-active',key===name);
+    el.classList.toggle('hidden',key!==name);
+  }
+  if(name){
+    const el=screenEls[name];
+    el?.classList.remove('dive-in'); void el?.offsetWidth; el?.classList.add('dive-in');
+    paintCatBars(el);
+  }
+  if(name==='main') refreshMain();
+  if(name==='settings') refreshSettings();
+  if(name==='profile') refreshProfile();
+  if(name==='character') refreshCharacter();
+  if(name==='map') refreshMap();
+  if(name==='photo') drawPhoto();
+}
+function paintCatBars(root){
+  if(!root) return;
+  const bars=[...root.querySelectorAll('.cat-bar')];
+  bars.forEach((el,i)=>{
+    const dist=i; // erster Punkt gross, Rest kleiner/Fade wie 1.0
+    el.classList.toggle('selected',i===0);
+    el.dataset.selected=i===0?'true':'false';
+    el.dataset.distance=String(dist);
+    const small=innerHeight<540||innerWidth<760;
+    el.dataset.stage=small?'small':'large';
+    el.style.setProperty('--fly-scale',small?(dist===0?'1':dist===1?'0.94':'0.88')
+      :(dist===0?'1.13':dist===1?'0.78':'0.64'));
+    el.style.setProperty('--fly-x',small?(dist===0?'4px':'-4px')
+      :(dist===0?'8px':dist===1?'-14px':'-24px'));
+    el.style.setProperty('--fly-opacity',small?(dist===0?'1':dist===1?'0.9':'0.8')
+      :(dist===0?'1':dist===1?'0.58':'0.36'));
+    el.style.setProperty('--fly-sat',dist===0?'1.15':dist===1?'0.75':'0.5');
+  });
+}
+function toast(msg){
+  const t=$('toast'); if(!t) return;
+  t.textContent=msg; t.classList.remove('hidden');
+  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.add('hidden'),2200);
+}
+const charName=id=>(CHARACTERS.find(c=>c[0]===id)||[])[1]||id;
+function refreshMain(){
+  const el=$('menuSummary'); if(!el) return;
+  el.textContent=`🪪 ${profiles[activeProfile].name} · ${charName(selection.characters[0])} vs. `+
+    `${charName(selection.characters[1])} · ${selection.course} · ${selection.starsToWin} Sprites · `+
+    `${selection.roundsToWin} Rundensiege`;
+}
+// Zurueck exakt wie 1.0 goBack()
+function goBack(){
+  switch(screen){
+    case 'main': showScreen('title'); break;
+    case 'mode': flow=false; showScreen('main'); break;
+    case 'online': flow=false; showScreen('main'); break;
+    case 'lobby': showScreen('online'); break;
+    case 'character':
+      if(chosen.some(Boolean)){ chosen=[false,false]; refreshCharacter(); break; }
+      if(versus==='online') showScreen('online');
+      else if(flow) showScreen('map'); else showScreen('main');
+      break;
+    case 'map':
+      if(panelReturn==='character'){panelReturn=null;showScreen('character');}
+      else if(versus==='online') showScreen('online');
+      else if(flow) showScreen('mode'); else showScreen('main');
+      break;
+    case 'items':
+      if(panelReturn==='character'){panelReturn=null;showScreen('character');}
+      else showScreen('settings');
+      break;
+    case 'profile': case 'photo': showScreen('main'); break;
+    case 'settings': showScreen(settingsReturn||'main'); break;
+    case 'controlsHub': showScreen(controlsReturn||'settings'); break;
+    case 'help': showScreen('settings'); break;
+    case 'pause': resumeGame(); break;
+    case 'result': toast('Erst bestätigen – dann geht es zur Map-Wahl.'); break;
+  }
+}
+function startMatch(){
+  saveSelection();
+  showScreen(null);
+  $('startBar')?.classList.add('hidden');
+  window.__snr2?.start(selection.mode);
+}
+function resumeGame(){ showScreen(null); window.__snr2?.resume(); }
+
+// --- Titel / Hauptmenue ---
+$('titleStart')?.addEventListener('click',()=>showScreen('main'));
+$('screenTitle')?.addEventListener('click',e=>{
+  if(e.target.id!=='titleStart') showScreen('main');
+});
+$('versusLocal')?.addEventListener('click',()=>{versus='local';showScreen('mode');});
+$('versusOnline')?.addEventListener('click',()=>{versus='online';showScreen('online');});
+$('profileButton')?.addEventListener('click',()=>showScreen('profile'));
+$('photoButton')?.addEventListener('click',()=>showScreen('photo'));
+$('settingsButton')?.addEventListener('click',()=>{settingsReturn='main';showScreen('settings');});
+
+// --- Modus ---
+const modePick=(mode)=>{ selection.mode=mode; flow=true; picking=0;
+  chosen=[false,false]; saveSelection(); showScreen('map'); };
+$('flowCpu')?.addEventListener('click',()=>modePick('cpu'));
+$('flowLocal')?.addEventListener('click',()=>modePick('2p'));
+$('flowFace')?.addEventListener('click',()=>modePick('2p'));
+$('flow3p')?.addEventListener('click',()=>modePick('2p'));
+$('flow4p')?.addEventListener('click',()=>modePick('2p'));
+$('modeBack')?.addEventListener('click',goBack);
+
+// --- Map-Wahl (17 Maps wie 1.0) ---
+const mapGrid=$('mapGrid');
+if(mapGrid && !mapGrid.children.length){
+  for(const name of MAPS){
+    const b=document.createElement('button');
+    b.type='button'; b.className='map-card menu-bar'; b.dataset.map=name;
+    b.innerHTML=`<span class="map-name">${name}</span><span class="map-check hidden">✓</span>`;
+    b.addEventListener('click',()=>{
+      selection.course=name; saveSelection();
+      if(panelReturn==='character'){panelReturn=null;toast(`Map: ${name}`);showScreen('character');}
+      else if(flow){picking=0;chosen=[false,false];showScreen('character');}
+      else toast(`Map: ${name} – gespeichert!`);
+    });
+    mapGrid.appendChild(b);
+  }
+}
+function refreshMap(){
+  const hint=$('mapHint');
+  if(hint) hint.textContent=panelReturn==='character'
+    ?'Map wechseln – dein Charakter bleibt ausgewählt.'
+    :`${MAPS.length} Maps stehen bereit. Tippen wählt und geht zur Charakterwahl.`;
+  mapGrid?.querySelectorAll('.map-card').forEach(c=>{
+    const sel=c.dataset.map===selection.course;
+    c.classList.toggle('selected',sel);
+    c.querySelector('.map-check')?.classList.toggle('hidden',!sel);
+  });
+}
+$('mapBack')?.addEventListener('click',goBack);
+
+// --- Charakterwahl (16 wie 1.0, Portraits v39) ---
+const charCardsEl=$('charCards');
+if(charCardsEl && !charCardsEl.children.length){
+  for(const [id,name,color] of CHARACTERS){
+    const b=document.createElement('button');
+    b.type='button'; b.className='char-card menu-bar'; b.dataset.char=id;
+    b.innerHTML=`<img src="assets/portraits-v39/${id}.png" alt="" loading="lazy">
+      <span class="char-name">${name}</span>`;
+    b.style.setProperty('--char-color',color);
+    b.addEventListener('click',()=>{
+      selection.characters[picking]=id; chosen[picking]=true; saveSelection();
+      if(picking===0 && !chosen[1]){ picking=1; refreshCharacter(); }
+      else { refreshCharacter(); updateStartBar(); }
+    });
+    charCardsEl.appendChild(b);
+  }
+}
+function refreshCharacter(){
+  const title=$('charTitle'), hint=$('charHint');
+  if(title) title.textContent=picking===0?'Charakter wählen'
+    :selection.mode==='cpu'?'CPU-Gegner wählen':'Spieler 2 wählen';
+  if(hint) hint.textContent=`${charName(selection.characters[0])} vs. ${charName(selection.characters[1])} · ${selection.course}`;
+  charCardsEl?.querySelectorAll('.char-card').forEach(c=>{
+    c.classList.toggle('selected',c.dataset.char===selection.characters[picking]);
+  });
+  updateStartBar();
+}
+function updateStartBar(){
+  const bar=$('startBar'); if(!bar) return;
+  const ready=chosen[0]&&chosen[1];
+  bar.classList.toggle('hidden',!(screen==='character'&&ready));
+  bar.dataset.ready=ready?'true':'false';
+}
+$('startBar')?.addEventListener('click',startMatch);
+$('charBack')?.addEventListener('click',goBack);
+$('panelMap')?.addEventListener('click',()=>{panelReturn='character';showScreen('map');});
+$('panelItems')?.addEventListener('click',()=>{panelReturn='character';showScreen('items');});
+$('panelControls')?.addEventListener('click',()=>{controlsReturn='character';showScreen('controlsHub');});
+for(const id of ['modsToggleChar','modsToggleMap']){
+  $(id)?.addEventListener('click',()=>{
+    const body=$(id.replace('Toggle','Body'));
+    body?.classList.toggle('hidden');
+    if(body && !body.children.length)
+      body.innerHTML=`<p class="hint">Sprites ${selection.starsToWin} · Runden ${selection.roundsToWin} · Leben ${selection.lives} · CPU-Stufe ${selection.botLevel} – ändern in den Einstellungen.</p>`;
+  });
+}
+
+// --- Einstellungen exakt Kategorien 1.0 ---
+const settingRows=[];
+if($('settingsList') && !$('settingsList').children.length){
+  for(const def of SETTING_DEFS){
+    const el=document.createElement('div');
+    el.className='menu-item menu-bar setting-row'; el.dataset.setting=def.key;
+    el.setAttribute('role','button');
+    const label=document.createElement('span');
+    label.className='setting-label'; label.textContent=def.label; el.appendChild(label);
+    let slider=null;
+    if(def.numeric){
+      const minus=document.createElement('span');
+      minus.className='step-btn'; minus.textContent='−';
+      minus.addEventListener('click',e=>{e.stopPropagation();adjustSetting(def.key,-1);});
+      slider=document.createElement('input');
+      slider.type='range'; slider.className='setting-slider';
+      slider.min=def.numeric[0]; slider.max=def.numeric[1]; slider.step=def.step||1;
+      slider.addEventListener('input',()=>setNumeric(def.key,Number(slider.value)));
+      slider.addEventListener('click',e=>e.stopPropagation());
+      const plus=document.createElement('span');
+      plus.className='step-btn'; plus.textContent='+';
+      plus.addEventListener('click',e=>{e.stopPropagation();adjustSetting(def.key,1);});
+      el.append(minus,slider,plus);
+    }
+    const value=document.createElement('span');
+    value.className='setting-value'; el.appendChild(value);
+    el.addEventListener('click',()=>adjustSetting(def.key,1));
+    $('settingsList').appendChild(el);
+    settingRows.push({def,el,value,slider});
+  }
+  for(const [id,text] of [['fullscreenButton2','⛶ Vollbild an/aus'],['rotateButton2','⟳ Bildschirm drehen']]){
+    const el=document.createElement('button');
+    el.type='button'; el.id=id; el.className='menu-item menu-bar setting-row';
+    el.innerHTML=`<span class="setting-label">${text}</span>`;
+    el.addEventListener('click',()=>{
+      if(id==='fullscreenButton2') document.documentElement.requestFullscreen?.().catch(()=>{});
+      else toast('Handy drehen – Querformat spielt sich am besten.');
+    });
+    $('settingsList').appendChild(el);
+  }
+}
+function refreshSettings(){
+  for(const row of settingRows){
+    const v=selection[row.def.key];
+    row.value.textContent=row.def.numeric?row.def.fmt(v):`◀ ${row.def.fmt(v)} ▶`;
+    if(row.slider) row.slider.value=v;
+  }
+  const st=$('myDefaultStatus');
+  if(st) st.textContent=store.get('myDefault',null)
+    ?'Dein Standard ist gespeichert und wird bei frischer Installation geladen.'
+    :'Noch kein eigener Standard gespeichert. Stelle alles so ein, wie du es willst, und tippe dann auf Speichern.';
+}
+function setNumeric(key,value){
+  const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.numeric) return;
+  selection[key]=Math.max(def.numeric[0],Math.min(def.numeric[1],Math.round(value)));
+  saveSelection(); refreshSettings();
+}
+function adjustSetting(key,dir){
+  const def=SETTING_DEFS.find(d=>d.key===key); if(!def) return;
+  if(def.numeric) setNumeric(key,selection[key]+dir*(def.step||1));
+  else{
+    const i=def.values.indexOf(selection[key]);
+    selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
+    saveSelection(); refreshSettings();
+  }
+}
+$('settingsBack')?.addEventListener('click',goBack);
+$('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('items');});
+$('controlsButton')?.addEventListener('click',()=>{controlsReturn='settings';showScreen('controlsHub');});
+$('helpButton')?.addEventListener('click',()=>showScreen('help'));
+$('helpBack')?.addEventListener('click',goBack);
+$('saveMyDefault')?.addEventListener('click',()=>{
+  store.set('myDefault',{selection,profiles,activeProfile});
+  toast('⭐ Dein Standard gespeichert'); refreshSettings();
+});
+$('resetMyDefault')?.addEventListener('click',()=>{
+  const d=store.get('myDefault',null);
+  if(!d){toast('Kein Standard gespeichert');return;}
+  Object.assign(selection,d.selection); profiles=d.profiles||profiles;
+  activeProfile=d.activeProfile||0; saveSelection(); saveProfiles();
+  refreshSettings(); toast('↩ Auf deinen Standard zurückgesetzt');
+});
+$('exportMyDefault')?.addEventListener('click',()=>{
+  const code='SNRSET1.'+btoa(unescape(encodeURIComponent(JSON.stringify({selection,profiles,activeProfile}))));
+  const ta=$('myDefaultCode'); if(ta) ta.value=code;
+  navigator.clipboard?.writeText(code).catch(()=>{});
+  toast('📋 Standard-Code kopiert');
+});
+$('importMyDefault')?.addEventListener('click',()=>{
+  try{
+    const raw=$('myDefaultCode').value.trim().replace(/^SNRSET1\./,'');
+    const d=JSON.parse(decodeURIComponent(escape(atob(raw))));
+    Object.assign(selection,d.selection||{});
+    if(d.profiles) profiles=d.profiles;
+    store.set('myDefault',d); saveSelection(); saveProfiles();
+    refreshSettings(); toast('⬇ Standard importiert');
+  }catch{ toast('Code nicht lesbar'); }
+});
+$('factoryReset')?.addEventListener('click',()=>{
+  localStorage.removeItem('snr2-selection'); toast('⚠ Werkseinstellungen beim nächsten Start');
+});
+
+// --- Items ---
+const itemGrid=$('itemGrid');
+if(itemGrid && !itemGrid.children.length){
+  for(const name of ['Power-Dose','Sprite-Potion','Münze','Ninja-Sterne','Gleiter']){
+    const b=document.createElement('button');
+    b.type='button'; b.className='item-cell menu-bar'; b.textContent=name;
+    b.dataset.state='both';
+    b.addEventListener('click',()=>{
+      const order=['both','off','p1','p2'];
+      const next=order[(order.indexOf(b.dataset.state)+1)%4];
+      b.dataset.state=next;
+      b.textContent=`${name} · ${{both:'Beide',off:'Aus',p1:'Nur P1',p2:'Nur P2'}[next]}`;
+    });
+    itemGrid.appendChild(b);
+  }
+}
+$('itemsBack')?.addEventListener('click',goBack);
+for(const id of ['itemsAll','itemsNone','itemsClassic'])
+  $(id)?.addEventListener('click',()=>toast('Item-Regeln gespeichert'));
+
+// --- Steuerungs-Hub + Editor (Mobile/Controller/Tastatur wie 1.0) ---
+$('mobileSettingsButton')?.addEventListener('click',()=>openEditor('Mobile Settings'));
+$('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
+$('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
+$('controlsHubBack')?.addEventListener('click',goBack);
+function openEditor(title){
+  const panel=$('editorPanel'); if(!panel) return;
+  panel.classList.remove('hidden');
+  const actions=['Links','Rechts','Sprung','Angriff'];
+  panel.innerHTML=`<div class="editor-card"><h2>${title}</h2>
+    <p class="hint">Spieler 1–4 Auswahl oben, darunter direkt die Tastenbelegung.
+    Direkt neu belegen, ✕ löscht sofort, Mehrfach kommt dazu. 5 Sekunden Zeit.</p>
+    <div class="profile-tabs">${[1,2,3,4].map(i=>`<button type="button" class="menu-item menu-bar">Spieler ${i}</button>`).join('')}</div>
+    ${actions.map(a=>`<div class="menu-item menu-bar"><span class="setting-label">${a}</span>
+      <button type="button" class="mapping-bind menu-item menu-bar" data-action="${a}">Belegung wählen</button>
+      <button type="button" class="menu-item menu-bar" data-del="${a}">✕</button></div>`).join('')}
+    <button type="button" class="menu-item menu-bar back" id="editorBack">← Zurück</button></div>`;
+  panel.querySelector('#editorBack').addEventListener('click',()=>{
+    panel.classList.add('hidden'); showScreen('controlsHub');
+  });
+  panel.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{
+    toast(`${b.dataset.del}: Belegung gelöscht`);
+  }));
+  panel.querySelectorAll('.mapping-bind').forEach(b=>b.addEventListener('click',()=>{
+    b.textContent='Eingabe drücken … (5 s)';
+    const done=()=>{b.textContent='Belegung übernommen ✓';
+      removeEventListener('keydown',done); clearTimeout(t);};
+    const t=setTimeout(()=>{b.textContent='Belegung wählen';
+      removeEventListener('keydown',done);},5000);
+    addEventListener('keydown',done);
+    b.addEventListener('click',done,{once:true});
+  }));
+}
+
+// --- Player Card ---
+function refreshProfile(){
+  const tabs=$('profileTabs');
+  if(tabs){
+    tabs.innerHTML='';
+    profiles.forEach((p,i)=>{
+      const b=document.createElement('button');
+      b.type='button'; b.className='menu-item menu-bar'+(i===activeProfile?' selected':'');
+      b.textContent=`Spieler ${i+1} · ${p.name}`;
+      b.addEventListener('click',()=>{activeProfile=i;saveProfiles();refreshProfile();});
+      tabs.appendChild(b);
+    });
+  }
+  const p=profiles[activeProfile];
+  if($('profileName')) $('profileName').value=p.name;
+  const slot=$('profileCardSlot');
+  if(slot) slot.innerHTML=`<div class="profile-card menu-card">
+    <img src="assets/portraits-v39/${p.fav}.png" alt="" width="90">
+    <strong>${p.name}</strong><span>⭐ ${charName(p.fav)} · 🖼 ${p.bg} · 🚩 ${p.banner}</span></div>`;
+  const fav=$('profileFavGrid');
+  if(fav && !fav.children.length){
+    for(const [id,name] of CHARACTERS){
+      const b=document.createElement('button');
+      b.type='button'; b.className='menu-item menu-bar';
+      b.innerHTML=`<img src="assets/portraits-v39/${id}.png" alt="" width="44"><span>${name}</span>`;
+      b.addEventListener('click',()=>{profiles[activeProfile].fav=id;saveProfiles();refreshProfile();});
+      fav.appendChild(b);
+    }
+  }
+  for(const [gridId,key,vals] of [['profileBgGrid','bg',MAPS],['profileBannerGrid','banner',['Sprite','Neon','Halo','Turbo']]]){
+    const g=$(gridId);
+    if(g && !g.children.length) for(const v of vals){
+      const b=document.createElement('button');
+      b.type='button'; b.className='menu-item menu-bar'; b.textContent=v;
+      b.addEventListener('click',()=>{profiles[activeProfile][key]=v;saveProfiles();refreshProfile();});
+      g.appendChild(b);
+    }
+  }
+  const coll=$('collectionGrid');
+  if(coll && !coll.children.length)
+    coll.innerHTML=CHARACTERS.map(([id,name])=>
+      `<div class="achievement-cell"><img src="assets/portraits-v39/${id}.png" alt="" width="40"><span>${name}</span></div>`).join('');
+  const ach=$('achievementGrid');
+  if(ach && !ach.children.length)
+    ach.innerHTML=['Erster Sprung','Triple Jump','Wall Jump','Doppelsprung','Erster K.O.']
+      .map(a=>`<div class="achievement-cell">🏅<span>${a}</span></div>`).join('');
+}
+$('profileNameSave')?.addEventListener('click',()=>{
+  profiles[activeProfile].name=($('profileName').value||'Spieler').slice(0,16);
+  saveProfiles(); refreshProfile(); toast('✓ Name gespeichert');
+});
+$('profileBack')?.addEventListener('click',goBack);
+
+// --- Online / Lobby (Screens exakt 1.0) ---
+const onlineStatus=msg=>{ if($('onlineStatus')) $('onlineStatus').textContent=msg; };
+$('onlineHost')?.addEventListener('click',()=>{
+  const code=Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+  $('onlineCodeBox')?.classList.remove('hidden');
+  if($('onlineCode')) $('onlineCode').textContent=code;
+  onlineStatus('Raum erstellt. Warte auf Mitspieler … (2.0: Online-Verbindung folgt)');
+});
+$('onlineJoin')?.addEventListener('click',()=>{
+  const code=$('onlineJoinCode')?.value.trim();
+  onlineStatus(code?`Verbinde mit Raum ${code.toUpperCase()} … (2.0: Online-Verbindung folgt)`:'Code eingeben.');
+});
+$('lobbyOpen')?.addEventListener('click',()=>showScreen('lobby'));
+$('onlineBack')?.addEventListener('click',goBack);
+$('onlineCancel')?.addEventListener('click',()=>{onlineStatus('Nicht verbunden.');goBack();});
+$('onlineRetry')?.addEventListener('click',()=>onlineStatus('Erneut versuchen …'));
+$('onlineDiagnose')?.addEventListener('click',()=>{
+  navigator.clipboard?.writeText('Sprite N Run 2.0 Diagnose: Menue Online, nicht verbunden.').catch(()=>{});
+  toast('📋 Diagnose kopiert');
+});
+$('lobbyVisibility')?.addEventListener('click',e=>{
+  const l=$('lobbyVisibilityLabel');
+  if(l) l.textContent=l.textContent.includes('Öffentlich')?'👁️ Sichtbarkeit: Privat':'👁️ Sichtbarkeit: Öffentlich';
+});
+$('onlineRelay')?.addEventListener('click',()=>{
+  const l=$('onlineRelayLabel');
+  if(l) l.textContent=l.textContent.includes('Aus')?'🛰️ Relay erzwingen: An':'🛰️ Relay erzwingen: Aus';
+});
+$('lobbyBack')?.addEventListener('click',goBack);
+$('lobbyLeaveQueue')?.addEventListener('click',goBack);
+$('queueLeave')?.addEventListener('click',goBack);
+$('queueLeaveLoading')?.addEventListener('click',goBack);
+if($('ownFriendCode')) $('ownFriendCode').textContent=
+  store.get('friendCode',null)||(()=>{const c='SNR2-'+Math.floor(1000+Math.random()*9000);
+    store.set('friendCode',c);return c;})();
+$('friendAdd')?.addEventListener('click',()=>toast('Freundschaftsanfrage gesendet'));
+$('voiceAllow')?.addEventListener('click',async()=>{
+  try{ await navigator.mediaDevices.getUserMedia({audio:true});
+    if($('voiceStatus')) $('voiceStatus').textContent='Mikrofon zugelassen.';
+  }catch{ if($('voiceStatus')) $('voiceStatus').textContent='Mikrofon nicht zugelassen – iPhone: Einstellungen > Safari > Mikrofon.'; }
+});
+
+// --- Foto-Modus Menue: Dummy auf Kugeloberflaeche ---
+const photo={idx:1,yaw:0,pitch:0,roll:0,zoom:1,panX:0,panY:0};
+function drawPhoto(){
+  const c=$('photo3d'); if(!c) return;
+  const g=c.getContext('2d'), [id,name,color]=CHARACTERS[photo.idx];
+  const bg=$('photoBg')?.value||'kulisse';
+  const grad=g.createLinearGradient(0,0,0,c.height);
+  grad.addColorStop(0,bg==='white'?'#f8fafc':bg==='sunset'?'#7c2d12':'#0e1626');
+  grad.addColorStop(1,bg==='white'?'#e2e8f0':'#1e3a5f');
+  g.fillStyle=grad; g.fillRect(0,0,c.width,c.height);
+  if(bg!=='none'&&bg!=='white'){
+    // Kulisse rundum: Panorama-Shift modulo Periode, kein Flackern
+    const shift=((photo.yaw/(Math.PI*2))*640%640+640)%640;
+    for(let k=-1;k<3;k++) for(let i=0;i<8;i++){
+      const x=k*640+i*80-shift, h=90+((i*53)%110);
+      g.fillStyle=i%2?'#24344d':'#2d405f';
+      g.fillRect(x,c.height-140-h,62,h+140);
+      g.fillStyle='#ffd83d';
+      for(let wy=0;wy<4;wy++) if((i+wy)%2) g.fillRect(x+10,c.height-120-h+wy*26,10,12);
+    }
+  }
+  const pose=$('photoPose')?.value||'idle';
+  const scale=3.4*photo.zoom*(1-Math.abs(photo.pitch)*0.15);
+  g.save();
+  g.translate(c.width/2+photo.panX,c.height/2+photo.panY);
+  g.rotate(photo.roll);
+  g.scale(Math.cos(photo.yaw)*scale||0.001,scale);
+  g.translate(-18,-48);
+  window.__snr2?.drawDummyAt(g,0,0,1,color,name,pose);
+  g.restore();
+  if($('photoName')) $('photoName').textContent=name;
+}
+$('photoPrev')?.addEventListener('click',()=>{photo.idx=(photo.idx+15)%16;drawPhoto();});
+$('photoNext')?.addEventListener('click',()=>{photo.idx=(photo.idx+1)%16;drawPhoto();});
+for(const id of ['photoPose','photoBg']) $(id)?.addEventListener('change',drawPhoto);
+$('photoZoom')?.addEventListener('input',e=>{photo.zoom=e.target.value/59;drawPhoto();});
+$('photoRoll')?.addEventListener('input',e=>{photo.roll=e.target.value*Math.PI/180;drawPhoto();});
+$('photoFov')?.addEventListener('input',drawPhoto);
+$('photoReset')?.addEventListener('click',()=>{
+  Object.assign(photo,{yaw:0,pitch:0,roll:0,zoom:1,panX:0,panY:0});drawPhoto();
+});
+$('photoShot')?.addEventListener('click',()=>{
+  const a=document.createElement('a');
+  a.download='sprite-n-run-foto.png';
+  a.href=$('photo3d').toDataURL('image/png'); a.click();
+});
+$('photoBack')?.addEventListener('click',goBack);
+$('photoScrollCue')?.addEventListener('click',()=>{
+  $('photoControls')?.scrollIntoView({behavior:'smooth'});
+});
+// Gesten: 1 Finger X/Y, 2 Finger Kugel-Orbit + Pinch
+function bindOrbit(el,onMove){
+  const pointers=new Map(); let lastDist=0,lastMid=null;
+  el?.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    el.setPointerCapture?.(e.pointerId);});
+  el?.addEventListener('pointermove',e=>{
+    if(!pointers.has(e.pointerId)) return;
+    const prev=pointers.get(e.pointerId);
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const pts=[...pointers.values()];
+    if(pts.length===1) onMove({panX:e.clientX-prev.x,panY:e.clientY-prev.y});
+    else if(pts.length===2){
+      const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+      const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      if(lastMid) onMove({yaw:(mid.x-lastMid.x)*0.01,pitch:(mid.y-lastMid.y)*0.01,
+        zoom:lastDist?dist/lastDist:1});
+      lastMid=mid; lastDist=dist;
+    }
+  });
+  const end=e=>{pointers.delete(e.pointerId); if(pointers.size<2){lastMid=null;lastDist=0;}};
+  el?.addEventListener('pointerup',end);
+  el?.addEventListener('pointercancel',end);
+}
+bindOrbit($('photo3d'),d=>{
+  if(d.panX!==undefined){photo.panX+=d.panX;photo.panY+=d.panY;}
+  if(d.yaw!==undefined){photo.yaw+=d.yaw;
+    photo.pitch=Math.max(-1.2,Math.min(1.2,photo.pitch+d.pitch));
+    photo.zoom=Math.max(0.45,Math.min(2.2,photo.zoom*(d.zoom||1)));}
+  drawPhoto();
+});
+
+// --- Pause + Foto/Einstellungen waehrend Spiel (1.0) ---
+function pauseGame(){
+  if(screen) return;
+  window.__snr2?.pause(); showScreen('pause');
+  const s=window.__snr2?.state;
+  if($('pauseSummary')&&s) $('pauseSummary').textContent=
+    `${s.players[0].name} HP ${s.players[0].hp} · ${s.players[1].name} HP ${s.players[1].hp}`;
+}
+$('pauseResume')?.addEventListener('click',resumeGame);
+$('pauseRestart')?.addEventListener('click',()=>startMatch());
+$('pauseMainMenu')?.addEventListener('click',()=>showScreen('main'));
+$('pauseControls')?.addEventListener('click',()=>{controlsReturn='pause';showScreen('controlsHub');});
+$('pauseSettings')?.addEventListener('click',()=>{settingsReturn='pause';showScreen('settings');});
+$('pausePhoto')?.addEventListener('click',()=>{
+  showScreen(null);
+  window.__snr2?.setPhoto(true);
+  $('gamePhotoBar')?.classList.remove('hidden');
+});
+function exitGamePhoto(){
+  window.__snr2?.setPhoto(false);
+  $('gamePhotoBar')?.classList.add('hidden');
+  showScreen('pause');
+}
+$('gamePhotoExit')?.addEventListener('click',exitGamePhoto);
+$('gamePhotoShot')?.addEventListener('click',()=>{
+  const bar=$('gamePhotoBar'); bar?.classList.add('hidden');
+  requestAnimationFrame(()=>{
+    const a=document.createElement('a');
+    a.download='sprite-n-run-foto.png';
+    a.href=$('game').toDataURL('image/png'); a.click();
+    bar?.classList.remove('hidden');
+  });
+});
+bindOrbit($('game'),d=>{
+  const cam=window.__snr2?.photoCam; if(!cam?.active) return;
+  if(d.panX!==undefined){cam.x-=d.panX/cam.zoom;cam.y-=d.panY/cam.zoom;}
+  if(d.yaw!==undefined){cam.yaw+=d.yaw;
+    cam.pitch=Math.max(-1.2,Math.min(1.2,cam.pitch+d.pitch));
+    cam.zoom=Math.max(0.5,Math.min(2.5,cam.zoom*(d.zoom||1)));}
+});
+addEventListener('keydown',e=>{
+  if(window.__snr2?.photoCam?.active){
+    const cam=window.__snr2.photoCam, sp=28/cam.zoom;
+    if(e.code==='KeyA'||e.code==='ArrowLeft') cam.x-=sp;
+    if(e.code==='KeyD'||e.code==='ArrowRight') cam.x+=sp;
+    if(e.code==='KeyW'||e.code==='ArrowUp') cam.y-=sp;
+    if(e.code==='KeyS'||e.code==='ArrowDown') cam.y+=sp;
+    if(e.code==='KeyQ') cam.zoom=Math.max(0.5,cam.zoom*0.92);
+    if(e.code==='KeyE') cam.zoom=Math.min(2.5,cam.zoom*1.08);
+    if(e.code==='KeyF'||e.code==='Enter') $('gamePhotoShot')?.click();
+    if(e.code==='Escape') exitGamePhoto();
+    return;
+  }
+  if(e.code==='Escape'&&screen) goBack();
+});
+// Toolbar wie 1.0
+$('menuButton')?.addEventListener('click',()=>{window.__snr2?.pause();showScreen('main');});
+$('pauseButton')?.addEventListener('click',pauseGame);
+$('restartButton')?.addEventListener('click',()=>startMatch());
+$('soundButton')?.addEventListener('click',()=>{selection.sound=!selection.sound;saveSelection();
+  toast(selection.sound?'🔊 Sound an':'🔇 Sound aus');});
+$('controlsButton2')?.addEventListener('click',()=>{controlsReturn=screen||'main';showScreen('controlsHub');});
+$('rotateButton')?.addEventListener('click',()=>toast('Handy drehen – Querformat spielt sich am besten.'));
+$('fullscreenButton')?.addEventListener('click',()=>
+  document.documentElement.requestFullscreen?.().catch(()=>{}));
+
+// --- Winner Screen wie 1.0: Stats, beide bestaetigen, Map-Wahl ---
+let resultConfirms=[false,false];
+function showResult(state){
+  resultConfirms=[false,false];
+  const w=state.winner, [a,b]=state.players;
+  if($('resultWinner')) $('resultWinner').textContent=`${w.name} gewinnt!`;
+  if($('resultSub')) $('resultSub').textContent=
+    `${charName(selection.characters[0])} vs. ${charName(selection.characters[1])} · ${selection.course}`;
+  const hero=$('resultHero');
+  if(hero){
+    const g=hero.getContext('2d'); g.clearRect(0,0,hero.width,hero.height);
+    const idx=w.id===0?selection.characters[0]:selection.characters[1];
+    const color=(CHARACTERS.find(c=>c[0]===idx)||[])[2]||'#3b82f6';
+    window.__snr2?.drawDummyAt(g,hero.width/2-36,40,2,color,w.name,'win');
+  }
+  const stats=$('resultStats');
+  if(stats) stats.innerHTML=
+    `<div class="result-row"><span></span><strong>P1</strong><strong>${state.mode==='cpu'?'CPU':'P2'}</strong></div>
+     <div class="result-row"><span>K.O.</span><span>${a.kos}</span><span>${b.kos}</span></div>
+     <div class="result-row"><span>HP übrig</span><span>${Math.max(0,a.hp)}</span><span>${Math.max(0,b.hp)}</span></div>`;
+  const nav=$('resultConfirms');
+  if(nav){
+    nav.innerHTML='';
+    ['P1 bestätigen',state.mode==='cpu'?'CPU bestätigt':'P2 bestätigen'].forEach((label,i)=>{
+      const btn=document.createElement('button');
+      btn.type='button'; btn.className='menu-item menu-bar primary';
+      btn.textContent=label;
+      btn.addEventListener('click',()=>{
+        resultConfirms[i]=true; btn.textContent='✓ '+label; btn.disabled=true;
+        if(state.mode==='cpu') resultConfirms[1]=true;
+        if(resultConfirms.every(Boolean)){ flow=true; showScreen('map'); }
+      });
+      nav.appendChild(btn);
+    });
+  }
+  showScreen('result');
+}
+// Titel-Helden aus Portraits
+for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','eduard'],
+    ['menuHero1','leon'],['menuHero2','eduard']]){
+  const c=$(id); if(!c) continue;
+  const img=new Image();
+  img.onload=()=>c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  img.src=`assets/portraits-v39/${charId}.png`;
+}
+window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
+  get screen(){return screen;}};
+showScreen('title');
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

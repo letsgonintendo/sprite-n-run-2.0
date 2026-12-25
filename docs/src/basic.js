@@ -377,7 +377,10 @@ if (typeof document !== 'undefined') {
   const ctx = canvas.getContext('2d');
   const hud = document.getElementById('hud');
   const overlay = document.getElementById('overlay');
-  let state = null;
+  let state = makeState('cpu');
+  let paused = true; // Menues (1.0) steuern Start/Pause
+  let resultShown = false;
+  const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
   const touch = { left: false, right: false, jump: false, attack: false };
   let prev = [{}, {}];
@@ -512,8 +515,16 @@ if (typeof document !== 'undefined') {
 
   function draw() {
     const p1 = state.players[0];
-    const camX = clamp(p1.x + p1.w / 2 - canvas.width / 2, 0, WORLD.w - canvas.width);
+    const camX = photoCam.active ? clamp(photoCam.x - canvas.width/2, 0, WORLD.w - canvas.width)
+      : clamp(p1.x + p1.w / 2 - canvas.width / 2, 0, WORLD.w - canvas.width);
     ctx.fillStyle = '#20262e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    if (photoCam.active) {
+      ctx.translate(canvas.width/2, canvas.height/2);
+      ctx.rotate(photoCam.roll);
+      ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
+      ctx.translate(-canvas.width/2, -canvas.height/2 + photoCam.pitch*120);
+    }
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
     for (let gx = -(camX % UNIT); gx < canvas.width; gx += UNIT) {
       ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
@@ -543,18 +554,20 @@ if (typeof document !== 'undefined') {
     }
     drawDummy(state.players[1], camX);
     drawDummy(state.players[0], camX);
+    ctx.restore();
     const [a, b] = state.players;
     const moveInfo = a.wallSliding ? 'Wall Slide'
       : a.chainWindow > 0 ? `Triple-Fenster → Sprung ${a.chainStage}`
       : !a.grounded && a.airJump ? 'Doppelsprung bereit'
       : a.lastJump || '';
-    hud.textContent = `P1  HP ${'♥'.repeat(Math.max(0, a.hp))}  K.O. ${a.kos}/${FIGHT.winKOs}` +
-      `    ·    ${state.mode === 'cpu' ? 'CPU' : 'P2'}  HP ${'♥'.repeat(Math.max(0, b.hp))}  K.O. ${b.kos}/${FIGHT.winKOs}` +
-      (moveInfo ? `    ·    ${moveInfo}` : '') +
-      (state.message ? `    ·    ${state.message}` : '');
-    if (state.over) {
-      overlay.classList.remove('hidden');
-      overlay.querySelector('h1').textContent = `${state.winner.name} gewinnt!`;
+    const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
+    setText('score1',`HP ${'♥'.repeat(Math.max(0,a.hp))} · K.O. ${a.kos}/${FIGHT.winKOs}`);
+    setText('score2',`HP ${'♥'.repeat(Math.max(0,b.hp))} · K.O. ${b.kos}/${FIGHT.winKOs}`);
+    setText('meta1',moveInfo); setText('meta2',state.message||'');
+    setText('roundLabel', state.mode==='cpu'?'Gegen CPU':'2 Spieler lokal');
+    if (state.over && !resultShown) {
+      resultShown = true; paused = true;
+      window.__snrMenus?.result?.(state);
     }
   }
 
@@ -564,6 +577,7 @@ if (typeof document !== 'undefined') {
     if (!state) return;
     acc += Math.min(0.1, (now - last) / 1000); last = now;
     const dt = 1 / 120;
+    if (paused || photoCam.active) acc = 0;
     while (acc >= dt) {
       const i0 = readInput(0);
       const i1 = state.mode === 'cpu' ? botInput(state, dt) : readInput(1);
@@ -574,12 +588,83 @@ if (typeof document !== 'undefined') {
   requestAnimationFrame(frame);
 
   function start(mode) {
-    state = makeState(mode);
-    prev = [{}, {}];
-    overlay.classList.add('hidden');
+    state = makeState(mode === 'cpu' ? 'cpu' : '2p');
+    prev = [{}, {}]; paused = false; resultShown = false;
+    photoCam.active = false;
     last = performance.now();
   }
-  document.getElementById('startCpu').addEventListener('click', () => start('cpu'));
-  document.getElementById('start2p').addEventListener('click', () => start('2p'));
+  // Hooks fuer die 1.0-Menues (src/menus.js)
+  window.__snr2 = {
+    start,
+    pause: () => { paused = true; },
+    resume: () => { paused = false; last = performance.now(); },
+    get state() { return state; },
+    get paused() { return paused; },
+    photoCam,
+    setPhoto: (on) => {
+      photoCam.active = !!on;
+      if (on && state) {
+        const pl = state.players[0];
+        photoCam.x = pl.x + pl.w/2; photoCam.y = pl.y + pl.h/2;
+        photoCam.zoom = 1; photoCam.yaw = 0; photoCam.pitch = 0; photoCam.roll = 0;
+      }
+    },
+    drawDummyAt: (c2, x, y, scale, color, name, pose) => {
+      const saveCtx = ctx;
+      const fake = { ...makePlayer(0,0), x:0, y:0, color, name,
+        grounded: pose!=='jump', vx: pose==='run'?300:0,
+        attackT: pose==='quick'||pose==='heavy' ? FIGHT.attackTime*0.55 : 0,
+        face: 1, invuln: 0 };
+      // Dummy auf Ziel-Canvas zeichnen (gleiche Anatomie/Armmasse)
+      const oldState = state; state = { ...state, t: performance.now()/1000 };
+      c2.save(); c2.translate(x, y); c2.scale(scale, scale);
+      // drawDummy nutzt ctx/canvas der Closure: temporaer umleiten
+      drawDummyOn(c2, fake);
+      c2.restore(); state = oldState;
+    },
+  };
+  function drawDummyOn(c2, fake) {
+    // Gleiche Segmente wie im Spiel, auf beliebigem Canvas
+    const f = 1, cx = fake.w/2, y = 0;
+    const shoulder = { x: cx + 6, y: DUMMY.shoulderY };
+    const hip = { x: cx, y: DUMMY.hipY };
+    const L = (x1,y1,x2,y2,w,col)=>{c2.strokeStyle=col;c2.lineWidth=w;c2.lineCap='round';
+      c2.beginPath();c2.moveTo(x1,y1);c2.lineTo(x2,y2);c2.stroke();
+      c2.fillStyle='#e5e7eb';c2.beginPath();c2.arc(x2,y2,w*0.42,0,7);c2.fill();};
+    for (const side of [1,-1]) {
+      const knee={x:hip.x+side*8,y:hip.y+DUMMY.thigh};
+      const foot={x:knee.x+side*5,y:DUMMY.h-3};
+      L(hip.x,hip.y,knee.x,knee.y,11,side>0?'#4b5563':'#374151');
+      L(knee.x,knee.y,foot.x,foot.y,9,side>0?'#6b7280':'#4b5563');
+    }
+    c2.fillStyle='#facc15';c2.beginPath();
+    c2.moveTo(cx-13,24);c2.lineTo(cx+13,24);c2.lineTo(cx+10,hip.y+6);c2.lineTo(cx-10,hip.y+6);
+    c2.closePath();c2.fill();c2.strokeStyle='#111827';c2.lineWidth=2;c2.stroke();
+    c2.fillStyle=fake.color;c2.fillRect(cx-12,hip.y,24,10);
+    for (const [r,c] of [[9,'#111827'],[6,'#facc15'],[3,'#dc2626']]) {
+      c2.fillStyle=c;c2.beginPath();c2.arc(cx,42,r,0,7);c2.fill();
+    }
+    L(shoulder.x,shoulder.y,shoulder.x-14,shoulder.y+22,10,'#d6a419');
+    L(shoulder.x-14,shoulder.y+22,shoulder.x-20,shoulder.y+44,8,'#eab308');
+    c2.fillStyle='#facc15';c2.fillRect(cx-4,18,8,DUMMY.neck+4);
+    c2.beginPath();c2.arc(cx+2,DUMMY.headR,DUMMY.headR,0,7);c2.fill();
+    c2.strokeStyle='#111827';c2.stroke();
+    c2.strokeStyle='#dc2626';c2.beginPath();
+    c2.moveTo(cx-5,DUMMY.headR);c2.lineTo(cx+9,DUMMY.headR);
+    c2.moveTo(cx+2,DUMMY.headR-7);c2.lineTo(cx+2,DUMMY.headR+7);c2.stroke();
+    const ext = fake.attackT>0 ? 1 : 0;
+    const hand = ext ? {x:shoulder.x+ARM_LENGTH,y:shoulder.y}
+                     : {x:shoulder.x+12,y:shoulder.y+46};
+    const elbow = ext ? {x:shoulder.x+DUMMY.upperArm,y:shoulder.y}
+                      : {x:shoulder.x+8,y:shoulder.y+24};
+    L(shoulder.x,shoulder.y,elbow.x,elbow.y,11,'#eab308');
+    L(elbow.x,elbow.y,hand.x,hand.y,9,'#facc15');
+    c2.fillStyle=fake.color;c2.beginPath();
+    c2.arc(hand.x,hand.y,DUMMY.fistR*0.72,0,7);c2.fill();
+    c2.strokeStyle='#111827';c2.stroke();
+  }
+  addEventListener('keydown', e => {
+    if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
+  });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
