@@ -268,7 +268,6 @@ $('flowLocal')?.addEventListener('click',()=>modePick('2p'));
 $('flowFace')?.addEventListener('click',()=>modePick('2p'));
 $('flow3p')?.addEventListener('click',()=>modePick('2p'));
 $('flow4p')?.addEventListener('click',()=>modePick('2p'));
-$('modeBack')?.addEventListener('click',goBack);
 
 // --- Map-Wahl (17 Maps wie 1.0) ---
 const mapGrid=$('mapGrid');
@@ -297,7 +296,6 @@ function refreshMap(){
     c.querySelector('.map-check')?.classList.toggle('hidden',!sel);
   });
 }
-$('mapBack')?.addEventListener('click',goBack);
 
 // --- Charakterwahl (16 wie 1.0, Portraits v39) ---
 const charCardsEl=$('charCards');
@@ -333,7 +331,6 @@ function updateStartBar(){
   bar.dataset.ready=ready?'true':'false';
 }
 $('startBar')?.addEventListener('click',startMatch);
-$('charBack')?.addEventListener('click',goBack);
 $('panelMap')?.addEventListener('click',()=>{panelReturn='character';showScreen('map');});
 $('panelItems')?.addEventListener('click',()=>{panelReturn='character';showScreen('items');});
 $('panelControls')?.addEventListener('click',()=>{controlsReturn='character';showScreen('controlsHub');});
@@ -443,11 +440,9 @@ function refreshGraphics(){
     if(row.value) row.value.textContent=`◀ ${row.def.fmt(selection[row.def.key])} ▶`;
   applyGraphics();
 }
-$('settingsBack')?.addEventListener('click',goBack);
 $('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('items');});
 $('controlsButton')?.addEventListener('click',()=>{controlsReturn='settings';showScreen('controlsHub');});
 $('helpButton')?.addEventListener('click',()=>showScreen('help'));
-$('helpBack')?.addEventListener('click',goBack);
 $('saveMyDefault')?.addEventListener('click',()=>{
   store.set('myDefault',{selection,profiles,activeProfile});
   toast('⭐ Dein Standard gespeichert'); refreshSettings();
@@ -495,7 +490,6 @@ if(itemGrid && !itemGrid.children.length){
     itemGrid.appendChild(b);
   }
 }
-$('itemsBack')?.addEventListener('click',goBack);
 for(const id of ['itemsAll','itemsNone','itemsClassic'])
   $(id)?.addEventListener('click',()=>toast('Item-Regeln gespeichert'));
 
@@ -503,7 +497,6 @@ for(const id of ['itemsAll','itemsNone','itemsClassic'])
 $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor());
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
-$('controlsHubBack')?.addEventListener('click',goBack);
 
 // Touch: nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
@@ -583,7 +576,6 @@ function openTouchLayoutEditor(){
       <button type="button" class="menu-item menu-bar" data-preset="gross">Groß</button>
       <button type="button" class="menu-item menu-bar" id="touchLayoutReset">↺ Zurücksetzen</button>
     </div>
-    <button type="button" class="menu-item menu-bar back" id="editorBack">← Zurück</button>
   </div>`;
   const canvas=panel.querySelector('#touchLayoutCanvas');
   const size=panel.querySelector('#touchSize');
@@ -649,7 +641,6 @@ function openTouchLayoutEditor(){
     touchLayouts[player]=cloneLayout(TOUCH_PRESETS.standard);
     render(); save(); toast('Touch-Layout zurückgesetzt');
   });
-  panel.querySelector('#editorBack').addEventListener('click',closeEditor);
   render();
   normalizeMenuSelection(panel,
     panel.querySelector('[data-player].selected')||undefined);
@@ -664,8 +655,7 @@ function openEditor(title){
     ${actions.map(a=>`<div class="menu-item menu-bar"><span class="setting-label">${a}</span>
       <button type="button" class="mapping-bind menu-item menu-bar" data-action="${a}">Belegung wählen</button>
       <button type="button" class="menu-item menu-bar" data-del="${a}">✕</button></div>`).join('')}
-    <button type="button" class="menu-item menu-bar back" id="editorBack">← Zurück</button></div>`;
-  panel.querySelector('#editorBack').addEventListener('click',closeEditor);
+  </div>`;
   normalizeMenuSelection(panel);
   updateMenuBackTop();
   panel.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{
@@ -734,7 +724,6 @@ $('profileNameSave')?.addEventListener('click',()=>{
   profiles[activeProfile].name=($('profileName').value||'Spieler').slice(0,16);
   saveProfiles(); refreshProfile(); toast('✓ Name gespeichert');
 });
-$('profileBack')?.addEventListener('click',goBack);
 
 // --- Online / Lobby (Screens exakt 1.0) ---
 const onlineStatus=msg=>{ if($('onlineStatus')) $('onlineStatus').textContent=msg; };
@@ -749,7 +738,6 @@ $('onlineJoin')?.addEventListener('click',()=>{
   onlineStatus(code?`Verbinde mit Raum ${code.toUpperCase()} … (2.0: Online-Verbindung folgt)`:'Code eingeben.');
 });
 $('lobbyOpen')?.addEventListener('click',()=>showScreen('lobby'));
-$('onlineBack')?.addEventListener('click',goBack);
 $('onlineCancel')?.addEventListener('click',()=>{onlineStatus('Nicht verbunden.');goBack();});
 $('onlineRetry')?.addEventListener('click',()=>onlineStatus('Erneut versuchen …'));
 $('onlineDiagnose')?.addEventListener('click',()=>{
@@ -764,7 +752,6 @@ $('onlineRelay')?.addEventListener('click',()=>{
   const l=$('onlineRelayLabel');
   if(l) l.textContent=l.textContent.includes('Aus')?'🛰️ Relay erzwingen: An':'🛰️ Relay erzwingen: Aus';
 });
-$('lobbyBack')?.addEventListener('click',goBack);
 $('lobbyLeaveQueue')?.addEventListener('click',goBack);
 $('queueLeave')?.addEventListener('click',goBack);
 $('queueLeaveLoading')?.addEventListener('click',goBack);
@@ -824,7 +811,6 @@ $('photoShot')?.addEventListener('click',()=>{
   a.download='sprite-n-run-foto.png';
   a.href=$('photo3d').toDataURL('image/png'); a.click();
 });
-$('photoBack')?.addEventListener('click',goBack);
 $('photoScrollCue')?.addEventListener('click',()=>{
   $('photoControls')?.scrollIntoView({behavior:'smooth'});
 });
@@ -874,8 +860,6 @@ $('pauseGraphics')?.addEventListener('click',()=>{
   graphicsReturn='pauseSettings'; showScreen('graphics');});
 $('pauseBindings')?.addEventListener('click',()=>{
   controlsReturn='pauseSettings'; showScreen('controlsHub');});
-$('pauseSettingsBack')?.addEventListener('click',goBack);
-$('graphicsBack')?.addEventListener('click',goBack);
 $('pausePhoto')?.addEventListener('click',()=>{
   showScreen(null);
   window.__snr2?.setPhoto(true);
@@ -1007,4 +991,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-loop-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-loop-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

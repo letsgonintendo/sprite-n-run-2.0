@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=pause-loop-1">
+  <link rel="stylesheet" href="styles.css?v=pause-loop-2">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -147,11 +147,6 @@
               <span class="fly-label cat-label">4 Spieler</span>
               <span class="fly-sub cat-sub">Lokal, CPU-Auffüllung wählbar</span>
             </button>
-            <button class="fly-item cat-bar mode-bar cat-back back" id="modeBack" type="button" data-cat="back">
-              <span class="fly-symbol cat-symbol sym-back" aria-hidden="true">←</span>
-              <span class="fly-label cat-label">Zurück</span>
-              <span class="fly-sub cat-sub">Ins Hauptmenü</span>
-            </button>
           </nav>
         </section>
 
@@ -172,9 +167,6 @@
           </div>
           <div class="char-cards char-cards--compact" id="charCards"></div>
           <p class="hint char-flow-hint" id="charFlowHint">A / Enter / Tippen: wählen · B / Esc: Auswahl ändern · Bei „Start Game?“: A oder Start-Taste startet</p>
-          <nav class="menu-list menu-list-row" aria-label="Charakterwahl">
-            <button class="menu-item menu-bar back" id="charBack" type="button">← Zurück</button>
-          </nav>
         </section>
 
         <!-- 5) Map-Wahl (Setup Schritt 3 / eigenständig) -->
@@ -186,9 +178,6 @@
             <button class="mods-toggle menu-bar" id="modsToggleMap" type="button" aria-expanded="false">⚙️ Spielregeln &amp; Modifikationen <span class="mods-summary" id="modsSummaryMap"></span></button>
             <div class="mods-body hidden" id="modsBodyMap"></div>
           </div>
-          <nav class="menu-list menu-list-row" aria-label="Map-Wahl">
-            <button class="menu-item menu-bar back" id="mapBack" type="button">← Zurück</button>
-          </nav>
         </section>
 
         <!-- Player Card + Achievements (V12) -->
@@ -216,9 +205,6 @@
           <h3 class="profile-ach-head" id="collectionHead">🎨 Sprite-Collection</h3><div class="achievement-grid" id="collectionGrid"></div>
           <h3 class="profile-ach-head" id="profileAchHead">Achievements</h3>
           <div class="achievement-grid" id="achievementGrid"></div>
-          <nav class="menu-list menu-list-row" aria-label="Player Card">
-            <button class="menu-item menu-bar back" id="profileBack" type="button">← Zurück</button>
-          </nav>
         </section>
 
         <!-- Foto-Modus (V53): 3D-Modell komplett betrachten -->
@@ -255,7 +241,6 @@
             <label>FOV <input type="range" id="photoFov" min="18" max="55" value="30"></label>
             <button type="button" id="photoReset">⟲ Ansicht</button>
             <button type="button" id="photoShot">📸 Foto speichern</button>
-            <button type="button" id="photoBack">Zurück</button>
           </div>
           <p class="hint">Ziehen: drehen · Mausrad / Zwei Finger: zoomen · Shift+Ziehen: verschieben</p>
         </section>
@@ -279,11 +264,6 @@
               <span class="fly-symbol cat-symbol" aria-hidden="true">⌨</span>
               <span class="fly-label cat-label">Tastatur Setting</span>
               <span class="fly-sub cat-sub">Tastenbelegung &amp; Sprint</span>
-            </button>
-            <button class="fly-item cat-bar back" id="controlsHubBack" type="button">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">←</span>
-              <span class="fly-label cat-label">Zurück</span>
-              <span class="fly-sub cat-sub">Vorheriges Menü</span>
             </button>
           </nav>
         </section>
@@ -311,9 +291,6 @@
               <button class="menu-item menu-bar" id="factoryReset" type="button">⚠ Werkseinstellungen</button>
             </nav>
           </div>
-          <nav class="menu-list" aria-label="Einstellungen">
-            <button class="menu-item menu-bar back" id="settingsBack" type="button">← Zurück</button>
-          </nav>
         </section>
 
         <!-- 7) Hilfe -->
@@ -534,9 +511,6 @@
             <p id="platformHint">Vollbild, Drehen und Installation passen sich deinem Gerät an.</p>
             <button class="menu-item menu-bar" id="installButton" type="button">📲 App installieren<span class="menu-sub">Sprite n Run auf Startbildschirm / Desktop legen</span></button>
           </div>
-          <nav class="menu-list menu-list-row" aria-label="Hilfe">
-            <button class="menu-item menu-bar back" id="helpBack" type="button">← Zurück</button>
-          </nav>
         </section>
 
         <!-- 7b) Versus Online -->
@@ -585,7 +559,6 @@
             </label>
             <span class="menu-sub" id="voiceHint"></span>
           </div>
-            <button class="menu-item menu-bar back" id="onlineBack" type="button">← Zurück</button>
           </nav>
           <p class="hint">Beide brauchen Internet. Der Host wählt die Map, jeder wählt
             seinen Charakter, dann bestätigen beide „Start Game?“.</p>
@@ -623,7 +596,7 @@
             <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
             <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Freundschaftsanfrage senden</button>
           </div>
-          <nav class="menu-list"><button class="menu-item menu-bar" id="lobbyLeaveQueue" type="button">✕ Warteschlange verlassen</button><button class="menu-item menu-bar back" id="lobbyBack" type="button">← Zurück</button></nav>
+          <nav class="menu-list"><button class="menu-item menu-bar" id="lobbyLeaveQueue" type="button">✕ Warteschlange verlassen</button></nav>
           <p class="hint">Lobbys sind temporäre Registrierungen: Sie verschwinden automatisch,
             wenn der Host schließt oder der Heartbeat ausbleibt. Kein Account, keine Kosten –
             die Liste hängt an einem Directory-Peer, per Code geht Beitreten immer.</p>
@@ -641,7 +614,6 @@
             <button class="menu-item menu-bar" id="itemsAll" type="button">Alle an</button>
             <button class="menu-item menu-bar" id="itemsNone" type="button">Keine</button>
             <button class="menu-item menu-bar" id="itemsClassic" type="button">Nur Klassiker</button>
-            <button class="menu-item menu-bar back" id="itemsBack" type="button">← Zurück</button>
           </nav>
         </section>
 
@@ -689,11 +661,6 @@
               <span class="fly-label cat-label">Tastenbelegung</span>
               <span class="fly-sub cat-sub">Erst Input wählen: Mobile, Controller oder Tastatur</span>
             </button>
-            <button class="fly-item cat-bar back" id="pauseSettingsBack" type="button" data-cat="back">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">←</span>
-              <span class="fly-label cat-label">Zurück</span>
-              <span class="fly-sub cat-sub">Ins Pause-Menü</span>
-            </button>
           </nav>
         </section>
 
@@ -702,13 +669,6 @@
           <h2 class="menu-heading">🖥 Grafikeinstellungen</h2>
           <p class="menu-summary">Tippen verstellt den Wert – wird sofort gespeichert und angewendet.</p>
           <nav class="fly-menu cat-menu graphics-menu" id="graphicsList" aria-label="Grafikeinstellungen"></nav>
-          <nav class="fly-menu cat-menu" aria-label="Grafikeinstellungen zurück">
-            <button class="fly-item cat-bar back" id="graphicsBack" type="button" data-cat="back">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">←</span>
-              <span class="fly-label cat-label">Zurück</span>
-              <span class="fly-sub cat-sub">Zu den Settings</span>
-            </button>
-          </nav>
         </section>
 
         <!-- V14: Gewinner-Screen wie Smash: Siegesanimation, Stats,
@@ -761,7 +721,6 @@
           <div class="difficulty-levels" id="difficultyLevels" role="listbox"
                aria-label="Schwierigkeit Stufe 1 bis 10"></div>
           <div class="difficulty-actions">
-            <button class="menu-item menu-bar back" id="difficultyBack" type="button">← CPU-Gegner ändern (B)</button>
             <button class="menu-item menu-bar primary" id="difficultyConfirm" type="button">✓ Stufe bestätigen</button>
           </div>
           <p class="hint difficulty-hint">Pfeile / D-Pad: Stufe wählen · A / Enter / Start / Tippen auf Stufe: bestätigen · B / Esc: zurück zur CPU-Wahl</p>
@@ -810,7 +769,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=pause-loop-1"></script>
-    <script type="module" src="src/menus.js?v=pause-loop-1"></script>
+    <script type="module" src="src/basic.js?v=pause-loop-2"></script>
+    <script type="module" src="src/menus.js?v=pause-loop-2"></script>
 </body>
 </html>

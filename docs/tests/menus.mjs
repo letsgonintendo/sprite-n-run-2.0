@@ -14,10 +14,10 @@ for(const label of ['Versus Lokal','Versus Online','Player Card','Foto-Modus 3D'
   'Foto-Modus','Steuerung','Zurück zum Hauptmenü','Weiter','Settings','Grafikeinstellungen','Tastenbelegung'])
   ok(html.includes(label),'kategorie '+label);
 for(const id of ['titleStart','versusLocal','versusOnline','profileButton',
-  'photoButton','settingsButton','modeBack','charBack','mapBack','profileBack',
-  'photoBack','controlsHubBack','settingsBack','helpBack','onlineBack',
-  'lobbyBack','itemsBack','pauseResume','pausePhoto','pauseSettings',
-  'pauseGraphics','pauseBindings','pauseSettingsBack','graphicsBack','graphicsList','pauseMainMenu','gamePhotoBar','gamePhotoShot','gamePhotoExit',
+  'photoButton','settingsButton',
+  
+  'pauseResume','pausePhoto','pauseSettings',
+  'pauseGraphics','pauseBindings','graphicsList','menuBackTop','pauseMainMenu','gamePhotoBar','gamePhotoShot','gamePhotoExit',
   'resultWinner','resultStats','resultConfirms','startBar','editorPanel'])
   ok(html.includes(`id="${id}"`),'id '+id);
 // Zurueck-Logik wie 1.0 + Doppelt-Tap + Winner beide bestaetigen -> Map
@@ -31,4 +31,11 @@ for(const id of ['leon','mori','eduard','astronaut','ninja','cyberpunk'])
   ok(fs.existsSync(root+`assets/portraits-v39/${id}.png`),'portrait '+id);
 ok(html.includes('src/menus.js')&&html.includes('src/basic.js'),'scripts');
 ok(html.includes('Sprite N Run 2.0'),'titel 2.0');
+
+// Keine alten Zurueck-Menuepunkte mehr, nur Knopf oben rechts
+for(const id of ['modeBack','charBack','mapBack','profileBack','photoBack',
+  'controlsHubBack','settingsBack','helpBack','onlineBack','lobbyBack',
+  'itemsBack','pauseSettingsBack','graphicsBack','difficultyBack'])
+  ok(!html.includes(`id="${id}"`),'kein alter Zurueckpunkt '+id);
+ok(html.includes('id="menuBackTop"'),'zurueck oben rechts da');
 console.log(`menus tests ${n} ok`);

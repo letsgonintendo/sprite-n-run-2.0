@@ -12,7 +12,7 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 
 // Pause: Weiter/Foto/Settings/Zurueck Hauptmenue als Balken
 for (const id of ['pauseResume','pausePhoto','pauseSettings','pauseMainMenu',
-  'pauseGraphics','pauseBindings','graphicsList','gamePhotoBar'])
+  'pauseGraphics','pauseBindings','graphicsList','gamePhotoBar','menuBackTop'])
   ok(html.includes(`id="${id}"`), 'id ' + id);
 ok(html.includes('data-screen="pauseSettings"') &&
    html.includes('data-screen="graphics"'), 'pause settings screens');
