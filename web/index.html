@@ -762,6 +762,12 @@
     <script>
       // V12.6 boot watchdog: runs even if the module script hangs/fails.
       // Never blocks input; only offers a restart after 7s without boot.
+      window.__snrMarkBooted = function () {
+        window.__snrBooted = true;
+        if (window.__snrBootWatchdog) clearTimeout(window.__snrBootWatchdog);
+        var el = document.getElementById('bootWatchdog');
+        if (el) el.classList.add('hidden');
+      };
       window.__snrBootWatchdog = setTimeout(function () {
         if (window.__snrBooted) return;
         var el = document.getElementById('bootWatchdog');

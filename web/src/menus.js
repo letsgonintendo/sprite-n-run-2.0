@@ -708,4 +708,5 @@ for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHer
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   get screen(){return screen;}};
 showScreen('title');
+window.__snrMarkBooted?.();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

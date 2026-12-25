@@ -586,6 +586,7 @@ if (typeof document !== 'undefined') {
     draw();
   }
   requestAnimationFrame(frame);
+  window.__snrMarkBooted?.();
 
   function start(mode) {
     state = makeState(mode === 'cpu' ? 'cpu' : '2p');
