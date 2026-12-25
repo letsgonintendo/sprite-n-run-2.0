@@ -1,33 +1,36 @@
-# Sprite n Run V8
+# Sprite N Run 2.0 – Basic Reset
 
-Jump-'n'-Run Battle PvP im Browser mit **12 Helden** (u. a. **Sprite Bro
-Eins**, Astronaut, und **Spuraito Bruo Zuwai**, Ninja) auf **15 großen
-Maps** – lokal gegen CPU/2 Spieler oder **online per Peer-to-Peer**
-(Raum-Code, kein Account, kostenlos). Sammle die **Sprites**
-(weiß-blaue Pixel-Flammen mit Sonnenbrille), jeder Treffer kostet den
-Gegner 1 Sprite. V8: Gameplay im Vollbild ohne Rahmen, fliegendes
-Kategorien-Menü (Versus Lokal / Versus Online / Einstellungen),
-Map- und Charakter-Select mit feuriger „Start Game?“-Leiste,
-Item-Raster (Beide/Aus/Nur P1/Nur P2), Sprites/Leben/Runden bis 99,
-Musik pro Map, Mapping-Editor mit Mehrfach-Kästchen und Lösch-X.
-PC, iOS und Android (Floating Touch-Pad, Nintendo-Button-Layout,
-Controller, Layout-/Mapping-Editor). Grafik, Kurse, Musik und Code
-sind eigenständig.
+Neustart auf sauberer Basis. Das alte Spiel (V71) bleibt unverändert als
+Backup im Repo `letsgonintendo/star-hop-pvp`:
+https://letsgonintendo.github.io/star-hop-pvp/
 
-## Spielen
+**Spielen (2.0):** https://letsgonintendo.github.io/sprite-n-run-2.0/
 
-**https://letsgonintendo.github.io/star-hop-pvp/** – die V8-Web-Version
-aus `docs/`, ausgeliefert über GitHub Pages. Einfach öffnen, kein Download.
+## Basic Reset
+
+- **Keine Texturen.** Nur Unity-Standard-Platzhalter: **Capsule** als
+  Charakter (für alle Spieler identisch), **Cube** als Standard-Blöcke
+  (solid, Plattform, Item-Cube `?`, bröckeliger Cube), **Plane**-Boden,
+  **Sphere** als Markierung. Flache Farben + Unit-Gitter.
+- **Movement komplett zurückgesetzt:** nur Laufen, ein einfacher Sprung,
+  Schwerkraft, Reibung. Kein Doppelsprung, Sprint, Long Jump, Wall Jump,
+  Schwimmen, Klettern, Stampfen, Schild oder Dodge.
+- **Fighting komplett Basic:** ein Angriffsknopf, Treffer = −1 HP +
+  Knockback, von oben draufspringen, 3 K.O. gewinnen, ?-Cube = +1 HP.
+  Keine Quick/Heavy, Kombos, Signatures oder Items.
+- Modi: gegen einfache CPU oder 2 Spieler lokal. Touch, Tastatur und
+  Controller (Basic). Map loopt.
+
+## Steuerung
+
+- P1: A/D laufen · W/Leertaste springen · F angreifen
+- P2: ←/→ laufen · ↑ springen · . angreifen
+- Touch: Buttons unten · Controller: Stick/D-Pad, A springen, X angreifen
 
 ## Struktur
 
-- `docs/` – V8-Web-Version (GitHub Pages, Hauptversion)
-- `web/` – dieselbe Web-Version inkl. Capacitor-Vorbereitung für native
-  iOS/Android-Apps, Tests und Tools
-- `unity/` – Unity-Projekt (C#): Simulation, Kurse, Bootstrap, BuildScript
-- `docs-unity/` – fertiger Unity-WebGL-Build (frühere Pages-Version)
-- `.github/workflows/unity-webgl.yml` – optionaler CI-Build (manuell,
-  braucht Unity-Lizenz-Secrets)
+- `docs/` – spielbare 2.0-Version (GitHub Pages, Branch `main`, Ordner `/docs`)
+- `web/` – dieselbe Basic-Version (Capacitor-Vorbereitung bleibt liegen)
+- `unity/`, `docs-unity/`, `referenzen/` – Altbestand, wird nicht ausgeliefert
 
-Grafik (Pixel-Art), Kurse und Code sind eigenständig und per
-Asset-Manifest/Pixel-Maps austauschbar.
+Tests: `node docs/tests/basic.mjs`
