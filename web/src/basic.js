@@ -471,19 +471,48 @@ if (typeof document !== 'undefined') {
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
   let camX = null; // kontinuierlich, loopt mit der Welt (kein Teleport)
 
-  addEventListener('keydown', e => { keys.add(e.code); if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault(); });
+  // Inputs duerfen nie gelockt bleiben (Leon): Pause/Menue versteckt
+  // die Touch-Ebene, waehrend Finger noch drauf sind -> pointerup
+  // kommt dann nie am Button an. Deshalb: Pointer je Button
+  // tracken, Loslassen global hoeren, und bei Pause/Resume/Start/
+  // Blur alles zuruecksetzen (clearInputs weiter unten).
+  const touchPointers = new Map(); // pointerId -> Aktion
+  const playingNow = () => !paused && !photoCam.active &&
+    !document.body.classList.contains('menu-open');
+  addEventListener('keydown', e => {
+    // Tasten im Menue/Pause nicht als Spiel-Input sammeln
+    if (playingNow()) keys.add(e.code);
+    if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+  });
   addEventListener('keyup', e => keys.delete(e.code));
   document.querySelectorAll('[data-touch]').forEach(btn => {
     const k = btn.dataset.touch;
     const on = e => { e.preventDefault(); e.stopPropagation();
+      if (!playingNow()) return; // kein Sprint-Puls aus dem Menue
+      touchPointers.set(e.pointerId, k);
       // Sprint ist ein Toggle: ein Tipp schaltet um (Leuchten in draw)
       if (k === 'sprint') touch.sprintPulse = true; else touch[k] = true; };
-    const off = e => { e.preventDefault(); touch[k] = false; };
+    const off = e => { e.preventDefault(); releaseTouchPointer(e.pointerId); };
     btn.addEventListener('pointerdown', on);
     btn.addEventListener('pointerup', off);
     btn.addEventListener('pointercancel', off);
     btn.addEventListener('pointerleave', off);
   });
+  function releaseTouchPointer(id) {
+    const k = touchPointers.get(id);
+    if (k === undefined) return;
+    touchPointers.delete(id);
+    // Aktion nur aus, wenn kein anderer Finger sie noch haelt
+    if (k !== 'sprint' && ![...touchPointers.values()].includes(k))
+      touch[k] = false;
+  }
+  // Loslassen ueberall hoeren, auch wenn der Button inzwischen
+  // versteckt ist (Pause) oder der Finger woanders endet.
+  for (const type of ['pointerup', 'pointercancel'])
+    addEventListener(type, e => {
+      releaseTouchPointer(e.pointerId);
+      if (e.pointerId === padPointer) resetPad();
+    });
   // Dynamisches Touch-Pad: in der linken Haelfte beruehren = Pad erscheint
   // am Finger und folgt ihm; Mitte bleibt links der Bildschirmmitte.
   // Layout (Mobile Settings) bestimmt Heimat-Position/Groesse/Deckkraft.
@@ -554,8 +583,23 @@ if (typeof document !== 'undefined') {
     });
   addEventListener('resize', () => { if (padPointer === null) resetPad(); });
   resetPad();
+  // Alles loslassen: Richtung (Pad/Tasten), Sprung, Angriff,
+  // Sprint-Puls. Sprint-Toggle-Zustand selbst bleibt, wie er ist
+  // (einmal druecken = an, erneut = aus), aber kein Input haengt.
+  function clearInputs() {
+    keys.clear();
+    touch.left = touch.right = touch.jump = touch.attack = false;
+    touch.sprintPulse = false;
+    touchPointers.clear();
+    resetPad();
+  }
+  // App-Wechsel / Fensterwechsel: keyup/pointerup kann fehlen
+  addEventListener('blur', clearInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearInputs();
+  });
 
-  function readInput(i) {
+  function readRaw(i) {
     let cur;
     if (i === 0) {
       const pad = navigator.getGamepads?.()[0];
@@ -571,7 +615,6 @@ if (typeof document !== 'undefined') {
         attack: keys.has('KeyF') || keys.has('KeyJ') || touch.attack || !!pad?.buttons?.[2]?.pressed,
         sprint: keys.has('ShiftLeft') || touch.sprintPulse || !!pad?.buttons?.[3]?.pressed,
       };
-      touch.sprintPulse = false;
     } else {
       cur = {
         left: keys.has('ArrowLeft'), right: keys.has('ArrowRight'),
@@ -579,6 +622,11 @@ if (typeof document !== 'undefined') {
         sprint: keys.has('ShiftRight'),
       };
     }
+    return cur;
+  }
+  function readInput(i) {
+    const cur = readRaw(i);
+    if (i === 0) touch.sprintPulse = false;
     const out = { ...cur, jumpPressed: cur.jump && !prev[i].jump, attackPressed: cur.attack && !prev[i].attack, sprintPressed: cur.sprint && !prev[i].sprint };
     prev[i] = cur;
     return out;
@@ -758,7 +806,7 @@ if (typeof document !== 'undefined') {
     setText('meta1',moveInfo); setText('meta2',state.message||'');
     setText('roundLabel', state.mode==='cpu'?'Gegen CPU':'2 Spieler lokal');
     if (state.over && !resultShown) {
-      resultShown = true; paused = true;
+      resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
     }
   }
@@ -783,6 +831,7 @@ if (typeof document !== 'undefined') {
   function start(mode) {
     document.body.classList.add('playing');
     state = makeState(mode === 'cpu' ? 'cpu' : '2p');
+    clearInputs();
     prev = [{}, {}]; paused = false; resultShown = false;
     photoCam.active = false; camX = null;
     last = performance.now();
@@ -790,8 +839,16 @@ if (typeof document !== 'undefined') {
   // Hooks fuer die 1.0-Menues (src/menus.js)
   window.__snr2 = {
     start,
-    pause: () => { paused = true; },
-    resume: () => { paused = false; last = performance.now(); },
+    pause: () => { paused = true; clearInputs(); },
+    resume: () => {
+      clearInputs();
+      // Knoepfe, die im Pause-Menue noch gehalten werden (A =
+      // weiter, Y = Sprint, X = Angriff), nicht als frisch
+      // gedrueckt feuern: physischen Zustand als prev uebernehmen.
+      prev = [readRaw(0), readRaw(1)];
+      touch.sprintPulse = false;
+      paused = false; last = performance.now();
+    },
     suppressPadJump: () => { suppressPadJump = true; },
     setGraphics: (g) => { graphics = { ...graphics, ...g }; },
     get graphics() { return graphics; },
@@ -802,7 +859,8 @@ if (typeof document !== 'undefined') {
     setPhoto: (on) => {
       photoCam.active = !!on;
       document.body.classList.toggle('game-photo', !!on);
-      if (on) resetPad();
+      clearInputs(); // Richtung/Sprint nicht in den Foto-Modus locken
+      prev = [readRaw(0), readRaw(1)];
       if (on && state) {
         const pl = state.players[0];
         photoCam.x = nearestLoopX(pl.x + pl.w/2, (camX ?? pl.x) + canvas.width/2);
@@ -867,5 +925,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-3',{updateViaCache:'none'}).catch(() => {});
 }

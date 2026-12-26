@@ -507,7 +507,7 @@ $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor())
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
 
-// Touch (triple-sprint-2): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
+// Touch (triple-sprint-3): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
 const TOUCH_BUTTONS=[
   ['pad','◎','Touch-Pad'],['sprint','»','Sprint'],['attack','⚔','Angriff'],['jump','⬆','Sprung'],
