@@ -88,9 +88,9 @@ ok(touchPadVector(0,-30,33).down===false,'pad hoch duckt nicht');
   const html=fs.readFileSync(root+'index.html','utf8');
   const sw=fs.readFileSync(root+'sw.js','utf8');
   ok(basic.includes('touch.down = v.down'),'Touch-Pad runter verdrahtet');
-  ok(basic.includes("keys.has('KeyS')")&&basic.includes("keys.has('ArrowDown')"),
+  ok(basic.includes("Unten:['KeyS']")&&basic.includes("Unten:['ArrowDown']"),
      'Tastatur S + Pfeil runter');
-  ok(basic.includes('ay > 0.55')&&basic.includes('buttons?.[13]'),
+  ok(basic.includes('ay>0.55')&&basic.includes('Unten:[13]'),
      'Controller Stick runter + D-Pad runter');
   ok(basic.includes('touch.down = false')||basic.includes('touch.right = touch.down = false'),
      'Ducken wird bei Input-Reset losgelassen');
@@ -98,6 +98,6 @@ ok(touchPadVector(0,-30,33).down===false,'pad hoch duckt nicht');
   ok(!clear.slice(0,400).includes('sprinting ='),
      'clearInputs schaltet Sprint nicht aus (nur Sprint darf locken)');
   ok(html.includes('Ducken (nach unten lenken'),'Hilfe erklaert Ducken');
-  ok(html.includes('charge-toggle-1')&&sw.includes('charge-toggle-1'),'Cache-Bust');
+  ok(html.includes('bind-full-1')&&sw.includes('bind-full-1'),'Cache-Bust');
 }
 console.log(`duck tests ${n} ok`);

@@ -4,7 +4,7 @@
 // Hilfe, Lobby, Items, Pause (Foto + Einstellungen im Spiel),
 // Winner Screen. Kategorien + Zurueck wie 1.0, Doppelt-Tap wie V66.
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
-// charge-toggle-1: Kontextmenue aus, Rechtsklick belegbar
+// bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
@@ -113,6 +113,11 @@ let armed = null;
 function clearArm(){ armed?.classList.remove('main-armed','double-armed');
   if(armed?.dataset) armed.dataset.armed='false'; armed=null; }
 document.addEventListener('click', e=>{
+  if(window.__snrBindingCapture&&
+     !e.target.closest?.('#editorLayoutTop')){
+    e.preventDefault(); e.stopPropagation();
+    e.stopImmediatePropagation(); return;
+  }
   const el = e.target.closest?.(MENU_POINT_SEL);
   if(!el || el.id==='menuBackTop' || e.target.closest?.('.editor-item')) return;
   const root=el.closest?.('[data-screen]')||
@@ -137,6 +142,7 @@ document.addEventListener('click', e=>{
 
 function showScreen(name){
   clearArm(); screen=name;
+  window.__snrNavReset?.();
   document.body.dataset.screen=name||'';
   overlay.classList.toggle('hidden',!name);
   document.body.classList.toggle('menu-open',!!name);
@@ -202,6 +208,7 @@ function editorOpen(){
   return !!panel&&!panel.classList.contains('hidden');
 }
 function closeEditor(){
+  editorCleanup?.();
   const panel=$('editorPanel');
   panel?.classList.add('hidden');
   document.body.classList.remove('editor-open');
@@ -691,101 +698,774 @@ function openTouchLayoutEditor(){
     panel.querySelector('[data-player].selected')||undefined);
   updateMenuBackTop();
 }
-// Eigene Tasten-/Maus-Belegung (Tastatur Setting): gespeichert und
-// im Spiel aktiv (basic.js liest 'snr2-bindings'). Rechtsklick ist
-// belegbar, weil browser-guard.js das Kontextmenue im ganzen
-// Spiel-Tab sperrt (Leon). Standard-Belegung bleibt daneben aktiv.
+// --- Komplette Tastenbelegung wie 1.0 (Leon), angepasst auf die
+// derzeitige Menge: Spieler 1-4 oben, darunter direkt die Tabelle
+// Aktion | Belegung | Mehrfach | rotes X (sofort loeschen).
+// Controller (Xbox/PlayStation/Switch Pro) und Tastatur+Maus
+// getrennt, Geraet als tippbares Layout in der oberen Haelfte
+// eingeblendet, waehrend der Belegung als Overlay mit 5-s-Abbruch.
+// Animationen wie 1.0: Dive-in, Zeilen fliegen gestaffelt ein,
+// Capture-Overlay snappt von oben, Fokus neon-orange, Belegung
+// blitzt kurz auf, gedrueckte Buttons leuchten im Layout. ---
+const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
+  'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'];
+const BIND_ICONS={Links:'◀',Rechts:'▶',Oben:'▲',Unten:'▼',Sprung:'⬆',
+  Schnellangriff:'⚔',Spezialangriff:'✦',Schild:'🛡',Greifen:'🤚',
+  Sprint:'»',Pause:'❚❚'};
+const defaultKeyBinds=()=>[
+  {Links:['KeyA'],Rechts:['KeyD'],Oben:['KeyW'],Unten:['KeyS'],
+   Sprung:['Space','KeyW'],Schnellangriff:['KeyF'],Spezialangriff:['KeyG'],
+   Schild:['KeyH'],Greifen:['KeyJ'],Sprint:['ShiftLeft'],Pause:['KeyP']},
+  {Links:['ArrowLeft'],Rechts:['ArrowRight'],Oben:['ArrowUp'],
+   Unten:['ArrowDown'],Sprung:['ArrowUp'],Schnellangriff:['Period'],
+   Spezialangriff:['Slash'],Schild:['Comma'],Greifen:['KeyM'],
+   Sprint:['ShiftRight'],Pause:['Numpad0']},
+  {},{},
+];
+const defaultPadBinds=()=>Array.from({length:4},()=>({
+  Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
+  Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
+  Sprint:[3],Pause:[9]}));
+const defaultMulti=()=>Array.from({length:4},()=>({
+  Sprung:true,Schild:true,Greifen:true}));
+const KEY_NAMES={Space:'Leertaste',ShiftLeft:'Shift links',
+  ShiftRight:'Shift rechts',ControlLeft:'Strg links',
+  ControlRight:'Strg rechts',AltLeft:'Alt',AltRight:'AltGr',
+  ArrowLeft:'Pfeil ←',ArrowRight:'Pfeil →',ArrowUp:'Pfeil ↑',
+  ArrowDown:'Pfeil ↓',Enter:'Enter',Escape:'Esc',Tab:'Tab',
+  Backspace:'⌫',Comma:'Komma',Period:'Punkt',Slash:'Schrägstrich',
+  Minus:'Minus',Equal:'=',Semicolon:'Semikolon',Quote:'Apostroph',
+  BracketLeft:'[',BracketRight:']',Backslash:'Backslash',
+  CapsLock:'Feststelltaste',Numpad0:'Num 0',NumpadEnter:'Num Enter'};
+const keyName=code=>KEY_NAMES[code]||
+  (code.startsWith('Key')?code.slice(3):
+   code.startsWith('Digit')?code.slice(5):
+   code.startsWith('Numpad')?'Num '+code.slice(6):code);
+// Controller-Typen wie 1.0: Indizes sind Standard-Mapping (physisch
+// gleich), Namen/Zeichnung/Menue-Bestaetigen-Zurueck je Typ.
+// Sprung = unten (Switch B / Xbox A / PS Kreuz), Schnell = links
+// (Y/X/Quadrat), Spezial = rechts (A/B/Kreis), Sprint = oben
+// (X/Y/Dreieck), Schild = Trigger, Greifen = Bumper, Pause = Plus/
+// Menu/Options. Menue: Switch A bestaetigt, B zurueck; Xbox A/B;
+// PlayStation Kreuz/Kreis.
+const PAD_TYPES={
+  switch:{name:'Nintendo Switch Pro',short:'Switch',confirm:1,back:0,
+    stickLayout:'versetzt',touchpad:false,
+    labels:{0:'B (unten)',1:'A (rechts)',2:'Y (links)',3:'X (oben)',
+      4:'L',5:'R',6:'ZL',7:'ZR',8:'Minus',9:'Plus',10:'Stick L',
+      11:'Stick R',12:'Kreuz ↑',13:'Kreuz ↓',14:'Kreuz ←',15:'Kreuz →'},
+    glyphs:{0:'B',1:'A',2:'Y',3:'X',4:'L',5:'R',6:'ZL',7:'ZR',
+      8:'−',9:'+',10:'L',11:'R'},
+    layout:{face:[79,42],dpad:[43,70],stickL:[24,42],stickR:[60,70],
+      menuL:[44,20],menuR:[56,20]}},
+  xbox:{name:'Xbox',short:'Xbox',confirm:0,back:1,
+    stickLayout:'versetzt',touchpad:false,
+    labels:{0:'A (unten)',1:'B (rechts)',2:'X (links)',3:'Y (oben)',
+      4:'LB',5:'RB',6:'LT',7:'RT',8:'View',9:'Menu',10:'Stick L',
+      11:'Stick R',12:'Kreuz ↑',13:'Kreuz ↓',14:'Kreuz ←',15:'Kreuz →'},
+    glyphs:{0:'A',1:'B',2:'X',3:'Y',4:'LB',5:'RB',6:'LT',7:'RT',
+      8:'View',9:'Menu',10:'L',11:'R'},
+    layout:{face:[79,42],dpad:[43,70],stickL:[24,42],stickR:[60,70],
+      menuL:[44,20],menuR:[56,20]}},
+  playstation:{name:'PlayStation (DualSense)',short:'PlayStation',
+    confirm:0,back:1,stickLayout:'symmetrisch unten',touchpad:true,
+    labels:{0:'Kreuz ✕ (unten)',1:'Kreis ○ (rechts)',
+      2:'Quadrat □ (links)',3:'Dreieck △ (oben)',4:'L1',5:'R1',
+      6:'L2',7:'R2',8:'Create',9:'Options',10:'Stick L',11:'Stick R',
+      12:'Kreuz ↑',13:'Kreuz ↓',14:'Kreuz ←',15:'Kreuz →'},
+    glyphs:{0:'✕',1:'○',2:'□',3:'△',4:'L1',5:'R1',6:'L2',7:'R2',
+      8:'Create',9:'Options',10:'L',11:'R'},
+    layout:{face:[79,42],dpad:[21,42],stickL:[38,72],stickR:[62,72],
+      menuL:[33,22],menuR:[67,22]}},
+  generic:{name:'Generischer Controller',short:'Generisch',
+    confirm:0,back:1,stickLayout:'versetzt',touchpad:false,
+    labels:{0:'Button 0 (unten)',1:'Button 1 (rechts)',
+      2:'Button 2 (links)',3:'Button 3 (oben)',4:'Bumper links',
+      5:'Bumper rechts',6:'Trigger links',7:'Trigger rechts',
+      8:'Menü links',9:'Menü rechts',10:'Stick L',11:'Stick R',
+      12:'Kreuz ↑',13:'Kreuz ↓',14:'Kreuz ←',15:'Kreuz →'},
+    glyphs:{0:'0',1:'1',2:'2',3:'3',4:'L',5:'R',6:'LT',7:'RT',
+      8:'−',9:'+',10:'L',11:'R'},
+    layout:{face:[79,42],dpad:[43,70],stickL:[24,42],stickR:[60,70],
+      menuL:[44,20],menuR:[56,20]}},
+};
+function detectPadType(id){
+  if(typeof id!=='string'||!id.trim()) return 'generic';
+  const s=id.toLowerCase();
+  if(/dualsense|dualshock|playstation|sony|054c/.test(s)) return 'playstation';
+  if(/xbox|microsoft|045e|xinput/.test(s)) return 'xbox';
+  if(/nintendo|joy-?con|switch|pro controller|057e/.test(s)) return 'switch';
+  if(/wireless controller/.test(s)) return 'playstation';
+  return 'generic';
+}
+const connectedPads=()=>(typeof navigator!=='undefined'&&navigator.getGamepads?[...navigator.getGamepads()]:[])
+  .filter(Boolean);
 function loadBindings(){
-  const b=store.get('bindings',null)||{};
-  const norm=v=>Array.isArray(v)?v:[{},{},{},{}];
-  return {mouse:norm(b.mouse),key:norm(b.key)};
+  const raw=store.get('bindings',null)||{};
+  const asArr=v=>Array.isArray(v)?v:(v===undefined||v===null?[]:[v]);
+  const norm=(src,defaults)=>defaults.map((def,i)=>{
+    const out={};
+    for(const a of BIND_ACTIONS)
+      out[a]=raw.version>=2?asArr(src?.[i]?.[a])
+        :[...(def[a]||[]),...asArr(src?.[i]?.[a])
+            .filter(v=>!(def[a]||[]).includes(v))];
+    return out;
+  });
+  const mouse=[0,1,2,3].map(i=>Object.fromEntries(BIND_ACTIONS.map(a=>
+    [a,asArr(raw.mouse?.[i]?.[a])])));
+  const multiKind=kind=>defaultMulti().map((def,i)=>
+    ({...def,...(raw.multi?.[kind]?.[i]||{})}));
+  return {version:2,
+    key:norm(raw.key,defaultKeyBinds()),mouse,
+    pad:norm(raw.pad,defaultPadBinds()),
+    multi:{key:multiKind('key'),pad:multiKind('pad')},
+    padType:Array.from({length:4},(_,i)=>raw.padType?.[i]||'auto'),
+    deadzone:Array.from({length:4},(_,i)=>({
+      left:raw.deadzone?.[i]?.left??0.15,
+      right:raw.deadzone?.[i]?.right??0.15})),
+    calibration:Array.from({length:4},(_,i)=>({
+      left:{x:raw.calibration?.[i]?.left?.x||0,
+            y:raw.calibration?.[i]?.left?.y||0},
+      right:{x:raw.calibration?.[i]?.right?.x||0,
+             y:raw.calibration?.[i]?.right?.y||0}})),
+    sprintMode:raw.sprintMode==='hold'?'hold':'toggle'};
 }
 function saveBindings(bindings){
   store.set('bindings',bindings);
   dispatchEvent(new CustomEvent('snr-bindings'));
 }
+function effectivePadType(bindings,player,pad){
+  const sel=bindings.padType[player]||'auto';
+  return sel==='auto'?detectPadType(pad?.id):sel;
+}
+let editorCleanup=null;
 function openEditor(title){
   const panel=$('editorPanel'); if(!panel) return;
+  editorCleanup?.();
   panel.classList.remove('hidden');
-  const isKeyboard=title.includes('Tastatur');
-  const actions=['Links','Rechts','Sprung','Schnellangriff','Spezialangriff','Schild','Greifen','Sprint'];
+  document.body.classList.add('editor-open');
+  const kind=title.includes('Tastatur')?'key':'pad';
   const bindings=loadBindings();
-  let player=0, capturing=null, suppressClickUntil=0;
-  panel.innerHTML=`<div class="editor-card"><h2>${title}</h2>
-    ${isKeyboard?'<p class="hint">Taste oder Maustaste drücken – Rechtsklick geht auch, das Browser-Menü ist im Spiel-Tab aus.</p>':''}
-    <div class="profile-tabs">${[1,2,3,4].map(i=>`<button type="button" class="menu-item menu-bar" data-bind-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
-    ${actions.map(a=>`<div class="menu-item menu-bar"><span class="setting-label">${a}</span>
-      <button type="button" class="mapping-bind menu-item menu-bar" data-action="${a}">Belegung wählen</button>
-      <button type="button" class="menu-item menu-bar" data-del="${a}">✕</button></div>`).join('')}
+  let player=0,capturing=null,suppressClickUntil=0,raf=0,builtType=null;
+  panel.innerHTML=`<div class="editor-card editor-fade-window dive-in">
+    <div class="editor-topbar">
+      <div class="profile-tabs mapping-player-tabs" role="tablist"
+        aria-label="Spieler für die Belegung wählen">${[1,2,3,4].map(i=>
+        `<button type="button" class="menu-item menu-bar mapping-player-tab"
+          data-bind-player="${i-1}" role="tab">Spieler ${i}</button>`).join('')}</div>
+      <button type="button" class="menu-item menu-bar editor-close"
+        id="editorDone">✕ Fertig</button>
+    </div>
+    <h2>${kind==='pad'?'🎮 Controller Setting':'⌨ Tastatur Setting'}</h2>
+    <div class="editor-layout-top" id="editorLayoutTop">
+      <div class="capture-countdown" id="captureCountdown" role="status"></div>
+      <div class="input-viz" id="edInputViz"
+        aria-label="Controller-Layout, Buttons tippbar"></div>
+      <div class="kb-layout" id="edKeyboardLayout"
+        aria-label="Tastatur- und Maus-Layout, Tasten tippbar"></div>
+    </div>
+    <p class="editor-status" id="edStatus" role="status"></p>
+    <div class="mapping-head mapping-header-row" aria-hidden="true">
+      <span class="mapping-col mapping-col-action">Aktion</span>
+      <span class="mapping-col">${kind==='pad'?'🎮 Controller':'⌨ Tastatur + Maus'}</span>
+    </div>
+    <div id="edMapping" class="mapping-table" role="table"
+      aria-label="Belegungstabelle"></div>
+    <div class="editor-row">
+      <button type="button" class="menu-item menu-bar" id="edSprintToggle"></button>
+      <button type="button" class="menu-item menu-bar" id="edResetMapping">↺ Belegung zurücksetzen</button>
+    </div>
+    ${kind==='pad'?`<div class="editor-row" id="edControllerType"
+        role="group" aria-label="Controller-Typ wählen"></div>
+      <h3>Sticks: Deadzone, Kalibrierung &amp; Live-Test</h3>
+      <div class="editor-row stick-row">
+        <label>Deadzone linker Stick
+          <input type="range" id="edDeadzoneLeft" min="0" max="0.4" step="0.01">
+          <span id="edDeadzoneLeftVal"></span></label>
+        <label>Deadzone rechter Stick
+          <input type="range" id="edDeadzoneRight" min="0" max="0.4" step="0.01">
+          <span id="edDeadzoneRightVal"></span></label>
+      </div>
+      <div class="editor-row stick-row">
+        <button type="button" class="menu-item menu-bar" id="edCalibrateLeft">Mitte links kalibrieren</button>
+        <button type="button" class="menu-item menu-bar" id="edCalibrateRight">Mitte rechts kalibrieren</button>
+        <button type="button" class="menu-item menu-bar" id="edResetCalibration">Kalibrierung zurücksetzen</button>
+      </div>
+      <div class="editor-row"><span id="edStickValues" class="stick-values"></span></div>`:''}
   </div>`;
-  const labelFor=a=>{
-    if(!isKeyboard) return 'Belegung wählen';
-    const parts=[];
-    if(bindings.key[player][a]) parts.push(bindings.key[player][a]);
-    if(bindings.mouse[player][a]!==undefined)
-      parts.push(mouseButtonName(bindings.mouse[player][a]));
-    return parts.length?parts.join(' + '):'Belegung wählen';
+  const status=panel.querySelector('#edStatus');
+  const layoutTop=panel.querySelector('#editorLayoutTop');
+  const vizEl=panel.querySelector('#edInputViz');
+  const kbEl=panel.querySelector('#edKeyboardLayout');
+  const countdownEl=panel.querySelector('#captureCountdown');
+  const padForPlayer=()=>connectedPads()[player]||null;
+  const typeForPlayer=()=>effectivePadType(bindings,player,padForPlayer());
+  const padLabel=(input,type=typeForPlayer())=>{
+    const stick={stickLeft:'Linker Stick ←',stickRight:'Linker Stick →',
+      stickUp:'Linker Stick ↑',stickDown:'Linker Stick ↓',
+      rstickLeft:'Rechter Stick ←',rstickRight:'Rechter Stick →',
+      rstickUp:'Rechter Stick ↑',rstickDown:'Rechter Stick ↓'};
+    return stick[input]||PAD_TYPES[type].labels[input]||`Button ${input}`;
   };
-  const render=()=>{
+  const inputLabel=input=>kind==='pad'?padLabel(input)
+    :typeof input==='number'?mouseButtonName(input):keyName(input);
+  const bindsFor=action=>kind==='pad'?bindings.pad[player][action]
+    :[...bindings.key[player][action],
+      ...bindings.mouse[player][action]];
+  const labelFor=action=>{
+    const binds=bindsFor(action);
+    if(!binds.length) return '— Belegung wählen';
+    const dup=binds.length>1;
+    const allowed=!!bindings.multi[kind][player][action];
+    return binds.map(inputLabel).join(', ')+
+      (dup?(allowed?' ⧉ mehrfach':' ⚠ doppelt'):'');
+  };
+  function render(flashAction=null){
     panel.querySelectorAll('[data-bind-player]').forEach(b=>{
       const on=Number(b.dataset.bindPlayer)===player;
       b.classList.toggle('selected',on);
       b.classList.toggle('focused',on);
       b.classList.toggle('is-focused',on);
+      b.setAttribute('aria-selected',on?'true':'false');
     });
-    panel.querySelectorAll('.mapping-bind').forEach(b=>{
-      if(capturing!==b) b.textContent=labelFor(b.dataset.action);
+    const wrap=panel.querySelector('#edMapping');
+    wrap.innerHTML='';
+    BIND_ACTIONS.forEach((action,i)=>{
+      const row=document.createElement('div');
+      row.className='mapping-row mapping-row--single'+
+        (bindsFor(action).length>1&&
+         !bindings.multi[kind][player][action]?' conflict':'')+
+        (action===flashAction?' bind-flash':'');
+      row.dataset.action=action;
+      row.style.animationDelay=(i*0.035)+'s';
+      const name=document.createElement('span');
+      name.className='mapping-action mapping-col-action';
+      name.textContent=`${BIND_ICONS[action]} ${action}`;
+      const cell=document.createElement('span');
+      cell.className='mapping-cell';
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='mapping-bind'+
+        (capturing?.action===action?' capturing':'');
+      btn.dataset.action=action;
+      btn.dataset.focusKey='bind-'+action;
+      btn.textContent=capturing?.action===action
+        ?'Eingabe drücken/tippen … (5 s)':labelFor(action);
+      btn.addEventListener('click',()=>startCapture(action,btn));
+      const label=document.createElement('label');
+      label.className='multi-check mapping-multi';
+      label.title='Mehrfachbelegung erlauben: Aktion darf auf mehreren '+
+        'Inputs liegen und auf einen Input gestapelt werden';
+      const check=document.createElement('input');
+      check.type='checkbox';
+      check.className='mapping-multi-check';
+      check.dataset.focusKey='multi-'+action;
+      check.checked=!!bindings.multi[kind][player][action];
+      check.setAttribute('aria-label',
+        `Mehrfachbelegung für ${action} erlauben`);
+      check.addEventListener('change',()=>{
+        bindings.multi[kind][player][action]=check.checked;
+        saveBindings(bindings);
+        status.textContent=check.checked
+          ?`Mehrfachbelegung für „${action}“ erlaubt – neue Eingaben `+
+           'kommen dazu, statt zu ersetzen.'
+          :`Mehrfachbelegung für „${action}“ gesperrt – neue Eingabe `+
+           'ersetzt die alte.';
+        render();
+      });
+      const multiText=document.createElement('span');
+      multiText.textContent='Mehrfach';
+      label.append(check,multiText);
+      const del=document.createElement('button');
+      del.type='button';
+      del.className='bind-delete mapping-delete';
+      del.dataset.focusKey='del-'+action;
+      del.textContent='✕';
+      del.title=`Belegung für ${action} sofort löschen`;
+      del.setAttribute('aria-label',`Belegung für ${action} löschen`);
+      del.disabled=!bindsFor(action).length;
+      del.addEventListener('click',()=>{ // ✕ löscht SOFORT (Leon)
+        stopCapture();
+        if(kind==='pad') bindings.pad[player][action]=[];
+        else{bindings.key[player][action]=[];
+             bindings.mouse[player][action]=[];}
+        saveBindings(bindings); render();
+        status.textContent=
+          `Spieler ${player+1}: „${action}“ ist jetzt unbelegt (—).`;
+      });
+      cell.append(btn,label,del);
+      row.append(name,cell);
+      wrap.appendChild(row);
     });
-  };
-  const stopCapture=done=>{
-    if(done&&capturing) suppressClickUntil=Date.now()+400; // Folge-Click ignorieren
+    const sprintBtn=panel.querySelector('#edSprintToggle');
+    if(sprintBtn){
+      const toggle=bindings.sprintMode!=='hold';
+      sprintBtn.textContent=toggle
+        ?'🏃 Sprint: Einmal drücken (Toggle, leuchtet)'
+        :'🏃 Sprint: Gedrückt halten';
+      sprintBtn.setAttribute('aria-pressed',String(toggle));
+    }
+    syncDevicePanel();
+  }
+  function assign(action,input){
+    const multi=!!bindings.multi[kind][player][action];
+    const maps=kind==='pad'?[bindings.pad[player]]
+      :[typeof input==='number'?bindings.mouse[player]
+                                :bindings.key[player]];
+    for(const map of maps){
+      if(!multi){
+        map[action]=[input];
+        // Ohne Mehrfach: Eingabe von anderen Aktionen lösen
+        for(const other of BIND_ACTIONS)
+          if(other!==action)
+            map[other]=map[other].filter(v=>v!==input);
+      }else if(!map[action].includes(input)) map[action].push(input);
+    }
+    saveBindings(bindings);
+    status.textContent=`Spieler ${player+1}: ${inputLabel(input)} = `+
+      `${action} (gespeichert) ✓`;
+    toast(`${action}: ${inputLabel(input)} übernommen ✓`);
+    render(action);
+  }
+  function updateOverlay(){
+    const on=!!capturing;
+    layoutTop.classList.toggle('capture-overlay',on);
+    layoutTop.classList.toggle('is-capturing',on);
+    document.body.classList.toggle('binding-capture',on);
+    vizEl.style.display=kind==='pad'?'block':'none';
+    kbEl.style.display=kind==='key'?'block':'none';
+    countdownEl.style.display=on?'':'none';
+    if(on){
+      const left=Math.max(0,Math.ceil(
+        (capturing.deadline-Date.now())/1000));
+      countdownEl.textContent=
+        `${kind==='pad'?'🎮':'⌨'} „${capturing.action}“ belegen – `+
+        `Eingabe drücken oder oben tippen · noch ${left} s`;
+    }
+  }
+  function stopCapture(done=false){
+    if(!capturing) return;
+    if(done) suppressClickUntil=Date.now()+400;
+    clearTimeout(capturing.timer); clearInterval(capturing.countdown);
     capturing=null; window.__snrBindingCapture=false;
     removeEventListener('keydown',onKey,true);
     removeEventListener('mousedown',onMouse,true);
-    clearTimeout(stopCapture.t); render();
-  };
+    updateOverlay();
+  }
+  function finishCapture(input){
+    if(!capturing) return;
+    const action=capturing.action;
+    stopCapture(true);
+    assign(action,input);
+  }
+  function startCapture(action,btn){
+    if(Date.now()<suppressClickUntil) return;
+    stopCapture();
+    const pad=padForPlayer();
+    capturing={action,deadline:Date.now()+5000,
+      seedButtons:new Set((pad?.buttons||[])
+        .map((b,i)=>b.pressed?i:-1).filter(i=>i>=0)),
+      seedStick:stickDir(pad)};
+    window.__snrBindingCapture=true; // Browser-Shortcuts sperren
+    clearArm();
+    status.textContent=kind==='pad'
+      ?(pad?`Drücke jetzt den Controller-Button für „${action}“ `+
+            'oder tippe ihn oben im Layout an …'
+           :`Kein Controller verbunden – tippe oben im Layout den `+
+            `Button für „${action}“ an …`)
+      :`Drücke jetzt die Taste/Maustaste für „${action}“ `+
+       '(Rechtsklick geht auch) oder tippe sie oben an … (Esc = Abbruch)';
+    capturing.timer=setTimeout(()=>{
+      if(!capturing) return;
+      stopCapture(); render();
+      status.textContent='⏱ Zeit um (5 Sekunden) – Belegung '+
+        'automatisch abgebrochen. Tippe die Aktion erneut an.';
+    },5000);
+    capturing.countdown=setInterval(updateOverlay,200);
+    if(kind==='key'){
+      addEventListener('keydown',onKey,true);
+      addEventListener('mousedown',onMouse,true);
+    }
+    updateOverlay(); render();
+  }
   const onKey=e=>{
     if(!capturing) return;
     e.preventDefault(); e.stopPropagation();
-    if(e.code!=='Escape'){
-      bindings.key[player][capturing.dataset.action]=e.code;
-      saveBindings(bindings);
-      toast(`${capturing.dataset.action}: ${e.code} übernommen ✓`);
+    if(e.code==='Escape'){
+      stopCapture(); render();
+      status.textContent='Tasten-Belegung abgebrochen.';
+      return;
     }
-    stopCapture(true);
+    finishCapture(e.code);
   };
   const onMouse=e=>{
     if(!capturing) return;
-    // Jede Maustaste inkl. Rechtsklick (button 2): Kontextmenue
-    // ist gesperrt, die Belegung kommt hier an (Leon).
+    if(e.target?.closest?.('#editorLayoutTop')) return; // Layout-Tap
     e.preventDefault(); e.stopPropagation();
-    bindings.mouse[player][capturing.dataset.action]=e.button;
-    saveBindings(bindings);
-    toast(`${capturing.dataset.action}: ${mouseButtonName(e.button)} übernommen ✓`);
-    stopCapture(true);
+    // Jede Maustaste inkl. Rechtsklick (button 2): Kontextmenü
+    // ist gesperrt, die Belegung kommt hier an (Leon).
+    if(bindings.multi.key[player][capturing.action]){
+      if(!bindings.mouse[player][capturing.action].includes(e.button))
+        bindings.mouse[player][capturing.action].push(e.button);
+    }else{
+      bindings.mouse[player][capturing.action]=[e.button];
+      for(const other of BIND_ACTIONS)
+        if(other!==capturing.action)
+          bindings.mouse[player][other]=
+            bindings.mouse[player][other].filter(v=>v!==e.button);
+    }
+    const action=capturing.action;
+    stopCapture(true); saveBindings(bindings);
+    status.textContent=`Spieler ${player+1}: `+
+      `${mouseButtonName(e.button)} = ${action} (gespeichert) ✓`;
+    toast(`${action}: ${mouseButtonName(e.button)} übernommen ✓`);
+    render(action);
   };
+  function stickDir(pad){
+    if(!pad) return null;
+    const dz=bindings.deadzone[player].left;
+    const ax=(pad.axes?.[0]||0)-bindings.calibration[player].left.x;
+    const ay=(pad.axes?.[1]||0)-bindings.calibration[player].left.y;
+    const rx=(pad.axes?.[2]||0)-bindings.calibration[player].right.x;
+    const ry=(pad.axes?.[3]||0)-bindings.calibration[player].right.y;
+    const cand=[[Math.abs(ax),'stick'+(ax<0?'Left':'Right'),ax],
+      [Math.abs(ay),'stick'+(ay<0?'Up':'Down'),ay],
+      [Math.abs(rx),'rstick'+(rx<0?'Left':'Right'),rx],
+      [Math.abs(ry),'rstick'+(ry<0?'Up':'Down'),ry]]
+      .filter(([m,,v])=>m>0.7&&Math.abs(v)>dz)
+      .sort((a,b)=>b[0]-a[0])[0];
+    return cand?cand[1]:null;
+  }
+  // --- Geraete-Layout oben: Controller schematisch je Typ bzw.
+  // Tastatur+Maus, tippbar wie 1.0, gedrueckt leuchtet neon-orange.
+  function buildViz(type){
+    builtType=type;
+    const def=PAD_TYPES[type];
+    vizEl.innerHTML='';
+    vizEl.dataset.controllerType=type;
+    const place=(el,x,y)=>{el.style.left=x+'%';el.style.top=y+'%';
+      vizEl.appendChild(el);return el;};
+    const make=(index,x,y,round=false,text=null)=>{
+      const el=document.createElement('button'); el.type='button';
+      el.className='viz-btn viz-btn--'+type;
+      el.dataset.vizButton=String(index);
+      el.textContent=text??def.glyphs[index];
+      el.title=def.labels[index];
+      el.setAttribute('aria-label',def.labels[index]);
+      if(round) el.classList.add('viz-btn--round');
+      return place(el,x,y);
+    };
+    make(6,17,7); make(4,17,19); make(7,83,7); make(5,83,19);
+    make(8,def.layout.menuL[0],def.layout.menuL[1]);
+    make(9,def.layout.menuR[0],def.layout.menuR[1]);
+    const [fx,fy]=def.layout.face;
+    make(0,fx,fy+17,true); make(1,fx+8.5,fy,true);
+    make(2,fx-8.5,fy,true); make(3,fx,fy-17,true);
+    const [dx,dy]=def.layout.dpad;
+    make(12,dx,dy-14,true,'↑'); make(13,dx,dy+14,true,'↓');
+    make(14,dx-7,dy,true,'←'); make(15,dx+7,dy,true,'→');
+    if(def.touchpad){
+      const tp=document.createElement('span');
+      tp.className='viz-touchpad'; tp.textContent='Touchpad';
+      place(tp,50,40);
+    }
+    for(const [stick,index,pos] of
+        [['left',10,def.layout.stickL],['right',11,def.layout.stickR]]){
+      const box=document.createElement('button'); box.type='button';
+      box.className='viz-stick viz-stick--'+stick;
+      box.dataset.vizStick=stick; box.dataset.vizButton=String(index);
+      box.title=def.labels[index];
+      box.setAttribute('aria-label',def.labels[index]);
+      const dot=document.createElement('span');
+      dot.className='viz-stick-dot';
+      dot.textContent=stick==='left'?'L':'R';
+      box.appendChild(dot);
+      place(box,pos[0],pos[1]);
+    }
+    const typeLabel=document.createElement('span');
+    typeLabel.className='viz-controller-type';
+    typeLabel.textContent=`${def.name} · Sticks ${def.stickLayout}`;
+    place(typeLabel,50,95);
+  }
+  function buildKeyboard(){
+    kbEl.innerHTML='';
+    const rows=[
+      [['Escape','Esc'],['Digit1','1'],['Digit2','2'],['Digit3','3'],
+       ['Digit4','4'],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],
+       ['KeyR','R'],['KeyT','T'],['KeyP','P']],
+      [['Tab','Tab'],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],
+       ['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],
+       ['Enter','⏎']],
+      [['ShiftLeft','Shift'],['KeyZ','Z'],['KeyX','X'],['KeyC','C'],
+       ['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],
+       ['Comma',','],['Period','.'],['Slash','/'],
+       ['ShiftRight','Shift']],
+      [['ControlLeft','Strg'],['AltLeft','Alt'],['Space','Leertaste'],
+       ['ArrowLeft','←'],['ArrowUp','↑'],['ArrowDown','↓'],
+       ['ArrowRight','→']],
+    ];
+    for(const row of rows){
+      const r=document.createElement('div'); r.className='kb-row';
+      for(const [code,label] of row){
+        const b=document.createElement('button'); b.type='button';
+        b.className='kb-key'+(code==='Space'?' kb-key--space':'');
+        b.dataset.keyCode=code; b.textContent=label;
+        r.appendChild(b);
+      }
+      kbEl.appendChild(r);
+    }
+    const mouse=document.createElement('div'); mouse.className='kb-row';
+    for(const [button,label] of [[0,'🖱 Links'],[1,'🖱 Mitte'],
+        [2,'🖱 Rechts'],[3,'🖱 Taste 4'],[4,'🖱 Taste 5']]){
+      const b=document.createElement('button'); b.type='button';
+      b.className='kb-key mouse-btn';
+      b.dataset.mouseButton=String(button); b.textContent=label;
+      mouse.appendChild(b);
+    }
+    kbEl.appendChild(mouse);
+  }
+  vizEl.addEventListener('click',e=>{
+    const btn=e.target.closest?.('[data-viz-button]'); if(!btn) return;
+    const input=Number(btn.dataset.vizButton);
+    if(capturing){ finishCapture(input); return; }
+    const acts=BIND_ACTIONS.filter(a=>
+      bindings.pad[player][a].includes(input));
+    status.textContent=`Controller ${padLabel(input)}: `+
+      (acts.length?acts.join(' + ')
+        :'nicht belegt – tippe unten eine Aktion an und dann hier.');
+  });
+  kbEl.addEventListener('click',e=>{
+    const keyBtn=e.target.closest?.('[data-key-code]');
+    const mouseBtn=e.target.closest?.('[data-mouse-button]');
+    if(capturing){
+      if(keyBtn) finishCapture(keyBtn.dataset.keyCode);
+      else if(mouseBtn) finishCapture(Number(mouseBtn.dataset.mouseButton));
+      return;
+    }
+    if(keyBtn){
+      const acts=BIND_ACTIONS.filter(a=>
+        bindings.key[player][a].includes(keyBtn.dataset.keyCode));
+      status.textContent=`Taste ${keyName(keyBtn.dataset.keyCode)}: `+
+        (acts.length?acts.join(' + ')
+          :'nicht belegt – tippe unten eine Aktion an und dann hier.');
+    }else if(mouseBtn){
+      const acts=BIND_ACTIONS.filter(a=>
+        bindings.mouse[player][a].includes(
+          Number(mouseBtn.dataset.mouseButton)));
+      status.textContent=
+        `${mouseButtonName(Number(mouseBtn.dataset.mouseButton))}: `+
+        (acts.length?acts.join(' + ')
+          :'nicht belegt – tippe unten eine Aktion an und dann hier.');
+    }
+  });
+  function syncDevicePanel(){
+    updateOverlay();
+    if(kind!=='pad') return;
+    const type=typeForPlayer();
+    if(builtType!==type) buildViz(type);
+    const typeEl=panel.querySelector('#edControllerType');
+    if(typeEl&&!typeEl.children.length){
+      const label=document.createElement('span');
+      label.className='controller-type-label';
+      typeEl.appendChild(label);
+      for(const [option,text] of [['auto','Auto'],['switch','Switch'],
+          ['xbox','Xbox'],['playstation','PlayStation'],
+          ['generic','Generisch']]){
+        const b=document.createElement('button'); b.type='button';
+        b.className='controller-type-btn menu-item menu-bar';
+        b.dataset.controllerTypeOption=option;
+        b.dataset.focusKey='padtype-'+option;
+        b.textContent=text;
+        b.addEventListener('click',()=>{
+          bindings.padType[player]=option;
+          saveBindings(bindings); render();
+          status.textContent=`Spieler ${player+1}: Controller-Typ `+
+            `${option==='auto'?'Auto (erkannt: '+
+              PAD_TYPES[typeForPlayer()].name+')'
+              :PAD_TYPES[option].name} (gespeichert). `+
+            'Deine Belegung bleibt – nur Namen und Zeichnung wechseln.';
+        });
+        typeEl.appendChild(b);
+      }
+    }
+    if(typeEl){
+      const pad=padForPlayer();
+      typeEl.querySelector('.controller-type-label').textContent=
+        `Controller-Typ Spieler ${player+1}: ${PAD_TYPES[type].name} `+
+        `(${bindings.padType[player]==='auto'
+          ?'automatisch erkannt':'manuell'}`+
+        `${pad?' · '+(pad.id||'Controller').slice(0,42):' · kein Controller verbunden'}): `;
+      typeEl.querySelectorAll('[data-controller-type-option]')
+        .forEach(b=>{
+          const on=b.dataset.controllerTypeOption===
+            bindings.padType[player];
+          b.classList.toggle('selected',on);
+          b.setAttribute('aria-pressed',String(on));
+        });
+    }
+    for(const stick of ['left','right']){
+      const slider=panel.querySelector(
+        stick==='left'?'#edDeadzoneLeft':'#edDeadzoneRight');
+      const val=panel.querySelector(
+        stick==='left'?'#edDeadzoneLeftVal':'#edDeadzoneRightVal');
+      if(slider&&document.activeElement!==slider)
+        slider.value=bindings.deadzone[player][stick];
+      if(val) val.textContent=
+        Math.round(bindings.deadzone[player][stick]*100)+' %';
+    }
+  }
+  // Live-Test + Capture-Poll: gedrueckte Buttons/Sticks leuchten,
+  // frischer Druck belegt (gehaltene Buttons zaehlen nicht).
+  function pollEditor(){
+    raf=requestAnimationFrame(pollEditor);
+    if(kind==='pad'){
+      const pad=padForPlayer();
+      const type=typeForPlayer();
+      if(builtType!==type) buildViz(type);
+      vizEl.querySelectorAll('[data-viz-button]').forEach(el=>{
+        const pressed=!!pad?.buttons?.[Number(el.dataset.vizButton)]
+          ?.pressed;
+        el.classList.toggle('pressed',pressed);
+        el.classList.toggle('is-active',pressed);
+      });
+      for(const stick of ['left','right']){
+        const dot=vizEl.querySelector(
+          `.viz-stick--${stick} .viz-stick-dot`);
+        if(!dot) continue;
+        const base=stick==='left'?0:2;
+        const cal=bindings.calibration[player][stick];
+        const dz=bindings.deadzone[player][stick];
+        let x=(pad?.axes?.[base]||0)-cal.x;
+        let y=(pad?.axes?.[base+1]||0)-cal.y;
+        if(Math.abs(x)<=dz) x=0;
+        if(Math.abs(y)<=dz) y=0;
+        dot.style.left=(50+Math.max(-1,Math.min(1,x))*38)+'%';
+        dot.style.top=(50+Math.max(-1,Math.min(1,y))*38)+'%';
+      }
+      const values=panel.querySelector('#edStickValues');
+      if(values){
+        const fmt=v=>(v>=0?'+':'')+v.toFixed(2);
+        values.textContent=pad
+          ?`Spieler ${player+1} · ${PAD_TYPES[type].name} · `+
+           `Links x=${fmt(pad.axes?.[0]||0)} y=${fmt(pad.axes?.[1]||0)} · `+
+           `Rechts x=${fmt(pad.axes?.[2]||0)} y=${fmt(pad.axes?.[3]||0)}`
+          :`Spieler ${player+1} · kein Controller verbunden – `+
+           'Layout oben ist trotzdem tippbar.';
+      }
+      if(capturing&&pad){
+        for(const i of [...capturing.seedButtons])
+          if(!pad.buttons[i]?.pressed) capturing.seedButtons.delete(i);
+        const fresh=(pad.buttons||[])
+          .map((b,i)=>b.pressed&&!capturing.seedButtons.has(i)?i:-1)
+          .filter(i=>i>=0);
+        if(fresh.length){ finishCapture(fresh[0]); return; }
+        const dir=stickDir(pad);
+        if(dir&&dir!==capturing.seedStick){ finishCapture(dir); return; }
+        if(!dir) capturing.seedStick=null;
+      }
+    }
+  }
+  const onKeyHighlight=e=>{
+    if(kind!=='key') return;
+    kbEl.querySelectorAll(`[data-key-code="${e.code}"]`)
+      .forEach(el=>el.classList.toggle('pressed',e.type==='keydown'));
+  };
+  addEventListener('keydown',onKeyHighlight);
+  addEventListener('keyup',onKeyHighlight);
   panel.querySelectorAll('[data-bind-player]').forEach(b=>
-    b.addEventListener('click',()=>{player=Number(b.dataset.bindPlayer);render();}));
-  panel.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{
-    delete bindings.key[player][b.dataset.del];
-    delete bindings.mouse[player][b.dataset.del];
+    b.addEventListener('click',()=>{
+      stopCapture(); player=Number(b.dataset.bindPlayer); render();
+      status.textContent=
+        `Belegung für Spieler ${player+1} – Änderungen gelten nur `+
+        'für diesen Spieler.';
+    }));
+  panel.querySelector('#editorDone')?.addEventListener('click',goBack);
+  panel.querySelector('#edSprintToggle')?.addEventListener('click',()=>{
+    bindings.sprintMode=bindings.sprintMode==='hold'?'toggle':'hold';
     saveBindings(bindings); render();
-    toast(`${b.dataset.del}: Belegung gelöscht`);
-  }));
-  panel.querySelectorAll('.mapping-bind').forEach(b=>b.addEventListener('click',()=>{
-    if(Date.now()<suppressClickUntil) return;
-    if(!isKeyboard){ b.textContent='Belegung übernommen ✓'; return; }
-    stopCapture(); capturing=b;
-    window.__snrBindingCapture=true; // Browser-Shortcuts sperren
-    b.textContent='Taste/Maustaste drücken … (5 s, Esc = Abbruch)';
-    stopCapture.t=setTimeout(stopCapture,5000);
-    addEventListener('keydown',onKey,true);
-    addEventListener('mousedown',onMouse,true);
-  }));
+    status.textContent=bindings.sprintMode==='hold'
+      ?'Sprint: gedrückt halten.'
+      :'Sprint: einmal drücken genügt, Knopf leuchtet.';
+  });
+  panel.querySelector('#edResetMapping')?.addEventListener('click',()=>{
+    stopCapture();
+    if(kind==='pad'){
+      bindings.pad[player]=defaultPadBinds()[player];
+      bindings.multi.pad[player]=defaultMulti()[player];
+      bindings.deadzone[player]={left:0.15,right:0.15};
+      bindings.calibration[player]=
+        {left:{x:0,y:0},right:{x:0,y:0}};
+    }else{
+      bindings.key[player]=defaultKeyBinds()[player];
+      bindings.mouse[player]=Object.fromEntries(
+        BIND_ACTIONS.map(a=>[a,[]]));
+      bindings.multi.key[player]=defaultMulti()[player];
+    }
+    saveBindings(bindings); render();
+    status.textContent=`Spieler ${player+1}: `+
+      `${kind==='pad'?'Controller':'Tastatur'}-Belegung auf `+
+      'Standard zurückgesetzt.';
+  });
+  if(kind==='pad'){
+    for(const stick of ['left','right']){
+      panel.querySelector(stick==='left'
+        ?'#edDeadzoneLeft':'#edDeadzoneRight')
+        ?.addEventListener('input',e=>{
+          bindings.deadzone[player][stick]=
+            Math.max(0,Math.min(0.4,Number(e.target.value)));
+          saveBindings(bindings); syncDevicePanel();
+          status.textContent=`Spieler ${player+1}: Deadzone `+
+            `${stick==='left'?'linker':'rechter'} Stick = `+
+            `${Math.round(bindings.deadzone[player][stick]*100)} % `+
+            '(gespeichert).';
+        });
+      panel.querySelector(stick==='left'
+        ?'#edCalibrateLeft':'#edCalibrateRight')
+        ?.addEventListener('click',()=>{
+          const pad=padForPlayer();
+          if(!pad){
+            status.textContent='Kein Controller für diesen Spieler '+
+              'verbunden – erst verbinden, dann kalibrieren.';
+            return;
+          }
+          const base=stick==='left'?0:2;
+          bindings.calibration[player][stick]=
+            {x:pad.axes?.[base]||0,y:pad.axes?.[base+1]||0};
+          saveBindings(bindings);
+          status.textContent=`Spieler ${player+1}: Mitte `+
+            `${stick==='left'?'links':'rechts'} kalibriert (gespeichert).`;
+        });
+    }
+    panel.querySelector('#edResetCalibration')
+      ?.addEventListener('click',()=>{
+        bindings.calibration[player]=
+          {left:{x:0,y:0},right:{x:0,y:0}};
+        saveBindings(bindings);
+        status.textContent=
+          `Spieler ${player+1}: Kalibrierung zurückgesetzt.`;
+      });
+  }
+  editorCleanup=()=>{
+    stopCapture();
+    cancelAnimationFrame(raf);
+    removeEventListener('keydown',onKeyHighlight);
+    removeEventListener('keyup',onKeyHighlight);
+    editorCleanup=null;
+  };
+  if(kind==='pad') buildViz(typeForPlayer()); else buildKeyboard();
   render();
+  status.textContent=kind==='pad'
+    ?'Aktion antippen (2×), dann Controller-Button drücken oder '+
+     'oben im Layout tippen. ✕ löscht sofort, Mehrfach erlaubt '+
+     'mehrere Inputs je Aktion.'
+    :'Aktion antippen (2×), dann Taste/Maustaste drücken '+
+     '(Rechtsklick geht auch) oder oben im Layout tippen. '+
+     '✕ löscht sofort, Mehrfach erlaubt mehrere Inputs je Aktion.';
   normalizeMenuSelection(panel);
   updateMenuBackTop();
+  raf=requestAnimationFrame(pollEditor);
 }
+
 
 // --- Player Card ---
 function refreshProfile(keep){
@@ -1075,32 +1755,174 @@ for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHer
   img.src=`assets/portraits-v39/${charId}.png`;
 }
 $('menuBackTop')?.addEventListener('click',goBack);
-// Controller: A druecken = zurueck in jedem Menue, NICHT im Spiel.
-// Im Pause-Menue setzt A das Spiel fort (goBack 'pause' -> resumeGame).
-// A ist je nach Pad buttons[1] (Switch) oder buttons[0] (Xbox/PS unten),
-// deshalb beide Face-Buttons; im Spiel loest das nichts aus (Sprung bleibt).
-// Start/Plus (buttons[9]) oeffnet/schliesst Pause wie die Pause-Taste.
-let padPrev={a:false,start:false};
+// Controller + Tastatur im Menue (Leon: Controller ging im Menue
+// nicht korrekt). Wie 1.0: Steuerkreuz/Stick bewegt den neon-
+// orangenen Fokus, Bestaetigen/Zurueck je Controller-Typ
+// (Switch A/B, Xbox A/B, PlayStation Kreuz/Kreis), Bumper wechseln
+// im Editor den Spieler, Start/Plus/Menu/Options = Pause bzw.
+// Start. Zurueck in jedem Menue, NICHT im Spiel; im Pause-Menue
+// setzt Zurueck/Bestaetigen das Spiel fort. Waehrend einer
+// Belegung navigiert nichts – der Druck belegt die Aktion.
+let navBindings=loadBindings();
+addEventListener('snr-bindings',()=>{navBindings=loadBindings();});
+window.__snrNavReset=()=>{navFocusKey=null;navFocusIndex=0;};
+let navPrev={},navFocusKey=null,navFocusIndex=0,navRepeatAt=0,
+  navRepeatDir=null;
+const navVisible=el=>!!el&&!el.disabled&&
+  !el.classList?.contains('hidden')&&
+  el.getClientRects?.().length>0&&
+  getComputedStyle(el).visibility!=='hidden';
+function navFocusList(){
+  const root=editorOpen()?$('editorPanel')
+    :screen?screenEls[screen]:null;
+  if(!root) return [];
+  return [...root.querySelectorAll(
+    'button,.setting-row,input[type="range"],input[type="checkbox"],select')]
+    .filter(el=>navVisible(el)&&
+      !el.closest?.('#editorLayoutTop')&&
+      el.id!=='menuBackTop');
+}
+const navKeyOf=el=>el?.dataset?.focusKey||el?.id||
+  (el?.dataset?.bindPlayer!==undefined
+    ?'player-'+el.dataset.bindPlayer:null)||
+  (el?.dataset?.action?'bind-'+el.dataset.action:null)||
+  el?.textContent?.trim().slice(0,40)||null;
+function navPaint(list){
+  list.forEach((el,i)=>{
+    const on=i===navFocusIndex;
+    el.classList.toggle('pad-focused',on);
+    el.classList.toggle('editor-focus',on);
+    if(on){
+      el.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+      const root=el.closest?.('[data-screen]');
+      if(root&&isDimRoot(root)&&isBar(el)) selectMenuPoint(el,root);
+    }
+  });
+}
+function navSyncFocus(){
+  const list=navFocusList();
+  if(!list.length){ navFocusKey=null; return list; }
+  let idx=navFocusKey
+    ?list.findIndex(el=>navKeyOf(el)===navFocusKey):-1;
+  if(idx<0) idx=Math.min(navFocusIndex,list.length-1);
+  navFocusIndex=Math.max(0,idx);
+  navFocusKey=navKeyOf(list[navFocusIndex]);
+  navPaint(list);
+  return list;
+}
+function navMove(dir){
+  const list=navSyncFocus(); if(!list.length) return;
+  const el=list[navFocusIndex];
+  // Slider/Select: links/rechts verstellt, hoch/runter navigiert
+  if((dir==='left'||dir==='right')&&el){
+    if(el.type==='range'){
+      const step=Number(el.step)||1;
+      el.value=Number(el.value)+(dir==='right'?step:-step);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      return;
+    }
+    if(el.tagName==='SELECT'){
+      el.selectedIndex=(el.selectedIndex+
+        (dir==='right'?1:-1)+el.options.length)%el.options.length;
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+      return;
+    }
+  }
+  const delta=(dir==='down'||dir==='right')?1:-1;
+  navFocusIndex=(navFocusIndex+delta+list.length)%list.length;
+  navFocusKey=navKeyOf(list[navFocusIndex]);
+  navPaint(list);
+}
+function navConfirm(){
+  if(screen==='title'){ showScreen('main'); return; }
+  const list=navSyncFocus();
+  const el=list[navFocusIndex];
+  if(el){ el.click?.(); return; }
+  if(screen==='pause') resumeGame();
+}
+function navBack(){
+  if(editorOpen()||screen) goBack(); // Pause: weiter spielen
+  else if(window.__snr2?.photoCam?.active) exitGamePhoto();
+  // sonst Gameplay: Zurueck macht hier nichts
+}
+function navStart(){
+  if(screen==='character'&&$('startBar')&&
+     !$('startBar').classList.contains('hidden')){
+    $('startBar').click(); return;
+  }
+  if(screen==='pause') resumeGame();
+  else if(!screen&&!editorOpen()&&
+          !window.__snr2?.photoCam?.active) pauseGame();
+  else if(screen==='title') showScreen('main');
+}
 function pollPadMenu(){
   requestAnimationFrame(pollPadMenu);
-  const pad=navigator.getGamepads?.()[0];
-  const a=!!(pad?.buttons?.[0]?.pressed||pad?.buttons?.[1]?.pressed);
-  const start=!!pad?.buttons?.[9]?.pressed;
-  const capturing=!!document.querySelector('.mapping-bind')&&
-    [...document.querySelectorAll('.mapping-bind')]
-      .some(b=>b.textContent.includes('Eingabe drücken'));
-  if(a&&!padPrev.a&&!capturing){
-    if(editorOpen()||screen) goBack(); // Pause: A = weiter spielen
-    else if(window.__snr2?.photoCam?.active) exitGamePhoto();
-    // sonst Gameplay: A macht hier nichts
+  const bindings=navBindings;
+  const pad=connectedPads()[0]||null;
+  const type=effectivePadType(bindings,0,pad);
+  const def=PAD_TYPES[type];
+  const pressed=i=>!!pad?.buttons?.[i]?.pressed;
+  const ax=(pad?.axes?.[0]||0)-bindings.calibration[0].left.x;
+  const ay=(pad?.axes?.[1]||0)-bindings.calibration[0].left.y;
+  const dirs={
+    up:pressed(12)||ay<-0.55,down:pressed(13)||ay>0.55,
+    left:pressed(14)||ax<-0.55,right:pressed(15)||ax>0.55};
+  const now=Date.now();
+  const capturing=!!window.__snrBindingCapture;
+  const inMenu=editorOpen()||!!screen;
+  if(!capturing&&inMenu){
+    for(const dir of ['up','down','left','right']){
+      if(dirs[dir]&&!navPrev[dir]){
+        navMove(dir); navRepeatDir=dir; navRepeatAt=now+380;
+      }else if(dirs[dir]&&navRepeatDir===dir&&now>=navRepeatAt){
+        navMove(dir); navRepeatAt=now+130;
+      }
+    }
+    if(!Object.values(dirs).some(Boolean)) navRepeatDir=null;
+    if(pressed(def.confirm)&&!navPrev.confirm) navConfirm();
+    if(pressed(def.back)&&!navPrev.back&&def.back!==def.confirm)
+      navBack();
+    if(editorOpen()){
+      // Bumper: Spieler-Tab wechseln wie 1.0 (L/R Fokus-Sprung)
+      for(const [btn,delta] of [[4,-1],[5,1]]){
+        const key='bumper'+btn;
+        if(pressed(btn)&&!navPrev[key]){
+          const tabs=[...document.querySelectorAll(
+            '#editorPanel [data-bind-player]')];
+          const cur=tabs.findIndex(t=>
+            t.classList.contains('selected'));
+          tabs[(cur+delta+tabs.length)%tabs.length]?.click();
+        }
+        navPrev[key]=pressed(btn);
+      }
+    }
   }
-  if(start&&!padPrev.start&&!capturing){
-    if(screen==='pause') resumeGame();
-    else if(!screen&&!window.__snr2?.photoCam?.active) pauseGame();
-  }
-  padPrev={a,start};
+  if(!capturing&&pressed(9)&&!navPrev.start) navStart();
+  // Pause-Belegung (Standard Plus/Menu/Options) auch im Spiel
+  const pauseBinds=bindings.pad[0].Pause||[];
+  const pausePressed=pauseBinds.some(i=>typeof i==='number'&&pressed(i));
+  if(!capturing&&!screen&&!editorOpen()&&pausePressed&&
+     !navPrev.pauseBind&&!window.__snr2?.photoCam?.active)
+    pauseGame();
+  navPrev={...dirs,confirm:pressed(def.confirm),
+    back:pressed(def.back),start:pressed(9),pauseBind:pausePressed,
+    bumper4:navPrev.bumper4,bumper5:navPrev.bumper5};
 }
 requestAnimationFrame(pollPadMenu);
+// Tastatur im Menue wie Hilfe verspricht: Pfeile/WASD Fokus,
+// Enter bestaetigt, Esc zurueck (goBack-Handler oben). Nicht in
+// Textfeldern, nicht waehrend einer Belegung, nicht im Spiel.
+addEventListener('keydown',e=>{
+  if(window.__snrBindingCapture) return;
+  if(!editorOpen()&&!screen) return;
+  const t=e.target;
+  if(t&&(['INPUT','TEXTAREA','SELECT'].includes(t.tagName)&&
+     t.type!=='range'&&t.type!=='checkbox')) return;
+  const dir={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
+    ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'}[e.code];
+  if(dir){ e.preventDefault(); navMove(dir); }
+  else if(e.code==='Enter'){ e.preventDefault(); navConfirm(); }
+});
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   selectMenuPoint,normalizeMenuSelection,isDimRoot,DIM_SCREENS,applyGraphics,refreshGraphics,
   get screen(){return screen;}};

@@ -191,16 +191,16 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Touch-Schild-Knopf sichtbar im Spiel');
   ok(menus.includes("['shield','🛡','Schild']") && menus.includes('layout.shield'),
      'Schild im Touch-Layout gestaltbar + alte Layouts migriert');
-  ok(basic.includes("keys.has('KeyH')") && basic.includes("keys.has('Comma')") &&
-     basic.includes('[6,7]'), 'Tastatur H/Komma + Controller Trigger');
+  ok(basic.includes("Schild:['KeyH']") && basic.includes("Schild:['Comma']") &&
+     basic.includes('Schild:[6,7]'), 'Tastatur H/Komma + Controller Trigger');
   ok(html.includes('Schildblase') && html.includes('Parry') &&
      html.includes('Schildbruch') && html.includes('Air-Dodge'),
      'Hilfe erklärt Schild');
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1') &&
-     basic.includes('charge-toggle-1') && menus.includes('charge-toggle-1'),
-     'Cache-Bust charge-toggle-1');
+  ok(html.includes('bind-full-1') && sw.includes('bind-full-1') &&
+     basic.includes('bind-full-1') && menus.includes('bind-full-1'),
+     'Cache-Bust bind-full-1');
 }
 console.log(`shield: ${n} ok`);

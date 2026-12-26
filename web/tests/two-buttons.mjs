@@ -148,17 +148,17 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      menus.includes("['attack','⚔','Schnell']") &&
      menus.includes('special:[') && menus.includes('Spezialangriff'),
      'Layout-Editor + Belegung: Spezial gestaltbar');
-  ok(basic.includes("keys.has('KeyF')") && basic.includes("keys.has('KeyG')") &&
-     basic.includes("keys.has('Period')") && basic.includes("keys.has('Slash')"),
+  ok(basic.includes("Schnellangriff:['KeyF']") && basic.includes("Spezialangriff:['KeyG']") &&
+     basic.includes("Schnellangriff:['Period']") && basic.includes("Spezialangriff:['Slash']"),
      'Tastatur P1 F/G, P2 Punkt/Schraegstrich');
-  ok(basic.includes('pad?.buttons?.[2]?.pressed') &&
-     basic.includes('pad?.buttons?.[1]?.pressed'),
+  ok(basic.includes('Schnellangriff:[2]') &&
+     basic.includes('Spezialangriff:[1]'),
      'Controller: linker Knopf Schnell, rechter Spezial');
   ok(basic.includes('touch.special') && basic.includes('specialPressed'),
      'Touch-Spezial verdrahtet');
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1'),'Cache-Bust charge-toggle-1');
+  ok(html.includes('bind-full-1') && sw.includes('bind-full-1'),'Cache-Bust bind-full-1');
 }
 console.log(`two-buttons tests ${n} ok`);

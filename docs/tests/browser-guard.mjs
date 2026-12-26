@@ -83,7 +83,7 @@ const menus = fs.readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-ok(html.includes('browser-guard.js?v=charge-toggle-1'),
+ok(html.includes('browser-guard.js?v=bind-full-1'),
    'Guard-Script im Spiel-Tab geladen');
 ok(html.indexOf('browser-guard.js') < html.indexOf('basic.js'),
    'Guard laedt vor dem Spiel');
@@ -91,20 +91,21 @@ ok(html.includes('Rechtsklick') && html.includes('Kontextmenü'),
    'Hilfe erklaert Rechtsklick-Belegung + gesperrte Browser-Funktionen');
 ok(menus.includes("addEventListener('mousedown',onMouse,true)"),
    'Editor nimmt Maustasten auf');
-ok(menus.includes('bindings.mouse[player][capturing.dataset.action]=e.button'),
+ok(menus.includes('bindings.mouse[player][capturing.action]')&&
+   menus.includes('mouseButtonName(e.button)'),
    'Rechtsklick wird als Belegung gespeichert');
 ok(menus.includes('__snrBindingCapture'),
    'Waehrend Belegung Shortcuts gesperrt');
-ok(basic.includes("boundMouse('Schnellangriff')") &&
-   basic.includes("boundMouse('Schild')") &&
-   basic.includes("boundMouse('Sprint')"),
+ok(basic.includes('boundMouse(action,i)') &&
+   basic.includes("held('Schnellangriff')") &&
+   basic.includes("held('Schild')") && basic.includes("held('Sprint')"),
    'Gebundene Maustaste wirkt im Spiel');
 ok(basic.includes('mouseButtons.clear()'),
    'Maus-Inputs locken nicht (clearInputs)');
 ok(css.includes('-webkit-touch-callout: none'),
    'Kein iOS-Langdruck-Menue');
 ok(css.includes('-webkit-user-drag: none'), 'Kein Bild-Drag per CSS');
-ok(sw.includes('charge-toggle-1') &&
-   sw.includes('src/browser-guard.js?v=charge-toggle-1'),
-   'Cache-Bust charge-toggle-1');
+ok(sw.includes('bind-full-1') &&
+   sw.includes('src/browser-guard.js?v=bind-full-1'),
+   'Cache-Bust bind-full-1');
 console.log(`browser-guard ${n} ok`);

@@ -134,15 +134,15 @@ for (const side of [1, -1]) {
   const sw = fs.readFileSync(root + 'sw.js', 'utf8');
   ok(basic.includes('touch.up = v.up') && basic.includes('touch.down = v.down'),
      'Touch-Pad hoch/runter verdrahtet');
-  ok(basic.includes('ay < -0.55') && basic.includes('buttons?.[12]') &&
-     basic.includes('ay > 0.55') && basic.includes('buttons?.[13]'),
+  ok(basic.includes('ay<-0.55') && basic.includes('Oben:[12]') &&
+     basic.includes('ay>0.55') && basic.includes('Unten:[13]'),
      'Controller Stick/Kreuz hoch+runter');
-  ok(basic.includes("keys.has('KeyW') && !attackKey") &&
-     basic.includes("keys.has('ArrowUp') && !attackKey"),
+  ok(basic.includes('!attackKey||jumpDistinct') &&
+     basic.includes("Oben:['KeyW']") && basic.includes("Oben:['ArrowUp']"),
      'W/Pfeil hoch + Angriff ohne Sprung');
   ok(basic.includes('Wirbeltritt – Kopf offen'), 'HUD zeigt Kopf offen');
   ok(html.includes('Axttritt (Schlag nach oben)') && html.includes('Wirbeltritt in beide Richtungen') &&
      html.includes('Kopf offen'), 'Hilfe erklaert Richtungs-Schlaege');
-  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1'), 'Cache-Bust charge-toggle-1');
+  ok(html.includes('bind-full-1') && sw.includes('bind-full-1'), 'Cache-Bust bind-full-1');
 }
 console.log(`strikes tests ${n} ok`);

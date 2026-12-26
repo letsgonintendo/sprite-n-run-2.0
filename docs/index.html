@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=charge-toggle-1">
+  <link rel="stylesheet" href="styles.css?v=bind-full-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -325,12 +325,14 @@
               8 Münzen geben ein Power-up;
               pro Map warten <strong>8–15 Münzen</strong> auf dich.</p>
             <h3>🎮 Kern-Buttons (wenig Fingerakrobatik)</h3>
-            <p>Nur <strong>6 Kern-Buttons</strong>: <strong>Sprung</strong> (Pad B/A/Kreuz unten, Touch ⤴ Sprung oder Wisch ↑),
-              <strong>Sprint + Item</strong> (Y/X/Quadrat, Touch voller Pad-Ausschlag + 🎒), <strong>Spezial</strong> (X/Y/Dreieck, Touch ✦ oder Doppeltipp),
-              <strong>Angriff/Schild</strong> (ZR/RT/R2, Touch ⚔ Angriff – tippen = Punch, halten = Charge/Schild,
-              loslassen = Schlag), <strong>Stampf</strong> (ZL/LT/L2) und <strong>Weitsprung</strong>
-              (R/RB/R1, Touch ➶ oder Wisch ↔, Tastatur R) – ein Knopf statt Kombos. Richtungen kommen über den
-              Stick: Stick + Angriff = Richtungsangriffe. Alles frei umbelegbar im Steuerungs-Editor.</p>
+            <p><strong>Sprung</strong> (Controller unten: Switch B / Xbox A / PS Kreuz, Touch ⬆, Tastatur Leertaste/W),
+              <strong>⚔ Schnellangriff</strong> (links: Y/X/Quadrat, Touch ⚔, Tastatur F),
+              <strong>✦ Spezialangriff</strong> (rechts: A/B/Kreis, Touch ✦, Tastatur G) – strikt getrennt,
+              <strong>🛡 Schild</strong> (Trigger ZL+ZR / LT+RT / L2+R2, Touch 🛡, Tastatur H),
+              <strong>🤚 Greifen</strong> (Bumper L+R / LB+RB / L1+R1, Touch 🤚, Tastatur J),
+              <strong>» Sprint</strong> (oben: X/Y/Dreieck, Touch », Tastatur Shift) und
+              <strong>❚❚ Pause</strong> (Plus/Menu/Options, Tastatur P).
+              Richtungen über Stick, Steuerkreuz oder WASD/Pfeile. Alles frei umbelegbar.</p>
             <h3>🛡 Schubsen / Schild (PUSH)</h3>
             <p>Der große <strong>⚔ Angriff</strong>-Button unten rechts ist
               <strong>Schubsen/Schild</strong>: Stoße deinen Gegner weg – am besten
@@ -416,30 +418,38 @@
               Spielst du mit Controller, blendet sich die Touch-Steuerung automatisch aus –
               ein Fingertipp bringt sie zurück (Einstellungen: Touch-Steuerung Auto / Immer an / Immer aus).</p>
             <h3>⌨ Tastatur</h3>
-            <p>Spieler 1: <strong>A/D</strong> laufen · <strong>W</strong> springen · <strong>S</strong> ducken ·
-              <strong>Shift links</strong> rennen · <strong>F</strong> Aktion · <strong>G</strong> Item ·
-              <strong>V</strong> Schubsen/Schild.
-              Spieler 2: <strong>Pfeile</strong> laufen/springen/ducken · <strong>Shift rechts</strong> rennen ·
-              <strong>L</strong> Aktion · <strong>K</strong> Item · <strong>Komma</strong> Schubsen/Schild.
-              <strong>P / Esc</strong> Pause · <strong>R</strong> Neustart.
-              Im Menü: Pfeile/WASD + Enter, Esc/B zurück.</p>
-            <h3>🎮 Gamepad</h3>
-            <p>D-Pad oder Stick zum Laufen (Stick weit = rennen), <strong>A</strong> springen,
-              <strong>B</strong> rennen, <strong>X</strong> Item, <strong>Y</strong> Aktion,
-              <strong>ZL / ZR</strong> Schubsen/Schild, <strong>Plus</strong> Pause.
-              Sobald der Controller Input gibt, blendet sich die Touch-Steuerung sanft aus;
-              eine Berührung des Bildschirms blendet sie wieder ein.
-              Im Menü: D-Pad/Stick + A bestätigen, B nimmt die letzte Wahl zurück
-              bzw. geht zurück, die Start-Taste (Plus) startet bei „Start Game?“.
+            <p>Spieler 1: <strong>A/D</strong> laufen · <strong>W</strong> oben/Sprung · <strong>S</strong> ducken ·
+              <strong>Leertaste</strong> Sprung · <strong>F</strong> ⚔ Schnell · <strong>G</strong> ✦ Spezial ·
+              <strong>H</strong> 🛡 Schild · <strong>J</strong> 🤚 Greifen · <strong>Shift links</strong> Sprint ·
+              <strong>P</strong> Pause.
+              Spieler 2: <strong>Pfeile</strong> laufen/oben/ducken · <strong>Punkt</strong> ⚔ Schnell ·
+              <strong>Schrägstrich</strong> ✦ Spezial · <strong>Komma</strong> 🛡 Schild ·
+              <strong>M</strong> 🤚 Greifen · <strong>Shift rechts</strong> Sprint.
+              Im Menü: Pfeile/WASD Fokus, Enter bestätigen, Esc zurück.
+              <strong>Komplette Tastenbelegung</strong> unter Steuerung → Tastatur Setting:
+              Spieler 1–4 oben, darunter die Tabelle mit Mehrfach-Kästchen und rotem ✕ (löscht sofort).
+              Aktion antippen, dann Taste oder Maustaste drücken – <strong>Rechtsklick geht auch</strong>,
+              das Browser-Kontextmenü ist im ganzen Spiel-Tab aus – oder oben im eingeblendeten
+              Tastatur-/Maus-Layout tippen. Nach 5 Sekunden bricht die Belegung automatisch ab.</p>
+            <h3>🎮 Gamepad (Switch Pro / Xbox / PlayStation)</h3>
+            <p>Alle drei Controller sind konfiguriert, der Typ wird automatisch erkannt
+              (Auto) und lässt sich im Controller Setting manuell wählen:
+              <strong>Switch Pro</strong> B Sprung · Y ⚔ Schnell · A ✦ Spezial · X Sprint ·
+              ZL/ZR 🛡 Schild · L/R 🤚 Greifen · Plus Pause, Menü A bestätigen / B zurück.
+              <strong>Xbox</strong> A Sprung · X ⚔ Schnell · B ✦ Spezial · Y Sprint ·
+              LT/RT Schild · LB/RB Greifen · Menu Pause, Menü A bestätigen / B zurück.
+              <strong>PlayStation</strong> Kreuz Sprung · Quadrat ⚔ Schnell · Kreis ✦ Spezial ·
+              Dreieck Sprint · L2/R2 Schild · L1/R1 Greifen · Options Pause,
+              Menü Kreuz bestätigen / Kreis zurück.
+              Im Menü bewegt Steuerkreuz/Stick den orangefarbenen Fokus, Bumper wechseln
+              im Editor den Spieler. <strong>Komplette Tastenbelegung</strong> unter
+              Steuerung → Controller Setting: Spieler 1–4, Tabelle mit Mehrfach und ✕,
+              Controller-Layout oben eingeblendet und tippbar, Deadzone je Stick,
+              Kalibrierung und Live-Test mit leuchtenden Buttons.
               Ein zweites Gamepad steuert im 2-Spieler-Modus Spieler 2.
-              Die Belegung kannst du im Steuerungs-Editor ändern (Touch, Controller und
-              Tastatur) – als Tabelle mit Aktion, Belegung, Mehrfach-Kästchen und rotem ✕.
-              Mit dem Controller bedienst du Controller- und Tastatur-Mapping; das
-              <strong>Touch-Mapping ist für den Controller gesperrt</strong> (markiert mit
-              „Nur per Touch änderbar“) und geht nur per Touch. Eine Aktion darf nur auf
-              mehreren Inputs liegen, wenn ihr
-              <strong>Mehrfach</strong>-Kästchen aktiv ist, sonst wird die Doppelbelegung
-              verhindert. Das rote <strong>✕</strong> löscht eine Belegung. Im Tastatur Setting kannst du auch <strong>Maustasten wie Rechtsklick</strong> belegen: Das Browser-Kontextmenü ist im ganzen Spiel-Tab aus, und während des Spielens sind Auswahl, Drag, Scrollen, Zoom und Browser-Shortcuts gesperrt, soweit der Browser es einer Webseite erlaubt. Tab-/Fenster-Shortcuts des Browsers selbst kann eine Webseite nicht abfangen.</p>
+              Während des Spielens sind Auswahl, Drag, Scrollen, Zoom und Browser-Shortcuts
+              gesperrt, soweit der Browser es einer Webseite erlaubt;
+              Tab-/Fenster-Shortcuts des Browsers selbst kann eine Webseite nicht abfangen.</p>
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
@@ -809,8 +819,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=charge-toggle-1"></script>
-    <script type="module" src="src/basic.js?v=charge-toggle-1"></script>
-    <script type="module" src="src/menus.js?v=charge-toggle-1"></script>
+    <script type="module" src="src/browser-guard.js?v=bind-full-1"></script>
+    <script type="module" src="src/basic.js?v=bind-full-1"></script>
+    <script type="module" src="src/menus.js?v=bind-full-1"></script>
 </body>
 </html>

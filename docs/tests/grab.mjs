@@ -247,8 +247,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Touch-Greifen-Knopf sichtbar');
   ok(menus.includes("['grab','🤚','Greifen']") && menus.includes('layout.grab') &&
      menus.includes("'Greifen'"), 'Greifen im Layout + Belegung');
-  ok(basic.includes("keys.has('KeyJ')") && basic.includes("keys.has('KeyM')") &&
-     basic.includes('[4,5]') && basic.includes('[6,7]'),
+  ok(basic.includes("Greifen:['KeyJ']") && basic.includes("Greifen:['KeyM']") &&
+     basic.includes('Greifen:[4,5]') && basic.includes('Schild:[6,7]'),
      'Tastatur J/M + Controller Bumper Greifen, Trigger Schild');
   ok(html.includes('durch das Schild durch') && html.includes('gratis Hit') &&
      html.includes('hört nach einem Treffer nicht auf') && html.includes('Mashen') && html.includes('Pivot-Grab') &&
@@ -256,7 +256,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1') &&
-     basic.includes('charge-toggle-1') && menus.includes('charge-toggle-1'), 'Cache-Bust charge-toggle-1');
+  ok(html.includes('bind-full-1') && sw.includes('bind-full-1') &&
+     basic.includes('bind-full-1') && menus.includes('bind-full-1'), 'Cache-Bust bind-full-1');
 }
 console.log(`grab: ${n} ok`);

@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('charge-toggle-1'), 'cache bust ' + name);
+  ok(src.includes('bind-full-1'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -91,7 +91,8 @@ const settingsPts = addPoints(screens.settings, 3, 'menu-item menu-bar');
 addPoints(screens.controlsHub, 2);
 const docListeners = {};
 const pad = { buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0] };
-let rafCb = null;
+let rafCbs = [];
+const rafCb = () => { const cbs = rafCbs; rafCbs = []; cbs.forEach(cb => cb()); };
 const calls = { resume: 0, suppress: 0, pause: 0 };
 const sandbox = {
   console, setTimeout, clearTimeout, queueMicrotask, btoa, atob,
@@ -100,7 +101,8 @@ const sandbox = {
     setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } },
   navigator: { getGamepads: () => [pad] },
   Image: class { set src(v) {} },
-  requestAnimationFrame: cb => { rafCb = cb; return 1; },
+  requestAnimationFrame: cb => { rafCbs.push(cb); return rafCbs.length; },
+  cancelAnimationFrame: () => {},
   addEventListener: () => {}, removeEventListener: () => {},
   document: {
     body: new El('body'),
