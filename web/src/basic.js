@@ -132,15 +132,23 @@ export const FIGHT = Object.freeze({
 export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.side;
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
-// Umdrehen im Lauf am weitesten nach hinten, Roll-Cancel-Boost aus
-// der Rolle, Tomahawk = leerer Sprung, Landung direkt Greifen.
+// Umdrehen im Lauf weit nach hinten, Tomahawk = leerer Sprung,
+// Landung direkt Greifen. Zwei Guide-Techniken exakt (Leon):
+// Roll-Cancel-Boost-Grab = aus dem Dash erst Schild, dann
+// Schnellangriff im kurzen Fenster (6 Frames), bevor die Rolle
+// herauskommt - Greifen am Rollen-Start allein loest das NICHT
+// aus, Schild+Schnell gleichzeitig ist nur ein Dash-Grab.
+// Boost-Grab = Dash-Angriff in den ersten 3 Frames mit Greifen
+// abbrechen, der Schwung geht in den Grab (auch als Pivot).
 export const GRAB_VARIANTS = Object.freeze({
-  stand:    Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Greifen' }),
-  shield:   Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Shield-Grab' }),
-  dash:     Object.freeze({ reach: 96,  cooldown: 0.78, label: 'Dash-Grab' }),
-  pivot:    Object.freeze({ reach: 110, cooldown: 0.72, label: 'Pivot-Grab' }),
-  boost:    Object.freeze({ reach: 112, cooldown: 0.78, label: 'Roll-Cancel-Boost-Grab' }),
-  tomahawk: Object.freeze({ reach: 84,  cooldown: 0.58, label: 'Tomahawk-Grab' }),
+  stand:      Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Greifen' }),
+  shield:     Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Shield-Grab' }),
+  dash:       Object.freeze({ reach: 96,  cooldown: 0.78, label: 'Dash-Grab' }),
+  boostgrab:  Object.freeze({ reach: 104, cooldown: 0.80, label: 'Boost-Grab' }),
+  boostpivot: Object.freeze({ reach: 108, cooldown: 0.80, label: 'Boost-Pivot-Grab' }),
+  pivot:      Object.freeze({ reach: 110, cooldown: 0.72, label: 'Pivot-Grab' }),
+  rollcancel: Object.freeze({ reach: 112, cooldown: 0.84, label: 'Roll-Cancel-Boost-Grab' }),
+  tomahawk:   Object.freeze({ reach: 84,  cooldown: 0.58, label: 'Tomahawk-Grab' }),
 });
 export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand).reach;
 // Sichtbare Blasengroesse = Schild-HP (Leon): voll deckt sie den
@@ -356,6 +364,7 @@ export function makePlayer(id, x) {
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
+    rollCancelWindow: 0, rollCancelDir: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
@@ -621,7 +630,9 @@ export function nearGroundForChain(p) {
 export function stepPlayer(state, p, input, dt) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const vxStart = p.vx; // fuer Pivot-Grab (Umdrehen im Lauf)
+  const faceStart = p.face; // fuer Boost-Pivot (Richtung umkehren)
   p.grabBuffer = Math.max(0, (p.grabBuffer || 0) - dt);
+  p.rollCancelWindow = Math.max(0, (p.rollCancelWindow || 0) - dt);
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.specialCd = Math.max(0, (p.specialCd||0) - dt);
   p.missileCd = Math.max(0, (p.missileCd||0) - dt);
@@ -701,6 +712,18 @@ export function stepPlayer(state, p, input, dt) {
   const shieldPressed = !!(input.shieldPressed ?? (shieldHeld && !p.shieldHeldPrev));
   const dirFresh = dir !== 0 && dir !== (p.prevShieldDir || 0);
   const downFresh = !!input.down && !p.prevShieldDown;
+  // Roll-Cancel-Boost-Grab (Guide, Leon): aus dem Initial-Dash
+  // zuerst Schild druecken - das oeffnet ein kurzes Fenster
+  // (6 Frames = 0,10 s). Kommt darin der Schnellangriff, wird
+  // die Rolle in ihrem Start abgebrochen und der Schwung traegt
+  // den Dash-Grab weiter. Schild+Schnell GLEICHZEITIG ist dagegen
+  // nur ein normaler Dash-Grab (siehe Grab-Zweig unten).
+  if (shieldPressed && p.grounded && p.attackT <= 0 && !p.charging &&
+      p.shieldBreakT <= 0 && dir !== 0 &&
+      Math.abs(vxStart) >= MOVE.tripleMinSpeed &&
+      Math.sign(vxStart) === dir) {
+    p.rollCancelWindow = 0.10; p.rollCancelDir = dir;
+  }
   const shieldLocked = p.shieldBreakT > 0 || p.shieldStun > 0 || p.landingLag > 0;
   // Shield-Stun sperrt Aktionen, schaltet die Blase aber NICHT ab
   // (Leon): sie bleibt oben und wird nur kleiner, solange man haelt.
@@ -926,35 +949,68 @@ export function stepPlayer(state, p, input, dt) {
   // Gegner erwartet einen Luftangriff und haelt Schild).
   if (input.grabPressed && !p.grounded) p.grabBuffer = 0.20;
   const grabPressed = !!input.grabPressed || (p.grabBuffer > 0 && p.grounded);
-  const rollCancel = p.dodgeKind === 'roll' &&
-    p.dodgeT > FIGHT.shield.rollTime - 0.20;
-  if (grabPressed && p.grounded && !p.charging && p.attackCd <= 0 &&
-      (p.dodgeT <= 0 || rollCancel) && p.shieldBreakT <= 0 &&
-      p.shieldStun <= 0 && p.landingLag <= 0 && p.attackT <= 0) {
+  const grabFree = p.grounded && !p.charging && p.shieldBreakT <= 0 &&
+    p.shieldStun <= 0 && p.landingLag <= 0;
+  const startGrab = (kind) => {
+    p.grabKind = kind;
+    p.grabDash = kind === 'dash' || kind === 'boostgrab' ||
+      kind === 'rollcancel';
+    p.grabBuffer = 0; p.rollCancelWindow = 0;
+    p.shielding = false; p.shieldDropT = 0;
+    startMove('grab');
+    p.attackCd = GRAB_VARIANTS[kind].cooldown;
+    if (kind === 'rollcancel') p.vx = p.face * 520;
+    else if (kind === 'boostgrab') p.vx = p.face * 460;
+    else if (kind === 'boostpivot') p.vx = p.face * 340;
+    else if (kind === 'pivot') p.vx = p.face * 220;
+    else if (kind === 'dash') p.vx = p.face * 380;
+    else p.vx *= 0.25;
+    state.message = `${p.name}: ${GRAB_VARIANTS[kind].label}`;
+  };
+  // Boost-Grab (Guide, Leon): Dash-Angriff starten und ihn in
+  // den ersten 3 Frames (0,05 s) mit Greifen abbrechen - der
+  // Dash-Schwung geht in den Grab ueber, mehr Slide/Reichweite
+  // als der normale Dash-Grab, weniger als Roll-Cancel. Richtung
+  // umkehren + Greifen im Fenster = Boost-Pivot-Grab.
+  const dashAttackAge = p.attackKind === 'dash' && p.attackT > 0
+    ? FIGHT.attacks.dash.time - p.attackT : Infinity;
+  const boostCancel = !!input.grabPressed && grabFree &&
+    dashAttackAge <= 0.05 + 1e-9;
+  // Roll-Cancel-Boost-Grab (Guide, Leon): Dash -> Schild ->
+  // Schnellangriff im 6-Frame-Fenster, Schild dabei gehalten.
+  // Greifen am Rollen-Start allein bricht die Rolle NICHT ab.
+  const rollCancelGrab = quickPressed && !shieldPressed && shieldHeld &&
+    grabFree && p.attackT <= 0 && p.attackCd <= 0 && p.dodgeT <= 0 &&
+    p.rollCancelWindow > 0 && !input.up && !input.down &&
+    (dir === 0 || dir === p.rollCancelDir);
+  // Schild + Schnellangriff GLEICHZEITIG im Dash = nur normaler
+  // Dash-Grab, kein Roll-Cancel-Boost.
+  const simultaneousDashGrab = shieldPressed && quickPressed && grabFree &&
+    p.attackT <= 0 && p.attackCd <= 0 && p.dodgeT <= 0 &&
+    Math.abs(vxStart) >= MOVE.tripleMinSpeed;
+  if (boostCancel) {
+    if (dir !== 0 && dir === -faceStart) { p.face = dir; startGrab('boostpivot'); }
+    else startGrab('boostgrab');
+  } else if (rollCancelGrab) {
+    p.face = p.rollCancelDir || p.face;
+    startGrab('rollcancel');
+  } else if (simultaneousDashGrab) {
+    startGrab('dash');
+  } else if (grabPressed && grabFree && p.attackCd <= 0 &&
+      p.dodgeT <= 0 && p.attackT <= 0) {
     // Varianten wie im Guide: Shield-Grab aus dem Schild,
     // Dash-Grab im Sprint-Tempo, Pivot-Grab beim Umdrehen im
-    // Lauf (Gegner im Ruecken), Roll-Cancel-Boost aus der Rolle,
-    // Tomahawk aus dem leeren Sprung. Weiter = Whiff offener.
+    // Lauf (Gegner im Ruecken), Tomahawk aus dem leeren Sprung.
+    // Weiter = Whiff offener. In der Rolle greift man nicht:
+    // Greifen am Rollen-Start bricht die Rolle nicht ab.
     const wasShielding = p.shielding;
     const pivot = dir !== 0 && Math.sign(vxStart) === -dir &&
       Math.abs(vxStart) >= 260;
-    p.grabKind = rollCancel ? 'boost'
-      : pivot ? 'pivot'
+    if (pivot) p.face = dir;
+    startGrab(pivot ? 'pivot'
       : p.grabBuffer > 0 && !input.grabPressed ? 'tomahawk'
       : Math.abs(p.vx) >= MOVE.tripleMinSpeed ? 'dash'
-      : wasShielding ? 'shield' : 'stand';
-    p.grabDash = p.grabKind === 'dash';
-    p.grabBuffer = 0;
-    p.shielding = false; p.shieldDropT = 0;
-    if (rollCancel) { p.face = p.dodgeDir || p.face; p.dodgeT = 0; p.dodgeKind = ''; }
-    if (pivot) p.face = dir;
-    startMove('grab');
-    p.attackCd = GRAB_VARIANTS[p.grabKind].cooldown;
-    if (p.grabKind === 'boost') p.vx = p.face * 520;
-    else if (p.grabKind === 'pivot') p.vx = p.face * 220;
-    else if (p.grabKind === 'dash') p.vx = p.face * 380;
-    else p.vx *= 0.25;
-    state.message = `${p.name}: ${GRAB_VARIANTS[p.grabKind].label}`;
+      : wasShielding ? 'shield' : 'stand');
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
     const kind = specialKindFor(input, p);
     if (kind === 'charge') {
@@ -1908,5 +1964,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-spec-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-fix-1',{updateViaCache:'none'}).catch(() => {});
 }

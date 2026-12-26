@@ -131,8 +131,13 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
 {
   ok(GRAB_VARIANTS.pivot.reach > GRAB_VARIANTS.dash.reach &&
      GRAB_VARIANTS.dash.reach > GRAB_VARIANTS.stand.reach &&
-     GRAB_VARIANTS.boost.reach >= GRAB_VARIANTS.pivot.reach,
-     'Reichweiten Stand < Dash < Pivot/Boost');
+     GRAB_VARIANTS.rollcancel.reach >= GRAB_VARIANTS.pivot.reach &&
+     GRAB_VARIANTS.boostgrab.reach > GRAB_VARIANTS.dash.reach &&
+     GRAB_VARIANTS.boostgrab.reach < GRAB_VARIANTS.rollcancel.reach,
+     'Reichweiten Stand < Dash < Boost-Grab < Roll-Cancel');
+  ok(GRAB_VARIANTS.rollcancel.cooldown > GRAB_VARIANTS.boostgrab.cooldown &&
+     GRAB_VARIANTS.boostgrab.cooldown > GRAB_VARIANTS.dash.cooldown,
+     'Whiff: Roll-Cancel am offensten, dann Boost-Grab');
   ok(GRAB_VARIANTS.dash.cooldown > GRAB_VARIANTS.stand.cooldown,
      'Dash-Whiff offener als Stand');
   // Pivot-Grab: im Lauf umdrehen + Greifen, Gegner im Ruecken
@@ -143,17 +148,75 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Pivot-Grab dreht um, groesste Reichweite');
   run(s,idle,25,holdShield);
   ok(p.holding && foe.heldBy === 0, 'Pivot-Grab greift Gegner im Ruecken durchs Schild');
-  // Roll-Cancel-Boost: Rolle starten, sofort Greifen
+  // Roll-Cancel-Boost-Grab (Guide): Dash -> Schild -> Schnell
   const s2 = makeState('2p'), a = s2.players[0], b = s2.players[1]; ground(s2);
-  a.x = 400; a.face = 1; b.x = 520; b.shielding = true;
-  step(s2,[shield,holdShield],DT); run(s2,holdShield,5,holdShield);
-  step(s2,[{...holdShield,right:true},holdShield],DT);
-  ok(a.dodgeKind === 'roll', 'Rolle laeuft');
-  step(s2,[{...idle,right:true,grab:true,grabPressed:true},holdShield],DT);
-  ok(a.grabKind === 'boost' && a.dodgeT === 0 && a.vx >= 500,
-     'Roll-Cancel-Boost bricht Rolle ab, schiesst vor');
+  a.x = 400; a.face = 1; a.sprinting = true; a.vx = 440;
+  b.x = 520; b.shielding = true;
+  step(s2,[{...idle,right:true,shield:true,shieldPressed:true},holdShield],DT);
+  ok(a.shielding && a.dodgeKind !== 'roll',
+     'Dash + Schild zieht Schild hoch, Rolle noch nicht draussen');
+  step(s2,[{...idle,right:true,shield:true,quick:true,quickPressed:true},holdShield],DT);
+  ok(a.grabKind === 'rollcancel' && grabReach(a) === 112 && a.vx >= 500,
+     'Dash -> Schild -> Schnell = Roll-Cancel-Boost-Grab, schiesst vor');
   run(s2,{...idle,right:true},30,holdShield);
-  ok(a.holding && b.heldBy === 0, 'Boost-Grab erreicht weiter als Stand');
+  ok(a.holding && b.heldBy === 0, 'Roll-Cancel-Grab greift durchs Schild, weiter als Stand');
+  // Schild + Schnell GLEICHZEITIG im Dash = nur normaler Dash-Grab
+  const s2b = makeState('2p'), a2 = s2b.players[0]; ground(s2b);
+  a2.x = 400; a2.face = 1; a2.sprinting = true; a2.vx = 440;
+  s2b.players[1].x = 900;
+  step(s2b,[{...idle,right:true,shield:true,shieldPressed:true,
+    quick:true,quickPressed:true},idle],DT);
+  ok(a2.grabKind === 'dash' && grabReach(a2) === 96,
+     'Schild+Schnell gleichzeitig = nur Dash-Grab, kein Roll-Cancel');
+  // Fenster verpasst: Schild im Dash, Schnell zu spaet = kein Grab
+  const s2c = makeState('2p'), a3 = s2c.players[0]; ground(s2c);
+  a3.x = 400; a3.face = 1; a3.sprinting = true; a3.vx = 440;
+  s2c.players[1].x = 900;
+  step(s2c,[{...idle,right:true,shield:true,shieldPressed:true},idle],DT);
+  run(s2c,{...idle,right:true,shield:true},20);
+  step(s2c,[{...idle,right:true,shield:true,quick:true,quickPressed:true},idle],DT);
+  ok(a3.attackKind !== 'grab' && a3.shielding,
+     'Roll-Cancel-Fenster verpasst: kein Grab, Schild bleibt oben');
+  // Greifen am Rollen-Start allein bricht die Rolle NICHT ab
+  const s2d = makeState('2p'), a4 = s2d.players[0]; ground(s2d);
+  a4.x = 400; a4.face = 1; s2d.players[1].x = 900;
+  step(s2d,[shield,idle],DT); run(s2d,holdShield,5);
+  step(s2d,[{...holdShield,right:true},idle],DT);
+  ok(a4.dodgeKind === 'roll', 'Rolle laeuft');
+  step(s2d,[{...idle,right:true,grab:true,grabPressed:true},idle],DT);
+  ok(a4.dodgeKind === 'roll' && a4.dodgeT > 0 && a4.attackKind !== 'grab',
+     'Greifen am Rollen-Start bricht Rolle nicht ab');
+  // Boost-Grab (Guide): Dash-Angriff in ersten 3 Frames mit
+  // Greifen abbrechen, Schwung geht in den Grab
+  const s2e = makeState('2p'), a5 = s2e.players[0], b5 = s2e.players[1]; ground(s2e);
+  a5.x = 400; a5.face = 1; a5.sprinting = true; a5.vx = 440;
+  b5.x = 520; b5.shielding = true;
+  step(s2e,[{...idle,right:true,quick:true,quickPressed:true},holdShield],DT);
+  ok(a5.attackKind === 'dash', 'Dash-Angriff laeuft');
+  step(s2e,[{...idle,right:true,grab:true,grabPressed:true},holdShield],DT);
+  ok(a5.grabKind === 'boostgrab' && grabReach(a5) === 104 && a5.vx >= 440,
+     'Boost-Grab bricht Dash-Angriff ab, mehr Reichweite als Dash-Grab');
+  run(s2e,{...idle,right:true},30,holdShield);
+  ok(a5.holding && b5.heldBy === 0, 'Boost-Grab greift durchs Schild');
+  // Boost-Fenster verpasst: Greifen zu spaet bricht nichts ab
+  const s2f = makeState('2p'), a6 = s2f.players[0]; ground(s2f);
+  a6.x = 400; a6.face = 1; a6.sprinting = true; a6.vx = 440;
+  s2f.players[1].x = 900;
+  step(s2f,[{...idle,right:true,quick:true,quickPressed:true},idle],DT);
+  run(s2f,{...idle,right:true},12);
+  step(s2f,[{...idle,right:true,grab:true,grabPressed:true},idle],DT);
+  ok(a6.attackKind === 'dash' && a6.grabKind !== 'boostgrab',
+     'Boost-Fenster (3 Frames) verpasst: Dash-Angriff laeuft weiter');
+  // Boost-Pivot: Richtung umkehren + Greifen im Fenster
+  const s2g = makeState('2p'), a7 = s2g.players[0], b7 = s2g.players[1]; ground(s2g);
+  a7.x = 500; a7.face = 1; a7.sprinting = true; a7.vx = 440;
+  b7.x = 415; b7.shielding = true;
+  step(s2g,[{...idle,right:true,quick:true,quickPressed:true},holdShield],DT);
+  step(s2g,[{...idle,left:true,grab:true,grabPressed:true},holdShield],DT);
+  ok(a7.grabKind === 'boostpivot' && a7.face === -1 && grabReach(a7) === 108,
+     'Boost-Pivot-Grab dreht um');
+  run(s2g,{...idle,left:true},30,holdShield);
+  ok(a7.holding && b7.heldBy === 0, 'Boost-Pivot greift Gegner im Ruecken durchs Schild');
   // Tomahawk: Greifen in der Luft kurz vor Landung puffern
   const s3 = makeState('2p'), c = s3.players[0], d = s3.players[1]; ground(s3);
   c.x = 400; c.face = 1; d.x = 470; d.shielding = true;
@@ -189,11 +252,11 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Tastatur J/M + Controller Bumper Greifen, Trigger Schild');
   ok(html.includes('durch das Schild durch') && html.includes('gratis Hit') &&
      html.includes('hört nach einem Treffer nicht auf') && html.includes('Mashen') && html.includes('Pivot-Grab') &&
-     html.includes('Roll-Cancel-Boost-Grab') && html.includes('Tomahawk-Grab'),
+     html.includes('Roll-Cancel-Boost-Grab') && html.includes('Boost-Grab') && html.includes('Tomahawk-Grab'),
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('shield-spec-1') && sw.includes('shield-spec-1') &&
-     basic.includes('shield-spec-1') && menus.includes('shield-spec-1'), 'Cache-Bust shield-spec-1');
+  ok(html.includes('grab-fix-1') && sw.includes('grab-fix-1') &&
+     basic.includes('grab-fix-1') && menus.includes('grab-fix-1'), 'Cache-Bust grab-fix-1');
 }
 console.log(`grab: ${n} ok`);
