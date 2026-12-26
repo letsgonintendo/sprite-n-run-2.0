@@ -38,9 +38,9 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
      boxes[0].h === DUMMY.fistR * 2, 'Seite: Armspitze exakt');
   fullExt(p, 'up');
   boxes = attackHitboxes(p);
-  ok(boxes.length === 1 && boxes[0].tipY === sh.y - ARM_LENGTH &&
-     boxes[0].w === DUMMY.fistR * 2 && boxes[0].x === sh.x - DUMMY.fistR,
-     'Oben: Arm senkrecht, Spitze exakt Armlaenge ueber Schulter');
+  const hipUp = hipPoint(p);
+  ok(boxes.length === 1 && boxes[0].tipY === hipUp.y - LEG_LENGTH,
+     'Oben: Axttritt, Fussspitze exakt Beinlaenge ueber Huefte');
   p.ducking = true; fullExt(p, 'down');
   boxes = attackHitboxes(p);
   const hip = hipPoint(p);
@@ -57,9 +57,9 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1];
   ground(s); p.x = 20; p.face = 1;
-  foe.x = shoulderPoint(p).x - foe.w / 2; foe.y = p.y - 150; foe.vx = 0; foe.vy = 0;
+  foe.x = p.x + 26; foe.y = p.y - 78; foe.vx = 0; foe.vy = 0;
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
-  ok(p.attackKind === 'up', 'hoch+Angriff startet Schlag nach oben');
+  ok(p.attackKind === 'up', 'hoch+Angriff startet Axttritt nach oben');
   run(s, { ...idle, up:true }, 40);
   ok(foe.hp === FIGHT.hp - 1, 'Schlag nach oben trifft ueber Kopf');
   ok(p.hp === FIGHT.hp, 'Gegner oben stompt dabei nicht');
@@ -141,8 +141,8 @@ for (const side of [1, -1]) {
      basic.includes("keys.has('ArrowUp') && !attackKey"),
      'W/Pfeil hoch + Angriff ohne Sprung');
   ok(basic.includes('Wirbeltritt – Kopf offen'), 'HUD zeigt Kopf offen');
-  ok(html.includes('Schlag nach oben') && html.includes('Wirbeltritt in beide Richtungen') &&
+  ok(html.includes('Axttritt (Schlag nach oben)') && html.includes('Wirbeltritt in beide Richtungen') &&
      html.includes('Kopf offen'), 'Hilfe erklaert Richtungs-Schlaege');
-  ok(html.includes('strikes-1') && sw.includes('strikes-1'), 'Cache-Bust strikes-1');
+  ok(html.includes('samus-1') && sw.includes('samus-1'), 'Cache-Bust samus-1');
 }
 console.log(`strikes tests ${n} ok`);

@@ -1,0 +1,96 @@
+// Power-Suit-Moveset nach Samus-Prinzip (Leon): eigene Umsetzung,
+// keine kopierten Nintendo-Assets. Boden/Luft-Moves, Jab-Kombo,
+// Ladungsschuss, Schraubenwirbel-Recovery, Stampfschlag-Spike.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { makeState, step, FIGHT, attackKindFor, attackHitboxes,
+  MOVE_NAMES, ARM_LENGTH, LEG_LENGTH } from '../src/basic.js';
+const idle = { left:false,right:false,up:false,down:false,jump:false,
+  jumpPressed:false,attack:false,attackPressed:false,sprintPressed:false };
+const DT = 1/120; let n=0; const ok=(c,m)=>{assert(c,m);n++;};
+const ground=s=>{for(let i=0;i<40;i++)step(s,[idle,idle],DT);};
+const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
+
+// Move-Wahl Boden/Luft
+{
+  const s=makeState('2p'),p=s.players[0]; ground(s);
+  ok(attackKindFor({},p)==='jab','Boden neutral = Jab');
+  ok(attackKindFor({right:true},p)==='ftilt','Boden vorwaerts = Beinkick');
+  p.sprinting=true;p.vx=430;
+  ok(attackKindFor({right:true},p)==='dash','Sprint-Tempo = Dash-Schulter');
+  p.sprinting=false;p.vx=0;p.grounded=false;p.face=1;
+  ok(attackKindFor({},p)==='nair','Luft neutral = Drehkick');
+  ok(attackKindFor({right:true},p)==='fair','Luft vorwaerts = Flammenstoss');
+  ok(attackKindFor({left:true},p)==='bair','Luft rueckwaerts = Rueckkick');
+  ok(attackKindFor({up:true},p)==='uair','Luft hoch = Schraubenwirbel');
+  ok(attackKindFor({down:true},p)==='dair','Luft runter = Stampfschlag');
+  for(const k of ['jab','jab2','jab3','ftilt','dash','up','down','nair','fair','bair','uair','dair'])
+    ok(FIGHT.attacks[k] && MOVE_NAMES[k], 'Move vorhanden '+k);
+}
+// Jab-Kombo 1-2-3 durch wiederholtes Druecken im Fenster
+{
+  const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
+  p.x=500;p.face=1;foe.x=1500;foe.y=p.y;
+  step(s,[{...idle,attack:true,attackPressed:true},idle],DT);
+  ok(p.attackKind==='jab','Jab 1 startet');
+  run(s,idle,55);
+  step(s,[{...idle,attack:true,attackPressed:true},idle],DT);
+  ok(p.attackKind==='jab2','Jab 2 im Kombo-Fenster');
+  run(s,idle,60);
+  step(s,[{...idle,attack:true,attackPressed:true},idle],DT);
+  ok(p.attackKind==='jab3','Jab-Finisher als dritter');
+}
+// Ladungsschuss: halten laedt, loslassen feuert sichtbare Kugel=Hitbox
+{
+  const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
+  p.x=300;p.face=1;foe.x=760;foe.y=p.y;foe.vx=0;
+  step(s,[{...idle,attack:true,attackPressed:true},idle],DT); // Jab
+  run(s,{...idle,attack:true},150); // halten = laden
+  ok(p.chargeT>0.35,'Ladung baut sich beim Halten auf '+p.chargeT.toFixed(2));
+  step(s,[idle,idle],DT); // loslassen
+  ok(s.projectiles.length===1,'Loslassen feuert Ladungsschuss');
+  const pr=s.projectiles[0];
+  ok(pr.r>=8 && pr.vx>0,'Kugelgroesse/Geschwindigkeit gesetzt');
+  run(s,idle,140);
+  ok(foe.hp===FIGHT.hp-1,'Ladungsschuss trifft Gegner');
+}
+// Schraubenwirbel gibt Hoehe, Stampfschlag spikt nach unten
+{
+  const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
+  p.x=620;p.y-=220;p.grounded=false;p.vy=200;foe.x=1500;
+  step(s,[{...idle,up:true,attack:true,attackPressed:true},idle],DT);
+  ok(p.attackKind==='uair' && p.vy<-400,'Schraubenwirbel Recovery-Hoehe');
+  const s2=makeState('2p'),q=s2.players[0],f2=s2.players[1]; ground(s2);
+  q.x=528;q.face=1;q.y=100;q.grounded=false;q.vy=0;
+  f2.x=q.x+8;f2.y=184;f2.grounded=false;f2.vx=0;f2.vy=0;
+  step(s2,[{...idle,down:true,attack:true,attackPressed:true},idle],DT);
+  ok(q.attackKind==='dair','Stampfschlag startet');
+  let spiked=0;
+  for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.hp<FIGHT.hp&&!spiked)spiked=f2.vy;}
+  ok(f2.hp===FIGHT.hp-1 && spiked>300,'Stampfschlag trifft + Spike nach unten');
+}
+// Flammenstoss Hitbox reicht ueber Kanonenspitze (Flammen sichtbar)
+{
+  const s=makeState('2p'),p=s.players[0]; ground(s);
+  p.x=500;p.face=1;p.grounded=false;
+  const cfg=FIGHT.attacks.fair;
+  p.attackKind='fair';p.attackT=cfg.time-(cfg.windup+cfg.active);
+  const boxes=attackHitboxes(p);
+  ok(boxes.length===4 && Math.max(...boxes.map(b=>b.x+b.w))>p.x+ARM_LENGTH,
+     'Flammenkreise verlaengern Hitbox sichtbar');
+  ok(LEG_LENGTH<ARM_LENGTH,'Bein kuerzer als Kanonenarm (Anatomie)');
+}
+// Suit-Optik + Hilfe + Cache, kein Crash Dummy mehr
+{
+  const root=new URL('../',import.meta.url).pathname;
+  const basic=fs.readFileSync(root+'src/basic.js','utf8');
+  const html=fs.readFileSync(root+'index.html','utf8');
+  const sw=fs.readFileSync(root+'sw.js','utf8');
+  ok(basic.includes('Power-Suit') && basic.includes('visor') &&
+     basic.includes('Armkanone') && basic.includes('Schulterpanzer'),
+     'Suit: Visier/Kanone/Schulterpanzer gezeichnet');
+  ok(!basic.includes('Crash Dummy'),'keine Crash-Dummy-Optik mehr');
+  ok(html.includes('Power-Suit-Moveset') && html.includes('Ladungsschuss') &&
+     html.includes('Schraubenwirbel'),'Hilfe erklaert Moveset');
+  ok(html.includes('samus-1') && sw.includes('samus-1'),'Cache-Bust samus-1');
+}
+console.log(`samus tests ${n} ok`);
