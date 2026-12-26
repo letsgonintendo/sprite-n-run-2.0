@@ -3554,3 +3554,9 @@ body.playing:not(.menu-open):not(.game-photo) .touch-basic button{
 .touch-basic button span{font-size:28px;line-height:1}
 .touch-basic button small{font-size:11px;font-weight:900;line-height:1}
 body.playing:not(.menu-open):not(.game-photo) .game-pause-button{z-index:13}
+
+/* Sprint-Toggle (Leon): Knopf leuchtet, solange Sprint an ist */
+.touch-basic button.sprint-on{opacity:1!important;background:rgba(255,122,0,.55);
+  border-color:#ffd166;color:#fff7e6;
+  box-shadow:0 0 22px rgba(255,160,0,.95),0 0 46px rgba(255,122,0,.65),inset 0 0 14px rgba(255,209,102,.8)}
+.touch-basic button[data-touch="sprint"] small{font-size:11px;font-weight:900;display:block}

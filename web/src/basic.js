@@ -9,12 +9,14 @@ export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
 export const MOVE = Object.freeze({
-  maxSpeed: 330, accel: 2400, friction: 2600,
+  maxSpeed: 330, sprintSpeed: 475, accel: 2400, sprintAccel: 3100, friction: 2600,
   gravity: 1900, jumpCut: 0.45, maxFall: 1050,
   coyote: 0.08, jumpBuffer: 0.10,
   // Triple Jump: Sprung 1/2/3, Fenster nach Landung
-  jumpSpeeds: Object.freeze([820, 905, 995]),
-  tripleWindowFrames: 12, tripleMinSpeed: 170, tripleBoost: 70,
+  // Jede Stufe deutlich hoeher, solange das Timing sitzt (Leon):
+  // Hoehen ca. 177 / 238 / 313 px. Kein Tempo-Zwang, nur Fenster.
+  jumpSpeeds: Object.freeze([820, 950, 1090]),
+  tripleWindowFrames: 12, tripleMinSpeed: 0, tripleBoost: 70,
   // Doppelsprung (einmal pro Luftphase, auch nach Sprung 3)
   doubleJumpSpeed: 760,
   // Wall Slide / Wall Jump
@@ -127,6 +129,7 @@ export function makePlayer(id, x) {
     coyote: 0, jumpBuffer: 0, jumpHeld: false,
     // Movement-Zustand
     jumpStage: 0, chainStage: 1, chainWindow: 0, airJump: true,
+    sprinting: false,
     wallDir: 0, wallContactT: 0, slideT: 0, wallSliding: false,
     lastJump: '',
     hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, invuln: 0,
@@ -181,7 +184,7 @@ function land(p) {
   p.grounded = true; p.vy = 0; p.airJump = true;
   p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; p.wallSliding = false;
   // Triple-Kette: Landung startet das Frame Window fuer den naechsten Sprung
-  if ((p.jumpStage === 1 || p.jumpStage === 2) && Math.abs(p.vx) >= MOVE.tripleMinSpeed) {
+  if (p.jumpStage === 1 || p.jumpStage === 2) {
     p.chainStage = p.jumpStage + 1;
     p.chainWindow = tripleWindow;
   } else { p.chainStage = 1; p.chainWindow = 0; }
@@ -201,7 +204,13 @@ function moveAndCollide(state, p, dt) {
   p.grounded = false;
   p.y += p.vy * dt;
   for (const b of solidsAround(p)) if (overlap(p, b)) {
-    if (p.vy > 0) { p.y = b.y - p.h; land(p); }
+    if (p.vy > 0) {
+      p.y = b.y - p.h;
+      // land() nur beim echten Uebergang Luft->Boden: sonst loescht
+      // jeder Bodenschritt das Triple-Fenster sofort wieder (Leon:
+      // Triple Jump funktionierte nicht richtig).
+      if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
+    }
     else if (p.vy < 0) {
       // Kopf gegen Block: Aufstieg bricht ab, aktiv nach unten
       // beschleunigt -> schneller Boden, schneller Distanz.
@@ -211,7 +220,7 @@ function moveAndCollide(state, p, dt) {
   }
   if (p.grounded) p.coyote = MOVE.coyote;
   else if (wasGrounded) p.coyote = Math.max(p.coyote, MOVE.coyote);
-  if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; land(p); }
+  if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; } }
 }
 
 function hitItemCube(state, p, b) {
@@ -250,8 +259,7 @@ export function wallJumpReady(p) {
 }
 
 function doGroundJump(p) {
-  const inChain = p.chainWindow > 0 && p.chainStage > 1 &&
-    Math.abs(p.vx) >= MOVE.tripleMinSpeed;
+  const inChain = p.chainWindow > 0 && p.chainStage > 1;
   const stage = inChain ? p.chainStage : 1;
   p.jumpStage = stage;
   p.vy = -MOVE.jumpSpeeds[stage - 1];
@@ -275,18 +283,30 @@ function doWallJump(p, dir) {
   p.jumpBuffer = 0; p.grounded = false;
 }
 
+// Kurz vor der Landung frisst der Doppelsprung die Triple-Kette
+// nicht: gepufferter Sprung wartet aufs Fenster nach der Landung.
+export function nearGroundForChain(p) {
+  if (!(p.jumpStage === 1 || p.jumpStage === 2) || p.vy <= 0) return false;
+  const probe = { x: p.x + 2, y: p.y + p.h, w: p.w - 4, h: 42 };
+  return solidsAround(probe).some(b => overlap(probe, b));
+}
+
 export function stepPlayer(state, p, input, dt) {
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
   p.coyote = Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
   if (input.jumpPressed) p.jumpBuffer = MOVE.jumpBuffer;
+  // Sprint-Toggle (Leon): einmal druecken = sprinten, bis erneut
+  // gedrueckt wird. Kein Halten noetig.
+  if (input.sprintPressed) p.sprinting = !p.sprinting;
+  const speedCap = p.sprinting ? MOVE.sprintSpeed : MOVE.maxSpeed;
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
   // Triple-Fenster laeuft; gestoppt = Kette reset
   if (p.chainWindow > 0) {
     p.chainWindow = Math.max(0, p.chainWindow - dt);
-    if (p.chainWindow === 0 || Math.abs(p.vx) < MOVE.tripleMinSpeed * 0.6) {
+    if (p.chainWindow === 0) {
       p.chainWindow = 0; p.chainStage = 1;
     }
   }
@@ -304,18 +324,20 @@ export function stepPlayer(state, p, input, dt) {
 
   // Horizontale Steuerung
   if (p.grounded) {
-    if (dir && Math.abs(p.vx) <= MOVE.maxSpeed) {
-      p.vx = clamp(p.vx + dir * MOVE.accel * dt, -MOVE.maxSpeed, MOVE.maxSpeed);
+    if (dir && Math.abs(p.vx) <= speedCap) {
+      const acc = p.sprinting ? MOVE.sprintAccel : MOVE.accel;
+      p.vx = clamp(p.vx + dir * acc * dt, -speedCap, speedCap);
     } else if (!dir) {
       const s = Math.sign(p.vx);
       p.vx -= s * Math.min(Math.abs(p.vx), MOVE.friction * dt);
     }
-    // Triple-Boost baut sich am Boden auf maxSpeed ab
-    if (Math.abs(p.vx) > MOVE.maxSpeed) {
-      p.vx = Math.sign(p.vx) * Math.max(MOVE.maxSpeed, Math.abs(p.vx) - 900 * dt);
+    // Triple-Boost / Sprint-Tempo baut sich am Boden auf die
+    // aktuelle Obergrenze (Sprint an/aus) ab
+    if (Math.abs(p.vx) > speedCap) {
+      p.vx = Math.sign(p.vx) * Math.max(speedCap, Math.abs(p.vx) - 900 * dt);
     }
   } else if (dir) {
-    const momentum = Math.min(1, Math.abs(p.vx) / MOVE.maxSpeed);
+    const momentum = Math.min(1, Math.abs(p.vx) / MOVE.sprintSpeed);
     if (p.vx === 0 || Math.sign(p.vx) === dir) {
       // Je mehr Momentum, desto mehr Lenkung; ohne Momentum halbwegs
       p.vx += dir * (MOVE.airAccelBase + momentum * MOVE.airAccelMomentum) * dt;
@@ -324,22 +346,24 @@ export function stepPlayer(state, p, input, dt) {
       // in alte Richtung, dann langsam in die neue. Kein Instant-Turn.
       p.vx += dir * MOVE.airReverseDecel * dt;
     }
-    const cap = MOVE.maxSpeed + MOVE.tripleBoost;
+    const cap = speedCap + MOVE.tripleBoost;
     p.vx = clamp(p.vx, -cap, cap);
     // Luft-Lenkung beschleunigt nicht ueber Laufgeschwindigkeit
     // (nur Triple-3-Boost darf darueber liegen)
-    if (Math.sign(p.vx) === dir && Math.abs(p.vx) > MOVE.maxSpeed && p.jumpStage !== 3) {
-      p.vx = dir * MOVE.maxSpeed;
+    if (Math.sign(p.vx) === dir && Math.abs(p.vx) > speedCap && p.jumpStage !== 3) {
+      p.vx = dir * speedCap;
     }
   }
 
   // Spruenge: Boden/Triple > Wall > Doppel
   if (p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
   else if (p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
-  else if (p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump) {
+  else if (p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump &&
+      !nearGroundForChain(p)) {
     p.vy = -MOVE.doubleJumpSpeed;
     p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung';
-    p.jumpStage = 0;
+    // jumpStage bleibt: Landung danach oeffnet trotzdem das
+    // Triple-Fenster fuer die naechste, hoehere Stufe.
   }
   if (!input.jump && p.jumpHeld && p.vy < 0) p.vy *= MOVE.jumpCut;
   p.jumpHeld = !!input.jump;
@@ -408,7 +432,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, jump: false, attack: false };
+  const touch = { left: false, right: false, jump: false, attack: false, sprintPulse: false };
   let prev = [{}, {}];
   let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
@@ -418,7 +442,9 @@ if (typeof document !== 'undefined') {
   addEventListener('keyup', e => keys.delete(e.code));
   document.querySelectorAll('[data-touch]').forEach(btn => {
     const k = btn.dataset.touch;
-    const on = e => { e.preventDefault(); e.stopPropagation(); touch[k] = true; };
+    const on = e => { e.preventDefault(); e.stopPropagation();
+      // Sprint ist ein Toggle: ein Tipp schaltet um (Leuchten in draw)
+      if (k === 'sprint') touch.sprintPulse = true; else touch[k] = true; };
     const off = e => { e.preventDefault(); touch[k] = false; };
     btn.addEventListener('pointerdown', on);
     btn.addEventListener('pointerup', off);
@@ -510,14 +536,17 @@ if (typeof document !== 'undefined') {
         jump: keys.has('KeyW') || keys.has('Space') || touch.jump ||
           (padJump && !suppressPadJump),
         attack: keys.has('KeyF') || keys.has('KeyJ') || touch.attack || !!pad?.buttons?.[2]?.pressed,
+        sprint: keys.has('ShiftLeft') || touch.sprintPulse || !!pad?.buttons?.[3]?.pressed,
       };
+      touch.sprintPulse = false;
     } else {
       cur = {
         left: keys.has('ArrowLeft'), right: keys.has('ArrowRight'),
         jump: keys.has('ArrowUp'), attack: keys.has('Period') || keys.has('Slash'),
+        sprint: keys.has('ShiftRight'),
       };
     }
-    const out = { ...cur, jumpPressed: cur.jump && !prev[i].jump, attackPressed: cur.attack && !prev[i].attack };
+    const out = { ...cur, jumpPressed: cur.jump && !prev[i].jump, attackPressed: cur.attack && !prev[i].attack, sprintPressed: cur.sprint && !prev[i].sprint };
     prev[i] = cur;
     return out;
   }
@@ -678,7 +707,13 @@ if (typeof document !== 'undefined') {
     drawDummy(state.players[0], camX);
     ctx.restore();
     const [a, b] = state.players;
-    const moveInfo = a.wallSliding ? 'Wall Slide'
+    const sprintBtn = document.querySelector('[data-touch="sprint"]');
+    if (sprintBtn) {
+      sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
+      sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
+    }
+    const moveInfo = a.sprinting ? '» Sprint an'
+      : a.wallSliding ? 'Wall Slide'
       : a.chainWindow > 0 ? `Triple-Fenster → Sprung ${a.chainStage}`
       : !a.grounded && a.airJump ? 'Doppelsprung bereit'
       : a.lastJump || '';
@@ -797,5 +832,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-visible-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-1',{updateViaCache:'none'}).catch(() => {});
 }

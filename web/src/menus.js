@@ -507,15 +507,15 @@ $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor())
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
 
-// Touch: nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
+// Touch (triple-sprint-1): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
 const TOUCH_BUTTONS=[
-  ['pad','◎','Touch-Pad'],['attack','⚔','Angriff'],['jump','⬆','Sprung'],
+  ['pad','◎','Touch-Pad'],['sprint','»','Sprint'],['attack','⚔','Angriff'],['jump','⬆','Sprung'],
 ];
 const TOUCH_PRESETS={
-  standard:{pad:[14,82,116,.62],attack:[80,82,72,.72],jump:[92,82,72,.72]},
-  kompakt:{pad:[13,86,96,.52],attack:[83,86,58,.6],jump:[93,86,58,.6]},
-  gross:{pad:[17,78,140,.72],attack:[75,78,92,.82],jump:[90,78,92,.82]},
+  standard:{pad:[14,82,116,.62],sprint:[68,82,64,.72],attack:[80,82,72,.72],jump:[92,82,72,.72]},
+  kompakt:{pad:[13,86,96,.52],sprint:[71,86,52,.6],attack:[83,86,58,.6],jump:[93,86,58,.6]},
+  gross:{pad:[17,78,140,.72],sprint:[61,78,80,.82],attack:[75,78,92,.82],jump:[90,78,92,.82]},
 };
 const cloneLayout=l=>JSON.parse(JSON.stringify(l));
 let touchLayouts=store.get('touchLayouts',null);
