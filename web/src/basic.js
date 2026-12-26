@@ -6,6 +6,8 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
+import { MAPS, mapByName } from './maps.js?v=maps-items-1';
+export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -387,7 +389,9 @@ export function attackHitboxes(p) {
 
 // Standard-Bloecke (alle Cube). # solid, = Plattform, ? Item, B broeckelig.
 // Zwei Cube-Waende (Spalten 17 und 29) zum Wall-Slide/Wall-Jump-Testen.
-export const MAP = [
+// Trainings-Arena = Standard ohne Map-Wahl (Tests/Movement-Gefuehl);
+// im Spiel laedt start() die gewaehlte 1.0-Map (src/maps.js).
+export const ARENA_MAP = [
   '........................................',
   '........................................',
   '........................................',
@@ -404,18 +408,69 @@ export const MAP = [
   '.................#...........#..........',
   '########################################',
 ];
+const ARENA = { id:'arena', name:'Trainings-Arena', width:40,
+  theme:{ skyTop:'#20262e', skyBottom:'#2b3542', ground:'#9aa3ad',
+    groundDark:'#7d8791', top:'#cbd5e1', topLight:'#f8fafc',
+    hill:'#334155', hillDark:'#1e293b', accent:'#f97316',
+    accent2:'#67e8f9', deco:'arena', sun:'#facc15', dark:true },
+  grid:ARENA_MAP,
+  coins:[[3,12],[4,12],[5,12],[18,6],[19,6],[20,6],[31,12],[32,12],[33,12],[10,8],[29,8],[20,3]],
+  sprites:[[20,5],[8,8],[31,8],[14,3],[26,3],[5,12],[34,12]],
+  spawns:[5,34], hazards:[] };
+export let MAP = ARENA_MAP;
+export let activeMap = ARENA;
+export function setActiveMap(mapOrName) {
+  activeMap = !mapOrName || mapOrName === 'arena' ? ARENA
+    : typeof mapOrName === 'object' ? mapOrName : mapByName(mapOrName);
+  MAP = activeMap.grid;
+  WORLD.w = activeMap.width * UNIT;
+  WORLD.h = MAP.length * UNIT;
+  return activeMap;
+}
 export const BLOCK_TYPES = Object.freeze({
   '#': { name: 'Cube', solid: true, color: '#9aa3ad' },
-  '=': { name: 'Cube-Plattform', solid: true, color: '#7d8791' },
-  '?': { name: 'Item-Cube', solid: true, color: '#c9a227' },
+  '=': { name: 'Cube-Plattform', solid: true, oneWay: true, color: '#7d8791' },
+  '?': { name: 'Item-Box', solid: true, color: '#c9a227' },
   B: { name: 'Cube (bröckelig)', solid: true, color: '#a9714b' },
+  P: { name: 'Portal-Sockel', solid: true, color: '#22b84f' },
+  H: { name: 'Grubenboden', solid: true, color: '#7c2d12' },
 });
 
 export function blockAt(tx, ty) {
-  const x = ((tx % 40) + 40) % 40;
+  const width = activeMap.width;
+  const x = ((tx % width) + width) % width;
   if (ty < 0 || ty >= MAP.length) return null;
   const ch = MAP[ty][x];
-  return ch === '.' ? null : { ch, tx: x, ty, ...BLOCK_TYPES[ch] };
+  if (ch === '.') return null;
+  const theme = activeMap.theme || {};
+  const color = ch === '#' ? (ty > 0 && MAP[ty-1][x] === '#' ? theme.ground : theme.top)
+    : ch === '=' ? theme.top : ch === 'P' ? theme.accent2
+    : ch === 'H' ? theme.accent : BLOCK_TYPES[ch]?.color;
+  return { ch, tx: x, ty, ...BLOCK_TYPES[ch], color: color || BLOCK_TYPES[ch]?.color };
+}
+// Oberflaeche (Pixel-Y) unter einer Spalte, fuer Spawns/Collectibles
+export function surfaceYAtTile(tx) {
+  for (let ty = 0; ty < MAP.length; ty++) {
+    const b = blockAt(tx, ty);
+    if (b && b.ch !== '=') return ty * UNIT;
+  }
+  return WORLD.h - UNIT;
+}
+// Item-Boxen sind Mini-Anzeigen wie in 1.0: Das gezeigte Item
+// (Power-Dose / Muenzen) wechselt sichtbar, Timing entscheidet.
+export const ITEM_BOX_KINDS = Object.freeze(['dose','coin']);
+export function itemBoxKind(state, tx = 0, ty = 0) {
+  const phase = Math.floor(((state?.t || 0) * 2) + tx + ty) % ITEM_BOX_KINDS.length;
+  return ITEM_BOX_KINDS[Math.abs(phase)];
+}
+// Touch-Layout im Spiel ausblenden, solange Controller und/oder
+// Tastatur verbunden ist (Leon). 'Immer an' bleibt eine bewusste
+// Einstellung; Auto ist der Standard.
+export function touchLayoutHidden({ touchVisibility = 'auto',
+    gamepadConnected = false, keyboardConnected = false } = {}) {
+  if (touchVisibility === 'off') return true;
+  if (touchVisibility === 'on') return false;
+  return !!(gamepadConnected || keyboardConnected);
 }
 
 export function makePlayer(id, x) {
@@ -444,19 +499,61 @@ export function makePlayer(id, x) {
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, hitAnimT: 0,
+    sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
   };
 }
 
-export function makeState(mode = 'cpu') {
+export function makeState(mode = 'cpu', options = {}) {
+  const map = setActiveMap(options.map || options.course || options.mapId || 'arena');
+  const coinCount = options.coinCount ?? 12;
+  let coinTiles = [...(map.coins || [])];
+  if (coinCount <= 0) coinTiles = [];
+  else if (coinTiles.length > coinCount) {
+    // Gleichmaessig ueber die Map ausduennen statt nur links
+    coinTiles = Array.from({ length: coinCount }, (_, i) =>
+      coinTiles[Math.floor(i * coinTiles.length / coinCount)]);
+  } else {
+    // Mehr Muenzen als authored: faire Zusatzplaetze ueber Boden/Plattformen
+    const seen = new Set(coinTiles.map(([x,y]) => x + ',' + y));
+    for (let i = 0; coinTiles.length < coinCount && i < map.width * 3; i++) {
+      const x = (2 + i * 5) % map.width;
+      const y = Math.max(1, Math.floor(surfaceYAtTile(x) / UNIT) - 1);
+      if (!seen.has(x + ',' + y) && !blockAt(x, y)) {
+        seen.add(x + ',' + y); coinTiles.push([x, y]);
+      }
+    }
+  }
+  const spriteTiles = map.sprites?.length ? map.sprites : ARENA.sprites;
+  const firstSprite = spriteTiles[Math.floor(spriteTiles.length / 2)] || [20, 5];
+  const players = [0, 1].map(id => {
+    const tile = map.spawns?.[id] ?? (id === 0 ? 5 : 34);
+    const p = makePlayer(id, tile * UNIT + 6);
+    p.y = surfaceYAtTile(tile) - p.h;
+    return p;
+  });
   return {
     mode, t: 0, over: false, winner: null, message: '',
+    mapId: map.id, mapName: map.name, map,
+    spritesToWin: options.spritesToWin ?? options.starsToWin ?? 5,
     hitstopT: 0, bellT: 0, bellCount: 0,
-    players: [makePlayer(0, 5 * UNIT), makePlayer(1, 34 * UNIT)], projectiles: [],
+    players, projectiles: [],
     bombs: [], explosions: [],
-    usedItems: new Set(), sphere: { x: 20 * UNIT, y: 6 * UNIT, r: 16 },
+    // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
+    usedItems: new Map(),
+    coins: coinTiles.map(([tx, ty]) => ({ tx, ty,
+      x: tx * UNIT + UNIT / 2, y: ty * UNIT + UNIT / 2,
+      r: 15, taken: false, respawnT: 0 })),
+    // Sprite-Collectible (weiss-blaue Flamme): einer aktiv,
+    // nach dem Einsammeln erscheint der naechste an anderer Stelle
+    sprite: { x: firstSprite[0] * UNIT + UNIT / 2,
+      y: firstSprite[1] * UNIT + UNIT / 2, r: 22,
+      active: true, respawnT: 0, spawnIndex: Math.floor(spriteTiles.length / 2) },
+    droppedSprites: [],
+    sphere: { x: firstSprite[0] * UNIT + UNIT / 2,
+      y: firstSprite[1] * UNIT + UNIT / 2, r: 16 },
   };
 }
 
@@ -483,18 +580,25 @@ export function splitScreenViewports(width, height, mode) {
     { player:1, x:half, y:0, w:width - half, h:height },
   ];
 }
-// Geraete-Zuordnung am PC (Leon): Tastatur+Maus sind immer
-// Spieler 1. Der erste gelistete Controller ist Spieler 2, der
-// zweite Spieler 3, der dritte Spieler 4 - egal, welcher
-// Controller es ist. Gegen CPU darf der erste Controller den
-// eigenen Character (P1) steuern, sonst waere Solo mit
-// Controller unspielbar; im 2-Spieler-Modus gilt die Zuordnung
-// strikt und P1 bekommt keinen Controller.
-export function inputAssignment(player, mode = '2p') {
+// Geraete-Zuordnung (Leon), jederzeit im Hauptmenue umschaltbar:
+// 'controller' = nur Controller: Controller 1 ist P1, Controller 2
+// ist P2 (Tastatur/Maus steuern niemanden).
+// 'keyboard-controller' = Tastatur+Maus immer P1, erster gelisteter
+// Controller P2, zweiter P3, dritter P4. Gegen CPU darf der erste
+// Controller in beiden Modi P1 steuern (Solo mit Controller).
+export const INPUT_MODES = Object.freeze(['keyboard-controller','controller']);
+export function inputAssignment(player, mode = '2p',
+    inputMode = 'keyboard-controller') {
+  if (inputMode === 'controller')
+    return { keyboardMouse:false, padIndex:player, touch:player === 0 };
   if (mode !== '2p') return { keyboardMouse:player === 0,
     padIndex:player === 0 ? 0 : -1, touch:player === 0 };
   return { keyboardMouse:player === 0,
     padIndex:player === 0 ? -1 : player - 1, touch:player === 0 };
+}
+export function inputModeLabel(inputMode) {
+  return inputMode === 'controller'
+    ? 'Zu Tastatur wechseln' : 'Zu Controller wechseln';
 }
 // Eigene Kamera je Spieler: folgt der naechsten Loop-Kopie des
 // eigenen Characters und laeuft ueber die Naht weiter.
@@ -522,7 +626,7 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
 export function probeWall(p) {
   for (const dir of [1, -1]) {
     const probe = { x: p.x + dir * 3, y: p.y + 4, w: p.w, h: p.h - 8 };
-    if (solidsAround(probe).some(b => overlap(probe, b))) return dir;
+    if (solidsAround(probe).some(b => !b.oneWay && overlap(probe, b))) return dir;
   }
   return 0;
 }
@@ -547,20 +651,44 @@ function land(p) {
 }
 
 function moveAndCollide(state, p, dt) {
-  // X: Wand stoppt horizontales Momentum komplett
+  // X: Wand stoppt horizontales Momentum komplett. Stufen bis
+  // 1 Block (Map-Schraegen aus 1.0) steigt man automatisch hoch,
+  // Plattformen (=) sind einseitig und blockieren nie seitlich.
+  const wasGroundedX = p.grounded;
   p.x += p.vx * dt;
-  for (const b of solidsAround(p)) if (overlap(p, b)) {
+  if (wasGroundedX && p.vx !== 0) {
+    const step = solidsAround(p).find(b => !b.oneWay && overlap(p, b) &&
+      b.y >= p.y + p.h - UNIT - 2 && b.y < p.y + p.h);
+    if (step) {
+      const lifted = { ...p, y: step.y - p.h };
+      if (!solidsAround(lifted).some(b => !b.oneWay && overlap(lifted, b)))
+        p.y = lifted.y;
+    }
+  }
+  for (const b of solidsAround(p)) if (!b.oneWay && overlap(p, b)) {
     if (p.vx > 0) p.x = b.x - p.w; else if (p.vx < 0) p.x = b.x + b.w;
     p.vx = 0;
   }
   p.x = wrapX(p.x);
   // Y
   const wasGrounded = p.grounded;
+  const prevBottom = p.y + p.h;
   p.grounded = false;
   p.y += p.vy * dt;
   for (const b of solidsAround(p)) if (overlap(p, b)) {
+    if (b.oneWay) {
+      // Nur von oben landen, von unten/seitlich durchspringen
+      if (p.vy > 0 && prevBottom <= b.y + 14) {
+        p.y = b.y - p.h;
+        if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
+      }
+      continue;
+    }
     if (p.vy > 0) {
       p.y = b.y - p.h;
+      // Stampfschlag von oben loest die Item-Box aus (wie 1.0)
+      if (b.ch === '?' && p.attackKind === 'dair' && p.attackT > 0)
+        hitItemCube(state, p, b);
       // land() nur beim echten Uebergang Luft->Boden: sonst loescht
       // jeder Bodenschritt das Triple-Fenster sofort wieder (Leon:
       // Triple Jump funktionierte nicht richtig).
@@ -578,12 +706,100 @@ function moveAndCollide(state, p, dt) {
   if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; } }
 }
 
+export function giveDose(state, p) {
+  p.cans = (p.cans || 0) + 1;
+  if ((p.powerHits || 0) < 2) {
+    // Power-Dose austrinken: tankt die naechsten 2 Treffer,
+    // Character/Hitbox bleiben gleich (Physics-sicher).
+    p.powerHits = 2; p.powerT = 20;
+    state.message = `${p.name}: 🥫 Power-Dose! Tankt 2 Treffer`;
+  } else {
+    p.hp = Math.min(FIGHT.hp + 2, p.hp + 1);
+    state.message = `${p.name}: 🥫 Power-Dose! +1 HP`;
+  }
+}
+export function collectCoin(state, p) {
+  p.coins = (p.coins || 0) + 1;
+  if (p.coins >= 8) { // 8 Muenzen = Power-Dose wie in 1.0
+    p.coins -= 8;
+    giveDose(state, p);
+  } else state.message = `${p.name}: 🪙 Münze (${p.coins}/8)`;
+}
 function hitItemCube(state, p, b) {
   const key = `${b.tx},${b.ty}`;
-  if (state.usedItems.has(key)) return;
-  state.usedItems.add(key);
-  p.hp = Math.min(FIGHT.hp, p.hp + 1);
-  state.message = `${p.name}: +1 HP (Item-Cube)`;
+  if (state.usedItems?.has(key)) return;
+  if (!state.usedItems) state.usedItems = new Map();
+  state.usedItems.set(key, 10); // Box laedt nach 10 s wieder auf
+  const kind = itemBoxKind(state, b.tx, b.ty);
+  if (kind === 'dose') giveDose(state, p);
+  else { collectCoin(state, p); collectCoin(state, p); collectCoin(state, p);
+    if (!state.message.includes('Power-Dose'))
+      state.message = `${p.name}: Item-Box 🪙 +3 Münzen (${p.coins}/8)`; }
+}
+export function collectSprite(state, p) {
+  p.sprites = (p.sprites || 0) + 1;
+  state.message = `${p.name}: ✨ Sprite! (${p.sprites}/${state.spritesToWin || 5})`;
+  if (p.sprites >= (state.spritesToWin || 5)) {
+    state.over = true; state.winner = p;
+    state.message = `${p.name} gewinnt mit ${p.sprites} Sprites!`;
+  }
+}
+function updateCollectibles(state, dt) {
+  setActiveMap(state.map || state.mapId || 'arena');
+  if (!state.usedItems) state.usedItems = new Map();
+  for (const [key, t] of [...state.usedItems]) {
+    if (t - dt <= 0) state.usedItems.delete(key);
+    else state.usedItems.set(key, t - dt);
+  }
+  for (const p of state.players) {
+    if (p.powerT > 0) { p.powerT -= dt; if (p.powerT <= 0) p.powerHits = 0; }
+  }
+  const touches = (p, x, y, r) => {
+    const cx = nearestLoopX(x, p.x + p.w / 2);
+    return Math.abs(cx - (p.x + p.w / 2)) < p.w / 2 + r &&
+      y > p.y - r && y < p.y + p.h + r;
+  };
+  for (const coin of state.coins || []) {
+    if (coin.taken) {
+      coin.respawnT -= dt;
+      if (coin.respawnT <= 0) coin.taken = false;
+      continue;
+    }
+    const p = state.players.find(pl => touches(pl, coin.x, coin.y, coin.r));
+    if (p) { coin.taken = true; coin.respawnT = 15; collectCoin(state, p); }
+  }
+  const sprite = state.sprite;
+  if (sprite) {
+    if (!sprite.active) {
+      sprite.respawnT -= dt;
+      if (sprite.respawnT <= 0) {
+        const tiles = state.map?.sprites?.length ? state.map.sprites : ARENA.sprites;
+        // Naechster Sprite an anderer Stelle (deterministisch rotieren)
+        sprite.spawnIndex = (sprite.spawnIndex + 5) % tiles.length;
+        const [tx, ty] = tiles[sprite.spawnIndex];
+        sprite.x = tx * UNIT + UNIT / 2; sprite.y = ty * UNIT + UNIT / 2;
+        sprite.active = true;
+        state.sphere = { x: sprite.x, y: sprite.y, r: 16 };
+      }
+    } else {
+      const p = state.players.find(pl => touches(pl, sprite.x, sprite.y, sprite.r));
+      if (p) {
+        sprite.active = false; sprite.respawnT = 2.5;
+        collectSprite(state, p);
+      }
+    }
+  }
+  for (const drop of state.droppedSprites || []) {
+    drop.age += dt; drop.vy = Math.min(700, drop.vy + 1500 * dt);
+    drop.x = wrapX(drop.x + drop.vx * dt); drop.y += drop.vy * dt;
+    const floor = surfaceYAtTile(Math.floor(drop.x / UNIT)) - drop.r;
+    if (drop.y > floor) { drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
+    if (drop.age > 0.7) {
+      const p = state.players.find(pl => touches(pl, drop.x, drop.y, drop.r));
+      if (p) { drop.taken = true; collectSprite(state, p); }
+    }
+  }
+  state.droppedSprites = (state.droppedSprites || []).filter(d => !d.taken && d.age < 20);
 }
 
 export function releaseGrab(state, holder) {
@@ -661,7 +877,28 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   }
   if (victim.holding) releaseGrab(state, victim); // Treffer befreit Gehaltenen
   victim.shieldGlowT = 0; // echter Treffer: kein Schild-Glow mehr
+  // Power-Dose tankt Treffer (Leon/1.0): kein HP-/Sprite-Verlust,
+  // aber Knockback und Angriffs-Unterbrechung bleiben.
+  if (!knock.grabThrow && (victim.powerHits || 0) > 0 && (knock.damage ?? 1) > 0) {
+    victim.powerHits -= 1;
+    if (victim.powerHits <= 0) victim.powerT = 0;
+    victim.invuln = FIGHT.invuln;
+    victim.vx = dir * (knock.x ?? FIGHT.knockX) * 0.55;
+    victim.vy = knock.y ?? FIGHT.knockY;
+    victim.grounded = false; victim.ducking = false;
+    victim.attackT = 0; victim.hitDone = true; victim.charging = false;
+    state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
+    return true;
+  }
   victim.hp -= (knock.damage ?? 1);
+  // Treffer kostet einen Sprite (1.0): Er fliegt heraus und kann
+  // von beiden wieder eingesammelt werden.
+  if ((victim.sprites || 0) > 0 && (knock.damage ?? 1) > 0) {
+    victim.sprites -= 1;
+    if (!state.droppedSprites) state.droppedSprites = [];
+    state.droppedSprites.push({ x: victim.x + victim.w / 2,
+      y: victim.y + 20, vx: -dir * 180, vy: -420, r: 22, age: 0 });
+  }
   victim.invuln = FIGHT.invuln;
   victim.vx = dir * (knock.x ?? FIGHT.knockX);
   victim.vy = knock.y ?? FIGHT.knockY;
@@ -682,8 +919,13 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     state.message = `${attacker.name} K.O.! (${attacker.kos}/${FIGHT.winKOs})`;
     if (attacker.kos >= FIGHT.winKOs) { state.over = true; state.winner = attacker; }
     else {
-      const spawnX = victim.id === 0 ? 5 * UNIT : 34 * UNIT;
-      Object.assign(victim, makePlayer(victim.id, spawnX), { kos: victim.kos });
+      const tile = state.map?.spawns?.[victim.id] ?? (victim.id === 0 ? 5 : 34);
+      const keep = { kos: victim.kos, sprites: victim.sprites,
+        coins: victim.coins, cans: victim.cans,
+        name: victim.name, color: victim.color };
+      Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
+      victim.y = surfaceYAtTile(tile) - victim.h;
+      victim.invuln = 1.5; // Spawn-Schutz
     }
   }
   return true;
@@ -1402,7 +1644,17 @@ export function stepPlayer(state, p, input, dt) {
 
 export function botInput(state, dt) {
   const [me, foe] = [state.players[1], state.players[0]];
-  const dx = loopDelta(me.x, foe.x);
+  const foeDx = loopDelta(me.x, foe.x);
+  let dx = foeDx;
+  // Bot sammelt wie ein Mensch: Gegner weit weg oder Sprite direkt
+  // daneben = zum Sprite laufen, sonst Kampf gegen den Gegner
+  // (auf Distanz laedt er weiter den Ladungsschuss).
+  const spriteDx = state.sprite?.active
+    ? loopDelta(me.x + me.w / 2, state.sprite.x) : Infinity;
+  const spriteTarget = Math.abs(foeDx) > 620 ||
+    (Math.abs(spriteDx) < 90 && Math.abs(foeDx) > 260);
+  const targetY = spriteTarget ? (state.sprite?.y ?? foe.y) : foe.y;
+  if (spriteTarget) dx = spriteDx;
   // Bot nutzt dieselben zwei Knoepfe wie ein Mensch, strikt
   // getrennt: Schnellangriff nah, Spezialangriff auf Distanz /
   // Recovery. Keine unmoeglichen Kombinationen.
@@ -1416,7 +1668,7 @@ export function botInput(state, dt) {
   if (me._botRoll > 0) {
     me._botRoll -= dt;
     input.shield = true; input.shieldPressed = false;
-    input.left = dx > 0; input.right = dx < 0; // frische Richtung = Rolle
+    input.left = foeDx > 0; input.right = foeDx < 0; // frische Richtung = Rolle
     return input;
   }
   if (me._botShield > 0) {
@@ -1427,8 +1679,8 @@ export function botInput(state, dt) {
   }
   const foeCfg = FIGHT.attacks[foe.attackKind];
   const foeAttackSeen = foe.attackT > 0 && foeCfg &&
-    (foeCfg.time - foe.attackT) > 0.06 && Math.abs(dx) < 125 &&
-    Math.abs(foe.y - me.y) < 80 && foe.face === -Math.sign(dx);
+    (foeCfg.time - foe.attackT) > 0.06 && Math.abs(foeDx) < 125 &&
+    Math.abs(foe.y - me.y) < 80 && foe.face === -Math.sign(foeDx);
   const projectileSeen = (state.projectiles || []).some(pr =>
     pr.owner === foe.id && Math.sign(pr.vx) === Math.sign(loopDelta(pr.x, me.x)) &&
     Math.abs(loopDelta(pr.x, me.x)) < 170 && Math.abs(pr.y - (me.y + 40)) < 70);
@@ -1454,7 +1706,7 @@ export function botInput(state, dt) {
     if (!me.charging) { me._botCharge = 0; }
     else {
       me._botCharge -= dt;
-      input.left = input.right = false; me.face = Math.sign(dx) || me.face;
+      input.left = input.right = false; me.face = Math.sign(foeDx) || me.face;
       if (me._botCharge <= 0) {
         input.special = true; input.specialPressed = true;
       }
@@ -1472,11 +1724,31 @@ export function botInput(state, dt) {
     input.quick = true; input.quickPressed = true;
     return input;
   }
-  if (me.grounded && foe.shielding && Math.abs(dx) < 105 &&
+  if (me.grounded && foe.shielding && Math.abs(foeDx) < 105 &&
       Math.abs(foe.y - me.y) < 70 && me.attackCd <= 0 && me.attackT <= 0) {
-    me.face = Math.sign(dx) || me.face;
+    me.face = Math.sign(foeDx) || me.face;
     input.grab = true; input.grabPressed = true;
     input.left = input.right = false;
+    return input;
+  }
+  // Anti-Stuck wie ein Mensch: haengt der Bot an Portal/Wand mit
+  // Decke darueber, laeuft er kurz die andere Richtung um die
+  // Map (Loop) statt ewig dagegen zu springen.
+  if (Math.abs(dx) > 90 && me.attackT <= 0 && !me.charging &&
+      Math.abs(me.x - (me._botLastX ?? me.x)) < 3)
+    me._botStuckT = (me._botStuckT || 0) + dt;
+  else me._botStuckT = 0;
+  me._botLastX = me.x;
+  if (me._botStuckT > 0.55 && !(me._botDetourT > 0)) {
+    me._botDetourT = 0.85; me._botDetourDir = -Math.sign(dx) || 1;
+    me._botStuckT = 0;
+  }
+  if (me._botDetourT > 0) {
+    me._botDetourT -= dt;
+    input.left = me._botDetourDir < 0; input.right = me._botDetourDir > 0;
+    if (me.grounded && probeWall(me) === me._botDetourDir) {
+      input.jump = true; input.jumpPressed = true;
+    }
     return input;
   }
   me._botT = (me._botT || 0) - dt;
@@ -1489,30 +1761,37 @@ export function botInput(state, dt) {
       input.left = input.right = false;
       return input;
     }
-    if (me.grounded && Math.abs(dx) > 210 && Math.abs(dx) < 460 &&
+    if (me.grounded && Math.abs(foeDx) > 210 && Math.abs(foeDx) < 460 &&
         Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0 && !me.charging) {
       me._botCharge = Math.max(0.05, 0.62 - (me.chargeT || 0));
       input.special = true; input.specialPressed = true;
-      input.left = input.right = false; me.face = Math.sign(dx) || me.face;
+      input.left = input.right = false; me.face = Math.sign(foeDx) || me.face;
       return input;
     }
-    if (Math.abs(dx) < 96 && Math.abs(foe.y - me.y) < 70) {
+    if (Math.abs(foeDx) < 96 && Math.abs(foe.y - me.y) < 70) {
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
       // Gegner ueber mir = Axttritt (Schnell hoch), Gegner nah im
       // Ruecken/beide Seiten = Wirbeltritt (Schnell runter), sonst Seite.
-      if (foe.y < me.y - 36 && Math.abs(dx) < 64) input.up = true;
-      else if (!me.grounded && foe.y > me.y + 50 && Math.abs(dx) < 60) input.down = true;
-      else if (Math.sign(dx) !== me.face && Math.abs(dx) < 72) input.down = true;
+      if (foe.y < me.y - 36 && Math.abs(foeDx) < 64) input.up = true;
+      else if (!me.grounded && foe.y > me.y + 50 && Math.abs(foeDx) < 60) input.down = true;
+      else if (Math.sign(foeDx) !== me.face && Math.abs(foeDx) < 72) input.down = true;
     }
-    if ((foe.y < me.y - 70 && Math.abs(dx) < 180) || (me.grounded && Math.abs(me.vx) < 20 && Math.abs(dx) > 90)) {
+    if ((targetY < me.y - 70 && Math.abs(dx) < 220) ||
+        (me.grounded && Math.abs(me.vx) < 20 && Math.abs(dx) > 90) ||
+        (me.grounded && probeWall(me) === Math.sign(dx) && Math.abs(dx) > 70)) {
       input.jump = true; input.jumpPressed = true;
+    }
+    // Weit weg: Sprint-Toggle wie ein Mensch einschalten
+    if (me.grounded && Math.abs(dx) > 520 && !me.sprinting) {
+      input.sprint = true; input.sprintPressed = true;
     }
   }
   return input;
 }
 
 export function step(state, inputs, dt) {
+  setActiveMap(state.map || state.mapId || 'arena');
   if (state.over) return state;
   // Hitstop (Leon): Bild stockt bei jedem Fussball-Hit kurz.
   if (state.hitstopT > 0) { state.hitstopT = Math.max(0, state.hitstopT - dt); return state; }
@@ -1521,6 +1800,7 @@ export function step(state, inputs, dt) {
   stepPlayer(state, state.players[0], inputs[0], dt);
   stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
+  updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   // Spezial-Projektile: sichtbare Groesse = Hitbox, Block stoppt sie.
   // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
   if (!state.projectiles) state.projectiles = [];
@@ -1627,7 +1907,7 @@ if (typeof document !== 'undefined') {
   const ctx = canvas.getContext('2d');
   const hud = document.getElementById('hud');
   const overlay = document.getElementById('overlay');
-  let state = makeState('cpu');
+  let state = makeState('cpu', { map: 'Grasland' });
   let paused = true; // Menues (1.0) steuern Start/Pause
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
@@ -1636,6 +1916,27 @@ if (typeof document !== 'undefined') {
   let prev = [{}, {}];
   let suppressPadJump = [false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
+  // Tastatur verbunden? Browser kann das nicht direkt abfragen:
+  // erste Tasten-/Maus-Eingabe zaehlt als verbunden, Touch zeigt
+  // das Layout wieder (ausser Controller ist noch verbunden).
+  let keyboardConnected = false;
+  let inputMode = 'keyboard-controller';
+  try { if (JSON.parse(localStorage.getItem('snr2-inputMode') || 'null') === 'controller')
+    inputMode = 'controller'; } catch {}
+  const updateTouchDeviceVisibility = () => {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    document.body.classList.toggle('touch-device-hidden',
+      touchLayoutHidden({ touchVisibility: graphics.touchVisibility,
+        gamepadConnected: pads.length > 0, keyboardConnected }));
+  };
+  addEventListener('gamepadconnected', updateTouchDeviceVisibility);
+  addEventListener('gamepaddisconnected', updateTouchDeviceVisibility);
+  addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') keyboardConnected = false;
+    else if (e.pointerType === 'mouse' || e.pointerType === 'pen')
+      keyboardConnected = true;
+    updateTouchDeviceVisibility();
+  }, true);
   let camX = null; // P1/Foto, kontinuierlich (kein Teleport)
   let camXs = [null, null]; // eigene Kamera je Spieler (2P)
   let view = { player:0, x:0, y:0, w:1280, h:720 };
@@ -1649,6 +1950,7 @@ if (typeof document !== 'undefined') {
   const playingNow = () => !paused && !photoCam.active &&
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
+    keyboardConnected = true; updateTouchDeviceVisibility();
     // Tasten im Menue/Pause nicht als Spiel-Input sammeln
     if (playingNow()) keys.add(e.code);
     if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
@@ -1849,7 +2151,7 @@ if (typeof document !== 'undefined') {
     // Zuordnung (Leon): Tastatur+Maus immer P1; im 2P-Modus ist
     // der erste gelistete Controller P2, der zweite P3 usw.
     // Touch bleibt P1. Zwei Knoepfe strikt getrennt.
-    const assign=inputAssignment(i,state.mode);
+    const assign=inputAssignment(i,state.mode,inputMode);
     const pad=assign.padIndex>=0
       ?connectedPads()[assign.padIndex]||null:null;
     const dz=customBindings.deadzone[i]||{left:0.15,right:0.15};
@@ -2305,7 +2607,26 @@ if (typeof document !== 'undefined') {
   }
 
   function drawWorld(camX) {
-    ctx.fillStyle = '#20262e'; ctx.fillRect(0, 0, view.w, canvas.height);
+    setActiveMap(state.map || state.mapId || 'arena');
+    const theme = activeMap.theme || {};
+    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    sky.addColorStop(0, theme.skyTop || '#20262e');
+    sky.addColorStop(1, theme.skyBottom || '#2b3542');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, view.w, canvas.height);
+    // Sonne/Mond + Huegel-Silhouetten, Loop-sicher ueber Modulo
+    ctx.fillStyle = theme.sun || '#facc15';
+    ctx.beginPath(); ctx.arc(view.w - 110, 86, 34, 0, 7); ctx.fill();
+    for (const [par, col, base, amp] of [
+        [0.25, theme.hillDark, 560, 70], [0.5, theme.hill, 610, 52]]) {
+      ctx.fillStyle = col || '#334155'; ctx.beginPath();
+      ctx.moveTo(0, canvas.height);
+      for (let x = 0; x <= view.w; x += 32) {
+        const wx = x + camX * par;
+        ctx.lineTo(x, base - Math.abs(Math.sin(wx / 230)) * amp -
+          Math.abs(Math.sin(wx / 97)) * 18);
+      }
+      ctx.lineTo(view.w, canvas.height); ctx.closePath(); ctx.fill();
+    }
     ctx.save();
     if (photoCam.active) {
       ctx.translate(view.w/2, canvas.height/2);
@@ -2329,26 +2650,82 @@ if (typeof document !== 'undefined') {
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(view.w, gy); ctx.stroke();
       }
     }
-    const sphereX = nearestLoopX(state.sphere.x, camX + view.w / 2);
-    ctx.fillStyle = '#e5e7eb';
-    ctx.beginPath(); ctx.arc(sphereX - camX, state.sphere.y, state.sphere.r, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#222'; ctx.stroke();
     const tx0 = Math.floor(camX / UNIT) - 1, tx1 = tx0 + view.w / UNIT + 2;
     for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const b = blockAt(tx, ty);
       if (!b) continue;
       const x = tx * UNIT - camX, y = ty * UNIT;
-      const used = b.ch === '?' && state.usedItems.has(`${b.tx},${b.ty}`);
+      const used = b.ch === '?' && state.usedItems?.has(`${b.tx},${b.ty}`);
       ctx.fillStyle = used ? '#6b7280' : b.color;
+      if (b.ch === '=') { // Plattform: halber Block, einseitig
+        ctx.fillRect(x, y, UNIT, UNIT / 2);
+        ctx.fillStyle = theme.topLight || 'rgba(255,255,255,.35)';
+        ctx.fillRect(x, y, UNIT, 7);
+        continue;
+      }
       ctx.fillRect(x, y, UNIT, UNIT);
-      ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(17,24,39,.65)'; ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, UNIT - 2, UNIT - 2);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.fillRect(x, y, UNIT, 7);
-      if (b.ch === '?') {
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 28px system-ui'; ctx.textAlign = 'center';
-        ctx.fillText(used ? '·' : '?', x + UNIT / 2, y + 34);
+      if (b.ch === '#') { // Erd-Strata wie in 1.0
+        ctx.fillStyle = theme.groundDark || 'rgba(0,0,0,.18)';
+        if ((b.tx + b.ty) % 3 === 0) ctx.fillRect(x + 8, y + 26, 18, 7);
       }
+      if (b.ch === 'P') { // Portal-Sockel mit Energiering oben
+        ctx.strokeStyle = theme.accent || '#ff4f9a'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(x + UNIT/2, y + 8, 17, 7, 0, 0, 7); ctx.stroke();
+      }
+      if (b.ch === 'H') {
+        ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = 'bold 20px system-ui';
+        ctx.textAlign = 'center'; ctx.fillText('≈', x + UNIT/2, y + 31);
+      }
+      if (b.ch === '?') {
+        // Einfacher Wuerfel (Leon), Anzeige wechselt Dose/Muenzen
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 25px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText(used ? '·' : itemBoxKind(state, b.tx, b.ty) === 'dose' ? '🥫' : '🪙',
+          x + UNIT / 2, y + 34);
+      }
+    }
+    // Muenzen (gold, drehend) + Sprite-Flamme mit Sonnenbrille
+    for (const coin of state.coins || []) {
+      if (coin.taken) continue;
+      const cx = nearestLoopX(coin.x, camX + view.w/2) - camX;
+      if (cx < -40 || cx > view.w + 40) continue;
+      const squash = Math.abs(Math.sin(state.t * 4 + coin.tx)) * 0.75 + 0.25;
+      ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(cx, coin.y + Math.sin(state.t*3+coin.tx)*3,
+        coin.r * squash, coin.r, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+      if (squash > 0.55) ctx.fillText('★', cx, coin.y + 5);
+    }
+    const drawSpriteFlame = (sx, sy, r) => {
+      const bob = Math.sin(state.t * 5 + sx / 90) * 5;
+      ctx.save(); ctx.translate(sx, sy + bob);
+      ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 22;
+      const flame = ctx.createLinearGradient(0, -r, 0, r);
+      flame.addColorStop(0, '#ffffff'); flame.addColorStop(0.55, '#7dd3fc');
+      flame.addColorStop(1, '#2563eb');
+      ctx.fillStyle = flame; ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.bezierCurveTo(r*0.85, -r*0.25, r*0.72, r*0.75, 0, r);
+      ctx.bezierCurveTo(-r*0.72, r*0.75, -r*0.85, -r*0.25, 0, -r);
+      ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = '#111827'; // Sonnenbrille
+      ctx.fillRect(-r*0.52, -r*0.18, r*0.42, r*0.28);
+      ctx.fillRect(r*0.10, -r*0.18, r*0.42, r*0.28);
+      ctx.fillRect(-r*0.12, -r*0.10, r*0.24, 3);
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, r*0.28, r*0.30, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke();
+      ctx.restore();
+    };
+    if (state.sprite?.active) {
+      const sx = nearestLoopX(state.sprite.x, camX + view.w/2) - camX;
+      drawSpriteFlame(sx, state.sprite.y, state.sprite.r);
+    }
+    for (const drop of state.droppedSprites || []) {
+      const sx = nearestLoopX(drop.x, camX + view.w/2) - camX;
+      drawSpriteFlame(sx, drop.y, drop.r);
     }
     for (const pr of state.projectiles || []) {
       const px = nearestLoopX(pr.x, camX + view.w/2) - camX;
@@ -2388,10 +2765,20 @@ if (typeof document !== 'undefined') {
     }
     drawDummy(state.players[1], camX);
     drawDummy(state.players[0], camX);
+    for (const pl of state.players) if ((pl.powerHits || 0) > 0) {
+      const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
+      ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 3;
+      ctx.setLineDash([8, 7]); ctx.lineDashOffset = -state.t * 40;
+      ctx.beginPath(); ctx.ellipse(cx, pl.y + pl.h/2, 34, 56, 0, 0, 7); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '19px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('🥫', cx + 30, pl.y - 12);
+    }
     ctx.restore();
   }
 
   function draw() {
+    updateTouchDeviceVisibility();
     const viewports = photoCam.active
       ? [{ player:0, x:0, y:0, w:canvas.width, h:canvas.height }]
       : splitScreenViewports(canvas.width, canvas.height, state.mode);
@@ -2415,9 +2802,11 @@ if (typeof document !== 'undefined') {
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
-        const label = vp.player === 0
-          ? `P1 · ${pl.name} · Tastatur+Maus`
-          : `P2 · ${pl.name} · Controller 1`;
+        const label = inputMode === 'controller'
+          ? `P${vp.player + 1} · ${pl.name} · Controller ${vp.player + 1}`
+          : vp.player === 0
+            ? `P1 · ${pl.name} · Tastatur+Maus`
+            : `P2 · ${pl.name} · Controller 1`;
         ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'left';
         const tw = ctx.measureText(label).width + 22;
         ctx.fillStyle = vp.player === 0
@@ -2465,11 +2854,14 @@ if (typeof document !== 'undefined') {
       : !a.grounded && a.airJump ? 'Doppelsprung bereit'
       : a.lastJump || '';
     const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
-    setText('score1',`HP ${'♥'.repeat(Math.max(0,a.hp))} · K.O. ${a.kos}/${FIGHT.winKOs}`);
-    setText('score2',`HP ${'♥'.repeat(Math.max(0,b.hp))} · K.O. ${b.kos}/${FIGHT.winKOs}`);
+    const score = pl => `✨ ${pl.sprites || 0}/${state.spritesToWin || 5} · ` +
+      `HP ${'♥'.repeat(Math.max(0,pl.hp))} · K.O. ${pl.kos}/${FIGHT.winKOs} · ` +
+      `🪙 ${pl.coins || 0}/8${(pl.powerHits||0)>0 ? ` · 🥫×${pl.powerHits}` : ''}`;
+    setText('score1', score(a));
+    setText('score2', score(b));
     setText('player1Name',a.name); setText('player2Name',b.name);
     setText('meta1',moveInfo); setText('meta2',state.message||'');
-    setText('roundLabel', state.mode==='cpu'?'Gegen CPU':'2 Spieler · Split-Screen');
+    setText('roundLabel', `${state.mapName || 'Map'} · ${state.mode==='cpu'?'Gegen CPU':'2 Spieler · Split-Screen'}`);
     if (state.over && !resultShown) {
       resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
@@ -2517,9 +2909,9 @@ if (typeof document !== 'undefined') {
   requestAnimationFrame(frame);
   window.__snrMarkBooted?.();
 
-  function start(mode, names) {
+  function start(mode, names, options = {}) {
     document.body.classList.add('playing');
-    state = makeState(mode === 'cpu' ? 'cpu' : '2p');
+    state = makeState(mode === 'cpu' ? 'cpu' : '2p', options);
     // Jeder spielt seinen eigenen gewaehlten Character (Leon)
     if (Array.isArray(names)) names.forEach((name,i)=>{
       if (name && state.players[i]) state.players[i].name = name; });
@@ -2542,7 +2934,13 @@ if (typeof document !== 'undefined') {
       paused = false; last = performance.now();
     },
     suppressPadJump: () => { suppressPadJump = [true,true]; },
-    setGraphics: (g) => { graphics = { ...graphics, ...g }; },
+    setGraphics: (g) => { graphics = { ...graphics, ...g }; updateTouchDeviceVisibility(); },
+    setInputMode: (mode) => {
+      inputMode = mode === 'controller' ? 'controller' : 'keyboard-controller';
+      try { localStorage.setItem('snr2-inputMode', JSON.stringify(inputMode)); } catch {}
+      clearInputs();
+    },
+    getInputMode: () => inputMode,
     get graphics() { return graphics; },
     get camX() { return camX; },
     get camXs() { return camXs; },
@@ -2621,5 +3019,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=split-2p-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=maps-items-1',{updateViaCache:'none'}).catch(() => {});
 }

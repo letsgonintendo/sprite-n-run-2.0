@@ -141,8 +141,9 @@ function atWall() {
 }
 {
   const s=makeState('2p'), p=s.players[0];
-  // Unter Plattform Reihe 7 (y=336..384), Kopf stoesst dagegen
-  p.x=760; p.y=7*UNIT+UNIT+6; p.vy=-700; p.vx=200; p.grounded=false;
+  // Unter Item-Box Reihe 6, Kopf stoesst dagegen (Plattformen
+  // sind seit den 1.0-Maps einseitig und lassen einen durch)
+  p.x=7*UNIT+6; p.y=7*UNIT+6; p.vy=-700; p.vx=200; p.grounded=false;
   step(s,[idle,idle],DT); step(s,[idle,idle],DT);
   ok(p.vy>=MOVE.headBonkDown-1,'kopfstoss beschleunigt nach unten vy='+p.vy);
   ok(p.vx===200,'kopfstoss behaelt horizontal');

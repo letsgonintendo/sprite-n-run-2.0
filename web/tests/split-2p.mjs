@@ -51,20 +51,20 @@ for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode
   'camXs[vp.player] = cameraXForPlayer(','ctx.clip()',
   'vertikale Trennlinie','P1 · ${pl.name} · Tastatur+Maus',
   'P2 · ${pl.name} · Controller 1',
-  'const assign=inputAssignment(i,state.mode)',
+  'const assign=inputAssignment(i,state.mode,inputMode)',
   'connectedPads()[assign.padIndex]','assign.keyboardMouse'])
   ok(basic.includes(frag),'basic '+frag);
 ok(menus.includes('charName(selection.characters[0])')&&
    menus.includes('charName(selection.characters[1])'),
    'eigene character namen ins spiel');
-ok(menus.includes('connectedPads()[player===0?0:player-1]'),
+ok(menus.includes("inputMode==='controller'?player:player===0?0:player-1"),
    'editor controller zuordnung');
-ok(menus.includes("selection.mode==='2p'?idx+1:idx"),
+ok(menus.includes("inputMode==='controller'?idx:selection.mode==='2p'?idx+1:idx"),
    'pause controller zuordnung');
 ok(html.includes('Screen vertikal halbiert')&&
-   html.includes('Tastatur und Maus sind am PC immer Spieler 1')&&
+   html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('split-2p-1')&&sw.includes('split-2p-1')&&
-   basic.includes('split-2p-1'),'cache split-2p-1');
+ok(html.includes('maps-items-1')&&sw.includes('maps-items-1')&&
+   basic.includes('maps-items-1'),'cache maps-items-1');
 console.log(`split-2p ${n} ok`);

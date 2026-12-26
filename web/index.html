@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=split-2p-1">
+  <link rel="stylesheet" href="styles.css?v=maps-items-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -114,6 +114,11 @@
               <span class="fly-label cat-label">Foto-Modus 3D</span>
               <span class="fly-sub cat-sub">Alle 16 als 3D-Modelle drehen, zoomen &amp; fotografieren</span>
             </button>
+            <button class="fly-item cat-bar cat-input-mode" id="inputModeToggle" type="button" data-cat="input-mode">
+              <span class="fly-symbol cat-symbol sym-input-mode" id="inputModeSymbol" aria-hidden="true">🎮</span>
+              <span class="fly-label cat-label input-mode-label" id="inputModeLabel">Zu Controller wechseln</span>
+              <span class="fly-sub cat-sub" id="inputModeSub">Aktuell: Tastatur+Maus P1 · Controller 1 P2</span>
+            </button>
             <button class="fly-item cat-bar cat-settings" id="settingsButton" type="button" data-cat="settings">
               <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
               <span class="fly-label cat-label">Einstellungen</span>
@@ -136,7 +141,7 @@
             <button class="fly-item cat-bar mode-bar cat-2p" id="flowLocal" type="button" data-cat="2p">
               <span class="fly-symbol cat-symbol sym-2p" aria-hidden="true">👥</span>
               <span class="fly-label cat-label">2 Spieler lokal</span>
-              <span class="fly-sub cat-sub">Screen vertikal halbiert · jeder eigene Kamera · P1 Tastatur+Maus · P2 Controller 1</span>
+              <span class="fly-sub cat-sub">Screen vertikal halbiert · jeder eigene Kamera · Geraete im Hauptmenue umschaltbar</span>
             </button>
             <button class="fly-item cat-bar mode-bar cat-face" id="flowFace" type="button" data-cat="face">
               <span class="fly-symbol cat-symbol sym-face" aria-hidden="true">🙃</span>
@@ -353,9 +358,18 @@
             <h3>🎒 Die Items (nur drei!)</h3>
             <p>Items sind ab V12.2 nur noch <strong>Power-Dose</strong> (austrinken =
               groß werden + bis zu 5 Hits tanken, Dose fliegt weg) ·
-              <strong>Sprite-Potion</strong> (trinken, Geist fährt ein, Augen blitzen –
-              kein Effekt, nur cool) · <strong>Münze</strong> (8 Münzen = Dose oder
-              Potion). Alles andere ist deine <strong>Signatur-Fähigkeit</strong>:
+              <strong>Münze</strong> (8 Münzen = Power-Dose; die Dose tankt
+              2 Treffer). Die <strong>17 Maps aus Version 1</strong> sind wieder da –
+              an die jetzigen Physics angepasst: Plattformen sind einseitig,
+              Stufen steigst du automatisch hoch, Gruben haben einen Boden und
+              Item-Boxen hängen mit 2 freien Blöcken darunter. Sammle die
+              <strong>Sprite-Flamme</strong> (weiß-blau, Sonnenbrille): Wer zuerst
+              die eingestellte Anzahl hat, gewinnt; ein Treffer kostet einen
+              Sprite, der herausfliegt und wieder eingesammelt werden kann.
+              Solange ein <strong>Controller und/oder eine Tastatur</strong>
+              verbunden ist, blendet sich das Touch-Layout im Spiel aus
+              (Grafikeinstellungen: Auto). Alles andere ist deine
+              <strong>Signatur-Fähigkeit</strong>:
               Jeder Charakter hat seine eigene Attacke mit Cooldown, ganz ohne Item –
               Granaten, Ninja-Sterne, Frost, Schild, Kern, Rauch, Lasso, Nuke,
               Ketten-Portale und mehr, je nach Charakter. Jeder Charakter bewegt
@@ -506,8 +520,8 @@
               eigenen Character, der Screen ist <strong>vertikal halbiert</strong>
               (links P1, rechts P2) und jede Hälfte hat ihre
               <strong>eigene Kamera</strong> auf den eigenen Character.
-              <strong>Tastatur und Maus sind am PC immer Spieler 1</strong>;
-              der erste gelistete Controller ist Spieler 2, der zweite
+              <strong>Im Modus Tastatur+Controller sind Tastatur und Maus am PC immer Spieler 1</strong>;
+              der erste gelistete Controller ist Spieler 2; im Modus Nur Controller ist Controller 1 Spieler 1 und Controller 2 Spieler 2 – umschaltbar im Hauptmenue über den farbigen Punkt Zu Controller wechseln / Zu Tastatur wechseln, der zweite
               Controller Spieler 3 und so weiter – egal, welcher Controller
               es ist. <strong>Online:</strong> jeder
               wählt seinen eigenen Helden und beide bestätigen. Mit <strong>B</strong>
@@ -824,8 +838,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=split-2p-1"></script>
-    <script type="module" src="src/basic.js?v=split-2p-1"></script>
-    <script type="module" src="src/menus.js?v=split-2p-1"></script>
+    <script type="module" src="src/browser-guard.js?v=maps-items-1"></script>
+    <script type="module" src="src/basic.js?v=maps-items-1"></script>
+    <script type="module" src="src/menus.js?v=maps-items-1"></script>
 </body>
 </html>

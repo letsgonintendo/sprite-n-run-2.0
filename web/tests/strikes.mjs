@@ -143,6 +143,6 @@ for (const side of [1, -1]) {
   ok(basic.includes('Wirbeltritt – Kopf offen'), 'HUD zeigt Kopf offen');
   ok(html.includes('Axttritt (Schlag nach oben)') && html.includes('Wirbeltritt in beide Richtungen') &&
      html.includes('Kopf offen'), 'Hilfe erklaert Richtungs-Schlaege');
-  ok(html.includes('split-2p-1') && sw.includes('split-2p-1'), 'Cache-Bust split-2p-1');
+  ok(html.includes('maps-items-1') && sw.includes('maps-items-1'), 'Cache-Bust maps-items-1');
 }
 console.log(`strikes tests ${n} ok`);

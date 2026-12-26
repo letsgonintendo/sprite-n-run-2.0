@@ -6,6 +6,7 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
+import { MAPS } from './maps.js?v=maps-items-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -18,9 +19,7 @@ const CHARACTERS = [
   ['wikingerin','Freya die Wikingerin','#e2703a'],['detektiv','Emil der Detektiv','#c9b18a'],
   ['rennfahrerin','Nina die Rennfahrerin','#e63946'],['cyberpunk','Nova die Cyberpunkerin','#ff2e88'],
 ];
-const MAPS = ['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus',
-  'Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald',
-  'Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'];
+const MAP_NAMES = MAPS.map(m=>m.name); // 17 Maps aus 1.0, angepasst
 const SETTING_DEFS = [
   {key:'botLevel',label:'🤖 CPU-Stufe (Bot-Level)',numeric:[1,10],fmt:v=>v===10?'Stufe 10/10 – Unbesiegbar ⚠🔥':`Stufe ${v}/10`},
   {key:'starsToWin',label:'Sprites zum Sieg',numeric:[1,99],fmt:v=>`${v} Sprites`},
@@ -37,7 +36,7 @@ const SETTING_DEFS = [
   {key:'graphicsQuality',label:'🖥 Grafik / Performance',values:['auto','high','balanced','lite'],
    fmt:v=>({auto:'Auto',high:'Hoch',balanced:'Ausgewogen',lite:'Sparsam'})[v]||v},
   {key:'touchVisibility',label:'Touch-Steuerung',values:['auto','on','off'],
-   fmt:v=>v==='on'?'Immer an':v==='off'?'Immer aus':'Auto 🎮'},
+   fmt:v=>v==='on'?'Immer an':v==='off'?'Immer aus':'Auto: Controller/Tastatur blendet aus 🎮'},
 ];
 const store = {
   get(k,d){ try{ const v=localStorage.getItem('snr2-'+k); return v?JSON.parse(v):d; }catch{ return d; } },
@@ -260,7 +259,9 @@ function startMatch(){
   // Jeder seinen eigenen Character: gewaehlte Namen ins Spiel
   window.__snr2?.start(selection.mode,
     [charName(selection.characters[0]),
-     charName(selection.characters[1])]);
+     charName(selection.characters[1])],
+    { map:selection.course, spritesToWin:selection.starsToWin,
+      coinCount:selection.coinCount });
 }
 function resumeGame(){ showScreen(null); window.__snr2?.suppressPadJump?.(); window.__snr2?.resume(); }
 
@@ -270,6 +271,32 @@ $('screenTitle')?.addEventListener('click',e=>{
   if(e.target.id!=='titleStart') showScreen('main');
 });
 $('versusLocal')?.addEventListener('click',()=>{versus='local';showScreen('mode');});
+// Geraete-Modus jederzeit im Hauptmenue wechseln (Leon): farbiger
+// Menuepunkt, Schriftzug zeigt das Ziel: 'Zu Controller wechseln'
+// = nur Controller (Controller 1 P1, Controller 2 P2),
+// 'Zu Tastatur wechseln' = Tastatur+Maus P1 + Controller ab P2.
+let inputMode=store.get('inputMode','keyboard-controller')==='controller'
+  ?'controller':'keyboard-controller';
+function refreshInputMode(){
+  const btn=$('inputModeToggle'); if(!btn) return;
+  const toController=inputMode!=='controller';
+  $('inputModeLabel').textContent=toController
+    ?'Zu Controller wechseln':'Zu Tastatur wechseln';
+  $('inputModeSymbol').textContent=toController?'🎮':'⌨️';
+  $('inputModeSub').textContent=toController
+    ?'Aktuell: Tastatur+Maus P1 · Controller 1 P2'
+    :'Aktuell: nur Controller · Controller 1 P1 · Controller 2 P2';
+  btn.classList.toggle('input-mode-controller',!toController);
+  btn.classList.toggle('input-mode-keyboard',toController);
+  window.__snr2?.setInputMode?.(inputMode);
+}
+$('inputModeToggle')?.addEventListener('click',()=>{
+  inputMode=inputMode==='controller'?'keyboard-controller':'controller';
+  store.set('inputMode',inputMode);
+  refreshInputMode();
+  selectMenuPoint($('inputModeToggle'),$('screenMain'));
+});
+refreshInputMode();
 $('versusOnline')?.addEventListener('click',()=>{versus='online';showScreen('online');});
 $('profileButton')?.addEventListener('click',()=>showScreen('profile'));
 $('photoButton')?.addEventListener('click',()=>showScreen('photo'));
@@ -287,9 +314,11 @@ $('flow4p')?.addEventListener('click',()=>modePick('2p'));
 // --- Map-Wahl (17 Maps wie 1.0) ---
 const mapGrid=$('mapGrid');
 if(mapGrid && !mapGrid.children.length){
-  for(const name of MAPS){
+  for(const name of MAP_NAMES){
     const b=document.createElement('button');
     b.type='button'; b.className='map-card menu-bar'; b.dataset.map=name;
+    const theme=MAPS.find(m=>m.name===name)?.theme||{};
+    b.style.background=`linear-gradient(160deg,${theme.skyTop||'#334155'},${theme.skyBottom||'#64748b'} 62%,${theme.top||'#22c55e'} 62%,${theme.ground||'#8a4f24'})`;
     b.innerHTML=`<span class="map-name">${name}</span><span class="map-check hidden">✓</span>`;
     b.addEventListener('click',()=>{
       selection.course=name; saveSelection();
@@ -304,7 +333,7 @@ function refreshMap(){
   const hint=$('mapHint');
   if(hint) hint.textContent=panelReturn==='character'
     ?'Map wechseln – dein Charakter bleibt ausgewählt.'
-    :`${MAPS.length} Maps stehen bereit. Tippen wählt und geht zur Charakterwahl.`;
+    :`${MAP_NAMES.length} Maps stehen bereit. Tippen wählt und geht zur Charakterwahl.`;
   mapGrid?.querySelectorAll('.map-card').forEach(c=>{
     const sel=c.dataset.map===selection.course;
     c.classList.toggle('selected',sel);
@@ -427,11 +456,14 @@ function adjustSetting(key,dir){
 }
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
 function applyGraphics(){
-  // Leon 25.12.: Touch-Elemente muessen im Gameplay sichtbar sein.
-  // Ein einmalig gespeichertes 'off' wird auf 'on' migriert; danach
-  // kann er es in den Grafikeinstellungen bewusst wieder aendern.
-  if(selection.touchVisibility==='off'&&!store.get('touchVisibleFix1',false)){
-    selection.touchVisibility='on'; store.set('touchVisibleFix1',true); saveSelection();
+  // Leon: Touch-Layout im Spiel ausblenden, solange Controller
+  // und/oder Tastatur verbunden ist. Darum einmalig auf Auto
+  // migrieren (frueher wurde 'off' auf 'on' migriert); danach kann
+  // er 'Immer an' in den Grafikeinstellungen bewusst wieder waehlen.
+  if(!store.get('touchDeviceFix1',false)){
+    selection.touchVisibility='auto';
+    store.set('touchDeviceFix1',true); store.set('touchVisibleFix1',true);
+    saveSelection();
   }
   document.body.dataset.graphicsQuality=selection.graphicsQuality;
   document.body.dataset.cameraZoom=String(selection.zoom);
@@ -904,7 +936,8 @@ function openEditor(title){
   // Zuordnung (Leon): erster gelisteter Controller = P2, zweiter
   // = P3, dritter = P4. P1 zeigt denselben ersten Controller
   // fuer Solo/CPU; im 2P-Modus spielt P1 Tastatur+Maus.
-  const padForPlayer=()=>connectedPads()[player===0?0:player-1]||null;
+  const padForPlayer=()=>connectedPads()[
+    inputMode==='controller'?player:player===0?0:player-1]||null;
   const typeForPlayer=()=>effectivePadType(bindings,player,padForPlayer());
   const padLabel=(input,type=typeForPlayer())=>{
     const stick={stickLeft:'Linker Stick ←',stickRight:'Linker Stick →',
@@ -1866,7 +1899,7 @@ function pollPadMenu(){
   const bindings=navBindings;
   // Erster gelisteter Controller steuert das Menue; im 2P-Modus
   // ist das P2 (P1 = Tastatur+Maus), gegen CPU ist es P1.
-  const navPlayer=selection.mode==='2p'?1:0;
+  const navPlayer=inputMode==='controller'?0:selection.mode==='2p'?1:0;
   const pads=connectedPads();
   const pad=pads[0]||null;
   const type=effectivePadType(bindings,navPlayer,pad);
@@ -1912,7 +1945,7 @@ function pollPadMenu(){
   const anyStart=pads.some(pd=>!!pd?.buttons?.[9]?.pressed);
   if(!capturing&&anyStart&&!navPrev.start) navStart();
   const pausePressed=pads.some((pd,idx)=>{
-    const pl=selection.mode==='2p'?idx+1:idx;
+    const pl=inputMode==='controller'?idx:selection.mode==='2p'?idx+1:idx;
     return (bindings.pad[pl]?.Pause||[]).some(i=>
       typeof i==='number'&&!!pd?.buttons?.[i]?.pressed); });
   if(!capturing&&!screen&&!editorOpen()&&pausePressed&&
@@ -1943,4 +1976,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=split-2p-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=maps-items-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

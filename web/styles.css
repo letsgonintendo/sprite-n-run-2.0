@@ -3687,3 +3687,16 @@ input, textarea, select {
   .editor-layout-top.capture-overlay,.mapping-bind.capturing{
     animation:none}
 }
+
+/* Touch-Layout ausblenden, solange Controller/Tastatur verbunden
+   ist (Leon); Pause-Knopf bleibt erreichbar. */
+body.touch-device-hidden .touch-layer{display:none!important}
+
+/* Hauptmenue-Punkt Geraete-Modus (Leon): Farbe + Schriftzug zeigen
+   das Wechselziel, jederzeit umschaltbar. */
+.cat-input-mode{--cat-color:#22c55e}
+.cat-input-mode .input-mode-label{color:#4ade80;font-weight:900;
+  text-shadow:0 0 14px rgba(74,222,128,.65)}
+.cat-input-mode.input-mode-controller{--cat-color:#38bdf8}
+.cat-input-mode.input-mode-controller .input-mode-label{color:#7dd3fc;
+  text-shadow:0 0 14px rgba(56,189,248,.65)}

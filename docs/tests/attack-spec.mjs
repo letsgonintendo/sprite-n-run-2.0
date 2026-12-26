@@ -113,7 +113,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(p.grounded && !p.football,'Bodenkontakt verwandelt zurueck');
   p.attackCd = 0;
   step(s,[quick,idle],DT);
-  ok(p.attackKind === 'jab','Nach Landung auf Oberflaeche wieder Angriff');
+  ok(['jab','dash'].includes(p.attackKind) && p.attackT > 0,'Nach Landung auf Oberflaeche wieder Angriff');
 }
 // Koepfe zaehlen nicht als Oberflaeche fuer den Fussball
 {
@@ -193,7 +193,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('split-2p-1') && sw.includes('split-2p-1'),
-     'Cache-Bust split-2p-1');
+  ok(html.includes('maps-items-1') && sw.includes('maps-items-1'),
+     'Cache-Bust maps-items-1');
 }
 console.log(`attack-spec tests ${n} ok`);

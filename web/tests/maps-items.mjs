@@ -1,0 +1,141 @@
+// Maps aus 1.0 + Sprites/Dosen/Muenzen/Item-Boxen (Leon) und
+// Touch-Layout ausblenden bei Controller/Tastatur.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { makeState, step, MAPS, setActiveMap, blockAt, UNIT,
+  itemBoxKind, touchLayoutHidden, collectCoin, giveDose, hurt,
+  inputAssignment, inputModeLabel }
+  from '../src/basic.js';
+const root=new URL('../',import.meta.url).pathname;
+const html=fs.readFileSync(root+'index.html','utf8');
+const menus=fs.readFileSync(root+'src/menus.js','utf8');
+const basic=fs.readFileSync(root+'src/basic.js','utf8');
+const css=fs.readFileSync(root+'styles.css','utf8');
+const sw=fs.readFileSync(root+'sw.js','utf8');
+const idle={left:false,right:false,jump:false,jumpPressed:false};
+let n=0; const ok=(c,m)=>{assert(c,m);n++;};
+
+ok(MAPS.length===17,'17 Maps aus 1.0');
+ok(MAPS.map(m=>m.name).includes('Cyberpunk-Stadt') &&
+   MAPS.map(m=>m.name).includes('Weihnachtsmarkt'),'Map-Namen wie 1.0');
+for(const m of MAPS){
+  ok(m.grid.length===15 && m.grid.every(r=>r.length===m.width),m.name+' Raster 15 hoch');
+  const flat=m.grid.join('');
+  ok([...flat].filter(c=>c==='?').length>=4,m.name+' Item-Boxen');
+  ok(m.coins.length>=8 && m.sprites.length>=6,m.name+' Muenzen+Sprite-Spawns');
+  ok(m.coins.every(([x,y])=>m.grid[y][x]==='.') &&
+     m.sprites.every(([x,y])=>m.grid[y][x]==='.'),m.name+' Collectibles nicht in Bloecken');
+  // Item-Boxen: mindestens 2 freie Bloecke darunter
+  for(let y=0;y<15;y++) for(let x=0;x<m.width;x++) if(m.grid[y][x]==='?'){
+    let sup=15; for(let yy=y+1;yy<15;yy++) if(m.grid[yy][x]!=='.'){sup=yy;break;}
+    ok(sup-y>=3,m.name+' Item-Box Abstand '+x+','+y);
+  }
+  // Spawns frei (2 Reihen ueber dem Boden kein Block)
+  const s=makeState('2p',{map:m.name});
+  ok(s.mapName===m.name && s.players.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),
+     m.name+' laedt mit Spawns');
+  for(let i=0;i<90;i++) step(s,[idle,idle],1/120);
+  ok(s.players.every(p=>p.grounded),m.name+' Spieler landen auf Boden');
+}
+// Gewaehlte Map wirkt wirklich (Breite/Loop/Theme)
+{
+  const s=makeState('cpu',{map:'Cyberpunk-Stadt',spritesToWin:3,coinCount:20});
+  ok(s.map.width===76 && s.spritesToWin===3 && s.coins.length===20,
+     'Map/Sprite-Ziel/Muenzen aus Auswahl');
+  ok(s.sprite.active && s.sprite.r===22,'Sprite-Collectible aktiv');
+}
+// Sprite einsammeln + Respawn an anderer Stelle + Sieg
+{
+  const s=makeState('2p',{map:'Grasland',spritesToWin:2});
+  const p=s.players[0];
+  p.x=s.sprite.x-p.w/2; p.y=s.sprite.y-p.h/2;
+  step(s,[idle,idle],1/120);
+  ok(p.sprites===1 && !s.sprite.active,'Sprite eingesammelt');
+  for(let i=0;i<320;i++) step(s,[idle,idle],1/120);
+  ok(s.sprite.active,'naechster Sprite erscheint');
+  p.x=s.sprite.x-p.w/2; p.y=s.sprite.y-p.h/2;
+  step(s,[idle,idle],1/120);
+  ok(s.over && s.winner===p,'Sprite-Ziel gewinnt');
+}
+// Muenzen: 8 = Power-Dose, Dose tankt Treffer ohne HP-/Sprite-Verlust
+{
+  const s=makeState('2p',{map:'Grasland'}), p=s.players[0], foe=s.players[1];
+  p.sprites=2;
+  for(let i=0;i<8;i++) collectCoin(s,p);
+  ok(p.coins===0 && p.powerHits===2 && p.cans===1,'8 Muenzen = Dose');
+  const hp=p.hp;
+  hurt(s,foe,p,1,{x:300,y:-200});
+  ok(p.hp===hp && p.sprites===2 && p.powerHits===1,'Dose tankt Treffer');
+  p.invuln=0; hurt(s,foe,p,1,{x:300,y:-200});
+  p.invuln=0; hurt(s,foe,p,1,{x:300,y:-200});
+  ok(p.hp===hp-1 && p.sprites===1 && s.droppedSprites.length===1,
+     'Treffer ohne Dose kostet HP + Sprite fliegt raus');
+}
+// Item-Box: Anzeige wechselt, Treffer von unten gibt Dose/Muenzen, laedt nach
+{
+  const s=makeState('2p',{map:'Grasland'}), p=s.players[0];
+  ok(itemBoxKind({t:0},0,0)!==itemBoxKind({t:0.6},0,0),'Item-Anzeige wechselt');
+  // erste Item-Box finden und von unten dagegen springen
+  let box=null;
+  for(let y=0;y<15&&!box;y++) for(let x=0;x<s.map.width;x++)
+    if(s.map.grid[y][x]==='?'){box={x,y};break;}
+  ok(!!box,'Item-Box auf Grasland');
+  s.t=0; // Phase so waehlen, dass Dose gezeigt wird
+  while(itemBoxKind(s,box.x,box.y)!=='dose') s.t+=0.5;
+  p.x=box.x*UNIT+6; p.y=(box.y+1)*UNIT+4; p.vy=-700; p.grounded=false;
+  const cans=p.cans;
+  for(let i=0;i<20&&p.cans===cans;i++) step(s,[idle,idle],1/120);
+  ok(p.cans===cans+1 && p.powerHits===2,'Item-Box gibt Power-Dose');
+  ok(s.usedItems.has(box.x+','+box.y),'Item-Box benutzt + Nachladezeit');
+}
+// Plattform einseitig + Stufe hochsteigen (Physics-Anpassung)
+{
+  const s=makeState('2p',{map:'Grasland'}), p=s.players[0];
+  // Plattform suchen, von unten durchspringen
+  let plat=null;
+  for(let y=3;y<12&&!plat;y++) for(let x=2;x<s.map.width-2;x++)
+    if(s.map.grid[y][x]==='='&&s.map.grid[y+1][x]==='.'&&s.map.grid[y+2][x]==='.'){plat={x,y};break;}
+  ok(!!plat,'Plattform gefunden');
+  p.x=plat.x*UNIT+6; p.y=(plat.y+2)*UNIT; p.vy=-900; p.grounded=false;
+  let passed=false;
+  for(let i=0;i<100;i++){step(s,[{...idle,jump:true},idle],1/120);
+    if(p.y+p.h<plat.y*UNIT) passed=true;}
+  ok(passed,'Plattform von unten durchspringbar');
+}
+// Touch-Layout: Controller/Tastatur blendet aus (Auto), Touch zeigt wieder
+ok(touchLayoutHidden({gamepadConnected:true}),'Controller blendet Touch aus');
+ok(touchLayoutHidden({keyboardConnected:true}),'Tastatur blendet Touch aus');
+ok(!touchLayoutHidden({}),'ohne Geraet Touch sichtbar');
+ok(!touchLayoutHidden({touchVisibility:'on',gamepadConnected:true}),
+   'Immer an bleibt bewusste Einstellung');
+ok(touchLayoutHidden({touchVisibility:'off'}),'Immer aus bleibt aus');
+ok(basic.includes('gamepadconnected')&&basic.includes('keyboardConnected = true')&&
+   basic.includes('touch-device-hidden'),'Geraete-Erkennung verdrahtet');
+ok(css.includes('body.touch-device-hidden .touch-layer{display:none!important}'),
+   'CSS blendet Touch-Layer aus');
+ok(menus.includes('touchDeviceFix1')&&menus.includes("selection.touchVisibility='auto'"),
+   'Auto-Migration fuer Controller/Tastatur-Regel');
+ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
+ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
+   'Hilfe Maps/Items aktuell');
+ok(html.includes('maps-items-1')&&sw.includes('maps-items-1')&&
+   sw.includes('src/maps.js?v=maps-items-1'),'Cache-Bust maps-items-1');
+// Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
+ok(inputAssignment(0,'2p','controller').padIndex===0 &&
+   inputAssignment(1,'2p','controller').padIndex===1 &&
+   !inputAssignment(0,'2p','controller').keyboardMouse &&
+   !inputAssignment(1,'2p','controller').keyboardMouse,
+   'Nur Controller: Controller 1 P1, Controller 2 P2');
+ok(inputAssignment(0,'2p','keyboard-controller').keyboardMouse &&
+   inputAssignment(0,'2p','keyboard-controller').padIndex===-1 &&
+   inputAssignment(1,'2p','keyboard-controller').padIndex===0,
+   'Tastatur+Controller: Tastatur P1, Controller 1 P2');
+ok(inputModeLabel('keyboard-controller')==='Zu Controller wechseln' &&
+   inputModeLabel('controller')==='Zu Tastatur wechseln',
+   'Schriftzug zeigt Wechselziel');
+ok(html.includes('id="inputModeToggle"')&&html.includes('Zu Controller wechseln')&&
+   css.includes('.cat-input-mode .input-mode-label'),
+   'Farbiger Hauptmenue-Punkt zum Wechseln');
+ok(menus.includes("store.set('inputMode',inputMode)")&&
+   menus.includes('setInputMode'),'Modus jederzeit wechselbar + gespeichert');
+setActiveMap('arena');
+console.log(`maps-items tests ${n} ok`);
