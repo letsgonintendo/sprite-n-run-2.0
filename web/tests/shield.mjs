@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('camera-center-1') && sw.includes('camera-center-1') &&
-     basic.includes('camera-center-1') && menus.includes('camera-center-1'),
-     'Cache-Bust camera-center-1');
+  ok(html.includes('settings-match-1') && sw.includes('settings-match-1') &&
+     basic.includes('settings-match-1') && menus.includes('settings-match-1'),
+     'Cache-Bust settings-match-1');
 }
 console.log(`shield: ${n} ok`);

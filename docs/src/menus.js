@@ -6,8 +6,8 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=camera-center-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=camera-center-1';
+import { MAPS } from './maps.js?v=settings-match-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=settings-match-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -51,6 +51,7 @@ const selection = Object.assign({
   course:'Grasland', botLevel:7, starsToWin:5, roundsToWin:2, lives:5,
   rouletteRate:7, customMoves:true, sound:true, musicVolume:70, zoom:1.25,
   coinCount:12, enemyCount:6, mapPreviewMode:'hold',
+  itemRules:{dose:'both',coin:'both'},
   graphicsQuality:'auto', touchVisibility:'auto',
 }, store.get('selection',{}));
 selection.zoom=Math.max(0.5,Math.min(1.6,
@@ -301,7 +302,12 @@ function startMatch(){
     [charName(selection.characters[0]),
      charName(selection.characters[1])],
     { map:selection.course, spritesToWin:selection.starsToWin,
-      coinCount:selection.coinCount, enemyCount:selection.enemyCount });
+      roundsToWin:selection.roundsToWin, lives:selection.lives,
+      botLevel:selection.botLevel, coinCount:selection.coinCount,
+      enemyCount:selection.enemyCount, rouletteRate:selection.rouletteRate,
+      customMoves:selection.customMoves,
+      mapPreviewMode:selection.mapPreviewMode,
+      itemRules:selection.itemRules });
   const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
   setMusic(themeForCourse(mapId || 'menu'));
   try { if (selection.sound) music.jingle('start'); } catch {}
@@ -495,6 +501,7 @@ function setNumeric(key,value){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.numeric) return;
   selection[key]=Math.max(def.numeric[0],Math.min(def.numeric[1],Math.round(value)));
   saveSelection(); refreshSettings(); applyMusic();
+  window.__snr2?.applyMatchSettings?.(selection);
 }
 function setRange(key,percent){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.range) return;
@@ -511,6 +518,7 @@ function adjustSetting(key,dir){
     const i=def.values.indexOf(selection[key]);
     selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
     saveSelection(); refreshSettings(); refreshGraphics(); applyMusic();
+    window.__snr2?.applyMatchSettings?.(selection);
   }
 }
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
@@ -608,24 +616,42 @@ $('factoryReset')?.addEventListener('click',()=>{
   localStorage.removeItem('snr2-selection'); toast('⚠ Werkseinstellungen beim nächsten Start');
 });
 
-// --- Items ---
+// --- Items: nur Items, die es im Spiel wirklich gibt ---
+// Regeln werden gespeichert, ans Spiel gegeben und wirken dort
+// je Spieler (Dose/Muenzen aus Box + Muenzen auf der Map).
+selection.itemRules={dose:'both',coin:'both',...(selection.itemRules||{})};
+const ITEM_DEFS=[['dose','🥫 Power-Dose'],['coin','🪙 Münze']];
 const itemGrid=$('itemGrid');
+function refreshItems(){
+  itemGrid?.querySelectorAll('.item-cell').forEach(b=>{
+    const name=ITEM_DEFS.find(d=>d[0]===b.dataset.item)?.[1]||b.dataset.item;
+    const st=selection.itemRules[b.dataset.item]||'both';
+    b.dataset.state=st;
+    b.textContent=`${name} · ${{both:'Beide',off:'Aus',p1:'Nur P1',p2:'Nur P2'}[st]}`;
+  });
+}
 if(itemGrid && !itemGrid.children.length){
-  for(const name of ['Power-Dose','Sprite-Potion','Münze','Ninja-Sterne','Gleiter']){
+  for(const [key,name] of ITEM_DEFS){
     const b=document.createElement('button');
-    b.type='button'; b.className='item-cell menu-bar'; b.textContent=name;
-    b.dataset.state='both';
+    b.type='button'; b.className='item-cell menu-bar'; b.dataset.item=key;
     b.addEventListener('click',()=>{
       const order=['both','off','p1','p2'];
-      const next=order[(order.indexOf(b.dataset.state)+1)%4];
-      b.dataset.state=next;
-      b.textContent=`${name} · ${{both:'Beide',off:'Aus',p1:'Nur P1',p2:'Nur P2'}[next]}`;
+      selection.itemRules[key]=order[(order.indexOf(selection.itemRules[key]||'both')+1)%4];
+      saveSelection(); refreshItems();
+      window.__snr2?.applyMatchSettings?.(selection);
+      toast('Item-Regeln gespeichert und angewendet');
     });
     itemGrid.appendChild(b);
   }
+  refreshItems();
 }
-for(const id of ['itemsAll','itemsNone','itemsClassic'])
-  $(id)?.addEventListener('click',()=>toast('Item-Regeln gespeichert'));
+for(const [id,rule] of [['itemsAll','both'],['itemsNone','off'],['itemsClassic','both']])
+  $(id)?.addEventListener('click',()=>{
+    selection.itemRules={dose:rule,coin:rule};
+    saveSelection(); refreshItems();
+    window.__snr2?.applyMatchSettings?.(selection);
+    toast(rule==='off'?'Items aus – angewendet':'Item-Regeln gespeichert und angewendet');
+  });
 
 // --- Steuerungs-Hub: Mobile nur Layout, Controller/Tastatur Belegung ---
 $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor());
@@ -1771,6 +1797,8 @@ function pauseGame(){
 $('pauseResume')?.addEventListener('click',resumeGame);
 $('pauseMainMenu')?.addEventListener('click',()=>showScreen('main'));
 $('pauseSettings')?.addEventListener('click',()=>showScreen('pauseSettings'));
+$('pauseMatchSettings')?.addEventListener('click',()=>{
+  settingsReturn='pauseSettings'; showScreen('settings'); });
 $('pauseGraphics')?.addEventListener('click',()=>{
   graphicsReturn='pauseSettings'; showScreen('graphics');});
 $('pauseBindings')?.addEventListener('click',()=>{
@@ -1847,6 +1875,9 @@ function showResult(state){
   const stats=$('resultStats');
   if(stats) stats.innerHTML=
     `<div class="result-row"><span></span><strong>P1</strong><strong>${state.mode==='cpu'?'CPU':'P2'}</strong></div>
+     <div class="result-row"><span>Rundensiege</span><span>${a.roundWins||0}/${state.roundsToWin||1}</span><span>${b.roundWins||0}/${state.roundsToWin||1}</span></div>
+     <div class="result-row"><span>Sprites</span><span>${a.sprites||0}/${state.spritesToWin||5}</span><span>${b.sprites||0}/${state.spritesToWin||5}</span></div>
+     <div class="result-row"><span>Leben übrig</span><span>${(state.livesSetting??a.lives)>=100?'∞':a.lives}</span><span>${(state.livesSetting??b.lives)>=100?'∞':b.lives}</span></div>
      <div class="result-row"><span>K.O.</span><span>${a.kos}</span><span>${b.kos}</span></div>
      <div class="result-row"><span>HP übrig</span><span>${Math.max(0,a.hp)}</span><span>${Math.max(0,b.hp)}</span></div>`;
   const nav=$('resultConfirms');
@@ -2059,4 +2090,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=camera-center-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=settings-match-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

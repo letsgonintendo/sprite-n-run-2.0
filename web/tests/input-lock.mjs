@@ -39,5 +39,5 @@ ok(basic.includes("addEventListener('blur', clearInputs)"),'Blur loescht Inputs'
 ok(basic.includes('visibilitychange')&&basic.includes('document.hidden'),
    'Visibility loescht Inputs');
 // Cache-Bust
-ok(html.includes('camera-center-1')&&sw.includes('camera-center-1'),'Cache-Bust');
+ok(html.includes('settings-match-1')&&sw.includes('settings-match-1'),'Cache-Bust');
 console.log(`input-lock tests ${n} ok`);

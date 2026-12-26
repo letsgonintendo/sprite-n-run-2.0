@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=camera-center-1">
+  <link rel="stylesheet" href="styles.css?v=settings-match-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -713,7 +713,7 @@
             <button class="fly-item cat-bar pause-bar cat-settings" id="pauseSettings" type="button" data-cat="settings">
               <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
               <span class="fly-label cat-label">Settings</span>
-              <span class="fly-sub cat-sub">Grafikeinstellungen &amp; Tastenbelegung</span>
+              <span class="fly-sub cat-sub">Match-Einstellungen, Grafikeinstellungen &amp; Tastenbelegung</span>
             </button>
             <button class="fly-item cat-bar pause-bar cat-mainmenu" id="pauseMainMenu" type="button" data-cat="mainmenu">
               <span class="fly-symbol cat-symbol sym-mainmenu" aria-hidden="true">☰</span>
@@ -733,6 +733,11 @@
               <span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
               <span class="fly-label cat-label">Grafikeinstellungen</span>
               <span class="fly-sub cat-sub">Grafik / Performance, FOV-Regler bis 50% &amp; Touch-Steuerung</span>
+            </button>
+            <button class="fly-item cat-bar" id="pauseMatchSettings" type="button" data-cat="match">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🏆</span>
+              <span class="fly-label cat-label">Match-Einstellungen</span>
+              <span class="fly-sub cat-sub">Leben, Gegner, Sprites, Runden, Münzen &amp; CPU-Stufe – wirken sofort</span>
             </button>
             <button class="fly-item cat-bar" id="pauseBindings" type="button" data-cat="bindings">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
@@ -847,8 +852,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=camera-center-1"></script>
-    <script type="module" src="src/basic.js?v=camera-center-1"></script>
-    <script type="module" src="src/menus.js?v=camera-center-1"></script>
+    <script type="module" src="src/browser-guard.js?v=settings-match-1"></script>
+    <script type="module" src="src/basic.js?v=settings-match-1"></script>
+    <script type="module" src="src/menus.js?v=settings-match-1"></script>
 </body>
 </html>

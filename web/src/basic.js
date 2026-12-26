@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=camera-center-1';
+import { MAPS, mapByName } from './maps.js?v=settings-match-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -480,8 +480,26 @@ export function surfaceYAtTile(tx) {
 // (Power-Dose / Muenzen) wechselt sichtbar, Timing entscheidet.
 export const ITEM_BOX_KINDS = Object.freeze(['dose','coin']);
 export function itemBoxKind(state, tx = 0, ty = 0) {
-  const phase = Math.floor(((state?.t || 0) * 2) + tx + ty) % ITEM_BOX_KINDS.length;
+  // ?-Block-Anzeige Tempo aus den Einstellungen (Leon):
+  // Ruhig 4,5 / Normal 7 / Schnell 10, Normal = bisheriges Tempo.
+  const rate = [4.5,7,10].includes(state?.rouletteRate)
+    ? state.rouletteRate / 3.5 : 2;
+  const phase = Math.floor(((state?.t || 0) * rate) + tx + ty) % ITEM_BOX_KINDS.length;
   return ITEM_BOX_KINDS[Math.abs(phase)];
+}
+export function itemAllowed(state, kind, playerId) {
+  const rule = state?.itemRules?.[kind] || 'both';
+  return rule === 'both' || rule === (playerId === 0 ? 'p1' : 'p2');
+}
+export const clampSetting = (v, lo, hi, fallback) =>
+  Math.max(lo, Math.min(hi, Math.round(Number.isFinite(Number(v)) ? Number(v) : fallback)));
+export function botProfile(level = 7) {
+  const l = clampSetting(level, 1, 10, 7);
+  return { level:l,
+    decision: 0.72 - (l - 1) * (0.60 / 9),       // Stufe 1 traege, 10 schnell
+    reaction: 0.24 - (l - 1) * (0.21 / 9),       // Schild-Reaktion
+    shield: l >= 3, grab: l >= 4, charge: l >= 5,
+    pound: l >= 6, sprint: l >= 4, roll: l >= 7 };
 }
 // Touch-Layout im Spiel ausblenden, solange Controller und/oder
 // Tastatur verbunden ist (Leon). 'Immer an' bleibt eine bewusste
@@ -522,6 +540,7 @@ export function makePlayer(id, x) {
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, hitAnimT: 0,
     sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
+    lives: 5, roundWins: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
@@ -615,7 +634,27 @@ export function killEnemy(state, e, killer = null) {
 
 export function makeState(mode = 'cpu', options = {}) {
   const map = setActiveMap(options.map || options.course || options.mapId || 'arena');
-  const coinCount = options.coinCount ?? 12;
+  // Alle Match-Einstellungen wirklich ins Spiel (Leon): Werte
+  // werden hier normalisiert und unten im State/HUD benutzt.
+  const settings = {
+    spritesToWin: clampSetting(options.spritesToWin ?? options.starsToWin, 1, 99, 5),
+    roundsToWin: clampSetting(options.roundsToWin, 1, 99, 1),
+    lives: clampSetting(options.lives, 1, 100, 5),
+    botLevel: clampSetting(options.botLevel, 1, 10, 7),
+    coinCount: clampSetting(options.coinCount, 0, 50, 12),
+    enemyCount: clampSetting(options.enemyCount, 0, 50, 0),
+    rouletteRate: [4.5,7,10].includes(Number(options.rouletteRate))
+      ? Number(options.rouletteRate) : 7,
+    customMoves: options.customMoves !== false,
+    mapPreviewMode: options.mapPreviewMode === 'toggle' ? 'toggle' : 'hold',
+    itemRules: {
+      dose: ['both','off','p1','p2'].includes(options.itemRules?.dose)
+        ? options.itemRules.dose : 'both',
+      coin: ['both','off','p1','p2'].includes(options.itemRules?.coin)
+        ? options.itemRules.coin : 'both',
+    },
+  };
+  const coinCount = settings.coinCount;
   let coinTiles = [...(map.coins || [])];
   if (coinCount <= 0) coinTiles = [];
   else if (coinTiles.length > coinCount) {
@@ -639,16 +678,22 @@ export function makeState(mode = 'cpu', options = {}) {
     const tile = map.spawns?.[id] ?? (id === 0 ? 5 : 34);
     const p = makePlayer(id, tile * UNIT + 6);
     p.y = surfaceYAtTile(tile) - p.h;
+    p.lives = settings.lives;
     return p;
   });
   return {
     mode, t: 0, over: false, winner: null, message: '',
     mapId: map.id, mapName: map.name, map,
-    spritesToWin: options.spritesToWin ?? options.starsToWin ?? 5,
+    spritesToWin: settings.spritesToWin,
+    roundsToWin: settings.roundsToWin, livesSetting: settings.lives,
+    botLevel: settings.botLevel, rouletteRate: settings.rouletteRate,
+    customMoves: settings.customMoves, mapPreviewMode: settings.mapPreviewMode,
+    itemRules: settings.itemRules, settings,
+    round: 1, roundWinner: null,
     hitstopT: 0, bellT: 0, bellCount: 0,
     players, projectiles: [],
-    enemyCount: options.enemyCount ?? 0, // Menues geben Einstellung (Standard 6)
-    enemies: makeEnemies(map, options.enemyCount ?? 0,
+    enemyCount: settings.enemyCount,
+    enemies: makeEnemies(map, settings.enemyCount,
       map.spawns || [5, 34]),
     bombs: [], explosions: [],
     // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
@@ -844,7 +889,7 @@ export function giveDose(state, p) {
 }
 export function collectCoin(state, p) {
   p.coins = (p.coins || 0) + 1;
-  if (p.coins >= 8) { // 8 Muenzen = Power-Dose wie in 1.0
+  if (p.coins >= 8 && itemAllowed(state, 'dose', p.id)) { // 8 Muenzen = Power-Dose
     p.coins -= 8;
     giveDose(state, p);
   } else state.message = `${p.name}: 🪙 Münze (${p.coins}/8)`;
@@ -855,18 +900,80 @@ function hitItemCube(state, p, b) {
   if (!state.usedItems) state.usedItems = new Map();
   state.usedItems.set(key, 10); // Box laedt nach 10 s wieder auf
   const kind = itemBoxKind(state, b.tx, b.ty);
+  if (!itemAllowed(state, kind, p.id)) {
+    state.message = `${p.name}: Item-Box – ${kind === 'dose' ? '🥫 Dose' : '🪙 Münzen'} für dich aus (Item-Regeln)`;
+    return;
+  }
   if (kind === 'dose') giveDose(state, p);
   else { collectCoin(state, p); collectCoin(state, p); collectCoin(state, p);
     if (!state.message.includes('Power-Dose'))
       state.message = `${p.name}: Item-Box 🪙 +3 Münzen (${p.coins}/8)`; }
 }
+export function resetRound(state) {
+  const map = state.map;
+  state.players = state.players.map((old, id) => {
+    const tile = map?.spawns?.[id] ?? (id === 0 ? 5 : 34);
+    const p = makePlayer(id, tile * UNIT + 6);
+    p.y = surfaceYAtTile(tile) - p.h;
+    p.name = old.name; p.color = old.color; p.kos = old.kos;
+    p.roundWins = old.roundWins || 0;
+    p.lives = state.livesSetting ?? 5;
+    p.invuln = 1.5;
+    return p;
+  });
+  state.projectiles = []; state.bombs = []; state.explosions = [];
+  state.droppedSprites = []; state.usedItems = new Map();
+  state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34]);
+  for (const coin of state.coins || []) { coin.taken = false; coin.respawnT = 0; }
+  const tiles = map?.sprites?.length ? map.sprites : ARENA.sprites;
+  const [tx, ty] = tiles[Math.floor(tiles.length / 2)] || [20,5];
+  state.sprite = { x:tx*UNIT+UNIT/2, y:ty*UNIT+UNIT/2, r:22,
+    active:true, respawnT:0, spawnIndex:Math.floor(tiles.length/2) };
+  state.sphere = { x:state.sprite.x, y:state.sprite.y, r:16 };
+  state.hitstopT = 0;
+}
+export function winRound(state, winner, reason = '') {
+  if (!winner || state.over) return false;
+  winner.roundWins = (winner.roundWins || 0) + 1;
+  state.roundWinner = winner;
+  const need = state.roundsToWin || 1;
+  if (winner.roundWins >= need) {
+    state.over = true; state.winner = winner;
+    state.message = `${winner.name} gewinnt das Match ${winner.roundWins}:${state.players[1-winner.id].roundWins || 0}!${reason ? ' ' + reason : ''}`;
+  } else {
+    const score = `${state.players[0].roundWins || 0}:${state.players[1].roundWins || 0}`;
+    state.round = (state.round || 1) + 1;
+    resetRound(state);
+    state.message = `${winner.name} gewinnt die Runde! Match ${score} · Runde ${state.round} – ${need} Rundensiege zum Match`;
+  }
+  return true;
+}
+export function handleKO(state, attacker, victim) {
+  if (!victim || state.over) return false;
+  if (attacker && !attacker.isEnemy) attacker.kos = (attacker.kos || 0) + 1;
+  const infinite = (state.livesSetting ?? victim.lives) >= 100;
+  if (!infinite) victim.lives = Math.max(0, (victim.lives ?? state.livesSetting ?? 5) - 1);
+  const livesText = infinite ? '∞ Leben' : `${victim.lives} Leben übrig`;
+  if (!infinite && victim.lives <= 0) {
+    const winner = state.players[1 - victim.id];
+    state.message = `${victim.name} hat keine Leben mehr!`;
+    return winRound(state, winner, `(${livesText})`);
+  }
+  const tile = state.map?.spawns?.[victim.id] ?? (victim.id === 0 ? 5 : 34);
+  const keep = { kos:victim.kos, sprites:victim.sprites, coins:victim.coins,
+    cans:victim.cans, name:victim.name, color:victim.color,
+    lives:victim.lives, roundWins:victim.roundWins || 0 };
+  Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
+  victim.y = surfaceYAtTile(tile) - victim.h;
+  victim.invuln = 1.5;
+  state.message = `${attacker?.name || 'K.O.'} K.O. an ${victim.name}! (${livesText})`;
+  return true;
+}
 export function collectSprite(state, p) {
   p.sprites = (p.sprites || 0) + 1;
   state.message = `${p.name}: ✨ Sprite! (${p.sprites}/${state.spritesToWin || 5})`;
-  if (p.sprites >= (state.spritesToWin || 5)) {
-    state.over = true; state.winner = p;
-    state.message = `${p.name} gewinnt mit ${p.sprites} Sprites!`;
-  }
+  if (p.sprites >= (state.spritesToWin || 5))
+    winRound(state, p, `(${p.sprites} Sprites)`);
 }
 function updateCollectibles(state, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
@@ -889,7 +996,7 @@ function updateCollectibles(state, dt) {
       if (coin.respawnT <= 0) coin.taken = false;
       continue;
     }
-    const p = state.players.find(pl => touches(pl, coin.x, coin.y, coin.r));
+    const p = state.players.find(pl => itemAllowed(state,'coin',pl.id) && touches(pl, coin.x, coin.y, coin.r));
     if (p) { coin.taken = true; coin.respawnT = 15; collectCoin(state, p); }
   }
   const sprite = state.sprite;
@@ -1193,30 +1300,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.screwTarget = -1; victim.screwHitsDone = 0;
   }
   state.message = `${attacker.name} trifft ${victim.name}`;
-  if (victim.hp <= 0 && attacker.isEnemy) {
-    // Gegner-K.O.: Respawn ohne K.O.-Punkt fuer den Gegner
-    const tile = state.map?.spawns?.[victim.id] ?? (victim.id === 0 ? 5 : 34);
-    const keep = { kos: victim.kos, sprites: victim.sprites,
-      coins: victim.coins, cans: victim.cans,
-      name: victim.name, color: victim.color };
-    Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
-    victim.y = surfaceYAtTile(tile) - victim.h;
-    victim.invuln = 1.5;
-    state.message = `${attacker.name} K.O. an ${victim.name}!`;
-  } else if (victim.hp <= 0) {
-    attacker.kos += 1;
-    state.message = `${attacker.name} K.O.! (${attacker.kos}/${FIGHT.winKOs})`;
-    if (attacker.kos >= FIGHT.winKOs) { state.over = true; state.winner = attacker; }
-    else {
-      const tile = state.map?.spawns?.[victim.id] ?? (victim.id === 0 ? 5 : 34);
-      const keep = { kos: victim.kos, sprites: victim.sprites,
-        coins: victim.coins, cans: victim.cans,
-        name: victim.name, color: victim.color };
-      Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
-      victim.y = surfaceYAtTile(tile) - victim.h;
-      victim.invuln = 1.5; // Spawn-Schutz
-    }
-  }
+  if (victim.hp <= 0) handleKO(state, attacker, victim);
   return true;
 }
 
@@ -1309,7 +1393,23 @@ export function canTriple(p) {
   return !!p.sprinting && Math.abs(p.vx) >= MOVE.tripleMinSpeed;
 }
 
-function doGroundJump(p) {
+function doGroundJump(state, p, input = {}) {
+  // Custom Moves aus den Einstellungen (Leon/1.0): Ducken +
+  // Sprint + Sprung = Long Jump, Ducken + Sprung = Backflip
+  // (so hoch wie Triple 3). Aus = normaler Sprung.
+  if (state?.customMoves && p.ducking && p.grounded) {
+    p.jumpStage = 1; p.chainStage = 1; p.chainWindow = 0;
+    p.grounded = false; p.coyote = 0; p.jumpBuffer = 0; p.ducking = false;
+    if (p.sprinting) {
+      p.vx = p.face * 640; p.vy = -540; p.lastJump = 'Long Jump';
+      state.message = `${p.name}: Long Jump!`;
+    } else {
+      p.vx = -p.face * 190; p.vy = -MOVE.jumpSpeeds[2];
+      p.lastJump = 'Backflip';
+      state.message = `${p.name}: Backflip!`;
+    }
+    return;
+  }
   const inChain = p.chainWindow > 0 && p.chainStage > 1 && canTriple(p);
   const stage = inChain ? p.chainStage : 1;
   p.jumpStage = stage;
@@ -1398,13 +1498,8 @@ export function stepPlayer(state, p, input, dt) {
     if (p.coffinT === 0) {
       const by = state.players[p.coffinBy] || foeP;
       p.coffinBy = -1;
-      if (p.hp <= 0) {
-        by.kos += 1;
-        state.message = `${by.name} K.O.! (${by.kos}/${FIGHT.winKOs})`;
-        if (by.kos >= FIGHT.winKOs) { state.over = true; state.winner = by; }
-        else Object.assign(p, makePlayer(p.id, p.id === 0 ? 5*UNIT : 34*UNIT),
-          { kos: p.kos });
-      } else { p.invuln = Math.max(p.invuln, FIGHT.invuln); p.vx = 0; p.vy = 0; }
+      if (p.hp <= 0) handleKO(state, by, p);
+      else { p.invuln = Math.max(p.invuln, FIGHT.invuln); p.vx = 0; p.vy = 0; }
     }
     return;
   }
@@ -1672,7 +1767,7 @@ export function stepPlayer(state, p, input, dt) {
     p.vy = -POUND_SPEC.cancelJump; p.jumpBuffer = 0;
     p.lastJump = 'Pound-Cancel';
     state.message = `${p.name}: Pound-Cancel!`;
-  } else if (canJump && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
+  } else if (canJump && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(state, p, input);
   else if (canJump && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
   else if (canJump && p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump &&
       !nearGroundForChain(p)) {
@@ -1993,6 +2088,7 @@ export function stepPlayer(state, p, input, dt) {
 }
 
 export function botInput(state, dt) {
+  const profile = botProfile(state.botLevel ?? 7);
   const [me, foe] = [state.players[1], state.players[0]];
   const foeDx = loopDelta(me.x, foe.x);
   let dx = foeDx;
@@ -2029,14 +2125,14 @@ export function botInput(state, dt) {
   }
   const foeCfg = FIGHT.attacks[foe.attackKind];
   const foeAttackSeen = foe.attackT > 0 && foeCfg &&
-    (foeCfg.time - foe.attackT) > 0.06 && Math.abs(foeDx) < 125 &&
+    (foeCfg.time - foe.attackT) > profile.reaction && Math.abs(foeDx) < 125 &&
     Math.abs(foe.y - me.y) < 80 && foe.face === -Math.sign(foeDx);
   const projectileSeen = (state.projectiles || []).some(pr =>
     pr.owner === foe.id && Math.sign(pr.vx) === Math.sign(loopDelta(pr.x, me.x)) &&
     Math.abs(loopDelta(pr.x, me.x)) < 170 && Math.abs(pr.y - (me.y + 40)) < 70);
-  if (me.grounded && me.attackT <= 0 && !me.charging &&
+  if (profile.shield && me.grounded && me.attackT <= 0 && !me.charging &&
       me.shieldBreakT <= 0 && (foeAttackSeen || projectileSeen)) {
-    if (me.shieldHp < 28 && foeAttackSeen) {
+    if (profile.roll && me.shieldHp < 28 && foeAttackSeen) {
       // Wie ein Mensch: erst Schild hoch, dann Richtung frisch
       // druecken = Rolle (Schild+gehaltene Richtung rollt nicht).
       me._botRoll = 0.05;
@@ -2074,7 +2170,7 @@ export function botInput(state, dt) {
     input.quick = true; input.quickPressed = true;
     return input;
   }
-  if (me.grounded && foe.shielding && Math.abs(foeDx) < 105 &&
+  if (profile.grab && me.grounded && foe.shielding && Math.abs(foeDx) < 105 &&
       Math.abs(foe.y - me.y) < 70 && me.attackCd <= 0 && me.attackT <= 0) {
     me.face = Math.sign(foeDx) || me.face;
     input.grab = true; input.grabPressed = true;
@@ -2112,7 +2208,7 @@ export function botInput(state, dt) {
   }
   // Bot stampft wie ein Mensch: ueber dem Gegner in der Luft
   // Stick runter (kein Knopf), einmal pro Luftphase.
-  if (!me.grounded && !me.poundUsed && !me.poundPhase &&
+  if (profile.pound && !me.grounded && !me.poundUsed && !me.poundPhase &&
       me.attackT <= 0 && !me.charging && !spriteTarget &&
       Math.abs(foeDx) < 42 && foe.y - me.y > 90 && foe.y - me.y < 300) {
     input.down = true; input.left = input.right = false;
@@ -2120,7 +2216,7 @@ export function botInput(state, dt) {
   }
   me._botT = (me._botT || 0) - dt;
   if (me._botT <= 0) {
-    me._botT = 0.35;
+    me._botT = profile.decision;
     // Recovery: tief in der Luft = Schraubenwirbel (Spezial hoch)
     if (!me.grounded && !me.screwUsed && me.vy > 260 &&
         me.y > foe.y + 130 && me.attackCd <= 0) {
@@ -2128,7 +2224,7 @@ export function botInput(state, dt) {
       input.left = input.right = false;
       return input;
     }
-    if (me.grounded && Math.abs(foeDx) > 210 && Math.abs(foeDx) < 460 &&
+    if (profile.charge && me.grounded && Math.abs(foeDx) > 210 && Math.abs(foeDx) < 460 &&
         Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0 && !me.charging) {
       me._botCharge = Math.max(0.05, 0.62 - (me.chargeT || 0));
       input.special = true; input.specialPressed = true;
@@ -2150,7 +2246,7 @@ export function botInput(state, dt) {
       input.jump = true; input.jumpPressed = true;
     }
     // Weit weg: Sprint-Toggle wie ein Mensch einschalten
-    if (me.grounded && Math.abs(dx) > 520 && !me.sprinting) {
+    if (profile.sprint && me.grounded && Math.abs(dx) > 520 && !me.sprinting) {
       input.sprint = true; input.sprintPressed = true;
     }
   }
@@ -2319,6 +2415,7 @@ if (typeof document !== 'undefined') {
       keyboardConnected = true;
     updateTouchDeviceVisibility();
   }, true);
+  let mapPreviewOn = false, mapPreviewPrev = false;
   let camX = null; // P1/Foto, kontinuierlich (kein Teleport)
   let camXs = [null, null]; // eigene Kamera je Spieler (2P)
   let camY = 0; let camYs = [0, 0]; // vertikal exakt zentriert
@@ -3367,6 +3464,38 @@ if (typeof document !== 'undefined') {
       ctx.fillStyle = '#f97316';
       ctx.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
     }
+    // Map Preview (Einstellung Halten/Umschalten): Minus/View/
+    // Create am Controller oder M auf der Tastatur.
+    const padsNow = navigator.getGamepads
+      ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const previewHeld = keys.has('KeyM') ||
+      padsNow.some(pad => pad.buttons?.[8]?.pressed);
+    if (state.mapPreviewMode === 'toggle') {
+      if (previewHeld && !mapPreviewPrev) mapPreviewOn = !mapPreviewOn;
+    } else mapPreviewOn = previewHeld;
+    mapPreviewPrev = previewHeld;
+    if (mapPreviewOn && state.map && !photoCam.active) {
+      const mw = Math.min(560, canvas.width - 40), mh = 150;
+      const mx = (canvas.width - mw) / 2, my = 54;
+      ctx.save();
+      ctx.fillStyle = 'rgba(2,6,23,.86)'; ctx.fillRect(mx, my, mw, mh);
+      ctx.strokeStyle = '#f97316'; ctx.lineWidth = 3; ctx.strokeRect(mx, my, mw, mh);
+      const sx = mw / (state.map.width * UNIT), sy = mh / WORLD.h;
+      ctx.fillStyle = 'rgba(148,163,184,.85)';
+      (state.map.grid || []).forEach((row, ty) => [...row].forEach((ch, tx) => {
+        if (ch !== '.' && ch !== ' ') ctx.fillRect(mx + tx*UNIT*sx, my + ty*UNIT*sy,
+          Math.max(2, UNIT*sx), Math.max(2, UNIT*sy));
+      }));
+      const dot=(x,y,r,col)=>{ctx.fillStyle=col;ctx.beginPath();
+        ctx.arc(mx+wrapX(x)*sx,my+y*sy,r,0,7);ctx.fill();};
+      for (const c of state.coins || []) if (!c.taken) dot(c.x,c.y,3,'#facc15');
+      for (const e of state.enemies || []) if (e.state!=='dead') dot(e.x+e.w/2,e.y+e.h/2,4,'#a855f7');
+      if (state.sprite?.active) dot(state.sprite.x,state.sprite.y,6,'#7dd3fc');
+      state.players.forEach((pl,i)=>dot(pl.x+pl.w/2,pl.y+pl.h/2,6,i?'#ef4444':'#3b82f6'));
+      ctx.fillStyle='#fff';ctx.font='bold 15px system-ui';ctx.textAlign='left';
+      ctx.fillText(`🗺 ${state.mapName} · ✨ Sprite · 🔵 P1 · 🔴 P2 · 🟣 Gegner`,mx+10,my+20);
+      ctx.restore();
+    }
     const [a, b] = state.players;
     const sprintBtn = document.querySelector('[data-touch="sprint"]');
     if (sprintBtn) {
@@ -3403,13 +3532,14 @@ if (typeof document !== 'undefined') {
       : a.lastJump || '';
     const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
     const score = pl => `✨ ${pl.sprites || 0}/${state.spritesToWin || 5} · ` +
-      `HP ${'♥'.repeat(Math.max(0,pl.hp))} · K.O. ${pl.kos}/${FIGHT.winKOs} · ` +
-      `🪙 ${pl.coins || 0}/8${(pl.powerHits||0)>0 ? ` · 🥫×${pl.powerHits}` : ''}`;
+      `❤️ Leben ${(state.livesSetting ?? pl.lives) >= 100 ? '∞' : (pl.lives ?? state.livesSetting ?? 5)} · ` +
+      `HP ${'♥'.repeat(Math.max(0,pl.hp))} · Runden ${pl.roundWins || 0}/${state.roundsToWin || 1} · ` +
+      `K.O. ${pl.kos} · 🪙 ${pl.coins || 0}/8${(pl.powerHits||0)>0 ? ` · 🥫×${pl.powerHits}` : ''}`;
     setText('score1', score(a));
     setText('score2', score(b));
     setText('player1Name',a.name); setText('player2Name',b.name);
     setText('meta1',moveInfo); setText('meta2',state.message||'');
-    setText('roundLabel', `${state.mapName || 'Map'} · ${state.mode==='cpu'?'Gegen CPU':'2 Spieler · Split-Screen'}`);
+    setText('roundLabel', `${state.mapName || 'Map'} · Runde ${state.round || 1} · ${state.spritesToWin || 5} Sprites · ${state.roundsToWin || 1} Rundensiege · ${(state.livesSetting ?? 5) >= 100 ? '∞' : state.livesSetting ?? 5} Leben · ${state.enemyCount || 0} Gegner · ${state.mode==='cpu'?'CPU-Stufe '+(state.botLevel||7):'2 Spieler · Split-Screen'}`);
     if (state.over && !resultShown) {
       resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
@@ -3483,6 +3613,30 @@ if (typeof document !== 'undefined') {
     },
     suppressPadJump: () => { suppressPadJump = [true,true]; },
     setGraphics: (g) => { graphics = { ...graphics, ...g, zoom: clampFov(g.zoom ?? graphics.zoom) }; updateTouchDeviceVisibility(); },
+    // Match-Einstellungen auch ingame (Pause) sofort anwenden:
+    // Sprites/Runden/Leben/Bot/Roulette/Custom/Items direkt,
+    // Gegner-/Muenzen-Anzahl wird neu aufgebaut.
+    applyMatchSettings: (sel = {}) => {
+      if (!state) return;
+      const next = makeState(state.mode, { map:state.mapName,
+        spritesToWin:sel.starsToWin, roundsToWin:sel.roundsToWin,
+        lives:sel.lives, botLevel:sel.botLevel,
+        coinCount:sel.coinCount, enemyCount:sel.enemyCount,
+        rouletteRate:sel.rouletteRate, customMoves:sel.customMoves,
+        mapPreviewMode:sel.mapPreviewMode, itemRules:sel.itemRules });
+      const rebuildEnemies = next.enemyCount !== state.enemyCount;
+      const rebuildCoins = next.settings.coinCount !== state.settings?.coinCount;
+      Object.assign(state, { spritesToWin:next.spritesToWin,
+        roundsToWin:next.roundsToWin, livesSetting:next.livesSetting,
+        botLevel:next.botLevel, rouletteRate:next.rouletteRate,
+        customMoves:next.customMoves, mapPreviewMode:next.mapPreviewMode,
+        itemRules:next.itemRules, settings:next.settings,
+        enemyCount:next.enemyCount });
+      for (const pl of state.players) pl.lives = next.livesSetting;
+      if (rebuildEnemies) state.enemies = next.enemies;
+      if (rebuildCoins) state.coins = next.coins;
+      state.message = `Einstellungen: ${state.spritesToWin} Sprites · ${state.roundsToWin} Rundensiege · ${state.livesSetting>=100?'∞':state.livesSetting} Leben · ${state.enemyCount} Gegner · ${next.settings.coinCount} Münzen`;
+    },
     setInputMode: (mode) => {
       inputMode = mode === 'controller' ? 'controller' : 'keyboard-controller';
       try { localStorage.setItem('snr2-inputMode', JSON.stringify(inputMode)); } catch {}
@@ -3569,5 +3723,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=camera-center-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=settings-match-1',{updateViaCache:'none'}).catch(() => {});
 }
