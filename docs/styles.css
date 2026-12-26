@@ -3567,3 +3567,9 @@ body.playing:not(.menu-open):not(.game-photo) .game-pause-button{z-index:13}
   background:rgba(8,47,73,.62);color:#cffafe}
 .touch-layout-special{border-color:rgba(103,232,249,.95)!important;
   background:rgba(8,47,73,.62)!important;color:#cffafe!important}
+
+/* Schild-Knopf (Smash-Prinzip): violett abgesetzt, Editor wie Spiel */
+.touch-basic button[data-touch="shield"]{border-color:rgba(192,132,252,.95);
+  background:rgba(59,7,100,.62);color:#f3e8ff}
+.touch-layout-shield{border-color:rgba(192,132,252,.95)!important;
+  background:rgba(59,7,100,.62)!important;color:#f3e8ff!important}

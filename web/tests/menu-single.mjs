@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('samus-2'), 'cache bust ' + name);
+  ok(src.includes('shield-1'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 

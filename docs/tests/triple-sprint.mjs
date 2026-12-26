@@ -162,6 +162,6 @@ ok(MOVE.tripleMinSpeed>MOVE.maxSpeed && MOVE.tripleMinSpeed<MOVE.sprintSpeed,
   ok(menus.includes("['sprint','»','Sprint']"),'sprint im touch-layout');
   ok(basic.includes("classList.toggle('sprint-on'"),'leuchten an zustand gekoppelt');
   ok(basic.includes('Triple nur im Sprint'),'hud hinweis triple nur sprint');
-  ok(html.includes('samus-2'),'cache bust');
+  ok(html.includes('shield-1'),'cache bust');
 }
 console.log(`triple-sprint tests ${n} ok (apex ${a1.toFixed(0)}/${a2.toFixed(0)}/${a3.toFixed(0)}px)`);

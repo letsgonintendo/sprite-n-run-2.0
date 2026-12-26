@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=samus-2">
+  <link rel="stylesheet" href="styles.css?v=shield-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -45,6 +45,7 @@
             <div class="touch-pad-knob" id="touchPadKnob"></div>
           </div>
           <button type="button" data-touch="sprint" aria-label="Sprint an/aus" aria-pressed="false"><span>»</span><small>Sprint</small></button>
+          <button type="button" data-touch="shield" aria-label="Schild"><span>🛡</span><small>Schild</small></button>
           <button type="button" data-touch="special" aria-label="Spezialangriff"><span>✦</span><small>Spezial</small></button>
           <button type="button" data-touch="attack" aria-label="Schnellangriff"><span>⚔</span><small>Schnell</small></button>
           <button type="button" data-touch="jump" aria-label="Sprung"><span>⬆</span><small>Sprung</small></button>
@@ -54,7 +55,7 @@
         aria-label="Pause – Auswahlmöglichkeiten öffnen">❚❚</button>
       <div class="touch-gesture-hint hidden" id="touchGestureHint" role="status">
         <strong>Touch-Gesten:</strong> Wisch ↑ Sprung · Wisch ↓ Ducken/Stampf ·
-        Wisch ↔ Weitsprung · Doppeltipp Spezial · Angriff halten = Schild ·
+        Wisch ↔ Weitsprung · Doppeltipp Spezial · 🛡 Schild-Knopf halten = Schild ·
         Wisch auf Angriff = Richtungsangriff
       </div>
       <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
@@ -452,7 +453,14 @@
               runter + Schnell = Stampfschlag nach unten (Spike).</p>
               <p><strong>✦ Spezial:</strong> <strong>Spezial halten</strong> lädt den <strong>Ladungsschuss</strong>, Loslassen feuert die Energiekugel (voll geladen = stärker, Schnell bricht das Laden ab).
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>. <strong>Hoch + Spezial</strong> = <strong>Schraubenwirbel</strong> (gibt einmal pro Luftphase Höhe zurück).
-              <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch).</p><p>
+              <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch).</p>
+              <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H, Spieler 2 Komma, Controller Trigger/Bumper) =
+              <strong>Schildblase</strong>: blockt Schläge, Projektile und Sprünge auf den Kopf, schiebt dich aber zurück (Shield-Stun/Pushback).
+              Die Blase <strong>schrumpft</strong> beim Halten und bei Treffern und <strong>regeneriert</strong> sich, wenn du loslässt – wird sie leer, gibt es
+              <strong>Schildbruch</strong> und du bist kurz betäubt. Trifft ein Angriff <strong>sofort nach dem Hochziehen</strong>, ist es ein <strong>Parry</strong>:
+              kein Schildschaden, kein Stun, Angreifer kurz offen. <strong>Schild + Seite</strong> = <strong>Rolle</strong>, <strong>Schild + runter</strong> = <strong>Spot-Dodge</strong>
+              (beide kurz unverwundbar), <strong>Schild in der Luft</strong> = <strong>Air-Dodge</strong> in Lenkrichtung (einmal pro Luftphase, Landung kurz offen).
+              Aus dem Schild kannst du direkt <strong>springen</strong> oder <strong>nach oben angreifen</strong>; Loslassen hat eine kurze Verzögerung.</p><p>
               <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du abbrechen, bevor
               du aufschlägst – drücke in der Schwebephase bzw. im Sturz einfach
               <strong>Sprung</strong> (Touch: ⤴ oder Wisch ↑), dann brichst du den Pound ab und springst
@@ -785,7 +793,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=samus-2"></script>
-    <script type="module" src="src/menus.js?v=samus-2"></script>
+    <script type="module" src="src/basic.js?v=shield-1"></script>
+    <script type="module" src="src/menus.js?v=shield-1"></script>
 </body>
 </html>
