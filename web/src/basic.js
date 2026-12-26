@@ -96,6 +96,13 @@ export const FIGHT = Object.freeze({
   // Schild in der Luft = Air-Dodge (einmal pro Luftphase).
   shield: Object.freeze({ max: 100, drain: 8, regen: 9,
     parryWindow: 0.12, dropLag: 0.12, breakStun: 2.0,
+    // Schild-Glow (Leon): Ein geblockter Treffer zeigt KEINE
+    // separate Getroffen-Animation am Character. Stattdessen
+    // fliesst die verlorene Schildenergie sichtbar aus der
+    // Blase - staerkerer Schlag = staerkeres/laengeres Glow -
+    // bis die Blase auf die Groesse geschrumpft ist, die der
+    // Hit verursacht hat.
+    glowMin: 0.20, glowPerDamage: 0.014, glowMax: 0.62,
     rollTime: 0.48, spotTime: 0.42, airTime: 0.42 }),
   // Suit-Moveset nach Samus-Prinzip (eigene Umsetzung/Namen),
   // ZWEI Knoepfe, strikt getrennt (Leon):
@@ -156,6 +163,30 @@ export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand)
 // ein kleiner Kern. Kein fast konstanter Radius mehr.
 export const shieldBubbleSize = hp => { const r = Math.max(0, Math.min(1, (hp ?? 100) / FIGHT.shield.max));
   return { rx: 14 + 34 * r, ry: 20 + 44 * r, ratio: r }; };
+// Dauer des Schild-Glows nach einem geblockten Treffer: je
+// staerker der Schlag (mehr Schildschaden), desto staerker
+// und laenger leuchtet das Glow, bis die Zielgroesse erreicht ist.
+export const shieldGlowDuration = damage => Math.min(FIGHT.shield.glowMax,
+  FIGHT.shield.glowMin + Math.max(0, damage || 0) * FIGHT.shield.glowPerDamage);
+// Sichtbarer Schildstand waehrend des Glows: Die logische
+// Schild-HP sinkt sofort (Gameplay), die angezeigte Blase
+// schrumpft aber erst mit dem Glow von der alten auf die
+// neue Groesse. Ohne Glow ist Anzeige = logische HP.
+export function shieldGlowVisual(p) {
+  const hp = Math.max(0, Math.min(FIGHT.shield.max, p?.shieldHp ?? FIGHT.shield.max));
+  if (!p || !(p.shieldGlowT > 0) || !(p.shieldGlowDur > 0))
+    return { active: false, displayHp: hp, progress: 1, intensity: 0,
+      damage: 0, dir: 0, fromHp: hp, toHp: hp };
+  const progress = Math.max(0, Math.min(1, 1 - p.shieldGlowT / p.shieldGlowDur));
+  const eased = 1 - Math.pow(1 - progress, 2); // Glow setzt ein, Ziel sanft
+  const fromHp = Math.max(0, Math.min(FIGHT.shield.max, p.shieldGlowFrom ?? hp));
+  const toHp = Math.max(0, Math.min(FIGHT.shield.max, p.shieldGlowTo ?? hp));
+  return { active: true, progress,
+    displayHp: fromHp + (toHp - fromHp) * eased,
+    intensity: Math.max(0.18, Math.min(1, (p.shieldGlowDamage || 0) / 24)),
+    damage: p.shieldGlowDamage || 0, dir: p.shieldGlowDir || 0,
+    fromHp, toHp };
+}
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
@@ -361,6 +392,8 @@ export function makePlayer(id, x) {
     charging: false, specialCd: 0, missileCd: 0, bombCd: 0,
     shielding: false, shieldHp: FIGHT.shield.max, shieldAge: 0,
     shieldStun: 0, shieldBreakT: 0, shieldDropT: 0, parryFlashT: 0,
+    shieldGlowT: 0, shieldGlowDur: 0, shieldGlowFrom: FIGHT.shield.max,
+    shieldGlowTo: FIGHT.shield.max, shieldGlowDamage: 0, shieldGlowDir: 0,
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
@@ -509,16 +542,29 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     }
     const shieldDamage = knock.shieldDamage ??
       ((knock.damage ?? 1) === 0 ? 3 : 5 + Math.abs(knock.x ?? FIGHT.knockX) / 90);
-    victim.shieldHp -= shieldDamage;
+    // Schild-Glow statt Getroffen-Animation (Leon): kein
+    // Invuln-Blinken/keine Hit-Pose am Character. Die Blase
+    // zeigt den Verlust als abfliessende Energie, deren
+    // Staerke/Dauer dem Schlag entspricht, und schrumpft
+    // dabei sichtbar auf die neue Groesse.
+    const displayBefore = shieldGlowVisual(victim).displayHp;
+    victim.shieldHp = Math.max(0, victim.shieldHp - shieldDamage);
+    victim.shieldGlowFrom = displayBefore;
+    victim.shieldGlowTo = victim.shieldHp;
+    victim.shieldGlowDamage = shieldDamage;
+    victim.shieldGlowDir = dir;
+    victim.shieldGlowDur = shieldGlowDuration(
+      Math.max(shieldDamage, displayBefore - victim.shieldHp));
+    victim.shieldGlowT = victim.shieldGlowDur;
     victim.shieldStun = Math.min(0.32, 0.10 + shieldDamage * 0.008);
     victim.vx = dir * (140 + shieldDamage * 7); // Shield-Pushback
     victim.vy = 0; victim.ducking = false;
     if (victim.shieldHp <= 0) {
-      victim.shieldHp = 0; victim.shielding = false;
+      victim.shielding = false;
       victim.shieldStun = 0; victim.shieldBreakT = FIGHT.shield.breakStun;
-      state.message = `${victim.name}: SCHILDBRUCH!`;
+      state.message = `${victim.name}: SCHILDBRUCH! (Schild-Glow −${Math.round(shieldDamage)}%)`;
     } else {
-      state.message = `${victim.name} blockt (${Math.ceil(victim.shieldHp)}%)`;
+      state.message = `${victim.name} blockt (Schild-Glow −${Math.round(shieldDamage)}%, ${Math.ceil(victim.shieldHp)}%)`;
     }
     return 'blocked';
   }
@@ -529,6 +575,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.shieldHp = Math.max(victim.shieldHp, FIGHT.shield.max * 0.55);
   }
   if (victim.holding) releaseGrab(state, victim); // Treffer befreit Gehaltenen
+  victim.shieldGlowT = 0; // echter Treffer: kein Schild-Glow mehr
   victim.hp -= (knock.damage ?? 1);
   victim.invuln = FIGHT.invuln;
   victim.vx = dir * (knock.x ?? FIGHT.knockX);
@@ -651,6 +698,13 @@ export function stepPlayer(state, p, input, dt) {
   p.shieldStun = Math.max(0, (p.shieldStun||0) - dt);
   p.shieldDropT = Math.max(0, (p.shieldDropT||0) - dt);
   p.parryFlashT = Math.max(0, (p.parryFlashT||0) - dt);
+  if (p.shieldGlowT > 0) {
+    p.shieldGlowT = Math.max(0, p.shieldGlowT - dt);
+    if (p.shieldGlowT === 0) { // Zielgroesse erreicht, Anzeige = HP
+      p.shieldGlowFrom = p.shieldHp; p.shieldGlowTo = p.shieldHp;
+      p.shieldGlowDamage = 0;
+    }
+  }
   p.landingLag = Math.max(0, (p.landingLag||0) - dt);
   if (p.shieldBreakT > 0) {
     p.shieldBreakT = Math.max(0, p.shieldBreakT - dt);
@@ -772,12 +826,16 @@ export function stepPlayer(state, p, input, dt) {
   }
   if (p.shielding) {
     p.shieldHp -= FIGHT.shield.drain * dt; // Blase schrumpft
+    if (p.shieldGlowT > 0) // Glow-Ziel schrumpft mit dem Halten mit
+      p.shieldGlowTo = Math.max(0, p.shieldGlowTo - FIGHT.shield.drain * dt);
     if (p.shieldHp <= 0) {
       p.shieldHp = 0; p.shielding = false;
+      if (p.shieldGlowT > 0) p.shieldGlowTo = 0;
       p.shieldBreakT = FIGHT.shield.breakStun;
       state.message = `${p.name}: SCHILDBRUCH!`;
     }
-  } else if (p.shieldBreakT <= 0) {
+  } else if (p.shieldBreakT <= 0 && !(p.shieldGlowT > 0)) {
+    // Regeneration erst, wenn der Glow die Zielgroesse erreicht hat
     p.shieldHp = Math.min(FIGHT.shield.max, p.shieldHp + FIGHT.shield.regen * dt);
   }
   // Aus dem Schild springen geht sofort (Smash), ohne Drop-Lag.
@@ -1731,25 +1789,81 @@ if (typeof document !== 'undefined') {
         for (const box of attackHitboxes({ ...p, x: p.x + shift }))
           ctx.strokeRect(box.x - camX, box.y, box.w, box.h);
       }
-      // Schildblase (Smash): schrumpft mit Schild-HP, Risse wenn
-      // schwach, Parry blitzt. Spot-Dodge duckt tief, Rolle kippt.
-      if (p.shielding || p.parryFlashT > 0) {
-        const { rx, ry, ratio } = shieldBubbleSize(p.shieldHp);
+      // Schildblase + Schild-Glow (Leon): Ein geblockter
+      // Treffer zeigt keine separate Getroffen-Animation am
+      // Character. Die verlorene Energie fliesst als Glow
+      // aus der Blase ab (staerkerer Schlag = mehr Glow),
+      // waehrend die Blase sichtbar auf die neue Groesse
+      // schrumpft. Geisterring = alte Groesse, die verloren geht.
+      const shieldGlow = shieldGlowVisual(p);
+      if (p.shielding || p.parryFlashT > 0 || shieldGlow.active) {
+        const { rx, ry, ratio } = shieldBubbleSize(shieldGlow.displayHp);
+        const cy = y + 48;
+        if (shieldGlow.active) { // verlorene Groesse als Geisterring
+          const ghost = shieldBubbleSize(shieldGlow.fromHp);
+          ctx.save();
+          ctx.globalAlpha = 0.45 * (1 - shieldGlow.progress);
+          ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2;
+          ctx.setLineDash([6, 8]);
+          ctx.beginPath(); ctx.ellipse(cx, cy, ghost.rx, ghost.ry, 0, 0, 7);
+          ctx.stroke(); ctx.restore();
+        }
         ctx.fillStyle = p.id === 0 ? 'rgba(56,189,248,.28)' : 'rgba(248,113,113,.28)';
+        if (!p.shielding && shieldGlow.active) ctx.fillStyle = 'rgba(125,211,252,.12)';
         ctx.strokeStyle = p.parryFlashT > 0 ? '#fef08a'
           : p.id === 0 ? 'rgba(125,211,252,.95)' : 'rgba(252,165,165,.95)';
         ctx.lineWidth = p.parryFlashT > 0 ? 5 : 3;
-        ctx.beginPath(); ctx.ellipse(cx, y + 48, rx, ry, 0, 0, 7);
+        ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7);
         ctx.fill(); ctx.stroke();
         ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(cx - rx*0.35, y + 48 - ry*0.35,
+        ctx.beginPath(); ctx.ellipse(cx - rx*0.35, cy - ry*0.35,
           rx*0.28, ry*0.18, -0.6, 0, 7); ctx.stroke();
+        if (shieldGlow.active) {
+          const inten = shieldGlow.intensity;
+          // Leuchtender Glow-Ring um die schrumpfende Blase
+          ctx.save();
+          ctx.strokeStyle = p.id === 0 ? 'rgba(103,232,249,.85)' : 'rgba(253,224,71,.85)';
+          ctx.lineWidth = 1.5 + inten * 2.5;
+          ctx.shadowColor = p.id === 0 ? '#22d3ee' : '#facc15';
+          ctx.shadowBlur = 12 + inten * 26;
+          ctx.setLineDash([10 + inten * 10, 14]);
+          ctx.lineDashOffset = -state.t * (70 + inten * 150);
+          ctx.globalAlpha = 0.35 + 0.55 * (1 - shieldGlow.progress);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx + 4 + inten * 5, ry + 4 + inten * 5, 0, 0, 7);
+          ctx.stroke(); ctx.restore();
+          // Glow-Funken leuchten von der Trefferseite um die
+          // Blase; Anzahl/Helligkeit = Staerke des Schlags.
+          const impact = shieldGlow.dir > 0 ? Math.PI : 0;
+          const count = Math.round(6 + inten * 14);
+          ctx.save(); ctx.lineCap = 'round';
+          for (let i = 0; i < count; i++) {
+            const phase = (state.t * (0.9 + inten * 1.7) + i / count) % 1;
+            const side = i % 2 ? 1 : -1;
+            const ang = impact + side * phase * Math.PI * 1.2;
+            const grow = 1.03 + phase * (0.30 + inten * 0.25);
+            const px = cx + Math.cos(ang) * rx * grow;
+            const py = cy + Math.sin(ang) * ry * grow;
+            const pang = impact + side * Math.max(0, phase - 0.09) * Math.PI * 1.2;
+            const pgrow = 1.03 + Math.max(0, phase - 0.09) * (0.30 + inten * 0.25);
+            ctx.shadowColor = i % 3 ? '#67e8f9' : '#fde68a';
+            ctx.shadowBlur = 8 + inten * 18;
+            ctx.strokeStyle = i % 3 ? 'rgba(165,243,252,.95)' : 'rgba(254,240,138,.95)';
+            ctx.globalAlpha = (1 - phase) * (0.35 + inten * 0.6);
+            ctx.lineWidth = 1.5 + inten * 2.5;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(pang) * rx * pgrow,
+              cy + Math.sin(pang) * ry * pgrow);
+            ctx.lineTo(px, py); ctx.stroke();
+          }
+          ctx.restore();
+        }
         if (ratio < 0.35) { // Risse = Schild kurz vor Bruch
           ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5;
           for (const a2 of [0.4, 2.2, 4.0]) {
             ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(a2)*rx*0.3, y + 48 + Math.sin(a2)*ry*0.3);
-            ctx.lineTo(cx + Math.cos(a2+0.5)*rx*0.85, y + 48 + Math.sin(a2+0.5)*ry*0.85);
+            ctx.moveTo(cx + Math.cos(a2)*rx*0.3, cy + Math.sin(a2)*ry*0.3);
+            ctx.lineTo(cx + Math.cos(a2+0.5)*rx*0.85, cy + Math.sin(a2+0.5)*ry*0.85);
             ctx.stroke();
           }
         }
@@ -1876,7 +1990,8 @@ if (typeof document !== 'undefined') {
       : a.parryFlashT > 0 ? '✨ PARRY!'
       : a.dodgeT > 0 ? (a.dodgeKind === 'roll' ? '🌀 Rolle'
           : a.dodgeKind === 'spot' ? '🌀 Spot-Dodge' : '🌀 Air-Dodge')
-      : a.shielding ? `🛡 Schild ${Math.ceil(a.shieldHp)}%`
+      : a.shielding || a.shieldGlowT > 0
+        ? `🛡 Schild ${Math.ceil(shieldGlowVisual(a).displayHp)}%${a.shieldGlowT > 0 ? ` · Glow −${Math.round(a.shieldGlowDamage)}%` : ''}`
       : a.charging
         ? `✦ Ladungsschuss ${Math.round(Math.min(1,a.chargeT/1.2)*100)}% – Spezial loslassen!`
       : a.attackT > 0 ? (MOVE_NAMES[a.attackKind] || '')
@@ -2012,5 +2127,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=browser-guard-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-glow-1',{updateViaCache:'none'}).catch(() => {});
 }

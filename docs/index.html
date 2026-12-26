@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=browser-guard-1">
+  <link rel="stylesheet" href="styles.css?v=shield-glow-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -456,7 +456,7 @@
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>. <strong>Hoch + Spezial</strong> = <strong>Schraubenwirbel</strong> (gibt einmal pro Luftphase Höhe zurück).
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch).</p>
               <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H, Spieler 2 Komma, Controller Trigger) =
-              <strong>Schildblase</strong>: blockt <strong>jeden normalen Schlag</strong>, Spezialangriffe, Projektile, Explosionen und Sprünge auf den Kopf – kein normaler Angriff geht durch das Schild hindurch, auch nicht bei kleiner Blase. <strong>Ausschließlich Greifen kontert das Schild.</strong> Treffer schieben dich aber zurück (Shield-Stun/Pushback) und machen die Blase kleiner.
+              <strong>Schildblase</strong>: blockt <strong>jeden normalen Schlag</strong>, Spezialangriffe, Projektile, Explosionen und Sprünge auf den Kopf – kein normaler Angriff geht durch das Schild hindurch, auch nicht bei kleiner Blase. <strong>Ausschließlich Greifen kontert das Schild.</strong> Treffer schieben dich aber zurück (Shield-Stun/Pushback) und machen die Blase kleiner. <strong>Schild-Glow</strong>: Ein geblockter Schlag zeigt keine separate Getroffen-Animation am Character – stattdessen leuchtet ein Glow um die Blase, je stärker der Schlag, desto stärker und länger, bis die Blase auf die Größe geschrumpft ist, die der Hit verursacht hat.
               Die Blase <strong>hört nach einem Treffer nicht auf</strong>: sie wird nur <strong>kleiner</strong> und bleibt oben, solange du hältst.
               Beim Halten wird sie <strong>langsam kleiner</strong> und <strong>regeneriert</strong> sich, wenn du loslässt – ist sie komplett kaputt, gibt es
               <strong>Schildbruch</strong>: du bist kurz <strong>ausgeknockt</strong> und der andere kann einen <strong>gratis Hit</strong> landen, danach bist du wieder normal. Trifft ein Angriff <strong>sofort nach dem Hochziehen</strong>, ist es ein <strong>Parry</strong>:
@@ -805,8 +805,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=browser-guard-1"></script>
-    <script type="module" src="src/basic.js?v=browser-guard-1"></script>
-    <script type="module" src="src/menus.js?v=browser-guard-1"></script>
+    <script type="module" src="src/browser-guard.js?v=shield-glow-1"></script>
+    <script type="module" src="src/basic.js?v=shield-glow-1"></script>
+    <script type="module" src="src/menus.js?v=shield-glow-1"></script>
 </body>
 </html>
