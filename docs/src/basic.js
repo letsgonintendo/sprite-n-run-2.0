@@ -48,6 +48,7 @@ export const DUMMY = Object.freeze({
   thigh: 24, shin: 22,
 });
 export const ARM_LENGTH = DUMMY.upperArm + DUMMY.forearm; // 54
+export const LEG_LENGTH = DUMMY.thigh + DUMMY.shin; // 46
 // Ducken (Leon): nach unten lenken. Echtes Ducken (Knie gebeugt,
 // Oberkoerper/Kopf tiefer), kein Schrumpfen. Schulter/Hitbox
 // wandern exakt mit der sichtbaren Armposition nach unten.
@@ -76,7 +77,26 @@ export const FIGHT = Object.freeze({
   hp: 5, attackTime: 0.34, attackWindup: 0.09, attackActive: 0.13,
   attackCooldown: 0.46, reach: ARM_LENGTH, height: DUMMY.fistR * 2,
   knockX: 360, knockY: -260, invuln: 0.45, winKOs: 3,
+  // Richtungs-Schlaege (Leon): Seite = Arm, oben = Arm gerade hoch,
+  // unten = Wirbeltritt mit dem Bein in beide Richtungen. Der
+  // Wirbeltritt hat bewusst weniger Reichweite als der Seitenschlag:
+  // Beinlaenge 46 < Armlaenge 54, und er trifft nur auf Beinhoehe –
+  // der Kopf bleibt offen, ein Stomp von oben trifft waehrenddessen.
+  spinReach: LEG_LENGTH, spinHeight: 12,
+  attacks: Object.freeze({
+    side: Object.freeze({ time: 0.34, windup: 0.09, active: 0.13, cooldown: 0.46 }),
+    up: Object.freeze({ time: 0.34, windup: 0.07, active: 0.16, cooldown: 0.46 }),
+    down: Object.freeze({ time: 0.46, windup: 0.11, active: 0.22, cooldown: 0.58 }),
+  }),
 });
+export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.side;
+// Richtung beim Angriff druecken bestimmt den Schlag. Hoch+runter
+// gleichzeitig = neutral zur Seite (kein Zufall).
+export function attackKindFor(input) {
+  if (input?.down && !input?.up) return 'down';
+  if (input?.up && !input?.down) return 'up';
+  return 'side';
+}
 
 // Schulterpunkt des Schlagarms (Weltkoordinaten)
 export function shoulderPoint(p) {
@@ -93,19 +113,56 @@ export function armHitbox(p) {
     tipX: s.x + p.face * ARM_LENGTH, shoulderX: s.x, shoulderY: s.y,
   };
 }
+// Hueftpunkt des Wirbeltritt-Beins (Weltkoordinaten), wandert mit
+// der Duck-Pose exakt wie die sichtbare Huefte.
+export function hipPoint(p) {
+  return { x: p.x + p.w / 2,
+    y: p.y + DUMMY.hipY + (p.ducking ? DUCK_DROP * 0.8 : 0) };
+}
 // Angriffsphase 0..1 (Windup -> Strike -> Recovery), Ausstreckung 0..1
 export function attackExtension(p) {
   if (p.attackT <= 0) return 0;
-  const t = FIGHT.attackTime - p.attackT;
-  if (t < FIGHT.attackWindup) return -0.35 * (t / FIGHT.attackWindup); // Ausholen
-  const a = FIGHT.attackWindup + FIGHT.attackActive;
-  if (t < a) return (t - FIGHT.attackWindup) / FIGHT.attackActive; // Strike
-  return 1 - (t - a) / (FIGHT.attackTime - a); // Recovery
+  const cfg = attackTiming(p);
+  const t = cfg.time - p.attackT;
+  if (t < cfg.windup) return -0.35 * (t / cfg.windup); // Ausholen
+  const a = cfg.windup + cfg.active;
+  if (t < a) return (t - cfg.windup) / cfg.active; // Strike
+  return 1 - (t - a) / (cfg.time - a); // Recovery
 }
-export const attackIsActive = p =>
-  p.attackT > 0 &&
-  (FIGHT.attackTime - p.attackT) >= FIGHT.attackWindup + FIGHT.attackActive * 0.55 &&
-  (FIGHT.attackTime - p.attackT) <= FIGHT.attackWindup + FIGHT.attackActive;
+export const attackIsActive = p => {
+  if (p.attackT <= 0) return false;
+  const cfg = attackTiming(p);
+  const t = cfg.time - p.attackT;
+  return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
+};
+// Hitboxen = exakt das sichtbare Glied in seiner aktuellen
+// Ausstreckung: Seite Arm waagerecht, oben Arm senkrecht,
+// unten Bein waagerecht nach links UND rechts (Wirbeltritt).
+// Was man sieht, ist das, was trifft – kein Treffer ueber dem
+// Bein, der Kopf des Wirbelnden bleibt fuer einen Stomp offen.
+export function attackHitboxes(p) {
+  const ext = Math.max(0, Math.min(1, attackExtension(p)));
+  if (ext <= 0) return [];
+  if (p.attackKind === 'down') {
+    const hip = hipPoint(p), reach = LEG_LENGTH * ext;
+    const y = hip.y - FIGHT.spinHeight / 2;
+    return [
+      { x: hip.x - reach, y, w: reach, h: FIGHT.spinHeight, dir: -1,
+        tipX: hip.x - reach, hipX: hip.x, hipY: hip.y },
+      { x: hip.x, y, w: reach, h: FIGHT.spinHeight, dir: 1,
+        tipX: hip.x + reach, hipX: hip.x, hipY: hip.y },
+    ];
+  }
+  const s = shoulderPoint(p), reach = ARM_LENGTH * ext;
+  if (p.attackKind === 'up') {
+    return [{ x: s.x - DUMMY.fistR, y: s.y - reach,
+      w: DUMMY.fistR * 2, h: reach, dir: p.face,
+      tipY: s.y - reach, shoulderX: s.x, shoulderY: s.y }];
+  }
+  return [{ x: p.face > 0 ? s.x : s.x - reach, y: s.y - DUMMY.fistR,
+    w: reach, h: DUMMY.fistR * 2, dir: p.face,
+    tipX: s.x + p.face * reach, shoulderX: s.x, shoulderY: s.y }];
+}
 
 // Standard-Bloecke (alle Cube). # solid, = Plattform, ? Item, B broeckelig.
 // Zwei Cube-Waende (Spalten 17 und 29) zum Wall-Slide/Wall-Jump-Testen.
@@ -150,7 +207,7 @@ export function makePlayer(id, x) {
     sprinting: false, ducking: false,
     wallDir: 0, wallContactT: 0, slideT: 0, wallSliding: false,
     lastJump: '',
-    hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, invuln: 0,
+    hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, attackKind: 'side', invuln: 0,
     hitDone: false, color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
   };
@@ -249,13 +306,17 @@ function hitItemCube(state, p, b) {
   state.message = `${p.name}: +1 HP (Item-Cube)`;
 }
 
-export function hurt(state, attacker, victim, dir) {
+export function hurt(state, attacker, victim, dir, knock = {}) {
   if (victim.invuln > 0 || state.over) return false;
   victim.hp -= 1;
   victim.invuln = FIGHT.invuln;
-  victim.vx = dir * FIGHT.knockX;
-  victim.vy = FIGHT.knockY;
+  victim.vx = dir * (knock.x ?? FIGHT.knockX);
+  victim.vy = knock.y ?? FIGHT.knockY;
   victim.grounded = false;
+  victim.ducking = false;
+  // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
+  // Stomp auf den Kopf beendet ihn sofort (Leon).
+  victim.attackT = 0; victim.hitDone = true;
   state.message = `${attacker.name} trifft ${victim.name}`;
   if (victim.hp <= 0) {
     attacker.kos += 1;
@@ -350,8 +411,11 @@ export function stepPlayer(state, p, input, dt) {
   p.wallSliding = !!touching && dir === touching && p.vy > -60;
   if (p.wallSliding) p.slideT += dt; else if (!touching) p.slideT = 0;
   // Ducken: nach unten lenken, nur am Boden. In der Luft kein
-  // Ducken (und kein Pound aus Versehen).
-  p.ducking = p.grounded && !!input.down;
+  // Ducken (und kein Pound aus Versehen). Waehrend des
+  // Wirbeltritts am Boden bleibt die tiefe Pose stehen, damit
+  // Bein/Hitbox nicht springen, wenn man unten loslaesst.
+  p.ducking = p.grounded && (!!input.down ||
+    (p.attackT > 0 && p.attackKind === 'down'));
   if (dir && !p.ducking) p.face = dir;
 
   // Horizontale Steuerung
@@ -426,7 +490,10 @@ export function stepPlayer(state, p, input, dt) {
   if (p.wallSliding && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
 
   if (input.attackPressed && p.attackCd <= 0) {
-    p.attackT = FIGHT.attackTime; p.attackCd = FIGHT.attackCooldown; p.hitDone = false;
+    p.attackKind = attackKindFor(input);
+    const cfg = attackTiming(p);
+    p.attackT = cfg.time; p.attackCd = cfg.cooldown; p.hitDone = false;
+    if (p.attackKind === 'down' && p.grounded) p.ducking = true;
   }
   moveAndCollide(state, p, dt);
 
@@ -434,11 +501,21 @@ export function stepPlayer(state, p, input, dt) {
     p.attackT -= dt;
     if (attackIsActive(p) && !p.hitDone) {
       const foe = state.players[1 - p.id];
-      const box = armHitbox(p);
       const foeX = nearestLoopX(foe.x, p.x);
-      for (const shift of [foeX - foe.x]) {
-        if (overlap(box, { ...foe, x: foe.x + shift })) {
-          if (hurt(state, p, foe, p.face)) p.hitDone = true;
+      const foeBox = { ...foe, x: foeX };
+      // Wirbeltritt schuetzt den Kopf nicht (Leon): faellt der
+      // Gegner von oben auf den Kopf, darf das Bein ihn nicht
+      // vorher wegtreffen – der Stomp in step() zaehlt.
+      const stompingMe = p.attackKind === 'down' && foe.vy > 120 &&
+        foe.y + foe.h - p.y < 30 && overlap(
+          { x: p.x, y: p.y, w: p.w, h: 30 }, foeBox);
+      if (!stompingMe) {
+        for (const box of attackHitboxes(p)) {
+          if (!overlap(box, foeBox)) continue;
+          const knock = p.attackKind === 'up' ? { x: 140, y: -520 }
+            : p.attackKind === 'down' ? { x: 330, y: -180 } : {};
+          if (hurt(state, p, foe, box.dir, knock)) p.hitDone = true;
+          break;
         }
       }
     }
@@ -448,11 +525,18 @@ export function stepPlayer(state, p, input, dt) {
 export function botInput(state, dt) {
   const [me, foe] = [state.players[1], state.players[0]];
   const dx = loopDelta(me.x, foe.x);
-  const input = { left: dx < -52, right: dx > 52, down: false, jump: false, jumpPressed: false, attackPressed: false };
+  const input = { left: dx < -52, right: dx > 52, up: false, down: false, jump: false, jumpPressed: false, attackPressed: false };
   me._botT = (me._botT || 0) - dt;
   if (me._botT <= 0) {
     me._botT = 0.35;
-    if (Math.abs(dx) < 96 && Math.abs(foe.y - me.y) < 70) input.attackPressed = true;
+    if (Math.abs(dx) < 96 && Math.abs(foe.y - me.y) < 70) {
+      input.attackPressed = true;
+      // Gleiche Regeln wie fuer Menschen: Richtung + Angriff.
+      // Gegner ueber mir = Schlag nach oben, Gegner nah im
+      // Ruecken/beide Seiten = Wirbeltritt, sonst Seite.
+      if (foe.y < me.y - 36 && Math.abs(dx) < 64) input.up = true;
+      else if (Math.sign(dx) !== me.face && Math.abs(dx) < 72) input.down = true;
+    }
     if ((foe.y < me.y - 70 && Math.abs(dx) < 180) || (me.grounded && Math.abs(me.vx) < 20 && Math.abs(dx) > 90)) {
       input.jump = true; input.jumpPressed = true;
     }
@@ -485,7 +569,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, down: false, jump: false, attack: false, sprintPulse: false };
+  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, sprintPulse: false };
   let prev = [{}, {}];
   let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
@@ -554,7 +638,7 @@ if (typeof document !== 'undefined') {
   }
   function resetPad() {
     padPointer = null; padCenter = null;
-    touch.left = touch.right = touch.down = false;
+    touch.left = touch.right = touch.up = touch.down = false;
     padEl?.classList.remove('active');
     const { r, x, y } = padHome();
     const radius = (padEl?.offsetWidth || 110) / 2;
@@ -576,7 +660,7 @@ if (typeof document !== 'undefined') {
       dx = fx - padCenter.x; dy = fy - padCenter.y;
     }
     const v = touchPadVector(dx, dy, travel);
-    touch.left = v.left; touch.right = v.right; touch.down = v.down;
+    touch.left = v.left; touch.right = v.right; touch.up = v.up; touch.down = v.down;
     placePad(padCenter.x, padCenter.y, v.knobX, v.knobY);
   }
   const padZone = document.getElementById('touchPadZone');
@@ -610,7 +694,7 @@ if (typeof document !== 'undefined') {
   // tippbar, alle anderen Inputs sind frei.
   function clearInputs() {
     keys.clear();
-    touch.left = touch.right = touch.down = touch.jump = touch.attack = false;
+    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = false;
     touch.sprintPulse = false;
     touchPointers.clear();
     resetPad();
@@ -630,20 +714,27 @@ if (typeof document !== 'undefined') {
       const padJump = !!pad?.buttons?.[0]?.pressed;
       if (suppressPadJump && !padJump && !pad?.buttons?.[1]?.pressed)
         suppressPadJump = false;
+      const attackKey = keys.has('KeyF') || keys.has('KeyJ');
       cur = {
         left: keys.has('KeyA') || touch.left || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
         right: keys.has('KeyD') || touch.right || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
+        // Richtung + Angriff = Richtungs-Schlag (Leon): Pad/Stick/
+        // Kreuz hoch bzw. W = Schlag nach oben, runter bzw. S =
+        // Wirbeltritt. W+Angriff springt nicht erst los.
+        up: keys.has('KeyW') || touch.up || ay < -0.55 || !!pad?.buttons?.[12]?.pressed,
         down: keys.has('KeyS') || touch.down || ay > 0.55 || !!pad?.buttons?.[13]?.pressed,
-        jump: keys.has('KeyW') || keys.has('Space') || touch.jump ||
+        jump: (keys.has('KeyW') && !attackKey) || keys.has('Space') || touch.jump ||
           (padJump && !suppressPadJump),
-        attack: keys.has('KeyF') || keys.has('KeyJ') || touch.attack || !!pad?.buttons?.[2]?.pressed,
+        attack: attackKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
         sprint: keys.has('ShiftLeft') || touch.sprintPulse || !!pad?.buttons?.[3]?.pressed,
       };
     } else {
+      const attackKey = keys.has('Period') || keys.has('Slash');
       cur = {
         left: keys.has('ArrowLeft'), right: keys.has('ArrowRight'),
+        up: keys.has('ArrowUp'),
         down: keys.has('ArrowDown'),
-        jump: keys.has('ArrowUp'), attack: keys.has('Period') || keys.has('Slash'),
+        jump: keys.has('ArrowUp') && !attackKey, attack: attackKey,
         sprint: keys.has('ShiftRight'),
       };
     }
@@ -680,20 +771,44 @@ if (typeof document !== 'undefined') {
       const run = p.grounded && !p.ducking && Math.abs(p.vx) > 30 ? Math.sin(state.t * 14) : 0;
       const air = !p.grounded;
       // Beine: Huefte -> Knie -> Fuss (thigh/shin)
+      const spinKick = p.attackT > 0 && p.attackKind === 'down';
+      const spinExt = spinKick ? attackExtension(p) : 0;
       for (const side of [1, -1]) {
         const swing = p.wallSliding ? 0.25 * side
           : air ? (side > 0 ? 0.55 : -0.35) : run * side;
-        // Ducken: Knie deutlich gebeugt nach vorne, Fuesse am Boden
-        const knee = p.ducking
-          ? { x: hip.x + f * 18 + side * 4, y: hip.y + 14 }
-          : { x: hip.x + f * swing * 16 + side * 3, y: hip.y + DUMMY.thigh - Math.abs(swing) * 6 };
-        const foot = p.ducking
-          ? { x: knee.x - f * 10 + side * 6, y: y + DUMMY.h - 3 }
-          : { x: knee.x + f * swing * 14, y: y + DUMMY.h - 3 - Math.max(0, swing) * 8 };
+        let knee, foot;
+        if (spinKick) {
+          // Wirbeltritt: beide Beine strecken sich exakt auf
+          // LEG_LENGTH nach links und rechts (Hitbox = Bein).
+          // Ausholen zieht sie an, Recovery holt sie zurueck.
+          // Nur auf Beinhoehe – Kopf/Torso bleiben offen.
+          const reach = Math.max(0, spinExt) * LEG_LENGTH;
+          const tuck = Math.max(0, -spinExt) * 18;
+          knee = { x: hip.x + side * Math.min(DUMMY.thigh, reach * 0.55),
+            y: hip.y + tuck };
+          foot = { x: hip.x + side * reach, y: hip.y + tuck * 1.6 };
+          if (reach < 4) { knee = { x: hip.x + side * 10, y: hip.y + 16 };
+            foot = { x: hip.x + side * 14, y: hip.y + 34 }; }
+        } else {
+          // Ducken: Knie deutlich gebeugt nach vorne, Fuesse am Boden
+          knee = p.ducking
+            ? { x: hip.x + f * 18 + side * 4, y: hip.y + 14 }
+            : { x: hip.x + f * swing * 16 + side * 3, y: hip.y + DUMMY.thigh - Math.abs(swing) * 6 };
+          foot = p.ducking
+            ? { x: knee.x - f * 10 + side * 6, y: y + DUMMY.h - 3 }
+            : { x: knee.x + f * swing * 14, y: y + DUMMY.h - 3 - Math.max(0, swing) * 8 };
+        }
         limb(hip.x, hip.y, knee.x, knee.y, 11, side > 0 ? '#4b5563' : '#374151');
         limb(knee.x, knee.y, foot.x, foot.y, 9, side > 0 ? '#6b7280' : '#4b5563');
         ctx.fillStyle = '#111827';
-        ctx.fillRect(foot.x - 3, foot.y - 3, 15 * f > 0 ? 15 : 15, 6);
+        ctx.fillRect(foot.x - 3, foot.y - 3, 15, 6);
+      }
+      // Wirbel-Bogen nur auf Beinhoehe, nie ueber dem Kopf
+      if (spinKick && spinExt > 0.2) {
+        ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(hip.x, hip.y, LEG_LENGTH * spinExt, 10, 0, 0, 7);
+        ctx.stroke();
       }
       // Torso + Becken (Dummy-Gelb mit Zielscheibe)
       ctx.fillStyle = '#facc15';
@@ -724,21 +839,27 @@ if (typeof document !== 'undefined') {
       ctx.stroke();
       ctx.fillStyle = '#111827';
       ctx.beginPath(); ctx.arc(cx + f * 7, y + DUMMY.headR - 2 + drop, 2.4, 0, 7); ctx.fill();
-      // Schlagarm: Oberarm + Unterarm, Spitze exakt bei ARM_LENGTH
+      // Schlagarm: Oberarm + Unterarm, Spitze exakt bei ARM_LENGTH.
+      // Seite waagerecht, oben senkrecht ueber die Schulter,
+      // beim Wirbeltritt balanciert der Arm nur (Bein trifft).
       const ext = attackExtension(p);
       let elbow, hand;
-      if (p.attackT > 0) {
+      if (p.attackT > 0 && p.attackKind === 'up') {
+        const reach = ext * ARM_LENGTH;
+        hand = { x: shoulder.x + f * Math.max(0, -ext) * 12,
+          y: shoulder.y - reach + Math.max(0, -ext) * 16 };
+        elbow = { x: shoulder.x + f * (6 + Math.max(0, -ext) * 8),
+          y: shoulder.y - Math.max(0, reach - DUMMY.forearm) };
+        if (ext >= 1) elbow = { x: shoulder.x, y: shoulder.y - DUMMY.upperArm };
+      } else if (p.attackT > 0 && p.attackKind === 'down') {
+        elbow = { x: shoulder.x - f * 16, y: shoulder.y + 14 };
+        hand = { x: elbow.x - f * 18, y: elbow.y - 8 };
+      } else if (p.attackT > 0) {
         const reach = ext * ARM_LENGTH;
         hand = { x: shoulder.x + f * reach, y: shoulder.y - Math.max(0, -ext) * 10 };
         const bend = Math.sqrt(Math.max(0,
           DUMMY.upperArm ** 2 - (reach / 2) ** 2)) * (ext >= 1 ? 0 : 1);
         elbow = { x: shoulder.x + f * reach / 2, y: shoulder.y + bend * 0.55 };
-        // Hitbox-Umriss nur waehrend aktiver Frames (Lesbarkeit)
-        if (attackIsActive(p)) {
-          const box = armHitbox({ ...p, x: p.x + shift });
-          ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
-          ctx.strokeRect(box.x - camX, box.y, box.w, box.h);
-        }
       } else if (p.wallSliding) {
         elbow = { x: shoulder.x + f * 16, y: shoulder.y + 18 };
         hand = { x: elbow.x + f * 14, y: elbow.y - 16 };
@@ -752,6 +873,13 @@ if (typeof document !== 'undefined') {
       ctx.fillStyle = p.color;
       ctx.beginPath(); ctx.arc(hand.x, hand.y, DUMMY.fistR * 0.72, 0, 7); ctx.fill();
       ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
+      // Hitbox-Umriss nur waehrend aktiver Frames (Lesbarkeit):
+      // exakt die aktuelle Glied-Ausstreckung, beide Beine unten.
+      if (attackIsActive(p)) {
+        ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
+        for (const box of attackHitboxes({ ...p, x: p.x + shift }))
+          ctx.strokeRect(box.x - camX, box.y, box.w, box.h);
+      }
       ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(p.name, cx, y - 8 + drop);
       ctx.restore();
@@ -824,7 +952,9 @@ if (typeof document !== 'undefined') {
       sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
       sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
     }
-    const moveInfo = a.chainWindow > 0 && canTriple(a)
+    const moveInfo = a.attackT > 0 && a.attackKind === 'up' ? 'Schlag nach oben'
+      : a.attackT > 0 && a.attackKind === 'down' ? 'Wirbeltritt – Kopf offen!'
+      : a.chainWindow > 0 && canTriple(a)
         ? `Triple-Fenster → Sprung ${a.chainStage}`
       : a.chainWindow > 0 ? 'Triple nur im Sprint'
       : a.ducking ? 'Ducken'
@@ -957,5 +1087,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-4',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=strikes-1',{updateViaCache:'none'}).catch(() => {});
 }
