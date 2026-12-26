@@ -6,7 +6,8 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=maps-items-1';
+import { MAPS } from './maps.js?v=stampf-musik-gegner-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=stampf-musik-gegner-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -50,6 +51,37 @@ const selection = Object.assign({
   graphicsQuality:'auto', touchVisibility:'auto',
 }, store.get('selection',{}));
 const saveSelection = () => store.set('selection', selection);
+// Alte Musik wieder wie 1.0 (Leon): Main Theme im Startmenue
+// (erster Tap entsperrt Audio auf iOS), Settings-Lounge in den
+// Einstellungen, Map-Thema im Spiel, Jingle bei Start/Sieg.
+// Lautstaerke + Sound-Schalter kommen aus den Einstellungen.
+const music = createMusicEngine({ volume: (selection.musicVolume ?? 70) / 100 });
+let musicTheme = null, musicGestured = false;
+function applyMusic() {
+  try {
+    music.setVolume((selection.musicVolume ?? 70) / 100);
+    music.setMuted(!selection.sound);
+    if (!selection.sound || !musicTheme) return;
+    music.unlock?.();
+    if (music.current() !== musicTheme) music.start(musicTheme);
+    else if (music.isPaused?.() && !document.hidden) music.resume();
+  } catch { /* Musik darf nie das Spiel blockieren */ }
+}
+function setMusic(theme) {
+  musicTheme = theme;
+  if (musicGestured) applyMusic();
+}
+// Erster Tap/Klick/Taste entsperrt Audio (iOS), dann laeuft das
+// Main Theme im Startmenue wie in 1.0 (V71).
+for (const type of ['pointerdown', 'keydown', 'touchend']) {
+  addEventListener(type, () => {
+    if (!musicGestured) { musicGestured = true; if (!musicTheme) musicTheme = 'menu'; }
+    applyMusic();
+  }, true);
+}
+document.addEventListener('visibilitychange', () => {
+  try { if (document.hidden) music.pause(); else applyMusic(); } catch {}
+});
 let profiles = store.get('profiles', null) ||
   [1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
 let activeProfile = store.get('activeProfile', 0);
@@ -158,6 +190,9 @@ function showScreen(name){
     paintCatBars(el);
   }
   if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
+  if(name==='pause') { try { music.pause(); } catch {} }
+  else if(name) setMusic(['settings','help','items','profile','controlsHub',
+    'pauseSettings','graphics'].includes(name) ? 'settings' : 'menu');
   if(name==='main') refreshMain();
   if(name==='settings') refreshSettings();
   if(name==='profile') refreshProfile();
@@ -261,9 +296,14 @@ function startMatch(){
     [charName(selection.characters[0]),
      charName(selection.characters[1])],
     { map:selection.course, spritesToWin:selection.starsToWin,
-      coinCount:selection.coinCount });
+      coinCount:selection.coinCount, enemyCount:selection.enemyCount });
+  const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
+  setMusic(themeForCourse(mapId || 'menu'));
+  try { if (selection.sound) music.jingle('start'); } catch {}
 }
-function resumeGame(){ showScreen(null); window.__snr2?.suppressPadJump?.(); window.__snr2?.resume(); }
+function resumeGame(){ showScreen(null); window.__snr2?.suppressPadJump?.(); window.__snr2?.resume();
+  const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
+  setMusic(themeForCourse(mapId || 'menu')); }
 
 // --- Titel / Hauptmenue ---
 $('titleStart')?.addEventListener('click',()=>showScreen('main'));
@@ -443,7 +483,7 @@ function refreshSettings(){
 function setNumeric(key,value){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.numeric) return;
   selection[key]=Math.max(def.numeric[0],Math.min(def.numeric[1],Math.round(value)));
-  saveSelection(); refreshSettings();
+  saveSelection(); refreshSettings(); applyMusic();
 }
 function adjustSetting(key,dir){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def) return;
@@ -451,7 +491,7 @@ function adjustSetting(key,dir){
   else{
     const i=def.values.indexOf(selection[key]);
     selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
-    saveSelection(); refreshSettings(); refreshGraphics();
+    saveSelection(); refreshSettings(); refreshGraphics(); applyMusic();
   }
 }
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
@@ -1742,7 +1782,7 @@ $('pauseButton')?.addEventListener('click',pauseGame);
 $('gamePauseButton')?.addEventListener('click',pauseGame); // Pause-Knopf im Spiel
 $('restartButton')?.addEventListener('click',()=>startMatch());
 $('soundButton')?.addEventListener('click',()=>{selection.sound=!selection.sound;saveSelection();
-  toast(selection.sound?'🔊 Sound an':'🔇 Sound aus');});
+  toast(selection.sound?'🔊 Sound an':'🔇 Sound aus');applyMusic();});
 $('controlsButton2')?.addEventListener('click',()=>{controlsReturn=screen||'main';showScreen('controlsHub');});
 $('rotateButton')?.addEventListener('click',()=>toast('Handy drehen – Querformat spielt sich am besten.'));
 $('fullscreenButton')?.addEventListener('click',()=>
@@ -1783,6 +1823,7 @@ function showResult(state){
       nav.appendChild(btn);
     });
   }
+  try { if (selection.sound) music.jingle('win'); } catch {}
   showScreen('result');
 }
 // Titel-Helden aus Portraits
@@ -1976,4 +2017,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=maps-items-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=stampf-musik-gegner-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

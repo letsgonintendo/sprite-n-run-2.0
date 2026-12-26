@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=maps-items-1">
+  <link rel="stylesheet" href="styles.css?v=stampf-musik-gegner-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -464,7 +464,8 @@
               Tab-/Fenster-Shortcuts des Browsers selbst kann eine Webseite nicht abfangen.</p>
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
-              Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
+              Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.
+              <strong>Stampfattacke (Ground Pound):</strong> In der <strong>Luft Stick/Pad nach unten</strong> oder <strong>S auf der Tastatur</strong> (P2: Pfeil runter) frisch drücken – kein Angriffs-Knopf nötig. Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 2 Schaden, Landung = Stoßwelle daneben, danach kurz offen. Einmal pro Luftphase. Runter + Schnell bleibt der Stampfschlag, Runter + Spezial die Bombe.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
               <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F bei P1, Controller linker Knopf bei P2) macht nur Schnellangriffe – nie ein Spezial.
               <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G bei P1, Controller rechter Knopf bei P2) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
@@ -499,9 +500,9 @@
               So öffnest du Gegner, die aus Angst vor deinem Angriff Schild halten. Verfehlt der Griff, bist du offen und verwundbar – Dash-, Pivot- und Boost-Grab am längsten. Hast du den Gegner, wirf ihn mit <strong>Richtung + Schnell/Spezial/Greifen</strong>
               (vorwärts, rückwärts, hoch, runter), <strong>Schnell neutral</strong> = Pummel. Der Gehaltene kann sich durch <strong>Mashen</strong> (Knöpfe drücken) früher befreien;
               weniger HP = länger festgehalten.</p><p>
-              <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du abbrechen, bevor
+              <strong>Pound-Cancel:</strong> Die Stampfattacke (Luft: Stick/Pad runter oder S) kannst du abbrechen, bevor
               du aufschlägst – drücke in der Schwebephase bzw. im Sturz einfach
-              <strong>Sprung</strong> (Touch: ⤴ oder Wisch ↑), dann brichst du den Pound ab und springst
+              <strong>Sprung</strong>, dann brichst du den Pound ab und springst
               normal weiter, statt ungebremst zu landen.
               Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
               (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>
@@ -560,7 +561,15 @@
               und <strong>Nova</strong>, der Cyberpunk-Heldin mit Neon-Glow:
               16 Helden mit eigenen Animationen stehen bereit. Dazu kommen 17 Maps –
               neu ist die neonhelle <strong>Cybercity</strong>. Jede Map hat ihre eigene
-              Musik – Lautstärke unter Einstellungen.</p>
+              Musik wie in 1.0: Main Theme im Startmenü (erster Tap startet sie),
+              Lounge in den Einstellungen, eigenes Thema je Map im Spiel –
+              Lautstärke und Sound unter Einstellungen.</p>
+            <p><strong>👾 Gegner wie in 1.0:</strong> Walker, Turtle, Spiky, Flyer,
+              Ghost (erstarrt, wenn du ihn anschaust), Portal-Pflanze und Lava-Bubble.
+              Alle haben 1 HP: Sprung oder Stampfattacke auf den Kopf, Angriff,
+              Projektil oder Bombe besiegt sie (+1 Münze, Respawn nach 8 s).
+              Seitenkontakt verletzt dich – Schild blockt. Anzahl unter
+              Einstellungen → Gegner auf der Map.</p>
             <h3>🪪 Player Card &amp; Achievements</h3>
             <p>Im Hauptmenü unter <strong>Player Card</strong> stellst du deinen
               <strong>Namen</strong>, Lieblingscharakter, Card-Hintergrund, Banner und
@@ -838,8 +847,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=maps-items-1"></script>
-    <script type="module" src="src/basic.js?v=maps-items-1"></script>
-    <script type="module" src="src/menus.js?v=maps-items-1"></script>
+    <script type="module" src="src/browser-guard.js?v=stampf-musik-gegner-1"></script>
+    <script type="module" src="src/basic.js?v=stampf-musik-gegner-1"></script>
+    <script type="module" src="src/menus.js?v=stampf-musik-gegner-1"></script>
 </body>
 </html>

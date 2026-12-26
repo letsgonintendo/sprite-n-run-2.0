@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=maps-items-1';
+import { MAPS, mapByName } from './maps.js?v=stampf-musik-gegner-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -172,6 +172,17 @@ export const chargeRatio = chargeT => Math.max(0, Math.min(1,
 export const chargeHits = chargeT => Math.max(1, Math.min(
   CHARGE_SPEC.maxHits,
   Math.ceil(chargeRatio(chargeT) * CHARGE_SPEC.maxHits - 1e-9)));
+// Stampfattacke / Ground Pound (Leon): in der Luft Stick/Pad
+// nach unten oder S (Tastatur) frisch druecken - kein Angriffs-
+// Knopf noetig. Kurz schweben, dann senkrecht stampfen.
+// Sprung bricht in Schwebe/Sturz ab (Pound-Cancel), einmal pro
+// Luftphase. Landung = Stosswelle (sichtbarer Ring = Hitbox),
+// Kopf-Treffer im Sturz = 2 Schaden + Abpraller. Runter+Schnell
+// bleibt Stampfschlag (dair), Runter+Spezial bleibt Bombe.
+export const POUND_SPEC = Object.freeze({
+  hover: 0.22, fallSpeed: 1450, landingLag: 0.32,
+  shockRadius: 84, headDamage: 2, cancelJump: 600,
+});
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
 // Umdrehen im Lauf weit nach hinten, Tomahawk = leerer Sprung,
@@ -230,6 +241,7 @@ export const MOVE_NAMES = Object.freeze({
   side:'Seitenschlag',
   charge:'Ladungsschuss', missile:'Rakete',
   screw:'Orangener Fußball', bomb:'Bombe', grab:'Greifen',
+  pound:'Stampfattacke',
 });
 // ZWEI Knoepfe, strikt getrennt (Leon): Schnellangriff macht
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
@@ -496,6 +508,8 @@ export function makePlayer(id, x) {
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, missileFreezeT: 0,
+    poundPhase: '', poundT: 0, poundUsed: false,
+    poundLandT: 0, poundImpact: false, prevDown: false,
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, hitAnimT: 0,
@@ -504,6 +518,91 @@ export function makePlayer(id, x) {
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
   };
+}
+
+// Gegner wieder wie in 1.0 (Leon): Walker, Turtle, Spiky,
+// Flyer, Ghost, Portal-Pflanze, Lava-Bubble. Alle 1 HP (V13.2):
+// Kopf-Treffer (Stomp/Stampfattacke) toetet jeden Typ, Seiten-
+// kontakt verletzt den Spieler, Schild blockt (nur Grab kontert
+// das Schild, Gegner greifen nicht). Angriff/Projektil/Bombe/
+// Stoßwelle toeten + 1 Muenze, Respawn nach 8 s.
+export const ENEMY_TYPES = Object.freeze(
+  ['walker','turtle','spiky','flyer','ghost','plant','lavaBubble']);
+export const ENEMY_NAMES = Object.freeze({ walker:'Walker',
+  turtle:'Turtle', spiky:'Spiky', flyer:'Flyer', ghost:'Ghost',
+  plant:'Portal-Pflanze', lavaBubble:'Lava-Bubble' });
+export const ENEMY_SPEED = Object.freeze(
+  { walker:62, turtle:62, spiky:55, flyer:88, ghost:98, plant:0, lavaBubble:0 });
+const ENEMY_ROSTERS = {
+  ghosthouse:['ghost','walker','spiky','ghost','turtle','flyer'],
+  volcano:['lavaBubble','walker','spiky','lavaBubble','turtle','flyer'],
+  pipes:['plant','walker','turtle','plant','flyer','spiky'],
+  castle:['spiky','walker','turtle','ghost','flyer','spiky'],
+  fortress:['spiky','turtle','walker','lavaBubble','ghost','flyer'],
+  sky:['flyer','flyer','walker','ghost','flyer','turtle'],
+  cybercity:['flyer','walker','spiky','ghost','turtle','flyer'],
+  christmas:['walker','flyer','turtle','ghost','walker','spiky'],
+  cave:['ghost','spiky','walker','lavaBubble','turtle','flyer'],
+  underground:['walker','turtle','spiky','ghost','plant','flyer'],
+};
+export function makeEnemies(map, count, spawns = []) {
+  const n = Math.max(0, Math.min(50, Math.round(count ?? 6)));
+  if (!n) return [];
+  const roster = ENEMY_ROSTERS[map.id] ||
+    ['walker','flyer','turtle','walker','spiky','ghost'];
+  const portals = [], pits = [];
+  (map.grid || []).forEach((row, ty) => {
+    [...row].forEach((ch, tx) => {
+      if (ch === 'P') portals.push([tx, ty]);
+      if (ch === 'H') pits.push([tx, ty]);
+    });
+  });
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const type = roster[i % roster.length];
+    let tile = Math.floor((i + 1) * map.width / (n + 1)) + (i % 3);
+    for (const sp of spawns) if (Math.abs(tile - sp) < 3) tile += 4;
+    tile = ((tile % map.width) + map.width) % map.width;
+    const e = { type, name: ENEMY_NAMES[type], isEnemy: true,
+      x: tile * UNIT + 3, y: 0, w: 42, h: 42, vx: 0, vy: 0,
+      dir: i % 2 ? 1 : -1, state: 'walk', hp: 1, kos: 0,
+      grounded: false, phase: (i * 0.37) % 1, animT: i * 0.7,
+      deathT: 0, respawnT: 0, exposed: type === 'plant' ? 0 : 1,
+      waitT: 0.6 + ((i * 0.37) % 1) * 1.4, biteT: 0, biteCd: 0,
+      biteHitDone: false, lungeDir: 1, frozen: false };
+    if (type === 'plant' && portals.length) {
+      const [tx, ty] = portals[i % portals.length];
+      e.spawnX = tx * UNIT + 3; e.spawnY = ty * UNIT - e.h;
+    } else if (type === 'lavaBubble' && pits.length) {
+      const [tx, ty] = pits[i % pits.length];
+      e.spawnX = tx * UNIT + 3; e.spawnY = ty * UNIT - e.h + 14;
+    } else if (type === 'flyer' || type === 'ghost') {
+      e.spawnX = e.x;
+      e.spawnY = Math.max(70, surfaceYAtTile(tile) - (type === 'ghost' ? 190 : 230));
+    } else {
+      e.spawnX = e.x; e.spawnY = surfaceYAtTile(tile) - e.h;
+    }
+    e.x = e.spawnX;
+    e.y = type === 'plant' ? e.spawnY + e.h : e.spawnY;
+    e.vx = e.dir * ENEMY_SPEED[type];
+    out.push(e);
+  }
+  return out;
+}
+function resetEnemy(e) {
+  e.x = e.spawnX; e.y = e.type === 'plant' ? e.spawnY + e.h : e.spawnY;
+  e.dir = -1; e.vx = -ENEMY_SPEED[e.type]; e.vy = 0;
+  e.state = 'walk'; e.hp = 1; e.deathT = 0; e.grounded = false;
+  e.exposed = e.type === 'plant' ? 0 : 1; e.biteT = 0; e.biteCd = 0;
+  e.waitT = 0.8; e.frozen = false;
+}
+export function killEnemy(state, e, killer = null) {
+  if (!e || e.state === 'dead') return false;
+  e.state = 'dead'; e.hp = 0; e.deathT = 0.45; e.respawnT = 8;
+  e.vx = 0; e.vy = 0;
+  state.message = `${ENEMY_NAMES[e.type]} besiegt!${killer ? ' 🪙 +1' : ''}`;
+  if (killer) collectCoin(state, killer);
+  return true;
 }
 
 export function makeState(mode = 'cpu', options = {}) {
@@ -540,6 +639,9 @@ export function makeState(mode = 'cpu', options = {}) {
     spritesToWin: options.spritesToWin ?? options.starsToWin ?? 5,
     hitstopT: 0, bellT: 0, bellCount: 0,
     players, projectiles: [],
+    enemyCount: options.enemyCount ?? 0, // Menues geben Einstellung (Standard 6)
+    enemies: makeEnemies(map, options.enemyCount ?? 0,
+      map.spawns || [5, 34]),
     bombs: [], explosions: [],
     // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
     usedItems: new Map(),
@@ -633,6 +735,11 @@ export function probeWall(p) {
 
 function land(p) {
   p.grounded = true; p.vy = 0; p.airJump = true; p.screwUsed = false;
+  // Stampfattacke landet: Stosswelle macht stepPlayer nach der
+  // Kollision (dort ist der Gegner bekannt). Einmal pro
+  // Luftphase, Landung gibt sie wieder frei.
+  if (p.poundPhase === 'fall') p.poundImpact = true;
+  p.poundPhase = ''; p.poundT = 0; p.poundUsed = false;
   // Fussball-Form endet erst auf einer Oberflaeche (Leon):
   // Boden/Plattform ja, Gegnerkopf zaehlt nicht als Landung.
   // Erst ab hier darf wieder angegriffen werden.
@@ -687,7 +794,8 @@ function moveAndCollide(state, p, dt) {
     if (p.vy > 0) {
       p.y = b.y - p.h;
       // Stampfschlag von oben loest die Item-Box aus (wie 1.0)
-      if (b.ch === '?' && p.attackKind === 'dair' && p.attackT > 0)
+      if (b.ch === '?' && ((p.attackKind === 'dair' && p.attackT > 0) ||
+          p.poundPhase === 'fall'))
         hitItemCube(state, p, b);
       // land() nur beim echten Uebergang Luft->Boden: sonst loescht
       // jeder Bodenschritt das Triple-Fenster sofort wieder (Leon:
@@ -802,6 +910,159 @@ function updateCollectibles(state, dt) {
   state.droppedSprites = (state.droppedSprites || []).filter(d => !d.taken && d.age < 20);
 }
 
+export function updateEnemies(state, dt) {
+  setActiveMap(state.map || state.mapId || 'arena');
+  for (const e of state.enemies || []) {
+    e.animT = (e.animT || 0) + dt;
+    e.phase = (e.phase + dt / 3.8) % 1;
+    if (e.state === 'dead') {
+      e.deathT = Math.max(0, e.deathT - dt);
+      e.respawnT -= dt;
+      if (e.respawnT <= 0) resetEnemy(e);
+      continue;
+    }
+    // Bewegung je Typ wie 1.0
+    if (e.type === 'flyer') {
+      e.vx = e.dir * ENEMY_SPEED.flyer;
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y = e.spawnY + Math.sin(e.phase * Math.PI * 2 * 1.6) * 22;
+      if (Math.abs(loopDelta(e.spawnX, e.x)) > 130) e.dir *= -1;
+    } else if (e.type === 'ghost') {
+      const ec = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
+      let nearest = null, nearestD = Infinity, looker = null;
+      for (const pl of state.players) {
+        const dx = loopDelta(ec.x, pl.x + pl.w / 2);
+        const dy = (pl.y + pl.h / 2) - ec.y;
+        const d = Math.hypot(dx, dy);
+        if (d < nearestD) { nearestD = d; nearest = pl; }
+        if (Math.sign(dx) === pl.face && Math.abs(dx) < 560 &&
+            Math.abs(dy) < 170) looker = pl;
+      }
+      e.frozen = !!looker;
+      if (looker) { // angeschaut = Geist erstarrt (1.0)
+        e.vx *= Math.max(0, 1 - 6 * dt); e.vy *= Math.max(0, 1 - 6 * dt);
+        e.dir = -looker.face;
+      } else if (nearest) {
+        const dx = loopDelta(ec.x, nearest.x + nearest.w / 2);
+        const dy = (nearest.y + nearest.h / 2 - 10) - ec.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        e.vx += (dx / d * ENEMY_SPEED.ghost - e.vx) * Math.min(1, 3 * dt);
+        e.vy += (dy / d * ENEMY_SPEED.ghost * 0.72 - e.vy) * Math.min(1, 3 * dt);
+        if (Math.abs(e.vx) > 8) e.dir = Math.sign(e.vx);
+      }
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y = clamp(e.y + e.vy * dt, 30, WORLD.h - UNIT - e.h);
+    } else if (e.type === 'plant') {
+      const pipeTop = e.spawnY + e.h;
+      const playerNear = state.players.some(pl =>
+        Math.abs(loopDelta(e.spawnX + e.w / 2, pl.x + pl.w / 2)) < 76 &&
+        Math.abs((pl.y + pl.h) - pipeTop) < 120);
+      if (playerNear && e.phase > 0.24 && e.phase < 0.45) e.phase = 0.24;
+      const t = e.phase;
+      e.exposed = t < 0.28 ? 0 : t < 0.45 ? (t - 0.28) / 0.17
+        : t < 0.78 ? 1 : t < 0.95 ? 1 - (t - 0.78) / 0.17 : 0;
+      e.y = e.spawnY + (1 - e.exposed) * (e.h - 2);
+      e.vx = 0; e.vy = 0;
+      const nearest = state.players.reduce((a, b) =>
+        Math.abs(loopDelta(e.spawnX, a.x)) <
+        Math.abs(loopDelta(e.spawnX, b.x)) ? a : b);
+      const ndx = loopDelta(e.spawnX + e.w / 2, nearest.x + nearest.w / 2);
+      e.dir = ndx >= 0 ? 1 : -1;
+      e.biteCd = Math.max(0, e.biteCd - dt);
+      if (e.biteT > 0) {
+        e.biteT = Math.max(0, e.biteT - dt);
+        const prog = 1 - e.biteT / 0.32;
+        e.x = wrapX(e.spawnX + Math.sin(prog * Math.PI) * 46 * e.lungeDir);
+        if (e.biteT <= 0) e.x = e.spawnX;
+      } else {
+        e.x = e.spawnX;
+        const ndy = (nearest.y + nearest.h / 2) - (e.y + e.h / 2);
+        if (e.exposed >= 0.95 && e.biteCd <= 0 && Math.abs(ndx) < 150 &&
+            ndy > -60 && ndy < 130) {
+          e.biteT = 0.32; e.biteCd = 1.15; e.lungeDir = e.dir;
+        }
+      }
+    } else if (e.type === 'lavaBubble') {
+      if (e.y >= e.spawnY && e.vy >= 0) {
+        e.y = e.spawnY; e.vy = 0; e.waitT -= dt;
+        if (e.waitT <= 0) { e.vy = -(780 + e.phase * 140);
+          e.waitT = 1.15 + e.phase * 0.9; }
+      } else {
+        e.vy += 1520 * dt; e.y += e.vy * dt;
+        if (e.y >= e.spawnY && e.vy > 0) { e.y = e.spawnY; e.vy = 0; }
+      }
+      e.vx = 0;
+    } else { // walker / turtle / spiky patrouillieren, Kante = umdrehen
+      if (e.grounded) {
+        const aheadTx = Math.floor((e.x + e.w / 2 + e.dir * (e.w / 2 + 12)) / UNIT);
+        const belowTy = Math.floor((e.y + e.h + 6) / UNIT);
+        if (!blockAt(aheadTx, belowTy)) e.dir *= -1;
+      }
+      e.vx = e.dir * ENEMY_SPEED[e.type];
+      const wasGrounded = e.grounded;
+      moveAndCollide(state, e, dt);
+      if (e.vx === 0 && wasGrounded) e.dir *= -1; // Wand
+    }
+    // Angriffe/Projektile/Bomben toeten (1 HP, 1.0)
+    let killed = false;
+    for (const pl of state.players) {
+      if (attackIsActive(pl) && pl.attackKind !== 'grab') {
+        for (const box of attackHitboxes(pl)) {
+          const ex = nearestLoopX(e.x, box.x);
+          // Gegner sind niedriger als Spieler: Trefferzone des
+          // Arms reicht bis zum Boden-Gegner (wie 1.0 punchEnemies)
+          if (overlap({ x: box.x, y: box.y - 6, w: box.w, h: box.h + 34 },
+              { ...e, x: ex })) { killEnemy(state, e, pl); killed = true; break; }
+        }
+      }
+      if (!killed && pl.football &&
+          Math.abs(loopDelta(pl.x + pl.w / 2, e.x + e.w / 2)) < 40 &&
+          Math.abs((pl.y + pl.h / 2) - (e.y + e.h / 2)) < 40) {
+        killEnemy(state, e, pl); killed = true;
+      }
+      if (killed) break;
+    }
+    if (killed) continue;
+    for (const pr of state.projectiles || []) {
+      if (pr.life <= 0) continue;
+      const ex = nearestLoopX(e.x + e.w / 2, pr.x);
+      if (Math.abs(ex - pr.x) < e.w / 2 + (pr.r || 12) &&
+          Math.abs((e.y + e.h / 2) - pr.y) < e.h / 2 + (pr.r || 12)) {
+        killEnemy(state, e, state.players[pr.owner]); pr.life = 0; killed = true; break;
+      }
+    }
+    if (killed) continue;
+    for (const ex of state.explosions || []) {
+      const exx = nearestLoopX(e.x + e.w / 2, ex.x);
+      if (Math.hypot(exx - ex.x, (e.y + e.h / 2) - ex.y) <= ex.r + 18) {
+        killEnemy(state, e, null); killed = true; break;
+      }
+    }
+    if (killed) continue;
+    if (e.type === 'plant' && e.exposed <= 0.35) continue;
+    if (e.type === 'lavaBubble' && e.y >= e.spawnY - 4 && e.vy >= 0) continue;
+    // Spieler-Kontakt: Kopf = Gegner tot + Abpraller, Seite = Aua
+    for (const pl of state.players) {
+      if (e.state === 'dead' || pl.coffinT > 0 || pl.screwStunT > 0 ||
+          pl.heldBy >= 0) continue;
+      const ex = nearestLoopX(e.x, pl.x);
+      if (!overlap(pl, { ...e, x: ex })) continue;
+      const headHit = pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
+      if (headHit) {
+        killEnemy(state, e, pl);
+        if (pl.poundPhase === 'fall') { pl.poundPhase = ''; pl.poundT = 0; pl.vy = -820; }
+        else pl.vy = -760;
+        pl.grounded = false;
+        continue;
+      }
+      const dirFromEnemy = Math.sign(loopDelta(e.x + e.w / 2, pl.x + pl.w / 2)) || pl.face;
+      hurt(state, { ...e, name: ENEMY_NAMES[e.type], isEnemy: true,
+        kos: 0, attackCd: 0 }, pl, dirFromEnemy,
+        { x: 320, y: -300, shieldDamage: 10 });
+    }
+  }
+}
+
 export function releaseGrab(state, holder) {
   const foe = state.players[1 - holder.id];
   if (holder.holding) { holder.holding = false; holder.holdT = 0; }
@@ -887,6 +1148,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.vy = knock.y ?? FIGHT.knockY;
     victim.grounded = false; victim.ducking = false;
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
+    victim.poundPhase = ''; victim.poundT = 0; // Stampfattacke unterbrochen
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
   }
@@ -906,7 +1168,8 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   victim.ducking = false;
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
-  victim.attackT = 0; victim.hitDone = true; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
+  victim.attackT = 0; victim.hitDone = true; victim.charging = false;
+    victim.poundPhase = ''; victim.poundT = 0; // Stampfattacke unterbrochen // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
@@ -914,7 +1177,17 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.screwTarget = -1; victim.screwHitsDone = 0;
   }
   state.message = `${attacker.name} trifft ${victim.name}`;
-  if (victim.hp <= 0) {
+  if (victim.hp <= 0 && attacker.isEnemy) {
+    // Gegner-K.O.: Respawn ohne K.O.-Punkt fuer den Gegner
+    const tile = state.map?.spawns?.[victim.id] ?? (victim.id === 0 ? 5 : 34);
+    const keep = { kos: victim.kos, sprites: victim.sprites,
+      coins: victim.coins, cans: victim.cans,
+      name: victim.name, color: victim.color };
+    Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
+    victim.y = surfaceYAtTile(tile) - victim.h;
+    victim.invuln = 1.5;
+    state.message = `${attacker.name} K.O. an ${victim.name}!`;
+  } else if (victim.hp <= 0) {
     attacker.kos += 1;
     state.message = `${attacker.name} K.O.! (${attacker.kos}/${FIGHT.winKOs})`;
     if (attacker.kos >= FIGHT.winKOs) { state.over = true; state.winner = attacker; }
@@ -1059,6 +1332,11 @@ export function nearGroundForChain(p) {
 
 export function stepPlayer(state, p, input, dt) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  // Frisch Runter (Stick/Pad/S) fuer die Stampfattacke: nur der
+  // Druck in der Luft zaehlt, gehaltenes Runter vom Ducken nicht.
+  const downPressed = !!input.down && !p.prevDown;
+  p.prevDown = !!input.down;
+  p.poundLandT = Math.max(0, (p.poundLandT || 0) - dt);
   const vxStart = p.vx; // fuer Pivot-Grab (Umdrehen im Lauf)
   const faceStart = p.face; // fuer Boost-Pivot (Richtung umkehren)
   p.grabBuffer = Math.max(0, (p.grabBuffer || 0) - dt);
@@ -1255,7 +1533,8 @@ export function stepPlayer(state, p, input, dt) {
   if (p.shielding && input.jumpPressed) {
     p.shielding = false; p.shieldDropT = 0;
   }
-  const actionLocked = p.shielding || p.dodgeT > 0 || shieldLocked || p.charging;
+  const actionLocked = p.shielding || p.dodgeT > 0 || shieldLocked || p.charging ||
+    !!p.poundPhase || p.poundLandT > 0;
   p.shieldHeldPrev = shieldHeld;
   p.prevShieldDir = dir; p.prevShieldDown = !!input.down;
   if (input.sprintHoldMode) p.sprinting = !!input.sprintHeld;
@@ -1334,6 +1613,8 @@ export function stepPlayer(state, p, input, dt) {
     if (Math.abs(p.vx) > speedCap) {
       p.vx = Math.sign(p.vx) * Math.max(speedCap, Math.abs(p.vx) - 900 * dt);
     }
+  } else if (p.poundPhase) {
+    p.vx = 0; // Stampfattacke: Schwebe/Sturz genau senkrecht
   } else if (p.missileFreezeT > 0) {
     p.vx = 0; // Raketen-Freeze: genau vertikal, kein Lenken
   } else if (p.charging) {
@@ -1367,7 +1648,15 @@ export function stepPlayer(state, p, input, dt) {
   // Spruenge: Boden/Triple > Wall > Doppel. Aus dem Schild darf
   // man springen, in Dodge/Stun/Bruch nicht.
   const canJump = p.dodgeT <= 0 && !shieldLocked && p.missileFreezeT <= 0 && !p.charging;
-  if (canJump && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
+  // Pound-Cancel: Sprung in Schwebe/Sturz bricht die
+  // Stampfattacke ab und springt normal weiter (einmal pro
+  // Luftphase, poundUsed bleibt bis zur Landung gesetzt).
+  if (p.poundPhase && input.jumpPressed) {
+    p.poundPhase = ''; p.poundT = 0;
+    p.vy = -POUND_SPEC.cancelJump; p.jumpBuffer = 0;
+    p.lastJump = 'Pound-Cancel';
+    state.message = `${p.name}: Pound-Cancel!`;
+  } else if (canJump && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
   else if (canJump && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
   else if (canJump && p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump &&
       !nearGroundForChain(p)) {
@@ -1380,7 +1669,13 @@ export function stepPlayer(state, p, input, dt) {
   p.jumpHeld = !!input.jump;
 
   // Schwerkraft / Wall Slide
-  if (p.missileFreezeT > 0 && !p.grounded) {
+  if (p.poundPhase === 'hover') {
+    p.vx = 0; p.vy = 0; // Schwebephase vor dem Stampf
+    p.poundT -= dt;
+    if (p.poundT <= 0) { p.poundPhase = 'fall'; p.vy = POUND_SPEC.fallSpeed; }
+  } else if (p.poundPhase === 'fall') {
+    p.vx = 0; p.vy = POUND_SPEC.fallSpeed; // senkrecht stampfen
+  } else if (p.missileFreezeT > 0 && !p.grounded) {
     // Raketen-Animation (0,7 s): deutlich langsamer fallen als
     // normal, aber genau vertikal nach unten (Leon).
     p.vx = 0;
@@ -1389,7 +1684,7 @@ export function stepPlayer(state, p, input, dt) {
     p.vy = Math.min(MOVE.maxFall, p.vy +
       MOVE.gravity * (p.dodgeKind === 'air' && p.dodgeT > 0 ? 0.25 : 1) * dt);
   }
-  if (p.wallSliding && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
+  if (p.wallSliding && !p.poundPhase && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
 
   // ZWEI Knoepfe, strikt getrennt (Leon):
   // Schnellangriff (quick, Alias attack fuer alte Inputs) macht
@@ -1416,7 +1711,7 @@ export function stepPlayer(state, p, input, dt) {
   // Fussball: erst wieder Angriff nach Landung auf Oberflaeche
   // (Leon), Koepfe zaehlen nicht. Raketen-Freeze ebenso gesperrt.
   const attackLocked = p.dodgeT > 0 || shieldLocked || p.football ||
-    p.missileFreezeT > 0 ||
+    p.missileFreezeT > 0 || !!p.poundPhase || p.poundLandT > 0 ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
   if (p.charging) {
     if (specialPressed) {
@@ -1476,6 +1771,21 @@ export function stepPlayer(state, p, input, dt) {
     else p.vx *= 0.25;
     state.message = `${p.name}: ${GRAB_VARIANTS[kind].label}`;
   };
+  // Stampfattacke (Leon): Stick/Pad nach unten in der Luft
+  // oder S auf der Tastatur (Unten-Belegung), frisch gedrueckt,
+  // ohne Angriffs-Knopf. Runter+Schnell = Stampfschlag (dair),
+  // Runter+Spezial = Bombe, Runter+Schild = Air-Dodge: die
+  // Knopf-Moves haben Vorrang, wenn sie im selben Moment kommen.
+  if (downPressed && !input.up && !p.grounded && !p.poundUsed &&
+      !p.poundPhase && p.attackT <= 0 && !p.charging && !p.football &&
+      p.missileFreezeT <= 0 && p.dodgeT <= 0 && !shieldLocked &&
+      !quickPressed && !specialPressed && !shieldPressed && !input.jumpPressed &&
+      !input.grabPressed) {
+    p.poundPhase = 'hover'; p.poundT = POUND_SPEC.hover;
+    p.poundUsed = true; p.vx = 0; p.vy = 0; p.ducking = false;
+    p.wallSliding = false;
+    state.message = `${p.name}: Stampfattacke!`;
+  }
   // Boost-Grab (Guide, Leon): Dash-Angriff starten und ihn in
   // den ersten 3 Frames (0,05 s) mit Greifen abbrechen - der
   // Dash-Schwung geht in den Grab ueber, mehr Slide/Reichweite
@@ -1575,6 +1885,30 @@ export function stepPlayer(state, p, input, dt) {
     startMove(quickKindFor(input, p)); // niemals ein Spezial
   }
   moveAndCollide(state, p, dt);
+  if (p.poundImpact) {
+    // Landung der Stampfattacke: Stosswelle, sichtbarer Ring =
+    // Hitbox. Gegner am Boden daneben wird weggeschleudert,
+    // Schild blockt (nur Grab kontert), kurz offen danach.
+    p.poundImpact = false;
+    p.poundLandT = POUND_SPEC.landingLag;
+    p.vx = 0;
+    state.message = `${p.name}: Stampfattacke landet!`;
+    const foe = state.players[1 - p.id];
+    const foeDx = loopDelta(p.x + p.w / 2, foe.x + foe.w / 2);
+    if (Math.abs(foeDx) <= POUND_SPEC.shockRadius + foe.w / 2 &&
+        Math.abs((foe.y + foe.h) - (p.y + p.h)) < 60 &&
+        foe.coffinT <= 0 && foe.screwStunT <= 0 && foe.heldBy < 0) {
+      hurt(state, p, foe, Math.sign(foeDx) || p.face,
+        { x: 420, y: -340, shieldDamage: 16 });
+    }
+    for (const e of state.enemies || []) {
+      if (e.state === 'dead') continue;
+      const eDx = loopDelta(p.x + p.w / 2, e.x + e.w / 2);
+      if (Math.abs(eDx) <= POUND_SPEC.shockRadius + e.w / 2 &&
+          Math.abs((e.y + e.h) - (p.y + p.h)) < 60)
+        killEnemy(state, e, p);
+    }
+  }
 
   if (p.attackT > 0) {
     p.attackT -= dt;
@@ -1751,6 +2085,23 @@ export function botInput(state, dt) {
     }
     return input;
   }
+  // Bot weicht Gegnern aus wie ein Mensch: Boden-Gegner voraus
+  // = drueberspringen (oder auf den Kopf).
+  const enemyAhead = (state.enemies || []).some(e => e.state !== 'dead' &&
+    Math.sign(loopDelta(me.x + me.w / 2, e.x + e.w / 2)) === Math.sign(dx) &&
+    Math.abs(loopDelta(me.x + me.w / 2, e.x + e.w / 2)) < 78 &&
+    Math.abs((e.y + e.h) - (me.y + me.h)) < 60);
+  if (me.grounded && enemyAhead && Math.abs(dx) > 60) {
+    input.jump = true; input.jumpPressed = true;
+  }
+  // Bot stampft wie ein Mensch: ueber dem Gegner in der Luft
+  // Stick runter (kein Knopf), einmal pro Luftphase.
+  if (!me.grounded && !me.poundUsed && !me.poundPhase &&
+      me.attackT <= 0 && !me.charging && !spriteTarget &&
+      Math.abs(foeDx) < 42 && foe.y - me.y > 90 && foe.y - me.y < 300) {
+    input.down = true; input.left = input.right = false;
+    return input;
+  }
   me._botT = (me._botT || 0) - dt;
   if (me._botT <= 0) {
     me._botT = 0.35;
@@ -1801,6 +2152,7 @@ export function step(state, inputs, dt) {
   stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
+  updateEnemies(state, dt); // Gegner wie 1.0
   // Spezial-Projektile: sichtbare Groesse = Hitbox, Block stoppt sie.
   // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
   if (!state.projectiles) state.projectiles = [];
@@ -1877,7 +2229,21 @@ export function step(state, inputs, dt) {
       a.y + a.h - b.y < 30 && a.y < b.y;
     const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
       b.y + b.h - a.y < 30 && b.y < a.y;
-    if (aStomp) { if (hurt(state, a, b, a.face)) a.vy = -560; }
+    // Stampfattacke im Sturz auf den Kopf: 2 Schaden, Abpraller,
+    // kein Weiterstampfen durch den Gegner. Schild blockt sie
+    // wie jeden normalen Angriff (nur Grab kontert).
+    const aPound = a.poundPhase === 'fall' && a.y < b.y && a.y + a.h - b.y < 46;
+    const bPound = b.poundPhase === 'fall' && b.y < a.y && b.y + b.h - a.y < 46;
+    if (aPound) {
+      const res = hurt(state, a, b, a.face,
+        { x: 300, y: -220, damage: POUND_SPEC.headDamage, shieldDamage: 20 });
+      if (res) { a.poundPhase = ''; a.poundT = 0; a.vy = res === 'blocked' ? -420 : -620; }
+    } else if (bPound) {
+      const res = hurt(state, b, a, b.face,
+        { x: 300, y: -220, damage: POUND_SPEC.headDamage, shieldDamage: 20 });
+      if (res) { b.poundPhase = ''; b.poundT = 0; b.vy = res === 'blocked' ? -420 : -620; }
+    }
+    else if (aStomp) { if (hurt(state, a, b, a.face)) a.vy = -560; }
     else if (bStomp) { if (hurt(state, b, a, b.face)) b.vy = -560; }
     else {
       // Leichte Collision (Leon): minimal ineinander clippen
@@ -2345,6 +2711,8 @@ if (typeof document !== 'undefined') {
         else if (kind === 'bair' && side > 0) straight(-f * aext * LEG_LENGTH, -10 * aext);
         else if (kind === 'nair') straight(side * f * aext * LEG_LENGTH * (side>0?1:0.85), side>0?-6:4);
         else if (kind === 'uair' || kind === 'screw') straight(side * aext * LEG_LENGTH * 0.8, -aext * LEG_LENGTH * 0.75);
+        else if (p.poundPhase) { // Stampfattacke: Beine angezogen, Fuesse unten
+          knee={x:hip.x+side*16,y:hip.y+8}; foot={x:hip.x+side*10,y:y+DUMMY.h-2}; }
         else if (kind === 'dair') { knee={x:hip.x+side*12,y:hip.y+10}; foot={x:hip.x-side*8,y:hip.y+30}; }
         else if (kind === 'dash') { knee={x:hip.x-f*side*10,y:hip.y+20}; foot={x:hip.x-f*side*20,y:y+DUMMY.h-4}; }
         return { knee, foot };
@@ -2390,6 +2758,7 @@ if (typeof document !== 'undefined') {
       const backHand = kind === 'dash'
         ? { x: backElbow.x + f * 16, y: backElbow.y + 6 }
         : { x: backElbow.x - f * 5, y: backElbow.y + 22 };
+      if (p.poundPhase) { backElbow.y = backShoulder.y - 20; backHand.y = backElbow.y - 20; }
       limb(backShoulder.x, backShoulder.y, backElbow.x, backElbow.y, 12, suit.armor2);
       limb(backElbow.x, backElbow.y, backHand.x, backHand.y, 10, suit.armor);
       ctx.fillStyle = suit.helm;
@@ -2430,6 +2799,9 @@ if (typeof document !== 'undefined') {
         const lift = kind === 'jab2' ? -14 * aext : kind === 'jab3' ? -4 : 0;
         hand = { x: shoulder.x + f * reach, y: shoulder.y + lift - Math.max(0,-ext)*10 };
         elbow = { x: shoulder.x + f * reach * 0.52, y: shoulder.y + lift * 0.5 + (aext>=1?0:8) };
+      } else if (p.poundPhase) { // Arme hoch in der Schwebe, im Sturz angelegt
+        elbow = { x: shoulder.x - f * 8, y: shoulder.y - 20 };
+        hand = { x: elbow.x - f * 6, y: elbow.y - 22 };
       } else if (charging) { // Kanone vorgestreckt, Kugel waechst an der Spitze
         hand = { x: shoulder.x + f * ARM_LENGTH, y: shoulder.y };
         elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
@@ -2500,6 +2872,27 @@ if (typeof document !== 'undefined') {
         ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
         for (const box of attackHitboxes({ ...p, x: p.x + shift }))
           ctx.strokeRect(box.x - camX, box.y, box.w, box.h);
+      }
+      // Stampfattacke sichtbar: Speed-Lines im Sturz, Hitbox =
+      // Koerperunterseite, Landungs-Ring = Stosswellen-Hitbox.
+      if (p.poundPhase === 'fall') {
+        ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (const off of [-24, -10, 10, 24]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + off, y - 46 - (state.t * 700 + Math.abs(off) * 3) % 30);
+          ctx.lineTo(cx + off, y - 8); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
+        ctx.strokeRect(x, y + p.h - 26, p.w, 26);
+      }
+      if (p.poundLandT > 0) {
+        const prog = 1 - p.poundLandT / POUND_SPEC.landingLag;
+        ctx.strokeStyle = 'rgba(253,224,71,.9)'; ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(cx, y + p.h - 4, Math.max(6, POUND_SPEC.shockRadius * prog),
+          Math.max(3, 16 * prog), 0, 0, 7);
+        ctx.stroke();
       }
       // Schildblase + Schild-Glow (Leon): Ein geblockter
       // Treffer zeigt keine separate Getroffen-Animation am
@@ -2763,6 +3156,128 @@ if (typeof document !== 'undefined') {
       ctx.beginPath(); ctx.arc(exx, ex.y, ex.r, 0, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(254,240,138,.9)'; ctx.lineWidth = 3; ctx.stroke();
     }
+    // Gegner wie 1.0, eigene einfache Formen je Typ
+    for (const e of state.enemies || []) {
+      if (e.state === 'dead' && e.deathT <= 0) continue;
+      const ex = nearestLoopX(e.x, camX + view.w / 2) - camX;
+      if (ex < -80 || ex > view.w + 80) continue;
+      const cx = ex + e.w / 2, cy = e.y + e.h / 2;
+      const squash = e.state === 'dead' ? Math.max(0.25, e.deathT / 0.45) : 1;
+      ctx.save(); ctx.translate(cx, e.y + e.h); ctx.scale(1, squash);
+      ctx.translate(-cx, -(e.y + e.h));
+      const bob = Math.sin(e.animT * 9) * 2;
+      const eye = (dx2, dy2, r = 3.4) => {
+        ctx.fillStyle = '#fff'; ctx.beginPath();
+        ctx.arc(cx + dx2, cy + dy2, r + 1.6, 0, 7); ctx.fill();
+        ctx.fillStyle = '#111827'; ctx.beginPath();
+        ctx.arc(cx + dx2 + e.dir * 1.6, cy + dy2, r, 0, 7); ctx.fill();
+      };
+      if (e.type === 'walker') {
+        ctx.fillStyle = '#7c4a21';
+        ctx.fillRect(cx - 16, e.y + e.h - 8 + Math.abs(bob), 13, 8);
+        ctx.fillRect(cx + 4, e.y + e.h - 8 + Math.abs(-bob), 13, 8);
+        ctx.fillStyle = '#c98a5a'; ctx.beginPath();
+        ctx.ellipse(cx, cy + bob * 0.4, 20, 18, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#5b3413'; ctx.lineWidth = 2; ctx.stroke();
+        eye(-7, -4); eye(7, -4);
+        ctx.strokeStyle = '#5b3413'; ctx.beginPath();
+        ctx.arc(cx, cy + 8, 7, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      } else if (e.type === 'turtle') {
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(cx - 15, e.y + e.h - 8, 12, 8);
+        ctx.fillRect(cx + 4, e.y + e.h - 8, 12, 8);
+        ctx.fillStyle = '#22c55e'; ctx.beginPath();
+        ctx.ellipse(cx, cy + 4, 21, 16, 0, Math.PI, 0); ctx.fill();
+        ctx.fillRect(cx - 21, cy + 4, 42, 10);
+        ctx.strokeStyle = '#14532d'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(cx, cy + 2, 11, 8, 0, 0, 7); ctx.stroke();
+        ctx.fillStyle = '#bbf7d0'; ctx.beginPath();
+        ctx.arc(cx + e.dir * 20, cy - 2, 8, 0, 7); ctx.fill(); ctx.stroke();
+        eye(e.dir * 22, -4, 2.6);
+      } else if (e.type === 'spiky') {
+        ctx.fillStyle = '#94a3b8';
+        for (let i = 0; i < 9; i++) {
+          const a2 = i / 9 * Math.PI * 2 + e.animT * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a2) * 13, cy + Math.sin(a2) * 13);
+          ctx.lineTo(cx + Math.cos(a2 + 0.22) * 23, cy + Math.sin(a2 + 0.22) * 23);
+          ctx.lineTo(cx + Math.cos(a2 + 0.44) * 13, cy + Math.sin(a2 + 0.44) * 13);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = '#5a6b8a'; ctx.beginPath();
+        ctx.arc(cx, cy, 15, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2; ctx.stroke();
+        eye(-5, -2, 2.8); eye(5, -2, 2.8);
+      } else if (e.type === 'flyer') {
+        const flap = Math.sin(e.animT * 18) * 12;
+        ctx.fillStyle = '#fde68a';
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + sgn * 6, cy - 4);
+          ctx.lineTo(cx + sgn * 30, cy - 16 - flap);
+          ctx.lineTo(cx + sgn * 26, cy + 4);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = '#ffb74d'; ctx.beginPath();
+        ctx.ellipse(cx, cy, 17, 15, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#9a3412'; ctx.lineWidth = 2; ctx.stroke();
+        eye(-6, -3); eye(6, -3);
+        ctx.fillStyle = '#f97316'; ctx.beginPath();
+        ctx.moveTo(cx + e.dir * 12, cy + 3);
+        ctx.lineTo(cx + e.dir * 24, cy + 7);
+        ctx.lineTo(cx + e.dir * 12, cy + 11); ctx.closePath(); ctx.fill();
+      } else if (e.type === 'ghost') {
+        ctx.fillStyle = e.frozen ? '#dbeafe' : '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(cx, cy - 4, 18, Math.PI, 0);
+        ctx.lineTo(cx + 18, e.y + e.h - 4);
+        for (let i = 0; i < 4; i++)
+          ctx.lineTo(cx + 13 - i * 9, e.y + e.h - 12 + (i % 2) * 6);
+        ctx.lineTo(cx - 18, e.y + e.h - 4);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.stroke();
+        eye(-7, -6); eye(7, -6);
+        ctx.fillStyle = '#111827'; ctx.beginPath();
+        ctx.ellipse(cx, cy + 7, 4.5, 6, 0, 0, 7); ctx.fill();
+      } else if (e.type === 'plant') {
+        ctx.strokeStyle = '#15803d'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx, e.spawnY + e.h);
+        ctx.quadraticCurveTo(cx - e.dir * 8, cy + 14, cx, cy + 8); ctx.stroke();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath(); ctx.ellipse(cx - 14, e.spawnY + e.h - 6, 13, 6, -0.5, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx + 14, e.spawnY + e.h - 6, 13, 6, 0.5, 0, 7); ctx.fill();
+        const open = e.biteT > 0 ? 13 : 7 + Math.sin(e.animT * 6) * 2;
+        ctx.fillStyle = '#dc2626'; ctx.beginPath();
+        ctx.ellipse(cx, cy - 4, 19, open + 6, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff';
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + i * 8 - 3, cy - 4 - open);
+          ctx.lineTo(cx + i * 8, cy - 4 - open + 8);
+          ctx.lineTo(cx + i * 8 + 3, cy - 4 - open); ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx + i * 8 - 3, cy - 4 + open);
+          ctx.lineTo(cx + i * 8, cy - 4 + open - 8);
+          ctx.lineTo(cx + i * 8 + 3, cy - 4 + open); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = '#fda4af';
+        for (const [dx2, dy2] of [[-11,-12],[0,-16],[11,-12]]) {
+          ctx.beginPath(); ctx.arc(cx + dx2, cy + dy2, 3.4, 0, 7); ctx.fill();
+        }
+      } else if (e.type === 'lavaBubble') {
+        const flick = Math.sin(e.animT * 16) * 3;
+        ctx.fillStyle = '#f97316'; ctx.beginPath();
+        ctx.moveTo(cx, e.y - 8 + flick);
+        ctx.bezierCurveTo(cx + 19, cy - 6, cx + 15, e.y + e.h, cx, e.y + e.h);
+        ctx.bezierCurveTo(cx - 15, e.y + e.h, cx - 19, cy - 6, cx, e.y - 8 + flick);
+        ctx.fill();
+        ctx.fillStyle = '#facc15'; ctx.beginPath();
+        ctx.ellipse(cx, cy + 8, 10, 13, 0, 0, 7); ctx.fill();
+        eye(-6, -2, 2.8); eye(6, -2, 2.8);
+      }
+      ctx.restore();
+    }
     drawDummy(state.players[1], camX);
     drawDummy(state.players[0], camX);
     for (const pl of state.players) if ((pl.powerHits || 0) > 0) {
@@ -2831,6 +3346,9 @@ if (typeof document !== 'undefined') {
     const moveInfo = a.coffinT > 0 ? '⚰ Sarg!'
       : a.screwStunT > 0 ? '⚽ Gestunnt!'
       : a.football ? '⚽ Orangener Fußball – Landung zum Angriff'
+      : a.poundPhase === 'hover' ? '⬇ Stampfattacke – Sprung = Cancel'
+      : a.poundPhase === 'fall' ? '⬇⬇ STAMPFATTACKE'
+      : a.poundLandT > 0 ? '💥 Stampf-Landung'
       : a.missileFreezeT > 0 ? '🚀 Raketen-Freeze'
       : a.holding ? '🤚 Festgehalten! Richtung+Knopf = Wurf'
       : a.heldBy >= 0 ? '🤚 Festgehalten – mashen zum Befreien!'
@@ -3019,5 +3537,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=maps-items-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=stampf-musik-gegner-1',{updateViaCache:'none'}).catch(() => {});
 }
