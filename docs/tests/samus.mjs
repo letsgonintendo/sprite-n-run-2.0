@@ -49,7 +49,7 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   step(s,[quick,idle],DT);
   ok(p.attackKind==='jab3','Jab-Finisher als dritter');
 }
-// Ladungsschuss: halten laedt, loslassen feuert sichtbare Kugel=Hitbox
+// Ladungsschuss Toggle: druecken laedt ohne Halten, erneut druecken feuert
 {
   const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
   p.x=300;p.face=1;foe.x=760;foe.y=p.y;foe.vx=0;
@@ -60,14 +60,15 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   run(s,idle,80);
   step(s,[spec,idle],DT); // Spezial neutral = Laden startet, kein Jab
   ok(p.charging && p.attackKind==='charge','Spezial neutral startet Laden');
-  run(s,{...idle,special:true},150); // Spezial halten = laden
-  ok(p.chargeT>0.35,'Ladung baut sich beim Spezial-Halten auf '+p.chargeT.toFixed(2));
-  step(s,[idle,idle],DT); // loslassen
-  ok(s.projectiles.length===1,'Loslassen feuert Ladungsschuss');
+  run(s,idle,150); // Toggle: Laden laeuft ohne Spezial zu halten
+  ok(p.charging && p.chargeT>=1.2,'Ladung baut sich ohne Halten bis voll auf '+p.chargeT.toFixed(2));
+  step(s,[spec,idle],DT); // waehrend Laden erneut Spezial = feuern
+  ok(s.projectiles.length===1 && s.projectiles[0].hits===4,
+     'Erneut Spezial feuert vollen Ladungsschuss mit 4 Treffern');
   const pr=s.projectiles[0];
   ok(pr.r>=8 && pr.vx>0,'Kugelgroesse/Geschwindigkeit gesetzt');
   run(s,idle,140);
-  ok(foe.hp===FIGHT.hp-1,'Ladungsschuss trifft Gegner');
+  ok(foe.hp===FIGHT.hp-4,'Voller Ladungsschuss trifft fuer 4');
 }
 // Schraubenwirbel gibt Hoehe, Stampfschlag spikt nach unten
 {
@@ -114,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('attack-spec-1') && sw.includes('attack-spec-1'),'Cache-Bust attack-spec-1');
+  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1'),'Cache-Bust charge-toggle-1');
 }
 console.log(`samus tests ${n} ok`);

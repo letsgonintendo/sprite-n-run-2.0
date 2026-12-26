@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=attack-spec-1">
+  <link rel="stylesheet" href="styles.css?v=charge-toggle-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -454,7 +454,7 @@
               rückwärts + Schnell = starker Rückkick, hoch + Schnell = Bohrtritt nach oben (keine Recovery),
               runter + Schnell = Stampfschlag nach unten (Spike).</p>
               <p><strong>✦ Spezial:</strong> Jede Spezial-Richtung <strong>stoppt dich sofort</strong> und setzt deine Geschwindigkeit zurück, in der Luft und am Boden.
-              <strong>Spezial halten</strong> lädt den <strong>Ladungsschuss</strong>, Loslassen feuert die Energiekugel (voll geladen = stärker, Schnell bricht das Laden ab).
+              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer bleibt <strong>1,2 Sekunden</strong>; die Stärke steigt linear mit der Lade-Dauer auf bis zu <strong>4 Treffer</strong>. Nur <strong>Schild</strong> bricht das Laden ab – der Fortschritt bleibt dann <strong>gespeichert</strong>, und erneutes Spezial drücken lädt die Kugel genau dort weiter.
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>: Die Raketen-Animation dauert <strong>0,7 Sekunden</strong>, solange bleibt der Freeze bestehen und du fällst deutlich langsamer als normal, aber <strong>genau vertikal</strong> nach unten.
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
               <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Beim Fallen kannst du links/rechts lenken, zurückverwandelt wirst du erst bei Bodenkontakt, und erst nach Landung auf einer Oberfläche kannst du wieder angreifen – <strong>Köpfe zählen nicht</strong>. Der Fußball stunnt den Gegner und zieht ihn im selben Verhältnis mit hoch: bis zu <strong>3 Schaden</strong> in regelmäßigen Abständen innerhalb von etwa einer Sekunde, das Bild stockt bei jedem Hit kurz mit Hit-Animation, und beim letzten Hit erscheint ein <strong>Sarg mit christlichem Kreuz</strong> statt des Gegners, mit dumpfem Glockenturm-Sound.
@@ -809,8 +809,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=attack-spec-1"></script>
-    <script type="module" src="src/basic.js?v=attack-spec-1"></script>
-    <script type="module" src="src/menus.js?v=attack-spec-1"></script>
+    <script type="module" src="src/browser-guard.js?v=charge-toggle-1"></script>
+    <script type="module" src="src/basic.js?v=charge-toggle-1"></script>
+    <script type="module" src="src/menus.js?v=charge-toggle-1"></script>
 </body>
 </html>

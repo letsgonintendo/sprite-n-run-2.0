@@ -36,24 +36,34 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!p.charging && s.projectiles.length===0 && s.bombs.length===0,
      'Schnell halten: kein Laden, kein Projektil, keine Bombe');
 }
-// Spezial neutral: kein Jab, Laden, Loslassen feuert; Schnell bricht ab
+// Spezial neutral Toggle: kein Jab, Laden ohne Halten, nur Schild
+// bricht ab und speichert, erneutes Spezial laedt weiter/feuert
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 300; p.face = 1; foe.x = 760; foe.y = p.y;
   step(s,[spec,idle],DT);
   ok(p.charging && p.attackKind==='charge' && p.comboStage===0,
      'Spezial neutral startet Laden statt Jab');
-  run(s,{...idle,special:true},60);
-  step(s,[quick,idle],DT); // Schnell bricht Laden ab
-  ok(!p.charging && s.projectiles.length===0,'Schnell bricht Laden ohne Schuss ab');
-  run(s,idle,80);
-  step(s,[spec,idle],DT);
-  run(s,{...idle,special:true},150);
-  step(s,[idle,idle],DT);
-  ok(s.projectiles.length===1 && s.projectiles[0].kind==='charge',
-     'Spezial loslassen feuert Ladungsschuss');
+  run(s,idle,60); // nicht halten: Toggle laedt trotzdem weiter
+  const stored = p.chargeT;
+  step(s,[quick,idle],DT); // Schnell darf NICHT abbrechen
+  ok(p.charging && p.chargeT>stored && s.projectiles.length===0,
+     'Schnell bricht Laden nicht ab');
+  step(s,[{...idle,shield:true,shieldPressed:true},idle],DT);
+  ok(!p.charging && p.shielding && p.chargeT>stored,
+     'Nur Schild bricht ab und speichert Fortschritt');
+  const saved = p.chargeT;
+  run(s,idle,80); // Schild los, gespeicherte Ladung bleibt
+  ok(!p.charging && p.chargeT===saved,'Gespeicherte Ladung bleibt stehen');
+  step(s,[spec,idle],DT); // erneutes Spezial laedt weiter
+  ok(p.charging && p.chargeT===saved,'Spezial setzt gespeicherte Ladung fort');
+  run(s,idle,30);
+  step(s,[spec,idle],DT); // waehrend Laden erneut Spezial feuert
+  ok(s.projectiles.length===1 && s.projectiles[0].kind==='charge' &&
+     s.projectiles[0].hits===3,
+     'Erneut Spezial feuert im jetzigen Stadium (3 Treffer)');
   run(s,idle,140);
-  ok(foe.hp===FIGHT.hp-1,'Ladungsschuss trifft');
+  ok(foe.hp===FIGHT.hp-3,'Ladungsschuss trifft fuer linear bestimmte 3');
 }
 // Rakete nur Seite+Spezial, eigener Cooldown, trifft
 {
@@ -149,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('attack-spec-1') && sw.includes('attack-spec-1'),'Cache-Bust attack-spec-1');
+  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1'),'Cache-Bust charge-toggle-1');
 }
 console.log(`two-buttons tests ${n} ok`);

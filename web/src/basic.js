@@ -109,7 +109,8 @@ export const FIGHT = Object.freeze({
   // Schnellangriff (⚔) = Jab-Kombo, Beinkick, Axttritt,
   // Wirbeltritt, Dash-Schulter; Luft Drehkick, Flammenstoss,
   // Rueckkick, Bohrtritt, Stampfschlag. Niemals ein Spezial.
-  // Spezialangriff (✦) = Ladungsschuss (halten + loslassen),
+  // Spezialangriff (✦) = Ladungsschuss (Toggle: drücken lädt,
+  // erneut drücken feuert, Schild speichert den Fortschritt),
   // Rakete (Seite), Schraubenwirbel (hoch), Bombe (runter).
   // Niemals ueber den Schnellangriff-Knopf.
   attacks: Object.freeze({
@@ -152,6 +153,23 @@ export const ATTACK_SPEC = Object.freeze({
   screwHits: 3, coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
 });
+// Normal-Spezial = Ball aufladen als Toggle (Leon): einmal
+// Spezial drücken startet das Laden ohne Halten, während des
+// Ladens erneut Spezial drücken feuert im jetzigen Stadium.
+// Nur Schild bricht das Laden ab; der Fortschritt bleibt dann
+// gespeichert und erneutes Spezial lädt genau dort weiter.
+// Am Boden setzt das Laden die Geschwindigkeit auf 0, in der
+// Luft auf 10 %. Die bisherige Lade-Dauer bleibt 1,2 s; die
+// Trefferstärke steigt linear mit der Lade-Dauer auf bis zu
+// 4 Treffer (je Viertel der Ladezeit ein Treffer mehr).
+export const CHARGE_SPEC = Object.freeze({
+  duration: 1.2, maxHits: 4, airSpeedFactor: 0.10,
+});
+export const chargeRatio = chargeT => Math.max(0, Math.min(1,
+  (chargeT || 0) / CHARGE_SPEC.duration));
+export const chargeHits = chargeT => Math.max(1, Math.min(
+  CHARGE_SPEC.maxHits,
+  Math.ceil(chargeRatio(chargeT) * CHARGE_SPEC.maxHits - 1e-9)));
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
 // Umdrehen im Lauf weit nach hinten, Tomahawk = leerer Sprung,
@@ -246,7 +264,7 @@ export function specialKindFor(input, p = null) {
   if (input?.up && !input?.down) return 'screw'; // Recovery nur Spezial
   if (input?.down && !input?.up) return 'bomb';
   if (dir) return 'missile';
-  return 'charge'; // neutral: halten = laden, loslassen = feuern
+  return 'charge'; // neutral: Toggle laden / erneut drücken feuern
 }
 // Kompatibilitaet: attackKindFor liest, welcher Knopf gedrueckt ist.
 // Ohne Spezial-Signal immer Schnellangriff, nie ein Spezial.
@@ -618,7 +636,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   victim.ducking = false;
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
-  victim.attackT = 0; victim.hitDone = true; victim.chargeT = 0; victim.charging = false;
+  victim.attackT = 0; victim.hitDone = true; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
@@ -657,7 +675,7 @@ export function tryGrab(state, attacker, victim) {
   }
   if (victim.invuln > 0.2) return false;
   victim.shielding = false; victim.shieldStun = 0; victim.ducking = false;
-  victim.attackT = 0; victim.charging = false; victim.chargeT = 0;
+  victim.attackT = 0; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
   victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
   attacker.holding = true;
@@ -682,7 +700,7 @@ export function applyScrewHit(state, attacker, victim) {
   victim.hitAnimT = 0.28;
   victim.invuln = Math.max(victim.invuln, 0.40);
   victim.vx = 0; victim.vy = 0; victim.attackT = 0;
-  victim.charging = false; victim.chargeT = 0; victim.shielding = false;
+  victim.charging = false; victim.shielding = false; // Lade-Fortschritt bleibt gespeichert
   state.hitstopT = ATTACK_SPEC.hitstop; // Bild stockt kurz
   if (hitNo >= ATTACK_SPEC.screwHits) {
     attacker.screwTarget = -1; attacker.screwNextHitT = 0;
@@ -883,6 +901,12 @@ export function stepPlayer(state, p, input, dt) {
   // --- Schild-Zustand (Smash-Prinzip) ---
   const shieldHeld = !!input.shield;
   const shieldPressed = !!(input.shieldPressed ?? (shieldHeld && !p.shieldHeldPrev));
+  if (p.charging && shieldPressed) {
+    // Nur Schild bricht das Laden ab (Leon). Der Fortschritt
+    // bleibt gespeichert; erneutes Spezial lädt dort weiter.
+    p.charging = false;
+    state.message = `${p.name}: Ladung gespeichert (${Math.round(chargeRatio(p.chargeT) * 100)}%)`;
+  }
   const dirFresh = dir !== 0 && dir !== (p.prevShieldDir || 0);
   const downFresh = !!input.down && !p.prevShieldDown;
   // Roll-Cancel-Boost-Grab (Guide, Leon): aus dem Initial-Dash
@@ -903,7 +927,7 @@ export function stepPlayer(state, p, input, dt) {
   const shieldBubbleLocked = p.shieldBreakT > 0 || p.landingLag > 0;
   const startDodge = (kind, dodgeDir = 0) => {
     p.shielding = false; p.shieldAge = 0; p.ducking = false;
-    p.charging = false; p.chargeT = 0;
+    p.charging = false; // Schild-Abbruch speichert den Fortschritt
     p.dodgeKind = kind; p.dodgeDir = dodgeDir;
     p.dodgeT = kind === 'roll' ? FIGHT.shield.rollTime
       : kind === 'spot' ? FIGHT.shield.spotTime : FIGHT.shield.airTime;
@@ -956,7 +980,7 @@ export function stepPlayer(state, p, input, dt) {
   if (p.shielding && input.jumpPressed) {
     p.shielding = false; p.shieldDropT = 0;
   }
-  const actionLocked = p.shielding || p.dodgeT > 0 || shieldLocked;
+  const actionLocked = p.shielding || p.dodgeT > 0 || shieldLocked || p.charging;
   p.shieldHeldPrev = shieldHeld;
   p.prevShieldDir = dir; p.prevShieldDown = !!input.down;
   if (input.sprintPressed && !actionLocked) p.sprinting = !p.sprinting;
@@ -1034,8 +1058,12 @@ export function stepPlayer(state, p, input, dt) {
     if (Math.abs(p.vx) > speedCap) {
       p.vx = Math.sign(p.vx) * Math.max(speedCap, Math.abs(p.vx) - 900 * dt);
     }
-  } else if (p.missileFreezeT > 0 || p.charging) {
+  } else if (p.missileFreezeT > 0) {
     p.vx = 0; // Raketen-Freeze: genau vertikal, kein Lenken
+  } else if (p.charging) {
+    // Laden in der Luft: Geschwindigkeit wurde beim Start auf
+    // 10 % gesetzt und bleibt ohne Lenken genau dabei (Leon).
+    // Schwerkraft wirkt weiter, Landung stoppt am Boden auf 0.
   } else if (dir && !actionLocked) {
     const momentum = Math.min(1, Math.abs(p.vx) / MOVE.sprintSpeed);
     if (p.vx === 0 || Math.sign(p.vx) === dir) {
@@ -1062,7 +1090,7 @@ export function stepPlayer(state, p, input, dt) {
 
   // Spruenge: Boden/Triple > Wall > Doppel. Aus dem Schild darf
   // man springen, in Dodge/Stun/Bruch nicht.
-  const canJump = p.dodgeT <= 0 && !shieldLocked && p.missileFreezeT <= 0;
+  const canJump = p.dodgeT <= 0 && !shieldLocked && p.missileFreezeT <= 0 && !p.charging;
   if (canJump && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
   else if (canJump && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
   else if (canJump && p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump &&
@@ -1097,12 +1125,13 @@ export function stepPlayer(state, p, input, dt) {
   const specialHeld = !!input.special;
   if (!state.projectiles) state.projectiles = [];
   if (!state.bombs) state.bombs = [];
-  // Ladungsschuss (Spezial neutral): Spezial halten laedt,
-  // Loslassen feuert. Sichtbare Kugelgroesse = Hitbox.
-  // Schnellangriff druecken bricht das Laden ab (kein Schuss).
-  if (p.charging && (quickPressed || shieldPressed)) {
-    p.charging = false; p.chargeT = 0;
-  }
+  // Ladungsschuss (Spezial neutral) als Toggle (Leon):
+  // Spezial druecken startet/setzt das Laden fort, ohne dass
+  // man halten muss. Waehrend des Ladens erneut Spezial
+  // druecken feuert die Kugel im jetzigen Stadium. Nur Schild
+  // bricht das Laden ab (oben) und speichert den Fortschritt;
+  // Schnell/Greifen/Lenken/Springen brechen es nicht ab.
+  // Sichtbare Kugelgroesse = Hitbox.
   // Aus dem Schild nur Angriff nach oben (Smash-Prinzip), sonst
   // blockt das Schild Angriffe. Drop-Lag nach Loslassen ebenso.
   const upOutOfShield = p.shielding && input.up && !input.down &&
@@ -1114,19 +1143,25 @@ export function stepPlayer(state, p, input, dt) {
     p.missileFreezeT > 0 ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
   if (p.charging) {
-    if (specialHeld) p.chargeT = Math.min(1.2, (p.chargeT||0) + dt);
-    else {
-      const ratio = Math.min(1, (p.chargeT||0) / 1.2), r = 7 + 13 * ratio;
+    if (specialPressed) {
+      const ratio = chargeRatio(p.chargeT), hits = chargeHits(p.chargeT);
+      const r = 7 + 13 * ratio;
       const sh = shoulderPoint(p);
       state.projectiles.push({ kind:'charge', owner:p.id,
         x:sh.x + p.face*(ARM_LENGTH+r), y:sh.y,
-        vx:p.face*(540+320*ratio), r, life:1.4, full:ratio>0.92 });
+        vx:p.face*(540+320*ratio), r, life:1.4,
+        full:ratio>=1, ratio, hits, damage:hits });
       p.attackKind = 'charge';
       const ccfg = FIGHT.attacks.charge;
       p.attackT = ccfg.time; p.attackCd = Math.max(p.attackCd, ccfg.cooldown);
       p.hitDone = true; // Projektil ist die Hitbox, kein Nahkampf-Treffer
-      state.message = `${p.name}: Ladungsschuss${ratio>0.92?' (voll!)':''}`;
-      p.charging = false; p.chargeT = 0;
+      state.message = `${p.name}: Ladungsschuss ${hits} Treffer${ratio>=1?' (voll!)':''}`;
+      p.charging = false; p.chargeT = 0; // Feuern verbraucht die Ladung
+    } else {
+      // Toggle: Laden laeuft ohne Halten weiter, bisherige
+      // Dauer 1,2 s bis voll. Loslassen feuert NICHT mehr.
+      p.chargeT = Math.min(CHARGE_SPEC.duration,
+        (p.chargeT || 0) + dt);
     }
   }
   p.attackHeldPrev = specialHeld;
@@ -1212,11 +1247,17 @@ export function stepPlayer(state, p, input, dt) {
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
     const kind = specialKindFor(input, p);
     if (kind === 'charge') {
-      // Spezial setzt die Geschwindigkeit zurueck (Leon), auch
-      // neutral: sofortiger Stopp, dann Laden.
-      p.vx = 0; p.vy = 0;
-      p.charging = true; p.chargeT = 0; p.attackKind = 'charge';
+      // Toggle-Start/Fortsetzen (Leon): gespeicherter Fortschritt
+      // bleibt stehen und laedt von dort weiter. Am Boden wird
+      // die Geschwindigkeit auf 0 gesetzt, in der Luft auf 10 %.
+      if (p.grounded) { p.vx = 0; p.vy = 0; }
+      else {
+        p.vx *= CHARGE_SPEC.airSpeedFactor;
+        p.vy *= CHARGE_SPEC.airSpeedFactor;
+      }
+      p.charging = true; p.attackKind = 'charge';
       p.comboStage = 0; p.comboWindow = 0;
+      state.message = `${p.name}: Ladungsschuss lädt (${Math.round(chargeRatio(p.chargeT) * 100)}%)`;
     } else if (kind === 'missile' && p.missileCd <= 0) {
       // Seite+Spezial stoppt sofort (Luft+Boden), Freeze bleibt
       // die ganze 0,7-s-Raketen-Animation bestehen (Leon).
@@ -1279,7 +1320,7 @@ export function stepPlayer(state, p, input, dt) {
           p.screwOffsetX = loopDelta(p.x, foe.x);
           p.screwOffsetY = foe.y - p.y;
           foe.screwStunT = 1; foe.attackT = 0;
-          foe.charging = false; foe.chargeT = 0;
+          foe.charging = false; // Lade-Fortschritt bleibt gespeichert
           if (foe.holding) releaseGrab(state, foe);
           applyScrewHit(state, p, foe);
           p.hitDone = true;
@@ -1372,12 +1413,19 @@ export function botInput(state, dt) {
     input.left = input.right = false;
     return input;
   }
-  // Bot laedt den Ladungsschuss mit dem SPEZIAL-Knopf: halten,
-  // dann loslassen (nie ueber Schnellangriff).
+  // Bot laedt den Ladungsschuss wie ein Mensch als Toggle:
+  // Spezial einmal druecken startet/setzt fort, Laden laeuft
+  // ohne Halten, Spezial erneut druecken feuert. Nie Schnell.
   if (me._botCharge > 0) {
-    me._botCharge -= dt; input.special = me._botCharge > 0;
-    input.left = input.right = false; me.face = Math.sign(dx) || me.face;
-    return input;
+    if (!me.charging) { me._botCharge = 0; }
+    else {
+      me._botCharge -= dt;
+      input.left = input.right = false; me.face = Math.sign(dx) || me.face;
+      if (me._botCharge <= 0) {
+        input.special = true; input.specialPressed = true;
+      }
+      return input;
+    }
   }
   // Bot greift wie ein Mensch: Gegner haelt Schild nah = Greifen
   // durchs Schild; festgehalten = mashen; haelt selbst = werfen.
@@ -1409,7 +1457,7 @@ export function botInput(state, dt) {
     }
     if (me.grounded && Math.abs(dx) > 210 && Math.abs(dx) < 460 &&
         Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0 && !me.charging) {
-      me._botCharge = 0.62;
+      me._botCharge = Math.max(0.05, 0.62 - (me.chargeT || 0));
       input.special = true; input.specialPressed = true;
       input.left = input.right = false; me.face = Math.sign(dx) || me.face;
       return input;
@@ -1450,8 +1498,13 @@ export function step(state, inputs, dt) {
       ? { x:pr.x-(pr.w||36)/2, y:pr.y-(pr.h||16)/2, w:pr.w||36, h:pr.h||16 }
       : { x:pr.x-pr.r, y:pr.y-pr.r, w:pr.r*2, h:pr.r*2 };
     if (pr.life > 0 && overlap(box, {...foe, x:fx})) {
+      const ratio = pr.kind === 'charge'
+        ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
       const knock = pr.kind === 'missile'
-        ? { x:460, y:-280, shieldDamage:18 } : { x: pr.full?620:430, y:-300, shieldDamage: pr.full?24:14 };
+        ? { x:460, y:-280, shieldDamage:18 }
+        : { x:430 + 190 * ratio, y:-300,
+            shieldDamage:14 + 10 * ratio,
+            damage:pr.damage ?? pr.hits ?? (pr.full ? 4 : 1) };
       if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) pr.life = 0;
     }
     const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(pr.y/UNIT));
@@ -2044,11 +2097,15 @@ if (typeof document !== 'undefined') {
         ctx.beginPath(); ctx.moveTo(shoulder.x, shoulder.y);
         ctx.lineTo(cx + f * (p.w + 6), shoulder.y); ctx.stroke();
       }
-      if (charging) { // Ladekugel waechst, Groesse = spaetere Hitbox
-        const ratio = Math.min(1, p.chargeT / 1.2), r = 7 + 13 * ratio;
-        ctx.fillStyle = ratio > 0.92 ? '#fef08a' : 'rgba(103,232,249,.9)';
+      if (charging || (p.chargeT || 0) > 0) {
+        // Ladekugel waechst, Groesse = spaetere Hitbox. Nach
+        // Schild-Abbruch bleibt sie als gespeicherte Ladung
+        // sichtbar an der Kanone, bis Spezial weiterlaedt/feuert.
+        const ratio = chargeRatio(p.chargeT), r = 7 + 13 * ratio;
+        ctx.fillStyle = ratio >= 1 ? '#fef08a' : 'rgba(103,232,249,.9)';
         ctx.beginPath(); ctx.arc(hand.x + f * r, hand.y, r, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = charging ? '#fff' : '#fef08a';
+        ctx.lineWidth = charging ? 2 : 3; ctx.stroke();
       }
       if (attackIsActive(p)) {
         ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
@@ -2275,7 +2332,9 @@ if (typeof document !== 'undefined') {
       : a.shielding || a.shieldGlowT > 0
         ? `🛡 Schild ${Math.ceil(shieldGlowVisual(a).displayHp)}%${a.shieldGlowT > 0 ? ` · Glow −${Math.round(a.shieldGlowDamage)}%` : ''}`
       : a.charging
-        ? `✦ Ladungsschuss ${Math.round(Math.min(1,a.chargeT/1.2)*100)}% – Spezial loslassen!`
+        ? `✦ Ladungsschuss ${Math.round(chargeRatio(a.chargeT)*100)}% · ${chargeHits(a.chargeT)} Treffer – Spezial erneut = feuern, Schild = speichern`
+      : (a.chargeT || 0) > 0
+        ? `✦ Ladung gespeichert ${Math.round(chargeRatio(a.chargeT)*100)}% · ${chargeHits(a.chargeT)} Treffer – Spezial lädt weiter`
       : a.attackT > 0 ? (MOVE_NAMES[a.attackKind] || '')
       : a.chainWindow > 0 && canTriple(a)
         ? `Triple-Fenster → Sprung ${a.chainStage}`
@@ -2433,5 +2492,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=attack-spec-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=charge-toggle-1',{updateViaCache:'none'}).catch(() => {});
 }

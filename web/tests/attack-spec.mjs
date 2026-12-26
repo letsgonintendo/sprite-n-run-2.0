@@ -72,7 +72,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   p.x = 500; p.y = 280; p.grounded = false; p.vx = 400; p.vy = 300;
   s.players[1].x = 1500;
   step(s,[spec,idle],DT);
-  ok(p.charging && p.vx === 0 && p.vy === 0,'Neutral+Spezial Luft stoppt sofort');
+  ok(p.charging && Math.abs(p.vx-40)<0.001 && p.vy>0 && p.vy<40,'Neutral+Spezial Luft setzt Geschwindigkeit auf 10%');
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 500; q.vx = 380; s2.players[1].x = 1500;
   step(s2,[{...spec,down:true},idle],DT);
@@ -193,7 +193,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('attack-spec-1') && sw.includes('attack-spec-1'),
-     'Cache-Bust attack-spec-1');
+  ok(html.includes('charge-toggle-1') && sw.includes('charge-toggle-1'),
+     'Cache-Bust charge-toggle-1');
 }
 console.log(`attack-spec tests ${n} ok`);
