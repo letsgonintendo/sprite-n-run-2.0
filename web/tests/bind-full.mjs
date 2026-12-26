@@ -46,9 +46,13 @@ ok(basic.includes("Schnellangriff:['KeyF']")&&
    basic.includes("Spezialangriff:['Slash']"),'key defaults');
 ok(menus.includes("addEventListener('mousedown',onMouse,true)")&&
    menus.includes('mouseButtonName(e.button)'),'rechtsklick capture');
-ok(basic.includes('boundMouse(action,i)')&&basic.includes('boundKey(action,i)'),
-   'belegung wirkt im spiel je spieler');
-ok(basic.includes('connectedPads()[i]'),'zweites gamepad spieler 2');
+ok(basic.includes('assign.keyboardMouse')&&
+   basic.includes('boundKey(action,i)')&&
+   basic.includes('boundMouse(action,i)'),
+   'tastatur+maus immer p1');
+ok(basic.includes('connectedPads()[assign.padIndex]')&&
+   basic.includes('padIndex:player === 0 ? -1 : player - 1'),
+   'erster controller p2, zweiter p3');
 ok(basic.includes('customBindings.deadzone[i]')&&
    basic.includes('customBindings.calibration[i]'),
    'deadzone/kalibrierung im spiel');
@@ -74,8 +78,8 @@ ok(css.includes('.pad-focused'),'fokus neon-orange css');
 ok(html.includes('Komplette Tastenbelegung')&&
    html.includes('Switch Pro')&&html.includes('PlayStation'),
    'hilfe belegung');
-ok(html.includes('bind-full-1')&&sw.includes('bind-full-1')&&
-   sw.includes('src/menus.js?v=bind-full-1'),'cache bind-full-1');
+ok(html.includes('split-2p-1')&&sw.includes('split-2p-1')&&
+   sw.includes('src/menus.js?v=split-2p-1'),'cache split-2p-1');
 // Sprint Halten-Modus im Sim: gehalten = sprinten, loslassen = stopp
 const idle={left:false,right:true,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,

@@ -38,8 +38,8 @@ ok(nearestLoopX(WORLD.w - 10, 10) === -10, 'copy left of seam');
 ok(loopDelta(WORLD.w - 30, 30) === 60, 'delta across seam');
 ok(loopDelta(30, WORLD.w - 30) === -60, 'delta back across seam');
 ok(!basic.includes('WORLD.w - canvas.width'), 'camera not clamped to world');
-ok(basic.includes('nearestLoopX(p1.x + p1.w / 2'), 'camera follows loop copy');
-ok(basic.includes('photoCam.x - canvas.width / 2'), 'photo center no clamp');
+ok(basic.includes('nearestLoopX(player.x + player.w / 2')&&basic.includes('cameraXForPlayer('), 'camera follows loop copy');
+ok(basic.includes('photoCam.x - view.w / 2'), 'photo center no clamp');
 
 // Verhalten: ueber die Naht laufen = Bildschirmposition laeuft weiter
 {

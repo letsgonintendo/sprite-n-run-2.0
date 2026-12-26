@@ -472,6 +472,39 @@ export function nearestLoopX(x, refX) {
 export function loopDelta(fromX, toX) {
   return nearestLoopX(toX, fromX) - fromX;
 }
+// 2-Spieler-Modus (Leon): Screen vertikal halbiert (links/rechts),
+// jeder Spieler hat seinen eigenen Character und seine eigene
+// Kamera auf seiner Haelfte. Gegen CPU bleibt es ein Vollbild.
+export function splitScreenViewports(width, height, mode) {
+  if (mode !== '2p') return [{ player:0, x:0, y:0, w:width, h:height }];
+  const half = Math.floor(width / 2);
+  return [
+    { player:0, x:0, y:0, w:half, h:height },
+    { player:1, x:half, y:0, w:width - half, h:height },
+  ];
+}
+// Geraete-Zuordnung am PC (Leon): Tastatur+Maus sind immer
+// Spieler 1. Der erste gelistete Controller ist Spieler 2, der
+// zweite Spieler 3, der dritte Spieler 4 - egal, welcher
+// Controller es ist. Gegen CPU darf der erste Controller den
+// eigenen Character (P1) steuern, sonst waere Solo mit
+// Controller unspielbar; im 2-Spieler-Modus gilt die Zuordnung
+// strikt und P1 bekommt keinen Controller.
+export function inputAssignment(player, mode = '2p') {
+  if (mode !== '2p') return { keyboardMouse:player === 0,
+    padIndex:player === 0 ? 0 : -1, touch:player === 0 };
+  return { keyboardMouse:player === 0,
+    padIndex:player === 0 ? -1 : player - 1, touch:player === 0 };
+}
+// Eigene Kamera je Spieler: folgt der naechsten Loop-Kopie des
+// eigenen Characters und laeuft ueber die Naht weiter.
+export function cameraXForPlayer(player, current, viewW) {
+  const ref = (current ?? player.x) + viewW / 2;
+  const target = nearestLoopX(player.x + player.w / 2, ref) - viewW / 2;
+  return current === null || current === undefined ||
+      Math.abs(target - current) > WORLD.w / 2
+    ? target : current + (target - current) * 0.22;
+}
 
 function solidsAround(p) {
   const out = [];
@@ -1601,9 +1634,11 @@ if (typeof document !== 'undefined') {
   const keys = new Set();
   const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, sprintPulse: false, sprintHeld: false };
   let prev = [{}, {}];
-  let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
+  let suppressPadJump = [false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
-  let camX = null; // kontinuierlich, loopt mit der Welt (kein Teleport)
+  let camX = null; // P1/Foto, kontinuierlich (kein Teleport)
+  let camXs = [null, null]; // eigene Kamera je Spieler (2P)
+  let view = { player:0, x:0, y:0, w:1280, h:720 };
 
   // Inputs duerfen nie gelockt bleiben (Leon): Pause/Menue versteckt
   // die Touch-Ebene, waehrend Finger noch drauf sind -> pointerup
@@ -1811,10 +1846,12 @@ if (typeof document !== 'undefined') {
   });
 
   function readRaw(i) {
-    // Spieler i: eigener Controller (i-ter verbundener), eigene
-    // Tastatur-/Maus-Belegung, Touch nur Spieler 1. Zwei Knoepfe
-    // strikt getrennt: Schnell nie Spezial, Spezial nie Schnell.
-    const pad=connectedPads()[i]||null;
+    // Zuordnung (Leon): Tastatur+Maus immer P1; im 2P-Modus ist
+    // der erste gelistete Controller P2, der zweite P3 usw.
+    // Touch bleibt P1. Zwei Knoepfe strikt getrennt.
+    const assign=inputAssignment(i,state.mode);
+    const pad=assign.padIndex>=0
+      ?connectedPads()[assign.padIndex]||null:null;
     const dz=customBindings.deadzone[i]||{left:0.15,right:0.15};
     const cal=customBindings.calibration[i]||
       {left:{x:0,y:0},right:{x:0,y:0}};
@@ -1833,7 +1870,8 @@ if (typeof document !== 'undefined') {
     const boundPad=action=>(customBindings.pad[i]?.[action]||[])
       .some(b=>typeof b==='number'
         ?!!pad?.buttons?.[b]?.pressed:!!stick[b]);
-    const held=action=>boundKey(action,i)||boundMouse(action,i)||
+    const held=action=>(assign.keyboardMouse&&
+        (boundKey(action,i)||boundMouse(action,i)))||
       boundPad(action);
     const quickKey=held('Schnellangriff');
     const specialKey=held('Spezialangriff');
@@ -1845,21 +1883,22 @@ if (typeof document !== 'undefined') {
     const upInputs=new Set([...(customBindings.key[i]?.Oben||[]),
       ...(customBindings.mouse[i]?.Oben||[]),
       ...(customBindings.pad[i]?.Oben||[])]);
-    const jumpDistinct=
+    const jumpDistinct=(assign.keyboardMouse&&(
       (customBindings.key[i]?.Sprung||[])
         .some(c=>keys.has(c)&&!upInputs.has(c))||
       (customBindings.mouse[i]?.Sprung||[])
-        .some(b=>mouseButtons.has(b)&&!upInputs.has(b))||
+        .some(b=>mouseButtons.has(b)&&!upInputs.has(b))))||
       (customBindings.pad[i]?.Sprung||[])
         .some(b=>!upInputs.has(b)&&(typeof b==='number'
           ?!!pad?.buttons?.[b]?.pressed:!!stick[b]));
     let jump=(held('Sprung')&&(!attackKey||jumpDistinct))||
       (i===0&&touch.jump);
     let special=specialKey||(i===0&&touch.special);
-    if(i===0&&suppressPadJump){
-      // A/Bestaetigen im Pause-Menue = weiter, kein Sprung/Spezial
+    if(suppressPadJump[i]){
+      // Bestaetigen im Pause-Menue = weiter, kein Sprung/Spezial
+      // (je Spieler, bis seine Knoepfe losgelassen sind)
       if(!held('Sprung')&&!held('Spezialangriff'))
-        suppressPadJump=false;
+        suppressPadJump[i]=false;
       else{ jump=i===0&&touch.jump; special=i===0&&touch.special; }
     }
     const sprintBind=held('Sprint');
@@ -1913,10 +1952,10 @@ if (typeof document !== 'undefined') {
   ];
   function drawDummy(p, camX) {
     const suit = SUITS[p.id] || SUITS[0];
-    const baseShift = nearestLoopX(p.x, camX + canvas.width / 2) - p.x;
+    const baseShift = nearestLoopX(p.x, camX + view.w / 2) - p.x;
     for (const shift of [baseShift - WORLD.w, baseShift, baseShift + WORLD.w]) {
       const x = p.x + shift - camX, y = p.y;
-      if (x < -180 || x > canvas.width + 180) continue;
+      if (x < -180 || x > view.w + 180) continue;
       ctx.save();
       if (p.invuln > 0 && p.coffinT <= 0 && p.screwStunT <= 0 &&
           Math.floor(state.t * 16) % 2) ctx.globalAlpha = 0.45;
@@ -2265,47 +2304,36 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  function draw() {
-    const p1 = state.players[0];
-    if (photoCam.active) {
-      // Foto: anvisierter Punkt bleibt Mittelpunkt, Kulisse loopt rundum
-      camX = photoCam.x - canvas.width / 2;
-    } else {
-      // Kamera folgt der naechsten Loop-Kopie des Protagonisten und
-      // laeuft ueber die Naht weiter – kein Spawn auf der anderen Seite.
-      const ref = (camX ?? p1.x) + canvas.width / 2;
-      const target = nearestLoopX(p1.x + p1.w / 2, ref) - canvas.width / 2;
-      camX = camX === null || Math.abs(target - camX) > WORLD.w / 2
-        ? target : camX + (target - camX) * 0.22;
-    }
-    ctx.fillStyle = '#20262e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  function drawWorld(camX) {
+    ctx.fillStyle = '#20262e'; ctx.fillRect(0, 0, view.w, canvas.height);
     ctx.save();
     if (photoCam.active) {
-      ctx.translate(canvas.width/2, canvas.height/2);
+      ctx.translate(view.w/2, canvas.height/2);
       ctx.rotate(photoCam.roll);
       ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
-      ctx.translate(-canvas.width/2, -photoCam.y + photoCam.pitch*120);
+      ctx.translate(-view.w/2, -photoCam.y + photoCam.pitch*120);
     } else if (graphics.zoom !== 1) {
-      ctx.translate(canvas.width/2, canvas.height/2);
+      // Zoom um die Mitte der eigenen Bildschirmhaelfte
+      ctx.translate(view.w/2, canvas.height/2);
       ctx.scale(graphics.zoom, graphics.zoom);
-      ctx.translate(-canvas.width/2, -canvas.height/2);
+      ctx.translate(-view.w/2, -canvas.height/2);
     }
     if (graphics.quality !== 'lite') {
       ctx.strokeStyle = graphics.quality === 'high'
         ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
-      for (let gx = -(((camX % UNIT) + UNIT) % UNIT); gx < canvas.width; gx += UNIT) {
+      for (let gx = -(((camX % UNIT) + UNIT) % UNIT); gx < view.w; gx += UNIT) {
         ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
       }
       for (let gy = 0; gy < canvas.height; gy += UNIT) {
-        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(view.w, gy); ctx.stroke();
       }
     }
-    const sphereX = nearestLoopX(state.sphere.x, camX + canvas.width / 2);
+    const sphereX = nearestLoopX(state.sphere.x, camX + view.w / 2);
     ctx.fillStyle = '#e5e7eb';
     ctx.beginPath(); ctx.arc(sphereX - camX, state.sphere.y, state.sphere.r, 0, 7); ctx.fill();
     ctx.strokeStyle = '#222'; ctx.stroke();
-    const tx0 = Math.floor(camX / UNIT) - 1, tx1 = tx0 + canvas.width / UNIT + 2;
+    const tx0 = Math.floor(camX / UNIT) - 1, tx1 = tx0 + view.w / UNIT + 2;
     for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const b = blockAt(tx, ty);
       if (!b) continue;
@@ -2323,7 +2351,7 @@ if (typeof document !== 'undefined') {
       }
     }
     for (const pr of state.projectiles || []) {
-      const px = nearestLoopX(pr.x, camX + canvas.width/2) - camX;
+      const px = nearestLoopX(pr.x, camX + view.w/2) - camX;
       if (pr.kind === 'missile') { // sichtbarer Koerper 36x16 = Hitbox
         const dir = Math.sign(pr.vx) || 1;
         ctx.fillStyle = 'rgba(249,115,22,.85)'; // Flamme hinten
@@ -2346,14 +2374,14 @@ if (typeof document !== 'undefined') {
       }
     }
     for (const bo of state.bombs || []) { // Bombe blinkt vor Explosion
-      const bx = nearestLoopX(bo.x, camX + canvas.width/2) - camX;
+      const bx = nearestLoopX(bo.x, camX + view.w/2) - camX;
       ctx.fillStyle = bo.fuse < 0.35 && Math.floor(state.t*16)%2 ? '#ef4444' : '#1f2937';
       ctx.beginPath(); ctx.arc(bx, bo.y, bo.r, 0, 7); ctx.fill();
       ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = '#facc15'; ctx.fillRect(bx - 2, bo.y - bo.r - 6, 4, 6);
     }
     for (const ex of state.explosions || []) { // Radius = Treffer-Radius
-      const exx = nearestLoopX(ex.x, camX + canvas.width/2) - camX;
+      const exx = nearestLoopX(ex.x, camX + view.w/2) - camX;
       ctx.fillStyle = 'rgba(249,115,22,.45)';
       ctx.beginPath(); ctx.arc(exx, ex.y, ex.r, 0, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(254,240,138,.9)'; ctx.lineWidth = 3; ctx.stroke();
@@ -2361,6 +2389,50 @@ if (typeof document !== 'undefined') {
     drawDummy(state.players[1], camX);
     drawDummy(state.players[0], camX);
     ctx.restore();
+  }
+
+  function draw() {
+    const viewports = photoCam.active
+      ? [{ player:0, x:0, y:0, w:canvas.width, h:canvas.height }]
+      : splitScreenViewports(canvas.width, canvas.height, state.mode);
+    for (const vp of viewports) {
+      view = vp;
+      let cam;
+      if (photoCam.active) {
+        // Foto: anvisierter Punkt bleibt Mittelpunkt, Kulisse loopt
+        camX = photoCam.x - view.w / 2; cam = camX;
+      } else {
+        // Eigene Kamera auf den eigenen Character (Leon)
+        camXs[vp.player] = cameraXForPlayer(
+          state.players[vp.player], camXs[vp.player], view.w);
+        cam = camXs[vp.player];
+        if (vp.player === 0) camX = cam;
+      }
+      ctx.save();
+      ctx.beginPath(); ctx.rect(vp.x, vp.y, vp.w, vp.h); ctx.clip();
+      ctx.translate(vp.x, vp.y);
+      drawWorld(cam);
+      if (viewports.length > 1) {
+        // Beschriftung der eigenen Haelfte: Character + Geraet
+        const pl = state.players[vp.player];
+        const label = vp.player === 0
+          ? `P1 · ${pl.name} · Tastatur+Maus`
+          : `P2 · ${pl.name} · Controller 1`;
+        ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'left';
+        const tw = ctx.measureText(label).width + 22;
+        ctx.fillStyle = vp.player === 0
+          ? 'rgba(30,64,175,.78)' : 'rgba(153,27,27,.78)';
+        ctx.fillRect(10, 10, tw, 30);
+        ctx.fillStyle = '#fff'; ctx.fillText(label, 21, 31);
+      }
+      ctx.restore();
+    }
+    if (viewports.length > 1) { // vertikale Trennlinie
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(canvas.width / 2 - 2, 0, 4, canvas.height);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
+    }
     const [a, b] = state.players;
     const sprintBtn = document.querySelector('[data-touch="sprint"]');
     if (sprintBtn) {
@@ -2395,8 +2467,9 @@ if (typeof document !== 'undefined') {
     const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
     setText('score1',`HP ${'♥'.repeat(Math.max(0,a.hp))} · K.O. ${a.kos}/${FIGHT.winKOs}`);
     setText('score2',`HP ${'♥'.repeat(Math.max(0,b.hp))} · K.O. ${b.kos}/${FIGHT.winKOs}`);
+    setText('player1Name',a.name); setText('player2Name',b.name);
     setText('meta1',moveInfo); setText('meta2',state.message||'');
-    setText('roundLabel', state.mode==='cpu'?'Gegen CPU':'2 Spieler lokal');
+    setText('roundLabel', state.mode==='cpu'?'Gegen CPU':'2 Spieler · Split-Screen');
     if (state.over && !resultShown) {
       resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
@@ -2444,12 +2517,15 @@ if (typeof document !== 'undefined') {
   requestAnimationFrame(frame);
   window.__snrMarkBooted?.();
 
-  function start(mode) {
+  function start(mode, names) {
     document.body.classList.add('playing');
     state = makeState(mode === 'cpu' ? 'cpu' : '2p');
+    // Jeder spielt seinen eigenen gewaehlten Character (Leon)
+    if (Array.isArray(names)) names.forEach((name,i)=>{
+      if (name && state.players[i]) state.players[i].name = name; });
     clearInputs();
     prev = [{}, {}]; paused = false; resultShown = false;
-    photoCam.active = false; camX = null;
+    photoCam.active = false; camX = null; camXs = [null, null];
     last = performance.now();
   }
   // Hooks fuer die 1.0-Menues (src/menus.js)
@@ -2465,10 +2541,12 @@ if (typeof document !== 'undefined') {
       touch.sprintPulse = false;
       paused = false; last = performance.now();
     },
-    suppressPadJump: () => { suppressPadJump = true; },
+    suppressPadJump: () => { suppressPadJump = [true,true]; },
     setGraphics: (g) => { graphics = { ...graphics, ...g }; },
     get graphics() { return graphics; },
     get camX() { return camX; },
+    get camXs() { return camXs; },
+    get viewports() { return splitScreenViewports(canvas.width, canvas.height, state.mode); },
     get state() { return state; },
     get paused() { return paused; },
     photoCam,
@@ -2543,5 +2621,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-full-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=split-2p-1',{updateViaCache:'none'}).catch(() => {});
 }

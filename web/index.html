@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=bind-full-1">
+  <link rel="stylesheet" href="styles.css?v=split-2p-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -136,7 +136,7 @@
             <button class="fly-item cat-bar mode-bar cat-2p" id="flowLocal" type="button" data-cat="2p">
               <span class="fly-symbol cat-symbol sym-2p" aria-hidden="true">👥</span>
               <span class="fly-label cat-label">2 Spieler lokal</span>
-              <span class="fly-sub cat-sub">Beide an einem Gerät</span>
+              <span class="fly-sub cat-sub">Screen vertikal halbiert · jeder eigene Kamera · P1 Tastatur+Maus · P2 Controller 1</span>
             </button>
             <button class="fly-item cat-bar mode-bar cat-face" id="flowFace" type="button" data-cat="face">
               <span class="fly-symbol cat-symbol sym-face" aria-hidden="true">🙃</span>
@@ -320,7 +320,7 @@
               gegen ihn zu springen ist kein Stomp. Mit der <strong>Stampfattacke</strong>
               (Ground Pound) triffst du ihn von oben mit Wucht. Sie ist eine eigene
               Aktion in der Belegung: Standard ist Pad/Stick/Kreuz nach unten
-              (Tastatur S / Spieler 2 ↓) – im Steuerungs-Editor kannst du sie frei
+              (Tastatur S bei P1 / Controller runter bei P2) – im Steuerungs-Editor kannst du sie frei
               umbelegen, mehrfach belegen oder mit dem roten ✕ ganz löschen.
               8 Münzen geben ein Power-up;
               pro Map warten <strong>8–15 Münzen</strong> auf dich.</p>
@@ -338,7 +338,7 @@
               <strong>Schubsen/Schild</strong>: Stoße deinen Gegner weg – am besten
               Richtung Abgrund oder Portal – oder wehre mit dem Schild einen Treffer ab,
               statt einen Sprite zu verlieren. Tastatur: <strong>V</strong> (Spieler 1) /
-              <strong>Komma</strong> (Spieler 2), Gamepad: <strong>ZL / ZR</strong>.</p>
+              <strong>H</strong> (Spieler 1), Gamepad: <strong>ZL / ZR</strong>.</p>
             <h3>❓ ?-Blöcke &amp; Item-Boxen: Timing ist alles</h3>
             <p>Die ?-Blöcke sind Mini-Anzeigen: Sie zeigen nacheinander alle Items.
               Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du den Block
@@ -408,11 +408,10 @@
               <li><strong>Halten</strong>: Angriff = Schild/Charge, Sprung = Gleiten
                 (runter = Sturzflug, hoch = steigen) und Schwimmen, Heavy = Richtung wählen.</li>
             </ul>
-            <p>Im 2-Spieler-Modus bekommt Spieler 2 oben eine Mini-Buttonleiste.
-              Oder wähle <strong>„2P Touch gegenüber“</strong>: Der Bildschirm teilt sich
-              waagerecht, die obere Hälfte ist um 180° gedreht – ihr sitzt euch gegenüber
-              und jeder spielt seine Hälfte mit eigenem Joystick, Buttons und Gesten
-              in eigener Blickrichtung.
+            <p>Im <strong>2-Spieler-Modus</strong> ist der Screen <strong>vertikal
+              halbiert</strong>: links Spieler 1, rechts Spieler 2, jeder mit eigenem
+              Character und eigener Kamera. Touch und Tastatur+Maus steuern Spieler 1,
+              der erste Controller Spieler 2.
               Unter „Steuerung“ lässt sich alles frei verschieben, skalieren und neu
               belegen – auch die Gesten (Wisch ↑/↓/↔, Doppeltipp) pro Spieler.
               Spielst du mit Controller, blendet sich die Touch-Steuerung automatisch aus –
@@ -422,9 +421,8 @@
               <strong>Leertaste</strong> Sprung · <strong>F</strong> ⚔ Schnell · <strong>G</strong> ✦ Spezial ·
               <strong>H</strong> 🛡 Schild · <strong>J</strong> 🤚 Greifen · <strong>Shift links</strong> Sprint ·
               <strong>P</strong> Pause.
-              Spieler 2: <strong>Pfeile</strong> laufen/oben/ducken · <strong>Punkt</strong> ⚔ Schnell ·
-              <strong>Schrägstrich</strong> ✦ Spezial · <strong>Komma</strong> 🛡 Schild ·
-              <strong>M</strong> 🤚 Greifen · <strong>Shift rechts</strong> Sprint.
+              <strong>Tastatur und Maus sind immer Spieler 1</strong> – auch im
+              2-Spieler-Modus. Spieler 2 spielt mit dem ersten Controller.
               Im Menü: Pfeile/WASD Fokus, Enter bestätigen, Esc zurück.
               <strong>Komplette Tastenbelegung</strong> unter Steuerung → Tastatur Setting:
               Spieler 1–4 oben, darunter die Tabelle mit Mehrfach-Kästchen und rotem ✕ (löscht sofort).
@@ -446,20 +444,20 @@
               Steuerung → Controller Setting: Spieler 1–4, Tabelle mit Mehrfach und ✕,
               Controller-Layout oben eingeblendet und tippbar, Deadzone je Stick,
               Kalibrierung und Live-Test mit leuchtenden Buttons.
-              Ein zweites Gamepad steuert im 2-Spieler-Modus Spieler 2.
+              Im 2-Spieler-Modus ist der <strong>erste gelistete Controller Spieler 2</strong>, der zweite Controller Spieler 3 und so weiter. Gegen CPU steuert der erste Controller Spieler 1.
               Während des Spielens sind Auswahl, Drag, Scrollen, Zoom und Browser-Shortcuts
               gesperrt, soweit der Browser es einer Webseite erlaubt;
               Tab-/Fenster-Shortcuts des Browsers selbst kann eine Webseite nicht abfangen.</p>
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
-              <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F, Spieler 2 Punkt, Controller linker Knopf) macht nur Schnellangriffe – nie ein Spezial.
-              <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G, Spieler 2 Schrägstrich, Controller rechter Knopf) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
+              <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F bei P1, Controller linker Knopf bei P2) macht nur Schnellangriffe – nie ein Spezial.
+              <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G bei P1, Controller rechter Knopf bei P2) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
               Die <strong>Reihenfolge</strong> entscheidet: <strong>erst schlagen, dann in eine Richtung lenken</strong> = Schlag, der dich <strong>sofort stoppt</strong> (Lenken danach bewegt dich nicht und verwandelt den Schlag nicht). <strong>Erst in eine Richtung laufen, dann schlagen</strong> = <strong>Fast Attack</strong> (Dash-Schulter). Das gilt nur für den Schnellangriff.
               <strong>Vorwärts + Schnell</strong> im Stand = Beinkick.
-              <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F, Spieler 2 ↑+.) = <strong>Axttritt (Schlag nach oben)</strong> über den Kopf.
-              <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F, Spieler 2 ↓+.) = <strong>Wirbeltritt in beide Richtungen</strong> mit weniger Reichweite als der Seitenschlag – aber Vorsicht: während des Wirbeltritts bleibt dein <strong>Kopf offen</strong>, ein Sprung auf den Kopf trifft dich.</p>
+              <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F bei P1, Controller hoch+links bei P2) = <strong>Axttritt (Schlag nach oben)</strong> über den Kopf.
+              <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F bei P1, Controller runter+links bei P2) = <strong>Wirbeltritt in beide Richtungen</strong> mit weniger Reichweite als der Seitenschlag – aber Vorsicht: während des Wirbeltritts bleibt dein <strong>Kopf offen</strong>, ein Sprung auf den Kopf trifft dich.</p>
               <p><strong>⚔ Schnell Luft:</strong> Schnell = Drehkick, vorwärts + Schnell = Flammenstoss (mehrere Treffer),
               rückwärts + Schnell = starker Rückkick, hoch + Schnell = Bohrtritt nach oben (keine Recovery),
               runter + Schnell = Stampfschlag nach unten (Spike).</p>
@@ -469,7 +467,7 @@
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
               <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Beim Fallen kannst du links/rechts lenken, zurückverwandelt wirst du erst bei Bodenkontakt, und erst nach Landung auf einer Oberfläche kannst du wieder angreifen – <strong>Köpfe zählen nicht</strong>. Der Fußball stunnt den Gegner und zieht ihn im selben Verhältnis mit hoch: bis zu <strong>3 Schaden</strong> in regelmäßigen Abständen innerhalb von etwa einer Sekunde, das Bild stockt bei jedem Hit kurz mit Hit-Animation, und beim letzten Hit erscheint ein <strong>Sarg mit christlichem Kreuz</strong> statt des Gegners, mit dumpfem Glockenturm-Sound.
               Spieler haben eine <strong>leichte Collision</strong>: Ihr clippt minimal ineinander und werdet sofort auseinander gedrückt, zurück in die Richtung, aus der ihr kamt.</p>
-              <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H, Spieler 2 Komma, Controller Trigger) =
+              <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H bei P1, Controller Trigger bei P2) =
               <strong>Schildblase</strong>: blockt <strong>jeden normalen Schlag</strong>, Spezialangriffe, Projektile, Explosionen und Sprünge auf den Kopf – kein normaler Angriff geht durch das Schild hindurch, auch nicht bei kleiner Blase. <strong>Ausschließlich Greifen kontert das Schild.</strong> Treffer schieben dich aber zurück (Shield-Stun/Pushback) und machen die Blase kleiner. <strong>Schild-Glow</strong>: Ein geblockter Schlag zeigt keine separate Getroffen-Animation am Character – stattdessen leuchtet ein Glow um die Blase, je stärker der Schlag, desto stärker und länger, bis die Blase auf die Größe geschrumpft ist, die der Hit verursacht hat.
               Die Blase <strong>hört nach einem Treffer nicht auf</strong>: sie wird nur <strong>kleiner</strong> und bleibt oben, solange du hältst.
               Beim Halten wird sie <strong>langsam kleiner</strong> und <strong>regeneriert</strong> sich, wenn du loslässt – ist sie komplett kaputt, gibt es
@@ -477,7 +475,7 @@
               kein Schildschaden, kein Stun, Angreifer kurz offen. <strong>Schild halten und dann Seite frisch drücken</strong> = <strong>Rolle</strong>, <strong>runter frisch drücken</strong> = <strong>Spot-Dodge</strong> (Schild drücken, während du noch lenkst, zieht nur das Schild hoch)
               (beide kurz unverwundbar), <strong>Schild in der Luft</strong> = <strong>Air-Dodge</strong> in Lenkrichtung (einmal pro Luftphase, Landung kurz offen).
               Aus dem Schild kannst du direkt <strong>springen</strong> oder <strong>nach oben angreifen</strong>; Loslassen hat eine kurze Verzögerung.</p><p>
-              <strong>🤚 Greifen (wie in Smash):</strong> <strong>Greifen-Knopf</strong> (Touch 🤚 Greifen, Tastatur J, Spieler 2 M, Controller Bumper) greift
+              <strong>🤚 Greifen (wie in Smash):</strong> <strong>Greifen-Knopf</strong> (Touch 🤚 Greifen, Tastatur J bei P1, Controller Bumper bei P2) greift
               <strong>durch das Schild durch</strong> – Schild halten schützt nicht vor Greifen, nur Ausweichen (Rolle/Spot-Dodge) oder Abstand hilft.
               Im Sprint-Tempo ist es ein <strong>Dash-Grab</strong> mit mehr Reichweite, direkt aus dem Schild ein <strong>Shield-Grab</strong>.
               Drehst du dich im Lauf um und greifst, ist es ein <strong>Pivot-Grab</strong> mit großer Reichweite gegen Gegner im Rücken.
@@ -504,7 +502,14 @@
               blitzschnelle Reaktion, keine Fehler, perfektes Timing – nur für
               echte Profis! Die Stufe kannst du auch in den Einstellungen
               einstellen – sie wird gespeichert. <strong>2 Spieler lokal:</strong>
-              erst Spieler 1, dann Spieler 2, dann Start. <strong>Online:</strong> jeder
+              erst Spieler 1, dann Spieler 2, dann Start. Jeder spielt seinen
+              eigenen Character, der Screen ist <strong>vertikal halbiert</strong>
+              (links P1, rechts P2) und jede Hälfte hat ihre
+              <strong>eigene Kamera</strong> auf den eigenen Character.
+              <strong>Tastatur und Maus sind am PC immer Spieler 1</strong>;
+              der erste gelistete Controller ist Spieler 2, der zweite
+              Controller Spieler 3 und so weiter – egal, welcher Controller
+              es ist. <strong>Online:</strong> jeder
               wählt seinen eigenen Helden und beide bestätigen. Mit <strong>B</strong>
               (Controller) bzw. Esc oder dem Zurück-Button nimmst du die letzte Wahl
               zurück und wählst neu. Bei „Start Game?“ startet die <strong>A-Taste oder
@@ -819,8 +824,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=bind-full-1"></script>
-    <script type="module" src="src/basic.js?v=bind-full-1"></script>
-    <script type="module" src="src/menus.js?v=bind-full-1"></script>
+    <script type="module" src="src/browser-guard.js?v=split-2p-1"></script>
+    <script type="module" src="src/basic.js?v=split-2p-1"></script>
+    <script type="module" src="src/menus.js?v=split-2p-1"></script>
 </body>
 </html>

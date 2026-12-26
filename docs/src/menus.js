@@ -257,7 +257,10 @@ function startMatch(){
   saveSelection();
   showScreen(null);
   $('startBar')?.classList.add('hidden');
-  window.__snr2?.start(selection.mode);
+  // Jeder seinen eigenen Character: gewaehlte Namen ins Spiel
+  window.__snr2?.start(selection.mode,
+    [charName(selection.characters[0]),
+     charName(selection.characters[1])]);
 }
 function resumeGame(){ showScreen(null); window.__snr2?.suppressPadJump?.(); window.__snr2?.resume(); }
 
@@ -898,7 +901,10 @@ function openEditor(title){
   const vizEl=panel.querySelector('#edInputViz');
   const kbEl=panel.querySelector('#edKeyboardLayout');
   const countdownEl=panel.querySelector('#captureCountdown');
-  const padForPlayer=()=>connectedPads()[player]||null;
+  // Zuordnung (Leon): erster gelisteter Controller = P2, zweiter
+  // = P3, dritter = P4. P1 zeigt denselben ersten Controller
+  // fuer Solo/CPU; im 2P-Modus spielt P1 Tastatur+Maus.
+  const padForPlayer=()=>connectedPads()[player===0?0:player-1]||null;
   const typeForPlayer=()=>effectivePadType(bindings,player,padForPlayer());
   const padLabel=(input,type=typeForPlayer())=>{
     const stick={stickLeft:'Linker Stick ←',stickRight:'Linker Stick →',
@@ -1858,12 +1864,16 @@ function navStart(){
 function pollPadMenu(){
   requestAnimationFrame(pollPadMenu);
   const bindings=navBindings;
-  const pad=connectedPads()[0]||null;
-  const type=effectivePadType(bindings,0,pad);
+  // Erster gelisteter Controller steuert das Menue; im 2P-Modus
+  // ist das P2 (P1 = Tastatur+Maus), gegen CPU ist es P1.
+  const navPlayer=selection.mode==='2p'?1:0;
+  const pads=connectedPads();
+  const pad=pads[0]||null;
+  const type=effectivePadType(bindings,navPlayer,pad);
   const def=PAD_TYPES[type];
   const pressed=i=>!!pad?.buttons?.[i]?.pressed;
-  const ax=(pad?.axes?.[0]||0)-bindings.calibration[0].left.x;
-  const ay=(pad?.axes?.[1]||0)-bindings.calibration[0].left.y;
+  const ax=(pad?.axes?.[0]||0)-bindings.calibration[navPlayer].left.x;
+  const ay=(pad?.axes?.[1]||0)-bindings.calibration[navPlayer].left.y;
   const dirs={
     up:pressed(12)||ay<-0.55,down:pressed(13)||ay>0.55,
     left:pressed(14)||ax<-0.55,right:pressed(15)||ax>0.55};
@@ -1897,15 +1907,19 @@ function pollPadMenu(){
       }
     }
   }
-  if(!capturing&&pressed(9)&&!navPrev.start) navStart();
-  // Pause-Belegung (Standard Plus/Menu/Options) auch im Spiel
-  const pauseBinds=bindings.pad[0].Pause||[];
-  const pausePressed=pauseBinds.some(i=>typeof i==='number'&&pressed(i));
+  // Start/Pause von jedem zugeordneten Controller: 2P = erster
+  // Controller P2, zweiter P3 usw.; CPU = erster Controller P1.
+  const anyStart=pads.some(pd=>!!pd?.buttons?.[9]?.pressed);
+  if(!capturing&&anyStart&&!navPrev.start) navStart();
+  const pausePressed=pads.some((pd,idx)=>{
+    const pl=selection.mode==='2p'?idx+1:idx;
+    return (bindings.pad[pl]?.Pause||[]).some(i=>
+      typeof i==='number'&&!!pd?.buttons?.[i]?.pressed); });
   if(!capturing&&!screen&&!editorOpen()&&pausePressed&&
      !navPrev.pauseBind&&!window.__snr2?.photoCam?.active)
     pauseGame();
   navPrev={...dirs,confirm:pressed(def.confirm),
-    back:pressed(def.back),start:pressed(9),pauseBind:pausePressed,
+    back:pressed(def.back),start:anyStart,pauseBind:pausePressed,
     bumper4:navPrev.bumper4,bumper5:navPrev.bumper5};
 }
 requestAnimationFrame(pollPadMenu);
@@ -1929,4 +1943,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-visible-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=split-2p-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
