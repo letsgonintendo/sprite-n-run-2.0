@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=stampf-musik-gegner-1';
+import { MAPS, mapByName } from './maps.js?v=fov-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -39,6 +39,14 @@ export const MOVE = Object.freeze({
   headBonkDown: 300,
 });
 export const tripleWindow = MOVE.tripleWindowFrames / FPS;
+// FOV-Regler (Leon): Kamera-Zoom als Regler in den Einstellungen
+// (Hauptmenue + ingame Pause-Grafik), bis 50% runter (mehr Map
+// sichtbar) und bis 160% hoch. Standard bleibt 125%.
+export const FOV_SPEC = Object.freeze({ min:0.5, max:1.6, step:0.05, def:1.25 });
+export const clampFov = z => Math.max(FOV_SPEC.min,
+  Math.min(FOV_SPEC.max, Number.isFinite(z) ? z : FOV_SPEC.def));
+// Sichtbare Weltbreite bei gegebenem FOV: 50% = doppelt so viel Map
+export const fovVisibleWidth = (viewW, zoom) => viewW / clampFov(zoom);
 export const wallInstantWindow = MOVE.wallInstantFrames / FPS;
 export const wallSlideReady = MOVE.wallSlideReadyFrames / FPS;
 
@@ -3026,24 +3034,30 @@ if (typeof document !== 'undefined') {
       ctx.rotate(photoCam.roll);
       ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
       ctx.translate(-view.w/2, -photoCam.y + photoCam.pitch*120);
-    } else if (graphics.zoom !== 1) {
-      // Zoom um die Mitte der eigenen Bildschirmhaelfte
+    } else if (clampFov(graphics.zoom) !== 1) {
+      // FOV um die Mitte der eigenen Bildschirmhaelfte (50-160%)
+      const z = clampFov(graphics.zoom);
       ctx.translate(view.w/2, canvas.height/2);
-      ctx.scale(graphics.zoom, graphics.zoom);
+      ctx.scale(z, z);
       ctx.translate(-view.w/2, -canvas.height/2);
     }
+    // Sichtbarer Weltbereich: bei FOV 50% doppelt so breit, damit
+    // wirklich mehr Map zu sehen ist statt leerer Raender (Leon)
+    const fovZ = photoCam.active ? 1 : clampFov(graphics.zoom);
+    const visW = fovVisibleWidth(view.w, fovZ);
+    const visL = view.w/2 - visW/2, visR = view.w/2 + visW/2;
     if (graphics.quality !== 'lite') {
       ctx.strokeStyle = graphics.quality === 'high'
         ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
-      for (let gx = -(((camX % UNIT) + UNIT) % UNIT); gx < view.w; gx += UNIT) {
+      for (let gx = visL - (((camX + visL) % UNIT + UNIT) % UNIT); gx < visR; gx += UNIT) {
         ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
       }
       for (let gy = 0; gy < canvas.height; gy += UNIT) {
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(view.w, gy); ctx.stroke();
       }
     }
-    const tx0 = Math.floor(camX / UNIT) - 1, tx1 = tx0 + view.w / UNIT + 2;
+    const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
     for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const b = blockAt(tx, ty);
       if (!b) continue;
@@ -3084,7 +3098,7 @@ if (typeof document !== 'undefined') {
     for (const coin of state.coins || []) {
       if (coin.taken) continue;
       const cx = nearestLoopX(coin.x, camX + view.w/2) - camX;
-      if (cx < -40 || cx > view.w + 40) continue;
+      if (cx < visL - 40 || cx > visR + 40) continue;
       const squash = Math.abs(Math.sin(state.t * 4 + coin.tx)) * 0.75 + 0.25;
       ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(cx, coin.y + Math.sin(state.t*3+coin.tx)*3,
@@ -3160,7 +3174,7 @@ if (typeof document !== 'undefined') {
     for (const e of state.enemies || []) {
       if (e.state === 'dead' && e.deathT <= 0) continue;
       const ex = nearestLoopX(e.x, camX + view.w / 2) - camX;
-      if (ex < -80 || ex > view.w + 80) continue;
+      if (ex < visL - 80 || ex > visR + 80) continue;
       const cx = ex + e.w / 2, cy = e.y + e.h / 2;
       const squash = e.state === 'dead' ? Math.max(0.25, e.deathT / 0.45) : 1;
       ctx.save(); ctx.translate(cx, e.y + e.h); ctx.scale(1, squash);
@@ -3452,7 +3466,7 @@ if (typeof document !== 'undefined') {
       paused = false; last = performance.now();
     },
     suppressPadJump: () => { suppressPadJump = [true,true]; },
-    setGraphics: (g) => { graphics = { ...graphics, ...g }; updateTouchDeviceVisibility(); },
+    setGraphics: (g) => { graphics = { ...graphics, ...g, zoom: clampFov(g.zoom ?? graphics.zoom) }; updateTouchDeviceVisibility(); },
     setInputMode: (mode) => {
       inputMode = mode === 'controller' ? 'controller' : 'keyboard-controller';
       try { localStorage.setItem('snr2-inputMode', JSON.stringify(inputMode)); } catch {}
@@ -3537,5 +3551,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=stampf-musik-gegner-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=fov-1',{updateViaCache:'none'}).catch(() => {});
 }

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=stampf-musik-gegner-1">
+  <link rel="stylesheet" href="styles.css?v=fov-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -732,7 +732,7 @@
             <button class="fly-item cat-bar" id="pauseGraphics" type="button" data-cat="graphics">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
               <span class="fly-label cat-label">Grafikeinstellungen</span>
-              <span class="fly-sub cat-sub">Grafik / Performance, Kamera-Zoom &amp; Touch-Steuerung wie in 1.0</span>
+              <span class="fly-sub cat-sub">Grafik / Performance, FOV-Regler bis 50% &amp; Touch-Steuerung</span>
             </button>
             <button class="fly-item cat-bar" id="pauseBindings" type="button" data-cat="bindings">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
@@ -745,7 +745,7 @@
         <!-- Grafikeinstellungen: Balken wie im Hauptmenue, wie in 1.0 -->
         <section class="screen screen--graphics hidden" id="screenGraphics" data-screen="graphics" aria-label="Grafikeinstellungen">
           <h2 class="menu-heading">🖥 Grafikeinstellungen</h2>
-          <p class="menu-summary">Tippen verstellt den Wert – wird sofort gespeichert und angewendet.</p>
+          <p class="menu-summary">FOV-Regler bis 50% runter – wird sofort gespeichert und angewendet.</p>
           <nav class="fly-menu cat-menu graphics-menu" id="graphicsList" aria-label="Grafikeinstellungen"></nav>
         </section>
 
@@ -847,8 +847,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=stampf-musik-gegner-1"></script>
-    <script type="module" src="src/basic.js?v=stampf-musik-gegner-1"></script>
-    <script type="module" src="src/menus.js?v=stampf-musik-gegner-1"></script>
+    <script type="module" src="src/browser-guard.js?v=fov-1"></script>
+    <script type="module" src="src/basic.js?v=fov-1"></script>
+    <script type="module" src="src/menus.js?v=fov-1"></script>
 </body>
 </html>

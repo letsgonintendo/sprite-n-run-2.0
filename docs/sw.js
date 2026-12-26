@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-stampf-musik-gegner-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=stampf-musik-gegner-1', 'src/browser-guard.js?v=stampf-musik-gegner-1', 'src/basic.js?v=stampf-musik-gegner-1', 'src/menus.js?v=stampf-musik-gegner-1', 'src/maps.js?v=stampf-musik-gegner-1', 'src/music.js?v=stampf-musik-gegner-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-fov-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=fov-1', 'src/browser-guard.js?v=fov-1', 'src/basic.js?v=fov-1', 'src/menus.js?v=fov-1', 'src/maps.js?v=fov-1', 'src/music.js?v=fov-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

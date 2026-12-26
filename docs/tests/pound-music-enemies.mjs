@@ -180,6 +180,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('stampf-musik-gegner-1')&&sw.includes('stampf-musik-gegner-1')&&
-   sw.includes('src/music.js?v=stampf-musik-gegner-1'),'Cache-Bust');
+ok(html.includes('fov-1')&&sw.includes('fov-1')&&
+   sw.includes('src/music.js?v=fov-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

@@ -6,8 +6,8 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=stampf-musik-gegner-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=stampf-musik-gegner-1';
+import { MAPS } from './maps.js?v=fov-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=fov-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -30,7 +30,10 @@ const SETTING_DEFS = [
   {key:'customMoves',label:'Custom Moves (Long Jump + Backflip)',values:[false,true],fmt:v=>v?'An':'Aus'},
   {key:'sound',label:'Sound',values:[false,true],fmt:v=>v?'An 🔊':'Aus 🔇'},
   {key:'musicVolume',label:'Musik-Lautstärke',numeric:[0,100],step:10,fmt:v=>`${v}%`},
-  {key:'zoom',label:'🔍 Kamera-Zoom',values:[1,1.1,1.25,1.4,1.6],fmt:v=>`${Math.round(v*100)}%${v===1.25?' (Standard)':''}`},
+  // FOV-Regler (Leon): bis 50% runter, in Hauptmenue- und
+  // Ingame-Einstellungen (Pause-Grafik) als Regler, nicht Tippen
+  {key:'zoom',label:'👁 FOV (Kamera)',range:[50,160],step:5,
+   fmt:v=>`${Math.round(v*100)}%${v===1.25?' (Standard)':v<=0.5?' (Minimum)':''}`},
   {key:'coinCount',label:'🪙 Münzen auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
   {key:'enemyCount',label:'👾 Gegner auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
@@ -50,6 +53,8 @@ const selection = Object.assign({
   coinCount:12, enemyCount:6, mapPreviewMode:'hold',
   graphicsQuality:'auto', touchVisibility:'auto',
 }, store.get('selection',{}));
+selection.zoom=Math.max(0.5,Math.min(1.6,
+  Number.isFinite(selection.zoom)?selection.zoom:1.25));
 const saveSelection = () => store.set('selection', selection);
 // Alte Musik wieder wie 1.0 (Leon): Main Theme im Startmenue
 // (erster Tap entsperrt Audio auf iOS), Settings-Lounge in den
@@ -437,14 +442,19 @@ if($('settingsList') && !$('settingsList').children.length){
     const label=document.createElement('span');
     label.className='setting-label'; label.textContent=def.label; el.appendChild(label);
     let slider=null;
-    if(def.numeric){
+    if(def.numeric||def.range){
       const minus=document.createElement('span');
       minus.className='step-btn'; minus.textContent='−';
       minus.addEventListener('click',e=>{e.stopPropagation();adjustSetting(def.key,-1);});
       slider=document.createElement('input');
       slider.type='range'; slider.className='setting-slider';
-      slider.min=def.numeric[0]; slider.max=def.numeric[1]; slider.step=def.step||1;
-      slider.addEventListener('input',()=>setNumeric(def.key,Number(slider.value)));
+      const lim=def.numeric||def.range;
+      slider.min=lim[0]; slider.max=lim[1]; slider.step=def.step||1;
+      if(def.range){ slider.id='fovSliderSettings';
+        slider.setAttribute('aria-label','FOV Regler 50 bis 160 Prozent'); }
+      slider.addEventListener('input',()=>def.range
+        ?setRange(def.key,Number(slider.value))
+        :setNumeric(def.key,Number(slider.value)));
       slider.addEventListener('click',e=>e.stopPropagation());
       const plus=document.createElement('span');
       plus.className='step-btn'; plus.textContent='+';
@@ -471,8 +481,9 @@ if($('settingsList') && !$('settingsList').children.length){
 function refreshSettings(){
   for(const row of settingRows){
     const v=selection[row.def.key];
-    row.value.textContent=row.def.numeric?row.def.fmt(v):`◀ ${row.def.fmt(v)} ▶`;
-    if(row.slider) row.slider.value=v;
+    row.value.textContent=(row.def.numeric||row.def.range)
+      ?row.def.fmt(v):`◀ ${row.def.fmt(v)} ▶`;
+    if(row.slider) row.slider.value=row.def.range?Math.round(v*100):v;
   }
   applyGraphics();
   const st=$('myDefaultStatus');
@@ -485,9 +496,17 @@ function setNumeric(key,value){
   selection[key]=Math.max(def.numeric[0],Math.min(def.numeric[1],Math.round(value)));
   saveSelection(); refreshSettings(); applyMusic();
 }
+function setRange(key,percent){
+  const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.range) return;
+  const p=Math.max(def.range[0],Math.min(def.range[1],
+    Math.round(percent/(def.step||1))*(def.step||1)));
+  selection[key]=p/100;
+  saveSelection(); refreshSettings(); refreshGraphics();
+}
 function adjustSetting(key,dir){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def) return;
-  if(def.numeric) setNumeric(key,selection[key]+dir*(def.step||1));
+  if(def.range) setRange(key,Math.round(selection[key]*100)+dir*(def.step||1));
+  else if(def.numeric) setNumeric(key,selection[key]+dir*(def.step||1));
   else{
     const i=def.values.indexOf(selection[key]);
     selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
@@ -517,6 +536,24 @@ const graphicsRows=[];
 if($('graphicsList') && !$('graphicsList').children.length){
   for(const key of GRAPHICS_KEYS){
     const def=SETTING_DEFS.find(d=>d.key===key);
+    if(def.range){ // FOV-Regler ingame (Pause-Grafik), Leon
+      const b=document.createElement('div');
+      b.className='fly-item cat-bar graphics-bar graphics-fov-bar';
+      b.dataset.setting=key; b.dataset.single='true';
+      b.innerHTML=`<span class="fly-symbol cat-symbol" aria-hidden="true">👁</span>
+        <span class="fly-label cat-label">${def.label}
+          <span class="graphics-value fov-value"></span></span>
+        <input type="range" class="setting-slider fov-slider"
+          id="fovSliderGraphics" min="${def.range[0]}" max="${def.range[1]}"
+          step="${def.step||1}" aria-label="FOV Regler 50 bis 160 Prozent">`;
+      const slider=b.querySelector('.fov-slider');
+      slider.addEventListener('input',()=>setRange(key,Number(slider.value)));
+      slider.addEventListener('click',e=>e.stopPropagation());
+      b.addEventListener('click',()=>selectMenuPoint(b,$('screenGraphics')));
+      $('graphicsList').appendChild(b);
+      graphicsRows.push({def,el:b,value:b.querySelector('.graphics-value'),slider});
+      continue;
+    }
     const b=document.createElement('button');
     b.type='button'; b.className='fly-item cat-bar graphics-bar';
     b.dataset.setting=key; b.dataset.single='true';
@@ -529,8 +566,12 @@ if($('graphicsList') && !$('graphicsList').children.length){
   }
 }
 function refreshGraphics(){
-  for(const row of graphicsRows)
-    if(row.value) row.value.textContent=`◀ ${row.def.fmt(selection[row.def.key])} ▶`;
+  for(const row of graphicsRows){
+    if(row.value) row.value.textContent=row.def.range
+      ?row.def.fmt(selection[row.def.key])
+      :`◀ ${row.def.fmt(selection[row.def.key])} ▶`;
+    if(row.slider) row.slider.value=Math.round(selection[row.def.key]*100);
+  }
   applyGraphics();
 }
 $('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('items');});
@@ -1875,7 +1916,8 @@ function navPaint(list){
     if(on){
       el.scrollIntoView?.({block:'nearest',behavior:'smooth'});
       const root=el.closest?.('[data-screen]');
-      if(root&&isDimRoot(root)&&isBar(el)) selectMenuPoint(el,root);
+      const bar=isBar(el)?el:el.closest?.('.cat-bar');
+      if(root&&isDimRoot(root)&&bar) selectMenuPoint(bar,root);
     }
   });
 }
@@ -2017,4 +2059,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=stampf-musik-gegner-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=fov-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

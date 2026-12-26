@@ -65,6 +65,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('stampf-musik-gegner-1')&&sw.includes('stampf-musik-gegner-1')&&
-   basic.includes('stampf-musik-gegner-1'),'cache stampf-musik-gegner-1');
+ok(html.includes('fov-1')&&sw.includes('fov-1')&&
+   basic.includes('fov-1'),'cache fov-1');
 console.log(`split-2p ${n} ok`);

@@ -111,7 +111,7 @@ for (const pr of [
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('stampf-musik-gegner-1') && sw.includes('stampf-musik-gegner-1'),
-     'Hilfe + Cache stampf-musik-gegner-1');
+     html.includes('fov-1') && sw.includes('fov-1'),
+     'Hilfe + Cache fov-1');
 }
 console.log('shield-counter', n, 'ok');
