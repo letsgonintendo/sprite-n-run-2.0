@@ -18,6 +18,6 @@ ok(block.includes('border-radius:50%!important'),'rund wie Spiel, keine Boxen');
 ok(!block.includes('v16-wood')&&!block.includes('#8a5527'),'kein Braun/Holz im Layout');
 ok(block.includes('.touch-layout-canvas{background:linear-gradient(180deg,#16263f,#0e1626)'),'Layout-Flaeche dunkel wie Spiel');
 // Cache-Bust
-ok(html.includes('menus.js?v=samus-1')&&html.includes('styles.css?v=samus-1'),'Cache-Bust Assets');
-ok(sw.includes('samus-1'),'SW Cache bump');
+ok(html.includes('menus.js?v=samus-2')&&html.includes('styles.css?v=samus-2'),'Cache-Bust Assets');
+ok(sw.includes('samus-2'),'SW Cache bump');
 console.log(`pause-button tests ${n} ok`);

@@ -507,15 +507,18 @@ $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor())
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
 
-// Touch (samus-1): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
+// Touch (samus-2): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
+// Zwei Angriffsknoepfe, strikt getrennt (Leon): ⚔ Schnellangriff
+// und ✦ Spezialangriff, beide im Layout gestaltbar wie im Spiel.
 const TOUCH_BUTTONS=[
-  ['pad','◎','Touch-Pad'],['sprint','»','Sprint'],['attack','⚔','Angriff'],['jump','⬆','Sprung'],
+  ['pad','◎','Touch-Pad'],['sprint','»','Sprint'],
+  ['special','✦','Spezial'],['attack','⚔','Schnell'],['jump','⬆','Sprung'],
 ];
 const TOUCH_PRESETS={
-  standard:{pad:[14,82,116,.62],sprint:[68,82,64,.72],attack:[80,82,72,.72],jump:[92,82,72,.72]},
-  kompakt:{pad:[13,86,96,.52],sprint:[71,86,52,.6],attack:[83,86,58,.6],jump:[93,86,58,.6]},
-  gross:{pad:[17,78,140,.72],sprint:[61,78,80,.82],attack:[75,78,92,.82],jump:[90,78,92,.82]},
+  standard:{pad:[14,82,116,.62],sprint:[57,82,60,.72],special:[68,82,64,.78],attack:[80,82,68,.78],jump:[92,82,68,.72]},
+  kompakt:{pad:[13,86,96,.52],sprint:[63,86,50,.6],special:[73,86,54,.68],attack:[83,86,56,.68],jump:[93,86,56,.6]},
+  gross:{pad:[17,78,140,.72],sprint:[54,78,72,.82],special:[66,78,80,.88],attack:[79,78,86,.88],jump:[91,78,86,.82]},
 };
 const cloneLayout=l=>JSON.parse(JSON.stringify(l));
 let touchLayouts=store.get('touchLayouts',null);
@@ -528,6 +531,10 @@ for(const layout of touchLayouts){
     const l=layout.left||[8,82,72,.62], r=layout.right||[20,82,72,.62];
     layout.pad=[Math.min(42,(l[0]+r[0])/2),(l[1]+r[1])/2,
       Math.min(150,Math.max(l[2],r[2])*1.55),l[3]];
+  }
+  if(!layout.special){ // alter Stand ohne Spezial-Knopf: Platz schaffen
+    layout.special=cloneLayout(TOUCH_PRESETS.standard).special;
+    if(layout.sprint) layout.sprint[0]=Math.min(layout.sprint[0],57);
   }
   for(const [id] of TOUCH_BUTTONS)
     if(!layout[id]) layout[id]=cloneLayout(TOUCH_PRESETS.standard)[id];
@@ -673,7 +680,7 @@ function openTouchLayoutEditor(){
 function openEditor(title){
   const panel=$('editorPanel'); if(!panel) return;
   panel.classList.remove('hidden');
-  const actions=['Links','Rechts','Sprung','Angriff'];
+  const actions=['Links','Rechts','Sprung','Schnellangriff','Spezialangriff','Sprint'];
   panel.innerHTML=`<div class="editor-card"><h2>${title}</h2>
     <div class="profile-tabs">${[1,2,3,4].map(i=>`<button type="button" class="menu-item menu-bar">Spieler ${i}</button>`).join('')}</div>
     ${actions.map(a=>`<div class="menu-item menu-bar"><span class="setting-label">${a}</span>

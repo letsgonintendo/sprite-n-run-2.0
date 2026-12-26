@@ -84,10 +84,14 @@ export const FIGHT = Object.freeze({
   // Beinlaenge 46 < Armlaenge 54, und er trifft nur auf Beinhoehe –
   // der Kopf bleibt offen, ein Stomp von oben trifft waehrenddessen.
   spinReach: LEG_LENGTH, spinHeight: 12,
-  // Suit-Moveset nach Samus-Prinzip (eigene Umsetzung/Namen):
-  // Boden Jab-Kombo, Beinkick, Axttritt, Wirbeltritt, Dash-Schulter;
-  // Luft Drehkick, Flammenstoss, Rueckkick, Schraubenwirbel,
-  // Stampfschlag; dazu Ladungsschuss (Angriff halten + loslassen).
+  // Suit-Moveset nach Samus-Prinzip (eigene Umsetzung/Namen),
+  // ZWEI Knoepfe, strikt getrennt (Leon):
+  // Schnellangriff (⚔) = Jab-Kombo, Beinkick, Axttritt,
+  // Wirbeltritt, Dash-Schulter; Luft Drehkick, Flammenstoss,
+  // Rueckkick, Bohrtritt, Stampfschlag. Niemals ein Spezial.
+  // Spezialangriff (✦) = Ladungsschuss (halten + loslassen),
+  // Rakete (Seite), Schraubenwirbel (hoch), Bombe (runter).
+  // Niemals ueber den Schnellangriff-Knopf.
   attacks: Object.freeze({
     side: Object.freeze({ time: 0.34, windup: 0.09, active: 0.13, cooldown: 0.46 }),
     jab: Object.freeze({ time: 0.28, windup: 0.06, active: 0.10, cooldown: 0.34 }),
@@ -100,8 +104,13 @@ export const FIGHT = Object.freeze({
     nair: Object.freeze({ time: 0.42, windup: 0.08, active: 0.24, cooldown: 0.52 }),
     fair: Object.freeze({ time: 0.50, windup: 0.10, active: 0.30, cooldown: 0.62 }),
     bair: Object.freeze({ time: 0.44, windup: 0.13, active: 0.16, cooldown: 0.60 }),
-    uair: Object.freeze({ time: 0.56, windup: 0.08, active: 0.36, cooldown: 0.72 }),
+    uair: Object.freeze({ time: 0.44, windup: 0.09, active: 0.24, cooldown: 0.56 }),
     dair: Object.freeze({ time: 0.50, windup: 0.15, active: 0.20, cooldown: 0.66 }),
+    // Spezialangriffe (✦), eigener Knopf, eigene Cooldowns
+    charge: Object.freeze({ time: 0.30, windup: 0.05, active: 0.12, cooldown: 0.42 }),
+    missile: Object.freeze({ time: 0.42, windup: 0.14, active: 0.14, cooldown: 0.58 }),
+    screw: Object.freeze({ time: 0.56, windup: 0.08, active: 0.36, cooldown: 0.72 }),
+    bomb: Object.freeze({ time: 0.38, windup: 0.08, active: 0.12, cooldown: 0.52 }),
   }),
 });
 export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.side;
@@ -109,16 +118,22 @@ export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
   down:'Wirbeltritt – Kopf offen!', nair:'Drehkick', fair:'Flammenstoss',
-  bair:'Rueckkick', uair:'Schraubenwirbel', dair:'Stampfschlag',
+  bair:'Rueckkick', uair:'Bohrtritt nach oben', dair:'Stampfschlag',
   side:'Seitenschlag',
+  charge:'Ladungsschuss', missile:'Rakete',
+  screw:'Schraubenwirbel', bomb:'Bombe',
 });
-// Richtung + Boden/Luft bestimmen den Move (Samus-Prinzip).
-// Ohne Spieler-Kontext bleibt die alte Richtungs-Wahl fuer Tests.
-export function attackKindFor(input, p = null) {
+// ZWEI Knoepfe, strikt getrennt (Leon): Schnellangriff macht
+// nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
+// Richtung + Boden/Luft bestimmen den Move innerhalb des Knopfs.
+export const QUICK_KINDS = Object.freeze(['jab','jab2','jab3','ftilt',
+  'dash','up','down','nair','fair','bair','uair','dair','side']);
+export const SPECIAL_KINDS = Object.freeze(['charge','missile','screw','bomb']);
+export function quickKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
   if (p && !p.grounded) {
     if (input?.down && !input?.up) return 'dair';
-    if (input?.up && !input?.down) return 'uair';
+    if (input?.up && !input?.down) return 'uair'; // Bohrtritt, KEINE Recovery
     if (dir && dir === p.face) return 'fair';
     if (dir && dir !== p.face) return 'bair';
     return 'nair';
@@ -134,6 +149,19 @@ export function attackKindFor(input, p = null) {
   if (p.comboWindow > 0 && p.comboStage === 1) return 'jab2';
   if (p.comboWindow > 0 && p.comboStage === 2) return 'jab3';
   return 'jab';
+}
+export function specialKindFor(input, p = null) {
+  const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
+  if (input?.up && !input?.down) return 'screw'; // Recovery nur Spezial
+  if (input?.down && !input?.up) return 'bomb';
+  if (dir) return 'missile';
+  return 'charge'; // neutral: halten = laden, loslassen = feuern
+}
+// Kompatibilitaet: attackKindFor liest, welcher Knopf gedrueckt ist.
+// Ohne Spezial-Signal immer Schnellangriff, nie ein Spezial.
+export function attackKindFor(input, p = null) {
+  return (input?.special || input?.specialPressed)
+    ? specialKindFor(input, p) : quickKindFor(input, p);
 }
 
 // Schulterpunkt des Schlagarms (Weltkoordinaten)
@@ -205,7 +233,8 @@ export function attackHitboxes(p) {
     case 'nair': // Drehkick: Beine vorne und hinten
       return [seg(hip.x, hip.y, hip.x + f*legReach, hip.y - 6, 8),
               seg(hip.x, hip.y, hip.x - f*legReach*0.85, hip.y + 4, 8, -f)];
-    case 'uair': // Schraubenwirbel: Beine seitlich hoch, Energie-Ring
+    case 'screw': // Schraubenwirbel (Spezial): Beine seitlich hoch, Energie-Ring
+    case 'uair': // Bohrtritt (Schnell): Beine hoch, aber keine Recovery
       return [seg(hip.x, hip.y, hip.x + legReach*0.8, hip.y - legReach*0.75, 9, 1),
               seg(hip.x, hip.y, hip.x - legReach*0.8, hip.y - legReach*0.75, 9, -1)];
     case 'dair': // Stampfschlag: Kanone senkrecht nach unten (Spike)
@@ -219,6 +248,9 @@ export function attackHitboxes(p) {
         boxes.push({x:cx-r,y:s.y-r,w:r*2,h:r*2,dir:f,tipX:cx+r*f,tipY:s.y}); }
       return boxes;
     }
+    case 'charge': case 'missile': // Kanone vorgestreckt, Projektil ist die Hitbox
+    case 'bomb': // Bombe faellt an den Fuessen, Explosion ist die Hitbox
+      return [];
     case 'jab2': // zweiter Jab schwingt leicht hoch
       return [seg(s.x, s.y, s.x + f*armReach, s.y - 14*ext, DUMMY.fistR)];
     case 'jab3': // Finisher mit Kanonenstoss
@@ -276,6 +308,7 @@ export function makePlayer(id, x) {
     hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, attackKind: 'side', invuln: 0,
     hitDone: false, comboStage: 0, comboWindow: 0, chargeT: 0,
     attackHeldPrev: false, nextHitT: 0, screwUsed: false,
+    charging: false, specialCd: 0, missileCd: 0, bombCd: 0,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
   };
@@ -285,6 +318,7 @@ export function makeState(mode = 'cpu') {
   return {
     mode, t: 0, over: false, winner: null, message: '',
     players: [makePlayer(0, 5 * UNIT), makePlayer(1, 34 * UNIT)], projectiles: [],
+    bombs: [], explosions: [],
     usedItems: new Set(), sphere: { x: 20 * UNIT, y: 6 * UNIT, r: 16 },
   };
 }
@@ -384,7 +418,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   victim.ducking = false;
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
-  victim.attackT = 0; victim.hitDone = true; victim.chargeT = 0;
+  victim.attackT = 0; victim.hitDone = true; victim.chargeT = 0; victim.charging = false;
   state.message = `${attacker.name} trifft ${victim.name}`;
   if (victim.hp <= 0) {
     attacker.kos += 1;
@@ -451,6 +485,9 @@ export function nearGroundForChain(p) {
 
 export function stepPlayer(state, p, input, dt) {
   p.attackCd = Math.max(0, p.attackCd - dt);
+  p.specialCd = Math.max(0, (p.specialCd||0) - dt);
+  p.missileCd = Math.max(0, (p.missileCd||0) - dt);
+  p.bombCd = Math.max(0, (p.bombCd||0) - dt);
   p.comboWindow = Math.max(0, (p.comboWindow||0) - dt);
   if (p.comboWindow === 0) p.comboStage = 0;
   p.nextHitT = Math.max(0, (p.nextHitT||0) - dt);
@@ -492,7 +529,10 @@ export function stepPlayer(state, p, input, dt) {
 
   // Horizontale Steuerung
   if (p.grounded) {
-    if (p.ducking) {
+    if (p.charging) { // Laden (Spezial) bremst am Boden aus
+      const s2 = Math.sign(p.vx);
+      p.vx -= s2 * Math.min(Math.abs(p.vx), MOVE.duckFriction * dt);
+    } else if (p.ducking) {
       // Ducken: ausrutschen/ausbremsen, nicht weiter beschleunigen.
       // Sprint-Toggle bleibt dabei an (nur Sprint darf gelockt
       // bleiben, bis erneut gedrueckt wird - Leon).
@@ -561,39 +601,77 @@ export function stepPlayer(state, p, input, dt) {
   p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
   if (p.wallSliding && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
 
-  // Ladungsschuss (Samus-Prinzip): Angriff am Boden neutral
-  // weiter halten laedt die Kanone, Loslassen feuert. Sichtbare
-  // Kugelgroesse = Hitbox. Jab kommt zuerst, Laden danach.
+  // ZWEI Knoepfe, strikt getrennt (Leon):
+  // Schnellangriff (quick, Alias attack fuer alte Inputs) macht
+  // nur Schnellangriffe - Halten laedt NICHTS, nie ein Spezial.
+  // Spezialangriff (special) macht nur Spezialangriffe und
+  // kommt nie ueber den Schnellangriff-Knopf.
+  const quickPressed = !!(input.quickPressed ?? input.attackPressed);
+  const specialPressed = !!input.specialPressed;
+  const specialHeld = !!input.special;
   if (!state.projectiles) state.projectiles = [];
-  if (input.attack && p.grounded && !input.up && !input.down &&
-      p.attackT <= 0 && p.attackCd <= 0.18)
-    p.chargeT = Math.min(1.2, (p.chargeT||0) + dt);
-  if (!input.attack && p.attackHeldPrev && (p.chargeT||0) >= 0.35 &&
-      p.grounded && p.attackT <= 0) {
-    const ratio = Math.min(1, p.chargeT / 1.2), r = 8 + 12 * ratio;
-    const sh = shoulderPoint(p);
-    state.projectiles.push({ owner:p.id, x:sh.x + p.face*(ARM_LENGTH+r),
-      y:sh.y, vx:p.face*(560+300*ratio), r, life:1.4, full:ratio>0.92 });
-    p.attackCd = Math.max(p.attackCd, 0.38);
-    state.message = `${p.name}: Ladungsschuss${ratio>0.92?' (voll!)':''}`;
-    p.chargeT = 0;
-  } else if (!input.attack) p.chargeT = 0;
-  p.attackHeldPrev = !!input.attack;
-  if (input.attackPressed && p.attackCd <= 0) {
-    p.attackKind = attackKindFor(input, p);
+  if (!state.bombs) state.bombs = [];
+  // Ladungsschuss (Spezial neutral): Spezial halten laedt,
+  // Loslassen feuert. Sichtbare Kugelgroesse = Hitbox.
+  // Schnellangriff druecken bricht das Laden ab (kein Schuss).
+  if (p.charging && quickPressed) { p.charging = false; p.chargeT = 0; }
+  if (p.charging) {
+    if (specialHeld) p.chargeT = Math.min(1.2, (p.chargeT||0) + dt);
+    else {
+      const ratio = Math.min(1, (p.chargeT||0) / 1.2), r = 7 + 13 * ratio;
+      const sh = shoulderPoint(p);
+      state.projectiles.push({ kind:'charge', owner:p.id,
+        x:sh.x + p.face*(ARM_LENGTH+r), y:sh.y,
+        vx:p.face*(540+320*ratio), r, life:1.4, full:ratio>0.92 });
+      p.attackKind = 'charge';
+      const ccfg = FIGHT.attacks.charge;
+      p.attackT = ccfg.time; p.attackCd = Math.max(p.attackCd, ccfg.cooldown);
+      p.hitDone = true; // Projektil ist die Hitbox, kein Nahkampf-Treffer
+      state.message = `${p.name}: Ladungsschuss${ratio>0.92?' (voll!)':''}`;
+      p.charging = false; p.chargeT = 0;
+    }
+  }
+  p.attackHeldPrev = specialHeld;
+  const startMove = (kind) => {
+    p.attackKind = kind;
     const cfg = attackTiming(p);
     p.attackT = cfg.time; p.attackCd = cfg.cooldown; p.hitDone = false;
-    p.comboStage = p.attackKind==='jab' ? 1 : p.attackKind==='jab2' ? 2 : 0;
+    p.comboStage = kind==='jab' ? 1 : kind==='jab2' ? 2 : 0;
     p.comboWindow = p.comboStage ? 0.55 : 0;
-    if (p.attackKind === 'down' && p.grounded) p.ducking = true;
-    // Move-Eigenheiten: Dash-Schulter stuermt, Schraubenwirbel
-    // gibt einmal pro Luftphase Recovery-Hoehe, Stampfschlag
-    // haengt kurz und spikt dann nach unten.
-    if (p.attackKind === 'dash') p.vx = p.face * 620;
-    if (p.attackKind === 'uair' && !p.screwUsed) {
-      p.vy = Math.min(p.vy, -640); p.screwUsed = true; }
-    if (p.attackKind === 'dair') { p.vy = Math.max(p.vy, 140); p.vx *= 0.55; }
-    if (p.attackKind === 'fair') p.vx += p.face * 70;
+    if (kind === 'down' && p.grounded) p.ducking = true;
+    if (kind === 'dash') p.vx = p.face * 620;
+    if (kind === 'dair') { p.vy = Math.max(p.vy, 140); p.vx *= 0.55; }
+    if (kind === 'fair') p.vx += p.face * 70;
+  };
+  if (specialPressed && !p.charging && p.attackCd <= 0) {
+    const kind = specialKindFor(input, p);
+    if (kind === 'charge') {
+      // Neutral-Spezial startet nur das Laden, kein Jab davor.
+      p.charging = true; p.chargeT = 0; p.attackKind = 'charge';
+      p.comboStage = 0; p.comboWindow = 0;
+    } else if (kind === 'missile' && p.missileCd <= 0) {
+      startMove('missile'); p.hitDone = true; p.missileCd = 0.95;
+      const sh = shoulderPoint(p);
+      state.projectiles.push({ kind:'missile', owner:p.id,
+        x:sh.x + p.face*(ARM_LENGTH+18), y:sh.y,
+        vx:p.face*620, r:9, w:36, h:16, life:1.6, full:false });
+      state.message = `${p.name}: Rakete`;
+    } else if (kind === 'bomb' && p.bombCd <= 0) {
+      startMove('bomb'); p.hitDone = true; p.bombCd = 0.95;
+      state.bombs.push({ owner:p.id, x:p.x + p.w/2, y:p.y + p.h - 10,
+        vx:p.vx*0.25, vy:p.grounded ? -60 : 40, r:10, fuse:1.1 });
+      state.message = `${p.name}: Bombe`;
+    } else if (kind === 'screw') {
+      startMove('screw');
+      // Recovery-Hoehe nur einmal pro Luftphase (Spezial hoch);
+      // am Boden gibt der Schraubenwirbel den Absprung dazu.
+      if (!p.screwUsed) { p.vy = Math.min(p.vy, -640); p.screwUsed = true; }
+      p.grounded = false;
+    }
+    // Gleiches Spezial nicht spammen: Rakete/Bombe haben eigene
+    // Cooldowns, ein anderes Spezial darf direkt danach kommen.
+  } else if (quickPressed && !p.charging && p.attackCd <= 0) {
+    startMove(quickKindFor(input, p)); // niemals ein Spezial
   }
   moveAndCollide(state, p, dt);
 
@@ -614,7 +692,7 @@ export function stepPlayer(state, p, input, dt) {
           if (!overlap(box, foeBox)) continue;
           const cfg2 = attackTiming(p);
           const prog = (cfg2.time - p.attackT - cfg2.windup) / cfg2.active;
-          const multi = (p.attackKind==='fair' || p.attackKind==='uair') && prog < 0.72;
+          const multi = (p.attackKind==='fair' || p.attackKind==='screw') && prog < 0.72;
           const knock = p.attackKind === 'up' ? { x: 180, y: -560 }
             : p.attackKind === 'down' ? { x: 330, y: -180 }
             : p.attackKind === 'dair' ? { x: 90, y: 720 }
@@ -625,7 +703,8 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'nair' ? { x: 360, y: -240 }
             : multi ? { x: 120, y: -90, damage: 0 }
             : p.attackKind === 'fair' ? { x: 420, y: -280 }
-            : p.attackKind === 'uair' ? { x: 220, y: -460 } : {};
+            : p.attackKind === 'screw' ? { x: 220, y: -460 }
+            : p.attackKind === 'uair' ? { x: 240, y: -520 } : {};
           if (hurt(state, p, foe, box.dir, knock)) {
             p.hitDone = true;
             if (multi) { foe.invuln = Math.min(foe.invuln, 0.07); p.nextHitT = 0.10; }
@@ -640,27 +719,42 @@ export function stepPlayer(state, p, input, dt) {
 export function botInput(state, dt) {
   const [me, foe] = [state.players[1], state.players[0]];
   const dx = loopDelta(me.x, foe.x);
-  const input = { left: dx < -52, right: dx > 52, up: false, down: false, jump: false, jumpPressed: false, attack: false, attackPressed: false };
-  // Bot laedt auf Distanz wie ein Mensch: halten, dann loslassen
+  // Bot nutzt dieselben zwei Knoepfe wie ein Mensch, strikt
+  // getrennt: Schnellangriff nah, Spezialangriff auf Distanz /
+  // Recovery. Keine unmoeglichen Kombinationen.
+  const input = { left: dx < -52, right: dx > 52, up: false, down: false,
+    jump: false, jumpPressed: false,
+    quick: false, quickPressed: false, special: false, specialPressed: false,
+    attack: false, attackPressed: false };
+  // Bot laedt den Ladungsschuss mit dem SPEZIAL-Knopf: halten,
+  // dann loslassen (nie ueber Schnellangriff).
   if (me._botCharge > 0) {
-    me._botCharge -= dt; input.attack = me._botCharge > 0;
+    me._botCharge -= dt; input.special = me._botCharge > 0;
     input.left = input.right = false; me.face = Math.sign(dx) || me.face;
     return input;
   }
   me._botT = (me._botT || 0) - dt;
   if (me._botT <= 0) {
+    me._botT = 0.35;
+    // Recovery: tief in der Luft = Schraubenwirbel (Spezial hoch)
+    if (!me.grounded && !me.screwUsed && me.vy > 260 &&
+        me.y > foe.y + 130 && me.attackCd <= 0) {
+      input.special = true; input.specialPressed = true; input.up = true;
+      input.left = input.right = false;
+      return input;
+    }
     if (me.grounded && Math.abs(dx) > 210 && Math.abs(dx) < 460 &&
-        Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0) {
-      me._botCharge = 0.62; input.attack = true;
+        Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0 && !me.charging) {
+      me._botCharge = 0.62;
+      input.special = true; input.specialPressed = true;
       input.left = input.right = false; me.face = Math.sign(dx) || me.face;
       return input;
     }
-    me._botT = 0.35;
     if (Math.abs(dx) < 96 && Math.abs(foe.y - me.y) < 70) {
-      input.attackPressed = true;
-      // Gleiche Regeln wie fuer Menschen: Richtung + Angriff.
-      // Gegner ueber mir = Schlag nach oben, Gegner nah im
-      // Ruecken/beide Seiten = Wirbeltritt, sonst Seite.
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      // Gegner ueber mir = Axttritt (Schnell hoch), Gegner nah im
+      // Ruecken/beide Seiten = Wirbeltritt (Schnell runter), sonst Seite.
       if (foe.y < me.y - 36 && Math.abs(dx) < 64) input.up = true;
       else if (!me.grounded && foe.y > me.y + 50 && Math.abs(dx) < 60) input.down = true;
       else if (Math.sign(dx) !== me.face && Math.abs(dx) < 72) input.down = true;
@@ -677,21 +771,52 @@ export function step(state, inputs, dt) {
   state.t += dt;
   stepPlayer(state, state.players[0], inputs[0], dt);
   stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
-  // Ladungsschuesse: sichtbare Kugel = Hitbox, Block stoppt sie
+  // Spezial-Projektile: sichtbare Groesse = Hitbox, Block stoppt sie.
+  // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
   if (!state.projectiles) state.projectiles = [];
   for (const pr of state.projectiles) {
     pr.life -= dt; pr.x = wrapX(pr.x + pr.vx * dt);
     const foe = state.players[1 - pr.owner], atk = state.players[pr.owner];
     const fx = nearestLoopX(foe.x, pr.x);
-    if (pr.life > 0 && overlap({x:pr.x-pr.r,y:pr.y-pr.r,w:pr.r*2,h:pr.r*2},
-        {...foe, x:fx})) {
-      if (hurt(state, atk, foe, Math.sign(pr.vx),
-          { x: pr.full?620:430, y:-300 })) pr.life = 0;
+    const box = pr.kind === 'missile'
+      ? { x:pr.x-(pr.w||36)/2, y:pr.y-(pr.h||16)/2, w:pr.w||36, h:pr.h||16 }
+      : { x:pr.x-pr.r, y:pr.y-pr.r, w:pr.r*2, h:pr.r*2 };
+    if (pr.life > 0 && overlap(box, {...foe, x:fx})) {
+      const knock = pr.kind === 'missile'
+        ? { x:460, y:-280 } : { x: pr.full?620:430, y:-300 };
+      if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) pr.life = 0;
     }
     const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(pr.y/UNIT));
     if (tile) pr.life = 0;
   }
   state.projectiles = state.projectiles.filter(pr => pr.life > 0);
+  // Bomben (Spezial runter): fallen, Zuender, Explosion mit
+  // sichtbarem Radius = Treffer-Radius. Gegner bekommt Schaden,
+  // der Werfer nur den Bomben-Sprung nach oben (kein Schaden).
+  if (!state.bombs) state.bombs = [];
+  if (!state.explosions) state.explosions = [];
+  for (const bo of state.bombs) {
+    bo.fuse -= dt; bo.vy = Math.min(800, bo.vy + 1500*dt);
+    bo.x = wrapX(bo.x + bo.vx*dt); bo.y += bo.vy*dt;
+    const tile = blockAt(Math.floor(bo.x/UNIT), Math.floor((bo.y+bo.r)/UNIT));
+    if (tile && bo.vy > 0) { bo.y = Math.floor((bo.y+bo.r)/UNIT)*UNIT - bo.r; bo.vy *= -0.35; bo.vx *= 0.7; }
+    if (bo.fuse <= 0) {
+      const R = 54;
+      state.explosions.push({ x:bo.x, y:bo.y, r:R, t:0.28 });
+      const foe = state.players[1-bo.owner], atk = state.players[bo.owner];
+      const fx = nearestLoopX(foe.x + foe.w/2, bo.x);
+      if (Math.hypot(fx-bo.x, foe.y+foe.h/2-bo.y) <= R + 18)
+        hurt(state, atk, foe, Math.sign(fx-bo.x)||atk.face, {x:380,y:-460});
+      const ax = nearestLoopX(atk.x + atk.w/2, bo.x);
+      if (Math.hypot(ax-bo.x, atk.y+atk.h/2-bo.y) <= R + 18 && atk.invuln <= 0) {
+        atk.vy = Math.min(atk.vy, -520); atk.grounded = false;
+        atk.airJump = true; atk.screwUsed = false;
+      }
+    }
+  }
+  state.bombs = state.bombs.filter(bo => bo.fuse > 0);
+  for (const ex of state.explosions) ex.t -= dt;
+  state.explosions = state.explosions.filter(ex => ex.t > 0);
   const [a, b] = state.players;
   const bNear = { ...b, x: nearestLoopX(b.x, a.x) };
   if (overlap(a, bNear)) {
@@ -699,10 +824,10 @@ export function step(state, inputs, dt) {
     // statt dass der Angreifer vom Kopf abprallt.
     const aDair = a.attackT > 0 && a.attackKind === 'dair';
     const bDair = b.attackT > 0 && b.attackKind === 'dair';
-    // Axttritt/Schraubenwirbel sind Anti-Air: sie schuetzen den
+    // Axttritt/Bohrtritt/Schraubenwirbel sind Anti-Air: sie schuetzen den
     // Kopf (anders als der Wirbeltritt, Kopf offen - Leon).
-    const aAntiAir = a.attackT > 0 && (a.attackKind === 'up' || a.attackKind === 'uair');
-    const bAntiAir = b.attackT > 0 && (b.attackKind === 'up' || b.attackKind === 'uair');
+    const aAntiAir = a.attackT > 0 && ['up','uair','screw'].includes(a.attackKind);
+    const bAntiAir = b.attackT > 0 && ['up','uair','screw'].includes(b.attackKind);
     if (!aDair && !bAntiAir && a.vy > 120 && a.y + a.h - b.y < 30) { if (hurt(state, a, b, a.face)) a.vy = -560; }
     else if (!bDair && !aAntiAir && b.vy > 120 && b.y + b.h - a.y < 30) { if (hurt(state, b, a, b.face)) b.vy = -560; }
   }
@@ -720,7 +845,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, sprintPulse: false };
+  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, sprintPulse: false };
   let prev = [{}, {}];
   let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
@@ -845,7 +970,7 @@ if (typeof document !== 'undefined') {
   // tippbar, alle anderen Inputs sind frei.
   function clearInputs() {
     keys.clear();
-    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = false;
+    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = false;
     touch.sprintPulse = false;
     touchPointers.clear();
     resetPad();
@@ -865,7 +990,11 @@ if (typeof document !== 'undefined') {
       const padJump = !!pad?.buttons?.[0]?.pressed;
       if (suppressPadJump && !padJump && !pad?.buttons?.[1]?.pressed)
         suppressPadJump = false;
-      const attackKey = keys.has('KeyF') || keys.has('KeyJ');
+      // Zwei Knoepfe strikt getrennt: Schnell F/J oder Controller
+      // linker Knopf, Spezial G/K oder Controller rechter Knopf.
+      const quickKey = keys.has('KeyF') || keys.has('KeyJ');
+      const specialKey = keys.has('KeyG') || keys.has('KeyK');
+      const attackKey = quickKey || specialKey;
       cur = {
         left: keys.has('KeyA') || touch.left || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
         right: keys.has('KeyD') || touch.right || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
@@ -876,16 +1005,23 @@ if (typeof document !== 'undefined') {
         down: keys.has('KeyS') || touch.down || ay > 0.55 || !!pad?.buttons?.[13]?.pressed,
         jump: (keys.has('KeyW') && !attackKey) || keys.has('Space') || touch.jump ||
           (padJump && !suppressPadJump),
-        attack: attackKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
+        quick: quickKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
+        special: specialKey || touch.special ||
+          (!!pad?.buttons?.[1]?.pressed && !suppressPadJump),
+        attack: quickKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
         sprint: keys.has('ShiftLeft') || touch.sprintPulse || !!pad?.buttons?.[3]?.pressed,
       };
     } else {
-      const attackKey = keys.has('Period') || keys.has('Slash');
+      // Spieler 2: Schnell = Punkt, Spezial = Schraegstrich
+      const quickKey = keys.has('Period');
+      const specialKey = keys.has('Slash');
+      const attackKey = quickKey || specialKey;
       cur = {
         left: keys.has('ArrowLeft'), right: keys.has('ArrowRight'),
         up: keys.has('ArrowUp'),
         down: keys.has('ArrowDown'),
-        jump: keys.has('ArrowUp') && !attackKey, attack: attackKey,
+        jump: keys.has('ArrowUp') && !attackKey,
+        quick: quickKey, special: specialKey, attack: quickKey,
         sprint: keys.has('ShiftRight'),
       };
     }
@@ -894,7 +1030,11 @@ if (typeof document !== 'undefined') {
   function readInput(i) {
     const cur = readRaw(i);
     if (i === 0) touch.sprintPulse = false;
-    const out = { ...cur, jumpPressed: cur.jump && !prev[i].jump, attackPressed: cur.attack && !prev[i].attack, sprintPressed: cur.sprint && !prev[i].sprint };
+    const out = { ...cur, jumpPressed: cur.jump && !prev[i].jump,
+      quickPressed: cur.quick && !prev[i].quick,
+      specialPressed: cur.special && !prev[i].special,
+      attackPressed: cur.quick && !prev[i].quick,
+      sprintPressed: cur.sprint && !prev[i].sprint };
     prev[i] = cur;
     return out;
   }
@@ -955,7 +1095,7 @@ if (typeof document !== 'undefined') {
         else if (kind === 'ftilt' && side > 0) straight(f * aext * LEG_LENGTH, -4 * aext);
         else if (kind === 'bair' && side > 0) straight(-f * aext * LEG_LENGTH, -10 * aext);
         else if (kind === 'nair') straight(side * f * aext * LEG_LENGTH * (side>0?1:0.85), side>0?-6:4);
-        else if (kind === 'uair') straight(side * aext * LEG_LENGTH * 0.8, -aext * LEG_LENGTH * 0.75);
+        else if (kind === 'uair' || kind === 'screw') straight(side * aext * LEG_LENGTH * 0.8, -aext * LEG_LENGTH * 0.75);
         else if (kind === 'dair') { knee={x:hip.x+side*12,y:hip.y+10}; foot={x:hip.x-side*8,y:hip.y+30}; }
         else if (kind === 'dash') { knee={x:hip.x-f*side*10,y:hip.y+20}; foot={x:hip.x-f*side*20,y:y+DUMMY.h-4}; }
         return { knee, foot };
@@ -970,10 +1110,11 @@ if (typeof document !== 'undefined') {
         ctx.fillRect(foot.x - 4, foot.y - 4, 17, 7);
       }
       // Energie-Ringe: Wirbeltritt nur Beinhoehe, Schraubenwirbel um den Koerper
-      if ((kind === 'down' || kind === 'uair') && aext > 0.2) {
-        ctx.strokeStyle = kind === 'uair' ? 'rgba(103,232,249,.8)' : 'rgba(255,255,255,.35)';
+      if ((kind === 'down' || kind === 'uair' || kind === 'screw') && aext > 0.2) {
+        ctx.strokeStyle = kind === 'screw' ? 'rgba(103,232,249,.9)'
+          : kind === 'uair' ? 'rgba(103,232,249,.45)' : 'rgba(255,255,255,.35)';
         ctx.lineWidth = 3; ctx.beginPath();
-        if (kind === 'uair') ctx.ellipse(cx, y + 48, 42, 52, state.t * 9 % 3.14, 0, 7);
+        if (kind !== 'down') ctx.ellipse(cx, y + 48, 42, 52, state.t * 9 % 3.14, 0, 7);
         else ctx.ellipse(hip.x, hip.y, LEG_LENGTH * aext, 10, 0, 0, 7);
         ctx.stroke();
       }
@@ -1027,11 +1168,11 @@ if (typeof document !== 'undefined') {
       }
       // --- Armkanone: Spitze exakt ARM_LENGTH bei Angriffen ---
       let elbow, hand;
-      const charging = (p.chargeT || 0) > 0.05;
+      const charging = !!p.charging;
       if (kind === 'dair') {
         hand = { x: shoulder.x + f * 8 * aext, y: shoulder.y + aext * ARM_LENGTH };
         elbow = { x: shoulder.x + f * 4, y: shoulder.y + aext * DUMMY.upperArm };
-      } else if (['jab','jab2','jab3','fair','side'].includes(kind)) {
+      } else if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind)) {
         const reach = aext * ARM_LENGTH + (kind === 'jab3' ? aext * 10 : 0);
         const lift = kind === 'jab2' ? -14 * aext : kind === 'jab3' ? -4 : 0;
         hand = { x: shoulder.x + f * reach, y: shoulder.y + lift - Math.max(0,-ext)*10 };
@@ -1079,7 +1220,7 @@ if (typeof document !== 'undefined') {
         ctx.beginPath(); ctx.arc(hand.x + f * 8, hand.y, 10, 0, 7); ctx.fill();
       }
       if (charging) { // Ladekugel waechst, Groesse = spaetere Hitbox
-        const ratio = Math.min(1, p.chargeT / 1.2), r = 8 + 12 * ratio;
+        const ratio = Math.min(1, p.chargeT / 1.2), r = 7 + 13 * ratio;
         ctx.fillStyle = ratio > 0.92 ? '#fef08a' : 'rgba(103,232,249,.9)';
         ctx.beginPath(); ctx.arc(hand.x + f * r, hand.y, r, 0, 7); ctx.fill();
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
@@ -1154,11 +1295,39 @@ if (typeof document !== 'undefined') {
     }
     for (const pr of state.projectiles || []) {
       const px = nearestLoopX(pr.x, camX + canvas.width/2) - camX;
-      ctx.fillStyle = pr.full ? '#fef08a' : '#67e8f9';
-      ctx.beginPath(); ctx.arc(px, pr.y, pr.r, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = 'rgba(103,232,249,.35)';
-      ctx.beginPath(); ctx.arc(px - Math.sign(pr.vx)*pr.r*1.4, pr.y, pr.r*0.65, 0, 7); ctx.fill();
+      if (pr.kind === 'missile') { // sichtbarer Koerper 36x16 = Hitbox
+        const dir = Math.sign(pr.vx) || 1;
+        ctx.fillStyle = 'rgba(249,115,22,.85)'; // Flamme hinten
+        ctx.beginPath();
+        ctx.moveTo(px - dir*18, pr.y - 6); ctx.lineTo(px - dir*32, pr.y);
+        ctx.lineTo(px - dir*18, pr.y + 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e5e7eb'; ctx.fillRect(px - 18, pr.y - 8, 36, 16);
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath(); ctx.moveTo(px + dir*18, pr.y - 8);
+        ctx.lineTo(px + dir*26, pr.y); ctx.lineTo(px + dir*18, pr.y + 8);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 2;
+        ctx.strokeRect(px - 18, pr.y - 8, 36, 16);
+      } else {
+        ctx.fillStyle = pr.full ? '#fef08a' : '#67e8f9';
+        ctx.beginPath(); ctx.arc(px, pr.y, pr.r, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = 'rgba(103,232,249,.35)';
+        ctx.beginPath(); ctx.arc(px - Math.sign(pr.vx)*pr.r*1.4, pr.y, pr.r*0.65, 0, 7); ctx.fill();
+      }
+    }
+    for (const bo of state.bombs || []) { // Bombe blinkt vor Explosion
+      const bx = nearestLoopX(bo.x, camX + canvas.width/2) - camX;
+      ctx.fillStyle = bo.fuse < 0.35 && Math.floor(state.t*16)%2 ? '#ef4444' : '#1f2937';
+      ctx.beginPath(); ctx.arc(bx, bo.y, bo.r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#facc15'; ctx.fillRect(bx - 2, bo.y - bo.r - 6, 4, 6);
+    }
+    for (const ex of state.explosions || []) { // Radius = Treffer-Radius
+      const exx = nearestLoopX(ex.x, camX + canvas.width/2) - camX;
+      ctx.fillStyle = 'rgba(249,115,22,.45)';
+      ctx.beginPath(); ctx.arc(exx, ex.y, ex.r, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(254,240,138,.9)'; ctx.lineWidth = 3; ctx.stroke();
     }
     drawDummy(state.players[1], camX);
     drawDummy(state.players[0], camX);
@@ -1169,8 +1338,8 @@ if (typeof document !== 'undefined') {
       sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
       sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
     }
-    const moveInfo = (a.chargeT||0) > 0.05
-        ? `Ladungsschuss ${Math.round(Math.min(1,a.chargeT/1.2)*100)}% – loslassen!`
+    const moveInfo = a.charging
+        ? `✦ Ladungsschuss ${Math.round(Math.min(1,a.chargeT/1.2)*100)}% – Spezial loslassen!`
       : a.attackT > 0 ? (MOVE_NAMES[a.attackKind] || '')
       : a.chainWindow > 0 && canTriple(a)
         ? `Triple-Fenster → Sprung ${a.chainStage}`
@@ -1304,5 +1473,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=samus-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=samus-2',{updateViaCache:'none'}).catch(() => {});
 }

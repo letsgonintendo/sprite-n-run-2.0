@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=samus-1">
+  <link rel="stylesheet" href="styles.css?v=samus-2">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -45,7 +45,8 @@
             <div class="touch-pad-knob" id="touchPadKnob"></div>
           </div>
           <button type="button" data-touch="sprint" aria-label="Sprint an/aus" aria-pressed="false"><span>»</span><small>Sprint</small></button>
-          <button type="button" data-touch="attack" aria-label="Angriff"><span>⚔</span><small>Angriff</small></button>
+          <button type="button" data-touch="special" aria-label="Spezialangriff"><span>✦</span><small>Spezial</small></button>
+          <button type="button" data-touch="attack" aria-label="Schnellangriff"><span>⚔</span><small>Schnell</small></button>
           <button type="button" data-touch="jump" aria-label="Sprung"><span>⬆</span><small>Sprung</small></button>
         </div>
       </div>
@@ -440,14 +441,18 @@
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
-              <strong>Boden:</strong> <strong>Angriff</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
-              <strong>Vorwärts + Angriff</strong> = Beinkick, im Sprint-Tempo = Dash-Schulter.
-              <strong>Nach oben lenken + Angriff</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F, Spieler 2 ↑+.) = <strong>Axttritt (Schlag nach oben)</strong> über den Kopf.
-              <strong>Nach unten lenken + Angriff</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F, Spieler 2 ↓+.) = <strong>Wirbeltritt in beide Richtungen</strong> mit weniger Reichweite als der Seitenschlag – aber Vorsicht: während des Wirbeltritts bleibt dein <strong>Kopf offen</strong>, ein Sprung auf den Kopf trifft dich.
-              <strong>Angriff halten</strong> lädt den <strong>Ladungsschuss</strong>, Loslassen feuert die Energiekugel (voll geladen = stärker).</p>
-              <p><strong>Luft:</strong> Angriff = Drehkick, vorwärts + Angriff = Flammenstoss (mehrere Treffer),
-              rückwärts + Angriff = starker Rückkick, hoch + Angriff = Schraubenwirbel (gibt einmal Höhe zurück),
-              runter + Angriff = Stampfschlag nach unten (Spike).</p><p>
+              <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F, Spieler 2 Punkt, Controller linker Knopf) macht nur Schnellangriffe – nie ein Spezial.
+              <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G, Spieler 2 Schrägstrich, Controller rechter Knopf) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
+              <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
+              <strong>Vorwärts + Schnell</strong> = Beinkick, im Sprint-Tempo = Dash-Schulter.
+              <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F, Spieler 2 ↑+.) = <strong>Axttritt (Schlag nach oben)</strong> über den Kopf.
+              <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F, Spieler 2 ↓+.) = <strong>Wirbeltritt in beide Richtungen</strong> mit weniger Reichweite als der Seitenschlag – aber Vorsicht: während des Wirbeltritts bleibt dein <strong>Kopf offen</strong>, ein Sprung auf den Kopf trifft dich.</p>
+              <p><strong>⚔ Schnell Luft:</strong> Schnell = Drehkick, vorwärts + Schnell = Flammenstoss (mehrere Treffer),
+              rückwärts + Schnell = starker Rückkick, hoch + Schnell = Bohrtritt nach oben (keine Recovery),
+              runter + Schnell = Stampfschlag nach unten (Spike).</p>
+              <p><strong>✦ Spezial:</strong> <strong>Spezial halten</strong> lädt den <strong>Ladungsschuss</strong>, Loslassen feuert die Energiekugel (voll geladen = stärker, Schnell bricht das Laden ab).
+              <strong>Seite + Spezial</strong> = <strong>Rakete</strong>. <strong>Hoch + Spezial</strong> = <strong>Schraubenwirbel</strong> (gibt einmal pro Luftphase Höhe zurück).
+              <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch).</p><p>
               <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du abbrechen, bevor
               du aufschlägst – drücke in der Schwebephase bzw. im Sturz einfach
               <strong>Sprung</strong> (Touch: ⤴ oder Wisch ↑), dann brichst du den Pound ab und springst
@@ -780,7 +785,7 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=samus-1"></script>
-    <script type="module" src="src/menus.js?v=samus-1"></script>
+    <script type="module" src="src/basic.js?v=samus-2"></script>
+    <script type="module" src="src/menus.js?v=samus-2"></script>
 </body>
 </html>

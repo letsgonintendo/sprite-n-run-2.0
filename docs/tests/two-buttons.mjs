@@ -1,0 +1,154 @@
+// Zwei Angriffsknoepfe, strikt getrennt (Leon):
+// Schnellangriff = keine Spezial, Spezial nicht ueber Schnellangriff.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { makeState, step, FIGHT, quickKindFor, specialKindFor,
+  QUICK_KINDS, SPECIAL_KINDS, botInput } from '../src/basic.js';
+const idle = { left:false,right:false,up:false,down:false,jump:false,
+  jumpPressed:false,quick:false,quickPressed:false,
+  special:false,specialPressed:false,attack:false,attackPressed:false,
+  sprintPressed:false };
+const quick = { ...idle, quick:true, quickPressed:true, attack:true, attackPressed:true };
+const spec = { ...idle, special:true, specialPressed:true };
+const DT = 1/120; let n = 0; const ok = (c,m) => { assert(c,m); n++; };
+const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
+const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
+
+// Jede Richtung/Boden/Luft: Schnell liefert nie Spezial und umgekehrt
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  for (const g of [true,false]) for (const inp of
+      [{},{right:true},{left:true},{up:true},{down:true}]) {
+    p.grounded = g; p.face = 1; p.vx = 0; p.sprinting = false;
+    ok(QUICK_KINDS.includes(quickKindFor(inp,p)) &&
+       !SPECIAL_KINDS.includes(quickKindFor(inp,p)),
+       `Schnell nie Spezial ${JSON.stringify(inp)} Boden=${g}`);
+    ok(SPECIAL_KINDS.includes(specialKindFor(inp,p)),
+       `Spezial nur Spezial ${JSON.stringify(inp)} Boden=${g}`);
+  }
+}
+// Schnell halten laedt nichts, feuert nichts
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 300; p.face = 1; s.players[1].x = 900;
+  step(s,[quick,idle],DT);
+  run(s,{...idle,quick:true,attack:true},200);
+  step(s,[idle,idle],DT);
+  ok(!p.charging && s.projectiles.length===0 && s.bombs.length===0,
+     'Schnell halten: kein Laden, kein Projektil, keine Bombe');
+}
+// Spezial neutral: kein Jab, Laden, Loslassen feuert; Schnell bricht ab
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 300; p.face = 1; foe.x = 760; foe.y = p.y;
+  step(s,[spec,idle],DT);
+  ok(p.charging && p.attackKind==='charge' && p.comboStage===0,
+     'Spezial neutral startet Laden statt Jab');
+  run(s,{...idle,special:true},60);
+  step(s,[quick,idle],DT); // Schnell bricht Laden ab
+  ok(!p.charging && s.projectiles.length===0,'Schnell bricht Laden ohne Schuss ab');
+  run(s,idle,80);
+  step(s,[spec,idle],DT);
+  run(s,{...idle,special:true},150);
+  step(s,[idle,idle],DT);
+  ok(s.projectiles.length===1 && s.projectiles[0].kind==='charge',
+     'Spezial loslassen feuert Ladungsschuss');
+  run(s,idle,140);
+  ok(foe.hp===FIGHT.hp-1,'Ladungsschuss trifft');
+}
+// Rakete nur Seite+Spezial, eigener Cooldown, trifft
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 300; p.face = 1; foe.x = 700; foe.y = p.y; foe.vx = 0;
+  step(s,[{...quick,right:true},idle],DT);
+  ok(p.attackKind==='ftilt' && s.projectiles.length===0,
+     'Seite+Schnell = Beinkick, keine Rakete');
+  run(s,idle,90);
+  step(s,[{...spec,right:true},idle],DT);
+  ok(p.attackKind==='missile' && s.projectiles.length===1 &&
+     s.projectiles[0].kind==='missile' && s.projectiles[0].w===36,
+     'Seite+Spezial = Rakete, sichtbare Groesse = Hitbox');
+  run(s,idle,120);
+  ok(foe.hp===FIGHT.hp-1,'Rakete trifft Gegner');
+  // Gleiches Spezial nicht spammen, anderes Spezial darf folgen
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 700; q.face = -1; s2.players[1].x = 1500;
+  step(s2,[{...spec,left:true},idle],DT);
+  run(s2,idle,80); // Angriffs-Cooldown vorbei, Raketen-Cooldown laeuft
+  step(s2,[{...spec,left:true},idle],DT);
+  ok(s2.projectiles.length===1,'Rakete nicht spammbar (eigener Cooldown)');
+  step(s2,[{...spec,down:true},idle],DT);
+  ok(q.attackKind==='bomb' && s2.bombs.length===1,
+     'Anderes Spezial (Bombe) darf direkt folgen');
+}
+// Bombe nur runter+Spezial; runter+Schnell bleibt Wirbeltritt Kopf offen
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 500; foe.x = 560; foe.y = p.y;
+  step(s,[{...quick,down:true},idle],DT);
+  ok(p.attackKind==='down' && s.bombs.length===0,
+     'Runter+Schnell = Wirbeltritt, keine Bombe');
+  const s2 = makeState('2p'), q = s2.players[0], f2 = s2.players[1]; ground(s2);
+  q.x = 500; q.face = 1; f2.x = 545; f2.y = q.y; f2.vx = 0;
+  step(s2,[{...spec,down:true},idle],DT);
+  ok(q.attackKind==='bomb' && s2.bombs.length===1,'Runter+Spezial = Bombe');
+  const hpQ = q.hp;
+  run(s2,idle,200);
+  ok(s2.explosions.length>=0 && f2.hp===FIGHT.hp-1,'Bombe explodiert und trifft Gegner');
+  ok(q.hp===hpQ,'Werfer bekommt keinen Bombenschaden (nur Sprung)');
+}
+// Schraubenwirbel nur hoch+Spezial; hoch+Schnell Luft = Bohrtritt ohne Recovery
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 620; p.y -= 220; p.grounded = false; p.vy = 200; s.players[1].x = 1500;
+  step(s,[{...quick,up:true},idle],DT);
+  ok(p.attackKind==='uair' && p.vy>-400 && !p.screwUsed,
+     'Hoch+Schnell Luft = Bohrtritt, keine Recovery verbraucht');
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 620; q.y -= 220; q.grounded = false; q.vy = 200; s2.players[1].x = 1500;
+  step(s2,[{...spec,up:true},idle],DT);
+  ok(q.attackKind==='screw' && q.vy<-400 && q.screwUsed,
+     'Hoch+Spezial = Schraubenwirbel mit Recovery');
+}
+// Bot nutzt beide Knoepfe getrennt (Spezial laden auf Distanz)
+{
+  const s = makeState('cpu'); ground(s);
+  s.players[0].x = 500; s.players[1].x = 820; s.players[1].face = -1;
+  let sawSpecial = false, sawQuickCharge = false;
+  for (let i=0;i<600;i++) {
+    const inp = botInput(s, DT);
+    if (inp.specialPressed) sawSpecial = true;
+    if (inp.quick && s.players[1].charging) sawQuickCharge = true;
+    step(s,[idle,inp],DT);
+    if (sawSpecial) break;
+  }
+  ok(sawSpecial,'Bot laedt mit Spezial-Knopf auf Distanz');
+  ok(!sawQuickCharge,'Bot laedt nie ueber Schnellangriff');
+}
+// Verdrahtung Touch/Tastatur/Controller/Layout/Hilfe/Cache
+{
+  const root = new URL('../', import.meta.url).pathname;
+  const basic = fs.readFileSync(root+'src/basic.js','utf8');
+  const menus = fs.readFileSync(root+'src/menus.js','utf8');
+  const html = fs.readFileSync(root+'index.html','utf8');
+  const sw = fs.readFileSync(root+'sw.js','utf8');
+  ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
+     html.includes('data-touch="attack"') && html.includes('<small>Schnell</small>'),
+     'Touch: zwei Knoepfe Schnell + Spezial');
+  ok(menus.includes("['special','✦','Spezial']") &&
+     menus.includes("['attack','⚔','Schnell']") &&
+     menus.includes('special:[') && menus.includes('Spezialangriff'),
+     'Layout-Editor + Belegung: Spezial gestaltbar');
+  ok(basic.includes("keys.has('KeyF')") && basic.includes("keys.has('KeyG')") &&
+     basic.includes("keys.has('Period')") && basic.includes("keys.has('Slash')"),
+     'Tastatur P1 F/G, P2 Punkt/Schraegstrich');
+  ok(basic.includes('pad?.buttons?.[2]?.pressed') &&
+     basic.includes('pad?.buttons?.[1]?.pressed'),
+     'Controller: linker Knopf Schnell, rechter Spezial');
+  ok(basic.includes('touch.special') && basic.includes('specialPressed'),
+     'Touch-Spezial verdrahtet');
+  ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
+     html.includes('Rakete') && html.includes('Bombe'),
+     'Hilfe erklaert Trennung + Spezial-Moves');
+  ok(html.includes('samus-2') && sw.includes('samus-2'),'Cache-Bust samus-2');
+}
+console.log(`two-buttons tests ${n} ok`);
