@@ -2,7 +2,7 @@
 // Blase blockt, schrumpft/regeneriert, Parry, Schildbruch,
 // Rolle / Spot-Dodge / Air-Dodge, Bot + Verdrahtung.
 import assert from 'node:assert'; import fs from 'node:fs';
-import { makeState, step, hurt, FIGHT, botInput } from '../src/basic.js';
+import { makeState, step, hurt, FIGHT, botInput, shieldBubbleSize } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -20,7 +20,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT);
   ok(p.shielding && p.shieldHp <= FIGHT.shield.max, 'Schildblase an');
   run(s,holdShield,120); // 1 s halten
-  ok(p.shielding && p.shieldHp < 95 && p.shieldHp > 88,
+  ok(p.shielding && p.shieldHp < 94 && p.shieldHp > 88,
      'Blase schrumpft beim Halten ' + p.shieldHp.toFixed(1));
   const x0 = p.x;
   run(s,{...holdShield,right:true},30); // frische Richtung = Rolle, kein Lauf
@@ -38,7 +38,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const hp0 = p.shieldHp;
   const r = hurt(s, foe, p, 1, { x:360, y:-260 });
   ok(r === 'blocked' && p.hp === FIGHT.hp, 'Schild blockt HP-Schaden');
-  ok(p.shieldHp < hp0 - 10 && p.shieldStun > 0 && p.vx > 150,
+  ok(p.shieldHp < hp0 - 5 && p.shieldHp > hp0 - 14 && p.shieldStun > 0 && p.vx > 100,
      'Schildschaden + Shield-Stun + Pushback');
 }
 // Parry: Treffer sofort nach Hochziehen
@@ -75,7 +75,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 500; foe.x = 300;
-  step(s,[{...shield,down:true},idle],DT);
+  step(s,[shield,idle],DT); run(s,holdShield,10);
+  step(s,[{...holdShield,down:true},idle],DT);
   ok(p.dodgeKind === 'spot' && !p.shielding, 'Schild+runter = Spot-Dodge');
   run(s,idle,12); // Mitte des Dodges
   ok(hurt(s, foe, p, 1, {}) === false && p.hp === FIGHT.hp,
@@ -88,7 +89,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 500; foe.x = 900;
-  step(s,[{...shield,right:true},idle],DT);
+  step(s,[shield,idle],DT); run(s,holdShield,10);
+  step(s,[{...holdShield,right:true},idle],DT);
   ok(p.dodgeKind === 'roll' && p.dodgeDir === 1 && p.vx > 300,
      'Schild+rechts = Rolle nach rechts');
   const x0 = p.x; run(s,idle,24);
@@ -150,8 +152,33 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Bot zieht Schild gegen Angriff');
   me._botShield = 0; me.shieldHp = 20;
   const inp2 = botInput(s, DT);
-  ok(inp2.shield && inp2.right && !inp2.left,
-     'Bot rollt bei schwachem Schild weg statt Bruch');
+  ok(inp2.shield && !inp2.right && !inp2.left,
+     'Bot zieht erst Schild hoch (gehaltene Richtung rollt nicht)');
+  const inp3 = botInput(s, DT);
+  ok(inp3.shield && inp3.right && !inp3.left,
+     'Bot rollt bei schwachem Schild mit frischer Richtung weg');
+}
+// Leon exakt: Schild druecken waehrend Lenken/Ducken = Schild
+// bleibt oben, keine Rolle/Spot-Dodge stiehlt es
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; s.players[1].x = 900;
+  run(s,{...idle,right:true},20); // lenken/laufen
+  step(s,[{...shield,right:true},idle],DT);
+  run(s,{...holdShield,right:true},20);
+  ok(p.shielding && p.dodgeT === 0, 'Schild beim Lenken bleibt oben, keine Rolle');
+  run(s,idle,30);
+  step(s,[{...shield,down:true},idle],DT);
+  run(s,{...holdShield,down:true},10);
+  ok(p.shielding && p.dodgeT === 0, 'Schild beim Ducken bleibt oben, kein Spot-Dodge');
+}
+// Leon exakt: sichtbare Blase schrumpft stark mit Schild-HP
+{
+  const full = shieldBubbleSize(100), half = shieldBubbleSize(50),
+        low = shieldBubbleSize(10);
+  ok(full.rx > half.rx + 12 && half.rx > low.rx + 8 &&
+     full.ry > half.ry + 16 && low.ry < full.ry * 0.55,
+     'Blase sichtbar kleiner: voll > halb > fast leer');
 }
 // Verdrahtung: Touch/Layout/Tastatur/Controller/Hilfe/Cache
 {
@@ -172,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('grab-2') && sw.includes('grab-2') &&
-     basic.includes('grab-2') && menus.includes('grab-2'),
-     'Cache-Bust grab-2');
+  ok(html.includes('shield-spec-1') && sw.includes('shield-spec-1') &&
+     basic.includes('shield-spec-1') && menus.includes('shield-spec-1'),
+     'Cache-Bust shield-spec-1');
 }
 console.log(`shield: ${n} ok`);

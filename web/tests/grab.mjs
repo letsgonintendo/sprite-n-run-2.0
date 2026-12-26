@@ -19,7 +19,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT); run(s,holdShield,30);
   const hp0 = p.shieldHp;
   ok(hurt(s, foe, p, 1, { x:360, y:-260 }) === 'blocked', 'Treffer geblockt');
-  ok(p.shieldHp < hp0 - 10, 'Schild wird kleiner nach Treffer');
+  ok(p.shieldHp < hp0 - 5, 'Schild wird kleiner nach Treffer');
   run(s,holdShield,20); // Shield-Stun laeuft noch / gerade vorbei
   ok(p.shielding, 'Schild bleibt nach Treffer oben solange gehalten');
   const hp1 = p.shieldHp;
@@ -102,7 +102,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(p.attackKind === 'grab', 'Kein Angriff waehrend Grab-Recovery');
   const s2 = makeState('2p'), a = s2.players[0], b = s2.players[1]; ground(s2);
   a.x = 400; a.face = 1; b.x = 470;
-  step(s2,[idle,{...shield,down:true}],DT); run(s2,idle,10);
+  step(s2,[idle,shield],DT); run(s2,idle,5,holdShield);
+  step(s2,[idle,{...holdShield,down:true}],DT); run(s2,idle,10);
   ok(b.dodgeKind === 'spot' && tryGrab(s2,a,b) === false,
      'Spot-Dodge weicht Greifen aus');
   const s3 = makeState('2p'), c = s3.players[0], d = s3.players[1]; ground(s3);
@@ -145,7 +146,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   // Roll-Cancel-Boost: Rolle starten, sofort Greifen
   const s2 = makeState('2p'), a = s2.players[0], b = s2.players[1]; ground(s2);
   a.x = 400; a.face = 1; b.x = 520; b.shielding = true;
-  step(s2,[{...shield,right:true},holdShield],DT);
+  step(s2,[shield,holdShield],DT); run(s2,holdShield,5,holdShield);
+  step(s2,[{...holdShield,right:true},holdShield],DT);
   ok(a.dodgeKind === 'roll', 'Rolle laeuft');
   step(s2,[{...idle,right:true,grab:true,grabPressed:true},holdShield],DT);
   ok(a.grabKind === 'boost' && a.dodgeT === 0 && a.vx >= 500,
@@ -191,7 +193,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('grab-2') && sw.includes('grab-2') &&
-     basic.includes('grab-2') && menus.includes('grab-2'), 'Cache-Bust grab-2');
+  ok(html.includes('shield-spec-1') && sw.includes('shield-spec-1') &&
+     basic.includes('shield-spec-1') && menus.includes('shield-spec-1'), 'Cache-Bust shield-spec-1');
 }
 console.log(`grab: ${n} ok`);

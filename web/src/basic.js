@@ -94,7 +94,7 @@ export const FIGHT = Object.freeze({
   // Treffer kurz nach dem Hochziehen = Parry (kein Schaden/Stun).
   // Schild + Seite = Rolle, Schild + runter = Spot-Dodge,
   // Schild in der Luft = Air-Dodge (einmal pro Luftphase).
-  shield: Object.freeze({ max: 100, drain: 6, regen: 9,
+  shield: Object.freeze({ max: 100, drain: 8, regen: 9,
     parryWindow: 0.12, dropLag: 0.12, breakStun: 2.0,
     rollTime: 0.48, spotTime: 0.42, airTime: 0.42 }),
   // Suit-Moveset nach Samus-Prinzip (eigene Umsetzung/Namen),
@@ -143,6 +143,11 @@ export const GRAB_VARIANTS = Object.freeze({
   tomahawk: Object.freeze({ reach: 84,  cooldown: 0.58, label: 'Tomahawk-Grab' }),
 });
 export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand).reach;
+// Sichtbare Blasengroesse = Schild-HP (Leon): voll deckt sie den
+// Character, halb ist sie deutlich kleiner, fast leer nur noch
+// ein kleiner Kern. Kein fast konstanter Radius mehr.
+export const shieldBubbleSize = hp => { const r = Math.max(0, Math.min(1, (hp ?? 100) / FIGHT.shield.max));
+  return { rx: 14 + 34 * r, ry: 20 + 44 * r, ratio: r }; };
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
@@ -489,7 +494,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       return 'parried';
     }
     const shieldDamage = knock.shieldDamage ??
-      ((knock.damage ?? 1) === 0 ? 4 : 10 + Math.abs(knock.x ?? FIGHT.knockX) / 45);
+      ((knock.damage ?? 1) === 0 ? 3 : 5 + Math.abs(knock.x ?? FIGHT.knockX) / 90);
     victim.shieldHp -= shieldDamage;
     victim.shieldStun = Math.min(0.32, 0.10 + shieldDamage * 0.008);
     victim.vx = dir * (140 + shieldDamage * 7); // Shield-Pushback
@@ -718,13 +723,16 @@ export function stepPlayer(state, p, input, dt) {
   if (shieldBubbleLocked || p.dodgeT > 0) {
     p.shielding = false;
   } else if (shieldHeld && p.grounded && p.attackT <= 0 && !p.charging) {
+    const wasShielding = p.shielding;
     if (!p.shielding) { p.shielding = true; p.shieldAge = 0; }
     else p.shieldAge += dt;
-    // Rolle / Spot-Dodge aus dem Schild (Richtung frisch oder
-    // Schild frisch mit Richtung gedrueckt).
-    if (p.shieldStun <= 0 && (shieldPressed || downFresh) && input.down && !input.up)
+    // Rolle / Spot-Dodge NUR mit frischer Richtung, wenn das
+    // Schild schon oben war (Leon): Schild druecken, waehrend man
+    // noch lenkt oder duckt, zieht das Schild hoch und rollt
+    // NICHT weg - sonst hoert das Schild scheinbar sofort auf.
+    if (wasShielding && p.shieldStun <= 0 && downFresh && input.down && !input.up)
       startDodge('spot');
-    else if (p.shieldStun <= 0 && (shieldPressed || dirFresh) && dir)
+    else if (wasShielding && p.shieldStun <= 0 && dirFresh && dir)
       startDodge('roll', dir);
   } else {
     if (p.shielding) { p.shielding = false; p.shieldDropT = FIGHT.shield.dropLag; }
@@ -1035,6 +1043,12 @@ export function botInput(state, dt) {
   // Bot-Schild wie ein Mensch: erst reagieren, wenn der Angriff
   // sichtbar laeuft (Reaktionszeit), kurz halten, dann loslassen.
   // Bei schwachem Schild lieber wegrollen statt Bruch riskieren.
+  if (me._botRoll > 0) {
+    me._botRoll -= dt;
+    input.shield = true; input.shieldPressed = false;
+    input.left = dx > 0; input.right = dx < 0; // frische Richtung = Rolle
+    return input;
+  }
   if (me._botShield > 0) {
     me._botShield -= dt;
     input.shield = me._botShield > 0;
@@ -1051,8 +1065,11 @@ export function botInput(state, dt) {
   if (me.grounded && me.attackT <= 0 && !me.charging &&
       me.shieldBreakT <= 0 && (foeAttackSeen || projectileSeen)) {
     if (me.shieldHp < 28 && foeAttackSeen) {
+      // Wie ein Mensch: erst Schild hoch, dann Richtung frisch
+      // druecken = Rolle (Schild+gehaltene Richtung rollt nicht).
+      me._botRoll = 0.05;
       input.shield = true; input.shieldPressed = true;
-      input.left = dx > 0; input.right = dx < 0; // wegrollen
+      input.left = input.right = false;
       return input;
     }
     me._botShield = 0.38;
@@ -1613,8 +1630,7 @@ if (typeof document !== 'undefined') {
       // Schildblase (Smash): schrumpft mit Schild-HP, Risse wenn
       // schwach, Parry blitzt. Spot-Dodge duckt tief, Rolle kippt.
       if (p.shielding || p.parryFlashT > 0) {
-        const ratio = Math.max(0, Math.min(1, (p.shieldHp ?? 100) / 100));
-        const rx = 30 + 16 * ratio, ry = 42 + 20 * ratio;
+        const { rx, ry, ratio } = shieldBubbleSize(p.shieldHp);
         ctx.fillStyle = p.id === 0 ? 'rgba(56,189,248,.28)' : 'rgba(248,113,113,.28)';
         ctx.strokeStyle = p.parryFlashT > 0 ? '#fef08a'
           : p.id === 0 ? 'rgba(125,211,252,.95)' : 'rgba(252,165,165,.95)';
@@ -1892,5 +1908,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-spec-1',{updateViaCache:'none'}).catch(() => {});
 }
