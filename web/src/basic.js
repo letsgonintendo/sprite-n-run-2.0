@@ -493,8 +493,13 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     }
   }
   if (victim.invuln > 0 && !knock.grabThrow) return false;
-  // Schildblase blockt Nahkampf, Projektile, Explosion und Stomp.
-  if (!knock.grabThrow && victim.shielding && victim.grounded && victim.shieldBreakT <= 0) {
+  // Schildblase blockt JEDEN normalen Schlag, Spezial, Projektil,
+  // Explosion und Stomp (Leon): kein normaler Angriff geht durch
+  // das Schild hindurch, auch nicht bei kleiner Blase (kein Poke)
+  // und nicht in Frames, in denen der Verteidiger kurz nicht als
+  // am Boden gilt. AUSSCHLIESSLICH der Grab kontert das Schild:
+  // tryGrab greift durch, der Wurf danach (grabThrow) trifft.
+  if (!knock.grabThrow && victim.shielding && victim.shieldBreakT <= 0) {
     if (victim.shieldAge <= FIGHT.shield.parryWindow) {
       victim.parryFlashT = 0.25;
       attacker.attackCd = Math.max(attacker.attackCd || 0, 0.30);
@@ -1964,5 +1969,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-fix-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-counter-1',{updateViaCache:'none'}).catch(() => {});
 }
