@@ -16,6 +16,7 @@ export const MOVE = Object.freeze({
   // ca. 3-4 Bloecken Weg. Nicht zu traege, aber spuerbar.
   maxSpeed: 330, sprintSpeed: 475, accel: 1700, sprintAccel: 920,
   sprintAccelTaper: 0.45, skidDecel: 2000, friction: 1700,
+  duckFriction: 2400, // Ducken bremst aus, kein Weiterlaufen
   gravity: 1900, jumpCut: 0.45, maxFall: 1050,
   coyote: 0.08, jumpBuffer: 0.10,
   // Triple Jump: Sprung 1/2/3, Fenster nach Landung
@@ -47,6 +48,10 @@ export const DUMMY = Object.freeze({
   thigh: 24, shin: 22,
 });
 export const ARM_LENGTH = DUMMY.upperArm + DUMMY.forearm; // 54
+// Ducken (Leon): nach unten lenken. Echtes Ducken (Knie gebeugt,
+// Oberkoerper/Kopf tiefer), kein Schrumpfen. Schulter/Hitbox
+// wandern exakt mit der sichtbaren Armposition nach unten.
+export const DUCK_DROP = 20;
 // Dynamisches Touch-Pad (Leon): Finger setzt Pad, Knopf folgt dem Finger,
 // Pad-Mitte bleibt immer links der Bildschirmmitte (nie ueber die Mitte).
 export function clampTouchPadCenter(x, y, stageW, stageH, radius) {
@@ -60,8 +65,12 @@ export function touchPadVector(dx, dy, travel) {
   const scale = dist > travel && dist > 0 ? travel / dist : 1;
   const kx = dx * scale, ky = dy * scale;
   const nx = travel > 0 ? kx / travel : 0;
-  return { knobX: kx, knobY: ky, nx,
-    left: nx < -0.25, right: nx > 0.25 };
+  const ny = travel > 0 ? ky / travel : 0;
+  return { knobX: kx, knobY: ky, nx, ny,
+    left: nx < -0.25, right: nx > 0.25,
+    // Ducken erst bei deutlichem Runterlenken, damit diagonales
+    // Laufen nicht aus Versehen duckt
+    down: ny > 0.45, up: ny < -0.45 };
 }
 export const FIGHT = Object.freeze({
   hp: 5, attackTime: 0.34, attackWindup: 0.09, attackActive: 0.13,
@@ -71,7 +80,8 @@ export const FIGHT = Object.freeze({
 
 // Schulterpunkt des Schlagarms (Weltkoordinaten)
 export function shoulderPoint(p) {
-  return { x: p.x + p.w / 2 + p.face * 6, y: p.y + DUMMY.shoulderY };
+  return { x: p.x + p.w / 2 + p.face * 6,
+    y: p.y + DUMMY.shoulderY + (p.ducking ? DUCK_DROP : 0) };
 }
 // Hitbox = exakt der ausgestreckte Arm: Schulter bis Fingerspitze,
 // Hoehe = Faustdurchmesser. Was man sieht, ist das, was trifft.
@@ -137,7 +147,7 @@ export function makePlayer(id, x) {
     coyote: 0, jumpBuffer: 0, jumpHeld: false,
     // Movement-Zustand
     jumpStage: 0, chainStage: 1, chainWindow: 0, airJump: true,
-    sprinting: false,
+    sprinting: false, ducking: false,
     wallDir: 0, wallContactT: 0, slideT: 0, wallSliding: false,
     lastJump: '',
     hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, invuln: 0,
@@ -280,6 +290,7 @@ function doGroundJump(p) {
   p.vy = -MOVE.jumpSpeeds[stage - 1];
   if (stage === 3) p.vx += Math.sign(p.vx) * MOVE.tripleBoost;
   p.lastJump = stage === 1 ? 'Sprung' : stage === 2 ? 'Triple 2' : 'Triple 3';
+  p.ducking = false;
   p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
   p.chainWindow = 0; p.chainStage = 1;
 }
@@ -338,11 +349,20 @@ export function stepPlayer(state, p, input, dt) {
   } else { p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; }
   p.wallSliding = !!touching && dir === touching && p.vy > -60;
   if (p.wallSliding) p.slideT += dt; else if (!touching) p.slideT = 0;
-  if (dir) p.face = dir;
+  // Ducken: nach unten lenken, nur am Boden. In der Luft kein
+  // Ducken (und kein Pound aus Versehen).
+  p.ducking = p.grounded && !!input.down;
+  if (dir && !p.ducking) p.face = dir;
 
   // Horizontale Steuerung
   if (p.grounded) {
-    if (dir && p.vx !== 0 && Math.sign(p.vx) !== dir) {
+    if (p.ducking) {
+      // Ducken: ausrutschen/ausbremsen, nicht weiter beschleunigen.
+      // Sprint-Toggle bleibt dabei an (nur Sprint darf gelockt
+      // bleiben, bis erneut gedrueckt wird - Leon).
+      const s = Math.sign(p.vx);
+      p.vx -= s * Math.min(Math.abs(p.vx), MOVE.duckFriction * dt);
+    } else if (dir && p.vx !== 0 && Math.sign(p.vx) !== dir) {
       // Richtungswechsel am Boden: erst ausrutschen / abbremsen
       // (Traegheit), kein Instant-Turn bei Sprint-Tempo.
       p.vx += dir * MOVE.skidDecel * dt;
@@ -428,7 +448,7 @@ export function stepPlayer(state, p, input, dt) {
 export function botInput(state, dt) {
   const [me, foe] = [state.players[1], state.players[0]];
   const dx = loopDelta(me.x, foe.x);
-  const input = { left: dx < -52, right: dx > 52, jump: false, jumpPressed: false, attackPressed: false };
+  const input = { left: dx < -52, right: dx > 52, down: false, jump: false, jumpPressed: false, attackPressed: false };
   me._botT = (me._botT || 0) - dt;
   if (me._botT <= 0) {
     me._botT = 0.35;
@@ -465,7 +485,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, jump: false, attack: false, sprintPulse: false };
+  const touch = { left: false, right: false, down: false, jump: false, attack: false, sprintPulse: false };
   let prev = [{}, {}];
   let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
@@ -534,7 +554,7 @@ if (typeof document !== 'undefined') {
   }
   function resetPad() {
     padPointer = null; padCenter = null;
-    touch.left = touch.right = false;
+    touch.left = touch.right = touch.down = false;
     padEl?.classList.remove('active');
     const { r, x, y } = padHome();
     const radius = (padEl?.offsetWidth || 110) / 2;
@@ -556,7 +576,7 @@ if (typeof document !== 'undefined') {
       dx = fx - padCenter.x; dy = fy - padCenter.y;
     }
     const v = touchPadVector(dx, dy, travel);
-    touch.left = v.left; touch.right = v.right;
+    touch.left = v.left; touch.right = v.right; touch.down = v.down;
     placePad(padCenter.x, padCenter.y, v.knobX, v.knobY);
   }
   const padZone = document.getElementById('touchPadZone');
@@ -583,12 +603,14 @@ if (typeof document !== 'undefined') {
     });
   addEventListener('resize', () => { if (padPointer === null) resetPad(); });
   resetPad();
-  // Alles loslassen: Richtung (Pad/Tasten), Sprung, Angriff,
-  // Sprint-Puls. Sprint-Toggle-Zustand selbst bleibt, wie er ist
-  // (einmal druecken = an, erneut = aus), aber kein Input haengt.
+  // Alles loslassen: Richtung (Pad/Tasten), Ducken, Sprung,
+  // Angriff, Sprint-Puls. Nur der Sprint selbst darf gelockt
+  // bleiben (Leon): einmal druecken = dauerhaft an, bis erneut
+  // gedrueckt wird. Der Sprint-Knopf bleibt im Spiel immer
+  // tippbar, alle anderen Inputs sind frei.
   function clearInputs() {
     keys.clear();
-    touch.left = touch.right = touch.jump = touch.attack = false;
+    touch.left = touch.right = touch.down = touch.jump = touch.attack = false;
     touch.sprintPulse = false;
     touchPointers.clear();
     resetPad();
@@ -604,12 +626,14 @@ if (typeof document !== 'undefined') {
     if (i === 0) {
       const pad = navigator.getGamepads?.()[0];
       const ax = pad?.axes?.[0] || 0;
+      const ay = pad?.axes?.[1] || 0;
       const padJump = !!pad?.buttons?.[0]?.pressed;
       if (suppressPadJump && !padJump && !pad?.buttons?.[1]?.pressed)
         suppressPadJump = false;
       cur = {
         left: keys.has('KeyA') || touch.left || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
         right: keys.has('KeyD') || touch.right || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
+        down: keys.has('KeyS') || touch.down || ay > 0.55 || !!pad?.buttons?.[13]?.pressed,
         jump: keys.has('KeyW') || keys.has('Space') || touch.jump ||
           (padJump && !suppressPadJump),
         attack: keys.has('KeyF') || keys.has('KeyJ') || touch.attack || !!pad?.buttons?.[2]?.pressed,
@@ -618,6 +642,7 @@ if (typeof document !== 'undefined') {
     } else {
       cur = {
         left: keys.has('ArrowLeft'), right: keys.has('ArrowRight'),
+        down: keys.has('ArrowDown'),
         jump: keys.has('ArrowUp'), attack: keys.has('Period') || keys.has('Slash'),
         sprint: keys.has('ShiftRight'),
       };
@@ -649,16 +674,22 @@ if (typeof document !== 'undefined') {
       ctx.save();
       if (p.invuln > 0 && Math.floor(state.t * 16) % 2) ctx.globalAlpha = 0.45;
       const cx = x + p.w / 2, f = p.face;
-      const shoulder = { x: cx + f * 6, y: y + DUMMY.shoulderY };
-      const hip = { x: cx, y: y + DUMMY.hipY };
-      const run = p.grounded && Math.abs(p.vx) > 30 ? Math.sin(state.t * 14) : 0;
+      const drop = p.ducking ? DUCK_DROP : 0; // Duck-Pose tiefer
+      const shoulder = { x: cx + f * 6, y: y + DUMMY.shoulderY + drop };
+      const hip = { x: cx, y: y + DUMMY.hipY + drop * 0.8 };
+      const run = p.grounded && !p.ducking && Math.abs(p.vx) > 30 ? Math.sin(state.t * 14) : 0;
       const air = !p.grounded;
       // Beine: Huefte -> Knie -> Fuss (thigh/shin)
       for (const side of [1, -1]) {
         const swing = p.wallSliding ? 0.25 * side
           : air ? (side > 0 ? 0.55 : -0.35) : run * side;
-        const knee = { x: hip.x + f * swing * 16 + side * 3, y: hip.y + DUMMY.thigh - Math.abs(swing) * 6 };
-        const foot = { x: knee.x + f * swing * 14, y: y + DUMMY.h - 3 - Math.max(0, swing) * 8 };
+        // Ducken: Knie deutlich gebeugt nach vorne, Fuesse am Boden
+        const knee = p.ducking
+          ? { x: hip.x + f * 18 + side * 4, y: hip.y + 14 }
+          : { x: hip.x + f * swing * 16 + side * 3, y: hip.y + DUMMY.thigh - Math.abs(swing) * 6 };
+        const foot = p.ducking
+          ? { x: knee.x - f * 10 + side * 6, y: y + DUMMY.h - 3 }
+          : { x: knee.x + f * swing * 14, y: y + DUMMY.h - 3 - Math.max(0, swing) * 8 };
         limb(hip.x, hip.y, knee.x, knee.y, 11, side > 0 ? '#4b5563' : '#374151');
         limb(knee.x, knee.y, foot.x, foot.y, 9, side > 0 ? '#6b7280' : '#4b5563');
         ctx.fillStyle = '#111827';
@@ -667,14 +698,14 @@ if (typeof document !== 'undefined') {
       // Torso + Becken (Dummy-Gelb mit Zielscheibe)
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.moveTo(cx - 13, y + 24); ctx.lineTo(cx + 13, y + 24);
+      ctx.moveTo(cx - 13, y + 24 + drop); ctx.lineTo(cx + 13, y + 24 + drop);
       ctx.lineTo(cx + 10, hip.y + 6); ctx.lineTo(cx - 10, hip.y + 6);
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = p.color; ctx.fillRect(cx - 12, hip.y, 24, 10); // Becken/Guertel
       for (const [r, c] of [[9, '#111827'], [6, '#facc15'], [3, '#dc2626']]) {
         ctx.fillStyle = c; ctx.beginPath();
-        ctx.arc(cx, y + 42, r, 0, 7); ctx.fill();
+        ctx.arc(cx, y + 42 + drop, r, 0, 7); ctx.fill();
       }
       // Hinterer Arm
       const backElbow = { x: shoulder.x - f * 14, y: shoulder.y + 22 };
@@ -683,16 +714,16 @@ if (typeof document !== 'undefined') {
       limb(backElbow.x, backElbow.y, backHand.x, backHand.y, 8, '#eab308');
       // Kopf + Hals mit Zielmarkierung
       ctx.fillStyle = '#facc15';
-      ctx.fillRect(cx - 4, y + 18, 8, DUMMY.neck + 4);
-      ctx.beginPath(); ctx.arc(cx + f * 2, y + DUMMY.headR, DUMMY.headR, 0, 7); ctx.fill();
+      ctx.fillRect(cx - 4, y + 18 + drop, 8, DUMMY.neck + 4);
+      ctx.beginPath(); ctx.arc(cx + f * 2, y + DUMMY.headR + drop, DUMMY.headR, 0, 7); ctx.fill();
       ctx.strokeStyle = '#111827'; ctx.stroke();
       ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(cx + f * 2 - 7, y + DUMMY.headR); ctx.lineTo(cx + f * 2 + 7, y + DUMMY.headR);
-      ctx.moveTo(cx + f * 2, y + DUMMY.headR - 7); ctx.lineTo(cx + f * 2, y + DUMMY.headR + 7);
+      ctx.moveTo(cx + f * 2 - 7, y + DUMMY.headR + drop); ctx.lineTo(cx + f * 2 + 7, y + DUMMY.headR + drop);
+      ctx.moveTo(cx + f * 2, y + DUMMY.headR - 7 + drop); ctx.lineTo(cx + f * 2, y + DUMMY.headR + 7 + drop);
       ctx.stroke();
       ctx.fillStyle = '#111827';
-      ctx.beginPath(); ctx.arc(cx + f * 7, y + DUMMY.headR - 2, 2.4, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + f * 7, y + DUMMY.headR - 2 + drop, 2.4, 0, 7); ctx.fill();
       // Schlagarm: Oberarm + Unterarm, Spitze exakt bei ARM_LENGTH
       const ext = attackExtension(p);
       let elbow, hand;
@@ -722,7 +753,7 @@ if (typeof document !== 'undefined') {
       ctx.beginPath(); ctx.arc(hand.x, hand.y, DUMMY.fistR * 0.72, 0, 7); ctx.fill();
       ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(p.name, cx, y - 8);
+      ctx.fillText(p.name, cx, y - 8 + drop);
       ctx.restore();
     }
   }
@@ -796,6 +827,7 @@ if (typeof document !== 'undefined') {
     const moveInfo = a.chainWindow > 0 && canTriple(a)
         ? `Triple-Fenster → Sprung ${a.chainStage}`
       : a.chainWindow > 0 ? 'Triple nur im Sprint'
+      : a.ducking ? 'Ducken'
       : a.sprinting ? '» Sprint an'
       : a.wallSliding ? 'Wall Slide'
       : !a.grounded && a.airJump ? 'Doppelsprung bereit'
@@ -925,5 +957,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-3',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-4',{updateViaCache:'none'}).catch(() => {});
 }
