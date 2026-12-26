@@ -9,21 +9,29 @@ export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
 export const MOVE = Object.freeze({
-  maxSpeed: 330, sprintSpeed: 475, accel: 2400, sprintAccel: 3100, friction: 2600,
+  // Traegheit wie New Super Mario Bros (Prinzip, Leon): Sprint ist
+  // nicht sofort auf Max, sondern braucht einen Ansprintweg.
+  // Sprint-Accel faellt mit dem Tempo ab (starker Antritt, dann
+  // Ausrollen Richtung Max): 0 -> ~95% Sprint in ca. 0,65 s /
+  // ca. 3-4 Bloecken Weg. Nicht zu traege, aber spuerbar.
+  maxSpeed: 330, sprintSpeed: 475, accel: 1700, sprintAccel: 920,
+  sprintAccelTaper: 0.45, skidDecel: 2000, friction: 1700,
   gravity: 1900, jumpCut: 0.45, maxFall: 1050,
   coyote: 0.08, jumpBuffer: 0.10,
   // Triple Jump: Sprung 1/2/3, Fenster nach Landung
   // Jede Stufe deutlich hoeher, solange das Timing sitzt (Leon):
-  // Hoehen ca. 177 / 238 / 313 px. Kein Tempo-Zwang, nur Fenster.
+  // Hoehen ca. 177 / 238 / 313 px. Aber nur im Sprint (Leon):
+  // Sprint-Toggle an UND echtes Sprint-Tempo (ueber Lauf-Max),
+  // im Stand / im normalen Lauf gibt es keine Kette.
   jumpSpeeds: Object.freeze([820, 950, 1090]),
-  tripleWindowFrames: 12, tripleMinSpeed: 0, tripleBoost: 70,
+  tripleWindowFrames: 12, tripleMinSpeed: 360, tripleBoost: 70,
   // Doppelsprung (einmal pro Luftphase, auch nach Sprung 3)
   doubleJumpSpeed: 760,
   // Wall Slide / Wall Jump
   wallSlideSpeed: 175, wallInstantFrames: 6, wallSlideReadyFrames: 10,
   wallJumpSpeed: 850, wallJumpAway: 365, wallJumpMinimalAway: 135,
   // Momentum-Lenkung in der Luft
-  airAccelBase: 450, airAccelMomentum: 1050, airReverseDecel: 780,
+  airAccelBase: 420, airAccelMomentum: 720, airReverseDecel: 780,
   headBonkDown: 300,
 });
 export const tripleWindow = MOVE.tripleWindowFrames / FPS;
@@ -258,8 +266,15 @@ export function wallJumpReady(p) {
   return p.wallContactT <= wallInstantWindow || p.slideT >= wallSlideReady;
 }
 
+// Triple-Kette nur, wenn wirklich gesprintet wird (Leon):
+// Toggle an reicht im Stand nicht, das Tempo muss ueber dem
+// normalen Lauf-Max liegen (Ansprintweg geschafft).
+export function canTriple(p) {
+  return !!p.sprinting && Math.abs(p.vx) >= MOVE.tripleMinSpeed;
+}
+
 function doGroundJump(p) {
-  const inChain = p.chainWindow > 0 && p.chainStage > 1;
+  const inChain = p.chainWindow > 0 && p.chainStage > 1 && canTriple(p);
   const stage = inChain ? p.chainStage : 1;
   p.jumpStage = stage;
   p.vy = -MOVE.jumpSpeeds[stage - 1];
@@ -286,6 +301,9 @@ function doWallJump(p, dir) {
 // Kurz vor der Landung frisst der Doppelsprung die Triple-Kette
 // nicht: gepufferter Sprung wartet aufs Fenster nach der Landung.
 export function nearGroundForChain(p) {
+  // Ohne Sprint-Tempo keine Kette reservieren: dann darf der
+  // Doppelsprung normal ausloesen.
+  if (!canTriple(p)) return false;
   if (!(p.jumpStage === 1 || p.jumpStage === 2) || p.vy <= 0) return false;
   const probe = { x: p.x + 2, y: p.y + p.h, w: p.w - 4, h: 42 };
   return solidsAround(probe).some(b => overlap(probe, b));
@@ -324,8 +342,18 @@ export function stepPlayer(state, p, input, dt) {
 
   // Horizontale Steuerung
   if (p.grounded) {
-    if (dir && Math.abs(p.vx) <= speedCap) {
-      const acc = p.sprinting ? MOVE.sprintAccel : MOVE.accel;
+    if (dir && p.vx !== 0 && Math.sign(p.vx) !== dir) {
+      // Richtungswechsel am Boden: erst ausrutschen / abbremsen
+      // (Traegheit), kein Instant-Turn bei Sprint-Tempo.
+      p.vx += dir * MOVE.skidDecel * dt;
+      if (Math.sign(p.vx) === dir) p.vx = clamp(p.vx, -speedCap, speedCap);
+    } else if (dir && Math.abs(p.vx) <= speedCap) {
+      // Ansprintweg: Beschleunigung nimmt Richtung Max ab,
+      // Sprint kommt nicht direkt auf Maximalgeschwindigkeit.
+      const acc = p.sprinting
+        ? MOVE.sprintAccel * (1 - MOVE.sprintAccelTaper *
+            Math.min(1, Math.abs(p.vx) / MOVE.sprintSpeed))
+        : MOVE.accel;
       p.vx = clamp(p.vx + dir * acc * dt, -speedCap, speedCap);
     } else if (!dir) {
       const s = Math.sign(p.vx);
@@ -339,8 +367,18 @@ export function stepPlayer(state, p, input, dt) {
   } else if (dir) {
     const momentum = Math.min(1, Math.abs(p.vx) / MOVE.sprintSpeed);
     if (p.vx === 0 || Math.sign(p.vx) === dir) {
-      // Je mehr Momentum, desto mehr Lenkung; ohne Momentum halbwegs
-      p.vx += dir * (MOVE.airAccelBase + momentum * MOVE.airAccelMomentum) * dt;
+      if (Math.abs(p.vx) < speedCap) {
+        // Je mehr Momentum, desto mehr Lenkung; ohne Momentum
+        // halbwegs. Luft-Lenkung beschleunigt nie ueber die
+        // Obergrenze (Lauf bzw. Sprint) hinaus.
+        p.vx += dir * (MOVE.airAccelBase + momentum * MOVE.airAccelMomentum) * dt;
+        if (Math.abs(p.vx) > speedCap) p.vx = dir * speedCap;
+      } else if (p.jumpStage !== 3) {
+        // Ueber der Obergrenze (Sprint gerade aus) baut sich
+        // Tempo in der Luft langsam ab, kein Snap.
+        p.vx = dir * Math.max(speedCap, Math.abs(p.vx) - 500 * dt);
+      }
+      // Triple-3-Boost darf ueber der Obergrenze bleiben.
     } else {
       // Richtungswechsel: Momentum langsam abbauen, erst langsamer
       // in alte Richtung, dann langsam in die neue. Kein Instant-Turn.
@@ -348,11 +386,6 @@ export function stepPlayer(state, p, input, dt) {
     }
     const cap = speedCap + MOVE.tripleBoost;
     p.vx = clamp(p.vx, -cap, cap);
-    // Luft-Lenkung beschleunigt nicht ueber Laufgeschwindigkeit
-    // (nur Triple-3-Boost darf darueber liegen)
-    if (Math.sign(p.vx) === dir && Math.abs(p.vx) > speedCap && p.jumpStage !== 3) {
-      p.vx = dir * speedCap;
-    }
   }
 
   // Spruenge: Boden/Triple > Wall > Doppel
@@ -712,9 +745,11 @@ if (typeof document !== 'undefined') {
       sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
       sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
     }
-    const moveInfo = a.sprinting ? '» Sprint an'
+    const moveInfo = a.chainWindow > 0 && canTriple(a)
+        ? `Triple-Fenster → Sprung ${a.chainStage}`
+      : a.chainWindow > 0 ? 'Triple nur im Sprint'
+      : a.sprinting ? '» Sprint an'
       : a.wallSliding ? 'Wall Slide'
-      : a.chainWindow > 0 ? `Triple-Fenster → Sprung ${a.chainStage}`
       : !a.grounded && a.airJump ? 'Doppelsprung bereit'
       : a.lastJump || '';
     const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
@@ -832,5 +867,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=triple-sprint-2',{updateViaCache:'none'}).catch(() => {});
 }

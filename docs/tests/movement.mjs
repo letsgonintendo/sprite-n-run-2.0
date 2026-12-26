@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { makeState, step, MOVE, FIGHT, DUMMY, ARM_LENGTH, armHitbox,
   shoulderPoint, attackExtension, wallJumpReady, probeWall, UNIT, WORLD }
   from '../src/basic.js';
-const idle = { left:false,right:false,jump:false,jumpPressed:false,attackPressed:false };
+const idle = { left:false,right:false,jump:false,jumpPressed:false,attackPressed:false,sprintPressed:false };
 const DT = 1/120; // Sim 120 Hz, Frame-Werte der Spec bei 60 fps
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 const run=(s,inp,steps)=>{for(let i=0;i<steps;i++)step(s,[inp,idle],DT);};
@@ -10,26 +10,32 @@ const ground=(s)=>{run(s,idle,40);assert(s.players[0].grounded,'boden');};
 const jump=(s,extra={})=>step(s,[{...idle,jump:true,jumpPressed:true,...extra},idle],DT);
 
 // --- Triple Jump: Kette 1->2->3 im 12-Frame-Fenster, hoeher ---
+// Nur im Sprint (Leon): Toggle an + Sprint-Tempo nach Ansprintweg.
 {
   const s=makeState('2p'), p=s.players[0]; ground(s); p.x=110;
-  run(s,{...idle,right:true},45); // Laufgeschwindigkeit
-  ok(Math.abs(p.vx)>=MOVE.tripleMinSpeed,'lauf speed fuer triple');
+  step(s,[{...idle,right:true,sprintPressed:true},idle],DT);
+  run(s,{...idle,right:true},80); // Ansprintweg bis Sprint-Tempo
+  ok(p.sprinting && Math.abs(p.vx)>=MOVE.tripleMinSpeed,'sprint speed fuer triple vx='+p.vx.toFixed(0));
+  p.x=110;
   jump(s,{right:true}); ok(p.jumpStage===1 && p.vy<=-MOVE.jumpSpeeds[0]+40,'sprung1');
-  // landen (weiter laufen halten)
+  // landen (weiter sprinten halten)
   for(let i=0;i<240 && !p.grounded;i++) step(s,[{...idle,right:true,jump:true},idle],DT);
   ok(p.grounded && p.chainStage===2 && p.chainWindow>0,'fenster sprung2 offen');
+  p.x=110; // Test-Geruest: nicht in die Wand laufen
   jump(s,{right:true});
   ok(p.jumpStage===2 && p.vy<=-MOVE.jumpSpeeds[1]+40,'triple2 hoeher');
   for(let i=0;i<260 && !p.grounded;i++) step(s,[{...idle,right:true,jump:true},idle],DT);
   ok(p.chainStage===3,'fenster sprung3');
+  p.x=110;
   const vxBefore=p.vx; jump(s,{right:true});
   ok(p.jumpStage===3 && p.vy<=-MOVE.jumpSpeeds[2]+40,'triple3 am hoechsten');
   ok(p.vx>vxBefore,'triple3 vorwaerts-boost');
 }
 // Fenster verpasst -> reset auf Sprung 1
 {
-  const s=makeState('2p'), p=s.players[0]; ground(s);
-  run(s,{...idle,right:true},70); jump(s,{right:true});
+  const s=makeState('2p'), p=s.players[0]; ground(s); p.x=60;
+  step(s,[{...idle,right:true,sprintPressed:true},idle],DT);
+  run(s,{...idle,right:true},80); p.x=110; jump(s,{right:true});
   for(let i=0;i<240 && !p.grounded;i++) step(s,[{...idle,right:true,jump:true},idle],DT);
   run(s,{...idle,right:true},40); // >12 Frames warten
   ok(p.chainStage===1 && p.chainWindow===0,'fenster verpasst reset');
@@ -37,8 +43,9 @@ const jump=(s,extra={})=>step(s,[{...idle,jump:true,jumpPressed:true,...extra},i
 }
 // Gestoppt -> Kette reset
 {
-  const s=makeState('2p'), p=s.players[0]; ground(s);
-  run(s,{...idle,right:true},70); jump(s,{right:true});
+  const s=makeState('2p'), p=s.players[0]; ground(s); p.x=60;
+  step(s,[{...idle,right:true,sprintPressed:true},idle],DT);
+  run(s,{...idle,right:true},80); p.x=110; jump(s,{right:true});
   for(let i=0;i<240 && !p.grounded;i++) step(s,[{...idle,jump:true},idle],DT);
   run(s,idle,60);
   ok(p.chainStage===1,'gestoppt reset');
