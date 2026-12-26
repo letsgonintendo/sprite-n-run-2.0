@@ -1,0 +1,199 @@
+// Angriffs-Spec (Leon): Schnell Boden Reihenfolge, Spezial stoppt
+// immer, Raketen-Freeze 0,7 s vertikal langsam, Bombe Luft wie
+// vorher, Hoch-Spezial orangener Fussball mit 3 Hits/Sarg/Glocke,
+// leichte Spieler-Collision.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { makeState, step, FIGHT, ATTACK_SPEC, attackHitboxes,
+  quickKindFor } from '../src/basic.js';
+const idle = { left:false,right:false,up:false,down:false,jump:false,
+  jumpPressed:false,quick:false,quickPressed:false,
+  special:false,specialPressed:false,attack:false,attackPressed:false,
+  shield:false,shieldPressed:false,grab:false,grabPressed:false,
+  sprintPressed:false };
+const quick = { ...idle, quick:true, quickPressed:true, attack:true, attackPressed:true };
+const spec = { ...idle, special:true, specialPressed:true };
+const DT = 1/120; let n = 0; const ok = (c,m) => { assert(c,m); n++; };
+const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
+const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
+
+// Schnell Boden: erst schlagen, dann lenken = sofortiger Stopp
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.face = 1; s.players[1].x = 1500;
+  step(s,[quick,idle],DT);
+  ok(p.attackKind === 'jab' && p.vx === 0,'Erst Schlag = Jab, Character stoppt sofort');
+  const x0 = p.x;
+  run(s,{...idle,right:true},24); // danach lenken
+  ok(p.x === x0 && p.vx === 0 && p.face === 1,
+     'Lenken nach dem Schlag bewegt/verwandelt ihn nicht');
+  // Stand + Richtung + Schnell = Beinkick, ebenfalls Stopp
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 500; q.face = 1; q.vx = 0; s2.players[1].x = 1500;
+  step(s2,[{...quick,right:true},idle],DT);
+  ok(q.attackKind === 'ftilt' && q.vx === 0,'Stand Richtung+Schnell = Beinkick + Stopp');
+  const qx = q.x; run(s2,{...idle,left:true},18);
+  ok(q.x === qx && q.face === 1,'Beinkick: Lenken danach dreht/bewegt nicht');
+}
+// Schnell Boden: erst laufen, dann schlagen = Fast Attack
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.face = 1; p.vx = 300; p.sprinting = false;
+  s.players[1].x = 1500;
+  ok(quickKindFor({right:true},p) === 'dash',
+     'Erst laufen (ohne Sprint) = Fast Attack Wahl');
+  step(s,[{...quick,right:true},idle],DT);
+  ok(p.attackKind === 'dash' && p.vx >= 500,
+     'Fast Attack schiesst vor statt zu stoppen');
+}
+// Spezial Seite: sofort Stopp, 0,7 s Freeze, langsam genau vertikal
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.y = 280; p.grounded = false; p.vx = 420; p.vy = 520; p.face = 1;
+  s.players[1].x = 1500;
+  step(s,[{...spec,right:true},idle],DT);
+  ok(p.attackKind === 'missile' && p.vx === 0 && p.vy === 0 &&
+     p.missileFreezeT > 0.65,'Seite+Spezial Luft stoppt sofort, Freeze startet');
+  ok(FIGHT.attacks.missile.time === 0.70,'Raketen-Animation exakt 0,7 s');
+  const x0 = p.x, y0 = p.y;
+  run(s,{...idle,left:true},36); // 0,3 s gegenlenken
+  ok(p.x === x0 && p.vx === 0,'Freeze: kein Lenken, genau vertikal');
+  ok(p.vy > 0 && p.vy <= ATTACK_SPEC.missileFall && p.y - y0 < 45,
+     'Freeze: deutlich langsamer fallen als normal');
+  run(s,{...idle,left:true},70); // Freeze vorbei
+  ok(p.missileFreezeT === 0 && p.vx < 0,'Nach 0,7 s wieder lenkbar');
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 500; q.vx = 380; q.face = 1; s2.players[1].x = 1500;
+  step(s2,[{...spec,right:true},idle],DT);
+  ok(q.vx === 0 && q.missileFreezeT > 0,'Seite+Spezial Boden stoppt sofort');
+}
+// Spezial neutral + runter Boden: Geschwindigkeit zurueckgesetzt
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.y = 280; p.grounded = false; p.vx = 400; p.vy = 300;
+  s.players[1].x = 1500;
+  step(s,[spec,idle],DT);
+  ok(p.charging && p.vx === 0 && p.vy === 0,'Neutral+Spezial Luft stoppt sofort');
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 500; q.vx = 380; s2.players[1].x = 1500;
+  step(s2,[{...spec,down:true},idle],DT);
+  ok(q.attackKind === 'bomb' && q.vx === 0,'Runter+Spezial Boden stoppt sofort');
+}
+// Bombe Luft exakt wie vorher, nur Geschwindigkeit zurueckgesetzt
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.y = 300; p.grounded = false; p.vx = 430; p.vy = 320; p.face = 1;
+  s.players[1].x = 1500;
+  step(s,[{...spec,down:true},idle],DT);
+  ok(p.attackKind === 'bomb' && s.bombs.length === 1,'Bombe Luft gelegt wie vorher');
+  ok(p.vx === 0 && p.vy < 0 && p.vy > -260,
+     'Bombe Luft: Speed reset, minimal nach oben');
+  run(s,{...idle,right:true},24);
+  ok(p.vx > 50,'Direkt nach Bombe wieder lenkbar');
+}
+// Hoch+Spezial: orangener Fussball, sehr hoher Sprung, Ball-Hitbox
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 20; p.vx = 420; p.face = 1; s.players[1].x = 900;
+  const y0 = p.y;
+  step(s,[{...spec,up:true},idle],DT);
+  ok(p.football && p.vx === 0 && p.vy < -1100,
+     'Hoch+Spezial: Stopp + sehr hoher Sprung als Fussball');
+  const boxes = attackHitboxes(p);
+  ok(boxes.length === 1 && boxes[0].w === 32 && boxes[0].h === 32,
+     'Nur Ball-Hitbox, ca. 1/3 Character');
+  let minY = p.y;
+  for (let i=0;i<70;i++){ step(s,[{...idle,right:true},idle],DT);
+    minY = Math.min(minY,p.y); }
+  ok(y0 - minY > 300,'Fussball-Sprung deutlich hoeher als Recovery vorher');
+  ok(p.football && p.vx > 0,'Beim Fallen links/rechts lenkbar, bleibt Fussball');
+  p.attackT = 0; p.attackCd = 0;
+  step(s,[quick,idle],DT);
+  ok(p.attackKind === 'screw','Kein Angriff als Fussball vor der Landung');
+  for (let i=0;i<300 && !p.grounded;i++) step(s,[idle,idle],DT);
+  ok(p.grounded && !p.football,'Bodenkontakt verwandelt zurueck');
+  p.attackCd = 0;
+  step(s,[quick,idle],DT);
+  ok(p.attackKind === 'jab','Nach Landung auf Oberflaeche wieder Angriff');
+}
+// Koepfe zaehlen nicht als Oberflaeche fuer den Fussball
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  foe.x = 20; foe.y = p.y; foe.vx = 0;
+  p.x = foe.x; p.y = foe.y - 86; p.grounded = false; p.vy = 420;
+  p.football = true; p.attackKind = 'screw'; p.attackT = 0; p.face = 1;
+  const hp = foe.hp;
+  run(s,idle,14);
+  ok(p.football && foe.hp === hp && p.vy !== -560,
+     'Kopf: keine Rueckverwandlung, kein Stomp-Absprung');
+}
+// Fussball-Sequenz: Stun, Mitziehen, 3 Hits, Hitstop, Sarg+Glocke
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y; foe.vx = 0;
+  step(s,[{...spec,up:true},idle],DT);
+  ok(foe.hp === FIGHT.hp - 1 && foe.screwStunT > 0,
+     'Hit 1: Schaden + Gegner gestunnt');
+  ok(s.hitstopT > 0 && foe.hitAnimT > 0,'Hit 1: Bild stockt + Hit-Animation');
+  const offX = foe.x - p.x, offY = foe.y - p.y;
+  const hitSteps = [];
+  let lastHp = foe.hp;
+  for (let i=0;i<240;i++) {
+    step(s,[idle,idle],DT);
+    if (foe.screwStunT > 0)
+      ok(Math.abs((foe.x - p.x) - offX) < 0.01 &&
+         Math.abs((foe.y - p.y) - offY) < 0.01,
+         'Gestunnter bleibt im selben Verhaeltnis');
+    if (foe.hp < lastHp) { hitSteps.push(i); lastHp = foe.hp; }
+    if (foe.coffinT > 0) break;
+  }
+  ok(hitSteps.length === 2 && foe.hp === FIGHT.hp - 3,
+     'Hits 2+3: insgesamt 3 Schaden');
+  ok(hitSteps[1] - hitSteps[0] > 25 && hitSteps[1] - hitSteps[0] < 60,
+     'Hits in regelmaessigen Abstaenden');
+  ok(foe.coffinT > 0 && s.bellCount === 1 && foe.screwStunT === 0,
+     'Letzter Hit: Sarg statt Gegner + Glockenturm');
+  run(s,idle,260);
+  ok(foe.coffinT === 0 && foe.hp === FIGHT.hp - 3,
+     'Nach Sarg Gegner zurueck');
+}
+// Schild blockt den Fussball, keine Sequenz (nur Grab kontert)
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y;
+  foe.shielding = true; foe.shieldAge = 1; foe.shieldHp = 100;
+  step(s,[{...spec,up:true},idle],DT);
+  ok(foe.hp === FIGHT.hp && foe.screwStunT === 0 && foe.shieldHp < 100,
+     'Schild blockt Fussball, Schild wird kleiner');
+}
+// Leichte Spieler-Collision: minimal clippen, sofort auseinander
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 500; p.vx = 320; p.face = 1;
+  foe.x = 526; foe.y = p.y; foe.vx = -320; foe.face = -1;
+  step(s,[idle,idle],DT);
+  const overlapX = Math.min(p.x+p.w,foe.x+foe.w) - Math.max(p.x,foe.x);
+  ok(overlapX <= ATTACK_SPEC.playerClip + 1,
+     'Nur minimaler Clip bleibt, sofort getrennt');
+  ok(p.vx < 0 && foe.vx > 0,
+     'Auseinandergedrueckt zurueck, woher man kam');
+}
+// Hilfe + Zeichnung + Cache
+{
+  const root = new URL('../',import.meta.url).pathname;
+  const basic = fs.readFileSync(root+'src/basic.js','utf8');
+  const html = fs.readFileSync(root+'index.html','utf8');
+  const sw = fs.readFileSync(root+'sw.js','utf8');
+  ok(basic.includes('Orangener Fussball') || basic.includes('orangener Fussball'),
+     'Fussball gezeichnet/benannt');
+  ok(basic.includes('Sarg statt Gegner') && basic.includes('christliches Kreuz'),
+     'Sarg mit christlichem Kreuz gezeichnet');
+  ok(basic.includes('Glockenturm') && basic.includes('playBell'),
+     'Dumpfer Glockenturm-Sound verdrahtet');
+  ok(html.includes('Fast Attack') && html.includes('0,7 Sekunden') &&
+     html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
+     html.includes('leichte Collision'),
+     'Hilfe erklaert Angriffs-Spec');
+  ok(html.includes('attack-spec-1') && sw.includes('attack-spec-1'),
+     'Cache-Bust attack-spec-1');
+}
+console.log(`attack-spec tests ${n} ok`);

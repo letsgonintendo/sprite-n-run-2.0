@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-shield-glow-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=shield-glow-1', 'src/browser-guard.js?v=shield-glow-1', 'src/basic.js?v=shield-glow-1', 'src/menus.js?v=shield-glow-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-attack-spec-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=attack-spec-1', 'src/browser-guard.js?v=attack-spec-1', 'src/basic.js?v=attack-spec-1', 'src/menus.js?v=attack-spec-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

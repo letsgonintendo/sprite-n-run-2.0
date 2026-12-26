@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=shield-glow-1">
+  <link rel="stylesheet" href="styles.css?v=attack-spec-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -446,15 +446,19 @@
               <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F, Spieler 2 Punkt, Controller linker Knopf) macht nur Schnellangriffe – nie ein Spezial.
               <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G, Spieler 2 Schrägstrich, Controller rechter Knopf) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
-              <strong>Vorwärts + Schnell</strong> = Beinkick, im Sprint-Tempo = Dash-Schulter.
+              Die <strong>Reihenfolge</strong> entscheidet: <strong>erst schlagen, dann in eine Richtung lenken</strong> = Schlag, der dich <strong>sofort stoppt</strong> (Lenken danach bewegt dich nicht und verwandelt den Schlag nicht). <strong>Erst in eine Richtung laufen, dann schlagen</strong> = <strong>Fast Attack</strong> (Dash-Schulter). Das gilt nur für den Schnellangriff.
+              <strong>Vorwärts + Schnell</strong> im Stand = Beinkick.
               <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F, Spieler 2 ↑+.) = <strong>Axttritt (Schlag nach oben)</strong> über den Kopf.
               <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F, Spieler 2 ↓+.) = <strong>Wirbeltritt in beide Richtungen</strong> mit weniger Reichweite als der Seitenschlag – aber Vorsicht: während des Wirbeltritts bleibt dein <strong>Kopf offen</strong>, ein Sprung auf den Kopf trifft dich.</p>
               <p><strong>⚔ Schnell Luft:</strong> Schnell = Drehkick, vorwärts + Schnell = Flammenstoss (mehrere Treffer),
               rückwärts + Schnell = starker Rückkick, hoch + Schnell = Bohrtritt nach oben (keine Recovery),
               runter + Schnell = Stampfschlag nach unten (Spike).</p>
-              <p><strong>✦ Spezial:</strong> <strong>Spezial halten</strong> lädt den <strong>Ladungsschuss</strong>, Loslassen feuert die Energiekugel (voll geladen = stärker, Schnell bricht das Laden ab).
-              <strong>Seite + Spezial</strong> = <strong>Rakete</strong>. <strong>Hoch + Spezial</strong> = <strong>Schraubenwirbel</strong> (gibt einmal pro Luftphase Höhe zurück).
-              <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch).</p>
+              <p><strong>✦ Spezial:</strong> Jede Spezial-Richtung <strong>stoppt dich sofort</strong> und setzt deine Geschwindigkeit zurück, in der Luft und am Boden.
+              <strong>Spezial halten</strong> lädt den <strong>Ladungsschuss</strong>, Loslassen feuert die Energiekugel (voll geladen = stärker, Schnell bricht das Laden ab).
+              <strong>Seite + Spezial</strong> = <strong>Rakete</strong>: Die Raketen-Animation dauert <strong>0,7 Sekunden</strong>, solange bleibt der Freeze bestehen und du fällst deutlich langsamer als normal, aber <strong>genau vertikal</strong> nach unten.
+              <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
+              <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Beim Fallen kannst du links/rechts lenken, zurückverwandelt wirst du erst bei Bodenkontakt, und erst nach Landung auf einer Oberfläche kannst du wieder angreifen – <strong>Köpfe zählen nicht</strong>. Der Fußball stunnt den Gegner und zieht ihn im selben Verhältnis mit hoch: bis zu <strong>3 Schaden</strong> in regelmäßigen Abständen innerhalb von etwa einer Sekunde, das Bild stockt bei jedem Hit kurz mit Hit-Animation, und beim letzten Hit erscheint ein <strong>Sarg mit christlichem Kreuz</strong> statt des Gegners, mit dumpfem Glockenturm-Sound.
+              Spieler haben eine <strong>leichte Collision</strong>: Ihr clippt minimal ineinander und werdet sofort auseinander gedrückt, zurück in die Richtung, aus der ihr kamt.</p>
               <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H, Spieler 2 Komma, Controller Trigger) =
               <strong>Schildblase</strong>: blockt <strong>jeden normalen Schlag</strong>, Spezialangriffe, Projektile, Explosionen und Sprünge auf den Kopf – kein normaler Angriff geht durch das Schild hindurch, auch nicht bei kleiner Blase. <strong>Ausschließlich Greifen kontert das Schild.</strong> Treffer schieben dich aber zurück (Shield-Stun/Pushback) und machen die Blase kleiner. <strong>Schild-Glow</strong>: Ein geblockter Schlag zeigt keine separate Getroffen-Animation am Character – stattdessen leuchtet ein Glow um die Blase, je stärker der Schlag, desto stärker und länger, bis die Blase auf die Größe geschrumpft ist, die der Hit verursacht hat.
               Die Blase <strong>hört nach einem Treffer nicht auf</strong>: sie wird nur <strong>kleiner</strong> und bleibt oben, solange du hältst.
@@ -805,8 +809,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=shield-glow-1"></script>
-    <script type="module" src="src/basic.js?v=shield-glow-1"></script>
-    <script type="module" src="src/menus.js?v=shield-glow-1"></script>
+    <script type="module" src="src/browser-guard.js?v=attack-spec-1"></script>
+    <script type="module" src="src/basic.js?v=attack-spec-1"></script>
+    <script type="module" src="src/menus.js?v=attack-spec-1"></script>
 </body>
 </html>

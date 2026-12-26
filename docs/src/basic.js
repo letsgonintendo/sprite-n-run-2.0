@@ -128,8 +128,12 @@ export const FIGHT = Object.freeze({
     dair: Object.freeze({ time: 0.50, windup: 0.15, active: 0.20, cooldown: 0.66 }),
     // Spezialangriffe (✦), eigener Knopf, eigene Cooldowns
     charge: Object.freeze({ time: 0.30, windup: 0.05, active: 0.12, cooldown: 0.42 }),
-    missile: Object.freeze({ time: 0.42, windup: 0.14, active: 0.14, cooldown: 0.58 }),
-    screw: Object.freeze({ time: 0.56, windup: 0.08, active: 0.36, cooldown: 0.72 }),
+    // Rakete (Seite+Spezial, Leon): Animation/Freeze exakt 0,7 s,
+    // Character faellt dabei deutlich langsamer genau vertikal.
+    missile: Object.freeze({ time: 0.70, windup: 0.14, active: 0.14, cooldown: 0.84 }),
+    // Hoch+Spezial (Leon): orangener Fussball, Angriff ca. 1 s,
+    // bis zu 3 Hits in regelmaessigen Abstaenden.
+    screw: Object.freeze({ time: 1.0, windup: 0.08, active: 0.84, cooldown: 1.10 }),
     bomb: Object.freeze({ time: 0.38, windup: 0.08, active: 0.12, cooldown: 0.52 }),
     // Greifen (eigener Knopf, Leon): geht DURCH das Schild,
     // dafuer Whiff = lange offen (punishable wie in Smash).
@@ -137,6 +141,17 @@ export const FIGHT = Object.freeze({
   }),
 });
 export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.side;
+// Angriffs-Spec (Leon): Schnell Boden Reihenfolge entscheidet,
+// Spezial setzt immer die Geschwindigkeit zurueck. Raketen-Freeze
+// 0,7 s mit langsamem Vertikalfall, Hoch-Spezial = orangener
+// Fussball (ca. 1/3 Character, nur Ball-Hitbox), 3 Hits im
+// regelmaessigen Abstand, letzter Hit = Sarg mit Kreuz + Glocke.
+export const ATTACK_SPEC = Object.freeze({
+  runAttackSpeed: 180, missileFreeze: 0.70, missileFall: 110,
+  footballR: 16, footballJump: 1180, screwHitGap: 0.33,
+  screwHits: 3, coffinTime: 1.25, hitstop: 0.045,
+  playerClip: 4, playerPush: 150,
+});
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
 // Umdrehen im Lauf weit nach hinten, Tomahawk = leerer Sprung,
@@ -194,7 +209,7 @@ export const MOVE_NAMES = Object.freeze({
   bair:'Rueckkick', uair:'Bohrtritt nach oben', dair:'Stampfschlag',
   side:'Seitenschlag',
   charge:'Ladungsschuss', missile:'Rakete',
-  screw:'Schraubenwirbel', bomb:'Bombe', grab:'Greifen',
+  screw:'Orangener Fußball', bomb:'Bombe', grab:'Greifen',
 });
 // ZWEI Knoepfe, strikt getrennt (Leon): Schnellangriff macht
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
@@ -214,11 +229,14 @@ export function quickKindFor(input, p = null) {
   if (input?.down && !input?.up) return 'down';
   if (input?.up && !input?.down) return 'up';
   if (!p) return 'side';
-  if (dir) {
-    if (p.sprinting && Math.abs(p.vx) >= MOVE.tripleMinSpeed &&
-        Math.sign(p.vx) === dir) return 'dash';
-    return 'ftilt';
-  }
+  // Reihenfolge am Boden (Leon, nur Schnellangriff): erst in
+  // eine Richtung laufen und dann schlagen = Fast Attack
+  // (Dash-Schulter), auch ohne Sprint-Tempo. Erst schlagen und
+  // dann lenken = normaler Schlag, der den Character sofort
+  // stoppt (siehe stepPlayer) und sich nicht verwandelt.
+  if (Math.abs(p.vx) >= ATTACK_SPEC.runAttackSpeed &&
+      (!dir || Math.sign(p.vx) === dir)) return 'dash';
+  if (dir) return 'ftilt';
   if (p.comboWindow > 0 && p.comboStage === 1) return 'jab2';
   if (p.comboWindow > 0 && p.comboStage === 2) return 'jab3';
   return 'jab';
@@ -282,6 +300,13 @@ export const attackIsActive = p => {
 // Was man sieht, ist das, was trifft – kein Treffer ueber dem
 // Bein, der Kopf des Wirbelnden bleibt fuer einen Stomp offen.
 export function attackHitboxes(p) {
+  if (p.attackKind === 'screw') {
+    // Nur die Hitbox des Balls (Leon): ca. 1/3 Character gross,
+    // kein Bein/Arm/Energie-Ring trifft daneben.
+    const r = ATTACK_SPEC.footballR;
+    return [{ x: p.x + p.w/2 - r, y: p.y + p.h/2 - r, w: r*2, h: r*2,
+      dir: p.face, tipX: p.x + p.w/2 + p.face*r, tipY: p.y + p.h/2 }];
+  }
   const ext = Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
@@ -308,7 +333,6 @@ export function attackHitboxes(p) {
     case 'nair': // Drehkick: Beine vorne und hinten
       return [seg(hip.x, hip.y, hip.x + f*legReach, hip.y - 6, 8),
               seg(hip.x, hip.y, hip.x - f*legReach*0.85, hip.y + 4, 8, -f)];
-    case 'screw': // Schraubenwirbel (Spezial): Beine seitlich hoch, Energie-Ring
     case 'uair': // Bohrtritt (Schnell): Beine hoch, aber keine Recovery
       return [seg(hip.x, hip.y, hip.x + legReach*0.8, hip.y - legReach*0.75, 9, 1),
               seg(hip.x, hip.y, hip.x - legReach*0.8, hip.y - legReach*0.75, 9, -1)];
@@ -398,6 +422,10 @@ export function makePlayer(id, x) {
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     rollCancelWindow: 0, rollCancelDir: 0,
+    football: false, missileFreezeT: 0,
+    screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
+    screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
+    coffinT: 0, coffinBy: -1, hitAnimT: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
@@ -407,6 +435,7 @@ export function makePlayer(id, x) {
 export function makeState(mode = 'cpu') {
   return {
     mode, t: 0, over: false, winner: null, message: '',
+    hitstopT: 0, bellT: 0, bellCount: 0,
     players: [makePlayer(0, 5 * UNIT), makePlayer(1, 34 * UNIT)], projectiles: [],
     bombs: [], explosions: [],
     usedItems: new Set(), sphere: { x: 20 * UNIT, y: 6 * UNIT, r: 16 },
@@ -449,6 +478,10 @@ export function probeWall(p) {
 
 function land(p) {
   p.grounded = true; p.vy = 0; p.airJump = true; p.screwUsed = false;
+  // Fussball-Form endet erst auf einer Oberflaeche (Leon):
+  // Boden/Plattform ja, Gegnerkopf zaehlt nicht als Landung.
+  // Erst ab hier darf wieder angegriffen werden.
+  if (p.football) { p.football = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.airDodgeUsed = false;
   if (p.dodgeKind === 'air' && p.dodgeT > 0) {
     p.dodgeT = 0; p.dodgeKind = ''; p.landingLag = 0.16; // Air-Dodge-Landung
@@ -511,6 +544,7 @@ export function releaseGrab(state, holder) {
 }
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
+  if (victim.coffinT > 0 || victim.screwStunT > 0) return false;
   if (knock.grabThrow) { // Wurf: Schild/Dodge schuetzen nicht mehr
     victim.shielding = false; victim.heldBy = -1; attacker.holding = false;
   } else if (victim.heldBy >= 0 && victim.heldBy !== attacker.id) return false;
@@ -585,6 +619,12 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
   victim.attackT = 0; victim.hitDone = true; victim.chargeT = 0; victim.charging = false;
+  victim.hitAnimT = 0.28;
+  if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
+    const held = state.players[victim.screwTarget];
+    if (held) held.screwStunT = 0;
+    victim.screwTarget = -1; victim.screwHitsDone = 0;
+  }
   state.message = `${attacker.name} trifft ${victim.name}`;
   if (victim.hp <= 0) {
     attacker.kos += 1;
@@ -627,6 +667,51 @@ export function tryGrab(state, attacker, victim) {
   attacker.attackT = 0; attacker.hitDone = true;
   state.message = `${attacker.name} greift ${victim.name}! Richtung+Knopf = Wurf`;
   return true;
+}
+// Fussball-Hit-Sequenz (Leon): Der getroffene Gegner wird
+// gestunnt und im selben Verhaeltnis zum Angreifer mit hoch-
+// gezogen. Bis zu 3 Schaden, Hits in regelmaessigen Abstaenden
+// (Angriff ca. 1 s), das Bild stockt bei jedem Hit ganz kurz
+// (Hitstop) mit Hit-Animation am Getroffenen. Beim letzten
+// Hit erscheint ein Sarg statt des Gegners (Kreuz darauf),
+// dazu dumpfer Glockenturm-Sound (bellCount fuer den Browser).
+export function applyScrewHit(state, attacker, victim) {
+  attacker.screwHitsDone = (attacker.screwHitsDone || 0) + 1;
+  const hitNo = attacker.screwHitsDone;
+  victim.hp -= 1;
+  victim.hitAnimT = 0.28;
+  victim.invuln = Math.max(victim.invuln, 0.40);
+  victim.vx = 0; victim.vy = 0; victim.attackT = 0;
+  victim.charging = false; victim.chargeT = 0; victim.shielding = false;
+  state.hitstopT = ATTACK_SPEC.hitstop; // Bild stockt kurz
+  if (hitNo >= ATTACK_SPEC.screwHits) {
+    attacker.screwTarget = -1; attacker.screwNextHitT = 0;
+    victim.screwStunT = 0;
+    victim.coffinT = ATTACK_SPEC.coffinTime;
+    victim.coffinBy = attacker.id;
+    state.bellT = ATTACK_SPEC.coffinTime;
+    state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
+    state.message = `${victim.name}: Sarg! (Hit 3/3)`;
+  } else {
+    victim.screwStunT = 1;
+    attacker.screwNextHitT = ATTACK_SPEC.screwHitGap;
+    state.message = `${attacker.name}: Fußball-Hit ${hitNo}/3`;
+  }
+  return hitNo;
+}
+export function updateScrew(state, dt) {
+  for (const attacker of state.players) {
+    if (attacker.screwTarget < 0) continue;
+    const victim = state.players[attacker.screwTarget];
+    if (!victim || victim.coffinT > 0) { attacker.screwTarget = -1; continue; }
+    // Immer dasselbe Verhaeltnis zum Gegner wie beim Treffer
+    victim.x = wrapX(attacker.x + attacker.screwOffsetX);
+    victim.y = attacker.y + attacker.screwOffsetY;
+    victim.vx = 0; victim.vy = 0;
+    victim.screwStunT = Math.max(victim.screwStunT, 0.20);
+    attacker.screwNextHitT -= dt;
+    if (attacker.screwNextHitT <= 0) applyScrewHit(state, attacker, victim);
+  }
 }
 export function wallJumpReady(p) {
   if (!p.wallDir || p.grounded) return false;
@@ -712,7 +797,36 @@ export function stepPlayer(state, p, input, dt) {
     if (p.shieldBreakT === 0) p.shieldHp = FIGHT.shield.max * 0.55;
   }
   p.pummelCd = Math.max(0, (p.pummelCd||0) - dt);
+  p.missileFreezeT = Math.max(0, (p.missileFreezeT||0) - dt);
+  p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
   const foeP = state.players[1 - p.id];
+  if (p.coffinT > 0) {
+    // Sarg statt Gegner (letzter Fussball-Hit, Leon): steht/
+    // faellt als Sarg, keine Aktion. Danach Gegner zurueck -
+    // oder K.O., wenn die 3 Hits die HP aufgebraucht haben.
+    p.coffinT = Math.max(0, p.coffinT - dt);
+    p.vx = 0; p.shielding = false; p.ducking = false; p.attackT = 0;
+    p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
+    moveAndCollide(state, p, dt);
+    if (p.coffinT === 0) {
+      const by = state.players[p.coffinBy] || foeP;
+      p.coffinBy = -1;
+      if (p.hp <= 0) {
+        by.kos += 1;
+        state.message = `${by.name} K.O.! (${by.kos}/${FIGHT.winKOs})`;
+        if (by.kos >= FIGHT.winKOs) { state.over = true; state.winner = by; }
+        else Object.assign(p, makePlayer(p.id, p.id === 0 ? 5*UNIT : 34*UNIT),
+          { kos: p.kos });
+      } else { p.invuln = Math.max(p.invuln, FIGHT.invuln); p.vx = 0; p.vy = 0; }
+    }
+    return;
+  }
+  if (p.screwStunT > 0) {
+    // Vom Fussball gestunnt und mit hochgezogen (Leon): keine
+    // Aktion, Position/Verhaeltnis haelt der Angreifer in step().
+    p.vx = 0; p.vy = 0; p.shielding = false; p.ducking = false;
+    return;
+  }
   if (p.heldBy >= 0) {
     // Festgehalten: keine Aktionen, Mashen (Knopf-Druecke)
     // verkuerzt die Haltezeit, Position haelt der Greifer.
@@ -871,7 +985,10 @@ export function stepPlayer(state, p, input, dt) {
   // Bein/Hitbox nicht springen, wenn man unten loslaesst.
   p.ducking = !actionLocked && p.grounded && (!!input.down ||
     (p.attackT > 0 && p.attackKind === 'down' && p.grounded));
-  if (dir && !p.ducking && !actionLocked) p.face = dir;
+  // Blickrichtung waehrend eines Angriffs nicht umdrehen: erst
+  // schlagen, dann lenken verwandelt den Schlag nicht (Leon).
+  if (dir && !p.ducking && !actionLocked && p.attackT <= 0 &&
+      p.missileFreezeT <= 0 && !p.football) p.face = dir;
 
   // Horizontale Steuerung
   if (p.grounded) {
@@ -881,9 +998,14 @@ export function stepPlayer(state, p, input, dt) {
       // Schild/Stun/Bruch/Spot: stehen bleiben, Pushback ausrollen.
       const s0 = Math.sign(p.vx);
       p.vx -= s0 * Math.min(Math.abs(p.vx), 2400 * dt);
-    } else if (p.charging) { // Laden (Spezial) bremst am Boden aus
-      const s2 = Math.sign(p.vx);
-      p.vx -= s2 * Math.min(Math.abs(p.vx), MOVE.duckFriction * dt);
+    } else if (p.missileFreezeT > 0 || p.charging ||
+        (p.attackT > 0 && p.attackKind !== 'dash' && p.attackKind !== 'grab')) {
+      // Erst schlagen, dann lenken (Leon, Schnell Boden): der
+      // Schlag stoppt den Character sofort, Lenken danach bewegt
+      // ihn nicht. Spezial stoppt am Boden ebenso sofort (jede
+      // Richtung); Raketen-Freeze haelt die Position 0,7 s.
+      // Ausnahme Fast Attack (Dash) und Grab-Slide.
+      p.vx = 0;
     } else if (p.ducking) {
       // Ducken: ausrutschen/ausbremsen, nicht weiter beschleunigen.
       // Sprint-Toggle bleibt dabei an (nur Sprint darf gelockt
@@ -912,6 +1034,8 @@ export function stepPlayer(state, p, input, dt) {
     if (Math.abs(p.vx) > speedCap) {
       p.vx = Math.sign(p.vx) * Math.max(speedCap, Math.abs(p.vx) - 900 * dt);
     }
+  } else if (p.missileFreezeT > 0 || p.charging) {
+    p.vx = 0; // Raketen-Freeze: genau vertikal, kein Lenken
   } else if (dir && !actionLocked) {
     const momentum = Math.min(1, Math.abs(p.vx) / MOVE.sprintSpeed);
     if (p.vx === 0 || Math.sign(p.vx) === dir) {
@@ -938,7 +1062,7 @@ export function stepPlayer(state, p, input, dt) {
 
   // Spruenge: Boden/Triple > Wall > Doppel. Aus dem Schild darf
   // man springen, in Dodge/Stun/Bruch nicht.
-  const canJump = p.dodgeT <= 0 && !shieldLocked;
+  const canJump = p.dodgeT <= 0 && !shieldLocked && p.missileFreezeT <= 0;
   if (canJump && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(p);
   else if (canJump && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
   else if (canJump && p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump &&
@@ -952,8 +1076,15 @@ export function stepPlayer(state, p, input, dt) {
   p.jumpHeld = !!input.jump;
 
   // Schwerkraft / Wall Slide
-  p.vy = Math.min(MOVE.maxFall, p.vy +
-    MOVE.gravity * (p.dodgeKind === 'air' && p.dodgeT > 0 ? 0.25 : 1) * dt);
+  if (p.missileFreezeT > 0 && !p.grounded) {
+    // Raketen-Animation (0,7 s): deutlich langsamer fallen als
+    // normal, aber genau vertikal nach unten (Leon).
+    p.vx = 0;
+    p.vy = Math.min(ATTACK_SPEC.missileFall, p.vy + 260 * dt);
+  } else {
+    p.vy = Math.min(MOVE.maxFall, p.vy +
+      MOVE.gravity * (p.dodgeKind === 'air' && p.dodgeT > 0 ? 0.25 : 1) * dt);
+  }
   if (p.wallSliding && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
 
   // ZWEI Knoepfe, strikt getrennt (Leon):
@@ -977,7 +1108,10 @@ export function stepPlayer(state, p, input, dt) {
   const upOutOfShield = p.shielding && input.up && !input.down &&
     (quickPressed || specialPressed);
   if (upOutOfShield) { p.shielding = false; p.shieldDropT = 0; }
-  const attackLocked = p.dodgeT > 0 || shieldLocked ||
+  // Fussball: erst wieder Angriff nach Landung auf Oberflaeche
+  // (Leon), Koepfe zaehlen nicht. Raketen-Freeze ebenso gesperrt.
+  const attackLocked = p.dodgeT > 0 || shieldLocked || p.football ||
+    p.missileFreezeT > 0 ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
   if (p.charging) {
     if (specialHeld) p.chargeT = Math.min(1.2, (p.chargeT||0) + dt);
@@ -1003,7 +1137,8 @@ export function stepPlayer(state, p, input, dt) {
     p.comboStage = kind==='jab' ? 1 : kind==='jab2' ? 2 : 0;
     p.comboWindow = p.comboStage ? 0.55 : 0;
     if (kind === 'down' && p.grounded) p.ducking = true;
-    if (kind === 'dash') p.vx = p.face * 620;
+    if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
+    else if (p.grounded && QUICK_KINDS.includes(kind)) p.vx = 0;
     if (kind === 'dair') { p.vy = Math.max(p.vy, 140); p.vx *= 0.55; }
     if (kind === 'fair') p.vx += p.face * 70;
   };
@@ -1012,7 +1147,7 @@ export function stepPlayer(state, p, input, dt) {
   // Gegner erwartet einen Luftangriff und haelt Schild).
   if (input.grabPressed && !p.grounded) p.grabBuffer = 0.20;
   const grabPressed = !!input.grabPressed || (p.grabBuffer > 0 && p.grounded);
-  const grabFree = p.grounded && !p.charging && p.shieldBreakT <= 0 &&
+  const grabFree = p.grounded && !p.charging && !p.football && p.shieldBreakT <= 0 &&
     p.shieldStun <= 0 && p.landingLag <= 0;
   const startGrab = (kind) => {
     p.grabKind = kind;
@@ -1077,10 +1212,15 @@ export function stepPlayer(state, p, input, dt) {
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
     const kind = specialKindFor(input, p);
     if (kind === 'charge') {
-      // Neutral-Spezial startet nur das Laden, kein Jab davor.
+      // Spezial setzt die Geschwindigkeit zurueck (Leon), auch
+      // neutral: sofortiger Stopp, dann Laden.
+      p.vx = 0; p.vy = 0;
       p.charging = true; p.chargeT = 0; p.attackKind = 'charge';
       p.comboStage = 0; p.comboWindow = 0;
     } else if (kind === 'missile' && p.missileCd <= 0) {
+      // Seite+Spezial stoppt sofort (Luft+Boden), Freeze bleibt
+      // die ganze 0,7-s-Raketen-Animation bestehen (Leon).
+      p.vx = 0; p.vy = 0; p.missileFreezeT = ATTACK_SPEC.missileFreeze;
       startMove('missile'); p.hitDone = true; p.missileCd = 0.95;
       const sh = shoulderPoint(p);
       state.projectiles.push({ kind:'missile', owner:p.id,
@@ -1088,16 +1228,29 @@ export function stepPlayer(state, p, input, dt) {
         vx:p.face*620, r:9, w:36, h:16, life:1.6, full:false });
       state.message = `${p.name}: Rakete`;
     } else if (kind === 'bomb' && p.bombCd <= 0) {
+      // Runter+Spezial Luft exakt wie vorher (Leon), nur die
+      // Geschwindigkeit wird zurueckgesetzt: Bombe wie bisher,
+      // Character fliegt minimal nach oben und kann direkt
+      // danach wieder lenken. Am Boden sofortiger Stopp.
+      const wasGrounded = p.grounded;
+      p.vx = 0; p.vy = wasGrounded ? 0 : -190;
       startMove('bomb'); p.hitDone = true; p.bombCd = 0.95;
       state.bombs.push({ owner:p.id, x:p.x + p.w/2, y:p.y + p.h - 10,
-        vx:p.vx*0.25, vy:p.grounded ? -60 : 40, r:10, fuse:1.1 });
+        vx:0, vy:wasGrounded ? -60 : 40, r:10, fuse:1.1 });
       state.message = `${p.name}: Bombe`;
     } else if (kind === 'screw') {
+      // Hoch+Spezial (Leon): Geschwindigkeit sofort gestoppt,
+      // sehr hoher Sprung, Character wird orangener Fussball
+      // (ca. 1/3 Character, nur Ball-Hitbox). Links/rechts
+      // lenken geht beim Fallen, zurueck verwandelt er sich
+      // erst bei Bodenkontakt; Angriff erst nach Landung auf
+      // einer Oberflaeche, Koepfe zaehlen nicht.
+      p.vx = 0; p.vy = -ATTACK_SPEC.footballJump;
+      p.football = true; p.screwUsed = true;
+      p.screwTarget = -1; p.screwHitsDone = 0; p.screwNextHitT = 0;
       startMove('screw');
-      // Recovery-Hoehe nur einmal pro Luftphase (Spezial hoch);
-      // am Boden gibt der Schraubenwirbel den Absprung dazu.
-      if (!p.screwUsed) { p.vy = Math.min(p.vy, -640); p.screwUsed = true; }
-      p.grounded = false;
+      p.grounded = false; p.ducking = false;
+      state.message = `${p.name}: Orangener Fußball!`;
     }
     // Gleiches Spezial nicht spammen: Rakete/Bombe haben eigene
     // Cooldowns, ein anderes Spezial darf direkt danach kommen.
@@ -1108,7 +1261,31 @@ export function stepPlayer(state, p, input, dt) {
 
   if (p.attackT > 0) {
     p.attackT -= dt;
-    if (attackIsActive(p) && !p.hitDone) {
+    if (p.attackKind === 'screw' && p.screwTarget < 0 && !p.hitDone) {
+      // Ball-Hitbox trifft ab Angriffsstart (nur der Ball).
+      const foe = state.players[1 - p.id];
+      const foeBox = { ...foe, x: nearestLoopX(foe.x, p.x) };
+      const ball = attackHitboxes(p)[0];
+      if (ball && overlap(ball, foeBox) && foe.coffinT <= 0 &&
+          foe.screwStunT <= 0) {
+        if (foe.shielding || foe.dodgeT > 0 || foe.invuln > 0) {
+          // Schild blockt auch den Fussball (nur Grab kontert)
+          const res = hurt(state, p, foe, p.face,
+            { x: 220, y: -300, shieldDamage: 14 });
+          if (res) p.hitDone = true;
+          else { p.hitDone = true; p.nextHitT = 0.18; }
+        } else {
+          p.screwTarget = foe.id; p.screwHitsDone = 0;
+          p.screwOffsetX = loopDelta(p.x, foe.x);
+          p.screwOffsetY = foe.y - p.y;
+          foe.screwStunT = 1; foe.attackT = 0;
+          foe.charging = false; foe.chargeT = 0;
+          if (foe.holding) releaseGrab(state, foe);
+          applyScrewHit(state, p, foe);
+          p.hitDone = true;
+        }
+      }
+    } else if (attackIsActive(p) && !p.hitDone) {
       const foe = state.players[1 - p.id];
       const foeX = nearestLoopX(foe.x, p.x);
       const foeBox = { ...foe, x: foeX };
@@ -1123,7 +1300,7 @@ export function stepPlayer(state, p, input, dt) {
           if (!overlap(box, foeBox)) continue;
           const cfg2 = attackTiming(p);
           const prog = (cfg2.time - p.attackT - cfg2.windup) / cfg2.active;
-          const multi = (p.attackKind==='fair' || p.attackKind==='screw') && prog < 0.72;
+          const multi = p.attackKind==='fair' && prog < 0.72;
           const knock = p.attackKind === 'up' ? { x: 180, y: -560 }
             : p.attackKind === 'down' ? { x: 330, y: -180 }
             : p.attackKind === 'dair' ? { x: 90, y: 720 }
@@ -1134,7 +1311,6 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'nair' ? { x: 360, y: -240 }
             : multi ? { x: 120, y: -90, damage: 0 }
             : p.attackKind === 'fair' ? { x: 420, y: -280 }
-            : p.attackKind === 'screw' ? { x: 220, y: -460 }
             : p.attackKind === 'uair' ? { x: 240, y: -520 } : {};
           if (p.attackKind === 'grab') {
             if (tryGrab(state, p, foe)) p.hitDone = true;
@@ -1256,9 +1432,13 @@ export function botInput(state, dt) {
 
 export function step(state, inputs, dt) {
   if (state.over) return state;
+  // Hitstop (Leon): Bild stockt bei jedem Fussball-Hit kurz.
+  if (state.hitstopT > 0) { state.hitstopT = Math.max(0, state.hitstopT - dt); return state; }
   state.t += dt;
+  state.bellT = Math.max(0, (state.bellT||0) - dt);
   stepPlayer(state, state.players[0], inputs[0], dt);
   stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
+  updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   // Spezial-Projektile: sichtbare Groesse = Hitbox, Block stoppt sie.
   // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
   if (!state.projectiles) state.projectiles = [];
@@ -1298,7 +1478,7 @@ export function step(state, inputs, dt) {
       const ax = nearestLoopX(atk.x + atk.w/2, bo.x);
       if (Math.hypot(ax-bo.x, atk.y+atk.h/2-bo.y) <= R + 18 && atk.invuln <= 0) {
         atk.vy = Math.min(atk.vy, -520); atk.grounded = false;
-        atk.airJump = true; atk.screwUsed = false;
+        atk.airJump = true; if (!atk.football) atk.screwUsed = false;
       }
     }
   }
@@ -1306,18 +1486,50 @@ export function step(state, inputs, dt) {
   for (const ex of state.explosions) ex.t -= dt;
   state.explosions = state.explosions.filter(ex => ex.t > 0);
   const [a, b] = state.players;
-  const bNear = { ...b, x: nearestLoopX(b.x, a.x) };
-  if (overlap(a, bNear)) {
+  const bNearX = nearestLoopX(b.x, a.x);
+  const bodyBox = (pl, x = pl.x) => pl.football
+    ? { x: x + pl.w/2 - ATTACK_SPEC.footballR,
+        y: pl.y + pl.h/2 - ATTACK_SPEC.footballR,
+        w: ATTACK_SPEC.footballR*2, h: ATTACK_SPEC.footballR*2 }
+    : { x, y: pl.y, w: pl.w, h: pl.h };
+  const aBox = bodyBox(a), bBox = bodyBox(b, bNearX);
+  const linked = a.holding || b.holding || a.heldBy >= 0 || b.heldBy >= 0 ||
+    a.screwStunT > 0 || b.screwStunT > 0 || a.coffinT > 0 || b.coffinT > 0;
+  if (!linked && overlap(aBox, bBox)) {
     // Stampfschlag (dair) hat Vorrang vor dem Stomp: er spikt,
     // statt dass der Angreifer vom Kopf abprallt.
     const aDair = a.attackT > 0 && a.attackKind === 'dair';
     const bDair = b.attackT > 0 && b.attackKind === 'dair';
-    // Axttritt/Bohrtritt/Schraubenwirbel sind Anti-Air: sie schuetzen den
+    // Axttritt/Bohrtritt/Fussball sind Anti-Air: sie schuetzen den
     // Kopf (anders als der Wirbeltritt, Kopf offen - Leon).
     const aAntiAir = a.attackT > 0 && ['up','uair','screw'].includes(a.attackKind);
     const bAntiAir = b.attackT > 0 && ['up','uair','screw'].includes(b.attackKind);
-    if (!aDair && !bAntiAir && a.vy > 120 && a.y + a.h - b.y < 30) { if (hurt(state, a, b, a.face)) a.vy = -560; }
-    else if (!bDair && !aAntiAir && b.vy > 120 && b.y + b.h - a.y < 30) { if (hurt(state, b, a, b.face)) b.vy = -560; }
+    // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
+    // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
+    const aStomp = !a.football && !aDair && !bAntiAir && a.vy > 120 &&
+      a.y + a.h - b.y < 30 && a.y < b.y;
+    const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
+      b.y + b.h - a.y < 30 && b.y < a.y;
+    if (aStomp) { if (hurt(state, a, b, a.face)) a.vy = -560; }
+    else if (bStomp) { if (hurt(state, b, a, b.face)) b.vy = -560; }
+    else {
+      // Leichte Collision (Leon): minimal ineinander clippen
+      // (wenige px bleiben), dann sofort auseinander druecken,
+      // zurueck in die Richtung, aus der man kam.
+      const overlapX = Math.min(aBox.x + aBox.w, bBox.x + bBox.w) -
+        Math.max(aBox.x, bBox.x);
+      const push = Math.max(0, (overlapX - ATTACK_SPEC.playerClip) / 2);
+      const dirAB = Math.sign((bNearX + b.w/2) - (a.x + a.w/2)) ||
+        (a.vx > 0 ? 1 : a.vx < 0 ? -1 : a.face);
+      if (push > 0) {
+        a.x = wrapX(a.x - dirAB * push);
+        b.x = wrapX(b.x + dirAB * push);
+      }
+      if (Math.sign(a.vx) === dirAB) a.vx = -dirAB * ATTACK_SPEC.playerPush;
+      if (Math.sign(b.vx) === -dirAB) b.vx = dirAB * ATTACK_SPEC.playerPush;
+      if (a.football && a.vy > 120 && a.y < b.y) a.vx = -dirAB * ATTACK_SPEC.playerPush;
+      if (b.football && b.vy > 120 && b.y < a.y) b.vx = dirAB * ATTACK_SPEC.playerPush;
+    }
   }
   return state;
 }
@@ -1605,7 +1817,61 @@ if (typeof document !== 'undefined') {
       const x = p.x + shift - camX, y = p.y;
       if (x < -180 || x > canvas.width + 180) continue;
       ctx.save();
-      if (p.invuln > 0 && Math.floor(state.t * 16) % 2) ctx.globalAlpha = 0.45;
+      if (p.invuln > 0 && p.coffinT <= 0 && p.screwStunT <= 0 &&
+          Math.floor(state.t * 16) % 2) ctx.globalAlpha = 0.45;
+      // Hit-Animation am Getroffenen (Fussball-Hits, Leon):
+      // kurzes Schuetteln + Sterne, Bild stockt per Hitstop.
+      const hitShake = p.hitAnimT > 0 ? Math.sin(state.t * 90) * 4 : 0;
+      if (p.coffinT > 0) {
+        // Sarg statt Gegner, christliches Kreuz darauf (Leon)
+        const cx0 = x + p.w/2 + hitShake, top = y + 8, bot = y + p.h;
+        ctx.fillStyle = '#5b3a1e'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx0 - 13, top); ctx.lineTo(cx0 + 13, top);
+        ctx.lineTo(cx0 + 20, top + 26); ctx.lineTo(cx0 + 14, bot);
+        ctx.lineTo(cx0 - 14, bot); ctx.lineTo(cx0 - 20, top + 26);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx0, top + 16); ctx.lineTo(cx0, top + 52);
+        ctx.moveTo(cx0 - 11, top + 28); ctx.lineTo(cx0 + 11, top + 28);
+        ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
+        ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, y - 8);
+        ctx.restore(); continue;
+      }
+      if (p.football) {
+        // Orangener Fussball, ca. 1/3 Character (Leon), dreht
+        // sich im Flug; nur diese Ballgroesse ist die Hitbox.
+        const r = ATTACK_SPEC.footballR;
+        const cx0 = x + p.w/2 + hitShake, cy0 = y + p.h/2;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
+        ctx.translate(cx0, cy0); ctx.rotate(state.t * 7 * p.face);
+        ctx.fillStyle = '#111827';
+        for (const [px, py, pr] of [[0,0,6],[-13,-8,5],[13,-8,5],[-13,9,5],[13,9,5],[0,-16,5],[0,16,5]]) {
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a2 = i * Math.PI * 2 / 5 - Math.PI/2;
+            const vx = px + Math.cos(a2)*pr, vy = py + Math.sin(a2)*pr;
+            i ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy);
+          }
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(124,45,18,.8)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, 7); ctx.stroke();
+        ctx.restore();
+        if (p.attackT > 0 && p.attackKind === 'screw') {
+          ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
+          ctx.strokeRect(cx0 - r, cy0 - r, r*2, r*2); // Ball-Hitbox
+        }
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
+        ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
+        ctx.restore(); continue;
+      }
       const f = p.face, kind = p.attackT > 0 ? p.attackKind : '';
       const ext = attackExtension(p), aext = Math.max(0, ext);
       const lean = kind === 'dash' ? f * 7 : kind === 'fair' ? f * 4 : 0;
@@ -1876,6 +2142,18 @@ if (typeof document !== 'undefined') {
           ctx.fillText('★', cx + Math.cos(a2) * 20, y - 14 + Math.sin(a2) * 5);
         }
       }
+      if (p.hitAnimT > 0 || p.screwStunT > 0) {
+        ctx.fillStyle = '#facc15'; ctx.font = 'bold 17px system-ui';
+        ctx.textAlign = 'center';
+        for (let i = 0; i < 3; i++) {
+          const a2 = state.t * 9 + i * 2.1;
+          ctx.fillText('★', cx + hitShake + Math.cos(a2) * 22,
+            y - 16 + Math.sin(a2) * 5);
+        }
+        ctx.strokeStyle = 'rgba(254,240,138,.9)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(cx + hitShake, y + 48, 30, 52, 0, 0, 7);
+        ctx.stroke();
+      }
       ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(p.name, cx, y - 8 + drop);
       ctx.restore();
@@ -1984,7 +2262,11 @@ if (typeof document !== 'undefined') {
       sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
       sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
     }
-    const moveInfo = a.holding ? '🤚 Festgehalten! Richtung+Knopf = Wurf'
+    const moveInfo = a.coffinT > 0 ? '⚰ Sarg!'
+      : a.screwStunT > 0 ? '⚽ Gestunnt!'
+      : a.football ? '⚽ Orangener Fußball – Landung zum Angriff'
+      : a.missileFreezeT > 0 ? '🚀 Raketen-Freeze'
+      : a.holding ? '🤚 Festgehalten! Richtung+Knopf = Wurf'
       : a.heldBy >= 0 ? '🤚 Festgehalten – mashen zum Befreien!'
       : a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – ausgeknockt!'
       : a.parryFlashT > 0 ? '✨ PARRY!'
@@ -2014,7 +2296,28 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0;
+  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null;
+  function playBell() {
+    // Dumpfer Glockenturm-Sound beim Sarg (Leon), eigener Ton.
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const t0 = bellCtx.currentTime;
+      const gain = bellCtx.createGain();
+      gain.gain.setValueAtTime(0.5, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.6);
+      const filter = bellCtx.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 900;
+      gain.connect(filter); filter.connect(bellCtx.destination);
+      for (const [freq, amp] of [[164.8, 1], [329.6, 0.45], [494, 0.18]]) {
+        const osc = bellCtx.createOscillator();
+        osc.type = 'sine'; osc.frequency.value = freq;
+        const og = bellCtx.createGain(); og.gain.value = amp;
+        osc.connect(og); og.connect(gain);
+        osc.start(t0); osc.stop(t0 + 1.7);
+      }
+    } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
   function frame(now) {
     requestAnimationFrame(frame);
     if (!state) return;
@@ -2025,6 +2328,9 @@ if (typeof document !== 'undefined') {
       const i0 = readInput(0);
       const i1 = state.mode === 'cpu' ? botInput(state, dt) : readInput(1);
       step(state, [i0, i1], dt); acc -= dt;
+    }
+    if ((state.bellCount || 0) !== bellSeen) {
+      bellSeen = state.bellCount || 0; playBell();
     }
     draw();
   }
@@ -2127,5 +2433,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-glow-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=attack-spec-1',{updateViaCache:'none'}).catch(() => {});
 }

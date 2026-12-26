@@ -4,7 +4,7 @@
 // Hilfe, Lobby, Items, Pause (Foto + Einstellungen im Spiel),
 // Winner Screen. Kategorien + Zurueck wie 1.0, Doppelt-Tap wie V66.
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
-// shield-glow-1: Kontextmenue aus, Rechtsklick belegbar
+// attack-spec-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');

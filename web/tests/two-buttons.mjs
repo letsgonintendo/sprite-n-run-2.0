@@ -73,7 +73,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 700; q.face = -1; s2.players[1].x = 1500;
   step(s2,[{...spec,left:true},idle],DT);
-  run(s2,idle,80); // Angriffs-Cooldown vorbei, Raketen-Cooldown laeuft
+  run(s2,idle,110); // Raketen-Freeze/Animation (0,7 s) vorbei, Raketen-Cooldown laeuft
   step(s2,[{...spec,left:true},idle],DT);
   ok(s2.projectiles.length===1,'Rakete nicht spammbar (eigener Cooldown)');
   step(s2,[{...spec,down:true},idle],DT);
@@ -149,6 +149,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('shield-glow-1') && sw.includes('shield-glow-1'),'Cache-Bust shield-glow-1');
+  ok(html.includes('attack-spec-1') && sw.includes('attack-spec-1'),'Cache-Bust attack-spec-1');
 }
 console.log(`two-buttons tests ${n} ok`);
