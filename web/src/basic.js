@@ -130,6 +130,19 @@ export const FIGHT = Object.freeze({
   }),
 });
 export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.side;
+// Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
+// Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
+// Umdrehen im Lauf am weitesten nach hinten, Roll-Cancel-Boost aus
+// der Rolle, Tomahawk = leerer Sprung, Landung direkt Greifen.
+export const GRAB_VARIANTS = Object.freeze({
+  stand:    Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Greifen' }),
+  shield:   Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Shield-Grab' }),
+  dash:     Object.freeze({ reach: 96,  cooldown: 0.78, label: 'Dash-Grab' }),
+  pivot:    Object.freeze({ reach: 110, cooldown: 0.72, label: 'Pivot-Grab' }),
+  boost:    Object.freeze({ reach: 112, cooldown: 0.78, label: 'Roll-Cancel-Boost-Grab' }),
+  tomahawk: Object.freeze({ reach: 84,  cooldown: 0.58, label: 'Tomahawk-Grab' }),
+});
+export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand).reach;
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
@@ -267,7 +280,7 @@ export function attackHitboxes(p) {
       return boxes;
     }
     case 'grab': { // Greifstrahl/Klaue: sichtbare Laenge = Hitbox
-      const reach = (p.grabDash ? 96 : 78) * ext;
+      const reach = grabReach(p) * ext;
       return [{ x: f > 0 ? s.x : s.x - reach, y: s.y - 16,
         w: reach, h: 40, dir: f, tipX: s.x + f * reach,
         shoulderX: s.x, shoulderY: s.y }];
@@ -337,7 +350,7 @@ export function makePlayer(id, x) {
     shieldStun: 0, shieldBreakT: 0, shieldDropT: 0, parryFlashT: 0,
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
-    grabDash: false, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
+    grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
@@ -602,6 +615,8 @@ export function nearGroundForChain(p) {
 
 export function stepPlayer(state, p, input, dt) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const vxStart = p.vx; // fuer Pivot-Grab (Umdrehen im Lauf)
+  p.grabBuffer = Math.max(0, (p.grabBuffer || 0) - dt);
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.specialCd = Math.max(0, (p.specialCd||0) - dt);
   p.missileCd = Math.max(0, (p.missileCd||0) - dt);
@@ -898,17 +913,40 @@ export function stepPlayer(state, p, input, dt) {
     if (kind === 'dair') { p.vy = Math.max(p.vy, 140); p.vx *= 0.55; }
     if (kind === 'fair') p.vx += p.face * 70;
   };
-  const grabPressed = !!input.grabPressed;
+  // Tomahawk-Grab: Greifen kurz vor der Landung druecken wird
+  // gepuffert und loest bei der Landung sofort aus (leerer Sprung,
+  // Gegner erwartet einen Luftangriff und haelt Schild).
+  if (input.grabPressed && !p.grounded) p.grabBuffer = 0.20;
+  const grabPressed = !!input.grabPressed || (p.grabBuffer > 0 && p.grounded);
+  const rollCancel = p.dodgeKind === 'roll' &&
+    p.dodgeT > FIGHT.shield.rollTime - 0.20;
   if (grabPressed && p.grounded && !p.charging && p.attackCd <= 0 &&
-      p.dodgeT <= 0 && p.shieldBreakT <= 0 && p.shieldStun <= 0 &&
-      p.landingLag <= 0 && p.attackT <= 0) {
-    // Shield-Grab: direkt aus dem Schild greifen (Smash-Guide),
-    // Dash-Grab im Sprint-Tempo mit mehr Reichweite.
+      (p.dodgeT <= 0 || rollCancel) && p.shieldBreakT <= 0 &&
+      p.shieldStun <= 0 && p.landingLag <= 0 && p.attackT <= 0) {
+    // Varianten wie im Guide: Shield-Grab aus dem Schild,
+    // Dash-Grab im Sprint-Tempo, Pivot-Grab beim Umdrehen im
+    // Lauf (Gegner im Ruecken), Roll-Cancel-Boost aus der Rolle,
+    // Tomahawk aus dem leeren Sprung. Weiter = Whiff offener.
+    const wasShielding = p.shielding;
+    const pivot = dir !== 0 && Math.sign(vxStart) === -dir &&
+      Math.abs(vxStart) >= 260;
+    p.grabKind = rollCancel ? 'boost'
+      : pivot ? 'pivot'
+      : p.grabBuffer > 0 && !input.grabPressed ? 'tomahawk'
+      : Math.abs(p.vx) >= MOVE.tripleMinSpeed ? 'dash'
+      : wasShielding ? 'shield' : 'stand';
+    p.grabDash = p.grabKind === 'dash';
+    p.grabBuffer = 0;
     p.shielding = false; p.shieldDropT = 0;
-    p.grabDash = Math.abs(p.vx) >= MOVE.tripleMinSpeed;
+    if (rollCancel) { p.face = p.dodgeDir || p.face; p.dodgeT = 0; p.dodgeKind = ''; }
+    if (pivot) p.face = dir;
     startMove('grab');
-    if (p.grabDash) p.vx = p.face * 380; else p.vx *= 0.25;
-    state.message = `${p.name}: Greifen`;
+    p.attackCd = GRAB_VARIANTS[p.grabKind].cooldown;
+    if (p.grabKind === 'boost') p.vx = p.face * 520;
+    else if (p.grabKind === 'pivot') p.vx = p.face * 220;
+    else if (p.grabKind === 'dash') p.vx = p.face * 380;
+    else p.vx *= 0.25;
+    state.message = `${p.name}: ${GRAB_VARIANTS[p.grabKind].label}`;
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
     const kind = specialKindFor(input, p);
     if (kind === 'charge') {
@@ -1497,7 +1535,7 @@ if (typeof document !== 'undefined') {
         hand = { x: shoulder.x + f * 8 * aext, y: shoulder.y + aext * ARM_LENGTH };
         elbow = { x: shoulder.x + f * 4, y: shoulder.y + aext * DUMMY.upperArm };
       } else if (kind === 'grab') { // Greifstrahl bis zur Klaue = Hitbox
-        const reach = (p.grabDash ? 96 : 78) * aext;
+        const reach = grabReach(p) * aext;
         hand = { x: shoulder.x + f * reach, y: shoulder.y };
         elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
       } else if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind)) {
@@ -1854,5 +1892,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-2',{updateViaCache:'none'}).catch(() => {});
 }

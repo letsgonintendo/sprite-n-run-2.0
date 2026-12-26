@@ -507,7 +507,7 @@ $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor())
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
 
-// Touch (grab-1): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
+// Touch (grab-2): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
 // Zwei Angriffsknoepfe, strikt getrennt (Leon): ⚔ Schnellangriff
 // und ✦ Spezialangriff, beide im Layout gestaltbar wie im Spiel.

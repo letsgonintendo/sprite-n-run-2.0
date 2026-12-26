@@ -1,6 +1,6 @@
 // Schild bleibt nach Treffer oben + Greifen durchs Schild (Leon)
 import assert from 'node:assert'; import fs from 'node:fs';
-import { makeState, step, hurt, FIGHT, botInput, tryGrab } from '../src/basic.js';
+import { makeState, step, hurt, FIGHT, botInput, tryGrab, GRAB_VARIANTS, grabReach, attackHitboxes } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -125,6 +125,52 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const inp3 = botInput(s, DT);
   ok(inp3.quick, 'Bot masht wenn festgehalten');
 }
+
+// Guide-Varianten: Pivot / Roll-Cancel-Boost / Tomahawk / Whiff
+{
+  ok(GRAB_VARIANTS.pivot.reach > GRAB_VARIANTS.dash.reach &&
+     GRAB_VARIANTS.dash.reach > GRAB_VARIANTS.stand.reach &&
+     GRAB_VARIANTS.boost.reach >= GRAB_VARIANTS.pivot.reach,
+     'Reichweiten Stand < Dash < Pivot/Boost');
+  ok(GRAB_VARIANTS.dash.cooldown > GRAB_VARIANTS.stand.cooldown,
+     'Dash-Whiff offener als Stand');
+  // Pivot-Grab: im Lauf umdrehen + Greifen, Gegner im Ruecken
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 500; p.face = 1; p.vx = 420; foe.x = 415; foe.face = 1; foe.shielding = true;
+  step(s,[{...idle,left:true,grab:true,grabPressed:true},holdShield],DT);
+  ok(p.grabKind === 'pivot' && p.face === -1 && grabReach(p) === 110,
+     'Pivot-Grab dreht um, groesste Reichweite');
+  run(s,idle,25,holdShield);
+  ok(p.holding && foe.heldBy === 0, 'Pivot-Grab greift Gegner im Ruecken durchs Schild');
+  // Roll-Cancel-Boost: Rolle starten, sofort Greifen
+  const s2 = makeState('2p'), a = s2.players[0], b = s2.players[1]; ground(s2);
+  a.x = 400; a.face = 1; b.x = 520; b.shielding = true;
+  step(s2,[{...shield,right:true},holdShield],DT);
+  ok(a.dodgeKind === 'roll', 'Rolle laeuft');
+  step(s2,[{...idle,right:true,grab:true,grabPressed:true},holdShield],DT);
+  ok(a.grabKind === 'boost' && a.dodgeT === 0 && a.vx >= 500,
+     'Roll-Cancel-Boost bricht Rolle ab, schiesst vor');
+  run(s2,{...idle,right:true},30,holdShield);
+  ok(a.holding && b.heldBy === 0, 'Boost-Grab erreicht weiter als Stand');
+  // Tomahawk: Greifen in der Luft kurz vor Landung puffern
+  const s3 = makeState('2p'), c = s3.players[0], d = s3.players[1]; ground(s3);
+  c.x = 400; c.face = 1; d.x = 470; d.shielding = true;
+  c.y -= 30; c.grounded = false; c.vy = 500;
+  step(s3,[grab,holdShield],DT);
+  ok(c.attackKind !== 'grab' || c.attackT <= 0, 'Kein Luft-Grab, nur Puffer');
+  run(s3,idle,30,holdShield);
+  ok(c.grabKind === 'tomahawk' && c.holding && d.heldBy === 0,
+     'Tomahawk-Grab loest bei Landung aus, durchs Schild');
+  // Hitbox-Spitze = sichtbare Reichweite der Variante
+  const s4 = makeState('2p'), e = s4.players[0]; ground(s4);
+  e.x = 400; e.face = 1; e.vx = 420;
+  step(s4,[{...idle,right:true,grab:true,grabPressed:true},idle],DT);
+  run(s4,idle,24);
+  const boxes = attackHitboxes(e);
+  ok(e.grabKind === 'dash' && boxes.length && boxes[0].w <= 96 && boxes[0].w > 60,
+     'Dash-Grab Hitbox = sichtbare Laenge');
+}
+
 // Verdrahtung Touch/Layout/Tastatur/Controller/Hilfe/Cache
 {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -140,11 +186,12 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      basic.includes('[4,5]') && basic.includes('[6,7]'),
      'Tastatur J/M + Controller Bumper Greifen, Trigger Schild');
   ok(html.includes('durch das Schild durch') && html.includes('gratis Hit') &&
-     html.includes('hört nach einem Treffer nicht auf') && html.includes('Mashen'),
+     html.includes('hört nach einem Treffer nicht auf') && html.includes('Mashen') && html.includes('Pivot-Grab') &&
+     html.includes('Roll-Cancel-Boost-Grab') && html.includes('Tomahawk-Grab'),
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('grab-1') && sw.includes('grab-1') &&
-     basic.includes('grab-1') && menus.includes('grab-1'), 'Cache-Bust grab-1');
+  ok(html.includes('grab-2') && sw.includes('grab-2') &&
+     basic.includes('grab-2') && menus.includes('grab-2'), 'Cache-Bust grab-2');
 }
 console.log(`grab: ${n} ok`);
