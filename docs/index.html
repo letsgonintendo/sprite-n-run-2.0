@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=fov-1">
+  <link rel="stylesheet" href="styles.css?v=camera-center-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -424,7 +424,7 @@
             </ul>
             <p>Im <strong>2-Spieler-Modus</strong> ist der Screen <strong>vertikal
               halbiert</strong>: links Spieler 1, rechts Spieler 2, jeder mit eigenem
-              Character und eigener Kamera. Touch und Tastatur+Maus steuern Spieler 1,
+              Character und eigener Kamera – der Character ist immer exakt in der Mitte seines Screens. Touch und Tastatur+Maus steuern Spieler 1,
               der erste Controller Spieler 2.
               Unter „Steuerung“ lässt sich alles frei verschieben, skalieren und neu
               belegen – auch die Gesten (Wisch ↑/↓/↔, Doppeltipp) pro Spieler.
@@ -520,7 +520,7 @@
               erst Spieler 1, dann Spieler 2, dann Start. Jeder spielt seinen
               eigenen Character, der Screen ist <strong>vertikal halbiert</strong>
               (links P1, rechts P2) und jede Hälfte hat ihre
-              <strong>eigene Kamera</strong> auf den eigenen Character.
+              <strong>eigene Kamera</strong> auf den eigenen Character, der immer exakt in der Mitte seiner Hälfte zu sehen ist.
               <strong>Im Modus Tastatur+Controller sind Tastatur und Maus am PC immer Spieler 1</strong>;
               der erste gelistete Controller ist Spieler 2; im Modus Nur Controller ist Controller 1 Spieler 1 und Controller 2 Spieler 2 – umschaltbar im Hauptmenue über den farbigen Punkt Zu Controller wechseln / Zu Tastatur wechseln, der zweite
               Controller Spieler 3 und so weiter – egal, welcher Controller
@@ -847,8 +847,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=fov-1"></script>
-    <script type="module" src="src/basic.js?v=fov-1"></script>
-    <script type="module" src="src/menus.js?v=fov-1"></script>
+    <script type="module" src="src/browser-guard.js?v=camera-center-1"></script>
+    <script type="module" src="src/basic.js?v=camera-center-1"></script>
+    <script type="module" src="src/menus.js?v=camera-center-1"></script>
 </body>
 </html>

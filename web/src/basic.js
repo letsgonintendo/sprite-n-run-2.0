@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=fov-1';
+import { MAPS, mapByName } from './maps.js?v=camera-center-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -710,14 +710,22 @@ export function inputModeLabel(inputMode) {
   return inputMode === 'controller'
     ? 'Zu Tastatur wechseln' : 'Zu Controller wechseln';
 }
-// Eigene Kamera je Spieler: folgt der naechsten Loop-Kopie des
-// eigenen Characters und laeuft ueber die Naht weiter.
+// Eigene Kamera je Spieler (Leon): Der Character ist IMMER exakt
+// in der Mitte seines Screens (Vollbild: Bildschirmmitte, Split:
+// Mitte der eigenen Haelfte), horizontal wie vertikal, ohne
+// Nachlauf/Glaettung. Horizontal folgt die Kamera der naechsten
+// Loop-Kopie und laeuft ueber die Naht weiter (kein Teleport);
+// das FOV skaliert um genau diese Mitte, die Mitte bleibt Mitte.
 export function cameraXForPlayer(player, current, viewW) {
   const ref = (current ?? player.x) + viewW / 2;
-  const target = nearestLoopX(player.x + player.w / 2, ref) - viewW / 2;
-  return current === null || current === undefined ||
-      Math.abs(target - current) > WORLD.w / 2
-    ? target : current + (target - current) * 0.22;
+  return nearestLoopX(player.x + player.w / 2, ref) - viewW / 2;
+}
+export function cameraYForPlayer(player, viewH) {
+  return player.y + player.h / 2 - viewH / 2;
+}
+export function cameraForPlayer(player, currentX, viewW, viewH) {
+  return { x: cameraXForPlayer(player, currentX, viewW),
+    y: cameraYForPlayer(player, viewH) };
 }
 
 function solidsAround(p) {
@@ -2313,6 +2321,7 @@ if (typeof document !== 'undefined') {
   }, true);
   let camX = null; // P1/Foto, kontinuierlich (kein Teleport)
   let camXs = [null, null]; // eigene Kamera je Spieler (2P)
+  let camY = 0; let camYs = [0, 0]; // vertikal exakt zentriert
   let view = { player:0, x:0, y:0, w:1280, h:720 };
 
   // Inputs duerfen nie gelockt bleiben (Leon): Pause/Menue versteckt
@@ -3007,7 +3016,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  function drawWorld(camX) {
+  function drawWorld(camX, camY = 0) {
     setActiveMap(state.map || state.mapId || 'arena');
     const theme = activeMap.theme || {};
     const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
@@ -3016,14 +3025,14 @@ if (typeof document !== 'undefined') {
     ctx.fillStyle = sky; ctx.fillRect(0, 0, view.w, canvas.height);
     // Sonne/Mond + Huegel-Silhouetten, Loop-sicher ueber Modulo
     ctx.fillStyle = theme.sun || '#facc15';
-    ctx.beginPath(); ctx.arc(view.w - 110, 86, 34, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(view.w - 110, 86 - camY * 0.1, 34, 0, 7); ctx.fill();
     for (const [par, col, base, amp] of [
         [0.25, theme.hillDark, 560, 70], [0.5, theme.hill, 610, 52]]) {
       ctx.fillStyle = col || '#334155'; ctx.beginPath();
       ctx.moveTo(0, canvas.height);
       for (let x = 0; x <= view.w; x += 32) {
         const wx = x + camX * par;
-        ctx.lineTo(x, base - Math.abs(Math.sin(wx / 230)) * amp -
+        ctx.lineTo(x, base - camY * par - Math.abs(Math.sin(wx / 230)) * amp -
           Math.abs(Math.sin(wx / 97)) * 18);
       }
       ctx.lineTo(view.w, canvas.height); ctx.closePath(); ctx.fill();
@@ -3034,27 +3043,32 @@ if (typeof document !== 'undefined') {
       ctx.rotate(photoCam.roll);
       ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
       ctx.translate(-view.w/2, -photoCam.y + photoCam.pitch*120);
-    } else if (clampFov(graphics.zoom) !== 1) {
-      // FOV um die Mitte der eigenen Bildschirmhaelfte (50-160%)
+    } else {
+      // Kamera exakt auf den Character: FOV (50-160%) skaliert um
+      // die Mitte des eigenen Screens, camY setzt den Character
+      // vertikal genau auf diese Mitte (Leon: immer Mitte).
       const z = clampFov(graphics.zoom);
       ctx.translate(view.w/2, canvas.height/2);
       ctx.scale(z, z);
-      ctx.translate(-view.w/2, -canvas.height/2);
+      ctx.translate(-view.w/2, -canvas.height/2 - camY);
     }
     // Sichtbarer Weltbereich: bei FOV 50% doppelt so breit, damit
     // wirklich mehr Map zu sehen ist statt leerer Raender (Leon)
     const fovZ = photoCam.active ? 1 : clampFov(graphics.zoom);
     const visW = fovVisibleWidth(view.w, fovZ);
     const visL = view.w/2 - visW/2, visR = view.w/2 + visW/2;
+    const visH = canvas.height / fovZ;
+    const visT = canvas.height/2 - visH/2 + (photoCam.active ? 0 : camY);
+    const visB = visT + visH;
     if (graphics.quality !== 'lite') {
       ctx.strokeStyle = graphics.quality === 'high'
         ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
       for (let gx = visL - (((camX + visL) % UNIT + UNIT) % UNIT); gx < visR; gx += UNIT) {
-        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(gx, visT); ctx.lineTo(gx, visB); ctx.stroke();
       }
-      for (let gy = 0; gy < canvas.height; gy += UNIT) {
-        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(view.w, gy); ctx.stroke();
+      for (let gy = visT - (((visT % UNIT) + UNIT) % UNIT); gy < visB; gy += UNIT) {
+        ctx.beginPath(); ctx.moveTo(visL, gy); ctx.lineTo(visR, gy); ctx.stroke();
       }
     }
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
@@ -3313,21 +3327,23 @@ if (typeof document !== 'undefined') {
       : splitScreenViewports(canvas.width, canvas.height, state.mode);
     for (const vp of viewports) {
       view = vp;
-      let cam;
+      let cam, camYv = 0;
       if (photoCam.active) {
         // Foto: anvisierter Punkt bleibt Mittelpunkt, Kulisse loopt
         camX = photoCam.x - view.w / 2; cam = camX;
       } else {
-        // Eigene Kamera auf den eigenen Character (Leon)
-        camXs[vp.player] = cameraXForPlayer(
-          state.players[vp.player], camXs[vp.player], view.w);
-        cam = camXs[vp.player];
-        if (vp.player === 0) camX = cam;
+        // Eigene Kamera: Character immer exakt Mitte seines
+        // Screens, horizontal + vertikal, ohne Nachlauf (Leon)
+        const c = cameraForPlayer(state.players[vp.player],
+          camXs[vp.player], view.w, canvas.height);
+        camXs[vp.player] = c.x; camYs[vp.player] = c.y;
+        cam = c.x; camYv = c.y;
+        if (vp.player === 0) { camX = cam; camY = camYv; }
       }
       ctx.save();
       ctx.beginPath(); ctx.rect(vp.x, vp.y, vp.w, vp.h); ctx.clip();
       ctx.translate(vp.x, vp.y);
-      drawWorld(cam);
+      drawWorld(cam, camYv);
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
@@ -3449,7 +3465,7 @@ if (typeof document !== 'undefined') {
       if (name && state.players[i]) state.players[i].name = name; });
     clearInputs();
     prev = [{}, {}]; paused = false; resultShown = false;
-    photoCam.active = false; camX = null; camXs = [null, null];
+    photoCam.active = false; camX = null; camXs = [null, null]; camY = 0; camYs = [0, 0];
     last = performance.now();
   }
   // Hooks fuer die 1.0-Menues (src/menus.js)
@@ -3476,6 +3492,8 @@ if (typeof document !== 'undefined') {
     get graphics() { return graphics; },
     get camX() { return camX; },
     get camXs() { return camXs; },
+    get camY() { return camY; },
+    get camYs() { return camYs; },
     get viewports() { return splitScreenViewports(canvas.width, canvas.height, state.mode); },
     get state() { return state; },
     get paused() { return paused; },
@@ -3551,5 +3569,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=fov-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=camera-center-1',{updateViaCache:'none'}).catch(() => {});
 }

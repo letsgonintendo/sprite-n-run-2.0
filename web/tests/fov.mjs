@@ -45,5 +45,5 @@ ok(basic.includes('zoom: clampFov(g.zoom ?? graphics.zoom)'),'setGraphics klemmt
 ok(menus.includes("el.closest?.('.cat-bar')"),'Regler-Fokus waehlt Balken');
 ok(menus.includes("el.type==='range'"),'Controller links/rechts = Regler');
 
-ok(html.includes('fov-1')&&sw.includes('fov-1'),'Cache-Bust fov-1');
+ok(html.includes('camera-center-1')&&sw.includes('camera-center-1'),'Cache-Bust camera-center-1');
 console.log(`fov: ${n} ok`);

@@ -158,7 +158,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('fov-1') && sw.includes('fov-1') &&
-     basic.includes('fov-1'),'Cache-Bust fov-1');
+  ok(html.includes('camera-center-1') && sw.includes('camera-center-1') &&
+     basic.includes('camera-center-1'),'Cache-Bust camera-center-1');
 }
 console.log(`charge-toggle tests ${n} ok`);

@@ -48,7 +48,7 @@ ok(cameraXForPlayer(st.players[1],cam2,640)>cam2,'p2 kamera folgt p2');
 
 // Verdrahtung im Spiel
 for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode)',
-  'camXs[vp.player] = cameraXForPlayer(','ctx.clip()',
+  'cameraForPlayer(state.players[vp.player]','ctx.clip()',
   'vertikale Trennlinie','P1 · ${pl.name} · Tastatur+Maus',
   'P2 · ${pl.name} · Controller 1',
   'const assign=inputAssignment(i,state.mode,inputMode)',
@@ -65,6 +65,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('fov-1')&&sw.includes('fov-1')&&
-   basic.includes('fov-1'),'cache fov-1');
+ok(html.includes('camera-center-1')&&sw.includes('camera-center-1')&&
+   basic.includes('camera-center-1'),'cache camera-center-1');
 console.log(`split-2p ${n} ok`);
