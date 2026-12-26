@@ -1295,6 +1295,39 @@ if (typeof document !== 'undefined') {
     if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', e => keys.delete(e.code));
+  // Eigene Tasten-/Maus-Belegung aus dem Tastatur Setting (Leon:
+  // Rechtsklick belegen). Kontextmenue ist per browser-guard.js
+  // im ganzen Spiel-Tab aus, also kommt button 2 hier normal an.
+  // Standard-Belegung bleibt daneben aktiv.
+  let customBindings = { mouse: [{}], key: [{}] };
+  const loadCustomBindings = () => {
+    try {
+      const b = JSON.parse(localStorage.getItem('snr2-bindings') || '{}');
+      customBindings = {
+        mouse: Array.isArray(b.mouse) ? b.mouse : [{}],
+        key: Array.isArray(b.key) ? b.key : [{}],
+      };
+    } catch { customBindings = { mouse: [{}], key: [{}] }; }
+  };
+  loadCustomBindings();
+  addEventListener('snr-bindings', loadCustomBindings);
+  addEventListener('storage', loadCustomBindings);
+  const mouseButtons = new Set();
+  addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || !playingNow()) return;
+    if (e.target?.closest?.('#gamePauseButton')) return;
+    mouseButtons.add(e.button);
+  });
+  for (const type of ['pointerup', 'pointercancel'])
+    addEventListener(type, e => {
+      if (e.pointerType === 'mouse') mouseButtons.delete(e.button);
+    });
+  const boundMouse = action =>
+    mouseButtons.has((customBindings.mouse[0] || {})[action]);
+  const boundKey = action => {
+    const code = (customBindings.key[0] || {})[action];
+    return !!code && keys.has(code);
+  };
   document.querySelectorAll('[data-touch]').forEach(btn => {
     const k = btn.dataset.touch;
     const on = e => { e.preventDefault(); e.stopPropagation();
@@ -1403,6 +1436,7 @@ if (typeof document !== 'undefined') {
     touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = touch.grab = false;
     touch.sprintPulse = false;
     touchPointers.clear();
+    mouseButtons.clear();
     resetPad();
   }
   // App-Wechsel / Fensterwechsel: keyup/pointerup kann fehlen
@@ -1422,31 +1456,40 @@ if (typeof document !== 'undefined') {
         suppressPadJump = false;
       // Zwei Knoepfe strikt getrennt: Schnell F/J oder Controller
       // linker Knopf, Spezial G/K oder Controller rechter Knopf.
-      const quickKey = keys.has('KeyF');
-      const specialKey = keys.has('KeyG');
+      const quickKey = keys.has('KeyF') || boundKey('Schnellangriff') ||
+        boundMouse('Schnellangriff');
+      const specialKey = keys.has('KeyG') || boundKey('Spezialangriff') ||
+        boundMouse('Spezialangriff');
       const attackKey = quickKey || specialKey;
       // Schild: Touch, Tastatur H, Controller Trigger (6/7).
       // Greifen: Touch, Tastatur J, Controller Bumper (4/5).
       const shieldKey = keys.has('KeyH') || touch.shield ||
+        boundKey('Schild') || boundMouse('Schild') ||
         [6,7].some(i => pad?.buttons?.[i]?.pressed);
       const grabKey = keys.has('KeyJ') || touch.grab ||
+        boundKey('Greifen') || boundMouse('Greifen') ||
         [4,5].some(i => pad?.buttons?.[i]?.pressed);
       cur = {
-        left: keys.has('KeyA') || touch.left || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
-        right: keys.has('KeyD') || touch.right || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
+        left: keys.has('KeyA') || touch.left || boundKey('Links') ||
+          boundMouse('Links') || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
+        right: keys.has('KeyD') || touch.right || boundKey('Rechts') ||
+          boundMouse('Rechts') || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
         // Richtung + Angriff = Richtungs-Schlag (Leon): Pad/Stick/
         // Kreuz hoch bzw. W = Schlag nach oben, runter bzw. S =
         // Wirbeltritt. W+Angriff springt nicht erst los.
         up: keys.has('KeyW') || touch.up || ay < -0.55 || !!pad?.buttons?.[12]?.pressed,
         down: keys.has('KeyS') || touch.down || ay > 0.55 || !!pad?.buttons?.[13]?.pressed,
         jump: (keys.has('KeyW') && !attackKey) || keys.has('Space') || touch.jump ||
+          boundKey('Sprung') || boundMouse('Sprung') ||
           (padJump && !suppressPadJump),
         quick: quickKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
         special: specialKey || touch.special ||
           (!!pad?.buttons?.[1]?.pressed && !suppressPadJump),
         attack: quickKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
         shield: shieldKey, grab: grabKey,
-        sprint: keys.has('ShiftLeft') || touch.sprintPulse || !!pad?.buttons?.[3]?.pressed,
+        sprint: keys.has('ShiftLeft') || touch.sprintPulse ||
+          boundKey('Sprint') || boundMouse('Sprint') ||
+          !!pad?.buttons?.[3]?.pressed,
       };
     } else {
       // Spieler 2: Schnell = Punkt, Spezial = Schraegstrich
@@ -1969,5 +2012,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-counter-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=browser-guard-1',{updateViaCache:'none'}).catch(() => {});
 }

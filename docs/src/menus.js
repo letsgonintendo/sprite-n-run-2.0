@@ -4,6 +4,8 @@
 // Hilfe, Lobby, Items, Pause (Foto + Einstellungen im Spiel),
 // Winner Screen. Kategorien + Zurueck wie 1.0, Doppelt-Tap wie V66.
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
+// browser-guard-1: Kontextmenue aus, Rechtsklick belegbar
+const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -689,30 +691,100 @@ function openTouchLayoutEditor(){
     panel.querySelector('[data-player].selected')||undefined);
   updateMenuBackTop();
 }
+// Eigene Tasten-/Maus-Belegung (Tastatur Setting): gespeichert und
+// im Spiel aktiv (basic.js liest 'snr2-bindings'). Rechtsklick ist
+// belegbar, weil browser-guard.js das Kontextmenue im ganzen
+// Spiel-Tab sperrt (Leon). Standard-Belegung bleibt daneben aktiv.
+function loadBindings(){
+  const b=store.get('bindings',null)||{};
+  const norm=v=>Array.isArray(v)?v:[{},{},{},{}];
+  return {mouse:norm(b.mouse),key:norm(b.key)};
+}
+function saveBindings(bindings){
+  store.set('bindings',bindings);
+  dispatchEvent(new CustomEvent('snr-bindings'));
+}
 function openEditor(title){
   const panel=$('editorPanel'); if(!panel) return;
   panel.classList.remove('hidden');
+  const isKeyboard=title.includes('Tastatur');
   const actions=['Links','Rechts','Sprung','Schnellangriff','Spezialangriff','Schild','Greifen','Sprint'];
+  const bindings=loadBindings();
+  let player=0, capturing=null, suppressClickUntil=0;
   panel.innerHTML=`<div class="editor-card"><h2>${title}</h2>
-    <div class="profile-tabs">${[1,2,3,4].map(i=>`<button type="button" class="menu-item menu-bar">Spieler ${i}</button>`).join('')}</div>
+    ${isKeyboard?'<p class="hint">Taste oder Maustaste drücken – Rechtsklick geht auch, das Browser-Menü ist im Spiel-Tab aus.</p>':''}
+    <div class="profile-tabs">${[1,2,3,4].map(i=>`<button type="button" class="menu-item menu-bar" data-bind-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
     ${actions.map(a=>`<div class="menu-item menu-bar"><span class="setting-label">${a}</span>
       <button type="button" class="mapping-bind menu-item menu-bar" data-action="${a}">Belegung wählen</button>
       <button type="button" class="menu-item menu-bar" data-del="${a}">✕</button></div>`).join('')}
   </div>`;
-  normalizeMenuSelection(panel);
-  updateMenuBackTop();
+  const labelFor=a=>{
+    if(!isKeyboard) return 'Belegung wählen';
+    const parts=[];
+    if(bindings.key[player][a]) parts.push(bindings.key[player][a]);
+    if(bindings.mouse[player][a]!==undefined)
+      parts.push(mouseButtonName(bindings.mouse[player][a]));
+    return parts.length?parts.join(' + '):'Belegung wählen';
+  };
+  const render=()=>{
+    panel.querySelectorAll('[data-bind-player]').forEach(b=>{
+      const on=Number(b.dataset.bindPlayer)===player;
+      b.classList.toggle('selected',on);
+      b.classList.toggle('focused',on);
+      b.classList.toggle('is-focused',on);
+    });
+    panel.querySelectorAll('.mapping-bind').forEach(b=>{
+      if(capturing!==b) b.textContent=labelFor(b.dataset.action);
+    });
+  };
+  const stopCapture=done=>{
+    if(done&&capturing) suppressClickUntil=Date.now()+400; // Folge-Click ignorieren
+    capturing=null; window.__snrBindingCapture=false;
+    removeEventListener('keydown',onKey,true);
+    removeEventListener('mousedown',onMouse,true);
+    clearTimeout(stopCapture.t); render();
+  };
+  const onKey=e=>{
+    if(!capturing) return;
+    e.preventDefault(); e.stopPropagation();
+    if(e.code!=='Escape'){
+      bindings.key[player][capturing.dataset.action]=e.code;
+      saveBindings(bindings);
+      toast(`${capturing.dataset.action}: ${e.code} übernommen ✓`);
+    }
+    stopCapture(true);
+  };
+  const onMouse=e=>{
+    if(!capturing) return;
+    // Jede Maustaste inkl. Rechtsklick (button 2): Kontextmenue
+    // ist gesperrt, die Belegung kommt hier an (Leon).
+    e.preventDefault(); e.stopPropagation();
+    bindings.mouse[player][capturing.dataset.action]=e.button;
+    saveBindings(bindings);
+    toast(`${capturing.dataset.action}: ${mouseButtonName(e.button)} übernommen ✓`);
+    stopCapture(true);
+  };
+  panel.querySelectorAll('[data-bind-player]').forEach(b=>
+    b.addEventListener('click',()=>{player=Number(b.dataset.bindPlayer);render();}));
   panel.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{
+    delete bindings.key[player][b.dataset.del];
+    delete bindings.mouse[player][b.dataset.del];
+    saveBindings(bindings); render();
     toast(`${b.dataset.del}: Belegung gelöscht`);
   }));
   panel.querySelectorAll('.mapping-bind').forEach(b=>b.addEventListener('click',()=>{
-    b.textContent='Eingabe drücken … (5 s)';
-    const done=()=>{b.textContent='Belegung übernommen ✓';
-      removeEventListener('keydown',done); clearTimeout(t);};
-    const t=setTimeout(()=>{b.textContent='Belegung wählen';
-      removeEventListener('keydown',done);},5000);
-    addEventListener('keydown',done);
-    b.addEventListener('click',done,{once:true});
+    if(Date.now()<suppressClickUntil) return;
+    if(!isKeyboard){ b.textContent='Belegung übernommen ✓'; return; }
+    stopCapture(); capturing=b;
+    window.__snrBindingCapture=true; // Browser-Shortcuts sperren
+    b.textContent='Taste/Maustaste drücken … (5 s, Esc = Abbruch)';
+    stopCapture.t=setTimeout(stopCapture,5000);
+    addEventListener('keydown',onKey,true);
+    addEventListener('mousedown',onMouse,true);
   }));
+  render();
+  normalizeMenuSelection(panel);
+  updateMenuBackTop();
 }
 
 // --- Player Card ---

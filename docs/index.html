@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=shield-counter-1">
+  <link rel="stylesheet" href="styles.css?v=browser-guard-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -439,7 +439,7 @@
               „Nur per Touch änderbar“) und geht nur per Touch. Eine Aktion darf nur auf
               mehreren Inputs liegen, wenn ihr
               <strong>Mehrfach</strong>-Kästchen aktiv ist, sonst wird die Doppelbelegung
-              verhindert. Das rote <strong>✕</strong> löscht eine Belegung.</p>
+              verhindert. Das rote <strong>✕</strong> löscht eine Belegung. Im Tastatur Setting kannst du auch <strong>Maustasten wie Rechtsklick</strong> belegen: Das Browser-Kontextmenü ist im ganzen Spiel-Tab aus, und während des Spielens sind Auswahl, Drag, Scrollen, Zoom und Browser-Shortcuts gesperrt, soweit der Browser es einer Webseite erlaubt. Tab-/Fenster-Shortcuts des Browsers selbst kann eine Webseite nicht abfangen.</p>
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
@@ -805,7 +805,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/basic.js?v=shield-counter-1"></script>
-    <script type="module" src="src/menus.js?v=shield-counter-1"></script>
+    <script type="module" src="src/browser-guard.js?v=browser-guard-1"></script>
+    <script type="module" src="src/basic.js?v=browser-guard-1"></script>
+    <script type="module" src="src/menus.js?v=browser-guard-1"></script>
 </body>
 </html>
