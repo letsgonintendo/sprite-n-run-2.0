@@ -17,7 +17,7 @@ ok(menus.includes("openEditor('Controller Setting')")&&menus.includes("openEdito
 const html=fs.readFileSync(root+'index.html','utf8');
 const sw=fs.readFileSync(root+'sw.js','utf8');
 ok(html.includes('Nur Layout gestalten – keine Tabelle'),'sichtbar keine Tabelle');
-ok(html.includes('menus.js?v=shield-1')&&html.includes('styles.css?v=shield-1'),'Cache-Bust Assets');
-ok(sw.includes('shield-1')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
+ok(html.includes('menus.js?v=grab-1')&&html.includes('styles.css?v=grab-1'),'Cache-Bust Assets');
+ok(sw.includes('grab-1')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
 ok(menus.includes('Touch-Layout gestalten')&&menus.includes('Buttons direkt ziehen – keine Tabelle'),'Editor Ueberschrift');
 console.log(`touch-layout tests ${n} ok`);

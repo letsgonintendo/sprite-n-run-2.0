@@ -85,14 +85,17 @@ export const FIGHT = Object.freeze({
   // der Kopf bleibt offen, ein Stomp von oben trifft waehrenddessen.
   spinReach: LEG_LENGTH, spinHeight: 12,
   // Schild wie in Smash (Prinzip, eigene Umsetzung, Leon):
-  // Blase halten = Angriffe/Projektile/Stomp blocken, Schild
-  // schrumpft beim Halten und bei Treffern, regeneriert sonst.
-  // Zu lange halten / zu viel Schaden = Schildbruch + Betäubung.
+  // Blase halten = Angriffe/Projektile/Stomp blocken. Sie hoert
+  // nach einem Treffer NICHT auf: sie wird kleiner und bleibt
+  // oben, solange man haelt (Shield-Stun sperrt nur Aktionen).
+  // Beim Halten wird sie langsam kleiner, regeneriert sonst.
+  // Komplett kaputt = kurz ausgeknockt, gratis Hit moeglich,
+  // danach (Hit oder Zeit um) wieder normal.
   // Treffer kurz nach dem Hochziehen = Parry (kein Schaden/Stun).
   // Schild + Seite = Rolle, Schild + runter = Spot-Dodge,
   // Schild in der Luft = Air-Dodge (einmal pro Luftphase).
-  shield: Object.freeze({ max: 100, drain: 10, regen: 9,
-    parryWindow: 0.12, dropLag: 0.12, breakStun: 2.4,
+  shield: Object.freeze({ max: 100, drain: 6, regen: 9,
+    parryWindow: 0.12, dropLag: 0.12, breakStun: 2.0,
     rollTime: 0.48, spotTime: 0.42, airTime: 0.42 }),
   // Suit-Moveset nach Samus-Prinzip (eigene Umsetzung/Namen),
   // ZWEI Knoepfe, strikt getrennt (Leon):
@@ -121,6 +124,9 @@ export const FIGHT = Object.freeze({
     missile: Object.freeze({ time: 0.42, windup: 0.14, active: 0.14, cooldown: 0.58 }),
     screw: Object.freeze({ time: 0.56, windup: 0.08, active: 0.36, cooldown: 0.72 }),
     bomb: Object.freeze({ time: 0.38, windup: 0.08, active: 0.12, cooldown: 0.52 }),
+    // Greifen (eigener Knopf, Leon): geht DURCH das Schild,
+    // dafuer Whiff = lange offen (punishable wie in Smash).
+    grab: Object.freeze({ time: 0.52, windup: 0.09, active: 0.14, cooldown: 0.62 }),
   }),
 });
 export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.side;
@@ -131,7 +137,7 @@ export const MOVE_NAMES = Object.freeze({
   bair:'Rueckkick', uair:'Bohrtritt nach oben', dair:'Stampfschlag',
   side:'Seitenschlag',
   charge:'Ladungsschuss', missile:'Rakete',
-  screw:'Schraubenwirbel', bomb:'Bombe',
+  screw:'Schraubenwirbel', bomb:'Bombe', grab:'Greifen',
 });
 // ZWEI Knoepfe, strikt getrennt (Leon): Schnellangriff macht
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
@@ -209,6 +215,8 @@ export const attackIsActive = p => {
   if (p.attackT <= 0) return false;
   const cfg = attackTiming(p);
   const t = cfg.time - p.attackT;
+  // Greifen trifft, sobald die Klaue ausfaehrt (ganze Active-Phase)
+  if (p.attackKind === 'grab') return t >= cfg.windup && t <= cfg.windup + cfg.active;
   return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
 };
 // Hitboxen = exakt das sichtbare Glied in seiner aktuellen
@@ -257,6 +265,12 @@ export function attackHitboxes(p) {
       for (let i=1;i<=3;i++) { const r=13-i*2, cx=tip+f*i*16*ext;
         boxes.push({x:cx-r,y:s.y-r,w:r*2,h:r*2,dir:f,tipX:cx+r*f,tipY:s.y}); }
       return boxes;
+    }
+    case 'grab': { // Greifstrahl/Klaue: sichtbare Laenge = Hitbox
+      const reach = (p.grabDash ? 96 : 78) * ext;
+      return [{ x: f > 0 ? s.x : s.x - reach, y: s.y - 16,
+        w: reach, h: 40, dir: f, tipX: s.x + f * reach,
+        shoulderX: s.x, shoulderY: s.y }];
     }
     case 'charge': case 'missile': // Kanone vorgestreckt, Projektil ist die Hitbox
     case 'bomb': // Bombe faellt an den Fuessen, Explosion ist die Hitbox
@@ -323,6 +337,7 @@ export function makePlayer(id, x) {
     shieldStun: 0, shieldBreakT: 0, shieldDropT: 0, parryFlashT: 0,
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
+    grabDash: false, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
     name: id === 0 ? 'P1' : 'P2',
@@ -427,8 +442,18 @@ function hitItemCube(state, p, b) {
   state.message = `${p.name}: +1 HP (Item-Cube)`;
 }
 
+export function releaseGrab(state, holder) {
+  const foe = state.players[1 - holder.id];
+  if (holder.holding) { holder.holding = false; holder.holdT = 0; }
+  if (foe.heldBy === holder.id) {
+    foe.heldBy = -1; foe.invuln = Math.max(foe.invuln, 0.18);
+  }
+}
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
+  if (knock.grabThrow) { // Wurf: Schild/Dodge schuetzen nicht mehr
+    victim.shielding = false; victim.heldBy = -1; attacker.holding = false;
+  } else if (victim.heldBy >= 0 && victim.heldBy !== attacker.id) return false;
   // Dodge (Rolle/Spot/Air): unverwundbare Mitte, Anfang/Ende offen.
   if (victim.dodgeT > 0) {
     const total = victim.dodgeKind === 'roll' ? FIGHT.shield.rollTime
@@ -440,9 +465,9 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       return false;
     }
   }
-  if (victim.invuln > 0) return false;
+  if (victim.invuln > 0 && !knock.grabThrow) return false;
   // Schildblase blockt Nahkampf, Projektile, Explosion und Stomp.
-  if (victim.shielding && victim.grounded && victim.shieldBreakT <= 0) {
+  if (!knock.grabThrow && victim.shielding && victim.grounded && victim.shieldBreakT <= 0) {
     if (victim.shieldAge <= FIGHT.shield.parryWindow) {
       victim.parryFlashT = 0.25;
       attacker.attackCd = Math.max(attacker.attackCd || 0, 0.30);
@@ -465,6 +490,13 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     }
     return 'blocked';
   }
+  // Gratis Hit in die Schildbruch-Betaeubung beendet sie (Leon):
+  // danach ist man wieder nicht ausgeknockt.
+  if (victim.shieldBreakT > 0) {
+    victim.shieldBreakT = 0;
+    victim.shieldHp = Math.max(victim.shieldHp, FIGHT.shield.max * 0.55);
+  }
+  if (victim.holding) releaseGrab(state, victim); // Treffer befreit Gehaltenen
   victim.hp -= (knock.damage ?? 1);
   victim.invuln = FIGHT.invuln;
   victim.vx = dir * (knock.x ?? FIGHT.knockX);
@@ -487,6 +519,36 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   return true;
 }
 
+// Greifen geht durch das Schild (Leon, Smash-Prinzip): auch
+// Parry-Fenster schuetzt nicht, nur Dodge-Unverwundbarkeit und
+// Abstand/Whiff retten. Erfolg = Gegner festgehalten, dann
+// Richtung + Schnell/Spezial/Greifen = Wurf, Schnell neutral =
+// Pummel, Gegner kann sich durch Mashen frueher befreien.
+export function tryGrab(state, attacker, victim) {
+  if (state.over || victim.heldBy >= 0 || attacker.holding) return false;
+  if (victim.dodgeT > 0) {
+    const total = victim.dodgeKind === 'roll' ? FIGHT.shield.rollTime
+      : victim.dodgeKind === 'spot' ? FIGHT.shield.spotTime
+      : FIGHT.shield.airTime;
+    const age = total - victim.dodgeT;
+    if (age >= 0.05 && victim.dodgeT >= 0.10) {
+      state.message = `${victim.name}: Greifen ausgewichen!`;
+      return false;
+    }
+  }
+  if (victim.invuln > 0.2) return false;
+  victim.shielding = false; victim.shieldStun = 0; victim.ducking = false;
+  victim.attackT = 0; victim.charging = false; victim.chargeT = 0;
+  victim.vx = 0; victim.vy = 0;
+  victim.heldBy = attacker.id;
+  attacker.holding = true;
+  // Weniger HP = laenger gehalten (Smash: mehr Prozent = laenger)
+  attacker.holdT = 0.85 + (FIGHT.hp - Math.max(0, victim.hp)) * 0.22;
+  attacker.pummelCd = 0;
+  attacker.attackT = 0; attacker.hitDone = true;
+  state.message = `${attacker.name} greift ${victim.name}! Richtung+Knopf = Wurf`;
+  return true;
+}
 export function wallJumpReady(p) {
   if (!p.wallDir || p.grounded) return false;
   // Instant nur Frames 0-6 nach Wandkontakt, sonst erst nach
@@ -539,6 +601,7 @@ export function nearGroundForChain(p) {
 }
 
 export function stepPlayer(state, p, input, dt) {
+  const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.specialCd = Math.max(0, (p.specialCd||0) - dt);
   p.missileCd = Math.max(0, (p.missileCd||0) - dt);
@@ -558,6 +621,52 @@ export function stepPlayer(state, p, input, dt) {
     p.shielding = false;
     if (p.shieldBreakT === 0) p.shieldHp = FIGHT.shield.max * 0.55;
   }
+  p.pummelCd = Math.max(0, (p.pummelCd||0) - dt);
+  const foeP = state.players[1 - p.id];
+  if (p.heldBy >= 0) {
+    // Festgehalten: keine Aktionen, Mashen (Knopf-Druecke)
+    // verkuerzt die Haltezeit, Position haelt der Greifer.
+    const holder = state.players[p.heldBy];
+    if (input.quickPressed || input.specialPressed || input.grabPressed ||
+        input.jumpPressed || input.shieldPressed)
+      holder.holdT -= 0.14;
+    p.vx = 0; p.vy = 0; p.shielding = false; p.ducking = false;
+    moveAndCollide(state, p, dt);
+    return;
+  }
+  if (p.holding) {
+    p.holdT -= dt; p.vx = 0; p.shielding = false; p.ducking = false;
+    foeP.x = wrapX(p.x + p.face * (p.w + 6)); foeP.y = p.y;
+    foeP.face = -p.face; foeP.grounded = p.grounded;
+    const throwDir = input.up && !input.down ? 'up'
+      : input.down && !input.up ? 'down'
+      : dir !== 0 ? (dir === p.face ? 'forward' : 'back') : '';
+    const throwPressed = input.quickPressed || input.specialPressed ||
+      input.grabPressed;
+    if (throwDir && throwPressed) {
+      const knock = throwDir === 'up' ? { x: 120, y: -640, grabThrow: true }
+        : throwDir === 'down' ? { x: 220, y: -180, grabThrow: true }
+        : throwDir === 'back' ? { x: 540, y: -300, grabThrow: true }
+        : { x: 500, y: -280, grabThrow: true };
+      const tdir = throwDir === 'back' ? -p.face : p.face;
+      if (throwDir === 'back') p.face = -p.face;
+      state.message = `${p.name}: ${throwDir === 'up' ? 'Wurf nach oben'
+        : throwDir === 'down' ? 'Wurf nach unten'
+        : throwDir === 'back' ? 'Rückwurf' : 'Vorwärtswurf'}!`;
+      hurt(state, p, foeP, tdir, knock);
+      p.attackCd = Math.max(p.attackCd, 0.35);
+    } else if (input.quickPressed && p.pummelCd <= 0) {
+      // Pummel: kleiner Treffer, verlaengert Halten leicht
+      p.pummelCd = 0.28; p.holdT += 0.10;
+      foeP.invuln = 0;
+      state.message = `${p.name}: Pummel!`;
+    } else if (p.holdT <= 0) {
+      releaseGrab(state, p);
+      state.message = `${foeP.name} befreit sich!`;
+    }
+    moveAndCollide(state, p, dt);
+    return;
+  }
   if (p.dodgeT > 0) {
     p.dodgeT = Math.max(0, p.dodgeT - dt);
     if (p.dodgeT === 0) p.dodgeKind = '';
@@ -567,13 +676,15 @@ export function stepPlayer(state, p, input, dt) {
   if (input.jumpPressed) p.jumpBuffer = MOVE.jumpBuffer;
   // Sprint-Toggle (Leon): einmal druecken = sprinten, bis erneut
   // gedrueckt wird. Kein Halten noetig.
-  const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   // --- Schild-Zustand (Smash-Prinzip) ---
   const shieldHeld = !!input.shield;
   const shieldPressed = !!(input.shieldPressed ?? (shieldHeld && !p.shieldHeldPrev));
   const dirFresh = dir !== 0 && dir !== (p.prevShieldDir || 0);
   const downFresh = !!input.down && !p.prevShieldDown;
   const shieldLocked = p.shieldBreakT > 0 || p.shieldStun > 0 || p.landingLag > 0;
+  // Shield-Stun sperrt Aktionen, schaltet die Blase aber NICHT ab
+  // (Leon): sie bleibt oben und wird nur kleiner, solange man haelt.
+  const shieldBubbleLocked = p.shieldBreakT > 0 || p.landingLag > 0;
   const startDodge = (kind, dodgeDir = 0) => {
     p.shielding = false; p.shieldAge = 0; p.ducking = false;
     p.charging = false; p.chargeT = 0;
@@ -589,16 +700,16 @@ export function stepPlayer(state, p, input, dt) {
         : input.down && !input.up ? 430 : Math.min(p.vy, 40);
     }
   };
-  if (shieldLocked || p.dodgeT > 0) {
+  if (shieldBubbleLocked || p.dodgeT > 0) {
     p.shielding = false;
   } else if (shieldHeld && p.grounded && p.attackT <= 0 && !p.charging) {
     if (!p.shielding) { p.shielding = true; p.shieldAge = 0; }
     else p.shieldAge += dt;
     // Rolle / Spot-Dodge aus dem Schild (Richtung frisch oder
     // Schild frisch mit Richtung gedrueckt).
-    if ((shieldPressed || downFresh) && input.down && !input.up)
+    if (p.shieldStun <= 0 && (shieldPressed || downFresh) && input.down && !input.up)
       startDodge('spot');
-    else if ((shieldPressed || dirFresh) && dir)
+    else if (p.shieldStun <= 0 && (shieldPressed || dirFresh) && dir)
       startDodge('roll', dir);
   } else {
     if (p.shielding) { p.shielding = false; p.shieldDropT = FIGHT.shield.dropLag; }
@@ -787,7 +898,18 @@ export function stepPlayer(state, p, input, dt) {
     if (kind === 'dair') { p.vy = Math.max(p.vy, 140); p.vx *= 0.55; }
     if (kind === 'fair') p.vx += p.face * 70;
   };
-  if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
+  const grabPressed = !!input.grabPressed;
+  if (grabPressed && p.grounded && !p.charging && p.attackCd <= 0 &&
+      p.dodgeT <= 0 && p.shieldBreakT <= 0 && p.shieldStun <= 0 &&
+      p.landingLag <= 0 && p.attackT <= 0) {
+    // Shield-Grab: direkt aus dem Schild greifen (Smash-Guide),
+    // Dash-Grab im Sprint-Tempo mit mehr Reichweite.
+    p.shielding = false; p.shieldDropT = 0;
+    p.grabDash = Math.abs(p.vx) >= MOVE.tripleMinSpeed;
+    startMove('grab');
+    if (p.grabDash) p.vx = p.face * 380; else p.vx *= 0.25;
+    state.message = `${p.name}: Greifen`;
+  } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
     const kind = specialKindFor(input, p);
     if (kind === 'charge') {
       // Neutral-Spezial startet nur das Laden, kein Jab davor.
@@ -849,7 +971,9 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'fair' ? { x: 420, y: -280 }
             : p.attackKind === 'screw' ? { x: 220, y: -460 }
             : p.attackKind === 'uair' ? { x: 240, y: -520 } : {};
-          if (hurt(state, p, foe, box.dir, knock)) {
+          if (p.attackKind === 'grab') {
+            if (tryGrab(state, p, foe)) p.hitDone = true;
+          } else if (hurt(state, p, foe, box.dir, knock)) {
             p.hitDone = true;
             if (multi) { foe.invuln = Math.min(foe.invuln, 0.07); p.nextHitT = 0.10; }
           }
@@ -869,7 +993,7 @@ export function botInput(state, dt) {
   const input = { left: dx < -52, right: dx > 52, up: false, down: false,
     jump: false, jumpPressed: false, shield: false, shieldPressed: false,
     quick: false, quickPressed: false, special: false, specialPressed: false,
-    attack: false, attackPressed: false };
+    attack: false, attackPressed: false, grab: false, grabPressed: false };
   // Bot-Schild wie ein Mensch: erst reagieren, wenn der Angriff
   // sichtbar laeuft (Reaktionszeit), kurz halten, dann loslassen.
   // Bei schwachem Schild lieber wegrollen statt Bruch riskieren.
@@ -903,6 +1027,24 @@ export function botInput(state, dt) {
   if (me._botCharge > 0) {
     me._botCharge -= dt; input.special = me._botCharge > 0;
     input.left = input.right = false; me.face = Math.sign(dx) || me.face;
+    return input;
+  }
+  // Bot greift wie ein Mensch: Gegner haelt Schild nah = Greifen
+  // durchs Schild; festgehalten = mashen; haelt selbst = werfen.
+  if (me.heldBy >= 0) {
+    input.quick = true; input.quickPressed = Math.random() < 0.5;
+    return input;
+  }
+  if (me.holding) {
+    input.right = me.face > 0; input.left = me.face < 0;
+    input.quick = true; input.quickPressed = true;
+    return input;
+  }
+  if (me.grounded && foe.shielding && Math.abs(dx) < 105 &&
+      Math.abs(foe.y - me.y) < 70 && me.attackCd <= 0 && me.attackT <= 0) {
+    me.face = Math.sign(dx) || me.face;
+    input.grab = true; input.grabPressed = true;
+    input.left = input.right = false;
     return input;
   }
   me._botT = (me._botT || 0) - dt;
@@ -1017,7 +1159,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, sprintPulse: false };
+  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, sprintPulse: false };
   let prev = [{}, {}];
   let suppressPadJump = false; // A im Pause-Menue = weiter, kein Sprung
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
@@ -1142,7 +1284,7 @@ if (typeof document !== 'undefined') {
   // tippbar, alle anderen Inputs sind frei.
   function clearInputs() {
     keys.clear();
-    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = false;
+    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = touch.grab = false;
     touch.sprintPulse = false;
     touchPointers.clear();
     resetPad();
@@ -1164,12 +1306,15 @@ if (typeof document !== 'undefined') {
         suppressPadJump = false;
       // Zwei Knoepfe strikt getrennt: Schnell F/J oder Controller
       // linker Knopf, Spezial G/K oder Controller rechter Knopf.
-      const quickKey = keys.has('KeyF') || keys.has('KeyJ');
-      const specialKey = keys.has('KeyG') || keys.has('KeyK');
+      const quickKey = keys.has('KeyF');
+      const specialKey = keys.has('KeyG');
       const attackKey = quickKey || specialKey;
-      // Schild: Touch-Knopf, Tastatur H, Controller Trigger/Bumper
+      // Schild: Touch, Tastatur H, Controller Trigger (6/7).
+      // Greifen: Touch, Tastatur J, Controller Bumper (4/5).
       const shieldKey = keys.has('KeyH') || touch.shield ||
-        [4,5,6,7].some(i => pad?.buttons?.[i]?.pressed);
+        [6,7].some(i => pad?.buttons?.[i]?.pressed);
+      const grabKey = keys.has('KeyJ') || touch.grab ||
+        [4,5].some(i => pad?.buttons?.[i]?.pressed);
       cur = {
         left: keys.has('KeyA') || touch.left || ax < -0.35 || !!pad?.buttons?.[14]?.pressed,
         right: keys.has('KeyD') || touch.right || ax > 0.35 || !!pad?.buttons?.[15]?.pressed,
@@ -1184,7 +1329,7 @@ if (typeof document !== 'undefined') {
         special: specialKey || touch.special ||
           (!!pad?.buttons?.[1]?.pressed && !suppressPadJump),
         attack: quickKey || touch.attack || !!pad?.buttons?.[2]?.pressed,
-        shield: shieldKey,
+        shield: shieldKey, grab: grabKey,
         sprint: keys.has('ShiftLeft') || touch.sprintPulse || !!pad?.buttons?.[3]?.pressed,
       };
     } else {
@@ -1198,7 +1343,7 @@ if (typeof document !== 'undefined') {
         down: keys.has('ArrowDown'),
         jump: keys.has('ArrowUp') && !attackKey,
         quick: quickKey, special: specialKey, attack: quickKey,
-        shield: keys.has('Comma'), // Spieler 2 Schild = Komma
+        shield: keys.has('Comma'), grab: keys.has('KeyM'), // P2 Schild Komma, Greifen M
         sprint: keys.has('ShiftRight'),
       };
     }
@@ -1211,6 +1356,7 @@ if (typeof document !== 'undefined') {
       quickPressed: cur.quick && !prev[i].quick,
       specialPressed: cur.special && !prev[i].special,
       shieldPressed: cur.shield && !prev[i].shield,
+      grabPressed: cur.grab && !prev[i].grab,
       attackPressed: cur.quick && !prev[i].quick,
       sprintPressed: cur.sprint && !prev[i].sprint };
     prev[i] = cur;
@@ -1350,6 +1496,10 @@ if (typeof document !== 'undefined') {
       if (kind === 'dair') {
         hand = { x: shoulder.x + f * 8 * aext, y: shoulder.y + aext * ARM_LENGTH };
         elbow = { x: shoulder.x + f * 4, y: shoulder.y + aext * DUMMY.upperArm };
+      } else if (kind === 'grab') { // Greifstrahl bis zur Klaue = Hitbox
+        const reach = (p.grabDash ? 96 : 78) * aext;
+        hand = { x: shoulder.x + f * reach, y: shoulder.y };
+        elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
       } else if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind)) {
         const reach = aext * ARM_LENGTH + (kind === 'jab3' ? aext * 10 : 0);
         const lift = kind === 'jab2' ? -14 * aext : kind === 'jab3' ? -4 : 0;
@@ -1396,6 +1546,20 @@ if (typeof document !== 'undefined') {
       if (kind === 'jab3' && aext > 0.7) { // Muendungsblitz Finisher
         ctx.fillStyle = 'rgba(254,240,138,.9)';
         ctx.beginPath(); ctx.arc(hand.x + f * 8, hand.y, 10, 0, 7); ctx.fill();
+      }
+      if (kind === 'grab' && aext > 0.05) { // Klaue am Strahlende
+        ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(elbow.x, elbow.y); ctx.lineTo(hand.x, hand.y); ctx.stroke();
+        ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 3;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath(); ctx.moveTo(hand.x, hand.y);
+          ctx.lineTo(hand.x + f * 12, hand.y + sgn * 12); ctx.stroke();
+        }
+      }
+      if (p.holding) { // Gehaltenen sichtbar festhalten
+        ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(shoulder.x, shoulder.y);
+        ctx.lineTo(cx + f * (p.w + 6), shoulder.y); ctx.stroke();
       }
       if (charging) { // Ladekugel waechst, Groesse = spaetere Hitbox
         const ratio = Math.min(1, p.chargeT / 1.2), r = 7 + 13 * ratio;
@@ -1548,7 +1712,9 @@ if (typeof document !== 'undefined') {
       sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
       sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
     }
-    const moveInfo = a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – betäubt!'
+    const moveInfo = a.holding ? '🤚 Festgehalten! Richtung+Knopf = Wurf'
+      : a.heldBy >= 0 ? '🤚 Festgehalten – mashen zum Befreien!'
+      : a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – ausgeknockt!'
       : a.parryFlashT > 0 ? '✨ PARRY!'
       : a.dodgeT > 0 ? (a.dodgeKind === 'roll' ? '🌀 Rolle'
           : a.dodgeKind === 'spot' ? '🌀 Spot-Dodge' : '🌀 Air-Dodge')
@@ -1688,5 +1854,5 @@ if (typeof document !== 'undefined') {
   addEventListener('keydown', e => {
     if ((e.code==='Escape'||e.code==='KeyP') && state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=shield-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-1',{updateViaCache:'none'}).catch(() => {});
 }

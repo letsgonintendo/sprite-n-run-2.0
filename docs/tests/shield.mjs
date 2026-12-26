@@ -20,7 +20,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT);
   ok(p.shielding && p.shieldHp <= FIGHT.shield.max, 'Schildblase an');
   run(s,holdShield,120); // 1 s halten
-  ok(p.shielding && p.shieldHp < 92 && p.shieldHp > 80,
+  ok(p.shielding && p.shieldHp < 95 && p.shieldHp > 88,
      'Blase schrumpft beim Halten ' + p.shieldHp.toFixed(1));
   const x0 = p.x;
   run(s,{...holdShield,right:true},30); // frische Richtung = Rolle, kein Lauf
@@ -59,7 +59,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT); run(s,holdShield,30);
   p.shieldHp = 10;
   hurt(s, foe, p, 1, { x:500, y:-300, shieldDamage:24 });
-  ok(!p.shielding && p.shieldBreakT > 2 && p.hp === FIGHT.hp,
+  ok(!p.shielding && p.shieldBreakT > 1.5 && p.hp === FIGHT.hp,
      'Schildbruch: betäubt, aber kein HP-Schaden beim Bruch-Treffer');
   run(s,idle,60);
   ok(hurt(s, foe, p, 1, {}) === true && p.hp === FIGHT.hp - 1,
@@ -165,15 +165,15 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(menus.includes("['shield','🛡','Schild']") && menus.includes('layout.shield'),
      'Schild im Touch-Layout gestaltbar + alte Layouts migriert');
   ok(basic.includes("keys.has('KeyH')") && basic.includes("keys.has('Comma')") &&
-     basic.includes('[4,5,6,7]'), 'Tastatur H/Komma + Controller Trigger/Bumper');
+     basic.includes('[6,7]'), 'Tastatur H/Komma + Controller Trigger');
   ok(html.includes('Schildblase') && html.includes('Parry') &&
      html.includes('Schildbruch') && html.includes('Air-Dodge'),
      'Hilfe erklärt Schild');
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('shield-1') && sw.includes('shield-1') &&
-     basic.includes('shield-1') && menus.includes('shield-1'),
-     'Cache-Bust shield-1');
+  ok(html.includes('grab-1') && sw.includes('grab-1') &&
+     basic.includes('grab-1') && menus.includes('grab-1'),
+     'Cache-Bust grab-1');
 }
 console.log(`shield: ${n} ok`);

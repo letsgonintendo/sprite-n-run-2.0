@@ -3573,3 +3573,8 @@ body.playing:not(.menu-open):not(.game-photo) .game-pause-button{z-index:13}
   background:rgba(59,7,100,.62);color:#f3e8ff}
 .touch-layout-shield{border-color:rgba(192,132,252,.95)!important;
   background:rgba(59,7,100,.62)!important;color:#f3e8ff!important}
+/* Greifen-Knopf: gruen abgesetzt, Editor wie Spiel */
+.touch-basic button[data-touch="grab"]{border-color:rgba(74,222,128,.95);
+  background:rgba(20,83,45,.45);color:#bbf7d0}
+.touch-layout-grab{border-color:rgba(74,222,128,.95)!important;
+  background:rgba(20,83,45,.45)!important;color:#bbf7d0!important}
