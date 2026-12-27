@@ -101,19 +101,22 @@ for(const m of MAPS){
     if(p.y+p.h<plat.y*UNIT) passed=true;}
   ok(passed,'Plattform von unten durchspringbar');
 }
-// Touch-Elemente nur fuer den Touch-Spieler (Leon): Tastatur-/
-// Controller-Verwendung blendet aus, Touch zeigt wieder, 'Immer
-// an' darf die Regel nicht aushebeln.
+// Touch-Elemente nur fuer den Touch-Spieler (Leon): Verbundener
+// Controller blendet sofort aus, Touch zeigt wieder, Tastatur/
+// Maus bei erster Verwendung, 'Immer an' darf die Regel nicht
+// aushebeln.
 ok(touchLayoutHidden({activeDevice:'controller'}),'Controller-Spieler keine Touch-Elemente');
 ok(touchLayoutHidden({activeDevice:'keyboard'}),'Tastatur-Spieler keine Touch-Elemente');
 ok(!touchLayoutHidden({activeDevice:'touch'}),'Touch-Spieler sieht Elemente');
 ok(touchLayoutHidden({touchVisibility:'on',activeDevice:'controller'}),
    'Immer an hebelt Leon-Regel nicht aus');
 ok(touchLayoutHidden({touchVisibility:'off',activeDevice:'touch'}),'Immer aus bleibt aus');
-ok(basic.includes('activeDevices')&&basic.includes("activeDevices[0] = 'keyboard'")&&
-   basic.includes("activeDevices[0] = 'touch'")&&
-   basic.includes('touch-device-hidden'),'Verwendungs-Erkennung pro Spieler verdrahtet');
-ok(css.includes('body.touch-device-hidden .touch-layer{display:none!important}')&&
+ok(basic.includes('activeDevices')&&
+   basic.includes('syncConnectedControllers({ force: true })')&&
+   basic.includes("touchDeviceAfterEvent")&&
+   basic.includes('touch-device-hidden'),
+   'Connect-Zustand pro Spieler verdrahtet');
+ok(css.includes('body.playing:not(.menu-open):not(.game-photo).touch-device-hidden .touch-layer')&&
    css.includes('body.touch-split-p1 .touch-layer'),
    'CSS blendet aus / Split nur Touch-Haelfte');
 ok(menus.includes('touchPlayerFix1')&&menus.includes("selection.touchVisibility='auto'")&&
@@ -122,8 +125,8 @@ ok(menus.includes('touchPlayerFix1')&&menus.includes("selection.touchVisibility=
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('bind-nav-3')&&sw.includes('bind-nav-3')&&
-   sw.includes('src/maps.js?v=bind-nav-3'),'Cache-Bust bind-nav-3');
+ok(html.includes('touch-connected-1')&&sw.includes('touch-connected-1')&&
+   sw.includes('src/maps.js?v=touch-connected-1'),'Cache-Bust touch-connected-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

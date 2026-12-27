@@ -6,10 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=bind-nav-3';
-import { createMusicEngine, themeForCourse } from './music.js?v=bind-nav-3';
+import { MAPS } from './maps.js?v=touch-connected-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=touch-connected-1';
 import { clampTouchLayoutCenter, touchLayoutPreview }
-  from './basic.js?v=bind-nav-3';
+  from './basic.js?v=touch-connected-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -526,7 +526,8 @@ function adjustSetting(key,dir){
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
 function applyGraphics(){
   // Leon: Touch-Elemente im Spiel nur fuer den Touch-Spieler;
-  // Tastatur/Controller blenden sie aus. 'Immer an' darf das
+  // verbundener Controller blendet sofort aus, Touch wieder ein,
+  // Tastatur/Maus bei erster Verwendung. 'Immer an' darf das
   // nicht aushebeln, darum alte Werte einmalig auf Auto migrieren.
   if(!store.get('touchPlayerFix1',false) ||
       selection.touchVisibility==='on'){
@@ -2361,4 +2362,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-3',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-connected-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

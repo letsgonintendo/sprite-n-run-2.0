@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=bind-nav-3';
+import { MAPS, mapByName } from './maps.js?v=touch-connected-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -692,11 +692,27 @@ export function botProfile(level = 7) {
     shield: l >= 3, grab: l >= 4, charge: l >= 5,
     pound: l >= 6, sprint: l >= 4, roll: l >= 7 };
 }
-// Touch-Steuerelemente nur fuer den Touch-Spieler (Leon): Wer
-// Tastatur/Maus oder Controller tatsaechlich verwendet, sieht im
-// Spiel keine Touch-Elemente - das irritiert nur. Nur wer Touch
-// verwendet, braucht und sieht sie. Eine Einstellung 'Immer an'
-// darf das nicht aushebeln; 'Immer aus' bleibt moeglich.
+// Touch-Steuerelemente nur fuer den Touch-Spieler (Leon): Ist
+// ein Controller verbunden, sind die Knoepfe beim Spielen sofort
+// ausgeblendet, auch ohne Controller-Druck. Erst Touch bringt sie
+// zurueck; Controller-Eingabe oder erneutes Verbinden blendet
+// wieder aus. Tastatur kann der Browser nicht als verbunden
+// abfragen, darum zaehlt erste Tastatur-/Maus-Verwendung. Eine
+// Einstellung 'Immer an' darf das nicht aushebeln; 'Immer aus'
+// bleibt moeglich.
+export function touchDeviceAfterEvent(current = 'touch', event = '',
+    connectedPad = false) {
+  if (event === 'touch') return 'touch';
+  if (event === 'keyboard') return 'keyboard';
+  if (event === 'pad-connected' || event === 'pad-input')
+    return 'controller';
+  if (event === 'start')
+    return connectedPad ? 'controller' : current;
+  if (event === 'pad-disconnected')
+    return connectedPad ? 'controller'
+      : current === 'controller' ? 'touch' : current;
+  return current;
+}
 export function touchControlsVisibleForPlayer({
     activeDevice = 'touch', touchVisibility = 'auto' } = {}) {
   if (touchVisibility === 'off') return false;
@@ -2760,25 +2776,37 @@ if (typeof document !== 'undefined') {
   let prev = [{}, {}];
   let suppressPadJump = [false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
-  // Tatsaechliche Verwendung pro Spieler (Leon): Erste Tastatur-/
-  // Maus-/Controller-Eingabe blendet die Touch-Elemente dieses
-  // Spielers aus, Touch-Eingabe blendet sie wieder ein. Bloss
-  // verbunden sein reicht nicht mehr.
+  // Geraet pro Spieler (Leon): Verbundener Controller blendet die
+  // Touch-Knoepfe sofort aus, auch ohne Druck. Touch bringt sie
+  // zurueck und bleibt sichtbar, bis dieser Spieler den Controller
+  // benutzt oder er neu verbunden wird. Darum Connect als Ereignis
+  // auswerten, nicht jeden Frame bloss 'verbunden' erzwingen.
   let activeDevices = ['touch', 'controller'];
+  let assignedPadKeys = [null, null];
   let inputMode = 'keyboard-controller';
   try { if (JSON.parse(localStorage.getItem('snr2-inputMode') || 'null') === 'controller')
     inputMode = 'controller'; } catch {}
+  const connectedPadList = () => navigator.getGamepads
+    ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const assignedPad = (player, pads = connectedPadList()) => {
+    const assign = inputAssignment(player, state.mode, inputMode);
+    return assign.padIndex >= 0 ? pads[assign.padIndex] || null : null;
+  };
+  const padKey = pad => pad ? `${pad.index}:${pad.id}` : null;
   const updateTouchDeviceVisibility = () => {
     // Controller-Verwendung erkennen: gedrueckter Knopf oder
     // Stick deutlich aus der Mitte, je zugeordnetem Spieler.
-    const pads = navigator.getGamepads
-      ? [...navigator.getGamepads()].filter(Boolean) : [];
+    // Das blendet nach einem Touch wieder aus.
+    const pads = connectedPadList();
     for (let i = 0; i < 2; i++) {
-      const assign = inputAssignment(i, state.mode, inputMode);
-      const pad = assign.padIndex >= 0 ? pads[assign.padIndex] : null;
+      const pad = assignedPad(i, pads);
       if (pad && ((pad.buttons || []).some(b => b?.pressed) ||
           (pad.axes || []).some(v => Math.abs(v || 0) > 0.35)))
-        activeDevices[i] = 'controller';
+        activeDevices[i] = touchDeviceAfterEvent(
+          activeDevices[i], 'pad-input', true);
+      document.body.dataset[i === 0
+        ? 'controllerConnectedP1' : 'controllerConnectedP2'] =
+        String(!!pad);
     }
     const visible = touchVisibilityByPlayer(activeDevices,
       state.mode, graphics.touchVisibility);
@@ -2796,14 +2824,43 @@ if (typeof document !== 'undefined') {
     document.body.dataset.touchVisibleP1 = String(visible[0]);
     document.body.dataset.touchVisibleP2 = String(visible[1]);
   };
-  addEventListener('gamepadconnected', updateTouchDeviceVisibility);
-  addEventListener('gamepaddisconnected', updateTouchDeviceVisibility);
+  const syncConnectedControllers = ({ force = false } = {}) => {
+    const pads = connectedPadList();
+    for (let i = 0; i < 2; i++) {
+      const pad = assignedPad(i, pads);
+      const key = padKey(pad);
+      if (pad && (force || key !== assignedPadKeys[i]))
+        activeDevices[i] = touchDeviceAfterEvent(
+          activeDevices[i], force ? 'start' : 'pad-connected', true);
+      else if (!pad && assignedPadKeys[i])
+        activeDevices[i] = touchDeviceAfterEvent(
+          activeDevices[i], 'pad-disconnected', false);
+      assignedPadKeys[i] = key;
+    }
+    updateTouchDeviceVisibility();
+  };
+  addEventListener('gamepadconnected', () =>
+    syncConnectedControllers());
+  addEventListener('gamepaddisconnected', () =>
+    syncConnectedControllers());
   addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch') activeDevices[0] = 'touch';
-    else if (e.pointerType === 'mouse' || e.pointerType === 'pen')
-      activeDevices[0] = 'keyboard'; // Maus = Tastatur-Spieler
+    if (e.pointerType === 'touch') {
+      // Im Split zaehlt die beruehrte Haelfte. Sind die Knoepfe
+      // ausgeblendet, trifft dieser erste Touch das Spielfeld,
+      // zeigt sie wieder und loest keine Aktion aus.
+      const player = state.mode === '2p' &&
+        document.body.classList.contains('playing') &&
+        !document.body.classList.contains('menu-open') &&
+        e.clientX >= innerWidth / 2 ? 1 : 0;
+      activeDevices[player] = touchDeviceAfterEvent(
+        activeDevices[player], 'touch');
+    } else if (e.pointerType === 'mouse' || e.pointerType === 'pen')
+      activeDevices[0] = touchDeviceAfterEvent(
+        activeDevices[0], 'keyboard'); // Maus = Tastatur-Spieler
     updateTouchDeviceVisibility();
   }, true);
+  // Beim Laden bereits verbundener Controller: sofort ausblenden.
+  syncConnectedControllers({ force: true });
   let mapPreviewOn = false, mapPreviewPrev = false;
   let camX = null; // P1/Foto, kontinuierlich (kein Teleport)
   let camXs = [null, null]; // eigene Kamera je Spieler (2P)
@@ -2819,7 +2876,8 @@ if (typeof document !== 'undefined') {
   const playingNow = () => !paused && !photoCam.active &&
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
-    activeDevices[0] = 'keyboard'; updateTouchDeviceVisibility();
+    activeDevices[0] = touchDeviceAfterEvent(activeDevices[0], 'keyboard');
+    updateTouchDeviceVisibility();
     // Tasten im Menue/Pause nicht als Spiel-Input sammeln
     if (playingNow()) keys.add(e.code);
     if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
@@ -4225,6 +4283,10 @@ if (typeof document !== 'undefined') {
   function start(mode, names, options = {}) {
     document.body.classList.add('playing');
     state = makeState(mode === 'cpu' ? 'cpu' : '2p', options);
+    // Beim Spielstart zaehlt der Connect-Zustand (Leon): Ist der
+    // zugeordnete Controller verbunden, keine Touch-Knoepfe, auch
+    // wenn das Menue gerade per Touch bedient wurde.
+    syncConnectedControllers({ force: true });
     // Jeder spielt seinen eigenen gewaehlten Character (Leon)
     if (Array.isArray(names)) names.forEach((name,i)=>{
       if (name && state.players[i]) state.players[i].name = name; });
@@ -4275,6 +4337,7 @@ if (typeof document !== 'undefined') {
     setInputMode: (mode) => {
       inputMode = mode === 'controller' ? 'controller' : 'keyboard-controller';
       try { localStorage.setItem('snr2-inputMode', JSON.stringify(inputMode)); } catch {}
+      syncConnectedControllers({ force: true });
       clearInputs();
     },
     getInputMode: () => inputMode,
@@ -4364,5 +4427,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-3',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-connected-1',{updateViaCache:'none'}).catch(() => {});
 }

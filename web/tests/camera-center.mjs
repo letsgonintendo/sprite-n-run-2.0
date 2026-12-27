@@ -79,6 +79,6 @@ for (const frag of ['cameraForPlayer(state.players[vp.player]',
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('bind-nav-3') && sw.includes('bind-nav-3') &&
-   basic.includes('bind-nav-3'), 'cache bind-nav-3');
+ok(html.includes('touch-connected-1') && sw.includes('touch-connected-1') &&
+   basic.includes('touch-connected-1'), 'cache touch-connected-1');
 console.log(`camera-center ${n} ok`);

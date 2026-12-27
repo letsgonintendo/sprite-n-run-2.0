@@ -3687,13 +3687,15 @@ input, textarea, select {
     animation:none}
 }
 
-/* Touch-Elemente nur fuer den Touch-Spieler (Leon): Tastatur-/
-   Controller-Spieler sehen kein Touch-Overlay im Spiel. Einzige
+/* Touch-Elemente nur fuer den Touch-Spieler (Leon): Verbundener
+   Controller blendet sofort aus, Touch wieder ein, Tastatur/Maus
+   bei erster Verwendung. Einzige
    Ausnahme ist der zentrale Pause-Knopf oben mittig zwischen
    den Spieler-Badges (Leon): fuer jeden sichtbar/bedienbar,
    Tastatur/Controller pausieren zusaetzlich ueber ihre Eingabe.
    Split: Touch-Overlay nur Touch-Haelfte (P1 links), Pause
    bleibt exakt Mitte des Gesamtscreens, nicht je Haelfte. */
+body.playing:not(.menu-open):not(.game-photo).touch-device-hidden .touch-layer,
 body.touch-device-hidden .touch-layer{display:none!important}
 body.touch-split-p1 .touch-layer{left:0!important;right:auto!important;
   width:50%!important;overflow:hidden}
@@ -3799,7 +3801,7 @@ body:not(.playing) .sprite-compass{display:none!important}
 .touch-layout-canvas{border:none!important;
   outline:2px solid rgba(255,255,255,.35);outline-offset:-2px}
 
-/* bind-nav-3 (Leon): kein Scrollsprung beim Belegen, Fokus in
+/* touch-connected-1 (Leon): kein Scrollsprung beim Belegen, Fokus in
    der Tabelle sichtbar (auch Mehrfach-Label), X leer = blass
    aber fokussierbar, Zeilen animieren nur beim Oeffnen. */
 .editor-layout-spacer{display:none}

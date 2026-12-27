@@ -193,7 +193,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('bind-nav-3') && sw.includes('bind-nav-3'),
-     'Cache-Bust bind-nav-3');
+  ok(html.includes('touch-connected-1') && sw.includes('touch-connected-1'),
+     'Cache-Bust touch-connected-1');
 }
 console.log(`attack-spec tests ${n} ok`);

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=bind-nav-3">
+  <link rel="stylesheet" href="styles.css?v=touch-connected-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -436,8 +436,11 @@
               Unter „Steuerung“ lässt sich alles frei verschieben, skalieren und neu
               belegen – auch die Gesten (Wisch ↑/↓/↔, Doppeltipp) pro Spieler.
               Die <strong>Touch-Steuerelemente siehst du im Spiel nur als Touch-Spieler</strong>:
-              Sobald du Tastatur/Maus oder Controller verwendest, blenden sie sich aus –
-              ein Fingertipp bringt sie zurück. Im Split-Screen erscheinen sie nur auf
+              Ist dein Controller verbunden, sind sie sofort ausgeblendet, auch ohne
+              Controller-Druck. Erst ein Fingertipp bringt sie zurück; Controller-
+              Verwendung oder erneutes Verbinden blendet sie wieder aus. Bei Tastatur/Maus
+              blendet die erste Verwendung aus, weil der Browser eine verbundene Tastatur
+              nicht abfragen kann. Im Split-Screen erscheinen sie nur auf
               der Hälfte des Touch-Spielers (Einstellungen: Touch-Steuerung Nur Touch-Spieler / Immer aus).</p>
             <h3>⌨ Tastatur</h3>
             <p>Spieler 1: <strong>A/D</strong> laufen · <strong>W</strong> oben/Sprung · <strong>S</strong> ducken ·
@@ -867,8 +870,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=bind-nav-3"></script>
-    <script type="module" src="src/basic.js?v=bind-nav-3"></script>
-    <script type="module" src="src/menus.js?v=bind-nav-3"></script>
+    <script type="module" src="src/browser-guard.js?v=touch-connected-1"></script>
+    <script type="module" src="src/basic.js?v=touch-connected-1"></script>
+    <script type="module" src="src/menus.js?v=touch-connected-1"></script>
 </body>
 </html>

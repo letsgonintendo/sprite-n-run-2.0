@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('bind-nav-3'), 'cache bust ' + name);
+  ok(src.includes('touch-connected-1'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -123,12 +123,12 @@ vm.createContext(sandbox);
 // menus.js ist ein ES-Modul (importiert maps.js); im VM-Stub
 // den Import durch eine gleichwertige MAPS-Liste ersetzen.
 const menusVmSrc = menusSrc
-  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=bind-nav-3';/,
+  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=touch-connected-1';/,
     "const createMusicEngine=()=>({setVolume(){},setMuted(){},unlock(){},current:()=>null,isPaused:()=>false,start(){},resume(){},pause(){},jingle(){}});const themeForCourse=()=>'menu';")
-  .replace(/import \{ clampTouchLayoutCenter, touchLayoutPreview \}\s*from '.\/basic\.js\?v=bind-nav-3';/,
+  .replace(/import \{ clampTouchLayoutCenter, touchLayoutPreview \}\s*from '.\/basic\.js\?v=touch-connected-1';/,
     "const touchLayoutPreview=(gw,gh,aw,ah)=>{const scale=Math.min(aw/gw,ah/gh);return{gameWidth:gw,gameHeight:gh,scale,width:gw*scale,height:gh*scale,aspect:gw/gh}};const clampTouchLayoutCenter=(id,x,y)=>[x,y];")
   .replace(
-  /import \{ MAPS \} from '.\/maps\.js\?v=bind-nav-3';/,
+  /import \{ MAPS \} from '.\/maps\.js\?v=touch-connected-1';/,
   "const MAPS=['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus','Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald','Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'].map(name=>({name,theme:{}}));");
 vm.runInContext(menusVmSrc, sandbox);
 const menus = sandbox.window.__snrMenus;
