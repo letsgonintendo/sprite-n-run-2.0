@@ -3815,7 +3815,7 @@ body:not(.playing) .sprite-compass{display:none!important}
 #editorPanel .editor-status{min-height:2.6em}
 
 
-/* hud-split-1 (Leon): Vertikal optimiert. Canvas-Seiten-
+/* menu-nav-1 (Leon): Vertikal optimiert. Canvas-Seiten-
    verhaeltnis folgt dem Display (basic.js), hier nur HUD/Menue:
    kein Querformat-Hinweis mehr, Grafik als Tabelle nur FOV. */
 body.playing:not(.menu-open) .rotate-hint{display:none!important}
@@ -3859,7 +3859,7 @@ body.playing:not(.menu-open) .rotate-hint{display:none!important}
   .graphics-table-value{width:100%}
 }
 
-/* hud-split-1 (Leon): HUD konfigurieren pro Spieler + 3P/4P.
+/* menu-nav-1 (Leon): HUD konfigurieren pro Spieler + 3P/4P.
    Pause-Knopf je Spieler auf eigenem Screen, Position/Groesse/
    Deckkraft aus HUD-Konfiguration (basic.js setzt left/top). */
 .game-pause-button{left:50%;top:calc(10px + var(--safe-t,0px));
@@ -3931,3 +3931,26 @@ body[data-mode="2p"] .touch-layer{width:50%}
   #screenCharacter .char-card .char-name{font-size:14px;margin-top:1px}
   #screenCharacter .char-cards{gap:7px}
 }
+
+/* Balken-Hitbox (Leon, menu-nav-1): Der ausgewaehlte Balken wird
+   nur groesser und bleibt genau an seiner Stelle. Kein
+   X-Versatz, Verankerung an der linken Kante
+   (transform-origin links), konstante Rahmenbreite, damit weder
+   linke Kante noch Hitbox nach rechts wandern und die anderen
+   Balken nicht springen. Gilt Portrait und Landscape. */
+.fly-item,.cat-bar,#screenPause .menu-item,
+.menu-item.menu-bar,.setting-row{
+  transform-origin:left center}
+.fly-item,.cat-bar{
+  border-left-width:8px;
+  transform:rotateX(6deg) scale(.96)}
+.fly-item.focused,.fly-item.selected,.fly-item:hover,
+.cat-bar.focused,.cat-bar.selected,.cat-bar:hover,
+.cat-bar.pad-focused,.cat-bar.is-focused,
+#screenPause .cat-bar.focused,#screenPause .cat-bar.selected,
+#screenPause .menu-item.focused,#screenPause .menu-item.selected,
+#screenPause .menu-item:hover{
+  transform:rotateX(6deg) scale(1.03);
+  opacity:1;filter:none}
+.menu-item.menu-bar.focused,.setting-row.focused{
+  transform:scale(1.03)}

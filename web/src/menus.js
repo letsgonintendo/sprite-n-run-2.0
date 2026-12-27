@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=hud-split-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=hud-split-1';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=hud-split-1';
+import { MAPS } from './maps.js?v=menu-nav-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=menu-nav-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=menu-nav-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -237,6 +237,12 @@ function showScreen(name){
   if(name==='hudConfig') renderHudConfig();
   if(name) normalizeMenuSelection(screenEls[name]);
   updateMenuBackTop();
+  // Cursor startet in jedem Auswahlmenue auf dem ersten
+  // auswaehlbaren Punkt (Leon); Charakterwahl hat eigene
+  // Spieler-Cursor, dort startet jeder auf dem ersten Character.
+  if(name&&name!=='character') queueMicrotask(()=>{
+    if(screen===name&&!editorOpen()) navSyncFocus(false);
+  });
 }
 function paintCatBars(root){
   if(!root) return;
@@ -250,13 +256,14 @@ function paintCatBars(root){
     el.dataset.distance=String(dist);
     const small=innerHeight<540||innerWidth<760;
     el.dataset.stage=small?'small':'large';
-    el.style.setProperty('--fly-scale',small?(dist===0?'1':dist===1?'0.94':'0.88')
-      :(dist===0?'1.13':dist===1?'0.78':'0.64'));
-    el.style.setProperty('--fly-x',small?(dist===0?'4px':'-4px')
-      :(dist===0?'8px':dist===1?'-14px':'-24px'));
-    el.style.setProperty('--fly-opacity',small?(dist===0?'1':dist===1?'0.9':'0.8')
-      :(dist===0?'1':dist===1?'0.58':'0.36'));
-    el.style.setProperty('--fly-sat',dist===0?'1.15':dist===1?'0.75':'0.5');
+    // Balken-Hitbox (Leon): kein X-Versatz je Position und keine
+    // Index-Skalierung mehr. Jeder Balken bleibt exakt an seiner
+    // Stelle, nur der ausgewaehlte wird groesser (CSS, Anker
+    // linke Kante), die Hitbox wandert nicht nach rechts.
+    el.style.setProperty('--fly-scale','1');
+    el.style.setProperty('--fly-x','0px');
+    el.style.setProperty('--fly-opacity','1');
+    el.style.setProperty('--fly-sat','1');
   });
 }
 function toast(msg){
@@ -2134,6 +2141,8 @@ function openEditor(title){
      '✕ löscht sofort, Mehrfach erlaubt mehrere Inputs je Aktion.';
   normalizeMenuSelection(panel);
   updateMenuBackTop();
+  // Cursor startet auf dem ersten Punkt (Spieler 1, Leon).
+  window.__snrNavReset?.(); navSyncFocus(false);
   raf=requestAnimationFrame(pollEditor);
 }
 
@@ -2460,7 +2469,84 @@ function navFocusList(){
     'button,.setting-row,input[type="range"],input[type="checkbox"],select')]
     .filter(el=>navVisible(el)&&
       !el.closest?.('#editorLayoutTop')&&
-      el.id!=='menuBackTop');
+      el.id!=='menuBackTop'&&
+      // Innere Slider einer Einstellungs-Zeile sind kein eigener
+      // Cursor-Punkt: die Zeile selbst ist der Punkt, links/rechts
+      // stellt den Wert. Grafik-Schritt-Knoepfe ebenso nur Touch,
+      // der FOV-Regler ist der Punkt in der Tabelle.
+      !(el.type==='range'&&el.closest?.('.setting-row'))&&
+      !el.classList?.contains('graphics-step'));
+}
+// Oben/Unten-Logik in jedem Auswahlmenue (Leon, wie in der
+// Charakterwahl): Runter von einem oberen Punkt/einer oberen
+// Reihe springt sofort zum ersten auswaehlbaren Punkt darunter,
+// hoch von egal welchem Punkt am obersten Rand der Auswahl
+// darunter sofort zum ersten Punkt darueber. Innerhalb einer
+// Liste/eines Rasters geht hoch/runter zur Zeile darueber/
+// darunter (Raster: gleiche Spalte), links/rechts in der Reihe.
+// Gruppen = die Auswahl-Bereiche eines Menues (Balken-Liste,
+// Raster, Tabelle, Tab-Reihe ...). Reine Funktion, testbar.
+const NAV_GROUP_SEL='.fly-menu,.menu-list,.map-grid,.item-grid,'+
+  '.profile-tabs,.profile-pick-grid,.achievement-grid,.photo-controls,'+
+  '.hud-player-tabs,.hud-element-tabs,.hud-controls,.graphics-table,'+
+  '.lobby-filters,.lobby-list,.lobby-friends,.online-actions,'+
+  '.result-confirms,.char-panel,.mods-panel,.menu-card,.editor-topbar,'+
+  '.mapping-table,.touch-layout-canvas,.touch-layout-controls,'+
+  '.difficulty-levels,.voice-box';
+const navGroupOf=el=>el.closest?.(NAV_GROUP_SEL)||el.parentElement||el;
+function navSpatialTarget(items,current,dir){
+  if(!items.length) return -1;
+  const cur=items[Math.max(0,Math.min(current,items.length-1))];
+  const cx=it=>it.left+it.width/2, cy=it=>it.top+it.height/2;
+  const tol=it=>Math.max(8,Math.min(cur.height,it.height)*0.35);
+  if(dir==='left'||dir==='right'){
+    const side=dir==='right'?1:-1;
+    const mates=items.map((it,i)=>({it,i}))
+      .filter(({it,i})=>i!==current&&
+        Math.abs(cy(it)-cy(cur))<=tol(it)&&
+        (cx(it)-cx(cur))*side>4)
+      .sort((a,b)=>Math.abs(cx(a.it)-cx(cur))-
+        Math.abs(cx(b.it)-cx(cur))||a.i-b.i);
+    if(mates.length) return mates[0].i;
+    // Einzeilige Reihe (Tabs/obere Punkte): am Ende in der
+    // Reihe wrappen. Raster: naechster Punkt in Leserichtung
+    // (erste Spalte der naechsten Zeile), Liste: naechster Punkt.
+    const groupItems=items.filter(it=>it.group===cur.group);
+    const singleRow=groupItems.every(it=>
+      Math.abs(cy(it)-cy(cur))<=tol(it));
+    if(singleRow&&groupItems.length>1){
+      const row=items.map((it,i)=>({it,i}))
+        .filter(({it})=>Math.abs(cy(it)-cy(cur))<=tol(it))
+        .sort((a,b)=>cx(a.it)-cx(b.it));
+      return side>0?row[0].i:row[row.length-1].i;
+    }
+    return (current+side+items.length)%items.length;
+  }
+  const down=dir==='down', sign=down?1:-1;
+  const inGroup=items.map((it,i)=>({it,i}))
+    .filter(({it})=>it.group===cur.group);
+  const beyond=inGroup.filter(({it,i})=>i!==current&&
+    (cy(it)-cy(cur))*sign>tol(it));
+  if(beyond.length){
+    // Innerhalb der Liste/des Rasters: naechste Zeile, darin
+    // die naechste Spalte zum aktuellen Punkt.
+    const rowY=down?Math.min(...beyond.map(({it})=>cy(it)))
+      :Math.max(...beyond.map(({it})=>cy(it)));
+    const row=beyond.filter(({it})=>Math.abs(cy(it)-rowY)<=tol(it))
+      .sort((a,b)=>Math.abs(cx(a.it)-cx(cur))-
+        Math.abs(cx(b.it)-cx(cur))||a.i-b.i);
+    return row[0].i;
+  }
+  // Oberster/unterster Rand der Gruppe: sofort zum ersten Punkt
+  // der Gruppe darunter/darueber (wie Map -> erster Character
+  // und oberste Character-Reihe -> Map), mit Wrap ans andere Ende.
+  const groups=[];
+  for(const it of items) if(!groups.includes(it.group)) groups.push(it.group);
+  const gi=groups.indexOf(cur.group);
+  const nextGroup=groups[(gi+sign+groups.length)%groups.length];
+  if(nextGroup===cur.group)
+    return down?inGroup[0].i:inGroup[inGroup.length-1].i;
+  return items.findIndex(it=>it.group===nextGroup);
 }
 const navKeyOf=el=>el?.dataset?.focusKey||el?.id||
   (el?.dataset?.bindPlayer!==undefined
@@ -2481,6 +2567,15 @@ function navEnsureVisible(el){
   el.scrollIntoView?.({block:'nearest',behavior:'auto'});
 }
 function navPaint(list,scroll=true){
+  // Genau ein Fokus im ganzen Bild (Leon): alter Fokus auf
+  // anderen Screens wird entfernt, nicht nur in dieser Liste.
+  const current=list[navFocusIndex];
+  document.querySelectorAll('.pad-focused,.editor-focus')
+    .forEach(el=>{ if(el!==current&&
+      !current?.closest?.('.multi-check')?.contains(el)&&
+      el!==current?.closest?.('.multi-check')){
+        el.classList.remove('pad-focused','editor-focus');
+      }});
   list.forEach((el,i)=>{
     const on=i===navFocusIndex;
     el.classList.toggle('pad-focused',on);
@@ -2583,11 +2678,28 @@ function navMove(dir,player=0){
       el.dispatchEvent(new Event('change',{bubbles:true}));
       return;
     }
+    if(el.dataset?.setting){
+      // Einstellungs-Zeile: links/rechts stellt den Wert,
+      // hoch/runter wechselt die Zeile (Leon-Logik).
+      adjustSetting(el.dataset.setting,dir==='right'?1:-1);
+      return;
+    }
   }
-  const delta=(dir==='down'||dir==='right')?1:-1;
-  navFocusIndex=(navFocusIndex+delta+list.length)%list.length;
-  navFocusKey=navKeyOf(list[navFocusIndex]);
-  navPaint(list,true);
+  // Raeumliche Oben/Unten-Logik fuer jedes Auswahlmenue (Leon).
+  const groupIds=new Map();
+  const items=list.map(item=>{
+    const r=item.getBoundingClientRect();
+    const group=navGroupOf(item);
+    if(!groupIds.has(group)) groupIds.set(group,groupIds.size);
+    return {left:r.left,top:r.top,width:r.width,height:r.height,
+      group:groupIds.get(group)};
+  });
+  const target=navSpatialTarget(items,navFocusIndex,dir);
+  if(target>=0){
+    navFocusIndex=target;
+    navFocusKey=navKeyOf(list[navFocusIndex]);
+    navPaint(list,true);
+  }
 }
 function navConfirm(player=0){
   if(screen==='title'){ showScreen('main'); return; }
@@ -2753,10 +2865,12 @@ addEventListener('keydown',e=>{
 });
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   selectMenuPoint,normalizeMenuSelection,isDimRoot,DIM_SCREENS,applyGraphics,refreshGraphics,
+  navSpatialTarget,navMove,navFocusList,navGroupOf,
+  get navFocusKey(){return navFocusKey;},
   moveCharCursor,confirmChar,backChar,charHumanPlayers,CHAR_CURSOR_COLORS,
   get charCursors(){return [...charCursors];},
   get screen(){return screen;}};
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=hud-split-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=menu-nav-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
