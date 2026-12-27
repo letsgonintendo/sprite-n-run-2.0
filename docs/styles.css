@@ -3798,3 +3798,16 @@ body:not(.playing) .sprite-compass{display:none!important}
    Vorschau kleiner als das exakt skalierte Spielbild. */
 .touch-layout-canvas{border:none!important;
   outline:2px solid rgba(255,255,255,.35);outline-offset:-2px}
+
+/* bind-nav-1 (Leon): kein Scrollsprung beim Belegen, Fokus in
+   der Tabelle sichtbar (auch Mehrfach-Label), X leer = blass
+   aber fokussierbar, Zeilen animieren nur beim Oeffnen. */
+.editor-layout-spacer{display:none}
+.mapping-row.no-row-anim{animation:none}
+.multi-check.pad-focused{outline:3.5px solid var(--indicator,#ff7a00);
+  outline-offset:2px;border-radius:8px;
+  box-shadow:0 0 18px var(--indicator-glow,rgba(255,122,0,.45))}
+.bind-delete.is-empty,.mapping-delete.is-empty{opacity:.32;
+  filter:grayscale(.7)}
+
+#editorPanel .editor-status{min-height:2.6em}

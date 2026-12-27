@@ -6,10 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=touch-layout-scale-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=touch-layout-scale-1';
+import { MAPS } from './maps.js?v=bind-nav-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=bind-nav-1';
 import { clampTouchLayoutCenter, touchLayoutPreview }
-  from './basic.js?v=touch-layout-scale-1';
+  from './basic.js?v=bind-nav-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -169,7 +169,7 @@ document.addEventListener('click', e=>{
     });
   } else clearDimmed(root); // Map/Charakter etc.: nichts ausgrauen
   if(el.dataset?.single==='true') return; // Grafik-Balken: direkt verstellen
-  if(!el.matches('.cat-bar,.mapping-bind')) return;
+  if(!el.matches('.cat-bar')) return; // Belegung: ein Klick = neu belegen (Leon)
   if(!(e.detail>0)) return; // Tastatur/Controller direkt
   if(armed!==el){
     clearArm(); armed=el;
@@ -1126,6 +1126,7 @@ function openEditor(title){
       <div class="kb-layout" id="edKeyboardLayout"
         aria-label="Tastatur- und Maus-Layout, Tasten tippbar"></div>
     </div>
+    <div class="editor-layout-spacer" id="editorLayoutSpacer" aria-hidden="true"></div>
     <p class="editor-status" id="edStatus" role="status"></p>
     <div class="mapping-head mapping-header-row" aria-hidden="true">
       <span class="mapping-col mapping-col-action">Aktion</span>
@@ -1186,7 +1187,17 @@ function openEditor(title){
     return binds.map(inputLabel).join(', ')+
       (dup?(allowed?' ⧉ mehrfach':' ⚠ doppelt'):'');
   };
-  function render(flashAction=null){
+  function render(flashAction=null,opts={}){
+    // Kein Scrollsprung (Leon): Scrollposition + Fokus der
+    // Belegungsliste bleiben bei jeder Aenderung exakt stehen.
+    const keepScroll=!!panel.querySelector('#edMapping')?.children.length;
+    const scrollTop=panel.scrollTop,scrollLeft=panel.scrollLeft;
+    const activeEl=document.activeElement;
+    const activeKey=activeEl&&panel.contains(activeEl)
+      ?(activeEl.dataset?.focusKey||activeEl.id||null):null;
+    const focusKey=opts.focusKey||activeKey||
+      (capturing?'bind-'+capturing.action:null)||
+      window.__snrNavGetFocus?.()||null;
     panel.querySelectorAll('[data-bind-player]').forEach(b=>{
       const on=Number(b.dataset.bindPlayer)===player;
       b.classList.toggle('selected',on);
@@ -1203,7 +1214,8 @@ function openEditor(title){
          !bindings.multi[kind][player][action]?' conflict':'')+
         (action===flashAction?' bind-flash':'');
       row.dataset.action=action;
-      row.style.animationDelay=(i*0.035)+'s';
+      if(opts.animate) row.style.animationDelay=(i*0.035)+'s';
+      else row.classList.add('no-row-anim');
       const name=document.createElement('span');
       name.className='mapping-action mapping-col-action';
       name.textContent=`${BIND_ICONS[action]} ${action}`;
@@ -1215,6 +1227,10 @@ function openEditor(title){
         (capturing?.action===action?' capturing':'');
       btn.dataset.action=action;
       btn.dataset.focusKey='bind-'+action;
+      btn.title=`Neu belegen: ${action} – ein Klick startet die `+
+        'Erfassung, neuer Input ersetzt (Mehrfach: kommt dazu)';
+      btn.setAttribute('aria-label',
+        `Neu belegen für ${action}, aktuell ${labelFor(action)}`);
       btn.textContent=capturing?.action===action
         ?'Eingabe drücken/tippen … (5 s)':labelFor(action);
       btn.addEventListener('click',()=>startCapture(action,btn));
@@ -1230,6 +1246,7 @@ function openEditor(title){
       check.setAttribute('aria-label',
         `Mehrfachbelegung für ${action} erlauben`);
       check.addEventListener('change',()=>{
+        window.__snrNavSetFocus?.('multi-'+action,false);
         bindings.multi[kind][player][action]=check.checked;
         saveBindings(bindings);
         status.textContent=check.checked
@@ -1249,8 +1266,14 @@ function openEditor(title){
       del.textContent='✕';
       del.title=`Belegung für ${action} sofort löschen`;
       del.setAttribute('aria-label',`Belegung für ${action} löschen`);
-      del.disabled=!bindsFor(action).length;
+      del.classList.toggle('is-empty',!bindsFor(action).length);
       del.addEventListener('click',()=>{ // ✕ löscht SOFORT (Leon)
+        window.__snrNavSetFocus?.('del-'+action,false);
+        if(!bindsFor(action).length){
+          status.textContent=
+            `Spieler ${player+1}: „${action}“ ist schon unbelegt.`;
+          return;
+        }
         stopCapture();
         if(kind==='pad') bindings.pad[player][action]=[];
         else{bindings.key[player][action]=[];
@@ -1272,6 +1295,22 @@ function openEditor(title){
       sprintBtn.setAttribute('aria-pressed',String(toggle));
     }
     syncDevicePanel();
+    if(keepScroll){
+      panel.scrollTop=scrollTop; panel.scrollLeft=scrollLeft;
+      requestAnimationFrame(()=>{ if(panel.isConnected){
+        panel.scrollTop=scrollTop; panel.scrollLeft=scrollLeft; }});
+    }
+    if(focusKey){
+      const el=panel.querySelector(
+        `[data-focus-key="${focusKey}"]`)||
+        panel.querySelector('#'+CSS.escape(focusKey));
+      if(el){
+        window.__snrNavSetFocus?.(focusKey,false);
+        if(activeKey===focusKey) el.focus?.({preventScroll:true});
+        if(keepScroll){ panel.scrollTop=scrollTop;
+          panel.scrollLeft=scrollLeft; }
+      }
+    }
   }
   function assign(action,input){
     const multi=!!bindings.multi[kind][player][action];
@@ -1295,6 +1334,15 @@ function openEditor(title){
   }
   function updateOverlay(){
     const on=!!capturing;
+    const spacer=panel.querySelector('#editorLayoutSpacer');
+    if(spacer){
+      if(on&&!layoutTop.classList.contains('capture-overlay')){
+        const cs=getComputedStyle(layoutTop);
+        spacer.style.height=(layoutTop.offsetHeight+
+          parseFloat(cs.marginTop)+parseFloat(cs.marginBottom))+'px';
+        spacer.style.display='block';
+      }else if(!on) spacer.style.display='none';
+    }
     layoutTop.classList.toggle('capture-overlay',on);
     layoutTop.classList.toggle('is-capturing',on);
     document.body.classList.toggle('binding-capture',on);
@@ -1311,12 +1359,14 @@ function openEditor(title){
   }
   function stopCapture(done=false){
     if(!capturing) return;
+    const keepTop=panel.scrollTop,keepLeft=panel.scrollLeft;
     if(done) suppressClickUntil=Date.now()+400;
     clearTimeout(capturing.timer); clearInterval(capturing.countdown);
     capturing=null; window.__snrBindingCapture=false;
     removeEventListener('keydown',onKey,true);
     removeEventListener('mousedown',onMouse,true);
     updateOverlay();
+    panel.scrollTop=keepTop; panel.scrollLeft=keepLeft;
   }
   function finishCapture(input){
     if(!capturing) return;
@@ -1326,6 +1376,8 @@ function openEditor(title){
   }
   function startCapture(action,btn){
     if(Date.now()<suppressClickUntil) return;
+    const keepTop=panel.scrollTop,keepLeft=panel.scrollLeft;
+    window.__snrNavSetFocus?.('bind-'+action,false);
     stopCapture();
     const pad=padForPlayer();
     capturing={action,deadline:Date.now()+5000,
@@ -1353,6 +1405,9 @@ function openEditor(title){
       addEventListener('mousedown',onMouse,true);
     }
     updateOverlay(); render();
+    panel.scrollTop=keepTop; panel.scrollLeft=keepLeft;
+    requestAnimationFrame(()=>{ if(panel.isConnected){
+      panel.scrollTop=keepTop; panel.scrollLeft=keepLeft; }});
   }
   const onKey=e=>{
     if(!capturing) return;
@@ -1719,12 +1774,12 @@ function openEditor(title){
     editorCleanup=null;
   };
   if(kind==='pad') buildViz(typeForPlayer()); else buildKeyboard();
-  render();
+  render(null,{animate:true});
   status.textContent=kind==='pad'
-    ?'Aktion antippen (2×), dann Controller-Button drücken oder '+
+    ?'„Neu belegen“ einmal antippen, dann Controller-Button drücken oder '+
      'oben im Layout tippen. ✕ löscht sofort, Mehrfach erlaubt '+
      'mehrere Inputs je Aktion.'
-    :'Aktion antippen (2×), dann Taste/Maustaste drücken '+
+    :'„Neu belegen“ einmal antippen, dann Taste/Maustaste drücken '+
      '(Rechtsklick geht auch) oder oben im Layout tippen. '+
      '✕ löscht sofort, Mehrfach erlaubt mehrere Inputs je Aktion.';
   normalizeMenuSelection(panel);
@@ -2059,20 +2114,34 @@ const navKeyOf=el=>el?.dataset?.focusKey||el?.id||
     ?'player-'+el.dataset.bindPlayer:null)||
   (el?.dataset?.action?'bind-'+el.dataset.action:null)||
   el?.textContent?.trim().slice(0,40)||null;
-function navPaint(list){
+function navEnsureVisible(el){
+  // Nur minimal nachscrollen, wenn Fokus wirklich aus dem
+  // sichtbaren Bereich wandert – kein Sprung nach oben (Leon).
+  const panel=el.closest?.('#editorPanel');
+  if(panel){
+    const pr=panel.getBoundingClientRect();
+    const er=el.getBoundingClientRect();
+    if(er.top<pr.top) panel.scrollTop-=pr.top-er.top+8;
+    else if(er.bottom>pr.bottom) panel.scrollTop+=er.bottom-pr.bottom+8;
+    return;
+  }
+  el.scrollIntoView?.({block:'nearest',behavior:'auto'});
+}
+function navPaint(list,scroll=true){
   list.forEach((el,i)=>{
     const on=i===navFocusIndex;
     el.classList.toggle('pad-focused',on);
     el.classList.toggle('editor-focus',on);
+    el.closest?.('.multi-check')?.classList.toggle('pad-focused',on);
     if(on){
-      el.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+      if(scroll) navEnsureVisible(el);
       const root=el.closest?.('[data-screen]');
       const bar=isBar(el)?el:el.closest?.('.cat-bar');
       if(root&&isDimRoot(root)&&bar) selectMenuPoint(bar,root);
     }
   });
 }
-function navSyncFocus(){
+function navSyncFocus(scroll=true){
   const list=navFocusList();
   if(!list.length){ navFocusKey=null; return list; }
   let idx=navFocusKey
@@ -2080,13 +2149,37 @@ function navSyncFocus(){
   if(idx<0) idx=Math.min(navFocusIndex,list.length-1);
   navFocusIndex=Math.max(0,idx);
   navFocusKey=navKeyOf(list[navFocusIndex]);
-  navPaint(list);
+  navPaint(list,scroll);
   return list;
 }
+window.__snrNavGetFocus=()=>navFocusKey;
+window.__snrNavSetFocus=(key,scroll=false)=>{
+  const list=navFocusList();
+  const idx=list.findIndex(el=>navKeyOf(el)===key);
+  if(idx<0) return false;
+  navFocusIndex=idx; navFocusKey=key; navPaint(list,scroll);
+  return true;
+};
+// Belegungstabelle (Leon): runter/hoch immer naechste Zeile auf
+// Neu-belegen oder Mehrfach, NIEMALS aufs X. Rechts: Neu ->
+// Mehrfach -> X -> Neu. Links: X -> Mehrfach; von Mehrfach oder
+// Neu links ebenfalls zum X rechts (Wrap).
+const NAV_TABLE_RE=/^(bind|multi|del)-(.+)$/;
+function navTableTarget(key,dir){
+  const m=NAV_TABLE_RE.exec(key||''); if(!m) return null;
+  const col=m[1],row=BIND_ACTIONS.indexOf(m[2]);
+  if(row<0) return null;
+  if(dir==='right')
+    return (col==='bind'?'multi-':col==='multi'?'del-':'bind-')+m[2];
+  if(dir==='left')
+    return (col==='del'?'multi-':'del-')+m[2];
+  const next=row+(dir==='down'?1:-1);
+  if(next<0||next>=BIND_ACTIONS.length) return ''; // Tabellenrand
+  return (col==='del'?'multi-':col+'-')+BIND_ACTIONS[next];
+}
 function navMove(dir){
-  const list=navSyncFocus(); if(!list.length) return;
+  const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
-  // Slider/Select: links/rechts verstellt, hoch/runter navigiert
   if((dir==='left'||dir==='right')&&el){
     if(el.type==='range'){
       const step=Number(el.step)||1;
@@ -2101,10 +2194,37 @@ function navMove(dir){
       return;
     }
   }
+  const tableKey=editorOpen()?navTableTarget(navFocusKey,dir):null;
+  if(tableKey){
+    if(window.__snrNavSetFocus(tableKey,true)) return;
+  }else if(tableKey===''&&editorOpen()){
+    // Tabellenrand: zum naechsten Element ausserhalb der Tabelle,
+    // dabei nie auf einem X landen.
+    const isTable=e=>NAV_TABLE_RE.test(navKeyOf(e)||'');
+    const step=dir==='down'?1:-1;
+    for(let i=navFocusIndex+step;i>=0&&i<list.length;i+=step){
+      if(isTable(list[i])) continue;
+      navFocusIndex=i; navFocusKey=navKeyOf(list[i]);
+      navPaint(list,true); return;
+    }
+    // Kein Element ausserhalb: ans andere Tabellenende, gleiche
+    // Spalte (X -> Mehrfach).
+    const col=NAV_TABLE_RE.exec(navFocusKey)[1];
+    const action=dir==='down'?BIND_ACTIONS[0]
+      :BIND_ACTIONS[BIND_ACTIONS.length-1];
+    window.__snrNavSetFocus(
+      (col==='del'?'multi-':col+'-')+action,true);
+    return;
+  }
   const delta=(dir==='down'||dir==='right')?1:-1;
   navFocusIndex=(navFocusIndex+delta+list.length)%list.length;
   navFocusKey=navKeyOf(list[navFocusIndex]);
-  navPaint(list);
+  // Linear nie aufs X fallen (z. B. hoch von Sprint/Reset).
+  const landed=NAV_TABLE_RE.exec(navFocusKey||'');
+  if(editorOpen()&&landed&&landed[1]==='del'){
+    window.__snrNavSetFocus('multi-'+landed[2],true); return;
+  }
+  navPaint(list,true);
 }
 function navConfirm(){
   if(screen==='title'){ showScreen('main'); return; }
@@ -2141,9 +2261,15 @@ function pollPadMenu(){
   const pressed=i=>!!pad?.buttons?.[i]?.pressed;
   const ax=(pad?.axes?.[0]||0)-bindings.calibration[navPlayer].left.x;
   const ay=(pad?.axes?.[1]||0)-bindings.calibration[navPlayer].left.y;
+  const stickDz=Math.max(0.55,bindings.deadzone[navPlayer].left);
+  const stickDir=Math.max(Math.abs(ax),Math.abs(ay))<=stickDz?null
+    :Math.abs(ax)>Math.abs(ay)?(ax<0?'left':'right')
+    :(ay<0?'up':'down');
   const dirs={
-    up:pressed(12)||ay<-0.55,down:pressed(13)||ay>0.55,
-    left:pressed(14)||ax<-0.55,right:pressed(15)||ax>0.55};
+    up:pressed(12)||stickDir==='up',
+    down:pressed(13)||stickDir==='down',
+    left:pressed(14)||stickDir==='left',
+    right:pressed(15)||stickDir==='right'};
   const now=Date.now();
   const capturing=!!window.__snrBindingCapture;
   const inMenu=editorOpen()||!!screen;
@@ -2210,4 +2336,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-layout-scale-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

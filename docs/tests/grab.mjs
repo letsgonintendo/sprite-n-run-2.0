@@ -256,7 +256,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('touch-layout-scale-1') && sw.includes('touch-layout-scale-1') &&
-     basic.includes('touch-layout-scale-1') && menus.includes('touch-layout-scale-1'), 'Cache-Bust touch-layout-scale-1');
+  ok(html.includes('bind-nav-1') && sw.includes('bind-nav-1') &&
+     basic.includes('bind-nav-1') && menus.includes('bind-nav-1'), 'Cache-Bust bind-nav-1');
 }
 console.log(`grab: ${n} ok`);

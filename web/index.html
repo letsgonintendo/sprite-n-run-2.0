@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=touch-layout-scale-1">
+  <link rel="stylesheet" href="styles.css?v=bind-nav-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -449,7 +449,8 @@
               Im Menü: Pfeile/WASD Fokus, Enter bestätigen, Esc zurück.
               <strong>Komplette Tastenbelegung</strong> unter Steuerung → Tastatur Setting:
               Spieler 1–4 oben, darunter die Tabelle mit Mehrfach-Kästchen und rotem ✕ (löscht sofort).
-              Aktion antippen, dann Taste oder Maustaste drücken – <strong>Rechtsklick geht auch</strong>,
+              „Neu belegen“ einmal antippen, dann Taste oder Maustaste drücken (ersetzt die alte
+              Belegung, mit Mehrfach kommt sie dazu – ✕ vorher ist nicht nötig) – <strong>Rechtsklick geht auch</strong>,
               das Browser-Kontextmenü ist im ganzen Spiel-Tab aus – oder oben im eingeblendeten
               Tastatur-/Maus-Layout tippen. Nach 5 Sekunden bricht die Belegung automatisch ab.</p>
             <h3>🎮 Gamepad (Switch Pro / Xbox / PlayStation)</h3>
@@ -463,7 +464,11 @@
               Dreieck Sprint · L2/R2 Schild · L1/R1 Greifen · Options Pause,
               Menü Kreuz bestätigen / Kreis zurück.
               Im Menü bewegt Steuerkreuz/Stick den orangefarbenen Fokus, Bumper wechseln
-              im Editor den Spieler. <strong>Komplette Tastenbelegung</strong> unter
+              im Editor den Spieler. In der Belegungstabelle geht runter/hoch immer zur
+              nächsten Zeile (Neu belegen oder Mehrfach, nie aufs ✕), rechts steuert
+              Mehrfach und dann ✕ an, links vom ✕ zurück zu Mehrfach und von
+              Mehrfach/Neu belegen links ebenfalls zum ✕. Die Liste springt beim
+              Belegen nicht nach oben. <strong>Komplette Tastenbelegung</strong> unter
               Steuerung → Controller Setting: Spieler 1–4, Tabelle mit Mehrfach und ✕,
               Controller-Layout oben eingeblendet und tippbar, Deadzone je Stick,
               Kalibrierung und Live-Test mit leuchtenden Buttons.
@@ -861,8 +866,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=touch-layout-scale-1"></script>
-    <script type="module" src="src/basic.js?v=touch-layout-scale-1"></script>
-    <script type="module" src="src/menus.js?v=touch-layout-scale-1"></script>
+    <script type="module" src="src/browser-guard.js?v=bind-nav-1"></script>
+    <script type="module" src="src/basic.js?v=bind-nav-1"></script>
+    <script type="module" src="src/menus.js?v=bind-nav-1"></script>
 </body>
 </html>
