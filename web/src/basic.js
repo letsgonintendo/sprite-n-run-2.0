@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=pause-center-1';
+import { MAPS, mapByName } from './maps.js?v=sprite-compass-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -316,11 +316,13 @@ export function percentHudLayout(width, height, mode) {
   });
 }
 // Wonder-HUD (Leon): fröhliche runde Badges oben fuer Leben,
-// Muenzen und Sprites, dazu immer ein kleiner Pfeil im Bild,
-// der sich frei nach X- und Y-Achse dreht und zur aktiven
-// Sprite zeigt. Eigene Icons, keine kopierten Grafiken.
+// Muenzen und Sprites. Dazu eine einfache orange Kompassnadel
+// fest direkt unter dem Pause-Knopf: kein Kreis, kein weisser
+// Hintergrund, keine Flamme; sie dreht sich nur um ihren festen
+// Mittelpunkt und zeigt frei nach X-/Y-Achse zur aktiven Sprite.
 export const HUD_SPEC = Object.freeze({
-  arrowRadius: 108, badgeW: 320, badgeH: 74, popTime: 0.38,
+  arrowLength: 44, arrowColor: '#ff7a00',
+  arrowOutline: '#7c2d12', badgeW: 320, badgeH: 74, popTime: 0.38,
 });
 export function spriteArrowFor(player, target) {
   const px = player.x + (player.w || 0) / 2;
@@ -378,6 +380,22 @@ export function pauseButtonLayout(width, height, mode) {
   const w = 64, h = 56;
   return { x: width / 2 - w / 2, y: 10, w, h, cx: width / 2,
     mode: mode || 'cpu' };
+}
+// Feste Kompassnadel-Position(en) direkt unter dem Pause-Knopf.
+// Nur Bildschirmgroesse/Modus bestimmen den Pivot; Character,
+// Kamera und FOV koennen ihn nie verschieben. Vollbild: eine
+// Nadel fuer P1 exakt mittig. Split: je Spieler eine Nadel fest
+// links bzw. rechts der Mitte, beide direkt unter Pause.
+export function spriteCompassLayout(width, height, mode) {
+  const pause = pauseButtonLayout(width, height, mode);
+  const cy = pause.y + pause.h + 24;
+  const needle = (player, cx) => ({ player, cx, cy,
+    length: HUD_SPEC.arrowLength, color: HUD_SPEC.arrowColor,
+    outline: HUD_SPEC.arrowOutline, background: 'transparent',
+    circle: false, pointerEvents: 'none' });
+  if (mode === '2p')
+    return [needle(0, width / 2 - 42), needle(1, width / 2 + 42)];
+  return [needle(0, width / 2)];
 }
 export function wonderHudSegments(box) {
   const pad = 10, gap = 8, rowY = box.y + 38, rowH = 28;
@@ -3848,33 +3866,31 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
   }
-  // Kleiner Pfeil immer im Bild (Leon): dreht sich frei nach
-  // X- und Y-Achse um den Character (Bildmitte) und zeigt zur
-  // aktiven Sprite, kuerzeste Richtung ueber die Loop-Naht.
-  function drawSpriteArrow(vp) {
+  // Orange Kompassnadel (Leon): fest direkt unter dem Pause-
+  // Knopf gelockt, kein Kreis, kein weisser Hintergrund, keine
+  // Flamme. Nur die Rotation um den festen Pivot aendert sich;
+  // sie zeigt immer zur Sprite, kuerzeste Loop-Naht-Richtung.
+  // Canvas-HUD ohne eigene Hitbox: blockiert keine Taps.
+  function drawSpriteCompasses() {
     if (photoCam.active) return;
-    const pl = state.players[vp.player];
-    const { arrow } = spriteTargetFor(state, pl);
-    const cx = vp.w / 2, cy = canvas.height / 2;
-    const radius = HUD_SPEC.arrowRadius + Math.sin(state.t * 5) * 4;
-    const ax = cx + Math.cos(arrow.angle) * radius;
-    const ay = cy + Math.sin(arrow.angle) * radius;
-    const color = vp.player === 0 ? '#2563eb' : '#dc2626';
-    ctx.save();
-    ctx.shadowColor = 'rgba(15,23,42,.45)'; ctx.shadowBlur = 7;
-    ctx.shadowOffsetY = 3;
-    ctx.fillStyle = 'rgba(255,251,235,.96)';
-    ctx.beginPath(); ctx.arc(ax, ay, 21, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-    ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
-    drawSpriteIcon(ax - 5, ay, 10);
-    // Pfeilspitze in Zielrichtung, frei rotierend (atan2)
-    ctx.save(); ctx.translate(ax + 8, ay); ctx.rotate(arrow.angle);
-    ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(11, 0); ctx.lineTo(-5, -7); ctx.lineTo(-1, 0); ctx.lineTo(-5, 7);
-    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-    ctx.restore();
+    for (const needle of spriteCompassLayout(
+      canvas.width, canvas.height, state.mode)) {
+      const pl = state.players[needle.player];
+      const { arrow } = spriteTargetFor(state, pl);
+      ctx.save();
+      ctx.translate(needle.cx, needle.cy);
+      ctx.rotate(arrow.angle);
+      ctx.fillStyle = needle.color;
+      ctx.strokeStyle = needle.outline;
+      ctx.lineWidth = 2; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(-7, -9);
+      ctx.lineTo(-22, 0);
+      ctx.lineTo(-7, 9);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
   }
   // Prozent-Anzeige unten mittig wie in Smash (Leon), optisch
   // als runde Wonder-Pille: grosse Prozentzahl je Spieler.
@@ -3939,10 +3955,6 @@ if (typeof document !== 'undefined') {
       ctx.beginPath(); ctx.rect(vp.x, vp.y, vp.w, vp.h); ctx.clip();
       ctx.translate(vp.x, vp.y);
       drawWorld(cam, camYv);
-      // Sprite-Pfeil immer im Bild: Split jeder Spieler auf
-      // seiner Haelfte, Vollbild fuer P1 (Leon)
-      if (!photoCam.active && (viewports.length > 1 || vp.player === 0))
-        drawSpriteArrow(vp);
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
@@ -3968,6 +3980,7 @@ if (typeof document !== 'undefined') {
     }
     drawPercentHud(); // unten mittig, ueber dem Spiel
     drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges
+    drawSpriteCompasses(); // feste orange Nadel unter Pause
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -4230,5 +4243,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-center-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=sprite-compass-1',{updateViaCache:'none'}).catch(() => {});
 }

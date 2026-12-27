@@ -1,10 +1,11 @@
-// Wonder-HUD + Sprite-Pfeil (Leon, 27.12.): kleiner Pfeil immer
-// im Bild, dreht sich frei nach X/Y zur aktiven Sprite (Loop-
-// Naht kuerzester Weg), Muenzen/Sprites/Leben als runde Badges
-// oben je Spieler, Prozent unten mittig, Pop beim Aendern.
+// Wonder-HUD + Sprite-Kompass (Leon, 27.12.): einfache orange
+// Kompassnadel fest direkt unter dem Pause-Knopf, kein Kreis /
+// weisser Hintergrund / Flamme, dreht sich nur um ihren Pivot
+// frei nach X/Y zur Sprite (Loop-Naht kuerzester Weg).
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, collectCoin, collectSprite, hurt,
-  spriteArrowFor, spriteTargetFor, wonderHudLayout,
+  spriteArrowFor, spriteTargetFor, spriteCompassLayout,
+  pauseButtonLayout, wonderHudLayout,
   wonderHudSegments, hudPlayerValues, hudPopScale,
   percentHudLayout, HUD_SPEC, WORLD } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
@@ -67,6 +68,36 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
   ok(t.arrow.visible, 'Pfeil bleibt immer im Bild, auch im Respawn-Fenster');
 }
 
+// Feste Nadel direkt unter Pause: Position nie von Character,
+// Kamera oder FOV abhaengig, nur Rotation aendert sich
+{
+  const pause = pauseButtonLayout(1280, 720, 'cpu');
+  const full = spriteCompassLayout(1280, 720, 'cpu');
+  ok(full.length === 1 && full[0].player === 0 &&
+     full[0].cx === pause.cx && full[0].cy === pause.y + pause.h + 24,
+     'Vollbild: eine Nadel exakt mittig direkt unter Pause');
+  const split = spriteCompassLayout(1280, 720, '2p');
+  ok(split.length === 2 && split[0].player === 0 &&
+     split[1].player === 1 && split[0].cx === 640 - 42 &&
+     split[1].cx === 640 + 42 && split[0].cy === split[1].cy &&
+     split[0].cy === pause.y + pause.h + 24,
+     'Split: zwei feste Nadeln links/rechts direkt unter Pause');
+  for (const needle of [...full, ...split])
+    ok(needle.color === '#ff7a00' && needle.background === 'transparent' &&
+       needle.circle === false && needle.pointerEvents === 'none',
+       'Orange Nadel ohne Kreis/Hintergrund, blockiert keine Taps');
+  const s = makeState('cpu');
+  const before = spriteCompassLayout(1280, 720, s.mode);
+  s.players[0].x += 900; s.players[0].y -= 300;
+  s.sprite = { x: s.players[0].x + s.players[0].w / 2 - 200,
+    y: s.players[0].y + s.players[0].h / 2 + 200,
+    r: 22, active: true, respawnT: 0 };
+  const after = spriteCompassLayout(1280, 720, s.mode);
+  ok(JSON.stringify(before) === JSON.stringify(after) &&
+     near(spriteTargetFor(s, s.players[0]).arrow.angle, Math.PI * 3 / 4),
+     'Pivot fix trotz Character-Bewegung, nur Winkel rotiert');
+}
+
 // Badge-Layout Split + Vollbild, Segmente im Panel
 {
   const split = wonderHudLayout(1280, 720, '2p');
@@ -127,19 +158,33 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
   const html = fs.readFileSync(root + 'index.html', 'utf8');
   const css = fs.readFileSync(root + 'styles.css', 'utf8');
   const sw = fs.readFileSync(root + 'sw.js', 'utf8');
-  ok(basic.includes('drawSpriteArrow') && basic.includes('drawWonderHud') &&
+  ok(basic.includes('drawSpriteCompasses') &&
+     basic.includes('drawWonderHud') &&
      basic.includes('drawCoinIcon') && basic.includes('drawHeartIcon') &&
      basic.includes('drawSpriteIcon') && basic.includes('atan2'),
-     'Pfeil + Wonder-Badges mit eigenen Icons gezeichnet');
-  ok(basic.includes('viewports.length > 1 || vp.player === 0'),
-     'Split Pfeil je Spieler, Vollbild Pfeil fuer P1');
+     'Kompassnadel + Wonder-Badges gezeichnet');
+  ok(!basic.includes('drawSpriteArrow') && !basic.includes('arrowRadius'),
+     'Alter Orbit-Pfeil um den Character ist entfernt');
+  const compassStart = basic.indexOf('function drawSpriteCompasses');
+  const compass = basic.slice(compassStart,
+    basic.indexOf('// Prozent-Anzeige unten mittig', compassStart));
+  ok(compass.includes('ctx.translate(needle.cx, needle.cy)') &&
+     compass.includes('ctx.rotate(arrow.angle)') &&
+     compass.includes('ctx.fillStyle = needle.color') &&
+     !compass.includes('ctx.arc') && !compass.includes('drawSpriteIcon') &&
+     !compass.includes('255,251,235') && !compass.includes('shadowBlur'),
+     'Nur orange Nadel um festen Pivot, kein Kreis/Hintergrund/Flamme');
+  ok(basic.includes('drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges\n    drawSpriteCompasses();'),
+     'Nadel als festes HUD ueber Spiel, unter DOM-Pause-Knopf');
   ok(basic.includes('Touch-Elemente bleiben nur fuer Touch-Spieler') &&
      css.includes('body.touch-device-hidden .touch-layer'),
      'Touch-Regel erhalten: HUD/Pfeil fuer alle, Controls nur Touch');
-  ok(html.includes('kleine Pfeil mit Sprite-Flamme') &&
+  ok(html.includes('orange Kompassnadel direkt unter dem Pause-Knopf') &&
+     html.includes('fest an ihrem Punkt gelockt') &&
+     !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
-     'Hilfe erklaert Pfeil und Badges');
-  ok(html.includes('pause-center-1') && sw.includes('pause-center-1') &&
-     basic.includes('pause-center-1'), 'Cache-Bust pause-center-1');
+     'Hilfe erklaert feste Kompassnadel und Badges');
+  ok(html.includes('sprite-compass-1') && sw.includes('sprite-compass-1') &&
+     basic.includes('sprite-compass-1'), 'Cache-Bust sprite-compass-1');
 }
 console.log(`hud-wonder tests ${n} ok`);

@@ -1,8 +1,10 @@
 import assert from 'node:assert'; import fs from 'node:fs';
-import { pauseButtonLayout, wonderHudLayout } from '../src/basic.js';
+import { pauseButtonLayout, spriteCompassLayout,
+  wonderHudLayout } from '../src/basic.js';
 const root=new URL('../',import.meta.url).pathname;
 const html=fs.readFileSync(root+'index.html','utf8');
 const menus=fs.readFileSync(root+'src/menus.js','utf8');
+const basic=fs.readFileSync(root+'src/basic.js','utf8');
 const css=fs.readFileSync(root+'styles.css','utf8');
 const sw=fs.readFileSync(root+'sw.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
@@ -51,7 +53,16 @@ for(const mode of ['cpu','2p']){
 }
 ok(html.includes('genau oben in der Mitte zwischen den beiden Spieleranzeigen'),
    'Hilfe nennt zentralen Pause-Knopf');
+for(const mode of ['cpu','2p']){
+  const btn=pauseButtonLayout(1280,720,mode);
+  const needles=spriteCompassLayout(1280,720,mode);
+  ok(needles.every(needle=>needle.cy>btn.y+btn.h&&
+     needle.pointerEvents==='none'),
+     `Kompassnadel unter Pause, Tap nicht blockiert (${mode})`);
+}
+ok(basic.includes('Canvas-HUD ohne eigene Hitbox: blockiert keine Taps'),
+   'Nadel hat keine eigene Hitbox ueber Pause');
 // Cache-Bust
-ok(html.includes('menus.js?v=pause-center-1')&&html.includes('styles.css?v=pause-center-1'),'Cache-Bust Assets');
-ok(sw.includes('pause-center-1'),'SW Cache bump');
+ok(html.includes('menus.js?v=sprite-compass-1')&&html.includes('styles.css?v=sprite-compass-1'),'Cache-Bust Assets');
+ok(sw.includes('sprite-compass-1'),'SW Cache bump');
 console.log(`pause-button tests ${n} ok`);

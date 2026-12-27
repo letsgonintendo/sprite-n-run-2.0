@@ -180,6 +180,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('pause-center-1')&&sw.includes('pause-center-1')&&
-   sw.includes('src/music.js?v=pause-center-1'),'Cache-Bust');
+ok(html.includes('sprite-compass-1')&&sw.includes('sprite-compass-1')&&
+   sw.includes('src/music.js?v=sprite-compass-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);
