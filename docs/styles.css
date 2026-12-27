@@ -3799,7 +3799,7 @@ body:not(.playing) .sprite-compass{display:none!important}
 .touch-layout-canvas{border:none!important;
   outline:2px solid rgba(255,255,255,.35);outline-offset:-2px}
 
-/* bind-nav-1 (Leon): kein Scrollsprung beim Belegen, Fokus in
+/* grab-long-1 (Leon): kein Scrollsprung beim Belegen, Fokus in
    der Tabelle sichtbar (auch Mehrfach-Label), X leer = blass
    aber fokussierbar, Zeilen animieren nur beim Oeffnen. */
 .editor-layout-spacer{display:none}

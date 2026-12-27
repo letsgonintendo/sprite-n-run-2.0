@@ -1,6 +1,6 @@
 // Schild bleibt nach Treffer oben + Greifen durchs Schild (Leon)
 import assert from 'node:assert'; import fs from 'node:fs';
-import { makeState, step, hurt, FIGHT, botInput, tryGrab, GRAB_VARIANTS, grabReach, attackHitboxes } from '../src/basic.js';
+import { makeState, step, hurt, FIGHT, botInput, tryGrab, GRAB_VARIANTS, GRAB_SPEC, grabReach, attackHitboxes, loopDelta } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -65,11 +65,11 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(p.holding && foe.heldBy === 0 && !foe.shielding,
      'Greifen geht durchs Schild, Gegner festgehalten');
   const hp0 = foe.percent;
-  step(s,[{...idle,right:true,quick:true,quickPressed:true},idle],DT);
+  step(s,[{...idle,right:true},idle],DT);
   ok(!p.holding && foe.heldBy === -1 && foe.percent === hp0 - 16 && foe.vx > 300,
      'Vorwaertswurf: Schaden + Knock');
 }
-// Wurf hoch/runter/rueck, Pummel, Mashen befreit
+// Wurf hoch/runter/rueck, Grab-Schlaege, 2-s-Loslassen
 {
   const setup = () => { const s = makeState('2p'); ground(s);
     const p = s.players[0], foe = s.players[1];
@@ -77,19 +77,22 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
     step(s,[grab,idle],DT); run(s,idle,20); return [s,p,foe]; };
   let [s,p,foe] = setup();
   ok(p.holding, 'Grab trifft ohne Schild');
-  step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
-  ok(p.holding && foe.percent === 497, 'Pummel haelt weiter, -3 %');
-  step(s,[{...idle,up:true,special:true,specialPressed:true},idle],DT);
-  ok(foe.percent === 483 && foe.vy < -400, 'Wurf nach oben -14 %');
+  step(s,[grab,idle],DT);
+  ok(p.holding && foe.percent === 490 && p.pummelCount === 1,
+     'Grab erneut = Schlag 1, exakt -10 %');
+  step(s,[{...idle,up:true},idle],DT);
+  ok(foe.percent === 476 && foe.vy < -400, 'Frisch hoch steuern = Wurf nach oben -14 %');
   [s,p,foe] = setup();
-  step(s,[{...idle,left:true,grab:true,grabPressed:true},idle],DT);
+  step(s,[{...idle,left:true},idle],DT);
   ok(foe.vx < -300 && p.face === -1, 'Rueckwurf dreht + knockt zurueck');
   [s,p,foe] = setup();
   const t0 = p.holdT;
+  ok(t0 <= 2 && t0 > 1.7, 'Grab-Fenster startet bei 2,0 s');
   for (let i=0;i<4;i++) step(s,[idle,{...idle,quick:true,quickPressed:true}],DT);
-  ok(p.holdT < t0 - 0.4, 'Mashen verkuerzt Haltezeit');
+  ok(Math.abs(p.holdT - (t0 - 4*DT)) < 0.001,
+     'Mashen verkuerzt Leons 2-s-Regel nicht');
   run(s,idle,240);
-  ok(!p.holding && foe.heldBy === -1, 'Befreiung nach Haltezeit');
+  ok(!p.holding && foe.heldBy === -1, 'Automatisches Loslassen nach 2 s ohne Aktion');
 }
 // Whiff punishable, Dodge weicht aus, Shield-Grab, Dash-Grab Reichweite
 {
@@ -119,12 +122,16 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   me.x = 500; me.face = -1; foe.x = 430; foe.face = 1; foe.shielding = true;
   const inp = botInput(s, DT);
   ok(inp.grab && inp.grabPressed, 'Bot greift durch Schild');
-  me.holding = true; foe.heldBy = 1;
+  me.holding = true; foe.heldBy = 1; me.holdT = 2; me.pummelCount = 0;
   const inp2 = botInput(s, DT);
-  ok(inp2.quickPressed && (inp2.left || inp2.right), 'Bot wirft Gehaltenen');
+  ok(inp2.grabPressed && !inp2.left && !inp2.right,
+     'Bot: Grab erneut = Schlag statt alter Schnell-Wurf');
+  for (let i=0;i<240 && me.holding;i++) step(s,[idle,botInput(s,DT)],DT);
+  ok(!me.holding && foe.heldBy === -1 && foe.percent === 500 - 30 - 16,
+     'Bot macht 3x10 % und wirft dann frisch vorwaerts');
   me.holding = false; me.heldBy = 0; foe.heldBy = -1;
   const inp3 = botInput(s, DT);
-  ok(inp3.quick, 'Bot masht wenn festgehalten');
+  ok(!inp3.quick && !inp3.grab, 'Bot befreit sich nicht frueher durch Mashen');
 }
 
 // Guide-Varianten: Pivot / Roll-Cancel-Boost / Tomahawk / Whiff
@@ -144,7 +151,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 500; p.face = 1; p.vx = 420; foe.x = 415; foe.face = 1; foe.shielding = true;
   step(s,[{...idle,left:true,grab:true,grabPressed:true},holdShield],DT);
-  ok(p.grabKind === 'pivot' && p.face === -1 && grabReach(p) === 110,
+  ok(p.grabKind === 'pivot' && p.face === -1 && grabReach(p) === 220,
      'Pivot-Grab dreht um, groesste Reichweite');
   run(s,idle,25,holdShield);
   ok(p.holding && foe.heldBy === 0, 'Pivot-Grab greift Gegner im Ruecken durchs Schild');
@@ -156,7 +163,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(a.shielding && a.dodgeKind !== 'roll',
      'Dash + Schild zieht Schild hoch, Rolle noch nicht draussen');
   step(s2,[{...idle,right:true,shield:true,quick:true,quickPressed:true},holdShield],DT);
-  ok(a.grabKind === 'rollcancel' && grabReach(a) === 112 && a.vx >= 500,
+  ok(a.grabKind === 'rollcancel' && grabReach(a) === 224 && a.vx >= 500,
      'Dash -> Schild -> Schnell = Roll-Cancel-Boost-Grab, schiesst vor');
   run(s2,{...idle,right:true},30,holdShield);
   ok(a.holding && b.heldBy === 0, 'Roll-Cancel-Grab greift durchs Schild, weiter als Stand');
@@ -166,7 +173,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   s2b.players[1].x = 900;
   step(s2b,[{...idle,right:true,shield:true,shieldPressed:true,
     quick:true,quickPressed:true},idle],DT);
-  ok(a2.grabKind === 'dash' && grabReach(a2) === 96,
+  ok(a2.grabKind === 'dash' && grabReach(a2) === 192,
      'Schild+Schnell gleichzeitig = nur Dash-Grab, kein Roll-Cancel');
   // Fenster verpasst: Schild im Dash, Schnell zu spaet = kein Grab
   const s2c = makeState('2p'), a3 = s2c.players[0]; ground(s2c);
@@ -194,7 +201,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s2e,[{...idle,right:true,quick:true,quickPressed:true},holdShield],DT);
   ok(a5.attackKind === 'dash', 'Dash-Angriff laeuft');
   step(s2e,[{...idle,right:true,grab:true,grabPressed:true},holdShield],DT);
-  ok(a5.grabKind === 'boostgrab' && grabReach(a5) === 104 && a5.vx >= 440,
+  ok(a5.grabKind === 'boostgrab' && grabReach(a5) === 208 && a5.vx >= 440,
      'Boost-Grab bricht Dash-Angriff ab, mehr Reichweite als Dash-Grab');
   run(s2e,{...idle,right:true},30,holdShield);
   ok(a5.holding && b5.heldBy === 0, 'Boost-Grab greift durchs Schild');
@@ -213,7 +220,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   b7.x = 415; b7.shielding = true;
   step(s2g,[{...idle,right:true,quick:true,quickPressed:true},holdShield],DT);
   step(s2g,[{...idle,left:true,grab:true,grabPressed:true},holdShield],DT);
-  ok(a7.grabKind === 'boostpivot' && a7.face === -1 && grabReach(a7) === 108,
+  ok(a7.grabKind === 'boostpivot' && a7.face === -1 && grabReach(a7) === 216,
      'Boost-Pivot-Grab dreht um');
   run(s2g,{...idle,left:true},30,holdShield);
   ok(a7.holding && b7.heldBy === 0, 'Boost-Pivot greift Gegner im Ruecken durchs Schild');
@@ -232,8 +239,84 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s4,[{...idle,right:true,grab:true,grabPressed:true},idle],DT);
   run(s4,idle,24);
   const boxes = attackHitboxes(e);
-  ok(e.grabKind === 'dash' && boxes.length && boxes[0].w <= 96 && boxes[0].w > 60,
+  ok(e.grabKind === 'dash' && boxes.length && boxes[0].w <= 192 && boxes[0].w > 120,
      'Dash-Grab Hitbox = sichtbare Laenge');
+}
+
+
+// Leon 27.12.: doppelte Laenge, 3x10 %, Richtungs-Wuerfe, 2 s
+{
+  const expected = { stand:156, shield:156, dash:192, boostgrab:208,
+    boostpivot:216, pivot:220, rollcancel:224, tomahawk:168 };
+  for (const [kind, reach] of Object.entries(expected))
+    ok(GRAB_VARIANTS[kind].reach === reach &&
+       grabReach({ grabKind: kind }) === reach,
+       `Reichweite ${kind} exakt doppelt: ${reach}`);
+  ok(GRAB_SPEC.pummelDamage === 10 && GRAB_SPEC.pummelMax === 3 &&
+     GRAB_SPEC.holdIdleTime === 2, 'Grab-Spec 3x10 % und 2,0 s');
+
+  const setup = () => { const s = makeState('2p'); ground(s);
+    const p = s.players[0], foe = s.players[1];
+    p.x = 400; p.face = 1; foe.x = 470; foe.face = -1;
+    step(s,[grab,idle],DT); run(s,idle,20); return [s,p,foe]; };
+
+  // Drei Schlaege, vierter ohne Schaden und ohne Timer-Reset
+  let [s,p,foe] = setup();
+  for (let hit = 1; hit <= 3; hit++) {
+    step(s,[grab,idle],DT);
+    ok(p.holding && p.pummelCount === hit &&
+       foe.percent === 500 - hit * 10 && p.pummelAnimT > 0 &&
+       foe.hitAnimT > 0, `Grab-Schlag ${hit}/3 exakt -10 % mit Animation`);
+    run(s,idle,40);
+  }
+  const holdBeforeFourth = p.holdT;
+  step(s,[grab,idle],DT);
+  ok(p.holding && foe.percent === 470 &&
+     Math.abs(p.holdT - (holdBeforeFourth - DT)) < 0.001,
+     'Vierter Grab-Druck: kein Schlag, kein Timer-Reset');
+
+  // Schlag startet das 2-s-Fenster neu
+  [s,p,foe] = setup();
+  run(s,idle,180); // 1,5 s nichts
+  ok(p.holding, 'Nach 1,5 s noch gehalten');
+  step(s,[grab,idle],DT);
+  ok(foe.percent === 490 && p.holdT > 1.99, 'Schlag startet 2 s neu');
+  run(s,idle,180);
+  ok(p.holding, 'Weitere 1,5 s nach Schlag noch gehalten');
+  run(s,idle,70);
+  ok(!p.holding && foe.heldBy === -1 && foe.percent === 490,
+     'Nach 2 s ohne Aktion losgelassen, kein Wurfschaden');
+
+  // Gehaltene Richtung wirft nicht, frische schon; alle Richtungen
+  [s,p,foe] = setup();
+  p.prevInputRight = true;
+  step(s,[{...idle,right:true},idle],DT);
+  ok(p.holding, 'Schon gehaltene Richtung wirft nicht');
+  step(s,[idle,idle],DT);
+  step(s,[{...idle,right:true},idle],DT);
+  ok(!p.holding && foe.vx > 300 && foe.percent === 484 && foe.throwStunT > 0,
+     'Frisch rechts = Vorwaertswurf mit Wurf-Stun');
+  [s,p,foe] = setup();
+  step(s,[{...idle,left:true},idle],DT);
+  ok(!p.holding && foe.vx < -300 && foe.percent === 482 && p.face === -1,
+     'Frisch links = Rueckwurf');
+  [s,p,foe] = setup();
+  step(s,[{...idle,up:true},idle],DT);
+  ok(!p.holding && foe.vy < -400 && foe.percent === 486,
+     'Frisch hoch = Wurf nach oben');
+
+  // Runter: Bodenschlag + diagonal ca. eine Character-Laenge
+  [s,p,foe] = setup();
+  const slamX = foe.x;
+  step(s,[{...idle,down:true},idle],DT);
+  ok(!p.holding && foe.percent === 484 && foe.vx > 0 && foe.vy < 0 &&
+     foe.downBounceT > 0, 'Frisch runter = Bodenschlag, diagonaler Abpraller');
+  for (let i=0;i<160 && (!foe.grounded || foe.throwStunT > 0);i++)
+    step(s,[idle,idle],DT);
+  const bounceDx = loopDelta(slamX, foe.x);
+  ok(bounceDx > 72 && bounceDx < 125,
+     `Abpraller ca. eine Character-Laenge (${bounceDx.toFixed(0)} px)`);
+  ok(foe.throwStunT === 0, 'Nach Wurf-Stun wieder steuerbar');
 }
 
 // Verdrahtung Touch/Layout/Tastatur/Controller/Hilfe/Cache
@@ -251,12 +334,12 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      basic.includes('Greifen:[4,5]') && basic.includes('Schild:[6,7]'),
      'Tastatur J/M + Controller Bumper Greifen, Trigger Schild');
   ok(html.includes('durch das Schild durch') && html.includes('gratis Hit') &&
-     html.includes('hört nach einem Treffer nicht auf') && html.includes('Mashen') && html.includes('Pivot-Grab') &&
+     html.includes('hört nach einem Treffer nicht auf') && html.includes('doppelte Länge') && html.includes('3 Schläge à 10 %') && html.includes('2 Sekunden nichts') && html.includes('Pivot-Grab') &&
      html.includes('Roll-Cancel-Boost-Grab') && html.includes('Boost-Grab') && html.includes('Tomahawk-Grab'),
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('bind-nav-1') && sw.includes('bind-nav-1') &&
-     basic.includes('bind-nav-1') && menus.includes('bind-nav-1'), 'Cache-Bust bind-nav-1');
+  ok(html.includes('grab-long-1') && sw.includes('grab-long-1') &&
+     basic.includes('grab-long-1') && menus.includes('grab-long-1'), 'Cache-Bust grab-long-1');
 }
 console.log(`grab: ${n} ok`);

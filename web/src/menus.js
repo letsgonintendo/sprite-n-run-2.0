@@ -6,10 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=bind-nav-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=bind-nav-1';
+import { MAPS } from './maps.js?v=grab-long-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=grab-long-1';
 import { clampTouchLayoutCenter, touchLayoutPreview }
-  from './basic.js?v=bind-nav-1';
+  from './basic.js?v=grab-long-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2336,4 +2336,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-long-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

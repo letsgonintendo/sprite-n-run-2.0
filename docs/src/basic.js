@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=bind-nav-1';
+import { MAPS, mapByName } from './maps.js?v=grab-long-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -173,7 +173,7 @@ export const DAMAGE_SPEC = Object.freeze({
   jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
   down: 10, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
   dair: 14, side: 8, missile: 20, bomb: 20, stomp: 10,
-  poundHead: 24, poundShock: 12, pummel: 3,
+  poundHead: 24, poundShock: 12, pummel: 10,
   throwUp: 14, throwDown: 16, throwBack: 18, throwForward: 16,
   enemy: Object.freeze({ walker: 10, turtle: 10, spiky: 13,
     flyer: 11, ghost: 12, plant: 16, lavaBubble: 16 }),
@@ -224,15 +224,24 @@ export const POUND_SPEC = Object.freeze({
 // aus, Schild+Schnell gleichzeitig ist nur ein Dash-Grab.
 // Boost-Grab = Dash-Angriff in den ersten 3 Frames mit Greifen
 // abbrechen, der Schwung geht in den Grab (auch als Pivot).
+// Leon: Greifen doppelte Laenge - jede bisherige Reichweite
+// exakt x2 (Stand 78->156, Dash 96->192, Roll-Cancel 112->224
+// usw.). Sichtbarer Greifstrahl/Klaue = diese Hitbox.
+export const GRAB_SPEC = Object.freeze({
+  reachFactor: 2, pummelDamage: 10, pummelMax: 3,
+  pummelCooldown: 0.28, holdIdleTime: 2.0,
+  downBounceDistance: DUMMY.h, // eine Character-Laenge
+  downBounceVx: 245, downBounceVy: -385,
+});
 export const GRAB_VARIANTS = Object.freeze({
-  stand:      Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Greifen' }),
-  shield:     Object.freeze({ reach: 78,  cooldown: 0.56, label: 'Shield-Grab' }),
-  dash:       Object.freeze({ reach: 96,  cooldown: 0.78, label: 'Dash-Grab' }),
-  boostgrab:  Object.freeze({ reach: 104, cooldown: 0.80, label: 'Boost-Grab' }),
-  boostpivot: Object.freeze({ reach: 108, cooldown: 0.80, label: 'Boost-Pivot-Grab' }),
-  pivot:      Object.freeze({ reach: 110, cooldown: 0.72, label: 'Pivot-Grab' }),
-  rollcancel: Object.freeze({ reach: 112, cooldown: 0.84, label: 'Roll-Cancel-Boost-Grab' }),
-  tomahawk:   Object.freeze({ reach: 84,  cooldown: 0.58, label: 'Tomahawk-Grab' }),
+  stand:      Object.freeze({ reach: 156, cooldown: 0.56, label: 'Greifen' }),
+  shield:     Object.freeze({ reach: 156, cooldown: 0.56, label: 'Shield-Grab' }),
+  dash:       Object.freeze({ reach: 192, cooldown: 0.78, label: 'Dash-Grab' }),
+  boostgrab:  Object.freeze({ reach: 208, cooldown: 0.80, label: 'Boost-Grab' }),
+  boostpivot: Object.freeze({ reach: 216, cooldown: 0.80, label: 'Boost-Pivot-Grab' }),
+  pivot:      Object.freeze({ reach: 220, cooldown: 0.72, label: 'Pivot-Grab' }),
+  rollcancel: Object.freeze({ reach: 224, cooldown: 0.84, label: 'Roll-Cancel-Boost-Grab' }),
+  tomahawk:   Object.freeze({ reach: 168, cooldown: 0.58, label: 'Tomahawk-Grab' }),
 });
 export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand).reach;
 // Sichtbare Blasengroesse = Schild-HP (Leon): voll deckt sie den
@@ -769,6 +778,9 @@ export function makePlayer(id, x) {
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, dodgeForm: '', dodgeSpin: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
+    pummelCount: 0, pummelAnimT: 0, throwStunT: 0, downBounceT: 0,
+    prevInputLeft: false, prevInputRight: false,
+    prevInputUp: false, prevInputDown: false,
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
@@ -1437,7 +1449,8 @@ export function updateEnemies(state, dt) {
 
 export function releaseGrab(state, holder) {
   const foe = state.players[1 - holder.id];
-  if (holder.holding) { holder.holding = false; holder.holdT = 0; }
+  if (holder.holding) { holder.holding = false; holder.holdT = 0;
+    holder.pummelCount = 0; holder.pummelAnimT = 0; }
   if (foe.heldBy === holder.id) {
     foe.heldBy = -1; foe.invuln = Math.max(foe.invuln, 0.18);
   }
@@ -1472,6 +1485,8 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   }
   if (knock.grabThrow) { // Wurf: Schild schuetzt nicht mehr
     victim.shielding = false; victim.heldBy = -1; attacker.holding = false;
+    attacker.holdT = 0; attacker.pummelCount = 0; attacker.pummelAnimT = 0;
+    victim.throwStunT = knock.throwStun ?? 0.35;
   } else if (victim.heldBy >= 0 && victim.heldBy !== attacker.id) return false;
   const percentDamage = clampPercentDamage(
     knock.percentDamage ?? knock.damage ?? DAMAGE_SPEC.side);
@@ -1569,9 +1584,10 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
 
 // Greifen geht durch das Schild (Leon, Smash-Prinzip): auch
 // Parry-Fenster schuetzt nicht, nur Dodge-Unverwundbarkeit und
-// Abstand/Whiff retten. Erfolg = Gegner festgehalten, dann
-// Richtung + Schnell/Spezial/Greifen = Wurf, Schnell neutral =
-// Pummel, Gegner kann sich durch Mashen frueher befreien.
+// Abstand/Whiff retten. Erfolg = Gegner festgehalten. Dann:
+// Grab erneut druecken = bis zu 3 Schlaege a 10 %; frisch in
+// eine Richtung steuern = Wurf dorthin; 2 s nichts tun =
+// automatisches Loslassen. Mashen verkuerzt das nicht.
 export function tryGrab(state, attacker, victim) {
   if (state.over || victim.heldBy >= 0 || attacker.holding) return false;
   // Waehrend des Ausweichens nicht greifbar (Leon), ganze Animation
@@ -1585,12 +1601,13 @@ export function tryGrab(state, attacker, victim) {
   victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
   attacker.holding = true;
-  // Weniger Prozent uebrig = laenger gehalten
-  attacker.holdT = 0.85 + (PERCENT_SPEC.max -
-    Math.max(0, victim.percent ?? PERCENT_SPEC.max)) / PERCENT_SPEC.max * 1.1;
-  attacker.pummelCd = 0;
+  // 2,0 s Inaktivitaets-Fenster ab erfolgreichem Grab (Leon).
+  // Jeder der max. 3 Schlaege startet das Fenster neu.
+  attacker.holdT = GRAB_SPEC.holdIdleTime;
+  attacker.pummelCd = 0; attacker.pummelCount = 0;
+  attacker.pummelAnimT = 0;
   attacker.attackT = 0; attacker.hitDone = true;
-  state.message = `${attacker.name} greift ${victim.name}! Richtung+Knopf = Wurf`;
+  state.message = `${attacker.name} greift ${victim.name}! Greifen = Schlag (max. 3×10 %), Richtung = Wurf`;
   return true;
 }
 // Fussball-Hit-Sequenz (Leon): Der getroffene Gegner wird
@@ -1716,6 +1733,14 @@ export function stepPlayer(state, p, input, dt) {
   // Druck in der Luft zaehlt, gehaltenes Runter vom Ducken nicht.
   const downPressed = !!input.down && !p.prevDown;
   p.prevDown = !!input.down;
+  // Frische Richtung fuer den Wurf aus dem Grab (Leon): nur
+  // neu Steuern wirft, eine schon gehaltene Richtung nicht.
+  const freshLeft = !!input.left && !p.prevInputLeft;
+  const freshRight = !!input.right && !p.prevInputRight;
+  const freshUp = !!input.up && !p.prevInputUp;
+  const freshDown = !!input.down && !p.prevInputDown;
+  p.prevInputLeft = !!input.left; p.prevInputRight = !!input.right;
+  p.prevInputUp = !!input.up; p.prevInputDown = !!input.down;
   p.poundLandT = Math.max(0, (p.poundLandT || 0) - dt);
   const vxStart = p.vx; // fuer Pivot-Grab (Umdrehen im Lauf)
   const faceStart = p.face; // fuer Boost-Pivot (Richtung umkehren)
@@ -1748,6 +1773,8 @@ export function stepPlayer(state, p, input, dt) {
     if (p.shieldBreakT === 0) p.shieldHp = FIGHT.shield.max * 0.55;
   }
   p.pummelCd = Math.max(0, (p.pummelCd||0) - dt);
+  p.pummelAnimT = Math.max(0, (p.pummelAnimT||0) - dt);
+  p.downBounceT = Math.max(0, (p.downBounceT||0) - dt);
   p.missileFreezeT = Math.max(0, (p.missileFreezeT||0) - dt);
   p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
   const foeP = state.players[1 - p.id];
@@ -1771,13 +1798,19 @@ export function stepPlayer(state, p, input, dt) {
     p.vx = 0; p.vy = 0; p.shielding = false; p.ducking = false;
     return;
   }
+  if (p.throwStunT > 0) {
+    // Wurf-Stun: erst danach wieder steuerbar (Leon).
+    p.throwStunT = Math.max(0, p.throwStunT - dt);
+    p.shielding = false; p.ducking = false; p.attackT = 0;
+    p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
+    if (p.grounded) p.vx *= Math.max(0, 1 - 7 * dt);
+    moveAndCollide(state, p, dt);
+    return;
+  }
   if (p.heldBy >= 0) {
-    // Festgehalten: keine Aktionen, Mashen (Knopf-Druecke)
-    // verkuerzt die Haltezeit, Position haelt der Greifer.
-    const holder = state.players[p.heldBy];
-    if (input.quickPressed || input.specialPressed || input.grabPressed ||
-        input.jumpPressed || input.shieldPressed)
-      holder.holdT -= 0.14;
+    // Festgehalten: keine Aktionen. Mashen verkuerzt Leons
+    // 2-Sekunden-Regel nicht; losgelassen wird nur durch Wurf,
+    // Treffer auf den Greifer oder 2 s ohne Aktion.
     p.vx = 0; p.vy = 0; p.shielding = false; p.ducking = false;
     moveAndCollide(state, p, dt);
     return;
@@ -1786,42 +1819,62 @@ export function stepPlayer(state, p, input, dt) {
     p.holdT -= dt; p.vx = 0; p.shielding = false; p.ducking = false;
     foeP.x = wrapX(p.x + p.face * (p.w + 6)); foeP.y = p.y;
     foeP.face = -p.face; foeP.grounded = p.grounded;
-    const throwDir = input.up && !input.down ? 'up'
-      : input.down && !input.up ? 'down'
-      : dir !== 0 ? (dir === p.face ? 'forward' : 'back') : '';
-    const throwPressed = input.quickPressed || input.specialPressed ||
-      input.grabPressed;
-    if (throwDir && throwPressed) {
+    // Loslassen nur durch frisches Steuern in eine Richtung
+    // (Leon): hoch/runter/rechts/links wirft sofort dorthin.
+    const throwDir = freshDown ? 'down'
+      : freshUp ? 'up'
+      : freshRight ? (p.face > 0 ? 'forward' : 'back')
+      : freshLeft ? (p.face < 0 ? 'forward' : 'back') : '';
+    if (throwDir) {
       const knock = throwDir === 'up'
-        ? { x: 120, y: -640, grabThrow: true, percentDamage: DAMAGE_SPEC.throwUp }
+        ? { x: 120, y: -640, grabThrow: true, throwStun: 0.38,
+            percentDamage: DAMAGE_SPEC.throwUp }
         : throwDir === 'down'
-        ? { x: 220, y: -180, grabThrow: true, percentDamage: DAMAGE_SPEC.throwDown }
+        // Auf den Boden schlagen, dann diagonal eine Character-
+        // Laenge in Blickrichtung abprallen (Leon).
+        ? { x: GRAB_SPEC.downBounceVx, y: GRAB_SPEC.downBounceVy,
+            grabThrow: true, throwStun: 0.45,
+            percentDamage: DAMAGE_SPEC.throwDown }
         : throwDir === 'back'
-        ? { x: 540, y: -300, grabThrow: true, percentDamage: DAMAGE_SPEC.throwBack }
-        : { x: 500, y: -280, grabThrow: true, percentDamage: DAMAGE_SPEC.throwForward };
+        ? { x: 540, y: -300, grabThrow: true, throwStun: 0.38,
+            percentDamage: DAMAGE_SPEC.throwBack }
+        : { x: 500, y: -280, grabThrow: true, throwStun: 0.38,
+            percentDamage: DAMAGE_SPEC.throwForward };
       const tdir = throwDir === 'back' ? -p.face : p.face;
       if (throwDir === 'back') p.face = -p.face;
+      if (throwDir === 'down') foeP.downBounceT = 0.45;
       state.message = `${p.name}: ${throwDir === 'up' ? 'Wurf nach oben'
-        : throwDir === 'down' ? 'Wurf nach unten'
+        : throwDir === 'down' ? 'Bodenschlag – diagonaler Abpraller'
         : throwDir === 'back' ? 'Rückwurf' : 'Vorwärtswurf'}!`;
       hurt(state, p, foeP, tdir, knock);
       p.attackCd = Math.max(p.attackCd, 0.35);
-    } else if (input.quickPressed && p.pummelCd <= 0) {
-      // Pummel: kleiner Prozent-Treffer, verlaengert Halten leicht
-      p.pummelCd = 0.28; p.holdT += 0.10;
+    } else if (input.grabPressed && p.pummelCd <= 0 &&
+        (p.pummelCount || 0) < GRAB_SPEC.pummelMax) {
+      // Mehrfach Grab druecken = bis zu 3 Schlaege a exakt
+      // 10 % (Leon). Jeder Schlag startet das 2-s-Fenster neu.
+      p.pummelCd = GRAB_SPEC.pummelCooldown;
+      p.pummelCount = (p.pummelCount || 0) + 1;
+      p.pummelAnimT = 0.24;
+      p.holdT = GRAB_SPEC.holdIdleTime;
       foeP.invuln = 0;
       foeP.percent = Math.max(0,
-        (foeP.percent ?? PERCENT_SPEC.max) - DAMAGE_SPEC.pummel);
-      foeP.lastPercentDamage = DAMAGE_SPEC.pummel;
-      foeP.hitAnimT = 0.20;
-      state.message = `${p.name}: Pummel! (−${DAMAGE_SPEC.pummel} % → ${Math.ceil(foeP.percent)} %)`;
+        (foeP.percent ?? PERCENT_SPEC.max) - GRAB_SPEC.pummelDamage);
+      foeP.lastPercentDamage = GRAB_SPEC.pummelDamage;
+      foeP.hitAnimT = 0.24;
+      state.message = `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)`;
       if (foeP.percent <= 0) {
-        p.holding = false; p.holdT = 0; foeP.heldBy = -1;
+        p.holding = false; p.holdT = 0; p.pummelCount = 0;
+        foeP.heldBy = -1;
         startCoffin(state, p, foeP);
       }
+    } else if (input.grabPressed &&
+        (p.pummelCount || 0) >= GRAB_SPEC.pummelMax) {
+      // Vierter und weitere Grab-Drücke: kein weiterer Schlag,
+      // und sie starten das 2-s-Fenster auch nicht neu.
+      state.message = `${p.name}: Maximal 3 Grab-Schläge – Richtung = Wurf`;
     } else if (p.holdT <= 0) {
       releaseGrab(state, p);
-      state.message = `${foeP.name} befreit sich!`;
+      state.message = `${foeP.name} wird nach 2 Sekunden losgelassen!`;
     }
     moveAndCollide(state, p, dt);
     return;
@@ -2464,18 +2517,28 @@ export function botInput(state, dt) {
       return input;
     }
   }
-  // Bot greift wie ein Mensch: Gegner haelt Schild nah = Greifen
-  // durchs Schild; festgehalten = mashen; haelt selbst = werfen.
+  // Bot greift wie ein Mensch (Leon): doppelte Reichweite durchs
+  // Schild; haelt selbst = bis zu 3 Grab-Schlaege a 10 %, dann
+  // frisch in eine Richtung steuern = Wurf. Festgehalten kann
+  // er sich nicht frueher befreien (2-s-Regel gilt auch fuer ihn).
   if (me.heldBy >= 0) {
-    input.quick = true; input.quickPressed = Math.random() < 0.5;
+    input.left = input.right = input.up = input.down = false;
     return input;
   }
   if (me.holding) {
-    input.right = me.face > 0; input.left = me.face < 0;
-    input.quick = true; input.quickPressed = true;
+    input.left = input.right = input.up = input.down = false;
+    if ((me.pummelCount || 0) < GRAB_SPEC.pummelMax && me.pummelCd <= 0) {
+      input.grab = true; input.grabPressed = true;
+    } else if ((me.pummelCount || 0) >= GRAB_SPEC.pummelMax) {
+      // Nach dem dritten Schlag frisch werfen: schwacher Gegner
+      // Bodenschlag/Abpraller, sonst vorwaerts.
+      if ((foe.percent ?? PERCENT_SPEC.max) <= 220) input.down = true;
+      else if (me.face > 0) input.right = true;
+      else input.left = true;
+    }
     return input;
   }
-  if (profile.grab && me.grounded && foe.shielding && Math.abs(foeDx) < 105 &&
+  if (profile.grab && me.grounded && foe.shielding && Math.abs(foeDx) < 175 &&
       Math.abs(foe.y - me.y) < 70 && me.attackCd <= 0 && me.attackT <= 0) {
     me.face = Math.sign(foeDx) || me.face;
     input.grab = true; input.grabPressed = true;
@@ -3337,6 +3400,23 @@ if (typeof document !== 'undefined') {
         ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(shoulder.x, shoulder.y);
         ctx.lineTo(cx + f * (p.w + 6), shoulder.y); ctx.stroke();
+        if (p.pummelAnimT > 0) { // sichtbarer Grab-Schlag zur Faust
+          const prog = 1 - p.pummelAnimT / 0.24;
+          const punchX = shoulder.x + f * (p.w + 2) *
+            Math.sin(Math.min(1, prog) * Math.PI);
+          ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.moveTo(shoulder.x, shoulder.y + 10);
+          ctx.lineTo(punchX, shoulder.y + 4); ctx.stroke();
+          ctx.fillStyle = '#fff7ed';
+          ctx.beginPath(); ctx.arc(punchX + f * 8, shoulder.y + 2,
+            7 + 5 * Math.sin(Math.min(1, prog) * Math.PI), 0, 7);
+          ctx.fill();
+        }
+      }
+      if (p.downBounceT > 0) { // Bodenschlag-Aufprall sichtbar
+        ctx.strokeStyle = 'rgba(253,224,71,.95)'; ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(cx, y + p.h - 3, 34, 9, 0, 0, 7); ctx.stroke();
       }
       if (charging || (p.chargeT || 0) > 0) {
         // Ladekugel waechst, Groesse = spaetere Hitbox. Nach
@@ -4062,8 +4142,8 @@ if (typeof document !== 'undefined') {
       : a.poundPhase === 'fall' ? '⬇⬇ STAMPFATTACKE'
       : a.poundLandT > 0 ? '💥 Stampf-Landung'
       : a.missileFreezeT > 0 ? '🚀 Raketen-Freeze'
-      : a.holding ? '🤚 Festgehalten! Richtung+Knopf = Wurf'
-      : a.heldBy >= 0 ? '🤚 Festgehalten – mashen zum Befreien!'
+      : a.holding ? '🤚 Festgehalten! Greifen = Schlag max. 3×10 % · Richtung = Wurf · 2 s = loslassen'
+      : a.heldBy >= 0 ? '🤚 Festgehalten! Nach 2 s ohne Aktion wirst du losgelassen'
       : a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – ausgeknockt!'
       : a.parryFlashT > 0 ? '✨ PARRY!'
       : a.dodgeT > 0 ? (a.dodgeForm === 'pirouette'
@@ -4279,5 +4359,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-long-1',{updateViaCache:'none'}).catch(() => {});
 }

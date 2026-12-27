@@ -1,4 +1,4 @@
-// bind-nav-1 (Leon Playtest): kein Scrollsprung beim Belegen,
+// grab-long-1 (Leon Playtest): kein Scrollsprung beim Belegen,
 // Neu belegen mit einem Klick (ersetzt / Mehrfach ergaenzt, X
 // nicht noetig), Tabellen-Navigation: runter/hoch nie aufs X,
 // rechts Neu->Mehrfach->X, links X->Mehrfach und von
@@ -80,6 +80,6 @@ ok(!menus.includes("scrollIntoView?.({block:'nearest',behavior:'smooth'})"),
   'kein smooth scrollsprung');
 ok(html.includes('nie aufs ✕')&&html.includes('springt beim'),
   'hilfe navigation');
-ok(html.includes('bind-nav-1')&&sw.includes('bind-nav-1')&&
-   sw.includes('src/menus.js?v=bind-nav-1'),'cache bind-nav-1');
+ok(html.includes('grab-long-1')&&sw.includes('grab-long-1')&&
+   sw.includes('src/menus.js?v=grab-long-1'),'cache grab-long-1');
 console.log(`bind-nav ${n} ok`);
