@@ -122,8 +122,8 @@ ok(menus.includes('touchPlayerFix1')&&menus.includes("selection.touchVisibility=
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('percent-dodge-1')&&sw.includes('percent-dodge-1')&&
-   sw.includes('src/maps.js?v=percent-dodge-1'),'Cache-Bust percent-dodge-1');
+ok(html.includes('hud-wonder-1')&&sw.includes('hud-wonder-1')&&
+   sw.includes('src/maps.js?v=hud-wonder-1'),'Cache-Bust hud-wonder-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

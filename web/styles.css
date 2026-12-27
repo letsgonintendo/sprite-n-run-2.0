@@ -3713,3 +3713,19 @@ body.touch-split-p1 .game-pause-button{
 .cat-input-mode.input-mode-controller{--cat-color:#38bdf8}
 .cat-input-mode.input-mode-controller .input-mode-label{color:#7dd3fc;
   text-shadow:0 0 14px rgba(56,189,248,.65)}
+
+/* Wonder-HUD (Leon): Leben/Muenzen/Sprites als runde Canvas-
+   Badges oben, Prozent-Pille unten mittig, Sprite-Pfeil immer
+   im Bild. Die alte DOM-Scorezeile bleibt fuer Screenreader/
+   Fallback im DOM, tritt aber visuell hinter die Badges zurueck,
+   damit nichts doppelt oder verdeckt wird. */
+.hud .player-score{visibility:hidden}
+.hud .title{
+  border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,251,235,.94),rgba(219,234,254,.92));
+  border:2.5px solid rgba(255,255,255,.95);
+  box-shadow:0 4px 14px rgba(15,23,42,.38);
+  color:#172554;text-shadow:none;padding:4px 14px;
+}
+.hud .title .hud-version{color:#2563eb}
+.hud .title #roundLabel{color:#334155;opacity:1;font-weight:700}

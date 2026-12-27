@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=percent-dodge-1';
+import { MAPS, mapByName } from './maps.js?v=hud-wonder-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -314,6 +314,80 @@ export function percentHudLayout(width, height, mode) {
     const cx = width / 2 + (player === 0 ? -112 : 112);
     return { player, cx, x: cx - w / 2, y, w, h };
   });
+}
+// Wonder-HUD (Leon): fröhliche runde Badges oben fuer Leben,
+// Muenzen und Sprites, dazu immer ein kleiner Pfeil im Bild,
+// der sich frei nach X- und Y-Achse dreht und zur aktiven
+// Sprite zeigt. Eigene Icons, keine kopierten Grafiken.
+export const HUD_SPEC = Object.freeze({
+  arrowRadius: 108, badgeW: 320, badgeH: 74, popTime: 0.38,
+});
+export function spriteArrowFor(player, target) {
+  const px = player.x + (player.w || 0) / 2;
+  const py = player.y + (player.h || 0) / 2;
+  // Kuerzeste Richtung ueber die Loop-Naht, nicht durch die Map
+  let dx = (target?.x ?? px) - px;
+  dx -= Math.round(dx / WORLD.w) * WORLD.w;
+  const dy = (target?.y ?? py) - py;
+  const distance = Math.hypot(dx, dy);
+  return { visible: true, dx, dy, distance,
+    angle: distance < 1 ? -Math.PI / 2 : Math.atan2(dy, dx) };
+}
+export function spriteTargetFor(state, player) {
+  const candidates = [];
+  if (state?.sprite?.active) candidates.push({ ...state.sprite, kind: 'active' });
+  for (const drop of state?.droppedSprites || [])
+    candidates.push({ ...drop, kind: 'dropped' });
+  if (!candidates.length && state?.sprite)
+    candidates.push({ ...state.sprite, kind: 'next' });
+  let best = null;
+  for (const target of candidates) {
+    const arrow = spriteArrowFor(player, target);
+    if (!best || arrow.distance < best.arrow.distance)
+      best = { target, arrow };
+  }
+  return best || { target: { x: player.x, y: player.y, kind: 'next' },
+    arrow: spriteArrowFor(player, player) };
+}
+export function wonderHudLayout(width, height, mode) {
+  const w = Math.min(HUD_SPEC.badgeW,
+    mode === '2p' ? Math.floor(width / 2) - 24 : width - 24);
+  const h = HUD_SPEC.badgeH, y = 12;
+  if (mode === '2p') {
+    const half = Math.floor(width / 2);
+    return [0, 1].map(player => ({ player, x: player * half + 12, y, w, h,
+      halfX: player * half, halfW: player === 0 ? half : width - half }));
+  }
+  return [
+    { player: 0, x: 12, y, w, h, halfX: 0, halfW: width },
+    { player: 1, x: width - w - 12, y, w, h, halfX: 0, halfW: width },
+  ];
+}
+export function wonderHudSegments(box) {
+  const pad = 10, gap = 8, rowY = box.y + 38, rowH = 28;
+  const segW = (box.w - pad * 2 - gap) / 2;
+  return {
+    lives: { x: box.x + box.w - 92, y: box.y + 7, w: 82, h: 28 },
+    coins: { x: box.x + pad, y: rowY, w: segW, h: rowH },
+    sprites: { x: box.x + pad + segW + gap, y: rowY, w: segW, h: rowH },
+  };
+}
+export function hudPlayerValues(state, pl) {
+  const infinite = (state?.livesSetting ?? pl?.lives) >= 100;
+  return {
+    lives: infinite ? '∞' : (pl?.lives ?? state?.livesSetting ?? 5),
+    livesInfinite: infinite,
+    coins: pl?.coins || 0,
+    sprites: pl?.sprites || 0,
+    spritesToWin: state?.spritesToWin || 5,
+    percent: Math.max(0, Math.ceil(pl?.percent ?? PERCENT_SPEC.max)),
+    roundWins: pl?.roundWins || 0,
+    powerHits: pl?.powerHits || 0,
+  };
+}
+export function hudPopScale(age) {
+  if (!(age >= 0) || age > HUD_SPEC.popTime) return 1;
+  return 1 + 0.22 * Math.sin(Math.PI * age / HUD_SPEC.popTime);
 }
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
@@ -3638,36 +3712,190 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
 
-  // Prozent-Anzeige unten mittig wie in Smash (Leon): grosse
-  // Prozentzahl je Spieler mit Name/Farbe/Leben/Sprites.
+  // Wonder-HUD (Leon): runde Badges oben fuer Leben/Muenzen/
+  // Sprites + Prozent unten mittig, eigene Icons, Pop beim
+  // Aendern. Pfeil/HUD sind keine Steuerelemente: fuer alle
+  // sichtbar, Touch-Elemente bleiben nur fuer Touch-Spieler.
+  const hudPrev = [null, null];
+  const hudPopAt = [{}, {}];
+  const hudNow = () => performance.now() / 1000;
+  function hudValuesWithPop(player) {
+    const values = hudPlayerValues(state, state.players[player]);
+    const prev = hudPrev[player];
+    if (prev) for (const key of ['lives','coins','sprites','percent'])
+      if (String(prev[key]) !== String(values[key]))
+        hudPopAt[player][key] = hudNow();
+    hudPrev[player] = values;
+    return values;
+  }
+  const popScaleFor = (player, key) =>
+    hudPopScale(hudNow() - (hudPopAt[player][key] ?? -99));
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+  }
+  function drawCoinIcon(cx, cy, r) {
+    const squash = 0.72 + Math.abs(Math.sin(state.t * 4)) * 0.28;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(squash, 1);
+    ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(146,64,14,.65)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#92400e'; ctx.font = `900 ${Math.round(r * 1.05)}px system-ui`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('★', 0, 1); ctx.restore();
+  }
+  function drawHeartIcon(cx, cy, r) {
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#7f1d1d'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.85);
+    ctx.bezierCurveTo(-r * 1.25, -r * 0.05, -r * 0.72, -r * 1.05, 0, -r * 0.38);
+    ctx.bezierCurveTo(r * 0.72, -r * 1.05, r * 1.25, -r * 0.05, 0, r * 0.85);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.22, r * 0.13, -0.6, 0, 7);
+    ctx.fill(); ctx.restore();
+  }
+  function drawSpriteIcon(cx, cy, r) {
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 8;
+    const flame = ctx.createLinearGradient(0, -r, 0, r);
+    flame.addColorStop(0, '#ffffff'); flame.addColorStop(0.55, '#7dd3fc');
+    flame.addColorStop(1, '#2563eb');
+    ctx.fillStyle = flame; ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.bezierCurveTo(r * 0.85, -r * 0.25, r * 0.72, r * 0.75, 0, r);
+    ctx.bezierCurveTo(-r * 0.72, r * 0.75, -r * 0.85, -r * 0.25, 0, -r);
+    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(-r * 0.52, -r * 0.18, r * 0.42, r * 0.28);
+    ctx.fillRect(r * 0.10, -r * 0.18, r * 0.42, r * 0.28);
+    ctx.fillRect(-r * 0.12, -r * 0.10, r * 0.24, 2.5);
+    ctx.restore();
+  }
+  function drawHudSegment(player, key, seg, drawIcon, text, fill) {
+    const scale = popScaleFor(player, key);
+    ctx.save();
+    ctx.translate(seg.x + seg.w / 2, seg.y + seg.h / 2);
+    ctx.scale(scale, scale); ctx.translate(-seg.w / 2, -seg.h / 2);
+    ctx.shadowColor = 'rgba(15,23,42,.35)'; ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
+    roundRectPath(0, 0, seg.w, seg.h, seg.h / 2);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.5; ctx.stroke();
+    drawIcon(19, seg.h / 2);
+    ctx.fillStyle = '#172554'; ctx.font = '900 19px system-ui';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 36, seg.h / 2 + 1);
+    ctx.restore();
+  }
+  function drawWonderHud() {
+    if (photoCam.active) return;
+    for (const box of wonderHudLayout(canvas.width, canvas.height, state.mode)) {
+      const pl = state.players[box.player];
+      const values = hudValuesWithPop(box.player);
+      const segs = wonderHudSegments(box);
+      const color = box.player === 0 ? '#2563eb' : '#dc2626';
+      ctx.save();
+      ctx.shadowColor = 'rgba(15,23,42,.42)'; ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      roundRectPath(box.x, box.y, box.w, box.h, 24);
+      const panel = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.h);
+      panel.addColorStop(0, 'rgba(255,251,235,.96)');
+      panel.addColorStop(1, 'rgba(219,234,254,.94)');
+      ctx.fillStyle = panel; ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.stroke();
+      // Spieler-Chip + Name, daneben Herz-Leben als Badge
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(box.x + 25, box.y + 21, 14, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '900 13px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`P${box.player + 1}`, box.x + 25, box.y + 22);
+      ctx.fillStyle = '#172554'; ctx.font = '900 17px system-ui';
+      ctx.textAlign = 'left';
+      const name = pl.name.length > 15 ? pl.name.slice(0, 14) + '…' : pl.name;
+      ctx.fillText(name, box.x + 46, box.y + 22);
+      drawHudSegment(box.player, 'lives', segs.lives,
+        (x, y) => drawHeartIcon(segs.lives.x + x - segs.lives.x, segs.lives.y + y - segs.lives.y, 10),
+        `× ${values.lives}`, '#fee2e2');
+      drawHudSegment(box.player, 'coins', segs.coins,
+        (x, y) => drawCoinIcon(segs.coins.x + x - segs.coins.x, segs.coins.y + y - segs.coins.y, 11),
+        `× ${values.coins}/8`, '#fef3c7');
+      drawHudSegment(box.player, 'sprites', segs.sprites,
+        (x, y) => drawSpriteIcon(segs.sprites.x + x - segs.sprites.x, segs.sprites.y + y - segs.sprites.y, 12),
+        `× ${values.sprites}/${values.spritesToWin}`, '#dbeafe');
+      ctx.restore();
+    }
+  }
+  // Kleiner Pfeil immer im Bild (Leon): dreht sich frei nach
+  // X- und Y-Achse um den Character (Bildmitte) und zeigt zur
+  // aktiven Sprite, kuerzeste Richtung ueber die Loop-Naht.
+  function drawSpriteArrow(vp) {
+    if (photoCam.active) return;
+    const pl = state.players[vp.player];
+    const { arrow } = spriteTargetFor(state, pl);
+    const cx = vp.w / 2, cy = canvas.height / 2;
+    const radius = HUD_SPEC.arrowRadius + Math.sin(state.t * 5) * 4;
+    const ax = cx + Math.cos(arrow.angle) * radius;
+    const ay = cy + Math.sin(arrow.angle) * radius;
+    const color = vp.player === 0 ? '#2563eb' : '#dc2626';
+    ctx.save();
+    ctx.shadowColor = 'rgba(15,23,42,.45)'; ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = 'rgba(255,251,235,.96)';
+    ctx.beginPath(); ctx.arc(ax, ay, 21, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+    drawSpriteIcon(ax - 5, ay, 10);
+    // Pfeilspitze in Zielrichtung, frei rotierend (atan2)
+    ctx.save(); ctx.translate(ax + 8, ay); ctx.rotate(arrow.angle);
+    ctx.fillStyle = color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(11, 0); ctx.lineTo(-5, -7); ctx.lineTo(-1, 0); ctx.lineTo(-5, 7);
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.restore();
+  }
+  // Prozent-Anzeige unten mittig wie in Smash (Leon), optisch
+  // als runde Wonder-Pille: grosse Prozentzahl je Spieler.
   function drawPercentHud() {
     if (photoCam.active) return;
     for (const box of percentHudLayout(canvas.width, canvas.height, state.mode)) {
       const pl = state.players[box.player];
-      const pct = Math.max(0, Math.ceil(pl.percent ?? PERCENT_SPEC.max));
+      const values = hudPlayerValues(state, pl);
+      const pct = values.percent;
+      const scale = popScaleFor(box.player, 'percent');
       ctx.save();
-      ctx.fillStyle = 'rgba(2,6,23,.78)';
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.w, box.h, 14);
-      else ctx.rect(box.x, box.y, box.w, box.h);
-      ctx.fill();
-      ctx.fillStyle = box.player === 0 ? '#2563eb' : '#dc2626';
-      ctx.fillRect(box.x, box.y, box.w, 8);
-      ctx.strokeStyle = 'rgba(248,250,252,.85)'; ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui';
-      ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.cx, box.y + 28);
+      ctx.translate(box.cx, box.y + box.h / 2);
+      ctx.scale(scale, scale); ctx.translate(-box.w / 2, -box.h / 2);
+      ctx.shadowColor = 'rgba(15,23,42,.45)'; ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      roundRectPath(0, 0, box.w, box.h, 26);
+      const panel = ctx.createLinearGradient(0, 0, 0, box.h);
+      panel.addColorStop(0, 'rgba(255,251,235,.97)');
+      panel.addColorStop(1, 'rgba(219,234,254,.95)');
+      ctx.fillStyle = panel; ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = box.player === 0 ? '#2563eb' : '#dc2626';
+      ctx.lineWidth = 3.5; ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#172554'; ctx.font = '900 15px system-ui';
+      ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.w / 2, 24);
+      ctx.font = '900 44px system-ui';
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
+      const pctText = `${pct}%`;
+      ctx.strokeText(pctText, box.w / 2, 68);
       ctx.fillStyle = pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
         : pct > 80 ? '#fb923c' : '#ef4444';
-      ctx.font = '900 44px system-ui';
-      ctx.fillText(`${pct}%`, box.cx, box.y + 70);
-      ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 13px system-ui';
-      const lives = (state.livesSetting ?? pl.lives) >= 100 ? '∞'
-        : (pl.lives ?? state.livesSetting ?? 5);
-      ctx.fillText(`❤️ ${lives} · ✨ ${pl.sprites || 0}/${state.spritesToWin || 5}` +
-        `${(pl.powerHits || 0) > 0 ? ` · 🥫×${pl.powerHits}` : ''}`,
-        box.cx, box.y + 87);
+      ctx.fillText(pctText, box.w / 2, 68);
+      ctx.fillStyle = '#334155'; ctx.font = '800 12px system-ui';
+      ctx.fillText(`Runden ${values.roundWins}/${state.roundsToWin || 1}` +
+        `${values.powerHits > 0 ? ` · 🥫×${values.powerHits}` : ''}`,
+        box.w / 2, 86);
       ctx.restore();
     }
   }
@@ -3695,6 +3923,10 @@ if (typeof document !== 'undefined') {
       ctx.beginPath(); ctx.rect(vp.x, vp.y, vp.w, vp.h); ctx.clip();
       ctx.translate(vp.x, vp.y);
       drawWorld(cam, camYv);
+      // Sprite-Pfeil immer im Bild: Split jeder Spieler auf
+      // seiner Haelfte, Vollbild fuer P1 (Leon)
+      if (!photoCam.active && (viewports.length > 1 || vp.player === 0))
+        drawSpriteArrow(vp);
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
@@ -3707,8 +3939,8 @@ if (typeof document !== 'undefined') {
         const tw = ctx.measureText(label).width + 22;
         ctx.fillStyle = vp.player === 0
           ? 'rgba(30,64,175,.78)' : 'rgba(153,27,27,.78)';
-        ctx.fillRect(10, 10, tw, 30);
-        ctx.fillStyle = '#fff'; ctx.fillText(label, 21, 31);
+        ctx.fillRect(10, 94, tw, 30);
+        ctx.fillStyle = '#fff'; ctx.fillText(label, 21, 115);
       }
       ctx.restore();
     }
@@ -3719,6 +3951,7 @@ if (typeof document !== 'undefined') {
       ctx.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
     }
     drawPercentHud(); // unten mittig, ueber dem Spiel
+    drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -3982,5 +4215,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=percent-dodge-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=hud-wonder-1',{updateViaCache:'none'}).catch(() => {});
 }
