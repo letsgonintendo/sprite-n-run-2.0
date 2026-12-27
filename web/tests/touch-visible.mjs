@@ -21,9 +21,9 @@ ok(css.includes('Touch-Elemente im Gameplay immer sichtbar'),'sichtbar Override'
 ok(css.includes('body.playing:not(.menu-open):not(.game-photo) .touch-layer')&&
    css.includes('opacity:1!important'),'Touch-Layer im Gameplay opacity 1');
 ok(css.includes('.touch-basic button{display:flex'),'Buttons stark gezeichnet');
-ok(menus.includes("touchPlayerFix1")&&menus.includes("selection.touchVisibility='auto'")&&
-   menus.includes('Nur Touch-Spieler'),
-   'Nur Touch-Spieler: Tastatur/Controller blendet Touch-Layout aus');
+ok(!menus.includes("key:'touchVisibility'")&&
+   menus.includes("touchVisibility:'auto'"),
+   'Nur Touch-Spieler automatisch, keine obsolete Einstellung');
 ok(!touchControlsVisibleForPlayer({activeDevice:'keyboard'}),
    'Tastatur-Spieler keine Touch-Elemente');
 ok(!touchControlsVisibleForPlayer({activeDevice:'controller'}),
@@ -111,5 +111,5 @@ ok(menus.includes('Math.max(.55,Math.min(1'),'Deckkraft mindestens .55');
 ok(menus.includes('Math.max(56,Math.min(170'),'Groesse mindestens 56');
 ok(menus.includes("if(!name){ applyGraphics(); applyTouchLayout(); }"),
    'beim Gameplay-Start neu angewendet');
-ok(html.includes('touch-connected-1')&&sw.includes('touch-connected-1'),'Cache-Bust');
+ok(html.includes('hud-split-1')&&sw.includes('hud-split-1'),'Cache-Bust');
 console.log(`touch-visible tests ${n} ok`);

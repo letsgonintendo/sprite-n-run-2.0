@@ -17,7 +17,7 @@ ok(basic.includes('touchPointers.clear()')&&basic.includes('resetPad()'),
 // Pause/Resume/Start/Foto/Spielende setzen Inputs zurueck
 ok(basic.includes('pause: () => { paused = true; clearInputs(); }'),'Pause loescht Inputs');
 ok(basic.includes('clearInputs();\n      // Knoepfe'),'Resume loescht Inputs');
-ok(basic.includes('prev = [readRaw(0), readRaw(1)]'),
+ok(basic.includes('prev = [0,1,2,3].map(i=>readRaw(i))'),
    'Resume uebernimmt gehaltene Knoepfe als prev (kein Feuern)');
 ok((basic.match(/clearInputs\(\)/g)||[]).length>=7,
    'clearInputs an Pause/Resume/Start/Foto/Blur/Spielende');
@@ -39,5 +39,5 @@ ok(basic.includes("addEventListener('blur', clearInputs)"),'Blur loescht Inputs'
 ok(basic.includes('visibilitychange')&&basic.includes('document.hidden'),
    'Visibility loescht Inputs');
 // Cache-Bust
-ok(html.includes('touch-connected-1')&&sw.includes('touch-connected-1'),'Cache-Bust');
+ok(html.includes('hud-split-1')&&sw.includes('hud-split-1'),'Cache-Bust');
 console.log(`input-lock tests ${n} ok`);

@@ -78,10 +78,10 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      'Vollbild: eine Nadel exakt mittig direkt unter Pause');
   const split = spriteCompassLayout(1280, 720, '2p');
   ok(split.length === 2 && split[0].player === 0 &&
-     split[1].player === 1 && split[0].cx === 640 - 42 &&
-     split[1].cx === 640 + 42 && split[0].cy === split[1].cy &&
+     split[1].player === 1 && split[0].cx === 320 &&
+     split[1].cx === 960 && split[0].cy === split[1].cy &&
      split[0].cy === pause.y + pause.h + 24,
-     'Split: zwei feste Nadeln links/rechts direkt unter Pause');
+     'Split: Nadel je Spieler unter seiner Pause');
   for (const needle of [...full, ...split])
     ok(needle.color === '#ff7a00' && needle.background === 'transparent' &&
        needle.circle === false && needle.pointerEvents === 'none',
@@ -171,7 +171,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
   // Regression 27.12.: Canvas-Nadel lag auf dem iPhone hinter dem
   // DOM-Pause-Knopf (Canvas 1280x720 wird gestaucht). Die Nadel
   // ist jetzt ein DOM-Element in CSS-Pixeln unter dem Knopf.
-  ok(compass.includes("getElementById('spriteCompass1')") &&
+  ok(compass.includes("getElementById('spriteCompass'+i)") &&
      compass.includes('rotate(${arrow.angle') &&
      compass.includes('translate(-50%,-50%)') &&
      !compass.includes('ctx.') && !compass.includes('drawSpriteIcon'),
@@ -196,7 +196,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('touch-connected-1') && sw.includes('touch-connected-1') &&
-     basic.includes('touch-connected-1'), 'Cache-Bust touch-connected-1');
+  ok(html.includes('hud-split-1') && sw.includes('hud-split-1') &&
+     basic.includes('hud-split-1'), 'Cache-Bust hud-split-1');
 }
 console.log(`hud-wonder tests ${n} ok`);

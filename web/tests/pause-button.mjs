@@ -10,7 +10,7 @@ const sw=fs.readFileSync(root+'sw.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 // Pause-Knopf im Spiel vorhanden und verdrahtet
 ok(html.includes('id="gamePauseButton"')&&html.includes('❚❚'),'Pause-Knopf im Spielfeld');
-ok(menus.includes("$('gamePauseButton')?.addEventListener('click',pauseGame)"),'Knopf oeffnet Pause');
+ok(menus.includes("querySelectorAll('.game-pause-button')"),'Knopf oeffnet Pause');
 ok(css.includes('body.playing:not(.menu-open):not(.game-photo) .game-pause-button{display:block}'),'nur im Spiel sichtbar');
 ok(css.includes('.game-pause-button{display:none'),'in Menues versteckt');
 // Touch-Layout-Elemente wie im Spiel, keine braunen Boxen
@@ -41,18 +41,17 @@ ok(pauseCss.includes('left:50%')&&
 ok(!css.includes('touch-pause-hidden')&&
    css.includes('body.touch-device-hidden .touch-layer'),
    'Pause Ausnahme fuer jeden, Touch-Overlay nur Touch-Spieler');
-for(const mode of ['cpu','2p']){
-  const btn=pauseButtonLayout(1280,720,mode);
-  const badges=wonderHudLayout(1280,720,mode);
-  ok(btn.cx===640&&btn.x+btn.w/2===640&&btn.y===10,
-     `Pause exakt oben Mitte Gesamtscreen (${mode})`);
-  ok(btn.x>=badges[0].x+badges[0].w&&btn.x+btn.w<=badges[1].x,
-     `Pause zwischen Badges ohne Ueberlappung (${mode})`);
-  ok(badges[0].x===12&&badges[1].x+badges[1].w===1268,
-     `Badges aussen links/rechts (${mode})`);
+{ const btn=pauseButtonLayout(1280,720,'cpu');
+  ok(btn.cx===640&&btn.y===10,'Pause CPU oben Mitte');
+  const badges=wonderHudLayout(1280,720,'2p');
+  const p1=pauseButtonLayout(1280,720,'2p',null,0);
+  const p2=pauseButtonLayout(1280,720,'2p',null,1);
+  ok(p1.cx===320&&p2.cx===960,'Pause je Spieler Mitte eigener Haelfte');
+  ok(p1.x>=badges[0].x+badges[0].w&&p2.x+64<=badges[1].x,
+     'Pause ohne Badge-Ueberlappung');
 }
-ok(html.includes('genau oben in der Mitte zwischen den beiden Spieleranzeigen'),
-   'Hilfe nennt zentralen Pause-Knopf');
+ok(html.includes('HUD konfigurieren verschiebbar'),
+   'Hilfe nennt HUD-konfigurierbare Pause');
 for(const mode of ['cpu','2p']){
   const btn=pauseButtonLayout(1280,720,mode);
   const needles=spriteCompassLayout(1280,720,mode);
@@ -63,6 +62,6 @@ for(const mode of ['cpu','2p']){
 ok(css.includes('.sprite-compass{')&&css.includes('pointer-events:none'),
    'Nadel hat keine eigene Hitbox ueber Pause');
 // Cache-Bust
-ok(html.includes('menus.js?v=touch-connected-1')&&html.includes('styles.css?v=touch-connected-1'),'Cache-Bust Assets');
-ok(sw.includes('touch-connected-1'),'SW Cache bump');
+ok(html.includes('menus.js?v=hud-split-1')&&html.includes('styles.css?v=hud-split-1'),'Cache-Bust Assets');
+ok(sw.includes('hud-split-1'),'SW Cache bump');
 console.log(`pause-button tests ${n} ok`);

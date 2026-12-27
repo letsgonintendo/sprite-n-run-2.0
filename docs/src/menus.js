@@ -6,10 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=touch-connected-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=touch-connected-1';
-import { clampTouchLayoutCenter, touchLayoutPreview }
-  from './basic.js?v=touch-connected-1';
+import { MAPS } from './maps.js?v=hud-split-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=hud-split-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=hud-split-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -32,17 +31,16 @@ const SETTING_DEFS = [
   {key:'customMoves',label:'Custom Moves (Long Jump + Backflip)',values:[false,true],fmt:v=>v?'An':'Aus'},
   {key:'sound',label:'Sound',values:[false,true],fmt:v=>v?'An 🔊':'Aus 🔇'},
   {key:'musicVolume',label:'Musik-Lautstärke',numeric:[0,100],step:10,fmt:v=>`${v}%`},
-  // FOV-Regler (Leon): bis 50% runter, in Hauptmenue- und
-  // Ingame-Einstellungen (Pause-Grafik) als Regler, nicht Tippen
-  {key:'zoom',label:'👁 FOV (Kamera)',range:[50,160],step:5,
-   fmt:v=>`${Math.round(v*100)}%${v===1.25?' (Standard)':v<=0.5?' (Minimum)':''}`},
+  // Grafikeinstellungen (Leon): aktuell NUR FOV, als Tabellen-
+  // zeile in der Grafik-Tabelle (Hauptmenue + Pause). Neue
+  // Grafik-Einstellungen spaeter hier mit graphics:true anlegen,
+  // sie erscheinen dann automatisch als weitere Tabellenzeile.
+  // FOV je Ausrichtung: horizontal 50-160%, vertikal 20-160%.
+  {key:'zoom',label:'👁 FOV (Kamera)',range:[50,160],step:5,graphics:true,
+   fmt:v=>`${Math.round(v*100)}%`},
   {key:'coinCount',label:'🪙 Münzen auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
   {key:'enemyCount',label:'👾 Gegner auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
-  {key:'graphicsQuality',label:'🖥 Grafik / Performance',values:['auto','high','balanced','lite'],
-   fmt:v=>({auto:'Auto',high:'Hoch',balanced:'Ausgewogen',lite:'Sparsam'})[v]||v},
-  {key:'touchVisibility',label:'Touch-Steuerung',values:['auto','off'],
-   fmt:v=>v==='off'?'Immer aus':'Nur Touch-Spieler 🎮'},
 ];
 const store = {
   get(k,d){ try{ const v=localStorage.getItem('snr2-'+k); return v?JSON.parse(v):d; }catch{ return d; } },
@@ -52,12 +50,40 @@ const selection = Object.assign({
   mode:'cpu', characters:['eduard','waldlaeuferin','eduard','astronaut'],
   course:'Grasland', botLevel:7, starsToWin:5, roundsToWin:2, lives:5,
   rouletteRate:7, customMoves:true, sound:true, musicVolume:70, zoom:1.25,
+  zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:6, mapPreviewMode:'hold',
   itemRules:{dose:'both',coin:'both'},
-  graphicsQuality:'auto', touchVisibility:'auto',
 }, store.get('selection',{}));
-selection.zoom=Math.max(0.5,Math.min(1.6,
-  Number.isFinite(selection.zoom)?selection.zoom:1.25));
+// FOV je Ausrichtung (Leon): alter gespeicherter zoom-Wert ist
+// der horizontale Wert; vertikal startet bei 55% und wird ab
+// dann getrennt gespeichert. Drehen ueberschreibt nie den
+// Wert der anderen Ausrichtung.
+let fovOrientationNow=fovOrientation(innerWidth,innerHeight);
+selection.zoomByOrientation=normalizeFovByOrientation(
+  selection.zoomByOrientation,selection.zoom);
+selection.zoom=selection.zoomByOrientation[fovOrientationNow];
+delete selection.graphicsQuality; delete selection.touchVisibility;
+selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+const fovSpecNow=()=>FOV_SPECS[fovOrientationNow];
+const fovRangeNow=()=>[Math.round(fovSpecNow().min*100),
+  Math.round(fovSpecNow().max*100)];
+const fovLabelNow=()=>'👁 FOV (Kamera · '+
+  (fovOrientationNow==='portrait'?'Vertikal':'Horizontal')+')';
+const fovFmtNow=v=>`${Math.round(v*100)}%`+
+  (Math.abs(v-fovSpecNow().def)<1e-9?' (Standard)'
+    :Math.abs(v-fovSpecNow().min)<1e-9?' (Minimum)':'');
+function syncFovOrientation(){
+  const next=fovOrientation(innerWidth,innerHeight);
+  selection.zoomByOrientation=normalizeFovByOrientation(
+    selection.zoomByOrientation,selection.zoomByOrientation?.landscape);
+  if(next!==fovOrientationNow){
+    fovOrientationNow=next;
+    selection.zoom=selection.zoomByOrientation[next];
+    saveSelection();
+  } else selection.zoom=selection.zoomByOrientation[next];
+  document.body.dataset.orientation=next;
+  return next;
+}
 const saveSelection = () => store.set('selection', selection);
 // Alte Musik wieder wie 1.0 (Leon): Main Theme im Startmenue
 // (erster Tap entsperrt Audio auf iOS), Settings-Lounge in den
@@ -98,6 +124,7 @@ const saveProfiles = () => { store.set('profiles',profiles); store.set('activePr
 let screen = 'title', flow = false, versus = 'local', picking = 0;
 let chosen = [false,false], panelReturn = null, controlsReturn = 'settings';
 let settingsReturn = 'main', pauseReturn = false, graphicsReturn = 'pauseSettings';
+let hudReturn='settings', hudPlayer=0, hudElement='badge';
 const screenEls = {};
 document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.screen]=el; });
 
@@ -106,8 +133,7 @@ document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.sc
 // Settings/Grafik-Balken, Leon 25.12. Einstellungsmenue,
 // Tastenbelegung/Editor und alle anderen anklickbaren Elemente
 // im Bild grauen NICHT aus. ---
-const DIM_SCREENS=new Set(['main','controlsHub',
-  'pauseSettings','graphics']);
+const DIM_SCREENS=new Set(['main','controlsHub','pauseSettings']);
 const isDimRoot=root=>!!root&&DIM_SCREENS.has(root.dataset?.screen);
 const isBar=el=>!!el?.matches?.('.cat-bar');
 const MENU_POINT_SEL='.cat-bar,.menu-bar,.menu-item,.map-card,.char-card,'+
@@ -200,7 +226,7 @@ function showScreen(name){
   if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
   if(name==='pause') { try { music.pause(); } catch {} }
   else if(name) setMusic(['settings','help','items','profile','controlsHub',
-    'pauseSettings','graphics'].includes(name) ? 'settings' : 'menu');
+    'pauseSettings','graphics','hudConfig'].includes(name) ? 'settings' : 'menu');
   if(name==='main') refreshMain();
   if(name==='settings') refreshSettings();
   if(name==='profile') refreshProfile();
@@ -208,6 +234,7 @@ function showScreen(name){
   if(name==='map') refreshMap();
   if(name==='photo') drawPhoto();
   if(name==='graphics') refreshGraphics();
+  if(name==='hudConfig') renderHudConfig();
   if(name) normalizeMenuSelection(screenEls[name]);
   updateMenuBackTop();
 }
@@ -272,7 +299,7 @@ function goBack(){
     case 'online': flow=false; showScreen('main'); break;
     case 'lobby': showScreen('online'); break;
     case 'character':
-      if(chosen.some(Boolean)){ chosen=[false,false]; refreshCharacter(); break; }
+      if(chosen.some(Boolean)){ chosen=[false,false,false,false]; picking=0; refreshCharacter(); break; }
       if(versus==='online') showScreen('online');
       else if(flow) showScreen('map'); else showScreen('main');
       break;
@@ -290,6 +317,7 @@ function goBack(){
     case 'controlsHub': showScreen(controlsReturn||'settings'); break;
     case 'pauseSettings': showScreen('pause'); break;
     case 'graphics': showScreen(graphicsReturn||'pauseSettings'); break;
+    case 'hudConfig': showScreen(hudReturn||'settings'); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
     case 'result': toast('Erst bestätigen – dann geht es zur Map-Wahl.'); break;
@@ -301,8 +329,7 @@ function startMatch(){
   $('startBar')?.classList.add('hidden');
   // Jeder seinen eigenen Character: gewaehlte Namen ins Spiel
   window.__snr2?.start(selection.mode,
-    [charName(selection.characters[0]),
-     charName(selection.characters[1])],
+    selection.characters.map(id=>charName(id)),
     { map:selection.course, spritesToWin:selection.starsToWin,
       roundsToWin:selection.roundsToWin, lives:selection.lives,
       botLevel:selection.botLevel, coinCount:selection.coinCount,
@@ -357,12 +384,12 @@ $('settingsButton')?.addEventListener('click',()=>{settingsReturn='main';showScr
 
 // --- Modus ---
 const modePick=(mode)=>{ selection.mode=mode; flow=true; picking=0;
-  chosen=[false,false]; saveSelection(); showScreen('map'); };
+  chosen=[false,false,false,false]; resetCharCursors(); saveSelection(); showScreen('map'); };
 $('flowCpu')?.addEventListener('click',()=>modePick('cpu'));
 $('flowLocal')?.addEventListener('click',()=>modePick('2p'));
 $('flowFace')?.addEventListener('click',()=>modePick('2p'));
-$('flow3p')?.addEventListener('click',()=>modePick('2p'));
-$('flow4p')?.addEventListener('click',()=>modePick('2p'));
+$('flow3p')?.addEventListener('click',()=>modePick('3p'));
+$('flow4p')?.addEventListener('click',()=>modePick('4p'));
 
 // --- Map-Wahl (17 Maps wie 1.0) ---
 const mapGrid=$('mapGrid');
@@ -376,7 +403,7 @@ if(mapGrid && !mapGrid.children.length){
     b.addEventListener('click',()=>{
       selection.course=name; saveSelection();
       if(panelReturn==='character'){panelReturn=null;toast(`Map: ${name}`);showScreen('character');}
-      else if(flow){picking=0;chosen=[false,false];showScreen('character');}
+      else if(flow){picking=0;chosen=[false,false,false,false];resetCharCursors();showScreen('character');}
       else toast(`Map: ${name} – gespeichert!`);
     });
     mapGrid.appendChild(b);
@@ -395,37 +422,140 @@ function refreshMap(){
 }
 
 // --- Charakterwahl (16 wie 1.0, Portraits v39) ---
+// Cursor je echtem Spieler (Leon): P1 orange, P2 blau, P3 rot,
+// P4 gelb. Standard auf dem ersten auswaehlbaren Character.
+// Jeder Cursor nur von der Eingabe dieses Spielers bewegt,
+// alle gleichzeitig sichtbar (Rahmen versetzt). CPU-Slot hat
+// keinen Cursor. Bestaetigen waehlt, Zurueck loest wieder,
+// Start erst wenn alle gewaehlt haben.
+const CHAR_CURSOR_COLORS=['#ff7a00','#2563eb','#dc2626','#facc15'];
+let charCursors=[0,0,0,0];
+let charZone=['chars','chars','chars','chars'];
+let charPanelIndex=[0,0,0,0];
+const charPanelIds=['panelMap','panelControls','panelItems'];
+function charHumanPlayers(){
+  if(selection.mode==='cpu') return [0];
+  return Array.from({length:playerCountForMode(selection.mode)},(_,i)=>i);
+}
+function resetCharCursors(){
+  charCursors=[0,0,0,0];
+  charZone=['chars','chars','chars','chars'];
+  charPanelIndex=[0,0,0,0];
+}
 const charCardsEl=$('charCards');
 if(charCardsEl && !charCardsEl.children.length){
-  for(const [id,name,color] of CHARACTERS){
+  CHARACTERS.forEach(([id,name,color],index)=>{
     const b=document.createElement('button');
     b.type='button'; b.className='char-card menu-bar'; b.dataset.char=id;
+    b.dataset.charIndex=String(index);
     b.innerHTML=`<img src="assets/portraits-v39/${id}.png" alt="" loading="lazy">
       <span class="char-name">${name}</span>`;
     b.style.setProperty('--char-color',color);
     b.addEventListener('click',()=>{
-      selection.characters[picking]=id; chosen[picking]=true; saveSelection();
-      if(picking===0 && !chosen[1]){ picking=1; refreshCharacter(); }
-      else { refreshCharacter(); updateStartBar(); }
+      // Touch = P1 direkt (CPU-Modus: nacheinander P1, dann CPU)
+      const player=selection.mode==='cpu'?picking:0;
+      charCursors[player]=index; charZone[player]='chars';
+      confirmChar(player);
     });
     charCardsEl.appendChild(b);
-  }
+  });
+}
+function charGridColumns(){
+  const cards=[...(charCardsEl?.querySelectorAll('.char-card')||[])];
+  if(!cards.length) return 4;
+  const top=cards[0].offsetTop;
+  const cols=cards.filter(c=>Math.abs(c.offsetTop-top)<4).length;
+  return Math.max(1,cols||4);
+}
+function renderCharCursors(){
+  const humans=charHumanPlayers();
+  charCardsEl?.querySelectorAll('.char-card').forEach((card,index)=>{
+    card.querySelectorAll('.char-cursor').forEach(el=>el.remove());
+    for(const player of humans){
+      if(charZone[player]!=='chars'||charCursors[player]!==index) continue;
+      const cur=document.createElement('span');
+      cur.className=`char-cursor char-cursor-p${player+1}`;
+      cur.dataset.player=String(player);
+      cur.style.setProperty('--cursor-color',CHAR_CURSOR_COLORS[player]);
+      cur.style.inset=`${-4-player*5}px`;
+      cur.innerHTML=`<b>P${player+1}</b>`;
+      card.appendChild(cur);
+    }
+    const chosenBy=humans.filter(pl=>chosen[pl]&&
+      selection.characters[pl]===card.dataset.char);
+    card.classList.toggle('selected',chosenBy.length>0);
+    card.dataset.chosenBy=chosenBy.map(pl=>'P'+(pl+1)).join(' ');
+  });
+  charPanelIds.forEach((id,i)=>{
+    const el=$(id); if(!el) return;
+    el.classList.toggle('char-panel-cursor',
+      humans.some(pl=>charZone[pl]==='panel'&&charPanelIndex[pl]===i));
+  });
+  document.body.dataset.charCursors=humans
+    .map(pl=>`P${pl+1}:${charZone[pl]==='panel'
+      ?charPanelIds[charPanelIndex[pl]]:charCursors[pl]}`).join(' ');
 }
 function refreshCharacter(){
   const title=$('charTitle'), hint=$('charHint');
-  if(title) title.textContent=picking===0?'Charakter wählen'
-    :selection.mode==='cpu'?'CPU-Gegner wählen':'Spieler 2 wählen';
-  if(hint) hint.textContent=`${charName(selection.characters[0])} vs. ${charName(selection.characters[1])} · ${selection.course}`;
-  charCardsEl?.querySelectorAll('.char-card').forEach(c=>{
-    c.classList.toggle('selected',c.dataset.char===selection.characters[picking]);
-  });
+  const humans=charHumanPlayers();
+  if(title) title.textContent=selection.mode==='cpu'
+    ?(picking===0?'Charakter wählen':'CPU-Gegner wählen')
+    :`Charakter wählen · ${humans.map(pl=>'P'+(pl+1)).join(' ')}`;
+  if(hint) hint.textContent=selection.characters
+    .slice(0,playerCountForMode(selection.mode))
+    .map((id,i)=>`P${i+1} ${charName(id)}${chosen[i]?' ✓':''}`)
+    .join(' vs. ')+` · ${selection.course}`;
+  renderCharCursors();
   updateStartBar();
 }
 function updateStartBar(){
   const bar=$('startBar'); if(!bar) return;
-  const ready=chosen[0]&&chosen[1];
+  const ready=chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean);
   bar.classList.toggle('hidden',!(screen==='character'&&ready));
   bar.dataset.ready=ready?'true':'false';
+}
+function moveCharCursor(player,dir){
+  if(!charHumanPlayers().includes(player)) return false;
+  if(charZone[player]==='panel'){
+    if(dir==='down'){ // Map/Einstellungen/Items runter -> erster Character
+      charZone[player]='chars'; charCursors[player]=0;
+    } else if(dir==='left'||dir==='right'){
+      charPanelIndex[player]=(charPanelIndex[player]+
+        (dir==='right'?1:-1)+charPanelIds.length)%charPanelIds.length;
+    }
+    refreshCharacter(); return true;
+  }
+  const cols=charGridColumns();
+  const idx=charCursors[player];
+  if(dir==='up'&&idx<cols){ // oberster Rand hoch -> Map
+    charZone[player]='panel'; charPanelIndex[player]=0;
+  } else if(dir==='left') charCursors[player]=Math.max(0,idx-1);
+  else if(dir==='right')
+    charCursors[player]=Math.min(CHARACTERS.length-1,idx+1);
+  else if(dir==='up') charCursors[player]=Math.max(0,idx-cols);
+  else if(dir==='down')
+    charCursors[player]=Math.min(CHARACTERS.length-1,idx+cols);
+  refreshCharacter(); return true;
+}
+function confirmChar(player){
+  if(charZone[player]==='panel'){
+    $(charPanelIds[charPanelIndex[player]])?.click(); return true;
+  }
+  const id=CHARACTERS[charCursors[player]]?.[0]; if(!id) return false;
+  selection.characters[player]=id; chosen[player]=true; saveSelection();
+  if(selection.mode==='cpu'&&picking===0){
+    picking=1; charCursors[0]=0; // CPU-Wahl startet wieder vorn
+  }
+  refreshCharacter(); return true;
+}
+function backChar(player){
+  if(chosen[player]){
+    chosen[player]=false;
+    if(selection.mode==='cpu') picking=player;
+    refreshCharacter(); return true;
+  }
+  if(player===0){ goBack(); return true; }
+  return false;
 }
 $('startBar')?.addEventListener('click',startMatch);
 $('panelMap')?.addEventListener('click',()=>{panelReturn='character';showScreen('map');});
@@ -443,7 +573,7 @@ for(const id of ['modsToggleChar','modsToggleMap']){
 // --- Einstellungen exakt Kategorien 1.0 ---
 const settingRows=[];
 if($('settingsList') && !$('settingsList').children.length){
-  for(const def of SETTING_DEFS){
+  for(const def of SETTING_DEFS.filter(d=>!d.graphics)){
     const el=document.createElement('div');
     el.className='menu-item menu-bar setting-row'; el.dataset.setting=def.key;
     el.setAttribute('role','button');
@@ -458,8 +588,7 @@ if($('settingsList') && !$('settingsList').children.length){
       slider.type='range'; slider.className='setting-slider';
       const lim=def.numeric||def.range;
       slider.min=lim[0]; slider.max=lim[1]; slider.step=def.step||1;
-      if(def.range){ slider.id='fovSliderSettings';
-        slider.setAttribute('aria-label','FOV Regler 50 bis 160 Prozent'); }
+      slider.setAttribute('aria-label',def.label);
       slider.addEventListener('input',()=>def.range
         ?setRange(def.key,Number(slider.value))
         :setNumeric(def.key,Number(slider.value)));
@@ -507,9 +636,16 @@ function setNumeric(key,value){
 }
 function setRange(key,percent){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.range) return;
-  const p=Math.max(def.range[0],Math.min(def.range[1],
+  syncFovOrientation();
+  const range=key==='zoom'?fovRangeNow():def.range;
+  const p=Math.max(range[0],Math.min(range[1],
     Math.round(percent/(def.step||1))*(def.step||1)));
-  selection[key]=p/100;
+  if(key==='zoom'){
+    // Nur die aktive Ausrichtung speichern (Leon).
+    selection.zoomByOrientation[fovOrientationNow]=
+      clampFov(p/100,fovOrientationNow);
+    selection.zoom=selection.zoomByOrientation[fovOrientationNow];
+  } else selection[key]=p/100;
   saveSelection(); refreshSettings(); refreshGraphics();
 }
 function adjustSetting(key,dir){
@@ -525,67 +661,277 @@ function adjustSetting(key,dir){
 }
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
 function applyGraphics(){
-  // Leon: Touch-Elemente im Spiel nur fuer den Touch-Spieler;
-  // verbundener Controller blendet sofort aus, Touch wieder ein,
-  // Tastatur/Maus bei erster Verwendung. 'Immer an' darf das
-  // nicht aushebeln, darum alte Werte einmalig auf Auto migrieren.
-  if(!store.get('touchPlayerFix1',false) ||
-      selection.touchVisibility==='on'){
-    selection.touchVisibility='auto';
-    store.set('touchDeviceFix1',true); store.set('touchVisibleFix1',true);
-    store.set('touchPlayerFix1',true);
-    saveSelection();
-  }
-  document.body.dataset.graphicsQuality=selection.graphicsQuality;
+  syncFovOrientation();
   document.body.dataset.cameraZoom=String(selection.zoom);
-  $('touchLayer')?.classList.toggle('touch-hidden',
-    selection.touchVisibility==='off');
-  window.__snr2?.setGraphics?.({quality:selection.graphicsQuality,
-    zoom:selection.zoom,touchVisibility:selection.touchVisibility});
+  document.body.dataset.fovOrientation=fovOrientationNow;
+  document.body.dataset.fovLandscape=
+    String(selection.zoomByOrientation.landscape);
+  document.body.dataset.fovPortrait=
+    String(selection.zoomByOrientation.portrait);
+  window.__snr2?.setGraphics?.({quality:'auto',
+    zoom:selection.zoom,
+    zoomByOrientation:{...selection.zoomByOrientation},
+    touchVisibility:'auto',hudByPlayer:selection.hudByPlayer});
 }
-const GRAPHICS_KEYS=['graphicsQuality','zoom','touchVisibility'];
+// Grafik-Tabelle wie Tastatur-Einstellungen (Leon): Tippen auf
+// 'Grafikeinstellungen' oeffnet diese Tabelle (Einstellung |
+// Wert). Aktuell steht dort NUR FOV. Der obsolete Knopf
+// 'Grafik/Performance' und Touch-Sichtbarkeit als eigene
+// Eintraege sind entfernt; Tastenbelegung bleibt im normalen
+// Steuerungsbereich. Neue Grafik-Einstellungen spaeter in
+// SETTING_DEFS mit graphics:true anlegen -> neue Tabellenzeile.
+const GRAPHICS_DEFS=SETTING_DEFS.filter(d=>d.graphics);
+const GRAPHICS_KEYS=GRAPHICS_DEFS.map(d=>d.key);
 const graphicsRows=[];
 if($('graphicsList') && !$('graphicsList').children.length){
-  for(const key of GRAPHICS_KEYS){
-    const def=SETTING_DEFS.find(d=>d.key===key);
-    if(def.range){ // FOV-Regler ingame (Pause-Grafik), Leon
-      const b=document.createElement('div');
-      b.className='fly-item cat-bar graphics-bar graphics-fov-bar';
-      b.dataset.setting=key; b.dataset.single='true';
-      b.innerHTML=`<span class="fly-symbol cat-symbol" aria-hidden="true">👁</span>
-        <span class="fly-label cat-label">${def.label}
-          <span class="graphics-value fov-value"></span></span>
-        <input type="range" class="setting-slider fov-slider"
-          id="fovSliderGraphics" min="${def.range[0]}" max="${def.range[1]}"
-          step="${def.step||1}" aria-label="FOV Regler 50 bis 160 Prozent">`;
-      const slider=b.querySelector('.fov-slider');
-      slider.addEventListener('input',()=>setRange(key,Number(slider.value)));
-      slider.addEventListener('click',e=>e.stopPropagation());
-      b.addEventListener('click',()=>selectMenuPoint(b,$('screenGraphics')));
-      $('graphicsList').appendChild(b);
-      graphicsRows.push({def,el:b,value:b.querySelector('.graphics-value'),slider});
-      continue;
+  const head=document.createElement('div');
+  head.className='graphics-table-head'; head.setAttribute('aria-hidden','true');
+  head.innerHTML='<span>Einstellung</span><span>Wert</span>';
+  $('graphicsList').appendChild(head);
+  for(const def of GRAPHICS_DEFS){
+    const row=document.createElement('div');
+    row.className='graphics-table-row'; row.dataset.setting=def.key;
+    const label=document.createElement('span');
+    label.className='graphics-table-label'; label.textContent=def.label;
+    const cell=document.createElement('span');
+    cell.className='graphics-table-value';
+    let slider=null, value=null;
+    if(def.range){
+      const minus=document.createElement('button');
+      minus.type='button'; minus.className='step-btn graphics-step';
+      minus.textContent='−'; minus.setAttribute('aria-label','FOV verringern');
+      minus.addEventListener('click',()=>adjustSetting(def.key,-1));
+      slider=document.createElement('input');
+      slider.type='range'; slider.className='setting-slider fov-slider';
+      slider.id='fovSliderGraphics'; slider.step=def.step||1;
+      slider.addEventListener('input',()=>setRange(def.key,Number(slider.value)));
+      const plus=document.createElement('button');
+      plus.type='button'; plus.className='step-btn graphics-step';
+      plus.textContent='+'; plus.setAttribute('aria-label','FOV erhoehen');
+      plus.addEventListener('click',()=>adjustSetting(def.key,1));
+      value=document.createElement('span');
+      value.className='graphics-value fov-value';
+      cell.append(minus,slider,plus,value);
+    } else {
+      const btn=document.createElement('button');
+      btn.type='button'; btn.className='graphics-cycle menu-bar';
+      btn.addEventListener('click',()=>adjustSetting(def.key,1));
+      value=document.createElement('span'); value.className='graphics-value';
+      btn.appendChild(value); cell.appendChild(btn);
     }
-    const b=document.createElement('button');
-    b.type='button'; b.className='fly-item cat-bar graphics-bar';
-    b.dataset.setting=key; b.dataset.single='true';
-    b.innerHTML=`<span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
-      <span class="fly-label cat-label">${def.label}</span>
-      <span class="fly-sub cat-sub graphics-value"></span>`;
-    b.addEventListener('click',()=>adjustSetting(key,1));
-    $('graphicsList').appendChild(b);
-    graphicsRows.push({def,el:b,value:b.querySelector('.graphics-value')});
+    row.append(label,cell);
+    $('graphicsList').appendChild(row);
+    graphicsRows.push({def,el:row,label,value,slider});
   }
 }
 function refreshGraphics(){
+  syncFovOrientation();
+  const summary=$('graphicsSummary');
+  if(summary) summary.textContent=fovOrientationNow==='portrait'
+    ?'Vertikal: FOV 20–160% – getrennt vom horizontalen Wert gespeichert.'
+    :'Horizontal: FOV 50–160% – getrennt vom vertikalen Wert gespeichert.';
   for(const row of graphicsRows){
-    if(row.value) row.value.textContent=row.def.range
-      ?row.def.fmt(selection[row.def.key])
-      :`◀ ${row.def.fmt(selection[row.def.key])} ▶`;
-    if(row.slider) row.slider.value=Math.round(selection[row.def.key]*100);
+    if(row.def.key==='zoom'){
+      row.label.textContent=fovLabelNow();
+      if(row.value) row.value.textContent=fovFmtNow(selection.zoom);
+      if(row.slider){
+        const [min,max]=fovRangeNow();
+        row.slider.min=min; row.slider.max=max;
+        row.slider.value=Math.round(selection.zoom*100);
+        row.slider.setAttribute('aria-label',
+          `FOV Regler ${min} bis ${max} Prozent `+
+          (fovOrientationNow==='portrait'?'vertikal':'horizontal'));
+      }
+    } else if(row.value) row.value.textContent=
+      `◀ ${row.def.fmt(selection[row.def.key])} ▶`;
   }
   applyGraphics();
 }
+// Drehen: FOV auf gespeicherten Wert der neuen Ausrichtung,
+// Regler-Bereich/Label mitziehen, Scrollposition nicht anfassen.
+let fovResizeTimer=null;
+addEventListener('resize',()=>{
+  clearTimeout(fovResizeTimer);
+  fovResizeTimer=setTimeout(()=>{
+    const before=fovOrientationNow;
+    syncFovOrientation();
+    refreshGraphics();
+    if(before!==fovOrientationNow) applyTouchLayout();
+  },40);
+});
+addEventListener('orientationchange',()=>{
+  setTimeout(()=>{ syncFovOrientation(); refreshGraphics(); },80);
+});
+addEventListener('snr-orientation',()=>refreshGraphics());
+$('graphicsButton')?.addEventListener('click',()=>{
+  graphicsReturn='settings'; showScreen('graphics');});
+
+// --- HUD konfigurieren (Leon): jeder Spieler eigenes Settings-
+// Menue (Spieler 1-4 oben), darunter seine HUD-Konfiguration
+// fuer seinen eigenen Screen. Elemente frei ziehen, Groesse +
+// Deckkraft pro Element, Reset. Vorschau = eigener Screen
+// (Haelfte/Drittel/Viertel je Modus) exakt herunterskaliert:
+// Prozent-Positionen und relative Groessen wie im Spiel.
+function hudViewport(){
+  const size=canvasSizeForStage(innerWidth,innerHeight);
+  const count=playerCountForMode(selection.mode);
+  const vps=splitScreenViewports(size.width,size.height,selection.mode,count);
+  return selection.mode==='cpu'
+    ? {x:0,y:0,w:size.width,h:size.height,player:hudPlayer}
+    : (vps[hudPlayer]||vps[0]);
+}
+function saveHud(){ selection.hudByPlayer=
+  normalizeHudByPlayer(selection.hudByPlayer); saveSelection(); applyGraphics(); }
+function renderHudConfig(){
+  const tabs=$('hudPlayerTabs'), preview=$('hudPreview'),
+    controls=$('hudControls'), summary=$('hudConfigSummary');
+  if(!tabs||!preview||!controls) return;
+  selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+  tabs.innerHTML='';
+  for(let i=0;i<4;i++){
+    const b=document.createElement('button');
+    b.type='button'; b.className='hud-player-tab menu-bar'+
+      (i===hudPlayer?' selected':'');
+    b.style.setProperty('--hud-color',HUD_PLAYER_COLORS[i]);
+    b.textContent=`Spieler ${i+1}`;
+    b.setAttribute('aria-pressed',i===hudPlayer?'true':'false');
+    b.addEventListener('click',()=>{hudPlayer=i;renderHudConfig();
+      normalizeMenuSelection(screenEls.hudConfig);});
+    tabs.appendChild(b);
+  }
+  const vp=hudViewport();
+  const modeText=selection.mode==='3p'?'Drittel (3P Streifen)'
+    :selection.mode==='4p'?'Viertel (4P)':selection.mode==='2p'
+      ?'Hälfte (2P)':'Vollbild (CPU)';
+  if(summary) summary.textContent=
+    `Spieler ${hudPlayer+1} · eigenes HUD auf seinem Screen (${modeText}). `+
+    'Element ziehen, Größe und Deckkraft pro Element. Kompass folgt der Pause.';
+  preview.style.aspectRatio=`${vp.w} / ${vp.h}`;
+  preview.style.width=`min(760px,100%,${Math.round(innerHeight*0.52*vp.w/vp.h)}px)`;
+  preview.dataset.player=String(hudPlayer);
+  preview.dataset.viewport=`${vp.w}x${vp.h}`;
+  preview.innerHTML='';
+  const cfg=selection.hudByPlayer[hudPlayer];
+  for(const {id,label} of HUD_ELEMENTS){
+    const c=hudElementCenter(cfg,id,hudPlayer,selection.mode);
+    const base=id==='badge'?{w:Math.min(320,Math.max(150,vp.w*0.38)),h:74}
+      :id==='percent'?{w:Math.min(196,Math.max(120,vp.w*0.30)),h:Math.min(92,Math.max(58,vp.h*0.30))}
+      :{w:64,h:56};
+    const el=document.createElement('div');
+    el.className=`hud-preview-el hud-preview-${id}`+
+      (id===hudElement?' selected':'');
+    el.dataset.element=id; el.setAttribute('role','button');
+    el.setAttribute('aria-label',`${label} Spieler ${hudPlayer+1} ziehen`);
+    el.style.left=c.x+'%'; el.style.top=c.y+'%';
+    el.style.width=(base.w*c.scale/vp.w*100)+'%';
+    el.style.height=(base.h*c.scale/vp.h*100)+'%';
+    el.style.opacity=String(c.opacity);
+    el.style.setProperty('--hud-color',HUD_PLAYER_COLORS[hudPlayer]);
+    el.innerHTML=id==='badge'
+      ?`<b>P${hudPlayer+1} ${charName(selection.characters[hudPlayer])}</b><span>❤️×5 🪙×0/8 ✨×0/5</span>`
+      :id==='percent'?`<b>P${hudPlayer+1}</b><strong>500%</strong>`
+      :'<strong>❚❚</strong>';
+    el.addEventListener('pointerdown',e=>{
+      hudElement=id;
+      preview.querySelectorAll('.hud-preview-el').forEach(x=>
+        x.classList.toggle('selected',x.dataset.element===id));
+      renderHudControls();
+      const rect=preview.getBoundingClientRect();
+      const move=ev=>{
+        const x=Math.max(2,Math.min(98,(ev.clientX-rect.left)/rect.width*100));
+        const y=Math.max(2,Math.min(98,(ev.clientY-rect.top)/rect.height*100));
+        selection.hudByPlayer[hudPlayer][id].x=Math.round(x*10)/10;
+        selection.hudByPlayer[hudPlayer][id].y=Math.round(y*10)/10;
+        el.style.left=x+'%'; el.style.top=y+'%';
+        saveHud();
+      };
+      const up=()=>{removeEventListener('pointermove',move);
+        removeEventListener('pointerup',up);};
+      addEventListener('pointermove',move);
+      addEventListener('pointerup',up);
+      e.preventDefault();
+    });
+    preview.appendChild(el);
+    if(id==='pause'){ // Kompass folgt Pause
+      const needle=document.createElement('div');
+      needle.className='hud-preview-compass'; needle.textContent='➤';
+      needle.style.left=c.x+'%';
+      needle.style.top=`calc(${c.y}% + ${(base.h*c.scale/2+24)/vp.h*100}%)`;
+      needle.style.opacity=String(c.opacity);
+      preview.appendChild(needle);
+    }
+  }
+  renderHudControls();
+}
+function renderHudControls(){
+  const controls=$('hudControls'); if(!controls) return;
+  const cfg=selection.hudByPlayer[hudPlayer][hudElement];
+  const label=HUD_ELEMENTS.find(e=>e.id===hudElement)?.label||hudElement;
+  controls.innerHTML='';
+  const tabs=document.createElement('div'); tabs.className='hud-element-tabs';
+  for(const e of HUD_ELEMENTS){
+    const b=document.createElement('button');
+    b.type='button'; b.className='hud-element-tab menu-bar'+
+      (e.id===hudElement?' selected':'');
+    b.textContent=e.label;
+    b.addEventListener('click',()=>{hudElement=e.id;renderHudConfig();});
+    tabs.appendChild(b);
+  }
+  controls.appendChild(tabs);
+  const mkSlider=(text,min,max,value,fmt,oninput)=>{
+    const row=document.createElement('label'); row.className='hud-slider-row';
+    const name=document.createElement('span'); name.textContent=text;
+    const slider=document.createElement('input');
+    slider.type='range'; slider.min=min; slider.max=max; slider.step=1;
+    slider.value=value; slider.className='hud-slider';
+    slider.setAttribute('aria-label',`${label} ${text} Spieler ${hudPlayer+1}`);
+    const val=document.createElement('b'); val.textContent=fmt(value);
+    slider.addEventListener('input',()=>{
+      oninput(Number(slider.value)); val.textContent=fmt(Number(slider.value));
+      saveHud(); renderHudPreviewOnly();
+    });
+    row.append(name,slider,val); controls.appendChild(row);
+  };
+  mkSlider('Größe',50,200,Math.round(cfg.scale*100),v=>v+'%',
+    v=>{selection.hudByPlayer[hudPlayer][hudElement].scale=v/100;});
+  mkSlider('Deckkraft',10,100,Math.round(cfg.opacity*100),v=>v+'%',
+    v=>{selection.hudByPlayer[hudPlayer][hudElement].opacity=v/100;});
+  const pos=document.createElement('p'); pos.className='hint hud-pos';
+  const c=hudElementCenter(selection.hudByPlayer[hudPlayer],
+    hudElement,hudPlayer,selection.mode);
+  pos.textContent=`${label} · Spieler ${hudPlayer+1} · Position `+
+    `${Math.round(c.x)}% / ${Math.round(c.y)}%${c.custom?'':' (Standard)'}`;
+  controls.appendChild(pos);
+}
+function renderHudPreviewOnly(){
+  // Nur Vorschau-Elemente aktualisieren, Slider-Fokus behalten
+  const preview=$('hudPreview'); if(!preview) return;
+  const vp=hudViewport();
+  const cfg=selection.hudByPlayer[hudPlayer];
+  preview.querySelectorAll('.hud-preview-el').forEach(el=>{
+    const id=el.dataset.element;
+    const c=hudElementCenter(cfg,id,hudPlayer,selection.mode);
+    const base=id==='badge'?{w:Math.min(320,Math.max(150,vp.w*0.38)),h:74}
+      :id==='percent'?{w:Math.min(196,Math.max(120,vp.w*0.30)),h:Math.min(92,Math.max(58,vp.h*0.30))}
+      :{w:64,h:56};
+    el.style.left=c.x+'%'; el.style.top=c.y+'%';
+    el.style.width=(base.w*c.scale/vp.w*100)+'%';
+    el.style.height=(base.h*c.scale/vp.h*100)+'%';
+    el.style.opacity=String(c.opacity);
+  });
+}
+$('hudConfigButton')?.addEventListener('click',()=>{
+  hudReturn='settings'; showScreen('hudConfig');});
+$('pauseHudConfig')?.addEventListener('click',()=>{
+  hudReturn='pauseSettings'; showScreen('hudConfig');});
+$('hudResetPlayer')?.addEventListener('click',()=>{
+  selection.hudByPlayer[hudPlayer]=defaultHudConfig();
+  saveHud(); renderHudConfig(); toast(`HUD Spieler ${hudPlayer+1}: Standard`);});
+$('hudResetAll')?.addEventListener('click',()=>{
+  selection.hudByPlayer=normalizeHudByPlayer();
+  saveHud(); renderHudConfig(); toast('HUD alle Spieler: Standard');});
+addEventListener('resize',()=>{ if(screen==='hudConfig') renderHudConfig(); });
+
 $('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('items');});
 $('controlsButton')?.addEventListener('click',()=>{controlsReturn='settings';showScreen('controlsHub');});
 $('helpButton')?.addEventListener('click',()=>showScreen('help'));
@@ -596,7 +942,7 @@ $('saveMyDefault')?.addEventListener('click',()=>{
 $('resetMyDefault')?.addEventListener('click',()=>{
   const d=store.get('myDefault',null);
   if(!d){toast('Kein Standard gespeichert');return;}
-  Object.assign(selection,d.selection); profiles=d.profiles||profiles;
+  Object.assign(selection,d.selection); syncFovOrientation(); selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer); profiles=d.profiles||profiles;
   activeProfile=d.activeProfile||0; saveSelection(); saveProfiles();
   refreshSettings(); toast('↩ Auf deinen Standard zurückgesetzt');
 });
@@ -610,7 +956,7 @@ $('importMyDefault')?.addEventListener('click',()=>{
   try{
     const raw=$('myDefaultCode').value.trim().replace(/^SNRSET1\./,'');
     const d=JSON.parse(decodeURIComponent(escape(atob(raw))));
-    Object.assign(selection,d.selection||{});
+    Object.assign(selection,d.selection||{}); syncFovOrientation(); selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
     if(d.profiles) profiles=d.profiles;
     store.set('myDefault',d); saveSelection(); saveProfiles();
     refreshSettings(); toast('⬇ Standard importiert');
@@ -2022,12 +2368,14 @@ addEventListener('keydown',e=>{
     if(e.code==='Escape') exitGamePhoto();
     return;
   }
-  if(e.code==='Escape'&&screen) goBack();
+  if(e.code==='Escape'&&screen==='character') backChar(0);
+  else if(e.code==='Escape'&&screen) goBack();
 });
 // Toolbar wie 1.0
 $('menuButton')?.addEventListener('click',()=>{window.__snr2?.pause();showScreen('main');});
 $('pauseButton')?.addEventListener('click',pauseGame);
-$('gamePauseButton')?.addEventListener('click',pauseGame); // Pause-Knopf im Spiel
+document.querySelectorAll('.game-pause-button').forEach(b=>
+  b.addEventListener('click',pauseGame)); // Pause-Knopf je Spieler
 $('restartButton')?.addEventListener('click',()=>startMatch());
 $('soundButton')?.addEventListener('click',()=>{selection.sound=!selection.sound;saveSelection();
   toast(selection.sound?'🔊 Sound an':'🔇 Sound aus');applyMusic();});
@@ -2208,7 +2556,10 @@ function navEditorTarget(key,dir,playerRowKey){
   if(col==='multi') return 'bind-'+m[2];
   return row-1<0?back:'multi-'+BIND_ACTIONS[row-1];
 }
-function navMove(dir){
+function navMove(dir,player=0){
+  if(screen==='character'&&!editorOpen()){
+    moveCharCursor(player,dir); return;
+  }
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
   if(editorOpen()){
@@ -2238,14 +2589,24 @@ function navMove(dir){
   navFocusKey=navKeyOf(list[navFocusIndex]);
   navPaint(list,true);
 }
-function navConfirm(){
+function navConfirm(player=0){
   if(screen==='title'){ showScreen('main'); return; }
+  if(screen==='character'&&!editorOpen()){
+    if($('startBar')&&!$('startBar').classList.contains('hidden')&&
+       chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean)&&
+       charZone[player]==='chars'&&chosen[player]){
+      // Alle gewaehlt + nochmal bestaetigen = Start
+      $('startBar').click(); return;
+    }
+    confirmChar(player); return;
+  }
   const list=navSyncFocus();
   const el=list[navFocusIndex];
   if(el){ el.click?.(); return; }
   if(screen==='pause') resumeGame();
 }
-function navBack(){
+function navBack(player=0){
+  if(screen==='character'&&!editorOpen()){ backChar(player); return; }
   if(editorOpen()||screen) goBack(); // Pause: weiter spielen
   else if(window.__snr2?.photoCam?.active) exitGamePhoto();
   // sonst Gameplay: Zurueck macht hier nichts
@@ -2286,7 +2647,39 @@ function pollPadMenu(){
   const capturing=!!window.__snrBindingCapture;
   const inMenu=editorOpen()||!!screen;
   const screenBefore=screen;
-  if(!capturing&&inMenu){
+  if(!capturing&&inMenu&&screen==='character'&&!editorOpen()){
+    // Jeder echte Spieler bewegt nur seinen eigenen Cursor
+    // mit seinem Controller (Leon): Nur-Controller Controller
+    // i = Pi, sonst Controller i = P(i+1), Tastatur/Touch = P1.
+    pads.forEach((pd,idx)=>{
+      const player=inputMode==='controller'?idx:idx+1;
+      if(player>3||!charHumanPlayers().includes(player)) return;
+      const ptype=effectivePadType(bindings,player,pd);
+      const pdef=PAD_TYPES[ptype];
+      const pax=(pd.axes?.[0]||0)-bindings.calibration[player].left.x;
+      const pay=(pd.axes?.[1]||0)-bindings.calibration[player].left.y;
+      const pdz=Math.max(0.55,bindings.deadzone[player].left);
+      const stick=Math.max(Math.abs(pax),Math.abs(pay))<=pdz?null
+        :Math.abs(pax)>Math.abs(pay)?(pax<0?'left':'right')
+        :(pay<0?'up':'down');
+      const pdirs={up:!!pd.buttons?.[12]?.pressed||stick==='up',
+        down:!!pd.buttons?.[13]?.pressed||stick==='down',
+        left:!!pd.buttons?.[14]?.pressed||stick==='left',
+        right:!!pd.buttons?.[15]?.pressed||stick==='right'};
+      for(const dir of ['up','down','left','right']){
+        const key=`char${idx}${dir}`;
+        if(pdirs[dir]&&!navPrev[key]) moveCharCursor(player,dir);
+        navPrev[key]=pdirs[dir];
+      }
+      const cKey=`char${idx}confirm`,bKey=`char${idx}back`;
+      if(pd.buttons?.[pdef.confirm]?.pressed&&!navPrev[cKey])
+        navConfirm(player);
+      navPrev[cKey]=!!pd.buttons?.[pdef.confirm]?.pressed;
+      if(pd.buttons?.[pdef.back]?.pressed&&!navPrev[bKey]&&
+         pdef.back!==pdef.confirm) navBack(player);
+      navPrev[bKey]=!!pd.buttons?.[pdef.back]?.pressed;
+    });
+  } else if(!capturing&&inMenu){
     for(const dir of ['up','down','left','right']){
       if(dirs[dir]&&!navPrev[dir]){
         navMove(dir); navRepeatDir=dir; navRepeatAt=now+380;
@@ -2330,7 +2723,9 @@ function pollPadMenu(){
   if(!capturing&&!enteredGame&&!screen&&!editorOpen()&&pausePressed&&
      !navPrev.pauseBind&&!window.__snr2?.photoCam?.active)
     pauseGame();
-  navPrev={...dirs,confirm:pressed(def.confirm),
+  const charPrev=Object.fromEntries(Object.entries(navPrev)
+    .filter(([k])=>k.startsWith('char')));
+  navPrev={...charPrev,...dirs,confirm:pressed(def.confirm),
     back:pressed(def.back),start:anyStart,pauseBind:pausePressed,
     bumper4:navPrev.bumper4,bumper5:navPrev.bumper5};
 }
@@ -2358,8 +2753,10 @@ addEventListener('keydown',e=>{
 });
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   selectMenuPoint,normalizeMenuSelection,isDimRoot,DIM_SCREENS,applyGraphics,refreshGraphics,
+  moveCharCursor,confirmChar,backChar,charHumanPlayers,CHAR_CURSOR_COLORS,
+  get charCursors(){return [...charCursors];},
   get screen(){return screen;}};
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-connected-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=hud-split-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

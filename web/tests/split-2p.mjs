@@ -47,15 +47,14 @@ ok(cameraXForPlayer(st.players[0],cam1,640)===cam1,'p1 kamera unbewegt');
 ok(cameraXForPlayer(st.players[1],cam2,640)>cam2,'p2 kamera folgt p2');
 
 // Verdrahtung im Spiel
-for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode)',
+for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length)',
   'cameraForPlayer(state.players[vp.player]','ctx.clip()',
-  'vertikale Trennlinie','P1 · ${pl.name} · Tastatur+Maus',
-  'P2 · ${pl.name} · Controller 1',
+  'Trennlinien je Split-Art','P1 · ${pl.name} · Tastatur+Maus/Touch',
+  'Controller ${vp.player}',
   'const assign=inputAssignment(i,state.mode,inputMode)',
   'connectedPads()[assign.padIndex]','assign.keyboardMouse'])
   ok(basic.includes(frag),'basic '+frag);
-ok(menus.includes('charName(selection.characters[0])')&&
-   menus.includes('charName(selection.characters[1])'),
+ok(menus.includes('selection.characters.map(id=>charName(id))'),
    'eigene character namen ins spiel');
 ok(menus.includes("inputMode==='controller'?player:player===0?0:player-1"),
    'editor controller zuordnung');
@@ -65,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('touch-connected-1')&&sw.includes('touch-connected-1')&&
-   basic.includes('touch-connected-1'),'cache touch-connected-1');
+ok(html.includes('hud-split-1')&&sw.includes('hud-split-1')&&
+   basic.includes('hud-split-1'),'cache hud-split-1');
 console.log(`split-2p ${n} ok`);

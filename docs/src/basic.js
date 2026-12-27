@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=touch-connected-1';
+import { MAPS, mapByName } from './maps.js?v=hud-split-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -39,14 +39,52 @@ export const MOVE = Object.freeze({
   headBonkDown: 300,
 });
 export const tripleWindow = MOVE.tripleWindowFrames / FPS;
-// FOV-Regler (Leon): Kamera-Zoom als Regler in den Einstellungen
-// (Hauptmenue + ingame Pause-Grafik), bis 50% runter (mehr Map
-// sichtbar) und bis 160% hoch. Standard bleibt 125%.
-export const FOV_SPEC = Object.freeze({ min:0.5, max:1.6, step:0.05, def:1.25 });
-export const clampFov = z => Math.max(FOV_SPEC.min,
-  Math.min(FOV_SPEC.max, Number.isFinite(z) ? z : FOV_SPEC.def));
-// Sichtbare Weltbreite bei gegebenem FOV: 50% = doppelt so viel Map
-export const fovVisibleWidth = (viewW, zoom) => viewW / clampFov(zoom);
+// FOV-Regler (Leon): Kamera-Zoom je Ausrichtung getrennt
+// gespeichert. Horizontal wie bisher 50-160% (Standard 125%),
+// vertikal/Portrait 20-160% (Standard 55%, damit man aehnlich
+// viel Map-Breite sieht wie horizontal). Drehen schaltet auf den
+// gespeicherten Wert der jeweiligen Ausrichtung zurueck, ohne
+// den anderen zu ueberschreiben. Das Bild wird nie gequetscht:
+// das Canvas bekommt das echte Seitenverhaeltnis des Displays
+// (canvasSizeForStage), FOV aendert nur den sichtbaren Ausschnitt.
+export const FOV_SPECS = Object.freeze({
+  landscape: Object.freeze({ min:0.5, max:1.6, step:0.05, def:1.25 }),
+  portrait: Object.freeze({ min:0.2, max:1.6, step:0.05, def:0.55 }),
+});
+export const FOV_SPEC = FOV_SPECS.landscape;
+export const fovOrientation = (width, height) =>
+  height > width ? 'portrait' : 'landscape';
+export const clampFov = (z, orientation = 'landscape') => {
+  const spec = FOV_SPECS[orientation] || FOV_SPECS.landscape;
+  return Math.max(spec.min,
+    Math.min(spec.max, Number.isFinite(z) ? z : spec.def));
+};
+export function normalizeFovByOrientation(values = {}, legacyZoom) {
+  return {
+    landscape: clampFov(values.landscape ?? legacyZoom, 'landscape'),
+    portrait: clampFov(values.portrait, 'portrait'),
+  };
+}
+export const fovForOrientation = (values, orientation, legacyZoom) =>
+  normalizeFovByOrientation(values, legacyZoom)[orientation] ??
+  FOV_SPECS.landscape.def;
+// Canvas-Seitenverhaeltnis = Display-Seitenverhaeltnis, lange
+// Seite 1280 logische Pixel. Dadurch skaliert die Anzeige in X
+// und Y mit demselben Faktor: Character/Bloecke behalten ihre
+// Proportionen, Portrait zeigt ueber das FOV mehr Map statt
+// ein gestauchtes 1280x720-Bild.
+export function canvasSizeForStage(stageW, stageH) {
+  const w = Math.max(1, stageW || 1280), h = Math.max(1, stageH || 720);
+  const longSide = 1280;
+  if (w >= h) return { width: longSide,
+    height: Math.max(1, Math.round(longSide * h / w)),
+    orientation: 'landscape', aspect: w / h };
+  return { width: Math.max(1, Math.round(longSide * w / h)),
+    height: longSide, orientation: 'portrait', aspect: w / h };
+}
+// Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
+export const fovVisibleWidth = (viewW, zoom, orientation) =>
+  viewW / clampFov(zoom, orientation);
 export const wallInstantWindow = MOVE.wallInstantFrames / FPS;
 export const wallSlideReady = MOVE.wallSlideReadyFrames / FPS;
 
@@ -310,18 +348,28 @@ export function playerBodyBox(pl, x = pl.x) {
 // Prozent-Anzeige unten mittig (Leon, Smash-Prinzip): Vollbild
 // beide nebeneinander unten in der Mitte, Split-Screen unten
 // mittig auf der eigenen Haelfte.
-export function percentHudLayout(width, height, mode) {
-  const w = 196, h = 92, y = height - h - 10;
-  if (mode === '2p') {
-    const half = Math.floor(width / 2);
-    return [0, 1].map(player => {
-      const cx = player === 0 ? half / 2 : half + (width - half) / 2;
-      return { player, cx, x: cx - w / 2, y, w, h };
+export function percentHudLayout(width, height, mode, hudByPlayer) {
+  const count=playerCountForMode(mode);
+  const vps=splitScreenViewports(width,height,mode,count);
+  if(mode==='cpu'||!vps.length||vps.length===1&&count===2){
+    const h=92,y=height-h-10;
+    const w=Math.min(196,Math.floor(width/2)-16);
+    const off=width>=760?112:w/2+8;
+    return [0,1].map(player=>{
+      const cfg=hudByPlayer?.[player];
+      const box=hudElementBox({x:0,y:0,w:width,h:height},cfg,'percent',player,'cpu');
+      if(box.custom||box.scale!==1||box.opacity!==1)
+        return {...box,y:box.cy-box.h/2};
+      const cx=width/2+(player===0?-off:off);
+      return {player,cx,x:cx-w/2,y,w,h,opacity:box.opacity,scale:1};
     });
   }
-  return [0, 1].map(player => {
-    const cx = width / 2 + (player === 0 ? -112 : 112);
-    return { player, cx, x: cx - w / 2, y, w, h };
+  return vps.map(vp=>{
+    const box=hudElementBox(vp,hudByPlayer?.[vp.player],'percent',vp.player,mode);
+    if(box.custom||box.scale!==1||box.opacity!==1) return box;
+    const w=Math.min(196,Math.max(120,vp.w*0.30)),h=Math.min(92,Math.max(58,vp.h*0.30));
+    const cx=vp.x+vp.w/2,y=vp.y+vp.h-h-10;
+    return {player:vp.player,cx,x:cx-w/2,y,w,h,opacity:1,scale:1};
   });
 }
 // Wonder-HUD (Leon): fröhliche runde Badges oben fuer Leben,
@@ -333,6 +381,82 @@ export const HUD_SPEC = Object.freeze({
   arrowLength: 56, arrowColor: '#ff7a00',
   arrowOutline: '#7c2d12', badgeW: 320, badgeH: 74, popTime: 0.38,
 });
+// HUD konfigurieren (Leon): pro Spieler eigenes Settings-Menue,
+// jedes Element (Spieler-Anzeige, Prozente, Pause) frei auf dem
+// eigenen Screen positionierbar, Groesse + Deckkraft pro Element.
+// x/y = Element-Mitte in Prozent des eigenen Screens/Haelfte/
+// Drittels/Viertels. null = Standardposition wie bisher.
+export const HUD_ELEMENTS = Object.freeze([
+  { id:'badge', label:'Spieler-Anzeige' },
+  { id:'percent', label:'Prozente' },
+  { id:'pause', label:'Pause' },
+]);
+export const HUD_PLAYER_COLORS = Object.freeze(
+  ['#2563eb','#dc2626','#16a34a','#9333ea']);
+export function defaultHudConfig() {
+  return Object.fromEntries(HUD_ELEMENTS.map(e =>
+    [e.id, { x:null, y:null, scale:1, opacity:1 }]));
+}
+const clampHudNum=(v,a,b,d)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):d;
+export function normalizeHudConfig(cfg) {
+  const out=defaultHudConfig();
+  for(const {id} of HUD_ELEMENTS){
+    const c=cfg?.[id]||{};
+    out[id]={ x:c.x==null?null:clampHudNum(c.x,2,98,null),
+      y:c.y==null?null:clampHudNum(c.y,2,98,null),
+      scale:clampHudNum(c.scale,0.5,2,1),
+      opacity:clampHudNum(c.opacity,0.1,1,1) };
+  }
+  return out;
+}
+export function normalizeHudByPlayer(list) {
+  return [0,1,2,3].map(i=>normalizeHudConfig(list?.[i]));
+}
+// Standard-Mitte (Prozent des eigenen Screens) je Element/Spieler
+export function hudStandardCenter(element, player=0, mode='cpu') {
+  if(element==='pause') return {x:50,y:mode==='cpu'?6:10};
+  if(element==='percent')
+    return mode==='cpu' ? {x:player===0?41:59,y:92} : {x:50,y:84};
+  return mode==='cpu'
+    ? {x:player===0?18:82,y:7}
+    : {x:player%2===0?21:79,y:12};
+}
+export function hudElementCenter(cfg, element, player=0, mode='cpu') {
+  const c=normalizeHudConfig(cfg)[element];
+  const std=hudStandardCenter(element,player,mode);
+  return { x:c.x??std.x, y:c.y??std.y, scale:c.scale,
+    opacity:c.opacity, custom:c.x!=null||c.y!=null };
+}
+// Box eines HUD-Elements im eigenen Viewport (Canvas-Pixel)
+export function hudElementBox(viewport, cfg, element, player=0, mode='cpu') {
+  const c=hudElementCenter(cfg,element,player,mode);
+  const base=element==='badge'
+    ? {w:Math.min(320,Math.max(150,viewport.w*0.38)),h:74}
+    : element==='percent'
+      ? {w:Math.min(196,Math.max(120,viewport.w*0.30)),
+         h:Math.min(92,Math.max(58,viewport.h*0.30))}
+      : {w:64,h:56};
+  const w=base.w*c.scale,h=base.h*c.scale;
+  const cx=viewport.x+viewport.w*c.x/100;
+  const cy=viewport.y+viewport.h*c.y/100;
+  return {player,element,cx,cy,x:cx-w/2,y:cy-h/2,w,h,
+    scale:c.scale,opacity:c.opacity,custom:c.custom,
+    halfX:viewport.x,halfW:viewport.w};
+}
+export function playerCountForMode(mode, options={}) {
+  if(mode==='3p') return 3;
+  if(mode==='4p') return 4;
+  if(mode==='2p') return 2;
+  return Math.max(2,Math.min(4,options.playerCount||2));
+}
+export function foeFor(state, p) {
+  const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out);
+  if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
+  const px=p.x+p.w/2;
+  return foes.reduce((best,pl)=>
+    Math.abs(loopDelta(px,pl.x+pl.w/2))<
+    Math.abs(loopDelta(px,best.x+best.w/2))?pl:best,foes[0]);
+}
 export function spriteArrowFor(player, target) {
   const px = player.x + (player.w || 0) / 2;
   const py = player.y + (player.h || 0) / 2;
@@ -360,57 +484,72 @@ export function spriteTargetFor(state, player) {
   return best || { target: { x: player.x, y: player.y, kind: 'next' },
     arrow: spriteArrowFor(player, player) };
 }
-export function wonderHudLayout(width, height, mode) {
-  const w = Math.min(HUD_SPEC.badgeW,
-    mode === '2p' ? Math.floor(width / 2) - 24 : width - 24);
-  const h = HUD_SPEC.badgeH, y = 12;
-  if (mode === '2p') {
-    const half = Math.floor(width / 2);
-    // Badges an den Aussenraendern ihrer Haelfte (P1 links,
-    // P2 rechts), damit oben mittig Platz fuer den zentralen
-    // Pause-Knopf zwischen beiden Anzeigen bleibt (Leon).
-    return [
-      { player: 0, x: 12, y, w, h, halfX: 0, halfW: half },
-      { player: 1, x: width - w - 12, y, w, h,
-        halfX: half, halfW: width - half },
-    ];
+export function wonderHudLayout(width, height, mode, hudByPlayer) {
+  const count=playerCountForMode(mode);
+  const vps=splitScreenViewports(width,height,mode,count);
+  if(mode==='cpu'){
+    const pauseSafe=Math.floor((width-64-36)/2);
+    const w=Math.max(150,Math.min(HUD_SPEC.badgeW,pauseSafe,width-24));
+    return [0,1].map(player=>{
+      const box=hudElementBox({x:0,y:0,w:width,h:height},
+        hudByPlayer?.[player],'badge',player,'cpu');
+      if(box.custom||box.scale!==1||box.opacity!==1) return box;
+      return {player,x:player===0?12:width-w-12,y:12,w,h:HUD_SPEC.badgeH,
+        halfX:0,halfW:width,opacity:1,scale:1};
+    });
   }
-  return [
-    { player: 0, x: 12, y, w, h, halfX: 0, halfW: width },
-    { player: 1, x: width - w - 12, y, w, h, halfX: 0, halfW: width },
-  ];
+  return vps.map(vp=>{
+    const box=hudElementBox(vp,hudByPlayer?.[vp.player],'badge',vp.player,mode);
+    if(box.custom||box.scale!==1||box.opacity!==1) return box;
+    const w=Math.max(150,Math.min(HUD_SPEC.badgeW,vp.w*0.38,
+      Math.floor((vp.w-64-36)/2)||vp.w-24));
+    const x=vp.player%2===0?vp.x+12:vp.x+vp.w-w-12;
+    return {player:vp.player,x,y:vp.y+12,w,h:HUD_SPEC.badgeH,
+      halfX:vp.x,halfW:vp.w,opacity:1,scale:1};
+  });
 }
 // Zentraler Pause-Knopf (Leon): exakt oben in der Mitte des
 // Gesamtscreens zwischen den beiden Spieler-Badges, wo frueher
 // die "Sprite N Run"-Anzeige stand. Ein Knopf fuer Vollbild und
 // Split (nicht je Haelfte), FOV-unabhaengig als DOM-HUD; die
 // CSS-Regel .game-pause-button nutzt dieselben Masse.
-export function pauseButtonLayout(width, height, mode) {
-  const w = 64, h = 56;
-  return { x: width / 2 - w / 2, y: 10, w, h, cx: width / 2,
-    mode: mode || 'cpu' };
+export function pauseButtonLayout(width, height, mode, hudByPlayer, player=0) {
+  const count=playerCountForMode(mode);
+  const vps=splitScreenViewports(width,height,mode,count);
+  const vp=mode==='cpu'?{x:0,y:0,w:width,h:height}
+    :(vps[player]||vps[0]);
+  const box=hudElementBox(vp,hudByPlayer?.[player],'pause',player,mode);
+  if(box.custom||box.scale!==1||box.opacity!==1)
+    return {...box,mode:mode||'cpu'};
+  if(mode==='cpu')
+    return {x:width/2-32,y:10,w:64,h:56,cx:width/2,opacity:1,scale:1,mode:mode||'cpu'};
+  const cx=vp.x+vp.w/2;
+  return {x:cx-32,y:vp.y+10,w:64,h:56,cx,cy:vp.y+38,
+    opacity:1,scale:1,mode:mode||'cpu',player};
 }
-// Feste Kompassnadel-Position(en) direkt unter dem Pause-Knopf.
-// Nur Bildschirmgroesse/Modus bestimmen den Pivot; Character,
-// Kamera und FOV koennen ihn nie verschieben. Vollbild: eine
-// Nadel fuer P1 exakt mittig. Split: je Spieler eine Nadel fest
-// links bzw. rechts der Mitte, beide direkt unter Pause.
-export function spriteCompassLayout(width, height, mode) {
-  const pause = pauseButtonLayout(width, height, mode);
-  const cy = pause.y + pause.h + 24;
-  const needle = (player, cx) => ({ player, cx, cy,
-    length: HUD_SPEC.arrowLength, color: HUD_SPEC.arrowColor,
-    outline: HUD_SPEC.arrowOutline, background: 'transparent',
-    circle: false, pointerEvents: 'none' });
-  if (mode === '2p')
-    return [needle(0, width / 2 - 42), needle(1, width / 2 + 42)];
-  return [needle(0, width / 2)];
+export function pauseButtonLayouts(width, height, mode, hudByPlayer) {
+  const count=mode==='cpu'?1:playerCountForMode(mode);
+  return Array.from({length:count},(_,player)=>
+    ({player,...pauseButtonLayout(width,height,mode,hudByPlayer,player)}));
+}
+// Kompass folgt der Pause-Position des Spielers (Leon): fest
+// direkt unter seinem Pause-Knopf, dreht um festen Mittelpunkt.
+export function spriteCompassLayout(width, height, mode, hudByPlayer) {
+  const count=mode==='cpu'?1:playerCountForMode(mode);
+  return Array.from({length:count},(_,player)=>{
+    const pause=pauseButtonLayout(width,height,mode,hudByPlayer,player);
+    return {player,cx:pause.cx??pause.x+pause.w/2,
+      cy:pause.y+pause.h+24,length:HUD_SPEC.arrowLength,
+      color:HUD_SPEC.arrowColor,outline:HUD_SPEC.arrowOutline,
+      background:'transparent',circle:false,pointerEvents:'none'};
+  });
 }
 export function wonderHudSegments(box) {
   const pad = 10, gap = 8, rowY = box.y + 38, rowH = 28;
   const segW = (box.w - pad * 2 - gap) / 2;
+  const livesW = Math.min(82, Math.max(64, box.w - 150));
   return {
-    lives: { x: box.x + box.w - 92, y: box.y + 7, w: 82, h: 28 },
+    lives: { x: box.x + box.w - livesW - 10, y: box.y + 7, w: livesW, h: 28 },
     coins: { x: box.x + pad, y: rowY, w: segW, h: rowH },
     sprites: { x: box.x + pad + segW + gap, y: rowY, w: segW, h: rowH },
   };
@@ -939,15 +1078,17 @@ export function makeState(mode = 'cpu', options = {}) {
   }
   const spriteTiles = map.sprites?.length ? map.sprites : ARENA.sprites;
   const firstSprite = spriteTiles[Math.floor(spriteTiles.length / 2)] || [20, 5];
-  const players = [0, 1].map(id => {
-    const tile = map.spawns?.[id] ?? (id === 0 ? 5 : 34);
+  const playerCount = playerCountForMode(mode, options);
+  const spawnTiles = [5, 34, 12, 27];
+  const players = Array.from({length:playerCount},(_,id) => {
+    const tile = map.spawns?.[id] ?? spawnTiles[id] ?? 5;
     const p = makePlayer(id, tile * UNIT + 6);
     p.y = surfaceYAtTile(tile) - p.h;
     p.lives = settings.lives;
     return p;
   });
   return {
-    mode, t: 0, over: false, winner: null, message: '',
+    mode, playerCount, t: 0, over: false, winner: null, message: '',
     mapId: map.id, mapName: map.name, map,
     spritesToWin: settings.spritesToWin,
     roundsToWin: settings.roundsToWin, livesSetting: settings.lives,
@@ -992,13 +1133,26 @@ export function loopDelta(fromX, toX) {
 // 2-Spieler-Modus (Leon): Screen vertikal halbiert (links/rechts),
 // jeder Spieler hat seinen eigenen Character und seine eigene
 // Kamera auf seiner Haelfte. Gegen CPU bleibt es ein Vollbild.
-export function splitScreenViewports(width, height, mode) {
-  if (mode !== '2p') return [{ player:0, x:0, y:0, w:width, h:height }];
-  const half = Math.floor(width / 2);
-  return [
-    { player:0, x:0, y:0, w:half, h:height },
-    { player:1, x:half, y:0, w:width - half, h:height },
-  ];
+export function splitScreenViewports(width, height, mode, playerCount) {
+  const count=playerCount||playerCountForMode(mode);
+  if(mode==='cpu'||count<2)
+    return [{player:0,x:0,y:0,w:width,h:height}];
+  if(count===2){ // vertikal halbiert links/rechts
+    const half=Math.floor(width/2);
+    return [{player:0,x:0,y:0,w:half,h:height},
+      {player:1,x:half,y:0,w:width-half,h:height}];
+  }
+  if(count===3){ // drei horizontale Schnitte: Streifen uebereinander
+    const third=Math.floor(height/3);
+    return [0,1,2].map(player=>({player,x:0,y:player*third,
+      w:width,h:player===2?height-2*third:third}));
+  }
+  // 4P: einmal horizontal, einmal vertikal = 2x2 Viertel
+  const halfW=Math.floor(width/2),halfH=Math.floor(height/2);
+  return [0,1,2,3].map(player=>({player,
+    x:player%2===0?0:halfW,y:player<2?0:halfH,
+    w:player%2===0?halfW:width-halfW,
+    h:player<2?halfH:height-halfH}));
 }
 // Geraete-Zuordnung (Leon), jederzeit im Hauptmenue umschaltbar:
 // 'controller' = nur Controller: Controller 1 ist P1, Controller 2
@@ -1011,7 +1165,7 @@ export function inputAssignment(player, mode = '2p',
     inputMode = 'keyboard-controller') {
   if (inputMode === 'controller')
     return { keyboardMouse:false, padIndex:player, touch:player === 0 };
-  if (mode !== '2p') return { keyboardMouse:player === 0,
+  if (mode === 'cpu') return { keyboardMouse:player === 0,
     padIndex:player === 0 ? 0 : -1, touch:player === 0 };
   return { keyboardMouse:player === 0,
     padIndex:player === 0 ? -1 : player - 1, touch:player === 0 };
@@ -1178,10 +1332,10 @@ function hitItemCube(state, p, b) {
 export function resetRound(state) {
   const map = state.map;
   state.players = state.players.map((old, id) => {
-    const tile = map?.spawns?.[id] ?? (id === 0 ? 5 : 34);
+    const tile = map?.spawns?.[id] ?? [5,34,12,27][id] ?? 5;
     const p = makePlayer(id, tile * UNIT + 6);
     p.y = surfaceYAtTile(tile) - p.h;
-    p.name = old.name; p.color = old.color; p.kos = old.kos;
+    p.name = old.name; p.color = old.color; p.kos = old.kos; p.out=false;
     p.roundWins = old.roundWins || 0;
     p.lives = state.livesSetting ?? 5;
     p.invuln = 1.5;
@@ -1205,9 +1359,9 @@ export function winRound(state, winner, reason = '') {
   const need = state.roundsToWin || 1;
   if (winner.roundWins >= need) {
     state.over = true; state.winner = winner;
-    state.message = `${winner.name} gewinnt das Match ${winner.roundWins}:${state.players[1-winner.id].roundWins || 0}!${reason ? ' ' + reason : ''}`;
+    state.message = `${winner.name} gewinnt das Match ${state.players.map(pl=>pl.roundWins||0).join(':')}!${reason ? ' ' + reason : ''}`;
   } else {
-    const score = `${state.players[0].roundWins || 0}:${state.players[1].roundWins || 0}`;
+    const score = state.players.map(pl=>pl.roundWins||0).join(':');
     state.round = (state.round || 1) + 1;
     resetRound(state);
     state.message = `${winner.name} gewinnt die Runde! Match ${score} · Runde ${state.round} – ${need} Rundensiege zum Match`;
@@ -1231,11 +1385,15 @@ export function handleKO(state, attacker, victim) {
   if (!infinite) victim.lives = Math.max(0, (victim.lives ?? state.livesSetting ?? 5) - 1);
   const livesText = infinite ? '∞ Leben' : `${victim.lives} Leben übrig`;
   if (!infinite && victim.lives <= 0) {
-    const winner = state.players[1 - victim.id];
-    state.message = `${victim.name} hat keine Leben mehr!`;
-    return winRound(state, winner, `(${livesText})`);
+    victim.out = true; victim.percent = 0;
+    const alive = state.players.filter(pl => !pl.out);
+    state.message = `${victim.name} hat keine Leben mehr und ist raus!`;
+    if (alive.length <= 1)
+      return winRound(state, alive[0] || attacker, `(${livesText})`);
+    victim.x = -9999; victim.y = -9999; victim.vx = victim.vy = 0;
+    return true;
   }
-  const tile = state.map?.spawns?.[victim.id] ?? (victim.id === 0 ? 5 : 34);
+  const tile = state.map?.spawns?.[victim.id] ?? [5,34,12,27][victim.id] ?? 5;
   const keep = { kos:victim.kos, sprites:victim.sprites, coins:victim.coins,
     cans:victim.cans, name:victim.name, color:victim.color,
     lives:victim.lives, roundWins:victim.roundWins || 0 };
@@ -1464,7 +1622,7 @@ export function updateEnemies(state, dt) {
 }
 
 export function releaseGrab(state, holder) {
-  const foe = state.players[1 - holder.id];
+  const foe = foeFor(state, holder);
   if (holder.holding) { holder.holding = false; holder.holdT = 0;
     holder.pummelCount = 0; holder.pummelAnimT = 0; }
   if (foe.heldBy === holder.id) {
@@ -1793,7 +1951,7 @@ export function stepPlayer(state, p, input, dt) {
   p.downBounceT = Math.max(0, (p.downBounceT||0) - dt);
   p.missileFreezeT = Math.max(0, (p.missileFreezeT||0) - dt);
   p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
-  const foeP = state.players[1 - p.id];
+  const foeP = foeFor(state, p);
   if (p.coffinT > 0) {
     // Sarg statt Character (0 %, Leon): steht/faellt als Sarg,
     // keine Aktion. Danach K.O.: Leben weg, Respawn mit 500 %.
@@ -2375,7 +2533,7 @@ export function stepPlayer(state, p, input, dt) {
     p.poundLandT = POUND_SPEC.landingLag;
     p.vx = 0;
     state.message = `${p.name}: Stampfattacke landet!`;
-    const foe = state.players[1 - p.id];
+    const foe = foeFor(state, p);
     const foeDx = loopDelta(p.x + p.w / 2, foe.x + foe.w / 2);
     if (Math.abs(foeDx) <= POUND_SPEC.shockRadius + foe.w / 2 &&
         Math.abs((foe.y + foe.h) - (p.y + p.h)) < 60 &&
@@ -2397,7 +2555,7 @@ export function stepPlayer(state, p, input, dt) {
     p.attackT -= dt;
     if (p.attackKind === 'screw' && p.screwTarget < 0 && !p.hitDone) {
       // Ball-Hitbox trifft ab Angriffsstart (nur der Ball).
-      const foe = state.players[1 - p.id];
+      const foe = foeFor(state, p);
       const foeBox = { ...foe, x: nearestLoopX(foe.x, p.x) };
       const ball = attackHitboxes(p)[0];
       if (ball && overlap(ball, foeBox) && foe.coffinT <= 0 &&
@@ -2420,7 +2578,7 @@ export function stepPlayer(state, p, input, dt) {
         }
       }
     } else if (attackIsActive(p) && !p.hitDone) {
-      const foe = state.players[1 - p.id];
+      const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
       const foeBox = { ...foe, x: foeX };
       // Wirbeltritt schuetzt den Kopf nicht (Leon): faellt der
@@ -2461,9 +2619,10 @@ export function stepPlayer(state, p, input, dt) {
   }
 }
 
-export function botInput(state, dt) {
+export function botInput(state, dt, botPlayerId = 1) {
   const profile = botProfile(state.botLevel ?? 7);
-  const [me, foe] = [state.players[1], state.players[0]];
+  const me = state.players[botPlayerId] || state.players[1];
+  const foe = foeFor(state, me);
   const foeDx = loopDelta(me.x, foe.x);
   let dx = foeDx;
   // Bot sammelt wie ein Mensch: Gegner weit weg oder Sprite direkt
@@ -2644,8 +2803,11 @@ export function step(state, inputs, dt) {
   if (state.hitstopT > 0) { state.hitstopT = Math.max(0, state.hitstopT - dt); return state; }
   state.t += dt;
   state.bellT = Math.max(0, (state.bellT||0) - dt);
-  stepPlayer(state, state.players[0], inputs[0], dt);
-  stepPlayer(state, state.players[1], inputs[1] ?? botInput(state, dt), dt);
+  state.players.forEach((pl,i)=>{
+    if(pl.out) return;
+    stepPlayer(state, pl, inputs[i] ??
+      (i===0?inputs[0]:botInput(state,dt,i)), dt);
+  });
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEnemies(state, dt); // Gegner wie 1.0
@@ -2654,7 +2816,8 @@ export function step(state, inputs, dt) {
   if (!state.projectiles) state.projectiles = [];
   for (const pr of state.projectiles) {
     pr.life -= dt; pr.x = wrapX(pr.x + pr.vx * dt);
-    const foe = state.players[1 - pr.owner], atk = state.players[pr.owner];
+    const atk = state.players[pr.owner];
+    for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
     const fx = nearestLoopX(foe.x, pr.x);
     const box = pr.kind === 'missile'
       ? { x:pr.x-(pr.w||36)/2, y:pr.y-(pr.h||16)/2, w:pr.w||36, h:pr.h||16 }
@@ -2669,6 +2832,7 @@ export function step(state, inputs, dt) {
             percentDamage:clampPercentDamage(pr.percentDamage ??
               (pr.full ? PERCENT_SPEC.maxDamage : 50 * ratio)) };
       if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) pr.life = 0;
+    }
     }
     const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(pr.y/UNIT));
     if (tile) pr.life = 0;
@@ -2687,10 +2851,12 @@ export function step(state, inputs, dt) {
     if (bo.fuse <= 0) {
       const R = 54;
       state.explosions.push({ x:bo.x, y:bo.y, r:R, t:0.28 });
-      const foe = state.players[1-bo.owner], atk = state.players[bo.owner];
-      const fx = nearestLoopX(foe.x + foe.w/2, bo.x);
-      if (Math.hypot(fx-bo.x, foe.y+foe.h/2-bo.y) <= R + 18)
-        hurt(state, atk, foe, Math.sign(fx-bo.x)||atk.face, {x:380,y:-460,shieldDamage:24,percentDamage:DAMAGE_SPEC.bomb});
+      const atk = state.players[bo.owner];
+      for (const foe of state.players.filter(pl=>pl.id!==bo.owner&&!pl.out)) {
+        const fx = nearestLoopX(foe.x + foe.w/2, bo.x);
+        if (Math.hypot(fx-bo.x, foe.y+foe.h/2-bo.y) <= R + 18)
+          hurt(state, atk, foe, Math.sign(fx-bo.x)||atk.face, {x:380,y:-460,shieldDamage:24,percentDamage:DAMAGE_SPEC.bomb});
+      }
       const ax = nearestLoopX(atk.x + atk.w/2, bo.x);
       if (Math.hypot(ax-bo.x, atk.y+atk.h/2-bo.y) <= R + 18 && atk.invuln <= 0) {
         atk.vy = Math.min(atk.vy, -520); atk.grounded = false;
@@ -2701,7 +2867,10 @@ export function step(state, inputs, dt) {
   state.bombs = state.bombs.filter(bo => bo.fuse > 0);
   for (const ex of state.explosions) ex.t -= dt;
   state.explosions = state.explosions.filter(ex => ex.t > 0);
-  const [a, b] = state.players;
+  for (let ai=0; ai<state.players.length; ai++)
+  for (let bi=ai+1; bi<state.players.length; bi++) {
+  const a = state.players[ai], b = state.players[bi];
+  if (a.out || b.out) continue;
   const bNearX = nearestLoopX(b.x, a.x);
   const bodyBox = playerBodyBox;
   const aBox = bodyBox(a), bBox = bodyBox(b, bNearX);
@@ -2758,6 +2927,7 @@ export function step(state, inputs, dt) {
       if (b.football && b.vy > 120 && b.y < a.y) b.vx = dirAB * ATTACK_SPEC.playerPush;
     }
   }
+  }
   return state;
 }
 
@@ -2773,15 +2943,17 @@ if (typeof document !== 'undefined') {
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
   const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, sprintPulse: false, sprintHeld: false };
-  let prev = [{}, {}];
-  let suppressPadJump = [false,false]; // Bestaetigen im Pause-Menue = weiter
-  let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
+  let prev = [{},{},{},{}];
+  let suppressPadJump = [false,false,false,false]; // Bestaetigen im Pause-Menue = weiter
+  let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto',
+    zoomByOrientation:{ landscape:1.25, portrait:FOV_SPECS.portrait.def },
+    orientation:'landscape', hudByPlayer:normalizeHudByPlayer() };
   // Geraet pro Spieler (Leon): Verbundener Controller blendet die
   // Touch-Knoepfe sofort aus, auch ohne Druck. Touch bringt sie
   // zurueck und bleibt sichtbar, bis dieser Spieler den Controller
   // benutzt oder er neu verbunden wird. Darum Connect als Ereignis
   // auswerten, nicht jeden Frame bloss 'verbunden' erzwingen.
-  let activeDevices = ['touch', 'controller'];
+  let activeDevices = ['touch','controller','controller','controller'];
   let assignedPadKeys = [null, null];
   let inputMode = 'keyboard-controller';
   try { if (JSON.parse(localStorage.getItem('snr2-inputMode') || 'null') === 'controller')
@@ -2863,9 +3035,41 @@ if (typeof document !== 'undefined') {
   syncConnectedControllers({ force: true });
   let mapPreviewOn = false, mapPreviewPrev = false;
   let camX = null; // P1/Foto, kontinuierlich (kein Teleport)
-  let camXs = [null, null]; // eigene Kamera je Spieler (2P)
-  let camY = 0; let camYs = [0, 0]; // vertikal exakt zentriert
+  let camXs = [null,null,null,null]; // eigene Kamera je Spieler (2P)
+  let camY = 0; let camYs = [0,0,0,0]; // vertikal exakt zentriert
   let view = { player:0, x:0, y:0, w:1280, h:720 };
+  // Portrait-Optimierung (Leon): Canvas-Seitenverhaeltnis folgt
+  // dem Display, statt 1280x720 ins Hochformat zu quetschen.
+  // Beim Drehen wechselt das FOV auf den gespeicherten Wert der
+  // jeweiligen Ausrichtung (horizontal 50-160%, vertikal 20-160%).
+  function resizeCanvasToStage() {
+    const stage = document.getElementById('stage');
+    const rect = stage?.getBoundingClientRect?.();
+    const size = canvasSizeForStage(
+      rect?.width || innerWidth, rect?.height || innerHeight);
+    if (Math.abs(canvas.width - size.width) > 1 ||
+        Math.abs(canvas.height - size.height) > 1) {
+      canvas.width = size.width; canvas.height = size.height;
+      const game3d = document.getElementById('game3d');
+      if (game3d) { game3d.width = size.width; game3d.height = size.height; }
+    }
+    if (graphics.orientation !== size.orientation) {
+      graphics.orientation = size.orientation;
+      graphics.zoom = graphics.zoomByOrientation[size.orientation];
+      document.body.dataset.orientation = size.orientation;
+      document.body.dataset.cameraZoom = String(graphics.zoom);
+      dispatchEvent(new CustomEvent('snr-orientation',
+        { detail:{ orientation:size.orientation, zoom:graphics.zoom } }));
+    }
+    document.body.dataset.orientation = size.orientation;
+    document.body.dataset.canvasSize = `${canvas.width}x${canvas.height}`;
+    return size;
+  }
+  resizeCanvasToStage();
+  addEventListener('resize', resizeCanvasToStage);
+  addEventListener('orientationchange', () =>
+    setTimeout(resizeCanvasToStage, 60));
+  window.visualViewport?.addEventListener?.('resize', resizeCanvasToStage);
 
   // Inputs duerfen nie gelockt bleiben (Leon): Pause/Menue versteckt
   // die Touch-Ebene, waehrend Finger noch drauf sind -> pointerup
@@ -3178,6 +3382,10 @@ if (typeof document !== 'undefined') {
       visor:'#4ade80', cannon:'#6b7280', cannon2:'#374151', light:'#67e8f9' },
     { armor:'#0ea5e9', armor2:'#0369a1', helm:'#7c3aed', under:'#172554',
       visor:'#facc15', cannon:'#6b7280', cannon2:'#1f2937', light:'#f0abfc' },
+    { armor:'#22c55e', armor2:'#15803d', helm:'#166534', under:'#052e16',
+      visor:'#fef08a', cannon:'#6b7280', cannon2:'#374151', light:'#86efac' },
+    { armor:'#a855f7', armor2:'#7e22ce', helm:'#581c87', under:'#2e1065',
+      visor:'#67e8f9', cannon:'#6b7280', cannon2:'#1f2937', light:'#f0abfc' },
   ];
   function drawDummy(p, camX) {
     const suit = SUITS[p.id] || SUITS[0];
@@ -3620,46 +3828,48 @@ if (typeof document !== 'undefined') {
   function drawWorld(camX, camY = 0) {
     setActiveMap(state.map || state.mapId || 'arena');
     const theme = activeMap.theme || {};
-    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    const sky = ctx.createLinearGradient(0, 0, 0, view.h);
     sky.addColorStop(0, theme.skyTop || '#20262e');
     sky.addColorStop(1, theme.skyBottom || '#2b3542');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, view.w, canvas.height);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, view.w, view.h);
     // Sonne/Mond + Huegel-Silhouetten, Loop-sicher ueber Modulo
     ctx.fillStyle = theme.sun || '#facc15';
     ctx.beginPath(); ctx.arc(view.w - 110, 86 - camY * 0.1, 34, 0, 7); ctx.fill();
     for (const [par, col, base, amp] of [
-        [0.25, theme.hillDark, 560, 70], [0.5, theme.hill, 610, 52]]) {
+        [0.25, theme.hillDark, view.h * 0.78, 70], [0.5, theme.hill, view.h * 0.85, 52]]) {
       ctx.fillStyle = col || '#334155'; ctx.beginPath();
-      ctx.moveTo(0, canvas.height);
+      ctx.moveTo(0, view.h);
       for (let x = 0; x <= view.w; x += 32) {
         const wx = x + camX * par;
         ctx.lineTo(x, base - camY * par - Math.abs(Math.sin(wx / 230)) * amp -
           Math.abs(Math.sin(wx / 97)) * 18);
       }
-      ctx.lineTo(view.w, canvas.height); ctx.closePath(); ctx.fill();
+      ctx.lineTo(view.w, view.h); ctx.closePath(); ctx.fill();
     }
     ctx.save();
     if (photoCam.active) {
-      ctx.translate(view.w/2, canvas.height/2);
+      ctx.translate(view.w/2, view.h/2);
       ctx.rotate(photoCam.roll);
       ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
       ctx.translate(-view.w/2, -photoCam.y + photoCam.pitch*120);
     } else {
-      // Kamera exakt auf den Character: FOV (50-160%) skaliert um
-      // die Mitte des eigenen Screens, camY setzt den Character
-      // vertikal genau auf diese Mitte (Leon: immer Mitte).
-      const z = clampFov(graphics.zoom);
-      ctx.translate(view.w/2, canvas.height/2);
+      // Kamera exakt auf den Character: FOV der aktiven
+      // Ausrichtung skaliert gleichmaessig in X und Y um die
+      // Mitte des eigenen Screens (kein Quetschen), camY setzt
+      // den Character vertikal genau auf diese Mitte.
+      const z = clampFov(graphics.zoom, graphics.orientation);
+      ctx.translate(view.w/2, view.h/2);
       ctx.scale(z, z);
-      ctx.translate(-view.w/2, -canvas.height/2 - camY);
+      ctx.translate(-view.w/2, -view.h/2 - camY);
     }
     // Sichtbarer Weltbereich: bei FOV 50% doppelt so breit, damit
     // wirklich mehr Map zu sehen ist statt leerer Raender (Leon)
-    const fovZ = photoCam.active ? 1 : clampFov(graphics.zoom);
-    const visW = fovVisibleWidth(view.w, fovZ);
+    const fovZ = photoCam.active ? 1
+      : clampFov(graphics.zoom, graphics.orientation);
+    const visW = fovVisibleWidth(view.w, fovZ, graphics.orientation);
     const visL = view.w/2 - visW/2, visR = view.w/2 + visW/2;
-    const visH = canvas.height / fovZ;
-    const visT = canvas.height/2 - visH/2 + (photoCam.active ? 0 : camY);
+    const visH = view.h / fovZ;
+    const visT = view.h/2 - visH/2 + (photoCam.active ? 0 : camY);
     const visB = visT + visH;
     if (graphics.quality !== 'lite') {
       ctx.strokeStyle = graphics.quality === 'high'
@@ -3907,8 +4117,7 @@ if (typeof document !== 'undefined') {
       }
       ctx.restore();
     }
-    drawDummy(state.players[1], camX);
-    drawDummy(state.players[0], camX);
+    for (const pl of [...state.players].reverse()) if (!pl.out) drawDummy(pl, camX);
     for (const pl of state.players) if ((pl.powerHits || 0) > 0) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
       ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 3;
@@ -3925,8 +4134,8 @@ if (typeof document !== 'undefined') {
   // Sprites + Prozent unten mittig, eigene Icons, Pop beim
   // Aendern. Pfeil/HUD sind keine Steuerelemente: fuer alle
   // sichtbar, Touch-Elemente bleiben nur fuer Touch-Spieler.
-  const hudPrev = [null, null];
-  const hudPopAt = [{}, {}];
+  const hudPrev = [null,null,null,null];
+  const hudPopAt = [{},{},{},{}];
   const hudNow = () => performance.now() / 1000;
   function hudValuesWithPop(player) {
     const values = hudPlayerValues(state, state.players[player]);
@@ -4003,12 +4212,15 @@ if (typeof document !== 'undefined') {
   }
   function drawWonderHud() {
     if (photoCam.active) return;
-    for (const box of wonderHudLayout(canvas.width, canvas.height, state.mode)) {
+    for (const rawBox of wonderHudLayout(canvas.width, canvas.height, state.mode, graphics.hudByPlayer)) {
+      const boxScale=rawBox.scale||1;
+      const box={...rawBox,w:rawBox.w/boxScale,h:rawBox.h/boxScale};
       const pl = state.players[box.player];
       const values = hudValuesWithPop(box.player);
       const segs = wonderHudSegments(box);
-      const color = box.player === 0 ? '#2563eb' : '#dc2626';
-      ctx.save();
+      const color = HUD_PLAYER_COLORS[box.player]||'#2563eb';
+      ctx.save(); ctx.globalAlpha=rawBox.opacity??1;
+      ctx.translate(rawBox.x+rawBox.w/2,rawBox.y+rawBox.h/2); ctx.scale(boxScale,boxScale); ctx.translate(-(box.x+box.w/2),-(box.y+box.h/2));
       ctx.shadowColor = 'rgba(15,23,42,.42)'; ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 4;
       roundRectPath(box.x, box.y, box.w, box.h, 24);
@@ -4027,7 +4239,8 @@ if (typeof document !== 'undefined') {
       ctx.fillText(`P${box.player + 1}`, box.x + 25, box.y + 22);
       ctx.fillStyle = '#172554'; ctx.font = '900 17px system-ui';
       ctx.textAlign = 'left';
-      const name = pl.name.length > 15 ? pl.name.slice(0, 14) + '…' : pl.name;
+      const maxName = box.w < 260 ? 8 : 15;
+      const name = pl.name.length > maxName ? pl.name.slice(0, maxName - 1) + '…' : pl.name;
       ctx.fillText(name, box.x + 46, box.y + 22);
       drawHudSegment(box.player, 'lives', segs.lives,
         (x, y) => drawHeartIcon(segs.lives.x + x - segs.lives.x, segs.lives.y + y - segs.lives.y, 10),
@@ -4048,35 +4261,50 @@ if (typeof document !== 'undefined') {
   // hinter dem DOM-Pause-Knopf (Playtest-Fehler 27.12.). Nur die
   // Rotation um den festen Pivot aendert sich; sie zeigt immer
   // zur Sprite, kuerzeste Loop-Naht-Richtung, blockiert keine Taps.
-  const compassEls = [document.getElementById('spriteCompass1'),
-    document.getElementById('spriteCompass2')];
+  const compassEls = [1,2,3,4].map(i=>
+    document.getElementById('spriteCompass'+i));
+  const pauseEls = [...document.querySelectorAll('.game-pause-button')];
   function drawSpriteCompasses() {
-    const needles = spriteCompassLayout(
-      canvas.width, canvas.height, state.mode);
-    compassEls.forEach((el, i) => {
-      if (!el) return;
-      const needle = needles.find(n => n.player === i);
-      if (!needle || photoCam.active) { el.style.display = 'none'; return; }
-      const { arrow } = spriteTargetFor(state, state.players[i]);
-      el.style.display = '';
-      el.style.left = state.mode === '2p'
-        ? `calc(50% ${i === 0 ? '-' : '+'} 42px)` : '50%';
-      el.dataset.angle = String(arrow.angle);
-      el.style.transform =
-        `translate(-50%,-50%) rotate(${arrow.angle * 180 / Math.PI}deg)`;
+    const needles = spriteCompassLayout(canvas.width, canvas.height,
+      state.mode, graphics.hudByPlayer);
+    const pauses = pauseButtonLayouts(canvas.width, canvas.height,
+      state.mode, graphics.hudByPlayer);
+    const rect = canvas.getBoundingClientRect();
+    const sx = rect.width/canvas.width, sy = rect.height/canvas.height;
+    pauseEls.forEach((el,i)=>{
+      const pause=pauses.find(n=>n.player===i);
+      if(!pause||photoCam.active){ el.style.display='none'; return; }
+      el.style.display=''; el.style.left=(pause.x*sx)+'px';
+      el.style.top=(pause.y*sy)+'px';
+      el.style.width=(pause.w*sx)+'px'; el.style.height=(pause.h*sy)+'px';
+      el.style.opacity=String(pause.opacity??1);
+      el.style.transform='none'; el.style.right='auto';
+    });
+    compassEls.forEach((el,i)=>{
+      if(!el) return;
+      const needle=needles.find(n=>n.player===i);
+      if(!needle||photoCam.active||!state.players[i]||state.players[i].out){
+        el.style.display='none'; return; }
+      const {arrow}=spriteTargetFor(state,state.players[i]);
+      el.style.display=''; el.style.left=(needle.cx*sx)+'px';
+      el.style.top=(needle.cy*sy)+'px';
+      el.dataset.angle=String(arrow.angle);
+      el.style.transform=
+        `translate(-50%,-50%) rotate(${arrow.angle*180/Math.PI}deg)`;
     });
   }
   // Prozent-Anzeige unten mittig wie in Smash (Leon), optisch
   // als runde Wonder-Pille: grosse Prozentzahl je Spieler.
   function drawPercentHud() {
     if (photoCam.active) return;
-    for (const box of percentHudLayout(canvas.width, canvas.height, state.mode)) {
+    for (const rawBox of percentHudLayout(canvas.width, canvas.height, state.mode, graphics.hudByPlayer)) {
+      const box={...rawBox,w:rawBox.w/(rawBox.scale||1),h:rawBox.h/(rawBox.scale||1),cx:rawBox.cx??rawBox.x+rawBox.w/2,y:rawBox.y};
       const pl = state.players[box.player];
       const values = hudPlayerValues(state, pl);
       const pct = values.percent;
-      const scale = popScaleFor(box.player, 'percent');
-      ctx.save();
-      ctx.translate(box.cx, box.y + box.h / 2);
+      const scale = popScaleFor(box.player, 'percent')*(rawBox.scale||1);
+      ctx.save(); ctx.globalAlpha=rawBox.opacity??1;
+      ctx.translate(box.cx, rawBox.y + rawBox.h / 2);
       ctx.scale(scale, scale); ctx.translate(-box.w / 2, -box.h / 2);
       ctx.shadowColor = 'rgba(15,23,42,.45)'; ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 4;
@@ -4086,22 +4314,23 @@ if (typeof document !== 'undefined') {
       panel.addColorStop(1, 'rgba(219,234,254,.95)');
       ctx.fillStyle = panel; ctx.fill();
       ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = box.player === 0 ? '#2563eb' : '#dc2626';
+      ctx.strokeStyle = HUD_PLAYER_COLORS[box.player]||'#2563eb';
       ctx.lineWidth = 3.5; ctx.stroke();
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#172554'; ctx.font = '900 15px system-ui';
-      ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.w / 2, 24);
-      ctx.font = '900 44px system-ui';
+      const fs=Math.min(1,box.h/92);
+      ctx.fillStyle = '#172554'; ctx.font = `900 ${Math.round(15*fs)}px system-ui`;
+      ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.w / 2, 24*fs);
+      ctx.font = `900 ${Math.round(44*fs)}px system-ui`;
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
       const pctText = `${pct}%`;
-      ctx.strokeText(pctText, box.w / 2, 68);
+      ctx.strokeText(pctText, box.w / 2, 68*fs);
       ctx.fillStyle = pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
         : pct > 80 ? '#fb923c' : '#ef4444';
-      ctx.fillText(pctText, box.w / 2, 68);
-      ctx.fillStyle = '#334155'; ctx.font = '800 12px system-ui';
+      ctx.fillText(pctText, box.w / 2, 68*fs);
+      ctx.fillStyle = '#334155'; ctx.font = `800 ${Math.round(12*fs)}px system-ui`;
       ctx.fillText(`Runden ${values.roundWins}/${state.roundsToWin || 1}` +
         `${values.powerHits > 0 ? ` · 🥫×${values.powerHits}` : ''}`,
-        box.w / 2, 86);
+        box.w / 2, 86*fs);
       ctx.restore();
     }
   }
@@ -4109,7 +4338,7 @@ if (typeof document !== 'undefined') {
     updateTouchDeviceVisibility();
     const viewports = photoCam.active
       ? [{ player:0, x:0, y:0, w:canvas.width, h:canvas.height }]
-      : splitScreenViewports(canvas.width, canvas.height, state.mode);
+      : splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length);
     for (const vp of viewports) {
       view = vp;
       let cam, camYv = 0;
@@ -4120,7 +4349,7 @@ if (typeof document !== 'undefined') {
         // Eigene Kamera: Character immer exakt Mitte seines
         // Screens, horizontal + vertikal, ohne Nachlauf (Leon)
         const c = cameraForPlayer(state.players[vp.player],
-          camXs[vp.player], view.w, canvas.height);
+          camXs[vp.player], view.w, view.h);
         camXs[vp.player] = c.x; camYs[vp.player] = c.y;
         cam = c.x; camYv = c.y;
         if (vp.player === 0) { camX = cam; camY = camYv; }
@@ -4135,22 +4364,33 @@ if (typeof document !== 'undefined') {
         const label = inputMode === 'controller'
           ? `P${vp.player + 1} · ${pl.name} · Controller ${vp.player + 1}`
           : vp.player === 0
-            ? `P1 · ${pl.name} · Tastatur+Maus`
-            : `P2 · ${pl.name} · Controller 1`;
+            ? `P1 · ${pl.name} · Tastatur+Maus/Touch`
+            : `P${vp.player + 1} · ${pl.name} · Controller ${vp.player}`;
         ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'left';
         const tw = ctx.measureText(label).width + 22;
-        ctx.fillStyle = vp.player === 0
-          ? 'rgba(30,64,175,.78)' : 'rgba(153,27,27,.78)';
-        ctx.fillRect(10, 94, tw, 30);
-        ctx.fillStyle = '#fff'; ctx.fillText(label, 21, 115);
+        ctx.fillStyle = (HUD_PLAYER_COLORS[vp.player]||'#1e40af')+'c7';
+        ctx.fillRect(10, Math.min(94,vp.h-40), tw, 30);
+        ctx.fillStyle = '#fff'; ctx.fillText(label, 21, Math.min(115,vp.h-19));
       }
       ctx.restore();
     }
-    if (viewports.length > 1) { // vertikale Trennlinie
+    if (viewports.length > 1) { // Trennlinien je Split-Art
       ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(canvas.width / 2 - 2, 0, 4, canvas.height);
+      if (viewports.length===2) ctx.fillRect(canvas.width/2-2,0,4,canvas.height);
+      if (viewports.length===3) for(const f of [1/3,2/3])
+        ctx.fillRect(0,canvas.height*f-2,canvas.width,4);
+      if (viewports.length===4){
+        ctx.fillRect(canvas.width/2-2,0,4,canvas.height);
+        ctx.fillRect(0,canvas.height/2-2,canvas.width,4);
+      }
       ctx.fillStyle = '#f97316';
-      ctx.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
+      if (viewports.length===2) ctx.fillRect(canvas.width/2-1,0,2,canvas.height);
+      if (viewports.length===3) for(const f of [1/3,2/3])
+        ctx.fillRect(0,canvas.height*f-1,canvas.width,2);
+      if (viewports.length===4){
+        ctx.fillRect(canvas.width/2-1,0,2,canvas.height);
+        ctx.fillRect(0,canvas.height/2-1,canvas.width,2);
+      }
     }
     drawPercentHud(); // unten mittig, ueber dem Spiel
     drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges
@@ -4166,7 +4406,7 @@ if (typeof document !== 'undefined') {
     } else mapPreviewOn = previewHeld;
     mapPreviewPrev = previewHeld;
     if (mapPreviewOn && state.map && !photoCam.active) {
-      const mw = Math.min(560, canvas.width - 40), mh = 150;
+      const mw = Math.min(560, canvas.width - 40), mh = Math.min(150, canvas.height * 0.22);
       const mx = (canvas.width - mw) / 2, my = 54;
       ctx.save();
       ctx.fillStyle = 'rgba(2,6,23,.86)'; ctx.fillRect(mx, my, mw, mh);
@@ -4268,9 +4508,17 @@ if (typeof document !== 'undefined') {
     const dt = 1 / 120;
     if (paused || photoCam.active) acc = 0;
     while (acc >= dt) {
-      const i0 = readInput(0);
-      const i1 = state.mode === 'cpu' ? botInput(state, dt) : readInput(1);
-      step(state, [i0, i1], dt); acc -= dt;
+      const pads = connectedPads();
+      const inputs = state.players.map((pl,i)=>{
+        const human = readInput(i);
+        if (i===0) return human;
+        if (state.mode==='cpu') return botInput(state,dt,i);
+        const assign=inputAssignment(i,state.mode,inputMode);
+        const hasDevice = assign.keyboardMouse ||
+          (assign.padIndex>=0 && !!pads[assign.padIndex]);
+        return hasDevice ? human : botInput(state,dt,i);
+      });
+      step(state, inputs, dt); acc -= dt;
     }
     if ((state.bellCount || 0) !== bellSeen) {
       bellSeen = state.bellCount || 0; playBell();
@@ -4282,7 +4530,8 @@ if (typeof document !== 'undefined') {
 
   function start(mode, names, options = {}) {
     document.body.classList.add('playing');
-    state = makeState(mode === 'cpu' ? 'cpu' : '2p', options);
+    document.body.dataset.mode=mode;
+    state = makeState(['cpu','2p','3p','4p'].includes(mode)?mode:'cpu', options);
     // Beim Spielstart zaehlt der Connect-Zustand (Leon): Ist der
     // zugeordnete Controller verbunden, keine Touch-Knoepfe, auch
     // wenn das Menue gerade per Touch bedient wurde.
@@ -4291,8 +4540,8 @@ if (typeof document !== 'undefined') {
     if (Array.isArray(names)) names.forEach((name,i)=>{
       if (name && state.players[i]) state.players[i].name = name; });
     clearInputs();
-    prev = [{}, {}]; paused = false; resultShown = false;
-    photoCam.active = false; camX = null; camXs = [null, null]; camY = 0; camYs = [0, 0];
+    prev = [{},{},{},{}]; paused = false; resultShown = false;
+    photoCam.active = false; camX = null; camXs = [null,null,null,null]; camY = 0; camYs = [0,0,0,0];
     last = performance.now();
   }
   // Hooks fuer die 1.0-Menues (src/menus.js)
@@ -4304,12 +4553,20 @@ if (typeof document !== 'undefined') {
       // Knoepfe, die im Pause-Menue noch gehalten werden (A =
       // weiter, Y = Sprint, X = Angriff), nicht als frisch
       // gedrueckt feuern: physischen Zustand als prev uebernehmen.
-      prev = [readRaw(0), readRaw(1)];
+      prev = [0,1,2,3].map(i=>readRaw(i));
       touch.sprintPulse = false;
       paused = false; last = performance.now();
     },
-    suppressPadJump: () => { suppressPadJump = [true,true]; },
-    setGraphics: (g) => { graphics = { ...graphics, ...g, zoom: clampFov(g.zoom ?? graphics.zoom) }; updateTouchDeviceVisibility(); },
+    suppressPadJump: () => { suppressPadJump = [true,true,true,true]; },
+    setGraphics: (g) => {
+      const byOrientation = normalizeFovByOrientation(
+        g.zoomByOrientation || graphics.zoomByOrientation,
+        g.zoom ?? graphics.zoom);
+      graphics = { ...graphics, ...g, zoomByOrientation: byOrientation,
+        hudByPlayer: normalizeHudByPlayer(g.hudByPlayer||graphics.hudByPlayer),
+        zoom: byOrientation[graphics.orientation] };
+      updateTouchDeviceVisibility();
+    },
     // Match-Einstellungen auch ingame (Pause) sofort anwenden:
     // Sprites/Runden/Leben/Bot/Roulette/Custom/Items direkt,
     // Gegner-/Muenzen-Anzahl wird neu aufgebaut.
@@ -4334,6 +4591,9 @@ if (typeof document !== 'undefined') {
       if (rebuildCoins) state.coins = next.coins;
       state.message = `Einstellungen: ${state.spritesToWin} Sprites · ${state.roundsToWin} Rundensiege · ${state.livesSetting>=100?'∞':state.livesSetting} Leben · ${state.enemyCount} Gegner · ${next.settings.coinCount} Münzen`;
     },
+    setHudConfig: (hudByPlayer) => {
+      graphics.hudByPlayer = normalizeHudByPlayer(hudByPlayer);
+    },
     setInputMode: (mode) => {
       inputMode = mode === 'controller' ? 'controller' : 'keyboard-controller';
       try { localStorage.setItem('snr2-inputMode', JSON.stringify(inputMode)); } catch {}
@@ -4355,7 +4615,7 @@ if (typeof document !== 'undefined') {
       photoCam.active = !!on;
       document.body.classList.toggle('game-photo', !!on);
       clearInputs(); // Richtung/Sprint nicht in den Foto-Modus locken
-      prev = [readRaw(0), readRaw(1)];
+      prev = [0,1,2,3].map(i=>readRaw(i));
       if (on && state) {
         const pl = state.players[0];
         photoCam.x = nearestLoopX(pl.x + pl.w/2, (camX ?? pl.x) + canvas.width/2);
@@ -4427,5 +4687,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-connected-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=hud-split-1',{updateViaCache:'none'}).catch(() => {});
 }

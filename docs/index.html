@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=touch-connected-1">
+  <link rel="stylesheet" href="styles.css?v=hud-split-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -51,16 +51,24 @@
           <button type="button" data-touch="jump" aria-label="Sprung"><span>⬆</span><small>Sprung</small></button>
         </div>
       </div>
-      <button class="game-pause-button" id="gamePauseButton" type="button"
-        aria-label="Pause – Auswahlmöglichkeiten öffnen">❚❚</button>
+      <button class="game-pause-button" id="gamePauseButton" data-player="0" type="button"
+        aria-label="Pause Spieler 1 – Auswahlmöglichkeiten öffnen">❚❚</button>
+      <button class="game-pause-button" id="gamePauseButton2" data-player="1" type="button"
+        aria-label="Pause Spieler 2 – Auswahlmöglichkeiten öffnen">❚❚</button>
+      <button class="game-pause-button" id="gamePauseButton3" data-player="2" type="button"
+        aria-label="Pause Spieler 3 – Auswahlmöglichkeiten öffnen">❚❚</button>
+      <button class="game-pause-button" id="gamePauseButton4" data-player="3" type="button"
+        aria-label="Pause Spieler 4 – Auswahlmöglichkeiten öffnen">❚❚</button>
       <div class="sprite-compass" id="spriteCompass1" aria-hidden="true"><svg viewBox="0 0 60 60"><polygon points="55,30 19,15 5,30 19,45" fill="#ff7a00" stroke="#7c2d12" stroke-width="3" stroke-linejoin="round"/></svg></div>
       <div class="sprite-compass" id="spriteCompass2" aria-hidden="true"><svg viewBox="0 0 60 60"><polygon points="55,30 19,15 5,30 19,45" fill="#ff7a00" stroke="#7c2d12" stroke-width="3" stroke-linejoin="round"/></svg></div>
+      <div class="sprite-compass" id="spriteCompass3" aria-hidden="true"><svg viewBox="0 0 60 60"><polygon points="55,30 19,15 5,30 19,45" fill="#ff7a00" stroke="#7c2d12" stroke-width="3" stroke-linejoin="round"/></svg></div>
+      <div class="sprite-compass" id="spriteCompass4" aria-hidden="true"><svg viewBox="0 0 60 60"><polygon points="55,30 19,15 5,30 19,45" fill="#ff7a00" stroke="#7c2d12" stroke-width="3" stroke-linejoin="round"/></svg></div>
       <div class="touch-gesture-hint hidden" id="touchGestureHint" role="status">
         <strong>Touch-Gesten:</strong> Wisch ↑ Sprung · Wisch ↓ Ducken/Stampf ·
         Wisch ↔ Weitsprung · Doppeltipp Spezial · 🛡 Schild-Knopf halten = Schild ·
         Wisch auf Angriff = Richtungsangriff
       </div>
-      <div class="rotate-hint" id="rotateHint">📱 Querformat spielt sich am besten – einfach Handy drehen.</div>
+      <div class="rotate-hint" id="rotateHint">📱 Vertikal optimiert – FOV in den Grafikeinstellungen bis 20%.</div>
 
       <!-- Menü-System (V8): Titel -> Versus Lokal/Online/Einstellungen -> Map -> Charakter -->
       <div class="overlay" id="overlay">
@@ -152,12 +160,12 @@
             <button class="fly-item cat-bar mode-bar cat-3p" id="flow3p" type="button" data-cat="3p">
               <span class="fly-symbol cat-symbol sym-3p" aria-hidden="true">👨‍👩‍👦</span>
               <span class="fly-label cat-label">3 Spieler</span>
-              <span class="fly-sub cat-sub">Lokal, CPU-Auffüllung wählbar</span>
+              <span class="fly-sub cat-sub">Drei horizontale Streifen · eigene Kamera · CPU füllt freie Slots</span>
             </button>
             <button class="fly-item cat-bar mode-bar cat-4p" id="flow4p" type="button" data-cat="4p">
               <span class="fly-symbol cat-symbol sym-4p" aria-hidden="true">🎉</span>
               <span class="fly-label cat-label">4 Spieler</span>
-              <span class="fly-sub cat-sub">Lokal, CPU-Auffüllung wählbar</span>
+              <span class="fly-sub cat-sub">2×2 Viertel · eigene Kamera · CPU füllt freie Slots</span>
             </button>
           </nav>
         </section>
@@ -288,6 +296,8 @@
           <nav class="menu-list menu-list-row" aria-label="Einstellungsbereiche">
             <button class="menu-item menu-bar" id="itemsButton" type="button">🎒 Items<span class="menu-sub">Wer bekommt welches Item?</span></button>
             <button class="menu-item menu-bar" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span></button>
+            <button class="menu-item menu-bar" id="graphicsButton" type="button">🖥 Grafikeinstellungen<span class="menu-sub">Nur FOV · horizontal &amp; vertikal getrennt</span></button>
+            <button class="menu-item menu-bar" id="hudConfigButton" type="button">🧩 HUD konfigurieren<span class="menu-sub">Pro Spieler: Anzeige, Prozente &amp; Pause frei platzieren</span></button>
             <button class="menu-item menu-bar" id="helpButton" type="button">? Hilfe</button>
           </nav>
           <div class="menu-list" id="settingsList"></div>
@@ -313,7 +323,7 @@
             <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
-              anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; genau oben in der Mitte zwischen den beiden Spieleranzeigen ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
+              anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
             <h3>💥 Prozent statt Treffer: 500 % pro Leben</h3>
             <p>Jedes Leben hat <strong>500 %</strong>, angezeigt als große Prozentzahl
               <strong>unten in der Mitte</strong> deines Screens (im Split-Screen unten
@@ -325,6 +335,13 @@
               und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen und du
               respawnst mit wieder 500 %. Einen Sprite verlierst du erst beim
               K.O. – er fliegt heraus und kann wieder eingesammelt werden.</p>
+            <h3>👁 FOV horizontal &amp; vertikal</h3>
+            <p>Unter <strong>Grafikeinstellungen</strong> steht aktuell nur der
+              <strong>FOV-Regler</strong> in einer Tabelle. Horizontal geht er von
+              <strong>50–160%</strong>, vertikal von <strong>20–160%</strong>. Beide Werte
+              werden getrennt gespeichert: Drehst du das Display, kommt automatisch
+              der Wert dieser Ausrichtung zurück. Das Bild wird nicht gequetscht,
+              nur der sichtbare Ausschnitt ändert sich.</p>
             <h3>👟 Stomp nur auf den Kopf</h3>
             <p>Ein <strong>Stomp</strong> zählt nur, wenn du von oben genau auf dem
               <strong>Kopf</strong> deines Gegners landest – seitlich oder von unten
@@ -750,12 +767,17 @@
             <button class="fly-item cat-bar" id="pauseGraphics" type="button" data-cat="graphics">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
               <span class="fly-label cat-label">Grafikeinstellungen</span>
-              <span class="fly-sub cat-sub">Grafik / Performance, FOV-Regler bis 50% &amp; Touch-Steuerung</span>
+              <span class="fly-sub cat-sub">Nur FOV · horizontal 50–160% · vertikal 20–160%</span>
             </button>
             <button class="fly-item cat-bar" id="pauseMatchSettings" type="button" data-cat="match">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🏆</span>
               <span class="fly-label cat-label">Match-Einstellungen</span>
               <span class="fly-sub cat-sub">Leben, Gegner, Sprites, Runden, Münzen &amp; CPU-Stufe – wirken sofort</span>
+            </button>
+            <button class="fly-item cat-bar" id="pauseHudConfig" type="button" data-cat="hud">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🧩</span>
+              <span class="fly-label cat-label">HUD konfigurieren</span>
+              <span class="fly-sub cat-sub">Jeder Spieler eigenes Menü · Position, Größe, Deckkraft</span>
             </button>
             <button class="fly-item cat-bar" id="pauseBindings" type="button" data-cat="bindings">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
@@ -765,11 +787,29 @@
           </nav>
         </section>
 
-        <!-- Grafikeinstellungen: Balken wie im Hauptmenue, wie in 1.0 -->
+        <!-- Grafikeinstellungen: Tabelle wie Tastatur-Einstellungen,
+             aktuell nur FOV (Leon). Neue Grafik-Einstellungen
+             erscheinen hier als weitere Tabellenzeilen. -->
         <section class="screen screen--graphics hidden" id="screenGraphics" data-screen="graphics" aria-label="Grafikeinstellungen">
           <h2 class="menu-heading">🖥 Grafikeinstellungen</h2>
-          <p class="menu-summary">FOV-Regler bis 50% runter – wird sofort gespeichert und angewendet.</p>
-          <nav class="fly-menu cat-menu graphics-menu" id="graphicsList" aria-label="Grafikeinstellungen"></nav>
+          <p class="menu-summary" id="graphicsSummary">FOV wird je Ausrichtung getrennt gespeichert.</p>
+          <div class="graphics-table" id="graphicsList" role="table" aria-label="Grafikeinstellungen Tabelle"></div>
+        </section>
+
+        <!-- HUD konfigurieren (Leon): jeder Spieler eigenes
+             Settings-Menue, Elemente frei auf eigenem Screen -->
+        <section class="screen screen--hud-config screen-wide hidden" id="screenHudConfig" data-screen="hudConfig" aria-label="HUD konfigurieren">
+          <h2 class="menu-heading">🧩 HUD konfigurieren</h2>
+          <p class="menu-summary" id="hudConfigSummary">Spieler wählen, Element ziehen. Größe und Deckkraft pro Element.</p>
+          <nav class="hud-player-tabs" id="hudPlayerTabs" aria-label="Spieler wählen"></nav>
+          <div class="hud-editor">
+            <div class="hud-preview" id="hudPreview" aria-label="Vorschau eigener Screen"></div>
+            <div class="hud-controls" id="hudControls"></div>
+          </div>
+          <nav class="menu-list menu-list-row" aria-label="HUD zurücksetzen">
+            <button class="menu-item menu-bar" id="hudResetPlayer" type="button">↩ Dieser Spieler: Standard</button>
+            <button class="menu-item menu-bar" id="hudResetAll" type="button">↩ Alle Spieler: Standard</button>
+          </nav>
         </section>
 
         <!-- V14: Gewinner-Screen wie Smash: Siegesanimation, Stats,
@@ -870,8 +910,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=touch-connected-1"></script>
-    <script type="module" src="src/basic.js?v=touch-connected-1"></script>
-    <script type="module" src="src/menus.js?v=touch-connected-1"></script>
+    <script type="module" src="src/browser-guard.js?v=hud-split-1"></script>
+    <script type="module" src="src/basic.js?v=hud-split-1"></script>
+    <script type="module" src="src/menus.js?v=hud-split-1"></script>
 </body>
 </html>

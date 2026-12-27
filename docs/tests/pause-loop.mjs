@@ -21,11 +21,11 @@ ok(!html.includes('id="pauseControls"') && !html.includes('id="pauseRestart"'),
 for (const frag of ["showScreen('pauseSettings')",
   "graphicsReturn='pauseSettings'", "controlsReturn='pauseSettings'",
   "showScreen('controlsHub')", "setPhoto(true)", "exitGamePhoto",
-  "GRAPHICS_KEYS=['graphicsQuality','zoom','touchVisibility']",
+  "GRAPHICS_DEFS=SETTING_DEFS.filter(d=>d.graphics)",
   "applyGraphics", "setGraphics"])
   ok(menus.includes(frag), 'menus ' + frag);
 ok(css.includes('#screenPauseSettings .cat-bar') &&
-   css.includes('#screenGraphics .cat-bar'), 'settings bars css');
+   css.includes('.graphics-table-row'), 'pause bars + grafik tabelle css');
 // Ausgrauen nur Hauptmenue/Einstellungen/Layout
 ok(menus.includes("DIM_SCREENS=new Set(['main','controlsHub'"),
   'dim scope');

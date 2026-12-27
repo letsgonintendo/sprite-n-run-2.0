@@ -1,4 +1,4 @@
-// touch-connected-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// hud-split-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('touch-connected-1')&&sw.includes('touch-connected-1')&&
-   sw.includes('src/menus.js?v=touch-connected-1'),'cache touch-connected-1');
+ok(html.includes('hud-split-1')&&sw.includes('hud-split-1')&&
+   sw.includes('src/menus.js?v=hud-split-1'),'cache hud-split-1');
 console.log(`bind-nav ${n} ok`);
