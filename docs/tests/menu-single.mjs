@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('sprite-compass-1'), 'cache bust ' + name);
+  ok(src.includes('sprite-compass-2'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -123,10 +123,10 @@ vm.createContext(sandbox);
 // menus.js ist ein ES-Modul (importiert maps.js); im VM-Stub
 // den Import durch eine gleichwertige MAPS-Liste ersetzen.
 const menusVmSrc = menusSrc
-  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=sprite-compass-1';/,
+  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=sprite-compass-2';/,
     "const createMusicEngine=()=>({setVolume(){},setMuted(){},unlock(){},current:()=>null,isPaused:()=>false,start(){},resume(){},pause(){},jingle(){}});const themeForCourse=()=>'menu';")
   .replace(
-  /import \{ MAPS \} from '.\/maps\.js\?v=sprite-compass-1';/,
+  /import \{ MAPS \} from '.\/maps\.js\?v=sprite-compass-2';/,
   "const MAPS=['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus','Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald','Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'].map(name=>({name,theme:{}}));");
 vm.runInContext(menusVmSrc, sandbox);
 const menus = sandbox.window.__snrMenus;

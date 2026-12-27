@@ -65,6 +65,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('sprite-compass-1')&&sw.includes('sprite-compass-1')&&
-   basic.includes('sprite-compass-1'),'cache sprite-compass-1');
+ok(html.includes('sprite-compass-2')&&sw.includes('sprite-compass-2')&&
+   basic.includes('sprite-compass-2'),'cache sprite-compass-2');
 console.log(`split-2p ${n} ok`);

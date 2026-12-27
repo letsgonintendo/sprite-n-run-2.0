@@ -165,17 +165,29 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      'Kompassnadel + Wonder-Badges gezeichnet');
   ok(!basic.includes('drawSpriteArrow') && !basic.includes('arrowRadius'),
      'Alter Orbit-Pfeil um den Character ist entfernt');
-  const compassStart = basic.indexOf('function drawSpriteCompasses');
+  const compassStart = basic.indexOf('const compassEls');
   const compass = basic.slice(compassStart,
     basic.indexOf('// Prozent-Anzeige unten mittig', compassStart));
-  ok(compass.includes('ctx.translate(needle.cx, needle.cy)') &&
-     compass.includes('ctx.rotate(arrow.angle)') &&
-     compass.includes('ctx.fillStyle = needle.color') &&
-     !compass.includes('ctx.arc') && !compass.includes('drawSpriteIcon') &&
-     !compass.includes('255,251,235') && !compass.includes('shadowBlur'),
-     'Nur orange Nadel um festen Pivot, kein Kreis/Hintergrund/Flamme');
+  // Regression 27.12.: Canvas-Nadel lag auf dem iPhone hinter dem
+  // DOM-Pause-Knopf (Canvas 1280x720 wird gestaucht). Die Nadel
+  // ist jetzt ein DOM-Element in CSS-Pixeln unter dem Knopf.
+  ok(compass.includes("getElementById('spriteCompass1')") &&
+     compass.includes('rotate(${arrow.angle') &&
+     compass.includes('translate(-50%,-50%)') &&
+     !compass.includes('ctx.') && !compass.includes('drawSpriteIcon'),
+     'DOM-Nadel rotiert um festen Pivot, nicht ins Canvas gezeichnet');
+  ok(html.includes('id="spriteCompass1"') &&
+     html.includes('id="spriteCompass2"') &&
+     html.includes('fill="#ff7a00"') && !html.includes('<circle'),
+     'Orange Pfeil-Elemente im DOM, kein Kreis');
+  ok(css.includes('.sprite-compass{display:none;position:absolute;z-index:14') &&
+     css.includes('top:calc(100px + env(safe-area-inset-top,0px))') &&
+     css.includes('width:60px;height:60px;background:transparent') &&
+     css.includes('pointer-events:none') &&
+     css.includes('body.playing:not(.menu-open):not(.game-photo) .sprite-compass{display:block}'),
+     'Nadel 60px, transparent, unter Pause, im Gameplay sichtbar');
   ok(basic.includes('drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges\n    drawSpriteCompasses();'),
-     'Nadel als festes HUD ueber Spiel, unter DOM-Pause-Knopf');
+     'Nadel wird jeden Frame als festes HUD aktualisiert');
   ok(basic.includes('Touch-Elemente bleiben nur fuer Touch-Spieler') &&
      css.includes('body.touch-device-hidden .touch-layer'),
      'Touch-Regel erhalten: HUD/Pfeil fuer alle, Controls nur Touch');
@@ -184,7 +196,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('sprite-compass-1') && sw.includes('sprite-compass-1') &&
-     basic.includes('sprite-compass-1'), 'Cache-Bust sprite-compass-1');
+  ok(html.includes('sprite-compass-2') && sw.includes('sprite-compass-2') &&
+     basic.includes('sprite-compass-2'), 'Cache-Bust sprite-compass-2');
 }
 console.log(`hud-wonder tests ${n} ok`);

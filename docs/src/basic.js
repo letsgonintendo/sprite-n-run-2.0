@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=sprite-compass-1';
+import { MAPS, mapByName } from './maps.js?v=sprite-compass-2';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -321,7 +321,7 @@ export function percentHudLayout(width, height, mode) {
 // Hintergrund, keine Flamme; sie dreht sich nur um ihren festen
 // Mittelpunkt und zeigt frei nach X-/Y-Achse zur aktiven Sprite.
 export const HUD_SPEC = Object.freeze({
-  arrowLength: 44, arrowColor: '#ff7a00',
+  arrowLength: 56, arrowColor: '#ff7a00',
   arrowOutline: '#7c2d12', badgeW: 320, badgeH: 74, popTime: 0.38,
 });
 export function spriteArrowFor(player, target) {
@@ -3866,31 +3866,30 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
   }
-  // Orange Kompassnadel (Leon): fest direkt unter dem Pause-
-  // Knopf gelockt, kein Kreis, kein weisser Hintergrund, keine
-  // Flamme. Nur die Rotation um den festen Pivot aendert sich;
-  // sie zeigt immer zur Sprite, kuerzeste Loop-Naht-Richtung.
-  // Canvas-HUD ohne eigene Hitbox: blockiert keine Taps.
+  // Orange Kompassnadel (Leon): DOM-Element in CSS-Pixeln fest
+  // direkt unter dem Pause-Knopf, kein Kreis, kein Hintergrund,
+  // keine Flamme. Nicht ins Canvas zeichnen: das 1280x720-Canvas
+  // wird aufs iPhone gestaucht, eine Canvas-Nadel laege dort
+  // hinter dem DOM-Pause-Knopf (Playtest-Fehler 27.12.). Nur die
+  // Rotation um den festen Pivot aendert sich; sie zeigt immer
+  // zur Sprite, kuerzeste Loop-Naht-Richtung, blockiert keine Taps.
+  const compassEls = [document.getElementById('spriteCompass1'),
+    document.getElementById('spriteCompass2')];
   function drawSpriteCompasses() {
-    if (photoCam.active) return;
-    for (const needle of spriteCompassLayout(
-      canvas.width, canvas.height, state.mode)) {
-      const pl = state.players[needle.player];
-      const { arrow } = spriteTargetFor(state, pl);
-      ctx.save();
-      ctx.translate(needle.cx, needle.cy);
-      ctx.rotate(arrow.angle);
-      ctx.fillStyle = needle.color;
-      ctx.strokeStyle = needle.outline;
-      ctx.lineWidth = 2; ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(-7, -9);
-      ctx.lineTo(-22, 0);
-      ctx.lineTo(-7, 9);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.restore();
-    }
+    const needles = spriteCompassLayout(
+      canvas.width, canvas.height, state.mode);
+    compassEls.forEach((el, i) => {
+      if (!el) return;
+      const needle = needles.find(n => n.player === i);
+      if (!needle || photoCam.active) { el.style.display = 'none'; return; }
+      const { arrow } = spriteTargetFor(state, state.players[i]);
+      el.style.display = '';
+      el.style.left = state.mode === '2p'
+        ? `calc(50% ${i === 0 ? '-' : '+'} 42px)` : '50%';
+      el.dataset.angle = String(arrow.angle);
+      el.style.transform =
+        `translate(-50%,-50%) rotate(${arrow.angle * 180 / Math.PI}deg)`;
+    });
   }
   // Prozent-Anzeige unten mittig wie in Smash (Leon), optisch
   // als runde Wonder-Pille: grosse Prozentzahl je Spieler.
@@ -4243,5 +4242,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=sprite-compass-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=sprite-compass-2',{updateViaCache:'none'}).catch(() => {});
 }

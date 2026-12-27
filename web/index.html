@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=sprite-compass-1">
+  <link rel="stylesheet" href="styles.css?v=sprite-compass-2">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -53,6 +53,8 @@
       </div>
       <button class="game-pause-button" id="gamePauseButton" type="button"
         aria-label="Pause – Auswahlmöglichkeiten öffnen">❚❚</button>
+      <div class="sprite-compass" id="spriteCompass1" aria-hidden="true"><svg viewBox="0 0 60 60"><polygon points="55,30 19,15 5,30 19,45" fill="#ff7a00" stroke="#7c2d12" stroke-width="3" stroke-linejoin="round"/></svg></div>
+      <div class="sprite-compass" id="spriteCompass2" aria-hidden="true"><svg viewBox="0 0 60 60"><polygon points="55,30 19,15 5,30 19,45" fill="#ff7a00" stroke="#7c2d12" stroke-width="3" stroke-linejoin="round"/></svg></div>
       <div class="touch-gesture-hint hidden" id="touchGestureHint" role="status">
         <strong>Touch-Gesten:</strong> Wisch ↑ Sprung · Wisch ↓ Ducken/Stampf ·
         Wisch ↔ Weitsprung · Doppeltipp Spezial · 🛡 Schild-Knopf halten = Schild ·
@@ -859,8 +861,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=sprite-compass-1"></script>
-    <script type="module" src="src/basic.js?v=sprite-compass-1"></script>
-    <script type="module" src="src/menus.js?v=sprite-compass-1"></script>
+    <script type="module" src="src/browser-guard.js?v=sprite-compass-2"></script>
+    <script type="module" src="src/basic.js?v=sprite-compass-2"></script>
+    <script type="module" src="src/menus.js?v=sprite-compass-2"></script>
 </body>
 </html>
