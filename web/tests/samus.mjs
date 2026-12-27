@@ -63,12 +63,12 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   run(s,idle,150); // Toggle: Laden laeuft ohne Spezial zu halten
   ok(p.charging && p.chargeT>=1.2,'Ladung baut sich ohne Halten bis voll auf '+p.chargeT.toFixed(2));
   step(s,[spec,idle],DT); // waehrend Laden erneut Spezial = feuern
-  ok(s.projectiles.length===1 && s.projectiles[0].hits===4,
-     'Erneut Spezial feuert vollen Ladungsschuss mit 4 Treffern');
+  ok(s.projectiles.length===1 && s.projectiles[0].percentDamage===50,
+     'Erneut Spezial feuert vollen Ladungsschuss mit 50 % Schaden');
   const pr=s.projectiles[0];
   ok(pr.r>=8 && pr.vx>0,'Kugelgroesse/Geschwindigkeit gesetzt');
   run(s,idle,140);
-  ok(foe.hp===FIGHT.hp-4,'Voller Ladungsschuss trifft fuer 4');
+  ok(foe.percent===450,'Voller Ladungsschuss trifft fuer 50 %');
 }
 // Schraubenwirbel gibt Hoehe, Stampfschlag spikt nach unten
 {
@@ -86,8 +86,8 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   step(s2,[{...quick,down:true},idle],DT);
   ok(q.attackKind==='dair','Stampfschlag startet');
   let spiked=0;
-  for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.hp<FIGHT.hp&&!spiked)spiked=f2.vy;}
-  ok(f2.hp===FIGHT.hp-1 && spiked>300,'Stampfschlag trifft + Spike nach unten');
+  for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.percent<500&&!spiked)spiked=f2.vy;}
+  ok(f2.percent===486 && spiked>300,'Stampfschlag -14 % + Spike nach unten');
 }
 // Flammenstoss Hitbox reicht ueber Kanonenspitze (Flammen sichtbar)
 {
@@ -115,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('settings-match-1') && sw.includes('settings-match-1'),'Cache-Bust settings-match-1');
+  ok(html.includes('percent-dodge-1') && sw.includes('percent-dodge-1'),'Cache-Bust percent-dodge-1');
 }
 console.log(`samus tests ${n} ok`);

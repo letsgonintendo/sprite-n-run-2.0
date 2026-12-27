@@ -121,40 +121,40 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   foe.x = 20; foe.y = p.y; foe.vx = 0;
   p.x = foe.x; p.y = foe.y - 86; p.grounded = false; p.vy = 420;
   p.football = true; p.attackKind = 'screw'; p.attackT = 0; p.face = 1;
-  const hp = foe.hp;
+  const hp = foe.percent;
   run(s,idle,14);
-  ok(p.football && foe.hp === hp && p.vy !== -560,
+  ok(p.football && foe.percent === hp && p.vy !== -560,
      'Kopf: keine Rueckverwandlung, kein Stomp-Absprung');
 }
-// Fussball-Sequenz: Stun, Mitziehen, 3 Hits, Hitstop, Sarg+Glocke
+// Fussball-Sequenz: Stun, Mitziehen, 3 Prozent-Hits, Hitstop, kein Sarg ueber 0 %
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y; foe.vx = 0;
   step(s,[{...spec,up:true},idle],DT);
-  ok(foe.hp === FIGHT.hp - 1 && foe.screwStunT > 0,
+  ok(foe.percent === 486 && foe.screwStunT > 0,
      'Hit 1: Schaden + Gegner gestunnt');
   ok(s.hitstopT > 0 && foe.hitAnimT > 0,'Hit 1: Bild stockt + Hit-Animation');
   const offX = foe.x - p.x, offY = foe.y - p.y;
   const hitSteps = [];
-  let lastHp = foe.hp;
+  let lastHp = foe.percent;
   for (let i=0;i<240;i++) {
     step(s,[idle,idle],DT);
     if (foe.screwStunT > 0)
       ok(Math.abs((foe.x - p.x) - offX) < 0.01 &&
          Math.abs((foe.y - p.y) - offY) < 0.01,
          'Gestunnter bleibt im selben Verhaeltnis');
-    if (foe.hp < lastHp) { hitSteps.push(i); lastHp = foe.hp; }
+    if (foe.percent < lastHp) { hitSteps.push(i); lastHp = foe.percent; }
     if (foe.coffinT > 0) break;
   }
-  ok(hitSteps.length === 2 && foe.hp === FIGHT.hp - 3,
-     'Hits 2+3: insgesamt 3 Schaden');
+  ok(hitSteps.length === 2 && foe.percent === 450,
+     'Hits 2+3: 14+16+20 = 50 % Schaden');
   ok(hitSteps[1] - hitSteps[0] > 25 && hitSteps[1] - hitSteps[0] < 60,
      'Hits in regelmaessigen Abstaenden');
-  ok(foe.coffinT > 0 && s.bellCount === 1 && foe.screwStunT === 0,
-     'Letzter Hit: Sarg statt Gegner + Glockenturm');
+  ok(foe.coffinT === 0 && s.bellCount === 0 && foe.screwStunT === 0,
+     'Letzter Hit ueber 0 %: kein Sarg, keine Glocke');
   run(s,idle,260);
-  ok(foe.coffinT === 0 && foe.hp === FIGHT.hp - 3,
-     'Nach Sarg Gegner zurueck');
+  ok(foe.coffinT === 0 && foe.percent === 450,
+     'Gegner bleibt bei 450 % im Spiel');
 }
 // Schild blockt den Fussball, keine Sequenz (nur Grab kontert)
 {
@@ -162,7 +162,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y;
   foe.shielding = true; foe.shieldAge = 1; foe.shieldHp = 100;
   step(s,[{...spec,up:true},idle],DT);
-  ok(foe.hp === FIGHT.hp && foe.screwStunT === 0 && foe.shieldHp < 100,
+  ok(foe.percent === 500 && foe.screwStunT === 0 && foe.shieldHp < 100,
      'Schild blockt Fussball, Schild wird kleiner');
 }
 // Leichte Spieler-Collision: minimal clippen, sofort auseinander
@@ -185,7 +185,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const sw = fs.readFileSync(root+'sw.js','utf8');
   ok(basic.includes('Orangener Fussball') || basic.includes('orangener Fussball'),
      'Fussball gezeichnet/benannt');
-  ok(basic.includes('Sarg statt Gegner') && basic.includes('christliches Kreuz'),
+  ok(basic.includes('Sarg statt Character') && basic.includes('christliches Kreuz'),
      'Sarg mit christlichem Kreuz gezeichnet');
   ok(basic.includes('Glockenturm') && basic.includes('playBell'),
      'Dumpfer Glockenturm-Sound verdrahtet');
@@ -193,7 +193,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('settings-match-1') && sw.includes('settings-match-1'),
-     'Cache-Bust settings-match-1');
+  ok(html.includes('percent-dodge-1') && sw.includes('percent-dodge-1'),
+     'Cache-Bust percent-dodge-1');
 }
 console.log(`attack-spec tests ${n} ok`);

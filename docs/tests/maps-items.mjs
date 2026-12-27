@@ -56,19 +56,19 @@ for(const m of MAPS){
   step(s,[idle,idle],1/120);
   ok(s.over && s.winner===p,'Sprite-Ziel gewinnt');
 }
-// Muenzen: 8 = Power-Dose, Dose tankt Treffer ohne HP-/Sprite-Verlust
+// Muenzen: 8 = Power-Dose, Dose tankt Treffer ohne Prozent-/Sprite-Verlust
 {
   const s=makeState('2p',{map:'Grasland'}), p=s.players[0], foe=s.players[1];
   p.sprites=2;
   for(let i=0;i<8;i++) collectCoin(s,p);
   ok(p.coins===0 && p.powerHits===2 && p.cans===1,'8 Muenzen = Dose');
-  const hp=p.hp;
+  const hp=p.percent;
   hurt(s,foe,p,1,{x:300,y:-200});
-  ok(p.hp===hp && p.sprites===2 && p.powerHits===1,'Dose tankt Treffer');
+  ok(p.percent===hp && p.sprites===2 && p.powerHits===1,'Dose tankt Treffer');
   p.invuln=0; hurt(s,foe,p,1,{x:300,y:-200});
   p.invuln=0; hurt(s,foe,p,1,{x:300,y:-200});
-  ok(p.hp===hp-1 && p.sprites===1 && s.droppedSprites.length===1,
-     'Treffer ohne Dose kostet HP + Sprite fliegt raus');
+  ok(p.percent===hp-8 && p.sprites===2 && s.droppedSprites.length===0,
+     'Treffer ohne Dose kostet Prozent, Sprite bleibt bis K.O.');
 }
 // Item-Box: Anzeige wechselt, Treffer von unten gibt Dose/Muenzen, laedt nach
 {
@@ -101,24 +101,29 @@ for(const m of MAPS){
     if(p.y+p.h<plat.y*UNIT) passed=true;}
   ok(passed,'Plattform von unten durchspringbar');
 }
-// Touch-Layout: Controller/Tastatur blendet aus (Auto), Touch zeigt wieder
-ok(touchLayoutHidden({gamepadConnected:true}),'Controller blendet Touch aus');
-ok(touchLayoutHidden({keyboardConnected:true}),'Tastatur blendet Touch aus');
-ok(!touchLayoutHidden({}),'ohne Geraet Touch sichtbar');
-ok(!touchLayoutHidden({touchVisibility:'on',gamepadConnected:true}),
-   'Immer an bleibt bewusste Einstellung');
-ok(touchLayoutHidden({touchVisibility:'off'}),'Immer aus bleibt aus');
-ok(basic.includes('gamepadconnected')&&basic.includes('keyboardConnected = true')&&
-   basic.includes('touch-device-hidden'),'Geraete-Erkennung verdrahtet');
-ok(css.includes('body.touch-device-hidden .touch-layer{display:none!important}'),
-   'CSS blendet Touch-Layer aus');
-ok(menus.includes('touchDeviceFix1')&&menus.includes("selection.touchVisibility='auto'"),
-   'Auto-Migration fuer Controller/Tastatur-Regel');
+// Touch-Elemente nur fuer den Touch-Spieler (Leon): Tastatur-/
+// Controller-Verwendung blendet aus, Touch zeigt wieder, 'Immer
+// an' darf die Regel nicht aushebeln.
+ok(touchLayoutHidden({activeDevice:'controller'}),'Controller-Spieler keine Touch-Elemente');
+ok(touchLayoutHidden({activeDevice:'keyboard'}),'Tastatur-Spieler keine Touch-Elemente');
+ok(!touchLayoutHidden({activeDevice:'touch'}),'Touch-Spieler sieht Elemente');
+ok(touchLayoutHidden({touchVisibility:'on',activeDevice:'controller'}),
+   'Immer an hebelt Leon-Regel nicht aus');
+ok(touchLayoutHidden({touchVisibility:'off',activeDevice:'touch'}),'Immer aus bleibt aus');
+ok(basic.includes('activeDevices')&&basic.includes("activeDevices[0] = 'keyboard'")&&
+   basic.includes("activeDevices[0] = 'touch'")&&
+   basic.includes('touch-device-hidden'),'Verwendungs-Erkennung pro Spieler verdrahtet');
+ok(css.includes('body.touch-device-hidden .touch-layer{display:none!important}')&&
+   css.includes('body.touch-split-p1 .touch-layer'),
+   'CSS blendet aus / Split nur Touch-Haelfte');
+ok(menus.includes('touchPlayerFix1')&&menus.includes("selection.touchVisibility='auto'")&&
+   menus.includes("'Nur Touch-Spieler"),
+   'Migration + Einstellung Nur Touch-Spieler');
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('settings-match-1')&&sw.includes('settings-match-1')&&
-   sw.includes('src/maps.js?v=settings-match-1'),'Cache-Bust settings-match-1');
+ok(html.includes('percent-dodge-1')&&sw.includes('percent-dodge-1')&&
+   sw.includes('src/maps.js?v=percent-dodge-1'),'Cache-Bust percent-dodge-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

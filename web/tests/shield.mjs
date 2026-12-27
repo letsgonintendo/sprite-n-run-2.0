@@ -30,14 +30,14 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   run(s,idle,120);
   ok(p.shieldHp > hp0 + 5, 'Schild regeneriert ohne Halten');
 }
-// Blocken: kein HP-Schaden, Schildschaden + Stun + Pushback
+// Blocken: kein Prozent-Schaden, Schildschaden + Stun + Pushback
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 500; foe.x = 300; foe.face = 1;
   step(s,[shield,idle],DT); run(s,holdShield,30); // Parry-Fenster vorbei
   const hp0 = p.shieldHp;
   const r = hurt(s, foe, p, 1, { x:360, y:-260 });
-  ok(r === 'blocked' && p.hp === FIGHT.hp, 'Schild blockt HP-Schaden');
+  ok(r === 'blocked' && p.percent === 500, 'Schild blockt Prozent-Schaden');
   ok(p.shieldHp < hp0 - 5 && p.shieldHp > hp0 - 14 && p.shieldStun > 0 && p.vx > 100,
      'Schildschaden + Shield-Stun + Pushback');
 }
@@ -48,7 +48,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT);
   const hp0 = p.shieldHp;
   const r = hurt(s, foe, p, 1, { x:360, y:-260 });
-  ok(r === 'parried' && p.hp === FIGHT.hp && p.shieldHp === hp0 &&
+  ok(r === 'parried' && p.percent === 500 && p.shieldHp === hp0 &&
      p.shieldStun === 0 && foe.attackCd >= 0.3,
      'Parry: kein Schaden/Stun, Angreifer offen');
 }
@@ -59,10 +59,10 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT); run(s,holdShield,30);
   p.shieldHp = 10;
   hurt(s, foe, p, 1, { x:500, y:-300, shieldDamage:24 });
-  ok(!p.shielding && p.shieldBreakT > 1.5 && p.hp === FIGHT.hp,
-     'Schildbruch: betäubt, aber kein HP-Schaden beim Bruch-Treffer');
+  ok(!p.shielding && p.shieldBreakT > 1.5 && p.percent === 500,
+     'Schildbruch: betäubt, aber kein Prozent-Schaden beim Bruch-Treffer');
   run(s,idle,60);
-  ok(hurt(s, foe, p, 1, {}) === true && p.hp === FIGHT.hp - 1,
+  ok(hurt(s, foe, p, 1, {}) === true && p.percent === 492,
      'Während Bruch verwundbar');
 }
 {
@@ -79,7 +79,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[{...holdShield,down:true},idle],DT);
   ok(p.dodgeKind === 'spot' && !p.shielding, 'Schild+runter = Spot-Dodge');
   run(s,idle,12); // Mitte des Dodges
-  ok(hurt(s, foe, p, 1, {}) === false && p.hp === FIGHT.hp,
+  ok(hurt(s, foe, p, 1, {}) === false && p.percent === 500,
      'Spot-Dodge-Mitte unverwundbar');
   run(s,idle,80);
   ok(p.dodgeT === 0 && hurt(s, foe, p, 1, {}) === true,
@@ -135,12 +135,12 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   s.projectiles.push({ kind:'charge', owner:1, x:p.x-30, y:p.y+40,
     vx:600, r:12, life:1, full:false });
   run(s,holdShield,20);
-  ok(p.hp === FIGHT.hp && s.projectiles.length === 0,
+  ok(p.percent === 500 && s.projectiles.length === 0,
      'Ladungsschuss am Schild gestoppt');
   p.shieldStun = 0; p.vx = 0;
   foe.x = p.x; foe.y = p.y - foe.h + 10; foe.vy = 400; foe.grounded = false;
   run(s,holdShield,3);
-  ok(p.hp === FIGHT.hp, 'Stomp auf Schild geblockt, Kopf geschützt');
+  ok(p.percent === 500, 'Stomp auf Schild geblockt, Kopf geschützt');
 }
 // Bot: Schild gegen sichtbaren Angriff, wegrollen bei schwachem Schild
 {
@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('settings-match-1') && sw.includes('settings-match-1') &&
-     basic.includes('settings-match-1') && menus.includes('settings-match-1'),
-     'Cache-Bust settings-match-1');
+  ok(html.includes('percent-dodge-1') && sw.includes('percent-dodge-1') &&
+     basic.includes('percent-dodge-1') && menus.includes('percent-dodge-1'),
+     'Cache-Bust percent-dodge-1');
 }
 console.log(`shield: ${n} ok`);

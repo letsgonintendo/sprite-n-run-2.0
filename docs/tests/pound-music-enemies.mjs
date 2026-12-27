@@ -67,25 +67,25 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
   const s=makeState('2p',{enemyCount:0}),[p,foe]=s.players; ground(s);
   foe.x=420; p.x=foe.x; p.y=foe.y-260; p.grounded=false; p.vy=0;
   step(s,[{...idle,down:true},idle],DT);
-  const hp0=foe.hp;
-  for(let i=0;i<240&&foe.hp===hp0;i++)step(s,[idle,idle],DT);
-  ok(foe.hp===hp0-POUND_SPEC.headDamage,'Pound auf Kopf = 2 Schaden');
+  const hp0=foe.percent;
+  for(let i=0;i<240&&foe.percent===hp0;i++)step(s,[idle,idle],DT);
+  ok(foe.percent===hp0-POUND_SPEC.headPercentDamage,'Pound auf Kopf = 24 % Schaden');
   ok(p.vy<0&&!p.poundPhase,'Abpraller nach Kopf-Treffer');
   const s2=makeState('2p',{enemyCount:0}),[a,b]=s2.players; ground(s2);
   b.x=420; a.x=b.x; a.y=b.y-260; a.grounded=false; a.vy=0;
   step(s2,[{...idle,down:true},{...idle,shield:true}],DT);
-  const hpB=b.hp, shB=b.shieldHp;
+  const hpB=b.percent, shB=b.shieldHp;
   for(let i=0;i<240&&b.shieldHp===shB;i++)
     step(s2,[idle,{...idle,shield:true}],DT);
-  ok(b.hp===hpB&&b.shieldHp<shB,'Schild blockt Stampfattacke (Glow-Verlust)');
+  ok(b.percent===hpB&&b.shieldHp<shB,'Schild blockt Stampfattacke (Glow-Verlust)');
 }
 { // Stoßwelle trifft Gegner daneben am Boden
   const s=makeState('2p',{enemyCount:0}),[p,foe]=s.players; ground(s);
   foe.x=500; p.x=foe.x-70; p.y=foe.y-240; p.grounded=false; p.vy=0;
   step(s,[{...idle,down:true},idle],DT);
-  const hp0=foe.hp;
+  const hp0=foe.percent;
   for(let i=0;i<300&&!p.grounded;i++)step(s,[idle,idle],DT);
-  ok(foe.hp<hp0,'Landungs-Stoßwelle trifft daneben');
+  ok(foe.percent<hp0,'Landungs-Stoßwelle trifft daneben');
 }
 
 // --- Gegner wie 1.0 ---
@@ -111,9 +111,9 @@ ok(ENEMY_TYPES.length===7,'7 Gegner-Typen wie 1.0');
   run(s,idle,60);
   ok(e.x<x0-10,'Walker patrouilliert vx='+e.vx.toFixed(0));
   e.x=p.x+p.w-6; e.y=p.y+p.h-42; e.vx=0; e.dir=1;
-  const hp0=p.hp;
+  const hp0=p.percent;
   step(s,[idle,idle],DT);
-  ok(p.hp<hp0,'Seitenkontakt verletzt Spieler');
+  ok(p.percent<hp0,'Seitenkontakt verletzt Spieler');
   // Kopf-Treffer
   const s2=makeState('2p',{enemyCount:0}),p2=s2.players[0]; ground(s2);
   s2.enemies=[{...e,x:p2.x,y:p2.y+p2.h-42,spawnX:p2.x,spawnY:p2.y+p2.h-42,
@@ -139,9 +139,9 @@ ok(ENEMY_TYPES.length===7,'7 Gegner-Typen wie 1.0');
   const s2=makeState('2p',{enemyCount:0}),p2=s2.players[0]; ground(s2);
   s2.enemies=[{...s.enemies[0],x:p2.x+p2.w-6,y:p2.y+p2.h-42,state:'walk',hp:1}];
   run(s2,{...idle,shield:true},5);
-  const hp0=p2.hp, sh0=p2.shieldHp;
+  const hp0=p2.percent, sh0=p2.shieldHp;
   step(s2,[{...idle,shield:true},idle],DT);
-  ok(p2.hp===hp0,'Schild blockt Gegner-Seitenkontakt');
+  ok(p2.percent===hp0,'Schild blockt Gegner-Seitenkontakt');
 }
 { // Ghost erstarrt beim Anschauen, Flyer/Plant/Lava laufen
   const s=makeState('cpu',{map:'Geisterhaus',enemyCount:12});
@@ -180,6 +180,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('settings-match-1')&&sw.includes('settings-match-1')&&
-   sw.includes('src/music.js?v=settings-match-1'),'Cache-Bust');
+ok(html.includes('percent-dodge-1')&&sw.includes('percent-dodge-1')&&
+   sw.includes('src/music.js?v=percent-dodge-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

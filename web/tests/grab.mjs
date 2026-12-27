@@ -26,7 +26,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(hurt(s, foe, p, 1, { x:360, y:-260 }) === 'blocked' && p.shieldHp < hp1,
      'Zweiter Treffer auch geblockt, Schild noch kleiner');
   run(s,holdShield,10);
-  ok(p.shielding && p.hp === FIGHT.hp, 'Weiter Schild, kein HP-Schaden');
+  ok(p.shielding && p.percent === 500, 'Weiter Schild, kein Prozent-Schaden');
   // Langsam kleiner beim Halten
   const hp2 = p.shieldHp; run(s,holdShield,120);
   ok(p.shieldHp < hp2 - 4 && p.shieldHp > hp2 - 9,
@@ -42,7 +42,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(p.shieldBreakT > 1.5 && !p.shielding, 'Komplett kaputt = ausgeknockt');
   run(s,{...idle,right:true,jump:true,jumpPressed:true},10);
   ok(p.grounded && p.shieldBreakT > 0, 'Ausgeknockt: keine Aktion');
-  ok(hurt(s, foe, p, 1, {}) === true && p.hp === FIGHT.hp - 1,
+  ok(hurt(s, foe, p, 1, {}) === true && p.percent === 492,
      'Gratis Hit landet');
   ok(p.shieldBreakT === 0 && p.shieldHp >= 55,
      'Nach gratis Hit nicht mehr ausgeknockt, Schild teilweise zurueck');
@@ -64,9 +64,9 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[grab,holdShield],DT); run(s,idle,20,holdShield);
   ok(p.holding && foe.heldBy === 0 && !foe.shielding,
      'Greifen geht durchs Schild, Gegner festgehalten');
-  const hp0 = foe.hp;
+  const hp0 = foe.percent;
   step(s,[{...idle,right:true,quick:true,quickPressed:true},idle],DT);
-  ok(!p.holding && foe.heldBy === -1 && foe.hp === hp0 - 1 && foe.vx > 300,
+  ok(!p.holding && foe.heldBy === -1 && foe.percent === hp0 - 16 && foe.vx > 300,
      'Vorwaertswurf: Schaden + Knock');
 }
 // Wurf hoch/runter/rueck, Pummel, Mashen befreit
@@ -78,9 +78,9 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   let [s,p,foe] = setup();
   ok(p.holding, 'Grab trifft ohne Schild');
   step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
-  ok(p.holding && foe.hp === FIGHT.hp, 'Pummel haelt weiter, kein HP-Schaden');
+  ok(p.holding && foe.percent === 497, 'Pummel haelt weiter, -3 %');
   step(s,[{...idle,up:true,special:true,specialPressed:true},idle],DT);
-  ok(foe.hp === FIGHT.hp - 1 && foe.vy < -400, 'Wurf nach oben');
+  ok(foe.percent === 483 && foe.vy < -400, 'Wurf nach oben -14 %');
   [s,p,foe] = setup();
   step(s,[{...idle,left:true,grab:true,grabPressed:true},idle],DT);
   ok(foe.vx < -300 && p.face === -1, 'Rueckwurf dreht + knockt zurueck');
@@ -256,7 +256,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('settings-match-1') && sw.includes('settings-match-1') &&
-     basic.includes('settings-match-1') && menus.includes('settings-match-1'), 'Cache-Bust settings-match-1');
+  ok(html.includes('percent-dodge-1') && sw.includes('percent-dodge-1') &&
+     basic.includes('percent-dodge-1') && menus.includes('percent-dodge-1'), 'Cache-Bust percent-dodge-1');
 }
 console.log(`grab: ${n} ok`);

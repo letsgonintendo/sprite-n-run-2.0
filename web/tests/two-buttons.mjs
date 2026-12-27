@@ -60,10 +60,10 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   run(s,idle,30);
   step(s,[spec,idle],DT); // waehrend Laden erneut Spezial feuert
   ok(s.projectiles.length===1 && s.projectiles[0].kind==='charge' &&
-     s.projectiles[0].hits===3,
-     'Erneut Spezial feuert im jetzigen Stadium (3 Treffer)');
+     s.projectiles[0].percentDamage===32,
+     'Erneut Spezial feuert im jetzigen Stadium (32 % Schaden)');
   run(s,idle,140);
-  ok(foe.hp===FIGHT.hp-3,'Ladungsschuss trifft fuer linear bestimmte 3');
+  ok(foe.percent===468,'Ladungsschuss trifft fuer linear bestimmte 32 %');
 }
 // Rakete nur Seite+Spezial, eigener Cooldown, trifft
 {
@@ -78,7 +78,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      s.projectiles[0].kind==='missile' && s.projectiles[0].w===36,
      'Seite+Spezial = Rakete, sichtbare Groesse = Hitbox');
   run(s,idle,120);
-  ok(foe.hp===FIGHT.hp-1,'Rakete trifft Gegner');
+  ok(foe.percent===480,'Rakete -20 % trifft Gegner');
   // Gleiches Spezial nicht spammen, anderes Spezial darf folgen
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 700; q.face = -1; s2.players[1].x = 1500;
@@ -101,10 +101,10 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   q.x = 500; q.face = 1; f2.x = 545; f2.y = q.y; f2.vx = 0;
   step(s2,[{...spec,down:true},idle],DT);
   ok(q.attackKind==='bomb' && s2.bombs.length===1,'Runter+Spezial = Bombe');
-  const hpQ = q.hp;
+  const hpQ = q.percent;
   run(s2,idle,200);
-  ok(s2.explosions.length>=0 && f2.hp===FIGHT.hp-1,'Bombe explodiert und trifft Gegner');
-  ok(q.hp===hpQ,'Werfer bekommt keinen Bombenschaden (nur Sprung)');
+  ok(s2.explosions.length>=0 && f2.percent===480,'Bombe -20 % explodiert und trifft Gegner');
+  ok(q.percent===hpQ,'Werfer bekommt keinen Bombenschaden (nur Sprung)');
 }
 // Schraubenwirbel nur hoch+Spezial; hoch+Schnell Luft = Bohrtritt ohne Recovery
 {
@@ -159,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('settings-match-1') && sw.includes('settings-match-1'),'Cache-Bust settings-match-1');
+  ok(html.includes('percent-dodge-1') && sw.includes('percent-dodge-1'),'Cache-Bust percent-dodge-1');
 }
 console.log(`two-buttons tests ${n} ok`);

@@ -61,8 +61,8 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
   ok(p.attackKind === 'up', 'hoch+Angriff startet Axttritt nach oben');
   run(s, { ...idle, up:true }, 40);
-  ok(foe.hp === FIGHT.hp - 1, 'Schlag nach oben trifft ueber Kopf');
-  ok(p.hp === FIGHT.hp, 'Gegner oben stompt dabei nicht');
+  ok(foe.percent === 488, 'Schlag nach oben -12 % trifft ueber Kopf');
+  ok(p.percent === 500, 'Gegner oben stompt dabei nicht');
 }
 // Schlag nach oben trifft nicht zur Seite
 {
@@ -70,7 +70,7 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   ground(s); p.x = 500; p.face = 1; foe.x = p.x + 70; foe.y = p.y; foe.vx = 0;
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
   run(s, idle, 50);
-  ok(foe.hp === FIGHT.hp, 'oben schlaegt nicht zur Seite');
+  ok(foe.percent === 500, 'oben schlaegt nicht zur Seite');
 }
 
 // Wirbeltritt trifft rechts und links, Knock jeweils weg
@@ -82,8 +82,8 @@ for (const side of [1, -1]) {
   ok(p.attackKind === 'down', 'runter+Angriff startet Wirbeltritt');
   let knocked = 0;
   for (let i = 0; i < 70; i++) { step(s, [idle, idle], DT);
-    if (foe.hp < FIGHT.hp && knocked === 0) knocked = foe.vx; }
-  ok(foe.hp === FIGHT.hp - 1, 'Wirbeltritt trifft ' + (side > 0 ? 'rechts' : 'links'));
+    if (foe.percent < 500 && knocked === 0) knocked = foe.vx; }
+  ok(foe.percent === 490, 'Wirbeltritt -10 % trifft ' + (side > 0 ? 'rechts' : 'links'));
   ok(Math.sign(knocked) === side, 'Wirbel-Knock weg vom Zentrum ' + side);
 }
 // Wirbeltritt kuerzer als Seite: Gegner zwischen Bein- und Armspitze
@@ -93,12 +93,12 @@ for (const side of [1, -1]) {
   foe.x = hipPoint(p).x + LEG_LENGTH + 4; foe.y = p.y; foe.vx = 0;
   step(s, [{ ...idle, down:true, attackPressed:true }, idle], DT);
   run(s, idle, 70);
-  ok(foe.hp === FIGHT.hp, 'hinter Fussspitze kein Wirbel-Treffer');
+  ok(foe.percent === 500, 'hinter Fussspitze kein Wirbel-Treffer');
   foe.x = hipPoint(p).x + LEG_LENGTH + 4; foe.y = p.y; foe.vx = 0; foe.invuln = 0;
   p.attackCd = 0;
   step(s, [{ ...idle, attackPressed:true }, idle], DT);
   run(s, idle, 50);
-  ok(foe.hp === FIGHT.hp - 1, 'Seitenschlag erreicht dieselbe Stelle (Arm laenger)');
+  ok(foe.percent < 500, 'Seitenschlag erreicht dieselbe Stelle (Arm laenger)');
 }
 // Tiefe Pose bleibt waehrend Wirbeltritt, auch wenn unten losgelassen
 {
@@ -120,8 +120,8 @@ for (const side of [1, -1]) {
   ok(attackIsActive(p), 'Wirbel aktiv vor Stomp');
   foe.x = p.x; foe.y = p.y - foe.h + 12; foe.vx = 0; foe.vy = 520;
   step(s, [idle, idle], DT);
-  ok(p.hp === FIGHT.hp - 1, 'Stomp auf Kopf trifft waehrend Wirbeltritt');
-  ok(foe.hp === FIGHT.hp, 'Bein schuetzt Kopf nicht / trifft Stomper nicht');
+  ok(p.percent === 490, 'Stomp -10 % auf Kopf trifft waehrend Wirbeltritt');
+  ok(foe.percent === 500, 'Bein schuetzt Kopf nicht / trifft Stomper nicht');
   ok(foe.vy < 0, 'Stomper prallt ab');
   ok(p.attackT === 0, 'Stomp unterbricht Wirbeltritt');
 }
@@ -143,6 +143,6 @@ for (const side of [1, -1]) {
   ok(basic.includes('Wirbeltritt – Kopf offen'), 'HUD zeigt Kopf offen');
   ok(html.includes('Axttritt (Schlag nach oben)') && html.includes('Wirbeltritt in beide Richtungen') &&
      html.includes('Kopf offen'), 'Hilfe erklaert Richtungs-Schlaege');
-  ok(html.includes('settings-match-1') && sw.includes('settings-match-1'), 'Cache-Bust settings-match-1');
+  ok(html.includes('percent-dodge-1') && sw.includes('percent-dodge-1'), 'Cache-Bust percent-dodge-1');
 }
 console.log(`strikes tests ${n} ok`);

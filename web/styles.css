@@ -3694,9 +3694,16 @@ input, textarea, select {
     animation:none}
 }
 
-/* Touch-Layout ausblenden, solange Controller/Tastatur verbunden
-   ist (Leon); Pause-Knopf bleibt erreichbar. */
+/* Touch-Elemente nur fuer den Touch-Spieler (Leon): Tastatur-/
+   Controller-Spieler sehen kein Touch-Overlay im Spiel. Pause
+   bleibt fuer den Touch-Spieler erreichbar, andere pausieren
+   ueber ihre Pause-Eingabe. Split: nur Touch-Haelfte (P1 links). */
 body.touch-device-hidden .touch-layer{display:none!important}
+body.touch-pause-hidden .game-pause-button{display:none!important}
+body.touch-split-p1 .touch-layer{left:0!important;right:auto!important;
+  width:50%!important;overflow:hidden}
+body.touch-split-p1 .game-pause-button{
+  right:calc(50% + 8px + env(safe-area-inset-right,0px))}
 
 /* Hauptmenue-Punkt Geraete-Modus (Leon): Farbe + Schriftzug zeigen
    das Wechselziel, jederzeit umschaltbar. */

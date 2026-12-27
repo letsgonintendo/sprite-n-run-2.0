@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=settings-match-1';
+import { MAPS, mapByName } from './maps.js?v=percent-dodge-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -85,7 +85,7 @@ export function touchPadVector(dx, dy, travel) {
     down: ny > 0.45, up: ny < -0.45 };
 }
 export const FIGHT = Object.freeze({
-  hp: 5, attackTime: 0.34, attackWindup: 0.09, attackActive: 0.13,
+  attackTime: 0.34, attackWindup: 0.09, attackActive: 0.13,
   attackCooldown: 0.46, reach: ARM_LENGTH, height: DUMMY.fistR * 2,
   knockX: 360, knockY: -260, invuln: 0.45, winKOs: 3,
   // Richtungs-Schlaege (Leon): Seite = Arm, oben = Arm gerade hoch,
@@ -160,36 +160,59 @@ export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.si
 export const ATTACK_SPEC = Object.freeze({
   runAttackSpeed: 180, missileFreeze: 0.70, missileFall: 110,
   footballR: 16, footballJump: 1180, screwHitGap: 0.33,
-  screwHits: 3, coffinTime: 1.25, hitstop: 0.045,
+  screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
+  coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
 });
+// Prozent-System (Leon): Jedes Leben startet mit 500 %, Schaden
+// zieht Prozent ab (500 % -> 0 %), Anzeige unten mittig wie in
+// Smash. Kein Trefferereignis macht mehr als 50 % Schaden; bei
+// 0 % kommt der Sarg mit Kreuz + Glockenturm, dann Leben/Respawn.
+export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
+export const DAMAGE_SPEC = Object.freeze({
+  jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
+  down: 10, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
+  dair: 14, side: 8, missile: 20, bomb: 20, stomp: 10,
+  poundHead: 24, poundShock: 12, pummel: 3,
+  throwUp: 14, throwDown: 16, throwBack: 18, throwForward: 16,
+  enemy: Object.freeze({ walker: 10, turtle: 10, spiky: 13,
+    flyer: 11, ghost: 12, plant: 16, lavaBubble: 16 }),
+});
+export const clampPercentDamage = v => Math.max(0,
+  Math.min(PERCENT_SPEC.maxDamage, Math.round(Number.isFinite(v) ? v : 0)));
+export const percentDamageFor = kind =>
+  clampPercentDamage(DAMAGE_SPEC[kind] ?? DAMAGE_SPEC.side);
 // Normal-Spezial = Ball aufladen als Toggle (Leon): einmal
 // Spezial drücken startet das Laden ohne Halten, während des
 // Ladens erneut Spezial drücken feuert im jetzigen Stadium.
 // Nur Schild bricht das Laden ab; der Fortschritt bleibt dann
 // gespeichert und erneutes Spezial lädt genau dort weiter.
 // Am Boden setzt das Laden die Geschwindigkeit auf 0, in der
-// Luft auf 10 %. Die bisherige Lade-Dauer bleibt 1,2 s; die
-// Trefferstärke steigt linear mit der Lade-Dauer auf bis zu
-// 4 Treffer (je Viertel der Ladezeit ein Treffer mehr).
+// Luft auf 10 %. Die bisherige Lade-Dauer bleibt 1,2 s; der
+// Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind
+// es maximal 50 %. Voll gespeichert feuert ein Neutral-Spezial-
+// Druck sofort (kein zweiter Druck, kein Auto-Feuer bei Voll).
+// Schild ODER frisches Links/Rechts speichern die Ladung;
+// Links/Rechts loest dabei das Ausweichen aus (Leon).
 export const CHARGE_SPEC = Object.freeze({
-  duration: 1.2, maxHits: 4, airSpeedFactor: 0.10,
+  duration: 1.2, maxPercentDamage: 50, airSpeedFactor: 0.10,
 });
 export const chargeRatio = chargeT => Math.max(0, Math.min(1,
   (chargeT || 0) / CHARGE_SPEC.duration));
-export const chargeHits = chargeT => Math.max(1, Math.min(
-  CHARGE_SPEC.maxHits,
-  Math.ceil(chargeRatio(chargeT) * CHARGE_SPEC.maxHits - 1e-9)));
+export const chargePercentDamage = chargeT => chargeT > 0
+  ? Math.max(1, clampPercentDamage(
+      CHARGE_SPEC.maxPercentDamage * chargeRatio(chargeT)))
+  : 0;
 // Stampfattacke / Ground Pound (Leon): in der Luft Stick/Pad
 // nach unten oder S (Tastatur) frisch druecken - kein Angriffs-
 // Knopf noetig. Kurz schweben, dann senkrecht stampfen.
 // Sprung bricht in Schwebe/Sturz ab (Pound-Cancel), einmal pro
 // Luftphase. Landung = Stosswelle (sichtbarer Ring = Hitbox),
-// Kopf-Treffer im Sturz = 2 Schaden + Abpraller. Runter+Schnell
+// Kopf-Treffer im Sturz = 24 % Schaden + Abpraller. Runter+Schnell
 // bleibt Stampfschlag (dair), Runter+Spezial bleibt Bombe.
 export const POUND_SPEC = Object.freeze({
   hover: 0.22, fallSpeed: 1450, landingLag: 0.32,
-  shockRadius: 84, headDamage: 2, cancelJump: 600,
+  shockRadius: 84, headPercentDamage: 24, shockPercentDamage: 12, cancelJump: 600,
 });
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
@@ -240,6 +263,57 @@ export function shieldGlowVisual(p) {
     intensity: Math.max(0.18, Math.min(1, (p.shieldGlowDamage || 0) / 24)),
     damage: p.shieldGlowDamage || 0, dir: p.shieldGlowDir || 0,
     fromHp, toHp };
+}
+// Ausweichen (Leon): Am Boden wird man bei jedem Ausweichen
+// zum Fussball, bis zum Endpunkt der Rolle; in der Luft macht
+// der Character eine Pirouette. Waehrend der ganzen Animation
+// unverwundbar, nicht greifbar und durch Spieler hindurch.
+export const DODGE_SPEC = Object.freeze({ footballR: 24 });
+export function dodgeVisual(p) {
+  if (!p || !(p.dodgeT > 0) || !p.dodgeKind)
+    return { active: false, form: '', progress: 0, rotation: 0 };
+  const total = p.dodgeKind === 'roll' ? FIGHT.shield.rollTime
+    : p.dodgeKind === 'spot' ? FIGHT.shield.spotTime
+    : FIGHT.shield.airTime;
+  const progress = Math.max(0, Math.min(1, 1 - p.dodgeT / total));
+  const form = p.dodgeForm ||
+    (p.dodgeKind === 'air' ? 'pirouette' : 'football');
+  const dir = p.dodgeDir || p.face || 1;
+  return { active: true, form, progress,
+    rotation: progress * Math.PI * 2 * dir };
+}
+// Sichtbare Form = Hitbox: Ausweich-Fussball am Boden bzw.
+// Hoch-Spezial-Fussball in der Luft, sonst der Character.
+export function playerBodyBox(pl, x = pl.x) {
+  if (pl.dodgeT > 0 && (pl.dodgeForm === 'football' ||
+      (pl.dodgeKind && pl.dodgeKind !== 'air' && !pl.dodgeForm))) {
+    const r = DODGE_SPEC.footballR;
+    return { x: x + pl.w / 2 - r, y: pl.y + pl.h - r * 2,
+      w: r * 2, h: r * 2 };
+  }
+  if (pl.football) {
+    const r = ATTACK_SPEC.footballR;
+    return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
+      w: r * 2, h: r * 2 };
+  }
+  return { x, y: pl.y, w: pl.w, h: pl.h };
+}
+// Prozent-Anzeige unten mittig (Leon, Smash-Prinzip): Vollbild
+// beide nebeneinander unten in der Mitte, Split-Screen unten
+// mittig auf der eigenen Haelfte.
+export function percentHudLayout(width, height, mode) {
+  const w = 196, h = 92, y = height - h - 10;
+  if (mode === '2p') {
+    const half = Math.floor(width / 2);
+    return [0, 1].map(player => {
+      const cx = player === 0 ? half / 2 : half + (width - half) / 2;
+      return { player, cx, x: cx - w / 2, y, w, h };
+    });
+  }
+  return [0, 1].map(player => {
+    const cx = width / 2 + (player === 0 ? -112 : 112);
+    return { player, cx, x: cx - w / 2, y, w, h };
+  });
 }
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
@@ -501,14 +575,32 @@ export function botProfile(level = 7) {
     shield: l >= 3, grab: l >= 4, charge: l >= 5,
     pound: l >= 6, sprint: l >= 4, roll: l >= 7 };
 }
-// Touch-Layout im Spiel ausblenden, solange Controller und/oder
-// Tastatur verbunden ist (Leon). 'Immer an' bleibt eine bewusste
-// Einstellung; Auto ist der Standard.
+// Touch-Steuerelemente nur fuer den Touch-Spieler (Leon): Wer
+// Tastatur/Maus oder Controller tatsaechlich verwendet, sieht im
+// Spiel keine Touch-Elemente - das irritiert nur. Nur wer Touch
+// verwendet, braucht und sieht sie. Eine Einstellung 'Immer an'
+// darf das nicht aushebeln; 'Immer aus' bleibt moeglich.
+export function touchControlsVisibleForPlayer({
+    activeDevice = 'touch', touchVisibility = 'auto' } = {}) {
+  if (touchVisibility === 'off') return false;
+  return activeDevice === 'touch';
+}
+export function touchVisibilityByPlayer(activeDevices = [],
+    mode = 'cpu', touchVisibility = 'auto') {
+  return [0, 1].map(player => mode === 'cpu' && player === 1
+    ? false // CPU braucht keine Touch-Elemente
+    : touchControlsVisibleForPlayer({
+        activeDevice: activeDevices[player] || 'touch',
+        touchVisibility }));
+}
 export function touchLayoutHidden({ touchVisibility = 'auto',
+    activeDevice, gamepadUsed = false, keyboardUsed = false,
     gamepadConnected = false, keyboardConnected = false } = {}) {
-  if (touchVisibility === 'off') return true;
-  if (touchVisibility === 'on') return false;
-  return !!(gamepadConnected || keyboardConnected);
+  const device = activeDevice ||
+    (gamepadUsed || gamepadConnected ? 'controller'
+      : keyboardUsed || keyboardConnected ? 'keyboard' : 'touch');
+  return !touchControlsVisibleForPlayer(
+    { activeDevice: device, touchVisibility });
 }
 
 export function makePlayer(id, x) {
@@ -521,7 +613,7 @@ export function makePlayer(id, x) {
     sprinting: false, ducking: false,
     wallDir: 0, wallContactT: 0, slideT: 0, wallSliding: false,
     lastJump: '',
-    hp: FIGHT.hp, kos: 0, attackT: 0, attackCd: 0, attackKind: 'side', invuln: 0,
+    percent: PERCENT_SPEC.max, kos: 0, attackT: 0, attackCd: 0, attackKind: 'side', invuln: 0,
     hitDone: false, comboStage: 0, comboWindow: 0, chargeT: 0,
     attackHeldPrev: false, nextHitT: 0, screwUsed: false,
     charging: false, specialCd: 0, missileCd: 0, bombCd: 0,
@@ -529,7 +621,7 @@ export function makePlayer(id, x) {
     shieldStun: 0, shieldBreakT: 0, shieldDropT: 0, parryFlashT: 0,
     shieldGlowT: 0, shieldGlowDur: 0, shieldGlowFrom: FIGHT.shield.max,
     shieldGlowTo: FIGHT.shield.max, shieldGlowDamage: 0, shieldGlowDir: 0,
-    dodgeT: 0, dodgeKind: '', dodgeDir: 0, airDodgeUsed: false,
+    dodgeT: 0, dodgeKind: '', dodgeDir: 0, dodgeForm: '', dodgeSpin: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     rollCancelWindow: 0, rollCancelDir: 0,
@@ -538,7 +630,7 @@ export function makePlayer(id, x) {
     poundLandT: 0, poundImpact: false, prevDown: false,
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
-    coffinT: 0, coffinBy: -1, hitAnimT: 0,
+    coffinT: 0, coffinBy: -1, coffinAttacker: null, hitAnimT: 0,
     sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
     lives: 5, roundWins: 0,
     prevShieldDown: false,
@@ -807,7 +899,7 @@ function land(p) {
   if (p.football) { p.football = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.airDodgeUsed = false;
   if (p.dodgeKind === 'air' && p.dodgeT > 0) {
-    p.dodgeT = 0; p.dodgeKind = ''; p.landingLag = 0.16; // Air-Dodge-Landung
+    p.dodgeT = 0; p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0; p.landingLag = 0.16; // Air-Dodge-Landung
   }
   p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; p.wallSliding = false;
   // Triple-Kette: Landung startet das Frame Window fuer den naechsten Sprung
@@ -883,8 +975,9 @@ export function giveDose(state, p) {
     p.powerHits = 2; p.powerT = 20;
     state.message = `${p.name}: 🥫 Power-Dose! Tankt 2 Treffer`;
   } else {
-    p.hp = Math.min(FIGHT.hp + 2, p.hp + 1);
-    state.message = `${p.name}: 🥫 Power-Dose! +1 HP`;
+    // Schon am Tanken: Dose gibt Prozent zurueck (nie ueber 500 %)
+    p.percent = Math.min(PERCENT_SPEC.max, (p.percent ?? PERCENT_SPEC.max) + 25);
+    state.message = `${p.name}: 🥫 Power-Dose! +25 % (${Math.ceil(p.percent)} %)`;
   }
 }
 export function collectCoin(state, p) {
@@ -951,6 +1044,16 @@ export function winRound(state, winner, reason = '') {
 export function handleKO(state, attacker, victim) {
   if (!victim || state.over) return false;
   if (attacker && !attacker.isEnemy) attacker.kos = (attacker.kos || 0) + 1;
+  // Sprite geht erst beim K.O. (0 %) verloren, nicht bei jedem
+  // Prozent-Treffer (Leon): Er fliegt heraus und kann von beiden
+  // wieder eingesammelt werden.
+  if ((victim.sprites || 0) > 0) {
+    victim.sprites -= 1;
+    if (!state.droppedSprites) state.droppedSprites = [];
+    state.droppedSprites.push({ x: victim.x + victim.w / 2,
+      y: victim.y + 20, vx: (attacker?.face || 1) * -180, vy: -420,
+      r: 22, age: 0 });
+  }
   const infinite = (state.livesSetting ?? victim.lives) >= 100;
   if (!infinite) victim.lives = Math.max(0, (victim.lives ?? state.livesSetting ?? 5) - 1);
   const livesText = infinite ? '∞ Leben' : `${victim.lives} Leben übrig`;
@@ -1167,7 +1270,7 @@ export function updateEnemies(state, dt) {
     // Spieler-Kontakt: Kopf = Gegner tot + Abpraller, Seite = Aua
     for (const pl of state.players) {
       if (e.state === 'dead' || pl.coffinT > 0 || pl.screwStunT > 0 ||
-          pl.heldBy >= 0) continue;
+          pl.heldBy >= 0 || pl.dodgeT > 0) continue; // Ausweichen: durch Gegner hindurch
       const ex = nearestLoopX(e.x, pl.x);
       if (!overlap(pl, { ...e, x: ex })) continue;
       const headHit = pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
@@ -1181,7 +1284,8 @@ export function updateEnemies(state, dt) {
       const dirFromEnemy = Math.sign(loopDelta(e.x + e.w / 2, pl.x + pl.w / 2)) || pl.face;
       hurt(state, { ...e, name: ENEMY_NAMES[e.type], isEnemy: true,
         kos: 0, attackCd: 0 }, pl, dirFromEnemy,
-        { x: 320, y: -300, shieldDamage: 10 });
+        { x: 320, y: -300, shieldDamage: 10,
+          percentDamage: DAMAGE_SPEC.enemy[e.type] ?? 10 });
     }
   }
 }
@@ -1193,23 +1297,39 @@ export function releaseGrab(state, holder) {
     foe.heldBy = -1; foe.invuln = Math.max(foe.invuln, 0.18);
   }
 }
+// 0 % = Sarg (Leon): Sarg mit christlichem Kreuz statt des
+// Characters + dumpfer Glockenturm-Sound, danach Leben abziehen
+// und Respawn mit 500 % bzw. Rundenende (handleKO).
+export function startCoffin(state, attacker, victim) {
+  if (!victim || victim.coffinT > 0) return false;
+  victim.percent = 0;
+  victim.coffinT = ATTACK_SPEC.coffinTime;
+  victim.coffinBy = attacker && !attacker.isEnemy ? attacker.id : -1;
+  victim.coffinAttacker = attacker || null;
+  victim.shielding = false; victim.charging = false;
+  victim.attackT = 0; victim.dodgeT = 0; victim.dodgeKind = '';
+  victim.dodgeForm = ''; victim.dodgeSpin = 0;
+  victim.screwStunT = 0; victim.ducking = false;
+  if (victim.holding) releaseGrab(state, victim);
+  state.bellT = ATTACK_SPEC.coffinTime;
+  state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
+  state.message = `${victim.name}: 0 % – Sarg!`;
+  return true;
+}
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
   if (victim.coffinT > 0 || victim.screwStunT > 0) return false;
-  if (knock.grabThrow) { // Wurf: Schild/Dodge schuetzen nicht mehr
+  // Ausweichen (Leon): Waehrend der ganzen Animation kann man
+  // nicht getroffen werden - kein offener Anfang/Ende mehr.
+  if (victim.dodgeT > 0) {
+    state.message = `${victim.name}: ausgewichen!`;
+    return false;
+  }
+  if (knock.grabThrow) { // Wurf: Schild schuetzt nicht mehr
     victim.shielding = false; victim.heldBy = -1; attacker.holding = false;
   } else if (victim.heldBy >= 0 && victim.heldBy !== attacker.id) return false;
-  // Dodge (Rolle/Spot/Air): unverwundbare Mitte, Anfang/Ende offen.
-  if (victim.dodgeT > 0) {
-    const total = victim.dodgeKind === 'roll' ? FIGHT.shield.rollTime
-      : victim.dodgeKind === 'spot' ? FIGHT.shield.spotTime
-      : FIGHT.shield.airTime;
-    const age = total - victim.dodgeT;
-    if (age >= 0.05 && victim.dodgeT >= 0.10) {
-      state.message = `${victim.name}: ausgewichen!`;
-      return false;
-    }
-  }
+  const percentDamage = clampPercentDamage(
+    knock.percentDamage ?? knock.damage ?? DAMAGE_SPEC.side);
   if (victim.invuln > 0 && !knock.grabThrow) return false;
   // Schildblase blockt JEDEN normalen Schlag, Spezial, Projektil,
   // Explosion und Stomp (Leon): kein normaler Angriff geht durch
@@ -1226,7 +1346,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       return 'parried';
     }
     const shieldDamage = knock.shieldDamage ??
-      ((knock.damage ?? 1) === 0 ? 3 : 5 + Math.abs(knock.x ?? FIGHT.knockX) / 90);
+      (percentDamage === 0 ? 3 : 5 + percentDamage * 0.35);
     // Schild-Glow statt Getroffen-Animation (Leon): kein
     // Invuln-Blinken/keine Hit-Pose am Character. Die Blase
     // zeigt den Verlust als abfliessende Energie, deren
@@ -1261,9 +1381,9 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   }
   if (victim.holding) releaseGrab(state, victim); // Treffer befreit Gehaltenen
   victim.shieldGlowT = 0; // echter Treffer: kein Schild-Glow mehr
-  // Power-Dose tankt Treffer (Leon/1.0): kein HP-/Sprite-Verlust,
+  // Power-Dose tankt Treffer (Leon/1.0): kein Prozent-Verlust,
   // aber Knockback und Angriffs-Unterbrechung bleiben.
-  if (!knock.grabThrow && (victim.powerHits || 0) > 0 && (knock.damage ?? 1) > 0) {
+  if (!knock.grabThrow && (victim.powerHits || 0) > 0 && percentDamage > 0) {
     victim.powerHits -= 1;
     if (victim.powerHits <= 0) victim.powerT = 0;
     victim.invuln = FIGHT.invuln;
@@ -1275,15 +1395,11 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
   }
-  victim.hp -= (knock.damage ?? 1);
-  // Treffer kostet einen Sprite (1.0): Er fliegt heraus und kann
-  // von beiden wieder eingesammelt werden.
-  if ((victim.sprites || 0) > 0 && (knock.damage ?? 1) > 0) {
-    victim.sprites -= 1;
-    if (!state.droppedSprites) state.droppedSprites = [];
-    state.droppedSprites.push({ x: victim.x + victim.w / 2,
-      y: victim.y + 20, vx: -dir * 180, vy: -420, r: 22, age: 0 });
-  }
+  // Prozent runter (500 % -> 0 %), gedeckelt auf 50 % pro
+  // Trefferereignis. Sprite bleibt bis zum K.O. (siehe handleKO).
+  victim.percent = Math.max(0,
+    (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
+  victim.lastPercentDamage = percentDamage;
   victim.invuln = FIGHT.invuln;
   victim.vx = dir * (knock.x ?? FIGHT.knockX);
   victim.vy = knock.y ?? FIGHT.knockY;
@@ -1299,8 +1415,10 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     if (held) held.screwStunT = 0;
     victim.screwTarget = -1; victim.screwHitsDone = 0;
   }
-  state.message = `${attacker.name} trifft ${victim.name}`;
-  if (victim.hp <= 0) handleKO(state, attacker, victim);
+  state.message = percentDamage > 0
+    ? `${attacker.name} trifft ${victim.name} (−${percentDamage} % → ${Math.ceil(victim.percent)} %)`
+    : `${attacker.name} trifft ${victim.name}`;
+  if (victim.percent <= 0) startCoffin(state, attacker, victim);
   return true;
 }
 
@@ -1311,15 +1429,10 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
 // Pummel, Gegner kann sich durch Mashen frueher befreien.
 export function tryGrab(state, attacker, victim) {
   if (state.over || victim.heldBy >= 0 || attacker.holding) return false;
+  // Waehrend des Ausweichens nicht greifbar (Leon), ganze Animation
   if (victim.dodgeT > 0) {
-    const total = victim.dodgeKind === 'roll' ? FIGHT.shield.rollTime
-      : victim.dodgeKind === 'spot' ? FIGHT.shield.spotTime
-      : FIGHT.shield.airTime;
-    const age = total - victim.dodgeT;
-    if (age >= 0.05 && victim.dodgeT >= 0.10) {
-      state.message = `${victim.name}: Greifen ausgewichen!`;
-      return false;
-    }
+    state.message = `${victim.name}: Greifen ausgewichen!`;
+    return false;
   }
   if (victim.invuln > 0.2) return false;
   victim.shielding = false; victim.shieldStun = 0; victim.ducking = false;
@@ -1327,8 +1440,9 @@ export function tryGrab(state, attacker, victim) {
   victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
   attacker.holding = true;
-  // Weniger HP = laenger gehalten (Smash: mehr Prozent = laenger)
-  attacker.holdT = 0.85 + (FIGHT.hp - Math.max(0, victim.hp)) * 0.22;
+  // Weniger Prozent uebrig = laenger gehalten
+  attacker.holdT = 0.85 + (PERCENT_SPEC.max -
+    Math.max(0, victim.percent ?? PERCENT_SPEC.max)) / PERCENT_SPEC.max * 1.1;
   attacker.pummelCd = 0;
   attacker.attackT = 0; attacker.hitDone = true;
   state.message = `${attacker.name} greift ${victim.name}! Richtung+Knopf = Wurf`;
@@ -1336,32 +1450,37 @@ export function tryGrab(state, attacker, victim) {
 }
 // Fussball-Hit-Sequenz (Leon): Der getroffene Gegner wird
 // gestunnt und im selben Verhaeltnis zum Angreifer mit hoch-
-// gezogen. Bis zu 3 Schaden, Hits in regelmaessigen Abstaenden
+// gezogen. Bis zu 3 Prozent-Hits in regelmaessigen Abstaenden
 // (Angriff ca. 1 s), das Bild stockt bei jedem Hit ganz kurz
-// (Hitstop) mit Hit-Animation am Getroffenen. Beim letzten
-// Hit erscheint ein Sarg statt des Gegners (Kreuz darauf),
-// dazu dumpfer Glockenturm-Sound (bellCount fuer den Browser).
+// (Hitstop) mit Hit-Animation am Getroffenen. Sarg mit Kreuz +
+// Glockenturm nur, wenn dadurch 0 % erreicht werden.
 export function applyScrewHit(state, attacker, victim) {
   attacker.screwHitsDone = (attacker.screwHitsDone || 0) + 1;
   const hitNo = attacker.screwHitsDone;
-  victim.hp -= 1;
+  const percentDamage = clampPercentDamage(
+    ATTACK_SPEC.screwPercentDamages[hitNo - 1] ?? 20);
+  victim.percent = Math.max(0,
+    (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
+  victim.lastPercentDamage = percentDamage;
   victim.hitAnimT = 0.28;
   victim.invuln = Math.max(victim.invuln, 0.40);
   victim.vx = 0; victim.vy = 0; victim.attackT = 0;
   victim.charging = false; victim.shielding = false; // Lade-Fortschritt bleibt gespeichert
   state.hitstopT = ATTACK_SPEC.hitstop; // Bild stockt kurz
-  if (hitNo >= ATTACK_SPEC.screwHits) {
+  if (victim.percent <= 0) {
+    // Sarg NUR, wenn die Prozent dadurch 0 % erreichen (Leon),
+    // nicht automatisch beim letzten Hit.
     attacker.screwTarget = -1; attacker.screwNextHitT = 0;
     victim.screwStunT = 0;
-    victim.coffinT = ATTACK_SPEC.coffinTime;
-    victim.coffinBy = attacker.id;
-    state.bellT = ATTACK_SPEC.coffinTime;
-    state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
-    state.message = `${victim.name}: Sarg! (Hit 3/3)`;
+    startCoffin(state, attacker, victim);
+  } else if (hitNo >= ATTACK_SPEC.screwHits) {
+    attacker.screwTarget = -1; attacker.screwNextHitT = 0;
+    victim.screwStunT = 0;
+    state.message = `${attacker.name}: Fußball-Hit 3/3 (−${percentDamage} % → ${Math.ceil(victim.percent)} %)`;
   } else {
     victim.screwStunT = 1;
     attacker.screwNextHitT = ATTACK_SPEC.screwHitGap;
-    state.message = `${attacker.name}: Fußball-Hit ${hitNo}/3`;
+    state.message = `${attacker.name}: Fußball-Hit ${hitNo}/3 (−${percentDamage} % → ${Math.ceil(victim.percent)} %)`;
   }
   return hitNo;
 }
@@ -1488,18 +1607,16 @@ export function stepPlayer(state, p, input, dt) {
   p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
   const foeP = state.players[1 - p.id];
   if (p.coffinT > 0) {
-    // Sarg statt Gegner (letzter Fussball-Hit, Leon): steht/
-    // faellt als Sarg, keine Aktion. Danach Gegner zurueck -
-    // oder K.O., wenn die 3 Hits die HP aufgebraucht haben.
+    // Sarg statt Character (0 %, Leon): steht/faellt als Sarg,
+    // keine Aktion. Danach K.O.: Leben weg, Respawn mit 500 %.
     p.coffinT = Math.max(0, p.coffinT - dt);
     p.vx = 0; p.shielding = false; p.ducking = false; p.attackT = 0;
     p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
     moveAndCollide(state, p, dt);
     if (p.coffinT === 0) {
-      const by = state.players[p.coffinBy] || foeP;
-      p.coffinBy = -1;
-      if (p.hp <= 0) handleKO(state, by, p);
-      else { p.invuln = Math.max(p.invuln, FIGHT.invuln); p.vx = 0; p.vy = 0; }
+      const by = p.coffinAttacker || state.players[p.coffinBy] || foeP;
+      p.coffinBy = -1; p.coffinAttacker = null;
+      handleKO(state, by, p); // Leben abziehen, Respawn 500 % / Runde
     }
     return;
   }
@@ -1530,10 +1647,13 @@ export function stepPlayer(state, p, input, dt) {
     const throwPressed = input.quickPressed || input.specialPressed ||
       input.grabPressed;
     if (throwDir && throwPressed) {
-      const knock = throwDir === 'up' ? { x: 120, y: -640, grabThrow: true }
-        : throwDir === 'down' ? { x: 220, y: -180, grabThrow: true }
-        : throwDir === 'back' ? { x: 540, y: -300, grabThrow: true }
-        : { x: 500, y: -280, grabThrow: true };
+      const knock = throwDir === 'up'
+        ? { x: 120, y: -640, grabThrow: true, percentDamage: DAMAGE_SPEC.throwUp }
+        : throwDir === 'down'
+        ? { x: 220, y: -180, grabThrow: true, percentDamage: DAMAGE_SPEC.throwDown }
+        : throwDir === 'back'
+        ? { x: 540, y: -300, grabThrow: true, percentDamage: DAMAGE_SPEC.throwBack }
+        : { x: 500, y: -280, grabThrow: true, percentDamage: DAMAGE_SPEC.throwForward };
       const tdir = throwDir === 'back' ? -p.face : p.face;
       if (throwDir === 'back') p.face = -p.face;
       state.message = `${p.name}: ${throwDir === 'up' ? 'Wurf nach oben'
@@ -1542,10 +1662,18 @@ export function stepPlayer(state, p, input, dt) {
       hurt(state, p, foeP, tdir, knock);
       p.attackCd = Math.max(p.attackCd, 0.35);
     } else if (input.quickPressed && p.pummelCd <= 0) {
-      // Pummel: kleiner Treffer, verlaengert Halten leicht
+      // Pummel: kleiner Prozent-Treffer, verlaengert Halten leicht
       p.pummelCd = 0.28; p.holdT += 0.10;
       foeP.invuln = 0;
-      state.message = `${p.name}: Pummel!`;
+      foeP.percent = Math.max(0,
+        (foeP.percent ?? PERCENT_SPEC.max) - DAMAGE_SPEC.pummel);
+      foeP.lastPercentDamage = DAMAGE_SPEC.pummel;
+      foeP.hitAnimT = 0.20;
+      state.message = `${p.name}: Pummel! (−${DAMAGE_SPEC.pummel} % → ${Math.ceil(foeP.percent)} %)`;
+      if (foeP.percent <= 0) {
+        p.holding = false; p.holdT = 0; foeP.heldBy = -1;
+        startCoffin(state, p, foeP);
+      }
     } else if (p.holdT <= 0) {
       releaseGrab(state, p);
       state.message = `${foeP.name} befreit sich!`;
@@ -1555,7 +1683,10 @@ export function stepPlayer(state, p, input, dt) {
   }
   if (p.dodgeT > 0) {
     p.dodgeT = Math.max(0, p.dodgeT - dt);
-    if (p.dodgeT === 0) p.dodgeKind = '';
+    p.dodgeSpin = dodgeVisual(p).rotation;
+    if (p.dodgeT === 0) { // Endpunkt: wieder Character
+      p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0;
+    }
   }
   p.coyote = Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
@@ -1593,6 +1724,9 @@ export function stepPlayer(state, p, input, dt) {
     p.shielding = false; p.shieldAge = 0; p.ducking = false;
     p.charging = false; // Schild-Abbruch speichert den Fortschritt
     p.dodgeKind = kind; p.dodgeDir = dodgeDir;
+    // Boden = Fussball bis Rollenende, Luft = Pirouette (Leon)
+    p.dodgeForm = kind === 'air' ? 'pirouette' : 'football';
+    p.dodgeSpin = 0;
     p.dodgeT = kind === 'roll' ? FIGHT.shield.rollTime
       : kind === 'spot' ? FIGHT.shield.spotTime : FIGHT.shield.airTime;
     if (kind === 'roll') { p.face = dodgeDir; p.vx = dodgeDir * 440; }
@@ -1604,6 +1738,19 @@ export function stepPlayer(state, p, input, dt) {
         : input.down && !input.up ? 430 : Math.min(p.vy, 40);
     }
   };
+  // Ladung durch Links/Rechts speichern (Leon): Frisches
+  // Links-/Rechts-Steuern waehrend des Ladens speichert die
+  // Kugel und loest das Ausweichen in diese Richtung aus -
+  // Boden Rolle als Fussball, Luft Pirouette. Ist der Air-Dodge
+  // schon verbraucht, wird nur gespeichert (kein Extra-Dodge).
+  if (p.charging && dirFresh && dir && !input.up && !input.down &&
+      p.dodgeT <= 0 && p.shieldBreakT <= 0) {
+    const saved = Math.round(chargeRatio(p.chargeT) * 100);
+    if (p.grounded) startDodge('roll', dir);
+    else if (!p.airDodgeUsed) startDodge('air', dir);
+    else p.charging = false;
+    state.message = `${p.name}: Ladung gespeichert (${saved}%) – Ausweichen!`;
+  }
   if (shieldBubbleLocked || p.dodgeT > 0) {
     p.shielding = false;
   } else if (shieldHeld && p.grounded && p.attackT <= 0 && !p.charging) {
@@ -1824,22 +1971,25 @@ export function stepPlayer(state, p, input, dt) {
   const attackLocked = p.dodgeT > 0 || shieldLocked || p.football ||
     p.missileFreezeT > 0 || !!p.poundPhase || p.poundLandT > 0 ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
+  const fireCharge = () => {
+    const ratio = chargeRatio(p.chargeT);
+    const percentDamage = chargePercentDamage(p.chargeT);
+    const r = 7 + 13 * ratio;
+    const sh = shoulderPoint(p);
+    state.projectiles.push({ kind:'charge', owner:p.id,
+      x:sh.x + p.face*(ARM_LENGTH+r), y:sh.y,
+      vx:p.face*(540+320*ratio), r, life:1.4,
+      full:ratio>=1, ratio, percentDamage });
+    p.attackKind = 'charge';
+    const ccfg = FIGHT.attacks.charge;
+    p.attackT = ccfg.time; p.attackCd = Math.max(p.attackCd, ccfg.cooldown);
+    p.hitDone = true; // Projektil ist die Hitbox, kein Nahkampf-Treffer
+    state.message = `${p.name}: Ladungsschuss ${percentDamage} % Schaden${ratio>=1?' (voll!)':''}`;
+    p.charging = false; p.chargeT = 0; // Feuern verbraucht die Ladung
+  };
   if (p.charging) {
-    if (specialPressed) {
-      const ratio = chargeRatio(p.chargeT), hits = chargeHits(p.chargeT);
-      const r = 7 + 13 * ratio;
-      const sh = shoulderPoint(p);
-      state.projectiles.push({ kind:'charge', owner:p.id,
-        x:sh.x + p.face*(ARM_LENGTH+r), y:sh.y,
-        vx:p.face*(540+320*ratio), r, life:1.4,
-        full:ratio>=1, ratio, hits, damage:hits });
-      p.attackKind = 'charge';
-      const ccfg = FIGHT.attacks.charge;
-      p.attackT = ccfg.time; p.attackCd = Math.max(p.attackCd, ccfg.cooldown);
-      p.hitDone = true; // Projektil ist die Hitbox, kein Nahkampf-Treffer
-      state.message = `${p.name}: Ladungsschuss ${hits} Treffer${ratio>=1?' (voll!)':''}`;
-      p.charging = false; p.chargeT = 0; // Feuern verbraucht die Ladung
-    } else {
+    if (specialPressed) fireCharge();
+    else {
       // Toggle: Laden laeuft ohne Halten weiter, bisherige
       // Dauer 1,2 s bis voll. Loslassen feuert NICHT mehr.
       p.chargeT = Math.min(CHARGE_SPEC.duration,
@@ -1943,7 +2093,14 @@ export function stepPlayer(state, p, input, dt) {
       : wasShielding ? 'shield' : 'stand');
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
     const kind = specialKindFor(input, p);
-    if (kind === 'charge') {
+    if (kind === 'charge' && chargeRatio(p.chargeT) >= 1) {
+      // Voll aufgeladen (auch per Schild/Links-Rechts gespeichert):
+      // Neutral-Spezial feuert DIREKT, kein zweiter Druck (Leon).
+      if (p.grounded) { p.vx = 0; p.vy = 0; }
+      else { p.vx *= CHARGE_SPEC.airSpeedFactor;
+        p.vy *= CHARGE_SPEC.airSpeedFactor; }
+      fireCharge();
+    } else if (kind === 'charge') {
       // Toggle-Start/Fortsetzen (Leon): gespeicherter Fortschritt
       // bleibt stehen und laedt von dort weiter. Am Boden wird
       // die Geschwindigkeit auf 0 gesetzt, in der Luft auf 10 %.
@@ -2010,7 +2167,8 @@ export function stepPlayer(state, p, input, dt) {
         Math.abs((foe.y + foe.h) - (p.y + p.h)) < 60 &&
         foe.coffinT <= 0 && foe.screwStunT <= 0 && foe.heldBy < 0) {
       hurt(state, p, foe, Math.sign(foeDx) || p.face,
-        { x: 420, y: -340, shieldDamage: 16 });
+        { x: 420, y: -340, shieldDamage: 16,
+          percentDamage: POUND_SPEC.shockPercentDamage });
     }
     for (const e of state.enemies || []) {
       if (e.state === 'dead') continue;
@@ -2033,7 +2191,7 @@ export function stepPlayer(state, p, input, dt) {
         if (foe.shielding || foe.dodgeT > 0 || foe.invuln > 0) {
           // Schild blockt auch den Fussball (nur Grab kontert)
           const res = hurt(state, p, foe, p.face,
-            { x: 220, y: -300, shieldDamage: 14 });
+            { x: 220, y: -300, shieldDamage: 14, percentDamage: 14 });
           if (res) p.hitDone = true;
           else { p.hitDone = true; p.nextHitT = 0.18; }
         } else {
@@ -2063,7 +2221,9 @@ export function stepPlayer(state, p, input, dt) {
           const cfg2 = attackTiming(p);
           const prog = (cfg2.time - p.attackT - cfg2.windup) / cfg2.active;
           const multi = p.attackKind==='fair' && prog < 0.72;
-          const knock = p.attackKind === 'up' ? { x: 180, y: -560 }
+          const knock = { percentDamage: multi
+              ? DAMAGE_SPEC.fairMulti : percentDamageFor(p.attackKind),
+            ...(p.attackKind === 'up' ? { x: 180, y: -560 }
             : p.attackKind === 'down' ? { x: 330, y: -180 }
             : p.attackKind === 'dair' ? { x: 90, y: 720 }
             : p.attackKind === 'bair' ? { x: 560, y: -300 }
@@ -2071,9 +2231,9 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'jab3' ? { x: 480, y: -260 }
             : p.attackKind === 'ftilt' ? { x: 380, y: -220 }
             : p.attackKind === 'nair' ? { x: 360, y: -240 }
-            : multi ? { x: 120, y: -90, damage: 0 }
+            : multi ? { x: 120, y: -90 }
             : p.attackKind === 'fair' ? { x: 420, y: -280 }
-            : p.attackKind === 'uair' ? { x: 240, y: -520 } : {};
+            : p.attackKind === 'uair' ? { x: 240, y: -520 } : {}) };
           if (p.attackKind === 'grab') {
             if (tryGrab(state, p, foe)) p.hitDone = true;
           } else if (hurt(state, p, foe, box.dir, knock)) {
@@ -2279,10 +2439,11 @@ export function step(state, inputs, dt) {
       const ratio = pr.kind === 'charge'
         ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
       const knock = pr.kind === 'missile'
-        ? { x:460, y:-280, shieldDamage:18 }
+        ? { x:460, y:-280, shieldDamage:18, percentDamage:DAMAGE_SPEC.missile }
         : { x:430 + 190 * ratio, y:-300,
             shieldDamage:14 + 10 * ratio,
-            damage:pr.damage ?? pr.hits ?? (pr.full ? 4 : 1) };
+            percentDamage:clampPercentDamage(pr.percentDamage ??
+              (pr.full ? PERCENT_SPEC.maxDamage : 50 * ratio)) };
       if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) pr.life = 0;
     }
     const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(pr.y/UNIT));
@@ -2305,7 +2466,7 @@ export function step(state, inputs, dt) {
       const foe = state.players[1-bo.owner], atk = state.players[bo.owner];
       const fx = nearestLoopX(foe.x + foe.w/2, bo.x);
       if (Math.hypot(fx-bo.x, foe.y+foe.h/2-bo.y) <= R + 18)
-        hurt(state, atk, foe, Math.sign(fx-bo.x)||atk.face, {x:380,y:-460,shieldDamage:24});
+        hurt(state, atk, foe, Math.sign(fx-bo.x)||atk.face, {x:380,y:-460,shieldDamage:24,percentDamage:DAMAGE_SPEC.bomb});
       const ax = nearestLoopX(atk.x + atk.w/2, bo.x);
       if (Math.hypot(ax-bo.x, atk.y+atk.h/2-bo.y) <= R + 18 && atk.invuln <= 0) {
         atk.vy = Math.min(atk.vy, -520); atk.grounded = false;
@@ -2318,14 +2479,11 @@ export function step(state, inputs, dt) {
   state.explosions = state.explosions.filter(ex => ex.t > 0);
   const [a, b] = state.players;
   const bNearX = nearestLoopX(b.x, a.x);
-  const bodyBox = (pl, x = pl.x) => pl.football
-    ? { x: x + pl.w/2 - ATTACK_SPEC.footballR,
-        y: pl.y + pl.h/2 - ATTACK_SPEC.footballR,
-        w: ATTACK_SPEC.footballR*2, h: ATTACK_SPEC.footballR*2 }
-    : { x, y: pl.y, w: pl.w, h: pl.h };
+  const bodyBox = playerBodyBox;
   const aBox = bodyBox(a), bBox = bodyBox(b, bNearX);
   const linked = a.holding || b.holding || a.heldBy >= 0 || b.heldBy >= 0 ||
-    a.screwStunT > 0 || b.screwStunT > 0 || a.coffinT > 0 || b.coffinT > 0;
+    a.screwStunT > 0 || b.screwStunT > 0 || a.coffinT > 0 || b.coffinT > 0 ||
+    a.dodgeT > 0 || b.dodgeT > 0; // Ausweichen: durch Spieler hindurch
   if (!linked && overlap(aBox, bBox)) {
     // Stampfschlag (dair) hat Vorrang vor dem Stomp: er spikt,
     // statt dass der Angreifer vom Kopf abprallt.
@@ -2341,22 +2499,22 @@ export function step(state, inputs, dt) {
       a.y + a.h - b.y < 30 && a.y < b.y;
     const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
       b.y + b.h - a.y < 30 && b.y < a.y;
-    // Stampfattacke im Sturz auf den Kopf: 2 Schaden, Abpraller,
+    // Stampfattacke im Sturz auf den Kopf: 24 % Schaden, Abpraller,
     // kein Weiterstampfen durch den Gegner. Schild blockt sie
     // wie jeden normalen Angriff (nur Grab kontert).
     const aPound = a.poundPhase === 'fall' && a.y < b.y && a.y + a.h - b.y < 46;
     const bPound = b.poundPhase === 'fall' && b.y < a.y && b.y + b.h - a.y < 46;
     if (aPound) {
       const res = hurt(state, a, b, a.face,
-        { x: 300, y: -220, damage: POUND_SPEC.headDamage, shieldDamage: 20 });
+        { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20 });
       if (res) { a.poundPhase = ''; a.poundT = 0; a.vy = res === 'blocked' ? -420 : -620; }
     } else if (bPound) {
       const res = hurt(state, b, a, b.face,
-        { x: 300, y: -220, damage: POUND_SPEC.headDamage, shieldDamage: 20 });
+        { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20 });
       if (res) { b.poundPhase = ''; b.poundT = 0; b.vy = res === 'blocked' ? -420 : -620; }
     }
-    else if (aStomp) { if (hurt(state, a, b, a.face)) a.vy = -560; }
-    else if (bStomp) { if (hurt(state, b, a, b.face)) b.vy = -560; }
+    else if (aStomp) { if (hurt(state, a, b, a.face, { percentDamage: DAMAGE_SPEC.stomp })) a.vy = -560; }
+    else if (bStomp) { if (hurt(state, b, a, b.face, { percentDamage: DAMAGE_SPEC.stomp })) b.vy = -560; }
     else {
       // Leichte Collision (Leon): minimal ineinander clippen
       // (wenige px bleiben), dann sofort auseinander druecken,
@@ -2394,25 +2552,48 @@ if (typeof document !== 'undefined') {
   let prev = [{}, {}];
   let suppressPadJump = [false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto' };
-  // Tastatur verbunden? Browser kann das nicht direkt abfragen:
-  // erste Tasten-/Maus-Eingabe zaehlt als verbunden, Touch zeigt
-  // das Layout wieder (ausser Controller ist noch verbunden).
-  let keyboardConnected = false;
+  // Tatsaechliche Verwendung pro Spieler (Leon): Erste Tastatur-/
+  // Maus-/Controller-Eingabe blendet die Touch-Elemente dieses
+  // Spielers aus, Touch-Eingabe blendet sie wieder ein. Bloss
+  // verbunden sein reicht nicht mehr.
+  let activeDevices = ['touch', 'controller'];
   let inputMode = 'keyboard-controller';
   try { if (JSON.parse(localStorage.getItem('snr2-inputMode') || 'null') === 'controller')
     inputMode = 'controller'; } catch {}
   const updateTouchDeviceVisibility = () => {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-    document.body.classList.toggle('touch-device-hidden',
-      touchLayoutHidden({ touchVisibility: graphics.touchVisibility,
-        gamepadConnected: pads.length > 0, keyboardConnected }));
+    // Controller-Verwendung erkennen: gedrueckter Knopf oder
+    // Stick deutlich aus der Mitte, je zugeordnetem Spieler.
+    const pads = navigator.getGamepads
+      ? [...navigator.getGamepads()].filter(Boolean) : [];
+    for (let i = 0; i < 2; i++) {
+      const assign = inputAssignment(i, state.mode, inputMode);
+      const pad = assign.padIndex >= 0 ? pads[assign.padIndex] : null;
+      if (pad && ((pad.buttons || []).some(b => b?.pressed) ||
+          (pad.axes || []).some(v => Math.abs(v || 0) > 0.35)))
+        activeDevices[i] = 'controller';
+    }
+    const visible = touchVisibilityByPlayer(activeDevices,
+      state.mode, graphics.touchVisibility);
+    document.body.classList.toggle('touch-device-hidden', !visible[0]);
+    // Pause-Knopf ist Touch-Overlay: nur fuer den Touch-Spieler,
+    // Tastatur/Controller pausieren ueber ihre Pause-Eingabe.
+    document.body.classList.toggle('touch-pause-hidden',
+      activeDevices[0] !== 'touch');
+    // Split-Screen: Touch-Elemente nur auf der Haelfte des
+    // Touch-Spielers (Touch steuert P1 = linke Haelfte).
+    document.body.classList.toggle('touch-split-p1',
+      state.mode === '2p' && visible[0]);
+    document.body.dataset.activeDeviceP1 = activeDevices[0];
+    document.body.dataset.activeDeviceP2 = activeDevices[1];
+    document.body.dataset.touchVisibleP1 = String(visible[0]);
+    document.body.dataset.touchVisibleP2 = String(visible[1]);
   };
   addEventListener('gamepadconnected', updateTouchDeviceVisibility);
   addEventListener('gamepaddisconnected', updateTouchDeviceVisibility);
   addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch') keyboardConnected = false;
+    if (e.pointerType === 'touch') activeDevices[0] = 'touch';
     else if (e.pointerType === 'mouse' || e.pointerType === 'pen')
-      keyboardConnected = true;
+      activeDevices[0] = 'keyboard'; // Maus = Tastatur-Spieler
     updateTouchDeviceVisibility();
   }, true);
   let mapPreviewOn = false, mapPreviewPrev = false;
@@ -2430,7 +2611,7 @@ if (typeof document !== 'undefined') {
   const playingNow = () => !paused && !photoCam.active &&
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
-    keyboardConnected = true; updateTouchDeviceVisibility();
+    activeDevices[0] = 'keyboard'; updateTouchDeviceVisibility();
     // Tasten im Menue/Pause nicht als Spiel-Input sammeln
     if (playingNow()) keys.add(e.code);
     if (['ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
@@ -2761,6 +2942,46 @@ if (typeof document !== 'undefined') {
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
         ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, y - 8);
         ctx.restore(); continue;
+      }
+      const dodgeVis = dodgeVisual(p);
+      if (dodgeVis.active && dodgeVis.form === 'football') {
+        // Ausweichen am Boden = Fussball bis zum Endpunkt der
+        // Rolle (Leon), keine Angriffsform, Ball = Hitbox.
+        const r = DODGE_SPEC.footballR;
+        const cx0 = x + p.w/2 + hitShake, cy0 = y + p.h - r;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
+        ctx.translate(cx0, cy0); ctx.rotate(dodgeVis.rotation);
+        ctx.fillStyle = '#111827';
+        for (const [px, py, pr] of [[0,0,8],[-18,-11,7],[18,-11,7],[-18,12,7],[18,12,7],[0,-22,7],[0,22,7]]) {
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a2 = i * Math.PI * 2 / 5 - Math.PI/2;
+            const vx = px + Math.cos(a2)*pr, vy = py + Math.sin(a2)*pr;
+            i ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy);
+          }
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        if ((p.chargeT || 0) > 0) { // gespeicherte Ladung sichtbar
+          const cr = 7 + 13 * chargeRatio(p.chargeT);
+          ctx.fillStyle = chargeRatio(p.chargeT) >= 1 ? '#fef08a' : 'rgba(103,232,249,.9)';
+          ctx.beginPath(); ctx.arc(cx0, cy0 - r - cr - 4, cr, 0, 7); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        }
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
+        ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
+        ctx.restore(); continue;
+      }
+      if (dodgeVis.active && dodgeVis.form === 'pirouette') {
+        // Ausweichen in der Luft = Pirouette (Leon): Character
+        // rotiert sichtbar um seine Mitte, keine Fussballform.
+        const pcx = x + p.w/2, pcy = y + p.h/2;
+        ctx.translate(pcx, pcy); ctx.rotate(dodgeVis.rotation);
+        ctx.translate(-pcx, -pcy);
       }
       if (p.football) {
         // Orangener Fussball, ca. 1/3 Character (Leon), dreht
@@ -3417,6 +3638,39 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
 
+  // Prozent-Anzeige unten mittig wie in Smash (Leon): grosse
+  // Prozentzahl je Spieler mit Name/Farbe/Leben/Sprites.
+  function drawPercentHud() {
+    if (photoCam.active) return;
+    for (const box of percentHudLayout(canvas.width, canvas.height, state.mode)) {
+      const pl = state.players[box.player];
+      const pct = Math.max(0, Math.ceil(pl.percent ?? PERCENT_SPEC.max));
+      ctx.save();
+      ctx.fillStyle = 'rgba(2,6,23,.78)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.w, box.h, 14);
+      else ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.fill();
+      ctx.fillStyle = box.player === 0 ? '#2563eb' : '#dc2626';
+      ctx.fillRect(box.x, box.y, box.w, 8);
+      ctx.strokeStyle = 'rgba(248,250,252,.85)'; ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui';
+      ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.cx, box.y + 28);
+      ctx.fillStyle = pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
+        : pct > 80 ? '#fb923c' : '#ef4444';
+      ctx.font = '900 44px system-ui';
+      ctx.fillText(`${pct}%`, box.cx, box.y + 70);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 13px system-ui';
+      const lives = (state.livesSetting ?? pl.lives) >= 100 ? '∞'
+        : (pl.lives ?? state.livesSetting ?? 5);
+      ctx.fillText(`❤️ ${lives} · ✨ ${pl.sprites || 0}/${state.spritesToWin || 5}` +
+        `${(pl.powerHits || 0) > 0 ? ` · 🥫×${pl.powerHits}` : ''}`,
+        box.cx, box.y + 87);
+      ctx.restore();
+    }
+  }
   function draw() {
     updateTouchDeviceVisibility();
     const viewports = photoCam.active
@@ -3464,6 +3718,7 @@ if (typeof document !== 'undefined') {
       ctx.fillStyle = '#f97316';
       ctx.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
     }
+    drawPercentHud(); // unten mittig, ueber dem Spiel
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -3513,14 +3768,17 @@ if (typeof document !== 'undefined') {
       : a.heldBy >= 0 ? '🤚 Festgehalten – mashen zum Befreien!'
       : a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – ausgeknockt!'
       : a.parryFlashT > 0 ? '✨ PARRY!'
-      : a.dodgeT > 0 ? (a.dodgeKind === 'roll' ? '🌀 Rolle'
-          : a.dodgeKind === 'spot' ? '🌀 Spot-Dodge' : '🌀 Air-Dodge')
+      : a.dodgeT > 0 ? (a.dodgeForm === 'pirouette'
+          ? '🌀 Pirouette – unverwundbar'
+          : '⚽ Ausweich-Fußball – unverwundbar')
       : a.shielding || a.shieldGlowT > 0
         ? `🛡 Schild ${Math.ceil(shieldGlowVisual(a).displayHp)}%${a.shieldGlowT > 0 ? ` · Glow −${Math.round(a.shieldGlowDamage)}%` : ''}`
       : a.charging
-        ? `✦ Ladungsschuss ${Math.round(chargeRatio(a.chargeT)*100)}% · ${chargeHits(a.chargeT)} Treffer – Spezial erneut = feuern, Schild = speichern`
+        ? `✦ Ladungsschuss ${Math.round(chargeRatio(a.chargeT)*100)}% · ${chargePercentDamage(a.chargeT)} % Schaden – Spezial erneut = feuern, Schild/Links/Rechts = speichern`
+      : chargeRatio(a.chargeT) >= 1
+        ? `✦ Ladung voll gespeichert · ${chargePercentDamage(a.chargeT)} % Schaden – Spezial = direkt feuern`
       : (a.chargeT || 0) > 0
-        ? `✦ Ladung gespeichert ${Math.round(chargeRatio(a.chargeT)*100)}% · ${chargeHits(a.chargeT)} Treffer – Spezial lädt weiter`
+        ? `✦ Ladung gespeichert ${Math.round(chargeRatio(a.chargeT)*100)}% · ${chargePercentDamage(a.chargeT)} % Schaden – Spezial lädt weiter`
       : a.attackT > 0 ? (MOVE_NAMES[a.attackKind] || '')
       : a.chainWindow > 0 && canTriple(a)
         ? `Triple-Fenster → Sprung ${a.chainStage}`
@@ -3533,7 +3791,7 @@ if (typeof document !== 'undefined') {
     const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
     const score = pl => `✨ ${pl.sprites || 0}/${state.spritesToWin || 5} · ` +
       `❤️ Leben ${(state.livesSetting ?? pl.lives) >= 100 ? '∞' : (pl.lives ?? state.livesSetting ?? 5)} · ` +
-      `HP ${'♥'.repeat(Math.max(0,pl.hp))} · Runden ${pl.roundWins || 0}/${state.roundsToWin || 1} · ` +
+      `Runden ${pl.roundWins || 0}/${state.roundsToWin || 1} · ` +
       `K.O. ${pl.kos} · 🪙 ${pl.coins || 0}/8${(pl.powerHits||0)>0 ? ` · 🥫×${pl.powerHits}` : ''}`;
     setText('score1', score(a));
     setText('score2', score(b));
@@ -3643,6 +3901,7 @@ if (typeof document !== 'undefined') {
       clearInputs();
     },
     getInputMode: () => inputMode,
+    get activeDevices() { return [...activeDevices]; },
     get graphics() { return graphics; },
     get camX() { return camX; },
     get camXs() { return camXs; },
@@ -3723,5 +3982,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=settings-match-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=percent-dodge-1',{updateViaCache:'none'}).catch(() => {});
 }

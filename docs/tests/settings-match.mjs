@@ -31,19 +31,19 @@ collectSprite(r,r.players[0]); collectSprite(r,r.players[0]);
 ok(r.over && r.winner===r.players[0] && r.players[0].roundWins===2,'Match-Sieg nach 2 Runden');
 // Leben: K.O. kostet Leben, 0 Leben = Runde fuer Gegner
 const l=makeState('2p',{map:'Grasland',spritesToWin:5,roundsToWin:2,lives:2,enemyCount:0});
-l.players[1].hp=0; handleKO(l,l.players[0],l.players[1]);
-ok(!l.over && l.players[1].lives===1 && l.players[1].hp>0,'K.O. -1 Leben + Respawn');
+l.players[1].percent=0; handleKO(l,l.players[0],l.players[1]);
+ok(!l.over && l.players[1].lives===1 && l.players[1].percent>0,'K.O. -1 Leben + Respawn');
 ok(l.players[0].kos===1,'K.O. gezaehlt');
-l.players[1].hp=0; handleKO(l,l.players[0],l.players[1]);
+l.players[1].percent=0; handleKO(l,l.players[0],l.players[1]);
 ok(!l.over && l.round===2 && l.players[0].roundWins===1,'0 Leben = Rundensieg Gegner');
 ok(l.players.every(p=>p.lives===2),'Leben neue Runde voll');
 // Unendlich Leben
 const inf=makeState('2p',{lives:100,roundsToWin:1,enemyCount:0});
-inf.players[1].hp=0; handleKO(inf,inf.players[0],inf.players[1]);
+inf.players[1].percent=0; handleKO(inf,inf.players[0],inf.players[1]);
 ok(!inf.over && inf.players[1].lives===100,'100 = unendlich Leben');
 // Gegner-K.O. kostet auch Leben
 const e=makeState('cpu',{lives:1,roundsToWin:1,enemyCount:1});
-e.players[0].hp=0; handleKO(e,e.enemies[0],e.players[0]);
+e.players[0].percent=0; handleKO(e,e.enemies[0],e.players[0]);
 ok(e.over && e.winner===e.players[1],'Gegner-K.O. letztes Leben = Runde weg');
 // Bot-Stufe wirkt (Entscheidung/Reaktion/Faehigkeiten)
 ok(botProfile(1).decision>botProfile(10).decision,'Bot 10 entscheidet schneller');

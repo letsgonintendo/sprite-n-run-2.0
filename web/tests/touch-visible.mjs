@@ -1,6 +1,8 @@
 // Touch-Elemente im Gameplay sichtbar (Leon): Pad/Angriff/Sprung/Pause
 // nicht raten muessen, gespeichertes off/unsichtbares Layout migriert.
 import assert from 'node:assert'; import fs from 'node:fs';
+import { touchControlsVisibleForPlayer, touchVisibilityByPlayer }
+  from '../src/basic.js';
 const root=new URL('../',import.meta.url).pathname;
 const html=fs.readFileSync(root+'index.html','utf8');
 const menus=fs.readFileSync(root+'src/menus.js','utf8');
@@ -18,11 +20,46 @@ ok(css.includes('Touch-Elemente im Gameplay immer sichtbar'),'sichtbar Override'
 ok(css.includes('body.playing:not(.menu-open):not(.game-photo) .touch-layer')&&
    css.includes('opacity:1!important'),'Touch-Layer im Gameplay opacity 1');
 ok(css.includes('.touch-basic button{display:flex'),'Buttons stark gezeichnet');
-ok(menus.includes("touchDeviceFix1")&&menus.includes("selection.touchVisibility='auto'"),
-   'Auto: Controller/Tastatur blendet Touch-Layout aus');
+ok(menus.includes("touchPlayerFix1")&&menus.includes("selection.touchVisibility='auto'")&&
+   menus.includes('Nur Touch-Spieler'),
+   'Nur Touch-Spieler: Tastatur/Controller blendet Touch-Layout aus');
+ok(!touchControlsVisibleForPlayer({activeDevice:'keyboard'}),
+   'Tastatur-Spieler keine Touch-Elemente');
+ok(!touchControlsVisibleForPlayer({activeDevice:'controller'}),
+   'Controller-Spieler keine Touch-Elemente');
+ok(touchControlsVisibleForPlayer({activeDevice:'touch'}),
+   'Touch-Spieler sieht seine Elemente');
+ok(!touchControlsVisibleForPlayer({activeDevice:'keyboard',touchVisibility:'on'}),
+   'Immer an hebelt die Regel nicht aus');
+ok(JSON.stringify(touchVisibilityByPlayer(['touch','controller'],'2p'))==='[true,false]',
+   'Split: nur Touch-Haelfte (P1) zeigt Elemente');
+ok(JSON.stringify(touchVisibilityByPlayer(['keyboard','touch'],'2p'))==='[false,true]',
+   'Split: Tastatur-Haelfte leer, Touch-Haelfte zeigt Elemente');
+ok(JSON.stringify(touchVisibilityByPlayer(['controller','controller'],'2p'))==='[false,false]',
+   'Split: zwei Controller, kein Touch-Overlay');
+ok(JSON.stringify(touchVisibilityByPlayer(['touch','touch'],'cpu'))==='[true,false]',
+   'CPU braucht keine Touch-Elemente');
+// Wechsel Touch <-> Tastatur/Controller schaltet um
+let device='touch';
+ok(touchControlsVisibleForPlayer({activeDevice:device}),'Start Touch sichtbar');
+device='keyboard';
+ok(!touchControlsVisibleForPlayer({activeDevice:device}),'Wechsel Tastatur blendet aus');
+device='controller';
+ok(!touchControlsVisibleForPlayer({activeDevice:device}),'Wechsel Controller bleibt aus');
+device='touch';
+ok(touchControlsVisibleForPlayer({activeDevice:device}),'Wechsel Touch blendet wieder ein');
+const basic=fs.readFileSync(root+'src/basic.js','utf8');
+ok(basic.includes('touchVisibilityByPlayer(activeDevices')&&
+   basic.includes("activeDevices[i] = 'controller'")&&
+   basic.includes('touch-split-p1')&&basic.includes('touch-pause-hidden'),
+   'Browser: Verwendung pro Spieler, Split-Haelfte, Pause nur Touch');
+ok(css.includes('body.touch-split-p1 .touch-layer')&&
+   css.includes('width:50%!important')&&
+   css.includes('body.touch-pause-hidden .game-pause-button'),
+   'CSS: Split nur Touch-Haelfte, Pause-Overlay nur Touch');
 ok(menus.includes('Math.max(.55,Math.min(1'),'Deckkraft mindestens .55');
 ok(menus.includes('Math.max(56,Math.min(170'),'Groesse mindestens 56');
 ok(menus.includes("if(!name){ applyGraphics(); applyTouchLayout(); }"),
    'beim Gameplay-Start neu angewendet');
-ok(html.includes('settings-match-1')&&sw.includes('settings-match-1'),'Cache-Bust');
+ok(html.includes('percent-dodge-1')&&sw.includes('percent-dodge-1'),'Cache-Bust');
 console.log(`touch-visible tests ${n} ok`);

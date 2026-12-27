@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=settings-match-1">
+  <link rel="stylesheet" href="styles.css?v=percent-dodge-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -313,12 +313,17 @@
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
               anderen Stelle – schau auf die Minimap oben!</p>
-            <h3>💥 Treffer: 1 Sprite pro Hit</h3>
-            <p><strong>Jeder Treffer</strong> kostet den Getroffenen genau <strong>1 Sprite</strong>:
-              Er fliegt heraus und landet irgendwo auf der Stage – schnapp ihn dir, bevor
-              der Gegner ihn wieder einsammelt! Egal ob Stomp, Ground Pound, Granate,
-              Ninja-Stern oder Frost-Orb: 1 Hit = 1 Sprite. Nur ein Doppel-Hit
-              (siehe Granatenwerfer) kann 2 Sprites kosten.</p>
+            <h3>💥 Prozent statt Treffer: 500 % pro Leben</h3>
+            <p>Jedes Leben hat <strong>500 %</strong>, angezeigt als große Prozentzahl
+              <strong>unten in der Mitte</strong> deines Screens (im Split-Screen unten
+              mittig auf deiner Hälfte). Schaden zieht Prozent ab – von
+              <strong>500 % runter auf 0 %</strong>. Leichte Quick-Treffer machen wenig,
+              schwere Spezial-/Stampf-/Fußball-Treffer mehr, aber
+              <strong>kein Treffer macht mehr als 50 %</strong> auf einmal.
+              Bei <strong>0 %</strong> kommt der <strong>Sarg mit christlichem Kreuz</strong>
+              und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen und du
+              respawnst mit wieder 500 %. Einen Sprite verlierst du erst beim
+              K.O. – er fliegt heraus und kann wieder eingesammelt werden.</p>
             <h3>👟 Stomp nur auf den Kopf</h3>
             <p>Ein <strong>Stomp</strong> zählt nur, wenn du von oben genau auf dem
               <strong>Kopf</strong> deines Gegners landest – seitlich oder von unten
@@ -359,15 +364,16 @@
             <p>Items sind ab V12.2 nur noch <strong>Power-Dose</strong> (austrinken =
               groß werden + bis zu 5 Hits tanken, Dose fliegt weg) ·
               <strong>Münze</strong> (8 Münzen = Power-Dose; die Dose tankt
-              2 Treffer). Die <strong>17 Maps aus Version 1</strong> sind wieder da –
+              2 Treffer (kein Prozent-Verlust)). Die <strong>17 Maps aus Version 1</strong> sind wieder da –
               an die jetzigen Physics angepasst: Plattformen sind einseitig,
               Stufen steigst du automatisch hoch, Gruben haben einen Boden und
               Item-Boxen hängen mit 2 freien Blöcken darunter. Sammle die
               <strong>Sprite-Flamme</strong> (weiß-blau, Sonnenbrille): Wer zuerst
-              die eingestellte Anzahl hat, gewinnt; ein Treffer kostet einen
-              Sprite, der herausfliegt und wieder eingesammelt werden kann.
-              Solange ein <strong>Controller und/oder eine Tastatur</strong>
-              verbunden ist, blendet sich das Touch-Layout im Spiel aus
+              die eingestellte Anzahl hat, gewinnt; erst beim K.O. (0 %)
+              fliegt ein Sprite heraus und kann wieder eingesammelt werden.
+              Verwendest du <strong>Tastatur/Maus oder Controller</strong>,
+              blendet sich das Touch-Layout im Spiel aus – nur der
+              Touch-Spieler sieht seine Steuerelemente
               (Grafikeinstellungen: Auto). Alles andere ist deine
               <strong>Signatur-Fähigkeit</strong>:
               Jeder Charakter hat seine eigene Attacke mit Cooldown, ganz ohne Item –
@@ -428,8 +434,10 @@
               der erste Controller Spieler 2.
               Unter „Steuerung“ lässt sich alles frei verschieben, skalieren und neu
               belegen – auch die Gesten (Wisch ↑/↓/↔, Doppeltipp) pro Spieler.
-              Spielst du mit Controller, blendet sich die Touch-Steuerung automatisch aus –
-              ein Fingertipp bringt sie zurück (Einstellungen: Touch-Steuerung Auto / Immer an / Immer aus).</p>
+              Die <strong>Touch-Steuerelemente siehst du im Spiel nur als Touch-Spieler</strong>:
+              Sobald du Tastatur/Maus oder Controller verwendest, blenden sie sich aus –
+              ein Fingertipp bringt sie zurück. Im Split-Screen erscheinen sie nur auf
+              der Hälfte des Touch-Spielers (Einstellungen: Touch-Steuerung Nur Touch-Spieler / Immer aus).</p>
             <h3>⌨ Tastatur</h3>
             <p>Spieler 1: <strong>A/D</strong> laufen · <strong>W</strong> oben/Sprung · <strong>S</strong> ducken ·
               <strong>Leertaste</strong> Sprung · <strong>F</strong> ⚔ Schnell · <strong>G</strong> ✦ Spezial ·
@@ -465,7 +473,7 @@
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.
-              <strong>Stampfattacke (Ground Pound):</strong> In der <strong>Luft Stick/Pad nach unten</strong> oder <strong>S auf der Tastatur</strong> (P2: Pfeil runter) frisch drücken – kein Angriffs-Knopf nötig. Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 2 Schaden, Landung = Stoßwelle daneben, danach kurz offen. Einmal pro Luftphase. Runter + Schnell bleibt der Stampfschlag, Runter + Spezial die Bombe.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
+              <strong>Stampfattacke (Ground Pound):</strong> In der <strong>Luft Stick/Pad nach unten</strong> oder <strong>S auf der Tastatur</strong> (P2: Pfeil runter) frisch drücken – kein Angriffs-Knopf nötig. Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 24 % Schaden, Landung = Stoßwelle (12 %) daneben, danach kurz offen. Einmal pro Luftphase. Runter + Schnell bleibt der Stampfschlag, Runter + Spezial die Bombe.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
               <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F bei P1, Controller linker Knopf bei P2) macht nur Schnellangriffe – nie ein Spezial.
               <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G bei P1, Controller rechter Knopf bei P2) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
@@ -477,10 +485,10 @@
               rückwärts + Schnell = starker Rückkick, hoch + Schnell = Bohrtritt nach oben (keine Recovery),
               runter + Schnell = Stampfschlag nach unten (Spike).</p>
               <p><strong>✦ Spezial:</strong> Jede Spezial-Richtung <strong>stoppt dich sofort</strong> und setzt deine Geschwindigkeit zurück, in der Luft und am Boden.
-              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer bleibt <strong>1,2 Sekunden</strong>; die Stärke steigt linear mit der Lade-Dauer auf bis zu <strong>4 Treffer</strong>. Nur <strong>Schild</strong> bricht das Laden ab – der Fortschritt bleibt dann <strong>gespeichert</strong>, und erneutes Spezial drücken lädt die Kugel genau dort weiter.
+              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer bleibt <strong>1,2 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>50 % Schaden</strong>. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>: Die Raketen-Animation dauert <strong>0,7 Sekunden</strong>, solange bleibt der Freeze bestehen und du fällst deutlich langsamer als normal, aber <strong>genau vertikal</strong> nach unten.
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
-              <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Beim Fallen kannst du links/rechts lenken, zurückverwandelt wirst du erst bei Bodenkontakt, und erst nach Landung auf einer Oberfläche kannst du wieder angreifen – <strong>Köpfe zählen nicht</strong>. Der Fußball stunnt den Gegner und zieht ihn im selben Verhältnis mit hoch: bis zu <strong>3 Schaden</strong> in regelmäßigen Abständen innerhalb von etwa einer Sekunde, das Bild stockt bei jedem Hit kurz mit Hit-Animation, und beim letzten Hit erscheint ein <strong>Sarg mit christlichem Kreuz</strong> statt des Gegners, mit dumpfem Glockenturm-Sound.
+              <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Beim Fallen kannst du links/rechts lenken, zurückverwandelt wirst du erst bei Bodenkontakt, und erst nach Landung auf einer Oberfläche kannst du wieder angreifen – <strong>Köpfe zählen nicht</strong>. Der Fußball stunnt den Gegner und zieht ihn im selben Verhältnis mit hoch: bis zu <strong>3 Prozent-Hits</strong> (14/16/20 %) in regelmäßigen Abständen innerhalb von etwa einer Sekunde, das Bild stockt bei jedem Hit kurz mit Hit-Animation. Ein <strong>Sarg mit christlichem Kreuz</strong> und dumpfem Glockenturm-Sound erscheint nur, wenn der Gegner dadurch auf <strong>0 %</strong> fällt.
               Spieler haben eine <strong>leichte Collision</strong>: Ihr clippt minimal ineinander und werdet sofort auseinander gedrückt, zurück in die Richtung, aus der ihr kamt.</p>
               <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H bei P1, Controller Trigger bei P2) =
               <strong>Schildblase</strong>: blockt <strong>jeden normalen Schlag</strong>, Spezialangriffe, Projektile, Explosionen und Sprünge auf den Kopf – kein normaler Angriff geht durch das Schild hindurch, auch nicht bei kleiner Blase. <strong>Ausschließlich Greifen kontert das Schild.</strong> Treffer schieben dich aber zurück (Shield-Stun/Pushback) und machen die Blase kleiner. <strong>Schild-Glow</strong>: Ein geblockter Schlag zeigt keine separate Getroffen-Animation am Character – stattdessen leuchtet ein Glow um die Blase, je stärker der Schlag, desto stärker und länger, bis die Blase auf die Größe geschrumpft ist, die der Hit verursacht hat.
@@ -488,7 +496,7 @@
               Beim Halten wird sie <strong>langsam kleiner</strong> und <strong>regeneriert</strong> sich, wenn du loslässt – ist sie komplett kaputt, gibt es
               <strong>Schildbruch</strong>: du bist kurz <strong>ausgeknockt</strong> und der andere kann einen <strong>gratis Hit</strong> landen, danach bist du wieder normal. Trifft ein Angriff <strong>sofort nach dem Hochziehen</strong>, ist es ein <strong>Parry</strong>:
               kein Schildschaden, kein Stun, Angreifer kurz offen. <strong>Schild halten und dann Seite frisch drücken</strong> = <strong>Rolle</strong>, <strong>runter frisch drücken</strong> = <strong>Spot-Dodge</strong> (Schild drücken, während du noch lenkst, zieht nur das Schild hoch)
-              (beide kurz unverwundbar), <strong>Schild in der Luft</strong> = <strong>Air-Dodge</strong> in Lenkrichtung (einmal pro Luftphase, Landung kurz offen).
+              <strong>Ausweichen macht dich während der ganzen Animation unverwundbar</strong>: Du kannst nicht getroffen und nicht gegriffen werden und rollst durch andere Spieler hindurch, auch hinter sie. <strong>Am Boden wirst du bei jedem Ausweichen zum Fußball</strong>, bis zum Endpunkt der Rolle, erst dann wieder zum Character. <strong>Schild in der Luft</strong> = <strong>Air-Dodge</strong> in Lenkrichtung (einmal pro Luftphase, Landung kurz offen) – in der Luft macht dein Character dabei eine <strong>Pirouette</strong>, keine Fußballform.
               Aus dem Schild kannst du direkt <strong>springen</strong> oder <strong>nach oben angreifen</strong>; Loslassen hat eine kurze Verzögerung.</p><p>
               <strong>🤚 Greifen (wie in Smash):</strong> <strong>Greifen-Knopf</strong> (Touch 🤚 Greifen, Tastatur J bei P1, Controller Bumper bei P2) greift
               <strong>durch das Schild durch</strong> – Schild halten schützt nicht vor Greifen, nur Ausweichen (Rolle/Spot-Dodge) oder Abstand hilft.
@@ -499,7 +507,7 @@
               <strong>Tomahawk-Grab</strong>: leer springen, als würdest du angreifen, und kurz vor der Landung Greifen drücken – der Griff löst bei der Landung sofort aus.
               So öffnest du Gegner, die aus Angst vor deinem Angriff Schild halten. Verfehlt der Griff, bist du offen und verwundbar – Dash-, Pivot- und Boost-Grab am längsten. Hast du den Gegner, wirf ihn mit <strong>Richtung + Schnell/Spezial/Greifen</strong>
               (vorwärts, rückwärts, hoch, runter), <strong>Schnell neutral</strong> = Pummel. Der Gehaltene kann sich durch <strong>Mashen</strong> (Knöpfe drücken) früher befreien;
-              weniger HP = länger festgehalten.</p><p>
+              weniger Prozent übrig = länger festgehalten.</p><p>
               <strong>Pound-Cancel:</strong> Die Stampfattacke (Luft: Stick/Pad runter oder S) kannst du abbrechen, bevor
               du aufschlägst – drücke in der Schwebephase bzw. im Sturz einfach
               <strong>Sprung</strong>, dann brichst du den Pound ab und springst
@@ -852,8 +860,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=settings-match-1"></script>
-    <script type="module" src="src/basic.js?v=settings-match-1"></script>
-    <script type="module" src="src/menus.js?v=settings-match-1"></script>
+    <script type="module" src="src/browser-guard.js?v=percent-dodge-1"></script>
+    <script type="module" src="src/basic.js?v=percent-dodge-1"></script>
+    <script type="module" src="src/menus.js?v=percent-dodge-1"></script>
 </body>
 </html>

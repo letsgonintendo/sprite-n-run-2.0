@@ -6,8 +6,8 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=settings-match-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=settings-match-1';
+import { MAPS } from './maps.js?v=percent-dodge-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=percent-dodge-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -39,8 +39,8 @@ const SETTING_DEFS = [
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
   {key:'graphicsQuality',label:'🖥 Grafik / Performance',values:['auto','high','balanced','lite'],
    fmt:v=>({auto:'Auto',high:'Hoch',balanced:'Ausgewogen',lite:'Sparsam'})[v]||v},
-  {key:'touchVisibility',label:'Touch-Steuerung',values:['auto','on','off'],
-   fmt:v=>v==='on'?'Immer an':v==='off'?'Immer aus':'Auto: Controller/Tastatur blendet aus 🎮'},
+  {key:'touchVisibility',label:'Touch-Steuerung',values:['auto','off'],
+   fmt:v=>v==='off'?'Immer aus':'Nur Touch-Spieler 🎮'},
 ];
 const store = {
   get(k,d){ try{ const v=localStorage.getItem('snr2-'+k); return v?JSON.parse(v):d; }catch{ return d; } },
@@ -523,13 +523,14 @@ function adjustSetting(key,dir){
 }
 // Grafikeinstellungen wie 1.0 (Qualitaet/Zoom/Touch) wirklich anwenden
 function applyGraphics(){
-  // Leon: Touch-Layout im Spiel ausblenden, solange Controller
-  // und/oder Tastatur verbunden ist. Darum einmalig auf Auto
-  // migrieren (frueher wurde 'off' auf 'on' migriert); danach kann
-  // er 'Immer an' in den Grafikeinstellungen bewusst wieder waehlen.
-  if(!store.get('touchDeviceFix1',false)){
+  // Leon: Touch-Elemente im Spiel nur fuer den Touch-Spieler;
+  // Tastatur/Controller blenden sie aus. 'Immer an' darf das
+  // nicht aushebeln, darum alte Werte einmalig auf Auto migrieren.
+  if(!store.get('touchPlayerFix1',false) ||
+      selection.touchVisibility==='on'){
     selection.touchVisibility='auto';
     store.set('touchDeviceFix1',true); store.set('touchVisibleFix1',true);
+    store.set('touchPlayerFix1',true);
     saveSelection();
   }
   document.body.dataset.graphicsQuality=selection.graphicsQuality;
@@ -1792,7 +1793,7 @@ function pauseGame(){
   window.__snr2?.pause(); showScreen('pause');
   const s=window.__snr2?.state;
   if($('pauseSummary')&&s) $('pauseSummary').textContent=
-    `${s.players[0].name} HP ${s.players[0].hp} · ${s.players[1].name} HP ${s.players[1].hp}`;
+    `${s.players[0].name} ${Math.ceil(s.players[0].percent ?? 500)}% · ${s.players[1].name} ${Math.ceil(s.players[1].percent ?? 500)}%`;
 }
 $('pauseResume')?.addEventListener('click',resumeGame);
 $('pauseMainMenu')?.addEventListener('click',()=>showScreen('main'));
@@ -1879,7 +1880,7 @@ function showResult(state){
      <div class="result-row"><span>Sprites</span><span>${a.sprites||0}/${state.spritesToWin||5}</span><span>${b.sprites||0}/${state.spritesToWin||5}</span></div>
      <div class="result-row"><span>Leben übrig</span><span>${(state.livesSetting??a.lives)>=100?'∞':a.lives}</span><span>${(state.livesSetting??b.lives)>=100?'∞':b.lives}</span></div>
      <div class="result-row"><span>K.O.</span><span>${a.kos}</span><span>${b.kos}</span></div>
-     <div class="result-row"><span>HP übrig</span><span>${Math.max(0,a.hp)}</span><span>${Math.max(0,b.hp)}</span></div>`;
+     <div class="result-row"><span>Prozent übrig</span><span>${Math.max(0,Math.ceil(a.percent ?? 500))}%</span><span>${Math.max(0,Math.ceil(b.percent ?? 500))}%</span></div>`;
   const nav=$('resultConfirms');
   if(nav){
     nav.innerHTML='';
@@ -2090,4 +2091,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=settings-match-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=percent-dodge-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
