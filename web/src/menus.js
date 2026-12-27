@@ -6,10 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=bind-nav-2';
-import { createMusicEngine, themeForCourse } from './music.js?v=bind-nav-2';
+import { MAPS } from './maps.js?v=bind-nav-3';
+import { createMusicEngine, themeForCourse } from './music.js?v=bind-nav-3';
 import { clampTouchLayoutCenter, touchLayoutPreview }
-  from './basic.js?v=bind-nav-2';
+  from './basic.js?v=bind-nav-3';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2284,6 +2284,7 @@ function pollPadMenu(){
   const now=Date.now();
   const capturing=!!window.__snrBindingCapture;
   const inMenu=editorOpen()||!!screen;
+  const screenBefore=screen;
   if(!capturing&&inMenu){
     for(const dir of ['up','down','left','right']){
       if(dirs[dir]&&!navPrev[dir]){
@@ -2319,7 +2320,13 @@ function pollPadMenu(){
     const pl=inputMode==='controller'?idx:selection.mode==='2p'?idx+1:idx;
     return (bindings.pad[pl]?.Pause||[]).some(i=>
       typeof i==='number'&&!!pd?.buttons?.[i]?.pressed); });
-  if(!capturing&&!screen&&!editorOpen()&&pausePressed&&
+  // Start-Druck verbrauchen (Leon): Derselbe Start-/Plus-/Menu-/
+  // Options-Druck, der Start Game ausloest (oder Resume), darf
+  // nicht als Pause-Druck ins gerade gestartete Spiel
+  // durchschlagen. navPrev.pauseBind unten bleibt waehrend des
+  // Haltens true, erst Loslassen + frisch Druecken pausiert.
+  const enteredGame=!!screenBefore&&!screen&&!editorOpen();
+  if(!capturing&&!enteredGame&&!screen&&!editorOpen()&&pausePressed&&
      !navPrev.pauseBind&&!window.__snr2?.photoCam?.active)
     pauseGame();
   navPrev={...dirs,confirm:pressed(def.confirm),
@@ -2339,7 +2346,14 @@ addEventListener('keydown',e=>{
   const dir={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
     ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'}[e.code];
   if(dir){ e.preventDefault(); navMove(dir); }
-  else if(e.code==='Enter'){ e.preventDefault(); navConfirm(); }
+  else if(e.code==='Enter'){
+    e.preventDefault();
+    const before=screen; navConfirm();
+    // Enter-Druck, der Start Game/Resume ausloest, verbrauchen,
+    // falls Pause auf Enter belegt ist (Leon).
+    if(before&&!screen)
+      window.__snrConsumedPauseKey=e.code+'@'+e.timeStamp;
+  }
 });
 window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
   selectMenuPoint,normalizeMenuSelection,isDimRoot,DIM_SCREENS,applyGraphics,refreshGraphics,
@@ -2347,4 +2361,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-3',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

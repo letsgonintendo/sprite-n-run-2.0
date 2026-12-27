@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=bind-nav-2';
+import { MAPS, mapByName } from './maps.js?v=bind-nav-3';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -4354,10 +4354,15 @@ if (typeof document !== 'undefined') {
     c2.strokeStyle='#111827';c2.stroke();
   }
   addEventListener('keydown', e => {
+    // Pause nur bei frischem Druck: gehaltene Taste (repeat)
+    // pausiert nicht, und der Enter-Druck, der Start Game
+    // ausgeloest hat, schlaegt nicht als Pause durch (Leon).
+    if (e.repeat) return;
+    if (window.__snrConsumedPauseKey===e.code+'@'+e.timeStamp) return;
     // Pause-Belegung Spieler 1 (Standard P) + Esc immer
     if ((e.code==='Escape'||
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-3',{updateViaCache:'none'}).catch(() => {});
 }

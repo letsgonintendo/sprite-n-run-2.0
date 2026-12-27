@@ -1,4 +1,4 @@
-// bind-nav-2 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// bind-nav-3 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -11,6 +11,7 @@ const menus=fs.readFileSync(root+'src/menus.js','utf8');
 const css=fs.readFileSync(root+'styles.css','utf8');
 const html=fs.readFileSync(root+'index.html','utf8');
 const sw=fs.readFileSync(root+'sw.js','utf8');
+const basic=fs.readFileSync(root+'src/basic.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
 // Navigationsgraph echt ausfuehren (Funktion aus menus.js)
@@ -111,6 +112,17 @@ ok(!menus.includes("scrollIntoView?.({block:'nearest',behavior:'smooth'})"),
 ok(html.includes('darunter/darüber liegenden Funktion')&&
    html.includes('nur')&&html.includes('ersten Belegungs-Knopf')&&
    html.includes('springt beim'),'hilfe navigation');
-ok(html.includes('bind-nav-2')&&sw.includes('bind-nav-2')&&
-   sw.includes('src/menus.js?v=bind-nav-2'),'cache bind-nav-2');
+// Start-Druck verbrauchen (Leon): Start Game mit Start-Knopf
+// startet nur, pausiert nicht sofort; Halten pausiert nicht,
+// erst frischer zweiter Druck. Resume ebenso kein Doppel-Toggle.
+for(const frag of ['const screenBefore=screen;',
+  'const enteredGame=!!screenBefore&&!screen&&!editorOpen();',
+  '!capturing&&!enteredGame&&!screen',
+  '__snrConsumedPauseKey'])
+  ok(menus.includes(frag),'start-druck verbraucht '+frag);
+ok(basic.includes('if (e.repeat) return;')&&
+   basic.includes('__snrConsumedPauseKey===e.code'),
+  'tastatur pause nur frisch, enter verbraucht');
+ok(html.includes('bind-nav-3')&&sw.includes('bind-nav-3')&&
+   sw.includes('src/menus.js?v=bind-nav-3'),'cache bind-nav-3');
 console.log(`bind-nav ${n} ok`);
