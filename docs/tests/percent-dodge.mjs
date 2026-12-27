@@ -254,7 +254,7 @@ for (const dirName of ['right','left']) {
      html.includes('Am Boden wirst du bei') &&
      html.includes('Pirouette') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('sprite-compass-2') && sw.includes('sprite-compass-2') &&
-     basic.includes('sprite-compass-2'), 'Cache-Bust sprite-compass-2');
+  ok(html.includes('touch-layout-scale-1') && sw.includes('touch-layout-scale-1') &&
+     basic.includes('touch-layout-scale-1'), 'Cache-Bust touch-layout-scale-1');
 }
 console.log(`percent-dodge tests ${n} ok`);

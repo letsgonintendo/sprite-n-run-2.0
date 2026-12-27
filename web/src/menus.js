@@ -6,8 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=sprite-compass-2';
-import { createMusicEngine, themeForCourse } from './music.js?v=sprite-compass-2';
+import { MAPS } from './maps.js?v=touch-layout-scale-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=touch-layout-scale-1';
+import { clampTouchLayoutCenter, touchLayoutPreview }
+  from './basic.js?v=touch-layout-scale-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -746,42 +748,138 @@ function applyTouchLayout(){
 applyTouchLayout();
 function openTouchLayoutEditor(){
   const panel=$('editorPanel'); if(!panel) return;
+  panel._touchLayoutCleanup?.();
   panel.classList.remove('hidden');
   document.body.classList.add('editor-open');
   let player=0, selected='jump';
+  // Leon: Die Layout-Anzeige ist exakt dasselbe Bildmass wie im
+  // Spiel, nur heruntergerechnet. Darum wird das echte Spielbild
+  // (Viewport inkl. Safe-Area-Flaeche) gemessen und die Vorschau
+  // mit einem einzigen Faktor skaliert; alle Knoepfe bekommen
+  // dieselbe Prozentposition und Prozentgroesse wie im Spiel.
   panel.innerHTML=`<div class="editor-card touch-layout-card">
-    <h2>📱 Touch-Layout gestalten</h2><p class="hint">Pad + Buttons direkt ziehen – keine Tabelle. Pad folgt im Spiel dem Finger, bleibt links der Mitte.</p>
+    <div class="touch-layout-head">
+      <h2>📱 Touch-Layout gestalten</h2>
+      <p class="hint" id="touchLayoutScaleHint">Pad + Buttons direkt ziehen – keine Tabelle. Vorschau exakt wie das Spielbild, nur heruntergerechnet.</p>
+    </div>
     <div class="profile-tabs" id="touchPlayerTabs">${[1,2,3,4].map(i=>
       `<button type="button" class="menu-item menu-bar" data-player="${i-1}">Spieler ${i}</button>`).join('')}</div>
-    <div class="editor-canvas touch-layout-canvas" id="touchLayoutCanvas" aria-label="Touch-Layout gestalten">
-      ${TOUCH_BUTTONS.map(([id,icon,label])=>
-        `<button type="button" class="editor-item touch-layout-item touch-layout-${id}" data-touch-layout="${id}"
-          aria-label="${label} verschieben" title="${label}">${id==='pad'
-            ? '<span class="touch-pad-arrow left">◀</span><span class="touch-pad-arrow right">▶</span><span class="touch-pad-knob"></span>'
-            : icon}</button>`).join('')}
-    </div>
-    <div class="editor-row touch-layout-row">
-      <label>Größe <input type="range" id="touchSize" min="44" max="170" step="2"></label>
-      <label>Deckkraft <input type="range" id="touchOpacity" min="25" max="100" step="5"></label>
-    </div>
-    <div class="editor-row touch-layout-row">
-      <button type="button" class="menu-item menu-bar" data-preset="standard">Standard</button>
-      <button type="button" class="menu-item menu-bar" data-preset="kompakt">Kompakt</button>
-      <button type="button" class="menu-item menu-bar" data-preset="gross">Groß</button>
-      <button type="button" class="menu-item menu-bar" id="touchLayoutReset">↺ Zurücksetzen</button>
+    <div class="touch-layout-main">
+      <div class="touch-layout-stage">
+        <div class="editor-canvas touch-layout-canvas" id="touchLayoutCanvas" aria-label="Touch-Layout gestalten">
+          <div class="touch-layout-ghost ghost-badge ghost-badge-left" aria-hidden="true">❤️ 🪙 ✨</div>
+          <div class="touch-layout-ghost ghost-badge ghost-badge-right" aria-hidden="true">❤️ 🪙 ✨</div>
+          <div class="touch-layout-ghost ghost-pause" aria-hidden="true">❚❚</div>
+          <div class="touch-layout-ghost ghost-compass" aria-hidden="true">➤</div>
+          <div class="touch-layout-ghost ghost-percent ghost-percent-left" aria-hidden="true">500%</div>
+          <div class="touch-layout-ghost ghost-percent ghost-percent-right" aria-hidden="true">500%</div>
+          ${TOUCH_BUTTONS.map(([id,icon,label])=>
+            `<button type="button" class="editor-item touch-layout-item touch-layout-${id}" data-touch-layout="${id}"
+              aria-label="${label} verschieben" title="${label}">${id==='pad'
+                ? '<span class="touch-pad-arrow left">◀</span><span class="touch-pad-arrow right">▶</span><span class="touch-pad-knob"></span>'
+                : `<span>${icon}</span><small>${label}</small>`}</button>`).join('')}
+        </div>
+      </div>
+      <div class="touch-layout-controls">
+        <div class="editor-row touch-layout-row">
+          <label>Größe <input type="range" id="touchSize" min="44" max="170" step="2"></label>
+          <label>Deckkraft <input type="range" id="touchOpacity" min="25" max="100" step="5"></label>
+        </div>
+        <div class="editor-row touch-layout-row">
+          <button type="button" class="menu-item menu-bar" data-preset="standard">Standard</button>
+          <button type="button" class="menu-item menu-bar" data-preset="kompakt">Kompakt</button>
+          <button type="button" class="menu-item menu-bar" data-preset="gross">Groß</button>
+          <button type="button" class="menu-item menu-bar" id="touchLayoutReset">↺ Zurücksetzen</button>
+        </div>
+      </div>
     </div>
   </div>`;
+  const card=panel.querySelector('.touch-layout-card');
+  const stage=panel.querySelector('.touch-layout-stage');
   const canvas=panel.querySelector('#touchLayoutCanvas');
   const size=panel.querySelector('#touchSize');
   const opacity=panel.querySelector('#touchOpacity');
+  const scaleHint=panel.querySelector('#touchLayoutScaleHint');
   const save=()=>{ store.set('touchLayouts',touchLayouts); applyTouchLayout(); };
+  let preview=touchLayoutPreview(innerWidth,innerHeight,320,180);
+  const gameSize=()=>{
+    const vv=window.visualViewport;
+    return { width:Math.max(1,Math.round(vv?.width||innerWidth)),
+      height:Math.max(1,Math.round(vv?.height||innerHeight)) };
+  };
+  function positionGhosts(){
+    const s=preview.scale, w=preview.width, h=preview.height;
+    const set=(sel,style)=>{ const el=canvas.querySelector(sel);
+      if(el) Object.assign(el.style,style); };
+    // Orientierung wie im Spiel: Badges oben, Pause oben Mitte,
+    // Kompass darunter, Prozent unten mittig. Nicht ziehbar und
+    // mit demselben Faktor skaliert wie die Knoepfe.
+    const badgeW=Math.min(320,preview.gameWidth-24)/1280*w;
+    const badgeH=74/720*h, badgeY=12/720*h, badgeX=12/1280*w;
+    const badgeFont=Math.max(7,17*s)+'px';
+    set('.ghost-badge-left',{left:badgeX+'px',top:badgeY+'px',
+      width:badgeW+'px',height:badgeH+'px',fontSize:badgeFont});
+    set('.ghost-badge-right',{left:(w-badgeX-badgeW)+'px',top:badgeY+'px',
+      width:badgeW+'px',height:badgeH+'px',fontSize:badgeFont});
+    set('.ghost-pause',{left:(w/2-32*s)+'px',top:10*s+'px',
+      width:64*s+'px',height:56*s+'px',
+      fontSize:Math.max(7,20*s)+'px'});
+    set('.ghost-compass',{left:(w/2-30*s)+'px',top:70*s+'px',
+      width:60*s+'px',height:60*s+'px',
+      fontSize:Math.max(8,34*s)+'px'});
+    const pctW=196/1280*w, pctH=92/720*h, pctY=h-10/720*h-pctH;
+    const pctOff=112/1280*w;
+    set('.ghost-percent-left',{left:(w/2-pctOff-pctW/2)+'px',
+      top:pctY+'px',width:pctW+'px',height:pctH+'px',
+      fontSize:Math.max(7,30*s)+'px'});
+    set('.ghost-percent-right',{left:(w/2+pctOff-pctW/2)+'px',
+      top:pctY+'px',width:pctW+'px',height:pctH+'px',
+      fontSize:Math.max(7,30*s)+'px'});
+  }
+  function fitCanvas(){
+    if(!panel.contains(canvas)||panel.classList.contains('hidden')) return;
+    const game=gameSize();
+    const cardStyle=getComputedStyle(card);
+    const panelStyle=getComputedStyle(panel);
+    let reserved=parseFloat(cardStyle.paddingTop)+
+      parseFloat(cardStyle.paddingBottom)+
+      parseFloat(panelStyle.paddingTop)+
+      parseFloat(panelStyle.paddingBottom);
+    for(const child of card.children){
+      if(child.classList.contains('touch-layout-main')) continue;
+      const cs=getComputedStyle(child);
+      reserved+=child.getBoundingClientRect().height+
+        parseFloat(cs.marginTop)+parseFloat(cs.marginBottom);
+    }
+    const availableWidth=Math.max(160,stage.clientWidth||card.clientWidth);
+    const availableHeight=Math.max(180,panel.clientHeight-reserved-8);
+    preview=touchLayoutPreview(game.width,game.height,
+      availableWidth,availableHeight);
+    canvas.style.width=preview.width+'px';
+    canvas.style.height=preview.height+'px';
+    canvas.style.aspectRatio=`${game.width} / ${game.height}`;
+    canvas.style.setProperty('--touch-scale',preview.scale);
+    canvas.dataset.gameWidth=game.width;
+    canvas.dataset.gameHeight=game.height;
+    canvas.dataset.scale=preview.scale;
+    canvas.dataset.previewWidth=preview.width;
+    canvas.dataset.previewHeight=preview.height;
+    scaleHint.textContent=
+      `Vorschau exakt wie das Spielbild (${game.width}×${game.height}), `+
+      `nur auf ${Math.round(preview.scale*100)}% heruntergerechnet. `+
+      'Knöpfe sind relativ exakt so groß wie im Spiel – kein Raten.';
+    positionGhosts();
+  }
   function render(){
     panel.querySelectorAll('[data-player]').forEach(b=>
       b.classList.toggle('selected',Number(b.dataset.player)===player));
     canvas.querySelectorAll('[data-touch-layout]').forEach(el=>{
       const v=touchLayouts[player][el.dataset.touchLayout];
+      // Prozentposition wie im Spiel, Pixelgroesse nur mit dem
+      // Vorschau-Faktor heruntergerechnet (Leon).
       el.style.left=v[0]+'%'; el.style.top=v[1]+'%';
-      el.style.width=v[2]+'px'; el.style.height=v[2]+'px';
+      el.style.width=(v[2]*preview.scale)+'px';
+      el.style.height=(v[2]*preview.scale)+'px';
       el.style.opacity=v[3];
       el.classList.toggle('selected',el.dataset.touchLayout===selected);
     });
@@ -805,11 +903,20 @@ function openTouchLayoutEditor(){
     el.addEventListener('pointerdown',e=>{
       e.preventDefault(); selected=el.dataset.touchLayout; render();
       el.setPointerCapture?.(e.pointerId);
+      const startRect=canvas.getBoundingClientRect();
+      const start=touchLayouts[player][selected];
+      // Griffpunkt merken, damit der Knopf nicht unter den Finger
+      // springt; Editor-Prozente sind 1:1 Spiel-Prozente.
+      const grabDX=start[0]-(e.clientX-startRect.left)/startRect.width*100;
+      const grabDY=start[1]-(e.clientY-startRect.top)/startRect.height*100;
       const move=ev=>{
         const r=canvas.getBoundingClientRect();
         const v=touchLayouts[player][selected];
-        v[0]=Math.max(3,Math.min(97,(ev.clientX-r.left)/r.width*100));
-        v[1]=Math.max(5,Math.min(95,(ev.clientY-r.top)/r.height*100));
+        const [x,y]=clampTouchLayoutCenter(selected,
+          (ev.clientX-r.left)/r.width*100+grabDX,
+          (ev.clientY-r.top)/r.height*100+grabDY,
+          v[2],preview.gameWidth,preview.gameHeight);
+        v[0]=x; v[1]=y;
         render(); save();
       };
       const up=()=>{
@@ -836,7 +943,19 @@ function openTouchLayoutEditor(){
     touchLayouts[player]=cloneLayout(TOUCH_PRESETS.standard);
     render(); save(); toast('Touch-Layout zurückgesetzt');
   });
+  const onResize=()=>{ fitCanvas(); render(); };
+  addEventListener('resize',onResize);
+  addEventListener('orientationchange',onResize);
+  window.visualViewport?.addEventListener('resize',onResize);
+  panel._touchLayoutCleanup=()=>{
+    removeEventListener('resize',onResize);
+    removeEventListener('orientationchange',onResize);
+    window.visualViewport?.removeEventListener('resize',onResize);
+    panel._touchLayoutCleanup=null;
+  };
+  fitCanvas();
   render();
+  requestAnimationFrame(()=>{ fitCanvas(); render(); });
   normalizeMenuSelection(panel,
     panel.querySelector('[data-player].selected')||undefined);
   updateMenuBackTop();
@@ -2091,4 +2210,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=sprite-compass-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-layout-scale-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

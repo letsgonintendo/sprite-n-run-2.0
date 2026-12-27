@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=sprite-compass-2';
+import { MAPS, mapByName } from './maps.js?v=touch-layout-scale-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -709,6 +709,43 @@ export function touchLayoutHidden({ touchVisibility = 'auto',
       : keyboardUsed || keyboardConnected ? 'keyboard' : 'touch');
   return !touchControlsVisibleForPlayer(
     { activeDevice: device, touchVisibility });
+}
+// Touch-Layout-Editor (Leon): Die Vorschau ist exakt dasselbe
+// Bildmass wie im Spiel, nur mit einem Faktor heruntergerechnet.
+// Darum haben Vorschau und Spiel dasselbe Seitenverhaeltnis und
+// jeder Knopf dieselbe Prozentposition/-groesse; was im Editor
+// ueberlappt, ueberlappt auch im Spiel, und umgekehrt.
+export function touchLayoutPreview(gameWidth, gameHeight,
+    availableWidth, availableHeight) {
+  const gw = Math.max(1, Number(gameWidth) || 1);
+  const gh = Math.max(1, Number(gameHeight) || 1);
+  const aw = Math.max(1, Number(availableWidth) || 1);
+  const ah = Math.max(1, Number(availableHeight) || 1);
+  const scale = Math.min(aw / gw, ah / gh);
+  return { gameWidth: gw, gameHeight: gh, scale,
+    width: gw * scale, height: gh * scale, aspect: gw / gh };
+}
+export function touchLayoutRect(value, gameWidth, gameHeight,
+    scale = 1) {
+  const size = (Number(value?.[2]) || 0) * scale;
+  const cx = (Number(value?.[0]) || 0) / 100 * gameWidth * scale;
+  const cy = (Number(value?.[1]) || 0) / 100 * gameHeight * scale;
+  return { cx, cy, x: cx - size / 2, y: cy - size / 2,
+    width: size, height: size, size };
+}
+export function clampTouchLayoutCenter(id, x, y, size,
+    gameWidth, gameHeight) {
+  const gw = Math.max(1, Number(gameWidth) || 1);
+  const gh = Math.max(1, Number(gameHeight) || 1);
+  const radiusX = Math.min(50, (Number(size) || 0) / 2 / gw * 100);
+  const radiusY = Math.min(50, (Number(size) || 0) / 2 / gh * 100);
+  // Das Pad bleibt wie im Spiel links der Mitte; alle Elemente
+  // werden vollstaendig im Bild gehalten, nicht halb abgeschnitten.
+  const maxX = id === 'pad' ? 50 - radiusX : 100 - radiusX;
+  return [
+    Math.max(radiusX, Math.min(maxX, Number(x) || radiusX)),
+    Math.max(radiusY, Math.min(100 - radiusY, Number(y) || radiusY)),
+  ];
 }
 
 export function makePlayer(id, x) {
@@ -4242,5 +4279,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=sprite-compass-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-layout-scale-1',{updateViaCache:'none'}).catch(() => {});
 }

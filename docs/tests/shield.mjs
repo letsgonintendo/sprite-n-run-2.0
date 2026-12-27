@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('sprite-compass-2') && sw.includes('sprite-compass-2') &&
-     basic.includes('sprite-compass-2') && menus.includes('sprite-compass-2'),
-     'Cache-Bust sprite-compass-2');
+  ok(html.includes('touch-layout-scale-1') && sw.includes('touch-layout-scale-1') &&
+     basic.includes('touch-layout-scale-1') && menus.includes('touch-layout-scale-1'),
+     'Cache-Bust touch-layout-scale-1');
 }
 console.log(`shield: ${n} ok`);

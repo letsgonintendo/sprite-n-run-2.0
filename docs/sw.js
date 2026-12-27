@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-sprite-compass-2';
-const ASSETS = ['./', 'index.html', 'styles.css?v=sprite-compass-2', 'src/browser-guard.js?v=sprite-compass-2', 'src/basic.js?v=sprite-compass-2', 'src/menus.js?v=sprite-compass-2', 'src/maps.js?v=sprite-compass-2', 'src/music.js?v=sprite-compass-2', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-touch-layout-scale-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=touch-layout-scale-1', 'src/browser-guard.js?v=touch-layout-scale-1', 'src/basic.js?v=touch-layout-scale-1', 'src/menus.js?v=touch-layout-scale-1', 'src/maps.js?v=touch-layout-scale-1', 'src/music.js?v=touch-layout-scale-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

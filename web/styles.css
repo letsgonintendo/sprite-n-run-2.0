@@ -3731,3 +3731,70 @@ body.touch-split-p1 .touch-layer{left:0!important;right:auto!important;
 body.playing:not(.menu-open):not(.game-photo) .sprite-compass{display:block}
 body.menu-open .sprite-compass,body.game-photo .sprite-compass,
 body:not(.playing) .sprite-compass{display:none!important}
+
+/* Touch-Layout-Editor exakt skaliert (Leon): Die Vorschau ist
+   dasselbe Bildmass wie im Spiel, nur heruntergerechnet. Die
+   sichtbare Knopfgroesse wird in menus.js mit demselben Faktor
+   gesetzt; hier skalieren nur Schrift/Rahmen mit --touch-scale.
+   Die unsichtbare Ziehflaeche darf etwas groesser sein, damit
+   kleine Vorschau-Knoepfe greifbar bleiben, ohne dass sich die
+   sichtbare Groesse oder Ueberlappung veraendert. */
+.touch-layout-card{width:100%;max-width:min(1240px,100%);
+  padding:10px 12px}
+.touch-layout-head{display:flex;align-items:baseline;gap:12px;
+  flex-wrap:wrap}
+.touch-layout-head h2{margin:0;font-size:clamp(18px,3.4vmin,26px)}
+.touch-layout-head .hint{margin:0;flex:1 1 280px;font-size:12.5px;
+  line-height:1.3;opacity:.88}
+.touch-layout-card .profile-tabs{margin:6px 0;gap:6px}
+.touch-layout-card .profile-tabs .menu-item{min-height:38px;
+  padding:6px 12px}
+.touch-layout-main{display:grid;
+  grid-template-columns:minmax(0,1fr) 196px;gap:10px;
+  align-items:start}
+.touch-layout-stage{display:flex;justify-content:center;
+  align-items:flex-start;min-width:0}
+.touch-layout-canvas{--touch-scale:1;flex:none;min-height:0;
+  margin-inline:auto;overflow:hidden}
+.touch-layout-controls{display:flex;flex-direction:column;gap:8px;
+  min-width:0}
+.touch-layout-controls .touch-layout-row{margin:0;gap:8px;
+  justify-content:stretch}
+.touch-layout-controls .touch-layout-row label{flex:1 1 100%;
+  min-width:0}
+.touch-layout-controls .touch-layout-row .menu-item{flex:1 1 44%;
+  min-height:42px;padding:7px 8px}
+.touch-layout-item{flex-direction:column;gap:0;line-height:1;
+  border-width:max(1px,calc(3px*var(--touch-scale)))!important;
+  overflow:visible}
+.touch-layout-item::after{content:"";position:absolute;
+  inset:-9px;border-radius:50%;background:transparent}
+.touch-layout-item>span{font-size:calc(28px*var(--touch-scale));
+  line-height:1;pointer-events:none}
+.touch-layout-item>small{font-size:calc(11px*var(--touch-scale));
+  font-weight:900;line-height:1;pointer-events:none}
+.touch-layout-item .touch-pad-arrow{
+  font-size:calc(18px*var(--touch-scale))}
+.touch-layout-ghost{position:absolute;z-index:1;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;
+  border:1.5px solid rgba(255,255,255,.42);border-radius:999px;
+  background:rgba(255,251,235,.20);color:rgba(255,255,255,.78);
+  font-weight:900;line-height:1;opacity:.62;overflow:hidden;
+  white-space:nowrap}
+.touch-layout-ghost.ghost-compass{border:none;background:transparent;
+  color:#ff7a00;opacity:.9;transform:rotate(90deg)}
+.touch-layout-item{z-index:2}
+@media (max-width:680px){
+  .touch-layout-main{grid-template-columns:minmax(0,1fr)}
+  .touch-layout-controls .touch-layout-row label{flex:1 1 150px}
+}
+@media (orientation:landscape) and (max-height:560px){
+  .touch-layout-canvas{min-height:0}
+  .touch-layout-card{padding:8px 10px}
+  .touch-layout-head .hint{font-size:11.5px}
+  .touch-layout-card .profile-tabs .menu-item{min-height:34px}
+}
+/* Rahmen als Outline statt Border: sonst waere das Innenmass der
+   Vorschau kleiner als das exakt skalierte Spielbild. */
+.touch-layout-canvas{border:none!important;
+  outline:2px solid rgba(255,255,255,.35);outline-offset:-2px}
