@@ -1,8 +1,10 @@
-// grab-long-1 (Leon Playtest): kein Scrollsprung beim Belegen,
-// Neu belegen mit einem Klick (ersetzt / Mehrfach ergaenzt, X
-// nicht noetig), Tabellen-Navigation: runter/hoch nie aufs X,
-// rechts Neu->Mehrfach->X, links X->Mehrfach und von
-// Mehrfach/Neu links ebenfalls zum X.
+// bind-nav-2 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// darueber/darunter liegenden Funktion (Belegen runter =
+// Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
+// oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
+// Belegen/Mehrfach->X, Spieler 1-4/Fertig nur links/rechts und
+// runter zum ersten Belegungs-Knopf. Regression aus bind-nav-1:
+// kein Scrollsprung, Neu belegen ein Klick ersetzt/ergaenzt.
 import assert from 'node:assert'; import fs from 'node:fs';
 const root=new URL('../',import.meta.url).pathname;
 const menus=fs.readFileSync(root+'src/menus.js','utf8');
@@ -11,41 +13,69 @@ const html=fs.readFileSync(root+'index.html','utf8');
 const sw=fs.readFileSync(root+'sw.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
-// Navigations-Uebergaenge echt ausfuehren (Funktion aus menus.js)
+// Navigationsgraph echt ausfuehren (Funktion aus menus.js)
 const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
   'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'];
 const src=menus.match(/const NAV_TABLE_RE=[\s\S]*?\n}\nfunction navMove/)[0]
   .replace(/\nfunction navMove$/,'');
-const navTableTarget=new Function('BIND_ACTIONS',
-  src+';return navTableTarget;')(BIND_ACTIONS);
-for(const a of BIND_ACTIONS){
-  // rechts: Neu -> Mehrfach -> X -> Neu
-  ok(navTableTarget('bind-'+a,'right')==='multi-'+a,'rechts bind->multi '+a);
-  ok(navTableTarget('multi-'+a,'right')==='del-'+a,'rechts multi->X '+a);
-  ok(navTableTarget('del-'+a,'right')==='bind-'+a,'rechts X->bind '+a);
-  // links: X -> Mehrfach; Mehrfach/Neu links ebenfalls zum X
-  ok(navTableTarget('del-'+a,'left')==='multi-'+a,'links X->multi '+a);
-  ok(navTableTarget('multi-'+a,'left')==='del-'+a,'links multi->X '+a);
-  ok(navTableTarget('bind-'+a,'left')==='del-'+a,'links bind->X '+a);
-}
+const navEditorTarget=new Function('BIND_ACTIONS',
+  src+';return navEditorTarget;')(BIND_ACTIONS);
+const T=(key,dir,back='player-2')=>navEditorTarget(key,dir,back);
+
 for(let i=0;i<BIND_ACTIONS.length;i++){
   const a=BIND_ACTIONS[i];
-  for(const col of ['bind','multi','del']){
-    const down=navTableTarget(col+'-'+a,'down');
-    const up=navTableTarget(col+'-'+a,'up');
-    ok(!down.startsWith('del-')&&!up.startsWith('del-'),
-      'vertikal nie X '+col+' '+a);
-    if(i<BIND_ACTIONS.length-1)
-      ok(down===(col==='del'?'multi':col)+'-'+BIND_ACTIONS[i+1],
-        'runter naechste Zeile '+col+' '+a);
-    else ok(down==='','runter Tabellenrand '+col);
-    if(i>0)
-      ok(up===(col==='del'?'multi':col)+'-'+BIND_ACTIONS[i-1],
-        'hoch vorherige Zeile '+col+' '+a);
-    else ok(up==='','hoch Tabellenrand '+col);
+  // horizontal: X links/rechts -> Mehrfach daneben;
+  // Belegen/Mehrfach links/rechts -> X derselben Belegung
+  for(const dir of ['left','right']){
+    ok(T('del-'+a,dir)==='multi-'+a,dir+' X->multi '+a);
+    ok(T('bind-'+a,dir)==='del-'+a,dir+' bind->X '+a);
+    ok(T('multi-'+a,dir)==='del-'+a,dir+' multi->X '+a);
+  }
+  // vertikal Funktion darunter/darueber
+  ok(T('bind-'+a,'down')==='multi-'+a,'bind runter=multi '+a);
+  ok(T('multi-'+a,'up')==='bind-'+a,'multi hoch=bind '+a);
+  if(i<BIND_ACTIONS.length-1){
+    ok(T('multi-'+a,'down')==='bind-'+BIND_ACTIONS[i+1],
+      'multi runter=bind naechste '+a);
+    ok(T('del-'+a,'down')==='del-'+BIND_ACTIONS[i+1],
+      'X runter=naechstes X '+a);
+  }else{
+    ok(T('multi-'+a,'down')==='player-2',
+      'multi letzte runter=Spielerzeile');
+    ok(T('del-'+a,'down')==='player-2','X letzte runter=Spielerzeile');
+    ok(T('multi-'+a,'down','editorDone')==='editorDone',
+      'multi letzte runter=Fertig wenn zuletzt dort');
+    ok(T('del-'+a,'down','kaputt')==='player-0',
+      'X letzte runter=Spieler 1 Fallback');
+  }
+  if(i>0){
+    ok(T('bind-'+a,'up')==='multi-'+BIND_ACTIONS[i-1],
+      'bind hoch=multi vorherige '+a);
+    ok(T('del-'+a,'up')==='del-'+BIND_ACTIONS[i-1],
+      'X hoch=vorheriges X '+a);
+  }else{
+    ok(T('bind-'+a,'up')==='player-2','bind erste hoch=Spielerzeile');
+    ok(T('del-'+a,'up')==='player-2','X erste hoch=Spielerzeile');
+    ok(T('bind-'+a,'up','editorDone')==='editorDone',
+      'bind erste hoch=Fertig wenn zuletzt dort');
   }
 }
-ok(menus.includes('Linear nie aufs X fallen'),'linear nie X');
+// Spieler-Zeile: nur links/rechts (Wrap), hoch bleibt,
+// runter von jedem Punkt zum ersten Belegungs-Knopf
+const ROW=['player-0','player-1','player-2','player-3','editorDone'];
+for(let i=0;i<ROW.length;i++){
+  ok(T(ROW[i],'down')==='bind-'+BIND_ACTIONS[0],
+    'runter '+ROW[i]+' -> erster Belegungs-Knopf');
+  ok(T(ROW[i],'up')===ROW[i],'hoch bleibt '+ROW[i]);
+  ok(T(ROW[i],'right')===ROW[(i+1)%ROW.length],
+    'rechts '+ROW[i]);
+  ok(T(ROW[i],'left')===ROW[(i-1+ROW.length)%ROW.length],
+    'links '+ROW[i]);
+}
+ok(T('edSprintToggle','down')===null,'ausserhalb Graph: linear');
+ok(menus.includes('data-focus-key="player-${i-1}"'),
+  'spieler-tabs stabiler fokus-key');
+ok(menus.includes('navPlayerRowKey'),'spielerzeile gemerkt');
 ok(menus.includes("const stickDir=")&&menus.includes('stickDz'),
   'stick dominante achse + deadzone');
 
@@ -78,8 +108,9 @@ ok(css.includes('.editor-layout-spacer')&&
    css.includes('.multi-check.pad-focused'),'css scroll/fokus');
 ok(!menus.includes("scrollIntoView?.({block:'nearest',behavior:'smooth'})"),
   'kein smooth scrollsprung');
-ok(html.includes('nie aufs ✕')&&html.includes('springt beim'),
-  'hilfe navigation');
-ok(html.includes('grab-long-1')&&sw.includes('grab-long-1')&&
-   sw.includes('src/menus.js?v=grab-long-1'),'cache grab-long-1');
+ok(html.includes('darunter/darüber liegenden Funktion')&&
+   html.includes('nur')&&html.includes('ersten Belegungs-Knopf')&&
+   html.includes('springt beim'),'hilfe navigation');
+ok(html.includes('bind-nav-2')&&sw.includes('bind-nav-2')&&
+   sw.includes('src/menus.js?v=bind-nav-2'),'cache bind-nav-2');
 console.log(`bind-nav ${n} ok`);

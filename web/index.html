@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=grab-long-1">
+  <link rel="stylesheet" href="styles.css?v=bind-nav-2">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -464,10 +464,13 @@
               Dreieck Sprint · L2/R2 Schild · L1/R1 Greifen · Options Pause,
               Menü Kreuz bestätigen / Kreis zurück.
               Im Menü bewegt Steuerkreuz/Stick den orangefarbenen Fokus, Bumper wechseln
-              im Editor den Spieler. In der Belegungstabelle geht runter/hoch immer zur
-              nächsten Zeile (Neu belegen oder Mehrfach, nie aufs ✕), rechts steuert
-              Mehrfach und dann ✕ an, links vom ✕ zurück zu Mehrfach und von
-              Mehrfach/Neu belegen links ebenfalls zum ✕. Die Liste springt beim
+              im Editor den Spieler. In der Belegungstabelle wechselt runter/hoch zur
+              darunter/darüber liegenden Funktion (Neu belegen runter = Mehrfach,
+              Mehrfach runter = Neu belegen der nächsten Aktion), vom ✕ aus geht
+              runter/hoch immer zum nächsten ✕. Links/rechts geht vom ✕ zur
+              Mehrfachauswahl daneben und von Neu belegen oder Mehrfach zum ✕
+              derselben Belegung. Zwischen Spieler 1–4 und Fertig geht es nur
+              links/rechts, runter von dort zum ersten Belegungs-Knopf. Die Liste springt beim
               Belegen nicht nach oben. <strong>Komplette Tastenbelegung</strong> unter
               Steuerung → Controller Setting: Spieler 1–4, Tabelle mit Mehrfach und ✕,
               Controller-Layout oben eingeblendet und tippbar, Deadzone je Stick,
@@ -864,8 +867,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=grab-long-1"></script>
-    <script type="module" src="src/basic.js?v=grab-long-1"></script>
-    <script type="module" src="src/menus.js?v=grab-long-1"></script>
+    <script type="module" src="src/browser-guard.js?v=bind-nav-2"></script>
+    <script type="module" src="src/basic.js?v=bind-nav-2"></script>
+    <script type="module" src="src/menus.js?v=bind-nav-2"></script>
 </body>
 </html>

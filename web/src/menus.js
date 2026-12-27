@@ -6,10 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=grab-long-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=grab-long-1';
+import { MAPS } from './maps.js?v=bind-nav-2';
+import { createMusicEngine, themeForCourse } from './music.js?v=bind-nav-2';
 import { clampTouchLayoutCenter, touchLayoutPreview }
-  from './basic.js?v=grab-long-1';
+  from './basic.js?v=bind-nav-2';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1107,6 +1107,7 @@ function openEditor(title){
   panel.classList.remove('hidden');
   document.body.classList.add('editor-open');
   const kind=title.includes('Tastatur')?'key':'pad';
+  navPlayerRowKey='player-0';
   const bindings=loadBindings();
   let player=0,capturing=null,suppressClickUntil=0,raf=0,builtType=null;
   panel.innerHTML=`<div class="editor-card editor-fade-window dive-in">
@@ -1114,7 +1115,8 @@ function openEditor(title){
       <div class="profile-tabs mapping-player-tabs" role="tablist"
         aria-label="Spieler für die Belegung wählen">${[1,2,3,4].map(i=>
         `<button type="button" class="menu-item menu-bar mapping-player-tab"
-          data-bind-player="${i-1}" role="tab">Spieler ${i}</button>`).join('')}</div>
+          data-bind-player="${i-1}" data-focus-key="player-${i-1}"
+          role="tab">Spieler ${i}</button>`).join('')}</div>
       <button type="button" class="menu-item menu-bar editor-close"
         id="editorDone">✕ Fertig</button>
     </div>
@@ -1695,7 +1697,8 @@ function openEditor(title){
   addEventListener('keyup',onKeyHighlight);
   panel.querySelectorAll('[data-bind-player]').forEach(b=>
     b.addEventListener('click',()=>{
-      stopCapture(); player=Number(b.dataset.bindPlayer); render();
+      stopCapture(); player=Number(b.dataset.bindPlayer);
+      navPlayerRowKey='player-'+player; render();
       status.textContent=
         `Belegung für Spieler ${player+1} – Änderungen gelten nur `+
         'für diesen Spieler.';
@@ -2092,9 +2095,10 @@ $('menuBackTop')?.addEventListener('click',goBack);
 // Belegung navigiert nichts – der Druck belegt die Aktion.
 let navBindings=loadBindings();
 addEventListener('snr-bindings',()=>{navBindings=loadBindings();});
-window.__snrNavReset=()=>{navFocusKey=null;navFocusIndex=0;};
+window.__snrNavReset=()=>{navFocusKey=null;navFocusIndex=0;
+  navPlayerRowKey='player-0';};
 let navPrev={},navFocusKey=null,navFocusIndex=0,navRepeatAt=0,
-  navRepeatDir=null;
+  navRepeatDir=null,navPlayerRowKey='player-0';
 const navVisible=el=>!!el&&!el.disabled&&
   !el.classList?.contains('hidden')&&
   el.getClientRects?.().length>0&&
@@ -2134,6 +2138,9 @@ function navPaint(list,scroll=true){
     el.classList.toggle('editor-focus',on);
     el.closest?.('.multi-check')?.classList.toggle('pad-focused',on);
     if(on){
+      const key=navKeyOf(el);
+      if(key==='editorDone'||/^player-[0-3]$/.test(key||''))
+        navPlayerRowKey=key;
       if(scroll) navEnsureVisible(el);
       const root=el.closest?.('[data-screen]');
       const bar=isBar(el)?el:el.closest?.('.cat-bar');
@@ -2160,26 +2167,57 @@ window.__snrNavSetFocus=(key,scroll=false)=>{
   navFocusIndex=idx; navFocusKey=key; navPaint(list,scroll);
   return true;
 };
-// Belegungstabelle (Leon): runter/hoch immer naechste Zeile auf
-// Neu-belegen oder Mehrfach, NIEMALS aufs X. Rechts: Neu ->
-// Mehrfach -> X -> Neu. Links: X -> Mehrfach; von Mehrfach oder
-// Neu links ebenfalls zum X rechts (Wrap).
+// Belegungstabelle (Leon, Funktionsmodell 2026-12-27):
+// Oben/unten wechselt zur darueber/darunter liegenden Funktion:
+// Neu belegen runter = Mehrfach derselben Aktion, Mehrfach runter
+// = Neu belegen der naechsten Aktion (und hoch umgekehrt). Vom X
+// aus geht oben/unten immer zum naechsten X. Links/rechts: vom X
+// zur Mehrfachauswahl direkt daneben, von Neu belegen oder
+// Mehrfach zum X derselben Tastenbelegung. Spieler 1-4 und Fertig
+// nur links/rechts, runter von dort zum ersten Belegungs-Knopf.
 const NAV_TABLE_RE=/^(bind|multi|del)-(.+)$/;
-function navTableTarget(key,dir){
+const NAV_PLAYER_ROW=['player-0','player-1','player-2','player-3',
+  'editorDone'];
+function navEditorTarget(key,dir,playerRowKey){
+  const rowIdx=NAV_PLAYER_ROW.indexOf(key);
+  if(rowIdx>=0){
+    if(dir==='down') return 'bind-'+BIND_ACTIONS[0];
+    if(dir==='up') return key; // in der Spieler-Zeile bleiben
+    const delta=dir==='right'?1:-1;
+    return NAV_PLAYER_ROW[(rowIdx+delta+NAV_PLAYER_ROW.length)%
+      NAV_PLAYER_ROW.length];
+  }
   const m=NAV_TABLE_RE.exec(key||''); if(!m) return null;
   const col=m[1],row=BIND_ACTIONS.indexOf(m[2]);
   if(row<0) return null;
-  if(dir==='right')
-    return (col==='bind'?'multi-':col==='multi'?'del-':'bind-')+m[2];
-  if(dir==='left')
+  if(dir==='left'||dir==='right')
     return (col==='del'?'multi-':'del-')+m[2];
-  const next=row+(dir==='down'?1:-1);
-  if(next<0||next>=BIND_ACTIONS.length) return ''; // Tabellenrand
-  return (col==='del'?'multi-':col+'-')+BIND_ACTIONS[next];
+  const back=NAV_PLAYER_ROW.includes(playerRowKey)
+    ?playerRowKey:'player-0';
+  if(col==='del'){
+    const next=row+(dir==='down'?1:-1);
+    return next<0||next>=BIND_ACTIONS.length
+      ?back:'del-'+BIND_ACTIONS[next];
+  }
+  if(dir==='down'){
+    if(col==='bind') return 'multi-'+m[2];
+    return row+1>=BIND_ACTIONS.length
+      ?back:'bind-'+BIND_ACTIONS[row+1];
+  }
+  if(col==='multi') return 'bind-'+m[2];
+  return row-1<0?back:'multi-'+BIND_ACTIONS[row-1];
 }
 function navMove(dir){
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
+  if(editorOpen()){
+    const target=navEditorTarget(navFocusKey,dir,navPlayerRowKey);
+    if(target){
+      if(target!==navFocusKey)
+        window.__snrNavSetFocus(target,true);
+      return;
+    }
+  }
   if((dir==='left'||dir==='right')&&el){
     if(el.type==='range'){
       const step=Number(el.step)||1;
@@ -2194,36 +2232,9 @@ function navMove(dir){
       return;
     }
   }
-  const tableKey=editorOpen()?navTableTarget(navFocusKey,dir):null;
-  if(tableKey){
-    if(window.__snrNavSetFocus(tableKey,true)) return;
-  }else if(tableKey===''&&editorOpen()){
-    // Tabellenrand: zum naechsten Element ausserhalb der Tabelle,
-    // dabei nie auf einem X landen.
-    const isTable=e=>NAV_TABLE_RE.test(navKeyOf(e)||'');
-    const step=dir==='down'?1:-1;
-    for(let i=navFocusIndex+step;i>=0&&i<list.length;i+=step){
-      if(isTable(list[i])) continue;
-      navFocusIndex=i; navFocusKey=navKeyOf(list[i]);
-      navPaint(list,true); return;
-    }
-    // Kein Element ausserhalb: ans andere Tabellenende, gleiche
-    // Spalte (X -> Mehrfach).
-    const col=NAV_TABLE_RE.exec(navFocusKey)[1];
-    const action=dir==='down'?BIND_ACTIONS[0]
-      :BIND_ACTIONS[BIND_ACTIONS.length-1];
-    window.__snrNavSetFocus(
-      (col==='del'?'multi-':col+'-')+action,true);
-    return;
-  }
   const delta=(dir==='down'||dir==='right')?1:-1;
   navFocusIndex=(navFocusIndex+delta+list.length)%list.length;
   navFocusKey=navKeyOf(list[navFocusIndex]);
-  // Linear nie aufs X fallen (z. B. hoch von Sprint/Reset).
-  const landed=NAV_TABLE_RE.exec(navFocusKey||'');
-  if(editorOpen()&&landed&&landed[1]==='del'){
-    window.__snrNavSetFocus('multi-'+landed[2],true); return;
-  }
   navPaint(list,true);
 }
 function navConfirm(){
@@ -2336,4 +2347,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=grab-long-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-nav-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
