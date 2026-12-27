@@ -51,15 +51,15 @@ ok(touchControlsVisibleForPlayer({activeDevice:device}),'Wechsel Touch blendet w
 const basic=fs.readFileSync(root+'src/basic.js','utf8');
 ok(basic.includes('touchVisibilityByPlayer(activeDevices')&&
    basic.includes("activeDevices[i] = 'controller'")&&
-   basic.includes('touch-split-p1')&&basic.includes('touch-pause-hidden'),
-   'Browser: Verwendung pro Spieler, Split-Haelfte, Pause nur Touch');
+   basic.includes('touch-split-p1')&&!basic.includes('touch-pause-hidden'),
+   'Browser: Verwendung pro Spieler, Split-Haelfte, Pause fuer jeden');
 ok(css.includes('body.touch-split-p1 .touch-layer')&&
    css.includes('width:50%!important')&&
-   css.includes('body.touch-pause-hidden .game-pause-button'),
-   'CSS: Split nur Touch-Haelfte, Pause-Overlay nur Touch');
+   !css.includes('touch-pause-hidden'),
+   'CSS: Split nur Touch-Haelfte, zentraler Pause-Knopf Ausnahme');
 ok(menus.includes('Math.max(.55,Math.min(1'),'Deckkraft mindestens .55');
 ok(menus.includes('Math.max(56,Math.min(170'),'Groesse mindestens 56');
 ok(menus.includes("if(!name){ applyGraphics(); applyTouchLayout(); }"),
    'beim Gameplay-Start neu angewendet');
-ok(html.includes('hud-wonder-1')&&sw.includes('hud-wonder-1'),'Cache-Bust');
+ok(html.includes('pause-center-1')&&sw.includes('pause-center-1'),'Cache-Bust');
 console.log(`touch-visible tests ${n} ok`);

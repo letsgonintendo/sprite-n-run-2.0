@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=hud-wonder-1';
+import { MAPS, mapByName } from './maps.js?v=pause-center-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -355,13 +355,29 @@ export function wonderHudLayout(width, height, mode) {
   const h = HUD_SPEC.badgeH, y = 12;
   if (mode === '2p') {
     const half = Math.floor(width / 2);
-    return [0, 1].map(player => ({ player, x: player * half + 12, y, w, h,
-      halfX: player * half, halfW: player === 0 ? half : width - half }));
+    // Badges an den Aussenraendern ihrer Haelfte (P1 links,
+    // P2 rechts), damit oben mittig Platz fuer den zentralen
+    // Pause-Knopf zwischen beiden Anzeigen bleibt (Leon).
+    return [
+      { player: 0, x: 12, y, w, h, halfX: 0, halfW: half },
+      { player: 1, x: width - w - 12, y, w, h,
+        halfX: half, halfW: width - half },
+    ];
   }
   return [
     { player: 0, x: 12, y, w, h, halfX: 0, halfW: width },
     { player: 1, x: width - w - 12, y, w, h, halfX: 0, halfW: width },
   ];
+}
+// Zentraler Pause-Knopf (Leon): exakt oben in der Mitte des
+// Gesamtscreens zwischen den beiden Spieler-Badges, wo frueher
+// die "Sprite N Run"-Anzeige stand. Ein Knopf fuer Vollbild und
+// Split (nicht je Haelfte), FOV-unabhaengig als DOM-HUD; die
+// CSS-Regel .game-pause-button nutzt dieselben Masse.
+export function pauseButtonLayout(width, height, mode) {
+  const w = 64, h = 56;
+  return { x: width / 2 - w / 2, y: 10, w, h, cx: width / 2,
+    mode: mode || 'cpu' };
 }
 export function wonderHudSegments(box) {
   const pad = 10, gap = 8, rowY = box.y + 38, rowH = 28;
@@ -2649,10 +2665,10 @@ if (typeof document !== 'undefined') {
     const visible = touchVisibilityByPlayer(activeDevices,
       state.mode, graphics.touchVisibility);
     document.body.classList.toggle('touch-device-hidden', !visible[0]);
-    // Pause-Knopf ist Touch-Overlay: nur fuer den Touch-Spieler,
-    // Tastatur/Controller pausieren ueber ihre Pause-Eingabe.
-    document.body.classList.toggle('touch-pause-hidden',
-      activeDevices[0] !== 'touch');
+    // Zentraler Pause-Knopf oben mittig (Leon) ist die ausdrueck-
+    // liche Ausnahme: fuer jeden sichtbar/bedienbar, auch bei
+    // Tastatur/Controller. Nur Pad/Aktionsknoepfe bleiben
+    // Touch-Spieler-Overlay.
     // Split-Screen: Touch-Elemente nur auf der Haelfte des
     // Touch-Spielers (Touch steuert P1 = linke Haelfte).
     document.body.classList.toggle('touch-split-p1',
@@ -4030,7 +4046,6 @@ if (typeof document !== 'undefined') {
     setText('score2', score(b));
     setText('player1Name',a.name); setText('player2Name',b.name);
     setText('meta1',moveInfo); setText('meta2',state.message||'');
-    setText('roundLabel', `${state.mapName || 'Map'} · Runde ${state.round || 1} · ${state.spritesToWin || 5} Sprites · ${state.roundsToWin || 1} Rundensiege · ${(state.livesSetting ?? 5) >= 100 ? '∞' : state.livesSetting ?? 5} Leben · ${state.enemyCount || 0} Gegner · ${state.mode==='cpu'?'CPU-Stufe '+(state.botLevel||7):'2 Spieler · Split-Screen'}`);
     if (state.over && !resultShown) {
       resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
@@ -4215,5 +4230,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=hud-wonder-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=pause-center-1',{updateViaCache:'none'}).catch(() => {});
 }

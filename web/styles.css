@@ -62,11 +62,6 @@ body.menu-open .hud { display: none; }
 .p1 .dot { background: #3ec6ff; } .p2 .dot { background: #e63946; }
 .player-score.char-astronaut .dot { background: #3ec6ff; }
 .player-score.char-ninja .dot { background: #e63946; }
-.title { text-align: center; line-height: 1.1; flex: none; max-width: 34vw; }
-.title #roundLabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.title strong { letter-spacing: 2px; font-size: 1.05em; }
-.title span { display: block; opacity: .8; font-size: .8em; }
-.title .hud-version { display: inline; color: #7dd7ff; opacity: 1; }
 /* Stage */
 .stage { position: relative; flex: 1; min-height: 0; }
 #game {
@@ -93,7 +88,6 @@ body.editor-open .touch-layer { display: none; }
 @media (orientation: portrait) {
   body.playing:not(.menu-open) .rotate-hint { display: block; }
   .player-score .meta { display: none; }
-  .title strong { display: none; }
 }
 /* Floating pad */
 .pad-zone { position: absolute; inset: 0; z-index: 1; }
@@ -1502,10 +1496,6 @@ body.editor-open .frame { border: none; border-radius: 0; }
   bottom: calc(8px + var(--safe-b));
 }
 .hud { gap: 6px; }
-.title { max-width: 30vw; min-width: 0; }
-.title strong, .title #roundLabel {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
 .p2-cluster {
   top: calc(6px + var(--safe-t));
   max-width: calc(100vw - 16px);
@@ -2545,7 +2535,7 @@ body[data-screen="title"] .overlay {
   background: linear-gradient(rgba(36, 19, 50, .48), rgba(36, 19, 50, 0));
   text-shadow: 2px 2px 0 rgba(22, 11, 38, .9);
 }
-.player-score, .hud .title {
+.player-score {
   background:
     repeating-linear-gradient(0deg, rgba(255, 235, 190, .07) 0 2px,
       transparent 2px 7px),
@@ -2563,8 +2553,6 @@ body[data-screen="title"] .overlay {
   box-shadow: inset 0 2px 0 rgba(255, 231, 170, .38),
     0 3px 0 rgba(24, 12, 6, .85), 0 0 12px rgba(255, 46, 136, .20);
 }
-.hud .title { padding: 2px 7px; }
-.title .hud-version { color: var(--v16-sun); }
 .player-score .dot {
   border: 2px solid var(--v16-cream); border-radius: 4px;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, .55), 0 2px 0 rgba(24, 12, 6, .8);
@@ -2969,12 +2957,11 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--indicator); }
 /* ---- Orientation polish only (no layout changes) ------------------ */
 @media (orientation: portrait) {
   .overlay { background-size: auto, auto, 24px 20px, auto; }
-  .hud .title { padding-inline: 5px; }
   .screen-title::before { opacity: .68; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .screen-title::before { opacity: .60; }
-  .player-score, .hud .title { box-shadow: 0 2px 0 rgba(24, 12, 6, .85); }
+  .player-score { box-shadow: 0 2px 0 rgba(24, 12, 6, .85); }
 }
 @media (prefers-reduced-motion: reduce) {
   .title-start { animation: none; }
@@ -3513,19 +3500,25 @@ body:not([data-screen="main"]):not([data-screen="controlsHub"]):not([data-screen
 #screenGraphics .fov-value{font-weight:900;color:#51ffb0;margin-left:10px}
 .setting-row .fov-slider,.setting-row input[type="range"]{touch-action:pan-x}
 
-/* 2.0 Pause-Knopf im Spiel (Leon): sichtbar oben rechts im Spielfeld,
-   oeffnet Pause mit allen Auswahlmoeglichkeiten. Nur im Spiel,
-   nicht in Menues/Foto-Modus. */
+/* 2.0 Pause-Knopf im Spiel (Leon): genau oben in der Mitte,
+   zwischen den beiden Spieler-Badges, wo frueher die
+   "Sprite N Run"-Anzeige stand. Oeffnet Pause mit allen
+   Auswahlmoeglichkeiten. Nur im Spiel, nicht in Menues/Foto.
+   Ausdrueckliche Ausnahme zur Touch-Overlay-Regel: dieser eine
+   zentrale Knopf ist fuer jeden sichtbar/bedienbar, Pad und
+   Aktionsknoepfe bleiben nur fuer den Touch-Spieler. */
 .game-pause-button{display:none;position:absolute;z-index:8;
-  top:calc(8px + env(safe-area-inset-top,0px));
-  right:calc(8px + env(safe-area-inset-right,0px));
-  width:52px;height:52px;border-radius:50%;padding:0;
-  border:2px solid rgba(255,255,255,.75);background:rgba(10,16,28,.72);
-  color:#fff;font-size:19px;font-weight:900;line-height:1;cursor:pointer;
-  box-shadow:0 4px 14px rgba(0,0,0,.45);touch-action:manipulation;
+  top:calc(10px + env(safe-area-inset-top,0px));
+  left:50%;transform:translateX(-50%);
+  width:64px;height:56px;border-radius:999px;padding:0;
+  border:2.5px solid rgba(255,255,255,.95);
+  background:linear-gradient(180deg,rgba(255,251,235,.96),rgba(219,234,254,.94));
+  color:#172554;font-size:20px;font-weight:900;line-height:1;cursor:pointer;
+  box-shadow:0 4px 14px rgba(15,23,42,.42);touch-action:manipulation;
   -webkit-tap-highlight-color:transparent}
 body.playing:not(.menu-open):not(.game-photo) .game-pause-button{display:block}
-.game-pause-button:active{background:rgba(255,122,0,.85)}
+.game-pause-button:active{transform:translateX(-50%) scale(.94);
+  background:linear-gradient(180deg,#ffd166,#ffb703)}
 /* 2.0 Touch-Layout-Elemente exakt wie im Spiel (Leon): keine braunen
    Boxen/Holz-Optik, sondern Pad + Buttons wie .touch-pad/.touch-basic. */
 .touch-layout-canvas{background:linear-gradient(180deg,#16263f,#0e1626)!important;
@@ -3695,15 +3688,15 @@ input, textarea, select {
 }
 
 /* Touch-Elemente nur fuer den Touch-Spieler (Leon): Tastatur-/
-   Controller-Spieler sehen kein Touch-Overlay im Spiel. Pause
-   bleibt fuer den Touch-Spieler erreichbar, andere pausieren
-   ueber ihre Pause-Eingabe. Split: nur Touch-Haelfte (P1 links). */
+   Controller-Spieler sehen kein Touch-Overlay im Spiel. Einzige
+   Ausnahme ist der zentrale Pause-Knopf oben mittig zwischen
+   den Spieler-Badges (Leon): fuer jeden sichtbar/bedienbar,
+   Tastatur/Controller pausieren zusaetzlich ueber ihre Eingabe.
+   Split: Touch-Overlay nur Touch-Haelfte (P1 links), Pause
+   bleibt exakt Mitte des Gesamtscreens, nicht je Haelfte. */
 body.touch-device-hidden .touch-layer{display:none!important}
-body.touch-pause-hidden .game-pause-button{display:none!important}
 body.touch-split-p1 .touch-layer{left:0!important;right:auto!important;
   width:50%!important;overflow:hidden}
-body.touch-split-p1 .game-pause-button{
-  right:calc(50% + 8px + env(safe-area-inset-right,0px))}
 
 /* Hauptmenue-Punkt Geraete-Modus (Leon): Farbe + Schriftzug zeigen
    das Wechselziel, jederzeit umschaltbar. */
@@ -3720,12 +3713,6 @@ body.touch-split-p1 .game-pause-button{
    Fallback im DOM, tritt aber visuell hinter die Badges zurueck,
    damit nichts doppelt oder verdeckt wird. */
 .hud .player-score{visibility:hidden}
-.hud .title{
-  border-radius:999px;
-  background:linear-gradient(180deg,rgba(255,251,235,.94),rgba(219,234,254,.92));
-  border:2.5px solid rgba(255,255,255,.95);
-  box-shadow:0 4px 14px rgba(15,23,42,.38);
-  color:#172554;text-shadow:none;padding:4px 14px;
-}
-.hud .title .hud-version{color:#2563eb}
-.hud .title #roundLabel{color:#334155;opacity:1;font-weight:700}
+/* Keine "Sprite N Run"-Anzeige mehr im Spiel (Leon): genau oben
+   mittig zwischen den Spieler-Badges steht jetzt der zentrale
+   Pause-Knopf (.game-pause-button), keine Titel-Pille. */

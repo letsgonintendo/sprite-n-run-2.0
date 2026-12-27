@@ -70,9 +70,9 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
 // Badge-Layout Split + Vollbild, Segmente im Panel
 {
   const split = wonderHudLayout(1280, 720, '2p');
-  ok(split[0].x === 12 && split[1].x === 652 &&
+  ok(split[0].x === 12 && split[1].x === 1280 - split[1].w - 12 &&
      split[0].x + split[0].w <= 640 && split[1].x + split[1].w <= 1280,
-     'Split: Badge oben auf eigener Haelfte, kein Ueberlauf');
+     'Split: Badges aussen auf eigener Haelfte, Mitte frei fuer Pause');
   const full = wonderHudLayout(1280, 720, 'cpu');
   ok(full[0].x === 12 && full[1].x + full[1].w === 1268 && full[0].y === 12,
      'Vollbild: P1 oben links, P2 oben rechts, beide sichtbar');
@@ -139,7 +139,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
   ok(html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert Pfeil und Badges');
-  ok(html.includes('hud-wonder-1') && sw.includes('hud-wonder-1') &&
-     basic.includes('hud-wonder-1'), 'Cache-Bust hud-wonder-1');
+  ok(html.includes('pause-center-1') && sw.includes('pause-center-1') &&
+     basic.includes('pause-center-1'), 'Cache-Bust pause-center-1');
 }
 console.log(`hud-wonder tests ${n} ok`);

@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-hud-wonder-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=hud-wonder-1', 'src/browser-guard.js?v=hud-wonder-1', 'src/basic.js?v=hud-wonder-1', 'src/menus.js?v=hud-wonder-1', 'src/maps.js?v=hud-wonder-1', 'src/music.js?v=hud-wonder-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-pause-center-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=pause-center-1', 'src/browser-guard.js?v=pause-center-1', 'src/basic.js?v=pause-center-1', 'src/menus.js?v=pause-center-1', 'src/maps.js?v=pause-center-1', 'src/music.js?v=pause-center-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

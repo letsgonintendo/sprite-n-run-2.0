@@ -1,4 +1,5 @@
 import assert from 'node:assert'; import fs from 'node:fs';
+import { pauseButtonLayout, wonderHudLayout } from '../src/basic.js';
 const root=new URL('../',import.meta.url).pathname;
 const html=fs.readFileSync(root+'index.html','utf8');
 const menus=fs.readFileSync(root+'src/menus.js','utf8');
@@ -17,7 +18,40 @@ ok(block.includes('background:rgba(255,255,255,.16)!important'),'Buttons wie Spi
 ok(block.includes('border-radius:50%!important'),'rund wie Spiel, keine Boxen');
 ok(!block.includes('v16-wood')&&!block.includes('#8a5527'),'kein Braun/Holz im Layout');
 ok(block.includes('.touch-layout-canvas{background:linear-gradient(180deg,#16263f,#0e1626)'),'Layout-Flaeche dunkel wie Spiel');
+// Leon: keine "Sprite N Run"-Anzeige im Spiel, Pause-Knopf genau
+// oben mittig zwischen den Spieler-Badges (Vollbild + Split)
+const hudBlock=html.slice(html.indexOf('<header class="hud"'),
+  html.indexOf('</header>'));
+ok(!hudBlock.includes('SPRITE n RUN')&&!hudBlock.includes('roundLabel')&&
+   !hudBlock.includes('class="title"'),
+   'Gameplay-HUD ohne Sprite-N-Run-Titelanzeige');
+ok(html.includes('<h1 class="logo">')&&html.includes('SPRITE')&&
+   html.includes('<h2 class="menu-heading">Sprite n Run</h2>'),
+   'Menue-/Start-Titel bleibt unveraendert');
+ok((html.match(/id="gamePauseButton"/g)||[]).length===1,
+   'nur ein Pause-Knopf im Gameplay');
+const pauseCss=css.slice(css.indexOf('.game-pause-button{'),
+  css.indexOf('body.playing:not(.menu-open):not(.game-photo) .game-pause-button'));
+ok(pauseCss.includes('left:50%')&&
+   pauseCss.includes('transform:translateX(-50%)')&&
+   !pauseCss.includes('right:'),
+   'Pause-Knopf CSS exakt horizontal zentriert, nicht oben rechts');
+ok(!css.includes('touch-pause-hidden')&&
+   css.includes('body.touch-device-hidden .touch-layer'),
+   'Pause Ausnahme fuer jeden, Touch-Overlay nur Touch-Spieler');
+for(const mode of ['cpu','2p']){
+  const btn=pauseButtonLayout(1280,720,mode);
+  const badges=wonderHudLayout(1280,720,mode);
+  ok(btn.cx===640&&btn.x+btn.w/2===640&&btn.y===10,
+     `Pause exakt oben Mitte Gesamtscreen (${mode})`);
+  ok(btn.x>=badges[0].x+badges[0].w&&btn.x+btn.w<=badges[1].x,
+     `Pause zwischen Badges ohne Ueberlappung (${mode})`);
+  ok(badges[0].x===12&&badges[1].x+badges[1].w===1268,
+     `Badges aussen links/rechts (${mode})`);
+}
+ok(html.includes('genau oben in der Mitte zwischen den beiden Spieleranzeigen'),
+   'Hilfe nennt zentralen Pause-Knopf');
 // Cache-Bust
-ok(html.includes('menus.js?v=hud-wonder-1')&&html.includes('styles.css?v=hud-wonder-1'),'Cache-Bust Assets');
-ok(sw.includes('hud-wonder-1'),'SW Cache bump');
+ok(html.includes('menus.js?v=pause-center-1')&&html.includes('styles.css?v=pause-center-1'),'Cache-Bust Assets');
+ok(sw.includes('pause-center-1'),'SW Cache bump');
 console.log(`pause-button tests ${n} ok`);
