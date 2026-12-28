@@ -74,11 +74,11 @@ eq(screenPos(p2, c2, 640, 720, 1.6).y, 360, 'p2 mitte y nach bewegung');
 // Verdrahtung: Draw nutzt cameraForPlayer je Viewport + camY
 for (const frag of ['cameraForPlayer(state.players[vp.player]',
   'camYs[vp.player] = c.y', 'drawWorld(cam, camYv)',
-  '-view.h/2 - camY', 'immer exakt Mitte'])
+  'centerPreY = kc.active ? kc.centerY : view.h / 2 + camY', 'immer exakt Mitte'])
   ok(basic.includes(frag), 'basic ' + frag);
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('football-clash-1') && sw.includes('football-clash-1') &&
-   basic.includes('football-clash-1'), 'cache football-clash-1');
+ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1') &&
+   basic.includes('kill-blitz-1'), 'cache kill-blitz-1');
 console.log(`camera-center ${n} ok`);

@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('football-clash-1') && sw.includes('football-clash-1') &&
-     basic.includes('football-clash-1'),'Cache-Bust football-clash-1');
+  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1') &&
+     basic.includes('kill-blitz-1'),'Cache-Bust kill-blitz-1');
 }
 console.log(`charge-toggle tests ${n} ok`);

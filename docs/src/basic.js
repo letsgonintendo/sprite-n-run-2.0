@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=football-clash-1';
+import { MAPS, mapByName } from './maps.js?v=kill-blitz-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -234,6 +234,82 @@ export const ATTACK_SPEC = Object.freeze({
 // Smash. Kein Trefferereignis macht mehr als 50 % Schaden; bei
 // 0 % kommt der Sarg mit Kreuz + Glockenturm, dann Leben/Respawn.
 export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
+// Kill-Inszenierung (Leon, 2026-12-28): Genau in dem Moment,
+// in dem der Schaden berechnet wird und 0 % = Tod eintritt,
+// gleichzeitig kurzer Zoom auf den Kill (Angreifer fuehrt den
+// Angriff aus, Opfer im Bild) + Slow Motion fuer alles +
+// Smash-Sound + orangerote Anime-Blitze um beide Charactere
+// (fette weisse Fueller-Outlines, variable Strichstaerke) +
+// Map komplett schwarz mit Hintergrund-Flackern wie bei einem
+// Blitzeinschlag + realistischer Blitz von oben direkt auf
+// den gestorbenen Character. Danach Sarg/Glocke wie bisher.
+// Blitze/Schwarz/Zoom sind Effekte/Kamera, keine Character-
+// Animation (stehende Regel bleibt).
+export const KILL_SPEC = Object.freeze({
+  duration: 0.95, slowScale: 0.16, zoomInTime: 0.07,
+  zoomOutTime: 0.28, maxZoomFactor: 1.55, minZoomFactor: 1.15,
+});
+const smooth01 = t => { t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t); };
+export function killFxEnvelope(fx) {
+  if (!fx) return 0;
+  const t = fx.t || 0, dur = fx.duration || KILL_SPEC.duration;
+  return Math.min(smooth01(t / KILL_SPEC.zoomInTime),
+    1 - smooth01((t - (dur - KILL_SPEC.zoomOutTime)) /
+      KILL_SPEC.zoomOutTime));
+}
+export function killTimeScale(state) {
+  const fx = state?.killFx;
+  if (!fx) return 1;
+  // Slow Motion ab demselben Frame wie der Zoom, am Ende
+  // nahtlos zurueck auf Normaltempo.
+  const env = Math.min(1, killFxEnvelope(fx) +
+    (fx.t < KILL_SPEC.zoomInTime ? 1 : 0));
+  return 1 - (1 - KILL_SPEC.slowScale) * Math.max(0, Math.min(1, env));
+}
+export function killFxVisual(state) {
+  const fx = state?.killFx;
+  if (!fx) return { active:false, progress:0, envelope:0,
+    flicker:0, black:0 };
+  const t = fx.t || 0, dur = fx.duration || KILL_SPEC.duration;
+  // Hintergrund-Flackern wie Blitzeinschlag: kurze Pulse,
+  // nicht dauerhaft grell.
+  let flicker = 0;
+  for (const at of [0, 0.07, 0.16, 0.30, 0.48, 0.68])
+    flicker = Math.max(flicker,
+      Math.exp(-Math.abs(t - at) * 26) * (at === 0 ? 0.42 : 0.30));
+  return { active:true, progress:Math.min(1, t / dur),
+    envelope:killFxEnvelope(fx), flicker,
+    black:Math.min(1, t / 0.05) *
+      (1 - smooth01((t - (dur - 0.22)) / 0.22)) };
+}
+// Zoom-Mitte zwischen Angreifer und Opfer, Loop-Seam-sicher
+// (naechste Kopie), Zoom so, dass beide im Bild sind.
+export function killCamera(state, viewW, viewH, baseZoom) {
+  const fx = state?.killFx;
+  if (!fx) return { active:false, zoomFactor:1,
+    zoom:baseZoom, centerX:0, centerY:0 };
+  const victim = state.players[fx.victimId] || fx.victimRef;
+  const attacker = fx.attackerId >= 0
+    ? state.players[fx.attackerId] : fx.attackerRef;
+  const vx = victim.x + victim.w / 2, vy = victim.y + victim.h / 2;
+  let centerX = vx, centerY = vy, dist = 0;
+  if (attacker && attacker !== victim) {
+    const dx = loopDelta(vx, attacker.x + attacker.w / 2);
+    const dy = (attacker.y + attacker.h / 2) - vy;
+    centerX = vx + dx / 2; centerY = vy + dy / 2;
+    dist = Math.hypot(dx, dy);
+  }
+  const fit = Math.max(KILL_SPEC.minZoomFactor,
+    Math.min(KILL_SPEC.maxZoomFactor, 520 / (dist + 300)));
+  const zoomFactor = 1 + (fit - 1) * killFxEnvelope(fx);
+  return { active:true, zoomFactor, zoom:baseZoom * zoomFactor,
+    centerX, centerY, dist };
+}
+export function killSoundParams(volume = 0.7) {
+  return { duration:1.15, gain:0.85 * volume,
+    bassFrom:150, bassTo:32, thunderGain:0.5 * volume };
+}
 // Power-Dose (Leon): jede Dose gibt sofort +15 % zurueck,
 // gedeckelt bei 500 % (nie darueber), und tankt zusaetzlich
 // die naechsten 2 Treffer.
@@ -1232,6 +1308,7 @@ export function makeState(mode = 'cpu', options = {}) {
     const tile = map.spawns?.[id] ?? spawnTiles[id] ?? 5;
     const p = makePlayer(id, tile * UNIT + 6);
     p.y = surfaceYAtTile(tile) - p.h;
+    resolveTerrainOverlap({ map }, p);
     p.lives = settings.lives;
     return p;
   });
@@ -1245,6 +1322,7 @@ export function makeState(mode = 'cpu', options = {}) {
     itemRules: settings.itemRules, settings,
     round: 1, roundWinner: null,
     hitstopT: 0, bellT: 0, bellCount: 0,
+    killFx: null, killFxQueue: [], killCount: 0,
     spinWhooshCount: 0, spinWhooshLevel: 0,
     planeHitCount: 0, planeHitLevel: 0, clashCount: 0, clashFx: [],
     soundOn: options.sound !== false,
@@ -1356,6 +1434,58 @@ function solidsAround(p) {
 }
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+// Depenetration (Leon, 2026-12-28): Kein Character darf je
+// im Boden/in Bloecken stecken - auch nicht durch Teleport,
+// Respawn, Ball-Rueckverwandlung, Clash, Grab-Wurf, Loop-
+// Seam oder Screenshot-Setup. Ursache des Screenshot-Fehlers:
+// Bei Geschwindigkeit 0 loeste die Kollision eine Ueber-
+// lappung nicht auf (X nur bei vx != 0, Y nur bei vy != 0),
+// eine gesetzte Position im Terrain blieb dort. Darum hier
+// robust heraussetzen: kleinste freie Position, bevorzugt
+// nach oben auf die naechste freie Oberflaeche, Fuesse exakt
+// auf Blockoberkante, ohne durch Waende zu tunneln.
+export function playerInTerrain(p) {
+  if (!p || p.out) return false;
+  return solidsAround(p).some(b => !b.oneWay && overlap(p, b));
+}
+export function resolveTerrainOverlap(state, p) {
+  if (!p || p.out) return false;
+  if (state) setActiveMap(state.map || state.mapId || 'arena');
+  const solids = solidsAround(p).filter(b => !b.oneWay && overlap(p, b));
+  if (!solids.length) return false;
+  // Naechste freie Position suchen (bevorzugt oben auf der
+  // Oberflaeche, Fuesse exakt auf Blockoberkante), statt
+  // schrittweise zwischen Bloecken zu oszillieren.
+  const xs = new Set([p.x]), ys = new Set([p.y]);
+  for (let k = -10; k <= 10; k++) xs.add(p.x + k * UNIT);
+  for (let k = -14; k <= 6; k++) ys.add(p.y + k * UNIT);
+  for (const b of solids) {
+    xs.add(b.x - p.w); xs.add(b.x + b.w);
+    ys.add(b.y - p.h); ys.add(b.y + b.h);
+  }
+  const freeAt = (x, y) => !solidsAround({ ...p, x, y })
+    .some(b => !b.oneWay && overlap({ ...p, x, y }, b));
+  let best = null;
+  for (const x of xs) for (const y of ys) {
+    if (!freeAt(x, y)) continue;
+    const dx = x - p.x, dy = y - p.y;
+    const cost = Math.hypot(dx, dy) +
+      (dy < 0 && dx === 0 ? 0 : dx !== 0 ? 24 : 48);
+    if (!best || cost < best.cost) best = { x, y, cost };
+  }
+  if (!best) { // Notfall: Oberflaeche der eigenen Spalte
+    const tx = Math.floor((p.x + p.w / 2) / UNIT);
+    best = { x:p.x, y:surfaceYAtTile(tx) - p.h };
+  }
+  p.x = wrapX(best.x); p.y = best.y;
+  const support = solidsAround({ ...p, y:p.y + 2 }).some(b =>
+    Math.abs(b.y - (p.y + p.h)) <= 2 &&
+    p.x + p.w > b.x && p.x < b.x + b.w);
+  if (support && (p.vy || 0) >= 0) { p.grounded = true; p.vy = 0; }
+  else if (!support) p.grounded = false;
+  return true;
+}
+
 // Wandprobe: liegt direkt links/rechts ein solider Cube an?
 export function probeWall(p) {
   for (const dir of [1, -1]) {
@@ -1390,6 +1520,7 @@ function land(p) {
 }
 
 function moveAndCollide(state, p, dt) {
+  resolveTerrainOverlap(state, p); // nie im Terrain starten
   // X: Wand stoppt horizontales Momentum komplett. Stufen bis
   // 1 Block (Map-Schraegen aus 1.0) steigt man automatisch hoch,
   // Plattformen (=) sind einseitig und blockieren nie seitlich.
@@ -1444,6 +1575,7 @@ function moveAndCollide(state, p, dt) {
   if (p.grounded) p.coyote = MOVE.coyote;
   else if (wasGrounded) p.coyote = Math.max(p.coyote, MOVE.coyote);
   if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; } }
+  resolveTerrainOverlap(state, p); // nie im Terrain enden
 }
 
 export function giveDose(state, p) {
@@ -1493,6 +1625,7 @@ export function resetRound(state) {
     const tile = map?.spawns?.[id] ?? [5,34,12,27][id] ?? 5;
     const p = makePlayer(id, tile * UNIT + 6);
     p.y = surfaceYAtTile(tile) - p.h;
+    resolveTerrainOverlap(state, p);
     p.name = old.name; p.color = old.color; p.kos = old.kos; p.out=false;
     p.roundWins = old.roundWins || 0;
     p.lives = state.livesSetting ?? 5;
@@ -1509,6 +1642,7 @@ export function resetRound(state) {
     active:true, respawnT:0, spawnIndex:Math.floor(tiles.length/2) };
   state.sphere = { x:state.sprite.x, y:state.sprite.y, r:16 };
   state.hitstopT = 0;
+  state.killFx = null; state.killFxQueue = [];
 }
 export function winRound(state, winner, reason = '') {
   if (!winner || state.over) return false;
@@ -1557,6 +1691,7 @@ export function handleKO(state, attacker, victim) {
     lives:victim.lives, roundWins:victim.roundWins || 0 };
   Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
   victim.y = surfaceYAtTile(tile) - victim.h;
+  resolveTerrainOverlap(state, victim);
   victim.invuln = 1.5;
   state.message = `${attacker?.name || 'K.O.'} K.O. an ${victim.name}! (${livesText})`;
   return true;
@@ -1886,6 +2021,24 @@ export function releaseGrab(state, holder) {
 // 0 % = Sarg (Leon): Sarg mit christlichem Kreuz statt des
 // Characters + dumpfer Glockenturm-Sound, danach Leben abziehen
 // und Respawn mit 500 % bzw. Rundenende (handleKO).
+export function triggerKillFx(state, attacker, victim) {
+  // Ausloeser exakt bei Schadensberechnung + Tod (0 %):
+  // Zoom und Slow Motion starten im selben Frame (Leon).
+  const fx = { t:0, duration:KILL_SPEC.duration,
+    victimId:victim.id, victimRef:victim,
+    attackerId:attacker && !attacker.isEnemy ? attacker.id : -1,
+    attackerRef:attacker && attacker !== victim ? attacker : null,
+    seed:(state.killCount || 0) * 7919 + victim.id * 104729 + 13,
+    startedAt:state.t };
+  if (state.killFx) { // gleichzeitiger zweiter Tod: danach
+    (state.killFxQueue = state.killFxQueue || []).push(fx);
+  } else {
+    state.killFx = fx;
+    state.killCount = (state.killCount || 0) + 1; // Smash-Sound
+  }
+  state.hitstopT = 0; // Slow Motion statt Hitstop
+  return fx;
+}
 export function startCoffin(state, attacker, victim) {
   if (!victim || victim.coffinT > 0) return false;
   victim.percent = 0;
@@ -1898,6 +2051,7 @@ export function startCoffin(state, attacker, victim) {
   victim.screwStunT = 0; victim.ducking = false;
   victim.football = false; victim.footballApex = false; victim.doubleBall = false; victim.screwTarget = -1;
   if (victim.holding) releaseGrab(state, victim);
+  triggerKillFx(state, attacker, victim);
   state.bellT = ATTACK_SPEC.coffinTime;
   state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
   state.message = `${victim.name}: 0 % – Sarg!`;
@@ -1948,6 +2102,7 @@ export function triggerClash(state, a, b) {
     }
     pl.invuln = Math.max(pl.invuln, 0.35); pl.hitAnimT = 0.20;
   }
+  resolveTerrainOverlap(state, a); resolveTerrainOverlap(state, b);
   state.clashCount = (state.clashCount || 0) + 1;
   state.clashFx = state.clashFx || [];
   state.clashFx.push({ x: wrapX((a.x + b.x) / 2 + a.w / 2),
@@ -2195,6 +2350,7 @@ export function updateScrew(state, dt) {
       if (attacker.doubleBall) {
         attacker.football = false; attacker.footballApex = false;
         attacker.doubleBall = false;
+        resolveTerrainOverlap(state, attacker);
       }
     }
     if (attacker.screwTarget < 0) continue;
@@ -2449,6 +2605,7 @@ export function stepPlayer(state, p, input, dt) {
     p.dodgeSpin = dodgeVisual(p).rotation;
     if (p.dodgeT === 0) { // Endpunkt: wieder Character
       p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0;
+      resolveTerrainOverlap(state, p);
     }
   }
   p.coyote = Math.max(0, p.coyote - dt);
@@ -3204,6 +3361,17 @@ export function botInput(state, dt, botPlayerId = 1) {
 export function step(state, inputs, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
   if (state.over) return state;
+  // Kill-Slow-Motion (Leon): ab demselben Frame wie Zoom/
+  // Blitze bewegt sich alles kurz langsam, danach nahtlos
+  // Normaltempo. Eingaben laufen in Slow Motion mit (kein
+  // Vorteil), Pause haelt frame() an, also auch den Effekt.
+  if (state.killFx) {
+    state.killFx.t += dt;
+    if (state.killFx.t >= state.killFx.duration) {
+      state.killFx = (state.killFxQueue || []).shift() || null;
+      if (state.killFx) state.killCount = (state.killCount || 0) + 1;
+    } else dt = dt * killTimeScale(state);
+  }
   // Hitstop (Leon): Bild stockt bei jedem Fussball-Hit kurz.
   if (state.hitstopT > 0) { state.hitstopT = Math.max(0, state.hitstopT - dt); return state; }
   state.t += dt;
@@ -3337,6 +3505,10 @@ export function step(state, inputs, dt) {
     }
   }
   }
+  // Nach jeder Positionsaenderung (Clash, Grab, Screw-Pull,
+  // Loop-Seam, Verwandlung): niemand bleibt im Terrain.
+  for (const pl of state.players) if (!pl.out)
+    resolveTerrainOverlap(state, pl);
   return state;
 }
 
@@ -3822,15 +3994,16 @@ if (typeof document !== 'undefined') {
       if (x < -180 || x > view.w + 180) continue;
       ctx.save();
       if (p.invuln > 0 && p.coffinT <= 0 && p.screwStunT <= 0 &&
-          Math.floor(state.t * 16) % 2) ctx.globalAlpha = 0.45;
+          !state.killFx && Math.floor(state.t * 16) % 2)
+        ctx.globalAlpha = 0.45;
       // Hit-Animation am Getroffenen (Fussball-Hits, Leon):
       // kurzes Schuetteln + Sterne, Bild stockt per Hitstop.
       const hitShake = p.hitAnimT > 0 ? Math.sin(state.t * 90) * 4 : 0;
       // Clash-Vibration (Leon): der Character selbst vibriert,
       // keine Overlay-Animation.
       ctx.translate(clashVibration(p), 0);
-      if (p.coffinT > 0) {
-        // Sarg statt Gegner, christliches Kreuz darauf (Leon)
+      if (p.coffinT > 0 && state.killFx?.victimId !== p.id) {
+        // Sarg statt Gegner (erst nach Kill-Inszenierung, Leon), christliches Kreuz darauf (Leon)
         const cx0 = x + p.w/2 + hitShake, top = y + 8, bot = y + p.h;
         ctx.fillStyle = '#5b3a1e'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 3;
         ctx.beginPath();
@@ -3956,7 +4129,7 @@ if (typeof document !== 'undefined') {
         else if (kind === 'nair') straight(side * f * aext * LEG_LENGTH * (side>0?1:0.85), side>0?-6:4);
         else if (kind === 'uair' || kind === 'screw') straight(side * aext * LEG_LENGTH * 0.8, -aext * LEG_LENGTH * 0.75);
         else if (p.poundPhase) { // Stampfattacke: Beine angezogen, Fuesse unten
-          knee={x:hip.x+side*16,y:hip.y+8}; foot={x:hip.x+side*10,y:y+DUMMY.h-2}; }
+          knee={x:hip.x+side*16,y:hip.y+8}; foot={x:hip.x+side*10,y:y+DUMMY.h-3}; }
         else if (kind === 'dair') { knee={x:hip.x+side*12,y:hip.y+10}; foot={x:hip.x-side*8,y:hip.y+30}; }
         else if (kind === 'dash') { knee={x:hip.x-f*side*10,y:hip.y+20}; foot={x:hip.x-f*side*20,y:y+DUMMY.h-4}; }
         return { knee, foot };
@@ -4283,9 +4456,155 @@ if (typeof document !== 'undefined') {
     }
   }
 
+  // Kill-Blitze (Leon): orangerot, Anime-Style, fette weisse
+  // Fueller-Outlines mit variabler Strichstaerke (mal schmal,
+  // mal dick, wie mit Füller gezogen), plus realistischer
+  // Hauptblitz von oben mit Verzweigungen + Glow.
+  function seededRng(seed) {
+    let a = seed >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function strokeVariableBolt(points, widths, color) {
+    ctx.strokeStyle = color; ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < points.length - 1; i++) {
+      ctx.lineWidth = widths[i];
+      ctx.beginPath(); ctx.moveTo(points[i].x, points[i].y);
+      ctx.lineTo(points[i + 1].x, points[i + 1].y); ctx.stroke();
+    }
+  }
+  function drawAnimeBolt(points, rng, scale = 1) {
+    const n = points.length - 1;
+    const taper = i => Math.sin(Math.PI * (i + 0.5) / n);
+    const wobble = Array.from({ length:n }, (_, i) =>
+      0.45 + rng() * 1.15 + taper(i) * 0.5); // Fueller: ungleich
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,60,0,.95)'; ctx.shadowBlur = 16;
+    strokeVariableBolt(points,
+      wobble.map(w => (5.5 * w + 2.5) * scale), '#ffffff');
+    ctx.shadowBlur = 10;
+    strokeVariableBolt(points,
+      wobble.map(w => (3.1 * w + 1.2) * scale), '#ff2d00');
+    strokeVariableBolt(points,
+      wobble.map(w => (1.5 * w + 0.6) * scale), '#ff7a00');
+    ctx.shadowBlur = 0;
+    strokeVariableBolt(points,
+      wobble.map(w => Math.max(0.7, 0.8 * w) * scale), '#fff3c4');
+    ctx.restore();
+  }
+  function drawAnimeBoltsAround(cx, cy, seed, frame) {
+    const rng = seededRng(seed + frame * 131);
+    for (let bolt = 0; bolt < 4; bolt++) {
+      const start = rng() * Math.PI * 2;
+      const span = (0.7 + rng() * 1.5) * (rng() < 0.5 ? -1 : 1);
+      const rx = 27 + rng() * 15, ry = 45 + rng() * 18;
+      const segs = 7 + Math.floor(rng() * 4), points = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = start + span * i / segs;
+        const jitter = (rng() - 0.5) * 20;
+        points.push({ x:cx + Math.cos(a) * (rx + jitter),
+          y:cy + Math.sin(a) * (ry + jitter * 1.3) });
+      }
+      drawAnimeBolt(points, rng, 0.82);
+      if (rng() < 0.75) { // Zweig nach aussen
+        const at = points[2 + Math.floor(rng() * (segs - 3))];
+        const dir = Math.atan2(at.y - cy, at.x - cx) +
+          (rng() - 0.5) * 1.2;
+        const branch = [at];
+        let bx = at.x, by = at.y;
+        for (let i = 0; i < 3; i++) {
+          bx += Math.cos(dir + (rng() - 0.5)) * (10 + rng() * 13);
+          by += Math.sin(dir + (rng() - 0.5)) * (10 + rng() * 13);
+          branch.push({ x:bx, y:by });
+        }
+        drawAnimeBolt(branch, rng, 0.62);
+      }
+    }
+  }
+  function boltPath(x0, y0, x1, y1, rng, rough = 46) {
+    let points = [{ x:x0, y:y0 }, { x:x1, y:y1 }];
+    for (let level = 0; level < 5; level++) {
+      const next = [points[0]];
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i], b = points[i + 1];
+        const mx = (a.x + b.x) / 2 + (rng() - 0.5) * rough;
+        const my = (a.y + b.y) / 2 + (rng() - 0.5) * rough * 0.24;
+        next.push({ x:mx, y:my }, b);
+      }
+      points = next; rough *= 0.52;
+    }
+    return points;
+  }
+  function drawMainStrike(vx, vy, seed, frame, topY) {
+    const rng = seededRng(seed * 3 + frame * 977);
+    const startX = vx + (rng() - 0.5) * 180;
+    const main = boltPath(startX, topY, vx, vy, rng, 58);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const trace = (points, width, color, blur) => {
+      ctx.strokeStyle = color; ctx.lineWidth = width;
+      ctx.shadowColor = 'rgba(147,197,253,.95)';
+      ctx.shadowBlur = blur;
+      ctx.beginPath(); points.forEach((pt, i) =>
+        i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+      ctx.stroke();
+    };
+    // Verzweigungen zuerst, dann Hauptkanal mit Glow-Kern
+    for (let i = 0; i < 7; i++) {
+      const at = main[3 + Math.floor(rng() * (main.length - 8))];
+      const dir = (rng() < 0.5 ? -1 : 1);
+      const branch = boltPath(at.x, at.y,
+        at.x + dir * (60 + rng() * 150),
+        at.y + 50 + rng() * 130, rng, 30);
+      trace(branch, 5, 'rgba(191,219,254,.55)', 14);
+      trace(branch, 2, 'rgba(255,255,255,.9)', 8);
+    }
+    trace(main, 17, 'rgba(96,165,250,.34)', 30);
+    trace(main, 8, 'rgba(191,219,254,.85)', 22);
+    trace(main, 3.6, '#ffffff', 14);
+    trace(main, 1.4, '#ffffff', 4);
+    // Einschlag-Flash direkt am Opfer
+    const flash = ctx.createRadialGradient(vx, vy, 2, vx, vy, 92);
+    flash.addColorStop(0, 'rgba(255,255,255,.95)');
+    flash.addColorStop(0.25, 'rgba(254,215,170,.55)');
+    flash.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.shadowBlur = 0; ctx.fillStyle = flash;
+    ctx.beginPath(); ctx.arc(vx, vy, 92, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  function drawKillLightning(camX) {
+    const fx = state.killFx; if (!fx) return;
+    const frame = Math.floor(fx.t * 18);
+    const centerOf = pl => ({
+      x:nearestLoopX(pl.x + pl.w / 2, camX + view.w / 2) - camX,
+      y:pl.y + pl.h / 2 });
+    const victim = state.players[fx.victimId] || fx.victimRef;
+    const attacker = fx.attackerId >= 0
+      ? state.players[fx.attackerId] : fx.attackerRef;
+    const vc = centerOf(victim);
+    if (attacker && attacker !== victim) {
+      const ac = centerOf(attacker);
+      drawAnimeBoltsAround(ac.x, ac.y, fx.seed + 17, frame);
+    }
+    drawAnimeBoltsAround(vc.x, vc.y, fx.seed + 41, frame);
+    drawMainStrike(vc.x, vc.y - 18, fx.seed, frame,
+      vc.y - view.h * 1.15);
+  }
   function drawWorld(camX, camY = 0) {
     setActiveMap(state.map || state.mapId || 'arena');
     const theme = activeMap.theme || {};
+    const killVis = killFxVisual(state);
+    if (killVis.active && !photoCam.active) {
+      // Map komplett schwarz, Hintergrund flackert dahinter
+      // wie bei einem Blitzeinschlag (Leon).
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.w, view.h);
+      if (killVis.flicker > 0.01) {
+        ctx.fillStyle = `rgba(191,219,254,${killVis.flicker * killVis.black})`;
+        ctx.fillRect(0, 0, view.w, view.h);
+      }
+    } else {
     const sky = ctx.createLinearGradient(0, 0, 0, view.h);
     sky.addColorStop(0, theme.skyTop || '#20262e');
     sky.addColorStop(1, theme.skyBottom || '#2b3542');
@@ -4304,6 +4623,7 @@ if (typeof document !== 'undefined') {
       }
       ctx.lineTo(view.w, view.h); ctx.closePath(); ctx.fill();
     }
+    }
     ctx.save();
     if (photoCam.active) {
       ctx.translate(view.w/2, view.h/2);
@@ -4315,21 +4635,36 @@ if (typeof document !== 'undefined') {
       // Ausrichtung skaliert gleichmaessig in X und Y um die
       // Mitte des eigenen Screens (kein Quetschen), camY setzt
       // den Character vertikal genau auf diese Mitte.
-      const z = clampFov(graphics.zoom, graphics.orientation);
+      const baseZ = clampFov(graphics.zoom, graphics.orientation);
+      // Kill-Zoom (Leon): Mitte zwischen Angreifer und Opfer,
+      // in jedem Split-Bildteil gleich, danach exakt zurueck
+      // auf Character-Mitte/FOV des Spielers.
+      const kc = killCamera(state, view.w, view.h, baseZ);
+      const z = kc.active ? kc.zoom : baseZ;
+      const centerPreX = kc.active
+        ? nearestLoopX(kc.centerX, camX + view.w / 2) - camX
+        : view.w / 2;
+      const centerPreY = kc.active ? kc.centerY : view.h / 2 + camY;
       ctx.translate(view.w/2, view.h/2);
       ctx.scale(z, z);
-      ctx.translate(-view.w/2, -view.h/2 - camY);
+      ctx.translate(-centerPreX, -centerPreY);
+      drawWorld.killZoom = z; drawWorld.killCenterX = centerPreX;
+      drawWorld.killCenterY = centerPreY;
     }
     // Sichtbarer Weltbereich: bei FOV 50% doppelt so breit, damit
     // wirklich mehr Map zu sehen ist statt leerer Raender (Leon)
     const fovZ = photoCam.active ? 1
-      : clampFov(graphics.zoom, graphics.orientation);
-    const visW = fovVisibleWidth(view.w, fovZ, graphics.orientation);
-    const visL = view.w/2 - visW/2, visR = view.w/2 + visW/2;
+      : (drawWorld.killZoom ||
+        clampFov(graphics.zoom, graphics.orientation));
+    const visW = view.w / fovZ;
+    const visCenterX = photoCam.active ? view.w / 2
+      : (drawWorld.killCenterX ?? view.w / 2);
+    const visL = visCenterX - visW/2, visR = visCenterX + visW/2;
     const visH = view.h / fovZ;
-    const visT = view.h/2 - visH/2 + (photoCam.active ? 0 : camY);
+    const visT = (photoCam.active ? view.h/2
+      : (drawWorld.killCenterY ?? view.h/2 + camY)) - visH/2;
     const visB = visT + visH;
-    if (graphics.quality !== 'lite') {
+    if (graphics.quality !== 'lite' && !killVis.active) {
       ctx.strokeStyle = graphics.quality === 'high'
         ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
@@ -4346,6 +4681,15 @@ if (typeof document !== 'undefined') {
       if (!b) continue;
       const x = tx * UNIT - camX, y = ty * UNIT;
       const used = b.ch === '?' && state.usedItems?.has(`${b.tx},${b.ty}`);
+      if (killVis.active) { // Map komplett schwarz (Leon)
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x, y, UNIT, b.ch === '=' ? UNIT / 2 : UNIT);
+        ctx.strokeStyle = `rgba(191,219,254,${0.10 + killVis.flicker * 0.55})`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 0.75, y + 0.75, UNIT - 1.5,
+          (b.ch === '=' ? UNIT / 2 : UNIT) - 1.5);
+        continue;
+      }
       ctx.fillStyle = used ? '#6b7280' : b.color;
       if (b.ch === '=') { // Plattform: halber Block, einseitig
         ctx.fillRect(x, y, UNIT, UNIT / 2);
@@ -4378,7 +4722,7 @@ if (typeof document !== 'undefined') {
       }
     }
     // Muenzen (gold, drehend) + Sprite-Flamme mit Sonnenbrille
-    for (const coin of state.coins || []) {
+    for (const coin of killVis.active ? [] : state.coins || []) {
       if (coin.taken) continue;
       const cx = nearestLoopX(coin.x, camX + view.w/2) - camX;
       if (cx < visL - 40 || cx > visR + 40) continue;
@@ -4409,11 +4753,11 @@ if (typeof document !== 'undefined') {
       ctx.beginPath(); ctx.arc(0, r*0.28, r*0.30, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke();
       ctx.restore();
     };
-    if (state.sprite?.active) {
+    if (state.sprite?.active && !killVis.active) {
       const sx = nearestLoopX(state.sprite.x, camX + view.w/2) - camX;
       drawSpriteFlame(sx, state.sprite.y, state.sprite.r);
     }
-    for (const drop of state.droppedSprites || []) {
+    for (const drop of killVis.active ? [] : state.droppedSprites || []) {
       const sx = nearestLoopX(drop.x, camX + view.w/2) - camX;
       drawSpriteFlame(sx, drop.y, drop.r);
     }
@@ -4454,7 +4798,7 @@ if (typeof document !== 'undefined') {
       ctx.strokeStyle = 'rgba(254,240,138,.9)'; ctx.lineWidth = 3; ctx.stroke();
     }
     // Gegner wie 1.0, eigene einfache Formen je Typ
-    for (const e of state.enemies || []) {
+    for (const e of killVis.active ? [] : state.enemies || []) {
       if (e.state === 'dead' && e.deathT <= 0) continue;
       const ex = nearestLoopX(e.x, camX + view.w / 2) - camX;
       if (ex < visL - 80 || ex > visR + 80) continue;
@@ -4576,6 +4920,7 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
     for (const pl of [...state.players].reverse()) if (!pl.out) drawDummy(pl, camX);
+    if (killVis.active) drawKillLightning(camX);
     for (const fx of state.clashFx || []) { // Clash-Funken (Leon)
       const cx = nearestLoopX(fx.x, camX + view.w / 2) - camX;
       const prog = 1 - fx.t / 0.30, r = 12 + prog * 42;
@@ -4592,14 +4937,14 @@ if (typeof document !== 'undefined') {
       ctx.arc(cx, fx.y, 7 * (1 - prog) + 2, 0, 7); ctx.fill();
       ctx.restore();
     }
-    for (const pl of state.players) if ((pl.powerHits || 0) > 0) {
+    for (const pl of state.players) if (!killVis.active && (pl.powerHits || 0) > 0) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
       ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 3;
       ctx.setLineDash([8, 7]); ctx.lineDashOffset = -state.t * 40;
       ctx.beginPath(); ctx.ellipse(cx, pl.y + pl.h/2, 34, 56, 0, 0, 7); ctx.stroke();
       ctx.setLineDash([]);
     }
-    for (const pl of state.players) if ((pl.doseHealT || 0) > 0 && !pl.out) {
+    for (const pl of state.players) if (!killVis.active && (pl.doseHealT || 0) > 0 && !pl.out) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
       const rise = (0.9 - pl.doseHealT) * 34;
       ctx.save(); ctx.globalAlpha = Math.min(1, pl.doseHealT / 0.45);
@@ -4611,7 +4956,7 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
     // Leere Dosen auf dem Boden, blenden am Ende aus
-    for (const can of state.emptyCans || []) {
+    for (const can of killVis.active ? [] : state.emptyCans || []) {
       const cx = nearestLoopX(can.x, camX + view.w/2) - camX;
       if (cx < -60 || cx > view.w + 60) continue;
       ctx.save();
@@ -4828,6 +5173,10 @@ if (typeof document !== 'undefined') {
     }
   }
   function draw() {
+    // Auch direkt gesetzte Positionen (Screenshot/Teleport)
+    // duerfen nie im Boden sichtbar sein (Leon).
+    for (const pl of state.players) if (!pl.out)
+      resolveTerrainOverlap(state, pl);
     updateTouchDeviceVisibility();
     const viewports = photoCam.active
       ? [{ player:0, x:0, y:0, w:canvas.width, h:canvas.height }]
@@ -4972,7 +5321,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0;
+  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false;
   function playBell() {
     // Dumpfer Glockenturm-Sound beim Sarg (Leon), eigener Ton.
     try {
@@ -5090,6 +5439,63 @@ if (typeof document !== 'undefined') {
       osc.start(t0); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  function playKillSmash() {
+    // Richtiger Smash-Sound (Leon): fetter eigener Impact mit
+    // Bass-Drop, Knall und Blitz-Donner, synthetisiert.
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const prm = killSoundParams(state.soundVolume ?? 0.7);
+      const t0 = bellCtx.currentTime;
+      const master = bellCtx.createGain();
+      master.gain.setValueAtTime(prm.gain, t0);
+      master.gain.exponentialRampToValueAtTime(0.001, t0 + prm.duration);
+      const comp = bellCtx.createDynamicsCompressor();
+      master.connect(comp); comp.connect(bellCtx.destination);
+      // Bass-Drop
+      const bass = bellCtx.createOscillator(), bg = bellCtx.createGain();
+      bass.type = 'sine';
+      bass.frequency.setValueAtTime(prm.bassFrom, t0);
+      bass.frequency.exponentialRampToValueAtTime(prm.bassTo, t0 + 0.42);
+      bg.gain.setValueAtTime(0.95, t0);
+      bg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.55);
+      bass.connect(bg); bg.connect(master);
+      bass.start(t0); bass.stop(t0 + 0.6);
+      // Knall + Donner (Rauschen, Tiefpass faellt)
+      const len = Math.floor(bellCtx.sampleRate * prm.duration);
+      const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      let brown = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        brown = (brown + 0.02 * white) / 1.02;
+        data[i] = white * 0.55 + brown * 3.2;
+      }
+      const src = bellCtx.createBufferSource(); src.buffer = buf;
+      const filter = bellCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(6500, t0);
+      filter.frequency.exponentialRampToValueAtTime(180, t0 + 0.9);
+      const ng = bellCtx.createGain();
+      ng.gain.setValueAtTime(0.9, t0);
+      ng.gain.exponentialRampToValueAtTime(0.28, t0 + 0.08);
+      ng.gain.exponentialRampToValueAtTime(0.001, t0 + prm.duration);
+      src.connect(filter); filter.connect(ng); ng.connect(master);
+      src.start(t0); src.stop(t0 + prm.duration);
+      // Blitz-Knistern oben drauf
+      for (let i = 0; i < 5; i++) {
+        const ct = t0 + 0.02 + i * 0.07 + Math.random() * 0.03;
+        const crack = bellCtx.createBufferSource(); crack.buffer = buf;
+        const cf = bellCtx.createBiquadFilter();
+        cf.type = 'highpass'; cf.frequency.value = 2800;
+        const cg = bellCtx.createGain();
+        cg.gain.setValueAtTime(0.20, ct);
+        cg.gain.exponentialRampToValueAtTime(0.001, ct + 0.05);
+        crack.connect(cf); cf.connect(cg); cg.connect(master);
+        crack.start(ct, Math.random() * 0.4); crack.stop(ct + 0.07);
+      }
+    } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
   function frame(now) {
     requestAnimationFrame(frame);
     if (!state) return;
@@ -5109,8 +5515,18 @@ if (typeof document !== 'undefined') {
       });
       step(state, inputs, dt); acc -= dt;
     }
+    if ((state.killCount || 0) !== killSeen) {
+      killSeen = state.killCount || 0;
+      if (state.soundOn !== false) playKillSmash();
+    }
     if ((state.bellCount || 0) !== bellSeen) {
       bellSeen = state.bellCount || 0;
+      // Glocke erst nach der Kill-Inszenierung (Sarg danach)
+      if (state.killFx) bellQueued = true;
+      else if (state.soundOn !== false) playBell();
+    }
+    if (bellQueued && !state.killFx && !paused) {
+      bellQueued = false;
       if (state.soundOn !== false) playBell();
     }
     if ((state.spinWhooshCount || 0) !== whooshSeen) {
@@ -5296,5 +5712,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-clash-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=kill-blitz-1',{updateViaCache:'none'}).catch(() => {});
 }

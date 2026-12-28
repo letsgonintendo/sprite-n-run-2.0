@@ -179,7 +179,7 @@ for (const dirName of ['right','left']) {
   ok(foe.lives === lives0 && foe.sprites === 2 &&
      s.droppedSprites.length === 0,
      'Waehrend Sarg noch kein Leben/Sprite abgezogen');
-  run(s,idle,220);
+  run(s,idle,340); // Kill-Slow-Mo + Sarg
   ok(foe.lives === lives0 - 1 && foe.percent === 500 &&
      foe.sprites === 1 && s.droppedSprites.length === 1 && !s.over,
      'Nach Sarg: Leben weg, Sprite raus, Respawn mit 500 %');
@@ -197,7 +197,7 @@ for (const dirName of ['right','left']) {
   foe.percent = 10;
   hurt(s, p, foe, 1, { percentDamage: 20 });
   ok(foe.coffinT > 0 && !s.over, 'Sarg vor Rundenende sichtbar');
-  run(s,idle,220);
+  run(s,idle,340); // Kill-Slow-Mo + Sarg
   ok(s.over && s.winner === p && foe.lives === 0,
      '0 % + letztes Leben = Runde/Match fuer Gegner');
 }
@@ -254,7 +254,7 @@ for (const dirName of ['right','left']) {
      html.includes('Am Boden wirst du bei') &&
      html.includes('Pirouette') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('football-clash-1') && sw.includes('football-clash-1') &&
-     basic.includes('football-clash-1'), 'Cache-Bust football-clash-1');
+  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1') &&
+     basic.includes('kill-blitz-1'), 'Cache-Bust kill-blitz-1');
 }
 console.log(`percent-dodge tests ${n} ok`);

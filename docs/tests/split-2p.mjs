@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('football-clash-1')&&sw.includes('football-clash-1')&&
-   basic.includes('football-clash-1'),'cache football-clash-1');
+ok(html.includes('kill-blitz-1')&&sw.includes('kill-blitz-1')&&
+   basic.includes('kill-blitz-1'),'cache kill-blitz-1');
 console.log(`split-2p ${n} ok`);
