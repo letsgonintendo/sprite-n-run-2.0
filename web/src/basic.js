@@ -315,6 +315,17 @@ export function killFxVisual(state) {
 }
 // Zoom-Mitte zwischen Angreifer und Opfer, Loop-Seam-sicher
 // (naechste Kopie), Zoom so, dass beide im Bild sind.
+// Leichter Camera Shake waehrend des Standbilds (Leon):
+// Amplitude klein und abklingend, danach exakt Mitte.
+export function killShakeOffset(state) {
+  const fx = state?.killFx;
+  if (!fx || (fx.t || 0) >= KILL_SPEC.freezeTime)
+    return { x:0, y:0 };
+  const u = 1 - (fx.t || 0) / KILL_SPEC.freezeTime;
+  const amp = 6 * u;
+  return { x: Math.sin((fx.t || 0) * 95) * amp,
+    y: Math.cos((fx.t || 0) * 117) * amp * 0.7 };
+}
 export function killCamera(state, viewW, viewH, baseZoom) {
   // Kein Kill-Zoom mehr (Leon): Kamera bleibt exakt auf
   // Character-Mitte/FOV des Spielers.
@@ -4753,7 +4764,8 @@ if (typeof document !== 'undefined') {
         ? nearestLoopX(kc.centerX, camX + view.w / 2) - camX
         : view.w / 2;
       const centerPreY = kc.active ? kc.centerY : view.h / 2 + camY;
-      ctx.translate(view.w/2, view.h/2);
+      const shake = killShakeOffset(state);
+      ctx.translate(view.w/2 + shake.x, view.h/2 + shake.y);
       ctx.scale(z, z);
       ctx.translate(-centerPreX, -centerPreY);
       drawWorld.killZoom = z; drawWorld.killCenterX = centerPreX;

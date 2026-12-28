@@ -5,7 +5,7 @@
 // Character steckt je im Boden (Screenshot-Fehler Bild 1-3).
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, hurt, startCoffin, triggerClash,
-  KILL_SPEC, killFxVisual, killTimeScale, killCamera,
+  KILL_SPEC, killFxVisual, killTimeScale, killCamera, killShakeOffset,
   killSoundParams, playerInTerrain, resolveTerrainOverlap,
   surfaceYAtTile, UNIT, WORLD } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
@@ -40,6 +40,14 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Welt steht im Standbild still (Faust steckt fest)');
   for (let i=0;i<12;i++) step(s,[idle,idle],DT);
   ok(killTimeScale(s) === 1, 'Nach Standbild sofort Normaltempo');
+  const sh0 = killShakeOffset({ killFx:{ t:0.05 } });
+  const sh1 = killShakeOffset({ killFx:{ t:0.14 } });
+  ok(Math.abs(sh0.x) <= 6 && Math.abs(sh0.y) <= 4.2 &&
+     Math.hypot(sh1.x, sh1.y) < Math.hypot(sh0.x, sh0.y) + 2,
+     'Leichter Camera Shake im Standbild, abklingend');
+  ok(killShakeOffset({ killFx:{ t:0.2 } }).x === 0 &&
+     killShakeOffset({}).x === 0,
+     'Nach Standbild exakt zurueck zur Mitte');
   const vis = killFxVisual(s);
   ok(vis.active && vis.black > 0 && vis.flicker > 0,
      'Schwarze Map + Hintergrund-Flackern aktiv');
