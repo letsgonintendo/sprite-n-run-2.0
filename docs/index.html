@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=football-apex-1">
+  <link rel="stylesheet" href="styles.css?v=football-spin-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -517,7 +517,7 @@
               <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer bleibt <strong>1,2 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>50 % Schaden</strong>. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>: Die Raketen-Animation dauert <strong>0,7 Sekunden</strong>, solange bleibt der Freeze bestehen und du fällst deutlich langsamer als normal, aber <strong>genau vertikal</strong> nach unten.
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
-              <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Der <strong>Höhepunkt ist das Ende des Angriffs</strong>: Nur beim Aufsteigen stunnt der Fußball den Gegner, zieht ihn im selben Verhältnis mit hoch und landet bis zu <strong>3 Prozent-Hits</strong> (14/16/20 %) in regelmäßigen Abständen, das Bild stockt bei jedem Hit kurz mit Hit-Animation; am Höhepunkt wird der Gegner losgelassen. Beim Runterfallen machst du <strong>keinen Schaden mehr</strong>, bleibst einfach ein Ball und kannst nichts tun, bis du auf einer Oberfläche landest – <strong>Köpfe zählen nicht</strong>, links/rechts lenken geht. Einzige Ausnahme: Ein noch <strong>ungenutzter Doppelsprung</strong> geht aus dem Ball heraus und verwandelt dich zurück. Ein <strong>Sarg mit christlichem Kreuz</strong> und dumpfem Glockenturm-Sound erscheint nur, wenn der Gegner dadurch auf <strong>0 %</strong> fällt.
+              <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Der <strong>Höhepunkt ist das Ende des Angriffs</strong>: Nur beim Aufsteigen stunnt der Fußball den Gegner, zieht ihn im selben Verhältnis mit hoch und landet bis zu <strong>3 Prozent-Hits</strong> (14/16/20 %) in regelmäßigen Abständen, das Bild stockt bei jedem Hit kurz mit Hit-Animation; am Höhepunkt wird der Gegner losgelassen. Beim Runterfallen machst du <strong>keinen Schaden mehr</strong>, bleibst einfach ein Ball und kannst nichts tun, bis du auf einer Oberfläche landest – <strong>Köpfe zählen nicht</strong>, links/rechts lenken geht. Einzige Ausnahme: Ein noch <strong>ungenutzter Doppelsprung</strong> geht aus dem Ball heraus – du bleibst dabei Ball bis zum Höhepunkt dieses Sprungs, dann bist du wieder Character. Der <strong>Doppelsprung verwandelt dich immer kurzzeitig in einen Fußball</strong>, bis sein Höhepunkt erreicht ist. Der Ball <strong>dreht sich immer in die Richtung, in die er fliegt</strong> (Hoch-Spezial, Ausweich-Rolle, Doppelsprung), mit <strong>Spin-Whoosh-Sound</strong>. Ein <strong>Sarg mit christlichem Kreuz</strong> und dumpfem Glockenturm-Sound erscheint nur, wenn der Gegner dadurch auf <strong>0 %</strong> fällt.
               Spieler haben eine <strong>leichte Collision</strong>: Ihr clippt minimal ineinander und werdet sofort auseinander gedrückt, zurück in die Richtung, aus der ihr kamt.</p>
               <p><strong>🛡 Schild (wie in Smash):</strong> <strong>Schild-Knopf halten</strong> (Touch 🛡 Schild, Tastatur H bei P1, Controller Trigger bei P2) =
               <strong>Schildblase</strong>: blockt <strong>jeden normalen Schlag</strong>, Spezialangriffe, Projektile, Explosionen und Sprünge auf den Kopf – kein normaler Angriff geht durch das Schild hindurch, auch nicht bei kleiner Blase. <strong>Ausschließlich Greifen kontert das Schild.</strong> Treffer schieben dich aber zurück (Shield-Stun/Pushback) und machen die Blase kleiner. <strong>Schild-Glow</strong>: Ein geblockter Schlag zeigt keine separate Getroffen-Animation am Character – stattdessen leuchtet ein Glow um die Blase, je stärker der Schlag, desto stärker und länger, bis die Blase auf die Größe geschrumpft ist, die der Hit verursacht hat.
@@ -910,8 +910,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=football-apex-1"></script>
-    <script type="module" src="src/basic.js?v=football-apex-1"></script>
-    <script type="module" src="src/menus.js?v=football-apex-1"></script>
+    <script type="module" src="src/browser-guard.js?v=football-spin-1"></script>
+    <script type="module" src="src/basic.js?v=football-spin-1"></script>
+    <script type="module" src="src/menus.js?v=football-spin-1"></script>
 </body>
 </html>

@@ -180,6 +180,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('football-apex-1')&&sw.includes('football-apex-1')&&
-   sw.includes('src/music.js?v=football-apex-1'),'Cache-Bust');
+ok(html.includes('football-spin-1')&&sw.includes('football-spin-1')&&
+   sw.includes('src/music.js?v=football-spin-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

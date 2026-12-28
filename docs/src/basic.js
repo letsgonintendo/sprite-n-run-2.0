@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=football-apex-1';
+import { MAPS, mapByName } from './maps.js?v=football-spin-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -201,7 +201,13 @@ export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.si
 // bleibt einfach Ball und kann nichts tun, bis man auf einer
 // Oberflaeche landet (Lenken beim Fallen geht). Einzige
 // Ausnahme: ein noch ungenutzter Doppelsprung geht aus dem
-// Ball heraus und verwandelt zurueck in den Character.
+// Ball heraus. Doppelsprung (Leon, 2026-12-28): verwandelt
+// kurzzeitig in einen Fussball, bis der Hoehepunkt des
+// Doppelsprungs erreicht ist, dann wieder Character. Der Ball
+// dreht sich in JEDER Animation (Hoch-Spezial, Dodge-Rolle,
+// Doppelsprung) in die Richtung, in die er fliegt/rollt,
+// Drehgeschwindigkeit proportional zur Geschwindigkeit, mit
+// Spin-Whoosh-Sound. Ball = Character selbst, kein Overlay.
 export const ATTACK_SPEC = Object.freeze({
   runAttackSpeed: 180, missileFreeze: 0.70, missileFall: 110,
   footballR: 16, footballJump: 1180, screwHitGap: 0.33,
@@ -388,7 +394,10 @@ export function dodgeVisual(p) {
     (p.dodgeKind === 'air' ? 'pirouette' : 'football');
   const dir = p.dodgeDir || p.face || 1;
   return { active: true, form, progress,
-    rotation: progress * Math.PI * 2 * dir };
+    // Football dreht sich in Roll-/Flugrichtung (ballSpin wird
+    // aus der Geschwindigkeit integriert), Pirouette wie bisher.
+    rotation: form === 'football' ? (p.ballSpin || 0)
+      : progress * Math.PI * 2 * dir };
 }
 // Sichtbare Form = Hitbox: Ausweich-Fussball am Boden bzw.
 // Hoch-Spezial-Fussball in der Luft, sonst der Character.
@@ -405,6 +414,52 @@ export function playerBodyBox(pl, x = pl.x) {
       w: r * 2, h: r * 2 };
   }
   return { x, y: pl.y, w: pl.w, h: pl.h };
+}
+// Ball-Drehung (Leon): immer in die Richtung, in die der Ball
+// fliegt/rollt. Rechts = vorwaerts (positiv), links = rueck-
+// waerts, Tempo proportional zur Geschwindigkeit (vx / Radius).
+// Fast senkrechter Flug dreht in Blickrichtung mit, gedaempft
+// nach Vertikaltempo. Gilt fuer Hoch-Spezial, Dodge-Rolle/Spot
+// und Doppelsprung-Ball.
+export function isBallForm(p) {
+  return !!p && (!!p.football ||
+    (p.dodgeT > 0 && p.dodgeForm === 'football'));
+}
+export function ballSpinVelocity(p) {
+  if (!isBallForm(p)) return 0;
+  const dodge = p.dodgeT > 0 && p.dodgeForm === 'football' && !p.football;
+  const r = dodge ? DODGE_SPEC.footballR : ATTACK_SPEC.footballR;
+  let vel = (p.vx || 0) / r;
+  if (dodge && p.dodgeKind === 'spot')
+    vel = (p.dodgeDir || p.face || 1) * 7; // Spot: Drehung auf der Stelle
+  else if (Math.abs(p.vx || 0) < 120)
+    vel += (p.face || 1) * Math.min(14, Math.abs(p.vy || 0) / r) * 0.25;
+  return Math.max(-28, Math.min(28, vel));
+}
+export function updateBallSpin(state, p, dt) {
+  p.spinWhooshCd = Math.max(0, (p.spinWhooshCd || 0) - dt);
+  if (!isBallForm(p)) { p.ballSpinVel = 0; return 0; }
+  const vel = ballSpinVelocity(p);
+  p.ballSpinVel = vel;
+  p.ballSpin = (p.ballSpin || 0) + vel * dt;
+  return vel;
+}
+// Spin-Whoosh (Leon): eigener synthetisierter Sound, der dem
+// Drehen Charakter verleiht. Ausgeloest bei Doppelsprung,
+// Hoch-Spezial und Dodge-Rolle, Pegel/Tonhoehe nach Dreh-
+// tempo, Cooldown pro Spieler gegen Dauer-Nerven. Browser
+// spielt ihn nur, wenn Sound in den Einstellungen an ist.
+export function triggerSpinWhoosh(state, p, level) {
+  if ((p.spinWhooshCd || 0) > 0) return false;
+  p.spinWhooshCd = 0.35;
+  state.spinWhooshCount = (state.spinWhooshCount || 0) + 1;
+  state.spinWhooshLevel = Math.max(0.2, Math.min(1, level));
+  return true;
+}
+export function spinWhooshParams(level, volume = 0.7) {
+  const l = Math.max(0.2, Math.min(1, level || 0.5));
+  return { duration: 0.22 + 0.14 * l, gain: 0.16 * l * volume,
+    freqFrom: 380 + 300 * l, freqTo: 1200 + 1400 * l, q: 6 };
 }
 // Prozent-Anzeige unten mittig (Leon, Smash-Prinzip): Vollbild
 // beide nebeneinander unten in der Mitte, Split-Screen unten
@@ -1001,7 +1056,8 @@ export function makePlayer(id, x) {
     prevInputLeft: false, prevInputRight: false,
     prevInputUp: false, prevInputDown: false,
     rollCancelWindow: 0, rollCancelDir: 0,
-    football: false, footballApex: false, missileFreezeT: 0,
+    football: false, footballApex: false, doubleBall: false,
+    ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     poundLandT: 0, poundImpact: false, prevDown: false,
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
@@ -1162,6 +1218,9 @@ export function makeState(mode = 'cpu', options = {}) {
     itemRules: settings.itemRules, settings,
     round: 1, roundWinner: null,
     hitstopT: 0, bellT: 0, bellCount: 0,
+    spinWhooshCount: 0, spinWhooshLevel: 0,
+    soundOn: options.sound !== false,
+    soundVolume: Math.max(0, Math.min(1, (options.musicVolume ?? 70) / 100)),
     players, projectiles: [],
     enemyCount: settings.enemyCount,
     enemies: makeEnemies(map, settings.enemyCount,
@@ -1288,7 +1347,7 @@ function land(p) {
   // Fussball-Form endet erst auf einer Oberflaeche (Leon):
   // Boden/Plattform ja, Gegnerkopf zaehlt nicht als Landung.
   // Erst ab hier darf wieder angegriffen werden.
-  if (p.football) { p.football = false; p.footballApex = false; p.attackCd = Math.min(p.attackCd, 0.12); }
+  if (p.football) { p.football = false; p.footballApex = false; p.doubleBall = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.airDodgeUsed = false;
   if (p.dodgeKind === 'air' && p.dodgeT > 0) {
     p.dodgeT = 0; p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0; p.landingLag = 0.16; // Air-Dodge-Landung
@@ -1809,7 +1868,7 @@ export function startCoffin(state, attacker, victim) {
   victim.attackT = 0; victim.dodgeT = 0; victim.dodgeKind = '';
   victim.dodgeForm = ''; victim.dodgeSpin = 0;
   victim.screwStunT = 0; victim.ducking = false;
-  victim.football = false; victim.footballApex = false; victim.screwTarget = -1;
+  victim.football = false; victim.footballApex = false; victim.doubleBall = false; victim.screwTarget = -1;
   if (victim.holding) releaseGrab(state, victim);
   state.bellT = ATTACK_SPEC.coffinTime;
   state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
@@ -2005,8 +2064,14 @@ export function endFootballAttack(state, attacker) {
 }
 export function updateScrew(state, dt) {
   for (const attacker of state.players) {
-    if (attacker.football && attacker.vy >= 0)
+    if (attacker.football && attacker.vy >= 0) {
       endFootballAttack(state, attacker);
+      // Doppelsprung-Ball (Leon): am Hoehepunkt wieder Character.
+      if (attacker.doubleBall) {
+        attacker.football = false; attacker.footballApex = false;
+        attacker.doubleBall = false;
+      }
+    }
     if (attacker.screwTarget < 0) continue;
     const victim = state.players[attacker.screwTarget];
     if (!victim || victim.coffinT > 0) { attacker.screwTarget = -1; continue; }
@@ -2297,6 +2362,8 @@ export function stepPlayer(state, p, input, dt) {
       : kind === 'spot' ? FIGHT.shield.spotTime : FIGHT.shield.airTime;
     if (kind === 'roll') { p.face = dodgeDir; p.vx = dodgeDir * 440; }
     if (kind === 'spot') p.vx *= 0.2;
+    if (kind === 'roll' || kind === 'spot')
+      triggerSpinWhoosh(state, p, kind === 'roll' ? 0.65 : 0.4);
     if (kind === 'air') {
       p.airDodgeUsed = true;
       p.vx = dir ? dir * 430 : p.vx * 0.55;
@@ -2485,12 +2552,14 @@ export function stepPlayer(state, p, input, dt) {
   else if (canJump && p.jumpBuffer > 0 && !p.grounded && (!touching || p.football) && p.airJump &&
       !nearGroundForChain(p)) {
     // Einzige Ausnahme als Ball (Leon): ungenutzter Doppelsprung
-    // geht und verwandelt zurueck; verbraucht = Ball bis Boden.
-    if (p.football) {
-      endFootballAttack(state, p);
-      p.football = false; p.footballApex = false; p.attackT = 0;
-      state.message = `${p.name}: Doppelsprung aus dem Fußball!`;
-    }
+    // geht; verbraucht = Ball bis Boden. Der Doppelsprung selbst
+    // verwandelt kurzzeitig in einen Fussball, bis sein
+    // Hoehepunkt erreicht ist, dann wieder Character (Leon).
+    if (p.football) endFootballAttack(state, p);
+    p.football = true; p.footballApex = false; p.doubleBall = true;
+    p.attackT = 0;
+    triggerSpinWhoosh(state, p, 0.75);
+    state.message = `${p.name}: Doppelsprung als Fußball!`;
     p.vy = -MOVE.doubleJumpSpeed;
     p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung';
     // jumpStage bleibt: Landung danach oeffnet trotzdem das
@@ -2714,7 +2783,8 @@ export function stepPlayer(state, p, input, dt) {
       // erst bei Bodenkontakt; Angriff erst nach Landung auf
       // einer Oberflaeche, Koepfe zaehlen nicht.
       p.vx = 0; p.vy = -ATTACK_SPEC.footballJump;
-      p.football = true; p.footballApex = false; p.screwUsed = true;
+      p.football = true; p.footballApex = false; p.doubleBall = false; p.screwUsed = true;
+      triggerSpinWhoosh(state, p, 1);
       p.screwTarget = -1; p.screwHitsDone = 0; p.screwNextHitT = 0;
       startMove('screw');
       p.grounded = false; p.ducking = false;
@@ -3010,6 +3080,7 @@ export function step(state, inputs, dt) {
     stepPlayer(state, pl, inputs[i] ??
       (i===0?inputs[0]:botInput(state,dt,i)), dt);
   });
+  state.players.forEach(pl => { if (!pl.out) updateBallSpin(state, pl, dt); });
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
@@ -3688,7 +3759,7 @@ if (typeof document !== 'undefined') {
         ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
         ctx.save();
         ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
-        ctx.translate(cx0, cy0); ctx.rotate(state.t * 7 * p.face);
+        ctx.translate(cx0, cy0); ctx.rotate(p.ballSpin || 0); // Drehung in Flugrichtung (Leon)
         ctx.fillStyle = '#111827';
         for (const [px, py, pr] of [[0,0,6],[-13,-8,5],[13,-8,5],[-13,9,5],[13,9,5],[0,-16,5],[0,16,5]]) {
           ctx.beginPath();
@@ -4747,7 +4818,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null;
+  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0;
   function playBell() {
     // Dumpfer Glockenturm-Sound beim Sarg (Leon), eigener Ton.
     try {
@@ -4767,6 +4838,37 @@ if (typeof document !== 'undefined') {
         osc.connect(og); og.connect(gain);
         osc.start(t0); osc.stop(t0 + 1.7);
       }
+    } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
+  function playSpinWhoosh(level) {
+    // Spin-Whoosh (Leon): synthetisiertes Rauschen mit Bandpass-
+    // Sweep, Pegel/Tonhoehe nach Drehgeschwindigkeit, kurz und
+    // nicht nervig. Sound-Einstellung wird respektiert (frame()).
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const prm = spinWhooshParams(level, state.soundVolume ?? 0.7);
+      const t0 = bellCtx.currentTime;
+      const len = Math.floor(bellCtx.sampleRate * prm.duration);
+      const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = bellCtx.createBufferSource(); src.buffer = buf;
+      const filter = bellCtx.createBiquadFilter();
+      filter.type = 'bandpass'; filter.Q.value = prm.q;
+      filter.frequency.setValueAtTime(prm.freqFrom, t0);
+      filter.frequency.exponentialRampToValueAtTime(prm.freqTo,
+        t0 + prm.duration * 0.7);
+      filter.frequency.exponentialRampToValueAtTime(prm.freqFrom,
+        t0 + prm.duration);
+      const gain = bellCtx.createGain();
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.002, prm.gain),
+        t0 + prm.duration * 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + prm.duration);
+      src.connect(filter); filter.connect(gain);
+      gain.connect(bellCtx.destination);
+      src.start(t0); src.stop(t0 + prm.duration + 0.02);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
   function frame(now) {
@@ -4789,7 +4891,13 @@ if (typeof document !== 'undefined') {
       step(state, inputs, dt); acc -= dt;
     }
     if ((state.bellCount || 0) !== bellSeen) {
-      bellSeen = state.bellCount || 0; playBell();
+      bellSeen = state.bellCount || 0;
+      if (state.soundOn !== false) playBell();
+    }
+    if ((state.spinWhooshCount || 0) !== whooshSeen) {
+      whooshSeen = state.spinWhooshCount || 0;
+      if (state.soundOn !== false)
+        playSpinWhoosh(state.spinWhooshLevel || 0.5);
     }
     draw();
   }
@@ -4850,6 +4958,9 @@ if (typeof document !== 'undefined') {
         mapPreviewMode:sel.mapPreviewMode, itemRules:sel.itemRules });
       const rebuildEnemies = next.enemyCount !== state.enemyCount;
       const rebuildCoins = next.settings.coinCount !== state.settings?.coinCount;
+      state.soundOn = sel.sound !== false;
+      state.soundVolume = Math.max(0, Math.min(1,
+        (sel.musicVolume ?? 70) / 100));
       Object.assign(state, { spritesToWin:next.spritesToWin,
         roundsToWin:next.roundsToWin, livesSetting:next.livesSetting,
         botLevel:next.botLevel, rouletteRate:next.rouletteRate,
@@ -4957,5 +5068,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-apex-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-spin-1',{updateViaCache:'none'}).catch(() => {});
 }

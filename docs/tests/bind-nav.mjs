@@ -1,4 +1,4 @@
-// football-apex-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// football-spin-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('football-apex-1')&&sw.includes('football-apex-1')&&
-   sw.includes('src/menus.js?v=football-apex-1'),'cache football-apex-1');
+ok(html.includes('football-spin-1')&&sw.includes('football-spin-1')&&
+   sw.includes('src/menus.js?v=football-spin-1'),'cache football-spin-1');
 console.log(`bind-nav ${n} ok`);

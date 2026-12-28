@@ -4,7 +4,8 @@
 // leichte Spieler-Collision.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, FIGHT, ATTACK_SPEC, attackHitboxes,
-  quickKindFor } from '../src/basic.js';
+  quickKindFor, ballSpinVelocity, dodgeVisual, spinWhooshParams }
+  from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -202,9 +203,19 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   step(s,[{...spec,up:true},idle],DT);
   for (let i=0;i<200 && !p.footballApex;i++) step(s,[idle,idle],DT);
   ok(p.football && p.airJump,'Ball im Fall, Doppelsprung noch frei');
-  step(s,[jump,idle],DT);
-  ok(!p.football && !p.airJump && p.vy < -600 && p.lastJump === 'Doppelsprung',
-     'Ungenutzter Doppelsprung: raus aus dem Ball, verbraucht');
+  const whoosh0 = s.spinWhooshCount;
+  step(s,[{...jump,right:true},idle],DT);
+  ok(p.football && p.doubleBall && !p.airJump && p.vy < -600 &&
+     p.lastJump === 'Doppelsprung',
+     'Ungenutzter Doppelsprung: bleibt Ball bis zu seinem Hoehepunkt');
+  ok(s.spinWhooshCount > whoosh0,'Doppelsprung loest Spin-Whoosh aus');
+  const spin0 = p.ballSpin;
+  run(s,{...idle,right:true},12);
+  ok(p.ballSpin > spin0 && p.ballSpinVel > 0,
+     'Ball dreht sich vorwaerts in Flugrichtung rechts');
+  for (let i=0;i<200 && p.football;i++) step(s,[{...idle,jump:true,right:true},idle],DT);
+  ok(!p.football && !p.doubleBall && p.vy >= 0,
+     'Hoehepunkt des Doppelsprungs: wieder Character');
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 20; q.face = 1; s2.players[1].x = 900; q.airJump = false;
   step(s2,[{...spec,up:true},idle],DT);
@@ -214,6 +225,59 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(q.football && q.vy > vy0,'Doppelsprung verbraucht: bleibt Ball bis zum Boden');
   for (let i=0;i<400 && !q.grounded;i++) step(s2,[idle,idle],DT);
   ok(q.grounded && !q.football && q.airJump,'Landung: Character zurueck, Doppelsprung wieder frei');
+}
+// Normaler Doppelsprung aus Character-Form: Ball bis Apex (Leon)
+{
+  const jump = { ...idle, jump:true, jumpPressed:true };
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.y = 300; p.grounded = false; p.vy = 200; p.vx = -300;
+  p.face = -1; p.airJump = true; p.coyote = 0; s.players[1].x = 1200;
+  step(s,[{...jump,left:true},idle],DT);
+  ok(p.football && p.doubleBall && p.vy < -600,
+     'Doppelsprung verwandelt in Fussball');
+  const spin0 = p.ballSpin;
+  run(s,{...idle,left:true},12);
+  ok(p.ballSpin < spin0 && p.ballSpinVel < 0,
+     'Ball dreht sich rueckwaerts in Flugrichtung links');
+  for (let i=0;i<200 && p.football;i++) step(s,[{...idle,jump:true,left:true},idle],DT);
+  ok(!p.football && p.vy >= 0,'Apex Doppelsprung: wieder Character');
+  p.attackCd = 0;
+  step(s,[quick,idle],DT);
+  ok(p.attackT > 0 && p.attackKind !== 'screw',
+     'Nach Apex wieder normal angreifen');
+}
+// Ball-Drehung in jeder Animation + Whoosh-Parameter (Leon)
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 500; p.face = 1; s.players[1].x = 1200;
+  const w0 = s.spinWhooshCount;
+  step(s,[{...spec,up:true},idle],DT);
+  ok(s.spinWhooshCount > w0 && s.spinWhooshLevel >= 0.9,
+     'Hoch-Spezial loest starken Spin-Whoosh aus');
+  p.vx = 320; ok(ballSpinVelocity(p) > 15,'Flug rechts = Drehung vorwaerts, Tempo proportional');
+  p.vx = -320; ok(ballSpinVelocity(p) < -15,'Flug links = Drehung rueckwaerts');
+  p.vx = 160; const slow = ballSpinVelocity(p);
+  p.vx = 320; ok(ballSpinVelocity(p) > slow * 1.8,
+     'Doppelte Geschwindigkeit = etwa doppelte Drehgeschwindigkeit');
+  // Dodge-Rolle rechts/links
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 500; q.face = 1; s2.players[1].x = 1200;
+  step(s2,[{...idle,shield:true,shieldPressed:true},idle],DT);
+  run(s2,{...idle,shield:true},3);
+  const w2 = s2.spinWhooshCount;
+  step(s2,[{...idle,shield:true,right:true},idle],DT);
+  ok(q.dodgeForm === 'football' && q.vx > 0 &&
+     ballSpinVelocity(q) > 0 && dodgeVisual(q).rotation === q.ballSpin,
+     'Dodge-Rolle rechts: Ball dreht vorwaerts');
+  ok(s2.spinWhooshCount > w2,'Dodge-Rolle loest Spin-Whoosh aus');
+  const spinR = q.ballSpin; run(s2,idle,10);
+  ok(q.ballSpin > spinR,'Rollender Ball dreht sichtbar weiter');
+  const prm = spinWhooshParams(1, 0.7), prmS = spinWhooshParams(0.3, 0.7);
+  ok(prm.gain > prmS.gain && prm.freqTo > prmS.freqTo,
+     'Whoosh Pegel/Tonhoehe steigen mit Drehgeschwindigkeit');
+  const s3 = makeState('2p', { sound:false, musicVolume:50 });
+  ok(s3.soundOn === false && s3.soundVolume === 0.5,
+     'Sound-Einstellung kommt im Spiel an (Whoosh respektiert sie)');
 }
 // Schild blockt den Fussball, keine Sequenz (nur Grab kontert)
 {
@@ -252,10 +316,12 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('football-apex-1') && sw.includes('football-apex-1'),
-     'Cache-Bust football-apex-1');
+  ok(html.includes('football-spin-1') && sw.includes('football-spin-1'),
+     'Cache-Bust football-spin-1');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
-     html.includes('ungenutzter Doppelsprung'),
-     'Hilfe erklaert Apex-Mechanik');
+     html.includes('ungenutzter Doppelsprung') &&
+     html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&
+     html.includes('Spin-Whoosh-Sound'),
+     'Hilfe erklaert Apex-/Doppelsprung-Ball-Mechanik');
 }
 console.log(`attack-spec tests ${n} ok`);

@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=football-apex-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=football-apex-1';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=football-apex-1';
+import { MAPS } from './maps.js?v=football-spin-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=football-spin-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=football-spin-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -343,7 +343,8 @@ function startMatch(){
       enemyCount:selection.enemyCount, rouletteRate:selection.rouletteRate,
       customMoves:selection.customMoves,
       mapPreviewMode:selection.mapPreviewMode,
-      itemRules:selection.itemRules });
+      itemRules:selection.itemRules,
+      sound:selection.sound, musicVolume:selection.musicVolume });
   const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
   setMusic(themeForCourse(mapId || 'menu'));
   try { if (selection.sound) music.jingle('start'); } catch {}
@@ -2873,4 +2874,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-apex-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-spin-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
