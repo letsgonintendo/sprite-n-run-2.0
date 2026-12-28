@@ -70,6 +70,23 @@ for(const m of MAPS){
   ok(p.percent===hp-8 && p.sprites===2 && s.droppedSprites.length===0,
      'Treffer ohne Dose kostet Prozent, Sprite bleibt bis K.O.');
 }
+// Dose: jede gibt +15 % zurueck, gedeckelt bei 500 %, Tank bleibt
+{
+  const s=makeState('2p',{map:'Grasland'}), p=s.players[0], foe=s.players[1];
+  p.percent=400; ok(giveDose(s,p)===15 && p.percent===415 && p.powerHits===2,
+    'Dose 400 -> 415 % + Tank');
+  p.percent=490; ok(giveDose(s,p)===10 && p.percent===500,
+    'Dose 490 -> 500 % gedeckelt');
+  ok(giveDose(s,p)===0 && p.percent===500 && p.powerHits===2,
+    'Dose bei 500 % bleibt 500 %');
+  p.percent=400; p.coins=7; collectCoin(s,p);
+  ok(p.percent===415 && p.coins===0,'Dose aus 8 Muenzen +15 %');
+  const hp=p.percent; p.invuln=0;
+  hurt(s,foe,p,1,{x:300,y:-200});
+  ok(p.percent===hp && p.powerHits===1,'Tank-Wirkung bleibt zusaetzlich');
+  ok(html.includes('+15 %') && html.includes('gedeckelt bei 500 %'),
+    'Hilfe nennt +15 % und 500-%-Deckel');
+}
 // Item-Box: Anzeige wechselt, Treffer von unten gibt Dose/Muenzen, laedt nach
 {
   const s=makeState('2p',{map:'Grasland'}), p=s.players[0];
@@ -81,10 +98,11 @@ for(const m of MAPS){
   ok(!!box,'Item-Box auf Grasland');
   s.t=0; // Phase so waehlen, dass Dose gezeigt wird
   while(itemBoxKind(s,box.x,box.y)!=='dose') s.t+=0.5;
+  p.percent=400;
   p.x=box.x*UNIT+6; p.y=(box.y+1)*UNIT+4; p.vy=-700; p.grounded=false;
   const cans=p.cans;
   for(let i=0;i<20&&p.cans===cans;i++) step(s,[idle,idle],1/120);
-  ok(p.cans===cans+1 && p.powerHits===2,'Item-Box gibt Power-Dose');
+  ok(p.cans===cans+1 && p.powerHits===2 && p.percent===415,'Item-Box-Dose +15 %');
   ok(s.usedItems.has(box.x+','+box.y),'Item-Box benutzt + Nachladezeit');
 }
 // Plattform einseitig + Stufe hochsteigen (Physics-Anpassung)
@@ -125,8 +143,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('menu-nav-1')&&sw.includes('menu-nav-1')&&
-   sw.includes('src/maps.js?v=menu-nav-1'),'Cache-Bust menu-nav-1');
+ok(html.includes('dose-heal-1')&&sw.includes('dose-heal-1')&&
+   sw.includes('src/maps.js?v=dose-heal-1'),'Cache-Bust dose-heal-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

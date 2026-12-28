@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=menu-nav-1';
+import { MAPS, mapByName } from './maps.js?v=dose-heal-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -207,6 +207,10 @@ export const ATTACK_SPEC = Object.freeze({
 // Smash. Kein Trefferereignis macht mehr als 50 % Schaden; bei
 // 0 % kommt der Sarg mit Kreuz + Glockenturm, dann Leben/Respawn.
 export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
+// Power-Dose (Leon): jede Dose gibt sofort +15 % zurueck,
+// gedeckelt bei 500 % (nie darueber), und tankt zusaetzlich
+// die naechsten 2 Treffer.
+export const DOSE_SPEC = Object.freeze({ heal: 15, tankHits: 2, tankTime: 20 });
 export const DAMAGE_SPEC = Object.freeze({
   jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
   down: 10, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
@@ -1296,16 +1300,18 @@ function moveAndCollide(state, p, dt) {
 
 export function giveDose(state, p) {
   p.cans = (p.cans || 0) + 1;
-  if ((p.powerHits || 0) < 2) {
-    // Power-Dose austrinken: tankt die naechsten 2 Treffer,
-    // Character/Hitbox bleiben gleich (Physics-sicher).
-    p.powerHits = 2; p.powerT = 20;
-    state.message = `${p.name}: 🥫 Power-Dose! Tankt 2 Treffer`;
-  } else {
-    // Schon am Tanken: Dose gibt Prozent zurueck (nie ueber 500 %)
-    p.percent = Math.min(PERCENT_SPEC.max, (p.percent ?? PERCENT_SPEC.max) + 25);
-    state.message = `${p.name}: 🥫 Power-Dose! +25 % (${Math.ceil(p.percent)} %)`;
-  }
+  // Jede Dose: sofort +15 % (Leon), gedeckelt bei 500 %.
+  const before = p.percent ?? PERCENT_SPEC.max;
+  p.percent = Math.min(PERCENT_SPEC.max, before + DOSE_SPEC.heal);
+  p.lastDoseHeal = Math.round(p.percent - before);
+  p.doseHealT = 0.9; // gruener +X-Effekt + Prozent-Pop
+  // Zusaetzlich wie bisher: tankt die naechsten 2 Treffer,
+  // Character/Hitbox bleiben gleich (Physics-sicher).
+  p.powerHits = DOSE_SPEC.tankHits; p.powerT = DOSE_SPEC.tankTime;
+  state.message = p.lastDoseHeal > 0
+    ? `${p.name}: 🥫 Power-Dose! +${p.lastDoseHeal} % (${Math.ceil(p.percent)} %) · tankt 2 Treffer`
+    : `${p.name}: 🥫 Power-Dose! Schon 500 % · tankt 2 Treffer`;
+  return p.lastDoseHeal;
 }
 export function collectCoin(state, p) {
   p.coins = (p.coins || 0) + 1;
@@ -1418,6 +1424,7 @@ function updateCollectibles(state, dt) {
   }
   for (const p of state.players) {
     if (p.powerT > 0) { p.powerT -= dt; if (p.powerT <= 0) p.powerHits = 0; }
+    if ((p.doseHealT || 0) > 0) p.doseHealT = Math.max(0, p.doseHealT - dt);
   }
   const touches = (p, x, y, r) => {
     const cx = nearestLoopX(x, p.x + p.w / 2);
@@ -4127,6 +4134,17 @@ if (typeof document !== 'undefined') {
       ctx.font = '19px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('🥫', cx + 30, pl.y - 12);
     }
+    for (const pl of state.players) if ((pl.doseHealT || 0) > 0 && !pl.out) {
+      const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
+      const rise = (0.9 - pl.doseHealT) * 34;
+      ctx.save(); ctx.globalAlpha = Math.min(1, pl.doseHealT / 0.45);
+      ctx.font = '900 22px system-ui'; ctx.textAlign = 'center';
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,83,45,.9)';
+      const label = pl.lastDoseHeal > 0 ? `+${pl.lastDoseHeal} %` : '500 %';
+      ctx.strokeText(label, cx, pl.y - 26 - rise);
+      ctx.fillStyle = '#4ade80'; ctx.fillText(label, cx, pl.y - 26 - rise);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -4324,7 +4342,8 @@ if (typeof document !== 'undefined') {
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
       const pctText = `${pct}%`;
       ctx.strokeText(pctText, box.w / 2, 68*fs);
-      ctx.fillStyle = pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
+      ctx.fillStyle = (pl.doseHealT || 0) > 0 ? '#22c55e'
+        : pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
         : pct > 80 ? '#fb923c' : '#ef4444';
       ctx.fillText(pctText, box.w / 2, 68*fs);
       ctx.fillStyle = '#334155'; ctx.font = `800 ${Math.round(12*fs)}px system-ui`;
@@ -4687,5 +4706,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=menu-nav-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dose-heal-1',{updateViaCache:'none'}).catch(() => {});
 }
