@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('dose-heal-1')&&sw.includes('dose-heal-1')&&
-   basic.includes('dose-heal-1'),'cache dose-heal-1');
+ok(html.includes('dose-heal-2')&&sw.includes('dose-heal-2')&&
+   basic.includes('dose-heal-2'),'cache dose-heal-2');
 console.log(`split-2p ${n} ok`);

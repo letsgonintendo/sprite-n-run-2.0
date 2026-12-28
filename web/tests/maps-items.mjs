@@ -3,6 +3,7 @@
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, MAPS, setActiveMap, blockAt, UNIT,
   itemBoxKind, touchLayoutHidden, collectCoin, giveDose, hurt,
+  updateEmptyCans, DOSE_SPEC, stepPlayer,
   inputAssignment, inputModeLabel }
   from '../src/basic.js';
 const root=new URL('../',import.meta.url).pathname;
@@ -87,6 +88,46 @@ for(const m of MAPS){
   ok(html.includes('+15 %') && html.includes('gedeckelt bei 500 %'),
     'Hilfe nennt +15 % und 500-%-Deckel');
 }
+// Trinken wie 1.0, leere Dose liegt, Tritt stunnt 0,2 s (Leon)
+{
+  const s=makeState('2p',{map:'Grasland'}), p=s.players[0], foe=s.players[1];
+  ok(!basic.includes('🥫×'),'kein Dosen-Icon neben Name/HUD');
+  p.percent=400; giveDose(s,p);
+  ok(p.drinkT===DOSE_SPEC.drinkTime && s.emptyCans.length===0,
+     'Trink-Animation startet');
+  updateEmptyCans(s,DOSE_SPEC.drinkTime);
+  ok(s.emptyCans.length===1,'leere Dose wird weggeworfen');
+  const can=s.emptyCans[0];
+  can.x=p.x+p.w/2+24; can.y=p.y+p.h-14; can.vx=0; can.vy=0;
+  can.grounded=true; can.armed=false; can.life=5;
+  p.vx=220; p.face=1;
+  updateEmptyCans(s,1/120);
+  ok(can.armed && can.vx>300 && can.vy<0,'seitlicher Tritt bewegt Dose');
+  const hp=foe.percent;
+  can.x=foe.x+foe.w/2; can.y=foe.y+foe.h-14; can.vx=430; can.vy=0;
+  updateEmptyCans(s,1/120);
+  ok(foe.canStunT===0.2 && foe.percent===hp && s.emptyCans.length===0,
+     'getretene Dose stunnt exakt 0,2 s ohne Prozent-Schaden');
+  stepPlayer(s,foe,{...idle,right:true},0.1);
+  ok(foe.canStunT>0 && foe.canStunT<0.11,'Stun laeuft, keine Steuerung');
+  stepPlayer(s,foe,{...idle,right:true},0.11);
+  ok(foe.canStunT===0,'Stun nach 0,2 s vorbei');
+  // Schild blockt den Dosen-Stun mit Glow/Shrink
+  foe.shielding=true; foe.shieldAge=1; foe.invuln=0;
+  const shieldHp=foe.shieldHp;
+  s.emptyCans.push({x:foe.x+foe.w/2,y:foe.y+foe.h-14,w:22,h:28,
+    vx:430,vy:0,life:5,rot:0,vr:0,owner:0,kickedBy:0,armed:true,grounded:false});
+  updateEmptyCans(s,1/120);
+  ok(foe.canStunT===0 && foe.shieldHp<shieldHp && foe.shieldGlowT>0,
+     'Schild blockt Dosen-Stun mit Glow');
+  // Liegen bleiben + verschwinden nach 5 s
+  s.emptyCans.push({x:p.x+200,y:p.y+p.h-14,w:22,h:28,vx:0,vy:0,
+    life:0.1,rot:0,vr:0,owner:0,kickedBy:-1,armed:false,grounded:true});
+  updateEmptyCans(s,0.2);
+  ok(s.emptyCans.length===0,'leere Dose verschwindet nach Ablauf');
+  ok(DOSE_SPEC.emptyLife===5 && html.includes('stunnt einen getroffenen Gegner 0,2 s'),
+     'Hilfe nennt 5 s Liegen + 0,2 s Stun');
+}
 // Item-Box: Anzeige wechselt, Treffer von unten gibt Dose/Muenzen, laedt nach
 {
   const s=makeState('2p',{map:'Grasland'}), p=s.players[0];
@@ -143,8 +184,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('dose-heal-1')&&sw.includes('dose-heal-1')&&
-   sw.includes('src/maps.js?v=dose-heal-1'),'Cache-Bust dose-heal-1');
+ok(html.includes('dose-heal-2')&&sw.includes('dose-heal-2')&&
+   sw.includes('src/maps.js?v=dose-heal-2'),'Cache-Bust dose-heal-2');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

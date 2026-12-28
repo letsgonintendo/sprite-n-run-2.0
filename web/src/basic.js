@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=dose-heal-1';
+import { MAPS, mapByName } from './maps.js?v=dose-heal-2';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -210,7 +210,9 @@ export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
 // Power-Dose (Leon): jede Dose gibt sofort +15 % zurueck,
 // gedeckelt bei 500 % (nie darueber), und tankt zusaetzlich
 // die naechsten 2 Treffer.
-export const DOSE_SPEC = Object.freeze({ heal: 15, tankHits: 2, tankTime: 20 });
+export const DOSE_SPEC = Object.freeze({ heal: 15, tankHits: 2, tankTime: 20,
+  drinkTime: 0.45, emptyLife: 5, emptyStun: 0.2,
+  kickVx: 430, kickVy: -260 });
 export const DAMAGE_SPEC = Object.freeze({
   jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
   down: 10, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
@@ -948,6 +950,7 @@ export function makePlayer(id, x) {
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, coffinAttacker: null, hitAnimT: 0,
     sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
+    drinkT: 0, drinkQueue: 0, canStunT: 0,
     lives: 5, roundWins: 0,
     prevShieldDown: false,
     color: id === 0 ? '#3b82f6' : '#ef4444',
@@ -1116,7 +1119,7 @@ export function makeState(mode = 'cpu', options = {}) {
     sprite: { x: firstSprite[0] * UNIT + UNIT / 2,
       y: firstSprite[1] * UNIT + UNIT / 2, r: 22,
       active: true, respawnT: 0, spawnIndex: Math.floor(spriteTiles.length / 2) },
-    droppedSprites: [],
+    droppedSprites: [], emptyCans: [],
     sphere: { x: firstSprite[0] * UNIT + UNIT / 2,
       y: firstSprite[1] * UNIT + UNIT / 2, r: 16 },
   };
@@ -1308,6 +1311,10 @@ export function giveDose(state, p) {
   // Zusaetzlich wie bisher: tankt die naechsten 2 Treffer,
   // Character/Hitbox bleiben gleich (Physics-sicher).
   p.powerHits = DOSE_SPEC.tankHits; p.powerT = DOSE_SPEC.tankTime;
+  // Trinken wie 1.0 (Leon): Dose an den Mund, danach wirft der
+  // Character die leere Dose auf den Boden (siehe updateEmptyCans).
+  if ((p.drinkT || 0) > 0) p.drinkQueue = (p.drinkQueue || 0) + 1;
+  else p.drinkT = DOSE_SPEC.drinkTime;
   state.message = p.lastDoseHeal > 0
     ? `${p.name}: 🥫 Power-Dose! +${p.lastDoseHeal} % (${Math.ceil(p.percent)} %) · tankt 2 Treffer`
     : `${p.name}: 🥫 Power-Dose! Schon 500 % · tankt 2 Treffer`;
@@ -1348,7 +1355,7 @@ export function resetRound(state) {
     return p;
   });
   state.projectiles = []; state.bombs = []; state.explosions = [];
-  state.droppedSprites = []; state.usedItems = new Map();
+  state.droppedSprites = []; state.emptyCans = []; state.usedItems = new Map();
   state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34]);
   for (const coin of state.coins || []) { coin.taken = false; coin.respawnT = 0; }
   const tiles = map?.sprites?.length ? map.sprites : ARENA.sprites;
@@ -1415,6 +1422,100 @@ export function collectSprite(state, p) {
   if (p.sprites >= (state.spritesToWin || 5))
     winRound(state, p, `(${p.sprites} Sprites)`);
 }
+
+// Leere Dosen (Leon, wie 1.0 + Tritt): Nach dem Trinken wirft der
+// Character die Dose weg, sie bleibt 5 s liegen, kann seitlich
+// getreten werden und stunnt einen getroffenen Gegner 0,2 s
+// (kein Prozent-Schaden). Schild blockt mit Glow/Shrink.
+export function updateEmptyCans(state, dt) {
+  if (!state.emptyCans) state.emptyCans = [];
+  setActiveMap(state.map || state.mapId || 'arena');
+  for (const p of state.players) {
+    if ((p.drinkT || 0) > 0) {
+      p.drinkT = Math.max(0, p.drinkT - dt);
+      if (p.drinkT === 0) {
+        state.emptyCans.push({
+          x: wrapX(p.x + p.w / 2 + p.face * 18), y: p.y + p.h / 2 - 8,
+          w: 22, h: 28, vx: p.face * 265 + (p.vx || 0) * 0.3, vy: -250,
+          life: DOSE_SPEC.emptyLife, rot: 0, vr: p.face * 9,
+          owner: p.id, kickedBy: -1, armed: false, grounded: false,
+        });
+        if ((p.drinkQueue || 0) > 0) {
+          p.drinkQueue -= 1; p.drinkT = DOSE_SPEC.drinkTime;
+        }
+      }
+    }
+  }
+  const solidAt = (x, y) => {
+    const b = blockAt(Math.floor(x / UNIT), Math.floor(y / UNIT));
+    return b && b.solid ? b : null;
+  };
+  state.emptyCans = state.emptyCans.filter(can => {
+    can.life -= dt;
+    if (can.life <= 0) return false;
+    can.vy = Math.min(900, can.vy + 1450 * dt);
+    can.x = wrapX(can.x + can.vx * dt);
+    can.y += can.vy * dt;
+    can.rot += can.vr * dt;
+    // Boden: aufsetzen, abprallen, ausrollen
+    const below = solidAt(can.x, can.y + can.h / 2);
+    can.grounded = false;
+    if (below && can.vy >= 0) {
+      can.y = Math.floor((can.y + can.h / 2) / UNIT) * UNIT - can.h / 2;
+      if (can.vy > 220) { can.vy = -can.vy * 0.42; can.vx *= 0.7; }
+      else {
+        can.vy = 0; can.grounded = true;
+        can.vx *= Math.max(0, 1 - 3.2 * dt);
+        if (Math.abs(can.vx) < 12) can.vx = 0;
+        can.vr = can.vx / 11;
+      }
+    }
+    // Wand seitlich: abprallen
+    const side = solidAt(can.x + Math.sign(can.vx) * can.w / 2, can.y);
+    if (side && !side.oneWay && Math.abs(can.vx) > 30) {
+      can.vx = -can.vx * 0.5; can.vr = can.vx / 11;
+    }
+    if (can.y > WORLD.h + 60) return false;
+    // Seitlich treten: Character laeuft gegen die liegende Dose
+    for (const p of state.players) {
+      if (p.out || p.coffinT > 0) continue;
+      const dx = loopDelta(p.x + p.w / 2, can.x);
+      const overlap = Math.abs(dx) < p.w / 2 + can.w / 2 &&
+        can.y + can.h / 2 > p.y + p.h * 0.45 &&
+        can.y - can.h / 2 < p.y + p.h + 4;
+      if (!overlap) continue;
+      if (can.armed && Math.abs(can.vx) > 120 && p.id !== can.kickedBy) {
+        // Getretene Dose trifft Gegner: 0,2 s Stun, kein Prozent
+        if (p.dodgeT > 0) continue;
+        const dir = Math.sign(can.vx) || 1;
+        if (p.shielding && p.shieldBreakT <= 0) {
+          const kicker = state.players[can.kickedBy] || p;
+          hurt(state, kicker, p, dir,
+            { percentDamage: 0, shieldDamage: 3, x: 120, y: -60 });
+        } else {
+          p.canStunT = DOSE_SPEC.emptyStun;
+          p.vx = dir * 160; p.attackT = 0; p.charging = false;
+          p.shielding = false; p.ducking = false;
+          state.message = `${p.name}: 🥫 Leere Dose! 0,2 s gestunnt`;
+        }
+        return false; // Dose verschwindet nach dem Treffer
+      }
+      const moving = Math.abs(p.vx || 0) > 40;
+      if ((can.grounded || Math.abs(can.vx) < 60) && moving &&
+          Math.sign(p.vx) === Math.sign(dx || p.face)) {
+        const dir = Math.sign(p.vx) || p.face || 1;
+        can.vx = dir * DOSE_SPEC.kickVx + p.vx * 0.3;
+        can.vy = DOSE_SPEC.kickVy;
+        can.grounded = false; can.armed = true; can.kickedBy = p.id;
+        can.vr = dir * 12;
+        can.x = wrapX(can.x + dir * (p.w / 2 + can.w / 2 + 2 - Math.abs(dx)));
+        state.message = `${p.name} tritt die leere Dose!`;
+      }
+    }
+    return true;
+  });
+}
+
 function updateCollectibles(state, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
   if (!state.usedItems) state.usedItems = new Map();
@@ -1977,6 +2078,15 @@ export function stepPlayer(state, p, input, dt) {
     // Vom Fussball gestunnt und mit hochgezogen (Leon): keine
     // Aktion, Position/Verhaeltnis haelt der Angreifer in step().
     p.vx = 0; p.vy = 0; p.shielding = false; p.ducking = false;
+    return;
+  }
+  if ((p.canStunT || 0) > 0) {
+    // Leere-Dosen-Stun exakt 0,2 s (Leon): keine Aktion.
+    p.canStunT = Math.max(0, p.canStunT - dt);
+    p.shielding = false; p.ducking = false; p.attackT = 0;
+    p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
+    if (p.grounded) p.vx *= Math.max(0, 1 - 7 * dt);
+    moveAndCollide(state, p, dt);
     return;
   }
   if (p.throwStunT > 0) {
@@ -2817,6 +2927,7 @@ export function step(state, inputs, dt) {
   });
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
+  updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
   updateEnemies(state, dt); // Gegner wie 1.0
   // Spezial-Projektile: sichtbare Groesse = Hitbox, Block stoppt sie.
   // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
@@ -4131,8 +4242,6 @@ if (typeof document !== 'undefined') {
       ctx.setLineDash([8, 7]); ctx.lineDashOffset = -state.t * 40;
       ctx.beginPath(); ctx.ellipse(cx, pl.y + pl.h/2, 34, 56, 0, 0, 7); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.font = '19px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText('🥫', cx + 30, pl.y - 12);
     }
     for (const pl of state.players) if ((pl.doseHealT || 0) > 0 && !pl.out) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
@@ -4143,6 +4252,34 @@ if (typeof document !== 'undefined') {
       const label = pl.lastDoseHeal > 0 ? `+${pl.lastDoseHeal} %` : '500 %';
       ctx.strokeText(label, cx, pl.y - 26 - rise);
       ctx.fillStyle = '#4ade80'; ctx.fillText(label, cx, pl.y - 26 - rise);
+      ctx.restore();
+    }
+    // Trinken wie 1.0 (Leon): Dose sichtbar am Mund, Kopf zurueck
+    for (const pl of state.players) if ((pl.drinkT || 0) > 0 && !pl.out) {
+      const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
+      const prog = 1 - pl.drinkT / DOSE_SPEC.drinkTime;
+      const lift = Math.sin(Math.min(1, prog) * Math.PI);
+      ctx.save();
+      ctx.translate(cx + pl.face * 16, pl.y + 16 - lift * 8);
+      ctx.rotate(pl.face * (-0.5 - lift * 0.9));
+      ctx.font = '24px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('🥫', 0, 8);
+      ctx.restore();
+      ctx.save(); ctx.strokeStyle = pl.color; ctx.lineWidth = 7;
+      ctx.lineCap = 'round'; ctx.beginPath();
+      ctx.moveTo(cx + pl.face * 8, pl.y + 34);
+      ctx.lineTo(cx + pl.face * 16, pl.y + 18 - lift * 8); ctx.stroke();
+      ctx.restore();
+    }
+    // Leere Dosen auf dem Boden, blenden am Ende aus
+    for (const can of state.emptyCans || []) {
+      const cx = nearestLoopX(can.x, camX + view.w/2) - camX;
+      if (cx < -60 || cx > view.w + 60) continue;
+      ctx.save();
+      ctx.globalAlpha = can.life < 0.7 ? Math.max(0, can.life / 0.7) : 1;
+      ctx.translate(cx, can.y); ctx.rotate(can.rot || 0);
+      ctx.font = '24px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('🥫', 0, 8);
       ctx.restore();
     }
     ctx.restore();
@@ -4348,7 +4485,7 @@ if (typeof document !== 'undefined') {
       ctx.fillText(pctText, box.w / 2, 68*fs);
       ctx.fillStyle = '#334155'; ctx.font = `800 ${Math.round(12*fs)}px system-ui`;
       ctx.fillText(`Runden ${values.roundWins}/${state.roundsToWin || 1}` +
-        `${values.powerHits > 0 ? ` · 🥫×${values.powerHits}` : ''}`,
+        ``,
         box.w / 2, 86*fs);
       ctx.restore();
     }
@@ -4487,7 +4624,7 @@ if (typeof document !== 'undefined') {
     const score = pl => `✨ ${pl.sprites || 0}/${state.spritesToWin || 5} · ` +
       `❤️ Leben ${(state.livesSetting ?? pl.lives) >= 100 ? '∞' : (pl.lives ?? state.livesSetting ?? 5)} · ` +
       `Runden ${pl.roundWins || 0}/${state.roundsToWin || 1} · ` +
-      `K.O. ${pl.kos} · 🪙 ${pl.coins || 0}/8${(pl.powerHits||0)>0 ? ` · 🥫×${pl.powerHits}` : ''}`;
+      `K.O. ${pl.kos} · 🪙 ${pl.coins || 0}/8`;
     setText('score1', score(a));
     setText('score2', score(b));
     setText('player1Name',a.name); setText('player2Name',b.name);
@@ -4566,6 +4703,8 @@ if (typeof document !== 'undefined') {
   // Hooks fuer die 1.0-Menues (src/menus.js)
   window.__snr2 = {
     start,
+    state: () => state,
+    giveDose: (i = 0) => state && giveDose(state, state.players[i]),
     pause: () => { paused = true; clearInputs(); },
     resume: () => {
       clearInputs();
@@ -4706,5 +4845,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dose-heal-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dose-heal-2',{updateViaCache:'none'}).catch(() => {});
 }
