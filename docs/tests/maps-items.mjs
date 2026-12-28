@@ -19,15 +19,15 @@ ok(MAPS.length===17,'17 Maps aus 1.0');
 ok(MAPS.map(m=>m.name).includes('Cyberpunk-Stadt') &&
    MAPS.map(m=>m.name).includes('Weihnachtsmarkt'),'Map-Namen wie 1.0');
 for(const m of MAPS){
-  ok(m.grid.length===15 && m.grid.every(r=>r.length===m.width),m.name+' Raster 15 hoch');
+  ok(m.grid.length===30 && m.grid.every(r=>r.length===m.width),m.name+' Raster 30 hoch (doppelt)');
   const flat=m.grid.join('');
   ok([...flat].filter(c=>c==='?').length>=4,m.name+' Item-Boxen');
   ok(m.coins.length>=8 && m.sprites.length>=6,m.name+' Muenzen+Sprite-Spawns');
   ok(m.coins.every(([x,y])=>m.grid[y][x]==='.') &&
      m.sprites.every(([x,y])=>m.grid[y][x]==='.'),m.name+' Collectibles nicht in Bloecken');
   // Item-Boxen: mindestens 2 freie Bloecke darunter
-  for(let y=0;y<15;y++) for(let x=0;x<m.width;x++) if(m.grid[y][x]==='?'){
-    let sup=15; for(let yy=y+1;yy<15;yy++) if(m.grid[yy][x]!=='.'){sup=yy;break;}
+  for(let y=0;y<30;y++) for(let x=0;x<m.width;x++) if(m.grid[y][x]==='?'){
+    let sup=30; for(let yy=y+1;yy<30;yy++) if(m.grid[yy][x]!=='.'&&m.grid[yy][x]!=='L'){sup=yy;break;}
     ok(sup-y>=3,m.name+' Item-Box Abstand '+x+','+y);
   }
   // Spawns frei (2 Reihen ueber dem Boden kein Block)
@@ -152,7 +152,7 @@ for(const m of MAPS){
   ok(itemBoxKind({t:0},0,0)!==itemBoxKind({t:0.6},0,0),'Item-Anzeige wechselt');
   // erste Item-Box finden und von unten dagegen springen
   let box=null;
-  for(let y=0;y<15&&!box;y++) for(let x=0;x<s.map.width;x++)
+  for(let y=0;y<30&&!box;y++) for(let x=0;x<s.map.width;x++)
     if(s.map.grid[y][x]==='?'){box={x,y};break;}
   ok(!!box,'Item-Box auf Grasland');
   s.t=0; // Phase so waehlen, dass Dose gezeigt wird
@@ -202,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('cyber-art-3')&&sw.includes('cyber-art-3')&&
-   sw.includes('src/maps.js?v=cyber-art-3'),'Cache-Bust cyber-art-3');
+ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1')&&
+   sw.includes('src/maps.js?v=depth-ladder-1'),'Cache-Bust depth-ladder-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

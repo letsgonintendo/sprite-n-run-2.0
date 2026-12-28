@@ -76,5 +76,5 @@ ok(menus.includes('fovRangeNow()')&&menus.includes('row.slider.min=min'),'regler
 ok(css.includes('.graphics-table-row')&&css.includes('.graphics-table .pad-focused'),'tabelle + fokus css');
 ok(menus.includes("el.type==='range'"),'controller links/rechts regler');
 ok(html.includes('vertikal von <strong>20–160%</strong>'),'hilfe vertikal fov');
-ok(html.includes('cyber-art-3')&&sw.includes('cyber-art-3'),'cache cyber-art-3');
+ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1'),'cache depth-ladder-1');
 console.log(`fov: ${n} ok`);

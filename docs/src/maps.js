@@ -1,7 +1,9 @@
-// Maps aus Sprite n Run 1.0 (V71), angepasst an die 2.0-Physics:
-// 15 Reihen hoch (Kamera), obere Ebene komprimiert, Ranken/Seile
-// als Stufen-Plattformen, Gruben mit Boden, Item-Boxen mit
-// mindestens 2 freien Bloecken darunter. Generiert aus
+// Maps aus Sprite n Run 1.0 (V71), angepasst an die 2.0-Physics.
+// Hoehe verdoppelt (Leon, 2026-12-28): 15 -> 30 Reihen, obere
+// Haelfte mit Plattform-Ebenen, Leitern, Muenzen, Item-Boxen,
+// Sprite-Spawns. Block-Regel (Leon): Bloecke stehen auf dem
+// Boden oder mindestens 2 Bloecke ueber der naechsten Plattform
+// darunter (nie genau eine Reihe darueber). Generiert aus
 // star-battle/src/courses.js (kompakte 2P-Kurse), eigene Layouts.
 export const MAPS = [
  {
@@ -3239,4 +3241,187 @@ export const MAPS = [
   ]
  }
 ];
+
+// ---------- Hoehe verdoppeln + Leitern + Block-Regel (Leon) ----
+// Die authored 15 Reihen werden die untere Haelfte (Reihen
+// 15-29). Darueber fuenf Plattform-Ebenen (Reihen 2/5/8/11/14,
+// Abstand 3 = 2 freie Reihen Kopfhoehe), verbunden durch
+// Leitern ('L', nicht solid) bis in die untere Haelfte und
+// dort weiter von Plattform zu Plattform/Boden.
+export const MAP_ROWS = 30;
+export const LADDER_CHAR = 'L';
+const hashId = id => [...String(id)].reduce((a, c) =>
+  (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+function expandMap(m) {
+  const W = m.width, old = m.grid;
+  const grid = Array.from({ length: MAP_ROWS }, () => Array(W).fill('.'));
+  old.forEach((row, y) => [...row].forEach((ch, x) => {
+    grid[y + 15][x] = ch;
+  }));
+  m.coins = (m.coins || []).map(([x, y]) => [x, y + 15]);
+  m.sprites = (m.sprites || []).map(([x, y]) => [x, y + 15]);
+  const tiers = [2, 5, 8, 11, 14];
+  const seed = hashId(m.id);
+  const segments = []; // {row, x0, x1}
+  tiers.forEach((row, ti) => {
+    const base = (seed % 9) + ti * 7;
+    for (let k = 0; k < 3; k++) {
+      const len = 8 + ((seed >> (ti + k)) % 4); // 8-11
+      const x0 = ((base + k * Math.floor(W / 3)) % W + W) % W;
+      const seg = { row, x0, x1: x0 + len - 1 };
+      segments.push(seg);
+      for (let x = x0; x <= seg.x1; x++) {
+        const xx = x % W;
+        // Ebene 14: keine Zelle genau eine Reihe ueber einem
+        // Block der alten Oberkante (Reihe 16) setzen.
+        if (row === 14 && grid[15][xx] === '.' && grid[16][xx] !== '.')
+          continue;
+        grid[row][xx] = '=';
+      }
+    }
+  });
+  const solid = (x, y) => y >= 0 && y < MAP_ROWS &&
+    grid[y][((x % W) + W) % W] !== '.' &&
+    grid[y][((x % W) + W) % W] !== LADDER_CHAR;
+  const emptyCol = (x, y0, y1) => {
+    for (let y = y0; y < y1; y++)
+      if (grid[y][((x % W) + W) % W] !== '.') return false;
+    return true;
+  };
+  const ladders = [];
+  const addLadder = (x, top, bottom) => {
+    const xx = ((x % W) + W) % W;
+    if (ladders.some(l => l.x === xx && l.top === top)) return false;
+    if (!emptyCol(xx, top, bottom)) return false;
+    const topDir = solid(xx - 1, top) ? -1 : solid(xx + 1, top) ? 1 : 0;
+    const botDir = solid(xx, bottom) ? 0
+      : solid(xx - 1, bottom) ? -1 : solid(xx + 1, bottom) ? 1 : 99;
+    if (!topDir || botDir === 99) return false;
+    for (let y = top; y < bottom; y++) grid[y][xx] = LADDER_CHAR;
+    ladders.push({ x: xx, top, bottom, topDir, botDir });
+    return true;
+  };
+  // Leitern zwischen den Ebenen (2 je Uebergang, versetzt)
+  for (let ti = 0; ti < tiers.length - 1; ti++) {
+    const top = tiers[ti], bottom = tiers[ti + 1];
+    let placed = 0;
+    for (let pass = 0; pass < 2 && placed < 2; pass++)
+      for (let i = 0; i < W && placed < 2; i++) {
+        const x = (seed + ti * 13 + i * 17) % W;
+        if (pass === 0 && ladders.some(l => l.top === top &&
+            Math.min(Math.abs(l.x - x), W - Math.abs(l.x - x)) < 10))
+          continue;
+        if (addLadder(x, top, bottom)) placed++;
+      }
+  }
+  // Leitern von Ebene 14 in die untere Haelfte (auf alte
+  // Plattformen, nicht bis zum Boden durch)
+  {
+    let placed = 0;
+    for (let i = 0; i < W && placed < 3; i++) {
+      const x = (seed * 3 + i * 11) % W;
+      for (let bottom = 17; bottom <= 28; bottom++) {
+        if (addLadder(x, 14, bottom)) { placed++; break; }
+      }
+    }
+  }
+  // Leitern in der unteren Haelfte: Plattform -> naechste
+  // Flaeche darunter (bis Boden), gleichmaessig verteilt.
+  {
+    let placed = 0;
+    for (let i = 0; i < W && placed < 5; i++) {
+      const x = (seed * 5 + i * 7) % W;
+      for (let top = 18; top <= 25; top++) {
+        if (!(solid(x - 1, top) || solid(x + 1, top))) continue;
+        if (solid(x, top)) continue;
+        for (let bottom = top + 2; bottom <= 29; bottom++) {
+          if (addLadder(x, top, bottom)) { placed++; break; }
+        }
+        break;
+      }
+    }
+  }
+  // Item-Boxen oben: 3 Reihen ueber ihrer Ebene (2 frei darunter)
+  for (const row of [5, 11]) {
+    let placed = false;
+    for (const seg of segments.filter(sg => sg.row === row)) {
+      for (let off = 2; off <= 7 && !placed; off++) {
+        const x = (seg.x0 + off) % W;
+        if (grid[row - 3][x] === '.' && grid[row][x] === '=' &&
+            !(m.spawns || []).includes(x)) {
+          grid[row - 3][x] = '?'; placed = true;
+        }
+      }
+      if (placed) break;
+    }
+  }
+  // Muenzen + Sprite-Spawns oben auf den Ebenen
+  const coinSeen = new Set(m.coins.map(([x, y]) => x + ',' + y));
+  for (const seg of segments) {
+    for (let k = 1; k <= 3; k++) {
+      const x = (seg.x0 + k * 2) % W, y = seg.row - 1;
+      if (grid[y][x] === '.' && !coinSeen.has(x + ',' + y)) {
+        m.coins.push([x, y]); coinSeen.add(x + ',' + y);
+      }
+    }
+  }
+  for (const row of [2, 8, 14]) {
+    const seg = segments.find(sg => sg.row === row);
+    if (seg) {
+      const x = (seg.x0 + 4) % W;
+      if (grid[row - 1][x] === '.') m.sprites.push([x, row - 1]);
+    }
+  }
+  // Block-Regel reparieren (auch authored Altlasten): kein
+  // Block genau eine Reihe ueber dem naechsten Block darunter
+  // in derselben Spalte. Erst hochschieben, sonst Zelle weg.
+  for (let guard = 0; guard < 8; guard++) {
+    let changed = false;
+    for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < W; x++) {
+      const ch = grid[y][x];
+      if (ch === '.' || ch === LADDER_CHAR) continue;
+      let below = -1;
+      for (let yy = y + 1; yy < MAP_ROWS; yy++)
+        if (solid(x, yy)) { below = yy; break; }
+      if (below !== y + 2) continue;
+      if (y > 0 && grid[y - 1][x] === '.' &&
+          !(y - 2 >= 0 && solid(x, y - 2) && false)) {
+        // Hochschieben nur, wenn dadurch oben keine neue
+        // 1-Reihen-Luecke zum Block darueber entsteht.
+        let above = -1;
+        for (let yy = y - 2; yy >= 0; yy--)
+          if (solid(x, yy)) { above = yy; break; }
+        if (above === -1 || (y - 1) - above !== 2) {
+          grid[y - 1][x] = ch; grid[y][x] = '.'; changed = true; continue;
+        }
+      }
+      if (ch === '=') { grid[y][x] = '.'; changed = true; }
+    }
+    if (!changed) break;
+  }
+  m.coins = m.coins.filter(([x, y]) => grid[y]?.[x] === '.');
+  m.sprites = m.sprites.filter(([x, y]) => grid[y]?.[x] === '.');
+  m.grid = grid.map(row => row.join(''));
+  m.ladders = ladders;
+  m.tiers = tiers;
+  return m;
+}
+for (const m of MAPS) expandMap(m);
+// Audit der Block-Regel (Leon): Liste aller Verstoesse einer Map.
+export function blockRuleViolations(map) {
+  const out = [], g = map.grid;
+  for (let y = 0; y < g.length; y++) for (let x = 0; x < map.width; x++) {
+    const ch = g[y][x];
+    if (ch === '.' || ch === LADDER_CHAR) continue;
+    for (let yy = y + 1; yy < g.length; yy++) {
+      const c2 = g[yy][x];
+      if (c2 !== '.' && c2 !== LADDER_CHAR) {
+        if (yy - y === 2) out.push({ x, y, ch, below: yy });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export const mapByName = name => MAPS.find(m => m.name === name || m.id === name) || MAPS[0];

@@ -40,20 +40,26 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
   run(s,{...idle,down:true,jump:true},20);
   ok(!p.poundPhase&&!p.grounded,'gehaltenes S: Duck-Sprung, kein Pound');
 }
-{ // Pound-Cancel mit Sprung, einmal pro Luftphase
-  const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s);
+{ // Pound-Cancel jederzeit, Normalsprung-Hoehe, Fliegen erlaubt (Leon)
+  const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s); p.x=520;
   step(s,[{...idle,down:true},idle],DT);
-  ok(p.poundPhase==='hover','Pound laeuft');
+  ok(p.poundPhase==='hover','Pound laeuft (Schwebe)');
   step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
-  ok(!p.poundPhase&&p.vy<=-POUND_SPEC.cancelJump+40,'Sprung = Pound-Cancel');
-  run(s,{...idle,jump:true},10);
-  step(s,[{...idle,down:true},idle],DT);
-  ok(!p.poundPhase,'kein zweiter Pound in derselben Luftphase');
-  for(let i=0;i<300&&!p.grounded;i++)step(s,[idle,idle],DT);
-  step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
-  run(s,{...idle,jump:true},14);
-  step(s,[{...idle,down:true},idle],DT);
-  ok(p.poundPhase==='hover','nach Landung wieder Pound');
+  ok(!p.poundPhase&&p.vy<=-POUND_SPEC.cancelJump+40,'Sprung = Pound-Cancel in Schwebe');
+  ok(POUND_SPEC.cancelJump===820,'Cancel-Sprung = Normalsprung-Geschwindigkeit');
+  // Wiederholtes Stampfen + Canceln fliegt (ausdruecklich gewollt)
+  const yStart=p.y; let minY=p.y;
+  for(let cycle=0;cycle<4;cycle++){
+    run(s,{...idle,jump:true},26);
+    minY=Math.min(minY,p.y);
+    step(s,[{...idle,down:true},idle],DT);
+    ok(p.poundPhase==='hover','Pound wieder verfuegbar Zyklus '+cycle);
+    run(s,{...idle,down:true},30); // bis in den Sturz
+    ok(p.poundPhase==='fall','Sturzphase Zyklus '+cycle);
+    step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
+    ok(!p.poundPhase&&p.vy<0,'Cancel auch im Sturz Zyklus '+cycle);
+  }
+  ok(minY<yStart-120,'durch Stampfen+Canceln deutlich geflogen');
 }
 { // Runter+Schnell bleibt Stampfschlag, Runter+Spezial Bombe
   const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s);
@@ -180,6 +186,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('cyber-art-3')&&sw.includes('cyber-art-3')&&
-   sw.includes('src/music.js?v=cyber-art-3'),'Cache-Bust');
+ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1')&&
+   sw.includes('src/music.js?v=depth-ladder-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

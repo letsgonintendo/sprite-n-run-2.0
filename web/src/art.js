@@ -920,8 +920,8 @@ export const BG_PERIOD = 480;
 const layerCache = new Map();
 export function bgParallax(mapWidthTiles) {
   const world = mapWidthTiles * 48;
-  const k = [2, 4, 6].map(n => n * BG_PERIOD / world);
-  return k; // fern, mittel, nah (alle < 1 fuer Map-Breiten 64-80)
+  const k = [2, 4, 6, 8].map(n => n * BG_PERIOD / world);
+  return k; // fern, mittel, nah, ganz nah (Tiefe, Leon)
 }
 const DECO_KIND = {
   flowers:'nature', snow:'nature', clouds:'sky', desert:'desert',
@@ -942,7 +942,7 @@ function layerCanvas(map, layer) {
   const theme = map.theme || {};
   const kind = decoKind(theme.deco);
   const rng = seededRng(hashStr(key));
-  const depth = [0.45, 0.68, 0.9][layer]; // Farb-Tiefe
+  const depth = [0.45, 0.68, 0.9, 1][layer]; // Farb-Tiefe
   const sil = mixHex(theme.hillDark || '#334155', theme.skyTop || '#0f172a',
     1 - depth);
   const sil2 = mixHex(theme.hill || '#475569', theme.skyTop || '#0f172a',
@@ -970,6 +970,15 @@ function layerCanvas(map, layer) {
     grad.addColorStop(1, shade(col, -0.34));
     g.fillStyle = grad; g.fillRect(x, y, w, h);
     g.fillStyle = shade(col, 0.34); g.fillRect(x, y, w, 5); // Dachkante
+    // 3D: Dachflaeche + Seitenflaeche versetzt (Tiefe, Leon)
+    g.fillStyle = shade(col, 0.42); g.beginPath();
+    g.moveTo(x, y); g.lineTo(x + 11, y - 11); g.lineTo(x + w + 11, y - 11);
+    g.lineTo(x + w, y); g.closePath(); g.fill();
+    g.fillStyle = shade(col, -0.42); g.beginPath();
+    g.moveTo(x + w, y); g.lineTo(x + w + 11, y - 11);
+    g.lineTo(x + w + 11, y + h - 11); g.lineTo(x + w, y + h);
+    g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.20)'; g.fillRect(x, y, 3.4, h);
     g.fillStyle = shade(col, -0.3); g.fillRect(x + w - 7, y, 7, h); // Seite
     if (rng() > 0.45) { // Antenne + Blinklicht-Basis
       g.strokeStyle = shade(col, -0.2); g.lineWidth = 2.4;
@@ -1049,8 +1058,8 @@ function layerCanvas(map, layer) {
     g.fillStyle = alpha(accent, 0.45); // Schwebe-Ring
     g.beginPath(); g.ellipse(x, y + 74, w * 0.3, 6, 0, 0, 7); g.fill();
   };
-  const count = [15, 12, 9][layer];
-  const hMin = [150, 200, 255][layer], hMax = [310, 395, 480][layer];
+  const count = [15, 12, 9, 6][layer];
+  const hMin = [150, 200, 255, 110][layer], hMax = [310, 395, 480, 215][layer];
   for (let i = 0; i < count; i++) {
     const x = (i + rng() * 0.85) * BG_PERIOD / count;
     const h = hMin + rng() * (hMax - hMin);
@@ -1285,13 +1294,13 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
   const px = view.w - 118 - (camX * 0.05 % 60), py = 84 - camY * 0.08;
   ctx.drawImage(planetSprite(map), px - 100, py - 100);
   // Mittel-/Nah-Parallax-Ebenen (gecacht, nahtlos)
-  for (let layer = 1; layer < 3; layer++) {
+  for (let layer = 1; layer < 4; layer++) {
     const img = layerCanvas(map, layer);
     const par = pars[layer];
     let off = -((camX * par) % BG_PERIOD);
     if (off > 0) off -= BG_PERIOD;
-    const yOff = view.h - 560 - camY * par * 0.55 + layer * 6;
-    ctx.globalAlpha = [0.62, 0.8, 0.94][layer];
+    const yOff = view.h - 560 - camY * par * 0.55 + layer * 6 + (layer === 3 ? 120 : 0);
+    ctx.globalAlpha = [0.62, 0.8, 0.94, 0.5][layer];
     for (let x = off; x < view.w; x += BG_PERIOD)
       ctx.drawImage(img, x, yOff);
     ctx.globalAlpha = 1;
@@ -1326,11 +1335,65 @@ export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind) {
     paintBlock(g, b, unit, theme, used, itemKind);
     blockCache.set(key, img);
   }
-  if (b.ch === '=') { // Plattform: halber Block
+  const dx3 = 9, dy3 = 9; // 2.5D-Extrusion (Tiefe, Leon)
+  const topCol = shade(theme.top || '#2fbf4a', 0.38);
+  const sideCol = shade(theme.ground || '#8a4f24', -0.48);
+  if (b.ch === '=') { // Plattform: halber Block mit Tiefe
+    // Kontaktschatten unter der schwebenden Plattform
+    ctx.fillStyle = 'rgba(6,9,16,.34)';
+    ctx.beginPath();
+    ctx.ellipse(x + unit / 2 + 7, y + unit / 2 + 17, unit * 0.52, 6.4, 0, 0, 7);
+    ctx.fill();
+    if (b.aboveEmpty !== false) { // Oberflaeche versetzt
+      ctx.fillStyle = topCol; ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + dx3, y - dy3);
+      ctx.lineTo(x + unit + dx3, y - dy3); ctx.lineTo(x + unit, y);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x + dx3, y - dy3);
+      ctx.lineTo(x + unit + dx3, y - dy3); ctx.stroke();
+    }
+    if (b.rightEmpty !== false) { // Seitenflaeche
+      ctx.fillStyle = sideCol; ctx.beginPath();
+      ctx.moveTo(x + unit, y); ctx.lineTo(x + unit + dx3, y - dy3);
+      ctx.lineTo(x + unit + dx3, y + unit / 2 - dy3);
+      ctx.lineTo(x + unit, y + unit / 2); ctx.closePath(); ctx.fill();
+    }
     ctx.drawImage(img, 0, 0, unit, unit / 2, x, y, unit, unit / 2);
+    // Unterseite plastisch abdunkeln
+    const ug = ctx.createLinearGradient(x, y + unit / 2 - 9, x, y + unit / 2);
+    ug.addColorStop(0, 'rgba(6,9,16,0)'); ug.addColorStop(1, 'rgba(6,9,16,.55)');
+    ctx.fillStyle = ug; ctx.fillRect(x, y + unit / 2 - 9, unit, 9);
     ctx.fillStyle = alpha(theme.accent || '#38e1ff', 0.55 + Math.sin(t * 3 + b.tx) * 0.2);
     ctx.fillRect(x + 3, y + unit / 2 - 3, unit - 6, 2.4); // Schwebe-Licht
     return;
+  }
+  if (b.aboveEmpty !== false) { // Oberflaeche (3D-Tiefe)
+    const tg2 = ctx.createLinearGradient(x, y - dy3, x + unit, y);
+    tg2.addColorStop(0, shade(theme.top || '#2fbf4a', 0.55));
+    tg2.addColorStop(1, topCol);
+    ctx.fillStyle = tg2; ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + dx3, y - dy3);
+    ctx.lineTo(x + unit + dx3, y - dy3); ctx.lineTo(x + unit, y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x + dx3, y - dy3);
+    ctx.lineTo(x + unit + dx3, y - dy3); ctx.stroke();
+  }
+  if (b.rightEmpty !== false) { // Seitenflaeche dunkel
+    const sg = ctx.createLinearGradient(x + unit, y, x + unit + dx3, y);
+    sg.addColorStop(0, shade(theme.ground || '#8a4f24', -0.3));
+    sg.addColorStop(1, sideCol);
+    ctx.fillStyle = sg; ctx.beginPath();
+    ctx.moveTo(x + unit, y); ctx.lineTo(x + unit + dx3, y - dy3);
+    ctx.lineTo(x + unit + dx3, y + unit - dy3);
+    ctx.lineTo(x + unit, y + unit); ctx.closePath(); ctx.fill();
+  }
+  if (b.belowEmpty) { // Schattenwurf unter schwebendem Block
+    ctx.fillStyle = 'rgba(6,9,16,.30)';
+    ctx.beginPath();
+    ctx.ellipse(x + unit / 2 + 8, y + unit + 13, unit * 0.5, 6, 0, 0, 7);
+    ctx.fill();
   }
   ctx.drawImage(img, x, y);
   if (b.ch === 'P') { // Portal-Ring animiert
@@ -1413,6 +1476,21 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
     const gx = 4 + rng() * (unit - 8);
     g.beginPath(); g.moveTo(gx, 3);
     g.lineTo(gx + (rng() - 0.5) * 5, -2 - rng() * 4 + 4); g.stroke();
+  }
+  // Material-Tiefe: Ambient Occlusion unten, Bevel-Licht
+  // links/oben, Koernung je Thema (Leon: mehr Tiefe)
+  const ao = g.createLinearGradient(0, unit * 0.55, 0, unit);
+  ao.addColorStop(0, 'rgba(6,9,16,0)'); ao.addColorStop(1, 'rgba(6,9,16,.42)');
+  g.fillStyle = ao; g.fillRect(0, unit * 0.55, unit, unit * 0.45);
+  const bev = g.createLinearGradient(0, 0, unit, unit);
+  bev.addColorStop(0, 'rgba(255,255,255,.20)');
+  bev.addColorStop(0.35, 'rgba(255,255,255,0)');
+  bev.addColorStop(1, 'rgba(6,9,16,.18)');
+  g.fillStyle = bev; g.fillRect(0, 0, unit, unit);
+  const grain = seededRng(hashStr('grain' + deco + ((b.tx + b.ty) % 3)));
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = grain() > 0.5 ? 'rgba(255,255,255,.13)' : 'rgba(6,9,16,.20)';
+    g.fillRect(3 + grain() * (unit - 7), 17 + grain() * (unit - 21), 2.2, 2.2);
   }
   // Panel-Fugen + Strata + Nieten
   g.strokeStyle = 'rgba(8,10,18,.45)'; g.lineWidth = 1.6;

@@ -101,12 +101,12 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
   const s = makeState('2p', { map:'Grasland' });
   const [p, foe] = s.players; ground(s);
   // Screenshot-Fehler Bild 1/3: y=576 bei Oberflaeche 528
-  p.x = 600; p.y = 576; p.vx = 0; p.vy = 0;
+  p.x = 600; p.y = 1296; p.vx = 0; p.vy = 0;
   ok(playerInTerrain(p), 'Setup steckt wirklich im Boden');
   resolveTerrainOverlap(s, p);
-  ok(!playerInTerrain(p) && p.y + p.h === 624 && p.grounded,
+  ok(!playerInTerrain(p) && p.y + p.h === 1344 && p.grounded,
      'Herausgesetzt: Fuesse exakt auf Blockoberkante 624');
-  foe.x = 900; foe.y = 576; foe.vx = 0; foe.vy = 0;
+  foe.x = 900; foe.y = 1296; foe.vx = 0; foe.vy = 0;
   step(s,[idle,idle],DT);
   ok(!playerInTerrain(foe), 'Step loest gesetzte Position auf');
   // Alle Maps: Spawn nie im Terrain
@@ -128,11 +128,11 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
   ok(!p.football && !playerInTerrain(p),
      'Rueckverwandlung: Character frei, nicht im Boden');
   // Boden-Clash im Terrain gesetzt
-  p.x = 600; p.y = 576; foe.x = 648; foe.y = 576;
+  p.x = 600; p.y = 1296; foe.x = 648; foe.y = 1296;
   p.grounded = true; foe.grounded = true; p.vx = foe.vx = 0;
   triggerClash(s, p, foe);
   ok(!playerInTerrain(p) && !playerInTerrain(foe) &&
-     p.y + p.h === 624 && foe.y + foe.h === 624,
+     p.y + p.h === 1344 && foe.y + foe.h === 1344,
      'Boden-Clash: beide auf Oberkante, 0,1s Stun bleibt');
   ok(p.clashStunT === 0.1 && foe.clashStunT === 0.1,
      'Clash-Stun unveraendert');
@@ -142,7 +142,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
   q.x = 600; q.y = 300; q.football = true; q.footballApex = true;
   q.vy = 500; q.grounded = false;
   for (let i=0;i<240 && q.football;i++) step(s2,[idle,idle],DT);
-  ok(!q.football && !playerInTerrain(q) && q.y + q.h === 624,
+  ok(!q.football && !playerInTerrain(q) && q.y + q.h === 1344,
      'Ball-Landung: Rueckverwandlung exakt auf Oberkante');
   // Respawn nach Kill frei
   const s3 = makeState('2p', { map:'Grasland', lives:5 });

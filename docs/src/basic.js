@@ -6,12 +6,12 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=cyber-art-3';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=depth-ladder-1';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, bgParallax, decoKind }
-  from './art.js?v=cyber-art-3';
+  from './art.js?v=depth-ladder-1';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
-export { MAPS };
+export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -447,7 +447,7 @@ export const chargePercentDamage = chargeT => chargeT > 0
 // bleibt Stampfschlag (dair), Runter+Spezial bleibt Bombe.
 export const POUND_SPEC = Object.freeze({
   hover: 0.22, fallSpeed: 1450, landingLag: 0.32,
-  shockRadius: 84, headPercentDamage: 24, shockPercentDamage: 12, cancelJump: 600,
+  shockRadius: 84, headPercentDamage: 24, shockPercentDamage: 12, cancelJump: 820, // = Normalsprung (jumpSpeeds[0], Leon)
 });
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
@@ -1014,16 +1014,16 @@ export const ARENA_MAP = [
   '........................................',
   '........................................',
   '........................................',
-  '.............=====..........=====.......',
+  '.............=====...........=====......',
   '........................................',
   '.......?....................?...........',
-  '.....=====......==========......=====...',
-  '.................#...........#..........',
-  '..=====..........#....B......#....=====.',
-  '.................#...........#..........',
-  '..........=====..#.....=====.#..........',
-  '.................#...........#..........',
-  '.................#...........#..........',
+  '.....=====......L=========.....=====....',
+  '................L#...........#..........',
+  '====............L#...........#......====',
+  '................L#....B......#..........',
+  '..........=====.L#......=====#..........',
+  '................L#...........#..........',
+  '................L#...........#..........',
   '########################################',
 ];
 const ARENA = { id:'arena', name:'Trainings-Arena', width:40,
@@ -1034,7 +1034,7 @@ const ARENA = { id:'arena', name:'Trainings-Arena', width:40,
   grid:ARENA_MAP,
   coins:[[3,12],[4,12],[5,12],[18,6],[19,6],[20,6],[31,12],[32,12],[33,12],[10,8],[29,8],[20,3]],
   sprites:[[20,5],[8,8],[31,8],[14,3],[26,3],[5,12],[34,12]],
-  spawns:[5,34], hazards:[] };
+  spawns:[5,34], hazards:[], ladders:[{x:16,top:7,bottom:14,topDir:1,botDir:0}] };
 export let MAP = ARENA_MAP;
 export let activeMap = ARENA;
 export function setActiveMap(mapOrName) {
@@ -1054,12 +1054,63 @@ export const BLOCK_TYPES = Object.freeze({
   H: { name: 'Grubenboden', solid: true, color: '#7c2d12' },
 });
 
+// Zerbrochene Bloecke (Leon): Kopfstoss von unten oder
+// Stampfattacke von oben zerbricht jeden Block ohne Item
+// (nicht Item-Box, nicht Plattform, nicht Boden ganz unten).
+// Nach 8 s erscheint er wieder, aber nie, solange jemand
+// darin steht. Pound fliegt beim Brechen einfach hindurch.
+export const BLOCK_BREAK_SPEC = Object.freeze({ respawn: 8 });
+let activeBroken = new Set();
+export function syncBrokenBlocks(state) {
+  activeBroken = state?.brokenBlocks
+    ? new Set(state.brokenBlocks.keys()) : new Set();
+  return activeBroken;
+}
+export function isBreakableBlock(b) {
+  return !!b && ['#','B','P'].includes(b.ch) &&
+    b.ty < MAP.length - 2;
+}
+export function breakBlock(state, b, by = null) {
+  if (!state || !isBreakableBlock(b)) return false;
+  if (!state.brokenBlocks) state.brokenBlocks = new Map();
+  const key = `${b.tx},${b.ty}`;
+  if (state.brokenBlocks.has(key)) return false;
+  state.brokenBlocks.set(key, BLOCK_BREAK_SPEC.respawn);
+  syncBrokenBlocks(state);
+  state.blockBreakCount = (state.blockBreakCount || 0) + 1;
+  state.thudCount = (state.thudCount || 0) + 1;
+  state.thudLevel = 0.8;
+  if (!state.blockBreakFx) state.blockBreakFx = [];
+  state.blockBreakFx.push({ x: b.tx * UNIT + UNIT / 2,
+    y: b.ty * UNIT + UNIT / 2, t: 0.6, ch: b.ch });
+  state.message = `${by?.name || ''} Block zerbrochen!`.trim();
+  return true;
+}
+export function updateBrokenBlocks(state, dt) {
+  if (!state?.brokenBlocks) return;
+  for (const [key, t] of [...state.brokenBlocks]) {
+    const left = t - dt;
+    if (left > 0) { state.brokenBlocks.set(key, left); continue; }
+    const [tx, ty] = key.split(',').map(Number);
+    const tile = { x: tx * UNIT, y: ty * UNIT, w: UNIT, h: UNIT };
+    const occupied = (state.players || []).some(pl => !pl.out &&
+      overlap(pl, tile)) ||
+      (state.enemies || []).some(e => e.state !== 'dead' &&
+        overlap(e, tile));
+    if (occupied) state.brokenBlocks.set(key, 0.5); // warten
+    else state.brokenBlocks.delete(key);
+  }
+  syncBrokenBlocks(state);
+  if (state.blockBreakFx)
+    state.blockBreakFx = state.blockBreakFx.filter(fx => (fx.t -= dt) > 0);
+}
 export function blockAt(tx, ty) {
   const width = activeMap.width;
   const x = ((tx % width) + width) % width;
   if (ty < 0 || ty >= MAP.length) return null;
   const ch = MAP[ty][x];
-  if (ch === '.') return null;
+  if (ch === '.' || ch === LADDER_CHAR) return null; // Leiter: nicht solid
+  if (activeBroken.has(`${x},${ty}`)) return null; // zerbrochen
   const theme = activeMap.theme || {};
   const color = ch === '#' ? (ty > 0 && MAP[ty-1][x] === '#' ? theme.ground : theme.top)
     : ch === '=' ? theme.top : ch === 'P' ? theme.accent2
@@ -1073,6 +1124,36 @@ export function surfaceYAtTile(tx) {
     if (b && b.ch !== '=') return ty * UNIT;
   }
   return WORLD.h - UNIT;
+}
+// Erste Oberflaeche unter einer Position (Sprite-Drop oben auf
+// Plattformen landet dort, nicht erst auf dem Boden).
+export function floorYBelow(x, y) {
+  const tx = Math.floor(x / UNIT);
+  for (let ty = Math.max(0, Math.floor(y / UNIT)); ty < MAP.length; ty++) {
+    const b = blockAt(tx, ty);
+    if (b) return ty * UNIT;
+  }
+  return WORLD.h - UNIT;
+}
+// Leitern (Leon, wieder da): hoch/runter klettern mit
+// Steuerung hoch/runter, Sprung = abspringen. Leiter-Spalte
+// steht neben der Plattform, oben/unten sauber landen.
+export const LADDER_SPEC = Object.freeze({ speed: 255, grabRange: 42 });
+export function laddersOf(state) {
+  return state?.map?.ladders || activeMap.ladders || [];
+}
+export function ladderNear(state, p, mode) {
+  const cx = p.x + p.w / 2, feet = p.y + p.h;
+  for (const l of laddersOf(state)) {
+    const lx = l.x * UNIT + UNIT / 2;
+    if (Math.abs(loopDelta(lx, cx)) > LADDER_SPEC.grabRange) continue;
+    const topY = l.top * UNIT, bottomY = l.bottom * UNIT;
+    if (mode === 'up' && feet > topY + 8 && feet <= bottomY + 10)
+      return l;
+    if (mode === 'down' && p.grounded && Math.abs(feet - topY) < 10)
+      return l;
+  }
+  return null;
 }
 // Item-Boxen sind Mini-Anzeigen wie in 1.0: Das gezeigte Item
 // (Power-Dose / Muenzen) wechselt sichtbar, Timing entscheidet.
@@ -1208,6 +1289,8 @@ export function makePlayer(id, x) {
     football: false, footballApex: false, doubleBall: false,
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
+    climbing: false, climbT: 0, ladder: null,
+    dropThroughT: 0, passPlatforms: false,
     poundLandT: 0, poundImpact: false, prevDown: false,
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
@@ -1279,7 +1362,22 @@ export function makeEnemies(map, count, spawns = []) {
       e.spawnX = tx * UNIT + 3; e.spawnY = ty * UNIT - e.h + 14;
     } else if (type === 'flyer' || type === 'ghost') {
       e.spawnX = e.x;
-      e.spawnY = Math.max(70, surfaceYAtTile(tile) - (type === 'ghost' ? 190 : 230));
+      // Flieger/Geister auch in der oberen Map-Haelfte (Leon)
+      e.spawnY = i % 3 === 2 && map.grid.length > 15
+        ? 3 * UNIT + (i % 5) * UNIT
+        : Math.max(70, surfaceYAtTile(tile) - (type === 'ghost' ? 190 : 230));
+    } else if (i % 3 === 2 && map.grid.length > 15) {
+      // Jeder dritte Boden-Gegner oben auf einer Plattform-Ebene
+      const plats = [];
+      map.grid.forEach((row, ty) => {
+        if (ty <= 14) [...row].forEach((ch, tx) => {
+          if (ch === '=') plats.push([tx, ty]);
+        });
+      });
+      const [tx, ty] = plats.length
+        ? plats[Math.floor((i + 1) * plats.length / (n + 1)) % plats.length]
+        : [tile, Math.floor(surfaceYAtTile(tile) / UNIT)];
+      e.spawnX = tx * UNIT + 3; e.spawnY = ty * UNIT - e.h;
     } else {
       e.spawnX = e.x; e.spawnY = surfaceYAtTile(tile) - e.h;
     }
@@ -1385,7 +1483,7 @@ export function makeState(mode = 'cpu', options = {}) {
       map.spawns || [5, 34]),
     bombs: [], explosions: [],
     // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
-    usedItems: new Map(),
+    usedItems: new Map(), brokenBlocks: new Map(), blockBreakFx: [],
     coins: coinTiles.map(([tx, ty]) => ({ tx, ty,
       x: tx * UNIT + UNIT / 2, y: ty * UNIT + UNIT / 2,
       r: 15, taken: false, respawnT: 0 })),
@@ -1572,6 +1670,7 @@ function land(p) {
 }
 
 function moveAndCollide(state, p, dt) {
+  syncBrokenBlocks(state);
   resolveTerrainOverlap(state, p); // nie im Terrain starten
   // X: Wand stoppt horizontales Momentum komplett. Stufen bis
   // 1 Block (Map-Schraegen aus 1.0) steigt man automatisch hoch,
@@ -1599,11 +1698,20 @@ function moveAndCollide(state, p, dt) {
   p.y += p.vy * dt;
   for (const b of solidsAround(p)) if (overlap(p, b)) {
     if (b.oneWay) {
-      // Nur von oben landen, von unten/seitlich durchspringen
+      // Nur von oben landen, von unten/seitlich durchspringen.
+      // Runter gehalten / Durchfallen (Leon): durch Plattformen
+      // hindurchfallen, ausschliesslich Plattformen.
+      if (p.passPlatforms || (p.dropThroughT || 0) > 0) continue;
       if (p.vy > 0 && prevBottom <= b.y + 14) {
         p.y = b.y - p.h;
         if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
       }
+      continue;
+    }
+    if (p.vy > 0 && p.poundPhase === 'fall' && isBreakableBlock(b)) {
+      // Stampfattacke (Leon): Block zerbricht, Sturz geht ohne
+      // Stopp einfach hindurch bis Boden/Plattform/naechster Block.
+      breakBlock(state, b, p);
       continue;
     }
     if (p.vy > 0) {
@@ -1618,10 +1726,18 @@ function moveAndCollide(state, p, dt) {
       if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
     }
     else if (p.vy < 0) {
-      // Kopf gegen Block: Aufstieg bricht ab, aktiv nach unten
-      // beschleunigt -> schneller Boden, schneller Distanz.
-      p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
-      if (b.ch === '?') hitItemCube(state, p, b);
+      if (b.ch === '?') { // Item-Box: ausloesen, unzerstoerbar
+        p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
+        hitItemCube(state, p, b);
+      } else if (isBreakableBlock(b)) {
+        // Dagegenspringen (Leon): Block zerbricht, Aufstieg
+        // geht abgeschwaecht durch die Luecke weiter.
+        breakBlock(state, b, p);
+        p.vy = Math.min(p.vy * 0.4, -110);
+      } else {
+        // Kopf gegen unzerstoerbaren Boden: Aufstieg bricht ab.
+        p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
+      }
     }
   }
   if (p.grounded) p.coyote = MOVE.coyote;
@@ -1691,6 +1807,7 @@ export function resetRound(state) {
   });
   state.projectiles = []; state.bombs = []; state.explosions = [];
   state.droppedSprites = []; state.emptyCans = []; state.usedItems = new Map();
+  state.brokenBlocks = new Map(); state.blockBreakFx = []; syncBrokenBlocks(state);
   state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34]);
   for (const coin of state.coins || []) { coin.taken = false; coin.respawnT = 0; }
   const tiles = map?.sprites?.length ? map.sprites : ARENA.sprites;
@@ -1896,7 +2013,7 @@ function updateCollectibles(state, dt) {
   for (const drop of state.droppedSprites || []) {
     drop.age += dt; drop.vy = Math.min(700, drop.vy + 1500 * dt);
     drop.x = wrapX(drop.x + drop.vx * dt); drop.y += drop.vy * dt;
-    const floor = surfaceYAtTile(Math.floor(drop.x / UNIT)) - drop.r;
+    const floor = floorYBelow(drop.x, drop.y) - drop.r;
     if (drop.y > floor) { drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
     if (drop.age > 0.7) {
       const p = state.players.find(pl => touches(pl, drop.x, drop.y, drop.r));
@@ -2306,7 +2423,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.vy = knock.y ?? FIGHT.knockY;
     victim.grounded = false; victim.ducking = false;
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; // Stampfattacke unterbrochen
+    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
   }
@@ -2330,7 +2447,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
   victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; // Stampfattacke unterbrochen // Lade-Fortschritt bleibt gespeichert
+    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
@@ -2691,6 +2808,76 @@ export function stepPlayer(state, p, input, dt) {
     moveAndCollide(state, p, dt);
     return;
   }
+  // Plattformen nach unten verlassen (Leon): stehend auf einer
+  // Plattform + runter druecken = durchclippen (Vorrang vor
+  // Ducken, kein Pound). Fallend runter gehalten = durch alle
+  // Plattformen hindurch. Niemals Bloecke/Boden ganz unten.
+  p.dropThroughT = Math.max(0, (p.dropThroughT || 0) - dt);
+  p.passPlatforms = !!input.down && !p.grounded;
+  if (p.grounded && freshDown && !input.quickPressed &&
+      !p.climbing && p.attackT <= 0 && !p.shielding) {
+    const feetTy = Math.floor((p.y + p.h + 2) / UNIT);
+    const cxTx = Math.floor((p.x + p.w / 2) / UNIT);
+    const support = [cxTx - 1, cxTx, cxTx + 1]
+      .map(tx => blockAt(tx, feetTy)).find(b => b && b.oneWay &&
+        Math.abs(b.ty * UNIT - (p.y + p.h)) < 8);
+    const ladderBelow = ladderNear(state, p, 'down');
+    if (support && !ladderBelow) {
+      p.dropThroughT = 0.30; p.passPlatforms = true;
+      p.grounded = false; p.ducking = false;
+      p.y += 6; p.vy = Math.max(p.vy, 150);
+      state.message = `${p.name}: durch die Plattform nach unten`;
+    }
+  }
+  // Leitern (Leon): hoch/runter klettern, Sprung = abspringen,
+  // oben/unten sauber auf der Plattform landen. Animation
+  // fuehren Arme/Beine des Characters selbst aus (kein Overlay).
+  if (!p.climbing && !p.football && !p.charging && p.attackT <= 0 &&
+      p.dodgeT <= 0 && !p.poundPhase && p.shieldBreakT <= 0) {
+    const lad = (input.up && ladderNear(state, p, 'up')) ||
+      (freshDown && ladderNear(state, p, 'down'));
+    if (lad) {
+      p.climbing = true; p.ladder = lad; p.climbT = 0;
+      p.grounded = false; p.vx = 0; p.vy = 0; p.ducking = false;
+      p.shielding = false;
+      if (freshDown && !input.up) p.y += 8; // von oben einsteigen
+      state.message = `${p.name}: Leiter – hoch/runter klettern, Sprung = abspringen`;
+    }
+  }
+  if (p.climbing && p.ladder) {
+    const lad = p.ladder;
+    const lx = lad.x * UNIT + UNIT / 2;
+    const topY = lad.top * UNIT, bottomY = lad.bottom * UNIT;
+    if (input.jumpPressed) { // abspringen
+      p.climbing = false; p.ladder = null;
+      p.vy = -720; p.vx = (dir || p.face) * 300;
+      p.grounded = false; p.jumpBuffer = 0; p.airJump = true;
+      p.lastJump = 'Leiter-Absprung';
+      moveAndCollide(state, p, dt);
+      return;
+    }
+    const move = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    p.climbT = (p.climbT || 0) + dt * (move ? 1 : 0.25);
+    p.vx = 0; p.vy = move * LADDER_SPEC.speed;
+    p.x = wrapX(lx - p.w / 2);
+    p.y += p.vy * dt;
+    p.grounded = false;
+    if (move < 0 && p.y + p.h <= topY + 2) { // oben landen
+      p.y = topY - p.h;
+      p.x = wrapX(p.x + lad.topDir * 34);
+      p.climbing = false; p.ladder = null;
+      p.grounded = true; p.vy = 0; p.airJump = true; p.poundUsed = false;
+      resolveTerrainOverlap(state, p);
+      state.message = `${p.name}: oben angekommen`;
+    } else if (move > 0 && p.y + p.h >= bottomY) { // unten absteigen
+      p.y = bottomY - p.h;
+      if (lad.botDir) p.x = wrapX(p.x + lad.botDir * 34);
+      p.climbing = false; p.ladder = null;
+      p.grounded = true; p.vy = 0; p.airJump = true; p.poundUsed = false;
+      resolveTerrainOverlap(state, p);
+    }
+    return;
+  }
   if (p.dodgeT > 0) {
     p.dodgeT = Math.max(0, p.dodgeT - dt);
     p.dodgeSpin = dodgeVisual(p).rotation;
@@ -2919,14 +3106,16 @@ export function stepPlayer(state, p, input, dt) {
   // Spruenge: Boden/Triple > Wall > Doppel. Aus dem Schild darf
   // man springen, in Dodge/Stun/Bruch nicht.
   const canJump = p.dodgeT <= 0 && !shieldLocked && p.missileFreezeT <= 0 && !p.charging;
-  // Pound-Cancel: Sprung in Schwebe/Sturz bricht die
-  // Stampfattacke ab und springt normal weiter (einmal pro
-  // Luftphase, poundUsed bleibt bis zur Landung gesetzt).
+  // Pound-Cancel (Leon): jederzeit in Schwebe UND Sturz durch
+  // den Sprung-Knopf, Cancel-Sprung exakt Normalsprung-Hoehe.
+  // Wiederholtes Stampfen + Canceln zum Fliegen ist ausdrueck-
+  // lich beabsichtigt: Pound ist danach sofort wieder da.
   if (p.poundPhase && input.jumpPressed) {
-    p.poundPhase = ''; p.poundT = 0;
+    p.poundPhase = ''; p.poundT = 0; p.poundUsed = false;
     p.vy = -POUND_SPEC.cancelJump; p.jumpBuffer = 0;
+    p.grounded = false;
     p.lastJump = 'Pound-Cancel';
-    state.message = `${p.name}: Pound-Cancel!`;
+    state.message = `${p.name}: Pound-Cancel – Sprung wie normal!`;
   } else if (canJump && !p.football && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(state, p, input);
   else if (canJump && !p.football && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
   else if (canJump && p.jumpBuffer > 0 && !p.grounded && (!touching || p.football) && p.airJump &&
@@ -3075,7 +3264,7 @@ export function stepPlayer(state, p, input, dt) {
       !p.poundPhase && p.attackT <= 0 && !p.charging && !p.football &&
       p.missileFreezeT <= 0 && p.dodgeT <= 0 && !shieldLocked &&
       !quickPressed && !specialPressed && !shieldPressed && !input.jumpPressed &&
-      !input.grabPressed) {
+      !input.grabPressed && !(p.dropThroughT > 0)) { // Durchfallen != Pound
     p.poundPhase = 'hover'; p.poundT = POUND_SPEC.hover;
     p.poundUsed = true; p.vx = 0; p.vy = 0; p.ducking = false;
     p.wallSliding = false;
@@ -3367,6 +3556,58 @@ export function botInput(state, dt, botPlayerId = 1) {
     input.left = input.right = input.up = input.down = false;
     return input;
   }
+  // Bot klettert Leitern wie ein Mensch: Ziel deutlich oben =
+  // zur naechsten Leiter laufen und hoch, Ziel unten = runter.
+  if (me.climbing) {
+    input.left = input.right = false;
+    input.up = targetY < me.y - 30;
+    input.down = !input.up && targetY > me.y + 90;
+    if (!input.up && !input.down) { // auf Hoehe: abspringen zum Ziel
+      input.jump = true; input.jumpPressed = true;
+      if (dx < 0) input.left = true; else input.right = true;
+    }
+    return input;
+  }
+  if (me.poundPhase && targetY < me.y - 120) {
+    // Pound-Cancel zum Fliegen nutzt auch der Bot (Leon)
+    input.jump = true; input.jumpPressed = true;
+    input.left = input.right = input.down = false;
+    return input;
+  }
+  if (me.grounded && targetY > me.y + 150 && !(me.chargeT > 0)) {
+    // Bot faellt wie ein Mensch durch Plattformen nach unten
+    const feetTy = Math.floor((me.y + me.h + 2) / UNIT);
+    const cxTx = Math.floor((me.x + me.w / 2) / UNIT);
+    const onPlatform = [cxTx - 1, cxTx, cxTx + 1]
+      .map(tx => blockAt(tx, feetTy)).some(b => b && b.oneWay);
+    if (onPlatform) {
+      input.left = input.right = false; input.down = true;
+      return input;
+    }
+  }
+  if (me.grounded && Math.abs(targetY - me.y) > 150 && !(me.chargeT > 0)) {
+    const wantUp = targetY < me.y;
+    let best = null, bestDx = Infinity;
+    for (const lad of laddersOf(state)) {
+      const lx = lad.x * UNIT + UNIT / 2;
+      const d = loopDelta(me.x + me.w / 2, lx);
+      const feet = me.y + me.h;
+      const usable = wantUp
+        ? Math.abs(feet - lad.bottom * UNIT) < 60 && lad.top * UNIT < me.y
+        : Math.abs(feet - lad.top * UNIT) < 60 && lad.bottom * UNIT > feet;
+      if (usable && Math.abs(d) < Math.abs(bestDx)) { best = lad; bestDx = d; }
+    }
+    if (best) {
+      if (Math.abs(bestDx) > 26) {
+        input.left = bestDx < 0; input.right = bestDx > 0;
+      } else if (wantUp) {
+        input.left = input.right = false; input.up = true;
+      } else {
+        input.left = input.right = false; input.down = true;
+      }
+      return input;
+    }
+  }
   if (me.holding) {
     input.left = input.right = input.up = input.down = false;
     if ((me.pummelCount || 0) < GRAB_SPEC.pummelMax && me.pummelCd <= 0) {
@@ -3488,6 +3729,7 @@ export function step(state, inputs, dt) {
   });
   state.players.forEach(pl => { if (!pl.out) updateBallSpin(state, pl, dt); });
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
+  updateBrokenBlocks(state, dt); // Bloecke erscheinen wieder (8 s)
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
   updateEnemies(state, dt); // Gegner wie 1.0
@@ -4237,6 +4479,14 @@ if (typeof document !== 'undefined') {
         return { knee, foot };
       };
       const legs = [-1, 1].map(side => ({ side, ...legPose(side) }));
+      if (p.climbing) { // Klettern: Beine greifen abwechselnd Sprossen
+        const ph = Math.sin((p.climbT || 0) * 9);
+        legs.forEach((leg, i) => {
+          const lift = (i === 0 ? ph : -ph) * 13;
+          leg.knee = { x: hip.x + (i === 0 ? -13 : 13), y: hip.y + 17 - Math.max(0, lift) };
+          leg.foot = { x: hip.x + (i === 0 ? -11 : 11), y: y + p.h - 6 - Math.max(0, lift) * 1.5 };
+        });
+      }
       // Energie-Ringe: Wirbeltritt nur Beinhoehe, Schraubenwirbel um den Koerper
       if ((kind === 'down' || kind === 'uair' || kind === 'screw') && aext > 0.2) {
         ctx.strokeStyle = kind === 'screw' ? 'rgba(103,232,249,.9)'
@@ -4303,6 +4553,13 @@ if (typeof document !== 'undefined') {
         const sway = air ? -12 : run * 8;
         elbow = { x: shoulder.x + f * (10 + sway * 0.3), y: shoulder.y + 22 };
         hand = { x: elbow.x + f * (12 - sway * 0.3), y: elbow.y + 18 };
+      }
+      if (p.climbing) { // Arme greifen abwechselnd nach oben (eigene Arme)
+        const ph = Math.sin((p.climbT || 0) * 9);
+        backElbow = { x: backShoulder.x - 15, y: backShoulder.y - 8 - ph * 9 };
+        backHand = { x: backShoulder.x - 12, y: backShoulder.y - 30 - ph * 11 };
+        elbow = { x: shoulder.x + 15, y: shoulder.y - 8 + ph * 9 };
+        hand = { x: shoulder.x + 12, y: shoulder.y - 30 + ph * 11 };
       }
       const design = charArt(p.charId, p.id);
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
@@ -4796,9 +5053,37 @@ if (typeof document !== 'undefined') {
       }
     }
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
+    // Leitern mit Tiefe: Schatten versetzt, Holme + Sprossen
+    // plastisch, hinter den Charactern (verdeckt keine Action).
+    if (!killVis.active) for (let ty = 0; ty < MAP.length; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const wtx = ((tx % activeMap.width) + activeMap.width) % activeMap.width;
+        if (MAP[ty][wtx] !== LADDER_CHAR) continue;
+        const x = tx * UNIT - camX, y = ty * UNIT;
+        ctx.fillStyle = 'rgba(6,9,16,.38)';
+        ctx.fillRect(x + 13, y + 3, 5, UNIT); ctx.fillRect(x + 35, y + 3, 5, UNIT);
+        const rail = ctx.createLinearGradient(x + 8, y, x + 16, y);
+        rail.addColorStop(0, '#f8fafc'); rail.addColorStop(0.5, '#94a3b8');
+        rail.addColorStop(1, '#334155');
+        ctx.fillStyle = rail;
+        ctx.fillRect(x + 9, y, 6, UNIT); ctx.fillRect(x + 33, y, 6, UNIT);
+        ctx.fillStyle = theme.accent || '#f97316';
+        ctx.fillRect(x + 9, y, 2, UNIT); ctx.fillRect(x + 33, y, 2, UNIT);
+        for (let r = 0; r < 3; r++) {
+          const ry = y + 7 + r * 16;
+          const rung = ctx.createLinearGradient(x + 12, ry, x + 12, ry + 6);
+          rung.addColorStop(0, '#e2e8f0'); rung.addColorStop(1, '#475569');
+          ctx.fillStyle = rung; ctx.fillRect(x + 12, ry, 24, 6);
+          ctx.fillStyle = 'rgba(255,255,255,.7)';
+          ctx.fillRect(x + 12, ry, 24, 1.6);
+        }
+      }
     for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const b = blockAt(tx, ty);
       if (!b) continue;
+      b.aboveEmpty = !blockAt(tx, ty - 1);
+      b.rightEmpty = !blockAt(tx + 1, ty);
+      b.belowEmpty = !blockAt(tx, ty + 1);
       const x = tx * UNIT - camX, y = ty * UNIT;
       const used = b.ch === '?' && state.usedItems?.has(`${b.tx},${b.ty}`);
       if (killVis.active) { // Map komplett schwarz (Leon)
@@ -4812,6 +5097,26 @@ if (typeof document !== 'undefined') {
       }
       drawBlock(ctx, b, x, y, UNIT, theme, state.t, used,
         b.ch === '?' ? itemBoxKind(state, b.tx, b.ty) : null);
+    }
+    // Bruchstuecke zerbrochener Bloecke (sichtbar, Leon)
+    for (const fx of killVis.active ? [] : state.blockBreakFx || []) {
+      const fxX = nearestLoopX(fx.x, camX + view.w / 2) - camX;
+      const prog = 1 - fx.t / 0.6;
+      ctx.fillStyle = theme.ground || '#8a4f24';
+      ctx.strokeStyle = 'rgba(6,9,16,.6)'; ctx.lineWidth = 1.4;
+      for (let i = 0; i < 7; i++) {
+        const ang = i * 0.9 + fx.x * 0.01;
+        const dist = prog * (26 + (i % 3) * 13);
+        const sx = fxX + Math.cos(ang) * dist;
+        const sy = fx.y + Math.sin(ang) * dist * 0.6 + prog * prog * 46;
+        const sz = 9 - prog * 4 - (i % 3);
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang + prog * 4);
+        ctx.globalAlpha = 1 - prog * 0.7;
+        ctx.fillRect(-sz / 2, -sz / 2, sz, sz * 0.72);
+        ctx.strokeRect(-sz / 2, -sz / 2, sz, sz * 0.72);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
     }
     // Muenzen (gold, drehend) + Sprite-Flamme mit Sonnenbrille
     for (const coin of killVis.active ? [] : state.coins || []) {
@@ -5347,7 +5652,8 @@ if (typeof document !== 'undefined') {
       const sx = mw / (state.map.width * UNIT), sy = mh / WORLD.h;
       ctx.fillStyle = 'rgba(148,163,184,.85)';
       (state.map.grid || []).forEach((row, ty) => [...row].forEach((ch, tx) => {
-        if (ch !== '.' && ch !== ' ') ctx.fillRect(mx + tx*UNIT*sx, my + ty*UNIT*sy,
+        if (ch === 'L') { ctx.fillStyle = '#fb923c'; ctx.fillRect(mx + tx*UNIT*sx, my + ty*UNIT*sy, Math.max(1.4, UNIT*sx*0.4), Math.max(2, UNIT*sy)); ctx.fillStyle = 'rgba(148,163,184,.85)'; }
+        else if (ch !== '.' && ch !== ' ') ctx.fillRect(mx + tx*UNIT*sx, my + ty*UNIT*sy,
           Math.max(2, UNIT*sx), Math.max(2, UNIT*sy));
       }));
       const dot=(x,y,r,col)=>{ctx.fillStyle=col;ctx.beginPath();
@@ -5369,7 +5675,8 @@ if (typeof document !== 'undefined') {
     const moveInfo = a.coffinT > 0 ? '⚰ Sarg!'
       : a.screwStunT > 0 ? '⚽ Gestunnt!'
       : a.football ? '⚽ Orangener Fußball – Landung zum Angriff'
-      : a.poundPhase === 'hover' ? '⬇ Stampfattacke – Sprung = Cancel'
+      : a.climbing ? '🪜 Leiter – hoch/runter klettern, Sprung = abspringen'
+      : a.poundPhase === 'hover' ? '⬇ Stampfattacke – Sprung = Cancel (Normalsprung, wiederholbar = fliegen)'
       : a.poundPhase === 'fall' ? '⬇⬇ STAMPFATTACKE'
       : a.poundLandT > 0 ? '💥 Stampf-Landung'
       : a.missileFreezeT > 0 ? '🚀 Raketen-Freeze'
@@ -5936,5 +6243,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=cyber-art-3',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=depth-ladder-1',{updateViaCache:'none'}).catch(() => {});
 }
