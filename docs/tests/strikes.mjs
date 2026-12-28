@@ -118,7 +118,7 @@ for (const side of [1, -1]) {
   p.attackT = cfg.time - (cfg.windup + cfg.active * 0.8); // aktive Phase
   p.attackCd = cfg.cooldown; p.hitDone = false;
   ok(attackIsActive(p), 'Wirbel aktiv vor Stomp');
-  foe.x = p.x; foe.y = p.y - foe.h + 12; foe.vx = 0; foe.vy = 520;
+  foe.x = p.x; foe.y = p.y - foe.h + 44; foe.vx = 0; foe.vy = 520; // Fuesse auf Duck-Kopf (y+42)
   step(s, [idle, idle], DT);
   ok(p.percent === 490, 'Stomp -10 % auf Kopf trifft waehrend Wirbeltritt');
   ok(foe.percent === 500, 'Bein schuetzt Kopf nicht / trifft Stomper nicht');
@@ -143,6 +143,6 @@ for (const side of [1, -1]) {
   ok(basic.includes('Wirbeltritt – Kopf offen'), 'HUD zeigt Kopf offen');
   ok(html.includes('Axttritt (Schlag nach oben)') && html.includes('Wirbeltritt in beide Richtungen') &&
      html.includes('Kopf offen'), 'Hilfe erklaert Richtungs-Schlaege');
-  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1'), 'Cache-Bust kill-blitz-1');
+  ok(html.includes('cyber-art-1') && sw.includes('cyber-art-1'), 'Cache-Bust cyber-art-1');
 }
 console.log(`strikes tests ${n} ok`);

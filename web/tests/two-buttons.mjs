@@ -60,10 +60,10 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   run(s,idle,30);
   step(s,[spec,idle],DT); // waehrend Laden erneut Spezial feuert
   ok(s.projectiles.length===1 && s.projectiles[0].kind==='charge' &&
-     s.projectiles[0].percentDamage===32,
-     'Erneut Spezial feuert im jetzigen Stadium (32 % Schaden)');
+     s.projectiles[0].percentDamage===19,
+     'Erneut Spezial feuert im jetzigen Stadium (19 % Schaden)');
   run(s,idle,140);
-  ok(foe.percent===468,'Ladungsschuss trifft fuer linear bestimmte 32 %');
+  ok(foe.percent===481,'Ladungsschuss trifft fuer linear bestimmte 19 %');
 }
 // Rakete nur Seite+Spezial, eigener Cooldown, trifft
 {
@@ -159,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1'),'Cache-Bust kill-blitz-1');
+  ok(html.includes('cyber-art-1') && sw.includes('cyber-art-1'),'Cache-Bust cyber-art-1');
 }
 console.log(`two-buttons tests ${n} ok`);

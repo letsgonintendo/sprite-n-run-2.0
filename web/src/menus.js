@@ -6,9 +6,21 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=kill-blitz-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=kill-blitz-1';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=kill-blitz-1';
+import { MAPS } from './maps.js?v=cyber-art-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=cyber-art-1';
+import { drawPortrait } from './art.js?v=cyber-art-1';
+// Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
+// statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
+function portraitCanvas(id, w = 150, h = 210, player = 0) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h; c.className = 'char-portrait';
+  c.setAttribute('aria-hidden', 'true');
+  const g = c.getContext('2d');
+  const scale = Math.min(w / 92, h / 128);
+  drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
+  return c;
+}
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=cyber-art-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -27,6 +39,11 @@ const SETTING_DEFS = [
   {key:'starsToWin',label:'Sprites zum Sieg',numeric:[1,99],fmt:v=>`${v} Sprites`},
   {key:'roundsToWin',label:'Rundensiege zum Match',numeric:[1,99],fmt:v=>`${v}`},
   {key:'lives',label:'Leben pro Runde',numeric:[1,100],fmt:v=>v>=100?'∞':`${v}`},
+  // Start-Prozent pro Leben (Leon): 0 = ohne Prozent, ein
+  // schadenmachender Treffer = tot; bis 999 %. Standard 500 %.
+  {key:'startPercent',label:'💯 Start-Prozent pro Leben',numeric:[0,999],
+   step:10,sliderStep:1,
+   fmt:v=>v<=0?'Ohne % – 1 Treffer':`${v} %`},
   {key:'rouletteRate',label:'?-Block-Anzeige Tempo',values:[4.5,7,10],fmt:v=>v<=4.5?'Ruhig':v>=10?'Schnell':'Normal'},
   {key:'customMoves',label:'Custom Moves (Long Jump + Backflip)',values:[false,true],fmt:v=>v?'An':'Aus'},
   {key:'sound',label:'Sound',values:[false,true],fmt:v=>v?'An 🔊':'Aus 🔇'},
@@ -49,6 +66,7 @@ const store = {
 const selection = Object.assign({
   mode:'cpu', characters:['eduard','waldlaeuferin','eduard','astronaut'],
   course:'Grasland', botLevel:7, starsToWin:5, roundsToWin:2, lives:5,
+  startPercent:500,
   rouletteRate:7, customMoves:true, sound:true, musicVolume:70, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:6, mapPreviewMode:'hold',
@@ -64,6 +82,9 @@ selection.zoomByOrientation=normalizeFovByOrientation(
 selection.zoom=selection.zoomByOrientation[fovOrientationNow];
 delete selection.graphicsQuality; delete selection.touchVisibility;
 selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+selection.startPercent=Math.max(0,Math.min(999,
+  Math.round(Number(selection.startPercent))||0))||500;
+if(store.get('selection',{}).startPercent===0) selection.startPercent=0;
 const fovSpecNow=()=>FOV_SPECS[fovOrientationNow];
 const fovRangeNow=()=>[Math.round(fovSpecNow().min*100),
   Math.round(fovSpecNow().max*100)];
@@ -344,6 +365,8 @@ function startMatch(){
       customMoves:selection.customMoves,
       mapPreviewMode:selection.mapPreviewMode,
       itemRules:selection.itemRules,
+      characters:selection.characters,
+      startPercent:selection.startPercent,
       sound:selection.sound, musicVolume:selection.musicVolume });
   const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
   setMusic(themeForCourse(mapId || 'menu'));
@@ -456,8 +479,9 @@ if(charCardsEl && !charCardsEl.children.length){
     const b=document.createElement('button');
     b.type='button'; b.className='char-card menu-bar'; b.dataset.char=id;
     b.dataset.charIndex=String(index);
-    b.innerHTML=`<img src="assets/portraits-v39/${id}.png" alt="" loading="lazy">
-      <span class="char-name">${name}</span>`;
+    b.appendChild(portraitCanvas(id));
+    const nm=document.createElement('span');
+    nm.className='char-name'; nm.textContent=name; b.appendChild(nm);
     b.style.setProperty('--char-color',color);
     b.addEventListener('click',()=>{
       // Touch = P1 direkt (CPU-Modus: nacheinander P1, dann CPU)
@@ -595,7 +619,7 @@ if($('settingsList') && !$('settingsList').children.length){
       slider=document.createElement('input');
       slider.type='range'; slider.className='setting-slider';
       const lim=def.numeric||def.range;
-      slider.min=lim[0]; slider.max=lim[1]; slider.step=def.step||1;
+      slider.min=lim[0]; slider.max=lim[1]; slider.step=def.sliderStep||def.step||1;
       slider.setAttribute('aria-label',def.label);
       slider.addEventListener('input',()=>def.range
         ?setRange(def.key,Number(slider.value))
@@ -659,7 +683,12 @@ function setRange(key,percent){
 function adjustSetting(key,dir){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def) return;
   if(def.range) setRange(key,Math.round(selection[key]*100)+dir*(def.step||1));
-  else if(def.numeric) setNumeric(key,selection[key]+dir*(def.step||1));
+  else if(def.numeric){
+    let v=selection[key]+dir*(def.step||1);
+    if(dir<0&&v<def.numeric[0]+(def.step||1)) v=Math.max(def.numeric[0],v);
+    if(dir>0&&v>def.numeric[1]-(def.step||1)) v=Math.min(def.numeric[1],v);
+    setNumeric(key,v);
+  }
   else{
     const i=def.values.indexOf(selection[key]);
     selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
@@ -2164,15 +2193,16 @@ function refreshProfile(keep){
   const p=profiles[activeProfile];
   if($('profileName')) $('profileName').value=p.name;
   const slot=$('profileCardSlot');
-  if(slot) slot.innerHTML=`<div class="profile-card menu-card">
-    <img src="assets/portraits-v39/${p.fav}.png" alt="" width="90">
+  if(slot){ slot.innerHTML=`<div class="profile-card menu-card">
     <strong>${p.name}</strong><span>⭐ ${charName(p.fav)} · 🖼 ${p.bg} · 🚩 ${p.banner}</span></div>`;
+    slot.querySelector('.profile-card')?.prepend(portraitCanvas(p.fav,90,126)); }
   const fav=$('profileFavGrid');
   if(fav && !fav.children.length){
     for(const [id,name] of CHARACTERS){
       const b=document.createElement('button');
       b.type='button'; b.className='menu-item menu-bar';
-      b.innerHTML=`<img src="assets/portraits-v39/${id}.png" alt="" width="44"><span>${name}</span>`;
+      b.appendChild(portraitCanvas(id,44,62));
+      const sp=document.createElement('span'); sp.textContent=name; b.appendChild(sp);
       b.addEventListener('click',()=>{profiles[activeProfile].fav=id;saveProfiles();refreshProfile(b);});
       fav.appendChild(b);
     }
@@ -2188,8 +2218,14 @@ function refreshProfile(keep){
   }
   const coll=$('collectionGrid');
   if(coll && !coll.children.length)
-    coll.innerHTML=CHARACTERS.map(([id,name])=>
-      `<div class="achievement-cell"><img src="assets/portraits-v39/${id}.png" alt="" width="40"><span>${name}</span></div>`).join('');
+    { coll.innerHTML='';
+      for(const [id,name] of CHARACTERS){
+        const cell=document.createElement('div');
+        cell.className='achievement-cell';
+        cell.appendChild(portraitCanvas(id,56,78));
+        const sp=document.createElement('span'); sp.textContent=name;
+        cell.appendChild(sp); coll.appendChild(cell);
+      } }
   const ach=$('achievementGrid');
   if(ach && !ach.children.length)
     ach.innerHTML=['Erster Sprung','Triple Jump','Wall Jump','Doppelsprung','Erster K.O.']
@@ -2269,7 +2305,7 @@ function drawPhoto(){
   g.rotate(photo.roll);
   g.scale(Math.cos(photo.yaw)*scale||0.001,scale);
   g.translate(-18,-48);
-  window.__snr2?.drawDummyAt(g,0,0,1,color,name,pose);
+  window.__snr2?.drawDummyAt(g,0,0,1,color,name,pose,id,0);
   g.restore();
   if($('photoName')) $('photoName').textContent=name;
 }
@@ -2407,7 +2443,7 @@ function showResult(state){
     const g=hero.getContext('2d'); g.clearRect(0,0,hero.width,hero.height);
     const idx=w.id===0?selection.characters[0]:selection.characters[1];
     const color=(CHARACTERS.find(c=>c[0]===idx)||[])[2]||'#3b82f6';
-    window.__snr2?.drawDummyAt(g,hero.width/2-36,40,2,color,w.name,'win');
+    window.__snr2?.drawDummyAt(g,hero.width/2-36,40,2,color,w.name,'win',idx,w.id);
   }
   const stats=$('resultStats');
   if(stats) stats.innerHTML=
@@ -2439,10 +2475,15 @@ function showResult(state){
 for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','eduard'],
     ['menuHero1','leon'],['menuHero2','eduard']]){
   const c=$(id); if(!c) continue;
-  const img=new Image();
-  img.onload=()=>c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  img.src=`assets/portraits-v39/${charId}.png`;
+  const g=c.getContext('2d');
+  const scale=Math.min(c.width/92,c.height/128);
+  drawPortrait(g,charId,0,c.width/2-18*scale,c.height-100*scale,scale);
 }
+// Menue-Backdrop: alle 16 neuen Figuren (Leon: Lettering + alle)
+document.querySelectorAll('.menu-backdrop-chars img').forEach(img=>{
+  const id=(img.getAttribute('src')||'').split('/').pop().replace('.png','');
+  img.replaceWith(portraitCanvas(id,120,168));
+});
 $('menuBackTop')?.addEventListener('click',goBack);
 // Controller + Tastatur im Menue (Leon: Controller ging im Menue
 // nicht korrekt). Wie 1.0: Steuerkreuz/Stick bewegt den neon-
@@ -2874,4 +2915,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=kill-blitz-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=cyber-art-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -6,7 +6,11 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=kill-blitz-1';
+import { MAPS, mapByName } from './maps.js?v=cyber-art-1';
+import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
+  drawPortrait, drawBackdrop, drawBlock, drawChargeBall, bgParallax, decoKind }
+  from './art.js?v=cyber-art-1';
+export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, bgParallax, decoKind };
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -101,7 +105,11 @@ export const LEG_LENGTH = DUMMY.thigh + DUMMY.shin; // 46
 // Ducken (Leon): nach unten lenken. Echtes Ducken (Knie gebeugt,
 // Oberkoerper/Kopf tiefer), kein Schrumpfen. Schulter/Hitbox
 // wandern exakt mit der sichtbaren Armposition nach unten.
-export const DUCK_DROP = 20;
+export const DUCK_DROP = 44;
+// Duck-Hitbox-Oberkante (Leon): so tief, dass Projektile auf
+// gleicher Ebene darueber hinweggehen (Rakete Unterkante
+// y+38, ungeladener Ball Unterkante y+36, Kopf y+42).
+export const DUCK_TOP = 42;
 // Dynamisches Touch-Pad (Leon): Finger setzt Pad, Knopf folgt dem Finger,
 // Pad-Mitte bleibt immer links der Bildschirmmitte (nie ueber die Mitte).
 export function clampTouchPadCenter(x, y, stageW, stageH, radius) {
@@ -223,7 +231,12 @@ export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.si
 // Spin-Whoosh-Sound. Ball = Character selbst, kein Overlay.
 export const ATTACK_SPEC = Object.freeze({
   runAttackSpeed: 180, missileFreeze: 0.70, missileFall: 110,
-  footballR: 20, footballJump: 1180, screwHitGap: 0.33,
+  footballR: 20, footballHitR: 24, footballJump: 1180, screwHitGap: 0.33,
+  // Up-Heavy-Hitbox (Leon, 2026-12-28): Radius 24 statt
+  // sichtbarer 20 px (48 statt 40 px Durchmesser, +4 px je
+  // Seite), trifft schon minimal bevor Ball und Gegner sich
+  // beruehren/clippen wuerden. Ausdrueckliche Ausnahme zur
+  // sichtbar=Hitbox-Regel nur hier.
   screwCancelDamage: 20, // Cancel nur bei > 20 % (Leon)
   screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
   coffinTime: 1.25, hitstop: 0.045,
@@ -233,7 +246,21 @@ export const ATTACK_SPEC = Object.freeze({
 // zieht Prozent ab (500 % -> 0 %), Anzeige unten mittig wie in
 // Smash. Kein Trefferereignis macht mehr als 50 % Schaden; bei
 // 0 % kommt der Sarg mit Kreuz + Glockenturm, dann Leben/Respawn.
-export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
+// maxDamage 60 erreicht nur der voll geladene Charge-Ball
+// (Leon); alle anderen Treffer bleiben <= 30 %.
+export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 60,
+  startDefault: 500, startMax: 999 });
+// Start-Prozent pro Leben (Leon, 2026-12-28): Regler in den
+// Match-Einstellungen, 0 = "ohne Prozent" (ein schadenmachender
+// Treffer = tot), bis 999 %. Standard bleibt 500 %.
+export const clampStartPercent = v => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n)
+    ? Math.max(0, Math.min(PERCENT_SPEC.startMax, n))
+    : PERCENT_SPEC.startDefault;
+};
+export const startPercentOf = state =>
+  clampStartPercent(state?.startPercent ?? PERCENT_SPEC.startDefault);
 // Kill-Inszenierung (Leon, 2026-12-28): Genau in dem Moment,
 // in dem der Schaden berechnet wird und 0 % = Tod eintritt,
 // gleichzeitig kurzer Zoom auf den Kill (Angreifer fuehrt den
@@ -245,9 +272,14 @@ export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
 // den gestorbenen Character. Danach Sarg/Glocke wie bisher.
 // Blitze/Schwarz/Zoom sind Effekte/Kamera, keine Character-
 // Animation (stehende Regel bleibt).
+// Kill-Inszenierung (Leon, 2026-12-28): KEIN Zoom, KEINE
+// Slow Motion. Nur ein kurzes Standbild (Hitstop 0,15 s)
+// exakt beim Tod, als stecke die Faust durch den heftigen
+// Schlag am Gegner fest. Kamera bleibt Character-Mitte/FOV.
+// Danach Blitz-Einschlag + roter Blitz-Nebel + Sarg/Glocke.
 export const KILL_SPEC = Object.freeze({
-  duration: 0.95, slowScale: 0.16, zoomInTime: 0.07,
-  zoomOutTime: 0.28, maxZoomFactor: 1.55, minZoomFactor: 1.15,
+  duration: 0.95, freezeTime: 0.15, zoomInTime: 0.07,
+  zoomOutTime: 0.28,
 });
 const smooth01 = t => { t = Math.max(0, Math.min(1, t));
   return t * t * (3 - 2 * t); };
@@ -261,11 +293,9 @@ export function killFxEnvelope(fx) {
 export function killTimeScale(state) {
   const fx = state?.killFx;
   if (!fx) return 1;
-  // Slow Motion ab demselben Frame wie der Zoom, am Ende
-  // nahtlos zurueck auf Normaltempo.
-  const env = Math.min(1, killFxEnvelope(fx) +
-    (fx.t < KILL_SPEC.zoomInTime ? 1 : 0));
-  return 1 - (1 - KILL_SPEC.slowScale) * Math.max(0, Math.min(1, env));
+  // Standbild: Welt steht 0,15 s still (Faust steckt fest),
+  // danach sofort Normaltempo, keine Slow Motion (Leon).
+  return (fx.t || 0) < KILL_SPEC.freezeTime ? 0 : 1;
 }
 export function killFxVisual(state) {
   const fx = state?.killFx;
@@ -286,25 +316,10 @@ export function killFxVisual(state) {
 // Zoom-Mitte zwischen Angreifer und Opfer, Loop-Seam-sicher
 // (naechste Kopie), Zoom so, dass beide im Bild sind.
 export function killCamera(state, viewW, viewH, baseZoom) {
-  const fx = state?.killFx;
-  if (!fx) return { active:false, zoomFactor:1,
-    zoom:baseZoom, centerX:0, centerY:0 };
-  const victim = state.players[fx.victimId] || fx.victimRef;
-  const attacker = fx.attackerId >= 0
-    ? state.players[fx.attackerId] : fx.attackerRef;
-  const vx = victim.x + victim.w / 2, vy = victim.y + victim.h / 2;
-  let centerX = vx, centerY = vy, dist = 0;
-  if (attacker && attacker !== victim) {
-    const dx = loopDelta(vx, attacker.x + attacker.w / 2);
-    const dy = (attacker.y + attacker.h / 2) - vy;
-    centerX = vx + dx / 2; centerY = vy + dy / 2;
-    dist = Math.hypot(dx, dy);
-  }
-  const fit = Math.max(KILL_SPEC.minZoomFactor,
-    Math.min(KILL_SPEC.maxZoomFactor, 520 / (dist + 300)));
-  const zoomFactor = 1 + (fit - 1) * killFxEnvelope(fx);
-  return { active:true, zoomFactor, zoom:baseZoom * zoomFactor,
-    centerX, centerY, dist };
+  // Kein Kill-Zoom mehr (Leon): Kamera bleibt exakt auf
+  // Character-Mitte/FOV des Spielers.
+  return { active:false, zoomFactor:1, zoom:baseZoom,
+    centerX:0, centerY:0, dist:0 };
 }
 export function killSoundParams(volume = 0.7) {
   return { duration:1.15, gain:0.85 * volume,
@@ -370,8 +385,10 @@ export const DAMAGE_SPEC = Object.freeze({
   dair: 14, side: 8, missile: 20, bomb: 20, stomp: 10,
   poundHead: 24, poundShock: 12, pummel: 10,
   throwUp: 14, throwDown: 16, throwBack: 18, throwForward: 16,
-  enemy: Object.freeze({ walker: 10, turtle: 10, spiky: 13,
-    flyer: 11, ghost: 12, plant: 16, lavaBubble: 16 }),
+  // Alle Gegner machen exakt 30 % Schaden (Leon, 2026-12-28),
+  // egal welcher Typ. Schild blockt, Dose tankt wie bisher.
+  enemy: Object.freeze({ walker: 30, turtle: 30, spiky: 30,
+    flyer: 30, ghost: 30, plant: 30, lavaBubble: 30 }),
 });
 export const clampPercentDamage = v => Math.max(0,
   Math.min(PERCENT_SPEC.maxDamage, Math.round(Number.isFinite(v) ? v : 0)));
@@ -389,9 +406,21 @@ export const percentDamageFor = kind =>
 // Druck sofort (kein zweiter Druck, kein Auto-Feuer bei Voll).
 // Schild ODER frisches Links/Rechts speichern die Ladung;
 // Links/Rechts loest dabei das Ausweichen aus (Leon).
+// Charge-Ball (Leon, 2026-12-28): viel groesser, doppelte
+// Ladezeit 2,4 s, doppelter Schaden max. 60 %, linear.
+// Radius waechst spaet (kubisch): bis 30 % Schaden (halbe
+// Ladung, r=12, Unterkante y+42) kann man sich darunter
+// durchducken, darueber trifft er Duckende. Voll r=62:
+// Unterkante beruehrt den Boden (Schulter y+30 + 62 = y+92)
+// und der Ball ragt hinter den Schuetzen, trifft also auch
+// einen von hinten Hineingeclippten beim Vorwaertsschuss.
 export const CHARGE_SPEC = Object.freeze({
-  duration: 1.2, maxPercentDamage: 50, airSpeedFactor: 0.10,
+  duration: 2.4, maxPercentDamage: 60, airSpeedFactor: 0.10,
+  radiusMin: 6, radiusMax: 62, duckUnderDamage: 30,
 });
+export const chargeBallRadius = ratio => CHARGE_SPEC.radiusMin +
+  (CHARGE_SPEC.radiusMax - CHARGE_SPEC.radiusMin) *
+  Math.pow(Math.max(0, Math.min(1, ratio || 0)), 3.4);
 export const chargeRatio = chargeT => Math.max(0, Math.min(1,
   (chargeT || 0) / CHARGE_SPEC.duration));
 export const chargePercentDamage = chargeT => chargeT > 0
@@ -499,10 +528,12 @@ export function playerBodyBox(pl, x = pl.x) {
       w: r * 2, h: r * 2 };
   }
   if (pl.football) {
-    const r = ATTACK_SPEC.footballR;
+    const r = ATTACK_SPEC.footballHitR; // Hitbox, s. ATTACK_SPEC
     return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
       w: r * 2, h: r * 2 };
   }
+  if (pl.ducking) // Duck-Pose = Duck-Hitbox (Leon)
+    return { x, y: pl.y + DUCK_TOP, w: pl.w, h: pl.h - DUCK_TOP };
   return { x, y: pl.y, w: pl.w, h: pl.h };
 }
 // Ball-Drehung (Leon): immer in die Richtung, in die der Ball
@@ -782,6 +813,9 @@ export function hudPlayerValues(state, pl) {
     sprites: pl?.sprites || 0,
     spritesToWin: state?.spritesToWin || 5,
     percent: Math.max(0, Math.ceil(pl?.percent ?? PERCENT_SPEC.max)),
+    percentLabel: startPercentOf(state) === 0 && (pl?.percent ?? 0) <= 0 &&
+        !(pl?.coffinT > 0) && !pl?.out
+      ? '1 Treffer' : `${Math.max(0, Math.ceil(pl?.percent ?? PERCENT_SPEC.max))}%`,
     roundWins: pl?.roundWins || 0,
     powerHits: pl?.powerHits || 0,
   };
@@ -894,8 +928,9 @@ export function attackHitboxes(p) {
     // Hitbox mehr, der fallende Ball macht keinen Schaden.
     if (p.footballApex || p.vy >= 0) return [];
     // Nur die Hitbox des Balls (Leon): ca. 1/3 Character gross,
-    // kein Bein/Arm/Energie-Ring trifft daneben.
-    const r = ATTACK_SPEC.footballR;
+    // kein Bein/Arm/Energie-Ring trifft daneben. Hitbox-Radius
+    // 24 > sichtbarer Ball 20: trifft minimal vor Beruehrung.
+    const r = ATTACK_SPEC.footballHitR;
     return [{ x: p.x + p.w/2 - r, y: p.y + p.h/2 - r, w: r*2, h: r*2,
       dir: p.face, tipX: p.x + p.w/2 + p.face*r, tipY: p.y + p.h/2 }];
   }
@@ -1274,6 +1309,7 @@ export function makeState(mode = 'cpu', options = {}) {
     rouletteRate: [4.5,7,10].includes(Number(options.rouletteRate))
       ? Number(options.rouletteRate) : 7,
     customMoves: options.customMoves !== false,
+    startPercent: clampStartPercent(options.startPercent),
     mapPreviewMode: options.mapPreviewMode === 'toggle' ? 'toggle' : 'hold',
     itemRules: {
       dose: ['both','off','p1','p2'].includes(options.itemRules?.dose)
@@ -1310,6 +1346,10 @@ export function makeState(mode = 'cpu', options = {}) {
     p.y = surfaceYAtTile(tile) - p.h;
     resolveTerrainOverlap({ map }, p);
     p.lives = settings.lives;
+    p.percent = settings.startPercent;
+    p.charId = CHAR_ART[options.characters?.[id]]
+      ? options.characters[id]
+      : ['eduard','waldlaeuferin','eduard','astronaut'][id];
     return p;
   });
   return {
@@ -1320,6 +1360,7 @@ export function makeState(mode = 'cpu', options = {}) {
     botLevel: settings.botLevel, rouletteRate: settings.rouletteRate,
     customMoves: settings.customMoves, mapPreviewMode: settings.mapPreviewMode,
     itemRules: settings.itemRules, settings,
+    startPercent: settings.startPercent,
     round: 1, roundWinner: null,
     hitstopT: 0, bellT: 0, bellCount: 0,
     killFx: null, killFxQueue: [], killCount: 0,
@@ -1580,9 +1621,13 @@ function moveAndCollide(state, p, dt) {
 
 export function giveDose(state, p) {
   p.cans = (p.cans || 0) + 1;
-  // Jede Dose: sofort +15 % (Leon), gedeckelt bei 500 %.
-  const before = p.percent ?? PERCENT_SPEC.max;
-  p.percent = Math.min(PERCENT_SPEC.max, before + DOSE_SPEC.heal);
+  // Jede Dose: sofort +15 % (Leon), gedeckelt auf den
+  // eingestellten Startwert (500 wie bisher, bis 999). Im
+  // Ohne-Prozent-Modus heilt sie nicht ueber den
+  // Ein-Treffer-Zustand hinaus, Tank-Effekt bleibt (Leon).
+  const cap = startPercentOf(state);
+  const before = p.percent ?? cap;
+  p.percent = Math.min(cap, before + DOSE_SPEC.heal);
   p.lastDoseHeal = Math.round(p.percent - before);
   p.doseHealT = 0.9; // gruener +X-Effekt + Prozent-Pop
   // Zusaetzlich wie bisher: tankt die naechsten 2 Treffer,
@@ -1594,7 +1639,7 @@ export function giveDose(state, p) {
   else p.drinkT = DOSE_SPEC.drinkTime;
   state.message = p.lastDoseHeal > 0
     ? `${p.name}: 🥫 Power-Dose! +${p.lastDoseHeal} % (${Math.ceil(p.percent)} %) · tankt 2 Treffer`
-    : `${p.name}: 🥫 Power-Dose! Schon 500 % · tankt 2 Treffer`;
+    : `${p.name}: 🥫 Power-Dose! Schon ${cap === 0 ? 'ohne Prozent' : cap + ' %'} · tankt 2 Treffer`;
   return p.lastDoseHeal;
 }
 export function collectCoin(state, p) {
@@ -1627,6 +1672,7 @@ export function resetRound(state) {
     p.y = surfaceYAtTile(tile) - p.h;
     resolveTerrainOverlap(state, p);
     p.name = old.name; p.color = old.color; p.kos = old.kos; p.out=false;
+    p.charId = old.charId; p.percent = startPercentOf(state);
     p.roundWins = old.roundWins || 0;
     p.lives = state.livesSetting ?? 5;
     p.invuln = 1.5;
@@ -1663,16 +1709,8 @@ export function winRound(state, winner, reason = '') {
 export function handleKO(state, attacker, victim) {
   if (!victim || state.over) return false;
   if (attacker && !attacker.isEnemy) attacker.kos = (attacker.kos || 0) + 1;
-  // Sprite geht erst beim K.O. (0 %) verloren, nicht bei jedem
-  // Prozent-Treffer (Leon): Er fliegt heraus und kann von beiden
-  // wieder eingesammelt werden.
-  if ((victim.sprites || 0) > 0) {
-    victim.sprites -= 1;
-    if (!state.droppedSprites) state.droppedSprites = [];
-    state.droppedSprites.push({ x: victim.x + victim.w / 2,
-      y: victim.y + 20, vx: (attacker?.face || 1) * -180, vy: -420,
-      r: 22, age: 0 });
-  }
+  // Sprite-Drop passiert beim Prozent-Treffer selbst (Leon,
+  // 2026-12-28), auch beim toedlichen - hier kein zweiter Drop.
   const infinite = (state.livesSetting ?? victim.lives) >= 100;
   if (!infinite) victim.lives = Math.max(0, (victim.lives ?? state.livesSetting ?? 5) - 1);
   const livesText = infinite ? '∞ Leben' : `${victim.lives} Leben übrig`;
@@ -1688,6 +1726,7 @@ export function handleKO(state, attacker, victim) {
   const tile = state.map?.spawns?.[victim.id] ?? [5,34,12,27][victim.id] ?? 5;
   const keep = { kos:victim.kos, sprites:victim.sprites, coins:victim.coins,
     cans:victim.cans, name:victim.name, color:victim.color,
+    charId:victim.charId, percent:startPercentOf(state),
     lives:victim.lives, roundWins:victim.roundWins || 0 };
   Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
   victim.y = surfaceYAtTile(tile) - victim.h;
@@ -2110,6 +2149,24 @@ export function triggerClash(state, a, b) {
   state.message = 'CLASH! Gleichwertige Schläge negieren sich!';
   return 'clash';
 }
+// Sprite-Drop (Leon, 2026-12-28): JEDER Treffer, bei dem
+// wirklich Prozent abgezogen wird, laesst sofort eine Sprite
+// des Getroffenen fallen - egal ob Angreifer Spieler oder
+// Gegner ist. Kein Drop ohne Prozent-Abzug: Schild-Block,
+// Clash/gleichwertige Schlaege mit gegenseitigem Stun,
+// Dosen-Kick-Stun, Dodge und Dose-Tank droppen nichts.
+// Hat der Getroffene keine Sprite, faellt keine (kein Minus).
+// Mehrere Treffer = je eine Sprite, solange vorhanden. Auch
+// der toedliche Treffer im Ohne-Prozent-Modus droppt.
+export function dropSpriteOnPercentHit(state, victim, attacker) {
+  if (!victim || (victim.sprites || 0) <= 0) return false;
+  victim.sprites -= 1;
+  if (!state.droppedSprites) state.droppedSprites = [];
+  state.droppedSprites.push({ x: victim.x + victim.w / 2,
+    y: victim.y + 20, vx: (attacker?.face || 1) * -180, vy: -420,
+    r: 22, age: 0 });
+  return true;
+}
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
   if (victim.coffinT > 0 || victim.screwStunT > 0) return false;
@@ -2159,6 +2216,13 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
         victim.percent = Math.max(0,
           (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
         victim.lastPercentDamage = percentDamage;
+        if (percentDamage > 0) {
+          dropSpriteOnPercentHit(state, victim, attacker);
+          victim.damageTintT = 0.28;
+          victim.damageTintLevel = percentDamage;
+          state.thudCount = (state.thudCount || 0) + 1;
+          state.thudLevel = Math.max(0.15, percentDamage / 60);
+        }
       }
       victim.hitAnimT = 0.28;
       state.message = `${victim.name}: Fußball hält stand – kein Cancel!`;
@@ -2235,11 +2299,18 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
   }
-  // Prozent runter (500 % -> 0 %), gedeckelt auf 50 % pro
-  // Trefferereignis. Sprite bleibt bis zum K.O. (siehe handleKO).
+  // Prozent runter, gedeckelt auf 50 % pro Trefferereignis.
+  // Jeder Prozent-Abzug droppt sofort eine Sprite (Leon).
   victim.percent = Math.max(0,
     (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
   victim.lastPercentDamage = percentDamage;
+  if (percentDamage > 0) {
+    dropSpriteOnPercentHit(state, victim, attacker);
+    // Leicht roetlich bei Treffer (Leon), dumpfer Schlag-Sound
+    victim.damageTintT = 0.28; victim.damageTintLevel = percentDamage;
+    state.thudCount = (state.thudCount || 0) + 1;
+    state.thudLevel = Math.max(0.15, percentDamage / 60);
+  }
   victim.invuln = FIGHT.invuln;
   victim.vx = dir * (knock.x ?? FIGHT.knockX);
   victim.vy = knock.y ?? FIGHT.knockY;
@@ -2306,6 +2377,10 @@ export function applyScrewHit(state, attacker, victim) {
   victim.percent = Math.max(0,
     (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
   victim.lastPercentDamage = percentDamage;
+  if (percentDamage > 0) {
+    dropSpriteOnPercentHit(state, victim, attacker);
+    victim.damageTintT = 0.28; victim.damageTintLevel = percentDamage;
+  }
   victim.hitAnimT = 0.28;
   triggerPlaneHits(state, 0.6 + hitNo * 0.2); // Hobel auf Holz
   victim.invuln = Math.max(victim.invuln, 0.40);
@@ -2482,6 +2557,7 @@ export function stepPlayer(state, p, input, dt) {
   p.downBounceT = Math.max(0, (p.downBounceT||0) - dt);
   p.missileFreezeT = Math.max(0, (p.missileFreezeT||0) - dt);
   p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
+  p.damageTintT = Math.max(0, (p.damageTintT||0) - dt);
   if (p.clashStunT > 0) { // Boden-Clash: Wucht aushalten (Leon)
     p.clashStunT = Math.max(0, p.clashStunT - dt);
     p.vx = 0; p.shielding = false; p.ducking = false;
@@ -2581,6 +2657,10 @@ export function stepPlayer(state, p, input, dt) {
       foeP.percent = Math.max(0,
         (foeP.percent ?? PERCENT_SPEC.max) - GRAB_SPEC.pummelDamage);
       foeP.lastPercentDamage = GRAB_SPEC.pummelDamage;
+      dropSpriteOnPercentHit(state, foeP, p);
+      foeP.damageTintT = 0.28; foeP.damageTintLevel = GRAB_SPEC.pummelDamage;
+      state.thudCount = (state.thudCount || 0) + 1;
+      state.thudLevel = Math.max(0.15, GRAB_SPEC.pummelDamage / 60);
       foeP.hitAnimT = 0.24;
       state.message = `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)`;
       if (foeP.percent <= 0) {
@@ -2905,12 +2985,16 @@ export function stepPlayer(state, p, input, dt) {
   const fireCharge = () => {
     const ratio = chargeRatio(p.chargeT);
     const percentDamage = chargePercentDamage(p.chargeT);
-    const r = 7 + 13 * ratio;
+    const r = chargeBallRadius(ratio);
     const sh = shoulderPoint(p);
+    // Zentrum = Kanonenspitze: voller Ball beruehrt den Boden
+    // und ragt hinter den Schuetzen (Leon).
     state.projectiles.push({ kind:'charge', owner:p.id,
-      x:sh.x + p.face*(ARM_LENGTH+r), y:sh.y,
-      vx:p.face*(540+320*ratio), r, life:1.4,
+      x:sh.x + p.face*(ARM_LENGTH-12), y:sh.y,
+      vx:p.face*(540+320*ratio), r, life:1.6,
       full:ratio>=1, ratio, percentDamage });
+    state.chargeFireCount = (state.chargeFireCount || 0) + 1;
+    state.chargeFireLevel = ratio;
     p.attackKind = 'charge';
     const ccfg = FIGHT.attacks.charge;
     p.attackT = ccfg.time; p.attackCd = Math.max(p.attackCd, ccfg.cooldown);
@@ -2929,6 +3013,14 @@ export function stepPlayer(state, p, input, dt) {
   }
   p.attackHeldPrev = specialHeld;
   const startMove = (kind) => {
+    // Leichte Arm-/Bein-Swooshes (Leon), bewusst dezent,
+    // damit die dumpfen Hit-Sounds zur Geltung kommen.
+    if (['jab','jab2','jab3','ftilt','dash','up','down','nair',
+        'fair','bair','uair','dair'].includes(kind)) {
+      state.limbSwooshCount = (state.limbSwooshCount || 0) + 1;
+      state.limbSwooshLevel = ['jab3','dash','up','dair','bair']
+        .includes(kind) ? 0.8 : 0.5;
+    }
     p.attackKind = kind;
     const cfg = attackTiming(p);
     p.attackT = cfg.time; p.attackCd = cfg.cooldown; p.hitDone = false;
@@ -3091,6 +3183,8 @@ export function stepPlayer(state, p, input, dt) {
     // Schild blockt (nur Grab kontert), kurz offen danach.
     p.poundImpact = false;
     p.poundLandT = POUND_SPEC.landingLag;
+    state.thudCount = (state.thudCount || 0) + 1; // Pound-Landung
+    state.thudLevel = 0.55;
     p.vx = 0;
     state.message = `${p.name}: Stampfattacke landet!`;
     const foe = foeFor(state, p);
@@ -3117,7 +3211,7 @@ export function stepPlayer(state, p, input, dt) {
         p.football && !p.footballApex && p.vy < 0) {
       // Ball-Hitbox trifft ab Angriffsstart (nur der Ball).
       const foe = foeFor(state, p);
-      const foeBox = { ...foe, x: nearestLoopX(foe.x, p.x) };
+      const foeBox = playerBodyBox(foe, nearestLoopX(foe.x, p.x));
       const ball = attackHitboxes(p)[0];
       const foePoundingOnBall = foe.poundPhase === 'fall' && foe.y < p.y;
       if (ball && overlap(ball, foeBox) && foe.coffinT <= 0 &&
@@ -3142,7 +3236,7 @@ export function stepPlayer(state, p, input, dt) {
     } else if (attackIsActive(p) && !p.hitDone) {
       const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
-      const foeBox = { ...foe, x: foeX };
+      const foeBox = playerBodyBox(foe, foeX);
       // Wirbeltritt schuetzt den Kopf nicht (Leon): faellt der
       // Gegner von oben auf den Kopf, darf das Bein ihn nicht
       // vorher wegtreffen – der Stomp in step() zaehlt.
@@ -3331,7 +3425,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     if (profile.charge && me.grounded && Math.abs(foeDx) > 210 && Math.abs(foeDx) < 460 &&
         Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0 && !me.charging) {
-      me._botCharge = Math.max(0.05, 0.62 - (me.chargeT || 0));
+      me._botCharge = Math.max(0.05, 1.25 - (me.chargeT || 0));
       input.special = true; input.specialPressed = true;
       input.left = input.right = false; me.face = Math.sign(foeDx) || me.face;
       return input;
@@ -3361,10 +3455,8 @@ export function botInput(state, dt, botPlayerId = 1) {
 export function step(state, inputs, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
   if (state.over) return state;
-  // Kill-Slow-Motion (Leon): ab demselben Frame wie Zoom/
-  // Blitze bewegt sich alles kurz langsam, danach nahtlos
-  // Normaltempo. Eingaben laufen in Slow Motion mit (kein
-  // Vorteil), Pause haelt frame() an, also auch den Effekt.
+  // Kill-Standbild (Leon): 0,15 s steht die Welt still,
+  // Effekt-Zeit laeuft real weiter, danach Normaltempo.
   if (state.killFx) {
     state.killFx.t += dt;
     if (state.killFx.t >= state.killFx.duration) {
@@ -3399,7 +3491,7 @@ export function step(state, inputs, dt) {
     const box = pr.kind === 'missile'
       ? { x:pr.x-(pr.w||36)/2, y:pr.y-(pr.h||16)/2, w:pr.w||36, h:pr.h||16 }
       : { x:pr.x-pr.r, y:pr.y-pr.r, w:pr.r*2, h:pr.r*2 };
-    if (pr.life > 0 && overlap(box, {...foe, x:fx})) {
+    if (pr.life > 0 && overlap(box, playerBodyBox(foe, fx))) {
       const ratio = pr.kind === 'charge'
         ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
       const knock = pr.kind === 'missile'
@@ -3407,7 +3499,7 @@ export function step(state, inputs, dt) {
         : { x:430 + 190 * ratio, y:-300,
             shieldDamage:14 + 10 * ratio,
             percentDamage:clampPercentDamage(pr.percentDamage ??
-              (pr.full ? PERCENT_SPEC.maxDamage : 50 * ratio)) };
+              (pr.full ? PERCENT_SPEC.maxDamage : 60 * ratio)) };
       if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) pr.life = 0;
     }
     }
@@ -3466,14 +3558,14 @@ export function step(state, inputs, dt) {
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
     const aStomp = !a.football && !aDair && !bAntiAir && a.vy > 120 &&
-      a.y + a.h - b.y < 30 && a.y < b.y;
+      a.y + a.h - bBox.y < 30 && a.y < bBox.y;
     const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
-      b.y + b.h - a.y < 30 && b.y < a.y;
+      b.y + b.h - aBox.y < 30 && b.y < aBox.y;
     // Stampfattacke im Sturz auf den Kopf: 24 % Schaden, Abpraller,
     // kein Weiterstampfen durch den Gegner. Schild blockt sie
     // wie jeden normalen Angriff (nur Grab kontert).
-    const aPound = a.poundPhase === 'fall' && a.y < b.y && a.y + a.h - b.y < 46;
-    const bPound = b.poundPhase === 'fall' && b.y < a.y && b.y + b.h - a.y < 46;
+    const aPound = a.poundPhase === 'fall' && a.y < bBox.y && a.y + a.h - bBox.y < 46;
+    const bPound = b.poundPhase === 'fall' && b.y < aBox.y && b.y + b.h - aBox.y < 46;
     if (aPound) {
       const res = hurt(state, a, b, a.face,
         { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20, poundHead: true });
@@ -3987,7 +4079,7 @@ if (typeof document !== 'undefined') {
       visor:'#67e8f9', cannon:'#6b7280', cannon2:'#1f2937', light:'#f0abfc' },
   ];
   function drawDummy(p, camX) {
-    const suit = SUITS[p.id] || SUITS[0];
+    const suit = SUITS[p.id] || SUITS[0]; // Fallback-Farben (Ball/Schild)
     const baseShift = nearestLoopX(p.x, camX + view.w / 2) - p.x;
     for (const shift of [baseShift - WORLD.w, baseShift, baseShift + WORLD.w]) {
       const x = p.x + shift - camX, y = p.y;
@@ -4044,10 +4136,9 @@ if (typeof document !== 'undefined') {
         }
         ctx.restore();
         if ((p.chargeT || 0) > 0) { // gespeicherte Ladung sichtbar
-          const cr = 7 + 13 * chargeRatio(p.chargeT);
-          ctx.fillStyle = chargeRatio(p.chargeT) >= 1 ? '#fef08a' : 'rgba(103,232,249,.9)';
-          ctx.beginPath(); ctx.arc(cx0, cy0 - r - cr - 4, cr, 0, 7); ctx.fill();
-          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+          const cr = Math.min(20, chargeBallRadius(chargeRatio(p.chargeT)));
+          drawChargeBall(ctx, cx0, cy0 - r - cr - 4, cr,
+            chargeRatio(p.chargeT), state.t, p.face);
         }
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
         ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
@@ -4134,15 +4225,7 @@ if (typeof document !== 'undefined') {
         else if (kind === 'dash') { knee={x:hip.x-f*side*10,y:hip.y+20}; foot={x:hip.x-f*side*20,y:y+DUMMY.h-4}; }
         return { knee, foot };
       };
-      for (const side of [-1, 1]) {
-        const { knee, foot } = legPose(side);
-        limb(hip.x, hip.y, knee.x, knee.y, 14, side > 0 ? suit.armor : suit.armor2);
-        limb(knee.x, knee.y, foot.x, foot.y, 12, side > 0 ? suit.armor2 : suit.under);
-        ctx.fillStyle = suit.light; // Knie-Licht
-        ctx.beginPath(); ctx.arc(knee.x, knee.y, 3, 0, 7); ctx.fill();
-        ctx.fillStyle = suit.helm; // Stiefel
-        ctx.fillRect(foot.x - 4, foot.y - 4, 17, 7);
-      }
+      const legs = [-1, 1].map(side => ({ side, ...legPose(side) }));
       // Energie-Ringe: Wirbeltritt nur Beinhoehe, Schraubenwirbel um den Koerper
       if ((kind === 'down' || kind === 'uair' || kind === 'screw') && aext > 0.2) {
         ctx.strokeStyle = kind === 'screw' ? 'rgba(103,232,249,.9)'
@@ -4152,24 +4235,11 @@ if (typeof document !== 'undefined') {
         else ctx.ellipse(hip.x, hip.y, LEG_LENGTH * aext, 10, 0, 0, 7);
         ctx.stroke();
       }
-      // --- Torso: Brustpanzer, Kern, Bauch, Becken ---
-      ctx.fillStyle = suit.under;
-      ctx.beginPath();
-      ctx.moveTo(cx - 12, y + 26 + drop); ctx.lineTo(cx + 12, y + 26 + drop);
-      ctx.lineTo(cx + 9, hip.y + 4); ctx.lineTo(cx - 9, hip.y + 4);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = suit.armor;
-      ctx.beginPath();
-      ctx.moveTo(cx - 15, y + 22 + drop); ctx.lineTo(cx + 15, y + 22 + drop);
-      ctx.lineTo(cx + 11, y + 48 + drop); ctx.lineTo(cx - 11, y + 48 + drop);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = suit.armor2; ctx.fillRect(cx - 13, y + 44 + drop, 26, 6);
-      ctx.fillStyle = suit.light; // Brust-Kern leuchtet
-      ctx.beginPath(); ctx.arc(cx + f * 3, y + 35 + drop, 5, 0, 7); ctx.fill();
-      ctx.fillStyle = suit.armor; ctx.fillRect(cx - 12, hip.y - 2, 24, 11);
-      ctx.strokeStyle = '#111827'; ctx.strokeRect(cx - 12, hip.y - 2, 24, 11);
-      // --- Hinterer Arm mit Gauntlet ---
+      // --- Futuristischer Character (Leon, Art-Overhaul):
+      // Ruestung voller Details, 2D gezeichnet aber 3D wirkend
+      // (2.5D: 3/4-Volumen, Lichtkante, Schattenseite, Rim-
+      // Light in Spielerfarbe). Posen/Hitboxen unveraendert,
+      // Arme/Beine fuehren Aktionen selbst aus (kein Overlay).
       const backShoulder = { x: cx - f * 10, y: shoulder.y + 2 };
       let backElbow = { x: backShoulder.x - f * 13, y: backShoulder.y + 22 };
       let backHand = kind === 'dash'
@@ -4186,40 +4256,6 @@ if (typeof document !== 'undefined') {
         backElbow = { x: (backShoulder.x + backHand.x) / 2,
           y: backShoulder.y + 24 - 6 * reach };
       }
-      if (!drink) { // beim Trinken wird dieser Arm unten gezeichnet
-        limb(backShoulder.x, backShoulder.y, backElbow.x, backElbow.y, 12, suit.armor2);
-        limb(backElbow.x, backElbow.y, backHand.x, backHand.y, 10, suit.armor);
-        ctx.fillStyle = suit.helm;
-        ctx.beginPath(); ctx.arc(backHand.x, backHand.y, 7, 0, 7); ctx.fill();
-      }
-      // --- Helm mit Visier ---
-      const head = { x: cx + f * 2, y: y + DUMMY.headR + drop };
-      ctx.fillStyle = suit.under; ctx.fillRect(cx - 4, y + 18 + drop, 8, DUMMY.neck + 4);
-      ctx.save();
-      if (drink) { // Kopf neigt sich zur Dose zurueck
-        ctx.translate(cx, y + 22 + drop); ctx.rotate(drink.headTilt);
-        ctx.translate(-cx, -(y + 22 + drop));
-      }
-      ctx.fillStyle = suit.helm;
-      ctx.beginPath(); ctx.arc(head.x, head.y, DUMMY.headR + 2, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = suit.armor; // Helm-Kamm
-      ctx.beginPath(); ctx.arc(head.x - f * 2, head.y - 6, 8, 3.4, 6.0); ctx.fill();
-      ctx.fillStyle = suit.visor; // leuchtendes T-Visier (eigene Form)
-      ctx.fillRect(head.x + f * 1 - 7, head.y - 3, 14, 5);
-      ctx.fillRect(head.x + f * 4 - 2, head.y - 3, 4, 10);
-      ctx.fillStyle = 'rgba(255,255,255,.75)';
-      ctx.fillRect(head.x + f * 1 - 7, head.y - 3, 14, 2);
-      ctx.restore();
-      // --- Schulterpanzer (gross, Samus-Silhouette) ---
-      for (const [sx, col] of [[backShoulder.x, suit.armor2], [shoulder.x, suit.armor]]) {
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.arc(sx, shoulder.y - 2, 14, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = suit.light;
-        ctx.beginPath(); ctx.arc(sx + f * 4, shoulder.y - 7, 3, 0, 7); ctx.fill();
-      }
-      // --- Armkanone: Spitze exakt ARM_LENGTH bei Angriffen ---
       let elbow, hand;
       const charging = !!p.charging;
       if (kind === 'dair') {
@@ -4257,16 +4293,33 @@ if (typeof document !== 'undefined') {
         elbow = { x: shoulder.x + f * (10 + sway * 0.3), y: shoulder.y + 22 };
         hand = { x: elbow.x + f * (12 - sway * 0.3), y: elbow.y + 18 };
       }
-      limb(shoulder.x, shoulder.y, elbow.x, elbow.y, 13, suit.armor);
-      // Kanonenrohr: dickes Segment Elbogen -> Muendung + Ringe + Licht
-      const ang = Math.atan2(hand.y - elbow.y, hand.x - elbow.x);
-      ctx.save(); ctx.translate(elbow.x, elbow.y); ctx.rotate(ang);
-      const tube = Math.hypot(hand.x - elbow.x, hand.y - elbow.y);
-      ctx.fillStyle = suit.cannon; ctx.fillRect(0, -9, tube, 18);
-      ctx.fillStyle = suit.cannon2;
-      ctx.fillRect(tube * 0.35, -10, 6, 20); ctx.fillRect(tube - 8, -10, 8, 20);
-      ctx.fillStyle = suit.light; ctx.fillRect(tube * 0.55, -3, tube * 0.3, 6);
-      ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.strokeRect(0, -9, tube, 18);
+      const design = charArt(p.charId, p.id);
+      // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
+      // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
+      const squash = p.grounded
+        ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000)
+        : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000));
+      ctx.save();
+      ctx.translate(cx, y + p.h); ctx.scale(2 - squash > 1.07 ? 1.03 : 1 / Math.sqrt(squash), squash);
+      ctx.translate(-cx, -(y + p.h));
+      drawCharacterBody(ctx, {
+        design, f, cx, y, drop, hip, shoulder, backShoulder,
+        legs,
+        backArm: drink ? null : { elbow: backElbow, hand: backHand },
+        cannon: { elbow, hand },
+        headTilt: drink ? drink.headTilt : 0,
+        tint: p.damageTintT > 0
+          ? Math.min(0.42, 0.16 + (p.damageTintLevel || 10) / 60 * 0.26) *
+            (p.damageTintT / 0.28) : 0,
+        t: state.t,
+        drinkArm: drink ? {
+          shoulder: toScreen(drink.shoulder),
+          elbow: toScreen(drink.elbow),
+          hand: toScreen(drink.hand),
+        } : null,
+        canDraw: drink ? (handPt) =>
+          drawCanShape(handPt.x, handPt.y - 6, drink.canAngle) : null,
+      });
       ctx.restore();
       // Flammenstoss: sichtbare Flammen = Hitbox-Kreise
       if (kind === 'fair' && aext > 0.1) {
@@ -4305,25 +4358,9 @@ if (typeof document !== 'undefined') {
         // Ladekugel waechst, Groesse = spaetere Hitbox. Nach
         // Schild-Abbruch bleibt sie als gespeicherte Ladung
         // sichtbar an der Kanone, bis Spezial weiterlaedt/feuert.
-        const ratio = chargeRatio(p.chargeT), r = 7 + 13 * ratio;
-        ctx.fillStyle = ratio >= 1 ? '#fef08a' : 'rgba(103,232,249,.9)';
-        ctx.beginPath(); ctx.arc(hand.x + f * r, hand.y, r, 0, 7); ctx.fill();
-        ctx.strokeStyle = charging ? '#fff' : '#fef08a';
-        ctx.lineWidth = charging ? 2 : 3; ctx.stroke();
-      }
-      if (drink) {
-        // Der eigene Arm fuehrt die Trink-Animation aus: Oberarm
-        // und Unterarm heben die Dose in der Gauntlet-Hand an
-        // den Mund und werfen sie danach weg. Kein Overlay.
-        const dShoulder = toScreen(drink.shoulder);
-        const dElbow = toScreen(drink.elbow);
-        const dHand = toScreen(drink.hand);
-        limb(dShoulder.x, dShoulder.y, dElbow.x, dElbow.y, 12, suit.armor2);
-        limb(dElbow.x, dElbow.y, dHand.x, dHand.y, 10, suit.armor);
-        drawCanShape(dHand.x, dHand.y - 6, drink.canAngle);
-        ctx.fillStyle = suit.helm; // Gauntlet-Faust greift die Dose
-        ctx.beginPath(); ctx.arc(dHand.x, dHand.y, 7, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.6; ctx.stroke();
+        const ratio = chargeRatio(p.chargeT);
+        const r = chargeBallRadius(ratio);
+        drawChargeBall(ctx, hand.x - f * 12, hand.y, r, ratio, state.t, f);
       }
       if (attackIsActive(p)) {
         ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
@@ -4574,6 +4611,12 @@ if (typeof document !== 'undefined') {
     ctx.beginPath(); ctx.arc(vx, vy, 92, 0, 7); ctx.fill();
     ctx.restore();
   }
+  // Kill-Inszenierung (Leon, 2026-12-28): Blitz schlaegt von
+  // oben in den sterbenden Character ein, aus dem Toten
+  // entsteht roter Blitz-Nebel, der sich ausbreitet, beide
+  // Charactere einhuellt (sie bleiben sichtbar) und fast das
+  // ganze Bildzentrum bis zu den Raendern einnimmt. Im Rauch
+  // kleine rote Energieblitze. Danach Sarg + Glocke wie bisher.
   function drawKillLightning(camX) {
     const fx = state.killFx; if (!fx) return;
     const frame = Math.floor(fx.t * 18);
@@ -4584,13 +4627,92 @@ if (typeof document !== 'undefined') {
     const attacker = fx.attackerId >= 0
       ? state.players[fx.attackerId] : fx.attackerRef;
     const vc = centerOf(victim);
-    if (attacker && attacker !== victim) {
-      const ac = centerOf(attacker);
-      drawAnimeBoltsAround(ac.x, ac.y, fx.seed + 17, frame);
+    const ac = attacker && attacker !== victim ? centerOf(attacker) : vc;
+    const mid = { x:(vc.x + ac.x) / 2, y:(vc.y + ac.y) / 2 };
+    const prog = Math.min(1, fx.t / (fx.duration || KILL_SPEC.duration));
+    const env = killFxEnvelope(fx);
+    // 1) Einschlag von oben in den Toten (frueh, dann weg)
+    if (fx.t < 0.34) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - fx.t / 0.34);
+      drawMainStrike(vc.x, vc.y - 18, fx.seed, frame,
+        vc.y - view.h * 1.15);
+      ctx.restore();
     }
-    drawAnimeBoltsAround(vc.x, vc.y, fx.seed + 41, frame);
-    drawMainStrike(vc.x, vc.y - 18, fx.seed, frame,
-      vc.y - view.h * 1.15);
+    // 2) Roter Rauch aus dem Toten: waechst vom Opfer zur
+    // Bildmitte und fuellt fast das ganze Zentrum.
+    const grow = smooth01((fx.t - 0.06) / 0.42);
+    if (grow <= 0) return;
+    const z = drawWorld.killZoom || 1;
+    const visW = view.w / z, visH = view.h / z;
+    const cx = vc.x + (mid.x - vc.x) * grow;
+    const cy = vc.y + (mid.y - vc.y) * grow;
+    const rx = (40 + (visW * 0.56 - 40) * grow);
+    const ry = (40 + (visH * 0.56 - 40) * grow);
+    const fade = env * (1 - smooth01((prog - 0.78) / 0.22));
+    const rng = seededRng(fx.seed * 31 + 7);
+    ctx.save();
+    // Grund-Nebel: grosse weiche rote Wolke
+    const base = ctx.createRadialGradient(cx, cy, 10, cx, cy,
+      Math.max(rx, ry));
+    base.addColorStop(0, `rgba(190,18,40,${0.42 * fade})`);
+    base.addColorStop(0.55, `rgba(140,10,32,${0.26 * fade})`);
+    base.addColorStop(1, 'rgba(90,4,20,0)');
+    ctx.fillStyle = base;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.fill();
+    // Rauchwolken mit Tiefe (deterministisch, driften langsam)
+    for (let i = 0; i < 44; i++) {
+      const ang = rng() * Math.PI * 2;
+      const dist = Math.pow(rng(), 0.62);
+      const drift = 1 + Math.sin(fx.t * 1.6 + i * 2.3) * 0.05;
+      const px = cx + Math.cos(ang) * rx * dist * drift;
+      const py = cy + Math.sin(ang) * ry * dist * drift;
+      const pr = (0.16 + rng() * 0.30) * Math.min(rx, ry) *
+        (0.7 + grow * 0.5);
+      const dark = rng() > 0.45;
+      const g = ctx.createRadialGradient(px, py, 2, px, py, pr);
+      const a = (dark ? 0.26 : 0.19) * fade * grow;
+      g.addColorStop(0, dark ? `rgba(120,8,28,${a})`
+        : `rgba(225,29,72,${a})`);
+      g.addColorStop(1, 'rgba(120,8,28,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill();
+    }
+    // 3) Kleine rote Energieblitze IM Rauch (nicht willkuerlich
+    // ueber den Charactern): kurze Zacken, wechseln im Takt.
+    const boltRng = seededRng(fx.seed * 57 +
+      Math.floor(fx.t / 0.07) * 1013);
+    const bolts = Math.round(10 + grow * 14);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < bolts; i++) {
+      const ang = boltRng() * Math.PI * 2;
+      const dist = Math.pow(boltRng(), 0.7);
+      let px = cx + Math.cos(ang) * rx * dist;
+      let py = cy + Math.sin(ang) * ry * dist;
+      const dir = boltRng() * Math.PI * 2;
+      const pts = [[px, py]];
+      const segs = 3 + Math.floor(boltRng() * 3);
+      for (let j = 0; j < segs; j++) {
+        const a2 = dir + (boltRng() - 0.5) * 1.6;
+        const len = 7 + boltRng() * 15;
+        px += Math.cos(a2) * len; py += Math.sin(a2) * len;
+        pts.push([px, py]);
+      }
+      for (const [w, style] of [[4.5, `rgba(239,68,68,${0.55 * fade})`],
+          [1.6, `rgba(255,230,235,${0.9 * fade})`]]) {
+        ctx.strokeStyle = style; ctx.lineWidth = w;
+        ctx.beginPath();
+        pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.stroke();
+      }
+    }
+    // Einschlag-Glut am Toten, aus dem der Nebel entsteht
+    const glow = ctx.createRadialGradient(vc.x, vc.y, 2, vc.x, vc.y, 90);
+    glow.addColorStop(0, `rgba(255,120,130,${0.5 * fade})`);
+    glow.addColorStop(1, 'rgba(255,60,80,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(vc.x, vc.y, 90, 0, 7); ctx.fill();
+    ctx.restore();
   }
   function drawWorld(camX, camY = 0) {
     setActiveMap(state.map || state.mapId || 'arena');
@@ -4605,24 +4727,10 @@ if (typeof document !== 'undefined') {
         ctx.fillRect(0, 0, view.w, view.h);
       }
     } else {
-    const sky = ctx.createLinearGradient(0, 0, 0, view.h);
-    sky.addColorStop(0, theme.skyTop || '#20262e');
-    sky.addColorStop(1, theme.skyBottom || '#2b3542');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, view.w, view.h);
-    // Sonne/Mond + Huegel-Silhouetten, Loop-sicher ueber Modulo
-    ctx.fillStyle = theme.sun || '#facc15';
-    ctx.beginPath(); ctx.arc(view.w - 110, 86 - camY * 0.1, 34, 0, 7); ctx.fill();
-    for (const [par, col, base, amp] of [
-        [0.25, theme.hillDark, view.h * 0.78, 70], [0.5, theme.hill, view.h * 0.85, 52]]) {
-      ctx.fillStyle = col || '#334155'; ctx.beginPath();
-      ctx.moveTo(0, view.h);
-      for (let x = 0; x <= view.w; x += 32) {
-        const wx = x + camX * par;
-        ctx.lineTo(x, base - camY * par - Math.abs(Math.sin(wx / 230)) * amp -
-          Math.abs(Math.sin(wx / 97)) * 18);
-      }
-      ctx.lineTo(view.w, view.h); ctx.closePath(); ctx.fill();
-    }
+    // Futuristisches 2.5D-Backdrop (Leon): drei Tiefenebenen
+    // mit Parallax, dicht gefuellt, Drohnen/Flugzeuge/Holo-
+    // Schilder/winzige Leute, Loop nahtlos (art.js).
+    drawBackdrop(ctx, activeMap, camX, camY, view, state.t);
     }
     ctx.save();
     if (photoCam.active) {
@@ -4690,36 +4798,8 @@ if (typeof document !== 'undefined') {
           (b.ch === '=' ? UNIT / 2 : UNIT) - 1.5);
         continue;
       }
-      ctx.fillStyle = used ? '#6b7280' : b.color;
-      if (b.ch === '=') { // Plattform: halber Block, einseitig
-        ctx.fillRect(x, y, UNIT, UNIT / 2);
-        ctx.fillStyle = theme.topLight || 'rgba(255,255,255,.35)';
-        ctx.fillRect(x, y, UNIT, 7);
-        continue;
-      }
-      ctx.fillRect(x, y, UNIT, UNIT);
-      ctx.strokeStyle = 'rgba(17,24,39,.65)'; ctx.lineWidth = 2;
-      ctx.strokeRect(x + 1, y + 1, UNIT - 2, UNIT - 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(x, y, UNIT, 7);
-      if (b.ch === '#') { // Erd-Strata wie in 1.0
-        ctx.fillStyle = theme.groundDark || 'rgba(0,0,0,.18)';
-        if ((b.tx + b.ty) % 3 === 0) ctx.fillRect(x + 8, y + 26, 18, 7);
-      }
-      if (b.ch === 'P') { // Portal-Sockel mit Energiering oben
-        ctx.strokeStyle = theme.accent || '#ff4f9a'; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.ellipse(x + UNIT/2, y + 8, 17, 7, 0, 0, 7); ctx.stroke();
-      }
-      if (b.ch === 'H') {
-        ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = 'bold 20px system-ui';
-        ctx.textAlign = 'center'; ctx.fillText('≈', x + UNIT/2, y + 31);
-      }
-      if (b.ch === '?') {
-        // Einfacher Wuerfel (Leon), Anzeige wechselt Dose/Muenzen
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 25px system-ui'; ctx.textAlign = 'center';
-        ctx.fillText(used ? '·' : itemBoxKind(state, b.tx, b.ty) === 'dose' ? '🥫' : '🪙',
-          x + UNIT / 2, y + 34);
-      }
+      drawBlock(ctx, b, x, y, UNIT, theme, state.t, used,
+        b.ch === '?' ? itemBoxKind(state, b.tx, b.ty) : null);
     }
     // Muenzen (gold, drehend) + Sprite-Flamme mit Sonnenbrille
     for (const coin of killVis.active ? [] : state.coins || []) {
@@ -4769,19 +4849,16 @@ if (typeof document !== 'undefined') {
         ctx.beginPath();
         ctx.moveTo(px - dir*18, pr.y - 6); ctx.lineTo(px - dir*32, pr.y);
         ctx.lineTo(px - dir*18, pr.y + 6); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#e5e7eb'; ctx.fillRect(px - 18, pr.y - 8, 36, 16);
+        ctx.fillStyle = '#e5e7eb'; ctx.fillRect(px - 18, pr.y - 8, 28, 16);
         ctx.fillStyle = '#dc2626';
-        ctx.beginPath(); ctx.moveTo(px + dir*18, pr.y - 8);
-        ctx.lineTo(px + dir*26, pr.y); ctx.lineTo(px + dir*18, pr.y + 8);
+        ctx.beginPath(); ctx.moveTo(px + dir*10, pr.y - 8);
+        ctx.lineTo(px + dir*18, pr.y); ctx.lineTo(px + dir*10, pr.y + 8);
         ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#111827'; ctx.lineWidth = 2;
         ctx.strokeRect(px - 18, pr.y - 8, 36, 16);
       } else {
-        ctx.fillStyle = pr.full ? '#fef08a' : '#67e8f9';
-        ctx.beginPath(); ctx.arc(px, pr.y, pr.r, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = 'rgba(103,232,249,.35)';
-        ctx.beginPath(); ctx.arc(px - Math.sign(pr.vx)*pr.r*1.4, pr.y, pr.r*0.65, 0, 7); ctx.fill();
+        drawChargeBall(ctx, px, pr.y, pr.r,
+          pr.ratio ?? (pr.full ? 1 : 0), state.t, Math.sign(pr.vx) || 1);
       }
     }
     for (const bo of state.bombs || []) { // Bombe blinkt vor Explosion
@@ -4950,7 +5027,9 @@ if (typeof document !== 'undefined') {
       ctx.save(); ctx.globalAlpha = Math.min(1, pl.doseHealT / 0.45);
       ctx.font = '900 22px system-ui'; ctx.textAlign = 'center';
       ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,83,45,.9)';
-      const label = pl.lastDoseHeal > 0 ? `+${pl.lastDoseHeal} %` : '500 %';
+      const label = pl.lastDoseHeal > 0 ? `+${pl.lastDoseHeal} %`
+        : startPercentOf(state) === 0 ? '1 Treffer'
+        : `${startPercentOf(state)} %`;
       ctx.strokeText(label, cx, pl.y - 26 - rise);
       ctx.fillStyle = '#4ade80'; ctx.fillText(label, cx, pl.y - 26 - rise);
       ctx.restore();
@@ -5157,9 +5236,9 @@ if (typeof document !== 'undefined') {
       const fs=Math.min(1,box.h/92);
       ctx.fillStyle = '#172554'; ctx.font = `900 ${Math.round(15*fs)}px system-ui`;
       ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.w / 2, 24*fs);
-      ctx.font = `900 ${Math.round(44*fs)}px system-ui`;
+      const pctText = values.percentLabel || `${pct}%`;
+      ctx.font = `900 ${Math.round((pctText.length > 5 ? 30 : 44)*fs)}px system-ui`;
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
-      const pctText = `${pct}%`;
       ctx.strokeText(pctText, box.w / 2, 68*fs);
       ctx.fillStyle = (pl.doseHealT || 0) > 0 ? '#22c55e'
         : pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
@@ -5321,7 +5400,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false;
+  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
   function playBell() {
     // Dumpfer Glockenturm-Sound beim Sarg (Leon), eigener Ton.
     try {
@@ -5373,6 +5452,116 @@ if (typeof document !== 'undefined') {
       gain.connect(bellCtx.destination);
       src.start(t0); src.stop(t0 + prm.duration + 0.02);
     } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
+  function noiseBuf(dur) {
+    const len = Math.max(1, Math.floor(bellCtx.sampleRate * dur));
+    const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+  function ensureAudio() {
+    bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (bellCtx.state === 'suspended') bellCtx.resume();
+    return bellCtx;
+  }
+  // Dumpfer Schlag (Leon): tiefer Thud, Staerke nach Schaden.
+  function playThud(level) {
+    try {
+      ensureAudio();
+      const vol = state.soundVolume ?? 0.7;
+      const t0 = bellCtx.currentTime, dur = 0.16 + level * 0.10;
+      const osc = bellCtx.createOscillator(); osc.type = 'sine';
+      osc.frequency.setValueAtTime(150 + level * 60, t0);
+      osc.frequency.exponentialRampToValueAtTime(48, t0 + dur);
+      const g = bellCtx.createGain();
+      g.gain.setValueAtTime(0.30 * level * vol + 0.02, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      osc.connect(g); g.connect(bellCtx.destination);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+      const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(0.07);
+      const f = bellCtx.createBiquadFilter(); f.type = 'lowpass';
+      f.frequency.value = 700;
+      const ng = bellCtx.createGain();
+      ng.gain.setValueAtTime(0.16 * level * vol, t0);
+      ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.07);
+      src.connect(f); f.connect(ng); ng.connect(bellCtx.destination);
+      src.start(t0);
+    } catch { /* Sound darf nie blockieren */ }
+  }
+  // Leichter Arm-/Bein-Swoosh (Leon): dezent, Hits dominieren.
+  function playLimbSwoosh(level) {
+    try {
+      ensureAudio();
+      const vol = state.soundVolume ?? 0.7;
+      const t0 = bellCtx.currentTime, dur = 0.13;
+      const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(dur);
+      const f = bellCtx.createBiquadFilter(); f.type = 'bandpass';
+      f.Q.value = 1.6;
+      f.frequency.setValueAtTime(650, t0);
+      f.frequency.exponentialRampToValueAtTime(1500, t0 + dur * 0.6);
+      f.frequency.exponentialRampToValueAtTime(700, t0 + dur);
+      const g = bellCtx.createGain();
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.exponentialRampToValueAtTime(0.045 * level * vol + 0.004,
+        t0 + dur * 0.45);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.start(t0); src.stop(t0 + dur + 0.02);
+    } catch { /* Sound darf nie blockieren */ }
+  }
+  // Aufladen (Leon): Wirbel aus kleinen Energieblitzen, feines
+  // Knistern + rotierendes Whoosh, Tonhoehe steigt mit Ladung,
+  // bei Voll deutlich hoerbarer Umschlag. Nicht zu laut.
+  function playChargeCrackle(ratio, full) {
+    try {
+      ensureAudio();
+      const vol = state.soundVolume ?? 0.7;
+      const t0 = bellCtx.currentTime;
+      const dur = full ? 0.34 : 0.16;
+      const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(dur);
+      const f = bellCtx.createBiquadFilter(); f.type = 'bandpass';
+      f.Q.value = 7;
+      const base = 700 + ratio * 1900 + (full ? 500 : 0);
+      f.frequency.setValueAtTime(base, t0);
+      f.frequency.exponentialRampToValueAtTime(base * 1.7, t0 + dur);
+      const g = bellCtx.createGain();
+      const peak = (full ? 0.085 : 0.028 + ratio * 0.04) * vol;
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + dur * 0.4);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.start(t0); src.stop(t0 + dur + 0.02);
+      // kleine Energieblitz-Entladungen (fein, leise)
+      const n = full ? 5 : 2 + Math.round(ratio * 2);
+      for (let i = 0; i < n; i++) {
+        const tt = t0 + Math.random() * dur * 0.8;
+        const o = bellCtx.createOscillator(); o.type = 'square';
+        o.frequency.setValueAtTime(2400 + ratio * 2600 + Math.random() * 900, tt);
+        o.frequency.exponentialRampToValueAtTime(900, tt + 0.03);
+        const og = bellCtx.createGain();
+        og.gain.setValueAtTime((full ? 0.020 : 0.010) * vol, tt);
+        og.gain.exponentialRampToValueAtTime(0.001, tt + 0.035);
+        o.connect(og); og.connect(bellCtx.destination);
+        o.start(tt); o.stop(tt + 0.05);
+      }
+    } catch { /* Sound darf nie blockieren */ }
+  }
+  function playChargeFire(ratio) {
+    try {
+      ensureAudio();
+      const vol = state.soundVolume ?? 0.7;
+      const t0 = bellCtx.currentTime, dur = 0.30;
+      const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(dur);
+      const f = bellCtx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 4;
+      f.frequency.setValueAtTime(2600 + ratio * 1800, t0);
+      f.frequency.exponentialRampToValueAtTime(500, t0 + dur);
+      const g = bellCtx.createGain();
+      g.gain.setValueAtTime((0.05 + ratio * 0.09) * vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.start(t0); src.stop(t0 + dur + 0.02);
+    } catch { /* Sound darf nie blockieren */ }
   }
   function playPlaneHits(level) {
     // Hobel auf Holz (Leon): schnelle Folge vieler kleiner,
@@ -5543,6 +5732,34 @@ if (typeof document !== 'undefined') {
       clashSeen = state.clashCount || 0;
       if (state.soundOn !== false) playClashBang();
     }
+    if ((state.thudCount || 0) !== thudSeen) {
+      thudSeen = state.thudCount || 0;
+      if (state.soundOn !== false) playThud(state.thudLevel || 0.3);
+    }
+    if ((state.limbSwooshCount || 0) !== limbSeen) {
+      limbSeen = state.limbSwooshCount || 0;
+      if (state.soundOn !== false)
+        playLimbSwoosh(state.limbSwooshLevel || 0.5);
+    }
+    if ((state.chargeFireCount || 0) !== chargeFireSeen) {
+      chargeFireSeen = state.chargeFireCount || 0;
+      if (state.soundOn !== false)
+        playChargeFire(state.chargeFireLevel || 0);
+    }
+    // Lade-Knistern solange jemand laedt (Intervall sinkt mit
+    // Ladung), Voll-Umschlag einmalig deutlich hoerbar.
+    const chargingP = state.players?.find(pl => pl.charging);
+    if (chargingP && state.soundOn !== false && !paused) {
+      const ratio = chargeRatio(chargingP.chargeT);
+      const nowMs = performance.now();
+      if (ratio >= 1 && !chargeWasFull) {
+        chargeWasFull = true; playChargeCrackle(1, true);
+        chargeCrackleAt = nowMs + 260;
+      } else if (nowMs >= chargeCrackleAt) {
+        playChargeCrackle(ratio, false);
+        chargeCrackleAt = nowMs + 240 - ratio * 130;
+      }
+    } else chargeWasFull = false;
     draw();
   }
   requestAnimationFrame(frame);
@@ -5559,6 +5776,9 @@ if (typeof document !== 'undefined') {
     // Jeder spielt seinen eigenen gewaehlten Character (Leon)
     if (Array.isArray(names)) names.forEach((name,i)=>{
       if (name && state.players[i]) state.players[i].name = name; });
+    if (Array.isArray(options.characters))
+      options.characters.forEach((id,i)=>{
+        if (CHAR_ART[id] && state.players[i]) state.players[i].charId = id; });
     clearInputs();
     prev = [{},{},{},{}]; paused = false; resultShown = false;
     photoCam.active = false; camX = null; camXs = [null,null,null,null]; camY = 0; camYs = [0,0,0,0];
@@ -5599,7 +5819,8 @@ if (typeof document !== 'undefined') {
         lives:sel.lives, botLevel:sel.botLevel,
         coinCount:sel.coinCount, enemyCount:sel.enemyCount,
         rouletteRate:sel.rouletteRate, customMoves:sel.customMoves,
-        mapPreviewMode:sel.mapPreviewMode, itemRules:sel.itemRules });
+        itemRules:sel.itemRules, startPercent:sel.startPercent,
+        characters:state.players.map(pl=>pl.charId) });
       const rebuildEnemies = next.enemyCount !== state.enemyCount;
       const rebuildCoins = next.settings.coinCount !== state.settings?.coinCount;
       state.soundOn = sel.sound !== false;
@@ -5610,6 +5831,7 @@ if (typeof document !== 'undefined') {
         botLevel:next.botLevel, rouletteRate:next.rouletteRate,
         customMoves:next.customMoves, mapPreviewMode:next.mapPreviewMode,
         itemRules:next.itemRules, settings:next.settings,
+        startPercent:next.startPercent,
         enemyCount:next.enemyCount });
       for (const pl of state.players) pl.lives = next.livesSetting;
       if (rebuildEnemies) state.enemies = next.enemies;
@@ -5648,9 +5870,10 @@ if (typeof document !== 'undefined') {
         photoCam.zoom = 1; photoCam.yaw = 0; photoCam.pitch = 0; photoCam.roll = 0;
       }
     },
-    drawDummyAt: (c2, x, y, scale, color, name, pose) => {
+    drawDummyAt: (c2, x, y, scale, color, name, pose, charId, playerId) => {
       const saveCtx = ctx;
-      const fake = { ...makePlayer(0,0), x:0, y:0, color, name,
+      const fake = { ...makePlayer(playerId || 0,0), x:0, y:0, color, name,
+        charId: charId || 'astronaut', pose,
         grounded: pose!=='jump', vx: pose==='run'?300:0,
         attackT: pose==='quick'||pose==='heavy' ? FIGHT.attackTime*0.55 : 0,
         face: 1, invuln: 0 };
@@ -5663,43 +5886,32 @@ if (typeof document !== 'undefined') {
     },
   };
   function drawDummyOn(c2, fake) {
-    // Gleiche Segmente wie im Spiel, auf beliebigem Canvas
-    const f = 1, cx = fake.w/2, y = 0;
-    const shoulder = { x: cx + 6, y: DUMMY.shoulderY };
-    const hip = { x: cx, y: DUMMY.hipY };
-    const L = (x1,y1,x2,y2,w,col)=>{c2.strokeStyle=col;c2.lineWidth=w;c2.lineCap='round';
-      c2.beginPath();c2.moveTo(x1,y1);c2.lineTo(x2,y2);c2.stroke();
-      c2.fillStyle='#e5e7eb';c2.beginPath();c2.arc(x2,y2,w*0.42,0,7);c2.fill();};
-    for (const side of [1,-1]) {
-      const knee={x:hip.x+side*8,y:hip.y+DUMMY.thigh};
-      const foot={x:knee.x+side*5,y:DUMMY.h-3};
-      L(hip.x,hip.y,knee.x,knee.y,14,side>0?'#f97316':'#ea580c');
-      L(knee.x,knee.y,foot.x,foot.y,12,side>0?'#ea580c':'#431407');
-    }
-    c2.fillStyle='#f97316';c2.beginPath();
-    c2.moveTo(cx-15,22);c2.lineTo(cx+15,22);c2.lineTo(cx+11,hip.y+6);c2.lineTo(cx-11,hip.y+6);
-    c2.closePath();c2.fill();c2.strokeStyle='#111827';c2.lineWidth=2;c2.stroke();
-    c2.fillStyle=fake.color;c2.fillRect(cx-12,hip.y,24,10);
-    c2.fillStyle='#67e8f9';c2.beginPath();c2.arc(cx+3,35,5,0,7);c2.fill();
-    L(shoulder.x,shoulder.y,shoulder.x-14,shoulder.y+22,12,'#ea580c');
-    L(shoulder.x-14,shoulder.y+22,shoulder.x-20,shoulder.y+44,10,'#f97316');
-    c2.fillStyle='#431407';c2.fillRect(cx-4,18,8,DUMMY.neck+4);
-    c2.fillStyle='#dc2626';c2.beginPath();c2.arc(cx+2,DUMMY.headR,DUMMY.headR+2,0,7);c2.fill();
-    c2.strokeStyle='#111827';c2.stroke();
-    c2.fillStyle='#4ade80';c2.fillRect(cx-5,DUMMY.headR-3,14,5);
-    c2.fillRect(cx+4,DUMMY.headR-3,4,10);
-    c2.fillStyle='#f97316';c2.beginPath();c2.arc(shoulder.x,shoulder.y-2,14,0,7);c2.fill();
-    c2.strokeStyle='#111827';c2.stroke();
-    const ext = fake.attackT>0 ? 1 : 0;
-    const hand = ext ? {x:shoulder.x+ARM_LENGTH,y:shoulder.y}
-                     : {x:shoulder.x+12,y:shoulder.y+46};
-    const elbow = ext ? {x:shoulder.x+DUMMY.upperArm,y:shoulder.y}
-                      : {x:shoulder.x+8,y:shoulder.y+24};
-    L(shoulder.x,shoulder.y,elbow.x,elbow.y,13,'#f97316');
-    L(elbow.x,elbow.y,hand.x,hand.y,17,'#6b7280');
-    c2.fillStyle='#374151';c2.beginPath();
-    c2.arc(hand.x,hand.y,8,0,7);c2.fill();
-    c2.strokeStyle='#111827';c2.stroke();
+    // Gleiche futuristische Figur wie im Spiel (art.js),
+    // Pose idle/run/quick/heavy/jump fuer Foto + Winner.
+    const pose = fake.pose || 'idle';
+    const cx = fake.w / 2;
+    const run = pose === 'run';
+    const ext = fake.attackT > 0 ? 1 : 0;
+    drawCharacterBody(c2, {
+      design: charArt(fake.charId, fake.id || 0), f: 1, cx, y: 0, drop: 0,
+      hip: { x: cx, y: DUMMY.hipY },
+      shoulder: { x: cx + 6, y: DUMMY.shoulderY },
+      backShoulder: { x: cx - 10, y: DUMMY.shoulderY + 2 },
+      legs: run
+        ? [{ side:-1, knee:{x:cx-16,y:74}, foot:{x:cx-26,y:92} },
+           { side:1, knee:{x:cx+16,y:70}, foot:{x:cx+24,y:84} }]
+        : pose === 'jump'
+        ? [{ side:-1, knee:{x:cx-12,y:72}, foot:{x:cx-16,y:90} },
+           { side:1, knee:{x:cx+14,y:68}, foot:{x:cx+20,y:82} }]
+        : [{ side:-1, knee:{x:cx-6,y:76}, foot:{x:cx-9,y:93} },
+           { side:1, knee:{x:cx+8,y:76}, foot:{x:cx+13,y:93} }],
+      backArm: { elbow:{x:cx-22,y:52}, hand:{x:cx-26,y:72} },
+      cannon: ext
+        ? { elbow:{x:cx+6+DUMMY.upperArm,y:DUMMY.shoulderY},
+            hand:{x:cx+6+ARM_LENGTH,y:DUMMY.shoulderY} }
+        : { elbow:{x:cx+18,y:50}, hand:{x:cx+30,y:68} },
+      headTilt: 0, t: performance.now() / 1000,
+    });
   }
   addEventListener('keydown', e => {
     // Pause nur bei frischem Druck: gehaltene Taste (repeat)
@@ -5712,5 +5924,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=kill-blitz-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=cyber-art-1',{updateViaCache:'none'}).catch(() => {});
 }

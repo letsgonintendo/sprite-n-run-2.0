@@ -102,9 +102,9 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(p.football && p.vx === 0 && p.vy < -1100,
      'Hoch+Spezial: Stopp + sehr hoher Sprung als Fussball');
   const boxes = attackHitboxes(p);
-  ok(boxes.length === 1 && boxes[0].w === 40 && boxes[0].h === 40 &&
-     ATTACK_SPEC.footballR === 20,
-     'Ball-Hitbox erweitert: 40x40 (Radius 16 -> 20), sichtbar = Hitbox');
+  ok(boxes.length === 1 && boxes[0].w === 48 && boxes[0].h === 48 &&
+     ATTACK_SPEC.footballR === 20 && ATTACK_SPEC.footballHitR === 24,
+     'Up-Heavy-Hitbox 48x48 (Radius 24), sichtbar Ball 40: trifft minimal vor Beruehrung (Leon)');
   let minY = p.y;
   for (let i=0;i<70;i++){ step(s,[{...idle,right:true},idle],DT);
     minY = Math.min(minY,p.y); }
@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1'),
-     'Cache-Bust kill-blitz-1');
+  ok(html.includes('cyber-art-1') && sw.includes('cyber-art-1'),
+     'Cache-Bust cyber-art-1');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&

@@ -31,19 +31,19 @@ const run = (s,inp,k,inp2=idle) => { for (let i=0;i<k;i++) step(s,[inp,inp2],DT)
   const split = percentHudLayout(1280, 720, '2p');
   ok(split[0].cx === 320 && split[1].cx === 960 && split[0].y === full[0].y,
      'Split: Prozent unten mittig auf der eigenen Haelfte');
-  ok(PERCENT_SPEC.max === 500 && PERCENT_SPEC.maxDamage === 50 &&
-     clampPercentDamage(999) === 50 && clampPercentDamage(-5) === 0,
-     '500 % pro Leben, Schadensdeckel 50 %');
+  ok(PERCENT_SPEC.max === 500 && PERCENT_SPEC.maxDamage === 60 &&
+     clampPercentDamage(999) === 60 && clampPercentDamage(-5) === 0,
+     '500 % pro Leben, Schadensdeckel 60 % (nur Voll-Ball)');
   const allDamage = [...Object.values(DAMAGE_SPEC)
     .flatMap(v => typeof v === 'object' ? Object.values(v) : [v])];
-  ok(allDamage.every(v => v > 0 && v <= 50),
-     'Alle Schadensquellen gestaffelt und hoechstens 50 %');
-  ok(chargePercentDamage(0.6) === 25 && chargePercentDamage(1.2) === 50,
-     'Ladekugel linear, voll = 50 %');
+  ok(allDamage.every(v => v > 0 && v <= 30),
+     'Alle Schadensquellen ausser Voll-Ball hoechstens 30 %');
+  ok(chargePercentDamage(1.2) === 30 && chargePercentDamage(2.4) === 60,
+     'Ladekugel linear, voll = 60 %');
   const [p, foe] = s.players; ground(s);
   ok(hurt(s, foe, p, 1, { percentDamage: 999 }) === true &&
-     p.percent === 450 && p.lastPercentDamage === 50,
-     'Ein Trefferereignis macht nie mehr als 50 %');
+     p.percent === 440 && p.lastPercentDamage === 60,
+     'Ein Trefferereignis macht nie mehr als 60 %');
 }
 
 // Schild blockt Prozent, Power-Dose tankt Prozent
@@ -63,17 +63,17 @@ const run = (s,inp,k,inp2=idle) => { for (let i=0;i<k;i++) step(s,[inp,inp2],DT)
 {
   const s = makeState('2p'), [p, foe] = s.players; ground(s);
   p.x = 300; p.face = 1; foe.x = 760; foe.y = p.y;
-  step(s,[spec,idle],DT); run(s,idle,180); // voll, kein Auto-Feuer
-  ok(p.charging && p.chargeT === 1.2 && s.projectiles.length === 0,
+  step(s,[spec,idle],DT); run(s,idle,300); // voll, kein Auto-Feuer
+  ok(p.charging && p.chargeT === 2.4 && s.projectiles.length === 0,
      'Voll laden feuert nicht automatisch');
   step(s,[shield,idle],DT); run(s,idle,30);
-  ok(!p.charging && p.chargeT === 1.2, 'Volle Ladung per Schild gespeichert');
+  ok(!p.charging && p.chargeT === 2.4, 'Volle Ladung per Schild gespeichert');
   step(s,[spec,idle],DT); // EIN Druck
   ok(!p.charging && p.chargeT === 0 && s.projectiles.length === 1 &&
-     s.projectiles[0].full && s.projectiles[0].percentDamage === 50,
+     s.projectiles[0].full && s.projectiles[0].percentDamage === 60,
      'Voll gespeichert: Neutral-Spezial feuert direkt, kein zweiter Druck');
   run(s,idle,150);
-  ok(foe.percent === 450, 'Volle Kugel macht 50 % Schaden');
+  ok(foe.percent === 440, 'Volle Kugel macht 60 % Schaden');
 }
 
 // Links/Rechts speichert + Boden-Rolle als Fussball, durch Spieler
@@ -115,14 +115,14 @@ for (const dirName of ['right','left']) {
 {
   const s = makeState('2p'), [p, foe] = s.players; ground(s);
   p.x = 300; p.face = 1; foe.x = 1100; foe.y = p.y;
-  step(s,[spec,idle],DT); run(s,idle,180);
+  step(s,[spec,idle],DT); run(s,idle,300);
   step(s,[{...idle,right:true},idle],DT); // speichern + Rolle
-  ok(p.dodgeForm === 'football' && p.chargeT === 1.2,
+  ok(p.dodgeForm === 'football' && p.chargeT === 2.4,
      'Volle Ladung per Rechts-Steuern gespeichert');
   run(s,idle,80); // Rolle zu Ende
   p.face = 1; foe.x = p.x + 460; foe.y = p.y; foe.vx = 0;
   step(s,[spec,idle],DT);
-  ok(s.projectiles.length === 1 && s.projectiles[0].percentDamage === 50,
+  ok(s.projectiles.length === 1 && s.projectiles[0].percentDamage === 60,
      'Voll per Ausweichen gespeichert: ein Druck feuert');
 }
 
@@ -176,18 +176,18 @@ for (const dirName of ['right','left']) {
   ok(hurt(s, p, foe, 1, { percentDamage: 50 }) === true &&
      foe.percent === 0 && foe.coffinT > 0 && s.bellCount === 1,
      '0 %: Sarg + Glockenturm-Sound');
-  ok(foe.lives === lives0 && foe.sprites === 2 &&
-     s.droppedSprites.length === 0,
-     'Waehrend Sarg noch kein Leben/Sprite abgezogen');
+  ok(foe.lives === lives0 && foe.sprites === 1 &&
+     s.droppedSprites.length === 1,
+     'Toedlicher Prozent-Treffer droppt sofort eine Sprite (Leon)');
   run(s,idle,340); // Kill-Slow-Mo + Sarg
   ok(foe.lives === lives0 - 1 && foe.percent === 500 &&
      foe.sprites === 1 && s.droppedSprites.length === 1 && !s.over,
      'Nach Sarg: Leben weg, Sprite raus, Respawn mit 500 %');
-  // Kleiner Treffer kostet keinen Sprite
+  // Jeder Prozent-Treffer droppt eine Sprite (Leon)
   foe.invuln = 0;
   hurt(s, p, foe, 1, { percentDamage: 6 });
-  ok(foe.percent === 494 && foe.sprites === 1,
-     'Kleiner Prozent-Treffer kostet keinen Sprite');
+  ok(foe.percent === 494 && foe.sprites === 0,
+     'Kleiner Prozent-Treffer droppt ebenfalls eine Sprite');
 }
 
 // 0 % beim letzten Leben = Runden-/Matchende nach Einstellungen
@@ -219,10 +219,10 @@ for (const dirName of ['right','left']) {
   const s = makeState('cpu', { botLevel: 10 });
   const [foe, bot] = s.players; ground(s);
   bot.x = 700; bot.face = -1; foe.x = 400; foe.y = bot.y;
-  bot.chargeT = 1.2; bot._botT = 0; bot.attackCd = 0;
+  bot.chargeT = 2.4; bot._botT = 0; bot.attackCd = 0;
   const inp = botInput(s, DT);
   step(s,[idle,inp],DT);
-  ok(s.projectiles.some(pr => pr.owner === 1 && pr.percentDamage === 50),
+  ok(s.projectiles.some(pr => pr.owner === 1 && pr.percentDamage === 60),
      'Bot feuert voll gespeicherte Ladung mit einem Spezial-Druck');
   const s2 = makeState('cpu', { botLevel: 10 });
   const bot2 = s2.players[1]; ground(s2);
@@ -247,14 +247,14 @@ for (const dirName of ['right','left']) {
      basic.includes('Spezial = direkt feuern'),
      'HUD nennt Pirouette/Fussball/Direkt-Feuer');
   ok(html.includes('500 % pro Leben') &&
-     html.includes('kein Treffer macht mehr als 50 %') &&
+     html.includes('kein Treffer macht mehr als 30 %') &&
      html.includes('unten in der Mitte') &&
      html.includes('voll aufgeladen') &&
      html.includes('links oder rechts steuern') &&
      html.includes('Am Boden wirst du bei') &&
      html.includes('Pirouette') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1') &&
-     basic.includes('kill-blitz-1'), 'Cache-Bust kill-blitz-1');
+  ok(html.includes('cyber-art-1') && sw.includes('cyber-art-1') &&
+     basic.includes('cyber-art-1'), 'Cache-Bust cyber-art-1');
 }
 console.log(`percent-dodge tests ${n} ok`);

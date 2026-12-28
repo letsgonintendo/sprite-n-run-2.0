@@ -68,8 +68,8 @@ for(const m of MAPS){
   ok(p.percent===hp && p.sprites===2 && p.powerHits===1,'Dose tankt Treffer');
   p.invuln=0; hurt(s,foe,p,1,{x:300,y:-200});
   p.invuln=0; hurt(s,foe,p,1,{x:300,y:-200});
-  ok(p.percent===hp-8 && p.sprites===2 && s.droppedSprites.length===0,
-     'Treffer ohne Dose kostet Prozent, Sprite bleibt bis K.O.');
+  ok(p.percent===hp-8 && p.sprites===1 && s.droppedSprites.length===1,
+     'Treffer ohne Dose kostet Prozent und droppt sofort eine Sprite (Leon)');
 }
 // Dose: jede gibt +15 % zurueck, gedeckelt bei 500 %, Tank bleibt
 {
@@ -202,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('kill-blitz-1')&&sw.includes('kill-blitz-1')&&
-   sw.includes('src/maps.js?v=kill-blitz-1'),'Cache-Bust kill-blitz-1');
+ok(html.includes('cyber-art-1')&&sw.includes('cyber-art-1')&&
+   sw.includes('src/maps.js?v=cyber-art-1'),'Cache-Bust cyber-art-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

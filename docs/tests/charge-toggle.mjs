@@ -24,14 +24,14 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
 
 // Dauer bleibt, Prozent-Schaden linear bis maximal 50 %
 {
-  ok(CHARGE_SPEC.duration === 1.2,'Bisherige Lade-Dauer 1,2 s bleibt');
-  ok(CHARGE_SPEC.maxPercentDamage === 50 && CHARGE_SPEC.airSpeedFactor === 0.10,
-     'Max 50 % Schaden, Luftgeschwindigkeit 10%');
-  ok(chargePercentDamage(0)===0 && chargePercentDamage(0.30)===13 &&
-     chargePercentDamage(0.60)===25 && chargePercentDamage(0.90)===38 &&
-     chargePercentDamage(1.2)===50 && chargePercentDamage(9)===50,
-     'Prozent-Schaden linear nach Lade-Dauer, voll = 50 %');
-  ok(chargeRatio(0.6)===0.5 && chargeRatio(9)===1,'Lade-Verhaeltnis linear/gedeckelt');
+  ok(CHARGE_SPEC.duration === 2.4,'Lade-Dauer doppelt: 2,4 s (Leon)');
+  ok(CHARGE_SPEC.maxPercentDamage === 60 && CHARGE_SPEC.airSpeedFactor === 0.10,
+     'Max 60 % Schaden, Luftgeschwindigkeit 10%');
+  ok(chargePercentDamage(0)===0 && chargePercentDamage(0.60)===15 &&
+     chargePercentDamage(1.2)===30 && chargePercentDamage(1.8)===45 &&
+     chargePercentDamage(2.4)===60 && chargePercentDamage(9)===60,
+     'Prozent-Schaden linear nach Lade-Dauer, voll = 60 %');
+  ok(chargeRatio(1.2)===0.5 && chargeRatio(9)===1,'Lade-Verhaeltnis linear/gedeckelt');
 }
 // Boden: Toggle ohne Halten, Geschwindigkeit 0, Loslassen feuert nicht
 {
@@ -77,15 +77,15 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   step(s,[spec,idle],DT);
   ok(p.charging && p.chargeT===savedCharge,
      'Erneutes Spezial laedt gespeicherte Kugel weiter');
-  run(s,idle,36); // insgesamt 0,6 s = 50% Ladung = 25 % Schaden
+  run(s,idle,108); // insgesamt 1,2 s = 50% Ladung = 30 % Schaden
   step(s,[spec,idle],DT);
   ok(!p.charging && p.chargeT===0 && s.projectiles.length>=1,
      'Waehrend Laden erneut Spezial feuert und verbraucht Ladung');
   const pr = s.projectiles.find(q=>q.kind==='charge');
-  ok(pr && pr.percentDamage===25 && Math.abs(pr.ratio-0.5)<1e-9,
-     'Halbe Lade-Dauer = linear 25 % Schaden');
+  ok(pr && pr.percentDamage===30 && Math.abs(pr.ratio-0.5)<1e-9,
+     'Halbe Lade-Dauer = linear 30 % Schaden');
   run(s,idle,150);
-  ok(foe.percent===475,'Abgeschossene Kugel macht 25 % Schaden');
+  ok(foe.percent===470,'Abgeschossene Kugel macht 30 % Schaden');
 }
 // Luft: Geschwindigkeit auf 10%, bleibt ohne Lenken, Schild speichert
 {
@@ -118,15 +118,15 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 300; p.face = 1; foe.x = 760; foe.y = p.y;
   step(s,[spec,idle],DT);
-  run(s,idle,240); // 2 s > bisherige Dauer
-  ok(p.charging && p.chargeT===1.2 && s.projectiles.length===0,
+  run(s,idle,360); // 3 s > Dauer
+  ok(p.charging && p.chargeT===2.4 && s.projectiles.length===0,
      'Voll geladen bleibt Toggle an, kein Auto-Schuss');
   step(s,[spec,idle],DT); // Neutral-Spezial feuert direkt
   ok(s.projectiles.length===1 && s.projectiles[0].kind==='charge' &&
-     s.projectiles[0].percentDamage===50 && s.projectiles[0].full,
-     'Erneut Neutral-Spezial feuert vollen Ball, 50 % Schaden');
+     s.projectiles[0].percentDamage===60 && s.projectiles[0].full,
+     'Erneut Neutral-Spezial feuert vollen Ball, 60 % Schaden');
   run(s,idle,150);
-  ok(foe.percent===450,'Voller Ball macht 50 % Schaden');
+  ok(foe.percent===440,'Voller Ball macht 60 % Schaden');
 }
 // Treffer/Greifen unterbrechen Laden, Fortschritt bleibt gespeichert
 {
@@ -149,8 +149,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('Während des Ladens erneut Spezial drücken') &&
      html.includes('<strong>Schild</strong> bricht das Laden ab') &&
      html.includes('links oder rechts steuern') &&
-     html.includes('gespeichert') && html.includes('1,2 Sekunden') &&
-     html.includes('50 % Schaden') && html.includes('10 %'),
+     html.includes('gespeichert') && html.includes('2,4 Sekunden') &&
+     html.includes('60 % Schaden') && html.includes('10 %'),
      'Hilfe erklaert Toggle/Schild-Speicher/Dauer/Treffer');
   ok(basic.includes('Spezial erneut = feuern, Schild/Links/Rechts = speichern') &&
      basic.includes('Ladung gespeichert') &&
@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1') &&
-     basic.includes('kill-blitz-1'),'Cache-Bust kill-blitz-1');
+  ok(html.includes('cyber-art-1') && sw.includes('cyber-art-1') &&
+     basic.includes('cyber-art-1'),'Cache-Bust cyber-art-1');
 }
 console.log(`charge-toggle tests ${n} ok`);

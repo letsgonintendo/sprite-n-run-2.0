@@ -180,6 +180,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('kill-blitz-1')&&sw.includes('kill-blitz-1')&&
-   sw.includes('src/music.js?v=kill-blitz-1'),'Cache-Bust');
+ok(html.includes('cyber-art-1')&&sw.includes('cyber-art-1')&&
+   sw.includes('src/music.js?v=cyber-art-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

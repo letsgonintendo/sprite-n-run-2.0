@@ -60,15 +60,15 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   run(s,idle,80);
   step(s,[spec,idle],DT); // Spezial neutral = Laden startet, kein Jab
   ok(p.charging && p.attackKind==='charge','Spezial neutral startet Laden');
-  run(s,idle,150); // Toggle: Laden laeuft ohne Spezial zu halten
-  ok(p.charging && p.chargeT>=1.2,'Ladung baut sich ohne Halten bis voll auf '+p.chargeT.toFixed(2));
+  run(s,idle,300); // Toggle: Laden laeuft ohne Spezial zu halten
+  ok(p.charging && p.chargeT>=2.4,'Ladung baut sich ohne Halten bis voll auf '+p.chargeT.toFixed(2));
   step(s,[spec,idle],DT); // waehrend Laden erneut Spezial = feuern
-  ok(s.projectiles.length===1 && s.projectiles[0].percentDamage===50,
-     'Erneut Spezial feuert vollen Ladungsschuss mit 50 % Schaden');
+  ok(s.projectiles.length===1 && s.projectiles[0].percentDamage===60,
+     'Erneut Spezial feuert vollen Ladungsschuss mit 60 % Schaden');
   const pr=s.projectiles[0];
   ok(pr.r>=8 && pr.vx>0,'Kugelgroesse/Geschwindigkeit gesetzt');
   run(s,idle,140);
-  ok(foe.percent===450,'Voller Ladungsschuss trifft fuer 50 %');
+  ok(foe.percent===440,'Voller Ladungsschuss trifft fuer 60 %');
 }
 // Schraubenwirbel gibt Hoehe, Stampfschlag spikt nach unten
 {
@@ -115,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('kill-blitz-1') && sw.includes('kill-blitz-1'),'Cache-Bust kill-blitz-1');
+  ok(html.includes('cyber-art-1') && sw.includes('cyber-art-1'),'Cache-Bust cyber-art-1');
 }
 console.log(`samus tests ${n} ok`);

@@ -29,15 +29,17 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      s.killFx.t === 0 && s.killFx.victimId === 1 &&
      s.killFx.attackerId === 0 && s.killCount === 1,
      'Tod berechnet: Kill-Effekt + Smash-Sound sofort');
-  ok(killTimeScale(s) <= KILL_SPEC.slowScale + 0.01,
-     'Slow Motion ab demselben Frame');
+  ok(KILL_SPEC.freezeTime === 0.15 && killTimeScale(s) === 0,
+     'Standbild 0,15 s ab demselben Frame, keine Slow Motion');
   const cam0 = killCamera(s, 466, 430, 1.25);
-  ok(cam0.active && cam0.centerX > 600 && cam0.centerX < 700,
-     'Zoom-Mitte zwischen Angreifer und Opfer');
-  for (let i=0;i<6;i++) step(s,[idle,idle],DT);
-  const cam1 = killCamera(s, 466, 430, 1.25);
-  ok(cam1.zoomFactor > 1.05 && cam1.zoom > 1.25,
-     'Zoom faehrt sofort heran');
+  ok(!cam0.active && cam0.zoom === 1.25 && cam0.zoomFactor === 1,
+     'Kein Zoom: Kamera bleibt Character-Mitte/FOV');
+  const frozenX = p.x, frozenT = s.t;
+  for (let i=0;i<12;i++) step(s,[{...idle,right:true},idle],DT);
+  ok(p.x === frozenX && s.t === frozenT,
+     'Welt steht im Standbild still (Faust steckt fest)');
+  for (let i=0;i<12;i++) step(s,[idle,idle],DT);
+  ok(killTimeScale(s) === 1, 'Nach Standbild sofort Normaltempo');
   const vis = killFxVisual(s);
   ok(vis.active && vis.black > 0 && vis.flicker > 0,
      'Schwarze Map + Hintergrund-Flackern aktiv');
@@ -68,7 +70,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
   b.percent = 5; b.invuln = 0;
   hurt(s2, a, b, 1, { percentDamage:20 });
   const cam = killCamera(s2, 932, 430, 1.25);
-  ok(cam.dist < 200, 'Loop-Seam: Zoom-Mitte ueber die Naht, kurz');
+  ok(!cam.active && cam.zoom === 1.25, 'Auch an Loop-Naht kein Zoom');
 }
 
 // Sound-Parameter + Code-Marker (Anime-Fueller, Hauptblitz)
@@ -78,11 +80,12 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      prm.duration > 1, 'Smash-Sound: Bass-Drop + Donner');
   const src = fs.readFileSync(new URL('../src/basic.js',
     import.meta.url), 'utf8');
-  ok(src.includes('drawAnimeBoltsAround') &&
+  ok(src.includes('Roter Rauch aus dem Toten') &&
+     src.includes('Energieblitze IM Rauch') &&
      src.includes('drawMainStrike') &&
-     src.includes('Fueller') && src.includes('playKillSmash') &&
+     src.includes('playKillSmash') &&
      src.includes('Map komplett schwarz'),
-     'Anime-Blitze + Hauptblitz + schwarze Map im Code');
+     'Roter Blitz-Nebel + Einschlag + schwarze Map im Code');
 }
 
 // Depenetration: absichtlich im Block -> freie Oberflaeche
