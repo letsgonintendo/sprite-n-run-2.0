@@ -76,5 +76,5 @@ ok(menus.includes('fovRangeNow()')&&menus.includes('row.slider.min=min'),'regler
 ok(css.includes('.graphics-table-row')&&css.includes('.graphics-table .pad-focused'),'tabelle + fokus css');
 ok(menus.includes("el.type==='range'"),'controller links/rechts regler');
 ok(html.includes('vertikal von <strong>20–160%</strong>'),'hilfe vertikal fov');
-ok(html.includes('dose-heal-2')&&sw.includes('dose-heal-2'),'cache dose-heal-2');
+ok(html.includes('dose-arm-1')&&sw.includes('dose-arm-1'),'cache dose-arm-1');
 console.log(`fov: ${n} ok`);

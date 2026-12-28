@@ -3,7 +3,7 @@
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, MAPS, setActiveMap, blockAt, UNIT,
   itemBoxKind, touchLayoutHidden, collectCoin, giveDose, hurt,
-  updateEmptyCans, DOSE_SPEC, stepPlayer,
+  updateEmptyCans, DOSE_SPEC, drinkPose, stepPlayer,
   inputAssignment, inputModeLabel }
   from '../src/basic.js';
 const root=new URL('../',import.meta.url).pathname;
@@ -127,6 +127,24 @@ for(const m of MAPS){
   ok(s.emptyCans.length===0,'leere Dose verschwindet nach Ablauf');
   ok(DOSE_SPEC.emptyLife===5 && html.includes('stunnt einen getroffenen Gegner 0,2 s'),
      'Hilfe nennt 5 s Liegen + 0,2 s Stun');
+  // Trink-Animation fuehrt der eigene Arm aus (Leon-Regel):
+  // Arm unten mit Dose -> Dose am Mund, Kopf geneigt -> Wegwerfen.
+  // Dose sitzt immer in der Hand, kein Overlay.
+  const poseAt=prog=>drinkPose({...p,drinkT:DOSE_SPEC.drinkTime*(1-prog)});
+  const down=poseAt(0), mouth=poseAt(0.55), toss=poseAt(1);
+  ok(down.phase==='lift' && down.hand.y>p.y+60,'Arm startet unten mit Dose');
+  ok(mouth.phase==='drink' && mouth.hand.y<p.y+30 &&
+     Math.abs(mouth.hand.x-(p.x+p.w/2))<20,'Hand fuehrt Dose an den Mund');
+  ok(Math.abs(mouth.headTilt)>0.3,'Kopf neigt sich beim Trinken');
+  ok(toss.phase==='throw' && toss.hand.x>p.x+p.w/2+30 &&
+     toss.hand.y>mouth.hand.y,'Arm wirft leere Dose nach vorne weg');
+  ok([down,mouth,toss].every(q=>q.canGrip.x===q.hand.x&&q.canGrip.y===q.hand.y),
+     'Dose sitzt in der Hand des Arms (kein Overlay)');
+  ok(basic.includes('STEHENDE ANIMATION-REGEL') &&
+     basic.includes('drinkPose(p)') &&
+     !basic.includes("ctx.fillText('🥫', 0, 8)") &&
+     !basic.includes('sichtbarer Grab-Schlag zur Faust'),
+     'Regel im Code, kein Overlay-Arm/Dosen-Emoji, Pummel per Arm');
 }
 // Item-Box: Anzeige wechselt, Treffer von unten gibt Dose/Muenzen, laedt nach
 {
@@ -184,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('dose-heal-2')&&sw.includes('dose-heal-2')&&
-   sw.includes('src/maps.js?v=dose-heal-2'),'Cache-Bust dose-heal-2');
+ok(html.includes('dose-arm-1')&&sw.includes('dose-arm-1')&&
+   sw.includes('src/maps.js?v=dose-arm-1'),'Cache-Bust dose-arm-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

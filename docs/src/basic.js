@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=dose-heal-2';
+import { MAPS, mapByName } from './maps.js?v=dose-arm-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -213,6 +213,54 @@ export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 50 });
 export const DOSE_SPEC = Object.freeze({ heal: 15, tankHits: 2, tankTime: 20,
   drinkTime: 0.45, emptyLife: 5, emptyStun: 0.2,
   kickVx: 430, kickVy: -260 });
+// STEHENDE ANIMATION-REGEL (Leon, 2026-12-28): Jede Animation,
+// die ein Objekt oder einen Character betrifft, wird von dem
+// Objekt/Character SELBST ausgefuehrt (Rig-Arm, Bein, Kopf,
+// das Objekt in der Hand). Es wird niemals etwas darueber
+// animiert (kein Overlay-Arm, keine schwebende Dose), ausser
+// Leon verlangt es ausdruecklich. Effekte wie Schild-Glow,
+// +15-%-Text und Partikel sind keine Character-Animationen.
+// Trink-Pose des eigenen Gauntlet-Arms: Arm unten mit Dose in
+// der Hand -> Dose an den Mund, Kopf neigt sich zurueck ->
+// Arm schwingt vor und wirft die leere Dose weg. Die Dose
+// sitzt die ganze Zeit in der Hand (canGrip === hand).
+export function drinkPose(p) {
+  const f = p.face || 1, cx = p.x + p.w / 2;
+  const prog = Math.max(0, Math.min(1,
+    1 - (p.drinkT || 0) / DOSE_SPEC.drinkTime));
+  const smooth = t => { t = Math.max(0, Math.min(1, t));
+    return t * t * (3 - 2 * t); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  // Schluesselposen (x relativ zur Mitte in Blickrichtung,
+  // y relativ zu p.y): unten / am Mund / Wegwerfen.
+  const keys = [
+    { elbow: [0, 54], hand: [18, 74], tilt: 0, head: 0 },
+    { elbow: [-4, 50], hand: [13, 21], tilt: -1.85, head: 1 },
+    { elbow: [14, 40], hand: [40, 50], tilt: -0.4, head: 0 },
+  ];
+  let a, b, t, phase;
+  if (prog < 0.35) { a = keys[0]; b = keys[1];
+    t = smooth(prog / 0.35); phase = 'lift'; }
+  else if (prog < 0.72) { a = keys[1]; b = keys[1];
+    t = 0; phase = 'drink'; }
+  else { a = keys[1]; b = keys[2];
+    t = smooth((prog - 0.72) / 0.28); phase = 'throw'; }
+  const bob = phase === 'drink'
+    ? Math.sin((prog - 0.35) / 0.37 * Math.PI * 2) * 1.5 : 0;
+  const hand = { x: cx + f * lerp(a.hand[0], b.hand[0], t),
+    y: p.y + lerp(a.hand[1], b.hand[1], t) + bob };
+  return {
+    progress: prog, phase,
+    shoulder: { x: cx - f * 10, y: p.y + DUMMY.shoulderY + 2 +
+      (p.ducking ? DUCK_DROP : 0) },
+    elbow: { x: cx + f * lerp(a.elbow[0], b.elbow[0], t),
+      y: p.y + lerp(a.elbow[1], b.elbow[1], t) },
+    hand,
+    canGrip: { ...hand }, // Dose sitzt in der Hand des Arms
+    canAngle: f * lerp(a.tilt, b.tilt, t),
+    headTilt: -f * 0.38 * lerp(a.head, b.head, t),
+  };
+}
 export const DAMAGE_SPEC = Object.freeze({
   jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
   down: 10, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
@@ -1434,8 +1482,9 @@ export function updateEmptyCans(state, dt) {
     if ((p.drinkT || 0) > 0) {
       p.drinkT = Math.max(0, p.drinkT - dt);
       if (p.drinkT === 0) {
+        const throwHand = drinkPose({ ...p, drinkT: 0 }).hand;
         state.emptyCans.push({
-          x: wrapX(p.x + p.w / 2 + p.face * 18), y: p.y + p.h / 2 - 8,
+          x: wrapX(throwHand.x), y: throwHand.y,
           w: 22, h: 28, vx: p.face * 265 + (p.vx || 0) * 0.3, vy: -250,
           life: DOSE_SPEC.emptyLife, rot: 0, vr: p.face * 9,
           owner: p.id, kickedBy: -1, armed: false, grounded: false,
@@ -3483,6 +3532,24 @@ if (typeof document !== 'undefined') {
     return out;
   }
 
+  // Dose als echtes Objekt (Zylinder mit Etikett), in der Hand
+  // des Arms oder leer auf dem Boden - kein Emoji-Overlay.
+  function drawCanShape(cx, cy, angle, scale = 1) {
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#f97316'; ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-8, -12, 16, 24, 3);
+    else ctx.rect(-8, -12, 16, 24);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-8, -12, 16, 5);
+    ctx.fillStyle = '#fff7ed'; ctx.fillRect(-8, -2, 16, 8);
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath(); ctx.arc(0, 2, 3.2, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(-5, -10, 3, 20);
+    ctx.restore();
+  }
   function limb(x1, y1, x2, y2, w, color) {
     ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -3608,6 +3675,11 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       const f = p.face, kind = p.attackT > 0 ? p.attackKind : '';
+      // Trinken fuehrt der eigene Gauntlet-Arm aus (Leon-Regel:
+      // keine Overlay-Animation). Pose aus drinkPose(), Dose
+      // sitzt in der Hand, Kopf neigt sich beim Trinken.
+      const drink = (p.drinkT || 0) > 0 ? drinkPose(p) : null;
+      const toScreen = pt => ({ x: pt.x + shift - camX, y: pt.y });
       const ext = attackExtension(p), aext = Math.max(0, ext);
       const lean = kind === 'dash' ? f * 7 : kind === 'fair' ? f * 4 : 0;
       const cx = x + p.w / 2 + lean;
@@ -3681,18 +3753,35 @@ if (typeof document !== 'undefined') {
       ctx.strokeStyle = '#111827'; ctx.strokeRect(cx - 12, hip.y - 2, 24, 11);
       // --- Hinterer Arm mit Gauntlet ---
       const backShoulder = { x: cx - f * 10, y: shoulder.y + 2 };
-      const backElbow = { x: backShoulder.x - f * 13, y: backShoulder.y + 22 };
-      const backHand = kind === 'dash'
+      let backElbow = { x: backShoulder.x - f * 13, y: backShoulder.y + 22 };
+      let backHand = kind === 'dash'
         ? { x: backElbow.x + f * 16, y: backElbow.y + 6 }
         : { x: backElbow.x - f * 5, y: backElbow.y + 22 };
       if (p.poundPhase) { backElbow.y = backShoulder.y - 20; backHand.y = backElbow.y - 20; }
-      limb(backShoulder.x, backShoulder.y, backElbow.x, backElbow.y, 12, suit.armor2);
-      limb(backElbow.x, backElbow.y, backHand.x, backHand.y, 10, suit.armor);
-      ctx.fillStyle = suit.helm;
-      ctx.beginPath(); ctx.arc(backHand.x, backHand.y, 7, 0, 7); ctx.fill();
+      if (p.holding && p.pummelAnimT > 0 && !drink) {
+        // Grab-Schlag fuehrt der eigene Gauntlet-Arm aus, keine
+        // darueber animierte Faust (Leon-Regel).
+        const prog = 1 - p.pummelAnimT / 0.24;
+        const reach = Math.sin(Math.min(1, prog) * Math.PI);
+        backHand = { x: backShoulder.x + f * (18 + 34 * reach),
+          y: backShoulder.y + 16 - 10 * reach };
+        backElbow = { x: (backShoulder.x + backHand.x) / 2,
+          y: backShoulder.y + 24 - 6 * reach };
+      }
+      if (!drink) { // beim Trinken wird dieser Arm unten gezeichnet
+        limb(backShoulder.x, backShoulder.y, backElbow.x, backElbow.y, 12, suit.armor2);
+        limb(backElbow.x, backElbow.y, backHand.x, backHand.y, 10, suit.armor);
+        ctx.fillStyle = suit.helm;
+        ctx.beginPath(); ctx.arc(backHand.x, backHand.y, 7, 0, 7); ctx.fill();
+      }
       // --- Helm mit Visier ---
       const head = { x: cx + f * 2, y: y + DUMMY.headR + drop };
       ctx.fillStyle = suit.under; ctx.fillRect(cx - 4, y + 18 + drop, 8, DUMMY.neck + 4);
+      ctx.save();
+      if (drink) { // Kopf neigt sich zur Dose zurueck
+        ctx.translate(cx, y + 22 + drop); ctx.rotate(drink.headTilt);
+        ctx.translate(-cx, -(y + 22 + drop));
+      }
       ctx.fillStyle = suit.helm;
       ctx.beginPath(); ctx.arc(head.x, head.y, DUMMY.headR + 2, 0, 7); ctx.fill();
       ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.stroke();
@@ -3703,6 +3792,7 @@ if (typeof document !== 'undefined') {
       ctx.fillRect(head.x + f * 4 - 2, head.y - 3, 4, 10);
       ctx.fillStyle = 'rgba(255,255,255,.75)';
       ctx.fillRect(head.x + f * 1 - 7, head.y - 3, 14, 2);
+      ctx.restore();
       // --- Schulterpanzer (gross, Samus-Silhouette) ---
       for (const [sx, col] of [[backShoulder.x, suit.armor2], [shoulder.x, suit.armor]]) {
         ctx.fillStyle = col;
@@ -3729,6 +3819,9 @@ if (typeof document !== 'undefined') {
       } else if (p.poundPhase) { // Arme hoch in der Schwebe, im Sturz angelegt
         elbow = { x: shoulder.x - f * 8, y: shoulder.y - 20 };
         hand = { x: elbow.x - f * 6, y: elbow.y - 22 };
+      } else if (p.holding) { // Kanonenarm haelt den Gegner fest
+        hand = { x: shoulder.x + f * ARM_LENGTH, y: shoulder.y };
+        elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
       } else if (charging) { // Kanone vorgestreckt, Kugel waechst an der Spitze
         hand = { x: shoulder.x + f * ARM_LENGTH, y: shoulder.y };
         elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
@@ -3780,22 +3873,10 @@ if (typeof document !== 'undefined') {
           ctx.lineTo(hand.x + f * 12, hand.y + sgn * 12); ctx.stroke();
         }
       }
-      if (p.holding) { // Gehaltenen sichtbar festhalten
+      if (p.holding) { // Greifstrahl von der Kanonenspitze zum Gehaltenen
         ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(shoulder.x, shoulder.y);
+        ctx.beginPath(); ctx.moveTo(hand.x, hand.y);
         ctx.lineTo(cx + f * (p.w + 6), shoulder.y); ctx.stroke();
-        if (p.pummelAnimT > 0) { // sichtbarer Grab-Schlag zur Faust
-          const prog = 1 - p.pummelAnimT / 0.24;
-          const punchX = shoulder.x + f * (p.w + 2) *
-            Math.sin(Math.min(1, prog) * Math.PI);
-          ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 7;
-          ctx.beginPath(); ctx.moveTo(shoulder.x, shoulder.y + 10);
-          ctx.lineTo(punchX, shoulder.y + 4); ctx.stroke();
-          ctx.fillStyle = '#fff7ed';
-          ctx.beginPath(); ctx.arc(punchX + f * 8, shoulder.y + 2,
-            7 + 5 * Math.sin(Math.min(1, prog) * Math.PI), 0, 7);
-          ctx.fill();
-        }
       }
       if (p.downBounceT > 0) { // Bodenschlag-Aufprall sichtbar
         ctx.strokeStyle = 'rgba(253,224,71,.95)'; ctx.lineWidth = 4;
@@ -3811,6 +3892,20 @@ if (typeof document !== 'undefined') {
         ctx.beginPath(); ctx.arc(hand.x + f * r, hand.y, r, 0, 7); ctx.fill();
         ctx.strokeStyle = charging ? '#fff' : '#fef08a';
         ctx.lineWidth = charging ? 2 : 3; ctx.stroke();
+      }
+      if (drink) {
+        // Der eigene Arm fuehrt die Trink-Animation aus: Oberarm
+        // und Unterarm heben die Dose in der Gauntlet-Hand an
+        // den Mund und werfen sie danach weg. Kein Overlay.
+        const dShoulder = toScreen(drink.shoulder);
+        const dElbow = toScreen(drink.elbow);
+        const dHand = toScreen(drink.hand);
+        limb(dShoulder.x, dShoulder.y, dElbow.x, dElbow.y, 12, suit.armor2);
+        limb(dElbow.x, dElbow.y, dHand.x, dHand.y, 10, suit.armor);
+        drawCanShape(dHand.x, dHand.y - 6, drink.canAngle);
+        ctx.fillStyle = suit.helm; // Gauntlet-Faust greift die Dose
+        ctx.beginPath(); ctx.arc(dHand.x, dHand.y, 7, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.6; ctx.stroke();
       }
       if (attackIsActive(p)) {
         ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
@@ -4254,32 +4349,13 @@ if (typeof document !== 'undefined') {
       ctx.fillStyle = '#4ade80'; ctx.fillText(label, cx, pl.y - 26 - rise);
       ctx.restore();
     }
-    // Trinken wie 1.0 (Leon): Dose sichtbar am Mund, Kopf zurueck
-    for (const pl of state.players) if ((pl.drinkT || 0) > 0 && !pl.out) {
-      const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
-      const prog = 1 - pl.drinkT / DOSE_SPEC.drinkTime;
-      const lift = Math.sin(Math.min(1, prog) * Math.PI);
-      ctx.save();
-      ctx.translate(cx + pl.face * 16, pl.y + 16 - lift * 8);
-      ctx.rotate(pl.face * (-0.5 - lift * 0.9));
-      ctx.font = '24px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText('🥫', 0, 8);
-      ctx.restore();
-      ctx.save(); ctx.strokeStyle = pl.color; ctx.lineWidth = 7;
-      ctx.lineCap = 'round'; ctx.beginPath();
-      ctx.moveTo(cx + pl.face * 8, pl.y + 34);
-      ctx.lineTo(cx + pl.face * 16, pl.y + 18 - lift * 8); ctx.stroke();
-      ctx.restore();
-    }
     // Leere Dosen auf dem Boden, blenden am Ende aus
     for (const can of state.emptyCans || []) {
       const cx = nearestLoopX(can.x, camX + view.w/2) - camX;
       if (cx < -60 || cx > view.w + 60) continue;
       ctx.save();
       ctx.globalAlpha = can.life < 0.7 ? Math.max(0, can.life / 0.7) : 1;
-      ctx.translate(cx, can.y); ctx.rotate(can.rot || 0);
-      ctx.font = '24px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText('🥫', 0, 8);
+      drawCanShape(cx, can.y, can.rot || 0);
       ctx.restore();
     }
     ctx.restore();
@@ -4845,5 +4921,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dose-heal-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dose-arm-1',{updateViaCache:'none'}).catch(() => {});
 }

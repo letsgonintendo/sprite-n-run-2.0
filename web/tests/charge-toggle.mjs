@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('dose-heal-2') && sw.includes('dose-heal-2') &&
-     basic.includes('dose-heal-2'),'Cache-Bust dose-heal-2');
+  ok(html.includes('dose-arm-1') && sw.includes('dose-arm-1') &&
+     basic.includes('dose-arm-1'),'Cache-Bust dose-arm-1');
 }
 console.log(`charge-toggle tests ${n} ok`);
