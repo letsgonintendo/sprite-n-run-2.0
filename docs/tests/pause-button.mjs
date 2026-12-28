@@ -62,6 +62,6 @@ for(const mode of ['cpu','2p']){
 ok(css.includes('.sprite-compass{')&&css.includes('pointer-events:none'),
    'Nadel hat keine eigene Hitbox ueber Pause');
 // Cache-Bust
-ok(html.includes('menus.js?v=dose-arm-1')&&html.includes('styles.css?v=dose-arm-1'),'Cache-Bust Assets');
-ok(sw.includes('dose-arm-1'),'SW Cache bump');
+ok(html.includes('menus.js?v=football-apex-1')&&html.includes('styles.css?v=football-apex-1'),'Cache-Bust Assets');
+ok(sw.includes('football-apex-1'),'SW Cache bump');
 console.log(`pause-button tests ${n} ok`);

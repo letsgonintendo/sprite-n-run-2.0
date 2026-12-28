@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=dose-arm-1';
+import { MAPS, mapByName } from './maps.js?v=football-apex-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -180,8 +180,8 @@ export const FIGHT = Object.freeze({
     // Rakete (Seite+Spezial, Leon): Animation/Freeze exakt 0,7 s,
     // Character faellt dabei deutlich langsamer genau vertikal.
     missile: Object.freeze({ time: 0.70, windup: 0.14, active: 0.14, cooldown: 0.84 }),
-    // Hoch+Spezial (Leon): orangener Fussball, Angriff ca. 1 s,
-    // bis zu 3 Hits in regelmaessigen Abstaenden.
+    // Hoch+Spezial (Leon): orangener Fussball, Angriff nur bis
+    // zum Hoehepunkt, bis zu 3 Hits in regelmaessigen Abstaenden.
     screw: Object.freeze({ time: 1.0, windup: 0.08, active: 0.84, cooldown: 1.10 }),
     bomb: Object.freeze({ time: 0.38, windup: 0.08, active: 0.12, cooldown: 0.52 }),
     // Greifen (eigener Knopf, Leon): geht DURCH das Schild,
@@ -193,8 +193,15 @@ export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.si
 // Angriffs-Spec (Leon): Schnell Boden Reihenfolge entscheidet,
 // Spezial setzt immer die Geschwindigkeit zurueck. Raketen-Freeze
 // 0,7 s mit langsamem Vertikalfall, Hoch-Spezial = orangener
-// Fussball (ca. 1/3 Character, nur Ball-Hitbox), 3 Hits im
-// regelmaessigen Abstand, letzter Hit = Sarg mit Kreuz + Glocke.
+// Fussball (ca. 1/3 Character, nur Ball-Hitbox), bis zu 3 Hits
+// im regelmaessigen Abstand, Sarg mit Kreuz + Glocke nur bei 0 %.
+// GEWOLLTE MECHANIK (Leon, 2026-12-28, frueherer Fehler): Der
+// Hoehepunkt ist das Ende des Angriffs. Ab dem Apex macht der
+// Ball keinen Schaden/Stun mehr und zieht niemanden mit; man
+// bleibt einfach Ball und kann nichts tun, bis man auf einer
+// Oberflaeche landet (Lenken beim Fallen geht). Einzige
+// Ausnahme: ein noch ungenutzter Doppelsprung geht aus dem
+// Ball heraus und verwandelt zurueck in den Character.
 export const ATTACK_SPEC = Object.freeze({
   runAttackSpeed: 180, missileFreeze: 0.70, missileFall: 110,
   footballR: 16, footballJump: 1180, screwHitGap: 0.33,
@@ -725,6 +732,9 @@ export const attackIsActive = p => {
 // Bein, der Kopf des Wirbelnden bleibt fuer einen Stomp offen.
 export function attackHitboxes(p) {
   if (p.attackKind === 'screw') {
+    // Hoehepunkt = Angriffsende (Leon): ab dem Apex keine
+    // Hitbox mehr, der fallende Ball macht keinen Schaden.
+    if (p.footballApex || p.vy >= 0) return [];
     // Nur die Hitbox des Balls (Leon): ca. 1/3 Character gross,
     // kein Bein/Arm/Energie-Ring trifft daneben.
     const r = ATTACK_SPEC.footballR;
@@ -991,7 +1001,7 @@ export function makePlayer(id, x) {
     prevInputLeft: false, prevInputRight: false,
     prevInputUp: false, prevInputDown: false,
     rollCancelWindow: 0, rollCancelDir: 0,
-    football: false, missileFreezeT: 0,
+    football: false, footballApex: false, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     poundLandT: 0, poundImpact: false, prevDown: false,
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
@@ -1278,7 +1288,7 @@ function land(p) {
   // Fussball-Form endet erst auf einer Oberflaeche (Leon):
   // Boden/Plattform ja, Gegnerkopf zaehlt nicht als Landung.
   // Erst ab hier darf wieder angegriffen werden.
-  if (p.football) { p.football = false; p.attackCd = Math.min(p.attackCd, 0.12); }
+  if (p.football) { p.football = false; p.footballApex = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.airDodgeUsed = false;
   if (p.dodgeKind === 'air' && p.dodgeT > 0) {
     p.dodgeT = 0; p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0; p.landingLag = 0.16; // Air-Dodge-Landung
@@ -1729,7 +1739,7 @@ export function updateEnemies(state, dt) {
               { ...e, x: ex })) { killEnemy(state, e, pl); killed = true; break; }
         }
       }
-      if (!killed && pl.football &&
+      if (!killed && pl.football && !pl.footballApex && pl.vy < 0 &&
           Math.abs(loopDelta(pl.x + pl.w / 2, e.x + e.w / 2)) < 40 &&
           Math.abs((pl.y + pl.h / 2) - (e.y + e.h / 2)) < 40) {
         killEnemy(state, e, pl); killed = true;
@@ -1761,7 +1771,7 @@ export function updateEnemies(state, dt) {
           pl.heldBy >= 0 || pl.dodgeT > 0) continue; // Ausweichen: durch Gegner hindurch
       const ex = nearestLoopX(e.x, pl.x);
       if (!overlap(pl, { ...e, x: ex })) continue;
-      const headHit = pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
+      const headHit = !pl.football && pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
       if (headHit) {
         killEnemy(state, e, pl);
         if (pl.poundPhase === 'fall') { pl.poundPhase = ''; pl.poundT = 0; pl.vy = -820; }
@@ -1799,6 +1809,7 @@ export function startCoffin(state, attacker, victim) {
   victim.attackT = 0; victim.dodgeT = 0; victim.dodgeKind = '';
   victim.dodgeForm = ''; victim.dodgeSpin = 0;
   victim.screwStunT = 0; victim.ducking = false;
+  victim.football = false; victim.footballApex = false; victim.screwTarget = -1;
   if (victim.holding) releaseGrab(state, victim);
   state.bellT = ATTACK_SPEC.coffinTime;
   state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
@@ -1948,6 +1959,8 @@ export function tryGrab(state, attacker, victim) {
 // (Hitstop) mit Hit-Animation am Getroffenen. Sarg mit Kreuz +
 // Glockenturm nur, wenn dadurch 0 % erreicht werden.
 export function applyScrewHit(state, attacker, victim) {
+  // Hoehepunkt = Angriffsende (Leon): ab dem Apex kein Hit mehr.
+  if (attacker.footballApex || attacker.vy >= 0) return 0;
   attacker.screwHitsDone = (attacker.screwHitsDone || 0) + 1;
   const hitNo = attacker.screwHitsDone;
   const percentDamage = clampPercentDamage(
@@ -1977,8 +1990,23 @@ export function applyScrewHit(state, attacker, victim) {
   }
   return hitNo;
 }
+// Hoehepunkt erreicht: Angriff endet, mitgezogener Gegner wird
+// losgelassen, Ball bleibt bis zur Landung (Leon, gewollt).
+export function endFootballAttack(state, attacker) {
+  if (!attacker.football || attacker.footballApex) return false;
+  attacker.footballApex = true;
+  if (attacker.attackKind === 'screw') attacker.attackT = 0;
+  if (attacker.screwTarget >= 0) {
+    const victim = state.players[attacker.screwTarget];
+    if (victim) victim.screwStunT = 0;
+    attacker.screwTarget = -1; attacker.screwNextHitT = 0;
+  }
+  return true;
+}
 export function updateScrew(state, dt) {
   for (const attacker of state.players) {
+    if (attacker.football && attacker.vy >= 0)
+      endFootballAttack(state, attacker);
     if (attacker.screwTarget < 0) continue;
     const victim = state.players[attacker.screwTarget];
     if (!victim || victim.coffinT > 0) { attacker.screwTarget = -1; continue; }
@@ -2308,7 +2336,7 @@ export function stepPlayer(state, p, input, dt) {
     p.shieldAge = 0;
     // Air-Dodge: Schild in der Luft, einmal pro Luftphase.
     if (shieldPressed && !p.grounded && !p.airDodgeUsed &&
-        p.attackT <= 0 && !p.charging)
+        p.attackT <= 0 && !p.charging && !p.football)
       startDodge('air', dir);
   }
   if (p.shielding) {
@@ -2334,7 +2362,7 @@ export function stepPlayer(state, p, input, dt) {
   p.shieldHeldPrev = shieldHeld;
   p.prevShieldDir = dir; p.prevShieldDown = !!input.down;
   if (input.sprintHoldMode) p.sprinting = !!input.sprintHeld;
-  else if (input.sprintPressed && !actionLocked) p.sprinting = !p.sprinting;
+  else if (input.sprintPressed && !actionLocked && !p.football) p.sprinting = !p.sprinting;
   const speedCap = p.sprinting ? MOVE.sprintSpeed : MOVE.maxSpeed;
 
   // Triple-Fenster laeuft; gestoppt = Kette reset
@@ -2350,7 +2378,7 @@ export function stepPlayer(state, p, input, dt) {
   if (touching) {
     if (p.wallDir !== touching) { p.wallDir = touching; p.wallContactT = 0; p.slideT = 0; }
     p.wallContactT += dt;
-    p.airJump = true; p.screwUsed = false; // Reset bei Wandkontakt (Air-Dodge nur Landung)
+    if (!p.football) { p.airJump = true; p.screwUsed = false; } // Reset bei Wandkontakt, nicht als Ball (Leon)
   } else { p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; }
   p.wallSliding = !!touching && dir === touching && p.vy > -60;
   if (p.wallSliding) p.slideT += dt; else if (!touching) p.slideT = 0;
@@ -2452,10 +2480,17 @@ export function stepPlayer(state, p, input, dt) {
     p.vy = -POUND_SPEC.cancelJump; p.jumpBuffer = 0;
     p.lastJump = 'Pound-Cancel';
     state.message = `${p.name}: Pound-Cancel!`;
-  } else if (canJump && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(state, p, input);
-  else if (canJump && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
-  else if (canJump && p.jumpBuffer > 0 && !p.grounded && !touching && p.airJump &&
+  } else if (canJump && !p.football && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(state, p, input);
+  else if (canJump && !p.football && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
+  else if (canJump && p.jumpBuffer > 0 && !p.grounded && (!touching || p.football) && p.airJump &&
       !nearGroundForChain(p)) {
+    // Einzige Ausnahme als Ball (Leon): ungenutzter Doppelsprung
+    // geht und verwandelt zurueck; verbraucht = Ball bis Boden.
+    if (p.football) {
+      endFootballAttack(state, p);
+      p.football = false; p.footballApex = false; p.attackT = 0;
+      state.message = `${p.name}: Doppelsprung aus dem Fußball!`;
+    }
     p.vy = -MOVE.doubleJumpSpeed;
     p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung';
     // jumpStage bleibt: Landung danach oeffnet trotzdem das
@@ -2679,7 +2714,7 @@ export function stepPlayer(state, p, input, dt) {
       // erst bei Bodenkontakt; Angriff erst nach Landung auf
       // einer Oberflaeche, Koepfe zaehlen nicht.
       p.vx = 0; p.vy = -ATTACK_SPEC.footballJump;
-      p.football = true; p.screwUsed = true;
+      p.football = true; p.footballApex = false; p.screwUsed = true;
       p.screwTarget = -1; p.screwHitsDone = 0; p.screwNextHitT = 0;
       startMove('screw');
       p.grounded = false; p.ducking = false;
@@ -2719,7 +2754,8 @@ export function stepPlayer(state, p, input, dt) {
 
   if (p.attackT > 0) {
     p.attackT -= dt;
-    if (p.attackKind === 'screw' && p.screwTarget < 0 && !p.hitDone) {
+    if (p.attackKind === 'screw' && p.screwTarget < 0 && !p.hitDone &&
+        p.football && !p.footballApex && p.vy < 0) {
       // Ball-Hitbox trifft ab Angriffsstart (nur der Ball).
       const foe = foeFor(state, p);
       const foeBox = { ...foe, x: nearestLoopX(foe.x, p.x) };
@@ -4921,5 +4957,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=dose-arm-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-apex-1',{updateViaCache:'none'}).catch(() => {});
 }

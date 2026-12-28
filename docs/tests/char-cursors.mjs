@@ -26,5 +26,5 @@ ok(menus.includes('chosen.slice(0,playerCountForMode(selection.mode)).every(Bool
   'Start erst alle gewaehlt');
 ok(css.includes('.char-cursor')&&css.includes('--cursor-color'),'Cursor Rahmen css');
 ok(menus.includes('cur.style.inset=`${-4-player*5}px`'),'Rahmen versetzt');
-ok(html.includes('dose-arm-1'),'cache dose-arm-1');
+ok(html.includes('football-apex-1'),'cache football-apex-1');
 console.log(`char-cursors: ${n} ok`);

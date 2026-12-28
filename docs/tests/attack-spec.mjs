@@ -126,7 +126,9 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(p.football && foe.percent === hp && p.vy !== -560,
      'Kopf: keine Rueckverwandlung, kein Stomp-Absprung');
 }
-// Fussball-Sequenz: Stun, Mitziehen, 3 Prozent-Hits, Hitstop, kein Sarg ueber 0 %
+// Fussball-Sequenz: Stun, Mitziehen, Hits nur bis zum Hoehepunkt
+// (Leon, gewollte Mechanik): Apex = Angriffsende, Gegner frei,
+// kein 3. Hit beim Fallen, kein Sarg ueber 0 %
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y; foe.vx = 0;
@@ -136,25 +138,82 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(s.hitstopT > 0 && foe.hitAnimT > 0,'Hit 1: Bild stockt + Hit-Animation');
   const offX = foe.x - p.x, offY = foe.y - p.y;
   const hitSteps = [];
-  let lastHp = foe.percent;
+  let lastHp = foe.percent, sawApexRelease = false;
   for (let i=0;i<240;i++) {
     step(s,[idle,idle],DT);
     if (foe.screwStunT > 0)
       ok(Math.abs((foe.x - p.x) - offX) < 0.01 &&
          Math.abs((foe.y - p.y) - offY) < 0.01,
          'Gestunnter bleibt im selben Verhaeltnis');
+    if (p.footballApex && foe.screwStunT === 0 && p.screwTarget === -1)
+      sawApexRelease = true;
     if (foe.percent < lastHp) { hitSteps.push(i); lastHp = foe.percent; }
     if (foe.coffinT > 0) break;
   }
-  ok(hitSteps.length === 2 && foe.percent === 450,
-     'Hits 2+3: 14+16+20 = 50 % Schaden');
-  ok(hitSteps[1] - hitSteps[0] > 25 && hitSteps[1] - hitSteps[0] < 60,
-     'Hits in regelmaessigen Abstaenden');
-  ok(foe.coffinT === 0 && s.bellCount === 0 && foe.screwStunT === 0,
-     'Letzter Hit ueber 0 %: kein Sarg, keine Glocke');
+  ok(hitSteps.length === 1 && foe.percent === 470,
+     'Nur Hit 2 vor dem Apex: 14+16 = 30 % Schaden, kein Hit 3');
+  ok(sawApexRelease,
+     'Hoehepunkt: Angriff endet, Gegner losgelassen');
+  ok(foe.coffinT === 0 && s.bellCount === 0,
+     'Ueber 0 %: kein Sarg, keine Glocke');
   run(s,idle,260);
-  ok(foe.coffinT === 0 && foe.percent === 450,
-     'Gegner bleibt bei 450 % im Spiel');
+  ok(foe.coffinT === 0 && foe.percent === 470,
+     'Beim Fallen kein weiterer Schaden, Gegner bleibt bei 470 %');
+}
+// Ab Apex: fallender Ball macht keinen Schaden/Stun, auch nicht
+// aufs Schild, bleibt Ball, kein Angriff/Schild/Grab/Spezial
+{
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
+  p.x = 20; p.face = 1; foe.x = 900;
+  step(s,[{...spec,up:true},idle],DT);
+  for (let i=0;i<200 && !p.footballApex;i++) step(s,[idle,idle],DT);
+  ok(p.football && p.footballApex && p.vy >= 0 && p.attackT === 0,
+     'Apex erreicht: Angriff vorbei, bleibt Ball');
+  ok(attackHitboxes(p).length === 0,'Ab Apex keine Ball-Hitbox mehr');
+  // Gegner direkt in den fallenden Ball stellen
+  foe.x = p.x + 10; foe.y = p.y; foe.vx = 0; foe.vy = 0;
+  foe.shielding = true; foe.shieldAge = 1; foe.shieldHp = 100;
+  const hp = foe.percent;
+  run(s,idle,6);
+  ok(foe.percent === hp && foe.screwStunT === 0 && foe.shieldHp >= 99,
+     'Fallender Ball: kein Schaden, kein Stun, kein Schild-Verlust');
+  foe.x = 900; foe.shielding = false;
+  p.attackCd = 0;
+  step(s,[quick,idle],DT);
+  ok(p.football && p.attackT === 0,'Als fallender Ball kein Schnellangriff');
+  step(s,[{...spec,right:true},idle],DT);
+  ok(p.football && s.projectiles.length === 0,'Als fallender Ball kein Spezial');
+  step(s,[{...idle,shield:true,shieldPressed:true},idle],DT);
+  ok(p.football && p.dodgeT === 0 && !p.shielding,'Als fallender Ball kein Schild/Air-Dodge');
+  step(s,[{...idle,grab:true,grabPressed:true},idle],DT);
+  ok(p.football && !p.holding && p.attackT === 0,'Als fallender Ball kein Grab');
+  const x0 = p.x;
+  run(s,{...idle,right:true},20);
+  ok(p.football && p.x > x0,'Beim Fallen links/rechts lenkbar, bleibt Ball');
+  for (let i=0;i<400 && !p.grounded;i++) step(s,[idle,idle],DT);
+  ok(p.grounded && !p.football && !p.footballApex,
+     'Erst Bodenkontakt verwandelt zurueck');
+}
+// Doppelsprung aus dem Ball nur, wenn noch ungenutzt (Leon)
+{
+  const jump = { ...idle, jump:true, jumpPressed:true };
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 20; p.face = 1; s.players[1].x = 900; p.airJump = true;
+  step(s,[{...spec,up:true},idle],DT);
+  for (let i=0;i<200 && !p.footballApex;i++) step(s,[idle,idle],DT);
+  ok(p.football && p.airJump,'Ball im Fall, Doppelsprung noch frei');
+  step(s,[jump,idle],DT);
+  ok(!p.football && !p.airJump && p.vy < -600 && p.lastJump === 'Doppelsprung',
+     'Ungenutzter Doppelsprung: raus aus dem Ball, verbraucht');
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 20; q.face = 1; s2.players[1].x = 900; q.airJump = false;
+  step(s2,[{...spec,up:true},idle],DT);
+  for (let i=0;i<200 && !q.footballApex;i++) step(s2,[idle,idle],DT);
+  const vy0 = q.vy;
+  step(s2,[jump,idle],DT);
+  ok(q.football && q.vy > vy0,'Doppelsprung verbraucht: bleibt Ball bis zum Boden');
+  for (let i=0;i<400 && !q.grounded;i++) step(s2,[idle,idle],DT);
+  ok(q.grounded && !q.football && q.airJump,'Landung: Character zurueck, Doppelsprung wieder frei');
 }
 // Schild blockt den Fussball, keine Sequenz (nur Grab kontert)
 {
@@ -193,7 +252,10 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('dose-arm-1') && sw.includes('dose-arm-1'),
-     'Cache-Bust dose-arm-1');
+  ok(html.includes('football-apex-1') && sw.includes('football-apex-1'),
+     'Cache-Bust football-apex-1');
+  ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
+     html.includes('ungenutzter Doppelsprung'),
+     'Hilfe erklaert Apex-Mechanik');
 }
 console.log(`attack-spec tests ${n} ok`);
