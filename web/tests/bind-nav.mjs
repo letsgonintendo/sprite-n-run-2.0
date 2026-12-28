@@ -1,4 +1,4 @@
-// cyber-art-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// cyber-art-2 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('cyber-art-1')&&sw.includes('cyber-art-1')&&
-   sw.includes('src/menus.js?v=cyber-art-1'),'cache cyber-art-1');
+ok(html.includes('cyber-art-2')&&sw.includes('cyber-art-2')&&
+   sw.includes('src/menus.js?v=cyber-art-2'),'cache cyber-art-2');
 console.log(`bind-nav ${n} ok`);

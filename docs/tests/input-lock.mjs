@@ -39,5 +39,5 @@ ok(basic.includes("addEventListener('blur', clearInputs)"),'Blur loescht Inputs'
 ok(basic.includes('visibilitychange')&&basic.includes('document.hidden'),
    'Visibility loescht Inputs');
 // Cache-Bust
-ok(html.includes('cyber-art-1')&&sw.includes('cyber-art-1'),'Cache-Bust');
+ok(html.includes('cyber-art-2')&&sw.includes('cyber-art-2'),'Cache-Bust');
 console.log(`input-lock tests ${n} ok`);

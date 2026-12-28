@@ -7,7 +7,7 @@ import { makeState, step, hurt, giveDose, handleKO, resetRound,
   hudPlayerValues, attackHitboxes, clampStartPercent,
   playerBodyBox, chargeBallRadius, chargePercentDamage,
   ATTACK_SPEC, PERCENT_SPEC, CHARGE_SPEC, DAMAGE_SPEC, DUCK_TOP,
-  CHAR_ART, CHAR_IDS, PLAYER_TRIM,
+  CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt,
   bgParallax, decoKind, MAPS } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
@@ -32,6 +32,20 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
+  // Regression cyber-art-2: charArt muss id/player liefern,
+  // sonst teilen sich alle den Sprite-Cache (alle orange).
+  const designs = CHAR_IDS.map(id => charArt(id, 0));
+  ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
+     'charArt liefert id/player fuer Cache-Schluessel');
+  ok(new Set(designs.map(d => d.id)).size === 16 &&
+     new Set(designs.map(d => d.armor)).size >= 14,
+     '16 Designs, Farbwelten verschieden');
+  ok(charArt('mori', 1).trim === PLAYER_TRIM[1] &&
+     charArt('mori', 1).armor === CHAR_ART.mori.armor,
+     'Spielerfarbe nur Trim, Eigenfarbe bleibt');
+  const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
+  ok(art.includes('drawMoriChair') && art.includes("d.id === 'mori'"),
+     'Mori mit Stuhl/Schreibtisch/Holo-PC');
 }
 // Parallax: Loop-Naht exakt (Weltbreite*Faktor % Periode == 0)
 for (const m of MAPS) {

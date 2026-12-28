@@ -59,10 +59,10 @@ export const CHAR_ART = Object.freeze({
   leon: { armor:'#f5c542', armor2:'#b97e14', helm:'#fff3d6', under:'#3a2a10',
     visor:'#38e1ff', light:'#ffe27a', accent:'#ff7a00',
     helmStyle:'halo', pack:'wings', emblem:'sun', extra:'cape' },
-  mori: { armor:'#ff7a00', armor2:'#9a3d00', helm:'#232733', under:'#14161d',
-    visor:'#4ade80', light:'#4ade80', accent:'#38e1ff',
+  mori: { armor:'#3d4b66', armor2:'#111827', helm:'#232733', under:'#14161d',
+    visor:'#4ade80', light:'#4ade80', accent:'#ff7a00',
     helmStyle:'antenna', pack:'server', emblem:'screen', extra:'cables' },
-  eduard: { armor:'#e63946', armor2:'#7f1d2d', helm:'#2b2f3a', under:'#1c1f27',
+  eduard: { armor:'#e63946', armor2:'#7f1d2d', helm:'#ff2e2e', under:'#1c1f27',
     visor:'#ffd23e', light:'#ff8fa3', accent:'#f5c542',
     helmStyle:'mohawk', pack:'tanks', emblem:'dumbbell', extra:'bigshoulders' },
   astronaut: { armor:'#eef4fb', armor2:'#8fb6d9', helm:'#ffffff', under:'#274b73',
@@ -70,7 +70,7 @@ export const CHAR_ART = Object.freeze({
     helmStyle:'bubble', pack:'tanks', emblem:'star', extra:'hose' },
   ninja: { armor:'#4a5169', armor2:'#191c28', helm:'#232733', under:'#10121a',
     visor:'#ff4757', light:'#ff4757', accent:'#e63946',
-    helmStyle:'hood', pack:'blade', emblem:'shuriken', extra:'scarf' },
+    helmStyle:'mask', pack:'blade', emblem:'shuriken', extra:'scarf' },
   cowboy: { armor:'#c98d4e', armor2:'#7c4a21', helm:'#8a5a2e', under:'#33241a',
     visor:'#ffd23e', light:'#ffb703', accent:'#38e1ff',
     helmStyle:'hat', pack:'poncho', emblem:'badge', extra:'poncho' },
@@ -92,13 +92,13 @@ export const CHAR_ART = Object.freeze({
   samurai: { armor:'#4a72b0', armor2:'#22365c', helm:'#2b3a5c', under:'#182238',
     visor:'#ff8fa3', light:'#ff8fa3', accent:'#e63946',
     helmStyle:'kabuto', pack:'flag', emblem:'crest', extra:'lamellar' },
-  wikingerin: { armor:'#e2703a', armor2:'#7c3418', helm:'#6b7280', under:'#33231c',
+  wikingerin: { armor:'#8a5a2e', armor2:'#0f766e', helm:'#6b7280', under:'#33231c',
     visor:'#ffd23e', light:'#ffb703', accent:'#38e1ff',
     helmStyle:'horns', pack:'fur', emblem:'rune', extra:'braids' },
-  detektiv: { armor:'#c9b18a', armor2:'#6e5836', helm:'#4a3a26', under:'#2e2418',
+  detektiv: { armor:'#7a8699', armor2:'#334155', helm:'#4a3a26', under:'#2e2418',
     visor:'#ffd23e', light:'#ffd23e', accent:'#38e1ff',
     helmStyle:'cap', pack:'coat', emblem:'lens', extra:'coat' },
-  rennfahrerin: { armor:'#e63946', armor2:'#8f1d2c', helm:'#f8fafc', under:'#1f2430',
+  rennfahrerin: { armor:'#f1f5f9', armor2:'#b91c1c', helm:'#f8fafc', under:'#1f2430',
     visor:'#38e1ff', light:'#ffffff', accent:'#ffd23e',
     helmStyle:'aero', pack:'spoiler', emblem:'flagcheck', extra:'stripes' },
   cyberpunk: { armor:'#39415c', armor2:'#10121a', helm:'#ff2e88', under:'#14161d',
@@ -107,8 +107,15 @@ export const CHAR_ART = Object.freeze({
 });
 export const CHAR_IDS = Object.keys(CHAR_ART);
 export function charArt(id, playerId = 0) {
-  const base = CHAR_ART[id] || CHAR_ART.astronaut;
-  return { ...base, trim: PLAYER_TRIM[playerId] || PLAYER_TRIM[0] };
+  const key = CHAR_ART[id] ? id : 'astronaut';
+  const player = Number.isInteger(playerId) && PLAYER_TRIM[playerId]
+    ? playerId : 0;
+  // id/player MUESSEN mitkommen: der Sprite-Cache in
+  // drawCharacterBody schluesselt darauf. Fehlten sie, teilten
+  // sich alle 16 Charactere denselben Cache-Eintrag und sahen
+  // alle wie der erste (orange) aus (Fix cyber-art-2).
+  return { ...CHAR_ART[key], id: key, player,
+    trim: PLAYER_TRIM[player] };
 }
 
 // ---------- Zeichen-Primitive mit Volumen ----------
@@ -246,6 +253,51 @@ function gauntlet(ctx, hand, f, design) {
   plate(ctx, [[hand.x - f * 9, hand.y - 6], [hand.x - f * 3, hand.y - 7],
     [hand.x - f * 3, hand.y + 7], [hand.x - f * 9, hand.y + 6]],
     design.armor, { rivets: false }); // Handgelenk-Panzer
+}
+
+// Mori: futuristischer Schwebe-Stuhl + Schreibtisch/Holo-PC.
+// Der Stuhl rollt/schwebt mit, Sitz unter der Huefte, Basis
+// exakt auf Fuss-Hoehe; Konsole vor ihm, Monitor als Holo.
+function drawMoriChair(ctx, P) {
+  const { design: d, cx, y, drop, f, hip, t } = P;
+  const groundY = Math.max(...P.legs.map(l => l.foot.y)) + 8;
+  const bx = cx - f * 17, seatY = hip.y + 8;
+  // Rueckenlehne hinter dem Torso
+  plate(ctx, [[bx - 7, y + 8 + drop], [bx + 6, y + 8 + drop],
+    [bx + 7, seatY], [bx - 6, seatY]], shade(d.armor, 0.12),
+    { glow: d.light });
+  ctx.fillStyle = alpha(d.light, 0.85);
+  ctx.fillRect(bx - 4, y + 14 + drop, 8, 2.4);
+  ctx.fillRect(bx - 4, y + 22 + drop, 8, 2.4);
+  // Sitzflaeche unter der Huefte
+  plate(ctx, [[cx - 18, seatY], [cx + 15, seatY],
+    [cx + 12, seatY + 7], [cx - 15, seatY + 7]], d.armor2,
+    { rivets: false, glow: d.trim });
+  // Saeule + Schwebe-Basis mit Leuchtring (rollt mit)
+  plate(ctx, [[cx - 4, seatY + 7], [cx + 4, seatY + 7],
+    [cx + 3, groundY - 5], [cx - 3, groundY - 5]], d.armor,
+    { rivets: false });
+  ctx.fillStyle = shade(d.armor2, 0.2);
+  ctx.beginPath(); ctx.ellipse(cx, groundY - 3, 17, 5, 0, 0, 7);
+  ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.85)';
+  ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = d.light; ctx.lineWidth = 2;
+  ctx.shadowColor = d.light; ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.ellipse(cx, groundY - 3, 13, 3.4, 0, 0, 7);
+  ctx.stroke(); ctx.shadowBlur = 0;
+  // Schreibtisch-Konsole vor Mori + Holo-Monitor
+  const dx = cx + f * 27, dy = hip.y - 2;
+  plate(ctx, [[dx - 13, dy], [dx + 13, dy], [dx + 10, dy + 6],
+    [dx - 10, dy + 6]], d.armor, { rivets: false, glow: d.light });
+  ctx.fillStyle = alpha(d.light, 0.30 + Math.sin(t * 5) * 0.06);
+  ctx.fillRect(dx - 11, dy - 24, 22, 21);
+  ctx.strokeStyle = d.light; ctx.lineWidth = 1.8;
+  ctx.strokeRect(dx - 11, dy - 24, 22, 21);
+  ctx.strokeStyle = alpha(d.light, 0.9); ctx.lineWidth = 1.4;
+  for (let i = 0; i < 3; i++) { ctx.beginPath();
+    ctx.moveTo(dx - 8, dy - 18 + i * 6);
+    ctx.lineTo(dx + 2 + (i % 2) * 6, dy - 18 + i * 6); ctx.stroke(); }
+  disc(ctx, dx + f * 8, dy - 1, 2.6, d.accent, null); // Maus-Licht
 }
 
 // ---------- Rucksack / Reaktor / Accessoires (hinter Torso) --
@@ -621,6 +673,9 @@ function drawHead(ctx, P) {
     for (let i = 0; i < 3; i++) { ctx.beginPath();
       ctx.moveTo(vx - 5 + i * 5, hy - 4.4); ctx.lineTo(vx - 5 + i * 5, hy + 1.6);
       ctx.stroke(); }
+    plate(ctx, [[hx - 9, hy - 7], [hx + 9, hy - 7],
+      [hx + f * 15, hy + 3], [hx + 6, hy + 9], [hx - 7, hy + 8]],
+      shade(d.helm, -0.08), { rivets: false, glow: d.trim }); // spitzes Visier
   } else if (st === 'wizard') { // Tech-Spitzhut mit Ring
     const g2 = ctx.createLinearGradient(hx - 10, hy, hx + 12, hy - 30);
     g2.addColorStop(0, shade(d.helm, 0.35)); g2.addColorStop(1, shade(d.helm, -0.3));
@@ -656,6 +711,20 @@ function drawHead(ctx, P) {
           i % 2 ? d.armor2 : d.armor, { rivets: false });
       disc(ctx, hx, hy - R - 2, 4, d.accent, d.trim); // Maedate-Scheibe
     }
+  } else if (st === 'mask') { // kein Helm: Haar + Tuch vor Mund
+    ctx.fillStyle = '#171a26';
+    for (let i = 0; i < 6; i++) { const px = hx - 10 + i * 4;
+      ctx.beginPath(); ctx.moveTo(px - 2.4, hy - R + 5);
+      ctx.lineTo(px + f * 3, hy - R - 7 + (i % 2) * 3);
+      ctx.lineTo(px + 2.8, hy - R + 5); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = d.accent; // Stirnband mit Knoten
+    ctx.fillRect(hx - R + 1, hy - R + 4, R * 2 - 2, 4.6);
+    ctx.beginPath(); ctx.moveTo(hx - f * R, hy - R + 6);
+    ctx.lineTo(hx - f * (R + 9), hy - R + 13);
+    ctx.lineTo(hx - f * R, hy - R + 11); ctx.closePath(); ctx.fill();
+    plate(ctx, [[hx - 10, hy + 3], [hx + 10, hy + 3],
+      [hx + 7, hy + 13], [hx - 7, hy + 13]], shade(d.armor, 0.18),
+      { rivets: false, glow: d.trim }); // Tuch vor dem Mund
   } else if (st === 'cap') { // Schirmmuetze + Goggles
     plate(ctx, [[hx - 10, hy - R + 6], [hx + 10, hy - R + 6],
       [hx + 7, hy - R - 5], [hx - 7, hy - R - 5]], d.helm, { rivets: false });
@@ -751,7 +820,7 @@ export function drawCharacterBody(ctx, P) {
   if (!P.canDraw && typeof document !== 'undefined') {
     const r = v => Math.round(v * 2) / 2;
     const rel = pt => pt ? `${r(pt.x - P.cx)},${r(pt.y - P.y)}` : '-';
-    const key = [P.design.id, P.design.player, P.f, r(P.drop),
+    const key = [P.design.id || P.design.armor, P.design.player ?? P.design.trim, P.design.helmStyle, P.design.pack, P.design.extra, P.f, r(P.drop),
       Math.floor((P.t || 0) * 10), r(P.headTilt || 0),
       ...P.legs.map(l => rel(l.knee) + '/' + rel(l.foot)),
       rel(P.backArm?.elbow), rel(P.backArm?.hand),
@@ -780,6 +849,7 @@ export function drawCharacterBody(ctx, P) {
 }
 function drawCharacterBodyDirect(ctx, P) {
   const d = P.design, f = P.f;
+  if (d.id === 'mori') drawMoriChair(ctx, P);
   drawPack(ctx, P);
   // Hinteres Bein (dunkler = Tiefe), vorderes Bein
   const legs = [...P.legs].sort((a, b) => a.side - b.side);
