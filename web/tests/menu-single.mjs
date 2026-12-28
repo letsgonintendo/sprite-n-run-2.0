@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('football-spin-1'), 'cache bust ' + name);
+  ok(src.includes('football-clash-1'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -123,12 +123,12 @@ vm.createContext(sandbox);
 // menus.js ist ein ES-Modul (importiert maps.js); im VM-Stub
 // den Import durch eine gleichwertige MAPS-Liste ersetzen.
 const menusVmSrc = menusSrc
-  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=football-spin-1';/,
+  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=football-clash-1';/,
     "const createMusicEngine=()=>({setVolume(){},setMuted(){},unlock(){},current:()=>null,isPaused:()=>false,start(){},resume(){},pause(){},jingle(){}});const themeForCourse=()=>'menu';")
-  .replace(/import \{[^}]*\} from '.\/basic\.js\?v=football-spin-1';/,
+  .replace(/import \{[^}]*\} from '.\/basic\.js\?v=football-clash-1';/,
     "const touchLayoutPreview=(gw,gh,aw,ah)=>{const scale=Math.min(aw/gw,ah/gh);return{gameWidth:gw,gameHeight:gh,scale,width:gw*scale,height:gh*scale,aspect:gw/gh}};const clampTouchLayoutCenter=(id,x,y)=>[x,y];const FOV_SPECS={landscape:{min:.5,max:1.6,step:.05,def:1.25},portrait:{min:.2,max:1.6,step:.05,def:.55}};const clampFov=(z,o='landscape')=>Math.max(FOV_SPECS[o].min,Math.min(FOV_SPECS[o].max,Number.isFinite(z)?z:FOV_SPECS[o].def));const fovOrientation=(w,h)=>h>w?'portrait':'landscape';const HUD_ELEMENTS=[{id:'badge',label:'Spieler-Anzeige'},{id:'percent',label:'Prozente'},{id:'pause',label:'Pause'}];const HUD_PLAYER_COLORS=['#2563eb','#dc2626','#16a34a','#9333ea'];const normalizeHudByPlayer=(l)=>[0,1,2,3].map(i=>({badge:{x:l?.[i]?.badge?.x??null,y:l?.[i]?.badge?.y??null,scale:l?.[i]?.badge?.scale??1,opacity:l?.[i]?.badge?.opacity??1},percent:{x:l?.[i]?.percent?.x??null,y:l?.[i]?.percent?.y??null,scale:l?.[i]?.percent?.scale??1,opacity:l?.[i]?.percent?.opacity??1},pause:{x:l?.[i]?.pause?.x??null,y:l?.[i]?.pause?.y??null,scale:l?.[i]?.pause?.scale??1,opacity:l?.[i]?.pause?.opacity??1}}));const defaultHudConfig=()=>normalizeHudByPlayer()[0];const hudElementCenter=(cfg,id,player,mode)=>({x:cfg?.[id]?.x??50,y:cfg?.[id]?.y??50,scale:cfg?.[id]?.scale??1,opacity:cfg?.[id]?.opacity??1,custom:cfg?.[id]?.x!=null});const canvasSizeForStage=(w,h)=>({width:1280,height:720,orientation:'landscape'});const splitScreenViewports=(w,h,mode)=>[{player:0,x:0,y:0,w,h}];const playerCountForMode=(mode)=>mode==='3p'?3:mode==='4p'?4:2;const normalizeFovByOrientation=(v={},legacy)=>({landscape:clampFov(v.landscape??legacy,'landscape'),portrait:clampFov(v.portrait,'portrait')});")
   .replace(
-  /import \{ MAPS \} from '.\/maps\.js\?v=football-spin-1';/,
+  /import \{ MAPS \} from '.\/maps\.js\?v=football-clash-1';/,
   "const MAPS=['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus','Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald','Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'].map(name=>({name,theme:{}}));");
 vm.runInContext(menusVmSrc, sandbox);
 const menus = sandbox.window.__snrMenus;

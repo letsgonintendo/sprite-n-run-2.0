@@ -4,7 +4,9 @@
 // leichte Spieler-Collision.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, FIGHT, ATTACK_SPEC, attackHitboxes,
-  quickKindFor, ballSpinVelocity, dodgeVisual, spinWhooshParams }
+  quickKindFor, ballSpinVelocity, dodgeVisual, spinWhooshParams,
+  hurt, currentAttackDamage, planeHitParams, clashVibration,
+  CLASH_GROUND_STUN }
   from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
@@ -100,8 +102,9 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(p.football && p.vx === 0 && p.vy < -1100,
      'Hoch+Spezial: Stopp + sehr hoher Sprung als Fussball');
   const boxes = attackHitboxes(p);
-  ok(boxes.length === 1 && boxes[0].w === 32 && boxes[0].h === 32,
-     'Nur Ball-Hitbox, ca. 1/3 Character');
+  ok(boxes.length === 1 && boxes[0].w === 40 && boxes[0].h === 40 &&
+     ATTACK_SPEC.footballR === 20,
+     'Ball-Hitbox erweitert: 40x40 (Radius 16 -> 20), sichtbar = Hitbox');
   let minY = p.y;
   for (let i=0;i<70;i++){ step(s,[{...idle,right:true},idle],DT);
     minY = Math.min(minY,p.y); }
@@ -316,12 +319,127 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('football-spin-1') && sw.includes('football-spin-1'),
-     'Cache-Bust football-spin-1');
+  ok(html.includes('football-clash-1') && sw.includes('football-clash-1'),
+     'Cache-Bust football-clash-1');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&
-     html.includes('Spin-Whoosh-Sound'),
+     html.includes('Spin-Whoosh-Sound') &&
+     html.includes('Hobel auf Holz') &&
+     html.includes('stärkerer Schlag als 20 %') &&
+     html.includes('Gleichwertige Schläge negieren sich') &&
+     html.includes('0,1 Sekunden gestunnt'),
      'Hilfe erklaert Apex-/Doppelsprung-Ball-Mechanik');
+}
+
+// --- Cancel-Regel + Clash + Hobel-Sound (Leon, 2026-12-28) ---
+const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1];
+  ground(s); p.x = 500; foe.x = 1500;
+  step(s,[{...spec,up:true},idle],DT);
+  return { s, p, foe };
+};
+{ // Schwacher Schlag cancelt nicht, Schaden ja, Aufstieg weiter
+  const { s, p, foe } = ballUp();
+  foe.x = 900; const vy0 = p.vy;
+  const res = hurt(s, foe, p, -1, { percentDamage: 12 });
+  ok(res === 'armored' && p.football && p.vy === vy0 &&
+     p.percent === 488, 'Schwacher Schlag (12 %): kein Cancel, Schaden ja');
+  const res2 = hurt(s, foe, p, -1, { percentDamage: 20 });
+  ok(res2 === 'armored' && p.football,
+     'Gleich stark wie staerkster Einzel-Treffer (20 %): kein Cancel');
+}
+{ // Starker Fern-Schlag cancelt
+  const { s, p, foe } = ballUp();
+  foe.x = 1100; // weit ausserhalb der Ball-Hitbox
+  const res = hurt(s, foe, p, -1, { percentDamage: 24, x: 400, y: -300 });
+  ok(res === true && !p.football && p.percent === 476 &&
+     p.hitAnimT > 0, 'Starker Fern-Schlag (24 % > 20 %): Up Heavy gecancelt');
+}
+{ // Starker Nah-Schlag in Ball-Reichweite cancelt nicht,
+  // Angreifer wird stattdessen vom Ball getroffen
+  const { s, p, foe } = ballUp();
+  foe.x = p.x + 30; foe.y = p.y; foe.vy = 0; foe.grounded = false;
+  const res = hurt(s, foe, p, -1, { percentDamage: 24 });
+  ok(res === 'armored' && p.football,
+     'Starker Nah-Schlag in Ball-Reichweite: kein Cancel');
+  for (let i = 0; i < 30 && foe.percent === 500; i++)
+    step(s,[idle,idle],DT);
+  ok(foe.percent < 500, 'Angreifer wird vom Ball getroffen');
+}
+{ // Erweiterte Hitbox: leichtes Clippen vom Boden trifft
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1];
+  ground(s); p.x = 500; foe.x = p.x + 37; foe.y = p.y;
+  // Mitte p.x+18. Alter Radius 16: Ballkante p.x+34, Gegner ab
+  // p.x+37 = kein Treffer. Neuer Radius 20: Kante p.x+38.
+  step(s,[{...spec,up:true},idle],DT);
+  for (let i = 0; i < 20 && foe.percent === 500; i++)
+    step(s,[idle,idle],DT);
+  ok(foe.percent < 500,
+     'Erweiterte Ball-Hitbox trifft Gegner bei leichtem Clip vom Boden');
+  ok(s.planeHitCount >= 1 && planeHitParams(1).bursts >= 10,
+     'Hobel-Treffer-Sound ausgeloest (viele kleine Hits)');
+}
+{ // Pound auf Up Heavy: beide weg, keiner Schaden (Clash)
+  const { s, p, foe } = ballUp();
+  foe.x = p.x + 5; foe.y = p.y - 95; foe.poundPhase = 'fall';
+  foe.vy = 900; foe.grounded = false;
+  const res = hurt(s, foe, p, 1,
+    { percentDamage: 24, poundHead: true });
+  ok(res === 'clash' && !p.football && foe.poundPhase === '' &&
+     p.percent === 500 && foe.percent === 500 &&
+     Math.sign(p.vx) !== Math.sign(foe.vx) && s.clashCount === 1 &&
+     s.clashFx.length === 1,
+     'Pound auf Up Heavy: Clash, beide weggestossen, 0 Schaden');
+}
+{ // Gleichwertige Schlaege negieren sich; staerkerer gewinnt
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1];
+  ground(s); p.x = 500; foe.x = 900;
+  step(s,[quick,idle],DT); // p Jab 6 %
+  for (let i = 0; i < 30 && currentAttackDamage(p) === 0; i++)
+    step(s,[idle,idle],DT);
+  const dmg = currentAttackDamage(p);
+  ok(dmg > 0, 'Aktiver Schlag hat Staerke fuer Clash');
+  const px = p.x, fx = foe.x;
+  const res = hurt(s, foe, p, -1, { percentDamage: dmg });
+  ok(res === 'clash' && p.percent === 500 && foe.percent === 500 &&
+     p.attackT === 0 && p.vx === 0 && foe.vx === 0 &&
+     p.x === px && foe.x === fx &&
+     p.clashStunT === CLASH_GROUND_STUN &&
+     foe.clashStunT === CLASH_GROUND_STUN && CLASH_GROUND_STUN === 0.1,
+     'Boden-Clash: stehen bleiben, beide exakt 0,1 s gestunnt, 0 Schaden');
+  p.clashStunT = 0.08;
+  ok(clashVibration(p) !== 0, 'Vibrationsanimation am Character selbst');
+  p.clashStunT = 0.1;
+  for (let i = 0; i < 6; i++) step(s,[{...idle,right:true},idle],DT);
+  ok(p.clashStunT > 0 && p.x === px,
+     'Waehrend 0,1 s Stun keine Bewegung trotz Input');
+  for (let i = 0; i < 10; i++) step(s,[idle,idle],DT);
+  ok(p.clashStunT === 0 && clashVibration(p) === 0,
+     'Nach 0,1 s Stun vorbei, Vibration aus');
+  const s2 = makeState('2p'), p2 = s2.players[0], f2 = s2.players[1];
+  ground(s2); p2.x = 500; f2.x = 900;
+  step(s2,[quick,idle],DT);
+  for (let i = 0; i < 30 && currentAttackDamage(p2) === 0; i++)
+    step(s2,[idle,idle],DT);
+  const res2 = hurt(s2, f2, p2, -1,
+    { percentDamage: currentAttackDamage(p2) + 8 });
+  ok(res2 === true && p2.percent < 500 && p2.attackT === 0,
+     'Staerkerer Schlag gewinnt gegen aktiven Angriff');
+}
+
+{ // Luft-Clash stoesst beide weg (kein Boden-Stun)
+  const s = makeState('2p'), p = s.players[0], foe = s.players[1];
+  ground(s); p.x = 500; foe.x = 560;
+  p.grounded = false; foe.grounded = false; p.y -= 200; foe.y = p.y;
+  step(s,[quick,idle],DT);
+  for (let i = 0; i < 30 && currentAttackDamage(p) === 0; i++)
+    step(s,[idle,idle],DT);
+  p.grounded = false; foe.grounded = false;
+  const res = hurt(s, foe, p, -1,
+    { percentDamage: currentAttackDamage(p) });
+  ok(res === 'clash' && Math.sign(p.vx) !== Math.sign(foe.vx) &&
+     p.vx !== 0 && !(p.clashStunT > 0) && p.percent === 500,
+     'Luft-Clash: beide weggestossen, kein Stun, 0 Schaden');
 }
 console.log(`attack-spec tests ${n} ok`);

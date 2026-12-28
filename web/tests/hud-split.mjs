@@ -68,5 +68,5 @@ ok(menus.includes("modePick('3p')")&&menus.includes("modePick('4p')"),'3P/4P sta
 ok(basic.includes('botInput(state,dt,i)'),'CPU fuellt freie slots');
 ok(html.includes('Drei horizontale Streifen')&&html.includes('2×2 Viertel'),'modus beschreibung');
 ok(css.includes('.hud-preview-el')&&css.includes('.hud-slider'),'editor css');
-ok(html.includes('football-spin-1'),'cache football-spin-1');
+ok(html.includes('football-clash-1'),'cache football-clash-1');
 console.log(`hud-split: ${n} ok`);

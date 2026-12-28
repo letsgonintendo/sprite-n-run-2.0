@@ -79,6 +79,6 @@ for (const frag of ['cameraForPlayer(state.players[vp.player]',
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('football-spin-1') && sw.includes('football-spin-1') &&
-   basic.includes('football-spin-1'), 'cache football-spin-1');
+ok(html.includes('football-clash-1') && sw.includes('football-clash-1') &&
+   basic.includes('football-clash-1'), 'cache football-clash-1');
 console.log(`camera-center ${n} ok`);

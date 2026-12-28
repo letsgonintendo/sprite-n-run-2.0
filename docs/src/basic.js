@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName } from './maps.js?v=football-spin-1';
+import { MAPS, mapByName } from './maps.js?v=football-clash-1';
 export { MAPS };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -200,6 +200,19 @@ export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.si
 // Ball keinen Schaden/Stun mehr und zieht niemanden mit; man
 // bleibt einfach Ball und kann nichts tun, bis man auf einer
 // Oberflaeche landet (Lenken beim Fallen geht). Einzige
+// Cancel-Regel Oben-B (Leon, 2026-12-28): Nur ein Schlag, der
+// STAERKER ist als ein einzelner Oben-B-Treffer (max. 20 %,
+// also > 20 % Schaden) UND aus einer Reichweite kommt, bei der
+// der Angreifer selbst nicht vom Ball getroffen wuerde
+// (Projektil/weit ausserhalb der Ball-Hitbox), cancelt die
+// Oben-B. Schwaechere/gleich starke Schlaege und Nahkampf in
+// Ball-Reichweite canceln nicht (Schaden ja, Unterbrechung
+// nein, Angreifer wird vom Ball getroffen). Ball-Hitbox etwas
+// erweitert (Radius 16 -> 20, sichtbarer Ball waechst mit,
+// sichtbar = Hitbox), damit man sich leicht in jemanden
+// hineinstellen und ihn vom Boden mit der Oben-B treffen kann.
+// Treffer-Sound: viele kleine Hits eines drehenden Objekts,
+// wie ein Hobel auf Holz (synthetisiert), plus Spin-Whoosh.
 // Ausnahme: ein noch ungenutzter Doppelsprung geht aus dem
 // Ball heraus. Doppelsprung (Leon, 2026-12-28): verwandelt
 // kurzzeitig in einen Fussball, bis der Hoehepunkt des
@@ -210,7 +223,8 @@ export const attackTiming = p => FIGHT.attacks[p.attackKind] || FIGHT.attacks.si
 // Spin-Whoosh-Sound. Ball = Character selbst, kein Overlay.
 export const ATTACK_SPEC = Object.freeze({
   runAttackSpeed: 180, missileFreeze: 0.70, missileFall: 110,
-  footballR: 16, footballJump: 1180, screwHitGap: 0.33,
+  footballR: 20, footballJump: 1180, screwHitGap: 0.33,
+  screwCancelDamage: 20, // Cancel nur bei > 20 % (Leon)
   screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
   coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
@@ -455,6 +469,19 @@ export function triggerSpinWhoosh(state, p, level) {
   state.spinWhooshCount = (state.spinWhooshCount || 0) + 1;
   state.spinWhooshLevel = Math.max(0.2, Math.min(1, level));
   return true;
+}
+// Hobel-Treffer-Sound (Leon): ganz viele kleine Hits eines
+// drehenden Objekts, wie ein Hobel auf Holz. Jeder Oben-B-
+// Treffer loest eine schnelle Folge rauer Schabe-Bursts aus.
+export function triggerPlaneHits(state, level = 1) {
+  state.planeHitCount = (state.planeHitCount || 0) + 1;
+  state.planeHitLevel = Math.max(0.3, Math.min(1, level));
+  return state.planeHitCount;
+}
+export function planeHitParams(level, volume = 0.7) {
+  const l = Math.max(0.3, Math.min(1, level || 1));
+  return { bursts: 14, duration: 0.30, gain: 0.20 * l * volume,
+    freqFrom: 2400, freqTo: 850, q: 2.5 };
 }
 export function spinWhooshParams(level, volume = 0.7) {
   const l = Math.max(0.2, Math.min(1, level || 0.5));
@@ -1219,6 +1246,7 @@ export function makeState(mode = 'cpu', options = {}) {
     round: 1, roundWinner: null,
     hitstopT: 0, bellT: 0, bellCount: 0,
     spinWhooshCount: 0, spinWhooshLevel: 0,
+    planeHitCount: 0, planeHitLevel: 0, clashCount: 0, clashFx: [],
     soundOn: options.sound !== false,
     soundVolume: Math.max(0, Math.min(1, (options.musicVolume ?? 70) / 100)),
     players, projectiles: [],
@@ -1875,6 +1903,58 @@ export function startCoffin(state, attacker, victim) {
   state.message = `${victim.name}: 0 % – Sarg!`;
   return true;
 }
+// Clash (Leon, 2026-12-28): Gleichwertige Schlaege negieren
+// sich immer - beide werden voneinander weggestossen, keiner
+// bekommt Schaden, beide Angriffe enden, Funken/Knall.
+// Ausdrueckliche Ausnahme: Stampfattacke (Pound) auf die
+// Up Heavy cancelt sie auch im Nahbereich, beide weg, 0
+// Schaden. Staerkerer Schlag gewinnt, schwaecherer verliert
+// (Up Heavy nur durch staerkeren Fern-Schlag cancelbar).
+// Schild/Grab unveraendert. "Oben B" = Up Heavy (Leon).
+export function currentAttackDamage(p) {
+  if (!p) return 0;
+  if (p.football && !p.doubleBall && !p.footballApex && p.vy < 0)
+    return ATTACK_SPEC.screwPercentDamages[p.screwHitsDone || 0] ?? 14;
+  if (p.poundPhase === 'fall') return POUND_SPEC.headPercentDamage;
+  if (p.attackT > 0 && attackIsActive(p))
+    return percentDamageFor(p.attackKind);
+  return 0;
+}
+// Boden-Clash (Leon): beide bleiben voreinander stehen, exakt
+// 0,1 s gestunnt, als muessten sie die Wucht aushalten, mit
+// Vibrationsanimation des Characters selbst (kein Overlay).
+// In der Luft: beide werden voneinander weggestossen.
+export const CLASH_GROUND_STUN = 0.1;
+export function clashVibration(p) {
+  if (!p || !(p.clashStunT > 0)) return 0;
+  return Math.sin((CLASH_GROUND_STUN - p.clashStunT) * 240) * 2.4;
+}
+export function triggerClash(state, a, b) {
+  const dir = Math.sign(loopDelta(a.x + a.w / 2, b.x + b.w / 2)) || 1;
+  const onGround = a.grounded && b.grounded;
+  for (const [pl, d] of [[a, -dir], [b, dir]]) {
+    pl.attackT = 0; pl.hitDone = true; pl.charging = false;
+    pl.football = false; pl.footballApex = false;
+    pl.doubleBall = false; pl.poundPhase = ''; pl.poundT = 0;
+    if (pl.screwTarget >= 0) {
+      const held = state.players[pl.screwTarget];
+      if (held) held.screwStunT = 0;
+      pl.screwTarget = -1; pl.screwHitsDone = 0;
+    }
+    if (onGround) { // stehen bleiben, Wucht aushalten (Leon)
+      pl.vx = 0; pl.vy = 0; pl.clashStunT = CLASH_GROUND_STUN;
+    } else {
+      pl.vx = d * 430; pl.vy = -280; pl.grounded = false;
+    }
+    pl.invuln = Math.max(pl.invuln, 0.35); pl.hitAnimT = 0.20;
+  }
+  state.clashCount = (state.clashCount || 0) + 1;
+  state.clashFx = state.clashFx || [];
+  state.clashFx.push({ x: wrapX((a.x + b.x) / 2 + a.w / 2),
+    y: (a.y + b.y) / 2 + a.h / 2, t: 0.30 });
+  state.message = 'CLASH! Gleichwertige Schläge negieren sich!';
+  return 'clash';
+}
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
   if (victim.coffinT > 0 || victim.screwStunT > 0) return false;
@@ -1892,6 +1972,50 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   const percentDamage = clampPercentDamage(
     knock.percentDamage ?? knock.damage ?? DAMAGE_SPEC.side);
   if (victim.invuln > 0 && !knock.grabThrow) return false;
+  // Clash (Leon): Pound auf Up Heavy immer; gleichwertige
+  // Schlaege negieren sich. Nicht gegen Schild/Grab/Enemy/Stomp.
+  const victimAttackDamage = currentAttackDamage(victim);
+  if (!knock.grabThrow && !attacker.isEnemy && !victim.shielding &&
+      percentDamage > 0 && victimAttackDamage > 0) {
+    const screwActiveNow = victim.football && !victim.doubleBall &&
+      !victim.footballApex && victim.vy < 0;
+    if ((knock.poundHead && screwActiveNow) ||
+        (!knock.stompHead && percentDamage === victimAttackDamage))
+      return triggerClash(state, attacker, victim);
+  }
+  // Oben-B-Cancel-Regel (Leon): aktive Ball-Phase (Aufstieg)
+  // wird nur von einem staerkeren Schlag (> 20 %) aus sicherer
+  // Reichweite gecancelt. Sonst: Schaden ja, Cancel nein.
+  const screwActive = victim.football && !victim.doubleBall &&
+    !victim.footballApex && victim.vy < 0;
+  if (screwActive && !knock.grabThrow) {
+    const ballBox = playerBodyBox(victim);
+    const atkBox = { x: nearestLoopX(attacker.x ?? victim.x, victim.x),
+      y: attacker.y ?? victim.y, w: attacker.w || 44,
+      h: attacker.h || 92 };
+    const attackerInBallRange = overlap(ballBox, atkBox);
+    const canCancel = percentDamage > ATTACK_SPEC.screwCancelDamage &&
+      !attackerInBallRange;
+    if (!canCancel) {
+      if ((victim.powerHits || 0) > 0 && percentDamage > 0) {
+        victim.powerHits -= 1;
+        if (victim.powerHits <= 0) victim.powerT = 0;
+      } else {
+        victim.percent = Math.max(0,
+          (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
+        victim.lastPercentDamage = percentDamage;
+      }
+      victim.hitAnimT = 0.28;
+      state.message = `${victim.name}: Fußball hält stand – kein Cancel!`;
+      if (victim.percent <= 0) startCoffin(state, attacker, victim);
+      return 'armored';
+    }
+    // Starker Fern-Schlag cancelt: Ballform/Angriff endet,
+    // danach Schaden/Hitstun wie normal unten.
+    victim.football = false; victim.footballApex = false;
+    victim.doubleBall = false;
+    state.message = `${victim.name}: Fußball gecancelt!`;
+  }
   // Schildblase blockt JEDEN normalen Schlag, Spezial, Projektil,
   // Explosion und Stomp (Leon): kein normaler Angriff geht durch
   // das Schild hindurch, auch nicht bei kleiner Blase (kein Poke)
@@ -2028,6 +2152,7 @@ export function applyScrewHit(state, attacker, victim) {
     (victim.percent ?? PERCENT_SPEC.max) - percentDamage);
   victim.lastPercentDamage = percentDamage;
   victim.hitAnimT = 0.28;
+  triggerPlaneHits(state, 0.6 + hitNo * 0.2); // Hobel auf Holz
   victim.invuln = Math.max(victim.invuln, 0.40);
   victim.vx = 0; victim.vy = 0; victim.attackT = 0;
   victim.charging = false; victim.shielding = false; // Lade-Fortschritt bleibt gespeichert
@@ -2201,6 +2326,13 @@ export function stepPlayer(state, p, input, dt) {
   p.downBounceT = Math.max(0, (p.downBounceT||0) - dt);
   p.missileFreezeT = Math.max(0, (p.missileFreezeT||0) - dt);
   p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
+  if (p.clashStunT > 0) { // Boden-Clash: Wucht aushalten (Leon)
+    p.clashStunT = Math.max(0, p.clashStunT - dt);
+    p.vx = 0; p.shielding = false; p.ducking = false;
+    p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
+    moveAndCollide(state, p, dt);
+    return;
+  }
   const foeP = foeFor(state, p);
   if (p.coffinT > 0) {
     // Sarg statt Character (0 %, Leon): steht/faellt als Sarg,
@@ -2830,8 +2962,9 @@ export function stepPlayer(state, p, input, dt) {
       const foe = foeFor(state, p);
       const foeBox = { ...foe, x: nearestLoopX(foe.x, p.x) };
       const ball = attackHitboxes(p)[0];
+      const foePoundingOnBall = foe.poundPhase === 'fall' && foe.y < p.y;
       if (ball && overlap(ball, foeBox) && foe.coffinT <= 0 &&
-          foe.screwStunT <= 0) {
+          foe.screwStunT <= 0 && !foePoundingOnBall) {
         if (foe.shielding || foe.dodgeT > 0 || foe.invuln > 0) {
           // Schild blockt auch den Fussball (nur Grab kontert)
           const res = hurt(state, p, foe, p.face,
@@ -3075,6 +3208,8 @@ export function step(state, inputs, dt) {
   if (state.hitstopT > 0) { state.hitstopT = Math.max(0, state.hitstopT - dt); return state; }
   state.t += dt;
   state.bellT = Math.max(0, (state.bellT||0) - dt);
+  if (state.clashFx) state.clashFx =
+    state.clashFx.filter(fx => (fx.t -= dt) > 0);
   state.players.forEach((pl,i)=>{
     if(pl.out) return;
     stepPlayer(state, pl, inputs[i] ??
@@ -3173,15 +3308,15 @@ export function step(state, inputs, dt) {
     const bPound = b.poundPhase === 'fall' && b.y < a.y && b.y + b.h - a.y < 46;
     if (aPound) {
       const res = hurt(state, a, b, a.face,
-        { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20 });
+        { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20, poundHead: true });
       if (res) { a.poundPhase = ''; a.poundT = 0; a.vy = res === 'blocked' ? -420 : -620; }
     } else if (bPound) {
       const res = hurt(state, b, a, b.face,
-        { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20 });
+        { x: 300, y: -220, percentDamage: POUND_SPEC.headPercentDamage, shieldDamage: 20, poundHead: true });
       if (res) { b.poundPhase = ''; b.poundT = 0; b.vy = res === 'blocked' ? -420 : -620; }
     }
-    else if (aStomp) { if (hurt(state, a, b, a.face, { percentDamage: DAMAGE_SPEC.stomp })) a.vy = -560; }
-    else if (bStomp) { if (hurt(state, b, a, b.face, { percentDamage: DAMAGE_SPEC.stomp })) b.vy = -560; }
+    else if (aStomp) { if (hurt(state, a, b, a.face, { percentDamage: DAMAGE_SPEC.stomp, stompHead: true })) a.vy = -560; }
+    else if (bStomp) { if (hurt(state, b, a, b.face, { percentDamage: DAMAGE_SPEC.stomp, stompHead: true })) b.vy = -560; }
     else {
       // Leichte Collision (Leon): minimal ineinander clippen
       // (wenige px bleiben), dann sofort auseinander druecken,
@@ -3691,6 +3826,9 @@ if (typeof document !== 'undefined') {
       // Hit-Animation am Getroffenen (Fussball-Hits, Leon):
       // kurzes Schuetteln + Sterne, Bild stockt per Hitstop.
       const hitShake = p.hitAnimT > 0 ? Math.sin(state.t * 90) * 4 : 0;
+      // Clash-Vibration (Leon): der Character selbst vibriert,
+      // keine Overlay-Animation.
+      ctx.translate(clashVibration(p), 0);
       if (p.coffinT > 0) {
         // Sarg statt Gegner, christliches Kreuz darauf (Leon)
         const cx0 = x + p.w/2 + hitShake, top = y + 8, bot = y + p.h;
@@ -4438,6 +4576,22 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
     for (const pl of [...state.players].reverse()) if (!pl.out) drawDummy(pl, camX);
+    for (const fx of state.clashFx || []) { // Clash-Funken (Leon)
+      const cx = nearestLoopX(fx.x, camX + view.w / 2) - camX;
+      const prog = 1 - fx.t / 0.30, r = 12 + prog * 42;
+      ctx.save(); ctx.globalAlpha = 1 - prog;
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      for (let i = 0; i < 8; i++) {
+        const ang = i * Math.PI / 4 + prog * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r * 0.35, fx.y + Math.sin(ang) * r * 0.35);
+        ctx.lineTo(cx + Math.cos(ang) * r, fx.y + Math.sin(ang) * r);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff7cc'; ctx.beginPath();
+      ctx.arc(cx, fx.y, 7 * (1 - prog) + 2, 0, 7); ctx.fill();
+      ctx.restore();
+    }
     for (const pl of state.players) if ((pl.powerHits || 0) > 0) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
       ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 3;
@@ -4818,7 +4972,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0;
+  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0;
   function playBell() {
     // Dumpfer Glockenturm-Sound beim Sarg (Leon), eigener Ton.
     try {
@@ -4871,6 +5025,71 @@ if (typeof document !== 'undefined') {
       src.start(t0); src.stop(t0 + prm.duration + 0.02);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  function playPlaneHits(level) {
+    // Hobel auf Holz (Leon): schnelle Folge vieler kleiner,
+    // rauer Treffer eines drehenden Objekts. Synthetisiertes
+    // Rauschen in kurzen Bursts, Frequenz faellt wie ein Hobel,
+    // der ueber Holz schabt. Sound-Einstellung respektiert.
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const prm = planeHitParams(level, state.soundVolume ?? 0.7);
+      const t0 = bellCtx.currentTime;
+      const len = Math.floor(bellCtx.sampleRate * prm.duration);
+      const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      for (let b = 0; b < prm.bursts; b++) {
+        const bt = t0 + (b / prm.bursts) * prm.duration;
+        const src = bellCtx.createBufferSource(); src.buffer = buf;
+        src.playbackRate.value = 0.9 + Math.random() * 0.25;
+        const filter = bellCtx.createBiquadFilter();
+        filter.type = 'bandpass'; filter.Q.value = prm.q;
+        const f = prm.freqFrom +
+          (prm.freqTo - prm.freqFrom) * (b / prm.bursts);
+        filter.frequency.value = f;
+        const gain = bellCtx.createGain();
+        const peak = prm.gain * (1 - b / prm.bursts * 0.45);
+        gain.gain.setValueAtTime(0.001, bt);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.002, peak),
+          bt + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.001, bt + 0.028);
+        src.connect(filter); filter.connect(gain);
+        gain.connect(bellCtx.destination);
+        src.start(bt, Math.random() * 0.1); src.stop(bt + 0.04);
+      }
+    } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
+  function playClashBang() {
+    // Clash-Knall (Leon): kurzer metallischer Schlag.
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const t0 = bellCtx.currentTime, vol = state.soundVolume ?? 0.7;
+      const len = Math.floor(bellCtx.sampleRate * 0.16);
+      const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++)
+        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = bellCtx.createBufferSource(); src.buffer = buf;
+      const filter = bellCtx.createBiquadFilter();
+      filter.type = 'bandpass'; filter.frequency.value = 2600;
+      filter.Q.value = 1.2;
+      const gain = bellCtx.createGain();
+      gain.gain.setValueAtTime(0.30 * vol, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+      src.connect(filter); filter.connect(gain);
+      gain.connect(bellCtx.destination); src.start(t0);
+      const osc = bellCtx.createOscillator(), og = bellCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(190, t0);
+      osc.frequency.exponentialRampToValueAtTime(70, t0 + 0.14);
+      og.gain.setValueAtTime(0.22 * vol, t0);
+      og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
+      osc.connect(og); og.connect(bellCtx.destination);
+      osc.start(t0); osc.stop(t0 + 0.16);
+    } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
   function frame(now) {
     requestAnimationFrame(frame);
     if (!state) return;
@@ -4898,6 +5117,15 @@ if (typeof document !== 'undefined') {
       whooshSeen = state.spinWhooshCount || 0;
       if (state.soundOn !== false)
         playSpinWhoosh(state.spinWhooshLevel || 0.5);
+    }
+    if ((state.planeHitCount || 0) !== planeSeen) {
+      planeSeen = state.planeHitCount || 0;
+      if (state.soundOn !== false)
+        playPlaneHits(state.planeHitLevel || 1);
+    }
+    if ((state.clashCount || 0) !== clashSeen) {
+      clashSeen = state.clashCount || 0;
+      if (state.soundOn !== false) playClashBang();
     }
     draw();
   }
@@ -5068,5 +5296,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-spin-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=football-clash-1',{updateViaCache:'none'}).catch(() => {});
 }
