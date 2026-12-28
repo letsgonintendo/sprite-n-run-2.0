@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('cyber-art-2') && sw.includes('cyber-art-2') &&
-     basic.includes('cyber-art-2'),'Cache-Bust cyber-art-2');
+  ok(html.includes('cyber-art-3') && sw.includes('cyber-art-3') &&
+     basic.includes('cyber-art-3'),'Cache-Bust cyber-art-3');
 }
 console.log(`charge-toggle tests ${n} ok`);

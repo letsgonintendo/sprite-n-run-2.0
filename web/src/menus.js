@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=cyber-art-2';
-import { createMusicEngine, themeForCourse } from './music.js?v=cyber-art-2';
-import { drawPortrait } from './art.js?v=cyber-art-2';
+import { MAPS } from './maps.js?v=cyber-art-3';
+import { createMusicEngine, themeForCourse } from './music.js?v=cyber-art-3';
+import { drawPortrait } from './art.js?v=cyber-art-3';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,7 +20,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=cyber-art-2';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=cyber-art-3';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2479,11 +2479,11 @@ for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHer
   const scale=Math.min(c.width/92,c.height/128);
   drawPortrait(g,charId,0,c.width/2-18*scale,c.height-100*scale,scale);
 }
-// Menue-Backdrop: alle 16 neuen Figuren (Leon: Lettering + alle)
-document.querySelectorAll('.menu-backdrop-chars img').forEach(img=>{
-  const id=(img.getAttribute('src')||'').split('/').pop().replace('.png','');
-  img.replaceWith(portraitCanvas(id,120,168));
-});
+// Menue-Backdrop: alle 16 neuen Figuren (Leon: Lettering + alle,
+// nur neue Sprites, keine alten Portrait-Bilder mehr im HTML)
+{ const host=$('menuBackdropChars');
+  if(host) for(const [id] of CHARACTERS)
+    host.appendChild(portraitCanvas(id,120,168)); }
 $('menuBackTop')?.addEventListener('click',goBack);
 // Controller + Tastatur im Menue (Leon: Controller ging im Menue
 // nicht korrekt). Wie 1.0: Steuerkreuz/Stick bewegt den neon-
@@ -2915,4 +2915,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=cyber-art-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=cyber-art-3',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

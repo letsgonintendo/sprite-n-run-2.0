@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression cyber-art-2: charArt muss id/player liefern,
+  // Regression cyber-art-3: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -133,6 +133,9 @@ ok(MAPS.length === 17, '17 Maps, Namen bleiben');
      'Start-Prozent + Charactere ins Spiel uebergeben');
   ok(!menus.includes('portraits-v39'),
      'Keine alten Portraits mehr in Menues');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  ok(!index.includes('portraits-v39') && index.includes('menuBackdropChars'),
+     'Titel/Backdrop: nur neue Sprites, keine alten Bilder im HTML');
   const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
   ok(basic.includes('drawBackdrop') && basic.includes('drawCharacterBody') &&
      basic.includes('drawBlock'), 'Neuer Renderer im Spiel verdrahtet');

@@ -113,7 +113,7 @@ export function charArt(id, playerId = 0) {
   // id/player MUESSEN mitkommen: der Sprite-Cache in
   // drawCharacterBody schluesselt darauf. Fehlten sie, teilten
   // sich alle 16 Charactere denselben Cache-Eintrag und sahen
-  // alle wie der erste (orange) aus (Fix cyber-art-2).
+  // alle wie der erste (orange) aus (Fix cyber-art-3).
   return { ...CHAR_ART[key], id: key, player,
     trim: PLAYER_TRIM[player] };
 }

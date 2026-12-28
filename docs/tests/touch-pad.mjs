@@ -58,6 +58,6 @@ ok(menus.includes('pad.dataset.homeX') && menus.includes('pad.style.opacity'), '
 ok(basic.includes('clampTouchPadCenter(e.clientX') && basic.includes('padPointer'), 'finger sets pad');
 ok(basic.includes('Pad folgt dem Finger'), 'pad follows finger');
 ok(basic.includes("touch.left = v.left") && basic.includes('touch.right = v.right'), 'pad steers');
-ok(html.includes('cyber-art-2') && basic.includes('cyber-art-2') &&
-   menus.includes('cyber-art-2'), 'cache bust');
+ok(html.includes('cyber-art-3') && basic.includes('cyber-art-3') &&
+   menus.includes('cyber-art-3'), 'cache bust');
 console.log(`touch-pad tests ${n} ok`);

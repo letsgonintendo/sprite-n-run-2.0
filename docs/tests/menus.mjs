@@ -26,9 +26,11 @@ for(const frag of ["case 'profile': case 'photo': showScreen('main')",
   "case 'pause': resumeGame()","cat-bar","resultConfirms.every(Boolean)",
   "showScreen('map')","showScreen('pauseSettings')","graphicsReturn='pauseSettings'","controlsReturn='pauseSettings'","setPhoto(true)"])
   ok(menus.includes(frag),'logik '+frag);
-// Portraits fuer Backdrop/Charaktere vorhanden
-for(const id of ['leon','mori','eduard','astronaut','ninja','cyberpunk'])
-  ok(fs.existsSync(root+`assets/portraits-v39/${id}.png`),'portrait '+id);
+// Leon 2026-12-28: keine alten Character mehr irgendwo - alte
+// Portrait-Dateien geloescht, Backdrop/Auswahl nur neue Sprites.
+ok(!fs.existsSync(root+'assets/portraits-v39'),'alte Portraits geloescht');
+ok(!html.includes('portraits-v39')&&html.includes('menuBackdropChars'),
+  'Backdrop nur neue Sprites');
 ok(html.includes('src/menus.js')&&html.includes('src/basic.js'),'scripts');
 ok(html.includes('Sprite N Run 2.0'),'titel 2.0');
 
