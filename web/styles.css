@@ -4415,7 +4415,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }
 
-/* Sprech-Indikator (online-34): leuchtet, wenn jemand spricht */
+/* Sprech-Indikator (online-35): leuchtet, wenn jemand spricht */
 .voice-indicator {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4426,7 +4426,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .voice-indicator.hidden { display: none; }
 
-/* Lobby im Hintergrund (online-34): Status + Weg zurueck */
+/* Lobby im Hintergrund (online-35): Status + Weg zurueck */
 .lobby-indicator {
   position: absolute; right: calc(10px + var(--safe-r, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4437,7 +4437,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .lobby-indicator.hidden { display: none; }
 
-/* Namensschilder unten links (online-34) */
+/* Namensschilder unten links (online-35) */
 .lobby-name-plates {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   bottom: calc(10px + var(--safe-b, 0px)); z-index: 60;
@@ -4482,7 +4482,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 #editorPanel.pad-bind-centering .editor-card{padding-bottom:60dvh}
 #editorPanel.pad-bind-center{scroll-behavior:auto}
 
-/* Im Spiel Markierung (Leon online-34): wer im Spiel ist,
+/* Im Spiel Markierung (Leon online-35): wer im Spiel ist,
    waehrend man selbst nur in der Lobby ist, steht mit
    orangener Schrift und orangener Umrandung in der Lobby. */
 .online-player.in-game{border:3px solid #ff8c1a !important;
@@ -4491,7 +4491,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .online-player.in-game .op-char{color:#ffb066}
 .lobby-name-plate.in-game{border:2px solid #ff8c1a !important;
   color:#ffb066;box-shadow:0 0 12px rgba(255,140,26,.55)}
-/* Verlassen drei Optionen wie Menue-Balken (Leon online-34) */
+/* Verlassen drei Optionen wie Menue-Balken (Leon online-35) */
 .leave-card{background:linear-gradient(160deg,rgba(36,48,110,.96),rgba(11,16,38,.97));border:3px solid #ff8c1a;border-radius:24px;padding:24px;max-width:520px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .leave-option{font-family:inherit;color:#fff;cursor:pointer;text-align:left;width:100%;padding:16px 20px;border-radius:20px;border:3px solid #ff8c1a;font-size:clamp(17px,3.4vmin,21px);font-weight:900;line-height:1.25;box-shadow:0 6px 0 rgba(0,0,0,.45),0 12px 28px rgba(0,0,0,.4);transition:transform .08s,filter .08s;background-image:radial-gradient(circle 3px at 12px 12px,rgba(255,255,255,.55) 96%,transparent),radial-gradient(circle 3px at 34px 30px,rgba(255,255,255,.35) 96%,transparent);background-size:44px 44px}
 .leave-option .menu-sub{display:block;font-size:.66em;font-weight:700;opacity:.9;margin-top:3px}
@@ -4501,7 +4501,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .leave-option:hover,.leave-option:focus-visible{filter:brightness(1.14);outline:3.5px solid #ffd83d;outline-offset:2px;transform:scale(1.02)}
 .leave-option:active{transform:translateY(3px)}
 
-/* Desktop-Overlay (Leon online-34): Auf grossen Bildschirmen fuellt
+/* Desktop-Overlay (Leon online-35): Auf grossen Bildschirmen fuellt
    das Overlay Breite und Hoehe sinnvoll aus, statt wie auf dem
    iPhone in einer schmalen Spalte gequetscht zu stehen. Die
    Mindesthoehe schliesst iPhone-Landscape (393px) sicher aus;
@@ -4628,7 +4628,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .toast{max-width:min(80vw,900px);font-size:18px;padding:14px 24px}
 }
 
-/* Spieler in der Lobby (Leon online-34): Lobby-Karte antippen,
+/* Spieler in der Lobby (Leon online-35): Lobby-Karte antippen,
    Freund-Status + Aktionen, eigene Einstellungs-Kategorie. */
 #screenSettings .cat-bar[data-cat="lobby-players"]{--cat-color:#51ffb0}
 .online-player.tappable{cursor:pointer;touch-action:manipulation;
@@ -4690,7 +4690,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .lobby-player-card .lobby-player-action-row{flex:0 0 auto}
 .lobby-player-card .lobby-player-action{flex:0 0 auto;height:auto}
 
-/* Audio/Mikrofon (Leon online-34): Lautstaerke-Tabelle und
+/* Audio/Mikrofon (Leon online-35): Lautstaerke-Tabelle und
    Mikrofon-Einstellungen stehen exakt in einer Reihe
    uebereinander, gleiche linke und rechte Kante. */
 .screen--audio{--audio-settings-width:min(680px,100%);justify-content:flex-start}
@@ -4707,7 +4707,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--audio{--audio-settings-width:min(1100px,100%)}
 }
 
-/* Chat (Leon online-34): Feed unten links, neueste unten,
+/* Chat (Leon online-35): Feed unten links, neueste unten,
    max. 6 Zeilen, Fade nach 5 s. Geoeffnet = transparenter
    schwarzer Kasten, abgerundete Ecken. Nach Senden blendet
    er aus, Chat-Knopf rechts neben Pause bleibt.
@@ -4731,7 +4731,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .chat-feed-line.me strong{color:#fde68a}
 .chat-feed-line.tts strong{color:#86efac}
 .chat-feed-line.transcript strong{color:#7dd3fc}
-/* Chat-Knopf (Leon online-34): "Chat" statt T, farbige
+/* Chat-Knopf (Leon online-35): "Chat" statt T, farbige
    gepunktete Leiste mit oranger Umrandung im Menue-Stil. */
 .chat-toggle{position:absolute;z-index:80;
   left:calc(50% + 40px);top:calc(10px + var(--safe-t,0px));
@@ -4745,17 +4745,19 @@ select.menu-input, .lobby-filters select, .voice-row select {
   color:#fff;font-family:inherit;font-weight:900;font-size:17px;
   letter-spacing:.04em;white-space:nowrap;cursor:pointer;
   text-shadow:0 2px 3px rgba(2,20,40,.75);
+  opacity:var(--chat-btn-opacity,1);
+  transform:scale(var(--chat-btn-scale,1));transform-origin:center;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   box-shadow:0 4px 0 rgba(4,8,22,.8),
     0 0 16px rgba(255,122,0,.45),inset 0 1px 0 rgba(255,255,255,.5)}
 /* Ausserhalb des Games (Lobby-Menue & alle Menues, Leon
-   online-34): Chat-Knopf oben rechts in der Ecke. Im Game
+   online-35): Chat-Knopf oben LINKS in der Ecke. Im Game
    positioniert basic.js ihn rechts neben Pause. */
-.chat-toggle--corner{left:auto;
-  right:calc(10px + var(--safe-r,0px));
+.chat-toggle--corner{right:auto;
+  left:calc(10px + var(--safe-l,0px));
   top:calc(10px + var(--safe-t,0px))}
 .chat-toggle:hover{filter:brightness(1.12)}
-.chat-toggle:active{transform:translateY(2px) scale(.97);
+.chat-toggle:active{transform:translateY(2px) scale(calc(var(--chat-btn-scale,1)*.97));
   box-shadow:0 2px 0 rgba(4,8,22,.8),
     0 0 16px rgba(255,122,0,.45)}
 @media (max-width:560px){
@@ -4778,14 +4780,23 @@ select.menu-input, .lobby-filters select, .voice-row select {
   transform-origin:bottom left;
   transition:opacity .35s ease,transform .35s ease}
 /* Nur X/Esc/T/Senden fadet den offenen Chat aus (Leon
-   online-34); er verschwindet nie von selbst nach 5 s. */
+   online-35); er verschwindet nie von selbst nach 5 s. */
 .chat-panel.chat-fading{opacity:0!important;
   pointer-events:none;
   transform:scale(calc(var(--chat-scale,1)*.97))}
 .chat-hud-custom .chat-panel.chat-fading{
   transform:translate(-50%,-50%)
     scale(calc(var(--chat-scale,1)*.97))}
-/* HUD-verschoben: Mitte des Chats auf konfigurierter Position */
+/* Chat-Knopf per HUD verschoben (Leon online-35): Mitte auf
+   konfigurierter Position, schlaegt Ecke/Pause-Position. */
+.chat-btn-hud-custom .chat-toggle{
+  left:var(--chat-btn-x,8%)!important;top:var(--chat-btn-y,6%)!important;
+  right:auto!important;bottom:auto!important;
+  transform:translate(-50%,-50%) scale(var(--chat-btn-scale,1))}
+.chat-btn-hud-custom .chat-toggle:active{
+  transform:translate(-50%,-50%) translateY(2px)
+    scale(calc(var(--chat-btn-scale,1)*.97))}
+/* HUD-verschoben: Mitte des Chat-Feeds/Panels konfiguriert */
 .chat-hud-custom .chat-feed,.chat-hud-custom .chat-panel{
   left:var(--chat-x,18%);top:var(--chat-y,82%);bottom:auto;
   transform:translate(-50%,-50%) scale(var(--chat-scale,1));
@@ -4824,7 +4835,11 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .chat-send:active{transform:scale(.97)}
 .chat-foot{margin:0;text-align:center;font-size:12px;
   font-weight:700;color:#fed7aa}
-.hud-preview-chat{border-radius:16px;
+.hud-preview-chatButton{border-radius:999px;
+  background-image:radial-gradient(circle,rgba(255,255,255,.38) 1.6px,transparent 1.8px),linear-gradient(180deg,#0ea5b7,#155e9e 55%,#123a7a)!important;
+  background-size:12px 12px,100% 100%!important;
+  border:3px solid #ff7a00!important;color:#fff!important}
+.hud-preview-chatFeed{border-radius:16px;
   background:rgba(0,0,0,.72)!important;color:#fff!important;
   align-items:flex-start!important;text-align:left!important;
   padding:8px!important}
@@ -4845,7 +4860,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .chat-message,.chat-feed-line{font-size:17px}
 }
 
-/* online-34: fuenf Titel-Helden inkl. Bollec passen nebeneinander */
+/* online-35: fuenf Titel-Helden inkl. Bollec passen nebeneinander */
 .title-heroes{max-width:96vw}
 .title-heroes canvas{max-width:15.5vw;height:clamp(72px,24vmin,190px)}
 #titleFlame{max-width:13vw}

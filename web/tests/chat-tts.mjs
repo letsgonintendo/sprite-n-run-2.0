@@ -1,4 +1,4 @@
-// Chat mit /t-KI-Stimme (Leon online-34): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-35): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
@@ -41,7 +41,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-34: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-35: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -113,19 +113,24 @@ ok(menus.includes('transcript:true')&&
    menus.includes("case 'transcript':")&&
    menus.includes('keine Spracherkennung'),
   'Mikrofon-Transkript eigen+fremd im Chat, ehrlich ohne SR');
-ok(basic.includes("{ id:'chat', label:'Chat' }")&&
+ok(basic.includes("{ id:'chatButton', label:'Chat-Knopf' }")&&
+   basic.includes("{ id:'chatFeed', label:'Chat-Feed' }")&&
+   basic.includes("id==='chatFeed'?cfg?.chat")&&
    menus.includes('applyChatHud()')&&
-   menus.includes('hud-preview-chat')===false&&
-   css.includes('.hud-preview-chat'),
-  'Chat in HUD-Konfiguration verschiebbar');
+   menus.includes("'chatButton'")&&menus.includes("'chatFeed'")&&
+   css.includes('.hud-preview-chatButton')&&
+   css.includes('.hud-preview-chatFeed')&&
+   css.includes('.chat-btn-hud-custom .chat-toggle')&&
+   css.includes('--chat-btn-x'),
+  'Chat-Knopf + Chat-Feed getrennt in HUD-Konfig, alte Konfig -> Feed');
 ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    css.includes('.chat-panel.chat-fading')&&
    css.includes('transition:opacity .35s ease')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-34')&&sw.includes('online-34')&&
-   sw.includes('src/chat.js?v=online-34'),'Cache-Bust online-34');
+ok(html.includes('online-35')&&sw.includes('online-35')&&
+   sw.includes('src/chat.js?v=online-35'),'Cache-Bust online-35');
 ok(!menus.includes('synthesizeGerman')&&
    !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
    menus.includes('enqueueDeviceTts')&&
@@ -136,7 +141,7 @@ ok(menus.includes("ack('blocked')")&&
    menus.includes('KI-Stimme anhören')&&
    !menus.includes('Ersatzton abgespielt'),
   'Blockiert: ehrlicher Status + Anhoeren, kein Ersatzton');
-// Audio-Schalter online-34: STT einzeln, alle Chat, /t block
+// Audio-Schalter online-35: STT einzeln, alle Chat, /t block
 ok(chatMessageVisible({transcript:true},{}),
   'STT standard sichtbar');
 ok(!chatMessageVisible({transcript:true},
@@ -178,10 +183,10 @@ ok(css.includes('.chat-toggle')&&css.includes('border:3px solid #ff7a00')&&
    css.includes('radial-gradient(circle,rgba(255,255,255,.38)'),
   'Chat-Knopf gepunktete Leiste, orange Umrandung, Menue-Stil');
 
-// online-34: Knopf ausserhalb Game oben rechts, im Game
+// online-35: Knopf ausserhalb Game oben LINKS, im Game
 // neben Pause, gedrueckt/ausfadend ausgeblendet.
 ok(chatButtonPlacement({available:true,inGame:false})==='corner',
-  'Lobby/Menue: Chat-Knopf oben rechts Ecke');
+  'Lobby/Menue: Chat-Knopf oben links Ecke');
 ok(chatButtonPlacement({available:true,inGame:true})==='pause',
   'Game: Chat-Knopf neben Pause');
 ok(chatButtonPlacement({available:true,open:true})==='hidden'&&
@@ -189,8 +194,9 @@ ok(chatButtonPlacement({available:true,open:true})==='hidden'&&
    chatButtonPlacement({available:false})==='hidden',
   'Gedrueckt/Fade/keine Session: Knopf ausgeblendet');
 ok(css.includes('.chat-toggle--corner')&&
-   css.includes('right:calc(10px + var(--safe-r,0px))'),
-  'Corner-Klasse oben rechts mit Safe-Area');
+   css.includes('left:calc(10px + var(--safe-l,0px))')&&
+   css.includes('.chat-toggle--corner{right:auto;'),
+  'Corner-Klasse oben links mit Safe-Area');
 ok(menus.includes('chatButtonPlacement({available')&&
    menus.includes('chatFading=true')&&
    menus.includes('window.__snrChatInGame'),
@@ -201,4 +207,4 @@ ok(menus.includes('chatButtonPlacement({available')&&
      basic.includes('chatToggleEl.style.left'),
     'basic positioniert Knopf nur im Game neben Pause');
 }
-console.log(`chat-button online-34 tests ok`);
+console.log(`chat-button online-35 tests ok`);

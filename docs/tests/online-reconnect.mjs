@@ -1,4 +1,4 @@
-// online-34 (Leon 2026-12-29): Verlassen-Meldung drei
+// online-35 (Leon 2026-12-29): Verlassen-Meldung drei
 // Optionen, nur in der Lobby bleiben, Reconnect per Bereit,
 // andere spielen ohne Pause weiter, persoenlicher Counter,
 // unverwundbar exakt bis Counter-Ende, orange im-Spiel.
@@ -97,4 +97,37 @@ ok(menus.includes("onlineSound('ready')") &&
    menus.includes("onlineSound('join')") &&
    menus.includes("onlineSound('leave')"),
   'Sounds Auswahl/Reconnect');
+
+// Option 2 Hauptmenue, kein Auto-Pull (Leon online-35)
+ok(menus.includes('kein Auto-Start') &&
+   menus.includes('Start') &&
+   menus.includes('zieht dich NICHT rein'),
+  'Option 2 erklaert kein Auto-Pull');
+const lobbyOnlyBlock=menus.slice(
+  menus.indexOf('const lobbyOnly='),
+  menus.indexOf('const leaveBoth='));
+ok(lobbyOnlyBlock.includes("showScreen('main')") &&
+   !lobbyOnlyBlock.includes("showScreen('onlineLobby')"),
+  'Option 2 vor Start -> Hauptmenue statt Lobby-Screen');
+const startBlock=menus.slice(menus.indexOf("case 'start':"),
+  menus.indexOf("case 'i':"));
+ok(startBlock.includes('onlineLobbyOnlyPreStart') &&
+   startBlock.includes('NICHT ins Spiel') &&
+   !startBlock.split('}else{')[0]
+     .includes("showScreen('onlineLobby')"),
+  'Start zieht Option-2-Spieler nicht rein, Screen bleibt');
+ok(startBlock.includes('Option 1: Auto-Pull') &&
+   startBlock.includes('startOnlineMatch'),
+  'Option 1 behaelt Auto-Pull');
+ok(menus.includes('maybeStartWithoutHost') &&
+   menus.includes('absentHost:true'),
+  'Host nur Lobby: Spiel startet ohne Host fuer Gast');
+ok(menus.includes('active:false') &&
+   menus.includes('Manuelle Entscheidung'),
+  'Bereit vor Start hebt Nur-Lobby manuell auf');
+const goBlock=menus.slice(menus.indexOf('function goLobbyOnly()'),
+  menus.indexOf('// Reconnect per Bereit'));
+ok(goBlock.includes("showScreen('main')"),
+  'Option 2 im Match -> Hauptmenue, Beitritt manuell');
+
 console.log(`online-reconnect.mjs: ${n} Checks ok`);

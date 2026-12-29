@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('online-34') && sw.includes('online-34'),
-     'Cache-Bust online-34');
+  ok(html.includes('online-35') && sw.includes('online-35'),
+     'Cache-Bust online-35');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&
@@ -444,7 +444,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
 }
 console.log(`attack-spec tests ${n} ok`);
 
-// online-34 Hit-Feedback: Burst/Ring/Zahl skaliert mit
+// online-35 Hit-Feedback: Burst/Ring/Zahl skaliert mit
 // Schaden, rein visuell (Percent/Physics unveraendert).
 {
   const small=hitFxSpec(5), big=hitFxSpec(60), cap=hitFxSpec(999);
@@ -466,8 +466,8 @@ console.log(`attack-spec tests ${n} ok`);
   ok(spawnHitFx(s,v,0,1)===null&&s.hitFx.length===0,
     'Kein Hit-FX ohne Prozent-Schaden');
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
-  ok(basic.includes('Hit-Burst (Leon online-34)')&&
+  ok(basic.includes('Hit-Burst (Leon online-35)')&&
      basic.includes('hitSquash')&&basic.includes('klingt sanft aus'),
     'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
 }
-console.log(`hit-fx online-34 tests ok`);
+console.log(`hit-fx online-35 tests ok`);
