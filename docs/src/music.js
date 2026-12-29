@@ -1,7 +1,7 @@
 // Musik (V10.1 Banger-Produktion): eigene Songs per WebAudio — keine
 // 8-Bit-Chiptunes mehr, sondern satte Drums (Kick/Snare/Hats mit Noise
 // und Filtern), Sub-Bass, Akkord-Pads, Lead mit Vibrato/Detune,
-// Arpeggios, Sidechain-Pumpen, Reverb/Delay, Master-Kompressor und
+// Arpeggios, Reverb/Delay, Master-Kompressor und
 // Stereo-Breite. Genre pro Map siehe MUSIC_GENRES. Ursprünglich V8/V8.1:
 // Samples, keine fremden Melodien. Jedes Thema wird aus seinem 4- bzw.
 // 8-taktigen Kern zu einem langen Track ausgebaut: 2 Takte Intro, dann
@@ -408,7 +408,7 @@ export function createMusicEngine(options = {}) {
   let muted = options.muted === true;
   let ctx = null;
   let master = null;
-  let verbSend = null, delaySend = null, duckBus = null;
+  let verbSend = null, delaySend = null, padBus = null;
   let noiseBuffer = null;
   let timer = null;
   let theme = null;
@@ -455,8 +455,9 @@ export function createMusicEngine(options = {}) {
     if (!created) return false;
     ctx = created;
     // Master-Kette: Gain -> Kompressor/Limiter -> Ausgang. Reverb
-    // (Convolver, generierter Impuls) und Feedback-Delay als Sends,
-    // duckBus für Sidechain-Pumpen von Pad/Arp bei jedem Kick.
+    // (Convolver, generierter Impuls) und Feedback-Delay als Sends.
+    // Kein Ducking (Leon online-39): Pad/Arp-Bus bleibt immer
+    // exakt auf Gain 1, Master exakt auf eingestellter Lautstaerke.
     master = ctx.createGain();
     master.gain.value = muted ? 0 : volume;
     let out = master;
@@ -470,8 +471,9 @@ export function createMusicEngine(options = {}) {
       out = comp;
     }
     out.connect(ctx.destination);
-    duckBus = ctx.createGain();
-    duckBus.connect(master);
+    padBus = ctx.createGain();
+    padBus.gain.value = 1;
+    padBus.connect(master);
     if (typeof ctx.createConvolver === 'function') {
       verbSend = ctx.createGain(); verbSend.gain.value = 0.5;
       const conv = ctx.createConvolver();
@@ -593,13 +595,6 @@ export function createMusicEngine(options = {}) {
     osc.start(time);
     osc.stop(time + 0.2);
     playNoise(time, 0.02, 0.12 * drive, 'highpass', 3200); // Kick-Click
-    // Sidechain: Pad/Arp-Bus kurz absenken -> Pumpen wie im Club.
-    if (duckBus) {
-      const g = duckBus.gain;
-      g.cancelScheduledValues?.(time);
-      g.setValueAtTime(0.45, time);
-      g.linearRampToValueAtTime(1, time + 0.22);
-    }
   }
 
   function playNoise(time, dur, gainValue, filterType, filterFreq, pan = 0) {
@@ -629,13 +624,13 @@ export function createMusicEngine(options = {}) {
     const prod = theme.production || MUSIC_GENRES.generic;
     const inIntro = stepIndex < theme.loopStartStep;
     // Akkord-Pad am Taktanfang (Grundton/Terz/Quinte der Skala über dem
-    // Bass-Grundton des Takts), breit und weich, duckt bei jedem Kick.
+    // Bass-Grundton des Takts), breit und weich, ohne Ducking.
     if (stepIndex % 8 === 0 && prod.pad > 0) {
       const barBass = theme.bass.slice(stepIndex, stepIndex + 8).find(n => n !== null && n !== undefined) ?? 0;
       for (const [deg, pan] of [[0, -0.35], [2, 0], [4, 0.35]]) {
         playTone(noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
           t, stepDur * 8.4, 'triangle', (soft ? 0.05 : 0.075) * prod.pad,
-          soft ? 1600 : 2800, { pan, detune: 7, attack: 0.25, bus: duckBus, verb: prod.verb * 0.7 });
+          soft ? 1600 : 2800, { pan, detune: 7, attack: 0.25, bus: padBus, verb: prod.verb * 0.7 });
       }
     }
     const leadDeg = theme.lead[stepIndex % theme.lead.length];
@@ -668,7 +663,7 @@ export function createMusicEngine(options = {}) {
       playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
         t, stepDur * (soft ? 1.6 : 0.95), 'triangle',
         soft ? 0.04 : 0.065, soft ? 2000 : 6000,
-        { pan: stepIndex % 2 ? 0.55 : -0.55, bus: duckBus, delay: prod.delay, verb: prod.verb * 0.5 });
+        { pan: stepIndex % 2 ? 0.55 : -0.55, bus: padBus, delay: prod.delay, verb: prod.verb * 0.5 });
     }
     if (theme.kick[stepIndex % theme.kick.length] && !soft) playKick(t, prod.drive);
     // Dojo layer: taiko skin on bar starts, shamisen-like pluck harmony.
@@ -723,8 +718,8 @@ export function createMusicEngine(options = {}) {
         // Neustart-Intro, Hook bleibt im Takt (Menü <-> Einstellungen).
         const oldBar = step >= theme.loopStartStep
           ? Math.floor((step - theme.loopStartStep) / 8) : 0;
-        // Pleasant crossfade: brief master dip, no hard cut.
-        if (master?.gain) { const g=master.gain; g.cancelScheduledValues?.(nextNoteTime); g.setValueAtTime(g.value, nextNoteTime); g.linearRampToValueAtTime(g.value*0.55, nextNoteTime+0.18); g.linearRampToValueAtTime(muted ? 0 : volume, nextNoteTime+0.85); }
+        // Themenwechsel ohne Master-Dip/Ducking (Leon online-39):
+        // Lautstaerke bleibt exakt die eingestellte.
         theme = MUSIC_THEMES[pendingTheme];
         pendingTheme = null;
         step = theme.loopStartStep + (oldBar % theme.loopBars) * 8;
