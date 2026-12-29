@@ -45,7 +45,7 @@ ok(AIR_GRAB_SPEC.throwDamage===10,'alle Luft-Wuerfe 10 %');
   sw.x=7*UNIT+6; sw.y=6*UNIT; sw.grounded=false; sw.vy=0; sw.face=1;
   sw.attackT=0; sw.attackCd=0;
   s2.players[1].x=25*UNIT; s2.players[1].y=14*UNIT-s2.players[1].h;
-  step(s2,[{...idle,up:true,quick:true,quickPressed:true,
+  step(s2,[{...idle,up:true,right:true,quick:true,quickPressed:true,
     attack:true,attackPressed:true},idle],DT);
   run(s2,idle,80);
   ok(s2.usedItems.has('7,6'),'Luftwirbel aktiviert Truhe');

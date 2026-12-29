@@ -4,7 +4,8 @@ import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, ATTACK_SPEC, DAMAGE_SPEC, FIGHT,
   attackKindFor, quickKindFor, specialKindFor, attackHitboxes,
   playerBodyBox, upSwingPose, upWhirlVisual, moveVisualCue,
-  botInput } from '../src/basic.js';
+  botInput, spinStartFor, updateSpinOrientation,
+  rightStickQuickDirection } from '../src/basic.js';
 import { stateChecksum } from '../src/online.js';
 const idle={left:false,right:false,up:false,down:false,jump:false,
  jumpPressed:false,quick:false,quickPressed:false,special:false,
@@ -75,8 +76,8 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
  ok(quickKindFor({up:true},p)==='upwhirl','Luft hoch+Quick = Wirbel');
  step(s,[upQuick,idle],DT);
  const vis=upWhirlVisual(p);
- ok(p.attackKind==='upwhirl'&&vis.active&&vis.zDeg===-145,
-  'naechster Frame sofort 145 Grad, Fuesse Laufrichtung');
+ ok(p.attackKind==='upwhirl'&&vis.active&&vis.zDeg===180&&vis.vertical,
+  'gerade hoch naechster Frame exakt 180 Grad vertikal');
  ok(vis.armsStraight&&vis.vortexAngle===vis.zAngle&&
   vis.vortexScaleX===vis.scaleX,'Arme gerade, Wirbel exakt gleicher Winkel');
  const box=attackHitboxes(p)[0],body=playerBodyBox(p);
@@ -99,7 +100,7 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
 // Letzter Hit ohne Sweetspot: nur hochdruecken, nicht schleudern
 {
  const {s,p,foe}=setup();p.y-=240;p.grounded=false;p.vy=0;
- step(s,[upQuick,idle],DT);
+ step(s,[{...upQuick,right:true},idle],DT);
  p.attackT=FIGHT.attacks.upwhirl.time-0.42;
  p.upWhirlHitMask=0b0111;p.upWhirlHitsDone=3;p.hitDone=true;
  foe.x=p.x+54;foe.y=p.y;foe.grounded=false;foe.vx=foe.vy=0;foe.invuln=0;
@@ -185,4 +186,48 @@ console.log(`up-quick tests ${n} ok`);
  ok(d.p.attackKind==='upwhirl'&&Math.abs(upWhirlVisual(d.p).zDeg)===145,
    'diagonal hoch bleibt 145');
  console.log('sidewhirl extra ok');
+}
+
+// online-96 Spin-Ausrichtung
+{
+ const diag=setup();diag.p.y-=240;diag.p.grounded=false;
+ step(diag.s,[{...idle,up:true,right:true,quick:true,quickPressed:true},idle],DT);
+ ok(diag.p.spinAngleDeg===145&&diag.p.spinSide===1&&upWhirlVisual(diag.p).zDeg===-145,
+  'diagonal nur diagonal 145 rechts');
+ for(let i=0;i<30;i++)step(diag.s,[{...idle,right:true},idle],DT);
+ ok(diag.p.spinAngleDeg===90,'diagonal bis horizontal steuerbar '+diag.p.spinAngleDeg);
+ for(let i=0;i<30;i++)step(diag.s,[{...idle,up:true},idle],DT);
+ ok(diag.p.spinAngleDeg===180,'horizontal bis vertikal steuerbar');
+ for(let i=0;i<30;i++)step(diag.s,[{...idle,left:true},idle],DT);
+ ok(diag.p.spinSide===1&&diag.p.spinAngleDeg===180,
+  'entgegen gelockter Seite ignoriert');
+ const vert=setup();vert.p.y-=240;vert.p.grounded=false;
+ step(vert.s,[{...idle,up:true,quick:true,quickPressed:true},idle],DT);
+ ok(vert.p.spinAngleDeg===180&&vert.p.spinSide===0,'vertikal Seite offen');
+ step(vert.s,[{...idle,left:true},idle],DT);
+ ok(vert.p.spinSide===-1,'erste Seitenwahl entscheidet links');
+ for(let i=0;i<40;i++)step(vert.s,[{...idle,right:true},idle],DT);
+ ok(vert.p.spinSide===-1,'Seite bleibt bis Animationsende');
+ const side=setup();side.p.y-=240;side.p.grounded=false;
+ step(side.s,[{...idle,left:true,quick:true,quickPressed:true},idle],DT);
+ ok(side.p.spinAngleDeg===90&&side.p.spinSide===-1,'Seite horizontal links');
+ for(let i=0;i<30;i++)step(side.s,[{...idle,up:true,left:true},idle],DT);
+ ok(side.p.spinAngleDeg===145,'Seite bis diagonal steuerbar');
+ ok(spinStartFor({up:true},'upwhirl').angleDeg===180&&
+  spinStartFor({up:true,left:true},'upwhirl').angleDeg===145,
+  'spinStartFor gerade/diagonal');
+ const flick=rightStickQuickDirection(.72,-.72,'',.15);
+ ok(flick.pressed==='up'&&flick.diagonalSide===1,'rechter Stick diagonal hoch erkannt');
+ const straight=rightStickQuickDirection(0,-1,'',.15);
+ ok(straight.pressed==='up'&&!straight.diagonalSide,'rechter Stick gerade hoch vertikal');
+ const cs=setup();cs.p.y-=240;cs.p.grounded=false;
+ step(cs.s,[{...idle,quick:true,quickPressed:true,cstickUp:true,cstickRight:true},idle],DT);
+ ok(cs.p.spinAngleDeg===145&&cs.p.spinSide===1,'C-Stick diagonal startet 145');
+ const held=setup();held.p.y-=240;held.p.grounded=false;
+ step(held.s,[{...idle,up:true,quick:true,quickPressed:true},idle],DT);
+ step(held.s,[{...idle,cstickRight:true,cstickHeld:true},idle],DT);
+ ok(held.p.spinSide===1&&held.p.spinAngleDeg<180,'C-Stick gehalten steuert Spin');
+ const sumA=stateChecksum(held.s);held.p.spinAngleDeg=123;
+ ok(stateChecksum(held.s)!==sumA,'Checksum enthaelt Spin-Winkel/Seite');
+ console.log('spin-orientation extra ok');
 }

@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-95';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-96';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-95';
+  from './art.js?v=online-96';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-95';
-import { directPad } from './direct-controller.js?v=online-95';
+  from './online.js?v=online-96';
+import { directPad } from './direct-controller.js?v=online-96';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -417,6 +417,8 @@ export const ATTACK_SPEC = Object.freeze({
   upSwingLaunchVy: -Math.sqrt(2 * MOVE.gravity * DUMMY.h * 2),
   upWhirlDamage: 3.5, upWhirlRotations: 4,
   upWhirlSeconds: 0.48, upWhirlZDeg: 145,
+  spinVerticalDeg: 180, spinDiagonalDeg: 145,
+  spinHorizontalDeg: 90, spinSteerDegPerSec: 600,
   upWhirlPushVy: -380, upWhirlFinalVx: 460,
   upWhirlFinalVy: -780, upQuickInputBuffer: 0.18,
   sideChopReach: 62,
@@ -1349,9 +1351,9 @@ export function moveVisualCue(p) {
   if (p.knockFlightT > 0) return { kind:'knockback-flames',
     label:knockbackVisual(p).label };
   if (p.attackKind === 'upwhirl' && p.attackT > 0)
-    return { kind:'upwhirl', label:'🌀 Luft-Hoch-Schnell – 4 Drehungen à 3,5 %, letzter Sweetspot schleudert' };
+    return { kind:'upwhirl', label:'🌀 Luft-Spin – 180° vertikal, diagonal nur diagonal, 90° bis horizontal steuerbar, 4 Drehungen à 3,5 %' };
   if (p.attackKind === 'sidewhirl' && p.attackT > 0)
-    return { kind:'sidewhirl', label:'🌀 Luft-Seite-Schnell – wie diagonal hoch, genau horizontal, 4 Drehungen à 3,5 %' };
+    return { kind:'sidewhirl', label:'🌀 Luft-Spin horizontal – bis vertikal steuerbar, Seite bleibt, 4 Drehungen à 3,5 %' };
   if (p.attackKind === 'upswing' && p.attackT > 0)
     return { kind:'upswing', label:'⚔ Boden-Hoch-Schnell – Waffe über Kopf auf Boden, Gegner 2 Längen hoch' };
   if ((p.attackKind === 'ftilt' || p.attackKind === 'dash') && p.attackT > 0)
@@ -1694,7 +1696,7 @@ export const MOVE_NAMES = Object.freeze({
   jab:'Neutral-Luft Spin-Kick', uppercut:'Neutral-Boden Uppercut',
   jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Überkopfhieb', dash:'Fast-Attack-Überkopfhieb', up:'Axttritt nach oben',
-  upswing:'Waffenschwung über Kopf', upwhirl:'Luftwirbel 145°', sidewhirl:'Luftwirbel horizontal',
+  upswing:'Waffenschwung über Kopf', upwhirl:'Luft-Spin vertikal/diagonal', sidewhirl:'Luft-Spin horizontal',
   slide:'Slide 💋', dair:'Spike-Tritt', nair:'Drehkick', fair:'Flammenstoss',
   bair:'Rueckkick', uair:'Bohrtritt nach oben',
   side:'Seitenschlag',
@@ -1712,7 +1714,7 @@ export function quickKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
   if (p && !p.grounded) {
     if (input?.down && !input?.up) return 'dair'; // Luft: Spike-Tritt, Boden bleibt Slide (Leon)
-    if (input?.up && !input?.down) return 'upwhirl'; // Luft: sofort 145 Grad + Y-Wirbel
+    if (input?.up && !input?.down) return 'upwhirl'; // Luft: gerade=180°, diagonal=145°
     // Seite Luft = exakt diagonal-hoch-Wirbel, nur
     // genau horizontal (Leon 30.12.). Boden bleibt Chop.
     if (dir) return 'sidewhirl';
@@ -1733,7 +1735,7 @@ export function quickKindFor(input, p = null) {
 }
 // Rechter Stick = Quick Attack in Flick-Richtung (Leon
 // 22:59): exakt dieselben Richtungen wie Richtung+Quick,
-// in der Luft ohne jede Abweichung (hoch = 145°-Wirbel,
+// in der Luft ohne jede Abweichung (gerade hoch = 180°-Spin, diagonal = 145°,
 // runter = Spike, Seite = Fair in Flick-Richtung).
 // Flick mit Hysterese: Ausloesen ab Schwelle, danach kein
 // Dauerfeuer beim Halten; erst nahe Neutral (< Release)
@@ -1746,18 +1748,79 @@ export function rightStickQuickDirection(x, y, prev = '',
   const trigger = Math.max(CSTICK_SPEC.trigger, deadzone + 0.22);
   const release = Math.max(CSTICK_SPEC.release, deadzone + 0.05);
   const mag = Math.hypot(x || 0, y || 0);
-  if (mag < release) return { dir:'', pressed:'', state:'' };
-  if (prev) return { dir:prev, pressed:'', state:prev };
   const ax = Math.abs(x || 0), ay = Math.abs(y || 0);
-  if (Math.max(ax, ay) < trigger)
-    return { dir:'', pressed:'', state:'' };
-  const dir = ax >= ay ? (x < 0 ? 'left' : 'right')
+  // Diagonal hoch ist eine eigene Eingabe (Leon online-96):
+  // nur so startet der Spin diagonal (145°). Gerade hoch
+  // bleibt exakt vertikal (180°), Seite exakt horizontal.
+  const diagonal = y < -0.45 && ax > 0.45 &&
+    ax / Math.max(ay, 0.001) > 0.45 &&
+    ax / Math.max(ay, 0.001) < 2.2;
+  const heldDir = mag < release ? ''
+    : diagonal ? 'up' : ax >= ay ? (x < 0 ? 'left' : 'right')
     : (y < 0 ? 'up' : 'down');
-  return { dir, pressed:dir, state:dir };
+  const heldSide = diagonal ? (x < 0 ? -1 : 1) : 0;
+  if (mag < release)
+    return { dir:'', pressed:'', state:'', heldDir:'', heldSide:0 };
+  if (prev) return { dir:prev, pressed:'', state:prev,
+    heldDir, heldSide };
+  if (Math.max(ax, ay) < trigger)
+    return { dir:'', pressed:'', state:'', heldDir, heldSide };
+  const dir = heldDir;
+  return { dir, pressed:dir, state:dir, heldDir, heldSide,
+    diagonalSide: heldSide };
 }
 export function cstickDirectionOf(input) {
   return input?.cstickUp ? 'up' : input?.cstickDown ? 'down'
     : input?.cstickLeft ? 'left' : input?.cstickRight ? 'right' : '';
+}
+export function cstickSideOf(input) {
+  return input?.cstickRight ? 1 : input?.cstickLeft ? -1 : 0;
+}
+// Luft-Spin-Ausrichtung (Leon online-96): Winkel 90°
+// horizontal bis 180° vertikal invertiert, diagonal 145°.
+// Die zuerst gewaehlte Seite bleibt bis Animationsende;
+// exakt vertikal darf die erste Seitenwahl noch entscheiden.
+export function spinStartFor(input, kind, bufferedSide = 0) {
+  const side = cstickSideOf(input) ||
+    ((input?.right ? 1 : 0) - (input?.left ? 1 : 0)) ||
+    bufferedSide || 0;
+  if (kind === 'sidewhirl')
+    return { angleDeg: ATTACK_SPEC.spinHorizontalDeg,
+      side: side || 1 };
+  if (side) return { angleDeg: ATTACK_SPEC.spinDiagonalDeg, side };
+  return { angleDeg: ATTACK_SPEC.spinVerticalDeg, side: 0 };
+}
+export function updateSpinOrientation(p, input, dt) {
+  if (!p || !(p.attackT > 0) ||
+      (p.attackKind !== 'upwhirl' && p.attackKind !== 'sidewhirl'))
+    return null;
+  if (!Number.isFinite(p.spinAngleDeg))
+    p.spinAngleDeg = p.attackKind === 'sidewhirl'
+      ? ATTACK_SPEC.spinHorizontalDeg : ATTACK_SPEC.spinVerticalDeg;
+  if (!p.spinSide) p.spinSide = 0;
+  const cSide = cstickSideOf(input);
+  const side = cSide ||
+    ((input?.right ? 1 : 0) - (input?.left ? 1 : 0));
+  const up = !!input?.up || !!input?.cstickUp;
+  let target = null;
+  if (side && !p.spinSide) p.spinSide = side; // erste Wahl entscheidet
+  if (side && side === p.spinSide)
+    target = up ? ATTACK_SPEC.spinDiagonalDeg
+      : ATTACK_SPEC.spinHorizontalDeg;
+  else if (up) target = ATTACK_SPEC.spinVerticalDeg;
+  // Entgegen der gelockten Seite wird ignoriert: kein
+  // Durchdrehen auf die andere Seite bis Animationsende.
+  if (target !== null) {
+    const maxStep = ATTACK_SPEC.spinSteerDegPerSec *
+      Math.max(0, dt || 0);
+    const delta = target - p.spinAngleDeg;
+    p.spinAngleDeg += Math.max(-maxStep,
+      Math.min(maxStep, delta));
+    p.spinAngleDeg = Math.max(ATTACK_SPEC.spinHorizontalDeg,
+      Math.min(ATTACK_SPEC.spinVerticalDeg, p.spinAngleDeg));
+  }
+  if (p.spinSide) p.face = p.spinSide;
+  return { angleDeg:p.spinAngleDeg, side:p.spinSide, target };
 }
 // Move fuer einen Stick-Flick. Boden-Reihenfolge (Leon):
 // nicht laufen = erst Quick, dann Laufen (Ftilt, stoppt);
@@ -1780,7 +1843,7 @@ export function cstickHeavyKindFor(dir) {
   return dir === 'up' ? 'screw' : dir === 'down' ? 'bomb'
     : (dir === 'left' || dir === 'right') ? 'missile' : '';
 }
-// Je Richtung individuell Quick/Heavy (Leon online-95):
+// Je Richtung individuell Quick/Heavy (Leon online-96):
 // Stick-Attacks sind nicht entbindbar und stehen nicht in
 // der Tastenbelegung; nur das Panel ueber der Belegung
 // stellt jede Richtung per Switch um (Auto-Save je Spieler).
@@ -1937,8 +2000,14 @@ export function upWhirlVisual(p) {
   const cosY = Math.cos(yAngle);
   const scaleX = active ? Math.sign(cosY || 1) *
     Math.max(0.18, Math.abs(cosY)) : 1; // Kanten-Frame ueberspringen
-  const zDeg = active ? -(p?.face || 1) *
-    (side ? 90 : ATTACK_SPEC.upWhirlZDeg) : 0; // Seite exakt horizontal
+  const spinAngle = Number.isFinite(p?.spinAngleDeg)
+    ? Math.max(ATTACK_SPEC.spinHorizontalDeg,
+        Math.min(ATTACK_SPEC.spinVerticalDeg, p.spinAngleDeg))
+    : (side ? ATTACK_SPEC.spinHorizontalDeg
+        : ATTACK_SPEC.spinVerticalDeg);
+  const spinSide = p?.spinSide || (side ? (p?.face || 1) : 0);
+  const zDeg = active
+    ? (spinSide ? -spinSide * spinAngle : 180) : 0;
   const z = zDeg * Math.PI / 180;
   const modelW = (p?.w || DUMMY.w) * Math.abs(scaleX);
   const modelH = p?.h || DUMMY.h;
@@ -1953,7 +2022,10 @@ export function upWhirlVisual(p) {
     armsStraight: active, feetTowardFace: active,
     vortexAngle: z, vortexScaleX: scaleX,
     bounds: { w: boundsW, h: boundsH },
-    straightAfter: !active, horizontal: side && active,
+    straightAfter: !active, horizontal: active && spinAngle === 90,
+    vertical: active && spinAngle === 180,
+    diagonal: active && spinAngle === 145,
+    spinAngleDeg: active ? spinAngle : 0, spinSide,
     kind: side ? 'sidewhirl' : 'upwhirl' };
 }
 
@@ -2934,6 +3006,7 @@ export function makePlayer(id, x) {
     prevInputUp: false, prevInputDown: false,
     upQuickUpBufferT: 0, upQuickQuickBufferT: 0,
     upWhirlHitsDone: 0, upWhirlHitMask: 0, upWhirlLanded: false,
+    spinAngleDeg: 180, spinSide: 0, upQuickSideBuffer: 0,
     neutralKickHitMask: 0, _neutralSoundKick: 0,
     upSwingSlamSoundDone: false,
     rollCancelWindow: 0, rollCancelDir: 0,
@@ -5492,7 +5565,7 @@ export function stepPlayer(state, p, input, dt) {
   // er nie als Laufen/Ducken/Fastfall/Wurf zaehlt. Er ist ein
   // Quick-Druck in genau dieser Richtung.
   const cstickDir = cstickDirectionOf(input);
-  const cstickPressed = !!cstickDir;
+  const cstickPressed = !!cstickDir && !input.cstickHeld;
   const buttonQuickPressed =
     !!(input.quickPressed ?? input.attackPressed);
   const cstickHeavy = cstickPressed && !!input.cstickHeavy;
@@ -5525,8 +5598,13 @@ export function stepPlayer(state, p, input, dt) {
   p.upQuickUpBufferT = Math.max(0, (p.upQuickUpBufferT || 0) - dt);
   p.upQuickQuickBufferT = Math.max(0,
     (p.upQuickQuickBufferT || 0) - dt);
-  if (freshUp && !p.grounded)
+  if (freshUp && !p.grounded) {
     p.upQuickUpBufferT = ATTACK_SPEC.upQuickInputBuffer;
+    p.upQuickSideBuffer = dir; // diagonal nur mit Seite
+  }
+  if ((p.upQuickUpBufferT || 0) <= 0) p.upQuickSideBuffer = 0;
+  // Spin-Ausrichtung bis Animationsende steuern (online-96).
+  updateSpinOrientation(p, input, dt);
   if (anyQuickPressed && !p.grounded)
     p.upQuickQuickBufferT = ATTACK_SPEC.upQuickInputBuffer;
   // Fastfall (Leon 22:07): NEUER Runter-Input nach ausgefuehrtem
@@ -6444,7 +6522,7 @@ export function stepPlayer(state, p, input, dt) {
         { x: c.x - cr, y: c.y - cr, w: cr * 2, h: cr * 2 }, p);
     }
   }
-  const startMove = (kind) => {
+  const startMove = (kind, spinStart = null) => {
     // Leichte Arm-/Bein-Swooshes (Leon), bewusst dezent,
     // damit die dumpfen Hit-Sounds zur Geltung kommen.
     if (['jab','uppercut','jab2','jab3','ftilt','dash','up','slide','nair',
@@ -6482,10 +6560,16 @@ export function stepPlayer(state, p, input, dt) {
     } else if (kind === 'upwhirl' || kind === 'sidewhirl') {
       p.upWhirlHitsDone = 0; p.upWhirlHitMask = 0;
       p.upWhirlLanded = false; p._upWhirlSoundRot = 0;
+      const start = spinStart || spinStartFor(input, kind,
+        p.upQuickSideBuffer || 0);
+      p.spinAngleDeg = start.angleDeg; p.spinSide = start.side;
+      if (p.spinSide) p.face = p.spinSide;
       bumpMoveSound(state, 'upwhirl');
-      state.message = kind === 'sidewhirl'
-        ? `${p.name}: Luftwirbel horizontal – 4 Drehungen à 3,5 %!`
-        : `${p.name}: Luftwirbel 145° – 4 Drehungen à 3,5 %!`;
+      state.message = p.spinAngleDeg === 180
+        ? `${p.name}: Luft-Spin 180° vertikal – Seite wählen, bis horizontal steuerbar!`
+        : p.spinAngleDeg === 145
+        ? `${p.name}: Luft-Spin diagonal 145° – 90° bis vertikal/horizontal steuerbar!`
+        : `${p.name}: Luft-Spin horizontal – bis vertikal steuerbar, Seite bleibt!`;
     } else if (kind === 'dair') {
       // Beine anziehen statt weiter zu fallen, dann Tritt.
       if (!p.fastFalling) p.vy = Math.min(p.vy, 55); // Fastfall wird durch Down-Quick nicht langsamer
@@ -6710,7 +6794,7 @@ export function stepPlayer(state, p, input, dt) {
       p.missileFreezeT <= 0 && !p.poundPhase) {
     // Luft-Reihenfolge egal (Leon): erst Schnell, dann hoch
     // innerhalb des kurzen Puffers = trotzdem Luftwirbel.
-    startMove('upwhirl');
+    startMove('upwhirl', spinStartFor(input, 'upwhirl'));
   } else if (!attackLocked &&
       (quickPressed || p.comboBuffer > 0 ||
        (!p.grounded && freshUp && !input.down &&
@@ -6739,7 +6823,9 @@ export function stepPlayer(state, p, input, dt) {
         ? 'upwhirl' : quickKindFor(input, p);
     }
     if (kind === 'sidewhirl' && dir) p.face = dir;
-    startMove(kind); // niemals ein Spezial
+    startMove(kind, (kind === 'upwhirl' || kind === 'sidewhirl')
+      ? spinStartFor(input, kind, p.upQuickSideBuffer || 0)
+      : null); // niemals ein Spezial
   } else if (buttonQuickPressed && recoveryActive && p.comboStage > 0 &&
       p.comboWindow > 0) {
     // Heisse Kombo (Leon): Jab-Folge in der Recovery puffern,
@@ -7128,6 +7214,19 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return true;
   };
+  // Bot steuert Spin-Ausrichtung legitim (online-96):
+  // nur innerhalb der gelockten Seite, vertikal/diagonal/
+  // horizontal nach Gegnerlage, nie entgegen der Seite.
+  if ((me.attackKind === 'upwhirl' || me.attackKind === 'sidewhirl') &&
+      me.attackT > 0 && level >= 4) {
+    const side = me.spinSide || Math.sign(foeDxRaw) || me.face;
+    const wantSide = Math.abs(foeDxRaw) > 34 &&
+      Math.sign(foeDxRaw) === side;
+    input.left = wantSide && side < 0;
+    input.right = wantSide && side > 0;
+    input.up = foeDy < -28 || !wantSide;
+    return input;
+  }
   // Luft-Grab (Leon 21:32): Bot wirft die Peitsche in der
   // Luft legitim aus, wenn der Gegner auf gleicher Hoehe in
   // Reichweite Schild haelt oder in Recovery offen ist
@@ -9277,7 +9376,7 @@ if (typeof document !== 'undefined') {
       left:false,right:false,up:false,down:false,jump:false,
       quick:false,special:false,attack:false,shield:false,
       grab:false,pound:false,ladder:false,sprint:false,
-      cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,cstickHeavy:false,
+      cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,cstickHeld:false,cstickHeavy:false,
       sprintHeld:false,sprintHoldMode:false }; }
     // Zuordnung (Leon): Tastatur+Maus immer P1; im 2P-Modus ist
     // der erste gelistete Controller P2, der zweite P3 usw.
@@ -9321,6 +9420,8 @@ if (typeof document !== 'undefined') {
     // Nicht entbindbar: Flick loest immer aus, Modus je
     // Richtung aus dem Panel (Auto-Save je Spieler).
     const cstickDir=pad?flick.pressed:'';
+    const cstickHeldDir=pad&&!cstickDir?flick.heldDir:'';
+    const cstickSide=pad?(flick.diagonalSide||flick.heldSide||0):0;
     const cstickMode=rstickModeForDir(
       customBindings.rstickAttackDirs?.[i],cstickDir);
     const specialKey=(assign.keyboardMouse&&
@@ -9366,8 +9467,11 @@ if (typeof document !== 'undefined') {
       special:special||(!!cstickDir&&cstickMode==='heavy'),
       attack:quickKey||(touchHere&&touch.attack)||
         (!!cstickDir&&cstickMode==='quick'),
-      cstickLeft:cstickDir==='left',cstickRight:cstickDir==='right',
-      cstickUp:cstickDir==='up',cstickDown:cstickDir==='down',
+      cstickLeft:(cstickDir||cstickHeldDir)==='left'||cstickSide<0,
+      cstickRight:(cstickDir||cstickHeldDir)==='right'||cstickSide>0,
+      cstickUp:(cstickDir||cstickHeldDir)==='up',
+      cstickDown:(cstickDir||cstickHeldDir)==='down',
+      cstickHeld:!!cstickHeldDir,
       cstickHeavy:!!cstickDir&&cstickMode==='heavy',
       shield:held('Schild')||(touchHere&&touch.shield),
       grab:held('Greifen')||(touchHere&&touch.grab),
@@ -13303,5 +13407,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-95',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-96',{updateViaCache:'none'}).catch(() => {});
 }

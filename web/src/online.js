@@ -120,7 +120,7 @@ export const INPUT_FIELDS = [
   'jumpPressed','quickPressed','specialPressed','shieldPressed',
   'grabPressed','poundPressed','ladderPressed','sprintPressed',
   'attack','attackPressed',
-  'cstickLeft','cstickRight','cstickUp','cstickDown','cstickHeavy'
+  'cstickLeft','cstickRight','cstickUp','cstickDown','cstickHeavy','cstickHeld'
 ];
 
 export function inputToWire(input) {
@@ -1922,6 +1922,7 @@ export function stateChecksum(state) {
       r(p.knockFlightT), r(p.knockFlightVx), r(p.knockFlightVy),
       r(p.knockRecoverT), p.attackKind || '', r(p.attackT),
       p.upWhirlHitsDone || 0, p.upWhirlHitMask || 0,
+      r(p.spinAngleDeg), p.spinSide || 0, p.upQuickSideBuffer || 0,
       p.neutralKickHitMask || 0,
       r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT));
   }
