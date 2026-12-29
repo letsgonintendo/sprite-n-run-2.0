@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('online-73') && sw.includes('online-73') &&
-     basic.includes('online-73') && menus.includes('online-73'),
-     'Cache-Bust online-73');
+  ok(html.includes('online-74') && sw.includes('online-74') &&
+     basic.includes('online-74') && menus.includes('online-74'),
+     'Cache-Bust online-74');
 }
 console.log(`shield: ${n} ok`);

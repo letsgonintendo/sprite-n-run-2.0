@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-online-73';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-73', 'src/browser-guard.js?v=online-73', 'src/basic.js?v=online-73', 'src/menus.js?v=online-73', 'src/maps.js?v=online-73', 'src/art.js?v=online-73', 'src/music.js?v=online-73', 'src/online.js?v=online-73', 'src/autosave.js?v=online-73', 'src/device-tts.js?v=online-73', 'src/chat.js?v=online-73', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-online-74';
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-74', 'src/browser-guard.js?v=online-74', 'src/basic.js?v=online-74', 'src/menus.js?v=online-74', 'src/maps.js?v=online-74', 'src/art.js?v=online-74', 'src/music.js?v=online-74', 'src/online.js?v=online-74', 'src/autosave.js?v=online-74', 'src/device-tts.js?v=online-74', 'src/chat.js?v=online-74', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

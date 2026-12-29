@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-73">
+  <link rel="stylesheet" href="styles.css?v=online-74">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -482,9 +482,12 @@
             <h3>🧰 Schatztruhen: Timing ist alles</h3>
             <p>Die kleinen <strong>Schatztruhen</strong> zeigen am Schloss nacheinander ihr Item. Löst du eine aus, klappt der Deckel nach hinten auf, die Truhe bleibt offen und es fliegen <strong>2 Münzen nacheinander</strong> in deine Hand und werden weggesteckt – oder eine <strong>Dose</strong>, die du wie immer trinkst.
               Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du den Block
-              auslöst, kommt heraus. Das geht <strong>von unten</strong> (dagegenspringen)
-              und <strong>von oben nur mit der Stampfattacke</strong> (Ground Pound) –
-              bloßes Landen löst nichts aus. Warte also auf dein
+              auslöst, kommt heraus. <strong>jeder Angriff aktiviert die Truhe</strong> –
+              von <strong>jeder Seite</strong>: Schlag, Slide, Spike-Tritt, Laserpeitsche,
+              Rakete, Ladungsschuss, Energieball, Bombe, Stampfattacke und Fußball.
+              Die Truhe wird dabei <strong>nicht zerstört</strong>, das Loot kommt normal
+              heraus, und jede Truhe geht <strong>genau einmal</strong> auf. Auch von unten
+              dagegenspringen geht weiter – bloßes Landen löst nichts aus. Warte also auf dein
               Wunsch-Item und löse den Block dann aus – von der Seite, die gerade passt!
               Geöffnete Truhen bleiben <strong>offen und leer</strong> stehen – sie gehen erst wieder zu, wenn eine <strong>neue Sprite</strong> die Map zurücksetzt, dann ist auch ihr Loot zurück.
               Die Schatztruhen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
@@ -646,7 +649,7 @@
               Drehst du dich im Lauf um und greifst, ist es ein <strong>Pivot-Grab</strong> mit großer Reichweite gegen Gegner im Rücken.
               <strong>Roll-Cancel-Boost-Grab</strong>: im Dash erst <strong>Schild</strong>, dann sofort <strong>Schnellangriff</strong> (kurzes Fenster), bevor die Rolle herauskommt – der Schwung schießt dich weit vor; Schild und Schnell gleichzeitig ist nur ein normaler Dash-Grab, und Greifen am Rollen-Start allein bricht die Rolle nicht ab.
               <strong>Boost-Grab</strong>: Dash-Angriff (Schnell im Sprint-Tempo vorwärts) in den ersten Frames mit <strong>Greifen</strong> abbrechen, der Schwung geht in den Grab über – mit Richtung umkehren als Boost-Pivot-Grab.
-              <strong>Tomahawk-Grab</strong>: leer springen, als würdest du angreifen, und kurz vor der Landung Greifen drücken – der Griff löst bei der Landung sofort aus.
+              <strong>Luft-Grab</strong>: In der Luft <strong>Greifen</strong> drücken – die Laserpeitsche fährt sofort aus. Trifft sie, ist der Gegner <strong>gestunnt/eingewickelt</strong> und <strong>du ziehst dich an ihn heran</strong> (nicht umgekehrt). Bis zum Wurf <strong>schwebt ihr beide auf gleicher Höhe</strong>, dann steuerst du frisch in eine Richtung: <strong>hinten</strong> wirft dein Arm und dein Tritt kickt ihn von der Peitsche weg, <strong>oben</strong> wird er hoch geschleudert, <strong>vorne</strong> bekommt er einen Schaden-Ball direkt ab und wird weggeworfen, <strong>unten</strong> zieht dein Arm ihn kurz hoch und schleudert ihn dann als Spike runter (Schaden beim Boden-Aufprall). <strong>alle vier Luft-Würfe machen 10 %</strong> Schaden.
               So öffnest du Gegner, die aus Angst vor deinem Angriff Schild halten. Alle Greif-Varianten laufen über die <strong>Laserpeitsche</strong>: Sie hängt <strong>zusammengerollt blau leuchtend an deiner Hüfte</strong> (schwarzer Griff mit Carbon-Optik), deine Hand greift sie und wirft sie mit <strong>kleinen Blitzen</strong> aus. Trifft sie, gibt es einen <strong>Peitschenhieb-Sound</strong>, die Schnur wird von wabbelig <strong>sofort straff</strong>, das Ende <strong>wickelt sich um Körper und Arme</strong> des Gegners (er zappelt) und er wird <strong>herangezogen</strong>. Alle Greif-Varianten haben <strong>doppelte Länge</strong> und das sichtbare Peitschenende zeigt exakt die Reichweite. Verfehlt der Griff, bist du offen und verwundbar – Dash-, Pivot- und Boost-Grab am längsten. Hast du den Gegner, drücke <strong>Greifen erneut für bis zu 3 Schläge à 10 %</strong>. Loslassen geht nur durch Werfen: <strong>frisch nach oben, unten, rechts oder links steuern</strong> wirft ihn dorthin. <strong>Nach unten</strong> schlägt ihn auf den Boden und lässt ihn noch eine Character-Länge diagonal in deine Blickrichtung abprallen. Machst du <strong>2 Sekunden nichts</strong>, löst sich der Grab automatisch; jeder Schlag startet diese 2 Sekunden neu – <strong>aber nach dem 3. Grab-Schlag hast du nur noch 0,5 Sekunden</strong>, um per Richtung zu werfen, sonst befreit sich der Gegner automatisch (kein Schaden, wieder normal steuerbar).</p><p>
               <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du <strong>jederzeit</strong> abbrechen, in der Schwebephase und im Sturz – drücke einfach den <strong>Sprung-Knopf</strong>. Der Cancel-Sprung hat <strong>exakt dieselbe Höhe wie ein normaler Sprung</strong>. Danach ist die Stampfattacke sofort wieder verfügbar: Stampfen, canceln, stampfen, canceln – <strong>Fliegen ist ausdrücklich beabsichtigt</strong>.
               Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
@@ -1274,8 +1277,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-73"></script>
-    <script type="module" src="src/basic.js?v=online-73"></script>
-    <script type="module" src="src/menus.js?v=online-73"></script>
+<script type="module" src="src/browser-guard.js?v=online-74"></script>
+    <script type="module" src="src/basic.js?v=online-74"></script>
+    <script type="module" src="src/menus.js?v=online-74"></script>
 </body>
 </html>

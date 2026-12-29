@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-73';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-74';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-73';
+  from './art.js?v=online-74';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-73';
+  from './online.js?v=online-74';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -909,6 +909,7 @@ export const GRAB_VARIANTS = Object.freeze({
   pivot:      Object.freeze({ reach: 220, cooldown: 0.80, label: 'Pivot-Grab' }),
   rollcancel: Object.freeze({ reach: 224, cooldown: 0.92, label: 'Roll-Cancel-Boost-Grab' }),
   tomahawk:   Object.freeze({ reach: 168, cooldown: 0.66, label: 'Tomahawk-Grab' }),
+  air:        Object.freeze({ reach: 168, cooldown: 0.72, label: 'Luft-Grab' }),
 });
 export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand).reach;
 // Laserpeitsche (Leon 2026-12-29 20:34): Der Grab laeuft
@@ -925,6 +926,31 @@ export const LASER_WHIP_SPEC = Object.freeze({
   grip:'#111827', carbon:'#1f2937',
   pullMin:0.16, pullMax:0.34, wrapTurns:3,
 });
+// Luft-Grab (Leon 2026-12-29 21:32): Peitsche in der Luft
+// auswerfen, Treffer stunnt, Greifer zieht SICH an den Gegner
+// heran, beide schweben auf gleicher Hoehe bis zum Wurf.
+// Alle vier Luft-Wuerfe exakt 10 % (runter erst beim
+// Boden-Aufprall). Boden-Grab unveraendert.
+export const AIR_GRAB_SPEC = Object.freeze({
+  throwDamage: 10, downLiftSeconds: 0.16, downLiftPx: 38,
+  downSpikeVy: 980, downBounceVy: -520,
+  animSeconds: 0.36,
+});
+export function airThrowPose(p) {
+  if (!p || !(p.airThrowAnimT > 0) || !p.airThrowDir)
+    return { active:false, dir:'', phase:'', progress:0,
+      armLift:0, kick:0 };
+  const total = p.airThrowAnimDur || AIR_GRAB_SPEC.animSeconds;
+  const progress = Math.max(0, Math.min(1, 1 - p.airThrowAnimT / total));
+  const wave = Math.sin(Math.PI * progress);
+  return { active:true, dir:p.airThrowDir,
+    phase:p.airThrowPhase || 'throw', progress,
+    armLift:p.airThrowDir === 'up' ? wave
+      : p.airThrowDir === 'down'
+        ? (p.airThrowPhase === 'downLift' ? progress : -wave)
+        : p.airThrowDir === 'back' ? -wave * 0.7 : wave * 0.35,
+    kick:p.airThrowDir === 'back' ? wave : 0 };
+}
 export const whipPullDuration = dist => Math.max(
   LASER_WHIP_SPEC.pullMin, Math.min(LASER_WHIP_SPEC.pullMax,
     LASER_WHIP_SPEC.pullMin + Math.abs(dist || 0) / 850));
@@ -1909,8 +1935,44 @@ export function breakableBlocksInBox(box) {
   }
   return out;
 }
-export function hitBlocksInBox(state, box, by = null, sourceId = null) {
+// Item-Block/Truhe per Angriff (Leon 2026-12-29 21:32):
+// JEDER Angriff von JEDER Seite aktiviert sie genau einmal
+// (Loot normal in die Hand des Angreifers), zerstoert sie
+// aber nie. usedItems in hitItemCube ist die Einmal-Sperre,
+// bis Sprite-Reset/Rundenstart die Truhe wieder schliesst.
+export function itemBlocksInBox(box) {
+  const out = [], seen = new Set();
+  const tx0 = Math.floor(box.x / UNIT), tx1 = Math.floor((box.x + box.w) / UNIT);
+  const ty0 = Math.floor(box.y / UNIT), ty1 = Math.floor((box.y + box.h) / UNIT);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const b = blockAt(tx, ty);
+    if (!b || b.ch !== '?') continue;
+    const key = `${b.tx},${b.ty}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (overlap(box, { x: b.tx * UNIT, y: b.ty * UNIT, w: UNIT, h: UNIT }) ||
+        overlap(box, { x: tx * UNIT, y: ty * UNIT, w: UNIT, h: UNIT }))
+      out.push(b);
+  }
+  return out;
+}
+export function activateItemBlockWithAttack(state, b, by = null) {
+  if (!state || !by || b?.ch !== '?') return false;
+  return hitItemCube(state, by, b);
+}
+export function activateItemBlocksInBox(state, box, by = null) {
+  let count = 0;
+  for (const b of itemBlocksInBox(box))
+    if (activateItemBlockWithAttack(state, b, by)) count++;
+  return count;
+}
+export function hitBlocksInBox(state, box, by = null, sourceId = null,
+    opts = {}) {
   let result = false;
+  // Truhe zuerst: Angriff aktiviert sie von jeder Seite,
+  // auch wenn dieselbe Hitbox zugleich einen Block reisst.
+  if (activateItemBlocksInBox(state, box, by)) result = 'item';
+  if (opts.itemOnly) return result;
   for (const b of breakableBlocksInBox(box)) {
     const r = hitBlockWithAttack(state, b, by, sourceId);
     if (r === 'broken') result = 'broken';
@@ -2223,6 +2285,10 @@ export function makePlayer(id, x) {
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     whipPullT: 0, whipPullDur: 0, whipFromDx: 0, whipFromY: 0, whipBound: false,
+    airGrab: false, airThrowChoice: '', airThrowAnimT: 0,
+    airThrowAnimDur: 0, airThrowDir: '', airThrowPhase: '',
+    airThrowFace: 1, airSpikeImpact: null, whipSelfFromX: 0,
+    airThrowPhaseT: 0,
     pummelCount: 0, pummelAnimT: 0, throwStunT: 0, downBounceT: 0,
     prevInputLeft: false, prevInputRight: false,
     prevInputUp: false, prevInputDown: false,
@@ -2503,10 +2569,12 @@ export function updatePortals(state, dt) {
       state.players[p.heldBy].holding = false;
       state.players[p.heldBy].holdT = 0;
       state.players[p.heldBy].whipPullT = 0;
+      state.players[p.heldBy].airGrab = false;
     }
     if (p.holding) for (const foe of state.players)
       if (foe.heldBy === p.id) { foe.heldBy = -1; foe.whipBound = false; }
-    p.whipPullT = 0; p.whipBound = false;
+    p.whipPullT = 0; p.whipBound = false; p.airGrab = false;
+    p.airSpikeImpact = null;
     for (const foe of state.players)
       if (foe.screwTarget === p.id) foe.screwTarget = -1;
     p.heldBy = -1; p.holding = false; p.holdT = 0;
@@ -3158,7 +3226,7 @@ export function chestOpen01(state, tx, ty) {
 }
 function hitItemCube(state, p, b) {
   const key = `${b.tx},${b.ty}`;
-  if (state.usedItems?.has(key)) return; // offen + leer
+  if (state.usedItems?.has(key)) return false; // offen + leer
   if (!state.usedItems) state.usedItems = new Map();
   state.usedItems.set(key, 1); // bis Sprite-Reset verbraucht
   const kind = itemBoxKind(state, b.tx, b.ty);
@@ -3170,7 +3238,7 @@ function hitItemCube(state, p, b) {
   bumpMoveSound(state, 'chestopen'); // Schloss + Deckel knarrt
   if (!itemAllowed(state, kind, p.id)) {
     state.message = `${p.name}: Schatztruhe – ${kind === 'dose' ? '🥫 Dose' : '🪙 Münzen'} für dich aus (Item-Regeln)`;
-    return;
+    return true;
   }
   if (!state.itemFlights) state.itemFlights = [];
   const fromX = b.tx * UNIT + UNIT / 2, fromY = b.ty * UNIT + UNIT * 0.4;
@@ -3190,6 +3258,7 @@ function hitItemCube(state, p, b) {
       CHEST_SPEC.flightSeconds;
     state.message = `${p.name}: 🧰 Truhe auf – 🪙 2 Münzen nacheinander in die Hand …`;
   }
+  return true;
 }
 export function resetRound(state) {
   // Random Map: naechste Runde = neue Map, nie direkt dieselbe.
@@ -3546,6 +3615,14 @@ export function updateEmptyCans(state, dt) {
       can.vx = -can.vx * 0.5; can.vr = can.vx / 11;
     }
     if (can.y > WORLD.h + 60) return false;
+    // Getretene Dose ist ein Angriff: Truhe aktivieren
+    // (Loot fuer den Treter), Dose verschwindet (Leon 21:32).
+    if (can.armed && Math.abs(can.vx) > 120 &&
+        activateItemBlocksInBox(state,
+          { x: can.x - can.w / 2, y: can.y - can.h / 2,
+            w: can.w, h: can.h },
+          state.players[can.kickedBy]))
+      return false;
     // Seitlich treten: Character laeuft gegen die liegende Dose
     for (const p of state.players) {
       if (p.out || p.coffinT > 0) continue;
@@ -3915,7 +3992,8 @@ export function releaseGrab(state, holder) {
   const foe = foeFor(state, holder);
   if (holder.holding) { holder.holding = false; holder.holdT = 0;
     holder.pummelCount = 0; holder.pummelAnimT = 0; }
-  holder.whipPullT = 0;
+  holder.whipPullT = 0; holder.airGrab = false;
+  holder.airThrowChoice = ''; holder.airThrowPhase = '';
   if (foe.heldBy === holder.id) {
     foe.heldBy = -1; foe.whipBound = false;
     foe.invuln = Math.max(foe.invuln, 0.18);
@@ -4118,6 +4196,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   if (knock.grabThrow) { // Wurf: Schild schuetzt nicht mehr
     victim.shielding = false; victim.heldBy = -1; victim.whipBound = false;
     attacker.holding = false; attacker.whipPullT = 0;
+    attacker.airGrab = false; attacker.airThrowChoice = '';
     attacker.holdT = 0; attacker.pummelCount = 0; attacker.pummelAnimT = 0;
     victim.throwStunT = knock.throwStun ?? 0.35;
   } else if (victim.heldBy >= 0 && victim.heldBy !== attacker.id) return false;
@@ -4345,11 +4424,21 @@ export function tryGrab(state, attacker, victim) {
   victim.heldBy = attacker.id;
   victim.whipBound = true; // Peitschenende um Koerper + Arme
   attacker.holding = true;
+  // Luft-Grab (Leon 21:32): Gegner gestunnt/eingewickelt,
+  // Greifer zieht sich an ihn heran statt umgekehrt.
+  attacker.airGrab = attacker.grabKind === 'air' || !attacker.grounded;
+  attacker.airThrowChoice = ''; attacker.airThrowPhase = '';
+  if (attacker.airGrab) {
+    victim.attackT = 0; victim.vx = 0; victim.vy = 0;
+    victim.grounded = false; attacker.vx = 0; attacker.vy = 0;
+    attacker.grounded = false;
+  }
   // Von wabbelig sofort straff + heranziehen (Leon): Pull
   // startet am Trefferpunkt, Dauer nach Distanz, danach
-  // erst Strikes/Wuerfe wie bisher.
+  // erst Strikes/Wuerfe wie bisher (Luft: Richtung waehlen).
   attacker.whipFromDx = loopDelta(attacker.x, victim.x);
-  attacker.whipFromY = victim.y;
+  attacker.whipFromY = attacker.airGrab ? attacker.y : victim.y;
+  attacker.whipSelfFromX = attacker.x;
   attacker.whipPullDur = whipPullDuration(attacker.whipFromDx);
   attacker.whipPullT = attacker.whipPullDur;
   state.whipCrackCount = (state.whipCrackCount || 0) + 1;
@@ -4360,7 +4449,9 @@ export function tryGrab(state, attacker, victim) {
   attacker.pummelCd = 0; attacker.pummelCount = 0;
   attacker.pummelAnimT = 0;
   attacker.attackT = 0; attacker.hitDone = true;
-  state.message = `${attacker.name}: Laserpeitsche trifft ${victim.name} – straff, eingewickelt, herangezogen! Greifen = Schlag (max. 3×10 %), Richtung = Wurf`;
+  state.message = attacker.airGrab
+    ? `${attacker.name}: Luft-Grab! ${victim.name} gestunnt – ich ziehe mich heran, Richtung = Wurf (alle 10 %)`
+    : `${attacker.name}: Laserpeitsche trifft ${victim.name} – straff, eingewickelt, herangezogen! Greifen = Schlag (max. 3×10 %), Richtung = Wurf`;
   return true;
 }
 // Fussball-Hit-Sequenz (Leon): Der getroffene Gegner wird
@@ -4618,6 +4709,7 @@ export function stepPlayer(state, p, input, dt) {
   }
   p.pummelCd = Math.max(0, (p.pummelCd||0) - dt);
   p.pummelAnimT = Math.max(0, (p.pummelAnimT||0) - dt);
+  p.airThrowAnimT = Math.max(0, (p.airThrowAnimT||0) - dt);
   p.downBounceT = Math.max(0, (p.downBounceT||0) - dt);
   p.spikeBounceT = Math.max(0, (p.spikeBounceT||0) - dt);
   if (p.spikeBounce) {
@@ -4688,34 +4780,141 @@ export function stepPlayer(state, p, input, dt) {
   }
   if (p.holding) {
     p.vx = 0; p.shielding = false; p.ducking = false;
+    if (p.airGrab) { p.vy = 0; p.grounded = false; }
+    const freshThrowDir = freshDown ? 'down'
+      : freshUp ? 'up'
+      : freshRight ? (p.face > 0 ? 'forward' : 'back')
+      : freshLeft ? (p.face < 0 ? 'forward' : 'back') : '';
+    if (p.airGrab && p.airThrowPhase === 'downLift') {
+      // Runter-Luftwurf Phase 1 (Leon): eigener Arm zieht den
+      // eingewickelten Gegner kurz hoch, dann Phase 2 Slam.
+      p.airThrowPhaseT = Math.max(0, (p.airThrowPhaseT || 0) - dt);
+      const lift = 1 - p.airThrowPhaseT /
+        Math.max(0.001, AIR_GRAB_SPEC.downLiftSeconds);
+      foeP.x = wrapX(p.x + p.face * (p.w + 6));
+      foeP.y = p.y - AIR_GRAB_SPEC.downLiftPx *
+        Math.sin(Math.min(1, lift) * Math.PI / 2);
+      foeP.face = -p.face; foeP.grounded = false;
+      foeP.vx = 0; foeP.vy = 0;
+      if (p.airThrowPhaseT <= 0) {
+        // Phase 2: Arm schleudert runter = Spike. Schaden
+        // exakt 10 % erst beim Boden-Aufprall (airSpikeImpact),
+        // nicht schon beim Loslassen (Leon).
+        const face = p.face;
+        p.holding = false; p.holdT = 0; p.pummelCount = 0;
+        p.airGrab = false; p.airThrowChoice = '';
+        p.airThrowPhase = 'downSlam';
+        p.airThrowAnimDur = 0.3; p.airThrowAnimT = 0.3;
+        foeP.heldBy = -1; foeP.whipBound = false;
+        foeP.invuln = 0; foeP.throwStunT = 0.65;
+        foeP.vx = face * 70; foeP.vy = AIR_GRAB_SPEC.downSpikeVy;
+        foeP.grounded = false;
+        foeP.airSpikeImpact = { by: p.id,
+          damage: AIR_GRAB_SPEC.throwDamage };
+        p.attackCd = Math.max(p.attackCd, 0.35);
+        p._moveSound = 'airthrowdownslam';
+        state.message = `${p.name}: Arm runter – Spike! Aufprall −10 %`;
+      }
+      moveAndCollide(state, p, dt);
+      return;
+    }
     if (p.whipPullT > 0) {
-      // Straffe Peitsche zieht den eingewickelten Gegner
-      // heran (Leon); erst danach Strikes/Wuerfe, das
-      // 2-s-Fenster startet nach dem Heranziehen neu.
+      // Richtung schon waehrend des Heranziehens waehlbar
+      // (Leon Luft-Grab): frischer Druck wird gepuffert.
+      if (p.airGrab && freshThrowDir) p.airThrowChoice = freshThrowDir;
       p.whipPullT = Math.max(0, p.whipPullT - dt);
       const u = 1 - p.whipPullT / Math.max(0.001, p.whipPullDur || 1);
       const e = 1 - Math.pow(1 - u, 2.2);
-      const fromX = p.x + (p.whipFromDx || 0);
-      const toX = p.x + p.face * (p.w + 6);
-      foeP.x = wrapX(fromX + loopDelta(fromX, toX) * e);
-      foeP.y = (p.whipFromY ?? foeP.y) +
-        (p.y - (p.whipFromY ?? foeP.y)) * e;
-      foeP.face = -p.face; foeP.grounded = p.grounded;
-      foeP.vx = 0; foeP.vy = 0;
-      if (p.whipPullT <= 0) p.holdT = GRAB_SPEC.holdIdleTime;
+      if (p.airGrab) {
+        // Greifer zieht SICH an den gestunnten Gegner heran,
+        // bis beide auf gleicher Hoehe schweben (Leon).
+        const fromX = p.whipSelfFromX ?? p.x;
+        const toX = foeP.x - p.face * (p.w + 6);
+        p.x = wrapX(fromX + loopDelta(fromX, toX) * e);
+        p.y = (p.whipFromY ?? p.y) + (foeP.y - (p.whipFromY ?? p.y)) * e;
+        p.vx = 0; p.vy = 0; p.grounded = false;
+        foeP.face = -p.face; foeP.grounded = false;
+        foeP.vx = 0; foeP.vy = 0;
+        if (p.whipPullT <= 0) {
+          p.x = wrapX(foeP.x - p.face * (p.w + 6));
+          p.y = foeP.y; // exakt gleiche Hoehe, schwebend
+          p.holdT = GRAB_SPEC.holdIdleTime;
+        }
+      } else {
+        // Straffe Peitsche zieht den eingewickelten Gegner
+        // heran (Leon Boden-Grab); erst danach Strikes/Wuerfe.
+        const fromX = p.x + (p.whipFromDx || 0);
+        const toX = p.x + p.face * (p.w + 6);
+        foeP.x = wrapX(fromX + loopDelta(fromX, toX) * e);
+        foeP.y = (p.whipFromY ?? foeP.y) +
+          (p.y - (p.whipFromY ?? foeP.y)) * e;
+        foeP.face = -p.face; foeP.grounded = p.grounded;
+        foeP.vx = 0; foeP.vy = 0;
+        if (p.whipPullT <= 0) p.holdT = GRAB_SPEC.holdIdleTime;
+      }
       moveAndCollide(state, p, dt);
       return;
     }
     p.holdT -= dt;
     foeP.x = wrapX(p.x + p.face * (p.w + 6)); foeP.y = p.y;
-    foeP.face = -p.face; foeP.grounded = p.grounded;
+    foeP.face = -p.face;
+    foeP.grounded = p.airGrab ? false : p.grounded;
+    if (p.airGrab) { foeP.vx = 0; foeP.vy = 0; }
     // Loslassen nur durch frisches Steuern in eine Richtung
-    // (Leon): hoch/runter/rechts/links wirft sofort dorthin.
-    const throwDir = freshDown ? 'down'
-      : freshUp ? 'up'
-      : freshRight ? (p.face > 0 ? 'forward' : 'back')
-      : freshLeft ? (p.face < 0 ? 'forward' : 'back') : '';
-    if (throwDir) {
+    // (Leon); Luft: gepufferte Wahl aus dem Heranziehen gilt.
+    const throwDir = p.airGrab
+      ? (freshThrowDir || p.airThrowChoice || '') : freshThrowDir;
+    if (throwDir && p.airGrab) {
+      // Alle Luft-Wuerfe exakt 10 % (Leon 21:32), Animation
+      // durch eigene Glieder (airThrowPose), Sounds dazu.
+      p.airThrowDir = throwDir; p.airThrowFace = p.face;
+      p.airThrowAnimDur = AIR_GRAB_SPEC.animSeconds;
+      p.airThrowAnimT = AIR_GRAB_SPEC.animSeconds;
+      p.airThrowChoice = '';
+      if (throwDir === 'down') {
+        p.airThrowPhase = 'downLift';
+        p.airThrowPhaseT = AIR_GRAB_SPEC.downLiftSeconds;
+        p.airThrowAnimDur = AIR_GRAB_SPEC.downLiftSeconds + 0.3;
+        p.airThrowAnimT = p.airThrowAnimDur;
+        p._moveSound = 'airthrowdownlift';
+        state.message = `${p.name}: Arm zieht ${foeP.name} kurz hoch …`;
+      } else if (throwDir === 'forward') {
+        // 10%-Schaden-Ball direkt ab + weggeworfen (Leon):
+        // sichtbarer Ball trifft sofort, kein Doppelschaden.
+        const face = p.face;
+        p.holding = false; p.holdT = 0; p.pummelCount = 0;
+        p.airGrab = false; p.airThrowPhase = 'throw';
+        foeP.heldBy = -1; foeP.whipBound = false;
+        foeP.invuln = 0; foeP.throwStunT = 0.38;
+        foeP.vx = face * 120; foeP.vy = -60; foeP.grounded = false;
+        if (!state.projectiles) state.projectiles = [];
+        state.projectiles.push({ kind: 'airthrowball', owner: p.id,
+          x: foeP.x + foeP.w / 2 - face * 12, y: foeP.y + foeP.h / 2,
+          vx: face * 640, vy: -40, r: 18, w: 36, h: 36,
+          life: 0.5, percentDamage: AIR_GRAB_SPEC.throwDamage,
+          originX: p.x + p.w / 2, prevX: p.x + p.w / 2,
+          grabThrow: true, ratio: 0.4 });
+        p.attackCd = Math.max(p.attackCd, 0.35);
+        p._moveSound = 'airthrowball';
+        state.message = `${p.name}: Schaden-Ball direkt (−10 %) + Vorwärtswurf!`;
+      } else if (throwDir === 'back') {
+        // Arm wirft nach hinten + eigener Tritt kickt ihn
+        // von der Peitsche weg (Leon), exakt 10 %.
+        p._moveSound = 'airthrowkick';
+        state.message = `${p.name}: Arm wirft + Tritt kickt ${foeP.name} von der Peitsche weg (−10 %)!`;
+        hurt(state, p, foeP, -p.face,
+          { x: 580, y: -260, grabThrow: true, throwStun: 0.38,
+            percentDamage: AIR_GRAB_SPEC.throwDamage });
+        p.attackCd = Math.max(p.attackCd, 0.35);
+      } else { // up: einfach hoch geschleudert, exakt 10 %
+        p._moveSound = 'airthrowup';
+        state.message = `${p.name}: ${foeP.name} hoch geschleudert (−10 %)!`;
+        hurt(state, p, foeP, p.face,
+          { x: 90, y: -740, grabThrow: true, throwStun: 0.42,
+            percentDamage: AIR_GRAB_SPEC.throwDamage });
+        p.attackCd = Math.max(p.attackCd, 0.35);
+      }
+    } else if (throwDir) {
       const knock = throwDir === 'up'
         ? { x: 120, y: -640, grabThrow: true, throwStun: 0.38,
             percentDamage: DAMAGE_SPEC.throwUp }
@@ -4738,16 +4937,13 @@ export function stepPlayer(state, p, input, dt) {
         : throwDir === 'back' ? 'Rückwurf' : 'Vorwärtswurf'}!`;
       hurt(state, p, foeP, tdir, knock);
       p.attackCd = Math.max(p.attackCd, 0.35);
-    } else if (input.grabPressed && p.pummelCd <= 0 &&
+    } else if (!p.airGrab && input.grabPressed && p.pummelCd <= 0 &&
         (p.pummelCount || 0) < GRAB_SPEC.pummelMax) {
       // Mehrfach Grab druecken = bis zu 3 Schlaege a exakt
-      // 10 % (Leon). Jeder Schlag startet das 2-s-Fenster neu.
+      // 10 % (Leon, Boden-Grab). Jeder Schlag startet 2 s neu.
       p.pummelCd = GRAB_SPEC.pummelCooldown;
       p.pummelCount = (p.pummelCount || 0) + 1;
       p.pummelAnimT = 0.24;
-      // Nach dem 3. Schlag nur 0,5 s Wurf-Fenster (Leon),
-      // sonst befreit sich der Gegner automatisch. Davor
-      // bleibt die 2-s-Inaktivitaetsregel.
       p.holdT = p.pummelCount >= GRAB_SPEC.pummelMax
         ? 0.5 : GRAB_SPEC.holdIdleTime;
       foeP.invuln = 0;
@@ -4759,20 +4955,24 @@ export function stepPlayer(state, p, input, dt) {
       state.thudCount = (state.thudCount || 0) + 1;
       state.thudLevel = Math.max(0.15, GRAB_SPEC.pummelDamage / 60);
       foeP.hitAnimT = 0.24;
-      state.message = p.pummelCount >= GRAB_SPEC.pummelMax ? `${p.name}: Grab-Schlag 3/3 (−10 % → ${Math.ceil(foeP.percent)} %) – 0,5 s zum Werfen!` : `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)`;
+      state.message = p.pummelCount >= GRAB_SPEC.pummelMax ? `${p.name}: Grab-Schlag 3/3 (−10 % → ${Math.ceil(foeP.percent)} %) – 0,5 s zum Werfen!` : `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)` ;
       if (foeP.percent <= 0) {
         p.holding = false; p.holdT = 0; p.pummelCount = 0;
-        p.whipPullT = 0; foeP.heldBy = -1; foeP.whipBound = false;
+        p.whipPullT = 0; p.airGrab = false;
+        foeP.heldBy = -1; foeP.whipBound = false;
         startCoffin(state, p, foeP);
       }
+    } else if (p.airGrab && input.grabPressed) {
+      state.message = `${p.name}: Luft-Grab – Richtung wählen = Wurf (alle 10 %)`;
     } else if (input.grabPressed &&
         (p.pummelCount || 0) >= GRAB_SPEC.pummelMax) {
-      // Vierter und weitere Grab-Drücke: kein weiterer Schlag,
-      // und sie starten das 2-s-Fenster auch nicht neu.
       state.message = `${p.name}: Maximal 3 Grab-Schläge – 0,5 s: Richtung = Wurf, sonst frei!`;
     } else if (p.holdT <= 0) {
+      const wasAir = p.airGrab;
       releaseGrab(state, p);
-      state.message = (p.pummelCount||0) >= GRAB_SPEC.pummelMax ? `${foeP.name} befreit sich automatisch (0,5 s nach 3. Schlag vorbei)!` : `${foeP.name} wird nach 2 Sekunden losgelassen!`;
+      state.message = wasAir
+        ? `${foeP.name} wird nach 2 Sekunden Schweben losgelassen!`
+        : (p.pummelCount||0) >= GRAB_SPEC.pummelMax ? `${foeP.name} befreit sich automatisch (0,5 s nach 3. Schlag vorbei)!` : `${foeP.name} wird nach 2 Sekunden losgelassen!`;
     }
     moveAndCollide(state, p, dt);
     return;
@@ -5222,6 +5422,13 @@ export function stepPlayer(state, p, input, dt) {
       // Dauer 1,2 s bis voll. Loslassen feuert NICHT mehr.
       p.chargeT = Math.min(CHARGE_SPEC.duration,
         (p.chargeT || 0) + dt);
+      // Wachsende Ladekugel ist ein Angriff: beruehrt sie eine
+      // Truhe (auch hinter dem Schuetzen), aktiviert sie sie
+      // genau einmal, zerstoert sie nie (Leon 21:32).
+      const ratio = chargeRatio(p.chargeT);
+      const c = chargeBallCenter(p, ratio), cr = chargeBallRadius(ratio);
+      activateItemBlocksInBox(state,
+        { x: c.x - cr, y: c.y - cr, w: cr * 2, h: cr * 2 }, p);
     }
   }
   const startMove = (kind) => {
@@ -5276,13 +5483,17 @@ export function stepPlayer(state, p, input, dt) {
     else if (p.grounded && QUICK_KINDS.includes(kind)) p.vx = 0;
     if (kind === 'fair') p.vx += p.face * 70;
   };
-  // Tomahawk-Grab: Greifen kurz vor der Landung druecken wird
-  // gepuffert und loest bei der Landung sofort aus (leerer Sprung,
-  // Gegner erwartet einen Luftangriff und haelt Schild).
-  if (input.grabPressed && !p.grounded) p.grabBuffer = 0.20;
-  const grabPressed = !!input.grabPressed || (p.grabBuffer > 0 && p.grounded);
+  // Luft-Grab (Leon 21:32): Greifen in der Luft faehrt die
+  // Peitsche SOFORT aus (kein Tomahawk-Puffer mehr). Treffer:
+  // Gegner gestunnt, Greifer zieht sich an ihn heran, beide
+  // schweben gleich hoch bis zum Wurf (alle Wuerfe 10 %).
+  const grabPressed = !!input.grabPressed;
   const grabFree = p.grounded && !p.charging && !p.football && !recoveryActive && p.shieldBreakT <= 0 &&
     p.shieldStun <= 0 && p.landingLag <= 0;
+  const airGrabFree = !p.grounded && !p.charging && !p.football &&
+    !recoveryActive && p.shieldBreakT <= 0 && p.shieldStun <= 0 &&
+    p.landingLag <= 0 && !p.poundPhase && !p.climbing &&
+    p.missileFreezeT <= 0 && p.dodgeT <= 0;
   const startGrab = (kind) => {
     p.grabKind = kind;
     p.grabDash = kind === 'dash' || kind === 'boostgrab' ||
@@ -5300,6 +5511,7 @@ export function stepPlayer(state, p, input, dt) {
     else if (kind === 'pivot') p.vx = p.face * 220;
     else if (kind === 'dash') p.vx = p.face * 380;
     else p.vx *= 0.25;
+    if (kind === 'air') p.vy *= 0.35; // Peitsche faehrt aus
     bumpMoveSound(state, 'whipthrow');
     state.message = `${p.name}: Laserpeitsche – ${GRAB_VARIANTS[kind].label}`;
   };
@@ -5338,7 +5550,11 @@ export function stepPlayer(state, p, input, dt) {
   const simultaneousDashGrab = shieldPressed && quickPressed && grabFree &&
     p.attackT <= 0 && p.attackCd <= 0 && p.dodgeT <= 0 &&
     Math.abs(vxStart) >= MOVE.tripleMinSpeed;
-  if (boostCancel) {
+  if (grabPressed && airGrabFree && p.attackCd <= 0 &&
+      p.attackT <= 0) {
+    if (dir !== 0) p.face = dir;
+    startGrab('air');
+  } else if (boostCancel) {
     if (dir !== 0 && dir === -faceStart) { p.face = dir; startGrab('boostpivot'); }
     else startGrab('boostgrab');
   } else if (rollCancelGrab) {
@@ -5350,7 +5566,7 @@ export function stepPlayer(state, p, input, dt) {
       p.dodgeT <= 0 && p.attackT <= 0) {
     // Varianten wie im Guide: Shield-Grab aus dem Schild,
     // Dash-Grab im Sprint-Tempo, Pivot-Grab beim Umdrehen im
-    // Lauf (Gegner im Ruecken), Tomahawk aus dem leeren Sprung.
+    // Lauf (Gegner im Ruecken). Luft = Luft-Grab oben.
     // Weiter = Whiff offener. In der Rolle greift man nicht:
     // Greifen am Rollen-Start bricht die Rolle nicht ab.
     const wasShielding = p.shielding;
@@ -5358,7 +5574,6 @@ export function stepPlayer(state, p, input, dt) {
       Math.abs(vxStart) >= 260;
     if (pivot) p.face = dir;
     startGrab(pivot ? 'pivot'
-      : p.grabBuffer > 0 && !input.grabPressed ? 'tomahawk'
       : Math.abs(p.vx) >= MOVE.tripleMinSpeed ? 'dash'
       : wasShielding ? 'shield' : 'stand');
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
@@ -5509,13 +5724,13 @@ export function stepPlayer(state, p, input, dt) {
         }
       }
     } else if (attackIsActive(p) && !p.hitDone) {
-      // Angriff gegen zerbrechlichen Block (Leon 20:30):
-      // 2 Treffer brechen ihn, 1. reisst an. Greifen zaehlt
-      // nicht (kein Schlag), alles andere schon - auch
-      // Slide/Spike-Tritt/Fair-Multi (1x pro Angriff).
-      if (p.attackKind !== 'grab')
-        for (const box of attackHitboxes(p))
-          hitBlocksInBox(state, box, p, `m${p.id}:${p.attackSeq || 0}`);
+      // Jeder Angriff jeder Seite aktiviert die Truhe genau
+      // einmal (Leon 21:32) - auch die Laserpeitsche. Gegen
+      // zerbrechliche Bloecke zaehlt Greifen weiter nicht
+      // (kein Schlag, Leon 20:30), alles andere schon.
+      for (const box of attackHitboxes(p))
+        hitBlocksInBox(state, box, p, `m${p.id}:${p.attackSeq || 0}`,
+          { itemOnly: p.attackKind === 'grab' });
       const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
       const foeBox = playerBodyBox(foe, foeX);
@@ -5675,6 +5890,22 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return true;
   };
+  // Luft-Grab (Leon 21:32): Bot wirft die Peitsche in der
+  // Luft legitim aus, wenn der Gegner auf gleicher Hoehe in
+  // Reichweite Schild haelt oder in Recovery offen ist
+  // (Grab kontert Schild, keine unmoeglichen Inputs).
+  if (profile.grab && !spriteTarget && !me.grounded && !me.football &&
+      !me.poundPhase && !me.holding && me.heldBy < 0 &&
+      Math.abs(foeDx) > 50 && Math.abs(foeDx) < 150 &&
+      Math.abs(foeDy) < 70 && me.attackCd <= 0 && me.attackT <= 0 &&
+      (me._botGrabCd || 0) <= 0 &&
+      (foe.shielding || foe.shieldBreakT > 0 || foe.landingLag > 0) &&
+      rollT(0.55 + level * 0.045)) {
+    input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+    input.grab = true; input.grabPressed = true;
+    me._botGrabCd = 1.15 - level * 0.06;
+    return input;
+  }
   // Kopf frei? Gegen eine Plattform ueber sich zu springen ist
   // der Sprung-Loop unter Sprite-Plattformen (Training).
   const headClear = (tiles = 3) => {
@@ -6052,6 +6283,17 @@ export function botInput(state, dt, botPlayerId = 1) {
   }
   if (me.holding) {
     stop();
+    if (me.airGrab) {
+      // Luft-Grab (Leon 21:32): waehrend Heranziehen keine
+      // Richtung (frischer Druck danach), dann deterministisch
+      // werfen: schwach = Spike runter, sonst vorwaerts-Ball.
+      if (me.whipPullT <= 0 && me.airThrowPhase !== 'downLift') {
+        if (level >= 6 && (foe.percent ?? 500) <= 120) input.down = true;
+        else if (me.face > 0) input.right = true;
+        else input.left = true;
+      }
+      return input;
+    }
     const maxPummel = Math.min(profile.pummelMax, GRAB_SPEC.pummelMax);
     // Nach 3. Schlag nur 0,5 s Wurf-Fenster (Leon): Bot wirft
     // sofort, auch niedrige Stufen (sie schlagen seltener zu).
@@ -6079,6 +6321,20 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (level >= 8 && Math.abs(foeDx) > 35) {
       input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     } else stop();
+    return input;
+  }
+  // Luft-Grab (Leon 21:32): Bot wirft die Peitsche in der
+  // Luft legitim aus, wenn der Gegner auf gleicher Hoehe in
+  // Reichweite ist (keine unmoeglichen Inputs).
+  if (profile.grab && !me.grounded && !me.football && !me.poundPhase &&
+      Math.abs(foeDx) > 50 && Math.abs(foeDx) < 150 &&
+      Math.abs(foeDy) < 70 && me.attackCd <= 0 && me.attackT <= 0 &&
+      me._botGrabCd <= 0 &&
+      (foe.shielding || foe.shieldBreakT > 0 || foe.landingLag > 0) &&
+      rollT(0.30 + level * 0.06)) {
+    input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+    input.grab = true; input.grabPressed = true;
+    me._botGrabCd = 1.15 - level * 0.06;
     return input;
   }
   // Gegner (NPC) ausweichen / slide-angreifen.
@@ -6262,8 +6518,8 @@ export function botInput(state, dt, botPlayerId = 1) {
   }
   // Profi-Punish (Stufe 8+, Training): Whiff, Landung oder
   // Schild-Stun des Gegners sofort mit Grab bestrafen, statt
-  // erst auf den Decision-Tick zu warten. Tomahawk: im Fallen
-  // gegen ein Schild Grab puffern (loest bei Landung aus).
+  // erst auf den Decision-Tick zu warten. Luft-Grab: im
+  // Fallen gegen ein Schild Peitsche sofort auswerfen.
   if (level >= 8 && !spriteTarget && me.attackCd <= 0 &&
       me.attackT <= 0 && !me.charging && me._botGrabCd <= 0 &&
       Math.abs(foeDy) < 85 && rollT(profile.punishUse)) {
@@ -6282,7 +6538,8 @@ export function botInput(state, dt, botPlayerId = 1) {
       return input;
     }
     if (!me.grounded && foe.shielding && Math.abs(foeDx) < 135 &&
-        foeDy > 35 && me.vy > 140) {
+        Math.abs(foeDy) < 70 && me.vy > 60) {
+      input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
       input.grab = true; input.grabPressed = true;
       me._botGrabCd = 1.15 - level * 0.06;
       return input;
@@ -6657,6 +6914,7 @@ export function setPlayerAway(state, idx, away = true) {
     pl.invuln = 9999; pl.vx = 0; pl.vy = 0;
     pl.charging = false; pl.shielding = false;
     pl.holding = false; pl.heldBy = -1; pl.whipPullT = 0; pl.whipBound = false;
+    pl.airGrab = false; pl.airThrowChoice = ''; pl.airThrowPhase = '';
   }
   return true;
 }
@@ -6803,6 +7061,30 @@ export function step(state, inputs, dt) {
       wallSliding:p.wallSliding, sprinting:p.sprinting,
       holding:p.holding, charging:p.charging };
   }
+  // Runter-Luftwurf (Leon 21:32): Spike-Schaden exakt 10 %
+  // erst beim Aufprall auf Boden/Plattform, dann Abpraller.
+  // Ins Todesloch ohne Flaeche gibt es keinen Aufprall.
+  for (const p of state.players) {
+    if (!p.airSpikeImpact || !p.grounded || p.out || p.coffinT > 0)
+      continue;
+    const atk = state.players[p.airSpikeImpact.by] || p;
+    const dmg = p.airSpikeImpact.damage;
+    p.airSpikeImpact = null;
+    p.percent = Math.max(0, (p.percent ?? PERCENT_SPEC.max) - dmg);
+    p.lastPercentDamage = dmg;
+    dropSpriteOnPercentHit(state, p, atk);
+    p.damageTintT = 0.28; p.damageTintLevel = dmg;
+    p.hitAnimT = 0.24;
+    state.thudCount = (state.thudCount || 0) + 1;
+    state.thudLevel = Math.max(0.15, dmg / 60);
+    bumpMoveSound(state, 'smash');
+    state.message = `SPIKE-Aufprall! ${p.name} −10 % → ${Math.ceil(p.percent)} %`;
+    p.vy = AIR_GRAB_SPEC.downBounceVy;
+    p.vx = (atk.face || 1) * 90;
+    p.grounded = false; p.invuln = Math.max(p.invuln || 0, 0.35);
+    p.throwStunT = Math.max(p.throwStunT || 0, 0.3);
+    if (p.percent <= 0) startCoffin(state, atk, p);
+  }
   updateBlockBallFx(state, dt); // Block-Bump + Item-Flug in Hand
   updatePortals(state, dt); // Portale beidseitig (Leon)
   updateDeathHoles(state, dt); // Todesloecher (Leon)
@@ -6827,7 +7109,11 @@ export function step(state, inputs, dt) {
           w: pr.r*2, h: Math.abs(pr.y-pr.prevY)+pr.r*2 };
         if (overlap(box, playerBodyBox(foe, fx))) { hitFoe = foe; break; }
       }
+      const sweptBox = { x: pr.x-pr.r, y: Math.min(pr.prevY,pr.y)-pr.r,
+        w: pr.r*2, h: Math.abs(pr.y-pr.prevY)+pr.r*2 };
       if (hitFoe) explodeUpEnergy(state, pr, hitFoe);
+      else if (itemBlocksInBox(sweptBox).length)
+        explodeUpEnergy(state, pr); // Truhe von jeder Seite
       else {
         const edgeY = pr.vy >= 0 ? pr.y + pr.r : pr.y - pr.r;
         const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(edgeY/UNIT));
@@ -6848,14 +7134,23 @@ export function step(state, inputs, dt) {
     pr.sweptOnce = true;
     pr.x = wrapX(pr.x + pr.vx * dt);
     const atk = state.players[pr.owner];
+    // Swept-Weg: Rakete/Ladung/Schaden-Ball aktiviert jede
+    // Truhe auf dem Weg genau einmal, tunnelt nie vorbei
+    // (Leon 21:32), zerstoert sie aber nicht.
+    const swept = projectileSweptBox(pr);
+    const openedChest = activateItemBlocksInBox(state, swept, atk);
+    let hitAnyFoe = false;
     for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
     const fx = nearestLoopX(foe.x, pr.x);
-    const box = projectileSweptBox(pr);
+    const box = swept;
     if (pr.life > 0 && overlap(box, playerBodyBox(foe, fx))) {
       const ratio = pr.kind === 'charge'
         ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
       const projHit = hitEfficiencyForBox(box, foe, fx);
-      const knock = pr.kind === 'missile'
+      const knock = pr.kind === 'airthrowball'
+        ? { x:560, y:-280, grabThrow:true, throwStun:0.38,
+            percentDamage:AIR_GRAB_SPEC.throwDamage }
+        : pr.kind === 'missile'
         ? { x:460, y:-280, shieldDamage:18, percentDamage:DAMAGE_SPEC.missile,
             efficiency:projHit.efficiency, hitPoint:projHit.point }
         : { x:430 + 190 * ratio, y:-300,
@@ -6863,15 +7158,19 @@ export function step(state, inputs, dt) {
             percentDamage:clampPercentDamage(pr.percentDamage ??
               (pr.full ? PERCENT_SPEC.maxDamage : 60 * ratio)),
             efficiency:projHit.efficiency, hitPoint:projHit.point };
-      if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) pr.life = 0;
+      if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) {
+        pr.life = 0; hitAnyFoe = true;
+      }
     }
     }
+    if (openedChest && !hitAnyFoe) pr.life = 0; // an Truhe gestoppt
     const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(pr.y/UNIT));
-    if (tile) {
+    if (tile && pr.life > 0) {
       // Projektil-Treffer zaehlt (Leon 20:30): Rakete/
       // Ladungsschuss reissen an bzw. brechen beim 2. Mal.
-      // Plattformen/Truhen stoppen nur, zaehlen nie.
-      if (isBreakableBlock(tile))
+      // Truhe wird aktiviert (21:32), nie zerstoert.
+      if (tile.ch === '?') activateItemBlockWithAttack(state, tile, atk);
+      else if (isBreakableBlock(tile))
         hitBlockWithAttack(state, tile, atk,
           `pr${pr._seq}`);
       pr.life = 0;
@@ -8020,6 +8319,45 @@ if (typeof document !== 'undefined') {
         backHand = { x: cx + f * (7 + zap2 * 3), y: hip.y - 8 + zap * 2 };
         elbow = { x: cx + f * 15, y: shoulder.y + 26 - zap * 3 };
         hand = { x: cx - f * (7 - zap2 * 3), y: hip.y - 4 - zap * 2 };
+      }
+      // Luft-Wurf-Animation durch eigene Glieder (Leon 21:32):
+      // hinten Arm wirft + Bein tritt, oben Arm schleudert,
+      // vorne Kanonenarm feuert den Ball, unten Arm erst hoch
+      // (zieht Gegner mit) dann runter (Slam). Kein Overlay.
+      const atp = airThrowPose(p);
+      if (atp.active && p.heldBy < 0) {
+        const tf = p.airThrowFace || f;
+        const wave = Math.sin(Math.PI * atp.progress);
+        if (atp.dir === 'back') {
+          backHand = { x: cx - tf * (18 + 30 * wave),
+            y: shoulder.y + 6 - 14 * wave };
+          backElbow = { x: (backShoulder.x + backHand.x) / 2,
+            y: backShoulder.y + 16 };
+          const kickLeg = legs[1];
+          kickLeg.knee = { x: hip.x - tf * (14 + 16 * atp.kick),
+            y: hip.y + 12 - 8 * atp.kick };
+          kickLeg.foot = { x: hip.x - tf * (24 + 34 * atp.kick),
+            y: hip.y + 22 - 18 * atp.kick };
+        } else if (atp.dir === 'up') {
+          backHand = { x: cx + tf * (10 + 18 * wave),
+            y: shoulder.y - 12 - 34 * wave };
+          backElbow = { x: backShoulder.x + tf * 12,
+            y: backShoulder.y - 8 - 14 * wave };
+        } else if (atp.dir === 'forward') {
+          elbow = { x: shoulder.x + tf * 24, y: shoulder.y + 2 };
+          hand = { x: shoulder.x + tf * ARM_LENGTH, y: shoulder.y };
+          backHand = { x: cx - tf * (16 + 12 * wave),
+            y: shoulder.y + 18 };
+          backElbow = { x: backShoulder.x - tf * 10,
+            y: backShoulder.y + 20 };
+        } else if (atp.dir === 'down') {
+          const liftK = atp.phase === 'downLift' ? atp.progress : 0;
+          const slamK = atp.phase === 'downSlam' ? wave : 0;
+          backHand = { x: cx + tf * (30 + 8 * slamK),
+            y: shoulder.y + 8 - 44 * liftK + 46 * slamK };
+          backElbow = { x: (backShoulder.x + backHand.x) / 2,
+            y: backShoulder.y + 18 - 22 * liftK + 16 * slamK };
+        }
       }
       const design = charArt(p.charId, p.id);
       // Fanghand / Einstecken: eigener Arm (Leon-Regel)
@@ -10146,7 +10484,10 @@ if (typeof document !== 'undefined') {
         itemcatch:[740,520,.10], pocket:[660,990,.14],
         portal:[520,1040,.28], portalsuck:[900,240,.34], portalpeek:[300,620,.18],
         deathfall:[700,60,.55], dair:[520,180,.18],
-        smash:[180,42,.34], spikebounce:[130,520,.24] }[kind] || [400,600,.1];
+        smash:[180,42,.34], spikebounce:[130,520,.24],
+        airthrowkick:[300,90,.22], airthrowup:[420,980,.24],
+        airthrowball:[880,320,.20], airthrowdownlift:[300,760,.18],
+        airthrowdownslam:[760,140,.24] }[kind] || [400,600,.1];
       if (kind === 'whipcrack' || kind === 'whipthrow') {
         // Peitschenhieb: Noise-Snap + scharfer Crack; Wurf:
         // abfallendes Zischen der Laser-Schnur (Leon).
@@ -10161,6 +10502,17 @@ if (typeof document !== 'undefined') {
         src.connect(nf); nf.connect(ng); ng.connect(bellCtx.destination);
         src.start(t0);
         if (crack) {
+          // Leichtes Brennen + elektrisches Zischen der Blitze
+          // nach dem Peitschenhieb (Leon 20:35).
+          const burn = bellCtx.createBufferSource();
+          burn.buffer = noiseBuf(0.34);
+          const bf = bellCtx.createBiquadFilter();
+          bf.type = 'bandpass'; bf.frequency.value = 4200; bf.Q.value = 0.8;
+          const bg = bellCtx.createGain();
+          bg.gain.setValueAtTime(vol * 0.85, t0 + 0.02);
+          bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.36);
+          burn.connect(bf); bf.connect(bg); bg.connect(bellCtx.destination);
+          burn.start(t0 + 0.02);
           const snap = bellCtx.createOscillator(), sg = bellCtx.createGain();
           snap.type = 'square';
           snap.frequency.setValueAtTime(3200, t0);
@@ -10172,7 +10524,7 @@ if (typeof document !== 'undefined') {
         }
       }
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
-      osc.type = ['slide','land','chestopen','dair','smash','spikebounce'].includes(kind) ? 'triangle' : 'sine';
+      osc.type = ['slide','land','chestopen','dair','smash','spikebounce','airthrowkick','airthrowdownslam'].includes(kind) ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
       osc.frequency.exponentialRampToValueAtTime(spec[1], t0 + spec[2]);
       g.gain.setValueAtTime(0.0001, t0);
@@ -11205,5 +11557,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-73',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-74',{updateViaCache:'none'}).catch(() => {});
 }

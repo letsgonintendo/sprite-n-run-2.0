@@ -1908,7 +1908,9 @@ export function stateChecksum(state) {
     parts.push(p.charId || '', r(p.x), r(p.y), r(p.vx), r(p.vy),
       r(p.percent), p.sprites || 0, p.coins || 0, p.lives ?? '',
       p.kos || 0, p.roundWins || 0, p.face || 1,
-      p.football ? 1 : 0, p.climbing ? 1 : 0, r(p.shieldHp));
+      p.football ? 1 : 0, p.climbing ? 1 : 0, r(p.shieldHp),
+      p.holding ? 1 : 0, p.heldBy ?? -1, p.airGrab ? 1 : 0,
+      p.airThrowPhase || '', p.airSpikeImpact ? 1 : 0);
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,
@@ -1929,6 +1931,11 @@ export function stateChecksum(state) {
   const cracked = state.blockHits instanceof Map
     ? [...state.blockHits.keys()] : Object.keys(state.blockHits || {});
   parts.push(cracked.sort().join(','));
+  // Geoeffnete Truhen: beide Seiten sehen denselben
+  // offen/leer-Zustand (Angriff aktiviert genau einmal).
+  const used = state.usedItems instanceof Map
+    ? [...state.usedItems.keys()] : Object.keys(state.usedItems || {});
+  parts.push(used.sort().join(','));
   return hashState(parts.join('|'));
 }
 

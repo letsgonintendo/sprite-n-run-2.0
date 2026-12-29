@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression online-73: charArt muss id/player liefern,
+  // Regression online-74: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -220,24 +220,24 @@ for (const viewH of [430, 591, 720, 932, 1280])
      'Halbe Ladung trifft Duckende (linear gross)');
   const s = makeState('2p', { map:'Grasland' }); ground(s);
   const [p, foe] = s.players;
-  p.x = 800; p.face = 1; foe.x = 1020; foe.y = p.y; foe.ducking = true;
+  p.x = 1100; p.face = 1; foe.x = 1420; foe.y = p.y; foe.ducking = true;
   ok(playerBodyBox(foe).y === foe.y + DUCK_TOP,
      'Duck-Hitbox = Duck-Pose');
   // Rakete ueber Duckendem: kein Treffer
-  s.projectiles.push({ kind:'missile', owner:0, x:900, y:p.y + 30,
+  s.projectiles.push({ kind:'missile', owner:0, x:1200, y:p.y + 30,
     vx:620, r:9, w:36, h:16, life:1.6 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
   ok(foe.percent === 150, 'Rakete geht ueber Duckendem hinweg');
   // Kleiner Ball ueber Duckendem: kein Treffer
-  foe.ducking = true; foe.x = 1020; foe.y = p.y;
-  s.projectiles.push({ kind:'charge', owner:0, x:900, y:p.y + 30,
+  foe.ducking = true; foe.x = 1420; foe.y = p.y;
+  s.projectiles.push({ kind:'charge', owner:0, x:1200, y:p.y + 30,
     vx:700, r:chargeBallRadius(0.1), life:1.6, ratio:0.1,
     percentDamage:6 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
   ok(foe.percent === 150, 'Kleiner Ball geht ueber Duckendem hinweg');
   // Linear gewachsener Ball trifft Duckenden
-  foe.ducking = true; foe.x = 1020; foe.y = p.y; foe.invuln = 0;
-  s.projectiles.push({ kind:'charge', owner:0, x:900, y:p.y + 30,
+  foe.ducking = true; foe.x = 1420; foe.y = p.y; foe.invuln = 0;
+  s.projectiles.push({ kind:'charge', owner:0, x:1200, y:p.y + 30,
     vx:700, r:chargeBallRadius(0.75), life:1.6, ratio:0.75,
     percentDamage:45 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
