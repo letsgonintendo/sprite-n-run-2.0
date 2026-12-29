@@ -18,12 +18,12 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
 // Move-Wahl Boden/Luft
 {
   const s=makeState('2p'),p=s.players[0]; ground(s);
-  ok(attackKindFor({},p)==='jab','Boden neutral = Jab');
+  ok(attackKindFor({},p)==='uppercut','Boden neutral = Uppercut');
   ok(attackKindFor({right:true},p)==='ftilt','Boden vorwaerts = Beinkick');
   p.sprinting=true;p.vx=430;
   ok(attackKindFor({right:true},p)==='dash','Sprint-Tempo = Dash-Schulter');
   p.sprinting=false;p.vx=0;p.grounded=false;p.face=1;
-  ok(attackKindFor({},p)==='nair','Luft neutral = Drehkick');
+  ok(attackKindFor({},p)==='jab','Luft neutral = Spin-Kick');
   ok(attackKindFor({right:true},p)==='fair','Luft vorwaerts = Flammenstoss');
   ok(attackKindFor({left:true},p)==='bair','Luft rueckwaerts = Rueckkick');
   ok(attackKindFor({up:true},p)==='upwhirl','Luft hoch Schnell = Luftwirbel');
@@ -41,10 +41,10 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
   p.x=500;p.face=1;foe.x=1500;foe.y=p.y;
   step(s,[quick,idle],DT);
-  ok(p.attackKind==='jab','Neutral Paper-Doppeltritt startet');
+  ok(p.attackKind==='uppercut','Neutral Boden Uppercut startet');
   run(s,idle,120);
   step(s,[quick,idle],DT);
-  ok(p.attackKind==='jab','Neutral erneut = Doppeltritt, kein Jab-Combo');
+  ok(p.attackKind==='uppercut','Neutral erneut = Uppercut');
 }
 // Ladungsschuss Toggle: druecken laedt ohne Halten, erneut druecken feuert
 {
@@ -112,6 +112,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-92') && sw.includes('online-92'),'Cache-Bust online-92');
+  ok(html.includes('online-94') && sw.includes('online-94'),'Cache-Bust online-94');
 }
 console.log(`samus tests ${n} ok`);

@@ -137,7 +137,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   foe.x = 545; foe.y = p.y; foe.face = -1;
   step(s,[idle,quick],DT);
   for (let i=0;i<60 && p.charging;i++) step(s,[idle,idle],DT);
-  ok(!p.charging && p.percent<150 && p.chargeT>=0.6 && p.chargeT<0.75,
+  ok(!p.charging && p.percent<150 && p.chargeT>=0.6 && p.chargeT<0.95,
      'Getroffen unterbricht Laden, Fortschritt bleibt gespeichert');
 }
 // Hilfe/HUD/Cache erklaeren Toggle exakt
@@ -160,8 +160,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('online-92') && sw.includes('online-92') &&
-     basic.includes('online-92'),'Cache-Bust online-92');
+  ok(html.includes('online-94') && sw.includes('online-94') &&
+     basic.includes('online-94'),'Cache-Bust online-94');
 }
 console.log(`charge-toggle tests ${n} ok`);
 

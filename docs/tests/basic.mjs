@@ -29,7 +29,7 @@ s.players[0].x=500; s.players[1].x=560; s.players[0].face=1;
 for(let i=0;i<10;i++) step(s,[idle,idle],1/120);
 step(s,[{...idle,attackPressed:true},idle],1/120);
 for(let i=0;i<30;i++) step(s,[idle,idle],1/120); // Windup -> aktive Frames
-ok(s.players[1].percent===144,'Jab -6 %');
+ok(s.players[1].percent===139,'Uppercut -11 %');
 ok(s.players[1].vx>0,'knockback');
 ok(s.players[0].attackCd>0,'cooldown');
 // CPU bewegt sich / kein Crash lange Simulation

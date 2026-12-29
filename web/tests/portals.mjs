@@ -6,9 +6,9 @@ import { makeState, portalPairsForMap, updatePortals,
   updateEnemies, PORTAL_SPEC, clampPortalPairCount } from '../src/basic.js';
 import { MAPS } from '../src/maps.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(clampPortalPairCount()===3&&clampPortalPairCount(0)===0&&
+ok(clampPortalPairCount()===0&&clampPortalPairCount(0)===0&&
    clampPortalPairCount(5)===5&&clampPortalPairCount(99)===5&&
-   clampPortalPairCount(-2)===0,'Portal-Regler 0-5, Standard 3');
+   clampPortalPairCount(-2)===0,'Portal-Regler 0-5, Standard AUS');
 for (const map of MAPS) {
   for (let count=0;count<=5;count++)
     ok(portalPairsForMap(map,count).length===count,
@@ -41,7 +41,7 @@ for (const map of MAPS) {
   ok(pairs.some(q=>q.b.orient==='ceiling'),
     map.id+' mindestens ein Loch unter Plattform');
 }
-const s=makeState('2p',{mapId:'pipes',enemyCount:12});
+const s=makeState('2p',{mapId:'pipes',enemyCount:12,portalPairCount:3});
 const pair=s.portals[0], p=s.players[0];
 const place=(portal)=>{p.portalInside='';p.portalCd=0;p.portalSuck=null;p.portalPrev=null;p.vy=0;p.grounded=false;
   p.x=portal.x-p.w/2;
@@ -74,7 +74,7 @@ for (const [name,setup] of [
   ['Reconnect',q=>{q.reconnectT=2;}],
   ['Klettern',q=>{q.climbing=true;}],
 ]) {
-  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0,portalPairCount:3});
   const q=st.players[0], portal=st.portals[0].a;
   q.x=portal.x-q.w/2; q.y=portal.top-q.h;
   q.portalInside=''; q.portalCd=0; q.portalPrev=null; setup(q);
@@ -82,7 +82,7 @@ for (const [name,setup] of [
   ok(!!q.portalSuck,name+' beruehrt Eingang -> Sog');
 }
 {
-  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0,portalPairCount:3});
   const q=st.players[0], foe=st.players[1], portal=st.portals[0].a;
   q.x=portal.x-q.w/2; q.y=portal.top-q.h;
   q.heldBy=1; foe.holding=true;
@@ -91,7 +91,7 @@ for (const [name,setup] of [
     'Gegriffen beruehrt Eingang -> Sog, Grab geloest');
 }
 {
-  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0,portalPairCount:3});
   const q=st.players[0], portal=st.portals[0].a;
   q.x=portal.x-q.w/2; q.y=portal.top+30; q.vy=1050;
   q.portalPrev={x:q.x,y:portal.top-q.h-80};
@@ -101,7 +101,7 @@ for (const [name,setup] of [
 {
   // Ausgang erst herausfliegen lassen, erneutes Drauffallen
   // ist eine neue Beruehrung und zieht wieder hinein.
-  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0,portalPairCount:3});
   const q=st.players[0], portal=st.portals[0].b;
   q.x=portal.x-q.w/2;
   q.y=portal.orient==='ceiling'?portal.top+6:portal.top-q.h-2;

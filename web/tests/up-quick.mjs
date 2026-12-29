@@ -112,7 +112,7 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
 {
  const {s,p}=setup();p.y-=240;p.grounded=false;
  step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
- ok(p.attackKind==='nair','erst Quick startet Luftangriff');
+ ok(p.attackKind==='jab','erst Quick startet Luft-Spin-Kick');
  step(s,[{...idle,up:true},idle],DT);
  ok(p.attackKind==='upwhirl'&&upWhirlVisual(p).active,
   'dann hoch im Puffer = Wirbel');

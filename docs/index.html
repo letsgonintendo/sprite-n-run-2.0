@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-92">
+  <link rel="stylesheet" href="styles.css?v=online-94">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -443,7 +443,7 @@
               mittig auf deiner Hälfte). Schaden zieht Prozent ab – von
               <strong>150 % runter auf 0 %</strong>. Leichte Quick-Treffer machen wenig,
               schwere Spezial-/Stampf-/Fußball-Treffer mehr, aber
-              <strong>kein Treffer macht mehr als 30 %</strong> auf einmal, nur der voll geladene Wirbel-Ball macht <strong>60 %</strong>. Jeder Treffer mit Prozent-Abzug lässt sofort eine Sprite fallen, Mini-Gegner machen halb so viel Schaden wie ein normaler Character. <strong>Knockback:</strong> Je weniger Restprozent du hast, desto weiter und höher schleudert dich derselbe Schlag. <strong>Unter 50 %</strong> fliegst du etwa <strong>1 Sekunde mit 5× Maximalgeschwindigkeit</strong> in Flammen und ohne Steuerung weg; danach hast du die Kontrolle zurück und das Momentum klingt logisch ab. <strong>Unten + Spezial (Bombe)</strong> setzt Momentum kurz zurück, fliegt minimal nach oben und cancelt Fastfall; jeder Momentum-Cancel schaltet Fastfall aus. <strong>Unten + Schnell (Spike-Tritt)</strong> macht einen Fastfall dagegen nicht langsamer.
+              <strong>kein Treffer macht mehr als 30 %</strong> auf einmal, nur der voll geladene Wirbel-Ball macht <strong>60 %</strong>. Jeder Treffer mit Prozent-Abzug lässt sofort eine Sprite fallen, Mini-Gegner machen halb so viel Schaden wie ein normaler Character. <strong>Knockback:</strong> Je weniger Restprozent du hast, desto weiter und höher schleudert dich derselbe Schlag. <strong>Unter 50 %</strong> fliegst du mit <strong>5× Maximalgeschwindigkeit</strong> in Flammen und ohne Steuerung weg – aber <strong>nie weiter als eine Characterlänge aus dem Sichtbereich des anderen heraus</strong> (Maximum für alle Geschwindigkeiten, die Flugdauer wird entsprechend verkürzt, die Geschwindigkeit nicht); danach hast du die Kontrolle zurück und das Momentum klingt logisch ab. <strong>Unten + Spezial (Bombe)</strong> setzt Momentum kurz zurück, fliegt minimal nach oben und cancelt Fastfall; jeder Momentum-Cancel schaltet Fastfall aus. <strong>Unten + Schnell (Spike-Tritt)</strong> macht einen Fastfall dagegen nicht langsamer.
               Bei <strong>0 %</strong> kommt der <strong>Sarg mit christlichem Kreuz</strong>
               und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen und du
               respawnst mit wieder 150 %. Einen Sprite verlierst du erst beim
@@ -475,7 +475,7 @@
               <strong>❚❚ Pause</strong> (Plus/Menu/Options, Tastatur P).
               Richtungen über Stick, Steuerkreuz oder WASD/Pfeile. Alles frei umbelegbar.
               <strong>Rechter Stick = Quick Attack:</strong> Richtung <strong>flicken</strong> macht exakt dieselbe Quick Attack wie diese Richtung + Schnell – <strong>in der Luft ohne Abweichung</strong> (hoch = 145°-Luftwirbel, runter = Spike-Tritt, Seite = Fair in Flick-Richtung). Am Boden entscheidet die Reihenfolge: <strong>nicht laufen</strong> = erst Quick Attack, dann Laufen (Beinkick, du stoppst); <strong>während du läufst</strong> = erst Laufen, dann Quick Attack in Flick-Richtung (<strong>Fast Attack</strong>/Dash). Stick nur halten feuert nicht erneut – erst loslassen, dann neu flicken. Neutral macht keine Attacke. <strong>Rechter Stick reindrücken bleibt Leiter</strong>; Stick-Attacks sind <strong>nicht entbindbar</strong> und stehen nicht in der Tastenbelegung.
-              <strong>Quick oder Heavy je Richtung:</strong> Direkt <strong>über der Tastenbelegung</strong> in den <strong>Controller Settings</strong> öffnet <strong>„Rechter Stick: Quick / Heavy Attacks“</strong> ein Fenster mit dem Stick in der Mitte (zeigt live deine Bewegung) und einem <strong>Switch in jede Richtung</strong> – oben, unten, links und rechts einzeln auf Quick oder Heavy stellbar, je Spieler mit <strong>Auto-Save</strong>. Richtungen und Reihenfolge bleiben exakt gleich, in der Luft exakt wie Richtung+Angriff: <strong>Heavy hoch = orangener Fußball, Heavy runter = Bombe, Heavy Seite = Rakete</strong> in Flick-Richtung. Neutral macht keine Attacke.</p>
+              <strong>Quick oder Heavy je Richtung:</strong> Direkt <strong>über der Tastenbelegung</strong> in den <strong>Controller Settings</strong> öffnet <strong>„Rechter Stick: Quick / Heavy Attacks“</strong> ein Fenster mit dem Stick in der Mitte (zeigt live deine Bewegung) und einem <strong>Switch in jede Richtung</strong> – oben, unten, links und rechts einzeln auf Quick oder Heavy stellbar, je Spieler mit <strong>Auto-Save</strong>. Richtungen und Reihenfolge bleiben exakt gleich, in der Luft exakt wie Richtung+Angriff: <strong>Heavy hoch = orangener Fußball, Heavy runter = Bombe, Heavy Seite = Rakete</strong> in Flick-Richtung. Neutral-Stick macht keine Attacke. <strong>Neutral+Schnell am Boden = Uppercut</strong> (boxt den Gegner diagonal eine Characterlänge weg, prozentbedingt viel weiter, unter 50 % Flammenflug); <strong>Neutral+Schnell in der Luft = Spin-Kick</strong> mit zwei Paper-Tritten und blauen Sohlenflammen.</p>
             <h3>🛡 Schubsen / Schild (PUSH)</h3>
             <p>Der große <strong>⚔ Angriff</strong>-Button unten rechts ist
               <strong>Schubsen/Schild</strong>: Stoße deinen Gegner weg – am besten
@@ -749,10 +749,10 @@
               Einstellungen → Gegner auf der Map und direkt darunter
               Gegner-Schwierigkeit. Unter Stufe 6 sind sie One-Hit,
               ab Stufe 6 brauchen sie 2 Treffer, ab Stufe 9 drei.
-              Angriff, Projektil, Bombe oder Sprung auf den Kopf besiegt
+              Auch mit dem <strong>Lasso</strong> kannst du Gegner greifen (doppelte Grab-Länge): <strong>Grab-Schlag und Wurf zählen je genau 1 Treffer</strong> gegen ihre HP (1/2/3 je Schwierigkeit) – stärkere überleben also ggf. Angriff, Projektil, Bombe oder Sprung auf den Kopf besiegt
               sie (+1 Münze, Respawn nach 8 s). Seitenkontakt verletzt
               dich – Schild blockt.</p>
-            <p><strong>🌀 Portale:</strong> In den Spieleinstellungen stellst du 0–5 Portalpaare ein (0 = aus, Standard 3). Sie sind
+            <p><strong>🌀 Portale:</strong> In den Spieleinstellungen stellst du 0–5 Portalpaare ein (0 = aus, Standard: aus – wie Gegner standardmäßig aus). Sie sind
               Löcher nur im Boden oder unter Plattformen – niemals auf
               Plattformen oder an Wänden. Egal, welche Ausführung du
               machst: Berührst du einen Eingang, wirst du
@@ -1334,8 +1334,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-92"></script>
-    <script type="module" src="src/basic.js?v=online-92"></script>
-    <script type="module" src="src/menus.js?v=online-92"></script>
+<script type="module" src="src/browser-guard.js?v=online-94"></script>
+    <script type="module" src="src/basic.js?v=online-94"></script>
+    <script type="module" src="src/menus.js?v=online-94"></script>
 </body>
 </html>

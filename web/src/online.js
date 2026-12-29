@@ -1914,6 +1914,7 @@ export function stateChecksum(state) {
       p.climbing ? 1 : 0, r(p.shieldHp),
       p.holding ? 1 : 0, p.heldBy ?? -1, p.airGrab ? 1 : 0,
       p.spriteLassoMode ? 1 : 0, p.lassoPulling ? 1 : 0,
+      p.enemyLassoMode ? 1 : 0, p.holdingEnemy ?? -1,
       p.lassoTargetKind || '', p.lassoTargetId || 0,
       p.airThrowPhase || '', p.airSpikeImpact ? 1 : 0,
       r(p.turnT), p.turnFrom || 1, p.turnTo || 1,
@@ -1934,7 +1935,8 @@ export function stateChecksum(state) {
     parts.push(d.id || 0, r(d.x), r(d.y), d.lassoBy ?? -1,
       d.lassoWrapped ? 1 : 0);
   for (const e of state.enemies || [])
-    parts.push(e.type, r(e.x), r(e.y), e.state || '', e.hp ?? '');
+    parts.push(e.type, r(e.x), r(e.y), e.state || '', e.hp ?? '',
+      e.heldBy ?? -1);
   for (const c of state.coins || []) parts.push(c.taken ? 1 : 0);
   // Zerbrochene Bloecke inkl. Loch-Abdeckungen: beide Seiten
   // muessen denselben offenen/versperrten Zustand sehen.

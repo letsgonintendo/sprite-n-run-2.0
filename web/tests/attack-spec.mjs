@@ -24,7 +24,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const s = makeState('2p'), p = s.players[0]; ground(s);
   p.x = 500; p.face = 1; s.players[1].x = 1500;
   step(s,[quick,idle],DT);
-  ok(p.attackKind === 'jab' && p.vx === 0,'Erst Schlag = Jab, Character stoppt sofort');
+  ok(p.attackKind === 'uppercut' && p.vx === 0,'Erst Schlag = Uppercut, Character stoppt sofort');
   const x0 = p.x;
   run(s,{...idle,right:true},24); // danach lenken
   ok(p.x === x0 && p.vx === 0 && p.face === 1,
@@ -117,7 +117,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(p.grounded && !p.football,'Bodenkontakt verwandelt zurueck');
   p.attackCd = 0;
   step(s,[quick,idle],DT);
-  ok(['jab','dash'].includes(p.attackKind) && p.attackT > 0,'Nach Landung auf Oberflaeche wieder Angriff');
+  ok(['uppercut','dash'].includes(p.attackKind) && p.attackT > 0,'Nach Landung auf Oberflaeche wieder Angriff');
 }
 // Koepfe zaehlen nicht als Oberflaeche fuer den Fussball
 {
@@ -444,7 +444,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
 }
 console.log(`attack-spec tests ${n} ok`);
 
-// online-92 Hit-Feedback: Burst/Ring/Zahl skaliert mit
+// online-94 Hit-Feedback: Burst/Ring/Zahl skaliert mit
 // Schaden, rein visuell (Percent/Physics unveraendert).
 {
   const small=hitFxSpec(5), big=hitFxSpec(60), cap=hitFxSpec(999);
@@ -482,7 +482,7 @@ console.log(`attack-spec tests ${n} ok`);
      basic.includes('hitSquash')&&basic.includes('klingt sanft aus'),
     'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
 }
-console.log(`hit-fx online-92 tests ok`);
+console.log(`hit-fx online-94 tests ok`);
 
 // Hitbox-Indikatoren entfernt (Leon): keine gestrichelte
 // gelbe Linie um Character, kein roter Rahmen bei Schlaegen;

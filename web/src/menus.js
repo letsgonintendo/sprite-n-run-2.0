@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-92';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-92';
+import { MAPS } from './maps.js?v=online-94';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-94';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-92';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-92';
+  from './device-tts.js?v=online-94';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-94';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-92';
+  from './chat.js?v=online-94';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-92';
+  from './online.js?v=online-94';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-92';
+  from './autosave.js?v=online-94';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-92';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-94';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-92';
+  disconnectDirectController } from './direct-controller.js?v=online-94';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -147,7 +147,7 @@ const selection = Object.assign({
   youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null,
   youtubeMiniPosByOrientation:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
-  coinCount:12, enemyCount:6, enemyLevel:4, portalPairCount:3,
+  coinCount:12, enemyCount:0, enemyLevel:4, portalPairCount:0,
   mapPreviewMode:'hold',
   itemRules:{dose:'both',coin:'both'},
 }, store.get('selection',{}));
@@ -175,7 +175,7 @@ if(store.get('selection',{}).sfxVolume===0) selection.sfxVolume=0;
 if(store.get('selection',{}).musicVolume===0) selection.musicVolume=0;
 selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
 selection.enemyLevel=Math.max(1,Math.min(10,Math.round(selection.enemyLevel)||4));
-selection.portalPairCount=selection.portalPairCount===undefined?3:
+selection.portalPairCount=selection.portalPairCount===undefined?0:
   Math.max(0,Math.min(5,Math.round(Number(selection.portalPairCount)||0)));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
@@ -188,6 +188,17 @@ if(store.get('selection',{}).startPercent===0) selection.startPercent=0;
 // Standard-Wechsel 500 -> 150 % (Leon, 2026-12-29): unveraenderter
 // alter Standard wird einmalig umgestellt. Wer danach bewusst
 // wieder 500 % einstellt, behaelt sie (Flag verhindert Re-Migration).
+// Standard-Wechsel Portale/Gegner AUS (Leon 30.12.):
+// unveraenderte alte Standards (3 Portalpaare / 6 Gegner)
+// werden einmalig auf Aus gestellt; eigene andere Werte
+// bleiben, danach bewusst wieder An bleibt (Flag).
+if(!store.get('portalsEnemiesOffMigrated',false)){
+  const savedSel=store.get('selection',{});
+  if(savedSel.portalPairCount===3) selection.portalPairCount=0;
+  if(savedSel.enemyCount===6) selection.enemyCount=0;
+  store.set('portalsEnemiesOffMigrated',true);
+  store.set("selection",selection);
+}
 if(!store.get('startPercent150Migrated',false)){
   if(store.get('selection',{}).startPercent===500)
     selection.startPercent=150;
@@ -1777,7 +1788,7 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  // online-92: gespeicherter Offen/Minimiert-Zustand darf das
+  // online-94: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
@@ -3785,9 +3796,9 @@ function openEditor(title){
       'Quick zuerst, laufen = Fast Attack). Halten feuert nicht '+
       'erneut, erst loslassen. Rechter Stick reindrücken bleibt '+
       'Leiter. Über der Belegung: je Richtung Quick/Heavy. '+
-      'Seite+Quick = kurzer Überkopfhieb, Neutral+Quick = zwei '+
-      'Paper-Tritte mit blauen Sohlenflammen (1,5 Beinlängen, '+
-      'Peak 2, hinten angewinkelt halb). '+
+      'Seite+Quick = kurzer Überkopfhieb, Neutral Boden = '+
+      'Uppercut diagonal 1 Characterlänge, Neutral Luft = '+
+      'Spin-Kick Paper-Tritte mit blauen Sohlenflammen. '+
       'Stick-Attacks sind nicht löschbar. '+(type==='gamecube'
       ?'GameCube-Layout aktiv: A Sprung · X ⚔ Schnell · B ✦ Spezial · '+
        'Y Sprint · L/R Schild · Z/ZL Greifen · Start Pause. '+
@@ -4540,7 +4551,7 @@ function onlineSettingsText(cfg){
     `${cfg.lives>=100?'∞':cfg.lives} Leben · `+
     `${cfg.startPercent<=0?'ohne % (1 Treffer)':cfg.startPercent+' % Start'} · `+
     `${cfg.enemyCount} Gegner (Stufe ${cfg.enemyLevel ?? 4}) · ${cfg.coinCount} Münzen · `+
-    `${(cfg.portalPairCount ?? 3)===0?'Portale aus':(cfg.portalPairCount ?? 3)+' Portalpaare'}`;
+    `${(cfg.portalPairCount ?? 0)===0?'Portale aus':(cfg.portalPairCount ?? 0)+' Portalpaare'}`;
 }
 function onlineVisibilityEntry(){
   return ONLINE_VISIBILITIES.find(v=>v[0]===onlineVisibility)
@@ -7601,7 +7612,7 @@ function navMove(dir,player=keyboardPlayer()){
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
   if(editorOpen()){
-    // Stick-Panel ueber der Belegung (online-92):
+    // Stick-Panel ueber der Belegung (online-94):
     // Spielerzeile -> Panel -> Switches -> Tabelle.
     const panelEl=document.querySelector('#edRstickAttack');
     if(panelEl){
@@ -7931,4 +7942,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-92',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-94',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

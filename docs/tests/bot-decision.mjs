@@ -53,8 +53,8 @@ for (const k of Object.keys(FIGHT.attacks))
 }
 
 // Konterplan: nur garantierte Hits
-ok(botCounterPlan({ level:9, dist:100, recovery:0.30, reaction:0.10 }) === 'jab',
-  'Nah + Fenster = Jab-Konter garantiert');
+ok(botCounterPlan({ level:9, dist:100, recovery:0.30, reaction:0.10 }) === 'uppercut',
+  'Nah + Fenster = Uppercut-Konter garantiert');
 ok(botCounterPlan({ level:9, dist:100, recovery:0.12, reaction:0.10 }) === null,
   'Fenster zu klein = nicht druecken');
 ok(botCounterPlan({ level:9, dist:260, recovery:0.55, reaction:0.10 }) === 'slide',
@@ -69,7 +69,7 @@ ok(botCounterPlan({ level:4, dist:100, recovery:0.50, reaction:0.30 }) === null,
   const s = makeState('2p',{enemyCount:0}), [p,foe] = s.players;
   ground(s); p.x=300; p.face=1; foe.x=390; foe.y=p.y;
   step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
-  ok(p.attackKind==='jab','Jab startet');
+  ok(p.attackKind==='uppercut','Uppercut startet');
   // bis in die Recovery laufen (aktiv vorbei)
   for (let i=0;i<140 && !inAttackRecovery(p);i++) step(s,[idle,idle],DT);
   ok(inAttackRecovery(p),'Recovery aktiv nach aktiver Phase');
@@ -83,7 +83,7 @@ ok(botCounterPlan({ level:4, dist:100, recovery:0.50, reaction:0.30 }) === null,
   step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
   let jab2 = false; // Neutral erneut
   for (let i=0;i<160;i++){ step(s,[idle,idle],DT);
-    if (p.attackKind==='jab' && p.attackT>0) jab2 = true; }
+    if (p.attackKind==='uppercut' && p.attackT>0) jab2 = true; }
   ok(jab2,'Gepufferte heisse Kombo: Neutral folgt automatisch');
 }
 

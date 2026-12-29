@@ -1,7 +1,8 @@
 // Knockback/Flammenflug/Fastfall-Cancels (Leon 22:37)
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, hurt, MOVE, KNOCKBACK_SPEC,
-  knockbackScaleForPercent, knockbackVisual, moveVisualCue }
+  knockbackScaleForPercent, knockbackVisual, moveVisualCue,
+  knockbackCapDistance, knockbackCapSeconds, DUMMY }
   from '../src/basic.js';
 import { stateChecksum } from '../src/online.js';
 const idle={left:false,right:false,up:false,down:false,jump:false,
@@ -30,20 +31,43 @@ for(const [pct,exp] of [[160,150],[110,100],[70,60]]){
 {
  const {s,a,b}=setup(55); b.y-=180;b.grounded=false;
  hurt(s,a,b,1,{x:360,y:-260,percentDamage:10});
- ok(b.percent===45&&b.knockFlightT===1,'unter 50 = Flammenflug 1s');
+ ok(b.percent===45&&b.knockFlightT>0&&b.knockFlightT<1,
+   'unter 50 = Flammenflug, Dauer Cap-verkuerzt t='+b.knockFlightT);
  ok(Math.abs(Math.hypot(b.vx,b.vy)-MOVE.sprintSpeed*5)<0.01,
    'exakt 5x Maximalgeschwindigkeit');
  ok(knockbackVisual(b).flames&&moveVisualCue(b).kind==='knockback-flames',
    'Flammen-Visual/Cue');
  ok(s.moveSoundQueue.includes('flameflight'),'Flammensound');
  const vx=b.vx,vy=b.vy;
- for(let i=0;i<60;i++)step(s,[idle,{...idle,left:true,jump:true,jumpPressed:true}],DT);
- ok(b.knockFlightT>0.45&&b.vx===vx&&b.vy===vy,'0,5s keine Steuerung');
- for(let i=0;i<70&&b.knockFlightT>0;i++)step(s,[idle,idle],DT);
- ok(b.knockFlightT===0&&b.knockRecoverT>0,'nach 1s Kontrolle zurueck');
- const speed0=Math.hypot(b.vx,b.vy);
- for(let i=0;i<60;i++)step(s,[idle,{...idle,left:true}],DT);
- ok(Math.hypot(b.vx,b.vy)<speed0,'Momentum klingt logisch ab, Steuerung wirkt');
+ const cap=knockbackCapDistance();
+ ok(cap.x===512+DUMMY.h&&cap.y===288+DUMMY.h,'Cap Sicht+1 Laenge');
+ let maxRelX=0,maxRelY=0;
+ for(let i=0;i<30;i++){step(s,[idle,{...idle,left:true,jump:true,jumpPressed:true}],DT);
+  maxRelX=Math.max(maxRelX,Math.abs((b.x+b.w/2)-(a.x+a.w/2)));
+  maxRelY=Math.max(maxRelY,-((b.y+b.h/2)-(a.y+a.h/2)));}
+ ok(b.vx===vx||b.knockFlightT===0,'Geschwindigkeit nicht reduziert');
+ for(let i=0;i<140;i++){step(s,[idle,idle],DT);
+  maxRelX=Math.max(maxRelX,Math.abs((b.x+b.w/2)-(a.x+a.w/2)));
+  maxRelY=Math.max(maxRelY,-((b.y+b.h/2)-(a.y+a.h/2)));}
+ ok(maxRelX<=cap.x+1,'nie weiter als Sicht+1 x='+maxRelX+' cap='+cap.x);
+ ok(maxRelY<=cap.y+1,'nie weiter als Sicht+1 y='+maxRelY);
+ ok(b.knockFlightT===0,'Flug beendet, Kontrolle/Decay');
+ const vx0=b.vx;
+ for(let i=0;i<30;i++)step(s,[idle,{...idle,left:true}],DT);
+ ok(b.vx<vx0,'nach Cap Kontrolle: Steuerung wirkt vx='+b.vx);
+}
+// Allgemeiner Knockback: riesige Geschwindigkeit, Cap gilt
+{
+ const {s,a,b}=setup(160);
+ hurt(s,a,b,1,{x:4000,y:-2000,percentDamage:10});
+ ok(b.percent===150&&b.knockFlightT===0,'kein Flame bei 150');
+ ok(Math.abs(b.vx)>3000,'Geschwindigkeit nicht reduziert vx='+b.vx);
+ const cap=knockbackCapDistance(); let mx=0,my=0;
+ for(let i=0;i<180;i++){step(s,[idle,idle],DT);
+  mx=Math.max(mx,Math.abs((b.x+b.w/2)-(a.x+a.w/2)));
+  my=Math.max(my,-((b.y+b.h/2)-(a.y+a.h/2)));}
+ ok(mx<=cap.x+1&&my<=cap.y+1,'allgemein Cap mx='+mx+' my='+my);
+ ok(knockbackCapSeconds(a,b,2375,0)<0.3,'Cap-Sekunden kurz bei 5x');
 }
 // Fastfall nach Up-Heavy-Fall + Down-B-Cancel + neu aktivieren
 {

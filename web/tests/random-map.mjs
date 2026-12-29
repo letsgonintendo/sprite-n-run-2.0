@@ -22,7 +22,7 @@ for(const seed of [1,42,987654321]){
 // Lokales/Bot-Match: Rundenfolge wechselt bis Matchende.
 {
   const st=makeState('cpu',{map:RANDOM_MAP_NAME,seed:424242,
-    roundsToWin:99,lives:5,coinCount:12,enemyCount:6,enemyLevel:4,
+    roundsToWin:99,lives:5,coinCount:12,enemyCount:6,enemyLevel:4,portalPairCount:3,
     characters:['leon','mori']});
   ok(st.randomMap===true,'Random aktiv');
   const seen=[st.mapId];
