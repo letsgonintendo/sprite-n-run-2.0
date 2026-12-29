@@ -1,8 +1,8 @@
-// Lobby-/Spiel-Chat mit /t-KI-Stimme (online-35, Leon):
+// Lobby-/Spiel-Chat mit /t-KI-Stimme (online-36, Leon):
 // T oeffnet den Chat, sobald man in einer Lobby connected
 // ist oder im Online-Spiel. Normaler Text ist Chat, /t
 // <Text> sendet nur Text, jedes Geraet spricht ihn lokal
-// mit seiner Geraete-KI-Stimme (online-35, kein Audio-Kanal).
+// mit seiner Geraete-KI-Stimme (online-36, kein Audio-Kanal).
 export const CHAT_MAX_CHARS = 240;
 export const CHAT_MAX_MESSAGES = 50;
 
@@ -40,7 +40,7 @@ export function chatAvailable({ hasSession = false,
   return ['waiting', 'connecting', 'connected'].includes(state);
 }
 
-// Chat-Knopf-Position (Leon online-35): Im Lobby-Menue und
+// Chat-Knopf-Position (Leon online-36): Im Lobby-Menue und
 // ueberall ausserhalb des Games oben LINKS in der Ecke, im
 // Game wie bisher rechts neben dem Pause-Symbol. Gedrueckt
 // (Chat offen) bzw. waehrend das Chat-Fenster ausfadet ist
@@ -52,7 +52,7 @@ export function chatButtonPlacement({ available = false,
   return inGame ? 'pause' : 'corner';
 }
 
-// Audio-Sichtbarkeit (Leon online-35): Speech-to-Text-
+// Audio-Sichtbarkeit (Leon online-36): Speech-to-Text-
 // Nachrichten einzeln ausblendbar, oder alle Chat-
 // Nachrichten. Nur Anzeige: Mikrofon/Voice/STT-Relay
 // laufen unveraendert weiter.
@@ -73,7 +73,7 @@ export function appendChatMessage(messages, message) {
   return next.slice(-CHAT_MAX_MESSAGES);
 }
 
-// Chat-Feed (Leon online-35): unten links spawnen die
+// Chat-Feed (Leon online-36): unten links spawnen die
 // neuesten Nachrichten und ruecken nach oben, wenn eine
 // neue kommt. Maximal 6 Zeilen sichtbar, wenn der Chat
 // nicht geoeffnet ist; eine Zeile fadet weg, sobald sie
