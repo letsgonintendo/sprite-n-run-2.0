@@ -4,7 +4,7 @@
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, UNIT, CHEST_SPEC, chestOpen01,
   itemBoxKind, lightState, shadowBandPose, contactShadowPose,
-  chestLidAngle, LIGHT_BY_KIND, MAPS } from '../src/basic.js';
+  chestLidAngle, chestLidPose, LIGHT_BY_KIND, MAPS } from '../src/basic.js';
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
@@ -56,9 +56,22 @@ for (const marker of ['drawLightRays', 'drawAtmosphere',
 ok(basic.includes('surfaceBelow') &&
    basic.includes('darunterliegende Plattform'),
   'Schatten auf Ebene darunter');
-// Truhe: Deckelwinkel + Oeffnungsphase
-ok(chestLidAngle(0) === 0 && chestLidAngle(1) < -1.8,
-  'Deckel klappt ganz auf');
+// Truhe: Deckel klappt NACH HINTEN auf, nicht zur Seite
+// (Leon 16:40): Scharnier hinten, volle Breite, kein
+// seitlicher Versatz, Oberkante lehnt dahinter.
+{
+  const closed = chestLidPose(0), open = chestLidPose(1);
+  ok(closed.hinge === 'back' && open.hinge === 'back',
+    'Scharnier an der Rueckkante');
+  ok(chestLidAngle(0) === 0 && chestLidAngle(1) > 1.8,
+    'Deckel klappt ganz nach hinten auf');
+  ok(open.widthScale === 1 && open.sideShift === 0 &&
+     open.backShift === 1, 'volle Breite, kein Seiten-Klapp');
+  ok(CHEST_SPEC.stayOpen && CHEST_SPEC.lidHinge === 'back',
+    'Spec: bleibt offen, Scharnier hinten');
+  ok(!art.includes('linke Scharnier') &&
+     art.includes('NACH HINTEN'), 'kein Seiten-Scharnier im Code');
+}
 ok(CHEST_SPEC.coinCount === 2, 'nur noch 2 Muenzen');
 {
   const s = makeState('2p', { enemyCount: 0 });
@@ -66,8 +79,15 @@ ok(CHEST_SPEC.coinCount === 2, 'nur noch 2 Muenzen');
   const mid = chestOpen01(s, 7, 6);
   s.chestFx[0].t = CHEST_SPEC.openSeconds;
   ok(mid > 0 && mid < 1 && chestOpen01(s, 7, 6) === 1,
-    'Truhe oeffnet, bleibt kurz offen');
+    'Truhe oeffnet nach hinten');
   ok(chestOpen01(s, 1, 1) === 0, 'andere Truhe zu');
+  // Bleibt offen: weit ueber Oeffnung + Reload hinaus
+  s.chestFx[0].t = CHEST_SPEC.openSeconds + CHEST_SPEC.reloadSeconds + 60;
+  ok(chestOpen01(s, 7, 6) === 1, 'Truhe bleibt offen (kein Zufallen)');
+  // Fallback: verbrauchte Truhe ohne FX (Snapshot) ist offen
+  const s2 = makeState('2p', { enemyCount: 0 });
+  s2.usedItems.set('7,6', 5);
+  ok(chestOpen01(s2, 7, 6) === 1, 'Reload-Truhe offen (Fallback)');
 }
 // Truhe ausloesen: Dose oder 2 Muenzen nacheinander
 function trigger(kindWanted) {
@@ -94,6 +114,28 @@ function trigger(kindWanted) {
   ok(sawOne && p.coins === 2, 'erst 1, dann 2 Muenzen weggesteckt');
   ok(s.moveSoundQueue.includes('chestopen') &&
      s.moveSoundQueue.includes('pocket'), 'Truhen-/Wegsteck-Sound');
+  // Reload abwarten: Truhe bleibt die ganze Zeit offen und
+  // ist danach wieder gefuellt, ohne je zuzufallen.
+  for (let i = 0; i < 120 * (CHEST_SPEC.reloadSeconds + 2); i++) {
+    step(s, [{}, {}], 1 / 120);
+    if (chestOpen01(s, 7, 6) !== 1) break;
+  }
+  ok(chestOpen01(s, 7, 6) === 1 && s.chestFx.length === 1,
+    'offen ueber den ganzen Reload');
+  ok(!s.usedItems.has('7,6'), 'nach Reload wieder gefuellt');
+  // Erneut ausloesen: Deckel bleibt offen, Animation startet
+  // nicht von vorne (kein Zufallen + Wiederaufklappen).
+  const coinsBefore = p.coins;
+  p.x = 7 * UNIT + 6; p.y = 7 * UNIT + 4;
+  p.vy = -700; p.vx = 0; p.grounded = false;
+  for (let i = 0; i < 40 && s.itemFlights.length < 2; i++)
+    step(s, [{}, {}], 1 / 120);
+  ok(s.chestFx.length === 1 &&
+     s.chestFx[0].t >= CHEST_SPEC.openSeconds &&
+     chestOpen01(s, 7, 6) === 1,
+    'erneutes Ausloesen: bleibt offen');
+  ok(s.itemFlights.length === 2 || p.coins > coinsBefore,
+    'wieder Loot aus der offenen Truhe');
 }
 {
   const { s, p } = trigger('dose');

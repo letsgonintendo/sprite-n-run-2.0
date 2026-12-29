@@ -4,7 +4,8 @@
 // drueber, Abdeckung respawnt nach 8 s.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, botInput, blockAt, setActiveMap,
-  deathHolesForMap, deathHoleOpen, DEATH_HOLE_SPEC, UNIT }
+  deathHolesForMap, deathHoleOpen, deathHoleDeathY,
+  cameraYForPlayer, DEATH_HOLE_SPEC, UNIT, WORLD }
   from '../src/basic.js';
 import { MAPS } from '../src/maps.js';
 import { stateChecksum } from '../src/online.js';
@@ -52,6 +53,39 @@ for (const map of MAPS) {
     'Todesmeldung + Zaehler');
   ok(s.moveSoundQueue?.includes('deathfall') ||
     s.deathFx !== undefined, 'Todesfall-Sound/FX');
+}
+
+// Leon 16:39: An der alten Schwelle (Fuesse an der Map-
+// Unterkante, Character noch sichtbar) KEIN Tod; Rettung per
+// Doppelsprung geht noch unterhalb der Map. Tod erst, wenn
+// die Oberkante unter deathHoleDeathY liegt.
+{
+  const s = makeState('2p', { mapId: 'grassland', lives: 5 });
+  const p = s.players[0], open = s.deathHoles.find(h => !h.covered);
+  const deathY = deathHoleDeathY(open);
+  ok(deathY === open.top + 4 * UNIT &&
+     deathY > WORLD.h, 'Todeslinie unter der Map: ' + deathY);
+  p.x = open.cx - p.w / 2; p.y = WORLD.h - p.h - 4; p.vy = 500;
+  p.grounded = false; p.airJump = true;
+  for (let i = 0; i < 12; i++) step(s, [{}, {}], 1 / 120);
+  ok(p.lives === 5 && s.deathCount === 0,
+    'sichtbar an Map-Unterkante noch kein Tod');
+  ok(p.y + p.h > WORLD.h, 'faellt unter die Map weiter');
+  // Rettung kurz vor der Todeslinie
+  p.y = deathY - 24; p.vy = 300; p.airJump = true;
+  p.grounded = false;
+  step(s, [{ jump: true, jumpPressed: true }, {}], 1 / 120);
+  ok(p.vy < 0 && p.lives === 5 && s.deathCount === 0,
+    'Doppelsprung rettet vor der Todeslinie');
+  // Kamera: am Tod ist der Character unter dem Bildschirmrand
+  p.y = deathY; p.vy = 500;
+  for (const [viewH, zoom, label] of
+      [[590, 1.25, 'quer'], [1280, 0.55, 'hoch']]) {
+    const camY = cameraYForPlayer(p, viewH, zoom, open);
+    const visB = viewH / 2 + camY + viewH / (2 * zoom);
+    ok(Math.abs(visB - WORLD.h) < 1e-9 && p.y > visB,
+      `Kamera stoppt am Map-Boden (${label}), Character unsichtbar`);
+  }
 }
 
 // Versperrt: drauf stehen geht, Stampfattacke oeffnet ganz,

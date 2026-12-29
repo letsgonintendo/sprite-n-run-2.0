@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-59';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-60';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-59';
+  from './art.js?v=online-60';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-59';
+  from './online.js?v=online-60';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -142,7 +142,7 @@ export function sanitizePlayerForRender(p, index = 0) {
   num('w', DUMMY.w); num('h', DUMMY.h);
   num('vx', 0); num('vy', 0); num('face', 1);
   p.x = wrapFiniteX(p.x);
-  p.y = Math.max(-240, Math.min(WORLD.h - 24, p.y));
+  p.y = Math.max(-240, Math.min(WORLD.h + 2 * UNIT, p.y)); // Todesfall darf unter die Map fallen
   if (p.face !== -1 && p.face !== 1) { p.face = 1; fixed = true; }
   return fixed;
 }
@@ -1443,7 +1443,14 @@ export function isBreakableBlock(b) {
 // Trainings-Arena bleibt lochfrei (Movement-Testen).
 export const DEATH_HOLE_SPEC = Object.freeze({
   width: 3, minOpen: 2, covered: 2, coverRespawn: 8,
+  // Leon 16:39: Tod erst, wenn der Character ganz unten
+  // durchgefallen und am unteren Bildschirmrand nicht mehr
+  // zu sehen ist. Die Oberkante muss dafuer 2 Tiles unter der
+  // Map-Unterkante liegen; die Kamera stoppt am Map-Boden.
+  deathBelowMap: 2 * UNIT,
 });
+export const deathHoleDeathY = hole =>
+  hole.top + 2 * UNIT + DEATH_HOLE_SPEC.deathBelowMap;
 const deathHoleCache = new Map();
 export function deathHolesForMap(map) {
   if (!map?.grid?.length || map.id === 'arena') return [];
@@ -1552,6 +1559,13 @@ export function deathHoleOpen(state, hole) {
     if (state?.brokenBlocks?.has(`${hole.tx + i},${hole.ty}`))
       return true;
   return false;
+}
+export function deathHoleForPlayer(state, p, openOnly = true) {
+  if (!state || !p) return null;
+  const holes = state.deathHoles ||
+    deathHolesForMap(state.map || activeMap);
+  return holes.find(h => (!openOnly || deathHoleOpen(state, h)) &&
+    Math.abs(loopDelta(h.cx, p.x + p.w / 2)) < h.w / 2) || null;
 }
 export function breakBlock(state, b, by = null) {
   if (!state || !isBreakableBlock(b)) return false;
@@ -2375,7 +2389,8 @@ export function cameraXForPlayer(player, current, viewW) {
   const ref = (current ?? player.x) + viewW / 2;
   return nearestLoopX(player.x + player.w / 2, ref) - viewW / 2;
 }
-export function cameraYForPlayer(player, viewH, zoom = 1) {
+export function cameraYForPlayer(player, viewH, zoom = 1,
+    deathHole = null) {
   // Oberes Map-Ende (Leon): Kamera folgt nicht weiter nach
   // oben und kann nicht aus der Map herausschauen - kein
   // Bereich ueber der Map sichtbar, bei jedem FOV/Split.
@@ -2384,11 +2399,27 @@ export function cameraYForPlayer(player, viewH, zoom = 1) {
   // wird auf >= 0 (Map-Oberkante) geklemmt.
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
   const raw = player.y + player.h / 2 - viewH / 2;
-  return Math.max(raw, viewH / (2 * z) - viewH / 2);
+  const topClamped = Math.max(raw, viewH / (2 * z) - viewH / 2);
+  // Todesfall (Leon): Kamera folgt nicht unter die Map. Sie
+  // blendet waehrend des Falls auf den Map-Boden als unteren
+  // Bildschirmrand, der Character faellt sichtbar unten raus
+  // und stirbt erst unterhalb davon (deathHoleDeathY).
+  if (!deathHole || player.y + player.h <= deathHole.top)
+    return topClamped;
+  const mapBottom = deathHole.top + 2 * UNIT;
+  const bottomCap = mapBottom - viewH / 2 - viewH / (2 * z);
+  if (topClamped <= bottomCap) return topClamped;
+  const fallSpan = deathHoleDeathY(deathHole) + player.h -
+    deathHole.top;
+  const t = Math.max(0, Math.min(1,
+    (player.y + player.h - deathHole.top) / fallSpan));
+  const smooth = t * t * (3 - 2 * t);
+  return topClamped + (bottomCap - topClamped) * smooth;
 }
-export function cameraForPlayer(player, currentX, viewW, viewH, zoom = 1) {
+export function cameraForPlayer(player, currentX, viewW, viewH,
+    zoom = 1, deathHole = null) {
   return { x: cameraXForPlayer(player, currentX, viewW),
-    y: cameraYForPlayer(player, viewH, zoom) };
+    y: cameraYForPlayer(player, viewH, zoom, deathHole) };
 }
 
 function solidsAround(p) {
@@ -2573,7 +2604,13 @@ function moveAndCollide(state, p, dt) {
   }
   if (p.grounded) p.coyote = MOVE.coyote;
   else if (wasGrounded) p.coyote = Math.max(p.coyote, MOVE.coyote);
-  if (p.y > WORLD.h) { p.y = WORLD.h - UNIT - p.h; if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; } }
+  // Unter der Map nur im offenen Todesloch weiterfallen lassen
+  // (bis unter den Bildschirmrand); sonst wie bisher auffangen.
+  if (p.y > WORLD.h && !deathHoleForPlayer(state, p)) {
+    p.y = WORLD.h - UNIT - p.h;
+    if (!wasGrounded) land(p);
+    else { p.grounded = true; p.vy = 0; }
+  }
   resolveTerrainOverlap(state, p); // nie im Terrain enden
 }
 
@@ -3110,10 +3147,11 @@ function updateCollectibles(state, dt) {
   state.droppedSprites = (state.droppedSprites || []).filter(d => !d.taken && d.age < 20);
 }
 
-// Todesfall (Leon): Wer in ein offenes Loch faellt und unten
-// ankommt, verliert ein Leben und respawnt am Spawn (wie
-// K.O., handleKO). Im Schacht kann man sich per Wand-/Doppel-
-// sprung noch retten - Tod erst ganz unten. Gegner drehen an
+// Todesfall (Leon): Wer in ein offenes Loch faellt, verliert
+// erst ein Leben, wenn er ganz unten durchgefallen und am
+// unteren Bildschirmrand nicht mehr zu sehen ist (Oberkante
+// unter deathHoleDeathY, Kamera stoppt am Map-Boden). Bis
+// dahin Rettung per Wand-/Doppelsprung moeglich. Gegner drehen an
 // der Kante um (Patrouille), Gefallene respawnen. Gedroppte
 // Sprites werden aus dem Schacht herausgeschleudert, damit
 // sie nie unerreichbar unten liegen.
@@ -3132,7 +3170,7 @@ export function updateDeathHoles(state, dt) {
     if (p.out || p.away || p.coffinT > 0) continue;
     const hole = inHole(p.x + p.w / 2);
     if (!hole) continue;
-    if (p.y + p.h >= WORLD.h - 4 && p.vy >= 0) {
+    if (p.y >= deathHoleDeathY(hole) && p.vy >= 0) {
       state.deathFx.push({ x: hole.cx, y: hole.top, t: 0.8 });
       state.deathCount = (state.deathCount || 0) + 1;
       bumpMoveSound(state, 'deathfall');
@@ -3145,7 +3183,7 @@ export function updateDeathHoles(state, dt) {
   }
   for (const e of state.enemies || []) {
     if (e.state === 'dead' || e.type !== 'ground') continue;
-    if (inHole(e.x + e.w / 2) && e.y + e.h >= WORLD.h - 4) {
+    if (inHole(e.x + e.w / 2) && e.y >= deathHoleDeathY(inHole(e.x + e.w / 2))) {
       e.state = 'dead'; e.hp = 0; e.deathT = 0.45; e.respawnT = 8;
     }
   }
@@ -8783,7 +8821,8 @@ if (typeof document !== 'undefined') {
         // Screens, horizontal + vertikal, ohne Nachlauf (Leon)
         const c = cameraForPlayer(state.players[vp.player],
           camXs[vp.player], view.w, view.h,
-          clampFov(graphics.zoom, graphics.orientation));
+          clampFov(graphics.zoom, graphics.orientation),
+          deathHoleForPlayer(state, state.players[vp.player]));
         camXs[vp.player] = c.x; camYs[vp.player] = c.y;
         cam = c.x; camYv = c.y;
         if (vp.player === 0) { camX = cam; camY = camYv; }
@@ -10025,5 +10064,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-59',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-60',{updateViaCache:'none'}).catch(() => {});
 }
