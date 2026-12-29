@@ -6,14 +6,14 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-3';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-3';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-3';
+import { MAPS } from './maps.js?v=online-4';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-4';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-4';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
   sanitizeFriends, addFriendLocal, filterLobbies }
-  from './online.js?v=online-3';
+  from './online.js?v=online-4';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -25,7 +25,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-3';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-4';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -3102,7 +3102,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-3'});
+    version:'online-4'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -4601,7 +4601,8 @@ function pollPadMenu(){
   const capturing=!!window.__snrBindingCapture;
   const inMenu=editorOpen()||!!screen||roundMenuOpen;
   const screenBefore=screen;
-  if(!capturing&&inMenu&&screen==='character'&&!editorOpen()){
+  if(!capturing&&inMenu&&screen==='character'&&!editorOpen()&&
+     !difficultyOpen){
     // Jeder echte Spieler bewegt nur seinen eigenen Cursor
     // mit seinem Controller (Leon): Nur-Controller Controller
     // i = Pi, sonst Controller i = P(i+1), Tastatur/Touch = P1.
@@ -4634,6 +4635,9 @@ function pollPadMenu(){
       navPrev[bKey]=!!pd.buttons?.[pdef.back]?.pressed;
     });
   } else if(!capturing&&inMenu){
+    // Schwierigkeit offen (Leon-Bug): Controller steuert nur
+    // die Stufe (navMove/navConfirm/navBack kennen difficultyOpen),
+    // nie die Spieler-/Character-Cursor.
     for(const dir of ['up','down','left','right']){
       if(dirs[dir]&&!navPrev[dir]){
         navMove(dir); navRepeatDir=dir; navRepeatAt=now+380;
@@ -4741,4 +4745,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-3',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-4',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

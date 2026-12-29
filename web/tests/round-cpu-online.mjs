@@ -121,7 +121,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-3): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-4): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
@@ -162,4 +162,14 @@ for(const needle of ['openFriends','closeFriends','setFriendsTab',
   ok(menus.includes(needle),'menus freunde: '+needle);
 ok(css.includes('.friends-panel')&&css.includes('right:0')&&
    css.includes('friends-slide-in'),'panel rechts css');
+// CPU-Schwierigkeit Controller (Leon-Bug): nur Stufe, kein Spieler-Cursor
+ok(menus.includes("screen==='character'&&!editorOpen()&&\n     !difficultyOpen"),
+  'controller-charaktercursor bei schwierigkeit gesperrt');
+ok(menus.includes('Controller steuert nur'),
+  'schwierigkeit controller kommentar');
+const navMoveSec=menus.slice(menus.indexOf('function navMove'),
+  menus.indexOf('function navConfirm'));
+ok(navMoveSec.indexOf('if(difficultyOpen)')<
+   navMoveSec.indexOf('moveCharCursor'),
+  'navMove schwierigkeit vor charaktercursor');
 console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);
