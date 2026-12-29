@@ -1,4 +1,4 @@
-// Desktop-Overlay (Leon online-54): grosse Bildschirme fuellen
+// Desktop-Overlay (Leon online-55): grosse Bildschirme fuellen
 // Breite/Hoehe, iPhone-Layout unveraendert.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -23,5 +23,5 @@ ok(block.includes('minmax(195px,1fr)') && block.includes('minmax(265px,1fr)'),
   'character and map grids use area');
 ok(block.includes('.editor-card{max-width:min(1760px,100%)'), 'editor wide');
 ok(block.includes('.screen--photo{width:100%'), 'photo wide');
-ok(html.includes('online-54') && sw.includes('online-54'), 'cache bust');
+ok(html.includes('online-55') && sw.includes('online-55'), 'cache bust');
 console.log(`desktop-layout: ${n} checks ok`);

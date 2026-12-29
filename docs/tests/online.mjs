@@ -212,7 +212,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-54: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-55: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -257,7 +257,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-54: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-55: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -297,7 +297,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-54: Auto-Save aller Konfig + Player Card + Export/Import
+// online-55: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -390,7 +390,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }
 
-// online-54: MQTT-Stream-Parser (koalesziert/gesplittet) +
+// online-55: MQTT-Stream-Parser (koalesziert/gesplittet) +
 // Input-Redundanz/Resync (Leon FBF4TP: keine Bewegung)
 {
   const pub1=mqttPublishPacket('snr2/room/AB3K9Z/h','{"a":1}');
@@ -445,7 +445,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   let alt=null;
   applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
   ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
-  // online-54 Lag: adaptives Delay statt pauschal +150 ms
+  // online-55 Lag: adaptives Delay statt pauschal +150 ms
   ok(adaptiveDelayFrames(497,20)===39,'delay 497ms ping = 39 frames (war 48)');
   ok(adaptiveDelayFrames(160,10)===17,'delay 160ms ping = 17 frames (war 28)');
   ok(adaptiveDelayFrames(40,2)===12,'delay minimum 12');
@@ -460,10 +460,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
     (f,m)=>rleGot.push([f,m]));
   ok(JSON.stringify(rleGot)==='[[10,2],[11,2],[12,3]]','rle paket angewendet');
   ok(decodeInputRuns('zz.zzzz')===null||decodeInputRuns('!!')===null,'rle muell abgelehnt');
-  console.log(`online.mjs online-54: ${n} Checks gesamt`);
+  console.log(`online.mjs online-55: ${n} Checks gesamt`);
 }
 
-// Voice-Codec ueber 443-WSS (online-54)
+// Voice-Codec ueber 443-WSS (online-55)
 {
   for(const v of [-1,-0.5,-0.1,0,0.1,0.5,1]){
     const back=mulawDecodeSample(mulawEncodeSample(v));
@@ -484,7 +484,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs voice: ${n} Checks gesamt`);
 }
 
-// KI-Stimme (online-54)
+// KI-Stimme (online-55)
 {
   ok(sanitizeTtsText('  Hallo Leon,  ich höre dich im Spiel. ')==='Hallo Leon, ich höre dich im Spiel.','tts testphrase');
   ok(sanitizeTtsText('')===null&&sanitizeTtsText('   ')===null,'tts leer null');
@@ -493,7 +493,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs tts: ${n} Checks gesamt`);
 }
 
-// online-54 Leon-Playtest: eigenes/fremdes Sprech-Feedback
+// online-55 Leon-Playtest: eigenes/fremdes Sprech-Feedback
 // direkt an Namensschild+HUD, kein separates Symbol, iOS-Audio-
 // Unlock in Nutzer-Geste, TTS-Fallback + Empfangsbestaetigung.
 {
@@ -523,7 +523,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(!menus.includes('playKiPhrase')&&
     !menus.includes('ki-voice.js')&&
     !menus.includes('synthesizeGerman'),
-    'Keine KI-Phrase/Formant-Audio mehr (online-54)');
+    'Keine KI-Phrase/Formant-Audio mehr (online-55)');
   ok(menus.includes('ttsQueue')&&menus.includes('pumpTtsQueue')&&
     menus.includes('transcript')&&
     menus.includes('startTranscriptRelay'),
@@ -534,10 +534,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'Lautsprecher Status/Auswahl/Testton');
   ok(basic.includes('voiceHud.level'),
     'HUD-Ring pegelabhaengig an Muenzen/Sprites-Anzeige');
-  console.log(`online.mjs online-54 voice-feedback: ${n} Checks gesamt`);
+  console.log(`online.mjs online-55 voice-feedback: ${n} Checks gesamt`);
 }
 
-// Live-TTS (online-54, Leon): eigene deutsche Formant-Synthese,
+// Live-TTS (online-55, Leon): eigene deutsche Formant-Synthese,
 // beliebiger Text -> echte Audio-Chunks -> 443-Kanal -> WebAudio.
 {
   const { synthesizeGerman, germanPhonemes, chunkTtsAudio,
@@ -628,7 +628,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
      menus.includes('receiveTtsAudioChunk') &&
      menus.includes('Audio wird'),
     'Alt-Client: Audio ignoriert, nur Text lokal gesprochen');
-  // online-54: echte deutsche Geraete-Stimme als Hauptweg
+  // online-55: echte deutsche Geraete-Stimme als Hauptweg
   const dev = await import('../src/device-tts.js');
   ok(dev.pickGermanVoice([
       {name:'Microsoft Hedda',lang:'de-DE',localService:true},
@@ -656,7 +656,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'Geraete-Stimme Auswahl/Tempo/Tonhoehe verdrahtet');
   ok(!menus.includes('synthesizeGerman')&&
      !menus.includes('live-tts.js'),
-    'Kein Formant-Fallback mehr (online-54)');
+    'Kein Formant-Fallback mehr (online-55)');
   ok(menus.includes('window.__snrDeviceVoice'),
     'Geraete-Stimme Diagnose');
   ok(menus.includes('window.__snrSendLiveTts') &&
@@ -674,7 +674,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
     `Synthese ${synthMs}ms`);
 }
 
-// Desync-Resync + Verlassen-Bestaetigung (online-54, Leon
+// Desync-Resync + Verlassen-Bestaetigung (online-55, Leon
 // Test 3NQY7A): kein Match-Stopp, Host-Snapshot, Ja/Nein.
 {
   const { readFileSync } = await import('node:fs');
@@ -699,7 +699,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(menus.includes('pkt.e=onlineEpoch') &&
      menus.includes('msg.e!==onlineEpoch'),
     'Input-Epoche filtert alte Pakete nach Resync');
-  // Drei Optionen (Leon online-54)
+  // Drei Optionen (Leon online-55)
   ok(menus.includes('function showLeaveOptions') &&
      menus.includes('In Lobby und Spiel bleiben') &&
      menus.includes('Nur in der Lobby bleiben') &&
@@ -730,6 +730,6 @@ console.log(`online.mjs: ${n} Checks gruen`);
   const pauses = germanPhonemes(long)
     .filter(p => p.p.startsWith('pause'));
   ok(pauses.every(p => p.dur <= 330),
-    'TTS Satzpausen natuerlich (online-54 laenger)');
+    'TTS Satzpausen natuerlich (online-55 laenger)');
   console.log(`online.mjs resync-confirm: ${n} Checks gesamt`);
 }

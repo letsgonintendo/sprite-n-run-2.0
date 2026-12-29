@@ -3862,9 +3862,114 @@ export function bgLayerY(viewH, camY, par, layer) {
   const free = pinned - camY * par * 0.55 + layer * 4;
   return Math.max(pinned, free);
 }
+
+// ---------- Photorealistische Hintergrund-Fotos (Leon) ----
+// Eigene generierte Panorama-Assets je Kategorie (1600x900
+// WebP, lazy nur die aktuelle Map, ~110-340 KB). Spiegel-
+// Kachelung = nahtloser Loop ohne Naht/Ghosting. Bis das
+// Foto geladen ist, bleibt die prozedurale Szene Fallback.
+const photoAssets = {};
+export const PHOTO_BG_KINDS = ['christmas','cyber','jungle','meadow',
+  'ice','desert','beach','volcano','castle','ghost','fortress',
+  'crystal','portal','sky','mushroom','night'];
+function photoAsset(kind) {
+  if (typeof Image === 'undefined' || !PHOTO_BG_KINDS.includes(kind))
+    return null;
+  if (!photoAssets[kind]) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = new URL('../assets/bg/' + kind + '.webp', import.meta.url).href;
+    photoAssets[kind] = img;
+  }
+  const img = photoAssets[kind];
+  return img.complete && img.naturalWidth ? img : null;
+}
+function drawPhotoTiles(ctx, img, camX, par, view, y, h) {
+  const tileW = h * img.naturalWidth / img.naturalHeight;
+  const scroll = camX * par;
+  const first = Math.floor(scroll / tileW);
+  ctx.globalAlpha = 1; // opak, keine transparenten Objekte
+  for (let i = first; ; i++) {
+    const x = i * tileW - scroll;
+    if (x >= view.w) break;
+    if (((i % 2) + 2) % 2 === 1) { // Spiegel-Kachel: nahtlos
+      ctx.save(); ctx.translate(x + tileW, y); ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, tileW, h); ctx.restore();
+    } else ctx.drawImage(img, x, y, tileW, h);
+  }
+  return tileW;
+}
+
+function drawPhotoWeather(ctx, kind, camX, view, t) {
+  const snow = kind === 'christmas' || kind === 'ice';
+  const rain = kind === 'cyber' || kind === 'night';
+  const embers = kind === 'volcano' || kind === 'fortress';
+  const flies = kind === 'mushroom' || kind === 'jungle'
+    || kind === 'ghost' || kind === 'crystal';
+  if (!snow && !rain && !embers && !flies) return;
+  const rng = seededRng(777001);
+  const count = rain ? 130 : 90;
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const bx = rng(), by = rng(), sp = 0.5 + rng(), sz = 0.6 + rng();
+    if (rain) {
+      const x = ((bx * (view.w + 120) - t * 260 * sp - camX * 0.1)
+        % (view.w + 120) + view.w + 120) % (view.w + 120) - 60;
+      const y = ((by * view.h + t * 620 * sp) % view.h + view.h) % view.h;
+      ctx.strokeStyle = 'rgba(190,220,255,.38)'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.lineTo(x - 5 * sz, y + 17 * sz); ctx.stroke();
+    } else {
+      const drift = snow ? Math.sin(t * 0.9 + i) * 22
+        : Math.sin(t * (0.4 + sp * 0.5) + i * 1.7) * 34;
+      const fall = snow ? t * 34 * sp : embers ? -t * 26 * sp
+        : Math.sin(t * 0.6 + i) * 14;
+      const x = ((bx * view.w + drift - camX * 0.06) % view.w + view.w)
+        % view.w;
+      const y = ((by * view.h + fall) % view.h + view.h) % view.h;
+      const tw = flies ? 0.35 + 0.65 * Math.abs(Math.sin(t * 1.6 + i * 2.3)) : 1;
+      ctx.fillStyle = snow ? `rgba(255,255,255,${0.75 * tw})`
+        : embers ? `rgba(255,${140 + (i % 60)},40,${0.8 * tw})`
+        : `rgba(190,255,170,${0.75 * tw})`;
+      ctx.beginPath(); ctx.arc(x, y, (snow ? 2.1 : 1.7) * sz, 0, 7);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawBackdrop(ctx, map, camX, camY, view, t) {
   const pars = bgParallax(map.width || 80);
   const sky = skyState(map, view, camX, camY, t);
+  const photo = photoAsset(decoKind(map.theme?.deco));
+  if (photo) {
+    // Foto fuellt den ganzen Bildschirm, Boden bis ganz
+    // unten; langsames Parallax, Spieler laeuft vorbei.
+    const h = view.h * 1.12;
+    const y = view.h - h - Math.min(24, Math.max(0, camY * 0.02));
+    drawPhotoTiles(ctx, photo, camX, pars[1], view, y, h);
+    // Ziehende Wolken als lebendige Schicht (Nebel/Wolken
+    // duerfen leicht verdecken, Objekte bleiben opak).
+    const cloud = skyAsset(sky.night ? 'cloud-night' : 'cloud-day');
+    if (cloud) for (let i = 0; i < 3; i++) {
+      const cw = view.w * 0.55, chh = cw * 0.42;
+      const cx = ((i * view.w * 0.47 + t * (6 + i * 3)
+        - camX * pars[0]) % (view.w + cw)) - cw * 0.6;
+      ctx.globalAlpha = 0.34;
+      ctx.drawImage(cloud, cx, view.h * (0.02 + i * 0.07), cw, chh);
+      ctx.globalAlpha = 1;
+    }
+    // Leben photorealistisch: Wetter-Partikel statt
+    // Cartoon-Figuren (Leon: alle Elemente photorealistisch;
+    // Crowd/Markt/Tiere sind bereits im Foto selbst).
+    drawPhotoWeather(ctx, decoKind(map.theme?.deco), camX, view, t);
+    if (sky.cover > 0.04 && sky.kind !== 'crystal') {
+      const dark = sky.cover * (sky.night ? 0.52 : 0.34);
+      ctx.fillStyle = `rgba(6,10,26,${dark})`;
+      ctx.fillRect(0, 0, view.w, view.h);
+    }
+    return;
+  }
   drawSky(ctx, map, camX, camY, view, t, sky);
   for (let layer = 0; layer < 4; layer++) {
     const img = layerCanvas(map, layer);

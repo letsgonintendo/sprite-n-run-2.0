@@ -73,4 +73,20 @@ for (const a of ['moon','sun','cloud-day','cloud-night','cloud-storm',
 }
 ok(art.includes("skyAsset('aurora')") && art.includes('CLOUD_ASSETS'),
   'PNG-Aurora/Wolken integriert');
+
+// Photorealistische Foto-Hintergruende (Leon 2026-12-29)
+ok(art.includes('PHOTO_BG_KINDS') && art.includes('assets/bg/'),
+  'Foto-Assets integriert');
+ok(art.includes('Spiegel-Kachel: nahtlos'), 'Nahtlose Spiegel-Kachelung');
+for (const k of ['christmas','cyber','jungle','meadow','ice','desert',
+  'beach','volcano','castle','ghost','fortress','crystal','portal',
+  'sky','mushroom','night']) {
+  const buf = fs.readFileSync(new URL('../assets/bg/' + k + '.webp',
+    import.meta.url));
+  ok(buf.length > 80000 && buf.length < 450000 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WEBP',
+    'Foto-Panorama vorhanden+lazy-freundlich: ' + k);
+}
+
 console.log(`backdrop-scenes: ${n} Checks gruen`);
