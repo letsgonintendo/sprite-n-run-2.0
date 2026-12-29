@@ -73,6 +73,32 @@ ok(ATTACK_SPEC.upEnergyR===12 && DAMAGE_SPEC.upenergy===10,
  ok(e.state==='dead','Feindkontakt toetet + Explosion');
 }
 {
+ // Leon: durch Plattformen hoch/runter, Block/Boden explodiert.
+ const mk=(x,y,vy)=>{const s=makeState('2p',{enemyCount:0});ground(s);
+   s.players[0].x=120;s.players[1].x=1500;
+   const pr={kind:'upenergy',owner:0,x,y,prevX:x,prevY:y,vx:0,vy,r:12,life:2.2,percentDamage:10};
+   s.projectiles.push(pr);return[s,pr];};
+ // Plattform tx10-14, ty11 (y=528): von unten hoch hindurch
+ let[s,pr]=mk(600,580,-760);let crossed=false;
+ for(let i=0;i<60;i++){step(s,[idle,idle],DT);
+   if(s.projectiles.includes(pr)&&pr.y+pr.r<528)crossed=true;}
+ ok(crossed,'Kugel fliegt nach oben durch Plattform');
+ // von oben runter hindurch (keine Explosion auf Plattform)
+ [s,pr]=mk(600,470,300);crossed=false;let boomOnPlat=false;
+ for(let i=0;i<60;i++){step(s,[idle,idle],DT);
+   if(s.projectiles.includes(pr)&&pr.y-pr.r>528+48)crossed=true;
+   if(!crossed&&s.explosions.length)boomOnPlat=true;}
+ ok(crossed&&!boomOnPlat,'Kugel faellt durch Plattform, keine Explosion darauf');
+ // solider Block tx17, ty8 (y=384): Explosion
+ [s,pr]=mk(17*48+24,340,300);
+ for(let i=0;i<60;i++)step(s,[idle,idle],DT);
+ ok(!s.projectiles.includes(pr),'Kugel explodiert an solidem Block');
+ // Boden ty14 (y=672): Explosion
+ [s,pr]=mk(720,620,300);
+ for(let i=0;i<60;i++)step(s,[idle,idle],DT);
+ ok(!s.projectiles.includes(pr),'Kugel explodiert auf Boden');
+}
+{
  const root=new URL('../',import.meta.url).pathname;
  const basic=fs.readFileSync(root+'src/basic.js','utf8');
  const html=fs.readFileSync(root+'index.html','utf8');

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-52">
+  <link rel="stylesheet" href="styles.css?v=online-53">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -620,10 +620,10 @@
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
               Die <strong>Reihenfolge</strong> entscheidet: <strong>erst schlagen, dann in eine Richtung lenken</strong> = Schlag, der dich <strong>sofort stoppt</strong> (Lenken danach bewegt dich nicht und verwandelt den Schlag nicht). <strong>Erst in eine Richtung laufen, dann schlagen</strong> = <strong>Fast Attack</strong> (Dash-Schulter). Das gilt nur für den Schnellangriff.
               <strong>Vorwärts + Schnell</strong> im Stand = Beinkick.
-              <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F bei P1, Controller hoch+links bei P2) = <strong>Energiekugel</strong>: Dein Arm wirft eine kleine Kugel gerade nach oben, sie fällt wieder runter und explodiert bei Gegnerkontakt oder auf dem Boden (−10 %). Du bewegst dich dadurch nicht nach oben.
+              <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F bei P1, Controller hoch+links bei P2) = <strong>Energiekugel</strong>: Dein Arm wirft eine kleine Kugel gerade nach oben, sie fällt wieder runter und fliegt durch Plattformen hindurch und explodiert bei Gegnerkontakt, an Blöcken oder auf dem Boden (−10 %). Du bewegst dich dadurch nicht nach oben.
               <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F bei P1) = <strong>Slide</strong>: Du liegst seitlich, Beine nach vorne, ein Bein angewinkelt mit Fuß auf dem Boden (Dreieck), Kopf auf einem Arm abgestützt, andere Hand auf dem Oberschenkel, Ellenbogen zur Decke – und slidest etwa <strong>3 Character-Längen</strong> nach vorne. Trifft der Slide: nur <strong>5 % Schaden</strong>, Gegner wird <strong>direkt vertikal 2 Character-Längen nach oben</strong> geworfen, dazu ein <strong>Kuss-Sound 💋</strong>. Schild blockt den Slide wie jeden normalen Schlag, nur Greifen kontert das Schild.</p>
               <p><strong>⚔ Schnell Luft:</strong> Schnell = Drehkick, vorwärts + Schnell = Flammenstoss (mehrere Treffer),
-              rückwärts + Schnell = starker Rückkick, hoch + Schnell = Energiekugel gerade nach oben werfen (−10 %, explodiert bei Kontakt/Boden),
+              rückwärts + Schnell = starker Rückkick, hoch + Schnell = Energiekugel gerade nach oben werfen (−10 %, durch Plattformen, explodiert bei Kontakt/Block/Boden),
               runter + Schnell = <strong>Luft-Slide</strong>: erste Character-Länge exakt horizontal, bei Länge 2 und 3 sinkst du leicht, insgesamt etwa eine Character-Länge nach unten bis zum Animationsende.</p>
               <p><strong>✦ Spezial:</strong> Jede Spezial-Richtung <strong>stoppt dich sofort</strong> und setzt deine Geschwindigkeit zurück, in der Luft und am Boden.
               <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer ist <strong>2,4 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>60 % Schaden</strong>. Der Wirbel-Ball wächst <strong>vorne an der Waffe, Mittelpunkt direkt an der Waffenspitze</strong>, wird aber <strong>hinter deinem Character gezeichnet</strong>: Groß verdeckt er den Hintergrund, nie dich – du bist immer davor sichtbar. Voll berührt er den Boden und hat blaue, voll gelbe Energieblitze. <strong>Gespeichert verschwindet der Ball</strong> und es <strong>blinkt vorne an der Waffe</strong> (blau = Teil-Ladung, gelb = voll); beim Weiterladen erscheint der Wirbel-Ball wieder. Ducken lässt Raketen und Bälle bis 30 % Schaden über dich hinweggehen. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
@@ -1246,8 +1246,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-52"></script>
-    <script type="module" src="src/basic.js?v=online-52"></script>
-    <script type="module" src="src/menus.js?v=online-52"></script>
+<script type="module" src="src/browser-guard.js?v=online-53"></script>
+    <script type="module" src="src/basic.js?v=online-53"></script>
+    <script type="module" src="src/menus.js?v=online-53"></script>
 </body>
 </html>

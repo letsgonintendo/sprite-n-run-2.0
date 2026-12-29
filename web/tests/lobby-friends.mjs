@@ -1,4 +1,4 @@
-// Spieler in der Lobby (Leon online-52): Lobby-Karte antippen,
+// Spieler in der Lobby (Leon online-53): Lobby-Karte antippen,
 // Einstellungen-Kategorie auch aus Pause, Freund/Blockiert-Status.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -87,6 +87,6 @@ ok(css.includes('.online-player.tappable')&&
    css.includes('.online-player.is-friend')&&
    css.includes('.online-player.is-blocked'),
   'css stil status aktionen');
-ok(html.includes('online-52')&&sw.includes('online-52')&&
-   menus.includes('online-52'),'cache bust online-52');
+ok(html.includes('online-53')&&sw.includes('online-53')&&
+   menus.includes('online-53'),'cache bust online-53');
 console.log(`lobby-friends: ${n} checks ok`);

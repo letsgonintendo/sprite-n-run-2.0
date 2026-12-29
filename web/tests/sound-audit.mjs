@@ -52,7 +52,7 @@ for (const kind of ['shieldblock','parry','explosion','tank'])
      'Sound verdrahtet: ' + kind);
 console.log('sound-audit:', n, 'ok');
 
-// Countdown-Sounds (Leon online-52): 3,2,1 mit Fall,
+// Countdown-Sounds (Leon online-53): 3,2,1 mit Fall,
 // Landung und Jiggle; Start! nur ein Bing, keine Stimme.
 for (const marker of ['Fall-Whoosh','Landungs-Thud','Jiggle-Tick',
   'playStartBing','1567.98','nur ein klarer Bing-Sound'])

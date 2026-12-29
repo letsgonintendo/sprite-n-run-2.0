@@ -6,16 +6,16 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-52';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-53';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand }
-  from './art.js?v=online-52';
+  from './art.js?v=online-53';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-52';
+  from './online.js?v=online-53';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -5252,9 +5252,10 @@ export function step(state, inputs, dt) {
       else {
         const edgeY = pr.vy >= 0 ? pr.y + pr.r : pr.y - pr.r;
         const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(edgeY/UNIT));
-        // Boden/Block/Plattform beim Fallen, Block/Decke beim Steigen
-        if (tile && (pr.vy < 0 || !tile.oneWay ||
-            pr.prevY + pr.r <= tile.ty*UNIT + 14))
+        // Leon: durch Plattformen (oneWay) hoch UND runter
+        // hindurch, nur Block/Boden (solid, nicht oneWay)
+        // laesst die Kugel explodieren.
+        if (tile && !tile.oneWay)
           explodeUpEnergy(state, pr);
         else if (pr.y + pr.r >= WORLD.h - UNIT) explodeUpEnergy(state, pr);
       }
@@ -8931,5 +8932,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-52',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-53',{updateViaCache:'none'}).catch(() => {});
 }
