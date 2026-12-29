@@ -6,7 +6,9 @@ import { createOnlineSession, createLockstep, inputToWire,
   friendRequestOutcome,
   createLobbyRegistry, filterLobbies, INPUT_FIELDS,
   ONLINE_ICE_SERVERS, OPENRELAY_TURN_URLS, openRelayIceServer,
-  onlineIceServers, onlineRtcConfig }
+  onlineIceServers, onlineRtcConfig, MQTT_BROKERS,
+  mqttRoomTopic, mqttLobbyTopic, mqttConnectPacket,
+  mqttSubscribePacket, mqttPublishPacket, mqttParsePublish }
   from '../src/online.js';
 import { makeState, step, splitScreenViewports,
   playerCountForMode } from '../src/basic.js';
@@ -200,7 +202,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-6: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-7: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -245,4 +247,33 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
+// online-7: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+{
+  ok(MQTT_BROKERS[0]==='wss://broker.emqx.io:8084/mqtt',
+    'mqtt emqx wss broker');
+  ok(MQTT_BROKERS.every(u=>u.startsWith('wss://')),
+    'mqtt nur wss');
+  ok(mqttRoomTopic('ab3k9z','h')==='snr2/room/AB3K9Z/h',
+    'mqtt host topic');
+  ok(mqttRoomTopic('AB3K9Z','g')==='snr2/room/AB3K9Z/g',
+    'mqtt gast topic');
+  ok(mqttLobbyTopic('AB3K9Z')==='snr2/lobby/AB3K9Z',
+    'mqtt lobby topic');
+  const conn=mqttConnectPacket('snr2test');
+  ok(conn[0]===0x10,'mqtt connect paket');
+  const sub=mqttSubscribePacket('snr2/lobby/+',1);
+  ok(sub[0]===0x82,'mqtt subscribe paket');
+  const pub=mqttPublishPacket('snr2/room/AB3K9Z/h',
+    '{"s":"x","q":1,"d":["hello"]}',true);
+  const parsed=mqttParsePublish(pub);
+  ok(parsed.topic==='snr2/room/AB3K9Z/h'&&parsed.retain===true,
+    'mqtt publish parse topic+retain');
+  ok(JSON.parse(parsed.payload).d[0]==='hello',
+    'mqtt publish payload');
+  const pub2=mqttParsePublish(mqttPublishPacket(
+    'snr2/lobby/AB3K9Z','',true));
+  ok(pub2.payload===''&&pub2.retain,'mqtt retained loeschen');
+  ok(mqttParsePublish(new Uint8Array([0x20,2,0,0]))===null,
+    'mqtt connack kein publish');
+}
 console.log(`online.mjs: ${n} Checks gruen`);

@@ -4317,3 +4317,78 @@ body[data-mode="2p"] .touch-layer{width:50%}
   .lobby-filters{grid-template-columns:1fr 1fr}
   .online-players{grid-template-columns:repeat(2,1fr)}
 }
+
+/* online-7 (Leon): farbige Balken mit Punkten statt Braun
+   ueberall; orange Umrandung um die ganze Tabelle/das Fenster,
+   nicht um einzelne Balken. Wo braune Umrandungen waren, jetzt
+   Orange wie der Beitreten-Knopf. */
+.menu-item:not(.primary), .lobby-entry, .toolbar button,
+.editor button, .mods-toggle, .mods-step, .slot-chip,
+.mapping-bind, .result-confirm {
+  border-color: rgba(10,16,28,.55);
+  background:
+    radial-gradient(circle, rgba(255,255,255,.20) 2px, transparent 3px),
+    linear-gradient(180deg, var(--bar-a,#1d7a8c), var(--bar-b,#14586b));
+  background-size: 22px 18px, auto;
+}
+.menu-list > *:nth-child(6n+1), .lobby-list > *:nth-child(6n+1),
+.lobby-filters > *:nth-child(6n+1) { --bar-a:#1d8a6e; --bar-b:#12604c; }
+.menu-list > *:nth-child(6n+2), .lobby-list > *:nth-child(6n+2),
+.lobby-filters > *:nth-child(6n+2) { --bar-a:#1d6fb8; --bar-b:#144e82; }
+.menu-list > *:nth-child(6n+3), .lobby-list > *:nth-child(6n+3),
+.lobby-filters > *:nth-child(6n+3) { --bar-a:#7a4fb8; --bar-b:#553582; }
+.menu-list > *:nth-child(6n+4), .lobby-list > *:nth-child(6n+4),
+.lobby-filters > *:nth-child(6n+4) { --bar-a:#c94f7a; --bar-b:#93365a; }
+.menu-list > *:nth-child(6n+5), .lobby-list > *:nth-child(6n+5),
+.lobby-filters > *:nth-child(6n+5) { --bar-a:#c97a1d; --bar-b:#96590f; }
+.menu-list > *:nth-child(6n+6), .lobby-list > *:nth-child(6n+6),
+.lobby-filters > *:nth-child(6n+6) { --bar-a:#2e9e4f; --bar-b:#1d7038; }
+.fly-item::before, .cat-bar::before {
+  background-image:
+    radial-gradient(circle, rgba(255,255,255,.22) 2px, transparent 3px),
+    linear-gradient(90deg, var(--cat-color,#2e9e4f) 0%,
+      color-mix(in srgb, var(--cat-color,#2e9e4f) 45%, rgba(18,24,44,.92)) 70%,
+      rgba(18,24,44,.92) 100%);
+  background-size: 22px 18px, auto;
+}
+.fly-item, .cat-bar { border-color: rgba(10,16,28,.55); }
+.cat-back { --cat-color:#7a4fb8; }
+.cat-settings { --cat-color:#c97a1d; }
+.fly-item:nth-child(4) { --cat-color:#c94f7a; }
+/* Orange Tabellen-/Fenster-Umrandungen statt Braun */
+.lobby-bars, .online-lobby, .online-players, .friends-panel,
+.mapping-table, .result-stats, .online-loading, .panel,
+.screen .menu-list, .difficulty-box, .hud-editor, .editor {
+  border: 3px solid #ff8a3d;
+  border-radius: 12px;
+}
+.lobby-bars { padding: 10px; background: rgba(13,22,40,.55); }
+.lobby-list { min-height: 64px; }
+.lobby-empty-row {
+  display:flex; align-items:center; justify-content:center;
+  min-height:52px; color:#dbe7ff; font-weight:800;
+  border:2px dashed rgba(255,138,61,.65); border-radius:8px;
+  background: rgba(13,22,40,.45);
+}
+.screen--lobby { position: relative; }
+.lobby-filter-toggle {
+  position:absolute; top:64px; right:14px; z-index:5;
+  min-width:48px; min-height:44px; padding:6px 12px;
+  font:inherit; font-weight:900; color:#2a1500;
+  background: linear-gradient(180deg,#ffe29a,#ffb84d 55%,#ff8a3d);
+  border:2px solid rgba(10,16,28,.55); border-radius:10px;
+  box-shadow:0 4px 0 rgba(24,12,6,.85); cursor:pointer;
+}
+.lobby-filter-toggle.focused {
+  outline:3.5px solid var(--indicator); outline-offset:2px;
+}
+.online-player { border-color:#ff8a3d; }
+.online-player.waiting { border-style:dashed; }
+.menu-input, .online-join input, .profile-name-input,
+select.menu-input, .lobby-filters select, .voice-row select {
+  border-color:#ff8a3d;
+}
+@media (orientation:portrait){
+  .screen--lobby .menu-heading{padding:0 120px 0 8px}
+  .lobby-filter-toggle{top:56px;right:10px}
+}

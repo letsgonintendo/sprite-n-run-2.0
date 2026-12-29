@@ -98,6 +98,6 @@ ok(touchPadVector(0,-30,33).down===false,'pad hoch duckt nicht');
   ok(!clear.slice(0,400).includes('sprinting ='),
      'clearInputs schaltet Sprint nicht aus (nur Sprint darf locken)');
   ok(html.includes('Ducken (nach unten lenken'),'Hilfe erklaert Ducken');
-  ok(html.includes('online-6')&&sw.includes('online-6'),'Cache-Bust');
+  ok(html.includes('online-7')&&sw.includes('online-7'),'Cache-Bust');
 }
 console.log(`duck tests ${n} ok`);

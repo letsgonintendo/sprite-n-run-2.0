@@ -6,15 +6,15 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-6';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-6';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-6';
+import { MAPS } from './maps.js?v=online-7';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-7';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-7';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
   sanitizeFriends, addFriendLocal, friendRequestOutcome,
   filterLobbies }
-  from './online.js?v=online-6';
+  from './online.js?v=online-7';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -26,7 +26,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-6';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-7';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -3125,7 +3125,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-6'});
+    version:'online-7'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3136,6 +3136,8 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
   showScreen(null);
   $('startBar')?.classList.add('hidden');
   window.__snr2?.startOnline({ localPlayer, names,
+    delay:Math.max(12,Math.min(30,
+      Math.round(cfg.delayFrames)||18)),
     options:{ map:cfg.course, spritesToWin:cfg.spritesToWin,
       roundsToWin:cfg.roundsToWin, lives:cfg.lives,
       coinCount:cfg.coinCount, enemyCount:cfg.enemyCount,
@@ -3259,8 +3261,8 @@ function ensureOnlineSession(){
         setOnlineStep(onlineRole==='host'?'share':'join');
         setOnlineStatus(info.message||
           (info.step==='relay'
-            ?'Relay-Modus wird versucht …'
-            :'Verbinde … (Vermittlungs-Server)'),true);
+            ?'Verbinde über Fallback (WSS) …'
+            :'Verbinde … (Fallback WSS)'),true);
       }else if(state==='waiting'){
         setOnlineStep('share');
         if($('onlineCodeBox'))
@@ -3332,7 +3334,7 @@ async function registerOnlineLobby(code){
     await onlineDirectory.register({code,host:onlineMyName(),
       map:cfg.course,sprites:cfg.spritesToWin,lives:cfg.lives,
       rounds:cfg.roundsToWin,startPercent:cfg.startPercent,
-      players:1,maxPlayers:4});
+      players:1,maxPlayers:4,friendCode:ownFriendCode});
   }catch{ /* Liste ist optional, Code geht immer */ }
 }
 function leaveOnline(toMain=false){
@@ -3449,6 +3451,8 @@ $('onlineStart')?.addEventListener('click',()=>{
     toast('Beide müssen bereit sein'); return;
   }
   const cfg=onlineHostConfig();
+  cfg.delayFrames=Math.max(12,Math.min(30,Math.ceil(
+    ((onlineSession.pingMs()??120)/2+40)/8.33)));
   const chars=[onlineMyChar(),onlineRemote.charId];
   const names=[onlineMyName(),onlineRemote.name];
   onlineSession?.send({type:'start',config:cfg,chars,names});
@@ -3535,14 +3539,25 @@ async function refreshLobbyList(){
       sprites:$('lobbyFilterStars')?.value||'any',
       lives:$('lobbyFilterLives')?.value||'any',
       rounds:$('lobbyFilterRounds')?.value||'any'};
-    const shown=filterLobbies(entries,filters)
+    let shown=filterLobbies(entries,filters)
       .filter(e=>e.code!==onlineSession?.code());
+    if(lobbyFriendsOnlyOn){
+      const codes=new Set(sanitizeFriends(
+        store.get('friends',[])).map(f=>f.code));
+      shown=shown.filter(e=>e.friendCode&&codes.has(e.friendCode));
+    }
     if(status) status.textContent=shown.length
       ?`${shown.length} offene${shown.length===1?'r':' '}`+
         ' Raum/Räume – tippen zum Beitreten.'
       :'Gerade kein öffentlicher Raum offen. Erstelle einen '+
         'Raum oder tritt per Code bei.';
     list.innerHTML='';
+    if(!shown.length){
+      const empty=document.createElement('div');
+      empty.className='menu-bar lobby-empty-row';
+      empty.textContent='Keine offenen Lobbys';
+      list.appendChild(empty);
+    }
     for(const e of shown){
       // Lobby Liste im Balken-Stil (Leon): minimal, nur
       // Host, Map, Spots, Sichtbarkeit, Code.
@@ -3569,6 +3584,21 @@ async function refreshLobbyList(){
   }
 }
 $('lobbyRefresh')?.addEventListener('click',refreshLobbyList);
+let lobbyFriendsOnlyOn=false;
+$('lobbyFriendsOnly')?.addEventListener('click',e=>{
+  lobbyFriendsOnlyOn=!lobbyFriendsOnlyOn;
+  e.currentTarget.textContent=
+    '⭐ Nur Freunde: '+(lobbyFriendsOnlyOn?'An':'Aus');
+  refreshLobbyList();
+});
+// Filter-Symbol oben rechts unter Zurueck (Leon): eingeklappt
+// nur Symbol + Tabelle, aufgeklappt alle Filter.
+$('lobbyFilterToggle')?.addEventListener('click',e=>{
+  const box=$('lobbyFilters');
+  const open=box?.classList.toggle('hidden')===false;
+  e.currentTarget.setAttribute('aria-expanded',String(open));
+  e.currentTarget.textContent=open?'🔍 Filter ▾':'🔍 Filter ▸';
+});
 for(const id of ['lobbyFilterMap','lobbyFilterStars',
     'lobbyFilterLives','lobbyFilterRounds','lobbyFilterItems'])
   $(id)?.addEventListener('change',refreshLobbyList);
@@ -4820,4 +4850,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-6',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-7',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

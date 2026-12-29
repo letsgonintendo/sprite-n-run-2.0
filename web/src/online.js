@@ -1,12 +1,15 @@
-// Sprite N Run 2.0 Online (online-6): kostenloses WebRTC-P2P fuer
-// 2 Spieler, ohne eigenen Server und ohne Account.
+// Sprite N Run 2.0 Online (online-7): kostenlos, ohne eigenen
+// Server und ohne Account.
 //
-// Transport: PeerJS (vendored in src/vendor/peerjs.min.js, MIT) +
-// oeffentlicher PeerJS-Broker nur fuer die Vermittlung. Spieldaten
-// laufen direkt per WebRTC-DataChannel zwischen den Geraeten.
-// Haengt die Direktverbindung (ICE), wechselt die Session
-// automatisch auf das kostenlose PeerJS-TURN-Relay (UDP+TCP),
-// gleicher Raum-Code. Fallback ohne Broker: manuelle SDP-Codes.
+// Transport: MQTT ueber WSS (oeffentliche Broker, kein UDP noetig).
+// Echte Tests 2026-12-29: WebRTC scheiterte Muse-Browser <->
+// iPhone trotz Relay erzwingen (SNR-ICE-RELAY); ICE-Messung hier:
+// kein einziger Relay-Kandidat, alle TURN-Server Fehler 701, nur
+// Host-Kandidaten (UDP/Direkt-Egress blockiert). WSS auf 443/8084
+// geht dagegen durch (EMQX-Roundtrip im echten Chromium gemessen).
+// PeerJS bleibt nur fuer Voice-Chat (best effort) und manuelle
+// SDP-Codes als Fallback. Raum-Code ist der Zugang; Nachrichten
+// enthalten nur Spiel-Daten, keine persoenlichen Daten.
 // Raum-Prefix "snr2-" trennt 2.0 Raeume von 1.0 (Backup).
 // Der 6-Zeichen-Code ist kein Passwort: Wer ihn kennt, kann
 // beitreten. Fuer ein Freundschaftsspiel ok.
@@ -364,6 +367,281 @@ export function preloadPeerJs() {
   catch { return Promise.resolve(false); }
 }
 
+// ---------------------------------------------------------------------------
+// MQTT-ueber-WSS-Transport (online-7, Standard). Minimaler MQTT-
+// 3.1.1-Client, kein Account, keine Keys. Alle erreichbaren Broker
+// parallel, Nachrichten dedupliziert (Sender-ID + Sequenz), Inputs
+// gebuendelt (Flush alle 12 ms). Topics aus Raum-Code abgeleitet:
+// snr2/room/<CODE>/h (Host->Gast), .../g (Gast->Host).
+// ---------------------------------------------------------------------------
+export const MQTT_BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://test.mosquitto.org:8081/mqtt'
+];
+export function mqttRoomTopic(code, side) {
+  return 'snr2/room/' + normalizeRoomCode(code) + '/' + side;
+}
+export function mqttLobbyTopic(code) {
+  return 'snr2/lobby/' + normalizeRoomCode(code);
+}
+function snrMqttEncLen(n) {
+  const b = [];
+  do { let d = n % 128; n = Math.floor(n / 128);
+    if (n > 0) d |= 0x80; b.push(d); } while (n > 0);
+  return b;
+}
+function snrMqttStr(s) {
+  const e = new TextEncoder().encode(s);
+  return [e.length >> 8, e.length & 255, ...e];
+}
+export function mqttEncodePacket(type, body) {
+  return new Uint8Array([type, ...snrMqttEncLen(body.length), ...body]);
+}
+export function mqttConnectPacket(clientId) {
+  return mqttEncodePacket(0x10,
+    [...snrMqttStr('MQTT'), 4, 0x02, 0, 30, ...snrMqttStr(clientId)]);
+}
+export function mqttSubscribePacket(topic, packetId = 1) {
+  return mqttEncodePacket(0x82,
+    [packetId >> 8, packetId & 255, ...snrMqttStr(topic), 0]);
+}
+export function mqttPublishPacket(topic, payload, retain = false) {
+  return mqttEncodePacket(retain ? 0x31 : 0x30,
+    [...snrMqttStr(topic), ...new TextEncoder().encode(payload)]);
+}
+// Parst einen MQTT-Publish aus einem WS-Frame -> {topic,payload,retain}|null
+export function mqttParsePublish(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (!b.length || (b[0] & 0xf0) !== 0x30) return null;
+  let i = 1, len = 0, mult = 1;
+  while (i < b.length) { const d = b[i++];
+    len += (d & 0x7f) * mult; mult *= 128; if (!(d & 0x80)) break; }
+  if (i + 2 > b.length) return null;
+  const tlen = (b[i] << 8) | b[i + 1]; i += 2;
+  if (i + tlen > b.length) return null;
+  const topic = new TextDecoder().decode(b.slice(i, i + tlen));
+  const payload = new TextDecoder().decode(
+    b.slice(i + tlen, i - 2 + len));
+  return { topic, payload, retain: (b[0] & 1) === 1 };
+}
+// Ein Broker-Client: connect/subscribe/publish, Auto-Reconnect.
+function snrMqttClient(url, opts) {
+  let ws = null, closed = false, ready = false, reconnectTimer = null;
+  const subs = new Set();
+  const clientId = 'snr2' + Math.random().toString(36).slice(2, 12);
+  function connect() {
+    if (closed) return;
+    try { ws = new WebSocket(url, 'mqtt'); }
+    catch { schedule(); return; }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { try { ws.send(mqttConnectPacket(clientId)); } catch {} };
+    ws.onmessage = (e) => {
+      const b = new Uint8Array(e.data);
+      if (b[0] === 0x20) { // CONNACK
+        if (b[3] !== 0) { try { ws.close(); } catch {} return; }
+        ready = true;
+        let pid = 1;
+        for (const t of subs) {
+          try { ws.send(mqttSubscribePacket(t, pid++)); } catch {}
+        }
+        opts.onReady?.(url);
+        return;
+      }
+      if (b[0] === 0xd0) return; // PINGRESP
+      const pub = mqttParsePublish(b);
+      if (pub) opts.onMessage?.(pub.topic, pub.payload, pub.retain, url);
+    };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+    ws.onclose = () => { ready = false; schedule(); };
+  }
+  function schedule() {
+    if (closed || reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null; connect();
+    }, 2500);
+  }
+  const pingTimer = setInterval(() => {
+    if (ready && ws?.readyState === 1) {
+      try { ws.send(mqttEncodePacket(0xc0, [])); } catch {}
+    }
+  }, 20000);
+  connect();
+  return {
+    url, ready: () => ready,
+    subscribe(topic) {
+      subs.add(topic);
+      if (ready && ws?.readyState === 1) {
+        try { ws.send(mqttSubscribePacket(topic, 7)); } catch {}
+      }
+    },
+    publish(topic, payload, retain = false) {
+      if (!ready || ws?.readyState !== 1) return false;
+      try { ws.send(mqttPublishPacket(topic, payload, retain));
+        return true; } catch { return false; }
+    },
+    close() {
+      closed = true; clearInterval(pingTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      try { ws?.send(mqttEncodePacket(0xe0, [])); } catch {}
+      try { ws?.close(); } catch {}
+    }
+  };
+}
+// Alle Broker parallel; publish an alle verbundenen, Empfang dedupe
+// uebernimmt der Aufrufer (Envelope s+q).
+function snrMqttBus(opts = {}) {
+  const clients = (opts.brokers || MQTT_BROKERS).map(url =>
+    snrMqttClient(url, opts));
+  return {
+    clients,
+    readyCount: () => clients.filter(c => c.ready()).length,
+    subscribe(topic) { clients.forEach(c => c.subscribe(topic)); },
+    publish(topic, payload, retain = false) {
+      let sent = 0;
+      for (const c of clients) if (c.publish(topic, payload, retain)) sent++;
+      return sent;
+    },
+    close() { clients.forEach(c => c.close()); }
+  };
+}
+
+function snrMqttTransport(opts) {
+  const role = opts.role;
+  const code = normalizeRoomCode(opts.code);
+  const myTopic = mqttRoomTopic(code, role === 'host' ? 'h' : 'g');
+  const peerTopic = mqttRoomTopic(code, role === 'host' ? 'g' : 'h');
+  const senderId = Math.random().toString(36).slice(2, 10);
+  let seq = 0, closed = false, opened = false, waitingSent = false;
+  const seen = new Set();
+  const queue = [];
+  let flushTimer = null, presenceTimer = null, guestTimer = null;
+  let voicePeer = null;
+
+  const step = (name) => {
+    if (!closed && typeof opts.onStep === 'function') {
+      try { opts.onStep(name); } catch {}
+    }
+  };
+  step('wss');
+
+  const bus = snrMqttBus({
+    brokers: opts.brokers,
+    onReady: () => {
+      if (closed) return;
+      step('wss-verbunden');
+      sendPresence();
+      if (role === 'host' && !waitingSent) {
+        waitingSent = true; opts.onWaiting();
+      }
+    },
+    onMessage: (topic, payload, retain) => {
+      if (closed || topic !== peerTopic) return;
+      let env; try { env = JSON.parse(payload); } catch { return; }
+      if (!env || env.s === senderId || typeof env.q !== 'number') return;
+      const key = env.s + ':' + env.q;
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (seen.size > 4000) seen.clear();
+      // Presence: frisch (<15 s) zaehlt als Gegenueber da.
+      if (env.p && Date.now() - (env.t || 0) > 15000) return;
+      if (!opened) {
+        opened = true;
+        if (guestTimer) { clearTimeout(guestTimer); guestTimer = null; }
+        step('wss-offen');
+        sendPresence(); // Gegenueber sofort bestaetigen
+        opts.onOpen();
+      }
+      if (Array.isArray(env.d)) {
+        for (const str of env.d) if (typeof str === 'string') opts.onData(str);
+      }
+    }
+  });
+  bus.subscribe(peerTopic);
+
+  function publishEnv(env) {
+    env.s = senderId; env.q = seq++;
+    return bus.publish(myTopic, JSON.stringify(env));
+  }
+  function sendPresence() {
+    // Retained, damit ein spaeterer Gast den Host sofort sieht;
+    // Zeitstempel schuetzt vor veralteten Eintraegen.
+    const env = { s: senderId, q: seq++, p: 1, t: Date.now() };
+    bus.publish(myTopic, JSON.stringify(env), true);
+  }
+  presenceTimer = setInterval(sendPresence, 4000);
+  sendPresence();
+
+  if (role === 'guest') {
+    guestTimer = setTimeout(() => {
+      if (!closed && !opened) {
+        opts.onError({ kind: 'peer-unavailable',
+          message: 'Raum nicht gefunden. Code prüfen und ob der Host noch wartet.' });
+      }
+    }, opts.guestTimeoutMs ?? 10000);
+  }
+  // Kein Broker erreichbar: ehrlicher Netz-Fehler statt endlos warten.
+  const brokerTimer = setTimeout(() => {
+    if (!closed && bus.readyCount() === 0) {
+      opts.onError({ kind: 'network',
+        message: 'Kein Verbindungs-Server erreichbar (WSS). Internet prüfen und erneut versuchen.' });
+    }
+  }, 9000);
+
+  // Voice-Chat best effort ueber PeerJS (Daten laufen ueber WSS).
+  if (typeof opts.onCall === 'function') {
+    snrPeerJsLoad().then(async (Peer) => {
+      if (closed) return;
+      try {
+        const iceServers = await onlineIceServers();
+        voicePeer = role === 'host'
+          ? new Peer(ROOM_CODE_PREFIX + code.toLowerCase(),
+              { debug: 0, config: onlineRtcConfig(false, iceServers) })
+          : new Peer({ debug: 0,
+              config: onlineRtcConfig(false, iceServers) });
+        voicePeer.on('call', (call) => {
+          if (!closed) opts.onCall(call);
+          else { try { call.close(); } catch {} }
+        });
+        voicePeer.on('error', () => { /* Voice optional */ });
+      } catch { /* Voice optional */ }
+    }).catch(() => {});
+  }
+
+  return {
+    peer: () => voicePeer,
+    remotePeerId: () => role === 'guest'
+      ? ROOM_CODE_PREFIX + code.toLowerCase() : null,
+    transportName: 'wss',
+    send(str) {
+      if (closed) return false;
+      queue.push(str);
+      if (!flushTimer) {
+        flushTimer = setTimeout(() => {
+          flushTimer = null;
+          if (closed || !queue.length) return;
+          const batch = queue.splice(0, queue.length);
+          publishEnv({ d: batch });
+        }, 12);
+      }
+      return true;
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      clearInterval(presenceTimer);
+      clearTimeout(brokerTimer);
+      if (guestTimer) clearTimeout(guestTimer);
+      if (flushTimer) clearTimeout(flushTimer);
+      // Retained-Presence loeschen, damit der Raum nicht als
+      // offen stehen bleibt.
+      try { bus.publish(myTopic, '', true); } catch {}
+      setTimeout(() => bus.close(), 250);
+      try { voicePeer?.destroy(); } catch {}
+    }
+  };
+}
+
 function snrPeerJsTransport(opts) {
   let peer = null;
   let conn = null;
@@ -553,7 +831,7 @@ export function createOnlineSession(options = {}) {
   const onStatus = typeof options.onStatus === 'function' ? options.onStatus : () => {};
   const onCall = typeof options.onCall === 'function' ? options.onCall : null;
   const transportFactory = typeof options.transportFactory === 'function'
-    ? options.transportFactory : snrPeerJsTransport;
+    ? options.transportFactory : snrMqttTransport;
   const rand = typeof options.rand === 'function' ? options.rand : Math.random;
   const now = typeof options.now === 'function' ? options.now : Date.now;
   const pingIntervalMs = options.pingIntervalMs ?? 2000;
@@ -1018,6 +1296,7 @@ export function createOnlineSession(options = {}) {
     diagnostics() {
       return {
         state: sm.state(), role, code: roomCode, step: lastStep,
+        transport: transport?.transportName || 'wss',
         errorKind: lastErrorKind, pingMs: rttMs,
         relay: relayActive, relayTried, forceRelay,
         errorCode: onlineErrorCode({ state: sm.state(),
@@ -1580,6 +1859,7 @@ export function sanitizeLobbyEntry(raw, now = Date.now()) {
     // Nur offene Raeume gehoeren in die Lobby Liste (Leon):
     // voll/geschlossen/privat wird nie gelistet.
     open: raw?.open !== false,
+    friendCode: normalizeFriendCode(raw?.friendCode) || null,
     updatedAt: now,
   };
 }
@@ -1616,114 +1896,105 @@ export function filterLobbies(list, filters = {}) {
     (filters.rounds === 'any' || !filters.rounds ||
       e.rounds === Number(filters.rounds)));
 }
-// Directory-Client/Host ueber PeerJS. peerFactory injizierbar
-// (Tests). Rueckgabe nie werfend: role 'directory'|'client'|'offline'.
+// Directory ueber MQTT-WSS (online-7): Host publiziert seine
+// offene Lobby retained auf snr2/lobby/<CODE> + Heartbeat,
+// Liste abonniert snr2/lobby/+ und fuellt sich mit erstellten
+// Lobbys; leer nur, wenn es keine gibt (Leon). TTL filtert
+// veraltete Eintraege, Unregister loescht den Retained-Eintrag.
 export function createDirectory(options = {}) {
   const registry = createLobbyRegistry();
-  let peer = null, role = null, heartbeat = null, ownEntry = null;
-  const loadPeer = options.loadPeer || (() => snrPeerJsLoad());
-  const sendToDirectory = msg => new Promise(resolve => {
-    if (role === 'directory') { resolve(handleLocal(msg)); return; }
-    if (!peer || peer.destroyed) { resolve(null); return; }
-    let done = false;
-    const finish = v => { if (!done) { done = true; resolve(v); } };
-    try {
-      const conn = peer.connect(DIRECTORY_PEER_ID, { reliable: true });
-      const timer = setTimeout(() => {
-        try { conn.close(); } catch {}
-        finish(null);
-      }, options.timeoutMs ?? 4000);
-      conn.on('open', () => conn.send(encodeMessage(msg)));
-      conn.on('data', raw => {
-        clearTimeout(timer);
-        const reply = decodeMessage(
-          typeof raw === 'string' ? raw : JSON.stringify(raw));
-        try { conn.close(); } catch {}
-        finish(reply);
-      });
-      conn.on('error', () => { clearTimeout(timer); finish(null); });
-    } catch { finish(null); }
-  });
-  const handleLocal = msg => {
-    if (msg.type === 'lobby-register')
-      return { type: 'lobby-ok', ok: registry.register(msg.entry) };
-    if (msg.type === 'lobby-unregister')
-      return { type: 'lobby-ok', ok: registry.unregister(msg.code) };
-    if (msg.type === 'lobby-list')
-      return { type: 'lobby-list', entries: registry.list() };
-    return null;
-  };
+  let bus = null, role = null, heartbeat = null, ownEntry = null;
+  const seenCodes = new Set();
+  function ensureBus() {
+    if (bus) return bus;
+    bus = snrMqttBus({
+      brokers: options.brokers,
+      onReady: () => { if (ownEntry) publishOwn(); },
+      onMessage: (topic, payload) => {
+        if (topic.startsWith('snr2/lobby-query/')) {
+          // Anfrage/Antwort, weil oeffentliche Broker Retained
+          // nicht zuverlaessig ausliefern (EMQX gemessen).
+          if (ownEntry) bus.publish(
+            'snr2/lobby-resp/' + topic.slice(17),
+            JSON.stringify({ ...ownEntry, ts: Date.now() }));
+          return;
+        }
+        if (topic.startsWith('snr2/lobby-resp/')) {
+          let entry; try { entry = JSON.parse(payload); }
+          catch { return; }
+          if (entry && Date.now() - (entry.ts || 0) <= LOBBY_TTL_MS)
+            registry.register(entry);
+          return;
+        }
+        if (!topic.startsWith('snr2/lobby/')) return;
+        const code = normalizeRoomCode(topic.slice(11));
+        if (!code) return;
+        if (!payload) { registry.unregister(code); return; }
+        let entry; try { entry = JSON.parse(payload); } catch { return; }
+        if (entry && Date.now() - (entry.ts || 0) <= LOBBY_TTL_MS) {
+          registry.register(entry);
+          seenCodes.add(code);
+        }
+      }
+    });
+    bus.subscribe('snr2/lobby/+');
+    bus.subscribe('snr2/lobby-query/+');
+    return bus;
+  }
+  function publishOwn() {
+    if (!ownEntry || !bus) return;
+    bus.publish(mqttLobbyTopic(ownEntry.code),
+      JSON.stringify({ ...ownEntry, ts: Date.now() }), true);
+  }
   return {
     role: () => role,
     registry,
     async start() {
       if (role) return role;
-      let Peer;
-      try { Peer = await loadPeer(); } catch { role = 'offline'; return role; }
-      const iceServers = await onlineIceServers();
-      role = await new Promise(resolve => {
-        let settled = false;
-        const finish = r => { if (!settled) { settled = true; resolve(r); } };
-        try {
-          peer = new Peer(DIRECTORY_PEER_ID,
-            { debug: 0, config: onlineRtcConfig(false, iceServers) });
-        } catch { finish('offline'); return; }
-        const timer = setTimeout(() => finish('offline'), 8000);
-        peer.on('open', () => { clearTimeout(timer); finish('directory'); });
-        peer.on('connection', conn => {
-          conn.on('data', raw => {
-            const msg = decodeMessage(
-              typeof raw === 'string' ? raw : JSON.stringify(raw));
-            const reply = msg && handleLocal(msg);
-            if (reply) { try { conn.send(encodeMessage(reply)); } catch {} }
-          });
-        });
-        peer.on('error', err => {
-          clearTimeout(timer);
-          if (err?.type === 'unavailable-id') {
-            // Verzeichnis laeuft schon woanders: als Client weiter.
-            try { peer.destroy(); } catch {}
-            try {
-              peer = new Peer({ debug: 0,
-                config: onlineRtcConfig(false, iceServers) });
-              peer.on('open', () => finish('client'));
-              peer.on('error', () => finish('offline'));
-              setTimeout(() => finish('offline'), 8000);
-            } catch { finish('offline'); }
-          } else finish('offline');
-        });
-      });
+      ensureBus();
+      role = 'mqtt';
       return role;
     },
     async register(entry) {
       ownEntry = sanitizeLobbyEntry(entry);
       if (!ownEntry) return false;
-      const reply = await sendToDirectory(
-        { type: 'lobby-register', entry: ownEntry });
+      ensureBus();
+      publishOwn();
       if (heartbeat) clearInterval(heartbeat);
-      heartbeat = setInterval(() => {
-        if (ownEntry) sendToDirectory(
-          { type: 'lobby-register', entry: ownEntry });
-      }, 15000);
-      return reply?.ok === true;
+      heartbeat = setInterval(publishOwn, 15000);
+      return true;
     },
     async unregister() {
       if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
       const code = ownEntry?.code; ownEntry = null;
       if (!code) return false;
-      const reply = await sendToDirectory(
-        { type: 'lobby-unregister', code });
-      return reply?.ok === true;
+      if (bus) bus.publish(mqttLobbyTopic(code), '', true);
+      registry.unregister(code);
+      return true;
     },
     async list() {
-      const reply = await sendToDirectory({ type: 'lobby-list' });
-      return Array.isArray(reply?.entries) ? reply.entries : null;
+      ensureBus();
+      // Retained-Eintraege kommen kurz nach Subscribe an;
+      // erst auf einen verbundenen Broker warten.
+      const deadline = Date.now() + (options.listWaitMs ?? 4500);
+      while (bus.readyCount() === 0 && Date.now() < deadline)
+        await new Promise(r => setTimeout(r, 150));
+      if (bus.readyCount() === 0) return null;
+      const nonce = Math.random().toString(36).slice(2, 10);
+      bus.subscribe('snr2/lobby-resp/' + nonce);
+      bus.publish('snr2/lobby-query/' + nonce, 'list');
+      await new Promise(r => setTimeout(r, 900));
+      bus.publish('snr2/lobby-query/' + nonce, 'list');
+      await new Promise(r => setTimeout(r, 900));
+      return registry.list();
     },
     close() {
       if (heartbeat) clearInterval(heartbeat);
-      heartbeat = null; ownEntry = null;
-      try { peer?.destroy(); } catch {}
-      peer = null; role = null;
+      heartbeat = null;
+      if (ownEntry && bus)
+        bus.publish(mqttLobbyTopic(ownEntry.code), '', true);
+      ownEntry = null;
+      bus?.close(); bus = null; role = null;
     },
   };
 }
