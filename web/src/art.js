@@ -199,10 +199,23 @@ function materialSurface(ctx, pts, material = 'brushed-metal', base = '#888') {
   const w = x1 - x0, h = y1 - y0;
   if (w < 7 || h < 6) return;
   ctx.save(); path(ctx, pts); ctx.clip();
+  const lineQueue = new Map();
   const line = (pts2, style, width = 1) => {
-    ctx.strokeStyle = style; ctx.lineWidth = width; ctx.beginPath();
-    pts2.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
-    ctx.stroke();
+    const key = style + '|' + width;
+    if (!lineQueue.has(key)) lineQueue.set(key, []);
+    lineQueue.get(key).push(pts2);
+  };
+  const flushLines = () => {
+    for (const [key, paths] of lineQueue) {
+      const [style, width] = key.split('|');
+      ctx.strokeStyle = style; ctx.lineWidth = Number(width);
+      ctx.beginPath();
+      for (const pts2 of paths)
+        pts2.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) :
+          ctx.moveTo(q[0], q[1]));
+      ctx.stroke();
+    }
+    lineQueue.clear();
   };
   // Schmaler, harter Reflex + weiche Schattenzone = Material,
   // nicht nur Farbverlauf. Glas/Keramik/Poliert reflektieren
@@ -221,7 +234,7 @@ function materialSurface(ctx, pts, material = 'brushed-metal', base = '#888') {
   ctx.lineTo(x1, y1); ctx.lineTo(x0 + w * 0.86, y1); ctx.closePath(); ctx.fill();
 
   if (material === 'carbon') { // sichtbares 2x2-Gewebe
-    const step = Math.max(3.2, Math.min(5, w / 7));
+    const step = Math.max(4.6, Math.min(6.5, w / 5));
     for (let yy = y0; yy < y1; yy += step)
       for (let xx = x0; xx < x1; xx += step) {
         const odd = (Math.round((xx - x0) / step) +
@@ -291,6 +304,7 @@ function materialSurface(ctx, pts, material = 'brushed-metal', base = '#888') {
         'rgba(255,255,255,.48)', 0.8);
     }
   }
+  flushLines();
   ctx.restore();
 }
 // Platte: mehrstufiger Material-Gradient, abgeschraegte
@@ -310,27 +324,42 @@ function plate(ctx, pts, base, opts = {}) {
   g.addColorStop(0.78, shade(base, matte ? -0.28 : -0.38));
   g.addColorStop(1, shade(base, matte ? -0.42 : -0.56));
   path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-  materialSurface(ctx, pts, material, base);
+  // Detail nur auf groesseren Platten (iPhone): kleine Teile
+  // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
+  if ((x1 - x0) * (y1 - y0) >= 170 && x1 - x0 >= 12 && y1 - y0 >= 9)
+    materialSurface(ctx, pts, material, base);
   ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.7;
   ctx.lineJoin = 'round'; ctx.stroke();
   // Innere Fase: oben hell, unten dunkel (Plattendicke).
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const inset = pts.map(q => [cx + (q[0] - cx) * 0.94,
-    cy + (q[1] - cy) * 0.90]);
-  ctx.strokeStyle = 'rgba(255,255,255,.34)'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  inset.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
-  ctx.closePath(); ctx.stroke();
+  if ((x1 - x0) * (y1 - y0) >= 170) {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const inset = pts.map(q => [cx + (q[0] - cx) * 0.94,
+      cy + (q[1] - cy) * 0.90]);
+    ctx.strokeStyle = 'rgba(255,255,255,.34)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    inset.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+    ctx.closePath(); ctx.stroke();
+  }
   if (opts.rivets !== false && x1 - x0 > 14 && y1 - y0 > 10) {
-    for (const [rx, ry] of [[x0 + 3.4, y0 + 3.4], [x1 - 3.4, y0 + 3.4],
-        [x0 + 3.4, y1 - 3.4], [x1 - 3.4, y1 - 3.4]]) {
-      const rg = ctx.createRadialGradient(rx - 0.5, ry - 0.5, 0.2, rx, ry, 1.7);
-      rg.addColorStop(0, '#f8fafc'); rg.addColorStop(0.45, '#94a3b8');
-      rg.addColorStop(1, '#1e293b');
-      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(rx, ry, 1.45, 0, 7); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 0.7;
-      ctx.beginPath(); ctx.moveTo(rx - 0.9, ry); ctx.lineTo(rx + 0.9, ry); ctx.stroke();
+    const rivets = [[x0 + 3.4, y0 + 3.4], [x1 - 3.4, y0 + 3.4],
+      [x0 + 3.4, y1 - 3.4], [x1 - 3.4, y1 - 3.4]];
+    ctx.fillStyle = '#94a3b8'; ctx.beginPath();
+    for (const [rx, ry] of rivets) {
+      ctx.moveTo(rx + 1.45, ry); ctx.arc(rx, ry, 1.45, 0, 7);
     }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (const [rx, ry] of rivets) {
+      ctx.moveTo(rx - 0.9, ry); ctx.lineTo(rx + 0.9, ry);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath();
+    for (const [rx, ry] of rivets) {
+      ctx.moveTo(rx - 0.1, ry - 0.55);
+      ctx.arc(rx - 0.45, ry - 0.55, 0.35, 0, 7);
+    }
+    ctx.fill();
   }
   if (opts.glow) { // Leuchtstreifen quer ueber die Platte
     ctx.save(); path(ctx, pts); ctx.clip();
@@ -349,16 +378,21 @@ function disc(ctx, x, y, r, base, trim) {
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.6; ctx.stroke();
   // Gedrehte Metallringe + Schrauben: Gelenk statt Farbkreis.
-  if (r > 3.2) {
+  if (r > 5.2) {
     ctx.strokeStyle = 'rgba(255,255,255,.30)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, 7); ctx.stroke();
     ctx.strokeStyle = 'rgba(0,0,0,.34)';
     ctx.beginPath(); ctx.arc(x, y, r * 0.50, 0, 7); ctx.stroke();
-    if (r > 5) for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + 0.45;
+    if (r > 7) {
       ctx.fillStyle = '#cbd5e1'; ctx.beginPath();
-      ctx.arc(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82,
-        Math.max(0.65, r * 0.09), 0, 7); ctx.fill();
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + 0.45;
+        const sx = x + Math.cos(a) * r * 0.82;
+        const sy = y + Math.sin(a) * r * 0.82;
+        const sr = Math.max(0.65, r * 0.09);
+        ctx.moveTo(sx + sr, sy); ctx.arc(sx, sy, sr, 0, 7);
+      }
+      ctx.fill();
     }
   }
   ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.35;
@@ -406,13 +440,15 @@ function limbArmor(ctx, a, b, w1, w2, base, trim, opts = {}) {
     g.addColorStop(0.58, segBase);
     g.addColorStop(1, shade(segBase, -0.55));
     path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-    materialSurface(ctx, pts, material, segBase);
+    if (seg === 1) materialSurface(ctx, pts, material, segBase);
     ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55;
     ctx.lineJoin = 'round'; ctx.stroke();
     // Lichtkante auf der Oberseite jeder Schale.
-    ctx.strokeStyle = 'rgba(255,255,255,.48)'; ctx.lineWidth = 1.15;
-    ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y);
-    ctx.lineTo(p[1].x, p[1].y); ctx.lineTo(p[2].x, p[2].y); ctx.stroke();
+    if (seg < 2) {
+      ctx.strokeStyle = 'rgba(255,255,255,.48)'; ctx.lineWidth = 1.15;
+      ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y);
+      ctx.lineTo(p[1].x, p[1].y); ctx.lineTo(p[2].x, p[2].y); ctx.stroke();
+    }
     if (trim) { // Spielerfarbe je Segment, am Spalt unterbrochen
       ctx.strokeStyle = trim; ctx.lineWidth = 2;
       ctx.shadowColor = trim; ctx.shadowBlur = 0; ctx.beginPath();
@@ -1537,7 +1573,7 @@ function drawShoulder(ctx, sx, sy, d, front, f) {
     g.addColorStop(0.68, base); g.addColorStop(1, shade(base, -0.55));
     ctx.fillStyle = g; ctx.beginPath();
     ctx.arc(sx, yy, rr, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.fill();
-    ctx.save(); ctx.beginPath();
+    if (i < 2) { ctx.save(); ctx.beginPath();
     ctx.arc(sx, yy, rr, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.clip();
     // Materialspuren auf der Lamelle (Kratzer/Naht/Gewebe)
     ctx.strokeStyle = mat === 'leather' || mat === 'fabric' ?
@@ -1548,7 +1584,7 @@ function drawShoulder(ctx, sx, sy, d, front, f) {
     ctx.strokeStyle = 'rgba(0,0,0,.28)';
     ctx.beginPath(); ctx.moveTo(sx - rr * 0.45, yy + rr * 0.28);
     ctx.lineTo(sx + rr * 0.18, yy - rr * 0.18); ctx.stroke();
-    ctx.restore();
+    ctx.restore(); }
     ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55; ctx.stroke();
   }
   ctx.strokeStyle = 'rgba(255,255,255,.68)'; ctx.lineWidth = 1.6;

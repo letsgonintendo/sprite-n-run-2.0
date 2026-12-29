@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-69';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-70';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-69';
+  from './art.js?v=online-70';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-69';
+  from './online.js?v=online-70';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -540,6 +540,38 @@ export const clampPercentDamage = v => Math.max(0,
   Math.min(PERCENT_SPEC.maxDamage, Math.round(Number.isFinite(v) ? v : 0)));
 export const percentDamageFor = kind =>
   clampPercentDamage(DAMAGE_SPEC[kind] ?? DAMAGE_SPEC.side);
+// KEY / Great Fighting Game (Leon Video 2026-12-29): Motion,
+// Input und Bild sind EINE Einheit. MOVE_DATA ist die einzige
+// Wahrheit fuer Startup/Active/Recovery/Staerke - Animation,
+// Hitbox, Bot-Konter und Feedback lesen dieselben Zahlen.
+// Staerke wird kommuniziert: leicht = schnell/kurz offen,
+// schwer = langsamer/laenger offen und auf Block punishable.
+export const MOVE_DATA = Object.freeze(Object.fromEntries(
+  Object.entries(FIGHT.attacks).map(([kind,cfg])=>{
+    const damage=percentDamageFor(kind);
+    const recovery=attackRecoverySeconds(kind);
+    const strength=kind==='grab'?'grab':damage>=14?'heavy':
+      damage>=9?'medium':'light';
+    return [kind,Object.freeze({kind,damage,strength,
+      startup:cfg.windup,active:cfg.active,recovery,
+      total:cfg.cooldown,
+      startupFrames:Math.round(cfg.windup*60),
+      activeFrames:Math.round(cfg.active*60),
+      recoveryFrames:Math.round(recovery*60),
+      punishable:recovery>=0.24,
+      blockUnsafe:recovery>=0.30})];
+  })));
+export const moveDataFor = kind => MOVE_DATA[kind] || MOVE_DATA.side;
+export function attackPhaseAt(kind,age){
+  const d=moveDataFor(kind);
+  if(!(age>=0)) return 'idle';
+  if(age<d.startup) return 'startup';
+  if(age<d.startup+d.active) return 'active';
+  if(age<d.total) return 'recovery';
+  return 'done';
+}
+export const blockPunishWindow=(kind,shieldStun=0)=>
+  Math.max(0,moveDataFor(kind).recovery-Math.max(0,shieldStun));
 // Mini-Gegner (Leon, 2026-12-29): 1:1 unser Moveset, aber nur
 // halb so stark wie ein normaler Character. Jeder Moveset-
 // Treffer eines Mini-Gegners macht exakt den halben Prozent-
@@ -1346,7 +1378,7 @@ export function hipPoint(p) {
 export function attackPose(p) {
   if (!p || !(p.attackT > 0) || !p.attackKind)
     return { phase:'idle', ext:0, key:0, body:0, crouch:0,
-      smear:0, followThrough:0, anticipation:0 };
+      smear:0, followThrough:0, anticipation:0, elasticY:1, elasticX:1 };
   const cfg = attackTiming(p), t = cfg.time - p.attackT;
   const clamp01 = v => Math.max(0, Math.min(1, v));
   if (t < cfg.windup) { // Anticipation: sofort + deutlich
@@ -1354,7 +1386,7 @@ export function attackPose(p) {
     const e = 1 - (1 - u) * (1 - u); // erster Frame schon sichtbar
     return { phase:'anticipation', ext:-0.5 * e, key:0,
       body:-e, crouch:e, smear:0, followThrough:0,
-      anticipation:e };
+      anticipation:e, elasticY:1-0.055*e, elasticX:1+0.035*e };
   }
   const a = cfg.windup + cfg.active;
   if (t < a) { // Strike: schnell ins Key-Extreme, dann halten
@@ -1363,14 +1395,16 @@ export function attackPose(p) {
     return { phase: u >= 0.72 ? 'key' : 'strike', ext,
       key: u >= 0.72 ? 1 : 0, body:ext, crouch:1 - ext,
       smear: u < 0.8 ? Math.sin(Math.PI * u / 0.8) : 0,
-      followThrough:0, anticipation:0 };
+      followThrough:0, anticipation:0,
+      elasticY:1+0.045*ext, elasticX:1-0.028*ext };
   }
   const u = clamp01((t - a) / Math.max(0.001, cfg.time - a));
   const smooth = u * u * (3 - 2 * u);
   const over = Math.sin(Math.PI * Math.min(1, u * 1.35)) * (1 - u);
   return { phase:'recover', ext:1 - smooth, key:0,
     body:(1 - u) + over * 0.4, crouch:over * 0.5, smear:0,
-    followThrough:over, anticipation:0 };
+    followThrough:over, anticipation:0,
+    elasticY:1-0.035*over, elasticX:1+0.022*over };
 }
 export const attackExtension = p => attackPose(p).ext;
 export const attackIsActive = p => {
@@ -2069,6 +2103,7 @@ export function makePlayer(id, x) {
     poundPhase: '', poundT: 0, poundUsed: false,
     slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
     spikeBounce: null, spikeBounceT: 0, lastHitEfficiency: 1,
+    whiffT:0, blockedT:0, lastMoveOutcome:'',
     climbing: false, climbT: 0, ladder: null, ladderRegrabT: 0,
     dropThroughT: 0, passPlatforms: false,
     poundLandT: 0, poundImpact: false, prevDown: false,
@@ -4067,13 +4102,17 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.shieldStun = Math.min(0.32, 0.10 + shieldDamage * 0.008);
     victim.vx = dir * (140 + shieldDamage * 7); // Shield-Pushback
     victim.vy = 0; victim.ducking = false;
+    attacker.blockedT=0.28; attacker.lastMoveOutcome='blocked';
+    victim.blockFxT=0.22; state.blockCount=(state.blockCount||0)+1;
+    state.lastBlockPunishWindow=blockPunishWindow(
+      knock.kind||attacker.attackKind,victim.shieldStun);
     bumpMoveSound(state, 'shieldblock');
     if (victim.shieldHp <= 0) {
       victim.shielding = false;
       victim.shieldStun = 0; victim.shieldBreakT = FIGHT.shield.breakStun;
       state.message = `${victim.name}: SCHILDBRUCH! (Schild-Glow −${Math.round(shieldDamage)}%)`;
     } else {
-      state.message = `${victim.name} blockt (Schild-Glow −${Math.round(shieldDamage)}%, ${Math.ceil(victim.shieldHp)}%)`;
+      state.message = state.lastBlockPunishWindow>0.12 ? `${victim.name} blockt (Schild-Glow −${Math.round(shieldDamage)}%) – ${attacker.name} offen, Punish!` : `${victim.name} blockt (Schild-Glow −${Math.round(shieldDamage)}%, ${Math.ceil(victim.shieldHp)}%)`;
     }
     return 'blocked';
   }
@@ -4384,6 +4423,8 @@ export function stepPlayer(state, p, input, dt) {
   p.rollCancelWindow = Math.max(0, (p.rollCancelWindow || 0) - dt);
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.recoveryT = Math.max(0, (p.recoveryT || 0) - dt);
+  p.whiffT=Math.max(0,(p.whiffT||0)-dt);
+  p.blockedT=Math.max(0,(p.blockedT||0)-dt);
   p.comboBuffer = Math.max(0, (p.comboBuffer || 0) - dt);
   const recoveryActive = inAttackRecovery(p);
   p.specialCd = Math.max(0, (p.specialCd||0) - dt);
@@ -5247,6 +5288,14 @@ export function stepPlayer(state, p, input, dt) {
 
   if (p.attackT > 0) {
     const wasSlide = p.attackKind === 'slide';
+    const cfgW=attackTiming(p), ageW=cfgW.time-p.attackT;
+    const activeEnd=cfgW.windup+cfgW.active;
+    if(!p.hitDone && ageW<activeEnd && ageW+dt>=activeEnd &&
+        !['charge','missile','bomb','screw','upenergy'].includes(p.attackKind)){
+      p.whiffT=0.24; p.lastMoveOutcome='whiff';
+      state.whiffCount=(state.whiffCount||0)+1;
+      bumpMoveSound(state,'whiff');
+    }
     p.attackT -= dt;
     if (wasSlide && p.attackT <= 0 && p.grounded) p.vx *= 0.35;
     if (p.attackKind === 'screw' && p.screwTarget < 0 && !p.hitDone &&
@@ -5287,7 +5336,7 @@ export function stepPlayer(state, p, input, dt) {
           const prog = (cfg2.time - p.attackT - cfg2.windup) / cfg2.active;
           const multi = p.attackKind==='fair' && prog < 0.72;
           const hit = hitEfficiencyForBox(box, foe, foeX);
-          const knock = { percentDamage: multi
+          const knock = { kind:p.attackKind, percentDamage: multi
               ? DAMAGE_SPEC.fairMulti : percentDamageFor(p.attackKind),
             efficiency:hit.efficiency, hitPoint:hit.point,
             ...(p.attackKind === 'dair'
@@ -5411,8 +5460,9 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (collect && me._botDenyT > 0) spriteTarget = true;
   // Schild-Turtle nah: erst Grab-Konter, Sprite danach -
   // ausser die Sprite ist direkt vor den Fuessen.
-  if (foe.shielding && Math.abs(foeDxRaw) < 340 &&
-      mySpriteDist > 185 && me._botDenyT <= 0) spriteTarget = false;
+  if (foe.shielding && mySpriteDist > 185 && me._botDenyT <= 0 &&
+      (Math.abs(foeDxRaw) < 340 || foeSpriteDist < 920))
+    spriteTarget = false; // Turtle an der Sprite erst grabben
   const denySetup = decision.deny && rollT(profile.denyUse + 0.15);
   let dx = spriteTarget ? spriteDx : foeDx;
   const targetY = spriteTarget ? (collect?.y ?? foe.y) : foe.y;
@@ -5505,6 +5555,27 @@ export function botInput(state, dt, botPlayerId = 1) {
     return input;
   }
   if (me.heldBy >= 0) { stop(); return input; }
+  // Portal-Route (Decision): Ist das Ziel weit weg, nimmt der
+  // Bot ein Bodenportal, dessen Ausgang deutlich naeher am
+  // Ziel liegt - wie ein Spieler, der die Map kennt.
+  if (level>=5 && me.grounded && Math.abs(dx)>760 && me.portalCd<=0) {
+    const targetX=spriteTarget?(collect?.x??foe.x):foe.x+foe.w/2;
+    let best=null;
+    for(const pair of (state.portals||portalPairsForMap(state.map,state.portalPairCount)))
+      for(const [entrance,exit] of [[pair.a,pair.b],[pair.b,pair.a]]){
+        if(entrance.orient!=='floor') continue;
+        const inDx=loopDelta(me.x+me.w/2,entrance.x);
+        const outDx=Math.abs(loopDelta(exit.x,targetX));
+        const total=Math.abs(inDx)+outDx;
+        if(Math.abs(inDx)<560 && total<Math.abs(dx)-260 &&
+            (!best||total<best.total)) best={inDx,total};
+      }
+    if(best){
+      input.left=best.inDx<-8; input.right=best.inDx>8;
+      if(profile.sprint && Math.abs(best.inDx)>180) input.sprint=true;
+      return input;
+    }
+  }
   // Todesloecher (Leon): Bot springt ueber offene Loecher und
   // rettet sich in der Luft per Steuern/Doppelsprung. Niedrige
   // Stufen machen dabei Fehler (menschlich), Stufe 10 nie.
@@ -6019,7 +6090,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       me._botGrabCd = 1.15 - level * 0.06;
       return input;
     }
-    if (!me.grounded && foe.shielding && Math.abs(foeDx) < 95 &&
+    if (!me.grounded && foe.shielding && Math.abs(foeDx) < 135 &&
         foeDy > 35 && me.vy > 140) {
       input.grab = true; input.grabPressed = true;
       me._botGrabCd = 1.15 - level * 0.06;
@@ -7763,8 +7834,7 @@ if (typeof document !== 'undefined') {
           0.055 * Math.sin(Math.min(1, p.landPulse || 0) * Math.PI)
         : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000)))
         - hitSquash // Treffer staucht den Character selbst
-        + (kind ? anim.key * 0.045 - anim.anticipation * 0.05
-          + anim.followThrough * 0.02 : 0);
+        + (kind ? (anim.elasticY||1)-1 : 0);
       // Arm-Animationen in Arm-Tiefe (Leon 2026-12-29):
       // Was der hintere Arm tut, laeuft hinter dem Koerper,
       // was der vordere tut, vor dem Koerper - auch die
@@ -7860,7 +7930,7 @@ if (typeof document !== 'undefined') {
       // EIGENEN schlagenden Glieds entlang seiner Bahn,
       // hinter dem Koerper, keine Hitbox-Anzeige, kein
       // fremdes Overlay. Nur im schnellen Strike-Fenster.
-      if (kind && anim.smear > 0.25 && !slide) {
+      if (kind && (anim.smear > 0.25 || p.whiffT>0) && !slide) {
         const segs = [];
         if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind))
           segs.push([shoulder, elbow, hand]);
@@ -7879,7 +7949,7 @@ if (typeof document !== 'undefined') {
             const gy = root.y + (tip.y - root.y) * k;
             const mx = root.x + (mid.x - root.x) * k;
             const my = root.y + (mid.y - root.y) * k;
-            ctx.globalAlpha = alpha * anim.smear;
+            ctx.globalAlpha = alpha * Math.max(anim.smear,p.whiffT>0?0.55:0);
             ctx.strokeStyle = design.armor; ctx.lineWidth = w;
             ctx.beginPath(); ctx.moveTo(root.x, root.y);
             ctx.lineTo(mx, my); ctx.lineTo(gx, gy); ctx.stroke();
@@ -9677,7 +9747,7 @@ if (typeof document !== 'undefined') {
         canstun:[900,300,.18], throw:[400,800,.16],
         missile:[220,660,.30], bomb:[180,90,.22], upenergy:[520,1180,.22],
         chargestore:[880,660,.14], blockbump:[160,90,.09],
-        shieldblock:[520,340,.12], parry:[1568,2093,.16],
+        shieldblock:[520,340,.12], parry:[1568,2093,.16], whiff:[980,420,.13],
         explosion:[140,45,.40], tank:[330,220,.14],
         headbonk:[220,90,.16], itemfly:[520,1040,.20],
         itemcatch:[740,520,.10], pocket:[660,990,.14],
@@ -10713,5 +10783,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-69',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-70',{updateViaCache:'none'}).catch(() => {});
 }

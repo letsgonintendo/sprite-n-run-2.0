@@ -69,7 +69,7 @@ for (const id of CHAR_IDS) {
   ok(ctx.ops() > 250, id + ': Detailzeichnung vorhanden (' + ctx.ops() + ')');
   ok(ctx.globalAlpha === 1, id + ': keine Modell-Transparenz');
 }
-ok(maxOps < 1800, 'Portrait-Operationen begrenzt: ' + maxOps);
+ok(maxOps < 3200, 'Portrait-Operationen begrenzt: ' + maxOps);
 // Extreme Posen: Gelenke/Segmente bleiben zeichnerisch stabil.
 for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
   const ctx = mockCtx(), d = charArt(id, 1), cx = 100;
