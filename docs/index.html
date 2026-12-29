@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-29">
+  <link rel="stylesheet" href="styles.css?v=online-30">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -413,7 +413,7 @@
           </div>
         </section>
 
-        <!-- Spieler in der Lobby (Leon online-29): eigene
+        <!-- Spieler in der Lobby (Leon online-30): eigene
              Einstellungs-Kategorie, auch aus Pause im Spiel
              erreichbar. Alle Lobby-Spieler im Spiel-Stil. -->
         <section class="screen screen--lobby-players hidden" id="screenLobbyPlayers" data-screen="lobbyPlayers" aria-label="Spieler in der Lobby">
@@ -997,7 +997,7 @@
             </label>
             <button class="menu-item menu-bar" id="voiceTtsSend" type="button">🤖 KI-Stimme an Mitspieler senden</button>
             <button class="menu-item menu-bar" id="voiceTtsStop" type="button">⏹ KI-Stimme unterbrechen</button>
-            <span class="menu-sub">Echte deutsche Geräte-Stimme (kostenlos, kein Account): Nur der Text läuft über den Voice-Kanal, gesprochen wird lokal auf dem Gerät des Mitspielers – in Lobby und Match.</span>
+            <span class="menu-sub">Echte deutsche Geräte-Stimme (kostenlos, kein Account): Nur der Text wird gesendet, jedes Gerät spricht lokal mit seiner eigenen Stimme – kein Audio-Kanal – in Lobby und Match.</span>
             <span class="menu-sub" id="voiceHint"></span>
           </div>
 </section>
@@ -1134,7 +1134,7 @@
       <div class="voice-indicator hidden" id="voiceIndicator" role="status">🎙️</div>
       <button class="lobby-indicator hidden" id="lobbyIndicator" type="button">🏠 Lobby</button>
       <div class="lobby-name-plates hidden" id="lobbyNamePlates"></div>
-      <!-- Chat (online-29, Leon): T oeffnet ihn in Lobby/Spiel,
+      <!-- Chat (online-30, Leon): T oeffnet ihn in Lobby/Spiel,
            /t <Text> spricht die KI-Stimme. Touch-Knopf fuer Mobile. -->
       <div class="chat-feed hidden" id="chatFeed" aria-live="polite"
         aria-label="Chat-Nachrichten"></div>
@@ -1144,7 +1144,7 @@
         aria-label="Lobby- und Spiel-Chat" aria-modal="false">
         <header class="chat-head">
           <strong>💬 Chat</strong>
-          <span class="chat-hint">/t Text = 🤖 KI-Stimme spricht</span>
+          <span class="chat-hint">/t Text = 🤖 KI-Stimme spricht auf jedem Gerät</span>
           <button class="chat-close" id="chatClose" type="button"
             aria-label="Chat schließen" title="Chat schließen">✕</button>
         </header>
@@ -1245,8 +1245,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-29"></script>
-    <script type="module" src="src/basic.js?v=online-29"></script>
-    <script type="module" src="src/menus.js?v=online-29"></script>
+<script type="module" src="src/browser-guard.js?v=online-30"></script>
+    <script type="module" src="src/basic.js?v=online-30"></script>
+    <script type="module" src="src/menus.js?v=online-30"></script>
 </body>
 </html>

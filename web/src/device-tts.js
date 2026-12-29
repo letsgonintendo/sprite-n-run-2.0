@@ -1,4 +1,4 @@
-// Geraete-Sprachsynthese (online-29, Leon: "Nimm doch
+// Geraete-Sprachsynthese (online-30, Leon: "Nimm doch
 // einfach irgendwas kostenloses"): Die echte deutsche
 // Stimme des Geraets (iPhone/iPad: Anna/Yannick, Windows:
 // Katja/Hedda/Stefan, Android/Chrome: Google Deutsch)
@@ -10,9 +10,9 @@
 // ~63 MB Modell + ~29 MB Runtime/Phonemizer (~92 MB
 // Erstdownload, GPL-Phonemizer), Kokoro-82M offiziell
 // ohne Deutsch (nur Community-Finetunes, ~90-326 MB).
-// Darum Geraete-Stimme als Hauptweg, eigene Formant-
-// Synthese (live-tts.js) nur noch Notfall-Fallback,
-// wenn ein Geraet keine deutsche Stimme hat/blockiert.
+// Darum Geraete-Stimme als einziger /t-Weg (online-30):
+// kein Formant-Fallback, kein Ersatzton; blockiert ein
+// Geraet, ehrlicher Status + Anhoeren-Knopf.
 
 // Bekannte gute deutsche Stimmen zuerst (freundlich,
 // menschlich), dann jede andere de-Stimme.

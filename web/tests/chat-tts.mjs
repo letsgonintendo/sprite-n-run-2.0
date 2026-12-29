@@ -1,4 +1,4 @@
-// Chat mit /t-KI-Stimme (Leon online-29): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-30): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
@@ -40,7 +40,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-29: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-30: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -76,7 +76,7 @@ ok(menus.includes("e.code==='Escape'")&&
 ok(menus.includes("type:'chat'")&&menus.includes("case 'chat':"),
   'Normaler Chat senden/empfangen');
 ok(menus.includes("parsed.kind==='tts'")&&
-   menus.includes('sendLiveTts(parsed.text)'),
+   menus.includes('sendDeviceTts(parsed.text)'),
   '/t sendet Geraete-KI-Stimme');
 ok(menus.includes("who:name+' (KI-Stimme)'"),
   '/t spricht auch beim Sender, klar markiert');
@@ -123,6 +123,16 @@ ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-29')&&sw.includes('online-29')&&
-   sw.includes('src/chat.js?v=online-29'),'Cache-Bust online-29');
+ok(html.includes('online-30')&&sw.includes('online-30')&&
+   sw.includes('src/chat.js?v=online-30'),'Cache-Bust online-30');
+ok(!menus.includes('synthesizeGerman')&&
+   !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
+   menus.includes('enqueueDeviceTts')&&
+   menus.includes("type:'tts',id,text")&&
+   menus.includes("engine:'device'"),
+  '/t nur Text, Geraete-Stimme lokal, kein Formant/Audio-Kanal');
+ok(menus.includes("ack('blocked')")&&
+   menus.includes('KI-Stimme anhören')&&
+   !menus.includes('Ersatzton abgespielt'),
+  'Blockiert: ehrlicher Status + Anhoeren, kein Ersatzton');
 console.log(`chat-tts tests ${n} ok`);
