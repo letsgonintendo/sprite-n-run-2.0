@@ -6,14 +6,16 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-51';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-52';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
-  drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-51';
-export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
+  drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
+  CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand }
+  from './art.js?v=online-52';
+export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
+  CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-51';
+  from './online.js?v=online-52';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -6326,6 +6328,44 @@ if (typeof document !== 'undefined') {
           0, 1 + Math.abs(dodgeVis.depth) * 0.02, 0, 0);
         ctx.translate(-cx, -(y + p.h / 2));
       }
+      // Cyborg-Sammelhand (Leon): Finger passend zu jeder
+      // Animation - offen fangen, schliessen, Muenze pinzen,
+      // Faust beim Grab-Schlag, Klaue, Klettergriff, Winken.
+      const handAngle = a => f > 0 ? a : Math.PI - a;
+      const handPose = pocket
+        ? { action:'coin', phase:pocket.progress, t:state.t, angle:handAngle(0.75) }
+        : catchArm
+        ? { action:'catch', phase:1 - (p.catchT || 0) / BLOCK_BALL_SPEC.flightSeconds,
+            t:state.t, angle:handAngle(-0.65) }
+        : p.holding && p.pummelAnimT > 0
+        ? { action:'pummel', phase:1 - p.pummelAnimT / 0.24, t:state.t, angle:handAngle(0) }
+        : p.holding
+        ? { action:'grip', phase:0.6, t:state.t, angle:handAngle(0.4) }
+        : p.climbing
+        ? { action:'climb', phase:0.5 + Math.sin((p.climbT || 0) * 9) * 0.5,
+            t:state.t, angle:-Math.PI / 2 }
+        : p.poundPhase
+        ? { action:'pound', phase:0.5, t:state.t, angle:handAngle(-1.15) }
+        : p.wallSliding
+        ? { action:'grip', phase:0.7, t:state.t, angle:handAngle(-0.8) }
+        : p.shielding
+        ? { action:'shield', phase:0.5, t:state.t }
+        : kind === 'grab'
+        ? { action:'claw', phase:aext, t:state.t, angle:handAngle(0.15) }
+        : kind === 'upenergy'
+        ? { action:'throw', phase:Math.max(0, Math.min(1, ext)), t:state.t,
+            angle:handAngle(-0.9) }
+        : kind === 'slide'
+        ? { action:'slide', phase:0.5, t:state.t, angle:handAngle(0.35) }
+        : kind
+        ? { action:'strike', phase:aext, t:state.t, angle:handAngle(0.25) }
+        : p.damageTintT > 0
+        ? { action:'hurt', phase:0.5, t:state.t }
+        : !p.grounded
+        ? { action:'open', phase:0.5, t:state.t }
+        : Math.abs(p.vx) > 30
+        ? { action:'run', phase:0.5, t:state.t }
+        : { action:'idle', phase:0, t:state.t };
       ctx.translate(cx, y + p.h); ctx.scale(2 - squash > 1.07 ? 1.03 : 1 / Math.sqrt(squash), squash);
       ctx.translate(-cx, -(y + p.h));
       drawCharacterBody(ctx, {
@@ -6342,7 +6382,8 @@ if (typeof document !== 'undefined') {
         cannon: slide
           ? { elbow: slide.supportElbow, hand: slide.supportHand }
           : { elbow, hand },
-        slide,
+        slide, handPose,
+        drinkPhase: drink ? drink.progress : 0,
         headTilt: drink ? drink.headTilt : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
         // Gegentreffer: Character blinkt selbst rot auf
         // (nur Modell-Pixel, keine Linie/Outline aussen).
@@ -6407,14 +6448,14 @@ if (typeof document !== 'undefined') {
         ctx.fillStyle = 'rgba(254,240,138,.9)';
         ctx.beginPath(); ctx.arc(hand.x + f * 8, hand.y, 10, 0, 7); ctx.fill();
       }
-      if (kind === 'grab' && aext > 0.05) { // Klaue am Strahlende
+      if (kind === 'grab' && aext > 0.05) { // Cyborg-Klaue am Strahlende
         ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(elbow.x, elbow.y); ctx.lineTo(hand.x, hand.y); ctx.stroke();
-        ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 3;
-        for (const sgn of [-1, 1]) {
-          ctx.beginPath(); ctx.moveTo(hand.x, hand.y);
-          ctx.lineTo(hand.x + f * 12, hand.y + sgn * 12); ctx.stroke();
-        }
+        // Handflaeche zurueckgesetzt: Fingerspitzen enden
+        // exakt am Hitbox-Ende (sichtbare Laenge = Hitbox).
+        drawCyborgHand(ctx, { x: hand.x - f * 15, y: hand.y }, f,
+          design, { action:'grab', phase:aext, t:state.t,
+            angle: f > 0 ? 0 : Math.PI });
       }
       if (p.holding) { // Greifstrahl von der Kanonenspitze zum Gehaltenen
         ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
@@ -8872,6 +8913,11 @@ if (typeof document !== 'undefined') {
             hand:{x:cx+6+ARM_LENGTH,y:DUMMY.shoulderY} }
         : { elbow:{x:cx+18,y:50}, hand:{x:cx+30,y:68} },
       headTilt: 0, t: performance.now() / 1000,
+      handPose: pose === 'win'
+        ? { action:'wave', phase:0.5, t:performance.now() / 1000, angle:-Math.PI / 2 }
+        : ext ? { action:'strike', phase:1, t:0, angle:0.25 }
+        : run ? { action:'run', phase:0.5, t:performance.now() / 1000 }
+        : { action:'idle', phase:0, t:performance.now() / 1000 },
     });
   }
   addEventListener('keydown', e => {
@@ -8885,5 +8931,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-51',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-52',{updateViaCache:'none'}).catch(() => {});
 }

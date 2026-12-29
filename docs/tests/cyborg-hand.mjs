@@ -1,0 +1,65 @@
+// Cyborg-Sammelhand (Leon, 2026-12-29): artikulierte Hand
+// am eigenen Arm, Stil je Character, Finger je Animation.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { CHAR_IDS, CYBORG_HAND_STYLES, cyborgHandStyle,
+  cyborgHandPose, charArt } from '../src/art.js';
+const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
+const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+
+ok(CHAR_IDS.length === 19, '19 Charactere');
+for (const id of CHAR_IDS) {
+  const st = cyborgHandStyle(charArt(id, 0));
+  ok(CYBORG_HAND_STYLES[id] && st.kind && st.width > 0.7 &&
+     st.length > 0.8, `Hand-Stil fuer ${id}`);
+}
+ok(new Set(Object.values(CYBORG_HAND_STYLES).map(s => s.kind)).size >= 10,
+  'viele verschiedene Hand-Stile');
+ok(cyborgHandStyle(charArt('eduard',0)).width >
+   cyborgHandStyle(charArt('ninja',0)).width, 'Eduard wuchtiger als Ninja');
+ok(cyborgHandStyle(charArt('ninja',0)).claw >
+   cyborgHandStyle(charArt('astronaut',0)).claw, 'Ninja Kralle, Astronaut glatt');
+
+const open = cyborgHandPose('open', 0.5, 0);
+const fist = cyborgHandPose('fist', 0.5, 0);
+ok(open.curls.length === 4 && mean(open.curls) < 0.2 && open.spread === 1,
+  'offene Hand: 4 Finger gespreizt');
+ok(mean(fist.curls) > 0.9 && fist.thumb > 0.85, 'Faust geschlossen');
+ok(mean(cyborgHandPose('catch', 0.1, 0).curls) <
+   mean(cyborgHandPose('catch', 1, 0).curls) - 0.5,
+  'Fangen: offen entgegen, dann schliessen');
+ok(mean(cyborgHandPose('coin', 0.5, 0).curls) >
+   mean(cyborgHandPose('coin', 1, 0).curls) + 0.25,
+  'Muenze: Pinzette, in Tasche loslassen');
+ok(mean(cyborgHandPose('drink', 0.5, 0).curls) > 0.7,
+  'Dose fest gegriffen');
+ok(mean(cyborgHandPose('throw', 0.2, 0).curls) >
+   mean(cyborgHandPose('throw', 0.9, 0).curls) + 0.5,
+  'Werfen: greifen, dann Finger aufreissen');
+ok(cyborgHandPose('claw', 0.5, 0).spread === 1 &&
+   mean(cyborgHandPose('claw', 0.5, 0).curls) > mean(open.curls),
+  'Klaue gespreizt und gekruemmt');
+const waveA = cyborgHandPose('wave', 0.5, 0).curls.join(',');
+const waveB = cyborgHandPose('wave', 0.5, 0.4).curls.join(',');
+ok(waveA !== waveB, 'Winken: Fingerwelle bewegt sich mit Zeit');
+ok(cyborgHandPose('idle', 0, 0).curls.join(',') !==
+   cyborgHandPose('idle', 0, 0.7).curls.join(','),
+  'Idle: Finger atmen leicht mit');
+for (const a of ['run','slide','climb','shield','hurt','pound','grab','strike'])
+  ok(cyborgHandPose(a, 0.5, 1).curls.every(c => c >= 0 && c <= 1),
+    `Pose ${a} gueltig`);
+
+// Verdrahtung: Sammelhand am eigenen Arm, kein Overlay
+ok(art.includes('drawCyborgHand(ctx, P.backArm.hand') ||
+   art.includes('gauntlet(ctx, P.backArm.hand, f, d, P.handPose'),
+  'Hand am eigenen Arm');
+ok(art.includes("action:'drink'") && art.includes("action:'slide'"),
+  'Trinken/Slide Fingerposen');
+for (const a of ["action:'coin'","action:'catch'","action:'pummel'",
+    "action:'climb'","action:'claw'","action:'wave'","action:'throw'"])
+  ok(basic.includes(a), `basic verdrahtet ${a}`);
+ok(basic.includes('drawCyborgHand(ctx, { x: hand.x - f * 15'),
+  'Grab-Klaue artikuliert, Spitzen am Hitbox-Ende');
+ok(!art.includes('Finger-Fugen'), 'alte Scheiben-Hand entfernt');
+console.log(`cyborg-hand tests ${n} ok`);

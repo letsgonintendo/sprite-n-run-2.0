@@ -263,17 +263,222 @@ function boot(ctx, foot, f, design) {
   plate(ctx, [[x - 6, y - 13], [x + 5, y - 13], [x + 5, y - 8], [x - 6, y - 8]],
     design.armor, { rivets: false }); // Schienbein-Kappe
 }
-function gauntlet(ctx, hand, f, design) {
-  disc(ctx, hand.x, hand.y, 7.5, design.helm, design.trim);
-  ctx.strokeStyle = 'rgba(8,10,18,.7)'; ctx.lineWidth = 1.4;
-  for (let i = -1; i <= 1; i++) { // Finger-Fugen
-    ctx.beginPath();
-    ctx.moveTo(hand.x + f * 2, hand.y + i * 3.4);
-    ctx.lineTo(hand.x + f * 7, hand.y + i * 3.4); ctx.stroke();
+// ---------- Cyborg-Sammelhand (Leon, 2026-12-29) ----------
+// Die andere (Nicht-Kanonen-)Hand sammelt alles ein und ist
+// jetzt eine artikulierte Cyborg-Hand am eigenen Arm, kein
+// Overlay: Handflaeche, 4 Finger mit je 3 Gelenken, Daumen
+// mit 2 Gelenken, Kabel, Knoechel-Lichter. Material/Form
+// passen zum Character-Stil; die Finger bewegen sich passend
+// zu jeder Animation (greifen, einstecken, trinken, Faust,
+// Klaue, winken, klettern, offen ...).
+export const CYBORG_HAND_STYLES = Object.freeze({
+  leon:        { kind:'ornate',  width:1.05, length:1.02, claw:0.25 },
+  mori:        { kind:'tech',    width:0.92, length:1.10, claw:0.15 },
+  can:         { kind:'rugged',  width:1.18, length:0.94, claw:0.35 },
+  marek:       { kind:'tactical',width:1.16, length:0.96, claw:0.20 },
+  bollec:      { kind:'circuit', width:0.88, length:1.14, claw:0.10 },
+  eduard:      { kind:'bulky',   width:1.30, length:0.92, claw:0.20 },
+  astronaut:   { kind:'smooth',  width:1.02, length:1.00, claw:0.05 },
+  ninja:       { kind:'claw',    width:0.86, length:1.16, claw:1.00 },
+  cowboy:      { kind:'rugged',  width:1.08, length:1.00, claw:0.30 },
+  waldlaeuferin:{ kind:'organic',width:0.90, length:1.12, claw:0.45 },
+  piratin:     { kind:'rugged',  width:1.00, length:1.04, claw:0.55 },
+  ritter:      { kind:'plate',   width:1.14, length:0.98, claw:0.30 },
+  roboter:     { kind:'mech',    width:1.06, length:1.08, claw:0.40 },
+  magierin:    { kind:'crystal', width:0.86, length:1.18, claw:0.85 },
+  samurai:     { kind:'lamellar',width:0.98, length:1.06, claw:0.50 },
+  wikingerin:  { kind:'rugged',  width:1.16, length:0.96, claw:0.65 },
+  detektiv:    { kind:'sleek',   width:0.94, length:1.08, claw:0.15 },
+  rennfahrerin:{ kind:'carbon',  width:0.96, length:1.06, claw:0.25 },
+  cyberpunk:   { kind:'neonclaw',width:0.90, length:1.16, claw:0.90 },
+});
+export function cyborgHandStyle(design) {
+  return CYBORG_HAND_STYLES[design?.id] ||
+    { kind:'tech', width:1, length:1, claw:0.2 };
+}
+const clamp01 = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+// Fingerpose je Aktion. phase 0..1 (Aktionsfortschritt),
+// t = Zeit fuer Winken/Leerlauf-Wiggle. Rueckgabe: curls[4]
+// (Zeige..klein), thumb, spread, angle (optional, Weltwinkel
+// der Finger-Richtung), wiggle.
+export function cyborgHandPose(action = 'idle', phase = 0, t = 0) {
+  const ph = clamp01(phase);
+  const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  let curl = 0.30, thumb = 0.35, spread = 0.38, wiggle = 0;
+  switch (action) {
+    case 'open': case 'pound': curl = 0.05; thumb = 0.08; spread = 1; break;
+    case 'catch': // offen entgegen, dann schliessen (Item landet)
+      curl = 0.06 + 0.76 * smooth((ph - 0.55) / 0.45);
+      thumb = 0.08 + 0.70 * smooth((ph - 0.55) / 0.45);
+      spread = 1 - 0.65 * smooth(ph); break;
+    case 'grip': case 'drink': case 'climb':
+      curl = 0.82; thumb = 0.78; spread = 0.22; break;
+    case 'coin': // Pinzettengriff, am Ende loslassen in die Tasche
+      curl = ph > 0.78 ? 0.68 - 0.55 * smooth((ph - 0.78) / 0.22) : 0.68;
+      thumb = ph > 0.78 ? 0.72 - 0.58 * smooth((ph - 0.78) / 0.22) : 0.72;
+      spread = 0.30; break;
+    case 'fist': case 'strike': case 'pummel':
+      curl = 1; thumb = 0.92; spread = 0.08; break;
+    case 'claw': case 'grab':
+      curl = action === 'grab' ? 0.18 + 0.62 * smooth(ph) : 0.42;
+      thumb = 0.30 + 0.40 * smooth(ph); spread = 1; break;
+    case 'throw': // erst greifen, dann Finger aufreissen (Loslassen)
+      curl = ph < 0.45 ? 0.85 : 0.85 - 0.80 * smooth((ph - 0.45) / 0.3);
+      thumb = curl * 0.9; spread = 0.25 + 0.75 * smooth((ph - 0.45) / 0.3);
+      break;
+    case 'wave': case 'win':
+      curl = 0.10; thumb = 0.12; spread = 0.95; wiggle = 1; break;
+    case 'run': curl = 0.48; thumb = 0.45; spread = 0.25; break;
+    case 'slide': curl = 0.34; thumb = 0.30; spread = 0.55; break;
+    case 'hurt': curl = 0.12; thumb = 0.10; spread = 1; break;
+    case 'shield': curl = 0.55; thumb = 0.50; spread = 0.30; break;
+    default: // idle: entspannt, Finger atmen leicht mit
+      curl = 0.30 + Math.sin(t * 2.1) * 0.045;
+      thumb = 0.35 + Math.sin(t * 2.1 + 0.6) * 0.04;
+      spread = 0.42; wiggle = 0.35;
   }
-  plate(ctx, [[hand.x - f * 9, hand.y - 6], [hand.x - f * 3, hand.y - 7],
-    [hand.x - f * 3, hand.y + 7], [hand.x - f * 9, hand.y + 6]],
-    design.armor, { rivets: false }); // Handgelenk-Panzer
+  const curls = [0, 1, 2, 3].map(i => {
+    // Jeder Finger minimal versetzt (natuerlich, nicht steif);
+    // beim Winken laeuft eine Welle ueber die Finger.
+    const wave = wiggle * Math.sin(t * 7 - i * 0.85) * 0.16;
+    const pinch = action === 'coin' && i > 0 ? 0.22 : 0;
+    return clamp01(curl + (i - 1.5) * 0.035 + wave + pinch);
+  });
+  return { action, curls, thumb: clamp01(thumb), spread,
+    wiggle, phase: ph };
+}
+function fingerSegment(ctx, a, b, w, base, light) {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(8,10,18,.92)'; ctx.lineWidth = w + 2.2;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  const g = ctx.createLinearGradient(a.x, a.y - w, a.x, a.y + w);
+  g.addColorStop(0, shade(base, 0.45)); g.addColorStop(0.5, base);
+  g.addColorStop(1, shade(base, -0.48));
+  ctx.strokeStyle = g; ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, w * 0.28);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y - w * 0.28);
+  ctx.lineTo(b.x, b.y - w * 0.28); ctx.stroke();
+  if (light) { ctx.fillStyle = light;
+    ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(1.1, w * 0.22), 0, 7);
+    ctx.fill(); }
+}
+export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
+  const d = design, st = cyborgHandStyle(d);
+  const p = pose.curls ? pose
+    : cyborgHandPose(pose.action || 'idle', pose.phase || 0, pose.t || 0);
+  const angle = Number.isFinite(pose.angle) ? pose.angle
+    : (f >= 0 ? 0.92 : Math.PI - 0.92); // Finger zeigen vor/runter
+  const side = pose.thumbSide || (f >= 0 ? 1 : -1);
+  ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(angle);
+  ctx.scale(1, side); // Daumen auf der richtigen Seite
+  const W = st.width, L = st.length;
+  // Kabel vom Handgelenk in die Handflaeche
+  ctx.strokeStyle = shade(d.armor2, -0.1); ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  for (const off of [-3.4, 0, 3.4]) {
+    ctx.beginPath(); ctx.moveTo(-13, off * 0.7);
+    ctx.quadraticCurveTo(-8, off, -3, off * 0.8); ctx.stroke();
+  }
+  ctx.strokeStyle = d.light; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(-13, 0);
+  ctx.quadraticCurveTo(-8, 1.6, -3, 0.8); ctx.stroke();
+  // Finger zuerst (hinter der Handruecken-Platte angesetzt)
+  const fingerLen = [1.0, 1.12, 1.04, 0.82];
+  const tips = [];
+  for (let i = 0; i < 4; i++) {
+    const baseY = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
+    let pt = { x: 4.5, y: baseY };
+    let ang = (i - 1.5) * 0.16 * p.spread;
+    const curl = p.curls[i] ?? 0.3;
+    const segs = [6.2, 4.6, 3.6].map(s => s * L * fingerLen[i]);
+    for (let j = 0; j < 3; j++) {
+      const next = { x: pt.x + Math.cos(ang) * segs[j],
+        y: pt.y + Math.sin(ang) * segs[j] };
+      fingerSegment(ctx, pt, next, (3.5 - j * 0.55) * W,
+        j === 1 ? shade(d.armor, -0.12) : d.armor,
+        j < 2 ? d.light : null);
+      pt = next;
+      ang += curl * (j === 0 ? 1.05 : 0.95); // Gelenke klappen ein
+    }
+    tips.push({ pt, ang });
+    if (st.claw > 0.12) { // Kralle/Spitze je Stil
+      const cl = 2.2 + st.claw * 4.2;
+      ctx.fillStyle = st.kind === 'crystal' ? d.light
+        : shade(d.helm, 0.18);
+      ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y - 1.5 * W);
+      ctx.lineTo(pt.x + Math.cos(ang) * cl, pt.y + Math.sin(ang) * cl);
+      ctx.lineTo(pt.x, pt.y + 1.5 * W);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  // Daumen: 2 Gelenke, greift von der Seite dagegen
+  {
+    let pt = { x: 0.5, y: 6.4 * W };
+    let ang = 0.85 - p.thumb * 0.55;
+    for (let j = 0; j < 2; j++) {
+      const len = (5.6 - j * 1.2) * L;
+      const next = { x: pt.x + Math.cos(ang) * len,
+        y: pt.y + Math.sin(ang) * len };
+      fingerSegment(ctx, pt, next, (4 - j * 0.7) * W,
+        shade(d.armor, -0.05), j === 0 ? d.light : null);
+      pt = next; ang -= p.thumb * 0.95;
+    }
+    if (st.claw > 0.12) {
+      ctx.fillStyle = shade(d.helm, 0.18);
+      ctx.beginPath(); ctx.moveTo(pt.x - 1.4, pt.y);
+      ctx.lineTo(pt.x + Math.cos(ang) * (2 + st.claw * 3.4),
+        pt.y + Math.sin(ang) * (2 + st.claw * 3.4));
+      ctx.lineTo(pt.x + 1.4, pt.y); ctx.closePath(); ctx.fill();
+    }
+  }
+  // Handflaeche + Handruecken-Panzer im Character-Material
+  plate(ctx, [[-7, -6.4 * W], [4.8, -7.2 * W], [7, -3.4 * W],
+    [7, 3.6 * W], [4.8, 7.2 * W], [-7, 6.4 * W]],
+    d.helm, { rivets: false });
+  plate(ctx, [[-6.4, -5.2 * W], [3.6, -5.8 * W], [5.4, -2.4 * W],
+    [5.4, 2.6 * W], [3.6, 5.8 * W], [-6.4, 5.2 * W]],
+    d.armor, { rivets: false, glow: d.trim });
+  // Stil-Details auf dem Handruecken
+  if (st.kind === 'circuit' || st.kind === 'tech' ||
+      st.kind === 'neonclaw' || st.kind === 'mech') {
+    ctx.strokeStyle = d.light; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(-5, -3.6 * W); ctx.lineTo(0, -3.6 * W);
+    ctx.lineTo(0, 0); ctx.lineTo(4.4, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-5, 3.8 * W); ctx.lineTo(1.5, 3.8 * W);
+    ctx.stroke();
+  } else if (st.kind === 'organic') {
+    ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 1.6;
+    for (const off of [-3.4, 0, 3.4]) { ctx.beginPath();
+      ctx.moveTo(-6, off * W);
+      ctx.quadraticCurveTo(0, off * W - 2.4, 5, off * W); ctx.stroke(); }
+  } else if (st.kind === 'lamellar' || st.kind === 'plate') {
+    ctx.strokeStyle = 'rgba(8,10,18,.55)'; ctx.lineWidth = 1.5;
+    for (const x of [-3.4, 0, 3.4]) { ctx.beginPath();
+      ctx.moveTo(x, -5.6 * W); ctx.lineTo(x, 5.6 * W); ctx.stroke(); }
+  } else if (st.kind === 'carbon') {
+    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1;
+    for (let i = -3; i < 4; i++) { ctx.beginPath();
+      ctx.moveTo(-6 + i * 2.4, -5.6 * W);
+      ctx.lineTo(-3 + i * 2.4, 5.6 * W); ctx.stroke(); }
+  }
+  disc(ctx, -0.6, 0, 3.1 * W, shade(d.armor2, 0.12), d.light); // Kern
+  // Knoechel-Panzer ueber den Fingerwurzeln
+  for (let i = 0; i < 4; i++) {
+    const y = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
+    disc(ctx, 5.6, y, 2.15 * W, shade(d.armor, -0.18), d.trim);
+  }
+  // Handgelenk-Panzer (Anschluss an den eigenen Arm)
+  plate(ctx, [[-13.5, -5.6 * W], [-6.8, -6.6 * W],
+    [-6.8, 6.6 * W], [-13.5, 5.6 * W]], d.armor2,
+    { rivets: false, glow: d.trim });
+  ctx.restore();
+  return tips;
+}
+function gauntlet(ctx, hand, f, design, pose) {
+  return drawCyborgHand(ctx, hand, f, design, pose || {});
 }
 
 // Mori: futuristischer Schwebe-Stuhl + Schreibtisch/Holo-PC.
@@ -1064,7 +1269,7 @@ export function drawCharacterBody(ctx, P) {
          P.slide.topHand,P.slide.bentKnee,P.slide.bentFoot,
          P.slide.extKnee,P.slide.extFoot].map(rel).join('/') : '',
       rel(P.hip), rel(P.shoulder), rel(P.slide?.head),
-      rel(P.drinkArm?.hand), Math.round((P.tint || 0) * 12)].join('|');
+      rel(P.drinkArm?.hand), P.handPose?.action || '', Math.round((P.handPose?.phase || 0) * 20), Math.floor((P.t || 0) * 12), Math.round((P.tint || 0) * 12)].join('|');
     let spr = charSpriteCache.get(key);
     if (!spr) {
       if (charSpriteCache.size > 96) charSpriteCache.clear();
@@ -1145,7 +1350,7 @@ function drawSlideBody(ctx, P) {
   limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
     shade(d.armor, -0.08), d.trim, {});
   limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10, d.armor2, null, {});
-  gauntlet(ctx, S.topHand, f, d);
+  gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t, angle: f > 0 ? 0.35 : Math.PI - 0.35 });
   // Rim-Light in Spielerfarbe entlang der liegenden Silhouette
   ctx.save();
   ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
@@ -1176,7 +1381,7 @@ function drawCharacterBodyDirect(ctx, P) {
       shade(d.armor, -0.2), null, { texture: true });
     limbArmor(ctx, P.backArm.elbow, P.backArm.hand, 11.5, 10,
       shade(d.armor2, -0.12), null, {});
-    gauntlet(ctx, P.backArm.hand, f, d);
+    gauntlet(ctx, P.backArm.hand, f, d, P.handPose || { action:'idle', t:P.t });
   }
   drawHead(ctx, P);
   drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, false, f);
@@ -1189,7 +1394,7 @@ function drawCharacterBodyDirect(ctx, P) {
       shade(d.armor, -0.1), d.trim, {});
     limbArmor(ctx, P.drinkArm.elbow, P.drinkArm.hand, 11, 9.5, d.armor2, null, {});
     if (P.canDraw) P.canDraw(P.drinkArm.hand);
-    gauntlet(ctx, P.drinkArm.hand, f, d);
+    gauntlet(ctx, P.drinkArm.hand, f, d, { action:'drink', phase:P.drinkPhase || 0.5, t:P.t, angle: f > 0 ? -0.5 : Math.PI + 0.5 });
   }
   // Rim-Light in Spielerfarbe an der Silhouette (Lesbarkeit)
   ctx.save();
@@ -1213,7 +1418,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
            { side: 1, knee: { x: cx + 8, y: 76 }, foot: { x: cx + 13, y: 93 } }],
     backArm: { elbow: { x: cx - 22, y: 52 }, hand: { x: cx - 26, y: 72 } },
     cannon: { elbow: { x: cx + 18, y: 50 }, hand: { x: cx + 30, y: 68 } },
-    headTilt: 0, t,
+    headTilt: 0, t, handPose:{ action:'idle', t },
   });
   ctx.restore();
 }
