@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-5">
+  <link rel="stylesheet" href="styles.css?v=online-6">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -796,9 +796,11 @@
             <button class="menu-item menu-bar" id="onlineRoomInvite" type="button">🔗 Einladung teilen (Link kopieren)</button>
             <button class="menu-item menu-bar" id="onlineRoomVisibilityBtn" type="button"><span id="onlineRoomVisibilityLabel">👁️ Sichtbarkeit: Öffentlich</span><span class="menu-sub">Tippen wechselt die Sichtbarkeit</span></button>
             <span class="menu-sub" id="onlineLobbyInfo">Verbunden.</span>
-            <div class="online-players">
+            <div class="online-players" aria-label="Spieler-Spots P1 bis P4">
               <div class="online-player" id="onlinePlayer0"></div>
               <div class="online-player" id="onlinePlayer1"></div>
+              <div class="online-player" id="onlinePlayer2"></div>
+              <div class="online-player" id="onlinePlayer3"></div>
             </div>
             <div class="online-cycle">
               <button class="menu-item menu-bar" id="onlineCharPrev" type="button">◀ Charakter</button>
@@ -815,23 +817,25 @@
             <button class="menu-item menu-bar hidden" id="onlineRoomRetry" type="button">↻ Erneut versuchen (gleicher Raum-Code)</button>
             <button class="menu-item menu-bar" id="onlineLeave" type="button">✕ Raum verlassen</button>
           </div>
-          <p class="hint">Der Host wählt Map und Spieleinstellungen, jeder seinen eigenen Charakter, beide drücken „Bereit“, der Host startet. Pause pausiert beide.</p>
+          <p class="hint">Vier Spots P1–P4. Online verbunden spielen aktuell Host und Gast (P1/P2), P3/P4 sind freie Spots. Host wählt Map, jeder seinen Charakter, Bereit drücken, Host startet.</p>
         </section>
 
         <!-- Lobby Liste: ausschließlich offene Lobbys + Filter -->
         <section class="screen screen--lobby hidden" id="screenLobby" data-screen="lobby" aria-label="Lobby Liste">
           <h2 class="menu-heading">📋 Lobby Liste</h2>
           <p class="menu-summary" id="lobbyStatus">Offene Räume werden geladen …</p>
-          <div class="lobby-filters">
-            <label>Map <select id="lobbyFilterMap" class="menu-input"><option value="any">Alle Maps</option></select></label>
-            <label>Sprites <select id="lobbyFilterStars" class="menu-input"><option value="any">Egal</option></select></label>
-            <label>Leben <select id="lobbyFilterLives" class="menu-input"><option value="any">Egal</option></select></label>
-            <label>Runden <select id="lobbyFilterRounds" class="menu-input"><option value="any">Egal</option></select></label>
-            <button class="menu-item menu-bar" id="lobbyFriendsOnly" type="button">⭐ Nur Freunde: Aus</button>
-            <button class="menu-item menu-bar" id="lobbyRefresh" type="button">↻ Aktualisieren</button>
-          </div>
-          <div class="lobby-list" id="lobbyList" aria-label="Offene Lobbys"></div>
-          <p class="hint">Nur offene, öffentliche Räume stehen hier und verschwinden, wenn der Host schließt oder jemand beitritt. Per Code geht Beitreten immer.</p>
+          <nav class="menu-list lobby-bars" aria-label="Lobby Liste">
+            <div class="lobby-filters">
+              <label class="menu-item menu-bar lobby-filter-bar">Map <select id="lobbyFilterMap" class="menu-input"><option value="any">Alle Maps</option></select></label>
+              <label class="menu-item menu-bar lobby-filter-bar">Sprites <select id="lobbyFilterStars" class="menu-input"><option value="any">Egal</option></select></label>
+              <label class="menu-item menu-bar lobby-filter-bar">Leben <select id="lobbyFilterLives" class="menu-input"><option value="any">Egal</option></select></label>
+              <label class="menu-item menu-bar lobby-filter-bar">Runden <select id="lobbyFilterRounds" class="menu-input"><option value="any">Egal</option></select></label>
+              <button class="menu-item menu-bar" id="lobbyFriendsOnly" type="button">⭐ Nur Freunde: Aus</button>
+              <button class="menu-item menu-bar" id="lobbyRefresh" type="button">↻ Aktualisieren</button>
+            </div>
+            <div class="lobby-list" id="lobbyList" aria-label="Offene Lobbys"></div>
+          </nav>
+          <p class="hint">Nur offene, öffentliche Räume. Tippen tritt bei, per Code geht es immer.</p>
         </section>
 
         <!-- 7c) Item-Raster -->
@@ -1114,9 +1118,10 @@
               <span class="menu-sub">Kein Account, kein Server: Freunde sind lokal gespeichert. Wer deinen Link öffnet, bekommt eine Freundschaftsanfrage.</span>
             </div>
             <div class="online-join">
-              <input class="menu-input" id="friendName" type="text" maxlength="16" placeholder="Freund-Name (optional)" aria-label="Freund-Name">
-              <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
-              <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Anfrage senden / Freund speichern</button>
+              <label class="menu-sub" for="friendCode">Freundescode in ein Kästchen schreiben, mit oder ohne Bindestrich:</label>
+              <input class="menu-input" id="friendCode" type="text" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD-2345" aria-label="Freundescode">
+              <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Anfrage senden</button>
+              <p class="friend-add-notice hidden" id="friendAddNotice" role="status" aria-live="polite"></p>
             </div>
           </div>
           <div class="friends-body hidden" id="friendsBodyRequests">
@@ -1128,8 +1133,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-5"></script>
-    <script type="module" src="src/basic.js?v=online-5"></script>
-    <script type="module" src="src/menus.js?v=online-5"></script>
+<script type="module" src="src/browser-guard.js?v=online-6"></script>
+    <script type="module" src="src/basic.js?v=online-6"></script>
+    <script type="module" src="src/menus.js?v=online-6"></script>
 </body>
 </html>

@@ -121,15 +121,30 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-5): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-6): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
     'onlineRoomVisibility','onlineRoomState','Warten auf Spieler',
     'onlineRoomInvite','onlineRoomQr','onlineRoomRetry',
-    'onlinePlayer0','onlinePlayer1','onlineReady','onlineStart',
-    'onlineLeave'])
+    'onlinePlayer0','onlinePlayer1','onlinePlayer2','onlinePlayer3',
+    'onlineReady','onlineStart','onlineLeave','Vier Spots P1–P4'])
   ok(roomSec.includes(needle),'raum-ansicht: '+needle);
+ok(menus.includes('const players=[0,1,2,3].map')&&
+   menus.includes("'Spot frei'")&&
+   menus.includes('1/4 Spots belegt'),
+  'lobby vier spots p1-p4');
+// Lobby Liste Balken-Stil minimal (Leon)
+const lobbySec2=html.slice(html.indexOf('id="screenLobby"'),
+  html.indexOf('id="screenItems"'));
+ok(lobbySec2.includes('menu-list lobby-bars')&&
+   lobbySec2.includes('lobby-filter-bar')&&
+   lobbySec2.includes('id="lobbyList"'),
+  'lobby liste balken-stil html');
+ok(menus.includes('Spots · ')&&
+   menus.includes('Öffentlich · ${e.code}')&&
+   !menus.includes('${e.sprites} Sprites · ${e.lives'),
+  'lobby balken nur host map spots sichtbarkeit code');
 ok(joinSec.includes('onlineJoinRetry'),'beitreten erneut versuchen');
 for(const needle of ['join-pop','leave-fade','onlineSound(\'join\')',
     "onlineSound('leave')",'Warten auf Spieler …',
@@ -175,6 +190,19 @@ const addBody=html.slice(html.indexOf('id="friendsBodyAdd"'),
 ok(addBody.includes('ownFriendCode')&&addBody.includes('friendAdd')&&
    !addBody.includes('friendRequests'),
   'freunde hinzufuegen ohne anfragen-liste');
+// Nur EIN Kaestchen fuer den Code (Leon) + Benachrichtigung
+ok((addBody.match(/<input/g)||[]).length===1&&
+   addBody.includes('id="friendCode"')&&
+   !addBody.includes('friendName')&&
+   addBody.includes('ein Kästchen')&&
+   addBody.includes('id="friendAddNotice"'),
+  'freunde hinzufuegen nur ein code-kaestchen + benachrichtigung');
+ok(menus.includes('function friendAddNotice')&&
+   menus.includes('friendRequestOutcome({')&&
+   menus.includes("onlineSound(ok?'join':'error')")&&
+   menus.includes('sentFriendRequests')&&
+   !menus.includes('friendName'),
+  'anfrage benachrichtigung erfolg+fehler mit sound');
 const reqBody=html.slice(html.indexOf('id="friendsBodyRequests"'),
   html.indexOf('id="friendsBodyBlocked"'));
 ok(reqBody.includes('Erhaltene Freundschaftsanfragen')&&

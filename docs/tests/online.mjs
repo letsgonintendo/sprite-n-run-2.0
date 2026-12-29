@@ -3,6 +3,7 @@ import { createOnlineSession, createLockstep, inputToWire,
   wireToInput, stateChecksum, makeRoomCode, normalizeRoomCode,
   buildInviteLink, parseInviteCode, diagnosisText, qrEncode,
   makeFriendCode, normalizeFriendCode, addFriendLocal,
+  friendRequestOutcome,
   createLobbyRegistry, filterLobbies, INPUT_FIELDS,
   ONLINE_ICE_SERVERS, OPENRELAY_TURN_URLS, openRelayIceServer,
   onlineIceServers, onlineRtcConfig }
@@ -43,6 +44,33 @@ let fr=addFriendLocal([],'Kollege','abcd-2345');
 ok(!fr.error&&fr.friends.length===1,'freund speichern');
 ok(addFriendLocal(fr.friends,'X','ABCD2345').error,'freund doppelt');
 ok(addFriendLocal([],'X','kurz').error,'freund code ungueltig');
+// Ein Kaestchen (Leon): mit/ohne Bindestrich, klein, Leerzeichen
+const own='WXYZ-6789';
+let out=friendRequestOutcome({rawCode:' abcd2345 ',ownCode:own});
+ok(out.ok&&out.code==='ABCD-2345'&&
+   out.message.includes('Anfrage an ABCD-2345 vorbereitet'),
+  'anfrage ein kaestchen ohne bindestrich erfolg+meldung');
+out=friendRequestOutcome({rawCode:'abcd-2345',ownCode:own});
+ok(out.ok&&out.code==='ABCD-2345','anfrage mit bindestrich');
+out=friendRequestOutcome({rawCode:'kurz',ownCode:own});
+ok(!out.ok&&out.reason==='invalid'&&
+   out.message.includes('nicht rausgegangen'),
+  'anfrage ungueltig meldung');
+out=friendRequestOutcome({rawCode:'wxyz6789',ownCode:own});
+ok(!out.ok&&out.reason==='own'&&
+   out.message.includes('eigener Freundescode'),
+  'anfrage eigener code meldung');
+out=friendRequestOutcome({rawCode:'ABCD-2345',ownCode:own,
+  friends:[{code:'ABCD-2345',name:'Freund'}]});
+ok(!out.ok&&out.reason==='already-friend','anfrage schon freund');
+out=friendRequestOutcome({rawCode:'ABCD-2345',ownCode:own,
+  blocked:[{code:'ABCD-2345',name:'Freund'}]});
+ok(!out.ok&&out.reason==='blocked'&&
+   out.message.includes('blockiert'),'anfrage blockiert meldung');
+out=friendRequestOutcome({rawCode:'ABCD-2345',ownCode:own,
+  sentRequests:[{code:'ABCD-2345',name:'Freund'}]});
+ok(!out.ok&&out.reason==='already-open'&&
+   out.message.includes('schon offen'),'anfrage schon offen meldung');
 
 // Directory-Registry + Filter
 const reg=createLobbyRegistry();
@@ -172,7 +200,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-5: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-6: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),

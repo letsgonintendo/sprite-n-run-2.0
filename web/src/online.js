@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-5): kostenloses WebRTC-P2P fuer
+// Sprite N Run 2.0 Online (online-6): kostenloses WebRTC-P2P fuer
 // 2 Spieler, ohne eigenen Server und ohne Account.
 //
 // Transport: PeerJS (vendored in src/vendor/peerjs.min.js, MIT) +
@@ -1521,6 +1521,37 @@ export function addFriendLocal(list, name, code) {
     name: String(name || 'Freund').slice(0, 24) });
   return { friends, error: null };
 }
+// Ein einziges Code-Kaestchen (Leon, 2026-12-29): Code mit oder
+// ohne Bindestrich, Gross/Klein egal. Ergebnis immer mit klarer
+// Benachrichtigung: Anfrage vorbereitet oder Grund, warum nicht.
+export function friendRequestOutcome({ rawCode, ownCode, friends,
+    blocked, sentRequests } = {}) {
+  const code = normalizeFriendCode(rawCode);
+  if (!code) return { ok: false, code: null, reason: 'invalid',
+    message: '⚠️ Anfrage nicht rausgegangen: Der Freundescode ' +
+      'muss 8 Zeichen haben, z. B. ABCD-2345.' };
+  if (code === normalizeFriendCode(ownCode))
+    return { ok: false, code, reason: 'own',
+      message: '⚠️ Anfrage nicht rausgegangen: Das ist dein ' +
+        'eigener Freundescode.' };
+  if (sanitizeFriends(blocked).some(f => f.code === code))
+    return { ok: false, code, reason: 'blocked',
+      message: `⚠️ Anfrage nicht rausgegangen: ${code} ist ` +
+        'bei dir blockiert. Erst unter „Blockiert“ entblocken.' };
+  if (sanitizeFriends(friends).some(f => f.code === code))
+    return { ok: false, code, reason: 'already-friend',
+      message: `⚠️ Keine neue Anfrage nötig: ${code} ist ` +
+        'schon in deiner Freundesliste.' };
+  if (sanitizeFriends(sentRequests).some(f => f.code === code))
+    return { ok: false, code, reason: 'already-open',
+      message: `⚠️ Anfrage an ${code} ist schon offen. ` +
+        'Schick dem Spieler deinen Anfrage-Link, damit er ' +
+        'sie annehmen kann.' };
+  return { ok: true, code, reason: 'ready',
+    message: `✅ Anfrage an ${code} vorbereitet und ` +
+      'Anfrage-Link kopiert. Schick den Link an den Spieler – ' +
+      'erst dann kommt die Anfrage bei ihm an (kein Server).' };
+}
 
 // ---------------------------------------------------------------------------
 // Lobby-Verzeichnis: Erster Peer claimt die Directory-ID und
@@ -1542,6 +1573,10 @@ export function sanitizeLobbyEntry(raw, now = Date.now()) {
     rounds: Math.max(1, Math.min(99, Math.round(raw?.rounds) || 1)),
     startPercent: Math.max(0, Math.min(999,
       Math.round(raw?.startPercent) || 0)),
+    // Vier Spots in der Lobby (Leon), belegt ehrlich zaehlen.
+    players: Math.max(1, Math.min(4,
+      Math.round(raw?.players) || 1)),
+    maxPlayers: 4,
     // Nur offene Raeume gehoeren in die Lobby Liste (Leon):
     // voll/geschlossen/privat wird nie gelistet.
     open: raw?.open !== false,

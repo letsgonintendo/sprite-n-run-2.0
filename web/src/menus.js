@@ -6,14 +6,15 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-5';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-5';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-5';
+import { MAPS } from './maps.js?v=online-6';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-6';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-6';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
-  sanitizeFriends, addFriendLocal, filterLobbies }
-  from './online.js?v=online-5';
+  sanitizeFriends, addFriendLocal, friendRequestOutcome,
+  filterLobbies }
+  from './online.js?v=online-6';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -25,7 +26,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-5';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-6';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -325,10 +326,11 @@ function paintCatBars(root){
     el.style.setProperty('--fly-sat','1');
   });
 }
-function toast(msg){
+function toast(msg,ms=2200){
   const t=$('toast'); if(!t) return;
   t.textContent=msg; t.classList.remove('hidden');
-  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.add('hidden'),2200);
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>t.classList.add('hidden'),ms);
 }
 const charName=id=>(CHARACTERS.find(c=>c[0]===id)||[])[1]||id;
 function refreshMain(){
@@ -3036,8 +3038,8 @@ function renderOnlineLobby(){
     $('onlineRoomVisibilityLabel').textContent=vis[1];
   if($('onlineRoomState'))
     $('onlineRoomState').textContent=connected
-      ?'✅ Beide Spieler verbunden'
-      :waiting?'⏳ Warten auf Spieler …'
+      ?'✅ 2 Spieler verbunden · 4 Spots'
+      :waiting?'⏳ Warten auf Spieler … · 1/4 Spots belegt'
       :state==='error'?'⚠️ Verbindung fehlgeschlagen – erneut versuchen'
       :'Nicht verbunden';
   const isHost=onlineRole==='host';
@@ -3060,16 +3062,19 @@ function renderOnlineLobby(){
       'erscheint er hier in der Raum-Tabelle.'
     :'Verbinde mit dem Raum …';
   const remoteIdx=isHost?1:0;
-  const players=[0,1].map(i=>{
+  // Vier Spots P1-P4 (Leon). Netzwerkseitig verbunden sind
+  // aktuell Host+Gast (P1/P2); P3/P4 ehrlich freie Spots.
+  const players=[0,1,2,3].map(i=>{
     const me=(isHost&&i===0)||(!isHost&&i===1);
     if(me) return {name:onlineMyName(),charId:onlineMyChar(),
       ready:onlineLocalReady,me:true,present:true,
       role:isHost?'Host':'Gast'};
-    if(onlineRemote) return {name:onlineRemote.name,
+    if(i<2&&onlineRemote) return {name:onlineRemote.name,
       charId:onlineRemote.charId,ready:!!onlineRemote.ready,
       me:false,present:true,role:isHost?'Gast':'Host'};
     return {name:'Warten auf Spieler …',charId:null,ready:false,
-      me:false,present:false,role:isHost?'Gast':'Host'};
+      me:false,present:false,
+      role:i<2?(isHost?'Gast':'Host'):'Spot frei'};
   });
   const now=Date.now();
   players.forEach((pl,i)=>{
@@ -3094,7 +3099,7 @@ function renderOnlineLobby(){
       :`P${i+1} · ${pl.name}`;
     const ch=document.createElement('div'); ch.className='op-char';
     ch.textContent=pl.present?charName(pl.charId)
-      :'Platz frei – Code, Link oder QR teilen';
+      :i<2?'Platz frei – Code, Link oder QR teilen':'Spot frei';
     el.append(nm,ch);
   });
   if($('onlineMapName'))
@@ -3120,7 +3125,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-5'});
+    version:'online-6'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3326,7 +3331,8 @@ async function registerOnlineLobby(code){
     const cfg=onlineHostConfig();
     await onlineDirectory.register({code,host:onlineMyName(),
       map:cfg.course,sprites:cfg.spritesToWin,lives:cfg.lives,
-      rounds:cfg.roundsToWin,startPercent:cfg.startPercent});
+      rounds:cfg.roundsToWin,startPercent:cfg.startPercent,
+      players:1,maxPlayers:4});
   }catch{ /* Liste ist optional, Code geht immer */ }
 }
 function leaveOnline(toMain=false){
@@ -3538,16 +3544,18 @@ async function refreshLobbyList(){
         'Raum oder tritt per Code bei.';
     list.innerHTML='';
     for(const e of shown){
+      // Lobby Liste im Balken-Stil (Leon): minimal, nur
+      // Host, Map, Spots, Sichtbarkeit, Code.
       const btn=document.createElement('button');
       btn.type='button'; btn.className='menu-item menu-bar lobby-entry';
       const main=document.createElement('span');
       main.className='le-main';
-      main.textContent=`🏠 ${e.host} · ${e.map} · `+
-        `${e.sprites} Sprites · ${e.lives>=100?'∞':e.lives} Leben · `+
-        `${e.startPercent<=0?'ohne %':e.startPercent+' %'}`;
-      const code=document.createElement('strong');
-      code.textContent=e.code;
-      btn.append(main,code);
+      main.textContent=`🏠 ${e.host} · ${e.map}`;
+      const sub=document.createElement('span');
+      sub.className='menu-sub le-sub';
+      sub.textContent=`👥 ${e.players||1}/${e.maxPlayers||4} Spots · `+
+        `Öffentlich · ${e.code}`;
+      btn.append(main,sub);
       btn.addEventListener('click',()=>{
         if($('onlineJoinCode')) $('onlineJoinCode').value=e.code;
         showScreen('onlineJoin');
@@ -3777,26 +3785,66 @@ $('friendRemove')?.addEventListener('click',()=>{
   $('friendActions')?.classList.add('hidden');
   renderFriends();
 });
-$('friendAdd')?.addEventListener('click',async()=>{
-  const code=normalizeFriendCode($('friendCode')?.value||'');
-  if(code&&blockedFriends().some(f=>f.code===code)){
-    toast('🚫 Dieser Spieler ist blockiert.'); return;
+// Benachrichtigung zur Freundschaftsanfrage (Leon): immer klar
+// sagen, ob sie vorbereitet/raus ist oder warum nicht. Bleibt
+// sichtbar, bis weggetippt, plus Toast und Sound.
+function friendAddNotice(message,ok){
+  const el=$('friendAddNotice');
+  if(el){
+    el.textContent=message;
+    el.className='friend-add-notice '+(ok?'success':'error');
+  }
+  toast(message,6000);
+  onlineSound(ok?'join':'error');
+}
+$('friendAddNotice')?.addEventListener('click',e=>{
+  e.currentTarget.classList.add('hidden');
+});
+async function submitFriendRequest(){
+  // Nur EIN Kaestchen: der ganze Code, Bindestrich optional.
+  const outcome=friendRequestOutcome({
+    rawCode:$('friendCode')?.value||'',
+    ownCode:ownFriendCode,
+    friends:store.get('friends',[]),
+    blocked:blockedFriends(),
+    sentRequests:store.get('sentFriendRequests',[]),
+  });
+  if(!outcome.ok){
+    friendAddNotice(outcome.message,false);
+    return;
   }
   const {friends,error}=addFriendLocal(store.get('friends',[]),
-    $('friendName')?.value||'Freund',$('friendCode')?.value||'');
-  if(error){ toast('⚠️ '+error); return; }
+    'Freund',outcome.code);
+  if(error){
+    friendAddNotice('⚠️ Anfrage nicht rausgegangen: '+error,false);
+    return;
+  }
   store.set('friends',friends);
+  const sent=sanitizeFriends(store.get('sentFriendRequests',[]));
+  sent.push({code:outcome.code,name:'Freund'});
+  store.set('sentFriendRequests',sent);
   if($('friendCode')) $('friendCode').value='';
-  if($('friendName')) $('friendName').value='';
-  // Anfrage-Link fuer den anderen kopieren (lokal, kein Server)
+  // Anfrage-Link fuer den anderen kopieren (lokal, kein Server:
+  // erst wenn Leon ihn schickt und der andere oeffnet, ist die
+  // Anfrage wirklich beim anderen).
   const link=location.origin+location.pathname+
     '?friend='+encodeURIComponent(ownFriendCode)+
     '&fname='+encodeURIComponent(onlineMyName());
-  try{ await navigator.clipboard.writeText(
-    `Freundschaftsanfrage von ${onlineMyName()}: ${link}`); }catch{}
-  toast('⭐ Freund gespeichert, Anfrage-Link kopiert – schicken!');
-  onlineSound('join');
+  let copied=false;
+  try{
+    await navigator.clipboard.writeText(
+      `Freundschaftsanfrage von ${onlineMyName()}: ${link}`);
+    copied=true;
+  }catch{}
+  friendAddNotice(copied?outcome.message:
+    `⚠️ ${outcome.code} gespeichert, aber der Anfrage-Link `+
+    'konnte nicht kopiert werden. Teile stattdessen deinen '+
+    'eigenen Freundescode oben mit dem Spieler.',copied);
   renderFriends();
+}
+$('friendAdd')?.addEventListener('click',submitFriendRequest);
+$('friendCode')?.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); submitFriendRequest(); }
 });
 renderFriends();
 
@@ -4772,4 +4820,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-5',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-6',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
