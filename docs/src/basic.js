@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=can-sprite-audio-2';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=nacht-sound-1';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, decoKind }
-  from './art.js?v=can-sprite-audio-2';
+  from './art.js?v=nacht-sound-1';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -1537,10 +1537,10 @@ function resetEnemy(e) {
 }
 export function killEnemy(state, e, killer = null) {
   if (!e || e.state === 'dead') return false;
-  e.state = 'dead'; e.hp = 0; e.deathT = 0.45; e.respawnT = 8;
+  e.state = 'dead'; e.hp = 0; if (typeof state !== 'undefined' && state) bumpMoveSound(state, 'enemy'); e.deathT = 0.45; e.respawnT = 8;
   e.vx = 0; e.vy = 0;
   state.message = `${ENEMY_NAMES[e.type]} besiegt!${killer ? ' 🪙 +1' : ''}`;
-  if (killer) collectCoin(state, killer);
+  if (killer) { collectCoin(state, killer); bumpMoveSound(state, 'enemycoin'); }
   return true;
 }
 
@@ -1949,6 +1949,7 @@ function moveAndCollide(state, p, dt) {
 }
 
 export function giveDose(state, p) {
+  bumpMoveSound(state, 'dose'); // Trink-Sound (Leon)
   p.cans = (p.cans || 0) + 1;
   // Jede Dose: sofort +15 % (Leon), gedeckelt auf den
   // eingestellten Startwert (500 wie bisher, bis 999). Im
@@ -1973,9 +1974,11 @@ export function giveDose(state, p) {
 }
 export function collectCoin(state, p) {
   p.coins = (p.coins || 0) + 1;
+  bumpMoveSound(state, 'coin'); // eigener Coin-Sound (Leon)
   if (p.coins >= 8 && itemAllowed(state, 'dose', p.id)) { // 8 Muenzen = Power-Dose
     p.coins -= 8;
     giveDose(state, p);
+    bumpMoveSound(state, 'coindose'); // Coin + Dose hoerbar
   } else state.message = `${p.name}: 🪙 Münze (${p.coins}/8)`;
 }
 function hitItemCube(state, p, b) {
@@ -1983,6 +1986,7 @@ function hitItemCube(state, p, b) {
   if (state.usedItems?.has(key)) return;
   if (!state.usedItems) state.usedItems = new Map();
   state.usedItems.set(key, 10); // Box laedt nach 10 s wieder auf
+  bumpMoveSound(state, 'itembox'); // Item-Box-Sound (Leon)
   const kind = itemBoxKind(state, b.tx, b.ty);
   if (!itemAllowed(state, kind, p.id)) {
     state.message = `${p.name}: Item-Box – ${kind === 'dose' ? '🥫 Dose' : '🪙 Münzen'} für dich aus (Item-Regeln)`;
@@ -1990,6 +1994,7 @@ function hitItemCube(state, p, b) {
   }
   if (kind === 'dose') giveDose(state, p);
   else { collectCoin(state, p); collectCoin(state, p); collectCoin(state, p);
+    if (!state.message.includes('Power-Dose')) bumpMoveSound(state, 'coin3');
     if (!state.message.includes('Power-Dose'))
       state.message = `${p.name}: Item-Box 🪙 +3 Münzen (${p.coins}/8)`; }
 }
@@ -4498,10 +4503,16 @@ export function step(state, inputs, dt) {
     if (p.ducking && !prev.ducking) bumpMoveSound(state, 'duck');
     if (p.shielding && !prev.shielding) bumpMoveSound(state, 'shield');
     if (p.holding && !prev.holding) bumpMoveSound(state, 'grab');
+    if (p.dodgeT > 0 && !(prev.dodgeT > 0)) bumpMoveSound(state, 'dodge');
+    if (p.shieldBreakT > 0 && !(prev.shieldBreakT > 0)) bumpMoveSound(state, 'shieldbreak');
+    if (p.football && !prev.football) bumpMoveSound(state, 'football');
+    if (p.poundPhase === 'hover' && prev.poundPhase !== 'hover') bumpMoveSound(state, 'pound');
+    if (p.drinkT > 0 && !(prev.drinkT > 0)) bumpMoveSound(state, 'drink');
     if (p._moveSound) { bumpMoveSound(state, p._moveSound); p._moveSound = null; }
     p._sndPrev = { grounded:p.grounded, vy:p.vy, kind:p.attackKind,
       climbing:p.climbing, ducking:p.ducking, shielding:p.shielding,
-      holding:p.holding };
+      holding:p.holding, dodgeT:p.dodgeT, shieldBreakT:p.shieldBreakT,
+      football:p.football, poundPhase:p.poundPhase, drinkT:p.drinkT };
   }
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
@@ -6674,7 +6685,11 @@ if (typeof document !== 'undefined') {
         jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15],
         walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
         ladder:[300,380,.07], duck:[260,180,.07], shield:[700,900,.10],
-        grab:[240,160,.10], poundcancel:[500,900,.14] }[kind] || [400,600,.1];
+        grab:[240,160,.10], poundcancel:[500,900,.14], coin:[988,1568,.18],
+        coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
+        dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
+        dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20],
+        pound:[200,600,.18], enemycoin:[659,1568,.24] }[kind] || [400,600,.1];
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -7274,5 +7289,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=can-sprite-audio-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-sound-1',{updateViaCache:'none'}).catch(() => {});
 }

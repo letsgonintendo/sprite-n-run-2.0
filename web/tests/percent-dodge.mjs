@@ -258,7 +258,7 @@ for (const dirName of ['right','left']) {
      html.includes('Am Boden wirst du bei') &&
      html.includes('Pirouette') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('can-sprite-audio-2') && sw.includes('can-sprite-audio-2') &&
-     basic.includes('can-sprite-audio-2'), 'Cache-Bust can-sprite-audio-2');
+  ok(html.includes('nacht-sound-1') && sw.includes('nacht-sound-1') &&
+     basic.includes('nacht-sound-1'), 'Cache-Bust nacht-sound-1');
 }
 console.log(`percent-dodge tests ${n} ok`);

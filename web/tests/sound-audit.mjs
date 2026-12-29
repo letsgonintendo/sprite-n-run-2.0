@@ -1,0 +1,48 @@
+// Sound-Audit (Leon, 2026-12-29): jede Interaktion/Animation
+// loest ihren eigenen Sound aus, inkl. Muenzen (einzeln, +3 aus
+// Item-Box, 8-Muenzen-Dose), Item-Box, Dose/Trinken, Gegner.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { makeState, collectCoin, giveDose, killEnemy }
+  from '../src/basic.js';
+const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+
+// Alle Sound-Arten haben eine Abspiel-Spezifikation
+for (const kind of ['step','sprintstep','jump','triple','doublejump',
+  'walljump','land','slide','ladder','duck','shield','grab',
+  'poundcancel','coin','coin3','coindose','itembox','dose','drink',
+  'enemy','enemycoin','dodge','shieldbreak','football','pound'])
+  ok(basic.includes(kind + ':['), 'Sound-Spec fehlt: ' + kind);
+// Bestehende Zaehler-Sounds bleiben verdrahtet
+for (const c of ['bellCount','eatCount','vomitCount','kissCount',
+  'thudCount','limbSwooshCount','chargeFireCount','clashCount',
+  'killCount','spinWhooshCount','planeHitCount'])
+  ok(basic.includes(c + 'Seen') || basic.includes(c), 'Zaehler: ' + c);
+
+const st = makeState({ players: 2 });
+const p = st.players[0];
+// Einzelne Muenze
+let before = st.moveSoundCount || 0;
+collectCoin(st, p);
+ok(st.moveSoundCount > before && st.moveSoundKind === 'coin',
+  'Coin-Sound beim Einsammeln');
+// 8 Muenzen = Dose: Coin+Dose hoerbar
+p.coins = 7; before = st.moveSoundCount;
+collectCoin(st, p);
+ok(st.moveSoundKind === 'coindose' && st.moveSoundCount >= before + 2,
+  '8-Muenzen-Dose: coindose');
+// Dose direkt
+before = st.moveSoundCount; giveDose(st, p);
+ok(st.moveSoundCount > before && st.moveSoundKind === 'dose',
+  'Dosen-Sound');
+// Gegner besiegt (mit Coin)
+const e = (st.enemies || [])[0];
+if (e) { before = st.moveSoundCount; killEnemy(st, e, p);
+  ok(st.moveSoundCount > before && st.moveSoundKind === 'enemycoin',
+    'Gegner+Coin-Sound'); }
+// Item-Box / +3-Muenzen im Code verdrahtet
+ok(basic.includes("bumpMoveSound(state, 'itembox')"), 'Item-Box-Sound');
+ok(basic.includes("bumpMoveSound(state, 'coin3')"), '+3-Muenzen-Sound');
+ok(basic.includes("bumpMoveSound(state, 'dodge')"), 'Dodge-Sound');
+ok(basic.includes("bumpMoveSound(state, 'shieldbreak')"), 'Schildbruch-Sound');
+console.log('sound-audit:', n, 'ok');

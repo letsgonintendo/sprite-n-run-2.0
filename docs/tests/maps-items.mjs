@@ -202,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('can-sprite-audio-2')&&sw.includes('can-sprite-audio-2')&&
-   sw.includes('src/maps.js?v=can-sprite-audio-2'),'Cache-Bust can-sprite-audio-2');
+ok(html.includes('nacht-sound-1')&&sw.includes('nacht-sound-1')&&
+   sw.includes('src/maps.js?v=nacht-sound-1'),'Cache-Bust nacht-sound-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

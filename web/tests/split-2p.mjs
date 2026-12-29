@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('can-sprite-audio-2')&&sw.includes('can-sprite-audio-2')&&
-   basic.includes('can-sprite-audio-2'),'cache can-sprite-audio-2');
+ok(html.includes('nacht-sound-1')&&sw.includes('nacht-sound-1')&&
+   basic.includes('nacht-sound-1'),'cache nacht-sound-1');
 console.log(`split-2p ${n} ok`);
