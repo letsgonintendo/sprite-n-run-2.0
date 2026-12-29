@@ -26,5 +26,5 @@ ok(menus.includes('chosen.slice(0,playerCountForMode(selection.mode)).every(Bool
   'Start erst alle gewaehlt');
 ok(css.includes('.char-cursor')&&css.includes('--cursor-color'),'Cursor Rahmen css');
 ok(menus.includes('cur.style.inset=`${-4-player*5}px`'),'Rahmen versetzt');
-ok(html.includes('nacht-sound-1'),'cache nacht-sound-1');
+ok(html.includes('nacht-anim-2'),'cache nacht-anim-2');
 console.log(`char-cursors: ${n} ok`);

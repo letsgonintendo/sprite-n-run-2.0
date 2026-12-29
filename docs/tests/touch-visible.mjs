@@ -111,5 +111,5 @@ ok(menus.includes('Math.max(.55,Math.min(1'),'Deckkraft mindestens .55');
 ok(menus.includes('Math.max(56,Math.min(170'),'Groesse mindestens 56');
 ok(menus.includes("if(!name){ applyGraphics(); applyTouchLayout(); }"),
    'beim Gameplay-Start neu angewendet');
-ok(html.includes('nacht-sound-1')&&sw.includes('nacht-sound-1'),'Cache-Bust');
+ok(html.includes('nacht-anim-2')&&sw.includes('nacht-anim-2'),'Cache-Bust');
 console.log(`touch-visible tests ${n} ok`);

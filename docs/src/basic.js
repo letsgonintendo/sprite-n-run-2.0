@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=nacht-sound-1';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=nacht-anim-2';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, decoKind }
-  from './art.js?v=nacht-sound-1';
+  from './art.js?v=nacht-anim-2';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -2185,6 +2185,7 @@ export function updateEmptyCans(state, dt) {
           hurt(state, kicker, p, dir,
             { percentDamage: 0, shieldDamage: 3, x: 120, y: -60 });
         } else {
+          bumpMoveSound(state, 'canstun');
           p.canStunT = DOSE_SPEC.emptyStun;
           p.vx = dir * 160; p.attackT = 0; p.charging = false;
           p.shielding = false; p.ducking = false;
@@ -2201,6 +2202,7 @@ export function updateEmptyCans(state, dt) {
         can.grounded = false; can.armed = true; can.kickedBy = p.id;
         can.vr = dir * 12;
         can.x = wrapX(can.x + dir * (p.w / 2 + can.w / 2 + 2 - Math.abs(dx)));
+        bumpMoveSound(state, 'cankick');
         state.message = `${p.name} tritt die leere Dose!`;
       }
     }
@@ -3621,6 +3623,7 @@ export function stepPlayer(state, p, input, dt) {
       state.projectiles.push({ kind:'missile', owner:p.id,
         x:sh.x + p.face*(ARM_LENGTH+18), y:sh.y,
         vx:p.face*620, r:9, w:36, h:16, life:1.6, full:false });
+      bumpMoveSound(state, 'missile');
       state.message = `${p.name}: Rakete`;
     } else if (kind === 'bomb' && p.bombCd <= 0) {
       // Runter+Spezial Luft exakt wie vorher (Leon), nur die
@@ -3632,6 +3635,7 @@ export function stepPlayer(state, p, input, dt) {
       startMove('bomb'); p.hitDone = true; p.bombCd = 0.95;
       state.bombs.push({ owner:p.id, x:p.x + p.w/2, y:p.y + p.h - 10,
         vx:0, vy:wasGrounded ? -60 : 40, r:10, fuse:1.1 });
+      bumpMoveSound(state, 'bomb');
       state.message = `${p.name}: Bombe`;
     } else if (kind === 'screw') {
       // Hoch+Spezial (Leon): Geschwindigkeit sofort gestoppt,
@@ -4493,7 +4497,18 @@ export function step(state, inputs, dt) {
   updateBrokenBlocks(state, dt); // Bloecke erscheinen wieder (8 s)
   for (const p of state.players) {
     const prev = p._sndPrev || {};
-    if (!prev.grounded && p.grounded && prev.vy > 260) bumpMoveSound(state, 'land');
+    if (!prev.grounded && p.grounded && prev.vy > 260) {
+      bumpMoveSound(state, 'land');
+      // Landepuls: Staerke nach Fallgeschwindigkeit, klingt
+      // weich ab (kein hartes Squash-An/Aus, keine Deformation).
+      p.landPulse = Math.min(1, (prev.vy - 260) / 700);
+    }
+    p.landPulse = Math.max(0, (p.landPulse || 0) - dt * 5.5);
+    // Laufphase distanzbasiert (Leon smooth): Phase haengt an
+    // zurueckgelegter Strecke, nicht an state.t*Tempo - sonst
+    // springen Beine bei jedem Tempo-/Richtungswechsel.
+    if (p.grounded && !p.ducking)
+      p.runPhase = (p.runPhase || 0) + (p.vx * dt) / 46;
     if (p.grounded && Math.abs(p.vx) > 120) {
       p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
       if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
@@ -4508,11 +4523,24 @@ export function step(state, inputs, dt) {
     if (p.football && !prev.football) bumpMoveSound(state, 'football');
     if (p.poundPhase === 'hover' && prev.poundPhase !== 'hover') bumpMoveSound(state, 'pound');
     if (p.drinkT > 0 && !(prev.drinkT > 0)) bumpMoveSound(state, 'drink');
+    if (p.wallSliding && !prev.wallSliding) bumpMoveSound(state, 'wallslide');
+    if (p.sprinting && !prev.sprinting) bumpMoveSound(state, 'sprinton');
+    if (!p.sprinting && prev.sprinting) bumpMoveSound(state, 'sprintoff');
+    if (p.climbing && prev.climbing) { // Sprossen-Schritte
+      p._ladderAcc = (p._ladderAcc || 0) + Math.abs(p.vy) * dt;
+      if (p._ladderAcc > 34) { p._ladderAcc = 0; bumpMoveSound(state, 'ladder'); }
+    }
+    if (prev.charging && !p.charging && (p.chargeT || 0) > 0)
+      bumpMoveSound(state, 'chargestore');
+    if (prev.holding && !p.holding &&
+        !(p.hurtT > 0)) bumpMoveSound(state, 'throw');
     if (p._moveSound) { bumpMoveSound(state, p._moveSound); p._moveSound = null; }
     p._sndPrev = { grounded:p.grounded, vy:p.vy, kind:p.attackKind,
       climbing:p.climbing, ducking:p.ducking, shielding:p.shielding,
       holding:p.holding, dodgeT:p.dodgeT, shieldBreakT:p.shieldBreakT,
-      football:p.football, poundPhase:p.poundPhase, drinkT:p.drinkT };
+      football:p.football, poundPhase:p.poundPhase, drinkT:p.drinkT,
+      wallSliding:p.wallSliding, sprinting:p.sprinting,
+      holding:p.holding, charging:p.charging };
   }
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
@@ -5301,7 +5329,13 @@ if (typeof document !== 'undefined') {
       const drop = p._visDrop;
       const shoulder = { x: cx + f * 6, y: y + DUMMY.shoulderY + drop };
       const hip = { x: cx, y: y + DUMMY.hipY + drop * 0.8 };
-      const run = p.grounded && !p.ducking && Math.abs(p.vx) > 30 ? Math.sin(state.t * (9 + Math.abs(p.vx) / 55)) * Math.min(1, Math.abs(p.vx) / 300) : 0;
+      // Amplitude weich ein-/ausblenden, Phase aus runPhase
+      // (distanzbasiert, s. step) - nahtloser Lauf-Start/Stopp.
+      const runAmpTarget = p.grounded && !p.ducking && Math.abs(p.vx) > 30
+        ? Math.min(1, Math.abs(p.vx) / 300) : 0;
+      p._visRunAmp = (p._visRunAmp || 0) +
+        (runAmpTarget - (p._visRunAmp || 0)) * 0.22;
+      const run = Math.sin(p.runPhase || 0) * p._visRunAmp;
       const air = !p.grounded;
       // --- Beine mit Panzerung, Pose je Move ---
       const legPose = (side) => {
@@ -5437,7 +5471,8 @@ if (typeof document !== 'undefined') {
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
       const squash = kind === 'slide' ? 1 : p.grounded
-        ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000)
+        ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000) -
+          0.055 * Math.sin(Math.min(1, p.landPulse || 0) * Math.PI)
         : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000));
       ctx.save();
       ctx.translate(cx, y + p.h); ctx.scale(2 - squash > 1.07 ? 1.03 : 1 / Math.sqrt(squash), squash);
@@ -6689,7 +6724,12 @@ if (typeof document !== 'undefined') {
         coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
         dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
         dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20],
-        pound:[200,600,.18], enemycoin:[659,1568,.24] }[kind] || [400,600,.1];
+        pound:[200,600,.18], enemycoin:[659,1568,.24],
+        wallslide:[800,420,.20], sprinton:[520,880,.12],
+        sprintoff:[660,440,.10], cankick:[300,900,.12],
+        canstun:[900,300,.18], throw:[400,800,.16],
+        missile:[220,660,.30], bomb:[180,90,.22],
+        chargestore:[880,660,.14], blockbump:[160,90,.09] }[kind] || [400,600,.1];
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -7289,5 +7329,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-sound-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-anim-2',{updateViaCache:'none'}).catch(() => {});
 }

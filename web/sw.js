@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-nacht-sound-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=nacht-sound-1', 'src/browser-guard.js?v=nacht-sound-1', 'src/basic.js?v=nacht-sound-1', 'src/menus.js?v=nacht-sound-1', 'src/maps.js?v=nacht-sound-1', 'src/art.js?v=nacht-sound-1', 'src/music.js?v=nacht-sound-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-nacht-anim-2';
+const ASSETS = ['./', 'index.html', 'styles.css?v=nacht-anim-2', 'src/browser-guard.js?v=nacht-anim-2', 'src/basic.js?v=nacht-anim-2', 'src/menus.js?v=nacht-anim-2', 'src/maps.js?v=nacht-anim-2', 'src/art.js?v=nacht-anim-2', 'src/music.js?v=nacht-anim-2', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

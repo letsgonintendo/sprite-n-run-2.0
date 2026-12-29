@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('nacht-sound-1') && sw.includes('nacht-sound-1') &&
-     basic.includes('nacht-sound-1'),'Cache-Bust nacht-sound-1');
+  ok(html.includes('nacht-anim-2') && sw.includes('nacht-anim-2') &&
+     basic.includes('nacht-anim-2'),'Cache-Bust nacht-anim-2');
 }
 console.log(`charge-toggle tests ${n} ok`);
