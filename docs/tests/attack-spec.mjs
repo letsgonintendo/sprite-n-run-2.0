@@ -6,7 +6,7 @@ import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, FIGHT, ATTACK_SPEC, attackHitboxes,
   quickKindFor, ballSpinVelocity, dodgeVisual, spinWhooshParams,
   hurt, currentAttackDamage, planeHitParams, clashVibration,
-  CLASH_GROUND_STUN }
+  CLASH_GROUND_STUN, hitFxSpec, spawnHitFx }
   from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('online-32') && sw.includes('online-32'),
-     'Cache-Bust online-32');
+  ok(html.includes('online-33') && sw.includes('online-33'),
+     'Cache-Bust online-33');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&
@@ -443,3 +443,31 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
      'Luft-Clash: beide weggestossen, kein Stun, 0 Schaden');
 }
 console.log(`attack-spec tests ${n} ok`);
+
+// online-33 Hit-Feedback: Burst/Ring/Zahl skaliert mit
+// Schaden, rein visuell (Percent/Physics unveraendert).
+{
+  const small=hitFxSpec(5), big=hitFxSpec(60), cap=hitFxSpec(999);
+  ok(big.radius>small.radius&&big.sparks>small.sparks&&
+     big.duration>small.duration&&big.font>small.font,
+    'Hit-FX waechst mit Prozent-Schaden');
+  ok(cap.radius===big.radius&&cap.duration===big.duration,
+    'Hit-FX gedeckelt bei 60%');
+  const s=makeState('2p',{enemyCount:0}); ground(s);
+  const [a,v]=s.players; v.x=a.x+70; v.y=a.y; v.face=-1;
+  const pct0=v.percent;
+  ok(hurt(s,a,v,1,{percentDamage:20,x:300,y:-200})===true,
+    'Hurt fuer Hit-FX');
+  ok(v.percent===pct0-20,'Percent exakt wie vorher (keine Balance)');
+  ok(s.hitFx.length===1&&s.hitFx[0].damage===20&&
+     s.hitFx[0].t>0,'Hit-FX gespawnt mit Schadenszahl');
+  for(let i=0;i<90;i++) step(s,[idle,idle],DT);
+  ok(s.hitFx.length===0,'Hit-FX fadet komplett weg');
+  ok(spawnHitFx(s,v,0,1)===null&&s.hitFx.length===0,
+    'Kein Hit-FX ohne Prozent-Schaden');
+  const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
+  ok(basic.includes('Hit-Burst (Leon online-33)')&&
+     basic.includes('hitSquash')&&basic.includes('klingt sanft aus'),
+    'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
+}
+console.log(`hit-fx online-33 tests ok`);

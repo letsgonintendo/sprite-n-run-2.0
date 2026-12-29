@@ -1,4 +1,4 @@
-// Chat mit /t-KI-Stimme (Leon online-32): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-33): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, CHAT_MAX_MESSAGES, visibleChatFeed,
   chatFeedOpacity, CHAT_FEED_MAX_LINES, CHAT_FEED_TTL_MS,
-  chatMessageVisible, visibleChatMessages }
+  chatMessageVisible, visibleChatMessages, chatButtonPlacement }
   from '../src/chat.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
@@ -41,7 +41,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-32: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-33: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -124,8 +124,8 @@ ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-32')&&sw.includes('online-32')&&
-   sw.includes('src/chat.js?v=online-32'),'Cache-Bust online-32');
+ok(html.includes('online-33')&&sw.includes('online-33')&&
+   sw.includes('src/chat.js?v=online-33'),'Cache-Bust online-33');
 ok(!menus.includes('synthesizeGerman')&&
    !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
    menus.includes('enqueueDeviceTts')&&
@@ -136,7 +136,7 @@ ok(menus.includes("ack('blocked')")&&
    menus.includes('KI-Stimme anhören')&&
    !menus.includes('Ersatzton abgespielt'),
   'Blockiert: ehrlicher Status + Anhoeren, kein Ersatzton');
-// Audio-Schalter online-32: STT einzeln, alle Chat, /t block
+// Audio-Schalter online-33: STT einzeln, alle Chat, /t block
 ok(chatMessageVisible({transcript:true},{}),
   'STT standard sichtbar');
 ok(!chatMessageVisible({transcript:true},
@@ -177,3 +177,28 @@ ok(html.includes('>💬 Chat<span')&&!html.includes('>T<span'),
 ok(css.includes('.chat-toggle')&&css.includes('border:3px solid #ff7a00')&&
    css.includes('radial-gradient(circle,rgba(255,255,255,.38)'),
   'Chat-Knopf gepunktete Leiste, orange Umrandung, Menue-Stil');
+
+// online-33: Knopf ausserhalb Game oben rechts, im Game
+// neben Pause, gedrueckt/ausfadend ausgeblendet.
+ok(chatButtonPlacement({available:true,inGame:false})==='corner',
+  'Lobby/Menue: Chat-Knopf oben rechts Ecke');
+ok(chatButtonPlacement({available:true,inGame:true})==='pause',
+  'Game: Chat-Knopf neben Pause');
+ok(chatButtonPlacement({available:true,open:true})==='hidden'&&
+   chatButtonPlacement({available:true,fading:true,inGame:true})==='hidden'&&
+   chatButtonPlacement({available:false})==='hidden',
+  'Gedrueckt/Fade/keine Session: Knopf ausgeblendet');
+ok(css.includes('.chat-toggle--corner')&&
+   css.includes('right:calc(10px + var(--safe-r,0px))'),
+  'Corner-Klasse oben rechts mit Safe-Area');
+ok(menus.includes('chatButtonPlacement({available')&&
+   menus.includes('chatFading=true')&&
+   menus.includes('window.__snrChatInGame'),
+  'Menus steuert Placement + Fade-Flag');
+{
+  const basic=readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
+  ok(basic.includes('window.__snrChatInGame')&&
+     basic.includes('chatToggleEl.style.left'),
+    'basic positioniert Knopf nur im Game neben Pause');
+}
+console.log(`chat-button online-33 tests ok`);

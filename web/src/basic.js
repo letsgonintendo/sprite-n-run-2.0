@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-32';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-33';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-32';
+  from './art.js?v=online-33';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-32';
+  from './online.js?v=online-33';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -91,7 +91,7 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
-// Render-Watchdog (Leon online-32, Mobile-Standbild): Audio lief,
+// Render-Watchdog (Leon online-33, Mobile-Standbild): Audio lief,
 // Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
 // iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
 // Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
@@ -856,7 +856,7 @@ export function normalizeHudByPlayer(list) {
 }
 // Standard-Mitte (Prozent des eigenen Screens) je Element/Spieler
 export function hudStandardCenter(element, player=0, mode='cpu') {
-  // Chat (Leon online-32): Standard unten links.
+  // Chat (Leon online-33): Standard unten links.
   if(element==='chat') return {x:18,y:82};
   if(element==='pause') return {x:50,y:mode==='cpu'?6:10};
   if(element==='percent')
@@ -1712,6 +1712,7 @@ export function makeState(mode = 'cpu', options = {}) {
     killFx: null, killFxQueue: [], killCount: 0,
     spinWhooshCount: 0, spinWhooshLevel: 0,
     planeHitCount: 0, planeHitLevel: 0, clashCount: 0, clashFx: [],
+    hitFx: [], hitFxCount: 0,
     soundOn: options.sound !== false,
     // Audio-Kategorien (Leon): Sounds und Stimmen getrennt,
     // Hintergrundmusik laeuft ueber die Musik-Engine (Menus).
@@ -2214,7 +2215,7 @@ export function resetMapObjects(state) {
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
 export const HEAD_BONK_BALL_SECONDS = 0.45;
 // Sprung schafft keine Bodenabloesung / Kopf gegen Block
-// (Leon online-32): Character selbst rollt kurz als Ball,
+// (Leon online-33): Character selbst rollt kurz als Ball,
 // damit man den Block-Kontakt sieht. Nur Animation, Hitbox
 // und Physik unveraendert, kein Stuck im Block.
 export function triggerHeadBonkBall(state, p) {
@@ -2655,6 +2656,35 @@ export function triggerClash(state, a, b) {
   state.message = 'CLASH! Gleichwertige Schläge negieren sich!';
   return 'clash';
 }
+// Hit-Feedback (Leon online-33): Hits sollen viel besser
+// zur Geltung kommen - Stern-Burst + Ring + Schadenszahl am
+// Trefferpunkt, Groesse/Dauer wachsen mit dem Prozent-
+// Schaden (gedeckelt). Rein visuell: keine Mechanik-,
+// Balance- oder Physik-Aenderung, deterministisch (kein
+// Zufall, Online-Lockstep bleibt synchron).
+export function hitFxSpec(percentDamage = 10) {
+  const d = Math.max(0, Math.min(60, percentDamage || 0));
+  const k = d / 60;
+  return { duration: 0.34 + k * 0.26, radius: 34 + k * 52,
+    sparks: Math.round(6 + k * 8), ring: 20 + k * 34,
+    font: Math.round(17 + k * 13) };
+}
+export function spawnHitFx(state, victim, percentDamage, dir = 1) {
+  if (!state || !victim || !(percentDamage > 0)) return null;
+  const spec = hitFxSpec(percentDamage);
+  state.hitFx = state.hitFx || [];
+  state.hitFxCount = (state.hitFxCount || 0) + 1;
+  const fx = { x: wrapX(victim.x + victim.w / 2 - dir * victim.w * 0.28),
+    y: victim.y + victim.h * 0.42, t: spec.duration,
+    duration: spec.duration, radius: spec.radius,
+    sparks: spec.sparks, ring: spec.ring, font: spec.font,
+    damage: percentDamage, dir: dir < 0 ? -1 : 1,
+    seed: state.hitFxCount * 1.618 };
+  state.hitFx.push(fx);
+  if (state.hitFx.length > 24) state.hitFx.splice(0,
+    state.hitFx.length - 24);
+  return fx;
+}
 // Sprite-Drop (Leon, 2026-12-28): JEDER Treffer, bei dem
 // wirklich Prozent abgezogen wird, laesst sofort eine Sprite
 // des Getroffenen fallen - egal ob Angreifer Spieler oder
@@ -2730,6 +2760,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
           dropSpriteOnPercentHit(state, victim, attacker);
           victim.damageTintT = 0.28;
           victim.damageTintLevel = percentDamage;
+          spawnHitFx(state, victim, percentDamage, dir);
           state.thudCount = (state.thudCount || 0) + 1;
           state.thudLevel = Math.max(0.15, percentDamage / 60);
         }
@@ -2822,6 +2853,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     dropSpriteOnPercentHit(state, victim, attacker);
     // Leicht roetlich bei Treffer (Leon), dumpfer Schlag-Sound
     victim.damageTintT = 0.28; victim.damageTintLevel = percentDamage;
+    spawnHitFx(state, victim, percentDamage, dir);
     state.thudCount = (state.thudCount || 0) + 1;
     state.thudLevel = Math.max(0.15, percentDamage / 60);
   }
@@ -2895,6 +2927,7 @@ export function applyScrewHit(state, attacker, victim) {
   if (percentDamage > 0) {
     dropSpriteOnPercentHit(state, victim, attacker);
     victim.damageTintT = 0.28; victim.damageTintLevel = percentDamage;
+    spawnHitFx(state, victim, percentDamage, attacker.face || 1);
   }
   victim.hitAnimT = 0.28;
   triggerPlaneHits(state, 0.6 + hitNo * 0.2); // Hobel auf Holz
@@ -4012,7 +4045,12 @@ export function botInput(state, dt, botPlayerId = 1) {
   const spriteClose = mySpriteDist < 90 + level * 38;
   const lastSprite = (me.sprites || 0) >= (state.spritesToWin || 5) - 1;
   const spriteTarget = !!collect && level >= 2 &&
-    !(foeWeak && mySpriteDist > 240) && (
+    !(foeWeak && mySpriteDist > 240) &&
+    // Finisher-Disziplin (Training online-33): Stufe 9/10
+    // laesst einen fast fertigen Gegner nicht fuer eine
+    // ferne Sprite stehen, nur die direkt vor den Fuessen.
+    !((foe.percent ?? 500) <= 60 && level >= 9 &&
+      mySpriteDist > 90) && (
     Math.abs(foeDxRaw) > 950 - level * 55 ||
     (level >= 4 && winsRace && Math.abs(foeDxRaw) > 135) ||
     (level >= 5 && spriteClose && Math.abs(foeDxRaw) > 120) ||
@@ -4826,7 +4864,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-32): nur der
+// Persoenlicher Reconnect-Counter (Leon online-33): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4850,7 +4888,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-32): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-33): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -4924,6 +4962,8 @@ export function step(state, inputs, dt) {
   state.bellT = Math.max(0, (state.bellT||0) - dt);
   if (state.clashFx) state.clashFx =
     state.clashFx.filter(fx => (fx.t -= dt) > 0);
+  if (state.hitFx) state.hitFx =
+    state.hitFx.filter(fx => (fx.t -= dt) > 0);
   // Reconnect-Counter: Rueckkehrer-Inputs neutral, invuln
   // exakt bis Counter-Ende; Abwesende (nur Lobby) stehen still.
   state.players.forEach((pl,i)=>{
@@ -5362,7 +5402,7 @@ if (typeof document !== 'undefined') {
       () => repairRender('contextrestored'));
   }
   // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-32).
+  // Drehen selbst repariert (Leon online-33).
   setInterval(() => {
     if (renderWatchdogDecision(lastFrameAt, performance.now(),
         { visible: !document.hidden }) === 'repair')
@@ -5380,7 +5420,7 @@ if (typeof document !== 'undefined') {
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
     // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
-    // frisst preventDefault alle Leerzeichen (Leon online-32).
+    // frisst preventDefault alle Leerzeichen (Leon online-33).
     const t = e.target;
     if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
         t.isContentEditable)) return;
@@ -5413,7 +5453,7 @@ if (typeof document !== 'undefined') {
     Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
     Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
     Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9],Chat:[8]}));
-    // Chat (Leon online-32): Controller Minus/View/Create (8)
+    // Chat (Leon online-33): Controller Minus/View/Create (8)
     // ist frei und in der Knopfbelegung aenderbar.
     // Leon: Leiter = rechter Stick reindruecken (11),
     // Stampfattacke = linker Stick reindruecken (10).
@@ -5603,7 +5643,7 @@ if (typeof document !== 'undefined') {
   });
 
   function readRaw(i) {
-    // Chat offen (Leon online-32): Tippen loest keine
+    // Chat offen (Leon online-33): Tippen loest keine
     // Spiel-Inputs aus, auch nicht per Controller/Touch.
     if (window.__snrChatOpen) return {
       left:false,right:false,up:false,down:false,jump:false,
@@ -5702,7 +5742,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-32: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-33: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -5790,7 +5830,9 @@ if (typeof document !== 'undefined') {
         ctx.globalAlpha = 0.72; // nie fast unsichtbar (Leon-Bug)
       // Hit-Animation am Getroffenen (Fussball-Hits, Leon):
       // kurzes Schuetteln + Sterne, Bild stockt per Hitstop.
-      const hitShake = p.hitAnimT > 0 ? Math.sin(state.t * 90) * 4 : 0;
+      const hitShake = p.hitAnimT > 0
+        ? Math.sin(state.t * 90) * 4.5 *
+          Math.min(1, p.hitAnimT / 0.28) : 0; // klingt sanft aus
       // Clash-Vibration (Leon): der Character selbst vibriert,
       // keine Overlay-Animation.
       ctx.translate(clashVibration(p), 0);
@@ -5813,7 +5855,7 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       if ((p.headBonkBallT || 0) > 0 && !p.football) {
-        // Character selbst als rollender Ball (Leon online-32)
+        // Character selbst als rollender Ball (Leon online-33)
         const r = 24, cx0 = x + p.w / 2 + hitShake,
           cy0 = y + p.h - r;
         ctx.fillStyle = '#f97316';
@@ -6077,10 +6119,14 @@ if (typeof document !== 'undefined') {
       }
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
-      const squash = kind === 'slide' ? 1 : p.grounded
+      const hitSquash = p.hitAnimT > 0
+        ? 0.06 * Math.sin(Math.PI *
+            (1 - Math.min(1, p.hitAnimT / 0.28))) : 0;
+      const squash = kind === 'slide' ? 1 : (p.grounded
         ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000) -
           0.055 * Math.sin(Math.min(1, p.landPulse || 0) * Math.PI)
-        : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000));
+        : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000)))
+        - hitSquash; // Treffer staucht den Character selbst
       ctx.save();
       ctx.translate(cx, y + p.h); ctx.scale(2 - squash > 1.07 ? 1.03 : 1 / Math.sqrt(squash), squash);
       ctx.translate(-cx, -(y + p.h));
@@ -6918,6 +6964,48 @@ if (typeof document !== 'undefined') {
       ctx.arc(cx, fx.y, 7 * (1 - prog) + 2, 0, 7); ctx.fill();
       ctx.restore();
     }
+    for (const fx of state.hitFx || []) { // Hit-Burst (Leon online-33)
+      const cx = nearestLoopX(fx.x, camX + view.w / 2) - camX;
+      const prog = 1 - fx.t / fx.duration;
+      const ease = 1 - Math.pow(1 - prog, 3); // ease-out
+      const alpha = prog < 0.55 ? 1 : 1 - (prog - 0.55) / 0.45;
+      ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
+      ctx.lineCap = 'round';
+      // Ring, der vom Trefferpunkt aufreisst
+      ctx.strokeStyle = 'rgba(254,240,138,.95)';
+      ctx.lineWidth = 4.5 * (1 - prog) + 1;
+      ctx.beginPath();
+      ctx.arc(cx, fx.y, 6 + ease * fx.ring, 0, 7); ctx.stroke();
+      // Funken in Schlagrichtung gefaechert
+      for (let i = 0; i < fx.sparks; i++) {
+        const spread = (i / Math.max(1, fx.sparks - 1) - 0.5) * 2.1;
+        const ang = (fx.dir > 0 ? 0 : Math.PI) + spread +
+          Math.sin(fx.seed + i * 2.39) * 0.16;
+        const len = fx.radius * (0.55 + 0.45 *
+          Math.abs(Math.sin(fx.seed * 3 + i * 1.71)));
+        const r0 = 8 + ease * len * 0.35, r1 = 8 + ease * len;
+        ctx.strokeStyle = i % 3 ? '#fde047' : '#ffffff';
+        ctx.lineWidth = 3.6 * (1 - prog) + 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r0, fx.y + Math.sin(ang) * r0);
+        ctx.lineTo(cx + Math.cos(ang) * r1, fx.y + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+      // Weisser Kern-Blitz
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.beginPath();
+      ctx.arc(cx, fx.y, Math.max(1.5, 13 * (1 - prog)), 0, 7);
+      ctx.fill();
+      // Schadenszahl steigt auf und fadet
+      ctx.font = `900 ${fx.font}px system-ui`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(69,10,10,.92)';
+      const label = `-${Math.round(fx.damage)}%`;
+      const ly = fx.y - 34 - ease * 30;
+      ctx.strokeText(label, cx, ly);
+      ctx.fillStyle = '#fca5a5'; ctx.fillText(label, cx, ly);
+      ctx.restore();
+    }
     for (const pl of state.players) if (!killVis.active && (pl.powerHits || 0) > 0) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
       ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 3;
@@ -7041,7 +7129,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-32), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-33), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7155,9 +7243,16 @@ if (typeof document !== 'undefined') {
       el.style.transform='none'; el.style.right='auto';
     });
     // Chat-Knopf direkt rechts neben dem Pause-Symbol
-    // des lokalen Spielers (Leon online-32), folgt auch einer
-    // verschobenen Pause aus der HUD-Konfiguration.
-    if(chatToggleEl&&!chatToggleEl.classList.contains('hidden')){
+    // des lokalen Spielers (Leon online-33), folgt auch einer
+    // verschobenen Pause aus der HUD-Konfiguration. Nur im
+    // Game (online-33): ausserhalb steht er per CSS oben
+    // rechts in der Ecke, Inline-Position dann loeschen.
+    if(chatToggleEl&&!window.__snrChatInGame){
+      chatToggleEl.style.left=''; chatToggleEl.style.top='';
+      chatToggleEl.style.right=''; chatToggleEl.style.bottom='';
+    }
+    if(chatToggleEl&&window.__snrChatInGame&&
+       !chatToggleEl.classList.contains('hidden')){
       const pause=pauses.find(n=>n.player===(state.localPlayer||0))
         ||pauses[0];
       if(pause&&!photoCam.active){
@@ -7334,7 +7429,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-32).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-33).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7893,7 +7988,7 @@ if (typeof document !== 'undefined') {
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
   function playStartBing() {
-    // Start (Leon online-32): nur ein klarer Bing-Sound,
+    // Start (Leon online-33): nur ein klarer Bing-Sound,
     // keine Stimme und kein weiterer Start-Sound.
     try {
       bellCtx = bellCtx || new (window.AudioContext ||
@@ -8095,7 +8190,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-32): ohne
+          // Mitspieler nur in der Lobby (Leon online-33): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -8106,7 +8201,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-32): fehlt ein Frame
+          // Kein stiller Freeze (online-33): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8356,7 +8451,7 @@ if (typeof document !== 'undefined') {
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
     repairRender, renderRepairs: () => renderRepairs,
-    // Nur-in-Lobby / Reconnect (Leon online-32)
+    // Nur-in-Lobby / Reconnect (Leon online-33)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8532,5 +8627,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-32',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-33',{updateViaCache:'none'}).catch(() => {});
 }
