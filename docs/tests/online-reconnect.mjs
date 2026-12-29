@@ -1,4 +1,4 @@
-// online-33 (Leon 2026-12-29): Verlassen-Meldung drei
+// online-34 (Leon 2026-12-29): Verlassen-Meldung drei
 // Optionen, nur in der Lobby bleiben, Reconnect per Bereit,
 // andere spielen ohne Pause weiter, persoenlicher Counter,
 // unverwundbar exakt bis Counter-Ende, orange im-Spiel.

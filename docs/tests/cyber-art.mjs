@@ -20,7 +20,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
 
 // 16 Charactere, Namen/Designs eindeutig, Spielerfarben
 {
-  ok(CHAR_IDS.length === 18 && CHAR_IDS[2] === 'can' && CHAR_IDS[3] === 'marek', '18 Character-Designs, Can 3., Militär Marek 4.');
+  ok(CHAR_IDS.length === 19 && CHAR_IDS[2] === 'can' && CHAR_IDS[3] === 'marek' && CHAR_IDS[4] === 'bollec' && CHAR_IDS[5] === 'eduard', '19 Character-Designs, Bollec zwischen Marek und Eduard');
   const helms = new Set(Object.values(CHAR_ART).map(d => d.helmStyle));
   ok(helms.size >= 12, 'Helmformen erkennbar verschieden: ' + helms.size);
   ok(PLAYER_TRIM.length === 4 &&
@@ -32,18 +32,19 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression online-33: charArt muss id/player liefern,
+  // Regression online-34: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
      'charArt liefert id/player fuer Cache-Schluessel');
-  ok(new Set(designs.map(d => d.id)).size === 18 &&
+  ok(new Set(designs.map(d => d.id)).size === 19 &&
      new Set(designs.map(d => d.armor)).size >= 14,
-     '18 Designs, Farbwelten verschieden');
+     '19 Designs, Farbwelten verschieden');
   ok(charArt('mori', 1).trim === PLAYER_TRIM[1] &&
      charArt('mori', 1).armor === CHAR_ART.mori.armor,
      'Spielerfarbe nur Trim, Eigenfarbe bleibt');
   const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
+  ok(charArt('bollec',0).helmStyle==='headset' && charArt('bollec',0).pack==='laptop' && charArt('bollec',0).emblem==='code','Bollec Headset/Laptop/Code');
   ok(art.includes('drawMoriChair') && art.includes("d.id === 'mori'"),
      'Mori mit Stuhl/Schreibtisch/Holo-PC');
 }

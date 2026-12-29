@@ -309,10 +309,10 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(menus.includes('setDeviceAssign?.(deviceAssign)'),
      'Menues geben gespeicherte Zuordnung ans Spiel');
 }
-// --- Can der Kongo 3. + Militär Marek 4. (Leon), Roster 18 ---
+// --- Can 3. + Marek 4. + Bollec 5. (Leon), Roster 19 ---
 {
-  ok(CHAR_IDS.length===18 && CHAR_IDS[2]==='can' && CHAR_IDS[3]==='marek',
-     'Can 3., Militär Marek 4., Roster 18: '+CHAR_IDS.slice(0,5).join(','));
+  ok(CHAR_IDS.length===19 && CHAR_IDS[2]==='can' && CHAR_IDS[3]==='marek' && CHAR_IDS[4]==='bollec' && CHAR_IDS[5]==='eduard',
+     'Can 3., Marek 4., Bollec 5., Eduard 6., Roster 19: '+CHAR_IDS.slice(0,6).join(','));
   ok(charArt('can',0).helmStyle==='ushanka','Can traegt Russenmuetze statt Helm');
   const marek=charArt('marek',0);
   ok(marek.helmStyle==='tactical' && marek.pack==='radio' &&
@@ -320,12 +320,13 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
      'Militär Marek: Taktik-Helm, Funkgeraet, Rangabzeichen, Weste');
   ok(menus.includes("['can','Can der Kongo'"),'Can in Character-Auswahl');
   ok(menus.includes("['marek','Militär Marek'"),'Militär Marek in Character-Auswahl');
+  ok(menus.includes("['bollec','Bollec der Informatiker'"),'Bollec in Character-Auswahl');
   ok(menus.includes("['titleHero3','can']") &&
-     menus.includes("['titleHero4','marek']"),'Can + Militär Marek im Titelbild');
-  ok(html.includes('18 Helden'),'Titel-Untertitel 18 Helden');
-  const s=makeState('cpu',{enemyCount:0,characters:['marek','can']});
-  ok(s.players[0].charId==='marek' && s.players[1].charId==='can',
-     'Bot/Spieler kann Militär Marek waehlen, Auswahl bleibt per ID');
+     menus.includes("['titleHero4','marek']") && menus.includes("['titleHero5','bollec']"),'Can + Marek + Bollec im Titelbild');
+  ok(html.includes('19 Helden'),'Titel-Untertitel 19 Helden');
+  const s=makeState('cpu',{enemyCount:0,characters:['bollec','eduard']});
+  ok(s.players[0].charId==='bollec' && s.players[1].charId==='eduard',
+     'Bot/Spieler kann Bollec waehlen, Auswahl bleibt per ID');
 }
 // --- Bot-Training 2026-12-29: kein Freeze, Treppe, Schild-Grab ---
 {

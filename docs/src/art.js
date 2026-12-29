@@ -77,6 +77,12 @@ export const CHAR_ART = Object.freeze({
   marek: { armor:'#6b7c3f', armor2:'#3d4a26', helm:'#556b2f', under:'#2b2f22',
     visor:'#ffd23e', light:'#c6e265', accent:'#d9c27a',
     helmStyle:'tactical', pack:'radio', emblem:'rank', extra:'vest' },
+  // Bollec der Informatiker (Leon, 2026-12-29): direkt
+  // zwischen Marek und Eduard, futuristischer Informatiker
+  // mit Headset, Code-Brille, Laptop-Rucksack und </>-Emblem.
+  bollec: { armor:'#2f6bff', armor2:'#1e3a8a', helm:'#334155', under:'#0f172a',
+    visor:'#22d3ee', light:'#67e8f9', accent:'#a3e635',
+    helmStyle:'headset', pack:'laptop', emblem:'code', extra:'hoodie' },
   eduard: { armor:'#e63946', armor2:'#7f1d2d', helm:'#ff2e2e', under:'#1c1f27',
     visor:'#ffd23e', light:'#ff8fa3', accent:'#f5c542',
     helmStyle:'mohawk', pack:'tanks', emblem:'dumbbell', extra:'bigshoulders' },
@@ -387,6 +393,23 @@ function drawPack(ctx, P) {
     ctx.quadraticCurveTo(cx - f * 12, by - 8, cx - f * 9, by - 14);
     ctx.stroke();
   }
+  if (d.pack === 'laptop') { // Laptop-Rucksack (Bollec)
+    plate(ctx, [[bx - 9, by - 4], [bx + 9, by - 4], [bx + 9, by + 28],
+      [bx - 9, by + 28]], shade(d.armor2, 0.18), {});
+    ctx.fillStyle = '#020617'; ctx.fillRect(bx - 6.5, by - 1, 13, 18);
+    ctx.strokeStyle = d.light; ctx.lineWidth = 1.6;
+    ctx.strokeRect(bx - 6.5, by - 1, 13, 18);
+    ctx.strokeStyle = d.accent; ctx.lineWidth = 1.7;
+    for (let i = 0; i < 4; i++) { ctx.beginPath();
+      ctx.moveTo(bx - 4.5, by + 3 + i * 4);
+      ctx.lineTo(bx + (i % 2 ? 1.5 : 4.5), by + 3 + i * 4); ctx.stroke(); }
+    ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
+    ctx.fillRect(bx - 9, by + 21, 18, 2.4); ctx.shadowBlur = 0;
+    ctx.strokeStyle = shade(d.under, 0.45); ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(bx + f * 7, by + 2);
+    ctx.quadraticCurveTo(cx - f * 13, by - 8, cx - f * 10, by - 15);
+    ctx.stroke(); // Headset-Kabel
+  }
   if (d.pack === 'tanks') { // Doppel-Tanks mit Ventilen
     for (const off of [-5, 4]) {
       const g = ctx.createLinearGradient(bx + off - 5, by, bx + off + 5, by);
@@ -497,6 +520,12 @@ function drawEmblem(ctx, kind, x, y, d) {
         ctx.moveTo(-5.6, yy + 2.2); ctx.lineTo(0, yy - 2.2);
         ctx.lineTo(5.6, yy + 2.2); ctx.stroke(); }
       ctx.save(); ctx.translate(0, -4.4); star(3); ctx.restore(); break;
+    case 'code': // </> Code-Emblem (Bollec)
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-2.8, -4.6); ctx.lineTo(-6.4, 0);
+      ctx.lineTo(-2.8, 4.6); ctx.moveTo(2.8, -4.6); ctx.lineTo(6.4, 0);
+      ctx.lineTo(2.8, 4.6); ctx.moveTo(1.6, -6.2); ctx.lineTo(-1.6, 6.2);
+      ctx.stroke(); break;
     case 'bolt': ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(-3.4, 1);
       ctx.lineTo(0.4, 1); ctx.lineTo(-2, 7); ctx.lineTo(3.6, -1);
       ctx.lineTo(0, -1); ctx.closePath(); ctx.fill(); break;
@@ -595,6 +624,20 @@ function drawTorso(ctx, P) {
     ctx.stroke(); // Diagonalgurt
     ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
     ctx.fillRect(cx - 14.5, top + 1.6, 29, 2); ctx.shadowBlur = 0;
+  }
+  if (d.extra === 'hoodie') { // Tech-Hoodie + Tastatur (Bollec)
+    ctx.strokeStyle = d.accent; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(cx - 9, top + 1);
+    ctx.quadraticCurveTo(cx, top + 9, cx + 9, top + 1); ctx.stroke();
+    for (const off of [-4, 4]) { ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx + off, top + 6);
+      ctx.lineTo(cx + off * 1.25, top + 14); ctx.stroke();
+      disc(ctx, cx + off * 1.25, top + 15, 1.8, d.accent, null); }
+    plate(ctx, [[cx - 12, top + 20], [cx + 12, top + 20],
+      [cx + 11, top + 28], [cx - 11, top + 28]], '#111827', { rivets:false });
+    for (let r2 = 0; r2 < 2; r2++) for (let c2 = 0; c2 < 6; c2++) {
+      ctx.fillStyle = (r2 + c2) % 3 ? '#334155' : d.light;
+      ctx.fillRect(cx - 9.6 + c2 * 3.4, top + 22 + r2 * 3.2, 2.4, 1.8); }
   }
   if (d.extra === 'lamellar') { // Lamellen-Rock
     for (let i = 0; i < 4; i++)
@@ -896,6 +939,37 @@ function drawHead(ctx, P) {
     ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 2.4;
     ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 10.5);
     ctx.quadraticCurveTo(hx, hy + 15.4, hx + R - 2, hy + 10.5); ctx.stroke();
+  } else if (st === 'headset') { // Headset + Code-Brille (Bollec)
+    // Dunkles Haar oben, Gesicht/Visier frei
+    ctx.fillStyle = '#111827'; ctx.beginPath();
+    ctx.moveTo(hx - R, hy - 4);
+    ctx.quadraticCurveTo(hx - R - 1, hy - R - 5, hx - 3, hy - R - 6);
+    ctx.quadraticCurveTo(hx + 8, hy - R - 8, hx + R, hy - 6);
+    ctx.quadraticCurveTo(hx + 5, hy - 9, hx, hy - 8);
+    ctx.quadraticCurveTo(hx - 7, hy - 9, hx - R, hy - 4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    // Headset-Buegel + Ohrmuscheln mit Licht
+    ctx.strokeStyle = shade(d.armor, 0.25); ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(hx, hy - 1, R + 1.5, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    for (const s of [-1, 1]) {
+      disc(ctx, hx + s * (R + 0.5), hy + 1, 5.6, d.armor2, d.trim);
+      disc(ctx, hx + s * (R + 0.5), hy + 1, 2.5, d.light, null);
+    }
+    // Brille ueber dem Visier
+    ctx.strokeStyle = d.accent; ctx.lineWidth = 2.2;
+    ctx.shadowColor = d.accent; ctx.shadowBlur = 0;
+    for (const s of [-1, 1]) { ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(vx + s * 5.2 - 4.4, hy - 6.2, 8.8, 7.6, 2.4);
+      else ctx.rect(vx + s * 5.2 - 4.4, hy - 6.2, 8.8, 7.6);
+      ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(vx - 1, hy - 3.4); ctx.lineTo(vx + 1, hy - 3.4); ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Mikrofon-Buegel zum Mund
+    ctx.strokeStyle = shade(d.under, 0.5); ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(hx - f * (R + 0.5), hy + 4);
+    ctx.quadraticCurveTo(hx - f * 6, hy + 11, hx + f * 4, hy + 9.8); ctx.stroke();
+    disc(ctx, hx + f * 5.2, hy + 9.6, 2.6, d.armor2, d.trim);
   } else if (st === 'aero') { // Renn-Finne + Streifen
     ctx.fillStyle = d.accent; ctx.beginPath();
     ctx.moveTo(hx - f * 11, hy - R + 6);
