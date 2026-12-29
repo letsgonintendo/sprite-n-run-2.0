@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-10';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-10';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-10';
+import { MAPS } from './maps.js?v=online-11';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-11';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-11';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -18,7 +18,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText }
-  from './online.js?v=online-10';
+  from './online.js?v=online-11';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -32,8 +32,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-10';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-10';
+  from './autosave.js?v=online-11';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-11';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -393,7 +393,7 @@ function goBack(){
     case 'main': showScreen('title'); break;
     case 'mode': flow=false; showScreen('main'); break;
     case 'online': flow=false;
-      // Lobby im Hintergrund bleibt offen (Leon online-10).
+      // Lobby im Hintergrund bleibt offen (Leon online-11).
       if(onlineSession) showScreen('main');
       else leaveOnline(true);
       break;
@@ -3082,7 +3082,8 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineForceRelay=store.get('onlineForceRelay',false)===true,
   onlineDirectory=null, onlineStatusBase='Nicht verbunden.',
   onlineJoinAnimAt=0, onlineLeaveAnimAt=0, onlineHadRemote=false,
-  onlineStatusSince=0, onlineStatusTimer=null;
+  onlineStatusSince=0, onlineStatusTimer=null,
+  onlineRemoteMuted=false, onlineLocalPlayerIdx=0;
 const ONLINE_VISIBILITIES=[
   ['public','👁️ Öffentlich','Raum steht in der Lobby-Liste'],
   ['private','👁️ Privat','Nur per Link/QR/Code, nicht in der Lobby-Liste'],
@@ -3299,13 +3300,26 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-10'});
+    muted:typeof voiceMuted!=='undefined'&&voiceMuted,
+    version:'online-11'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
+window.__snrVoiceHud=()=>{
+  const speaking=Date.now()<voiceSpeakingUntil?voiceSpeakingWho:'';
+  const me=onlineLocalPlayerIdx, other=1-me;
+  const out={speaking:[false,false],muted:[false,false]};
+  if(speaking.startsWith(onlineMyName())) out.speaking[me]=true;
+  if(onlineRemote&&speaking.startsWith(onlineRemote.name))
+    out.speaking[other]=true;
+  out.muted[me]=!!voiceMuted;
+  out.muted[other]=!!onlineRemoteMuted;
+  return out;
+};
 function startOnlineMatch(cfg,chars,names,localPlayer){
+  onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-10).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-11).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
   onlineInputHistory=[];
@@ -3325,7 +3339,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-10: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-11: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
@@ -3376,6 +3390,7 @@ function handleOnlineMessage(msg){
       onlineRemote={name:String(msg.name||'Mitspieler').slice(0,24),
         charId:CHARACTERS.some(c=>c[0]===msg.charId)
           ?msg.charId:'leon', ready:!!msg.ready};
+      onlineRemoteMuted=!!msg.muted;
       onlineHadRemote=true;
       if(firstJoin){ onlineJoinAnimAt=Date.now(); onlineSound('join'); }
       else onlineSound('connect');
@@ -3427,6 +3442,9 @@ function handleOnlineMessage(msg){
       break;
     case 'tts':
       playTtsMessage(msg);
+      break;
+    case 'voice-state':
+      onlineRemoteMuted=!!msg.muted;
       break;
     case 'vtest':
       playVoiceTestTone(true);
@@ -3501,7 +3519,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-10).
+          // Inputs per Resync nachholen (online-11).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -3712,7 +3730,7 @@ if(typeof setInterval==='function') setInterval(()=>{
       (bothReady?(onlineRole==='host'?' · ▶ Start möglich':' · bereit'):'')+
       ' – antippen';
   }
-  // Namensschilder unten links, gestapelt (Leon online-10):
+  // Namensschilder unten links, gestapelt (Leon online-11):
   // alle Lobby-Mitglieder, Sprechender blinkt mit gruenem Ring.
   const plates=$('lobbyNamePlates');
   if(plates){
@@ -3721,13 +3739,14 @@ if(typeof setInterval==='function') setInterval(()=>{
     plates.classList.toggle('hidden',!inLobby);
     if(inLobby){
       const members=[{name:onlineMyName(),ready:onlineLocalReady,
-        me:true}];
+        me:true,muted:voiceMuted}];
       if(onlineRemote) members.push({name:onlineRemote.name,
-        ready:!!onlineRemote.ready,me:false});
+        ready:!!onlineRemote.ready,me:false,
+        muted:onlineRemoteMuted});
       const speaking=Date.now()<voiceSpeakingUntil
         ?voiceSpeakingWho:'';
       const key=members.map(m=>m.name+(m.ready?'✓':'')+
-        (speaking.startsWith(m.name)?'!':'')).join('|');
+        (speaking.startsWith(m.name)?'!':'')+(m.muted?'m':'')).join('|');
       if(plates.dataset.key!==key){
         plates.dataset.key=key;
         plates.textContent='';
@@ -3737,7 +3756,8 @@ if(typeof setInterval==='function') setInterval(()=>{
             (speaking.startsWith(m.name)?' speaking':'');
           d.textContent=((m.me&&onlineRole==='host')||(!m.me&&onlineRole==='guest')?'👑 ':'')+m.name+
             (speaking.startsWith(m.name)&&speaking.includes('KI-Stimme')
-              ?' (KI-Stimme)':'')+(m.ready?' ✓ bereit':'');
+              ?' (KI-Stimme)':'')+(m.muted?' 🔇':'')+
+            (m.ready?' ✓ bereit':'');
           plates.appendChild(d);
         }
       }
@@ -4176,7 +4196,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-10, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-11, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -4394,11 +4414,13 @@ $('voiceToggle')?.addEventListener('click',async()=>{
 });
 $('voiceMute')?.addEventListener('click',()=>{
   voiceMuted=!voiceMuted; applyVoiceTrack();
+  onlineSession?.send({type:'voice-state',muted:voiceMuted});
   refreshVoiceMuteLabels();
   toast(voiceMuted?'🔇 Stumm an':'🎙️ Stumm aus');
 });
 $('onlineVoiceMute')?.addEventListener('click',()=>{
   voiceMuted=!voiceMuted; applyVoiceTrack();
+  onlineSession?.send({type:'voice-state',muted:voiceMuted});
   refreshVoiceMuteLabels();
   toast(voiceMuted?'🔇 Stumm an':'🎙️ Stumm aus');
 });
@@ -5314,4 +5336,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-10',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-11',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

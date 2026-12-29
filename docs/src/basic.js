@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-10';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-11';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-10';
+  from './art.js?v=online-11';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-10';
+  from './online.js?v=online-11';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -5385,7 +5385,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-10: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-11: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6669,6 +6669,24 @@ if (typeof document !== 'undefined') {
     ctx.fillText(text, 36, seg.h / 2 + 1);
     ctx.restore();
   }
+  function voiceHudState(player) {
+    try {
+      const v = window.__snrVoiceHud?.();
+      return { speaking: !!v?.speaking?.[player],
+        muted: !!v?.muted?.[player] };
+    } catch { return { speaking: false, muted: false }; }
+  }
+  function drawSpeakingRing(x, y, w, h, r) {
+    // Gruener Blink-Ring wie Namensschilder im Menue (Leon).
+    const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
+    ctx.save();
+    ctx.shadowColor = 'rgba(34,197,94,.95)';
+    ctx.shadowBlur = 16 * pulse + 6;
+    roundRectPath(x - 4, y - 4, w + 8, h + 8, r + 4);
+    ctx.strokeStyle = `rgba(34,197,94,${0.65 + 0.35 * pulse})`;
+    ctx.lineWidth = 4.5; ctx.stroke();
+    ctx.restore();
+  }
   function drawWonderHud() {
     if (photoCam.active) return;
     for (const rawBox of wonderHudLayout(canvas.width, canvas.height, state.mode, graphics.hudByPlayer)) {
@@ -6684,11 +6702,28 @@ if (typeof document !== 'undefined') {
       ctx.shadowOffsetY = 4;
       roundRectPath(box.x, box.y, box.w, box.h, 24);
       const panel = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.h);
-      panel.addColorStop(0, 'rgba(255,251,235,.96)');
-      panel.addColorStop(1, 'rgba(219,234,254,.94)');
+      panel.addColorStop(0, 'rgba(255,255,255,.98)');
+      panel.addColorStop(0.45, 'rgba(255,247,237,.96)');
+      panel.addColorStop(1, 'rgba(219,234,254,.95)');
       ctx.fillStyle = panel; ctx.fill();
       ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.stroke();
+      // Glanz oben + farbiger Streifen unten (schoenerer Grund)
+      ctx.save(); roundRectPath(box.x, box.y, box.w, box.h, 24);
+      ctx.clip();
+      const gloss = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.h * 0.55);
+      gloss.addColorStop(0, 'rgba(255,255,255,.75)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gloss;
+      ctx.fillRect(box.x, box.y, box.w, box.h * 0.55);
+      ctx.fillStyle = color; ctx.globalAlpha *= 0.9;
+      ctx.fillRect(box.x, box.y + box.h - 7, box.w, 7);
+      ctx.restore();
+      ctx.strokeStyle = color; ctx.lineWidth = 3.5;
+      roundRectPath(box.x, box.y, box.w, box.h, 24); ctx.stroke();
+      const voiceHud = voiceHudState(box.player);
+      if (voiceHud.speaking)
+        drawSpeakingRing(box.x, box.y, box.w, box.h, 24);
+
       // Spieler-Chip + Name, daneben Herz-Leben als Badge
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(box.x + 25, box.y + 21, 14, 0, 7); ctx.fill();
@@ -6712,6 +6747,15 @@ if (typeof document !== 'undefined') {
       drawHudSegment(box.player, 'sprites', segs.sprites,
         (x, y) => drawSpriteIcon(segs.sprites.x + x - segs.sprites.x, segs.sprites.y + y - segs.sprites.y, 12),
         `× ${values.sprites}/${values.spritesToWin}`, '#dbeafe');
+      if (voiceHud.muted) {
+        ctx.beginPath();
+        ctx.arc(box.x + box.w - 16, box.y + 16, 13, 0, 7);
+        ctx.fillStyle = 'rgba(15,23,42,.92)'; ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.font = '900 14px system-ui'; ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🔇', box.x + box.w - 16, box.y + 17);
+      }
       ctx.restore();
     }
   }
@@ -6771,16 +6815,29 @@ if (typeof document !== 'undefined') {
       ctx.shadowOffsetY = 4;
       roundRectPath(0, 0, box.w, box.h, 26);
       const panel = ctx.createLinearGradient(0, 0, 0, box.h);
-      panel.addColorStop(0, 'rgba(255,251,235,.97)');
-      panel.addColorStop(1, 'rgba(219,234,254,.95)');
+      panel.addColorStop(0, 'rgba(51,65,85,.96)');
+      panel.addColorStop(0.5, 'rgba(30,41,59,.97)');
+      panel.addColorStop(1, 'rgba(15,23,42,.98)');
       ctx.fillStyle = panel; ctx.fill();
       ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.save(); roundRectPath(0, 0, box.w, box.h, 26); ctx.clip();
+      const gloss = ctx.createLinearGradient(0, 0, 0, box.h * 0.5);
+      gloss.addColorStop(0, 'rgba(255,255,255,.28)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gloss; ctx.fillRect(0, 0, box.w, box.h * 0.5);
+      ctx.fillStyle = HUD_PLAYER_COLORS[box.player]||'#2563eb';
+      ctx.fillRect(0, box.h - 7, box.w, 7);
+      ctx.restore();
       ctx.strokeStyle = HUD_PLAYER_COLORS[box.player]||'#2563eb';
-      ctx.lineWidth = 3.5; ctx.stroke();
+      ctx.lineWidth = 3.5;
+      roundRectPath(0, 0, box.w, box.h, 26); ctx.stroke();
+      const voiceHud = voiceHudState(box.player);
+      if (voiceHud.speaking) drawSpeakingRing(0, 0, box.w, box.h, 26);
+
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const fs=Math.min(1,box.h/92);
-      ctx.fillStyle = '#172554'; ctx.font = `900 ${Math.round(15*fs)}px system-ui`;
-      ctx.fillText(`P${box.player + 1} · ${pl.name}` +
+      ctx.fillStyle = '#f1f5f9'; ctx.font = `900 ${Math.round(15*fs)}px system-ui`;
+      ctx.fillText(`P${box.player + 1} · ${pl.name.length>13?pl.name.slice(0,12)+'…':pl.name}` +
         (state.mode === 'cpu' && box.player === 1
           ? ` · CPU-Stufe ${state.botLevel}/10` : ''), box.w / 2, 24*fs);
       const pctText = values.percentLabel || `${pct}%`;
@@ -6791,10 +6848,17 @@ if (typeof document !== 'undefined') {
         : pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
         : pct > 80 ? '#fb923c' : '#ef4444';
       ctx.fillText(pctText, box.w / 2, 68*fs);
-      ctx.fillStyle = '#334155'; ctx.font = `800 ${Math.round(12*fs)}px system-ui`;
+      ctx.fillStyle = '#cbd5e1'; ctx.font = `800 ${Math.round(12*fs)}px system-ui`;
       ctx.fillText(`Runden ${values.roundWins}/${state.roundsToWin || 1}` +
         ``,
         box.w / 2, 86*fs);
+      if (voiceHud.muted) {
+        ctx.beginPath(); ctx.arc(box.w - 16, 16, 13, 0, 7);
+        ctx.fillStyle = 'rgba(248,250,252,.95)'; ctx.fill();
+        ctx.font = '900 14px system-ui'; ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🔇', box.w - 16, 17);
+      }
       ctx.restore();
     }
   }
@@ -7491,7 +7555,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-10): fehlt ein Frame
+          // Kein stiller Freeze (online-11): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -7839,5 +7903,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-10',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-11',{updateViaCache:'none'}).catch(() => {});
 }
