@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-9">
+  <link rel="stylesheet" href="styles.css?v=online-10">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -822,9 +822,15 @@
               <button class="menu-item menu-bar" id="onlineMapNext" type="button">Map ▶</button>
             </div>
             <span class="menu-sub" id="onlineSettingsInfo"></span>
+            <div class="online-voice-row">
+              <span class="menu-sub" id="onlineVoiceIndicator">🎙️ Voice: in Einstellungen → Audio aktivieren, dann hier in der Lobby direkt reden.</span>
+              <button class="menu-item menu-bar" id="onlineVoiceMute" type="button">🔇 Stumm: Aus</button>
+              <button class="menu-item menu-bar hidden" id="onlineVoiceAudio" type="button">🎙️ Mikrofon einstellen<span class="menu-sub">Mikrofon, Test/Pegel, Stumm, Stimmen-Lautstärke – ohne die Lobby zu verlassen</span></button>
+            </div>
             <button class="menu-item menu-bar" id="onlineReady" type="button">✓ Bereit</button>
             <button class="menu-item menu-bar primary hidden" id="onlineStart" type="button">▶ Start Game?</button>
             <button class="menu-item menu-bar hidden" id="onlineRoomRetry" type="button">↻ Erneut versuchen (gleicher Raum-Code)</button>
+            <button class="menu-item menu-bar" id="onlineBackToGame" type="button">⬅ Zurück ins Spiel<span class="menu-sub">Lobby + Voice bleiben im Hintergrund offen, auch gegen Bots spielen</span></button>
             <button class="menu-item menu-bar" id="onlineLeave" type="button">✕ Raum verlassen</button>
           </div>
           <p class="hint">Vier Spots P1–P4. Online verbunden spielen aktuell Host und Gast (P1/P2), P3/P4 sind freie Spots. Host wählt Map, jeder seinen Charakter, Bereit drücken, Host startet.</p>
@@ -953,6 +959,11 @@
             <button class="menu-item menu-bar" id="voicePtt" type="button">🎤 Push-to-Talk: Aus</button>
             <span class="menu-sub">Voice nutzt Mikrofon/Lautsprecher von hier. Push-to-Talk: Knopf gedrückt halten.</span>
             <button class="menu-item menu-bar hidden" id="voicePttHold" type="button">🎤 Gedrückt halten zum Sprechen</button>
+            <button class="menu-item menu-bar" id="voiceTestTone" type="button">🔔 Testton an Mitspieler senden</button>
+            <label class="voice-row">KI-Stimme Nachricht
+              <input class="menu-input" id="voiceTtsText" type="text" maxlength="160" value="Hallo Leon, ich höre dich im Spiel." aria-label="KI-Stimme Nachricht">
+            </label>
+            <button class="menu-item menu-bar" id="voiceTtsSend" type="button">🤖 KI-Stimme an Mitspieler senden</button>
             <span class="menu-sub" id="voiceHint"></span>
           </div>
 </section>
@@ -1086,6 +1097,9 @@
       <button class="start-bar flame-bar start-game-bar hidden" id="startBar" type="button" data-action="start-game" data-ready="false">🔥 Start Game? 🔥</button>
       <div class="editor hidden" id="editorPanel" aria-label="Steuerung anpassen"></div>
       <div class="toast hidden" id="toast" role="status"></div>
+      <div class="voice-indicator hidden" id="voiceIndicator" role="status">🎙️</div>
+      <button class="lobby-indicator hidden" id="lobbyIndicator" type="button">🏠 Lobby</button>
+      <div class="lobby-name-plates hidden" id="lobbyNamePlates"></div>
     </section>
 
     <section class="toolbar">
@@ -1172,8 +1186,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-9"></script>
-    <script type="module" src="src/basic.js?v=online-9"></script>
-    <script type="module" src="src/menus.js?v=online-9"></script>
+<script type="module" src="src/browser-guard.js?v=online-10"></script>
+    <script type="module" src="src/basic.js?v=online-10"></script>
+    <script type="module" src="src/menus.js?v=online-10"></script>
 </body>
 </html>

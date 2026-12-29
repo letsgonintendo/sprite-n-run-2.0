@@ -11,7 +11,12 @@ import { createOnlineSession, createLockstep, inputToWire,
   onlineIceServers, onlineRtcConfig, MQTT_BROKERS,
   MQTT_BROKER_CONFIGS,
   mqttRoomTopic, mqttLobbyTopic, mqttConnectPacket,
-  mqttSubscribePacket, mqttPublishPacket, mqttParsePublish }
+  mqttSubscribePacket, mqttPublishPacket, mqttParsePublish,
+  createMqttStreamParser, INPUT_PACKET_EVERY,
+  inputPacketMessage, inputResyncMessages, applyInputMessage,
+  mulawEncodeSample, mulawDecodeSample,
+  voiceEncodeChunk, voiceDecodeChunk, VOICE_CHUNK_SAMPLES,
+  sanitizeTtsText, TTS_MAX_CHARS }
   from '../src/online.js';
 import { makeState, step, splitScreenViewports,
   playerCountForMode } from '../src/basic.js';
@@ -205,7 +210,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-9: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-10: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -250,7 +255,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-9: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-10: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -290,7 +295,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-9: Auto-Save aller Konfig + Player Card + Export/Import
+// online-10: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -373,4 +378,92 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(cloudflareRoomUrl('https://s.workers.dev','ab3k9z','host')===
     'wss://s.workers.dev/room/AB3K9Z?role=host','cf room url');
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
+}
+
+// online-10: MQTT-Stream-Parser (koalesziert/gesplittet) +
+// Input-Redundanz/Resync (Leon FBF4TP: keine Bewegung)
+{
+  const pub1=mqttPublishPacket('snr2/room/AB3K9Z/h','{"a":1}');
+  const pub2=mqttPublishPacket('snr2/room/AB3K9Z/h','{"b":2}');
+  const connack=new Uint8Array([0x20,2,0,0]);
+  const pingresp=new Uint8Array([0xd0,0]);
+  const coalesced=new Uint8Array(
+    connack.length+pub1.length+pingresp.length+pub2.length);
+  coalesced.set(connack,0); coalesced.set(pub1,connack.length);
+  coalesced.set(pingresp,connack.length+pub1.length);
+  coalesced.set(pub2,connack.length+pub1.length+pingresp.length);
+  const parser=createMqttStreamParser();
+  const pkts=parser.feed(coalesced);
+  ok(pkts.filter(x=>x.kind==='publish').length===2,
+    'mqtt koalesziert: beide publishes kommen an');
+  ok(pkts[0].kind==='connack'&&pkts[0].rc===0,'mqtt connack');
+  ok(pkts.filter(x=>x.kind==='publish')[1].payload==='{"b":2}',
+    'mqtt zweites paket payload');
+  // Gesplittet: Byte fuer Byte fuettern
+  const parser2=createMqttStreamParser(); let got=[];
+  for(const byte of coalesced)
+    got=got.concat(parser2.feed(new Uint8Array([byte])));
+  ok(got.filter(x=>x.kind==='publish').length===2,
+    'mqtt gesplittet: beide publishes kommen an');
+  // Input-Paket: Verlust eines Pakets heilt sich selbst
+  const history=[]; const remote=createLockstep({delay:12});
+  const sentPackets=[];
+  for(let f=12;f<12+240;f++){
+    history[f]=2; // rechts
+    if(f%INPUT_PACKET_EVERY===0)
+      sentPackets.push(inputPacketMessage(history,f));
+  }
+  // Jedes dritte Paket geht verloren (Broker-Drop simuliert)
+  sentPackets.forEach((pkt,i)=>{
+    if(i%3===1) return;
+    applyInputMessage(pkt,(f,m)=>remote.pushRemote(f,m));
+  });
+  for(let i=0;i<240;i++) remote.pushLocal(0);
+  let frames=0; while(remote.take()) frames++;
+  ok(frames>=200,'input-redundanz: frames laufen trotz paketverlust');
+  // Resync holt eine grosse Luecke nach
+  const remote2=createLockstep({delay:12});
+  applyInputMessage(inputPacketMessage(history,60),
+    (f,m)=>remote2.pushRemote(f,m));
+  for(let i=0;i<240;i++) remote2.pushLocal(0);
+  let before=0; while(remote2.take()) before++;
+  for(const pkt of inputResyncMessages(history,remote2.frame()))
+    applyInputMessage(pkt,(f,m)=>remote2.pushRemote(f,m));
+  let after=0; while(remote2.take()) after++;
+  ok(after>100,'resync: luecke nachgeholt, frames laufen weiter');
+  // Alt-Format bleibt lesbar
+  let alt=null;
+  applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
+  ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
+  console.log(`online.mjs online-10: ${n} Checks gesamt`);
+}
+
+// Voice-Codec ueber 443-WSS (online-10)
+{
+  for(const v of [-1,-0.5,-0.1,0,0.1,0.5,1]){
+    const back=mulawDecodeSample(mulawEncodeSample(v));
+    ok(Math.abs(back-v)<0.03,'mulaw roundtrip '+v);
+  }
+  const sine=Array.from({length:VOICE_CHUNK_SAMPLES},
+    (_,i)=>Math.sin(i/8000*2*Math.PI*440)*0.6);
+  const enc=voiceEncodeChunk(sine);
+  ok(enc.lvl>0.3,'voice pegel sprache/ton erkannt');
+  const dec=voiceDecodeChunk(enc.d);
+  ok(dec&&dec.length===VOICE_CHUNK_SAMPLES,'voice chunk laenge');
+  let err=0; sine.forEach((v,i)=>{err+=Math.abs(dec[i]-v);});
+  ok(err/sine.length<0.03,'voice chunk roundtrip fehler klein');
+  ok(voiceDecodeChunk('!!!kein-base64!!!')===null||
+     voiceDecodeChunk('')===null,'voice muell abgelehnt');
+  const silence=voiceEncodeChunk(new Array(800).fill(0));
+  ok(silence.lvl===0,'voice stille pegel 0 (gate sendet nicht)');
+  console.log(`online.mjs voice: ${n} Checks gesamt`);
+}
+
+// KI-Stimme (online-10)
+{
+  ok(sanitizeTtsText('  Hallo Leon,  ich höre dich im Spiel. ')==='Hallo Leon, ich höre dich im Spiel.','tts testphrase');
+  ok(sanitizeTtsText('')===null&&sanitizeTtsText('   ')===null,'tts leer null');
+  ok(sanitizeTtsText('x'.repeat(500)).length===TTS_MAX_CHARS,'tts laenge gedeckelt');
+  ok(!sanitizeTtsText('a\u0007b').includes('\u0007'),'tts steuerzeichen raus');
+  console.log(`online.mjs tts: ${n} Checks gesamt`);
 }

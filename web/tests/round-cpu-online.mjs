@@ -102,14 +102,41 @@ for(const needle of ['function slotModel','cpuStepActive',
   "showScreen('onlineLobby')","showScreen('onlineJoin')",
   "showScreen('onlineCreate')"])
   ok(menus.includes(needle),'menus: '+needle);
-// Mikrofon-Einstellungen nur in Audio, nie in Online (Leon)
+// Mikrofon-Einstellungen nur in Audio (Leon), Ausnahme
+// online-10: Knopf "Mikrofon einstellen" in der Lobby nach
+// Beitritt, oeffnet Audio ohne Lobby zu verlassen. Keine
+// Mikrofon-Auswahl/Toggle in Online-Screens.
 for(const id of ['screenOnline"','screenOnlineCreate',
     'screenOnlineJoin','screenOnlineLobby','screenLobby"',
     'screenOnlineConfig']){
   const i=html.indexOf('id="'+id);
   const sec=html.slice(i,html.indexOf('</section>',i));
-  ok(!/Mikrofon|Lautsprecher|voiceToggle|voiceMic|voiceSpeaker/
-    .test(sec),'kein Mikrofon in '+id);
+  ok(!/Lautsprecher|voiceToggle|voiceMic|voiceSpeaker/
+    .test(sec),'keine Mikrofon-Einstellung in '+id);
+  if(id!=='screenOnlineLobby')
+    ok(!/Mikrofon/.test(sec),'kein Mikrofon in '+id);
+}
+{
+  const i=html.indexOf('id="screenOnlineLobby"');
+  const sec=html.slice(i,html.indexOf('</section>',i));
+  ok(sec.includes('id="onlineVoiceAudio"')&&
+     sec.includes('Mikrofon einstellen'),
+     'Mikrofon-einstellen-Knopf in Lobby');
+  ok(menus.includes("audioReturn='onlineLobby'"),
+     'Mikrofon einstellen zurueck zur Lobby');
+  ok(sec.includes('onlineBackToGame') &&
+     sec.includes('Lobby + Voice bleiben im Hintergrund offen'),
+     'Zurueck ins Spiel, Lobby bleibt offen');
+  ok(html.includes('lobbyIndicator') &&
+     menus.includes("showScreen('onlineLobby'); renderOnlineLobby();"),
+     'Lobby-Indikator mit Weg zurueck');
+  ok(html.includes('lobbyNamePlates') &&
+     menus.includes('lobby-name-plate') &&
+     menus.includes('voiceSpeakingWho'),
+     'Namensschilder unten links mit Sprech-Ring');
+  ok(menus.includes('Online-Spiel startet') &&
+     menus.includes('Offline/Bot-Spiel wird abgebrochen'),
+     'Host-Start zieht alle ins Online-Spiel');
 }
 const audioSec=html.slice(html.indexOf('id="screenAudio"'),
   html.indexOf('</section>',html.indexOf('id="screenAudio"')));
@@ -121,7 +148,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-9): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-10): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
