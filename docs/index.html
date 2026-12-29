@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-2">
+  <link rel="stylesheet" href="styles.css?v=online-3">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -97,6 +97,7 @@
 
         <!-- 2) Hauptmenü: drei fliegende Kategorien -->
         <section class="screen screen--main hidden" id="screenMain" data-screen="main" aria-label="Hauptmenü">
+          <button class="friends-icon" id="friendsIcon" type="button" aria-label="Freundesliste öffnen" title="Freunde (rechter Stick drücken)">👥<span class="friends-badge hidden" id="friendsBadge">0</span></button>
           <div class="menu-head">
             <canvas id="menuHero1" width="60" height="72" aria-hidden="true"></canvas>
             <div>
@@ -742,7 +743,7 @@
           <h2 class="menu-heading">🏠 Raum erstellen</h2>
           <p class="online-steps-line" id="onlineSteps">1 · Sichtbarkeit wählen &nbsp;→&nbsp; 2 · Raum erstellen &nbsp;→&nbsp; 3 · Code teilen &nbsp;→&nbsp; 4 · Mitspieler tritt bei</p>
           <nav class="menu-list" aria-label="Raum erstellen">
-            <button class="menu-item menu-bar" id="lobbyVisibility" type="button"><span id="lobbyVisibilityLabel">👁️ Sichtbarkeit: Öffentlich</span><span class="menu-sub">Tippen wechselt: Öffentlich → Privat (Einladung) → Nur Code → Nur Freunde</span></button>
+            <button class="menu-item menu-bar" id="lobbyVisibility" type="button"><span id="lobbyVisibilityLabel">👁️ Sichtbarkeit: Öffentlich</span><span class="menu-sub">Tippen wechselt: Öffentlich → Privat → Nur Freunde</span></button>
             <button class="menu-item menu-bar primary" id="onlineHost" type="button">🏠 Raum erstellen<span class="menu-sub">Du bekommst einen Code zum Weitergeben</span></button>
             <div class="online-code menu-card hidden" id="onlineCodeBox">
               <span>Dein Raum-Code:</span>
@@ -758,19 +759,6 @@
               <button class="menu-item menu-bar" id="onlineDiagnose" type="button">📋 Diagnose kopieren</button>
             </div>
           </nav>
-          <h3 class="lobby-sub">⭐ Freunde einladen (lokal gespeichert)</h3>
-          <div class="online-code menu-card">
-            <span>Dein Freundescode:</span>
-            <strong id="ownFriendCode">––––-––––</strong>
-            <button class="menu-item menu-bar" id="friendCodeShare" type="button">🔗 Freundescode teilen</button>
-            <span class="menu-sub">Freunde werden lokal gespeichert (kein Account, kein Server); eingeladen wird per Raum-Code oder Link.</span>
-          </div>
-          <div class="lobby-friends" id="lobbyFriends"></div>
-          <div class="online-join">
-            <input class="menu-input" id="friendName" type="text" maxlength="16" placeholder="Freund-Name (optional)" aria-label="Freund-Name">
-            <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
-            <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Freund lokal speichern</button>
-          </div>
         </section>
 
         <!-- Raum beitreten: nur Code-Fenster -->
@@ -787,16 +775,26 @@
             <p class="online-status online-status-text">Nicht verbunden.</p>
             <div class="online-actions">
               <button class="menu-item menu-bar" id="onlineJoinCancel" type="button">✕ Abbrechen</button>
+              <button class="menu-item menu-bar" id="onlineJoinRetry" type="button">↻ Erneut versuchen</button>
               <button class="menu-item menu-bar" id="onlineJoinDiagnose" type="button">📋 Diagnose kopieren</button>
             </div>
           </nav>
         </section>
 
-        <!-- Verbundene Lobby: Charakter/Map/Bereit/Start + Voice -->
-        <section class="screen screen--online-lobby hidden" id="screenOnlineLobby" data-screen="onlineLobby" aria-label="Online-Lobby">
-          <h2 class="menu-heading">🏠 Online-Lobby</h2>
+        <!-- Raum-Ansicht (Leon): Code, Sichtbarkeit, verbundene
+             Spieler, Warten-Platz, Beitritts-Animation + Sound -->
+        <section class="screen screen--online-lobby hidden" id="screenOnlineLobby" data-screen="onlineLobby" aria-label="Raum-Ansicht">
+          <h2 class="menu-heading">🏠 Raum-Ansicht</h2>
           <p class="online-status online-status-text">Verbunden.</p>
           <div class="online-lobby menu-card" id="onlineLobby">
+            <div class="online-room-meta">
+              <span>Raum-Code: <strong id="onlineRoomCode">––––––</strong></span>
+              <span id="onlineRoomVisibility">Sichtbarkeit: Öffentlich</span>
+              <span id="onlineRoomState">Warten auf Spieler …</span>
+            </div>
+            <canvas id="onlineRoomQr" width="180" height="180" aria-label="QR-Code zum Beitreten"></canvas>
+            <button class="menu-item menu-bar" id="onlineRoomInvite" type="button">🔗 Einladung teilen (Link kopieren)</button>
+            <button class="menu-item menu-bar" id="onlineRoomVisibilityBtn" type="button"><span id="onlineRoomVisibilityLabel">👁️ Sichtbarkeit: Öffentlich</span><span class="menu-sub">Tippen wechselt die Sichtbarkeit</span></button>
             <span class="menu-sub" id="onlineLobbyInfo">Verbunden.</span>
             <div class="online-players">
               <div class="online-player" id="onlinePlayer0"></div>
@@ -814,6 +812,7 @@
             <span class="menu-sub" id="onlineSettingsInfo"></span>
             <button class="menu-item menu-bar" id="onlineReady" type="button">✓ Bereit</button>
             <button class="menu-item menu-bar primary hidden" id="onlineStart" type="button">▶ Start Game?</button>
+            <button class="menu-item menu-bar hidden" id="onlineRoomRetry" type="button">↻ Erneut versuchen (gleicher Raum-Code)</button>
             <button class="menu-item menu-bar" id="onlineLeave" type="button">✕ Raum verlassen</button>
           </div>
           <p class="hint">Der Host wählt Map und Spieleinstellungen, jeder seinen eigenen Charakter, beide drücken „Bereit“, der Host startet. Pause pausiert beide.</p>
@@ -1081,8 +1080,51 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=online-2"></script>
-    <script type="module" src="src/basic.js?v=online-2"></script>
-    <script type="module" src="src/menus.js?v=online-2"></script>
+    
+        <!-- Freundesfenster rechts (Leon, wie Epic Games Social Panel):
+             nur ueber Icon oben rechts im Hauptmenue oder RS/R3 -->
+        <aside class="friends-panel hidden" id="friendsPanel" aria-label="Freunde">
+          <div class="friends-head">
+            <strong>👥 Freunde</strong>
+            <button class="menu-item menu-bar friends-close" id="friendsClose" type="button" aria-label="Freundesfenster schließen">✕</button>
+          </div>
+          <div class="friends-tabs" role="tablist" aria-label="Freunde-Kategorien">
+            <button class="menu-item friends-tab" id="friendsTabList" type="button" data-friends-tab="list" role="tab">Freundesliste</button>
+            <button class="menu-item friends-tab" id="friendsTabAdd" type="button" data-friends-tab="add" role="tab">Freunde hinzufügen</button>
+            <button class="menu-item friends-tab" id="friendsTabBlocked" type="button" data-friends-tab="blocked" role="tab">Blockiert</button>
+          </div>
+          <p class="friends-hint">L1 / R1 wechselt die Kategorie · RS oder ✕ schließt</p>
+          <div class="friends-body" id="friendsBodyList">
+            <div class="lobby-friends" id="lobbyFriends"></div>
+            <div class="friend-actions hidden" id="friendActions">
+              <strong id="friendActionsName">Freund</strong>
+              <button class="menu-item menu-bar" id="friendInvite" type="button">🏠 Einladen</button>
+              <button class="menu-item menu-bar" id="friendBlock" type="button">🚫 Blockieren</button>
+              <button class="menu-item menu-bar" id="friendRemove" type="button">✕ Als Freund entfernen</button>
+            </div>
+          </div>
+          <div class="friends-body hidden" id="friendsBodyAdd">
+            <div class="online-code menu-card">
+              <span>Dein Freundescode:</span>
+              <strong id="ownFriendCode">––––-––––</strong>
+              <button class="menu-item menu-bar" id="friendCodeShare" type="button">🔗 Freundescode teilen</button>
+              <span class="menu-sub">Kein Account, kein Server: Freunde sind lokal gespeichert. Wer deinen Link öffnet, bekommt eine Freundschaftsanfrage.</span>
+            </div>
+            <div class="online-join">
+              <input class="menu-input" id="friendName" type="text" maxlength="16" placeholder="Freund-Name (optional)" aria-label="Freund-Name">
+              <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
+              <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Anfrage senden / Freund speichern</button>
+            </div>
+            <h3 class="lobby-sub">Erhaltene Freundschaftsanfragen</h3>
+            <div class="lobby-friends" id="friendRequests"></div>
+          </div>
+          <div class="friends-body hidden" id="friendsBodyBlocked">
+            <p class="hint">Blockierte Spieler erscheinen nicht mehr als Freunde oder Einladungen.</p>
+            <div class="lobby-friends" id="blockedFriends"></div>
+          </div>
+        </aside>
+<script type="module" src="src/browser-guard.js?v=online-3"></script>
+    <script type="module" src="src/basic.js?v=online-3"></script>
+    <script type="module" src="src/menus.js?v=online-3"></script>
 </body>
 </html>

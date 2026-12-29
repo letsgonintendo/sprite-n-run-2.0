@@ -1,4 +1,4 @@
-// online-2 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// online-3 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('online-2')&&sw.includes('online-2')&&
-   sw.includes('src/menus.js?v=online-2'),'cache online-2');
+ok(html.includes('online-3')&&sw.includes('online-3')&&
+   sw.includes('src/menus.js?v=online-3'),'cache online-3');
 console.log(`bind-nav ${n} ok`);

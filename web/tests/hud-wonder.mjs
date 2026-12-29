@@ -196,7 +196,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('online-2') && sw.includes('online-2') &&
-     basic.includes('online-2'), 'Cache-Bust online-2');
+  ok(html.includes('online-3') && sw.includes('online-3') &&
+     basic.includes('online-3'), 'Cache-Bust online-3');
 }
 console.log(`hud-wonder tests ${n} ok`);

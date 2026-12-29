@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-online-2';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-2', 'src/browser-guard.js?v=online-2', 'src/basic.js?v=online-2', 'src/menus.js?v=online-2', 'src/maps.js?v=online-2', 'src/art.js?v=online-2', 'src/music.js?v=online-2', 'src/online.js?v=online-2', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-online-3';
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-3', 'src/browser-guard.js?v=online-3', 'src/basic.js?v=online-3', 'src/menus.js?v=online-3', 'src/maps.js?v=online-3', 'src/art.js?v=online-3', 'src/music.js?v=online-3', 'src/online.js?v=online-3', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

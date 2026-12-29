@@ -6,14 +6,14 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-2';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-2';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-2';
+import { MAPS } from './maps.js?v=online-3';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-3';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-3';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
   sanitizeFriends, addFriendLocal, filterLobbies }
-  from './online.js?v=online-2';
+  from './online.js?v=online-3';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -25,7 +25,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-2';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-3';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2891,15 +2891,48 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineConfig=null, onlineVisibility='public',
   onlineForceRelay=store.get('onlineForceRelay',false)===true,
   onlineDirectory=null, onlineStatusBase='Nicht verbunden.',
+  onlineJoinAnimAt=0, onlineLeaveAnimAt=0, onlineHadRemote=false,
   onlineStatusSince=0, onlineStatusTimer=null;
 const ONLINE_VISIBILITIES=[
-  ['public','👁️ Sichtbarkeit: Öffentlich','Raum steht in der Lobby-Liste'],
-  ['private','👁️ Sichtbarkeit: Privat (Einladung)','Nur per Link/QR/Code'],
-  ['code','👁️ Sichtbarkeit: Nur Code','Nicht in der Lobby-Liste'],
-  ['friends','👁️ Sichtbarkeit: Nur Freunde','Nicht öffentlich gelistet, Code an Freunde geben'],
+  ['public','👁️ Öffentlich','Raum steht in der Lobby-Liste'],
+  ['private','👁️ Privat','Nur per Link/QR/Code, nicht in der Lobby-Liste'],
+  ['friends','👁️ Nur Freunde','Nicht öffentlich gelistet, Code an Freunde geben'],
 ];
 function onlineSound(kind){
   if(!selection.sound||selection.sfxVolume<=0) return;
+  // Beitritt: leicht dumpfes Klatschen gegen etwas (Leon),
+  // Verlassen: weicher dumpfer Abgang. Kein Klingelton.
+  if(kind==='join'||kind==='leave'){
+    try{
+      menuAudioCtx=menuAudioCtx||
+        new (window.AudioContext||window.webkitAudioContext)();
+      if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
+      const t0=menuAudioCtx.currentTime;
+      const dur=kind==='join'?0.16:0.22;
+      const buf=menuAudioCtx.createBuffer(1,
+        Math.floor(menuAudioCtx.sampleRate*dur),menuAudioCtx.sampleRate);
+      const data=buf.getChannelData(0);
+      for(let i=0;i<data.length;i++)
+        data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,2.2);
+      const src=menuAudioCtx.createBufferSource(); src.buffer=buf;
+      const filter=menuAudioCtx.createBiquadFilter();
+      filter.type='lowpass'; filter.frequency.value=kind==='join'?900:520;
+      const g=menuAudioCtx.createGain();
+      g.gain.setValueAtTime(selection.sfxVolume/100*0.5,t0);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+      src.connect(filter); filter.connect(g);
+      g.connect(menuAudioCtx.destination); src.start(t0);
+      const osc=menuAudioCtx.createOscillator(), og=menuAudioCtx.createGain();
+      osc.type='sine';
+      osc.frequency.setValueAtTime(kind==='join'?170:130,t0);
+      osc.frequency.exponentialRampToValueAtTime(70,t0+dur);
+      og.gain.setValueAtTime(selection.sfxVolume/100*0.35,t0);
+      og.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+      osc.connect(og); og.connect(menuAudioCtx.destination);
+      osc.start(t0); osc.stop(t0+dur+0.02);
+    }catch{}
+    return;
+  }
   try{
     menuAudioCtx=menuAudioCtx||
       new (window.AudioContext||window.webkitAudioContext)();
@@ -2965,54 +2998,102 @@ function onlineSettingsText(cfg){
     `${cfg.startPercent<=0?'ohne % (1 Treffer)':cfg.startPercent+' % Start'} · `+
     `${cfg.enemyCount} Gegner · ${cfg.coinCount} Münzen`;
 }
+function onlineVisibilityEntry(){
+  return ONLINE_VISIBILITIES.find(v=>v[0]===onlineVisibility)
+    ||ONLINE_VISIBILITIES[0];
+}
 function renderOnlineLobby(){
   const lobby=$('onlineLobby'); if(!lobby) return;
-  const connected=onlineSession?.state()==='connected';
+  const state=onlineSession?.state();
+  const connected=state==='connected';
+  const waiting=state==='waiting'||state==='connecting';
   lobby.classList.remove('hidden');
-  if(!connected) return;
-  const cfg=onlineRole==='host'?onlineHostConfig():onlineConfig;
-  if($('onlineLobbyInfo')) $('onlineLobbyInfo').textContent=
-    `Verbunden mit ${onlineRemote?.name||'Mitspieler'} · `+
-    (onlineRole==='host'?'Du bist Host (P1).':'Du bist Gast (P2).')+
-    (onlineSession.pingMs()!=null
-      ?` Ping ${onlineSession.pingMs()} ms.`:'');
-  const players=[
-    {name:onlineRole==='host'?onlineMyName()
-      :(onlineRemote?.name||'Host'),
-     charId:onlineRole==='host'?onlineMyChar()
-      :(onlineRemote?.charId||'leon'),
-     ready:onlineRole==='host'?onlineLocalReady
-      :!!onlineRemote?.ready, me:onlineRole==='host'},
-    {name:onlineRole==='guest'?onlineMyName()
-      :(onlineRemote?.name||'Gast'),
-     charId:onlineRole==='guest'?onlineMyChar()
-      :(onlineRemote?.charId||'mori'),
-     ready:onlineRole==='guest'?onlineLocalReady
-      :!!onlineRemote?.ready, me:onlineRole==='guest'},
-  ];
+  const code=onlineSession?.code();
+  if($('onlineRoomCode')) $('onlineRoomCode').textContent=code||'––––––';
+  const vis=onlineVisibilityEntry();
+  if($('onlineRoomVisibility'))
+    $('onlineRoomVisibility').textContent='Sichtbarkeit: '+
+      vis[1].replace('👁️ ','');
+  if($('onlineRoomVisibilityLabel'))
+    $('onlineRoomVisibilityLabel').textContent=vis[1];
+  if($('onlineRoomState'))
+    $('onlineRoomState').textContent=connected
+      ?'✅ Beide Spieler verbunden'
+      :waiting?'⏳ Warten auf Spieler …'
+      :state==='error'?'⚠️ Verbindung fehlgeschlagen – erneut versuchen'
+      :'Nicht verbunden';
+  const isHost=onlineRole==='host';
+  $('onlineRoomInvite')?.classList.toggle('hidden',!isHost||!code);
+  $('onlineRoomVisibilityBtn')?.classList.toggle('hidden',!isHost);
+  $('onlineRoomQr')?.classList.toggle('hidden',!isHost||!code||connected);
+  if(isHost&&code&&!connected){
+    const link=buildInviteLink(location.href,code);
+    if(link) drawQr($('onlineRoomQr'),link);
+  }
+  $('onlineRoomRetry')?.classList.toggle('hidden',
+    !(state==='error'&&onlineRole&&code));
+  const cfg=isHost?onlineHostConfig():onlineConfig;
+  if($('onlineLobbyInfo')) $('onlineLobbyInfo').textContent=connected
+    ?`Verbunden mit ${onlineRemote?.name||'Mitspieler'} · `+
+      (isHost?'Du bist Host (P1).':'Du bist Gast (P2).')+
+      (onlineSession.pingMs()!=null
+        ?` Ping ${onlineSession.pingMs()} ms.`:'')
+    :isHost?'Teile Code, Link oder QR. Sobald jemand beitritt, '+
+      'erscheint er hier in der Raum-Tabelle.'
+    :'Verbinde mit dem Raum …';
+  const remoteIdx=isHost?1:0;
+  const players=[0,1].map(i=>{
+    const me=(isHost&&i===0)||(!isHost&&i===1);
+    if(me) return {name:onlineMyName(),charId:onlineMyChar(),
+      ready:onlineLocalReady,me:true,present:true,
+      role:isHost?'Host':'Gast'};
+    if(onlineRemote) return {name:onlineRemote.name,
+      charId:onlineRemote.charId,ready:!!onlineRemote.ready,
+      me:false,present:true,role:isHost?'Gast':'Host'};
+    return {name:'Warten auf Spieler …',charId:null,ready:false,
+      me:false,present:false,role:isHost?'Gast':'Host'};
+  });
+  const now=Date.now();
   players.forEach((pl,i)=>{
     const el=$('onlinePlayer'+i); if(!el) return;
-    el.innerHTML=''; el.classList.toggle('ready',pl.ready);
-    el.appendChild(portraitCanvas(pl.charId,90,126,i));
+    el.innerHTML='';
+    el.className='online-player'+(pl.ready?' ready':'')+
+      (pl.present?'':' waiting')+
+      (i===remoteIdx&&onlineJoinAnimAt&&now-onlineJoinAnimAt<1400
+        ?' join-pop':'')+
+      (i===remoteIdx&&onlineLeaveAnimAt&&now-onlineLeaveAnimAt<900
+        ?' leave-fade':'');
+    if(pl.present) el.appendChild(portraitCanvas(pl.charId,90,126,i));
+    else{
+      const ph=document.createElement('div');
+      ph.className='op-waiting'; ph.textContent='⏳';
+      el.appendChild(ph);
+    }
     const nm=document.createElement('div'); nm.className='op-name';
-    nm.textContent=`P${i+1} · ${pl.name}${pl.me?' (Du)':''}`+
-      (pl.ready?' ✓ bereit':'');
+    nm.textContent=pl.present
+      ?`P${i+1} · ${pl.name}${pl.me?' (Du)':''} · ${pl.role}`+
+        (pl.ready?' ✓ bereit':' · verbunden')
+      :`P${i+1} · ${pl.name}`;
     const ch=document.createElement('div'); ch.className='op-char';
-    ch.textContent=charName(pl.charId);
+    ch.textContent=pl.present?charName(pl.charId)
+      :'Platz frei – Code, Link oder QR teilen';
     el.append(nm,ch);
   });
   if($('onlineMapName'))
     $('onlineMapName').textContent=cfg?.course||selection.course;
   const mapRow=$('onlineMapRow');
-  if(mapRow) mapRow.style.opacity=onlineRole==='host'?'1':'.55';
+  if(mapRow) mapRow.style.opacity=isHost?'1':'.55';
   if($('onlineSettingsInfo'))
     $('onlineSettingsInfo').textContent=onlineSettingsText(cfg);
-  if($('onlineReady')) $('onlineReady').textContent=
-    onlineLocalReady?'✓ Bereit (tippen = nicht bereit)':'✓ Bereit';
+  if($('onlineReady')){
+    $('onlineReady').textContent=onlineLocalReady
+      ?'✓ Bereit (tippen = nicht bereit)':'✓ Bereit';
+    $('onlineReady').disabled=!connected;
+  }
   const start=$('onlineStart');
   if(start){
-    const both=onlineLocalReady&&onlineRemote?.ready;
-    start.classList.toggle('hidden',onlineRole!=='host');
+    const both=connected&&onlineLocalReady&&onlineRemote?.ready;
+    start.classList.toggle('hidden',!isHost);
     start.disabled=!both;
     start.textContent=both?'▶ Start Game?'
       :'▶ Start Game? (beide müssen bereit sein)';
@@ -3021,7 +3102,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-2'});
+    version:'online-3'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3072,15 +3153,20 @@ function onlineBackToLobby(msg){
 }
 function handleOnlineMessage(msg){
   switch(msg.type){
-    case 'hello':
+    case 'hello': {
+      const firstJoin=!onlineHadRemote;
       onlineRemote={name:String(msg.name||'Mitspieler').slice(0,24),
         charId:CHARACTERS.some(c=>c[0]===msg.charId)
           ?msg.charId:'leon', ready:!!msg.ready};
-      onlineSound('join');
+      onlineHadRemote=true;
+      if(firstJoin){ onlineJoinAnimAt=Date.now(); onlineSound('join'); }
+      else onlineSound('connect');
       setOnlineStatus(`✅ Verbunden mit ${onlineRemote.name}. `+
         'Charakter wählen, dann Bereit drücken.');
+      showScreen('onlineLobby');
       renderOnlineLobby();
       break;
+    }
     case 'config':
       if(onlineRole==='guest'&&msg.config){
         onlineConfig=msg.config; renderOnlineLobby();
@@ -3165,9 +3251,9 @@ function ensureOnlineSession(){
         setOnlineStatus(`🏠 Raum ${code} offen. Warte auf `+
           'Mitspieler …',true);
         registerOnlineLobby(code);
+        showScreen('onlineLobby'); renderOnlineLobby();
       }else if(state==='connected'){
         setOnlineStep('connected');
-        onlineSound('connect');
         onlineDirectory?.unregister();
         setOnlineStatus('✅ Verbunden! Charakter wählen, '+
           'dann Bereit drücken.');
@@ -3180,11 +3266,12 @@ function ensureOnlineSession(){
         const wasMatch=onlineInMatch;
         if(wasMatch){ window.__snr2?.stopOnline();
           window.__snr2?.pause(); onlineInMatch=false; }
-        onlineRemote=null; onlineLocalReady=false;
+        onlineRemote=null; onlineLocalReady=false; onlineHadRemote=false;
         setOnlineStatus('⚠️ '+(info.message||'Verbindungsfehler.')+
           ' Schritt: '+(onlineSession.diagnostics().step||'-')+
-          '. Erneut versuchen oder Diagnose kopieren.');
-        if(wasMatch) showScreen(onlineRole==='guest'?'onlineJoin':'onlineCreate');
+          '. Erneut versuchen (gleicher Raum-Code) oder Diagnose kopieren.');
+        if(onlineRole==='host') showScreen('onlineLobby');
+        else if(wasMatch||onlineRole==='guest') showScreen('onlineJoin');
         renderOnlineLobby();
       }else if(state==='closed'){
         setOnlineStep('create');
@@ -3193,15 +3280,21 @@ function ensureOnlineSession(){
         if(wasMatch){ window.__snr2?.stopOnline();
           window.__snr2?.pause(); onlineInMatch=false; }
         const hadRemote=!!onlineRemote;
-        onlineRemote=null; onlineLocalReady=false;
+        onlineLocalReady=false;
         if(hadRemote||wasMatch){
-          onlineSound('error');
+          onlineLeaveAnimAt=Date.now(); onlineSound('leave');
           setOnlineStatus(info.message||
-            'Verbindung getrennt. Raum neu erstellen oder '+
-            'erneut beitreten.');
-          showScreen(onlineRole==='guest'?'onlineJoin':'onlineCreate');
+            'Mitspieler hat den Raum verlassen. Warten auf Spieler …');
+          showScreen('onlineLobby'); renderOnlineLobby();
+          setTimeout(()=>{
+            onlineRemote=null; onlineHadRemote=false;
+            if(onlineRole==='guest') showScreen('onlineJoin');
+            renderOnlineLobby();
+          },850);
+        }else{
+          onlineRemote=null; onlineHadRemote=false;
+          renderOnlineLobby();
         }
-        renderOnlineLobby();
       }
     },
   });
@@ -3225,6 +3318,7 @@ function leaveOnline(toMain=false){
   stopVoice();
   onlineSession?.close(); onlineSession=null;
   onlineRole=null; onlineRemote=null; onlineLocalReady=false;
+  onlineHadRemote=false; onlineJoinAnimAt=0; onlineLeaveAnimAt=0;
   onlineConfig=null; onlineLocalPaused=false;
   onlineRemotePaused=false;
   $('onlineCodeBox')?.classList.add('hidden');
@@ -3235,7 +3329,7 @@ function leaveOnline(toMain=false){
 }
 $('onlineHost')?.addEventListener('click',()=>{
   versus='online'; onlineRole='host'; onlineLocalReady=false;
-  onlineRemote=null; preloadPeerJs();
+  onlineRemote=null; onlineHadRemote=false; preloadPeerJs();
   setOnlineStep('share');
   setOnlineStatus('Raum wird erstellt …',true);
   ensureOnlineSession().host();
@@ -3249,7 +3343,7 @@ $('onlineJoin')?.addEventListener('click',()=>{
     return;
   }
   versus='online'; onlineRole='guest'; onlineLocalReady=false;
-  onlineRemote=null; preloadPeerJs();
+  onlineRemote=null; onlineHadRemote=false; preloadPeerJs();
   setOnlineStep('join');
   setOnlineStatus(`Verbinde mit Raum ${code} …`,true);
   ensureOnlineSession().join(code);
@@ -3262,6 +3356,21 @@ $('onlineJoinCancel')?.addEventListener('click',()=>{
 });
 $('onlineJoinDiagnose')?.addEventListener('click',()=>{
   $('onlineDiagnose')?.click();
+});
+const onlineRetrySameRoom=()=>{
+  if(onlineSession&&onlineRole){
+    setOnlineStatus('Erneut versuchen (gleicher Raum-Code) …',true);
+    onlineSession.retry();
+    if(onlineRole==='host'){ showScreen('onlineLobby'); renderOnlineLobby(); }
+  }else setOnlineStatus('Erst Raum erstellen oder Code eingeben.');
+};
+$('onlineJoinRetry')?.addEventListener('click',onlineRetrySameRoom);
+$('onlineRoomRetry')?.addEventListener('click',onlineRetrySameRoom);
+$('onlineRoomInvite')?.addEventListener('click',()=>{
+  $('lobbyInvite')?.click();
+});
+$('onlineRoomVisibilityBtn')?.addEventListener('click',()=>{
+  $('lobbyVisibility')?.click(); renderOnlineLobby();
 });
 $('lobbyInvite')?.addEventListener('click',async()=>{
   const code=onlineSession?.code();
@@ -3349,6 +3458,11 @@ function refreshVisibilityLabel(){
   const btn=$('lobbyVisibility');
   const sub=btn?.querySelector('.menu-sub');
   if(sub) sub.textContent=entry[2]+' · Tippen wechselt';
+  if($('onlineRoomVisibilityLabel'))
+    $('onlineRoomVisibilityLabel').textContent=entry[1];
+  if($('onlineRoomVisibility'))
+    $('onlineRoomVisibility').textContent='Sichtbarkeit: '+
+      entry[1].replace('👁️ ','');
 }
 $('lobbyVisibility')?.addEventListener('click',()=>{
   const idx=ONLINE_VISIBILITIES
@@ -3457,65 +3571,215 @@ if(!ownFriendCode){
   store.set('friendCode',ownFriendCode);
 }
 if($('ownFriendCode')) $('ownFriendCode').textContent=ownFriendCode;
+const blockedFriends=()=>sanitizeFriends(store.get('blockedFriends',[]));
+const friendRequests=()=>sanitizeFriends(store.get('friendRequests',[]));
+let friendsTab='list', friendsOpen=false, selectedFriend=null;
+function setFriendsTab(tab){
+  friendsTab=tab;
+  for(const t of ['list','add','blocked']){
+    $('friendsBody'+t[0].toUpperCase()+t.slice(1))
+      ?.classList.toggle('hidden',t!==tab);
+    document.querySelector(`[data-friends-tab="${t}"]`)
+      ?.classList.toggle('selected',t===tab);
+  }
+  onlineSound('connect');
+}
+function openFriends(tab='list'){
+  friendsOpen=true;
+  $('friendsPanel')?.classList.remove('hidden');
+  setFriendsTab(tab); renderFriends();
+  navFocusKey=null; navSyncFocus(false);
+}
+function closeFriends(){
+  friendsOpen=false;
+  $('friendsPanel')?.classList.add('hidden');
+  onlineSound('leave');
+}
+$('friendsIcon')?.addEventListener('click',()=>openFriends('list'));
+$('friendsClose')?.addEventListener('click',closeFriends);
+for(const btn of document.querySelectorAll('[data-friends-tab]'))
+  btn.addEventListener('click',()=>setFriendsTab(btn.dataset.friendsTab));
+// Erhaltene Anfrage per Link: ?friend=CODE&fname=Name
+try{
+  const q=new URLSearchParams(location.search);
+  const fc=normalizeFriendCode(q.get('friend'));
+  if(fc&&fc!==ownFriendCode&&
+     !sanitizeFriends(store.get('friends',[])).some(f=>f.code===fc)&&
+     !blockedFriends().some(f=>f.code===fc)){
+    const reqs=friendRequests();
+    if(!reqs.some(f=>f.code===fc)){
+      reqs.push({code:fc,name:(q.get('fname')||'Spieler').slice(0,24)});
+      store.set('friendRequests',reqs);
+    }
+  }
+}catch{}
 $('friendCodeShare')?.addEventListener('click',async()=>{
-  const text=`Mein Sprite N Run Freundescode: ${ownFriendCode}`;
+  const link=location.origin+location.pathname+
+    '?friend='+encodeURIComponent(ownFriendCode)+
+    '&fname='+encodeURIComponent(onlineMyName());
+  const text=`Mein Sprite N Run Freundescode: ${ownFriendCode} ${link}`;
   try{
     if(navigator.share) await navigator.share(
-      {title:'Sprite N Run 2.0',text});
+      {title:'Sprite N Run 2.0',text,url:link});
     else{ await navigator.clipboard.writeText(text);
-      toast('🔗 Freundescode kopiert'); }
+      toast('🔗 Freundescode + Anfrage-Link kopiert'); }
   }catch{}
 });
 function renderFriends(){
+  const reqs=friendRequests();
+  const badge=$('friendsBadge');
+  if(badge){ badge.textContent=String(reqs.length);
+    badge.classList.toggle('hidden',!reqs.length); }
   const box=$('lobbyFriends'); if(!box) return;
-  const friends=sanitizeFriends(store.get('friends',[]));
+  const blocked=new Set(blockedFriends().map(f=>f.code));
+  const friends=sanitizeFriends(store.get('friends',[]))
+    .filter(f=>!blocked.has(f.code));
   box.innerHTML='';
   if(!friends.length){
     const p=document.createElement('p'); p.className='hint';
-    p.textContent='Noch keine Freunde gespeichert. Name und '+
-      'Freundescode eingeben und lokal speichern.';
-    box.appendChild(p); return;
+    p.textContent='Noch keine Freunde. Unter „Freunde hinzufügen“ '+
+      'Code eingeben oder eigenen Code teilen.';
+    box.appendChild(p);
   }
   for(const f of friends){
-    const row=document.createElement('div');
-    row.className='menu-card friend-entry';
-    const main=document.createElement('span');
-    main.className='fe-main';
-    main.textContent=`⭐ ${f.name} · ${f.code}`;
-    const invite=document.createElement('button');
-    invite.type='button'; invite.className='menu-item menu-bar';
-    invite.textContent='🏠 Raum erstellen';
-    invite.addEventListener('click',()=>{
-      showScreen('onlineCreate'); $('onlineHost')?.click();
-      toast(`Raum-Code an ${f.name} schicken`);
+    const btn=document.createElement('button');
+    btn.type='button'; btn.className='menu-item menu-bar friend-entry'+
+      (selectedFriend?.code===f.code?' selected':'');
+    btn.textContent=`⭐ ${f.name} · ${f.code}`;
+    btn.addEventListener('click',()=>{
+      selectedFriend=f;
+      $('friendActions')?.classList.remove('hidden');
+      if($('friendActionsName'))
+        $('friendActionsName').textContent=`⭐ ${f.name}`;
+      onlineSound('connect'); renderFriends();
     });
-    const del=document.createElement('button');
-    del.type='button'; del.className='menu-item menu-bar';
-    del.textContent='✕';
-    del.setAttribute('aria-label',`Freund ${f.name} entfernen`);
-    del.addEventListener('click',()=>{
-      store.set('friends',sanitizeFriends(store.get('friends',[]))
-        .filter(x=>x.code!==f.code));
-      renderFriends();
-    });
-    row.append(main,invite,del); box.appendChild(row);
+    box.appendChild(btn);
+  }
+  const rbox=$('friendRequests');
+  if(rbox){
+    rbox.innerHTML='';
+    if(!reqs.length){
+      const p=document.createElement('p'); p.className='hint';
+      p.textContent='Keine erhaltenen Freundschaftsanfragen.';
+      rbox.appendChild(p);
+    }
+    for(const f of reqs){
+      const row=document.createElement('div');
+      row.className='menu-card friend-entry';
+      const main=document.createElement('span');
+      main.textContent=`⭐ ${f.name} · ${f.code}`;
+      const yes=document.createElement('button');
+      yes.type='button'; yes.className='menu-item menu-bar';
+      yes.textContent='✓ Annehmen';
+      yes.addEventListener('click',()=>{
+        const {friends:fl}=addFriendLocal(store.get('friends',[]),
+          f.name,f.code);
+        store.set('friends',fl);
+        store.set('friendRequests',
+          friendRequests().filter(x=>x.code!==f.code));
+        toast(`⭐ ${f.name} ist jetzt dein Freund`);
+        onlineSound('join'); renderFriends();
+      });
+      const no=document.createElement('button');
+      no.type='button'; no.className='menu-item menu-bar';
+      no.textContent='✕ Ablehnen';
+      no.addEventListener('click',()=>{
+        store.set('friendRequests',
+          friendRequests().filter(x=>x.code!==f.code));
+        renderFriends();
+      });
+      row.append(main,yes,no); rbox.appendChild(row);
+    }
+  }
+  const bbox=$('blockedFriends');
+  if(bbox){
+    bbox.innerHTML='';
+    const blockedList=blockedFriends();
+    if(!blockedList.length){
+      const p=document.createElement('p'); p.className='hint';
+      p.textContent='Niemand blockiert.';
+      bbox.appendChild(p);
+    }
+    for(const f of blockedList){
+      const row=document.createElement('div');
+      row.className='menu-card friend-entry';
+      const main=document.createElement('span');
+      main.textContent=`🚫 ${f.name} · ${f.code}`;
+      const un=document.createElement('button');
+      un.type='button'; un.className='menu-item menu-bar';
+      un.textContent='Blockierung aufheben';
+      un.addEventListener('click',()=>{
+        store.set('blockedFriends',
+          blockedFriends().filter(x=>x.code!==f.code));
+        renderFriends();
+      });
+      row.append(main,un); bbox.appendChild(row);
+    }
   }
 }
-$('friendAdd')?.addEventListener('click',()=>{
+$('friendInvite')?.addEventListener('click',async()=>{
+  if(!selectedFriend) return;
+  const code=onlineSession?.code();
+  if(code){
+    const link=buildInviteLink(location.href,code);
+    try{ await navigator.clipboard.writeText(
+      `Einladung für ${selectedFriend.name}: Sprite N Run Raum ${code} ${link||''}`);
+      toast(`🏠 Einladung an ${selectedFriend.name} kopiert – schicken!`);
+    }catch{ toast(`🏠 Raum-Code ${code} an ${selectedFriend.name} schicken`); }
+    onlineSound('join');
+  }else{
+    closeFriends();
+    onlineVisibility='friends'; refreshVisibilityLabel();
+    showScreen('onlineCreate'); $('onlineHost')?.click();
+    toast(`🏠 Raum für ${selectedFriend.name} erstellt – `+
+      'Code/Link aus der Raum-Ansicht schicken');
+  }
+});
+$('friendBlock')?.addEventListener('click',()=>{
+  if(!selectedFriend) return;
+  const bl=blockedFriends();
+  if(!bl.some(f=>f.code===selectedFriend.code)) bl.push(selectedFriend);
+  store.set('blockedFriends',bl);
+  store.set('friends',sanitizeFriends(store.get('friends',[]))
+    .filter(x=>x.code!==selectedFriend.code));
+  store.set('friendRequests',friendRequests()
+    .filter(x=>x.code!==selectedFriend.code));
+  toast(`🚫 ${selectedFriend.name} blockiert`);
+  selectedFriend=null;
+  $('friendActions')?.classList.add('hidden');
+  renderFriends();
+});
+$('friendRemove')?.addEventListener('click',()=>{
+  if(!selectedFriend) return;
+  store.set('friends',sanitizeFriends(store.get('friends',[]))
+    .filter(x=>x.code!==selectedFriend.code));
+  toast(`✕ ${selectedFriend.name} als Freund entfernt`);
+  selectedFriend=null;
+  $('friendActions')?.classList.add('hidden');
+  renderFriends();
+});
+$('friendAdd')?.addEventListener('click',async()=>{
+  const code=normalizeFriendCode($('friendCode')?.value||'');
+  if(code&&blockedFriends().some(f=>f.code===code)){
+    toast('🚫 Dieser Spieler ist blockiert.'); return;
+  }
   const {friends,error}=addFriendLocal(store.get('friends',[]),
     $('friendName')?.value||'Freund',$('friendCode')?.value||'');
   if(error){ toast('⚠️ '+error); return; }
   store.set('friends',friends);
   if($('friendCode')) $('friendCode').value='';
   if($('friendName')) $('friendName').value='';
-  toast('⭐ Freund lokal gespeichert');
+  // Anfrage-Link fuer den anderen kopieren (lokal, kein Server)
+  const link=location.origin+location.pathname+
+    '?friend='+encodeURIComponent(ownFriendCode)+
+    '&fname='+encodeURIComponent(onlineMyName());
+  try{ await navigator.clipboard.writeText(
+    `Freundschaftsanfrage von ${onlineMyName()}: ${link}`); }catch{}
+  toast('⭐ Freund gespeichert, Anfrage-Link kopiert – schicken!');
+  onlineSound('join');
   renderFriends();
 });
-$('lobbyFriendsOnly')?.addEventListener('click',()=>{
-  toast('Freunde werden nicht öffentlich gelistet – '+
-    'Raum-Code direkt an Freunde schicken.');
-  renderFriends();
-});
+renderFriends();
 
 // --- Voice Chat ueber dieselbe Peer-Verbindung ---
 let voiceOn=false, voiceMuted=false, voicePtt=false,
@@ -3985,7 +4249,8 @@ const navVisible=el=>!!el&&!el.disabled&&
   el.getClientRects?.().length>0&&
   getComputedStyle(el).visibility!=='hidden';
 function navFocusList(){
-  const root=difficultyOpen?$('difficultyPopup')
+  const root=friendsOpen?$('friendsPanel')
+    :difficultyOpen?$('difficultyPopup')
     :roundMenuOpen?$('roundMenu')
     :editorOpen()?$('editorPanel')
     :screen?screenEls[screen]:null;
@@ -4282,6 +4547,7 @@ function navConfirm(player=keyboardPlayer()){
   if(screen==='pause') resumeGame();
 }
 function navBack(player=keyboardPlayer()){
+  if(friendsOpen){ closeFriends(); return; }
   if(screen==='deviceAssign'&&deviceAssignOpen>=0){
     // Zurueck schliesst Dropdown ohne Aenderung, Fokus kehrt
     // auf die Tabellenzeile zurueck (Leon).
@@ -4394,6 +4660,22 @@ function pollPadMenu(){
       }
     }
   }
+  // Rechter Stick reindruecken (RS/R3, Button 11) oeffnet/
+  // schliesst das Freundesfenster im Menue (Leon); L1/R1
+  // (4/5) wechseln darin die Kategorie.
+  const rsPressed=pads.some(pd=>!!pd?.buttons?.[11]?.pressed);
+  if(!capturing&&inMenu&&screen!=='character'&&rsPressed&&!navPrev.rs)
+    friendsOpen?closeFriends():openFriends('list');
+  if(!capturing&&friendsOpen){
+    for(const [btn,delta] of [[4,-1],[5,1]]){
+      const key='friendBumper'+btn;
+      if(pressed(btn)&&!navPrev[key]){
+        const tabs=['list','add','blocked'];
+        setFriendsTab(tabs[(tabs.indexOf(friendsTab)+delta+3)%3]);
+      }
+      navPrev[key]=pressed(btn);
+    }
+  }
   // Start/Pause von jedem zugeordneten Controller: 2P = erster
   // Controller P2, zweiter P3 usw.; CPU = erster Controller P1.
   const anyStart=pads.some(pd=>!!pd?.buttons?.[9]?.pressed);
@@ -4415,7 +4697,9 @@ function pollPadMenu(){
     .filter(([k])=>k.startsWith('char')));
   navPrev={...charPrev,...dirs,confirm:pressed(def.confirm),
     back:pressed(def.back),start:anyStart,pauseBind:pausePressed,
-    bumper4:navPrev.bumper4,bumper5:navPrev.bumper5};
+    bumper4:navPrev.bumper4,bumper5:navPrev.bumper5,
+    rs:rsPressed,friendBumper4:navPrev.friendBumper4,
+    friendBumper5:navPrev.friendBumper5};
 }
 requestAnimationFrame(pollPadMenu);
 // Tastatur im Menue wie Hilfe verspricht: Pfeile/WASD Fokus,
@@ -4429,7 +4713,15 @@ addEventListener('keydown',e=>{
      t.type!=='range'&&t.type!=='checkbox')) return;
   const dir={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
     ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'}[e.code];
-  if(dir){ e.preventDefault(); navMove(dir); }
+  if(e.code==='KeyF'&&screen==='main'){
+    e.preventDefault(); friendsOpen?closeFriends():openFriends('list'); }
+  else if(friendsOpen&&(e.code==='KeyQ'||e.code==='KeyE')){
+    e.preventDefault();
+    const tabs=['list','add','blocked'];
+    setFriendsTab(tabs[(tabs.indexOf(friendsTab)+
+      (e.code==='KeyE'?1:-1)+3)%3]);
+  }
+  else if(dir){ e.preventDefault(); navMove(dir); }
   else if(e.code==='Enter'){
     e.preventDefault();
     const before=screen; navConfirm();
@@ -4449,4 +4741,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-3',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

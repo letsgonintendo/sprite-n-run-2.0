@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-2): kostenloses WebRTC-P2P fuer
+// Sprite N Run 2.0 Online (online-3): kostenloses WebRTC-P2P fuer
 // 2 Spieler, ohne eigenen Server und ohne Account.
 //
 // Transport: PeerJS (vendored in src/vendor/peerjs.min.js, MIT) +
@@ -246,21 +246,65 @@ export const ONLINE_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun2.l.google.com:19302' },
-  // Kostenloses PeerJS-TURN (EU/US). TCP-Varianten dazu: Netze, die UDP
-  // blockieren (manches Mobilfunk-/Hotel-WLAN), kommen so trotzdem durch.
+  { urls: 'stun:staticauth.openrelay.metered.ca:443' },
+  // Kostenloses PeerJS-TURN (EU/US), UDP + TCP auf 3478.
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478',
            'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
            'turn:us-0.turn.peerjs.com:3478?transport=tcp'],
     username: 'peerjs', credential: 'peerjsp' }
 ];
+// Open Relay Project (Metered): kostenloses TURN auf 80/443 inkl.
+// TURNS/TLS. Der Static-Auth-Secret ist vom Anbieter oeffentlich
+// dokumentiert (fuer Nextcloud/Matrix-Embedding gedacht), kein
+// privater Schluessel von Leon. Zugangsdaten werden zeitlich
+// begrenzt per HMAC-SHA1 erzeugt (coturn static-auth-secret):
+// username = "<ablauf-unix>:snr2", credential = base64(HMAC).
+// Port 443 TCP/TLS ist der entscheidende Pfad fuer Netze/Browser,
+// die UDP und Port 3478 blockieren (echter Test 2026-12-29:
+// SNR-ICE-RELAY mit nur PeerJS-TURN 3478).
+export const OPENRELAY_STATIC_SECRET = 'openrelayprojectsecret';
+export const OPENRELAY_TURN_URLS = [
+  'turns:staticauth.openrelay.metered.ca:443?transport=tcp',
+  'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
+  'turn:staticauth.openrelay.metered.ca:80?transport=tcp',
+  'turn:staticauth.openrelay.metered.ca:443',
+  'turn:staticauth.openrelay.metered.ca:80'
+];
+let snrOpenRelayCache = null;
+export async function openRelayIceServer(nowMs = Date.now()) {
+  if (snrOpenRelayCache && snrOpenRelayCache.expiresAt > nowMs + 60000) {
+    return snrOpenRelayCache.server;
+  }
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return null;
+  const expiry = Math.floor(nowMs / 1000) + 3600;
+  const username = expiry + ':snr2';
+  const enc = new TextEncoder();
+  const key = await subtle.importKey('raw',
+    enc.encode(OPENRELAY_STATIC_SECRET),
+    { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const sig = await subtle.sign('HMAC', key, enc.encode(username));
+  let bin = '';
+  for (const b of new Uint8Array(sig)) bin += String.fromCharCode(b);
+  const server = { urls: OPENRELAY_TURN_URLS, username,
+    credential: btoa(bin) };
+  snrOpenRelayCache = { server, expiresAt: expiry * 1000 };
+  return server;
+}
+export async function onlineIceServers() {
+  try {
+    const relay = await openRelayIceServer();
+    return relay ? [...ONLINE_ICE_SERVERS, relay] : ONLINE_ICE_SERVERS;
+  } catch { return ONLINE_ICE_SERVERS; }
+}
 // RTCConfiguration für PeerJS + manuelle Verbindung. Safari/iOS:
 // - mDNS-Host-Kandidaten (.local) sind geräteübergreifend oft nicht
 //   auflösbar und verzögern ICE -> Relay-Modus umgeht sie komplett.
 // - bundlePolicy/rtcpMuxPolicy explizit, weil Safari sonst gern eigene
 //   Defaults wählt; iceCandidatePoolSize beschleunigt den Start.
-export function onlineRtcConfig(relay) {
+export function onlineRtcConfig(relay, iceServers = ONLINE_ICE_SERVERS) {
   return {
-    iceServers: ONLINE_ICE_SERVERS,
+    iceServers,
     iceTransportPolicy: relay ? 'relay' : 'all',
     iceCandidatePoolSize: 2,
     bundlePolicy: 'max-bundle',
@@ -328,7 +372,7 @@ function snrPeerJsTransport(opts) {
   let connectTimer = null;
   let iceTimer = null;
   const relay = opts.relay === true;
-  const iceTimeoutMs = opts.iceTimeoutMs ?? 8000;
+  const iceTimeoutMs = opts.iceTimeoutMs ?? (relay ? 16000 : 8000);
 
   const fail = (kind, message) => { if (!closed) opts.onError({ kind, message }); };
   const step = (name) => { if (!closed && typeof opts.onStep === 'function') { try { opts.onStep(name); } catch { /* egal */ } } };
@@ -370,6 +414,11 @@ function snrPeerJsTransport(opts) {
     c.on('error', (err) => fail('unknown', String((err && err.message) || err || 'Verbindungsfehler')));
     const pc = c.peerConnection;
     if (pc && typeof pc.addEventListener === 'function') {
+      pc.addEventListener('icecandidate', (ev) => {
+        const cand = ev && ev.candidate && ev.candidate.candidate;
+        const m = typeof cand === 'string' && cand.match(/ typ (\w+)/);
+        if (m) step('cand:' + m[1]);
+      });
       pc.addEventListener('iceconnectionstatechange', () => {
         if (closed || opened) return;
         step('ice:' + pc.iceConnectionState);
@@ -385,11 +434,11 @@ function snrPeerJsTransport(opts) {
 
   if (relay) step('relay');
   step('cdn');
-  snrPeerJsLoad().then((Peer) => {
+  Promise.all([snrPeerJsLoad(), onlineIceServers()]).then(([Peer, iceServers]) => {
     step('broker');
     if (closed) return;
     try {
-      const peerOpts = { debug: 0, config: onlineRtcConfig(relay) };
+      const peerOpts = { debug: 0, config: onlineRtcConfig(relay, iceServers) };
       peer = opts.role === 'host'
         ? new Peer(ROOM_CODE_PREFIX + opts.code.toLowerCase(), peerOpts)
         : new Peer(peerOpts);
@@ -692,6 +741,26 @@ export function createOnlineSession(options = {}) {
       }, relayRetryDelayMs);
       return;
     }
+    // Relay-ICE-Fehlschlag ist oft ein Rennen: Der Host schaltet erst
+    // nach seinem eigenen ICE-Timeout auf Relay und registriert den
+    // Code neu. Gast (und Host) versuchen es mit gleichem Code erneut,
+    // statt sofort final zu scheitern (echter Test 2026-12-29).
+    if (kind === 'ice' && relayActive && !manual &&
+        relayRetries < relayMaxRetries) {
+      relayRetries++;
+      teardownTransport();
+      if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+      emitStatus('connecting', {
+        step: 'relay',
+        message: 'Relay-Modus: neuer Versuch ' + relayRetries +
+          ' von ' + relayMaxRetries + ' (gleicher Raum-Code) …'
+      });
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (!intentionalClose) startTransport();
+      }, relayRetryDelayMs);
+      return;
+    }
     if (kind === 'peer-unavailable' && !manual && unavailableRetries < 3) {
       // V13.4: Host erstellt/reconnectet/registriert gerade neu -> warten
       // statt final 'Code pruefen' (Reconnect-Rennen + Beitritt zu frueh).
@@ -822,7 +891,8 @@ export function createOnlineSession(options = {}) {
       ? (globalThis.RTCPeerConnection || globalThis.webkitRTCPeerConnection)
       : null;
     return typeof Ctor === 'function'
-      ? () => new Ctor(onlineRtcConfig(forceRelay)) : null;
+      ? async () => new Ctor(onlineRtcConfig(forceRelay,
+          await onlineIceServers())) : null;
   }
 
   function snrOnlineOn(target, event, fn) {
@@ -860,7 +930,7 @@ export function createOnlineSession(options = {}) {
     if (channel.readyState === 'open' && !intentionalClose) handleOpen();
   }
 
-  function beginManual(newRole) {
+  async function beginManual(newRole) {
     const factory = snrOnlineRtcFactory();
     if (!factory) {
       const message = 'Dieser Browser unterstützt kein WebRTC.';
@@ -879,7 +949,7 @@ export function createOnlineSession(options = {}) {
     roomCode = null;
     if (!sm.can('connecting')) sm.reset();
     emitStatus('connecting');
-    manualPc = factory();
+    manualPc = await factory();
     return manualPc;
   }
 
@@ -1000,7 +1070,7 @@ export function createOnlineSession(options = {}) {
 
     // Host: Offer-Code erzeugen und dem Gast schicken (Copy & Paste / QR).
     async createManualOffer() {
-      const pc = beginManual('host');
+      const pc = await beginManual('host');
       const channel = pc.createDataChannel('snr2', { ordered: true });
       wireManualChannel(channel);
       const offer = await pc.createOffer();
@@ -1020,7 +1090,7 @@ export function createOnlineSession(options = {}) {
         emitStatus('error', { errorKind: 'invalid-code', message });
         throw new Error(message);
       }
-      const pc = beginManual('guest');
+      const pc = await beginManual('guest');
       snrOnlineOn(pc, 'datachannel', (ev) => {
         if (ev && ev.channel) wireManualChannel(ev.channel);
       });
@@ -1555,12 +1625,13 @@ export function createDirectory(options = {}) {
       if (role) return role;
       let Peer;
       try { Peer = await loadPeer(); } catch { role = 'offline'; return role; }
+      const iceServers = await onlineIceServers();
       role = await new Promise(resolve => {
         let settled = false;
         const finish = r => { if (!settled) { settled = true; resolve(r); } };
         try {
           peer = new Peer(DIRECTORY_PEER_ID,
-            { debug: 0, config: onlineRtcConfig(false) });
+            { debug: 0, config: onlineRtcConfig(false, iceServers) });
         } catch { finish('offline'); return; }
         const timer = setTimeout(() => finish('offline'), 8000);
         peer.on('open', () => { clearTimeout(timer); finish('directory'); });
@@ -1579,7 +1650,7 @@ export function createDirectory(options = {}) {
             try { peer.destroy(); } catch {}
             try {
               peer = new Peer({ debug: 0,
-                config: onlineRtcConfig(false) });
+                config: onlineRtcConfig(false, iceServers) });
               peer.on('open', () => finish('client'));
               peer.on('error', () => finish('offline'));
               setTimeout(() => finish('offline'), 8000);

@@ -3,7 +3,9 @@ import { createOnlineSession, createLockstep, inputToWire,
   wireToInput, stateChecksum, makeRoomCode, normalizeRoomCode,
   buildInviteLink, parseInviteCode, diagnosisText, qrEncode,
   makeFriendCode, normalizeFriendCode, addFriendLocal,
-  createLobbyRegistry, filterLobbies, INPUT_FIELDS }
+  createLobbyRegistry, filterLobbies, INPUT_FIELDS,
+  ONLINE_ICE_SERVERS, OPENRELAY_TURN_URLS, openRelayIceServer,
+  onlineIceServers, onlineRtcConfig }
   from '../src/online.js';
 import { makeState, step, splitScreenViewports,
   playerCountForMode } from '../src/basic.js';
@@ -170,6 +172,46 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
+// online-3: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+{
+  const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
+  ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
+    'peerjs turn tcp');
+  ok(OPENRELAY_TURN_URLS.includes(
+    'turns:staticauth.openrelay.metered.ca:443?transport=tcp'),
+    'openrelay turns 443 tcp');
+  ok(OPENRELAY_TURN_URLS.includes(
+    'turn:staticauth.openrelay.metered.ca:443?transport=tcp'),
+    'openrelay turn 443 tcp');
+  const srv=await openRelayIceServer(1700000000000);
+  ok(srv.username==='1700003600:snr2','openrelay username ablauf');
+  ok(typeof srv.credential==='string'&&srv.credential.length===28,
+    'openrelay hmac credential');
+  const all=await onlineIceServers();
+  ok(all.length===ONLINE_ICE_SERVERS.length+1,'ice server komplett');
+  ok(onlineRtcConfig(true,all).iceTransportPolicy==='relay',
+    'relay policy');
+  ok(onlineRtcConfig(false,all).iceTransportPolicy==='all',
+    'direkt policy');
+  // Gast: erster Relay-Versuch ICE-Fehler (Host schaltet noch um),
+  // zweiter Versuch verbindet mit gleichem Code statt finalem Fehler.
+  let attempts=0; const codes=[];
+  const flaky=opts=>{ attempts++; codes.push(opts.code);
+    queueMicrotask(()=>{ if(attempts===1)
+      opts.onError({kind:'ice',message:'relay ice fail'});
+      else opts.onOpen(); });
+    return {send:()=>true,close:()=>{},peer:()=>null,
+      remotePeerId:()=>'x'}; };
+  const g2=createOnlineSession({transportFactory:flaky,
+    forceRelay:true,pingIntervalMs:0,relayRetryDelayMs:1,
+    onStatus:()=>{}});
+  await g2.join('AB3K9Z');
+  await tick(); await tick();
+  ok(attempts===2&&codes.join(',')==='AB3K9Z,AB3K9Z',
+    'relay retry gleicher code');
+  ok(g2.state()==='connected','relay retry verbunden');
+  g2.close();
+}
 // Disconnect sauber
 guest.close();
 await tick(); await tick();

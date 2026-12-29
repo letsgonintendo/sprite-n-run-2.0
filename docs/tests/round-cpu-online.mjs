@@ -121,4 +121,45 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
+// Raum-Ansicht (online-3): Code/Sichtbarkeit/Warten/Animation
+const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
+  html.indexOf('id="screenLobby"'));
+for(const needle of ['Raum-Ansicht','onlineRoomCode',
+    'onlineRoomVisibility','onlineRoomState','Warten auf Spieler',
+    'onlineRoomInvite','onlineRoomQr','onlineRoomRetry',
+    'onlinePlayer0','onlinePlayer1','onlineReady','onlineStart',
+    'onlineLeave'])
+  ok(roomSec.includes(needle),'raum-ansicht: '+needle);
+ok(joinSec.includes('onlineJoinRetry'),'beitreten erneut versuchen');
+for(const needle of ['join-pop','leave-fade','onlineSound(\'join\')',
+    "onlineSound('leave')",'Warten auf Spieler …',
+    "showScreen('onlineLobby'); renderOnlineLobby();"])
+  ok(menus.includes(needle),'menus raum: '+needle);
+const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+ok(css.includes('@keyframes online-join-pop')&&
+   css.includes('@keyframes online-leave-fade'),'beitritt/verlassen animation css');
+// Sichtbarkeit exakt oeffentlich/privat/nur Freunde
+ok(menus.includes("['public'")&&menus.includes("['private'")&&
+   menus.includes("['friends'")&&!menus.includes("['code',"),
+  'sichtbarkeit drei optionen');
+// Freundesfenster (Leon): Icon Hauptmenue, Panel rechts, 3 Kategorien,
+// RS/L1/R1, Aktionen, nichts davon in Online
+const mainSec=html.slice(html.indexOf('id="screenMain"'),
+  html.indexOf('id="screenMode"'));
+ok(mainSec.includes('friendsIcon'),'freunde-icon hauptmenue oben rechts');
+for(const needle of ['friendsPanel','Freundesliste',
+    'Freunde hinzufügen','Blockiert','ownFriendCode',
+    'friendRequests','friendInvite','friendBlock','friendRemove',
+    'Erhaltene Freundschaftsanfragen'])
+  ok(html.includes(needle),'freundesfenster: '+needle);
+const createSec2=html.slice(html.indexOf('id="screenOnlineCreate"'),
+  html.indexOf('id="screenOnlineJoin"'));
+ok(!createSec2.includes('friend'),'keine freunde in online erstellen');
+ok(!onlineSec.includes('friend'),'keine freunde in versus online');
+for(const needle of ['openFriends','closeFriends','setFriendsTab',
+    'buttons?.[11]','friendBumper','blockedFriends',
+    'friendRequests'])
+  ok(menus.includes(needle),'menus freunde: '+needle);
+ok(css.includes('.friends-panel')&&css.includes('right:0')&&
+   css.includes('friends-slide-in'),'panel rechts css');
 console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);
