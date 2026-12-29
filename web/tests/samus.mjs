@@ -32,7 +32,7 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   ok(specialKindFor({right:true},p)==='missile','Spezial Seite = Rakete');
   ok(specialKindFor({down:true},p)==='bomb','Spezial runter = Bombe');
   ok(QUICK_KINDS.every(k=>!SPECIAL_KINDS.includes(k)),'Schnell/Spezial Mengen getrennt');
-  ok(attackKindFor({down:true},p)==='dair','Luft runter = Stampfschlag');
+  ok(attackKindFor({down:true},p)==='slide','Luft runter = Slide');
   for(const k of [...QUICK_KINDS,...SPECIAL_KINDS])
     ok(FIGHT.attacks[k] && MOVE_NAMES[k], 'Move vorhanden '+k);
 }
@@ -84,10 +84,10 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   q.x=528;q.face=1;q.y=100;q.grounded=false;q.vy=0;
   f2.x=q.x+8;f2.y=184;f2.grounded=false;f2.vx=0;f2.vy=0;
   step(s2,[{...quick,down:true},idle],DT);
-  ok(q.attackKind==='dair','Stampfschlag startet');
+  ok(q.attackKind==='slide','Luft-Slide startet');
   let spiked=0;
   for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.percent<500&&!spiked)spiked=f2.vy;}
-  ok(f2.percent===486 && spiked>300,'Stampfschlag -14 % + Spike nach unten');
+  ok(f2.percent===495 && spiked<-300,'Slide -5 % + Wurf vertikal hoch');
 }
 // Flammenstoss Hitbox reicht ueber Kanonenspitze (Flammen sichtbar)
 {
@@ -115,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1'),'Cache-Bust depth-ladder-1');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1'),'Cache-Bust bot-slide-pound-1');
 }
 console.log(`samus tests ${n} ok`);

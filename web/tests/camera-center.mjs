@@ -49,11 +49,28 @@ eq(cam.y + 360, p1.y + p1.h / 2, 'kein nachlauf vertikal');
 eq(cameraXForPlayer(p1, 0, 1280), cam.x, 'cameraX exakt');
 eq(cameraYForPlayer(p1, 720), cam.y, 'cameraY exakt');
 // Fallen/Landen: Mitte bleibt in jeder Hoehe
-for (const y of [0, 200, 500, 640]) {
+for (const y of [700, 900, 1200]) {
   p1.y = y;
-  const c = cameraForPlayer(p1, cam.x, 1280, 720);
+  const c = cameraForPlayer(p1, cam.x, 1280, 720, 0.5);
   eq(screenPos(p1, c, 1280, 720, 0.5).y, 360, `mitte bei y=${y}`);
 }
+// Oberes Map-Ende (Leon): Kamera klemmt, schaut nie ueber die
+// Map, Character steht ueber der Mitte - jedes FOV, Split auch.
+for (const fov of [0.2, 0.5, 1, 1.25, 1.6]) {
+  p1.y = 0;
+  const c = cameraForPlayer(p1, cam.x, 1280, 720, fov);
+  const top = 360 + c.y - 720 / (2 * clampFov(fov));
+  ok(top >= -1e-9, `kein Blick ueber Map fov ${fov}: top=${top}`);
+  ok(screenPos(p1, c, 1280, 720, fov).y < 360,
+     `character ueber mitte oben fov ${fov}`);
+  const cs = cameraForPlayer(p1, cam.x, 640, 360, fov);
+  ok(180 + cs.y - 360 / (2 * clampFov(fov)) >= -1e-9,
+     `split kein Blick ueber Map fov ${fov}`);
+}
+p1.y = -200; // Sprung ueber Map-Oberkante: Kamera bleibt geklemmt
+eq(cameraYForPlayer(p1, 720, 1.25),
+   cameraYForPlayer({ ...p1, y: 0 }, 720, 1.25),
+   'kamera folgt oben nicht weiter');
 // Loop-Naht: ueber die Naht laeuft die Kamera weiter, Character
 // bleibt Mitte, kein Sprung auf die andere Seite
 p1.x = WORLD.w - 30; p1.y = 400;
@@ -69,16 +86,16 @@ p2.x += 500; p2.y -= 180;
 eq(cameraForPlayer(p1, c1.x, 640, 720).x, c1.x, 'p1 kamera unbewegt');
 const c2 = cameraForPlayer(p2, null, 640, 720);
 eq(screenPos(p2, c2, 640, 720, 1.6).x, 320, 'p2 mitte nach bewegung');
-eq(screenPos(p2, c2, 640, 720, 1.6).y, 360, 'p2 mitte y nach bewegung');
+ok(screenPos(p2, c2, 640, 720, 1.6).y <= 360, 'p2 mitte oder oben geklemmt');
 
 // Verdrahtung: Draw nutzt cameraForPlayer je Viewport + camY
 for (const frag of ['cameraForPlayer(state.players[vp.player]',
   'camYs[vp.player] = c.y', 'drawWorld(cam, camYv)',
-  'centerPreY = kc.active ? kc.centerY : view.h / 2 + camY', 'immer exakt Mitte'])
+  'Math.max(kc.centerY, view.h / (2 * z))', 'immer exakt Mitte'])
   ok(basic.includes(frag), 'basic ' + frag);
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1') &&
-   basic.includes('depth-ladder-1'), 'cache depth-ladder-1');
+ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1') &&
+   basic.includes('bot-slide-pound-1'), 'cache bot-slide-pound-1');
 console.log(`camera-center ${n} ok`);

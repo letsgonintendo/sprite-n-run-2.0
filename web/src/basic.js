@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=depth-ladder-1';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=bot-slide-pound-1';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, bgParallax, decoKind }
-  from './art.js?v=depth-ladder-1';
+  from './art.js?v=bot-slide-pound-1';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -177,12 +177,11 @@ export const FIGHT = Object.freeze({
     ftilt: Object.freeze({ time: 0.38, windup: 0.10, active: 0.14, cooldown: 0.50 }),
     dash: Object.freeze({ time: 0.44, windup: 0.08, active: 0.20, cooldown: 0.62 }),
     up: Object.freeze({ time: 0.46, windup: 0.14, active: 0.18, cooldown: 0.60 }),
-    down: Object.freeze({ time: 0.46, windup: 0.11, active: 0.22, cooldown: 0.58 }),
+    slide: Object.freeze({ time: 0.58, windup: 0.04, active: 0.46, cooldown: 0.72 }),
     nair: Object.freeze({ time: 0.42, windup: 0.08, active: 0.24, cooldown: 0.52 }),
     fair: Object.freeze({ time: 0.50, windup: 0.10, active: 0.30, cooldown: 0.62 }),
     bair: Object.freeze({ time: 0.44, windup: 0.13, active: 0.16, cooldown: 0.60 }),
     uair: Object.freeze({ time: 0.44, windup: 0.09, active: 0.24, cooldown: 0.56 }),
-    dair: Object.freeze({ time: 0.50, windup: 0.15, active: 0.20, cooldown: 0.66 }),
     // Spezialangriffe (✦), eigener Knopf, eigene Cooldowns
     charge: Object.freeze({ time: 0.30, windup: 0.05, active: 0.12, cooldown: 0.42 }),
     // Rakete (Seite+Spezial, Leon): Animation/Freeze exakt 0,7 s,
@@ -392,8 +391,8 @@ export function drinkPose(p) {
 }
 export const DAMAGE_SPEC = Object.freeze({
   jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
-  down: 10, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
-  dair: 14, side: 8, missile: 20, bomb: 20, stomp: 10,
+  slide: 5, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
+  side: 8, missile: 20, bomb: 20, stomp: 10,
   poundHead: 24, poundShock: 12, pummel: 10,
   throwUp: 14, throwDown: 16, throwBack: 18, throwForward: 16,
   // Alle Gegner machen exakt 30 % Schaden (Leon, 2026-12-28),
@@ -438,17 +437,118 @@ export const chargePercentDamage = chargeT => chargeT > 0
   ? Math.max(1, clampPercentDamage(
       CHARGE_SPEC.maxPercentDamage * chargeRatio(chargeT)))
   : 0;
-// Stampfattacke / Ground Pound (Leon): in der Luft Stick/Pad
-// nach unten oder S (Tastatur) frisch druecken - kein Angriffs-
-// Knopf noetig. Kurz schweben, dann senkrecht stampfen.
-// Sprung bricht in Schwebe/Sturz ab (Pound-Cancel), einmal pro
+// Lade-Kugel vorne an der Waffe (Leon, Korrektur 2026-12-29):
+// Mittelpunkt direkt an der Waffenspitze wie vorher. Gezeichnet
+// wird sie HINTER dem eigenen Character, damit eine grosse
+// Kugel den Hintergrund verdeckt, nie den Character; der
+// Character ist immer davor sichtbar. Gespeicherte Ladung
+// zeigt KEINEN Ball mehr, sondern blinkt vorne an der Waffe
+// (blau = Teil-Ladung, gelb = voll, Tempo/Staerke = Stufe).
+export function chargeBallCenter(p, ratio = chargeRatio(p?.chargeT)) {
+  const sh = shoulderPoint(p);
+  return { x: sh.x + (p.face || 1) * (ARM_LENGTH - 12), y: sh.y,
+    r: chargeBallRadius(ratio), ratio };
+}
+export function chargeVisual(p, t = 0) {
+  const ratio = chargeRatio(p?.chargeT);
+  if (!(p?.chargeT > 0)) return { mode:'none', ratio:0, visibleBall:false,
+    blink:0, color:'#38bdf8', full:false };
+  const full = ratio >= 1;
+  const speed = 5 + ratio * 11; // voller = schneller/staerker
+  const blink = 0.25 + 0.75 * Math.pow(0.5 + 0.5 *
+    Math.sin(t * speed * Math.PI * 2), 2);
+  return { mode: p.charging ? 'charging' : 'stored', ratio,
+    visibleBall: !!p.charging, blink,
+    color: full ? '#facc15' : '#38bdf8', full,
+    center: chargeBallCenter(p, ratio) };
+}
+// Stampfattacke / Ground Pound (Leon, 2026-12-29): eigener
+// bindbarer Knopf "Stampfattacke", NICHT mehr Stick nach unten
+// (der gehoert jetzt dem Slide). In der Luft Knopf frisch
+// druecken: kurz schweben, dann senkrecht stampfen. Sprung
+// bricht in Schwebe/Sturz ab (Pound-Cancel), einmal pro
 // Luftphase. Landung = Stosswelle (sichtbarer Ring = Hitbox),
-// Kopf-Treffer im Sturz = 24 % Schaden + Abpraller. Runter+Schnell
-// bleibt Stampfschlag (dair), Runter+Spezial bleibt Bombe.
+// Kopf-Treffer im Sturz = 24 % Schaden + Abpraller. Runter+
+// Schnell = Slide, Runter+Spezial bleibt Bombe.
 export const POUND_SPEC = Object.freeze({
   hover: 0.22, fallSpeed: 1450, landingLag: 0.32,
   shockRadius: 84, headPercentDamage: 24, shockPercentDamage: 12, cancelJump: 820, // = Normalsprung (jumpSpeeds[0], Leon)
 });
+// Slide (Leon, 2026-12-29): Runter+Schnell ist kein Tritt
+// mehr, sondern ein Slide am Boden UND in der Luft, etwa
+// 3 Character-Laengen nach vorne in Blickrichtung. Treffer =
+// nur 5 % Schaden, Gegner direkt vertikal 2 Character-Laengen
+// nach oben geworfen, Kuss-Sound. Luft-Slide: erste Laenge
+// exakt horizontal, bei Laenge 2 und 3 leicht sinken, insgesamt
+// ungefaehr eine Character-Laenge nach unten bis Animationsende.
+// Pose exakt wie beschrieben, vom Character selbst ausgefuehrt:
+// liegt seitlich, Beine ausgestreckt nach vorne, ein Bein
+// angewinkelt mit Fuss auf dem Boden (Oberschenkel hoch,
+// Schienbein runter, Fuss auf Boden = Dreieck), Kopf auf einem
+// Arm abgestuetzt, Blick zum Spieler, andere Hand auf dem
+// Oberschenkel, Ellenbogen Richtung Decke. Hitbox = sichtbare
+// Slide-Form/Beine (Bounds der Pose).
+export const SLIDE_SPEC = Object.freeze({
+  distance: DUMMY.h * 3,           // 288 px
+  time: 0.58,
+  speed: DUMMY.h * 3 / 0.58,
+  damage: 5,
+  throwHeight: DUMMY.h * 2,        // 192 px vertikal
+  throwVy: -Math.sqrt(2 * MOVE.gravity * DUMMY.h * 2),
+  airSink: DUMMY.h,                // ~1 Laenge sinken (Luft)
+});
+export function slideBlend(p) {
+  if (!p || p.attackKind !== 'slide' || !(p.attackT > 0)) return 0;
+  const cfg = FIGHT.attacks.slide;
+  const t = cfg.time - p.attackT;
+  const smooth = v => { v = Math.max(0, Math.min(1, v));
+    return v * v * (3 - 2 * v); };
+  return Math.min(smooth(t / 0.12), smooth(p.attackT / 0.12));
+}
+export function slidePose(p) {
+  const f = p.face || 1, cx = p.x + p.w / 2, gy = p.y + p.h;
+  const b = slideBlend(p);
+  const mix = (stand, slide) => ({ x: stand.x + (slide.x - stand.x) * b,
+    y: stand.y + (slide.y - stand.y) * b });
+  // Ziel-Pose (Weltkoordinaten, gy = Boden/Fusslinie)
+  const hip = mix({ x:cx, y:p.y + DUMMY.hipY },
+    { x:cx - f * 2, y:gy - 18 });
+  const shoulder = mix({ x:cx + f * 6, y:p.y + DUMMY.shoulderY },
+    { x:cx - f * 38, y:gy - 34 });        // obere Schulter
+  const supportShoulder = mix({ x:cx - f * 10, y:p.y + DUMMY.shoulderY + 2 },
+    { x:cx - f * 44, y:gy - 30 });        // Stuetz-Schulter
+  const head = mix({ x:cx + f * 2, y:p.y + 11 },
+    { x:cx - f * 62, y:gy - 50 });        // Kopf auf Arm, Blick zum Spieler
+  const supportElbow = mix({ x:cx - f * 22, y:p.y + 52 },
+    { x:cx - f * 56, y:gy - 5 });         // Ellenbogen am Boden
+  const supportHand = mix({ x:cx - f * 26, y:p.y + 72 },
+    { x:cx - f * 60, y:gy - 36 });        // Hand stuetzt den Kopf
+  const topElbow = mix({ x:cx + f * 16, y:p.y + 52 },
+    { x:cx - f * 6, y:gy - 84 });         // Ellenbogen Richtung Decke
+  const topHand = mix({ x:cx + f * 28, y:p.y + 70 },
+    { x:cx + f * 16, y:gy - 34 });        // Hand auf Oberschenkel
+  const bentKnee = mix({ x:cx + 8, y:p.y + 76 },
+    { x:cx + f * 30, y:gy - 62 });        // Oberschenkel nach oben
+  const bentFoot = mix({ x:cx + 13, y:gy - 3 },
+    { x:cx + f * 50, y:gy - 3 });         // Schienbein runter, Fuss auf Boden
+  const extKnee = mix({ x:cx - 6, y:p.y + 76 },
+    { x:cx + f * 38, y:gy - 12 });        // ausgestrecktes Bein
+  const extFoot = mix({ x:cx - 9, y:gy - 3 },
+    { x:cx + f * 76, y:gy - 8 });         // Fuss weit vorne
+  const pts = [hip, shoulder, supportShoulder, head, supportElbow,
+    supportHand, topElbow, topHand, bentKnee, bentFoot, extKnee, extFoot];
+  const pad = 13; // Helm-/Glied-Radius um die Pose-Punkte
+  const minX = Math.min(...pts.map(q => q.x)) - pad;
+  const maxX = Math.max(...pts.map(q => q.x)) + pad;
+  const minY = Math.min(...pts.map(q => q.y)) - pad;
+  const maxY = Math.max(gy, ...pts.map(q => q.y));
+  return { blend:b, f, cx, groundY:gy, hip, shoulder,
+    supportShoulder, head, supportElbow, supportHand,
+    topElbow, topHand, bentKnee, bentFoot, extKnee, extFoot,
+    box:{ x:minX, y:minY, w:maxX - minX, h:maxY - minY } };
+}
+export const isSliding = p => !!p && p.attackKind === 'slide' &&
+  p.attackT > 0;
 // Greifen-Varianten nach dem Grab-Guide-Prinzip (eigene Umsetzung):
 // Stand schnell/kurz, Dash weiter aber Whiff offener, Pivot beim
 // Umdrehen im Lauf weit nach hinten, Tomahawk = leerer Sprung,
@@ -543,6 +643,7 @@ export function playerBodyBox(pl, x = pl.x) {
     return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
       w: r * 2, h: r * 2 };
   }
+  if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
   if (pl.ducking) // Duck-Pose = Duck-Hitbox (Leon)
     return { x, y: pl.y + DUCK_TOP, w: pl.w, h: pl.h - DUCK_TOP };
   return { x, y: pl.y, w: pl.w, h: pl.h };
@@ -838,8 +939,8 @@ export function hudPopScale(age) {
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
-  down:'Wirbeltritt – Kopf offen!', nair:'Drehkick', fair:'Flammenstoss',
-  bair:'Rueckkick', uair:'Bohrtritt nach oben', dair:'Stampfschlag',
+  slide:'Slide 💋', nair:'Drehkick', fair:'Flammenstoss',
+  bair:'Rueckkick', uair:'Bohrtritt nach oben',
   side:'Seitenschlag',
   charge:'Ladungsschuss', missile:'Rakete',
   screw:'Orangener Fußball', bomb:'Bombe', grab:'Greifen',
@@ -849,18 +950,18 @@ export const MOVE_NAMES = Object.freeze({
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
 // Richtung + Boden/Luft bestimmen den Move innerhalb des Knopfs.
 export const QUICK_KINDS = Object.freeze(['jab','jab2','jab3','ftilt',
-  'dash','up','down','nair','fair','bair','uair','dair','side']);
+  'dash','up','slide','nair','fair','bair','uair','side']);
 export const SPECIAL_KINDS = Object.freeze(['charge','missile','screw','bomb']);
 export function quickKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
   if (p && !p.grounded) {
-    if (input?.down && !input?.up) return 'dair';
+    if (input?.down && !input?.up) return 'slide'; // Luft-Slide (Leon)
     if (input?.up && !input?.down) return 'uair'; // Bohrtritt, KEINE Recovery
     if (dir && dir === p.face) return 'fair';
     if (dir && dir !== p.face) return 'bair';
     return 'nair';
   }
-  if (input?.down && !input?.up) return 'down';
+  if (input?.down && !input?.up) return 'slide'; // Boden-Slide (Leon)
   if (input?.up && !input?.down) return 'up';
   if (!p) return 'side';
   // Reihenfolge am Boden (Leon, nur Schnellangriff): erst in
@@ -925,7 +1026,8 @@ export const attackIsActive = p => {
   const cfg = attackTiming(p);
   const t = cfg.time - p.attackT;
   // Greifen trifft, sobald die Klaue ausfaehrt (ganze Active-Phase)
-  if (p.attackKind === 'grab') return t >= cfg.windup && t <= cfg.windup + cfg.active;
+  if (p.attackKind === 'grab' || p.attackKind === 'slide')
+    return t >= cfg.windup && t <= cfg.windup + cfg.active;
   return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
 };
 // Hitboxen = exakt das sichtbare Glied in seiner aktuellen
@@ -954,13 +1056,10 @@ export function attackHitboxes(p) {
     dir, tipX:x2, tipY:y2, shoulderX:s.x, shoulderY:s.y, hipX:hip.x, hipY:hip.y });
   const armReach = ARM_LENGTH * ext, legReach = LEG_LENGTH * ext;
   switch (p.attackKind) {
-    case 'down': { // Wirbeltritt beide Seiten, nur Beinhoehe, Kopf offen
-      const y = hip.y - FIGHT.spinHeight / 2;
-      return [
-        { x: hip.x - legReach, y, w: legReach, h: FIGHT.spinHeight, dir: -1,
-          tipX: hip.x - legReach, hipX: hip.x, hipY: hip.y },
-        { x: hip.x, y, w: legReach, h: FIGHT.spinHeight, dir: 1,
-          tipX: hip.x + legReach, hipX: hip.x, hipY: hip.y }];
+    case 'slide': { // Hitbox = sichtbare liegende Slide-Form/Beine
+      const pose = slidePose(p);
+      return [{ ...pose.box, dir: f, tipX: pose.extFoot.x,
+        tipY: pose.extFoot.y, hipX: pose.hip.x, hipY: pose.hip.y }];
     }
     case 'up': // Axttritt: Bein senkrecht ueber die Huefte vor den Kopf
       return [seg(hip.x, hip.y, hip.x + f*16*ext, hip.y - legReach, 8)];
@@ -974,8 +1073,6 @@ export function attackHitboxes(p) {
     case 'uair': // Bohrtritt (Schnell): Beine hoch, aber keine Recovery
       return [seg(hip.x, hip.y, hip.x + legReach*0.8, hip.y - legReach*0.75, 9, 1),
               seg(hip.x, hip.y, hip.x - legReach*0.8, hip.y - legReach*0.75, 9, -1)];
-    case 'dair': // Stampfschlag: Kanone senkrecht nach unten (Spike)
-      return [seg(s.x, s.y, s.x + f*8*ext, s.y + armReach, DUMMY.fistR)];
     case 'dash': // Dash-Schulter: gepanzerte Schulter/Brust vorne
       return [{ x: f>0 ? p.x+p.w-6 : p.x-30*ext, y:p.y+18+(p.ducking?DUCK_DROP:0),
         w:36*ext, h:44, dir:f, tipX:p.x+p.w/2+f*(p.w/2+30*ext) }];
@@ -1172,13 +1269,36 @@ export function itemAllowed(state, kind, playerId) {
 }
 export const clampSetting = (v, lo, hi, fallback) =>
   Math.max(lo, Math.min(hi, Math.round(Number.isFinite(Number(v)) ? Number(v) : fallback)));
+export const BOT_LEVEL_NAMES = Object.freeze([
+  '', 'Anfänger', 'Leicht', 'Locker', 'Solide', 'Stark',
+  'Sehr stark', 'Profi', 'Meister', 'Großmeister', 'Unbesiegbar']);
 export function botProfile(level = 7) {
   const l = clampSetting(level, 1, 10, 7);
-  return { level:l,
-    decision: 0.72 - (l - 1) * (0.60 / 9),       // Stufe 1 traege, 10 schnell
-    reaction: 0.24 - (l - 1) * (0.21 / 9),       // Schild-Reaktion
-    shield: l >= 3, grab: l >= 4, charge: l >= 5,
-    pound: l >= 6, sprint: l >= 4, roll: l >= 7 };
+  const u = (l - 1) / 9; // 0..1 Treppe
+  const lerp = (a, b) => a + (b - a) * u;
+  return { level:l, name:BOT_LEVEL_NAMES[l],
+    // Entscheidungs-Intervall + Reaktionszeit: Stufe 1 traege
+    // und fehlerhaft, Stufe 10 am menschlichen Limit (keine
+    // Cheats: gleicher Schaden/Tempo, nur bessere Eingaben).
+    decision: 1.20 * Math.pow(0.09 / 1.20, u),
+    reaction: lerp(0.45, 0.10),
+    errorRate: 0.52 * Math.pow(0.01 / 0.52, u),
+    aimError: lerp(110, 4),
+    deadband: lerp(105, 24),
+    prediction: lerp(0, 0.22),
+    shieldUse: 0.02 + 0.98 * Math.pow(u, 1.4),
+    attackUse: 0.12 + 0.88 * Math.pow(u, 1.5),
+    // Techniken schalten stufenweise frei (Leon: alle
+    // Mechaniken zunehmend nutzen).
+    shield: l >= 2, sprint: l >= 3, grab: l >= 4, slide: l >= 4,
+    charge: l >= 5, doubleJump: l >= 5, pound: l >= 6,
+    missile: l >= 6, screw: l >= 6, roll: l >= 7, bomb: l >= 7,
+    wallJump: l >= 7, triple: l >= 7, blockBreak: l >= 7,
+    storeCharge: l >= 8, football: l >= 8, poundFly: l >= 8,
+    spotDodge: l >= 9, punish: l >= 8,
+    chargeSeconds: [0,0,0,0,0,0.55,0.9,1.25,1.75,2.1,2.4][l],
+    pummelMax: l <= 4 ? 1 : l <= 7 ? 2 : 3,
+  };
 }
 // Touch-Steuerelemente nur fuer den Touch-Spieler (Leon): Ist
 // ein Controller verbunden, sind die Knoepfe beim Spielen sofort
@@ -1289,6 +1409,7 @@ export function makePlayer(id, x) {
     football: false, footballApex: false, doubleBall: false,
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
+    slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
     climbing: false, climbT: 0, ladder: null,
     dropThroughT: 0, passPlatforms: false,
     poundLandT: 0, poundImpact: false, prevDown: false,
@@ -1466,7 +1587,12 @@ export function makeState(mode = 'cpu', options = {}) {
     mapId: map.id, mapName: map.name, map,
     spritesToWin: settings.spritesToWin,
     roundsToWin: settings.roundsToWin, livesSetting: settings.lives,
-    botLevel: settings.botLevel, rouletteRate: settings.rouletteRate,
+    botLevel: settings.botLevel,
+    botLevels: Array.from({length:playerCount},(_,i)=>
+      clampSetting(options.botLevels?.[i],1,10,settings.botLevel)),
+    seed: Number.isFinite(options.seed) ? options.seed : 1,
+    kissCount: 0,
+    rouletteRate: settings.rouletteRate,
     customMoves: settings.customMoves, mapPreviewMode: settings.mapPreviewMode,
     itemRules: settings.itemRules, settings,
     startPercent: settings.startPercent,
@@ -1550,6 +1676,45 @@ export function inputAssignment(player, mode = '2p',
   return { keyboardMouse:player === 0,
     padIndex:player === 0 ? -1 : player - 1, touch:player === 0 };
 }
+// Controller zuordnen (Leon): jeder Spieler hat genau eine
+// Eingabemethode: 'touch', 'keyboard' oder 'pad0'..'pad3'
+// (verbundene Controller einzeln). Ein Geraet nie doppelt:
+// Konflikt wird getauscht. Auch ein einziger Controller kann
+// einem beliebigen Spieler zugeordnet werden.
+export function defaultDeviceAssign(inputMode = 'keyboard-controller') {
+  return inputMode === 'controller'
+    ? ['pad0', 'pad1', 'pad2', 'pad3']
+    : ['keyboard', 'pad0', 'pad1', 'pad2'];
+}
+export function normalizeDeviceAssign(raw, inputMode) {
+  const valid = v => v === 'touch' || v === 'keyboard' ||
+    /^pad[0-3]$/.test(v || '');
+  const out = defaultDeviceAssign(inputMode);
+  if (Array.isArray(raw))
+    for (let i = 0; i < 4; i++) if (valid(raw[i])) out[i] = raw[i];
+  // Duplikate aufloesen: erster behaelt, Rest bekommt Freies
+  const all = ['keyboard', 'pad0', 'pad1', 'pad2', 'pad3', 'touch'];
+  for (let i = 0; i < 4; i++)
+    if (out.indexOf(out[i]) !== i)
+      out[i] = all.find(d => !out.includes(d)) || 'touch';
+  return out;
+}
+export function assignDeviceSwap(list, player, device) {
+  const out = [...list];
+  const other = out.indexOf(device);
+  if (other >= 0 && other !== player) out[other] = out[player]; // Tausch
+  out[player] = device;
+  return out;
+}
+export function deviceAssignFor(player, list, mode = '2p',
+    inputMode = 'keyboard-controller') {
+  // CPU-Modus: P1 darf Tastatur/Touch/Controller 1 nutzen
+  // (Solo), solange Zuordnung nicht ausdruecklich anders ist.
+  const dev = list?.[player] || defaultDeviceAssign(inputMode)[player];
+  return { device: dev, keyboardMouse: dev === 'keyboard',
+    touch: dev === 'touch',
+    padIndex: /^pad([0-3])$/.test(dev) ? Number(dev.slice(3)) : -1 };
+}
 export function inputModeLabel(inputMode) {
   return inputMode === 'controller'
     ? 'Zu Tastatur wechseln' : 'Zu Controller wechseln';
@@ -1564,12 +1729,20 @@ export function cameraXForPlayer(player, current, viewW) {
   const ref = (current ?? player.x) + viewW / 2;
   return nearestLoopX(player.x + player.w / 2, ref) - viewW / 2;
 }
-export function cameraYForPlayer(player, viewH) {
-  return player.y + player.h / 2 - viewH / 2;
+export function cameraYForPlayer(player, viewH, zoom = 1) {
+  // Oberes Map-Ende (Leon): Kamera folgt nicht weiter nach
+  // oben und kann nicht aus der Map herausschauen - kein
+  // Bereich ueber der Map sichtbar, bei jedem FOV/Split.
+  // Ausnahme zur Mitte-Regel: Character steht dann ueber der
+  // Bildmitte. Sichtbare Oberkante = Mitte+camY-viewH/(2*zoom)
+  // wird auf >= 0 (Map-Oberkante) geklemmt.
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const raw = player.y + player.h / 2 - viewH / 2;
+  return Math.max(raw, viewH / (2 * z) - viewH / 2);
 }
-export function cameraForPlayer(player, currentX, viewW, viewH) {
+export function cameraForPlayer(player, currentX, viewW, viewH, zoom = 1) {
   return { x: cameraXForPlayer(player, currentX, viewW),
-    y: cameraYForPlayer(player, viewH) };
+    y: cameraYForPlayer(player, viewH, zoom) };
 }
 
 function solidsAround(p) {
@@ -1716,8 +1889,8 @@ function moveAndCollide(state, p, dt) {
     }
     if (p.vy > 0) {
       p.y = b.y - p.h;
-      // Stampfschlag von oben loest die Item-Box aus (wie 1.0)
-      if (b.ch === '?' && ((p.attackKind === 'dair' && p.attackT > 0) ||
+      // Slide-Landung/Stampfattacke von oben loest die Item-Box aus
+      if (b.ch === '?' && ((p.attackKind === 'slide' && p.attackT > 0) ||
           p.poundPhase === 'fall'))
         hitItemCube(state, p, b);
       // land() nur beim echten Uebergang Luft->Boden: sonst loescht
@@ -1863,9 +2036,31 @@ export function handleKO(state, attacker, victim) {
   state.message = `${attacker?.name || 'K.O.'} K.O. an ${victim.name}! (${livesText})`;
   return true;
 }
-export function collectSprite(state, p) {
+export function resetMapObjects(state) {
+  // Sprite einsammeln (Leon): ALLE Map-Objekte zuruecksetzen,
+  // nur die Spieler selbst nicht (Position, Prozent, Leben,
+  // Sprites, gespeicherte Ladung, Zustaende bleiben).
+  setActiveMap(state.map || state.mapId || 'arena');
+  state.brokenBlocks = new Map(); state.blockBreakFx = [];
+  syncBrokenBlocks(state); // kaputte Bloecke sofort wieder da
+  state.usedItems = new Map(); // Item-Boxen sofort wieder bereit
+  for (const coin of state.coins || []) {
+    coin.taken = false; coin.respawnT = 0; // alle Muenzen zurueck
+  }
+  state.enemies = makeEnemies(state.map, state.enemyCount ?? 0,
+    state.map?.spawns || [5, 34]); // Gegner auf Spawn, eingestellte Anzahl
+  state.emptyCans = []; state.projectiles = [];
+  state.bombs = []; state.explosions = [];
+  state.droppedSprites = []; // andere gedroppte Sprites sind Objekte
+  // Niemand wird in einen wiedererscheinenden Block eingeklemmt:
+  for (const pl of state.players) resolveTerrainOverlap(state, pl);
+}
+export function collectSprite(state, p, kind = 'new') {
   p.sprites = (p.sprites || 0) + 1;
-  state.message = `${p.name}: ✨ Sprite! (${p.sprites}/${state.spritesToWin || 5})`;
+  // Reset NUR bei neuer (gespawnter) Sprite, nicht gedroppt (Leon).
+  if (kind === 'new') resetMapObjects(state);
+  state.message = `${p.name}: ✨ Sprite! (${p.sprites}/${state.spritesToWin || 5})` +
+    (kind === 'new' ? ' · Map-Objekte zurückgesetzt' : '');
   if (p.sprites >= (state.spritesToWin || 5))
     winRound(state, p, `(${p.sprites} Sprites)`);
 }
@@ -2017,7 +2212,7 @@ function updateCollectibles(state, dt) {
     if (drop.y > floor) { drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
     if (drop.age > 0.7) {
       const p = state.players.find(pl => touches(pl, drop.x, drop.y, drop.r));
-      if (p) { drop.taken = true; collectSprite(state, p); }
+      if (p) { drop.taken = true; collectSprite(state, p, 'dropped'); }
     }
   }
   state.droppedSprites = (state.droppedSprites || []).filter(d => !d.taken && d.age < 20);
@@ -2660,8 +2855,13 @@ export function stepPlayer(state, p, input, dt) {
   p.bombCd = Math.max(0, (p.bombCd||0) - dt);
   p.comboWindow = Math.max(0, (p.comboWindow||0) - dt);
   if (p.comboWindow === 0) p.comboStage = 0;
-  p.nextHitT = Math.max(0, (p.nextHitT||0) - dt);
-  if (p.nextHitT === 0 && p.attackT > 0) p.hitDone = false;
+  const nextHitBefore = p.nextHitT || 0;
+  p.nextHitT = Math.max(0, nextHitBefore - dt);
+  // Nur Multi-Hit (Fair) darf erneut treffen, wenn nextHitT
+  // ablaeuft. Sonst wuerde ein langer Slide das Schild jeden
+  // Frame erneut treffen und brechen.
+  if (nextHitBefore > 0 && p.nextHitT === 0 && p.attackT > 0)
+    p.hitDone = false;
   p.invuln = Math.max(0, p.invuln - dt);
   p.shieldHp = p.shieldHp ?? FIGHT.shield.max;
   p.shieldStun = Math.max(0, (p.shieldStun||0) - dt);
@@ -2780,7 +2980,11 @@ export function stepPlayer(state, p, input, dt) {
       p.pummelCd = GRAB_SPEC.pummelCooldown;
       p.pummelCount = (p.pummelCount || 0) + 1;
       p.pummelAnimT = 0.24;
-      p.holdT = GRAB_SPEC.holdIdleTime;
+      // Nach dem 3. Schlag nur 0,5 s Wurf-Fenster (Leon),
+      // sonst befreit sich der Gegner automatisch. Davor
+      // bleibt die 2-s-Inaktivitaetsregel.
+      p.holdT = p.pummelCount >= GRAB_SPEC.pummelMax
+        ? 0.5 : GRAB_SPEC.holdIdleTime;
       foeP.invuln = 0;
       foeP.percent = Math.max(0,
         (foeP.percent ?? PERCENT_SPEC.max) - GRAB_SPEC.pummelDamage);
@@ -2790,7 +2994,7 @@ export function stepPlayer(state, p, input, dt) {
       state.thudCount = (state.thudCount || 0) + 1;
       state.thudLevel = Math.max(0.15, GRAB_SPEC.pummelDamage / 60);
       foeP.hitAnimT = 0.24;
-      state.message = `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)`;
+      state.message = p.pummelCount >= GRAB_SPEC.pummelMax ? `${p.name}: Grab-Schlag 3/3 (−10 % → ${Math.ceil(foeP.percent)} %) – 0,5 s zum Werfen!` : `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)`;
       if (foeP.percent <= 0) {
         p.holding = false; p.holdT = 0; p.pummelCount = 0;
         foeP.heldBy = -1;
@@ -2800,10 +3004,10 @@ export function stepPlayer(state, p, input, dt) {
         (p.pummelCount || 0) >= GRAB_SPEC.pummelMax) {
       // Vierter und weitere Grab-Drücke: kein weiterer Schlag,
       // und sie starten das 2-s-Fenster auch nicht neu.
-      state.message = `${p.name}: Maximal 3 Grab-Schläge – Richtung = Wurf`;
+      state.message = `${p.name}: Maximal 3 Grab-Schläge – 0,5 s: Richtung = Wurf, sonst frei!`;
     } else if (p.holdT <= 0) {
       releaseGrab(state, p);
-      state.message = `${foeP.name} wird nach 2 Sekunden losgelassen!`;
+      state.message = (p.pummelCount||0) >= GRAB_SPEC.pummelMax ? `${foeP.name} befreit sich automatisch (0,5 s nach 3. Schlag vorbei)!` : `${foeP.name} wird nach 2 Sekunden losgelassen!`;
     }
     moveAndCollide(state, p, dt);
     return;
@@ -3020,8 +3224,8 @@ export function stepPlayer(state, p, input, dt) {
   // Ducken (und kein Pound aus Versehen). Waehrend des
   // Wirbeltritts am Boden bleibt die tiefe Pose stehen, damit
   // Bein/Hitbox nicht springen, wenn man unten loslaesst.
-  p.ducking = !actionLocked && p.grounded && (!!input.down ||
-    (p.attackT > 0 && p.attackKind === 'down' && p.grounded));
+  p.ducking = !actionLocked && p.grounded && !!input.down &&
+    !isSliding(p);
   // Blickrichtung waehrend eines Angriffs nicht umdrehen: erst
   // schlagen, dann lenken verwandelt den Schlag nicht (Leon).
   if (dir && !p.ducking && !actionLocked && p.attackT <= 0 &&
@@ -3029,7 +3233,11 @@ export function stepPlayer(state, p, input, dt) {
 
   // Horizontale Steuerung
   if (p.grounded) {
-    if (p.dodgeKind === 'roll' && p.dodgeT > 0) {
+    if (isSliding(p)) {
+      // Slide: konstante Fahrt ueber 3 Character-Laengen (Leon),
+      // Lenken aendert nichts, Pose/Hitbox = liegende Form.
+      p.vx = p.slideDir * SLIDE_SPEC.speed;
+    } else if (p.dodgeKind === 'roll' && p.dodgeT > 0) {
       p.vx = p.dodgeDir * (p.dodgeT > 0.14 ? 440 : 180);
     } else if (actionLocked) {
       // Schild/Stun/Bruch/Spot: stehen bleiben, Pushback ausrollen.
@@ -3068,9 +3276,11 @@ export function stepPlayer(state, p, input, dt) {
     }
     // Triple-Boost / Sprint-Tempo baut sich am Boden auf die
     // aktuelle Obergrenze (Sprint an/aus) ab
-    if (Math.abs(p.vx) > speedCap) {
+    if (Math.abs(p.vx) > speedCap && !isSliding(p)) {
       p.vx = Math.sign(p.vx) * Math.max(speedCap, Math.abs(p.vx) - 900 * dt);
     }
+  } else if (isSliding(p)) {
+    p.vx = p.slideDir * SLIDE_SPEC.speed; // Luft-Slide Fahrt
   } else if (p.poundPhase) {
     p.vx = 0; // Stampfattacke: Schwebe/Sturz genau senkrecht
   } else if (p.missileFreezeT > 0) {
@@ -3138,7 +3348,14 @@ export function stepPlayer(state, p, input, dt) {
   p.jumpHeld = !!input.jump;
 
   // Schwerkraft / Wall Slide
-  if (p.poundPhase === 'hover') {
+  if (isSliding(p) && p.slideAir && !p.grounded) {
+    // Luft-Slide (Leon): erste Character-Laenge exakt
+    // horizontal, Laenge 2+3 leicht sinken, insgesamt ~1
+    // Laenge nach unten bis Animationsende.
+    p.slideTravel = (p.slideTravel || 0) + SLIDE_SPEC.speed * dt;
+    if (p.slideTravel <= DUMMY.h) p.vy = 0;
+    else p.vy = SLIDE_SPEC.airSink / (SLIDE_SPEC.time * 2 / 3);
+  } else if (p.poundPhase === 'hover') {
     p.vx = 0; p.vy = 0; // Schwebephase vor dem Stampf
     p.poundT -= dt;
     if (p.poundT <= 0) { p.poundPhase = 'fall'; p.vy = POUND_SPEC.fallSpeed; }
@@ -3215,10 +3432,10 @@ export function stepPlayer(state, p, input, dt) {
   const startMove = (kind) => {
     // Leichte Arm-/Bein-Swooshes (Leon), bewusst dezent,
     // damit die dumpfen Hit-Sounds zur Geltung kommen.
-    if (['jab','jab2','jab3','ftilt','dash','up','down','nair',
-        'fair','bair','uair','dair'].includes(kind)) {
+    if (['jab','jab2','jab3','ftilt','dash','up','slide','nair',
+        'fair','bair','uair'].includes(kind)) {
       state.limbSwooshCount = (state.limbSwooshCount || 0) + 1;
-      state.limbSwooshLevel = ['jab3','dash','up','dair','bair']
+      state.limbSwooshLevel = ['jab3','dash','up','bair']
         .includes(kind) ? 0.8 : 0.5;
     }
     p.attackKind = kind;
@@ -3226,10 +3443,15 @@ export function stepPlayer(state, p, input, dt) {
     p.attackT = cfg.time; p.attackCd = cfg.cooldown; p.hitDone = false;
     p.comboStage = kind==='jab' ? 1 : kind==='jab2' ? 2 : 0;
     p.comboWindow = p.comboStage ? 0.55 : 0;
-    if (kind === 'down' && p.grounded) p.ducking = true;
-    if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
+    if (kind === 'slide') {
+      p.ducking = false;
+      p.slideDir = p.face; p.slideAir = !p.grounded;
+      p.slideTravel = 0; p.slideStartY = p.y;
+      p.vx = p.slideDir * SLIDE_SPEC.speed;
+      if (p.slideAir) p.vy = 0; // erste Laenge exakt horizontal
+      state.message = `${p.name}: Slide!`;
+    } else if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
     else if (p.grounded && QUICK_KINDS.includes(kind)) p.vx = 0;
-    if (kind === 'dair') { p.vy = Math.max(p.vy, 140); p.vx *= 0.55; }
     if (kind === 'fair') p.vx += p.face * 70;
   };
   // Tomahawk-Grab: Greifen kurz vor der Landung druecken wird
@@ -3255,12 +3477,11 @@ export function stepPlayer(state, p, input, dt) {
     else p.vx *= 0.25;
     state.message = `${p.name}: ${GRAB_VARIANTS[kind].label}`;
   };
-  // Stampfattacke (Leon): Stick/Pad nach unten in der Luft
-  // oder S auf der Tastatur (Unten-Belegung), frisch gedrueckt,
-  // ohne Angriffs-Knopf. Runter+Schnell = Stampfschlag (dair),
-  // Runter+Spezial = Bombe, Runter+Schild = Air-Dodge: die
-  // Knopf-Moves haben Vorrang, wenn sie im selben Moment kommen.
-  if (downPressed && !input.up && !p.grounded && !p.poundUsed &&
+  // Stampfattacke (Leon, 2026-12-29): eigener Knopf, NICHT
+  // mehr Stick nach unten. Stick/Pad runter = Ducken/Slide/
+  // Plattform/Leiter und loest Pound nie aus. Runter+Schnell
+  // = Slide, Runter+Spezial = Bombe, Runter+Schild = Air-Dodge.
+  if (input.poundPressed && !p.grounded && !p.poundUsed &&
       !p.poundPhase && p.attackT <= 0 && !p.charging && !p.football &&
       p.missileFreezeT <= 0 && p.dodgeT <= 0 && !shieldLocked &&
       !quickPressed && !specialPressed && !shieldPressed && !input.jumpPressed &&
@@ -3406,7 +3627,9 @@ export function stepPlayer(state, p, input, dt) {
   }
 
   if (p.attackT > 0) {
+    const wasSlide = p.attackKind === 'slide';
     p.attackT -= dt;
+    if (wasSlide && p.attackT <= 0 && p.grounded) p.vx *= 0.35;
     if (p.attackKind === 'screw' && p.screwTarget < 0 && !p.hitDone &&
         p.football && !p.footballApex && p.vy < 0) {
       // Ball-Hitbox trifft ab Angriffsstart (nur der Ball).
@@ -3437,13 +3660,8 @@ export function stepPlayer(state, p, input, dt) {
       const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
       const foeBox = playerBodyBox(foe, foeX);
-      // Wirbeltritt schuetzt den Kopf nicht (Leon): faellt der
-      // Gegner von oben auf den Kopf, darf das Bein ihn nicht
-      // vorher wegtreffen – der Stomp in step() zaehlt.
-      const stompingMe = p.attackKind === 'down' && foe.vy > 120 &&
-        foe.y + foe.h - p.y < 30 && overlap(
-          { x: p.x, y: p.y, w: p.w, h: 30 }, foeBox);
-      if (!stompingMe) {
+      {
+
         for (const box of attackHitboxes(p)) {
           if (!overlap(box, foeBox)) continue;
           const cfg2 = attackTiming(p);
@@ -3452,8 +3670,7 @@ export function stepPlayer(state, p, input, dt) {
           const knock = { percentDamage: multi
               ? DAMAGE_SPEC.fairMulti : percentDamageFor(p.attackKind),
             ...(p.attackKind === 'up' ? { x: 180, y: -560 }
-            : p.attackKind === 'down' ? { x: 330, y: -180 }
-            : p.attackKind === 'dair' ? { x: 90, y: 720 }
+            : p.attackKind === 'slide' ? { x: 0, y: SLIDE_SPEC.throwVy, shieldDamage: 7 }
             : p.attackKind === 'bair' ? { x: 560, y: -300 }
             : p.attackKind === 'dash' ? { x: 500, y: -240 }
             : p.attackKind === 'jab3' ? { x: 480, y: -260 }
@@ -3464,9 +3681,20 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'uair' ? { x: 240, y: -520 } : {}) };
           if (p.attackKind === 'grab') {
             if (tryGrab(state, p, foe)) p.hitDone = true;
-          } else if (hurt(state, p, foe, box.dir, knock)) {
-            p.hitDone = true;
-            if (multi) { foe.invuln = Math.min(foe.invuln, 0.07); p.nextHitT = 0.10; }
+          } else {
+            const pctBefore = foe.percent;
+            const res = hurt(state, p, foe, box.dir, knock);
+            if (res) {
+              p.hitDone = true;
+              // Kuss-Sound nur bei echtem Slide-Treffer mit
+              // Prozent-Abzug (Leon), nicht bei Block/Clash/Tank.
+              if (p.attackKind === 'slide' && res === true &&
+                  foe.percent < pctBefore) {
+                state.kissCount = (state.kissCount || 0) + 1;
+                state.message = `${p.name}: Slide-Treffer 💋 (−5 %, Gegner 2 Längen hoch)`;
+              }
+              if (multi) { foe.invuln = Math.min(foe.invuln, 0.07); p.nextHitT = 0.10; }
+            }
           }
           break;
         }
@@ -3476,116 +3704,189 @@ export function stepPlayer(state, p, input, dt) {
 }
 
 export function botInput(state, dt, botPlayerId = 1) {
-  const profile = botProfile(state.botLevel ?? 7);
+  const level = state.botLevels?.[botPlayerId] ?? state.botLevel ?? 7;
+  const profile = botProfile(level);
   const me = state.players[botPlayerId] || state.players[1];
   const foe = foeFor(state, me);
-  const foeDx = loopDelta(me.x, foe.x);
-  let dx = foeDx;
-  // Bot sammelt wie ein Mensch: Gegner weit weg oder Sprite direkt
-  // daneben = zum Sprite laufen, sonst Kampf gegen den Gegner
-  // (auf Distanz laedt er weiter den Ladungsschuss).
-  const spriteDx = state.sprite?.active
-    ? loopDelta(me.x + me.w / 2, state.sprite.x) : Infinity;
-  const spriteTarget = Math.abs(foeDx) > 620 ||
-    (Math.abs(spriteDx) < 90 && Math.abs(foeDx) > 260);
-  const targetY = spriteTarget ? (state.sprite?.y ?? foe.y) : foe.y;
-  if (spriteTarget) dx = spriteDx;
-  // Bot nutzt dieselben zwei Knoepfe wie ein Mensch, strikt
-  // getrennt: Schnellangriff nah, Spezialangriff auf Distanz /
-  // Recovery. Keine unmoeglichen Kombinationen.
-  const input = { left: dx < -52, right: dx > 52, up: false, down: false,
+  // Deterministischer Bot-Zufall (Training reproduzierbar):
+  // Fehler/Aim je Stufe, keine Cheats, nur Eingaben wie Mensch.
+  if (me._botRngState === undefined || me._botLevelSeen !== level) {
+    me._botLevelSeen = level;
+    me._botRngState = ((state.seed || 1) * 2654435761 +
+      (botPlayerId + 1) * 40503 + level * 65599) >>> 0;
+    me._botAim = 0; me._botT = 0;
+  }
+  const rng = () => {
+    let a = me._botRngState = (me._botRngState + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const roll = prob => rng() < prob;
+  const foeDxRaw = loopDelta(me.x, foe.x);
+  const foeDx = foeDxRaw + (foe.vx || 0) * profile.prediction;
+  const foeDy = foe.y - me.y;
+  // Sprite-Routing: aktive + gefallene Sprites. Hoehere Stufen
+  // priorisieren Sprites frueher und holen Gefallene zurueck,
+  // niedrige laufen nur bei grosser Distanz / direkter Naehe.
+  let collect = null;
+  if (state.sprite?.active) collect = state.sprite;
+  for (const d of state.droppedSprites || []) {
+    if (!collect || Math.abs(loopDelta(me.x, d.x)) <
+        Math.abs(loopDelta(me.x, collect.x))) collect = d;
+  }
+  const spriteDx = collect
+    ? loopDelta(me.x + me.w / 2, collect.x) : Infinity;
+  const foeWeak = (foe.percent ?? 500) <= 130 && level >= 7;
+  const spriteTarget = !!collect && !foeWeak && (
+    Math.abs(foeDxRaw) > 950 - level * 55 ||
+    (Math.abs(spriteDx) < 45 + level * 9 &&
+     Math.abs(foeDxRaw) > 170 + level * 14));
+  let dx = spriteTarget ? spriteDx : foeDx;
+  const targetY = spriteTarget ? (collect?.y ?? foe.y) : foe.y;
+  const aimDx = dx + (me._botAim || 0);
+  const input = { left: aimDx < -profile.deadband,
+    right: aimDx > profile.deadband, up: false, down: false,
     jump: false, jumpPressed: false, shield: false, shieldPressed: false,
     quick: false, quickPressed: false, special: false, specialPressed: false,
-    attack: false, attackPressed: false, grab: false, grabPressed: false };
-  // Bot-Schild wie ein Mensch: erst reagieren, wenn der Angriff
-  // sichtbar laeuft (Reaktionszeit), kurz halten, dann loslassen.
-  // Bei schwachem Schild lieber wegrollen statt Bruch riskieren.
+    attack: false, attackPressed: false, grab: false, grabPressed: false,
+    pound: false, poundPressed: false,
+    sprint: false, sprintPressed: false, sprintHeld: false };
+  const stop = () => { input.left = input.right = false; };
+  const faceFoe = () => {
+    // Wie ein Mensch erst umdrehen (steuern), dann angreifen.
+    if (Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face) {
+      input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+      me._botT = Math.min(me._botT || 0, 0.045);
+      return false;
+    }
+    return true;
+  };
+  // Ausweichen/Rolle/Spot: erst Schild hoch, dann frische
+  // Richtung (menschliche Sequenz, kein Instant-Roll).
   if (me._botRoll > 0) {
     me._botRoll -= dt;
-    input.shield = true; input.shieldPressed = false;
-    input.left = foeDx > 0; input.right = foeDx < 0; // frische Richtung = Rolle
+    input.shield = true; stop();
+    if (me._botRollKind === 'spot') input.down = true;
+    else { input.left = me._botRollDir < 0; input.right = me._botRollDir > 0; }
     return input;
   }
   if (me._botShield > 0) {
     me._botShield -= dt;
-    input.shield = me._botShield > 0;
-    input.left = input.right = false;
+    input.shield = me._botShield > 0; stop();
+    if (!input.shield && profile.punish) me._botT = 0; // sofort punishen
     return input;
   }
+  if (me.heldBy >= 0) { stop(); return input; }
+  // Verteidigung: Angriff/Projektil erst nach Reaktionszeit
+  // sehen, Fehlerquote je Stufe (ein Wurf pro Angriff).
   const foeCfg = FIGHT.attacks[foe.attackKind];
+  const foeAge = foe.attackT > 0 && foeCfg ? foeCfg.time - foe.attackT : 0;
+  const attackKey = `${foe.attackKind}:${Math.round((state.t - foeAge) * 20)}`;
+  const foeRange = foe.attackKind === 'slide' ? 300
+    : foe.attackKind === 'grab' ? 190 : 135;
   const foeAttackSeen = foe.attackT > 0 && foeCfg &&
-    (foeCfg.time - foe.attackT) > profile.reaction && Math.abs(foeDx) < 125 &&
-    Math.abs(foe.y - me.y) < 80 && foe.face === -Math.sign(foeDx);
-  const projectileSeen = (state.projectiles || []).some(pr =>
-    pr.owner === foe.id && Math.sign(pr.vx) === Math.sign(loopDelta(pr.x, me.x)) &&
-    Math.abs(loopDelta(pr.x, me.x)) < 170 && Math.abs(pr.y - (me.y + 40)) < 70);
+    (foeAge > profile.reaction ||
+     (level >= 10 && foeAge > 0.02)) && Math.abs(foeDxRaw) < foeRange &&
+    Math.abs(foeDy) < 90 &&
+    (foe.attackKind === 'slide' || foe.face === -Math.sign(foeDxRaw));
+  const incoming = (state.projectiles || []).find(pr =>
+    pr.owner === foe.id &&
+    Math.sign(pr.vx) === Math.sign(loopDelta(pr.x, me.x)) &&
+    Math.abs(loopDelta(pr.x, me.x)) < 90 + level * 22 &&
+    Math.abs(pr.y - (me.y + 40)) < 78);
   if (profile.shield && me.grounded && me.attackT <= 0 && !me.charging &&
-      me.shieldBreakT <= 0 && (foeAttackSeen || projectileSeen)) {
-    if (profile.roll && me.shieldHp < 28 && foeAttackSeen) {
-      // Wie ein Mensch: erst Schild hoch, dann Richtung frisch
-      // druecken = Rolle (Schild+gehaltene Richtung rollt nicht).
-      me._botRoll = 0.05;
-      input.shield = true; input.shieldPressed = true;
-      input.left = input.right = false;
+      me.shieldBreakT <= 0 && (foeAttackSeen || incoming)) {
+    if (me._botDefKey !== attackKey + (incoming ? ':p' : '')) {
+      me._botDefKey = attackKey + (incoming ? ':p' : '');
+      me._botDefOk = roll(profile.shieldUse);
+    }
+    if (me._botDefOk) {
+      // Ducken unter Rakete/kleinem Ball statt Schild (Stufe 8+)
+      if (incoming && level >= 8 && me.grounded &&
+          incoming.r <= 13 && incoming.y < me.y + 42) {
+        stop(); input.down = true; return input;
+      }
+      if (profile.spotDodge && foe.attackKind === 'grab') {
+        me._botRoll = 0.05; me._botRollKind = 'spot';
+        input.shield = true; input.shieldPressed = true; stop();
+        return input;
+      }
+      if (profile.roll && (me.shieldHp < 34 || foe.attackKind === 'grab')) {
+        me._botRoll = 0.05; me._botRollKind = 'roll';
+        me._botRollDir = foeDxRaw > 0 ? -1 : 1;
+        input.shield = true; input.shieldPressed = true; stop();
+        return input;
+      }
+      me._botShield = level >= 7 && foe.attackT > 0
+        ? Math.max(0.20, Math.min(0.75, foe.attackT + 0.05))
+        : 0.58 - level * 0.03;
+      input.shield = true; input.shieldPressed = true; stop();
       return input;
     }
-    me._botShield = 0.38;
-    input.shield = true; input.shieldPressed = true;
-    input.left = input.right = false;
-    return input;
   }
-  // Bot laedt den Ladungsschuss wie ein Mensch als Toggle:
-  // Spezial einmal druecken startet/setzt fort, Laden laeuft
-  // ohne Halten, Spezial erneut druecken feuert. Nie Schnell.
-  if (me._botCharge > 0) {
-    if (!me.charging) { me._botCharge = 0; }
+  // Ladung: Toggle wie Mensch. Hoehere Stufen laden laenger,
+  // speichern bei Gefahr per Schild und setzen fort.
+  if (me._botCharge > 0 || me.charging) {
+    if (!me.charging) me._botCharge = 0;
     else {
-      me._botCharge -= dt;
-      input.left = input.right = false; me.face = Math.sign(foeDx) || me.face;
-      if (me._botCharge <= 0) {
+      me._botCharge -= dt; stop();
+      const foeClose = Math.abs(foeDxRaw) < 170 && Math.abs(foeDy) < 90;
+      const wrongWay = Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face;
+      if (profile.storeCharge && (foeClose || wrongWay) &&
+          me._botCharge > 0.15) {
+        input.shield = true; input.shieldPressed = true; // speichert
+        me._botCharge = 0;
+        return input;
+      }
+      if (me._botCharge <= 0 && foe.shielding && level >= 7) {
+        input.shield = true; input.shieldPressed = true; // speichern
+        me._botCharge = 0;
+      } else if (me._botCharge <= 0 && !wrongWay) {
         input.special = true; input.specialPressed = true;
+      } else if (me._botCharge <= 0 && wrongWay && level < 8) {
+        input.special = true; input.specialPressed = true; // Fehler
       }
       return input;
     }
   }
-  // Bot greift wie ein Mensch (Leon): doppelte Reichweite durchs
-  // Schild; haelt selbst = bis zu 3 Grab-Schlaege a 10 %, dann
-  // frisch in eine Richtung steuern = Wurf. Festgehalten kann
-  // er sich nicht frueher befreien (2-s-Regel gilt auch fuer ihn).
-  if (me.heldBy >= 0) {
-    input.left = input.right = input.up = input.down = false;
-    return input;
-  }
-  // Bot klettert Leitern wie ein Mensch: Ziel deutlich oben =
-  // zur naechsten Leiter laufen und hoch, Ziel unten = runter.
   if (me.climbing) {
-    input.left = input.right = false;
-    input.up = targetY < me.y - 30;
-    input.down = !input.up && targetY > me.y + 90;
-    if (!input.up && !input.down) { // auf Hoehe: abspringen zum Ziel
+    stop();
+    if (targetY < me.y - 30) input.up = true;
+    else if (targetY > me.y + 90) input.down = true;
+    else {
       input.jump = true; input.jumpPressed = true;
       if (dx < 0) input.left = true; else input.right = true;
     }
     return input;
   }
-  if (me.poundPhase && targetY < me.y - 120) {
-    // Pound-Cancel zum Fliegen nutzt auch der Bot (Leon)
-    input.jump = true; input.jumpPressed = true;
-    input.left = input.right = input.down = false;
+  if (me.poundPhase && (targetY < me.y - 120 || me._botPoundFly)) {
+    me._botPoundFly = false; me._botPoundFlyCd = 0.9;
+    input.jump = true; input.jumpPressed = true; stop();
     return input;
   }
-  if (me.grounded && targetY > me.y + 150 && !(me.chargeT > 0)) {
-    // Bot faellt wie ein Mensch durch Plattformen nach unten
+  // Plattform-Durchfallen (Stufe 3+ sicher, darunter selten)
+  if (me.grounded && targetY > me.y + 150 && !(me.chargeT > 0) &&
+      level >= 3) {
     const feetTy = Math.floor((me.y + me.h + 2) / UNIT);
     const cxTx = Math.floor((me.x + me.w / 2) / UNIT);
     const onPlatform = [cxTx - 1, cxTx, cxTx + 1]
       .map(tx => blockAt(tx, feetTy)).some(b => b && b.oneWay);
-    if (onPlatform) {
-      input.left = input.right = false; input.down = true;
-      return input;
-    }
+    if (onPlatform) { stop(); input.down = true; return input; }
   }
-  if (me.grounded && Math.abs(targetY - me.y) > 150 && !(me.chargeT > 0)) {
+  // Wand direkt voraus: erst hochspringen, sonst blockiert
+  // Leiter-Routing das Anti-Stuck (Portal-Wand-Fall).
+  if (me.grounded && me.attackT <= 0 && !me.charging &&
+      Math.abs(dx) > 80 && probeWall(me) === Math.sign(dx) &&
+      roll(0.25 + level * 0.075)) {
+    input.jump = true; input.jumpPressed = true;
+    return input;
+  }
+  // Leitern: hohe Stufen routen frueh, niedrige nur bei
+  // deutlichem Hoehenunterschied.
+  if (me.grounded && Math.abs(targetY - me.y) > 260 - level * 14 &&
+      Math.abs(dx) < 340 + level * 42 && !(me.chargeT > 0) &&
+      !(me._botStuckT > 0)) {
     const wantUp = targetY < me.y;
     let best = null, bestDx = Infinity;
     for (const lad of laddersOf(state)) {
@@ -3597,48 +3898,54 @@ export function botInput(state, dt, botPlayerId = 1) {
         : Math.abs(feet - lad.top * UNIT) < 60 && lad.bottom * UNIT > feet;
       if (usable && Math.abs(d) < Math.abs(bestDx)) { best = lad; bestDx = d; }
     }
-    if (best) {
+    if (best && Math.abs(bestDx) < 300 + level * 24) {
       if (Math.abs(bestDx) > 26) {
         input.left = bestDx < 0; input.right = bestDx > 0;
-      } else if (wantUp) {
-        input.left = input.right = false; input.up = true;
-      } else {
-        input.left = input.right = false; input.down = true;
-      }
+      } else if (wantUp) { stop(); input.up = true; }
+      else { stop(); input.down = true; }
       return input;
     }
   }
   if (me.holding) {
-    input.left = input.right = input.up = input.down = false;
-    if ((me.pummelCount || 0) < GRAB_SPEC.pummelMax && me.pummelCd <= 0) {
+    stop();
+    const maxPummel = Math.min(profile.pummelMax, GRAB_SPEC.pummelMax);
+    // Nach 3. Schlag nur 0,5 s Wurf-Fenster (Leon): Bot wirft
+    // sofort, auch niedrige Stufen (sie schlagen seltener zu).
+    if ((me.pummelCount || 0) < maxPummel && me.pummelCd <= 0 &&
+        !((foe.percent ?? 500) <= 35 && level >= 8)) {
       input.grab = true; input.grabPressed = true;
-    } else if ((me.pummelCount || 0) >= GRAB_SPEC.pummelMax) {
-      // Nach dem dritten Schlag frisch werfen: schwacher Gegner
-      // Bodenschlag/Abpraller, sonst vorwaerts.
-      if ((foe.percent ?? PERCENT_SPEC.max) <= 220) input.down = true;
+    } else if ((me.pummelCount || 0) >= maxPummel ||
+        ((foe.percent ?? 500) <= 35 && level >= 8)) {
+      if ((foe.percent ?? 500) <= 220) input.down = true;
       else if (me.face > 0) input.right = true;
       else input.left = true;
     }
     return input;
   }
-  if (profile.grab && me.grounded && foe.shielding && Math.abs(foeDx) < 175 &&
-      Math.abs(foe.y - me.y) < 70 && me.attackCd <= 0 && me.attackT <= 0) {
-    me.face = Math.sign(foeDx) || me.face;
-    input.grab = true; input.grabPressed = true;
-    input.left = input.right = false;
+  // Grab kontert Schild (Stufe 4+), Reichweite/Aim je Stufe.
+  if (profile.grab && me.grounded && foe.shielding &&
+      Math.abs(foeDx) < 128 + level * 6 && Math.abs(foeDy) < 70 &&
+      me.attackCd <= 0 && me.attackT <= 0 && roll(0.35 + level * 0.065)) {
+    if (!faceFoe()) return input;
+    input.grab = true; input.grabPressed = true; stop();
     return input;
   }
-  // Anti-Stuck wie ein Mensch: haengt der Bot an Portal/Wand mit
-  // Decke darueber, laeuft er kurz die andere Richtung um die
-  // Map (Loop) statt ewig dagegen zu springen.
-  if (Math.abs(dx) > 90 && me.attackT <= 0 && !me.charging &&
-      Math.abs(me.x - (me._botLastX ?? me.x)) < 3)
-    me._botStuckT = (me._botStuckT || 0) + dt;
-  else me._botStuckT = 0;
-  me._botLastX = me.x;
-  if (me._botStuckT > 0.55 && !(me._botDetourT > 0)) {
+  // Anti-Stuck: Fortschritt messen (auch Wand/Slide), niedrige
+  // Stufen haengen laenger, hohe springen/umgehen sofort.
+  me._botSampleT = (me._botSampleT || 0) + dt;
+  if (me._botSampleT >= 0.5) {
+    const moved = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x)) +
+      Math.abs(me.y - (me._botSampleY ?? me.y));
+    if (Math.abs(dx) > 90 && me.attackT <= 0 && !me.charging &&
+        !me.climbing && moved < 34)
+      me._botStuckT = (me._botStuckT || 0) + 0.5;
+    else me._botStuckT = 0;
+    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y;
+  }
+  if (me._botStuckT > 1.6 - level * 0.13 && !(me._botDetourT > 0)) {
     me._botDetourT = 0.85; me._botDetourDir = -Math.sign(dx) || 1;
     me._botStuckT = 0;
+    if (me.grounded) { input.jump = true; input.jumpPressed = true; }
   }
   if (me._botDetourT > 0) {
     me._botDetourT -= dt;
@@ -3648,61 +3955,268 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return input;
   }
-  // Bot weicht Gegnern aus wie ein Mensch: Boden-Gegner voraus
-  // = drueberspringen (oder auf den Kopf).
-  const enemyAhead = (state.enemies || []).some(e => e.state !== 'dead' &&
-    Math.sign(loopDelta(me.x + me.w / 2, e.x + e.w / 2)) === Math.sign(dx) &&
-    Math.abs(loopDelta(me.x + me.w / 2, e.x + e.w / 2)) < 78 &&
-    Math.abs((e.y + e.h) - (me.y + me.h)) < 60);
-  if (me.grounded && enemyAhead && Math.abs(dx) > 60) {
+  // Gegner (NPC) ausweichen / slide-angreifen.
+  const enemyNear = (state.enemies || []).find(e => e.state !== 'dead' &&
+    Math.abs(loopDelta(me.x + me.w / 2, e.x + e.w / 2)) < 55 + level * 8 &&
+    Math.abs((e.y + e.h) - (me.y + me.h)) < 95);
+  if (me.grounded && enemyNear && roll(0.2 + level * 0.08)) {
     input.jump = true; input.jumpPressed = true;
   }
-  // Bot stampft wie ein Mensch: ueber dem Gegner in der Luft
-  // Stick runter (kein Knopf), einmal pro Luftphase.
+  // Stampfattacke eigener Knopf (Leon): ueber Gegner in Luft.
   if (profile.pound && !me.grounded && !me.poundUsed && !me.poundPhase &&
       me.attackT <= 0 && !me.charging && !spriteTarget &&
-      Math.abs(foeDx) < 42 && foe.y - me.y > 90 && foe.y - me.y < 300) {
-    input.down = true; input.left = input.right = false;
+      Math.abs(foeDx) < 82 - level * 5 && foeDy > 90 && foeDy < 320 &&
+      roll(0.3 + level * 0.07)) {
+    input.pound = true; input.poundPressed = true; stop();
     return input;
   }
-  me._botT = (me._botT || 0) - dt;
-  if (me._botT <= 0) {
-    me._botT = profile.decision;
-    // Recovery: tief in der Luft = Schraubenwirbel (Spezial hoch)
-    if (!me.grounded && !me.screwUsed && me.vy > 260 &&
-        me.y > foe.y + 130 && me.attackCd <= 0) {
-      input.special = true; input.specialPressed = true; input.up = true;
-      input.left = input.right = false;
+  // Pound-Cancel-Fliegen als Recovery/Route (Stufe 8+).
+  me._botPoundFlyCd = Math.max(0, (me._botPoundFlyCd || 0) - dt);
+  const headroom = (() => {
+    const tx = Math.floor((me.x + me.w / 2) / UNIT);
+    for (let ty = Math.floor(me.y / UNIT) - 1;
+         ty >= Math.floor(me.y / UNIT) - 4; ty--) {
+      const b = blockAt(tx, ty);
+      if (b && b.solid && !b.oneWay) return false;
+    }
+    return true;
+  })();
+  if (profile.poundFly && !me.grounded && !me.poundUsed &&
+      !me.poundPhase && me.vy > 120 && targetY < me.y - 190 &&
+      me.attackT <= 0 && !me.charging && headroom &&
+      me._botPoundFlyCd <= 0) {
+    me._botPoundFly = true;
+    input.pound = true; input.poundPressed = true; stop();
+    return input;
+  }
+  // Wall-Jump / Triple / Doppelsprung (Movement-Techniken).
+  if (profile.wallJump && me.wallSliding && roll(0.45 + level * 0.055) &&
+      (targetY < me.y - 40 || Math.abs(foeDxRaw) < 220)) {
+    input.jump = true; input.jumpPressed = true;
+    return input;
+  }
+  if (profile.triple && me.grounded && me.chainWindow > 0 &&
+      me.sprinting && Math.abs(me.vx) > MOVE.tripleMinSpeed &&
+      me._botTripleKey !== `${me.chainStage}:${Math.round(state.t * 4)}`) {
+    me._botTripleKey = `${me.chainStage}:${Math.round(state.t * 4)}`;
+    if (roll(0.35 + level * 0.065)) {
+      input.jump = true; input.jumpPressed = true;
       return input;
     }
-    if (profile.charge && me.grounded && Math.abs(foeDx) > 210 && Math.abs(foeDx) < 460 &&
-        Math.abs(foe.y-me.y) < 60 && me.attackCd <= 0 && !me.charging) {
-      me._botCharge = Math.max(0.05, 1.25 - (me.chargeT || 0));
-      input.special = true; input.specialPressed = true;
-      input.left = input.right = false; me.face = Math.sign(foeDx) || me.face;
-      return input;
-    }
-    if (Math.abs(foeDx) < 96 && Math.abs(foe.y - me.y) < 70) {
+  }
+  if (profile.doubleJump && !me.grounded && me.airJump &&
+      me.vy > 330 && me.y > targetY + 150 && me.attackT <= 0 &&
+      roll(0.3 + level * 0.07)) {
+    input.jump = true; input.jumpPressed = true;
+    return input;
+  }
+  // Whiff-Punish / Charge-Interrupt hoher Stufen, reaktiv.
+  if (level >= 8 && me.attackCd <= 0 && me.attackT <= 0 && !me.charging &&
+      !spriteTarget && Math.abs(foeDy) < 85) {
+    const foeCfg2 = FIGHT.attacks[foe.attackKind];
+    const whiff = foe.attackT > 0 && foeCfg2 &&
+      foeAge > foeCfg2.windup + foeCfg2.active;
+    if ((whiff && Math.abs(foeDx) > 110 && Math.abs(foeDx) < 330 &&
+        me.grounded && !foe.shielding) ||
+        (foe.charging && Math.abs(foeDx) > 110 &&
+         Math.abs(foeDx) < 320 && me.grounded)) {
+      if (!faceFoe()) return input;
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
-      // Gegner ueber mir = Axttritt (Schnell hoch), Gegner nah im
-      // Ruecken/beide Seiten = Wirbeltritt (Schnell runter), sonst Seite.
-      if (foe.y < me.y - 36 && Math.abs(foeDx) < 64) input.up = true;
-      else if (!me.grounded && foe.y > me.y + 50 && Math.abs(foeDx) < 60) input.down = true;
-      else if (Math.sign(foeDx) !== me.face && Math.abs(foeDx) < 72) input.down = true;
+      input.down = true; stop(); return input; // Slide-Punish
     }
-    if ((targetY < me.y - 70 && Math.abs(dx) < 220) ||
-        (me.grounded && Math.abs(me.vx) < 20 && Math.abs(dx) > 90) ||
-        (me.grounded && probeWall(me) === Math.sign(dx) && Math.abs(dx) > 70)) {
+  }
+  // Reaktiver Nahkampf hoher Stufen (nicht erst Decision-Tick)
+  // + Abstand halten, solange Angriff im Cooldown ist.
+  if (!spriteTarget && Math.abs(foeDx) < 112 && Math.abs(foeDy) < 85 &&
+      me.attackT <= 0 && !me.charging) {
+    if (me.attackCd <= 0 && level >= 6 && roll(profile.attackUse)) {
+      if (!faceFoe()) return input;
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      if (!me.grounded && foeDy < -36) input.up = true;
+      else if (me.grounded && foeDy < -36 && Math.abs(foeDx) < 70)
+        input.up = true;
+      else if (Math.abs(foeDx) > 68) {
+        input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+      } else stop();
+      return input;
+    }
+    if (me.attackCd > 0.12 && level >= 7 && Math.abs(foeDx) < 72 &&
+        foe.attackT > 0) {
+      input.left = foeDxRaw > 0; input.right = foeDxRaw < 0;
+      return input;
+    }
+  }
+  // Reaktive Navigation: Wand hoch, Ziel oben, Sprint an.
+  if (me.grounded && me.attackT <= 0 && !me.charging &&
+      Math.abs(dx) > 80) {
+    const wall = probeWall(me);
+    if (wall === Math.sign(dx) && roll(0.25 + level * 0.075)) {
+      input.jump = true; input.jumpPressed = true;
+    } else if (targetY < me.y - 70 && Math.abs(dx) < 360 &&
+        roll(0.2 + level * 0.08)) {
       input.jump = true; input.jumpPressed = true;
     }
-    // Weit weg: Sprint-Toggle wie ein Mensch einschalten
-    if (profile.sprint && me.grounded && Math.abs(dx) > 520 && !me.sprinting) {
+    if (profile.sprint && Math.abs(dx) > 320 && !me.sprinting &&
+        roll(0.3 + level * 0.07)) {
       input.sprint = true; input.sprintPressed = true;
     }
   }
+  me._botT = (me._botT || 0) - dt;
+  if (me._botT > 0) {
+    if (me._botHesitateT > 0) { me._botHesitateT -= dt; stop(); }
+    return input;
+  }
+  me._botT = profile.decision;
+  me._botAim = (rng() * 2 - 1) * profile.aimError;
+  // Fehler der Stufe: zoegern, falsch springen/angreifen.
+  if (roll(profile.errorRate)) {
+    const kind = rng();
+    if (kind < 0.45) me._botHesitateT = (1.05 - level * 0.09) * (0.5 + rng());
+    else if (kind < 0.7 && me.grounded) {
+      input.jump = true; input.jumpPressed = true;
+    } else if (me.attackCd <= 0 && me.attackT <= 0) {
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      if (profile.slide && rng() < 0.35) input.down = true;
+    }
+    return input;
+  }
+  const foeWhiff = foe.attackT > 0 && foeAge > (foeCfg?.windup || 0) +
+    (foeCfg?.active || 0) && Math.abs(foeDxRaw) < 340;
+  // Recovery / Up-Special Fussball.
+  if (profile.screw && !me.grounded && !me.screwUsed && me.vy > 260 &&
+      me.y > foe.y + 130 && me.attackCd <= 0) {
+    input.special = true; input.specialPressed = true; input.up = true;
+    stop(); return input;
+  }
+  if (profile.football && me.attackCd <= 0 && me.attackT <= 0 &&
+      Math.abs(foeDx) < 95 && foeDy < -55 && foeDy > -240 &&
+      roll(0.55 + level * 0.045)) {
+    if (!faceFoe()) return input;
+    input.special = true; input.specialPressed = true; input.up = true;
+    stop(); return input;
+  }
+  // Volle gespeicherte Ladung feuert direkt (Leon), vor Rakete.
+  if (profile.charge && (me.chargeT || 0) >= 2.4 && me.grounded &&
+      me.attackCd <= 0 && Math.abs(foeDx) > 120 &&
+      Math.abs(foeDx) < 700 && Math.abs(foeDy) < 80 && !foe.shielding) {
+    if (!faceFoe()) return input;
+    input.special = true; input.specialPressed = true; stop();
+    return input;
+  }
+  // Bombe auf Gegner darunter, Rakete auf Distanz.
+  if (profile.bomb && me.attackCd <= 0 && me.bombCd <= 0 &&
+      Math.abs(foeDx) < 95 && foeDy > 75 && foeDy < 280 &&
+      roll(0.4 + level * 0.06)) {
+    input.special = true; input.specialPressed = true; input.down = true;
+    stop(); return input;
+  }
+  if (profile.missile && me.grounded && me.attackCd <= 0 &&
+      me.missileCd <= 0 && Math.abs(foeDx) > 270 && Math.abs(foeDx) < 640 &&
+      Math.abs(foeDy) < 70 && !foe.shielding &&
+      roll(0.25 + level * 0.07)) {
+    if (!faceFoe()) return input;
+    input.special = true; input.specialPressed = true;
+    input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+    return input;
+  }
+  // Charge starten/fortsetzen (gespeicherte volle feuert direkt
+  // ueber die normale Spezial-Regel in stepPlayer).
+  if (profile.charge && me.grounded && me.attackCd <= 0 && !me.charging &&
+      Math.abs(foeDx) > 215 && Math.abs(foeDx) < 560 &&
+      Math.abs(foeDy) < 70 && roll(0.3 + level * 0.07)) {
+    if (!faceFoe()) return input;
+    const desired = Math.abs(foeDx) > 900 ? profile.chargeSeconds
+      : Math.min(profile.chargeSeconds, 0.7 + level * 0.09);
+    me._botCharge = Math.max(0.05, desired - (me.chargeT || 0));
+    input.special = true; input.specialPressed = true; stop();
+    return input;
+  }
+  // Slide als Approach/Punish (Stufe 4+): Boden + Luft.
+  if (profile.slide && me.attackCd <= 0 && me.attackT <= 0 &&
+      !foe.shielding && Math.abs(foeDy) < 85 &&
+      ((me.grounded && Math.abs(foeDx) > 115 && Math.abs(foeDx) < 335) ||
+       (!me.grounded && Math.abs(foeDx) > 90 && Math.abs(foeDx) < 300 &&
+        foeDy > -30)) &&
+      roll((foeWhiff ? 0.75 : 0.28) + level * 0.06) &&
+      roll(profile.attackUse)) {
+    if (!faceFoe()) return input;
+    input.quick = true; input.quickPressed = true;
+    input.attack = true; input.attackPressed = true;
+    input.down = true; stop();
+    return input;
+  }
+  // Grab als Punish / gegen Schildbruch.
+  if (profile.grab && me.grounded && me.attackCd <= 0 && me.attackT <= 0 &&
+      Math.abs(foeDx) < 118 + level * 5 && Math.abs(foeDy) < 70 &&
+      (foe.shieldBreakT > 0 || foeWhiff || roll(0.12 + level * 0.05))) {
+    if (!faceFoe()) return input;
+    input.grab = true; input.grabPressed = true; stop();
+    return input;
+  }
+  // Nahkampf-Auswahl je Lage.
+  if (Math.abs(foeDx) < 118 && Math.abs(foeDy) < 85 &&
+      me.attackCd <= 0 && me.attackT <= 0 && roll(profile.attackUse)) {
+    if (!me.grounded) {
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      if (foeDy < -36 && Math.abs(foeDx) < 70) input.up = true;
+      else if (Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face) {
+        input.left = foeDxRaw < 0; input.right = foeDxRaw > 0; // Bair
+      } else if (Math.abs(foeDx) > 42) {
+        input.left = foeDxRaw < 0; input.right = foeDxRaw > 0; // Fair
+      }
+      return input;
+    }
+    if (foeDy < -36 && Math.abs(foeDx) < 70) {
+      if (!faceFoe()) return input;
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      input.up = true; stop(); return input;
+    }
+    if (!faceFoe()) return input;
+    input.quick = true; input.quickPressed = true;
+    input.attack = true; input.attackPressed = true;
+    if (Math.abs(foeDx) > 68) { // Ftilt / Dash-Attack im Lauf
+      input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+    } else stop(); // Jab-Kombo
+    return input;
+  }
+  // Block brechen: Kopfstoss von unten / Pound von oben.
+  if (profile.blockBreak && Math.abs(targetY - me.y) > 110) {
+    const tx = Math.floor((me.x + me.w / 2) / UNIT);
+    const headTy = Math.floor((me.y - 8) / UNIT);
+    const above = blockAt(tx, headTy);
+    if (me.grounded && targetY < me.y && above && isBreakableBlock(above)) {
+      input.jump = true; input.jumpPressed = true; return input;
+    }
+    const feetTy = Math.floor((me.y + me.h + 8) / UNIT);
+    const below = blockAt(tx, feetTy);
+    if (!me.grounded && !me.poundUsed && targetY > me.y &&
+        below && isBreakableBlock(below)) {
+      input.pound = true; input.poundPressed = true; stop();
+      return input;
+    }
+  }
+  if ((targetY < me.y - 70 && Math.abs(dx) < 230) ||
+      (me.grounded && Math.abs(me.vx) < 20 && Math.abs(dx) > 90) ||
+      (me.grounded && probeWall(me) === Math.sign(dx) && Math.abs(dx) > 70)) {
+    if (roll(0.35 + level * 0.065)) {
+      input.jump = true; input.jumpPressed = true;
+    }
+  }
+  // Sprint-Toggle verwalten: weit an, nah (hohe Stufen) aus.
+  if (profile.sprint && me.grounded && Math.abs(dx) > 430 && !me.sprinting) {
+    input.sprint = true; input.sprintPressed = true;
+  } else if (level >= 8 && me.grounded && me.sprinting &&
+      Math.abs(foeDxRaw) < 175 && !spriteTarget) {
+    input.sprint = true; input.sprintPressed = true;
+  }
   return input;
 }
+
 
 export function step(state, inputs, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
@@ -3800,12 +4314,12 @@ export function step(state, inputs, dt) {
     a.screwStunT > 0 || b.screwStunT > 0 || a.coffinT > 0 || b.coffinT > 0 ||
     a.dodgeT > 0 || b.dodgeT > 0; // Ausweichen: durch Spieler hindurch
   if (!linked && overlap(aBox, bBox)) {
-    // Stampfschlag (dair) hat Vorrang vor dem Stomp: er spikt,
+    // Slide hat Vorrang vor dem Stomp: er trifft mit der liegenden Form,
     // statt dass der Angreifer vom Kopf abprallt.
-    const aDair = a.attackT > 0 && a.attackKind === 'dair';
-    const bDair = b.attackT > 0 && b.attackKind === 'dair';
+    const aDair = a.attackT > 0 && a.attackKind === 'slide';
+    const bDair = b.attackT > 0 && b.attackKind === 'slide';
     // Axttritt/Bohrtritt/Fussball sind Anti-Air: sie schuetzen den
-    // Kopf (anders als der Wirbeltritt, Kopf offen - Leon).
+    // Kopf (Slide ist tief, kein Anti-Air).
     const aAntiAir = a.attackT > 0 && ['up','uair','screw'].includes(a.attackKind);
     const bAntiAir = b.attackT > 0 && ['up','uair','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
@@ -3868,7 +4382,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, sprintPulse: false, sprintHeld: false };
+  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, pound: false, sprintPulse: false, sprintHeld: false };
   let prev = [{},{},{},{}];
   let suppressPadJump = [false,false,false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto',
@@ -3884,10 +4398,18 @@ if (typeof document !== 'undefined') {
   let inputMode = 'keyboard-controller';
   try { if (JSON.parse(localStorage.getItem('snr2-inputMode') || 'null') === 'controller')
     inputMode = 'controller'; } catch {}
+  let deviceAssign = defaultDeviceAssign(inputMode);
+  try { deviceAssign = normalizeDeviceAssign(
+    JSON.parse(localStorage.getItem('snr2-deviceAssign') || 'null'),
+    inputMode); } catch {}
+  const saveDeviceAssign = () => { try {
+    localStorage.setItem('snr2-deviceAssign',
+      JSON.stringify(deviceAssign)); } catch {} };
   const connectedPadList = () => navigator.getGamepads
     ? [...navigator.getGamepads()].filter(Boolean) : [];
   const assignedPad = (player, pads = connectedPadList()) => {
-    const assign = inputAssignment(player, state.mode, inputMode);
+    const assign = deviceAssignFor(player, deviceAssign,
+      state.mode, inputMode);
     return assign.padIndex >= 0 ? pads[assign.padIndex] || null : null;
   };
   const padKey = pad => pad ? `${pad.index}:${pad.id}` : null;
@@ -4019,21 +4541,22 @@ if (typeof document !== 'undefined') {
   // Mehrfach, Deadzone/Kalibrierung, Sprint Toggle/Halten.
   // Rechtsklick belegbar, Kontextmenue per browser-guard.js aus.
   const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
-    'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'];
+    'Schnellangriff','Spezialangriff','Schild','Greifen',
+    'Stampfattacke','Sprint','Pause'];
   const defaultKeyBinds=()=>[
     {Links:['KeyA'],Rechts:['KeyD'],Oben:['KeyW'],Unten:['KeyS'],
      Sprung:['Space','KeyW'],Schnellangriff:['KeyF'],
      Spezialangriff:['KeyG'],Schild:['KeyH'],Greifen:['KeyJ'],
-     Sprint:['ShiftLeft'],Pause:['KeyP']},
+     Stampfattacke:['KeyK'],Sprint:['ShiftLeft'],Pause:['KeyP']},
     {Links:['ArrowLeft'],Rechts:['ArrowRight'],Oben:['ArrowUp'],
      Unten:['ArrowDown'],Sprung:['ArrowUp'],Schnellangriff:['Period'],
      Spezialangriff:['Slash'],Schild:['Comma'],Greifen:['KeyM'],
-     Sprint:['ShiftRight'],Pause:['Numpad0']},
-    {},{}];
+     Stampfattacke:['KeyN'],Sprint:['ShiftRight'],Pause:['Numpad0']},
+    {Stampfattacke:['Digit1']},{Stampfattacke:['Digit2']}];
   const defaultPadBinds=()=>Array.from({length:4},()=>({
     Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
     Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
-    Sprint:[3],Pause:[9]}));
+    Stampfattacke:[11],Sprint:[3],Pause:[9]})); // 11 = rechter Stick-Klick
   let customBindings=null;
   const loadCustomBindings=()=>{
     let raw={};
@@ -4043,7 +4566,9 @@ if (typeof document !== 'undefined') {
     const norm=(src,defaults)=>defaults.map((def,i)=>{
       const out={};
       for(const a of BIND_ACTIONS)
-        out[a]=raw.version>=2?asArr(src?.[i]?.[a])
+        out[a]=raw.version>=2
+          ?(src?.[i]&&Object.hasOwn(src[i],a)?asArr(src[i][a])
+            :[...(def[a]||[])]) // neue Aktion (Stampfattacke) migrieren
           :[...(def[a]||[]),...asArr(src?.[i]?.[a])
               .filter(v=>!(def[a]||[]).includes(v))];
       return out;
@@ -4192,7 +4717,7 @@ if (typeof document !== 'undefined') {
   // tippbar, alle anderen Inputs sind frei.
   function clearInputs() {
     keys.clear();
-    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = touch.grab = false;
+    touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = touch.grab = touch.pound = false;
     touch.sprintPulse = false; touch.sprintHeld = false;
     touchPointers.clear();
     mouseButtons.clear();
@@ -4208,7 +4733,8 @@ if (typeof document !== 'undefined') {
     // Zuordnung (Leon): Tastatur+Maus immer P1; im 2P-Modus ist
     // der erste gelistete Controller P2, der zweite P3 usw.
     // Touch bleibt P1. Zwei Knoepfe strikt getrennt.
-    const assign=inputAssignment(i,state.mode,inputMode);
+    const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode);
+    const touchHere=assign.touch;
     const pad=assign.padIndex>=0
       ?connectedPads()[assign.padIndex]||null:null;
     const dz=customBindings.deadzone[i]||{left:0.15,right:0.15};
@@ -4235,7 +4761,7 @@ if (typeof document !== 'undefined') {
     const quickKey=held('Schnellangriff');
     const specialKey=held('Spezialangriff');
     const attackKey=quickKey||specialKey;
-    const up=held('Oben')||(i===0&&touch.up)||ay<-0.55;
+    const up=held('Oben')||(touchHere&&touch.up)||ay<-0.55;
     // W/Oben + Angriff springt nicht erst los (Richtungs-Schlag):
     // Sprung zaehlt nur ueber eine Eingabe, die nicht zugleich
     // Oben ist, oder ohne Angriff.
@@ -4251,29 +4777,30 @@ if (typeof document !== 'undefined') {
         .some(b=>!upInputs.has(b)&&(typeof b==='number'
           ?!!pad?.buttons?.[b]?.pressed:!!stick[b]));
     let jump=(held('Sprung')&&(!attackKey||jumpDistinct))||
-      (i===0&&touch.jump);
-    let special=specialKey||(i===0&&touch.special);
+      (touchHere&&touch.jump);
+    let special=specialKey||(touchHere&&touch.special);
     if(suppressPadJump[i]){
       // Bestaetigen im Pause-Menue = weiter, kein Sprung/Spezial
       // (je Spieler, bis seine Knoepfe losgelassen sind)
       if(!held('Sprung')&&!held('Spezialangriff'))
         suppressPadJump[i]=false;
-      else{ jump=i===0&&touch.jump; special=i===0&&touch.special; }
+      else{ jump=touchHere&&touch.jump; special=touchHere&&touch.special; }
     }
     const sprintBind=held('Sprint');
     return {
-      left:held('Links')||(i===0&&touch.left)||ax<-0.35,
-      right:held('Rechts')||(i===0&&touch.right)||ax>0.35,
+      left:held('Links')||(touchHere&&touch.left)||ax<-0.35,
+      right:held('Rechts')||(touchHere&&touch.right)||ax>0.35,
       up,
-      down:held('Unten')||(i===0&&touch.down)||ay>0.55,
+      down:held('Unten')||(touchHere&&touch.down)||ay>0.55,
       jump,
-      quick:quickKey||(i===0&&touch.attack),
+      quick:quickKey||(touchHere&&touch.attack),
       special,
-      attack:quickKey||(i===0&&touch.attack),
-      shield:held('Schild')||(i===0&&touch.shield),
-      grab:held('Greifen')||(i===0&&touch.grab),
-      sprint:sprintBind||(i===0&&touch.sprintPulse),
-      sprintHeld:sprintBind||(i===0&&touch.sprintHeld),
+      attack:quickKey||(touchHere&&touch.attack),
+      shield:held('Schild')||(touchHere&&touch.shield),
+      grab:held('Greifen')||(touchHere&&touch.grab),
+      pound:held('Stampfattacke')||(touchHere&&touch.pound),
+      sprint:sprintBind||(touchHere&&touch.sprintPulse),
+      sprintHeld:sprintBind||(touchHere&&touch.sprintHeld),
       sprintHoldMode:customBindings.sprintMode==='hold',
     };
   }
@@ -4285,6 +4812,7 @@ if (typeof document !== 'undefined') {
       specialPressed: cur.special && !prev[i].special,
       shieldPressed: cur.shield && !prev[i].shield,
       grabPressed: cur.grab && !prev[i].grab,
+      poundPressed: cur.pound && !prev[i].pound,
       attackPressed: cur.quick && !prev[i].quick,
       sprintPressed: cur.sprint && !prev[i].sprint };
     prev[i] = cur;
@@ -4331,6 +4859,34 @@ if (typeof document !== 'undefined') {
     { armor:'#a855f7', armor2:'#7e22ce', helm:'#581c87', under:'#2e1065',
       visor:'#67e8f9', cannon:'#6b7280', cannon2:'#1f2937', light:'#f0abfc' },
   ];
+  function drawStoredChargeBlink(x, y, p) {
+    // Gespeicherte Ladung (Leon): kein Ball, Blinken vorne an
+    // der Waffe. Blau = Teil-Ladung, gelb = voll; Tempo und
+    // Staerke zeigen die Stufe.
+    const vis = chargeVisual(p, state.t);
+    if (vis.mode !== 'stored') return;
+    const r = 4 + vis.ratio * 6;
+    ctx.save();
+    ctx.globalAlpha = 0.25 + vis.blink * 0.75;
+    ctx.shadowColor = vis.color; ctx.shadowBlur = 6 + vis.blink * 14;
+    ctx.fillStyle = vis.color;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = vis.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, r + 3 + vis.blink * 4, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, r * 0.38), 0, 7); ctx.fill();
+    ctx.strokeStyle = vis.color; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const a = state.t * (3 + vis.ratio * 5) + i * Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * (r + 5), y + Math.sin(a) * (r + 5));
+      ctx.lineTo(x + Math.cos(a) * (r + 9 + vis.blink * 4),
+        y + Math.sin(a) * (r + 9 + vis.blink * 4));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   function drawDummy(p, camX) {
     const suit = SUITS[p.id] || SUITS[0]; // Fallback-Farben (Ball/Schild)
     const baseShift = nearestLoopX(p.x, camX + view.w / 2) - p.x;
@@ -4388,11 +4944,8 @@ if (typeof document !== 'undefined') {
           ctx.closePath(); ctx.fill();
         }
         ctx.restore();
-        if ((p.chargeT || 0) > 0) { // gespeicherte Ladung sichtbar
-          const cr = Math.min(20, chargeBallRadius(chargeRatio(p.chargeT)));
-          drawChargeBall(ctx, cx0, cy0 - r - cr - 4, cr,
-            chargeRatio(p.chargeT), state.t, p.face);
-        }
+        if ((p.chargeT || 0) > 0 && !p.charging)
+          drawStoredChargeBlink(cx0 + p.face * (r + 7), cy0, p);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
         ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
         ctx.restore(); continue;
@@ -4432,6 +4985,8 @@ if (typeof document !== 'undefined') {
           ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
           ctx.strokeRect(cx0 - r, cy0 - r, r*2, r*2); // Ball-Hitbox
         }
+        if ((p.chargeT || 0) > 0 && !p.charging)
+          drawStoredChargeBlink(cx0 + p.face * (r + 7), cy0, p);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
         ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
         ctx.restore(); continue;
@@ -4463,18 +5018,13 @@ if (typeof document !== 'undefined') {
         const straight = (dx, dy) => {
           foot = { x: hip.x + dx, y: hip.y + dy };
           knee = { x: hip.x + dx * 0.55, y: hip.y + dy * 0.55 }; };
-        if (kind === 'down') { // Wirbeltritt beide Beine exakt LEG_LENGTH
-          const reach = aext * LEG_LENGTH, tuck = Math.max(0, -ext) * 18;
-          if (reach < 4) { knee={x:hip.x+side*10,y:hip.y+16}; foot={x:hip.x+side*14,y:hip.y+34}; }
-          else straight(side * reach, tuck * 1.6);
-        } else if (kind === 'up' && side > 0) straight(f * 16 * aext, -aext * LEG_LENGTH); // Axttritt
+        if (kind === 'up' && side > 0) straight(f * 16 * aext, -aext * LEG_LENGTH); // Axttritt
         else if (kind === 'ftilt' && side > 0) straight(f * aext * LEG_LENGTH, -4 * aext);
         else if (kind === 'bair' && side > 0) straight(-f * aext * LEG_LENGTH, -10 * aext);
         else if (kind === 'nair') straight(side * f * aext * LEG_LENGTH * (side>0?1:0.85), side>0?-6:4);
         else if (kind === 'uair' || kind === 'screw') straight(side * aext * LEG_LENGTH * 0.8, -aext * LEG_LENGTH * 0.75);
         else if (p.poundPhase) { // Stampfattacke: Beine angezogen, Fuesse unten
           knee={x:hip.x+side*16,y:hip.y+8}; foot={x:hip.x+side*10,y:y+DUMMY.h-3}; }
-        else if (kind === 'dair') { knee={x:hip.x+side*12,y:hip.y+10}; foot={x:hip.x-side*8,y:hip.y+30}; }
         else if (kind === 'dash') { knee={x:hip.x-f*side*10,y:hip.y+20}; foot={x:hip.x-f*side*20,y:y+DUMMY.h-4}; }
         return { knee, foot };
       };
@@ -4488,12 +5038,11 @@ if (typeof document !== 'undefined') {
         });
       }
       // Energie-Ringe: Wirbeltritt nur Beinhoehe, Schraubenwirbel um den Koerper
-      if ((kind === 'down' || kind === 'uair' || kind === 'screw') && aext > 0.2) {
+      if ((kind === 'uair' || kind === 'screw') && aext > 0.2) {
         ctx.strokeStyle = kind === 'screw' ? 'rgba(103,232,249,.9)'
-          : kind === 'uair' ? 'rgba(103,232,249,.45)' : 'rgba(255,255,255,.35)';
+          : 'rgba(103,232,249,.45)';
         ctx.lineWidth = 3; ctx.beginPath();
-        if (kind !== 'down') ctx.ellipse(cx, y + 48, 42, 52, state.t * 9 % 3.14, 0, 7);
-        else ctx.ellipse(hip.x, hip.y, LEG_LENGTH * aext, 10, 0, 0, 7);
+        ctx.ellipse(cx, y + 48, 42, 52, state.t * 9 % 3.14, 0, 7);
         ctx.stroke();
       }
       // --- Futuristischer Character (Leon, Art-Overhaul):
@@ -4519,10 +5068,7 @@ if (typeof document !== 'undefined') {
       }
       let elbow, hand;
       const charging = !!p.charging;
-      if (kind === 'dair') {
-        hand = { x: shoulder.x + f * 8 * aext, y: shoulder.y + aext * ARM_LENGTH };
-        elbow = { x: shoulder.x + f * 4, y: shoulder.y + aext * DUMMY.upperArm };
-      } else if (kind === 'grab') { // Greifstrahl bis zur Klaue = Hitbox
+      if (kind === 'grab') { // Greifstrahl bis zur Klaue = Hitbox
         const reach = grabReach(p) * aext;
         hand = { x: shoulder.x + f * reach, y: shoulder.y };
         elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
@@ -4562,19 +5108,57 @@ if (typeof document !== 'undefined') {
         hand = { x: shoulder.x + 12, y: shoulder.y - 30 + ph * 11 };
       }
       const design = charArt(p.charId, p.id);
+      // Slide-Pose (Leon): liegend, Dreieck-Bein, Kopf auf Arm,
+      // Hand auf Oberschenkel, Ellenbogen zur Decke. Punkte aus
+      // slidePose() = dieselbe Form wie die Hitbox.
+      let slide = null;
+      if (kind === 'slide') {
+        const pose = slidePose({ ...p, x: p.x + shift });
+        const sp = pt => ({ x: pt.x - camX, y: pt.y });
+        slide = { blend: pose.blend, f, cx: pose.cx - camX,
+          groundY: pose.groundY, hip: sp(pose.hip),
+          shoulder: sp(pose.shoulder),
+          supportShoulder: sp(pose.supportShoulder),
+          head: sp(pose.head), supportElbow: sp(pose.supportElbow),
+          supportHand: sp(pose.supportHand),
+          topElbow: sp(pose.topElbow), topHand: sp(pose.topHand),
+          bentKnee: sp(pose.bentKnee), bentFoot: sp(pose.bentFoot),
+          extKnee: sp(pose.extKnee), extFoot: sp(pose.extFoot),
+          box: { ...pose.box, x: pose.box.x - camX } };
+      }
+      // Lade-Kugel vorne an der Waffe, Mittelpunkt direkt an
+      // der Waffenspitze (Leon), aber HINTER dem eigenen
+      // Character gezeichnet: grosse Kugel verdeckt den
+      // Hintergrund, nie den Character.
+      if (charging) {
+        const vis = chargeVisual(p, state.t);
+        const c = vis.center;
+        drawChargeBall(ctx, c.x + shift - camX, c.y, c.r,
+          vis.ratio, state.t, f);
+      }
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
-      const squash = p.grounded
+      const squash = kind === 'slide' ? 1 : p.grounded
         ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000)
         : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000));
       ctx.save();
       ctx.translate(cx, y + p.h); ctx.scale(2 - squash > 1.07 ? 1.03 : 1 / Math.sqrt(squash), squash);
       ctx.translate(-cx, -(y + p.h));
       drawCharacterBody(ctx, {
-        design, f, cx, y, drop, hip, shoulder, backShoulder,
-        legs,
-        backArm: drink ? null : { elbow: backElbow, hand: backHand },
-        cannon: { elbow, hand },
+        design, f, cx, y, drop: slide ? 0 : drop,
+        hip: slide ? slide.hip : hip,
+        shoulder: slide ? slide.shoulder : shoulder,
+        backShoulder: slide ? slide.supportShoulder : backShoulder,
+        legs: slide ? [
+          { side:-1, knee:slide.extKnee, foot:slide.extFoot },
+          { side:1, knee:slide.bentKnee, foot:slide.bentFoot }] : legs,
+        backArm: drink ? null : slide
+          ? { elbow: slide.topElbow, hand: slide.topHand }
+          : { elbow: backElbow, hand: backHand },
+        cannon: slide
+          ? { elbow: slide.supportElbow, hand: slide.supportHand }
+          : { elbow, hand },
+        slide,
         headTilt: drink ? drink.headTilt : 0,
         tint: p.damageTintT > 0
           ? Math.min(0.42, 0.16 + (p.damageTintLevel || 10) / 60 * 0.26) *
@@ -4622,13 +5206,12 @@ if (typeof document !== 'undefined') {
         ctx.beginPath();
         ctx.ellipse(cx, y + p.h - 3, 34, 9, 0, 0, 7); ctx.stroke();
       }
-      if (charging || (p.chargeT || 0) > 0) {
-        // Ladekugel waechst, Groesse = spaetere Hitbox. Nach
-        // Schild-Abbruch bleibt sie als gespeicherte Ladung
-        // sichtbar an der Kanone, bis Spezial weiterlaedt/feuert.
-        const ratio = chargeRatio(p.chargeT);
-        const r = chargeBallRadius(ratio);
-        drawChargeBall(ctx, hand.x - f * 12, hand.y, r, ratio, state.t, f);
+      if (!charging && (p.chargeT || 0) > 0) {
+        // Gespeichert: Ball verschwindet, Blinken vorne an der
+        // Waffe (Leon). Weiterladen zeigt den Wirbel-Ball wieder
+        // (hinter dem Character, Mittelpunkt Waffenspitze).
+        const tip = slide ? slide.supportHand : hand;
+        drawStoredChargeBlink(tip.x + f * 10, tip.y, p);
       }
       if (attackIsActive(p)) {
         ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
@@ -4756,7 +5339,7 @@ if (typeof document !== 'undefined') {
         ctx.stroke();
       }
       ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(p.name, cx, y - 8 + drop);
+      ctx.fillText(p.name, cx, (slide ? slide.box.y : y) - 8 + (slide ? 0 : drop));
       ctx.restore();
     }
   }
@@ -5020,7 +5603,9 @@ if (typeof document !== 'undefined') {
       const centerPreX = kc.active
         ? nearestLoopX(kc.centerX, camX + view.w / 2) - camX
         : view.w / 2;
-      const centerPreY = kc.active ? kc.centerY : view.h / 2 + camY;
+      const centerPreY = kc.active
+        ? Math.max(kc.centerY, view.h / (2 * z))
+        : view.h / 2 + camY;
       const shake = killShakeOffset(state);
       ctx.translate(view.w/2 + shake.x, view.h/2 + shake.y);
       ctx.scale(z, z);
@@ -5472,8 +6057,10 @@ if (typeof document !== 'undefined') {
       ctx.fillText(`P${box.player + 1}`, box.x + 25, box.y + 22);
       ctx.fillStyle = '#172554'; ctx.font = '900 17px system-ui';
       ctx.textAlign = 'left';
-      const maxName = box.w < 260 ? 8 : 15;
-      const name = pl.name.length > maxName ? pl.name.slice(0, maxName - 1) + '…' : pl.name;
+      const cpuTag = state.mode === 'cpu' && box.player === 1
+        ? ` · CPU ${state.botLevel}` : '';
+      const maxName = (box.w < 260 ? 8 : 15) - cpuTag.length;
+      const name = (pl.name.length > maxName ? pl.name.slice(0, Math.max(2, maxName - 1)) + '…' : pl.name) + cpuTag;
       ctx.fillText(name, box.x + 46, box.y + 22);
       drawHudSegment(box.player, 'lives', segs.lives,
         (x, y) => drawHeartIcon(segs.lives.x + x - segs.lives.x, segs.lives.y + y - segs.lives.y, 10),
@@ -5552,7 +6139,9 @@ if (typeof document !== 'undefined') {
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const fs=Math.min(1,box.h/92);
       ctx.fillStyle = '#172554'; ctx.font = `900 ${Math.round(15*fs)}px system-ui`;
-      ctx.fillText(`P${box.player + 1} · ${pl.name}`, box.w / 2, 24*fs);
+      ctx.fillText(`P${box.player + 1} · ${pl.name}` +
+        (state.mode === 'cpu' && box.player === 1
+          ? ` · CPU-Stufe ${state.botLevel}/10` : ''), box.w / 2, 24*fs);
       const pctText = values.percentLabel || `${pct}%`;
       ctx.font = `900 ${Math.round((pctText.length > 5 ? 30 : 44)*fs)}px system-ui`;
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
@@ -5587,7 +6176,8 @@ if (typeof document !== 'undefined') {
         // Eigene Kamera: Character immer exakt Mitte seines
         // Screens, horizontal + vertikal, ohne Nachlauf (Leon)
         const c = cameraForPlayer(state.players[vp.player],
-          camXs[vp.player], view.w, view.h);
+          camXs[vp.player], view.w, view.h,
+          clampFov(graphics.zoom, graphics.orientation));
         camXs[vp.player] = c.x; camYs[vp.player] = c.y;
         cam = c.x; camYv = c.y;
         if (vp.player === 0) { camX = cam; camY = camYv; }
@@ -5599,11 +6189,11 @@ if (typeof document !== 'undefined') {
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
-        const label = inputMode === 'controller'
-          ? `P${vp.player + 1} · ${pl.name} · Controller ${vp.player + 1}`
-          : vp.player === 0
-            ? `P1 · ${pl.name} · Tastatur+Maus/Touch`
-            : `P${vp.player + 1} · ${pl.name} · Controller ${vp.player}`;
+        const dev = deviceAssign[vp.player] || '';
+        const label = `P${vp.player + 1} · ${pl.name} · ` +
+          (dev === 'keyboard' ? 'Tastatur+Maus'
+            : dev === 'touch' ? 'Touch'
+            : `Controller ${Number(dev.slice(3)) + 1}`);
         ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'left';
         const tw = ctx.measureText(label).width + 22;
         ctx.fillStyle = (HUD_PLAYER_COLORS[vp.player]||'#1e40af')+'c7';
@@ -5719,7 +6309,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
+  let last = performance.now(), acc = 0, bellSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
   function playBell() {
     // Dumpfer Glockenturm-Sound beim Sarg (Leon), eigener Ton.
     try {
@@ -5917,6 +6507,37 @@ if (typeof document !== 'undefined') {
       }
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  function playKiss() {
+    // Kuss-Sound beim Slide-Treffer (Leon): synthetisiertes
+    // kurzes "Mwah" - Lippen-Schnalzen + Tonhoehen-Bogen.
+    try {
+      ensureAudio();
+      const vol = state.soundVolume ?? 0.7;
+      const t0 = bellCtx.currentTime;
+      const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(0.09);
+      const f = bellCtx.createBiquadFilter(); f.type = 'bandpass';
+      f.Q.value = 2.2;
+      f.frequency.setValueAtTime(900, t0);
+      f.frequency.exponentialRampToValueAtTime(2400, t0 + 0.035);
+      f.frequency.exponentialRampToValueAtTime(700, t0 + 0.09);
+      const ng = bellCtx.createGain();
+      ng.gain.setValueAtTime(0.001, t0);
+      ng.gain.exponentialRampToValueAtTime(0.20 * vol, t0 + 0.03);
+      ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+      src.connect(f); f.connect(ng); ng.connect(bellCtx.destination);
+      src.start(t0); src.stop(t0 + 0.1);
+      const osc = bellCtx.createOscillator(); osc.type = 'sine';
+      osc.frequency.setValueAtTime(620, t0 + 0.02);
+      osc.frequency.exponentialRampToValueAtTime(1180, t0 + 0.07);
+      osc.frequency.exponentialRampToValueAtTime(520, t0 + 0.14);
+      const og = bellCtx.createGain();
+      og.gain.setValueAtTime(0.001, t0 + 0.02);
+      og.gain.exponentialRampToValueAtTime(0.11 * vol, t0 + 0.07);
+      og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
+      osc.connect(og); og.connect(bellCtx.destination);
+      osc.start(t0 + 0.02); osc.stop(t0 + 0.16);
+    } catch { /* Sound darf nie blockieren */ }
+  }
   function playClashBang() {
     // Clash-Knall (Leon): kurzer metallischer Schlag.
     try {
@@ -6016,8 +6637,8 @@ if (typeof document !== 'undefined') {
         const human = readInput(i);
         if (i===0) return human;
         if (state.mode==='cpu') return botInput(state,dt,i);
-        const assign=inputAssignment(i,state.mode,inputMode);
-        const hasDevice = assign.keyboardMouse ||
+        const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode);
+        const hasDevice = assign.keyboardMouse || assign.touch ||
           (assign.padIndex>=0 && !!pads[assign.padIndex]);
         return hasDevice ? human : botInput(state,dt,i);
       });
@@ -6050,6 +6671,10 @@ if (typeof document !== 'undefined') {
     if ((state.clashCount || 0) !== clashSeen) {
       clashSeen = state.clashCount || 0;
       if (state.soundOn !== false) playClashBang();
+    }
+    if ((state.kissCount || 0) !== kissSeen) {
+      kissSeen = state.kissCount || 0;
+      if (state.soundOn !== false) playKiss();
     }
     if ((state.thudCount || 0) !== thudSeen) {
       thudSeen = state.thudCount || 0;
@@ -6147,7 +6772,7 @@ if (typeof document !== 'undefined') {
         (sel.musicVolume ?? 70) / 100));
       Object.assign(state, { spritesToWin:next.spritesToWin,
         roundsToWin:next.roundsToWin, livesSetting:next.livesSetting,
-        botLevel:next.botLevel, rouletteRate:next.rouletteRate,
+        botLevel:next.botLevel, botLevels:next.botLevels, rouletteRate:next.rouletteRate,
         customMoves:next.customMoves, mapPreviewMode:next.mapPreviewMode,
         itemRules:next.itemRules, settings:next.settings,
         startPercent:next.startPercent,
@@ -6163,10 +6788,19 @@ if (typeof document !== 'undefined') {
     setInputMode: (mode) => {
       inputMode = mode === 'controller' ? 'controller' : 'keyboard-controller';
       try { localStorage.setItem('snr2-inputMode', JSON.stringify(inputMode)); } catch {}
+      deviceAssign = defaultDeviceAssign(inputMode);
+      saveDeviceAssign();
       syncConnectedControllers({ force: true });
       clearInputs();
     },
     getInputMode: () => inputMode,
+    setDeviceAssign: (list) => {
+      deviceAssign = normalizeDeviceAssign(list, inputMode);
+      saveDeviceAssign();
+      syncConnectedControllers({ force: true });
+      clearInputs();
+    },
+    getDeviceAssign: () => [...deviceAssign],
     get activeDevices() { return [...activeDevices]; },
     get graphics() { return graphics; },
     get camX() { return camX; },
@@ -6243,5 +6877,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=depth-ladder-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bot-slide-pound-1',{updateViaCache:'none'}).catch(() => {});
 }

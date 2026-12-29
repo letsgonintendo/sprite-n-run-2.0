@@ -9,7 +9,7 @@ let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 // Finger -> pointerup kam nie am Button/Pad an, Zustand blieb an.
 ok(basic.includes('function clearInputs()'),'clearInputs vorhanden');
 ok(basic.includes('keys.clear()'),'Tasten werden geleert');
-ok(basic.includes('touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = touch.grab = false'),
+ok(basic.includes('touch.left = touch.right = touch.up = touch.down = touch.jump = touch.attack = touch.special = touch.shield = touch.grab = touch.pound = false'),
    'Richtung/Ducken/Sprung/Schnell/Spezial/Schild/Greifen losgelassen');
 ok(basic.includes('touch.sprintPulse = false'),'Sprint-Puls verworfen');
 ok(basic.includes('touchPointers.clear()')&&basic.includes('resetPad()'),
@@ -39,5 +39,5 @@ ok(basic.includes("addEventListener('blur', clearInputs)"),'Blur loescht Inputs'
 ok(basic.includes('visibilitychange')&&basic.includes('document.hidden'),
    'Visibility loescht Inputs');
 // Cache-Bust
-ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1'),'Cache-Bust');
+ok(html.includes('bot-slide-pound-1')&&sw.includes('bot-slide-pound-1'),'Cache-Bust');
 console.log(`input-lock tests ${n} ok`);

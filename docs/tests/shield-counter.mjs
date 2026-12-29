@@ -62,7 +62,7 @@ for (const [kind, knock] of Object.entries(KNOCKS)) {
 for (const [name, inp] of [
   ['Jab', {quick:true,quickPressed:true,attack:true,attackPressed:true}],
   ['Beinkick', {right:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
-  ['Wirbeltritt', {down:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
+  ['Slide', {down:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
   ['Axttritt', {up:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
 ]) {
   const { s, p, foe } = shielding();
@@ -111,7 +111,7 @@ for (const pr of [
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('depth-ladder-1') && sw.includes('depth-ladder-1'),
-     'Hilfe + Cache depth-ladder-1');
+     html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1'),
+     'Hilfe + Cache bot-slide-pound-1');
 }
 console.log('shield-counter', n, 'ok');

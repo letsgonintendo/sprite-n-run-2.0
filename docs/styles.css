@@ -3580,6 +3580,12 @@ body.playing:not(.menu-open):not(.game-photo) .game-pause-button{z-index:13}
 .touch-layout-grab{border-color:rgba(74,222,128,.95)!important;
   background:rgba(20,83,45,.45)!important;color:#bbf7d0!important}
 
+/* Stampf-Knopf (Leon): orange abgesetzt, Editor wie Spiel */
+.touch-basic button[data-touch="pound"]{border-color:rgba(251,146,60,.95);
+  background:rgba(124,45,18,.55);color:#ffedd5}
+.touch-layout-pound{border-color:rgba(251,146,60,.95)!important;
+  background:rgba(124,45,18,.55)!important;color:#ffedd5!important}
+
 /* Browser-Funktionen im Spiel-Tab (Leon): kein Bild-Drag, keine
    Auswahl; Textfelder in Menues bleiben normal editierbar. */
 img, canvas { -webkit-user-drag: none; user-drag: none; }
@@ -3955,3 +3961,29 @@ body[data-mode="2p"] .touch-layer{width:50%}
   opacity:1;filter:none}
 .menu-item.menu-bar.focused,.setting-row.focused{
   transform:scale(1.03)}
+
+/* Controller zuordnen (Leon): Dropdown unter Spieler-Zeile */
+.device-dropdown{display:flex;flex-direction:column;gap:6px;
+  margin:2px 0 10px 28px;padding:8px;border-radius:14px;
+  background:rgba(15,23,42,.82);border:1px solid rgba(148,163,184,.45)}
+.device-option{text-align:left}
+.device-assign-row b{color:#fde68a}
+
+.device-table{width:100%;border-collapse:separate;border-spacing:0 8px}
+.device-table th{text-align:left;padding:4px 14px;color:#fde68a;
+  font-size:15px;letter-spacing:.04em}
+.device-table-player{width:110px;padding:10px 14px;font-weight:900;
+  font-size:19px;color:#fff;white-space:nowrap}
+.device-table-input{padding:0}
+.device-table-input .device-assign-row{width:100%;text-align:left}
+.device-dropdown-row td{padding:0 0 4px 110px}
+
+/* Controller zuordnen: neon-oranger Indikator + Druck-Blitz */
+#screenDeviceAssign .pad-focused,
+#screenDeviceAssign .selected{
+  outline:3px solid #ff7a00;outline-offset:2px;
+  box-shadow:0 0 0 2px rgba(255,122,0,.55),0 0 22px rgba(255,122,0,.75)}
+#screenDeviceAssign .nav-pressed{
+  filter:brightness(1.55);transform:scale(.985)}
+.device-assign-row:active,.device-option:active{
+  filter:brightness(1.45)}

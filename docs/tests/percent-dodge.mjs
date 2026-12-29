@@ -220,7 +220,9 @@ for (const dirName of ['right','left']) {
   const [foe, bot] = s.players; ground(s);
   bot.x = 700; bot.face = -1; foe.x = 400; foe.y = bot.y;
   bot.chargeT = 2.4; bot._botT = 0; bot.attackCd = 0;
-  const inp = botInput(s, DT);
+  let inp = botInput(s, DT);
+  for (let i=0;i<120&&!inp.specialPressed;i++) {
+    bot._botT = 0; inp = botInput(s, DT); }
   step(s,[idle,inp],DT);
   ok(s.projectiles.some(pr => pr.owner === 1 && pr.percentDamage === 60),
      'Bot feuert voll gespeicherte Ladung mit einem Spezial-Druck');
@@ -228,8 +230,10 @@ for (const dirName of ['right','left']) {
   const bot2 = s2.players[1]; ground(s2);
   bot2.x = 700; s2.players[0].x = 400;
   bot2.shielding = true; bot2.prevShieldDir = 0; bot2._botRoll = 0.05;
+  bot2._botRollKind = 'roll'; bot2._botRollDir = -1;
   const inp2 = botInput(s2, DT);
   step(s2,[idle,inp2],DT);
+  step(s2,[idle,botInput(s2, DT)],DT); // Schild hoch, dann Richtung
   ok(bot2.dodgeKind === 'roll' && bot2.dodgeForm === 'football',
      'Bot-Ausweichen am Boden = Fussball wie beim Menschen');
 }
@@ -254,7 +258,7 @@ for (const dirName of ['right','left']) {
      html.includes('Am Boden wirst du bei') &&
      html.includes('Pirouette') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1') &&
-     basic.includes('depth-ladder-1'), 'Cache-Bust depth-ladder-1');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1') &&
+     basic.includes('bot-slide-pound-1'), 'Cache-Bust bot-slide-pound-1');
 }
 console.log(`percent-dodge tests ${n} ok`);

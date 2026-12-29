@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-depth-ladder-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=depth-ladder-1', 'src/browser-guard.js?v=depth-ladder-1', 'src/basic.js?v=depth-ladder-1', 'src/menus.js?v=depth-ladder-1', 'src/maps.js?v=depth-ladder-1', 'src/art.js?v=depth-ladder-1', 'src/music.js?v=depth-ladder-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-bot-slide-pound-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=bot-slide-pound-1', 'src/browser-guard.js?v=bot-slide-pound-1', 'src/basic.js?v=bot-slide-pound-1', 'src/menus.js?v=bot-slide-pound-1', 'src/maps.js?v=bot-slide-pound-1', 'src/art.js?v=bot-slide-pound-1', 'src/music.js?v=bot-slide-pound-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

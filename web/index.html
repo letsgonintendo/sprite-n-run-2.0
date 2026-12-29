@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=depth-ladder-1">
+  <link rel="stylesheet" href="styles.css?v=bot-slide-pound-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -49,6 +49,7 @@
           <button type="button" data-touch="special" aria-label="Spezialangriff"><span>✦</span><small>Spezial</small></button>
           <button type="button" data-touch="attack" aria-label="Schnellangriff"><span>⚔</span><small>Schnell</small></button>
           <button type="button" data-touch="jump" aria-label="Sprung"><span>⬆</span><small>Sprung</small></button>
+          <button type="button" data-touch="pound" aria-label="Stampfattacke"><span>⬇</span><small>Stampf</small></button>
         </div>
       </div>
       <button class="game-pause-button" id="gamePauseButton" data-player="0" type="button"
@@ -122,11 +123,6 @@
               <span class="fly-symbol cat-symbol sym-photo" aria-hidden="true">📷</span>
               <span class="fly-label cat-label">Foto-Modus 3D</span>
               <span class="fly-sub cat-sub">Alle 16 als 3D-Modelle drehen, zoomen &amp; fotografieren</span>
-            </button>
-            <button class="fly-item cat-bar cat-input-mode" id="inputModeToggle" type="button" data-cat="input-mode">
-              <span class="fly-symbol cat-symbol sym-input-mode" id="inputModeSymbol" aria-hidden="true">🎮</span>
-              <span class="fly-label cat-label input-mode-label" id="inputModeLabel">Zu Controller wechseln</span>
-              <span class="fly-sub cat-sub" id="inputModeSub">Aktuell: Tastatur+Maus P1 · Controller 1 P2</span>
             </button>
             <button class="fly-item cat-bar cat-settings" id="settingsButton" type="button" data-cat="settings">
               <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
@@ -285,7 +281,20 @@
               <span class="fly-label cat-label">Tastatur Setting</span>
               <span class="fly-sub cat-sub">Tastenbelegung &amp; Sprint</span>
             </button>
+            <button class="fly-item cat-bar" id="deviceAssignButton" type="button" data-device-kind="assign">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🔀</span>
+              <span class="fly-label cat-label">Controller zuordnen</span>
+              <span class="fly-sub cat-sub">Welcher Spieler nutzt welches Gerät?</span>
+            </button>
           </nav>
+        </section>
+
+        <!-- Controller zuordnen (Leon): Eingabemethode je Spieler -->
+        <section class="screen screen--device-assign hidden" id="screenDeviceAssign" data-screen="deviceAssign" aria-label="Controller zuordnen">
+          <h2 class="menu-heading">🔀 Controller zuordnen</h2>
+          <p class="menu-summary">Tippe auf die Eingabemethode eines Spielers und wähle im Dropdown: verbundene Controller, Tastatur+Maus oder Touch. Ein Gerät kann nicht doppelt vergeben werden – bei Konflikt wird getauscht.</p>
+          <div class="menu-list" id="deviceAssignList"></div>
+          <p class="hint" id="deviceAssignHint"></p>
         </section>
 
         <!-- 6) Einstellungen -->
@@ -296,6 +305,11 @@
           <nav class="menu-list menu-list-row" aria-label="Einstellungsbereiche">
             <button class="menu-item menu-bar" id="itemsButton" type="button">🎒 Items<span class="menu-sub">Wer bekommt welches Item?</span></button>
             <button class="menu-item menu-bar" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span></button>
+            <button class="menu-item menu-bar cat-input-mode" id="inputModeToggle" type="button" data-cat="input-mode">
+              <span class="fly-symbol cat-symbol sym-input-mode" id="inputModeSymbol" aria-hidden="true">🎮</span>
+              <span class="fly-label cat-label input-mode-label" id="inputModeLabel">Zu Controller wechseln</span>
+              <span class="fly-sub cat-sub" id="inputModeSub">Aktuell: Tastatur+Maus P1 · Controller 1 P2</span>
+            </button>
             <button class="menu-item menu-bar" id="graphicsButton" type="button">🖥 Grafikeinstellungen<span class="menu-sub">Nur FOV · horizontal &amp; vertikal getrennt</span></button>
             <button class="menu-item menu-bar" id="hudConfigButton" type="button">🧩 HUD konfigurieren<span class="menu-sub">Pro Spieler: Anzeige, Prozente &amp; Pause frei platzieren</span></button>
             <button class="menu-item menu-bar" id="helpButton" type="button">? Hilfe</button>
@@ -323,7 +337,7 @@
             <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
-              anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
+              anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). <strong>Eine neue (gespawnte) Sprite einsammeln setzt alle Map-Objekte zurück</strong> – <strong>nicht bei gedroppten Sprites</strong> und nur die Spieler selbst nicht: kaputte Blöcke kommen sofort wieder, alle Item-Boxen sind sofort wieder bereit, alle Münzen kommen zurück, Gegner stehen wieder auf ihren Spawn-Positionen, liegende Dosen/Projektile/Bomben verschwinden. Deine Position, Prozent, Leben und gespeicherte Ladung bleiben. Neue Sprites spawnen nur an <strong>festen Spots, maximal 10 pro Map</strong>, gleichmäßig über den ganzen Raum verteilt (oben wie unten), nie zweimal hintereinander am selben Spot. Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
             <h3>💥 Prozent statt Treffer: 500 % pro Leben</h3>
             <p>Jedes Leben hat <strong>500 %</strong>, angezeigt als große Prozentzahl
               <strong>unten in der Mitte</strong> deines Screens (im Split-Screen unten
@@ -502,19 +516,19 @@
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.
-              <strong>Stampfattacke (Ground Pound):</strong> In der <strong>Luft Stick/Pad nach unten</strong> oder <strong>S auf der Tastatur</strong> (P2: Pfeil runter) frisch drücken – kein Angriffs-Knopf nötig. Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 24 % Schaden, Landung = Stoßwelle (12 %) daneben, danach kurz offen. Runter + Schnell bleibt der Stampfschlag, Runter + Spezial die Bombe. <strong>Leitern:</strong> An einer Leiter <strong>hoch steuern</strong> (Touch-Pad/Stick/W) klettert hoch, <strong>runter steuern</strong> klettert runter bzw. steigt von oben ein, <strong>Sprung</strong> springt von der Leiter ab. Die Maps sind <strong>doppelt so hoch</strong> wie früher – oben warten weitere Plattformen, Münzen, Item-Boxen und Sprites. <strong>Blöcke brechen:</strong> Blöcke ohne Item kannst du durch <strong>Dagegenspringen</strong> (Kopfstoß von unten) kaputt machen, mit der <strong>Stampfattacke</strong> fliegst du beim Kaputtmachen einfach hindurch. Item-Boxen bleiben unzerstörbar, zerbrochene Blöcke erscheinen nach <strong>8 Sekunden</strong> wieder. <strong>Plattformen nach unten verlassen:</strong> Stehst du auf einer Plattform und drückst <strong>runter</strong>, fällst du durch sie hindurch; beim Fallen <strong>runter gedrückt halten</strong> lässt dich durch alle Plattformen fallen. Das geht nur bei Plattformen, nie bei Blöcken oder dem Boden ganz unten. Von unten durch Plattformen springen und oben landen geht wie vorher.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
+              <strong>Stampfattacke (Ground Pound):</strong> Eigener Knopf – in der <strong>Luft den Stampf-Knopf</strong> frisch drücken (Touch: ⬇ Stampf über Sprung, Tastatur P1: <strong>K</strong>, P2: <strong>N</strong>, Controller: <strong>rechter Stick-Klick</strong>, frei belegbar). <strong>Stick nach unten löst sie nicht mehr aus.</strong> Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 24 % Schaden, Landung = Stoßwelle (12 %) daneben, danach kurz offen. Runter + Schnell ist der Slide, Runter + Spezial die Bombe. <strong>Leitern:</strong> An einer Leiter <strong>hoch steuern</strong> (Touch-Pad/Stick/W) klettert hoch, <strong>runter steuern</strong> klettert runter bzw. steigt von oben ein, <strong>Sprung</strong> springt von der Leiter ab. Die Maps sind <strong>doppelt so hoch</strong> wie früher – oben warten weitere Plattformen, Münzen, Item-Boxen und Sprites. <strong>Blöcke brechen:</strong> Blöcke ohne Item kannst du durch <strong>Dagegenspringen</strong> (Kopfstoß von unten) kaputt machen, mit der <strong>Stampfattacke</strong> fliegst du beim Kaputtmachen einfach hindurch. Item-Boxen bleiben unzerstörbar, zerbrochene Blöcke erscheinen nach <strong>8 Sekunden</strong> wieder. <strong>Plattformen nach unten verlassen:</strong> Stehst du auf einer Plattform und drückst <strong>runter</strong>, fällst du durch sie hindurch; beim Fallen <strong>runter gedrückt halten</strong> lässt dich durch alle Plattformen fallen. Das geht nur bei Plattformen, nie bei Blöcken oder dem Boden ganz unten. Von unten durch Plattformen springen und oben landen geht wie vorher.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
               <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F bei P1, Controller linker Knopf bei P2) macht nur Schnellangriffe – nie ein Spezial.
               <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G bei P1, Controller rechter Knopf bei P2) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
               Die <strong>Reihenfolge</strong> entscheidet: <strong>erst schlagen, dann in eine Richtung lenken</strong> = Schlag, der dich <strong>sofort stoppt</strong> (Lenken danach bewegt dich nicht und verwandelt den Schlag nicht). <strong>Erst in eine Richtung laufen, dann schlagen</strong> = <strong>Fast Attack</strong> (Dash-Schulter). Das gilt nur für den Schnellangriff.
               <strong>Vorwärts + Schnell</strong> im Stand = Beinkick.
               <strong>Nach oben lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz hoch, Tastatur W+F bei P1, Controller hoch+links bei P2) = <strong>Axttritt (Schlag nach oben)</strong> über den Kopf.
-              <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F bei P1, Controller runter+links bei P2) = <strong>Wirbeltritt in beide Richtungen</strong> mit weniger Reichweite als der Seitenschlag – aber Vorsicht: während des Wirbeltritts bleibt dein <strong>Kopf offen</strong>, ein Sprung auf den Kopf trifft dich.</p>
+              <strong>Nach unten lenken + Schnell</strong> (Touch-Pad/Stick/Kreuz runter, Tastatur S+F bei P1) = <strong>Slide</strong>: Du liegst seitlich, Beine nach vorne, ein Bein angewinkelt mit Fuß auf dem Boden (Dreieck), Kopf auf einem Arm abgestützt, andere Hand auf dem Oberschenkel, Ellenbogen zur Decke – und slidest etwa <strong>3 Character-Längen</strong> nach vorne. Trifft der Slide: nur <strong>5 % Schaden</strong>, Gegner wird <strong>direkt vertikal 2 Character-Längen nach oben</strong> geworfen, dazu ein <strong>Kuss-Sound 💋</strong>. Schild blockt den Slide wie jeden normalen Schlag, nur Greifen kontert das Schild.</p>
               <p><strong>⚔ Schnell Luft:</strong> Schnell = Drehkick, vorwärts + Schnell = Flammenstoss (mehrere Treffer),
               rückwärts + Schnell = starker Rückkick, hoch + Schnell = Bohrtritt nach oben (keine Recovery),
-              runter + Schnell = Stampfschlag nach unten (Spike).</p>
+              runter + Schnell = <strong>Luft-Slide</strong>: erste Character-Länge exakt horizontal, bei Länge 2 und 3 sinkst du leicht, insgesamt etwa eine Character-Länge nach unten bis zum Animationsende.</p>
               <p><strong>✦ Spezial:</strong> Jede Spezial-Richtung <strong>stoppt dich sofort</strong> und setzt deine Geschwindigkeit zurück, in der Luft und am Boden.
-              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer ist <strong>2,4 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>60 % Schaden</strong>. Der Wirbel-Ball wird riesig, berührt voll den Boden und hat blaue, voll gelbe Energieblitze. Ducken lässt Raketen und Bälle bis 30 % Schaden über dich hinweggehen. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
+              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer ist <strong>2,4 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>60 % Schaden</strong>. Der Wirbel-Ball wächst <strong>vorne an der Waffe, Mittelpunkt direkt an der Waffenspitze</strong>, wird aber <strong>hinter deinem Character gezeichnet</strong>: Groß verdeckt er den Hintergrund, nie dich – du bist immer davor sichtbar. Voll berührt er den Boden und hat blaue, voll gelbe Energieblitze. <strong>Gespeichert verschwindet der Ball</strong> und es <strong>blinkt vorne an der Waffe</strong> (blau = Teil-Ladung, gelb = voll); beim Weiterladen erscheint der Wirbel-Ball wieder. Ducken lässt Raketen und Bälle bis 30 % Schaden über dich hinweggehen. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>: Die Raketen-Animation dauert <strong>0,7 Sekunden</strong>, solange bleibt der Freeze bestehen und du fällst deutlich langsamer als normal, aber <strong>genau vertikal</strong> nach unten.
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
               <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Der <strong>Höhepunkt ist das Ende des Angriffs</strong>: Nur beim Aufsteigen stunnt der Fußball den Gegner, zieht ihn im selben Verhältnis mit hoch und landet bis zu <strong>3 Prozent-Hits</strong> (14/16/20 %) in regelmäßigen Abständen, das Bild stockt bei jedem Hit kurz mit Hit-Animation; am Höhepunkt wird der Gegner losgelassen. Beim Runterfallen machst du <strong>keinen Schaden mehr</strong>, bleibst einfach ein Ball und kannst nichts tun, bis du auf einer Oberfläche landest – <strong>Köpfe zählen nicht</strong>, links/rechts lenken geht. Einzige Ausnahme: Ein noch <strong>ungenutzter Doppelsprung</strong> geht aus dem Ball heraus – du bleibst dabei Ball bis zum Höhepunkt dieses Sprungs, dann bist du wieder Character. Der <strong>Doppelsprung verwandelt dich immer kurzzeitig in einen Fußball</strong>, bis sein Höhepunkt erreicht ist. Der Ball <strong>dreht sich immer in die Richtung, in die er fliegt</strong> (Hoch-Spezial, Ausweich-Rolle, Doppelsprung), mit <strong>Spin-Whoosh-Sound</strong> und vielen kleinen Treffer-Geräuschen wie ein <strong>Hobel auf Holz</strong>. Die <strong>Up Heavy</strong> kann nur ein <strong>stärkerer Schlag als 20 % aus sicherer Reichweite</strong> canceln (Projektil/weit weg); schwächere Schläge und Nahkampf in Ball-Reichweite canceln nicht – der Angreifer wird stattdessen vom Ball getroffen. Die Ball-Hitbox ist etwas größer, du kannst dich leicht in jemanden hineinstellen und ihn vom Boden treffen. <strong>Stampfattacke auf die Up Heavy</strong> cancelt sie immer: beide werden weggestoßen, keiner bekommt Schaden. <strong>Gleichwertige Schläge negieren sich</strong> immer – am Boden bleibt ihr voreinander stehen, beide <strong>0,1 Sekunden gestunnt</strong> mit Vibration, in der Luft werdet ihr voneinander weggestoßen, kein Schaden für beide. Ein <strong>Sarg mit christlichem Kreuz</strong> und dumpfem Glockenturm-Sound erscheint nur, wenn der Gegner dadurch auf <strong>0 %</strong> fällt.
@@ -534,7 +548,7 @@
               <strong>Roll-Cancel-Boost-Grab</strong>: im Dash erst <strong>Schild</strong>, dann sofort <strong>Schnellangriff</strong> (kurzes Fenster), bevor die Rolle herauskommt – der Schwung schießt dich weit vor; Schild und Schnell gleichzeitig ist nur ein normaler Dash-Grab, und Greifen am Rollen-Start allein bricht die Rolle nicht ab.
               <strong>Boost-Grab</strong>: Dash-Angriff (Schnell im Sprint-Tempo vorwärts) in den ersten Frames mit <strong>Greifen</strong> abbrechen, der Schwung geht in den Grab über – mit Richtung umkehren als Boost-Pivot-Grab.
               <strong>Tomahawk-Grab</strong>: leer springen, als würdest du angreifen, und kurz vor der Landung Greifen drücken – der Griff löst bei der Landung sofort aus.
-              So öffnest du Gegner, die aus Angst vor deinem Angriff Schild halten. Alle Greif-Varianten haben <strong>doppelte Länge</strong> und der sichtbare Greifstrahl zeigt exakt die Reichweite. Verfehlt der Griff, bist du offen und verwundbar – Dash-, Pivot- und Boost-Grab am längsten. Hast du den Gegner, drücke <strong>Greifen erneut für bis zu 3 Schläge à 10 %</strong>. Loslassen geht nur durch Werfen: <strong>frisch nach oben, unten, rechts oder links steuern</strong> wirft ihn dorthin. <strong>Nach unten</strong> schlägt ihn auf den Boden und lässt ihn noch eine Character-Länge diagonal in deine Blickrichtung abprallen. Machst du <strong>2 Sekunden nichts</strong>, löst sich der Grab automatisch; jeder Schlag startet diese 2 Sekunden neu.</p><p>
+              So öffnest du Gegner, die aus Angst vor deinem Angriff Schild halten. Alle Greif-Varianten haben <strong>doppelte Länge</strong> und der sichtbare Greifstrahl zeigt exakt die Reichweite. Verfehlt der Griff, bist du offen und verwundbar – Dash-, Pivot- und Boost-Grab am längsten. Hast du den Gegner, drücke <strong>Greifen erneut für bis zu 3 Schläge à 10 %</strong>. Loslassen geht nur durch Werfen: <strong>frisch nach oben, unten, rechts oder links steuern</strong> wirft ihn dorthin. <strong>Nach unten</strong> schlägt ihn auf den Boden und lässt ihn noch eine Character-Länge diagonal in deine Blickrichtung abprallen. Machst du <strong>2 Sekunden nichts</strong>, löst sich der Grab automatisch; jeder Schlag startet diese 2 Sekunden neu – <strong>aber nach dem 3. Grab-Schlag hast du nur noch 0,5 Sekunden</strong>, um per Richtung zu werfen, sonst befreit sich der Gegner automatisch (kein Schaden, wieder normal steuerbar).</p><p>
               <strong>Pound-Cancel:</strong> Die Stampfattacke kannst du <strong>jederzeit</strong> abbrechen, in der Schwebephase und im Sturz – drücke einfach den <strong>Sprung-Knopf</strong>. Der Cancel-Sprung hat <strong>exakt dieselbe Höhe wie ein normaler Sprung</strong>. Danach ist die Stampfattacke sofort wieder verfügbar: Stampfen, canceln, stampfen, canceln – <strong>Fliegen ist ausdrücklich beabsichtigt</strong>.
               Mit aktivierten <strong>Custom Moves</strong> (Einstellungen): Long Jump
               (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>
@@ -546,15 +560,19 @@
               (A / Enter / Start oder Tippen auf die Stufe) – erst dann erscheint
               „Start Game?“. Mit <strong>B</strong> geht es vom Fenster zurück zur
               CPU-Wahl. <strong>Stufe 10 „Unbesiegbar“</strong> ⚠ ist maximal stark:
-              blitzschnelle Reaktion, keine Fehler, perfektes Timing – nur für
-              echte Profis! Die Stufe kannst du auch in den Einstellungen
+              blitzschnelle Reaktion, praktisch keine Fehler, alle Techniken
+              (Shield/Grab, Charge speichern, Slide, Pound+Cancel, Leitern,
+              Sprite-Routing) am Limit – im Bot-Training hat Stufe 10 gegen
+              alle anderen Stufen praktisch immer gewonnen. Stufe 1 ist sehr
+              leicht, jede Stufe dazwischen spürbar besser. Die Stufe steht
+              auch im HUD beim CPU-Namen. Die Stufe kannst du auch in den Einstellungen
               einstellen – sie wird gespeichert. <strong>2 Spieler lokal:</strong>
-              erst Spieler 1, dann Spieler 2, dann Start. Jeder spielt seinen
+              erst Spieler 1, dann Spieler 2, dann Start. <strong>Über Touch wählen alle echten Spieler nacheinander</strong> (P1 orange, P2 blau, P3 rot, P4 gelb) – immer nur einer gleichzeitig, oben steht, wer gerade an der Reihe ist; CPU-Slots werden übersprungen. <strong>Zurück</strong> hebt nur die zuletzt getroffene Wahl wieder auf (dieser Spieler wählt erneut), wiederholtes Zurück hebt eine Wahl nach der anderen auf, bis keiner mehr gewählt hat – erst dann geht es zurück zur Map-Auswahl. Jeder spielt seinen
               eigenen Character, der Screen ist <strong>vertikal halbiert</strong>
               (links P1, rechts P2) und jede Hälfte hat ihre
               <strong>eigene Kamera</strong> auf den eigenen Character, der immer exakt in der Mitte seiner Hälfte zu sehen ist.
               <strong>Im Modus Tastatur+Controller sind Tastatur und Maus am PC immer Spieler 1</strong>;
-              der erste gelistete Controller ist Spieler 2; im Modus Nur Controller ist Controller 1 Spieler 1 und Controller 2 Spieler 2 – umschaltbar im Hauptmenue über den farbigen Punkt Zu Controller wechseln / Zu Tastatur wechseln, der zweite
+              der erste gelistete Controller ist Spieler 2; im Modus Nur Controller ist Controller 1 Spieler 1 und Controller 2 Spieler 2 – umschaltbar in den Einstellungen über Zu Controller wechseln / Zu Tastatur wechseln und fein zuordenbar unter Steuerung → Controller zuordnen (jeder Spieler: verbundener Controller, Tastatur+Maus oder Touch; ein Gerät nie doppelt, Konflikt tauscht), der zweite
               Controller Spieler 3 und so weiter – egal, welcher Controller
               es ist. <strong>Online:</strong> jeder
               wählt seinen eigenen Helden und beide bestätigen. Mit <strong>B</strong>
@@ -610,12 +628,16 @@
               Legendär), desto härter war es. Online sieht dein Gegner deine Card auf
               dem Lade-Banner, bevor das Match startet.</p>
             <h3>🤖 Was die Bots ausnutzen</h3>
-            <p>Alle Bots drücken nur normale Tasten, aber sie sehen exakte
-              Positionen und Timer und kennen die ganze Map. Stufe 1 ist
-              gemütlich, Stufe 4 routet über Plattformen und Ranken,
-              Stufe 7 nutzt Pound-Cancel, Chain-Jumps und Expert-Routen.
-              Stufe 10 denkt alle 50&nbsp;ms, macht keine Fehler, timed
-              sogar das ?-Block-Item – bewusst unfair als Herausforderung.
+            <p>Alle Bots drücken nur normale Tasten wie ein Mensch – kein
+              Extra-Schaden, kein Extra-Tempo, keine unmöglichen
+              Input-Kombinationen. Trainiert wurde Bot gegen Bot über alle
+              Maps: Stufe 1 denkt langsam, macht viele Fehler und nutzt kaum
+              Techniken; mit jeder Stufe werden Reaktion, Zielgenauigkeit und
+              Technik-Nutzung besser (Sprint/Triple/Wall, Shield/Grab ab 2–4,
+              Charge ab 5, Pound ab 6, Rollen/Blockbrechen ab 7,
+              Charge speichern und Pound-Fliegen ab 8). Stufe 10 entscheidet
+              alle 0,10&nbsp;s, reagiert in 0,10&nbsp;s und hat im Training
+              gegen jede andere Stufe praktisch immer gewonnen.
               Warteschlange verlassen geht überall per großem Button, B oder Esc.</p>
             <h3 id="platformHintTitle">📲 Geräte-Tipp</h3>
             <p id="platformHint">Vollbild, Drehen und Installation passen sich deinem Gerät an.</p>
@@ -907,8 +929,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=depth-ladder-1"></script>
-    <script type="module" src="src/basic.js?v=depth-ladder-1"></script>
-    <script type="module" src="src/menus.js?v=depth-ladder-1"></script>
+    <script type="module" src="src/browser-guard.js?v=bot-slide-pound-1"></script>
+    <script type="module" src="src/basic.js?v=bot-slide-pound-1"></script>
+    <script type="module" src="src/menus.js?v=bot-slide-pound-1"></script>
 </body>
 </html>

@@ -118,9 +118,10 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
 }
 // Bot greift Schild, wirft, mash
 {
-  const s = makeState('cpu'), me = s.players[1], foe = s.players[0]; ground(s);
+  const s = makeState('cpu', { botLevel: 10 }), me = s.players[1], foe = s.players[0]; ground(s);
   me.x = 500; me.face = -1; foe.x = 430; foe.face = 1; foe.shielding = true;
-  const inp = botInput(s, DT);
+  let inp = botInput(s, DT);
+  for (let i=0;i<60&&!inp.grabPressed;i++) inp = botInput(s, DT);
   ok(inp.grab && inp.grabPressed, 'Bot greift durch Schild');
   me.holding = true; foe.heldBy = 1; me.holdT = 2; me.pummelCount = 0;
   const inp2 = botInput(s, DT);
@@ -339,7 +340,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1') &&
-     basic.includes('depth-ladder-1') && menus.includes('depth-ladder-1'), 'Cache-Bust depth-ladder-1');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1') &&
+     basic.includes('bot-slide-pound-1') && menus.includes('bot-slide-pound-1'), 'Cache-Bust bot-slide-pound-1');
 }
 console.log(`grab: ${n} ok`);

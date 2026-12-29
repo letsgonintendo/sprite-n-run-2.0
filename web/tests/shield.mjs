@@ -144,7 +144,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
 }
 // Bot: Schild gegen sichtbaren Angriff, wegrollen bei schwachem Schild
 {
-  const s = makeState('cpu'), me = s.players[1], foe = s.players[0]; ground(s);
+  const s = makeState('cpu', { botLevel: 10 }), me = s.players[1], foe = s.players[0]; ground(s);
   me.x = 500; foe.x = 410; foe.face = 1; me.face = -1;
   foe.attackKind = 'jab'; foe.attackT = 0.15; // Angriff läuft sichtbar
   const inp = botInput(s, DT);
@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1') &&
-     basic.includes('depth-ladder-1') && menus.includes('depth-ladder-1'),
-     'Cache-Bust depth-ladder-1');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1') &&
+     basic.includes('bot-slide-pound-1') && menus.includes('bot-slide-pound-1'),
+     'Cache-Bust bot-slide-pound-1');
 }
 console.log(`shield: ${n} ok`);

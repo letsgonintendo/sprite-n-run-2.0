@@ -3400,7 +3400,32 @@ function expandMap(m) {
     if (!changed) break;
   }
   m.coins = m.coins.filter(([x, y]) => grid[y]?.[x] === '.');
-  m.sprites = m.sprites.filter(([x, y]) => grid[y]?.[x] === '.');
+  // Feste Sprite-Spawn-Spots (Leon): maximal 10 pro Map,
+  // gleichmaessig ueber den ganzen Raum verteilt (Breite und
+  // doppelte Hoehe, oben wie unten), weit voneinander entfernt,
+  // alle erreichbar (freie Zelle knapp ueber einer Flaeche).
+  // 10 Spalten-Baender x versetzte Hoehen-Ziele.
+  {
+    const yTargets = [25, 7, 19, 1, 22, 13, 16, 4, 27, 10];
+    const spots = [];
+    for (let i = 0; i < 10; i++) {
+      const x0 = Math.floor(i * W / 10), x1 = Math.floor((i + 1) * W / 10);
+      const cx = (x0 + x1) / 2, cy = yTargets[i];
+      let best = null, bestScore = Infinity;
+      for (let x = x0; x < x1; x++) for (let y = 1; y < MAP_ROWS - 1; y++) {
+        if (grid[y][x] !== '.') continue;
+        let surface = -1;
+        for (let yy = y + 1; yy <= Math.min(MAP_ROWS - 1, y + 4); yy++)
+          if (solid(x, yy)) { surface = yy; break; }
+        if (surface < 0) continue;
+        const score = Math.abs(x - cx) * 2 + Math.abs(y - cy) * 3 +
+          (surface - y - 1) * 2;
+        if (score < bestScore) { bestScore = score; best = [x, y]; }
+      }
+      if (best) spots.push(best);
+    }
+    m.sprites = spots;
+  }
   m.grid = grid.map(row => row.join(''));
   m.ladders = ladders;
   m.tiers = tiers;

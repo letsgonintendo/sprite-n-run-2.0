@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=depth-ladder-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=depth-ladder-1';
-import { drawPortrait } from './art.js?v=depth-ladder-1';
+import { MAPS } from './maps.js?v=bot-slide-pound-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=bot-slide-pound-1';
+import { drawPortrait } from './art.js?v=bot-slide-pound-1';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,7 +20,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode } from './basic.js?v=depth-ladder-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=bot-slide-pound-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -327,7 +327,9 @@ function goBack(){
     case 'online': flow=false; showScreen('main'); break;
     case 'lobby': showScreen('online'); break;
     case 'character':
-      if(chosen.some(Boolean)){ chosen=[false,false,false,false]; picking=0; refreshCharacter(); break; }
+      // Zurueck-Kette (Leon): erst eine Wahl nach der anderen
+      // aufheben, erst wenn keiner mehr gewaehlt hat zur Map.
+      if(backCharChain()) break;
       if(versus==='online') showScreen('online');
       else if(flow) showScreen('map'); else showScreen('main');
       break;
@@ -343,6 +345,7 @@ function goBack(){
     case 'profile': case 'photo': showScreen('main'); break;
     case 'settings': showScreen(settingsReturn||'main'); break;
     case 'controlsHub': showScreen(controlsReturn||'settings'); break;
+    case 'deviceAssign': showScreen('controlsHub'); break;
     case 'pauseSettings': showScreen('pause'); break;
     case 'graphics': showScreen(graphicsReturn||'pauseSettings'); break;
     case 'hudConfig': showScreen(hudReturn||'settings'); break;
@@ -388,6 +391,17 @@ $('versusLocal')?.addEventListener('click',()=>{versus='local';showScreen('mode'
 // 'Zu Tastatur wechseln' = Tastatur+Maus P1 + Controller ab P2.
 let inputMode=store.get('inputMode','keyboard-controller')==='controller'
   ?'controller':'keyboard-controller';
+let deviceAssign=normalizeDeviceAssign(
+  store.get('deviceAssign',null),inputMode);
+const saveDeviceAssign=()=>{ store.set('deviceAssign',deviceAssign);
+  window.__snr2?.setDeviceAssign?.(deviceAssign); };
+const deviceLabel=dev=>{
+  if(dev==='touch') return '📱 Touch-Steuerung';
+  if(dev==='keyboard') return '⌨️ Tastatur+Maus';
+  const idx=Number(dev.slice(3));
+  const pad=connectedPads()[idx];
+  return `🎮 Controller ${idx+1}`+(pad?` – ${pad.id}`:' (nicht verbunden)');
+};
 function refreshInputMode(){
   const btn=$('inputModeToggle'); if(!btn) return;
   const toController=inputMode!=='controller';
@@ -402,10 +416,13 @@ function refreshInputMode(){
   window.__snr2?.setInputMode?.(inputMode);
 }
 $('inputModeToggle')?.addEventListener('click',()=>{
+  // In den Einstellungen (Leon), nicht mehr im Hauptmenue.
   inputMode=inputMode==='controller'?'keyboard-controller':'controller';
   store.set('inputMode',inputMode);
+  deviceAssign=defaultDeviceAssign(inputMode);
+  saveDeviceAssign();
   refreshInputMode();
-  selectMenuPoint($('inputModeToggle'),$('screenMain'));
+  selectMenuPoint($('inputModeToggle'),$('screenSettings'));
 });
 refreshInputMode();
 $('versusOnline')?.addEventListener('click',()=>{versus='online';showScreen('online');});
@@ -461,6 +478,7 @@ function refreshMap(){
 // Start erst wenn alle gewaehlt haben.
 const CHAR_CURSOR_COLORS=['#ff7a00','#2563eb','#dc2626','#facc15'];
 let charCursors=[0,0,0,0];
+let chosenOrder=[]; // Reihenfolge der Wahlen fuer Zurueck-Kette
 let charZone=['chars','chars','chars','chars'];
 let charPanelIndex=[0,0,0,0];
 const charPanelIds=['panelMap','panelControls','panelItems'];
@@ -469,6 +487,7 @@ function charHumanPlayers(){
   return Array.from({length:playerCountForMode(selection.mode)},(_,i)=>i);
 }
 function resetCharCursors(){
+  chosenOrder=[];
   charCursors=[0,0,0,0];
   charZone=['chars','chars','chars','chars'];
   charPanelIndex=[0,0,0,0];
@@ -484,8 +503,11 @@ if(charCardsEl && !charCardsEl.children.length){
     nm.className='char-name'; nm.textContent=name; b.appendChild(nm);
     b.style.setProperty('--char-color',color);
     b.addEventListener('click',()=>{
-      // Touch = P1 direkt (CPU-Modus: nacheinander P1, dann CPU)
-      const player=selection.mode==='cpu'?picking:0;
+      // Touch nacheinander fuer alle echten Spieler (Leon):
+      // immer nur einer gleichzeitig an der Reihe (P1, dann
+      // P2, P3, P4; CPU-Modus: P1, dann CPU-Gegner).
+      const player=touchCharPlayer();
+      if(player===null) return; // alle gewaehlt -> Start-Knopf
       charCursors[player]=index; charZone[player]='chars';
       confirmChar(player);
     });
@@ -527,13 +549,32 @@ function renderCharCursors(){
     .map(pl=>`P${pl+1}:${charZone[pl]==='panel'
       ?charPanelIds[charPanelIndex[pl]]:charCursors[pl]}`).join(' ');
 }
+function touchCharPlayer(){
+  if(selection.mode==='cpu')
+    return chosen[picking]?null:picking;
+  // Gemischt (Leon): Controller-Spieler waehlen gleichzeitig
+  // mit eigenen Cursorn, Touch-Spieler nacheinander in der Reihe.
+  const humans=charHumanPlayers();
+  return humans.find(pl=>deviceAssign[pl]==='touch'&&!chosen[pl])
+    ??humans.find(pl=>!chosen[pl])??null;
+}
+const CHAR_COLOR_NAMES=['orange','blau','rot','gelb'];
 function refreshCharacter(){
   const title=$('charTitle'), hint=$('charHint');
   const humans=charHumanPlayers();
-  if(title) title.textContent=selection.mode==='cpu'
-    ?(picking===0?'Charakter wählen':'CPU-Gegner wählen')
-    :`Charakter wählen · ${humans.map(pl=>'P'+(pl+1)).join(' ')}`;
-  if(hint) hint.textContent=selection.characters
+  const current=touchCharPlayer();
+  if(title){
+    title.textContent=current===null
+      ?'Alle gewählt – Start!'
+      :selection.mode==='cpu'&&current===1
+        ?'CPU-Gegner wählen (Touch)'
+        :`P${current+1} wählt jetzt (${CHAR_COLOR_NAMES[current]})`;
+    title.style.color=current===null?''
+      :CHAR_CURSOR_COLORS[current];
+    title.dataset.currentPlayer=current===null?'':String(current);
+  }
+  if(hint) hint.textContent=(current===null?''
+    :`Touch: nur P${current+1} ist an der Reihe · `)+selection.characters
     .slice(0,playerCountForMode(selection.mode))
     .map((id,i)=>`P${i+1} ${charName(id)}${chosen[i]?' ✓':''}`)
     .join(' vs. ')+` · ${selection.course}`;
@@ -574,20 +615,31 @@ function confirmChar(player){
     $(charPanelIds[charPanelIndex[player]])?.click(); return true;
   }
   const id=CHARACTERS[charCursors[player]]?.[0]; if(!id) return false;
-  selection.characters[player]=id; chosen[player]=true; saveSelection();
+  selection.characters[player]=id;
+  if(!chosen[player]) chosenOrder.push(player);
+  chosen[player]=true; saveSelection();
   if(selection.mode==='cpu'&&picking===0){
     picking=1; charCursors[0]=0; // CPU-Wahl startet wieder vorn
+  } else {
+    const next=touchCharPlayer();
+    if(next!==null) picking=next;
   }
   refreshCharacter(); return true;
 }
+function backCharChain(){
+  // Nur die zuletzt getroffene Wahl aufheben (Leon); dieser
+  // Spieler ist wieder an der Reihe. Erst wenn keiner mehr
+  // gewaehlt hat, geht Zurueck zur Map-Auswahl (goBack).
+  while(chosenOrder.length&&!chosen[chosenOrder[chosenOrder.length-1]])
+    chosenOrder.pop();
+  if(!chosenOrder.length) return false;
+  const player=chosenOrder.pop();
+  chosen[player]=false; picking=player;
+  refreshCharacter(); return true;
+}
 function backChar(player){
-  if(chosen[player]){
-    chosen[player]=false;
-    if(selection.mode==='cpu') picking=player;
-    refreshCharacter(); return true;
-  }
-  if(player===0){ goBack(); return true; }
-  return false;
+  if(backCharChain()) return true;
+  goBack(); return true;
 }
 $('startBar')?.addEventListener('click',startMatch);
 $('panelMap')?.addEventListener('click',()=>{panelReturn='character';showScreen('map');});
@@ -1044,6 +1096,100 @@ for(const [id,rule] of [['itemsAll','both'],['itemsNone','off'],['itemsClassic',
 $('mobileSettingsButton')?.addEventListener('click',()=>openTouchLayoutEditor());
 $('controllerSettingsButton')?.addEventListener('click',()=>openEditor('Controller Setting'));
 $('keyboardSettingsButton')?.addEventListener('click',()=>openEditor('Tastatur Setting'));
+// --- Controller zuordnen (Leon): Kategorie unter Tastatur ---
+let deviceAssignOpen=-1;
+function deviceOptions(){
+  const opts=[{dev:'touch',label:'📱 Touch-Steuerung'},
+    {dev:'keyboard',label:'⌨️ Tastatur+Maus'}];
+  connectedPads().forEach((pad,idx)=>opts.push({
+    dev:'pad'+idx,label:`🎮 Controller ${idx+1} – ${pad.id}`}));
+  // Zugeordneter, gerade getrennter Controller bleibt waehlbar
+  for(const dev of deviceAssign)
+    if(dev.startsWith('pad')&&!opts.some(o=>o.dev===dev))
+      opts.push({dev,label:deviceLabel(dev)});
+  return opts;
+}
+function renderDeviceAssign(){
+  // Echte Tabelle (Leon): P1-P4 untereinander, Input direkt
+  // neben dem Spieler, zu dem er gehoert (Spieler | Input).
+  const list=$('deviceAssignList'); if(!list) return;
+  list.innerHTML='';
+  const table=document.createElement('table');
+  table.className='device-table';
+  table.innerHTML='<thead><tr><th>Spieler</th><th>Input</th></tr></thead>';
+  const tbody=document.createElement('tbody');
+  for(let player=0;player<4;player++){
+    const tr=document.createElement('tr');
+    tr.className='device-table-row'; tr.dataset.player=String(player);
+    const tdPlayer=document.createElement('td');
+    tdPlayer.className='device-table-player';
+    tdPlayer.innerHTML=`<span style="color:${CHAR_CURSOR_COLORS[player]}">●</span> P${player+1}`;
+    const tdInput=document.createElement('td');
+    tdInput.className='device-table-input';
+    const row=document.createElement('button');
+    row.type='button'; row.className='menu-item menu-bar device-assign-row';
+    row.dataset.player=String(player);
+    row.dataset.focusKey='device-row-'+player;
+    row.innerHTML=`<b>${deviceLabel(deviceAssign[player])}</b> <span aria-hidden="true">▾</span>`;
+    row.addEventListener('click',()=>{
+      deviceAssignOpen=deviceAssignOpen===player?-1:player;
+      renderDeviceAssign();
+      const first=list.querySelector(
+        `.device-option[data-player="${player}"]`);
+      if(first) selectMenuPoint(first,$('screenDeviceAssign'));
+    });
+    tdInput.appendChild(row);
+    tr.append(tdPlayer,tdInput);
+    tbody.appendChild(tr);
+    if(deviceAssignOpen===player){
+      const dropTr=document.createElement('tr');
+      dropTr.className='device-dropdown-row';
+      const dropTd=document.createElement('td');
+      dropTd.colSpan=2;
+      const drop=document.createElement('div');
+      drop.className='device-dropdown';
+      drop.dataset.player=String(player);
+      for(const opt of deviceOptions()){
+        const b=document.createElement('button');
+        b.type='button'; b.className='menu-item menu-bar device-option';
+        b.dataset.player=String(player); b.dataset.device=opt.dev;
+        b.dataset.focusKey='device-opt-'+player+'-'+opt.dev;
+        const owner=deviceAssign.indexOf(opt.dev);
+        b.textContent=opt.label+(owner>=0&&owner!==player
+          ?` (aktuell P${owner+1} – tauscht)`:'')+
+          (owner===player?' ✓':'');
+        b.addEventListener('click',()=>{
+          const before=deviceAssign[player];
+          deviceAssign=assignDeviceSwap(deviceAssign,player,opt.dev);
+          saveDeviceAssign(); deviceAssignOpen=-1;
+          renderDeviceAssign(); refreshCharacter();
+          toast(owner>=0&&owner!==player
+            ?`Getauscht: P${player+1} = ${deviceLabel(opt.dev)}, P${owner+1} = ${deviceLabel(before)}`
+            :`P${player+1}: ${deviceLabel(opt.dev)}`);
+        });
+        drop.appendChild(b);
+      }
+      dropTd.appendChild(drop);
+      dropTr.appendChild(dropTd);
+      tbody.appendChild(dropTr);
+    }
+  }
+  table.appendChild(tbody);
+  list.appendChild(table);
+  const hint=$('deviceAssignHint');
+  if(hint) hint.textContent=connectedPads().length
+    ?`${connectedPads().length} Controller verbunden. Auswahl wirkt in Character-Wahl und Spiel.`
+    :'Kein Controller verbunden – Touch und Tastatur+Maus sind wählbar. Controller erscheinen hier, sobald sie verbunden sind.';
+  document.body.dataset.deviceAssign=deviceAssign.join(' ');
+}
+$('deviceAssignButton')?.addEventListener('click',()=>{
+  deviceAssignOpen=-1; renderDeviceAssign();
+  showScreen('deviceAssign');
+  // Immer visueller Indikator (Leon): Fokus auf erster Zeile.
+  const first=document.querySelector('.device-assign-row');
+  if(first){ selectMenuPoint(first,$('screenDeviceAssign'));
+    window.__snrNavSetFocus?.('device-row-0',true); }
+});
 
 // Touch (shield-counter-1): nur ein individuell gestaltbares Layout wie vorher, keine Tabelle.
 // Buttons ziehen, Groesse/Deckkraft je Button, Presets, je Spieler gespeichert.
@@ -1054,11 +1200,12 @@ const TOUCH_BUTTONS=[
   ['shield','🛡','Schild'],['grab','🤚','Greifen'],
   ['special','✦','Spezial'],
   ['attack','⚔','Schnell'],['jump','⬆','Sprung'],
+  ['pound','⬇','Stampf'],
 ];
 const TOUCH_PRESETS={
-  standard:{pad:[14,82,116,.62],sprint:[43,82,54,.72],shield:[52,82,58,.78],grab:[61,82,58,.78],special:[70,82,60,.78],attack:[80,82,64,.78],jump:[91,82,64,.72]},
-  kompakt:{pad:[13,86,96,.52],sprint:[50,86,50,.6],shield:[58,86,52,.68],grab:[66,86,52,.68],special:[74,86,54,.68],attack:[83,86,56,.68],jump:[93,86,56,.6]},
-  gross:{pad:[17,78,140,.72],sprint:[42,78,62,.82],shield:[51,78,68,.88],grab:[60,78,68,.88],special:[69,78,72,.88],attack:[79,78,78,.88],jump:[90,78,78,.82]},
+  standard:{pad:[14,82,116,.62],sprint:[43,82,54,.72],shield:[52,82,58,.78],grab:[61,82,58,.78],special:[70,82,60,.78],attack:[80,82,64,.78],jump:[91,82,64,.72],pound:[91,58,58,.78]},
+  kompakt:{pad:[13,86,96,.52],sprint:[50,86,50,.6],shield:[58,86,52,.68],grab:[66,86,52,.68],special:[74,86,54,.68],attack:[83,86,56,.68],jump:[93,86,56,.6],pound:[93,63,50,.68]},
+  gross:{pad:[17,78,140,.72],sprint:[42,78,62,.82],shield:[51,78,68,.88],grab:[60,78,68,.88],special:[69,78,72,.88],attack:[79,78,78,.88],jump:[90,78,78,.82],pound:[90,52,66,.88]},
 };
 const cloneLayout=l=>JSON.parse(JSON.stringify(l));
 let touchLayouts=store.get('touchLayouts',null);
@@ -1085,6 +1232,10 @@ for(const layout of touchLayouts){
     layout.shield=cloneLayout(TOUCH_PRESETS.standard).shield;
     if(layout.sprint) layout.sprint[0]=Math.min(layout.sprint[0],50);
     if(layout.special&&layout.special[0]<68) layout.special[0]=70;
+  }
+  if(!layout.pound){ // Stampf-Knopf neu (Leon): ueber Sprung
+    layout.pound=cloneLayout(TOUCH_PRESETS.standard).pound;
+    if(layout.jump) layout.pound[0]=layout.jump[0];
   }
   for(const [id] of TOUCH_BUTTONS)
     if(!layout[id]) layout[id]=cloneLayout(TOUCH_PRESETS.standard)[id];
@@ -1354,24 +1505,26 @@ function openTouchLayoutEditor(){
 // Capture-Overlay snappt von oben, Fokus neon-orange, Belegung
 // blitzt kurz auf, gedrueckte Buttons leuchten im Layout. ---
 const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
-  'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'];
+  'Schnellangriff','Spezialangriff','Schild','Greifen',
+  'Stampfattacke','Sprint','Pause'];
 const BIND_ICONS={Links:'◀',Rechts:'▶',Oben:'▲',Unten:'▼',Sprung:'⬆',
   Schnellangriff:'⚔',Spezialangriff:'✦',Schild:'🛡',Greifen:'🤚',
-  Sprint:'»',Pause:'❚❚'};
+  Stampfattacke:'⬇',Sprint:'»',Pause:'❚❚'};
 const defaultKeyBinds=()=>[
   {Links:['KeyA'],Rechts:['KeyD'],Oben:['KeyW'],Unten:['KeyS'],
    Sprung:['Space','KeyW'],Schnellangriff:['KeyF'],Spezialangriff:['KeyG'],
-   Schild:['KeyH'],Greifen:['KeyJ'],Sprint:['ShiftLeft'],Pause:['KeyP']},
+   Schild:['KeyH'],Greifen:['KeyJ'],Stampfattacke:['KeyK'],
+   Sprint:['ShiftLeft'],Pause:['KeyP']},
   {Links:['ArrowLeft'],Rechts:['ArrowRight'],Oben:['ArrowUp'],
    Unten:['ArrowDown'],Sprung:['ArrowUp'],Schnellangriff:['Period'],
    Spezialangriff:['Slash'],Schild:['Comma'],Greifen:['KeyM'],
-   Sprint:['ShiftRight'],Pause:['Numpad0']},
-  {},{},
+   Stampfattacke:['KeyN'],Sprint:['ShiftRight'],Pause:['Numpad0']},
+  {Stampfattacke:['Digit1']},{Stampfattacke:['Digit2']},
 ];
 const defaultPadBinds=()=>Array.from({length:4},()=>({
   Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
   Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
-  Sprint:[3],Pause:[9]}));
+  Stampfattacke:[11],Sprint:[3],Pause:[9]})); // 11 = rechter Stick-Klick
 const defaultMulti=()=>Array.from({length:4},()=>({
   Sprung:true,Schild:true,Greifen:true}));
 const KEY_NAMES={Space:'Leertaste',ShiftLeft:'Shift links',
@@ -1452,7 +1605,9 @@ function loadBindings(){
   const norm=(src,defaults)=>defaults.map((def,i)=>{
     const out={};
     for(const a of BIND_ACTIONS)
-      out[a]=raw.version>=2?asArr(src?.[i]?.[a])
+      out[a]=raw.version>=2
+        ?(src?.[i]&&Object.hasOwn(src[i],a)?asArr(src[i][a])
+          :[...(def[a]||[])]) // neue Aktion migrieren, X bleibt leer
         :[...(def[a]||[]),...asArr(src?.[i]?.[a])
             .filter(v=>!(def[a]||[]).includes(v))];
     return out;
@@ -1550,8 +1705,10 @@ function openEditor(title){
   // Zuordnung (Leon): erster gelisteter Controller = P2, zweiter
   // = P3, dritter = P4. P1 zeigt denselben ersten Controller
   // fuer Solo/CPU; im 2P-Modus spielt P1 Tastatur+Maus.
-  const padForPlayer=()=>connectedPads()[
-    inputMode==='controller'?player:player===0?0:player-1]||null;
+  const padForPlayer=()=>{ const dev=deviceAssign[player];
+    return dev?.startsWith('pad')
+      ?connectedPads()[Number(dev.slice(3))]||null
+      :connectedPads()[0]||null; };
   const typeForPlayer=()=>effectivePadType(bindings,player,padForPlayer());
   const padLabel=(input,type=typeForPlayer())=>{
     const stick={stickLeft:'Linker Stick ←',stickRight:'Linker Stick →',
@@ -2693,7 +2850,8 @@ function navEditorTarget(key,dir,playerRowKey){
   if(col==='multi') return 'bind-'+m[2];
   return row-1<0?back:'multi-'+BIND_ACTIONS[row-1];
 }
-function navMove(dir,player=0){
+const keyboardPlayer=()=>Math.max(0,deviceAssign.indexOf('keyboard'));
+function navMove(dir,player=keyboardPlayer()){
   if(screen==='character'&&!editorOpen()){
     moveCharCursor(player,dir); return;
   }
@@ -2743,8 +2901,17 @@ function navMove(dir,player=0){
     navPaint(list,true);
   }
 }
-function navConfirm(player=0){
+function navConfirm(player=keyboardPlayer()){
   if(screen==='title'){ showScreen('main'); return; }
+  if(screen==='deviceAssign'){
+    // Sichtbare Reaktion beim Druecken (Leon): Indikator blitzt.
+    const list=navSyncFocus(false);
+    const el=list[navFocusIndex];
+    if(el){ el.classList.add('nav-pressed');
+      setTimeout(()=>el.classList.remove('nav-pressed'),180);
+      el.click?.(); }
+    return;
+  }
   if(screen==='character'&&!editorOpen()){
     if($('startBar')&&!$('startBar').classList.contains('hidden')&&
        chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean)&&
@@ -2759,7 +2926,18 @@ function navConfirm(player=0){
   if(el){ el.click?.(); return; }
   if(screen==='pause') resumeGame();
 }
-function navBack(player=0){
+function navBack(player=keyboardPlayer()){
+  if(screen==='deviceAssign'&&deviceAssignOpen>=0){
+    // Zurueck schliesst Dropdown ohne Aenderung, Fokus kehrt
+    // auf die Tabellenzeile zurueck (Leon).
+    const rowPlayer=deviceAssignOpen; deviceAssignOpen=-1;
+    renderDeviceAssign();
+    const row=document.querySelector(
+      `.device-assign-row[data-player="${rowPlayer}"]`);
+    if(row){ selectMenuPoint(row,$('screenDeviceAssign'));
+      window.__snrNavSetFocus?.('device-row-'+rowPlayer,true); }
+    return;
+  }
   if(screen==='character'&&!editorOpen()){ backChar(player); return; }
   if(editorOpen()||screen) goBack(); // Pause: weiter spielen
   else if(window.__snr2?.photoCam?.active) exitGamePhoto();
@@ -2780,7 +2958,7 @@ function pollPadMenu(){
   const bindings=navBindings;
   // Erster gelisteter Controller steuert das Menue; im 2P-Modus
   // ist das P2 (P1 = Tastatur+Maus), gegen CPU ist es P1.
-  const navPlayer=inputMode==='controller'?0:selection.mode==='2p'?1:0;
+  const navPlayer=Math.max(0,deviceAssign.findIndex(d=>d.startsWith('pad')));
   const pads=connectedPads();
   const pad=pads[0]||null;
   const type=effectivePadType(bindings,navPlayer,pad);
@@ -2806,7 +2984,7 @@ function pollPadMenu(){
     // mit seinem Controller (Leon): Nur-Controller Controller
     // i = Pi, sonst Controller i = P(i+1), Tastatur/Touch = P1.
     pads.forEach((pd,idx)=>{
-      const player=inputMode==='controller'?idx:idx+1;
+      const player=deviceAssign.indexOf('pad'+idx);
       if(player>3||!charHumanPlayers().includes(player)) return;
       const ptype=effectivePadType(bindings,player,pd);
       const pdef=PAD_TYPES[ptype];
@@ -2865,7 +3043,7 @@ function pollPadMenu(){
   const anyStart=pads.some(pd=>!!pd?.buttons?.[9]?.pressed);
   if(!capturing&&anyStart&&!navPrev.start) navStart();
   const pausePressed=pads.some((pd,idx)=>{
-    const pl=inputMode==='controller'?idx:selection.mode==='2p'?idx+1:idx;
+    const pl=deviceAssign.indexOf('pad'+idx);
     return (bindings.pad[pl]?.Pause||[]).some(i=>
       typeof i==='number'&&!!pd?.buttons?.[i]?.pressed); });
   // Start-Druck verbrauchen (Leon): Derselbe Start-/Plus-/Menu-/
@@ -2915,4 +3093,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=depth-ladder-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bot-slide-pound-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

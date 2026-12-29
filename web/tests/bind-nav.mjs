@@ -1,4 +1,4 @@
-// depth-ladder-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// bot-slide-pound-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -17,7 +17,7 @@ let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 // Navigationsgraph echt ausfuehren (Funktion aus menus.js)
 const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
   'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'];
-const src=menus.match(/const NAV_TABLE_RE=[\s\S]*?\n}\nfunction navMove/)[0]
+const src=menus.match(/const NAV_TABLE_RE=[\s\S]*?\n}\nconst keyboardPlayer=[^\n]*\nfunction navMove/)[0]
   .replace(/\nfunction navMove$/,'');
 const navEditorTarget=new Function('BIND_ACTIONS',
   src+';return navEditorTarget;')(BIND_ACTIONS);
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1')&&
-   sw.includes('src/menus.js?v=depth-ladder-1'),'cache depth-ladder-1');
+ok(html.includes('bot-slide-pound-1')&&sw.includes('bot-slide-pound-1')&&
+   sw.includes('src/menus.js?v=bot-slide-pound-1'),'cache bot-slide-pound-1');
 console.log(`bind-nav ${n} ok`);

@@ -13,13 +13,13 @@ const ground = s => { for (let i = 0; i < 40; i++) step(s, [idle, idle], DT); };
 const run = (s, inp, steps) => { for (let i = 0; i < steps; i++) step(s, [inp, idle], DT); };
 const fullExt = (p, kind) => {
   const cfg = FIGHT.attacks[kind];
-  p.attackKind = kind; p.attackT = cfg.time - (cfg.windup + cfg.active);
+  p.attackKind = kind; p.attackT = kind === 'slide' ? cfg.time / 2 : cfg.time - (cfg.windup + cfg.active);
   p.hitDone = false;
 };
 
 // Richtung bestimmt Schlag, hoch+runter = Seite
 ok(attackKindFor({ up:true }) === 'up', 'hoch = Schlag nach oben');
-ok(attackKindFor({ down:true }) === 'down', 'runter = Wirbeltritt');
+ok(attackKindFor({ down:true }) === 'slide', 'runter = Slide (Leon)');
 ok(attackKindFor({}) === 'side', 'neutral = Seite');
 ok(attackKindFor({ up:true, down:true }) === 'side', 'hoch+runter = Seite');
 
@@ -41,16 +41,14 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   const hipUp = hipPoint(p);
   ok(boxes.length === 1 && boxes[0].tipY === hipUp.y - LEG_LENGTH,
      'Oben: Axttritt, Fussspitze exakt Beinlaenge ueber Huefte');
-  p.ducking = true; fullExt(p, 'down');
+  p.slideDir = 1; fullExt(p, 'slide'); p.attackT = 0.3;
   boxes = attackHitboxes(p);
-  const hip = hipPoint(p);
-  ok(boxes.length === 2 && boxes[0].dir === -1 && boxes[1].dir === 1,
-     'Wirbeltritt trifft beide Richtungen');
-  ok(boxes[0].tipX === hip.x - LEG_LENGTH && boxes[1].tipX === hip.x + LEG_LENGTH,
-     'Wirbeltritt: Fussspitzen exakt Beinlaenge links/rechts');
-  ok(boxes.every(b => b.y > p.y + DUMMY.h / 2),
-     'Wirbeltritt nur auf Beinhoehe, Kopf/Torso offen');
-  ok(attackIsActive(p), 'Wirbeltritt aktive Phase');
+  ok(boxes.length === 1 && boxes[0].dir === 1,
+     'Slide trifft in Blickrichtung');
+  ok(boxes[0].y + boxes[0].h >= p.y + DUMMY.h - 2 &&
+     boxes[0].y > p.y - 2,
+     'Slide-Hitbox = liegende Form, Boden = Fuesse');
+  ok(attackIsActive(p), 'Slide aktive Phase');
 }
 
 // Schlag nach oben trifft Gegner ueber dem Kopf, Knock nach oben
@@ -73,59 +71,30 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   ok(foe.percent === 500, 'oben schlaegt nicht zur Seite');
 }
 
-// Wirbeltritt trifft rechts und links, Knock jeweils weg
-for (const side of [1, -1]) {
+// Slide trifft in Blickrichtung, 5 % + vertikal hoch
+for (const side of [1]) {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1];
   ground(s); p.x = 500; p.face = 1;
   foe.x = p.x + side * 44; foe.y = p.y; foe.vx = 0;
   step(s, [{ ...idle, down:true, attackPressed:true }, idle], DT);
-  ok(p.attackKind === 'down', 'runter+Angriff startet Wirbeltritt');
-  let knocked = 0;
+  ok(p.attackKind === 'slide', 'runter+Angriff startet Slide');
+  let thrownVy = 0;
   for (let i = 0; i < 70; i++) { step(s, [idle, idle], DT);
-    if (foe.percent < 500 && knocked === 0) knocked = foe.vx; }
-  ok(foe.percent === 490, 'Wirbeltritt -10 % trifft ' + (side > 0 ? 'rechts' : 'links'));
-  ok(Math.sign(knocked) === side, 'Wirbel-Knock weg vom Zentrum ' + side);
+    if (foe.percent < 500 && thrownVy === 0) thrownVy = foe.vy; }
+  ok(foe.percent === 495, 'Slide nur -5 %');
+  ok(thrownVy < -700, 'Slide wirft vertikal hoch vy=' + thrownVy);
+  ok(s.kissCount === 1, 'Kuss-Sound-Trigger beim Slide-Treffer');
 }
-// Wirbeltritt kuerzer als Seite: Gegner zwischen Bein- und Armspitze
+// Slide-Distanz etwa 3 Character-Laengen
 {
-  const s = makeState('2p'), p = s.players[0], foe = s.players[1];
-  ground(s); p.x = 500; p.face = 1;
-  foe.x = hipPoint(p).x + LEG_LENGTH + 4; foe.y = p.y; foe.vx = 0;
+  const s = makeState('2p',{enemyCount:0}), p = s.players[0];
+  ground(s); p.x = 300; p.face = 1; s.players[1].x = 1500;
+  const x0 = p.x;
   step(s, [{ ...idle, down:true, attackPressed:true }, idle], DT);
-  run(s, idle, 70);
-  ok(foe.percent === 500, 'hinter Fussspitze kein Wirbel-Treffer');
-  foe.x = hipPoint(p).x + LEG_LENGTH + 4; foe.y = p.y; foe.vx = 0; foe.invuln = 0;
-  p.attackCd = 0;
-  step(s, [{ ...idle, attackPressed:true }, idle], DT);
-  run(s, idle, 50);
-  ok(foe.percent < 500, 'Seitenschlag erreicht dieselbe Stelle (Arm laenger)');
+  run(s, idle, 90);
+  ok(Math.abs((p.x - x0) - DUMMY.h * 3) < 45,
+     'Slide etwa 3 Laengen: ' + Math.round(p.x - x0));
 }
-// Tiefe Pose bleibt waehrend Wirbeltritt, auch wenn unten losgelassen
-{
-  const s = makeState('2p'), p = s.players[0]; ground(s);
-  step(s, [{ ...idle, down:true, attackPressed:true }, idle], DT);
-  run(s, idle, 12);
-  ok(p.attackT > 0 && p.ducking === true, 'Wirbel-Pose bleibt tief');
-}
-
-// Kopf offen: Stomp von oben trifft waehrend aktivem Wirbeltritt,
-// Bein trifft den Stomper nicht vorher, Wirbel wird unterbrochen
-{
-  const s = makeState('2p'), p = s.players[0], foe = s.players[1];
-  ground(s); p.x = 20; p.face = 1; p.ducking = true;
-  const cfg = FIGHT.attacks.down;
-  p.attackKind = 'down';
-  p.attackT = cfg.time - (cfg.windup + cfg.active * 0.8); // aktive Phase
-  p.attackCd = cfg.cooldown; p.hitDone = false;
-  ok(attackIsActive(p), 'Wirbel aktiv vor Stomp');
-  foe.x = p.x; foe.y = p.y - foe.h + 44; foe.vx = 0; foe.vy = 520; // Fuesse auf Duck-Kopf (y+42)
-  step(s, [idle, idle], DT);
-  ok(p.percent === 490, 'Stomp -10 % auf Kopf trifft waehrend Wirbeltritt');
-  ok(foe.percent === 500, 'Bein schuetzt Kopf nicht / trifft Stomper nicht');
-  ok(foe.vy < 0, 'Stomper prallt ab');
-  ok(p.attackT === 0, 'Stomp unterbricht Wirbeltritt');
-}
-
 // Verdrahtung: Touch-Pad hoch/runter, Stick/Kreuz, Tastatur, Hilfe, Cache
 {
   const root = new URL('../', import.meta.url).pathname;
@@ -140,9 +109,9 @@ for (const side of [1, -1]) {
   ok(basic.includes('!attackKey||jumpDistinct') &&
      basic.includes("Oben:['KeyW']") && basic.includes("Oben:['ArrowUp']"),
      'W/Pfeil hoch + Angriff ohne Sprung');
-  ok(basic.includes('Wirbeltritt – Kopf offen'), 'HUD zeigt Kopf offen');
-  ok(html.includes('Axttritt (Schlag nach oben)') && html.includes('Wirbeltritt in beide Richtungen') &&
-     html.includes('Kopf offen'), 'Hilfe erklaert Richtungs-Schlaege');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1'), 'Cache-Bust depth-ladder-1');
+  ok(basic.includes('Slide 💋'), 'HUD zeigt Slide');
+  ok(html.includes('Slide') && html.includes('Kuss-Sound'),
+     'Hilfe erklaert Slide + Kuss');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1'), 'Cache-Bust bot-slide-pound-1');
 }
 console.log(`strikes tests ${n} ok`);

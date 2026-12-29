@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1') &&
-     basic.includes('depth-ladder-1'),'Cache-Bust depth-ladder-1');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1') &&
+     basic.includes('bot-slide-pound-1'),'Cache-Bust bot-slide-pound-1');
 }
 console.log(`charge-toggle tests ${n} ok`);

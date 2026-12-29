@@ -131,8 +131,8 @@ console.log('depth-ladder ok',n);
   // Pound fliegt durch Block hindurch
   const s3=makeState('2p',{enemyCount:0}),r=s3.players[0];
   r.x=22*UNIT+6; r.y=8*UNIT; r.vy=0; r.grounded=false;
-  step(s3,[{...idle,down:true},idle],DT);
-  ok(r.poundPhase==='hover','Pound startet ueber Block');
+  step(s3,[{...idle,pound:true,poundPressed:true},idle],DT);
+  ok(r.poundPhase==='hover','Pound-Knopf startet ueber Block');
   let through=false;
   for(let i=0;i<240;i++){ step(s3,[idle,idle],DT);
     if(s3.brokenBlocks.has('22,10')&&r.y>10*UNIT) through=true;

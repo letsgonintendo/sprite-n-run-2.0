@@ -95,8 +95,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 500; foe.x = 560; foe.y = p.y;
   step(s,[{...quick,down:true},idle],DT);
-  ok(p.attackKind==='down' && s.bombs.length===0,
-     'Runter+Schnell = Wirbeltritt, keine Bombe');
+  ok(p.attackKind==='slide' && s.bombs.length===0,
+     'Runter+Schnell = Slide, keine Bombe');
   const s2 = makeState('2p'), q = s2.players[0], f2 = s2.players[1]; ground(s2);
   q.x = 500; q.face = 1; f2.x = 545; f2.y = q.y; f2.vx = 0;
   step(s2,[{...spec,down:true},idle],DT);
@@ -159,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('depth-ladder-1') && sw.includes('depth-ladder-1'),'Cache-Bust depth-ladder-1');
+  ok(html.includes('bot-slide-pound-1') && sw.includes('bot-slide-pound-1'),'Cache-Bust bot-slide-pound-1');
 }
 console.log(`two-buttons tests ${n} ok`);

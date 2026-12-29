@@ -825,6 +825,8 @@ export function drawCharacterBody(ctx, P) {
       ...P.legs.map(l => rel(l.knee) + '/' + rel(l.foot)),
       rel(P.backArm?.elbow), rel(P.backArm?.hand),
       rel(P.cannon.elbow), rel(P.cannon.hand),
+      P.slide ? 'slide' + Math.round(P.slide.blend * 20) : '',
+      rel(P.hip), rel(P.shoulder), rel(P.slide?.head),
       rel(P.drinkArm?.hand), Math.round((P.tint || 0) * 12)].join('|');
     let spr = charSpriteCache.get(key);
     if (!spr) {
@@ -847,8 +849,77 @@ export function drawCharacterBody(ctx, P) {
   }
   drawCharacterBodyDirect(ctx, P);
 }
+function drawSlideBody(ctx, P) {
+  // Slide-Pose (Leon): Character liegt seitlich auf dem Boden,
+  // Beine ausgestreckt nach vorne, ein Bein angewinkelt mit
+  // Fuss auf dem Boden (Oberschenkel hoch, Schienbein runter,
+  // Dreieck), Kopf auf einem Arm abgestuetzt, Blick zum
+  // Spieler, andere Hand auf dem Oberschenkel, Ellenbogen
+  // Richtung Decke. Alles eigene Glieder, kein Overlay.
+  const d = P.design, f = P.f, S = P.slide;
+  // Ausgestrecktes Bein hinten (dunkler = Tiefe)
+  limbArmor(ctx, S.hip, S.extKnee, 14.5, 13,
+    shade(d.armor, -0.22), null, { texture:true });
+  limbArmor(ctx, S.extKnee, S.extFoot, 13, 10.5,
+    shade(d.armor2, -0.25), null, {});
+  boot(ctx, S.extFoot, f, d);
+  // Stuetz-Arm (Kanonenarm): Ellenbogen am Boden, Hand am Kopf
+  limbArmor(ctx, S.supportShoulder, S.supportElbow, 15, 13,
+    d.armor, d.trim, {});
+  drawCannon(ctx, S.supportElbow, S.supportHand, d);
+  // Liegender Torso entlang der Wirbelsaeule Huefte->Schulter
+  const hip = S.hip, sh = S.shoulder;
+  const ang = Math.atan2(sh.y - hip.y, sh.x - hip.x);
+  const nx = Math.cos(ang + Math.PI / 2), ny = Math.sin(ang + Math.PI / 2);
+  const torsoPt = (t, w) => ({ x: hip.x + (sh.x - hip.x) * t + nx * w,
+    y: hip.y + (sh.y - hip.y) * t + ny * w });
+  const t00 = torsoPt(0, -13), t01 = torsoPt(0, 13);
+  const t10 = torsoPt(1, 15), t11 = torsoPt(1, -15);
+  plate(ctx, [[t00.x,t00.y],[t01.x,t01.y],[t10.x,t10.y],[t11.x,t11.y]],
+    d.under, { rivets:false });
+  const c00 = torsoPt(0.35, -14), c01 = torsoPt(0.35, 14);
+  const c10 = torsoPt(1, 16), c11 = torsoPt(1, -16);
+  plate(ctx, [[c00.x,c00.y],[c01.x,c01.y],[c10.x,c10.y],[c11.x,c11.y]],
+    d.armor, {});
+  const belt0 = torsoPt(0.02, -14), belt1 = torsoPt(0.02, 14);
+  const belt2 = torsoPt(0.22, 13), belt3 = torsoPt(0.22, -13);
+  plate(ctx, [[belt0.x,belt0.y],[belt1.x,belt1.y],
+    [belt2.x,belt2.y],[belt3.x,belt3.y]], d.armor2, { rivets:false });
+  const core = torsoPt(0.72, 0);
+  ctx.fillStyle = alpha(d.light, 0.30);
+  ctx.beginPath(); ctx.arc(core.x, core.y, 9.5, 0, 7); ctx.fill();
+  disc(ctx, core.x, core.y, 6.4, shade(d.armor2, 0.15), null);
+  drawEmblem(ctx, d.emblem, core.x, core.y, d);
+  ctx.strokeStyle = d.trim; ctx.lineWidth = 2.2;
+  ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
+  const strip0 = torsoPt(0.25, -13), strip1 = torsoPt(0.95, -15);
+  ctx.beginPath(); ctx.moveTo(strip0.x, strip0.y);
+  ctx.lineTo(strip1.x, strip1.y); ctx.stroke(); ctx.shadowBlur = 0;
+  // Kopf: Blick zum Spieler (Visier frontal), auf Arm gestuetzt
+  drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
+    drop: 0, headTilt: 0 });
+  drawShoulder(ctx, S.supportShoulder.x, S.supportShoulder.y, d, false, f);
+  drawShoulder(ctx, S.shoulder.x, S.shoulder.y, d, true, f);
+  // Angewinkeltes Bein vorne: Dreieck, Fuss auf dem Boden
+  limbArmor(ctx, S.hip, S.bentKnee, 16, 13, d.armor, d.trim, {});
+  limbArmor(ctx, S.bentKnee, S.bentFoot, 13, 10.5, d.armor2, d.trim, {});
+  boot(ctx, S.bentFoot, f, d);
+  // Oberer Arm: Ellenbogen Richtung Decke, Hand auf Oberschenkel
+  limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
+    shade(d.armor, -0.08), d.trim, {});
+  limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10, d.armor2, null, {});
+  gauntlet(ctx, S.topHand, f, d);
+  // Rim-Light in Spielerfarbe entlang der liegenden Silhouette
+  ctx.save();
+  ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(S.head.x - f * 12, S.head.y - 10);
+  ctx.quadraticCurveTo(sh.x, sh.y - 16, hip.x, hip.y - 14);
+  ctx.stroke(); ctx.restore();
+}
 function drawCharacterBodyDirect(ctx, P) {
   const d = P.design, f = P.f;
+  if (P.slide) { drawSlideBody(ctx, P); return; }
   if (d.id === 'mori') drawMoriChair(ctx, P);
   drawPack(ctx, P);
   // Hinteres Bein (dunkler = Tiefe), vorderes Bein

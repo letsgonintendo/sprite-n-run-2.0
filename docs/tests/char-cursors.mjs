@@ -18,7 +18,7 @@ ok(menus.includes("charZone[player]='panel'; charPanelIndex[player]=0"),
 ok(menus.includes("const charPanelIds=['panelMap','panelControls','panelItems']"),
   'Panel Map/Einstellungen/Items');
 ok(menus.includes('moveCharCursor(player,dir)'),'Cursor pro Spieler bewegen');
-ok(menus.includes("const player=inputMode==='controller'?idx:idx+1"),
+ok(menus.includes('deviceAssign.indexOf'),
   'Controller-Zuordnung pro Cursor');
 ok(menus.includes('confirmChar(player)')&&menus.includes('backChar(player)'),
   'Bestaetigen/Zurueck pro Spieler');
@@ -26,5 +26,5 @@ ok(menus.includes('chosen.slice(0,playerCountForMode(selection.mode)).every(Bool
   'Start erst alle gewaehlt');
 ok(css.includes('.char-cursor')&&css.includes('--cursor-color'),'Cursor Rahmen css');
 ok(menus.includes('cur.style.inset=`${-4-player*5}px`'),'Rahmen versetzt');
-ok(html.includes('depth-ladder-1'),'cache depth-ladder-1');
+ok(html.includes('bot-slide-pound-1'),'cache bot-slide-pound-1');
 console.log(`char-cursors: ${n} ok`);

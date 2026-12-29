@@ -31,7 +31,7 @@ v = touchPadVector(200, 200, 32);
 ok(Math.hypot(v.knobX, v.knobY) <= 32.001 && v.right, 'diagonal clamped');
 
 // Pad-Richtung steuert den Character wirklich
-const st = makeState('cpu');
+const st = makeState('2p',{enemyCount:0}); st.players[0].x = 500;
 const x0 = st.players[0].x;
 for (let i = 0; i < 30; i++)
   step(st, [{ left: false, right: touchPadVector(30, 0, 32).right,
@@ -58,6 +58,6 @@ ok(menus.includes('pad.dataset.homeX') && menus.includes('pad.style.opacity'), '
 ok(basic.includes('clampTouchPadCenter(e.clientX') && basic.includes('padPointer'), 'finger sets pad');
 ok(basic.includes('Pad folgt dem Finger'), 'pad follows finger');
 ok(basic.includes("touch.left = v.left") && basic.includes('touch.right = v.right'), 'pad steers');
-ok(html.includes('depth-ladder-1') && basic.includes('depth-ladder-1') &&
-   menus.includes('depth-ladder-1'), 'cache bust');
+ok(html.includes('bot-slide-pound-1') && basic.includes('bot-slide-pound-1') &&
+   menus.includes('bot-slide-pound-1'), 'cache bust');
 console.log(`touch-pad tests ${n} ok`);

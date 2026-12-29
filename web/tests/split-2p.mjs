@@ -49,21 +49,21 @@ ok(cameraXForPlayer(st.players[1],cam2,640)>cam2,'p2 kamera folgt p2');
 // Verdrahtung im Spiel
 for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length)',
   'cameraForPlayer(state.players[vp.player]','ctx.clip()',
-  'Trennlinien je Split-Art','P1 · ${pl.name} · Tastatur+Maus/Touch',
-  'Controller ${vp.player}',
-  'const assign=inputAssignment(i,state.mode,inputMode)',
+  'Trennlinien je Split-Art','`P${vp.player + 1} · ${pl.name} · `',
+  'Controller ${Number(dev.slice(3)) + 1}',
+  'deviceAssignFor(i,deviceAssign,state.mode,inputMode)',
   'connectedPads()[assign.padIndex]','assign.keyboardMouse'])
   ok(basic.includes(frag),'basic '+frag);
 ok(menus.includes('selection.characters.map(id=>charName(id))'),
    'eigene character namen ins spiel');
-ok(menus.includes("inputMode==='controller'?player:player===0?0:player-1"),
+ok(menus.includes('deviceAssign.indexOf'),
    'editor controller zuordnung');
-ok(menus.includes("inputMode==='controller'?idx:selection.mode==='2p'?idx+1:idx"),
+ok(menus.includes('deviceAssign.indexOf'),
    'pause controller zuordnung');
 ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1')&&
-   basic.includes('depth-ladder-1'),'cache depth-ladder-1');
+ok(html.includes('bot-slide-pound-1')&&sw.includes('bot-slide-pound-1')&&
+   basic.includes('bot-slide-pound-1'),'cache bot-slide-pound-1');
 console.log(`split-2p ${n} ok`);

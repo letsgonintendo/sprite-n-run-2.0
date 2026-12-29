@@ -19,11 +19,11 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
 { // frisch Runter in der Luft: Schwebe, dann senkrechter Sturz
   const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s);
   const y0=p.y;
-  step(s,[{...idle,down:true},idle],DT);
-  ok(p.poundPhase==='hover'&&p.vx===0&&p.vy===0,'Runter Luft = Schwebephase');
-  run(s,{...idle,down:true,right:true},10);
+  step(s,[{...idle,pound:true,poundPressed:true},idle],DT);
+  ok(p.poundPhase==='hover'&&p.vx===0&&p.vy===0,'Stampf-Knopf Luft = Schwebephase');
+  run(s,{...idle,right:true},10);
   ok(p.poundPhase==='hover'&&Math.abs(p.y-y0)<3,'Schwebe haelt Hoehe, kein Lenken');
-  run(s,{...idle,down:true},18);
+  run(s,{...idle,pound:true,poundPressed:true},18);
   ok(p.poundPhase==='fall'&&p.vy===POUND_SPEC.fallSpeed&&p.vx===0,
      'danach senkrecht stampfen vy='+p.vy);
   for(let i=0;i<240&&!p.grounded;i++)step(s,[idle,idle],DT);
@@ -42,7 +42,7 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
 }
 { // Pound-Cancel jederzeit, Normalsprung-Hoehe, Fliegen erlaubt (Leon)
   const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s); p.x=520;
-  step(s,[{...idle,down:true},idle],DT);
+  step(s,[{...idle,pound:true,poundPressed:true},idle],DT);
   ok(p.poundPhase==='hover','Pound laeuft (Schwebe)');
   step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
   ok(!p.poundPhase&&p.vy<=-POUND_SPEC.cancelJump+40,'Sprung = Pound-Cancel in Schwebe');
@@ -52,9 +52,9 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
   for(let cycle=0;cycle<4;cycle++){
     run(s,{...idle,jump:true},26);
     minY=Math.min(minY,p.y);
-    step(s,[{...idle,down:true},idle],DT);
+    step(s,[{...idle,pound:true,poundPressed:true},idle],DT);
     ok(p.poundPhase==='hover','Pound wieder verfuegbar Zyklus '+cycle);
-    run(s,{...idle,down:true},30); // bis in den Sturz
+    run(s,{...idle,pound:true,poundPressed:true},30); // bis in den Sturz
     ok(p.poundPhase==='fall','Sturzphase Zyklus '+cycle);
     step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
     ok(!p.poundPhase&&p.vy<0,'Cancel auch im Sturz Zyklus '+cycle);
@@ -64,7 +64,7 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
 { // Runter+Schnell bleibt Stampfschlag, Runter+Spezial Bombe
   const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s);
   step(s,[{...idle,down:true,quickPressed:true},idle],DT);
-  ok(!p.poundPhase&&p.attackKind==='dair','Runter+Schnell = Stampfschlag');
+  ok(!p.poundPhase&&p.attackKind==='slide','Runter+Schnell = Slide, kein Pound');
   const s2=makeState('2p',{enemyCount:0}),p2=s2.players[0]; air(s2);
   step(s2,[{...idle,down:true,specialPressed:true},idle],DT);
   ok(!p2.poundPhase&&s2.bombs.length===1,'Runter+Spezial = Bombe');
@@ -72,14 +72,14 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
 { // Kopf-Treffer im Sturz: 2 Schaden + Abpraller; Schild blockt
   const s=makeState('2p',{enemyCount:0}),[p,foe]=s.players; ground(s);
   foe.x=420; p.x=foe.x; p.y=foe.y-260; p.grounded=false; p.vy=0;
-  step(s,[{...idle,down:true},idle],DT);
+  step(s,[{...idle,pound:true,poundPressed:true},idle],DT);
   const hp0=foe.percent;
   for(let i=0;i<240&&foe.percent===hp0;i++)step(s,[idle,idle],DT);
   ok(foe.percent===hp0-POUND_SPEC.headPercentDamage,'Pound auf Kopf = 24 % Schaden');
   ok(p.vy<0&&!p.poundPhase,'Abpraller nach Kopf-Treffer');
   const s2=makeState('2p',{enemyCount:0}),[a,b]=s2.players; ground(s2);
   b.x=420; a.x=b.x; a.y=b.y-260; a.grounded=false; a.vy=0;
-  step(s2,[{...idle,down:true},{...idle,shield:true}],DT);
+  step(s2,[{...idle,pound:true,poundPressed:true},{...idle,shield:true}],DT);
   const hpB=b.percent, shB=b.shieldHp;
   for(let i=0;i<240&&b.shieldHp===shB;i++)
     step(s2,[idle,{...idle,shield:true}],DT);
@@ -88,7 +88,7 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
 { // Stoßwelle trifft Gegner daneben am Boden
   const s=makeState('2p',{enemyCount:0}),[p,foe]=s.players; ground(s);
   foe.x=500; p.x=foe.x-70; p.y=foe.y-240; p.grounded=false; p.vy=0;
-  step(s,[{...idle,down:true},idle],DT);
+  step(s,[{...idle,pound:true,poundPressed:true},idle],DT);
   const hp0=foe.percent;
   for(let i=0;i<300&&!p.grounded;i++)step(s,[idle,idle],DT);
   ok(foe.percent<hp0,'Landungs-Stoßwelle trifft daneben');
@@ -186,6 +186,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1')&&
-   sw.includes('src/music.js?v=depth-ladder-1'),'Cache-Bust');
+ok(html.includes('bot-slide-pound-1')&&sw.includes('bot-slide-pound-1')&&
+   sw.includes('src/music.js?v=bot-slide-pound-1'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

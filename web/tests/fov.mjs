@@ -55,8 +55,8 @@ const splitBadges=wonderHudLayout(portrait.width,portrait.height,'2p');
 ok(splitBadges[0].x+splitBadges[0].w<pause.x&&splitBadges[1].x>pause.x+pause.w,'portrait split badges pause frei');
 const vps=splitScreenViewports(portrait.width,portrait.height,'2p');
 ok(vps[0].w+vps[1].w===portrait.width&&vps.every(v=>v.h===portrait.height),'portrait split nutzbar');
-const player={x:500,y:300,w:36,h:96};
-const cam=cameraForPlayer(player,null,vps[0].w,portrait.height);
+const player={x:500,y:1200,w:36,h:96};
+const cam=cameraForPlayer(player,null,vps[0].w,portrait.height,0.55);
 ok(Math.abs(player.x+player.w/2-(cam.x+vps[0].w/2))<1e-9,'portrait character mitte x');
 ok(Math.abs(player.y+player.h/2-(cam.y+portrait.height/2))<1e-9,'portrait character mitte y');
 
@@ -76,5 +76,5 @@ ok(menus.includes('fovRangeNow()')&&menus.includes('row.slider.min=min'),'regler
 ok(css.includes('.graphics-table-row')&&css.includes('.graphics-table .pad-focused'),'tabelle + fokus css');
 ok(menus.includes("el.type==='range'"),'controller links/rechts regler');
 ok(html.includes('vertikal von <strong>20–160%</strong>'),'hilfe vertikal fov');
-ok(html.includes('depth-ladder-1')&&sw.includes('depth-ladder-1'),'cache depth-ladder-1');
+ok(html.includes('bot-slide-pound-1')&&sw.includes('bot-slide-pound-1'),'cache bot-slide-pound-1');
 console.log(`fov: ${n} ok`);
