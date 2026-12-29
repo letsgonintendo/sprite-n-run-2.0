@@ -58,12 +58,12 @@ for (const [kind, knock] of Object.entries(KNOCKS)) {
      p.percent === 150,
      'Schild blockt auch in Nicht-Boden-Frames');
 }
-// Echte Angriffe im Spiel: Jab, Beinkick, Slide, Energiekugel
+// Echte Angriffe im Spiel: Jab, Beinkick, Slide, Waffenschwung
 for (const [name, inp] of [
   ['Jab', {quick:true,quickPressed:true,attack:true,attackPressed:true}],
   ['Beinkick', {right:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
   ['Slide', {down:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
-  ['Energiekugel', {up:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
+  ['Waffenschwung', {up:true,quick:true,quickPressed:true,attack:true,attackPressed:true}],
 ]) {
   const { s, p, foe } = shielding();
   foe.x = p.x - 70; foe.y = p.y; foe.face = 1;
@@ -111,7 +111,7 @@ for (const pr of [
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('online-86') && sw.includes('online-86'),
-     'Hilfe + Cache online-86');
+     html.includes('online-87') && sw.includes('online-87'),
+     'Hilfe + Cache online-87');
 }
 console.log('shield-counter', n, 'ok');

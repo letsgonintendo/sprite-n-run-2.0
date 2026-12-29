@@ -12,6 +12,12 @@ const mk=(kind,age)=>({attackKind:kind,
 for (const kind of Object.keys(FIGHT.attacks)) {
   const cfg=FIGHT.attacks[kind];
   const first=attackPose(mk(kind,1/60));
+  // Luftwirbel (Leon): keine Zwischenbilder, sofort aktiv.
+  if (kind === 'upwhirl') {
+    ok(first.phase !== 'anticipation',
+      'upwhirl Input-Frame sofort gedreht/aktiv, keine Anticipation');
+    continue;
+  }
   ok(first.phase==='anticipation' && first.ext<-0.08,
     kind+' Input-Frame sofort Anticipation '+first.ext.toFixed(2));
   const anti=attackPose(mk(kind,cfg.windup*0.98));

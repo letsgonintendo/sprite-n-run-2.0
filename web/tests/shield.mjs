@@ -120,7 +120,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[{...holdShield,quick:true,quickPressed:true},idle],DT);
   ok(p.attackT === 0 && p.shielding, 'Normaler Angriff aus Schild blockiert');
   step(s,[{...holdShield,up:true,quick:true,quickPressed:true},idle],DT);
-  ok(p.attackKind === 'upenergy' && !p.shielding,
+  ok(p.attackKind === 'upswing' && !p.shielding,
      'Angriff nach oben aus dem Schild geht');
   run(s,idle,90);
   step(s,[shield,idle],DT); run(s,holdShield,20);
@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('online-86') && sw.includes('online-86') &&
-     basic.includes('online-86') && menus.includes('online-86'),
-     'Cache-Bust online-86');
+  ok(html.includes('online-87') && sw.includes('online-87') &&
+     basic.includes('online-87') && menus.includes('online-87'),
+     'Cache-Bust online-87');
 }
 console.log(`shield: ${n} ok`);

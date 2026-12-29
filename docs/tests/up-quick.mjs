@@ -1,0 +1,158 @@
+// Hoch+Schnell ersetzt (Leon 22:49): Boden Waffenschwung,
+// Luft 145-Grad-Wirbel mit 4 Drehungen a 3,5 %.
+import assert from 'node:assert'; import fs from 'node:fs';
+import { makeState, step, ATTACK_SPEC, DAMAGE_SPEC, FIGHT,
+  attackKindFor, quickKindFor, specialKindFor, attackHitboxes,
+  playerBodyBox, upSwingPose, upWhirlVisual, moveVisualCue,
+  botInput } from '../src/basic.js';
+import { stateChecksum } from '../src/online.js';
+const idle={left:false,right:false,up:false,down:false,jump:false,
+ jumpPressed:false,quick:false,quickPressed:false,special:false,
+ specialPressed:false,attack:false,attackPressed:false,shield:false,
+ shieldPressed:false,grab:false,grabPressed:false,sprintPressed:false};
+const upQuick={...idle,up:true,quick:true,quickPressed:true,
+ attack:true,attackPressed:true};
+const DT=1/120; let n=0; const ok=(c,m)=>{assert(c,m);n++;};
+function setup(){const s=makeState('2p',{enemyCount:0});
+ for(let i=0;i<40;i++)step(s,[idle,idle],DT);
+ const [p,foe]=s.players;p.x=720;foe.x=1500;foe.y=p.y;
+ p.face=1;p.vx=p.vy=0;foe.vx=foe.vy=0;s.sprite.active=false;
+ return{s,p,foe};}
+ok(DAMAGE_SPEC.upswing===12&&DAMAGE_SPEC.upwhirl===3.5,
+ 'Boden 12%, Luft exakt 3,5% je Drehung');
+ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
+ '4 Y-Drehungen, 145 Grad Z');
+// Boden: erst hoch dann Quick, Ausholen -> ueber Kopf -> Boden
+{
+ const {s,p,foe}=setup(); foe.x=p.x+58;foe.y=p.y;
+ ok(attackKindFor({up:true},p)==='upswing','Boden hoch+Quick = Waffenschwung');
+ ok(specialKindFor({up:true},p)==='screw','Hoch+Spezial bleibt Fussball');
+ step(s,[upQuick,idle],DT);
+ ok(p.attackKind==='upswing'&&upSwingPose(p).phase==='windup',
+  'volles Ausholen startet sofort');
+ ok(!s.projectiles.some(q=>q.kind==='upenergy'),'keine Energiekugel mehr');
+ p.attackT=FIGHT.attacks.upswing.time-
+  (FIGHT.attacks.upswing.windup+FIGHT.attacks.upswing.active*0.35);
+ const overhead=upSwingPose(p);
+ ok(Math.abs(overhead.angleDeg)<=14&&overhead.tip.y<p.y-35,
+  'Schwung genau ueber Character angle='+overhead.angleDeg);
+ p.attackT=FIGHT.attacks.upswing.time-
+  (FIGHT.attacks.upswing.windup+FIGHT.attacks.upswing.active*0.9);
+ const slam=upSwingPose(p);
+ ok(slam.groundSlam&&Math.abs(slam.tip.y-(p.y+p.h))<8,
+  'Waffe schlaegt auf Boden tipY='+slam.tip.y+' ground='+(p.y+p.h));
+ const box=attackHitboxes(p)[0];
+ ok(box.tipX===slam.tip.x&&box.tipY===slam.tip.y,
+  'Hitbox folgt exakt der Waffe bis zur Muendung');
+}
+{
+ const {s,p,foe}=setup(); foe.x=p.x+58;foe.y=p.y;foe.percent=45;
+ step(s,[upQuick,idle],DT);
+ let hitVy=null;
+ for(let i=0;i<70;i++){const before=foe.percent;
+  step(s,[idle,idle],DT);
+  if(foe.percent<before){hitVy=foe.vy;break;}}
+ ok(hitVy!==null&&foe.percent<45,'Bodenschwung trifft');
+ ok(Math.abs(hitVy-ATTACK_SPEC.upSwingLaunchVy)<25,
+  'automatisch ca. 2 Characterlaengen hoch vy='+hitVy);
+ ok(foe.knockFlightT===0,'fester 2-Laengen-Wurf, kein Flammenflug');
+ ok(s.moveSoundQueue.includes('upswing'),'Aushol-/Schwung-Sound');
+ for(let i=0;i<50;i++)step(s,[idle,idle],DT);
+ ok(s.moveSoundQueue.includes('upswingslam'),'Boden-Schlag-Sound');
+}
+// Schild blockt Bodenschwung
+{
+ const {s,p,foe}=setup();foe.x=p.x+58;foe.y=p.y;
+ foe.shielding=true;foe.shieldAge=1;foe.shieldHp=100;
+ step(s,[upQuick,{...idle,shield:true}],DT);
+ for(let i=0;i<60;i++)step(s,[idle,{...idle,shield:true}],DT);
+ ok(foe.percent===150&&foe.shieldHp<100,'Schild blockt Waffenschwung');
+}
+// Luft: sofort 145 Grad, keine Zwischenbilder, danach gerade
+{
+ const {s,p,foe}=setup();p.y-=240;p.grounded=false;p.vy=-420;
+ foe.x=p.x;foe.y=p.y;foe.grounded=false;
+ ok(quickKindFor({up:true},p)==='upwhirl','Luft hoch+Quick = Wirbel');
+ step(s,[upQuick,idle],DT);
+ const vis=upWhirlVisual(p);
+ ok(p.attackKind==='upwhirl'&&vis.active&&vis.zDeg===-145,
+  'naechster Frame sofort 145 Grad, Fuesse Laufrichtung');
+ ok(vis.armsStraight&&vis.vortexAngle===vis.zAngle&&
+  vis.vortexScaleX===vis.scaleX,'Arme gerade, Wirbel exakt gleicher Winkel');
+ const box=attackHitboxes(p)[0],body=playerBodyBox(p);
+ ok(Math.abs(box.w-body.w)<0.01&&Math.abs(box.h-body.h)<0.01,
+  'Hitbox folgt gedrehtem Character-Modell');
+ ok(moveVisualCue(p).kind==='upwhirl','Visual-Cue Wirbel');
+ // Kontakt je Drehung halten: exakt 4 x 3,5, final Sweetspot
+ for(let i=0;i<75&&p.attackT>0;i++){
+   foe.x=p.x;foe.y=p.y;foe.invuln=Math.min(foe.invuln,0.01);
+   step(s,[idle,idle],DT);}
+ ok(foe.percent===136,'4 Drehungen exakt -14% percent='+foe.percent);
+ ok(p.upWhirlHitsDone===4&&p.upWhirlHitMask===15,'alle 4 Drehungen getroffen');
+ ok(foe.vx>250,'letzter Sweetspot schleudert weg vx='+foe.vx);
+ ok(!upWhirlVisual(p).active&&upWhirlVisual(p).zDeg===0,
+  'danach sofort wieder gerade');
+ ok(s.moveSoundQueue.filter(k=>k==='upwhirl').length>=3,
+  'Wirbel-Sounds je Drehung');
+ ok(s.moveSoundQueue.includes('upwhirlfinisher'),'Finisher-Sound');
+}
+// Letzter Hit ohne Sweetspot: nur hochdruecken, nicht schleudern
+{
+ const {s,p,foe}=setup();p.y-=240;p.grounded=false;p.vy=0;
+ step(s,[upQuick,idle],DT);
+ p.attackT=FIGHT.attacks.upwhirl.time-0.42;
+ p.upWhirlHitMask=0b0111;p.upWhirlHitsDone=3;p.hitDone=true;
+ foe.x=p.x+54;foe.y=p.y;foe.grounded=false;foe.vx=foe.vy=0;foe.invuln=0;
+ const before=foe.percent;step(s,[idle,idle],DT);
+ ok(before-foe.percent===3.5,'letzte Drehung exakt 3,5%');
+ ok(foe.vx===0&&foe.vy<=-330,
+  'ohne Sweetspot nur nach oben gedrueckt vx='+foe.vx+' vy='+foe.vy);
+}
+// Input-Reihenfolge Luft egal: Quick -> hoch
+{
+ const {s,p}=setup();p.y-=240;p.grounded=false;
+ step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
+ ok(p.attackKind==='nair','erst Quick startet Luftangriff');
+ step(s,[{...idle,up:true},idle],DT);
+ ok(p.attackKind==='upwhirl'&&upWhirlVisual(p).active,
+  'dann hoch im Puffer = Wirbel');
+}
+// Input-Reihenfolge Luft egal: hoch antippen -> Quick
+{
+ const {s,p}=setup();p.y-=240;p.grounded=false;
+ step(s,[{...idle,up:true},idle],DT);
+ step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
+ ok(p.attackKind==='upwhirl','erst hoch, dann Quick = Wirbel');
+}
+// Bot nutzt neuen Anti-Air-Move als legitimen Input
+{
+ const s=makeState('cpu',{enemyCount:0,botLevel:9});
+ for(let i=0;i<40;i++)step(s,[idle,idle],DT);
+ const bot=s.players[1],foe=s.players[0];
+ bot.x=720;bot.face=1;s.sprite.active=false;foe.x=760;foe.y=bot.y-90;foe.grounded=false;
+ bot.attackCd=0;bot.attackT=0;bot._botT=0;
+ let saw=false;
+ for(let i=0;i<30;i++){const inp=botInput(s,DT,1);
+   if(inp.up&&inp.quickPressed){saw=true;break;}}
+ ok(saw,'Bot waehlt hoch+Quick gegen Gegner oben');
+}
+// Online-Checksum sieht Wirbelzustand
+{
+ const {s,p}=setup();const a=stateChecksum(s);
+ p.attackKind='upwhirl';p.attackT=0.3;p.upWhirlHitMask=3;
+ ok(stateChecksum(s)!==a,'Checksum enthaelt Up-Quick-Zustand');
+}
+{
+ const root=new URL('../',import.meta.url).pathname;
+ const basic=fs.readFileSync(root+'src/basic.js','utf8');
+ const html=fs.readFileSync(root+'index.html','utf8');
+ ok(!basic.includes("kind === 'upenergy'")&&
+  basic.includes('ctx.rotate(whirlVis.zAngle)')&&
+  basic.includes('Beide Arme gerade am Koerper'),
+  'Render: 145-Grad-Drehung + gerade Arme, keine Kugel');
+ ok(html.includes('Waffenschwung über Kopf')&&
+  html.includes('145°')&&html.includes('3,5 %')&&
+  html.includes('Hitbox folgt immer dem Character-Modell'),
+  'Hilfe erklaert neue Moves + Hitbox-Regel');
+}
+console.log(`up-quick tests ${n} ok`);

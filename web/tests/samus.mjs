@@ -26,7 +26,7 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   ok(attackKindFor({},p)==='nair','Luft neutral = Drehkick');
   ok(attackKindFor({right:true},p)==='fair','Luft vorwaerts = Flammenstoss');
   ok(attackKindFor({left:true},p)==='bair','Luft rueckwaerts = Rueckkick');
-  ok(attackKindFor({up:true},p)==='upenergy','Luft hoch Schnell = Energiekugel');
+  ok(attackKindFor({up:true},p)==='upwhirl','Luft hoch Schnell = Luftwirbel');
   ok(specialKindFor({up:true},p)==='screw','Luft hoch Spezial = Schraubenwirbel');
   ok(specialKindFor({},p)==='charge','Spezial neutral = Ladungsschuss');
   ok(specialKindFor({right:true},p)==='missile','Spezial Seite = Rakete');
@@ -75,7 +75,7 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
   p.x=620;p.y-=220;p.grounded=false;p.vy=200;foe.x=1500;
   step(s,[{...quick,up:true},idle],DT);
-  ok(p.attackKind==='upenergy','Energiekugel Schnell, keine Schrauben-Recovery');
+  ok(p.attackKind==='upwhirl','Luftwirbel Schnell, keine Schrauben-Recovery');
   const s3=makeState('2p'),r=s3.players[0]; ground(s3);
   r.x=620;r.y-=220;r.grounded=false;r.vy=200;s3.players[1].x=1500;
   step(s3,[{...spec,up:true},idle],DT);
@@ -115,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-86') && sw.includes('online-86'),'Cache-Bust online-86');
+  ok(html.includes('online-87') && sw.includes('online-87'),'Cache-Bust online-87');
 }
 console.log(`samus tests ${n} ok`);

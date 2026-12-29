@@ -57,7 +57,7 @@ ok(art.includes('drawCyborgHand(ctx, P.backArm.hand') ||
 ok(art.includes("action:'drink'") && art.includes("action:'slide'"),
   'Trinken/Slide Fingerposen');
 for (const a of ["action:'coin'","action:'catch'","action:'grip'",
-    "action:'climb'","action:'wave'","action:'throw'"])
+    "action:'climb'","action:'wave'"])
   ok(basic.includes(a), `basic verdrahtet ${a}`);
 ok(basic.includes('Laserpeitsche (Leon): Anticipation = Hand greift'),
   'Grab-Hand greift Peitschen-Griff an der Huefte, Ende = Hitbox');

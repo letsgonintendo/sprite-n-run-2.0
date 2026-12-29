@@ -1918,7 +1918,9 @@ export function stateChecksum(state) {
       r(p.turnT), p.turnFrom || 1, p.turnTo || 1,
       r(p.grabTurn?.scaleX ?? 1), p.grabTurn?.face || 0,
       r(p.knockFlightT), r(p.knockFlightVx), r(p.knockFlightVy),
-      r(p.knockRecoverT));
+      r(p.knockRecoverT), p.attackKind || '', r(p.attackT),
+      p.upWhirlHitsDone || 0, p.upWhirlHitMask || 0,
+      r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT));
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,

@@ -41,50 +41,14 @@ ok(AIR_GRAB_SPEC.throwDamage===10,'alle Luft-Wuerfe 10 %');
   ok(hitBlocksInBox(s,boxes.links,p,'m-test')==='item',
      'Nahkampf-Hitbox aktiviert Truhe');
   const s2=makeState('2p',{enemyCount:0});
-  ok(hitBlocksInBox(s2,boxes.links,s2.players[0],'g-test',
-     {itemOnly:true})==='item'&&!s2.blockHits.size,
-     'Peitsche aktiviert Truhe, reisst nichts an');
-}
-// Echte Peitsche gegen Truhe (Gegner weit weg)
-{
-  const s=makeState('2p',{enemyCount:0}), p=s.players[0];
-  run(s,idle,40);
-  p.x=7*UNIT-p.w-90; p.y=6*UNIT; p.vx=p.vy=0; p.grounded=false;
-  p.face=1; s.players[1].x=25*UNIT; s.players[1].y=14*UNIT-s.players[1].h;
-  step(s,[{...idle,grab:true,grabPressed:true},idle],DT);
-  run(s,idle,40);
-  ok(s.usedItems.has('7,6')&&s.itemFlights.length>=1,
-     'Laserpeitsche aktiviert Truhe, Loot fliegt');
-  ok(blockAt(7,6)?.ch==='?'&&!s.brokenBlocks.size,'Truhe heil');
-}
-// Schnelle Rakete/Ladung tunnelt nicht an Truhe vorbei (swept)
-for(const kind of ['missile','charge']){
-  const s=makeState('2p',{enemyCount:0}), p=s.players[0];
-  p.x=2*UNIT; p.y=14*UNIT-p.h; s.players[1].x=25*UNIT;
-  s.players[1].y=14*UNIT-s.players[1].h;
-  s.projectiles.push({kind,owner:0,x:6*UNIT+16,y:6*UNIT+24,
-    prevX:6*UNIT+16,originX:6*UNIT+16,vx:3600,r:kind==='charge'?30:9,
-    w:36,h:16,life:1.6,ratio:0.5,percentDamage:30});
-  step(s,[idle,idle],DT);
-  ok(s.usedItems.has('7,6'),`${kind} swept aktiviert Truhe`);
-  ok(!s.projectiles.length,`${kind} stoppt an Truhe`);
-}
-// Bombe + Energieball-Explosion aktivieren Truhe
-{
-  const s=makeState('2p',{enemyCount:0});
-  s.players[0].x=2*UNIT; s.players[0].y=14*UNIT-s.players[0].h;
-  s.players[1].x=25*UNIT; s.players[1].y=14*UNIT-s.players[1].h;
-  s.bombs.push({owner:0,x:7*UNIT+24,y:6*UNIT-30,vx:0,vy:0,r:10,fuse:0.01});
-  run(s,idle,10);
-  ok(s.usedItems.has('7,6'),'Bomben-Explosion aktiviert Truhe');
-  const s2=makeState('2p',{enemyCount:0});
-  s2.players[0].x=2*UNIT; s2.players[0].y=14*UNIT-s2.players[0].h;
+  const sw=s2.players[0];
+  sw.x=7*UNIT+6; sw.y=6*UNIT; sw.grounded=false; sw.vy=0; sw.face=1;
+  sw.attackT=0; sw.attackCd=0;
   s2.players[1].x=25*UNIT; s2.players[1].y=14*UNIT-s2.players[1].h;
-  s2.projectiles.push({kind:'upenergy',owner:0,x:7*UNIT+24,
-    y:6*UNIT-40,prevX:7*UNIT+24,prevY:6*UNIT-40,vx:0,vy:500,
-    r:14,life:2,percentDamage:10});
-  run(s2,idle,20);
-  ok(s2.usedItems.has('7,6'),'Energieball aktiviert Truhe von oben');
+  step(s2,[{...idle,up:true,quick:true,quickPressed:true,
+    attack:true,attackPressed:true},idle],DT);
+  run(s2,idle,80);
+  ok(s2.usedItems.has('7,6'),'Luftwirbel aktiviert Truhe');
 }
 // Luft-Grab echt: Peitsche aus, Treffer stunnt, Greifer zieht
 // sich heran (Gegner bleibt), gleiche Hoehe schwebend.

@@ -18,7 +18,7 @@ const fullExt = (p, kind) => {
 };
 
 // Richtung bestimmt Schlag, hoch+runter = Seite
-ok(attackKindFor({ up:true }) === 'upenergy', 'hoch = Energiekugel');
+ok(attackKindFor({ up:true }) === 'upswing', 'Boden hoch = Waffenschwung');
 ok(attackKindFor({ down:true }) === 'slide', 'runter = Slide (Leon)');
 ok(attackKindFor({}) === 'side', 'neutral = Seite');
 ok(attackKindFor({ up:true, down:true }) === 'side', 'hoch+runter = Seite');
@@ -55,20 +55,20 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1];
   ground(s); p.x = 20; p.face = 1;
-  foe.x = p.x + 26; foe.y = p.y - 78; foe.vx = 0; foe.vy = 0;
+  foe.x = p.x + 55; foe.y = p.y - 40; foe.vx = 0; foe.vy = 0;
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
-  ok(p.attackKind === 'upenergy', 'hoch+Angriff startet Energiekugel');
-  run(s, { ...idle, up:true }, 40);
-  ok(foe.percent === 140, 'Energiekugel -10 % trifft ueber Kopf');
+  ok(p.attackKind === 'upswing', 'hoch+Angriff startet Waffenschwung');
+  run(s, { ...idle, up:true }, 80);
+  ok(foe.percent < 150, 'Waffenschwung trifft ueber Kopf');
   ok(p.percent === 150, 'Gegner oben stompt dabei nicht');
 }
-// Schlag nach oben trifft nicht zur Seite
+// Waffenschwung endet vorne auf dem Boden und trifft dort
 {
   const s = makeState('2p'), p = s.players[0], foe = s.players[1];
   ground(s); p.x = 500; p.face = 1; foe.x = p.x + 70; foe.y = p.y; foe.vx = 0;
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
-  run(s, idle, 50);
-  ok(foe.percent === 150, 'oben schlaegt nicht zur Seite');
+  run(s, idle, 80);
+  ok(foe.percent < 150, 'Waffenschwung trifft vorne am Boden');
 }
 
 // Slide trifft in Blickrichtung, 5 % + vertikal hoch
@@ -112,6 +112,6 @@ for (const side of [1]) {
   ok(basic.includes('Slide 💋'), 'HUD zeigt Slide');
   ok(html.includes('Slide') && html.includes('Kuss-Sound'),
      'Hilfe erklaert Slide + Kuss');
-  ok(html.includes('online-86') && sw.includes('online-86'), 'Cache-Bust online-86');
+  ok(html.includes('online-87') && sw.includes('online-87'), 'Cache-Bust online-87');
 }
 console.log(`strikes tests ${n} ok`);

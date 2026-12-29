@@ -103,8 +103,8 @@ for (const face of [1, -1]) {
 {
   ok(basic.includes('Laserpeitsche (Leon): Anticipation = Hand greift'),
     'Grab macht die andere Hand');
-  ok(basic.includes('Die andere Cyborg-Hand wirft'),
-    'Werfen macht die andere Hand');
+  ok(basic.includes('Eigene Waffe exakt auf der Hitbox-Linie'),
+    'Waffenschwung macht der eigene Kanonenarm');
   ok(basic.includes('Die animierte Cyborg-Hand haelt den schwarzen'),
     'Halten macht die andere Hand');
   ok(basic.includes('Keine zweite Cyborg-Hand an der Kanone'),
