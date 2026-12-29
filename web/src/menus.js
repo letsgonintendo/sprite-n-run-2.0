@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-31';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-31';
+import { MAPS } from './maps.js?v=online-32';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-32';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-31';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-31';
+  from './device-tts.js?v=online-32';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-32';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages }
-  from './chat.js?v=online-31';
+  from './chat.js?v=online-32';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -27,7 +27,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-31';
+  from './online.js?v=online-32';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -41,8 +41,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-31';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-31';
+  from './autosave.js?v=online-32';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-32';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -77,7 +77,7 @@ const SETTING_DEFS = [
   {key:'voiceVolume',label:'🗣 Stimmen',numeric:[0,100],step:5,audio:true,fmt:v=>`${v}%`},
   {key:'sfxVolume',label:'💥 Sounds',numeric:[0,100],step:5,audio:true,fmt:v=>`${v}%`},
   {key:'musicVolume',label:'🎵 Hintergrundmusik',numeric:[0,100],step:5,audio:true,fmt:v=>`${v}%`},
-  // Chat-/Voice-Sichtbarkeit (Leon online-31): in Audio,
+  // Chat-/Voice-Sichtbarkeit (Leon online-32): in Audio,
   // Auto-Save ueber selection, sofort wirksam.
   {key:'showTranscriptMessages',label:'🎙️ Speech-to-Text-Nachrichten',values:[true,false],audio:true,fmt:v=>v?'Anzeigen':'Ausblenden'},
   {key:'showChatMessages',label:'💬 Alle Chat-Nachrichten',values:[true,false],audio:true,fmt:v=>v?'Anzeigen':'Ausblenden'},
@@ -222,7 +222,7 @@ let screen = 'title', flow = false, versus = 'local', picking = 0;
 let onlineSession=null, onlineInMatch=false, onlineLocalPaused=false,
   onlineInputHistory=[], onlinePendingRemote=[],
   onlineRemotePaused=false;
-// Nur-in-Lobby/Reconnect (Leon online-31): Match laeuft fuer
+// Nur-in-Lobby/Reconnect (Leon online-32): Match laeuft fuer
 // die anderen ohne Pause weiter, Rueckkehr per Bereit.
 let onlineMatchRunning=false, onlineLobbyOnly=false,
   onlineRemoteLobbyOnly=false, onlineMatchInfo=null,
@@ -584,7 +584,7 @@ function confirmLeaveOnline(question,action){
   if(onlineSession||onlineInMatch) showLeaveOptions();
   else action();
 }
-// Verlassen-Meldung drei Optionen (Leon online-31):
+// Verlassen-Meldung drei Optionen (Leon online-32):
 // 1 In Lobby und Spiel bleiben, 2 Nur in der Lobby bleiben
 // (Reconnect jederzeit per Bereit, andere spielen ohne Pause
 // weiter, persoenlicher Counter + unverwundbar), 3 Lobby und
@@ -1425,7 +1425,7 @@ $('graphicsButton')?.addEventListener('click',()=>{
   graphicsReturn='settings'; showScreen('graphics');});
 
 // --- Audio (Leon): Tabelle wie Grafik, Regler 0-100% +
-// Chat-/TTS-Schalter (online-31) ---
+// Chat-/TTS-Schalter (online-32) ---
 let audioReturn='settings';
 const AUDIO_DEFS=SETTING_DEFS.filter(d=>d.audio);
 const audioRows=[];
@@ -1443,7 +1443,7 @@ if($('audioList') && !$('audioList').children.length){
     const cell=document.createElement('span');
     cell.className='graphics-table-value';
     if(def.values){
-      // Toggle-Zeile (online-31): Tippen schaltet um,
+      // Toggle-Zeile (online-32): Tippen schaltet um,
       // Wert zeigt Anzeigen/Ausblenden bzw. Hoeren/Blockieren.
       const value=document.createElement('span');
       value.className='graphics-value setting-value';
@@ -3386,7 +3386,7 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineRemoteLobbyOnlyPreStart=false,
   selectedLobbyPlayerSlot=null;
 // Sprech-Zustand nach Identitaet, nicht nach Namens-String
-// (online-31, Leon): eigenes und fremdes Sprechen leuchtet
+// (online-32, Leon): eigenes und fremdes Sprechen leuchtet
 // direkt an Namensschild + Charakter-/Prozentanzeige.
 let ownFriendCode=normalizeFriendCode(store.get('friendCode',null));
 if(!ownFriendCode){
@@ -3522,7 +3522,7 @@ function setOnlineStatus(msg,waiting=false){
 }
 const onlineMyName=()=>profiles[activeProfile]?.name||'Spieler';
 
-// --- Chat mit /t-KI-Stimme (Leon online-31) ---
+// --- Chat mit /t-KI-Stimme (Leon online-32) ---
 // T oeffnet den Chat immer, wenn man in einer Lobby
 // connected ist (auch Hintergrund-Lobby) oder im Online-
 // Spiel (auch Pause). Normaler Text = Chat an Mitspieler,
@@ -3562,7 +3562,7 @@ function renderChatMessages(){
   box.scrollTop=box.scrollHeight;
   renderChatFeed();
 }
-// Feed (Leon online-31): unten links, neueste unten, aeltere
+// Feed (Leon online-32): unten links, neueste unten, aeltere
 // ruecken nach oben, max. 6 Zeilen, Fade nach 5 s / Zeile 7.
 function renderChatFeed(){
   const feed=$('chatFeed'); if(!feed) return;
@@ -3583,7 +3583,7 @@ function renderChatFeed(){
 }
 globalThis.setInterval?.(()=>{ if(chatMessages.length) renderChatFeed(); },250);
 // Chat-Position/Groesse/Deckkraft aus HUD-Konfiguration
-// (Leon online-31, Auto-Save ueber selection.hudByPlayer).
+// (Leon online-32, Auto-Save ueber selection.hudByPlayer).
 function applyChatHud(){
   const player=typeof onlineLocalPlayerIdx==='number'
     ?onlineLocalPlayerIdx:0;
@@ -3627,7 +3627,7 @@ function updateChatAvailability(){
 function openChat(){
   if(!updateChatAvailability()) return false;
   // Geoeffneter Chat bleibt unbegrenzt stehen (Leon
-  // online-31): kein 5-Sekunden-Timer wie beim Feed.
+  // online-32): kein 5-Sekunden-Timer wie beim Feed.
   // Er schliesst nur per X/Esc/T oder nach dem Senden.
   if(chatCloseTimer){ clearTimeout(chatCloseTimer);
     chatCloseTimer=null; }
@@ -3696,7 +3696,7 @@ async function submitChat(raw){
     'noch nicht verbunden.');
   return true;
 }
-// Feed per Touch antippen oeffnet den Chat (Leon online-31).
+// Feed per Touch antippen oeffnet den Chat (Leon online-32).
 $('chatFeed')?.addEventListener('click',e=>{
   e.preventDefault(); e.stopPropagation(); openChat();
 });
@@ -3714,7 +3714,7 @@ $('chatForm')?.addEventListener('submit',async e=>{
   if(await submitChat(raw)){
     input.value='';
     // Nach dem Abschicken fadet der Chat aus (Leon
-    // online-31), nur das kleine T bleibt neben Pause.
+    // online-32), nur das kleine T bleibt neben Pause.
     closeChat(false,true);
   }else input.focus({preventScroll:true});
 });
@@ -3782,7 +3782,7 @@ function onlineVisibilityEntry(){
   return ONLINE_VISIBILITIES.find(v=>v[0]===onlineVisibility)
     ||ONLINE_VISIBILITIES[0];
 }
-// Spieler in der Lobby (Leon online-31): Lobby-Karte antippen
+// Spieler in der Lobby (Leon online-32): Lobby-Karte antippen
 // oeffnet Freund-Aktionen; dieselben Spieler stehen in
 // Einstellungen -> Spieler in der Lobby, auch aus Pause im Spiel.
 function currentLobbyPlayers(){
@@ -4125,7 +4125,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    version:'online-31'});
+    version:'online-32'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -4148,7 +4148,7 @@ window.__snrVoiceHud=()=>{
 function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
   onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-31).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-32).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
   onlineMatchRunning=true; onlineLobbyOnly=false;
@@ -4174,7 +4174,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-31: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-32: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
@@ -4190,7 +4190,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       else onlineStallCount=0;
     },
     onStall:frame=>{
-      // Eskalation statt Endlos-Hang (Leon online-31, >50 s):
+      // Eskalation statt Endlos-Hang (Leon online-32, >50 s):
       // Resync -> Snapshot -> Hello+Snapshot -> solo weiter
       // spielen (away) und weiter Snapshot anfordern. Snapshot
       // heilt Epoche/Zustand, sobald er ankommt.
@@ -4266,7 +4266,7 @@ function sendOnlineSnapshot(reconnectIdx=null){
     toast('✅ Synchronisiert – weiter geht es',2600);
   return true;
 }
-// Nur in der Lobby bleiben (Leon online-31): Session/Voice
+// Nur in der Lobby bleiben (Leon online-32): Session/Voice
 // bleiben, Match laeuft beim Mitspieler ohne Pause weiter,
 // eigener Character steht away mit Zustand/Score/Prozenten.
 function goLobbyOnly(){
@@ -4292,7 +4292,7 @@ function goLobbyOnly(){
     'Bereit drücken = wieder ins Spiel (Reconnect).');
   toast('🏠 Nur Lobby – Bereit = wieder ins Spiel',3400);
 }
-// Reconnect per Bereit in der Lobby (Leon online-31).
+// Reconnect per Bereit in der Lobby (Leon online-32).
 function requestReconnect(){
   if(!onlineLobbyOnly||!onlineMatchRunning) return false;
   onlineSound('ready');
@@ -4303,7 +4303,7 @@ function requestReconnect(){
     setTimeout(()=>{ if(onlineReconnectPending){
       onlineReconnectPending=false; renderOnlineLobby();
       toast('⏳ Keine Reconnect-Antwort – Mitspieler muss '+
-        'die Seite neu laden (online-31)',4200);
+        'die Seite neu laden (online-32)',4200);
     } },7000);
     onlineSession?.send({type:'reconnect-request'},true);
     toast('🔄 Reconnect angefragt …',2600);
@@ -4414,7 +4414,7 @@ function handleOnlineMessage(msg){
     case 'i':
       if(msg.e!==undefined&&msg.e!==onlineEpoch){
         // Epoche auseinander (Snapshot verloren): nicht ewig
-        // Inputs verwerfen, sondern Snapshot heilt (online-31).
+        // Inputs verwerfen, sondern Snapshot heilt (online-32).
         if(msg.e>onlineEpoch)
           onlineSession?.send({type:'snapshot-request',
             epoch:onlineEpoch},true);
@@ -4442,7 +4442,7 @@ function handleOnlineMessage(msg){
       playVoiceChunk(msg);
       break;
     case 'tts':
-      // online-31: /t ist nur Text, jedes Geraet spricht
+      // online-32: /t ist nur Text, jedes Geraet spricht
       // lokal mit seiner Geraete-KI-Stimme. Kein Audio-
       // Kanal, kein Formant, kein Ersatzton.
       playTtsMessage(msg);
@@ -4464,7 +4464,7 @@ function handleOnlineMessage(msg){
         const name=String(msg.name||onlineRemote?.name||
           'Mitspieler').slice(0,24);
         // Mikrofon-Transkript im Chat anzeigen (Leon
-        // online-31), Feed unten links statt Toast.
+        // online-32), Feed unten links statt Toast.
         addChatMessage({name,text,me:false,tts:false,
           transcript:true},{notify:true});
         const lag=msg.at?Math.max(0,Date.now()-msg.at):null;
@@ -4507,7 +4507,7 @@ function handleOnlineMessage(msg){
       if(onlineInMatch) sendOnlineSnapshot();
       break;
     case 'to-lobby': {
-      // Mitspieler nur noch in der Lobby (Leon online-31):
+      // Mitspieler nur noch in der Lobby (Leon online-32):
       // ohne Pause allein weiterspielen, er ist away.
       onlineRemoteLobbyOnly=true;
       if(onlineRemote) onlineRemote.ready=false;
@@ -4603,7 +4603,7 @@ function handleOnlineMessage(msg){
     }
     case 'resync': {
       // Verlauf ab dort erneut senden; fehlt er (Epoche/Reset),
-      // Snapshot statt leerer Antwort (online-31).
+      // Snapshot statt leerer Antwort (online-32).
       const msgs=inputResyncMessages(onlineInputHistory,msg.from||0);
       if(!msgs.length||(msg.epoch!==undefined&&
           msg.epoch!==onlineEpoch)){
@@ -4682,7 +4682,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-31).
+          // Inputs per Resync nachholen (online-32).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -4867,7 +4867,7 @@ $('onlineMapPrev')?.addEventListener('click',()=>cycleOnlineMap(-1));
 $('onlineMapNext')?.addEventListener('click',()=>cycleOnlineMap(1));
 $('onlineReady')?.addEventListener('click',()=>{
   // Bereit in der Lobby = Reconnect ins laufende Spiel
-  // (Leon online-31), jederzeit moeglich.
+  // (Leon online-32), jederzeit moeglich.
   if(onlineLobbyOnly&&onlineMatchRunning){
     requestReconnect(); return;
   }
@@ -5393,7 +5393,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-31, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-32, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -5410,7 +5410,7 @@ function setVoiceStatus(msg){
   if($('voiceStatus')) $('voiceStatus').textContent=msg;
 }
 function showVoiceIndicator(side,level=0.5,ai=false,duration=1100){
-  // Kein separates Symbol mehr (Leon online-31): nur das
+  // Kein separates Symbol mehr (Leon online-32): nur das
   // vorhandene Namensschild + Charakter-/Prozentanzeige
   // leuchtet gruen, fuer fremde, eigene und KI-Stimme.
   $('voiceIndicator')?.classList.add('hidden');
@@ -5450,7 +5450,7 @@ function ensureVoiceCtx(){
 // iOS entsperrt Audio/TTS nur in einer Nutzer-Geste. Darum bei
 // jedem Tippen/Klicken/Tastendruck (Beitritt, Bereit, Mikrofon
 // einstellen, Spiel) entsperren, sonst sieht Leon den Versuch,
-// hoert aber nichts (Playtest online-31).
+// hoert aber nichts (Playtest online-32).
 function unlockVoiceAudio(){
   const ctx=ensureVoiceCtx(); if(!ctx) return null;
   if(ctx.state==='suspended') ctx.resume().catch(()=>{});
@@ -5519,7 +5519,7 @@ function startWssVoiceCapture(){
           Math.max(0.002,voiceNoiseFloor));
       const decision=speakingLevelDecision(lvl,voiceNoiseFloor);
       if(decision.speaking) voiceLastLoud=now;
-      // Eigenes Feedback sofort, auch leise (Leon online-31).
+      // Eigenes Feedback sofort, auch leise (Leon online-32).
       if(decision.speaking) showVoiceIndicator('me',
         decision.display,false,700);
       // Gate: nur Sprache + 300 ms Nachlauf senden.
@@ -5586,7 +5586,7 @@ function playVoiceTestTone(remote=false,id=null){
       voiceCtx?.state==='running'&&running?'tone':'blocked'),300);
   }
 }
-// Allgemeingueltiges /t (Leon online-31): /t sendet NUR
+// Allgemeingueltiges /t (Leon online-32): /t sendet NUR
 // Text an alle Verbundenen, jedes Geraet spricht lokal mit
 // seiner eigenen Geraete-KI-Stimme (speechSynthesis).
 // Kein Audio ueber einen Audio-Kanal, keine Formant-/
@@ -5624,7 +5624,7 @@ function showTtsPlayButton(){
   }
   btn.style.display='block';
 }
-// Echte deutsche Geraete-Stimme (online-31): beste
+// Echte deutsche Geraete-Stimme (online-32): beste
 // de-Stimme waehlen, Satzstuecke nacheinander sprechen,
 // Ack erst nach Ende des letzten Satzes. Kein Start
 // binnen 1,8 s / Fehler / keine de-Stimme -> onFail
@@ -5697,7 +5697,7 @@ function stopTtsPlayback(remote=false){
 }
 function enqueueDeviceTts(item){
   const who=item.who||(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
-  // /t blockieren (Leon online-31): Text darf im Chat
+  // /t blockieren (Leon online-32): Text darf im Chat
   // stehen, gesprochen wird auf diesem Geraet nichts.
   if(selection.hearTts===false){
     setVoiceStatus('🚫 /t KI-Stimme blockiert '+
@@ -5752,7 +5752,7 @@ function playTtsMessage(msg){
 }
 function receiveTtsAudioChunk(msg){
   // Alt-Clients schickten Formant-Audio-Chunks: Audio wird
-  // ignoriert (Leon online-31), nur der mitgeschickte Text
+  // ignoriert (Leon online-32), nur der mitgeschickte Text
   // wird einmal lokal mit der Geraete-Stimme gesprochen.
   const id=String(msg?.id||'');
   if(!id||seenLegacyTtsIds.has(id)) return;
@@ -5762,7 +5762,7 @@ function receiveTtsAudioChunk(msg){
   playTtsMessage({id:msg.id,text:msg.text,
     interrupt:msg.interrupt});
 }
-// Sender-Seite (online-31): nur Text an alle Verbundenen,
+// Sender-Seite (online-32): nur Text an alle Verbundenen,
 // jedes Geraet spricht selbst. Kein Audio-Kanal fuer /t.
 async function sendDeviceTts(rawText,interrupt=false){
   const text=sanitizeTtsText(rawText);
@@ -5839,7 +5839,7 @@ function startTranscriptRelay(){
           e.results[i][0]?.transcript||'');
         if(text){
           // Eigene Mikrofon-Aussage transkribiert im Chat
-          // (Leon online-31) und an Mitspieler gesendet.
+          // (Leon online-32) und an Mitspieler gesendet.
           addChatMessage({name:onlineMyName(),text,me:true,
             tts:false,transcript:true});
           if(onlineSession)
@@ -6730,7 +6730,7 @@ function navStart(){
 function pollPadMenu(){
   requestAnimationFrame(pollPadMenu);
   const bindings=navBindings;
-  // Chat-Aktion per Controller (Leon online-31): belegbarer
+  // Chat-Aktion per Controller (Leon online-32): belegbarer
   // Knopf (Standard Minus/View/Create) oeffnet/schliesst den
   // Chat in Lobby und Spiel, auch wenn er offen ist.
   {
@@ -6914,4 +6914,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-31',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-32',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

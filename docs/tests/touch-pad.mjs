@@ -58,6 +58,6 @@ ok(menus.includes('pad.dataset.homeX') && menus.includes('pad.style.opacity'), '
 ok(basic.includes('clampTouchPadCenter(e.clientX') && basic.includes('padPointer'), 'finger sets pad');
 ok(basic.includes('Pad folgt dem Finger'), 'pad follows finger');
 ok(basic.includes("touch.left = v.left") && basic.includes('touch.right = v.right'), 'pad steers');
-ok(html.includes('online-31') && basic.includes('online-31') &&
-   menus.includes('online-31'), 'cache bust');
+ok(html.includes('online-32') && basic.includes('online-32') &&
+   menus.includes('online-32'), 'cache bust');
 console.log(`touch-pad tests ${n} ok`);

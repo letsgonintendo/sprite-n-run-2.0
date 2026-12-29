@@ -1,4 +1,4 @@
-// Chat mit /t-KI-Stimme (Leon online-31): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-32): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
@@ -41,7 +41,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-31: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-32: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -103,7 +103,7 @@ ok(menus.includes('closeChat(false,true)')&&
   'Nach Senden fadet Chat aus');
 ok(basic.includes("getElementById('chatToggle')")&&
    basic.includes('pause.x+pause.w+8'),
-  'Kleines T direkt rechts neben Pause');
+  'Chat-Knopf direkt rechts neben Pause');
 ok(menus.includes("'Chat'")&&menus.includes("Chat:['KeyT']")&&
    menus.includes('Chat:[8]')&&basic.includes('Chat:[8]')&&
    menus.includes('bindings.pad[pl]?.Chat'),
@@ -124,8 +124,8 @@ ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-31')&&sw.includes('online-31')&&
-   sw.includes('src/chat.js?v=online-31'),'Cache-Bust online-31');
+ok(html.includes('online-32')&&sw.includes('online-32')&&
+   sw.includes('src/chat.js?v=online-32'),'Cache-Bust online-32');
 ok(!menus.includes('synthesizeGerman')&&
    !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
    menus.includes('enqueueDeviceTts')&&
@@ -136,7 +136,7 @@ ok(menus.includes("ack('blocked')")&&
    menus.includes('KI-Stimme anhören')&&
    !menus.includes('Ersatzton abgespielt'),
   'Blockiert: ehrlicher Status + Anhoeren, kein Ersatzton');
-// Audio-Schalter online-31: STT einzeln, alle Chat, /t block
+// Audio-Schalter online-32: STT einzeln, alle Chat, /t block
 ok(chatMessageVisible({transcript:true},{}),
   'STT standard sichtbar');
 ok(!chatMessageVisible({transcript:true},
@@ -171,3 +171,9 @@ ok(menus.includes('visibleChatMessages(chatMessages,selection)')&&
    menus.includes('visibleChatFeed(chatMessages,now,chatOpen,selection)'),
   'Panel+Feed sofort gefiltert');
 console.log(`chat-tts tests ${n} ok`);
+
+ok(html.includes('>💬 Chat<span')&&!html.includes('>T<span'),
+  'Chat-Knopf beschriftet Chat statt T');
+ok(css.includes('.chat-toggle')&&css.includes('border:3px solid #ff7a00')&&
+   css.includes('radial-gradient(circle,rgba(255,255,255,.38)'),
+  'Chat-Knopf gepunktete Leiste, orange Umrandung, Menue-Stil');
