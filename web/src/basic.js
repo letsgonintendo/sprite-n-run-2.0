@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-63';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-64';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-63';
+  from './art.js?v=online-64';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-63';
+  from './online.js?v=online-64';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1453,9 +1453,10 @@ export const DEATH_HOLE_SPEC = Object.freeze({
 export const deathHoleDeathY = hole =>
   hole.top + 2 * UNIT + DEATH_HOLE_SPEC.deathBelowMap;
 const deathHoleCache = new Map();
-export function deathHolesForMap(map) {
+export function deathHolesForMap(map, avoidPortals = true) {
   if (!map?.grid?.length || map.id === 'arena') return [];
-  if (deathHoleCache.has(map.id)) return deathHoleCache.get(map.id);
+  if (avoidPortals && deathHoleCache.has(map.id))
+    return deathHoleCache.get(map.id);
   const grid = map.grid, W = map.width, gy = grid.length - 2;
   const chAt = (tx, ty) => ty < 0 || ty >= grid.length ? '.'
     : grid[ty][((tx % W) + W) % W];
@@ -1475,8 +1476,9 @@ export function deathHolesForMap(map) {
   for (const h of holes)
     if (spawns.some(sp => Math.abs(h.tx + h.width / 2 - sp) < 5))
       h.covered = true;
-  const portalTx = portalPairsForMap(map)
-    .flatMap(q => [q.a, q.b]).map(q => Math.floor(q.x / UNIT));
+  const portalTx = avoidPortals ? portalPairsForMap(map)
+    .flatMap(q => [q.a, q.b]).filter(q => q.orient === 'floor')
+    .map(q => Math.floor(q.x / UNIT)) : [];
   const ladderTx = (map.ladders || [])
     .filter(l => (l.bottom ?? 0) >= gy - 2).map(l => l.x);
   // Freiraum ueber dem Loch: reinspringen, drueberspringen
@@ -1485,20 +1487,20 @@ export function deathHolesForMap(map) {
     ['.', 'L'].includes(chAt(tx + i, gy - 1)) &&
     (loose || (['.', 'L'].includes(chAt(tx + i, gy - 2)) &&
       ['.', 'L'].includes(chAt(tx + i, gy - 3)))));
-  const valid = (tx, loose = false) =>
+  const valid = (tx, loose = false, covered = false) =>
     tx >= 2 && tx + DEATH_HOLE_SPEC.width <= W - 2 &&
     [0, 1, 2].every(i => chAt(tx + i, gy) === '#' &&
       chAt(tx + i, gy + 1) === '#') && clearAbove(tx, loose) &&
     !spawns.some(sp => Math.abs(tx + 1 - sp) < (loose ? 4 : 5)) &&
-    !portalTx.some(px => Math.abs(tx + 1 - px) < (loose ? 2 : 3)) &&
-    !ladderTx.some(lx => tx <= lx && lx <= tx + 2) &&
+    !portalTx.some(px => Math.abs(tx + 1 - px) < 3) &&
+    (covered || !ladderTx.some(lx => tx <= lx && lx <= tx + 2)) &&
     !holes.some(h => tx < h.tx + h.width + (loose ? 2 : 3) &&
       h.tx < tx + (loose ? 5 : 6));
   const addAt = (frac, covered, loose = false) => {
     const target = Math.round(frac * W);
     for (let d = 0; d < W; d++) {
       for (const tx of [target + d, target - d]) {
-        if (valid(tx, loose)) {
+        if (valid(tx, loose, covered)) {
           holes.push({ tx, ty: gy, width: DEATH_HOLE_SPEC.width,
             covered });
           return true;
@@ -1514,6 +1516,11 @@ export function deathHolesForMap(map) {
   while (holes.filter(h => !h.covered).length <
       DEATH_HOLE_SPEC.minOpen && fi < openFracs.length)
     addAt(openFracs[fi++], false);
+  for (const frac of [0.30, 0.62, 0.82, 0.14, 0.46, 0.74]) {
+    if (holes.filter(h => !h.covered).length >=
+        DEATH_HOLE_SPEC.minOpen) break;
+    addAt(frac, false, true);
+  }
   for (const frac of [0.46, 0.74, 0.20, 0.90]) {
     if (holes.filter(h => h.covered).length >=
         DEATH_HOLE_SPEC.covered) break;
@@ -1543,7 +1550,7 @@ export function deathHolesForMap(map) {
     h.x = h.tx * UNIT; h.w = h.width * UNIT;
     h.top = gy * UNIT; h.cx = h.x + h.w / 2;
   }
-  deathHoleCache.set(map.id, holes);
+  if (avoidPortals) deathHoleCache.set(map.id, holes);
   return holes;
 }
 export function deathHoleAtTile(map, tx, ty) {
@@ -1845,7 +1852,7 @@ export function makePlayer(id, x) {
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, coffinAttacker: null, hitAnimT: 0,
-    portalCd: 0, portalCount: 0, portalInside: '__spawn__',
+    portalCd: 0, portalCount: 0, portalInside: '', portalPrev: null,
     sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
     drinkT: 0, drinkQueue: 0, canStunT: 0, eatT: 0, vomitT: 0,
     lives: 5, roundWins: 0,
@@ -1912,42 +1919,51 @@ export const PORTAL_PAIR_DEFS = Object.freeze([
   { symbol: '\u2665', dark: '#7e22ce', light: '#d8b4fe' },
 ]);
 export const PORTAL_SPEC = Object.freeze({
-  cooldown: 1.1, rhythm: 3.8, mouthHalfWidth: 42,
+  cooldown: 0.25, rhythm: 3.8, mouthHalfWidth: 48, mouthHalfHeight: 18,
   suckTime: 0.38, exitVy: -620, exitDownVy: 560,
 });
 export function portalPairsForMap(map) {
   if (!map?.grid?.length || map.id === 'arena') return [];
   const grid = map.grid, W = map.width;
+  const groundTy = grid.length - 2;
   const chAt = (tx, ty) => ty < 0 || ty >= grid.length ? '.'
     : grid[ty][((tx % W) + W) % W];
-  const solid = c => '#=PHB?'.includes(c);
   const empty = c => c === '.' || c === LADDER_CHAR;
-  // Kandidaten: Bodenloch = Oberflaeche mit Luft darueber,
-  // Deckenloch = Plattform-Unterseite mit Luft darunter.
+  // Leon 16:53: Portale NUR im echten Boden (unterste
+  // Bodenreihe) oder unter einer Plattform. Niemals auf
+  // Plattformen, Bloecken, Saeulen oder an Waenden.
   const floorC = [], ceilC = [];
-  for (let ty = 3; ty < grid.length; ty++) for (let tx = 0; tx < W; tx++) {
-    const c = chAt(tx, ty);
-    if (!solid(c)) continue;
-    if (empty(chAt(tx, ty - 1)) && empty(chAt(tx, ty - 2)) &&
-        empty(chAt(tx, ty - 3)) && solid(chAt(tx + 1, ty)) &&
-        empty(chAt(tx + 1, ty - 1)))
-      floorC.push({ tx: tx + 0.5, ty, orient: 'floor' });
-    if (c !== 'H' && ty < grid.length - 6 &&
-        empty(chAt(tx, ty + 1)) && empty(chAt(tx, ty + 2)) &&
-        empty(chAt(tx, ty + 3)) && solid(chAt(tx + 1, ty)) &&
-        empty(chAt(tx + 1, ty + 1)))
-      ceilC.push({ tx: tx + 0.5, ty, orient: 'ceiling' });
+  const deathHoles = deathHolesForMap(map, false);
+  for (let tx = 0; tx < W; tx++) {
+    const cols = [tx, tx + 1];
+    if (deathHoles.some(h => tx + 1 >= h.tx &&
+        tx <= h.tx + h.width - 1)) continue;
+    if (cols.every(x => chAt(x, groundTy) === '#' &&
+        chAt(x, groundTy + 1) === '#' &&
+        empty(chAt(x, groundTy - 1)) &&
+        empty(chAt(x, groundTy - 2))))
+      floorC.push({ tx: tx + 0.5, ty: groundTy, orient: 'floor',
+        surface: 'ground' });
   }
+  for (let ty = 0; ty < grid.length - 4; ty++)
+    for (let tx = 0; tx < W; tx++) {
+      const cols = [tx, tx + 1];
+      if (cols.every(x => chAt(x, ty) === '=' &&
+          empty(chAt(x, ty + 1)) && empty(chAt(x, ty + 2)) &&
+          empty(chAt(x, ty + 3))))
+        ceilC.push({ tx: tx + 0.5, ty, orient: 'ceiling',
+          surface: 'platform-underside' });
+    }
   const spawns = map.spawns || [];
   const used = [];
   const pick = (list, frac) => {
     let best = null, bestScore = 1e9;
     for (const c of list) {
       if (spawns.some(sp => Math.abs(c.tx - sp) < 5)) continue;
-      if (used.some(u => Math.abs(u.tx - c.tx) < 9 &&
-          Math.abs(u.ty - c.ty) < 4)) continue;
-      const score = Math.abs(c.tx / W - frac) * W +
-        (c.orient === 'floor' ? Math.abs(c.ty - (grid.length - 3)) * 0.15 : 0);
+      if (used.some(u => Math.abs(u.tx - c.tx) < 2 ||
+          (Math.abs(u.tx - c.tx) < 6 &&
+           Math.abs(u.ty - c.ty) < 4))) continue;
+      const score = Math.abs(c.tx / W - frac) * W;
       if (score < bestScore) { bestScore = score; best = c; }
     }
     if (best) used.push(best);
@@ -1957,7 +1973,7 @@ export function portalPairsForMap(map) {
   const spots = [[0.10, 0.55], [0.38, 0.86], [0.68, 0.24]];
   const pairs = [];
   for (let i = 0; i < count; i++) {
-    const aSpot = pick(floorC, spots[i][0]) || pick(ceilC, spots[i][0]);
+    const aSpot = pick(floorC, spots[i][0]);
     if (!aSpot) continue;
     // B abwechselnd unter Plattform / im Boden (Leon).
     const bSpot = (i % 2 === 0
@@ -1969,7 +1985,8 @@ export function portalPairsForMap(map) {
       x: (spot.tx + 0.5) * UNIT,
       top: spot.orient === 'floor' ? spot.ty * UNIT : (spot.ty + 1) * UNIT,
       base: spot.orient === 'floor' ? (spot.ty + 1) * UNIT : spot.ty * UNIT,
-      orient: spot.orient, pair: i, side,
+      orient: spot.orient, surface: spot.surface,
+      tx: Math.floor(spot.tx), ty: spot.ty, pair: i, side,
       symbol: def.symbol,
       shade: side === 'a' ? 'dark' : 'light',
       color: side === 'a' ? def.dark : def.light,
@@ -1984,14 +2001,27 @@ export function portalPairsForMap(map) {
 export function portalListForMap(map) {
   return portalPairsForMap(map).flatMap(pair => [pair.a, pair.b]);
 }
-function portalTouched(p, portal) {
-  const cx = p.x + p.w / 2;
-  if (Math.abs(loopDelta(portal.x, cx)) > PORTAL_SPEC.mouthHalfWidth)
-    return false;
-  if (portal.orient === 'ceiling')
-    return p.y >= portal.top - 14 && p.y <= portal.top + 84;
-  const feet = p.y + p.h;
-  return feet >= portal.top - 76 && feet <= portal.top + 12;
+function portalTouched(p, portal, prev = null) {
+  // Leon 16:53: Egal welche Ausfuehrung - wer den Eingang
+  // beruehrt, fliegt hindurch. Deshalb zaehlt jede
+  // Koerper-Beruehrung der sichtbaren Portal-Mundflaeche,
+  // auch gesweept zwischen letztem und aktuellem Frame
+  // (schneller Pound/Sprint/Rakete kann nicht durchtunneln).
+  const cx = portal.x + loopDelta(portal.x, p.x + p.w / 2);
+  let left = cx - p.w / 2, right = cx + p.w / 2;
+  let top = p.y, bottom = p.y + p.h;
+  if (prev && Math.abs(loopDelta(prev.x + p.w / 2, p.x + p.w / 2)) <= 240 &&
+      Math.abs(p.y - prev.y) <= 240) {
+    const pcx = cx - loopDelta(prev.x + p.w / 2, p.x + p.w / 2);
+    left = Math.min(left, pcx - p.w / 2);
+    right = Math.max(right, pcx + p.w / 2);
+    top = Math.min(top, prev.y);
+    bottom = Math.max(bottom, prev.y + p.h);
+  }
+  return right >= portal.x - PORTAL_SPEC.mouthHalfWidth &&
+    left <= portal.x + PORTAL_SPEC.mouthHalfWidth &&
+    bottom >= portal.top - PORTAL_SPEC.mouthHalfHeight &&
+    top <= portal.top + PORTAL_SPEC.mouthHalfHeight;
 }
 export function updatePortals(state, dt) {
   if (!state) return false;
@@ -2001,6 +2031,7 @@ export function updatePortals(state, dt) {
   let teleported = false;
   for (const p of state.players || []) {
     p.portalCd = Math.max(0, (p.portalCd || 0) - dt);
+    const prev = p.portalPrev || null;
     // Sog: Character wird sichtbar ins Loch gezogen (Leon).
     if (p.portalSuck) {
       const pair = state.portals[p.portalSuck.pair];
@@ -2014,7 +2045,10 @@ export function updatePortals(state, dt) {
       p.y += (targetY - p.y) * k;
       p.vx = 0; p.vy = 0; p.grounded = false;
       p.invuln = Math.max(p.invuln || 0, 0.3);
-      if (p.portalSuck.t > 0) continue;
+      if (p.portalSuck.t > 0) {
+        p.portalPrev = { x: p.x, y: p.y };
+        continue;
+      }
       // Ausgespuckt am Partnerportal mit Auswurf-Impuls.
       const dest = p.portalSuck.side === 'a' ? pair.b : pair.a;
       p.portalSuck = null;
@@ -2025,7 +2059,7 @@ export function updatePortals(state, dt) {
         p.y = dest.top - p.h - 2; p.vy = PORTAL_SPEC.exitVy;
       }
       p.vx = 0; p.grounded = false; p.climbing = false; p.ladder = null;
-      p.poundPhase = ''; p.poundT = 0;
+      p.poundPhase = ''; p.poundT = 0; p.slideT = 0;
       p.portalCd = PORTAL_SPEC.cooldown;
       p.portalInside = `${pair.pair}:${dest.side}`;
       p.portalCount = (p.portalCount || 0) + 1;
@@ -2039,20 +2073,45 @@ export function updatePortals(state, dt) {
       bumpMoveSound(state, 'portal');
       state.message = `${pair.symbol} Portal!`;
       teleported = true;
+      p.portalPrev = { x: p.x, y: p.y };
       continue;
     }
-    let inside = '';
+    let touched = null;
     for (const pair of state.portals) for (const portal of [pair.a, pair.b])
-      if (portalTouched(p, portal)) inside = `${pair.pair}:${portal.side}`;
-    const entered = inside && p.portalInside !== '__spawn__' &&
-      inside !== p.portalInside;
+      if (portalTouched(p, portal, prev)) {
+        touched = { pair, portal,
+          key: `${pair.pair}:${portal.side}` };
+        break;
+      }
+    const inside = touched?.key || '';
+    // Am Ausgang nicht sofort wieder einsaugen, solange man
+    // nur herausfliegt. Faellt/springt man aber erneut auf
+    // denselben Eingang, zaehlt das wieder als Beruehrung.
+    const returning = touched && (touched.portal.orient === 'floor'
+      ? p.vy > 20 || p.grounded : p.vy < -20);
+    const entered = touched &&
+      (inside !== p.portalInside || returning);
     p.portalInside = inside;
-    if (!entered || p.portalCd > 0 || p.out || p.away || p.coffinT > 0 ||
-        p.heldBy >= 0 || p.screwStunT > 0 || p.football ||
-        p.reconnectT > 0) continue;
-    const [pairIdx, side] = inside.split(':');
+    p.portalPrev = { x: p.x, y: p.y };
+    if (!entered || p.portalCd > 0 || p.out || p.away ||
+        p.coffinT > 0) continue;
+    // Kein Zustand blockiert das Portal (Ball, Slide, Pound,
+    // Dodge, Schild, Charge, Stun, Grab, Reconnect ...).
+    // Grab/Screw sauber loesen, damit niemand haengen bleibt.
+    if (p.heldBy >= 0 && state.players[p.heldBy]) {
+      state.players[p.heldBy].holding = false;
+      state.players[p.heldBy].holdT = 0;
+    }
+    if (p.holding) for (const foe of state.players)
+      if (foe.heldBy === p.id) foe.heldBy = -1;
+    for (const foe of state.players)
+      if (foe.screwTarget === p.id) foe.screwTarget = -1;
+    p.heldBy = -1; p.holding = false; p.holdT = 0;
+    p.screwStunT = 0; p.screwTarget = -1;
+    p.climbing = false; p.ladder = null;
+    p.poundPhase = ''; p.poundT = 0;
     p.portalSuck = { t: PORTAL_SPEC.suckTime,
-      pair: Number(pairIdx), side };
+      pair: touched.pair.pair, side: touched.portal.side };
     bumpMoveSound(state, 'portalsuck');
   }
   return teleported;
@@ -3188,7 +3247,7 @@ export function updateDeathHoles(state, dt) {
       const foe = foeFor(state, p);
       handleKO(state, foe && foe !== p ? foe : null, p);
       if (!state.over && !state.roundIntermission)
-        state.message = `☠ ${p.name} ist ins Todesloch gefallen!`;
+        state.message = `${p.name} ist ins Todesloch gefallen!`;
       died = true;
     }
   }
@@ -7983,7 +8042,8 @@ if (typeof document !== 'undefined') {
     // Loch - kein dunkler Schacht, keine schwarzen Waende.
     // Durch das offene Loch sieht man normal den Hintergrund
     // (Foto + alte Layer) weiterlaufen; nur dezente
-    // Warnstreifen + Totenkopf markieren die Gefahr.
+    // Warnstreifen markieren die Gefahr. KEIN Totenkopf-
+    // Symbol ueber Loechern (Leon 16:53).
     for (const hole of killVis.active ? []
         : state.deathHoles || deathHolesForMap(activeMap)) {
       const hx = nearestLoopX(hole.cx, camX + view.w / 2) - camX;
@@ -8015,21 +8075,16 @@ if (typeof document !== 'undefined') {
           ctx.stroke();
         }
       }
-      // Totenkopf-Warnschild ueber dem Loch
-      const bob = Math.sin(state.t * 3 + hole.tx) * 3;
-      ctx.font = 'bold 21px system-ui'; ctx.textAlign = 'center';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(2,6,23,.9)';
-      ctx.strokeText('\u2620', hx, hole.top - 18 + bob);
-      ctx.fillStyle = open ? '#f87171' : '#facc15';
-      ctx.fillText('\u2620', hx, hole.top - 18 + bob);
     }
     for (const fx of killVis.active ? [] : state.deathFx || []) {
       const fxX = nearestLoopX(fx.x, camX + view.w / 2) - camX;
       const prog = 1 - fx.t / 0.8;
       ctx.globalAlpha = 1 - prog;
-      ctx.font = 'bold 30px system-ui'; ctx.textAlign = 'center';
-      ctx.fillStyle = '#f87171';
-      ctx.fillText('\u2620', fxX, fx.y - 24 - prog * 46);
+      ctx.strokeStyle = '#f87171'; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(fxX, fx.y - 10 - prog * 30,
+        18 + prog * 34, 6 + prog * 12, 0, 0, 7);
+      ctx.stroke();
       ctx.globalAlpha = 1;
     }
     // Bruchstuecke zerbrochener Bloecke (Leon): Material-
@@ -10055,5 +10110,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-63',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-64',{updateViaCache:'none'}).catch(() => {});
 }

@@ -187,8 +187,9 @@ ok(!basic.includes('createLinearGradient(0, hole.top') &&
   !basic.includes('Gezackte Schachtwaende') &&
   basic.includes('KEINE schwarze Textur'),
   'keine schwarze Schacht-Textur, Hintergrund durchs Loch');
-ok(basic.includes('Warnstreifen') && basic.includes('\\u2620'),
-  'Warnstreifen + Totenkopf-Schild');
+ok(basic.includes('Warnstreifen') && !basic.includes('\\u2620') &&
+   !basic.includes('☠') && !html.includes('☠'),
+  'Warnstreifen, KEIN Totenkopf-Symbol ueber Loechern');
 ok(html.includes('Todeslöcher') && html.includes('zerstampfst'),
   'Hilfe erklaert Todesloecher');
 ok(html.includes('Kamera bleibt dabei ganz normal'),

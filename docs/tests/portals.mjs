@@ -19,6 +19,17 @@ for (const map of MAPS) {
     ok(['floor','ceiling'].includes(q.a.orient)&&
        ['floor','ceiling'].includes(q.b.orient)&&q.a.orient==='floor',
       map.id+' horizontale Loecher, A im Boden');
+    for (const portal of [q.a,q.b]) {
+      const ch=map.grid[portal.ty][portal.tx];
+      const ch2=map.grid[portal.ty][(portal.tx+1)%map.width];
+      if (portal.orient==='floor')
+        ok(portal.surface==='ground'&&portal.ty===map.grid.length-2&&
+           ch==='#'&&ch2==='#',
+          map.id+' Portal nur im echten Boden, nie Plattform/Wand');
+      else
+        ok(portal.surface==='platform-underside'&&ch==='='&&ch2==='=',
+          map.id+' Portal nur unter Plattform, nie darauf/Wand');
+    }
     ok(q.a.enemyExit&&!q.b.enemyExit&&q.a.x!==q.b.x,
       map.id+' A Gegner/B frei');
   }
@@ -27,7 +38,7 @@ for (const map of MAPS) {
 }
 const s=makeState('2p',{mapId:'pipes',enemyCount:12});
 const pair=s.portals[0], p=s.players[0];
-const place=(portal)=>{p.portalInside='';p.portalCd=0;p.portalSuck=null;
+const place=(portal)=>{p.portalInside='';p.portalCd=0;p.portalSuck=null;p.portalPrev=null;p.vy=0;p.grounded=false;
   p.x=portal.x-p.w/2;
   p.y=portal.orient==='ceiling'?portal.top+10:portal.top-p.h;};
 place(pair.a);
@@ -44,6 +55,61 @@ done=false; for(let i=0;i<40&&!done;i++) done=updatePortals(s,0.016);
 ok(done&&Math.abs(p.x+p.w/2-pair.a.x)<1&&p.vy===PORTAL_SPEC.exitVy,
   'beidseitig B -> A, herausgeworfen nach oben');
 ok(s.moveSoundQueue.includes('portal'),'Portal-Sound');
+
+// Leon 16:53: egal welche Ausfuehrung/Zustand, Beruehrung
+// des Eingangs zieht immer hinein; auch schnell gesweept.
+for (const [name,setup] of [
+  ['Ball',q=>{q.football=true;}],
+  ['Slide',q=>{q.slideT=0.4;q.attackKind='slide';q.attackT=0.4;}],
+  ['Pound',q=>{q.poundPhase='fall';q.vy=1050;}],
+  ['Dodge',q=>{q.dodgeT=0.3;}],
+  ['Schild',q=>{q.shielding=true;}],
+  ['Charge',q=>{q.charging=true;q.chargeT=1;}],
+  ['Stun',q=>{q.screwStunT=1;}],
+  ['Reconnect',q=>{q.reconnectT=2;}],
+  ['Klettern',q=>{q.climbing=true;}],
+]) {
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const q=st.players[0], portal=st.portals[0].a;
+  q.x=portal.x-q.w/2; q.y=portal.top-q.h;
+  q.portalInside=''; q.portalCd=0; q.portalPrev=null; setup(q);
+  updatePortals(st,0.016);
+  ok(!!q.portalSuck,name+' beruehrt Eingang -> Sog');
+}
+{
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const q=st.players[0], foe=st.players[1], portal=st.portals[0].a;
+  q.x=portal.x-q.w/2; q.y=portal.top-q.h;
+  q.heldBy=1; foe.holding=true;
+  updatePortals(st,0.016);
+  ok(!!q.portalSuck&&q.heldBy===-1&&!foe.holding,
+    'Gegriffen beruehrt Eingang -> Sog, Grab geloest');
+}
+{
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const q=st.players[0], portal=st.portals[0].a;
+  q.x=portal.x-q.w/2; q.y=portal.top+30; q.vy=1050;
+  q.portalPrev={x:q.x,y:portal.top-q.h-80};
+  updatePortals(st,0.016);
+  ok(!!q.portalSuck,'schnell durch Eingang gesweept -> Sog');
+}
+{
+  // Ausgang erst herausfliegen lassen, erneutes Drauffallen
+  // ist eine neue Beruehrung und zieht wieder hinein.
+  const st=makeState('2p',{mapId:'pipes',enemyCount:0});
+  const q=st.players[0], portal=st.portals[0].b;
+  q.x=portal.x-q.w/2;
+  q.y=portal.orient==='ceiling'?portal.top+6:portal.top-q.h-2;
+  q.vy=portal.orient==='ceiling'?560:-620;
+  q.portalInside='0:b'; q.portalCd=0; q.portalPrev={x:q.x,y:q.y};
+  updatePortals(st,0.016);
+  ok(!q.portalSuck,'Herausfliegen loest nicht sofort wieder aus');
+  q.vy=portal.orient==='ceiling'?-500:500;
+  q.portalPrev={x:q.x,y:q.y};
+  updatePortals(st,0.016);
+  ok(!!q.portalSuck,'erneut Eingang beruehrt -> wieder Sog');
+}
+
 const plants=s.enemies.filter(e=>e.type==='portal');
 ok(plants.length===s.portals.length,'ein Mini-Waechter je Paar');
 ok(plants.every(e=>e.isMiniEnemy&&e.variant&&e.variant!=='plant'),'Waechter ist Mini-Character, keine Pflanze');
@@ -63,5 +129,5 @@ const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 ok(basic.includes('portalsuck:[900,240')&&basic.includes('portalpeek'),
   'Sog-, Portal- und Peek-Sound');
-ok(html.includes('dunkel-Orange gehört zu'),'Hilfe erklaert Portale');
+ok(html.includes('dunkel-Orange gehört zu')&&html.includes('niemals auf')&&html.includes('Egal, welche Ausführung'),'Hilfe erklaert Portale');
 console.log(`portals tests ${n} ok`);
