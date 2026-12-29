@@ -41,13 +41,10 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   const s=makeState('2p'),p=s.players[0],foe=s.players[1]; ground(s);
   p.x=500;p.face=1;foe.x=1500;foe.y=p.y;
   step(s,[quick,idle],DT);
-  ok(p.attackKind==='jab','Jab 1 startet (Schnell)');
-  run(s,idle,55);
+  ok(p.attackKind==='jab','Neutral Paper-Doppeltritt startet');
+  run(s,idle,120);
   step(s,[quick,idle],DT);
-  ok(p.attackKind==='jab2','Jab 2 im Kombo-Fenster');
-  run(s,idle,60);
-  step(s,[quick,idle],DT);
-  ok(p.attackKind==='jab3','Jab-Finisher als dritter');
+  ok(p.attackKind==='jab','Neutral erneut = Doppeltritt, kein Jab-Combo');
 }
 // Ladungsschuss Toggle: druecken laedt ohne Halten, erneut druecken feuert
 {
@@ -115,6 +112,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-88') && sw.includes('online-88'),'Cache-Bust online-88');
+  ok(html.includes('online-89') && sw.includes('online-89'),'Cache-Bust online-89');
 }
 console.log(`samus tests ${n} ok`);

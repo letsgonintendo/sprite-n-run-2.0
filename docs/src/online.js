@@ -1921,6 +1921,7 @@ export function stateChecksum(state) {
       r(p.knockFlightT), r(p.knockFlightVx), r(p.knockFlightVy),
       r(p.knockRecoverT), p.attackKind || '', r(p.attackT),
       p.upWhirlHitsDone || 0, p.upWhirlHitMask || 0,
+      p.neutralKickHitMask || 0,
       r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT));
   }
   const sp = state.sprite || {};

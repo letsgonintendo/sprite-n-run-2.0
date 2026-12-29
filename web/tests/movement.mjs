@@ -165,8 +165,8 @@ function atWall() {
   const foe=s.players[1];
   foe.x=armHitbox(p).tipX-4; foe.y=p.y;
   ground(s); p.x=500; foe.x=armHitbox(p).tipX-4; foe.y=p.y; foe.vx=0;
-  step(s,[{...idle,attackPressed:true},idle],DT);
-  ok(foe.percent===150,'windup trifft noch nicht');
+  step(s,[{...idle,right:true,attackPressed:true,quickPressed:true},idle],DT);
+  ok(foe.percent===150,'windup Ueberkopfhieb trifft noch nicht');
   let hit=false;
   for(let i=0;i<40;i++){step(s,[idle,idle],DT); if(foe.percent<150)hit=true;}
   ok(hit,'aktive frames treffen an fingerspitze');
@@ -176,7 +176,7 @@ function atWall() {
 {
   const s=makeState('2p'), p=s.players[0], foe=s.players[1];
   ground(s); p.x=500; p.face=1; foe.y=p.y; foe.vx=0;
-  foe.x=armHitbox(p).tipX+6;
+  foe.x=armHitbox(p).tipX+70; // hinter Flammen-Peak
   step(s,[{...idle,attackPressed:true},idle],DT);
   for(let i=0;i<40;i++)step(s,[idle,idle],DT);
   ok(foe.percent===150,'hinter fingerspitze kein treffer');

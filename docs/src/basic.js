@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-88';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-89';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-88';
+  from './art.js?v=online-89';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-88';
-import { directPad } from './direct-controller.js?v=online-88';
+  from './online.js?v=online-89';
+import { directPad } from './direct-controller.js?v=online-89';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -316,11 +316,11 @@ export const FIGHT = Object.freeze({
   // Niemals ueber den Schnellangriff-Knopf.
   attacks: Object.freeze({
     side: Object.freeze({ time: 0.34, windup: 0.09, active: 0.13, cooldown: 0.64 }),
-    jab: Object.freeze({ time: 0.28, windup: 0.06, active: 0.10, cooldown: 0.42 }),
+    jab: Object.freeze({ time: 0.78, windup: 0, active: 0.72, cooldown: 0.95 }), // Neutral: 2 Paper-Tritte
     jab2: Object.freeze({ time: 0.30, windup: 0.07, active: 0.11, cooldown: 0.46 }),
     jab3: Object.freeze({ time: 0.42, windup: 0.12, active: 0.16, cooldown: 0.72 }),
-    ftilt: Object.freeze({ time: 0.38, windup: 0.10, active: 0.14, cooldown: 0.62 }),
-    dash: Object.freeze({ time: 0.44, windup: 0.08, active: 0.20, cooldown: 0.78 }),
+    ftilt: Object.freeze({ time: 0.30, windup: 0.05, active: 0.12, cooldown: 0.48 }), // Seiten-Quick: kurzer schneller Ueberkopfhieb
+    dash: Object.freeze({ time: 0.36, windup: 0.05, active: 0.16, cooldown: 0.60 }), // laufend: Fast-Attack-Ueberkopfhieb
     up: Object.freeze({ time: 0.46, windup: 0.14, active: 0.18, cooldown: 0.74 }),
     // Hoch+Schnell ersetzt (Leon 22:49): Boden = Waffe mit
     // voller Wucht ausholen, Schwung genau ueber dem Character,
@@ -415,6 +415,9 @@ export const ATTACK_SPEC = Object.freeze({
   upWhirlSeconds: 0.48, upWhirlZDeg: 145,
   upWhirlPushVy: -380, upWhirlFinalVx: 460,
   upWhirlFinalVy: -780, upQuickInputBuffer: 0.18,
+  sideChopReach: 62,
+  neutralKickReach: 1.5, neutralKickPeak: 2,
+  neutralRearFactor: 0.5,
   screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
   coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
@@ -1253,6 +1256,10 @@ export function moveVisualCue(p) {
     return { kind:'upwhirl', label:'🌀 Luft-Hoch-Schnell – 4 Drehungen à 3,5 %, letzter Sweetspot schleudert' };
   if (p.attackKind === 'upswing' && p.attackT > 0)
     return { kind:'upswing', label:'⚔ Boden-Hoch-Schnell – Waffe über Kopf auf Boden, Gegner 2 Längen hoch' };
+  if ((p.attackKind === 'ftilt' || p.attackKind === 'dash') && p.attackT > 0)
+    return { kind:'sidechop', label:'⚔ Seiten-Quick – kurzer schneller Überkopfhieb' };
+  if (p.attackKind === 'jab' && p.attackT > 0)
+    return { kind:'neutralkick', label:'🔵 Neutral – 2 Paper-Tritte, blaue Sohlenflammen 1,5 Beinlängen (Peak 2), hinten halb' };
   if (p.dodgeT > 0) return { kind:'dodge-white',
     label:'🌀 Ausweichen – fast weiß/transparent = unverwundbar' };
   if (footballVisual(p).inert) return { kind:'football-gray',
@@ -1584,8 +1591,8 @@ export function hudPopScale(age) {
   return 1 + 0.22 * Math.sin(Math.PI * age / HUD_SPEC.popTime);
 }
 export const MOVE_NAMES = Object.freeze({
-  jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
-  ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
+  jab:'Neutral Paper-Doppeltritt', jab2:'Jab 2', jab3:'Jab-Finisher',
+  ftilt:'Überkopfhieb', dash:'Fast-Attack-Überkopfhieb', up:'Axttritt nach oben',
   upswing:'Waffenschwung über Kopf', upwhirl:'Luftwirbel 145°',
   slide:'Slide 💋', dair:'Spike-Tritt', nair:'Drehkick', fair:'Flammenstoss',
   bair:'Rueckkick', uair:'Bohrtritt nach oben',
@@ -1620,9 +1627,7 @@ export function quickKindFor(input, p = null) {
   if (Math.abs(p.vx) >= ATTACK_SPEC.runAttackSpeed &&
       (!dir || Math.sign(p.vx) === dir)) return 'dash';
   if (dir) return 'ftilt';
-  if (p.comboWindow > 0 && p.comboStage === 1) return 'jab2';
-  if (p.comboWindow > 0 && p.comboStage === 2) return 'jab3';
-  return 'jab';
+  return 'jab'; // Neutral = zwei Paper-Tritte in einem Move
 }
 // Rechter Stick = Quick Attack in Flick-Richtung (Leon
 // 22:59): exakt dieselben Richtungen wie Richtung+Quick,
@@ -1755,7 +1760,7 @@ export const attackIsActive = p => {
   const cfg = attackTiming(p);
   const t = cfg.time - p.attackT;
   // Greifen trifft, sobald die Klaue ausfaehrt (ganze Active-Phase)
-  if (['grab','slide','dair','upswing','upwhirl'].includes(p.attackKind))
+  if (['grab','slide','dair','upswing','upwhirl','jab','ftilt','dash'].includes(p.attackKind))
     return t >= cfg.windup && t <= cfg.windup + cfg.active;
   return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
 };
@@ -1830,6 +1835,108 @@ export function upWhirlVisual(p) {
     bounds: { w: boundsW, h: boundsH },
     straightAfter: !active };
 }
+
+// Seiten-Quick (Leon 23:07): kurzer, sehr schneller
+// Ueberkopfhieb mit der Waffe - ausholen ueber dem Kopf,
+// dann knapp vor dem Character nach unten. Stehend (ftilt)
+// und laufend als Fast Attack (dash), gleiche Waffe/Hitbox.
+export function sideChopPose(p) {
+  const kind = p?.attackKind;
+  const cfg = FIGHT.attacks[kind] || FIGHT.attacks.ftilt;
+  const age = (kind === 'ftilt' || kind === 'dash') && p.attackT > 0
+    ? cfg.time - p.attackT : -1;
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  let phase = 'idle', angleDeg = 30, progress = 0;
+  if (age >= 0 && age < cfg.windup) {
+    phase = 'windup'; progress = clamp01(age / cfg.windup);
+    angleDeg = 30 - 105 * (1 - Math.pow(1 - progress, 2));
+  } else if (age >= cfg.windup && age < cfg.windup + cfg.active) {
+    phase = 'active';
+    progress = clamp01((age - cfg.windup) / cfg.active);
+    angleDeg = -75 + 200 * Math.pow(progress, 1.35); // ueber Kopf -> unten vorne
+  } else if (age >= cfg.windup + cfg.active && age < cfg.time) {
+    phase = 'recover';
+    progress = clamp01((age - cfg.windup - cfg.active) /
+      Math.max(0.001, cfg.time - cfg.windup - cfg.active));
+    angleDeg = 125 - 95 * progress;
+  }
+  const a = angleDeg * Math.PI / 180, f = p?.face || 1;
+  const sh = p ? shoulderPoint(p) : { x:0, y:0 };
+  const tip = { x: sh.x + f * Math.sin(a) * ATTACK_SPEC.sideChopReach,
+    y: sh.y - Math.cos(a) * ATTACK_SPEC.sideChopReach };
+  const elbow = { x: sh.x + (tip.x - sh.x) * 0.52,
+    y: sh.y + (tip.y - sh.y) * 0.52 };
+  return { active: age >= 0, phase, progress, angleDeg,
+    overhead: Math.abs(angleDeg) <= 20,
+    shoulder: sh, elbow, tip, reach: ATTACK_SPEC.sideChopReach };
+}
+// Neutral-Quick (Leon 23:07): zwei Tritte wie vorher, aber
+// Character dreht sich komplett mit Paper-Animation einmal
+// vorwaerts und weiter zurueck in Ausgangsposition. Zwei
+// kurze Pausen, wenn genau ausgerichtet (Tritt 1 + Tritt 2).
+// Beine NICHT gestreckt (normale Laenge); Reichweite 1,5
+// Beinlaengen durch blaue Energieflammen aus der Schuhsohle,
+// bei genauer Ausrichtung wenige Frames bis 2 Beinlaengen -
+// bei beiden Tritten. Hinteres Bein angewinkelt, immer nur
+// halbe Reichweite (0,75, Peak 1). Hinten = wohin der
+// Character gerade nicht schaut (dreht mit der Paper-Drehung).
+export const NEUTRAL_KICK_SPEC = Object.freeze({
+  pause1: [0, 0.14], rotate1: [0.14, 0.36],
+  pause2: [0.36, 0.50], rotate2: [0.50, 0.72],
+  peakFrames: 0.08 });
+export function neutralKickPose(p) {
+  const cfg = FIGHT.attacks.jab;
+  const age = p?.attackKind === 'jab' && p.attackT > 0
+    ? cfg.time - p.attackT : -1;
+  const S = NEUTRAL_KICK_SPEC, f = p?.face || 1;
+  const hip = p ? hipPoint(p) : { x:0, y:0 };
+  let phase = 'idle', kick = 0, aligned = false, rot = 0; // rot 0..1 = volle Drehung
+  if (age >= 0 && age < S.pause1[1]) { phase='pause1'; kick=1; aligned=true; rot=0; }
+  else if (age >= S.rotate1[0] && age < S.rotate1[1]) {
+    phase='rotate1'; kick=1;
+    rot = 0.5 * (age - S.rotate1[0]) / (S.rotate1[1] - S.rotate1[0]); }
+  else if (age >= S.pause2[0] && age < S.pause2[1]) {
+    phase='pause2'; kick=2; aligned=true; rot=0.5; }
+  else if (age >= S.rotate2[0] && age < S.rotate2[1]) {
+    phase='rotate2'; kick=2;
+    rot = 0.5 + 0.5 * (age - S.rotate2[0]) / (S.rotate2[1] - S.rotate2[0]); }
+  else if (age >= S.rotate2[1] && age < cfg.time) {
+    phase='recover'; kick=2; rot=1; }
+  // Paper-Y-Drehung vorwaerts: cos laeuft 1 -> -1 -> 1,
+  // Kanten-Frame uebersprungen (nie unsichtbar, Leon).
+  const rawCos = Math.cos(rot * Math.PI * 2);
+  const cosY = Math.abs(rawCos) < PAPER_TURN_SPEC.minScale
+    ? Math.sign(rawCos || 1) * PAPER_TURN_SPEC.minScale : rawCos;
+  const depth = Math.sin(rot * Math.PI * 2);
+  // Peak: wenige Frames nach Ausrichtungs-Beginn Flammen bis 2.
+  const peakAge = kick === 1 ? age : age - S.pause2[0];
+  const peak = aligned && peakAge >= 0.02 &&
+    peakAge <= 0.02 + S.peakFrames;
+  const frontFactor = peak ? ATTACK_SPEC.neutralKickPeak
+    : ATTACK_SPEC.neutralKickReach;
+  const rearFactor = frontFactor * ATTACK_SPEC.neutralRearFactor;
+  const frontDir = f * Math.sign(cosY || 1); // aktuelle Blickrichtung
+  const frontReach = frontFactor * LEG_LENGTH;
+  const rearReach = rearFactor * LEG_LENGTH;
+  const proj = Math.abs(cosY); // Hitbox folgt Modellprojektion
+  const frontFoot = { x: hip.x + f * cosY * LEG_LENGTH, y: hip.y - 4 };
+  const frontFlameTip = { x: hip.x + f * cosY * frontReach, y: hip.y - 4 };
+  // Hinteres Bein angewinkelt: Knie hinten-unten, Fuss
+  // eingeklappt; Flamme aus Sohle bis halbe Reichweite.
+  const rearFoot = { x: hip.x - f * cosY * LEG_LENGTH * 0.45,
+    y: hip.y + LEG_LENGTH * 0.42 };
+  const rearKnee = { x: hip.x - f * cosY * LEG_LENGTH * 0.55,
+    y: hip.y + LEG_LENGTH * 0.18 };
+  const rearFlameTip = { x: hip.x - f * cosY * rearReach,
+    y: hip.y + LEG_LENGTH * 0.30 };
+  return { active: age >= 0 && age < cfg.active, age, phase, kick,
+    aligned, peak, rot, cosY, scaleX: cosY, depth,
+    frontDir, rearDir: -frontDir,
+    legLength: LEG_LENGTH, // Bein normal, nicht gestreckt
+    frontFactor, rearFactor, frontReach, rearReach,
+    hip, frontFoot, frontFlameTip, rearFoot, rearKnee, rearFlameTip,
+    frontKnee: { x: hip.x + f * cosY * LEG_LENGTH * 0.55, y: hip.y - 2 } };
+}
 // Hitboxen = exakt das sichtbare Glied in seiner aktuellen
 // Ausstreckung: Seite Arm waagerecht, oben Arm senkrecht,
 // unten Bein waagerecht nach links UND rechts (Wirbeltritt).
@@ -1847,7 +1954,9 @@ export function attackHitboxes(p) {
     return [{ x: p.x + p.w/2 - r, y: p.y + p.h/2 - r, w: r*2, h: r*2,
       dir: p.face, tipX: p.x + p.w/2 + p.face*r, tipY: p.y + p.h/2 }];
   }
-  const ext = Math.max(0, Math.min(1, attackExtension(p)));
+  const ext = ['jab','ftilt','dash'].includes(p.attackKind) &&
+      attackIsActive(p) ? 1
+    : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
   const seg = (x1,y1,x2,y2,r,dir=f) => ({
@@ -1883,8 +1992,20 @@ export function attackHitboxes(p) {
     }
     case 'up': // Axttritt: Bein senkrecht ueber die Huefte vor den Kopf
       return [seg(hip.x, hip.y, hip.x + f*16*ext, hip.y - legReach, 8)];
-    case 'ftilt': // Beinkick gerade nach vorne
-      return [seg(hip.x, hip.y, hip.x + f*legReach, hip.y - 4, 8)];
+    case 'ftilt': case 'dash': { // Ueberkopfhieb: Hitbox = Waffe
+      const pose = sideChopPose(p);
+      return [seg(pose.shoulder.x, pose.shoulder.y,
+        pose.tip.x, pose.tip.y, 10)];
+    }
+    case 'jab': { // Neutral: Bein + blaue Sohlenflamme = Hitbox
+      const pose = neutralKickPose(p);
+      if (!pose.active) return [];
+      return [
+        seg(pose.hip.x, pose.hip.y, pose.frontFlameTip.x,
+          pose.frontFlameTip.y, 9, pose.frontDir),
+        seg(pose.hip.x, pose.hip.y, pose.rearFlameTip.x,
+          pose.rearFlameTip.y, 8, pose.rearDir)];
+    }
     case 'bair': // Rueckkick hinter den Ruecken, starker Knock
       return [seg(hip.x, hip.y, hip.x - f*legReach, hip.y - 10, 8, -f)];
     case 'nair': // Drehkick: Beine vorne und hinten
@@ -1893,9 +2014,6 @@ export function attackHitboxes(p) {
     case 'uair': // Bohrtritt (Schnell): Beine hoch, aber keine Recovery
       return [seg(hip.x, hip.y, hip.x + legReach*0.8, hip.y - legReach*0.75, 9, 1),
               seg(hip.x, hip.y, hip.x - legReach*0.8, hip.y - legReach*0.75, 9, -1)];
-    case 'dash': // Dash-Schulter: gepanzerte Schulter/Brust vorne
-      return [{ x: f>0 ? p.x+p.w-6 : p.x-30*ext, y:p.y+18+(p.ducking?DUCK_DROP:0),
-        w:36*ext, h:44, dir:f, tipX:p.x+p.w/2+f*(p.w/2+30*ext) }];
     case 'fair': { // Flammenstoss: Kanone + sichtbare Flammenkreise = Hitbox
       const tip = s.x + f*armReach, boxes=[seg(s.x,s.y,tip,s.y,DUMMY.fistR)];
       for (let i=1;i<=3;i++) { const r=13-i*2, cx=tip+f*i*16*ext;
@@ -2651,6 +2769,7 @@ export function makePlayer(id, x) {
     prevInputUp: false, prevInputDown: false,
     upQuickUpBufferT: 0, upQuickQuickBufferT: 0,
     upWhirlHitsDone: 0, upWhirlHitMask: 0, upWhirlLanded: false,
+    neutralKickHitMask: 0, _neutralSoundKick: 0,
     upSwingSlamSoundDone: false,
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, footballApex: false, doubleBall: false,
@@ -6073,7 +6192,7 @@ export function stepPlayer(state, p, input, dt) {
     if (kind === 'bomb') { p.recoveryT = cfg.windup + cfg.active; p.recoveryTotal = 0; }
     if (kind === 'screw') { p.recoveryT = cfg.time; p.recoveryTotal = 0.08; }
     p.comboBuffer = 0;
-    p.comboStage = kind==='jab' ? 1 : kind==='jab2' ? 2 : 0;
+    p.comboStage = kind==='jab' ? 1 : kind==='jab2' ? 2 : 0; // Neutral puffern, kein Jab-Combo
     p.comboWindow = p.comboStage ? 0.72 : 0;
     if (kind === 'slide') {
       p.ducking = false;
@@ -6096,7 +6215,20 @@ export function stepPlayer(state, p, input, dt) {
       if (!p.fastFalling) p.vy = Math.min(p.vy, 55); // Fastfall wird durch Down-Quick nicht langsamer
       bumpMoveSound(state, 'dair');
       state.message = `${p.name}: Spike-Tritt!`;
-    } else if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
+    } else if (kind === 'ftilt') {
+      bumpMoveSound(state, 'sidechop');
+      state.message = `${p.name}: Überkopfhieb!`;
+      p.vx = 0;
+    } else if (kind === 'jab') {
+      p.neutralKickHitMask = 0; p._neutralSoundKick = 1;
+      bumpMoveSound(state, 'neutralkick');
+      bumpMoveSound(state, 'paperturn');
+      state.message = `${p.name}: Neutral Paper-Doppeltritt – blaue Sohlenflammen!`;
+      p.vx = 0;
+    } else if (kind === 'dash') { p.vx = p.face * 620; // Fast Attack
+      bumpMoveSound(state, 'sidechop');
+      state.message = `${p.name}: Fast-Attack-Überkopfhieb!`;
+    }
     else if (p.grounded && QUICK_KINDS.includes(kind)) p.vx = 0;
     if (kind === 'fair') p.vx += p.face * 70;
   };
@@ -6378,6 +6510,14 @@ export function stepPlayer(state, p, input, dt) {
       p.upSwingSlamSoundDone = true;
       bumpMoveSound(state, 'upswingslam');
     }
+    if (p.attackKind === 'jab') {
+      const nk = neutralKickPose(p);
+      if (nk.kick === 2 && (p._neutralSoundKick || 0) < 2) {
+        p._neutralSoundKick = 2;
+        bumpMoveSound(state, 'neutralkick');
+        bumpMoveSound(state, 'paperturn');
+      }
+    }
     if (p.attackKind === 'upwhirl') {
       const rot = upWhirlVisual(p).rotation;
       if (rot > (p._upWhirlSoundRot ?? 0)) {
@@ -6413,7 +6553,7 @@ export function stepPlayer(state, p, input, dt) {
           p.hitDone = true;
         }
       }
-    } else if (attackIsActive(p) && (!p.hitDone || p.attackKind === 'upwhirl')) {
+    } else if (attackIsActive(p) && (!p.hitDone || p.attackKind === 'upwhirl' || p.attackKind === 'jab')) {
       // Jeder Angriff jeder Seite aktiviert die Truhe genau
       // einmal (Leon 21:32) - auch die Laserpeitsche. Gegen
       // zerbrechliche Bloecke zaehlt Greifen weiter nicht
@@ -6458,6 +6598,10 @@ export function stepPlayer(state, p, input, dt) {
           const whirlRot = whirlVis?.rotation ?? -1;
           if (whirlVis && ((p.upWhirlHitMask || 0) &
               (1 << whirlRot))) continue;
+          const neutralPose = p.attackKind === 'jab'
+            ? neutralKickPose(p) : null;
+          if (neutralPose && ((p.neutralKickHitMask || 0) &
+              (1 << (neutralPose.kick - 1)))) continue;
           const hit = whirlVis
             ? hitEfficiencyForCircle(
                 { x:p.x + p.w/2, y:p.y + p.h/2 }, 18, foe, foeX)
@@ -6494,6 +6638,7 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'bair' ? { x: 560, y: -300 }
             : p.attackKind === 'dash' ? { x: 500, y: -240 }
             : p.attackKind === 'jab3' ? { x: 480, y: -260 }
+            : p.attackKind === 'jab' ? { x: 300, y: -200, shieldDamage: 8 }
             : p.attackKind === 'ftilt' ? { x: 380, y: -220 }
             : p.attackKind === 'nair' ? { x: 360, y: -240 }
             : multi ? { x: 120, y: -90 }
@@ -6526,6 +6671,12 @@ export function stepPlayer(state, p, input, dt) {
                   ? `${p.name}: Luftwirbel letzter Sweetspot – weggeschleudert! (−3,5 %)`
                   : `${p.name}: Luftwirbel Drehung ${whirlRot + 1}/4 (−3,5 %, Gegner hochgedrückt)`;
               }
+            }
+            if (neutralPose && res) {
+              p.neutralKickHitMask = (p.neutralKickHitMask || 0) |
+                (1 << (neutralPose.kick - 1));
+              foe.invuln = Math.min(foe.invuln, 0.08);
+              state.message = `${p.name}: Paper-Tritt ${neutralPose.kick}/2 – blaue Sohlenflamme!`;
             }
             if (res) {
               p.hitDone = true;
@@ -8602,7 +8753,7 @@ if (typeof document !== 'undefined') {
       return out;
     });
     const padBinds=norm(raw.pad,defaultPadBinds());
-    // Migration online-88: rechter Stick = Quick je Richtung.
+    // Migration online-89: rechter Stick = Quick je Richtung.
     // Nur einmal ergaenzen (Flag), danach respektiert das
     // Spiel, wenn Leon Richtungen wieder loescht.
     if(!raw.rstickQuickV1) padBinds.forEach(b=>{
@@ -9112,6 +9263,9 @@ if (typeof document !== 'undefined') {
       const anim = attackPose(p);
       const whirlVis = upWhirlVisual(p);
       const swingPose = kind === 'upswing' ? upSwingPose(p) : null;
+      const chopPose = (kind === 'ftilt' || kind === 'dash')
+        ? sideChopPose(p) : null;
+      const neutralPose = kind === 'jab' ? neutralKickPose(p) : null;
       const ext = anim.ext, aext = Math.max(0, ext);
       // Smoothes Movement (Leon, 2026-12-29): Uebergaenge
       // zwischen allen Zustaenden werden weich interpoliert
@@ -9235,7 +9389,13 @@ if (typeof document !== 'undefined') {
           }
         }
         else if (kind === 'up' && side > 0) straight(f * 16 * aext, -aext * LEG_LENGTH); // Axttritt
-        else if (kind === 'ftilt' && side > 0) straight(f * aext * LEG_LENGTH, -4 * aext);
+        else if (kind === 'jab' && side > 0)
+          straight(f * LEG_LENGTH, -4); // Bein normal lang, nicht gestreckt
+        else if (kind === 'jab' && side < 0) {
+          // Hinteres Bein angewinkelt (Leon)
+          knee = { x: hip.x - f * LEG_LENGTH * 0.55, y: hip.y + LEG_LENGTH * 0.18 };
+          foot = { x: hip.x - f * LEG_LENGTH * 0.45, y: hip.y + LEG_LENGTH * 0.42 };
+        }
         else if (kind === 'bair' && side > 0) straight(-f * aext * LEG_LENGTH, -10 * aext);
         else if (kind === 'nair') straight(side * f * aext * LEG_LENGTH * (side>0?1:0.85), side>0?-6:4);
         else if (kind === 'upwhirl') straight(side * 7, LEG_LENGTH - 3);
@@ -9323,7 +9483,7 @@ if (typeof document !== 'undefined') {
           y: Math.max(backShoulder.y, backHand.y) + 18 };
         elbow = { x: shoulder.x + f * 12, y: shoulder.y + 22 };
         hand = { x: elbow.x + f * 18, y: elbow.y + 14 };
-      } else if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind)) {
+      } else if (['jab2','jab3','fair','side','charge','missile'].includes(kind)) {
         const reach = aext * ARM_LENGTH + (kind === 'jab3' ? aext * 10 : 0);
         const lift = kind === 'jab2' ? -14 * aext : kind === 'jab3' ? -4 : 0;
         hand = { x: shoulder.x + f * reach, y: shoulder.y + lift - Math.max(0,-ext)*10 };
@@ -9356,9 +9516,12 @@ if (typeof document !== 'undefined') {
         backHand = { x: backShoulder.x - f * 2, y: backShoulder.y + 48 };
         elbow = { x: shoulder.x + f * 3, y: shoulder.y + 24 };
         hand = { x: shoulder.x + f * 2, y: shoulder.y + 48 };
-      } else if (kind === 'dash') {
-        elbow = { x: shoulder.x - f * 6, y: shoulder.y + 18 };
-        hand = { x: elbow.x + f * 20, y: elbow.y + 10 };
+      } else if (kind === 'ftilt' || kind === 'dash') {
+        // Waffe exakt auf Hitbox-Linie Schulter->Spitze
+        elbow = toScreen(chopPose.elbow);
+        hand = toScreen(chopPose.tip);
+        backElbow = { x: backShoulder.x - f * 16, y: backShoulder.y + 18 };
+        backHand = { x: backElbow.x - f * 14, y: backElbow.y + 18 };
       } else if (kind === 'dair') { // Arme hoch, Beine treten runter
         const pose = dairPose(p);
         elbow = { x: shoulder.x - f * 15, y: shoulder.y - 8 - pose.tuck*8 };
@@ -9563,7 +9726,9 @@ if (typeof document !== 'undefined') {
         }
         ctx.restore();
       }
-      const paperVis = boundTurn || paperTurnVisual(p);
+      const paperVis = neutralPose?.active
+        ? { active:true, scaleX:neutralPose.scaleX, depth:neutralPose.depth }
+        : boundTurn || paperTurnVisual(p);
       if (!whirlVis.active && !dodgeVis.active && (paperVis.active ||
           Math.abs(paperVis.scaleX) < 0.999)) {
         // Paper-Look: Y-Drehung wie Dodge, Kanten-Frame
@@ -9687,6 +9852,36 @@ if (typeof document !== 'undefined') {
         canDraw: drink ? (handPt) =>
           drawCanShape(handPt.x, handPt.y - 6, drink.canAngle) : null,
       });
+      if (neutralPose?.active) {
+        // Blaue Energieflammen aus den Schuhsohlen (Leon):
+        // vorne 1,5 Beinlaengen, Peak 2; hinten halb.
+        // Gezeichnet in Paper-Transformation = Hitbox-Form.
+        const flame = (footPt, tipPt, wdt) => {
+          const dx = tipPt.x - footPt.x, dy = tipPt.y - footPt.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          for (const [k, col] of [[1,'rgba(37,99,235,.75)'],
+              [0.62,'rgba(56,189,248,.9)'],[0.3,'rgba(186,230,253,.95)']]) {
+            ctx.fillStyle = col; ctx.beginPath();
+            ctx.moveTo(footPt.x + nx * wdt * k, footPt.y + ny * wdt * k);
+            ctx.quadraticCurveTo(
+              footPt.x + dx * 0.55 + nx * wdt * 0.5 * k,
+              footPt.y + dy * 0.55 + ny * wdt * 0.5 * k,
+              tipPt.x, tipPt.y);
+            ctx.quadraticCurveTo(
+              footPt.x + dx * 0.55 - nx * wdt * 0.5 * k,
+              footPt.y + dy * 0.55 - ny * wdt * 0.5 * k,
+              footPt.x - nx * wdt * k, footPt.y - ny * wdt * k);
+            ctx.closePath(); ctx.fill();
+          }
+        };
+        flame(legs[1].foot,
+          { x: hip.x + f * neutralPose.frontReach, y: hip.y - 4 },
+          neutralPose.peak ? 13 : 10);
+        flame(legs[0].foot,
+          { x: hip.x - f * neutralPose.rearReach,
+            y: hip.y + LEG_LENGTH * 0.30 }, 8);
+      }
       ctx.restore();
       if (dodgeVis.active) ctx.filter = 'none';
       // Vorderer Arm: seine Animation vor dem Koerper (Leon)
@@ -11664,7 +11859,7 @@ if (typeof document !== 'undefined') {
         wallslide:[800,420,.20], sprinton:[520,880,.12],
         sprintoff:[660,440,.10], cankick:[300,900,.12],
         canstun:[900,300,.18], throw:[400,800,.16],
-        missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34],
+        missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34], sidechop:[1400,300,.10], neutralkick:[900,2400,.16],
         chargestore:[880,660,.14], blockbump:[160,90,.09],
         shieldblock:[520,340,.12], parry:[1568,2093,.16], whiff:[980,420,.13],
         explosion:[140,45,.40], tank:[330,220,.14],
@@ -12771,5 +12966,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-88',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-89',{updateViaCache:'none'}).catch(() => {});
 }

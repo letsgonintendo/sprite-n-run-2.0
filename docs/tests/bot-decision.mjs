@@ -71,7 +71,7 @@ ok(botCounterPlan({ level:4, dist:100, recovery:0.50, reaction:0.30 }) === null,
   step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
   ok(p.attackKind==='jab','Jab startet');
   // bis in die Recovery laufen (aktiv vorbei)
-  for (let i=0;i<30 && !inAttackRecovery(p);i++) step(s,[idle,idle],DT);
+  for (let i=0;i<140 && !inAttackRecovery(p);i++) step(s,[idle,idle],DT);
   ok(inAttackRecovery(p),'Recovery aktiv nach aktiver Phase');
   ok(attackRecoveryRemaining(p) > 0,'Recovery-Rest lesbar');
   const y0 = p.y;
@@ -81,10 +81,10 @@ ok(botCounterPlan({ level:4, dist:100, recovery:0.50, reaction:0.30 }) === null,
   ok(p.y >= y0 - 1,'Kein Sprung in Recovery');
   // Kombo in Recovery puffern -> Jab 2 startet am Fensterende
   step(s,[{...idle,quick:true,quickPressed:true},idle],DT);
-  let jab2 = false;
-  for (let i=0;i<60;i++){ step(s,[idle,idle],DT);
-    if (p.attackKind==='jab2' && p.attackT>0) jab2 = true; }
-  ok(jab2,'Gepufferte heisse Kombo: Jab 2 folgt automatisch');
+  let jab2 = false; // Neutral erneut
+  for (let i=0;i<160;i++){ step(s,[idle,idle],DT);
+    if (p.attackKind==='jab' && p.attackT>0) jab2 = true; }
+  ok(jab2,'Gepufferte heisse Kombo: Neutral folgt automatisch');
 }
 
 // Bot Deny + Sprite-Rennen im echten Spiel (Stufe 9)
