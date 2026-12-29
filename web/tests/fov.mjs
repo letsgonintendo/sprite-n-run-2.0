@@ -76,5 +76,5 @@ ok(menus.includes('fovRangeNow()')&&menus.includes('row.slider.min=min'),'regler
 ok(css.includes('.graphics-table-row')&&css.includes('.graphics-table .pad-focused'),'tabelle + fokus css');
 ok(menus.includes("el.type==='range'"),'controller links/rechts regler');
 ok(html.includes('vertikal von <strong>20–160%</strong>'),'hilfe vertikal fov');
-ok(html.includes('bot-train-marek-bg-1')&&sw.includes('bot-train-marek-bg-1'),'cache bot-train-marek-bg-1');
+ok(html.includes('bg-seam-1')&&sw.includes('bg-seam-1'),'cache bg-seam-1');
 console.log(`fov: ${n} ok`);

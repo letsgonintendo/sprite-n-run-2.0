@@ -111,7 +111,7 @@ for (const pr of [
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('bot-train-marek-bg-1') && sw.includes('bot-train-marek-bg-1'),
-     'Hilfe + Cache bot-train-marek-bg-1');
+     html.includes('bg-seam-1') && sw.includes('bg-seam-1'),
+     'Hilfe + Cache bg-seam-1');
 }
 console.log('shield-counter', n, 'ok');

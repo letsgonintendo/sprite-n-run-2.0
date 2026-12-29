@@ -1175,7 +1175,7 @@ function layerCanvas(map, layer) {
   g.translate(0, -160); // oben leerer Himmel wird nicht geblittet
   const theme = map.theme || {};
   const kind = decoKind(theme.deco);
-  const rng = seededRng(hashStr(key));
+  let rng = seededRng(hashStr(key));
   const depth = [0.45, 0.68, 0.9, 1][layer]; // Farb-Tiefe
   const sil = mixHex(theme.hillDark || '#334155', theme.skyTop || '#0f172a',
     1 - depth);
@@ -1307,7 +1307,17 @@ function layerCanvas(map, layer) {
     const h = hMin + rng() * (hMax - hMin);
     const w = 44 + rng() * 58;
     const col = i % 2 ? sil : sil2;
+    // Naht-Fix (Leon, 2026-12-29): Jede Wrap-Kopie desselben
+    // Objekts muss EXAKT gleich aussehen (Form Baum/Kuppel,
+    // Fenster, Fruechte, Insel-Hoehe). Vorher wuerfelte jede
+    // Kopie neu, die Haelften an der Kachel-Naht passten nicht
+    // zusammen -> gerade Schnittkanten mitten durch Objekte.
+    // Darum pro Objekt eigener Seed, vor jeder Kopie zurueck-
+    // gesetzt: links/rechts der Naht ergaenzt sich ein
+    // vollstaendiges Objekt, nichts halbiert/abgeschnitten.
+    const objSeed = (hashStr(key) ^ Math.imul(i + 1, 2654435761)) >>> 0;
     wrap(x, xx => {
+      rng = seededRng(objSeed);
       if (kind === 'nature') {
         if (rng() > 0.42) tree(xx + w / 2, h * 0.92, col);
         else dome(xx, w + 16, h * 0.72, col);
@@ -1318,7 +1328,10 @@ function layerCanvas(map, layer) {
         if (rng() > 0.35) spire(xx, w * 0.82, h, col);
         else tower(xx, w, h * 0.85, col);
       } else if (kind === 'sky') {
-        if (rng() > 0.42) island(xx + w / 2, w + 18, 90 + rng() * 380, col);
+        // y so, dass Hausdach (y-48) ueber der Kachel-Oberkante
+        // (160) bleibt und Ring (y+74) ueber dem Boden: Insel
+        // immer vollstaendig, nie oben/unten abgeschnitten.
+        if (rng() > 0.42) island(xx + w / 2, w + 18, 225 + rng() * 245, col);
       } else if (kind === 'desert') {
         if (rng() > 0.5) { // Pyramiden-Station
           const grad = g.createLinearGradient(xx, baseY - h, xx + w + 30, baseY);
@@ -1421,7 +1434,10 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars) {
     const base = rng() * BG_PERIOD;
     const x = wrapX(base + Math.sin(t * 0.35 + i * 2.2) * 60, pars[1]) +
       Math.floor(view.w / BG_PERIOD) * 0;
-    const y = 150 + (i % 3) * 96 + Math.sin(t * 1.7 + i * 1.9) * 10 - camY * pars[1] * 0.55;
+    // Nie oben aus dem Bild geschnitten (Leon): Drohne bleibt
+    // bei jeder Kamera-Hoehe vollstaendig sichtbar.
+    const y = Math.max(48, 150 + (i % 3) * 96 +
+      Math.sin(t * 1.7 + i * 1.9) * 10 - camY * pars[1] * 0.55);
     for (let rep = 0; rep * BG_PERIOD < view.w + BG_PERIOD; rep++) {
       const dx = x + rep * BG_PERIOD;
       if (dx < -60 || dx > view.w + 60) continue;
@@ -1508,7 +1524,10 @@ function skyTile(map) {
   for (let i = 0; i < 42; i++) {
     g.fillStyle = `rgba(255,255,255,${starAlpha * (0.55 + rng() * 0.45)})`;
     const sz = i % 9 === 0 ? 2.6 : 1.6;
-    g.fillRect(rng() * BG_PERIOD, rng() * 720 * 0.62, sz, sz);
+    const sx = rng() * BG_PERIOD, sy = rng() * 720 * 0.62;
+    // Sterne an der Naht duplizieren: nichts abgeschnitten
+    for (const ox of [-BG_PERIOD, 0, BG_PERIOD])
+      g.fillRect(sx + ox, sy, sz, sz);
   }
   g.globalAlpha = 0.62;
   g.drawImage(layerCanvas(map, 0), 0, 160);

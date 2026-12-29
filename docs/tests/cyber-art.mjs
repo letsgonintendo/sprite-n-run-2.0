@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression bot-train-marek-bg-1: charArt muss id/player liefern,
+  // Regression bg-seam-1: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -57,6 +57,19 @@ for (const m of MAPS) {
   ok(!!decoKind(m.theme.deco), `Futuristischer Hintergrund: ${m.name}`);
 }
 ok(MAPS.length === 17, '17 Maps, Namen bleiben');
+// Naht-Fix (Leon, 2026-12-29): Wrap-Kopien an der Kachel-Naht
+// identisch (eigener Seed pro Objekt, vor jeder Kopie reset),
+// sonst gerade Schnittkanten durch Baeume/Gebaeude. Inseln nie
+// oben von der Kachel abgeschnitten.
+{
+  const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
+  ok(art.includes('const objSeed') &&
+     art.includes('rng = seededRng(objSeed)'),
+     'Wrap-Kopien identisch: Seed pro Objekt zurueckgesetzt');
+  ok(art.includes('225 + rng() * 245') &&
+     !art.includes('90 + rng() * 380'),
+     'Schwebende Inseln vollstaendig in der Kachel');
+}
 // Hintergrund bis unten (Leon): Layer-Boden nie ueber Bildrand,
 // horizontal + vertikal, jede Kamera-Hoehe/FOV-View.
 for (const viewH of [430, 591, 720, 932, 1280])

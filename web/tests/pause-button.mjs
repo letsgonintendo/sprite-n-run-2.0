@@ -62,6 +62,6 @@ for(const mode of ['cpu','2p']){
 ok(css.includes('.sprite-compass{')&&css.includes('pointer-events:none'),
    'Nadel hat keine eigene Hitbox ueber Pause');
 // Cache-Bust
-ok(html.includes('menus.js?v=bot-train-marek-bg-1')&&html.includes('styles.css?v=bot-train-marek-bg-1'),'Cache-Bust Assets');
-ok(sw.includes('bot-train-marek-bg-1'),'SW Cache bump');
+ok(html.includes('menus.js?v=bg-seam-1')&&html.includes('styles.css?v=bg-seam-1'),'Cache-Bust Assets');
+ok(sw.includes('bg-seam-1'),'SW Cache bump');
 console.log(`pause-button tests ${n} ok`);

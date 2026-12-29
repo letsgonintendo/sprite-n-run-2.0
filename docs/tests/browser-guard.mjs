@@ -83,7 +83,7 @@ const menus = fs.readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-ok(html.includes('browser-guard.js?v=bot-train-marek-bg-1'),
+ok(html.includes('browser-guard.js?v=bg-seam-1'),
    'Guard-Script im Spiel-Tab geladen');
 ok(html.indexOf('browser-guard.js') < html.indexOf('basic.js'),
    'Guard laedt vor dem Spiel');
@@ -105,7 +105,7 @@ ok(basic.includes('mouseButtons.clear()'),
 ok(css.includes('-webkit-touch-callout: none'),
    'Kein iOS-Langdruck-Menue');
 ok(css.includes('-webkit-user-drag: none'), 'Kein Bild-Drag per CSS');
-ok(sw.includes('bot-train-marek-bg-1') &&
-   sw.includes('src/browser-guard.js?v=bot-train-marek-bg-1'),
-   'Cache-Bust bot-train-marek-bg-1');
+ok(sw.includes('bg-seam-1') &&
+   sw.includes('src/browser-guard.js?v=bg-seam-1'),
+   'Cache-Bust bg-seam-1');
 console.log(`browser-guard ${n} ok`);
