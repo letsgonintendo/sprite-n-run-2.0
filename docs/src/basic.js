@@ -6,11 +6,11 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=nacht-anim-3';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=bot-train-marek-bg-1';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
-  drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, decoKind }
-  from './art.js?v=nacht-anim-3';
-export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
+  drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
+  from './art.js?v=bot-train-marek-bg-1';
+export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -1291,13 +1291,13 @@ export function botProfile(level = 7) {
     // Entscheidungs-Intervall + Reaktionszeit: Stufe 1 traege
     // und fehlerhaft, Stufe 10 am menschlichen Limit (keine
     // Cheats: gleicher Schaden/Tempo, nur bessere Eingaben).
-    decision: 1.35 * Math.pow(0.070 / 1.35, u),
+    decision: 1.35 * Math.pow(0.060 / 1.35, u),
     reaction: lerp(0.48, 0.10),
-    errorRate: 0.58 * Math.pow(0.005 / 0.58, u),
-    aimError: lerp(110, 3),
-    deadband: lerp(105, 18),
-    prediction: lerp(0, 0.26),
-    shieldUse: 0.02 + 0.95 * Math.pow(u, 1.4),
+    errorRate: 0.58 * Math.pow(0.002 / 0.58, u),
+    aimError: lerp(110, 0),
+    deadband: lerp(105, 10),
+    prediction: lerp(0, 0.34),
+    shieldUse: Math.min(1, 0.02 + 0.98 * Math.pow(u, 1.4)),
     attackUse: 0.12 + 0.88 * Math.pow(u, 1.5),
     // Zielwahl/Technik-Qualitaet (Training 2026-12-29): Sprite-
     // Rennen erkennen, Jab-Kombo zu Ende schlagen, Spacing und
@@ -3786,6 +3786,11 @@ export function botInput(state, dt, botPlayerId = 1) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
   const roll = prob => rng() < prob;
+  // Zeitbasierte Wahrscheinlichkeit fuer reaktive Zweige
+  // (Training 2026-12-29): roll() pro Frame bei 120 Hz liess
+  // jede Stufe fast sofort ausloesen und flachte die Treppe ab.
+  // rollT(p) = p pro 0,1 s, unabhaengig von der Framerate.
+  const rollT = prob => rng() < 1 - Math.pow(1 - Math.min(1, prob), dt / 0.1);
   const foeDxRaw = loopDelta(me.x, foe.x);
   const foeDx = foeDxRaw + (foe.vx || 0) * profile.prediction;
   const foeDy = foe.y - me.y;
@@ -3842,6 +3847,17 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return true;
   };
+  // Kopf frei? Gegen eine Plattform ueber sich zu springen ist
+  // der Sprung-Loop unter Sprite-Plattformen (Training).
+  const headClear = (tiles = 3) => {
+    const tx = Math.floor((me.x + me.w / 2) / UNIT);
+    for (let ty = Math.floor(me.y / UNIT) - 1;
+         ty >= Math.floor(me.y / UNIT) - tiles; ty--) {
+      const b = blockAt(tx, ty);
+      if (b && b.solid && !b.oneWay) return false;
+    }
+    return true;
+  };
   // Bot-eigene Technik-Cooldowns (Training): Slide/Pound/
   // Fussball/Bombe nicht spammen, sondern als Punish/Setup
   // einsetzen. Das sind nur Eingabe-Entscheidungen, keine
@@ -3861,6 +3877,26 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (me._botShield > 0) {
     me._botShield -= dt;
     input.shield = me._botShield > 0; stop();
+    // Grab kontert Schild (Training 2026-12-29): Stufe 10 stand
+    // im Schild, Stufe 8 grabbte sie 6x/Match, weil die Flucht
+    // unten nur ohne Gegner-Angriff griff. Grab-Anlauf sehen
+    // (Reaktionszeit) -> Spot-Dodge (10) / Rolle weg (8+).
+    if (input.shield && level >= 8 && foe.attackKind === 'grab' &&
+        foe.attackT > 0 && Math.abs(foeDxRaw) < 200 &&
+        Math.abs(foeDy) < 90) {
+      const grabAge = FIGHT.attacks.grab.time - foe.attackT;
+      if (grabAge > profile.reaction) {
+        me._botShield = 0;
+        me._botRoll = 0.05;
+        me._botRollKind = profile.spotDodge ? 'spot' : 'roll';
+        me._botRollDir = foeDxRaw > 0 ? -1 : 1;
+        if (me._botRollKind === 'spot') input.down = true;
+        else { input.left = me._botRollDir < 0;
+               input.right = me._botRollDir > 0; }
+        me._botT = 0;
+        return input;
+      }
+    }
     // Schild nicht festhalten, bis der Gegner grabbt (Training:
     // Stufe 10 stand 7-9 s/Match im Schild und wurde gegrabbt).
     // Hohe Stufen rollen weg, sobald der Gegner nah ist und
@@ -3966,8 +4002,31 @@ export function botInput(state, dt, botPlayerId = 1) {
       return input;
     }
   }
+  // Leiter-Flucht: nach Absprung seitlich weg, sonst greift
+  // der Bot die Leiter sofort wieder (Training-Freeze).
+  if (me._botLadderEscapeT > 0) {
+    me._botLadderEscapeT -= dt; stop();
+    input.left = me._botLadderEscapeDir < 0;
+    input.right = me._botLadderEscapeDir > 0;
+    return input;
+  }
   if (me.climbing) {
     stop();
+    // Leiter-Stuck (Training): oben blockiert, Bot drueckte
+    // ewig hoch und fror ein. Kein Y-Fortschritt -> abspringen.
+    me._botClimbT = (me._botClimbT || 0) + dt;
+    if (me._botClimbT >= 0.4) {
+      const progressed = Math.abs(me.y - (me._botClimbY ?? me.y)) > 14;
+      me._botClimbT = 0; me._botClimbY = me.y;
+      if (!progressed && Math.abs(targetY - me.y) > 30) {
+        input.jump = true; input.jumpPressed = true;
+        me._botLadderEscapeDir = dx < 0 ? -1 : 1;
+        me._botLadderEscapeT = 0.65;
+        if (dx < 0) input.left = true; else input.right = true;
+        me._botDetourCd = Math.max(me._botDetourCd || 0, 0.8);
+        return input;
+      }
+    }
     if (targetY < me.y - 30) input.up = true;
     else if (targetY > me.y + 90) input.down = true;
     else {
@@ -3976,10 +4035,53 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return input;
   }
+  me._botClimbT = 0; me._botClimbY = me.y;
   if (me.poundPhase && (targetY < me.y - 120 || me._botPoundFly)) {
     me._botPoundFly = false;
     me._botPoundFlyCd = level >= 10 ? 2.4 : 3.0;
     input.jump = true; input.jumpPressed = true; stop();
+    return input;
+  }
+  // Anti-Stuck (Training 2026-12-29, sauberer Ansatz): Das
+  // Sampling steht VOR Leiter-/Plattform-Routing, weil deren
+  // fruehe Returns das alte Sampling unerreichbar machten und
+  // Stufe 10 ewig an einer Wand / auf einer Leiterkante stand
+  // (Untergrund, Weihnachtsmarkt: kein Kontakt in 45 s).
+  // Nur echter Stillstand zaehlt: Ziel weit weg (horizontal
+  // oder vertikal), kaum Fortschritt in 0,5 s, keine Aktion.
+  me._botDetourCd = Math.max(0, (me._botDetourCd || 0) - dt);
+  me._botSampleT = (me._botSampleT || 0) + dt;
+  if (me._botSampleT >= 0.5) {
+    const moved = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x));
+    const targetFar = Math.abs(dx) > 90 || Math.abs(targetY - me.y) > 170 ||
+      (spriteTarget && mySpriteDist > 65);
+    if (targetFar && me.attackT <= 0 && !me.charging &&
+        !me.climbing && !me.holding && !me.shielding &&
+        me.heldBy < 0 && moved < 30)
+      me._botStuckT = (me._botStuckT || 0) + 0.5;
+    else me._botStuckT = 0;
+    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y;
+  }
+  if (me._botStuckT > 1.6 - level * 0.13 &&
+      !(me._botDetourT > 0) && me._botDetourCd <= 0) {
+    me._botDetourFlip = -(me._botDetourFlip || 1);
+    let dir = Math.sign(dx) || me._botDetourFlip;
+    if (me.grounded && probeWall(me) === dir) dir = -dir;
+    me._botDetourT = 0.7; me._botDetourDir = dir;
+    me._botDetourCd = 1.6; me._botStuckT = 0;
+    if (me.grounded) { input.jump = true; input.jumpPressed = true; }
+  }
+  if (me._botDetourT > 0) {
+    me._botDetourT -= dt;
+    // In der Luft an der Wand: wegsteuern statt ewig dagegen
+    // zu haengen (Training: Stufe 5 fror so an einer Wand ein).
+    if (!me.grounded && probeWall(me) === me._botDetourDir)
+      me._botDetourDir = -me._botDetourDir;
+    input.left = me._botDetourDir < 0; input.right = me._botDetourDir > 0;
+    input.up = false; input.down = false;
+    if (me.grounded && probeWall(me) === me._botDetourDir) {
+      input.jump = true; input.jumpPressed = true;
+    }
     return input;
   }
   // Plattform-Durchfallen (Stufe 3+ sicher, darunter selten)
@@ -3995,7 +4097,7 @@ export function botInput(state, dt, botPlayerId = 1) {
   // Leiter-Routing das Anti-Stuck (Portal-Wand-Fall).
   if (me.grounded && me.attackT <= 0 && !me.charging &&
       Math.abs(dx) > 80 && probeWall(me) === Math.sign(dx) &&
-      roll(0.25 + level * 0.075)) {
+      rollT(0.25 + level * 0.075)) {
     input.jump = true; input.jumpPressed = true;
     return input;
   }
@@ -4004,7 +4106,8 @@ export function botInput(state, dt, botPlayerId = 1) {
   // waehlen die Leiter, die insgesamt (hin + weiter zum Ziel)
   // am kuerzesten ist; niedrige nur bei deutlichem
   // Hoehenunterschied und naher Leiter.
-  if (me.grounded && Math.abs(targetY - me.y) > 300 - level * 19 &&
+  if (me.grounded && Math.abs(targetY - me.y) > 260 - level * 22 &&
+      (spriteTarget || Math.abs(foeDxRaw) > 260 || Math.abs(foeDxRaw) < 70) &&
       !(me.chargeT > 0) && !(me._botStuckT > 0)) {
     const wantUp = targetY < me.y;
     let best = null, bestDx = Infinity, bestScore = Infinity;
@@ -4038,7 +4141,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     // Ziel (Ebenen sind 3 Reihen = Sprunghoehe), hohe Stufen
     // sicher, niedrige zoegerlich.
     if (wantUp && level >= 4 && me.attackT <= 0 && !me.charging &&
-        roll(0.30 + level * 0.07)) {
+        headClear() && rollT(0.30 + level * 0.07)) {
       input.jump = true; input.jumpPressed = true;
       if (Math.abs(dx) > 40) {
         input.left = dx < 0; input.right = dx > 0;
@@ -4068,7 +4171,7 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (profile.grab && me.grounded && foe.shielding &&
       Math.abs(foeDx) < 120 + level * 10 && Math.abs(foeDy) < 70 &&
       me.attackCd <= 0 && me.attackT <= 0 && me._botGrabCd <= 0 &&
-      roll(0.35 + level * 0.065)) {
+      rollT(0.35 + level * 0.065)) {
     if (!faceFoe()) return input;
     input.grab = true; input.grabPressed = true;
     me._botGrabCd = 1.15 - level * 0.06;
@@ -4077,38 +4180,22 @@ export function botInput(state, dt, botPlayerId = 1) {
     } else stop();
     return input;
   }
-  // Anti-Stuck: Fortschritt messen (auch Wand/Slide), niedrige
-  // Stufen haengen laenger, hohe springen/umgehen sofort.
-  me._botSampleT = (me._botSampleT || 0) + dt;
-  if (me._botSampleT >= 0.5) {
-    // Nur horizontaler Fortschritt zaehlt: Springen auf der
-    // Stelle vor einer Wand ist kein Fortschritt (Training).
-    const moved = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x));
-    if (Math.abs(dx) > 90 && me.attackT <= 0 && !me.charging &&
-        !me.climbing && moved < 30)
-      me._botStuckT = (me._botStuckT || 0) + 0.5;
-    else me._botStuckT = 0;
-    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y;
-  }
-  if (me._botStuckT > 1.6 - level * 0.13 && !(me._botDetourT > 0)) {
-    me._botDetourT = 0.85; me._botDetourDir = -Math.sign(dx) || 1;
-    me._botStuckT = 0;
-    if (me.grounded) { input.jump = true; input.jumpPressed = true; }
-  }
-  if (me._botDetourT > 0) {
-    me._botDetourT -= dt;
-    input.left = me._botDetourDir < 0; input.right = me._botDetourDir > 0;
-    if (me.grounded && probeWall(me) === me._botDetourDir) {
-      input.jump = true; input.jumpPressed = true;
-    }
-    return input;
-  }
   // Gegner (NPC) ausweichen / slide-angreifen.
   const enemyNear = (state.enemies || []).find(e => e.state !== 'dead' &&
     Math.abs(loopDelta(me.x + me.w / 2, e.x + e.w / 2)) < 48 + level * 11 &&
     Math.abs((e.y + e.h) - (me.y + me.h)) < 95);
-  if (me.grounded && enemyNear && roll(0.15 + level * 0.085)) {
+  if (me.grounded && enemyNear && rollT(0.15 + level * 0.085)) {
     input.jump = true; input.jumpPressed = true;
+  }
+  // Gegner machen 30 % (Leon): hohe Stufen fallen nicht seitlich
+  // in sie hinein und raeumen sie weg, wenn der Gegner weit ist.
+  if (level >= 8 && enemyNear && !me.grounded && me.vy > 60 &&
+      !me.poundPhase && Math.abs(foeDxRaw) > 200) {
+    const eDx = loopDelta(me.x + me.w / 2, enemyNear.x + enemyNear.w / 2);
+    if (Math.abs(eDx) < 70) {
+      input.left = eDx > 0; input.right = eDx < 0;
+      return input;
+    }
   }
   // Stampfattacke eigener Knopf (Leon): nur gezielt ueber dem
   // Gegner, mit Bot-Cooldown (Training: kein Pound-Spam mehr).
@@ -4116,7 +4203,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       me.attackT <= 0 && !me.charging && !spriteTarget &&
       me._botPoundCd <= 0 && me.vy > -160 &&
       Math.abs(foeDx) < 42 && foe.grounded && foeDy > 105 && foeDy < 310 &&
-      roll(0.35 + level * 0.065)) {
+      rollT(0.35 + level * 0.065)) {
     input.pound = true; input.poundPressed = true; stop();
     me._botPoundCd = 3.4 - level * 0.14;
     return input;
@@ -4142,7 +4229,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     return input;
   }
   // Wall-Jump / Triple / Doppelsprung (Movement-Techniken).
-  if (profile.wallJump && me.wallSliding && roll(0.45 + level * 0.055) &&
+  if (profile.wallJump && me.wallSliding && rollT(0.45 + level * 0.055) &&
       (targetY < me.y - 40 || Math.abs(foeDxRaw) < 220)) {
     input.jump = true; input.jumpPressed = true;
     return input;
@@ -4151,7 +4238,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       me.sprinting && Math.abs(me.vx) > MOVE.tripleMinSpeed &&
       me._botTripleKey !== `${me.chainStage}:${Math.round(state.t * 4)}`) {
     me._botTripleKey = `${me.chainStage}:${Math.round(state.t * 4)}`;
-    if (roll(0.35 + level * 0.065)) {
+    if (rollT(0.35 + level * 0.065)) {
       input.jump = true; input.jumpPressed = true;
       return input;
     }
@@ -4161,7 +4248,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       ((me.vy > 330 && me.y > targetY + 150) ||
        (spriteTarget && level >= 6 && me.vy > 40 &&
         me.y > targetY + 70)) &&
-      roll(0.3 + level * 0.07)) {
+      rollT(0.3 + level * 0.07)) {
     input.jump = true; input.jumpPressed = true;
     return input;
   }
@@ -4189,7 +4276,7 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (level >= 8 && !spriteTarget && me.grounded &&
       me.attackCd <= 0 && me.attackT <= 0 && !me.charging &&
       !foe.grounded && foeDy < -55 && foeDy > -210 &&
-      Math.abs(foeDx) < 105 && roll(profile.punishUse)) {
+      Math.abs(foeDx) < 105 && rollT(profile.punishUse)) {
     if (Math.abs(foeDx) < 72 && !foe.shielding) {
       if (!faceFoe()) return input;
       input.quick = true; input.quickPressed = true;
@@ -4205,7 +4292,7 @@ export function botInput(state, dt, botPlayerId = 1) {
   // gegen ein Schild Grab puffern (loest bei Landung aus).
   if (level >= 8 && !spriteTarget && me.attackCd <= 0 &&
       me.attackT <= 0 && !me.charging && me._botGrabCd <= 0 &&
-      Math.abs(foeDy) < 85 && roll(profile.punishUse)) {
+      Math.abs(foeDy) < 85 && rollT(profile.punishUse)) {
     const foeCfgP = FIGHT.attacks[foe.attackKind];
     const foeWhiffNow = foe.attackT > 0 && foeCfgP &&
       foeAge > foeCfgP.windup + foeCfgP.active;
@@ -4235,7 +4322,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     // sonst Abstand. Schildbruch = gratis Grab/Finisher.
     if (foe.shielding || foe.shieldBreakT > 0) {
       if (profile.grab && me.grounded && me.attackCd <= 0 &&
-          me._botGrabCd <= 0 && roll(0.45 + level * 0.055)) {
+          me._botGrabCd <= 0 && rollT(0.45 + level * 0.055)) {
         if (!faceFoe()) return input;
         input.grab = true; input.grabPressed = true; stop();
         me._botGrabCd = 1.15 - level * 0.06;
@@ -4250,7 +4337,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     // Jab 2/3 fast immer aus, Stufe 9 nicht).
     if (level >= 5 && me.grounded && me.comboWindow > 0 &&
         me.comboStage > 0 && me.attackCd <= 0 &&
-        Math.abs(foeDx) < 128 && roll(profile.comboUse)) {
+        Math.abs(foeDx) < 128 && rollT(profile.comboUse)) {
       if (!faceFoe()) return input;
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
@@ -4262,7 +4349,10 @@ export function botInput(state, dt, botPlayerId = 1) {
       input.left = foeDxRaw > 0; input.right = foeDxRaw < 0;
       return input;
     }
-    if (me.attackCd <= 0 && level >= 6 && roll(profile.attackUse)) {
+    if (me.attackCd <= 0 && level >= 6 && rollT(profile.attackUse) &&
+        // Luft-Disziplin (Training): Stufe 9/10 landete mit
+        // Nair/Fair in Grab-Punishes von Stufe 8.
+        !(!me.grounded && level >= 9 && foe.grounded && foeDy > -10)) {
       if (!faceFoe()) return input;
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
@@ -4274,7 +4364,8 @@ export function botInput(state, dt, botPlayerId = 1) {
       } else stop();
       return input;
     }
-    if (me.attackCd > 0.12 && level >= 6 && Math.abs(foeDx) < 78 &&
+    if (me.attackCd > 0.12 && level >= 6 &&
+        Math.abs(foeDx) < 78 &&
         (foe.attackT > 0 || level >= 8)) {
       input.left = foeDxRaw > 0; input.right = foeDxRaw < 0;
       return input;
@@ -4284,18 +4375,19 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (me.grounded && me.attackT <= 0 && !me.charging &&
       Math.abs(dx) > 80) {
     const wall = probeWall(me);
-    if (wall === Math.sign(dx) && roll(0.25 + level * 0.075)) {
+    if (wall === Math.sign(dx) && rollT(0.25 + level * 0.075)) {
       input.jump = true; input.jumpPressed = true;
-    } else if (targetY < me.y - 70 && Math.abs(dx) < 360 &&
+    } else if (targetY < me.y - 70 && targetY > me.y - 360 &&
+        Math.abs(dx) < 360 && headClear() &&
         // Boden-Disziplin Stufe 9/10 (Training): im Kampf nicht
         // bei jedem Hoehenunterschied springen, nur Sprite-Route
         // oder Gegner deutlich oben.
         (spriteTarget || level < 9 || foeDy < -150) &&
-        roll(0.2 + level * 0.08)) {
+        rollT(0.2 + level * 0.08)) {
       input.jump = true; input.jumpPressed = true;
     }
     if (profile.sprint && Math.abs(dx) > 320 && !me.sprinting &&
-        roll(0.3 + level * 0.07)) {
+        rollT(0.3 + level * 0.07)) {
       input.sprint = true; input.sprintPressed = true;
     }
   }
@@ -4371,7 +4463,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       !spriteTarget && (me._botChargeCd <= 0 || (me.chargeT || 0) > 0) &&
       // Lade-Disziplin Stufe 9/10 (Training): stationaer laden
       // nur aus sicherer Distanz oder als Finisher, nicht staendig.
-      Math.abs(foeDx) > (level >= 9 ? 520 : 320) &&
+      Math.abs(foeDx) > (level >= 9 ? 420 : 320) &&
       Math.abs(foeDx) < 860 &&
       Math.abs(foeDy) < 75 && roll(0.35 + level * 0.06)) {
     if (!faceFoe()) return input;
@@ -4412,6 +4504,10 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (!foe.shielding && Math.abs(foeDx) < 118 && Math.abs(foeDy) < 85 &&
       me.attackCd <= 0 && me.attackT <= 0 && roll(profile.attackUse)) {
     if (!me.grounded) {
+      if (level >= 9 && foe.grounded && foeDy > -10) {
+        input.left = foeDxRaw > 0; input.right = foeDxRaw < 0;
+        return input; // landen statt in Grab-Punish fliegen
+      }
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
       if (foeDy < -36 && Math.abs(foeDx) < 70) input.up = true;
@@ -4452,7 +4548,8 @@ export function botInput(state, dt, botPlayerId = 1) {
       return input;
     }
   }
-  if (((targetY < me.y - 70 && Math.abs(dx) < 230) &&
+  if (((targetY < me.y - 70 && targetY > me.y - 360 &&
+       Math.abs(dx) < 230 && headClear()) &&
        (spriteTarget || level < 9 || foeDy < -150)) ||
       (me.grounded && Math.abs(me.vx) < 20 && Math.abs(dx) > 90 &&
        (spriteTarget || Math.abs(foeDxRaw) > 190)) ||
@@ -7347,5 +7444,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-anim-3',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bot-train-marek-bg-1',{updateViaCache:'none'}).catch(() => {});
 }

@@ -309,15 +309,55 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(menus.includes('setDeviceAssign?.(deviceAssign)'),
      'Menues geben gespeicherte Zuordnung ans Spiel');
 }
-// --- Can der Kongo (Leon): 3. Stelle, Ushanka, Roster 17 ---
+// --- Can der Kongo 3. + Militär Marek 4. (Leon), Roster 18 ---
 {
-  ok(CHAR_IDS.length===17 && CHAR_IDS[2]==='can',
-     'Can der Kongo an 3. Stelle, Roster 17: '+CHAR_IDS.slice(0,4).join(','));
+  ok(CHAR_IDS.length===18 && CHAR_IDS[2]==='can' && CHAR_IDS[3]==='marek',
+     'Can 3., Militär Marek 4., Roster 18: '+CHAR_IDS.slice(0,5).join(','));
   ok(charArt('can',0).helmStyle==='ushanka','Can traegt Russenmuetze statt Helm');
+  const marek=charArt('marek',0);
+  ok(marek.helmStyle==='tactical' && marek.pack==='radio' &&
+     marek.emblem==='rank' && marek.extra==='vest',
+     'Militär Marek: Taktik-Helm, Funkgeraet, Rangabzeichen, Weste');
   ok(menus.includes("['can','Can der Kongo'"),'Can in Character-Auswahl');
-  ok(menus.includes("['titleHero3','can']"),'Can im Titelbild');
-  const s=makeState('cpu',{enemyCount:0,characters:['can','leon']});
-  ok(s.players[0].charId==='can','Bot/Spieler kann Can waehlen');
+  ok(menus.includes("['marek','Militär Marek'"),'Militär Marek in Character-Auswahl');
+  ok(menus.includes("['titleHero3','can']") &&
+     menus.includes("['titleHero4','marek']"),'Can + Militär Marek im Titelbild');
+  ok(html.includes('18 Helden'),'Titel-Untertitel 18 Helden');
+  const s=makeState('cpu',{enemyCount:0,characters:['marek','can']});
+  ok(s.players[0].charId==='marek' && s.players[1].charId==='can',
+     'Bot/Spieler kann Militär Marek waehlen, Auswahl bleibt per ID');
+}
+// --- Bot-Training 2026-12-29: kein Freeze, Treppe, Schild-Grab ---
+{
+  ok(botProfile(10).reaction>=0.099 && botProfile(10).decision<botProfile(9).decision,
+     'Stufe 10 Reaktion menschlich, Entscheidung am schnellsten');
+  ok(basic.includes('rollT') && basic.includes('Anti-Stuck (Training 2026-12-29'),
+     'Zeitbasierte Reaktions-Wahrscheinlichkeit + Anti-Stuck vor Routing');
+  // Freeze-Regression: Stufe 10 stand auf Untergrund/Weihnachts-
+  // markt 45 s regungslos (kein Kontakt). Jetzt bewegt sie sich.
+  for (const [mapId,levels,seed] of [['underground',[1,10],7111],
+       ['christmas',[10,1],7296]]) {
+    const s=makeState('2p',{mapId,botLevels:levels,seed,enemyCount:6});
+    const id10=levels.indexOf(10); let minX=1e9,maxX=-1e9,contact=false;
+    for(let t=0;t<25/DT && !s.over;t++){
+      step(s,[botInput(s,DT,0),botInput(s,DT,1)],DT);
+      const p=s.players[id10];
+      if(s.t>8){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);}
+      if(s.players.some(pl=>pl.percent<500)) contact=true;
+    }
+    ok(maxX-minX>250 || contact,
+       `Kein Freeze Stufe 10 ${mapId}: Weg ${Math.round(maxX-minX)}px Kontakt ${contact}`);
+  }
+  // Shield-Turtle wird gegrabbt (Grab kontert Schild)
+  const s=makeState('2p',{mapId:'grassland',botLevels:[10,7],seed:42,enemyCount:0});
+  ground(s); const [bot,foe]=s.players;
+  foe.x=bot.x+260; foe.y=bot.y; foe.face=-1;
+  let grabT=-1;
+  for(let t=0;t<6/DT;t++){
+    step(s,[botInput(s,DT,0),{...idle,shield:true,shieldPressed:t===0}],DT);
+    if(foe.heldBy>=0 && grabT<0) grabT=s.t;
+  }
+  ok(grabT>0 && grabT<3,'Stufe 10 grabbt Shield-Turtle in '+grabT.toFixed(2)+'s');
 }
 // --- Seelen-Sprite + Essen/Auskotzen (Leon) ---
 {

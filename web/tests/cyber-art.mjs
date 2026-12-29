@@ -8,7 +8,7 @@ import { makeState, step, hurt, giveDose, handleKO, resetRound,
   playerBodyBox, chargeBallRadius, chargePercentDamage,
   ATTACK_SPEC, PERCENT_SPEC, CHARGE_SPEC, DAMAGE_SPEC, DUCK_TOP,
   CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt,
-  bgParallax, decoKind, MAPS } from '../src/basic.js';
+  bgParallax, bgLayerY, decoKind, MAPS } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -20,7 +20,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
 
 // 16 Charactere, Namen/Designs eindeutig, Spielerfarben
 {
-  ok(CHAR_IDS.length === 17 && CHAR_IDS[2] === 'can', '17 Character-Designs, Can an 3. Stelle');
+  ok(CHAR_IDS.length === 18 && CHAR_IDS[2] === 'can' && CHAR_IDS[3] === 'marek', '18 Character-Designs, Can 3., Militär Marek 4.');
   const helms = new Set(Object.values(CHAR_ART).map(d => d.helmStyle));
   ok(helms.size >= 12, 'Helmformen erkennbar verschieden: ' + helms.size);
   ok(PLAYER_TRIM.length === 4 &&
@@ -32,14 +32,14 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression nacht-anim-3: charArt muss id/player liefern,
+  // Regression bot-train-marek-bg-1: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
      'charArt liefert id/player fuer Cache-Schluessel');
-  ok(new Set(designs.map(d => d.id)).size === 17 &&
+  ok(new Set(designs.map(d => d.id)).size === 18 &&
      new Set(designs.map(d => d.armor)).size >= 14,
-     '17 Designs, Farbwelten verschieden');
+     '18 Designs, Farbwelten verschieden');
   ok(charArt('mori', 1).trim === PLAYER_TRIM[1] &&
      charArt('mori', 1).armor === CHAR_ART.mori.armor,
      'Spielerfarbe nur Trim, Eigenfarbe bleibt');
@@ -57,6 +57,15 @@ for (const m of MAPS) {
   ok(!!decoKind(m.theme.deco), `Futuristischer Hintergrund: ${m.name}`);
 }
 ok(MAPS.length === 17, '17 Maps, Namen bleiben');
+// Hintergrund bis unten (Leon): Layer-Boden nie ueber Bildrand,
+// horizontal + vertikal, jede Kamera-Hoehe/FOV-View.
+for (const viewH of [430, 591, 720, 932, 1280])
+  for (const camY of [-80, 0, 450, 900, 1100])
+    for (let layer = 1; layer < 4; layer++) {
+      const y = bgLayerY(viewH, camY, [0.25,0.5,0.75,1][layer], layer);
+      ok(y + 560 >= viewH,
+        `Hintergrund bis unten viewH=${viewH} camY=${camY} Layer=${layer}`);
+    }
 
 // Start-Prozent: Standard 500, Grenzen, Respawn, Heil-Cap
 {

@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=nacht-anim-3';
-import { createMusicEngine, themeForCourse } from './music.js?v=nacht-anim-3';
-import { drawPortrait, drawSoulSprite } from './art.js?v=nacht-anim-3';
+import { MAPS } from './maps.js?v=bot-train-marek-bg-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=bot-train-marek-bg-1';
+import { drawPortrait, drawSoulSprite } from './art.js?v=bot-train-marek-bg-1';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,12 +20,12 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=nacht-anim-3';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=bot-train-marek-bg-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
   ['leon','Leon','#ffd83d'],['mori','Mori','#ff7a00'],
-  ['can','Can der Kongo','#2e7d5b'],
+  ['can','Can der Kongo','#2e7d5b'],['marek','Militär Marek','#6b7c3f'],
   ['eduard','Eduard der Eisen-Spion','#ff4757'],['astronaut','Sprite Bro Eins','#3ec6ff'],
   ['ninja','Spuraito Bruo Zuwai','#e63946'],['cowboy','Jesse der Cowboy','#c98d4e'],
   ['waldlaeuferin','Aiyana die Waldläuferin','#35d07a'],['piratin','Mara die Piratin','#2a97a3'],
@@ -2815,14 +2815,14 @@ function showResult(state){
   }
 }
 // Titel-Helden aus Portraits
-for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','can'],
+for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','can'],['titleHero4','marek'],
     ['menuHero1','leon'],['menuHero2','eduard']]){
   const c=$(id); if(!c) continue;
   const g=c.getContext('2d');
   const scale=Math.min(c.width/92,c.height/128);
   drawPortrait(g,charId,0,c.width/2-18*scale,c.height-100*scale,scale);
 }
-// Menue-Backdrop: alle 17 Figuren (Can der Kongo an 3. Stelle) (Leon: Lettering + alle,
+// Menue-Backdrop: alle 18 Figuren (Can der Kongo 3., Militär Marek 4.) (Leon: Lettering + alle,
 // nur neue Sprites, keine alten Portrait-Bilder mehr im HTML)
 { const host=$('menuBackdropChars');
   if(host) for(const [id] of CHARACTERS)
@@ -3280,4 +3280,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-anim-3',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bot-train-marek-bg-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

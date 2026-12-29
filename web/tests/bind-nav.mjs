@@ -1,4 +1,4 @@
-// nacht-anim-3 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// bot-train-marek-bg-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('nacht-anim-3')&&sw.includes('nacht-anim-3')&&
-   sw.includes('src/menus.js?v=nacht-anim-3'),'cache nacht-anim-3');
+ok(html.includes('bot-train-marek-bg-1')&&sw.includes('bot-train-marek-bg-1')&&
+   sw.includes('src/menus.js?v=bot-train-marek-bg-1'),'cache bot-train-marek-bg-1');
 console.log(`bind-nav ${n} ok`);

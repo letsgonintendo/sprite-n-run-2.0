@@ -68,6 +68,15 @@ export const CHAR_ART = Object.freeze({
   can: { armor:'#2e7d5b', armor2:'#173f30', helm:'#5b4632', under:'#1d2b22',
     visor:'#ffd23e', light:'#7dff9a', accent:'#e63946',
     helmStyle:'ushanka', pack:'fur', emblem:'star', extra:'furcollar' },
+  // Militaer Marek (Leon, 2026-12-29): 4. Stelle im Roster,
+  // Militaer-Version unseres Charakters: gleiche futuristische
+  // Basis-Ruestung, oliv/khaki Tarnfarben, taktischer Helm mit
+  // Visier, Antenne/Funkgeraet, Weste/Taschen, Rangabzeichen
+  // (eigenes Design, keine echten Armee-Embleme), Lichtstreifen
+  // in Spielerfarbe.
+  marek: { armor:'#6b7c3f', armor2:'#3d4a26', helm:'#556b2f', under:'#2b2f22',
+    visor:'#ffd23e', light:'#c6e265', accent:'#d9c27a',
+    helmStyle:'tactical', pack:'radio', emblem:'rank', extra:'vest' },
   eduard: { armor:'#e63946', armor2:'#7f1d2d', helm:'#ff2e2e', under:'#1c1f27',
     visor:'#ffd23e', light:'#ff8fa3', accent:'#f5c542',
     helmStyle:'mohawk', pack:'tanks', emblem:'dumbbell', extra:'bigshoulders' },
@@ -351,6 +360,33 @@ function drawPack(ctx, P) {
     }
     ctx.shadowBlur = 0;
   }
+  if (d.pack === 'radio') { // Funkgeraet mit Antenne (Marek)
+    plate(ctx, [[bx - 7.5, by - 2], [bx + 7.5, by - 2], [bx + 7.5, by + 27],
+      [bx - 7.5, by + 27]], shade(d.armor2, 0.12), {});
+    // Tarnflecken auf dem Geraet
+    ctx.fillStyle = alpha(d.accent, 0.55);
+    for (const [ox, oy, rr] of [[-3, 6, 3.4], [3.4, 14, 2.8], [-2.4, 21, 3]])
+      { ctx.beginPath(); ctx.ellipse(bx + ox, by + oy, rr, rr * 0.62, 0.5, 0, 7); ctx.fill(); }
+    // Drehknoepfe + blinkende Status-LED in Spielerfarbe
+    disc(ctx, bx - 3.4, by + 3.4, 2.4, d.armor, null);
+    disc(ctx, bx + 3.4, by + 3.4, 2.4, d.armor, null);
+    ctx.fillStyle = Math.sin(t * 5) > 0 ? d.trim : shade(d.trim, -0.45);
+    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(bx, by + 10.5, 2.1, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+    // Lange Antenne mit Spitze, leicht schwingend
+    ctx.strokeStyle = shade(d.armor2, 0.35); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx - f * 5, by - 2);
+    ctx.quadraticCurveTo(bx - f * 8, by - 22, bx - f * 9 + sway, by - 38);
+    ctx.stroke();
+    ctx.fillStyle = d.trim;
+    ctx.beginPath(); ctx.arc(bx - f * 9 + sway, by - 39, 2.2, 0, 7); ctx.fill();
+    // Kabel zum Helm
+    ctx.strokeStyle = shade(d.under, 0.4); ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(bx + f * 5, by + 2);
+    ctx.quadraticCurveTo(cx - f * 12, by - 8, cx - f * 9, by - 14);
+    ctx.stroke();
+  }
   if (d.pack === 'tanks') { // Doppel-Tanks mit Ventilen
     for (const off of [-5, 4]) {
       const g = ctx.createLinearGradient(bx + off - 5, by, bx + off + 5, by);
@@ -455,6 +491,12 @@ function drawEmblem(ctx, kind, x, y, d) {
         ctx.beginPath(); ctx.moveTo(Math.cos(a) * 4.6, Math.sin(a) * 4.6);
         ctx.lineTo(Math.cos(a) * 6.8, Math.sin(a) * 6.8); ctx.stroke(); } break;
     case 'star': case 'badge': star(6); break;
+    case 'rank': // eigenes Rangabzeichen: zwei Winkel + Stern
+      ctx.lineWidth = 2.4;
+      for (const yy of [1.8, 5.4]) { ctx.beginPath();
+        ctx.moveTo(-5.6, yy + 2.2); ctx.lineTo(0, yy - 2.2);
+        ctx.lineTo(5.6, yy + 2.2); ctx.stroke(); }
+      ctx.save(); ctx.translate(0, -4.4); star(3); ctx.restore(); break;
     case 'bolt': ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(-3.4, 1);
       ctx.lineTo(0.4, 1); ctx.lineTo(-2, 7); ctx.lineTo(3.6, -1);
       ctx.lineTo(0, -1); ctx.closePath(); ctx.fill(); break;
@@ -536,6 +578,24 @@ function drawTorso(ctx, P) {
       off === 0 ? d.accent : shade(d.armor2, 0.22), { rivets: false });
   ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
   ctx.fillRect(cx - 13, hip.y + 6.2, 26, 1.8); ctx.shadowBlur = 0;
+  if (d.extra === 'vest') { // Taktik-Weste (Marek): Taschen + Tarnung
+    ctx.fillStyle = alpha(d.accent, 0.5);
+    for (const [ox, oy, rr] of [[-10, 5, 4], [9, 8, 3.4], [-7, 15, 3], [11, 2, 2.6]])
+      { ctx.beginPath(); ctx.ellipse(cx + ox, top + oy, rr, rr * 0.6, 0.5, 0, 7); ctx.fill(); }
+    ctx.fillStyle = alpha(d.armor2, 0.65);
+    for (const [ox, oy, rr] of [[-12, 11, 3], [6, 16, 3.6], [12, 13, 2.6]])
+      { ctx.beginPath(); ctx.ellipse(cx + ox, top + oy, rr, rr * 0.6, -0.4, 0, 7); ctx.fill(); }
+    // Magazintaschen-Reihe unter der Brust + Gurtband
+    for (const off of [-10.5, -3.6, 3.6, 10.5])
+      plate(ctx, [[cx + off - 3, top + 19.5], [cx + off + 3, top + 19.5],
+        [cx + off + 3, top + 27.5], [cx + off - 3, top + 27.5]],
+        shade(d.armor2, 0.18), { rivets: false, glow: off === 3.6 ? d.trim : null });
+    ctx.strokeStyle = shade(d.under, 0.3); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx - 14, top + 3); ctx.lineTo(cx + 13, top + 18);
+    ctx.stroke(); // Diagonalgurt
+    ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
+    ctx.fillRect(cx - 14.5, top + 1.6, 29, 2); ctx.shadowBlur = 0;
+  }
   if (d.extra === 'lamellar') { // Lamellen-Rock
     for (let i = 0; i < 4; i++)
       plate(ctx, [[cx - 13 + i * 6.6, hip.y + 7], [cx - 7 + i * 6.6, hip.y + 7],
@@ -797,6 +857,45 @@ function drawHead(ctx, P) {
     ctx.quadraticCurveTo(hx, hy + 17.4, hx + R - 2, hy + 13.5); ctx.stroke();
     plate(ctx, [[hx - 3, hy + 14.6], [hx + 3, hy + 14.6],
       [hx + 3, hy + 18.2], [hx - 3, hy + 18.2]], d.accent, { rivets: false });
+  } else if (st === 'tactical') { // Taktik-Helm (Marek)
+    // Tarnflecken auf der Schale
+    ctx.fillStyle = alpha(d.accent, 0.55);
+    for (const [ox, oy, rr] of [[-7, -8, 4], [6, -10, 3.4], [0, -13, 3], [-10, -2, 2.6]])
+      { ctx.beginPath(); ctx.ellipse(hx + ox, hy + oy, rr, rr * 0.6, 0.5, 0, 7); ctx.fill(); }
+    ctx.fillStyle = alpha(d.armor2, 0.7);
+    for (const [ox, oy, rr] of [[-3, -11, 3], [9, -5, 2.8], [-11, -7, 2.4]])
+      { ctx.beginPath(); ctx.ellipse(hx + ox, hy + oy, rr, rr * 0.6, -0.4, 0, 7); ctx.fill(); }
+    // Helmrand / Krempe rundum mit Lichtstreifen in Spielerfarbe
+    ctx.fillStyle = shade(d.helm, -0.18);
+    ctx.beginPath(); ctx.ellipse(hx, hy - 5.4, R + 3.4, 4.6, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.strokeStyle = d.trim; ctx.lineWidth = 2.2;
+    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.ellipse(hx, hy - 6.6, R + 2.2, 3.8, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke(); ctx.shadowBlur = 0;
+    // Front-Halterung (Nachtsicht-Mount) + Rang-Stern auf der Stirn
+    plate(ctx, [[hx + f * 7, hy - 12.5], [hx + f * 13, hy - 11],
+      [hx + f * 13, hy - 6.4], [hx + f * 7, hy - 7.6]],
+      shade(d.armor2, 0.2), { rivets: false, glow: d.trim });
+    drawEmblem(ctx, 'rank', hx - f * 4.5, hy - 10.5, { ...d, light: d.accent });
+    // Seiten-Schiene + kurze Antenne + Mikrofon-Buegel zum Mund
+    plate(ctx, [[hx - f * 13.5, hy - 3], [hx - f * 8, hy - 3.8],
+      [hx - f * 8, hy + 0.6], [hx - f * 13.5, hy + 1.2]],
+      shade(d.armor2, 0.25), { rivets: false });
+    ctx.strokeStyle = shade(d.armor2, 0.35); ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(hx - f * 11, hy - 3);
+    ctx.lineTo(hx - f * 14.5, hy - 19); ctx.stroke();
+    ctx.fillStyle = Math.sin(t * 5) > 0 ? d.trim : shade(d.trim, -0.45);
+    ctx.beginPath(); ctx.arc(hx - f * 14.5, hy - 20, 2, 0, 7); ctx.fill();
+    ctx.strokeStyle = shade(d.under, 0.45); ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(hx - f * 11.4, hy + 3.5);
+    ctx.quadraticCurveTo(hx - f * 6, hy + 10.5, hx + f * 3.5, hy + 9.6);
+    ctx.stroke(); // Mikrofon-Buegel
+    disc(ctx, hx + f * 4.6, hy + 9.4, 2.3, d.armor2, d.trim); // Mikrofon
+    // Kinnband mit Schnalle
+    ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 10.5);
+    ctx.quadraticCurveTo(hx, hy + 15.4, hx + R - 2, hy + 10.5); ctx.stroke();
   } else if (st === 'aero') { // Renn-Finne + Streifen
     ctx.fillStyle = d.accent; ctx.beginPath();
     ctx.moveTo(hx - f * 11, hy - R + 6);
@@ -1085,8 +1184,9 @@ function layerCanvas(map, layer) {
   const accent = theme.accent || '#ff4f7b';
   const accent2 = theme.accent2 || '#ffb703';
   const baseY = 720;
-  const wrap = (x, fn) => { fn(x); if (x < 130) fn(x + BG_PERIOD);
-    if (x > BG_PERIOD - 130) fn(x - BG_PERIOD); };
+  // Objekte immer an beiden Raendern duplizieren: nichts wird
+  // an der Kachel-Naht gerade abgeschnitten (Leon).
+  const wrap = (x, fn) => { fn(x - BG_PERIOD); fn(x); fn(x + BG_PERIOD); };
   const windows = (x, y, w, h, density) => {
     const cols = Math.max(1, Math.floor(w / 13));
     const rows = Math.max(1, Math.floor(h / 17));
@@ -1189,7 +1289,14 @@ function layerCanvas(map, layer) {
     g.closePath(); g.fill();
     g.fillStyle = shade(theme.top || '#e0f2fe', 0.1);
     g.beginPath(); g.ellipse(x, y, w / 2, 11, 0, 0, 7); g.fill();
-    if (w > 78) tower(x - 11, 22, 58, col);
+    if (w > 78) { // Haus steht AUF der Insel (nicht am Boden)
+      g.fillStyle = shade(col, 0.12); g.fillRect(x - 13, y - 34, 26, 34);
+      g.fillStyle = shade(col, 0.42); g.beginPath();
+      g.moveTo(x - 16, y - 34); g.lineTo(x, y - 48); g.lineTo(x + 16, y - 34);
+      g.closePath(); g.fill();
+      g.fillStyle = accent2; g.fillRect(x - 8, y - 26, 6, 8);
+      g.fillRect(x + 3, y - 26, 6, 8);
+    }
     g.fillStyle = alpha(accent, 0.45); // Schwebe-Ring
     g.beginPath(); g.ellipse(x, y + 74, w * 0.3, 6, 0, 0, 7); g.fill();
   };
@@ -1297,7 +1404,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars) {
     const span = view.w + 420;
     const x = dir > 0 ? ((t * speed + i * 700) % span) - 210
       : span - ((t * speed + i * 500) % span) - 210;
-    const y = 66 + i * 74 + Math.sin(t * 0.9 + i * 3) * 9 - camY * 0.06;
+    const y = Math.max(42, 66 + i * 74 + Math.sin(t * 0.9 + i * 3) * 9 - camY * 0.06);
     ctx.strokeStyle = alpha(accent2, 0.5); ctx.lineWidth = 2.4;
     ctx.beginPath(); ctx.moveTo(x - dir * 64, y + 3); ctx.lineTo(x - dir * 12, y);
     ctx.stroke();
@@ -1332,7 +1439,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars) {
     }
   }
   // Winzige Leute auf naher Ebene (Haus >> Mensch)
-  const walkY = view.h - 26 - camY * pars[2] * 0.4;
+  const walkY = view.h - 12; // Leute laufen auf dem Boden unten
   for (let i = 0; i < 5; i++) {
     const speed = 16 + (i % 3) * 7, dir = i % 2 ? -1 : 1;
     const span = view.w + 80;
@@ -1414,27 +1521,47 @@ function skyTile(map) {
   skyCache.set(key, c);
   return c;
 }
+// Vertikale Layer-Position (Leon, 2026-12-29): Die Unterkante
+// jeder Ebene (Boden aller Objekte) darf NIE ueber dem unteren
+// Bildrand enden. Vorher hob die Kamera-Parallax die Ebenen bei
+// tiefer Kamera mitten ins Bild: Hintergrund reichte horizontal
+// nicht bis unten, Objekte waren halbiert/schwebten. Jetzt wird
+// die Ebene am unteren Rand verankert, Objekte stehen voll-
+// staendig auf ihrem Boden bis zur Unterkante.
+export function bgLayerY(viewH, camY, par, layer) {
+  const pinned = viewH - 560;
+  const free = pinned - camY * par * 0.55 + layer * 4;
+  return Math.max(pinned, free);
+}
 export function drawBackdrop(ctx, map, camX, camY, view, t) {
   const theme = map.theme || {};
   const pars = bgParallax(map.width || 80);
+  // Himmel fuellt immer das ganze Bild (kein unbedeckter Rand)
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, view.h);
+  skyGrad.addColorStop(0, theme.skyTop || '#20262e');
+  skyGrad.addColorStop(1, theme.skyBottom || '#2b3542');
+  ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, view.w, view.h);
   const tile = skyTile(map);
   let skyOff = -((camX * pars[0]) % BG_PERIOD);
   if (skyOff > 0) skyOff -= BG_PERIOD;
   const skyY = -camY * pars[0] * 0.55;
   for (let x = skyOff; x < view.w; x += BG_PERIOD) {
-    if (view.h <= 740) ctx.drawImage(tile, x, view.h - 720 + skyY);
-    else ctx.drawImage(tile, x, skyY - 20, BG_PERIOD, view.h + 40);
+    if (view.h <= 740)
+      ctx.drawImage(tile, x, view.h - 720 + Math.max(0, skyY));
+    else ctx.drawImage(tile, x,
+      Math.max(-40, Math.min(0, skyY - 20)), BG_PERIOD, view.h + 40);
   }
-  // Planet/Sonne mit Ring + Glow (gecachtes Sprite)
-  const px = view.w - 118 - (camX * 0.05 % 60), py = 84 - camY * 0.08;
+  // Planet/Sonne mit Ring + Glow (gecachtes Sprite, nie abgeschnitten)
+  const px = view.w - 118 - (camX * 0.05 % 60);
+  const py = Math.max(92, 92 - camY * 0.08);
   ctx.drawImage(planetSprite(map), px - 100, py - 100);
-  // Mittel-/Nah-Parallax-Ebenen (gecacht, nahtlos)
+  // Mittel-/Nah-Parallax-Ebenen (gecacht, nahtlos, Boden unten)
   for (let layer = 1; layer < 4; layer++) {
     const img = layerCanvas(map, layer);
     const par = pars[layer];
     let off = -((camX * par) % BG_PERIOD);
     if (off > 0) off -= BG_PERIOD;
-    const yOff = view.h - 560 - camY * par * 0.55 + layer * 6 + (layer === 3 ? 120 : 0);
+    const yOff = bgLayerY(view.h, camY, par, layer);
     ctx.globalAlpha = [0.62, 0.8, 0.94, 0.5][layer];
     for (let x = off; x < view.w; x += BG_PERIOD)
       ctx.drawImage(img, x, yOff);
