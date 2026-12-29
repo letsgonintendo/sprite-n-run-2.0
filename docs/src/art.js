@@ -1857,17 +1857,16 @@ export const CYBER_CITY = {
   avenues: [0.305, 0.675],
   streetY: [646, 668, 694, 720],
   blocks: [
-    [[0.03,110,300],[0.115,90,390],[0.19,120,330],[0.385,100,430],
-     [0.46,130,350],[0.545,95,400],[0.75,120,340],[0.815,95,420],
-     [0.895,125,320],[0.975,90,370]],
-    [[0.05,130,300],[0.155,110,380],[0.39,140,330],[0.50,115,410],
-     [0.575,135,300],[0.775,125,370],[0.885,140,320],[0.975,105,390]],
+    [[0.05,120,330],[0.16,100,420],[0.40,110,450],
+     [0.52,135,360],[0.79,115,430],[0.92,130,340]],
+    [[0.06,140,320],[0.17,115,400],[0.39,140,330],[0.50,115,410],
+     [0.79,130,380],[0.91,145,330]],
     [[0.07,170,330],[0.205,150,430],[0.43,180,360],[0.565,155,460],
      [0.79,175,340],[0.92,160,420]],
-    [[0.10,230,150],[0.50,260,118],[0.90,240,168]],
+    [[0.07,220,128],[0.93,230,146]],
   ],
   // Bruecken je Ebene: [von-Anteil, bis-Anteil, Hoehe]
-  bridges: { 1: [[0.429,0.468,362],[0.810,0.846,386]],
+  bridges: { 1: [[0.429,0.468,362],[0.826,0.870,386]],
              2: [[0.480,0.522,382],[0.839,0.876,404]] },
 };
 
@@ -2142,15 +2141,15 @@ function layerCanvas(map, layer) {
     }
     g.restore();
     // Neon-Kanten
-    g.strokeStyle = alpha(accent2, 0.85); g.lineWidth = 2.2;
+    g.strokeStyle = alpha(accent2, [0.4,0.6,0.85,0.9][layer]); g.lineWidth = 2.2;
     g.shadowColor = accent2; g.shadowBlur = 7;
     g.beginPath(); g.moveTo(x + 1, yBase); g.lineTo(x + 1, y + h * 0.1);
     g.lineTo(x + w * 0.24, y); g.stroke();
-    g.strokeStyle = alpha(accent, 0.8); g.shadowColor = accent;
+    g.strokeStyle = alpha(accent, [0.35,0.55,0.8,0.85][layer]); g.shadowColor = accent;
     g.beginPath(); g.moveTo(x + w - 1, yBase); g.lineTo(x + w - 1, y + h * 0.2);
     g.lineTo(x + w * 0.8, y + h * 0.05); g.stroke(); g.shadowBlur = 0;
     // Holo-Werbung
-    if (rng() > 0.34) {
+    if (layer >= 2 && rng() > 0.34) {
       const hx = x + w * 0.14, hy = y + h * (0.16 + rng() * 0.3);
       const hw = w * 0.72, hh = 26 + rng() * 40;
       g.fillStyle = alpha(rng() > 0.5 ? accent : accent2, 0.2);
@@ -2177,7 +2176,8 @@ function layerCanvas(map, layer) {
       g.strokeStyle = alpha(accent2, 0.9); g.lineWidth = 2;
       g.beginPath(); g.ellipse(x + w / 2, y + 4, w * 0.24, 4, 0, 0, 7); g.stroke();
     }
-    windows(x + 3, y + h * 0.12, w - 6, h * 0.84, 0.5 + layer * 0.13);
+    windows(x + 3, y + h * 0.12, w - 6, h * 0.84,
+      [0.26, 0.38, 0.62, 0.7][layer]);
   };
   const skyBridge = (x, y, w) => {
     g.fillStyle = '#101834'; g.fillRect(x, y, w, 13);
@@ -2643,7 +2643,7 @@ function layerCanvas(map, layer) {
         for (let j = 0; j < 3; j++) { g.beginPath();
           g.moveTo(x - w * 0.32 + 5, ry - 24 + j * 6);
           g.lineTo(x - w * 0.32 + 39, ry - 24 + j * 6); g.stroke(); }
-        if (i === 1) { // Landepad auf dem mittleren Dach
+        if (i === 0) { // Landepad auf dem mittleren Dach
           g.strokeStyle = alpha(accent2, 0.95); g.lineWidth = 2.4;
           g.shadowColor = accent2; g.shadowBlur = 8;
           g.beginPath(); g.ellipse(x + w * 0.3, ry - 12, 34, 8, 0, 0, 7);

@@ -24,9 +24,9 @@ for (const s of ['mountain(', 'chalet(', 'stall(', 'garland('])
 for (const s of ['drawCrowd', 'drawSnowman', 'Jiggle', 'Nordlichter',
   'moonSprite', 'cover', 'sehr dunkel'])
   ok(art.includes(s), 'Szene enthaelt: ' + s);
-// Cyberpunk: High-Tech + Regen + Crowd
+// Cyberpunk: logischer Stadtaufbau + Regen + Crowd
 for (const s of ['hiTechTower', 'skyBridge', 'Regen: schraege Streifen',
-  'Regenschirmen'])
+  'Schirme ueber den Reihen'])
   ok(art.includes(s), 'Cyberpunk: ' + s);
 // Jungle/Grasland
 for (const s of ['giantTree', 'lianas', 'Sonnenstrahlen zwischen den Baeumen',

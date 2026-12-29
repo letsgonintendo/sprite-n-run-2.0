@@ -1848,6 +1848,28 @@ function cloudSprite(variant) {
   });
 }
 
+// Cyberpunk-Stadtplan (Leon 17:06): logischer Stadtaufbau
+// statt Turmwand. Jede Ebene hat ihre eigene Strassenhoehe;
+// Querstrassen (avenues) bleiben als Luecken frei, Bruecken
+// verbinden nur benachbarte Tuerme, vorne niedrige Daecher.
+// blocks je Ebene: [Mitte (Anteil), Breite, Hoehe]
+export const CYBER_CITY = {
+  avenues: [0.305, 0.675],
+  streetY: [646, 668, 694, 720],
+  blocks: [
+    [[0.05,120,330],[0.16,100,420],[0.40,110,450],
+     [0.52,135,360],[0.79,115,430],[0.92,130,340]],
+    [[0.06,140,320],[0.17,115,400],[0.39,140,330],[0.50,115,410],
+     [0.79,130,380],[0.91,145,330]],
+    [[0.07,170,330],[0.205,150,430],[0.43,180,360],[0.565,155,460],
+     [0.79,175,340],[0.92,160,420]],
+    [[0.07,220,128],[0.93,230,146]],
+  ],
+  // Bruecken je Ebene: [von-Anteil, bis-Anteil, Hoehe]
+  bridges: { 1: [[0.429,0.468,362],[0.826,0.870,386]],
+             2: [[0.480,0.522,382],[0.839,0.876,404]] },
+};
+
 // ---------- Statische Ebenen je Kategorie ----------
 let layerCacheMapKey = '';
 function layerCanvas(map, layer) {
@@ -2091,8 +2113,8 @@ function layerCanvas(map, layer) {
     }
     g.globalAlpha = 1;
   };
-  const hiTechTower = (x, w, h) => {
-    const y = baseY - h;
+  const hiTechTower = (x, w, h, yBase = yBase) => {
+    const y = yBase - h;
     const col = mix('#1c2b52');
     const grad = g.createLinearGradient(x, y, x + w, y);
     grad.addColorStop(0, shade(col, 0.38)); grad.addColorStop(0.45, col);
@@ -2100,16 +2122,16 @@ function layerCanvas(map, layer) {
     g.fillStyle = grad;
     // Abgeschraegte High-Tech-Form
     g.beginPath();
-    g.moveTo(x, baseY); g.lineTo(x, y + h * 0.1); g.lineTo(x + w * 0.24, y);
+    g.moveTo(x, yBase); g.lineTo(x, y + h * 0.1); g.lineTo(x + w * 0.24, y);
     g.lineTo(x + w * 0.8, y + h * 0.05); g.lineTo(x + w, y + h * 0.2);
-    g.lineTo(x + w, baseY); g.closePath(); g.fill();
+    g.lineTo(x + w, yBase); g.closePath(); g.fill();
     // Glas-Fassade: diagonale Reflexe
     g.save(); g.clip();
     for (let i = 0; i < 4; i++) {
       g.fillStyle = `rgba(140,220,255,${0.05 + i * 0.03})`;
       g.beginPath();
-      g.moveTo(x + i * w * 0.3, baseY); g.lineTo(x + i * w * 0.3 + w * 0.5, y);
-      g.lineTo(x + i * w * 0.3 + w * 0.66, y); g.lineTo(x + i * w * 0.3 + w * 0.16, baseY);
+      g.moveTo(x + i * w * 0.3, yBase); g.lineTo(x + i * w * 0.3 + w * 0.5, y);
+      g.lineTo(x + i * w * 0.3 + w * 0.66, y); g.lineTo(x + i * w * 0.3 + w * 0.16, yBase);
       g.closePath(); g.fill();
     }
     // Etagen-Lichtbaender
@@ -2119,15 +2141,15 @@ function layerCanvas(map, layer) {
     }
     g.restore();
     // Neon-Kanten
-    g.strokeStyle = alpha(accent2, 0.85); g.lineWidth = 2.2;
+    g.strokeStyle = alpha(accent2, [0.4,0.6,0.85,0.9][layer]); g.lineWidth = 2.2;
     g.shadowColor = accent2; g.shadowBlur = 7;
-    g.beginPath(); g.moveTo(x + 1, baseY); g.lineTo(x + 1, y + h * 0.1);
+    g.beginPath(); g.moveTo(x + 1, yBase); g.lineTo(x + 1, y + h * 0.1);
     g.lineTo(x + w * 0.24, y); g.stroke();
-    g.strokeStyle = alpha(accent, 0.8); g.shadowColor = accent;
-    g.beginPath(); g.moveTo(x + w - 1, baseY); g.lineTo(x + w - 1, y + h * 0.2);
+    g.strokeStyle = alpha(accent, [0.35,0.55,0.8,0.85][layer]); g.shadowColor = accent;
+    g.beginPath(); g.moveTo(x + w - 1, yBase); g.lineTo(x + w - 1, y + h * 0.2);
     g.lineTo(x + w * 0.8, y + h * 0.05); g.stroke(); g.shadowBlur = 0;
     // Holo-Werbung
-    if (rng() > 0.34) {
+    if (layer >= 2 && rng() > 0.34) {
       const hx = x + w * 0.14, hy = y + h * (0.16 + rng() * 0.3);
       const hw = w * 0.72, hh = 26 + rng() * 40;
       g.fillStyle = alpha(rng() > 0.5 ? accent : accent2, 0.2);
@@ -2154,7 +2176,8 @@ function layerCanvas(map, layer) {
       g.strokeStyle = alpha(accent2, 0.9); g.lineWidth = 2;
       g.beginPath(); g.ellipse(x + w / 2, y + 4, w * 0.24, 4, 0, 0, 7); g.stroke();
     }
-    windows(x + 3, y + h * 0.12, w - 6, h * 0.84, 0.5 + layer * 0.13);
+    windows(x + 3, y + h * 0.12, w - 6, h * 0.84,
+      [0.26, 0.38, 0.62, 0.7][layer]);
   };
   const skyBridge = (x, y, w) => {
     g.fillStyle = '#101834'; g.fillRect(x, y, w, 13);
@@ -2484,30 +2507,170 @@ function layerCanvas(map, layer) {
       garland(at(0.5), 606, at(0.64), 636, 30);
     }
   } else if (kind === 'cyber') {
-    hills(mix('#1a1440'), 660 - L * 20, 44, 2);
-    // Stadtviertel mit Avenuen-Luecken (0.30 / 0.68), keine
-    // durchgehende Turmwand (Leon 17:05).
-    const towers = [
-      [0.04, 0.05, 0.13, 0.21, 0.40, 0.48, 0.57, 0.78, 0.87, 0.95],
-      [0.06, 0.15, 0.23, 0.42, 0.53, 0.80, 0.90],
-      [0.10, 0.20, 0.45, 0.56, 0.84],
-      [0.14, 0.86]][L];
-    towers.forEach((fx, i) => obj(i, at(fx), x =>
-      hiTechTower(x - 34, (52 + rng() * 42) * S + 18,
-        ([300, 380, 470, 270][L]) * (0.66 + rng() * 0.5))));
-    if (L >= 1 && L <= 2) { // Bridges verbinden Nachbartuerme
-      obj(60, at(0.15), x => skyBridge(x, 452 - L * 42, at(0.055)));
-      obj(61, at(0.45), x => skyBridge(x, 420 - L * 42, at(0.075)));
-      obj(62, at(0.80), x => skyBridge(x, 462 - L * 42, at(0.07)));
+    // Logischer Stadtaufbau (Leon 17:06): Skyline hinten,
+    // Bloecke mit Querstrassen-Luecken, Hochbahn auf Stuetzen,
+    // Avenue mit Laeden vorne, niedrige Daecher ganz vorne.
+    // Keine durchgehende Turmwand, nichts schwebt frei.
+    const streetY = CYBER_CITY.streetY[L];
+    const avenues = CYBER_CITY.avenues;
+    // Querstrassen laufen in die Tiefe (Perspektive zur Avenue)
+    if (L >= 1 && L <= 2) for (const fx of avenues)
+      for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
+        const cx = ox + at(fx), topY = streetY - 86, topW = 30, botW = 104;
+        const grad = g.createLinearGradient(0, topY, 0, baseY);
+        grad.addColorStop(0, mix('#232a52')); grad.addColorStop(1, mix('#10122c'));
+        g.fillStyle = grad; g.beginPath();
+        g.moveTo(cx - topW / 2, topY); g.lineTo(cx + topW / 2, topY);
+        g.lineTo(cx + botW / 2, baseY); g.lineTo(cx - botW / 2, baseY);
+        g.closePath(); g.fill();
+        g.strokeStyle = alpha(accent2, 0.55); g.lineWidth = 2;
+        g.beginPath(); g.moveTo(cx - topW / 2, topY);
+        g.lineTo(cx - botW / 2, baseY);
+        g.moveTo(cx + topW / 2, topY); g.lineTo(cx + botW / 2, baseY); g.stroke();
+        // Mittellinie der Querstrasse, nach hinten enger
+        g.fillStyle = 'rgba(220,240,255,.65)';
+        for (let i = 0; i < 5; i++) {
+          const f = i / 5, y = topY + 8 + f * (baseY - topY - 16);
+          g.fillRect(cx - 1.6, y, 3.2, 5 + f * 9);
+        }
+        // Ampeln an den Strassenecken
+        if (L === 2) for (const dir of [-1, 1]) {
+          const ax = cx + dir * (botW / 2 + 8);
+          g.strokeStyle = '#2c3558'; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(ax, streetY + 6);
+          g.lineTo(ax, streetY - 44); g.stroke();
+          g.fillStyle = '#141a30'; g.fillRect(ax - 4, streetY - 62, 8, 20);
+          g.fillStyle = dir < 0 ? '#ff4757' : '#2ee66b';
+          g.shadowColor = g.fillStyle; g.shadowBlur = 6;
+          g.beginPath(); g.arc(ax, streetY - (dir < 0 ? 57 : 47), 2.6, 0, 7);
+          g.fill(); g.shadowBlur = 0;
+        }
+      }
+    // Gebaeude-Bloecke der Ebene, Fuss auf ihrer Strasse
+    CYBER_CITY.blocks[L].forEach(([fx, w, h], i) =>
+      obj(i, at(fx), x => hiTechTower(x - w / 2, w, h, streetY)));
+    // Bruecken nur zwischen benachbarten Tuermen, auf
+    // gleicher Etagenhoehe, Enden an den Fassaden
+    for (const [f1, f2, y] of (CYBER_CITY.bridges[L] || []))
+      obj(60 + Math.round(f1 * 100), at(f1), x =>
+        skyBridge(x, y, at(f2 - f1)));
+    // Hochbahn (mittlere Ebene): Trasse auf Stuetzen ueber
+    // der Strasse, Stationen an den Querstrassen, ein Zug
+    if (L === 1) {
+      const railY = 548;
+      for (let x = 30; x < BG_PERIOD; x += 180)
+        for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
+          g.fillStyle = mix('#1c2447');
+          g.fillRect(ox + x - 5, railY + 12, 10, streetY - railY - 12);
+          g.fillStyle = alpha(accent2, 0.5);
+          g.fillRect(ox + x - 5, railY + 12, 2.4, streetY - railY - 12);
+        }
+      g.fillStyle = '#141a36'; g.fillRect(0, railY, BG_PERIOD, 12);
+      g.fillStyle = alpha(accent2, 0.9); g.fillRect(0, railY, BG_PERIOD, 2.6);
+      g.fillStyle = alpha(accent, 0.65); g.fillRect(0, railY + 9.4, BG_PERIOD, 2.6);
+      for (const fx of avenues) // Station: Bahnsteig + Dach + Schild
+        for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
+          const cx = ox + at(fx);
+          g.fillStyle = mix('#232c56'); g.fillRect(cx - 62, railY + 12, 124, 7);
+          g.fillStyle = mix('#2c3768'); g.fillRect(cx - 66, railY - 34, 132, 6);
+          g.strokeStyle = '#2c3558'; g.lineWidth = 3;
+          for (const dx of [-58, 58]) { g.beginPath();
+            g.moveTo(cx + dx, railY - 34); g.lineTo(cx + dx, railY + 12); g.stroke(); }
+          g.fillStyle = alpha(accent, 0.9); g.shadowColor = accent;
+          g.shadowBlur = 7; g.fillRect(cx - 26, railY - 27, 52, 9);
+          g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.92)';
+          g.fillRect(cx - 20, railY - 24.4, 40, 3.6);
+        }
+      // Zug auf der Trasse zwischen den Stationen
+      obj(90, at(0.44), x => {
+        const grad = g.createLinearGradient(x, railY - 30, x, railY);
+        grad.addColorStop(0, '#3a4670'); grad.addColorStop(1, '#1a2142');
+        g.fillStyle = grad; g.beginPath();
+        g.moveTo(x - 120, railY); g.lineTo(x - 120, railY - 24);
+        g.quadraticCurveTo(x - 120, railY - 32, x - 108, railY - 32);
+        g.lineTo(x + 96, railY - 32);
+        g.quadraticCurveTo(x + 122, railY - 30, x + 126, railY - 12);
+        g.lineTo(x + 126, railY); g.closePath(); g.fill();
+        g.fillStyle = alpha(accent2, 0.95); g.fillRect(x - 120, railY - 8, 246, 3);
+        for (let i = 0; i < 9; i++) {
+          g.fillStyle = i % 3 ? '#bffcff' : '#ffe9a8';
+          g.fillRect(x - 108 + i * 26, railY - 26, 18, 11);
+        }
+        g.fillStyle = '#fff'; g.shadowColor = accent2; g.shadowBlur = 10;
+        g.beginPath(); g.arc(x + 122, railY - 14, 3.4, 0, 7); g.fill();
+        g.shadowBlur = 0;
+      });
     }
-    // Nasse Strasse mit Neon-Reflexen
-    groundBand(mix('#141233'), 668 - L * 10);
+    // Avenue-Front (nahe Ebene): Laden-Podien mit Schaufenstern
+    // und Neon-Schild an jedem Block, Eingang zur Strasse
+    if (L === 2) CYBER_CITY.blocks[L].forEach(([fx, w], i) =>
+      obj(120 + i, at(fx), x => {
+        const pw = w + 22, ph = 56, py = streetY - ph;
+        const grad = g.createLinearGradient(x - pw / 2, py, x + pw / 2, py);
+        grad.addColorStop(0, mix('#2a335e')); grad.addColorStop(1, mix('#161c3a'));
+        g.fillStyle = grad; g.fillRect(x - pw / 2, py, pw, ph);
+        const sign = i % 2 ? accent : accent2;
+        g.fillStyle = alpha(sign, 0.95); g.shadowColor = sign; g.shadowBlur = 9;
+        g.fillRect(x - pw / 2, py, pw, 5); g.shadowBlur = 0;
+        // Schaufenster + Tuer
+        for (let j = 0; j < 4; j++) {
+          const wx = x - pw / 2 + 12 + j * (pw - 24) / 4;
+          g.fillStyle = j === 1 ? 'rgba(20,26,48,.95)' : 'rgba(150,225,255,.8)';
+          g.fillRect(wx, py + 16, (pw - 24) / 4 - 9, ph - 22);
+          g.fillStyle = 'rgba(255,255,255,.35)';
+          if (j !== 1) g.fillRect(wx + 3, py + 19, 5, ph - 30);
+        }
+        // Vertikales Neon-Schild an der Ecke
+        g.fillStyle = alpha(sign, 0.28);
+        g.fillRect(x + pw / 2 - 13, py - 64, 11, 64);
+        g.strokeStyle = alpha(sign, 0.95); g.lineWidth = 1.8;
+        g.shadowColor = sign; g.shadowBlur = 8;
+        g.strokeRect(x + pw / 2 - 13, py - 64, 11, 64); g.shadowBlur = 0;
+        g.fillStyle = 'rgba(255,255,255,.92)';
+        for (let j = 0; j < 4; j++) g.fillRect(x + pw / 2 - 10.4, py - 57 + j * 15, 5.6, 7);
+      }));
+    // Vordere Daecher: Bruestung, Klima-Geraete, Landepad
+    if (L === 3) CYBER_CITY.blocks[L].forEach(([fx, w, h], i) =>
+      obj(140 + i, at(fx), x => {
+        const ry = streetY - h;
+        g.fillStyle = mix('#39466e'); g.fillRect(x - w / 2, ry - 7, w, 9);
+        g.fillStyle = alpha(i % 2 ? accent : accent2, 0.85);
+        g.fillRect(x - w / 2, ry - 7, w, 2.4);
+        g.fillStyle = mix('#242e52');
+        g.fillRect(x - w * 0.32, ry - 30, 44, 23);
+        g.fillRect(x + w * 0.08, ry - 24, 34, 17);
+        g.strokeStyle = 'rgba(180,220,255,.5)'; g.lineWidth = 1.6;
+        for (let j = 0; j < 3; j++) { g.beginPath();
+          g.moveTo(x - w * 0.32 + 5, ry - 24 + j * 6);
+          g.lineTo(x - w * 0.32 + 39, ry - 24 + j * 6); g.stroke(); }
+        if (i === 0) { // Landepad auf dem mittleren Dach
+          g.strokeStyle = alpha(accent2, 0.95); g.lineWidth = 2.4;
+          g.shadowColor = accent2; g.shadowBlur = 8;
+          g.beginPath(); g.ellipse(x + w * 0.3, ry - 12, 34, 8, 0, 0, 7);
+          g.stroke(); g.shadowBlur = 0;
+        }
+      }));
+    // Strasse: Gehweg, Fahrbahn, Spurmarkierung, Zebrastreifen
+    // an den Querstrassen, Neon-Reflexe unter den Schildern
+    groundBand(mix('#141233'), streetY);
+    g.fillStyle = mix('#232a4e'); g.fillRect(0, streetY, BG_PERIOD, 13);
+    g.fillStyle = alpha(accent2, 0.55); g.fillRect(0, streetY + 13, BG_PERIOD, 2.2);
+    if (L >= 2) {
+      g.fillStyle = 'rgba(220,240,255,.6)';
+      for (let x = 12; x < BG_PERIOD; x += 64) g.fillRect(x, streetY + 32, 34, 4);
+      for (const fx of avenues)
+        for (const ox of [-BG_PERIOD, 0, BG_PERIOD])
+          for (let j = 0; j < 4; j++) {
+            g.fillStyle = 'rgba(235,245,255,.72)';
+            g.fillRect(ox + at(fx) - 46 + j * 24, streetY + 17, 14, 26);
+          }
+    }
     const r = seededRng(hashStr(key + 'refl'));
-    for (let i = 0; i < 46; i++) {
-      const x = r() * BG_PERIOD, y = 672 - L * 10 + r() * 42;
-      g.fillStyle = alpha(LIGHTS[i % 4] === '#ffd23e' ? accent2 : accent, 0.34);
+    for (let i = 0; i < 34; i++) {
+      const x = r() * BG_PERIOD, y = streetY + 16 + r() * Math.max(8, baseY - streetY - 20);
+      g.fillStyle = alpha(i % 2 ? accent : accent2, 0.3);
       for (const ox of [-BG_PERIOD, 0, BG_PERIOD])
-        g.fillRect(x + ox, y, 12 + r() * 30, 2.2);
+        g.fillRect(x + ox, y, 10 + r() * 26, 2.2);
     }
   } else if (kind === 'night') {
     hills(mix('#1c2a5e'), 656 - L * 22, 52, 3);
@@ -3437,41 +3600,46 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       ctx.beginPath(); ctx.ellipse(x, y, 3 + ph * 9, 1.4 + ph * 3, 0, 0, 7); ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    // Strassen-Crowd mit Regenschirmen, Jiggle
+    // Crowd auf dem Gehweg vor den Laeden + an den
+    // Zebrastreifen der Querstrassen, Schirme ueber den Reihen
     rep(pars[2], ox => {
-      drawCrowd(ctx, ox + BG_PERIOD * 0.5, H - 48, 420, 50, 54, t, 333, 1.15);
+      drawCrowd(ctx, ox + BG_PERIOD * 0.5, H - 48, 300, 46, 44, t, 333, 1.05);
+      drawCrowd(ctx, ox + BG_PERIOD * 0.305, H - 40, 120, 34, 20, t, 444, 0.9);
+      drawCrowd(ctx, ox + BG_PERIOD * 0.675, H - 40, 120, 34, 20, t, 555, 0.9);
       const ur = seededRng(555);
-      for (let i = 0; i < 12; i++) {
-        const x = ox + BG_PERIOD * (0.38 + ur() * 0.24), y = H - 66 - ur() * 30;
+      for (let i = 0; i < 10; i++) {
+        const x = ox + BG_PERIOD * (0.41 + ur() * 0.18), y = H - 74 - ur() * 14;
         ctx.fillStyle = alpha(LIGHTS[i % LIGHTS.length], 0.9);
         ctx.beginPath(); ctx.arc(x, y, 15, Math.PI, 0); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(230,242,255,.8)'; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 15); ctx.stroke();
       }
     });
-    // Flugverkehr mit Lichtspuren
+    // Flugverkehr in zwei Korridoren: oben hin, darunter zurueck
     for (let i = 0; i < 4; i++) {
-      const speed = 210 + i * 90, dir = i % 2 ? -1 : 1;
+      const lane = i % 2, dir = lane ? -1 : 1;
+      const speed = 230 + (i >> 1) * 80;
       const span = view.w + 360;
       const x = dir > 0 ? ((t * speed + i * 640) % span) - 180
         : span - ((t * speed + i * 470) % span) - 180;
-      const y = 84 + i * 62 + Math.sin(t * 1.3 + i * 2) * 7;
+      const y = (lane ? 172 : 96) + Math.sin(t * 1.3 + i * 2) * 4;
       const trail = ctx.createLinearGradient(x - dir * 110, y, x, y);
       trail.addColorStop(0, 'rgba(0,229,255,0)');
-      trail.addColorStop(1, alpha(i % 2 ? accent : accent2, 0.75));
+      trail.addColorStop(1, alpha(lane ? accent : accent2, 0.75));
       ctx.strokeStyle = trail; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(x - dir * 110, y); ctx.lineTo(x, y); ctx.stroke();
       ctx.fillStyle = '#e8f6ff';
       ctx.beginPath(); ctx.ellipse(x, y, 15, 4.6, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = i % 2 ? accent : accent2;
+      ctx.fillStyle = lane ? accent : accent2;
       ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
       ctx.beginPath(); ctx.arc(x + dir * 13, y, 3.2, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
     }
-    // Drohnen
+    // Drohnen patrouillieren ueber den Querstrassen
     rep(pars[1], ox => {
-      for (let i = 0; i < 3; i++) {
-        const x = ox + BG_PERIOD * (0.2 + i * 0.3) + Math.sin(t * 0.5 + i * 2.2) * 34;
-        const y = 168 + i * 74 + Math.sin(t * 1.8 + i * 1.9) * 9;
+      for (let i = 0; i < 2; i++) {
+        const x = ox + BG_PERIOD * CYBER_CITY.avenues[i]
+          + Math.sin(t * 0.5 + i * 2.2) * 30;
+        const y = 300 + i * 46 + Math.sin(t * 1.8 + i * 1.9) * 8;
         ctx.strokeStyle = 'rgba(230,242,251,.8)'; ctx.lineWidth = 2;
         const rot = Math.sin(t * 42 + i) * 11;
         ctx.beginPath();

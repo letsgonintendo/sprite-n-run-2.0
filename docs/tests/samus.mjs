@@ -115,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-66') && sw.includes('online-66'),'Cache-Bust online-66');
+  ok(html.includes('online-67') && sw.includes('online-67'),'Cache-Bust online-67');
 }
 console.log(`samus tests ${n} ok`);
