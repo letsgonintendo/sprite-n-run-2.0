@@ -5271,14 +5271,20 @@ const blockCache = new Map();
 // ---------- Schatztruhe statt Item-Box (Leon 15:37) --------
 // Kleine photorealistische Truhe: Holzplanken mit Maserung
 // und Aesten, Eisenbaender mit Nieten, gewölbter Deckel mit
-// Scharnier, Goldschloss. Beim Ausloesen klappt der Deckel
-// auf, Goldglanz + Loot schauen heraus, dann fliegt der
-// Inhalt in die Hand (basic.js: 2 Muenzen nacheinander
-// oder 1 Dose). open01: 0 zu, 1 ganz offen.
-export function chestLidAngle(open01) {
+// Scharnier an der Rueckkante, Goldschloss. Beim Ausloesen
+// klappt der Deckel NACH HINTEN auf (Leon 16:40) - nicht
+// zur Seite: Die Breite bleibt voll, die Vorderkante steigt
+// zur hinteren Scharnierlinie und der Deckel lehnt dahinter.
+// Er bleibt danach offen (basic.js haelt open01 = 1).
+// open01: 0 zu, 1 ganz offen.
+export function chestLidPose(open01) {
   const o = Math.max(0, Math.min(1, open01 || 0));
   const ease = 1 - Math.pow(1 - o, 3);
-  return -ease * 1.92; // Deckel klappt nach hinten auf
+  return { hinge: 'back', ease, angle: ease * 1.83,
+    widthScale: 1, sideShift: 0, backShift: ease };
+}
+export function chestLidAngle(open01) {
+  return chestLidPose(open01).angle; // Rueckwaerts-Neigung
 }
 export function drawChest(ctx, b, x, y, unit, theme, t, used,
     itemKind, open01 = 0) {
@@ -5296,16 +5302,28 @@ export function drawChest(ctx, b, x, y, unit, theme, t, used,
   if (open > 0.03) {
     const glow = ctx.createRadialGradient(x + u / 2, bodyY, 2,
       x + u / 2, bodyY, u * 0.95);
-    glow.addColorStop(0, `rgba(255,214,90,${0.75 * open})`);
+    glow.addColorStop(0, `rgba(255,214,90,${(used ? 0.3 : 0.75) * open})`);
     glow.addColorStop(0.5, `rgba(255,170,40,${0.32 * open})`);
     glow.addColorStop(1, 'rgba(255,150,30,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(x - u * 0.5, y - u * 0.7, u * 2, u * 1.8);
+    // Oeffnung in Perspektive: Vorderkante unten, hintere
+    // Scharnierkante nach hinten versetzt (Tiefe, kein Loch
+    // zur Seite).
     ctx.fillStyle = '#2a1608';
-    ctx.fillRect(bx + 2, bodyY - 3, bw - 4, 8);
-    // Loot schaut aus der Truhe heraus
-    const peek = open * 9;
-    if (itemKind === 'dose') {
+    ctx.beginPath();
+    ctx.moveTo(bx + 2, bodyY - 1); ctx.lineTo(bx + bw - 2, bodyY - 1);
+    ctx.lineTo(bx + bw + 4, bodyY - 8); ctx.lineTo(bx + 6, bodyY - 8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,150,.55)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(bx + 6, bodyY - 8);
+    ctx.lineTo(bx + bw + 4, bodyY - 8); ctx.stroke();
+    // Loot schaut nur aus der gefuellten (bereiten) Truhe;
+    // die geoeffnete leere Truhe bleibt offen und leer,
+    // bis eine neue Sprite die Map zuruecksetzt.
+    const peek = used ? -99 : open * 9;
+    if (used) { /* leer: kein Loot */ }
+    else if (itemKind === 'dose') {
       ctx.fillStyle = '#f97316'; ctx.strokeStyle = '#7c2d12';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -5323,7 +5341,7 @@ export function drawChest(ctx, b, x, y, unit, theme, t, used,
       ctx.beginPath(); ctx.arc(cx, cy, 7.4, 0, 7); ctx.fill(); ctx.stroke();
     }
     // Funken aus der offenen Truhe
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < (used ? 0 : 7); i++) {
       const ph = (t * 1.7 + i * 0.37 + seed) % 1;
       ctx.fillStyle = `rgba(255,226,130,${(1 - ph) * 0.9 * open})`;
       ctx.beginPath();
@@ -5384,33 +5402,39 @@ export function drawChest(ctx, b, x, y, unit, theme, t, used,
       ctx.fillStyle = '#1c212b';
     }
   };
-  // Korpus
-  paintWood(bx, bodyY, bw, bodyH, 3);
-  ctx.strokeStyle = 'rgba(20,10,3,.8)'; ctx.lineWidth = 2;
-  ctx.strokeRect(bx, bodyY, bw, bodyH);
-  paintBand(bx + 4, bodyY, bodyH);
-  paintBand(bx + bw - 11, bodyY, bodyH);
-  // Eckbeschlaege
-  ctx.fillStyle = iron;
-  for (const ex of [bx, bx + bw - 6]) {
-    ctx.fillRect(ex, bodyY + bodyH - 7, 6, 7);
-  }
-  // Deckel: gewölbt, klappt ums linke Scharnier auf
-  ctx.save();
-  ctx.translate(bx, bodyY);
-  ctx.rotate(chestLidAngle(open));
+  // Deckel ZUERST (hinter dem Korpus): Er klappt um die
+  // hintere Scharnierlinie NACH HINTEN auf (Leon 16:40),
+  // nicht zur Seite. Volle Breite bleibt, die Vorderkante
+  // steigt zur Scharnierlinie, die Oberkante lehnt dahinter
+  // (in 2.5D: nach oben + leicht nach rechts = Tiefe).
+  const pose = chestLidPose(open), ease = pose.ease;
   const lidH = u * 0.4;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(bw * 0.5, -lidH * 1.55, bw, 0);
-  ctx.closePath();
-  const lg = ctx.createLinearGradient(0, -lidH, bw * 0.4, 0);
+  const lipY = bodyY - ease * 5;               // Vorderkante steigt
+  const lipX = bx + ease * 3;
+  const topY = y + 2 - ease * 13;              // Oberkante dahinter
+  const topX = bx + ease * 9;
+  const lidPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(lipX, lipY);
+    ctx.lineTo(lipX + bw, lipY);
+    ctx.lineTo(topX + bw, topY + lidH * 0.34);
+    ctx.quadraticCurveTo(topX + bw * 0.5, topY - lidH * 0.3,
+      topX, topY + lidH * 0.34);
+    ctx.closePath();
+  };
+  lidPath();
+  const lg = ctx.createLinearGradient(0, topY, bw * 0.4, lipY);
   lg.addColorStop(0, woodLight); lg.addColorStop(0.5, wood);
   lg.addColorStop(1, woodDark);
   ctx.fillStyle = lg; ctx.fill();
-  ctx.save(); ctx.clip();
+  ctx.save(); lidPath(); ctx.clip();
+  // Innenseite des offenen Deckels (heller, hinter der Oeffnung)
+  if (ease > 0.05) {
+    ctx.fillStyle = `rgba(214,164,102,${0.5 * ease})`;
+    ctx.fillRect(topX + 4, topY, bw - 8, lipY - topY);
+  }
   for (let i = 0; i < 18; i++) { // Maserung im Deckel
-    const gy = -rng() * lidH, gx = rng() * bw * 0.5;
+    const gy = topY + rng() * (lipY - topY), gx = topX + rng() * bw * 0.5;
     ctx.strokeStyle = rng() > 0.5
       ? 'rgba(255,205,140,.22)' : 'rgba(35,18,6,.34)';
     ctx.lineWidth = 0.9;
@@ -5419,28 +5443,54 @@ export function drawChest(ctx, b, x, y, unit, theme, t, used,
     ctx.stroke();
   }
   ctx.strokeStyle = 'rgba(30,16,5,.5)'; ctx.lineWidth = 1.3;
-  for (const fx of [0.33, 0.66]) { // Planken im Deckel
-    ctx.beginPath(); ctx.moveTo(bw * fx, 0);
-    ctx.quadraticCurveTo(bw * fx, -lidH * 0.9, bw * fx, -lidH * 1.2);
+  for (const fy of [0.38, 0.7]) { // Planken quer zum Deckel
+    const py = topY + (lipY - topY) * fy, px = topX + (lipX - topX) * fy;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + bw, py);
     ctx.stroke();
   }
-  const sheen = ctx.createLinearGradient(0, -lidH, 0, 0);
+  const sheen = ctx.createLinearGradient(0, topY, 0, lipY);
   sheen.addColorStop(0, 'rgba(255,240,200,.42)');
   sheen.addColorStop(0.5, 'rgba(255,240,200,0)');
-  ctx.fillStyle = sheen; ctx.fillRect(0, -lidH * 1.3, bw, lidH * 1.3);
-  paintBand(4, -lidH * 0.78, lidH * 0.78);
-  paintBand(bw - 11, -lidH * 0.78, lidH * 0.78);
+  ctx.fillStyle = sheen; ctx.fillRect(topX, topY - 4, bw + 10, lipY - topY + 8);
+  // Eisenbaender folgen der Rueckwaerts-Neigung (kein Seiten-Klapp)
+  for (const fx of [0.1, 0.82]) {
+    const x0 = lipX + bw * fx, x1 = topX + bw * fx;
+    const grad = ctx.createLinearGradient(x0, lipY, x0 + 7, lipY);
+    grad.addColorStop(0, shade(iron, 0.42)); grad.addColorStop(0.5, iron);
+    grad.addColorStop(1, shade(iron, -0.45));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x0, lipY); ctx.lineTo(x0 + 7, lipY);
+    ctx.lineTo(x1 + 7, topY); ctx.lineTo(x1, topY);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1c212b';
+    for (let i = 0; i < 3; i++) {
+      const f = 0.18 + i * 0.32;
+      ctx.beginPath();
+      ctx.arc(x0 + (x1 - x0) * f + 3.5, lipY + (topY - lipY) * f, 1.7, 0, 7);
+      ctx.fill();
+    }
+  }
   ctx.restore();
   ctx.strokeStyle = 'rgba(20,10,3,.85)'; ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(bw * 0.5, -lidH * 1.55, bw, 0);
-  ctx.stroke();
-  ctx.restore();
-  // Scharniere
+  lidPath(); ctx.stroke();
+  // Korpus (verdeckt die Scharnierlinie des offenen Deckels)
+  paintWood(bx, bodyY, bw, bodyH, 3);
+  ctx.strokeStyle = 'rgba(20,10,3,.8)'; ctx.lineWidth = 2;
+  ctx.strokeRect(bx, bodyY, bw, bodyH);
+  paintBand(bx + 4, bodyY, bodyH);
+  paintBand(bx + bw - 11, bodyY, bodyH);
   ctx.fillStyle = iron;
-  ctx.fillRect(bx + 3, bodyY - 3, 9, 6);
-  ctx.fillRect(bx + bw - 12, bodyY - 3, 9, 6);
+  for (const ex of [bx, bx + bw - 6])
+    ctx.fillRect(ex, bodyY + bodyH - 7, 6, 7);
+  // Scharniere an der hinteren Kante (zwei Walzen)
+  ctx.fillStyle = iron;
+  for (const hx of [bx + 7, bx + bw - 16]) {
+    ctx.fillRect(hx, bodyY - 8, 9, 5);
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.fillRect(hx, bodyY - 8, 9, 1.6);
+    ctx.fillStyle = iron;
+  }
   // Goldschloss mit Loot-Emblem (Timing bleibt lesbar)
   const lockY = bodyY + 3 - open * 2;
   const lockGrad = ctx.createLinearGradient(x + u / 2 - 7, lockY,
@@ -5459,7 +5509,8 @@ export function drawChest(ctx, b, x, y, unit, theme, t, used,
   ctx.fillRect(x + u / 2 - 1.3, lockY + 6.4, 2.6, 5);
   if (!used && open < 0.5) { // Emblem: Dose oder Muenze
     ctx.textAlign = 'center';
-    if (itemKind === 'dose') {
+    if (used) { /* leer: kein Loot */ }
+    else if (itemKind === 'dose') {
       ctx.fillStyle = '#f97316';
       ctx.fillRect(x + u / 2 - 3.4, lockY - 9, 6.8, 9);
       ctx.fillStyle = '#e5e7eb';

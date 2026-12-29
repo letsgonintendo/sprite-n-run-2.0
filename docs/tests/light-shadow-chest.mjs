@@ -3,6 +3,7 @@
 // Schatztruhe mit 2 Muenzen nacheinander oder Dose.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, UNIT, CHEST_SPEC, chestOpen01,
+  collectSprite,
   itemBoxKind, lightState, shadowBandPose, contactShadowPose,
   chestLidAngle, chestLidPose, LIGHT_BY_KIND, MAPS } from '../src/basic.js';
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
@@ -81,13 +82,14 @@ ok(CHEST_SPEC.coinCount === 2, 'nur noch 2 Muenzen');
   ok(mid > 0 && mid < 1 && chestOpen01(s, 7, 6) === 1,
     'Truhe oeffnet nach hinten');
   ok(chestOpen01(s, 1, 1) === 0, 'andere Truhe zu');
-  // Bleibt offen: weit ueber Oeffnung + Reload hinaus
-  s.chestFx[0].t = CHEST_SPEC.openSeconds + CHEST_SPEC.reloadSeconds + 60;
+  // Bleibt offen: weit ueber die Oeffnung hinaus, kein Zufallen
+  s.chestFx[0].t = CHEST_SPEC.openSeconds + 3600;
   ok(chestOpen01(s, 7, 6) === 1, 'Truhe bleibt offen (kein Zufallen)');
+  ok(!('reloadSeconds' in CHEST_SPEC), 'kein Truhen-Reload');
   // Fallback: verbrauchte Truhe ohne FX (Snapshot) ist offen
   const s2 = makeState('2p', { enemyCount: 0 });
   s2.usedItems.set('7,6', 5);
-  ok(chestOpen01(s2, 7, 6) === 1, 'Reload-Truhe offen (Fallback)');
+  ok(chestOpen01(s2, 7, 6) === 1, 'verbrauchte Truhe offen (Fallback)');
 }
 // Truhe ausloesen: Dose oder 2 Muenzen nacheinander
 function trigger(kindWanted) {
@@ -114,28 +116,37 @@ function trigger(kindWanted) {
   ok(sawOne && p.coins === 2, 'erst 1, dann 2 Muenzen weggesteckt');
   ok(s.moveSoundQueue.includes('chestopen') &&
      s.moveSoundQueue.includes('pocket'), 'Truhen-/Wegsteck-Sound');
-  // Reload abwarten: Truhe bleibt die ganze Zeit offen und
-  // ist danach wieder gefuellt, ohne je zuzufallen.
-  for (let i = 0; i < 120 * (CHEST_SPEC.reloadSeconds + 2); i++) {
+  // Kein Reload: Die Truhe bleibt offen und leer stehen,
+  // auch lange danach - kein Zufallen, kein neues Loot.
+  for (let i = 0; i < 120 * 30; i++) {
     step(s, [{}, {}], 1 / 120);
     if (chestOpen01(s, 7, 6) !== 1) break;
   }
   ok(chestOpen01(s, 7, 6) === 1 && s.chestFx.length === 1,
-    'offen ueber den ganzen Reload');
-  ok(!s.usedItems.has('7,6'), 'nach Reload wieder gefuellt');
-  // Erneut ausloesen: Deckel bleibt offen, Animation startet
-  // nicht von vorne (kein Zufallen + Wiederaufklappen).
+    'bleibt offen und leer (kein Reload)');
+  ok(s.usedItems.has('7,6'), 'weiter verbraucht bis Sprite-Reset');
   const coinsBefore = p.coins;
   p.x = 7 * UNIT + 6; p.y = 7 * UNIT + 4;
   p.vy = -700; p.vx = 0; p.grounded = false;
-  for (let i = 0; i < 40 && s.itemFlights.length < 2; i++)
+  for (let i = 0; i < 60; i++) step(s, [{}, {}], 1 / 120);
+  ok(chestOpen01(s, 7, 6) === 1 && p.coins === coinsBefore &&
+     s.itemFlights.length === 0,
+    'offene leere Truhe gibt kein zweites Loot');
+  // Erst eine neue Sprite setzt die Map zurueck: Truhe geht
+  // zu, Loot ist zurueck, wieder oeffenbar. Gedroppt nicht.
+  collectSprite(s, p, 'dropped');
+  ok(s.usedItems.has('7,6') && chestOpen01(s, 7, 6) === 1,
+    'gedroppte Sprite schliesst die Truhe nicht');
+  collectSprite(s, p, 'new');
+  ok(!s.usedItems.has('7,6') && s.chestFx.length === 0 &&
+     chestOpen01(s, 7, 6) === 0,
+    'Sprite-Reset: Truhe zu, Loot zurueck');
+  p.x = 7 * UNIT + 6; p.y = 7 * UNIT + 4;
+  p.vy = -700; p.vx = 0; p.grounded = false;
+  for (let i = 0; i < 40 && !s.itemFlights.length; i++)
     step(s, [{}, {}], 1 / 120);
-  ok(s.chestFx.length === 1 &&
-     s.chestFx[0].t >= CHEST_SPEC.openSeconds &&
-     chestOpen01(s, 7, 6) === 1,
-    'erneutes Ausloesen: bleibt offen');
-  ok(s.itemFlights.length === 2 || p.coins > coinsBefore,
-    'wieder Loot aus der offenen Truhe');
+  ok(s.itemFlights.length >= 1 && s.usedItems.has('7,6'),
+    'nach Sprite-Reset wieder Loot aus der Truhe');
 }
 {
   const { s, p } = trigger('dose');

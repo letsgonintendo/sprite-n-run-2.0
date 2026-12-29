@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-60">
+  <link rel="stylesheet" href="styles.css?v=online-61">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -433,7 +433,7 @@
             <p>Sammle die <strong>Sprites</strong> – die weiß-blauen Flammen mit Sonnenbrille.
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
-              anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). <strong>Eine neue (gespawnte) Sprite einsammeln setzt alle Map-Objekte zurück</strong> – <strong>nicht bei gedroppten Sprites</strong> und nur die Spieler selbst nicht: kaputte Blöcke kommen sofort wieder, alle Item-Boxen sind sofort wieder bereit, alle Münzen kommen zurück, Gegner stehen wieder auf ihren Spawn-Positionen, liegende Dosen/Projektile/Bomben verschwinden. Deine Position, Prozent, Leben und gespeicherte Ladung bleiben. Neue Sprites spawnen nur an <strong>festen Spots, maximal 10 pro Map</strong>, gleichmäßig über den ganzen Raum verteilt (oben wie unten), nie zweimal hintereinander am selben Spot. Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
+              anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). <strong>Eine neue (gespawnte) Sprite einsammeln setzt alle Map-Objekte zurück</strong> – <strong>nicht bei gedroppten Sprites</strong> und nur die Spieler selbst nicht: kaputte Blöcke kommen sofort wieder, alle Schatztruhen gehen wieder zu und ihr Loot ist zurück, alle Münzen kommen zurück, Gegner stehen wieder auf ihren Spawn-Positionen, liegende Dosen/Projektile/Bomben verschwinden. Deine Position, Prozent, Leben und gespeicherte Ladung bleiben. Neue Sprites spawnen nur an <strong>festen Spots, maximal 10 pro Map</strong>, gleichmäßig über den ganzen Raum verteilt (oben wie unten), nie zweimal hintereinander am selben Spot. Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
             <h3>👥 Spieler in der Lobby &amp; Freunde</h3>
             <p>Tippe in der Lobby direkt auf einen Mitspieler, um ihn als <strong>Freund hinzuzufügen</strong>, als Freund zu <strong>entfernen</strong> oder zu <strong>blockieren</strong>. Im Spiel geht dasselbe über <strong>Pause → Einstellungen → Einstellungen → Spieler in der Lobby</strong>; dort stehen alle Lobby-Spieler im gleichen Stil mit ihrem aktuellen Status.</p>
             <h3>💥 Prozent statt Treffer: 150 % pro Leben</h3>
@@ -480,12 +480,13 @@
               statt einen Sprite zu verlieren. Tastatur: <strong>V</strong> (Spieler 1) /
               <strong>H</strong> (Spieler 1), Gamepad: <strong>ZL / ZR</strong>.</p>
             <h3>🧰 Schatztruhen: Timing ist alles</h3>
-            <p>Die kleinen <strong>Schatztruhen</strong> zeigen am Schloss nacheinander ihr Item. Löst du eine aus, klappt der Deckel auf und es fliegen <strong>2 Münzen nacheinander</strong> in deine Hand und werden weggesteckt – oder eine <strong>Dose</strong>, die du wie immer trinkst.
+            <p>Die kleinen <strong>Schatztruhen</strong> zeigen am Schloss nacheinander ihr Item. Löst du eine aus, klappt der Deckel nach hinten auf, die Truhe bleibt offen und es fliegen <strong>2 Münzen nacheinander</strong> in deine Hand und werden weggesteckt – oder eine <strong>Dose</strong>, die du wie immer trinkst.
               Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du den Block
               auslöst, kommt heraus. Das geht <strong>von unten</strong> (dagegenspringen)
               und <strong>von oben nur mit der Stampfattacke</strong> (Ground Pound) –
               bloßes Landen löst nichts aus. Warte also auf dein
               Wunsch-Item und löse den Block dann aus – von der Seite, die gerade passt!
+              Geöffnete Truhen bleiben <strong>offen und leer</strong> stehen – sie gehen erst wieder zu, wenn eine <strong>neue Sprite</strong> die Map zurücksetzt, dann ist auch ihr Loot zurück.
               Die Schatztruhen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
               richtig springen, um sie zu erreichen. Mit <strong>X</strong> benutzt du ein
               Item aus deiner Reserve, mit <strong>Y</strong> (Aktion) feuerst/wirfst du
@@ -1269,8 +1270,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-60"></script>
-    <script type="module" src="src/basic.js?v=online-60"></script>
-    <script type="module" src="src/menus.js?v=online-60"></script>
+<script type="module" src="src/browser-guard.js?v=online-61"></script>
+    <script type="module" src="src/basic.js?v=online-61"></script>
+    <script type="module" src="src/menus.js?v=online-61"></script>
 </body>
 </html>

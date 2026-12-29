@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-60';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-61';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-60';
+  from './art.js?v=online-61';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-60';
+  from './online.js?v=online-61';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -2649,22 +2649,24 @@ export function collectCoin(state, p) {
   } else state.message = `${p.name}: 🪙 Münze (${p.coins}/8)`;
 }
 // Schatztruhe (Leon 2026-12-29 15:37 + 16:40): Deckel
-// klappt NACH HINTEN auf (nicht zur Seite) und die Truhe
-// BLEIBT OFFEN, wenn sie geoeffnet wurde - auch waehrend
-// der 10 s Reload und danach, wenn sie wieder gefuellt ist.
-// Erst Runden-/Sprite-Reset schliesst sie wieder. Dann
-// fliegen nur noch 2 Muenzen nacheinander in die Hand und
-// werden weggesteckt - oder eine Dose (wie immer getrunken).
+// klappt NACH HINTEN auf (nicht zur Seite). Dann fliegen
+// nur noch 2 Muenzen nacheinander in die Hand und werden
+// weggesteckt - oder eine Dose (wie immer getrunken).
+// Danach bleibt die Truhe OFFEN UND LEER stehen - kein
+// Reload nach 10 s. Sie geht erst wieder zu (und Loot ist
+// zurueck), wenn eine neue Sprite die Map zuruecksetzt
+// (resetMapObjects) oder eine neue Runde startet.
 export const CHEST_SPEC = Object.freeze({
   openSeconds: 0.55, coinCount: 2, firstDelay: 0.34,
-  coinGap: 0.52, flightSeconds: 0.38, reloadSeconds: 10,
+  coinGap: 0.52, flightSeconds: 0.38,
   stayOpen: true, lidHinge: 'back',
 });
 export function chestOpen01(state, tx, ty) {
   const fx = (state?.chestFx || []).find(f => f.tx === tx && f.ty === ty);
   if (fx) // oeffnet und bleibt offen - nie wieder zufallen
     return Math.max(0, Math.min(1, fx.t / CHEST_SPEC.openSeconds));
-  // Fallback (Snapshot/Reload): verbrauchte Truhe ist offen.
+  // Fallback (Snapshot/Late-Join): verbrauchte Truhe ist
+  // offen und leer bis zum Sprite-Reset.
   const used = state?.usedItems;
   const has = used instanceof Map ? used.has(`${tx},${ty}`)
     : !!used && Object.prototype.hasOwnProperty.call(used, `${tx},${ty}`);
@@ -2672,13 +2674,11 @@ export function chestOpen01(state, tx, ty) {
 }
 function hitItemCube(state, p, b) {
   const key = `${b.tx},${b.ty}`;
-  if (state.usedItems?.has(key)) return;
+  if (state.usedItems?.has(key)) return; // offen + leer
   if (!state.usedItems) state.usedItems = new Map();
-  state.usedItems.set(key, CHEST_SPEC.reloadSeconds);
+  state.usedItems.set(key, 1); // bis Sprite-Reset verbraucht
   const kind = itemBoxKind(state, b.tx, b.ty);
-  // Truhe oeffnet sich sichtbar und bleibt offen: Ein
-  // erneutes Ausloesen nach dem Reload setzt die Animation
-  // NICHT zurueck (Deckel bleibt hinten offen).
+  // Truhe oeffnet sich sichtbar und bleibt offen stehen.
   if (!state.chestFx) state.chestFx = [];
   const fx = state.chestFx.find(f => f.tx === b.tx && f.ty === b.ty);
   if (fx) fx.kind = kind;
@@ -2825,7 +2825,7 @@ export function resetMapObjects(state) {
   state.brokenBlocks = new Map(); state.blockBreakFx = [];
   state.blockBumps = new Map(); state.itemFlights = []; state.chestFx = [];
   syncBrokenBlocks(state); // kaputte Bloecke sofort wieder da
-  state.usedItems = new Map(); // Item-Boxen sofort wieder bereit
+  state.usedItems = new Map(); // Truhen zu + Loot zurueck (Sprite-Reset)
   for (const coin of state.coins || []) {
     coin.taken = false; coin.respawnT = 0; // alle Muenzen zurueck
   }
@@ -2949,7 +2949,7 @@ export function updateBlockBallFx(state, dt) {
   }
   // Offene Truhen bleiben offen (Leon 16:40): Die FX wird
   // nicht mehr entfernt, die Zeit bleibt am offenen Zustand
-  // stehen - auch ueber den Reload hinaus.
+  // stehen - bis zum Sprite-/Runden-Reset.
   if (state.chestFx?.length)
     for (const fx of state.chestFx)
       fx.t = Math.min(CHEST_SPEC.openSeconds, fx.t + dt);
@@ -3101,10 +3101,9 @@ export function updateEmptyCans(state, dt) {
 function updateCollectibles(state, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
   if (!state.usedItems) state.usedItems = new Map();
-  for (const [key, t] of [...state.usedItems]) {
-    if (t - dt <= 0) state.usedItems.delete(key);
-    else state.usedItems.set(key, t - dt);
-  }
+  // Kein Truhen-Reload (Leon 16:40): geoeffnete Truhen
+  // bleiben offen und leer, bis eine neue Sprite die Map
+  // zuruecksetzt (resetMapObjects leert usedItems).
   for (const p of state.players) {
     if (p.powerT > 0) { p.powerT -= dt; if (p.powerT <= 0) p.powerHits = 0; }
     if ((p.doseHealT || 0) > 0) p.doseHealT = Math.max(0, p.doseHealT - dt);
@@ -10074,5 +10073,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-60',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-61',{updateViaCache:'none'}).catch(() => {});
 }
