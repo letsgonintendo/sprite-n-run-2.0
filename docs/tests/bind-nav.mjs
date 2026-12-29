@@ -127,7 +127,7 @@ ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
 ok(html.includes('online-41')&&sw.includes('online-41')&&
-   sw.includes('src/menus.js?v=online-41'),'cache online-41');
+   sw.includes('src/menus.js?v=online-46'),'cache online-41');
 
 // Zentrierung echt ausfuehren: Ziel = Mitte unterer Haelfte,
 // Overlay-Unterkante schiebt den verfuegbaren Bereich nach unten

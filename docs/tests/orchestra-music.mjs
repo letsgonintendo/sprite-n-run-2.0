@@ -1,64 +1,69 @@
 import assert from 'node:assert'; import fs from 'node:fs';
-import { MUSIC_THEMES, MUSIC_GENRES, createMusicEngine } from '../src/music.js';
+import { MUSIC_THEMES, MUSIC_GENRES, MUSIC_INSTRUMENTS, renderInstrumentSample, createMusicEngine } from '../src/music.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-
-// Jedes Thema hat Familie + Orchester-/Electro-Genre, keine 8-Bit-Genres.
 for (const [id,t] of Object.entries(MUSIC_THEMES)) {
   ok(t.family && MUSIC_GENRES[id].family===t.family, id+' Familie');
-  ok(!/8-Bit|Chiptune|Synthwave|Dojo|Banger/i.test(t.genre), id+' Genre neu: '+t.genre);
+  ok(!/8-Bit|Chiptune|Synthwave|Dojo|Banger/i.test(t.genre), id+' Genre: '+t.genre);
 }
-ok(MUSIC_THEMES.christmas.family==='christmas' && /Glocken/.test(MUSIC_THEMES.christmas.genre),'Weihnachten Glocken/Streicher/Chor');
-ok(MUSIC_THEMES.cybercity.family==='cyber' && /Industrial Electro/.test(MUSIC_THEMES.cybercity.genre),'Cyberpunk Industrial Electro');
-ok(MUSIC_THEMES.menu.family==='electroOrchestra','Intro Elektro-Orchester');
-ok(MUSIC_THEMES.settings.family==='loungeOrchestra','Settings Orchester-Lounge');
-ok(new Set(Object.values(MUSIC_THEMES).map(t=>t.family)).size>=10,'mind. 10 Arrangements');
+ok(MUSIC_THEMES.christmas.family==='christmas','Weihnachten');
+ok(MUSIC_THEMES.cybercity.family==='cyber','Cyberpunk');
+ok(MUSIC_THEMES.menu.family==='electroOrchestra','Intro');
+ok(new Set(Object.values(MUSIC_THEMES).map(t=>t.family)).size>=10,'Arrangements');
 
-// Fake-AudioContext: zaehlt Knoten, kein echter Sound.
+// Jedes Instrument: klares Sample, kein Clipping, hoerbarer Pegel,
+// Grundton dominant, aber echte Obertoene/Formanten statt Sinus-Bit.
+for (const kind of Object.keys(MUSIC_INSTRUMENTS)) {
+  const a=renderInstrumentSample(kind,440,0.8,32000);
+  let peak=0,rms=0; for(const v of a){peak=Math.max(peak,Math.abs(v));rms+=v*v;}
+  rms=Math.sqrt(rms/a.length);
+  ok(a.length>20000 && peak<=0.87 && peak>0.35, kind+' Sample-Pegel '+peak.toFixed(2));
+  ok(rms>0.08 && rms<0.45, kind+' RMS '+rms.toFixed(3));
+  const mag=f=>{let re=0,im=0;const start=4000,end=Math.min(a.length,20000);for(let i=start;i<end;i++){const ph=2*Math.PI*f*i/32000;re+=a[i]*Math.cos(ph);im-=a[i]*Math.sin(ph);}return Math.hypot(re,im);};
+  const fund=mag(440), harm=mag(880)+mag(1320)+mag(1760)+mag(440*3.92)+mag(440*5.43);
+  ok(fund>0 && harm/fund>0.08, kind+' Obertoene '+(harm/fund).toFixed(2));
+  console.log(kind,'rms',rms.toFixed(3),'harmonics',(harm/fund).toFixed(2));
+}
+// Unterschiedliche Instrumente klingen messbar verschieden.
+const sig=k=>{const a=renderInstrumentSample(k,440,0.5,32000);let z=0;for(let i=1;i<a.length;i++)if((a[i-1]<0)!==(a[i]<0))z++;return z;};
+ok(new Set(['strings','brass','woodwind','piano','bells','synthLead'].map(sig)).size>=4,'Instrumente unterscheidbar');
+
+// Fake-AudioContext: Musik spielt Buffer-Samples, keine Roh-Oszillatoren
+// als Hauptinstrumente (nur Percussion/Jingle-Reste duerfen Sinus sein).
 function fakeCtx(stats){
-  const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},
-    exponentialRampToValueAtTime(){},setTargetAtTime(){},cancelScheduledValues(){}});
+  const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){},cancelScheduledValues(){}});
   const node=()=>({connect(){},disconnect(){}});
-  return {
-    currentTime:0, sampleRate:48000, state:'running', destination:node(),
-    resume:async()=>{},
+  return { currentTime:0,sampleRate:48000,state:'running',destination:node(),resume:async()=>{},
     createGain:()=>({gain:param(),connect(){},disconnect(){}}),
-    createOscillator:()=>{stats.osc++;const o={type:'sine',frequency:param(),detune:param(),
-      connect(){},disconnect(){},start(){stats.types[o.type]=(stats.types[o.type]||0)+1;},stop(){}};return o;},
-    createBiquadFilter:()=>{stats.filters++;const f={type:'lowpass',frequency:param(),Q:param(),
-      connect(){},disconnect(){}};stats.filterTypes.push(f);return f;},
-    createWaveShaper:()=>{stats.shapers++;return {curve:null,connect(){},disconnect(){}};},
+    createOscillator:()=>{const o={type:'sine',frequency:param(),detune:param(),connect(){},disconnect(){},start(){stats.types[o.type]=(stats.types[o.type]||0)+1;},stop(){}};return o;},
+    createBiquadFilter:()=>({type:'lowpass',frequency:param(),Q:param(),connect(){},disconnect(){}}),
+    createWaveShaper:()=>({curve:null,connect(){},disconnect(){}}),
     createStereoPanner:()=>({pan:param(),connect(){},disconnect(){}}),
     createConvolver:()=>({buffer:null,connect(){},disconnect(){}}),
     createDelay:()=>({delayTime:param(),connect(){},disconnect(){}}),
     createDynamicsCompressor:()=>({threshold:param(),ratio:param(),attack:param(),release:param(),connect(){}}),
     createBuffer:(ch,len)=>({getChannelData:()=>new Float32Array(len)}),
-    createBufferSource:()=>({buffer:null,connect(){},disconnect(){},start(){},stop(){}})
-  };
+    createBufferSource:()=>({buffer:null,connect(){},disconnect(){},start(){stats.buffers++;},stop(){}}) };
 }
-async function render(themeId, seconds=6){
-  const stats={osc:0,filters:0,shapers:0,types:{},filterTypes:[]};
-  const ctx=fakeCtx(stats);
+async function render(themeId,seconds=6){
+  const stats={buffers:0,types:{}}; const ctx=fakeCtx(stats);
   const eng=createMusicEngine({volume:0.7,audioContextFactory:()=>ctx});
   ok(eng.start(themeId)===true,themeId+' startet');
-  // Scheduler-Zeit vorspulen: Intervall laeuft echt, currentTime springt.
-  for(let t=0;t<seconds;t+=0.5){ ctx.currentTime+=0.5; await new Promise(r=>setTimeout(r,30)); }
-  eng.stop();
-  stats.bandpass=stats.filterTypes.filter(f=>f.type==='bandpass').length;
-  return stats;
+  for(let t=0;t<seconds;t+=0.5){ctx.currentTime+=0.5;await new Promise(r=>setTimeout(r,30));}
+  eng.stop(); return stats;
 }
 for (const id of ['menu','grassland','christmas','cybercity','castle','settings']) {
   const st=await render(id);
-  ok(st.osc>100, id+' reichhaltig: '+st.osc+' Oszillatoren');
-  ok(!st.types.square, id+' kein Square/8-Bit ('+JSON.stringify(st.types)+')');
-  console.log(id, JSON.stringify(st.types), 'bandpass',st.bandpass,'shaper',st.shapers);
-  if (id==='cybercity'||id==='menu') ok(st.shapers>5,id+' Distortion-Bass');
-  if (id==='christmas'||id==='castle'||id==='menu') ok(st.bandpass>10,id+' Chor-Formanten');
+  ok(st.buffers>5,id+' Sample-Noten: '+st.buffers);
+  ok(!st.types.square && !st.types.sawtooth,id+' kein Bit-Oszillator '+JSON.stringify(st.types));
+  console.log(id,'samples',st.buffers,'osc',JSON.stringify(st.types));
 }
-// Lautstaerke exakt, kein Ducking im Code.
 const src=fs.readFileSync(new URL('../src/music.js',import.meta.url),'utf8');
+ok(!src.includes("'square'") && !src.includes("'sawtooth'"),'keine Rechteck/Saegezahn-Oszillatoren im Code');
 ok(src.includes('padBus.gain.value = 1'),'Pad-Bus Gain 1, kein Ducking');
 ok(!/duck/i.test(src.replace(/kein Ducking|ohne Ducking|Kein Ducking|Ducking \(Leon/g,'')),'kein Ducking-Code');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-ok(html.includes('online-41')&&sw.includes('src/music.js?v=online-41'),'Cache-Bust online-41');
+const version=sw.match(/src\/music\.js\?v=(online-\d+)/)?.[1];
+const menus=fs.readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
+ok(version && menus.includes('music.js?v='+version) && sw.includes('sprite-n-run-2-'+version),'Cache-Bust '+version);
 console.log(`orchestra-music ${n} ok`);

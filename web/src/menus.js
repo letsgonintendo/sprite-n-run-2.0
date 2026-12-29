@@ -7,7 +7,7 @@
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
 import { MAPS } from './maps.js?v=online-41';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-41';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-46';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
   from './device-tts.js?v=online-41';

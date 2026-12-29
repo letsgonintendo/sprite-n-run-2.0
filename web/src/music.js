@@ -72,7 +72,7 @@ function musTheme(id, name, bpm, root, scaleName, waves, lead, bass, arp, drums,
   return {
     id, name, bpm, root,
     scale, scaleName,
-    waves, // {lead, bass, arp} WebAudio-Oszillator-Typen
+    waves, // Instrumenten-Namen (Arrangement steuert musArrangements)
     ...expanded,
     swing,
     soft: opts.soft === true // Lounge-Synthese: leiser, gefiltert, lang
@@ -171,7 +171,7 @@ export const MUSIC_THEMES = {
   // Titel — tiefer Puls-Bass, sparse Moll-Motiv in Hoernern/Streichern,
   // Chor-Flaechen. Nur Stimmungs-Inspiration, eigene Melodie.
   menu: musTheme('menu', 'Main Theme', 112, 45, 'minor',
-    { lead: 'sawtooth', bass: 'sawtooth', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . . . | . . 10 . | 9 . 7 . | . . . . | 7 . . . | . . 12 . | 10 9 7 . | 4 . . . | ' +
     '7 . . . | . . 10 . | 9 . 12 . | 14 . 12 . | 10 . 9 . | 7 . 5 . | 4 . 2 . | 0 . . .',
     '0 0 . 0 | 0 . 0 . | 5 5 . 5 | 5 . 5 . | 3 3 . 3 | 3 . 3 . | 4 4 . 4 | 4 . 4 . | ' +
@@ -183,112 +183,112 @@ export const MUSIC_THEMES = {
   // Einstellungen: ruhige Orchester-Lounge-Version desselben Main-Themes
   // (Klavier/Harfe/Streicher, 84 BPM, fast keine Percussion).
   settings: musTheme('settings', 'Einstellungen (Lounge)', 84, 45, 'minor',
-    { lead: 'triangle', bass: 'sine', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . . . | . . 10 . | 9 . 7 . | . . . . | 7 . . . | . . 12 . | 10 9 7 . | 4 . . .',
     '0 . . . | . . 0 . | 5 . . . | . . 5 . | 3 . . . | . . 3 . | 4 . . . | 0 . . .',
     '. . 7 . | . . 10 . | . . 9 . | . . 7 . | . . 7 . | . . 12 . | . . 10 . | . . 9 .',
     musDrumsLounge, 0.08, { soft: true }),
 
   grassland: musTheme('grassland', 'Grasland', 132, 43, 'major',
-    { lead: 'square', bass: 'triangle', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . 5 4 | 2 . 4 . | 5 . 4 2 | 0 . . . | 7 . 5 4 | 2 . 4 5 | 7 5 4 2 | 4 . . .',
     '0 . 7 . | 0 . 7 . | 3 . 7 . | 4 . 7 . | 0 . 7 . | 0 . 7 . | 3 . 4 . | 0 . . .',
     '. 2 . 4 | . 7 . 4 | . 2 . 4 | . 5 . 4 | . 2 . 4 | . 7 . 4 | . 3 . 5 | . 4 . 2',
     musDrumsPop),
 
   underground: musTheme('underground', 'Untergrund', 100, 45, 'minor',
-    { lead: 'triangle', bass: 'sine', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '0 . . 3 | . . 2 . | . . . . | 5 . . 3 | 2 . . . | . . 0 . | . . . . | . . . .',
     '0 . . . | . . 0 . | . . . . | 3 . . . | 2 . . . | . . 0 . | . . . . | 4 . . .',
     '. . 7 . | . . . . | . . 5 . | . . . . | . . 7 . | . . . . | . . 10 . | . . . .',
     musDrumsSparse),
 
   ice: musTheme('ice', 'Eiswelt', 96, 41, 'lydian',
-    { lead: 'sine', bass: 'triangle', arp: 'sine' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . . 6 | . 4 . . | 5 . . 4 | . 2 . . | 7 . . 9 | . 6 . . | 4 . 2 . | 0 . . .',
     '0 . . . | . . 4 . | 2 . . . | . . 4 . | 0 . . . | . . 4 . | 3 . . . | 0 . . .',
     '7 9 11 9 | 7 6 4 6 | 5 7 9 7 | 5 4 2 4 | 7 9 11 12 | 11 9 7 6 | 4 6 7 6 | 4 2 0 .',
     musDrumsSparse),
 
   portal: musTheme('portal', 'Portalland', 124, 50, 'mixolydian',
-    { lead: 'square', bass: 'square', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '0 7 . 7 | 0 . 5 . | 4 . 7 . | 9 . 7 5 | 0 7 . 7 | 0 . 5 . | 4 5 7 9 | 7 . . .',
     '0 . 0 . | 5 . 5 . | 3 . 3 . | 4 . 4 . | 0 . 0 . | 5 . 5 . | 3 . 4 . | 0 . . .',
     '. . 4 . | . . 7 . | . . 4 . | . . 9 . | . . 4 . | . . 7 . | . . 5 . | . . 7 .',
     musDrumsFunky),
 
   castle: musTheme('castle', 'Burg', 116, 50, 'harmonicMinor',
-    { lead: 'sawtooth', bass: 'sawtooth', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . . 6 | 7 . 9 . | 10 . 9 7 | 6 . . . | 7 . . 6 | 7 . 9 . | 11 . 10 9 | 7 . . .',
     '0 . 0 . | 0 . 0 . | 5 . 5 . | 4 . 4 . | 0 . 0 . | 0 . 0 . | 4 . 5 . | 0 . . .',
     '. . 7 . | . . 6 . | . . 10 . | . . 9 . | . . 7 . | . . 6 . | . . 11 . | . . 7 .',
     musDrumsMarch),
 
   ghost: musTheme('ghost', 'Geisterhaus', 84, 40, 'phrygian',
-    { lead: 'sine', bass: 'sine', arp: 'sine' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . . . | . . 6 . | . . . . | 5 . . . | 3 . . . | . . 2 . | 1 . . . | 0 . . .',
     '0 . . . | . . . . | 3 . . . | . . . . | 2 . . . | . . . . | 1 . . . | 0 . . .',
     '. . . 14 | . . . . | . . . 12 | . . . . | . . . 10 | . . . . | . . . 8 | . . . .',
     musDrumsSparse),
 
   fortress: musTheme('fortress', 'Festung', 128, 48, 'minor',
-    { lead: 'sawtooth', bass: 'sawtooth', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 7 . 7 | 10 . 7 . | 5 5 . 5 | 7 . . . | 7 7 . 7 | 10 . 12 . | 11 10 9 7 | 7 . . .',
     '0 . 0 0 | . 0 . 0 | 3 . 3 3 | . 3 . 4 | 0 . 0 0 | . 0 . 0 | 4 . 4 . | 0 . . .',
     '. 7 . 7 | . 10 . 7 | . 5 . 5 | . 7 . . | . 7 . 7 | . 10 . 12 | . 11 . 10 | . 7 . .',
     musDrumsDriving),
 
   sky: musTheme('sky', 'Wolkenhimmel', 118, 48, 'lydian',
-    { lead: 'triangle', bass: 'triangle', arp: 'sine' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '4 . 6 . | 7 . . 6 | 4 . 2 . | 0 . . . | 4 . 6 . | 7 . 9 . | 11 9 7 6 | 7 . . .',
     '0 . . . | 4 . . . | 3 . . . | 2 . . . | 0 . . . | 4 . . . | 5 . . . | 0 . . .',
     '0 2 4 6 | 7 6 4 2 | 0 2 4 6 | 7 6 4 . | 0 2 4 6 | 7 9 11 9 | 7 6 4 6 | 7 . . .',
     musDrumsPop),
 
   desert: musTheme('desert', 'Wüste', 104, 50, 'phrygianDominant',
-    { lead: 'triangle', bass: 'triangle', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . 6 . | 7 . 9 . | 10 . 9 7 | 6 . . . | 7 . 6 . | 7 . 9 . | 11 . 10 9 | 7 . . .',
     '0 . . 0 | . . 0 . | 3 . . 3 | . . 4 . | 0 . . 0 | . . 0 . | 4 . . . | 0 . . .',
     '. . 7 . | . . 9 . | . . 10 . | . . 9 . | . . 7 . | . . 9 . | . . 11 . | . . 7 .',
     musDrumsFunky, 0.12),
 
   jungle: musTheme('jungle', 'Dschungel', 126, 45, 'dorian',
-    { lead: 'square', bass: 'triangle', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '0 . 3 . | 5 . 3 . | 7 . 5 3 | 2 . . . | 0 . 3 . | 5 . 7 . | 9 . 7 5 | 3 . . .',
     '0 . 0 . | . 0 . . | 3 . 3 . | . 4 . . | 0 . 0 . | . 0 . . | 5 . 4 . | 0 . . .',
     '. 7 . 10 | . 7 . 5 | . 7 . 10 | . 9 . 7 | . 7 . 10 | . 12 . 10 | . 9 . 7 | . 5 . 3',
     musDrumsFunky),
 
   beach: musTheme('beach', 'Strand', 120, 41, 'pentaMajor',
-    { lead: 'triangle', bass: 'triangle', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '2 . 4 . | 3 . 2 . | 1 . 2 . | 0 . . . | 2 . 4 . | 3 . 4 5 | 4 3 2 1 | 2 . . .',
     '0 . 4 . | 3 . 4 . | 2 . 4 . | 0 . . . | 0 . 4 . | 3 . 4 . | 4 . 3 . | 0 . . .',
     '. . 2 . | . . 3 . | . . 2 . | . . 1 . | . . 2 . | . . 4 . | . . 3 . | . . 2 .',
     musDrumsPop, 0.08),
 
   volcano: musTheme('volcano', 'Vulkan', 140, 40, 'phrygian',
-    { lead: 'sawtooth', bass: 'sawtooth', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . 7 8 | 7 . 5 . | 3 . 5 . | 7 . . . | 7 . 7 8 | 10 . 8 7 | 5 3 2 1 | 0 . . .',
     '0 0 . 0 | 0 . 0 . | 3 3 . 3 | 4 . 4 . | 0 0 . 0 | 0 . 5 . | 4 . 3 . | 0 . . .',
     '. 7 . 8 | . 7 . 5 | . 3 . 5 | . 7 . . | . 7 . 8 | . 10 . 8 | . 5 . 3 | . 0 . .',
     musDrumsDriving),
 
   mushroom: musTheme('mushroom', 'Pilzwald', 108, 46, 'major',
-    { lead: 'square', bass: 'triangle', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '4 . 2 . | 4 . 5 . | 7 . 5 4 | 2 . . . | 4 . 2 . | 4 . 5 . | 9 7 5 4 | 4 . . .',
     '0 . 7 . | 0 . 7 . | 3 . 7 . | 4 . 7 . | 0 . 7 . | 0 . 7 . | 3 . 4 . | 0 . . .',
     '. 4 . 7 | . 4 . 7 | . 5 . 9 | . 7 . 5 | . 4 . 7 | . 4 . 7 | . 9 . 7 | . 5 . 4',
     musDrumsPop, 0.1),
 
   night: musTheme('night', 'Nacht', 88, 45, 'pentaMinor',
-    { lead: 'sine', bass: 'sine', arp: 'sine' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '5 . . 3 | . . 2 . | 3 . . . | . . . . | 5 . . 6 | . . 5 3 | 2 . . . | 0 . . .',
     '0 . . . | . . 3 . | 2 . . . | . . . . | 0 . . . | . . 3 . | 4 . . . | 0 . . .',
     '. . 10 . | . . . . | . . 8 . | . . . . | . . 10 . | . . 12 . | . . 10 . | . . . .',
     musDrumsSparse),
 
   cave: musTheme('cave', 'Höhle', 92, 43, 'minor',
-    { lead: 'triangle', bass: 'sine', arp: 'sine' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '0 . . . | . . 3 . | . . . . | 2 . . . | 0 . . . | . . 5 . | 3 . 2 . | 0 . . .',
     '0 . . . | . . . . | 3 . . . | . . . . | 0 . . . | . . . . | 4 . . . | 0 . . .',
     '. . . 14 | . . . . | . . . 12 | . . . . | . . . 14 | . . . 17 | . . . 15 | . . . .',
@@ -301,7 +301,7 @@ export const MUSIC_THEMES = {
   // 2 Takten Intro (Pad/Bass, kein Lead) + 32 Takten nahtlosem Loop.
   // Themen-Id = Course-Id, themeForCourse('cybercity') trifft direkt.
   cybercity: musTheme('cybercity', 'Cyberpunk-Stadt', 126, 45, 'minor',
-    { lead: 'sawtooth', bass: 'sawtooth', arp: 'square' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . . 10 | 9 . 7 . | 5 . . 7 | 4 . . . | 7 . . 10 | 12 . 10 9 | 7 . 5 4 | 2 . 0 .',
     '0 0 7 0 | 0 0 7 0 | 5 5 12 5 | 5 5 12 5 | 3 3 10 3 | 3 3 10 3 | 4 4 11 4 | 4 4 11 4',
     '7 9 11 9 7 9 11 9 | 7 9 11 9 7 9 11 14 | 5 7 9 7 5 7 9 12 | 5 7 9 7 5 7 9 7 | ' +
@@ -311,14 +311,14 @@ export const MUSIC_THEMES = {
   // Weihnachtsmarkt: Glocken-Arp (Sine hoch), warme Streicher-Pads,
   // Walzer-naher Schwung, eigene Melodie (kein Weihnachtslied-Copy).
   christmas: musTheme('christmas', 'Weihnachtsmarkt', 112, 43, 'major',
-    { lead: 'triangle', bass: 'triangle', arp: 'sine' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '7 . 5 4 | 5 . 4 2 | 4 . 5 7 | 9 . 7 . | 7 . 5 4 | 5 . 4 2 | 2 3 4 5 | 4 . . .',
     '0 . 4 . | 3 . 4 . | 2 . 4 . | 4 . 7 . | 0 . 4 . | 3 . 4 . | 4 . 3 . | 0 . . .',
     '12 11 9 11 | 12 9 7 9 | 11 9 7 9 | 12 14 12 11 | 12 11 9 11 | 12 9 7 9 | 9 11 12 11 | 9 7 4 .',
     musDrumsPop, 0.1),
 
   generic: musTheme('generic', 'Standard', 120, 48, 'major',
-    { lead: 'square', bass: 'triangle', arp: 'triangle' },
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
     '4 . 5 . | 7 . 5 . | 4 . 2 . | 0 . . . | 4 . 5 . | 7 . 9 . | 7 5 4 2 | 4 . . .',
     '0 . 7 . | 0 . 7 . | 3 . 7 . | 4 . 7 . | 0 . 7 . | 0 . 7 . | 3 . 4 . | 0 . . .',
     '. 2 . 4 | . 5 . 4 | . 2 . 4 | . 0 . 2 | . 2 . 4 | . 5 . 7 | . 5 . 4 | . 2 . .',
@@ -395,6 +395,151 @@ export const MUSIC_JINGLES = {
   win: [[60, 1], [64, 1], [67, 1], [72, 2], [76, 1], [79, 4]],
   lose: [[64, 2], [62, 2], [60, 2], [57, 5]]
 };
+
+
+// ---------------------------------------------------------------------------
+// Instrumenten-Samples (Leon 2026-12-29: Bit-Musik komplett raus).
+// Jede Note wird als physikalisch reichhaltiges Sample gerendert und
+// gecacht: Teiltoene mit eigenen Abklingkurven, Korpus-/Vokal-Formanten,
+// Bogen-/Atem-/Anschlaggeraeusch, Vibrato mit Einsatzverzoegerung und
+// leicht verstimmte Ensemble-Stimmen. Kein roher Rechteck-/Saegezahn-
+// Oszillator als Hauptinstrument. Dieselbe Funktion rendert in Node die
+// Hoerproben, die spektral geprueft werden.
+// ---------------------------------------------------------------------------
+export const MUSIC_INSTRUMENTS = {
+  strings:  { gain:0.95, label:'Streicher-Ensemble', attack:0.16, release:0.28, noise:0.030, vibrato:0.0045, voices:3, formants:[420,1180,2850] },
+  cello:    { gain:0.8, label:'Cello/Kontrabass',   attack:0.09, release:0.24, noise:0.022, vibrato:0.0035, voices:2, formants:[260,720,1700] },
+  brass:    { gain:0.9, label:'Hoerner/Blech',      attack:0.065,release:0.20, noise:0.010, vibrato:0.0025, voices:2, formants:[520,1350,2600] },
+  woodwind: { gain:0.85, label:'Holzblaeser',        attack:0.045,release:0.16, noise:0.045, vibrato:0.0035, voices:1, formants:[640,1500,3100] },
+  choir:    { gain:1.15, label:'Chor',               attack:0.30, release:0.38, noise:0.012, vibrato:0.0040, voices:4, formants:[730,1090,2440] },
+  piano:    { gain:0.95, label:'Klavier',            attack:0.002,release:0.10, noise:0.10,  vibrato:0,      voices:1, formants:[380,1100,2600] },
+  harp:     { gain:0.82, label:'Harfe',              attack:0.003,release:0.10, noise:0.05,  vibrato:0,      voices:1, formants:[520,1400,3200] },
+  pizz:     { gain:0.95, label:'Pizzicato',          attack:0.003,release:0.05, noise:0.06,  vibrato:0,      voices:1, formants:[460,1250,2800] },
+  marimba:  { gain:0.9, label:'Marimba',            attack:0.002,release:0.05, noise:0.08,  vibrato:0,      voices:1, formants:[700,2100,4200] },
+  bells:    { gain:0.85, label:'Glocken/Celesta',    attack:0.002,release:0.10, noise:0.03,  vibrato:0,      voices:1, formants:[900,2600,5200] },
+  synthLead:{ gain:0.9, label:'Cyber-Synth-Lead',   attack:0.008,release:0.14, noise:0.004, vibrato:0.002,  voices:3, formants:[900,2400,4800] },
+  synthBass:{ gain:0.85, label:'Cyber-Synth-Bass',   attack:0.004,release:0.08, noise:0.006, vibrato:0,      voices:2, formants:[240,760,1800] },
+  synthArp: { gain:0.8, label:'Cyber-Synth-Arp',    attack:0.003,release:0.08, noise:0.004, vibrato:0,      voices:2, formants:[1000,2800,5200] }
+};
+
+function musSeededNoise(seed) {
+  let x = (seed >>> 0) || 1;
+  return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) / 4294967296) * 2 - 1; };
+}
+function musFormantGain(freq, formants) {
+  let g = 0.42;
+  for (const f of formants) {
+    const d = Math.log2(Math.max(20, freq) / f);
+    g += Math.exp(-d * d * 2.6) * 0.75;
+  }
+  return g;
+}
+
+// Rendert eine einzelne Instrumenten-Note als Mono-Float32Array.
+// duration = gehaltene Notenlaenge; Release klingt danach aus.
+export function renderInstrumentSample(kind, freq, duration = 1, sampleRate = 32000) {
+  const prof = MUSIC_INSTRUMENTS[kind] || MUSIC_INSTRUMENTS.strings;
+  const held = Math.max(0.06, Math.min(2.2, duration));
+  const total = held + prof.release;
+  const n = Math.max(1, Math.floor(total * sampleRate));
+  const out = new Float32Array(n);
+  const plucked = ['piano','harp','pizz','marimba','bells'].includes(kind);
+  const synth = kind.startsWith('synth');
+  // Teilton-Tabelle: [Frequenzfaktor, Amplitude, Abklingzeit s]
+  const partials = [];
+  if (kind === 'bells') {
+    for (const [m,a,tau] of [[1,1,1.5],[2.02,0.55,1.1],[2.74,0.42,0.75],[3.76,0.24,0.5],[5.43,0.14,0.32],[8.21,0.05,0.18]])
+      partials.push([m,a,tau]);
+  } else if (kind === 'marimba') {
+    for (const [m,a,tau] of [[1,1,0.42],[3.92,0.34,0.16],[9.24,0.07,0.06],[13.3,0.025,0.03]])
+      partials.push([m,a,tau]);
+  } else {
+    const maxHarm = Math.max(4, Math.min(18, Math.floor(9000 / Math.max(40, freq))));
+    const inharmonic = kind === 'piano' ? 0.00028 * Math.pow(440 / Math.max(40, freq), 0.7) : 0;
+    for (let h = 1; h <= maxHarm; h++) {
+      let amp;
+      if (kind === 'woodwind') amp = h === 1 ? 1 : (h % 2 ? 0.62 / h : 0.30 / h);
+      else if (kind === 'choir') amp = 1 / Math.pow(h, 1.25);
+      else if (kind === 'brass') amp = 1 / Math.pow(h, 0.82);
+      else if (synth) amp = 1 / Math.pow(h, kind === 'synthBass' ? 1.05 : 0.9);
+      else if (kind === 'piano') amp = 1 / Math.pow(h, 1.35);
+      else if (kind === 'harp' || kind === 'pizz') amp = 1 / Math.pow(h, 1.55);
+      else amp = 1 / Math.pow(h, 1.12); // Streicher/Cello
+      amp *= musFormantGain(freq * h, prof.formants);
+      const tau = plucked
+        ? (kind === 'piano' ? 1.7 : kind === 'harp' ? 1.25 : 0.38) / (1 + (h - 1) * 0.55)
+        : 99;
+      partials.push([h * Math.sqrt(1 + inharmonic * h * h), amp, tau]);
+    }
+    if (kind === 'cello' || kind === 'synthBass') partials.push([0.5, 0.72, plucked ? 0.8 : 99]);
+  }
+  const ampSum = partials.reduce((a,p) => a + p[1], 0) || 1;
+  const noise = musSeededNoise(Math.round(freq * 10) * 2654435761 ^ (kind.length * 977));
+  let lp1 = 0, lp2 = 0;
+  // Oszillatorbank mit Rotations-Rekurrenz statt Math.sin pro Sample:
+  // gleiche Teiltoene/Formanten, aber schnell genug fuer Echtzeit-Cache.
+  const oscBank = [];
+  for (let v = 0; v < prof.voices; v++) {
+    const detuneCents = prof.voices === 1 ? 0 : (v - (prof.voices - 1) / 2) * (kind === 'choir' ? 7 : 5);
+    for (let pi = 0; pi < partials.length; pi++) {
+      const [mult, amp, tau] = partials[pi];
+      const pf = freq * mult * Math.pow(2, detuneCents / 1200);
+      if (pf > sampleRate * 0.46) continue;
+      oscBank.push({ pf, amp: amp * (v === 0 ? 1 : 0.62), tau, pi, v,
+        sin: Math.sin(v * 1.7 + pi * 0.31), cos: Math.cos(v * 1.7 + pi * 0.31), ca: 1, sa: 0, gain: 0 });
+    }
+  }
+  const BLOCK = 256;
+  for (let base = 0; base < n; base += BLOCK) {
+    const t0 = base / sampleRate;
+    const vibDepth = prof.vibrato * Math.max(0, Math.min(1, (t0 - 0.22) / 0.35));
+    for (const o of oscBank) {
+      const vib = 1 + vibDepth * Math.sin(2 * Math.PI * (5.1 + o.v * 0.23) * t0 + o.v * 1.7);
+      const angle = 2 * Math.PI * o.pf * vib / sampleRate;
+      o.ca = Math.cos(angle); o.sa = Math.sin(angle);
+      let a = o.amp;
+      if (plucked) a *= Math.exp(-t0 / Math.max(0.02, o.tau));
+      else if (kind === 'brass' && o.pi > 1) a *= 0.45 + 0.55 * Math.min(1, t0 / 0.22);
+      else if (synth && o.pi > 2) a *= Math.exp(-t0 * 1.6) * 0.8 + 0.2;
+      o.gain = a;
+      const norm = Math.hypot(o.sin, o.cos) || 1; o.sin /= norm; o.cos /= norm;
+    }
+    const end = Math.min(n, base + BLOCK);
+    for (let i = base; i < end; i++) {
+      const t = i / sampleRate;
+      let env;
+      if (plucked) env = Math.min(1, t / prof.attack) * (0.25 + 0.75 * Math.exp(-t * (kind === 'pizz' ? 5.5 : 1.15)));
+      else {
+        const atk = Math.min(1, t / prof.attack);
+        env = atk * atk * (3 - 2 * atk);
+        if (t > held) env *= Math.exp(-(t - held) / (prof.release * 0.42));
+        else env *= 0.92 + 0.08 * Math.sin(t * 2.1);
+      }
+      if (t > held && plucked) env *= Math.exp(-(t - held) / 0.08);
+      let sample = 0;
+      for (const o of oscBank) {
+        sample += o.gain * o.sin;
+        const ns = o.sin * o.ca + o.cos * o.sa;
+        o.cos = o.cos * o.ca - o.sin * o.sa;
+        o.sin = ns;
+      }
+      sample /= ampSum * (prof.voices === 1 ? 1 : 1.55);
+      const raw = noise();
+      lp1 += 0.18 * (raw - lp1); lp2 += 0.035 * (raw - lp2);
+      const breath = (lp1 - lp2) * 2.4;
+      const noiseEnv = plucked ? Math.exp(-t * 55) : Math.min(1, t / prof.attack) * (t > held ? Math.exp(-(t-held)/0.1) : 1);
+      sample += breath * prof.noise * noiseEnv;
+      let y = sample * env;
+      if (synth) y = Math.tanh(y * (kind === 'synthBass' ? 2.1 : 1.55)) * 0.78;
+      out[i] = y;
+    }
+  }
+  // Auf festen Spitzenpegel normalisieren (kein Clipping, klare Toene).
+  let peak = 0, rms = 0; for (const v of out) { peak = Math.max(peak, Math.abs(v)); rms += v * v; }
+  rms = Math.sqrt(rms / n);
+  if (peak > 0 && rms > 0) { const g = Math.min(0.86 / peak, 0.24 / rms); for (let i = 0; i < n; i++) out[i] *= g; }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // Engine (WebAudio, lazy: AudioContext entsteht erst in start()/jingle(),
@@ -633,84 +778,38 @@ export function createMusicEngine(options = {}) {
     src.stop(time + dur + 0.02);
   }
 
-  // --- Instrumente (online-41): synthetisiertes Orchester / Electro ---
-  // Jede Stimme ist ein eigenes Klangrezept aus Oszillator-Ensemble,
-  // Harmonischen, Formant-Filtern und Huellkurve — keine Samples,
-  // keine 8-Bit-Square-Leads mehr.
+  // --- Instrumente: gerenderte Samples statt roher Oszillatoren ---
+  const sampleCache = new Map();
+  function instrumentBuffer(kind, freq, dur) {
+    const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+    const held = Math.round(Math.max(0.08, Math.min(1.4, dur)) * 10) / 10;
+    const key = kind + '|' + midi + '|' + held;
+    if (!sampleCache.has(key)) {
+      if (sampleCache.size > 420) sampleCache.clear();
+      const rate = Math.min(24000, ctx.sampleRate || 24000);
+      const data = renderInstrumentSample(kind, noteFreq(midi), held, rate);
+      const buffer = ctx.createBuffer(1, data.length, rate);
+      buffer.getChannelData(0).set(data);
+      sampleCache.set(key, buffer);
+    }
+    return sampleCache.get(key);
+  }
   function playInstrument(kind, freq, time, dur, gainValue, opts = {}) {
     const verb = opts.verb ?? 0.5, delay = opts.delay ?? 0, pan = opts.pan ?? 0;
-    switch (kind) {
-      case 'strings': // Streicher-Ensemble: 3 verstimmte Saegen, langsamer Bogen
-        playTone(freq, time, dur, 'sawtooth', gainValue, opts.filter ?? 2400,
-          { detune: 9, attack: opts.attack ?? Math.min(0.28, dur * 0.35), vibrato: true,
-            harmonics: [[2, 0.35], [3, 0.14]], pan, verb, delay, bus: opts.bus });
-        playTone(freq, time, dur, 'sawtooth', gainValue * 0.55, 1500,
-          { attack: opts.attack ?? Math.min(0.35, dur * 0.4), harmonics: [[2, 0.25]],
-            pan: -pan * 0.7, verb, bus: opts.bus });
-        break;
-      case 'pizz': // Pizzicato: kurzer gezupfter Streicher
-        playTone(freq, time, Math.min(dur, 0.32), 'triangle', gainValue, 3200,
-          { attack: 0.004, harmonics: [[2, 0.5], [3, 0.22], [4, 0.08]], pan, verb: verb * 0.7, delay });
-        break;
-      case 'brass': // Hoerner/Blech: Schwellton mit Oberton-Glanz
-        playTone(freq, time, dur, 'sawtooth', gainValue, opts.filter ?? 2100,
-          { detune: 5, attack: opts.attack ?? Math.min(0.16, dur * 0.3), vibrato: true,
-            harmonics: [[2, 0.55], [3, 0.3], [4, 0.16]], pan, verb, delay, bus: opts.bus });
-        break;
-      case 'woodwind': // Floete/Klarinette: Sinus + Atem, weiche Harmonische
-        playTone(freq, time, dur, 'sine', gainValue, 3600,
-          { attack: Math.min(0.09, dur * 0.25), vibrato: true,
-            harmonics: [[2, 0.32, 'triangle'], [3, 0.08]], pan, verb, delay });
-        break;
-      case 'choir': // Chor: Formant-Bandpaesse (Vokal) ueber Saege/Sinus
-        for (const [formant, fg] of [[730, 1], [1090, 0.55], [2440, 0.22]]) {
-          playTone(freq, time, dur, 'sawtooth', gainValue * fg, formant,
-            { filterType: 'bandpass', filterQ: 2.2, detune: 7,
-              attack: Math.min(0.4, dur * 0.45), vibrato: true, pan, verb: verb * 1.2, bus: opts.bus });
-        }
-        playTone(freq, time, dur, 'sine', gainValue * 0.5, 900,
-          { attack: Math.min(0.4, dur * 0.45), pan, verb, bus: opts.bus });
-        break;
-      case 'harp': // Harfe: gezupft, langer Nachklang
-        playTone(freq, time, Math.max(dur, 0.7), 'triangle', gainValue, 5200,
-          { attack: 0.003, harmonics: [[2, 0.45], [3, 0.18], [4, 0.07]], pan, verb, delay });
-        break;
-      case 'piano': // Klavier-artig: Anschlag + fallende Harmonische
-        playTone(freq, time, Math.max(dur, 0.8), 'triangle', gainValue, 4200,
-          { attack: 0.002, harmonics: [[2, 0.55], [3, 0.28], [4, 0.14], [5, 0.06]], pan, verb, delay });
-        playNoise(time, 0.015, gainValue * 0.25, 'bandpass', 2800, pan);
-        break;
-      case 'bells': // Glocken/Celesta: inharmonische Teiltoene
-        playTone(freq, time, Math.max(dur, 0.9), 'sine', gainValue, 9000,
-          { attack: 0.002, harmonics: [[2.76, 0.42], [5.4, 0.16], [8.9, 0.05]], pan, verb: verb * 1.1, delay });
-        break;
-      case 'marimba':
-        playTone(freq, time, Math.min(Math.max(dur, 0.3), 0.5), 'sine', gainValue, 3000,
-          { attack: 0.003, harmonics: [[3.9, 0.3], [9.2, 0.06]], pan, verb: verb * 0.7, delay });
-        break;
-      case 'cello': // Cello/Kontrabass gestrichen
-        playTone(freq, time, dur, 'sawtooth', gainValue, 950,
-          { detune: 4, attack: Math.min(0.14, dur * 0.3), vibrato: true,
-            harmonics: [[2, 0.4], [3, 0.16]], pan, verb: verb * 0.7 });
-        playTone(freq / 2, time, dur, 'sine', gainValue * 0.7, 260, { attack: 0.03, pan });
-        break;
-      case 'synthLead': // Cyber-Lead: Supersaw mit Drive
-        playTone(freq, time, dur, 'sawtooth', gainValue, opts.filter ?? 3800,
-          { detune: 14, drive: 2.2, attack: 0.006, filterSweep: true,
-            harmonics: [[2, 0.3]], pan, verb, delay });
-        break;
-      case 'synthBass': // Verzerrter Puls-Bass + Sub
-        playTone(freq, time, dur, 'sawtooth', gainValue, 720,
-          { drive: 3.4, attack: 0.004, filterSweep: true, harmonics: [[2, 0.35]], pan });
-        playTone(freq / 2, time, dur, 'sine', gainValue * 0.95, 200, { attack: 0.003, pan });
-        break;
-      case 'synthArp':
-        playTone(freq, time, Math.min(dur, 0.34), 'sawtooth', gainValue, 4600,
-          { detune: 11, drive: 1.6, attack: 0.003, pan, verb, delay });
-        break;
-      default:
-        playTone(freq, time, dur, 'triangle', gainValue, 4000, { pan, verb, delay });
-    }
+    const src = ctx.createBufferSource();
+    src.buffer = instrumentBuffer(kind, freq, dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainValue * ((MUSIC_INSTRUMENTS[kind]||{}).gain ?? 1), time);
+    let dest = opts.bus || master;
+    if (pan && typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+      gain.connect(p); p.connect(dest);
+    } else gain.connect(dest);
+    if (verbSend && verb) { const send = ctx.createGain(); send.gain.value = verb; gain.connect(send); send.connect(verbSend); }
+    if (delaySend && delay) { const send = ctx.createGain(); send.gain.value = delay; gain.connect(send); send.connect(delaySend); }
+    src.connect(gain);
+    src.onended = () => { try { src.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+    src.start(time);
   }
 
   function playTimpani(time, gainValue, freq = 82) {
@@ -747,6 +846,27 @@ export function createMusicEngine(options = {}) {
     cyber:          { lead:'synthLead',harmony:'synthArp', bass:'synthBass',arp:'synthArp', pad:['synthArp','choir'],   perc:'industrial' }
   };
 
+  let prewarmTimer = null;
+  function prewarmTheme(th) {
+    if (typeof setTimeout !== 'function' || !ctx) return;
+    const arr = musArrangements[th.production?.family] || musArrangements.pastoral;
+    const jobs = new Map();
+    const add = (kind, midi, dur) => jobs.set(kind+'|'+midi+'|'+dur, [kind, noteFreq(midi), dur]);
+    for (let i = 0; i < th.totalSteps; i++) {
+      if (th.lead[i] != null) add(arr.lead, degreeToMidi(th.root+24, th.scale, th.lead[i]), 0.7);
+      if (th.bass[i] != null) add(arr.bass, degreeToMidi(th.root, th.scale, th.bass[i]), 0.6);
+      if (th.arp[i] != null) add(arr.arp, degreeToMidi(th.root+24, th.scale, th.arp[i]), 0.5);
+    }
+    const queue = [...jobs.values()];
+    if (prewarmTimer !== null) clearTimeout(prewarmTimer);
+    const next = () => {
+      const job = queue.shift();
+      if (!job) { prewarmTimer = null; return; }
+      try { instrumentBuffer(job[0], job[1], job[2]); } catch { /* ignore */ }
+      prewarmTimer = setTimeout(next, 40);
+    };
+    prewarmTimer = setTimeout(next, 120);
+  }
   function scheduleStep(stepIndex, time) {
     const stepDur = 60 / theme.bpm / 2; // Achtelnoten
     const t = theme.swing && stepIndex % 2 === 1 ? time + theme.swing * stepDur : time;
@@ -764,7 +884,7 @@ export function createMusicEngine(options = {}) {
       chord.forEach(([deg, pan], i) => {
         const kind = arr.pad[i % arr.pad.length];
         playInstrument(kind, noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
-          t, stepDur * 8.6, (soft ? 0.045 : 0.06) * prod.pad * (kind === 'choir' ? 0.8 : 1),
+          t, stepDur * 8.6, (soft ? 0.034 : 0.042) * prod.pad * (kind === 'choir' ? 0.8 : 1),
           { pan, verb: prod.verb, bus: padBus });
       });
       // Blech-Akzent alle 4 Takte (nicht im Intro, nicht Lounge).
@@ -779,11 +899,11 @@ export function createMusicEngine(options = {}) {
     const leadDeg = theme.lead[stepIndex % theme.lead.length];
     if (leadDeg !== null && leadDeg !== undefined) {
       playInstrument(arr.lead, noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
-        t, stepDur * (soft ? 3.2 : 2.4), soft ? 0.1 : 0.125,
+        t, stepDur * (soft ? 3.2 : 2.6), soft ? 0.13 : 0.17,
         { verb: prod.verb, delay: prod.delay * 0.6 });
       // Harmonie-Stimme eine Terz darunter (Viola/Horn/Klavier links).
       playInstrument(arr.harmony, noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
-        t, stepDur * (soft ? 3.2 : 2.4), soft ? 0.035 : 0.055,
+        t, stepDur * (soft ? 3.2 : 2.6), soft ? 0.026 : 0.04,
         { pan: 0.28, verb: prod.verb * 0.9, bus: padBus });
     }
     const bassDeg = theme.bass[stepIndex % theme.bass.length];
@@ -797,9 +917,10 @@ export function createMusicEngine(options = {}) {
       }
     }
     const arpDeg = theme.arp[stepIndex % theme.arp.length];
-    if (arpDeg !== null && arpDeg !== undefined) {
+    const arpAudible = prod.family === 'cyber' || prod.family === 'christmas' || stepIndex % 2 === 0;
+    if (arpAudible && arpDeg !== null && arpDeg !== undefined) {
       playInstrument(arr.arp, noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
-        t, stepDur * 1.4, soft ? 0.04 : 0.06,
+        t, stepDur * 1.8, soft ? 0.045 : 0.065,
         { pan: stepIndex % 2 ? 0.55 : -0.55, verb: prod.verb, delay: prod.delay, bus: padBus });
       // Gegenlinie: Pizzicato/Harfe eine Oktave tiefer auf geraden Steps.
       if (stepIndex % 2 === 0 && prod.family !== 'cyber') {
@@ -915,6 +1036,7 @@ export function createMusicEngine(options = {}) {
       if (!ensureContext()) return false;
       theme = MUSIC_THEMES[id];
       pendingTheme = null;
+      prewarmTheme(theme);
       step = 0;
       paused = false;
       nextNoteTime = ctx.currentTime + 0.06;

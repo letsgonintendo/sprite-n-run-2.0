@@ -130,7 +130,7 @@ const menusVmSrc = menusSrc
     'parseInviteCode=()=>null,diagnosisText=()=>"",drawQr=()=>false,'+
     'makeFriendCode=()=>"AAAA-2222",normalizeFriendCode=()=>null,'+
     'sanitizeFriends=()=>[],addFriendLocal=()=>({friends:[],error:null}),'+
-    'filterLobbies=()=>[],OFFICIAL_SERVER_NAME="Official",OFFICIAL_ROOM_CODE="GEESUS",normalizeServerUrl=()=>null,'+
+    'filterLobbies=()=>[],OFFICIAL_SERVER_NAME="Official",OFFICIAL_ROOM_CODE="GEESUS",normalizeServerUrl=()=>null,DEFAULT_SERVER_URL="",'+
     'INPUT_PACKET_EVERY=6,inputPacketMessage=()=>({}),inputResyncMessages=()=>[],applyInputMessage=()=>0,'+
     'VOICE_SAMPLE_RATE=8000,VOICE_CHUNK_SAMPLES=800,voiceEncodeChunk=()=>({d:"",lvl:0}),'+ 
     'voiceDecodeChunk=()=>null,sanitizeTtsText=t=>t||null;')
@@ -140,7 +140,7 @@ const menusVmSrc = menusSrc
     'readAutoSave=()=>null;')
   .replace(/import \{ drawPortrait, drawSoulSprite \} from '.\/art\.js\?v=online-41';/,
     "const drawPortrait=()=>{};const drawSoulSprite=()=>{};")
-  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=online-41';/,
+  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=online-46';/,
     "const createMusicEngine=()=>({setVolume(){},setMuted(){},unlock(){},current:()=>null,isPaused:()=>false,start(){},resume(){},pause(){},jingle(){}});const themeForCourse=()=>'menu';")
   .replace(/import \{[^}]*\} from '.\/basic\.js\?v=online-41';/,
     "const touchLayoutPreview=(gw,gh,aw,ah)=>{const scale=Math.min(aw/gw,ah/gh);return{gameWidth:gw,gameHeight:gh,scale,width:gw*scale,height:gh*scale,aspect:gw/gh}};const clampTouchLayoutCenter=(id,x,y)=>[x,y];const FOV_SPECS={landscape:{min:.5,max:1.6,step:.05,def:1.25},portrait:{min:.2,max:1.6,step:.05,def:.55}};const clampFov=(z,o='landscape')=>Math.max(FOV_SPECS[o].min,Math.min(FOV_SPECS[o].max,Number.isFinite(z)?z:FOV_SPECS[o].def));const fovOrientation=(w,h)=>h>w?'portrait':'landscape';const HUD_ELEMENTS=[{id:'badge',label:'Spieler-Anzeige'},{id:'percent',label:'Prozente'},{id:'pause',label:'Pause'}];const HUD_PLAYER_COLORS=['#2563eb','#dc2626','#16a34a','#9333ea'];const normalizeHudByPlayer=(l)=>[0,1,2,3].map(i=>({badge:{x:l?.[i]?.badge?.x??null,y:l?.[i]?.badge?.y??null,scale:l?.[i]?.badge?.scale??1,opacity:l?.[i]?.badge?.opacity??1},percent:{x:l?.[i]?.percent?.x??null,y:l?.[i]?.percent?.y??null,scale:l?.[i]?.percent?.scale??1,opacity:l?.[i]?.percent?.opacity??1},pause:{x:l?.[i]?.pause?.x??null,y:l?.[i]?.pause?.y??null,scale:l?.[i]?.pause?.scale??1,opacity:l?.[i]?.pause?.opacity??1}}));const defaultHudConfig=()=>normalizeHudByPlayer()[0];const hudElementCenter=(cfg,id,player,mode)=>({x:cfg?.[id]?.x??50,y:cfg?.[id]?.y??50,scale:cfg?.[id]?.scale??1,opacity:cfg?.[id]?.opacity??1,custom:cfg?.[id]?.x!=null});const canvasSizeForStage=(w,h)=>({width:1280,height:720,orientation:'landscape'});const splitScreenViewports=(w,h,mode)=>[{player:0,x:0,y:0,w,h}];const playerCountForMode=(mode)=>mode==='3p'?3:mode==='4p'?4:2;const normalizeDeviceAssign=(l)=>Array.isArray(l)?l:['keyboard','pad0','pad1','pad2'];const defaultDeviceAssign=()=>['keyboard','pad0','pad1','pad2'];const assignDeviceSwap=(l)=>l;const normalizeFovByOrientation=(v={},legacy)=>({landscape:clampFov(v.landscape??legacy,'landscape'),portrait:clampFov(v.portrait,'portrait')});")
