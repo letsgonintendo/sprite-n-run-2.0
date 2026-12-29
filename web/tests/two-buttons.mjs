@@ -184,14 +184,14 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(basic.includes("Schnellangriff:['KeyF']") && basic.includes("Spezialangriff:['KeyG']") &&
      basic.includes("Schnellangriff:['Period']") && basic.includes("Spezialangriff:['Slash']"),
      'Tastatur P1 F/G, P2 Punkt/Schraegstrich');
-  ok(basic.includes("Schnellangriff:[2,'rstickLeft'") &&
-     basic.includes("Spezialangriff:[1,'rstickLeft'"),
+  ok(basic.includes("Schnellangriff:[2]") &&
+     basic.includes("Spezialangriff:[1]"),
      'Controller: linker Knopf Schnell, rechter Spezial');
   ok(basic.includes('touch.special') && basic.includes('specialPressed'),
      'Touch-Spezial verdrahtet');
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('online-91') && sw.includes('online-91'),'Cache-Bust online-91');
+  ok(html.includes('online-92') && sw.includes('online-92'),'Cache-Bust online-92');
 }
 console.log(`two-buttons tests ${n} ok`);

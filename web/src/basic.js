@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-91';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-92';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-91';
+  from './art.js?v=online-92';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-91';
-import { directPad } from './direct-controller.js?v=online-91';
+  from './online.js?v=online-92';
+import { directPad } from './direct-controller.js?v=online-92';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1677,6 +1677,22 @@ export function cstickQuickKindFor(dir, p, wasRunning) {
 export function cstickHeavyKindFor(dir) {
   return dir === 'up' ? 'screw' : dir === 'down' ? 'bomb'
     : (dir === 'left' || dir === 'right') ? 'missile' : '';
+}
+// Je Richtung individuell Quick/Heavy (Leon online-92):
+// Stick-Attacks sind nicht entbindbar und stehen nicht in
+// der Tastenbelegung; nur das Panel ueber der Belegung
+// stellt jede Richtung per Switch um (Auto-Save je Spieler).
+export const RSTICK_DIRS = ['up','down','left','right'];
+export function rstickModeForDir(dirs, dir) {
+  return dirs?.[dir] === 'heavy' ? 'heavy' : 'quick';
+}
+export function normalizeRstickDirs(raw, legacyMode) {
+  const base = legacyMode === 'heavy' ? 'heavy' : 'quick';
+  const out = {};
+  for (const d of RSTICK_DIRS)
+    out[d] = raw?.[d] === 'heavy' || raw?.[d] === 'quick'
+      ? raw[d] : base;
+  return out;
 }
 export function specialKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
@@ -8726,12 +8742,12 @@ if (typeof document !== 'undefined') {
     {Stampfattacke:['Digit1'],Leiter:['Digit3']},{Stampfattacke:['Digit2'],Leiter:['Digit4']}];
   const defaultPadBinds=()=>Array.from({length:4},()=>({
     Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
-    Schnellangriff:[2,'rstickLeft','rstickRight','rstickUp','rstickDown'],
-    Spezialangriff:[1,'rstickLeft','rstickRight','rstickUp','rstickDown'],
+    Schnellangriff:[2],
+    Spezialangriff:[1],
     Schild:[6,7],Greifen:[4,5],
     Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9],Chat:[8]}));
-    // Rechter Stick Richtung = Quick Attack (Leon), je
-    // Richtung in der Belegung loeschbar; Klick (11) bleibt Leiter.
+    // Rechter Stick = Attack je Richtung (Panel, nicht
+    // entbindbar, nicht in der Belegung); Klick (11) Leiter.
     // Chat (Leon online-41): Controller Minus/View/Create (8)
     // ist frei und in der Knopfbelegung aenderbar.
     // Leon: Leiter = rechter Stick reindruecken (11),
@@ -8753,15 +8769,10 @@ if (typeof document !== 'undefined') {
       return out;
     });
     const padBinds=norm(raw.pad,defaultPadBinds());
-    // Migration online-91: rechter Stick = Quick je Richtung.
-    // Nur einmal ergaenzen (Flag), danach respektiert das
-    // Spiel, wenn Leon Richtungen wieder loescht.
-    if(!raw.rstickQuickV1) padBinds.forEach(b=>{
-      for(const t of ['rstickLeft','rstickRight','rstickUp','rstickDown']){
-        if(!b.Schnellangriff.includes(t)) b.Schnellangriff.push(t);
-        if(!b.Spezialangriff.includes(t)) b.Spezialangriff.push(t);
-      }
-    });
+    // Online-92: Stick-Attack-Tokens aus der Belegung
+    // entfernen (nicht angezeigt, nicht loeschbar).
+    padBinds.forEach(b=>{ for(const a of BIND_ACTIONS)
+      b[a]=(b[a]||[]).filter(v=>!String(v).startsWith('rstick')); });
     // Migration alter Standard (Stampf=RS 11, keine Leiter):
     // nur unveraenderte Standards umstellen, eigene Belegung bleibt.
     padBinds.forEach((b,i)=>{
@@ -8787,8 +8798,9 @@ if (typeof document !== 'undefined') {
         right:{x:raw.calibration?.[i]?.right?.x||0,
                y:raw.calibration?.[i]?.right?.y||0}})),
       sprintMode:raw.sprintMode==='hold'?'hold':'toggle',
-      rstickAttackMode:Array.from({length:4},(_,i)=>
-        raw.rstickAttackMode?.[i]==='heavy'?'heavy':'quick')};
+      rstickAttackDirs:Array.from({length:4},(_,i)=>
+        normalizeRstickDirs(raw.rstickAttackDirs?.[i],
+          raw.rstickAttackMode?.[i]))};
   };
   loadCustomBindings();
   addEventListener('snr-bindings',loadCustomBindings);
@@ -8963,9 +8975,7 @@ if (typeof document !== 'undefined') {
     const rx=axis(pad?.axes?.[2],cal.right.x,dz.right);
     const ry=axis(pad?.axes?.[3],cal.right.y,dz.right);
     const stick={stickLeft:ax<-0.55,stickRight:ax>0.55,
-      stickUp:ay<-0.55,stickDown:ay>0.55,
-      rstickLeft:rx<-0.55,rstickRight:rx>0.55,
-      rstickUp:ry<-0.55,rstickDown:ry>0.55};
+      stickUp:ay<-0.55,stickDown:ay>0.55};
     // Analoge Trigger (GameCube L/R) zaehlen ab 35 % Weg, auch
     // wenn der Browser pressed erst beim digitalen Klick setzt.
     const padBtn=b=>!!pad?.buttons?.[b]?.pressed||
@@ -8975,8 +8985,7 @@ if (typeof document !== 'undefined') {
     const held=action=>(assign.keyboardMouse&&
         (boundKey(action,i)||boundMouse(action,i)))||
       boundPad(action);
-    // Schnell-Knopf ohne rechte-Stick-Tokens: die sind Flicks
-    // (eigene Kante unten), kein gehaltener Quick.
+    // Schnell-Knopf: rechter Stick ist Flick (unten).
     const quickKey=(assign.keyboardMouse&&
         (boundKey('Schnellangriff',i)||boundMouse('Schnellangriff',i)))||
       (customBindings.pad[i]?.Schnellangriff||[])
@@ -8984,15 +8993,11 @@ if (typeof document !== 'undefined') {
           :!String(b).startsWith('rstick')&&!!stick[b]);
     const flick=rightStickQuickDirection(rx,ry,cstickState[i],dz.right);
     cstickState[i]=flick.state;
-    const cstickToken=flick.pressed
-      ?'rstick'+flick.pressed[0].toUpperCase()+flick.pressed.slice(1):'';
-    const cstickMode=customBindings.rstickAttackMode?.[i]==='heavy'
-      ?'heavy':'quick';
-    const cstickAction=cstickMode==='heavy'
-      ?'Spezialangriff':'Schnellangriff';
-    const cstickDir=pad&&cstickToken&&
-      (customBindings.pad[i]?.[cstickAction]||[]).includes(cstickToken)
-      ?flick.pressed:'';
+    // Nicht entbindbar: Flick loest immer aus, Modus je
+    // Richtung aus dem Panel (Auto-Save je Spieler).
+    const cstickDir=pad?flick.pressed:'';
+    const cstickMode=rstickModeForDir(
+      customBindings.rstickAttackDirs?.[i],cstickDir);
     const specialKey=(assign.keyboardMouse&&
         (boundKey('Spezialangriff',i)||boundMouse('Spezialangriff',i)))||
       (customBindings.pad[i]?.Spezialangriff||[])
@@ -12966,5 +12971,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-91',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-92',{updateViaCache:'none'}).catch(() => {});
 }

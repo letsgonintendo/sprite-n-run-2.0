@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-91';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-91';
+import { MAPS } from './maps.js?v=online-92';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-92';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-91';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-91';
+  from './device-tts.js?v=online-92';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-92';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-91';
+  from './chat.js?v=online-92';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-91';
+  from './online.js?v=online-92';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-91';
+  from './autosave.js?v=online-92';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-91';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-92';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-91';
+  disconnectDirectController } from './direct-controller.js?v=online-92';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1777,7 +1777,7 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  // online-91: gespeicherter Offen/Minimiert-Zustand darf das
+  // online-92: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
@@ -2971,12 +2971,13 @@ const defaultKeyBinds=()=>[
 ];
 const defaultPadBinds=()=>Array.from({length:4},()=>({
   Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
-  Schnellangriff:[2,'rstickLeft','rstickRight','rstickUp','rstickDown'],
-  Spezialangriff:[1,'rstickLeft','rstickRight','rstickUp','rstickDown'],
+  Schnellangriff:[2],
+  Spezialangriff:[1],
   Schild:[6,7],Greifen:[4,5],
   Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9],Chat:[8]}));
-  // Rechter Stick Richtung = Quick Attack je Richtung
-  // (loeschbar), rechter Stick Klick (11) bleibt Leiter.
+  // Rechter Stick = Attack je Richtung, nur im Panel ueber
+  // der Belegung umstellbar, nicht entbindbar/angezeigt.
+  // Rechter Stick Klick (11) bleibt Leiter.
   // Leon: Leiter = rechter Stick (11), Stampf = linker Stick (10).
 const defaultMulti=()=>Array.from({length:4},()=>({
   Sprung:true,Schild:true,Greifen:true}));
@@ -3089,12 +3090,10 @@ function loadBindings(){
   const multiKind=kind=>defaultMulti().map((def,i)=>
     ({...def,...(raw.multi?.[kind]?.[i]||{})}));
   const padBinds=norm(raw.pad,defaultPadBinds());
-  if(!raw.rstickQuickV1) padBinds.forEach(b=>{
-    for(const t of ['rstickLeft','rstickRight','rstickUp','rstickDown']){
-      if(!b.Schnellangriff.includes(t)) b.Schnellangriff.push(t);
-      if(!b.Spezialangriff.includes(t)) b.Spezialangriff.push(t);
-    }
-  });
+  // Online-92: Stick-Tokens raus aus der Belegung (wie
+  // Stick-Movement nicht angezeigt, nicht loeschbar).
+  padBinds.forEach(b=>{ for(const a of BIND_ACTIONS)
+    b[a]=(b[a]||[]).filter(v=>!String(v).startsWith('rstick')); });
   padBinds.forEach((b,i)=>{ // alter Standard Stampf=RS -> LS, Leiter=RS
     const saved=raw.pad?.[i];
     if(saved&&!Object.hasOwn(saved,'Leiter')&&
@@ -3104,7 +3103,7 @@ function loadBindings(){
         (b.Stampfattacke||[]).includes(11)&&
         (b.Stampfattacke||[]).length>1) b.Leiter=[];
   });
-  return {version:2,rstickQuickV1:true,
+  return {version:2,
     key:norm(raw.key,defaultKeyBinds()),mouse,
     pad:padBinds,
     multi:{key:multiKind('key'),pad:multiKind('pad')},
@@ -3118,8 +3117,14 @@ function loadBindings(){
       right:{x:raw.calibration?.[i]?.right?.x||0,
              y:raw.calibration?.[i]?.right?.y||0}})),
     sprintMode:raw.sprintMode==='hold'?'hold':'toggle',
-    rstickAttackMode:Array.from({length:4},(_,i)=>
-      raw.rstickAttackMode?.[i]==='heavy'?'heavy':'quick')};
+    rstickAttackDirs:Array.from({length:4},(_,i)=>{
+      const base=raw.rstickAttackMode?.[i]==='heavy'
+        ?'heavy':'quick'; const src=raw.rstickAttackDirs?.[i];
+      const out={};
+      for(const d of ['up','down','left','right'])
+        out[d]=src?.[d]==='heavy'||src?.[d]==='quick'
+          ?src[d]:base;
+      return out; })};
 }
 function saveBindings(bindings){
   store.set('bindings',bindings);
@@ -3169,6 +3174,32 @@ function openEditor(title){
     <div class="editor-layout-spacer" id="editorLayoutSpacer" aria-hidden="true"></div>
     <p class="editor-status" id="edStatus" role="status"></p>
     <div class="pad-bind-spacer" aria-hidden="true"></div>
+    ${kind==='pad'?`<details class="rstick-attack-settings"
+        id="edRstickAttack">
+      <summary data-focus-key="rstick-panel">🎮 Rechter Stick: Quick / Heavy Attacks</summary>
+      <div class="rstick-cross" role="group"
+        aria-label="Rechter Stick je Richtung Quick oder Heavy">
+        <span></span>
+        <button type="button" class="rstick-switch menu-item"
+          data-rstick-dir="up" data-focus-key="rstick-up"
+          role="switch"></button>
+        <span></span>
+        <button type="button" class="rstick-switch menu-item"
+          data-rstick-dir="left" data-focus-key="rstick-left"
+          role="switch"></button>
+        <div class="rstick-live" aria-hidden="true">
+          <span class="rstick-live-dot" id="edRstickDot">R</span>
+        </div>
+        <button type="button" class="rstick-switch menu-item"
+          data-rstick-dir="right" data-focus-key="rstick-right"
+          role="switch"></button>
+        <span></span>
+        <button type="button" class="rstick-switch menu-item"
+          data-rstick-dir="down" data-focus-key="rstick-down"
+          role="switch"></button>
+        <span></span>
+      </div>
+    </details>`:''}
     <div class="mapping-head mapping-header-row" aria-hidden="true">
       <span class="mapping-col mapping-col-action">Aktion</span>
       <span class="mapping-col">${kind==='pad'?'🎮 Controller':'⌨ Tastatur + Maus'}</span>
@@ -3214,29 +3245,7 @@ function openEditor(title){
         <button type="button" class="menu-item menu-bar" id="edResetCalibration">Kalibrierung zurücksetzen</button>
       </div>
       <div class="editor-row"><span id="edStickValues" class="stick-values"></span></div>
-      <details class="rstick-attack-settings" id="edRstickAttack">
-        <summary>🎮 Rechter Stick: Quick / Heavy Attacks</summary>
-        <p class="editor-status">Richtung flicken macht Quick
-          oder Heavy Attacks – Auswahl je Spieler, Auto-Save.
-          Richtungen und Reihenfolge bleiben exakt gleich:
-          nicht laufen = Angriff zuerst, laufen = Laufen zuerst
-          (Quick: Fast Attack). Luft exakt wie Richtung+Angriff:
-          Quick hoch = 145°-Wirbel, Heavy hoch = Fußball,
-          Heavy runter = Bombe, Heavy Seite = Rakete.
-          Halten feuert nicht erneut, Neutral macht nichts,
-          rechter Stick reindrücken bleibt Leiter.</p>
-        <div class="editor-row" role="group"
-          aria-label="Rechter Stick Quick oder Heavy wählen">
-          <button type="button" class="menu-item menu-bar"
-            data-rstick-mode="quick"
-            data-focus-key="rstick-quick">⚔ Quick Attacks</button>
-          <button type="button" class="menu-item menu-bar"
-            data-rstick-mode="heavy"
-            data-focus-key="rstick-heavy">✦ Heavy Attacks</button>
-        </div>
-        <p class="editor-status" id="edRstickModeStatus"
-          role="status"></p>
-      </details>`:''}
+      `:''}
   </div>`;
   const status=panel.querySelector('#edStatus');
   const layoutTop=panel.querySelector('#editorLayoutTop');
@@ -3278,9 +3287,7 @@ function openEditor(title){
   const typeForPlayer=()=>effectivePadType(bindings,player,padForPlayer());
   const padLabel=(input,type=typeForPlayer())=>{
     const stick={stickLeft:'Linker Stick ←',stickRight:'Linker Stick →',
-      stickUp:'Linker Stick ↑',stickDown:'Linker Stick ↓',
-      rstickLeft:'Rechter Stick ←',rstickRight:'Rechter Stick →',
-      rstickUp:'Rechter Stick ↑',rstickDown:'Rechter Stick ↓'};
+      stickUp:'Linker Stick ↑',stickDown:'Linker Stick ↓'};
     return stick[input]||PAD_TYPES[type].labels[input]||`Button ${input}`;
   };
   const inputLabel=input=>kind==='pad'?padLabel(input)
@@ -3403,17 +3410,20 @@ function openEditor(title){
         :'🏃 Sprint: Gedrückt halten';
       sprintBtn.setAttribute('aria-pressed',String(toggle));
     }
-    panel.querySelectorAll('[data-rstick-mode]').forEach(b=>{
-      const on=b.dataset.rstickMode===
-        (bindings.rstickAttackMode?.[player]||'quick');
-      b.classList.toggle('selected',on);
-      b.setAttribute('aria-pressed',String(on));
+    const RSTICK_ARROW={up:'↑',down:'↓',left:'←',right:'→'};
+    panel.querySelectorAll('[data-rstick-dir]').forEach(b=>{
+      const dir=b.dataset.rstickDir;
+      const heavy=bindings.rstickAttackDirs?.[player]?.[dir]
+        ==='heavy';
+      b.textContent=`${RSTICK_ARROW[dir]} `+
+        (heavy?'✦ Heavy':'⚔ Quick');
+      b.classList.toggle('is-heavy',heavy);
+      b.classList.toggle('selected',heavy);
+      b.setAttribute('aria-checked',String(heavy));
+      b.setAttribute('aria-label',
+        `Rechter Stick ${dir}: ${heavy?'Heavy':'Quick'} – `+
+        'tippen zum Umschalten');
     });
-    const rstickStatus=panel.querySelector('#edRstickModeStatus');
-    if(rstickStatus) rstickStatus.textContent=
-      `Spieler ${player+1}: rechter Stick = `+
-      `${bindings.rstickAttackMode?.[player]==='heavy'
-        ?'✦ Heavy Attacks':'⚔ Quick Attacks'} (Auto-Save).`;
     syncDevicePanel();
     if(keepScroll){
       panel.scrollTop=scrollTop; panel.scrollLeft=scrollLeft;
@@ -3440,6 +3450,7 @@ function openEditor(title){
     }
   }
   function assign(action,input){
+    if(String(input).startsWith('rstick')) return;
     const multi=!!bindings.multi[kind][player][action];
     const maps=kind==='pad'?[bindings.pad[player]]
       :[typeof input==='number'?bindings.mouse[player]
@@ -3586,12 +3597,9 @@ function openEditor(title){
     const dz=bindings.deadzone[player].left;
     const ax=(pad.axes?.[0]||0)-bindings.calibration[player].left.x;
     const ay=(pad.axes?.[1]||0)-bindings.calibration[player].left.y;
-    const rx=(pad.axes?.[2]||0)-bindings.calibration[player].right.x;
-    const ry=(pad.axes?.[3]||0)-bindings.calibration[player].right.y;
+    // Rechter Stick ist nicht belegbar (Attack-Panel).
     const cand=[[Math.abs(ax),'stick'+(ax<0?'Left':'Right'),ax],
-      [Math.abs(ay),'stick'+(ay<0?'Up':'Down'),ay],
-      [Math.abs(rx),'rstick'+(rx<0?'Left':'Right'),rx],
-      [Math.abs(ry),'rstick'+(ry<0?'Up':'Down'),ry]]
+      [Math.abs(ay),'stick'+(ay<0?'Up':'Down'),ay]]
       .filter(([m,,v])=>m>0.7&&Math.abs(v)>dz)
       .sort((a,b)=>b[0]-a[0])[0];
     return cand?cand[1]:null;
@@ -3776,11 +3784,11 @@ function openEditor(title){
       'Richtung+Quick, hoch = 145°-Wirbel; Boden: nicht laufen = '+
       'Quick zuerst, laufen = Fast Attack). Halten feuert nicht '+
       'erneut, erst loslassen. Rechter Stick reindrücken bleibt '+
-      'Leiter. Unten aufklappbar: Quick oder Heavy Attacks. '+
+      'Leiter. Über der Belegung: je Richtung Quick/Heavy. '+
       'Seite+Quick = kurzer Überkopfhieb, Neutral+Quick = zwei '+
       'Paper-Tritte mit blauen Sohlenflammen (1,5 Beinlängen, '+
       'Peak 2, hinten angewinkelt halb). '+
-      'Jede Stick-Richtung ist je Modus einzeln löschbar. '+(type==='gamecube'
+      'Stick-Attacks sind nicht löschbar. '+(type==='gamecube'
       ?'GameCube-Layout aktiv: A Sprung · X ⚔ Schnell · B ✦ Spezial · '+
        'Y Sprint · L/R Schild · Z/ZL Greifen · Start Pause. '+
        'Ehrlich: Nintendos Switch-2-GameCube-Controller ist offiziell nur '+
@@ -3826,6 +3834,19 @@ function openEditor(title){
         if(Math.abs(y)<=dz) y=0;
         dot.style.left=(50+Math.max(-1,Math.min(1,x))*38)+'%';
         dot.style.top=(50+Math.max(-1,Math.min(1,y))*38)+'%';
+      }
+      const rDot=panel.querySelector('#edRstickDot');
+      if(rDot){
+        const cal=bindings.calibration[player].right;
+        const dzR=bindings.deadzone[player].right;
+        let rx=(pad?.axes?.[2]||0)-cal.x;
+        let ry=(pad?.axes?.[3]||0)-cal.y;
+        if(Math.abs(rx)<=dzR) rx=0;
+        if(Math.abs(ry)<=dzR) ry=0;
+        rDot.style.left=(50+Math.max(-1,Math.min(1,rx))*38)+'%';
+        rDot.style.top=(50+Math.max(-1,Math.min(1,ry))*38)+'%';
+        rDot.classList.toggle('is-active',
+          Math.hypot(rx,ry)>0.62);
       }
       const values=panel.querySelector('#edStickValues');
       if(values){
@@ -3882,8 +3903,9 @@ function openEditor(title){
       bindings.deadzone[player]={left:0.15,right:0.15};
       bindings.calibration[player]=
         {left:{x:0,y:0},right:{x:0,y:0}};
-      if(bindings.rstickAttackMode)
-        bindings.rstickAttackMode[player]='quick';
+      if(bindings.rstickAttackDirs)
+        bindings.rstickAttackDirs[player]=
+          {up:'quick',down:'quick',left:'quick',right:'quick'};
     }else{
       bindings.key[player]=defaultKeyBinds()[player];
       bindings.mouse[player]=Object.fromEntries(
@@ -3925,15 +3947,20 @@ function openEditor(title){
             `${stick==='left'?'links':'rechts'} kalibriert (gespeichert).`;
         });
     }
-    panel.querySelectorAll('[data-rstick-mode]').forEach(b=>{
+    panel.querySelectorAll('[data-rstick-dir]').forEach(b=>{
       b.addEventListener('click',()=>{
-        if(!Array.isArray(bindings.rstickAttackMode))
-          bindings.rstickAttackMode=['quick','quick','quick','quick'];
-        bindings.rstickAttackMode[player]=b.dataset.rstickMode;
+        if(!Array.isArray(bindings.rstickAttackDirs))
+          bindings.rstickAttackDirs=Array.from({length:4},()=>
+            ({up:'quick',down:'quick',left:'quick',
+              right:'quick'}));
+        const dir=b.dataset.rstickDir;
+        const next=bindings.rstickAttackDirs[player][dir]
+          ==='heavy'?'quick':'heavy';
+        bindings.rstickAttackDirs[player][dir]=next;
         saveBindings(bindings); render();
-        status.textContent=`Spieler ${player+1}: rechter Stick = `+
-          `${b.dataset.rstickMode==='heavy'
-            ?'✦ Heavy Attacks':'⚔ Quick Attacks'} (Auto-Save ✓).`;
+        status.textContent=`Spieler ${player+1}: rechter Stick `+
+          `${dir} = ${next==='heavy'?'✦ Heavy':'⚔ Quick'} `+
+          '(Auto-Save ✓).';
       });
     });
     panel.querySelector('#edResetCalibration')
@@ -7297,7 +7324,8 @@ function navFocusList(){
     :screen?screenEls[screen]:null;
   if(!root) return [];
   return [...root.querySelectorAll(
-    'button,.setting-row,input[type="range"],input[type="checkbox"],select')]
+    'button,summary[data-focus-key],.setting-row,'+
+    'input[type="range"],input[type="checkbox"],select')]
     .filter(el=>navVisible(el)&&
       !el.closest?.('#editorLayoutTop')&&
       el.id!=='menuBackTop'&&
@@ -7573,6 +7601,31 @@ function navMove(dir,player=keyboardPlayer()){
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
   if(editorOpen()){
+    // Stick-Panel ueber der Belegung (online-92):
+    // Spielerzeile -> Panel -> Switches -> Tabelle.
+    const panelEl=document.querySelector('#edRstickAttack');
+    if(panelEl){
+      const open=panelEl.open;
+      const first='bind-'+BIND_ACTIONS[0];
+      let jump=null;
+      if(NAV_PLAYER_ROW.includes(navFocusKey)&&dir==='down')
+        jump='rstick-panel';
+      else if(navFocusKey==='rstick-panel')
+        jump=dir==='down'?(open?'rstick-up':first)
+          :dir==='up'?navPlayerRowKey:null;
+      else if(navFocusKey==='rstick-up'&&dir==='up')
+        jump='rstick-panel';
+      else if(navFocusKey==='rstick-down'&&dir==='down')
+        jump=first;
+      else if(dir==='up'&&[first,'multi-'+BIND_ACTIONS[0],
+          'del-'+BIND_ACTIONS[0]].includes(navFocusKey))
+        jump=open?'rstick-down':'rstick-panel';
+      if(jump){
+        if(jump!==navFocusKey)
+          window.__snrNavSetFocus(jump,true);
+        return;
+      }
+    }
     const target=navEditorTarget(navFocusKey,dir,navPlayerRowKey);
     if(target){
       if(target!==navFocusKey)
@@ -7878,4 +7931,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-91',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-92',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -34,8 +34,8 @@ for(const frag of ["switch:{name:'Nintendo Switch Pro'",
   ok(menus.includes(frag),'pad typ '+frag);
 // Defaults physisch: Sprung unten, Schnell links, Spezial rechts,
 // Sprint oben, Schild Trigger, Greifen Bumper, Pause Start
-ok(basic.includes('Sprung:[0]')&&basic.includes("Schnellangriff:[2,'rstickLeft'")&&
-   basic.includes("Spezialangriff:[1,'rstickLeft'")&&basic.includes('Sprint:[3]')&&
+ok(basic.includes('Sprung:[0]')&&basic.includes("Schnellangriff:[2]")&&
+   basic.includes("Spezialangriff:[1]")&&basic.includes('Sprint:[3]')&&
    basic.includes('Schild:[6,7]')&&basic.includes('Greifen:[4,5]')&&
    basic.includes('Pause:[9]')&&basic.includes('Chat:[8]'),'pad defaults physisch');
 // Tastatur-Defaults P1/P2 + Maus/Rechtsklick
@@ -78,8 +78,8 @@ ok(css.includes('.pad-focused'),'fokus neon-orange css');
 ok(html.includes('Komplette Tastenbelegung')&&
    html.includes('Switch Pro')&&html.includes('PlayStation'),
    'hilfe belegung');
-ok(html.includes('online-91')&&sw.includes('online-91')&&
-   sw.includes('src/menus.js?v=online-91'),'cache online-91');
+ok(html.includes('online-92')&&sw.includes('online-92')&&
+   sw.includes('src/menus.js?v=online-92'),'cache online-92');
 // Sprint Halten-Modus im Sim: gehalten = sprinten, loslassen = stopp
 const idle={left:false,right:true,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,

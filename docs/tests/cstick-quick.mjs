@@ -1,9 +1,10 @@
-// Rechter Stick = Quick Attack (Leon 22:59, online-91):
+// Rechter Stick = Quick Attack (Leon 22:59, online-92):
 // Luft exakt wie Richtung+Quick, Boden Reihenfolge
 // nicht laufen = Quick zuerst, laufen = Fast Attack.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, rightStickQuickDirection,
-  cstickQuickKindFor, cstickHeavyKindFor, quickKindFor, specialKindFor } from '../src/basic.js';
+  cstickQuickKindFor, cstickHeavyKindFor, quickKindFor, specialKindFor,
+  rstickModeForDir, normalizeRstickDirs } from '../src/basic.js';
 import { inputToWire, wireToInput } from '../src/online.js';
 const idle={left:false,right:false,up:false,down:false,jump:false,
  jumpPressed:false,quick:false,quickPressed:false,special:false,
@@ -123,11 +124,13 @@ for(const [dir,kind] of [['up','upwhirl'],['down','dair'],
  const basic=fs.readFileSync(root+'src/basic.js','utf8');
  const menus=fs.readFileSync(root+'src/menus.js','utf8');
  const html=fs.readFileSync(root+'index.html','utf8');
- ok(basic.includes("'rstickLeft','rstickRight','rstickUp','rstickDown'")&&
-  basic.includes('Leiter:[11]'),'Standard: Stick-Richtungen Quick, Klick Leiter');
- ok(menus.includes('rstickQuickV1')&&
+ ok(basic.includes('Schnellangriff:[2]')&&
+  !basic.includes('rstickLeft')&&!menus.includes('rstickLeft')&&
+  basic.includes('Leiter:[11]'),
+  'Stick nicht in Belegung, Klick Leiter');
+ ok(menus.includes('nicht löschbar')&&
   menus.includes('Rechter Stick reindrücken bleibt'),
-  'Belegung Migration + Hinweis');
+  'nicht entbindbar + Hinweis');
  ok(html.includes('Rechter Stick = Quick Attack')&&
   html.includes('in der Luft ohne Abweichung')&&
   html.includes('Fast Attack'),
@@ -180,22 +183,41 @@ for(const [dir,kind] of [['up','screw'],['down','bomb'],
 {
  const root=new URL('../',import.meta.url).pathname;
  const menus=fs.readFileSync(root+'src/menus.js','utf8');
+ const basic=fs.readFileSync(root+'src/basic.js','utf8');
  const html=fs.readFileSync(root+'index.html','utf8');
  const css=fs.readFileSync(root+'styles.css','utf8');
- const stickAt=menus.indexOf('edStickValues');
- const detailsAt=menus.indexOf('edRstickAttack');
- ok(detailsAt>stickAt&&menus.includes('<details')&&
-  menus.includes('Rechter Stick: Quick / Heavy Attacks')&&
-  menus.includes('data-rstick-mode="quick"')&&
-  menus.includes('data-rstick-mode="heavy"'),
-  'aufklappbare Anzeige ganz unten Controller Settings');
- ok(menus.includes('rstickAttackMode')&&
-  menus.includes('saveBindings(bindings); render();')&&
-  css.includes('.rstick-attack-settings'),
-  'Auswahl Auto-Save + Style');
- ok(html.includes('Optional Heavy statt Quick')&&
-  html.includes('Heavy hoch = orangener Fußball'),
-  'Hilfe Heavy-Option');
+ const panelAt=menus.indexOf('edRstickAttack');
+ const tableAt=menus.indexOf('mapping-head mapping-header-row');
+ ok(panelAt>0&&panelAt<tableAt&&
+  menus.includes('Rechter Stick: Quick / Heavy Attacks'),
+  'Panel genau ueber der Tastenbelegung');
+ for(const d of ['up','down','left','right'])
+   ok(menus.includes(`data-rstick-dir="${d}"`),
+     'Switch je Richtung '+d);
+ ok(menus.includes('rstick-live')&&menus.includes('edRstickDot')&&
+  !menus.includes('edRstickModeStatus')&&
+  !menus.includes('data-rstick-mode'),
+  'Stick Mitte live, keine Beschreibung/alte Anzeige');
+ ok(menus.includes('rstickAttackDirs')&&
+  basic.includes('rstickAttackDirs')&&
+  css.includes('.rstick-cross')&&css.includes('.rstick-switch'),
+  'Richtungs-Einstellung Auto-Save + Style');
+ ok(html.includes('nicht entbindbar')&&
+  html.includes('über der Tastenbelegung')&&
+  html.includes('Switch in jede Richtung'),
+  'Hilfe Panel je Richtung');
+ // Migration alte globale Einstellung + individuell
+ ok(normalizeRstickDirs(null,'heavy').up==='heavy'&&
+  normalizeRstickDirs({up:'heavy'},'quick').down==='quick'&&
+  normalizeRstickDirs({up:'heavy'},'quick').up==='heavy',
+  'Migration global -> je Richtung');
+ const dirs={up:'heavy',down:'quick',left:'heavy',right:'quick'};
+ ok(rstickModeForDir(dirs,'up')==='heavy'&&
+  rstickModeForDir(dirs,'down')==='quick'&&
+  rstickModeForDir(dirs,'left')==='heavy'&&
+  rstickModeForDir(dirs,'right')==='quick'&&
+  rstickModeForDir(null,'up')==='quick',
+  'Gameplay Modus exakt je Richtung');
 }
 
 console.log(`cstick-quick tests ${n} ok`);
