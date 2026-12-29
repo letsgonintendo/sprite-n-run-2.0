@@ -1,0 +1,100 @@
+// online-18 (Leon 2026-12-29): Verlassen-Meldung drei
+// Optionen, nur in der Lobby bleiben, Reconnect per Bereit,
+// andere spielen ohne Pause weiter, persoenlicher Counter,
+// unverwundbar exakt bis Counter-Ende, orange im-Spiel.
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { makeState, step, setPlayerAway,
+  startReconnectCounter, reconnectCounterVisual,
+  RECONNECT_COUNTER_SECONDS } from '../src/basic.js';
+import { createLockstep } from '../src/online.js';
+let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+const dt = 1 / 120;
+const st = makeState('online', { localPlayer: 0, seed: 7,
+  characters: ['leon', 'mori'], startPercent: 150 });
+st.countdownT = 0; st.goT = 0;
+st.players[1].percent = 94; st.players[1].coins = 3;
+st.players[1].sprites = 2; st.players[1].roundWins = 1;
+const x1 = st.players[1].x, y1 = st.players[1].y;
+
+// Nur Lobby: away steht still, Zustand bleibt, unverwundbar
+setPlayerAway(st, 1, true);
+ok(st.players[1].away && st.players[1].invuln > 100,
+  'away + unverwundbar in der Lobby');
+for (let i = 0; i < 240; i++)
+  step(st, [{ right: true }, { left: true, jumpPressed: true }], dt);
+ok(st.players[1].x === x1 && st.players[1].y === y1,
+  'away Character bewegt sich nicht');
+ok(st.players[1].percent === 94 && st.players[1].coins === 3 &&
+   st.players[1].sprites === 2 && st.players[1].roundWins === 1 &&
+   st.players[1].charId === 'mori',
+  'Score/Prozent/Character erhalten');
+ok(st.players[0].x !== undefined && st.t > 1.9,
+  'anderer spielt ohne Pause weiter');
+
+// Reconnect-Counter: nur Rueckkehrer, Inputs neutral,
+// unverwundbar exakt bis Counter-Ende
+startReconnectCounter(st, 1);
+ok(st.players[1].away === false &&
+   st.players[1].reconnectT === RECONNECT_COUNTER_SECONDS &&
+   st.players[1].invuln === RECONNECT_COUNTER_SECONDS,
+  'Counter startet mit Invuln');
+ok(reconnectCounterVisual(st, 1)?.label === '3',
+  'Counter zeigt 3 fuer Rueckkehrer');
+ok(reconnectCounterVisual(st, 0) === null,
+  'Counter nicht fuer andere sichtbar');
+const frames = Math.round(RECONNECT_COUNTER_SECONDS / dt);
+for (let i = 0; i < frames - 1; i++)
+  step(st, [{}, { right: true }], dt);
+ok(st.players[1].reconnectT > 0 && st.players[1].invuln > 0,
+  'kurz vor Ende noch unverwundbar');
+ok(st.players[1].x === x1, 'Inputs waehrend Counter neutral');
+step(st, [{}, { right: true }], dt);
+ok(st.players[1].reconnectT === 0 && st.players[1].invuln === 0,
+  'Invuln endet exakt mit Counter');
+for (let i = 0; i < 60; i++) step(st, [{}, { right: true }], dt);
+ok(st.players[1].x > x1, 'nach Counter wieder steuerbar');
+
+// Snapshot-Roundtrip erhaelt alles (Reconnect-Pfad)
+const snap = JSON.parse(JSON.stringify(st));
+ok(snap.players[1].percent === 94 && snap.players[1].coins === 3,
+  'Snapshot erhaelt Prozent/Score');
+
+// Lockstep Solo: ohne Remote-Inputs weiter, lokal zaehlt
+const ls = createLockstep({ delay: 2 });
+const sent = ls.pushLocal(5);
+ok(ls.takeSolo()?.remote === 0, 'solo Frame 0 neutral remote');
+ok(ls.takeSolo() && ls.takeSolo()?.local === 5,
+  'solo lokaler Input kommt an');
+ok(ls.takeSolo() === null, 'solo wartet nur auf lokalen Input');
+
+// Menue/CSS-Verdrahtung
+const menus = readFileSync(new URL('../src/menus.js',
+  import.meta.url), 'utf8');
+const css = readFileSync(new URL('../styles.css',
+  import.meta.url), 'utf8');
+const basic = readFileSync(new URL('../src/basic.js',
+  import.meta.url), 'utf8');
+for (const label of ['In Lobby und Spiel bleiben',
+  'Nur in der Lobby bleiben', 'Lobby und Spiel verlassen'])
+  ok(menus.includes(label), 'Option: ' + label);
+ok(menus.includes("type:'to-lobby'") &&
+   menus.includes("case 'to-lobby':"), 'to-lobby Protokoll');
+ok(menus.includes('requestReconnect') &&
+   menus.includes('Bereit – wieder ins Spiel'),
+  'Bereit reconnectet');
+ok(menus.includes('setOnlineAbsentRemote') &&
+   basic.includes('takeSolo'), 'Solo-Weiterspiel verdrahtet');
+ok(menus.includes('in-game') && menus.includes('🎮 im Spiel'),
+  'im-Spiel Markierung Lobby');
+ok(css.includes('.online-player.in-game') &&
+   css.includes('#ff8c1a') && css.includes('#ffb066'),
+  'orange Schrift + Umrandung');
+ok(basic.includes('drawReconnectCounter') &&
+   basic.includes('state.localPlayer'),
+  'Counter nur Rueckkehrer gezeichnet');
+ok(menus.includes("onlineSound('ready')") &&
+   menus.includes("onlineSound('join')") &&
+   menus.includes("onlineSound('leave')"),
+  'Sounds Auswahl/Reconnect');
+console.log(`online-reconnect.mjs: ${n} Checks ok`);

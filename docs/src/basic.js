@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-17';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-18';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-17';
+  from './art.js?v=online-18';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-17';
+  from './online.js?v=online-18';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1439,6 +1439,7 @@ export function makePlayer(id, x) {
     wallDir: 0, wallContactT: 0, slideT: 0, wallSliding: false,
     lastJump: '',
     percent: PERCENT_SPEC.max, kos: 0, attackT: 0, attackCd: 0, attackKind: 'side', invuln: 0,
+    away: false, reconnectT: 0, reconnectShown: 0,
     hitDone: false, comboStage: 0, comboWindow: 0, chargeT: 0,
     attackHeldPrev: false, nextHitT: 0, screwUsed: false,
     charging: false, specialCd: 0, missileCd: 0, bombCd: 0,
@@ -2090,7 +2091,8 @@ export function winRound(state, winner, reason = '') {
   return true;
 }
 export function intermissionHumanSlots(state) {
-  if (state.mode === 'online') return [0, 1];
+  if (state.mode === 'online')
+    return [0, 1].filter(i => !state.players[i]?.away);
   if (Array.isArray(state.botSlots))
     return state.players.map((_, i) => i)
       .filter(i => !state.botSlots.includes(i));
@@ -4746,6 +4748,44 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
+// Persoenlicher Reconnect-Counter (Leon online-18): nur der
+// Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
+// Pause weiter. Deterministisch in der Sim: Inputs des
+// Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
+// exakt bis zum Counter-Ende (invuln wird dann auf 0 gesetzt).
+export const RECONNECT_COUNTER_SECONDS = COUNTDOWN_SECONDS;
+export function startReconnectCounter(state, idx) {
+  const pl = state?.players?.[idx];
+  if (!pl) return false;
+  pl.away = false;
+  pl.reconnectT = RECONNECT_COUNTER_SECONDS;
+  pl.reconnectShown = 3;
+  pl.invuln = RECONNECT_COUNTER_SECONDS;
+  pl.vx = 0; pl.vy = Math.min(pl.vy || 0, 0);
+  state.reconnectPlayer = idx;
+  state.reconnectBeep = (state.reconnectBeep || 0) + 1;
+  return true;
+}
+export function reconnectCounterVisual(state, idx) {
+  const pl = state?.players?.[idx];
+  if (!pl || !(pl.reconnectT > 0)) return null;
+  return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
+    round: state.round });
+}
+// Nur-in-Lobby (Leon online-18): Character bleibt mit allem
+// Zustand (Score/Prozent/Position) stehen, ist aber weg:
+// kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
+export function setPlayerAway(state, idx, away = true) {
+  const pl = state?.players?.[idx];
+  if (!pl) return false;
+  pl.away = !!away;
+  if (away) {
+    pl.invuln = 9999; pl.vx = 0; pl.vy = 0;
+    pl.charging = false; pl.shielding = false;
+    pl.holding = false; pl.heldBy = -1;
+  }
+  return true;
+}
 export function step(state, inputs, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
   if (state.roundIntermission) {
@@ -4806,12 +4846,38 @@ export function step(state, inputs, dt) {
   state.bellT = Math.max(0, (state.bellT||0) - dt);
   if (state.clashFx) state.clashFx =
     state.clashFx.filter(fx => (fx.t -= dt) > 0);
+  // Reconnect-Counter: Rueckkehrer-Inputs neutral, invuln
+  // exakt bis Counter-Ende; Abwesende (nur Lobby) stehen still.
   state.players.forEach((pl,i)=>{
-    if(pl.out) return;
+    if (pl.reconnectT > 0) {
+      pl.invuln = Math.max(pl.invuln || 0, pl.reconnectT);
+      inputs[i] = {};
+    }
+  });
+  state.players.forEach((pl,i)=>{
+    if(pl.out || pl.away) return;
     stepPlayer(state, pl, inputs[i] ??
       (i===0?inputs[0]:botInput(state,dt,i)), dt);
   });
-  state.players.forEach(pl => { if (!pl.out) updateBallSpin(state, pl, dt); });
+  state.players.forEach(pl => {
+    if (pl.reconnectT > 0) {
+      pl.reconnectT = pl.reconnectT - dt < dt * 0.5
+        ? 0 : pl.reconnectT - dt;
+      const num = pl.reconnectT > 1.4 ? 3
+        : pl.reconnectT > 0.7 ? 2 : pl.reconnectT > 0 ? 1 : 0;
+      if (num && num !== pl.reconnectShown) {
+        pl.reconnectShown = num;
+        state.reconnectBeep = (state.reconnectBeep || 0) + 1;
+      }
+      if (pl.reconnectT <= 0) {
+        pl.reconnectShown = 0; pl.invuln = 0;
+        state.reconnectBeep = (state.reconnectBeep || 0) + 1;
+        if (state.reconnectPlayer === pl.id)
+          state.reconnectPlayer = -1;
+      }
+    }
+  });
+  state.players.forEach(pl => { if (!pl.out && !pl.away) updateBallSpin(state, pl, dt); });
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   updateBrokenBlocks(state, dt); // Bloecke erscheinen wieder (8 s)
   for (const p of state.players) {
@@ -5478,7 +5544,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-17: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-18: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6642,7 +6708,11 @@ if (typeof document !== 'undefined') {
       }
       ctx.restore();
     }
-    for (const pl of [...state.players].reverse()) if (!pl.out) drawDummy(pl, camX);
+    for (const pl of [...state.players].reverse()) if (!pl.out) {
+      if (pl.away) ctx.globalAlpha = 0.35;
+      drawDummy(pl, camX);
+      ctx.globalAlpha = 1;
+    }
     if (killVis.active) drawKillLightning(camX);
     for (const fx of state.clashFx || []) { // Clash-Funken (Leon)
       const cx = nearestLoopX(fx.x, camX + view.w / 2) - camX;
@@ -6783,7 +6853,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-17), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-18), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7061,6 +7131,31 @@ if (typeof document !== 'undefined') {
     ctx.fillText(sub, 0, size * 0.62);
     ctx.restore();
   }
+  function drawReconnectCounter() {
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-18).
+    const idx = state.localPlayer || 0;
+    const v = reconnectCounterVisual(state, idx);
+    if (!v || v.alpha <= 0) return;
+    const W = canvas.width, H = canvas.height;
+    ctx.save();
+    ctx.globalAlpha = v.alpha;
+    ctx.translate(W / 2, H * v.y);
+    ctx.rotate(v.rotation); ctx.scale(v.scale, v.scale);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const size = Math.min(W, H) * 0.30;
+    ctx.font = `900 ${Math.round(size)}px system-ui`;
+    ctx.lineWidth = Math.max(6, size * 0.07);
+    ctx.strokeStyle = 'rgba(2,6,23,.92)';
+    ctx.shadowColor = 'rgba(249,115,22,.95)'; ctx.shadowBlur = 34;
+    ctx.strokeText(v.label, 0, 0);
+    ctx.fillStyle = '#fbbf24'; ctx.fillText(v.label, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.font = `900 ${Math.round(Math.min(W,H) * 0.045)}px system-ui`;
+    ctx.lineWidth = 5; ctx.fillStyle = '#fff';
+    ctx.strokeText('Wieder im Spiel – unverwundbar', 0, size * 0.62);
+    ctx.fillText('Wieder im Spiel – unverwundbar', 0, size * 0.62);
+    ctx.restore();
+  }
   function draw() {
     // Auch direkt gesetzte Positionen (Screenshot/Teleport)
     // duerfen nie im Boden sichtbar sein (Leon).
@@ -7142,6 +7237,7 @@ if (typeof document !== 'undefined') {
     drawSpriteCompasses(); // feste orange Nadel unter Pause
     drawRoundIntermission(); // Punkt-Animation (Leon)
     drawCountdown();
+    drawReconnectCounter();
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -7231,7 +7327,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
+  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -7635,7 +7731,11 @@ if (typeof document !== 'undefined') {
     try {
       bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
-      const go = state.goT > 0 && !(state.countdownT > 0);
+      const go = (state.goT > 0 && !(state.countdownT > 0)) ||
+        (state.reconnectPlayer === -1 &&
+         !(state.players[state.localPlayer || 0]?.reconnectT > 0) &&
+         !(state.countdownT > 0) && state.mode === 'online' &&
+         reconnectSeen > 0);
       const slot = go ? COUNTDOWN_GO_SECONDS
         : COUNTDOWN_SLOT_SECONDS;
       const landAt = slot * 0.45;
@@ -7795,14 +7895,20 @@ if (typeof document !== 'undefined') {
           const sent = ls.pushLocal(inputToWire(localIn));
           onlineSync.sendInput?.(sent.frame, sent.mask);
         }
-        const taken = onlineSync.desynced ? null : ls.take();
+        let taken = onlineSync.desynced ? null : ls.take();
+        if (!taken && onlineSync.absentRemote) {
+          // Mitspieler nur in der Lobby (Leon online-18): ohne
+          // Pause allein weiterspielen, sein Character steht
+          // als away still. Reconnect heilt per Snapshot.
+          taken = ls.takeSolo?.() || null;
+        }
         if (!taken) {
           if (!onlineSync.waiting) {
             onlineSync.waiting = true;
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-17): fehlt ein Frame
+          // Kein stiller Freeze (online-18): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -7851,6 +7957,14 @@ if (typeof document !== 'undefined') {
     if ((state.countdownBeep || 0) !== countdownSeen) {
       countdownSeen = state.countdownBeep || 0;
       if (state.soundOn !== false) playCountdownBeep();
+    }
+    if ((state.reconnectBeep || 0) !== reconnectSeen) {
+      reconnectSeen = state.reconnectBeep || 0;
+      // Counter-Sound nur fuer den Rueckkehrer selbst.
+      if (state.soundOn !== false &&
+          (state.reconnectPlayer === (state.localPlayer || 0) ||
+           state.players[state.localPlayer || 0]?.reconnectT > 0))
+        playCountdownBeep();
     }
     if ((state.pointCount || 0) !== pointSeen) {
       pointSeen = state.pointCount || 0;
@@ -8018,6 +8132,7 @@ if (typeof document !== 'undefined') {
       onlineSync.mismatchStreak = 0;
       onlineSync.desynced = false;
       onlineSync.waiting = false;
+      onlineSync.absentRemote = false;
       onlineSync.epoch = epoch | 0;
       clearInputs();
       return true;
@@ -8042,6 +8157,23 @@ if (typeof document !== 'undefined') {
     },
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
+    // Nur-in-Lobby / Reconnect (Leon online-18)
+    startReconnectCounter: (idx) =>
+      state ? startReconnectCounter(state, idx) : false,
+    setOnlineAbsentRemote: (absent) => {
+      if (onlineSync) onlineSync.absentRemote = !!absent;
+      if (state) setPlayerAway(state, 1 - (state.localPlayer || 0),
+        !!absent);
+      return !!onlineSync;
+    },
+    onlineAwaySnapshot: () => {
+      // Snapshot fuer den in der Lobby Wartenden, wenn auch
+      // der Letzte im Spiel in die Lobby geht.
+      if (!state) return null;
+      const snap = JSON.parse(JSON.stringify(state));
+      delete snap.map;
+      return { state: snap };
+    },
     get onlineSync() { return onlineSync; },
     state: () => state,
     giveDose: (i = 0) => state && giveDose(state, state.players[i]),
@@ -8201,5 +8333,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-17',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-18',{updateViaCache:'none'}).catch(() => {});
 }
