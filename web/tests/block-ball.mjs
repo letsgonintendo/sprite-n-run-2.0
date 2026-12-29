@@ -18,7 +18,7 @@ const idle = {};
     'Ball-Oberkante = Hitbox-Oberkante');
   ok(pose.cx === p.x + p.w / 2, 'Ball mittig');
   ok(basic.includes('blockBallPose({ ...p, x, y,'),
-    'Zeichnung nutzt Ball-Flugpose');
+    'Zeichnung nutzt Kontakt-Ballpose');
 }
 
 // Jeder Blocktyp: Ball + Bump (Item-Box, broeckelig, fest)
@@ -51,28 +51,28 @@ function jumpInto(tx, ty, setup) {
   ok(s.blockBumps.has('22,10'), 'Bump auch beim Zerbrechen');
 }
 
-// Flugbahn Boden -> Blockunterseite -> Boden (Leon):
-// Ball rollt nicht nur auf dem Boden.
+// Leon-Korrektur 14:50: kein Boden->Block-Flug. Nur kurz
+// Ball direkt am Block, direkt danach wieder normal.
 {
-  const { p } = jumpInto(7, 6);
-  ok(Number.isFinite(p.headBonkGroundY) &&
-     Number.isFinite(p.headBonkBlockBottomY),
-    'Boden + Blockunterseite gespeichert');
+  const { s, p } = jumpInto(7, 6);
+  ok(!Number.isFinite(p.headBonkGroundY), 'keine Boden-Flugbahn');
+  ok(Number.isFinite(p.headBonkBlockBottomY), 'Blockunterseite gespeichert');
+  ok(p.headBonkBallDur <= 0.2, 'Ball nur kurz am Block');
   const dur = p.headBonkBallDur;
-  p.headBonkBallT = dur; // Start: Unterkante auf Boden
-  let pose = blockBallPose(p);
-  ok(Math.abs(pose.bottom - pose.groundY) < 0.01,
-    'Start: Ball-Unterkante exakt auf Boden');
-  p.headBonkBallT = dur / 2; // Mitte: Oberkante am Block
-  pose = blockBallPose(p);
-  ok(Math.abs(pose.top - pose.blockBottomY) < 0.01,
-    'Mitte: Ball-Oberkante beruehrt Blockunterseite');
-  ok(pose.bottom < pose.groundY - 20,
-    'Ball ist sichtbar vom Boden abgehoben');
-  p.headBonkBallT = dur * 0.005; // Ende: zurueck am Boden
-  pose = blockBallPose(p);
-  ok(pose.bottom > pose.groundY - 4,
-    'Ende: Ball wieder (fast) auf dem Boden');
+  for (const frac of [1, 0.5, 0.01]) {
+    p.headBonkBallT = dur * frac;
+    const pose = blockBallPose(p);
+    ok(Math.abs(pose.top - pose.blockBottomY) < 0.01,
+      'Ball-Oberkante immer direkt an Blockunterseite');
+    ok(pose.lift === 0, 'kein Flug/Lift');
+  }
+  // Character faellt schon wieder: Ball bleibt am Block verankert
+  p.y += 30;
+  ok(Math.abs(blockBallPose(p).top - p.headBonkBlockBottomY) < 0.01,
+    'Ball bleibt direkt am Block, kein Sprung-Aussehen');
+  for (let i = 0; i < 60 && p.headBonkBallT > 0; i++)
+    step(s, [idle, idle], 1 / 120);
+  ok(p.headBonkBallT === 0, 'direkt danach wieder normaler Character');
 }
 // Item fliegt in die Hand, dann Dose trinken / Muenzen einstecken
 function itemFlight(kindWanted) {

@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-49';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-50';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-49';
+  from './art.js?v=online-50';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-49';
+  from './online.js?v=online-50';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -2287,7 +2287,7 @@ export function resetMapObjects(state) {
 // Sound-Audit (Leon, 2026-12-29): jede Animation/Bewegung
 // hat einen passenden Sound. Zaehler hier, Abspielen in
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
-export const HEAD_BONK_BALL_SECONDS = 0.62;
+export const HEAD_BONK_BALL_SECONDS = 0.18;
 // Block-Ball (Leon 2026-12-29): Springt der Character gegen
 // einen Block und erreicht ihn mit dem Kopf, wird er IMMER
 // selbst zum Ball - ganz oben an seiner Hitbox, damit man
@@ -2302,51 +2302,29 @@ export const BLOCK_BALL_SPEC = Object.freeze({
 });
 export function blockBallPose(p) {
   const r = BLOCK_BALL_SPEC.ballR;
-  const groundY = Number.isFinite(p.headBonkGroundY)
-    ? p.headBonkGroundY : null;
+  // Leon-Korrektur 2026-12-29 14:50: Kein Boden->Block-Flug
+  // und kein Aussehen wie ein Sprung gegen den Block. Nur im
+  // Kontaktmoment kurz Ball direkt an der Blockunterseite
+  // (Ball-Oberkante = Blockunterseite = Hitbox-Oberkante),
+  // direkt danach wieder normaler Character.
   const blockBottomY = Number.isFinite(p.headBonkBlockBottomY)
-    ? p.headBonkBlockBottomY : null;
-  if (groundY === null || blockBottomY === null ||
-      !(p.headBonkBallT > 0)) {
-    // Ruhe-/Testpose: Ball-Oberkante = Hitbox-Oberkante.
-    return { cx: p.x + p.w / 2, cy: p.y + r, r, top: p.y,
-      progress: 0, lift: 0 };
-  }
-  // Leon 2026-12-29: Der Ball rollt NICHT nur auf dem Boden.
-  // Er startet mit seiner Unterkante auf dem Boden, fliegt
-  // hoch, bis seine Oberkante die Blockunterseite beruehrt,
-  // und faellt danach wieder auf den Boden zurueck.
+    ? p.headBonkBlockBottomY : p.y;
   const dur = p.headBonkBallDur || HEAD_BONK_BALL_SECONDS;
-  const progress = Math.max(0, Math.min(1,
-    1 - p.headBonkBallT / dur));
-  const lift = Math.sin(progress * Math.PI);
-  const startCy = groundY - r;
-  const hitCy = Math.min(startCy - 12, blockBottomY + r);
-  const cy = startCy + (hitCy - startCy) * lift;
-  return { cx: p.x + p.w / 2, cy, r, top: cy - r,
-    bottom: cy + r, progress, lift, groundY, blockBottomY };
+  const progress = p.headBonkBallT > 0
+    ? Math.max(0, Math.min(1, 1 - p.headBonkBallT / dur)) : 0;
+  return { cx: p.x + p.w / 2, cy: blockBottomY + r, r,
+    top: blockBottomY, bottom: blockBottomY + 2 * r,
+    progress, lift: 0, blockBottomY };
 }
 export function triggerHeadBonkBall(state, p, b = null) {
   if (!p || p.out) return false;
   p.headBonkBallT = HEAD_BONK_BALL_SECONDS;
   p.headBonkBallDur = HEAD_BONK_BALL_SECONDS;
-  // Boden unter den Fuessen + Blockunterseite fuer die
-  // sichtbare Flugbahn Boden -> Block -> Boden (Leon).
-  const feetY = p.y + p.h;
-  let groundY = feetY;
-  try {
-    const below = solidsAround({ ...p, y: feetY, h: WORLD.h })
-      .filter(sol => !sol.oneWay && sol.y >= feetY - 2 &&
-        sol.x < p.x + p.w && sol.x + sol.w > p.x)
-      .sort((a, b2) => a.y - b2.y)[0];
-    if (below) groundY = below.y;
-  } catch { /* Boden = Fuesse */ }
-  // Weit entfernter Boden (hohe Item-Box): Ball startet an
-  // den Fuessen statt zum fernen Boden zu teleportieren.
-  p.headBonkGroundY = Math.min(groundY, feetY + UNIT);
+  // Nur Kontaktpose am Block, keine Flugbahn vom Boden.
+  delete p.headBonkGroundY;
   p.headBonkBlockBottomY = b && Number.isFinite(b.y)
     ? b.y + (b.h || UNIT) : p.y;
-  p.headBonkSpin = (p.headBonkSpin || 0) + (p.face || 1) * 0.6;
+  p.headBonkSpin = 0;
   if (b && Number.isFinite(b.tx) && Number.isFinite(b.ty)) {
     if (!state.blockBumps) state.blockBumps = new Map();
     state.blockBumps.set(`${b.tx},${b.ty}`,
@@ -3621,11 +3599,7 @@ export function stepPlayer(state, p, input, dt) {
   }
   if ((p.headBonkBallT || 0) > 0) {
     p.headBonkBallT = Math.max(0, p.headBonkBallT - dt);
-    const bbProg = 1 - p.headBonkBallT /
-      (p.headBonkBallDur || HEAD_BONK_BALL_SECONDS);
-    p.headBonkSpin = (p.headBonkSpin || 0) +
-      (p.face || 1) * dt * 14 * (bbProg < 0.5 ? 1 : -1);
-    // Ball fliegt hoch zum Block und rollt zurueck (Leon)
+    // Kurz Ball direkt am Block, danach sofort normal (Leon).
   }
   p.coyote = Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
@@ -6122,8 +6096,6 @@ if (typeof document !== 'undefined') {
         // Character selbst als Ball GANZ OBEN an der Hitbox
         // (Leon 2026-12-29): Ball loest den Block aus.
         const pose = blockBallPose({ ...p, x, y,
-          headBonkGroundY: Number.isFinite(p.headBonkGroundY)
-            ? p.headBonkGroundY + (y - p.y) : p.headBonkGroundY,
           headBonkBlockBottomY:
             Number.isFinite(p.headBonkBlockBottomY)
               ? p.headBonkBlockBottomY + (y - p.y)
@@ -8964,5 +8936,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-49',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-50',{updateViaCache:'none'}).catch(() => {});
 }
