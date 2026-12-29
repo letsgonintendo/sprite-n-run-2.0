@@ -27,5 +27,5 @@ ok(menus.includes('allChosenReady()'),
   'Start erst alle gewaehlt');
 ok(css.includes('.char-cursor')&&css.includes('--cursor-color'),'Cursor Rahmen css');
 ok(menus.includes('cur.style.inset=`${-4-player*5}px`'),'Rahmen versetzt');
-ok(html.includes('online-41'),'cache online-41');
+ok(html.includes('online-49'),'cache online-49');
 console.log(`char-cursors: ${n} ok`);

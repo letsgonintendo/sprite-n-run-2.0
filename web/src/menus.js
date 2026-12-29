@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-41';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-46';
+import { MAPS } from './maps.js?v=online-49';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-49';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-41';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-41';
+  from './device-tts.js?v=online-49';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-49';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-41';
+  from './chat.js?v=online-49';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-41';
+  from './online.js?v=online-49';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,8 +43,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-41';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-41';
+  from './autosave.js?v=online-49';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-49';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -190,6 +190,7 @@ const saveSelection = () => store.set('selection', selection);
 // Lautstaerke + Sound-Schalter kommen aus den Einstellungen.
 const music = createMusicEngine({ volume: (selection.musicVolume ?? 70) / 100 });
 let musicTheme = null, musicGestured = false;
+let musicWaitingForStart=false, musicStartReached=false;
 // Kein Ducking (Leon online-41): Musik/Sounds werden beim
 // Sprechen, bei /t oder STT niemals leiser. Die Lautstaerken
 // bleiben exakt die eingestellten Werte. iOS wuerde sonst
@@ -208,6 +209,9 @@ function applyMusic() {
     music.setVolume((selection.musicVolume ?? 70) / 100);
     music.setMuted(!selection.sound);
     if (!selection.sound || !musicTheme) return;
+    // Spielmusik erst exakt bei Start!/Bing (Leon): waehrend
+    // Countdown bleibt es still, Gesten/Visibility starten sie nicht.
+    if(musicWaitingForStart&&!musicStartReached) return;
     music.unlock?.();
     if (music.current() !== musicTheme) music.start(musicTheme);
     else if (music.isPaused?.() && !document.hidden) music.resume();
@@ -217,6 +221,22 @@ function setMusic(theme) {
   musicTheme = theme;
   if (musicGestured) applyMusic();
 }
+function waitForGameMusic(theme){
+  musicTheme=theme; musicWaitingForStart=true;
+  musicStartReached=false;
+  try{ music.stop(); music.prepare?.(theme); }catch{}
+}
+addEventListener('snr-countdown-start',()=>{
+  // Naechste Runde: Musik hart aus, erst wieder bei Start!.
+  if(musicTheme&&musicTheme!=='menu'&&musicTheme!=='settings')
+    waitForGameMusic(musicTheme);
+});
+addEventListener('snr-game-start',()=>{
+  musicStartReached=true;
+  if(musicWaitingForStart&&!screen){
+    musicWaitingForStart=false; applyMusic();
+  }
+});
 // Erster Tap/Klick/Taste entsperrt Audio (iOS), dann laeuft das
 // Main Theme im Startmenue wie in 1.0 (V71).
 for (const type of ['pointerdown', 'keydown', 'touchend']) {
@@ -347,6 +367,11 @@ function showScreen(name){
     paintCatBars(el);
   }
   if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
+  if(name&&!['pause','settings','help','items','profile','controlsHub',
+    'pauseSettings','graphics','hudConfig','audio','gameSettings',
+    'myDefault','lobbyPlayers'].includes(name)){
+    musicWaitingForStart=false; musicStartReached=false;
+  }
   if(name==='pause') { try { music.pause(); } catch {} }
   else if(name) setMusic(['settings','help','items','profile','controlsHub',
     'pauseSettings','graphics','hudConfig','audio','gameSettings',
@@ -504,8 +529,7 @@ function startMatch(){
       sound:selection.sound, musicVolume:selection.musicVolume,
       sfxVolume:selection.sfxVolume, voiceVolume:selection.voiceVolume });
   const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
-  setMusic(themeForCourse(mapId || 'menu'));
-  try { if (selection.sound) music.jingle('start'); } catch {}
+  waitForGameMusic(themeForCourse(mapId || 'menu'));
 }
 function resumeGame(){
   if(onlineInMatch){
@@ -517,8 +541,14 @@ function resumeGame(){
     }
   }
   playMenuSound('resume'); showScreen(null); window.__snr2?.suppressPadJump?.(); window.__snr2?.resume();
-  const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
-  setMusic(themeForCourse(mapId || 'menu')); }
+  if(musicWaitingForStart&&musicStartReached){
+    musicWaitingForStart=false; applyMusic();
+  }else if(musicWaitingForStart){
+    try{ music.stop(); }catch{} // Countdown laeuft noch: still
+  }else{
+    const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
+    setMusic(themeForCourse(mapId || 'menu'));
+  } }
 
 // --- Titel / Hauptmenue ---
 // Menue-Sounds (Leon): Navigation/Bestaetigen/Zurueck,
@@ -4328,9 +4358,10 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       window.__snr2?.onlineRemoteInput(f,m));
   onlinePendingRemote=[];
   const mapId=MAPS.find(mp=>mp.name===cfg.course)?.id;
-  setMusic(themeForCourse(mapId||'menu'));
-  onlineSound('start');
-  try{ if(selection.sound) music.jingle('start'); }catch{}
+  // Late-Join per Snapshot laeuft schon: Musik sofort hart an.
+  // Normaler Start: still bis exakt Start!/Bing.
+  if(opts.snapshot?.state) setMusic(themeForCourse(mapId||'menu'));
+  else waitForGameMusic(themeForCourse(mapId||'menu'));
 }
 // Host nur in der Lobby (Option 2, Leon online-41): Ist der
 // Gast bereit, startet das Spiel OHNE den Host. Der Host
@@ -7185,4 +7216,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-41',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-49',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

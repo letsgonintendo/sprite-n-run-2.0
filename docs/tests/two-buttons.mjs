@@ -106,13 +106,13 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(s2.explosions.length>=0 && f2.percent===130,'Bombe -20 % explodiert und trifft Gegner');
   ok(q.percent===hpQ,'Werfer bekommt keinen Bombenschaden (nur Sprung)');
 }
-// Schraubenwirbel nur hoch+Spezial; hoch+Schnell Luft = Bohrtritt ohne Recovery
+// Schraubenwirbel nur hoch+Spezial; hoch+Schnell Luft = Kontakt-Granate
 {
   const s = makeState('2p'), p = s.players[0]; ground(s);
   p.x = 620; p.y -= 220; p.grounded = false; p.vy = 200; s.players[1].x = 1500;
   step(s,[{...quick,up:true},idle],DT);
-  ok(p.attackKind==='uair' && p.vy>-400 && !p.screwUsed,
-     'Hoch+Schnell Luft = Bohrtritt, keine Recovery verbraucht');
+  ok(p.attackKind==='upgrenade' && p.grenadeForm && !p.screwUsed,
+     'Hoch+Schnell Luft = Kontakt-Granate, keine Recovery verbraucht');
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 620; q.y -= 220; q.grounded = false; q.vy = 200; s2.players[1].x = 1500;
   step(s2,[{...spec,up:true},idle],DT);
@@ -159,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('online-41') && sw.includes('online-41'),'Cache-Bust online-41');
+  ok(html.includes('online-49') && sw.includes('online-49'),'Cache-Bust online-49');
 }
 console.log(`two-buttons tests ${n} ok`);

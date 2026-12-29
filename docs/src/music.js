@@ -407,19 +407,22 @@ export const MUSIC_JINGLES = {
 // Hoerproben, die spektral geprueft werden.
 // ---------------------------------------------------------------------------
 export const MUSIC_INSTRUMENTS = {
-  strings:  { gain:0.95, label:'Streicher-Ensemble', attack:0.16, release:0.28, noise:0.030, vibrato:0.0045, voices:3, formants:[420,1180,2850] },
-  cello:    { gain:0.8, label:'Cello/Kontrabass',   attack:0.09, release:0.24, noise:0.022, vibrato:0.0035, voices:2, formants:[260,720,1700] },
-  brass:    { gain:0.9, label:'Hoerner/Blech',      attack:0.065,release:0.20, noise:0.010, vibrato:0.0025, voices:2, formants:[520,1350,2600] },
-  woodwind: { gain:0.85, label:'Holzblaeser',        attack:0.045,release:0.16, noise:0.045, vibrato:0.0035, voices:1, formants:[640,1500,3100] },
-  choir:    { gain:1.15, label:'Chor',               attack:0.30, release:0.38, noise:0.012, vibrato:0.0040, voices:4, formants:[730,1090,2440] },
-  piano:    { gain:0.95, label:'Klavier',            attack:0.002,release:0.10, noise:0.10,  vibrato:0,      voices:1, formants:[380,1100,2600] },
-  harp:     { gain:0.82, label:'Harfe',              attack:0.003,release:0.10, noise:0.05,  vibrato:0,      voices:1, formants:[520,1400,3200] },
-  pizz:     { gain:0.95, label:'Pizzicato',          attack:0.003,release:0.05, noise:0.06,  vibrato:0,      voices:1, formants:[460,1250,2800] },
-  marimba:  { gain:0.9, label:'Marimba',            attack:0.002,release:0.05, noise:0.08,  vibrato:0,      voices:1, formants:[700,2100,4200] },
-  bells:    { gain:0.85, label:'Glocken/Celesta',    attack:0.002,release:0.10, noise:0.03,  vibrato:0,      voices:1, formants:[900,2600,5200] },
-  synthLead:{ gain:0.9, label:'Cyber-Synth-Lead',   attack:0.008,release:0.14, noise:0.004, vibrato:0.002,  voices:3, formants:[900,2400,4800] },
-  synthBass:{ gain:0.85, label:'Cyber-Synth-Bass',   attack:0.004,release:0.08, noise:0.006, vibrato:0,      voices:2, formants:[240,760,1800] },
-  synthArp: { gain:0.8, label:'Cyber-Synth-Arp',    attack:0.003,release:0.08, noise:0.004, vibrato:0,      voices:2, formants:[1000,2800,5200] }
+  // Leon 2026-12-29: keine schrillen Orgel-Toene. Warme, runde
+  // Instrumente: weniger hohe Formanten, weichere Einsaetze,
+  // weniger Vibrato/Ensemble-Schwebung, angenehm fuers Ohr.
+  strings:  { gain:0.78, label:'Streicher-Ensemble', attack:0.22, release:0.30, noise:0.014, vibrato:0.0022, voices:3, formants:[340,820,1650] },
+  cello:    { gain:0.78, label:'Cello/Kontrabass',   attack:0.13, release:0.26, noise:0.010, vibrato:0.0018, voices:2, formants:[220,560,1150] },
+  brass:    { gain:0.68, label:'Hoerner/Blech',      attack:0.13, release:0.22, noise:0.004, vibrato:0.0012, voices:2, formants:[420,920,1650] },
+  woodwind: { gain:0.68, label:'Holzblaeser',        attack:0.09, release:0.18, noise:0.018, vibrato:0.0018, voices:1, formants:[480,980,1750] },
+  choir:    { gain:0.72, label:'Chor',               attack:0.42, release:0.42, noise:0.005, vibrato:0.0018, voices:4, formants:[560,820,1450] },
+  piano:    { gain:0.82, label:'Klavier',            attack:0.004,release:0.12, noise:0.035, vibrato:0,      voices:1, formants:[320,760,1500] },
+  harp:     { gain:0.72, label:'Harfe',              attack:0.006,release:0.12, noise:0.018, vibrato:0,      voices:1, formants:[420,920,1750] },
+  pizz:     { gain:0.78, label:'Pizzicato',          attack:0.005,release:0.06, noise:0.022, vibrato:0,      voices:1, formants:[380,860,1550] },
+  marimba:  { gain:0.78, label:'Marimba',            attack:0.004,release:0.06, noise:0.028, vibrato:0,      voices:1, formants:[520,1250,2200] },
+  bells:    { gain:0.52, label:'Glocken/Celesta',    attack:0.004,release:0.12, noise:0.010, vibrato:0,      voices:1, formants:[650,1450,2400] },
+  synthLead:{ gain:0.62, label:'Cyber-Synth-Lead',   attack:0.025,release:0.16, noise:0.002, vibrato:0.001,  voices:2, formants:[620,1250,2200] },
+  synthBass:{ gain:0.80, label:'Cyber-Synth-Bass',   attack:0.008,release:0.09, noise:0.003, vibrato:0,      voices:2, formants:[210,560,1100] },
+  synthArp: { gain:0.58, label:'Cyber-Synth-Arp',    attack:0.008,release:0.09, noise:0.002, vibrato:0,      voices:2, formants:[680,1350,2300] }
 };
 
 function musSeededNoise(seed) {
@@ -427,10 +430,10 @@ function musSeededNoise(seed) {
   return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) / 4294967296) * 2 - 1; };
 }
 function musFormantGain(freq, formants) {
-  let g = 0.42;
+  let g = 0.30;
   for (const f of formants) {
     const d = Math.log2(Math.max(20, freq) / f);
-    g += Math.exp(-d * d * 2.6) * 0.75;
+    g += Math.exp(-d * d * 2.6) * 0.42;
   }
   return g;
 }
@@ -448,24 +451,26 @@ export function renderInstrumentSample(kind, freq, duration = 1, sampleRate = 32
   // Teilton-Tabelle: [Frequenzfaktor, Amplitude, Abklingzeit s]
   const partials = [];
   if (kind === 'bells') {
-    for (const [m,a,tau] of [[1,1,1.5],[2.02,0.55,1.1],[2.74,0.42,0.75],[3.76,0.24,0.5],[5.43,0.14,0.32],[8.21,0.05,0.18]])
+    for (const [m,a,tau] of [[1,1,1.5],[2.02,0.34,1.1],[2.74,0.20,0.75],[3.76,0.09,0.5],[5.43,0.035,0.32],[8.21,0.008,0.18]])
       partials.push([m,a,tau]);
   } else if (kind === 'marimba') {
-    for (const [m,a,tau] of [[1,1,0.42],[3.92,0.34,0.16],[9.24,0.07,0.06],[13.3,0.025,0.03]])
+    for (const [m,a,tau] of [[1,1,0.42],[3.92,0.26,0.16],[9.24,0.025,0.06],[13.3,0.006,0.03]])
       partials.push([m,a,tau]);
   } else {
-    const maxHarm = Math.max(4, Math.min(18, Math.floor(9000 / Math.max(40, freq))));
+    const maxHarm = Math.max(3, Math.min(12, Math.floor(5200 / Math.max(40, freq))));
     const inharmonic = kind === 'piano' ? 0.00028 * Math.pow(440 / Math.max(40, freq), 0.7) : 0;
     for (let h = 1; h <= maxHarm; h++) {
       let amp;
-      if (kind === 'woodwind') amp = h === 1 ? 1 : (h % 2 ? 0.62 / h : 0.30 / h);
-      else if (kind === 'choir') amp = 1 / Math.pow(h, 1.25);
-      else if (kind === 'brass') amp = 1 / Math.pow(h, 0.82);
-      else if (synth) amp = 1 / Math.pow(h, kind === 'synthBass' ? 1.05 : 0.9);
-      else if (kind === 'piano') amp = 1 / Math.pow(h, 1.35);
-      else if (kind === 'harp' || kind === 'pizz') amp = 1 / Math.pow(h, 1.55);
-      else amp = 1 / Math.pow(h, 1.12); // Streicher/Cello
+      if (kind === 'woodwind') amp = h === 1 ? 1 : (h % 2 ? 0.34 / h : 0.14 / h);
+      else if (kind === 'choir') amp = 1 / Math.pow(h, 1.75);
+      else if (kind === 'brass') amp = 1 / Math.pow(h, 1.30);
+      else if (synth) amp = 1 / Math.pow(h, kind === 'synthBass' ? 1.35 : 1.45);
+      else if (kind === 'piano') amp = 1 / Math.pow(h, 1.70);
+      else if (kind === 'harp' || kind === 'pizz') amp = 1 / Math.pow(h, 1.90);
+      else amp = 1 / Math.pow(h, 1.50); // Streicher/Cello, warm statt Orgel
       amp *= musFormantGain(freq * h, prof.formants);
+      // Sanfter Hoehenabfall: hohe Teiltoene nie schrill.
+      amp /= 1 + Math.pow(freq * h / 2600, 2);
       const tau = plucked
         ? (kind === 'piano' ? 1.7 : kind === 'harp' ? 1.25 : 0.38) / (1 + (h - 1) * 0.55)
         : 99;
@@ -480,13 +485,13 @@ export function renderInstrumentSample(kind, freq, duration = 1, sampleRate = 32
   // gleiche Teiltoene/Formanten, aber schnell genug fuer Echtzeit-Cache.
   const oscBank = [];
   for (let v = 0; v < prof.voices; v++) {
-    const detuneCents = prof.voices === 1 ? 0 : (v - (prof.voices - 1) / 2) * (kind === 'choir' ? 7 : 5);
+    const detuneCents = prof.voices === 1 ? 0 : (v - (prof.voices - 1) / 2) * (kind === 'choir' ? 1.2 : 1);
     for (let pi = 0; pi < partials.length; pi++) {
       const [mult, amp, tau] = partials[pi];
       const pf = freq * mult * Math.pow(2, detuneCents / 1200);
       if (pf > sampleRate * 0.46) continue;
       oscBank.push({ pf, amp: amp * (v === 0 ? 1 : 0.62), tau, pi, v,
-        sin: Math.sin(v * 1.7 + pi * 0.31), cos: Math.cos(v * 1.7 + pi * 0.31), ca: 1, sa: 0, gain: 0 });
+        sin: Math.sin(v * 0.18 + pi * 0.08), cos: Math.cos(v * 0.18 + pi * 0.08), ca: 1, sa: 0, gain: 0 });
     }
   }
   const BLOCK = 256;
@@ -499,8 +504,8 @@ export function renderInstrumentSample(kind, freq, duration = 1, sampleRate = 32
       o.ca = Math.cos(angle); o.sa = Math.sin(angle);
       let a = o.amp;
       if (plucked) a *= Math.exp(-t0 / Math.max(0.02, o.tau));
-      else if (kind === 'brass' && o.pi > 1) a *= 0.45 + 0.55 * Math.min(1, t0 / 0.22);
-      else if (synth && o.pi > 2) a *= Math.exp(-t0 * 1.6) * 0.8 + 0.2;
+      else if (kind === 'brass' && o.pi > 1) a *= 0.28 + 0.42 * Math.min(1, t0 / 0.30);
+      else if (synth && o.pi > 2) a *= Math.exp(-t0 * 2.4) * 0.55 + 0.12;
       o.gain = a;
       const norm = Math.hypot(o.sin, o.cos) || 1; o.sin /= norm; o.cos /= norm;
     }
@@ -526,18 +531,20 @@ export function renderInstrumentSample(kind, freq, duration = 1, sampleRate = 32
       sample /= ampSum * (prof.voices === 1 ? 1 : 1.55);
       const raw = noise();
       lp1 += 0.18 * (raw - lp1); lp2 += 0.035 * (raw - lp2);
-      const breath = (lp1 - lp2) * 2.4;
+      const breath = (lp1 - lp2) * 1.25;
       const noiseEnv = plucked ? Math.exp(-t * 55) : Math.min(1, t / prof.attack) * (t > held ? Math.exp(-(t-held)/0.1) : 1);
       sample += breath * prof.noise * noiseEnv;
       let y = sample * env;
-      if (synth) y = Math.tanh(y * (kind === 'synthBass' ? 2.1 : 1.55)) * 0.78;
+      if (synth) y = Math.tanh(y * (kind === 'synthBass' ? 1.45 : 1.05)) * 0.72;
       out[i] = y;
     }
   }
   // Auf festen Spitzenpegel normalisieren (kein Clipping, klare Toene).
   let peak = 0, rms = 0; for (const v of out) { peak = Math.max(peak, Math.abs(v)); rms += v * v; }
   rms = Math.sqrt(rms / n);
-  if (peak > 0 && rms > 0) { const g = Math.min(0.86 / peak, 0.24 / rms); for (let i = 0; i < n; i++) out[i] *= g; }
+  // Hohe Noten leiser statt schriller (gleiche empfundene Lautstaerke).
+  const brightComp = freq <= 660 ? 1 : Math.max(0.52, Math.pow(660 / freq, 0.42));
+  if (peak > 0 && rms > 0) { const g = Math.min(0.82 / peak, 0.20 / rms) * brightComp; for (let i = 0; i < n; i++) out[i] *= g; }
   return out;
 }
 
@@ -557,14 +564,15 @@ export function createMusicEngine(options = {}) {
   let ctx = null;
   let master = null;
   let verbSend = null, delaySend = null, padBus = null;
+  let verbOut = null, delayOut = null;
+  const activeSources = new Set();
   let noiseBuffer = null;
   let timer = null;
   let theme = null;
   let step = 0;
   let nextNoteTime = 0;
   let paused = false; // pause(): Scheduler aus, Thema/Step bleiben (V8.2)
-  let pendingTheme = null; // Wechsel am nächsten Taktanfang (V8.2)
-  const lastJingleAt = {}; // name -> ctx-Zeit, gegen Doppel-Jingles
+    const lastJingleAt = {}; // name -> ctx-Zeit, gegen Doppel-Jingles
 
   function musClampVolume(v) {
     const n = Number(v);
@@ -579,9 +587,58 @@ export function createMusicEngine(options = {}) {
         master.gain.cancelScheduledValues?.(ctx.currentTime);
         master.gain.setValueAtTime(0, ctx.currentTime);
       } else {
-        master.gain.setTargetAtTime(volume, ctx.currentTime, 0.03);
+        // Keine Transition (Leon): Lautstaerke sofort exakt.
+        master.gain.cancelScheduledValues?.(ctx.currentTime);
+        master.gain.setValueAtTime(volume, ctx.currentTime);
       }
     }
+  }
+
+  function buildEffects() {
+    verbSend = null; delaySend = null; verbOut = null; delayOut = null;
+    if (typeof ctx.createConvolver === 'function') {
+      verbSend = ctx.createGain(); verbSend.gain.value = 0.38;
+      const conv = ctx.createConvolver();
+      const irLen = Math.floor(ctx.sampleRate * 1.8);
+      const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch); let lp = 0;
+        for (let i = 0; i < irLen; i++) {
+          const raw = Math.random() * 2 - 1;
+          lp += 0.20 * (raw - lp); // warmer Hall, keine schrillen Tails
+          d[i] = lp * 2.4 * Math.pow(1 - i / irLen, 2.4);
+        }
+      }
+      conv.buffer = ir;
+      verbSend.connect(conv); conv.connect(master); verbOut = conv;
+    }
+    if (typeof ctx.createDelay === 'function') {
+      delaySend = ctx.createGain(); delaySend.gain.value = 0.26;
+      const delay = ctx.createDelay(1); delay.delayTime.value = 0.28;
+      const fb = ctx.createGain(); fb.gain.value = 0.26;
+      const damp = ctx.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 1650;
+      delaySend.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay);
+      delay.connect(master); delayOut = delay;
+    }
+  }
+  function registerSource(src, cleanup) {
+    activeSources.add(src);
+    src.onended = () => { activeSources.delete(src); try { cleanup?.(); } catch {} };
+    return src;
+  }
+  // Harter Wechsel (Leon): keine Transition/Crossfade. Alle
+  // geplanten Noten und Hall-/Delay-Tails enden sofort, die
+  // neue Musik beginnt im selben Moment.
+  function hardCut() {
+    if (!ctx) return;
+    for (const src of [...activeSources]) {
+      try { src.stop(ctx.currentTime); } catch {}
+      try { src.disconnect(); } catch {}
+    }
+    activeSources.clear();
+    try { verbOut?.disconnect(); } catch {}
+    try { delayOut?.disconnect(); } catch {}
+    buildEffects();
   }
 
   function ensureContext() {
@@ -609,39 +666,28 @@ export function createMusicEngine(options = {}) {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : volume;
     let out = master;
+    // Warmer Gesamtklang: sanfter Tiefpass gegen Schrillheit,
+    // kein Ducking und keine Lautstaerke-Transition.
+    if (typeof ctx.createBiquadFilter === 'function') {
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass'; tone.frequency.value = 6200;
+      if (tone.Q) tone.Q.value = 0.4;
+      master.connect(tone); out = tone;
+    }
     if (typeof ctx.createDynamicsCompressor === 'function') {
       const comp = ctx.createDynamicsCompressor();
       if (comp.threshold) comp.threshold.value = -14;
       if (comp.ratio) comp.ratio.value = 8;
       if (comp.attack) comp.attack.value = 0.003;
       if (comp.release) comp.release.value = 0.18;
-      master.connect(comp);
+      out.connect(comp);
       out = comp;
     }
     out.connect(ctx.destination);
     padBus = ctx.createGain();
     padBus.gain.value = 1;
     padBus.connect(master);
-    if (typeof ctx.createConvolver === 'function') {
-      verbSend = ctx.createGain(); verbSend.gain.value = 0.5;
-      const conv = ctx.createConvolver();
-      const irLen = Math.floor(ctx.sampleRate * 1.8);
-      const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = ir.getChannelData(ch);
-        for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.4);
-      }
-      conv.buffer = ir;
-      verbSend.connect(conv); conv.connect(master);
-    }
-    if (typeof ctx.createDelay === 'function') {
-      delaySend = ctx.createGain(); delaySend.gain.value = 0.35;
-      const delay = ctx.createDelay(1); delay.delayTime.value = 0.28;
-      const fb = ctx.createGain(); fb.gain.value = 0.34;
-      const damp = ctx.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 2600;
-      delaySend.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay);
-      delay.connect(master);
-    }
+    buildEffects();
     // Einmaliges Rausch-Buffer für Hat/Snare.
     const len = Math.floor(ctx.sampleRate * 0.5);
     noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -659,7 +705,7 @@ export function createMusicEngine(options = {}) {
     } catch { /* ignore */ }
     try { ctx.onstatechange = () => {
       if (ctx.state === 'running' && theme && timer !== null && !paused) {
-        if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.06;
+        if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime;
         schedulerTick();
       }
     }; } catch { /* ignore */ }
@@ -736,7 +782,7 @@ export function createMusicEngine(options = {}) {
         node = filter;
       }
       node.connect(gain);
-      osc.onended = () => { try { osc.disconnect(); node.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+      registerSource(osc, () => { osc.disconnect(); node.disconnect(); gain.disconnect(); });
       osc.start(time);
       osc.stop(time + dur + 0.05);
     }
@@ -752,7 +798,7 @@ export function createMusicEngine(options = {}) {
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
     osc.connect(gain);
     gain.connect(master);
-    osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+    registerSource(osc, () => { osc.disconnect(); gain.disconnect(); });
     osc.start(time);
     osc.stop(time + 0.2);
     playNoise(time, 0.02, 0.12 * drive, 'highpass', 3200); // Kick-Click
@@ -773,7 +819,7 @@ export function createMusicEngine(options = {}) {
       const p = ctx.createStereoPanner(); p.pan.value = pan;
       gain.connect(p); p.connect(master);
     } else gain.connect(master);
-    src.onended = () => { try { src.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+    registerSource(src, () => { src.disconnect(); filter.disconnect(); gain.disconnect(); });
     src.start(time);
     src.stop(time + dur + 0.02);
   }
@@ -808,7 +854,7 @@ export function createMusicEngine(options = {}) {
     if (verbSend && verb) { const send = ctx.createGain(); send.gain.value = verb; gain.connect(send); send.connect(verbSend); }
     if (delaySend && delay) { const send = ctx.createGain(); send.gain.value = delay; gain.connect(send); send.connect(delaySend); }
     src.connect(gain);
-    src.onended = () => { try { src.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+    registerSource(src, () => { src.disconnect(); gain.disconnect(); });
     src.start(time);
   }
 
@@ -822,7 +868,7 @@ export function createMusicEngine(options = {}) {
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.55);
     osc.connect(gain); gain.connect(master);
     if (verbSend) { const send = ctx.createGain(); send.gain.value = 0.7; gain.connect(send); send.connect(verbSend); }
-    osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+    registerSource(osc, () => { osc.disconnect(); gain.disconnect(); });
     osc.start(time); osc.stop(time + 0.65);
     playNoise(time, 0.05, gainValue * 0.35, 'bandpass', 520);
   }
@@ -853,9 +899,9 @@ export function createMusicEngine(options = {}) {
     const jobs = new Map();
     const add = (kind, midi, dur) => jobs.set(kind+'|'+midi+'|'+dur, [kind, noteFreq(midi), dur]);
     for (let i = 0; i < th.totalSteps; i++) {
-      if (th.lead[i] != null) add(arr.lead, degreeToMidi(th.root+24, th.scale, th.lead[i]), 0.7);
+      if (th.lead[i] != null) add(arr.lead, degreeToMidi(th.root+12, th.scale, th.lead[i]), 0.7);
       if (th.bass[i] != null) add(arr.bass, degreeToMidi(th.root, th.scale, th.bass[i]), 0.6);
-      if (th.arp[i] != null) add(arr.arp, degreeToMidi(th.root+24, th.scale, th.arp[i]), 0.5);
+      if (th.arp[i] != null) add(arr.arp, degreeToMidi(th.root+12, th.scale, th.arp[i]), 0.5);
     }
     const queue = [...jobs.values()];
     if (prewarmTimer !== null) clearTimeout(prewarmTimer);
@@ -884,7 +930,7 @@ export function createMusicEngine(options = {}) {
       chord.forEach(([deg, pan], i) => {
         const kind = arr.pad[i % arr.pad.length];
         playInstrument(kind, noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
-          t, stepDur * 8.6, (soft ? 0.034 : 0.042) * prod.pad * (kind === 'choir' ? 0.8 : 1),
+          t, stepDur * 8.6, (soft ? 0.026 : 0.032) * prod.pad * (kind === 'choir' ? 0.8 : 1),
           { pan, verb: prod.verb, bus: padBus });
       });
       // Blech-Akzent alle 4 Takte (nicht im Intro, nicht Lounge).
@@ -892,18 +938,18 @@ export function createMusicEngine(options = {}) {
         for (const deg of [0, 4]) {
           playInstrument(arr.family === 'cyber' ? 'synthLead' : 'brass',
             noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
-            t, stepDur * 1.6, 0.055 * prod.drive, { pan: deg ? 0.3 : -0.3, verb: prod.verb });
+            t, stepDur * 1.6, 0.040 * prod.drive, { pan: deg ? 0.3 : -0.3, verb: prod.verb });
         }
       }
     }
     const leadDeg = theme.lead[stepIndex % theme.lead.length];
     if (leadDeg !== null && leadDeg !== undefined) {
-      playInstrument(arr.lead, noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
-        t, stepDur * (soft ? 3.2 : 2.6), soft ? 0.13 : 0.17,
+      playInstrument(arr.lead, noteFreq(degreeToMidi(theme.root + 12, theme.scale, leadDeg)),
+        t, stepDur * (soft ? 3.2 : 2.6), soft ? 0.12 : 0.15,
         { verb: prod.verb, delay: prod.delay * 0.6 });
       // Harmonie-Stimme eine Terz darunter (Viola/Horn/Klavier links).
-      playInstrument(arr.harmony, noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
-        t, stepDur * (soft ? 3.2 : 2.6), soft ? 0.026 : 0.04,
+      playInstrument(arr.harmony, noteFreq(degreeToMidi(theme.root + 12, theme.scale, leadDeg - 2)),
+        t, stepDur * (soft ? 3.2 : 2.6), soft ? 0.020 : 0.030,
         { pan: 0.28, verb: prod.verb * 0.9, bus: padBus });
     }
     const bassDeg = theme.bass[stepIndex % theme.bass.length];
@@ -919,14 +965,14 @@ export function createMusicEngine(options = {}) {
     const arpDeg = theme.arp[stepIndex % theme.arp.length];
     const arpAudible = prod.family === 'cyber' || prod.family === 'christmas' || stepIndex % 2 === 0;
     if (arpAudible && arpDeg !== null && arpDeg !== undefined) {
-      playInstrument(arr.arp, noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
-        t, stepDur * 1.8, soft ? 0.045 : 0.065,
+      playInstrument(arr.arp, noteFreq(degreeToMidi(theme.root + 12, theme.scale, arpDeg)),
+        t, stepDur * 1.8, soft ? 0.036 : 0.050,
         { pan: stepIndex % 2 ? 0.55 : -0.55, verb: prod.verb, delay: prod.delay, bus: padBus });
       // Gegenlinie: Pizzicato/Harfe eine Oktave tiefer auf geraden Steps.
       if (stepIndex % 2 === 0 && prod.family !== 'cyber') {
         playInstrument(prod.family === 'christmas' ? 'bells' : 'pizz',
-          noteFreq(degreeToMidi(theme.root + 12, theme.scale, arpDeg)),
-          t, stepDur * 1.2, soft ? 0.03 : 0.045, { pan: -0.25, verb: prod.verb });
+          noteFreq(degreeToMidi(theme.root, theme.scale, arpDeg)),
+          t, stepDur * 1.2, soft ? 0.024 : 0.035, { pan: -0.25, verb: prod.verb });
       }
     }
     // --- Percussion je Familie ---
@@ -936,14 +982,14 @@ export function createMusicEngine(options = {}) {
     if (arr.perc === 'industrial' || arr.perc === 'electro') {
       if (kickHit) playKick(t, prod.drive);
       if (hatHit) playNoise(t, stepIndex % 8 === 6 ? 0.16 : 0.04,
-        (stepIndex % 4 === 2 ? 0.1 : 0.055) * prod.hats, 'highpass', 7600, stepIndex % 2 ? 0.3 : -0.3);
+        (stepIndex % 4 === 2 ? 0.1 : 0.055) * prod.hats, 'highpass', 5200, stepIndex % 2 ? 0.3 : -0.3);
       if (snareHit) {
         playNoise(t, 0.14, 0.26 * prod.drive, 'bandpass', 1750);
-        playNoise(t, 0.05, 0.12, 'highpass', 5200);
+        playNoise(t, 0.05, 0.12, 'highpass', 3600);
         playTone(185, t, 0.09, 'triangle', 0.12);
         if (arr.perc === 'industrial') { // Metall-Schlag
           playInstrument('bells', 1244, t, 0.3, 0.05, { pan: 0.35, verb: 0.4 });
-          playNoise(t + 0.01, 0.08, 0.09, 'bandpass', 3400, -0.3);
+          playNoise(t + 0.01, 0.08, 0.09, 'bandpass', 2400, -0.3);
         }
       }
     } else {
@@ -956,18 +1002,18 @@ export function createMusicEngine(options = {}) {
       if (kickHit && soft) playTimpani(t, 0.1, 72);
       if (snareHit && !soft) {
         playNoise(t, 0.11, 0.13 * prod.drive + 0.03, 'bandpass', 2100); // Orchestertrommel
-        playNoise(t, 0.05, 0.05, 'highpass', 6000, 0.25); // Tamburin
+        playNoise(t, 0.05, 0.05, 'highpass', 4200, 0.25); // Tamburin
         playTone(220, t, 0.07, 'triangle', 0.05);
       }
       if (hatHit) {
         if (arr.perc === 'sleigh') { // Schellenbaum
-          for (let i = 0; i < 3; i++) playNoise(t + i * 0.035, 0.05, 0.035, 'highpass', 9000, i % 2 ? 0.4 : -0.4);
-          playInstrument('bells', noteFreq(degreeToMidi(theme.root + 36, theme.scale, barBass + 7)), t, 0.5, 0.025, { pan: 0.3, verb: prod.verb });
+          for (let i = 0; i < 3; i++) playNoise(t + i * 0.035, 0.05, 0.035, 'highpass', 6200, i % 2 ? 0.4 : -0.4);
+          playInstrument('bells', noteFreq(degreeToMidi(theme.root + 24, theme.scale, barBass + 7)), t, 0.5, 0.025, { pan: 0.3, verb: prod.verb });
         } else if (arr.perc === 'frame') { // Rahmentrommel/Shaker
-          playNoise(t, 0.07, 0.05 * prod.hats + 0.015, 'bandpass', 4200, stepIndex % 2 ? 0.3 : -0.3);
+          playNoise(t, 0.07, 0.05 * prod.hats + 0.015, 'bandpass', 3000, stepIndex % 2 ? 0.3 : -0.3);
           if (stepIndex % 4 === 2) playNoise(t, 0.09, 0.07, 'bandpass', 380, -0.2);
         } else if (arr.perc !== 'soft' || stepIndex % 4 === 2) {
-          playNoise(t, 0.05, (soft ? 0.014 : 0.032) * prod.hats + 0.008, 'highpass', 8200, stepIndex % 2 ? 0.3 : -0.3);
+          playNoise(t, 0.05, (soft ? 0.014 : 0.032) * prod.hats + 0.008, 'highpass', 5600, stepIndex % 2 ? 0.3 : -0.3);
         }
       }
       // Pauken-Wirbel im letzten Takt vor dem Loop (Turnaround).
@@ -992,18 +1038,6 @@ export function createMusicEngine(options = {}) {
       if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.03;
     }
     while (nextNoteTime < ctx.currentTime + 0.12) {
-      if (pendingTheme && step % 8 === 0) {
-        // Am Taktanfang ins neue Thema, an entsprechender Loop-Position;
-        // nextNoteTime läuft unverändert weiter -> keine Lücke, kein
-        // Neustart-Intro, Hook bleibt im Takt (Menü <-> Einstellungen).
-        const oldBar = step >= theme.loopStartStep
-          ? Math.floor((step - theme.loopStartStep) / 8) : 0;
-        // Themenwechsel ohne Master-Dip/Ducking (Leon online-41):
-        // Lautstaerke bleibt exakt die eingestellte.
-        theme = MUSIC_THEMES[pendingTheme];
-        pendingTheme = null;
-        step = theme.loopStartStep + (oldBar % theme.loopBars) * 8;
-      }
       const dur = 60 / theme.bpm / 2;
       scheduleStep(step, nextNoteTime);
       nextNoteTime += dur; // lückenlos -> nahtloser Loop
@@ -1016,33 +1050,32 @@ export function createMusicEngine(options = {}) {
     // ('pipes' -> portal usw.). Gleiches Thema erneut = kein Neustart.
     start(themeId) {
       const id = themeForCourse(themeId);
-      if (pendingTheme === id) { ensureContext(); return true; }
-      if (theme && theme.id === id && timer !== null) {
-        pendingTheme = null; // Wechsel zurückgenommen
+      if (theme && theme.id === id && timer !== null && !paused) {
         ensureContext();
-        return true; // gleiches Thema: kein Doppel-Start, kein Neustart
+        return true; // gleiches Thema laeuft schon
       }
-      if (theme && theme.id === id && paused) {
-        pendingTheme = null;
-        return this.resume();
-      }
-      if (theme && timer !== null && !paused) {
-        // Läuft schon Musik: am nächsten Taktanfang wechseln statt hart
-        // zu schneiden (current() meldet schon das Zielthema).
-        pendingTheme = id;
-        ensureContext();
-        return true;
-      }
+      if (theme && theme.id === id && paused) return this.resume();
       if (!ensureContext()) return false;
+      // Abgehackt (Leon): alte Musik/Tails sofort aus, neue
+      // Musik sofort an ihrem Hauptteil, keine Transition,
+      // ohne Master-Dip/Ducking.
+      hardCut();
       theme = MUSIC_THEMES[id];
-      pendingTheme = null;
       prewarmTheme(theme);
-      step = 0;
+      step = theme.loopStartStep;
       paused = false;
-      nextNoteTime = ctx.currentTime + 0.06;
+      nextNoteTime = ctx.currentTime;
       if (timer !== null) clearInterval(timer);
       timer = setInterval(schedulerTick, 25);
       schedulerTick();
+      return true;
+    },
+
+    // Samples waehrend Countdown vorwaermen, ohne einen Ton
+    // zu spielen: Start! kann dann exakt mit Bing einsetzen.
+    prepare(themeId) {
+      if (!ensureContext()) return false;
+      prewarmTheme(MUSIC_THEMES[themeForCourse(themeId)]);
       return true;
     },
 
@@ -1052,6 +1085,7 @@ export function createMusicEngine(options = {}) {
       if (!theme || paused) return false;
       paused = true;
       if (timer !== null) { clearInterval(timer); timer = null; }
+      hardCut(); // Pause schneidet hart, kein Ausklingen
       return true;
     },
 
@@ -1059,7 +1093,7 @@ export function createMusicEngine(options = {}) {
       if (!theme || !paused) return false;
       if (!ensureContext()) return false;
       paused = false;
-      nextNoteTime = ctx.currentTime + 0.06;
+      nextNoteTime = ctx.currentTime;
       if (timer !== null) clearInterval(timer);
       timer = setInterval(schedulerTick, 25);
       schedulerTick();
@@ -1073,9 +1107,8 @@ export function createMusicEngine(options = {}) {
     stop() {
       if (timer !== null) { clearInterval(timer); timer = null; }
       theme = null;
-      pendingTheme = null;
       paused = false;
-      // Bereits geplante Noten (max. 0,12 s Lookahead) klingen kurz aus.
+      hardCut(); // sofort still, auch geplante Noten/Tails
     },
 
     setVolume(v) {
@@ -1103,8 +1136,8 @@ export function createMusicEngine(options = {}) {
       const eighth = 60 / 140 / 2;
       let t = ctx.currentTime + 0.03;
       for (const [midi, len] of notes) {
-        playInstrument('brass', noteFreq(midi), t, eighth * len * 1.9, 0.13, { verb: 0.6, delay: 0.2 });
-        playInstrument('strings', noteFreq(midi - 12), t, eighth * len * 1.9, 0.09, { verb: 0.6 });
+        playInstrument('brass', noteFreq(midi), t, eighth * len * 1.9, 0.10, { verb: 0.6, delay: 0.2 });
+        playInstrument('strings', noteFreq(midi - 12), t, eighth * len * 1.9, 0.07, { verb: 0.6 });
         t += eighth * len;
       }
       return true;
@@ -1123,15 +1156,15 @@ export function createMusicEngine(options = {}) {
       }
       // Shimmer-Arpeggio obendrauf, mehr bei selteneren Emblemen.
       for (let i = 0; i < def.shimmer; i++) {
-        playTone(noteFreq(84 + [0, 4, 7, 12, 16, 19, 24, 28][i % 8]),
-          t - eighth * 2 + i * eighth * 0.5, 0.5, 'sine', 0.05, 9000,
+        playTone(noteFreq(72 + [0, 4, 7, 12, 16, 19, 24, 28][i % 8]),
+          t - eighth * 2 + i * eighth * 0.5, 0.5, 'sine', 0.028, 5200,
           { pan: i % 2 ? 0.6 : -0.6, verb: 0.9 });
       }
       if (def.shimmer >= 5) playTimpani(ctx.currentTime + 0.02, 0.3, 65); // Fanfaren-Pauke
       return true;
     },
 
-    current: () => pendingTheme || (theme ? theme.id : null),
+    current: () => (theme ? theme.id : null),
     volume: () => volume,
     isMuted: () => muted
   };

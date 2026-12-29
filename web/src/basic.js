@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-41';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-49';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-41';
+  from './art.js?v=online-49';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-41';
+  from './online.js?v=online-49';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -218,6 +218,9 @@ export const FIGHT = Object.freeze({
     ftilt: Object.freeze({ time: 0.38, windup: 0.10, active: 0.14, cooldown: 0.50 }),
     dash: Object.freeze({ time: 0.44, windup: 0.08, active: 0.20, cooldown: 0.62 }),
     up: Object.freeze({ time: 0.46, windup: 0.14, active: 0.18, cooldown: 0.60 }),
+    // Hoch+Schnell (Leon 2026-12-29): Character selbst wird
+    // Kontakt-Granate, steigt exakt eine Characterlaenge.
+    upgrenade: Object.freeze({ time: 0.42, windup: 0, active: 0.34, cooldown: 0.56 }),
     slide: Object.freeze({ time: 0.58, windup: 0.04, active: 0.46, cooldown: 0.72 }),
     nair: Object.freeze({ time: 0.42, windup: 0.08, active: 0.24, cooldown: 0.52 }),
     fair: Object.freeze({ time: 0.50, windup: 0.10, active: 0.30, cooldown: 0.62 }),
@@ -278,6 +281,8 @@ export const ATTACK_SPEC = Object.freeze({
   // beruehren/clippen wuerden. Ausdrueckliche Ausnahme zur
   // sichtbar=Hitbox-Regel nur hier.
   screwCancelDamage: 20, // Cancel nur bei > 20 % (Leon)
+  grenadeR: 24, grenadeRise: DUMMY.h, grenadeTime: 0.34,
+  grenadeExplosionR: 44,
   screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
   coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
@@ -431,7 +436,7 @@ export function drinkPose(p) {
   };
 }
 export const DAMAGE_SPEC = Object.freeze({
-  jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12,
+  jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12, upgrenade: 12,
   slide: 5, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
   side: 8, missile: 20, bomb: 20, stomp: 10,
   poundHead: 24, poundShock: 12, pummel: 10,
@@ -687,36 +692,45 @@ export function shieldGlowVisual(p) {
     damage: p.shieldGlowDamage || 0, dir: p.shieldGlowDir || 0,
     fromHp, toHp };
 }
-// Ausweichen (Leon): Am Boden wird man bei jedem Ausweichen
-// zum Fussball, bis zum Endpunkt der Rolle; in der Luft macht
-// der Character eine Pirouette. Waehrend der ganzen Animation
-// unverwundbar, nicht greifbar und durch Spieler hindurch.
-export const DODGE_SPEC = Object.freeze({ footballR: 24 });
+// Ausweichen (Leon, 2026-12-29): Der Character dreht sich
+// nicht mehr auf der X-Achse / als Ball, sondern um seine
+// senkrechte Y-Achse in den Raum hinein und flackert dabei
+// kurz weiss. Waehrend der ganzen Animation unverwundbar,
+// nicht greifbar und durch Spieler hindurch.
+export const DODGE_SPEC = Object.freeze({ footballR: 24,
+  axis: 'y', turns: 1 });
 export function dodgeVisual(p) {
   if (!p || !(p.dodgeT > 0) || !p.dodgeKind)
-    return { active: false, form: '', progress: 0, rotation: 0 };
+    return { active: false, form: '', axis: '', progress: 0,
+      rotation: 0, rotationY: 0, scaleX: 1, depth: 0,
+      invulnerable: false, whiteFlicker: false, whiteFlash: 0 };
   const total = p.dodgeKind === 'roll' ? FIGHT.shield.rollTime
     : p.dodgeKind === 'spot' ? FIGHT.shield.spotTime
     : FIGHT.shield.airTime;
   const progress = Math.max(0, Math.min(1, 1 - p.dodgeT / total));
-  const form = p.dodgeForm ||
-    (p.dodgeKind === 'air' ? 'pirouette' : 'football');
+  const form = 'y-spin'; // alte Ball-/Pirouettenform ersetzt
   const dir = p.dodgeDir || p.face || 1;
-  return { active: true, form, progress,
-    // Football dreht sich in Roll-/Flugrichtung (ballSpin wird
-    // aus der Geschwindigkeit integriert), Pirouette wie bisher.
-    rotation: form === 'football' ? (p.ballSpin || 0)
-      : progress * Math.PI * 2 * dir };
+  // Leon: Jeder Dodge flackert weiss, solange er nicht
+  // treffbar ist. Direkt an dodgeT gekoppelt: Das Flackern
+  // endet exakt im selben Moment, in dem dodgeT 0 erreicht
+  // und der Character wieder getroffen werden kann.
+  const elapsed = Math.max(0, total - p.dodgeT);
+  const whiteFlicker = Math.floor(elapsed * 18) % 2 === 0;
+  const rotationY = progress * Math.PI * 2 *
+    DODGE_SPEC.turns * dir;
+  const cosY = Math.cos(rotationY);
+  return { active: true, form, axis: DODGE_SPEC.axis, progress,
+    invulnerable: true, whiteFlicker,
+    whiteFlash: whiteFlicker ? 0.85 : 0,
+    rotation: rotationY, rotationY,
+    // Y-Rotation in den Raum: Breite geht gegen die Kante,
+    // Rueckseite erscheint gespiegelt, Hoehe bleibt stehen.
+    scaleX: Math.sign(cosY || 1) * Math.max(0.12, Math.abs(cosY)),
+    depth: Math.sin(rotationY) };
 }
-// Sichtbare Form = Hitbox: Ausweich-Fussball am Boden bzw.
-// Hoch-Spezial-Fussball in der Luft, sonst der Character.
+// Sichtbare Form = Hitbox: Beim Ausweichen bleibt es der
+// Character (Y-Spin), Hoch-Spezial bleibt Fussball.
 export function playerBodyBox(pl, x = pl.x) {
-  if (pl.dodgeT > 0 && (pl.dodgeForm === 'football' ||
-      (pl.dodgeKind && pl.dodgeKind !== 'air' && !pl.dodgeForm))) {
-    const r = DODGE_SPEC.footballR;
-    return { x: x + pl.w / 2 - r, y: pl.y + pl.h - r * 2,
-      w: r * 2, h: r * 2 };
-  }
   if (pl.football) {
     const r = ATTACK_SPEC.footballHitR; // Hitbox, s. ATTACK_SPEC
     return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
@@ -732,19 +746,15 @@ export function playerBodyBox(pl, x = pl.x) {
 // waerts, Tempo proportional zur Geschwindigkeit (vx / Radius).
 // Fast senkrechter Flug dreht in Blickrichtung mit, gedaempft
 // nach Vertikaltempo. Gilt fuer Hoch-Spezial, Dodge-Rolle/Spot
-// und Doppelsprung-Ball.
+// und Doppelsprung-Ball. Ausweichen ist kein Ball mehr.
 export function isBallForm(p) {
-  return !!p && (!!p.football ||
-    (p.dodgeT > 0 && p.dodgeForm === 'football'));
+  return !!p && !!p.football;
 }
 export function ballSpinVelocity(p) {
   if (!isBallForm(p)) return 0;
-  const dodge = p.dodgeT > 0 && p.dodgeForm === 'football' && !p.football;
-  const r = dodge ? DODGE_SPEC.footballR : ATTACK_SPEC.footballR;
+  const r = ATTACK_SPEC.footballR;
   let vel = (p.vx || 0) / r;
-  if (dodge && p.dodgeKind === 'spot')
-    vel = (p.dodgeDir || p.face || 1) * 7; // Spot: Drehung auf der Stelle
-  else if (Math.abs(p.vx || 0) < 120)
+  if (Math.abs(p.vx || 0) < 120)
     vel += (p.face || 1) * Math.min(14, Math.abs(p.vy || 0) / r) * 0.25;
   return Math.max(-28, Math.min(28, vel));
 }
@@ -860,7 +870,7 @@ export function hudStandardCenter(element, player=0, mode='cpu') {
   // Chat (Leon online-41): Knopf Standard oben links
   // (im Game neben Pause), Feed/Panel unten links.
   if(element==='chatButton') return {x:8,y:6};
-  if(element==='chatFeed'||element==='chat') return {x:18,y:82};
+  if(element==='chatFeed'||element==='chat') return {x:18,y:80};
   if(element==='pause') return {x:50,y:mode==='cpu'?6:10};
   if(element==='percent')
     return mode==='cpu' ? {x:player===0?41:59,y:92} : {x:50,y:84};
@@ -881,7 +891,7 @@ export function hudElementBox(viewport, cfg, element, player=0, mode='cpu') {
     ? {w:Math.min(320,Math.max(150,viewport.w*0.38)),h:74}
     : element==='chatButton' ? {w:118,h:48}
     : element==='chatFeed'||element==='chat'
-      ? {w:Math.min(440,Math.max(240,viewport.w*0.36)),h:190}
+      ? {w:Math.min(440,Math.max(240,viewport.w*0.36)),h:160}
     : element==='percent'
       ? {w:Math.min(196,Math.max(120,viewport.w*0.30)),
          h:Math.min(92,Math.max(58,viewport.h*0.30))}
@@ -1036,6 +1046,7 @@ export function hudPopScale(age) {
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
+  upgrenade:'Kontakt-Granate nach oben',
   slide:'Slide 💋', nair:'Drehkick', fair:'Flammenstoss',
   bair:'Rueckkick', uair:'Bohrtritt nach oben',
   side:'Seitenschlag',
@@ -1047,19 +1058,19 @@ export const MOVE_NAMES = Object.freeze({
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
 // Richtung + Boden/Luft bestimmen den Move innerhalb des Knopfs.
 export const QUICK_KINDS = Object.freeze(['jab','jab2','jab3','ftilt',
-  'dash','up','slide','nair','fair','bair','uair','side']);
+  'dash','up','upgrenade','slide','nair','fair','bair','uair','side']);
 export const SPECIAL_KINDS = Object.freeze(['charge','missile','screw','bomb']);
 export function quickKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
   if (p && !p.grounded) {
     if (input?.down && !input?.up) return 'slide'; // Luft-Slide (Leon)
-    if (input?.up && !input?.down) return 'uair'; // Bohrtritt, KEINE Recovery
+    if (input?.up && !input?.down) return 'upgrenade'; // Kontakt-Granate
     if (dir && dir === p.face) return 'fair';
     if (dir && dir !== p.face) return 'bair';
     return 'nair';
   }
   if (input?.down && !input?.up) return 'slide'; // Boden-Slide (Leon)
-  if (input?.up && !input?.down) return 'up';
+  if (input?.up && !input?.down) return 'upgrenade';
   if (!p) return 'side';
   // Reihenfolge am Boden (Leon, nur Schnellangriff): erst in
   // eine Richtung laufen und dann schlagen = Fast Attack
@@ -1119,6 +1130,7 @@ export function attackExtension(p) {
   return 1 - (t - a) / (cfg.time - a); // Recovery
 }
 export const attackIsActive = p => {
+  if (p.attackKind === 'upgrenade') return !!p.grenadeForm;
   if (p.attackT <= 0) return false;
   const cfg = attackTiming(p);
   const t = cfg.time - p.attackT;
@@ -1127,12 +1139,52 @@ export const attackIsActive = p => {
     return t >= cfg.windup && t <= cfg.windup + cfg.active;
   return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
 };
+// Kontakt-Granate (Leon): sichtbare Granate = Hitbox.
+export function grenadePose(p) {
+  const r = ATTACK_SPEC.grenadeR;
+  return { cx: p.x + p.w / 2, cy: p.y + p.h / 2, r, ry: p.h / 2 };
+}
+export function endUpGrenade(p, vy = 0) {
+  if (!p?.grenadeForm) return false;
+  p.grenadeForm = false; p.grenadeT = 0; p.grenadeBlocked = false;
+  p.vy = vy; p.grounded = false;
+  return true;
+}
+export function explodeUpGrenade(state, p, foe = null, dir = p?.face || 1) {
+  if (!p?.grenadeForm) return false;
+  const pose = grenadePose(p);
+  let res = null;
+  if (foe && !foe.out && foe.coffinT <= 0) {
+    res = hurt(state, p, foe, dir || p.face,
+      { x: 300, y: -560, shieldDamage: 12,
+        percentDamage: DAMAGE_SPEC.upgrenade });
+    if (res === 'clash') return res; // gleichwertig negiert
+  }
+  if (!state.explosions) state.explosions = [];
+  state.explosions.push({ x: pose.cx, y: pose.cy,
+    r: ATTACK_SPEC.grenadeExplosionR, t: 0.28, contactGrenade: true });
+  bumpMoveSound(state, 'explosion');
+  p.hitDone = true;
+  endUpGrenade(p, 90); // Rueckverwandlung, faellt normal weiter
+  state.message = res === 'blocked' || res === 'parried'
+    ? `${p.name}: Kontakt-Granate explodiert am Schild!`
+    : res ? `${p.name}: Kontakt-Granate explodiert (−12 %)!`
+    : `${p.name}: Kontakt-Granate explodiert!`;
+  return res || true;
+}
 // Hitboxen = exakt das sichtbare Glied in seiner aktuellen
 // Ausstreckung: Seite Arm waagerecht, oben Arm senkrecht,
 // unten Bein waagerecht nach links UND rechts (Wirbeltritt).
 // Was man sieht, ist das, was trifft – kein Treffer ueber dem
 // Bein, der Kopf des Wirbelnden bleibt fuer einen Stomp offen.
 export function attackHitboxes(p) {
+  if (p.attackKind === 'upgrenade') {
+    if (!p.grenadeForm) return [];
+    const pose = grenadePose(p), r = pose.r;
+    return [{ x: pose.cx - r, y: pose.cy - pose.ry,
+      w: r * 2, h: pose.ry * 2,
+      dir: p.face, tipX: pose.cx, tipY: pose.cy - pose.ry }];
+  }
   if (p.attackKind === 'screw') {
     // Hoehepunkt = Angriffsende (Leon): ab dem Apex keine
     // Hitbox mehr, der fallende Ball macht keinen Schaden.
@@ -1519,6 +1571,7 @@ export function makePlayer(id, x) {
     prevInputUp: false, prevInputDown: false,
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, footballApex: false, doubleBall: false,
+    grenadeForm: false, grenadeT: 0, grenadeStartY: 0, grenadeBlocked: false,
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
@@ -1729,6 +1782,7 @@ export function makeState(mode = 'cpu', options = {}) {
     bombs: [], explosions: [],
     // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
     usedItems: new Map(), brokenBlocks: new Map(), blockBreakFx: [],
+    blockBumps: new Map(), itemFlights: [],
     coins: coinTiles.map(([tx, ty]) => ({ tx, ty,
       x: tx * UNIT + UNIT / 2, y: ty * UNIT + UNIT / 2,
       r: 15, taken: false, respawnT: 0 })),
@@ -2026,10 +2080,18 @@ function moveAndCollide(state, p, dt) {
       // Triple Jump funktionierte nicht richtig).
       if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
     }
+    else if (p.vy < 0 && p.grenadeForm) {
+      // Kontakt-Granate an Decke/Block: explodiert, kein
+      // Block-Ball/Item/Brechen durch die Granatenform.
+      p.y = b.y + b.h; p.vy = 0; p.grenadeBlocked = true;
+    }
     else if (p.vy < 0) {
+      // Kopf erreicht Block (Leon 2026-12-29): Character wird
+      // IMMER selbst zum Ball ganz oben an seiner Hitbox, der
+      // Block geht minimal hoch - bei jedem Blocktyp.
+      triggerHeadBonkBall(state, p, b);
       if (b.ch === '?') { // Item-Box: ausloesen, unzerstoerbar
         p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
-        triggerHeadBonkBall(state, p);
         hitItemCube(state, p, b);
       } else if (isBreakableBlock(b)) {
         // Dagegenspringen (Leon): Block zerbricht, Aufstieg
@@ -2039,7 +2101,6 @@ function moveAndCollide(state, p, dt) {
       } else {
         // Kopf gegen unzerstoerbaren Boden: Aufstieg bricht ab.
         p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
-        triggerHeadBonkBall(state, p);
       }
     }
   }
@@ -2075,6 +2136,7 @@ export function giveDose(state, p) {
 }
 export function collectCoin(state, p) {
   p.coins = (p.coins || 0) + 1;
+  p.pocketT = BLOCK_BALL_SPEC.pocketSeconds; // Muenze einstecken (Leon)
   bumpMoveSound(state, 'coin'); // eigener Coin-Sound (Leon)
   if (p.coins >= 8 && itemAllowed(state, 'dose', p.id)) { // 8 Muenzen = Power-Dose
     p.coins -= 8;
@@ -2093,11 +2155,17 @@ function hitItemCube(state, p, b) {
     state.message = `${p.name}: Item-Box – ${kind === 'dose' ? '🥫 Dose' : '🪙 Münzen'} für dich aus (Item-Regeln)`;
     return;
   }
-  if (kind === 'dose') giveDose(state, p);
-  else { collectCoin(state, p); collectCoin(state, p); collectCoin(state, p);
-    if (!state.message.includes('Power-Dose')) bumpMoveSound(state, 'coin3');
-    if (!state.message.includes('Power-Dose'))
-      state.message = `${p.name}: Item-Box 🪙 +3 Münzen (${p.coins}/8)`; }
+  // Item fliegt in die Hand (Leon 2026-12-29): erst Fanghand,
+  // dann Muenze einstecken bzw. Dose wie immer trinken.
+  if (!state.itemFlights) state.itemFlights = [];
+  state.itemFlights.push({ kind, playerId: p.id,
+    fromX: b.tx * UNIT + UNIT / 2, fromY: b.ty * UNIT + UNIT / 2,
+    t: 0, dur: BLOCK_BALL_SPEC.flightSeconds });
+  p.catchT = BLOCK_BALL_SPEC.flightSeconds;
+  bumpMoveSound(state, 'itemfly');
+  state.message = kind === 'dose'
+    ? `${p.name}: 🥫 Dose fliegt in die Hand …`
+    : `${p.name}: 🪙 Münzen fliegen in die Hand …`;
 }
 export function resetRound(state) {
   const map = state.map;
@@ -2115,6 +2183,7 @@ export function resetRound(state) {
   });
   state.projectiles = []; state.bombs = []; state.explosions = [];
   state.droppedSprites = []; state.emptyCans = []; state.usedItems = new Map();
+  state.blockBumps = new Map(); state.itemFlights = [];
   state.brokenBlocks = new Map(); state.blockBreakFx = []; syncBrokenBlocks(state);
   state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34]);
   for (const coin of state.coins || []) { coin.taken = false; coin.respawnT = 0; }
@@ -2201,6 +2270,7 @@ export function resetMapObjects(state) {
   // Sprites, gespeicherte Ladung, Zustaende bleiben).
   setActiveMap(state.map || state.mapId || 'arena');
   state.brokenBlocks = new Map(); state.blockBreakFx = [];
+  state.blockBumps = new Map(); state.itemFlights = [];
   syncBrokenBlocks(state); // kaputte Bloecke sofort wieder da
   state.usedItems = new Map(); // Item-Boxen sofort wieder bereit
   for (const coin of state.coins || []) {
@@ -2217,22 +2287,156 @@ export function resetMapObjects(state) {
 // Sound-Audit (Leon, 2026-12-29): jede Animation/Bewegung
 // hat einen passenden Sound. Zaehler hier, Abspielen in
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
-export const HEAD_BONK_BALL_SECONDS = 0.45;
-// Sprung schafft keine Bodenabloesung / Kopf gegen Block
-// (Leon online-41): Character selbst rollt kurz als Ball,
-// damit man den Block-Kontakt sieht. Nur Animation, Hitbox
-// und Physik unveraendert, kein Stuck im Block.
-export function triggerHeadBonkBall(state, p) {
+export const HEAD_BONK_BALL_SECONDS = 0.62;
+// Block-Ball (Leon 2026-12-29): Springt der Character gegen
+// einen Block und erreicht ihn mit dem Kopf, wird er IMMER
+// selbst zum Ball - ganz oben an seiner Hitbox, damit man
+// sieht: der Ball loest den Block aus. Der Block geht dabei
+// minimal hoch (Bump). Item fliegt in die Hand, Muenze wird
+// eingesteckt, Dose wie immer getrunken. Nur Animation,
+// Hitbox und Physik unveraendert, kein Stuck im Block.
+export const BLOCK_BALL_SPEC = Object.freeze({
+  seconds: HEAD_BONK_BALL_SECONDS, ballR: 24,
+  bumpSeconds: 0.34, bumpPx: 7,
+  flightSeconds: 0.38, pocketSeconds: 0.42,
+});
+export function blockBallPose(p) {
+  const r = BLOCK_BALL_SPEC.ballR;
+  const groundY = Number.isFinite(p.headBonkGroundY)
+    ? p.headBonkGroundY : null;
+  const blockBottomY = Number.isFinite(p.headBonkBlockBottomY)
+    ? p.headBonkBlockBottomY : null;
+  if (groundY === null || blockBottomY === null ||
+      !(p.headBonkBallT > 0)) {
+    // Ruhe-/Testpose: Ball-Oberkante = Hitbox-Oberkante.
+    return { cx: p.x + p.w / 2, cy: p.y + r, r, top: p.y,
+      progress: 0, lift: 0 };
+  }
+  // Leon 2026-12-29: Der Ball rollt NICHT nur auf dem Boden.
+  // Er startet mit seiner Unterkante auf dem Boden, fliegt
+  // hoch, bis seine Oberkante die Blockunterseite beruehrt,
+  // und faellt danach wieder auf den Boden zurueck.
+  const dur = p.headBonkBallDur || HEAD_BONK_BALL_SECONDS;
+  const progress = Math.max(0, Math.min(1,
+    1 - p.headBonkBallT / dur));
+  const lift = Math.sin(progress * Math.PI);
+  const startCy = groundY - r;
+  const hitCy = Math.min(startCy - 12, blockBottomY + r);
+  const cy = startCy + (hitCy - startCy) * lift;
+  return { cx: p.x + p.w / 2, cy, r, top: cy - r,
+    bottom: cy + r, progress, lift, groundY, blockBottomY };
+}
+export function triggerHeadBonkBall(state, p, b = null) {
   if (!p || p.out) return false;
   p.headBonkBallT = HEAD_BONK_BALL_SECONDS;
+  p.headBonkBallDur = HEAD_BONK_BALL_SECONDS;
+  // Boden unter den Fuessen + Blockunterseite fuer die
+  // sichtbare Flugbahn Boden -> Block -> Boden (Leon).
+  const feetY = p.y + p.h;
+  let groundY = feetY;
+  try {
+    const below = solidsAround({ ...p, y: feetY, h: WORLD.h })
+      .filter(sol => !sol.oneWay && sol.y >= feetY - 2 &&
+        sol.x < p.x + p.w && sol.x + sol.w > p.x)
+      .sort((a, b2) => a.y - b2.y)[0];
+    if (below) groundY = below.y;
+  } catch { /* Boden = Fuesse */ }
+  // Weit entfernter Boden (hohe Item-Box): Ball startet an
+  // den Fuessen statt zum fernen Boden zu teleportieren.
+  p.headBonkGroundY = Math.min(groundY, feetY + UNIT);
+  p.headBonkBlockBottomY = b && Number.isFinite(b.y)
+    ? b.y + (b.h || UNIT) : p.y;
   p.headBonkSpin = (p.headBonkSpin || 0) + (p.face || 1) * 0.6;
+  if (b && Number.isFinite(b.tx) && Number.isFinite(b.ty)) {
+    if (!state.blockBumps) state.blockBumps = new Map();
+    state.blockBumps.set(`${b.tx},${b.ty}`,
+      { t: BLOCK_BALL_SPEC.bumpSeconds, ch: b.ch });
+    p.headBonkBlock = `${b.tx},${b.ty}`;
+  }
+  bumpMoveSound(state, 'blockbump'); // Block geht minimal hoch
   bumpMoveSound(state, 'headbonk');
   return true;
+}
+export function blockBumpOffset(state, tx, ty) {
+  const bump = state?.blockBumps instanceof Map
+    ? state.blockBumps.get(`${tx},${ty}`) : null;
+  if (!bump) return 0;
+  const prog = 1 - bump.t / BLOCK_BALL_SPEC.bumpSeconds;
+  return -Math.sin(Math.max(0, Math.min(1, prog)) * Math.PI) *
+    BLOCK_BALL_SPEC.bumpPx; // minimal hoch, dann zurueck
+}
+export function catchHandPose(p) {
+  // Eigene Fanghand vor der Brust (Character selbst, Leon)
+  const f = p.face || 1;
+  return { shoulder: { x: p.x + p.w / 2 - f * 10, y: p.y + DUMMY.shoulderY + 2 },
+    elbow: { x: p.x + p.w / 2 + f * 4, y: p.y + 52 },
+    hand: { x: p.x + p.w / 2 + f * 24, y: p.y + 40 } };
+}
+export function pocketPose(p) {
+  // Eigener Arm steckt die Muenze in die Hufttasche (Leon):
+  // Hand vor der Brust -> Tasche an der Huefte, Muenze in Hand.
+  const f = p.face || 1, cx = p.x + p.w / 2;
+  const prog = Math.max(0, Math.min(1,
+    1 - (p.pocketT || 0) / BLOCK_BALL_SPEC.pocketSeconds));
+  const t = prog * prog * (3 - 2 * prog);
+  const lerp = (a, b) => a + (b - a) * t;
+  const hand = { x: cx + f * lerp(24, 9), y: p.y + lerp(40, 63) };
+  return { progress: prog,
+    shoulder: { x: cx - f * 10, y: p.y + DUMMY.shoulderY + 2 },
+    elbow: { x: cx + f * lerp(4, -2), y: p.y + lerp(52, 58) },
+    hand, coinGrip: { ...hand },
+    pocket: { x: cx + f * 9, y: p.y + 63 } };
+}
+export function itemFlightPose(state, flight) {
+  const p = state.players[flight.playerId];
+  const prog = Math.max(0, Math.min(1, flight.t / flight.dur));
+  const t = prog * prog * (3 - 2 * prog);
+  const hand = p ? catchHandPose(p).hand
+    : { x: flight.fromX, y: flight.fromY };
+  const fromX = nearestLoopX(flight.fromX, hand.x);
+  // Bogen: aus dem Block heraus hoch, dann in die Hand
+  const arc = Math.sin(prog * Math.PI) * 34;
+  return { progress: prog,
+    x: fromX + (hand.x - fromX) * t,
+    y: flight.fromY + (hand.y - flight.fromY) * t - arc,
+    hand };
+}
+export function updateBlockBallFx(state, dt) {
+  if (!(state.blockBumps instanceof Map))
+    state.blockBumps = new Map(Object.entries(state.blockBumps || {}));
+  if (state.blockBumps) for (const [key, bump] of [...state.blockBumps]) {
+    bump.t -= dt;
+    if (bump.t <= 0) state.blockBumps.delete(key);
+  }
+  for (const p of state.players || []) {
+    if ((p.catchT || 0) > 0) p.catchT = Math.max(0, p.catchT - dt);
+    if ((p.pocketT || 0) > 0) p.pocketT = Math.max(0, p.pocketT - dt);
+  }
+  if (!state.itemFlights?.length) return;
+  state.itemFlights = state.itemFlights.filter(flight => {
+    flight.t += dt;
+    if (flight.t < flight.dur) return true;
+    const p = state.players[flight.playerId];
+    if (!p) return false;
+    bumpMoveSound(state, 'itemcatch'); // in der Hand gelandet
+    if (flight.kind === 'dose') giveDose(state, p); // wie immer trinken
+    else {
+      collectCoin(state, p); collectCoin(state, p); collectCoin(state, p);
+      if (!state.message.includes('Power-Dose')) {
+        bumpMoveSound(state, 'coin3');
+        bumpMoveSound(state, 'pocket'); // Muenzen eingesteckt
+        state.message = `${p.name}: Item-Box 🪙 +3 Münzen (${p.coins}/8)`;
+      }
+    }
+    return false;
+  });
 }
 export function bumpMoveSound(state, kind) {
   if (!state) return;
   state.moveSoundKind = kind;
   state.moveSoundCount = (state.moveSoundCount || 0) + 1;
+  if (!state.moveSoundQueue) state.moveSoundQueue = [];
+  if (state.moveSoundQueue.length < 32) state.moveSoundQueue.push(kind);
 }
 export function collectSprite(state, p, kind = 'new') {
   p.sprites = (p.sprites || 0) + 1;
@@ -2502,7 +2706,17 @@ export function updateEnemies(state, dt) {
     // Angriffe/Projektile/Bomben toeten (1 HP, 1.0)
     let killed = false;
     for (const pl of state.players) {
-      if (attackIsActive(pl) && pl.attackKind !== 'grab') {
+      if (pl.grenadeForm) {
+        const box = attackHitboxes(pl)[0];
+        const ex = nearestLoopX(e.x, box.x);
+        if (box && overlap(box, { ...e, x: ex })) {
+          killEnemy(state, e, pl);
+          explodeUpGrenade(state, pl);
+          killed = true; break;
+        }
+      }
+      if (attackIsActive(pl) && pl.attackKind !== 'grab' &&
+          pl.attackKind !== 'upgrenade') {
         for (const box of attackHitboxes(pl)) {
           const ex = nearestLoopX(e.x, box.x);
           // Gegner sind niedriger als Spieler: Trefferzone des
@@ -2543,7 +2757,7 @@ export function updateEnemies(state, dt) {
           pl.heldBy >= 0 || pl.dodgeT > 0) continue; // Ausweichen: durch Gegner hindurch
       const ex = nearestLoopX(e.x, pl.x);
       if (!overlap(pl, { ...e, x: ex })) continue;
-      const headHit = !pl.football && pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
+      const headHit = !pl.football && !pl.grenadeForm && pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
       if (headHit) {
         killEnemy(state, e, pl);
         if (pl.poundPhase === 'fall') { pl.poundPhase = ''; pl.poundT = 0; pl.vy = -820; }
@@ -2600,6 +2814,7 @@ export function startCoffin(state, attacker, victim) {
   victim.dodgeForm = ''; victim.dodgeSpin = 0;
   victim.screwStunT = 0; victim.ducking = false;
   victim.football = false; victim.footballApex = false; victim.doubleBall = false; victim.screwTarget = -1;
+  victim.grenadeForm = false; victim.grenadeT = 0;
   if (victim.holding) releaseGrab(state, victim);
   triggerKillFx(state, attacker, victim);
   state.bellT = ATTACK_SPEC.coffinTime;
@@ -2639,7 +2854,8 @@ export function triggerClash(state, a, b) {
   for (const [pl, d] of [[a, -dir], [b, dir]]) {
     pl.attackT = 0; pl.hitDone = true; pl.charging = false;
     pl.football = false; pl.footballApex = false;
-    pl.doubleBall = false; pl.poundPhase = ''; pl.poundT = 0;
+    pl.doubleBall = false; pl.grenadeForm = false; pl.grenadeT = 0;
+    pl.poundPhase = ''; pl.poundT = 0;
     if (pl.screwTarget >= 0) {
       const held = state.players[pl.screwTarget];
       if (held) held.screwStunT = 0;
@@ -2843,7 +3059,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.vy = knock.y ?? FIGHT.knockY;
     victim.grounded = false; victim.ducking = false;
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
+    victim.poundPhase = ''; victim.poundT = 0; victim.grenadeForm = false; victim.grenadeT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
     bumpMoveSound(state, 'tank');
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
@@ -2869,7 +3085,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
   victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen // Lade-Fortschritt bleibt gespeichert
+    victim.poundPhase = ''; victim.poundT = 0; victim.grenadeForm = false; victim.grenadeT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
@@ -2899,6 +3115,7 @@ export function tryGrab(state, attacker, victim) {
   if (victim.invuln > 0.2) return false;
   victim.shielding = false; victim.shieldStun = 0; victim.ducking = false;
   victim.attackT = 0; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
+  victim.grenadeForm = false; victim.grenadeT = 0;
   victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
   attacker.holding = true;
@@ -3279,6 +3496,36 @@ export function stepPlayer(state, p, input, dt) {
     moveAndCollide(state, p, dt);
     return;
   }
+  if (p.grenadeForm) {
+    // Exakt eine Characterlaenge hoch (Leon), Boden wie Luft.
+    // Parametrisch statt Schwerkraft, damit der Hoehepunkt
+    // unabhaengig von Startgeschwindigkeit/Framezahl stimmt.
+    p.grenadeT = Math.min(ATTACK_SPEC.grenadeTime,
+      (p.grenadeT || 0) + dt);
+    const prog = p.grenadeT / ATTACK_SPEC.grenadeTime;
+    const ease = prog * prog * (3 - 2 * prog);
+    const targetY = p.grenadeStartY - ATTACK_SPEC.grenadeRise * ease;
+    p.vx = 0; p.ducking = false; p.shielding = false;
+    p.vy = (targetY - p.y) / Math.max(dt, 1e-6);
+    p.attackT = Math.max(0, p.attackT - dt);
+    moveAndCollide(state, p, dt);
+    if (p.grenadeBlocked) {
+      explodeUpGrenade(state, p);
+    } else if (prog >= 1) {
+      p.y = p.grenadeStartY - ATTACK_SPEC.grenadeRise;
+      endUpGrenade(p, 0); // Hoehepunkt: wieder Character
+      resolveTerrainOverlap(state, p);
+    } else {
+      // Kontakt mit Gegner = Explosion (auch Schild/Dodge).
+      const foe = foeFor(state, p);
+      const box = attackHitboxes(p)[0];
+      if (box && foe && !foe.out && foe.coffinT <= 0 &&
+          overlap(box, playerBodyBox(foe, nearestLoopX(foe.x, p.x))))
+        explodeUpGrenade(state, p, foe,
+          Math.sign(loopDelta(p.x + p.w/2, foe.x + foe.w/2)) || p.face);
+    }
+    return;
+  }
   // Plattformen nach unten verlassen (Leon): stehend auf einer
   // Plattform + runter druecken = durchclippen (Vorrang vor
   // Ducken, kein Pound). Fallend runter gehalten = durch alle
@@ -3374,8 +3621,11 @@ export function stepPlayer(state, p, input, dt) {
   }
   if ((p.headBonkBallT || 0) > 0) {
     p.headBonkBallT = Math.max(0, p.headBonkBallT - dt);
+    const bbProg = 1 - p.headBonkBallT /
+      (p.headBonkBallDur || HEAD_BONK_BALL_SECONDS);
     p.headBonkSpin = (p.headBonkSpin || 0) +
-      (p.face || 1) * dt * 14; // Ball rollt sichtbar
+      (p.face || 1) * dt * 14 * (bbProg < 0.5 ? 1 : -1);
+    // Ball fliegt hoch zum Block und rollt zurueck (Leon)
   }
   p.coyote = Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
@@ -3413,15 +3663,15 @@ export function stepPlayer(state, p, input, dt) {
     p.shielding = false; p.shieldAge = 0; p.ducking = false;
     p.charging = false; // Schild-Abbruch speichert den Fortschritt
     p.dodgeKind = kind; p.dodgeDir = dodgeDir;
-    // Boden = Fussball bis Rollenende, Luft = Pirouette (Leon)
-    p.dodgeForm = kind === 'air' ? 'pirouette' : 'football';
+    // Jeder Dodge: Character-Y-Spin mit Weiss-Flicker (Leon)
+    p.dodgeForm = 'y-spin';
     p.dodgeSpin = 0;
     p.dodgeT = kind === 'roll' ? FIGHT.shield.rollTime
       : kind === 'spot' ? FIGHT.shield.spotTime : FIGHT.shield.airTime;
     if (kind === 'roll') { p.face = dodgeDir; p.vx = dodgeDir * 440; }
     if (kind === 'spot') p.vx *= 0.2;
-    if (kind === 'roll' || kind === 'spot')
-      triggerSpinWhoosh(state, p, kind === 'roll' ? 0.65 : 0.4);
+    triggerSpinWhoosh(state, p,
+      kind === 'roll' ? 0.65 : kind === 'air' ? 0.55 : 0.4);
     if (kind === 'air') {
       p.airDodgeUsed = true;
       p.vx = dir ? dir * 430 : p.vx * 0.55;
@@ -3432,7 +3682,7 @@ export function stepPlayer(state, p, input, dt) {
   // Ladung durch Links/Rechts speichern (Leon): Frisches
   // Links-/Rechts-Steuern waehrend des Ladens speichert die
   // Kugel und loest das Ausweichen in diese Richtung aus -
-  // Boden Rolle als Fussball, Luft Pirouette. Ist der Air-Dodge
+  // Ausweichen = Y-Spin. Ist der Air-Dodge
   // schon verbraucht, wird nur gespeichert (kein Extra-Dodge).
   if (p.charging && dirFresh && dir && !input.up && !input.down &&
       p.dodgeT <= 0 && p.shieldBreakT <= 0) {
@@ -3684,7 +3934,7 @@ export function stepPlayer(state, p, input, dt) {
   if (upOutOfShield) { p.shielding = false; p.shieldDropT = 0; }
   // Fussball: erst wieder Angriff nach Landung auf Oberflaeche
   // (Leon), Koepfe zaehlen nicht. Raketen-Freeze ebenso gesperrt.
-  const attackLocked = p.dodgeT > 0 || shieldLocked || p.football ||
+  const attackLocked = p.dodgeT > 0 || shieldLocked || p.football || p.grenadeForm ||
     p.missileFreezeT > 0 || !!p.poundPhase || p.poundLandT > 0 ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
   const fireCharge = () => {
@@ -3739,6 +3989,12 @@ export function stepPlayer(state, p, input, dt) {
       p.vx = p.slideDir * SLIDE_SPEC.speed;
       if (p.slideAir) p.vy = 0; // erste Laenge exakt horizontal
       state.message = `${p.name}: Slide!`;
+    } else if (kind === 'upgrenade') {
+      p.grenadeForm = true; p.grenadeT = 0;
+      p.grenadeStartY = p.y; p.grenadeBlocked = false;
+      p.vx = 0; p.vy = 0; p.grounded = false; p.ducking = false;
+      bumpMoveSound(state, 'grenade');
+      state.message = `${p.name}: Kontakt-Granate!`;
     } else if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
     else if (p.grounded && QUICK_KINDS.includes(kind)) p.vx = 0;
     if (kind === 'fair') p.vx += p.face * 70;
@@ -3961,7 +4217,8 @@ export function stepPlayer(state, p, input, dt) {
           const multi = p.attackKind==='fair' && prog < 0.72;
           const knock = { percentDamage: multi
               ? DAMAGE_SPEC.fairMulti : percentDamageFor(p.attackKind),
-            ...(p.attackKind === 'up' ? { x: 180, y: -560 }
+            ...(p.attackKind === 'upgrenade' ? { x: 300, y: -560, shieldDamage: 12 }
+            : p.attackKind === 'up' ? { x: 180, y: -560 }
             : p.attackKind === 'slide' ? { x: 0, y: SLIDE_SPEC.throwVy, shieldDamage: 7 }
             : p.attackKind === 'bair' ? { x: 560, y: -300 }
             : p.attackKind === 'dash' ? { x: 500, y: -240 }
@@ -3973,6 +4230,8 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'uair' ? { x: 240, y: -520 } : {}) };
           if (p.attackKind === 'grab') {
             if (tryGrab(state, p, foe)) p.hitDone = true;
+          } else if (p.attackKind === 'upgrenade') {
+            explodeUpGrenade(state, p, foe, box.dir);
           } else {
             const pctBefore = foe.percent;
             const res = hurt(state, p, foe, box.dir, knock);
@@ -5049,6 +5308,7 @@ export function step(state, inputs, dt) {
       wallSliding:p.wallSliding, sprinting:p.sprinting,
       holding:p.holding, charging:p.charging };
   }
+  updateBlockBallFx(state, dt); // Block-Bump + Item-Flug in Hand
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
   updateEnemies(state, dt); // Gegner wie 1.0
@@ -5131,13 +5391,13 @@ export function step(state, inputs, dt) {
     const bDair = b.attackT > 0 && b.attackKind === 'slide';
     // Axttritt/Bohrtritt/Fussball sind Anti-Air: sie schuetzen den
     // Kopf (Slide ist tief, kein Anti-Air).
-    const aAntiAir = a.attackT > 0 && ['up','uair','screw'].includes(a.attackKind);
-    const bAntiAir = b.attackT > 0 && ['up','uair','screw'].includes(b.attackKind);
+    const aAntiAir = a.attackT > 0 && ['up','uair','upgrenade','screw'].includes(a.attackKind);
+    const bAntiAir = b.attackT > 0 && ['up','uair','upgrenade','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
-    const aStomp = !a.football && !aDair && !bAntiAir && a.vy > 120 &&
+    const aStomp = !a.football && !a.grenadeForm && !aDair && !bAntiAir && a.vy > 120 &&
       a.y + a.h - bBox.y < 30 && a.y < bBox.y;
-    const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
+    const bStomp = !b.football && !b.grenadeForm && !bDair && !aAntiAir && b.vy > 120 &&
       b.y + b.h - aBox.y < 30 && b.y < aBox.y;
     // Stampfattacke im Sturz auf den Kopf: 24 % Schaden, Abpraller,
     // kein Weiterstampfen durch den Gegner. Schild blockt sie
@@ -5859,9 +6119,16 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       if ((p.headBonkBallT || 0) > 0 && !p.football) {
-        // Character selbst als rollender Ball (Leon online-41)
-        const r = 24, cx0 = x + p.w / 2 + hitShake,
-          cy0 = y + p.h - r;
+        // Character selbst als Ball GANZ OBEN an der Hitbox
+        // (Leon 2026-12-29): Ball loest den Block aus.
+        const pose = blockBallPose({ ...p, x, y,
+          headBonkGroundY: Number.isFinite(p.headBonkGroundY)
+            ? p.headBonkGroundY + (y - p.y) : p.headBonkGroundY,
+          headBonkBlockBottomY:
+            Number.isFinite(p.headBonkBlockBottomY)
+              ? p.headBonkBlockBottomY + (y - p.y)
+              : p.headBonkBlockBottomY });
+        const r = pose.r, cx0 = pose.cx + hitShake, cy0 = pose.cy;
         ctx.fillStyle = '#f97316';
         ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
         ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
@@ -5879,42 +6146,47 @@ if (typeof document !== 'undefined') {
         ctx.fillText(p.name, cx0, cy0 - r - 8);
         ctx.restore(); continue;
       }
-      const dodgeVis = dodgeVisual(p);
-      if (dodgeVis.active && dodgeVis.form === 'football') {
-        // Ausweichen am Boden = Fussball bis zum Endpunkt der
-        // Rolle (Leon), keine Angriffsform, Ball = Hitbox.
-        const r = DODGE_SPEC.footballR;
-        const cx0 = x + p.w/2 + hitShake, cy0 = y + p.h - r;
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
+      if (p.grenadeForm) {
+        // Character selbst als Kontakt-Granate (Leon), keine
+        // Overlay-Animation. Sichtbarer Radius = Hitbox.
+        const pose = grenadePose({ ...p, x, y });
+        const cx0 = pose.cx + hitShake, cy0 = pose.cy, r = pose.r;
+        const body = ctx.createRadialGradient(
+          cx0 - 8, cy0 - 10, 3, cx0, cy0, r + 4);
+        body.addColorStop(0, '#86efac'); body.addColorStop(0.45, '#3f6212');
+        body.addColorStop(1, '#1a2e05');
+        ctx.fillStyle = body;
+        ctx.beginPath(); ctx.ellipse(cx0, cy0, r * 0.92, pose.ry, 0, 0, 7);
+        ctx.fill(); ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.5; ctx.stroke();
         ctx.save();
-        ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
-        ctx.translate(cx0, cy0); ctx.rotate(dodgeVis.rotation);
-        ctx.fillStyle = '#111827';
-        for (const [px, py, pr] of [[0,0,8],[-18,-11,7],[18,-11,7],[-18,12,7],[18,12,7],[0,-22,7],[0,22,7]]) {
-          ctx.beginPath();
-          for (let i = 0; i < 5; i++) {
-            const a2 = i * Math.PI * 2 / 5 - Math.PI/2;
-            const vx = px + Math.cos(a2)*pr, vy = py + Math.sin(a2)*pr;
-            i ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy);
-          }
-          ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(cx0, cy0, r * 0.92, pose.ry, 0, 0, 7); ctx.clip();
+        ctx.strokeStyle = 'rgba(17,24,39,.75)'; ctx.lineWidth = 2;
+        for (const ox of [-14, -5, 5, 14]) {
+          ctx.beginPath(); ctx.moveTo(cx0 + ox, cy0 - pose.ry);
+          ctx.lineTo(cx0 + ox, cy0 + pose.ry); ctx.stroke();
+        }
+        for (const oy of [-34, -17, 0, 17, 34]) {
+          ctx.beginPath(); ctx.moveTo(cx0 - r, cy0 + oy);
+          ctx.lineTo(cx0 + r, cy0 + oy); ctx.stroke();
         }
         ctx.restore();
-        if ((p.chargeT || 0) > 0 && !p.charging)
-          drawStoredChargeBlink(cx0 + p.face * (r + 7), cy0, p);
+        // Zuender/Hebel oben, Charakterfarbe als Band
+        ctx.fillStyle = '#9ca3af'; ctx.strokeStyle = '#111827';
+        ctx.fillRect(cx0 - 7, cy0 - pose.ry - 9, 14, 10);
+        ctx.strokeRect(cx0 - 7, cy0 - pose.ry - 9, 14, 10);
+        ctx.strokeStyle = '#d1d5db'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx0 + 5, cy0 - pose.ry - 8);
+        ctx.quadraticCurveTo(cx0 + 24, cy0 - pose.ry - 18, cx0 + 25, cy0 - pose.ry + 8);
+        ctx.stroke();
+        ctx.fillStyle = suit.main || p.color || '#f97316';
+        ctx.fillRect(cx0 - r * 0.88, cy0 + 3, r * 1.76, 6);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
-        ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
+        ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - pose.ry - 18);
         ctx.restore(); continue;
       }
-      if (dodgeVis.active && dodgeVis.form === 'pirouette') {
-        // Ausweichen in der Luft = Pirouette (Leon): Character
-        // rotiert sichtbar um seine Mitte, keine Fussballform.
-        const pcx = x + p.w/2, pcy = y + p.h/2;
-        ctx.translate(pcx, pcy); ctx.rotate(dodgeVis.rotation);
-        ctx.translate(-pcx, -pcy);
-      }
+      const dodgeVis = dodgeVisual(p);
+      if (dodgeVis.active && dodgeVis.whiteFlicker)
+        ctx.filter = 'brightness(2.4) saturate(0.15)';
       if (p.football) {
         // Orangener Fussball, ca. 1/3 Character (Leon), dreht
         // sich im Flug; nur diese Ballgroesse ist die Hitbox.
@@ -6089,6 +6361,14 @@ if (typeof document !== 'undefined') {
         hand = { x: shoulder.x + 12, y: shoulder.y - 30 + ph * 11 };
       }
       const design = charArt(p.charId, p.id);
+      // Fanghand / Einstecken: eigener Arm (Leon-Regel)
+      const pocket = !drink && (p.pocketT || 0) > 0 ? pocketPose(p) : null;
+      const pocketArm = pocket ? {
+        elbow: toScreen(pocket.elbow), hand: toScreen(pocket.hand) } : null;
+      const catchArm = !drink && !pocket && (p.catchT || 0) > 0
+        ? (() => { const c = catchHandPose(p); return {
+            elbow: toScreen(c.elbow), hand: toScreen(c.hand) }; })()
+        : null;
       // Slide-Pose (Leon): liegend, Dreieck-Bein, Kopf auf Arm,
       // Hand auf Oberschenkel, Ellenbogen zur Decke. Punkte aus
       // slidePose() = dieselbe Form wie die Hitbox.
@@ -6128,6 +6408,15 @@ if (typeof document !== 'undefined') {
         : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000)))
         - hitSquash; // Treffer staucht den Character selbst
       ctx.save();
+      if (dodgeVis.active) {
+        // Echte Y-Achsen-Drehung in den Raum hinein (Leon):
+        // nur der Character selbst wird schmal/Kante/Rueckseite,
+        // keine X-Rotation und keine Ballform.
+        ctx.translate(cx, y + p.h / 2);
+        ctx.transform(dodgeVis.scaleX, dodgeVis.depth * 0.045,
+          0, 1 + Math.abs(dodgeVis.depth) * 0.02, 0, 0);
+        ctx.translate(-cx, -(y + p.h / 2));
+      }
       ctx.translate(cx, y + p.h); ctx.scale(2 - squash > 1.07 ? 1.03 : 1 / Math.sqrt(squash), squash);
       ctx.translate(-cx, -(y + p.h));
       drawCharacterBody(ctx, {
@@ -6140,15 +6429,18 @@ if (typeof document !== 'undefined') {
           { side:1, knee:slide.bentKnee, foot:slide.bentFoot }] : legs,
         backArm: drink ? null : slide
           ? { elbow: slide.topElbow, hand: slide.topHand }
-          : { elbow: backElbow, hand: backHand },
+          : pocketArm || catchArm || { elbow: backElbow, hand: backHand },
         cannon: slide
           ? { elbow: slide.supportElbow, hand: slide.supportHand }
           : { elbow, hand },
         slide,
         headTilt: drink ? drink.headTilt : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
+        // Gegentreffer: Character blinkt selbst rot auf
+        // (nur Modell-Pixel, keine Linie/Outline aussen).
         tint: p.damageTintT > 0
-          ? Math.min(0.42, 0.16 + (p.damageTintLevel || 10) / 60 * 0.26) *
-            (p.damageTintT / 0.28) : 0,
+          ? Math.min(0.78, 0.48 + (p.damageTintLevel || 10) / 60 * 0.30) *
+            Math.sin(Math.PI * Math.min(1,
+              Math.max(0, 1 - p.damageTintT / 0.28))) : 0,
         t: state.t,
         drinkArm: drink ? {
           shoulder: toScreen(drink.shoulder),
@@ -6159,6 +6451,21 @@ if (typeof document !== 'undefined') {
           drawCanShape(handPt.x, handPt.y - 6, drink.canAngle) : null,
       });
       ctx.restore();
+      if (dodgeVis.active) ctx.filter = 'none';
+      if (pocket) { // Muenze in der eigenen Hand -> Tasche
+        const grip = toScreen(pocket.coinGrip);
+        const shrink = pocket.progress > 0.72
+          ? Math.max(0.15, 1 - (pocket.progress - 0.72) / 0.28) : 1;
+        ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(grip.x, grip.y, 9 * shrink, 11 * shrink, 0, 0, 7);
+        ctx.fill(); ctx.stroke();
+        const pk = toScreen(pocket.pocket);
+        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(pk.x - 9, pk.y - 4);
+        ctx.lineTo(pk.x + 9, pk.y - 4); ctx.stroke(); // Taschenkante
+      }
       // Sprite im Magen (Leon): leuchtet kurz im Bauch auf,
       // Effekt im Koerper, keine Overlay-Animation.
       if (p.eatT > 0) {
@@ -6331,9 +6638,8 @@ if (typeof document !== 'undefined') {
           ctx.fillText('★', cx + hitShake + Math.cos(a2) * 22,
             y - 16 + Math.sin(a2) * 5);
         }
-        ctx.strokeStyle = 'rgba(254,240,138,.9)'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.ellipse(cx + hitShake, y + 48, 30, 52, 0, 0, 7);
-        ctx.stroke();
+        // Keine Linie/Outline um den Character (Leon):
+        // nur rotes Aufblinken des Modells + Sterne.
       }
       ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(p.name, cx, (slide ? slide.box.y : y) - 8 + (slide ? 0 : drop));
@@ -6703,7 +7009,8 @@ if (typeof document !== 'undefined') {
       b.aboveEmpty = !blockAt(tx, ty - 1);
       b.rightEmpty = !blockAt(tx + 1, ty);
       b.belowEmpty = !blockAt(tx, ty + 1);
-      const x = tx * UNIT - camX, y = ty * UNIT;
+      const x = tx * UNIT - camX;
+      const y = ty * UNIT + blockBumpOffset(state, b.tx, b.ty);
       const used = b.ch === '?' && state.usedItems?.has(`${b.tx},${b.ty}`);
       if (killVis.active) { // Map komplett schwarz (Leon)
         ctx.fillStyle = '#000';
@@ -6748,6 +7055,24 @@ if (typeof document !== 'undefined') {
         coin.r * squash, coin.r, 0, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#92400e'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
       if (squash > 0.55) ctx.fillText('★', cx, coin.y + 5);
+    }
+    // Item fliegt in die Hand (Leon): Dose/Muenzen im Bogen
+    // aus dem Block zur Fanghand des Characters.
+    for (const flight of killVis.active ? [] : state.itemFlights || []) {
+      const pose = itemFlightPose(state, flight);
+      const fx = nearestLoopX(pose.x, camX + view.w / 2) - camX;
+      if (flight.kind === 'dose') drawCanShape(fx, pose.y, Math.sin(pose.progress * 9) * 0.5);
+      else for (let i = 0; i < 3; i++) {
+        const ox = (i - 1) * 17, oy = Math.abs(i - 1) * 7 -
+          Math.sin(pose.progress * Math.PI) * (i === 1 ? 8 : 0);
+        ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(fx + ox, pose.y + oy, 9, 11, 0, 0, 7);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#92400e'; ctx.font = 'bold 11px system-ui';
+        ctx.textAlign = 'center'; ctx.fillText('★', fx + ox, pose.y + oy + 4);
+      }
     }
     // Sprite als Seele (Leon): grosse breite Flamme, Flackern,
     // Funken, Kern - aktiv wie gedroppt, r = Einsammelbereich.
@@ -7578,9 +7903,7 @@ if (typeof document !== 'undefined') {
       : a.heldBy >= 0 ? '🤚 Festgehalten! Nach 2 s ohne Aktion wirst du losgelassen'
       : a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – ausgeknockt!'
       : a.parryFlashT > 0 ? '✨ PARRY!'
-      : a.dodgeT > 0 ? (a.dodgeForm === 'pirouette'
-          ? '🌀 Pirouette – unverwundbar'
-          : '⚽ Ausweich-Fußball – unverwundbar')
+      : a.dodgeT > 0 ? '🌀 Y-Spin-Ausweichen – unverwundbar'
       : a.shielding || a.shieldGlowT > 0
         ? `🛡 Schild ${Math.ceil(shieldGlowVisual(a).displayHp)}%${a.shieldGlowT > 0 ? ` · Glow −${Math.round(a.shieldGlowDamage)}%` : ''}`
       : a.charging
@@ -7699,11 +8022,12 @@ if (typeof document !== 'undefined') {
         wallslide:[800,420,.20], sprinton:[520,880,.12],
         sprintoff:[660,440,.10], cankick:[300,900,.12],
         canstun:[900,300,.18], throw:[400,800,.16],
-        missile:[220,660,.30], bomb:[180,90,.22],
+        missile:[220,660,.30], bomb:[180,90,.22], grenade:[300,900,.24],
         chargestore:[880,660,.14], blockbump:[160,90,.09],
         shieldblock:[520,340,.12], parry:[1568,2093,.16],
         explosion:[140,45,.40], tank:[330,220,.14],
-        headbonk:[220,90,.16] }[kind] || [400,600,.1];
+        headbonk:[220,90,.16], itemfly:[520,1040,.20],
+        itemcatch:[740,520,.10], pocket:[660,990,.14] }[kind] || [400,600,.1];
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -7994,7 +8318,7 @@ if (typeof document !== 'undefined') {
       osc.start(t0); osc.stop(t0 + 0.58);
     } catch {}
   }
-  function playCountdownBeep() {
+  function playCountdownBeep(mainCountdown = true) {
     // Countdown 3,2,1 (Leon): Fall-Whoosh, Landungs-Thud
     // und Jiggle-Tick. Bei Start! nur ein Bing.
     try {
@@ -8011,9 +8335,17 @@ if (typeof document !== 'undefined') {
       const t0 = bellCtx.currentTime;
       const vol = (state.soundVolume ?? 0.7) * 0.4;
       if (go) {
-        setTimeout(playStartBing, Math.round(landAt * 1000));
+        // Musik exakt mit dem Start!-Bing (Leon), nicht frueher.
+        setTimeout(() => {
+          if (mainCountdown)
+            dispatchEvent(new CustomEvent('snr-game-start'));
+          if (state.soundOn !== false) playStartBing();
+        }, Math.round(landAt * 1000));
         return;
       }
+      if (mainCountdown && countdownNumber(state) === 3)
+        dispatchEvent(new CustomEvent('snr-countdown-start'));
+      if (state.soundOn === false) return;
       // Fall: gefiltertes Rauschen, Tonhoehe steigt im Fall.
       const len = Math.max(1, Math.floor(bellCtx.sampleRate * landAt));
       const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
@@ -8237,15 +8569,14 @@ if (typeof document !== 'undefined') {
     }
     if ((state.countdownBeep || 0) !== countdownSeen) {
       countdownSeen = state.countdownBeep || 0;
-      if (state.soundOn !== false) playCountdownBeep();
+      playCountdownBeep(true); // Event auch bei Sound aus
     }
     if ((state.reconnectBeep || 0) !== reconnectSeen) {
       reconnectSeen = state.reconnectBeep || 0;
       // Counter-Sound nur fuer den Rueckkehrer selbst.
-      if (state.soundOn !== false &&
-          (state.reconnectPlayer === (state.localPlayer || 0) ||
-           state.players[state.localPlayer || 0]?.reconnectT > 0))
-        playCountdownBeep();
+      if (state.reconnectPlayer === (state.localPlayer || 0) ||
+          state.players[state.localPlayer || 0]?.reconnectT > 0)
+        playCountdownBeep(false); // Reconnect startet keine Musik neu
     }
     if ((state.pointCount || 0) !== pointSeen) {
       pointSeen = state.pointCount || 0;
@@ -8281,7 +8612,10 @@ if (typeof document !== 'undefined') {
     }
     if ((state.moveSoundCount || 0) !== moveSoundSeen) {
       moveSoundSeen = state.moveSoundCount || 0;
-      if (state.soundOn !== false) playMoveSound(state.moveSoundKind);
+      const queued = state.moveSoundQueue?.length
+        ? state.moveSoundQueue.splice(0) : [state.moveSoundKind];
+      if (state.soundOn !== false)
+        for (const kind of queued) playMoveSound(kind);
     }
     if ((state.eatCount || 0) !== eatSeen) {
       eatSeen = state.eatCount || 0;
@@ -8406,6 +8740,11 @@ if (typeof document !== 'undefined') {
         voiceVolume: state.voiceVolume };
       state = JSON.parse(JSON.stringify(snap.state));
       Object.assign(state, keep);
+      // Maps aus JSON wiederbeleben (Block-Bump/Item-Boxen)
+      for (const key of ['usedItems','brokenBlocks','blockBumps'])
+        if (!(state[key] instanceof Map))
+          state[key] = new Map(Object.entries(state[key] || {}));
+      if (!Array.isArray(state.itemFlights)) state.itemFlights = [];
       onlineSync.lockstep = createLockstep(
         { delay: onlineSync.lockstep.delay });
       onlineSync.localChecks.clear();
@@ -8625,5 +8964,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-41',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-49',{updateViaCache:'none'}).catch(() => {});
 }

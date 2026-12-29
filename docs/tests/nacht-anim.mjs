@@ -51,8 +51,10 @@ ok(menus.includes("playMenuSound('nav')") &&
    menus.includes("playMenuSound('resume')"),
    'Menue-Navigation/Pause/Resume-Sounds');
 ok(menus.includes("music.jingle('win')") &&
-   menus.includes("music.jingle('start')"),
-   'Winner-/Start-Jingle vorhanden (Countdown = Start-Jingle)');
+   !menus.includes("music.jingle('start')") &&
+   basic.includes('playStartBing') &&
+   basic.includes('snr-game-start'),
+   'Winner-Jingle; Spielmusik erst exakt Start-Bing');
 ok(basic.includes('visK(18)') && basic.includes('_visAir'),
    'Frame-unabhaengiges Blending + Luft-Pose-Blend');
 console.log('nacht-anim:', n, 'ok');

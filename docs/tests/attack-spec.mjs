@@ -269,12 +269,12 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   run(s2,{...idle,shield:true},3);
   const w2 = s2.spinWhooshCount;
   step(s2,[{...idle,shield:true,right:true},idle],DT);
-  ok(q.dodgeForm === 'football' && q.vx > 0 &&
-     ballSpinVelocity(q) > 0 && dodgeVisual(q).rotation === q.ballSpin,
-     'Dodge-Rolle rechts: Ball dreht vorwaerts');
+  ok(q.dodgeForm === 'y-spin' && q.vx > 0 &&
+     ballSpinVelocity(q) === 0 && dodgeVisual(q).axis === 'y',
+     'Dodge-Rolle rechts: Character-Y-Spin, kein Ball');
   ok(s2.spinWhooshCount > w2,'Dodge-Rolle loest Spin-Whoosh aus');
-  const spinR = q.ballSpin; run(s2,idle,10);
-  ok(q.ballSpin > spinR,'Rollender Ball dreht sichtbar weiter');
+  const spinR = dodgeVisual(q).rotationY; run(s2,idle,10);
+  ok(dodgeVisual(q).rotationY > spinR,'Y-Spin dreht sichtbar weiter');
   const prm = spinWhooshParams(1, 0.7), prmS = spinWhooshParams(0.3, 0.7);
   ok(prm.gain > prmS.gain && prm.freqTo > prmS.freqTo,
      'Whoosh Pegel/Tonhoehe steigen mit Drehgeschwindigkeit');
@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('online-41') && sw.includes('online-41'),
-     'Cache-Bust online-41');
+  ok(/online-\d+/.test(html) && sw.includes(html.match(/online-\d+/)[0]),
+     'Cache-Bust aktuelle Version');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&
@@ -444,7 +444,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
 }
 console.log(`attack-spec tests ${n} ok`);
 
-// online-41 Hit-Feedback: Burst/Ring/Zahl skaliert mit
+// online-49 Hit-Feedback: Burst/Ring/Zahl skaliert mit
 // Schaden, rein visuell (Percent/Physics unveraendert).
 {
   const small=hitFxSpec(5), big=hitFxSpec(60), cap=hitFxSpec(999);
@@ -470,7 +470,7 @@ console.log(`attack-spec tests ${n} ok`);
      basic.includes('hitSquash')&&basic.includes('klingt sanft aus'),
     'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
 }
-console.log(`hit-fx online-41 tests ok`);
+console.log(`hit-fx online-49 tests ok`);
 
 // Hitbox-Indikatoren entfernt (Leon): keine gestrichelte
 // gelbe Linie um Character, kein roter Rahmen bei Schlaegen;

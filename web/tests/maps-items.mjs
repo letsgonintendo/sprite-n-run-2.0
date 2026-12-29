@@ -160,7 +160,7 @@ for(const m of MAPS){
   p.percent=100;
   p.x=box.x*UNIT+6; p.y=(box.y+1)*UNIT+4; p.vy=-700; p.grounded=false;
   const cans=p.cans;
-  for(let i=0;i<20&&p.cans===cans;i++) step(s,[idle,idle],1/120);
+  for(let i=0;i<120&&p.cans===cans;i++) step(s,[idle,idle],1/120); // Dose fliegt erst in die Hand
   ok(p.cans===cans+1 && p.powerHits===2 && p.percent===115,'Item-Box-Dose +15 %');
   ok(s.usedItems.has(box.x+','+box.y),'Item-Box benutzt + Nachladezeit');
 }
@@ -202,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('online-41')&&sw.includes('online-41')&&
-   sw.includes('src/maps.js?v=online-41'),'Cache-Bust online-41');
+ok(html.includes('online-49')&&sw.includes('online-49')&&
+   sw.includes('src/maps.js?v=online-49'),'Cache-Bust online-49');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

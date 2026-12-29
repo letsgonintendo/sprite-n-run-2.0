@@ -2,8 +2,8 @@
 // 500 % pro Leben, Schaden runter, max 50 % pro Treffer, Anzeige
 // unten mittig, 0 % = Sarg+Glocke+Leben/Respawn. Voll gespeicherte
 // Ladung feuert mit einem Neutral-Spezial-Druck. Links/Rechts
-// speichert die Ladung + Ausweichen: Boden Fussball bis Endpunkt,
-// Luft Pirouette, unverwundbar, nicht greifbar, durch Spieler.
+// speichert die Ladung + Ausweichen: Character dreht um Y-Achse in den Raum,
+// weiss flackernd, unverwundbar, nicht greifbar, durch Spieler.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, hurt, tryGrab, botInput, PERCENT_SPEC,
   DAMAGE_SPEC, chargePercentDamage, clampPercentDamage,
@@ -76,7 +76,7 @@ const run = (s,inp,k,inp2=idle) => { for (let i=0;i<k;i++) step(s,[inp,inp2],DT)
   ok(foe.percent === 90, 'Volle Kugel macht 60 % Schaden');
 }
 
-// Links/Rechts speichert + Boden-Rolle als Fussball, durch Spieler
+// Links/Rechts speichert + Boden-Y-Spin, durch Spieler
 for (const dirName of ['right','left']) {
   const s = makeState('2p'), [p, foe] = s.players; ground(s);
   const dir = dirName === 'right' ? 1 : -1;
@@ -89,19 +89,19 @@ for (const dirName of ['right','left']) {
   ok(!p.charging && p.chargeT === saved,
      `Frisches ${dirName} speichert die Ladung exakt`);
   ok(p.dodgeKind === 'roll' && p.dodgeDir === dir &&
-     p.dodgeForm === 'football' && dodgeVisual(p).form === 'football',
-     'Boden-Ausweichen = Fussball-Rolle in Steuerrichtung');
+     p.dodgeForm === 'y-spin' && dodgeVisual(p).form === 'y-spin' && dodgeVisual(p).axis === 'y',
+     'Boden-Ausweichen = Y-Spin in Steuerrichtung, kein Ball');
   const box = playerBodyBox(p);
-  ok(box.w === 48 && box.h === 48 && box.y + box.h === p.y + p.h,
-     'Ausweich-Fussball: sichtbare Form = Ball-Hitbox am Boden');
+  ok(box.w === p.w && box.h === p.h && box.y === p.y,
+     'Y-Spin: sichtbare Character-Form = Character-Hitbox');
   ok(hurt(s, foe, p, -dir, { percentDamage: 50 }) === false &&
      p.percent === 150, 'Rollen-Anfang unverwundbar');
   ok(tryGrab(s, foe, p) === false && p.heldBy === -1,
      'Waehrend Ausweichen nicht greifbar');
   run(s,{...idle,[dirName]:true},30);
-  ok(p.dodgeT > 0 && p.dodgeForm === 'football' &&
+  ok(p.dodgeT > 0 && p.dodgeForm === 'y-spin' &&
      hurt(s, foe, p, -dir, { percentDamage: 50 }) === false,
-     'Rollen-Mitte weiter Fussball + unverwundbar');
+     'Rollen-Mitte weiter Y-Spin + unverwundbar');
   run(s,{...idle,[dirName]:true},45);
   ok(p.dodgeT === 0 && p.dodgeForm === '',
      'Am Endpunkt der Rolle wieder Character');
@@ -117,7 +117,7 @@ for (const dirName of ['right','left']) {
   p.x = 300; p.face = 1; foe.x = 1100; foe.y = p.y;
   step(s,[spec,idle],DT); run(s,idle,300);
   step(s,[{...idle,right:true},idle],DT); // speichern + Rolle
-  ok(p.dodgeForm === 'football' && p.chargeT === 2.4,
+  ok(p.dodgeForm === 'y-spin' && p.chargeT === 2.4,
      'Volle Ladung per Rechts-Steuern gespeichert');
   run(s,idle,80); // Rolle zu Ende
   p.face = 1; foe.x = p.x + 460; foe.y = p.y; foe.vx = 0;
@@ -126,7 +126,7 @@ for (const dirName of ['right','left']) {
      'Voll per Ausweichen gespeichert: ein Druck feuert');
 }
 
-// Luft: Links speichert + Pirouette, keine Fussballform
+// Luft: Links speichert + Y-Spin, keine Fussballform
 {
   const s = makeState('2p'), [p, foe] = s.players; ground(s);
   p.x = 500; p.y = 280; p.grounded = false; p.face = 1;
@@ -135,36 +135,68 @@ for (const dirName of ['right','left']) {
   const saved = p.chargeT;
   step(s,[{...idle,left:true},idle],DT);
   ok(!p.charging && p.chargeT === saved && p.dodgeKind === 'air' &&
-     p.dodgeForm === 'pirouette' && !p.football,
-     'Luft-Links speichert Ladung + Pirouette, kein Fussball');
+     p.dodgeForm === 'y-spin' && !p.football,
+     'Luft-Links speichert Ladung + Y-Spin, kein Fussball');
   const rot0 = dodgeVisual(p).rotation;
   run(s,idle,18);
   ok(Math.abs(dodgeVisual(p).rotation) > Math.abs(rot0) &&
      dodgeVisual(p).progress > 0.2,
-     'Pirouette rotiert sichtbar weiter');
+     'Y-Spin rotiert sichtbar weiter');
   ok(hurt(s, foe, p, 1, { percentDamage: 50 }) === false &&
      tryGrab(s, foe, p) === false && p.percent === 150,
-     'Pirouette unverwundbar + nicht greifbar');
+     'Y-Spin unverwundbar + nicht greifbar');
 }
 
-// Bisheriges Ausweichen: Schild+Rolle/Spot = Fussball, Luft = Pirouette
+// Ausweichen: Schild+Rolle/Spot/Luft = immer Y-Spin
 {
   const s = makeState('2p'), [p] = s.players; ground(s);
   p.x = 500; s.players[1].x = 1200;
   step(s,[shield,idle],DT); run(s,{...idle,shield:true},10);
   step(s,[{...idle,shield:true,right:true},idle],DT);
-  ok(p.dodgeKind === 'roll' && p.dodgeForm === 'football',
-     'Schild+Richtung Boden = Fussball-Rolle');
+  ok(p.dodgeKind === 'roll' && p.dodgeForm === 'y-spin',
+     'Schild+Richtung Boden = Y-Spin-Rolle');
   run(s,idle,80);
   step(s,[shield,idle],DT); run(s,{...idle,shield:true},10);
   step(s,[{...idle,shield:true,down:true},idle],DT);
-  ok(p.dodgeKind === 'spot' && p.dodgeForm === 'football',
-     'Spot-Dodge am Boden = Fussball bis Endpunkt');
+  ok(p.dodgeKind === 'spot' && p.dodgeForm === 'y-spin',
+     'Spot-Dodge am Boden = Y-Spin bis Endpunkt');
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 500; q.y = 260; q.grounded = false; q.vy = 0;
   step(s2,[{...shield,right:true},idle],DT);
-  ok(q.dodgeKind === 'air' && q.dodgeForm === 'pirouette',
-     'Air-Dodge = Pirouette');
+  ok(q.dodgeKind === 'air' && q.dodgeForm === 'y-spin',
+     'Air-Dodge = Y-Spin');
+}
+
+// Jeder Dodge: weisses Flackern exakt bis dodgeT = 0 (Leon)
+{
+  for (const [kind, form, total] of [
+      ['roll','y-spin',0.48], ['spot','y-spin',0.42],
+      ['air','y-spin',0.42]]) {
+    const p = { dodgeKind:kind, dodgeForm:form, dodgeDir:1,
+      face:1, ballSpin:0, dodgeT:total };
+    const phases = new Set();
+    for (let elapsed = 0; elapsed < total; elapsed += 1/120) {
+      p.dodgeT = total - elapsed;
+      const vis = dodgeVisual(p);
+      ok(vis.active && vis.invulnerable,
+         `${kind}: waehrend Dodge unverwundbar`);
+      phases.add(vis.whiteFlicker);
+    }
+    ok(phases.has(true) && phases.has(false),
+       `${kind}: weisses Flackern wechselt sichtbar`);
+    p.dodgeT = 0.000001;
+    ok(dodgeVisual(p).active && dodgeVisual(p).invulnerable,
+       `${kind}: kurz vor Ende noch nicht treffbar`);
+    p.dodgeT = 0;
+    const end = dodgeVisual(p);
+    ok(!end.active && !end.invulnerable && !end.whiteFlicker,
+       `${kind}: Flackern endet exakt bei wieder treffbar`);
+  }
+  const src = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
+  ok(src.includes('dodgeVis.scaleX') &&
+     src.includes("ctx.filter = 'brightness(2.4) saturate(0.15)'") &&
+     !src.includes('ellipse(cx + hitShake'),
+     'Y-Spin + Weiss-Flicker am Character, keine Hit-Outline');
 }
 
 // 0 % = Sarg + Glocke, Sprite erst beim K.O., Leben + Respawn 500 %
@@ -234,8 +266,8 @@ for (const dirName of ['right','left']) {
   const inp2 = botInput(s2, DT);
   step(s2,[idle,inp2],DT);
   step(s2,[idle,botInput(s2, DT)],DT); // Schild hoch, dann Richtung
-  ok(bot2.dodgeKind === 'roll' && bot2.dodgeForm === 'football',
-     'Bot-Ausweichen am Boden = Fussball wie beim Menschen');
+  ok(bot2.dodgeKind === 'roll' && bot2.dodgeForm === 'y-spin',
+     'Bot-Ausweichen am Boden = Y-Spin wie beim Menschen');
 }
 
 // Hilfe/HUD/Zeichnung/Cache
@@ -247,18 +279,18 @@ for (const dirName of ['right','left']) {
   ok(basic.includes('drawPercentHud') && basic.includes('percentHudLayout') &&
      basic.includes('unten mittig') && !basic.includes('HP ${'),
      'Prozent-Anzeige unten mittig gezeichnet, alte HP-Anzeige weg');
-  ok(basic.includes('Pirouette') && basic.includes('Ausweich-Fussball') &&
+  ok(basic.includes('Y-Spin') && basic.includes('Y-Achsen-Drehung') &&
      basic.includes('Spezial = direkt feuern'),
-     'HUD nennt Pirouette/Fussball/Direkt-Feuer');
+     'HUD nennt Y-Spin/Direkt-Feuer');
   ok(html.includes('150 % pro Leben') &&
      html.includes('kein Treffer macht mehr als 30 %') &&
      html.includes('unten in der Mitte') &&
      html.includes('voll aufgeladen') &&
      html.includes('links oder rechts steuern') &&
-     html.includes('Am Boden wirst du bei') &&
-     html.includes('Pirouette') && html.includes('0 %'),
+     html.includes('Beim Ausweichen dreht sich') &&
+     html.includes('Y-Achse') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('online-41') && sw.includes('online-41') &&
-     basic.includes('online-41'), 'Cache-Bust online-41');
+  const ver = html.match(/online-\d+/)?.[0];
+  ok(ver && sw.includes(ver), 'Cache-Bust aktuelle Version');
 }
 console.log(`percent-dodge tests ${n} ok`);
