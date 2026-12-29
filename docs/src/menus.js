@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=touch-start-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=touch-start-1';
-import { drawPortrait } from './art.js?v=touch-start-1';
+import { MAPS } from './maps.js?v=can-sprite-audio-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=can-sprite-audio-1';
+import { drawPortrait, drawSoulSprite } from './art.js?v=can-sprite-audio-1';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,11 +20,12 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=touch-start-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=can-sprite-audio-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
   ['leon','Leon','#ffd83d'],['mori','Mori','#ff7a00'],
+  ['can','Can der Kongo','#2e7d5b'],
   ['eduard','Eduard der Eisen-Spion','#ff4757'],['astronaut','Sprite Bro Eins','#3ec6ff'],
   ['ninja','Spuraito Bruo Zuwai','#e63946'],['cowboy','Jesse der Cowboy','#c98d4e'],
   ['waldlaeuferin','Aiyana die Waldläuferin','#35d07a'],['piratin','Mara die Piratin','#2a97a3'],
@@ -47,7 +48,13 @@ const SETTING_DEFS = [
   {key:'rouletteRate',label:'?-Block-Anzeige Tempo',values:[4.5,7,10],fmt:v=>v<=4.5?'Ruhig':v>=10?'Schnell':'Normal'},
   {key:'customMoves',label:'Custom Moves (Long Jump + Backflip)',values:[false,true],fmt:v=>v?'An':'Aus'},
   {key:'sound',label:'Sound',values:[false,true],fmt:v=>v?'An 🔊':'Aus 🔇'},
-  {key:'musicVolume',label:'Musik-Lautstärke',numeric:[0,100],step:10,fmt:v=>`${v}%`},
+  // Audio (Leon, 2026-12-29): Stimmen, Sounds und Hintergrund-
+  // musik getrennt 0-100% in Einstellungen/Audio (Tabelle wie
+  // Grafik), Hauptmenue + Pause synchron. Alte Musik-Lautstaerke
+  // wird als Hintergrundmusik uebernommen (Migration unten).
+  {key:'voiceVolume',label:'🗣 Stimmen',numeric:[0,100],step:5,audio:true,fmt:v=>`${v}%`},
+  {key:'sfxVolume',label:'💥 Sounds',numeric:[0,100],step:5,audio:true,fmt:v=>`${v}%`},
+  {key:'musicVolume',label:'🎵 Hintergrundmusik',numeric:[0,100],step:5,audio:true,fmt:v=>`${v}%`},
   // Grafikeinstellungen (Leon): aktuell NUR FOV, als Tabellen-
   // zeile in der Grafik-Tabelle (Hauptmenue + Pause). Neue
   // Grafik-Einstellungen spaeter hier mit graphics:true anlegen,
@@ -67,7 +74,8 @@ const selection = Object.assign({
   mode:'cpu', characters:['eduard','waldlaeuferin','eduard','astronaut'],
   course:'Grasland', botLevel:7, starsToWin:5, roundsToWin:2, lives:5,
   startPercent:500,
-  rouletteRate:7, customMoves:true, sound:true, musicVolume:70, zoom:1.25,
+  rouletteRate:7, customMoves:true, sound:true, musicVolume:70,
+  voiceVolume:100, sfxVolume:70, micId:'default', speakerId:'default', zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:6, mapPreviewMode:'hold',
   itemRules:{dose:'both',coin:'both'},
@@ -81,6 +89,12 @@ selection.zoomByOrientation=normalizeFovByOrientation(
   selection.zoomByOrientation,selection.zoom);
 selection.zoom=selection.zoomByOrientation[fovOrientationNow];
 delete selection.graphicsQuality; delete selection.touchVisibility;
+for(const k of ['voiceVolume','sfxVolume','musicVolume'])
+  selection[k]=Math.max(0,Math.min(100,
+    Math.round(Number(selection[k])||0)||(k==='voiceVolume'?100:70)));
+if(store.get('selection',{}).voiceVolume===0) selection.voiceVolume=0;
+if(store.get('selection',{}).sfxVolume===0) selection.sfxVolume=0;
+if(store.get('selection',{}).musicVolume===0) selection.musicVolume=0;
 selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
 selection.startPercent=Math.max(0,Math.min(999,
   Math.round(Number(selection.startPercent))||0))||500;
@@ -247,7 +261,7 @@ function showScreen(name){
   if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
   if(name==='pause') { try { music.pause(); } catch {} }
   else if(name) setMusic(['settings','help','items','profile','controlsHub',
-    'pauseSettings','graphics','hudConfig'].includes(name) ? 'settings' : 'menu');
+    'pauseSettings','graphics','hudConfig','audio'].includes(name) ? 'settings' : 'menu');
   if(name==='main') refreshMain();
   if(name==='settings') refreshSettings();
   if(name==='profile') refreshProfile();
@@ -255,6 +269,7 @@ function showScreen(name){
   if(name==='map') refreshMap();
   if(name==='photo') drawPhoto();
   if(name==='graphics') refreshGraphics();
+  if(name==='audio'){ refreshAudio(); refreshAudioDevices(); }
   if(name==='hudConfig') renderHudConfig();
   if(name) normalizeMenuSelection(screenEls[name]);
   updateMenuBackTop();
@@ -348,6 +363,7 @@ function goBack(){
     case 'deviceAssign': showScreen('controlsHub'); break;
     case 'pauseSettings': showScreen('pause'); break;
     case 'graphics': showScreen(graphicsReturn||'pauseSettings'); break;
+    case 'audio': showScreen(audioReturn||'settings'); break;
     case 'hudConfig': showScreen(hudReturn||'settings'); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
@@ -370,7 +386,8 @@ function startMatch(){
       itemRules:selection.itemRules,
       characters:selection.characters,
       startPercent:selection.startPercent,
-      sound:selection.sound, musicVolume:selection.musicVolume });
+      sound:selection.sound, musicVolume:selection.musicVolume,
+      sfxVolume:selection.sfxVolume, voiceVolume:selection.voiceVolume });
   const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
   setMusic(themeForCourse(mapId || 'menu'));
   try { if (selection.sound) music.jingle('start'); } catch {}
@@ -661,7 +678,7 @@ for(const id of ['modsToggleChar','modsToggleMap']){
 // --- Einstellungen exakt Kategorien 1.0 ---
 const settingRows=[];
 if($('settingsList') && !$('settingsList').children.length){
-  for(const def of SETTING_DEFS.filter(d=>!d.graphics)){
+  for(const def of SETTING_DEFS.filter(d=>!d.graphics&&!d.audio)){
     const el=document.createElement('div');
     el.className='menu-item menu-bar setting-row'; el.dataset.setting=def.key;
     el.setAttribute('role','button');
@@ -704,6 +721,7 @@ if($('settingsList') && !$('settingsList').children.length){
   }
 }
 function refreshSettings(){
+  refreshAudio();
   for(const row of settingRows){
     const v=selection[row.def.key];
     row.value.textContent=(row.def.numeric||row.def.range)
@@ -848,8 +866,9 @@ addEventListener('resize',()=>{
   fovResizeTimer=setTimeout(()=>{
     const before=fovOrientationNow;
     syncFovOrientation();
-    refreshGraphics();
-    if(before!==fovOrientationNow) applyTouchLayout();
+    refreshGraphics(); refreshAudio(); refreshSettings();
+    applyTouchLayout();
+    if(screen==='hudConfig') renderHudConfig();
   },40);
 });
 addEventListener('orientationchange',()=>{
@@ -858,6 +877,101 @@ addEventListener('orientationchange',()=>{
 addEventListener('snr-orientation',()=>refreshGraphics());
 $('graphicsButton')?.addEventListener('click',()=>{
   graphicsReturn='settings'; showScreen('graphics');});
+
+// --- Audio (Leon): Tabelle wie Grafik, drei Regler 0-100% ---
+let audioReturn='settings';
+const AUDIO_DEFS=SETTING_DEFS.filter(d=>d.audio);
+const audioRows=[];
+if($('audioList') && !$('audioList').children.length){
+  const head=document.createElement('div');
+  head.className='graphics-table-head'; head.setAttribute('aria-hidden','true');
+  head.innerHTML='<span>Einstellung</span><span>Wert</span>';
+  $('audioList').appendChild(head);
+  for(const def of AUDIO_DEFS){
+    const row=document.createElement('div');
+    row.className='graphics-table-row setting-row'; row.dataset.setting=def.key;
+    row.setAttribute('role','button');
+    const label=document.createElement('span');
+    label.className='graphics-table-label'; label.textContent=def.label;
+    const cell=document.createElement('span');
+    cell.className='graphics-table-value';
+    const minus=document.createElement('button');
+    minus.type='button'; minus.className='step-btn graphics-step';
+    minus.textContent='−';
+    minus.addEventListener('click',e=>{e.stopPropagation();adjustSetting(def.key,-1);});
+    const slider=document.createElement('input');
+    slider.type='range'; slider.className='setting-slider';
+    slider.min=0; slider.max=100; slider.step=1;
+    slider.setAttribute('aria-label',def.label+' 0 bis 100 Prozent');
+    slider.addEventListener('input',()=>setNumeric(def.key,Number(slider.value)));
+    slider.addEventListener('click',e=>e.stopPropagation());
+    const plus=document.createElement('button');
+    plus.type='button'; plus.className='step-btn graphics-step';
+    plus.textContent='+';
+    plus.addEventListener('click',e=>{e.stopPropagation();adjustSetting(def.key,1);});
+    const value=document.createElement('span');
+    value.className='graphics-value setting-value';
+    cell.append(minus,slider,plus,value);
+    row.append(label,cell);
+    row.addEventListener('click',()=>adjustSetting(def.key,1));
+    $('audioList').appendChild(row);
+    audioRows.push({def,el:row,value,slider});
+  }
+}
+function refreshAudio(){
+  for(const row of audioRows){
+    row.value.textContent=row.def.fmt(selection[row.def.key]);
+    if(row.slider) row.slider.value=selection[row.def.key];
+  }
+}
+// Mikrofon + Lautsprecher (Leon): hier statt in Online.
+// Ehrlich: Namen erst nach Erlaubnis, Lautsprecher-Auswahl
+// nur wo der Browser sie anbietet - sonst Standardgeraet.
+async function refreshAudioDevices(){
+  const mic=$('voiceMic'), spk=$('voiceSpeaker');
+  const status=$('audioDeviceStatus'), hint=$('audioSpeakerHint');
+  if(!mic||!spk) return;
+  const fill=(sel,devices,saved,fallback)=>{
+    sel.innerHTML='';
+    const std=document.createElement('option');
+    std.value='default'; std.textContent='Standardgerät'; sel.appendChild(std);
+    devices.forEach((d,i)=>{
+      if(!d.deviceId||d.deviceId==='default') return;
+      const o=document.createElement('option');
+      o.value=d.deviceId;
+      o.textContent=d.label||`${fallback} ${i+1} (Name nach Erlaubnis)`;
+      sel.appendChild(o);
+    });
+    sel.value=[...sel.options].some(o=>o.value===saved)?saved:'default';
+  };
+  try{
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    fill(mic,devices.filter(d=>d.kind==='audioinput'),selection.micId,'Mikrofon');
+    fill(spk,devices.filter(d=>d.kind==='audiooutput'),selection.speakerId,'Lautsprecher');
+    const named=devices.some(d=>d.label);
+    if(status) status.textContent=named
+      ?'Geräte gefunden – Auswahl wird gespeichert und für Online/Voice benutzt.'
+      :'Geräte-Namen zeigt der Browser erst nach Mikrofon-Erlaubnis.';
+    const spkSupported=devices.some(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default')
+      || typeof navigator.mediaDevices.selectAudioOutput==='function';
+    if(hint) hint.textContent=spkSupported
+      ?'Lautsprecher-Auswahl wird gespeichert (Online/Voice).'
+      :'Dieser Browser bietet keine Lautsprecher-Auswahl – es bleibt das Standardgerät.';
+    spk.disabled=!spkSupported;
+  }catch{
+    if(status) status.textContent='Geräte konnten nicht gelesen werden – Standardgerät bleibt aktiv.';
+  }
+}
+$('voiceMic')?.addEventListener('change',e=>{
+  selection.micId=e.target.value; saveSelection();
+  toast('🎙️ Mikrofon gespeichert');});
+$('voiceSpeaker')?.addEventListener('change',e=>{
+  selection.speakerId=e.target.value; saveSelection();
+  toast('🔊 Lautsprecher gespeichert');});
+$('audioButton')?.addEventListener('click',()=>{
+  audioReturn='settings'; showScreen('audio');});
+$('pauseAudio')?.addEventListener('click',()=>{
+  audioReturn='pauseSettings'; showScreen('audio');});
 
 // --- HUD konfigurieren (Leon): jeder Spieler eigenes Settings-
 // Menue (Spieler 1-4 oben), darunter seine HUD-Konfiguration
@@ -2433,9 +2547,36 @@ if($('ownFriendCode')) $('ownFriendCode').textContent=
     store.set('friendCode',c);return c;})();
 $('friendAdd')?.addEventListener('click',()=>toast('Freundschaftsanfrage gesendet'));
 $('voiceAllow')?.addEventListener('click',async()=>{
-  try{ await navigator.mediaDevices.getUserMedia({audio:true});
-    if($('voiceStatus')) $('voiceStatus').textContent='Mikrofon zugelassen.';
-  }catch{ if($('voiceStatus')) $('voiceStatus').textContent='Mikrofon nicht zugelassen – iPhone: Einstellungen > Safari > Mikrofon.'; }
+  try{
+    const audio=selection.micId&&selection.micId!=='default'
+      ?{deviceId:{exact:selection.micId}}:true;
+    const stream=await navigator.mediaDevices.getUserMedia({audio});
+    stream.getTracks().forEach(t=>t.stop());
+    if($('audioDeviceStatus')) $('audioDeviceStatus').textContent='Mikrofon zugelassen.';
+    if($('voiceStatus')) $('voiceStatus').textContent='Mikrofon zugelassen (Einstellungen → Audio).';
+    refreshAudioDevices();
+  }catch{ if($('audioDeviceStatus')) $('audioDeviceStatus').textContent='Mikrofon nicht zugelassen – iPhone: Einstellungen > Safari > Mikrofon.'; }
+});
+$('voiceMicTest')?.addEventListener('click',async()=>{
+  const bar=$('voiceLevelBar');
+  try{
+    const audio=selection.micId&&selection.micId!=='default'
+      ?{deviceId:{exact:selection.micId}}:true;
+    const stream=await navigator.mediaDevices.getUserMedia({audio});
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const analyser=ctx.createAnalyser(); analyser.fftSize=256;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const data=new Uint8Array(analyser.frequencyBinCount);
+    const t0=performance.now();
+    const tick=()=>{ analyser.getByteTimeDomainData(data);
+      let peak=0; for(const v of data) peak=Math.max(peak,Math.abs(v-128)/128);
+      if(bar) bar.style.width=Math.round(Math.min(1,peak*2.2)*100)+'%';
+      if(performance.now()-t0<5000) requestAnimationFrame(tick);
+      else { stream.getTracks().forEach(t=>t.stop()); ctx.close();
+        if(bar) bar.style.width='0%'; } };
+    tick();
+    if($('audioDeviceStatus')) $('audioDeviceStatus').textContent='Mikrofon-Test läuft 5 Sekunden – sprich etwas.';
+  }catch{ if($('audioDeviceStatus')) $('audioDeviceStatus').textContent='Mikrofon-Test nicht möglich – Erlaubnis fehlt.'; }
 });
 
 // --- Foto-Modus Menue: Dummy auf Kugeloberflaeche ---
@@ -2632,15 +2773,27 @@ function showResult(state){
   try { if (selection.sound) music.jingle('win'); } catch {}
   showScreen('result');
 }
+// Sprite im Startmenue (Leon, 2026-12-29): zwischen den
+// Characteren ueber dem Schriftzug, grosse Seelen-Flamme mit
+// Flackern, Funken und Lichtpuls (drawSoulSprite, wie im Spiel).
+{ const c=$('titleFlame');
+  if(c){ const g=c.getContext('2d');
+    const tick=now=>{ if(screen==='title'){
+        g.clearRect(0,0,c.width,c.height);
+        drawSoulSprite(g,c.width/2,c.height/2+16,76,now/1000,2.7);
+      } requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+}
 // Titel-Helden aus Portraits
-for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','eduard'],
+for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','can'],
     ['menuHero1','leon'],['menuHero2','eduard']]){
   const c=$(id); if(!c) continue;
   const g=c.getContext('2d');
   const scale=Math.min(c.width/92,c.height/128);
   drawPortrait(g,charId,0,c.width/2-18*scale,c.height-100*scale,scale);
 }
-// Menue-Backdrop: alle 16 neuen Figuren (Leon: Lettering + alle,
+// Menue-Backdrop: alle 17 Figuren (Can der Kongo an 3. Stelle) (Leon: Lettering + alle,
 // nur neue Sprites, keine alten Portrait-Bilder mehr im HTML)
 { const host=$('menuBackdropChars');
   if(host) for(const [id] of CHARACTERS)
@@ -3097,4 +3250,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-start-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=can-sprite-audio-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

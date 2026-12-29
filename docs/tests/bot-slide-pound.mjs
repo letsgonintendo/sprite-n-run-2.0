@@ -8,7 +8,7 @@ import { makeState, step, botInput, botProfile, BOT_LEVEL_NAMES,
   SLIDE_SPEC, slidePose, chargeVisual, chargeBallCenter,
   collectSprite, resetMapObjects, MAPS, UNIT, DUMMY,
   defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  deviceAssignFor } from '../src/basic.js';
+  deviceAssignFor, CHAR_IDS, charArt, dropSpriteOnPercentHit } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,
   specialPressed:false,shield:false,shieldPressed:false,
@@ -308,5 +308,78 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
      'Modus-Sync beim Laden setzt Zuordnung nicht zurueck');
   ok(menus.includes('setDeviceAssign?.(deviceAssign)'),
      'Menues geben gespeicherte Zuordnung ans Spiel');
+}
+// --- Can der Kongo (Leon): 3. Stelle, Ushanka, Roster 17 ---
+{
+  ok(CHAR_IDS.length===17 && CHAR_IDS[2]==='can',
+     'Can der Kongo an 3. Stelle, Roster 17: '+CHAR_IDS.slice(0,4).join(','));
+  ok(charArt('can',0).helmStyle==='ushanka','Can traegt Russenmuetze statt Helm');
+  ok(menus.includes("['can','Can der Kongo'"),'Can in Character-Auswahl');
+  ok(menus.includes("['titleHero3','can']"),'Can im Titelbild');
+  const s=makeState('cpu',{enemyCount:0,characters:['can','leon']});
+  ok(s.players[0].charId==='can','Bot/Spieler kann Can waehlen');
+}
+// --- Seelen-Sprite + Essen/Auskotzen (Leon) ---
+{
+  const s=makeState('cpu',{enemyCount:0}); ground(s);
+  ok(s.sprite.r===26,'Sprite groesser: r='+s.sprite.r);
+  const p=s.players[0];
+  collectSprite(s,p,'new');
+  ok(p.eatT>0 && s.eatCount===1,'Einsammeln: Character isst die Sprite');
+  for(let i=0;i<80;i++) step(s,[idle,idle],DT);
+  ok(p.eatT===0,'Ess-Animation endet');
+  p.face=1; const mouthX=p.x+p.w/2+30;
+  ok(dropSpriteOnPercentHit(s,p,s.players[1])===true,'Drop bei Prozent-Treffer');
+  ok(p.vomitT>0 && s.vomitCount===1,'Verlieren: Character kotzt sie aus');
+  const drop=s.droppedSprites[s.droppedSprites.length-1];
+  ok(Math.abs(drop.x-mouthX)<2 && drop.r===26,
+     'Gedroppte Sprite kommt aus dem Mund, r=26');
+  ok(basic.includes('drawSoulSprite') && menus.includes('titleFlame') &&
+     menus.includes('drawSoulSprite'),
+     'Seelen-Flamme im Spiel und Startmenue');
+  ok(basic.includes('STEHENDE SOUND-REGEL') &&
+     basic.includes('playEatSprite') && basic.includes('playVomitSprite'),
+     'Schluck+Bling und Huster, Sound-Regel dokumentiert');
+}
+// --- Audio-Kategorie (Leon): Stimmen/Sounds/Musik getrennt ---
+{
+  const html=fs.readFileSync(root+'index.html','utf8');
+  ok(html.includes('id="screenAudio"') && html.includes('id="audioButton"') &&
+     html.includes('id="pauseAudio"'),'Audio in Einstellungen und Pause');
+  ok(html.includes('id="voiceMic"') && html.includes('id="voiceSpeaker"'),
+     'Mikrofon und Lautsprecher in Audio');
+  const online=html.slice(html.indexOf('id="screenOnline"'),html.indexOf('id="screenLobby"'));
+  ok(!online.includes('voiceMic') && !online.includes('voiceSpeaker') &&
+     !online.includes('voiceVolume'),'Geraeteauswahl aus Online entfernt');
+  ok(menus.includes("key:'voiceVolume'") && menus.includes("key:'sfxVolume'") &&
+     menus.includes("key:'musicVolume'") && menus.includes('enumerateDevices'),
+     'Drei Regler + Geraete-Liste');
+  const s=makeState('cpu',{enemyCount:0,sfxVolume:30,voiceVolume:80});
+  ok(Math.abs(s.soundVolume-0.3)<1e-9 && Math.abs(s.voiceVolume-0.8)<1e-9,
+     'Sounds/Stimmen getrennt im Spiel');
+}
+// --- Slide ohne Stretch, Ball an Muendung, Sichtbarkeit ---
+{
+  const s=makeState('cpu',{enemyCount:0}); ground(s);
+  const p=s.players[0]; p.face=1;
+  p.attackKind='slide'; p.attackT=0.2; p.slideDir=1;
+  const pose=slidePose(p);
+  ok(pose.box.w<=112,'Slide-Laenge normal (nicht gestreckt): '+Math.round(pose.box.w)+'px vs Standhoehe '+p.h);
+  ok(pose.box.h<pose.box.w,'Slide horizontal statt vertikal');
+  const c=chargeBallCenter(p,1);
+  ok(Math.abs(c.x-c.muzzleX)<3 && c.x-c.r<c.muzzleX,
+     'Lade-Ball laedt aus der Muendung heraus');
+  const art=fs.readFileSync(root+'src/art.js','utf8');
+  ok(art.includes('charSpriteCache.size > 96') &&
+     basic.includes('nie fast unsichtbar'),
+     'Character verschwindet nicht: Cache + Blink-Fix');
+}
+// --- Orientierung haerten (Leon): Drehen repariert nichts ---
+{
+  ok(basic.includes('handleResize') && basic.includes('clearInputs()') &&
+     basic.includes('camXs = [null,null,null,null]'),
+     'Resize: Kamera neu, Inputs geloest, Touch neu bewertet');
+  ok(menus.includes('refreshAudio(); refreshSettings()'),
+     'Resize: Menues/FOV/Audio synchron');
 }
 console.log(`bot-slide-pound: ${n} ok`);

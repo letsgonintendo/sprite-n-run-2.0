@@ -96,6 +96,6 @@ for (const frag of ['cameraForPlayer(state.players[vp.player]',
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('touch-start-1') && sw.includes('touch-start-1') &&
-   basic.includes('touch-start-1'), 'cache touch-start-1');
+ok(html.includes('can-sprite-audio-1') && sw.includes('can-sprite-audio-1') &&
+   basic.includes('can-sprite-audio-1'), 'cache can-sprite-audio-1');
 console.log(`camera-center ${n} ok`);

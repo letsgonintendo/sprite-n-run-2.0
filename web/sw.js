@@ -1,5 +1,5 @@
-const CACHE = 'sprite-n-run-2-touch-start-1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=touch-start-1', 'src/browser-guard.js?v=touch-start-1', 'src/basic.js?v=touch-start-1', 'src/menus.js?v=touch-start-1', 'src/maps.js?v=touch-start-1', 'src/art.js?v=touch-start-1', 'src/music.js?v=touch-start-1', 'manifest.webmanifest'];
+const CACHE = 'sprite-n-run-2-can-sprite-audio-1';
+const ASSETS = ['./', 'index.html', 'styles.css?v=can-sprite-audio-1', 'src/browser-guard.js?v=can-sprite-audio-1', 'src/basic.js?v=can-sprite-audio-1', 'src/menus.js?v=can-sprite-audio-1', 'src/maps.js?v=can-sprite-audio-1', 'src/art.js?v=can-sprite-audio-1', 'src/music.js?v=can-sprite-audio-1', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

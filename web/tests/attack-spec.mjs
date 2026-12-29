@@ -278,7 +278,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const prm = spinWhooshParams(1, 0.7), prmS = spinWhooshParams(0.3, 0.7);
   ok(prm.gain > prmS.gain && prm.freqTo > prmS.freqTo,
      'Whoosh Pegel/Tonhoehe steigen mit Drehgeschwindigkeit');
-  const s3 = makeState('2p', { sound:false, musicVolume:50 });
+  const s3 = makeState('2p', { sound:false, sfxVolume:50 });
   ok(s3.soundOn === false && s3.soundVolume === 0.5,
      'Sound-Einstellung kommt im Spiel an (Whoosh respektiert sie)');
 }
@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('touch-start-1') && sw.includes('touch-start-1'),
-     'Cache-Bust touch-start-1');
+  ok(html.includes('can-sprite-audio-1') && sw.includes('can-sprite-audio-1'),
+     'Cache-Bust can-sprite-audio-1');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&

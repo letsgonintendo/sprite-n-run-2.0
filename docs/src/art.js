@@ -62,6 +62,12 @@ export const CHAR_ART = Object.freeze({
   mori: { armor:'#3d4b66', armor2:'#111827', helm:'#232733', under:'#14161d',
     visor:'#4ade80', light:'#4ade80', accent:'#ff7a00',
     helmStyle:'antenna', pack:'server', emblem:'screen', extra:'cables' },
+  // Can der Kongo (Leon, 2026-12-29): 3. Stelle im Roster,
+  // statt Helm eine Russenmuetze (Ushanka mit Ohrenklappen,
+  // Felloptik, Lichtstreifen in Spielerfarbe), Gesicht frei.
+  can: { armor:'#2e7d5b', armor2:'#173f30', helm:'#5b4632', under:'#1d2b22',
+    visor:'#ffd23e', light:'#7dff9a', accent:'#e63946',
+    helmStyle:'ushanka', pack:'fur', emblem:'star', extra:'furcollar' },
   eduard: { armor:'#e63946', armor2:'#7f1d2d', helm:'#ff2e2e', under:'#1c1f27',
     visor:'#ffd23e', light:'#ff8fa3', accent:'#f5c542',
     helmStyle:'mohawk', pack:'tanks', emblem:'dumbbell', extra:'bigshoulders' },
@@ -736,6 +742,61 @@ function drawHead(ctx, P) {
     ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.moveTo(hx - 9.6, hy - R + 3.4);
     ctx.lineTo(hx + 9.6, hy - R + 3.4); ctx.stroke(); ctx.shadowBlur = 0;
+  } else if (st === 'ushanka') { // Russenmuetze statt Helm (Can)
+    // Ohrenklappen: Fell links/rechts neben den Wangen herunter
+    for (const s of [-1, 1]) {
+      const fx2 = hx + s * (R - 1.5);
+      const fg = ctx.createLinearGradient(fx2 - 5, hy - 8, fx2 + 5, hy + 16);
+      fg.addColorStop(0, shade(d.helm, 0.35)); fg.addColorStop(0.55, d.helm);
+      fg.addColorStop(1, shade(d.helm, -0.45));
+      ctx.fillStyle = fg; ctx.beginPath();
+      ctx.moveTo(fx2 - 5.4, hy - 8);
+      ctx.quadraticCurveTo(fx2 + s * 3.4, hy + 2, fx2 + s * 1.6, hy + 15.5);
+      ctx.quadraticCurveTo(fx2 - s * 1.5, hy + 18.6, fx2 - 5.2, hy + 14.5);
+      ctx.quadraticCurveTo(fx2 - 6.6, hy + 2, fx2 - 5.4, hy - 8);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+      // Fell-Striche + Lichtkante in Spielerfarbe an der Klappe
+      ctx.strokeStyle = 'rgba(255,240,214,.4)'; ctx.lineWidth = 1.1;
+      for (let i = 0; i < 4; i++) { ctx.beginPath();
+        ctx.moveTo(fx2 - 3.4 + i * 2.1, hy - 3 + i * 4.4);
+        ctx.lineTo(fx2 - 2.2 + i * 2.1, hy + 2.4 + i * 4.4); ctx.stroke(); }
+      ctx.strokeStyle = d.trim; ctx.lineWidth = 2;
+      ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.moveTo(fx2 + s * 2.6, hy - 4);
+      ctx.quadraticCurveTo(fx2 + s * 3.2, hy + 6, fx2 + s * 1.4, hy + 14.6);
+      ctx.stroke(); ctx.shadowBlur = 0;
+      disc(ctx, fx2, hy + 15.8, 2.5, d.armor2, d.trim); // Klappen-Knopf
+    }
+    // Fellkuppel ueber der Stirn, Gesicht/Visier bleiben frei
+    const cg = ctx.createRadialGradient(hx - 5, hy - R - 5, 3, hx, hy - 4, R + 5);
+    cg.addColorStop(0, shade(d.helm, 0.5)); cg.addColorStop(0.55, d.helm);
+    cg.addColorStop(1, shade(d.helm, -0.45));
+    ctx.fillStyle = cg; ctx.beginPath();
+    ctx.moveTo(hx - R - 2.6, hy - 4.4);
+    ctx.quadraticCurveTo(hx - R - 3.4, hy - R - 7, hx, hy - R - 8.6);
+    ctx.quadraticCurveTo(hx + R + 3.4, hy - R - 7, hx + R + 2.6, hy - 4.4);
+    ctx.quadraticCurveTo(hx + 6, hy - 8.6, hx, hy - 8.2);
+    ctx.quadraticCurveTo(hx - 6, hy - 8.6, hx - R - 2.6, hy - 4.4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(8,10,18,.9)'; ctx.lineWidth = 1.8; ctx.stroke();
+    // Fell-Textur auf der Kuppel
+    ctx.strokeStyle = 'rgba(255,240,214,.42)'; ctx.lineWidth = 1.15;
+    for (let i = 0; i < 7; i++) { const px = hx - 11 + i * 3.7;
+      ctx.beginPath(); ctx.moveTo(px, hy - R - 4.6 + Math.abs(i - 3) * 1.5);
+      ctx.quadraticCurveTo(px + 1.6, hy - R - 1, px + 0.6, hy - 8.8);
+      ctx.stroke(); }
+    // Hochgeklappte Frontklappe mit rotem Stern + Lichtstreifen
+    plate(ctx, [[hx - 8.8, hy - R - 1.2], [hx + 8.8, hy - R - 1.2],
+      [hx + 7.6, hy - R - 9.6], [hx - 7.6, hy - R - 9.6]],
+      shade(d.helm, 0.16), { rivets: false, glow: d.trim });
+    drawEmblem(ctx, 'star', hx, hy - R - 5.6, { ...d, light: d.accent });
+    // Kinnband mit Schnalle
+    ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 13.5);
+    ctx.quadraticCurveTo(hx, hy + 17.4, hx + R - 2, hy + 13.5); ctx.stroke();
+    plate(ctx, [[hx - 3, hy + 14.6], [hx + 3, hy + 14.6],
+      [hx + 3, hy + 18.2], [hx - 3, hy + 18.2]], d.accent, { rivets: false });
   } else if (st === 'aero') { // Renn-Finne + Streifen
     ctx.fillStyle = d.accent; ctx.beginPath();
     ctx.moveTo(hx - f * 11, hy - R + 6);
@@ -821,30 +882,33 @@ export function drawCharacterBody(ctx, P) {
     const r = v => Math.round(v * 2) / 2;
     const rel = pt => pt ? `${r(pt.x - P.cx)},${r(pt.y - P.y)}` : '-';
     const key = [P.design.id || P.design.armor, P.design.player ?? P.design.trim, P.design.helmStyle, P.design.pack, P.design.extra, P.f, r(P.drop),
-      Math.floor((P.t || 0) * 10), r(P.headTilt || 0),
+      Math.floor((P.t || 0) * 4), r(P.headTilt || 0),
       ...P.legs.map(l => rel(l.knee) + '/' + rel(l.foot)),
       rel(P.backArm?.elbow), rel(P.backArm?.hand),
       rel(P.cannon.elbow), rel(P.cannon.hand),
-      P.slide ? 'slide' + Math.round(P.slide.blend * 20) : '',
+      P.slide ? 'slide' + Math.round(P.slide.blend * 20) +
+        [P.slide.supportElbow,P.slide.supportHand,P.slide.topElbow,
+         P.slide.topHand,P.slide.bentKnee,P.slide.bentFoot,
+         P.slide.extKnee,P.slide.extFoot].map(rel).join('/') : '',
       rel(P.hip), rel(P.shoulder), rel(P.slide?.head),
       rel(P.drinkArm?.hand), Math.round((P.tint || 0) * 12)].join('|');
     let spr = charSpriteCache.get(key);
     if (!spr) {
-      if (charSpriteCache.size > 24) charSpriteCache.clear();
+      if (charSpriteCache.size > 96) charSpriteCache.clear();
       spr = document.createElement('canvas');
-      spr.width = 300; spr.height = 255;
+      spr.width = 360; spr.height = 300;
       const g = spr.getContext('2d');
-      g.scale(1.5, 1.5); g.translate(100 - P.cx, 50 - P.y);
+      g.scale(1.5, 1.5); g.translate(120 - P.cx, 60 - P.y);
       drawCharacterBodyDirect(g, P);
       if (P.tint > 0) { // leicht roetlich, nur Modell-Pixel
         g.globalCompositeOperation = 'source-atop';
         g.fillStyle = `rgba(239,68,68,${P.tint})`;
-        g.fillRect(P.cx - 100, P.y - 50, 200, 170);
+        g.fillRect(P.cx - 120, P.y - 60, 240, 200);
         g.globalCompositeOperation = 'source-over';
       }
       charSpriteCache.set(key, spr);
     }
-    ctx.drawImage(spr, P.cx - 100, P.y - 50, 200, 170);
+    ctx.drawImage(spr, P.cx - 120, P.y - 60, 240, 200);
     return;
   }
   drawCharacterBodyDirect(ctx, P);
@@ -1665,5 +1729,115 @@ export function drawChargeBall(ctx, x, y, r, ratio, t, dir) {
   ctx.strokeStyle = full ? '#fef08a' : '#bae6fd';
   ctx.lineWidth = Math.max(1.6, r * 0.05);
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- Die Sprite als Seele (Leon, 2026-12-29) ----------
+// Groessere, breitere Flamme statt schmal/klein: leichtes
+// Flackern, wabernde Flammenzungen, innerer Kern, Atem-/
+// Schwebe-Bewegung, Lichtpuls und Funken, die aus ihr heraus-
+// springen, vergluehen und noch etwas nachlodern. Gilt fuer
+// Startmenue (zwischen den Characteren ueber dem Schriftzug)
+// und im Spiel (aktiv wie gedroppt). r = Einsammel-Radius,
+// die sichtbare Flamme fuellt ihn aus (Hitbox konsistent).
+export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
+  const flick = 1 + Math.sin(t * 11 + seed) * 0.035 +
+    Math.sin(t * 23.7 + seed * 2) * 0.025; // leichtes Flackern
+  const breathe = 1 + Math.sin(t * 2.4 + seed) * 0.045; // Atem
+  const bob = Math.sin(t * 2.1 + seed) * r * 0.14; // Schweben
+  const sway = Math.sin(t * 1.7 + seed) * r * 0.10;
+  ctx.save(); ctx.translate(x + sway, y + bob);
+  // Lichtpuls (Halo atmet mit)
+  const pulse = 0.30 + Math.sin(t * 3.1 + seed) * 0.10;
+  const halo = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 2.15);
+  halo.addColorStop(0, `rgba(125,211,252,${pulse})`);
+  halo.addColorStop(0.55, `rgba(56,189,248,${pulse * 0.45})`);
+  halo.addColorStop(1, 'rgba(37,99,235,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(0, 0, r * 2.15, 0, 7); ctx.fill();
+  // Funken: springen heraus, steigen, vergluehen, lodern nach.
+  // Deterministisch aus t (kein Zustand noetig, Menue + Spiel).
+  for (let i = 0; i < 16; i++) {
+    const life = 1.5 + (i % 5) * 0.34;
+    const ph = ((t / life + i * 0.618 + seed * 0.13) % 1 + 1) % 1;
+    const ang = i * 2.399 + Math.sin(seed + i) * 0.7;
+    const dist = r * (0.55 + ph * 1.25);
+    const sx = Math.cos(ang) * dist * 0.82 +
+      Math.sin(t * 6 + i * 2.7) * r * 0.07 * ph;
+    const sy = Math.sin(ang) * dist * 0.55 - ph * r * 1.55;
+    const glow = ph < 0.18 ? ph / 0.18 : 1 - (ph - 0.18) / 0.82;
+    const sr = Math.max(0.7, r * 0.085 * (1 - ph * 0.72) *
+      (1 + Math.sin(t * 17 + i * 4.1) * 0.35)); // Nachlodern
+    ctx.globalAlpha = Math.max(0, glow) * 0.95;
+    ctx.fillStyle = ph < 0.35 ? '#ffffff'
+      : ph < 0.7 ? '#7dd3fc' : '#2563eb'; // weiss -> blau verglueht
+    ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = r * 0.28;
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill();
+    // kleiner Schweif in Flugrichtung
+    ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = sr * 0.8;
+    ctx.beginPath(); ctx.moveTo(sx, sy);
+    ctx.lineTo(sx - Math.cos(ang) * sr * 2.6,
+      sy - Math.sin(ang) * sr * 1.4 + sr * 2.2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  // Flammenkoerper: breit, Zungen wabern einzeln
+  const W = r * 1.02 * breathe, H = r * 1.34 * flick;
+  const tongue = (off, hgt, wid, col) => {
+    const wob = Math.sin(t * 7.3 + off * 5.1 + seed) * r * 0.13;
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(off * W - wid, r * 0.72);
+    ctx.bezierCurveTo(off * W - wid * 1.15, -r * 0.1,
+      off * W + wob - wid * 0.4, -hgt * 0.72, off * W + wob, -hgt);
+    ctx.bezierCurveTo(off * W + wob + wid * 0.55, -hgt * 0.66,
+      off * W + wid * 1.1, -r * 0.05, off * W + wid, r * 0.72);
+    ctx.quadraticCurveTo(off * W, r * 1.02, off * W - wid, r * 0.72);
+    ctx.fill();
+  };
+  ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = r * 0.85;
+  tongue(-0.62, H * 0.78, W * 0.42, '#1d4ed8'); // Seitenzungen
+  tongue(0.62, H * 0.84, W * 0.42, '#2563eb');
+  const body = ctx.createLinearGradient(0, -H, 0, r);
+  body.addColorStop(0, '#e0f2fe'); body.addColorStop(0.35, '#7dd3fc');
+  body.addColorStop(0.75, '#38bdf8'); body.addColorStop(1, '#1d4ed8');
+  tongue(0, H, W * 0.78, body); // Hauptflamme
+  ctx.shadowBlur = 0;
+  // Innerer Kern: hell, pulsiert wie ein Herzschlag der Seele
+  const core = 0.82 + Math.sin(t * 4.6 + seed) * 0.13;
+  const cg = ctx.createRadialGradient(0, r * 0.28, 1, 0, r * 0.28, r * 0.62);
+  cg.addColorStop(0, 'rgba(255,255,255,.98)');
+  cg.addColorStop(0.5, 'rgba(186,230,253,.85)');
+  cg.addColorStop(1, 'rgba(56,189,248,0)');
+  ctx.fillStyle = cg; ctx.beginPath();
+  ctx.ellipse(0, r * 0.26, r * 0.46 * core, r * 0.62 * core, 0, 0, 7);
+  ctx.fill();
+  // Glutpunkte im Koerper
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  for (let i = 0; i < 5; i++) {
+    const a = t * (0.7 + i * 0.23) + i * 2.4 + seed;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.34, r * 0.3 + Math.sin(a * 1.3) * r * 0.34,
+      Math.max(0.8, r * 0.045), 0, 7); ctx.fill();
+  }
+  // Sonnenbrille + Mund (Identitaet der Sprite bleibt)
+  ctx.fillStyle = '#0b1220';
+  const gw = r * 0.44, gh = r * 0.30, gy = -r * 0.16;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(s * r * 0.10 + (s < 0 ? -gw : 0), gy, gw, gh, r * 0.09);
+    else ctx.rect(s * r * 0.10 + (s < 0 ? -gw : 0), gy, gw, gh);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.fillRect(s * r * 0.10 + (s < 0 ? -gw : 0) + r * 0.06, gy + r * 0.05,
+      gw * 0.42, r * 0.055);
+    ctx.fillStyle = '#0b1220';
+  }
+  ctx.fillRect(-r * 0.11, gy + gh * 0.3, r * 0.22, Math.max(2, r * 0.07));
+  ctx.strokeStyle = '#0b1220'; ctx.lineWidth = Math.max(2, r * 0.09);
+  ctx.lineCap = 'round'; ctx.beginPath();
+  ctx.arc(0, r * 0.34, r * 0.30, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+  // Wangen-Glut
+  ctx.fillStyle = 'rgba(125,211,252,.5)';
+  for (const s of [-1, 1]) { ctx.beginPath();
+    ctx.ellipse(s * r * 0.52, r * 0.34, r * 0.16, r * 0.09, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }

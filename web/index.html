@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=touch-start-1">
+  <link rel="stylesheet" href="styles.css?v=can-sprite-audio-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -83,14 +83,14 @@
         <section class="screen screen--title screen-title" id="screenTitle" data-screen="title" aria-label="Titelbildschirm">
           <div class="title-heroes">
             <canvas id="titleHero1" width="180" height="216" aria-hidden="true"></canvas>
-            <canvas id="titleFlame" width="110" height="130" aria-hidden="true"></canvas>
+            <canvas id="titleFlame" width="190" height="220" aria-hidden="true"></canvas>
             <canvas id="titleHero2" width="180" height="216" aria-hidden="true"></canvas>
             <canvas id="titleHero3" width="180" height="216" aria-hidden="true"></canvas>
           </div>
           <h1 class="logo"><span class="logo-star">SPRITE</span> <span class="logo-battle">n RUN</span> <span class="logo-version">2.0</span></h1>
           <button class="title-start" id="titleStart" type="button">▶ START</button>
           <p class="title-prompt">🎵 Main Theme · Tippen für Musik · ▶ START zum Spielen</p>
-          <p class="title-sub">16 Helden · 17 lebendige Maps · lokal &amp; online</p>
+          <p class="title-sub">17 Helden · 17 lebendige Maps · lokal &amp; online</p>
         </section>
 
         <!-- 2) Hauptmenü: drei fliegende Kategorien -->
@@ -311,6 +311,7 @@
               <span class="fly-sub cat-sub" id="inputModeSub">Aktuell: Tastatur+Maus P1 · Controller 1 P2</span>
             </button>
             <button class="menu-item menu-bar" id="graphicsButton" type="button">🖥 Grafikeinstellungen<span class="menu-sub">Nur FOV · horizontal &amp; vertikal getrennt</span></button>
+            <button class="menu-item menu-bar" id="audioButton" type="button">🔊 Audio<span class="menu-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span></button>
             <button class="menu-item menu-bar" id="hudConfigButton" type="button">🧩 HUD konfigurieren<span class="menu-sub">Pro Spieler: Anzeige, Prozente &amp; Pause frei platzieren</span></button>
             <button class="menu-item menu-bar" id="helpButton" type="button">? Hilfe</button>
           </nav>
@@ -609,7 +610,7 @@
             <h3>👥 16 Charaktere, 17 Maps &amp; Musik</h3>
             <p>Vom Astronauten und Ninja über Cowboy, Piratin und Roboter bis zur Magierin
               und <strong>Nova</strong>, der Cyberpunk-Heldin mit Neon-Glow:
-              16 Helden mit eigenen Animationen stehen bereit. Dazu kommen 17 Maps –
+              17 Helden mit eigenen Animationen stehen bereit. Dazu kommen 17 Maps –
               neu ist die neonhelle <strong>Cybercity</strong>. Jede Map hat ihre eigene
               Musik wie in 1.0: Main Theme im Startmenü (erster Tap startet sie),
               Lounge in den Einstellungen, eigenes Thema je Map im Spiel –
@@ -677,18 +678,10 @@
           <div class="voice-box menu-card" id="voiceBox">
             <strong>🎙️ Voice Chat</strong>
             <span class="menu-sub" id="voiceStatus">Aus. Mikrofon wird erst nach Antippen angefragt.</span>
-            <button class="menu-item menu-bar primary" id="voiceAllow" type="button">🎙️ Mikrofon zulassen</button>
             <button class="menu-item menu-bar" id="voiceToggle" type="button">🎙️ Voice an/aus</button>
             <button class="menu-item menu-bar" id="voiceMute" type="button">🔇 Stumm: Aus</button>
             <button class="menu-item menu-bar" id="voicePtt" type="button">🎤 Push-to-Talk: Aus</button>
-            <label class="voice-row">Mikrofon
-              <select id="voiceMic" class="menu-input"><option value="default">Standardgerät</option></select>
-            </label>
-            <button class="menu-item menu-bar" id="voiceMicTest" type="button">🎚️ Mikrofon testen</button>
-            <div class="voice-level" aria-hidden="true"><div id="voiceLevelBar"></div></div>
-            <label class="voice-row">Lautstärke Gegner
-              <input id="voiceVolume" type="range" min="0" max="100" value="100">
-            </label>
+            <span class="menu-sub">Mikrofon, Lautsprecher und Stimmen-Lautstärke: Einstellungen → Audio.</span>
             <span class="menu-sub" id="voiceHint"></span>
           </div>
           </nav>
@@ -788,6 +781,11 @@
               <span class="fly-label cat-label">Grafikeinstellungen</span>
               <span class="fly-sub cat-sub">Nur FOV · horizontal 50–160% · vertikal 20–160%</span>
             </button>
+            <button class="fly-item cat-bar" id="pauseAudio" type="button" data-cat="audio">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🔊</span>
+              <span class="fly-label cat-label">Audio</span>
+              <span class="fly-sub cat-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span>
+            </button>
             <button class="fly-item cat-bar" id="pauseMatchSettings" type="button" data-cat="match">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🏆</span>
               <span class="fly-label cat-label">Match-Einstellungen</span>
@@ -813,6 +811,29 @@
           <h2 class="menu-heading">🖥 Grafikeinstellungen</h2>
           <p class="menu-summary" id="graphicsSummary">FOV wird je Ausrichtung getrennt gespeichert.</p>
           <div class="graphics-table" id="graphicsList" role="table" aria-label="Grafikeinstellungen Tabelle"></div>
+        </section>
+
+        <!-- Audio (Leon, 2026-12-29): Stimmen, Sounds und
+             Hintergrundmusik getrennt 0-100%, Mikrofon und
+             Lautsprecher hier statt in Online. -->
+        <section class="screen screen--audio hidden" id="screenAudio" data-screen="audio" aria-label="Audio">
+          <h2 class="menu-heading">🔊 Audio</h2>
+          <p class="menu-summary" id="audioSummary">Jede Kategorie einzeln 0–100 % – wirkt sofort und wird gespeichert.</p>
+          <div class="graphics-table" id="audioList" role="table" aria-label="Audio Tabelle"></div>
+          <div class="voice-box menu-card">
+            <strong>🎙️ Mikrofon &amp; Lautsprecher</strong>
+            <span class="menu-sub" id="audioDeviceStatus">Geräte-Namen zeigt der Browser erst nach Mikrofon-Erlaubnis.</span>
+            <button class="menu-item menu-bar primary" id="voiceAllow" type="button">🎙️ Mikrofon zulassen</button>
+            <label class="voice-row">Mikrofon
+              <select id="voiceMic" class="menu-input"><option value="default">Standardgerät</option></select>
+            </label>
+            <button class="menu-item menu-bar" id="voiceMicTest" type="button">🎚️ Mikrofon testen</button>
+            <div class="voice-level" aria-hidden="true"><div id="voiceLevelBar"></div></div>
+            <label class="voice-row">Lautsprecher
+              <select id="voiceSpeaker" class="menu-input"><option value="default">Standardgerät</option></select>
+            </label>
+            <span class="menu-sub" id="audioSpeakerHint"></span>
+          </div>
         </section>
 
         <!-- HUD konfigurieren (Leon): jeder Spieler eigenes
@@ -929,8 +950,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=touch-start-1"></script>
-    <script type="module" src="src/basic.js?v=touch-start-1"></script>
-    <script type="module" src="src/menus.js?v=touch-start-1"></script>
+    <script type="module" src="src/browser-guard.js?v=can-sprite-audio-1"></script>
+    <script type="module" src="src/basic.js?v=can-sprite-audio-1"></script>
+    <script type="module" src="src/menus.js?v=can-sprite-audio-1"></script>
 </body>
 </html>
