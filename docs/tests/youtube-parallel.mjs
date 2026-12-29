@@ -30,6 +30,22 @@ ok(menus.includes("panel?.addEventListener('pointerdown'")&&
   'Nur Fenster nimmt Touch, Spiel daneben frei');
 ok(menus.includes('youtubeMiniPos')&&menus.includes('setPointerCapture'),
   'Verschiebbar + Position gespeichert');
+ok(html.includes('id="youtubeToggle"')&&html.includes('▶ YouTube')&&
+   css.includes('.youtube-toggle{position:fixed;z-index:86'),
+  'Sichtbarer YouTube-Knopf in Menue + Spiel');
+ok(html.includes('id="youtubeMiniForm"')&&html.includes('id="youtubePaste"')&&
+   html.includes('letztes Video')&&menus.includes('selection.youtubeUrl'),
+  'Ein Tap: Panel, Link einfuegen, letztes Video');
+ok(html.includes('id="youtubeMinimize"')&&menus.includes('youtubeMiniMinimized')&&
+   css.includes('.youtube-mini.minimized'),
+  'Minimieren ohne Video zu stoppen');
+ok(menus.includes("data?.event==='onError'")&&
+   menus.includes('darf nicht eingebettet werden')&&
+   menus.includes('youtubeReadyTimer'),
+  'Fehleranzeige bei verbotener Einbettung');
+ok(menus.includes('enableYoutubeParallel')&&
+   menus.includes('selection.youtubeParallel=true'),
+  'Parallel/ambient automatisch an');
 ok(html.includes('Stummschalter aus lassen')&&
    html.includes('Externes PiP startet iOS/YouTube selbst'),
   'Ehrliche iOS-Grenzen in Audio');

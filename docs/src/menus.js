@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-83';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-83';
+import { MAPS } from './maps.js?v=online-84';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-84';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-83';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-83';
+  from './device-tts.js?v=online-84';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-84';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-83';
+  from './chat.js?v=online-84';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-83';
+  from './online.js?v=online-84';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-83';
+  from './autosave.js?v=online-84';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-83';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-84';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-83';
+  disconnectDirectController } from './direct-controller.js?v=online-84';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -144,7 +144,7 @@ const selection = Object.assign({
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', youtubeParallel:false,
-  youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniPos:null, zoom:1.25,
+  youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:6, enemyLevel:4, portalPairCount:3,
   mapPreviewMode:'hold',
@@ -1668,13 +1668,12 @@ function refreshAudio(){
   }
 }
 
-// --- YouTube-Miniplayer im Spiel (Leon 22:18) ---
-// Externes iOS-PiP kann eine Website nicht selbst starten oder
-// ueber Safari zwingen; der Parallel-Modus (ambient) laesst es
-// aber ueber dem Spiel laufen, ohne Spielaudio zu verdraengen.
-// Zusaetzlich optionaler eingebetteter Player nur nach Leons
-// eigener Link-Wahl: Spiel laeuft dahinter weiter, nur das
-// kleine Fenster nimmt Touch entgegen.
+// --- YouTube-Miniplayer im Spiel (Leon 22:18/22:28) ---
+// Sichtbarer ▶-Knopf in Menue + Spiel. Externes iOS-PiP kann
+// eine Website nicht selbst starten; Parallel-Modus (ambient,
+// kein MediaSession-Claim) laesst es aber ueber dem Spiel
+// laufen. Eingebetteter Player nur nach Leons Link-Wahl, nur
+// das Fenster nimmt Touch entgegen.
 function youtubeVideoId(raw){
   const v=String(raw||'').trim();
   if(/^[A-Za-z0-9_-]{11}$/.test(v)) return v;
@@ -1693,7 +1692,7 @@ function youtubeVideoId(raw){
 }
 function youtubeEmbedUrl(id){
   const q=new URLSearchParams({playsinline:'1',rel:'0',controls:'1',
-    enablejsapi:'1',origin:location.origin});
+    autoplay:'1',enablejsapi:'1',origin:location.origin});
   return 'https://www.youtube-nocookie.com/embed/'+
     encodeURIComponent(id)+'?'+q.toString();
 }
@@ -1707,46 +1706,161 @@ function applyYoutubeMiniPos(){
   panel.style.left=Math.max(6,Math.min(maxX,
     Number.isFinite(pos.x)?pos.x:innerWidth-panel.offsetWidth-12))+'px';
   panel.style.top=Math.max(6,Math.min(maxY,
-    Number.isFinite(pos.y)?pos.y:12))+'px';
+    Number.isFinite(pos.y)?pos.y:112))+'px';
+}
+let youtubeReadyTimer=0;
+function youtubeStatus(msg,isError=false){
+  const mini=$('youtubeMiniStatus'), status=$('youtubeStatus'),
+    err=$('youtubeMiniError');
+  if(mini) mini.textContent=msg;
+  if(status) status.textContent=msg;
+  if(err){
+    err.textContent=isError?msg:'';
+    err.classList.toggle('hidden',!isError);
+  }
+}
+function syncYoutubeUi(){
+  const panel=$('youtubeMini'), toggle=$('youtubeToggle');
+  panel?.classList.toggle('minimized',!!selection.youtubeMiniMinimized);
+  toggle?.setAttribute('aria-expanded',
+    String(!!selection.youtubeMiniOpen));
+  const min=$('youtubeMinimize');
+  if(min){
+    min.textContent=selection.youtubeMiniMinimized?'▔':'▁';
+    min.setAttribute('aria-label',selection.youtubeMiniMinimized
+      ?'Miniplayer wieder öffnen':'Miniplayer minimieren');
+  }
+}
+function enableYoutubeParallel(){
+  selection.youtubeParallel=true;
+  refreshAudioSession(); syncMediaSession(); applyMusic(); refreshAudio();
+}
+function openYoutubePanel(showForm=true){
+  const panel=$('youtubeMini'); if(!panel) return false;
+  selection.youtubeMiniOpen=true;
+  selection.youtubeMiniMinimized=false;
+  enableYoutubeParallel();
+  panel.classList.remove('hidden');
+  const form=$('youtubeMiniForm');
+  if(showForm) form?.classList.remove('hidden');
+  const miniInput=$('youtubeMiniUrl'), input=$('youtubeUrl');
+  if(miniInput&&!miniInput.value)
+    miniInput.value=selection.youtubeUrl||input?.value||'';
+  syncYoutubeUi(); saveSelection();
+  requestAnimationFrame(applyYoutubeMiniPos);
+  return true;
 }
 function setYoutubeMini(open,announce=true){
   const panel=$('youtubeMini'), frame=$('youtubeFrame'),
-    input=$('youtubeUrl'), status=$('youtubeStatus');
+    input=$('youtubeUrl'), miniInput=$('youtubeMiniUrl');
   if(!panel||!frame) return false;
   if(open){
-    const id=youtubeVideoId(input?.value||selection.youtubeUrl);
+    const raw=miniInput?.value?.trim()||input?.value?.trim()||
+      selection.youtubeUrl;
+    const id=youtubeVideoId(raw);
+    openYoutubePanel(!id);
     if(!id){
-      if(status) status.textContent=
-        '⚠️ Bitte gültigen YouTube-Link einfügen.';
+      youtubeStatus('⚠️ Bitte gültigen YouTube-Link einfügen.',true);
+      miniInput?.focus({preventScroll:true});
       return false;
     }
-    selection.youtubeUrl=input?.value?.trim()||selection.youtubeUrl;
-    selection.youtubeParallel=true;
-    selection.youtubeMiniOpen=true;
+    selection.youtubeUrl=raw;
+    if(input) input.value=raw;
+    if(miniInput) miniInput.value=raw;
+    $('youtubeMiniForm')?.classList.add('hidden');
+    $('youtubeFrameWrap')?.classList.remove('hidden');
+    youtubeStatus('▶️ YouTube läuft im Fenster – Spiel und Touch daneben bleiben frei. Kopfleiste ziehen = verschieben.');
     frame.src=youtubeEmbedUrl(id);
-    panel.classList.remove('hidden');
-    refreshAudioSession(); syncMediaSession(); applyMusic();
-    requestAnimationFrame(applyYoutubeMiniPos);
-    if(status) status.textContent=
-      '▶️ Miniplayer läuft im Spiel. Kopfleiste ziehen = verschieben, '+
-      '−/+ = Größe. Spiel-Touch bleibt daneben frei.';
+    clearTimeout(youtubeReadyTimer);
+    youtubeReadyTimer=setTimeout(()=>{
+      if(selection.youtubeMiniOpen&&frame.src.includes(id))
+        youtubeStatus('⚠️ Video meldet sich nicht. Möglicherweise verbietet der Kanal die Einbettung oder das Netz blockiert YouTube. Anderen Link versuchen oder externes iOS-Bild-in-Bild nutzen.',true);
+    },7000);
     if(announce) toast('▶️ YouTube-Miniplayer im Spiel');
   }else{
+    clearTimeout(youtubeReadyTimer);
     selection.youtubeMiniOpen=false;
+    selection.youtubeMiniMinimized=false;
     frame.src='about:blank';
     panel.classList.add('hidden');
+    $('youtubeFrameWrap')?.classList.add('hidden');
     refreshAudioSession(); syncMediaSession(); applyMusic();
-    if(status) status.textContent=
-      'Miniplayer geschlossen. Parallel-Modus bleibt wie oben eingestellt.';
+    youtubeStatus('Miniplayer geschlossen. Parallel-Modus bleibt wie eingestellt.');
     if(announce) toast('⏹ YouTube-Miniplayer geschlossen');
   }
-  saveSelection(); refreshAudio();
+  syncYoutubeUi(); saveSelection(); refreshAudio();
+  requestAnimationFrame(applyYoutubeMiniPos);
   return true;
 }
 if($('youtubeUrl')) $('youtubeUrl').value=selection.youtubeUrl||'';
+if($('youtubeMiniUrl')) $('youtubeMiniUrl').value=selection.youtubeUrl||'';
+$('youtubeToggle')?.addEventListener('click',e=>{
+  e.preventDefault(); e.stopPropagation();
+  if(selection.youtubeMiniOpen&&selection.youtubeMiniMinimized){
+    selection.youtubeMiniMinimized=false; syncYoutubeUi();
+    saveSelection(); requestAnimationFrame(applyYoutubeMiniPos);
+  }else if(selection.youtubeMiniOpen){
+    // Ein Tap auf den sichtbaren Knopf minimiert das laufende
+    // Video, statt es zu stoppen; erneuter Tap holt es zurueck.
+    selection.youtubeMiniMinimized=true; syncYoutubeUi(); saveSelection();
+  }else{
+    openYoutubePanel(true);
+    if(selection.youtubeUrl)
+      youtubeStatus('▶️ Letztes Video ist eingetragen – „Spielen“ tippen oder neuen Link einfügen.');
+  }
+});
+$('youtubeMiniForm')?.addEventListener('submit',e=>{
+  e.preventDefault(); setYoutubeMini(true);
+});
+$('youtubePaste')?.addEventListener('click',async()=>{
+  try{
+    const text=await navigator.clipboard.readText();
+    if(text) $('youtubeMiniUrl').value=text.trim();
+    youtubeStatus(text?'Link eingefügt – jetzt „Spielen“ tippen.'
+      :'Zwischenablage ist leer. Link bitte manuell einfügen.');
+  }catch{
+    youtubeStatus('Einfügen wurde vom Browser nicht erlaubt. Bitte lange ins Feld tippen und „Einfügen“ wählen.',true);
+    $('youtubeMiniUrl')?.focus({preventScroll:true});
+  }
+});
+$('youtubeEdit')?.addEventListener('click',()=>{
+  selection.youtubeMiniMinimized=false;
+  $('youtubeMiniForm')?.classList.toggle('hidden');
+  syncYoutubeUi(); saveSelection();
+  requestAnimationFrame(applyYoutubeMiniPos);
+});
+$('youtubeMinimize')?.addEventListener('click',()=>{
+  selection.youtubeMiniMinimized=!selection.youtubeMiniMinimized;
+  syncYoutubeUi(); saveSelection();
+  requestAnimationFrame(applyYoutubeMiniPos);
+});
 $('youtubeOpen')?.addEventListener('click',()=>setYoutubeMini(true));
 $('youtubeClose')?.addEventListener('click',()=>setYoutubeMini(false));
 $('youtubeMiniClose')?.addEventListener('click',()=>setYoutubeMini(false));
+$('youtubeFrame')?.addEventListener('load',()=>{
+  try{
+    $('youtubeFrame').contentWindow?.postMessage(JSON.stringify(
+      {event:'listening',id:'sprite-youtube'}),'*');
+  }catch{}
+});
+addEventListener('message',e=>{
+  if(!/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(e.origin)) return;
+  let data=e.data;
+  try{ if(typeof data==='string') data=JSON.parse(data); }catch{ return; }
+  if(data?.event==='onReady'){
+    clearTimeout(youtubeReadyTimer);
+    youtubeStatus('▶️ YouTube läuft im Fenster – Spiel und Touch daneben bleiben frei.');
+  }
+  if(data?.event==='onError'){
+    clearTimeout(youtubeReadyTimer);
+    const code=Number(data.info);
+    youtubeStatus((code===101||code===150)
+      ?'⚠️ Dieses Video darf nicht eingebettet werden (Kanal-Einstellung). Bitte anderes Video wählen oder externes iOS-Bild-in-Bild nutzen.'
+      :'⚠️ YouTube konnte dieses Video hier nicht abspielen. Bitte anderen Link versuchen oder externes iOS-Bild-in-Bild nutzen.',true);
+    $('youtubeMiniForm')?.classList.remove('hidden');
+    requestAnimationFrame(applyYoutubeMiniPos);
+  }
+});
 for(const [id,delta] of [['youtubeSmaller',-60],['youtubeBigger',60]]){
   $(id)?.addEventListener('click',()=>{
     const pos=selection.youtubeMiniPos||{};
@@ -1780,7 +1894,10 @@ for(const [id,delta] of [['youtubeSmaller',-60],['youtubeBigger',60]]){
   panel?.addEventListener('pointerdown',e=>e.stopPropagation());
   panel?.addEventListener('touchstart',e=>e.stopPropagation(),
     {passive:true});
+  $('youtubeToggle')?.addEventListener('pointerdown',
+    e=>e.stopPropagation());
   addEventListener('resize',()=>applyYoutubeMiniPos());
+  syncYoutubeUi();
   if(selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl))
     setYoutubeMini(true,false);
 }
@@ -7571,4 +7688,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-83',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-84',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

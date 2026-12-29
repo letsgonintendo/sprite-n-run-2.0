@@ -4909,20 +4909,42 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .title-prompt,.title-sub{margin:2px 0;font-size:13px!important}
 }
 
-/* YouTube parallel (Leon): kleines Fenster, Spiel-Touch daneben frei */
+/* YouTube parallel (Leon): sichtbarer Knopf, kleines Fenster,
+   Spiel-Touch daneben frei. */
+.youtube-toggle{position:fixed;z-index:86;left:calc(10px + var(--safe-l,0px));
+  top:calc(64px + var(--safe-t,0px));min-height:44px;padding:0 16px;
+  border-radius:999px;border:3px solid #ff7a00;color:#fff;
+  background:linear-gradient(180deg,#e11d48,#991b1b);
+  font:900 16px inherit;box-shadow:0 4px 16px rgba(0,0,0,.5);
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.youtube-toggle[aria-expanded="true"]{filter:brightness(1.18)}
 .youtube-mini{position:fixed;z-index:85;width:320px;max-width:calc(100vw - 12px);
   background:#111827;border:2px solid #f97316;border-radius:14px;overflow:hidden;
   box-shadow:0 12px 36px rgba(0,0,0,.55);pointer-events:auto;touch-action:none}
-.youtube-mini.hidden{display:none}
+.youtube-mini.hidden,.youtube-frame-wrap.hidden,.youtube-mini-error.hidden{display:none}
 .youtube-mini-head{display:flex;align-items:center;justify-content:space-between;
   gap:8px;padding:5px 8px;color:#fff;background:rgba(249,115,22,.28);
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .youtube-mini-head:active{cursor:grabbing}
 .youtube-mini-actions{display:flex;gap:5px}
-.youtube-mini-actions button{min-width:34px;min-height:30px;border-radius:9px;
+.youtube-mini-actions button{min-width:34px;min-height:34px;border-radius:9px;
   border:1px solid rgba(255,255,255,.45);background:#1f2937;color:#fff;
   font-size:17px;touch-action:manipulation}
+.youtube-mini-form{display:grid;grid-template-columns:1fr auto auto;gap:7px;
+  padding:10px;color:#fff;background:#111827;touch-action:auto}
+.youtube-mini-form.hidden{display:none}
+.youtube-mini-form input{min-width:0;min-height:42px;border-radius:10px;
+  border:2px solid #f97316;padding:0 10px;font-size:16px}
+.youtube-mini-form button{min-height:42px;border-radius:10px;border:0;
+  padding:0 12px;background:#374151;color:#fff;font-weight:900;touch-action:manipulation}
+.youtube-mini-form #youtubePlay{background:#dc2626}
+.youtube-mini-form p{grid-column:1/-1;margin:0;font-size:13px;line-height:1.35}
+.youtube-external-help{color:#fed7aa}
 .youtube-mini iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}
+.youtube-mini-error{margin:0;padding:9px 11px;color:#fff;background:#991b1b;
+  font-size:14px;font-weight:800;line-height:1.35}
+.youtube-mini.minimized .youtube-mini-form,
+.youtube-mini.minimized .youtube-frame-wrap{display:none!important}
 
 /* Switch-2-GameCube-Layout (Leon): grosses gruenes A, rotes B,
    X/Y Nierenform, gelber C-Stick. */

@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-83">
+  <link rel="stylesheet" href="styles.css?v=online-84">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -1017,7 +1017,7 @@
         <section class="screen screen--audio hidden" id="screenAudio" data-screen="audio" aria-label="Audio">
           <h2 class="menu-heading">🔊 Audio</h2>
           <p class="menu-summary" id="audioSummary">Lautstärke 0–100 % plus Chat-/TTS-Schalter – wirkt sofort und wird gespeichert.</p>
-          <p class="menu-summary">iPhone: ▶️ YouTube parallel an = Spielaudio mischt sich mit YouTube/PiP statt es zu verdrängen (Stummschalter aus lassen). Externes PiP startet iOS/YouTube selbst; unten geht zusätzlich ein Miniplayer direkt im Spiel. Für Vollbild als Web-App zum Home-Bildschirm hinzufügen; iOS Game Mode kann eine Website nicht selbst einschalten.</p>
+          <p class="menu-summary">iPhone: ▶️ YouTube parallel an = Spielaudio mischt sich mit YouTube/PiP statt es zu verdrängen (Stummschalter aus lassen). Externes PiP startet iOS/YouTube selbst; der ▶ YouTube-Knopf öffnet zusätzlich einen Miniplayer direkt im Spiel. Für Vollbild als Web-App zum Home-Bildschirm hinzufügen; iOS Game Mode kann eine Website nicht selbst einschalten.</p>
           <div class="graphics-table" id="audioList" role="table" aria-label="Audio Tabelle"></div>
           <div class="voice-box menu-card">
             <strong>▶️ YouTube nebenbei</strong>
@@ -1224,18 +1224,33 @@
       </section>
     </section>
 
+      <button class="youtube-toggle" id="youtubeToggle" type="button"
+        aria-label="YouTube neben dem Spiel öffnen" aria-expanded="false">▶ YouTube</button>
       <section class="youtube-mini hidden" id="youtubeMini" aria-label="YouTube Miniplayer">
         <header class="youtube-mini-head" id="youtubeMiniHead">
-          <strong>▶️ YouTube</strong>
+          <strong>▶ YouTube</strong>
           <span class="youtube-mini-actions">
+            <button id="youtubeEdit" type="button" aria-label="YouTube-Link ändern">✎</button>
             <button id="youtubeSmaller" type="button" aria-label="Miniplayer kleiner">−</button>
             <button id="youtubeBigger" type="button" aria-label="Miniplayer größer">+</button>
+            <button id="youtubeMinimize" type="button" aria-label="Miniplayer minimieren">▁</button>
             <button id="youtubeMiniClose" type="button" aria-label="Miniplayer schließen">✕</button>
           </span>
         </header>
-        <iframe id="youtubeFrame" title="YouTube Miniplayer" loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-          referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        <form class="youtube-mini-form" id="youtubeMiniForm">
+          <input id="youtubeMiniUrl" type="url" inputmode="url" autocomplete="off"
+            placeholder="YouTube-Link einfügen …" aria-label="YouTube-Link">
+          <button id="youtubePaste" type="button">Einfügen</button>
+          <button id="youtubePlay" type="submit">▶ Spielen</button>
+          <p id="youtubeMiniStatus" role="status">Link einfügen oder letztes Video starten. Das Spiel läuft daneben weiter.</p>
+          <p class="youtube-external-help">Externes iOS-Bild-in-Bild kann diese Website nicht selbst starten: In der YouTube-App Video starten, Bild-in-Bild auslösen, dann hierher zurück. „YouTube parallel“ ist dafür automatisch an; iPhone-Stummschalter aus lassen.</p>
+        </form>
+        <div class="youtube-frame-wrap hidden" id="youtubeFrameWrap">
+          <iframe id="youtubeFrame" title="YouTube Miniplayer" loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+          <p class="youtube-mini-error hidden" id="youtubeMiniError" role="alert"></p>
+        </div>
       </section>
     <section class="toolbar">
       <button id="menuButton" type="button">☰ Menü</button>
@@ -1321,8 +1336,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-83"></script>
-    <script type="module" src="src/basic.js?v=online-83"></script>
-    <script type="module" src="src/menus.js?v=online-83"></script>
+<script type="module" src="src/browser-guard.js?v=online-84"></script>
+    <script type="module" src="src/basic.js?v=online-84"></script>
+    <script type="module" src="src/menus.js?v=online-84"></script>
 </body>
 </html>
