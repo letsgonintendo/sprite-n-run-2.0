@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-8">
+  <link rel="stylesheet" href="styles.css?v=online-9">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -962,6 +962,8 @@
           <nav class="menu-list" aria-label="Online Konfiguration">
             <button class="menu-item menu-bar" id="onlineRelay" type="button"><span id="onlineRelayLabel">🛰️ Relay erzwingen: Aus</span><span class="menu-sub">An: Verbindung läuft immer über das Relay (Mobilfunk/strenges WLAN). Aus: direkt, bei Hängern wechselt das Spiel automatisch ins Relay.</span></button>
             <button class="menu-item menu-bar" id="onlineConfigDiagnose" type="button">📋 Diagnose kopieren<span class="menu-sub">Verbindungs-Schritt und Fehlercode für den Support</span></button>
+            <label class="menu-item menu-bar">☁️ Cloudflare Server-URL <input class="menu-input" id="serverUrlInput" type="url" placeholder="https://sprite-n-run-server.…workers.dev" aria-label="Cloudflare Server-URL"></label>
+            <button class="menu-item menu-bar" id="serverUrlSave" type="button">💾 Server-URL speichern<span class="menu-sub">Gesetzt = Online läuft primär über deinen Cloudflare-Server, öffentlicher Fallback bleibt. Leer = nur Fallback.</span></button>
           </nav>
         </section>
 
@@ -1170,8 +1172,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-8"></script>
-    <script type="module" src="src/basic.js?v=online-8"></script>
-    <script type="module" src="src/menus.js?v=online-8"></script>
+<script type="module" src="src/browser-guard.js?v=online-9"></script>
+    <script type="module" src="src/basic.js?v=online-9"></script>
+    <script type="module" src="src/menus.js?v=online-9"></script>
 </body>
 </html>

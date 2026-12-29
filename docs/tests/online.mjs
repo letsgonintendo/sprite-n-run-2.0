@@ -5,7 +5,8 @@ import { createOnlineSession, createLockstep, inputToWire,
   makeFriendCode, normalizeFriendCode, addFriendLocal,
   friendRequestOutcome,
   createLobbyRegistry, filterLobbies, sanitizeLobbyEntry,
-  OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE, INPUT_FIELDS,
+  OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE, normalizeServerUrl,
+  cloudflareRoomUrl, INPUT_FIELDS,
   ONLINE_ICE_SERVERS, OPENRELAY_TURN_URLS, openRelayIceServer,
   onlineIceServers, onlineRtcConfig, MQTT_BROKERS,
   MQTT_BROKER_CONFIGS,
@@ -204,7 +205,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-8: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-9: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -249,7 +250,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-8: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-9: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -289,7 +290,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-8: Auto-Save aller Konfig + Player Card + Export/Import
+// online-9: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -361,4 +362,15 @@ console.log(`online.mjs: ${n} Checks gruen`);
      list.some(e=>e.serverName==='Leons Server'),
      'beide server in liste');
   console.log(`online.mjs server: ${n} Checks gesamt`);
+}
+
+// Cloudflare-Client vorbereitet (Leon)
+{
+  ok(normalizeServerUrl('sprite-n-run-server.x.workers.dev/')===
+    'https://sprite-n-run-server.x.workers.dev','cf url normalize');
+  ok(normalizeServerUrl('')===null,'cf url leer = fallback');
+  ok(normalizeServerUrl('ftp://x')===null,'cf url schema');
+  ok(cloudflareRoomUrl('https://s.workers.dev','ab3k9z','host')===
+    'wss://s.workers.dev/room/AB3K9Z?role=host','cf room url');
+  console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }

@@ -6,15 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-8';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-8';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-8';
+import { MAPS } from './maps.js?v=online-9';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-9';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-9';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
   sanitizeFriends, addFriendLocal, friendRequestOutcome,
-  filterLobbies, OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE }
-  from './online.js?v=online-8';
+  filterLobbies, OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE,
+  normalizeServerUrl }
+  from './online.js?v=online-9';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -28,8 +29,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-8';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-8';
+  from './autosave.js?v=online-9';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-9';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1335,12 +1336,17 @@ $('onlineConfigDiagnose')?.addEventListener('click',()=>{
 let ownerMode=store.get('ownerMode',false)===true;
 let officialHosting=store.get('officialHosting',false)===true;
 let officialSession=null, officialDirectory=null;
+const myServerUrl=()=>normalizeServerUrl(
+  store.get('serverUrl',''))||undefined;
+const myOwnerCode=()=>store.get('ownerCode','')||undefined;
 const myServerName=()=>String(store.get('serverName','')||'')
   .trim().slice(0,48)||onlineMyName();
 function refreshServerHosting(){
   if($('serverNameInput'))
     $('serverNameInput').value=store.get('serverName','')||'';
   $('devToolsButton')?.classList.toggle('hidden',!ownerMode);
+  if($('serverUrlInput'))
+    $('serverUrlInput').value=store.get('serverUrl','')||'';
   if($('officialServerLabel'))
     $('officialServerLabel').textContent=
       'Official Sprite n Run Server by Geesus1225 Hosten: '+
@@ -1351,6 +1357,17 @@ $('serverHostingButton')?.addEventListener('click',()=>{
 $('devToolsButton')?.addEventListener('click',()=>{
   if(!ownerMode){ toast('Nur Owner-Version'); return; }
   showScreen('devTools'); refreshServerHosting();});
+$('serverUrlSave')?.addEventListener('click',()=>{
+  const raw=String($('serverUrlInput')?.value||'').trim();
+  const url=normalizeServerUrl(raw);
+  if(raw&&!url){ toast('Server-URL nicht lesbar'); return; }
+  store.set('serverUrl',url||'');
+  onlineSession=null; onlineDirectory=null;
+  officialDirectory=null;
+  toast(url?'☁️ Cloudflare-Server gespeichert (Auto-Save)'
+    :'☁️ Server-URL geleert, öffentlicher Fallback aktiv');
+  onlineSound('connect');
+});
 $('serverNameSave')?.addEventListener('click',()=>{
   const name=String($('serverNameInput')?.value||'')
     .trim().slice(0,48);
@@ -1364,6 +1381,7 @@ $('ownerCodeSave')?.addEventListener('click',()=>{
     .trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code==='GEESUS1225'||code==='GEESUS1215'){
     ownerMode=true; store.set('ownerMode',true);
+    store.set('ownerCode',code);
     refreshServerHosting();
     toast('🛠️ Owner-Version aktiv: Entwicklertools in Einstellungen');
     onlineSound('ready');
@@ -1371,7 +1389,8 @@ $('ownerCodeSave')?.addEventListener('click',()=>{
 });
 async function startOfficialServer(){
   if(!ownerMode||officialSession) return;
-  officialDirectory=officialDirectory||createDirectory();
+  officialDirectory=officialDirectory||createDirectory(
+    {serverUrl:myServerUrl(),ownerCode:myOwnerCode()});
   await officialDirectory.start();
   const cfg=onlineHostConfig();
   await officialDirectory.register({code:OFFICIAL_ROOM_CODE,
@@ -1381,6 +1400,7 @@ async function startOfficialServer(){
     startPercent:cfg.startPercent,players:1,maxPlayers:4,
     friendCode:ownFriendCode});
   officialSession=createOnlineSession({
+    serverUrl:myServerUrl(),
     forceRelay:onlineForceRelay,
     onMessage:msg=>{
       if(onlineSession===officialSession)
@@ -3267,7 +3287,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-8'});
+    version:'online-9'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3394,6 +3414,7 @@ function handleOnlineMessage(msg){
 function ensureOnlineSession(){
   if(onlineSession) return onlineSession;
   onlineSession=createOnlineSession({
+    serverUrl:myServerUrl(),
     forceRelay:onlineForceRelay,
     onMessage:handleOnlineMessage,
     onCall:call=>handleVoiceCall(call),
@@ -3470,7 +3491,8 @@ function ensureOnlineSession(){
 async function registerOnlineLobby(code){
   if(onlineVisibility!=='public'||!code) return;
   try{
-    onlineDirectory=onlineDirectory||createDirectory();
+    onlineDirectory=onlineDirectory||createDirectory(
+      {serverUrl:myServerUrl(),ownerCode:myOwnerCode()});
     await onlineDirectory.start();
     const cfg=onlineHostConfig();
     await onlineDirectory.register({code,host:onlineMyName(),
@@ -3670,7 +3692,8 @@ async function refreshLobbyList(){
   if(!list) return;
   if(status) status.textContent='Öffentliche Räume werden geladen …';
   try{
-    onlineDirectory=onlineDirectory||createDirectory();
+    onlineDirectory=onlineDirectory||createDirectory(
+      {serverUrl:myServerUrl(),ownerCode:myOwnerCode()});
     const role=await onlineDirectory.start();
     const entries=await onlineDirectory.list();
     if(!entries){
@@ -5005,4 +5028,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-8',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-9',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -1,0 +1,20 @@
+name = "sprite-n-run-server"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Durable Objects: Raeume + Lobby-/Serverliste.
+# Kostenloser Workers-Plan: Durable Objects mit SQLite-Storage
+# sind im Free Plan enthalten (Stand 2025/2026, vor Deploy in
+# der Cloudflare-Doku pruefen). Keine Kreditkarte noetig.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Lobby"]

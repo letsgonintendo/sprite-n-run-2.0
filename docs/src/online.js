@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-8): kostenlos, ohne eigenen
+// Sprite N Run 2.0 Online (online-9): kostenlos, ohne eigenen
 // Server und ohne Account.
 //
 // Transport: MQTT ueber WSS (oeffentliche Broker, kein UDP noetig).
@@ -368,13 +368,13 @@ export function preloadPeerJs() {
 }
 
 // ---------------------------------------------------------------------------
-// MQTT-ueber-WSS-Transport (online-8, Standard). Minimaler MQTT-
+// MQTT-ueber-WSS-Transport (online-9, Standard). Minimaler MQTT-
 // 3.1.1-Client, kein Account, keine Keys. Alle erreichbaren Broker
 // parallel, Nachrichten dedupliziert (Sender-ID + Sequenz), Inputs
 // gebuendelt (Flush alle 50 ms, Rate-Limit-sicher). Topics aus Raum-Code abgeleitet:
 // snr2/room/<CODE>/h (Host->Gast), .../g (Gast->Host).
 // ---------------------------------------------------------------------------
-// online-8: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
+// online-9: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
 // Browser erreicht 8084/8884/8081 nicht, Proxy/Port). Gemessen
 // von hier: MQTT-WSS auf 443 geht nur bei shiftr.io (oeffentlicher
 // Demo-Broker, Login public/public ist oeffentlich dokumentiert,
@@ -661,6 +661,152 @@ function snrMqttTransport(opts) {
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// Cloudflare-Transport (online-9, Leon: kostenlos einrichten).
+// Eigener Worker + Durable Objects ueber WSS 443, sobald eine
+// Server-URL gesetzt ist (Auto-Save). Protokoll identisch zum
+// MQTT-Transport (Envelope s+q+d), Server relayt + dedupliziert.
+// Faellt Cloudflare vor dem Oeffnen aus, uebernimmt der
+// oeffentliche 443-MQTT-Fallback automatisch.
+// ---------------------------------------------------------------------------
+export function normalizeServerUrl(raw) {
+  const u = String(raw || '').trim().replace(/\/+$/, '');
+  if (!u) return null;
+  if (/^[a-z]+:\/\//i.test(u) && !/^https?:\/\//i.test(u))
+    return null;
+  try {
+    const url = new URL(u.startsWith('http') ? u : 'https://' + u);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:')
+      return null;
+    return url.origin;
+  } catch { return null; }
+}
+export function cloudflareRoomUrl(serverUrl, code, role) {
+  const base = normalizeServerUrl(serverUrl);
+  if (!base) return null;
+  return base.replace(/^http/, 'ws') + '/room/' +
+    normalizeRoomCode(code) + '?role=' + role;
+}
+function snrCloudflareTransport(opts) {
+  const role = opts.role;
+  const senderId = Math.random().toString(36).slice(2, 10);
+  let seq = 0, closed = false, opened = false, waitingSent = false;
+  const seen = new Set(); const queue = [];
+  let flushTimer = null, guestTimer = null;
+  const step = (name) => { if (!closed) opts.onStep?.(name); };
+  step('cloudflare');
+  const ws = new WebSocket(
+    cloudflareRoomUrl(opts.serverUrl, opts.code, role));
+  const fail = (kind, message) => {
+    if (!closed && !opened) opts.onError({ kind, message });
+    else if (!closed) opts.onClose?.();
+  };
+  ws.onmessage = (e) => {
+    if (closed || typeof e.data !== 'string') return;
+    let env; try { env = JSON.parse(e.data); } catch { return; }
+    if (env.sys === 'waiting') {
+      step('cloudflare-wartet');
+      if (role === 'host' && !waitingSent) {
+        waitingSent = true; opts.onWaiting();
+      }
+      return;
+    }
+    if (env.sys === 'peer-joined') {
+      if (!opened) {
+        opened = true;
+        if (guestTimer) clearTimeout(guestTimer);
+        step('cloudflare-offen'); opts.onOpen();
+      }
+      return;
+    }
+    if (env.sys === 'peer-left') { opts.onClose?.(); return; }
+    if (!env || env.s === senderId || typeof env.q !== 'number')
+      return;
+    const key = env.s + ':' + env.q;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (seen.size > 4000) seen.clear();
+    if (!opened) {
+      opened = true;
+      if (guestTimer) clearTimeout(guestTimer);
+      step('cloudflare-offen'); opts.onOpen();
+    }
+    if (Array.isArray(env.d))
+      for (const str of env.d)
+        if (typeof str === 'string') opts.onData(str);
+  };
+  ws.onerror = () => fail('network',
+    'Cloudflare-Server nicht erreichbar.');
+  ws.onclose = () => fail('network',
+    'Cloudflare-Verbindung geschlossen.');
+  if (role === 'guest') {
+    guestTimer = setTimeout(() => {
+      if (!closed && !opened)
+        opts.onError({ kind: 'peer-unavailable',
+          message: 'Raum nicht gefunden. Code prüfen und ob ' +
+            'der Host noch wartet.' });
+    }, opts.guestTimeoutMs ?? 12000);
+  }
+  return {
+    peer: () => null,
+    remotePeerId: () => null,
+    transportName: 'cloudflare',
+    send(str) {
+      if (closed) return false;
+      queue.push(str);
+      if (!flushTimer) {
+        flushTimer = setTimeout(() => {
+          flushTimer = null;
+          if (closed || !queue.length ||
+              ws.readyState !== 1) return;
+          const batch = queue.splice(0, queue.length);
+          try { ws.send(JSON.stringify(
+            { s: senderId, q: seq++, d: batch })); } catch {}
+        }, 16);
+      }
+      return true;
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      if (guestTimer) clearTimeout(guestTimer);
+      if (flushTimer) clearTimeout(flushTimer);
+      try { ws.close(); } catch {}
+    }
+  };
+}
+// Cloudflare primaer, MQTT-443-Fallback wenn CF nicht oeffnet.
+function snrPrimaryTransport(opts) {
+  if (!normalizeServerUrl(opts.serverUrl))
+    return snrMqttTransport(opts);
+  let opened = false, fellBack = false, current = null;
+  const wrapped = {
+    ...opts,
+    onOpen: () => { opened = true; opts.onOpen(); },
+    onWaiting: () => opts.onWaiting(),
+    onError: (err) => {
+      if (!opened && !fellBack) {
+        fellBack = true;
+        try { current?.close(); } catch {}
+        current = snrMqttTransport(opts);
+        return;
+      }
+      opts.onError(err);
+    },
+    onClose: () => { if (opened) opts.onClose?.(); }
+  };
+  try { current = snrCloudflareTransport(wrapped); }
+  catch { fellBack = true; current = snrMqttTransport(opts); }
+  return {
+    peer: () => current?.peer?.() ?? null,
+    remotePeerId: () => current?.remotePeerId?.() ?? null,
+    transportName: 'cloudflare',
+    send: (str) => current?.send(str) ?? false,
+    close: () => { try { current?.close(); } catch {} }
+  };
+}
+
 function snrPeerJsTransport(opts) {
   let peer = null;
   let conn = null;
@@ -850,7 +996,9 @@ export function createOnlineSession(options = {}) {
   const onStatus = typeof options.onStatus === 'function' ? options.onStatus : () => {};
   const onCall = typeof options.onCall === 'function' ? options.onCall : null;
   const transportFactory = typeof options.transportFactory === 'function'
-    ? options.transportFactory : snrMqttTransport;
+    ? options.transportFactory
+    : (opts) => snrPrimaryTransport(
+        { ...opts, serverUrl: options.serverUrl });
   const rand = typeof options.rand === 'function' ? options.rand : Math.random;
   const now = typeof options.now === 'function' ? options.now : Date.now;
   const pingIntervalMs = options.pingIntervalMs ?? 2000;
@@ -1923,13 +2071,18 @@ export function filterLobbies(list, filters = {}) {
     (filters.rounds === 'any' || !filters.rounds ||
       e.rounds === Number(filters.rounds)));
 }
-// Directory ueber MQTT-WSS (online-8): Host publiziert seine
+// Directory ueber MQTT-WSS (online-9): Host publiziert seine
 // offene Lobby retained auf snr2/lobby/<CODE> + Heartbeat,
 // Liste abonniert snr2/lobby/+ und fuellt sich mit erstellten
 // Lobbys; leer nur, wenn es keine gibt (Leon). TTL filtert
 // veraltete Eintraege, Unregister loescht den Retained-Eintrag.
 export function createDirectory(options = {}) {
   const registry = createLobbyRegistry();
+  const cfBase = normalizeServerUrl(options.serverUrl);
+  const cfHeaders = () => options.ownerCode
+    ? { 'Content-Type': 'application/json',
+        'X-Owner-Code': options.ownerCode }
+    : { 'Content-Type': 'application/json' };
   let bus = null, role = null, heartbeat = null, ownEntry = null;
   const seenCodes = new Set();
   function ensureBus() {
@@ -1969,8 +2122,13 @@ export function createDirectory(options = {}) {
     return bus;
   }
   function publishOwn() {
-    if (!ownEntry || !bus) return;
-    bus.publish(mqttLobbyTopic(ownEntry.code),
+    if (!ownEntry) return;
+    if (cfBase && typeof fetch === 'function') {
+      fetch(cfBase + '/lobby', { method: 'POST',
+        headers: cfHeaders(),
+        body: JSON.stringify(ownEntry) }).catch(() => {});
+    }
+    if (bus) bus.publish(mqttLobbyTopic(ownEntry.code),
       JSON.stringify({ ...ownEntry, ts: Date.now() }), true);
   }
   return {
@@ -1996,10 +2154,23 @@ export function createDirectory(options = {}) {
       const code = ownEntry?.code; ownEntry = null;
       if (!code) return false;
       if (bus) bus.publish(mqttLobbyTopic(code), '', true);
+      if (cfBase && typeof fetch === 'function')
+        fetch(cfBase + '/lobby/' + code, { method: 'DELETE',
+          headers: cfHeaders() }).catch(() => {});
       registry.unregister(code);
       return true;
     },
     async list() {
+      if (cfBase && typeof fetch === 'function') {
+        try {
+          const res = await fetch(cfBase + '/lobbies');
+          if (res.ok) {
+            const data = await res.json();
+            for (const e of data.lobbies || [])
+              registry.register(e);
+          }
+        } catch { /* MQTT-Fallback unten */ }
+      }
       ensureBus();
       // Retained-Eintraege kommen kurz nach Subscribe an;
       // erst auf einen verbundenen Broker warten.
