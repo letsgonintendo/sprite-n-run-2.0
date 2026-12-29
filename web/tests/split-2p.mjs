@@ -51,8 +51,8 @@ for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode
   'cameraForPlayer(state.players[vp.player]','ctx.clip()',
   'Trennlinien je Split-Art','`P${vp.player + 1} · ${pl.name} · `',
   'Controller ${Number(dev.slice(3)) + 1}',
-  'deviceAssignFor(i,deviceAssign,state.mode,inputMode)',
-  'connectedPads()[assign.padIndex]','assign.keyboardMouse'])
+  'deviceAssignFor(i,deviceAssign,state.mode,inputMode,',
+  'padsNow[assign.padIndex]','assign.keyboardMouse'])
   ok(basic.includes(frag),'basic '+frag);
 ok(menus.includes('selection.characters.map(id=>charName(id))'),
    'eigene character namen ins spiel');
@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('online-74')&&sw.includes('online-74')&&
-   basic.includes('online-74'),'cache online-74');
+ok(html.includes('online-75')&&sw.includes('online-75')&&
+   basic.includes('online-75'),'cache online-75');
 console.log(`split-2p ${n} ok`);

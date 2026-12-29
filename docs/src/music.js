@@ -704,7 +704,13 @@ export function createMusicEngine(options = {}) {
       src.connect(ctx.destination); src.start(0);
     } catch { /* ignore */ }
     try { ctx.onstatechange = () => {
-      if (ctx.state === 'running' && theme && timer !== null && !paused) {
+      if (!theme || timer === null || paused) return;
+      if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+        // Miniplayer/Interruption: Resume versuchen, ohne Thema,
+        // Step, Lautstaerke oder Scheduler zu canceln. iOS kann
+        // das bis zur naechsten Geste ablehnen; Menus resumen dann.
+        try { ctx.resume()?.catch?.(() => {}); } catch {}
+      } else if (ctx.state === 'running') {
         if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime;
         schedulerTick();
       }

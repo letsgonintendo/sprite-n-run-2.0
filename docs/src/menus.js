@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-74';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-74';
+import { MAPS } from './maps.js?v=online-75';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-75';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-74';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-74';
+  from './device-tts.js?v=online-75';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-75';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-74';
+  from './chat.js?v=online-75';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-74';
+  from './online.js?v=online-75';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,9 +43,10 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-74';
+  from './autosave.js?v=online-75';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
-  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-74';
+  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-75';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -218,17 +219,52 @@ function setAudioSessionType(type){
   }catch{}
 }
 setAudioSessionType('playback');
+let mediaSessionWired=false;
+function musicShouldPlay(){
+  return !!(selection.sound&&musicTheme&&
+    !(musicWaitingForStart&&!musicStartReached)&&screen!=='pause');
+}
+// iOS-Miniplayer/Dynamic Island (Leon): Die laufende Spielmusik
+// meldet sich als Media Session, damit ein eingeblendeter
+// Miniplayer sie nicht cancelt. Pause/Stop aus dem Miniplayer
+// werden nicht als Spiel-Pause uebernommen; echte Pause bleibt
+// das Pause-Menue, Sound aus bleibt Sound aus, Countdown still.
+function syncMediaSession(){
+  try{
+    const ms=navigator.mediaSession; if(!ms) return;
+    if(!mediaSessionWired){
+      mediaSessionWired=true;
+      const keep=()=>{ if(musicShouldPlay()) applyMusic();
+        else syncMediaSession(); };
+      for(const action of ['play','pause','stop']){
+        try{ ms.setActionHandler(action,keep); }catch{}
+      }
+    }
+    if(typeof MediaMetadata==='function'){
+      ms.metadata=new MediaMetadata({
+        title:'Sprite N Run Musik',
+        artist:'Sprite N Run 2.0',
+        album:musicTheme||'Spiel',
+        artwork:[
+          {src:'icon-192.png',sizes:'192x192',type:'image/png'},
+          {src:'icon-512.png',sizes:'512x512',type:'image/png'}]});
+    }
+    ms.playbackState=musicShouldPlay()?'playing':
+      (musicTheme?'paused':'none');
+  }catch{}
+}
 function applyMusic() {
   try {
     music.setVolume((selection.musicVolume ?? 70) / 100);
     music.setMuted(!selection.sound);
-    if (!selection.sound || !musicTheme) return;
+    if (!musicShouldPlay()) { syncMediaSession(); return; }
     // Spielmusik erst exakt bei Start!/Bing (Leon): waehrend
     // Countdown bleibt es still, Gesten/Visibility starten sie nicht.
-    if(musicWaitingForStart&&!musicStartReached) return;
+    refreshAudioSession();
     music.unlock?.();
     if (music.current() !== musicTheme) music.start(musicTheme);
-    else if (music.isPaused?.() && !document.hidden) music.resume();
+    else if (music.isPaused?.()) music.resume();
+    syncMediaSession();
   } catch { /* Musik darf nie das Spiel blockieren */ }
 }
 function setMusic(theme) {
@@ -259,12 +295,22 @@ addEventListener('snr-game-start',()=>{
 for (const type of ['pointerdown', 'keydown', 'touchend']) {
   addEventListener(type, () => {
     if (!musicGestured) { musicGestured = true; if (!musicTheme) musicTheme = 'menu'; }
+    // AudioSession synchron in der Geste setzen (iOS Safari):
+    // Playback ohne Mikrofon, Play-and-Record nur bei Capture.
+    refreshAudioSession();
     applyMusic();
   }, true);
 }
+// Miniplayer/PiP/Dynamic Island/Fokuswechsel canceln die Musik
+// nicht: Hidden pausiert nicht mehr. iOS darf den AudioContext
+// trotzdem interrupten; dann bei Rueckkehr/Fokus/Pageshow und
+// in der naechsten Geste wieder resumen. Pause-Menue, Sound aus
+// und Countdown-Stille bleiben ueber musicShouldPlay() hart.
 document.addEventListener('visibilitychange', () => {
-  try { if (document.hidden) music.pause(); else applyMusic(); } catch {}
+  try { applyMusic(); } catch {}
 });
+addEventListener('focus',()=>{ try{ applyMusic(); }catch{} });
+addEventListener('pageshow',()=>{ try{ applyMusic(); }catch{} });
 let profiles = store.get('profiles', null) ||
   [1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
 let activeProfile = store.get('activeProfile', 0);
@@ -886,25 +932,22 @@ const charPanelIds=['panelMap','panelControls','panelItems'];
 // CPUs und werden nacheinander von P1 belegt: CPU-Character
 // -> Schwierigkeit -> naechste CPU. Im CPU-Modus ist P2 CPU.
 function slotModel(){
-  const count=playerCountForMode(selection.mode);
-  const humans=[],cpus=[];
-  for(let i=0;i<count;i++){
-    if(selection.mode==='cpu'){ (i===0?humans:cpus).push(i); continue; }
-    if(selection.mode==='2p'){ humans.push(i); continue; }
-    const dev=deviceAssign[i];
-    const human=dev==='touch'||dev==='keyboard'||
-      (dev?.startsWith('pad')&&!!connectedPads()[Number(dev.slice(3))]);
-    (human?humans:cpus).push(i);
-  }
-  if(!humans.length){ humans.push(0);
-    const ix=cpus.indexOf(0); if(ix>=0) cpus.splice(ix,1); }
-  return {count,humans,cpus};
+  // Gemeinsame Logik mit dem Spiel (basic.js): Slots ohne
+  // verfuegbares Geraet sind Bots, auch in 2P (z. B. nur ein
+  // Controller im Nur-Controller-Modus -> P2 ist Bot).
+  return slotModelFor(selection.mode,deviceAssign,inputMode,
+    connectedPads().length);
 }
 function charHumanPlayers(){ return slotModel().humans; }
 let cpuCharDone={},cpuDone={},cpuDifficultySlot=null;
 function currentCpuSlot(){
-  if(!chosen[0]||difficultyOpen) return null;
-  return slotModel().cpus.find(slot=>!cpuDone[slot])??null;
+  // Leon: zuerst als Spieler 1 den eigenen Character waehlen,
+  // dann fuer die Bots. Echte Mitspieler waehlen gleichzeitig,
+  // Bots kommen erst, wenn alle echten Spieler gewaehlt haben.
+  const {humans,cpus}=slotModel();
+  const step=characterSelectionStep({humans,cpus,chosen,
+    cpuCharDone,cpuDone,difficultyOpen});
+  return step.kind==='cpuChar'?step.slot:null;
 }
 function cpuStepActive(){
   const slot=currentCpuSlot();
@@ -1000,11 +1043,11 @@ function renderCharCursors(){
       ?charPanelIds[charPanelIndex[pl]]:charCursors[pl]}`).join(' ');
 }
 function touchCharPlayer(){
-  // Touch nacheinander fuer echte Spieler; Controller-Spieler
-  // waehlen gleichzeitig mit eigenen Cursorn (Leon).
+  // Touch nacheinander in Spielerreihenfolge: immer zuerst
+  // P1, dann P2 ... Controller-Spieler waehlen gleichzeitig
+  // mit eigenen Cursorn (Leon).
   const humans=charHumanPlayers();
-  return humans.find(pl=>deviceAssign[pl]==='touch'&&!chosen[pl])
-    ??humans.find(pl=>!chosen[pl])??null;
+  return humans.find(pl=>!chosen[pl])??null;
 }
 const CHAR_COLOR_NAMES=['orange','blau','rot','gelb'];
 function refreshCharacter(){
@@ -1017,7 +1060,7 @@ function refreshCharacter(){
     title.textContent=allChosenReady()
       ?'Alle gewählt – Start!'
       :cpuSlot!==null
-        ?`CPU ${cpus.indexOf(cpuSlot)+1} wählen (P${cpuSlot+1}) – du wählst`
+        ?`Bot ${cpus.indexOf(cpuSlot)+1} wählen (P${cpuSlot+1}) – du wählst`
         :current!==null
           ?`P${current+1} wählt jetzt (${CHAR_COLOR_NAMES[current]})`
           :'Alle gewählt – Start!';
@@ -1030,7 +1073,7 @@ function refreshCharacter(){
   if(hint) hint.textContent=selection.characters
     .slice(0,playerCountForMode(selection.mode))
     .map((id,i)=>cpus.includes(i)
-      ?`CPU ${cpus.indexOf(i)+1} ${charName(id)}`+
+      ?`Bot ${cpus.indexOf(i)+1} ${charName(id)}`+
         `${cpuDone[i]?` ✓ Stufe ${selection.botLevels[i]}`:cpuCharDone[i]?' ✓':''}`
       :`P${i+1} ${charName(id)}${chosen[i]?' ✓':''}`)
     .join(' vs. ')+` · ${selection.course}`;
@@ -1046,6 +1089,8 @@ function updateStartBar(){
 }
 function moveCharCursor(player,dir){
   if(!charHumanPlayers().includes(player)) return false;
+  // Bot-Schritt: nur P1 bewegt den Cursor (Leon-Sequenz).
+  if(cpuStepActive()!==null&&player!==0) return false;
   if(charZone[player]==='panel'){
     if(dir==='down'){ // Map/Einstellungen/Items runter -> erster Character
       charZone[player]='chars'; charCursors[player]=0;
@@ -1074,6 +1119,7 @@ function confirmChar(player){
   const id=CHARACTERS[charCursors[player]]?.[0]; if(!id) return false;
   // CPU-Schritt (Leon): P1 waehlt jede CPU nacheinander,
   // danach sofort ihre Schwierigkeit, dann die naechste CPU.
+  if(cpuStepActive()!==null&&player!==0) return false;
   const cpuSlot=player===0?cpuStepActive():null;
   if(cpuSlot!==null){
     selection.characters[cpuSlot]=id;
@@ -1230,9 +1276,9 @@ function renderDifficulty(){
     `Stufe ${level}/10 – ${DIFFICULTY_NAMES[level-1]}`;
   const {cpus}=slotModel();
   if($('difficultyTitle')) $('difficultyTitle').textContent=
-    `🤖 CPU ${Math.max(1,cpus.indexOf(diffSlot)+1)} – Stufe wählen`;
+    `🤖 Bot ${Math.max(1,cpus.indexOf(diffSlot)+1)} – Stufe wählen`;
   if(sub) sub.textContent=
-    `CPU-Gegner (P${diffSlot+1}): ${charName(selection.characters[diffSlot])} · `+
+    `Bot-Gegner (P${diffSlot+1}): ${charName(selection.characters[diffSlot])} · `+
     '◀ ▶ oder Tippen wählt die Stufe';
   sub?.classList.toggle('difficulty-sub--max',level>=10);
 }
@@ -1292,7 +1338,7 @@ $('difficultyConfirm')?.addEventListener('click',()=>{
   if(cpuStepActive()!==null) charCursors[0]=0;
   refreshCharacter();
   const {cpus}=slotModel();
-  toast(`CPU ${cpus.indexOf(slot)+1}-Stufe ${lv}/10 – `+
+  toast(`Bot ${cpus.indexOf(slot)+1}-Stufe ${lv}/10 – `+
     DIFFICULTY_NAMES[lv-1]);
 });
 $('panelMap')?.addEventListener('click',()=>{panelReturn='character';showScreen('map');});
@@ -2159,7 +2205,7 @@ function renderDeviceAssign(){
   list.appendChild(table);
   const hint=$('deviceAssignHint');
   if(hint) hint.textContent=connectedPads().length
-    ?`${connectedPads().length} Controller verbunden. Auswahl wirkt in Character-Wahl und Spiel.`
+    ?`${connectedPads().length} Controller verbunden. Auswahl wirkt in Character-Wahl und Spiel. Gegen Bots steuert der erste Controller immer P1.`
     :'Kein Controller verbunden – Touch und Tastatur+Maus sind wählbar. Controller erscheinen hier, sobald sie verbunden sind.';
   document.body.dataset.deviceAssign=deviceAssign.join(' ');
 }
@@ -6939,7 +6985,8 @@ function navEditorTarget(key,dir,playerRowKey){
   if(col==='multi') return 'bind-'+m[2];
   return row-1<0?back:'multi-'+BIND_ACTIONS[row-1];
 }
-const keyboardPlayer=()=>Math.max(0,deviceAssign.indexOf('keyboard'));
+const keyboardPlayer=()=>selection.mode==='cpu'?0
+  :Math.max(0,deviceAssign.indexOf('keyboard'));
 function navMove(dir,player=keyboardPlayer()){
   if(difficultyOpen){
     // Balken: links/rechts Stufe, hoch zum sichtbaren
@@ -7080,6 +7127,15 @@ function navStart(){
           !window.__snr2?.photoCam?.active) pauseGame();
   else if(screen==='title') showScreen('main');
 }
+// Welcher Spieler gehoert zu diesem Controller? Im CPU-/Solo-
+// Modus steuert der effektive P1-Controller P1 (auch wenn er in
+// der Tabelle an P2 haengt), sonst gilt die Zuordnung exakt.
+function padPlayerFor(idx,connectedCount=connectedPads().length){
+  if(selection.mode==='cpu')
+    return idx===effectivePadIndex(0,deviceAssign,'cpu',inputMode,
+      connectedCount)?0:-1;
+  return deviceAssign.indexOf('pad'+idx);
+}
 function pollPadMenu(){
   requestAnimationFrame(pollPadMenu);
   const bindings=navBindings;
@@ -7089,7 +7145,7 @@ function pollPadMenu(){
   {
     const pads0=connectedPads();
     const chatPressed=pads0.some((pd,idx)=>{
-      const pl=deviceAssign.indexOf('pad'+idx);
+      const pl=padPlayerFor(idx,pads0.length);
       return pl>=0&&(bindings.pad[pl]?.Chat||[]).some(i=>
         typeof i==='number'&&!!pd?.buttons?.[i]?.pressed); });
     if(!window.__snrBindingCapture&&chatPressed&&
@@ -7100,9 +7156,12 @@ function pollPadMenu(){
   if(chatOpen) return;
   // Erster gelisteter Controller steuert das Menue; im 2P-Modus
   // ist das P2 (P1 = Tastatur+Maus), gegen CPU ist es P1.
-  const navPlayer=Math.max(0,deviceAssign.findIndex(d=>d.startsWith('pad')));
   const pads=connectedPads();
-  const pad=pads[0]||null;
+  const navPlayer=selection.mode==='cpu'?0
+    :Math.max(0,deviceAssign.findIndex(d=>d.startsWith('pad')));
+  const navPadIndex=effectivePadIndex(navPlayer,deviceAssign,
+    selection.mode,inputMode,pads.length);
+  const pad=pads[navPadIndex>=0?navPadIndex:0]||null;
   const type=effectivePadType(bindings,navPlayer,pad);
   const def=PAD_TYPES[type];
   const pressed=i=>!!pad?.buttons?.[i]?.pressed;
@@ -7127,7 +7186,7 @@ function pollPadMenu(){
     // mit seinem Controller (Leon): Nur-Controller Controller
     // i = Pi, sonst Controller i = P(i+1), Tastatur/Touch = P1.
     pads.forEach((pd,idx)=>{
-      const player=deviceAssign.indexOf('pad'+idx);
+      const player=padPlayerFor(idx,pads.length);
       if(player>3||!charHumanPlayers().includes(player)) return;
       const ptype=effectivePadType(bindings,player,pd);
       const pdef=PAD_TYPES[ptype];
@@ -7205,7 +7264,7 @@ function pollPadMenu(){
   const anyStart=pads.some(pd=>!!pd?.buttons?.[9]?.pressed);
   if(!capturing&&anyStart&&!navPrev.start) navStart();
   const pausePressed=pads.some((pd,idx)=>{
-    const pl=deviceAssign.indexOf('pad'+idx);
+    const pl=padPlayerFor(idx,pads.length);
     return (bindings.pad[pl]?.Pause||[]).some(i=>
       typeof i==='number'&&!!pd?.buttons?.[i]?.pressed); });
   // Start-Druck verbrauchen (Leon): Derselbe Start-/Plus-/Menu-/
@@ -7267,4 +7326,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-74',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-75',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

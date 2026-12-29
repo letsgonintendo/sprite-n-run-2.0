@@ -50,7 +50,7 @@ ok(basic.includes('assign.keyboardMouse')&&
    basic.includes('boundKey(action,i)')&&
    basic.includes('boundMouse(action,i)'),
    'tastatur+maus immer p1');
-ok(basic.includes('connectedPads()[assign.padIndex]')&&
+ok(basic.includes('padsNow[assign.padIndex]')&&
    basic.includes('padIndex:player === 0 ? -1 : player - 1'),
    'erster controller p2, zweiter p3');
 ok(basic.includes('customBindings.deadzone[i]')&&
@@ -78,8 +78,8 @@ ok(css.includes('.pad-focused'),'fokus neon-orange css');
 ok(html.includes('Komplette Tastenbelegung')&&
    html.includes('Switch Pro')&&html.includes('PlayStation'),
    'hilfe belegung');
-ok(html.includes('online-74')&&sw.includes('online-74')&&
-   sw.includes('src/menus.js?v=online-74'),'cache online-74');
+ok(html.includes('online-75')&&sw.includes('online-75')&&
+   sw.includes('src/menus.js?v=online-75'),'cache online-75');
 // Sprint Halten-Modus im Sim: gehalten = sprinten, loslassen = stopp
 const idle={left:false,right:true,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,

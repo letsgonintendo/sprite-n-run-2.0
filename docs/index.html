@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0e1626">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sprite n Run">
@@ -12,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-74">
+  <link rel="stylesheet" href="styles.css?v=online-75">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -656,7 +657,10 @@
               (ducken + laufen + springen) und Backflip (ducken im Stand + springen).</p>
             <h3>👤 Charakterwahl &amp; 🤖 CPU-Stufe 1–10</h3>
             <p>Die Auswahl läuft der Reihe nach: <strong>Versus Lokal gegen CPU</strong> –
-              erst wählst du deinen Helden, dann den <strong>CPU-Gegner</strong>. Danach
+              erst wählst du als <strong>Spieler 1</strong> deinen Helden, dann für jeden
+              <strong>Bot</strong> nacheinander Character und Stufe – auch komplett mit
+              Controller. Echte Mitspieler wählen gleichzeitig mit eigenem Cursor,
+              Bots kommen erst danach. Danach
               klappt das <strong>Schwierigkeits-Fenster</strong> aus: Wähle die
               <strong>Stufe von 1 (gemütlich) bis 10</strong> und bestätige sie
               (A / Enter / Start oder Tippen auf die Stufe) – erst dann erscheint
@@ -674,7 +678,9 @@
               (links P1, rechts P2) und jede Hälfte hat ihre
               <strong>eigene Kamera</strong> auf den eigenen Character, der immer exakt in der Mitte seiner Hälfte zu sehen ist.
               <strong>Im Modus Tastatur+Controller sind Tastatur und Maus am PC immer Spieler 1</strong>;
-              der erste gelistete Controller ist Spieler 2; im Modus Nur Controller ist Controller 1 Spieler 1 und Controller 2 Spieler 2 – umschaltbar in den Einstellungen über Zu Controller wechseln / Zu Tastatur wechseln und fein zuordenbar unter Steuerung → Controller zuordnen (jeder Spieler: verbundener Controller, Tastatur+Maus oder Touch; ein Gerät nie doppelt, Konflikt tauscht), der zweite
+              der erste gelistete Controller ist Spieler 2; <strong>gegen CPU/Bots steuert
+              der erste Controller immer Spieler 1 mit der Spieler-1-Belegung</strong>,
+              auch wenn er in der Tabelle an Spieler 2 hängt; im Modus Nur Controller ist Controller 1 Spieler 1 und Controller 2 Spieler 2 – umschaltbar in den Einstellungen über Zu Controller wechseln / Zu Tastatur wechseln und fein zuordenbar unter Steuerung → Controller zuordnen (jeder Spieler: verbundener Controller, Tastatur+Maus oder Touch; ein Gerät nie doppelt, Konflikt tauscht), der zweite
               Controller Spieler 3 und so weiter – egal, welcher Controller
               es ist. <strong>Online:</strong> jeder
               wählt seinen eigenen Helden und beide bestätigen. Mit <strong>B</strong>
@@ -997,6 +1003,7 @@
         <section class="screen screen--audio hidden" id="screenAudio" data-screen="audio" aria-label="Audio">
           <h2 class="menu-heading">🔊 Audio</h2>
           <p class="menu-summary" id="audioSummary">Lautstärke 0–100 % plus Chat-/TTS-Schalter – wirkt sofort und wird gespeichert.</p>
+          <p class="menu-summary">iPhone: Musik läuft über Miniplayer/Fokuswechsel weiter. Für Vollbild als Web-App zum Home-Bildschirm hinzufügen; iOS Game Mode kann eine Website nicht selbst einschalten.</p>
           <div class="graphics-table" id="audioList" role="table" aria-label="Audio Tabelle"></div>
           <div class="voice-box menu-card">
             <strong>🎙️ Mikrofon &amp; Lautsprecher</strong>
@@ -1277,8 +1284,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-74"></script>
-    <script type="module" src="src/basic.js?v=online-74"></script>
-    <script type="module" src="src/menus.js?v=online-74"></script>
+<script type="module" src="src/browser-guard.js?v=online-75"></script>
+    <script type="module" src="src/basic.js?v=online-75"></script>
+    <script type="module" src="src/menus.js?v=online-75"></script>
 </body>
 </html>

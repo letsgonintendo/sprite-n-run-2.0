@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-74';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-75';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-74';
+  from './art.js?v=online-75';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-74';
+  from './online.js?v=online-75';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -2896,10 +2896,62 @@ export function assignDeviceSwap(list, player, device) {
   out[player] = device;
   return out;
 }
+// Effektiver Controller je Spieler (Leon, 2026-12-29):
+// Menues liessen sich mit jedem Controller steuern, im Bot-
+// Match hing der erste Controller aber an P2 (Standard
+// P1=Tastatur, P2=Controller 1) und seine Eingabe wurde vom
+// Bot ueberschrieben. Darum gilt im CPU-/Solo-Modus immer:
+// der erste verbundene Controller steuert P1 mit der P1-
+// Belegung, egal was in der Zuordnungstabelle steht. In
+// echten Mehrspieler-Modi bleibt die Zuordnung exakt.
+export function effectivePadIndex(player, list, mode = '2p',
+    inputMode = 'keyboard-controller', connectedCount = 0) {
+  const dev = list?.[player] || defaultDeviceAssign(inputMode)[player];
+  const assigned = /^pad([0-3])$/.test(dev || '')
+    ? Number(dev.slice(3)) : -1;
+  if (mode === 'cpu') {
+    if (player !== 0) return -1; // Bot-Slots nie per Pad
+    if (assigned >= 0 && assigned < connectedCount) return assigned;
+    return connectedCount > 0 ? 0 : -1;
+  }
+  return assigned;
+}
+// Slot-Modell Charakterwahl/Match (Leon): P1 zuerst, dann
+// Bots nacheinander. Echte Spieler = Slot mit verfuegbarem
+// Geraet (Tastatur/Touch zaehlen, Controller muss verbunden
+// sein); Slots ohne Geraet sind Bots. CPU-Modus: P1 Mensch,
+// Rest Bot. Kein Mensch verfuegbar -> P1 (Touch-Fallback).
+export function slotModelFor(mode, list, inputMode, connectedCount = 0) {
+  const count = playerCountForMode(mode);
+  const humans = [], cpus = [];
+  for (let i = 0; i < count; i++) {
+    if (mode === 'cpu') { (i === 0 ? humans : cpus).push(i); continue; }
+    const dev = list?.[i] || defaultDeviceAssign(inputMode)[i];
+    const human = dev === 'touch' || dev === 'keyboard' ||
+      (/^pad[0-3]$/.test(dev || '') &&
+        Number(dev.slice(3)) < connectedCount);
+    (human ? humans : cpus).push(i);
+  }
+  if (!humans.length) {
+    humans.push(0);
+    const ix = cpus.indexOf(0); if (ix >= 0) cpus.splice(ix, 1);
+  }
+  return { count, humans, cpus };
+}
+// Reihenfolge der Charakterwahl: erst alle echten Spieler
+// (gleichzeitig, Solo also P1), erst danach Bot fuer Bot
+// Character -> Schwierigkeit -> naechster Bot.
+export function characterSelectionStep({ humans, cpus, chosen,
+    cpuCharDone, cpuDone, difficultyOpen }) {
+  const human = humans.find(pl => !chosen[pl]);
+  if (human !== undefined) return { kind: 'human', player: human };
+  if (difficultyOpen) return { kind: 'difficulty' };
+  const cpu = cpus.find(slot => !cpuDone[slot]);
+  if (cpu === undefined) return { kind: 'ready' };
+  return { kind: cpuCharDone[cpu] ? 'difficulty' : 'cpuChar', slot: cpu };
+}
 export function deviceAssignFor(player, list, mode = '2p',
-    inputMode = 'keyboard-controller') {
-  // CPU-Modus: P1 darf Tastatur/Touch/Controller 1 nutzen
-  // (Solo), solange Zuordnung nicht ausdruecklich anders ist.
+    inputMode = 'keyboard-controller', connectedCount = 0) {
   const dev = list?.[player] || defaultDeviceAssign(inputMode)[player];
   // BUGFIX Rundenstart Touch (Leon 2026-12-29): Standard ist
   // P1=Tastatur; auf dem iPhone gibt es keine, und Touch zählte
@@ -2908,9 +2960,13 @@ export function deviceAssignFor(player, list, mode = '2p',
   // P1 (wie vor der Zuordnung). Explizit zugeordnetes Touch
   // (z. B. P2) bleibt exklusiv bei diesem Spieler.
   const touchAssigned = Array.isArray(list) && list.includes('touch');
-  return { device: dev, keyboardMouse: dev === 'keyboard',
+  return { device: dev,
+    keyboardMouse: dev === 'keyboard' ||
+      (mode === 'cpu' && player === 0 &&
+        list?.includes('keyboard')),
     touch: dev === 'touch' || (player === 0 && !touchAssigned),
-    padIndex: /^pad([0-3])$/.test(dev) ? Number(dev.slice(3)) : -1 };
+    padIndex: effectivePadIndex(player, list, mode, inputMode,
+      connectedCount) };
 }
 export function inputModeLabel(inputMode) {
   return inputMode === 'controller'
@@ -7334,7 +7390,7 @@ if (typeof document !== 'undefined') {
     ? [...navigator.getGamepads()].filter(Boolean) : [];
   const assignedPad = (player, pads = connectedPadList()) => {
     const assign = deviceAssignFor(player, deviceAssign,
-      state.mode, inputMode);
+      state.mode, inputMode, pads.length);
     return assign.padIndex >= 0 ? pads[assign.padIndex] || null : null;
   };
   const padKey = pad => pad ? `${pad.index}:${pad.id}` : null;
@@ -7770,10 +7826,12 @@ if (typeof document !== 'undefined') {
     // Zuordnung (Leon): Tastatur+Maus immer P1; im 2P-Modus ist
     // der erste gelistete Controller P2, der zweite P3 usw.
     // Touch bleibt P1. Zwei Knoepfe strikt getrennt.
-    const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode);
+    const padsNow=connectedPads();
+    const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode,
+      padsNow.length);
     const touchHere=assign.touch;
     const pad=assign.padIndex>=0
-      ?connectedPads()[assign.padIndex]||null:null;
+      ?padsNow[assign.padIndex]||null:null;
     const dz=customBindings.deadzone[i]||{left:0.15,right:0.15};
     const cal=customBindings.calibration[i]||
       {left:{x:0,y:0},right:{x:0,y:0}};
@@ -11114,8 +11172,12 @@ if (typeof document !== 'undefined') {
           }
           return human;
         }
-        if (state.mode==='cpu') return botInput(state,dt,i);
-        const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode);
+        if (state.mode==='cpu' ||
+            (Array.isArray(state.botSlots) &&
+             state.botSlots.includes(i)))
+          return botInput(state,dt,i);
+        const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode,
+          pads.length);
         const hasDevice = assign.keyboardMouse || assign.touch ||
           (assign.padIndex>=0 && !!pads[assign.padIndex]);
         return hasDevice ? human : botInput(state,dt,i);
@@ -11557,5 +11619,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-74',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-75',{updateViaCache:'none'}).catch(() => {});
 }
