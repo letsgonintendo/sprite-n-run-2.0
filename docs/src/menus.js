@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-78';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-78';
+import { MAPS } from './maps.js?v=online-79';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-79';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-78';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-78';
+  from './device-tts.js?v=online-79';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-79';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-78';
+  from './chat.js?v=online-79';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-78';
+  from './online.js?v=online-79';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,10 +43,10 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-78';
+  from './autosave.js?v=online-79';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-78';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-79';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -87,6 +87,9 @@ const SETTING_DEFS = [
   {key:'showTranscriptMessages',label:'🎙️ Speech-to-Text-Nachrichten',values:[true,false],audio:true,fmt:v=>v?'Anzeigen':'Ausblenden'},
   {key:'showChatMessages',label:'💬 Alle Chat-Nachrichten',values:[true,false],audio:true,fmt:v=>v?'Anzeigen':'Ausblenden'},
   {key:'hearTts',label:'🤖 /t KI-Stimme',values:[true,false],audio:true,fmt:v=>v?'Hören':'Blockieren'},
+  // YouTube parallel (Leon 22:18): ambient mischt Spielaudio mit
+  // YouTube/PiP statt es als playback zu verdraengen.
+  {key:'youtubeParallel',label:'▶️ YouTube parallel (Miniplayer)',values:[false,true],audio:true,fmt:v=>v?'An – Audio mischt':'Aus'},
   // Grafikeinstellungen (Leon): aktuell NUR FOV, als Tabellen-
   // zeile in der Grafik-Tabelle (Hauptmenue + Pause). Neue
   // Grafik-Einstellungen spaeter hier mit graphics:true anlegen,
@@ -137,7 +140,8 @@ const selection = Object.assign({
   rouletteRate:7, customMoves:true, sound:true, musicVolume:70,
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
-  micId:'default', speakerId:'default', zoom:1.25,
+  micId:'default', speakerId:'default', youtubeParallel:false,
+  youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniPos:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:6, enemyLevel:4, portalPairCount:3,
   mapPreviewMode:'hold',
@@ -164,6 +168,7 @@ selection.portalPairCount=selection.portalPairCount===undefined?3:
   Math.max(0,Math.min(5,Math.round(Number(selection.portalPairCount)||0)));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
+selection.youtubeParallel=store.get('selection',{}).youtubeParallel===true;
 selection.botLevels=[0,1,2,3].map(i=>Math.max(1,Math.min(10,
   Math.round(Number(selection.botLevels?.[i]))||selection.botLevel||7)));
 selection.startPercent=Math.max(0,Math.min(999,
@@ -218,7 +223,8 @@ function setAudioSessionType(type){
       navigator.audioSession.type=type;
   }catch{}
 }
-setAudioSessionType('playback');
+const youtubeParallelNow=()=>!!(selection.youtubeParallel||selection.youtubeMiniOpen);
+setAudioSessionType(youtubeParallelNow()?'ambient':'playback');
 let mediaSessionWired=false;
 function musicShouldPlay(){
   return !!(selection.sound&&musicTheme&&
@@ -232,6 +238,15 @@ function musicShouldPlay(){
 function syncMediaSession(){
   try{
     const ms=navigator.mediaSession; if(!ms) return;
+    if(youtubeParallelNow()){
+      // YouTube besitzt Miniplayer/Now-Playing; Spiel meldet
+      // sich nicht dagegen und cancelt nichts.
+      try{ ms.metadata=null; ms.playbackState='none';
+        for(const a of ['play','pause','stop'])
+          ms.setActionHandler(a,null);
+      }catch{}
+      mediaSessionWired=false; return;
+    }
     if(!mediaSessionWired){
       mediaSessionWired=true;
       const keep=()=>{ if(musicShouldPlay()) applyMusic();
@@ -1438,6 +1453,12 @@ function adjustSetting(key,dir){
     saveSelection(); refreshSettings(); refreshGraphics(); applyMusic();
     window.__snr2?.applyMatchSettings?.(selection);
     syncOnlineHostConfig();
+    if(key==='youtubeParallel'){
+      refreshAudioSession(); syncMediaSession(); applyMusic();
+      toast(selection.youtubeParallel
+        ?'▶️ YouTube parallel an – Stummschalter am iPhone aus lassen'
+        :'▶️ YouTube parallel aus');
+    }
     if(['showTranscriptMessages','showChatMessages','hearTts']
         .includes(key)){
       applyChatVisibilitySettings();
@@ -1620,6 +1641,124 @@ function refreshAudio(){
       String(selection[row.def.key]!==false));
   }
 }
+
+// --- YouTube-Miniplayer im Spiel (Leon 22:18) ---
+// Externes iOS-PiP kann eine Website nicht selbst starten oder
+// ueber Safari zwingen; der Parallel-Modus (ambient) laesst es
+// aber ueber dem Spiel laufen, ohne Spielaudio zu verdraengen.
+// Zusaetzlich optionaler eingebetteter Player nur nach Leons
+// eigener Link-Wahl: Spiel laeuft dahinter weiter, nur das
+// kleine Fenster nimmt Touch entgegen.
+function youtubeVideoId(raw){
+  const v=String(raw||'').trim();
+  if(/^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+  try{
+    const u=new URL(v.startsWith('http')?v:'https://'+v);
+    if(u.hostname.endsWith('youtu.be'))
+      return u.pathname.split('/').filter(Boolean)[0]||'';
+    if(u.hostname.includes('youtube')){
+      if(u.searchParams.get('v')) return u.searchParams.get('v');
+      const parts=u.pathname.split('/').filter(Boolean);
+      const i=parts.findIndex(x=>['embed','shorts','live','v'].includes(x));
+      if(i>=0) return parts[i+1]||'';
+    }
+  }catch{}
+  return '';
+}
+function youtubeEmbedUrl(id){
+  const q=new URLSearchParams({playsinline:'1',rel:'0',controls:'1',
+    enablejsapi:'1',origin:location.origin});
+  return 'https://www.youtube-nocookie.com/embed/'+
+    encodeURIComponent(id)+'?'+q.toString();
+}
+function applyYoutubeMiniPos(){
+  const panel=$('youtubeMini'); if(!panel) return;
+  const pos=selection.youtubeMiniPos||{};
+  const w=Math.max(220,Math.min(560,Number(pos.w)||320));
+  panel.style.width=Math.min(w,innerWidth-12)+'px';
+  const maxX=Math.max(6,innerWidth-panel.offsetWidth-6);
+  const maxY=Math.max(6,innerHeight-panel.offsetHeight-6);
+  panel.style.left=Math.max(6,Math.min(maxX,
+    Number.isFinite(pos.x)?pos.x:innerWidth-panel.offsetWidth-12))+'px';
+  panel.style.top=Math.max(6,Math.min(maxY,
+    Number.isFinite(pos.y)?pos.y:12))+'px';
+}
+function setYoutubeMini(open,announce=true){
+  const panel=$('youtubeMini'), frame=$('youtubeFrame'),
+    input=$('youtubeUrl'), status=$('youtubeStatus');
+  if(!panel||!frame) return false;
+  if(open){
+    const id=youtubeVideoId(input?.value||selection.youtubeUrl);
+    if(!id){
+      if(status) status.textContent=
+        '⚠️ Bitte gültigen YouTube-Link einfügen.';
+      return false;
+    }
+    selection.youtubeUrl=input?.value?.trim()||selection.youtubeUrl;
+    selection.youtubeParallel=true;
+    selection.youtubeMiniOpen=true;
+    frame.src=youtubeEmbedUrl(id);
+    panel.classList.remove('hidden');
+    refreshAudioSession(); syncMediaSession(); applyMusic();
+    requestAnimationFrame(applyYoutubeMiniPos);
+    if(status) status.textContent=
+      '▶️ Miniplayer läuft im Spiel. Kopfleiste ziehen = verschieben, '+
+      '−/+ = Größe. Spiel-Touch bleibt daneben frei.';
+    if(announce) toast('▶️ YouTube-Miniplayer im Spiel');
+  }else{
+    selection.youtubeMiniOpen=false;
+    frame.src='about:blank';
+    panel.classList.add('hidden');
+    refreshAudioSession(); syncMediaSession(); applyMusic();
+    if(status) status.textContent=
+      'Miniplayer geschlossen. Parallel-Modus bleibt wie oben eingestellt.';
+    if(announce) toast('⏹ YouTube-Miniplayer geschlossen');
+  }
+  saveSelection(); refreshAudio();
+  return true;
+}
+if($('youtubeUrl')) $('youtubeUrl').value=selection.youtubeUrl||'';
+$('youtubeOpen')?.addEventListener('click',()=>setYoutubeMini(true));
+$('youtubeClose')?.addEventListener('click',()=>setYoutubeMini(false));
+$('youtubeMiniClose')?.addEventListener('click',()=>setYoutubeMini(false));
+for(const [id,delta] of [['youtubeSmaller',-60],['youtubeBigger',60]]){
+  $(id)?.addEventListener('click',()=>{
+    const pos=selection.youtubeMiniPos||{};
+    selection.youtubeMiniPos={...pos,
+      w:Math.max(220,Math.min(560,(Number(pos.w)||320)+delta))};
+    saveSelection(); applyYoutubeMiniPos();
+  });
+}
+{
+  const panel=$('youtubeMini'), head=$('youtubeMiniHead');
+  let drag=null;
+  head?.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button')) return;
+    drag={id:e.pointerId,dx:e.clientX-panel.offsetLeft,
+      dy:e.clientY-panel.offsetTop};
+    head.setPointerCapture?.(e.pointerId);
+    e.preventDefault(); e.stopPropagation();
+  });
+  head?.addEventListener('pointermove',e=>{
+    if(!drag||e.pointerId!==drag.id) return;
+    selection.youtubeMiniPos={...(selection.youtubeMiniPos||{}),
+      x:e.clientX-drag.dx,y:e.clientY-drag.dy};
+    applyYoutubeMiniPos(); e.preventDefault();
+  });
+  const endDrag=e=>{
+    if(!drag||e.pointerId!==drag.id) return;
+    drag=null; saveSelection();
+  };
+  head?.addEventListener('pointerup',endDrag);
+  head?.addEventListener('pointercancel',endDrag);
+  panel?.addEventListener('pointerdown',e=>e.stopPropagation());
+  panel?.addEventListener('touchstart',e=>e.stopPropagation(),
+    {passive:true});
+  addEventListener('resize',()=>applyYoutubeMiniPos());
+  if(selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl))
+    setYoutubeMini(true,false);
+}
+
 // Mikrofon + Lautsprecher (Leon): hier statt in Online.
 // Ehrlich: Namen erst nach Erlaubnis, Lautsprecher-Auswahl
 // nur wo der Browser sie anbietet - sonst Standardgeraet.
@@ -5754,7 +5893,7 @@ let voiceOn=false, voiceMuted=false, voicePtt=false,
   voiceTtsPriming=false, pendingTts=null;
 function refreshAudioSession(){
   setAudioSessionType(voiceOn||voiceStream||voiceRecognition
-    ?'play-and-record':'playback');
+    ?'play-and-record':youtubeParallelNow()?'ambient':'playback');
 }
 // Mikrofon ohne Voice-Processing (Leon online-41):
 // Eingeschaltete Echo-Unterdrueckung aktiviert auf iOS die
@@ -6275,7 +6414,7 @@ function stopVoice(){
   stopVoiceCaptureNodes();
   voiceStream?.getTracks?.().forEach(t=>t.stop());
   voiceStream=null; voiceOn=false; voicePttHeld=false;
-  setAudioSessionType('playback');
+  refreshAudioSession();
   if(voiceAudio){ voiceAudio.srcObject=null; }
   $('voiceIndicator')?.classList.add('hidden');
   setVoiceStatus('Aus. Mikrofon wird erst nach Antippen angefragt.');
@@ -7326,4 +7465,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-78',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-79',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

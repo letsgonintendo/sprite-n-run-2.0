@@ -26,7 +26,7 @@ ok(menus.includes('navigator.mediaSession')&&
    menus.includes('new MediaMetadata'),
   'MediaSession Miniplayer-Handler + Status');
 ok(menus.includes('refreshAudioSession();\n    applyMusic();')&&
-   menus.includes("?'play-and-record':'playback'"),
+   menus.includes("?'play-and-record':youtubeParallelNow()?'ambient':'playback'"),
   'AudioSession synchron in Geste, Mic-Ausnahme bleibt');
 ok(music.includes("ctx.state === 'interrupted'")&&
    music.includes('ctx.resume()')&&

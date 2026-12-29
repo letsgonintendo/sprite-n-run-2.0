@@ -4903,3 +4903,18 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .title-start{min-height:52px;width:min(62vw,520px)}
   .title-prompt,.title-sub{margin:2px 0;font-size:13px!important}
 }
+
+/* YouTube parallel (Leon): kleines Fenster, Spiel-Touch daneben frei */
+.youtube-mini{position:fixed;z-index:85;width:320px;max-width:calc(100vw - 12px);
+  background:#111827;border:2px solid #f97316;border-radius:14px;overflow:hidden;
+  box-shadow:0 12px 36px rgba(0,0,0,.55);pointer-events:auto;touch-action:none}
+.youtube-mini.hidden{display:none}
+.youtube-mini-head{display:flex;align-items:center;justify-content:space-between;
+  gap:8px;padding:5px 8px;color:#fff;background:rgba(249,115,22,.28);
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.youtube-mini-head:active{cursor:grabbing}
+.youtube-mini-actions{display:flex;gap:5px}
+.youtube-mini-actions button{min-width:34px;min-height:30px;border-radius:9px;
+  border:1px solid rgba(255,255,255,.45);background:#1f2937;color:#fff;
+  font-size:17px;touch-action:manipulation}
+.youtube-mini iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}

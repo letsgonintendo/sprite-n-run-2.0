@@ -1,4 +1,4 @@
-// Audio/Mikrofon-Ausrichtung (Leon online-78): Lautstaerke
+// Audio/Mikrofon-Ausrichtung (Leon online-79): Lautstaerke
 // und Mikrofon exakt uebereinander, gleiche Kanten.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -19,14 +19,14 @@ ok(html.indexOf('id="audioList"') < html.indexOf('id="voiceAllow"'),
 ok(css.includes('#screenAudio>*{flex:none}'), 'Lautstaerke-Tabelle wird nicht zusammengedrueckt');
 console.log(`audio-layout: ${n} checks ok`);
 
-// Kein Ducking (Leon online-78): Musik/Sounds bleiben beim
+// Kein Ducking (Leon online-79): Musik/Sounds bleiben beim
 // Sprechen, bei /t und STT exakt auf den eingestellten
 // Lautstaerken. iOS-Audio-Session explizit, Mikrofon ohne
 // Voice-Processing, keine Sidechain-/Master-Absenkung.
 const menus = fs.readFileSync(root + 'src/menus.js', 'utf8');
 const music = fs.readFileSync(root + 'src/music.js', 'utf8');
-ok(menus.includes("setAudioSessionType('playback')") &&
-   menus.includes("?'play-and-record':'playback'") &&
+ok(menus.includes("youtubeParallelNow()?'ambient':'playback'") &&
+   menus.includes("?'play-and-record':youtubeParallelNow()?'ambient':'playback'") &&
    menus.includes('navigator.audioSession.type=type'),
   'Audio-Session Playback ohne Mic, Play-and-Record nur Capture');
 ok(menus.includes('echoCancellation:false') &&

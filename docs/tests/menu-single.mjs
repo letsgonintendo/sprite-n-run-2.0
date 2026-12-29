@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('online-78'), 'cache bust ' + name);
+  ok(src.includes('online-79'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -123,7 +123,7 @@ vm.createContext(sandbox);
 // menus.js ist ein ES-Modul (importiert maps.js); im VM-Stub
 // den Import durch eine gleichwertige MAPS-Liste ersetzen.
 const menusVmSrc = menusSrc
-  .replace(/import \{ createOnlineSession[\s\S]*?\}\s+from '.\/online\.js\?v=online-78';/,
+  .replace(/import \{ createOnlineSession[\s\S]*?\}\s+from '.\/online\.js\?v=online-79';/,
     'const createOnlineSession=()=>null,createDirectory=()=>null,'+
     'preloadPeerJs=()=>Promise.resolve(false),'+
     'normalizeRoomCode=()=>null,buildInviteLink=()=>null,'+
@@ -134,26 +134,26 @@ const menusVmSrc = menusSrc
     'INPUT_PACKET_EVERY=6,inputPacketMessage=()=>({}),inputResyncMessages=()=>[],applyInputMessage=()=>0,'+
     'VOICE_SAMPLE_RATE=8000,VOICE_CHUNK_SAMPLES=800,voiceEncodeChunk=()=>({d:"",lvl:0}),'+ 
     'voiceDecodeChunk=()=>null,sanitizeTtsText=t=>t||null;')
-  .replace(/import \{[^}]*\}\s+from '.\/autosave\.js\?v=online-78';/,
+  .replace(/import \{[^}]*\}\s+from '.\/autosave\.js\?v=online-79';/,
     'const restoreMissingConfig=()=>0,writeAutoSave=()=>null,'+
     'exportConfigCode=()=>"SNRSET2.e30=",applyConfigCode=()=>0,'+
     'readAutoSave=()=>null;')
-  .replace(/import \{ drawPortrait, drawSoulSprite \} from '.\/art\.js\?v=online-78';/,
+  .replace(/import \{ drawPortrait, drawSoulSprite \} from '.\/art\.js\?v=online-79';/,
     "const drawPortrait=()=>{};const drawSoulSprite=()=>{};")
-  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=online-78';/,
+  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=online-79';/,
     "const createMusicEngine=()=>({setVolume(){},setMuted(){},unlock(){},current:()=>null,isPaused:()=>false,start(){},resume(){},pause(){},jingle(){}});const themeForCourse=()=>'menu';")
-  .replace(/import \{[^}]*\} from '.\/basic\.js\?v=online-78';/,
+  .replace(/import \{[^}]*\} from '.\/basic\.js\?v=online-79';/,
     "const RANDOM_MAP_NAME='🎲 Random Map';const isRandomMapChoice=v=>v===RANDOM_MAP_NAME;const touchLayoutPreview=(gw,gh,aw,ah)=>{const scale=Math.min(aw/gw,ah/gh);return{gameWidth:gw,gameHeight:gh,scale,width:gw*scale,height:gh*scale,aspect:gw/gh}};const clampTouchLayoutCenter=(id,x,y)=>[x,y];const FOV_SPECS={landscape:{min:.5,max:1.6,step:.05,def:1.25},portrait:{min:.2,max:1.6,step:.05,def:.55}};const clampFov=(z,o='landscape')=>Math.max(FOV_SPECS[o].min,Math.min(FOV_SPECS[o].max,Number.isFinite(z)?z:FOV_SPECS[o].def));const fovOrientation=(w,h)=>h>w?'portrait':'landscape';const HUD_ELEMENTS=[{id:'badge',label:'Spieler-Anzeige'},{id:'percent',label:'Prozente'},{id:'pause',label:'Pause'}];const HUD_PLAYER_COLORS=['#2563eb','#dc2626','#16a34a','#9333ea'];const normalizeHudByPlayer=(l)=>[0,1,2,3].map(i=>({badge:{x:l?.[i]?.badge?.x??null,y:l?.[i]?.badge?.y??null,scale:l?.[i]?.badge?.scale??1,opacity:l?.[i]?.badge?.opacity??1},percent:{x:l?.[i]?.percent?.x??null,y:l?.[i]?.percent?.y??null,scale:l?.[i]?.percent?.scale??1,opacity:l?.[i]?.percent?.opacity??1},pause:{x:l?.[i]?.pause?.x??null,y:l?.[i]?.pause?.y??null,scale:l?.[i]?.pause?.scale??1,opacity:l?.[i]?.pause?.opacity??1}}));const defaultHudConfig=()=>normalizeHudByPlayer()[0];const hudElementCenter=(cfg,id,player,mode)=>({x:cfg?.[id]?.x??50,y:cfg?.[id]?.y??50,scale:cfg?.[id]?.scale??1,opacity:cfg?.[id]?.opacity??1,custom:cfg?.[id]?.x!=null});const canvasSizeForStage=(w,h)=>({width:1280,height:720,orientation:'landscape'});const splitScreenViewports=(w,h,mode)=>[{player:0,x:0,y:0,w,h}];const playerCountForMode=(mode)=>mode==='3p'?3:mode==='4p'?4:2;const normalizeDeviceAssign=(l)=>Array.isArray(l)?l:['keyboard','pad0','pad1','pad2'];const defaultDeviceAssign=()=>['keyboard','pad0','pad1','pad2'];const assignDeviceSwap=(l)=>l;const effectivePadIndex=(pl,l,mode,im,count)=>mode==='cpu'?(pl===0&&count>0?0:-1):(/^pad[0-3]$/.test(l?.[pl]||'')?Number(l[pl].slice(3)):-1);const slotModelFor=(mode,l,im,count)=>{const c=playerCountForMode(mode);const humans=[],cpus=[];for(let i=0;i<c;i++){if(mode==='cpu'){(i===0?humans:cpus).push(i);continue;}const d=l?.[i];(d==='touch'||d==='keyboard'||(/^pad[0-3]$/.test(d||'')&&Number(d.slice(3))<count)?humans:cpus).push(i);}if(!humans.length){humans.push(0);const ix=cpus.indexOf(0);if(ix>=0)cpus.splice(ix,1);}return{count:c,humans,cpus};};const characterSelectionStep=({humans,cpus,chosen,cpuCharDone,cpuDone,difficultyOpen})=>{const h=humans.find(pl=>!chosen[pl]);if(h!==undefined)return{kind:'human',player:h};if(difficultyOpen)return{kind:'difficulty'};const c=cpus.find(slot=>!cpuDone[slot]);return c===undefined?{kind:'ready'}:{kind:cpuCharDone[c]?'difficulty':'cpuChar',slot:c};};const normalizeFovByOrientation=(v={},legacy)=>({landscape:clampFov(v.landscape??legacy,'landscape'),portrait:clampFov(v.portrait,'portrait')});")
-  .replace(/import \{ KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 \} from '.\/ki-voice\.js\?v=online-78';/,
+  .replace(/import \{ KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 \} from '.\/ki-voice\.js\?v=online-79';/,
     "const KI_PHRASE_TEXT='Hallo Leon, ich höre dich im Spiel.';const KI_PHRASE_MP3_B64='';")
-  .replace(/import \{ pickGermanVoice, splitTtsSentences,[\s\S]*?\}\s+from '.\/device-tts\.js\?v=online-78';/,
+  .replace(/import \{ pickGermanVoice, splitTtsSentences,[\s\S]*?\}\s+from '.\/device-tts\.js\?v=online-79';/,
     "const pickGermanVoice=()=>null;const splitTtsSentences=t=>[t];const DEVICE_TTS_RATE=0.98;const DEVICE_TTS_PITCH=1.05;")
-  .replace(/import \{ synthesizeGerman, germanPhonemes, chunkTtsAudio,[\s\S]*?\}\s+from '.\/live-tts\.js\?v=online-78';/,
+  .replace(/import \{ synthesizeGerman, germanPhonemes, chunkTtsAudio,[\s\S]*?\}\s+from '.\/live-tts\.js\?v=online-79';/,
     "const synthesizeGerman=()=>new Float32Array(0);const germanPhonemes=()=>[];const chunkTtsAudio=()=>[];const createTtsAssembler=()=>({push:()=>null,clear(){},prune(){}});const TTS_SAMPLE_RATE=16000;")
-  .replace(/import \{ parseChatInput, sanitizeChatText, chatAvailable,[\s\S]*?\}\s+from '.\/chat\.js\?v=online-78';/,
+  .replace(/import \{ parseChatInput, sanitizeChatText, chatAvailable,[\s\S]*?\}\s+from '.\/chat\.js\?v=online-79';/,
     "const parseChatInput=t=>({kind:'chat',text:t});const sanitizeChatText=t=>String(t||'').trim();const chatAvailable=()=>false;const appendChatMessage=(a,m)=>[...a,m];")
   .replace(
-  /import \{ MAPS \} from '.\/maps\.js\?v=online-78';/,
+  /import \{ MAPS \} from '.\/maps\.js\?v=online-79';/,
   "const MAPS=['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus','Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald','Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'].map(name=>({name,theme:{}}));");
 vm.runInContext(menusVmSrc, sandbox);
 const menus = sandbox.window.__snrMenus;
@@ -170,7 +170,7 @@ ok(backTop._cls.has('hidden'), 'back hidden on title');
 // Hauptmenue: genau einer aktiv, Rest ausgegraut, Zurueckknopf sichtbar
 menus.showScreen('main');
 ok(selectedIn(mainPts).length === 1, 'main one selected');
-ok(mainPts.every(p => !p._cls.has('menu-dimmed')), 'main others stay in colour (online-78)');
+ok(mainPts.every(p => !p._cls.has('menu-dimmed')), 'main others stay in colour (online-79)');
 ok(css.includes('#screenMain .cat-bar{filter:none!important;opacity:1!important}'), 'main colour css');
 (docListeners.pointerover||[]).forEach(f=>f({target:mainPts[1],pointerType:'mouse'}));
 ok(mainPts[1]._cls.has('selected')&&selectedIn(mainPts).length===1,'mouse hover moves menu cursor');
