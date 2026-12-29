@@ -51,3 +51,9 @@ for (const kind of ['shieldblock','parry','explosion','tank'])
   ok(basic.includes("bumpMoveSound(state, '" + kind + "')"),
      'Sound verdrahtet: ' + kind);
 console.log('sound-audit:', n, 'ok');
+
+// Countdown-Sounds (Leon): Fall, Landung, Jiggle, Start-Stimme
+for (const marker of ['Fall-Whoosh','Landungs-Thud','Jiggle-Tick',
+  'Schtarteru','playStartVoice','utter.pitch = 0.25'])
+  ok(basic.includes(marker), 'Countdown-Sound: ' + marker);
+console.log('sound-audit countdown ok');

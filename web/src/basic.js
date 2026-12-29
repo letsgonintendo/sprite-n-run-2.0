@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-13';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-14';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-13';
+  from './art.js?v=online-14';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-13';
+  from './online.js?v=online-14';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -4689,12 +4689,57 @@ export function botInput(state, dt, botPlayerId = 1) {
 
 
 // 3-2-1-Countdown (Leon): deterministisch in der Sim, damit
-// Online-Lockstep synchron bleibt; Inputs zaehlen erst ab LOS.
+// Online-Lockstep synchron bleibt; Inputs zaehlen erst ab Start.
+// Zahlen/Start fallen von oben, faden erst in der mittleren
+// oberen Haelfte ein, landen, jigglen minimal und despawnen
+// vor der naechsten Zahl (keine Ueberlappung).
 export const COUNTDOWN_SECONDS = 2.1;
+export const COUNTDOWN_SLOT_SECONDS = 0.7;
+export const COUNTDOWN_GO_SECONDS = 0.8;
 export function countdownNumber(state) {
   if (!state || !(state.countdownT > 0)) return 0;
   return state.countdownT > 1.4 ? 3
     : state.countdownT > 0.7 ? 2 : 1;
+}
+export function countdownVisual(state) {
+  if (!state) return null;
+  const num = countdownNumber(state);
+  const go = !num && state.goT > 0;
+  if (!num && !go) return null;
+  const duration = go ? COUNTDOWN_GO_SECONDS
+    : COUNTDOWN_SLOT_SECONDS;
+  const elapsed = go
+    ? COUNTDOWN_GO_SECONDS - state.goT
+    : (COUNTDOWN_SECONDS - state.countdownT)
+      % COUNTDOWN_SLOT_SECONDS;
+  const p = Math.max(0, Math.min(1, elapsed / duration));
+  const landY = 0.42, fadeStartY = 0.25;
+  let y, alpha, scale = 1, rotation = 0;
+  if (p < 0.45) {
+    // Fall mit Beschleunigung; unsichtbar bis mittlere obere
+    // Haelfte, dann waehrend des Falls einfaden.
+    const f = p / 0.45;
+    y = -0.18 + (landY + 0.18) * f * f;
+    alpha = Math.max(0, Math.min(1,
+      (y - fadeStartY) / (landY - fadeStartY)));
+    scale = 0.94 + 0.06 * f;
+  } else if (p < 0.82) {
+    // Landung + minimaler Jiggle (gedaempft).
+    const j = (p - 0.45) / 0.37;
+    const damp = Math.exp(-4.5 * j);
+    y = landY - Math.abs(Math.sin(j * Math.PI * 2)) * 0.012 * damp;
+    alpha = 1;
+    scale = 1 + Math.sin(j * Math.PI * 4) * 0.035 * damp;
+    rotation = Math.sin(j * Math.PI * 4) * 0.018 * damp;
+  } else {
+    // Despawn komplett vor dem naechsten Slot.
+    const d = (p - 0.82) / 0.18;
+    y = landY - d * 0.025;
+    alpha = 1 - d;
+    scale = 1 - d * 0.08;
+  }
+  return { label: go ? 'Start!' : String(num), go, p, y,
+    alpha, scale, rotation, landed: p >= 0.45 };
 }
 export function startCountdown(state) {
   state.countdownT = COUNTDOWN_SECONDS;
@@ -4739,9 +4784,9 @@ export function step(state, inputs, dt) {
       state.countdownBeep = (state.countdownBeep || 0) + 1;
     }
     if (state.countdownT <= 0) {
-      state.goT = 0.55; state.countdownShown = 0;
+      state.goT = COUNTDOWN_GO_SECONDS; state.countdownShown = 0;
       state.countdownBeep = (state.countdownBeep || 0) + 1;
-      state.message = `Runde ${state.round || 1} – LOS!`;
+      state.message = `Runde ${state.round || 1} – Start!`;
     }
     return state;
   }
@@ -5433,7 +5478,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-13: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-14: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6738,7 +6783,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-13), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-14), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -6987,34 +7032,33 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawCountdown() {
-    const num = countdownNumber(state);
-    const go = !num && state.goT > 0;
-    if (!num && !go) return;
+    const v = countdownVisual(state);
+    if (!v || v.alpha <= 0) return;
     const W = canvas.width, H = canvas.height;
-    const phase = num ? (state.countdownT % 0.7) / 0.7
-      : state.goT / 0.55;
-    const pop = 1 + 0.55 * Math.max(0, phase - 0.55) / 0.45;
     ctx.save();
     ctx.fillStyle = 'rgba(2,6,23,.28)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = v.alpha;
+    ctx.translate(W / 2, H * v.y);
+    ctx.rotate(v.rotation);
+    ctx.scale(v.scale, v.scale);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const label = go ? 'LOS!' : String(num);
-    const size = Math.min(W, H) * (go ? 0.20 : 0.30) * pop;
+    const size = Math.min(W, H) * (v.go ? 0.20 : 0.30);
     ctx.font = `900 ${Math.round(size)}px system-ui`;
     ctx.lineWidth = Math.max(6, size * 0.07);
     ctx.strokeStyle = 'rgba(2,6,23,.92)';
-    ctx.shadowColor = go ? 'rgba(34,197,94,.95)'
+    ctx.shadowColor = v.go ? 'rgba(34,197,94,.95)'
       : 'rgba(249,115,22,.95)';
     ctx.shadowBlur = 34;
-    ctx.strokeText(label, W / 2, H * 0.42);
-    ctx.fillStyle = go ? '#4ade80' : '#fbbf24';
-    ctx.fillText(label, W / 2, H * 0.42);
+    ctx.strokeText(v.label, 0, 0);
+    ctx.fillStyle = v.go ? '#4ade80' : '#fbbf24';
+    ctx.fillText(v.label, 0, 0);
     ctx.shadowBlur = 0;
     ctx.font = `900 ${Math.round(Math.min(W,H) * 0.045)}px system-ui`;
     ctx.lineWidth = 5;
     const sub = `Runde ${state.round || 1}`;
-    ctx.strokeText(sub, W / 2, H * 0.42 + size * 0.62);
+    ctx.strokeText(sub, 0, size * 0.62);
     ctx.fillStyle = '#fff';
-    ctx.fillText(sub, W / 2, H * 0.42 + size * 0.62);
+    ctx.fillText(sub, 0, size * 0.62);
     ctx.restore();
   }
   function draw() {
@@ -7544,22 +7588,110 @@ if (typeof document !== 'undefined') {
       osc.start(t0); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  function playStartVoice() {
+    // Tiefe Maennerstimme, japanischer Akzent: eigene TTS-
+    // Einstellung, kein kopiertes Sample (Leon: "Schtarteru").
+    try {
+      if (!('speechSynthesis' in window)) throw new Error('no tts');
+      speechSynthesis.resume?.();
+      const voices = speechSynthesis.getVoices?.() || [];
+      const ja = voices.find(v => /^ja/i.test(v.lang || ''));
+      const utter = new SpeechSynthesisUtterance(
+        ja ? 'スターター' : 'Schtarteru');
+      utter.lang = ja ? ja.lang : 'de-DE';
+      if (ja) utter.voice = ja;
+      utter.pitch = 0.25; utter.rate = 0.82;
+      utter.volume = Math.max(0, Math.min(1,
+        state.voiceVolume ?? 1));
+      speechSynthesis.speak(utter);
+    } catch {
+      // Ersatz: tiefer synthetisierter Stimm-Impuls, damit der
+      // Start nie stumm bleibt (Standing Sound Rule, Leon).
+      try {
+        const t0 = bellCtx.currentTime;
+        const vol = (state.voiceVolume ?? 1) * 0.35;
+        [0, 0.13, 0.27].forEach((off, i) => {
+          const osc = bellCtx.createOscillator();
+          const g = bellCtx.createGain();
+          const f = bellCtx.createBiquadFilter();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(92 - i * 7, t0 + off);
+          osc.frequency.exponentialRampToValueAtTime(
+            68 - i * 5, t0 + off + 0.12);
+          f.type = 'bandpass'; f.frequency.value = 420 + i * 130;
+          f.Q.value = 1.4;
+          g.gain.setValueAtTime(0.0001, t0 + off);
+          g.gain.exponentialRampToValueAtTime(vol, t0 + off + 0.025);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.14);
+          osc.connect(f); f.connect(g); g.connect(bellCtx.destination);
+          osc.start(t0 + off); osc.stop(t0 + off + 0.16);
+        });
+      } catch {}
+    }
+  }
   function playCountdownBeep() {
+    // Passende Sounds zu jeder Phase (Leon): Fall-Whoosh,
+    // Landungs-Thud, Jiggle-Tick, Start-Stimme "Schtarteru".
     try {
       bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
       const go = state.goT > 0 && !(state.countdownT > 0);
+      const slot = go ? COUNTDOWN_GO_SECONDS
+        : COUNTDOWN_SLOT_SECONDS;
+      const landAt = slot * 0.45;
       const t0 = bellCtx.currentTime;
       const vol = (state.soundVolume ?? 0.7) * 0.4;
+      // Fall: gefiltertes Rauschen, Tonhoehe steigt im Fall.
+      const len = Math.max(1, Math.floor(bellCtx.sampleRate * landAt));
+      const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const noise = bellCtx.createBufferSource(); noise.buffer = buf;
+      const nf = bellCtx.createBiquadFilter(); nf.type = 'bandpass';
+      nf.frequency.setValueAtTime(500, t0);
+      nf.frequency.exponentialRampToValueAtTime(1800, t0 + landAt);
+      nf.Q.value = 1.1;
+      const ng = bellCtx.createGain();
+      ng.gain.setValueAtTime(0.0001, t0);
+      ng.gain.exponentialRampToValueAtTime(vol * 0.35, t0 + landAt * 0.8);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t0 + landAt + 0.03);
+      noise.connect(nf); nf.connect(ng); ng.connect(bellCtx.destination);
+      noise.start(t0); noise.stop(t0 + landAt + 0.05);
+      // Landung: dumpfer Thud + Zahl-Ton (Start hoeher).
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = 'triangle';
-      osc.frequency.value = go ? 1046.5 : 523.25;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+      osc.frequency.setValueAtTime(go ? 784 : 523.25, t0 + landAt);
+      osc.frequency.exponentialRampToValueAtTime(
+        go ? 1046.5 : 587.33, t0 + landAt + 0.1);
+      g.gain.setValueAtTime(0.0001, t0 + landAt);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + landAt + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001,
-        t0 + (go ? 0.42 : 0.22));
+        t0 + landAt + (go ? 0.42 : 0.22));
       osc.connect(g); g.connect(bellCtx.destination);
-      osc.start(t0); osc.stop(t0 + (go ? 0.45 : 0.25));
+      osc.start(t0 + landAt); osc.stop(t0 + landAt + 0.45);
+      const thud = bellCtx.createOscillator(), tg = bellCtx.createGain();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(150, t0 + landAt);
+      thud.frequency.exponentialRampToValueAtTime(62, t0 + landAt + 0.13);
+      tg.gain.setValueAtTime(vol * 0.9, t0 + landAt);
+      tg.gain.exponentialRampToValueAtTime(0.0001, t0 + landAt + 0.15);
+      thud.connect(tg); tg.connect(bellCtx.destination);
+      thud.start(t0 + landAt); thud.stop(t0 + landAt + 0.17);
+      // Jiggle: zwei leise, federnde Ticks.
+      [0.1, 0.2].forEach((off, i) => {
+        const tick = bellCtx.createOscillator();
+        const kg = bellCtx.createGain();
+        tick.type = 'sine'; tick.frequency.value = i ? 880 : 990;
+        kg.gain.setValueAtTime(0.0001, t0 + landAt + off);
+        kg.gain.exponentialRampToValueAtTime(
+          vol * 0.18, t0 + landAt + off + 0.012);
+        kg.gain.exponentialRampToValueAtTime(
+          0.0001, t0 + landAt + off + 0.07);
+        tick.connect(kg); kg.connect(bellCtx.destination);
+        tick.start(t0 + landAt + off);
+        tick.stop(t0 + landAt + off + 0.09);
+      });
+      if (go) setTimeout(playStartVoice, Math.round(landAt * 1000));
     } catch {}
   }
   function playPointJingle() {
@@ -7670,7 +7802,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-13): fehlt ein Frame
+          // Kein stiller Freeze (online-14): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8023,5 +8155,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-13',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-14',{updateViaCache:'none'}).catch(() => {});
 }
