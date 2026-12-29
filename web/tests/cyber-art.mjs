@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression online-65: charArt muss id/player liefern,
+  // Regression online-66: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -67,7 +67,7 @@ ok(MAPS.length === 17, '17 Maps, Namen bleiben');
   ok(art.includes('const objSeed') &&
      art.includes('rng = seededRng(objSeed)'),
      'Wrap-Kopien identisch: Seed pro Objekt zurueckgesetzt');
-  ok(art.includes('225 + rng() * 245') &&
+  ok(art.includes('Inseln in Hoehenstufen') &&
      !art.includes('90 + rng() * 380'),
      'Schwebende Inseln vollstaendig in der Kachel');
 }

@@ -32,6 +32,6 @@ ok(art.includes('BG_PARALLAX.ground'),'Bodenebene fester Faktor');
 ok(!art.includes('Math.min(0.82'),'keine 0.82-Bodenebene mehr');
 ok(!art.includes('camX * 0.03 % 34'),'kein Mond-Modulo-Sprung');
 ok(art.includes('camX * par / scale'),'Leben exakt auf seiner Ebene');
-ok(art.includes('drawSnowman(ctx, ox + 52, H - 40, 0.92, t, 0)'),
+ok(art.includes('drawSnowman(ctx, ox + BG_PERIOD * 0.34, H - 38, 0.92, t, 0)'),
   'Schneemaenner tanzen ueber t, nicht ueber Spieler');
 console.log('bg-world-anchored:',n,'checks ok');

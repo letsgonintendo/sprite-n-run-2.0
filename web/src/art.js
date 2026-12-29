@@ -797,7 +797,7 @@ function drawEmblem(ctx, kind, x, y, d) {
     ctx.closePath(); ctx.fill(); };
   switch (kind) {
     case 'sun': ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, 7); ctx.fill();
-      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4;
+      for (let i = 0; i < 5; i++) { const a = i * Math.PI / 4;
         ctx.beginPath(); ctx.moveTo(Math.cos(a) * 4.6, Math.sin(a) * 4.6);
         ctx.lineTo(Math.cos(a) * 6.8, Math.sin(a) * 6.8); ctx.stroke(); } break;
     case 'star': case 'badge': star(6); break;
@@ -1625,9 +1625,12 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
 // Cyberpunk High-Tech + Regen, Jungle mit Lianen/Sonnenstrahlen,
 // Grasland-Tal mit Weiden/Kuehen/Huehnern, Himmel/Wolken/Sonne/
 // Mond fotorealistisch prozedural. 4 Parallax-Ebenen, Kacheln
-// Periode 480 nahtlos (Wrap-Kopien identisch), Hintergrund bis
+// Periode 1800 = eine logische Landschafts-Vista statt
+// alle 480px dieselbe vollgeklatschte Reihe (Leon 17:05:
+// Berge/Huetten oben, Markt im Tal, Zonen/Wege/Freiraeume).
+// Nahtlos (Wrap-Kopien identisch), Hintergrund bis
 // unten, kleine Menschen proportional zu Haeusern/Bergen.
-export const BG_PERIOD = 480;
+export const BG_PERIOD = 1800;
 // Ebene = ganze Szene (0..720) + Bodenabschluss darunter.
 // Kein Objekt wird an Canvas-/Bildschirmkante abgeschnitten:
 // Haeuser/Baeume/Menschen stehen vollstaendig auf dem Boden,
@@ -1668,6 +1671,31 @@ const DECO_KIND = {
   arena:'cyber',
 };
 export function decoKind(deco) { return DECO_KIND[deco] || 'night'; }
+// Leon 2026-12-29 17:05: Landschaften muessen Sinn ergeben,
+// nicht vollgeklatscht sein. Jede Kategorie hat eine feste
+// Geografie: Hoehenzone, Siedlungs-/Aktivitaetszone, Weg
+// dazwischen und bewusste Freiraeume. Objekte stehen nur in
+// ihrer Zone (Huetten am Hang, Markt im Tal, Palmen an der
+// Oase, Tuerme in Stadtvierteln mit Avenuen dazwischen ...).
+export const LANDSCAPE_PLANS = Object.freeze({
+  christmas:{high:'Berge mit Holzhuetten an den Haengen',low:'Weihnachtsmarkt im Tal',route:'Serpentinenweg Huetten -> Markt',open:'Schneewiesen zwischen Wald und Markt'},
+  cyber:{high:'Turmviertel links/rechts',low:'Transit-Plaza + nasse Avenue',route:'Avenuen und Sky-Bridges zwischen Vierteln',open:'Strassenschluchten statt Turmwand'},
+  night:{high:'Wohnviertel',low:'Strasse mit Laternen',route:'Avenue durch die Viertel',open:'Parkluecke in der Mitte'},
+  jungle:{high:'Emergent-Baeume ueber dem Kronendach',low:'Flusslichtung',route:'Flusslauf durch die Lichtung',open:'Lichtung statt Baumwand'},
+  meadow:{high:'Huegel mit Windmuehle',low:'Bauernhof + Weide',route:'Feldweg Hof -> Weide',open:'offene Wiesen und Ackerflaechen'},
+  ice:{high:'Gletscherberge, Kiefern an den Haengen',low:'gefrorener See mit Iglu-Dorf am Ufer',route:'Uferweg',open:'offene Eisflaeche'},
+  desert:{high:'Pyramiden/Duenen fern',low:'Oase',route:'Karawanenweg zur Oase',open:'leere Duenenflaechen'},
+  beach:{high:'Insel + Leuchtturm auf Landzunge',low:'Strandbucht',route:'Uferlinie Meer -> Sand',open:'offener Sand und Wasser'},
+  volcano:{high:'ein Vulkan, Nebenberge fern',low:'Lavaebene',route:'Lavafluss Krater -> Ebene',open:'Ascheflaeche abseits des Flusses'},
+  castle:{high:'Burg auf dem Huegel',low:'Dorf vor der Mauer',route:'Torweg Burg -> Dorf',open:'Wald- und Wiesenflanken'},
+  fortress:{high:'Festung auf dem Huegel',low:'Dorf vor der Mauer',route:'Torweg Festung -> Dorf',open:'Wald- und Wiesenflanken'},
+  ghost:{high:'Spukhaus auf dem Huegel',low:'Friedhof',route:'Nebelweg Haus -> Friedhof',open:'kahle Flaechen zwischen toten Baeumen'},
+  crystal:{high:'Hoehlendecke mit Stalaktiten',low:'unterirdischer See',route:'Uferweg um den See',open:'offene Wasserflaeche'},
+  portal:{high:'Portalring ueber dem Platz',low:'Portal-Plaza',route:'Weg zum Portalplatz',open:'Wiesenflanken mit einzelnen Baeumen'},
+  sky:{high:'Inseldoerfer in Hoehenstufen',low:'Wolkenmeer',route:'Wasserfaelle Insel -> Wolken',open:'Himmel zwischen den Inseln'},
+  mushroom:{high:'Riesenpilz-Hain',low:'Pilzdorf',route:'Waldweg durchs Dorf',open:'Lichtungen zwischen den Pilzen'},
+});
+export function landscapePlan(kind){return LANDSCAPE_PLANS[kind]||LANDSCAPE_PLANS.night;}
 const NIGHT_KINDS = new Set(['christmas','cyber','night','ghost',
   'castle','fortress','volcano','crystal']);
 function isNight(map) {
@@ -1821,8 +1849,13 @@ function cloudSprite(variant) {
 }
 
 // ---------- Statische Ebenen je Kategorie ----------
+let layerCacheMapKey = '';
 function layerCanvas(map, layer) {
-  const key = `${map.id || map.name}|${layer}`;
+  const mapKey = `${map.id || map.name}`;
+  if (layerCacheMapKey !== mapKey) { // 1800er-Vista: nur aktuelle Map cachen
+    layerCache.clear(); layerCacheMapKey = mapKey;
+  }
+  const key = `${mapKey}|${layer}`;
   if (layerCache.has(key)) return layerCache.get(key);
   const c = document.createElement('canvas');
   c.width = BG_PERIOD; c.height = BG_LAYER_H;
@@ -2379,49 +2412,94 @@ function layerCanvas(map, layer) {
 
   const L = layer;
   const S = [0.55, 0.78, 1, 1.35][L]; // Objekt-Skalierung je Tiefe
-  if (kind === 'christmas') {
-    // KEINE Hochhaeuser: hohe Berge, Huetten, Maerkte (Leon)
-    hills(mix('#274a72'), 640 - L * 26, 60 + L * 22, 1);
-    const nM = [4, 3, 3, 2][L];
-    for (let i = 0; i < nM; i++)
-      obj(i, (i + 0.5) * BG_PERIOD / nM, x =>
-        mountain(x, (390 - L * 34) * (0.85 + rng() * 0.4),
-          (400 - L * 40) * (0.85 + rng() * 0.35), mix('#2c4668'), 0.34));
-    groundBand(mix('#dcecf8'), 656 - L * 14, 'rgba(255,255,255,.8)');
-    // Dichte Holzhuetten an den Haengen
-    const nH = [16, 13, 10, 6][L];
-    for (let i = 0; i < nH; i++)
-      obj(40 + i, (i + rng() * 0.8) * BG_PERIOD / nH, x => {
-        const yB = 668 - L * 12 - rng() * (120 - L * 18);
-        chalet(x, yB, (44 + rng() * 30) * S + 16, (38 + rng() * 26) * S + 14);
+  // Landschafts-Geografie (Leon 17:05): feste Zonen-Slots
+  // statt gleichmaessiger Zufallsreihe ueber die ganze Breite.
+  const at = f => f * BG_PERIOD;
+  const route = (pts, col, w = 16) => { // Weg/Fluss/Avenue, nahtlos
+    for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
+      g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round';
+      g.lineJoin = 'round'; g.beginPath();
+      pts.forEach(([fx, y], i) => {
+        const x = ox + at(fx);
+        if (!i) g.moveTo(x, y);
+        else { const [pfx, py] = pts[i - 1];
+          g.quadraticCurveTo(ox + at(pfx) + (x - ox - at(pfx)) * 0.7, py, x, y); }
       });
-    const nP = [18, 15, 12, 8][L];
-    for (let i = 0; i < nP; i++)
-      obj(80 + i, (i + rng() * 0.9) * BG_PERIOD / nP, x =>
-        pine(x, 682 - L * 10 - rng() * 90, (64 + rng() * 70) * S + 26,
-          mix('#174a3a'), true, rng() > 0.55));
-    if (L >= 1) { // Naehere Berge mit Marktstaenden + Girlanden
-      const nS = [0, 0, 5, 3][L];
-      for (let i = 0; i < nS; i++)
-        obj(120 + i, (i + 0.5) * BG_PERIOD / nS, x =>
-          stall(x, 700 - L * 6, 58 * S + 22, 52 * S + 20));
-      for (let i = 0; i < 3; i++)
-        obj(140 + i, i * BG_PERIOD / 3, x =>
-          garland(x + 10, 612 - L * 18, x + BG_PERIOD / 3 - 10, 606 - L * 18, 34));
-      // Grosser Weihnachtsbaum
-      obj(150, BG_PERIOD * 0.72, x =>
-        pine(x, 706, 190 * S + 60, mix('#14503a'), true, true));
+      g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = Math.max(2, w * 0.16);
+      g.beginPath();
+      pts.forEach(([fx, y], i) => { const x = ox + at(fx);
+        i ? g.lineTo(x, y - w * 0.22) : g.moveTo(x, y - w * 0.22); });
+      g.stroke();
+    }
+  };
+  const clearing = (fx, y, rx, ry, col) => {
+    for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
+      g.fillStyle = col; g.beginPath();
+      g.ellipse(ox + at(fx), y, rx, ry, 0, 0, 7); g.fill();
+    }
+  };
+  if (kind === 'christmas') {
+    // Geografie: Berge hinten, Holzhuetten an den Haengen,
+    // Waldguertel darunter, Markt NUR im Tal (Leon 17:05).
+    hills(mix('#274a72'), 640 - L * 26, 60 + L * 22, 1);
+    const peaks = [[0.10, 430], [0.36, 500], [0.64, 460], [0.90, 420]];
+    peaks.forEach(([fx, h], i) => obj(i, at(fx), x =>
+      mountain(x, (560 - L * 50) * (0.9 + rng() * 0.2),
+        (h - L * 46) * (0.9 + rng() * 0.18), mix('#2c4668'), 0.34)));
+    groundBand(mix('#dcecf8'), 656 - L * 14, 'rgba(255,255,255,.8)');
+    // Serpentinenwege von den Huetten hinab ins Markt-Tal
+    if (L >= 1) {
+      route([[0.16, 596], [0.24, 632], [0.34, 664], [0.44, 700]],
+        'rgba(176,205,232,.85)', 13);
+      route([[0.84, 596], [0.76, 632], [0.66, 664], [0.58, 700]],
+        'rgba(176,205,232,.85)', 13);
+    }
+    // Holzhuetten: kleine Gruppen an beiden Haengen, Hoehe
+    // folgt dem Hang (aussen hoch, zum Tal hin tiefer).
+    const huts = [[0.08, 584], [0.17, 606], [0.27, 634],
+      [0.73, 634], [0.83, 606], [0.92, 584]];
+    huts.forEach(([fx, yB], i) => {
+      if (L === 3 && i % 2) return; // nah: nur einzelne Huetten
+      obj(40 + i + L * 10, at(fx + (L - 1.5) * 0.008), x =>
+        chalet(x, yB - L * 6, (46 + rng() * 22) * S + 14,
+          (40 + rng() * 18) * S + 12));
+    });
+    // Waldguertel an den Bergfuessen, Luecke am Markt-Tal
+    const pines = [0.03, 0.13, 0.23, 0.33, 0.67, 0.77, 0.87, 0.97];
+    pines.forEach((fx, i) => {
+      if (L === 3 && i % 2) return;
+      obj(80 + i + L * 10, at(fx), x =>
+        pine(x, 684 - L * 8 - (i % 3) * 16, (70 + rng() * 54) * S + 24,
+          mix('#174a3a'), true, rng() > 0.6));
+    });
+    if (L >= 2) { // Markt im Tal: Staende in einer Reihe um den Baum
+      clearing(0.5, 704, 250, 20, 'rgba(240,248,255,.9)');
+      obj(150, at(0.5), x =>
+        pine(x, 708, 176 * S + 54, mix('#14503a'), true, true));
+      const stalls = L === 2 ? [0.36, 0.43, 0.57, 0.64] : [0.39, 0.61];
+      stalls.forEach((fx, i) => obj(120 + i, at(fx), x =>
+        stall(x, 706, 74 * S + 26, 64 * S + 22)));
+      garland(at(0.36), 636, at(0.5), 606, 30);
+      garland(at(0.5), 606, at(0.64), 636, 30);
     }
   } else if (kind === 'cyber') {
     hills(mix('#1a1440'), 660 - L * 20, 44, 2);
-    const nT = [13, 11, 8, 5][L];
-    for (let i = 0; i < nT; i++)
-      obj(i, (i + rng() * 0.7) * BG_PERIOD / nT, x =>
-        hiTechTower(x, (40 + rng() * 44) * S + 16,
-          ([300, 380, 470, 300][L]) * (0.62 + rng() * 0.55)));
-    if (L >= 1) for (let i = 0; i < 3; i++)
-      obj(60 + i, i * BG_PERIOD / 3 + 30, x =>
-        skyBridge(x, 430 - L * 46 - rng() * 60, BG_PERIOD / 3 - 40));
+    // Stadtviertel mit Avenuen-Luecken (0.30 / 0.68), keine
+    // durchgehende Turmwand (Leon 17:05).
+    const towers = [
+      [0.04, 0.05, 0.13, 0.21, 0.40, 0.48, 0.57, 0.78, 0.87, 0.95],
+      [0.06, 0.15, 0.23, 0.42, 0.53, 0.80, 0.90],
+      [0.10, 0.20, 0.45, 0.56, 0.84],
+      [0.14, 0.86]][L];
+    towers.forEach((fx, i) => obj(i, at(fx), x =>
+      hiTechTower(x - 34, (52 + rng() * 42) * S + 18,
+        ([300, 380, 470, 270][L]) * (0.66 + rng() * 0.5))));
+    if (L >= 1 && L <= 2) { // Bridges verbinden Nachbartuerme
+      obj(60, at(0.15), x => skyBridge(x, 452 - L * 42, at(0.055)));
+      obj(61, at(0.45), x => skyBridge(x, 420 - L * 42, at(0.075)));
+      obj(62, at(0.80), x => skyBridge(x, 462 - L * 42, at(0.07)));
+    }
     // Nasse Strasse mit Neon-Reflexen
     groundBand(mix('#141233'), 668 - L * 10);
     const r = seededRng(hashStr(key + 'refl'));
@@ -2433,9 +2511,13 @@ function layerCanvas(map, layer) {
     }
   } else if (kind === 'night') {
     hills(mix('#1c2a5e'), 656 - L * 22, 52, 3);
-    const nT = [12, 10, 8, 5][L];
-    for (let i = 0; i < nT; i++)
-      obj(i, (i + rng() * 0.7) * BG_PERIOD / nT, x => {
+    // Wohnviertel links/rechts, Park + Avenue in der Mitte
+    const blocks = [
+      [0.05, 0.13, 0.21, 0.36, 0.64, 0.79, 0.87, 0.95],
+      [0.07, 0.16, 0.25, 0.75, 0.84, 0.93],
+      [0.10, 0.20, 0.80, 0.90],
+      [0.12, 0.88]][L];
+    blocks.forEach((fx, i) => obj(i, at(fx), x => {
         const w = (38 + rng() * 40) * S + 14;
         const h = ([280, 360, 450, 290][L]) * (0.6 + rng() * 0.55);
         const col = mix('#232c58');
@@ -2449,28 +2531,36 @@ function layerCanvas(map, layer) {
           g.fillStyle = '#ff4757'; g.beginPath();
           g.arc(x + w / 2, baseY - h - 22 - rng() * 20, 2.4, 0, 7); g.fill(); }
         windows(x + 2, baseY - h + 6, w - 4, h - 12, 0.52 + L * 0.12);
-      });
+    }));
     groundBand(mix('#1a2148'), 672 - L * 10);
+    if (L >= 2) { clearing(0.5, 700, 190, 18, mix('#1d3a2e'));
+      route([[0.5, 714], [0.5, 676]], 'rgba(70,84,130,.9)', 34); }
     // Strassenlaternen
-    if (L >= 2) for (let i = 0; i < 6; i++)
-      obj(70 + i, (i + 0.5) * BG_PERIOD / 6, x => {
+    if (L >= 2) [0.34, 0.44, 0.56, 0.66].forEach((fx, i) =>
+      obj(70 + i, at(fx), x => {
         g.strokeStyle = '#2c3558'; g.lineWidth = 3.4;
         g.beginPath(); g.moveTo(x, 712); g.lineTo(x, 652); g.stroke();
         g.fillStyle = '#ffd98a'; g.shadowColor = '#ffb85e'; g.shadowBlur = 14;
         g.beginPath(); g.arc(x, 648, 5, 0, 7); g.fill(); g.shadowBlur = 0;
-      });
+      }));
   } else if (kind === 'jungle') {
     hills(mix('#0e4a34'), 648 - L * 24, 74 + L * 18, 4);
-    const nT = [9, 8, 6, 4][L];
-    for (let i = 0; i < nT; i++)
-      obj(i, (i + rng() * 0.8) * BG_PERIOD / nT, x =>
-        giantTree(x, 716 - L * 8, ([300, 370, 450, 350][L]) * (0.8 + rng() * 0.38),
-          mix('#177a46')));
+    // Kronendach an den Flanken, Flusslichtung in der Mitte
+    const emergents = [
+      [0.05, 0.16, 0.27, 0.73, 0.84, 0.95],
+      [0.08, 0.20, 0.80, 0.92],
+      [0.12, 0.88],
+      [0.06, 0.94]][L];
+    emergents.forEach((fx, i) => obj(i, at(fx), x =>
+      giantTree(x, 716 - L * 8, ([300, 350, 380, 300][L]) * (0.82 + rng() * 0.34),
+        mix('#177a46'))));
     // Unterholz / Farne / Blueten
     groundBand(mix('#0c3d2a'), 676 - L * 10, 'rgba(120,255,170,.35)');
-    const nF = [22, 18, 14, 10][L];
+    if (L >= 1) route([[0.38, 720], [0.46, 692], [0.54, 676], [0.62, 652]],
+      'rgba(70,190,210,.75)', 30); // Fluss durch die Lichtung
+    const nF = [14, 11, 8, 6][L];
     for (let i = 0; i < nF; i++)
-      obj(50 + i, (i + rng()) * BG_PERIOD / nF, x => {
+      obj(50 + i, at((i % 2 ? 0.68 : 0.02) + (i / nF) * 0.3), x => {
         const yB = 714 - rng() * 26, h = (26 + rng() * 30) * S + 12;
         g.strokeStyle = mix('#1f9e5b'); g.lineWidth = 2.6; g.lineCap = 'round';
         for (let j = -3; j <= 3; j++) { g.beginPath();
@@ -2494,10 +2584,10 @@ function layerCanvas(map, layer) {
     hills(mix('#57b56e'), 612 - L * 30, 66 + L * 16, 5);
     hills(mix('#3f9e57'), 664 - L * 18, 44, 6);
     groundBand(mix('#4caf50'), 680 - L * 10, 'rgba(220,255,180,.4)');
-    if (L === 1) obj(10, BG_PERIOD * 0.3, x => barn(x, 668, 104, 74));
-    if (L === 2) obj(11, BG_PERIOD * 0.78, x => barn(x, 700, 128, 92));
+    if (L === 1) obj(10, at(0.24), x => barn(x, 668, 104, 74));
+    if (L === 2) obj(11, at(0.24), x => barn(x, 700, 128, 92));
     if (L >= 1) { // Farmhaus + Windmuehle (Fluegel animiert)
-      obj(12, BG_PERIOD * (L === 1 ? 0.74 : 0.18), x => {
+      obj(12, at(L === 1 ? 0.38 : 0.40), x => {
         const yB = 664 + L * 14, w = 74 * S + 20, h = 54 * S + 16;
         g.fillStyle = '#fff4e0'; g.fillRect(x - w / 2, yB - h, w, h);
         g.fillStyle = '#8a4a2e'; g.beginPath();
@@ -2508,16 +2598,19 @@ function layerCanvas(map, layer) {
         g.fillStyle = '#6b4028'; g.fillRect(x - 8, yB - h * 0.44, 16, h * 0.44);
       });
     }
-    const nT = [8, 7, 5, 3][L];
-    for (let i = 0; i < nT; i++)
-      obj(30 + i, (i + rng() * 0.85) * BG_PERIOD / nT, x =>
-        roundTree(x, 700 - L * 8 - rng() * 44, (64 + rng() * 58) * S + 24,
-          mix('#2e9e4f')));
+    // Heckenreihe als Weidengrenze rechts, Hofzone links frei
+    const hedge = [[0.55, 0.68, 0.82, 0.95], [0.58, 0.74, 0.90],
+      [0.62, 0.86], [0.94]][L];
+    hedge.forEach((fx, i) => obj(30 + i, at(fx), x =>
+      roundTree(x, 700 - L * 8 - (i % 2) * 22, (64 + rng() * 48) * S + 24,
+        mix('#2e9e4f'))));
+    if (L >= 2) route([[0.30, 712], [0.46, 700], [0.64, 706], [0.84, 700]],
+      'rgba(196,164,110,.8)', 14); // Feldweg Hof -> Weide
     if (L >= 2) fenceRow(706 - (L - 2) * 8);
     // Heuballen + Sonnenblumen + Blumenwiese
-    const nB = [0, 3, 4, 3][L];
+    const nB = [0, 2, 3, 2][L];
     for (let i = 0; i < nB; i++)
-      obj(60 + i, (i + rng()) * BG_PERIOD / Math.max(1, nB), x => {
+      obj(60 + i, at(0.66 + i * 0.13), x => {
         const yB = 706 - rng() * 18, r = 15 * S + 7;
         const grad = g.createRadialGradient(x - r * 0.3, yB - r * 1.3, 3, x, yB - r, r);
         grad.addColorStop(0, '#ffe08a'); grad.addColorStop(1, '#c9922e');
@@ -2527,7 +2620,7 @@ function layerCanvas(map, layer) {
           g.arc(x, yB - r, r * rr, 0, 7); g.stroke(); }
       });
     const r = seededRng(hashStr(key + 'fl'));
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 42; i++) {
       const x = r() * BG_PERIOD, y = 668 - L * 8 + r() * 48;
       g.fillStyle = LIGHTS[i % LIGHTS.length];
       for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
@@ -2536,19 +2629,22 @@ function layerCanvas(map, layer) {
     }
   } else if (kind === 'ice') {
     hills(mix('#7cc4e8'), 636 - L * 26, 62 + L * 18, 7);
-    const nM = [4, 3, 3, 2][L];
-    for (let i = 0; i < nM; i++)
-      obj(i, (i + 0.5) * BG_PERIOD / nM, x =>
-        mountain(x, 360 - L * 28, (380 - L * 34) * (0.85 + rng() * 0.35),
-          mix('#4a94c4'), 0.5));
+    [[0.12, 400], [0.38, 340], [0.66, 380], [0.90, 330]].forEach(([fx, h], i) => {
+      if (L === 3 && i % 2) return;
+      obj(i, at(fx), x => mountain(x, 520 - L * 44,
+        (h - L * 34) * (0.9 + rng() * 0.18), mix('#4a94c4'), 0.5));
+    });
     groundBand(mix('#e8f6ff'), 664 - L * 12, 'rgba(255,255,255,.9)');
-    const nP = [16, 13, 10, 7][L];
-    for (let i = 0; i < nP; i++)
-      obj(40 + i, (i + rng() * 0.9) * BG_PERIOD / nP, x =>
-        pine(x, 688 - L * 8 - rng() * 70, (60 + rng() * 66) * S + 24,
+    // Kiefern nur an den Bergfuessen, See in der Mitte offen
+    [0.04, 0.13, 0.22, 0.78, 0.87, 0.96].forEach((fx, i) => {
+      if (L === 3 && i % 2) return;
+      obj(40 + i + L * 8, at(fx), x =>
+        pine(x, 688 - L * 8 - (i % 3) * 18, (62 + rng() * 50) * S + 24,
           mix('#1c5a6e'), true, false));
-    if (L >= 1) for (let i = 0; i < 3; i++) // Iglus
-      obj(70 + i, (i + 0.6) * BG_PERIOD / 3, x => {
+    });
+    if (L >= 2) clearing(0.5, 706, 270, 17, 'rgba(190,228,250,.95)');
+    if (L >= 1) [0.66, 0.74, 0.82].forEach((fx, i) => // Iglu-Dorf am Ufer
+      obj(70 + i, at(fx), x => {
         const yB = 700 - L * 4, w = 56 * S + 20;
         const grad = g.createRadialGradient(x - w * 0.2, yB - w * 0.5, 4, x, yB, w * 0.62);
         grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, '#b8d8ee');
@@ -2561,18 +2657,18 @@ function layerCanvas(map, layer) {
         g.arc(x, yB, w * 0.16, Math.PI, 0); g.closePath(); g.fill();
         g.fillStyle = '#ffd98a'; g.shadowColor = '#ffb85e'; g.shadowBlur = 9;
         g.beginPath(); g.arc(x, yB - w * 0.1, 3.6, 0, 7); g.fill(); g.shadowBlur = 0;
-      });
+      }));
     // Eisspitzen
-    const nI = [10, 8, 6, 4][L];
+    const nI = [6, 5, 4, 3][L];
     for (let i = 0; i < nI; i++)
-      obj(90 + i, (i + rng()) * BG_PERIOD / nI, x =>
-        crystalCluster(x, 712 - rng() * 22, (44 + rng() * 52) * S + 18, mix('#a8dcf5')));
+      obj(90 + i, at(0.30 + i * 0.09), x =>
+        crystalCluster(x, 712 - (i % 2) * 12, (44 + rng() * 44) * S + 18, mix('#a8dcf5')));
   } else if (kind === 'desert') {
     // Duenen-Schichten + Pyramiden + Oase
     hills(mix('#e8b06a'), 628 - L * 28, 54 + L * 14, 8);
     hills(mix('#d99a4e'), 672 - L * 16, 40, 9);
-    if (L <= 2) for (let i = 0; i < 2; i++)
-      obj(10 + i, (i + 0.55) * BG_PERIOD / 2, x => {
+    if (L <= 2) [0.16, 0.34].forEach((fx, i) => // Pyramiden fern links
+      obj(10 + i, at(fx), x => {
         const w = (190 - L * 26) * (0.85 + rng() * 0.3), h = w * 0.62;
         const yB = 664 - L * 16;
         const grad = g.createLinearGradient(x - w / 2, yB - h, x + w / 2, yB);
@@ -2589,9 +2685,9 @@ function layerCanvas(map, layer) {
         for (let j = 1; j < 6; j++) { g.beginPath();
           g.moveTo(x - w / 2 * (1 - j / 6), yB - h * j / 6);
           g.lineTo(x + w / 2 * (1 - j / 6), yB - h * j / 6); g.stroke(); }
-      });
+      }));
     groundBand(mix('#eec27a'), 686 - L * 10, 'rgba(255,240,200,.55)');
-    if (L >= 1) obj(20, BG_PERIOD * 0.68, x => { // Oase
+    if (L >= 1) obj(20, at(0.72), x => { // Oase im Tal rechts
       const yB = 700 - L * 4;
       const grad = g.createRadialGradient(x, yB - 6, 4, x, yB, 86);
       grad.addColorStop(0, '#7ee8e0'); grad.addColorStop(1, '#1f9eaa');
@@ -2600,13 +2696,17 @@ function layerCanvas(map, layer) {
       g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 2;
       g.beginPath(); g.ellipse(x, yB - 2, 58, 9, 0, 0.2, 2.6); g.stroke();
     });
-    const nP = [5, 5, 6, 4][L];
-    for (let i = 0; i < nP; i++)
-      obj(40 + i, (i + rng() * 0.85) * BG_PERIOD / nP, x =>
-        palm(x, 706 - L * 6 - rng() * 30, (80 + rng() * 62) * S + 28, mix('#1f9e5b')));
+    // Palmen NUR an der Oase, Rest ist leere Wueste
+    [0.63, 0.69, 0.76, 0.82].forEach((fx, i) => {
+      if (L === 0 && i % 2) return;
+      obj(40 + i + L * 6, at(fx), x =>
+        palm(x, 706 - L * 6 - (i % 2) * 14, (84 + rng() * 48) * S + 28, mix('#1f9e5b')));
+    });
+    if (L >= 2) route([[0.08, 712], [0.30, 700], [0.52, 708], [0.68, 702]],
+      'rgba(214,178,116,.85)', 15); // Karawanenweg
     // Kakteen + Felsen
-    for (let i = 0; i < 6; i++)
-      obj(70 + i, (i + rng()) * BG_PERIOD / 6, x => {
+    [0.08, 0.22, 0.46, 0.92].forEach((fx, i) =>
+      obj(70 + i, at(fx), x => {
         const yB = 712 - rng() * 16, h = (34 + rng() * 30) * S + 14;
         g.strokeStyle = mix('#2e8a4f'); g.lineCap = 'round'; g.lineWidth = 9;
         g.beginPath(); g.moveTo(x, yB); g.lineTo(x, yB - h); g.stroke();
@@ -2616,7 +2716,7 @@ function layerCanvas(map, layer) {
         g.beginPath(); g.moveTo(x, yB - h * 0.4);
         g.quadraticCurveTo(x + 15, yB - h * 0.4, x + 15, yB - h * 0.68); g.stroke();
         g.fillStyle = accent; g.beginPath(); g.arc(x, yB - h - 3, 3.6, 0, 7); g.fill();
-      });
+      }));
   } else if (kind === 'beach') {
     // Meer + Strand + Palmen + Leuchtturm
     const sea = g.createLinearGradient(0, 470 - L * 30, 0, 690);
@@ -2635,7 +2735,7 @@ function layerCanvas(map, layer) {
     g.fillStyle = 'rgba(255,255,255,.75)';
     g.beginPath(); g.ellipse(BG_PERIOD / 2, 670 - L * 10, BG_PERIOD * 0.62, 9, 0, 0, 7);
     g.fill();
-    if (L === 1) obj(10, BG_PERIOD * 0.82, x => { // Leuchtturm
+    if (L === 1) obj(10, at(0.88), x => { // Leuchtturm auf Landzunge
       const yB = 656, h = 190;
       for (let i = 0; i < 6; i++) {
         g.fillStyle = i % 2 ? '#e83e4f' : '#fff4e0';
@@ -2649,12 +2749,14 @@ function layerCanvas(map, layer) {
       g.moveTo(x - 16, yB - h - 22); g.lineTo(x, yB - h - 42);
       g.lineTo(x + 16, yB - h - 22); g.closePath(); g.fill();
     });
-    const nP = [9, 8, 6, 4][L];
-    for (let i = 0; i < nP; i++)
-      obj(40 + i, (i + rng() * 0.85) * BG_PERIOD / nP, x =>
-        palm(x, 708 - L * 6 - rng() * 24, (92 + rng() * 76) * S + 30, mix('#1fa84f')));
-    if (L >= 2) for (let i = 0; i < 4; i++) // Sonnenschirme
-      obj(70 + i, (i + 0.6) * BG_PERIOD / 4, x => {
+    // Palmenhain links, offene Bucht rechts
+    [0.05, 0.13, 0.21, 0.30].forEach((fx, i) => {
+      if (L === 3 && i % 2) return;
+      obj(40 + i + L * 6, at(fx), x =>
+        palm(x, 708 - L * 6 - (i % 2) * 16, (94 + rng() * 58) * S + 30, mix('#1fa84f')));
+    });
+    if (L >= 2) [0.44, 0.52, 0.60].forEach((fx, i) => // Schirm-Gruppe
+      obj(70 + i, at(fx), x => {
         const yB = 708 - rng() * 14;
         g.strokeStyle = '#8a6238'; g.lineWidth = 3;
         g.beginPath(); g.moveTo(x, yB); g.lineTo(x + 5, yB - 44); g.stroke();
@@ -2665,11 +2767,11 @@ function layerCanvas(map, layer) {
             Math.PI + (j + 1) * Math.PI / 6);
           g.closePath(); g.fill();
         }
-      });
+      }));
   } else if (kind === 'volcano') {
     hills(mix('#3a1e2e'), 648 - L * 24, 58 + L * 14, 11);
-    obj(5, BG_PERIOD * (L % 2 ? 0.34 : 0.66), x => {
-      const w = 330 - L * 26, h = (420 - L * 34) * (0.9 + rng() * 0.2);
+    obj(5, at(0.42), x => { // EIN Vulkan, feste Position je Ebene
+      const w = 460 - L * 34, h = (340 - L * 28) * (0.92 + rng() * 0.16);
       const yB = 692 - L * 8, y = yB - h;
       const grad = g.createLinearGradient(x - w / 2, y, x + w / 2, yB);
       grad.addColorStop(0, shade(mix('#4a2a34'), 0.28));
@@ -2701,11 +2803,9 @@ function layerCanvas(map, layer) {
         g.arc(x + i * 17 - 10, y - 18 - i * 17, 17 + i * 6, 0, 7); g.fill();
       }
     });
-    const nM = [3, 3, 2, 2][L];
-    for (let i = 0; i < nM; i++)
-      obj(20 + i, (i + 0.5) * BG_PERIOD / nM, x =>
-        mountain(x, 240 - L * 20, (300 - L * 28) * (0.8 + rng() * 0.35),
-          mix('#40222e'), 0));
+    [0.10, 0.82].forEach((fx, i) => obj(20 + i, at(fx), x =>
+      mountain(x, 380 - L * 30, (280 - L * 28) * (0.85 + rng() * 0.25),
+        mix('#40222e'), 0)));
     groundBand(mix('#331a20'), 678 - L * 10, 'rgba(255,140,60,.5)');
     // Lava-Spalten im Boden
     const r = seededRng(hashStr(key + 'lava'));
@@ -2716,13 +2816,16 @@ function layerCanvas(map, layer) {
       g.lineTo(x + 26 + r() * 40, y + (r() - 0.5) * 8); g.stroke();
     }
     g.shadowBlur = 0;
-    const nP = [8, 6, 5, 3][L];
+    const nP = [5, 4, 3, 2][L];
     for (let i = 0; i < nP; i++)
-      obj(50 + i, (i + rng()) * BG_PERIOD / nP, x =>
-        pine(x, 708 - rng() * 20, (52 + rng() * 54) * S + 20, mix('#241820'), false, false));
+      obj(50 + i, at((i % 2 ? 0.78 : 0.04) + i * 0.045), x =>
+        pine(x, 708 - (i % 2) * 14, (52 + rng() * 44) * S + 20, mix('#241820'), false, false));
   } else if (kind === 'castle' || kind === 'fortress' || kind === 'ghost') {
     const ghost = kind === 'ghost';
     hills(mix(ghost ? '#241a45' : '#38224a'), 640 - L * 24, 60 + L * 14, 12);
+    // Burg nur fern/mitte; nah = Dorf/Wald/Friedhof davor,
+    // sonst stapeln sich 4 Mauern zu einer Turmwand.
+    if (L <= 1) {
     // Burgmauer durchgehend
     const wallY = 612 - L * 26, wallH = 108 + L * 10;
     const wallCol = mix(ghost ? '#3a3260' : '#5e4a6e');
@@ -2747,14 +2850,16 @@ function layerCanvas(map, layer) {
         g.moveTo(x + i * 13, wallY + 34 + Math.abs(i) * 7);
         g.lineTo(x + i * 13, baseY); g.stroke(); }
     });
-    const nT = [7, 6, 5, 3][L];
-    for (let i = 0; i < nT; i++)
-      obj(i, (i + rng() * 0.6) * BG_PERIOD / nT, x =>
-        castleTower(x, (46 + rng() * 30) * S + 16,
+    // Tuerme als Burg-Silhouette mit Abstaenden, Tor Mitte
+    const towers = [[0.08, 0.24, 0.40, 0.60, 0.76, 0.92],
+      [0.14, 0.32, 0.68, 0.86], [0.20, 0.80], [0.10, 0.90]][L];
+    towers.forEach((fx, i) => obj(i, at(fx), x =>
+        castleTower(x - 30, (48 + rng() * 26) * S + 16,
           ([330, 410, 490, 320][L]) * (0.66 + rng() * 0.5),
-          wallCol, ghost ? '#241a3d' : (kind === 'fortress' ? '#6e2434' : '#5a2e4e')));
+          wallCol, ghost ? '#241a3d' : (kind === 'fortress' ? '#6e2434' : '#5a2e4e'))));
+    }
     if (ghost) { // Spukhaus + tote Baeume + Grabsteine
-      if (L >= 1) obj(30, BG_PERIOD * 0.24, x => {
+      if (L >= 1) obj(30, at(0.22), x => {
         const yB = 706, w = 118 * S + 30, h = 128 * S + 36;
         g.fillStyle = mix('#2c2450'); g.fillRect(x - w / 2, yB - h, w, h);
         g.fillStyle = '#1a1438'; g.beginPath();
@@ -2771,9 +2876,9 @@ function layerCanvas(map, layer) {
         }
         g.fillStyle = '#120c2a'; g.fillRect(x - 11, yB - h * 0.36, 22, h * 0.36);
       });
-      const nD = [9, 8, 6, 4][L];
+      const nD = [6, 5, 4, 3][L];
       for (let i = 0; i < nD; i++)
-        obj(50 + i, (i + rng()) * BG_PERIOD / nD, x => {
+        obj(50 + i, at(0.42 + i * 0.10), x => {
           const yB = 712 - rng() * 18, h = (70 + rng() * 70) * S + 26;
           g.strokeStyle = '#17102e'; g.lineCap = 'round';
           const branch = (bx, by, ang, len, wdt, dep) => {
@@ -2785,8 +2890,8 @@ function layerCanvas(map, layer) {
           };
           branch(x, yB, -Math.PI / 2, h * 0.52, 8, 4);
         });
-      if (L >= 2) for (let i = 0; i < 9; i++)
-        obj(80 + i, (i + rng()) * BG_PERIOD / 9, x => {
+      if (L >= 2) for (let i = 0; i < 6; i++) // Friedhof rechts
+        obj(80 + i, at(0.68 + i * 0.05), x => {
           const yB = 714 - rng() * 12, w = 17 + rng() * 9, h = 24 + rng() * 16;
           g.fillStyle = mix('#6e6a8a'); g.beginPath();
           g.moveTo(x - w / 2, yB); g.lineTo(x - w / 2, yB - h + w / 2);
@@ -2797,12 +2902,14 @@ function layerCanvas(map, layer) {
           g.moveTo(x - 5, yB - h + 12); g.lineTo(x + 5, yB - h + 12); g.stroke();
         });
     } else {
-      const nP = [10, 8, 6, 4][L];
-      for (let i = 0; i < nP; i++)
-        obj(50 + i, (i + rng()) * BG_PERIOD / nP, x =>
-          pine(x, 710 - rng() * 24, (58 + rng() * 62) * S + 22, mix('#2a1e3d'), false, false));
-      if (L >= 2) for (let i = 0; i < 5; i++) // Dorfhaeuser vor der Mauer
-        obj(80 + i, (i + 0.5) * BG_PERIOD / 5, x => {
+      // Waldflanke links, Dorf rechts, Torweg in der Mitte frei
+      [0.05, 0.14, 0.23].forEach((fx, i) => {
+        if (L === 3 && i === 1) return;
+        obj(50 + i + L * 4, at(fx), x =>
+          pine(x, 710 - (i % 2) * 16, (60 + rng() * 48) * S + 22, mix('#2a1e3d'), false, false));
+      });
+      if (L >= 2) [0.68, 0.78, 0.88].forEach((fx, i) => // Dorf vor der Mauer
+        obj(80 + i, at(fx), x => {
           const yB = 712, w = 52 * S + 18, h = 42 * S + 14;
           g.fillStyle = mix('#8a6a52'); g.fillRect(x - w / 2, yB - h, w, h);
           g.fillStyle = '#5a2e3a'; g.beginPath();
@@ -2811,7 +2918,7 @@ function layerCanvas(map, layer) {
           g.fillStyle = '#ffd98a'; g.shadowColor = '#ffb85e'; g.shadowBlur = 8;
           g.fillRect(x - w * 0.3, yB - h * 0.66, 10, 12);
           g.fillRect(x + w * 0.14, yB - h * 0.66, 10, 12); g.shadowBlur = 0;
-        });
+        }));
     }
     groundBand(mix(ghost ? '#1d1638' : '#2c1e3d'), 692 - L * 8);
   } else if (kind === 'crystal') {
@@ -2829,7 +2936,7 @@ function layerCanvas(map, layer) {
       g.lineTo(x, y);
     }
     g.closePath(); g.fill();
-    const nS = [14, 12, 10, 7][L];
+    const nS = [10, 8, 7, 5][L];
     for (let i = 0; i < nS; i++)
       obj(10 + i, (i + rng()) * BG_PERIOD / nS, x => {
         const y0 = 236 - L * 14 + rng() * 30, len = (52 + rng() * 96) * S + 22;
@@ -2841,9 +2948,9 @@ function layerCanvas(map, layer) {
         g.closePath(); g.fill();
         if (rng() > 0.55) crystalCluster(x, y0 + len * 0.34, 30 * S + 12, mix(accent));
       });
-    const nC = [11, 10, 8, 5][L];
+    const nC = [7, 6, 5, 3][L];
     for (let i = 0; i < nC; i++)
-      obj(40 + i, (i + rng() * 0.85) * BG_PERIOD / nC, x =>
+      obj(40 + i, at((i % 2 ? 0.66 : 0.04) + Math.floor(i / 2) * 0.09), x =>
         crystalCluster(x, 714 - L * 6 - rng() * 30,
           ([150, 200, 260, 190][L]) * (0.55 + rng() * 0.6),
           mix(i % 3 ? accent : accent2)));
@@ -2859,16 +2966,15 @@ function layerCanvas(map, layer) {
         g.fillRect(x + ox, y, 10 + r() * 26, 2);
     }
     // Felsnadeln / Pilze am Ufer
-    for (let i = 0; i < 7; i++)
-      obj(80 + i, (i + rng()) * BG_PERIOD / 7, x =>
-        mushroom(x, 706 - rng() * 16, (40 + rng() * 44) * S + 16, mix(accent)));
+    [0.30, 0.38, 0.62, 0.70].forEach((fx, i) => // Pilze am Seeufer
+      obj(80 + i, at(fx), x =>
+        mushroom(x, 706 - (i % 2) * 10, (42 + rng() * 36) * S + 16, mix(accent))));
   } else if (kind === 'portal') {
     hills(mix('#14734f'), 626 - L * 28, 62 + L * 14, 14);
     // Portal-Ringe (statisch, Rotation im Life-Layer)
-    const nR = [3, 3, 3, 2][L];
-    for (let i = 0; i < nR; i++)
-      obj(10 + i, (i + 0.5) * BG_PERIOD / nR, x => {
-        const cy = 408 - L * 30 - rng() * 90, r = (44 + rng() * 32) * S + 18;
+    const rings = [0.5]; // ein Platz, ein Ring
+    rings.forEach((fx, i) => obj(10 + i, at(fx), x => {
+        const cy = 478 - L * 24 - rng() * 40, r = (52 + rng() * 26) * S + 20;
         const grad = g.createRadialGradient(x, cy, r * 0.2, x, cy, r);
         grad.addColorStop(0, alpha(accent2, 0.34));
         grad.addColorStop(0.78, alpha(accent, 0.14));
@@ -2887,26 +2993,29 @@ function layerCanvas(map, layer) {
         g.fillStyle = mix('#3a5a6e');
         g.fillRect(x - r * 0.86 - 6, cy + r * 0.4, 12, 700 - cy - r * 0.4);
         g.fillRect(x + r * 0.86 - 6, cy + r * 0.4, 12, 700 - cy - r * 0.4);
-      });
-    const nT = [9, 8, 6, 4][L];
+      }));
+    const nT = [6, 5, 4, 3][L];
     for (let i = 0; i < nT; i++)
-      obj(40 + i, (i + rng() * 0.85) * BG_PERIOD / nT, x =>
+      obj(40 + i, at((i % 2 ? 0.70 : 0.05) + Math.floor(i / 2) * 0.10), x =>
         rng() > 0.45 ? roundTree(x, 704 - rng() * 36, (84 + rng() * 76) * S + 28,
             mix('#1f9e6e'))
           : crystalCluster(x, 710 - rng() * 22, (66 + rng() * 70) * S + 24,
             mix(accent2)));
     groundBand(mix('#2e9e5b'), 682 - L * 10, 'rgba(220,255,190,.4)');
+    if (L >= 2) { clearing(0.5, 706, 210, 18, 'rgba(226,246,214,.85)');
+      route([[0.5, 720], [0.5, 690]], 'rgba(196,220,180,.9)', 30); }
   } else if (kind === 'sky') {
     // Schwebende Inseln, vollstaendig in der Kachel (Leon)
-    const nI = [8, 7, 6, 4][L];
-    for (let i = 0; i < nI; i++)
-      obj(i, (i + rng() * 0.8) * BG_PERIOD / nI, x => {
-        if (rng() > 0.16) island(x, (96 + rng() * 80) * S + 34, 225 + rng() * 245,
-          mix('#6fa8d8'));
-      });
+    // Inseln in Hoehenstufen mit Himmel dazwischen
+    const isles = [[0.12, 380], [0.34, 500], [0.58, 350], [0.82, 490], [0.95, 400]];
+    isles.forEach(([fx, y], i) => {
+      if (L >= 2 && i % 2) return;
+      obj(i + L * 6, at(fx + (L - 1) * 0.02), x =>
+        island(x, (150 + rng() * 70) * S + 44, y - L * 18, mix('#6fa8d8')));
+    });
     // Wolkenmeer unten
-    for (let i = 0; i < 12; i++)
-      obj(40 + i, (i + rng()) * BG_PERIOD / 12, x => {
+    for (let i = 0; i < 8; i++)
+      obj(40 + i, at(i / 8 + 0.04), x => {
         const y = 668 - L * 12 + rng() * 34, r = (44 + rng() * 40) * S + 20;
         const grad = g.createRadialGradient(x - r * 0.3, y - r * 0.4, 4, x, y, r);
         grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, '#b9d4ee');
@@ -2916,20 +3025,23 @@ function layerCanvas(map, layer) {
     groundBand(mix('#dcefff'), 700 - L * 8);
   } else if (kind === 'mushroom') {
     hills(mix('#2e7a4a'), 634 - L * 26, 60 + L * 14, 15);
-    const nM = [10, 9, 7, 5][L];
+    const nM = [6, 5, 4, 3][L]; // Hain links, Dorf rechts
     for (let i = 0; i < nM; i++)
-      obj(i, (i + rng() * 0.85) * BG_PERIOD / nM, x =>
+      obj(i, at(0.06 + i * 0.085 + (L % 2) * 0.03), x =>
         mushroom(x, 712 - L * 6 - rng() * 30,
           ([140, 190, 250, 200][L]) * (0.55 + rng() * 0.55),
           mix(['#e83e4f', '#8a4fd8', '#1fbfa8', '#ff8a3d'][i % 4])));
-    const nT = [8, 7, 5, 3][L];
-    for (let i = 0; i < nT; i++)
-      obj(40 + i, (i + rng()) * BG_PERIOD / nT, x =>
-        roundTree(x, 706 - rng() * 30, (78 + rng() * 66) * S + 26, mix('#2e9e5b')));
+    [0.62, 0.74, 0.86, 0.96].forEach((fx, i) => {
+      if (L === 3 && i % 2) return;
+      obj(40 + i + L * 5, at(fx), x =>
+        roundTree(x, 706 - (i % 2) * 18, (80 + rng() * 50) * S + 26, mix('#2e9e5b')));
+    });
+    if (L >= 2) route([[0.10, 714], [0.34, 702], [0.58, 710], [0.84, 702]],
+      'rgba(210,190,150,.75)', 13);
     groundBand(mix('#2f8a4a'), 684 - L * 10, 'rgba(255,240,180,.4)');
     // Leuchtende Sporen-Baelle am Boden
     const r = seededRng(hashStr(key + 'spore'));
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 24; i++) {
       const x = r() * BG_PERIOD, y = 678 - L * 8 + r() * 38;
       g.fillStyle = alpha(accent2, 0.75); g.shadowColor = accent2; g.shadowBlur = 7;
       for (const ox of [-BG_PERIOD, 0, BG_PERIOD]) {
@@ -2941,7 +3053,7 @@ function layerCanvas(map, layer) {
     hills(mix(theme.hillDark || '#334155'), 640 - L * 24, 60, 16);
     groundBand(mix(theme.hill || '#475569'), 680 - L * 10);
     for (let i = 0; i < 8; i++)
-      obj(i, (i + rng()) * BG_PERIOD / 8, x =>
+      obj(i, at(0.08 + i * 0.2), x =>
         roundTree(x, 706 - rng() * 30, 110 * S + 30, mix('#2e7a4a')));
   }
   // Boden-Nebel / Lichtband unten (Tiefe, verdeckt nichts)
@@ -3261,32 +3373,32 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
   if (kind === 'christmas') {
     // Markt-Crowd auf naher Ebene: Jiggle-Menschenmenge (Leon)
     rep(pars[2], ox => {
-      drawCrowd(ctx, ox + 150, H - 74, 250, 64, 74, t, 111, 0.92);
-      drawCrowd(ctx, ox + 392, H - 58, 170, 48, 46, t, 222, 0.8);
+      // Crowd nur auf dem Markt im Tal (Mitte), nicht ueberall
+      drawCrowd(ctx, ox + BG_PERIOD * 0.5, H - 62, 460, 62, 62, t, 111, 1.25);
     });
     // Tanzende Schneemaennchen
     rep(pars[2], ox => {
-      drawSnowman(ctx, ox + 52, H - 40, 0.92, t, 0);
-      drawSnowman(ctx, ox + 300, H - 30, 0.74, t, 2.1);
-      drawSnowman(ctx, ox + 452, H - 46, 1.04, t, 4.2);
+      drawSnowman(ctx, ox + BG_PERIOD * 0.34, H - 38, 0.92, t, 0);
+      drawSnowman(ctx, ox + BG_PERIOD * 0.66, H - 38, 1.0, t, 4.2);
     });
     // Kleine Menschen laufen Berg hoch/runter zu den Huetten
     rep(pars[1], ox => {
-      for (let i = 0; i < 9; i++) {
-        const f = (t * 0.021 * (1 + (i % 3) * 0.24) + i / 9) % 1;
+      for (let i = 0; i < 8; i++) { // auf den Serpentinenwegen
+        const f = (t * 0.021 * (1 + (i % 3) * 0.24) + i / 8) % 1;
         const up = i % 2 === 0;
         const ff = up ? f : 1 - f;
-        const x = ox + 30 + ff * 420;
-        const y = H - 66 - Math.sin(ff * Math.PI) * 128 - (i % 3) * 26;
+        const side = i < 4 ? -1 : 1;
+        const x = ox + BG_PERIOD * (0.5 + side * (0.06 + ff * 0.28));
+        const y = H - 52 - ff * 104 - (i % 3) * 14;
         tinyPerson(ctx, x, y, 0.62, CROWD_COLS[i % CROWD_COLS.length],
           t * 7 + i * 1.7);
       }
     });
     // Twinkelnde Girlandenlichter
     rep(pars[2], ox => {
-      for (let i = 0; i < 26; i++) {
-        const x = ox + (i * 53) % BG_PERIOD;
-        const y = H - 168 - Math.sin(i * 2.4) * 34;
+      for (let i = 0; i < 18; i++) { // nur ueber dem Markt
+        const x = ox + BG_PERIOD * (0.36 + (i / 17) * 0.28);
+        const y = H - 150 + Math.abs(i / 17 - 0.5) * 56;
         const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 2.6 + i * 1.31));
         ctx.fillStyle = LIGHTS[i % LIGHTS.length];
         ctx.globalAlpha = tw; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 9;
@@ -3327,11 +3439,10 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     ctx.globalAlpha = 1;
     // Strassen-Crowd mit Regenschirmen, Jiggle
     rep(pars[2], ox => {
-      drawCrowd(ctx, ox + 170, H - 52, 300, 46, 58, t, 333, 0.86);
-      drawCrowd(ctx, ox + 420, H - 40, 150, 36, 30, t, 444, 0.74);
+      drawCrowd(ctx, ox + BG_PERIOD * 0.5, H - 48, 420, 50, 54, t, 333, 1.15);
       const ur = seededRng(555);
       for (let i = 0; i < 12; i++) {
-        const x = ox + 40 + ur() * 420, y = H - 66 - ur() * 30;
+        const x = ox + BG_PERIOD * (0.38 + ur() * 0.24), y = H - 66 - ur() * 30;
         ctx.fillStyle = alpha(LIGHTS[i % LIGHTS.length], 0.9);
         ctx.beginPath(); ctx.arc(x, y, 15, Math.PI, 0); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(230,242,255,.8)'; ctx.lineWidth = 1.6;
@@ -3359,7 +3470,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     // Drohnen
     rep(pars[1], ox => {
       for (let i = 0; i < 3; i++) {
-        const x = ox + 90 + i * 170 + Math.sin(t * 0.5 + i * 2.2) * 34;
+        const x = ox + BG_PERIOD * (0.2 + i * 0.3) + Math.sin(t * 0.5 + i * 2.2) * 34;
         const y = 168 + i * 74 + Math.sin(t * 1.8 + i * 1.9) * 9;
         ctx.strokeStyle = 'rgba(230,242,251,.8)'; ctx.lineWidth = 2;
         const rot = Math.sin(t * 42 + i) * 11;
@@ -3419,7 +3530,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     // Affe schwingt an Liane
     rep(pars[2], ox => {
       const swing = Math.sin(t * 1.5) * 0.62;
-      const ax = ox + 248, ay = 128;
+      const ax = ox + BG_PERIOD * 0.14, ay = 128;
       const len = 132;
       const hx = ax + Math.sin(swing) * len, hy = ay + Math.cos(swing) * len;
       ctx.strokeStyle = 'rgba(38,92,52,.95)'; ctx.lineWidth = 3.4;
@@ -3448,26 +3559,27 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
   } else if (kind === 'meadow') {
     // Bauernhof-Leben: Kuehe, Schafe, Schweine, Huehner (Leon)
     rep(pars[2], ox => {
-      drawCow(ctx, ox + 96, H - 44, 1.02, t, 0.4);
-      drawCow(ctx, ox + 316, H - 30, 0.84, t, 2.6, '#8a5a38', '#5e3a22');
-      drawCow(ctx, ox + 448, H - 58, 0.66, t, 4.4, '#3a3a42', '#f2ede2');
-      drawSheep(ctx, ox + 196, H - 26, 0.94, t, 1.2);
-      drawSheep(ctx, ox + 248, H - 50, 0.7, t, 3.8);
-      drawPig(ctx, ox + 392, H - 22, 0.9, t, 0.9);
-      for (let i = 0; i < 7; i++) {
-        const wander = Math.sin(t * 0.32 + i * 2.4) * 26;
-        drawChicken(ctx, ox + 40 + i * 62 + wander, H - 16 - (i % 3) * 13,
-          0.92, t, i * 1.83);
+      // Weide rechts, Hof links: Tiere in ihrer Zone
+      drawCow(ctx, ox + BG_PERIOD * 0.70, H - 44, 1.4, t, 0.4);
+      drawCow(ctx, ox + BG_PERIOD * 0.82, H - 30, 1.15, t, 2.6, '#8a5a38', '#5e3a22');
+      drawCow(ctx, ox + BG_PERIOD * 0.92, H - 56, 0.9, t, 4.4, '#3a3a42', '#f2ede2');
+      drawSheep(ctx, ox + BG_PERIOD * 0.62, H - 26, 1.25, t, 1.2);
+      drawSheep(ctx, ox + BG_PERIOD * 0.76, H - 62, 0.95, t, 3.8);
+      drawPig(ctx, ox + BG_PERIOD * 0.34, H - 22, 1.2, t, 0.9);
+      for (let i = 0; i < 6; i++) { // Huehner am Hof
+        const wander = Math.sin(t * 0.32 + i * 2.4) * 22;
+        drawChicken(ctx, ox + BG_PERIOD * (0.14 + i * 0.045) + wander,
+          H - 16 - (i % 3) * 13, 0.92, t, i * 1.83);
       }
-      // Bauer mit Schubkarre / winkende Baeuerin
-      const fx = ox + 160 + Math.sin(t * 0.18) * 60;
+      // Bauer auf dem Feldweg / Baeuerin am Hofhaus
+      const fx = ox + BG_PERIOD * 0.48 + Math.sin(t * 0.18) * 90;
       tinyPerson(ctx, fx, H - 34, 1.24, '#2e5ea8', t * 6.4);
       ctx.fillStyle = '#c94a3a'; ctx.fillRect(fx - 8, H - 34 - 27, 16, 4.6);
-      tinyPerson(ctx, ox + 428, H - 76, 1.05, '#c92a6e', t * 5.4, true);
+      tinyPerson(ctx, ox + BG_PERIOD * 0.40, H - 76, 1.05, '#c92a6e', t * 5.4, true);
     });
     // Windmuehlen-Fluegel (Position wie statisch Ebene 2)
     rep(pars[2], ox => {
-      const mx = ox + BG_PERIOD * 0.46;
+      const mx = ox + BG_PERIOD * 0.10; // Windmuehle auf dem Huegel
       const cy = H - 238;
       ctx.fillStyle = '#e8dcc4'; ctx.beginPath();
       ctx.moveTo(mx - 21, H - 58); ctx.lineTo(mx - 11, cy - 8);
@@ -3499,7 +3611,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     rep(pars[2], ox => { // Pinguine watscheln
       for (let i = 0; i < 6; i++) {
         const waddle = Math.sin(t * 6 + i * 1.9);
-        const x = ox + 60 + i * 74 + Math.sin(t * 0.24 + i * 2.6) * 22;
+        const x = ox + BG_PERIOD * (0.38 + i * 0.045) + Math.sin(t * 0.24 + i * 2.6) * 18;
         const y = H - 30 - (i % 3) * 17;
         ctx.save(); ctx.translate(x, y); ctx.rotate(waddle * 0.14);
         ctx.fillStyle = '#232c42'; ctx.beginPath();
@@ -3517,7 +3629,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(2.6, -33, 1.7, 0, 7); ctx.fill();
         ctx.restore();
       }
-      drawSnowman(ctx, ox + 428, H - 52, 0.8, t, 1.4);
+      drawSnowman(ctx, ox + BG_PERIOD * 0.64, H - 52, 0.8, t, 1.4);
     });
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     const sr = seededRng(888);
@@ -3532,7 +3644,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     // Kamel-Karawane
     rep(pars[2], ox => {
       for (let i = 0; i < 3; i++) {
-        const x = ox + 90 + i * 128 + Math.sin(t * 0.14 + i) * 18;
+        const x = ox + BG_PERIOD * (0.30 + i * 0.11) + Math.sin(t * 0.14 + i) * 18;
         const y = H - 40 - i * 15, s = 0.94 - i * 0.13;
         const step = Math.sin(t * 3.4 + i * 2.1);
         ctx.strokeStyle = '#a8763e'; ctx.lineWidth = 5.4 * s; ctx.lineCap = 'round';
@@ -3577,7 +3689,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     }
     ctx.globalAlpha = 1;
     rep(pars[1], ox => {
-      const bx = ox + 210 + Math.sin(t * 0.3) * 26;
+      const bx = ox + BG_PERIOD * 0.62 + Math.sin(t * 0.3) * 26;
       const by = H - 196 + Math.sin(t * 1.7) * 5;
       ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(t * 1.7) * 0.05);
       ctx.fillStyle = '#8a4a2e'; ctx.beginPath();
@@ -3595,7 +3707,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       ctx.restore();
       // Schwimmer mit Ring
       for (let i = 0; i < 3; i++) {
-        const sx = ox + 70 + i * 150 + Math.sin(t * 0.8 + i * 2.4) * 16;
+        const sx = ox + BG_PERIOD * (0.46 + i * 0.11) + Math.sin(t * 0.8 + i * 2.4) * 16;
         const sy = H - 138 + (i % 2) * 30 + Math.sin(t * 2 + i * 2) * 4;
         ctx.strokeStyle = LIGHTS[i % LIGHTS.length]; ctx.lineWidth = 6;
         ctx.beginPath(); ctx.ellipse(sx, sy, 15, 5.4, 0, 0, 7); ctx.stroke();
@@ -3607,7 +3719,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     for (let i = 0; i < 6; i++)
       drawBird(ctx, ((t * (56 + i * 12) + i * 293) % (view.w + 220)) - 110,
         78 + i * 32 + Math.sin(t * 1.8 + i * 2.1) * 11, 0.95, t, i * 1.7, '#e8f2fb');
-    rep(pars[2], ox => drawCrowd(ctx, ox + 240, H - 42, 330, 42, 34, t, 666, 0.8));
+    rep(pars[2], ox => drawCrowd(ctx, ox + BG_PERIOD * 0.52, H - 42, 300, 42, 30, t, 666, 0.8));
   } else if (kind === 'volcano') {
     // Glut-Partikel steigen, Lava pulsiert
     const er = seededRng(999);
@@ -3629,7 +3741,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     // Geister schweben, Nebel zieht, Fledermaeuse
     rep(pars[1], ox => {
       for (let i = 0; i < 4; i++) {
-        const x = ox + 70 + i * 118 + Math.sin(t * 0.7 + i * 2.4) * 30;
+        const x = ox + BG_PERIOD * (0.18 + i * 0.2) + Math.sin(t * 0.7 + i * 2.4) * 30;
         const y = H * 0.42 + (i % 2) * 74 + Math.sin(t * 1.9 + i * 1.8) * 15;
         const s = 0.9 + (i % 3) * 0.24;
         ctx.fillStyle = 'rgba(225,245,255,.82)';
@@ -3670,7 +3782,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     // Fahnen wehen, Fackeln flackern, Raben
     rep(pars[2], ox => {
       for (let i = 0; i < 5; i++) {
-        const x = ox + 48 + i * 98, y = H - 252 - (i % 3) * 44;
+        const x = ox + BG_PERIOD * (0.14 + i * 0.18), y = H - 252 - (i % 3) * 44;
         ctx.strokeStyle = '#2b2030'; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(x, y + 44); ctx.lineTo(x, y - 26); ctx.stroke();
         ctx.fillStyle = i % 2 ? accent : accent2;
@@ -3681,7 +3793,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         ctx.closePath(); ctx.fill();
       }
       for (let i = 0; i < 7; i++) {
-        const x = ox + 34 + i * 68, y = H - 118;
+        const x = ox + BG_PERIOD * (0.40 + i * 0.035), y = H - 118;
         ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(x, y + 26); ctx.lineTo(x, y); ctx.stroke();
         const fl = 1 + Math.sin(t * 13 + i * 2.7) * 0.22;
@@ -3693,7 +3805,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         ctx.ellipse(x, y - 9 * fl, 8.4 * fl, 15 * fl, Math.sin(t * 9 + i) * 0.14, 0, 7);
         ctx.fill();
       }
-      drawCrowd(ctx, ox + 240, H - 40, 320, 40, 30, t, 777, 0.78);
+      drawCrowd(ctx, ox + BG_PERIOD * 0.78, H - 40, 300, 40, 28, t, 777, 0.78);
     });
     for (let i = 0; i < 5; i++)
       drawBird(ctx, ((t * (62 + i * 14) + i * 349) % (view.w + 220)) - 110,
@@ -3721,8 +3833,8 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
   } else if (kind === 'portal') {
     // Rotierende Portal-Runen + schwebende Felsen + Energie
     rep(pars[1], ox => {
-      for (let i = 0; i < 3; i++) {
-        const x = ox + 80 + i * 160, y = H * 0.4 + (i % 2) * 66
+      for (let i = 0; i < 1; i++) { // ein Ring ueber dem Platz
+        const x = ox + BG_PERIOD * 0.5, y = H * 0.52
           + Math.sin(t * 1.3 + i * 2.1) * 9;
         ctx.strokeStyle = alpha(accent2, 0.85); ctx.lineWidth = 3.4;
         ctx.shadowColor = accent2; ctx.shadowBlur = 10;
@@ -3738,7 +3850,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(x, y, 36 + i * 7, 0, 7); ctx.fill();
       }
       for (let i = 0; i < 5; i++) {
-        const x = ox + 44 + i * 98, y = H * 0.62 + (i % 3) * 44
+        const x = ox + BG_PERIOD * (0.16 + i * 0.17), y = H * 0.62 + (i % 3) * 44
           + Math.sin(t * 1.1 + i * 1.9) * 8;
         ctx.fillStyle = '#4a6a7a'; ctx.beginPath();
         ctx.moveTo(x - 24, y); ctx.lineTo(x + 24, y); ctx.lineTo(x + 7, y + 26);
@@ -3774,7 +3886,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         80 + i * 36 + Math.sin(t * 1.7 + i * 2.2) * 12, 0.92, t, i * 1.8, '#2b4a6e');
     rep(pars[1], ox => {
       for (let i = 0; i < 2; i++) {
-        const x = ox + 130 + i * 260 + Math.sin(t * 0.4 + i * 3) * 20;
+        const x = ox + BG_PERIOD * (0.28 + i * 0.44) + Math.sin(t * 0.4 + i * 3) * 20;
         const y = 168 + i * 84 + Math.sin(t * 0.9 + i * 2) * 11;
         for (let j = 0; j < 6; j++) {
           ctx.fillStyle = LIGHTS[(j + i) % LIGHTS.length];
@@ -3813,11 +3925,10 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       ctx.fillStyle = '#23202e'; ctx.beginPath();
       ctx.ellipse(x, y, 1.8, 5.2, 0, 0, 7); ctx.fill();
     }
-    rep(pars[2], ox => drawCrowd(ctx, ox + 240, H - 38, 300, 38, 26, t, 888, 0.76));
+    rep(pars[2], ox => drawCrowd(ctx, ox + BG_PERIOD * 0.76, H - 38, 300, 38, 24, t, 888, 0.76));
   } else if (kind === 'night') {
     rep(pars[2], ox => {
-      drawCrowd(ctx, ox + 170, H - 46, 280, 44, 48, t, 999, 0.84);
-      drawCrowd(ctx, ox + 420, H - 36, 140, 34, 26, t, 1010, 0.72);
+      drawCrowd(ctx, ox + BG_PERIOD * 0.5, H - 46, 340, 44, 44, t, 999, 0.84);
     });
     // Auto-Lichtspuren
     for (let i = 0; i < 5; i++) {
