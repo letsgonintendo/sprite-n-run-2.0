@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-4';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-5';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-4';
+  from './art.js?v=online-5';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-4';
+  from './online.js?v=online-5';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -7820,5 +7820,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-4',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-5',{updateViaCache:'none'}).catch(() => {});
 }

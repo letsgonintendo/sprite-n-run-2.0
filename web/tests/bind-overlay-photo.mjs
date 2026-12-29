@@ -1,4 +1,4 @@
-// online-4 (Leon, 2026-12-29): Belegungs-Overlay
+// online-5 (Leon, 2026-12-29): Belegungs-Overlay
 // ploppt in oberer Haelfte auf + blockiert darunter, alle
 // Elemente horizontal/vertikal, Foto ohne Squeeze/Hintergrund-
 // Verschiebung und mit Map-Wiederholung statt Luecken,
@@ -146,7 +146,7 @@ ok(menus.includes('startPercent:150,') &&
   ok(s.players[0].percent === 150, 'Rundenstart mit 150 %');
 }
 ok(html.includes('150 % pro Leben') &&
-   html.includes('online-4') &&
-   sw.includes('online-4'),
-   'Hilfe + Cache-Bust online-4');
+   html.includes('online-5') &&
+   sw.includes('online-5'),
+   'Hilfe + Cache-Bust online-5');
 console.log(`bind-overlay-photo tests ${n} ok`);

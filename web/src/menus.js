@@ -6,14 +6,14 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-4';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-4';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-4';
+import { MAPS } from './maps.js?v=online-5';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-5';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-5';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
   sanitizeFriends, addFriendLocal, filterLobbies }
-  from './online.js?v=online-4';
+  from './online.js?v=online-5';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -25,7 +25,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-4';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-5';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -177,6 +177,7 @@ let onlineSession=null, onlineInMatch=false, onlineLocalPaused=false,
   onlineRemotePaused=false;
 let chosen = [false,false], panelReturn = null, controlsReturn = 'settings';
 let difficultyOpen=false, difficultyDone=false;
+let difficultyDraftLevel=null, difficultyOriginalLevel=null;
 let roundMenuOpen=false;
 let settingsReturn = 'main', gameSettingsReturn = 'main', pauseReturn = false, graphicsReturn = 'settings';
 let hudReturn='settings', hudPlayer=0, hudElement='badge';
@@ -351,7 +352,7 @@ function closeEditor(){
 // Kleiner Zurueckknopf oben rechts in jedem Menue (nicht Titel/Spiel)
 function updateMenuBackTop(){
   const btn=$('menuBackTop'); if(!btn) return;
-  const show=editorOpen()||(!!screen&&screen!=='title');
+  const show=!difficultyOpen&&(editorOpen()||(!!screen&&screen!=='title'));
   btn.classList.toggle('hidden',!show);
   btn.dataset.screen=editorOpen()?'editor':(screen||'');
 }
@@ -465,7 +466,7 @@ document.addEventListener('click',e=>{
   const el=e.target.closest?.('button,.menu-bar,.char-card,.map-card');
   // Pause/Resume haben eigenen Sound (kein Doppel-Klang)
   if(el && el.id!=='pauseResume' && !el.classList.contains('game-pause-button'))
-    playMenuSound(el.id==='menuBackTop');
+    playMenuSound(el.id==='menuBackTop'||el.id==='difficultyBack');
 },true);
 $('titleStart')?.addEventListener('click',()=>showScreen('main'));
 $('screenTitle')?.addEventListener('click',e=>{
@@ -898,8 +899,8 @@ function renderDifficulty(){
     fog=$('difficultyFog'), card=$('difficultyCard');
   if(!wrap||!bar) return;
   const diffSlot=cpuDifficultySlot??slotModel().cpus[0]??1;
-  const level=Math.max(1,Math.min(10,
-    selection.botLevels[diffSlot]||selection.botLevel||7));
+  const level=Math.max(1,Math.min(10,difficultyDraftLevel??
+    selection.botLevels[diffSlot]??selection.botLevel??7));
   const diff=(level-1)/9;
   wrap.style.setProperty('--diff',diff);
   card?.style.setProperty('--diff',diff);
@@ -941,15 +942,17 @@ function renderDifficulty(){
   sub?.classList.toggle('difficulty-sub--max',level>=10);
 }
 function currentDifficultyLevel(){
+  if(difficultyOpen&&difficultyDraftLevel!==null)
+    return difficultyDraftLevel;
   const slot=cpuDifficultySlot??slotModel().cpus[0]??1;
   return selection.botLevels[slot]||selection.botLevel||7;
 }
 function setDifficulty(level,silent=false){
-  const slot=cpuDifficultySlot??slotModel().cpus[0]??1;
+  // Nur Entwurf: Erst „Stufe bestaetigen“ uebernimmt die Stufe.
+  // Zurueck verwirft sie, damit nichts ungewollt gespeichert wird.
   const lv=Math.max(1,Math.min(10,Math.round(level)));
-  selection.botLevels[slot]=lv;
-  if(slot===slotModel().cpus[0]) selection.botLevel=lv;
-  saveSelection(); renderDifficulty(); refreshSettings();
+  difficultyDraftLevel=lv;
+  renderDifficulty();
   if(!silent) playDifficultySound(lv);
   const seg=$('difficultyLevels')?.children[lv-1];
   if(seg){ selectMenuPoint(seg,$('difficultyPopup'));
@@ -957,20 +960,35 @@ function setDifficulty(level,silent=false){
 }
 function openDifficulty(slot){
   cpuDifficultySlot=slot??slotModel().cpus[0]??1;
+  difficultyOriginalLevel=selection.botLevels[cpuDifficultySlot]||
+    selection.botLevel||7;
+  difficultyDraftLevel=difficultyOriginalLevel;
   difficultyOpen=true;
   $('difficultyPopup')?.classList.remove('hidden');
-  renderDifficulty(); updateStartBar();
+  renderDifficulty(); updateStartBar(); updateMenuBackTop();
   const seg=$('difficultyLevels')?.children[currentDifficultyLevel()-1];
   if(seg){ selectMenuPoint(seg,$('difficultyPopup'));
     window.__snrNavSetFocus?.('difficulty-'+currentDifficultyLevel(),false); }
 }
 function closeDifficulty(){
   difficultyOpen=false; cpuDifficultySlot=null;
+  difficultyDraftLevel=null; difficultyOriginalLevel=null;
   $('difficultyPopup')?.classList.add('hidden');
+  document.querySelectorAll(
+    '#difficultyPopup .pad-focused,#difficultyPopup .editor-focus')
+    .forEach(el=>el.classList.remove('pad-focused','editor-focus'));
+  window.__snrNavReset?.();
+  updateMenuBackTop();
 }
+$('difficultyBack')?.addEventListener('click',()=>{
+  if(difficultyOpen) backCharChain();
+});
 $('difficultyConfirm')?.addEventListener('click',()=>{
   const slot=cpuDifficultySlot??slotModel().cpus[0]??1;
   const lv=currentDifficultyLevel();
+  selection.botLevels[slot]=lv;
+  if(slot===slotModel().cpus[0]) selection.botLevel=lv;
+  saveSelection(); refreshSettings();
   cpuDone[slot]=true;
   chosenOrder.push({kind:'cpuDiff',slot});
   difficultyDone=slotModel().cpus.every(s2=>cpuDone[s2]);
@@ -3102,7 +3120,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-4'});
+    version:'online-5'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3576,7 +3594,7 @@ const friendRequests=()=>sanitizeFriends(store.get('friendRequests',[]));
 let friendsTab='list', friendsOpen=false, selectedFriend=null;
 function setFriendsTab(tab){
   friendsTab=tab;
-  for(const t of ['list','add','blocked']){
+  for(const t of ['list','add','requests','blocked']){
     $('friendsBody'+t[0].toUpperCase()+t.slice(1))
       ?.classList.toggle('hidden',t!==tab);
     document.querySelector(`[data-friends-tab="${t}"]`)
@@ -3736,7 +3754,8 @@ $('friendInvite')?.addEventListener('click',async()=>{
   }
 });
 $('friendBlock')?.addEventListener('click',()=>{
-  if(!selectedFriend) return;
+  // Blockieren nur ueber die Freundesliste (Kategorie 1, Leon).
+  if(friendsTab!=='list'||!selectedFriend) return;
   const bl=blockedFriends();
   if(!bl.some(f=>f.code===selectedFriend.code)) bl.push(selectedFriend);
   store.set('blockedFriends',bl);
@@ -4445,8 +4464,9 @@ function navEditorTarget(key,dir,playerRowKey){
 const keyboardPlayer=()=>Math.max(0,deviceAssign.indexOf('keyboard'));
 function navMove(dir,player=keyboardPlayer()){
   if(difficultyOpen){
-    // Balken: links/rechts Stufe, runter zum Bestaetigen,
-    // hoch von Bestaetigen zurueck auf den Balken (Leon-Logik).
+    // Balken: links/rechts Stufe, hoch zum sichtbaren
+    // Zurueckknopf oben rechts, runter zum Bestaetigen.
+    // Der Controller bewegt hier nie Spieler-Cursor (Leon).
     const list=navSyncFocus(false); if(!list.length) return;
     const el=list[navFocusIndex];
     if(dir==='left'||dir==='right'){
@@ -4454,10 +4474,15 @@ function navMove(dir,player=keyboardPlayer()){
         setDifficulty(currentDifficultyLevel()+(dir==='right'?1:-1));
       return;
     }
-    const target=dir==='down'
-      ?list.findIndex(e=>e.id==='difficultyConfirm')
-      :list.findIndex(e=>e.dataset?.level===
-          String(currentDifficultyLevel()));
+    const segmentIndex=list.findIndex(e=>e.dataset?.level===
+      String(currentDifficultyLevel()));
+    const target=el?.id==='difficultyBack'
+      ?(dir==='down'?segmentIndex:navFocusIndex)
+      :el?.id==='difficultyConfirm'
+        ?(dir==='up'?segmentIndex:navFocusIndex)
+        :dir==='down'
+          ?list.findIndex(e=>e.id==='difficultyConfirm')
+          :list.findIndex(e=>e.id==='difficultyBack');
     if(target>=0&&target!==navFocusIndex){
       navFocusIndex=target; navFocusKey=navKeyOf(list[target]);
       navPaint(list,true); playMenuSound('nav');
@@ -4518,7 +4543,8 @@ function navConfirm(player=keyboardPlayer()){
   if(difficultyOpen){
     const list=navSyncFocus(false);
     const el=list[navFocusIndex];
-    if(el?.id==='difficultyConfirm') el.click?.();
+    if(el?.id==='difficultyBack'||el?.id==='difficultyConfirm')
+      el.click?.();
     else $('difficultyConfirm')?.click();
     return;
   }
@@ -4547,6 +4573,7 @@ function navConfirm(player=keyboardPlayer()){
   if(screen==='pause') resumeGame();
 }
 function navBack(player=keyboardPlayer()){
+  if(difficultyOpen){ backCharChain(); return; }
   if(friendsOpen){ closeFriends(); return; }
   if(screen==='deviceAssign'&&deviceAssignOpen>=0){
     // Zurueck schliesst Dropdown ohne Aenderung, Fokus kehrt
@@ -4674,8 +4701,8 @@ function pollPadMenu(){
     for(const [btn,delta] of [[4,-1],[5,1]]){
       const key='friendBumper'+btn;
       if(pressed(btn)&&!navPrev[key]){
-        const tabs=['list','add','blocked'];
-        setFriendsTab(tabs[(tabs.indexOf(friendsTab)+delta+3)%3]);
+        const tabs=['list','add','requests','blocked'];
+        setFriendsTab(tabs[(tabs.indexOf(friendsTab)+delta+4)%4]);
       }
       navPrev[key]=pressed(btn);
     }
@@ -4721,9 +4748,9 @@ addEventListener('keydown',e=>{
     e.preventDefault(); friendsOpen?closeFriends():openFriends('list'); }
   else if(friendsOpen&&(e.code==='KeyQ'||e.code==='KeyE')){
     e.preventDefault();
-    const tabs=['list','add','blocked'];
+    const tabs=['list','add','requests','blocked'];
     setFriendsTab(tabs[(tabs.indexOf(friendsTab)+
-      (e.code==='KeyE'?1:-1)+3)%3]);
+      (e.code==='KeyE'?1:-1)+4)%4]);
   }
   else if(dir){ e.preventDefault(); navMove(dir); }
   else if(e.code==='Enter'){
@@ -4745,4 +4772,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-4',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-5',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

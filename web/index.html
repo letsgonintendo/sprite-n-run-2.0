@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-4">
+  <link rel="stylesheet" href="styles.css?v=online-5">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -1009,6 +1009,8 @@
       <div class="difficulty-popup hidden" id="difficultyPopup" role="dialog"
            aria-modal="true" aria-labelledby="difficultyTitle">
         <div class="difficulty-card" id="difficultyCard">
+          <button type="button" class="menu-back-top difficulty-back" id="difficultyBack"
+                  aria-label="Zurück zur CPU-Charakterwahl" title="Zurück">←</button>
           <h2 class="difficulty-title" id="difficultyTitle">🤖 CPU-Stufe wählen</h2>
           <p class="difficulty-sub" id="difficultySub"></p>
           <!-- Ein Balken (Leon): roter Blitz-Nebel um den Balken
@@ -1023,7 +1025,7 @@
           <div class="difficulty-actions">
             <button class="menu-item menu-bar primary" id="difficultyConfirm" type="button">✓ Stufe bestätigen</button>
           </div>
-          <p class="hint difficulty-hint">Pfeile / D-Pad: Stufe wählen · ◀ ▶ Stufe · A / Enter / Start: bestätigen · B / Esc: zurück zur CPU-Wahl</p>
+          <p class="hint difficulty-hint">Pfeile / D-Pad: Stufe wählen · ◀ ▶ Stufe · A / Enter / Start: bestätigen · B / Esc / ← oben rechts: zurück zur CPU-Wahl</p>
         </div>
       </div>
 
@@ -1091,6 +1093,7 @@
           <div class="friends-tabs" role="tablist" aria-label="Freunde-Kategorien">
             <button class="menu-item friends-tab" id="friendsTabList" type="button" data-friends-tab="list" role="tab">Freundesliste</button>
             <button class="menu-item friends-tab" id="friendsTabAdd" type="button" data-friends-tab="add" role="tab">Freunde hinzufügen</button>
+            <button class="menu-item friends-tab" id="friendsTabRequests" type="button" data-friends-tab="requests" role="tab">Erhaltene Freundschaftsanfragen</button>
             <button class="menu-item friends-tab" id="friendsTabBlocked" type="button" data-friends-tab="blocked" role="tab">Blockiert</button>
           </div>
           <p class="friends-hint">L1 / R1 wechselt die Kategorie · RS oder ✕ schließt</p>
@@ -1115,6 +1118,8 @@
               <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
               <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Anfrage senden / Freund speichern</button>
             </div>
+          </div>
+          <div class="friends-body hidden" id="friendsBodyRequests">
             <h3 class="lobby-sub">Erhaltene Freundschaftsanfragen</h3>
             <div class="lobby-friends" id="friendRequests"></div>
           </div>
@@ -1123,8 +1128,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-4"></script>
-    <script type="module" src="src/basic.js?v=online-4"></script>
-    <script type="module" src="src/menus.js?v=online-4"></script>
+<script type="module" src="src/browser-guard.js?v=online-5"></script>
+    <script type="module" src="src/basic.js?v=online-5"></script>
+    <script type="module" src="src/menus.js?v=online-5"></script>
 </body>
 </html>

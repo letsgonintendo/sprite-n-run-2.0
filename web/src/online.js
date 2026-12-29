@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-4): kostenloses WebRTC-P2P fuer
+// Sprite N Run 2.0 Online (online-5): kostenloses WebRTC-P2P fuer
 // 2 Spieler, ohne eigenen Server und ohne Account.
 //
 // Transport: PeerJS (vendored in src/vendor/peerjs.min.js, MIT) +

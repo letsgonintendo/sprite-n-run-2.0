@@ -121,7 +121,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-4): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-5): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
@@ -142,7 +142,7 @@ ok(css.includes('@keyframes online-join-pop')&&
 ok(menus.includes("['public'")&&menus.includes("['private'")&&
    menus.includes("['friends'")&&!menus.includes("['code',"),
   'sichtbarkeit drei optionen');
-// Freundesfenster (Leon): Icon Hauptmenue, Panel rechts, 3 Kategorien,
+// Freundesfenster (Leon): Icon Hauptmenue, Panel rechts, 4 Kategorien,
 // RS/L1/R1, Aktionen, nichts davon in Online
 const mainSec=html.slice(html.indexOf('id="screenMain"'),
   html.indexOf('id="screenMode"'));
@@ -162,6 +162,39 @@ for(const needle of ['openFriends','closeFriends','setFriendsTab',
   ok(menus.includes(needle),'menus freunde: '+needle);
 ok(css.includes('.friends-panel')&&css.includes('right:0')&&
    css.includes('friends-slide-in'),'panel rechts css');
+// Kategorie-Reihenfolge (Leon-Korrektur): 1 Freundesliste,
+// 2 Freunde hinzufuegen, 3 Erhaltene Freundschaftsanfragen,
+// 4 Blockiert. Blockieren nur ueber Freundesliste.
+const tabOrder=['friendsTabList','friendsTabAdd',
+  'friendsTabRequests','friendsTabBlocked']
+  .map(id=>html.indexOf('id="'+id+'"'));
+ok(tabOrder.every((v,i)=>v>=0&&(i===0||v>tabOrder[i-1])),
+  'freunde kategorien reihenfolge 1-4');
+const addBody=html.slice(html.indexOf('id="friendsBodyAdd"'),
+  html.indexOf('id="friendsBodyRequests"'));
+ok(addBody.includes('ownFriendCode')&&addBody.includes('friendAdd')&&
+   !addBody.includes('friendRequests'),
+  'freunde hinzufuegen ohne anfragen-liste');
+const reqBody=html.slice(html.indexOf('id="friendsBodyRequests"'),
+  html.indexOf('id="friendsBodyBlocked"'));
+ok(reqBody.includes('Erhaltene Freundschaftsanfragen')&&
+   reqBody.includes('id="friendRequests"')&&
+   !reqBody.includes('friendBlock'),
+  'anfragen kategorie 3 ohne blockieren');
+const blockedBody=html.slice(html.indexOf('id="friendsBodyBlocked"'),
+  html.indexOf('</aside>',html.indexOf('id="friendsBodyBlocked"')));
+ok(blockedBody.includes('id="blockedFriends"')&&
+   !blockedBody.includes('friendBlock'),
+  'blockiert kategorie 4 ohne blockieren');
+const listBody=html.slice(html.indexOf('id="friendsBodyList"'),
+  html.indexOf('id="friendsBodyAdd"'));
+ok(listBody.includes('friendInvite')&&listBody.includes('friendBlock')&&
+   listBody.includes('friendRemove'),
+  'blockieren nur in freundesliste kategorie 1');
+ok(menus.includes("['list','add','requests','blocked']")&&
+   menus.includes("if(friendsTab!=='list'||!selectedFriend) return;")&&
+   menus.includes('Blockierung aufheben'),
+  'freunde tabs l1r1 + blockieren-guard + entblocken');
 // CPU-Schwierigkeit Controller (Leon-Bug): nur Stufe, kein Spieler-Cursor
 ok(menus.includes("screen==='character'&&!editorOpen()&&\n     !difficultyOpen"),
   'controller-charaktercursor bei schwierigkeit gesperrt');
@@ -172,4 +205,43 @@ const navMoveSec=menus.slice(menus.indexOf('function navMove'),
 ok(navMoveSec.indexOf('if(difficultyOpen)')<
    navMoveSec.indexOf('moveCharCursor'),
   'navMove schwierigkeit vor charaktercursor');
+// Zurueckknopf in Schwierigkeits-Auswahl (Leon, 2026-12-29):
+// sichtbar oben rechts im Fenster, Touch/Controller/Tastatur,
+// genau ein Schritt zurueck, Stufe nur Entwurf bis Bestaetigen.
+const diffSec=html.slice(html.indexOf('id="difficultyPopup"'),
+  html.indexOf('id="roundMenu"'));
+ok(diffSec.includes('id="difficultyBack"')&&
+   diffSec.includes('menu-back-top difficulty-back')&&
+   diffSec.includes('Zurück zur CPU-Charakterwahl'),
+  'schwierigkeit zurueckknopf sichtbar oben rechts');
+ok(css.includes('.difficulty-back{position:absolute')&&
+   css.includes('.difficulty-back.pad-focused'),
+  'schwierigkeit zurueckknopf css+fokusindikator');
+ok(menus.includes("$('difficultyBack')?.addEventListener('click'")&&
+   menus.includes('if(difficultyOpen) backCharChain();'),
+  'schwierigkeit zurueck touch/klick');
+ok(navMoveSec.includes("list.findIndex(e=>e.id==='difficultyBack')")&&
+   navMoveSec.includes("el?.id==='difficultyBack'"),
+  'schwierigkeit zurueck per controller-navigation erreichbar');
+const navConfirmSec=menus.slice(menus.indexOf('function navConfirm'),
+  menus.indexOf('function navBack'));
+ok(navConfirmSec.includes("el?.id==='difficultyBack'"),
+  'schwierigkeit zurueck per controller bestaetigen');
+const navBackSec=menus.slice(menus.indexOf('function navBack'),
+  menus.indexOf('function navStart'));
+ok(navBackSec.includes('if(difficultyOpen){ backCharChain(); return; }'),
+  'schwierigkeit controller-zurueck-taste');
+ok(menus.includes("e.code==='Escape'&&screen==='character') backChar(0)"),
+  'schwierigkeit tastatur esc zurueck');
+const setDiffSec=menus.slice(menus.indexOf('function setDifficulty'),
+  menus.indexOf('function openDifficulty'));
+ok(setDiffSec.includes('difficultyDraftLevel=lv')&&
+   !setDiffSec.includes('selection.botLevels[slot]=lv')&&
+   !setDiffSec.includes('saveSelection()'),
+  'schwierigkeit stufe nur entwurf bis bestaetigen');
+ok(menus.includes('difficultyOriginalLevel=selection.botLevels')&&
+   menus.includes('selection.botLevels[slot]=lv;\n  if(slot===slotModel().cpus[0]) selection.botLevel=lv;\n  saveSelection(); refreshSettings();'),
+  'schwierigkeit bestaetigen uebernimmt stufe');
+ok(menus.includes('difficultyDraftLevel=null; difficultyOriginalLevel=null;'),
+  'schwierigkeit zurueck verwirft entwurf');
 console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);

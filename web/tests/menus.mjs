@@ -37,7 +37,8 @@ ok(html.includes('Sprite N Run 2.0'),'titel 2.0');
 // Keine alten Zurueck-Menuepunkte mehr, nur Knopf oben rechts
 for(const id of ['modeBack','charBack','mapBack','profileBack','photoBack',
   'controlsHubBack','settingsBack','helpBack','onlineBack','lobbyBack',
-  'itemsBack','pauseSettingsBack','graphicsBack','difficultyBack'])
+  'itemsBack','pauseSettingsBack','graphicsBack'])
   ok(!html.includes(`id="${id}"`),'kein alter Zurueckpunkt '+id);
 ok(html.includes('id="menuBackTop"'),'zurueck oben rechts da');
+ok(html.includes('id="difficultyBack"'),'schwierigkeit zurueck oben rechts da');
 console.log(`menus tests ${n} ok`);
