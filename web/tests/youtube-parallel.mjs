@@ -47,8 +47,8 @@ ok((html.match(/data-yt-resize=/g)||[]).length===4&&
    menus.includes("querySelectorAll('[data-yt-resize]')")&&
    css.includes('.youtube-resize{position:absolute'),
   'Vier unsichtbare Eck-Griffe zum freien Verformen');
-ok(menus.includes('Number(pos.h)')&&menus.includes('selection.youtubeMiniPos={x,y,w,h}')&&
-   css.includes('.youtube-mini iframe{display:block;width:100%;height:100%')&&
+ok(menus.includes('Number(pos?.h)')&&menus.includes('selection.youtubeMiniPos=clean')&&
+   css.includes('.youtube-mini iframe{position:absolute;inset:0;display:block;width:100%;height:100%')&&
    !css.includes('aspect-ratio:16/9;border:0;background:#000'),
   'Frame frei verformbar, Video fuellt ihn komplett (Letterbox statt Verzug)');
 ok(menus.includes("if(e.target!==panel) return;")&&
@@ -68,7 +68,7 @@ ok(html.includes('Stummschalter aus lassen')&&
    html.includes('Externes PiP startet iOS/YouTube selbst'),
   'Ehrliche iOS-Grenzen in Audio');
 
-// online-90 Regression: Leon konnte Player nicht mehr oeffnen.
+// online-91 Regression: Leon konnte Player nicht mehr oeffnen.
 // Gespeichertes offen/minimiert ohne gueltiges Video liess
 // .hidden am Panel; Toggle toggelte nur das Formular innen.
 ok(menus.includes("panel?.classList.toggle('hidden',!selection.youtubeMiniOpen)"),
@@ -89,11 +89,49 @@ ok(menus.includes("panel.classList.remove('hidden','minimized')")&&
 ok(menus.includes('for(const fn of [refreshAudioSession')&&
    menus.includes('try{ fn(); }catch{}'),
   'Audio-Fehler blockiert Oeffnen nicht');
-ok(menus.includes('selection.youtubeMiniPos={x,y,w,h}')&&
-   menus.includes('Number.isFinite(Number(pos.x))'),
+ok(menus.includes('selection.youtubeMiniPos=clean')&&
+   menus.includes('Number.isFinite(rawX)'),
   'Gespeicherte Position wird geclampt und sanitisiert');
 ok(css.includes('z-index:120;pointer-events:auto!important')&&
    css.includes('.youtube-mini{position:fixed;z-index:119'),
   'Knopf/Panel ueber Chat- und Touch-Overlays');
-ok(html.includes('online-90'),'cache online-90');
+ok(html.includes('online-91'),'cache online-91');
+
+// online-91: Video verrutschte horizontal (Landscape).
+// Geometrie-Funktion echt ausfuehren: Portrait/Landscape,
+// Safe-Area (Notch), visualViewport-Offset, kein Ueberschreiben.
+const rectSrc=menus.slice(menus.indexOf('function youtubeMiniRect'),
+  menus.indexOf('function youtubeStoredPos'));
+const youtubeMiniRect=eval('('+rectSrc.replace(
+  'function youtubeMiniRect','function')+')');
+const land=youtubeMiniRect({x:700,y:250,w:320,h:204},
+  {width:852,height:393},{left:47,right:47,top:0,bottom:21});
+ok(land.x===479&&land.y===162&&land.w===320&&land.h===204,
+  'Landscape: exakt in Safe-Area geclampt, Groesse bleibt');
+const port=youtubeMiniRect({x:40,y:500,w:300,h:190},
+  {width:393,height:852},{left:0,right:0,top:47,bottom:34});
+ok(port.x===40&&port.y===500&&port.w===300&&port.h===190,
+  'Portrait: gespeicherte Position unveraendert');
+const wide=youtubeMiniRect({x:6,y:6,w:900,h:500},
+  {width:852,height:393},{left:47,right:47,top:0,bottom:21});
+ok(wide.w===746&&wide.h===360&&wide.x===53&&wide.y===6,
+  'Horizontaler Frame: nur auf sichtbare Flaeche begrenzt');
+ok(menus.includes('youtubeMiniPosByOrientation')&&
+   menus.includes('youtubeStoredPos(vp.orientation)')&&
+   !menus.includes('selection.youtubeMiniPos={x,y,w,h};\n}\nlet youtubeReadyTimer'),
+  'Position je Ausrichtung, Apply ueberschreibt nichts');
+ok(menus.includes('vp.offsetLeft+rect.x')&&
+   menus.includes('vp.offsetTop+rect.y')&&
+   menus.includes('box.left-vp.offsetLeft'),
+  'visualViewport-Offset in Anzeige und Drag');
+ok(menus.includes("addEventListener('orientationchange'")&&
+   menus.includes("visualViewport?.addEventListener('resize',scheduleYoutubePos)")&&
+   menus.includes("visualViewport?.addEventListener('scroll',scheduleYoutubePos)")&&
+   menus.includes('setTimeout(scheduleYoutubePos,280)'),
+  'Rotation/Resize/visualViewport setzen Position neu');
+ok(css.includes('left:12px;right:12px;top:12px;bottom:12px')&&
+   css.includes('margin:0;border:0;background:#000;transform:none'),
+  'Letterbox-Flaeche zentriert, kein Transform-Versatz');
+ok(html.includes('online-91'),'cache online-91');
+
 console.log(`youtube-parallel: ${n} checks ok`);

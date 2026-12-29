@@ -1,4 +1,4 @@
-// Rechter Stick = Quick Attack (Leon 22:59, online-90):
+// Rechter Stick = Quick Attack (Leon 22:59, online-91):
 // Luft exakt wie Richtung+Quick, Boden Reihenfolge
 // nicht laufen = Quick zuerst, laufen = Fast Attack.
 import assert from 'node:assert'; import fs from 'node:fs';

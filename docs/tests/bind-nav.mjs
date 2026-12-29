@@ -1,7 +1,7 @@
 // bind-center (Leon 2026-12-29): Controller-Belegung Tabelle
 // bewegt sich, Zeile im Zentrum unterer Haelfte, kein Ueberlappen
 // mit Controller-Anzeige oben; Maus/Touch/Tastatur unveraendert.
-// online-90 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// online-91 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -126,8 +126,8 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('online-90')&&sw.includes('online-90')&&
-   sw.includes('src/menus.js?v=online-90'),'cache online-90');
+ok(html.includes('online-91')&&sw.includes('online-91')&&
+   sw.includes('src/menus.js?v=online-91'),'cache online-91');
 
 // Zentrierung echt ausfuehren: Ziel = Mitte unterer Haelfte,
 // Overlay-Unterkante schiebt den verfuegbaren Bereich nach unten

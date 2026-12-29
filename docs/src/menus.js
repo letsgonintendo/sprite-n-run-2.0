@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-90';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-90';
+import { MAPS } from './maps.js?v=online-91';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-91';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-90';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-90';
+  from './device-tts.js?v=online-91';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-91';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-90';
+  from './chat.js?v=online-91';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-90';
+  from './online.js?v=online-91';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-90';
+  from './autosave.js?v=online-91';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-90';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-91';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-90';
+  disconnectDirectController } from './direct-controller.js?v=online-91';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -144,7 +144,8 @@ const selection = Object.assign({
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', youtubeParallel:false,
-  youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null, zoom:1.25,
+  youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null,
+  youtubeMiniPosByOrientation:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:6, enemyLevel:4, portalPairCount:3,
   mapPreviewMode:'hold',
@@ -1696,27 +1697,72 @@ function youtubeEmbedUrl(id){
   return 'https://www.youtube-nocookie.com/embed/'+
     encodeURIComponent(id)+'?'+q.toString();
 }
+function youtubeViewport(){
+  const vv=window.visualViewport;
+  const width=vv?.width>=80?vv.width:innerWidth;
+  const height=vv?.height>=80?vv.height:innerHeight;
+  return {width,height,
+    offsetLeft:Number(vv?.offsetLeft)||0,
+    offsetTop:Number(vv?.offsetTop)||0,
+    orientation:width>=height?'landscape':'portrait'};
+}
+function youtubeSafeInsets(){
+  const cs=getComputedStyle(document.documentElement);
+  const read=name=>Math.max(0,parseFloat(
+    cs.getPropertyValue(name))||0);
+  return {top:read('--safe-t'),right:read('--safe-r'),
+    bottom:read('--safe-b'),left:read('--safe-l')};
+}
+function youtubeMiniRect(pos,viewport,safe={}){
+  // Reine Geometrie relativ zum visualViewport. Kein
+  // destruktives Clampen der gespeicherten Position: Drehen
+  // darf die exakte Position der anderen Ausrichtung nie
+  // ueberschreiben (Leon: Video verrutscht horizontal).
+  const sl=safe.left||0, sr=safe.right||0;
+  const st=safe.top||0, sb=safe.bottom||0;
+  const availW=Math.max(80,viewport.width-sl-sr-12);
+  const availH=Math.max(60,viewport.height-st-sb-12);
+  const w=Math.max(Math.min(160,availW),
+    Math.min(availW,Number(pos?.w)||320));
+  const h=Math.max(Math.min(100,availH),
+    Math.min(availH,Number(pos?.h)||Math.round(w*9/16)+24));
+  const minX=sl+6, minY=st+6;
+  const maxX=Math.max(minX,viewport.width-sr-6-w);
+  const maxY=Math.max(minY,viewport.height-sb-6-h);
+  const rawX=Number(pos?.x), rawY=Number(pos?.y);
+  const x=Math.max(minX,Math.min(maxX,
+    Number.isFinite(rawX)?rawX:maxX));
+  const y=Math.max(minY,Math.min(maxY,
+    Number.isFinite(rawY)?rawY:112));
+  return {x,y,w,h};
+}
+function youtubeStoredPos(orientation){
+  const by=selection.youtubeMiniPosByOrientation;
+  return by?.[orientation]||selection.youtubeMiniPos||{};
+}
+function setYoutubeMiniPos(rect,orientation){
+  const clean={x:rect.x,y:rect.y,w:rect.w,h:rect.h};
+  if(!selection.youtubeMiniPosByOrientation||
+      typeof selection.youtubeMiniPosByOrientation!=='object')
+    selection.youtubeMiniPosByOrientation={};
+  selection.youtubeMiniPosByOrientation[orientation]=clean;
+  selection.youtubeMiniPos=clean; // Legacy-Spiegel
+  return clean;
+}
 function applyYoutubeMiniPos(){
-  const panel=$('youtubeMini'); if(!panel) return;
-  const pos=selection.youtubeMiniPos||{};
-  // Frei verformbarer Frame (Leon): Breite UND Hoehe getrennt
-  // gespeichert. Das Video fuellt den Frame komplett und wird
-  // von YouTube selbst lettergeboxt (Balken groesser/kleiner,
-  // nie verzogen/verschoben). Alte Positionen ohne h bekommen
-  // die 16:9-Hoehe zur gespeicherten Breite.
-  const w=Math.max(160,Math.min(innerWidth-12,Number(pos.w)||320));
-  const h=Math.max(100,Math.min(innerHeight-12,
-    Number(pos.h)||Math.round(w*9/16)+24));
-  panel.style.width=w+'px';
-  panel.style.height=h+'px';
-  const maxX=Math.max(6,innerWidth-w-6);
-  const maxY=Math.max(6,innerHeight-h-6);
-  const x=Math.max(6,Math.min(maxX,
-    Number.isFinite(Number(pos.x))?Number(pos.x):innerWidth-w-12));
-  const y=Math.max(6,Math.min(maxY,
-    Number.isFinite(Number(pos.y))?Number(pos.y):112));
-  panel.style.left=x+'px'; panel.style.top=y+'px';
-  selection.youtubeMiniPos={x,y,w,h};
+  const panel=$('youtubeMini'); if(!panel) return null;
+  const vp=youtubeViewport();
+  const rect=youtubeMiniRect(
+    youtubeStoredPos(vp.orientation),vp,youtubeSafeInsets());
+  panel.style.width=rect.w+'px';
+  panel.style.height=rect.h+'px';
+  // fixed-Koordinaten sind Layout-Viewport; visualViewport
+  // kann auf iOS (Toolbar/Rotation) versetzt sein. Offset
+  // addieren, sonst springt der Rahmen horizontal.
+  panel.style.left=(vp.offsetLeft+rect.x)+'px';
+  panel.style.top=(vp.offsetTop+rect.y)+'px';
+  panel.style.transform='none';
+  return {...rect,orientation:vp.orientation};
 }
 let youtubeReadyTimer=0;
 function youtubeStatus(msg,isError=false){
@@ -1731,7 +1777,7 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  // online-90: gespeicherter Offen/Minimiert-Zustand darf das
+  // online-91: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
@@ -1896,9 +1942,11 @@ addEventListener('message',e=>{
   const panel=$('youtubeMini');
   let drag=null;
   const startDrag=(e,mode)=>{
+    const vp=youtubeViewport(), box=panel.getBoundingClientRect();
     drag={id:e.pointerId,mode,sx:e.clientX,sy:e.clientY,
-      x:panel.offsetLeft,y:panel.offsetTop,
-      w:panel.offsetWidth,h:panel.offsetHeight};
+      orientation:vp.orientation,
+      x:box.left-vp.offsetLeft,y:box.top-vp.offsetTop,
+      w:box.width,h:box.height};
     e.currentTarget.setPointerCapture?.(e.pointerId);
     e.preventDefault(); e.stopPropagation();
   };
@@ -1922,13 +1970,16 @@ addEventListener('message',e=>{
       if(drag.mode.includes('w')){ w-=dx; x+=dx; }
       if(drag.mode.includes('n')){ h-=dy; y+=dy; }
       // Mindest-/Maximalgroesse, ohne dass die Gegenkante springt
-      const cw=Math.max(160,Math.min(innerWidth-12,w));
-      const ch=Math.max(100,Math.min(innerHeight-12,h));
+      const vp=youtubeViewport(), safe=youtubeSafeInsets();
+      const availW=Math.max(80,vp.width-safe.left-safe.right-12);
+      const availH=Math.max(60,vp.height-safe.top-safe.bottom-12);
+      const cw=Math.max(Math.min(160,availW),Math.min(availW,w));
+      const ch=Math.max(Math.min(100,availH),Math.min(availH,h));
       if(drag.mode.includes('w')) x+=w-cw;
       if(drag.mode.includes('n')) y+=h-ch;
       w=cw; h=ch;
     }
-    selection.youtubeMiniPos={x,y,w,h};
+    setYoutubeMiniPos({x,y,w,h},drag.orientation);
     applyYoutubeMiniPos(); e.preventDefault();
   };
   const endDrag=e=>{
@@ -1943,7 +1994,20 @@ addEventListener('message',e=>{
     {passive:true});
   $('youtubeToggle')?.addEventListener('pointerdown',
     e=>e.stopPropagation());
-  addEventListener('resize',()=>applyYoutubeMiniPos());
+  let youtubePosFrame=0;
+  const scheduleYoutubePos=()=>{
+    cancelAnimationFrame(youtubePosFrame);
+    youtubePosFrame=requestAnimationFrame(applyYoutubeMiniPos);
+  };
+  addEventListener('resize',scheduleYoutubePos);
+  addEventListener('orientationchange',()=>{
+    scheduleYoutubePos();
+    setTimeout(scheduleYoutubePos,280); // iOS misst erst spaet
+  });
+  window.visualViewport?.addEventListener('resize',scheduleYoutubePos);
+  window.visualViewport?.addEventListener('scroll',scheduleYoutubePos);
+  addEventListener('pageshow',scheduleYoutubePos);
+  addEventListener('snr-orientation',scheduleYoutubePos);
   if(selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl)){
     const wasMinimized=!!selection.youtubeMiniMinimized;
     setYoutubeMini(true,false);
@@ -7814,4 +7878,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-90',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-91',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
