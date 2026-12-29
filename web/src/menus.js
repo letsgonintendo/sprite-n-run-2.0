@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-58';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-58';
+import { MAPS } from './maps.js?v=online-59';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-59';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-58';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-58';
+  from './device-tts.js?v=online-59';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-59';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-58';
+  from './chat.js?v=online-59';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-58';
+  from './online.js?v=online-59';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,9 +43,9 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-58';
+  from './autosave.js?v=online-59';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
-  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-58';
+  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-59';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1852,7 +1852,7 @@ for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
     const c=hudElementCenter(cfg,id,hudPlayer,selection.mode);
     const base=id==='badge'?{w:Math.min(320,Math.max(150,vp.w*0.38)),h:74}
       :id==='chatButton'?{w:118,h:48}
-      :id==='chatFeed'?{w:Math.min(440,Math.max(240,vp.w*0.36)),h:190}
+      :id==='chatFeed'?{w:Math.min(440,Math.max(240,vp.w*0.36)),h:160}
       :id==='percent'?{w:Math.min(196,Math.max(120,vp.w*0.30)),h:Math.min(92,Math.max(58,vp.h*0.30))}
       :{w:64,h:56};
     const el=document.createElement('div');
@@ -1953,7 +1953,7 @@ function renderHudPreviewOnly(){
     const c=hudElementCenter(cfg,id,hudPlayer,selection.mode);
     const base=id==='badge'?{w:Math.min(320,Math.max(150,vp.w*0.38)),h:74}
       :id==='chatButton'?{w:118,h:48}
-      :id==='chatFeed'?{w:Math.min(440,Math.max(240,vp.w*0.36)),h:190}
+      :id==='chatFeed'?{w:Math.min(440,Math.max(240,vp.w*0.36)),h:160}
       :id==='percent'?{w:Math.min(196,Math.max(120,vp.w*0.30)),h:Math.min(92,Math.max(58,vp.h*0.30))}
       :{w:64,h:56};
     el.style.left=c.x+'%'; el.style.top=c.y+'%';
@@ -7246,4 +7246,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-58',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-59',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

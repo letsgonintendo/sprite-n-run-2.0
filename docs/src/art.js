@@ -4346,12 +4346,26 @@ function photoAsset(kind) {
   const img = photoAssets[kind];
   return img.complete && img.naturalWidth ? img : null;
 }
+export function photoTileWidth(img, h) {
+  // farPhoto() liefert ein Canvas (width/height), kein Image
+  // (naturalWidth/naturalHeight). Ohne Fallback wurde tileW
+  // NaN und die Kachel-Schleife lief endlos -> Spiel fror ein,
+  // START reagierte nicht (Leon 2026-12-29 15:59).
+  const iw = img?.naturalWidth || img?.width || 0;
+  const ih = img?.naturalHeight || img?.height || 0;
+  const tileW = h * iw / ih;
+  return Number.isFinite(tileW) && tileW > 0 ? tileW : 0;
+}
 function drawPhotoTiles(ctx, img, camX, par, view, y, h) {
-  const tileW = h * img.naturalWidth / img.naturalHeight;
-  const scroll = camX * par;
+  const tileW = photoTileWidth(img, h);
+  if (!tileW || !Number.isFinite(view?.w)) return 0;
+  const scroll = Number.isFinite(camX * par) ? camX * par : 0;
   const first = Math.floor(scroll / tileW);
   ctx.globalAlpha = 1; // opak, keine transparenten Objekte
-  for (let i = first; ; i++) {
+  // Harte Obergrenze: ein Bildfehler darf nie wieder die
+  // Hauptschleife (und damit START/Touch) blockieren.
+  const maxTiles = Math.ceil(view.w / tileW) + 3;
+  for (let n = 0, i = first; n < maxTiles; n++, i++) {
     const x = i * tileW - scroll;
     if (x >= view.w) break;
     if (((i % 2) + 2) % 2 === 1) { // Spiegel-Kachel: nahtlos

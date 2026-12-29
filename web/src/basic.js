@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-58';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-59';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-58';
+  from './art.js?v=online-59';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-58';
+  from './online.js?v=online-59';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -8449,7 +8449,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawWonderHud() {
-    if (photoCam.active) return;
+    if (photoCam.active || document.body.classList.contains('menu-open')) return;
     for (const rawBox of wonderHudLayout(canvas.width, canvas.height, state.mode, graphics.hudByPlayer)) {
       const boxScale=rawBox.scale||1;
       const box={...rawBox,w:rawBox.w/boxScale,h:rawBox.h/boxScale};
@@ -8583,7 +8583,7 @@ if (typeof document !== 'undefined') {
   // Prozent-Anzeige unten mittig wie in Smash (Leon), optisch
   // als runde Wonder-Pille: grosse Prozentzahl je Spieler.
   function drawPercentHud() {
-    if (photoCam.active) return;
+    if (photoCam.active || document.body.classList.contains('menu-open')) return;
     for (const rawBox of percentHudLayout(canvas.width, canvas.height, state.mode, graphics.hudByPlayer)) {
       const box={...rawBox,w:rawBox.w/(rawBox.scale||1),h:rawBox.h/(rawBox.scale||1),cx:rawBox.cx??rawBox.x+rawBox.w/2,y:rawBox.y};
       const pl = state.players[box.player];
@@ -10025,5 +10025,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-58',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-59',{updateViaCache:'none'}).catch(() => {});
 }

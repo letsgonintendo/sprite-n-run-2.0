@@ -1,7 +1,7 @@
 // Realismus-Abstufung (Leon 2026-12-29): fern photoreal,
 // Mitte semi-real, nah cartoon; Tiefe durch Parallax.
 import assert from 'node:assert'; import fs from 'node:fs';
-import { REALISM_LAYERS, realismPalette, PHOTO_BG_KINDS } from '../src/art.js';
+import { REALISM_LAYERS, realismPalette, PHOTO_BG_KINDS, photoTileWidth } from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 ok(REALISM_LAYERS.length>=4,'mind. 4 Tiefen-Ebenen');
 for(let i=1;i<REALISM_LAYERS.length;i++){
@@ -23,4 +23,10 @@ ok(art.indexOf('drawMidSemiLayer(ctx, decoKind')>
    art.indexOf('drawPhotoTiles(ctx, farPhoto'),'Mitte vor Foto, nah davor');
 ok(art.indexOf('drawNearCartoonLayer(ctx, decoKind')>
    art.indexOf('drawMidSemiLayer(ctx, decoKind'),'nah vor Mitte');
+// Regression Leon 2026-12-29 15:59: farPhoto-Canvas hat kein
+// naturalWidth -> tileW war NaN -> Endlosschleife, START tot.
+ok(photoTileWidth({width:960,height:540},540)===960,'Canvas-Foto Kachelbreite endlich');
+ok(photoTileWidth({naturalWidth:1600,naturalHeight:900},450)===800,'Image-Foto Kachelbreite');
+ok(photoTileWidth({},450)===0&&photoTileWidth(null,450)===0,'kaputtes Bild -> 0 statt NaN');
+ok(art.includes('maxTiles'),'Kachel-Schleife hat harte Obergrenze');
 console.log('realism-layers:',n,'checks ok');
