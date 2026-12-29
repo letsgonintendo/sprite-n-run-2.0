@@ -1,4 +1,4 @@
-// Chat mit /t-KI-Stimme (Leon online-28): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-29): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
@@ -40,7 +40,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-28: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-29: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -97,9 +97,9 @@ ok(html.includes('id="chatFeed"')&&css.includes('.chat-feed')&&
 ok(menus.includes('renderChatFeed()')&&
    menus.includes("$('chatFeed')?.addEventListener('click'"),
   'Feed rendern + per Touch antippen');
-ok(menus.includes('closeChat(false)')&&
-   menus.includes('Nach dem Abschicken blendet der Chat aus'),
-  'Nach Senden blendet Chat aus');
+ok(menus.includes('closeChat(false,true)')&&
+   menus.includes('Nach dem Abschicken fadet der Chat aus'),
+  'Nach Senden fadet Chat aus');
 ok(basic.includes("getElementById('chatToggle')")&&
    basic.includes('pause.x+pause.w+8'),
   'Kleines T direkt rechts neben Pause');
@@ -117,6 +117,12 @@ ok(basic.includes("{ id:'chat', label:'Chat' }")&&
    menus.includes('hud-preview-chat')===false&&
    css.includes('.hud-preview-chat'),
   'Chat in HUD-Konfiguration verschiebbar');
-ok(html.includes('online-28')&&sw.includes('online-28')&&
-   sw.includes('src/chat.js?v=online-28'),'Cache-Bust online-28');
+ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
+   css.includes('.chat-panel.chat-fading')&&
+   css.includes('transition:opacity .35s ease')&&
+   menus.includes('chatCloseTimer=setTimeout')&&
+   menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
+  'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
+ok(html.includes('online-29')&&sw.includes('online-29')&&
+   sw.includes('src/chat.js?v=online-29'),'Cache-Bust online-29');
 console.log(`chat-tts tests ${n} ok`);

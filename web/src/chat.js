@@ -1,4 +1,4 @@
-// Lobby-/Spiel-Chat mit /t-KI-Stimme (online-28, Leon):
+// Lobby-/Spiel-Chat mit /t-KI-Stimme (online-29, Leon):
 // T oeffnet den Chat, sobald man in einer Lobby connected
 // ist oder im Online-Spiel. Normaler Text ist Chat, /t
 // <Text> spricht die KI-Stimme bei allen Verbundenen.
@@ -45,7 +45,7 @@ export function appendChatMessage(messages, message) {
   return next.slice(-CHAT_MAX_MESSAGES);
 }
 
-// Chat-Feed (Leon online-28): unten links spawnen die
+// Chat-Feed (Leon online-29): unten links spawnen die
 // neuesten Nachrichten und ruecken nach oben, wenn eine
 // neue kommt. Maximal 6 Zeilen sichtbar, wenn der Chat
 // nicht geoeffnet ist; eine Zeile fadet weg, sobald sie
