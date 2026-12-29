@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-89';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-89';
+import { MAPS } from './maps.js?v=online-90';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-90';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-89';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-89';
+  from './device-tts.js?v=online-90';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-90';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-89';
+  from './chat.js?v=online-90';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-89';
+  from './online.js?v=online-90';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-89';
+  from './autosave.js?v=online-90';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-89';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-90';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-89';
+  disconnectDirectController } from './direct-controller.js?v=online-90';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1711,10 +1711,12 @@ function applyYoutubeMiniPos(){
   panel.style.height=h+'px';
   const maxX=Math.max(6,innerWidth-w-6);
   const maxY=Math.max(6,innerHeight-h-6);
-  panel.style.left=Math.max(6,Math.min(maxX,
-    Number.isFinite(pos.x)?pos.x:innerWidth-w-12))+'px';
-  panel.style.top=Math.max(6,Math.min(maxY,
-    Number.isFinite(pos.y)?pos.y:112))+'px';
+  const x=Math.max(6,Math.min(maxX,
+    Number.isFinite(Number(pos.x))?Number(pos.x):innerWidth-w-12));
+  const y=Math.max(6,Math.min(maxY,
+    Number.isFinite(Number(pos.y))?Number(pos.y):112));
+  panel.style.left=x+'px'; panel.style.top=y+'px';
+  selection.youtubeMiniPos={x,y,w,h};
 }
 let youtubeReadyTimer=0;
 function youtubeStatus(msg,isError=false){
@@ -1729,20 +1731,31 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  panel?.classList.toggle('minimized',!!selection.youtubeMiniMinimized);
+  // online-90: gespeicherter Offen/Minimiert-Zustand darf das
+  // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
+  // immer exakt dem Zustand: offen+minimiert = nur minimiert,
+  // offen = sichtbar, geschlossen = hidden.
+  panel?.classList.toggle('hidden',!selection.youtubeMiniOpen);
+  panel?.classList.toggle('minimized',
+    !!(selection.youtubeMiniOpen&&selection.youtubeMiniMinimized));
   toggle?.setAttribute('aria-expanded',
-    String(!!selection.youtubeMiniOpen));
+    String(!!(selection.youtubeMiniOpen&&
+      !selection.youtubeMiniMinimized)));
 }
 function enableYoutubeParallel(){
   selection.youtubeParallel=true;
-  refreshAudioSession(); syncMediaSession(); applyMusic(); refreshAudio();
+  // Audio-Seiteneffekte duerfen das Oeffnen nie blockieren
+  // (iOS AudioSession/MediaSession koennen werfen).
+  for(const fn of [refreshAudioSession,syncMediaSession,
+      applyMusic,refreshAudio])
+    try{ fn(); }catch{}
 }
 function openYoutubePanel(showForm=true){
   const panel=$('youtubeMini'); if(!panel) return false;
   selection.youtubeMiniOpen=true;
   selection.youtubeMiniMinimized=false;
+  panel.classList.remove('hidden','minimized');
   enableYoutubeParallel();
-  panel.classList.remove('hidden');
   const form=$('youtubeMiniForm');
   if(showForm) form?.classList.remove('hidden');
   const miniInput=$('youtubeMiniUrl'), input=$('youtubeUrl');
@@ -1796,22 +1809,39 @@ function setYoutubeMini(open,announce=true){
 }
 if($('youtubeUrl')) $('youtubeUrl').value=selection.youtubeUrl||'';
 if($('youtubeMiniUrl')) $('youtubeMiniUrl').value=selection.youtubeUrl||'';
-$('youtubeToggle')?.addEventListener('click',e=>{
-  e.preventDefault(); e.stopPropagation();
+let youtubeToggleHandledAt=0;
+function handleYoutubeToggle(e){
+  e?.preventDefault(); e?.stopPropagation();
+  const now=performance.now();
+  if(now-youtubeToggleHandledAt<350) return; // Tap+Click doppelt
+  youtubeToggleHandledAt=now;
+  const panel=$('youtubeMini');
+  const panelVisible=panel&&!panel.classList.contains('hidden')&&
+    !panel.classList.contains('minimized');
   if(selection.youtubeMiniOpen&&selection.youtubeMiniMinimized){
-    selection.youtubeMiniMinimized=false; syncYoutubeUi();
-    saveSelection(); requestAnimationFrame(applyYoutubeMiniPos);
-  }else if(selection.youtubeMiniOpen){
+    // Minimiert wiederherstellen - auch wenn .hidden haengt.
+    openYoutubePanel(!$('youtubeFrame')?.src||
+      $('youtubeFrame').src==='about:blank');
+  }else if(selection.youtubeMiniOpen&&panelVisible&&
+      youtubeVideoId(selection.youtubeUrl)){
     // Laufendes Video: ▶ oeffnet/schliesst nur das Panel
     // (Link aendern, Minimieren, Schliessen) als Overlay,
     // das Video laeuft dahinter weiter.
     $('youtubeMiniForm')?.classList.toggle('hidden');
-    requestAnimationFrame(applyYoutubeMiniPos);
+    syncYoutubeUi(); applyYoutubeMiniPos();
   }else{
+    // Auch gespeichertes offen-ohne-Video (Reload) oeffnet.
     openYoutubePanel(true);
     if(selection.youtubeUrl)
       youtubeStatus('▶️ Letztes Video ist eingetragen – „Spielen“ tippen oder neuen Link einfügen.');
   }
+}
+$('youtubeToggle')?.addEventListener('click',handleYoutubeToggle);
+// Echter iPhone-Tap: pointerup als Fallback, falls ein Overlay
+// den synthetischen Click schluckt; Dedupe oben verhindert
+// Doppel-Toggle.
+$('youtubeToggle')?.addEventListener('pointerup',e=>{
+  if(e.pointerType==='touch') handleYoutubeToggle(e);
 });
 $('youtubeMiniForm')?.addEventListener('submit',e=>{
   e.preventDefault(); setYoutubeMini(true);
@@ -1914,9 +1944,20 @@ addEventListener('message',e=>{
   $('youtubeToggle')?.addEventListener('pointerdown',
     e=>e.stopPropagation());
   addEventListener('resize',()=>applyYoutubeMiniPos());
-  syncYoutubeUi();
-  if(selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl))
+  if(selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl)){
+    const wasMinimized=!!selection.youtubeMiniMinimized;
     setYoutubeMini(true,false);
+    selection.youtubeMiniMinimized=wasMinimized;
+    syncYoutubeUi(); saveSelection();
+  }else if(selection.youtubeMiniOpen){
+    // Offen gespeichert, aber kein Video: Panel/Formular zeigen
+    // statt unsichtbar gefangen; minimiert bleibt minimiert.
+    const wasMinimized=!!selection.youtubeMiniMinimized;
+    openYoutubePanel(true);
+    selection.youtubeMiniMinimized=wasMinimized;
+    syncYoutubeUi(); saveSelection();
+  }else syncYoutubeUi();
+  applyYoutubeMiniPos();
 }
 
 // Mikrofon + Lautsprecher (Leon): hier statt in Online.
@@ -7773,4 +7814,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-89',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-90',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -77,7 +77,7 @@ ok(charge(-80, 2.4) === 150, 'Voller Ball trifft nicht weit hinter mir');
     import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js',
     import.meta.url), 'utf8');
-  ok(html.includes('online-89') && sw.includes('online-89'),
-    'Cache-Bust online-89');
+  ok(html.includes('online-90') && sw.includes('online-90'),
+    'Cache-Bust online-90');
 }
 console.log(`projectile-clip tests ${n} ok`);
