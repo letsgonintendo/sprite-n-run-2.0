@@ -4923,3 +4923,11 @@ select.menu-input, .lobby-filters select, .voice-row select {
   border:1px solid rgba(255,255,255,.45);background:#1f2937;color:#fff;
   font-size:17px;touch-action:manipulation}
 .youtube-mini iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}
+
+/* Switch-2-GameCube-Layout (Leon): grosses gruenes A, rotes B,
+   X/Y Nierenform, gelber C-Stick. */
+.input-viz[data-controller-type="gamecube"] .viz-btn[data-viz-button="0"]{width:58px;height:58px;line-height:58px;background:#37b24d;color:#fff;font-size:22px;font-weight:900}
+.input-viz[data-controller-type="gamecube"] .viz-btn[data-viz-button="1"]{background:#d64545;color:#fff;font-weight:900}
+.input-viz[data-controller-type="gamecube"] .viz-btn[data-viz-button="2"],
+.input-viz[data-controller-type="gamecube"] .viz-btn[data-viz-button="3"]{width:48px;height:34px;line-height:34px;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;background:#cfd4da;color:#222;font-weight:900}
+.input-viz[data-controller-type="gamecube"] .viz-stick--right .viz-stick-dot{background:#ffd43b;color:#5c4300;font-weight:900}

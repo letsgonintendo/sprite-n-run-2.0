@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-80';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-80';
+import { MAPS } from './maps.js?v=online-81';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-81';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-80';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-80';
+  from './device-tts.js?v=online-81';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-81';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-80';
+  from './chat.js?v=online-81';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-80';
+  from './online.js?v=online-81';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,10 +43,10 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-80';
+  from './autosave.js?v=online-81';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-80';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-81';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2704,7 +2704,7 @@ function openTouchLayoutEditor(){
 // --- Komplette Tastenbelegung wie 1.0 (Leon), angepasst auf die
 // derzeitige Menge: Spieler 1-4 oben, darunter direkt die Tabelle
 // Aktion | Belegung | Mehrfach | rotes X (sofort loeschen).
-// Controller (Xbox/PlayStation/Switch Pro) und Tastatur+Maus
+// Controller (GameCube/Switch Pro/Xbox/PlayStation) und Tastatur+Maus
 // getrennt, Geraet als tippbares Layout in der oberen Haelfte
 // eingeblendet, waehrend der Belegung als Overlay mit 5-s-Abbruch.
 // Animationen wie 1.0: Dive-in, Zeilen fliegen gestaffelt ein,
@@ -2749,6 +2749,10 @@ const keyName=code=>KEY_NAMES[code]||
    code.startsWith('Numpad')?'Num '+code.slice(6):code);
 // Controller-Typen wie 1.0: Indizes sind Standard-Mapping (physisch
 // gleich), Namen/Zeichnung/Menue-Bestaetigen-Zurueck je Typ.
+// Switch-2-GameCube (Leon): grosses A Mitte, B links unten, X rechts,
+// Y oben, L/R analog, Z/ZL Schultern, C-Stick gelb unten rechts.
+// Erkennung nur, wenn OS/Browser ihn als Gamepad bereitstellt; eine
+// Webseite kann kein Bluetooth-Pairing erzwingen (iPhone-Grenze).
 // Sprung = unten (Switch B / Xbox A / PS Kreuz), Schnell = links
 // (Y/X/Quadrat), Spezial = rechts (A/B/Kreis), Sprint = oben
 // (X/Y/Dreieck), Schild = Trigger, Greifen = Bumper, Pause = Plus/
@@ -2764,6 +2768,19 @@ const PAD_TYPES={
       8:'−',9:'+',10:'L',11:'R'},
     layout:{face:[79,42],dpad:[43,70],stickL:[24,42],stickR:[60,70],
       menuL:[44,20],menuR:[56,20]}},
+  gamecube:{name:'Nintendo Switch 2 GameCube Controller',short:'GameCube',
+    confirm:0,back:1,stickLayout:'GameCube (C-Stick gelb)',touchpad:false,
+    labels:{0:'A (groß, Mitte)',1:'B (links unten)',2:'X (rechts)',
+      3:'Y (oben)',4:'ZL',5:'Z',6:'L (analog)',7:'R (analog)',
+      8:'Minus / Capture',9:'Start / Plus',10:'Control Stick',
+      11:'C-Stick',12:'Kreuz ↑',13:'Kreuz ↓',14:'Kreuz ←',15:'Kreuz →',
+      16:'C-Knopf',17:'Home'},
+    glyphs:{0:'A',1:'B',2:'X',3:'Y',4:'ZL',5:'Z',6:'L',7:'R',
+      8:'−',9:'Start',10:'Stick',11:'C',16:'C',17:'⌂'},
+    layout:{face:[79,46],dpad:[43,72],stickL:[24,42],stickR:[62,72],
+      menuL:[44,20],menuR:[56,20],
+      facePositions:{0:[79,48],1:[69,63],2:[90,42],3:[79,27]},
+      extra:[[17,36,20],[16,64,20]]}},
   xbox:{name:'Xbox',short:'Xbox',confirm:0,back:1,
     stickLayout:'versetzt',touchpad:false,
     labels:{0:'A (unten)',1:'B (rechts)',2:'X (links)',3:'Y (oben)',
@@ -2798,6 +2815,8 @@ const PAD_TYPES={
 function detectPadType(id){
   if(typeof id!=='string'||!id.trim()) return 'generic';
   const s=id.toLowerCase();
+  if(/game ?cube|gc controller|8bitdo gc|nyxi warrior|battler ?gc/.test(s)||
+     (/057e/.test(s)&&/2073/.test(s))) return 'gamecube';
   if(/dualsense|dualshock|playstation|sony|054c/.test(s)) return 'playstation';
   if(/xbox|microsoft|045e|xinput/.test(s)) return 'xbox';
   if(/nintendo|joy-?con|switch|pro controller|057e/.test(s)) return 'switch';
@@ -2908,6 +2927,7 @@ function openEditor(title){
     </div>
     ${kind==='pad'?`<div class="editor-row" id="edControllerType"
         role="group" aria-label="Controller-Typ wählen"></div>
+      <p class="editor-status" id="edPadNote" role="status"></p>
       <h3>Sticks: Deadzone, Kalibrierung &amp; Live-Test</h3>
       <div class="editor-row stick-row">
         <label>Deadzone linker Stick
@@ -3294,8 +3314,15 @@ function openEditor(title){
     make(8,def.layout.menuL[0],def.layout.menuL[1]);
     make(9,def.layout.menuR[0],def.layout.menuR[1]);
     const [fx,fy]=def.layout.face;
-    make(0,fx,fy+17,true); make(1,fx+8.5,fy,true);
-    make(2,fx-8.5,fy,true); make(3,fx,fy-17,true);
+    if(def.layout.facePositions){
+      for(const i of [0,1,2,3]){
+        const [x,y]=def.layout.facePositions[i]; make(i,x,y,true);
+      }
+    }else{
+      make(0,fx,fy+17,true); make(1,fx+8.5,fy,true);
+      make(2,fx-8.5,fy,true); make(3,fx,fy-17,true);
+    }
+    for(const [i,x,y] of def.layout.extra||[]) make(i,x,y,true);
     const [dx,dy]=def.layout.dpad;
     make(12,dx,dy-14,true,'↑'); make(13,dx,dy+14,true,'↓');
     make(14,dx-7,dy,true,'←'); make(15,dx+7,dy,true,'→');
@@ -3403,7 +3430,7 @@ function openEditor(title){
       const label=document.createElement('span');
       label.className='controller-type-label';
       typeEl.appendChild(label);
-      for(const [option,text] of [['auto','Auto'],['switch','Switch'],
+      for(const [option,text] of [['auto','Auto'],['gamecube','GameCube'],['switch','Switch'],
           ['xbox','Xbox'],['playstation','PlayStation'],
           ['generic','Generisch']]){
         const b=document.createElement('button'); b.type='button';
@@ -3438,6 +3465,15 @@ function openEditor(title){
           b.setAttribute('aria-pressed',String(on));
         });
     }
+    const note=panel.querySelector('#edPadNote');
+    if(note) note.textContent=type==='gamecube'
+      ?'GameCube-Layout aktiv: A Sprung · X ⚔ Schnell · B ✦ Spezial · '+
+       'Y Sprint · L/R Schild · Z/ZL Greifen · Start Pause. '+
+       'Ehrlich: Nintendos Switch-2-GameCube-Controller ist offiziell nur '+
+       'für Switch 2; Bluetooth ans iPhone kann diese Webseite nicht '+
+       'erzwingen. Am PC per USB-C anschließen (ggf. Steam Input), dann '+
+       'hier jeden Knopf frei belegen, sobald der Browser ihn als Gamepad zeigt.'
+      :'';
     for(const stick of ['left','right']){
       const slider=panel.querySelector(
         stick==='left'?'#edDeadzoneLeft':'#edDeadzoneRight');
@@ -3458,8 +3494,8 @@ function openEditor(title){
       const type=typeForPlayer();
       if(builtType!==type) buildViz(type);
       vizEl.querySelectorAll('[data-viz-button]').forEach(el=>{
-        const pressed=!!pad?.buttons?.[Number(el.dataset.vizButton)]
-          ?.pressed;
+        const btn=pad?.buttons?.[Number(el.dataset.vizButton)];
+        const pressed=!!btn?.pressed||(btn?.value||0)>0.35;
         el.classList.toggle('pressed',pressed);
         el.classList.toggle('is-active',pressed);
       });
@@ -3488,10 +3524,11 @@ function openEditor(title){
            'Layout oben ist trotzdem tippbar.';
       }
       if(capturing&&pad){
+        const down=b=>!!b?.pressed||(b?.value||0)>0.35;
         for(const i of [...capturing.seedButtons])
-          if(!pad.buttons[i]?.pressed) capturing.seedButtons.delete(i);
+          if(!down(pad.buttons[i])) capturing.seedButtons.delete(i);
         const fresh=(pad.buttons||[])
-          .map((b,i)=>b.pressed&&!capturing.seedButtons.has(i)?i:-1)
+          .map((b,i)=>down(b)&&!capturing.seedButtons.has(i)?i:-1)
           .filter(i=>i>=0);
         if(fresh.length){ finishCapture(fresh[0]); return; }
         const dir=stickDir(pad);
@@ -7490,4 +7527,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-80',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-81',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

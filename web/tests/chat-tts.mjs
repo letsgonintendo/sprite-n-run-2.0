@@ -1,4 +1,4 @@
-// Chat mit /t-KI-Stimme (Leon online-80): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-81): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
@@ -41,7 +41,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-80: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-81: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -129,8 +129,8 @@ ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-80')&&sw.includes('online-80')&&
-   sw.includes('src/chat.js?v=online-80'),'Cache-Bust online-80');
+ok(html.includes('online-81')&&sw.includes('online-81')&&
+   sw.includes('src/chat.js?v=online-81'),'Cache-Bust online-81');
 ok(!menus.includes('synthesizeGerman')&&
    !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
    menus.includes('enqueueDeviceTts')&&
@@ -141,7 +141,7 @@ ok(menus.includes("ack('blocked')")&&
    menus.includes('KI-Stimme anhören')&&
    !menus.includes('Ersatzton abgespielt'),
   'Blockiert: ehrlicher Status + Anhoeren, kein Ersatzton');
-// Audio-Schalter online-80: STT einzeln, alle Chat, /t block
+// Audio-Schalter online-81: STT einzeln, alle Chat, /t block
 ok(chatMessageVisible({transcript:true},{}),
   'STT standard sichtbar');
 ok(!chatMessageVisible({transcript:true},
@@ -183,7 +183,7 @@ ok(css.includes('.chat-toggle')&&css.includes('border:3px solid #ff7a00')&&
    css.includes('radial-gradient(circle,rgba(255,255,255,.38)'),
   'Chat-Knopf gepunktete Leiste, orange Umrandung, Menue-Stil');
 
-// online-80: Knopf ausserhalb Game oben LINKS, im Game
+// online-81: Knopf ausserhalb Game oben LINKS, im Game
 // neben Pause, gedrueckt/ausfadend ausgeblendet.
 ok(chatButtonPlacement({available:true,inGame:false})==='corner',
   'Lobby/Menue: Chat-Knopf oben links Ecke');
@@ -207,4 +207,4 @@ ok(menus.includes('chatButtonPlacement({available')&&
      basic.includes('chatToggleEl.style.left'),
     'basic positioniert Knopf nur im Game neben Pause');
 }
-console.log(`chat-button online-80 tests ok`);
+console.log(`chat-button online-81 tests ok`);
