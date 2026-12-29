@@ -18,7 +18,7 @@ const fullExt = (p, kind) => {
 };
 
 // Richtung bestimmt Schlag, hoch+runter = Seite
-ok(attackKindFor({ up:true }) === 'upgrenade', 'hoch = Kontakt-Granate');
+ok(attackKindFor({ up:true }) === 'upenergy', 'hoch = Energiekugel');
 ok(attackKindFor({ down:true }) === 'slide', 'runter = Slide (Leon)');
 ok(attackKindFor({}) === 'side', 'neutral = Seite');
 ok(attackKindFor({ up:true, down:true }) === 'side', 'hoch+runter = Seite');
@@ -57,9 +57,9 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   ground(s); p.x = 20; p.face = 1;
   foe.x = p.x + 26; foe.y = p.y - 78; foe.vx = 0; foe.vy = 0;
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
-  ok(p.attackKind === 'upgrenade', 'hoch+Angriff startet Kontakt-Granate');
+  ok(p.attackKind === 'upenergy', 'hoch+Angriff startet Energiekugel');
   run(s, { ...idle, up:true }, 40);
-  ok(foe.percent === 138, 'Kontakt-Granate -12 % trifft ueber Kopf');
+  ok(foe.percent === 140, 'Energiekugel -10 % trifft ueber Kopf');
   ok(p.percent === 150, 'Gegner oben stompt dabei nicht');
 }
 // Schlag nach oben trifft nicht zur Seite
@@ -112,6 +112,6 @@ for (const side of [1]) {
   ok(basic.includes('Slide 💋'), 'HUD zeigt Slide');
   ok(html.includes('Slide') && html.includes('Kuss-Sound'),
      'Hilfe erklaert Slide + Kuss');
-  ok(html.includes('online-50') && sw.includes('online-50'), 'Cache-Bust online-50');
+  ok(html.includes('online-51') && sw.includes('online-51'), 'Cache-Bust online-51');
 }
 console.log(`strikes tests ${n} ok`);

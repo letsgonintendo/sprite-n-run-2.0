@@ -196,8 +196,8 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('online-50') && sw.includes('online-50') &&
-     basic.includes('online-50'), 'Cache-Bust online-50');
+  ok(html.includes('online-51') && sw.includes('online-51') &&
+     basic.includes('online-51'), 'Cache-Bust online-51');
   ok(basic.includes('drawSpeakingRing') &&
      basic.includes('voiceHudState'),
      'In-Game Sprech-Ring gruen blinkend');

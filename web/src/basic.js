@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-50';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-51';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-50';
+  from './art.js?v=online-51';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-50';
+  from './online.js?v=online-51';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -218,9 +218,9 @@ export const FIGHT = Object.freeze({
     ftilt: Object.freeze({ time: 0.38, windup: 0.10, active: 0.14, cooldown: 0.50 }),
     dash: Object.freeze({ time: 0.44, windup: 0.08, active: 0.20, cooldown: 0.62 }),
     up: Object.freeze({ time: 0.46, windup: 0.14, active: 0.18, cooldown: 0.60 }),
-    // Hoch+Schnell (Leon 2026-12-29): Character selbst wird
-    // Kontakt-Granate, steigt exakt eine Characterlaenge.
-    upgrenade: Object.freeze({ time: 0.42, windup: 0, active: 0.34, cooldown: 0.56 }),
+    // Hoch+Schnell (Leon 2026-12-29): kleine Energiekugel
+    // gerade nach oben werfen; Character bleibt normal.
+    upenergy: Object.freeze({ time: 0.42, windup: 0.08, active: 0.12, cooldown: 0.56 }),
     slide: Object.freeze({ time: 0.58, windup: 0.04, active: 0.46, cooldown: 0.72 }),
     nair: Object.freeze({ time: 0.42, windup: 0.08, active: 0.24, cooldown: 0.52 }),
     fair: Object.freeze({ time: 0.50, windup: 0.10, active: 0.30, cooldown: 0.62 }),
@@ -281,8 +281,8 @@ export const ATTACK_SPEC = Object.freeze({
   // beruehren/clippen wuerden. Ausdrueckliche Ausnahme zur
   // sichtbar=Hitbox-Regel nur hier.
   screwCancelDamage: 20, // Cancel nur bei > 20 % (Leon)
-  grenadeR: 24, grenadeRise: DUMMY.h, grenadeTime: 0.34,
-  grenadeExplosionR: 44,
+  upEnergyR: 12, upEnergySpeed: 760, upEnergyGravity: 1500,
+  upEnergyExplosionR: 34,
   screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
   coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
@@ -436,7 +436,7 @@ export function drinkPose(p) {
   };
 }
 export const DAMAGE_SPEC = Object.freeze({
-  jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12, upgrenade: 12,
+  jab: 6, jab2: 7, jab3: 12, ftilt: 10, dash: 13, up: 12, upenergy: 10,
   slide: 5, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
   side: 8, missile: 20, bomb: 20, stomp: 10,
   poundHead: 24, poundShock: 12, pummel: 10,
@@ -1046,7 +1046,7 @@ export function hudPopScale(age) {
 export const MOVE_NAMES = Object.freeze({
   jab:'Kanonen-Jab', jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Beinkick', dash:'Dash-Schulter', up:'Axttritt nach oben',
-  upgrenade:'Kontakt-Granate nach oben',
+  upenergy:'Energiekugel nach oben',
   slide:'Slide 💋', nair:'Drehkick', fair:'Flammenstoss',
   bair:'Rueckkick', uair:'Bohrtritt nach oben',
   side:'Seitenschlag',
@@ -1058,19 +1058,19 @@ export const MOVE_NAMES = Object.freeze({
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
 // Richtung + Boden/Luft bestimmen den Move innerhalb des Knopfs.
 export const QUICK_KINDS = Object.freeze(['jab','jab2','jab3','ftilt',
-  'dash','up','upgrenade','slide','nair','fair','bair','uair','side']);
+  'dash','up','upenergy','slide','nair','fair','bair','uair','side']);
 export const SPECIAL_KINDS = Object.freeze(['charge','missile','screw','bomb']);
 export function quickKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
   if (p && !p.grounded) {
     if (input?.down && !input?.up) return 'slide'; // Luft-Slide (Leon)
-    if (input?.up && !input?.down) return 'upgrenade'; // Kontakt-Granate
+    if (input?.up && !input?.down) return 'upenergy'; // Energiekugel
     if (dir && dir === p.face) return 'fair';
     if (dir && dir !== p.face) return 'bair';
     return 'nair';
   }
   if (input?.down && !input?.up) return 'slide'; // Boden-Slide (Leon)
-  if (input?.up && !input?.down) return 'upgrenade';
+  if (input?.up && !input?.down) return 'upenergy';
   if (!p) return 'side';
   // Reihenfolge am Boden (Leon, nur Schnellangriff): erst in
   // eine Richtung laufen und dann schlagen = Fast Attack
@@ -1130,7 +1130,6 @@ export function attackExtension(p) {
   return 1 - (t - a) / (cfg.time - a); // Recovery
 }
 export const attackIsActive = p => {
-  if (p.attackKind === 'upgrenade') return !!p.grenadeForm;
   if (p.attackT <= 0) return false;
   const cfg = attackTiming(p);
   const t = cfg.time - p.attackT;
@@ -1139,37 +1138,32 @@ export const attackIsActive = p => {
     return t >= cfg.windup && t <= cfg.windup + cfg.active;
   return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
 };
-// Kontakt-Granate (Leon): sichtbare Granate = Hitbox.
-export function grenadePose(p) {
-  const r = ATTACK_SPEC.grenadeR;
-  return { cx: p.x + p.w / 2, cy: p.y + p.h / 2, r, ry: p.h / 2 };
+// Energiekugel (Leon 2026-12-29): kleiner sichtbarer Ball
+// = Hitbox, gerade hoch, Schwerkraft, Kontakt/Boden explodiert.
+export function upEnergyPose(pr) {
+  return { cx: pr.x, cy: pr.y, r: pr.r || ATTACK_SPEC.upEnergyR };
 }
-export function endUpGrenade(p, vy = 0) {
-  if (!p?.grenadeForm) return false;
-  p.grenadeForm = false; p.grenadeT = 0; p.grenadeBlocked = false;
-  p.vy = vy; p.grounded = false;
-  return true;
-}
-export function explodeUpGrenade(state, p, foe = null, dir = p?.face || 1) {
-  if (!p?.grenadeForm) return false;
-  const pose = grenadePose(p);
+export function explodeUpEnergy(state, pr, foe = null) {
+  if (!pr || pr.life <= 0) return false;
+  const owner = state.players[pr.owner];
   let res = null;
-  if (foe && !foe.out && foe.coffinT <= 0) {
-    res = hurt(state, p, foe, dir || p.face,
-      { x: 300, y: -560, shieldDamage: 12,
-        percentDamage: DAMAGE_SPEC.upgrenade });
-    if (res === 'clash') return res; // gleichwertig negiert
+  if (foe && owner && !foe.out && foe.coffinT <= 0) {
+    const dir = Math.sign(loopDelta(owner.x + owner.w/2,
+      foe.x + foe.w/2)) || owner.face || 1;
+    res = hurt(state, owner, foe, dir,
+      { x: 260, y: -480, shieldDamage: 10,
+        percentDamage: DAMAGE_SPEC.upenergy });
+    if (res === 'clash') { pr.life = 0; return res; }
   }
   if (!state.explosions) state.explosions = [];
-  state.explosions.push({ x: pose.cx, y: pose.cy,
-    r: ATTACK_SPEC.grenadeExplosionR, t: 0.28, contactGrenade: true });
+  state.explosions.push({ x: pr.x, y: pr.y,
+    r: ATTACK_SPEC.upEnergyExplosionR, t: 0.28, upEnergy: true });
   bumpMoveSound(state, 'explosion');
-  p.hitDone = true;
-  endUpGrenade(p, 90); // Rueckverwandlung, faellt normal weiter
-  state.message = res === 'blocked' || res === 'parried'
-    ? `${p.name}: Kontakt-Granate explodiert am Schild!`
-    : res ? `${p.name}: Kontakt-Granate explodiert (−12 %)!`
-    : `${p.name}: Kontakt-Granate explodiert!`;
+  pr.life = 0;
+  if (owner) state.message = res === 'blocked' || res === 'parried'
+    ? `${owner.name}: Energiekugel explodiert am Schild!`
+    : res ? `${owner.name}: Energiekugel explodiert (−10 %)!`
+    : `${owner.name}: Energiekugel explodiert!`;
   return res || true;
 }
 // Hitboxen = exakt das sichtbare Glied in seiner aktuellen
@@ -1178,13 +1172,7 @@ export function explodeUpGrenade(state, p, foe = null, dir = p?.face || 1) {
 // Was man sieht, ist das, was trifft – kein Treffer ueber dem
 // Bein, der Kopf des Wirbelnden bleibt fuer einen Stomp offen.
 export function attackHitboxes(p) {
-  if (p.attackKind === 'upgrenade') {
-    if (!p.grenadeForm) return [];
-    const pose = grenadePose(p), r = pose.r;
-    return [{ x: pose.cx - r, y: pose.cy - pose.ry,
-      w: r * 2, h: pose.ry * 2,
-      dir: p.face, tipX: pose.cx, tipY: pose.cy - pose.ry }];
-  }
+  if (p.attackKind === 'upenergy') return []; // Kugel ist Hitbox
   if (p.attackKind === 'screw') {
     // Hoehepunkt = Angriffsende (Leon): ab dem Apex keine
     // Hitbox mehr, der fallende Ball macht keinen Schaden.
@@ -1571,7 +1559,6 @@ export function makePlayer(id, x) {
     prevInputUp: false, prevInputDown: false,
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, footballApex: false, doubleBall: false,
-    grenadeForm: false, grenadeT: 0, grenadeStartY: 0, grenadeBlocked: false,
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
@@ -2079,11 +2066,6 @@ function moveAndCollide(state, p, dt) {
       // jeder Bodenschritt das Triple-Fenster sofort wieder (Leon:
       // Triple Jump funktionierte nicht richtig).
       if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
-    }
-    else if (p.vy < 0 && p.grenadeForm) {
-      // Kontakt-Granate an Decke/Block: explodiert, kein
-      // Block-Ball/Item/Brechen durch die Granatenform.
-      p.y = b.y + b.h; p.vy = 0; p.grenadeBlocked = true;
     }
     else if (p.vy < 0) {
       // Kopf erreicht Block (Leon 2026-12-29): Character wird
@@ -2684,17 +2666,7 @@ export function updateEnemies(state, dt) {
     // Angriffe/Projektile/Bomben toeten (1 HP, 1.0)
     let killed = false;
     for (const pl of state.players) {
-      if (pl.grenadeForm) {
-        const box = attackHitboxes(pl)[0];
-        const ex = nearestLoopX(e.x, box.x);
-        if (box && overlap(box, { ...e, x: ex })) {
-          killEnemy(state, e, pl);
-          explodeUpGrenade(state, pl);
-          killed = true; break;
-        }
-      }
-      if (attackIsActive(pl) && pl.attackKind !== 'grab' &&
-          pl.attackKind !== 'upgrenade') {
+      if (attackIsActive(pl) && pl.attackKind !== 'grab') {
         for (const box of attackHitboxes(pl)) {
           const ex = nearestLoopX(e.x, box.x);
           // Gegner sind niedriger als Spieler: Trefferzone des
@@ -2716,7 +2688,7 @@ export function updateEnemies(state, dt) {
       const ex = nearestLoopX(e.x + e.w / 2, pr.x);
       if (overlap(projectileSweptBox(pr),
           { ...e, x: ex - e.w / 2 })) {
-        killEnemy(state, e, state.players[pr.owner]); pr.life = 0; killed = true; break;
+        killEnemy(state, e, state.players[pr.owner]); if (pr.kind==='upenergy') explodeUpEnergy(state, pr); else pr.life = 0; killed = true; break;
       }
     }
     if (killed) continue;
@@ -2735,7 +2707,7 @@ export function updateEnemies(state, dt) {
           pl.heldBy >= 0 || pl.dodgeT > 0) continue; // Ausweichen: durch Gegner hindurch
       const ex = nearestLoopX(e.x, pl.x);
       if (!overlap(pl, { ...e, x: ex })) continue;
-      const headHit = !pl.football && !pl.grenadeForm && pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
+      const headHit = !pl.football && pl.vy > 120 && pl.y + pl.h - e.y < 34 && pl.y < e.y;
       if (headHit) {
         killEnemy(state, e, pl);
         if (pl.poundPhase === 'fall') { pl.poundPhase = ''; pl.poundT = 0; pl.vy = -820; }
@@ -2792,8 +2764,7 @@ export function startCoffin(state, attacker, victim) {
   victim.dodgeForm = ''; victim.dodgeSpin = 0;
   victim.screwStunT = 0; victim.ducking = false;
   victim.football = false; victim.footballApex = false; victim.doubleBall = false; victim.screwTarget = -1;
-  victim.grenadeForm = false; victim.grenadeT = 0;
-  if (victim.holding) releaseGrab(state, victim);
+    if (victim.holding) releaseGrab(state, victim);
   triggerKillFx(state, attacker, victim);
   state.bellT = ATTACK_SPEC.coffinTime;
   state.bellCount = (state.bellCount || 0) + 1; // Glockenturm
@@ -2832,7 +2803,7 @@ export function triggerClash(state, a, b) {
   for (const [pl, d] of [[a, -dir], [b, dir]]) {
     pl.attackT = 0; pl.hitDone = true; pl.charging = false;
     pl.football = false; pl.footballApex = false;
-    pl.doubleBall = false; pl.grenadeForm = false; pl.grenadeT = 0;
+    pl.doubleBall = false;
     pl.poundPhase = ''; pl.poundT = 0;
     if (pl.screwTarget >= 0) {
       const held = state.players[pl.screwTarget];
@@ -3037,7 +3008,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.vy = knock.y ?? FIGHT.knockY;
     victim.grounded = false; victim.ducking = false;
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; victim.grenadeForm = false; victim.grenadeT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
+    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
     bumpMoveSound(state, 'tank');
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
@@ -3063,7 +3034,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
   victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; victim.grenadeForm = false; victim.grenadeT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen // Lade-Fortschritt bleibt gespeichert
+    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
@@ -3093,8 +3064,7 @@ export function tryGrab(state, attacker, victim) {
   if (victim.invuln > 0.2) return false;
   victim.shielding = false; victim.shieldStun = 0; victim.ducking = false;
   victim.attackT = 0; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
-  victim.grenadeForm = false; victim.grenadeT = 0;
-  victim.vx = 0; victim.vy = 0;
+    victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
   attacker.holding = true;
   // 2,0 s Inaktivitaets-Fenster ab erfolgreichem Grab (Leon).
@@ -3472,36 +3442,6 @@ export function stepPlayer(state, p, input, dt) {
       state.message = (p.pummelCount||0) >= GRAB_SPEC.pummelMax ? `${foeP.name} befreit sich automatisch (0,5 s nach 3. Schlag vorbei)!` : `${foeP.name} wird nach 2 Sekunden losgelassen!`;
     }
     moveAndCollide(state, p, dt);
-    return;
-  }
-  if (p.grenadeForm) {
-    // Exakt eine Characterlaenge hoch (Leon), Boden wie Luft.
-    // Parametrisch statt Schwerkraft, damit der Hoehepunkt
-    // unabhaengig von Startgeschwindigkeit/Framezahl stimmt.
-    p.grenadeT = Math.min(ATTACK_SPEC.grenadeTime,
-      (p.grenadeT || 0) + dt);
-    const prog = p.grenadeT / ATTACK_SPEC.grenadeTime;
-    const ease = prog * prog * (3 - 2 * prog);
-    const targetY = p.grenadeStartY - ATTACK_SPEC.grenadeRise * ease;
-    p.vx = 0; p.ducking = false; p.shielding = false;
-    p.vy = (targetY - p.y) / Math.max(dt, 1e-6);
-    p.attackT = Math.max(0, p.attackT - dt);
-    moveAndCollide(state, p, dt);
-    if (p.grenadeBlocked) {
-      explodeUpGrenade(state, p);
-    } else if (prog >= 1) {
-      p.y = p.grenadeStartY - ATTACK_SPEC.grenadeRise;
-      endUpGrenade(p, 0); // Hoehepunkt: wieder Character
-      resolveTerrainOverlap(state, p);
-    } else {
-      // Kontakt mit Gegner = Explosion (auch Schild/Dodge).
-      const foe = foeFor(state, p);
-      const box = attackHitboxes(p)[0];
-      if (box && foe && !foe.out && foe.coffinT <= 0 &&
-          overlap(box, playerBodyBox(foe, nearestLoopX(foe.x, p.x))))
-        explodeUpGrenade(state, p, foe,
-          Math.sign(loopDelta(p.x + p.w/2, foe.x + foe.w/2)) || p.face);
-    }
     return;
   }
   // Plattformen nach unten verlassen (Leon): stehend auf einer
@@ -3908,7 +3848,7 @@ export function stepPlayer(state, p, input, dt) {
   if (upOutOfShield) { p.shielding = false; p.shieldDropT = 0; }
   // Fussball: erst wieder Angriff nach Landung auf Oberflaeche
   // (Leon), Koepfe zaehlen nicht. Raketen-Freeze ebenso gesperrt.
-  const attackLocked = p.dodgeT > 0 || shieldLocked || p.football || p.grenadeForm ||
+  const attackLocked = p.dodgeT > 0 || shieldLocked || p.football ||
     p.missileFreezeT > 0 || !!p.poundPhase || p.poundLandT > 0 ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
   const fireCharge = () => {
@@ -3963,12 +3903,18 @@ export function stepPlayer(state, p, input, dt) {
       p.vx = p.slideDir * SLIDE_SPEC.speed;
       if (p.slideAir) p.vy = 0; // erste Laenge exakt horizontal
       state.message = `${p.name}: Slide!`;
-    } else if (kind === 'upgrenade') {
-      p.grenadeForm = true; p.grenadeT = 0;
-      p.grenadeStartY = p.y; p.grenadeBlocked = false;
-      p.vx = 0; p.vy = 0; p.grounded = false; p.ducking = false;
-      bumpMoveSound(state, 'grenade');
-      state.message = `${p.name}: Kontakt-Granate!`;
+    } else if (kind === 'upenergy') {
+      // Eigener Arm wirft (Pose unten), Character bewegt sich
+      // dadurch NICHT nach oben und wird keine Granate.
+      p.hitDone = true; // Projektil ist die Hitbox
+      const sh = shoulderPoint(p);
+      state.projectiles.push({ kind:'upenergy', owner:p.id,
+        x:p.x + p.w/2, y:sh.y - ARM_LENGTH,
+        prevX:p.x + p.w/2, prevY:sh.y - ARM_LENGTH,
+        vx:0, vy:-ATTACK_SPEC.upEnergySpeed,
+        r:ATTACK_SPEC.upEnergyR, life:2.2, percentDamage:10 });
+      bumpMoveSound(state, 'upenergy');
+      state.message = `${p.name}: Energiekugel nach oben!`;
     } else if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
     else if (p.grounded && QUICK_KINDS.includes(kind)) p.vx = 0;
     if (kind === 'fair') p.vx += p.face * 70;
@@ -4191,8 +4137,7 @@ export function stepPlayer(state, p, input, dt) {
           const multi = p.attackKind==='fair' && prog < 0.72;
           const knock = { percentDamage: multi
               ? DAMAGE_SPEC.fairMulti : percentDamageFor(p.attackKind),
-            ...(p.attackKind === 'upgrenade' ? { x: 300, y: -560, shieldDamage: 12 }
-            : p.attackKind === 'up' ? { x: 180, y: -560 }
+            ...(p.attackKind === 'up' ? { x: 180, y: -560 }
             : p.attackKind === 'slide' ? { x: 0, y: SLIDE_SPEC.throwVy, shieldDamage: 7 }
             : p.attackKind === 'bair' ? { x: 560, y: -300 }
             : p.attackKind === 'dash' ? { x: 500, y: -240 }
@@ -4204,8 +4149,6 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'uair' ? { x: 240, y: -520 } : {}) };
           if (p.attackKind === 'grab') {
             if (tryGrab(state, p, foe)) p.hitDone = true;
-          } else if (p.attackKind === 'upgrenade') {
-            explodeUpGrenade(state, p, foe, box.dir);
           } else {
             const pctBefore = foe.percent;
             const res = hurt(state, p, foe, box.dir, knock);
@@ -5291,6 +5234,30 @@ export function step(state, inputs, dt) {
   if (!state.projectiles) state.projectiles = [];
   for (const pr of state.projectiles) {
     pr.life -= dt;
+    if (pr.kind === 'upenergy') {
+      pr.prevX = pr.x; pr.prevY = pr.y;
+      pr.vy = Math.min(900, pr.vy + ATTACK_SPEC.upEnergyGravity * dt);
+      pr.y += pr.vy * dt; // exakt gerade hoch/runter, vx bleibt 0
+      const atk2 = state.players[pr.owner];
+      let hitFoe = null;
+      for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
+        const fx = nearestLoopX(foe.x, pr.x);
+        const box = { x: pr.x-pr.r, y: Math.min(pr.prevY,pr.y)-pr.r,
+          w: pr.r*2, h: Math.abs(pr.y-pr.prevY)+pr.r*2 };
+        if (overlap(box, playerBodyBox(foe, fx))) { hitFoe = foe; break; }
+      }
+      if (hitFoe) explodeUpEnergy(state, pr, hitFoe);
+      else {
+        const edgeY = pr.vy >= 0 ? pr.y + pr.r : pr.y - pr.r;
+        const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(edgeY/UNIT));
+        // Boden/Block/Plattform beim Fallen, Block/Decke beim Steigen
+        if (tile && (pr.vy < 0 || !tile.oneWay ||
+            pr.prevY + pr.r <= tile.ty*UNIT + 14))
+          explodeUpEnergy(state, pr);
+        else if (pr.y + pr.r >= WORLD.h - UNIT) explodeUpEnergy(state, pr);
+      }
+      continue;
+    }
     // Erster Frame: Swept-Weg ab Schuetzenzentrum (Clip-Regel
     // fuer alle Projektile), danach ab letzter Position.
     if (pr.sweptOnce) pr.prevX = pr.x;
@@ -5365,13 +5332,13 @@ export function step(state, inputs, dt) {
     const bDair = b.attackT > 0 && b.attackKind === 'slide';
     // Axttritt/Bohrtritt/Fussball sind Anti-Air: sie schuetzen den
     // Kopf (Slide ist tief, kein Anti-Air).
-    const aAntiAir = a.attackT > 0 && ['up','uair','upgrenade','screw'].includes(a.attackKind);
-    const bAntiAir = b.attackT > 0 && ['up','uair','upgrenade','screw'].includes(b.attackKind);
+    const aAntiAir = a.attackT > 0 && ['up','uair','screw'].includes(a.attackKind);
+    const bAntiAir = b.attackT > 0 && ['up','uair','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
-    const aStomp = !a.football && !a.grenadeForm && !aDair && !bAntiAir && a.vy > 120 &&
+    const aStomp = !a.football && !aDair && !bAntiAir && a.vy > 120 &&
       a.y + a.h - bBox.y < 30 && a.y < bBox.y;
-    const bStomp = !b.football && !b.grenadeForm && !bDair && !aAntiAir && b.vy > 120 &&
+    const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
       b.y + b.h - aBox.y < 30 && b.y < aBox.y;
     // Stampfattacke im Sturz auf den Kopf: 24 % Schaden, Abpraller,
     // kein Weiterstampfen durch den Gegner. Schild blockt sie
@@ -6118,44 +6085,6 @@ if (typeof document !== 'undefined') {
         ctx.fillText(p.name, cx0, cy0 - r - 8);
         ctx.restore(); continue;
       }
-      if (p.grenadeForm) {
-        // Character selbst als Kontakt-Granate (Leon), keine
-        // Overlay-Animation. Sichtbarer Radius = Hitbox.
-        const pose = grenadePose({ ...p, x, y });
-        const cx0 = pose.cx + hitShake, cy0 = pose.cy, r = pose.r;
-        const body = ctx.createRadialGradient(
-          cx0 - 8, cy0 - 10, 3, cx0, cy0, r + 4);
-        body.addColorStop(0, '#86efac'); body.addColorStop(0.45, '#3f6212');
-        body.addColorStop(1, '#1a2e05');
-        ctx.fillStyle = body;
-        ctx.beginPath(); ctx.ellipse(cx0, cy0, r * 0.92, pose.ry, 0, 0, 7);
-        ctx.fill(); ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.5; ctx.stroke();
-        ctx.save();
-        ctx.beginPath(); ctx.ellipse(cx0, cy0, r * 0.92, pose.ry, 0, 0, 7); ctx.clip();
-        ctx.strokeStyle = 'rgba(17,24,39,.75)'; ctx.lineWidth = 2;
-        for (const ox of [-14, -5, 5, 14]) {
-          ctx.beginPath(); ctx.moveTo(cx0 + ox, cy0 - pose.ry);
-          ctx.lineTo(cx0 + ox, cy0 + pose.ry); ctx.stroke();
-        }
-        for (const oy of [-34, -17, 0, 17, 34]) {
-          ctx.beginPath(); ctx.moveTo(cx0 - r, cy0 + oy);
-          ctx.lineTo(cx0 + r, cy0 + oy); ctx.stroke();
-        }
-        ctx.restore();
-        // Zuender/Hebel oben, Charakterfarbe als Band
-        ctx.fillStyle = '#9ca3af'; ctx.strokeStyle = '#111827';
-        ctx.fillRect(cx0 - 7, cy0 - pose.ry - 9, 14, 10);
-        ctx.strokeRect(cx0 - 7, cy0 - pose.ry - 9, 14, 10);
-        ctx.strokeStyle = '#d1d5db'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(cx0 + 5, cy0 - pose.ry - 8);
-        ctx.quadraticCurveTo(cx0 + 24, cy0 - pose.ry - 18, cx0 + 25, cy0 - pose.ry + 8);
-        ctx.stroke();
-        ctx.fillStyle = suit.main || p.color || '#f97316';
-        ctx.fillRect(cx0 - r * 0.88, cy0 + 3, r * 1.76, 6);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
-        ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - pose.ry - 18);
-        ctx.restore(); continue;
-      }
       const dodgeVis = dodgeVisual(p);
       if (dodgeVis.active && dodgeVis.whiteFlicker)
         ctx.filter = 'brightness(2.4) saturate(0.15)';
@@ -6311,6 +6240,14 @@ if (typeof document !== 'undefined') {
       } else if (charging) { // Kanone vorgestreckt, Kugel waechst an der Spitze
         hand = { x: shoulder.x + f * ARM_LENGTH, y: shoulder.y };
         elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
+      } else if (kind === 'upenergy') {
+        // Eigener Arm wirft die Energiekugel gerade nach oben:
+        // ausholen, Hand ueber Kopf, dann folgen lassen.
+        const throwExt = Math.max(-0.35, Math.min(1, ext));
+        elbow = { x: shoulder.x + f * (8 - throwExt * 4),
+          y: shoulder.y - 12 - Math.max(0, throwExt) * 18 };
+        hand = { x: shoulder.x + f * 4,
+          y: shoulder.y - 18 - Math.max(0, throwExt) * (ARM_LENGTH - 18) };
       } else if (kind === 'dash') {
         elbow = { x: shoulder.x - f * 6, y: shoulder.y + 18 };
         hand = { x: elbow.x + f * 20, y: elbow.y + 10 };
@@ -7060,7 +6997,19 @@ if (typeof document !== 'undefined') {
     }
     for (const pr of state.projectiles || []) {
       const px = nearestLoopX(pr.x, camX + view.w/2) - camX;
-      if (pr.kind === 'missile') { // sichtbarer Koerper 36x16 = Hitbox
+      if (pr.kind === 'upenergy') { // kleine Energiekugel, sichtbar = Hitbox
+        const pulse = 1 + Math.sin(state.t * 18) * 0.06;
+        const glow = ctx.createRadialGradient(px, pr.y, 1, px, pr.y, pr.r*pulse);
+        glow.addColorStop(0, '#ffffff'); glow.addColorStop(0.35, '#67e8f9');
+        glow.addColorStop(0.75, '#2563eb'); glow.addColorStop(1, 'rgba(37,99,235,.15)');
+        ctx.fillStyle = glow; ctx.beginPath();
+        ctx.arc(px, pr.y, pr.r*pulse, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(103,232,249,.8)'; ctx.lineWidth = 2;
+        for (let i=0;i<3;i++) { const a=state.t*7+i*2.1;
+          ctx.beginPath(); ctx.moveTo(px+Math.cos(a)*pr.r*.55, pr.y+Math.sin(a)*pr.r*.55);
+          ctx.lineTo(px+Math.cos(a+0.7)*pr.r, pr.y+Math.sin(a+0.7)*pr.r); ctx.stroke(); }
+      } else if (pr.kind === 'missile') { // sichtbarer Koerper 36x16 = Hitbox
         const dir = Math.sign(pr.vx) || 1;
         // Sichtbare Start-/Flugspur = swept Hitbox-Weg ab
         // Schuetzenzentrum (Clip-Regel, ehrlich gezeichnet)
@@ -7994,7 +7943,7 @@ if (typeof document !== 'undefined') {
         wallslide:[800,420,.20], sprinton:[520,880,.12],
         sprintoff:[660,440,.10], cankick:[300,900,.12],
         canstun:[900,300,.18], throw:[400,800,.16],
-        missile:[220,660,.30], bomb:[180,90,.22], grenade:[300,900,.24],
+        missile:[220,660,.30], bomb:[180,90,.22], upenergy:[520,1180,.22],
         chargestore:[880,660,.14], blockbump:[160,90,.09],
         shieldblock:[520,340,.12], parry:[1568,2093,.16],
         explosion:[140,45,.40], tank:[330,220,.14],
@@ -8936,5 +8885,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-50',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-51',{updateViaCache:'none'}).catch(() => {});
 }
