@@ -1,4 +1,4 @@
-// bind-overlay-photo-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// online-2 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1')&&
-   sw.includes('src/menus.js?v=bind-overlay-photo-1'),'cache bind-overlay-photo-1');
+ok(html.includes('online-2')&&sw.includes('online-2')&&
+   sw.includes('src/menus.js?v=online-2'),'cache online-2');
 console.log(`bind-nav ${n} ok`);

@@ -8,7 +8,8 @@ ok(menus.includes("CHAR_CURSOR_COLORS=['#ff7a00','#2563eb','#dc2626','#facc15']"
   'Farben P1 orange P2 blau P3 rot P4 gelb');
 ok(menus.includes('let charCursors=[0,0,0,0]'),'Startcursor erster Character');
 ok(menus.includes('resetCharCursors()'),'Reset auf ersten Character');
-ok(menus.includes("if(selection.mode==='cpu') return [0]"),'CPU kein Cursor');
+ok(menus.includes('function slotModel()')&&
+   menus.includes('cpuStepActive'),'CPU-Sequenz: P1 waehlt jede CPU');
 ok(menus.includes('charHumanPlayers()'),'echte Spieler Cursor');
 ok(menus.includes("charZone[player]='chars'; charCursors[player]=0"),
   'runter von Map/Einstellungen/Items zum ersten Character');
@@ -22,9 +23,9 @@ ok(menus.includes('deviceAssign.indexOf'),
   'Controller-Zuordnung pro Cursor');
 ok(menus.includes('confirmChar(player)')&&menus.includes('backChar(player)'),
   'Bestaetigen/Zurueck pro Spieler');
-ok(menus.includes('chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean)'),
+ok(menus.includes('allChosenReady()'),
   'Start erst alle gewaehlt');
 ok(css.includes('.char-cursor')&&css.includes('--cursor-color'),'Cursor Rahmen css');
 ok(menus.includes('cur.style.inset=`${-4-player*5}px`'),'Rahmen versetzt');
-ok(html.includes('bind-overlay-photo-1'),'cache bind-overlay-photo-1');
+ok(html.includes('online-2'),'cache online-2');
 console.log(`char-cursors: ${n} ok`);

@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
-     basic.includes('bind-overlay-photo-1'),'Cache-Bust bind-overlay-photo-1');
+  ok(html.includes('online-2') && sw.includes('online-2') &&
+     basic.includes('online-2'),'Cache-Bust online-2');
 }
 console.log(`charge-toggle tests ${n} ok`);

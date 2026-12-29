@@ -6,12 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=bind-overlay-photo-1';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-2';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=bind-overlay-photo-1';
+  from './art.js?v=online-2';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
+import { createLockstep, inputToWire, wireToInput, stateChecksum }
+  from './online.js?v=online-2';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -724,7 +726,7 @@ export function spinWhooshParams(level, volume = 0.7) {
 export function percentHudLayout(width, height, mode, hudByPlayer) {
   const count=playerCountForMode(mode);
   const vps=splitScreenViewports(width,height,mode,count);
-  if(mode==='cpu'||!vps.length||vps.length===1&&count===2){
+  if(mode==='cpu'||mode==='online'||!vps.length||vps.length===1&&count===2){
     const h=92,y=height-h-10;
     const w=Math.min(196,Math.floor(width/2)-16);
     const off=width>=760?112:w/2+8;
@@ -819,7 +821,7 @@ export function hudElementBox(viewport, cfg, element, player=0, mode='cpu') {
 export function playerCountForMode(mode, options={}) {
   if(mode==='3p') return 3;
   if(mode==='4p') return 4;
-  if(mode==='2p') return 2;
+  if(mode==='2p'||mode==='online') return 2;
   return Math.max(2,Math.min(4,options.playerCount||2));
 }
 export function foeFor(state, p) {
@@ -860,7 +862,7 @@ export function spriteTargetFor(state, player) {
 export function wonderHudLayout(width, height, mode, hudByPlayer) {
   const count=playerCountForMode(mode);
   const vps=splitScreenViewports(width,height,mode,count);
-  if(mode==='cpu'){
+  if(mode==='cpu'||mode==='online'){
     const pauseSafe=Math.floor((width-64-36)/2);
     const w=Math.max(150,Math.min(HUD_SPEC.badgeW,pauseSafe,width-24));
     return [0,1].map(player=>{
@@ -888,26 +890,35 @@ export function wonderHudLayout(width, height, mode, hudByPlayer) {
 // CSS-Regel .game-pause-button nutzt dieselben Masse.
 export function pauseButtonLayout(width, height, mode, hudByPlayer, player=0) {
   const count=playerCountForMode(mode);
-  const vps=splitScreenViewports(width,height,mode,count);
-  const vp=mode==='cpu'?{x:0,y:0,w:width,h:height}
+  const vps=splitScreenViewports(width,height,mode,count,player);
+  const vp=(mode==='cpu'||mode==='online')?{x:0,y:0,w:width,h:height}
     :(vps[player]||vps[0]);
   const box=hudElementBox(vp,hudByPlayer?.[player],'pause',player,mode);
   if(box.custom||box.scale!==1||box.opacity!==1)
     return {...box,mode:mode||'cpu'};
-  if(mode==='cpu')
+  if(mode==='cpu'||mode==='online')
     return {x:width/2-32,y:10,w:64,h:56,cx:width/2,opacity:1,scale:1,mode:mode||'cpu'};
   const cx=vp.x+vp.w/2;
   return {x:cx-32,y:vp.y+10,w:64,h:56,cx,cy:vp.y+38,
     opacity:1,scale:1,mode:mode||'cpu',player};
 }
-export function pauseButtonLayouts(width, height, mode, hudByPlayer) {
+export function pauseButtonLayouts(width, height, mode, hudByPlayer, localPlayer=0) {
+  if(mode==='online') return [{player:localPlayer,
+    ...pauseButtonLayout(width,height,mode,hudByPlayer,localPlayer)}];
   const count=mode==='cpu'?1:playerCountForMode(mode);
   return Array.from({length:count},(_,player)=>
     ({player,...pauseButtonLayout(width,height,mode,hudByPlayer,player)}));
 }
 // Kompass folgt der Pause-Position des Spielers (Leon): fest
 // direkt unter seinem Pause-Knopf, dreht um festen Mittelpunkt.
-export function spriteCompassLayout(width, height, mode, hudByPlayer) {
+export function spriteCompassLayout(width, height, mode, hudByPlayer, localPlayer=0) {
+  if(mode==='online'){
+    const pause=pauseButtonLayout(width,height,mode,hudByPlayer,localPlayer);
+    return [{player:localPlayer,cx:pause.cx??pause.x+pause.w/2,
+      cy:pause.y+pause.h+24,length:HUD_SPEC.arrowLength,
+      color:HUD_SPEC.arrowColor,outline:HUD_SPEC.arrowOutline,
+      background:'transparent',circle:false,pointerEvents:'none'}];
+  }
   const count=mode==='cpu'?1:playerCountForMode(mode);
   return Array.from({length:count},(_,player)=>{
     const pause=pauseButtonLayout(width,height,mode,hudByPlayer,player);
@@ -1609,6 +1620,7 @@ export function makeState(mode = 'cpu', options = {}) {
   });
   return {
     mode, playerCount, t: 0, over: false, winner: null, message: '',
+    localPlayer: mode==='online'?(options.localPlayer?1:0):0,
     mapId: map.id, mapName: map.name, map,
     spritesToWin: settings.spritesToWin,
     roundsToWin: settings.roundsToWin, livesSetting: settings.lives,
@@ -1621,7 +1633,8 @@ export function makeState(mode = 'cpu', options = {}) {
     customMoves: settings.customMoves, mapPreviewMode: settings.mapPreviewMode,
     itemRules: settings.itemRules, settings,
     startPercent: settings.startPercent,
-    round: 1, roundWinner: null,
+    round: 1, roundWinner: null, roundIntermission: null,
+    botSlots: Array.isArray(options.botSlots) ? options.botSlots : null,
     hitstopT: 0, bellT: 0, bellCount: 0,
     killFx: null, killFxQueue: [], killCount: 0,
     spinWhooshCount: 0, spinWhooshLevel: 0,
@@ -1667,8 +1680,10 @@ export function loopDelta(fromX, toX) {
 // 2-Spieler-Modus (Leon): Screen vertikal halbiert (links/rechts),
 // jeder Spieler hat seinen eigenen Character und seine eigene
 // Kamera auf seiner Haelfte. Gegen CPU bleibt es ein Vollbild.
-export function splitScreenViewports(width, height, mode, playerCount) {
+export function splitScreenViewports(width, height, mode, playerCount, localPlayer=0) {
   const count=playerCount||playerCountForMode(mode);
+  if(mode==='online')
+    return [{player:localPlayer?1:0,x:0,y:0,w:width,h:height}];
   if(mode==='cpu'||count<2)
     return [{player:0,x:0,y:0,w:width,h:height}];
   if(count===2){ // vertikal halbiert links/rechts
@@ -2031,12 +2046,27 @@ export function resetRound(state) {
   state.hitstopT = 0;
   state.killFx = null; state.killFxQueue = [];
 }
+export const ROUND_ANIM_SECONDS = 2.6;
 export function winRound(state, winner, reason = '') {
-  if (!winner || state.over) return false;
+  if (!winner || state.over || state.roundIntermission) return false;
   winner.roundWins = (winner.roundWins || 0) + 1;
   state.roundWinner = winner;
   const need = state.roundsToWin || 1;
-  if (winner.roundWins >= need) {
+  const matchOver = winner.roundWins >= need;
+  // Punkt-Animation (Leon, 2026-12-29): erst klar zeigen, wer
+  // gerade einen Punkt gemacht hat (Character selbst, Name,
+  // Punktestand), danach Weiter/Beenden-Menue, dann naechste
+  // Runde. Deterministisch in der Sim (Online-Lockstep):
+  // Animation laeuft feste Zeit, Weiter kommt als Sprung-
+  // Eingabe eines echten Spielers durch den Input-Kanal.
+  state.roundIntermission = {
+    winnerId: winner.id, winnerName: winner.name,
+    charId: winner.charId, color: winner.color,
+    score: state.players.map(pl => pl.roundWins || 0),
+    matchOver, t: 0, phase: 'anim',
+  };
+  state.pointCount = (state.pointCount || 0) + 1;
+  if (matchOver) {
     state.over = true; state.winner = winner;
     state.message = `${winner.name} gewinnt das Match ${state.players.map(pl=>pl.roundWins||0).join(':')}!${reason ? ' ' + reason : ''}`;
   } else {
@@ -2046,6 +2076,14 @@ export function winRound(state, winner, reason = '') {
     state.message = `${winner.name} gewinnt die Runde! Match ${score} · Runde ${state.round} – ${need} Rundensiege zum Match`;
   }
   return true;
+}
+export function intermissionHumanSlots(state) {
+  if (state.mode === 'online') return [0, 1];
+  if (Array.isArray(state.botSlots))
+    return state.players.map((_, i) => i)
+      .filter(i => !state.botSlots.includes(i));
+  return state.mode === 'cpu' ? [0]
+    : state.players.map((_, i) => i);
 }
 export function handleKO(state, attacker, victim) {
   if (!victim || state.over) return false;
@@ -4637,6 +4675,32 @@ export function botInput(state, dt, botPlayerId = 1) {
 
 export function step(state, inputs, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
+  if (state.roundIntermission) {
+    const im = state.roundIntermission;
+    im.t += dt;
+    if (im.phase === 'anim' && im.t >= ROUND_ANIM_SECONDS)
+      im.phase = 'menu';
+    if (im.phase === 'menu' && !im.matchOver) {
+      const humans = intermissionHumanSlots(state);
+      // Online: beide muessen Weiter waehlen (Sprung-Eingabe
+      // je Spieler, deterministisch ueber Lockstep). Lokal:
+      // ein echter Spieler reicht. Bots waehlen nie.
+      const ready = state.mode === 'online'
+        ? humans.every(i => im.continueBy?.[i] ||
+            inputs[i]?.jumpPressed)
+        : humans.some(i => inputs[i]?.jumpPressed);
+      if (state.mode === 'online') {
+        im.continueBy = im.continueBy || {};
+        for (const i of humans)
+          if (inputs[i]?.jumpPressed) im.continueBy[i] = true;
+      }
+      if (ready) {
+        state.roundIntermission = null;
+        state.message = `Runde ${state.round} – los!`;
+      }
+    }
+    return state;
+  }
   if (state.over) return state;
   // Kill-Standbild (Leon): 0,15 s steht die Welt still,
   // Effekt-Zeit laeuft real weiter, danach Normaltempo.
@@ -4844,6 +4908,7 @@ if (typeof document !== 'undefined') {
   const overlay = document.getElementById('overlay');
   let state = makeState('cpu', { map: 'Grasland' });
   let paused = true; // Menues (1.0) steuern Start/Pause
+  let onlineSync = null; // Lockstep-Session (online-2)
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
@@ -6653,9 +6718,9 @@ if (typeof document !== 'undefined') {
   const pauseEls = [...document.querySelectorAll('.game-pause-button')];
   function drawSpriteCompasses() {
     const needles = spriteCompassLayout(canvas.width, canvas.height,
-      state.mode, graphics.hudByPlayer);
+      state.mode, graphics.hudByPlayer, state.localPlayer||0);
     const pauses = pauseButtonLayouts(canvas.width, canvas.height,
-      state.mode, graphics.hudByPlayer);
+      state.mode, graphics.hudByPlayer, state.localPlayer||0);
     const rect = canvas.getBoundingClientRect();
     const sx = rect.width/canvas.width, sy = rect.height/canvas.height;
     pauseEls.forEach((el,i)=>{
@@ -6724,6 +6789,65 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
   }
+  function drawRoundIntermission() {
+    const im = state.roundIntermission;
+    if (!im) return;
+    const W = canvas.width, H = canvas.height;
+    const t = im.t;
+    const pop = Math.min(1, t / 0.35);
+    const ease = 1 - Math.pow(1 - pop, 3);
+    ctx.save();
+    ctx.fillStyle = `rgba(2,6,23,${0.45 * ease})`;
+    ctx.fillRect(0, 0, W, H);
+    const cx = W / 2, groundY = H * 0.72;
+    const bounce = Math.abs(Math.sin(t * 5.2)) * 46 * ease;
+    const scale = Math.min(W, H) / 300 * (0.7 + 0.3 * ease);
+    // Konfetti-Funken (Effekt, keine Character-Animation)
+    for (let i = 0; i < 42; i++) {
+      const seed = i * 137.5;
+      const fx = ((seed * 7.3) % W + t * (20 + (i % 5) * 9)) % W;
+      const fy = ((seed * 3.1) % H + t * (46 + (i % 7) * 11)) % H;
+      ctx.fillStyle = ['#f97316','#facc15','#38bdf8','#f472b6'][i % 4];
+      ctx.globalAlpha = 0.85 * ease;
+      ctx.fillRect(fx, fy, 7, 4);
+    }
+    ctx.globalAlpha = 1;
+    // Gewinner-Character selbst, huepfend, Arme hoch (win-Pose)
+    const fake = { ...makePlayer(im.winnerId || 0, 0), x:0, y:0,
+      color: im.color, name: im.winnerName, charId: im.charId,
+      pose: 'win', grounded: false, vx: 0, attackT: 0,
+      face: 1, invuln: 0 };
+    ctx.save();
+    ctx.translate(cx - fake.w * scale / 2,
+      groundY - fake.h * scale - bounce);
+    ctx.scale(scale, scale);
+    drawDummyOn(ctx, fake);
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = 'rgba(2,6,23,.9)';
+    const title = im.matchOver
+      ? `🏆 ${im.winnerName} gewinnt das Match!`
+      : `⭐ Punkt für ${im.winnerName}!`;
+    ctx.font = `900 ${Math.round(Math.min(W,H) * 0.062)}px system-ui`;
+    ctx.lineWidth = 7;
+    ctx.strokeText(title, cx, H * 0.23);
+    ctx.fillText(title, cx, H * 0.23);
+    const scoreText = state.players.map((pl, i) =>
+      `${pl.name} ${im.score[i] || 0}`).join('  :  ');
+    let subSize = Math.round(Math.min(W,H) * 0.042);
+    const sub = `Punktestand  ${scoreText}` +
+      (im.matchOver ? '' : `   ·   Runde ${state.round}`);
+    ctx.font = `800 ${subSize}px system-ui`;
+    while (ctx.measureText(sub).width > W * 0.94 && subSize > 11) {
+      subSize -= 1;
+      ctx.font = `800 ${subSize}px system-ui`;
+    }
+    ctx.lineWidth = 5;
+    ctx.strokeText(sub, cx, H * 0.23 + Math.min(W,H) * 0.075);
+    ctx.fillText(sub, cx, H * 0.23 + Math.min(W,H) * 0.075);
+    ctx.restore();
+  }
   function draw() {
     // Auch direkt gesetzte Positionen (Screenshot/Teleport)
     // duerfen nie im Boden sichtbar sein (Leon).
@@ -6732,7 +6856,7 @@ if (typeof document !== 'undefined') {
     updateTouchDeviceVisibility();
     const viewports = photoCam.active
       ? [{ player:0, x:0, y:0, w:canvas.width, h:canvas.height }]
-      : splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length);
+      : splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length, state.localPlayer||0);
     for (const vp of viewports) {
       view = vp;
       let cam, camYv = 0;
@@ -6803,6 +6927,7 @@ if (typeof document !== 'undefined') {
     drawPercentHud(); // unten mittig, ueber dem Spiel
     drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges
     drawSpriteCompasses(); // feste orange Nadel unter Pause
+    drawRoundIntermission(); // Punkt-Animation (Leon)
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -6836,7 +6961,8 @@ if (typeof document !== 'undefined') {
       ctx.fillText(`🗺 ${state.mapName} · ✨ Sprite · 🔵 P1 · 🔴 P2 · 🟣 Gegner`,mx+10,my+20);
       ctx.restore();
     }
-    const [a, b] = state.players;
+    const a = state.players[state.localPlayer||0]||state.players[0];
+    const b = state.players[1-(state.localPlayer||0)]||state.players[1];
     const sprintBtn = document.querySelector('[data-touch="sprint"]');
     if (sprintBtn) {
       sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
@@ -6879,17 +7005,19 @@ if (typeof document !== 'undefined') {
       `❤️ Leben ${(state.livesSetting ?? pl.lives) >= 100 ? '∞' : (pl.lives ?? state.livesSetting ?? 5)} · ` +
       `Runden ${pl.roundWins || 0}/${state.roundsToWin || 1} · ` +
       `K.O. ${pl.kos} · 🪙 ${pl.coins || 0}/8`;
-    setText('score1', score(a));
-    setText('score2', score(b));
-    setText('player1Name',a.name); setText('player2Name',b.name);
+    setText('score1', score(state.players[0]));
+    setText('score2', score(state.players[1]));
+    setText('player1Name',state.players[0].name); setText('player2Name',state.players[1].name);
     setText('meta1',moveInfo); setText('meta2',state.message||'');
-    if (state.over && !resultShown) {
+    if (state.over && !resultShown &&
+        (!state.roundIntermission ||
+         state.roundIntermission.phase === 'menu')) {
       resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
+  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -7246,6 +7374,26 @@ if (typeof document !== 'undefined') {
       osc.start(t0); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  function playPointJingle() {
+    // Punkt-Jingle (Leon): kurze aufsteigende Fanfare zum
+    // Punkt, Sounds-Kategorie (sfxVolume), nicht zu laut.
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const t0 = bellCtx.currentTime;
+      const vol = (state.soundVolume ?? 0.7) * 0.32;
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
+        osc.type = 'triangle'; osc.frequency.value = freq;
+        const start = t0 + i * 0.11;
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
+        osc.connect(g); g.connect(bellCtx.destination);
+        osc.start(start); osc.stop(start + 0.36);
+      });
+    } catch {}
+  }
   function playKillSmash() {
     // Richtiger Smash-Sound (Leon): fetter eigener Impact mit
     // Bass-Drop, Knall und Blitz-Donner, synthetisiert.
@@ -7303,17 +7451,66 @@ if (typeof document !== 'undefined') {
       }
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  let roundContinueFrames = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     if (!state) return;
     acc += Math.min(0.1, (now - last) / 1000); last = now;
     const dt = 1 / 120;
     if (paused || photoCam.active) acc = 0;
-    while (acc >= dt) {
+    if (state.mode === 'online' && onlineSync && !paused &&
+        !photoCam.active) {
+      // Lockstep: lokalen Input mit Delay einplanen + senden,
+      // simulieren nur Frames mit beiden Inputs. Fehlt der
+      // Gegner-Input, wartet das Bild ehrlich (kein Raten).
+      const ls = onlineSync.lockstep;
+      let steps = Math.floor(acc / dt);
+      acc -= steps * dt;
+      while (steps-- > 0) {
+        if (ls.scheduledFrame() - ls.frame() < 240) {
+          const localIn = readInput(0);
+          if (roundContinueFrames > 0) {
+            localIn.jumpPressed = true; roundContinueFrames--;
+          }
+          const sent = ls.pushLocal(inputToWire(localIn));
+          onlineSync.sendInput?.(sent.frame, sent.mask);
+        }
+        const taken = onlineSync.desynced ? null : ls.take();
+        if (!taken) {
+          if (!onlineSync.waiting) {
+            onlineSync.waiting = true;
+            onlineSync.onWaiting?.(true);
+          }
+          acc = 0;
+          break;
+        }
+        if (onlineSync.waiting) {
+          onlineSync.waiting = false;
+          onlineSync.onWaiting?.(false);
+        }
+        const inputs = [null, null];
+        inputs[onlineSync.localPlayer] = wireToInput(taken.local);
+        inputs[1 - onlineSync.localPlayer] =
+          wireToInput(taken.remote);
+        step(state, inputs, dt);
+        if (taken.frame % 60 === 59) {
+          const sum = stateChecksum(state);
+          onlineSync.localChecks.set(taken.frame, sum);
+          onlineSync.sendChecksum?.(taken.frame, sum);
+          onlineSync.compareChecksum(taken.frame);
+        }
+      }
+    }
+    while (acc >= dt && state.mode !== 'online') {
       const pads = connectedPads();
       const inputs = state.players.map((pl,i)=>{
         const human = readInput(i);
-        if (i===0) return human;
+        if (i===0) {
+          if (roundContinueFrames > 0) {
+            human.jumpPressed = true; roundContinueFrames--;
+          }
+          return human;
+        }
         if (state.mode==='cpu') return botInput(state,dt,i);
         const assign=deviceAssignFor(i,deviceAssign,state.mode,inputMode);
         const hasDevice = assign.keyboardMouse || assign.touch ||
@@ -7321,6 +7518,10 @@ if (typeof document !== 'undefined') {
         return hasDevice ? human : botInput(state,dt,i);
       });
       step(state, inputs, dt); acc -= dt;
+    }
+    if ((state.pointCount || 0) !== pointSeen) {
+      pointSeen = state.pointCount || 0;
+      if (state.soundOn !== false) playPointJingle();
     }
     if ((state.killCount || 0) !== killSeen) {
       killSeen = state.killCount || 0;
@@ -7400,10 +7601,11 @@ if (typeof document !== 'undefined') {
   window.__snrMarkBooted?.();
 
   function start(mode, names, options = {}) {
+    if (mode !== 'online') onlineSync = null;
     resizeCanvasToStage(); // korrekte Groesse/FOV ab Frame 1
     document.body.classList.add('playing');
     document.body.dataset.mode=mode;
-    state = makeState(['cpu','2p','3p','4p'].includes(mode)?mode:'cpu', options);
+    state = makeState(['cpu','2p','3p','4p','online'].includes(mode)?mode:'cpu', options);
     // Beim Spielstart zaehlt der Connect-Zustand (Leon): Ist der
     // zugeordnete Controller verbunden, keine Touch-Knoepfe, auch
     // wenn das Menue gerade per Touch bedient wurde.
@@ -7422,6 +7624,44 @@ if (typeof document !== 'undefined') {
   // Hooks fuer die 1.0-Menues (src/menus.js)
   window.__snr2 = {
     start,
+    // Online-Match (online-2): Lockstep, lokaler Spieler 0=Host
+    // 1=Gast, eigene Kamera/HUD Vollbild, CPU aus.
+    startOnline: (cfg = {}) => {
+      const localPlayer = cfg.localPlayer ? 1 : 0;
+      onlineSync = {
+        localPlayer,
+        lockstep: createLockstep({ delay: cfg.delay }),
+        sendInput: cfg.sendInput, sendChecksum: cfg.sendChecksum,
+        onWaiting: cfg.onWaiting, onDesync: cfg.onDesync,
+        waiting: false, desynced: false,
+        localChecks: new Map(), remoteChecks: new Map(),
+        compareChecksum(frame) {
+          const l = this.localChecks.get(frame);
+          const r = this.remoteChecks.get(frame);
+          if (l === undefined || r === undefined) return true;
+          this.localChecks.delete(frame);
+          this.remoteChecks.delete(frame);
+          if (l !== r && !this.desynced) {
+            this.desynced = true;
+            this.onDesync?.(frame);
+          }
+          return l === r;
+        },
+      };
+      start('online', cfg.names, { ...(cfg.options || {}),
+        localPlayer, enemyCount: cfg.options?.enemyCount ?? 0 });
+      return onlineSync;
+    },
+    onlineRemoteInput: (frame, mask) =>
+      onlineSync?.lockstep.pushRemote(frame, mask),
+    onlineRemoteChecksum: (frame, sum) => {
+      if (!onlineSync) return;
+      onlineSync.remoteChecks.set(frame, sum >>> 0);
+      onlineSync.compareChecksum(frame);
+    },
+    roundContinue: () => { roundContinueFrames = 30; },
+    stopOnline: () => { onlineSync = null; },
+    get onlineSync() { return onlineSync; },
     state: () => state,
     giveDose: (i = 0) => state && giveDose(state, state.players[i]),
     pause: () => { paused = true; clearInputs(); },
@@ -7506,7 +7746,7 @@ if (typeof document !== 'undefined') {
     get camXs() { return camXs; },
     get camY() { return camY; },
     get camYs() { return camYs; },
-    get viewports() { return splitScreenViewports(canvas.width, canvas.height, state.mode); },
+    get viewports() { return splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length, state.localPlayer||0); },
     get state() { return state; },
     get paused() { return paused; },
     photoCam,
@@ -7557,8 +7797,12 @@ if (typeof document !== 'undefined') {
            { side:1, knee:{x:cx+14,y:68}, foot:{x:cx+20,y:82} }]
         : [{ side:-1, knee:{x:cx-6,y:76}, foot:{x:cx-9,y:93} },
            { side:1, knee:{x:cx+8,y:76}, foot:{x:cx+13,y:93} }],
-      backArm: { elbow:{x:cx-22,y:52}, hand:{x:cx-26,y:72} },
-      cannon: ext
+      backArm: pose === 'win'
+        ? { elbow:{x:cx-24,y:34}, hand:{x:cx-30,y:12} }
+        : { elbow:{x:cx-22,y:52}, hand:{x:cx-26,y:72} },
+      cannon: pose === 'win'
+        ? { elbow:{x:cx+24,y:34}, hand:{x:cx+32,y:10} }
+        : ext
         ? { elbow:{x:cx+6+DUMMY.upperArm,y:DUMMY.shoulderY},
             hand:{x:cx+6+ARM_LENGTH,y:DUMMY.shoulderY} }
         : { elbow:{x:cx+18,y:50}, hand:{x:cx+30,y:68} },
@@ -7576,5 +7820,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-overlay-photo-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-2',{updateViaCache:'none'}).catch(() => {});
 }

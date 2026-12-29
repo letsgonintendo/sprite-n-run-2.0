@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=bind-overlay-photo-1">
+  <link rel="stylesheet" href="styles.css?v=online-2">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -332,6 +332,11 @@
               <span class="fly-label cat-label">Audio</span>
               <span class="fly-sub cat-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span>
             </button>
+            <button class="fly-item cat-bar" id="onlineConfigButton" type="button" data-cat="online-config">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🌐</span>
+              <span class="fly-label cat-label">Online Konfiguration</span>
+              <span class="fly-sub cat-sub">Relay erzwingen · Diagnose</span>
+            </button>
             <button class="fly-item cat-bar" id="hudConfigButton" type="button" data-cat="hud">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🧩</span>
               <span class="fly-label cat-label">HUD konfigurieren</span>
@@ -643,12 +648,14 @@
               zurück und wählst neu. Bei „Start Game?“ startet die <strong>A-Taste oder
               die Start-Taste (Plus)</strong> – Tippen geht natürlich auch.</p>
             <h3>🌐 Versus Online</h3>
-            <p>Im Hauptmenü <strong>Versus Online</strong> wählen: Einer erstellt einen Raum
-              und gibt den <strong>6-stelligen Code</strong> weiter, der andere tritt damit bei –
-              Peer-to-Peer, ohne Account und kostenlos. Der Host wählt die Map, jeder wählt
-              seinen eigenen Charakter (B nimmt die eigene Wahl zurück), dann bestätigen
-              beide <strong>„Start Game?“</strong> mit A, Start-Taste oder Tippen.
-              Beide brauchen Internet; bei schwacher Verbindung kann es kurz warten.</p>
+            <p>Im Hauptmenü <strong>Versus Online</strong> wählen: Einer tippt
+              <strong>Raum erstellen</strong> und teilt den <strong>6-stelligen Code</strong>,
+              den Einladungslink oder den QR-Code. Der andere gibt den Code ein (oder öffnet
+              den Link) und tippt <strong>Raum beitreten</strong> – Peer-to-Peer, ohne Account
+              und kostenlos. In der Lobby wählt jeder seinen Charakter, der Host Map und
+              Spieleinstellungen, beide drücken <strong>Bereit</strong>, der Host startet.
+              Pause pausiert beide. Beide brauchen Internet; bei schwacher Verbindung
+              kann das Spiel kurz auf den Mitspieler warten.</p>
             <h3>⬆️⬇️ Richtungsangriffe (Mori &amp; Leon)</h3>
             <p>Mori und Leon können jetzt wie Eduard nach oben angreifen –
               und zusätzlich nach unten: Rechten Stick (oder Look-Taste /
@@ -708,85 +715,124 @@
           </div>
         </section>
 
-        <!-- 7b) Versus Online -->
+        <!-- 7b) Versus Online: NUR drei Balken (Leon, 2026-12-29) -->
         <section class="screen screen--online hidden" id="screenOnline" data-screen="online" aria-label="Versus Online">
           <h2 class="menu-heading">🌐 Versus Online</h2>
-          <p class="menu-summary">Peer-to-Peer ohne Account und ohne Kosten.
-            Einer erstellt einen Raum und schickt den Code, der andere tritt bei.</p>
-          <nav class="menu-list" aria-label="Online">
+          <nav class="fly-menu cat-menu online-menu" aria-label="Online">
+            <button class="fly-item cat-bar cat-online-create" id="onlineGoCreate" type="button" data-cat="online-create">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🏠</span>
+              <span class="fly-label cat-label">Raum erstellen</span>
+              <span class="fly-sub cat-sub">Eigener Raum für dich und deinen Mitspieler</span>
+            </button>
+            <button class="fly-item cat-bar cat-online-join" id="onlineGoJoin" type="button" data-cat="online-join">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">▶</span>
+              <span class="fly-label cat-label">Raum beitreten</span>
+              <span class="fly-sub cat-sub">Mit dem Code deines Mitspielers</span>
+            </button>
+            <button class="fly-item cat-bar cat-online-lobby" id="lobbyOpen" type="button" data-cat="online-lobby">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">📋</span>
+              <span class="fly-label cat-label">Lobby Liste</span>
+              <span class="fly-sub cat-sub">Offene Räume mit Filtern</span>
+            </button>
+          </nav>
+        </section>
+
+        <!-- Raum erstellen: Sichtbarkeit + Code/Link/QR -->
+        <section class="screen screen--online-create hidden" id="screenOnlineCreate" data-screen="onlineCreate" aria-label="Raum erstellen">
+          <h2 class="menu-heading">🏠 Raum erstellen</h2>
+          <p class="online-steps-line" id="onlineSteps">1 · Sichtbarkeit wählen &nbsp;→&nbsp; 2 · Raum erstellen &nbsp;→&nbsp; 3 · Code teilen &nbsp;→&nbsp; 4 · Mitspieler tritt bei</p>
+          <nav class="menu-list" aria-label="Raum erstellen">
             <button class="menu-item menu-bar" id="lobbyVisibility" type="button"><span id="lobbyVisibilityLabel">👁️ Sichtbarkeit: Öffentlich</span><span class="menu-sub">Tippen wechselt: Öffentlich → Privat (Einladung) → Nur Code → Nur Freunde</span></button>
             <button class="menu-item menu-bar primary" id="onlineHost" type="button">🏠 Raum erstellen<span class="menu-sub">Du bekommst einen Code zum Weitergeben</span></button>
             <div class="online-code menu-card hidden" id="onlineCodeBox">
               <span>Dein Raum-Code:</span>
               <strong id="onlineCode">––––––</strong>
-              <span class="menu-sub">Warte auf Mitspieler …</span>
+              <canvas id="onlineQr" width="180" height="180" aria-label="QR-Code zum Beitreten"></canvas>
+              <span class="menu-sub" id="onlineCodeHint">Warte auf Mitspieler …</span>
               <button class="menu-item menu-bar" id="lobbyInvite" type="button">🔗 Einladung teilen (Link kopieren)</button>
             </div>
-            <button class="menu-item menu-bar" id="lobbyOpen" type="button">📋 Lobby-Liste<span class="menu-sub">Öffentliche Lobbys mit Filtern + Freunde</span></button>
-            <div class="online-join">
-              <input class="menu-input" id="onlineJoinCode" type="text" maxlength="10" autocomplete="off"
-                     autocapitalize="characters" autocorrect="off" spellcheck="false"
-                     enterkeyhint="go" placeholder="CODE" aria-label="Raum-Code eingeben">
-              <button class="menu-item menu-bar primary alt" id="onlineJoin" type="button">▶ Raum beitreten</button>
-            </div>
-            <button class="menu-item menu-bar" id="onlineRelay" type="button"><span id="onlineRelayLabel">🛰️ Relay erzwingen: Aus</span><span class="menu-sub">Für Mobilfunk/strenges WLAN. Sonst wechselt das Spiel bei Hängern automatisch in den Relay-Modus.</span></button>
-            <p class="online-status" id="onlineStatus">Nicht verbunden.</p>
+            <p class="online-status online-status-text" id="onlineStatus">Nicht verbunden.</p>
             <div class="online-actions">
-              <button class="menu-item menu-bar" id="onlineCancel" type="button">✕ Warteschlange verlassen</button>
+              <button class="menu-item menu-bar" id="onlineCancel" type="button">✕ Abbrechen</button>
               <button class="menu-item menu-bar" id="onlineRetry" type="button">↻ Erneut versuchen</button>
               <button class="menu-item menu-bar" id="onlineDiagnose" type="button">📋 Diagnose kopieren</button>
             </div>
-
-          <div class="voice-box menu-card" id="voiceBox">
-            <strong>🎙️ Voice Chat</strong>
-            <span class="menu-sub" id="voiceStatus">Aus. Mikrofon wird erst nach Antippen angefragt.</span>
-            <button class="menu-item menu-bar" id="voiceToggle" type="button">🎙️ Voice an/aus</button>
-            <button class="menu-item menu-bar" id="voiceMute" type="button">🔇 Stumm: Aus</button>
-            <button class="menu-item menu-bar" id="voicePtt" type="button">🎤 Push-to-Talk: Aus</button>
-            <span class="menu-sub">Mikrofon, Lautsprecher und Stimmen-Lautstärke: Einstellungen → Audio.</span>
-            <span class="menu-sub" id="voiceHint"></span>
-          </div>
           </nav>
-          <p class="hint">Beide brauchen Internet. Der Host wählt die Map, jeder wählt
-            seinen Charakter, dann bestätigen beide „Start Game?“.</p>
-        </section>
-
-
-        <!-- 7d) Lobby-Liste (V12) -->
-        <section class="screen screen--lobby hidden" id="screenLobby" data-screen="lobby" aria-label="Lobby-Liste">
-          <h2 class="menu-heading">📋 Lobby-Liste</h2>
-          <p class="menu-summary" id="lobbyStatus">Öffentliche Lobbys werden geladen …</p>
-          <div class="lobby-filters">
-            <label>Map <select id="lobbyFilterMap" class="menu-input"><option value="any">Alle Maps</option></select></label>
-            <label>Sprites <select id="lobbyFilterStars" class="menu-input"><option value="any">Egal</option></select></label>
-            <label>Leben <select id="lobbyFilterLives" class="menu-input"><option value="any">Egal</option></select></label>
-            <label>Runden <select id="lobbyFilterRounds" class="menu-input"><option value="any">Egal</option></select></label>
-            <label>Items <select id="lobbyFilterItems" class="menu-input">
-              <option value="any">Egal</option><option value="alle">Alle Items</option>
-              <option value="keine">Keine Items</option><option value="klassiker">Nur Klassiker</option>
-              <option value="custom">Eigene Regeln</option></select></label>
-            <button class="menu-item menu-bar" id="lobbyFriendsOnly" type="button">⭐ Nur Freunde: Aus</button>
-            <button class="menu-item menu-bar" id="lobbyRefresh" type="button">↻ Aktualisieren</button>
-          </div>
-          <div class="lobby-list" id="lobbyList" aria-label="Offene Lobbys"></div>
-          <h3 class="lobby-sub">⭐ Freunde (lokal gespeichert)</h3>
+          <h3 class="lobby-sub">⭐ Freunde einladen (lokal gespeichert)</h3>
           <div class="online-code menu-card">
             <span>Dein Freundescode:</span>
             <strong id="ownFriendCode">––––-––––</strong>
             <button class="menu-item menu-bar" id="friendCodeShare" type="button">🔗 Freundescode teilen</button>
-            <span class="menu-sub">Freunde geben deinen Code ein und schicken dir eine Anfrage.
-              Kein Account nötig, Name frei wählbar.</span>
+            <span class="menu-sub">Freunde werden lokal gespeichert (kein Account, kein Server); eingeladen wird per Raum-Code oder Link.</span>
           </div>
           <div class="lobby-friends" id="lobbyFriends"></div>
           <div class="online-join">
             <input class="menu-input" id="friendName" type="text" maxlength="16" placeholder="Freund-Name (optional)" aria-label="Freund-Name">
             <input class="menu-input" id="friendCode" type="text" maxlength="10" autocapitalize="characters" placeholder="FREUNDESCODE" aria-label="Freund-Code">
-            <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Freundschaftsanfrage senden</button>
+            <button class="menu-item menu-bar" id="friendAdd" type="button">＋ Freund lokal speichern</button>
           </div>
-          <nav class="menu-list"><button class="menu-item menu-bar" id="lobbyLeaveQueue" type="button">✕ Warteschlange verlassen</button></nav>
-          <p class="hint">Lobbys sind temporäre Registrierungen: Sie verschwinden automatisch,
-            wenn der Host schließt oder der Heartbeat ausbleibt. Kein Account, keine Kosten –
-            die Liste hängt an einem Directory-Peer, per Code geht Beitreten immer.</p>
+        </section>
+
+        <!-- Raum beitreten: nur Code-Fenster -->
+        <section class="screen screen--online-join hidden" id="screenOnlineJoin" data-screen="onlineJoin" aria-label="Raum beitreten">
+          <h2 class="menu-heading">▶ Raum beitreten</h2>
+          <p class="menu-summary">Code vom Mitspieler eingeben:</p>
+          <nav class="menu-list" aria-label="Raum beitreten">
+            <div class="online-join-window menu-card">
+              <input class="menu-input online-code-input" id="onlineJoinCode" type="text" maxlength="10" autocomplete="off"
+                     autocapitalize="characters" autocorrect="off" spellcheck="false"
+                     enterkeyhint="go" placeholder="CODE" aria-label="Raum-Code eingeben">
+              <button class="menu-item menu-bar primary" id="onlineJoin" type="button">▶ Beitreten</button>
+            </div>
+            <p class="online-status online-status-text">Nicht verbunden.</p>
+            <div class="online-actions">
+              <button class="menu-item menu-bar" id="onlineJoinCancel" type="button">✕ Abbrechen</button>
+              <button class="menu-item menu-bar" id="onlineJoinDiagnose" type="button">📋 Diagnose kopieren</button>
+            </div>
+          </nav>
+        </section>
+
+        <!-- Verbundene Lobby: Charakter/Map/Bereit/Start + Voice -->
+        <section class="screen screen--online-lobby hidden" id="screenOnlineLobby" data-screen="onlineLobby" aria-label="Online-Lobby">
+          <h2 class="menu-heading">🏠 Online-Lobby</h2>
+          <p class="online-status online-status-text">Verbunden.</p>
+          <div class="online-lobby menu-card" id="onlineLobby">
+            <span class="menu-sub" id="onlineLobbyInfo">Verbunden.</span>
+            <div class="online-players">
+              <div class="online-player" id="onlinePlayer0"></div>
+              <div class="online-player" id="onlinePlayer1"></div>
+            </div>
+            <div class="online-cycle">
+              <button class="menu-item menu-bar" id="onlineCharPrev" type="button">◀ Charakter</button>
+              <button class="menu-item menu-bar" id="onlineCharNext" type="button">Charakter ▶</button>
+            </div>
+            <div class="online-cycle" id="onlineMapRow">
+              <button class="menu-item menu-bar" id="onlineMapPrev" type="button">◀ Map</button>
+              <span class="online-map-name" id="onlineMapName"></span>
+              <button class="menu-item menu-bar" id="onlineMapNext" type="button">Map ▶</button>
+            </div>
+            <span class="menu-sub" id="onlineSettingsInfo"></span>
+            <button class="menu-item menu-bar" id="onlineReady" type="button">✓ Bereit</button>
+            <button class="menu-item menu-bar primary hidden" id="onlineStart" type="button">▶ Start Game?</button>
+            <button class="menu-item menu-bar" id="onlineLeave" type="button">✕ Raum verlassen</button>
+          </div>
+          <p class="hint">Der Host wählt Map und Spieleinstellungen, jeder seinen eigenen Charakter, beide drücken „Bereit“, der Host startet. Pause pausiert beide.</p>
+        </section>
+
+        <!-- Lobby Liste: ausschließlich offene Lobbys + Filter -->
+        <section class="screen screen--lobby hidden" id="screenLobby" data-screen="lobby" aria-label="Lobby Liste">
+          <h2 class="menu-heading">📋 Lobby Liste</h2>
+          <p class="menu-summary" id="lobbyStatus">Offene Räume werden geladen …</p>
+          <div class="lobby-filters">
+            <label>Map <select id="lobbyFilterMap" class="menu-input"><option value="any">Alle Maps</option></select></label>
+            <label>Sprites <select id="lobbyFilterStars" class="menu-input"><option value="any">Egal</option></select></label>
+            <label>Leben <select id="lobbyFilterLives" class="menu-input"><option value="any">Egal</option></select></label>
+            <label>Runden <select id="lobbyFilterRounds" class="menu-input"><option value="any">Egal</option></select></label>
+            <button class="menu-item menu-bar" id="lobbyFriendsOnly" type="button">⭐ Nur Freunde: Aus</button>
+            <button class="menu-item menu-bar" id="lobbyRefresh" type="button">↻ Aktualisieren</button>
+          </div>
+          <div class="lobby-list" id="lobbyList" aria-label="Offene Lobbys"></div>
+          <p class="hint">Nur offene, öffentliche Räume stehen hier und verschwinden, wenn der Host schließt oder jemand beitritt. Per Code geht Beitreten immer.</p>
         </section>
 
         <!-- 7c) Item-Raster -->
@@ -884,6 +930,24 @@
             </label>
             <span class="menu-sub" id="audioSpeakerHint"></span>
           </div>
+                  <div class="voice-box menu-card" id="voiceBox">
+            <strong>🎙️ Voice Chat</strong>
+            <span class="menu-sub" id="voiceStatus">Aus. Mikrofon wird erst nach Antippen angefragt.</span>
+            <button class="menu-item menu-bar" id="voiceToggle" type="button">🎙️ Voice an/aus</button>
+            <button class="menu-item menu-bar" id="voiceMute" type="button">🔇 Stumm: Aus</button>
+            <button class="menu-item menu-bar" id="voicePtt" type="button">🎤 Push-to-Talk: Aus</button>
+            <span class="menu-sub">Voice nutzt Mikrofon/Lautsprecher von hier. Push-to-Talk: Knopf gedrückt halten.</span>
+            <button class="menu-item menu-bar hidden" id="voicePttHold" type="button">🎤 Gedrückt halten zum Sprechen</button>
+            <span class="menu-sub" id="voiceHint"></span>
+          </div>
+</section>
+        <!-- Online Konfiguration (Leon): Relay + Diagnose -->
+        <section class="screen screen--online-config hidden" id="screenOnlineConfig" data-screen="onlineConfig" aria-label="Online Konfiguration">
+          <h2 class="menu-heading">🌐 Online Konfiguration</h2>
+          <nav class="menu-list" aria-label="Online Konfiguration">
+            <button class="menu-item menu-bar" id="onlineRelay" type="button"><span id="onlineRelayLabel">🛰️ Relay erzwingen: Aus</span><span class="menu-sub">An: Verbindung läuft immer über das Relay (Mobilfunk/strenges WLAN). Aus: direkt, bei Hängern wechselt das Spiel automatisch ins Relay.</span></button>
+            <button class="menu-item menu-bar" id="onlineConfigDiagnose" type="button">📋 Diagnose kopieren<span class="menu-sub">Verbindungs-Schritt und Fehlercode für den Support</span></button>
+          </nav>
         </section>
 
         <!-- HUD konfigurieren (Leon): jeder Spieler eigenes
@@ -911,7 +975,7 @@
           <h2 class="result-winner" id="resultWinner">Sieger!</h2>
           <p class="result-sub" id="resultSub"></p>
           <div class="result-stats" id="resultStats" role="table" aria-label="Match-Statistiken"></div>
-          <p class="hint result-hint" id="resultHint">Beide Spieler bestätigen, dann geht es zurück zur Map-Wahl.</p>
+          <p class="hint result-hint" id="resultHint">Weiter: Rematch · Beenden: Hauptmenü</p>
           <nav class="result-confirms" id="resultConfirms" aria-label="Ergebnis bestätigen"></nav>
         </section>
       </div>
@@ -964,6 +1028,17 @@
         </div>
       </div>
 
+      <!-- Weiter/Beenden nach Punkt-Animation (Leon, 2026-12-29) -->
+      <div class="round-menu hidden" id="roundMenu" role="dialog"
+           aria-modal="true" aria-labelledby="roundMenuTitle">
+        <h2 class="round-menu-title" id="roundMenuTitle">Punkt!</h2>
+        <p class="round-menu-sub" id="roundMenuSub"></p>
+        <nav class="menu-list round-menu-list" aria-label="Runde">
+          <button class="menu-item menu-bar primary" id="roundContinue" type="button">▶ Weiter<span class="menu-sub">Nächste Runde starten</span></button>
+          <button class="menu-item menu-bar" id="roundQuit" type="button">✕ Beenden<span class="menu-sub">Zurück ins Menü</span></button>
+        </nav>
+      </div>
+
       <button class="start-bar flame-bar start-game-bar hidden" id="startBar" type="button" data-action="start-game" data-ready="false">🔥 Start Game? 🔥</button>
       <div class="editor hidden" id="editorPanel" aria-label="Steuerung anpassen"></div>
       <div class="toast hidden" id="toast" role="status"></div>
@@ -1006,8 +1081,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=bind-overlay-photo-1"></script>
-    <script type="module" src="src/basic.js?v=bind-overlay-photo-1"></script>
-    <script type="module" src="src/menus.js?v=bind-overlay-photo-1"></script>
+    <script type="module" src="src/browser-guard.js?v=online-2"></script>
+    <script type="module" src="src/basic.js?v=online-2"></script>
+    <script type="module" src="src/menus.js?v=online-2"></script>
 </body>
 </html>

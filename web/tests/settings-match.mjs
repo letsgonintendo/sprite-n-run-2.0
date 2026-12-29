@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeState, collectSprite, handleKO, botProfile, botInput,
-  itemBoxKind, itemAllowed, stepPlayer } from '../src/basic.js';
+  itemBoxKind, itemAllowed, stepPlayer, step,
+  ROUND_ANIM_SECONDS } from '../src/basic.js';
 let n=0; const ok=(c,m)=>{assert.ok(c,m);n++;};
 
 // Alle Match-Einstellungen kommen im State an (Leon)
@@ -27,6 +28,13 @@ collectSprite(r,r.players[0]);
 ok(!r.over && r.round===2 && r.players[0].roundWins===1,'Rundensieg -> Runde 2');
 ok(r.players.every(p=>p.sprites===0 && p.lives===3),'Runde reset: Sprites/Leben');
 ok(r.enemies.length===4,'Gegner in neuer Runde wieder da');
+// Punkt-Animation + Weiter-Menue vor naechster Runde (Leon)
+ok(r.roundIntermission?.phase==='anim','Punkt-Animation laeuft');
+for(let i=0;i<Math.ceil(ROUND_ANIM_SECONDS*120)+2;i++)
+  step(r,[{},{}],1/120);
+ok(r.roundIntermission?.phase==='menu','Weiter/Beenden erscheint');
+step(r,[{jumpPressed:true},{}],1/120);
+ok(!r.roundIntermission,'Weiter startet Runde 2');
 collectSprite(r,r.players[0]); collectSprite(r,r.players[0]);
 ok(r.over && r.winner===r.players[0] && r.players[0].roundWins===2,'Match-Sieg nach 2 Runden');
 // Leben: K.O. kostet Leben, 0 Leben = Runde fuer Gegner

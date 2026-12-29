@@ -111,5 +111,5 @@ ok(menus.includes('Math.max(.55,Math.min(1'),'Deckkraft mindestens .55');
 ok(menus.includes('Math.max(56,Math.min(170'),'Groesse mindestens 56');
 ok(menus.includes("if(!name){ applyGraphics(); applyTouchLayout(); }"),
    'beim Gameplay-Start neu angewendet');
-ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1'),'Cache-Bust');
+ok(html.includes('online-2')&&sw.includes('online-2'),'Cache-Bust');
 console.log(`touch-visible tests ${n} ok`);

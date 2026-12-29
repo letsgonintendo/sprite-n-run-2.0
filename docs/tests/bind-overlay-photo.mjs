@@ -1,4 +1,4 @@
-// bind-overlay-photo-1 (Leon, 2026-12-29): Belegungs-Overlay
+// online-2 (Leon, 2026-12-29): Belegungs-Overlay
 // ploppt in oberer Haelfte auf + blockiert darunter, alle
 // Elemente horizontal/vertikal, Foto ohne Squeeze/Hintergrund-
 // Verschiebung und mit Map-Wiederholung statt Luecken,
@@ -105,8 +105,8 @@ ok(html.includes('id="difficultyBarWrap"') &&
    html.includes('id="difficultyFog"') &&
    html.includes('id="difficultyBarLabel"'),
    'Schwierigkeitsbalken mit Nebel im HTML');
-ok(menus.includes('function openDifficulty()') &&
-   menus.includes('cpuInMatch()&&!difficultyDone') &&
+ok(menus.includes('function openDifficulty(slot)') &&
+   menus.includes('openDifficulty(cpuSlot)') &&
    menus.includes("wrap.style.setProperty('--diff',diff)"),
    'Balken erscheint nach CPU-Wahl, --diff steuert Nebel/Blitze');
 ok(css.includes('.difficulty-fog{') &&
@@ -117,11 +117,12 @@ ok(menus.includes('function playDifficultySound(level)') &&
    menus.includes('selection.sfxVolume') &&
    menus.includes('level>=10'),
    'Sound beim Verstellen, Stufe 10 kraeftiger, Audio-Kategorie');
-ok(menus.includes('selection.botLevel=Math.max(1,Math.min(10') &&
+ok(menus.includes('selection.botLevels[slot]=lv') &&
+   menus.includes('selection.botLevel=lv') &&
    menus.includes('refreshSettings();'),
    'Stufe synchron mit Spieleinstellungen-CPU-Regler');
 ok(menus.includes("if(difficultyOpen){") &&
-   menus.includes('setDifficulty(selection.botLevel+'),
+   menus.includes('setDifficulty(currentDifficultyLevel()+'),
    'Navigation links/rechts/runter/hoch im Balken');
 
 // 6) Standard-Start-Prozent 150 %, Migration ehrlich
@@ -145,7 +146,7 @@ ok(menus.includes('startPercent:150,') &&
   ok(s.players[0].percent === 150, 'Rundenstart mit 150 %');
 }
 ok(html.includes('150 % pro Leben') &&
-   html.includes('bind-overlay-photo-1') &&
-   sw.includes('bind-overlay-photo-1'),
-   'Hilfe + Cache-Bust bind-overlay-photo-1');
+   html.includes('online-2') &&
+   sw.includes('online-2'),
+   'Hilfe + Cache-Bust online-2');
 console.log(`bind-overlay-photo tests ${n} ok`);

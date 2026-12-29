@@ -1,0 +1,1623 @@
+// Sprite N Run 2.0 Online (online-2): kostenloses WebRTC-P2P fuer
+// 2 Spieler, ohne eigenen Server und ohne Account.
+//
+// Transport: PeerJS (vendored in src/vendor/peerjs.min.js, MIT) +
+// oeffentlicher PeerJS-Broker nur fuer die Vermittlung. Spieldaten
+// laufen direkt per WebRTC-DataChannel zwischen den Geraeten.
+// Haengt die Direktverbindung (ICE), wechselt die Session
+// automatisch auf das kostenlose PeerJS-TURN-Relay (UDP+TCP),
+// gleicher Raum-Code. Fallback ohne Broker: manuelle SDP-Codes.
+// Raum-Prefix "snr2-" trennt 2.0 Raeume von 1.0 (Backup).
+// Der 6-Zeichen-Code ist kein Passwort: Wer ihn kennt, kann
+// beitreten. Fuer ein Freundschaftsspiel ok.
+// Match-Sync: deterministischer Lockstep (gleiche Inputs, gleicher
+// fester 120-Hz-Schritt auf beiden Geraeten) + periodische
+// Zustands-Checksumme; Abweichung wird ehrlich gemeldet.
+
+// ---------------------------------------------------------------------------
+// Reine Logik (in Node testbar)
+// ---------------------------------------------------------------------------
+
+// Gut tippbares Alphabet ohne Verwechsler (kein 0/O, 1/I/L).
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 6;
+export const ROOM_CODE_PREFIX = 'snr2-';
+
+// Erzeugt einen 6-Zeichen-Raum-Code. rand: Funktion wie Math.random ([0,1)).
+// V13.1: Codes mit SNR-Anfang werden neu gewürfelt – sie sehen aus wie
+// das optionale "snr-"-Präfix und waren früher gar nicht eintippbar
+// (normalizeRoomCode hat das SNR weggeschnitten). Der Normalizer
+// akzeptiert solche Alt-Codes trotzdem noch (siehe unten).
+export function makeRoomCode(rand) {
+  const next = typeof rand === 'function' ? rand : Math.random;
+  const roll = () => {
+    let code = '';
+    for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+      let r = Number(next());
+      if (!Number.isFinite(r)) r = 0;
+      r = Math.min(0.999999999, Math.max(0, r));
+      code += ROOM_CODE_ALPHABET[Math.floor(r * ROOM_CODE_ALPHABET.length)];
+    }
+    return code;
+  };
+  let code = roll();
+  for (let attempt = 0; attempt < 16 && code.startsWith('SNR'); attempt++) {
+    code = roll();
+  }
+  // Pathologisches rand (liefert immer SNR…): deterministisch ausweichen,
+  // statt endlos zu würfeln.
+  if (code.startsWith('SNR')) code = 'A' + code.slice(1);
+  return code;
+}
+
+// Normalisiert Eingaben wie " snr-ab3k9z " -> "AB3K9Z". null wenn ungültig.
+// Das SNR-Präfix wird nur geschnitten, wenn danach noch ein voller
+// 6-Zeichen-Code übrig bleibt (Gesamtlänge 9): ein echter Alt-Code wie
+// "SNRABC" (6 Zeichen, von makeRoomCode vor V13.1 erzeugt) bleibt als
+// Code gültig und eintippbar.
+export function normalizeRoomCode(code) {
+  if (typeof code !== 'string') return null;
+  let c = code.trim().toUpperCase().replace(/[\s-]/g, '');
+  if (c.length === ROOM_CODE_LENGTH + 4 && c.startsWith('SNR2')) c = c.slice(4);
+  else if (c.length === ROOM_CODE_LENGTH + 3 && c.startsWith('SNR')) c = c.slice(3);
+  if (c.length !== ROOM_CODE_LENGTH) return null;
+  for (const ch of c) if (!ROOM_CODE_ALPHABET.includes(ch)) return null;
+  return c;
+}
+
+export function isValidRoomCode(code) {
+  return normalizeRoomCode(code) !== null;
+}
+
+// Nachrichten: flaches JSON-Objekt mit String-Feld `type`.
+// Reservierte interne Typen (werden nicht an onMessage durchgereicht):
+// '__ping', '__pong', '__bye'. Alle anderen Typen sind frei wählbar,
+// z. B. 'hello', 'config', 'start', 'input', 'hash'.
+export const ONLINE_MAX_MESSAGE_BYTES = 65536;
+const snrOnlineTypeRe = /^[A-Za-z0-9_-]{1,32}$/;
+
+function snrOnlineIsPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+// obj -> JSON-String. Wirft TypeError bei ungültiger Nachricht.
+export function encodeMessage(obj) {
+  if (!snrOnlineIsPlainObject(obj)) throw new TypeError('Nachricht muss ein Objekt sein');
+  if (typeof obj.type !== 'string' || !snrOnlineTypeRe.test(obj.type)) {
+    throw new TypeError('Nachricht braucht einen gültigen type (1-32 Zeichen)');
+  }
+  const str = JSON.stringify(obj);
+  if (str.length > ONLINE_MAX_MESSAGE_BYTES) throw new TypeError('Nachricht zu groß');
+  return str;
+}
+
+// JSON-String -> Objekt oder null (ungültig wird abgelehnt, nie geworfen).
+export function decodeMessage(str) {
+  if (typeof str !== 'string' || str.length === 0 || str.length > ONLINE_MAX_MESSAGE_BYTES) {
+    return null;
+  }
+  let obj;
+  try { obj = JSON.parse(str); } catch { return null; }
+  if (!snrOnlineIsPlainObject(obj)) return null;
+  if (typeof obj.type !== 'string' || !snrOnlineTypeRe.test(obj.type)) return null;
+  return obj;
+}
+
+// Input <-> Bitmaske. Reihenfolge = Bit-Position. Die ersten 10 Felder sind
+// der V8-Vertrag; sneak + *Pressed kommen aus dem bestehenden Input-Objekt
+// (game.js blankInput) dazu, damit der Integrator nichts umbauen muss.
+// V13.1: longJump/look*/mapPreview/pushToTalk (+ *Pressed) fehlten im
+// Wire-Format – online kamen Weitsprung, Schauen, Map-Preview und PTT
+// beim Gegner nie an. Sie werden NUR hinten angehängt (Bits 17-25):
+// alte Clients ignorieren die hohen Bits, neue lesen alte Masken mit
+// false für die neuen Felder. Reihenfolge nie umsortieren!
+export const INPUT_FIELDS = [
+  'left','right','up','down','jump','quick','special','shield',
+  'grab','pound','ladder','sprint','sprintHeld','sprintHoldMode',
+  'jumpPressed','quickPressed','specialPressed','shieldPressed',
+  'grabPressed','poundPressed','ladderPressed','sprintPressed',
+  'attack','attackPressed'
+];
+
+export function inputToWire(input) {
+  if (!snrOnlineIsPlainObject(input)) return 0;
+  let mask = 0;
+  for (let i = 0; i < INPUT_FIELDS.length; i++) {
+    if (input[INPUT_FIELDS[i]]) mask |= (1 << i);
+  }
+  return mask;
+}
+
+// Akzeptiert die Bitmaske als Zahl oder als [mask] (z. B. aus [frame, mask]).
+export function wireToInput(wire) {
+  let mask = Array.isArray(wire) ? wire[0] : wire;
+  mask = Number.isFinite(mask) ? (mask | 0) : 0;
+  const input = {};
+  for (let i = 0; i < INPUT_FIELDS.length; i++) {
+    input[INPUT_FIELDS[i]] = (mask & (1 << i)) !== 0;
+  }
+  return input;
+}
+
+// FNV-1a (32 Bit) über einen String -> vorzeichenlose Ganzzahl.
+// Für Determinismus-Checks: beide Seiten hashen ihren Spielstand-String
+// (z. B. JSON aus Positionen/Scores) und vergleichen die Zahl.
+export function hashState(str) {
+  const s = typeof str === 'string' ? str : String(str ?? '');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    hash ^= s.charCodeAt(i) & 0xff;
+    hash = Math.imul(hash, 0x01000193);
+    // Zweites Byte für Zeichen > 255, damit Umlaute/Unicode nicht kollidieren.
+    const hi = s.charCodeAt(i) >> 8;
+    if (hi) {
+      hash ^= hi;
+      hash = Math.imul(hash, 0x01000193);
+    }
+  }
+  return hash >>> 0;
+}
+
+// Zustandsmaschine der Session. transition() gibt false zurück und ändert
+// nichts, wenn der Übergang nicht erlaubt ist.
+export const ONLINE_STATES = ['idle', 'connecting', 'waiting', 'connected', 'closed', 'error'];
+const snrOnlineTransitions = {
+  idle: ['connecting', 'closed', 'error'],
+  connecting: ['waiting', 'connected', 'error', 'closed'],
+  waiting: ['connected', 'connecting', 'error', 'closed'],
+  connected: ['connecting', 'error', 'closed'],
+  error: ['connecting', 'closed', 'idle'],
+  closed: ['connecting', 'idle']
+};
+
+export function createStateMachine(initial = 'idle') {
+  let current = ONLINE_STATES.includes(initial) ? initial : 'idle';
+  return {
+    state: () => current,
+    can: (to) => to === current || (snrOnlineTransitions[current] || []).includes(to),
+    transition(to) {
+      if (to === current) return true;
+      if (!(snrOnlineTransitions[current] || []).includes(to)) return false;
+      current = to;
+      return true;
+    },
+    reset() { current = 'idle'; return current; }
+  };
+}
+
+// --- Manuelle SDP-Codes (Fallback ohne Broker) ------------------------------
+// Format: 'SNR1.' + base64url(JSON {v:1, kind:'offer'|'answer', sdp}).
+// Die Codes sind lang (SDP, oft 1-2 KB): zum Kopieren/Einfügen oder als QR,
+// nicht zum Abtippen.
+
+function snrOnlineB64UrlEncode(str) {
+  const b64 = btoa(unescape(encodeURIComponent(str)));
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function snrOnlineB64UrlDecode(str) {
+  let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  return decodeURIComponent(escape(atob(b64)));
+}
+
+export function encodeManualCode(obj) {
+  if (!snrOnlineIsPlainObject(obj)) throw new TypeError('Manueller Code braucht ein Objekt');
+  if (obj.kind !== 'offer' && obj.kind !== 'answer') {
+    throw new TypeError("kind muss 'offer' oder 'answer' sein");
+  }
+  if (typeof obj.sdp !== 'string' || obj.sdp.length === 0) {
+    throw new TypeError('sdp fehlt');
+  }
+  return 'SNR1.' + snrOnlineB64UrlEncode(JSON.stringify({ v: 1, kind: obj.kind, sdp: obj.sdp }));
+}
+
+// -> {kind, sdp} oder null.
+export function decodeManualCode(code) {
+  if (typeof code !== 'string') return null;
+  const trimmed = code.trim();
+  if (!trimmed.startsWith('SNR1.')) return null;
+  let obj;
+  try { obj = JSON.parse(snrOnlineB64UrlDecode(trimmed.slice(5))); } catch { return null; }
+  if (!snrOnlineIsPlainObject(obj) || obj.v !== 1) return null;
+  if (obj.kind !== 'offer' && obj.kind !== 'answer') return null;
+  if (typeof obj.sdp !== 'string' || obj.sdp.length === 0 || obj.sdp.length > 65536) return null;
+  return { kind: obj.kind, sdp: obj.sdp };
+}
+
+// ---------------------------------------------------------------------------
+// PeerJS-Transport (Standard). Für Tests injizierbar über
+// options.transportFactory mit exakt dieser Schnittstelle:
+//   factory({role:'host'|'guest', code, onWaiting, onOpen, onData,
+//            onClose, onError}) -> {send(str)->bool, close()}
+//   onError({kind, message}) mit kind aus:
+//   'peer-unavailable' | 'unavailable-id' | 'network' | 'cdn' | 'fatal' | 'unknown'
+// ---------------------------------------------------------------------------
+
+export const PEERJS_CDN_URLS = [
+  'src/vendor/peerjs.min.js',
+  'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+  'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'
+];
+export const PEERJS_CDN_TIMEOUT_MS = 6000;
+// PeerJS-Defaults (inkl. kostenlosem TURN-Relay eu/us) plus Extra-STUN,
+// damit NAT-Erkennung auch bei einem toten STUN noch klappt.
+export const ONLINE_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  // Kostenloses PeerJS-TURN (EU/US). TCP-Varianten dazu: Netze, die UDP
+  // blockieren (manches Mobilfunk-/Hotel-WLAN), kommen so trotzdem durch.
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478',
+           'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
+           'turn:us-0.turn.peerjs.com:3478?transport=tcp'],
+    username: 'peerjs', credential: 'peerjsp' }
+];
+// RTCConfiguration für PeerJS + manuelle Verbindung. Safari/iOS:
+// - mDNS-Host-Kandidaten (.local) sind geräteübergreifend oft nicht
+//   auflösbar und verzögern ICE -> Relay-Modus umgeht sie komplett.
+// - bundlePolicy/rtcpMuxPolicy explizit, weil Safari sonst gern eigene
+//   Defaults wählt; iceCandidatePoolSize beschleunigt den Start.
+export function onlineRtcConfig(relay) {
+  return {
+    iceServers: ONLINE_ICE_SERVERS,
+    iceTransportPolicy: relay ? 'relay' : 'all',
+    iceCandidatePoolSize: 2,
+    bundlePolicy: 'max-bundle',
+    rtcpMuxPolicy: 'require',
+    sdpSemantics: 'unified-plan'
+  };
+}
+// Kurzer, tippbarer Fehlercode für die Diagnose (statt nur langem Text).
+export function onlineErrorCode(diag) {
+  const d = diag && typeof diag === 'object' ? diag : {};
+  if (!d.errorKind) return d.state === 'connected' ? 'SNR-OK' : 'SNR-LAEUFT';
+  const kind = { ice: 'ICE', network: 'NETZ', 'peer-unavailable': 'RAUM',
+    'unavailable-id': 'CODE', cdn: 'LIB', fatal: 'BROWSER',
+    'invalid-code': 'CODE', unknown: 'UNBEKANNT' }[d.errorKind] || 'UNBEKANNT';
+  return 'SNR-' + kind + (d.relay ? '-RELAY' : '-DIREKT');
+}
+let snrPeerJsLoadPromise = null;
+
+function snrPeerJsLoadFrom(url) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const timer = setTimeout(() => reject(new Error('Zeitüberschreitung beim Laden')), PEERJS_CDN_TIMEOUT_MS);
+    script.src = url;
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      if (typeof globalThis.Peer === 'function') resolve(globalThis.Peer);
+      else reject(new Error('PeerJS nicht verfügbar'));
+    };
+    script.onerror = () => { clearTimeout(timer); reject(new Error('CDN nicht erreichbar')); };
+    document.head.appendChild(script);
+  });
+}
+
+function snrPeerJsLoad() {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.Peer === 'function') {
+    return Promise.resolve(globalThis.Peer);
+  }
+  if (snrPeerJsLoadPromise) return snrPeerJsLoadPromise;
+  if (typeof document === 'undefined') return Promise.reject(new Error('Kein Browser verfügbar'));
+  snrPeerJsLoadPromise = (async () => {
+    let lastErr = null;
+    for (const url of PEERJS_CDN_URLS) {
+      try { return await snrPeerJsLoadFrom(url); }
+      catch (err) { lastErr = err; }
+    }
+    snrPeerJsLoadPromise = null;
+    throw lastErr || new Error('CDN nicht erreichbar');
+  })();
+  return snrPeerJsLoadPromise;
+}
+
+// V12.3: Bibliothek schon beim Öffnen des Online-Menüs laden, damit der
+// Klick auf Raum erstellen/beitreten nicht erst auf das CDN wartet.
+export function preloadPeerJs() {
+  try { return snrPeerJsLoad().then(() => true).catch(() => false); }
+  catch { return Promise.resolve(false); }
+}
+
+function snrPeerJsTransport(opts) {
+  let peer = null;
+  let conn = null;
+  let closed = false;
+  let opened = false;
+  let connectTimer = null;
+  let iceTimer = null;
+  const relay = opts.relay === true;
+  const iceTimeoutMs = opts.iceTimeoutMs ?? 8000;
+
+  const fail = (kind, message) => { if (!closed) opts.onError({ kind, message }); };
+  const step = (name) => { if (!closed && typeof opts.onStep === 'function') { try { opts.onStep(name); } catch { /* egal */ } } };
+  let peerOpened = false;
+  const clearConnectTimer = () => {
+    if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
+  };
+  const clearIceTimer = () => {
+    if (iceTimer !== null) { clearTimeout(iceTimer); iceTimer = null; }
+  };
+  // V12.4: Hängt ICE (Gast: nach Beitritt, Host: eingehende Verbindung
+  // öffnet nicht), meldet der Transport 'ice' -> Session wechselt in den
+  // Relay-Modus, statt 12+ s zu laden und dann falsch zu meckern.
+  const armIceTimer = () => {
+    clearIceTimer();
+    iceTimer = setTimeout(() => {
+      if (closed || opened) return;
+      fail('ice', relay
+        ? 'Auch über Relay keine Verbindung (Netz/NAT). Gleiches WLAN oder Hotspot wechseln und erneut versuchen.'
+        : 'Direktverbindung hängt (Netz/NAT) – wechsle in den Relay-Modus …');
+    }, iceTimeoutMs);
+  };
+
+  function wireConnection(c) {
+    conn = c;
+    armIceTimer();
+    c.on('open', () => {
+      if (closed) return;
+      opened = true;
+      clearConnectTimer();
+      clearIceTimer();
+      opts.onOpen();
+    });
+    c.on('data', (data) => {
+      if (closed) return;
+      opts.onData(typeof data === 'string' ? data : JSON.stringify(data));
+    });
+    c.on('close', () => { if (!closed) opts.onClose(); });
+    c.on('error', (err) => fail('unknown', String((err && err.message) || err || 'Verbindungsfehler')));
+    const pc = c.peerConnection;
+    if (pc && typeof pc.addEventListener === 'function') {
+      pc.addEventListener('iceconnectionstatechange', () => {
+        if (closed || opened) return;
+        step('ice:' + pc.iceConnectionState);
+        if (pc.iceConnectionState === 'failed') {
+          clearIceTimer();
+          fail('ice', relay
+            ? 'Relay-Verbindung fehlgeschlagen (Netz/NAT). Gleiches WLAN oder Hotspot wechseln und erneut versuchen.'
+            : 'Direktverbindung fehlgeschlagen (Netz/NAT) – wechsle in den Relay-Modus …');
+        }
+      });
+    }
+  }
+
+  if (relay) step('relay');
+  step('cdn');
+  snrPeerJsLoad().then((Peer) => {
+    step('broker');
+    if (closed) return;
+    try {
+      const peerOpts = { debug: 0, config: onlineRtcConfig(relay) };
+      peer = opts.role === 'host'
+        ? new Peer(ROOM_CODE_PREFIX + opts.code.toLowerCase(), peerOpts)
+        : new Peer(peerOpts);
+    } catch (err) {
+      fail('fatal', 'PeerJS konnte nicht starten: ' + String((err && err.message) || err));
+      return;
+    }
+
+    connectTimer = setTimeout(() => {
+      if (closed || opened || peerOpened) return;
+      // Broker selbst antwortet nicht (ICE-Hänger fängt der iceTimer).
+      fail('network', 'Der Vermittlungs-Server antwortet nicht. Internet prüfen und erneut versuchen.');
+    }, 10000);
+
+    peer.on('open', () => {
+      if (closed) return;
+      peerOpened = true;
+      clearConnectTimer();
+      step(opts.role === 'host' ? 'waiting' : 'room');
+      if (opts.role === 'host') {
+        clearConnectTimer();
+        opts.onWaiting();
+      } else {
+        const c = peer.connect(ROOM_CODE_PREFIX + opts.code.toLowerCase(), { reliable: true });
+        if (!c) { fail('unknown', 'Verbindung konnte nicht erstellt werden'); return; }
+        wireConnection(c);
+      }
+    });
+
+    peer.on('call', (call) => {
+      // Voice Chat (V11): eingehender Audio-Call an die Session melden.
+      if (!closed && typeof opts.onCall === 'function') opts.onCall(call);
+      else { try { call.close(); } catch { /* ignore */ } }
+    });
+    peer.on('connection', (c) => {
+      if (closed) return;
+      if (conn || opts.role === 'guest') { try { c.close(); } catch { /* V13.4: zweiter Gast/Fremder abgewiesen, auch waehrend ICE */ } return; }
+      wireConnection(c);
+    });
+
+    peer.on('disconnected', () => {
+      // Broker-Verbindung weg. Eine offene DataChannel läuft oft weiter;
+      // nur ohne offene Verbindung ist das ein Fehler.
+      if (closed || (conn && conn.open)) return;
+      try { peer.reconnect(); } catch { /* unten greift der Timer */ }
+      setTimeout(() => {
+        if (!closed && !(conn && conn.open) && peer && peer.disconnected) {
+          fail('network', 'Verbindung zum Vermittlungs-Server verloren.');
+        }
+      }, 5000);
+    });
+
+    peer.on('error', (err) => {
+      if (closed) return;
+      const type = err && err.type;
+      if (type === 'peer-unavailable') {
+        fail('peer-unavailable', 'Raum nicht gefunden. Code prüfen und ob der Host noch wartet.');
+      } else if (type === 'unavailable-id') {
+        fail('unavailable-id', 'Dieser Raum-Code ist schon vergeben.');
+      } else if (type === 'browser-incompatible') {
+        fail('fatal', 'Dieser Browser unterstützt kein WebRTC.');
+      } else if (type === 'network' || type === 'server-error' ||
+                 type === 'socket-error' || type === 'socket-closed') {
+        fail('network', 'Netzwerkfehler beim Vermittlungs-Server.');
+      } else {
+        fail('unknown', String((err && err.message) || type || 'Unbekannter Verbindungsfehler'));
+      }
+    });
+  }).catch(() => {
+    fail('cdn', 'Die Online-Bibliothek (PeerJS) konnte nicht geladen werden. ' +
+      'Internetverbindung prüfen und erneut versuchen.');
+  });
+
+  return {
+    peer: () => peer,
+    remotePeerId: () => conn?.peer || null,
+    send(str) {
+      if (closed || !conn || !conn.open) return false;
+      try { conn.send(str); return true; } catch { return false; }
+    },
+    close() {
+      closed = true;
+      clearConnectTimer();
+      clearIceTimer();
+      try { if (conn) conn.close(); } catch { /* egal */ }
+      try { if (peer) peer.destroy(); } catch { /* egal */ }
+      conn = null;
+      peer = null;
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Session
+// ---------------------------------------------------------------------------
+
+// createOnlineSession({onMessage, onStatus, transportFactory?, rand?,
+//   pingIntervalMs?, reconnectDelays?, now?, rtcFactory?, manualIceTimeoutMs?})
+//
+// onStatus(state, info): state aus ONLINE_STATES,
+//   info = {code, role, message?, errorKind?, attempt?}
+// onMessage(obj): jede gültige Nachricht des Gegners (ohne Ping/Pong/Bye).
+//
+// Rückgabe: {host, join, send, close, state, code, isHost, pingMs,
+//            createManualOffer, acceptManualOffer, acceptManualAnswer}
+// host()  -> Promise<roomCode> (löst auf, sobald der Raum offen ist)
+// join(c) -> Promise<void> (löst auf, sobald verbunden)
+// Beide Promises sind intern abgesichert: Wer sie ignoriert, bekommt keine
+// unhandled rejection; Fehler kommen zusätzlich über onStatus('error', ...).
+export function createOnlineSession(options = {}) {
+  const onMessage = typeof options.onMessage === 'function' ? options.onMessage : () => {};
+  const onStatus = typeof options.onStatus === 'function' ? options.onStatus : () => {};
+  const onCall = typeof options.onCall === 'function' ? options.onCall : null;
+  const transportFactory = typeof options.transportFactory === 'function'
+    ? options.transportFactory : snrPeerJsTransport;
+  const rand = typeof options.rand === 'function' ? options.rand : Math.random;
+  const now = typeof options.now === 'function' ? options.now : Date.now;
+  const pingIntervalMs = options.pingIntervalMs ?? 2000;
+  const reconnectDelays = Array.isArray(options.reconnectDelays)
+    ? options.reconnectDelays : [1000, 2000, 4000];
+  const manualIceTimeoutMs = options.manualIceTimeoutMs ?? 4000;
+  // V12.4 Relay: forceRelay = sofort Relay (schwierige Netze), sonst
+  // automatisch einmal umschalten, wenn ICE hängt.
+  let forceRelay = options.forceRelay === true;
+  const relayRetryDelayMs = options.relayRetryDelayMs ?? 900;
+  const relayMaxRetries = options.relayMaxRetries ?? 6;
+
+  const sm = createStateMachine('idle');
+  let role = null;            // 'host' | 'guest' | null
+  let roomCode = null;
+  let transport = null;
+  let generation = 0;         // entwertet Callbacks alter Transporte
+  let intentionalClose = false;
+  let remoteBye = false;
+  let manual = false;
+  let manualPc = null;
+  let manualChannel = null;
+  let pingTimer = null;
+  let reconnectTimer = null;
+  let reconnectAttempts = 0;
+  let wasConnected = false;
+  let unavailableRetries = 0;
+  let lastPongAt = 0;
+  let codeRegenerations = 0;
+  let rttMs = null;
+  let pending = null;         // {resolve, reject} für host()/join()
+  let relayActive = false;    // aktueller Transport läuft über Relay
+  let relayTried = false;     // Relay-Umschaltung schon verbraucht
+  let relayRetries = 0;       // Warten auf Gegenüber während Relay-Neustart
+  let lastStep = 'idle';      // V12.3 Diagnose
+  let lastErrorKind = null;
+  let attemptStartedAt = 0;
+  const stepTimes = {};
+
+  function emitStatus(state, extra = {}) {
+    const prev = sm.state();
+    if (!sm.transition(state)) return false;
+    if (prev !== state || extra.message || extra.attempt !== undefined || extra.step) {
+      try {
+        onStatus(state, { code: roomCode, role, ...extra });
+      } catch { /* Callback-Fehler dürfen die Session nicht killen */ }
+    }
+    return true;
+  }
+
+  function settlePending(err, value) {
+    if (!pending) return;
+    const p = pending;
+    pending = null;
+    if (err) p.reject(err); else p.resolve(value);
+  }
+
+  function newPending() {
+    const promise = new Promise((resolve, reject) => { pending = { resolve, reject }; });
+    promise.catch(() => {}); // Fehler zusätzlich via onStatus; kein unhandled rejection
+    return promise;
+  }
+
+  function stopTimers() {
+    if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+    if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  }
+
+  function teardownTransport() {
+    generation++;
+    if (transport) { try { transport.close(); } catch { /* egal */ } transport = null; }
+    if (manualChannel) { try { manualChannel.close(); } catch { /* egal */ } manualChannel = null; }
+    if (manualPc) { try { manualPc.close(); } catch { /* egal */ } manualPc = null; }
+  }
+
+  function rawSend(str) {
+    if (manualChannel) {
+      if (manualChannel.readyState !== 'open') return false;
+      try { manualChannel.send(str); return true; } catch { return false; }
+    }
+    if (transport) {
+      try { return transport.send(str) === true; } catch { return false; }
+    }
+    return false;
+  }
+
+  function startPing() {
+    if (pingTimer !== null) clearInterval(pingTimer);
+    if (!(pingIntervalMs > 0)) return;
+    pingTimer = setInterval(() => {
+      if (sm.state() !== 'connected') return;
+      // V13.4 Dead-Peer: >6s kein Pong -> Drop + Reconnect statt ewig warten
+      if (lastPongAt && now() - lastPongAt > 6000) { handleDrop('network', 'Verbindung zum Mitspieler verloren.'); return; }
+      rawSend(encodeMessage({ type: '__ping', t: now() }));
+    }, pingIntervalMs);
+  }
+
+  function handleOpen() {
+    lastErrorKind = null; // Diagnose nach Relay-Erfolg: SNR-OK
+    lastPongAt = now();
+    wasConnected = true;
+    unavailableRetries = 0;
+    reconnectAttempts = 0;
+    relayRetries = 0;
+    relayTried = relayActive; // nach Drop darf Direkt erneut Relay bekommen
+    lastStep = 'connected';
+    stepTimes.connected = now() - attemptStartedAt;
+    emitStatus('connected');
+    startPing();
+    settlePending(null, roomCode);
+  }
+
+  function handleData(raw) {
+    const msg = decodeMessage(typeof raw === 'string' ? raw : JSON.stringify(raw ?? ''));
+    if (!msg) return; // ungültige Nachrichten still verwerfen
+    if (msg.type === '__ping') {
+      rawSend(encodeMessage({ type: '__pong', t: msg.t }));
+      return;
+    }
+    if (msg.type === '__pong') {
+      lastPongAt = now();
+      if (Number.isFinite(msg.t)) {
+        const sample = Math.max(0, now() - msg.t);
+        rttMs = rttMs === null ? sample : Math.round(rttMs * 0.7 + sample * 0.3);
+      }
+      return;
+    }
+    if (msg.type === '__bye') {
+      remoteBye = true;
+      stopTimers();
+      teardownTransport();
+      emitStatus('closed', { message: 'Der Mitspieler hat die Verbindung getrennt.' });
+      settlePending(new Error('Mitspieler hat getrennt'));
+      return;
+    }
+    try { onMessage(msg); } catch { /* Spiel-Fehler nicht in die Session tragen */ }
+  }
+
+  function finalError(kind, message) {
+    lastErrorKind = kind;
+    stopTimers();
+    teardownTransport();
+    emitStatus('error', { errorKind: kind, message });
+    settlePending(new Error(message));
+  }
+
+  // Verbindungsabbruch/Fehler: begrenzt neu versuchen (Host hostet denselben
+  // Code erneut, Gast tritt demselben Raum erneut bei).
+  function handleDrop(kind, message) {
+    if (intentionalClose || remoteBye) return;
+    if (sm.state() === 'closed' || sm.state() === 'error' || sm.state() === 'idle') return;
+
+    // V12.4: ICE hängt -> einmal automatisch Relay (gleicher Raum-Code).
+    // Gast verbindet neu über TURN, Host registriert denselben Code neu.
+    if (kind === 'ice' && !manual && !relayTried) {
+      relayTried = true;
+      relayActive = true;
+      relayRetries = 0;
+      teardownTransport();
+      if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+      lastStep = 'relay';
+      emitStatus('connecting', {
+        step: 'relay',
+        message: 'Direktverbindung hängt – Relay-Modus wird versucht …'
+      });
+      startTransport();
+      return;
+    }
+    // Während des Relay-Neustarts ist die Gegenseite kurz weg (Host
+    // registriert Code neu / Gast kommt neu rein): kurz warten statt
+    // falscher „Code prüfen“-Meldung.
+    if (relayActive && !manual && relayRetries < relayMaxRetries &&
+        (kind === 'peer-unavailable' || kind === 'unavailable-id')) {
+      relayRetries++;
+      teardownTransport();
+      emitStatus('connecting', {
+        step: 'relay',
+        message: 'Relay-Modus: warte auf Mitspieler … (Versuch ' +
+          relayRetries + ' von ' + relayMaxRetries + ')'
+      });
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (intentionalClose) return;
+        startTransport();
+      }, relayRetryDelayMs);
+      return;
+    }
+    if (kind === 'peer-unavailable' && !manual && unavailableRetries < 3) {
+      // V13.4: Host erstellt/reconnectet/registriert gerade neu -> warten
+      // statt final 'Code pruefen' (Reconnect-Rennen + Beitritt zu frueh).
+      unavailableRetries++;
+      teardownTransport();
+      emitStatus('connecting', { message: 'Raum wird gesucht … (Versuch ' + unavailableRetries + ' von 3)' });
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; if (!intentionalClose) startTransport(); }, 1300);
+      return;
+    }
+    if (kind === 'peer-unavailable' || kind === 'fatal' || kind === 'cdn' || kind === 'ice') {
+      finalError(kind, kind === 'ice'
+        ? message + ' Fehlercode ' + onlineErrorCode({ errorKind: 'ice', relay: relayActive }) + '.'
+        : message);
+      return;
+    }
+    if (kind === 'unavailable-id' && role === 'host' && codeRegenerations < 3) {
+      codeRegenerations++;
+      roomCode = makeRoomCode(rand);
+      teardownTransport();
+      emitStatus('connecting', {
+        message: 'Raum-Code war vergeben, neuer Code: ' + roomCode
+      });
+      startTransport();
+      return;
+    }
+    if (manual) {
+      finalError(kind || 'unknown',
+        'Die manuelle Verbindung ist abgebrochen. Bitte neue Codes austauschen.');
+      return;
+    }
+    if (reconnectAttempts < reconnectDelays.length) {
+      const delay = reconnectDelays[reconnectAttempts];
+      reconnectAttempts++;
+      teardownTransport();
+      if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+      emitStatus('connecting', {
+        attempt: reconnectAttempts,
+        message: 'Verbindung verloren, neuer Versuch ' + reconnectAttempts +
+          ' von ' + reconnectDelays.length + ' …'
+      });
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (intentionalClose) return;
+        startTransport();
+      }, delay);
+      return;
+    }
+    finalError(kind || 'network',
+      (message || 'Verbindung verloren.') +
+      ' Bitte erneut versuchen (Tipp: gleiches WLAN hilft oft).');
+  }
+
+  function startTransport() {
+    const gen = ++generation;
+    const alive = () => gen === generation && !intentionalClose;
+    try {
+      transport = transportFactory({
+        role,
+        code: roomCode,
+        relay: relayActive,
+        onWaiting: () => {
+          if (!alive()) return;
+          emitStatus('waiting');
+          settlePending(null, roomCode);
+        },
+        onOpen: () => { if (alive()) handleOpen(); },
+        onCall: (call) => { if (alive() && onCall) onCall(call); },
+        onData: (raw) => { if (alive()) handleData(raw); },
+        onClose: () => { if (alive()) handleDrop('network', 'Verbindung zum Mitspieler verloren.'); },
+        onStep: (name) => {
+          if (!alive()) return;
+          lastStep = name;
+          stepTimes[name] = now() - attemptStartedAt;
+          emitStatus(sm.state() === 'idle' ? 'connecting' : sm.state(),
+            { step: name, message: undefined });
+        },
+        onError: (err) => {
+          if (!alive()) return;
+          lastErrorKind = (err && err.kind) || 'unknown';
+          handleDrop((err && err.kind) || 'unknown',
+            (err && err.message) || 'Verbindungsfehler.');
+        }
+      });
+    } catch (err) {
+      handleDrop('fatal', 'Online-Verbindung konnte nicht starten: ' +
+        String((err && err.message) || err));
+    }
+  }
+
+  function beginSession(newRole, code) {
+    settlePending(new Error('Verbindungsversuch ersetzt'));
+    stopTimers();
+    teardownTransport();
+    intentionalClose = false;
+    remoteBye = false;
+    manual = false;
+    reconnectAttempts = 0;
+    codeRegenerations = 0;
+    relayActive = forceRelay;
+    relayTried = forceRelay;
+    relayRetries = 0;
+    rttMs = null;
+    role = newRole;
+    roomCode = code;
+    lastStep = 'start'; lastErrorKind = null;
+    attemptStartedAt = now();
+    for (const k of Object.keys(stepTimes)) delete stepTimes[k];
+    // Aus 'closed'/'error'/'connected' heraus ist 'connecting' erlaubt;
+    // aus 'waiting' ebenfalls. Nur zur Sicherheit über idle resetten, falls
+    // die Maschine je in einem unerwarteten Zustand hängt.
+    if (!sm.can('connecting')) sm.reset();
+    emitStatus('connecting');
+    const promise = newPending();
+    startTransport();
+    return promise;
+  }
+
+  function isActive() {
+    const s = sm.state();
+    return s === 'connecting' || s === 'waiting' || s === 'connected';
+  }
+
+  // --- Manuelle SDP-Verbindung (Fallback ohne Broker) -----------------------
+
+  function snrOnlineRtcFactory() {
+    if (typeof options.rtcFactory === 'function') return options.rtcFactory;
+    const Ctor = typeof globalThis !== 'undefined'
+      ? (globalThis.RTCPeerConnection || globalThis.webkitRTCPeerConnection)
+      : null;
+    return typeof Ctor === 'function'
+      ? () => new Ctor(onlineRtcConfig(forceRelay)) : null;
+  }
+
+  function snrOnlineOn(target, event, fn) {
+    if (target && typeof target.addEventListener === 'function') {
+      target.addEventListener(event, fn);
+    } else if (target) {
+      target['on' + event] = fn;
+    }
+  }
+
+  function snrOnlineWaitIce(pc) {
+    return new Promise((resolve) => {
+      if (!pc || pc.iceGatheringState === 'complete') { resolve(); return; }
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      snrOnlineOn(pc, 'icegatheringstatechange', () => {
+        if (pc.iceGatheringState === 'complete') finish();
+      });
+      snrOnlineOn(pc, 'icecandidate', (ev) => { if (!ev || !ev.candidate) finish(); });
+      setTimeout(finish, manualIceTimeoutMs); // lieber unvollständig als gar nicht
+    });
+  }
+
+  function wireManualChannel(channel) {
+    manualChannel = channel;
+    snrOnlineOn(channel, 'open', () => { if (!intentionalClose) handleOpen(); });
+    snrOnlineOn(channel, 'message', (ev) => {
+      if (!intentionalClose) handleData(ev && ev.data);
+    });
+    snrOnlineOn(channel, 'close', () => {
+      if (!intentionalClose && !remoteBye) {
+        handleDrop('network', 'Manuelle Verbindung geschlossen.');
+      }
+    });
+    if (channel.readyState === 'open' && !intentionalClose) handleOpen();
+  }
+
+  function beginManual(newRole) {
+    const factory = snrOnlineRtcFactory();
+    if (!factory) {
+      const message = 'Dieser Browser unterstützt kein WebRTC.';
+      emitStatus('error', { errorKind: 'fatal', message });
+      throw new Error(message);
+    }
+    settlePending(new Error('Verbindungsversuch ersetzt'));
+    stopTimers();
+    teardownTransport();
+    intentionalClose = false;
+    remoteBye = false;
+    manual = true;
+    reconnectAttempts = 0;
+    rttMs = null;
+    role = newRole;
+    roomCode = null;
+    if (!sm.can('connecting')) sm.reset();
+    emitStatus('connecting');
+    manualPc = factory();
+    return manualPc;
+  }
+
+  return {
+    // Raum eröffnen. codeOverride nur für Tests/Rehost mit festem Code.
+    host(codeOverride) {
+      if (isActive() && role === 'host' && !manual) {
+        return Promise.resolve(roomCode);
+      }
+      const code = codeOverride !== undefined
+        ? normalizeRoomCode(codeOverride)
+        : makeRoomCode(rand);
+      if (!code) {
+        const message = 'Ungültiger Raum-Code.';
+        emitStatus('error', { errorKind: 'invalid-code', message });
+        const p = Promise.reject(new Error(message));
+        p.catch(() => {});
+        return p;
+      }
+      return beginSession('host', code);
+    },
+
+    join(code) {
+      const normalized = normalizeRoomCode(code);
+      if (!normalized) {
+        const message = 'Der Raum-Code muss aus 6 Zeichen bestehen ' +
+          '(Buchstaben/Ziffern, ohne 0, 1, I, L, O).';
+        emitStatus('error', { errorKind: 'invalid-code', message });
+        const p = Promise.reject(new Error(message));
+        p.catch(() => {});
+        return p;
+      }
+      if (isActive() && role === 'guest' && roomCode === normalized && !manual) {
+        return Promise.resolve();
+      }
+      return beginSession('guest', normalized);
+    },
+
+    // Nachricht senden. true nur, wenn wirklich verbunden und gesendet.
+    // Vor 'connected' wird nichts gepuffert (Inputs wären sonst veraltet):
+    // Der Integrator sendet 'hello'/'config' erst im connected-Callback.
+    send(obj) {
+      if (sm.state() !== 'connected') return false;
+      let str;
+      try { str = encodeMessage(obj); } catch { return false; }
+      return rawSend(str);
+    },
+
+    close() {
+      if (sm.state() === 'connected') {
+        try { rawSend(encodeMessage({ type: '__bye' })); } catch { /* egal */ }
+      }
+      intentionalClose = true;
+      stopTimers();
+      const t = transport; transport = null;
+      // V13.4: __bye erst flushen lassen, dann zerstoeren (Gegner sieht
+      // 'Mitspieler getrennt' statt Drop+Reconnect ins Leere).
+      if (t) setTimeout(() => { try { t.close(); } catch { /* egal */ } }, 300);
+      settlePending(new Error('Verbindung wurde geschlossen'));
+      if (sm.state() !== 'idle') emitStatus('closed');
+      else sm.transition('closed');
+    },
+
+    state: () => sm.state(),
+    // V12.3: kopierbare Diagnose für Leon (Schritt, Zeiten, Fehlerart).
+    diagnostics() {
+      return {
+        state: sm.state(), role, code: roomCode, step: lastStep,
+        errorKind: lastErrorKind, pingMs: rttMs,
+        relay: relayActive, relayTried, forceRelay,
+        errorCode: onlineErrorCode({ state: sm.state(),
+          errorKind: lastErrorKind, relay: relayActive }),
+        elapsedMs: attemptStartedAt ? now() - attemptStartedAt : 0,
+        stepTimes: { ...stepTimes }
+      };
+    },
+    // Letzten Versuch (Host mit gleichem Code / Gast gleicher Raum) wiederholen.
+    retry() {
+      if (!role || !roomCode) return Promise.resolve(null);
+      const r = role, c = roomCode;
+      intentionalClose = false;
+      return beginSession(r, c);
+    },
+    // „Relay erzwingen“ (Online-Einstellungen). Wirkt sofort, wenn ein
+    // Versuch läuft (Neustart gleicher Code), sonst ab dem nächsten.
+    setForceRelay(value) {
+      forceRelay = value === true;
+      if (manual || !role || !roomCode) return forceRelay;
+      const st = sm.state();
+      if (st === 'error' && relayActive !== forceRelay) {
+        relayActive = forceRelay; relayTried = forceRelay; relayRetries = 0;
+        intentionalClose = false; beginSession(role, roomCode); return forceRelay;
+      }
+      if ((st === 'connecting' || st === 'waiting') && relayActive !== forceRelay) {
+        relayActive = forceRelay;
+        relayTried = forceRelay;
+        relayRetries = 0;
+        stopTimers();
+        teardownTransport();
+        emitStatus('connecting', {
+          step: forceRelay ? 'relay' : 'broker',
+          message: forceRelay
+            ? 'Relay-Modus erzwungen – verbinde über Relay-Server …'
+            : 'Relay aus – verbinde direkt …'
+        });
+        startTransport();
+      }
+      return forceRelay;
+    },
+    forceRelay: () => forceRelay,
+    code: () => roomCode,
+    isHost: () => role === 'host',
+    // Gemessene Roundtrip-Zeit in ms (geglättet) oder null, solange kein
+    // Pong da ist. Halbiert ist grob die Einweg-Latenz.
+    pingMs: () => rttMs,
+    peer: () => transport?.peer?.() || null,
+    remotePeerId: () => transport?.remotePeerId?.() || null,
+
+    // Host: Offer-Code erzeugen und dem Gast schicken (Copy & Paste / QR).
+    async createManualOffer() {
+      const pc = beginManual('host');
+      const channel = pc.createDataChannel('snr2', { ordered: true });
+      wireManualChannel(channel);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await snrOnlineWaitIce(pc);
+      emitStatus('waiting', {
+        message: 'Offer-Code an den Mitspieler schicken und danach dessen Antwort-Code einfügen.'
+      });
+      return encodeManualCode({ kind: 'offer', sdp: pc.localDescription.sdp });
+    },
+
+    // Gast: Offer-Code des Hosts einfügen -> Antwort-Code für den Host.
+    async acceptManualOffer(code) {
+      const decoded = decodeManualCode(code);
+      if (!decoded || decoded.kind !== 'offer') {
+        const message = 'Das ist kein gültiger Offer-Code des Hosts.';
+        emitStatus('error', { errorKind: 'invalid-code', message });
+        throw new Error(message);
+      }
+      const pc = beginManual('guest');
+      snrOnlineOn(pc, 'datachannel', (ev) => {
+        if (ev && ev.channel) wireManualChannel(ev.channel);
+      });
+      await pc.setRemoteDescription({ type: 'offer', sdp: decoded.sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await snrOnlineWaitIce(pc);
+      return encodeManualCode({ kind: 'answer', sdp: pc.localDescription.sdp });
+    },
+
+    // Host: Antwort-Code des Gastes einfügen -> Verbindung öffnet sich.
+    async acceptManualAnswer(code) {
+      const decoded = decodeManualCode(code);
+      if (!decoded || decoded.kind !== 'answer') {
+        const message = 'Das ist kein gültiger Antwort-Code des Mitspielers.';
+        throw new Error(message);
+      }
+      if (!manualPc || role !== 'host') {
+        throw new Error('Erst einen Offer-Code erzeugen (createManualOffer).');
+      }
+      await manualPc.setRemoteDescription({ type: 'answer', sdp: decoded.sdp });
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Einladungslink + Diagnose (rein, testbar)
+// ---------------------------------------------------------------------------
+export function buildInviteLink(baseUrl, code) {
+  const c = normalizeRoomCode(code);
+  if (!c) return null;
+  const base = String(baseUrl || '').split(/[?#]/)[0];
+  return base + '?join=' + c;
+}
+export function parseInviteCode(urlOrSearch) {
+  const s = String(urlOrSearch || '');
+  const m = s.match(/[?&#]join=([A-Za-z0-9-]{6,12})/);
+  return m ? normalizeRoomCode(m[1]) : null;
+}
+export function diagnosisText(diag, extra = {}) {
+  const d = diag || {};
+  return [
+    'Sprite N Run 2.0 Online-Diagnose',
+    'Fehlercode: ' + (d.errorCode || '-') +
+      ' · Relay: ' + (d.relay ? 'an' : 'aus') +
+      ' (erzwungen: ' + (d.forceRelay ? 'ja' : 'nein') + ')',
+    'Status: ' + (d.state || '-') + ' · Rolle: ' + (d.role || '-') +
+      ' · Code: ' + (d.code || '-'),
+    'Schritt: ' + (d.step || '-') + ' · Fehler: ' +
+      (d.errorKind || '-') + ' · Ping: ' +
+      (d.pingMs == null ? '-' : d.pingMs + ' ms'),
+    'Dauer: ' + Math.round((d.elapsedMs || 0) / 100) / 10 +
+      ' s · Zeiten: ' + JSON.stringify(d.stepTimes || {}),
+    'Netz: ' + (extra.online === false ? 'offline' : 'online') +
+      ' · Gerät: ' + (extra.userAgent || '-'),
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Lockstep-Sync: Beide Geraete simulieren denselben festen Schritt
+// mit denselben Inputs. Lokale Inputs werden mit fester
+// Verzoegerung (Input-Delay) eingeplant, damit der Gegner-Input
+// fuer denselben Frame rechtzeitig da ist. Ein Frame wird erst
+// simuliert, wenn beide Inputs vorliegen - nie raten, nie
+// still auseinanderlaufen.
+// ---------------------------------------------------------------------------
+export const LOCKSTEP_DELAY_FRAMES = 8; // 8 Frames bei 120 Hz
+export function createLockstep(options = {}) {
+  const delay = Math.max(0, Math.min(60,
+    Math.round(options.delay ?? LOCKSTEP_DELAY_FRAMES)));
+  const local = new Map(), remote = new Map();
+  let frame = 0; // naechster zu simulierender Frame
+  let scheduled = 0; // naechster lokal einzuplanender Frame
+  return {
+    delay,
+    frame: () => frame,
+    scheduledFrame: () => scheduled,
+    // Lokalen Input fuer Frame scheduled+delay einplanen.
+    // Rueckgabe {frame, mask} zum Senden an den Gegner.
+    pushLocal(mask) {
+      const f = scheduled + delay;
+      scheduled++;
+      local.set(f, mask | 0);
+      return { frame: f, mask: mask | 0 };
+    },
+    pushRemote(f, mask) {
+      if (!Number.isInteger(f) || f < frame) return false;
+      if (remote.has(f)) return remote.get(f) === (mask | 0);
+      remote.set(f, mask | 0);
+      return true;
+    },
+    ready() {
+      // Frames vor dem Delay sind beidseitig neutral (0).
+      const l = frame < delay ? 0 : local.get(frame);
+      const r = frame < delay ? 0 : remote.get(frame);
+      return l !== undefined && r !== undefined;
+    },
+    waitingForRemote() {
+      return frame >= delay && remote.get(frame) === undefined;
+    },
+    // Naechsten Frame entnehmen oder null, wenn Input fehlt.
+    take() {
+      if (!this.ready()) return null;
+      const out = {
+        frame,
+        local: frame < delay ? 0 : local.get(frame),
+        remote: frame < delay ? 0 : remote.get(frame),
+      };
+      local.delete(frame); remote.delete(frame);
+      frame++;
+      return out;
+    },
+    bufferedRemote: () => remote.size,
+  };
+}
+// Zustands-Checksumme fuer Desync-Erkennung: nur Simulations-
+// werte, gerundet, keine Sounds/Effekte/Kamera.
+export function stateChecksum(state) {
+  if (!state || !Array.isArray(state.players)) return 0;
+  const r = v => Math.round((Number(v) || 0) * 1000);
+  const im = state.roundIntermission;
+  const parts = [state.mapId || '', state.round || 1,
+    state.spritesToWin || 0, state.startPercent ?? '',
+    im ? `im${im.winnerId}:${im.phase}:${im.matchOver?1:0}` : ''];
+  for (const p of state.players) {
+    parts.push(p.charId || '', r(p.x), r(p.y), r(p.vx), r(p.vy),
+      r(p.percent), p.sprites || 0, p.coins || 0, p.lives ?? '',
+      p.kos || 0, p.roundWins || 0, p.face || 1,
+      p.football ? 1 : 0, p.climbing ? 1 : 0, r(p.shieldHp));
+  }
+  const sp = state.sprite || {};
+  parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,
+    (state.droppedSprites || []).length,
+    (state.projectiles || []).length, (state.bombs || []).length,
+    (state.emptyCans || []).length);
+  for (const e of state.enemies || [])
+    parts.push(e.type, r(e.x), r(e.y), e.state || '', e.hp ?? '');
+  for (const c of state.coins || []) parts.push(c.taken ? 1 : 0);
+  return hashState(parts.join('|'));
+}
+
+// ---------------------------------------------------------------------------
+// QR-Code (Byte-Modus, ECC M, Version 1-10) fuer den
+// Einladungslink. Eigene kleine Implementierung, keine Lib.
+// Rueckgabe: {size, modules: boolean[][]} oder null (zu lang).
+// ---------------------------------------------------------------------------
+const QR_M_TABLE = [ // [Gesamt-CW, EC/Block, [[Bloecke,Daten-CW je Block],...]]
+  [26,10,[[1,16]]],[44,16,[[1,28]]],[70,26,[[1,44]]],
+  [100,18,[[2,32]]],[134,24,[[2,43]]],[172,16,[[4,27]]],
+  [196,18,[[4,31]]],[242,22,[[2,38],[2,39]]],
+  [292,22,[[3,36],[2,37]]],[346,26,[[4,43],[1,44]]],
+];
+const QR_ALIGN = [[],[6,18],[6,22],[6,26],[6,30],[6,34],
+  [6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+const QR_REMAINDER = [0,7,7,7,7,7,0,0,0,0];
+const qrGfExp = new Uint8Array(512), qrGfLog = new Uint8Array(256);
+{ let x = 1;
+  for (let i = 0; i < 255; i++) { qrGfExp[i] = x; qrGfLog[x] = i;
+    x <<= 1; if (x & 0x100) x ^= 0x11d; }
+  for (let i = 255; i < 512; i++) qrGfExp[i] = qrGfExp[i - 255]; }
+const qrGfMul = (a, b) => a && b
+  ? qrGfExp[qrGfLog[a] + qrGfLog[b]] : 0;
+function qrRsDivisor(degree) {
+  const result = new Array(degree).fill(0);
+  result[degree - 1] = 1;
+  let root = 1;
+  for (let i = 0; i < degree; i++) {
+    for (let j = 0; j < result.length; j++) {
+      result[j] = qrGfMul(result[j], root);
+      if (j + 1 < result.length) result[j] ^= result[j + 1];
+    }
+    root = qrGfMul(root, 0x02);
+  }
+  return result;
+}
+function qrRsRemainder(data, divisor) {
+  const result = new Array(divisor.length).fill(0);
+  for (const b of data) {
+    const factor = b ^ result.shift();
+    result.push(0);
+    divisor.forEach((coef, i) => {
+      result[i] ^= qrGfMul(coef, factor);
+    });
+  }
+  return result;
+}
+export function qrEncode(text) {
+  const bytes = [...new TextEncoder().encode(String(text || ''))];
+  let version = 0, dataCwTotal = 0;
+  for (let v = 1; v <= 10; v++) {
+    const total = QR_M_TABLE[v - 1][2]
+      .reduce((s, [n, d]) => s + n * d, 0);
+    const headerBits = 4 + (v <= 9 ? 8 : 16);
+    if (headerBits + bytes.length * 8 <= total * 8) {
+      version = v; dataCwTotal = total; break;
+    }
+  }
+  if (!version) return null;
+  // Bitstrom: Modus 0100, Laenge, Daten, Terminator, Padding
+  const bits = [];
+  const push = (val, len) => {
+    for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+  };
+  push(0b0100, 4); push(bytes.length, version <= 9 ? 8 : 16);
+  for (const b of bytes) push(b, 8);
+  const cap = dataCwTotal * 8;
+  push(0, Math.min(4, cap - bits.length));
+  while (bits.length % 8) bits.push(0);
+  for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11)
+    push(pad, 8);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8)
+    data.push(bits.slice(i, i + 8)
+      .reduce((a, b) => (a << 1) | b, 0));
+  // Bloecke + EC, dann verschraenken
+  const [, ecLen, groups] = QR_M_TABLE[version - 1];
+  const divisor = qrRsDivisor(ecLen);
+  const blocks = []; let off = 0;
+  for (const [count, len] of groups)
+    for (let i = 0; i < count; i++) {
+      const block = data.slice(off, off + len); off += len;
+      blocks.push({ data: block,
+        ec: qrRsRemainder(block, divisor) });
+    }
+  const codewords = [];
+  const maxData = Math.max(...blocks.map(b => b.data.length));
+  for (let i = 0; i < maxData; i++)
+    for (const b of blocks) if (i < b.data.length)
+      codewords.push(b.data[i]);
+  for (let i = 0; i < ecLen; i++)
+    for (const b of blocks) codewords.push(b.ec[i]);
+  const finalBits = [];
+  for (const cw of codewords)
+    for (let i = 7; i >= 0; i--) finalBits.push((cw >>> i) & 1);
+  for (let i = 0; i < QR_REMAINDER[version - 1]; i++)
+    finalBits.push(0);
+  // Matrix
+  const size = version * 4 + 17;
+  const mod = Array.from({ length: size },
+    () => new Array(size).fill(null));
+  const set = (x, y, v) => {
+    if (x >= 0 && x < size && y >= 0 && y < size) mod[y][x] = v;
+  };
+  const finder = (x, y) => {
+    for (let dy = -1; dy <= 7; dy++) for (let dx = -1; dx <= 7; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || xx >= size || yy < 0 || yy >= size) continue;
+      const ring = Math.max(Math.abs(dx - 3), Math.abs(dy - 3));
+      set(xx, yy, ring !== 2 && ring !== 4);
+    }
+  };
+  finder(0, 0); finder(size - 7, 0); finder(0, size - 7);
+  for (let i = 8; i < size - 8; i++) {
+    set(i, 6, i % 2 === 0); set(6, i, i % 2 === 0);
+  }
+  const centers = QR_ALIGN[version - 1];
+  for (const cy of centers) for (const cx of centers) {
+    if ((cx === 6 && cy === 6) || (cx === 6 && cy === size - 7) ||
+        (cx === size - 7 && cy === 6)) continue;
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++)
+        set(cx + dx, cy + dy,
+          Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }
+  // Format-/Versionsbereiche reservieren
+  for (let i = 0; i <= 8; i++) {
+    if (mod[8][i] === null) set(i, 8, false);
+    if (mod[i][8] === null) set(8, i, false);
+  }
+  for (let i = 0; i < 8; i++) {
+    set(size - 1 - i, 8, false); set(8, size - 1 - i, false);
+  }
+  set(8, size - 8, true); // dunkles Modul
+  if (version >= 7) {
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) {
+      set(size - 11 + j, i, false); set(i, size - 11 + j, false);
+    }
+  }
+  // Daten im Zickzack, Maske danach
+  const dataCells = [];
+  let bitIdx = 0, upward = true;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) {
+      const y = upward ? size - 1 - vert : vert;
+      for (const x of [right, right - 1]) {
+        if (mod[y][x] === null) {
+          mod[y][x] = bitIdx < finalBits.length
+            ? finalBits[bitIdx++] === 1 : false;
+          dataCells.push([x, y]);
+        }
+      }
+    }
+    upward = !upward;
+  }
+  const maskFn = [
+    (x, y) => (x + y) % 2 === 0,
+    (x, y) => y % 2 === 0,
+    (x, y) => x % 3 === 0,
+    (x, y) => (x + y) % 3 === 0,
+    (x, y) => (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0,
+    (x, y) => (x * y) % 2 + (x * y) % 3 === 0,
+    (x, y) => ((x * y) % 2 + (x * y) % 3) % 2 === 0,
+    (x, y) => ((x + y) % 2 + (x * y) % 3) % 2 === 0,
+  ];
+  const drawFormat = (m, mask) => {
+    // ECC M = 00, Format-BCH + Maske 0x5412
+    let data5 = (0b00 << 3) | mask;
+    let rem = data5;
+    for (let i = 0; i < 10; i++)
+      rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    const bits15 = ((data5 << 10) | rem) ^ 0x5412;
+    const bit = i => ((bits15 >>> i) & 1) === 1;
+    for (let i = 0; i <= 5; i++) m[i][8] = bit(i);
+    m[7][8] = bit(6); m[8][8] = bit(7); m[8][7] = bit(8);
+    for (let i = 9; i < 15; i++) m[8][14 - i] = bit(i);
+    for (let i = 0; i < 8; i++) m[8][size - 1 - i] = bit(i);
+    for (let i = 8; i < 15; i++) m[size - 15 + i][8] = bit(i);
+    m[size - 8][8] = true;
+  };
+  const drawVersion = m => {
+    if (version < 7) return;
+    let rem = version;
+    for (let i = 0; i < 12; i++)
+      rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+    const bits18 = (version << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const v = ((bits18 >>> i) & 1) === 1;
+      m[Math.floor(i / 3)][size - 11 + (i % 3)] = v;
+      m[size - 11 + (i % 3)][Math.floor(i / 3)] = v;
+    }
+  };
+  const penalty = m => {
+    let score = 0;
+    const runPenalty = line => {
+      let s = 0, run = 1;
+      for (let i = 1; i <= line.length; i++) {
+        if (i < line.length && line[i] === line[i - 1]) run++;
+        else { if (run >= 5) s += 3 + (run - 5); run = 1; }
+      }
+      return s;
+    };
+    for (let y = 0; y < size; y++) {
+      score += runPenalty(m[y]);
+      score += runPenalty(m.map(row => row[y]));
+    }
+    for (let y = 0; y < size - 1; y++)
+      for (let x = 0; x < size - 1; x++)
+        if (m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] &&
+            m[y][x] === m[y + 1][x + 1]) score += 3;
+    let dark = 0;
+    for (const row of m) for (const c of row) if (c) dark++;
+    const percent = dark * 100 / (size * size);
+    score += Math.floor(Math.abs(percent - 50) / 5) * 10;
+    return score;
+  };
+  let best = null, bestScore = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    const m = mod.map(row => [...row]);
+    for (const [x, y] of dataCells)
+      if (maskFn[mask](x, y)) m[y][x] = !m[y][x];
+    drawFormat(m, mask); drawVersion(m);
+    const s = penalty(m);
+    if (s < bestScore) { bestScore = s; best = m; }
+  }
+  return { size, version, modules: best };
+}
+export function drawQr(canvas, text) {
+  const qr = qrEncode(text);
+  if (!qr || !canvas?.getContext) return false;
+  const quiet = 4, scale = Math.max(1,
+    Math.floor(Math.min(canvas.width, canvas.height) /
+      (qr.size + quiet * 2)));
+  const drawn = (qr.size + quiet * 2) * scale;
+  const ox = Math.floor((canvas.width - drawn) / 2);
+  const oy = Math.floor((canvas.height - drawn) / 2);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = '#111827';
+  for (let y = 0; y < qr.size; y++)
+    for (let x = 0; x < qr.size; x++)
+      if (qr.modules[y][x])
+        g.fillRect(ox + (x + quiet) * scale,
+          oy + (y + quiet) * scale, scale, scale);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Freunde (lokal gespeichert, ehrlich: keine Server-Anfragen,
+// Einladung laeuft ueber Raum-Code/Link wie bei jedem Spiel)
+// ---------------------------------------------------------------------------
+export const FRIENDS_KEY = 'snr2-friends';
+export function makeFriendCode(rand) {
+  const next = typeof rand === 'function' ? rand : Math.random;
+  let code = '';
+  for (let i = 0; i < 8; i++)
+    code += ROOM_CODE_ALPHABET[
+      Math.floor(Math.min(0.999999, Math.max(0, next())) *
+        ROOM_CODE_ALPHABET.length)];
+  return code.slice(0, 4) + '-' + code.slice(4);
+}
+export function normalizeFriendCode(raw) {
+  const c = String(raw || '').toUpperCase().replace(/[\s-]/g, '');
+  if (c.length !== 8) return null;
+  for (const ch of c) if (!ROOM_CODE_ALPHABET.includes(ch)) return null;
+  return c.slice(0, 4) + '-' + c.slice(4);
+}
+export function sanitizeFriends(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [], seen = new Set();
+  for (const f of list) {
+    const code = normalizeFriendCode(f?.code);
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    out.push({ code,
+      name: String(f?.name || 'Freund').slice(0, 24) });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+export function addFriendLocal(list, name, code) {
+  const friends = sanitizeFriends(list);
+  const c = normalizeFriendCode(code);
+  if (!c) return { friends, error: 'Freundescode muss 8 Zeichen haben.' };
+  if (friends.some(f => f.code === c))
+    return { friends, error: 'Dieser Freund ist schon gespeichert.' };
+  friends.push({ code: c,
+    name: String(name || 'Freund').slice(0, 24) });
+  return { friends, error: null };
+}
+
+// ---------------------------------------------------------------------------
+// Lobby-Verzeichnis: Erster Peer claimt die Directory-ID und
+// fuehrt die Liste oeffentlicher Raeume (temporär, Heartbeat,
+// TTL). Kein Server, keine Kosten, kein GitHub-Key im Spiel.
+// Faellt das Verzeichnis aus, geht Beitreten per Code immer.
+// ---------------------------------------------------------------------------
+export const DIRECTORY_PEER_ID = 'snr2-directory-v1';
+export const LOBBY_TTL_MS = 45000;
+export function sanitizeLobbyEntry(raw, now = Date.now()) {
+  const code = normalizeRoomCode(raw?.code);
+  if (!code) return null;
+  return {
+    code,
+    host: String(raw?.host || 'Spieler').slice(0, 24),
+    map: String(raw?.map || '').slice(0, 40),
+    sprites: Math.max(1, Math.min(99, Math.round(raw?.sprites) || 5)),
+    lives: Math.max(1, Math.min(100, Math.round(raw?.lives) || 5)),
+    rounds: Math.max(1, Math.min(99, Math.round(raw?.rounds) || 1)),
+    startPercent: Math.max(0, Math.min(999,
+      Math.round(raw?.startPercent) || 0)),
+    // Nur offene Raeume gehoeren in die Lobby Liste (Leon):
+    // voll/geschlossen/privat wird nie gelistet.
+    open: raw?.open !== false,
+    updatedAt: now,
+  };
+}
+export function createLobbyRegistry() {
+  const entries = new Map();
+  return {
+    register(entry, now = Date.now()) {
+      const clean = sanitizeLobbyEntry(entry, now);
+      if (!clean) return false;
+      if (entries.size >= 500 && !entries.has(clean.code))
+        return false;
+      entries.set(clean.code, clean);
+      return true;
+    },
+    unregister(code) { return entries.delete(normalizeRoomCode(code)); },
+    list(now = Date.now()) {
+      for (const [code, e] of entries)
+        if (now - e.updatedAt > LOBBY_TTL_MS) entries.delete(code);
+      return [...entries.values()]
+        .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 100)
+        .map(({ updatedAt, ...rest }) => rest);
+    },
+    size: () => entries.size,
+  };
+}
+export function filterLobbies(list, filters = {}) {
+  return (Array.isArray(list) ? list : []).filter(e =>
+    e.open !== false &&
+    (filters.map === 'any' || !filters.map || e.map === filters.map) &&
+    (filters.sprites === 'any' || !filters.sprites ||
+      e.sprites === Number(filters.sprites)) &&
+    (filters.lives === 'any' || !filters.lives ||
+      e.lives === Number(filters.lives)) &&
+    (filters.rounds === 'any' || !filters.rounds ||
+      e.rounds === Number(filters.rounds)));
+}
+// Directory-Client/Host ueber PeerJS. peerFactory injizierbar
+// (Tests). Rueckgabe nie werfend: role 'directory'|'client'|'offline'.
+export function createDirectory(options = {}) {
+  const registry = createLobbyRegistry();
+  let peer = null, role = null, heartbeat = null, ownEntry = null;
+  const loadPeer = options.loadPeer || (() => snrPeerJsLoad());
+  const sendToDirectory = msg => new Promise(resolve => {
+    if (role === 'directory') { resolve(handleLocal(msg)); return; }
+    if (!peer || peer.destroyed) { resolve(null); return; }
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    try {
+      const conn = peer.connect(DIRECTORY_PEER_ID, { reliable: true });
+      const timer = setTimeout(() => {
+        try { conn.close(); } catch {}
+        finish(null);
+      }, options.timeoutMs ?? 4000);
+      conn.on('open', () => conn.send(encodeMessage(msg)));
+      conn.on('data', raw => {
+        clearTimeout(timer);
+        const reply = decodeMessage(
+          typeof raw === 'string' ? raw : JSON.stringify(raw));
+        try { conn.close(); } catch {}
+        finish(reply);
+      });
+      conn.on('error', () => { clearTimeout(timer); finish(null); });
+    } catch { finish(null); }
+  });
+  const handleLocal = msg => {
+    if (msg.type === 'lobby-register')
+      return { type: 'lobby-ok', ok: registry.register(msg.entry) };
+    if (msg.type === 'lobby-unregister')
+      return { type: 'lobby-ok', ok: registry.unregister(msg.code) };
+    if (msg.type === 'lobby-list')
+      return { type: 'lobby-list', entries: registry.list() };
+    return null;
+  };
+  return {
+    role: () => role,
+    registry,
+    async start() {
+      if (role) return role;
+      let Peer;
+      try { Peer = await loadPeer(); } catch { role = 'offline'; return role; }
+      role = await new Promise(resolve => {
+        let settled = false;
+        const finish = r => { if (!settled) { settled = true; resolve(r); } };
+        try {
+          peer = new Peer(DIRECTORY_PEER_ID,
+            { debug: 0, config: onlineRtcConfig(false) });
+        } catch { finish('offline'); return; }
+        const timer = setTimeout(() => finish('offline'), 8000);
+        peer.on('open', () => { clearTimeout(timer); finish('directory'); });
+        peer.on('connection', conn => {
+          conn.on('data', raw => {
+            const msg = decodeMessage(
+              typeof raw === 'string' ? raw : JSON.stringify(raw));
+            const reply = msg && handleLocal(msg);
+            if (reply) { try { conn.send(encodeMessage(reply)); } catch {} }
+          });
+        });
+        peer.on('error', err => {
+          clearTimeout(timer);
+          if (err?.type === 'unavailable-id') {
+            // Verzeichnis laeuft schon woanders: als Client weiter.
+            try { peer.destroy(); } catch {}
+            try {
+              peer = new Peer({ debug: 0,
+                config: onlineRtcConfig(false) });
+              peer.on('open', () => finish('client'));
+              peer.on('error', () => finish('offline'));
+              setTimeout(() => finish('offline'), 8000);
+            } catch { finish('offline'); }
+          } else finish('offline');
+        });
+      });
+      return role;
+    },
+    async register(entry) {
+      ownEntry = sanitizeLobbyEntry(entry);
+      if (!ownEntry) return false;
+      const reply = await sendToDirectory(
+        { type: 'lobby-register', entry: ownEntry });
+      if (heartbeat) clearInterval(heartbeat);
+      heartbeat = setInterval(() => {
+        if (ownEntry) sendToDirectory(
+          { type: 'lobby-register', entry: ownEntry });
+      }, 15000);
+      return reply?.ok === true;
+    },
+    async unregister() {
+      if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+      const code = ownEntry?.code; ownEntry = null;
+      if (!code) return false;
+      const reply = await sendToDirectory(
+        { type: 'lobby-unregister', code });
+      return reply?.ok === true;
+    },
+    async list() {
+      const reply = await sendToDirectory({ type: 'lobby-list' });
+      return Array.isArray(reply?.entries) ? reply.entries : null;
+    },
+    close() {
+      if (heartbeat) clearInterval(heartbeat);
+      heartbeat = null; ownEntry = null;
+      try { peer?.destroy(); } catch {}
+      peer = null; role = null;
+    },
+  };
+}

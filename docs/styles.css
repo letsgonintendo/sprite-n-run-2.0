@@ -3988,7 +3988,7 @@ body[data-mode="2p"] .touch-layer{width:50%}
 .device-assign-row:active,.device-option:active{
   filter:brightness(1.45)}
 
-/* ---- bind-overlay-photo-1 (Leon, 2026-12-29) ----
+/* ---- online-2 (Leon, 2026-12-29) ----
    Belegungs-Overlay als Portal an <body> in der oberen
    Bildschirmhaelfte, Vollbild-Schild darunter blockiert alles
    (nicht durchklickbar). Ausserhalb der Belegung ist das Layout
@@ -4117,7 +4117,7 @@ body[data-mode="2p"] .touch-layer{width:50%}
   .difficulty-bolt{width:20px;height:56px;top:-18px}
 }
 
-/* Feintuning bind-overlay-photo-1: Ueberschriften frei,
+/* Feintuning online-2: Ueberschriften frei,
    Countdown lesbar, Overlay in oberer Haelfte, Blitze gross */
 .capture-countdown{color:#fff;font-weight:900;
   text-shadow:1px 1px 0 rgba(0,0,0,.8)}
@@ -4149,3 +4149,60 @@ body[data-mode="2p"] .touch-layer{width:50%}
   #screenSettings .menu-heading,#screenGameSettings .menu-heading{
     position:relative;z-index:2}
 }
+
+/* Online (online-2): Schritte, QR, Lobby, horizontal+vertikal */
+.online-steps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;
+  justify-content:center;margin:6px auto 10px;padding:0;max-width:760px}
+.online-steps li{padding:5px 10px;border-radius:999px;font-size:13px;
+  font-weight:700;background:rgba(15,23,42,.55);color:#cbd5e1;
+  border:2px solid rgba(148,163,184,.35)}
+.online-steps li.active{background:#ff7a00;color:#fff;
+  border-color:#fff;box-shadow:0 0 14px rgba(255,122,0,.65)}
+.online-steps li.done{background:#166534;color:#dcfce7;
+  border-color:#4ade80}
+#onlineQr{display:block;margin:8px auto;border-radius:12px;
+  background:#fff;max-width:min(180px,55vw);height:auto}
+.online-lobby{display:flex;flex-direction:column;gap:8px}
+.online-players{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.online-player{background:rgba(15,23,42,.55);border-radius:14px;
+  padding:8px;text-align:center;border:2px solid rgba(148,163,184,.35);
+  min-width:0}
+.online-player.ready{border-color:#4ade80;
+  box-shadow:0 0 12px rgba(74,222,128,.45)}
+.online-player canvas{max-width:100%;height:auto}
+.online-player .op-name{font-weight:900;overflow-wrap:anywhere}
+.online-player .op-char{font-size:13px;opacity:.9;overflow-wrap:anywhere}
+.online-cycle{display:flex;gap:8px;align-items:center}
+.online-cycle .menu-bar{flex:1;min-width:0}
+.online-map-name{flex:1;text-align:center;font-weight:900;
+  overflow-wrap:anywhere}
+.lobby-entry{display:flex;gap:8px;align-items:center;width:100%;
+  text-align:left}
+.lobby-entry .le-main{flex:1;min-width:0;overflow-wrap:anywhere}
+.friend-entry{display:flex;gap:8px;align-items:center;width:100%}
+.friend-entry .fe-main{flex:1;min-width:0;overflow-wrap:anywhere}
+@media (max-width:560px){
+  .online-steps li{font-size:11px;padding:4px 7px}
+  .online-players{grid-template-columns:1fr 1fr}
+}
+
+/* Weiter/Beenden nach Punkt-Animation (Leon) */
+.round-menu{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);
+  width:min(420px,92vw);z-index:40;text-align:center;
+  background:rgba(2,6,23,.82);border:2px solid #f97316;border-radius:18px;
+  padding:14px 16px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.round-menu-title{margin:0;color:#fff;font-size:26px}
+.round-menu-sub{margin:4px 0 10px;color:#fde68a;font-weight:700}
+.round-menu-list{display:flex;flex-direction:column;gap:8px}
+@media (orientation:portrait){.round-menu{bottom:4%}}
+
+/* Online minimal (Leon): drei Balken, schlichte Unteransichten */
+.online-menu{max-width:560px;margin:0 auto}
+.online-steps-line{text-align:center;color:#e2e8f0;font-weight:700;
+  margin:6px 0 14px;font-size:15px}
+.online-join-window{display:flex;flex-direction:column;gap:12px;
+  max-width:420px;margin:0 auto;padding:18px}
+.online-code-input{font-size:30px;letter-spacing:8px;text-align:center;
+  text-transform:uppercase;font-weight:900;padding:14px}
+.screen--online-create .menu-list,.screen--online-join .menu-list{
+  max-width:560px;margin:0 auto}

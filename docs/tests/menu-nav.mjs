@@ -15,7 +15,7 @@ let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
 for(const [name,src] of [['html',html],['menus',menus],
   ['basic',basic],['sw',sw]])
-  ok(src.includes('bind-overlay-photo-1'),'cache bust '+name);
+  ok(src.includes('online-2'),'cache bust '+name);
 
 // Reine Navigationsfunktion aus menus.js ziehen und fahren.
 const fnSrc=menus.match(/function navSpatialTarget[\s\S]*?\n}\n/)[0];
@@ -134,7 +134,7 @@ ok(menus.includes('charPanelIndex[player]=0'),
 ok(menus.includes("setProperty('--fly-x','0px')"),'kein fly-x versatz');
 ok(!menus.includes("'-14px'")&&!menus.includes("'-24px'")&&
   !menus.includes("'0.64'"),'keine index-verschiebung');
-const barBlock=css.slice(css.lastIndexOf('menu-nav-1'));
+const barBlock=css.slice(css.lastIndexOf('menu-nav-1'),css.lastIndexOf('menu-nav-1')+3000);
 ok(barBlock.includes('transform-origin:left center'),
   'anker linke kante');
 ok(barBlock.includes('scale(1.03)')&&barBlock.includes('scale(.96)'),

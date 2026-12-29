@@ -23,7 +23,7 @@ for(const id of ['titleStart','versusLocal','versusOnline','profileButton',
 // Zurueck-Logik wie 1.0 + Doppelt-Tap + Winner beide bestaetigen -> Map
 for(const frag of ["case 'profile': case 'photo': showScreen('main')",
   "case 'lobby': showScreen('online')","case 'help': showScreen('settings')",
-  "case 'pause': resumeGame()","cat-bar","resultConfirms.every(Boolean)",
+  "case 'pause': resumeGame()","cat-bar","Weiter – Rematch",
   "showScreen('map')","showScreen('pauseSettings')","gameSettingsReturn='pauseSettings'","settingsReturn='pauseSettings'","setPhoto(true)"])
   ok(menus.includes(frag),'logik '+frag);
 // Leon 2026-12-28: keine alten Character mehr irgendwo - alte

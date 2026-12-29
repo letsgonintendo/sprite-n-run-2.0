@@ -47,7 +47,7 @@ ok(cameraXForPlayer(st.players[0],cam1,640)===cam1,'p1 kamera unbewegt');
 ok(cameraXForPlayer(st.players[1],cam2,640)>cam2,'p2 kamera folgt p2');
 
 // Verdrahtung im Spiel
-for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length)',
+for(const frag of ['splitScreenViewports(canvas.width, canvas.height, state.mode, state.players.length, state.localPlayer||0)',
   'cameraForPlayer(state.players[vp.player]','ctx.clip()',
   'Trennlinien je Split-Art','`P${vp.player + 1} · ${pl.name} · `',
   'Controller ${Number(dev.slice(3)) + 1}',
@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1')&&
-   basic.includes('bind-overlay-photo-1'),'cache bind-overlay-photo-1');
+ok(html.includes('online-2')&&sw.includes('online-2')&&
+   basic.includes('online-2'),'cache online-2');
 console.log(`split-2p ${n} ok`);

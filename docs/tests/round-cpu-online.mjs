@@ -1,0 +1,124 @@
+// Punkt-Animation + Weiter/Beenden, CPU-Sequenz, Online 3 Balken
+// (Leon, 2026-12-29).
+import fs from 'node:fs';
+import assert from 'node:assert';
+import { makeState, step, winRound, ROUND_ANIM_SECONDS }
+  from '../src/basic.js';
+import { filterLobbies } from '../src/online.js';
+let checks=0; const ok=(c,m)=>{assert(c,m);checks++;};
+const neutral=()=>({left:false,right:false,up:false,down:false,
+  jump:false,quick:false,special:false,shield:false,grab:false,
+  pound:false,ladder:false,sprint:false,jumpPressed:false,
+  quickPressed:false,specialPressed:false,shieldPressed:false,
+  grabPressed:false,poundPressed:false,ladderPressed:false,
+  sprintPressed:false,attack:false,attackPressed:false});
+
+// --- Punkt-Animation: Runde gewonnen ---
+{
+  const st=makeState('cpu',{map:'Grasland',roundsToWin:2,
+    lives:5,startPercent:150,characters:['leon','mori']});
+  st.players[0].name='Leon'; st.players[1].name='CPU';
+  ok(winRound(st,st.players[0])===true,'winRound');
+  ok(st.players[0].roundWins===1,'Punkt genau einmal');
+  ok(winRound(st,st.players[0])===false,'kein Doppelpunkt');
+  ok(st.players[0].roundWins===1,'weiterhin 1');
+  const im=st.roundIntermission;
+  ok(im&&im.phase==='anim'&&im.winnerId===0,'Animation laeuft');
+  ok(im.score.join(':')==='1:0','Punktestand 1:0');
+  ok(st.pointCount===1,'Punkt-Sound-Zaehler');
+  const x0=st.players[0].x;
+  for(let i=0;i<120;i++)
+    step(st,[{...neutral(),right:true},neutral()],1/120);
+  ok(st.players[0].x===x0,'Gameplay friert in Animation');
+  ok(st.roundIntermission.phase==='anim','noch Animation');
+  for(let i=0;i<Math.ceil(ROUND_ANIM_SECONDS*120);i++)
+    step(st,[neutral(),neutral()],1/120);
+  ok(st.roundIntermission.phase==='menu','danach Weiter/Beenden');
+  // Bot-Weiter zaehlt nicht (CPU-Slot)
+  step(st,[neutral(),{...neutral(),jumpPressed:true}],1/120);
+  ok(!!st.roundIntermission,'Bot waehlt nicht Weiter');
+  step(st,[{...neutral(),jumpPressed:true},neutral()],1/120);
+  ok(!st.roundIntermission,'Weiter startet naechste Runde');
+  ok(st.round===2,'Runde 2');
+}
+// --- Match-Sieg: Animation, dann Winner Screen ---
+{
+  const st=makeState('cpu',{map:'Grasland',roundsToWin:1,
+    characters:['leon','mori']});
+  winRound(st,st.players[1]);
+  ok(st.over&&st.winner===st.players[1],'Match-Sieger');
+  ok(st.roundIntermission.matchOver===true,'Match-Animation');
+  for(let i=0;i<Math.ceil(ROUND_ANIM_SECONDS*120)+2;i++)
+    step(st,[neutral(),neutral()],1/120);
+  ok(st.roundIntermission.phase==='menu','Winner-Menue Phase');
+}
+// --- Online: beide muessen Weiter waehlen ---
+{
+  const st=makeState('online',{map:'Grasland',roundsToWin:3,
+    characters:['leon','mori'],localPlayer:0});
+  winRound(st,st.players[0]);
+  for(let i=0;i<Math.ceil(ROUND_ANIM_SECONDS*120)+2;i++)
+    step(st,[neutral(),neutral()],1/120);
+  step(st,[{...neutral(),jumpPressed:true},neutral()],1/120);
+  ok(!!st.roundIntermission,'Online: einer reicht nicht');
+  step(st,[neutral(),{...neutral(),jumpPressed:true}],1/120);
+  ok(!st.roundIntermission,'Online: beide Weiter = naechste Runde');
+}
+// --- Lobby Liste: nur offene ---
+{
+  const list=[{code:'ABC234',open:true,map:'Grasland'},
+    {code:'XYZ789',open:false,map:'Grasland'}];
+  ok(filterLobbies(list,{map:'any'}).length===1,'nur offene Lobbys');
+}
+// --- HTML: Versus Online nur drei Balken ---
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const onlineSec=html.slice(html.indexOf('id="screenOnline"'),
+  html.indexOf('</section>',html.indexOf('id="screenOnline"')));
+ok((onlineSec.match(/cat-bar/g)||[]).length===3,'genau 3 Balken');
+ok(onlineSec.includes('Raum erstellen')&&
+   onlineSec.includes('Raum beitreten')&&
+   onlineSec.includes('Lobby Liste'),'drei Kategorien');
+ok(!onlineSec.includes('Sichtbarkeit')&&
+   !onlineSec.includes('onlineJoinCode')&&
+   !onlineSec.includes('Relay'),'kein Sichtbarkeit/Code/Relay dort');
+const createSec=html.slice(html.indexOf('id="screenOnlineCreate"'),
+  html.indexOf('id="screenOnlineJoin"'));
+ok(createSec.includes('lobbyVisibility'),'Sichtbarkeit in Raum erstellen');
+ok(createSec.includes('onlineQr'),'QR in Raum erstellen');
+const joinSec=html.slice(html.indexOf('id="screenOnlineJoin"'),
+  html.indexOf('id="screenOnlineLobby"'));
+ok(joinSec.includes('onlineJoinCode'),'Code-Fenster in Beitreten');
+const lobbySec=html.slice(html.indexOf('id="screenLobby"'),
+  html.indexOf('id="screenItems"'));
+ok(lobbySec.includes('lobbyFilterMap')&&
+   !lobbySec.includes('friendAdd'),'Lobby nur Lobbys+Filter');
+ok(html.includes('id="roundContinue"')&&
+   html.includes('id="roundQuit"'),'Weiter/Beenden Balken');
+// --- Menus: CPU-Sequenz verdrahtet ---
+const menus=fs.readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
+for(const needle of ['function slotModel','cpuStepActive',
+  'openDifficulty(cpuSlot)','botLevels:selection.botLevels',
+  'botSlots:slotModel().cpus','roundContinue',
+  "showScreen('onlineLobby')","showScreen('onlineJoin')",
+  "showScreen('onlineCreate')"])
+  ok(menus.includes(needle),'menus: '+needle);
+// Mikrofon-Einstellungen nur in Audio, nie in Online (Leon)
+for(const id of ['screenOnline"','screenOnlineCreate',
+    'screenOnlineJoin','screenOnlineLobby','screenLobby"',
+    'screenOnlineConfig']){
+  const i=html.indexOf('id="'+id);
+  const sec=html.slice(i,html.indexOf('</section>',i));
+  ok(!/Mikrofon|Lautsprecher|voiceToggle|voiceMic|voiceSpeaker/
+    .test(sec),'kein Mikrofon in '+id);
+}
+const audioSec=html.slice(html.indexOf('id="screenAudio"'),
+  html.indexOf('</section>',html.indexOf('id="screenAudio"')));
+ok(audioSec.includes('voiceMic')&&audioSec.includes('voiceSpeaker')&&
+   audioSec.includes('voiceToggle'),'Mikrofon/Lautsprecher/Voice in Audio');
+const settingsSec=html.slice(html.indexOf('id="screenSettings"'),
+  html.indexOf('</section>',html.indexOf('id="screenSettings"')));
+ok(settingsSec.includes('Online Konfiguration'),
+  'Online Konfiguration Balken in Einstellungen');
+ok(html.includes('id="screenOnlineConfig"')&&
+   html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
+console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);

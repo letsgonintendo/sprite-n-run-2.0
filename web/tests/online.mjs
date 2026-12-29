@@ -1,0 +1,178 @@
+import assert from 'node:assert';
+import { createOnlineSession, createLockstep, inputToWire,
+  wireToInput, stateChecksum, makeRoomCode, normalizeRoomCode,
+  buildInviteLink, parseInviteCode, diagnosisText, qrEncode,
+  makeFriendCode, normalizeFriendCode, addFriendLocal,
+  createLobbyRegistry, filterLobbies, INPUT_FIELDS }
+  from '../src/online.js';
+import { makeState, step, splitScreenViewports,
+  playerCountForMode } from '../src/basic.js';
+let n=0; const ok=(c,m)=>{assert(c,m);n++;};
+const tick=()=>new Promise(r=>setTimeout(r,5));
+
+// Raum-Code + Einladungslink
+ok(normalizeRoomCode(' snr2-ab3k9z ')==='AB3K9Z','code normalize');
+ok(normalizeRoomCode('ABC')===null,'code zu kurz');
+ok(normalizeRoomCode('ABCO1Z')===null,'code verwechsler raus');
+const code=makeRoomCode(()=>0.5);
+ok(code.length===6&&normalizeRoomCode(code)===code,'code erzeugen');
+const link=buildInviteLink(
+  'https://letsgonintendo.github.io/sprite-n-run-2.0/?v=x','AB3K9Z');
+ok(link==='https://letsgonintendo.github.io/sprite-n-run-2.0/?join=AB3K9Z','invite link');
+ok(parseInviteCode(link)==='AB3K9Z','invite parse');
+ok(parseInviteCode('https://x.test/')===null,'invite leer');
+
+// Input-Wire Roundtrip alle Felder
+const full=Object.fromEntries(INPUT_FIELDS.map(f=>[f,true]));
+const back=wireToInput(inputToWire(full));
+ok(INPUT_FIELDS.every(f=>back[f]===true),'wire alle felder');
+ok(wireToInput(0).jump===false,'wire leer');
+
+// QR: Struktur + Finder + Format-Bereich
+const qr=qrEncode(link);
+ok(qr&&qr.size===qr.version*4+17,'qr groesse');
+ok(qr.modules[0][0]&&qr.modules[0][6]&&qr.modules[6][0],'qr finder');
+ok(qr.modules[3][3],'qr finder mitte');
+ok(qrEncode('x'.repeat(500))===null,'qr zu lang null');
+
+// Freunde lokal
+ok(normalizeFriendCode(makeFriendCode(()=>0.25))!==null,'friend code');
+let fr=addFriendLocal([],'Kollege','abcd-2345');
+ok(!fr.error&&fr.friends.length===1,'freund speichern');
+ok(addFriendLocal(fr.friends,'X','ABCD2345').error,'freund doppelt');
+ok(addFriendLocal([],'X','kurz').error,'freund code ungueltig');
+
+// Directory-Registry + Filter
+const reg=createLobbyRegistry();
+ok(reg.register({code:'AB3K9Z',host:'Leon',map:'Grasland',
+  sprites:5,lives:5,rounds:2,startPercent:150},1000),'lobby register');
+ok(reg.list(2000).length===1,'lobby liste');
+ok(reg.list(1000+46000).length===0,'lobby ttl');
+reg.register({code:'CD4M8P',host:'A',map:'Eis',sprites:3,
+  lives:3,rounds:1,startPercent:150},5000);
+ok(filterLobbies(reg.list(6000),{map:'Eis'}).length===1,'lobby filter');
+ok(reg.unregister('CD4M8P'),'lobby unregister');
+
+// Zwei Peers headless verbinden (Fake-Transport, gleiches
+// Interface wie PeerJS-Transport)
+function fakeHub(){
+  const hosts=new Map();
+  return opts=>{
+    let other=null, closed=false;
+    const api={ send(str){
+        if(closed||!other) return false;
+        queueMicrotask(()=>other._data(str)); return true; },
+      close(){ closed=true;
+        if(other) queueMicrotask(()=>other._close()); },
+      peer:()=>null, remotePeerId:()=>'fake-remote',
+      _data:str=>opts.onData(str),
+      _close:()=>{ if(!closed) opts.onClose(); },
+      _open:()=>opts.onOpen(),
+      _setOther:o=>{other=o;} };
+    queueMicrotask(()=>{
+      if(opts.role==='host'){
+        hosts.set(opts.code,api); opts.onWaiting();
+      }else{
+        const host=hosts.get(opts.code);
+        if(!host){ opts.onError({kind:'peer-unavailable',
+          message:'Raum nicht gefunden'}); return; }
+        api._setOther(host); host._setOther(api);
+        host._open(); api._open();
+      }
+    });
+    return api;
+  };
+}
+const hub=fakeHub();
+const hostMsgs=[], guestMsgs=[], hostStatus=[], guestStatus=[];
+const host=createOnlineSession({transportFactory:hub,
+  pingIntervalMs:0,
+  onMessage:m=>hostMsgs.push(m),
+  onStatus:(s,i)=>hostStatus.push([s,i])});
+const guest=createOnlineSession({transportFactory:hub,
+  pingIntervalMs:0,
+  onMessage:m=>guestMsgs.push(m),
+  onStatus:(s,i)=>guestStatus.push([s,i])});
+const roomCode=await host.host('AB3K9Z');
+ok(roomCode==='AB3K9Z','host raum offen');
+ok(hostStatus.some(([s])=>s==='waiting'),'host wartet');
+await guest.join('ab3k9z');
+await tick();
+ok(host.state()==='connected'&&guest.state()==='connected',
+  'beide verbunden');
+host.send({type:'hello',name:'Leon',charId:'leon'});
+guest.send({type:'hello',name:'Kollege',charId:'mori'});
+host.send({type:'config',config:{course:'Grasland',
+  startPercent:150}});
+await tick();
+ok(guestMsgs.some(m=>m.type==='hello'&&m.name==='Leon'),'hello gast');
+ok(hostMsgs.some(m=>m.type==='hello'&&m.name==='Kollege'),'hello host');
+ok(guestMsgs.some(m=>m.type==='config'&&
+  m.config.startPercent===150),'config 150%');
+ok(host.diagnostics().errorCode==='SNR-OK','diagnose ok');
+ok(diagnosisText(host.diagnostics(),{}).includes('AB3K9Z'),
+  'diagnose text code');
+// Ungueltiger Code + nicht existierender Raum ehrlich
+const bad=createOnlineSession({transportFactory:hub,
+  pingIntervalMs:0,onStatus:()=>{}});
+await bad.join('XX').catch(()=>{});
+ok(bad.state()==='error','ungueltiger code error');
+const lostMsgs=[];
+const lost=createOnlineSession({transportFactory:hub,
+  pingIntervalMs:0,onStatus:(s,i)=>lostMsgs.push([s,i])});
+await lost.join('ZZZZZZ').catch(()=>{});
+await tick(); await tick();
+ok(lostMsgs.some(([s])=>s==='error'),'raum nicht gefunden error');
+
+// Lockstep: zwei Sims, gleiche Inputs -> gleiche Checksumme
+ok(playerCountForMode('online')===2,'online 2 spieler');
+ok(splitScreenViewports(932,430,'online',2,1)[0].player===1,
+  'gast eigene kamera vollbild');
+const opts={map:'Grasland',spritesToWin:5,roundsToWin:2,lives:5,
+  coinCount:12,enemyCount:6,startPercent:150,seed:42,
+  characters:['leon','mori']};
+const simA=makeState('online',{...opts,localPlayer:0});
+const simB=makeState('online',{...opts,localPlayer:1});
+ok(simA.players[0].percent===150&&simB.players[1].percent===150,
+  'online 150% standard');
+const lsA=createLockstep({}), lsB=createLockstep({});
+const script=f=>({left:f%240>=120,right:f%240<120,
+  jump:f%90<20,jumpPressed:f%90===0,
+  quickPressed:f%150===0,quick:f%150<10,
+  specialPressed:f===400,special:f===400,
+  shield:f>500&&f<560,down:f>600&&f<640,
+  sprintPressed:f===10,sprint:f===10});
+let frames=0;
+for(let f=0;f<900;f++){
+  const a=lsA.pushLocal(inputToWire(script(f)));
+  const b=lsB.pushLocal(inputToWire(script(f+37)));
+  lsB.pushRemote(a.frame,a.mask);
+  lsA.pushRemote(b.frame,b.mask);
+  let ta,tb;
+  while((ta=lsA.take())&&(tb=lsB.take())){
+    step(simA,[wireToInput(ta.local),wireToInput(ta.remote)],1/120);
+    step(simB,[wireToInput(tb.remote),wireToInput(tb.local)],1/120);
+    frames++;
+    if(ta.frame%60===59)
+      ok(stateChecksum(simA)===stateChecksum(simB),
+        'checksum frame '+ta.frame);
+  }
+}
+ok(frames>800,'lockstep frames simuliert '+frames);
+ok(simA.players.every(p=>Number.isFinite(p.x)),'sim endlich');
+// Desync wird erkannt (Checksumme weicht ab)
+simB.players[0].x+=50;
+ok(stateChecksum(simA)!==stateChecksum(simB),'desync erkennbar');
+// Warten statt Raten: ohne Remote-Input kein Frame
+const lsW=createLockstep({});
+for(let i=0;i<20;i++) lsW.pushLocal(0);
+let took=0; while(lsW.take()) took++;
+ok(took===8,'nur delay-frames neutral, dann warten');
+ok(lsW.waitingForRemote(),'waiting flag');
+
+// Disconnect sauber
+guest.close();
+await tick(); await tick();
+ok(host.state()==='closed','host sieht disconnect');
+host.close();
+console.log(`online.mjs: ${n} Checks gruen`);

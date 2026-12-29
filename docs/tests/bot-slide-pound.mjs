@@ -233,7 +233,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
 // --- Touch-Character-Reihe + Zurueck-Kette (Menue-Logik) ---
 {
   ok(menus.includes('function touchCharPlayer()') &&
-     menus.includes('chosenOrder.push(player)'),
+     menus.includes("chosenOrder.push({kind:'human',player})"),
      'Touch nacheinander, Reihenfolge gespeichert');
   ok(menus.includes('function backCharChain()') &&
      menus.includes('chosenOrder.pop()'),
