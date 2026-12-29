@@ -6,13 +6,13 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-16';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-16';
-import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-16';
+import { MAPS } from './maps.js?v=online-17';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-17';
+import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-17';
 import { synthesizeGerman, germanPhonemes, chunkTtsAudio,
   createTtsAssembler, TTS_SAMPLE_RATE }
-  from './live-tts.js?v=online-16';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-16';
+  from './live-tts.js?v=online-17';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-17';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -22,7 +22,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText }
-  from './online.js?v=online-16';
+  from './online.js?v=online-17';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -36,8 +36,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-16';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-16';
+  from './autosave.js?v=online-17';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-17';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -399,20 +399,18 @@ function goBack(){
     case 'main': showScreen('title'); break;
     case 'mode': flow=false; showScreen('main'); break;
     case 'online': flow=false;
-      // Lobby im Hintergrund bleibt offen (Leon online-16).
-      if(onlineSession) showScreen('main');
+      // Zurueck online = Spiel+Lobby verlassen (Leon):
+      // erst Ja/Nein, Ja geht ins Hauptmenue, Nein bleibt.
+      if(onlineSession)
+        confirmLeave('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true));
       else leaveOnline(true);
       break;
     case 'onlineCreate': case 'onlineJoin':
-      confirmLeaveOnline('Lobby wirklich verlassen?',
-        ()=>{ leaveOnline(false); showScreen('online'); });
+      confirmLeaveOnline('Spiel und Lobby verlassen und zum Hauptmenü?',
+        ()=>leaveOnline(true));
       break;
     case 'onlineLobby':
-      // Zurueck = Hauptmenue, Lobby bleibt im Hintergrund;
-      // trotzdem Ja/Nein gegen versehentliches Rauswerfen.
-      confirmLeaveOnline(
-        'Ins Hauptmenü? Die Lobby bleibt im Hintergrund offen.',
-        ()=>showScreen('main'));
+      confirmLeaveOnline('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true));
       break;
     case 'lobby': showScreen('online'); break;
     case 'character':
@@ -3241,7 +3239,7 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineRemoteMuted=false, onlineLocalPlayerIdx=0,
   onlineEpoch=0, onlineResyncAt=0;
 // Sprech-Zustand nach Identitaet, nicht nach Namens-String
-// (online-16, Leon): eigenes und fremdes Sprechen leuchtet
+// (online-17, Leon): eigenes und fremdes Sprechen leuchtet
 // direkt an Namensschild + Charakter-/Prozentanzeige.
 let voiceSpeaking={meUntil:0,remoteUntil:0,meLevel:0,
   remoteLevel:0,meAi:false,remoteAi:false};
@@ -3498,7 +3496,7 @@ function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    version:'online-16'});
+    version:'online-17'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3521,7 +3519,7 @@ window.__snrVoiceHud=()=>{
 function startOnlineMatch(cfg,chars,names,localPlayer){
   onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-16).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-17).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
   onlineEpoch=0; onlineInputHistory=[];
@@ -3541,7 +3539,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-16: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-17: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
@@ -3659,7 +3657,7 @@ function handleOnlineMessage(msg){
       playVoiceChunk(msg);
       break;
     case 'tts':
-      // Alt-Client (online-16) sendet nur Text: hier lokal mit
+      // Alt-Client (online-17) sendet nur Text: hier lokal mit
       // der Live-TTS-Software synthetisieren + per WebAudio
       // abspielen, kein iOS-speechSynthesis noetig.
       playTtsMessage(msg);
@@ -3797,7 +3795,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-16).
+          // Inputs per Resync nachholen (online-17).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -3905,8 +3903,7 @@ $('onlineJoinCode')?.addEventListener('keydown',e=>{
   if(e.key==='Enter') $('onlineJoin')?.click();
 });
 $('onlineJoinCancel')?.addEventListener('click',()=>
-  confirmLeaveOnline('Lobby wirklich verlassen?',
-    ()=>{ leaveOnline(false); showScreen('online'); }));
+  confirmLeaveOnline('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true)));
 $('onlineJoinDiagnose')?.addEventListener('click',()=>{
   $('onlineDiagnose')?.click();
 });
@@ -3985,11 +3982,9 @@ $('onlineStart')?.addEventListener('click',()=>{
   onlineSession?.send({type:'start',config:cfg,chars,names},true);
   startOnlineMatch(cfg,chars,names,0);
 });
-$('onlineLeave')?.addEventListener('click',()=>confirmLeave('Lobby wirklich verlassen?',()=>{leaveOnline(false);showScreen('online');}));
+$('onlineLeave')?.addEventListener('click',()=>confirmLeave('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true)));
 $('onlineBackToGame')?.addEventListener('click',()=>
-  confirmLeave('Ins Hauptmenü? Die Lobby bleibt im Hintergrund offen.',
-    ()=>{ toast('🏠 Lobby bleibt im Hintergrund offen');
-      showScreen('main'); }));
+  confirmLeave('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true)));
 $('lobbyIndicator')?.addEventListener('click',()=>{
   showScreen('onlineLobby'); renderOnlineLobby();
 });
@@ -4055,7 +4050,7 @@ function renderLobbyNamePlates(){
 $('lobbyOpen')?.addEventListener('click',()=>{
   showScreen('lobby'); refreshLobbyList();
 });
-$('onlineCancel')?.addEventListener('click',()=>confirmLeaveOnline('Lobby wirklich verlassen?',()=>{leaveOnline(false);showScreen('online');}));
+$('onlineCancel')?.addEventListener('click',()=>confirmLeaveOnline('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true)));
 $('onlineRetry')?.addEventListener('click',()=>{
   if(onlineSession&&onlineRole){
     setOnlineStatus('Erneut versuchen …',true);
@@ -4484,7 +4479,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-16, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-17, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -4501,7 +4496,7 @@ function setVoiceStatus(msg){
   if($('voiceStatus')) $('voiceStatus').textContent=msg;
 }
 function showVoiceIndicator(side,level=0.5,ai=false,duration=1100){
-  // Kein separates Symbol mehr (Leon online-16): nur das
+  // Kein separates Symbol mehr (Leon online-17): nur das
   // vorhandene Namensschild + Charakter-/Prozentanzeige
   // leuchtet gruen, fuer fremde, eigene und KI-Stimme.
   $('voiceIndicator')?.classList.add('hidden');
@@ -4541,7 +4536,7 @@ function ensureVoiceCtx(){
 // iOS entsperrt Audio/TTS nur in einer Nutzer-Geste. Darum bei
 // jedem Tippen/Klicken/Tastendruck (Beitritt, Bereit, Mikrofon
 // einstellen, Spiel) entsperren, sonst sieht Leon den Versuch,
-// hoert aber nichts (Playtest online-16).
+// hoert aber nichts (Playtest online-17).
 function unlockVoiceAudio(){
   const ctx=ensureVoiceCtx(); if(!ctx) return null;
   if(ctx.state==='suspended') ctx.resume().catch(()=>{});
@@ -4678,7 +4673,7 @@ function playVoiceTestTone(remote=false,id=null){
 // iOS-Safari spricht per speechSynthesis zuverlaessig nur,
 // wenn speak() direkt in einer Nutzer-Geste laeuft. Kommt
 // die KI-Stimme per Netzwerk (keine Geste), kann sie trotz
-// Priming blockiert bleiben (Leon-Test online-16: Ack
+// Priming blockiert bleiben (Leon-Test online-17: Ack
 // 'Sprachausgabe blockiert, Ersatzton'). Darum ehrlicher
 // Knopf: ein Tap spricht die Nachricht sofort in der Geste.
 function showTtsPlayButton(){
@@ -4777,7 +4772,7 @@ async function playKiPhrase(text,who,duration,ack,onFail){
   src.onended=()=>{ kiPhraseSource=null; ack('tts'); };
   src.start();
 }
-// Live-Time-Reden (Leon online-16): eigene Live-TTS-Software
+// Live-Time-Reden (Leon online-17): eigene Live-TTS-Software
 // (live-tts.js) erzeugt aus beliebigem deutschen Text echte
 // Audio-Chunks, gesendet ueber den 443-Voice-Kanal, Empfaenger
 // spielt per WebAudio. Warteschlange statt Ueberlappung,
@@ -5215,12 +5210,8 @@ function pauseGame(){
 }
 $('pauseResume')?.addEventListener('click',resumeGame);
 $('pauseMainMenu')?.addEventListener('click',()=>{
-  if(onlineInMatch)
-    confirmLeave('Match wirklich verlassen und ins Hauptmenü?',
-      ()=>leaveOnline(true));
-  else if(onlineSession)
-    confirmLeave('Lobby wirklich verlassen und ins Hauptmenü?',
-      ()=>leaveOnline(true));
+  if(onlineInMatch||onlineSession)
+    confirmLeave('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true));
   else showScreen('main');
 });
 $('pauseSettings')?.addEventListener('click',()=>showScreen('pauseSettings'));
@@ -5283,10 +5274,7 @@ addEventListener('keydown',e=>{
 // Toolbar wie 1.0
 $('menuButton')?.addEventListener('click',()=>{
   if(onlineInMatch||onlineSession)
-    confirmLeave(onlineInMatch
-      ?'Match wirklich verlassen und ins Hauptmenü?'
-      :'Lobby wirklich verlassen und ins Hauptmenü?',
-      ()=>leaveOnline(true));
+    confirmLeave('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true));
   else if(!screen)
     confirmLeave('Spiel verlassen und ins Hauptmenü?',
       ()=>{ window.__snr2?.pause(); showScreen('main'); });
@@ -5401,8 +5389,7 @@ function showResult(state){
         onlineBackToLobby('Zurück in der Lobby – erneut bereit?');
       });
       mkBtn('✕ Beenden – Hauptmenü','',()=>{
-        confirmLeave('Lobby wirklich verlassen und ins Hauptmenü?',
-          ()=>leaveOnline(true));
+        confirmLeave('Spiel und Lobby verlassen und zum Hauptmenü?',()=>leaveOnline(true));
       });
     }else{
       mkBtn('▶ Weiter – Rematch','primary',()=>{ startMatch(); });
@@ -6005,4 +5992,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-16',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-17',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

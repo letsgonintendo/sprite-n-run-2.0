@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-16';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-17';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-16';
+  from './art.js?v=online-17';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-16';
+  from './online.js?v=online-17';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -5478,7 +5478,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-16: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-17: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6783,7 +6783,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-16), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-17), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7802,7 +7802,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-16): fehlt ein Frame
+          // Kein stiller Freeze (online-17): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8201,5 +8201,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-16',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-17',{updateViaCache:'none'}).catch(() => {});
 }
