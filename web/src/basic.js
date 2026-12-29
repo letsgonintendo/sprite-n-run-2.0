@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-76';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-77';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-76';
+  from './art.js?v=online-77';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-76';
+  from './online.js?v=online-77';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -620,7 +620,23 @@ export const miniScaleDamage = v => v > 0
 export const CHARGE_SPEC = Object.freeze({
   duration: 2.4, maxPercentDamage: 60, airSpeedFactor: 0.10,
   radiusMin: 6, radiusMax: 62, duckUnderDamage: 6,
+  // Leon 2026-12-29 22:00: Der fliegende Ladeball geht
+  // durch Plattformen jeder Groesse. Er stoppt nur an
+  // Boden, Itemblock/Truhe (loest sie aus), zerstoerbarem
+  // Block oder Spieler. Ueber 30 % Schaden schlaegt er
+  // zerstoerbare Bloecke durch und zerstoert sie, ohne
+  // schwaecher zu werden, bis Objekt/Spieler ihn stoppt.
+  // Bis einschliesslich 30 % zaehlt er an einem
+  // zerstoerbaren Block genau einen Angriffs-Treffer
+  // (Riss bzw. Bruch beim zweiten) und stoppt dort.
+  pierceBlockDamage: 30,
 });
+export const chargeProjectileDamage = pr =>
+  clampPercentDamage(pr?.percentDamage ??
+    (pr?.full ? CHARGE_SPEC.maxPercentDamage
+      : CHARGE_SPEC.maxPercentDamage * (pr?.ratio || 0)));
+export const chargePiercesBlocks = pr =>
+  chargeProjectileDamage(pr) > CHARGE_SPEC.pierceBlockDamage;
 export const chargeBallRadius = ratio => CHARGE_SPEC.radiusMin +
   (CHARGE_SPEC.radiusMax - CHARGE_SPEC.radiusMin) *
   Math.max(0, Math.min(1, ratio || 0));
@@ -1976,6 +1992,28 @@ export function hitBlockWithAttack(state, b, by = null, sourceId = null) {
     seed: (b.tx * 37 + b.ty * 17) % 97 });
   state.message = `${by?.name || ''} Block angerissen – noch 1 Treffer!`.trim();
   return 'cracked';
+}
+// Durchschlagender Ladeball (>30 %, Leon 22:00): zerstoert
+// den zerstoerbaren Block sofort statt nur anzureissen.
+// Eine Todesloch-Abdeckung ist ein Objekt: sie oeffnet
+// komplett, wie beim zweiten Angriffs-Treffer.
+export function breakBlockWithPiercingCharge(state, b, by = null) {
+  if (!state || !isBreakableBlock(b)) return false;
+  if (b.deathCover) {
+    const hole = deathHoleAtTile(state.map || activeMap, b.tx, b.ty);
+    if (hole) {
+      let broke = false;
+      for (let i = 0; i < hole.width; i++) {
+        state.blockHits?.delete?.(`${hole.tx + i},${hole.ty}`);
+        broke = breakBlock(state, { ch: 'B', tx: hole.tx + i,
+          ty: hole.ty, deathCover: true }, by) || broke;
+      }
+      if (broke)
+        state.message = '⚠ Loch-Abdeckung durchschlagen – Todesloch offen!';
+      return broke ? 'broken' : false;
+    }
+  }
+  return breakBlock(state, b, by) ? 'broken' : false;
 }
 // Alle zerbrechlichen Bloecke, die eine Angriffs-Hitbox
 // beruehrt (Loop-Kopien auf die kanonische Kachel gefaltet).
@@ -4118,7 +4156,9 @@ export function updateEnemies(state, dt) {
     }
     if (killed) continue;
     for (const pr of state.projectiles || []) {
-      if (pr.life <= 0) continue;
+      // Ladeball: Gegner-Kontakt erst in der geordneten
+      // Flug-Kollision (Block/Boden/Truhe davor entscheidet).
+      if (pr.life <= 0 || pr.kind === 'charge') continue;
       const ex = nearestLoopX(e.x + e.w / 2, pr.x);
       if (overlap(projectileSweptBox(pr),
           { ...e, x: ex - e.w / 2 })) {
@@ -7371,6 +7411,121 @@ export function step(state, inputs, dt) {
     // Truhe auf dem Weg genau einmal, tunnelt nie vorbei
     // (Leon 21:32), zerstoert sie aber nicht.
     const swept = projectileSweptBox(pr);
+    if (pr.kind === 'charge' && pr.life > 0) {
+      // Ladeball-Flug (Leon 22:00): Plattformen (=) egal
+      // welcher Ballgroesse komplett ignorieren. Stopp nur
+      // an Boden, Itemblock/Truhe, zerstoerbarem Block oder
+      // Spieler - jeweils das frueheste Objekt auf dem
+      // Swept-Weg entscheidet, nichts dahinter wird noch
+      // getroffen. >30 %: zerstoerbare Bloecke vor dem
+      // Stopp-Objekt werden durchschlagen und zerstoert,
+      // Schaden/Radius/Leben des Balls bleiben unveraendert.
+      // <=30 %: genau ein Angriffs-Treffer an einem Block.
+      const dir = Math.sign(pr.vx) || atk?.face || 1;
+      const r = pr.r || 6;
+      const prevCenter = nearestLoopX(pr.prevX ?? pr.x, pr.x);
+      const contactS = (left, right) => Math.max(0,
+        dir * ((dir > 0 ? left - r : right + r) - prevCenter));
+      const tiles = [];
+      const seenTile = new Set();
+      const tx0 = Math.floor(swept.x / UNIT);
+      const tx1 = Math.floor((swept.x + swept.w) / UNIT);
+      const ty0 = Math.floor(swept.y / UNIT);
+      const ty1 = Math.floor((swept.y + swept.h) / UNIT);
+      for (let ty = ty0; ty <= ty1; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const tile = blockAt(tx, ty);
+        if (!tile || tile.oneWay || tile.ch === '=') continue;
+        const top = ty * UNIT, bottom = top + UNIT;
+        if (!(top < pr.y + r && bottom > pr.y - r)) continue;
+        const left = tx * UNIT, right = left + UNIT;
+        if (!(left < swept.x + swept.w && right > swept.x)) continue;
+        const key = `${tile.tx},${tile.ty}`;
+        const cand = { tile, s: contactS(left, right),
+          kind: tile.ch === '?' ? 'item'
+            : isBreakableBlock(tile) ? 'breakable' : 'ground' };
+        const old = tiles.findIndex(c =>
+          `${c.tile.tx},${c.tile.ty}` === key);
+        if (old >= 0) { if (cand.s < tiles[old].s) tiles[old] = cand; }
+        else if (!seenTile.has(key)) { seenTile.add(key); tiles.push(cand); }
+      }
+      const pierces = chargePiercesBlocks(pr);
+      const hardStops = tiles.filter(c => c.kind !== 'breakable' ||
+        !pierces);
+      let stopS = hardStops.length
+        ? Math.min(...hardStops.map(c => c.s)) : Infinity;
+      // Spieler nur bis zum fruehesten harten Stopp pruefen;
+      // Ausweichen/Unverwundbar laesst den Ball durch, ein
+      // erfolgreicher Treffer (auch Schild) stoppt ihn.
+      const foes = [
+        ...state.players
+          .filter(pl => pl.id !== pr.owner && !pl.out)
+          .map(foe => {
+            const fx = nearestLoopX(foe.x, pr.x);
+            const box = playerBodyBox(foe, fx);
+            return { foe, fx, box,
+              s: overlap(swept, box) ? contactS(box.x, box.x + box.w)
+                : Infinity };
+          }),
+        // Mini-Gegner sind Stopp-Objekte in derselben
+        // Reihenfolge (nicht vor einem Block dahinter).
+        ...(state.enemies || [])
+          .filter(e => e.state !== 'dead')
+          .map(enemy => {
+            const ex = nearestLoopX(enemy.x + enemy.w / 2, pr.x);
+            const box = { ...enemy, x: ex - enemy.w / 2 };
+            return { enemy, box,
+              s: overlap(swept, box) ? contactS(box.x, box.x + box.w)
+                : Infinity };
+          }),
+      ]
+        .filter(c => Number.isFinite(c.s) && c.s <= stopS)
+        .sort((a, b) => a.s - b.s);
+      let playerStopS = Infinity;
+      for (const c of foes) {
+        if (c.s > playerStopS) break;
+        if (c.enemy) {
+          if (hitEnemy(state, c.enemy, atk, dir))
+            playerStopS = Math.min(playerStopS, c.s);
+          continue;
+        }
+        const ratio = pr.ratio ?? (pr.full ? 1 : 0);
+        const projHit = hitEfficiencyForBox(swept, c.foe, c.fx);
+        if (hurt(state, atk, c.foe, dir,
+            { x: 430 + 190 * ratio, y: -300,
+              shieldDamage: 14 + 10 * ratio,
+              percentDamage: chargeProjectileDamage(pr),
+              efficiency: projHit.efficiency,
+              hitPoint: projHit.point }))
+          playerStopS = Math.min(playerStopS, c.s);
+      }
+      stopS = Math.min(stopS, playerStopS);
+      // Durchschlag nur bis zum Stopp-Objekt, nie dahinter.
+      if (pierces) {
+        for (const c of tiles.filter(c => c.kind === 'breakable' &&
+            c.s <= stopS).sort((a, b) => a.s - b.s))
+          breakBlockWithPiercingCharge(state, c.tile, atk);
+      }
+      if (stopS !== Infinity) {
+        for (const c of tiles.filter(c => c.kind === 'item' &&
+            c.s <= stopS))
+          activateItemBlockWithAttack(state, c.tile, atk);
+        if (!pierces) {
+          const hit = tiles.filter(c => c.kind === 'breakable' &&
+            c.s <= stopS)
+            .sort((a, b) => a.s - b.s ||
+              Math.abs(a.tile.ty * UNIT + UNIT / 2 - pr.y) -
+              Math.abs(b.tile.ty * UNIT + UNIT / 2 - pr.y) ||
+              a.tile.tx - b.tile.tx)[0];
+          if (hit) hitBlockWithAttack(state, hit.tile, atk,
+            `pr${pr._seq}`);
+        }
+        if (tiles.some(c => c.kind === 'ground' && c.s <= stopS))
+          bumpMoveSound(state, 'blockbump');
+        pr.life = 0;
+      }
+      continue;
+    }
     const openedChest = activateItemBlocksInBox(state, swept, atk);
     let hitAnyFoe = false;
     for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
@@ -11810,5 +11965,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-76',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-77',{updateViaCache:'none'}).catch(() => {});
 }
