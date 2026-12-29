@@ -210,7 +210,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-12: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-13: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -255,7 +255,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-12: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-13: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -295,7 +295,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-12: Auto-Save aller Konfig + Player Card + Export/Import
+// online-13: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -380,7 +380,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }
 
-// online-12: MQTT-Stream-Parser (koalesziert/gesplittet) +
+// online-13: MQTT-Stream-Parser (koalesziert/gesplittet) +
 // Input-Redundanz/Resync (Leon FBF4TP: keine Bewegung)
 {
   const pub1=mqttPublishPacket('snr2/room/AB3K9Z/h','{"a":1}');
@@ -435,10 +435,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
   let alt=null;
   applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
   ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
-  console.log(`online.mjs online-12: ${n} Checks gesamt`);
+  console.log(`online.mjs online-13: ${n} Checks gesamt`);
 }
 
-// Voice-Codec ueber 443-WSS (online-12)
+// Voice-Codec ueber 443-WSS (online-13)
 {
   for(const v of [-1,-0.5,-0.1,0,0.1,0.5,1]){
     const back=mulawDecodeSample(mulawEncodeSample(v));
@@ -459,11 +459,37 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs voice: ${n} Checks gesamt`);
 }
 
-// KI-Stimme (online-12)
+// KI-Stimme (online-13)
 {
   ok(sanitizeTtsText('  Hallo Leon,  ich höre dich im Spiel. ')==='Hallo Leon, ich höre dich im Spiel.','tts testphrase');
   ok(sanitizeTtsText('')===null&&sanitizeTtsText('   ')===null,'tts leer null');
   ok(sanitizeTtsText('x'.repeat(500)).length===TTS_MAX_CHARS,'tts laenge gedeckelt');
   ok(!sanitizeTtsText('a\u0007b').includes('\u0007'),'tts steuerzeichen raus');
   console.log(`online.mjs tts: ${n} Checks gesamt`);
+}
+
+// online-13 Leon-Playtest: eigenes/fremdes Sprech-Feedback
+// direkt an Namensschild+HUD, kein separates Symbol, iOS-Audio-
+// Unlock in Nutzer-Geste, TTS-Fallback + Empfangsbestaetigung.
+{
+  const {readFileSync}=await import('node:fs');
+  const menus=readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
+  const basic=readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
+  ok(menus.includes("showVoiceIndicator('me'"),
+    'eigenes Sprechen markiert me');
+  ok(menus.includes("showVoiceIndicator('remote'"),
+    'fremdes/KI Sprechen markiert remote');
+  ok(!menus.includes("el.textContent='🎙️ '+who+' spricht'"),
+    'kein separates Sprech-Symbol mehr');
+  ok(menus.includes('renderLobbyNamePlates()'),
+    'Namensschild sofort aktualisiert');
+  ok(menus.includes('unlockVoiceAudio')&&
+    menus.includes("'pointerdown'")&&menus.includes("'touchend'"),
+    'iOS Audio-Unlock in Nutzer-Geste');
+  ok(menus.includes("type:'voice-ack'")&&
+    menus.includes("'fallback'"),
+    'TTS Empfangsbestaetigung + Ersatzton');
+  ok(basic.includes('voiceHud.level'),
+    'HUD-Ring pegelabhaengig an Muenzen/Sprites-Anzeige');
+  console.log(`online.mjs online-13 voice-feedback: ${n} Checks gesamt`);
 }

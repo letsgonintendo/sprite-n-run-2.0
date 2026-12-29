@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-12';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-13';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-12';
+  from './art.js?v=online-13';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-12';
+  from './online.js?v=online-13';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -468,6 +468,17 @@ export function chargeVisual(p, t = 0) {
     visibleBall: !!p.charging, blink,
     color: full ? '#facc15' : '#38bdf8', full,
     center: chargeBallCenter(p, ratio) };
+}
+// Swept-Hitbox (Leon): Ball startet an der Muendung, kann
+// visuell hinter einem vorne in den Schuetzen geclippten
+// Gegner erscheinen. Die Hitbox deckt den ganzen Weg vom
+// Schuetzenzentrum bis zur Ballposition ab, kein Verfehlen
+// bei Teil-Clip vorne. Spur wird gezeichnet (ehrlich).
+export function chargeSweptBox(pr) {
+  const r = pr.r || 6;
+  const x0 = Math.min(pr.prevX ?? pr.x, pr.x) - r;
+  const x1 = Math.max(pr.prevX ?? pr.x, pr.x) + r;
+  return { x: x0, y: pr.y - r, w: x1 - x0, h: r * 2 };
 }
 // Stampfattacke / Ground Pound (Leon, 2026-12-29): eigener
 // bindbarer Knopf "Stampfattacke", NICHT mehr Stick nach unten
@@ -1634,6 +1645,7 @@ export function makeState(mode = 'cpu', options = {}) {
     itemRules: settings.itemRules, settings,
     startPercent: settings.startPercent,
     round: 1, roundWinner: null, roundIntermission: null,
+    countdownT: 0, goT: 0, countdownBeep: 0, countdownShown: 0,
     botSlots: Array.isArray(options.botSlots) ? options.botSlots : null,
     hitstopT: 0, bellT: 0, bellCount: 0,
     killFx: null, killFxQueue: [], killCount: 0,
@@ -2429,8 +2441,10 @@ export function updateEnemies(state, dt) {
     for (const pr of state.projectiles || []) {
       if (pr.life <= 0) continue;
       const ex = nearestLoopX(e.x + e.w / 2, pr.x);
-      if (Math.abs(ex - pr.x) < e.w / 2 + (pr.r || 12) &&
-          Math.abs((e.y + e.h / 2) - pr.y) < e.h / 2 + (pr.r || 12)) {
+      if (overlap(pr.kind === 'charge' ? chargeSweptBox(pr)
+          : { x:pr.x-(pr.r||12), y:pr.y-(pr.r||12),
+              w:(pr.r||12)*2, h:(pr.r||12)*2 },
+          { ...e, x: ex - e.w / 2 })) {
         killEnemy(state, e, state.players[pr.owner]); pr.life = 0; killed = true; break;
       }
     }
@@ -3566,6 +3580,7 @@ export function stepPlayer(state, p, input, dt) {
     // und ragt hinter den Schuetzen (Leon).
     state.projectiles.push({ kind:'charge', owner:p.id,
       x:chargeBallCenter(p, ratio).x, y:sh.y,
+      prevX:p.x + p.w / 2,
       vx:p.face*(540+320*ratio), r, life:1.6,
       full:ratio>=1, ratio, percentDamage });
     state.chargeFireCount = (state.chargeFireCount || 0) + 1;
@@ -4673,6 +4688,19 @@ export function botInput(state, dt, botPlayerId = 1) {
 }
 
 
+// 3-2-1-Countdown (Leon): deterministisch in der Sim, damit
+// Online-Lockstep synchron bleibt; Inputs zaehlen erst ab LOS.
+export const COUNTDOWN_SECONDS = 2.1;
+export function countdownNumber(state) {
+  if (!state || !(state.countdownT > 0)) return 0;
+  return state.countdownT > 1.4 ? 3
+    : state.countdownT > 0.7 ? 2 : 1;
+}
+export function startCountdown(state) {
+  state.countdownT = COUNTDOWN_SECONDS;
+  state.goT = 0; state.countdownShown = 3;
+  state.countdownBeep = (state.countdownBeep || 0) + 1;
+}
 export function step(state, inputs, dt) {
   setActiveMap(state.map || state.mapId || 'arena');
   if (state.roundIntermission) {
@@ -4696,12 +4724,28 @@ export function step(state, inputs, dt) {
       }
       if (ready) {
         state.roundIntermission = null;
-        state.message = `Runde ${state.round} – los!`;
+        state.message = `Runde ${state.round}`;
+        startCountdown(state);
       }
     }
     return state;
   }
   if (state.over) return state;
+  if (state.countdownT > 0) {
+    state.countdownT = Math.max(0, state.countdownT - dt);
+    const num = countdownNumber(state);
+    if (num && num !== state.countdownShown) {
+      state.countdownShown = num;
+      state.countdownBeep = (state.countdownBeep || 0) + 1;
+    }
+    if (state.countdownT <= 0) {
+      state.goT = 0.55; state.countdownShown = 0;
+      state.countdownBeep = (state.countdownBeep || 0) + 1;
+      state.message = `Runde ${state.round || 1} – LOS!`;
+    }
+    return state;
+  }
+  if (state.goT > 0) state.goT = Math.max(0, state.goT - dt);
   // Kill-Standbild (Leon): 0,15 s steht die Welt still,
   // Effekt-Zeit laeuft real weiter, danach Normaltempo.
   if (state.killFx) {
@@ -4779,13 +4823,17 @@ export function step(state, inputs, dt) {
   // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
   if (!state.projectiles) state.projectiles = [];
   for (const pr of state.projectiles) {
-    pr.life -= dt; pr.x = wrapX(pr.x + pr.vx * dt);
+    pr.life -= dt;
+    if (pr.kind !== 'charge' || pr.sweptOnce)
+      pr.prevX = pr.x;
+    pr.sweptOnce = true;
+    pr.x = wrapX(pr.x + pr.vx * dt);
     const atk = state.players[pr.owner];
     for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
     const fx = nearestLoopX(foe.x, pr.x);
     const box = pr.kind === 'missile'
       ? { x:pr.x-(pr.w||36)/2, y:pr.y-(pr.h||16)/2, w:pr.w||36, h:pr.h||16 }
-      : { x:pr.x-pr.r, y:pr.y-pr.r, w:pr.r*2, h:pr.r*2 };
+      : chargeSweptBox(pr);
     if (pr.life > 0 && overlap(box, playerBodyBox(foe, fx))) {
       const ratio = pr.kind === 'charge'
         ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
@@ -5385,7 +5433,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-12: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-13: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6400,6 +6448,16 @@ if (typeof document !== 'undefined') {
         ctx.strokeStyle = '#111827'; ctx.lineWidth = 2;
         ctx.strokeRect(px - 18, pr.y - 8, 36, 16);
       } else {
+        // Sichtbare Spur = swept Hitbox-Weg (Leon, ehrlich)
+        const tx = nearestLoopX(pr.prevX ?? pr.x, camX + view.w/2) - camX;
+        ctx.save();
+        ctx.strokeStyle = pr.full ? 'rgba(250,204,21,.55)'
+          : 'rgba(56,189,248,.55)';
+        ctx.lineWidth = Math.max(3, pr.r * 1.1);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(tx, pr.y);
+        ctx.lineTo(px, pr.y); ctx.stroke();
+        ctx.restore();
         drawChargeBall(ctx, px, pr.y, pr.r,
           pr.ratio ?? (pr.full ? 1 : 0), state.t, Math.sign(pr.vx) || 1);
       }
@@ -6673,18 +6731,25 @@ if (typeof document !== 'undefined') {
     try {
       const v = window.__snrVoiceHud?.();
       return { speaking: !!v?.speaking?.[player],
-        muted: !!v?.muted?.[player] };
-    } catch { return { speaking: false, muted: false }; }
+        muted: !!v?.muted?.[player],
+        level: Number(v?.level?.[player])||0,
+        ai: !!v?.ai?.[player] };
+    } catch { return { speaking: false, muted: false, level: 0, ai: false }; }
   }
-  function drawSpeakingRing(x, y, w, h, r) {
-    // Gruener Blink-Ring wie Namensschilder im Menue (Leon).
+  function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
+    // Gruener Blink-Ring direkt an der vorhandenen Anzeige
+    // (Leon online-13), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
+    const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
     ctx.shadowColor = 'rgba(34,197,94,.95)';
-    ctx.shadowBlur = 16 * pulse + 6;
+    ctx.shadowBlur = (16 * pulse + 6) * (0.6 + lvl);
+    roundRectPath(x, y, w, h, r);
+    ctx.fillStyle = `rgba(34,197,94,${0.10 + 0.16 * lvl * pulse})`;
+    ctx.fill();
     roundRectPath(x - 4, y - 4, w + 8, h + 8, r + 4);
     ctx.strokeStyle = `rgba(34,197,94,${0.65 + 0.35 * pulse})`;
-    ctx.lineWidth = 4.5; ctx.stroke();
+    ctx.lineWidth = 4 + 4 * lvl; ctx.stroke();
     ctx.restore();
   }
   function drawWonderHud() {
@@ -6722,7 +6787,7 @@ if (typeof document !== 'undefined') {
       roundRectPath(box.x, box.y, box.w, box.h, 24); ctx.stroke();
       const voiceHud = voiceHudState(box.player);
       if (voiceHud.speaking)
-        drawSpeakingRing(box.x, box.y, box.w, box.h, 24);
+        drawSpeakingRing(box.x, box.y, box.w, box.h, 24, voiceHud.level);
 
       // Spieler-Chip + Name, daneben Herz-Leben als Badge
       ctx.fillStyle = color;
@@ -6832,7 +6897,7 @@ if (typeof document !== 'undefined') {
       ctx.lineWidth = 3.5;
       roundRectPath(0, 0, box.w, box.h, 26); ctx.stroke();
       const voiceHud = voiceHudState(box.player);
-      if (voiceHud.speaking) drawSpeakingRing(0, 0, box.w, box.h, 26);
+      if (voiceHud.speaking) drawSpeakingRing(0, 0, box.w, box.h, 26, voiceHud.level);
 
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const fs=Math.min(1,box.h/92);
@@ -6921,6 +6986,37 @@ if (typeof document !== 'undefined') {
     ctx.fillText(sub, cx, H * 0.23 + Math.min(W,H) * 0.075);
     ctx.restore();
   }
+  function drawCountdown() {
+    const num = countdownNumber(state);
+    const go = !num && state.goT > 0;
+    if (!num && !go) return;
+    const W = canvas.width, H = canvas.height;
+    const phase = num ? (state.countdownT % 0.7) / 0.7
+      : state.goT / 0.55;
+    const pop = 1 + 0.55 * Math.max(0, phase - 0.55) / 0.45;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2,6,23,.28)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = go ? 'LOS!' : String(num);
+    const size = Math.min(W, H) * (go ? 0.20 : 0.30) * pop;
+    ctx.font = `900 ${Math.round(size)}px system-ui`;
+    ctx.lineWidth = Math.max(6, size * 0.07);
+    ctx.strokeStyle = 'rgba(2,6,23,.92)';
+    ctx.shadowColor = go ? 'rgba(34,197,94,.95)'
+      : 'rgba(249,115,22,.95)';
+    ctx.shadowBlur = 34;
+    ctx.strokeText(label, W / 2, H * 0.42);
+    ctx.fillStyle = go ? '#4ade80' : '#fbbf24';
+    ctx.fillText(label, W / 2, H * 0.42);
+    ctx.shadowBlur = 0;
+    ctx.font = `900 ${Math.round(Math.min(W,H) * 0.045)}px system-ui`;
+    ctx.lineWidth = 5;
+    const sub = `Runde ${state.round || 1}`;
+    ctx.strokeText(sub, W / 2, H * 0.42 + size * 0.62);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(sub, W / 2, H * 0.42 + size * 0.62);
+    ctx.restore();
+  }
   function draw() {
     // Auch direkt gesetzte Positionen (Screenshot/Teleport)
     // duerfen nie im Boden sichtbar sein (Leon).
@@ -7001,6 +7097,7 @@ if (typeof document !== 'undefined') {
     drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges
     drawSpriteCompasses(); // feste orange Nadel unter Pause
     drawRoundIntermission(); // Punkt-Animation (Leon)
+    drawCountdown();
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -7090,7 +7187,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
+  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -7447,6 +7544,24 @@ if (typeof document !== 'undefined') {
       osc.start(t0); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  function playCountdownBeep() {
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const go = state.goT > 0 && !(state.countdownT > 0);
+      const t0 = bellCtx.currentTime;
+      const vol = (state.soundVolume ?? 0.7) * 0.4;
+      const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = go ? 1046.5 : 523.25;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001,
+        t0 + (go ? 0.42 : 0.22));
+      osc.connect(g); g.connect(bellCtx.destination);
+      osc.start(t0); osc.stop(t0 + (go ? 0.45 : 0.25));
+    } catch {}
+  }
   function playPointJingle() {
     // Punkt-Jingle (Leon): kurze aufsteigende Fanfare zum
     // Punkt, Sounds-Kategorie (sfxVolume), nicht zu laut.
@@ -7555,7 +7670,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-12): fehlt ein Frame
+          // Kein stiller Freeze (online-13): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -7600,6 +7715,10 @@ if (typeof document !== 'undefined') {
         return hasDevice ? human : botInput(state,dt,i);
       });
       step(state, inputs, dt); acc -= dt;
+    }
+    if ((state.countdownBeep || 0) !== countdownSeen) {
+      countdownSeen = state.countdownBeep || 0;
+      if (state.soundOn !== false) playCountdownBeep();
     }
     if ((state.pointCount || 0) !== pointSeen) {
       pointSeen = state.pointCount || 0;
@@ -7698,6 +7817,7 @@ if (typeof document !== 'undefined') {
     if (Array.isArray(options.characters))
       options.characters.forEach((id,i)=>{
         if (CHAR_ART[id] && state.players[i]) state.players[i].charId = id; });
+    if (options.countdown !== false) startCountdown(state);
     clearInputs();
     prev = [{},{},{},{}]; paused = false; resultShown = false;
     photoCam.active = false; camX = null; camXs = [null,null,null,null]; camY = 0; camYs = [0,0,0,0];
@@ -7903,5 +8023,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-12',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-13',{updateViaCache:'none'}).catch(() => {});
 }

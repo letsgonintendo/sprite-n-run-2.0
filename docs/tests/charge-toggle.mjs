@@ -159,7 +159,30 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('online-12') && sw.includes('online-12') &&
-     basic.includes('online-12'),'Cache-Bust online-12');
+  ok(html.includes('online-13') && sw.includes('online-13') &&
+     basic.includes('online-13'),'Cache-Bust online-13');
 }
 console.log(`charge-toggle tests ${n} ok`);
+
+// Neutral Heavy Clip (Leon): Gegner vorne in Schuetzen
+// geclippt wird getroffen, auch kleiner Ball / visuell
+// hinter ihm. Hinten geclippt kleiner Ball verfehlt.
+{
+  const setup=(foeX)=>{
+    const s=makeState('2p'), p=s.players[0], foe=s.players[1];
+    ground(s);
+    p.x=600; p.face=1; p.charging=true; p.chargeT=0.3;
+    foe.x=foeX(p,foe); foe.y=p.y; foe.vx=0; foe.vy=0;
+    foe.percent=150; foe.invuln=0;
+    step(s,[spec,idle],DT); // feuern
+    for(let i=0;i<10;i++) step(s,[idle,idle],DT);
+    return foe.percent;
+  };
+  ok(setup((p,foe)=>p.x+p.w-10)<150,
+    'clip vorne: Gegner in Schuetzen getroffen');
+  ok(setup((p,foe)=>p.x+p.w-2)<150,
+    'teil-clip vorne (2px): getroffen, kein Verfehlen');
+  ok(setup((p,foe)=>p.x-foe.w+2)===150,
+    'clip hinten kleiner Ball: kein Treffer nach hinten');
+  console.log('charge-toggle clip ok');
+}

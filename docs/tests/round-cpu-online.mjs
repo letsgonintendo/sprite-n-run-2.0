@@ -103,7 +103,7 @@ for(const needle of ['function slotModel','cpuStepActive',
   "showScreen('onlineCreate')"])
   ok(menus.includes(needle),'menus: '+needle);
 // Mikrofon-Einstellungen nur in Audio (Leon), Ausnahme
-// online-12: Knopf "Mikrofon einstellen" in der Lobby nach
+// online-13: Knopf "Mikrofon einstellen" in der Lobby nach
 // Beitritt, oeffnet Audio ohne Lobby zu verlassen. Keine
 // Mikrofon-Auswahl/Toggle in Online-Screens.
 for(const id of ['screenOnline"','screenOnlineCreate',
@@ -132,7 +132,9 @@ for(const id of ['screenOnline"','screenOnlineCreate',
      'Lobby-Indikator mit Weg zurueck');
   ok(html.includes('lobbyNamePlates') &&
      menus.includes('lobby-name-plate') &&
-     menus.includes('voiceSpeakingWho'),
+     menus.includes('voiceSpeaking')&&
+     menus.includes("screen!=='onlineLobby'")&&
+     menus.includes('updateLobbySpeakingCards'),
      'Namensschilder unten links mit Sprech-Ring');
   ok(menus.includes('Online-Spiel startet') &&
      menus.includes('Offline/Bot-Spiel wird abgebrochen'),
@@ -148,7 +150,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-12): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-13): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
@@ -300,3 +302,24 @@ ok(menus.includes('difficultyOriginalLevel=selection.botLevels')&&
 ok(menus.includes('difficultyDraftLevel=null; difficultyOriginalLevel=null;'),
   'schwierigkeit zurueck verwirft entwurf');
 console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);
+
+// 3-2-1-Countdown (Leon): Bewegung erst nach LOS, deterministisch
+{
+  const {makeState:mk, step:st, startCountdown, countdownNumber,
+    COUNTDOWN_SECONDS}=await import('../src/basic.js');
+  const s=mk('cpu',{map:'Grasland'});
+  startCountdown(s);
+  ok(countdownNumber(s)===3,'countdown startet bei 3');
+  const x0=s.players[0].x;
+  const right={right:true};
+  for(let i=0;i<45;i++) st(s,[right,null],1/60);
+  ok(s.players[0].x===x0,'countdown: keine Bewegung');
+  ok(countdownNumber(s)===2,'countdown 2 nach 0,75s');
+  for(let i=0;i<100;i++) st(s,[right,null],1/60);
+  ok(s.countdownT===0&&s.goT>0,'countdown LOS erreicht');
+  const x1=s.players[0].x;
+  for(let i=0;i<45;i++) st(s,[right,null],1/60);
+  ok(s.players[0].x!==x1,'nach LOS beweglich');
+  ok(COUNTDOWN_SECONDS===2.1,'countdown dauer 2,1s');
+  console.log('round-cpu-online countdown ok');
+}

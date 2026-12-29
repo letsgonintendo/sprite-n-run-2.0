@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('online-12')&&sw.includes('online-12')&&
-   basic.includes('online-12'),'cache online-12');
+ok(html.includes('online-13')&&sw.includes('online-13')&&
+   basic.includes('online-13'),'cache online-13');
 console.log(`split-2p ${n} ok`);
