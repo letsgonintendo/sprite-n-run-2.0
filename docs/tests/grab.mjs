@@ -344,7 +344,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('online-94') && sw.includes('online-94') &&
-     basic.includes('online-94') && menus.includes('online-94'), 'Cache-Bust online-94');
+  ok(html.includes('online-95') && sw.includes('online-95') &&
+     basic.includes('online-95') && menus.includes('online-95'), 'Cache-Bust online-95');
 }
 console.log(`grab: ${n} ok`);

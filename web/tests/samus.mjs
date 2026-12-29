@@ -24,8 +24,8 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   ok(attackKindFor({right:true},p)==='dash','Sprint-Tempo = Dash-Schulter');
   p.sprinting=false;p.vx=0;p.grounded=false;p.face=1;
   ok(attackKindFor({},p)==='jab','Luft neutral = Spin-Kick');
-  ok(attackKindFor({right:true},p)==='fair','Luft vorwaerts = Flammenstoss');
-  ok(attackKindFor({left:true},p)==='bair','Luft rueckwaerts = Rueckkick');
+  ok(attackKindFor({right:true},p)==='sidewhirl','Luft Seite = Wirbel horizontal');
+  ok(attackKindFor({left:true},p)==='sidewhirl','Luft Seite links = Wirbel horizontal');
   ok(attackKindFor({up:true},p)==='upwhirl','Luft hoch Schnell = Luftwirbel');
   ok(specialKindFor({up:true},p)==='screw','Luft hoch Spezial = Schraubenwirbel');
   ok(specialKindFor({},p)==='charge','Spezial neutral = Ladungsschuss');
@@ -112,6 +112,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-94') && sw.includes('online-94'),'Cache-Bust online-94');
+  ok(html.includes('online-95') && sw.includes('online-95'),'Cache-Bust online-95');
 }
 console.log(`samus tests ${n} ok`);

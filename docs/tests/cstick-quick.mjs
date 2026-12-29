@@ -1,4 +1,4 @@
-// Rechter Stick = Quick Attack (Leon 22:59, online-94):
+// Rechter Stick = Quick Attack (Leon 22:59, online-95):
 // Luft exakt wie Richtung+Quick, Boden Reihenfolge
 // nicht laufen = Quick zuerst, laufen = Fast Attack.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -78,7 +78,7 @@ const flick=dir=>({...idle,quick:true,quickPressed:true,
 }
 // Luft exakt wie Richtung+Quick, alle Richtungen
 for(const [dir,kind] of [['up','upwhirl'],['down','dair'],
-    ['right','fair'],['left','fair']]){
+    ['right','sidewhirl'],['left','sidewhirl']]){
  const {s,p}=setup(); p.y-=240; p.grounded=false; p.vy=0; p.vx=0;
  const normal={up:dir==='up',down:dir==='down',
    left:dir==='left',right:dir==='right'};

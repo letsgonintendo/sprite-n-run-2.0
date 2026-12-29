@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-94';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-95';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-94';
+  from './art.js?v=online-95';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-94';
-import { directPad } from './direct-controller.js?v=online-94';
+  from './online.js?v=online-95';
+import { directPad } from './direct-controller.js?v=online-95';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -329,6 +329,9 @@ export const FIGHT = Object.freeze({
     // Z-Drehung + ca. 4 schnelle Y-Drehungen mit Wirbel.
     upswing: Object.freeze({ time: 0.58, windup: 0.16, active: 0.24, cooldown: 0.84 }),
     upwhirl: Object.freeze({ time: 0.48, windup: 0, active: 0.48, cooldown: 0.74 }),
+    // Seite Luft (Leon 30.12.): exakt wie diagonal hoch
+    // (Luftwirbel), nur genau horizontal ausgerichtet.
+    sidewhirl: Object.freeze({ time: 0.48, windup: 0, active: 0.48, cooldown: 0.74 }),
     slide: Object.freeze({ time: 0.58, windup: 0.04, active: 0.46, cooldown: 0.88 }),
     // Luft Runter+Schnell (Leon 2026-12-29): Spike-Tritt.
     // Boden Runter+Schnell bleibt der Slide. Beine erst
@@ -663,7 +666,7 @@ export function drinkPose(p) {
   };
 }
 export const DAMAGE_SPEC = Object.freeze({
-  jab: 6, jab2: 7, jab3: 12, uppercut: 11, ftilt: 10, dash: 13, up: 12, upswing: 12, upwhirl: 3.5,
+  jab: 6, jab2: 7, jab3: 12, uppercut: 11, ftilt: 10, dash: 13, up: 12, upswing: 12, upwhirl: 3.5, sidewhirl: 3.5,
   slide: 5, dair: 14, nair: 7, fair: 9, fairMulti: 3, bair: 13, uair: 9,
   side: 8, missile: 20, bomb: 20, stomp: 10,
   poundHead: 24, poundShock: 12, pummel: 10,
@@ -687,7 +690,7 @@ export const MOVE_DATA = Object.freeze(Object.fromEntries(
   Object.entries(FIGHT.attacks).map(([kind,cfg])=>{
     const damage=percentDamageFor(kind);
     const recovery=attackRecoverySeconds(kind);
-    const strength=kind==='grab'?'grab':kind==='upwhirl'?'medium':damage>=14?'heavy':
+    const strength=kind==='grab'?'grab':(kind==='upwhirl'||kind==='sidewhirl')?'medium':damage>=14?'heavy':
       damage>=9?'medium':'light';
     return [kind,Object.freeze({kind,damage,strength,
       startup:cfg.windup,active:cfg.active,recovery,
@@ -730,7 +733,7 @@ export const enemyHpForLevel = level => {
   const l = clampEnemyLevel(level);
   return l >= 9 ? 3 : l >= 6 ? 2 : 1;
 };
-export const miniDamageFor = kind => kind === 'upwhirl'
+export const miniDamageFor = kind => (kind === 'upwhirl' || kind === 'sidewhirl')
   ? DAMAGE_SPEC.upwhirl * MINI_ENEMY_SPEC.strength
   : Math.max(1, Math.round(percentDamageFor(kind) *
       MINI_ENEMY_SPEC.strength));
@@ -1347,6 +1350,8 @@ export function moveVisualCue(p) {
     label:knockbackVisual(p).label };
   if (p.attackKind === 'upwhirl' && p.attackT > 0)
     return { kind:'upwhirl', label:'🌀 Luft-Hoch-Schnell – 4 Drehungen à 3,5 %, letzter Sweetspot schleudert' };
+  if (p.attackKind === 'sidewhirl' && p.attackT > 0)
+    return { kind:'sidewhirl', label:'🌀 Luft-Seite-Schnell – wie diagonal hoch, genau horizontal, 4 Drehungen à 3,5 %' };
   if (p.attackKind === 'upswing' && p.attackT > 0)
     return { kind:'upswing', label:'⚔ Boden-Hoch-Schnell – Waffe über Kopf auf Boden, Gegner 2 Längen hoch' };
   if ((p.attackKind === 'ftilt' || p.attackKind === 'dash') && p.attackT > 0)
@@ -1689,7 +1694,7 @@ export const MOVE_NAMES = Object.freeze({
   jab:'Neutral-Luft Spin-Kick', uppercut:'Neutral-Boden Uppercut',
   jab2:'Jab 2', jab3:'Jab-Finisher',
   ftilt:'Überkopfhieb', dash:'Fast-Attack-Überkopfhieb', up:'Axttritt nach oben',
-  upswing:'Waffenschwung über Kopf', upwhirl:'Luftwirbel 145°',
+  upswing:'Waffenschwung über Kopf', upwhirl:'Luftwirbel 145°', sidewhirl:'Luftwirbel horizontal',
   slide:'Slide 💋', dair:'Spike-Tritt', nair:'Drehkick', fair:'Flammenstoss',
   bair:'Rueckkick', uair:'Bohrtritt nach oben',
   side:'Seitenschlag',
@@ -1701,15 +1706,16 @@ export const MOVE_NAMES = Object.freeze({
 // nur Schnellangriffe, Spezialangriff nur Spezialangriffe.
 // Richtung + Boden/Luft bestimmen den Move innerhalb des Knopfs.
 export const QUICK_KINDS = Object.freeze(['jab','uppercut','jab2','jab3','ftilt',
-  'dash','up','upswing','upwhirl','slide','dair','nair','fair','bair','uair','side']);
+  'dash','up','upswing','upwhirl','sidewhirl','slide','dair','nair','fair','bair','uair','side']);
 export const SPECIAL_KINDS = Object.freeze(['charge','missile','screw','bomb']);
 export function quickKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
   if (p && !p.grounded) {
     if (input?.down && !input?.up) return 'dair'; // Luft: Spike-Tritt, Boden bleibt Slide (Leon)
     if (input?.up && !input?.down) return 'upwhirl'; // Luft: sofort 145 Grad + Y-Wirbel
-    if (dir && dir === p.face) return 'fair';
-    if (dir && dir !== p.face) return 'bair';
+    // Seite Luft = exakt diagonal-hoch-Wirbel, nur
+    // genau horizontal (Leon 30.12.). Boden bleibt Chop.
+    if (dir) return 'sidewhirl';
     return 'jab'; // Neutral LUFT = Spin-Kick Sohlenflammen
   }
   if (input?.down && !input?.up) return 'slide'; // Boden-Slide (Leon)
@@ -1760,7 +1766,7 @@ export function cstickDirectionOf(input) {
 export function cstickQuickKindFor(dir, p, wasRunning) {
   if (!dir || !p) return '';
   if (!p.grounded)
-    return dir === 'up' ? 'upwhirl' : dir === 'down' ? 'dair' : 'fair';
+    return dir === 'up' ? 'upwhirl' : dir === 'down' ? 'dair' : 'sidewhirl';
   if (dir === 'up') return 'upswing';
   if (dir === 'down') return 'slide';
   return wasRunning ? 'dash' : 'ftilt';
@@ -1774,7 +1780,7 @@ export function cstickHeavyKindFor(dir) {
   return dir === 'up' ? 'screw' : dir === 'down' ? 'bomb'
     : (dir === 'left' || dir === 'right') ? 'missile' : '';
 }
-// Je Richtung individuell Quick/Heavy (Leon online-94):
+// Je Richtung individuell Quick/Heavy (Leon online-95):
 // Stick-Attacks sind nicht entbindbar und stehen nicht in
 // der Tastenbelegung; nur das Panel ueber der Belegung
 // stellt jede Richtung per Switch um (Auto-Save je Spieler).
@@ -1872,7 +1878,7 @@ export const attackIsActive = p => {
   const cfg = attackTiming(p);
   const t = cfg.time - p.attackT;
   // Greifen trifft, sobald die Klaue ausfaehrt (ganze Active-Phase)
-  if (['grab','slide','dair','upswing','upwhirl','jab','ftilt','dash'].includes(p.attackKind))
+  if (['grab','slide','dair','upswing','upwhirl','sidewhirl','jab','ftilt','dash'].includes(p.attackKind))
     return t >= cfg.windup && t <= cfg.windup + cfg.active;
   return t >= cfg.windup + cfg.active * 0.55 && t <= cfg.windup + cfg.active;
 };
@@ -1918,8 +1924,9 @@ export function upSwingPose(p) {
     groundSlam: phase === 'active' && angleDeg >= 150 };
 }
 export function upWhirlVisual(p) {
-  const cfg = FIGHT.attacks.upwhirl;
-  const age = p?.attackKind === 'upwhirl' && p.attackT > 0
+  const side = p?.attackKind === 'sidewhirl';
+  const cfg = FIGHT.attacks[side ? 'sidewhirl' : 'upwhirl'];
+  const age = (p?.attackKind === 'upwhirl' || side) && p.attackT > 0
     ? cfg.time - p.attackT : -1;
   const active = age >= 0 && age < cfg.active;
   const progress = active ? Math.max(0, Math.min(1, age / cfg.active)) : 0;
@@ -1930,7 +1937,8 @@ export function upWhirlVisual(p) {
   const cosY = Math.cos(yAngle);
   const scaleX = active ? Math.sign(cosY || 1) *
     Math.max(0.18, Math.abs(cosY)) : 1; // Kanten-Frame ueberspringen
-  const zDeg = active ? -(p?.face || 1) * ATTACK_SPEC.upWhirlZDeg : 0;
+  const zDeg = active ? -(p?.face || 1) *
+    (side ? 90 : ATTACK_SPEC.upWhirlZDeg) : 0; // Seite exakt horizontal
   const z = zDeg * Math.PI / 180;
   const modelW = (p?.w || DUMMY.w) * Math.abs(scaleX);
   const modelH = p?.h || DUMMY.h;
@@ -1945,7 +1953,8 @@ export function upWhirlVisual(p) {
     armsStraight: active, feetTowardFace: active,
     vortexAngle: z, vortexScaleX: scaleX,
     bounds: { w: boundsW, h: boundsH },
-    straightAfter: !active };
+    straightAfter: !active, horizontal: side && active,
+    kind: side ? 'sidewhirl' : 'upwhirl' };
 }
 
 // Seiten-Quick (Leon 23:07): kurzer, sehr schneller
@@ -2119,7 +2128,7 @@ export function attackHitboxes(p) {
       return [seg(pose.shoulder.x, pose.shoulder.y,
         pose.tip.x, pose.tip.y, 10)];
     }
-    case 'upwhirl': { // Hitbox = gedrehtes Modell (145 Grad + Y)
+    case 'upwhirl': case 'sidewhirl': { // Hitbox = gedrehtes Modell (145°/horizontal + Y)
       const vis = upWhirlVisual(p);
       if (!vis.active) return [];
       const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
@@ -3743,7 +3752,7 @@ function land(p) {
   if (p.football) { p.football = false; p.footballApex = false; p.doubleBall = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.fastFalling = false; p.jumpedAir = false;
   // Luftwirbel endet bei Landung sofort gerade (Leon).
-  if (p.attackKind === 'upwhirl' && p.attackT > 0) {
+  if ((p.attackKind === 'upwhirl' || p.attackKind === 'sidewhirl') && p.attackT > 0) {
     p.attackT = 0; p.recoveryT = Math.max(p.recoveryT || 0, 0.18);
   }
   p.airDodgeUsed = false;
@@ -6439,9 +6448,9 @@ export function stepPlayer(state, p, input, dt) {
     // Leichte Arm-/Bein-Swooshes (Leon), bewusst dezent,
     // damit die dumpfen Hit-Sounds zur Geltung kommen.
     if (['jab','uppercut','jab2','jab3','ftilt','dash','up','slide','nair',
-        'fair','bair','uair','dair','upswing','upwhirl'].includes(kind)) {
+        'fair','bair','uair','dair','upswing','upwhirl','sidewhirl'].includes(kind)) {
       state.limbSwooshCount = (state.limbSwooshCount || 0) + 1;
-      state.limbSwooshLevel = ['jab3','dash','up','bair','dair','upswing','upwhirl']
+      state.limbSwooshLevel = ['jab3','dash','up','bair','dair','upswing','upwhirl','sidewhirl']
         .includes(kind) ? 0.8 : 0.5;
     }
     p.attackKind = kind;
@@ -6470,11 +6479,13 @@ export function stepPlayer(state, p, input, dt) {
       p.upSwingSlamSoundDone = false;
       bumpMoveSound(state, 'upswing');
       state.message = `${p.name}: Waffenschwung über Kopf – auf den Boden!`;
-    } else if (kind === 'upwhirl') {
+    } else if (kind === 'upwhirl' || kind === 'sidewhirl') {
       p.upWhirlHitsDone = 0; p.upWhirlHitMask = 0;
       p.upWhirlLanded = false; p._upWhirlSoundRot = 0;
       bumpMoveSound(state, 'upwhirl');
-      state.message = `${p.name}: Luftwirbel 145° – 4 Drehungen à 3,5 %!`;
+      state.message = kind === 'sidewhirl'
+        ? `${p.name}: Luftwirbel horizontal – 4 Drehungen à 3,5 %!`
+        : `${p.name}: Luftwirbel 145° – 4 Drehungen à 3,5 %!`;
     } else if (kind === 'dair') {
       // Beine anziehen statt weiter zu fallen, dann Tritt.
       if (!p.fastFalling) p.vy = Math.min(p.vy, 55); // Fastfall wird durch Down-Quick nicht langsamer
@@ -6692,7 +6703,7 @@ export function stepPlayer(state, p, input, dt) {
   } else if (!p.grounded && freshUp && !input.down &&
       (p.upQuickQuickBufferT || 0) > 0 && p.attackT > 0 &&
       QUICK_KINDS.includes(p.attackKind) &&
-      p.attackKind !== 'upwhirl' && !p.hitDone &&
+      p.attackKind !== 'upwhirl' && p.attackKind !== 'sidewhirl' && !p.hitDone &&
       attackTiming(p).time - p.attackT <=
         ATTACK_SPEC.upQuickInputBuffer + 1e-9 &&
       !p.charging && !p.football && p.dodgeT <= 0 &&
@@ -6727,6 +6738,7 @@ export function stepPlayer(state, p, input, dt) {
          (freshUp && (p.upQuickQuickBufferT || 0) > 0))
         ? 'upwhirl' : quickKindFor(input, p);
     }
+    if (kind === 'sidewhirl' && dir) p.face = dir;
     startMove(kind); // niemals ein Spezial
   } else if (buttonQuickPressed && recoveryActive && p.comboStage > 0 &&
       p.comboWindow > 0) {
@@ -6775,7 +6787,7 @@ export function stepPlayer(state, p, input, dt) {
     const wasSlide = p.attackKind === 'slide';
     const cfgW=attackTiming(p), ageW=cfgW.time-p.attackT;
     const activeEnd=cfgW.windup+cfgW.active;
-    if(!(p.attackKind==='upwhirl' ? p.upWhirlLanded : p.hitDone) &&
+    if(!((p.attackKind==='upwhirl'||p.attackKind==='sidewhirl') ? p.upWhirlLanded : p.hitDone) &&
         ageW<activeEnd && ageW+dt>=activeEnd &&
         !['charge','missile','bomb','screw'].includes(p.attackKind)){
       p.whiffT=0.24; p.lastMoveOutcome='whiff';
@@ -6796,7 +6808,7 @@ export function stepPlayer(state, p, input, dt) {
         bumpMoveSound(state, 'paperturn');
       }
     }
-    if (p.attackKind === 'upwhirl') {
+    if (p.attackKind === 'upwhirl' || p.attackKind === 'sidewhirl') {
       const rot = upWhirlVisual(p).rotation;
       if (rot > (p._upWhirlSoundRot ?? 0)) {
         p._upWhirlSoundRot = rot;
@@ -6831,7 +6843,7 @@ export function stepPlayer(state, p, input, dt) {
           p.hitDone = true;
         }
       }
-    } else if (attackIsActive(p) && (!p.hitDone || p.attackKind === 'upwhirl' || p.attackKind === 'jab')) {
+    } else if (attackIsActive(p) && (!p.hitDone || p.attackKind === 'upwhirl' || p.attackKind === 'sidewhirl' || p.attackKind === 'jab')) {
       // Jeder Angriff jeder Seite aktiviert die Truhe genau
       // einmal (Leon 21:32) - auch die Laserpeitsche. Gegen
       // zerbrechliche Bloecke zaehlt Greifen weiter nicht
@@ -6901,7 +6913,7 @@ export function stepPlayer(state, p, input, dt) {
           const cfg2 = attackTiming(p);
           const prog = (cfg2.time - p.attackT - cfg2.windup) / cfg2.active;
           const multi = p.attackKind==='fair' && prog < 0.72;
-          const whirlVis = p.attackKind === 'upwhirl'
+          const whirlVis = (p.attackKind === 'upwhirl' || p.attackKind === 'sidewhirl')
             ? upWhirlVisual(p) : null;
           const whirlRot = whirlVis?.rotation ?? -1;
           if (whirlVis && ((p.upWhirlHitMask || 0) &
@@ -9619,7 +9631,7 @@ if (typeof document !== 'undefined') {
       // Kampf: Anticipation gegen die Richtung, Key-Extreme
       // deutlich hinein, Overshoot in der Recovery - sofort,
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).
-      const lean = kind === 'upwhirl' || kind === 'upswing' ? 0
+      const lean = kind === 'upwhirl' || kind === 'sidewhirl' || kind === 'upswing' ? 0
         : kind && kind !== 'slide'
         ? f * anim.body * (kind === 'dash' ? 11 : 8)
         : p._visLean;
@@ -9638,7 +9650,7 @@ if (typeof document !== 'undefined') {
         ? Math.sin(phase) ** 2 * (2 + 3.5 * sprintF) * runAmp : 0;
       const dropTarget = p.ducking || p.dodgeKind === 'spot' ? DUCK_DROP : 0;
       p._visDrop = (p._visDrop || 0) + (dropTarget - (p._visDrop || 0)) * visK(24);
-      const drop = kind === 'upwhirl' || kind === 'upswing' ? 0
+      const drop = kind === 'upwhirl' || kind === 'sidewhirl' || kind === 'upswing' ? 0
         : p._visDrop + bob + landCrouch * 9 + jumpCrouch * 5
         + (kind ? anim.crouch * 6 - anim.key * 3 : 0);
       const shoulder = { x: cx + f * (6 + runAmp * (2 + 5 * sprintF)),
@@ -9717,7 +9729,7 @@ if (typeof document !== 'undefined') {
         }
         else if (kind === 'bair' && side > 0) straight(-f * aext * LEG_LENGTH, -10 * aext);
         else if (kind === 'nair') straight(side * f * aext * LEG_LENGTH * (side>0?1:0.85), side>0?-6:4);
-        else if (kind === 'upwhirl') straight(side * 7, LEG_LENGTH - 3);
+        else if (kind === 'upwhirl' || kind === 'sidewhirl') straight(side * 7, LEG_LENGTH - 3);
         else if (kind === 'upswing') straight(f * side * 13, LEG_LENGTH - 3);
         else if (kind === 'uair' || kind === 'screw') straight(side * aext * LEG_LENGTH * 0.8, -aext * LEG_LENGTH * 0.75);
         else if (p.poundPhase) { // Stampfattacke: Beine angezogen, Fuesse unten
@@ -9829,7 +9841,7 @@ if (typeof document !== 'undefined') {
         hand = toScreen(swingPose.tip);
         backElbow = { x: backShoulder.x - f * 16, y: backShoulder.y + 18 };
         backHand = { x: backElbow.x - f * 14, y: backElbow.y + 18 };
-      } else if (kind === 'upwhirl') {
+      } else if (kind === 'upwhirl' || kind === 'sidewhirl') {
         // Beide Arme gerade am Koerper und drehen mit (Leon).
         backElbow = { x: backShoulder.x - f * 3, y: backShoulder.y + 24 };
         backHand = { x: backShoulder.x - f * 2, y: backShoulder.y + 48 };
@@ -10021,7 +10033,7 @@ if (typeof document !== 'undefined') {
           }
         }
         if (!charging && (p.chargeT || 0) > 0 &&
-            kind !== 'upswing' && kind !== 'upwhirl') {
+            kind !== 'upswing' && kind !== 'upwhirl' && kind !== 'sidewhirl') {
           // Gespeichert: Blinken vorne an der Waffe (Leon)
           const tip = slide ? slide.supportHand : hand;
           drawStoredChargeBlink(tip.x + f * 15, tip.y, p);
@@ -13291,5 +13303,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-94',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-95',{updateViaCache:'none'}).catch(() => {});
 }

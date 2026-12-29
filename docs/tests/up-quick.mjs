@@ -156,3 +156,33 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
   'Hilfe erklaert neue Moves + Hitbox-Regel');
 }
 console.log(`up-quick tests ${n} ok`);
+// Seite Luft = diagonal-hoch-Wirbel, genau horizontal (Leon 30.12.)
+{
+ const {s,p,foe}=setup(); p.y-=240; p.grounded=false; p.face=1;
+ foe.x=p.x+54; foe.y=p.y; foe.grounded=false; foe.invuln=0;
+ step(s,[{...idle,right:true,quick:true,quickPressed:true},idle],DT);
+ ok(p.attackKind==='sidewhirl','Seite Luft = sidewhirl');
+ const vis=upWhirlVisual(p);
+ ok(vis.active&&vis.horizontal&&Math.abs(vis.zDeg)===90,
+   'genau horizontal z='+vis.zDeg);
+ ok(vis.rotations===4&&vis.damagePerRotation===3.5,'4x3,5 wie diagonal hoch');
+ ok(vis.bounds.w>vis.bounds.h,'Modell horizontal: breiter als hoch');
+ const boxes=attackHitboxes(p);
+ ok(boxes.length===1&&Math.abs(boxes[0].w-vis.bounds.w)<0.01,
+   'Hitbox = horizontales Modell');
+ ok((s.moveSoundQueue||[]).includes('upwhirl')||s.moveSoundKind==='upwhirl',
+   'Wirbel-Sound');
+ const before=foe.percent;
+ for(let i=0;i<70&&foe.percent>=before;i++){foe.x=p.x+50;foe.y=p.y;foe.invuln=0;step(s,[idle,idle],DT);}
+ ok(foe.percent<before,'Wirbel trifft pct='+foe.percent);
+ // Boden Seite bleibt Ueberkopfhieb
+ const g=setup();
+ step(g.s,[{...idle,right:true,quick:true,quickPressed:true},idle],DT);
+ ok(g.p.attackKind==='ftilt','Boden Seite bleibt Ueberkopfhieb');
+ // Diagonal hoch bleibt 145
+ const d=setup(); d.p.y-=240; d.p.grounded=false;
+ step(d.s,[{...idle,up:true,right:true,quick:true,quickPressed:true},idle],DT);
+ ok(d.p.attackKind==='upwhirl'&&Math.abs(upWhirlVisual(d.p).zDeg)===145,
+   'diagonal hoch bleibt 145');
+ console.log('sidewhirl extra ok');
+}

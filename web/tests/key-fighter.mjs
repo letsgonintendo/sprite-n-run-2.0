@@ -14,12 +14,12 @@ for(const [kind,cfg] of Object.entries(FIGHT.attacks)){
  ok(d.startup===cfg.windup&&d.active===cfg.active,kind+' MoveData=Timing');
  ok(d.recovery>0&&d.total===cfg.cooldown,kind+' Recovery/Total');
  ok(d.startupFrames===Math.round(cfg.windup*60),kind+' Startup Frames');
- ok(attackPhaseAt(kind,0)===((kind==='upwhirl'||kind==='jab')?'active':'startup'),kind+' Phase '+(kind==='upwhirl'?'sofort Active (Leon, keine Zwischenbilder)':'Startup'));
+ ok(attackPhaseAt(kind,0)===((kind==='upwhirl'||kind==='sidewhirl'||kind==='jab')?'active':'startup'),kind+' Phase '+(kind==='upwhirl'?'sofort Active (Leon, keine Zwischenbilder)':'Startup'));
  ok(attackPhaseAt(kind,d.startup+d.active/2)==='active',kind+' Phase Active');
  ok(attackPhaseAt(kind,d.startup+d.active+0.01)==='recovery',kind+' Phase Recovery');
  const anti=attackPose({attackKind:kind,attackT:cfg.time-cfg.windup*0.9});
  const key=attackPose({attackKind:kind,attackT:cfg.time-cfg.windup-cfg.active*0.85});
- if(kind!=='upwhirl'&&kind!=='jab') ok(anti.elasticY<1&&anti.elasticX>1,kind+' Anticipation Squash');
+ if(kind!=='upwhirl'&&kind!=='sidewhirl'&&kind!=='jab') ok(anti.elasticY<1&&anti.elasticX>1,kind+' Anticipation Squash');
  ok(key.elasticY>1&&key.elasticX<1&&key.ext===1,kind+' Key Stretch');
  ok(key.elasticY<=1.06&&anti.elasticY>=0.92,kind+' Realismus-Grenze Elasticity');
 }
