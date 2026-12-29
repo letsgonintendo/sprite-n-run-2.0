@@ -6,15 +6,15 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-19';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-20';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-19';
+  from './art.js?v=online-20';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
-import { synthesizeGerman, TTS_SAMPLE_RATE } from './live-tts.js?v=online-19';
+import { synthesizeGerman, TTS_SAMPLE_RATE } from './live-tts.js?v=online-20';
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-19';
+  from './online.js?v=online-20';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -92,7 +92,7 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
-// Render-Watchdog (Leon online-19, Mobile-Standbild): Audio lief,
+// Render-Watchdog (Leon online-20, Mobile-Standbild): Audio lief,
 // Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
 // iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
 // Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
@@ -2004,6 +2004,7 @@ function moveAndCollide(state, p, dt) {
     else if (p.vy < 0) {
       if (b.ch === '?') { // Item-Box: ausloesen, unzerstoerbar
         p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
+        triggerHeadBonkBall(state, p);
         hitItemCube(state, p, b);
       } else if (isBreakableBlock(b)) {
         // Dagegenspringen (Leon): Block zerbricht, Aufstieg
@@ -2013,6 +2014,7 @@ function moveAndCollide(state, p, dt) {
       } else {
         // Kopf gegen unzerstoerbaren Boden: Aufstieg bricht ab.
         p.y = b.y + b.h; p.vy = MOVE.headBonkDown;
+        triggerHeadBonkBall(state, p);
       }
     }
   }
@@ -2190,6 +2192,18 @@ export function resetMapObjects(state) {
 // Sound-Audit (Leon, 2026-12-29): jede Animation/Bewegung
 // hat einen passenden Sound. Zaehler hier, Abspielen in
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
+export const HEAD_BONK_BALL_SECONDS = 0.45;
+// Sprung schafft keine Bodenabloesung / Kopf gegen Block
+// (Leon online-20): Character selbst rollt kurz als Ball,
+// damit man den Block-Kontakt sieht. Nur Animation, Hitbox
+// und Physik unveraendert, kein Stuck im Block.
+export function triggerHeadBonkBall(state, p) {
+  if (!p || p.out) return false;
+  p.headBonkBallT = HEAD_BONK_BALL_SECONDS;
+  p.headBonkSpin = (p.headBonkSpin || 0) + (p.face || 1) * 0.6;
+  bumpMoveSound(state, 'headbonk');
+  return true;
+}
 export function bumpMoveSound(state, kind) {
   if (!state) return;
   state.moveSoundKind = kind;
@@ -3302,6 +3316,11 @@ export function stepPlayer(state, p, input, dt) {
       p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0;
       resolveTerrainOverlap(state, p);
     }
+  }
+  if ((p.headBonkBallT || 0) > 0) {
+    p.headBonkBallT = Math.max(0, p.headBonkBallT - dt);
+    p.headBonkSpin = (p.headBonkSpin || 0) +
+      (p.face || 1) * dt * 14; // Ball rollt sichtbar
   }
   p.coyote = Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
@@ -4788,7 +4807,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-19): nur der
+// Persoenlicher Reconnect-Counter (Leon online-20): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4812,7 +4831,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-19): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-20): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -5323,7 +5342,7 @@ if (typeof document !== 'undefined') {
       () => repairRender('contextrestored'));
   }
   // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-19).
+  // Drehen selbst repariert (Leon online-20).
   setInterval(() => {
     if (renderWatchdogDecision(lastFrameAt, performance.now(),
         { visible: !document.hidden }) === 'repair')
@@ -5340,7 +5359,7 @@ if (typeof document !== 'undefined') {
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
     // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
-    // frisst preventDefault alle Leerzeichen (Leon online-19).
+    // frisst preventDefault alle Leerzeichen (Leon online-20).
     const t = e.target;
     if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
         t.isContentEditable)) return;
@@ -5653,7 +5672,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-19: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-20: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -5761,6 +5780,27 @@ if (typeof document !== 'undefined') {
         ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
         ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, y - 8);
+        ctx.restore(); continue;
+      }
+      if ((p.headBonkBallT || 0) > 0 && !p.football) {
+        // Character selbst als rollender Ball (Leon online-20)
+        const r = 24, cx0 = x + p.w / 2 + hitShake,
+          cy0 = y + p.h - r;
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
+        ctx.translate(cx0, cy0); ctx.rotate(p.headBonkSpin || 0);
+        ctx.fillStyle = '#111827';
+        for (const [px, py, pr] of [[0,0,7],[-15,-9,6],[15,-9,6],
+            [-15,10,6],[15,10,6],[0,-18,6],[0,18,6]]) {
+          ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.name, cx0, cy0 - r - 8);
         ctx.restore(); continue;
       }
       const dodgeVis = dodgeVisual(p);
@@ -6962,7 +7002,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-19), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-20), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7241,7 +7281,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-19).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-20).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7528,7 +7568,8 @@ if (typeof document !== 'undefined') {
         missile:[220,660,.30], bomb:[180,90,.22],
         chargestore:[880,660,.14], blockbump:[160,90,.09],
         shieldblock:[520,340,.12], parry:[1568,2093,.16],
-        explosion:[140,45,.40], tank:[330,220,.14] }[kind] || [400,600,.1];
+        explosion:[140,45,.40], tank:[330,220,.14],
+        headbonk:[220,90,.16] }[kind] || [400,600,.1];
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -7804,7 +7845,7 @@ if (typeof document !== 'undefined') {
     try {
       // Eigene Synthese zuerst: tiefe maennliche Stimme,
       // japanischer Akzent ueber Phonetik, Atem/Resonanz,
-      // kein Sample, nicht roboterhaft (Leon online-19).
+      // kein Sample, nicht roboterhaft (Leon online-20).
       bellCtx = bellCtx || new (window.AudioContext ||
         window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
@@ -8050,7 +8091,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-19): ohne
+          // Mitspieler nur in der Lobby (Leon online-20): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -8061,7 +8102,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-19): fehlt ein Frame
+          // Kein stiller Freeze (online-20): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8311,7 +8352,7 @@ if (typeof document !== 'undefined') {
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
     repairRender, renderRepairs: () => renderRepairs,
-    // Nur-in-Lobby / Reconnect (Leon online-19)
+    // Nur-in-Lobby / Reconnect (Leon online-20)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8487,5 +8528,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-19',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-20',{updateViaCache:'none'}).catch(() => {});
 }

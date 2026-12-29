@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { canvasSizeForStage, sanitizeStageSize,
-  renderWatchdogDecision, sanitizePlayerForRender, WORLD }
+  renderWatchdogDecision, sanitizePlayerForRender, WORLD, triggerHeadBonkBall,
+  HEAD_BONK_BALL_SECONDS }
   from '../src/basic.js';
 import { speakingLevelDecision } from '../src/online.js';
 import { germanPhonemes, synthesizeGerman, TTS_VOICE }
@@ -59,4 +60,9 @@ ok(speakingLevelDecision(0.05, 0.01).speaking, 'voice over floor');
 ok(menus.includes('voiceNoiseFloor'), 'adaptive floor wired');
 ok(menus.includes('Voice direkt mit anschalten') ||
   menus.includes('Voice an – sprich los'), 'mic allow starts capture');
+const bonkState = {}; const bonkP = { face: 1, w: 36, h: 96 };
+ok(triggerHeadBonkBall(bonkState, bonkP), 'head bonk ball triggers');
+ok(bonkP.headBonkBallT === HEAD_BONK_BALL_SECONDS, 'ball timer');
+ok(bonkState.moveSoundKind === 'headbonk', 'head bonk sound');
+ok(bonkP.w === 36 && bonkP.h === 96, 'hitbox unchanged');
 console.log(`render-watchdog tests ${n} ok`);
