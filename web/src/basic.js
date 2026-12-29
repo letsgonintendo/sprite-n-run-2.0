@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-75';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-76';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-75';
+  from './art.js?v=online-76';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-75';
+  from './online.js?v=online-76';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -954,12 +954,71 @@ export function airThrowPose(p) {
 export const whipPullDuration = dist => Math.max(
   LASER_WHIP_SPEC.pullMin, Math.min(LASER_WHIP_SPEC.pullMax,
     LASER_WHIP_SPEC.pullMin + Math.abs(dist || 0) / 850));
+// Sprite-Lasso (Leon 2026-12-29 21:57): Greifen sammelt auch
+// Sprites ein - Peitsche dafuer doppelt so lang wie der Grab,
+// umwickelt die Sprite und zieht sie an den Spieler heran
+// (auch in der Luft). Gutgeschrieben erst, wenn sie seine
+// Hitbox erreicht; vorher kann ein anderer sie stehlen.
+// Gegner in normaler Grab-Reichweite haben Vorrang.
+export const SPRITE_LASSO_SPEC = Object.freeze({
+  reachFactor: 2, pullSpeed: 720, wrapTurns: 3, maxDy: 170 });
+export const spriteLassoReach = p =>
+  grabReach(p) * SPRITE_LASSO_SPEC.reachFactor;
+export function spriteLassoCandidates(state) {
+  const out = [];
+  if (state?.sprite?.active)
+    out.push({ obj: state.sprite, kind: 'sprite', id: 0 });
+  for (const d of state?.droppedSprites || [])
+    if (!d.taken) out.push({ obj: d, kind: 'dropped', id: d.id || 0 });
+  return out;
+}
+export function resolveSpriteLassoTarget(state, p) {
+  if (!p?.spriteLassoMode) return null;
+  return spriteLassoCandidates(state).find(c =>
+    c.kind === p.lassoTargetKind && c.id === (p.lassoTargetId || 0)) || null;
+}
+export function findSpriteLassoTarget(state, p, kind = p.grabKind) {
+  const reach = (GRAB_VARIANTS[kind] || GRAB_VARIANTS.stand).reach *
+    SPRITE_LASSO_SPEC.reachFactor;
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  let best = null, bestDist = Infinity;
+  for (const c of spriteLassoCandidates(state)) {
+    if ((c.obj.lassoBy ?? -1) >= 0 && c.obj.lassoBy !== p.id) continue;
+    const dx = loopDelta(cx, c.obj.x), dy = c.obj.y - cy;
+    if (Math.sign(dx) !== (p.face || 1) || Math.abs(dx) < 24) continue;
+    if (Math.abs(dy) > SPRITE_LASSO_SPEC.maxDy) continue;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= reach + (c.obj.r || 26) && dist < bestDist) {
+      best = { ...c, dx, dy, dist }; bestDist = dist;
+    }
+  }
+  return best;
+}
+export function opponentInGrabReach(state, p, kind = p.grabKind) {
+  const foe = foeFor(state, p);
+  if (!foe || foe.out || foe.coffinT > 0 || foe.heldBy >= 0) return false;
+  const reach = (GRAB_VARIANTS[kind] || GRAB_VARIANTS.stand).reach;
+  const dx = loopDelta(p.x + p.w / 2, foe.x + foe.w / 2);
+  return Math.sign(dx) === (p.face || 1) &&
+    Math.abs(dx) <= reach + foe.w / 2 &&
+    Math.abs((foe.y + foe.h / 2) - (p.y + p.h / 2)) <= 90;
+}
+export function clearSpriteLasso(state, p = null) {
+  for (const c of spriteLassoCandidates(state))
+    if (!p || c.obj.lassoBy === p.id) {
+      c.obj.lassoBy = -1; c.obj.lassoWrapped = false; }
+  const players = p ? [p] : (state?.players || []);
+  for (const pl of players) {
+    pl.spriteLassoMode = false; pl.lassoPulling = false;
+    pl.lassoTargetKind = ''; pl.lassoTargetId = 0;
+  }
+}
 export function laserWhipPose(p) {
   if (!p) return { state:'coil', taut:0, wobble:0 };
   if (p.holding && p.whipPullT > 0)
     return { state:'pull', taut:1, wobble:0,
       progress:1 - p.whipPullT / Math.max(0.001, p.whipPullDur || 1) };
-  if (p.holding) return { state:'holding', taut:1, wobble:0, progress:1 };
+  if (p.holding || p.lassoPulling) return { state:'holding', taut:1, wobble:0, progress:1 };
   if (p.attackKind === 'grab' && p.attackT > 0) {
     const pose = attackPose(p);
     return { state:'thrown', taut:pose.phase === 'key' ? 0.35 : 0,
@@ -1572,7 +1631,8 @@ export function attackHitboxes(p) {
       return boxes;
     }
     case 'grab': { // Greifstrahl/Klaue: sichtbare Laenge = Hitbox
-      const reach = grabReach(p) * ext;
+      const reach = grabReach(p) * ext *
+        (p.spriteLassoMode ? SPRITE_LASSO_SPEC.reachFactor : 1);
       return [{ x: f > 0 ? s.x : s.x - reach, y: s.y - 16,
         w: reach, h: 40, dir: f, tipX: s.x + f * reach,
         shoulderX: s.x, shoulderY: s.y }];
@@ -2289,6 +2349,8 @@ export function makePlayer(id, x) {
     airThrowAnimDur: 0, airThrowDir: '', airThrowPhase: '',
     airThrowFace: 1, airSpikeImpact: null, whipSelfFromX: 0,
     airThrowPhaseT: 0,
+    spriteLassoMode: false, lassoPulling: false,
+    lassoTargetKind: '', lassoTargetId: 0,
     pummelCount: 0, pummelAnimT: 0, throwStunT: 0, downBounceT: 0,
     prevInputLeft: false, prevInputRight: false,
     prevInputUp: false, prevInputDown: false,
@@ -3449,6 +3511,10 @@ export function resetMapObjects(state) {
   state.emptyCans = []; state.projectiles = [];
   state.bombs = []; state.explosions = [];
   state.droppedSprites = []; // andere gedroppte Sprites sind Objekte
+  if (state.sprite) { state.sprite.lassoBy = -1;
+    state.sprite.lassoWrapped = false; }
+  for (const pl of state.players) if (pl.lassoPulling)
+    clearSpriteLasso(state, pl);
   // Niemand wird in einen wiedererscheinenden Block eingeklemmt:
   for (const pl of state.players) resolveTerrainOverlap(state, pl);
 }
@@ -3601,6 +3667,7 @@ export function bumpMoveSound(state, kind) {
   if (state.moveSoundQueue.length < 32) state.moveSoundQueue.push(kind);
 }
 export function collectSprite(state, p, kind = 'new') {
+  clearSpriteLasso(state, p);
   p.sprites = (p.sprites || 0) + 1;
   // Essen (Leon, 2026-12-29): Character isst die Sprite,
   // Schluck-Sound, sie leuchtet kurz im Magen auf (Bling).
@@ -3745,6 +3812,30 @@ function updateCollectibles(state, dt) {
     const p = state.players.find(pl => itemAllowed(state,'coin',pl.id) && touches(pl, coin.x, coin.y, coin.r));
     if (p) { coin.taken = true; coin.respawnT = 15; collectCoin(state, p); }
   }
+  // Sprite-Lasso: eingewickelte Sprite straff an den Besitzer
+  // ziehen (auch Luft). Noch NICHT gutgeschrieben - erst an
+  // seiner Hitbox; beruehrt ein anderer sie vorher, stiehlt er.
+  for (const c of spriteLassoCandidates(state)) {
+    const owner = state.players[c.obj.lassoBy];
+    if ((c.obj.lassoBy ?? -1) < 0) continue;
+    if (!owner || owner.out || owner.coffinT > 0 || owner.away) {
+      c.obj.lassoBy = -1; c.obj.lassoWrapped = false;
+      if (owner) clearSpriteLasso(state, owner);
+      continue;
+    }
+    const tx = owner.x + owner.w / 2, ty = owner.y + 42;
+    const dx = loopDelta(c.obj.x, tx), dy = ty - c.obj.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const stepLen = Math.min(dist, SPRITE_LASSO_SPEC.pullSpeed * dt);
+    c.obj.x = wrapX(c.obj.x + dx / dist * stepLen);
+    c.obj.y += dy / dist * stepLen;
+    if (c.kind === 'dropped') {
+      c.obj.vx = dx / dist * SPRITE_LASSO_SPEC.pullSpeed;
+      c.obj.vy = dy / dist * SPRITE_LASSO_SPEC.pullSpeed;
+    }
+    if (c.kind === 'sprite' && state.sphere) {
+      state.sphere.x = c.obj.x; state.sphere.y = c.obj.y; }
+  }
   const sprite = state.sprite;
   if (sprite) {
     if (!sprite.active) {
@@ -3759,21 +3850,47 @@ function updateCollectibles(state, dt) {
         state.sphere = { x: sprite.x, y: sprite.y, r: 16 };
       }
     } else {
-      const p = state.players.find(pl => touches(pl, sprite.x, sprite.y, sprite.r));
+      // Lasso: Dieb vor Besitzer pruefen (Stehlen vor Erreichen)
+      const ownerId = sprite.lassoBy ?? -1;
+      const p = (ownerId >= 0
+        ? state.players.find(pl => pl.id !== ownerId &&
+            touches(pl, sprite.x, sprite.y, sprite.r)) ||
+          state.players.find(pl => pl.id === ownerId &&
+            touches(pl, sprite.x, sprite.y, sprite.r))
+        : state.players.find(pl => touches(pl, sprite.x, sprite.y, sprite.r)));
       if (p) {
+        const stolen = ownerId >= 0 && p.id !== ownerId;
         sprite.active = false; sprite.respawnT = 2.5;
+        sprite.lassoBy = -1; sprite.lassoWrapped = false;
         collectSprite(state, p);
+        if (stolen) state.message =
+          `${p.name} stiehlt die Sprite aus dem Lasso! (${p.sprites}/${state.spritesToWin || 5})`;
       }
     }
   }
   for (const drop of state.droppedSprites || []) {
-    drop.age += dt; drop.vy = Math.min(700, drop.vy + 1500 * dt);
-    drop.x = wrapX(drop.x + drop.vx * dt); drop.y += drop.vy * dt;
-    const floor = floorYBelow(drop.x, drop.y) - drop.r;
-    if (drop.y > floor) { drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
-    if (drop.age > 0.7) {
-      const p = state.players.find(pl => touches(pl, drop.x, drop.y, drop.r));
-      if (p) { drop.taken = true; collectSprite(state, p, 'dropped'); }
+    drop.age += dt;
+    if ((drop.lassoBy ?? -1) < 0) {
+      drop.vy = Math.min(700, drop.vy + 1500 * dt);
+      drop.x = wrapX(drop.x + drop.vx * dt); drop.y += drop.vy * dt;
+      const floor = floorYBelow(drop.x, drop.y) - drop.r;
+      if (drop.y > floor) { drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
+    } // im Lasso: Zug oben bewegt sie, keine Schwerkraft
+    if (drop.age > 0.7 || (drop.lassoBy ?? -1) >= 0) {
+      const ownerId = drop.lassoBy ?? -1;
+      const p = (ownerId >= 0
+        ? state.players.find(pl => pl.id !== ownerId &&
+            touches(pl, drop.x, drop.y, drop.r)) ||
+          state.players.find(pl => pl.id === ownerId &&
+            touches(pl, drop.x, drop.y, drop.r))
+        : state.players.find(pl => touches(pl, drop.x, drop.y, drop.r)));
+      if (p) {
+        const stolen = ownerId >= 0 && p.id !== ownerId;
+        drop.taken = true; drop.lassoBy = -1; drop.lassoWrapped = false;
+        collectSprite(state, p, 'dropped');
+        if (stolen) state.message =
+          `${p.name} stiehlt die Sprite aus dem Lasso! (${p.sprites}/${state.spritesToWin || 5})`;
+      }
     }
   }
   state.droppedSprites = (state.droppedSprites || []).filter(d => !d.taken && d.age < 20);
@@ -4201,7 +4318,8 @@ export function dropSpriteOnPercentHit(state, victim, attacker) {
   state.droppedSprites.push({
     x: wrapX(victim.x + victim.w / 2 + (victim.face || 1) * 30),
     y: victim.y + 16, vx: (victim.face || 1) * 250, vy: -310,
-    r: 26, age: 0 });
+    r: 26, age: 0, id: (state.nextDropId = (state.nextDropId || 0) + 1),
+    lassoBy: -1, lassoWrapped: false });
   return true;
 }
 export function surfaceBelowPlayer(state, victim) {
@@ -5552,6 +5670,14 @@ export function stepPlayer(state, p, input, dt) {
     p.missileFreezeT <= 0 && p.dodgeT <= 0;
   const startGrab = (kind) => {
     p.grabKind = kind;
+    // Sprite-Lasso: nur wenn Sprite in doppelter Reichweite
+    // vor mir und kein Gegner in normaler Grab-Reichweite.
+    const lassoTarget = opponentInGrabReach(state, p, kind)
+      ? null : findSpriteLassoTarget(state, p, kind);
+    p.spriteLassoMode = !!lassoTarget;
+    p.lassoPulling = false;
+    p.lassoTargetKind = lassoTarget?.kind || '';
+    p.lassoTargetId = lassoTarget?.id || 0;
     p.grabDash = kind === 'dash' || kind === 'boostgrab' ||
       kind === 'rollcancel';
     p.grabBuffer = 0; p.rollCancelWindow = 0;
@@ -5569,7 +5695,9 @@ export function stepPlayer(state, p, input, dt) {
     else p.vx *= 0.25;
     if (kind === 'air') p.vy *= 0.35; // Peitsche faehrt aus
     bumpMoveSound(state, 'whipthrow');
-    state.message = `${p.name}: Laserpeitsche – ${GRAB_VARIANTS[kind].label}`;
+    state.message = p.spriteLassoMode
+      ? `${p.name}: Sprite-Lasso (doppelt so lang)!`
+      : `${p.name}: Laserpeitsche – ${GRAB_VARIANTS[kind].label}`;
   };
   // Stampfattacke (Leon, 2026-12-29): eigener Knopf, NICHT
   // mehr Stick nach unten. Stick/Pad runter = Ducken/Slide/
@@ -5787,6 +5915,28 @@ export function stepPlayer(state, p, input, dt) {
       for (const box of attackHitboxes(p))
         hitBlocksInBox(state, box, p, `m${p.id}:${p.attackSeq || 0}`,
           { itemOnly: p.attackKind === 'grab' });
+      // Sprite-Lasso einrasten, sobald die doppelt lange
+      // Peitsche die Sprite erreicht: umwickeln + straff ziehen.
+      if (p.attackKind === 'grab' && p.spriteLassoMode &&
+          !p.lassoPulling) {
+        const target = resolveSpriteLassoTarget(state, p);
+        if (target) {
+          const dx = loopDelta(p.x + p.w / 2, target.obj.x);
+          const dy = target.obj.y - (p.y + p.h / 2);
+          const dist = Math.hypot(dx, dy);
+          const extReach = spriteLassoReach(p) *
+            Math.max(0, attackExtension(p));
+          if (extReach >= dist - (target.obj.r || 26)) {
+            target.obj.lassoBy = p.id;
+            target.obj.lassoWrapped = true;
+            p.lassoPulling = true; p.hitDone = true;
+            state.whipCrackCount = (state.whipCrackCount || 0) + 1;
+            bumpMoveSound(state, 'whipcrack');
+            state.message =
+              `${p.name}: Sprite eingewickelt – heranziehen! Erst an meiner Hitbox zählt sie, sonst stehlbar`;
+          }
+        }
+      }
       const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
       const foeBox = playerBodyBox(foe, foeX);
@@ -5815,7 +5965,15 @@ export function stepPlayer(state, p, input, dt) {
             : p.attackKind === 'fair' ? { x: 420, y: -280 }
             : p.attackKind === 'uair' ? { x: 240, y: -520 } : {}) };
           if (p.attackKind === 'grab') {
-            if (tryGrab(state, p, foe)) p.hitDone = true;
+            // Lasso-Reichweite gilt nur fuer Sprites, Gegner
+            // nur in normaler Grab-Distanz.
+            const foeDist = Math.abs(loopDelta(p.x + p.w / 2,
+              foe.x + foe.w / 2));
+            if ((!p.spriteLassoMode ||
+                 foeDist <= grabReach(p) + foe.w / 2) &&
+                tryGrab(state, p, foe)) {
+              p.hitDone = true; clearSpriteLasso(state, p);
+            }
           } else {
             const pctBefore = foe.percent;
             const res = hurt(state, p, foe, box.dir, knock);
@@ -6363,6 +6521,25 @@ export function botInput(state, dt, botPlayerId = 1) {
       else input.left = true;
     }
     return input;
+  }
+  // Sprite-Lasso (Leon): Bot greift die Sprite aus doppelter
+  // Distanz, wenn er sie will und kein Gegner normal nah ist.
+  if (profile.grab && spriteTarget && collect &&
+      !me.holding && !me.lassoPulling && me.heldBy < 0 &&
+      me.attackCd <= 0 && me.attackT <= 0 &&
+      (me._botGrabCd || 0) <= 0 && level >= 3) {
+    const kind = me.grounded ? 'stand' : 'air';
+    const faceSave = me.face;
+    if (Math.sign(spriteDx)) me.face = Math.sign(spriteDx);
+    const target = opponentInGrabReach(state, me, kind)
+      ? null : findSpriteLassoTarget(state, me, kind);
+    me.face = faceSave;
+    if (target && rollT(0.45 + level * 0.05)) {
+      input.left = spriteDx < 0; input.right = spriteDx > 0;
+      input.grab = true; input.grabPressed = true;
+      me._botGrabCd = 1.15 - level * 0.06;
+      return input;
+    }
   }
   // Grab kontert Schild (Stufe 4+), Reichweite/Aim je Stufe.
   // Hohe Stufen grabben aus dem Lauf (Dash-Grab-Reichweite),
@@ -8265,7 +8442,7 @@ if (typeof document !== 'undefined') {
       let backHand = kind === 'dash'
         ? { x: backElbow.x + f * 16, y: backElbow.y + 6 }
         : { x: backElbow.x - f * 5, y: backElbow.y + 22 };
-      if (!kind && !p.holding && !p.climbing) {
+      if (!kind && !p.holding && !p.lassoPulling && !p.climbing) {
         const jog = jogArm(backShoulder, pumpGrab);
         backElbow = blendPt(backElbow, jog.elbow, runAmp);
         backHand = blendPt(backHand, jog.hand, runAmp);
@@ -8277,7 +8454,7 @@ if (typeof document !== 'undefined') {
           { x: backShoulder.x - f * 26, y: backShoulder.y - 8 }, airK);
       }
       if (p.poundPhase) { backElbow.y = backShoulder.y - 20; backHand.y = backElbow.y - 20; }
-      if (p.holding && !drink) {
+      if ((p.holding || p.lassoPulling) && !drink) {
         // Die animierte Cyborg-Hand haelt den schwarzen
         // Carbon-Griff der straffen Laserpeitsche (Leon).
         backHand = { x: cx + f * 34, y: shoulder.y + 8 };
@@ -8601,7 +8778,7 @@ if (typeof document !== 'undefined') {
           ? { elbow: slide.supportElbow, hand: slide.supportHand }
           : { elbow, hand },
         slide, handPose,
-        whipState: (kind === 'grab' || p.holding) ? 'thrown' : 'coil',
+        whipState: (kind === 'grab' || p.holding || p.lassoPulling) ? 'thrown' : 'coil',
         bound: p.heldBy >= 0 || !!p.whipBound,
         drinkPhase: drink ? drink.progress : 0,
         headTilt: drink ? drink.headTilt : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
@@ -8627,17 +8804,28 @@ if (typeof document !== 'undefined') {
       // Laserpeitsche selbst: Griff in der Hand, blaue
       // Schnur wabbelig beim Auswerfen, sofort straff bei
       // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
-      if (kind === 'grab' || p.holding) {
+      if (kind === 'grab' || p.holding || p.lassoPulling) {
         const foeW = foeFor(state, p);
         const gripPt = backHand;
-        let tipPt, taut = 0, wrap = false;
-        if (p.holding && foeW) {
+        let tipPt, taut = 0, wrap = false, wrapSprite = null;
+        const lassoTarget = p.spriteLassoMode
+          ? resolveSpriteLassoTarget(state, p) : null;
+        if (p.lassoPulling && lassoTarget) {
+          // Doppelt lange Peitsche straff zur eingewickelten Sprite
+          const sx2 = nearestLoopX(lassoTarget.obj.x, p.x) + shift - camX;
+          tipPt = { x: sx2, y: lassoTarget.obj.y };
+          taut = 1; wrap = true; wrapSprite = lassoTarget.obj;
+        } else if (p.holding && foeW) {
           const fx2 = nearestLoopX(foeW.x, p.x) + shift - camX;
           tipPt = { x: fx2 + foeW.w / 2, y: foeW.y + 42 };
           taut = 1; wrap = true;
         } else {
-          const reach = grabReach(p) * aext;
-          tipPt = { x: shoulder.x + f * reach, y: shoulder.y + 4 };
+          const reach = grabReach(p) * aext *
+            (p.spriteLassoMode ? SPRITE_LASSO_SPEC.reachFactor : 1);
+          tipPt = { x: shoulder.x + f * reach,
+            y: shoulder.y + 4 + (lassoTarget
+              ? Math.max(-90, Math.min(90,
+                  (lassoTarget.obj.y - (p.y + p.h / 2)) * aext)) : 0) };
         }
         const dx = tipPt.x - gripPt.x, dy = tipPt.y - gripPt.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -8692,19 +8880,22 @@ if (typeof document !== 'undefined') {
           ctx.lineTo(i * 4.4 - 2, 3.4); ctx.stroke();
         }
         ctx.restore();
-        if (wrap && foeW) {
-          // Ende wickelt sich um Koerper + Arme (Leon)
-          const fx2 = nearestLoopX(foeW.x, p.x) + shift - camX;
-          const wcx = fx2 + foeW.w / 2;
+        if (wrap && (foeW || wrapSprite)) {
+          // Ende wickelt sich um Koerper + Arme / Sprite (Leon)
+          const fx2 = wrapSprite
+            ? nearestLoopX(wrapSprite.x, p.x) + shift - camX - (wrapSprite.r || 26)
+            : nearestLoopX(foeW.x, p.x) + shift - camX;
+          const wcx = fx2 + (wrapSprite ? (wrapSprite.r || 26) : foeW.w / 2);
           for (let i = 0; i < LASER_WHIP_SPEC.wrapTurns; i++) {
-            const wy = foeW.y + 34 + i * 15 +
+            const wy = (wrapSprite ? wrapSprite.y - 14 + i * 14
+              : foeW.y + 34 + i * 15) +
               Math.sin(state.t * 19 + i) * 1.6;
             for (const [w, col] of [[5,'rgba(3,105,161,.6)'],
                 [3,LASER_WHIP_SPEC.color],[1.4,LASER_WHIP_SPEC.core]]) {
               ctx.strokeStyle = col; ctx.lineWidth = w;
               ctx.shadowColor = LASER_WHIP_SPEC.color; ctx.shadowBlur = 8;
               ctx.beginPath();
-              ctx.ellipse(wcx, wy, foeW.w / 2 + 7, 8.5,
+              ctx.ellipse(wcx, wy, (wrapSprite ? (wrapSprite.r || 26) + 6 : foeW.w / 2 + 7), 8.5,
                 (i - 1) * 0.13, 0, 7);
               ctx.stroke();
             }
@@ -11619,5 +11810,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-75',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-76',{updateViaCache:'none'}).catch(() => {});
 }

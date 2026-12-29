@@ -1910,13 +1910,19 @@ export function stateChecksum(state) {
       p.kos || 0, p.roundWins || 0, p.face || 1,
       p.football ? 1 : 0, p.climbing ? 1 : 0, r(p.shieldHp),
       p.holding ? 1 : 0, p.heldBy ?? -1, p.airGrab ? 1 : 0,
+      p.spriteLassoMode ? 1 : 0, p.lassoPulling ? 1 : 0,
+      p.lassoTargetKind || '', p.lassoTargetId || 0,
       p.airThrowPhase || '', p.airSpikeImpact ? 1 : 0);
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,
+    sp.lassoBy ?? -1, sp.lassoWrapped ? 1 : 0,
     (state.droppedSprites || []).length,
     (state.projectiles || []).length, (state.bombs || []).length,
     (state.emptyCans || []).length);
+  for (const d of state.droppedSprites || [])
+    parts.push(d.id || 0, r(d.x), r(d.y), d.lassoBy ?? -1,
+      d.lassoWrapped ? 1 : 0);
   for (const e of state.enemies || [])
     parts.push(e.type, r(e.x), r(e.y), e.state || '', e.hp ?? '');
   for (const c of state.coins || []) parts.push(c.taken ? 1 : 0);
