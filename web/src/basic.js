@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-77';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-78';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-77';
+  from './art.js?v=online-78';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-77';
+  from './online.js?v=online-78';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -45,7 +45,7 @@ export const MOVE = Object.freeze({
   maxSpeed: 330, sprintSpeed: 475, accel: 1700, sprintAccel: 920,
   sprintAccelTaper: 0.45, skidDecel: 2000, friction: 1700,
   duckFriction: 2400, // Ducken bremst aus, kein Weiterlaufen
-  gravity: 1900, jumpCut: 0.45, maxFall: 1050,
+   gravity: 1900, jumpCut: 0.45, maxFall: 1050, fastFallFactor: 2,
   coyote: 0.08, jumpBuffer: 0.10,
   // Triple Jump: Sprung 1/2/3, Fenster nach Landung
   // Jede Stufe deutlich hoeher, solange das Timing sitzt (Leon):
@@ -1018,6 +1018,22 @@ export function opponentInGrabReach(state, p, kind = p.grabKind) {
   return Math.sign(dx) === (p.face || 1) &&
     Math.abs(dx) <= reach + foe.w / 2 &&
     Math.abs((foe.y + foe.h / 2) - (p.y + p.h / 2)) <= 90;
+}
+// Lasso-Aufleuchten = richtiges Timing (Leon 22:07): leuchtet
+// an der Huefte, wenn eine Sprite in Lasso-Reichweite ist bzw.
+// der Fastfall nach dem Sprung bereit ist - und bleibt auch
+// am ausgefahrenen/ziehenden Lasso sichtbar.
+export function lassoTimingGlow(state, p) {
+  if (!p) return { active:false, intensity:0, reason:'' };
+  if (p.lassoPulling || (p.attackKind === 'grab' && p.spriteLassoMode))
+    return { active:true, intensity:1, reason:'lasso' };
+  if (!p.holding && findSpriteLassoTarget(state, p,
+      p.grounded ? 'stand' : 'air'))
+    return { active:true, intensity:0.85, reason:'sprite' };
+  if (!p.grounded && p.jumpedAir && !p.fastFalling && p.vy >= -140 &&
+      !p.poundPhase && !p.climbing)
+    return { active:true, intensity:0.7, reason:'fastfall' };
+  return { active:false, intensity:0, reason:'' };
 }
 export function clearSpriteLasso(state, p = null) {
   for (const c of spriteLassoCandidates(state))
@@ -2394,6 +2410,7 @@ export function makePlayer(id, x) {
     prevInputUp: false, prevInputDown: false,
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, footballApex: false, doubleBall: false,
+    fastFalling: false, jumpedAir: false,
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
@@ -3199,6 +3216,7 @@ function land(p) {
   // Boden/Plattform ja, Gegnerkopf zaehlt nicht als Landung.
   // Erst ab hier darf wieder angegriffen werden.
   if (p.football) { p.football = false; p.footballApex = false; p.doubleBall = false; p.attackCd = Math.min(p.attackCd, 0.12); }
+  p.fastFalling = false; p.jumpedAir = false;
   p.airDodgeUsed = false;
   if (p.dodgeKind === 'air' && p.dodgeT > 0) {
     p.dodgeT = 0; p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0; p.landingLag = 0.16; // Air-Dodge-Landung
@@ -4805,7 +4823,7 @@ function doGroundJump(state, p, input = {}) {
   // (so hoch wie Triple 3). Aus = normaler Sprung.
   if (state?.customMoves && p.ducking && p.grounded) {
     p.jumpStage = 1; p.chainStage = 1; p.chainWindow = 0;
-    p.grounded = false; p.coyote = 0; p.jumpBuffer = 0; p.ducking = false;
+    p.grounded = false; p.coyote = 0; p.jumpBuffer = 0; p.ducking = false; p.jumpedAir = true; p.fastFalling = false;
     if (p.sprinting) {
       p.vx = p.face * 640; p.vy = -540; p.lastJump = 'Long Jump';
       state.message = `${p.name}: Long Jump!`;
@@ -4824,7 +4842,7 @@ function doGroundJump(state, p, input = {}) {
   p.lastJump = stage === 1 ? 'Sprung' : stage === 2 ? 'Triple 2' : 'Triple 3';
   bumpMoveSound(state, stage === 1 ? 'jump' : 'triple');
   p.ducking = false;
-  p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
+  p.grounded = false; p.coyote = 0; p.jumpBuffer = 0; p.jumpedAir = true; p.fastFalling = false;
   p.chainWindow = 0; p.chainStage = 1;
 }
 
@@ -4840,7 +4858,7 @@ function doWallJump(p, dir) {
   p.jumpStage = 0; p.chainStage = 1; p.chainWindow = 0;
   p.airJump = true; // Wandkontakt resettet Doppelsprung
   p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; p.wallSliding = false;
-  p.jumpBuffer = 0; p.grounded = false;
+  p.jumpBuffer = 0; p.grounded = false; p.jumpedAir = true; p.fastFalling = false;
 }
 
 // Kurz vor der Landung frisst der Doppelsprung die Triple-Kette
@@ -4879,6 +4897,20 @@ export function stepPlayer(state, p, input, dt) {
   const freshDown = !!input.down && !p.prevInputDown;
   p.prevInputLeft = !!input.left; p.prevInputRight = !!input.right;
   p.prevInputUp = !!input.up; p.prevInputDown = !!input.down;
+  // Fastfall (Leon 22:07): NEUER Runter-Input nach ausgefuehrtem
+  // Sprung = exakt doppelt so schnell fallen. Gehaltenes Runter
+  // von vor dem Sprung zaehlt nicht (freshDown-Kante). Steigt er
+  // noch, endet der Anstieg und der doppelte Fall beginnt.
+  if (freshDown && !p.grounded && p.jumpedAir && !p.fastFalling &&
+      !p.climbing && !p.poundPhase && p.dodgeT <= 0 &&
+      p.heldBy < 0 && !p.holding && p.coffinT <= 0 &&
+      (!p.football || p.doubleBall)) {
+    p.fastFalling = true;
+    if (p.vy < 0) p.vy = 0;
+    bumpMoveSound(state, 'fastfall');
+    state.message = `${p.name}: Fastfall – doppelt so schnell runter!`;
+  }
+  if (p.grounded) { p.fastFalling = false; p.jumpedAir = false; }
   p.poundLandT = Math.max(0, (p.poundLandT || 0) - dt);
   p.ladderRegrabT = Math.max(0, (p.ladderRegrabT || 0) - dt);
   const vxStart = p.vx; // fuer Pivot-Grab (Umdrehen im Lauf)
@@ -5247,7 +5279,7 @@ export function stepPlayer(state, p, input, dt) {
       p.climbing = false; p.ladder = null;
       p.ladderRegrabT = LADDER_SPEC.regrab;
       p.vy = -720; p.vx = (dir || p.face) * 300;
-      p.grounded = false; p.jumpBuffer = 0; p.airJump = true;
+      p.grounded = false; p.jumpBuffer = 0; p.airJump = true; p.jumpedAir = true; p.fastFalling = false;
       p.lastJump = 'Leiter-Absprung';
       moveAndCollide(state, p, dt);
       return;
@@ -5523,7 +5555,7 @@ export function stepPlayer(state, p, input, dt) {
     p.poundPhase = ''; p.poundT = 0; p.poundUsed = false;
     p.vy = -POUND_SPEC.cancelJump; p.jumpBuffer = 0;
     p.grounded = false;
-    p.lastJump = 'Pound-Cancel'; bumpMoveSound(state, 'poundcancel');
+    p.jumpedAir = true; p.fastFalling = false; p.lastJump = 'Pound-Cancel'; bumpMoveSound(state, 'poundcancel');
     state.message = `${p.name}: Pound-Cancel – Sprung wie normal!`;
   } else if (canJump && !p.football && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(state, p, input);
   else if (canJump && !p.football && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
@@ -5539,7 +5571,7 @@ export function stepPlayer(state, p, input, dt) {
     triggerSpinWhoosh(state, p, 0.75);
     state.message = `${p.name}: Doppelsprung als Fußball!`;
     p.vy = -MOVE.doubleJumpSpeed;
-    p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung';
+    p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung'; p.jumpedAir = true; p.fastFalling = false;
     bumpMoveSound(state, 'doublejump');
     // jumpStage bleibt: Landung danach oeffnet trotzdem das
     // Triple-Fenster fuer die naechste, hoehere Stufe.
@@ -5573,8 +5605,10 @@ export function stepPlayer(state, p, input, dt) {
       p.vy = Math.max(p.vy, 230 + 230 * pose.extension);
     else p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
   } else {
-    p.vy = Math.min(MOVE.maxFall, p.vy +
-      MOVE.gravity * (p.dodgeKind === 'air' && p.dodgeT > 0 ? 0.25 : 1) * dt);
+    const ff = p.fastFalling && !p.grounded ? MOVE.fastFallFactor : 1;
+    p.vy = Math.min(MOVE.maxFall * ff, p.vy +
+      MOVE.gravity * ff *
+      (p.dodgeKind === 'air' && p.dodgeT > 0 ? 0.25 : 1) * dt);
   }
   if (p.wallSliding && !p.poundPhase && p.vy > MOVE.wallSlideSpeed) p.vy = MOVE.wallSlideSpeed;
 
@@ -5601,6 +5635,18 @@ export function stepPlayer(state, p, input, dt) {
   if (upOutOfShield) { p.shielding = false; p.shieldDropT = 0; }
   // Fussball: erst wieder Angriff nach Landung auf Oberflaeche
   // (Leon), Koepfe zaehlen nicht. Raketen-Freeze ebenso gesperrt.
+  // Quick-Cancel (Leon 22:07): Direkt nach Doppelsprung bricht
+  // ein Schnellangriff die Ball-Animation sofort ab und der
+  // Angriff startet in diesem Frame (alle Richtungen). Nur
+  // Doppelsprung-Ball, Up-Heavy-Fussball bleibt gesperrt.
+  if (quickPressed && p.football && p.doubleBall && !p.grounded &&
+      p.dodgeT <= 0 && p.missileFreezeT <= 0 && !p.poundPhase) {
+    p.football = false; p.footballApex = false; p.doubleBall = false;
+    p.attackT = 0; p.attackCd = 0; p.recoveryT = 0;
+    resolveTerrainOverlap(state, p);
+    bumpMoveSound(state, 'ballcancel');
+    state.message = `${p.name}: Ball-Cancel – Schnellangriff!`;
+  }
   const attackLocked = p.dodgeT > 0 || shieldLocked || p.football ||
     p.missileFreezeT > 0 || !!p.poundPhase || p.poundLandT > 0 ||
     recoveryActive ||
@@ -6680,6 +6726,27 @@ export function botInput(state, dt, botPlayerId = 1) {
         me.y > targetY + 70)) &&
       rollT(0.3 + level * 0.07)) {
     input.jump = true; input.jumpPressed = true;
+    return input;
+  }
+  // Ball-Cancel + Fastfall (Leon 22:07): Hohe Bots canceln den
+  // Doppelsprung-Ball per Quick in den Angriff und fallen mit
+  // frischem Runter doppelt so schnell zum Ziel/Gegner.
+  if (level >= 5 && me.football && me.doubleBall && !me.grounded &&
+      Math.abs(foeDxRaw) < 155 && Math.abs(foeDy) < 95 &&
+      rollT(0.35 + level * 0.06)) {
+    if (!faceFoe()) return input;
+    input.quick = true; input.quickPressed = true;
+    input.attack = true; input.attackPressed = true;
+    if (foeDy > 55) input.down = true;
+    else if (foeDy < -55) input.up = true;
+    return input;
+  }
+  if (level >= 4 && !me.grounded && me.jumpedAir &&
+      !me.fastFalling && me.vy > -90 && me.attackT <= 0 &&
+      !me.poundPhase && !me.charging &&
+      (targetY > me.y + 150 || (foe.grounded && foeDy > 130 &&
+        Math.abs(foeDxRaw) < 190)) && rollT(0.3 + level * 0.06)) {
+    input.down = true; // frische Kante = Fastfall
     return input;
   }
   // Deny-Play (Leon): Nah an der Sprite den Gegner erst
@@ -8934,6 +9001,7 @@ if (typeof document !== 'undefined') {
           : { elbow, hand },
         slide, handPose,
         whipState: (kind === 'grab' || p.holding || p.lassoPulling) ? 'thrown' : 'coil',
+        whipGlow: lassoTimingGlow(state, p).intensity,
         bound: p.heldBy >= 0 || !!p.whipBound,
         drinkPhase: drink ? drink.progress : 0,
         headTilt: drink ? drink.headTilt : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
@@ -8995,8 +9063,13 @@ if (typeof document !== 'undefined') {
             y: gripPt.y + dy * u + ny * wob + (taut ? 0 : Math.sin(Math.PI * u) * 7) });
         }
         ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (const [w, col, blur] of [[7,'rgba(3,105,161,.55)',10],
-            [4,LASER_WHIP_SPEC.color,12],[1.8,LASER_WHIP_SPEC.core,6]]) {
+        const whipGlow = lassoTimingGlow(state, p).intensity;
+        const glowPulse = whipGlow *
+          (0.72 + 0.28 * Math.sin(state.t * 14));
+        for (const [w, col, blur] of
+            [[7 + 5 * glowPulse,'rgba(3,105,161,.55)',10 + 26 * glowPulse],
+            [4 + 2.5 * glowPulse,LASER_WHIP_SPEC.color,12 + 24 * glowPulse],
+            [1.8 + 1.6 * glowPulse,LASER_WHIP_SPEC.core,6 + 18 * glowPulse]]) {
           ctx.strokeStyle = col; ctx.lineWidth = w;
           ctx.shadowColor = LASER_WHIP_SPEC.color; ctx.shadowBlur = blur;
           ctx.beginPath();
@@ -9091,6 +9164,15 @@ if (typeof document !== 'undefined') {
       // drawCannonFx, in Kanonen-Tiefe (Leon).
       // Stampfattacke sichtbar: Speed-Lines im Sturz, Hitbox =
       // Koerperunterseite, Landungs-Ring = Stosswellen-Hitbox.
+      if (p.fastFalling && !p.grounded) {
+        ctx.strokeStyle = 'rgba(125,211,252,.8)'; ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (const off of [-26, -12, 12, 26]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + off, y - 58 - (state.t * 1400 + Math.abs(off) * 3) % 36);
+          ctx.lineTo(cx + off, y - 10); ctx.stroke();
+        }
+      }
       if (p.poundPhase === 'fall') {
         ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 3;
         ctx.lineCap = 'round';
@@ -10868,7 +10950,7 @@ if (typeof document !== 'undefined') {
       if (bellCtx.state === 'suspended') bellCtx.resume();
       const t0 = bellCtx.currentTime, vol = (state.soundVolume ?? 0.7) * 0.20;
       const spec = { step:[180,120,.05], sprintstep:[220,140,.05],
-        jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15],
+        jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15], fastfall:[1100,260,.22], ballcancel:[900,1500,.12],
         walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
         ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
         grab:[240,160,.10], whipthrow:[1400,320,.16], whipcrack:[2600,700,.14], poundcancel:[500,900,.14], coin:[988,1568,.18],
@@ -11965,5 +12047,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-77',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-78',{updateViaCache:'none'}).catch(() => {});
 }

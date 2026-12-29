@@ -1748,9 +1748,9 @@ export const LASER_WHIP_ART = Object.freeze({
   coil:'#38bdf8', core:'#e0f2fe', deep:'#0369a1',
   grip:'#111827', carbon:'#1f2937', carbonLine:'#4b5563',
 });
-export function drawLaserWhipCoil(ctx, hip, f, t = 0) {
+export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   const cx = hip.x - f * 17, cy = hip.y + 3;
-  const pulse = 0.72 + 0.28 * Math.sin(t * 5.2);
+  const pulse = 0.72 + 0.28 * Math.sin(t * (glow ? 14 : 5.2));
   ctx.save(); ctx.lineCap = 'round';
   // Schwarzer Carbon-Griff schraeg ueber der Rolle
   ctx.save(); ctx.translate(cx + f * 2, cy - 7); ctx.rotate(f * 0.62);
@@ -1771,13 +1771,19 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0) {
   ctx.restore();
   // Zusammengerollte blaue Laser-Schnur: drei Ringe + Kern
   ctx.shadowColor = LASER_WHIP_ART.coil;
-  ctx.shadowBlur = 7 * pulse;
+  ctx.shadowBlur = (7 + 22 * glow) * pulse;
   for (const [rx, ry, w, col] of [
       [11.5, 12.5, 4.6, LASER_WHIP_ART.deep],
       [8.6, 9.6, 4.2, LASER_WHIP_ART.coil],
       [5.4, 6.2, 3.6, LASER_WHIP_ART.core]]) {
     ctx.strokeStyle = col; ctx.lineWidth = w;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, f * 0.16, 0, 7);
+    ctx.stroke();
+  }
+  if (glow) { // Timing-Aufleuchten: heller Aussenring
+    ctx.strokeStyle = `rgba(224,242,254,${0.55 + 0.45 * pulse})`;
+    ctx.lineWidth = 2.6; ctx.shadowBlur = 18 * glow;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 15.5, 16.5, f * 0.16, 0, 7);
     ctx.stroke();
   }
   ctx.shadowBlur = 0;
@@ -1798,7 +1804,7 @@ export function drawCharacterBody(ctx, P) {
         [P.slide.supportElbow,P.slide.supportHand,P.slide.topElbow,
          P.slide.topHand,P.slide.bentKnee,P.slide.bentFoot,
          P.slide.extKnee,P.slide.extFoot].map(rel).join('/') : '',
-      rel(P.hip), rel(P.shoulder), rel(P.slide?.head), P.whipState || 'coil', P.bound ? 'bound' : '',
+      rel(P.hip), rel(P.shoulder), rel(P.slide?.head), P.whipState || 'coil', P.whipGlow ? 'glow' : '', P.bound ? 'bound' : '',
       rel(P.drinkArm?.hand), P.handPose?.action || '', Math.round((P.handPose?.phase || 0) * 20), Math.floor((P.t || 0) * 12), Math.round((P.tint || 0) * 12)].join('|');
     let spr = charSpriteCache.get(key);
     if (!spr) {
@@ -1888,7 +1894,7 @@ function drawSlideBody(ctx, P) {
   const strip0 = torsoPt(0.25, -13), strip1 = torsoPt(0.95, -15);
   ctx.beginPath(); ctx.moveTo(strip0.x, strip0.y);
   ctx.lineTo(strip1.x, strip1.y); ctx.stroke(); ctx.shadowBlur = 0;
-  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, S.hip, f, P.t);
+  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, S.hip, f, P.t, P.whipGlow || 0);
   // Kopf: Blick zum Spieler (Visier frontal), auf Arm gestuetzt
   drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
     drop: 0, headTilt: 0 });
@@ -1960,7 +1966,7 @@ function drawCharacterBodyDirect(ctx, P) {
   if (P.miniVariant) drawMiniEnemyHead(ctx, P); else drawHead(ctx, P);
   // Peitsche an der Huefte (alle Charaktere, ueberall):
   // nur weg, solange die Hand sie ausgeworfen haelt.
-  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, P.t);
+  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, P.t, P.whipGlow || 0);
   if (grabBehind) drawCannonArm();
   else { drawGrabArm(); drawDrinkArm(); }
   // Rim-Light in Spielerfarbe an der Silhouette (Lesbarkeit)
