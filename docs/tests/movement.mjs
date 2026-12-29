@@ -166,9 +166,9 @@ function atWall() {
   foe.x=armHitbox(p).tipX-4; foe.y=p.y;
   ground(s); p.x=500; foe.x=armHitbox(p).tipX-4; foe.y=p.y; foe.vx=0;
   step(s,[{...idle,attackPressed:true},idle],DT);
-  ok(foe.percent===500,'windup trifft noch nicht');
+  ok(foe.percent===150,'windup trifft noch nicht');
   let hit=false;
-  for(let i=0;i<40;i++){step(s,[idle,idle],DT); if(foe.percent<500)hit=true;}
+  for(let i=0;i<40;i++){step(s,[idle,idle],DT); if(foe.percent<150)hit=true;}
   ok(hit,'aktive frames treffen an fingerspitze');
   ok(attackExtension(p)<=1,'ausstreckung max armlaenge');
 }
@@ -179,7 +179,7 @@ function atWall() {
   foe.x=armHitbox(p).tipX+6;
   step(s,[{...idle,attackPressed:true},idle],DT);
   for(let i=0;i<40;i++)step(s,[idle,idle],DT);
-  ok(foe.percent===500,'hinter fingerspitze kein treffer');
+  ok(foe.percent===150,'hinter fingerspitze kein treffer');
 }
 // CPU-Sim 60 s endlich (Bot nutzt neue Moves nicht kaputt)
 {

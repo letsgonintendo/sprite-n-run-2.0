@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=ladder-bind-1">
+  <link rel="stylesheet" href="styles.css?v=bind-overlay-photo-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -126,10 +126,15 @@
               <span class="fly-label cat-label">Foto-Modus 3D</span>
               <span class="fly-sub cat-sub">Alle 16 als 3D-Modelle drehen, zoomen &amp; fotografieren</span>
             </button>
+            <button class="fly-item cat-bar cat-game-settings" id="gameSettingsButton" type="button" data-cat="game-settings">
+              <span class="fly-symbol cat-symbol sym-game-settings" aria-hidden="true">🏆</span>
+              <span class="fly-label cat-label">Spieleinstellungen</span>
+              <span class="fly-sub cat-sub">CPU-Stufe, Sprites, Leben, Runden, Items</span>
+            </button>
             <button class="fly-item cat-bar cat-settings" id="settingsButton" type="button" data-cat="settings">
               <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
               <span class="fly-label cat-label">Einstellungen</span>
-              <span class="fly-sub cat-sub">Match, Items, Steuerung, Sound, Hilfe</span>
+              <span class="fly-sub cat-sub">Steuerung, Grafik, Audio, HUD, Hilfe</span>
             </button>
           </nav>
           <p class="hint">Pfeile / WASD / D-Pad: Auswahl · Enter / Start: OK · Esc / Controller A: zurück · Touch: 1× tippen auswählen · 2× tippen öffnen</p>
@@ -299,27 +304,82 @@
           <p class="hint" id="deviceAssignHint"></p>
         </section>
 
-        <!-- 6) Einstellungen -->
+        <!-- 6) Einstellungen: NUR Kategorie-Balken wie in allen
+             anderen Menues (Leon, 2026-12-29). Keine Knoepfe und
+             keine Spieleinstellungen-Slider mehr hier; die sind
+             eine eigene Kategorie im Hauptmenue. -->
         <section class="screen screen--settings hidden" id="screenSettings" data-screen="settings" aria-label="Einstellungen">
-          <div class="menu-heroes-bg" aria-hidden="true"><span>🥋 Leon · Mori · Eduard · Sprite Bro · Spuraito</span></div>
           <h2 class="menu-heading">Einstellungen</h2>
-          <p class="menu-summary">Tippen oder ◀ ▶ zum Ändern – wird sofort gespeichert.</p>
-          <nav class="menu-list menu-list-row" aria-label="Einstellungsbereiche">
-            <button class="menu-item menu-bar" id="itemsButton" type="button">🎒 Items<span class="menu-sub">Wer bekommt welches Item?</span></button>
-            <button class="menu-item menu-bar" id="controlsButton" type="button">🎮 Steuerung<span class="menu-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span></button>
-            <button class="menu-item menu-bar cat-input-mode" id="inputModeToggle" type="button" data-cat="input-mode">
+          <p class="menu-summary">Kategorie wählen – 1× tippen auswählen · 2× tippen öffnen.</p>
+          <nav class="fly-menu cat-menu settings-menu" aria-label="Einstellungs-Kategorien">
+            <button class="fly-item cat-bar" id="controlsButton" type="button" data-cat="controls">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
+              <span class="fly-label cat-label">Steuerung</span>
+              <span class="fly-sub cat-sub">Mobile: nur Layout · Controller/Tastatur: Belegung</span>
+            </button>
+            <button class="fly-item cat-bar cat-input-mode" id="inputModeToggle" type="button" data-cat="input-mode">
               <span class="fly-symbol cat-symbol sym-input-mode" id="inputModeSymbol" aria-hidden="true">🎮</span>
               <span class="fly-label cat-label input-mode-label" id="inputModeLabel">Zu Controller wechseln</span>
               <span class="fly-sub cat-sub" id="inputModeSub">Aktuell: Tastatur+Maus P1 · Controller 1 P2</span>
             </button>
-            <button class="menu-item menu-bar" id="graphicsButton" type="button">🖥 Grafikeinstellungen<span class="menu-sub">Nur FOV · horizontal &amp; vertikal getrennt</span></button>
-            <button class="menu-item menu-bar" id="audioButton" type="button">🔊 Audio<span class="menu-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span></button>
-            <button class="menu-item menu-bar" id="hudConfigButton" type="button">🧩 HUD konfigurieren<span class="menu-sub">Pro Spieler: Anzeige, Prozente &amp; Pause frei platzieren</span></button>
-            <button class="menu-item menu-bar" id="helpButton" type="button">? Hilfe</button>
+            <button class="fly-item cat-bar" id="graphicsButton" type="button" data-cat="graphics">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
+              <span class="fly-label cat-label">Grafikeinstellungen</span>
+              <span class="fly-sub cat-sub">Nur FOV · horizontal &amp; vertikal getrennt</span>
+            </button>
+            <button class="fly-item cat-bar" id="audioButton" type="button" data-cat="audio">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🔊</span>
+              <span class="fly-label cat-label">Audio</span>
+              <span class="fly-sub cat-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span>
+            </button>
+            <button class="fly-item cat-bar" id="hudConfigButton" type="button" data-cat="hud">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🧩</span>
+              <span class="fly-label cat-label">HUD konfigurieren</span>
+              <span class="fly-sub cat-sub">Pro Spieler: Anzeige, Prozente &amp; Pause frei platzieren</span>
+            </button>
+            <button class="fly-item cat-bar" id="helpButton" type="button" data-cat="help">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">?</span>
+              <span class="fly-label cat-label">Hilfe</span>
+              <span class="fly-sub cat-sub">Alle Regeln &amp; Mechaniken erklärt</span>
+            </button>
+            <button class="fly-item cat-bar" id="myDefaultButton" type="button" data-cat="my-default">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">⭐</span>
+              <span class="fly-label cat-label">Mein Standard</span>
+              <span class="fly-sub cat-sub">Eigene Einstellungen speichern, laden, exportieren</span>
+            </button>
+            <button class="fly-item cat-bar" id="fullscreenButton2" type="button" data-cat="fullscreen">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">⛶</span>
+              <span class="fly-label cat-label">Vollbild an/aus</span>
+              <span class="fly-sub cat-sub">Bildschirm komplett ausfüllen</span>
+            </button>
+            <button class="fly-item cat-bar" id="rotateButton2" type="button" data-cat="rotate">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">⟳</span>
+              <span class="fly-label cat-label">Bildschirm drehen</span>
+              <span class="fly-sub cat-sub">Horizontal &amp; vertikal funktionieren beide</span>
+            </button>
           </nav>
+        </section>
+
+        <!-- 6b) Spieleinstellungen: eigene Kategorie im Hauptmenue
+             (Leon). Ausschliesslich Spieleinstellungen, Items als
+             Unterpunkt darin - nichts anderes darueber/darunter. -->
+        <section class="screen screen--game-settings hidden" id="screenGameSettings" data-screen="gameSettings" aria-label="Spieleinstellungen">
+          <h2 class="menu-heading">🏆 Spieleinstellungen</h2>
+          <p class="menu-summary">Tippen oder ◀ ▶ zum Ändern – wird sofort gespeichert und wirkt im Match.</p>
           <div class="menu-list" id="settingsList"></div>
+          <nav class="fly-menu cat-menu game-settings-items" aria-label="Items Unterpunkt">
+            <button class="fly-item cat-bar" id="itemsButton" type="button" data-cat="items">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🎒</span>
+              <span class="fly-label cat-label">Items</span>
+              <span class="fly-sub cat-sub">Unterpunkt: Wer bekommt welches Item?</span>
+            </button>
+          </nav>
+        </section>
+
+        <!-- 6c) Mein Standard: eigene Kategorie aus Einstellungen -->
+        <section class="screen screen--my-default hidden" id="screenMyDefault" data-screen="myDefault" aria-label="Mein Standard">
+          <h2 class="menu-heading">⭐ Mein Standard</h2>
           <div class="menu-card" id="myDefaultBox">
-            <h3>⭐ Mein Standard</h3>
             <p class="hint" id="myDefaultStatus">Noch kein eigener Standard gespeichert. Stelle alles so ein, wie du es willst, und tippe dann auf Speichern.</p>
             <nav class="menu-list" aria-label="Mein Standard">
               <button class="menu-item menu-bar primary" id="saveMyDefault" type="button">⭐ Meine Einstellungen als Standard speichern</button>
@@ -341,16 +401,16 @@
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
               anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). <strong>Eine neue (gespawnte) Sprite einsammeln setzt alle Map-Objekte zurück</strong> – <strong>nicht bei gedroppten Sprites</strong> und nur die Spieler selbst nicht: kaputte Blöcke kommen sofort wieder, alle Item-Boxen sind sofort wieder bereit, alle Münzen kommen zurück, Gegner stehen wieder auf ihren Spawn-Positionen, liegende Dosen/Projektile/Bomben verschwinden. Deine Position, Prozent, Leben und gespeicherte Ladung bleiben. Neue Sprites spawnen nur an <strong>festen Spots, maximal 10 pro Map</strong>, gleichmäßig über den ganzen Raum verteilt (oben wie unten), nie zweimal hintereinander am selben Spot. Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
-            <h3>💥 Prozent statt Treffer: 500 % pro Leben</h3>
-            <p>Jedes Leben hat <strong>500 %</strong>, angezeigt als große Prozentzahl
+            <h3>💥 Prozent statt Treffer: 150 % pro Leben</h3>
+            <p>Jedes Leben hat standardmäßig <strong>150 %</strong> (in den Spieleinstellungen einstellbar), angezeigt als große Prozentzahl
               <strong>unten in der Mitte</strong> deines Screens (im Split-Screen unten
               mittig auf deiner Hälfte). Schaden zieht Prozent ab – von
-              <strong>500 % runter auf 0 %</strong>. Leichte Quick-Treffer machen wenig,
+              <strong>150 % runter auf 0 %</strong>. Leichte Quick-Treffer machen wenig,
               schwere Spezial-/Stampf-/Fußball-Treffer mehr, aber
               <strong>kein Treffer macht mehr als 30 %</strong> auf einmal, nur der voll geladene Wirbel-Ball macht <strong>60 %</strong>. Jeder Treffer mit Prozent-Abzug lässt sofort eine Sprite fallen, Gegner machen immer 30 % Schaden.
               Bei <strong>0 %</strong> kommt der <strong>Sarg mit christlichem Kreuz</strong>
               und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen und du
-              respawnst mit wieder 500 %. Einen Sprite verlierst du erst beim
+              respawnst mit wieder 150 %. Einen Sprite verlierst du erst beim
               K.O. – er fliegt heraus und kann wieder eingesammelt werden.</p>
             <h3>👁 FOV horizontal &amp; vertikal</h3>
             <p>Unter <strong>Grafikeinstellungen</strong> steht aktuell nur der
@@ -397,7 +457,7 @@
               deine Waffe.</p>
             <h3>🎒 Die Items (nur drei!)</h3>
             <p>Items sind <strong>Power-Dose</strong> (jede Dose gibt sofort
-              <strong>+15 %</strong> zurück, gedeckelt bei 500 % – nie darüber –
+              <strong>+15 %</strong> zurück, gedeckelt beim eingestellten Startwert (Standard 150 %) – nie darüber –
               und tankt zusätzlich die nächsten 2 Treffer ohne Prozent-Verlust; die leere Dose wird weggeworfen, bleibt 5 s liegen, kann seitlich getreten werden und stunnt einen getroffenen Gegner 0,2 s) ·
               <strong>Münze</strong> (8 Münzen = Power-Dose). Die <strong>17 Maps aus Version 1</strong> sind wieder da –
               an die jetzigen Physics angepasst: Plattformen sind einseitig,
@@ -761,8 +821,8 @@
             </button>
             <button class="fly-item cat-bar pause-bar cat-settings" id="pauseSettings" type="button" data-cat="settings">
               <span class="fly-symbol cat-symbol sym-settings" aria-hidden="true">⚙️</span>
-              <span class="fly-label cat-label">Settings</span>
-              <span class="fly-sub cat-sub">Match-Einstellungen, Grafikeinstellungen &amp; Tastenbelegung</span>
+              <span class="fly-label cat-label">Einstellungen</span>
+              <span class="fly-sub cat-sub">Spieleinstellungen &amp; alle Kategorien</span>
             </button>
             <button class="fly-item cat-bar pause-bar cat-mainmenu" id="pauseMainMenu" type="button" data-cat="mainmenu">
               <span class="fly-symbol cat-symbol sym-mainmenu" aria-hidden="true">☰</span>
@@ -773,35 +833,23 @@
           <p class="hint">1× tippen auswählen · 2× tippen öffnen · Esc / Controller A: weiter spielen</p>
         </section>
 
-        <!-- Pause-Settings: Balken wie im Hauptmenue -->
-        <section class="screen screen--pause-settings hidden" id="screenPauseSettings" data-screen="pauseSettings" aria-label="Pause Settings">
-          <h2 class="menu-heading">⚙️ Settings</h2>
+        <!-- Pause-Einstellungen: wie Hauptmenue - Spieleinstellungen
+             eigene Kategorie nur mit Spieleinstellungen (Items als
+             Unterpunkt), Einstellungen als Kategorie-Balken mit
+             allen Kategorien. Keine doppelte Liste (Leon). -->
+        <section class="screen screen--pause-settings hidden" id="screenPauseSettings" data-screen="pauseSettings" aria-label="Pause Einstellungen">
+          <h2 class="menu-heading">⚙️ Einstellungen</h2>
           <p class="menu-summary">Das Spiel bleibt pausiert.</p>
-          <nav class="fly-menu cat-menu pause-settings-menu" aria-label="Pause Settings">
-            <button class="fly-item cat-bar" id="pauseGraphics" type="button" data-cat="graphics">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">🖥</span>
-              <span class="fly-label cat-label">Grafikeinstellungen</span>
-              <span class="fly-sub cat-sub">Nur FOV · horizontal 50–160% · vertikal 20–160%</span>
-            </button>
-            <button class="fly-item cat-bar" id="pauseAudio" type="button" data-cat="audio">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">🔊</span>
-              <span class="fly-label cat-label">Audio</span>
-              <span class="fly-sub cat-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span>
-            </button>
-            <button class="fly-item cat-bar" id="pauseMatchSettings" type="button" data-cat="match">
+          <nav class="fly-menu cat-menu pause-settings-menu" aria-label="Pause Einstellungen">
+            <button class="fly-item cat-bar" id="pauseMatchSettings" type="button" data-cat="game-settings">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🏆</span>
-              <span class="fly-label cat-label">Match-Einstellungen</span>
-              <span class="fly-sub cat-sub">Leben, Gegner, Sprites, Runden, Münzen &amp; CPU-Stufe – wirken sofort</span>
+              <span class="fly-label cat-label">Spieleinstellungen</span>
+              <span class="fly-sub cat-sub">CPU-Stufe, Sprites, Leben, Runden, Münzen, Gegner, Items – wirken sofort</span>
             </button>
-            <button class="fly-item cat-bar" id="pauseHudConfig" type="button" data-cat="hud">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">🧩</span>
-              <span class="fly-label cat-label">HUD konfigurieren</span>
-              <span class="fly-sub cat-sub">Jeder Spieler eigenes Menü · Position, Größe, Deckkraft</span>
-            </button>
-            <button class="fly-item cat-bar" id="pauseBindings" type="button" data-cat="bindings">
-              <span class="fly-symbol cat-symbol" aria-hidden="true">🎮</span>
-              <span class="fly-label cat-label">Tastenbelegung</span>
-              <span class="fly-sub cat-sub">Erst Input wählen: Mobile, Controller oder Tastatur</span>
+            <button class="fly-item cat-bar" id="pauseAllSettings" type="button" data-cat="settings">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">⚙️</span>
+              <span class="fly-label cat-label">Einstellungen</span>
+              <span class="fly-sub cat-sub">Steuerung, Grafik, Audio, HUD, Hilfe als Kategorien</span>
             </button>
           </nav>
         </section>
@@ -897,16 +945,22 @@
            erst nach Bestätigung erscheint der Start-Game-Balken. -->
       <div class="difficulty-popup hidden" id="difficultyPopup" role="dialog"
            aria-modal="true" aria-labelledby="difficultyTitle">
-        <div class="difficulty-card">
-          <div class="difficulty-flames" aria-hidden="true"></div>
+        <div class="difficulty-card" id="difficultyCard">
           <h2 class="difficulty-title" id="difficultyTitle">🤖 CPU-Stufe wählen</h2>
           <p class="difficulty-sub" id="difficultySub"></p>
-          <div class="difficulty-levels" id="difficultyLevels" role="listbox"
-               aria-label="Schwierigkeit Stufe 1 bis 10"></div>
+          <!-- Ein Balken (Leon): roter Blitz-Nebel um den Balken
+               wird Richtung Unbesiegbar roetlicher, Blitze groesser,
+               wie bei der Todesanimation. -->
+          <div class="difficulty-bar-wrap" id="difficultyBarWrap">
+            <div class="difficulty-fog" id="difficultyFog" aria-hidden="true"></div>
+            <div class="difficulty-bar" id="difficultyLevels" role="listbox"
+                 aria-label="Schwierigkeit Stufe 1 bis 10"></div>
+            <div class="difficulty-bar-label" id="difficultyBarLabel"></div>
+          </div>
           <div class="difficulty-actions">
             <button class="menu-item menu-bar primary" id="difficultyConfirm" type="button">✓ Stufe bestätigen</button>
           </div>
-          <p class="hint difficulty-hint">Pfeile / D-Pad: Stufe wählen · A / Enter / Start / Tippen auf Stufe: bestätigen · B / Esc: zurück zur CPU-Wahl</p>
+          <p class="hint difficulty-hint">Pfeile / D-Pad: Stufe wählen · ◀ ▶ Stufe · A / Enter / Start: bestätigen · B / Esc: zurück zur CPU-Wahl</p>
         </div>
       </div>
 
@@ -952,8 +1006,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=ladder-bind-1"></script>
-    <script type="module" src="src/basic.js?v=ladder-bind-1"></script>
-    <script type="module" src="src/menus.js?v=ladder-bind-1"></script>
+    <script type="module" src="src/browser-guard.js?v=bind-overlay-photo-1"></script>
+    <script type="module" src="src/basic.js?v=bind-overlay-photo-1"></script>
+    <script type="module" src="src/menus.js?v=bind-overlay-photo-1"></script>
 </body>
 </html>

@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=ladder-bind-1';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=bind-overlay-photo-1';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=ladder-bind-1';
+  from './art.js?v=bind-overlay-photo-1';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -247,11 +247,11 @@ export const ATTACK_SPEC = Object.freeze({
 // 0 % kommt der Sarg mit Kreuz + Glockenturm, dann Leben/Respawn.
 // maxDamage 60 erreicht nur der voll geladene Charge-Ball
 // (Leon); alle anderen Treffer bleiben <= 30 %.
-export const PERCENT_SPEC = Object.freeze({ max: 500, maxDamage: 60,
-  startDefault: 500, startMax: 999 });
+export const PERCENT_SPEC = Object.freeze({ max: 150, maxDamage: 60,
+  startDefault: 150, startMax: 999 });
 // Start-Prozent pro Leben (Leon, 2026-12-28): Regler in den
 // Match-Einstellungen, 0 = "ohne Prozent" (ein schadenmachender
-// Treffer = tot), bis 999 %. Standard bleibt 500 %.
+// Treffer = tot), bis 999 %. Standard ab 2026-12-29: 150 % (Leon).
 export const clampStartPercent = v => {
   const n = Math.round(Number(v));
   return Number.isFinite(n)
@@ -2617,6 +2617,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     // danach Schaden/Hitstun wie normal unten.
     victim.football = false; victim.footballApex = false;
     victim.doubleBall = false;
+    releaseScrew(state, victim, true);
     state.message = `${victim.name}: Fußball gecancelt!`;
   }
   // Schildblase blockt JEDEN normalen Schlag, Spezial, Projektil,
@@ -2757,6 +2758,7 @@ export function tryGrab(state, attacker, victim) {
 export function applyScrewHit(state, attacker, victim) {
   // Hoehepunkt = Angriffsende (Leon): ab dem Apex kein Hit mehr.
   if (attacker.footballApex || attacker.vy >= 0) return 0;
+  if (!attacker.screwHitsDone) attacker.screwAgeT = 0;
   attacker.screwHitsDone = (attacker.screwHitsDone || 0) + 1;
   const hitNo = attacker.screwHitsDone;
   const percentDamage = clampPercentDamage(
@@ -2791,17 +2793,37 @@ export function applyScrewHit(state, attacker, victim) {
   }
   return hitNo;
 }
+// Mitgezogenen Gegner IMMER sauber loslassen + trennen
+// (Leon-Bug 29.12.: beide stuck ineinander nach Up Heavy).
+// Watchdog: Landung, Cancel, Sarg, Wand oder Ablauf duerfen
+// nie einen gepinnten Dauer-Stun hinterlassen.
+export function releaseScrew(state, attacker, separate = true) {
+  if (!attacker || attacker.screwTarget < 0) return false;
+  const victim = state.players[attacker.screwTarget];
+  attacker.screwTarget = -1; attacker.screwNextHitT = 0;
+  attacker.screwHitsDone = 0;
+  if (victim) {
+    victim.screwStunT = 0; victim.hitAnimT = 0;
+    if (separate && !victim.out && victim.coffinT <= 0) {
+      const dir = Math.sign(loopDelta(attacker.x + attacker.w / 2,
+        victim.x + victim.w / 2)) || attacker.face || 1;
+      victim.x = wrapX(victim.x + dir * (attacker.w * 0.75));
+      victim.vx = dir * 260;
+      if (victim.grounded) victim.vy = Math.min(victim.vy, -160);
+      victim.grounded = false;
+      attacker.vx = -dir * 160;
+      resolveTerrainOverlap(state, victim);
+    }
+  }
+  return true;
+}
 // Hoehepunkt erreicht: Angriff endet, mitgezogener Gegner wird
 // losgelassen, Ball bleibt bis zur Landung (Leon, gewollt).
 export function endFootballAttack(state, attacker) {
   if (!attacker.football || attacker.footballApex) return false;
   attacker.footballApex = true;
   if (attacker.attackKind === 'screw') attacker.attackT = 0;
-  if (attacker.screwTarget >= 0) {
-    const victim = state.players[attacker.screwTarget];
-    if (victim) victim.screwStunT = 0;
-    attacker.screwTarget = -1; attacker.screwNextHitT = 0;
-  }
+  releaseScrew(state, attacker, true);
   return true;
 }
 export function updateScrew(state, dt) {
@@ -2817,7 +2839,18 @@ export function updateScrew(state, dt) {
     }
     if (attacker.screwTarget < 0) continue;
     const victim = state.players[attacker.screwTarget];
-    if (!victim || victim.coffinT > 0) { attacker.screwTarget = -1; continue; }
+    // Watchdog (Leon): kein Fussball mehr / gelandet / Sarg /
+    // draussen / zu lange (max. ~1,2 s) -> sofort loslassen
+    // und trennen, statt ewig ineinander zu haengen.
+    attacker.screwAgeT = (attacker.screwAgeT || 0) + dt;
+    if (!victim || victim.coffinT > 0 || victim.out ||
+        !attacker.football || attacker.grounded ||
+        attacker.coffinT > 0 || attacker.out ||
+        attacker.screwAgeT > 1.25) {
+      attacker.screwAgeT = 0;
+      releaseScrew(state, attacker, true);
+      continue;
+    }
     // Immer dasselbe Verhaeltnis zum Gegner wie beim Treffer
     victim.x = wrapX(attacker.x + attacker.screwOffsetX);
     victim.y = attacker.y + attacker.screwOffsetY;
@@ -2978,6 +3011,10 @@ export function stepPlayer(state, p, input, dt) {
   if (p.screwStunT > 0) {
     // Vom Fussball gestunnt und mit hochgezogen (Leon): keine
     // Aktion, Position/Verhaeltnis haelt der Angreifer in step().
+    // Failsafe: Timer laeuft IMMER ab (Watchdog in updateScrew
+    // refresht nur, solange der Angriff wirklich laeuft) -
+    // nie wieder Dauer-Stuck ineinander (Leon 29.12.).
+    p.screwStunT = Math.max(0, p.screwStunT - dt);
     p.vx = 0; p.vy = 0; p.shielding = false; p.ducking = false;
     return;
   }
@@ -6074,11 +6111,13 @@ if (typeof document !== 'undefined') {
     ctx.beginPath(); ctx.arc(vc.x, vc.y, 90, 0, 7); ctx.fill();
     ctx.restore();
   }
-  function drawWorld(camX, camY = 0) {
+  function drawWorld(camX, camY = 0, copyX = 0, copyY = 0) {
     setActiveMap(state.map || state.mapId || 'arena');
     const theme = activeMap.theme || {};
     const killVis = killFxVisual(state);
-    if (killVis.active && !photoCam.active) {
+    if (copyX || copyY) {
+      // Foto-Loop-Kopie: Hintergrund nur einmal (Kopie 0) zeichnen
+    } else if (killVis.active && !photoCam.active) {
       // Map komplett schwarz, Hintergrund flackert dahinter
       // wie bei einem Blitzeinschlag (Leon).
       ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.w, view.h);
@@ -6090,14 +6129,37 @@ if (typeof document !== 'undefined') {
     // Futuristisches 2.5D-Backdrop (Leon): drei Tiefenebenen
     // mit Parallax, dicht gefuellt, Drohnen/Flugzeuge/Holo-
     // Schilder/winzige Leute, Loop nahtlos (art.js).
-    drawBackdrop(ctx, activeMap, camX, camY, view, state.t);
+    if (photoCam.active) {
+      // Hintergrund mit derselben Kamera + uniformem Zoom wie die
+      // Welt (Leon: keine Hintergrundverschiebungen, kein Squeeze).
+      // Pitch/Yaw verschieben nur die Kulisse als Orbit-Parallax,
+      // das Bild wird nie gequetscht. Roll bekommt Deckungs-
+      // Reserve, damit keine leeren Ecken entstehen.
+      const z = photoCam.zoom;
+      const cover = Math.abs(photoCam.roll) > 0.01 ? 1.5 : 1;
+      const bw = view.w / z * cover, bh = view.h / z * cover;
+      ctx.save();
+      ctx.translate(view.w/2, view.h/2);
+      ctx.rotate(photoCam.roll);
+      ctx.scale(z, z);
+      ctx.translate(-bw/2, -bh/2);
+      drawBackdrop(ctx, activeMap,
+        photoCam.x - bw/2 + photoCam.yaw * 140,
+        photoCam.y - photoCam.pitch * 120 - bh/2,
+        { w: bw, h: bh }, state.t);
+      ctx.restore();
+    } else drawBackdrop(ctx, activeMap, camX, camY, view, state.t);
     }
     ctx.save();
     if (photoCam.active) {
+      // Uniformer Zoom in X UND Y (Leon: keine Squeezes). Pitch
+      // ist Kamera-Hoehe statt Y-Quetschung, Sphere-Orbit um die
+      // Figuren-Mitte bleibt ueber Pan/Yaw/Pitch/Roll.
       ctx.translate(view.w/2, view.h/2);
       ctx.rotate(photoCam.roll);
-      ctx.scale(photoCam.zoom, photoCam.zoom * (1 - Math.abs(photoCam.pitch)*0.25));
-      ctx.translate(-view.w/2, -photoCam.y + photoCam.pitch*120);
+      ctx.scale(photoCam.zoom, photoCam.zoom);
+      ctx.translate(-view.w/2 + copyX,
+        -photoCam.y + photoCam.pitch*120 + copyY);
     } else {
       // Kamera exakt auf den Character: FOV der aktiven
       // Ausrichtung skaliert gleichmaessig in X und Y um die
@@ -6124,15 +6186,21 @@ if (typeof document !== 'undefined') {
     }
     // Sichtbarer Weltbereich: bei FOV 50% doppelt so breit, damit
     // wirklich mehr Map zu sehen ist statt leerer Raender (Leon)
-    const fovZ = photoCam.active ? 1
+    // Foto: sichtbarer Weltbereich folgt dem Zoom (vorher fix 1:
+    // beim Rauszoomen fehlten Bloecke an den Raendern, Leon).
+    // Roll-Diagonale als Reserve, damit auch gedreht nichts fehlt.
+    const fovZ = photoCam.active ? photoCam.zoom
       : (drawWorld.killZoom ||
         clampFov(graphics.zoom, graphics.orientation));
-    const visW = view.w / fovZ;
-    const visCenterX = photoCam.active ? view.w / 2
+    const rollCos = photoCam.active ? Math.abs(Math.cos(photoCam.roll)) : 1;
+    const rollSin = photoCam.active ? Math.abs(Math.sin(photoCam.roll)) : 0;
+    const visW = (view.w * rollCos + view.h * rollSin) / fovZ;
+    const visCenterX = photoCam.active ? view.w / 2 - copyX
       : (drawWorld.killCenterX ?? view.w / 2);
     const visL = visCenterX - visW/2, visR = visCenterX + visW/2;
-    const visH = view.h / fovZ;
-    const visT = (photoCam.active ? view.h/2
+    const visH = (view.h * rollCos + view.w * rollSin) / fovZ;
+    const visT = (photoCam.active
+      ? photoCam.y - photoCam.pitch*120 - copyY
       : (drawWorld.killCenterY ?? view.h/2 + camY)) - visH/2;
     const visB = visT + visH;
     if (graphics.quality !== 'lite' && !killVis.active) {
@@ -6147,12 +6215,18 @@ if (typeof document !== 'undefined') {
       }
     }
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
+    // Foto vertikal: Map-Periode wiederholt sich oben/unten, statt
+    // leerer Raender (Leon: im schlimmsten Fall doppelt sehen).
+    const ty0 = photoCam.active ? Math.floor(visT / UNIT) - 1 : 0;
+    const ty1 = photoCam.active ? Math.ceil(visB / UNIT) + 1
+      : MAP.length - 1;
+    const wrapTy = ty => ((ty % MAP.length) + MAP.length) % MAP.length;
     // Leitern mit Tiefe: Schatten versetzt, Holme + Sprossen
     // plastisch, hinter den Charactern (verdeckt keine Action).
-    if (!killVis.active) for (let ty = 0; ty < MAP.length; ty++)
+    if (!killVis.active) for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
         const wtx = ((tx % activeMap.width) + activeMap.width) % activeMap.width;
-        if (MAP[ty][wtx] !== LADDER_CHAR) continue;
+        if (MAP[wrapTy(ty)][wtx] !== LADDER_CHAR) continue;
         const x = tx * UNIT - camX, y = ty * UNIT;
         ctx.fillStyle = 'rgba(6,9,16,.38)';
         ctx.fillRect(x + 13, y + 3, 5, UNIT); ctx.fillRect(x + 35, y + 3, 5, UNIT);
@@ -6172,8 +6246,8 @@ if (typeof document !== 'undefined') {
           ctx.fillRect(x + 12, ry, 24, 1.6);
         }
       }
-    for (let ty = 0; ty < MAP.length; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-      const b = blockAt(tx, ty);
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const b = blockAt(tx, photoCam.active ? wrapTy(ty) : ty);
       if (!b) continue;
       b.aboveEmpty = !blockAt(tx, ty - 1);
       b.rightEmpty = !blockAt(tx + 1, ty);
@@ -6432,7 +6506,7 @@ if (typeof document !== 'undefined') {
     // Leere Dosen auf dem Boden, blenden am Ende aus
     for (const can of killVis.active ? [] : state.emptyCans || []) {
       const cx = nearestLoopX(can.x, camX + view.w/2) - camX;
-      if (cx < -60 || cx > view.w + 60) continue;
+      if (cx < visL - 60 || cx > visR + 60) continue;
       ctx.save();
       ctx.globalAlpha = can.life < 0.7 ? Math.max(0, can.life / 0.7) : 1;
       drawCanShape(cx, can.y, can.rot || 0);
@@ -6678,7 +6752,20 @@ if (typeof document !== 'undefined') {
       ctx.save();
       ctx.beginPath(); ctx.rect(vp.x, vp.y, vp.w, vp.h); ctx.clip();
       ctx.translate(vp.x, vp.y);
-      drawWorld(cam, camYv);
+      if (photoCam.active) {
+        // Weit rausgezoomt: Map-Perioden links/rechts und oben/
+        // unten wiederholen (Leon: lieber doppelt sehen als
+        // fehlende Bloecke oder leere Raender).
+        const visW = view.w / photoCam.zoom;
+        const visH = view.h / photoCam.zoom;
+        const nx = visW > WORLD.w * 0.72
+          ? Math.ceil(visW / (2 * WORLD.w)) : 0;
+        const ny = visH > WORLD.h * 0.72
+          ? Math.ceil(visH / (2 * WORLD.h)) : 0;
+        for (let iy = -ny; iy <= ny; iy++)
+          for (let ix = -nx; ix <= nx; ix++)
+            drawWorld(cam, camYv, ix * WORLD.w, iy * WORLD.h);
+      } else drawWorld(cam, camYv);
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
@@ -7489,5 +7576,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=ladder-bind-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-overlay-photo-1',{updateViaCache:'none'}).catch(() => {});
 }

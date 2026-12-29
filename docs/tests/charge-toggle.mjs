@@ -85,7 +85,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(pr && pr.percentDamage===30 && Math.abs(pr.ratio-0.5)<1e-9,
      'Halbe Lade-Dauer = linear 30 % Schaden');
   run(s,idle,150);
-  ok(foe.percent===470,'Abgeschossene Kugel macht 30 % Schaden');
+  ok(foe.percent===120,'Abgeschossene Kugel macht 30 % Schaden');
 }
 // Luft: Geschwindigkeit auf 10%, bleibt ohne Lenken, Schild speichert
 {
@@ -126,7 +126,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      s.projectiles[0].percentDamage===60 && s.projectiles[0].full,
      'Erneut Neutral-Spezial feuert vollen Ball, 60 % Schaden');
   run(s,idle,150);
-  ok(foe.percent===440,'Voller Ball macht 60 % Schaden');
+  ok(foe.percent===90,'Voller Ball macht 60 % Schaden');
 }
 // Treffer/Greifen unterbrechen Laden, Fortschritt bleibt gespeichert
 {
@@ -136,7 +136,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   foe.x = 545; foe.y = p.y; foe.face = -1;
   step(s,[idle,quick],DT);
   for (let i=0;i<60 && p.charging;i++) step(s,[idle,idle],DT);
-  ok(!p.charging && p.percent<500 && p.chargeT>=0.6 && p.chargeT<0.75,
+  ok(!p.charging && p.percent<150 && p.chargeT>=0.6 && p.chargeT<0.75,
      'Getroffen unterbricht Laden, Fortschritt bleibt gespeichert');
 }
 // Hilfe/HUD/Cache erklaeren Toggle exakt
@@ -159,7 +159,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
-     basic.includes('ladder-bind-1'),'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
+     basic.includes('bind-overlay-photo-1'),'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`charge-toggle tests ${n} ok`);

@@ -24,7 +24,7 @@ function blockedHit(shieldDamage, shieldHp = 100) {
 {
   const weak = blockedHit(6), strong = blockedHit(24);
   ok(weak.r === 'blocked' && strong.r === 'blocked', 'Beide Schlaege geblockt');
-  ok(weak.p.percent === 500 && strong.p.percent === 500 &&
+  ok(weak.p.percent === 150 && strong.p.percent === 150 &&
      weak.p.invuln === 0 && strong.p.invuln === 0,
      'Kein HP-Schaden, kein Getroffen-Blinken (invuln) am Character');
   ok(weak.p.shieldHp === 94 && strong.p.shieldHp === 76,
@@ -99,7 +99,7 @@ function blockedHit(shieldDamage, shieldHp = 100) {
      basic.includes('Geisterring'), 'Glow-Rendering mit Geisterring alter Groesse');
   ok(!basic.includes('Schild-Flow') && !html.includes('Schild-Flow'),
      'Glow statt Flow (Leon-Korrektur)');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
-     basic.includes('ladder-bind-1'), 'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
+     basic.includes('bind-overlay-photo-1'), 'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`shield-glow: ${n} ok`);

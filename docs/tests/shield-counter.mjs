@@ -38,7 +38,7 @@ for (const [kind, knock] of Object.entries(KNOCKS)) {
   const { s, p, foe } = shielding();
   const shp = p.shieldHp;
   const r = hurt(s, foe, p, 1, knock);
-  ok(r === 'blocked' && p.percent === 500 && p.shieldHp < shp,
+  ok(r === 'blocked' && p.percent === 150 && p.shieldHp < shp,
      kind + ' geht NICHT durchs Schild');
 }
 // Kleine Blase: kein Poke, normaler Schlag bleibt draussen
@@ -46,7 +46,7 @@ for (const [kind, knock] of Object.entries(KNOCKS)) {
   const { s, p, foe } = shielding();
   p.shieldHp = 30;
   ok(hurt(s, foe, p, 1, {x:360,y:-260}) === 'blocked' &&
-     p.percent === 500 && p.shielding,
+     p.percent === 150 && p.shielding,
      'Kleine Blase: kein Poke, Schild bleibt oben');
 }
 // Schild oben, aber Verteidiger gilt kurz nicht als am Boden
@@ -55,7 +55,7 @@ for (const [kind, knock] of Object.entries(KNOCKS)) {
   const { s, p, foe } = shielding();
   p.grounded = false;
   ok(hurt(s, foe, p, 1, {x:360,y:-260}) === 'blocked' &&
-     p.percent === 500,
+     p.percent === 150,
      'Schild blockt auch in Nicht-Boden-Frames');
 }
 // Echte Angriffe im Spiel: Jab, Beinkick, Wirbeltritt, Axttritt
@@ -69,7 +69,7 @@ for (const [name, inp] of [
   foe.x = p.x - 70; foe.y = p.y; foe.face = 1;
   run(s, holdShield, 2, { ...idle, ...inp });
   run(s, holdShield, 60);
-  ok(p.percent === 500, name + ' im Spiel am Schild gestoppt');
+  ok(p.percent === 150, name + ' im Spiel am Schild gestoppt');
 }
 // Projektile: Ladungsschuss (normal + voll) und Rakete
 for (const pr of [
@@ -80,7 +80,7 @@ for (const pr of [
   const { s, p } = shielding();
   s.projectiles.push({ owner:1, x:p.x-30, y:p.y+40, life:1, ...pr });
   run(s, holdShield, 20);
-  ok(p.percent === 500 && s.projectiles.length === 0,
+  ok(p.percent === 150 && s.projectiles.length === 0,
      pr.kind + (pr.full?' voll':'') + ' am Schild gestoppt');
 }
 // Bombe: Explosion geht nicht durchs Schild
@@ -88,14 +88,14 @@ for (const pr of [
   const { s, p } = shielding();
   s.bombs.push({ owner:1, x:p.x+10, y:p.y+30, vx:0, vy:0, r:10, fuse:0.01 });
   run(s, holdShield, 10);
-  ok(p.percent === 500, 'Bomben-Explosion am Schild gestoppt');
+  ok(p.percent === 150, 'Bomben-Explosion am Schild gestoppt');
 }
 // Stomp auf den Kopf: geblockt
 {
   const { s, p, foe } = shielding();
   foe.x = p.x; foe.y = p.y - foe.h + 10; foe.vy = 400; foe.grounded = false;
   run(s, holdShield, 3);
-  ok(p.percent === 500, 'Stomp am Schild gestoppt');
+  ok(p.percent === 150, 'Stomp am Schild gestoppt');
 }
 // EINZIGER Konter: Grab greift durch, Wurf danach trifft
 {
@@ -104,14 +104,14 @@ for (const pr of [
   ok(tryGrab(s, foe, p) === true && p.heldBy === foe.id && !p.shielding,
      'Grab kontert das Schild (einziger Konter)');
   ok(hurt(s, foe, p, 1, { x:500, y:-280, grabThrow:true }) === true &&
-     p.percent === 492, 'Wurf nach Grab trifft (-8 % generisch)');
+     p.percent === 142, 'Wurf nach Grab trifft (-8 % generisch)');
 }
 // Hilfe + Cache verdrahtet
 {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('ladder-bind-1') && sw.includes('ladder-bind-1'),
-     'Hilfe + Cache ladder-bind-1');
+     html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1'),
+     'Hilfe + Cache bind-overlay-photo-1');
 }
 console.log('shield-counter', n, 'ok');

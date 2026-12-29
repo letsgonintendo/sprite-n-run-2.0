@@ -1,4 +1,4 @@
-// ladder-bind-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// bind-overlay-photo-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -100,7 +100,7 @@ ok(menus.includes("del.classList.toggle('is-empty'"),'X leer blass');
 // Zeilen-Animation nur beim Oeffnen, minimal nachscrollen
 for(const frag of ['keepScroll','scrollTop=panel.scrollTop',
   'panel.scrollTop=scrollTop','editorLayoutSpacer',
-  'spacer.style.height=(layoutTop.offsetHeight+',
+  'document.body.append(captureShield,layoutTop)',
   "el.focus?.({preventScroll:true})",'__snrNavSetFocus',
   'navEnsureVisible','no-row-anim','render(null,{animate:true})'])
   ok(menus.includes(frag),'scroll-erhalt '+frag);
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('ladder-bind-1')&&sw.includes('ladder-bind-1')&&
-   sw.includes('src/menus.js?v=ladder-bind-1'),'cache ladder-bind-1');
+ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1')&&
+   sw.includes('src/menus.js?v=bind-overlay-photo-1'),'cache bind-overlay-photo-1');
 console.log(`bind-nav ${n} ok`);

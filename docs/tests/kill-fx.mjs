@@ -150,7 +150,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
   b.percent = 5; b.invuln = 0;
   hurt(s3, a, b, 1, { percentDamage:20 });
   for (let i=0;i<400;i++) step(s3,[idle,idle],DT);
-  ok(b.percent === 500 && !playerInTerrain(b),
+  ok(b.percent === 150 && !playerInTerrain(b),
      'Respawn mit 500 % frei auf Oberflaeche');
 }
 console.log(`kill-fx: ${n} checks ok`);

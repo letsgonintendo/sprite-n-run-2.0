@@ -21,8 +21,8 @@ ok(menus.includes("openEditor('Controller Setting')")&&menus.includes("openEdito
 const html=fs.readFileSync(root+'index.html','utf8');
 const sw=fs.readFileSync(root+'sw.js','utf8');
 ok(html.includes('Nur Layout gestalten – keine Tabelle'),'sichtbar keine Tabelle');
-ok(html.includes('menus.js?v=ladder-bind-1')&&html.includes('styles.css?v=ladder-bind-1'),'Cache-Bust Assets');
-ok(sw.includes('ladder-bind-1')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
+ok(html.includes('menus.js?v=bind-overlay-photo-1')&&html.includes('styles.css?v=bind-overlay-photo-1'),'Cache-Bust Assets');
+ok(sw.includes('bind-overlay-photo-1')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
 ok(menus.includes('Touch-Layout gestalten')&&menus.includes('Buttons direkt ziehen'),'Editor Ueberschrift');
 
 // Leon: Vorschau = exakt dasselbe Bildmass wie im Spiel, nur
@@ -75,7 +75,7 @@ near(x,50,'Drag Mitte x unveraendert'); near(y,50,'Drag Mitte y unveraendert');
 // unsichtbar groessere Ziehflaeche, gespeichertes Layout wird beim
 // Oeffnen/Render nicht veraendert (kein save() in fit/render).
 ok(touch.includes('visualViewport')&&touch.includes('touchLayoutPreview(game.width,game.height'),'echtes Spielmass gemessen');
-ok(touch.includes("el.style.width=(v[2]*preview.scale)+'px'"),'Knopfgroesse mit Faktor');
+ok(touch.includes("el.style.width=(v[2]*tf*preview.scale)+'px'"),'Knopfgroesse mit Faktor');
 ok(touch.includes("canvas.style.aspectRatio=`${game.width} / ${game.height}`"),'Bildmass Seitenverhaeltnis');
 ok(touch.includes("addEventListener('resize',onResize)")&&
    touch.includes("addEventListener('orientationchange',onResize)"),'Resize/Orientierung');

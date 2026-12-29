@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression ladder-bind-1: charArt muss id/player liefern,
+  // Regression bind-overlay-photo-1: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -80,12 +80,12 @@ for (const viewH of [430, 591, 720, 932, 1280])
         `Hintergrund bis unten viewH=${viewH} camY=${camY} Layer=${layer}`);
     }
 
-// Start-Prozent: Standard 500, Grenzen, Respawn, Heil-Cap
+// Start-Prozent: Standard 150 (Leon 2026-12-29), Grenzen, Respawn, Heil-Cap
 {
-  ok(clampStartPercent(undefined) === 500 &&
+  ok(clampStartPercent(undefined) === 150 &&
      clampStartPercent(0) === 0 && clampStartPercent(999) === 999 &&
      clampStartPercent(5000) === 999 && clampStartPercent(-5) === 0,
-     'Start-Prozent clamp 0..999, Standard 500');
+     'Start-Prozent clamp 0..999, Standard 150');
   const s = makeState('2p', { map:'Grasland', startPercent:999 });
   ok(s.players.every(p => p.percent === 999), 'Start 999 %');
   s.players[0].percent = 995; giveDose(s, s.players[0]);
@@ -95,9 +95,9 @@ for (const viewH of [430, 591, 720, 932, 1280])
   resetRound(s);
   ok(s.players[0].percent === 999, 'Rundenstart mit 999 %');
   const s5 = makeState('2p', { map:'Grasland' });
-  ok(s5.players[0].percent === 500, 'Standard bleibt 500 %');
-  s5.players[0].percent = 495; giveDose(s5, s5.players[0]);
-  ok(s5.players[0].percent === 500, 'Dose-Cap 500 wie bisher');
+  ok(s5.players[0].percent === 150, 'Standard ist 150 %');
+  s5.players[0].percent = 145; giveDose(s5, s5.players[0]);
+  ok(s5.players[0].percent === 150, 'Dose-Cap = Startwert 150');
 }
 // Ohne Prozent: 1 Treffer = tot mit Kill-Inszenierung,
 // Schild blockt, Clash ohne Schaden toetet nicht, HUD-Label
@@ -176,7 +176,7 @@ for (const viewH of [430, 591, 720, 932, 1280])
   foe.invuln = 0;
   hurt(s, { isEnemy:true, face:-1, name:'Gegner' }, foe, -1,
     { percentDamage: DAMAGE_SPEC.enemy.walker });
-  ok(foe.sprites === 1 && foe.percent === 500 - 6 - 30,
+  ok(foe.sprites === 1 && foe.percent === 150 - 6 - 30,
      'Gegner-Treffer 30 % droppt Sprite');
   ok(Object.values(DAMAGE_SPEC.enemy).every(v => v === 30) &&
      Object.keys(DAMAGE_SPEC.enemy).length === 7,
@@ -222,21 +222,21 @@ for (const viewH of [430, 591, 720, 932, 1280])
   s.projectiles.push({ kind:'missile', owner:0, x:1600, y:p.y + 30,
     vx:620, r:9, w:36, h:16, life:1.6 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
-  ok(foe.percent === 500, 'Rakete geht ueber Duckendem hinweg');
+  ok(foe.percent === 150, 'Rakete geht ueber Duckendem hinweg');
   // Ball 30 % ueber Duckendem: kein Treffer
   foe.ducking = true; foe.x = 1720; foe.y = p.y;
   s.projectiles.push({ kind:'charge', owner:0, x:1600, y:p.y + 30,
     vx:700, r:chargeBallRadius(0.5), life:1.6, ratio:0.5,
     percentDamage:30 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
-  ok(foe.percent === 500, 'Ball 30 % geht ueber Duckendem hinweg');
+  ok(foe.percent === 150, 'Ball 30 % geht ueber Duckendem hinweg');
   // Ball ueber 30 % trifft Duckenden
   foe.ducking = true; foe.x = 1720; foe.y = p.y; foe.invuln = 0;
   s.projectiles.push({ kind:'charge', owner:0, x:1600, y:p.y + 30,
     vx:700, r:chargeBallRadius(0.75), life:1.6, ratio:0.75,
     percentDamage:45 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
-  ok(foe.percent === 455, 'Ball 45 % trifft Duckenden');
+  ok(foe.percent === 105, 'Ball 45 % trifft Duckenden');
   // Voller Ball trifft Hineingeclippten hinter Schuetzen
   const s2 = makeState('2p', { map:'Grasland' }); ground(s2);
   const [a, b] = s2.players;
@@ -246,7 +246,7 @@ for (const viewH of [430, 591, 720, 932, 1280])
   ok(s2.chargeFireCount === 1,
      'Voller Ball abgeschossen (Entladungs-Sound)');
   for (let i=0;i<10;i++) step(s2,[idle,idle],DT);
-  ok(b.percent === 440,
+  ok(b.percent === 90,
      'Voller Ball trifft Hineingeclippten hinter Schuetzen (60 %)');
 }
 console.log(`cyber-art: ${n} checks ok`);

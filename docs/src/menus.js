@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=ladder-bind-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=ladder-bind-1';
-import { drawPortrait, drawSoulSprite } from './art.js?v=ladder-bind-1';
+import { MAPS } from './maps.js?v=bind-overlay-photo-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=bind-overlay-photo-1';
+import { drawPortrait, drawSoulSprite } from './art.js?v=bind-overlay-photo-1';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,7 +20,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=ladder-bind-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=bind-overlay-photo-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -73,7 +73,7 @@ const store = {
 const selection = Object.assign({
   mode:'cpu', characters:['eduard','waldlaeuferin','eduard','astronaut'],
   course:'Grasland', botLevel:7, starsToWin:5, roundsToWin:2, lives:5,
-  startPercent:500,
+  startPercent:150,
   rouletteRate:7, customMoves:true, sound:true, musicVolume:70,
   voiceVolume:100, sfxVolume:70, micId:'default', speakerId:'default', zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
@@ -97,8 +97,17 @@ if(store.get('selection',{}).sfxVolume===0) selection.sfxVolume=0;
 if(store.get('selection',{}).musicVolume===0) selection.musicVolume=0;
 selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
 selection.startPercent=Math.max(0,Math.min(999,
-  Math.round(Number(selection.startPercent))||0))||500;
+  Math.round(Number(selection.startPercent))||0))||150;
 if(store.get('selection',{}).startPercent===0) selection.startPercent=0;
+// Standard-Wechsel 500 -> 150 % (Leon, 2026-12-29): unveraenderter
+// alter Standard wird einmalig umgestellt. Wer danach bewusst
+// wieder 500 % einstellt, behaelt sie (Flag verhindert Re-Migration).
+if(!store.get('startPercent150Migrated',false)){
+  if(store.get('selection',{}).startPercent===500)
+    selection.startPercent=150;
+  store.set('startPercent150Migrated',true);
+  store.set("selection",selection);
+}
 const fovSpecNow=()=>FOV_SPECS[fovOrientationNow];
 const fovRangeNow=()=>[Math.round(fovSpecNow().min*100),
   Math.round(fovSpecNow().max*100)];
@@ -158,7 +167,8 @@ const saveProfiles = () => { store.set('profiles',profiles); store.set('activePr
 
 let screen = 'title', flow = false, versus = 'local', picking = 0;
 let chosen = [false,false], panelReturn = null, controlsReturn = 'settings';
-let settingsReturn = 'main', pauseReturn = false, graphicsReturn = 'pauseSettings';
+let difficultyOpen=false, difficultyDone=false;
+let settingsReturn = 'main', gameSettingsReturn = 'main', pauseReturn = false, graphicsReturn = 'settings';
 let hudReturn='settings', hudPlayer=0, hudElement='badge';
 const screenEls = {};
 document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.screen]=el; });
@@ -168,7 +178,7 @@ document.querySelectorAll('[data-screen]').forEach(el=>{ screenEls[el.dataset.sc
 // Settings/Grafik-Balken, Leon 25.12. Einstellungsmenue,
 // Tastenbelegung/Editor und alle anderen anklickbaren Elemente
 // im Bild grauen NICHT aus. ---
-const DIM_SCREENS=new Set(['main','controlsHub','pauseSettings']);
+const DIM_SCREENS=new Set(['main','settings','controlsHub','pauseSettings']);
 const isDimRoot=root=>!!root&&DIM_SCREENS.has(root.dataset?.screen);
 const isBar=el=>!!el?.matches?.('.cat-bar');
 const MENU_POINT_SEL='.cat-bar,.menu-bar,.menu-item,.map-card,.char-card,'+
@@ -261,9 +271,11 @@ function showScreen(name){
   if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
   if(name==='pause') { try { music.pause(); } catch {} }
   else if(name) setMusic(['settings','help','items','profile','controlsHub',
-    'pauseSettings','graphics','hudConfig','audio'].includes(name) ? 'settings' : 'menu');
+    'pauseSettings','graphics','hudConfig','audio','gameSettings',
+    'myDefault'].includes(name) ? 'settings' : 'menu');
   if(name==='main') refreshMain();
-  if(name==='settings') refreshSettings();
+  if(name==='settings'||name==='gameSettings'||name==='myDefault')
+    refreshSettings();
   if(name==='profile') refreshProfile();
   if(name==='character') refreshCharacter();
   if(name==='map') refreshMap();
@@ -342,6 +354,7 @@ function goBack(){
     case 'online': flow=false; showScreen('main'); break;
     case 'lobby': showScreen('online'); break;
     case 'character':
+      if(difficultyOpen){ backCharChain(); break; }
       // Zurueck-Kette (Leon): erst eine Wahl nach der anderen
       // aufheben, erst wenn keiner mehr gewaehlt hat zur Map.
       if(backCharChain()) break;
@@ -354,9 +367,12 @@ function goBack(){
       else if(flow) showScreen('mode'); else showScreen('main');
       break;
     case 'items':
+      // Items ist Unterpunkt der Spieleinstellungen (Leon).
       if(panelReturn==='character'){panelReturn=null;showScreen('character');}
-      else showScreen('settings');
+      else showScreen('gameSettings');
       break;
+    case 'gameSettings': showScreen(gameSettingsReturn||'main'); break;
+    case 'myDefault': showScreen('settings'); break;
     case 'profile': case 'photo': showScreen('main'); break;
     case 'settings': showScreen(settingsReturn||'main'); break;
     case 'controlsHub': showScreen(controlsReturn||'settings'); break;
@@ -478,9 +494,18 @@ $('versusOnline')?.addEventListener('click',()=>{versus='online';showScreen('onl
 $('profileButton')?.addEventListener('click',()=>showScreen('profile'));
 $('photoButton')?.addEventListener('click',()=>showScreen('photo'));
 $('settingsButton')?.addEventListener('click',()=>{settingsReturn='main';showScreen('settings');});
+$('gameSettingsButton')?.addEventListener('click',()=>{
+  gameSettingsReturn='main'; showScreen('gameSettings');});
+$('myDefaultButton')?.addEventListener('click',()=>showScreen('myDefault'));
+$('fullscreenButton2')?.addEventListener('click',()=>{
+  if(document.fullscreenElement) document.exitFullscreen?.().catch(()=>{});
+  else document.documentElement.requestFullscreen?.().catch(()=>{});});
+$('rotateButton2')?.addEventListener('click',()=>
+  toast('Einfach drehen – horizontal und vertikal funktionieren beide.'));
 
 // --- Modus ---
 const modePick=(mode)=>{ selection.mode=mode; flow=true; picking=0;
+  difficultyDone=false; closeDifficulty();
   chosen=[false,false,false,false]; resetCharCursors(); saveSelection(); showScreen('map'); };
 $('flowCpu')?.addEventListener('click',()=>modePick('cpu'));
 $('flowLocal')?.addEventListener('click',()=>modePick('2p'));
@@ -630,10 +655,15 @@ function refreshCharacter(){
   renderCharCursors();
   updateStartBar();
 }
+function cpuInMatch(){
+  // CPU-Gegner gewaehlt (cpu) oder CPU fuellt Slots (3P/4P).
+  return selection.mode!=='2p';
+}
 function updateStartBar(){
   const bar=$('startBar'); if(!bar) return;
-  const ready=chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean);
-  bar.classList.toggle('hidden',!(screen==='character'&&ready));
+  const ready=chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean)
+    &&(!cpuInMatch()||difficultyDone);
+  bar.classList.toggle('hidden',!(screen==='character'&&ready&&!difficultyOpen));
   bar.dataset.ready=ready?'true':'false';
 }
 function moveCharCursor(player,dir){
@@ -673,7 +703,12 @@ function confirmChar(player){
     const next=touchCharPlayer();
     if(next!==null) picking=next;
   }
-  refreshCharacter(); return true;
+  refreshCharacter();
+  // CPU gewaehlt -> Schwierigkeitsbalken erscheint (Leon).
+  if(cpuInMatch()&&!difficultyDone&&
+     chosen.slice(0,playerCountForMode(selection.mode)).every(Boolean))
+    openDifficulty();
+  return true;
 }
 function backCharChain(){
   // Nur die zuletzt getroffene Wahl aufheben (Leon); dieser
@@ -684,6 +719,7 @@ function backCharChain(){
   if(!chosenOrder.length) return false;
   const player=chosenOrder.pop();
   chosen[player]=false; picking=player;
+  difficultyDone=false; closeDifficulty();
   refreshCharacter(); return true;
 }
 function backChar(player){
@@ -691,6 +727,127 @@ function backChar(player){
   goBack(); return true;
 }
 $('startBar')?.addEventListener('click',startMatch);
+
+// --- CPU-Schwierigkeitsbalken (Leon, 2026-12-29) ---
+// Nach der CPU-Wahl erscheint wieder ein Balken fuer Stufe 1-10.
+// Richtung Unbesiegbar wird der Nebel um den Balken roetlicher
+// und die Blitze groesser, wie der rote Blitz-Nebel der
+// Todesanimation. Stufe wirkt als CPU-Stufe, synchron mit dem
+// Spieleinstellungen-Regler, gespeichert.
+const DIFFICULTY_NAMES=['Gemütlich','Leicht','Locker','Normal',
+  'Fordernd','Stark','Heftig','Brutal','Albtraum','Unbesiegbar ⚠🔥'];
+function difficultyBoltSvg(){
+  return '<svg viewBox="0 0 24 64" aria-hidden="true">'+
+    '<polygon points="14,0 4,36 11,36 6,64 22,26 14,26 20,0" '+
+    'fill="#ff2e2e" stroke="#fff" stroke-width="2.4" '+
+    'stroke-linejoin="round"/></svg>';
+}
+function playDifficultySound(level){
+  if(!selection.sound||selection.sfxVolume<=0) return;
+  try{
+    menuAudioCtx=menuAudioCtx||
+      new (window.AudioContext||window.webkitAudioContext)();
+    if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
+    const t0=menuAudioCtx.currentTime;
+    const vol=selection.sfxVolume/100;
+    // Tiefer werdender Blitz-Ton, bei Stufe 10 kraeftiger Donner
+    const osc=menuAudioCtx.createOscillator(),g=menuAudioCtx.createGain();
+    osc.type='sawtooth';
+    osc.frequency.setValueAtTime(90+level*22,t0);
+    osc.frequency.exponentialRampToValueAtTime(55+level*8,t0+0.16);
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(
+      vol*(0.05+level*0.012),t0+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+0.22);
+    osc.connect(g); g.connect(menuAudioCtx.destination);
+    osc.start(t0); osc.stop(t0+0.24);
+    if(level>=10){
+      const len=menuAudioCtx.sampleRate*0.5;
+      const buf=menuAudioCtx.createBuffer(1,len,menuAudioCtx.sampleRate);
+      const data=buf.getChannelData(0);
+      for(let i=0;i<len;i++)
+        data[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);
+      const src=menuAudioCtx.createBufferSource(); src.buffer=buf;
+      const filter=menuAudioCtx.createBiquadFilter();
+      filter.type='lowpass'; filter.frequency.value=420;
+      const ng=menuAudioCtx.createGain();
+      ng.gain.setValueAtTime(vol*0.5,t0);
+      ng.gain.exponentialRampToValueAtTime(0.0001,t0+0.5);
+      src.connect(filter); filter.connect(ng);
+      ng.connect(menuAudioCtx.destination); src.start(t0);
+    }
+  }catch{}
+}
+function renderDifficulty(){
+  const wrap=$('difficultyBarWrap'), bar=$('difficultyLevels'),
+    label=$('difficultyBarLabel'), sub=$('difficultySub'),
+    fog=$('difficultyFog'), card=$('difficultyCard');
+  if(!wrap||!bar) return;
+  const level=Math.max(1,Math.min(10,selection.botLevel||7));
+  const diff=(level-1)/9;
+  wrap.style.setProperty('--diff',diff);
+  card?.style.setProperty('--diff',diff);
+  if(!bar.children.length){
+    for(let i=1;i<=10;i++){
+      const seg=document.createElement('button');
+      seg.type='button'; seg.className='difficulty-segment';
+      seg.dataset.level=String(i);
+      seg.setAttribute('role','option');
+      seg.setAttribute('aria-label','Stufe '+i);
+      seg.textContent=String(i);
+      seg.addEventListener('click',()=>setDifficulty(i));
+      bar.appendChild(seg);
+    }
+  }
+  [...bar.children].forEach((seg,i)=>{
+    seg.classList.toggle('filled',i<level);
+    seg.classList.toggle('selected',i===level-1);
+    seg.setAttribute('aria-selected',i===level-1?'true':'false');
+  });
+  if(fog&&!fog.children.length){
+    for(let i=0;i<7;i++){
+      const bolt=document.createElement('span');
+      bolt.className='difficulty-bolt';
+      bolt.style.left=(4+i*15)+'%';
+      bolt.style.animationDelay=(i*0.17)+'s';
+      bolt.innerHTML=difficultyBoltSvg();
+      fog.appendChild(bolt);
+    }
+  }
+  if(label) label.textContent=
+    `Stufe ${level}/10 – ${DIFFICULTY_NAMES[level-1]}`;
+  if(sub) sub.textContent=
+    `CPU-Gegner: ${charName(selection.characters[1])} · `+
+    '◀ ▶ oder Tippen wählt die Stufe';
+  sub?.classList.toggle('difficulty-sub--max',level>=10);
+}
+function setDifficulty(level,silent=false){
+  selection.botLevel=Math.max(1,Math.min(10,Math.round(level)));
+  saveSelection(); renderDifficulty(); refreshSettings();
+  if(!silent) playDifficultySound(selection.botLevel);
+  const seg=$('difficultyLevels')?.children[selection.botLevel-1];
+  if(seg){ selectMenuPoint(seg,$('difficultyPopup'));
+    window.__snrNavSetFocus?.('difficulty-'+selection.botLevel,false); }
+}
+function openDifficulty(){
+  difficultyOpen=true;
+  $('difficultyPopup')?.classList.remove('hidden');
+  renderDifficulty(); updateStartBar();
+  const seg=$('difficultyLevels')?.children[selection.botLevel-1];
+  if(seg){ selectMenuPoint(seg,$('difficultyPopup'));
+    window.__snrNavSetFocus?.('difficulty-'+selection.botLevel,false); }
+}
+function closeDifficulty(){
+  difficultyOpen=false;
+  $('difficultyPopup')?.classList.add('hidden');
+}
+$('difficultyConfirm')?.addEventListener('click',()=>{
+  difficultyDone=true; closeDifficulty();
+  playDifficultySound(selection.botLevel);
+  refreshCharacter();
+  toast(`CPU-Stufe ${selection.botLevel}/10 – `+
+    DIFFICULTY_NAMES[selection.botLevel-1]);
+});
 $('panelMap')?.addEventListener('click',()=>{panelReturn='character';showScreen('map');});
 $('panelItems')?.addEventListener('click',()=>{panelReturn='character';showScreen('items');});
 $('panelControls')?.addEventListener('click',()=>{controlsReturn='character';showScreen('controlsHub');});
@@ -736,16 +893,6 @@ if($('settingsList') && !$('settingsList').children.length){
     el.addEventListener('click',()=>adjustSetting(def.key,1));
     $('settingsList').appendChild(el);
     settingRows.push({def,el,value,slider});
-  }
-  for(const [id,text] of [['fullscreenButton2','⛶ Vollbild an/aus'],['rotateButton2','⟳ Bildschirm drehen']]){
-    const el=document.createElement('button');
-    el.type='button'; el.id=id; el.className='menu-item menu-bar setting-row';
-    el.innerHTML=`<span class="setting-label">${text}</span>`;
-    el.addEventListener('click',()=>{
-      if(id==='fullscreenButton2') document.documentElement.requestFullscreen?.().catch(()=>{});
-      else toast('Handy drehen – Querformat spielt sich am besten.');
-    });
-    $('settingsList').appendChild(el);
   }
 }
 function refreshSettings(){
@@ -998,8 +1145,6 @@ $('voiceSpeaker')?.addEventListener('change',e=>{
   toast('🔊 Lautsprecher gespeichert');});
 $('audioButton')?.addEventListener('click',()=>{
   audioReturn='settings'; showScreen('audio');});
-$('pauseAudio')?.addEventListener('click',()=>{
-  audioReturn='pauseSettings'; showScreen('audio');});
 
 // --- HUD konfigurieren (Leon): jeder Spieler eigenes Settings-
 // Menue (Spieler 1-4 oben), darunter seine HUD-Konfiguration
@@ -1157,8 +1302,6 @@ function renderHudPreviewOnly(){
 }
 $('hudConfigButton')?.addEventListener('click',()=>{
   hudReturn='settings'; showScreen('hudConfig');});
-$('pauseHudConfig')?.addEventListener('click',()=>{
-  hudReturn='pauseSettings'; showScreen('hudConfig');});
 $('hudResetPlayer')?.addEventListener('click',()=>{
   selection.hudByPlayer[hudPlayer]=defaultHudConfig();
   saveHud(); renderHudConfig(); toast(`HUD Spieler ${hudPlayer+1}: Standard`);});
@@ -1402,13 +1545,20 @@ for(const layout of touchLayouts){
     ];
   }
 }
+// Vertikal ist das Bild schmal: dieselben Prozentpositionen,
+// aber Knoepfe relativ zur Bildbreite kleiner, sonst ueberlappen
+// sie (Leon: alle Elemente horizontal UND vertikal). Der Layout-
+// Editor benutzt denselben Faktor, Vorschau bleibt exakt.
+const touchSizeFactor=(w,h)=>w<h?Math.max(.62,Math.min(1,w/760)):1;
 function applyTouchLayout(){
   const layout=touchLayouts[0]; // Touch-Steuerung im Spiel = Spieler 1
+  const factor=touchSizeFactor(innerWidth,innerHeight);
   document.querySelectorAll('[data-touch]').forEach(btn=>{
     const v=layout[btn.dataset.touch]; if(!v) return;
     btn.style.position='absolute';
     btn.style.left=v[0]+'%'; btn.style.top=v[1]+'%';
-    btn.style.width=v[2]+'px'; btn.style.height=v[2]+'px';
+    btn.style.width=(v[2]*factor)+'px';
+    btn.style.height=(v[2]*factor)+'px';
     btn.style.opacity=v[3];
     btn.style.transform='translate(-50%,-50%)';
   });
@@ -1416,14 +1566,15 @@ function applyTouchLayout(){
   // folgt es dem Finger (basic.js), Mitte nie ueber Bildschirmmitte.
   const pad=$('touchPad'), v=layout.pad;
   if(pad&&v){
-    pad.style.width=v[2]+'px'; pad.style.height=v[2]+'px';
+    pad.style.width=(v[2]*factor)+'px';
+    pad.style.height=(v[2]*factor)+'px';
     pad.style.opacity=v[3];
     pad.dataset.homeX=v[0]; pad.dataset.homeY=v[1];
     const stage=$('stage');
     if(stage?.getBoundingClientRect&&!pad.classList.contains('active')){
       const r=stage.getBoundingClientRect();
       if(r.width){
-        const radius=v[2]/2;
+        const radius=v[2]*factor/2;
         pad.style.left=Math.max(radius,Math.min(r.width/2-radius,v[0]/100*r.width))+'px';
         pad.style.top=Math.max(radius,Math.min(r.height-radius,v[1]/100*r.height))+'px';
       }
@@ -1563,8 +1714,9 @@ function openTouchLayoutEditor(){
       // Prozentposition wie im Spiel, Pixelgroesse nur mit dem
       // Vorschau-Faktor heruntergerechnet (Leon).
       el.style.left=v[0]+'%'; el.style.top=v[1]+'%';
-      el.style.width=(v[2]*preview.scale)+'px';
-      el.style.height=(v[2]*preview.scale)+'px';
+      const tf=touchSizeFactor(preview.gameWidth,preview.gameHeight);
+      el.style.width=(v[2]*tf*preview.scale)+'px';
+      el.style.height=(v[2]*tf*preview.scale)+'px';
       el.style.opacity=v[3];
       el.classList.toggle('selected',el.dataset.touchLayout===selected);
     });
@@ -1822,7 +1974,10 @@ function openEditor(title){
     </div>
     <h2>${kind==='pad'?'🎮 Controller Setting':'⌨ Tastatur Setting'}</h2>
     <div class="editor-layout-top" id="editorLayoutTop">
-      <div class="capture-countdown" id="captureCountdown" role="status"></div>
+      <div class="capture-head">
+        <div class="capture-countdown" id="captureCountdown" role="status"></div>
+        <button type="button" class="capture-cancel" id="captureCancel">✕ Abbrechen</button>
+      </div>
       <div class="input-viz" id="edInputViz"
         aria-label="Controller-Layout, Buttons tippbar"></div>
       <div class="kb-layout" id="edKeyboardLayout"
@@ -1863,6 +2018,31 @@ function openEditor(title){
   const vizEl=panel.querySelector('#edInputViz');
   const kbEl=panel.querySelector('#edKeyboardLayout');
   const countdownEl=panel.querySelector('#captureCountdown');
+  const layoutHome=layoutTop.parentElement;
+  const layoutSpacer=panel.querySelector('#editorLayoutSpacer');
+  // Belegungs-Overlay (Leon, 2026-12-29): Das Layout muss in der
+  // oberen Bildschirmhaelfte aufploppen. Als position:fixed IM
+  // Editor haengt es an dessen transform/backdrop-filter und
+  // landet relativ zur gescrollten Karte ausserhalb des Bildes
+  // (top -1125px gemessen). Darum waehrend der Belegung als
+  // Portal direkt an <body> haengen, danach exakt zurueck.
+  // Ein Vollbild-Schild darunter blockiert alles andere:
+  // nicht durchklickbar, nichts darunter bedienbar.
+  const captureShield=document.createElement('div');
+  captureShield.className='capture-shield';
+  captureShield.setAttribute('aria-hidden','true');
+  for(const type of ['pointerdown','pointerup','click','touchstart',
+      'touchmove','wheel','contextmenu'])
+    captureShield.addEventListener(type,e=>{
+      e.preventDefault(); e.stopPropagation();
+    },{passive:false});
+  panel.querySelector('#captureCancel')
+    ?.addEventListener('click',e=>{
+      e.preventDefault(); e.stopPropagation();
+      if(!capturing) return;
+      stopCapture(); render();
+      status.textContent='Belegung abgebrochen.';
+    });
   // Zuordnung (Leon): erster gelisteter Controller = P2, zweiter
   // = P3, dritter = P4. P1 zeigt denselben ersten Controller
   // fuer Solo/CPU; im 2P-Modus spielt P1 Tastatur+Maus.
@@ -2038,21 +2218,22 @@ function openEditor(title){
   }
   function updateOverlay(){
     const on=!!capturing;
-    const spacer=panel.querySelector('#editorLayoutSpacer');
-    if(spacer){
-      if(on&&!layoutTop.classList.contains('capture-overlay')){
-        const cs=getComputedStyle(layoutTop);
-        spacer.style.height=(layoutTop.offsetHeight+
-          parseFloat(cs.marginTop)+parseFloat(cs.marginBottom))+'px';
-        spacer.style.display='block';
-      }else if(!on) spacer.style.display='none';
+    if(on){
+      if(layoutTop.parentElement!==document.body){
+        document.body.append(captureShield,layoutTop);
+      }
+    }else{
+      captureShield.remove?.();
+      if(layoutTop.parentElement!==layoutHome)
+        layoutHome.insertBefore(layoutTop,layoutSpacer);
     }
+    if(layoutSpacer) layoutSpacer.style.display='none';
     layoutTop.classList.toggle('capture-overlay',on);
     layoutTop.classList.toggle('is-capturing',on);
     document.body.classList.toggle('binding-capture',on);
     vizEl.style.display=kind==='pad'?'block':'none';
     kbEl.style.display=kind==='key'?'block':'none';
-    countdownEl.style.display=on?'':'none';
+    countdownEl.style.display=on?'block':'none';
     if(on){
       const left=Math.max(0,Math.ceil(
         (capturing.deadline-Date.now())/1000));
@@ -2473,6 +2654,9 @@ function openEditor(title){
   }
   editorCleanup=()=>{
     stopCapture();
+    captureShield.remove?.();
+    if(layoutTop.parentElement!==layoutHome)
+      layoutHome.insertBefore(layoutTop,layoutSpacer);
     cancelAnimationFrame(raf);
     removeEventListener('keydown',onKeyHighlight);
     removeEventListener('keyup',onKeyHighlight);
@@ -2715,11 +2899,9 @@ $('pauseResume')?.addEventListener('click',resumeGame);
 $('pauseMainMenu')?.addEventListener('click',()=>showScreen('main'));
 $('pauseSettings')?.addEventListener('click',()=>showScreen('pauseSettings'));
 $('pauseMatchSettings')?.addEventListener('click',()=>{
+  gameSettingsReturn='pauseSettings'; showScreen('gameSettings'); });
+$('pauseAllSettings')?.addEventListener('click',()=>{
   settingsReturn='pauseSettings'; showScreen('settings'); });
-$('pauseGraphics')?.addEventListener('click',()=>{
-  graphicsReturn='pauseSettings'; showScreen('graphics');});
-$('pauseBindings')?.addEventListener('click',()=>{
-  controlsReturn='pauseSettings'; showScreen('controlsHub');});
 $('pausePhoto')?.addEventListener('click',()=>{
   showScreen(null);
   window.__snr2?.setPhoto(true);
@@ -2745,7 +2927,7 @@ bindOrbit($('game'),d=>{
   if(d.panX!==undefined){cam.x-=d.panX/cam.zoom;cam.y-=d.panY/cam.zoom;}
   if(d.yaw!==undefined){cam.yaw+=d.yaw;
     cam.pitch=Math.max(-1.2,Math.min(1.2,cam.pitch+d.pitch));
-    cam.zoom=Math.max(0.5,Math.min(2.5,cam.zoom*(d.zoom||1)));}
+    cam.zoom=Math.max(0.2,Math.min(2.5,cam.zoom*(d.zoom||1)));}
 });
 addEventListener('keydown',e=>{
   if(window.__snr2?.photoCam?.active){
@@ -2754,7 +2936,7 @@ addEventListener('keydown',e=>{
     if(e.code==='KeyD'||e.code==='ArrowRight') cam.x+=sp;
     if(e.code==='KeyW'||e.code==='ArrowUp') cam.y-=sp;
     if(e.code==='KeyS'||e.code==='ArrowDown') cam.y+=sp;
-    if(e.code==='KeyQ') cam.zoom=Math.max(0.5,cam.zoom*0.92);
+    if(e.code==='KeyQ') cam.zoom=Math.max(0.2,cam.zoom*0.92);
     if(e.code==='KeyE') cam.zoom=Math.min(2.5,cam.zoom*1.08);
     if(e.code==='KeyF'||e.code==='Enter') $('gamePhotoShot')?.click();
     if(e.code==='Escape') exitGamePhoto();
@@ -2862,7 +3044,8 @@ const navVisible=el=>!!el&&!el.disabled&&
   el.getClientRects?.().length>0&&
   getComputedStyle(el).visibility!=='hidden';
 function navFocusList(){
-  const root=editorOpen()?$('editorPanel')
+  const root=difficultyOpen?$('difficultyPopup')
+    :editorOpen()?$('editorPanel')
     :screen?screenEls[screen]:null;
   if(!root) return [];
   return [...root.querySelectorAll(
@@ -2949,6 +3132,7 @@ function navSpatialTarget(items,current,dir){
   return items.findIndex(it=>it.group===nextGroup);
 }
 const navKeyOf=el=>el?.dataset?.focusKey||el?.id||
+  (el?.dataset?.level?'difficulty-'+el.dataset.level:null)||
   (el?.dataset?.bindPlayer!==undefined
     ?'player-'+el.dataset.bindPlayer:null)||
   (el?.dataset?.action?'bind-'+el.dataset.action:null)||
@@ -3053,6 +3237,26 @@ function navEditorTarget(key,dir,playerRowKey){
 }
 const keyboardPlayer=()=>Math.max(0,deviceAssign.indexOf('keyboard'));
 function navMove(dir,player=keyboardPlayer()){
+  if(difficultyOpen){
+    // Balken: links/rechts Stufe, runter zum Bestaetigen,
+    // hoch von Bestaetigen zurueck auf den Balken (Leon-Logik).
+    const list=navSyncFocus(false); if(!list.length) return;
+    const el=list[navFocusIndex];
+    if(dir==='left'||dir==='right'){
+      if(el?.dataset?.level)
+        setDifficulty(selection.botLevel+(dir==='right'?1:-1));
+      return;
+    }
+    const target=dir==='down'
+      ?list.findIndex(e=>e.id==='difficultyConfirm')
+      :list.findIndex(e=>e.dataset?.level===
+          String(selection.botLevel));
+    if(target>=0&&target!==navFocusIndex){
+      navFocusIndex=target; navFocusKey=navKeyOf(list[target]);
+      navPaint(list,true); playMenuSound('nav');
+    }
+    return;
+  }
   playMenuSound('nav'); // Auswahl bewegen (Tastatur/Controller)
   if(screen==='character'&&!editorOpen()){
     moveCharCursor(player,dir); return;
@@ -3104,6 +3308,13 @@ function navMove(dir,player=keyboardPlayer()){
   }
 }
 function navConfirm(player=keyboardPlayer()){
+  if(difficultyOpen){
+    const list=navSyncFocus(false);
+    const el=list[navFocusIndex];
+    if(el?.id==='difficultyConfirm') el.click?.();
+    else $('difficultyConfirm')?.click();
+    return;
+  }
   if(screen==='title'){ showScreen('main'); return; }
   if(screen==='deviceAssign'){
     // Sichtbare Reaktion beim Druecken (Leon): Indikator blitzt.
@@ -3146,6 +3357,7 @@ function navBack(player=keyboardPlayer()){
   // sonst Gameplay: Zurueck macht hier nichts
 }
 function navStart(){
+  if(difficultyOpen){ $('difficultyConfirm')?.click(); return; }
   if(screen==='character'&&$('startBar')&&
      !$('startBar').classList.contains('hidden')){
     $('startBar').click(); return;
@@ -3295,4 +3507,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=ladder-bind-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bind-overlay-photo-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

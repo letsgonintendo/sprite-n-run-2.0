@@ -1564,12 +1564,13 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
   let skyOff = -((camX * pars[0]) % BG_PERIOD);
   if (skyOff > 0) skyOff -= BG_PERIOD;
   const skyY = -camY * pars[0] * 0.55;
-  for (let x = skyOff; x < view.w; x += BG_PERIOD) {
-    if (view.h <= 740)
-      ctx.drawImage(tile, x, view.h - 720 + Math.max(0, skyY));
-    else ctx.drawImage(tile, x,
-      Math.max(-40, Math.min(0, skyY - 20)), BG_PERIOD, view.h + 40);
-  }
+  // Himmel-Kachel vertikal wiederholen statt strecken (kein
+  // Squeeze bei hoher Ansicht/Foto-Zoom, Leon): vollstaendige
+  // Objekte, keine leere Mitte, keine gequetschten Sterne.
+  const skyBaseY = view.h - 720 + Math.max(0, skyY);
+  for (let x = skyOff; x < view.w; x += BG_PERIOD)
+    for (let y = skyBaseY; y > -720; y -= 720)
+      ctx.drawImage(tile, x, y);
   // Planet/Sonne mit Ring + Glow (gecachtes Sprite, nie abgeschnitten)
   const px = view.w - 118 - (camX * 0.05 % 60);
   const py = Math.max(92, 92 - camY * 0.08);
@@ -1582,8 +1583,12 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
     if (off > 0) off -= BG_PERIOD;
     const yOff = bgLayerY(view.h, camY, par, layer);
     ctx.globalAlpha = [0.62, 0.8, 0.94, 0.5][layer];
+    // Ebene nach oben wiederholen, bis die ganze Hoehe gefuellt
+    // ist (vertikal/Foto): Objekte vollstaendig, nichts schwebt
+    // ueber einer leeren Mitte.
     for (let x = off; x < view.w; x += BG_PERIOD)
-      ctx.drawImage(img, x, yOff);
+      for (let y = yOff; y > -560; y -= 560)
+        ctx.drawImage(img, x, y);
     ctx.globalAlpha = 1;
   }
   drawBgLife(ctx, map, camX, camY, view, t, pars);

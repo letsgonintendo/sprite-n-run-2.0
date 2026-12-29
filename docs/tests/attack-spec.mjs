@@ -137,7 +137,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const s = makeState('2p'), p = s.players[0], foe = s.players[1]; ground(s);
   p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y; foe.vx = 0;
   step(s,[{...spec,up:true},idle],DT);
-  ok(foe.percent === 486 && foe.screwStunT > 0,
+  ok(foe.percent === 136 && foe.screwStunT > 0,
      'Hit 1: Schaden + Gegner gestunnt');
   ok(s.hitstopT > 0 && foe.hitAnimT > 0,'Hit 1: Bild stockt + Hit-Animation');
   const offX = foe.x - p.x, offY = foe.y - p.y;
@@ -154,14 +154,14 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
     if (foe.percent < lastHp) { hitSteps.push(i); lastHp = foe.percent; }
     if (foe.coffinT > 0) break;
   }
-  ok(hitSteps.length === 1 && foe.percent === 470,
+  ok(hitSteps.length === 1 && foe.percent === 120,
      'Nur Hit 2 vor dem Apex: 14+16 = 30 % Schaden, kein Hit 3');
   ok(sawApexRelease,
      'Hoehepunkt: Angriff endet, Gegner losgelassen');
   ok(foe.coffinT === 0 && s.bellCount === 0,
      'Ueber 0 %: kein Sarg, keine Glocke');
   run(s,idle,260);
-  ok(foe.coffinT === 0 && foe.percent === 470,
+  ok(foe.coffinT === 0 && foe.percent === 120,
      'Beim Fallen kein weiterer Schaden, Gegner bleibt bei 470 %');
 }
 // Ab Apex: fallender Ball macht keinen Schaden/Stun, auch nicht
@@ -288,7 +288,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   p.x = 20; p.face = 1; foe.x = 42; foe.y = p.y;
   foe.shielding = true; foe.shieldAge = 1; foe.shieldHp = 100;
   step(s,[{...spec,up:true},idle],DT);
-  ok(foe.percent === 500 && foe.screwStunT === 0 && foe.shieldHp < 100,
+  ok(foe.percent === 150 && foe.screwStunT === 0 && foe.shieldHp < 100,
      'Schild blockt Fussball, Schild wird kleiner');
 }
 // Leichte Spieler-Collision: minimal clippen, sofort auseinander
@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1'),
-     'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1'),
+     'Cache-Bust bind-overlay-photo-1');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&
@@ -344,7 +344,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   foe.x = 900; const vy0 = p.vy;
   const res = hurt(s, foe, p, -1, { percentDamage: 12 });
   ok(res === 'armored' && p.football && p.vy === vy0 &&
-     p.percent === 488, 'Schwacher Schlag (12 %): kein Cancel, Schaden ja');
+     p.percent === 138, 'Schwacher Schlag (12 %): kein Cancel, Schaden ja');
   const res2 = hurt(s, foe, p, -1, { percentDamage: 20 });
   ok(res2 === 'armored' && p.football,
      'Gleich stark wie staerkster Einzel-Treffer (20 %): kein Cancel');
@@ -353,7 +353,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   const { s, p, foe } = ballUp();
   foe.x = 1100; // weit ausserhalb der Ball-Hitbox
   const res = hurt(s, foe, p, -1, { percentDamage: 24, x: 400, y: -300 });
-  ok(res === true && !p.football && p.percent === 476 &&
+  ok(res === true && !p.football && p.percent === 126 &&
      p.hitAnimT > 0, 'Starker Fern-Schlag (24 % > 20 %): Up Heavy gecancelt');
 }
 { // Starker Nah-Schlag in Ball-Reichweite cancelt nicht,
@@ -363,9 +363,9 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   const res = hurt(s, foe, p, -1, { percentDamage: 24 });
   ok(res === 'armored' && p.football,
      'Starker Nah-Schlag in Ball-Reichweite: kein Cancel');
-  for (let i = 0; i < 30 && foe.percent === 500; i++)
+  for (let i = 0; i < 30 && foe.percent === 150; i++)
     step(s,[idle,idle],DT);
-  ok(foe.percent < 500, 'Angreifer wird vom Ball getroffen');
+  ok(foe.percent < 150, 'Angreifer wird vom Ball getroffen');
 }
 { // Erweiterte Hitbox: leichtes Clippen vom Boden trifft
   const s = makeState('2p'), p = s.players[0], foe = s.players[1];
@@ -373,9 +373,9 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   // Mitte p.x+18. Alter Radius 16: Ballkante p.x+34, Gegner ab
   // p.x+37 = kein Treffer. Neuer Radius 20: Kante p.x+38.
   step(s,[{...spec,up:true},idle],DT);
-  for (let i = 0; i < 20 && foe.percent === 500; i++)
+  for (let i = 0; i < 20 && foe.percent === 150; i++)
     step(s,[idle,idle],DT);
-  ok(foe.percent < 500,
+  ok(foe.percent < 150,
      'Erweiterte Ball-Hitbox trifft Gegner bei leichtem Clip vom Boden');
   ok(s.planeHitCount >= 1 && planeHitParams(1).bursts >= 10,
      'Hobel-Treffer-Sound ausgeloest (viele kleine Hits)');
@@ -387,7 +387,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   const res = hurt(s, foe, p, 1,
     { percentDamage: 24, poundHead: true });
   ok(res === 'clash' && !p.football && foe.poundPhase === '' &&
-     p.percent === 500 && foe.percent === 500 &&
+     p.percent === 150 && foe.percent === 150 &&
      Math.sign(p.vx) !== Math.sign(foe.vx) && s.clashCount === 1 &&
      s.clashFx.length === 1,
      'Pound auf Up Heavy: Clash, beide weggestossen, 0 Schaden');
@@ -402,7 +402,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   ok(dmg > 0, 'Aktiver Schlag hat Staerke fuer Clash');
   const px = p.x, fx = foe.x;
   const res = hurt(s, foe, p, -1, { percentDamage: dmg });
-  ok(res === 'clash' && p.percent === 500 && foe.percent === 500 &&
+  ok(res === 'clash' && p.percent === 150 && foe.percent === 150 &&
      p.attackT === 0 && p.vx === 0 && foe.vx === 0 &&
      p.x === px && foe.x === fx &&
      p.clashStunT === CLASH_GROUND_STUN &&
@@ -424,7 +424,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
     step(s2,[idle,idle],DT);
   const res2 = hurt(s2, f2, p2, -1,
     { percentDamage: currentAttackDamage(p2) + 8 });
-  ok(res2 === true && p2.percent < 500 && p2.attackT === 0,
+  ok(res2 === true && p2.percent < 150 && p2.attackT === 0,
      'Staerkerer Schlag gewinnt gegen aktiven Angriff');
 }
 
@@ -439,7 +439,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
   const res = hurt(s, foe, p, -1,
     { percentDamage: currentAttackDamage(p) });
   ok(res === 'clash' && Math.sign(p.vx) !== Math.sign(foe.vx) &&
-     p.vx !== 0 && !(p.clashStunT > 0) && p.percent === 500,
+     p.vx !== 0 && !(p.clashStunT > 0) && p.percent === 150,
      'Luft-Clash: beide weggestossen, kein Stun, 0 Schaden');
 }
 console.log(`attack-spec tests ${n} ok`);

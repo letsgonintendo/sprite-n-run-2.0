@@ -59,8 +59,8 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
   ok(p.attackKind === 'up', 'hoch+Angriff startet Axttritt nach oben');
   run(s, { ...idle, up:true }, 40);
-  ok(foe.percent === 488, 'Schlag nach oben -12 % trifft ueber Kopf');
-  ok(p.percent === 500, 'Gegner oben stompt dabei nicht');
+  ok(foe.percent === 138, 'Schlag nach oben -12 % trifft ueber Kopf');
+  ok(p.percent === 150, 'Gegner oben stompt dabei nicht');
 }
 // Schlag nach oben trifft nicht zur Seite
 {
@@ -68,7 +68,7 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
   ground(s); p.x = 500; p.face = 1; foe.x = p.x + 70; foe.y = p.y; foe.vx = 0;
   step(s, [{ ...idle, up:true, attackPressed:true }, idle], DT);
   run(s, idle, 50);
-  ok(foe.percent === 500, 'oben schlaegt nicht zur Seite');
+  ok(foe.percent === 150, 'oben schlaegt nicht zur Seite');
 }
 
 // Slide trifft in Blickrichtung, 5 % + vertikal hoch
@@ -80,8 +80,8 @@ for (const side of [1]) {
   ok(p.attackKind === 'slide', 'runter+Angriff startet Slide');
   let thrownVy = 0;
   for (let i = 0; i < 70; i++) { step(s, [idle, idle], DT);
-    if (foe.percent < 500 && thrownVy === 0) thrownVy = foe.vy; }
-  ok(foe.percent === 495, 'Slide nur -5 %');
+    if (foe.percent < 150 && thrownVy === 0) thrownVy = foe.vy; }
+  ok(foe.percent === 145, 'Slide nur -5 %');
   ok(thrownVy < -700, 'Slide wirft vertikal hoch vy=' + thrownVy);
   ok(s.kissCount === 1, 'Kuss-Sound-Trigger beim Slide-Treffer');
 }
@@ -112,6 +112,6 @@ for (const side of [1]) {
   ok(basic.includes('Slide 💋'), 'HUD zeigt Slide');
   ok(html.includes('Slide') && html.includes('Kuss-Sound'),
      'Hilfe erklaert Slide + Kuss');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1'), 'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1'), 'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`strikes tests ${n} ok`);

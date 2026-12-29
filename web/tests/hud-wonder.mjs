@@ -125,7 +125,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
   const [a, b] = s.players;
   let va = hudPlayerValues(s, a), vb = hudPlayerValues(s, b);
   ok(va.lives === 5 && va.coins === 0 && va.sprites === 0 &&
-     va.spritesToWin === 5 && va.percent === 500,
+     va.spritesToWin === 5 && va.percent === 150,
      'Startwerte im HUD: 5 Leben, 0 Muenzen, 0/5 Sprites, 500 %');
   collectCoin(s, a); collectCoin(s, a); collectCoin(s, b);
   collectSprite(s, a);
@@ -136,7 +136,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
   b.invuln = 0;
   hurt(s, a, b, 1, { percentDamage: 20 });
   vb = hudPlayerValues(s, b);
-  ok(vb.percent === 480 && vb.lives === 5,
+  ok(vb.percent === 130 && vb.lives === 5,
      'Prozent sinkt im HUD, Leben unveraendert bis K.O.');
   const inf = makeState('cpu', { lives: 100 });
   ok(hudPlayerValues(inf, inf.players[0]).lives === '∞',
@@ -196,7 +196,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
-     basic.includes('ladder-bind-1'), 'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
+     basic.includes('bind-overlay-photo-1'), 'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`hud-wonder tests ${n} ok`);

@@ -59,7 +59,7 @@ ok(needles.length===4&&Math.abs(needles[0].cx-pauses[0].cx)<1,'kompass folgt pau
 ok(hudElementCenter(hud[0],'percent',0,'4p').x===80,'prozent position gespeichert');
 
 // Menue-Verdrahtung
-ok(html.includes('id="hudConfigButton"')&&html.includes('id="pauseHudConfig"'),'HUD tab haupt+pause');
+ok(html.includes('id="hudConfigButton"')&&html.includes('id="pauseAllSettings"'),'HUD Kategorie, Pause ueber Einstellungen');
 ok(html.includes('data-screen="hudConfig"')&&html.includes('id="hudPreview"'),'HUD editor screen');
 ok(menus.includes('renderHudConfig')&&menus.includes('hudPlayerTabs'),'spieler-tabs editor');
 ok(menus.includes("mkSlider('Deckkraft'")&&menus.includes("mkSlider('Größe'"),'groesse+deckkraft regler');
@@ -68,5 +68,5 @@ ok(menus.includes("modePick('3p')")&&menus.includes("modePick('4p')"),'3P/4P sta
 ok(basic.includes('botInput(state,dt,i)'),'CPU fuellt freie slots');
 ok(html.includes('Drei horizontale Streifen')&&html.includes('2×2 Viertel'),'modus beschreibung');
 ok(css.includes('.hud-preview-el')&&css.includes('.hud-slider'),'editor css');
-ok(html.includes('ladder-bind-1'),'cache ladder-bind-1');
+ok(html.includes('bind-overlay-photo-1'),'cache bind-overlay-photo-1');
 console.log(`hud-split: ${n} ok`);

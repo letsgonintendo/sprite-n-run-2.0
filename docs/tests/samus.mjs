@@ -68,7 +68,7 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   const pr=s.projectiles[0];
   ok(pr.r>=8 && pr.vx>0,'Kugelgroesse/Geschwindigkeit gesetzt');
   run(s,idle,140);
-  ok(foe.percent===440,'Voller Ladungsschuss trifft fuer 60 %');
+  ok(foe.percent===90,'Voller Ladungsschuss trifft fuer 60 %');
 }
 // Schraubenwirbel gibt Hoehe, Stampfschlag spikt nach unten
 {
@@ -86,8 +86,8 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   step(s2,[{...quick,down:true},idle],DT);
   ok(q.attackKind==='slide','Luft-Slide startet');
   let spiked=0;
-  for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.percent<500&&!spiked)spiked=f2.vy;}
-  ok(f2.percent===495 && spiked<-300,'Slide -5 % + Wurf vertikal hoch');
+  for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.percent<150&&!spiked)spiked=f2.vy;}
+  ok(f2.percent===145 && spiked<-300,'Slide -5 % + Wurf vertikal hoch');
 }
 // Flammenstoss Hitbox reicht ueber Kanonenspitze (Flammen sichtbar)
 {
@@ -115,6 +115,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1'),'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1'),'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`samus tests ${n} ok`);

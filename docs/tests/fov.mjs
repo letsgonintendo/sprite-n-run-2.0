@@ -61,20 +61,20 @@ ok(Math.abs(player.x+player.w/2-(cam.x+vps[0].w/2))<1e-9,'portrait character mit
 ok(Math.abs(player.y+player.h/2-(cam.y+portrait.height/2))<1e-9,'portrait character mitte y');
 
 // Grafik-Tabelle: nur FOV, Hauptmenue + Pause, keine Duplikate
-ok(html.includes('id="graphicsButton"')&&html.includes('id="pauseGraphics"'),'grafik eintrag hauptmenu+pause');
+ok(html.includes('id="graphicsButton"')&&html.includes('id="pauseAllSettings"'),'grafik Kategorie, Pause ueber Einstellungen');
 ok(html.includes('class="graphics-table" id="graphicsList"'),'grafik tabelle');
-ok(menus.includes("graphicsReturn='settings'")&&menus.includes("graphicsReturn='pauseSettings'"),'beide wege gleiche tabelle');
+ok(menus.includes("graphicsReturn='settings'")&&menus.includes("settingsReturn='pauseSettings'"),'pause ueber Einstellungen gleiche tabelle');
 ok(menus.includes('GRAPHICS_DEFS=SETTING_DEFS.filter(d=>d.graphics)'),'grafik registry fuer spaetere zeilen');
 ok((menus.match(/,graphics:true,/g)||[]).length===1,'aktuell nur eine grafik-zeile');
 ok(menus.includes("key:'zoom'")&&menus.includes('graphics:true'),'nur fov zeile');
 ok(!menus.includes("key:'graphicsQuality'")&&!html.includes('Grafik / Performance'),'grafik/performance duplikat entfernt');
 ok(!menus.includes("key:'touchVisibility'"),'touch-sichtbarkeit eintrag entfernt');
-ok(html.includes('id="controlsButton"')&&html.includes('id="pauseBindings"'),'tastenbelegung normal erreichbar');
+ok(html.includes('id="controlsButton"')&&html.includes('id="pauseAllSettings"'),'tastenbelegung ueber Steuerung erreichbar');
 ok(!html.slice(html.indexOf('id="screenGraphics"'),html.indexOf('id="screenResult"')).includes('Tastenbelegung'),'keine tastaturbelegung in grafik');
 ok(menus.includes("slider.id='fovSliderGraphics'"),'fov regler tabellenzeile');
 ok(menus.includes('fovRangeNow()')&&menus.includes('row.slider.min=min'),'regler bereich je ausrichtung');
 ok(css.includes('.graphics-table-row')&&css.includes('.graphics-table .pad-focused'),'tabelle + fokus css');
 ok(menus.includes("el.type==='range'"),'controller links/rechts regler');
 ok(html.includes('vertikal von <strong>20–160%</strong>'),'hilfe vertikal fov');
-ok(html.includes('ladder-bind-1')&&sw.includes('ladder-bind-1'),'cache ladder-bind-1');
+ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1'),'cache bind-overlay-photo-1');
 console.log(`fov: ${n} ok`);

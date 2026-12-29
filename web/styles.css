@@ -1427,7 +1427,7 @@ body.editor-open .frame { border: none; border-radius: 0; }
 
 /* Sticky back/action rows: always reachable without scrolling to
    the very end of long screens. */
-#screenHelp > nav, #screenSettings > nav:last-child,
+#screenHelp > nav, #screenSettings > nav:last-child:not(.fly-menu),
 #screenMap > nav, #screenItems > nav, #screenCharacter > nav {
   position: sticky; bottom: 0; z-index: 4;
   padding-top: 12px; margin-top: 10px;
@@ -2115,7 +2115,7 @@ body, .frame {
 .hint { color: #d9f2c2; opacity: .92; text-shadow: 1px 1px 0 rgba(22, 11, 38, .85); }
 .p1-text { color: #5ee7ff; } .p2-text { color: #ff8fab; }
 .help-body h3 { color: var(--v16-sun); text-shadow: 2px 2px 0 var(--v16-bark); }
-#screenHelp > nav, #screenSettings > nav:last-child, #screenMap > nav,
+#screenHelp > nav, #screenSettings > nav:last-child:not(.fly-menu), #screenMap > nav,
 #screenItems > nav, #screenCharacter > nav, #screenProfile > nav {
   background: linear-gradient(transparent, rgba(18, 34, 38, .97) 34%);
 }
@@ -3987,3 +3987,165 @@ body[data-mode="2p"] .touch-layer{width:50%}
   filter:brightness(1.55);transform:scale(.985)}
 .device-assign-row:active,.device-option:active{
   filter:brightness(1.45)}
+
+/* ---- bind-overlay-photo-1 (Leon, 2026-12-29) ----
+   Belegungs-Overlay als Portal an <body> in der oberen
+   Bildschirmhaelfte, Vollbild-Schild darunter blockiert alles
+   (nicht durchklickbar). Ausserhalb der Belegung ist das Layout
+   versteckt und ploppt erst bei "neu belegen" auf, danach
+   verschwindet es wieder. */
+.capture-shield{position:fixed;inset:0;z-index:998;
+  background:rgba(4,8,20,.55);pointer-events:auto;
+  touch-action:none}
+.editor-layout-top{display:none}
+.editor-layout-top.capture-overlay{display:block;z-index:999}
+.capture-head{display:flex;align-items:center;gap:10px;
+  margin-bottom:6px}
+.capture-head .capture-countdown{flex:1;margin:0}
+.capture-cancel{flex:0 0 auto;border:2px solid rgba(255,255,255,.7);
+  background:rgba(185,28,28,.85);color:#fff;font-weight:900;
+  border-radius:999px;padding:7px 14px;cursor:pointer;
+  font-family:inherit;font-size:14px;touch-action:manipulation}
+.capture-cancel:active{filter:brightness(1.3)}
+/* Einstellungen/Spieleinstellungen/Pause: Kategorie-Balken wie
+   Hauptmenue, ausgewaehlter bleibt an Stelle und waechst nur,
+   Dimmen nur nicht ausgewaehlte Balken (JS isDimRoot). */
+#screenSettings .fly-menu,#screenPauseSettings .fly-menu,
+#screenGameSettings .fly-menu{width:min(720px,100%)}
+#screenGameSettings .game-settings-items{margin-top:14px}
+.cat-game-settings{--cat-color:#ffb703}
+#screenSettings .cat-bar:nth-child(1){--cat-color:#3ec6ff}
+#screenSettings .cat-bar:nth-child(3){--cat-color:#51ffb0}
+#screenSettings .cat-bar:nth-child(4){--cat-color:#ff2e88}
+#screenSettings .cat-bar:nth-child(5){--cat-color:#c084fc}
+#screenSettings .cat-bar:nth-child(6){--cat-color:#facc15}
+#screenSettings .cat-bar:nth-child(7){--cat-color:#fb923c}
+/* Vertikal: nichts abgeschnitten/gequetscht/ueberlappt.
+   Balken mit Reserve, damit der wachsende ausgewaehlte Balken
+   (Anker linke Kante) nicht rechts aus dem Bild laeuft. */
+@media (orientation:portrait){
+  .screen{padding-top:calc(58px + var(--safe-t,0px))}
+  .menu-heroes-bg{display:none}
+  .fly-menu{width:min(720px,calc(100% - 14px));margin-inline:auto}
+  .fly-item,.cat-bar{width:100%;max-width:100%}
+  #screenPauseSettings .cat-bar{width:100%;max-width:100%}
+  .menu-head{flex-wrap:wrap;justify-content:center;text-align:center}
+  /* Editor: Spieler-Tabs + Fertig unter Zurueck-Knopf, kein Clip */
+  .editor-card{padding-right:14px}
+  .editor-topbar{flex-wrap:wrap;padding-right:52px;gap:6px}
+  .mapping-player-tabs{flex-wrap:wrap}
+  .mapping-player-tab{padding:8px 10px;font-size:14px}
+  /* Controller-Layout schmal: kleinere Knoepfe, keine Ueberlappung */
+  .input-viz{height:min(240px,34dvh)}
+  .viz-btn{font-size:12px;padding:4px 6px}
+  .viz-btn--round{width:34px;height:34px}
+  .viz-stick{width:54px;height:54px}
+  .kb-key{min-height:32px;font-size:12px;padding:3px 2px}
+  /* Spieleinstellungen-Slider: Label oben, Regler darunter */
+  .setting-row{flex-wrap:wrap;row-gap:8px}
+  .setting-label{flex:1 1 100%}
+  .setting-slider{flex:1 1 40%;min-width:110px}
+  .setting-value{margin-left:auto}
+  /* HUD-Badges schmaler, Pause bleibt frei in der Mitte */
+  .player-score{max-width:42vw}
+}
+@media (orientation:landscape) and (max-height:560px){
+  #screenSettings .fly-menu,#screenPauseSettings .fly-menu{
+    width:min(720px,100%)}
+  .editor-topbar{padding-right:52px}
+}
+
+/* CPU-Schwierigkeitsbalken (Leon): roter Blitz-Nebel um den
+   Balken, Richtung Unbesiegbar roetlicher + Blitze groesser,
+   wie Todesanimation. --diff 0 (Stufe 1) bis 1 (Stufe 10). */
+.difficulty-card{--diff:0;
+  box-shadow:var(--pixel-shadow),
+    0 0 calc(6px + var(--diff)*54px) rgba(220,20,20,calc(var(--diff)*.75)),
+    inset 0 0 calc(var(--diff)*70px) rgba(180,10,10,calc(var(--diff)*.4))}
+.difficulty-bar-wrap{position:relative;margin:26px 6px 8px;
+  padding:26px 10px 12px}
+.difficulty-fog{position:absolute;inset:-14px -8px;pointer-events:none;
+  border-radius:50%;
+  background:radial-gradient(ellipse at 50% 55%,
+    rgba(255,30,30,calc(var(--diff)*.5)) 0%,
+    rgba(190,10,10,calc(var(--diff)*.34)) 46%,
+    rgba(120,0,0,calc(var(--diff)*.16)) 68%,
+    transparent 82%);
+  filter:blur(calc(2px + var(--diff)*7px));
+  animation:difficulty-fog-pulse 1.6s ease-in-out infinite alternate}
+@keyframes difficulty-fog-pulse{
+  from{opacity:.72;transform:scale(.985)}
+  to{opacity:1;transform:scale(1.02)}}
+.difficulty-bolt{position:absolute;top:-24px;width:26px;height:70px;
+  opacity:calc(var(--diff)*.95);
+  transform-origin:50% 100%;
+  transform:scale(calc(.25 + var(--diff)*1.05));
+  animation:difficulty-bolt-flicker .7s steps(2) infinite alternate}
+.difficulty-bolt svg{width:100%;height:100%;
+  filter:drop-shadow(0 0 calc(2px + var(--diff)*9px) rgba(255,40,40,.95))}
+@keyframes difficulty-bolt-flicker{
+  from{filter:brightness(.75)}to{filter:brightness(1.35)}}
+.difficulty-bar{position:relative;display:flex;gap:4px;
+  background:rgba(8,12,24,.72);border:3px solid
+    rgba(255,calc(255 - var(--diff)*190),calc(255 - var(--diff)*215),.9);
+  border-radius:999px;padding:6px;
+  box-shadow:0 0 calc(4px + var(--diff)*34px)
+    rgba(255,25,25,calc(var(--diff)*.8))}
+.difficulty-segment{flex:1 1 0;min-width:0;height:52px;
+  border-radius:999px;border:2px solid rgba(255,255,255,.35);
+  background:rgba(255,255,255,.07);color:#fff;font-family:inherit;
+  font-weight:900;font-size:clamp(14px,3.4vmin,21px);cursor:pointer;
+  touch-action:manipulation}
+.difficulty-segment.filled{
+  background:linear-gradient(180deg,
+    hsl(calc(38 - var(--diff)*38) 100% 56%),
+    hsl(calc(18 - var(--diff)*18) 96% 42%));
+  border-color:rgba(255,255,255,.85);
+  text-shadow:1px 1px 0 rgba(60,5,0,.8)}
+.difficulty-segment.selected{outline:3px solid #fff;outline-offset:1px;
+  transform:scale(1.1)}
+.difficulty-segment.pad-focused{outline:3px solid #ff7a00;
+  outline-offset:2px}
+.difficulty-bar-label{position:relative;margin-top:12px;
+  font-weight:900;font-size:clamp(18px,4.4vmin,27px);
+  color:hsl(calc(42 - var(--diff)*42) 100% calc(88% - var(--diff)*14%));
+  text-shadow:0 0 calc(var(--diff)*18px) rgba(255,30,30,.95),
+    2px 2px 0 rgba(40,4,4,.85)}
+@media (orientation:portrait){
+  .difficulty-bar-wrap{margin:22px 0 6px;padding:22px 4px 10px}
+  .difficulty-segment{height:46px}
+  .difficulty-bolt{width:20px;height:56px;top:-18px}
+}
+
+/* Feintuning bind-overlay-photo-1: Ueberschriften frei,
+   Countdown lesbar, Overlay in oberer Haelfte, Blitze gross */
+.capture-countdown{color:#fff;font-weight:900;
+  text-shadow:1px 1px 0 rgba(0,0,0,.8)}
+.difficulty-bolt{width:34px;height:92px;top:-34px}
+.difficulty-fog{filter:blur(calc(1px + var(--diff)*4px))}
+@media (orientation:landscape) and (max-height:560px){
+  #screenMain .fly-menu,#screenSettings .fly-menu,
+  #screenPauseSettings .fly-menu{gap:6px;padding:4px 0}
+  #screenMain .cat-bar,#screenSettings .cat-bar,
+  #screenPauseSettings .cat-bar{min-height:42px;padding:4px 14px}
+  #screenMain .menu-head{margin:0}
+  #screenMain .menu-heading{font-size:20px}
+  #screenSettings .menu-heading,#screenGameSettings .menu-heading{
+    font-size:20px;margin:0}
+  #screenSettings .menu-summary,#screenGameSettings .menu-summary{
+    font-size:11.5px!important;margin:1px 0 4px}
+  .editor-layout-top.capture-overlay{max-height:50dvh;
+    padding:8px 12px;overflow:hidden}
+  .editor-layout-top.capture-overlay .input-viz{
+    height:min(138px,30dvh)}
+  .editor-layout-top.capture-overlay .kb-key{
+    min-height:21px!important;font-size:11px}
+  .capture-head{margin-bottom:4px}
+  .capture-cancel{padding:5px 12px;font-size:13px}
+}
+@media (orientation:landscape) and (max-height:560px){
+  #screenSettings,#screenGameSettings,#screenMyDefault{
+    justify-content:flex-start;padding-top:34px}
+  #screenSettings .menu-heading,#screenGameSettings .menu-heading{
+    position:relative;z-index:2}
+}

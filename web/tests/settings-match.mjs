@@ -79,8 +79,8 @@ for(const key of ['roundsToWin:selection.roundsToWin','lives:selection.lives',
   'customMoves:selection.customMoves','mapPreviewMode:selection.mapPreviewMode',
   'itemRules:selection.itemRules','applyMatchSettings'])
   ok(menus.includes(key),'Menus verdrahtet '+key);
-ok(html.includes('pauseMatchSettings') && html.includes('Match-Einstellungen'),
-   'Pause Match-Einstellungen');
+ok(html.includes('pauseMatchSettings') && html.includes('Spieleinstellungen'),
+   'Pause Spieleinstellungen');
 ok(basic.includes('applyMatchSettings') && basic.includes('Leben'),
    'Live-Anwendung + HUD Leben');
 ok(!menus.includes("'Ninja-Sterne'") && !menus.includes("'Gleiter'"),

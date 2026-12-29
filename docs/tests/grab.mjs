@@ -26,7 +26,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(hurt(s, foe, p, 1, { x:360, y:-260 }) === 'blocked' && p.shieldHp < hp1,
      'Zweiter Treffer auch geblockt, Schild noch kleiner');
   run(s,holdShield,10);
-  ok(p.shielding && p.percent === 500, 'Weiter Schild, kein Prozent-Schaden');
+  ok(p.shielding && p.percent === 150, 'Weiter Schild, kein Prozent-Schaden');
   // Langsam kleiner beim Halten
   const hp2 = p.shieldHp; run(s,holdShield,120);
   ok(p.shieldHp < hp2 - 4 && p.shieldHp > hp2 - 9,
@@ -42,7 +42,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(p.shieldBreakT > 1.5 && !p.shielding, 'Komplett kaputt = ausgeknockt');
   run(s,{...idle,right:true,jump:true,jumpPressed:true},10);
   ok(p.grounded && p.shieldBreakT > 0, 'Ausgeknockt: keine Aktion');
-  ok(hurt(s, foe, p, 1, {}) === true && p.percent === 492,
+  ok(hurt(s, foe, p, 1, {}) === true && p.percent === 142,
      'Gratis Hit landet');
   ok(p.shieldBreakT === 0 && p.shieldHp >= 55,
      'Nach gratis Hit nicht mehr ausgeknockt, Schild teilweise zurueck');
@@ -78,10 +78,10 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   let [s,p,foe] = setup();
   ok(p.holding, 'Grab trifft ohne Schild');
   step(s,[grab,idle],DT);
-  ok(p.holding && foe.percent === 490 && p.pummelCount === 1,
+  ok(p.holding && foe.percent === 140 && p.pummelCount === 1,
      'Grab erneut = Schlag 1, exakt -10 %');
   step(s,[{...idle,up:true},idle],DT);
-  ok(foe.percent === 476 && foe.vy < -400, 'Frisch hoch steuern = Wurf nach oben -14 %');
+  ok(foe.percent === 126 && foe.vy < -400, 'Frisch hoch steuern = Wurf nach oben -14 %');
   [s,p,foe] = setup();
   step(s,[{...idle,left:true},idle],DT);
   ok(foe.vx < -300 && p.face === -1, 'Rueckwurf dreht + knockt zurueck');
@@ -128,7 +128,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(inp2.grabPressed && !inp2.left && !inp2.right,
      'Bot: Grab erneut = Schlag statt alter Schnell-Wurf');
   for (let i=0;i<240 && me.holding;i++) step(s,[idle,botInput(s,DT)],DT);
-  ok(!me.holding && foe.heldBy === -1 && foe.percent === 500 - 30 - 16,
+  ok(!me.holding && foe.heldBy === -1 && foe.percent === 150 - 30 - 16,
      'Bot macht 3x10 % und wirft dann frisch vorwaerts');
   me.holding = false; me.heldBy = 0; foe.heldBy = -1;
   const inp3 = botInput(s, DT);
@@ -266,13 +266,13 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   for (let hit = 1; hit <= 3; hit++) {
     step(s,[grab,idle],DT);
     ok(p.holding && p.pummelCount === hit &&
-       foe.percent === 500 - hit * 10 && p.pummelAnimT > 0 &&
+       foe.percent === 150 - hit * 10 && p.pummelAnimT > 0 &&
        foe.hitAnimT > 0, `Grab-Schlag ${hit}/3 exakt -10 % mit Animation`);
     run(s,idle,40);
   }
   const holdBeforeFourth = p.holdT;
   step(s,[grab,idle],DT);
-  ok(p.holding && foe.percent === 470 &&
+  ok(p.holding && foe.percent === 120 &&
      Math.abs(p.holdT - (holdBeforeFourth - DT)) < 0.001,
      'Vierter Grab-Druck: kein Schlag, kein Timer-Reset');
 
@@ -281,11 +281,11 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   run(s,idle,180); // 1,5 s nichts
   ok(p.holding, 'Nach 1,5 s noch gehalten');
   step(s,[grab,idle],DT);
-  ok(foe.percent === 490 && p.holdT > 1.99, 'Schlag startet 2 s neu');
+  ok(foe.percent === 140 && p.holdT > 1.99, 'Schlag startet 2 s neu');
   run(s,idle,180);
   ok(p.holding, 'Weitere 1,5 s nach Schlag noch gehalten');
   run(s,idle,70);
-  ok(!p.holding && foe.heldBy === -1 && foe.percent === 490,
+  ok(!p.holding && foe.heldBy === -1 && foe.percent === 140,
      'Nach 2 s ohne Aktion losgelassen, kein Wurfschaden');
 
   // Gehaltene Richtung wirft nicht, frische schon; alle Richtungen
@@ -295,22 +295,22 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(p.holding, 'Schon gehaltene Richtung wirft nicht');
   step(s,[idle,idle],DT);
   step(s,[{...idle,right:true},idle],DT);
-  ok(!p.holding && foe.vx > 300 && foe.percent === 484 && foe.throwStunT > 0,
+  ok(!p.holding && foe.vx > 300 && foe.percent === 134 && foe.throwStunT > 0,
      'Frisch rechts = Vorwaertswurf mit Wurf-Stun');
   [s,p,foe] = setup();
   step(s,[{...idle,left:true},idle],DT);
-  ok(!p.holding && foe.vx < -300 && foe.percent === 482 && p.face === -1,
+  ok(!p.holding && foe.vx < -300 && foe.percent === 132 && p.face === -1,
      'Frisch links = Rueckwurf');
   [s,p,foe] = setup();
   step(s,[{...idle,up:true},idle],DT);
-  ok(!p.holding && foe.vy < -400 && foe.percent === 486,
+  ok(!p.holding && foe.vy < -400 && foe.percent === 136,
      'Frisch hoch = Wurf nach oben');
 
   // Runter: Bodenschlag + diagonal ca. eine Character-Laenge
   [s,p,foe] = setup();
   const slamX = foe.x;
   step(s,[{...idle,down:true},idle],DT);
-  ok(!p.holding && foe.percent === 484 && foe.vx > 0 && foe.vy < 0 &&
+  ok(!p.holding && foe.percent === 134 && foe.vx > 0 && foe.vy < 0 &&
      foe.downBounceT > 0, 'Frisch runter = Bodenschlag, diagonaler Abpraller');
   for (let i=0;i<160 && (!foe.grounded || foe.throwStunT > 0);i++)
     step(s,[idle,idle],DT);
@@ -340,7 +340,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
-     basic.includes('ladder-bind-1') && menus.includes('ladder-bind-1'), 'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
+     basic.includes('bind-overlay-photo-1') && menus.includes('bind-overlay-photo-1'), 'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`grab: ${n} ok`);

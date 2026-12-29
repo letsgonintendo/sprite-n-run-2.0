@@ -64,6 +64,6 @@ ok(html.includes('Screen vertikal halbiert')&&
    html.includes('Tastatur und Maus am PC immer Spieler 1')&&
    html.includes('erste gelistete Controller ist Spieler 2'),
    'hilfe + modus zuordnung');
-ok(html.includes('ladder-bind-1')&&sw.includes('ladder-bind-1')&&
-   basic.includes('ladder-bind-1'),'cache ladder-bind-1');
+ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1')&&
+   basic.includes('bind-overlay-photo-1'),'cache bind-overlay-photo-1');
 console.log(`split-2p ${n} ok`);

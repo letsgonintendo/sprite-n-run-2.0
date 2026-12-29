@@ -71,22 +71,22 @@ for(const m of MAPS){
   ok(p.percent===hp-8 && p.sprites===1 && s.droppedSprites.length===1,
      'Treffer ohne Dose kostet Prozent und droppt sofort eine Sprite (Leon)');
 }
-// Dose: jede gibt +15 % zurueck, gedeckelt bei 500 %, Tank bleibt
+// Dose: +15 %, gedeckelt beim Startwert (Standard 150 %), Tank bleibt
 {
   const s=makeState('2p',{map:'Grasland'}), p=s.players[0], foe=s.players[1];
-  p.percent=400; ok(giveDose(s,p)===15 && p.percent===415 && p.powerHits===2,
-    'Dose 400 -> 415 % + Tank');
-  p.percent=490; ok(giveDose(s,p)===10 && p.percent===500,
-    'Dose 490 -> 500 % gedeckelt');
-  ok(giveDose(s,p)===0 && p.percent===500 && p.powerHits===2,
-    'Dose bei 500 % bleibt 500 %');
-  p.percent=400; p.coins=7; collectCoin(s,p);
-  ok(p.percent===415 && p.coins===0,'Dose aus 8 Muenzen +15 %');
+  p.percent=100; ok(giveDose(s,p)===15 && p.percent===115 && p.powerHits===2,
+    'Dose 100 -> 115 % + Tank');
+  p.percent=140; ok(giveDose(s,p)===10 && p.percent===150,
+    'Dose 140 -> 150 % gedeckelt');
+  ok(giveDose(s,p)===0 && p.percent===150 && p.powerHits===2,
+    'Dose bei 150 % bleibt 150 %');
+  p.percent=100; p.coins=7; collectCoin(s,p);
+  ok(p.percent===115 && p.coins===0,'Dose aus 8 Muenzen +15 %');
   const hp=p.percent; p.invuln=0;
   hurt(s,foe,p,1,{x:300,y:-200});
   ok(p.percent===hp && p.powerHits===1,'Tank-Wirkung bleibt zusaetzlich');
-  ok(html.includes('+15 %') && html.includes('gedeckelt bei 500 %'),
-    'Hilfe nennt +15 % und 500-%-Deckel');
+  ok(html.includes('+15 %') && html.includes('Standard 150 %'),
+    'Hilfe nennt +15 % und 150-%-Standard-Deckel');
 }
 // Trinken wie 1.0, leere Dose liegt, Tritt stunnt 0,2 s (Leon)
 {
@@ -157,11 +157,11 @@ for(const m of MAPS){
   ok(!!box,'Item-Box auf Grasland');
   s.t=0; // Phase so waehlen, dass Dose gezeigt wird
   while(itemBoxKind(s,box.x,box.y)!=='dose') s.t+=0.5;
-  p.percent=400;
+  p.percent=100;
   p.x=box.x*UNIT+6; p.y=(box.y+1)*UNIT+4; p.vy=-700; p.grounded=false;
   const cans=p.cans;
   for(let i=0;i<20&&p.cans===cans;i++) step(s,[idle,idle],1/120);
-  ok(p.cans===cans+1 && p.powerHits===2 && p.percent===415,'Item-Box-Dose +15 %');
+  ok(p.cans===cans+1 && p.powerHits===2 && p.percent===115,'Item-Box-Dose +15 %');
   ok(s.usedItems.has(box.x+','+box.y),'Item-Box benutzt + Nachladezeit');
 }
 // Plattform einseitig + Stufe hochsteigen (Physics-Anpassung)
@@ -202,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('ladder-bind-1')&&sw.includes('ladder-bind-1')&&
-   sw.includes('src/maps.js?v=ladder-bind-1'),'Cache-Bust ladder-bind-1');
+ok(html.includes('bind-overlay-photo-1')&&sw.includes('bind-overlay-photo-1')&&
+   sw.includes('src/maps.js?v=bind-overlay-photo-1'),'Cache-Bust bind-overlay-photo-1');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

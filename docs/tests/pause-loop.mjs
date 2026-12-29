@@ -12,14 +12,14 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 
 // Pause: Weiter/Foto/Settings/Zurueck Hauptmenue als Balken
 for (const id of ['pauseResume','pausePhoto','pauseSettings','pauseMainMenu',
-  'pauseGraphics','pauseBindings','graphicsList','gamePhotoBar','menuBackTop'])
+  'pauseMatchSettings','pauseAllSettings','graphicsList','gamePhotoBar','menuBackTop'])
   ok(html.includes(`id="${id}"`), 'id ' + id);
 ok(html.includes('data-screen="pauseSettings"') &&
    html.includes('data-screen="graphics"'), 'pause settings screens');
 ok(!html.includes('id="pauseControls"') && !html.includes('id="pauseRestart"'),
   'pause ohne Direkt-Steuerung/Neustart');
 for (const frag of ["showScreen('pauseSettings')",
-  "graphicsReturn='pauseSettings'", "controlsReturn='pauseSettings'",
+  "gameSettingsReturn='pauseSettings'", "settingsReturn='pauseSettings'",
   "showScreen('controlsHub')", "setPhoto(true)", "exitGamePhoto",
   "GRAPHICS_DEFS=SETTING_DEFS.filter(d=>d.graphics)",
   "applyGraphics", "setGraphics"])
@@ -27,7 +27,7 @@ for (const frag of ["showScreen('pauseSettings')",
 ok(css.includes('#screenPauseSettings .cat-bar') &&
    css.includes('.graphics-table-row'), 'pause bars + grafik tabelle css');
 // Ausgrauen nur Hauptmenue/Einstellungen/Layout
-ok(menus.includes("DIM_SCREENS=new Set(['main','controlsHub'"),
+ok(menus.includes("DIM_SCREENS=new Set(['main','settings'"),
   'dim scope');
 ok(css.includes(':not([data-screen="main"])') &&
    css.includes('.screen .menu-dimmed'), 'dim css scope');

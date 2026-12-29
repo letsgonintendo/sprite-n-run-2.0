@@ -72,8 +72,8 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(p.attackKind==='slide','Down-Quick Boden = Slide');
   let vy=0;
   for (let i=0;i<100;i++){ step(s,[idle,idle],DT);
-    if (foe.percent<500 && !vy) vy=foe.vy; }
-  ok(foe.percent===495,'Slide nur 5 %');
+    if (foe.percent<150 && !vy) vy=foe.vy; }
+  ok(foe.percent===145,'Slide nur 5 %');
   ok(vy < -700,'Gegner vertikal hoch vy='+Math.round(vy));
   ok(s.kissCount===1,'Kuss-Sound-Trigger');
   ok(s.droppedSprites.length>=1,'Sprite-Drop bei Prozent-Abzug');
@@ -125,7 +125,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   step(s,[{...idle,down:true,quick:true,quickPressed:true},
     {...idle,shield:true}],DT);
   for (let i=0;i<70;i++) step(s,[idle,{...idle,shield:true}],DT);
-  ok(foe.percent===500 && s.kissCount===0,
+  ok(foe.percent===150 && s.kissCount===0,
      'Schild blockt Slide, kein Kuss');
 }
 
@@ -189,7 +189,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   for (let i=0;i<70 && p.holding;i++) step(s,[idle,idle],DT);
   ok(!p.holding && foe.heldBy===-1,
      'Ohne Wurf befreit sich Gegner automatisch');
-  ok(foe.percent===490,'Auto-Befreiung ohne Extra-Schaden');
+  ok(foe.percent===140,'Auto-Befreiung ohne Extra-Schaden');
 }
 
 // --- Sprite-Reset nur neu, feste Spots ---
@@ -343,7 +343,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
       step(s,[botInput(s,DT,0),botInput(s,DT,1)],DT);
       const p=s.players[id10];
       if(s.t>8){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);}
-      if(s.players.some(pl=>pl.percent<500)) contact=true;
+      if(s.players.some(pl=>pl.percent<150)) contact=true;
     }
     ok(maxX-minX>250 || contact,
        `Kein Freeze Stufe 10 ${mapId}: Weg ${Math.round(maxX-minX)}px Kontakt ${contact}`);
@@ -385,7 +385,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
 {
   const html=fs.readFileSync(root+'index.html','utf8');
   ok(html.includes('id="screenAudio"') && html.includes('id="audioButton"') &&
-     html.includes('id="pauseAudio"'),'Audio in Einstellungen und Pause');
+     html.includes('id="pauseAllSettings"'),'Audio Kategorie, Pause ueber Einstellungen');
   ok(html.includes('id="voiceMic"') && html.includes('id="voiceSpeaker"'),
      'Mikrofon und Lautsprecher in Audio');
   const online=html.slice(html.indexOf('id="screenOnline"'),html.indexOf('id="screenLobby"'));

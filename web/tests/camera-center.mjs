@@ -96,6 +96,6 @@ for (const frag of ['cameraForPlayer(state.players[vp.player]',
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
-   basic.includes('ladder-bind-1'), 'cache ladder-bind-1');
+ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
+   basic.includes('bind-overlay-photo-1'), 'cache bind-overlay-photo-1');
 console.log(`camera-center ${n} ok`);

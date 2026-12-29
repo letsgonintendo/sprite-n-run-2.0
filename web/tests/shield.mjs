@@ -37,7 +37,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT); run(s,holdShield,30); // Parry-Fenster vorbei
   const hp0 = p.shieldHp;
   const r = hurt(s, foe, p, 1, { x:360, y:-260 });
-  ok(r === 'blocked' && p.percent === 500, 'Schild blockt Prozent-Schaden');
+  ok(r === 'blocked' && p.percent === 150, 'Schild blockt Prozent-Schaden');
   ok(p.shieldHp < hp0 - 5 && p.shieldHp > hp0 - 14 && p.shieldStun > 0 && p.vx > 100,
      'Schildschaden + Shield-Stun + Pushback');
 }
@@ -48,7 +48,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT);
   const hp0 = p.shieldHp;
   const r = hurt(s, foe, p, 1, { x:360, y:-260 });
-  ok(r === 'parried' && p.percent === 500 && p.shieldHp === hp0 &&
+  ok(r === 'parried' && p.percent === 150 && p.shieldHp === hp0 &&
      p.shieldStun === 0 && foe.attackCd >= 0.3,
      'Parry: kein Schaden/Stun, Angreifer offen');
 }
@@ -59,10 +59,10 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[shield,idle],DT); run(s,holdShield,30);
   p.shieldHp = 10;
   hurt(s, foe, p, 1, { x:500, y:-300, shieldDamage:24 });
-  ok(!p.shielding && p.shieldBreakT > 1.5 && p.percent === 500,
+  ok(!p.shielding && p.shieldBreakT > 1.5 && p.percent === 150,
      'Schildbruch: betäubt, aber kein Prozent-Schaden beim Bruch-Treffer');
   run(s,idle,60);
-  ok(hurt(s, foe, p, 1, {}) === true && p.percent === 492,
+  ok(hurt(s, foe, p, 1, {}) === true && p.percent === 142,
      'Während Bruch verwundbar');
 }
 {
@@ -79,7 +79,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   step(s,[{...holdShield,down:true},idle],DT);
   ok(p.dodgeKind === 'spot' && !p.shielding, 'Schild+runter = Spot-Dodge');
   run(s,idle,12); // Mitte des Dodges
-  ok(hurt(s, foe, p, 1, {}) === false && p.percent === 500,
+  ok(hurt(s, foe, p, 1, {}) === false && p.percent === 150,
      'Spot-Dodge-Mitte unverwundbar');
   run(s,idle,80);
   ok(p.dodgeT === 0 && hurt(s, foe, p, 1, {}) === true,
@@ -135,12 +135,12 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   s.projectiles.push({ kind:'charge', owner:1, x:p.x-30, y:p.y+40,
     vx:600, r:12, life:1, full:false });
   run(s,holdShield,20);
-  ok(p.percent === 500 && s.projectiles.length === 0,
+  ok(p.percent === 150 && s.projectiles.length === 0,
      'Ladungsschuss am Schild gestoppt');
   p.shieldStun = 0; p.vx = 0;
   foe.x = p.x; foe.y = p.y - foe.h + 10; foe.vy = 400; foe.grounded = false;
   run(s,holdShield,3);
-  ok(p.percent === 500, 'Stomp auf Schild geblockt, Kopf geschützt');
+  ok(p.percent === 150, 'Stomp auf Schild geblockt, Kopf geschützt');
 }
 // Bot: Schild gegen sichtbaren Angriff, wegrollen bei schwachem Schild
 {
@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
-     basic.includes('ladder-bind-1') && menus.includes('ladder-bind-1'),
-     'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1') &&
+     basic.includes('bind-overlay-photo-1') && menus.includes('bind-overlay-photo-1'),
+     'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`shield: ${n} ok`);

@@ -63,7 +63,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      s.projectiles[0].percentDamage===19,
      'Erneut Spezial feuert im jetzigen Stadium (19 % Schaden)');
   run(s,idle,140);
-  ok(foe.percent===481,'Ladungsschuss trifft fuer linear bestimmte 19 %');
+  ok(foe.percent===131,'Ladungsschuss trifft fuer linear bestimmte 19 %');
 }
 // Rakete nur Seite+Spezial, eigener Cooldown, trifft
 {
@@ -78,7 +78,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      s.projectiles[0].kind==='missile' && s.projectiles[0].w===36,
      'Seite+Spezial = Rakete, sichtbare Groesse = Hitbox');
   run(s,idle,120);
-  ok(foe.percent===480,'Rakete -20 % trifft Gegner');
+  ok(foe.percent===130,'Rakete -20 % trifft Gegner');
   // Gleiches Spezial nicht spammen, anderes Spezial darf folgen
   const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
   q.x = 700; q.face = -1; s2.players[1].x = 1500;
@@ -103,7 +103,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(q.attackKind==='bomb' && s2.bombs.length===1,'Runter+Spezial = Bombe');
   const hpQ = q.percent;
   run(s2,idle,200);
-  ok(s2.explosions.length>=0 && f2.percent===480,'Bombe -20 % explodiert und trifft Gegner');
+  ok(s2.explosions.length>=0 && f2.percent===130,'Bombe -20 % explodiert und trifft Gegner');
   ok(q.percent===hpQ,'Werfer bekommt keinen Bombenschaden (nur Sprung)');
 }
 // Schraubenwirbel nur hoch+Spezial; hoch+Schnell Luft = Bohrtritt ohne Recovery
@@ -159,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1'),'Cache-Bust ladder-bind-1');
+  ok(html.includes('bind-overlay-photo-1') && sw.includes('bind-overlay-photo-1'),'Cache-Bust bind-overlay-photo-1');
 }
 console.log(`two-buttons tests ${n} ok`);
