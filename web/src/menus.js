@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-87';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-87';
+import { MAPS } from './maps.js?v=online-88';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-88';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-87';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-87';
+  from './device-tts.js?v=online-88';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-88';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-87';
+  from './chat.js?v=online-88';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-87';
+  from './online.js?v=online-88';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-87';
+  from './autosave.js?v=online-88';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-87';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-88';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-87';
+  disconnectDirectController } from './direct-controller.js?v=online-88';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2866,8 +2866,12 @@ const defaultKeyBinds=()=>[
 ];
 const defaultPadBinds=()=>Array.from({length:4},()=>({
   Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
-  Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
+  Schnellangriff:[2,'rstickLeft','rstickRight','rstickUp','rstickDown'],
+  Spezialangriff:[1,'rstickLeft','rstickRight','rstickUp','rstickDown'],
+  Schild:[6,7],Greifen:[4,5],
   Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9],Chat:[8]}));
+  // Rechter Stick Richtung = Quick Attack je Richtung
+  // (loeschbar), rechter Stick Klick (11) bleibt Leiter.
   // Leon: Leiter = rechter Stick (11), Stampf = linker Stick (10).
 const defaultMulti=()=>Array.from({length:4},()=>({
   Sprung:true,Schild:true,Greifen:true}));
@@ -2980,6 +2984,12 @@ function loadBindings(){
   const multiKind=kind=>defaultMulti().map((def,i)=>
     ({...def,...(raw.multi?.[kind]?.[i]||{})}));
   const padBinds=norm(raw.pad,defaultPadBinds());
+  if(!raw.rstickQuickV1) padBinds.forEach(b=>{
+    for(const t of ['rstickLeft','rstickRight','rstickUp','rstickDown']){
+      if(!b.Schnellangriff.includes(t)) b.Schnellangriff.push(t);
+      if(!b.Spezialangriff.includes(t)) b.Spezialangriff.push(t);
+    }
+  });
   padBinds.forEach((b,i)=>{ // alter Standard Stampf=RS -> LS, Leiter=RS
     const saved=raw.pad?.[i];
     if(saved&&!Object.hasOwn(saved,'Leiter')&&
@@ -2989,7 +2999,7 @@ function loadBindings(){
         (b.Stampfattacke||[]).includes(11)&&
         (b.Stampfattacke||[]).length>1) b.Leiter=[];
   });
-  return {version:2,
+  return {version:2,rstickQuickV1:true,
     key:norm(raw.key,defaultKeyBinds()),mouse,
     pad:padBinds,
     multi:{key:multiKind('key'),pad:multiKind('pad')},
@@ -3002,7 +3012,9 @@ function loadBindings(){
             y:raw.calibration?.[i]?.left?.y||0},
       right:{x:raw.calibration?.[i]?.right?.x||0,
              y:raw.calibration?.[i]?.right?.y||0}})),
-    sprintMode:raw.sprintMode==='hold'?'hold':'toggle'};
+    sprintMode:raw.sprintMode==='hold'?'hold':'toggle',
+    rstickAttackMode:Array.from({length:4},(_,i)=>
+      raw.rstickAttackMode?.[i]==='heavy'?'heavy':'quick')};
 }
 function saveBindings(bindings){
   store.set('bindings',bindings);
@@ -3096,7 +3108,30 @@ function openEditor(title){
         <button type="button" class="menu-item menu-bar" id="edCalibrateRight">Mitte rechts kalibrieren</button>
         <button type="button" class="menu-item menu-bar" id="edResetCalibration">Kalibrierung zurücksetzen</button>
       </div>
-      <div class="editor-row"><span id="edStickValues" class="stick-values"></span></div>`:''}
+      <div class="editor-row"><span id="edStickValues" class="stick-values"></span></div>
+      <details class="rstick-attack-settings" id="edRstickAttack">
+        <summary>🎮 Rechter Stick: Quick / Heavy Attacks</summary>
+        <p class="editor-status">Richtung flicken macht Quick
+          oder Heavy Attacks – Auswahl je Spieler, Auto-Save.
+          Richtungen und Reihenfolge bleiben exakt gleich:
+          nicht laufen = Angriff zuerst, laufen = Laufen zuerst
+          (Quick: Fast Attack). Luft exakt wie Richtung+Angriff:
+          Quick hoch = 145°-Wirbel, Heavy hoch = Fußball,
+          Heavy runter = Bombe, Heavy Seite = Rakete.
+          Halten feuert nicht erneut, Neutral macht nichts,
+          rechter Stick reindrücken bleibt Leiter.</p>
+        <div class="editor-row" role="group"
+          aria-label="Rechter Stick Quick oder Heavy wählen">
+          <button type="button" class="menu-item menu-bar"
+            data-rstick-mode="quick"
+            data-focus-key="rstick-quick">⚔ Quick Attacks</button>
+          <button type="button" class="menu-item menu-bar"
+            data-rstick-mode="heavy"
+            data-focus-key="rstick-heavy">✦ Heavy Attacks</button>
+        </div>
+        <p class="editor-status" id="edRstickModeStatus"
+          role="status"></p>
+      </details>`:''}
   </div>`;
   const status=panel.querySelector('#edStatus');
   const layoutTop=panel.querySelector('#editorLayoutTop');
@@ -3263,6 +3298,17 @@ function openEditor(title){
         :'🏃 Sprint: Gedrückt halten';
       sprintBtn.setAttribute('aria-pressed',String(toggle));
     }
+    panel.querySelectorAll('[data-rstick-mode]').forEach(b=>{
+      const on=b.dataset.rstickMode===
+        (bindings.rstickAttackMode?.[player]||'quick');
+      b.classList.toggle('selected',on);
+      b.setAttribute('aria-pressed',String(on));
+    });
+    const rstickStatus=panel.querySelector('#edRstickModeStatus');
+    if(rstickStatus) rstickStatus.textContent=
+      `Spieler ${player+1}: rechter Stick = `+
+      `${bindings.rstickAttackMode?.[player]==='heavy'
+        ?'✦ Heavy Attacks':'⚔ Quick Attacks'} (Auto-Save).`;
     syncDevicePanel();
     if(keepScroll){
       panel.scrollTop=scrollTop; panel.scrollLeft=scrollLeft;
@@ -3620,14 +3666,20 @@ function openEditor(title){
         });
     }
     const note=panel.querySelector('#edPadNote');
-    if(note) note.textContent=type==='gamecube'
+    if(note) note.textContent='Rechter Stick: Richtung flicken = '+
+      'Quick Attack in genau dieser Richtung (Luft exakt wie '+
+      'Richtung+Quick, hoch = 145°-Wirbel; Boden: nicht laufen = '+
+      'Quick zuerst, laufen = Fast Attack). Halten feuert nicht '+
+      'erneut, erst loslassen. Rechter Stick reindrücken bleibt '+
+      'Leiter. Unten aufklappbar: Quick oder Heavy Attacks. '+
+      'Jede Stick-Richtung ist je Modus einzeln löschbar. '+(type==='gamecube'
       ?'GameCube-Layout aktiv: A Sprung · X ⚔ Schnell · B ✦ Spezial · '+
        'Y Sprint · L/R Schild · Z/ZL Greifen · Start Pause. '+
        'Ehrlich: Nintendos Switch-2-GameCube-Controller ist offiziell nur '+
        'für Switch 2; Bluetooth ans iPhone kann diese Webseite nicht '+
        'erzwingen. Am PC per USB-C anschließen (ggf. Steam Input), dann '+
        'hier jeden Knopf frei belegen, sobald der Browser ihn als Gamepad zeigt.'
-      :'';
+      :'');
     for(const stick of ['left','right']){
       const slider=panel.querySelector(
         stick==='left'?'#edDeadzoneLeft':'#edDeadzoneRight');
@@ -3722,6 +3774,8 @@ function openEditor(title){
       bindings.deadzone[player]={left:0.15,right:0.15};
       bindings.calibration[player]=
         {left:{x:0,y:0},right:{x:0,y:0}};
+      if(bindings.rstickAttackMode)
+        bindings.rstickAttackMode[player]='quick';
     }else{
       bindings.key[player]=defaultKeyBinds()[player];
       bindings.mouse[player]=Object.fromEntries(
@@ -3763,6 +3817,17 @@ function openEditor(title){
             `${stick==='left'?'links':'rechts'} kalibriert (gespeichert).`;
         });
     }
+    panel.querySelectorAll('[data-rstick-mode]').forEach(b=>{
+      b.addEventListener('click',()=>{
+        if(!Array.isArray(bindings.rstickAttackMode))
+          bindings.rstickAttackMode=['quick','quick','quick','quick'];
+        bindings.rstickAttackMode[player]=b.dataset.rstickMode;
+        saveBindings(bindings); render();
+        status.textContent=`Spieler ${player+1}: rechter Stick = `+
+          `${b.dataset.rstickMode==='heavy'
+            ?'✦ Heavy Attacks':'⚔ Quick Attacks'} (Auto-Save ✓).`;
+      });
+    });
     panel.querySelector('#edResetCalibration')
       ?.addEventListener('click',()=>{
         bindings.calibration[player]=
@@ -7705,4 +7770,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-87',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-88',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

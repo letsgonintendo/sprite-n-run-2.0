@@ -4971,3 +4971,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .input-viz[data-controller-type="gamecube"] .viz-btn[data-viz-button="2"],
 .input-viz[data-controller-type="gamecube"] .viz-btn[data-viz-button="3"]{width:48px;height:34px;line-height:34px;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;background:#cfd4da;color:#222;font-weight:900}
 .input-viz[data-controller-type="gamecube"] .viz-stick--right .viz-stick-dot{background:#ffd43b;color:#5c4300;font-weight:900}
+
+.rstick-attack-settings{margin:14px 0 4px;border:2px solid #f97316;border-radius:14px;padding:10px 12px;background:rgba(20,16,40,.55)}
+.rstick-attack-settings summary{cursor:pointer;font-weight:900;font-size:16px;padding:6px 2px}
+.rstick-attack-settings [data-rstick-mode].selected{outline:3px solid #facc15;filter:brightness(1.25)}

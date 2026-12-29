@@ -119,7 +119,8 @@ export const INPUT_FIELDS = [
   'grab','pound','ladder','sprint','sprintHeld','sprintHoldMode',
   'jumpPressed','quickPressed','specialPressed','shieldPressed',
   'grabPressed','poundPressed','ladderPressed','sprintPressed',
-  'attack','attackPressed'
+  'attack','attackPressed',
+  'cstickLeft','cstickRight','cstickUp','cstickDown','cstickHeavy'
 ];
 
 export function inputToWire(input) {

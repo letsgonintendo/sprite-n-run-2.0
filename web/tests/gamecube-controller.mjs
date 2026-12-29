@@ -21,8 +21,8 @@ for(const frag of ["0:'A (groß, Mitte)'","1:'B (links unten)'",
   ok(menus.includes(frag)||css.includes(frag),'layout '+frag);
 // Mapping: A Sprung, X Schnell, B Spezial, Y Sprint, L/R Schild,
 // Z/ZL Greifen, Start Pause, Menue A/B
-ok(basic.includes('Sprung:[0]')&&basic.includes('Schnellangriff:[2]')&&
-   basic.includes('Spezialangriff:[1]')&&basic.includes('Sprint:[3]')&&
+ok(basic.includes('Sprung:[0]')&&basic.includes("Schnellangriff:[2,'rstickLeft'")&&
+   basic.includes("Spezialangriff:[1,'rstickLeft'")&&basic.includes('Sprint:[3]')&&
    basic.includes('Schild:[6,7]')&&basic.includes('Greifen:[4,5]')&&
    basic.includes('Pause:[9]'),'gamecube defaults');
 ok(menus.includes('A Sprung · X ⚔ Schnell · B ✦ Spezial'),
@@ -36,5 +36,5 @@ for(const frag of ['nur mit Switch 2 kompatibel',
   'keinen Fake-Pairing-Knopf','WebHID: GameCube per USB-C öffnen',
   'Steam Input','als GameCube erkannt','0 Reports'])
   ok(html.includes(frag)||menus.includes(frag),'hilfe '+frag);
-ok(html.includes('online-87'),'cache online-87');
+ok(html.includes('online-88'),'cache online-88');
 console.log(`gamecube-controller ${n} ok`);

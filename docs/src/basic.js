@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-87';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-88';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-87';
+  from './art.js?v=online-88';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-87';
-import { directPad } from './direct-controller.js?v=online-87';
+  from './online.js?v=online-88';
+import { directPad } from './direct-controller.js?v=online-88';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1623,6 +1623,55 @@ export function quickKindFor(input, p = null) {
   if (p.comboWindow > 0 && p.comboStage === 1) return 'jab2';
   if (p.comboWindow > 0 && p.comboStage === 2) return 'jab3';
   return 'jab';
+}
+// Rechter Stick = Quick Attack in Flick-Richtung (Leon
+// 22:59): exakt dieselben Richtungen wie Richtung+Quick,
+// in der Luft ohne jede Abweichung (hoch = 145°-Wirbel,
+// runter = Spike, Seite = Fair in Flick-Richtung).
+// Flick mit Hysterese: Ausloesen ab Schwelle, danach kein
+// Dauerfeuer beim Halten; erst nahe Neutral (< Release)
+// wird der naechste Flick wieder scharf. Diagonale =
+// dominante Achse, Neutral = keine Attacke.
+export const CSTICK_SPEC = Object.freeze({
+  trigger: 0.62, release: 0.35 });
+export function rightStickQuickDirection(x, y, prev = '',
+    deadzone = 0.15) {
+  const trigger = Math.max(CSTICK_SPEC.trigger, deadzone + 0.22);
+  const release = Math.max(CSTICK_SPEC.release, deadzone + 0.05);
+  const mag = Math.hypot(x || 0, y || 0);
+  if (mag < release) return { dir:'', pressed:'', state:'' };
+  if (prev) return { dir:prev, pressed:'', state:prev };
+  const ax = Math.abs(x || 0), ay = Math.abs(y || 0);
+  if (Math.max(ax, ay) < trigger)
+    return { dir:'', pressed:'', state:'' };
+  const dir = ax >= ay ? (x < 0 ? 'left' : 'right')
+    : (y < 0 ? 'up' : 'down');
+  return { dir, pressed:dir, state:dir };
+}
+export function cstickDirectionOf(input) {
+  return input?.cstickUp ? 'up' : input?.cstickDown ? 'down'
+    : input?.cstickLeft ? 'left' : input?.cstickRight ? 'right' : '';
+}
+// Move fuer einen Stick-Flick. Boden-Reihenfolge (Leon):
+// nicht laufen = erst Quick, dann Laufen (Ftilt, stoppt);
+// laufen = erst Laufen, dann Quick (Fast Attack/Dash in
+// Flick-Richtung). Luft exakt wie Richtung+Quick.
+export function cstickQuickKindFor(dir, p, wasRunning) {
+  if (!dir || !p) return '';
+  if (!p.grounded)
+    return dir === 'up' ? 'upwhirl' : dir === 'down' ? 'dair' : 'fair';
+  if (dir === 'up') return 'upswing';
+  if (dir === 'down') return 'slide';
+  return wasRunning ? 'dash' : 'ftilt';
+}
+// Optional Heavy statt Quick auf rechtem Stick (Leon):
+// exakt gleiche Richtungen/Reihenfolge, Luft exakt wie
+// Richtung+Heavy: hoch = Fussball, runter = Bombe,
+// Seite = Rakete in Flick-Richtung. Neutral = nichts
+// (kein Ladungsschuss ueber Neutral-Stick).
+export function cstickHeavyKindFor(dir) {
+  return dir === 'up' ? 'screw' : dir === 'down' ? 'bomb'
+    : (dir === 'left' || dir === 'right') ? 'missile' : '';
 }
 export function specialKindFor(input, p = null) {
   const dir = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
@@ -5126,6 +5175,16 @@ export function nearGroundForChain(p) {
 
 export function stepPlayer(state, p, input, dt) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  // Rechter-Stick-Flick (Leon): eigene Richtungsfelder, damit
+  // er nie als Laufen/Ducken/Fastfall/Wurf zaehlt. Er ist ein
+  // Quick-Druck in genau dieser Richtung.
+  const cstickDir = cstickDirectionOf(input);
+  const cstickPressed = !!cstickDir;
+  const buttonQuickPressed =
+    !!(input.quickPressed ?? input.attackPressed);
+  const cstickHeavy = cstickPressed && !!input.cstickHeavy;
+  const cstickQuick = cstickPressed && !cstickHeavy;
+  const anyQuickPressed = buttonQuickPressed || cstickQuick;
   // Frisch Runter (Stick/Pad/S) fuer die Stampfattacke: nur der
   // Druck in der Luft zaehlt, gehaltenes Runter vom Ducken nicht.
   const downPressed = !!input.down && !p.prevDown;
@@ -5139,7 +5198,8 @@ export function stepPlayer(state, p, input, dt) {
   // kann durch Halten erneut ausloesen; erst loslassen +
   // neu druecken zaehlt wieder. Oben im Schritt, damit auch
   // Stun/Sarg/Grab das Loslassen registrieren.
-  const specialPressed = !!input.specialPressed && !p.attackHeldPrev;
+  const specialPressed = (!!input.specialPressed &&
+    !p.attackHeldPrev) || cstickHeavy;
   p.attackHeldPrev = !!input.special || !!input.specialPressed;
   // Frische Richtung fuer den Wurf aus dem Grab (Leon): nur
   // neu Steuern wirft, eine schon gehaltene Richtung nicht.
@@ -5154,7 +5214,7 @@ export function stepPlayer(state, p, input, dt) {
     (p.upQuickQuickBufferT || 0) - dt);
   if (freshUp && !p.grounded)
     p.upQuickUpBufferT = ATTACK_SPEC.upQuickInputBuffer;
-  if ((input.quickPressed ?? input.attackPressed) && !p.grounded)
+  if (anyQuickPressed && !p.grounded)
     p.upQuickQuickBufferT = ATTACK_SPEC.upQuickInputBuffer;
   // Fastfall (Leon 22:07): NEUER Runter-Input nach ausgefuehrtem
   // Sprung = exakt doppelt so schnell fallen. Gehaltenes Runter
@@ -5168,7 +5228,7 @@ export function stepPlayer(state, p, input, dt) {
       !p.climbing && !p.poundPhase && p.dodgeT <= 0 &&
       p.heldBy < 0 && !p.holding && p.coffinT <= 0 &&
       !(p.knockFlightT > 0) && p.screwStunT <= 0 &&
-      !(input.quickPressed ?? input.attackPressed) &&
+      !anyQuickPressed &&
       !(p.attackKind === 'dair' && p.attackT > 0)) {
     p.fastFalling = true;
     if (p.vy < 0) p.vy = 0;
@@ -5523,7 +5583,7 @@ export function stepPlayer(state, p, input, dt) {
   // Plattformen hindurch. Niemals Bloecke/Boden ganz unten.
   p.dropThroughT = Math.max(0, (p.dropThroughT || 0) - dt);
   p.passPlatforms = !!input.down && !p.grounded;
-  if (p.grounded && freshDown && !input.quickPressed &&
+  if (p.grounded && freshDown && !anyQuickPressed &&
       !p.climbing && p.attackT <= 0 && !p.shielding) {
     const feetTy = Math.floor((p.y + p.h + 2) / UNIT);
     const cxTx = Math.floor((p.x + p.w / 2) / UNIT);
@@ -5916,7 +5976,7 @@ export function stepPlayer(state, p, input, dt) {
   // nur Schnellangriffe - Halten laedt NICHTS, nie ein Spezial.
   // Spezialangriff (special) macht nur Spezialangriffe und
   // kommt nie ueber den Schnellangriff-Knopf.
-  const quickPressed = !!(input.quickPressed ?? input.attackPressed);
+  const quickPressed = anyQuickPressed;
   // specialPressed-Kante steht oben in stepPlayer (Latch).
   if (!state.projectiles) state.projectiles = [];
   if (!state.bombs) state.bombs = [];
@@ -5929,8 +5989,9 @@ export function stepPlayer(state, p, input, dt) {
   // Sichtbare Kugelgroesse = Hitbox.
   // Aus dem Schild nur Angriff nach oben (Smash-Prinzip), sonst
   // blockt das Schild Angriffe. Drop-Lag nach Loslassen ebenso.
-  const upOutOfShield = p.shielding && input.up && !input.down &&
-    (quickPressed || specialPressed);
+  const upOutOfShield = p.shielding &&
+    ((input.up && !input.down && (buttonQuickPressed || specialPressed)) ||
+     cstickDir === 'up');
   if (upOutOfShield) { p.shielding = false; p.shieldDropT = 0; }
   // Fussball: erst wieder Angriff nach Landung auf Oberflaeche
   // (Leon), Koepfe zaehlen nicht. Raketen-Freeze ebenso gesperrt.
@@ -6107,13 +6168,13 @@ export function stepPlayer(state, p, input, dt) {
   // Roll-Cancel-Boost-Grab (Guide, Leon): Dash -> Schild ->
   // Schnellangriff im 6-Frame-Fenster, Schild dabei gehalten.
   // Greifen am Rollen-Start allein bricht die Rolle NICHT ab.
-  const rollCancelGrab = quickPressed && !shieldPressed && shieldHeld &&
+  const rollCancelGrab = buttonQuickPressed && !shieldPressed && shieldHeld &&
     grabFree && p.attackT <= 0 && p.attackCd <= 0 && p.dodgeT <= 0 &&
     p.rollCancelWindow > 0 && !input.up && !input.down &&
     (dir === 0 || dir === p.rollCancelDir);
   // Schild + Schnellangriff GLEICHZEITIG im Dash = nur normaler
   // Dash-Grab, kein Roll-Cancel-Boost.
-  const simultaneousDashGrab = shieldPressed && quickPressed && grabFree &&
+  const simultaneousDashGrab = shieldPressed && buttonQuickPressed && grabFree &&
     p.attackT <= 0 && p.attackCd <= 0 && p.dodgeT <= 0 &&
     Math.abs(vxStart) >= MOVE.tripleMinSpeed;
   if (grabPressed && airGrabFree && p.attackCd <= 0 &&
@@ -6143,7 +6204,20 @@ export function stepPlayer(state, p, input, dt) {
       : Math.abs(p.vx) >= MOVE.tripleMinSpeed ? 'dash'
       : wasShielding ? 'shield' : 'stand');
   } else if (!attackLocked && specialPressed && !p.charging && p.attackCd <= 0) {
-    const kind = specialKindFor(input, p);
+    let kind = specialKindFor(input, p);
+    if (cstickHeavy) {
+      // Heavy-Stick: gleiche Reihenfolge wie Quick-Stick
+      // (nicht laufen = Heavy zuerst, laufen = Laufen
+      // zuerst), Richtung exakt Flick; Spezial stoppt
+      // wie immer sofort. Luft exakt Richtung+Heavy.
+      if (cstickDir === 'left' || cstickDir === 'right')
+        p.face = cstickDir === 'left' ? -1 : 1;
+      kind = cstickHeavyKindFor(cstickDir);
+      p.lastCstickQuick = cstickDir;
+      p.lastCstickMode = 'heavy';
+      p.lastCstickWasRunning =
+        Math.abs(vxStart) >= ATTACK_SPEC.runAttackSpeed;
+    }
     if (kind === 'charge' && chargeRatio(p.chargeT) >= 1) {
       // Voll aufgeladen (auch per Schild/Links-Rechts gespeichert):
       // Neutral-Spezial feuert DIREKT, kein zweiter Druck (Leon).
@@ -6221,12 +6295,30 @@ export function stepPlayer(state, p, input, dt) {
        (!p.grounded && freshUp && !input.down &&
         (p.upQuickQuickBufferT || 0) > 0)) &&
       !p.charging && p.attackCd <= 0) {
-    const kind = !p.grounded && !input.down &&
-      (input.up || (p.upQuickUpBufferT || 0) > 0 ||
-       (freshUp && (p.upQuickQuickBufferT || 0) > 0))
-      ? 'upwhirl' : quickKindFor(input, p);
+    let kind;
+    if (cstickQuick) {
+      // Stick-Flick: Richtung steht fest, Reihenfolge wie
+      // Leon: Boden nicht laufen = Quick zuerst (Ftilt,
+      // stoppt), laufen = Laufen zuerst (Dash/Fast Attack
+      // in Flick-Richtung). Luft exakt Richtung+Quick:
+      // Seite dreht in Flick-Richtung = Fair, hoch =
+      // 145°-Wirbel, runter = Spike-Tritt.
+      const wasRunning =
+        Math.abs(vxStart) >= ATTACK_SPEC.runAttackSpeed;
+      if (cstickDir === 'left' || cstickDir === 'right')
+        p.face = cstickDir === 'left' ? -1 : 1;
+      kind = cstickQuickKindFor(cstickDir, p, wasRunning);
+      p.lastCstickQuick = cstickDir;
+      p.lastCstickMode = 'quick';
+      p.lastCstickWasRunning = wasRunning;
+    } else {
+      kind = !p.grounded && !input.down &&
+        (input.up || (p.upQuickUpBufferT || 0) > 0 ||
+         (freshUp && (p.upQuickQuickBufferT || 0) > 0))
+        ? 'upwhirl' : quickKindFor(input, p);
+    }
     startMove(kind); // niemals ein Spezial
-  } else if (quickPressed && recoveryActive && p.comboStage > 0 &&
+  } else if (buttonQuickPressed && recoveryActive && p.comboStage > 0 &&
       p.comboWindow > 0) {
     // Heisse Kombo (Leon): Jab-Folge in der Recovery puffern,
     // sie startet exakt am Recovery-Ende statt zu verpuffen.
@@ -8128,6 +8220,7 @@ if (typeof document !== 'undefined') {
   const keys = new Set();
   const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, pound: false, ladder: false, sprintPulse: false, sprintHeld: false };
   let prev = [{},{},{},{}];
+  let cstickState = ['','','','']; // Flick-Hysterese je Spieler
   let suppressPadJump = [false,false,false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto',
     zoomByOrientation:{ landscape:1.25, portrait:FOV_SPECS.portrait.def },
@@ -8482,8 +8575,12 @@ if (typeof document !== 'undefined') {
     {Stampfattacke:['Digit1'],Leiter:['Digit3']},{Stampfattacke:['Digit2'],Leiter:['Digit4']}];
   const defaultPadBinds=()=>Array.from({length:4},()=>({
     Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
-    Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
+    Schnellangriff:[2,'rstickLeft','rstickRight','rstickUp','rstickDown'],
+    Spezialangriff:[1,'rstickLeft','rstickRight','rstickUp','rstickDown'],
+    Schild:[6,7],Greifen:[4,5],
     Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9],Chat:[8]}));
+    // Rechter Stick Richtung = Quick Attack (Leon), je
+    // Richtung in der Belegung loeschbar; Klick (11) bleibt Leiter.
     // Chat (Leon online-41): Controller Minus/View/Create (8)
     // ist frei und in der Knopfbelegung aenderbar.
     // Leon: Leiter = rechter Stick reindruecken (11),
@@ -8505,6 +8602,15 @@ if (typeof document !== 'undefined') {
       return out;
     });
     const padBinds=norm(raw.pad,defaultPadBinds());
+    // Migration online-88: rechter Stick = Quick je Richtung.
+    // Nur einmal ergaenzen (Flag), danach respektiert das
+    // Spiel, wenn Leon Richtungen wieder loescht.
+    if(!raw.rstickQuickV1) padBinds.forEach(b=>{
+      for(const t of ['rstickLeft','rstickRight','rstickUp','rstickDown']){
+        if(!b.Schnellangriff.includes(t)) b.Schnellangriff.push(t);
+        if(!b.Spezialangriff.includes(t)) b.Spezialangriff.push(t);
+      }
+    });
     // Migration alter Standard (Stampf=RS 11, keine Leiter):
     // nur unveraenderte Standards umstellen, eigene Belegung bleibt.
     padBinds.forEach((b,i)=>{
@@ -8529,7 +8635,9 @@ if (typeof document !== 'undefined') {
               y:raw.calibration?.[i]?.left?.y||0},
         right:{x:raw.calibration?.[i]?.right?.x||0,
                y:raw.calibration?.[i]?.right?.y||0}})),
-      sprintMode:raw.sprintMode==='hold'?'hold':'toggle'};
+      sprintMode:raw.sprintMode==='hold'?'hold':'toggle',
+      rstickAttackMode:Array.from({length:4},(_,i)=>
+        raw.rstickAttackMode?.[i]==='heavy'?'heavy':'quick')};
   };
   loadCustomBindings();
   addEventListener('snr-bindings',loadCustomBindings);
@@ -8677,11 +8785,12 @@ if (typeof document !== 'undefined') {
   function readRaw(i) {
     // Chat offen (Leon online-41): Tippen loest keine
     // Spiel-Inputs aus, auch nicht per Controller/Touch.
-    if (window.__snrChatOpen) return {
+    if (window.__snrChatOpen) { cstickState[i]='held'; return {
       left:false,right:false,up:false,down:false,jump:false,
       quick:false,special:false,attack:false,shield:false,
       grab:false,pound:false,ladder:false,sprint:false,
-      sprintHeld:false,sprintHoldMode:false };
+      cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,cstickHeavy:false,
+      sprintHeld:false,sprintHoldMode:false }; }
     // Zuordnung (Leon): Tastatur+Maus immer P1; im 2P-Modus ist
     // der erste gelistete Controller P2, der zweite P3 usw.
     // Touch bleibt P1. Zwei Knoepfe strikt getrennt.
@@ -8715,8 +8824,29 @@ if (typeof document !== 'undefined') {
     const held=action=>(assign.keyboardMouse&&
         (boundKey(action,i)||boundMouse(action,i)))||
       boundPad(action);
-    const quickKey=held('Schnellangriff');
-    const specialKey=held('Spezialangriff');
+    // Schnell-Knopf ohne rechte-Stick-Tokens: die sind Flicks
+    // (eigene Kante unten), kein gehaltener Quick.
+    const quickKey=(assign.keyboardMouse&&
+        (boundKey('Schnellangriff',i)||boundMouse('Schnellangriff',i)))||
+      (customBindings.pad[i]?.Schnellangriff||[])
+        .some(b=>typeof b==='number'?padBtn(b)
+          :!String(b).startsWith('rstick')&&!!stick[b]);
+    const flick=rightStickQuickDirection(rx,ry,cstickState[i],dz.right);
+    cstickState[i]=flick.state;
+    const cstickToken=flick.pressed
+      ?'rstick'+flick.pressed[0].toUpperCase()+flick.pressed.slice(1):'';
+    const cstickMode=customBindings.rstickAttackMode?.[i]==='heavy'
+      ?'heavy':'quick';
+    const cstickAction=cstickMode==='heavy'
+      ?'Spezialangriff':'Schnellangriff';
+    const cstickDir=pad&&cstickToken&&
+      (customBindings.pad[i]?.[cstickAction]||[]).includes(cstickToken)
+      ?flick.pressed:'';
+    const specialKey=(assign.keyboardMouse&&
+        (boundKey('Spezialangriff',i)||boundMouse('Spezialangriff',i)))||
+      (customBindings.pad[i]?.Spezialangriff||[])
+        .some(b=>typeof b==='number'?padBtn(b)
+          :!String(b).startsWith('rstick')&&!!stick[b]);
     const attackKey=quickKey||specialKey;
     const up=held('Oben')||(touchHere&&touch.up)||ay<-0.55;
     // W/Oben + Angriff springt nicht erst los (Richtungs-Schlag):
@@ -8750,9 +8880,14 @@ if (typeof document !== 'undefined') {
       up,
       down:held('Unten')||(touchHere&&touch.down)||ay>0.55,
       jump,
-      quick:quickKey||(touchHere&&touch.attack),
-      special,
-      attack:quickKey||(touchHere&&touch.attack),
+      quick:quickKey||(touchHere&&touch.attack)||
+        (!!cstickDir&&cstickMode==='quick'),
+      special:special||(!!cstickDir&&cstickMode==='heavy'),
+      attack:quickKey||(touchHere&&touch.attack)||
+        (!!cstickDir&&cstickMode==='quick'),
+      cstickLeft:cstickDir==='left',cstickRight:cstickDir==='right',
+      cstickUp:cstickDir==='up',cstickDown:cstickDir==='down',
+      cstickHeavy:!!cstickDir&&cstickMode==='heavy',
       shield:held('Schild')||(touchHere&&touch.shield),
       grab:held('Greifen')||(touchHere&&touch.grab),
       pound:held('Stampfattacke')||(touchHere&&touch.pound),
@@ -12636,5 +12771,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-87',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-88',{updateViaCache:'none'}).catch(() => {});
 }

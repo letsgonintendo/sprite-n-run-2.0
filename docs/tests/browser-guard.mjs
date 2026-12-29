@@ -83,7 +83,7 @@ const menus = fs.readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-ok(html.includes('browser-guard.js?v=online-87'),
+ok(html.includes('browser-guard.js?v=online-88'),
    'Guard-Script im Spiel-Tab geladen');
 ok(html.indexOf('browser-guard.js') < html.indexOf('basic.js'),
    'Guard laedt vor dem Spiel');
@@ -97,7 +97,7 @@ ok(menus.includes('bindings.mouse[player][capturing.action]')&&
 ok(menus.includes('__snrBindingCapture'),
    'Waehrend Belegung Shortcuts gesperrt');
 ok(basic.includes('boundMouse(action,i)') &&
-   basic.includes("held('Schnellangriff')") &&
+   basic.includes("boundMouse('Schnellangriff',i)") &&
    basic.includes("held('Schild')") && basic.includes("held('Sprint')"),
    'Gebundene Maustaste wirkt im Spiel');
 ok(basic.includes('mouseButtons.clear()'),
@@ -105,7 +105,7 @@ ok(basic.includes('mouseButtons.clear()'),
 ok(css.includes('-webkit-touch-callout: none'),
    'Kein iOS-Langdruck-Menue');
 ok(css.includes('-webkit-user-drag: none'), 'Kein Bild-Drag per CSS');
-ok(sw.includes('online-87') &&
-   sw.includes('src/browser-guard.js?v=online-87'),
-   'Cache-Bust online-87');
+ok(sw.includes('online-88') &&
+   sw.includes('src/browser-guard.js?v=online-88'),
+   'Cache-Bust online-88');
 console.log(`browser-guard ${n} ok`);
