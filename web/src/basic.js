@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-27';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-28';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-27';
+  from './art.js?v=online-28';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-27';
+  from './online.js?v=online-28';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -91,7 +91,7 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
-// Render-Watchdog (Leon online-27, Mobile-Standbild): Audio lief,
+// Render-Watchdog (Leon online-28, Mobile-Standbild): Audio lief,
 // Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
 // iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
 // Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
@@ -831,6 +831,7 @@ export const HUD_ELEMENTS = Object.freeze([
   { id:'badge', label:'Spieler-Anzeige' },
   { id:'percent', label:'Prozente' },
   { id:'pause', label:'Pause' },
+  { id:'chat', label:'Chat' },
 ]);
 export const HUD_PLAYER_COLORS = Object.freeze(
   ['#2563eb','#dc2626','#16a34a','#9333ea']);
@@ -855,6 +856,8 @@ export function normalizeHudByPlayer(list) {
 }
 // Standard-Mitte (Prozent des eigenen Screens) je Element/Spieler
 export function hudStandardCenter(element, player=0, mode='cpu') {
+  // Chat (Leon online-28): Standard unten links.
+  if(element==='chat') return {x:18,y:82};
   if(element==='pause') return {x:50,y:mode==='cpu'?6:10};
   if(element==='percent')
     return mode==='cpu' ? {x:player===0?41:59,y:92} : {x:50,y:84};
@@ -873,6 +876,8 @@ export function hudElementBox(viewport, cfg, element, player=0, mode='cpu') {
   const c=hudElementCenter(cfg,element,player,mode);
   const base=element==='badge'
     ? {w:Math.min(320,Math.max(150,viewport.w*0.38)),h:74}
+    : element==='chat'
+      ? {w:Math.min(440,Math.max(240,viewport.w*0.36)),h:190}
     : element==='percent'
       ? {w:Math.min(196,Math.max(120,viewport.w*0.30)),
          h:Math.min(92,Math.max(58,viewport.h*0.30))}
@@ -2209,7 +2214,7 @@ export function resetMapObjects(state) {
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
 export const HEAD_BONK_BALL_SECONDS = 0.45;
 // Sprung schafft keine Bodenabloesung / Kopf gegen Block
-// (Leon online-27): Character selbst rollt kurz als Ball,
+// (Leon online-28): Character selbst rollt kurz als Ball,
 // damit man den Block-Kontakt sieht. Nur Animation, Hitbox
 // und Physik unveraendert, kein Stuck im Block.
 export function triggerHeadBonkBall(state, p) {
@@ -4821,7 +4826,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-27): nur der
+// Persoenlicher Reconnect-Counter (Leon online-28): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4845,7 +4850,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-27): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-28): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -5357,7 +5362,7 @@ if (typeof document !== 'undefined') {
       () => repairRender('contextrestored'));
   }
   // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-27).
+  // Drehen selbst repariert (Leon online-28).
   setInterval(() => {
     if (renderWatchdogDecision(lastFrameAt, performance.now(),
         { visible: !document.hidden }) === 'repair')
@@ -5375,7 +5380,7 @@ if (typeof document !== 'undefined') {
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
     // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
-    // frisst preventDefault alle Leerzeichen (Leon online-27).
+    // frisst preventDefault alle Leerzeichen (Leon online-28).
     const t = e.target;
     if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
         t.isContentEditable)) return;
@@ -5393,21 +5398,23 @@ if (typeof document !== 'undefined') {
   // Rechtsklick belegbar, Kontextmenue per browser-guard.js aus.
   const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
     'Schnellangriff','Spezialangriff','Schild','Greifen',
-    'Stampfattacke','Leiter','Sprint','Pause'];
+    'Stampfattacke','Leiter','Sprint','Pause','Chat'];
   const defaultKeyBinds=()=>[
     {Links:['KeyA'],Rechts:['KeyD'],Oben:['KeyW'],Unten:['KeyS'],
      Sprung:['Space','KeyW'],Schnellangriff:['KeyF'],
      Spezialangriff:['KeyG'],Schild:['KeyH'],Greifen:['KeyJ'],
-     Stampfattacke:['KeyK'],Leiter:['KeyE'],Sprint:['ShiftLeft'],Pause:['KeyP']},
+     Stampfattacke:['KeyK'],Leiter:['KeyE'],Sprint:['ShiftLeft'],Pause:['KeyP'],Chat:['KeyT']},
     {Links:['ArrowLeft'],Rechts:['ArrowRight'],Oben:['ArrowUp'],
      Unten:['ArrowDown'],Sprung:['ArrowUp'],Schnellangriff:['Period'],
      Spezialangriff:['Slash'],Schild:['Comma'],Greifen:['KeyM'],
-     Stampfattacke:['KeyN'],Leiter:['KeyB'],Sprint:['ShiftRight'],Pause:['Numpad0']},
+     Stampfattacke:['KeyN'],Leiter:['KeyB'],Sprint:['ShiftRight'],Pause:['Numpad0'],Chat:['KeyT']},
     {Stampfattacke:['Digit1'],Leiter:['Digit3']},{Stampfattacke:['Digit2'],Leiter:['Digit4']}];
   const defaultPadBinds=()=>Array.from({length:4},()=>({
     Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
     Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
-    Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9]}));
+    Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9],Chat:[8]}));
+    // Chat (Leon online-28): Controller Minus/View/Create (8)
+    // ist frei und in der Knopfbelegung aenderbar.
     // Leon: Leiter = rechter Stick reindruecken (11),
     // Stampfattacke = linker Stick reindruecken (10).
   let customBindings=null;
@@ -5596,7 +5603,7 @@ if (typeof document !== 'undefined') {
   });
 
   function readRaw(i) {
-    // Chat offen (Leon online-27): Tippen loest keine
+    // Chat offen (Leon online-28): Tippen loest keine
     // Spiel-Inputs aus, auch nicht per Controller/Touch.
     if (window.__snrChatOpen) return {
       left:false,right:false,up:false,down:false,jump:false,
@@ -5695,7 +5702,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-27: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-28: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -5806,7 +5813,7 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       if ((p.headBonkBallT || 0) > 0 && !p.football) {
-        // Character selbst als rollender Ball (Leon online-27)
+        // Character selbst als rollender Ball (Leon online-28)
         const r = 24, cx0 = x + p.w / 2 + hitShake,
           cy0 = y + p.h - r;
         ctx.fillStyle = '#f97316';
@@ -7034,7 +7041,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-27), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-28), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7130,6 +7137,7 @@ if (typeof document !== 'undefined') {
   const compassEls = [1,2,3,4].map(i=>
     document.getElementById('spriteCompass'+i));
   const pauseEls = [...document.querySelectorAll('.game-pause-button')];
+  const chatToggleEl = document.getElementById('chatToggle');
   function drawSpriteCompasses() {
     const needles = spriteCompassLayout(canvas.width, canvas.height,
       state.mode, graphics.hudByPlayer, state.localPlayer||0);
@@ -7146,6 +7154,19 @@ if (typeof document !== 'undefined') {
       el.style.opacity=String(pause.opacity??1);
       el.style.transform='none'; el.style.right='auto';
     });
+    // Kleines T-Symbol direkt rechts neben dem Pause-Symbol
+    // des lokalen Spielers (Leon online-28), folgt auch einer
+    // verschobenen Pause aus der HUD-Konfiguration.
+    if(chatToggleEl&&!chatToggleEl.classList.contains('hidden')){
+      const pause=pauses.find(n=>n.player===(state.localPlayer||0))
+        ||pauses[0];
+      if(pause&&!photoCam.active){
+        chatToggleEl.style.left=((pause.x+pause.w+8)*sx)+'px';
+        chatToggleEl.style.top=(pause.y*sy)+'px';
+        chatToggleEl.style.right='auto';
+        chatToggleEl.style.bottom='auto';
+      }
+    }
     compassEls.forEach((el,i)=>{
       if(!el) return;
       const needle=needles.find(n=>n.player===i);
@@ -7313,7 +7334,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-27).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-28).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7872,7 +7893,7 @@ if (typeof document !== 'undefined') {
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
   function playStartBing() {
-    // Start (Leon online-27): nur ein klarer Bing-Sound,
+    // Start (Leon online-28): nur ein klarer Bing-Sound,
     // keine Stimme und kein weiterer Start-Sound.
     try {
       bellCtx = bellCtx || new (window.AudioContext ||
@@ -8074,7 +8095,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-27): ohne
+          // Mitspieler nur in der Lobby (Leon online-28): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -8085,7 +8106,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-27): fehlt ein Frame
+          // Kein stiller Freeze (online-28): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8335,7 +8356,7 @@ if (typeof document !== 'undefined') {
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
     repairRender, renderRepairs: () => renderRepairs,
-    // Nur-in-Lobby / Reconnect (Leon online-27)
+    // Nur-in-Lobby / Reconnect (Leon online-28)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8511,5 +8532,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-27',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-28',{updateViaCache:'none'}).catch(() => {});
 }

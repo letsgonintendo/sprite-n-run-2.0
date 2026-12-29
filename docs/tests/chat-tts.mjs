@@ -1,10 +1,11 @@
-// Chat mit /t-KI-Stimme (Leon online-27): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-28): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { parseChatInput, sanitizeChatText, chatAvailable,
-  appendChatMessage, CHAT_MAX_MESSAGES }
+  appendChatMessage, CHAT_MAX_MESSAGES, visibleChatFeed,
+  chatFeedOpacity, CHAT_FEED_MAX_LINES, CHAT_FEED_TTL_MS }
   from '../src/chat.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
@@ -39,6 +40,23 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
+// Feed online-28: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+const now=100000;
+const feedMsgs=Array.from({length:9},(_,i)=>
+  ({text:String(i),at:now-1000+i}));
+const feed=visibleChatFeed(feedMsgs,now,false);
+ok(feed.length===CHAT_FEED_MAX_LINES&&feed[0].text==='3'&&
+   feed.at(-1).text==='8','Feed max 6, neueste unten');
+ok(visibleChatFeed(feedMsgs,now,true).length===0,
+  'Chat offen kein Feed');
+ok(visibleChatFeed([{text:'alt',at:now-CHAT_FEED_TTL_MS}],now)
+  .length===0,'Feed Zeile nach 5 s weg');
+ok(visibleChatFeed([{text:'neu',at:now-100}],now).length===1,
+  'Feed frische Zeile da');
+ok(chatFeedOpacity({at:now-100},now)===1&&
+   chatFeedOpacity({at:now-4750},now)===0.5&&
+   chatFeedOpacity({at:now-5000},now)===0,'Feed Fade letzte 0,5 s');
+
 const menus=readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
 const basic=readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -50,8 +68,8 @@ ok(html.includes('id="chatToggle"')&&html.includes('id="chatPanel"')&&
 ok(css.includes('.chat-panel')&&css.includes('.chat-toggle')&&
    css.includes('@media (min-width:1024px)'),
   'Chat Desktop/iPhone Layout');
-ok(menus.includes("e.code!=='KeyT'")&&menus.includes('openChat()'),
-  'T oeffnet Chat');
+ok(menus.includes('chatKeyBound(e.code)')&&menus.includes('openChat()'),
+  'Belegte Chat-Taste (Standard T) oeffnet Chat');
 ok(menus.includes("e.code==='Escape'")&&
    menus.includes("!$('chatInput')?.value"),
   'Esc/T leer schliesst Chat');
@@ -62,7 +80,7 @@ ok(menus.includes("parsed.kind==='tts'")&&
   '/t sendet Geraete-KI-Stimme');
 ok(menus.includes("who:name+' (KI-Stimme)'"),
   '/t spricht auch beim Sender, klar markiert');
-ok(menus.includes("(KI-Stimme)':'')+': '"),
+ok(menus.includes("(KI-Stimme)':'')+"),
   'KI-Stimme im Chat markiert');
 ok(menus.includes("'chat-open'")&&menus.includes("'chat-send'")&&
    menus.includes("'chat-receive'")&&menus.includes("'chat-tts'"),
@@ -72,6 +90,33 @@ ok(menus.includes('updateChatAvailability()')&&
   'Chat nur Lobby/Spiel verfuegbar');
 ok(basic.includes('window.__snrChatOpen'),
   'Tippen loest keine Spiel-Inputs aus');
-ok(html.includes('online-27')&&sw.includes('online-27')&&
-   sw.includes('src/chat.js?v=online-27'),'Cache-Bust online-27');
+ok(html.includes('id="chatFeed"')&&css.includes('.chat-feed')&&
+   css.includes('background:rgba(0,0,0,.72)')&&
+   css.includes('border-radius:20px'),
+  'Feed unten links + transparenter schwarzer Kasten rund');
+ok(menus.includes('renderChatFeed()')&&
+   menus.includes("$('chatFeed')?.addEventListener('click'"),
+  'Feed rendern + per Touch antippen');
+ok(menus.includes('closeChat(false)')&&
+   menus.includes('Nach dem Abschicken blendet der Chat aus'),
+  'Nach Senden blendet Chat aus');
+ok(basic.includes("getElementById('chatToggle')")&&
+   basic.includes('pause.x+pause.w+8'),
+  'Kleines T direkt rechts neben Pause');
+ok(menus.includes("'Chat'")&&menus.includes("Chat:['KeyT']")&&
+   menus.includes('Chat:[8]')&&basic.includes('Chat:[8]')&&
+   menus.includes('bindings.pad[pl]?.Chat'),
+  'Chat in Knopfbelegung Tastatur + Controller');
+ok(menus.includes('transcript:true')&&
+   menus.includes("type:'transcript'")&&
+   menus.includes("case 'transcript':")&&
+   menus.includes('keine Spracherkennung'),
+  'Mikrofon-Transkript eigen+fremd im Chat, ehrlich ohne SR');
+ok(basic.includes("{ id:'chat', label:'Chat' }")&&
+   menus.includes('applyChatHud()')&&
+   menus.includes('hud-preview-chat')===false&&
+   css.includes('.hud-preview-chat'),
+  'Chat in HUD-Konfiguration verschiebbar');
+ok(html.includes('online-28')&&sw.includes('online-28')&&
+   sw.includes('src/chat.js?v=online-28'),'Cache-Bust online-28');
 console.log(`chat-tts tests ${n} ok`);

@@ -4415,7 +4415,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }
 
-/* Sprech-Indikator (online-27): leuchtet, wenn jemand spricht */
+/* Sprech-Indikator (online-28): leuchtet, wenn jemand spricht */
 .voice-indicator {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4426,7 +4426,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .voice-indicator.hidden { display: none; }
 
-/* Lobby im Hintergrund (online-27): Status + Weg zurueck */
+/* Lobby im Hintergrund (online-28): Status + Weg zurueck */
 .lobby-indicator {
   position: absolute; right: calc(10px + var(--safe-r, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4437,7 +4437,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .lobby-indicator.hidden { display: none; }
 
-/* Namensschilder unten links (online-27) */
+/* Namensschilder unten links (online-28) */
 .lobby-name-plates {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   bottom: calc(10px + var(--safe-b, 0px)); z-index: 60;
@@ -4482,7 +4482,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 #editorPanel.pad-bind-centering .editor-card{padding-bottom:60dvh}
 #editorPanel.pad-bind-center{scroll-behavior:auto}
 
-/* Im Spiel Markierung (Leon online-27): wer im Spiel ist,
+/* Im Spiel Markierung (Leon online-28): wer im Spiel ist,
    waehrend man selbst nur in der Lobby ist, steht mit
    orangener Schrift und orangener Umrandung in der Lobby. */
 .online-player.in-game{border:3px solid #ff8c1a !important;
@@ -4491,7 +4491,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .online-player.in-game .op-char{color:#ffb066}
 .lobby-name-plate.in-game{border:2px solid #ff8c1a !important;
   color:#ffb066;box-shadow:0 0 12px rgba(255,140,26,.55)}
-/* Verlassen drei Optionen wie Menue-Balken (Leon online-27) */
+/* Verlassen drei Optionen wie Menue-Balken (Leon online-28) */
 .leave-card{background:linear-gradient(160deg,rgba(36,48,110,.96),rgba(11,16,38,.97));border:3px solid #ff8c1a;border-radius:24px;padding:24px;max-width:520px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .leave-option{font-family:inherit;color:#fff;cursor:pointer;text-align:left;width:100%;padding:16px 20px;border-radius:20px;border:3px solid #ff8c1a;font-size:clamp(17px,3.4vmin,21px);font-weight:900;line-height:1.25;box-shadow:0 6px 0 rgba(0,0,0,.45),0 12px 28px rgba(0,0,0,.4);transition:transform .08s,filter .08s;background-image:radial-gradient(circle 3px at 12px 12px,rgba(255,255,255,.55) 96%,transparent),radial-gradient(circle 3px at 34px 30px,rgba(255,255,255,.35) 96%,transparent);background-size:44px 44px}
 .leave-option .menu-sub{display:block;font-size:.66em;font-weight:700;opacity:.9;margin-top:3px}
@@ -4501,7 +4501,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .leave-option:hover,.leave-option:focus-visible{filter:brightness(1.14);outline:3.5px solid #ffd83d;outline-offset:2px;transform:scale(1.02)}
 .leave-option:active{transform:translateY(3px)}
 
-/* Desktop-Overlay (Leon online-27): Auf grossen Bildschirmen fuellt
+/* Desktop-Overlay (Leon online-28): Auf grossen Bildschirmen fuellt
    das Overlay Breite und Hoehe sinnvoll aus, statt wie auf dem
    iPhone in einer schmalen Spalte gequetscht zu stehen. Die
    Mindesthoehe schliesst iPhone-Landscape (393px) sicher aus;
@@ -4628,7 +4628,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .toast{max-width:min(80vw,900px);font-size:18px;padding:14px 24px}
 }
 
-/* Spieler in der Lobby (Leon online-27): Lobby-Karte antippen,
+/* Spieler in der Lobby (Leon online-28): Lobby-Karte antippen,
    Freund-Status + Aktionen, eigene Einstellungs-Kategorie. */
 #screenSettings .cat-bar[data-cat="lobby-players"]{--cat-color:#51ffb0}
 .online-player.tappable{cursor:pointer;touch-action:manipulation;
@@ -4690,7 +4690,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .lobby-player-card .lobby-player-action-row{flex:0 0 auto}
 .lobby-player-card .lobby-player-action{flex:0 0 auto;height:auto}
 
-/* Audio/Mikrofon (Leon online-27): Lautstaerke-Tabelle und
+/* Audio/Mikrofon (Leon online-28): Lautstaerke-Tabelle und
    Mikrofon-Einstellungen stehen exakt in einer Reihe
    uebereinander, gleiche linke und rechte Kante. */
 .screen--audio{--audio-settings-width:min(680px,100%);justify-content:flex-start}
@@ -4707,56 +4707,84 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--audio{--audio-settings-width:min(1100px,100%)}
 }
 
-/* Chat mit /t-KI-Stimme (Leon online-27): T oeffnet ihn in
-   Lobby/Hintergrund-Lobby/Online-Spiel, Touch-Knopf unten
-   rechts auf Mobile, Panel im Menue-Stil (orange, Punkte). */
-.chat-toggle{position:absolute;right:calc(10px + var(--safe-r,0px));
-  bottom:calc(10px + var(--safe-b,0px));z-index:80;
-  min-height:48px;padding:10px 16px;border-radius:999px;
-  border:3px solid #ff8c1a;color:#fff7ed;font-weight:900;
-  font-size:16px;cursor:pointer;touch-action:manipulation;
-  background:radial-gradient(circle,rgba(255,255,255,.28) 1.6px,
-    transparent 2.2px) 0 0/14px 14px,
-    linear-gradient(180deg,#7c2d12,#431407);
-  box-shadow:0 6px 20px rgba(0,0,0,.5)}
-.chat-toggle:active{transform:scale(.97)}
-.chat-key{display:inline-block;margin-left:5px;padding:1px 7px;
-  border:2px solid rgba(255,247,237,.85);border-radius:7px;
-  font-size:13px;line-height:1.25;background:rgba(0,0,0,.35)}
-.chat-badge{display:inline-block;min-width:22px;margin-left:7px;
-  padding:1px 6px;border-radius:999px;background:#22c55e;
-  color:#052e16;font-size:13px}
+/* Chat (Leon online-28): Feed unten links, neueste unten,
+   max. 6 Zeilen, Fade nach 5 s. Geoeffnet = transparenter
+   schwarzer Kasten, abgerundete Ecken. Nach Senden blendet
+   er aus, nur kleines T rechts neben Pause bleibt.
+   Position/Groesse/Deckkraft: HUD-Konfiguration (Chat). */
+.chat-feed{position:absolute;z-index:79;
+  left:calc(10px + var(--safe-l,0px));
+  bottom:calc(10px + var(--safe-b,0px));
+  width:min(440px,calc(100% - 20px));
+  display:flex;flex-direction:column;justify-content:flex-end;
+  gap:4px;pointer-events:auto;cursor:pointer;
+  touch-action:manipulation;
+  opacity:var(--chat-opacity,1);
+  transform:scale(var(--chat-scale,1));
+  transform-origin:bottom left}
+.chat-feed-line{max-width:100%;padding:5px 10px;
+  border-radius:12px;background:rgba(0,0,0,.55);
+  color:#fff;font-size:15px;font-weight:700;line-height:1.3;
+  overflow-wrap:anywhere;text-shadow:0 1px 2px #000;
+  transition:opacity .25s linear}
+.chat-feed-line strong{color:#fdba74}
+.chat-feed-line.me strong{color:#fde68a}
+.chat-feed-line.tts strong{color:#86efac}
+.chat-feed-line.transcript strong{color:#7dd3fc}
+.chat-toggle{position:absolute;z-index:80;
+  left:calc(50% + 40px);top:calc(10px + var(--safe-t,0px));
+  width:48px;height:56px;padding:0;border-radius:999px;
+  border:2.5px solid rgba(255,255,255,.95);
+  background:linear-gradient(180deg,rgba(255,251,235,.96),
+    rgba(219,234,254,.94));
+  color:#172554;font-weight:900;font-size:20px;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  box-shadow:0 4px 14px rgba(15,23,42,.42)}
+.chat-toggle:active{transform:scale(.94)}
+.chat-badge{position:absolute;top:-7px;right:-7px;
+  min-width:22px;padding:1px 6px;border-radius:999px;
+  background:#22c55e;color:#052e16;font-size:13px}
 .chat-panel{position:absolute;z-index:90;
   left:calc(10px + var(--safe-l,0px));
-  bottom:calc(66px + var(--safe-b,0px));
+  bottom:calc(10px + var(--safe-b,0px));
   width:min(520px,calc(100% - 20px));
   max-height:min(62dvh,520px);display:flex;flex-direction:column;
-  gap:8px;padding:12px;border:3px solid #ff8c1a;border-radius:20px;
-  color:#fff7ed;box-shadow:0 14px 42px rgba(0,0,0,.62);
-  background:radial-gradient(circle,rgba(255,255,255,.13) 1.5px,
-    transparent 2.1px) 0 0/15px 15px,
-    linear-gradient(180deg,rgba(67,20,7,.96),rgba(28,16,10,.97))}
+  gap:8px;padding:12px;border:2px solid rgba(255,255,255,.35);
+  border-radius:20px;color:#fff;
+  box-shadow:0 14px 42px rgba(0,0,0,.62);
+  background:rgba(0,0,0,.72);backdrop-filter:blur(6px);
+  opacity:var(--chat-opacity,1);
+  transform:scale(var(--chat-scale,1));
+  transform-origin:bottom left}
+/* HUD-verschoben: Mitte des Chats auf konfigurierter Position */
+.chat-hud-custom .chat-feed,.chat-hud-custom .chat-panel{
+  left:var(--chat-x,18%);top:var(--chat-y,82%);bottom:auto;
+  transform:translate(-50%,-50%) scale(var(--chat-scale,1));
+  transform-origin:center}
 .chat-head{display:flex;align-items:center;gap:10px}
 .chat-head strong{font-size:19px}
 .chat-hint{flex:1;font-size:13px;font-weight:700;color:#fed7aa}
 .chat-close{width:42px;height:42px;border-radius:50%;flex:none;
-  border:2px solid #ff8c1a;background:rgba(0,0,0,.35);
-  color:#fff7ed;font-size:18px;font-weight:900;cursor:pointer;
+  border:2px solid rgba(255,255,255,.6);background:rgba(0,0,0,.35);
+  color:#fff;font-size:18px;font-weight:900;cursor:pointer;
   touch-action:manipulation}
 .chat-messages{min-height:92px;overflow-y:auto;overflow-x:hidden;
   display:flex;flex-direction:column;gap:6px;padding:8px;
-  border-radius:14px;background:rgba(0,0,0,.34);
+  border-radius:14px;background:rgba(0,0,0,.45);
   touch-action:pan-y;overscroll-behavior:contain}
 .chat-empty{margin:auto;text-align:center;color:#fed7aa;
   font-weight:700;font-size:14px}
 .chat-message{max-width:92%;padding:7px 11px;border-radius:14px;
-  background:rgba(255,247,237,.13);overflow-wrap:anywhere;
+  background:rgba(255,255,255,.14);overflow-wrap:anywhere;
   font-size:15px;line-height:1.35}
-.chat-message.me{align-self:flex-end;background:rgba(249,115,22,.38)}
+.chat-message.me{align-self:flex-end;background:rgba(249,115,22,.45)}
 .chat-message.tts{border:2px solid rgba(34,197,94,.75);
   background:rgba(20,83,45,.55)}
+.chat-message.transcript{border:2px solid rgba(56,189,248,.7);
+  background:rgba(12,74,110,.55)}
 .chat-message strong{color:#fdba74}
 .chat-message.tts strong{color:#86efac}
+.chat-message.transcript strong{color:#7dd3fc}
 .chat-form{display:flex;gap:8px}
 .chat-input{flex:1;min-width:0;min-height:48px;font-size:16px}
 .chat-send{min-height:48px;padding:10px 16px;border-radius:14px;
@@ -4766,24 +4794,23 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .chat-send:active{transform:scale(.97)}
 .chat-foot{margin:0;text-align:center;font-size:12px;
   font-weight:700;color:#fed7aa}
+.hud-preview-chat{border-radius:16px;
+  background:rgba(0,0,0,.72)!important;color:#fff!important;
+  align-items:flex-start!important;text-align:left!important;
+  padding:8px!important}
 @media (max-width:760px),(max-height:540px){
   .chat-panel{left:calc(6px + var(--safe-l,0px));
-    bottom:calc(62px + var(--safe-b,0px));
+    bottom:calc(6px + var(--safe-b,0px));
     width:min(460px,calc(100% - 12px));max-height:58dvh;padding:9px}
+  .chat-feed{left:calc(6px + var(--safe-l,0px));
+    bottom:calc(6px + var(--safe-b,0px));
+    width:min(380px,calc(100% - 12px))}
+  .chat-feed-line{font-size:14px}
   .chat-messages{min-height:64px}
   .chat-message{font-size:14px}
-  .chat-toggle{min-height:46px;padding:8px 13px;font-size:15px}
 }
 @media (min-width:1024px) and (min-height:600px){
   .chat-panel{width:min(620px,calc(100% - 40px));padding:16px}
   .chat-messages{min-height:150px}
-  .chat-message{font-size:17px}
-  .chat-toggle{font-size:18px;padding:12px 20px}
-}
-/* Chat-Knopf nur Touch/Mobile sichtbar (Desktop: Taste T),
-   oben rechts unter Lobby-Anzeige statt ueber Touch-Buttons. */
-.chat-toggle{display:none}
-@media (pointer:coarse){
-  .chat-toggle{display:block;top:calc(112px + var(--safe-t,0px));
-    bottom:auto}
+  .chat-message,.chat-feed-line{font-size:17px}
 }

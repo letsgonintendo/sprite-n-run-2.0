@@ -14,7 +14,7 @@ const sw=fs.readFileSync(root+'sw.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 // Alle derzeitigen Aktionen belegbar
 for(const a of ['Links','Rechts','Oben','Unten','Sprung',
-  'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'])
+  'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause','Chat'])
   ok(menus.includes(`'${a}'`)&&basic.includes(`'${a}'`),'aktion '+a);
 // Editor wie 1.0: Tabs oben, Tabelle, Mehrfach, X sofort, 5 s
 for(const frag of ['mapping-player-tab','mapping-table','mapping-bind',
@@ -37,7 +37,7 @@ for(const frag of ["switch:{name:'Nintendo Switch Pro'",
 ok(basic.includes('Sprung:[0]')&&basic.includes('Schnellangriff:[2]')&&
    basic.includes('Spezialangriff:[1]')&&basic.includes('Sprint:[3]')&&
    basic.includes('Schild:[6,7]')&&basic.includes('Greifen:[4,5]')&&
-   basic.includes('Pause:[9]'),'pad defaults physisch');
+   basic.includes('Pause:[9]')&&basic.includes('Chat:[8]'),'pad defaults physisch');
 // Tastatur-Defaults P1/P2 + Maus/Rechtsklick
 ok(basic.includes("Schnellangriff:['KeyF']")&&
    basic.includes("Spezialangriff:['KeyG']")&&
@@ -78,8 +78,8 @@ ok(css.includes('.pad-focused'),'fokus neon-orange css');
 ok(html.includes('Komplette Tastenbelegung')&&
    html.includes('Switch Pro')&&html.includes('PlayStation'),
    'hilfe belegung');
-ok(html.includes('online-27')&&sw.includes('online-27')&&
-   sw.includes('src/menus.js?v=online-27'),'cache online-27');
+ok(html.includes('online-28')&&sw.includes('online-28')&&
+   sw.includes('src/menus.js?v=online-28'),'cache online-28');
 // Sprint Halten-Modus im Sim: gehalten = sprinten, loslassen = stopp
 const idle={left:false,right:true,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,
