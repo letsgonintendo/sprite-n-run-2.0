@@ -39,6 +39,24 @@ ok(html.includes('id="youtubeMiniForm"')&&html.includes('id="youtubePaste"')&&
 ok(html.includes('id="youtubeMinimize"')&&menus.includes('youtubeMiniMinimized')&&
    css.includes('.youtube-mini.minimized'),
   'Minimieren ohne Video zu stoppen');
+ok(!html.includes('youtubeMiniHead')&&!html.includes('youtubeSmaller')&&
+   !html.includes('youtubeBigger')&&!html.includes('youtubeEdit')&&
+   !css.includes('.youtube-mini-head'),
+  'Keine fette Kopfleiste, keine eigenen Steuer-Elemente im Player');
+ok((html.match(/data-yt-resize=/g)||[]).length===4&&
+   menus.includes("querySelectorAll('[data-yt-resize]')")&&
+   css.includes('.youtube-resize{position:absolute'),
+  'Vier unsichtbare Eck-Griffe zum freien Verformen');
+ok(menus.includes('Number(pos.h)')&&menus.includes('selection.youtubeMiniPos={x,y,w,h}')&&
+   css.includes('.youtube-mini iframe{display:block;width:100%;height:100%')&&
+   !css.includes('aspect-ratio:16/9;border:0;background:#000'),
+  'Frame frei verformbar, Video fuellt ihn komplett (Letterbox statt Verzug)');
+ok(menus.includes("if(e.target!==panel) return;")&&
+   menus.includes("startDrag(e,'move')"),
+  'Rand ziehen bewegt, Videoflaeche bleibt YouTube-Bedienung');
+ok(html.indexOf('id="youtubeMiniClose"')>html.indexOf('id="youtubeMiniForm"')&&
+   menus.includes("$('youtubeMiniForm')?.classList.toggle('hidden')"),
+  'Schliessen/Link/Minimieren nur ueber Panel, Video laeuft dahinter');
 ok(menus.includes("data?.event==='onError'")&&
    menus.includes('darf nicht eingebettet werden')&&
    menus.includes('youtubeReadyTimer'),

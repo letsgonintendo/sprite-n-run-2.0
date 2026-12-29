@@ -1916,7 +1916,9 @@ export function stateChecksum(state) {
       p.lassoTargetKind || '', p.lassoTargetId || 0,
       p.airThrowPhase || '', p.airSpikeImpact ? 1 : 0,
       r(p.turnT), p.turnFrom || 1, p.turnTo || 1,
-      r(p.grabTurn?.scaleX ?? 1), p.grabTurn?.face || 0);
+      r(p.grabTurn?.scaleX ?? 1), p.grabTurn?.face || 0,
+      r(p.knockFlightT), r(p.knockFlightVx), r(p.knockFlightVy),
+      r(p.knockRecoverT));
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,

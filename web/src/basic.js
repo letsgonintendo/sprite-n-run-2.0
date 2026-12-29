@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-84';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-85';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-84';
+  from './art.js?v=online-85';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-84';
-import { directPad } from './direct-controller.js?v=online-84';
+  from './online.js?v=online-85';
+import { directPad } from './direct-controller.js?v=online-85';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -46,7 +46,7 @@ export const MOVE = Object.freeze({
   maxSpeed: 330, sprintSpeed: 475, accel: 1700, sprintAccel: 920,
   sprintAccelTaper: 0.45, skidDecel: 2000, friction: 1700,
   duckFriction: 2400, // Ducken bremst aus, kein Weiterlaufen
-   gravity: 1900, jumpCut: 0.45, maxFall: 1050, fastFallFactor: 2,
+   gravity: 1900, jumpCut: 0.45, maxFall: 1050, fastFallFactor: 3.5,
   coyote: 0.08, jumpBuffer: 0.10,
   // Triple Jump: Sprung 1/2/3, Fenster nach Landung
   // Jede Stufe deutlich hoeher, solange das Timing sitzt (Leon):
@@ -419,6 +419,36 @@ export const ATTACK_SPEC = Object.freeze({
 // (Leon); alle anderen Treffer bleiben <= 30 %.
 export const PERCENT_SPEC = Object.freeze({ max: 150, maxDamage: 60,
   startDefault: 150, startMax: 999 });
+// Knockback (Leon 22:37): Je weniger Restprozent, desto
+// weiter/hoeher schleudert derselbe Schlag. 150 % = bisherige
+// Staerke, darunter waechst sie stetig, darueber sinkt sie.
+// Unter 50 % (nach dem Schaden) = Flammenflug: ca. 1 s mit
+// exakt 5x Sprint-Maximalgeschwindigkeit in Schlagrichtung,
+// keine Steuerung, Flammen + Flammensound. Danach Kontrolle
+// zurueck; das Momentum klingt logisch/angenehm ab und ist ab
+// dann wieder normal veraenderbar. Spike bleibt Ausnahme:
+// seine Richtung ist der Boden/Bounce, er skaliert nur.
+export const KNOCKBACK_SPEC = Object.freeze({
+  flameBelowPercent: 50, flameSeconds: 1,
+  flameSpeedFactor: 5, recoverSeconds: 0.85,
+});
+export const knockbackScaleForPercent = percent => {
+  const pct = Math.max(0, Number.isFinite(percent) ? percent : 150);
+  return Math.max(0.6, Math.min(1.8, 1 + (150 - pct) / 125));
+};
+export function knockbackVisual(p) {
+  const active = (p?.knockFlightT || 0) > 0;
+  return { active, flames: active,
+    progress: active ? Math.max(0, Math.min(1,
+      1 - p.knockFlightT / KNOCKBACK_SPEC.flameSeconds)) : 0,
+    speed: active ? Math.hypot(p.knockFlightVx || 0,
+      p.knockFlightVy || 0) : 0,
+    label: active ? '🔥 Flammenflug – unter 50 %, keine Steuerung' : '' };
+}
+export function cancelFastfall(p) {
+  if (!p?.fastFalling) return false;
+  p.fastFalling = false; return true;
+}
 // Start-Prozent pro Leben (Leon, 2026-12-28): Regler in den
 // Match-Einstellungen, 0 = "ohne Prozent" (ein schadenmachender
 // Treffer = tot), bis 999 %. Standard ab 2026-12-29: 150 % (Leon).
@@ -1061,8 +1091,8 @@ export function lassoTimingGlow(state, p) {
   if (!p.holding && findSpriteLassoTarget(state, p,
       p.grounded ? 'stand' : 'air'))
     return { active:true, intensity:0.85, reason:'sprite' };
-  if (!p.grounded && p.jumpedAir && !p.fastFalling && p.vy >= -140 &&
-      !p.poundPhase && !p.climbing)
+  if (!p.grounded && !p.fastFalling && p.vy >= -140 &&
+      !p.poundPhase && !p.climbing && !(p.knockFlightT > 0))
     return { active:true, intensity:0.7, reason:'fastfall' };
   return { active:false, intensity:0, reason:'' };
 }
@@ -1204,6 +1234,8 @@ export function footballVisual(p) {
 // jeden Move, der sonst nicht erkennbar ist.
 export function moveVisualCue(p) {
   if (!p) return { kind:'', label:'' };
+  if (p.knockFlightT > 0) return { kind:'knockback-flames',
+    label:knockbackVisual(p).label };
   if (p.dodgeT > 0) return { kind:'dodge-white',
     label:'🌀 Ausweichen – fast weiß/transparent = unverwundbar' };
   if (footballVisual(p).inert) return { kind:'football-gray',
@@ -1211,7 +1243,7 @@ export function moveVisualCue(p) {
   if (p.turnT > 0) return { kind:'paper-turn',
     label:'🗞 Paper-Drehung' };
   if (p.fastFalling && !p.grounded) return { kind:'fastfall',
-    label:'⬇⬇ Fastfall' };
+    label:'⬇⬇ Fastfall 3,5×' };
   return { kind:'', label:'' };
 }
 // Sichtbare Form = Hitbox: Beim Ausweichen bleibt es der
@@ -2502,6 +2534,8 @@ export function makePlayer(id, x) {
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, footballApex: false, doubleBall: false,
     fastFalling: false, jumpedAir: false,
+    knockFlightT: 0, knockFlightVx: 0, knockFlightVy: 0,
+    knockRecoverT: 0, lastKnockScale: 1,
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
@@ -4515,6 +4549,30 @@ export function armSpikeBounce(state, attacker, victim) {
   };
   return victim.spikeBounce;
 }
+export function applyKnockback(state, victim, dir, knock = {},
+    percentAfter = victim?.percent ?? PERCENT_SPEC.max) {
+  const scale = knockbackScaleForPercent(percentAfter);
+  victim.lastKnockScale = scale;
+  let vx = dir * (knock.x ?? FIGHT.knockX) * scale;
+  let vy = (knock.y ?? FIGHT.knockY) * scale;
+  victim.knockFlightT = 0; victim.knockRecoverT = 0;
+  if (percentAfter < KNOCKBACK_SPEC.flameBelowPercent &&
+      percentAfter > 0 && !knock.spike && !knock.noFlameFlight) {
+    // Richtung des Schlags bleibt lesbar (Motion-Prinzip),
+    // Betrag exakt 5x Sprint-Max. Kein Richtungswechsel durch
+    // Steuerung waehrend dieser Sekunde.
+    const len = Math.hypot(vx, vy) || 1;
+    const speed = MOVE.sprintSpeed * KNOCKBACK_SPEC.flameSpeedFactor;
+    vx = vx / len * speed; vy = vy / len * speed;
+    victim.knockFlightVx = vx; victim.knockFlightVy = vy;
+    victim.knockFlightT = KNOCKBACK_SPEC.flameSeconds;
+    victim.fastFalling = false;
+    bumpMoveSound(state, 'flameflight');
+  }
+  victim.vx = vx; victim.vy = vy;
+  victim.grounded = false; victim.ducking = false;
+  return { scale, vx, vy, flame: victim.knockFlightT > 0 };
+}
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
   if (victim.coffinT > 0 || victim.screwStunT > 0) return false;
@@ -4678,9 +4736,9 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.powerHits -= 1;
     if (victim.powerHits <= 0) victim.powerT = 0;
     victim.invuln = FIGHT.invuln;
-    victim.vx = dir * (knock.x ?? FIGHT.knockX) * 0.55;
-    victim.vy = knock.y ?? FIGHT.knockY;
-    victim.grounded = false; victim.ducking = false;
+    applyKnockback(state, victim, dir,
+      { ...knock, x:(knock.x ?? FIGHT.knockX) * 0.55 },
+      victim.percent ?? PERCENT_SPEC.max);
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
     victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
     bumpMoveSound(state, 'tank');
@@ -4703,12 +4761,11 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     state.thudLevel = Math.max(0.15, percentDamage / 60);
   }
   victim.invuln = FIGHT.invuln;
-  victim.vx = dir * (knock.x ?? FIGHT.knockX);
-  victim.vy = knock.y ?? FIGHT.knockY;
+  applyKnockback(state, victim, dir, knock, victim.percent);
   victim.spikeBounce = null;
   if (isSpike) {
     const bounce = armSpikeBounce(state, attacker, victim);
-    victim.vy = DAIR_SPEC.spikeVy; // volle Wucht nach unten
+    victim.vy = DAIR_SPEC.spikeVy * victim.lastKnockScale; // volle Wucht, Prozent-skaliert
     victim.vx = (bounce?.side || dir) * 95;
     victim.invuln = Math.max(victim.invuln, DAIR_SPEC.bounceInvuln);
     state.spikeCount = (state.spikeCount || 0) + 1;
@@ -4731,6 +4788,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     : percentDamage > 0
     ? `${attacker.name} trifft ${victim.name}${sweetspot ? ' MAX' : ''} (−${percentDamage} % → ${Math.ceil(victim.percent)} %)`
     : `${attacker.name} trifft ${victim.name}`;
+  if (victim.knockFlightT > 0) state.message += ' 🔥 FLAMMENFLUG!';
   if (victim.percent <= 0) startCoffin(state, attacker, victim);
   return true;
 }
@@ -5005,14 +5063,20 @@ export function stepPlayer(state, p, input, dt) {
   // Sprung = exakt doppelt so schnell fallen. Gehaltenes Runter
   // von vor dem Sprung zaehlt nicht (freshDown-Kante). Steigt er
   // noch, endet der Anstieg und der doppelte Fall beginnt.
-  if (freshDown && !p.grounded && p.jumpedAir && !p.fastFalling &&
+  // Leon 22:37: Fastfall jederzeit frisch aktivierbar, auch
+  // nach Momentum-Cancel und im Fall nach Up Heavy (grauer
+  // Ball), nicht nur nach einem Sprung. Gutes Timing am/nahe
+  // Apex (Lasso-Glow) = 3,5x Fallgeschwindigkeit.
+  if (freshDown && !p.grounded && !p.fastFalling &&
       !p.climbing && !p.poundPhase && p.dodgeT <= 0 &&
       p.heldBy < 0 && !p.holding && p.coffinT <= 0 &&
-      (!p.football || p.doubleBall)) {
+      !(p.knockFlightT > 0) && p.screwStunT <= 0 &&
+      !(input.quickPressed ?? input.attackPressed) &&
+      !(p.attackKind === 'dair' && p.attackT > 0)) {
     p.fastFalling = true;
     if (p.vy < 0) p.vy = 0;
     bumpMoveSound(state, 'fastfall');
-    state.message = `${p.name}: Fastfall – doppelt so schnell runter!`;
+    state.message = `${p.name}: Fastfall – 3,5× so schnell runter!`;
   }
   if (p.grounded) { p.fastFalling = false; p.jumpedAir = false; }
   p.poundLandT = Math.max(0, (p.poundLandT || 0) - dt);
@@ -5119,6 +5183,35 @@ export function stepPlayer(state, p, input, dt) {
     if (p.grounded) p.vx *= Math.max(0, 1 - 7 * dt);
     moveAndCollide(state, p, dt);
     return;
+  }
+  if (p.knockFlightT > 0) {
+    // Flammenflug: exakt 1 s, Geschwindigkeit/Richtung fix,
+    // keine Steuerung/Aktion. Wand/Boden kollidieren normal;
+    // danach Kontrolle + logisches Abklingen (knockRecoverT).
+    p.knockFlightT = Math.max(0, p.knockFlightT - dt);
+    p.vx = p.knockFlightVx; p.vy = p.knockFlightVy;
+    p.shielding = false; p.ducking = false; p.attackT = 0;
+    p.fastFalling = false;
+    moveAndCollide(state, p, dt);
+    if (p.knockFlightT === 0) {
+      p.knockRecoverT = KNOCKBACK_SPEC.recoverSeconds;
+      state.message = `${p.name}: Kontrolle zurück – Momentum klingt ab`;
+    }
+    return;
+  }
+  if (p.knockRecoverT > 0) {
+    // Angenehm/logisch langsamer: exponentielles Abklingen
+    // Richtung normaler Caps, Steuerung wirkt sofort wieder
+    // auf das Momentum (unten normale Luft-/Bodensteuerung).
+    p.knockRecoverT = Math.max(0, p.knockRecoverT - dt);
+    const decay = Math.exp(-2.6 * dt);
+    const capX = MOVE.sprintSpeed;
+    if (Math.abs(p.vx) > capX)
+      p.vx = Math.sign(p.vx) * (capX + (Math.abs(p.vx) - capX) * decay);
+    if (p.vy > MOVE.maxFall)
+      p.vy = MOVE.maxFall + (p.vy - MOVE.maxFall) * decay;
+    else if (p.vy < -MOVE.maxFall)
+      p.vy = -MOVE.maxFall + (p.vy + MOVE.maxFall) * decay;
   }
   if (p.heldBy >= 0) {
     // Festgehalten: keine Aktionen. Mashen verkuerzt Leons
@@ -5456,7 +5549,7 @@ export function stepPlayer(state, p, input, dt) {
   // Shield-Stun sperrt Aktionen, schaltet die Blase aber NICHT ab
   // (Leon): sie bleibt oben und wird nur kleiner, solange man haelt.
   const shieldBubbleLocked = p.shieldBreakT > 0 || p.landingLag > 0;
-  const startDodge = (kind, dodgeDir = 0) => {
+  const startDodge = (kind, dodgeDir = 0) => { cancelFastfall(p);
     p.shielding = false; p.shieldAge = 0; p.ducking = false;
     p.charging = false; // Schild-Abbruch speichert den Fortschritt
     p.dodgeKind = kind; p.dodgeDir = dodgeDir;
@@ -5704,7 +5797,12 @@ export function stepPlayer(state, p, input, dt) {
     p.vy = Math.min(ATTACK_SPEC.missileFall, p.vy + 260 * dt);
   } else if (p.attackKind === 'dair' && p.attackT > 0 && !p.grounded) {
     const pose = dairPose(p);
-    if (pose.phase === 'tuck') p.vy = Math.min(p.vy + 260 * dt, 70);
+    if (p.fastFalling) {
+      // Down-Quick bremst Fastfall nie: 3,5x bleibt bestehen.
+      p.vy = Math.min(MOVE.maxFall * MOVE.fastFallFactor,
+        Math.max(p.vy, MOVE.maxFall) +
+        MOVE.gravity * MOVE.fastFallFactor * dt);
+    } else if (pose.phase === 'tuck') p.vy = Math.min(p.vy + 260 * dt, 70);
     else if (pose.phase === 'strike')
       p.vy = Math.max(p.vy, 230 + 230 * pose.extension);
     else p.vy = Math.min(MOVE.maxFall, p.vy + MOVE.gravity * dt);
@@ -5755,7 +5853,7 @@ export function stepPlayer(state, p, input, dt) {
     p.missileFreezeT > 0 || !!p.poundPhase || p.poundLandT > 0 ||
     recoveryActive ||
     (p.shielding && !upOutOfShield) || p.shieldDropT > 0;
-  const fireCharge = () => {
+  const fireCharge = () => { cancelFastfall(p);
     const ratio = chargeRatio(p.chargeT);
     const percentDamage = chargePercentDamage(p.chargeT);
     const r = chargeBallRadius(ratio);
@@ -5840,7 +5938,7 @@ export function stepPlayer(state, p, input, dt) {
       state.message = `${p.name}: Energiekugel nach oben!`;
     } else if (kind === 'dair') {
       // Beine anziehen statt weiter zu fallen, dann Tritt.
-      p.vy = Math.min(p.vy, 55);
+      if (!p.fastFalling) p.vy = Math.min(p.vy, 55); // Fastfall wird durch Down-Quick nicht langsamer
       bumpMoveSound(state, 'dair');
       state.message = `${p.name}: Spike-Tritt!`;
     } else if (kind === 'dash') p.vx = p.face * 620; // Fast Attack
@@ -5898,7 +5996,7 @@ export function stepPlayer(state, p, input, dt) {
       p.missileFreezeT <= 0 && p.dodgeT <= 0 && !shieldLocked &&
       !quickPressed && !specialPressed && !shieldPressed && !input.jumpPressed &&
       !input.grabPressed && !(p.dropThroughT > 0)) { // Durchfallen != Pound
-    p.poundPhase = 'hover'; p.poundT = POUND_SPEC.hover;
+    cancelFastfall(p); p.poundPhase = 'hover'; p.poundT = POUND_SPEC.hover;
     p.poundUsed = true; p.vx = 0; p.vy = 0; p.ducking = false;
     p.wallSliding = false;
     state.message = `${p.name}: Stampfattacke!`;
@@ -5968,13 +6066,13 @@ export function stepPlayer(state, p, input, dt) {
         p.vx *= CHARGE_SPEC.airSpeedFactor;
         p.vy *= CHARGE_SPEC.airSpeedFactor;
       }
-      p.charging = true; p.attackKind = 'charge';
+      cancelFastfall(p); p.charging = true; p.attackKind = 'charge';
       p.comboStage = 0; p.comboWindow = 0;
       state.message = `${p.name}: Ladungsschuss lädt (${Math.round(chargeRatio(p.chargeT) * 100)}%)`;
     } else if (kind === 'missile' && p.missileCd <= 0) {
       // Seite+Spezial stoppt sofort (Luft+Boden), Freeze bleibt
       // die ganze 0,7-s-Raketen-Animation bestehen (Leon).
-      p.vx = 0; p.vy = 0; p.missileFreezeT = ATTACK_SPEC.missileFreeze;
+      cancelFastfall(p); p.vx = 0; p.vy = 0; p.missileFreezeT = ATTACK_SPEC.missileFreeze;
       startMove('missile'); p.hitDone = true; p.missileCd = 0.95;
       const sh = shoulderPoint(p);
       state.projectiles.push({ kind:'missile', owner:p.id,
@@ -5989,6 +6087,7 @@ export function stepPlayer(state, p, input, dt) {
       // Character fliegt minimal nach oben und kann direkt
       // danach wieder lenken. Am Boden sofortiger Stopp.
       const wasGrounded = p.grounded;
+      cancelFastfall(p); // Unten-B: Momentum-Reset + minimal hoch
       p.vx = 0; p.vy = wasGrounded ? 0 : -190;
       startMove('bomb'); p.hitDone = true; p.bombCd = 0.95;
       state.bombs.push({ owner:p.id, x:p.x + p.w/2, y:p.y + p.h - 10,
@@ -6002,7 +6101,7 @@ export function stepPlayer(state, p, input, dt) {
       // lenken geht beim Fallen, zurueck verwandelt er sich
       // erst bei Bodenkontakt; Angriff erst nach Landung auf
       // einer Oberflaeche, Koepfe zaehlen nicht.
-      p.vx = 0; p.vy = -ATTACK_SPEC.footballJump;
+      cancelFastfall(p); p.vx = 0; p.vy = -ATTACK_SPEC.footballJump;
       p.football = true; p.footballApex = false; p.doubleBall = false; p.screwUsed = true;
       triggerSpinWhoosh(state, p, 1);
       p.screwTarget = -1; p.screwHitsDone = 0; p.screwNextHitT = 0;
@@ -6846,7 +6945,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     return input;
   }
   if (level >= 4 && !me.grounded && me.jumpedAir &&
-      !me.fastFalling && me.vy > -90 && me.attackT <= 0 &&
+      !me.fastFalling && !(me.knockFlightT>0) && me.vy > -90 && me.attackT <= 0 &&
       !me.poundPhase && !me.charging &&
       (targetY > me.y + 150 || (foe.grounded && foeDy > 130 &&
         Math.abs(foeDxRaw) < 190)) && rollT(0.3 + level * 0.06)) {
@@ -9411,6 +9510,25 @@ if (typeof document !== 'undefined') {
       // drawCannonFx, in Kanonen-Tiefe (Leon).
       // Stampfattacke sichtbar: Speed-Lines im Sturz, Hitbox =
       // Koerperunterseite, Landungs-Ring = Stosswellen-Hitbox.
+      if (p.knockFlightT > 0) {
+        // Flammen um den Character (Effekt, keine Overlay-
+        // Animation): Zungen entgegen der Flugrichtung, klar
+        // als unkontrollierter Flammenflug lesbar.
+        const ang = Math.atan2(p.knockFlightVy, p.knockFlightVx);
+        ctx.save(); ctx.translate(cx, y + p.h / 2); ctx.rotate(ang);
+        for (let i = 0; i < 18; i++) {
+          const ph = (state.t * 7 + i / 18) % 1;
+          const yy = Math.sin(i * 2.7) * 42;
+          const len = 34 + ph * 58;
+          ctx.fillStyle = i % 3 ? 'rgba(249,115,22,.78)' : 'rgba(253,224,71,.9)';
+          ctx.beginPath();
+          ctx.moveTo(-18, yy - 7); ctx.lineTo(-18 - len, yy);
+          ctx.lineTo(-18, yy + 7); ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(254,215,170,.9)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(0, 0, 38, 54, 0, 0, 7); ctx.stroke();
+        ctx.restore();
+      }
       if (p.fastFalling && !p.grounded) {
         ctx.strokeStyle = 'rgba(125,211,252,.8)'; ctx.lineWidth = 3;
         ctx.lineCap = 'round';
@@ -11223,7 +11341,7 @@ if (typeof document !== 'undefined') {
       if (bellCtx.state === 'suspended') bellCtx.resume();
       const t0 = bellCtx.currentTime, vol = (state.soundVolume ?? 0.7) * 0.20;
       const spec = { step:[180,120,.05], sprintstep:[220,140,.05],
-        jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15], fastfall:[1100,260,.22], ballcancel:[900,1500,.12],
+        jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15], fastfall:[1100,260,.22], flameflight:[180,720,1.0], ballcancel:[900,1500,.12],
         walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
         ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
         grab:[240,160,.10], whipthrow:[1400,320,.16], whipcrack:[2600,700,.14], poundcancel:[500,900,.14], coin:[988,1568,.18],
@@ -11247,6 +11365,18 @@ if (typeof document !== 'undefined') {
         airthrowkick:[300,90,.22], airthrowup:[420,980,.24],
         airthrowball:[880,320,.20], airthrowdownlift:[300,760,.18],
         airthrowdownslam:[760,140,.24] }[kind] || [400,600,.1];
+      if (kind === 'flameflight') {
+        const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(1.0);
+        const nf = bellCtx.createBiquadFilter(); nf.type='bandpass'; nf.Q.value=.7;
+        nf.frequency.setValueAtTime(500,t0);
+        nf.frequency.exponentialRampToValueAtTime(1600,t0+.35);
+        nf.frequency.exponentialRampToValueAtTime(420,t0+1.0);
+        const ng = bellCtx.createGain();
+        ng.gain.setValueAtTime(0.0001,t0);
+        ng.gain.exponentialRampToValueAtTime(vol*2.2,t0+.06);
+        ng.gain.exponentialRampToValueAtTime(0.0001,t0+1.0);
+        src.connect(nf); nf.connect(ng); ng.connect(bellCtx.destination); src.start(t0);
+      }
       if (kind === 'whipcrack' || kind === 'whipthrow') {
         // Peitschenhieb: Noise-Snap + scharfer Crack; Wurf:
         // abfallendes Zischen der Laser-Schnur (Leon).
@@ -12330,5 +12460,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-84',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-85',{updateViaCache:'none'}).catch(() => {});
 }

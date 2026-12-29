@@ -13,7 +13,7 @@ function setup(){const s=makeState('2p',{enemyCount:0});
   run(s,idle,40); const p=s.players[0];
   p.x=400;p.face=1;p.vx=p.vy=0;s.players[1].x=1100;
   s.sprite.active=false; return {s,p};}
-ok(MOVE.fastFallFactor===2,'Fastfall exakt 2x');
+ok(MOVE.fastFallFactor===3.5,'Fastfall exakt 3,5x');
 // Sprung, dann frisch runter: doppelte Schwerkraft + Kappe
 {
   const {s,p}=setup();
@@ -23,8 +23,8 @@ ok(MOVE.fastFallFactor===2,'Fastfall exakt 2x');
   const vy0=p.vy;
   step(s,[{...idle,down:true},idle],DT);
   ok(p.fastFalling,'frisch runter = Fastfall');
-  ok(Math.abs(p.vy-(Math.max(vy0,0)+MOVE.gravity*2*DT))<0.01,
-    'Schwerkraft exakt doppelt vy='+p.vy);
+  ok(Math.abs(p.vy-(Math.max(vy0,0)+MOVE.gravity*3.5*DT))<0.01,
+    'Schwerkraft exakt 3,5x vy='+p.vy);
   ok(s.moveSoundQueue.includes('fastfall'),'Fastfall-Sound');
   for(let i=0;i<240&&!p.grounded;i++)step(s,[{...idle,down:true},idle],DT);
   ok(p.grounded&&!p.fastFalling,'Landung beendet Fastfall');
@@ -40,22 +40,22 @@ ok(MOVE.fastFallFactor===2,'Fastfall exakt 2x');
   step(s,[{...idle,down:true},idle],DT);
   ok(p.fastFalling,'loslassen + frisch runter = Fastfall');
 }
-// Kein Fastfall ohne Sprung (Kante runterlaufen)
+// Jederzeit neu aktivierbar (Leon 22:37)
 {
   const {s,p}=setup();
   p.y-=220;p.grounded=false;p.jumpedAir=false;p.vy=100;
   step(s,[{...idle,down:true},idle],DT);
-  ok(!p.fastFalling,'ohne Sprung kein Fastfall');
+  ok(p.fastFalling,'jederzeit frisch aktivierbar, auch ohne Sprung');
 }
 // Kappe exakt 2x maxFall
 {
   const {s,p}=setup();
-  p.y=120;p.grounded=false;p.jumpedAir=true;p.vy=MOVE.maxFall;
+  p.y=-900;p.grounded=false;p.jumpedAir=true;p.vy=MOVE.maxFall;
   step(s,[{...idle,down:true},idle],DT);
   run(s,{...idle,down:true},29);
-  p.vy=MOVE.maxFall*2-5; step(s,[{...idle,down:true},idle],DT);
-  ok(p.vy<=MOVE.maxFall*2+0.01&&p.vy>MOVE.maxFall,
-    'Fallkappe doppelt vy='+p.vy.toFixed(0));
+  p.vy=MOVE.maxFall*3.5-5; step(s,[{...idle,down:true},idle],DT);
+  ok(p.vy<=MOVE.maxFall*3.5+0.01&&p.vy>MOVE.maxFall,
+    'Fallkappe 3,5x vy='+p.vy.toFixed(0));
 }
 // Lasso-Glow: Sprite in Reichweite, ausgefahren, Fastfall-Timing
 {
@@ -116,7 +116,7 @@ for(const [name,extra] of [['neutral',{}],['vorne',{right:true}],
   p.fastFalling=true;p.jumpedAir=true;
   ok(stateChecksum(s)!==a,'Checksum Fastfall');
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  ok(html.includes('Fastfall')&&html.includes('doppelt so schnell'),
+  ok(html.includes('Fastfall')&&html.includes('3,5× so schnell'),
     'Hilfe Fastfall');
   ok(html.includes('cancelt die Ball-Animation'),'Hilfe Ball-Cancel');
   ok(html.includes('Aufleuchten des Lassos'),'Hilfe Lasso-Glow');

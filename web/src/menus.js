@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-84';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-84';
+import { MAPS } from './maps.js?v=online-85';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-85';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-84';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-84';
+  from './device-tts.js?v=online-85';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-85';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-84';
+  from './chat.js?v=online-85';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-84';
+  from './online.js?v=online-85';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-84';
+  from './autosave.js?v=online-85';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-84';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-85';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-84';
+  disconnectDirectController } from './direct-controller.js?v=online-85';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1699,12 +1699,20 @@ function youtubeEmbedUrl(id){
 function applyYoutubeMiniPos(){
   const panel=$('youtubeMini'); if(!panel) return;
   const pos=selection.youtubeMiniPos||{};
-  const w=Math.max(220,Math.min(560,Number(pos.w)||320));
-  panel.style.width=Math.min(w,innerWidth-12)+'px';
-  const maxX=Math.max(6,innerWidth-panel.offsetWidth-6);
-  const maxY=Math.max(6,innerHeight-panel.offsetHeight-6);
+  // Frei verformbarer Frame (Leon): Breite UND Hoehe getrennt
+  // gespeichert. Das Video fuellt den Frame komplett und wird
+  // von YouTube selbst lettergeboxt (Balken groesser/kleiner,
+  // nie verzogen/verschoben). Alte Positionen ohne h bekommen
+  // die 16:9-Hoehe zur gespeicherten Breite.
+  const w=Math.max(160,Math.min(innerWidth-12,Number(pos.w)||320));
+  const h=Math.max(100,Math.min(innerHeight-12,
+    Number(pos.h)||Math.round(w*9/16)+24));
+  panel.style.width=w+'px';
+  panel.style.height=h+'px';
+  const maxX=Math.max(6,innerWidth-w-6);
+  const maxY=Math.max(6,innerHeight-h-6);
   panel.style.left=Math.max(6,Math.min(maxX,
-    Number.isFinite(pos.x)?pos.x:innerWidth-panel.offsetWidth-12))+'px';
+    Number.isFinite(pos.x)?pos.x:innerWidth-w-12))+'px';
   panel.style.top=Math.max(6,Math.min(maxY,
     Number.isFinite(pos.y)?pos.y:112))+'px';
 }
@@ -1724,12 +1732,6 @@ function syncYoutubeUi(){
   panel?.classList.toggle('minimized',!!selection.youtubeMiniMinimized);
   toggle?.setAttribute('aria-expanded',
     String(!!selection.youtubeMiniOpen));
-  const min=$('youtubeMinimize');
-  if(min){
-    min.textContent=selection.youtubeMiniMinimized?'▔':'▁';
-    min.setAttribute('aria-label',selection.youtubeMiniMinimized
-      ?'Miniplayer wieder öffnen':'Miniplayer minimieren');
-  }
 }
 function enableYoutubeParallel(){
   selection.youtubeParallel=true;
@@ -1769,7 +1771,7 @@ function setYoutubeMini(open,announce=true){
     if(miniInput) miniInput.value=raw;
     $('youtubeMiniForm')?.classList.add('hidden');
     $('youtubeFrameWrap')?.classList.remove('hidden');
-    youtubeStatus('▶️ YouTube läuft im Fenster – Spiel und Touch daneben bleiben frei. Kopfleiste ziehen = verschieben.');
+    youtubeStatus('▶️ YouTube läuft im Fenster – Spiel und Touch daneben bleiben frei. Rand ziehen = bewegen, Ecken ziehen = frei verformen.');
     frame.src=youtubeEmbedUrl(id);
     clearTimeout(youtubeReadyTimer);
     youtubeReadyTimer=setTimeout(()=>{
@@ -1800,9 +1802,11 @@ $('youtubeToggle')?.addEventListener('click',e=>{
     selection.youtubeMiniMinimized=false; syncYoutubeUi();
     saveSelection(); requestAnimationFrame(applyYoutubeMiniPos);
   }else if(selection.youtubeMiniOpen){
-    // Ein Tap auf den sichtbaren Knopf minimiert das laufende
-    // Video, statt es zu stoppen; erneuter Tap holt es zurueck.
-    selection.youtubeMiniMinimized=true; syncYoutubeUi(); saveSelection();
+    // Laufendes Video: ▶ oeffnet/schliesst nur das Panel
+    // (Link aendern, Minimieren, Schliessen) als Overlay,
+    // das Video laeuft dahinter weiter.
+    $('youtubeMiniForm')?.classList.toggle('hidden');
+    requestAnimationFrame(applyYoutubeMiniPos);
   }else{
     openYoutubePanel(true);
     if(selection.youtubeUrl)
@@ -1823,16 +1827,9 @@ $('youtubePaste')?.addEventListener('click',async()=>{
     $('youtubeMiniUrl')?.focus({preventScroll:true});
   }
 });
-$('youtubeEdit')?.addEventListener('click',()=>{
-  selection.youtubeMiniMinimized=false;
-  $('youtubeMiniForm')?.classList.toggle('hidden');
-  syncYoutubeUi(); saveSelection();
-  requestAnimationFrame(applyYoutubeMiniPos);
-});
 $('youtubeMinimize')?.addEventListener('click',()=>{
-  selection.youtubeMiniMinimized=!selection.youtubeMiniMinimized;
+  selection.youtubeMiniMinimized=true;
   syncYoutubeUi(); saveSelection();
-  requestAnimationFrame(applyYoutubeMiniPos);
 });
 $('youtubeOpen')?.addEventListener('click',()=>setYoutubeMini(true));
 $('youtubeClose')?.addEventListener('click',()=>setYoutubeMini(false));
@@ -1861,36 +1858,56 @@ addEventListener('message',e=>{
     requestAnimationFrame(applyYoutubeMiniPos);
   }
 });
-for(const [id,delta] of [['youtubeSmaller',-60],['youtubeBigger',60]]){
-  $(id)?.addEventListener('click',()=>{
-    const pos=selection.youtubeMiniPos||{};
-    selection.youtubeMiniPos={...pos,
-      w:Math.max(220,Math.min(560,(Number(pos.w)||320)+delta))};
-    saveSelection(); applyYoutubeMiniPos();
-  });
-}
 {
-  const panel=$('youtubeMini'), head=$('youtubeMiniHead');
+  // Keine eigenen Steuer-Elemente im Player (Leon): schmaler
+  // transparenter Rand ziehen = frei bewegen, unsichtbare
+  // Eck-Griffe ziehen = frei gross/klein + verformen. Die
+  // Videoflaeche selbst gehoert komplett YouTubes Bedienung.
+  const panel=$('youtubeMini');
   let drag=null;
-  head?.addEventListener('pointerdown',e=>{
-    if(e.target.closest('button')) return;
-    drag={id:e.pointerId,dx:e.clientX-panel.offsetLeft,
-      dy:e.clientY-panel.offsetTop};
-    head.setPointerCapture?.(e.pointerId);
+  const startDrag=(e,mode)=>{
+    drag={id:e.pointerId,mode,sx:e.clientX,sy:e.clientY,
+      x:panel.offsetLeft,y:panel.offsetTop,
+      w:panel.offsetWidth,h:panel.offsetHeight};
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     e.preventDefault(); e.stopPropagation();
+  };
+  panel?.addEventListener('pointerdown',e=>{
+    // Nur der Rand (Panel selbst, nicht Video/Formular/Griffe)
+    // bewegt das Fenster.
+    if(e.target!==panel) return;
+    startDrag(e,'move');
   });
-  head?.addEventListener('pointermove',e=>{
+  for(const grip of document.querySelectorAll('[data-yt-resize]'))
+    grip.addEventListener('pointerdown',e=>
+      startDrag(e,grip.dataset.ytResize));
+  const onMove=e=>{
     if(!drag||e.pointerId!==drag.id) return;
-    selection.youtubeMiniPos={...(selection.youtubeMiniPos||{}),
-      x:e.clientX-drag.dx,y:e.clientY-drag.dy};
+    const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
+    let {x,y,w,h}=drag;
+    if(drag.mode==='move'){ x+=dx; y+=dy; }
+    else{
+      if(drag.mode.includes('e')) w+=dx;
+      if(drag.mode.includes('s')) h+=dy;
+      if(drag.mode.includes('w')){ w-=dx; x+=dx; }
+      if(drag.mode.includes('n')){ h-=dy; y+=dy; }
+      // Mindest-/Maximalgroesse, ohne dass die Gegenkante springt
+      const cw=Math.max(160,Math.min(innerWidth-12,w));
+      const ch=Math.max(100,Math.min(innerHeight-12,h));
+      if(drag.mode.includes('w')) x+=w-cw;
+      if(drag.mode.includes('n')) y+=h-ch;
+      w=cw; h=ch;
+    }
+    selection.youtubeMiniPos={x,y,w,h};
     applyYoutubeMiniPos(); e.preventDefault();
-  });
+  };
   const endDrag=e=>{
     if(!drag||e.pointerId!==drag.id) return;
-    drag=null; saveSelection();
+    drag=null; saveSelection(); // Position/Breite/Hoehe AutoSave
   };
-  head?.addEventListener('pointerup',endDrag);
-  head?.addEventListener('pointercancel',endDrag);
+  panel?.addEventListener('pointermove',onMove);
+  panel?.addEventListener('pointerup',endDrag);
+  panel?.addEventListener('pointercancel',endDrag);
   panel?.addEventListener('pointerdown',e=>e.stopPropagation());
   panel?.addEventListener('touchstart',e=>e.stopPropagation(),
     {passive:true});
@@ -7688,4 +7705,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-84',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-85',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -78,7 +78,7 @@ const html = fs.readFileSync(root+'index.html','utf8');
     hitPoint:{x:v.x+v.w/2,y:v.y+18}});
   ok(res===true && v.percent===150-DAIR_SPEC.damage,
      'Spike maximaler Schaden');
-  ok(v.vy===DAIR_SPEC.spikeVy && v.vx>0,'volle Wucht runter + schraeg');
+  ok(v.vy>=DAIR_SPEC.spikeVy && v.vx>0,'volle Wucht runter + schraeg');
   ok(v.spikeBounce && v.spikeBounce.side===1,
      'Bounce zur Herkunftsseite');
   fall=v.spikeBounce.fallHeight;

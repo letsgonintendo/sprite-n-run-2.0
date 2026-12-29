@@ -40,7 +40,7 @@ ok(miniScaleDamage(0) === 0,'Kein Schaden bleibt kein Schaden');
   ok(hurt(s, mini, v, 1, { percentDamage: 20, x: 400, y: -300 }) === true,
     'Mini-Treffer landet');
   ok(v.percent === 140,'Mini macht 10 statt 20 Prozent-Schaden');
-  ok(v.vx === 200 && v.vy === -150,'Mini-Knockback halbiert');
+  ok(Math.abs(v.vx-216)<0.01 && Math.abs(v.vy+162)<0.01,'Mini-Knockback halbiert + Prozent-Skalierung');
 }
 // Normaler Character bleibt volle Staerke
 {
@@ -49,7 +49,7 @@ ok(miniScaleDamage(0) === 0,'Kein Schaden bleibt kein Schaden');
   ok(hurt(s, s.players[1], v, 1,
     { percentDamage: 20, x: 400, y: -300 }) === true,
     'Normaler Treffer landet');
-  ok(v.percent === 130 && v.vx === 400 && v.vy === -300,
+  ok(v.percent === 130 && Math.abs(v.vx-464)<0.01 && Math.abs(v.vy+348)<0.01,
     'Normaler Character volle Staerke');
 }
 // Schild-Schaden des Mini-Treffers ebenfalls halb
