@@ -186,6 +186,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('online-39')&&sw.includes('online-39')&&
-   sw.includes('src/music.js?v=online-39'),'Cache-Bust');
+ok(html.includes('online-40')&&sw.includes('online-40')&&
+   sw.includes('src/music.js?v=online-40'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);

@@ -202,8 +202,8 @@ ok(!menus.includes("key:'touchVisibility'")&&
 ok(menus.includes('map:selection.course'),'gewaehlte Map wird gestartet');
 ok(html.includes('17 Maps aus Version 1')&&html.includes('Power-Dose'),
    'Hilfe Maps/Items aktuell');
-ok(html.includes('online-39')&&sw.includes('online-39')&&
-   sw.includes('src/maps.js?v=online-39'),'Cache-Bust online-39');
+ok(html.includes('online-40')&&sw.includes('online-40')&&
+   sw.includes('src/maps.js?v=online-40'),'Cache-Bust online-40');
 // Geraete-Modus: nur Controller (C1=P1, C2=P2) vs Tastatur+Controller
 ok(inputAssignment(0,'2p','controller').padIndex===0 &&
    inputAssignment(1,'2p','controller').padIndex===1 &&

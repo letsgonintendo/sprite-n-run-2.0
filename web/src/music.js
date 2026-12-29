@@ -456,7 +456,7 @@ export function createMusicEngine(options = {}) {
     ctx = created;
     // Master-Kette: Gain -> Kompressor/Limiter -> Ausgang. Reverb
     // (Convolver, generierter Impuls) und Feedback-Delay als Sends.
-    // Kein Ducking (Leon online-39): Pad/Arp-Bus bleibt immer
+    // Kein Ducking (Leon online-40): Pad/Arp-Bus bleibt immer
     // exakt auf Gain 1, Master exakt auf eingestellter Lautstaerke.
     master = ctx.createGain();
     master.gain.value = muted ? 0 : volume;
@@ -718,7 +718,7 @@ export function createMusicEngine(options = {}) {
         // Neustart-Intro, Hook bleibt im Takt (Menü <-> Einstellungen).
         const oldBar = step >= theme.loopStartStep
           ? Math.floor((step - theme.loopStartStep) / 8) : 0;
-        // Themenwechsel ohne Master-Dip/Ducking (Leon online-39):
+        // Themenwechsel ohne Master-Dip/Ducking (Leon online-40):
         // Lautstaerke bleibt exakt die eingestellte.
         theme = MUSIC_THEMES[pendingTheme];
         pendingTheme = null;

@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-39): kostenlos, ohne eigenen
+// Sprite N Run 2.0 Online (online-40): kostenlos, ohne eigenen
 // Server und ohne Account.
 //
 // Transport: MQTT ueber WSS (oeffentliche Broker, kein UDP noetig).
@@ -368,13 +368,13 @@ export function preloadPeerJs() {
 }
 
 // ---------------------------------------------------------------------------
-// MQTT-ueber-WSS-Transport (online-39, Standard). Minimaler MQTT-
+// MQTT-ueber-WSS-Transport (online-40, Standard). Minimaler MQTT-
 // 3.1.1-Client, kein Account, keine Keys. Alle erreichbaren Broker
 // parallel, Nachrichten dedupliziert (Sender-ID + Sequenz), Inputs
-// gebuendelt (Flush alle 50 ms, Rate-Limit-sicher). Topics aus Raum-Code abgeleitet:
+// gebundelt (Flush alle 16 ms, Inputs urgent/sofort). Topics aus Raum-Code abgeleitet:
 // snr2/room/<CODE>/h (Host->Gast), .../g (Gast->Host).
 // ---------------------------------------------------------------------------
-// online-39: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
+// online-40: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
 // Browser erreicht 8084/8884/8081 nicht, Proxy/Port). Gemessen
 // von hier: MQTT-WSS auf 443 geht nur bei shiftr.io (oeffentlicher
 // Demo-Broker, Login public/public ist oeffentlich dokumentiert,
@@ -441,7 +441,7 @@ export function mqttParsePublish(bytes) {
     b.slice(i + tlen, i - 2 + len));
   return { topic, payload, retain: (b[0] & 1) === 1 };
 }
-// online-39 FIX (Leon-Test FBF4TP, beide konnten sich nicht
+// online-40 FIX (Leon-Test FBF4TP, beide konnten sich nicht
 // bewegen): Broker duerfen mehrere MQTT-Pakete in EINEN
 // WebSocket-Frame packen oder ein Paket auf mehrere Frames
 // splitten. Der alte Parser las nur das erste Paket pro Frame -
@@ -506,7 +506,7 @@ function snrMqttClient(cfg, opts) {
     ws.onopen = () => { try { ws.send(mqttConnectPacket(clientId, username, password)); } catch {} };
     const parser = createMqttStreamParser();
     ws.onmessage = (e) => {
-      // Alle MQTT-Pakete im Frame verarbeiten (online-39).
+      // Alle MQTT-Pakete im Frame verarbeiten (online-40).
       for (const pkt of parser.feed(new Uint8Array(e.data))) {
         if (pkt.kind === 'connack') {
           if (pkt.rc !== 0) { try { ws.close(); } catch {} return; }
@@ -698,7 +698,7 @@ function snrMqttTransport(opts) {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
         flush();
       } else if (!flushTimer) {
-        flushTimer = setTimeout(flush, 50);
+        flushTimer = setTimeout(flush, 16);
       }
       return true;
     },
@@ -720,7 +720,7 @@ function snrMqttTransport(opts) {
 
 
 // ---------------------------------------------------------------------------
-// Cloudflare-Transport (online-39, Leon: kostenlos einrichten).
+// Cloudflare-Transport (online-40, Leon: kostenlos einrichten).
 // Eigener Worker + Durable Objects ueber WSS 443, sobald eine
 // Server-URL gesetzt ist (Auto-Save). Protokoll identisch zum
 // MQTT-Transport (Envelope s+q+d), Server relayt + dedupliziert.
@@ -1061,7 +1061,7 @@ export function createOnlineSession(options = {}) {
         { ...opts, serverUrl: options.serverUrl });
   const rand = typeof options.rand === 'function' ? options.rand : Math.random;
   const now = typeof options.now === 'function' ? options.now : Date.now;
-  const pingIntervalMs = options.pingIntervalMs ?? 2000;
+  const pingIntervalMs = options.pingIntervalMs ?? 1000;
   const reconnectDelays = Array.isArray(options.reconnectDelays)
     ? options.reconnectDelays : [1000, 2000, 4000];
   const manualIceTimeoutMs = options.manualIceTimeoutMs ?? 4000;
@@ -1089,6 +1089,7 @@ export function createOnlineSession(options = {}) {
   let lastPongAt = 0;
   let codeRegenerations = 0;
   let rttMs = null;
+  let jitterMs = 0; // EWMA der RTT-Abweichung (online-40)
   let pending = null;         // {resolve, reject} für host()/join()
   let relayActive = false;    // aktueller Transport läuft über Relay
   let relayTried = false;     // Relay-Umschaltung schon verbraucht
@@ -1150,7 +1151,7 @@ export function createOnlineSession(options = {}) {
     if (!(pingIntervalMs > 0)) return;
     pingTimer = setInterval(() => {
       if (sm.state() !== 'connected') return;
-      // V13.4 Dead-Peer: >15s kein Pong (online-39: 6s war
+      // V13.4 Dead-Peer: >15s kein Pong (online-40: 6s war
       // unter Input-Last/Broker-Jitter zu knapp -> Lobby-Rueckfall) -> Drop + Reconnect statt ewig warten
       if (lastPongAt && now() - lastPongAt > 15000) { handleDrop('network', 'Verbindung zum Mitspieler verloren.'); return; }
       rawSend(encodeMessage({ type: '__ping', t: now() }), true);
@@ -1183,6 +1184,9 @@ export function createOnlineSession(options = {}) {
       lastPongAt = now();
       if (Number.isFinite(msg.t)) {
         const sample = Math.max(0, now() - msg.t);
+        if (rttMs !== null)
+          jitterMs = Math.round(jitterMs * 0.8 +
+            Math.abs(sample - rttMs) * 0.2);
         rttMs = rttMs === null ? sample : Math.round(rttMs * 0.7 + sample * 0.3);
       }
       return;
@@ -1572,6 +1576,7 @@ export function createOnlineSession(options = {}) {
     // Gemessene Roundtrip-Zeit in ms (geglättet) oder null, solange kein
     // Pong da ist. Halbiert ist grob die Einweg-Latenz.
     pingMs: () => rttMs,
+    jitterMs: () => jitterMs,
     peer: () => transport?.peer?.() || null,
     remotePeerId: () => transport?.remotePeerId?.() || null,
 
@@ -1710,7 +1715,7 @@ export function createLockstep(options = {}) {
       frame++;
       return out;
     },
-    // Solo-Weiterspiel (Leon online-39): Mitspieler nur in
+    // Solo-Weiterspiel (Leon online-40): Mitspieler nur in
     // der Lobby, alle anderen spielen ohne Pause weiter.
     // Remote-Input neutral, lokaler Input wie eingeplant.
     takeSolo() {
@@ -1724,21 +1729,59 @@ export function createLockstep(options = {}) {
     bufferedRemote: () => remote.size,
   };
 }
-// Input-Pakete mit Redundanz (online-39): Statt jeden Frame
+// Input-Pakete mit Redundanz (online-40): Statt jeden Frame
 // einzeln zu senden (ein verlorenes Broker-Paket = Lockstep
 // steht fuer immer), geht alle INPUT_PACKET_EVERY Frames ein
 // Paket mit den letzten INPUT_PACKET_WINDOW Masken raus.
 // Einzelne Verluste heilen sich im naechsten Paket selbst;
 // groessere Luecken holt der Resync (history bleibt komplett).
-export const INPUT_PACKET_EVERY = 6;
-export const INPUT_PACKET_WINDOW = 42;
+export const INPUT_PACKET_EVERY = 3; // 25 ms bei 120 Hz
+export const INPUT_PACKET_WINDOW = 30; // 250 ms Redundanz
+// Adaptives Input-Delay (online-40): halbe RTT + Jitter-Puffer
+// (2,5x gemessener Jitter, 35..110 ms) + Paket-Kadenz, statt
+// pauschal +150 ms. Bei 497 ms Ping/Jitter 20: 39 statt 48
+// Frames; bei 160 ms Ping: 17 statt 28 Frames.
+export function adaptiveDelayFrames(rttMs, jitterMs = 0) {
+  const rtt = Number.isFinite(rttMs) ? rttMs : 160;
+  const jit = Number.isFinite(jitterMs) ? jitterMs : 0;
+  const buffer = Math.max(35, Math.min(110, jit * 2.5));
+  return Math.max(12, Math.min(44,
+    Math.ceil((rtt / 2 + buffer + 25) / (1000 / 120))));
+}
+// Kompakte RLE-Kodierung der Masken (online-40): Laeufe als
+// "maske36.anzahl36,..." - gehaltene Richtung = 1 Lauf statt
+// 30 Zahlen. Alt-Clients bekommen weiter ms[] (siehe menus.js).
+export function encodeInputRuns(masks) {
+  const runs = [];
+  for (const m of masks) {
+    const v = m | 0;
+    if (runs.length && runs[runs.length - 1][0] === v)
+      runs[runs.length - 1][1]++;
+    else runs.push([v, 1]);
+  }
+  return runs.map(([v, c]) =>
+    v.toString(36) + (c > 1 ? '.' + c.toString(36) : '')).join(',');
+}
+export function decodeInputRuns(r) {
+  if (typeof r !== 'string' || !r || r.length > 4096) return null;
+  const out = [];
+  for (const part of r.split(',')) {
+    const [vs, cs] = part.split('.');
+    const v = parseInt(vs, 36), c = cs ? parseInt(cs, 36) : 1;
+    if (!Number.isFinite(v) || !Number.isFinite(c) ||
+        c < 1 || c > 4800) return null;
+    for (let i = 0; i < c; i++) out.push(v | 0);
+    if (out.length > 4800) return null;
+  }
+  return out;
+}
 export function inputPacketMessage(history, frame,
     window = INPUT_PACKET_WINDOW) {
   const end = Math.max(0, Math.floor(frame) || 0);
   const start = Math.max(0, end - Math.max(1, window) + 1);
   const ms = [];
   for (let f = start; f <= end; f++) ms.push((history?.[f] ?? 0) | 0);
-  return { type: 'i', f: start, ms };
+  return { type: 'i', f: start, ms, r: encodeInputRuns(ms) };
 }
 // Resync-Antwort: Masken ab fromFrame, gedeckelt pro Nachricht.
 export function inputResyncMessages(history, fromFrame,
@@ -1759,7 +1802,10 @@ export function inputResyncMessages(history, fromFrame,
 export function applyInputMessage(msg, push) {
   if (!msg || typeof push !== 'function') return 0;
   let applied = 0;
-  if (Array.isArray(msg.ms) && Number.isInteger(msg.f)) {
+  const runs = Number.isInteger(msg.f) ? decodeInputRuns(msg.r) : null;
+  if (runs) {
+    runs.forEach((m, i) => { push(msg.f + i, m); applied++; });
+  } else if (Array.isArray(msg.ms) && Number.isInteger(msg.f)) {
     msg.ms.forEach((m, i) => {
       if (Number.isFinite(m)) { push(msg.f + i, m | 0); applied++; }
     });
@@ -1768,7 +1814,7 @@ export function applyInputMessage(msg, push) {
   }
   return applied;
 }
-// Voice ueber denselben 443-WSS-Weg (online-39, Leon-Test):
+// Voice ueber denselben 443-WSS-Weg (online-40, Leon-Test):
 // PeerJS-ICE scheitert im Cloud-Browser wie beim Spiel, darum
 // Audio als kleine Pakete ueber den Raum-Transport. 8 kHz
 // mu-Law, 100 ms pro Paket (~1,1 KB Base64), nur bei Sprache
@@ -1789,7 +1835,7 @@ export function mulawDecodeSample(byte) {
   const mag = (b & 0x7f) / 127;
   return sign * (Math.pow(1 + MU, mag) - 1) / MU;
 }
-// Eigenes Sprech-Feedback (Leon online-39): leise Stimme muss
+// Eigenes Sprech-Feedback (Leon online-40): leise Stimme muss
 // sofort gruen zeigen. lvl ist RMS*3; adaptive Schwelle ueber
 // dem Rauschboden, absolute Untergrenze sehr niedrig.
 export function speakingLevelDecision(lvl, noiseFloor = 0) {
@@ -1822,7 +1868,7 @@ export function voiceDecodeChunk(b64) {
     out[i] = mulawDecodeSample(bin.charCodeAt(i));
   return out;
 }
-// KI-Stimme (online-39, Leon): kurze Sprech-Nachricht, auf dem
+// KI-Stimme (online-40, Leon): kurze Sprech-Nachricht, auf dem
 // Empfaenger-Geraet per speechSynthesis (deutsch) gesprochen,
 // klar als KI-Stimme gekennzeichnet, kein echtes Mikrofon.
 export const TTS_MAX_CHARS = 400;
@@ -2151,7 +2197,7 @@ export function addFriendLocal(list, name, code) {
     name: String(name || 'Freund').slice(0, 24) });
   return { friends, error: null };
 }
-// Spieler in der Lobby (Leon online-39): Status exakt aus den
+// Spieler in der Lobby (Leon online-40): Status exakt aus den
 // lokal gespeicherten Freunden/Blockierten. Kein Server noetig,
 // der Freundescode kommt im Hello des Mitspielers mit.
 export function lobbyPlayerRelation({ ownCode, code, friends,
@@ -2308,7 +2354,7 @@ export function filterLobbies(list, filters = {}) {
     (filters.rounds === 'any' || !filters.rounds ||
       e.rounds === Number(filters.rounds)));
 }
-// Directory ueber MQTT-WSS (online-39): Host publiziert seine
+// Directory ueber MQTT-WSS (online-40): Host publiziert seine
 // offene Lobby retained auf snr2/lobby/<CODE> + Heartbeat,
 // Liste abonniert snr2/lobby/+ und fuellt sich mit erstellten
 // Lobbys; leer nur, wenn es keine gibt (Leon). TTL filtert

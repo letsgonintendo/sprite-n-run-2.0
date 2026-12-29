@@ -1,4 +1,4 @@
-// Audio/Mikrofon-Ausrichtung (Leon online-39): Lautstaerke
+// Audio/Mikrofon-Ausrichtung (Leon online-40): Lautstaerke
 // und Mikrofon exakt uebereinander, gleiche Kanten.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ ok(html.indexOf('id="audioList"') < html.indexOf('id="voiceAllow"'),
 ok(css.includes('#screenAudio>*{flex:none}'), 'Lautstaerke-Tabelle wird nicht zusammengedrueckt');
 console.log(`audio-layout: ${n} checks ok`);
 
-// Kein Ducking (Leon online-39): Musik/Sounds bleiben beim
+// Kein Ducking (Leon online-40): Musik/Sounds bleiben beim
 // Sprechen, bei /t und STT exakt auf den eingestellten
 // Lautstaerken. iOS-Audio-Session explizit, Mikrofon ohne
 // Voice-Processing, keine Sidechain-/Master-Absenkung.
