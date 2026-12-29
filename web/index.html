@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-23">
+  <link rel="stylesheet" href="styles.css?v=online-24">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -413,7 +413,7 @@
           </div>
         </section>
 
-        <!-- Spieler in der Lobby (Leon online-23): eigene
+        <!-- Spieler in der Lobby (Leon online-24): eigene
              Einstellungs-Kategorie, auch aus Pause im Spiel
              erreichbar. Alle Lobby-Spieler im Spiel-Stil. -->
         <section class="screen screen--lobby-players hidden" id="screenLobbyPlayers" data-screen="lobbyPlayers" aria-label="Spieler in der Lobby">
@@ -992,12 +992,12 @@
             <span class="menu-sub">Voice nutzt Mikrofon/Lautsprecher von hier. Push-to-Talk: Knopf gedrückt halten.</span>
             <button class="menu-item menu-bar hidden" id="voicePttHold" type="button">🎤 Gedrückt halten zum Sprechen</button>
             <button class="menu-item menu-bar" id="voiceTestTone" type="button">🔔 Testton an Mitspieler senden</button>
-            <label class="voice-row">🤖 Live-TTS Nachricht (beliebiger deutscher Text)
-              <input class="menu-input" id="voiceTtsText" type="text" maxlength="400" value="Hallo Leon, wir reden jetzt live miteinander." aria-label="Live-TTS Nachricht">
+            <label class="voice-row">🤖 KI-Stimme Nachricht (beliebiger deutscher Text)
+              <input class="menu-input" id="voiceTtsText" type="text" maxlength="400" value="Hallo Leon, wir reden jetzt live miteinander." aria-label="KI-Stimme Nachricht">
             </label>
-            <button class="menu-item menu-bar" id="voiceTtsSend" type="button">🤖 Live-TTS an Mitspieler senden</button>
+            <button class="menu-item menu-bar" id="voiceTtsSend" type="button">🤖 KI-Stimme an Mitspieler senden</button>
             <button class="menu-item menu-bar" id="voiceTtsStop" type="button">⏹ KI-Stimme unterbrechen</button>
-            <span class="menu-sub">Eigene Live-Text-to-Speech-Software im Spiel: Text wird sofort zu echten Audio-Chunks und läuft über den Voice-Kanal in Lobby und Match.</span>
+            <span class="menu-sub">Echte deutsche Geräte-Stimme (kostenlos, kein Account): Nur der Text läuft über den Voice-Kanal, gesprochen wird lokal auf dem Gerät des Mitspielers – in Lobby und Match.</span>
             <span class="menu-sub" id="voiceHint"></span>
           </div>
 </section>
@@ -1220,8 +1220,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-23"></script>
-    <script type="module" src="src/basic.js?v=online-23"></script>
-    <script type="module" src="src/menus.js?v=online-23"></script>
+<script type="module" src="src/browser-guard.js?v=online-24"></script>
+    <script type="module" src="src/basic.js?v=online-24"></script>
+    <script type="module" src="src/menus.js?v=online-24"></script>
 </body>
 </html>

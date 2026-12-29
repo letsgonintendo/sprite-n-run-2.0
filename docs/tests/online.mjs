@@ -210,7 +210,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-23: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-24: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -255,7 +255,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-23: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-24: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -295,7 +295,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-23: Auto-Save aller Konfig + Player Card + Export/Import
+// online-24: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -380,7 +380,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }
 
-// online-23: MQTT-Stream-Parser (koalesziert/gesplittet) +
+// online-24: MQTT-Stream-Parser (koalesziert/gesplittet) +
 // Input-Redundanz/Resync (Leon FBF4TP: keine Bewegung)
 {
   const pub1=mqttPublishPacket('snr2/room/AB3K9Z/h','{"a":1}');
@@ -435,10 +435,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
   let alt=null;
   applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
   ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
-  console.log(`online.mjs online-23: ${n} Checks gesamt`);
+  console.log(`online.mjs online-24: ${n} Checks gesamt`);
 }
 
-// Voice-Codec ueber 443-WSS (online-23)
+// Voice-Codec ueber 443-WSS (online-24)
 {
   for(const v of [-1,-0.5,-0.1,0,0.1,0.5,1]){
     const back=mulawDecodeSample(mulawEncodeSample(v));
@@ -459,7 +459,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs voice: ${n} Checks gesamt`);
 }
 
-// KI-Stimme (online-23)
+// KI-Stimme (online-24)
 {
   ok(sanitizeTtsText('  Hallo Leon,  ich höre dich im Spiel. ')==='Hallo Leon, ich höre dich im Spiel.','tts testphrase');
   ok(sanitizeTtsText('')===null&&sanitizeTtsText('   ')===null,'tts leer null');
@@ -468,7 +468,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs tts: ${n} Checks gesamt`);
 }
 
-// online-23 Leon-Playtest: eigenes/fremdes Sprech-Feedback
+// online-24 Leon-Playtest: eigenes/fremdes Sprech-Feedback
 // direkt an Namensschild+HUD, kein separates Symbol, iOS-Audio-
 // Unlock in Nutzer-Geste, TTS-Fallback + Empfangsbestaetigung.
 {
@@ -512,10 +512,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'Lautsprecher Status/Auswahl/Testton');
   ok(basic.includes('voiceHud.level'),
     'HUD-Ring pegelabhaengig an Muenzen/Sprites-Anzeige');
-  console.log(`online.mjs online-23 voice-feedback: ${n} Checks gesamt`);
+  console.log(`online.mjs online-24 voice-feedback: ${n} Checks gesamt`);
 }
 
-// Live-TTS (online-23, Leon): eigene deutsche Formant-Synthese,
+// Live-TTS (online-24, Leon): eigene deutsche Formant-Synthese,
 // beliebiger Text -> echte Audio-Chunks -> 443-Kanal -> WebAudio.
 {
   const { synthesizeGerman, germanPhonemes, chunkTtsAudio,
@@ -601,10 +601,40 @@ console.log(`online.mjs: ${n} Checks gruen`);
   const { readFileSync } = await import('node:fs');
   const menus = readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  ok(menus.includes("type:'tts-audio'") &&
+  ok(menus.includes("case 'tts-audio'") &&
      menus.includes('sendLiveTts') &&
      menus.includes('receiveTtsAudioChunk'),
-    'TTS Sender/Empfaenger verdrahtet');
+    'TTS Alt-Client Audio-Chunks weiter empfangen');
+  // online-24: echte deutsche Geraete-Stimme als Hauptweg
+  const dev = await import('../src/device-tts.js');
+  ok(dev.pickGermanVoice([
+      {name:'Microsoft Hedda',lang:'de-DE',localService:true},
+      {name:'Anna',lang:'de-DE',localService:true},
+      {name:'Samantha',lang:'en-US'}])?.name==='Anna',
+    'Geraete-Stimme waehlt Anna de-DE');
+  ok(dev.pickGermanVoice([{name:'Samantha',lang:'en-US'}])===null,
+    'keine de-Stimme -> null (Notfall-Formant)');
+  ok(dev.pickGermanVoice([
+      {name:'Google Deutsch',lang:'de-DE'},
+      {name:'Anna (Compact)',lang:'de-DE',localService:true}
+    ])?.name==='Google Deutsch',
+    'Compact-Roboterstimme gemieden');
+  const parts=dev.splitTtsSentences(
+    'Hallo Leon, wir reden jetzt live miteinander. '+
+    'Ich freue mich, mit dir zu spielen! Geht es dir gut?');
+  ok(parts.length===3&&parts[0].startsWith('Hallo Leon'),
+    'Satzstuecke fuer iOS/Chrome geteilt');
+  ok(menus.includes("engine:'device'")&&
+     menus.includes("type:'tts',id,text"),
+    'Sender schickt nur Text, Empfaenger spricht lokal');
+  ok(menus.includes('pickGermanVoice')&&
+     menus.includes('splitTtsSentences')&&
+     menus.includes('DEVICE_TTS_PITCH'),
+    'Geraete-Stimme Auswahl/Tempo/Tonhoehe verdrahtet');
+  ok(menus.includes('synthesizeGerman(item.text)'),
+    'Formant nur Notfall-Fallback');
+  ok(menus.includes('window.__snrDeviceVoice'),
+    'Geraete-Stimme Diagnose');
   ok(menus.includes('window.__snrSendLiveTts') &&
      menus.includes('window.__snrLiveTts'),
     'TTS Muse kann beliebigen Text senden');
@@ -613,14 +643,14 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'TTS Unterbrechen');
   ok(menus.includes("src.onended=()=>{ if(ttsCurrentSource===src)"),
     'TTS Ack erst nach Wiedergabe-Ende');
-  ok(html.includes('voiceTtsStop') && html.includes('Live-TTS'),
+  ok(html.includes('voiceTtsStop') && html.includes('KI-Stimme'),
     'TTS UI Senden + Unterbrechen');
   console.log(`online.mjs live-tts: ${n} Checks gesamt, ` +
     `Phrase ${dur.toFixed(2)}s, ${chunks.length} Chunks, ` +
     `Synthese ${synthMs}ms`);
 }
 
-// Desync-Resync + Verlassen-Bestaetigung (online-23, Leon
+// Desync-Resync + Verlassen-Bestaetigung (online-24, Leon
 // Test 3NQY7A): kein Match-Stopp, Host-Snapshot, Ja/Nein.
 {
   const { readFileSync } = await import('node:fs');
@@ -645,7 +675,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(menus.includes('pkt.e=onlineEpoch') &&
      menus.includes('msg.e!==onlineEpoch'),
     'Input-Epoche filtert alte Pakete nach Resync');
-  // Drei Optionen (Leon online-23)
+  // Drei Optionen (Leon online-24)
   ok(menus.includes('function showLeaveOptions') &&
      menus.includes('In Lobby und Spiel bleiben') &&
      menus.includes('Nur in der Lobby bleiben') &&
@@ -676,6 +706,6 @@ console.log(`online.mjs: ${n} Checks gruen`);
   const pauses = germanPhonemes(long)
     .filter(p => p.p.startsWith('pause'));
   ok(pauses.every(p => p.dur <= 330),
-    'TTS Satzpausen natuerlich (online-23 laenger)');
+    'TTS Satzpausen natuerlich (online-24 laenger)');
   console.log(`online.mjs resync-confirm: ${n} Checks gesamt`);
 }

@@ -6,13 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-23';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-23';
-import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-23';
+import { MAPS } from './maps.js?v=online-24';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-24';
+import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-24';
 import { synthesizeGerman, germanPhonemes, chunkTtsAudio,
   createTtsAssembler, TTS_SAMPLE_RATE }
-  from './live-tts.js?v=online-23';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-23';
+  from './live-tts.js?v=online-24';
+import { pickGermanVoice, splitTtsSentences,
+  DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
+  from './device-tts.js?v=online-24';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-24';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -24,7 +27,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-23';
+  from './online.js?v=online-24';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -38,8 +41,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-23';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-23';
+  from './autosave.js?v=online-24';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-24';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -210,7 +213,7 @@ let screen = 'title', flow = false, versus = 'local', picking = 0;
 let onlineSession=null, onlineInMatch=false, onlineLocalPaused=false,
   onlineInputHistory=[], onlinePendingRemote=[],
   onlineRemotePaused=false;
-// Nur-in-Lobby/Reconnect (Leon online-23): Match laeuft fuer
+// Nur-in-Lobby/Reconnect (Leon online-24): Match laeuft fuer
 // die anderen ohne Pause weiter, Rueckkehr per Bereit.
 let onlineMatchRunning=false, onlineLobbyOnly=false,
   onlineRemoteLobbyOnly=false, onlineMatchInfo=null,
@@ -572,7 +575,7 @@ function confirmLeaveOnline(question,action){
   if(onlineSession||onlineInMatch) showLeaveOptions();
   else action();
 }
-// Verlassen-Meldung drei Optionen (Leon online-23):
+// Verlassen-Meldung drei Optionen (Leon online-24):
 // 1 In Lobby und Spiel bleiben, 2 Nur in der Lobby bleiben
 // (Reconnect jederzeit per Bereit, andere spielen ohne Pause
 // weiter, persoenlicher Counter + unverwundbar), 3 Lobby und
@@ -3339,7 +3342,7 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineRemoteLobbyOnlyPreStart=false,
   selectedLobbyPlayerSlot=null;
 // Sprech-Zustand nach Identitaet, nicht nach Namens-String
-// (online-23, Leon): eigenes und fremdes Sprechen leuchtet
+// (online-24, Leon): eigenes und fremdes Sprechen leuchtet
 // direkt an Namensschild + Charakter-/Prozentanzeige.
 let ownFriendCode=normalizeFriendCode(store.get('friendCode',null));
 if(!ownFriendCode){
@@ -3497,7 +3500,7 @@ function onlineVisibilityEntry(){
   return ONLINE_VISIBILITIES.find(v=>v[0]===onlineVisibility)
     ||ONLINE_VISIBILITIES[0];
 }
-// Spieler in der Lobby (Leon online-23): Lobby-Karte antippen
+// Spieler in der Lobby (Leon online-24): Lobby-Karte antippen
 // oeffnet Freund-Aktionen; dieselben Spieler stehen in
 // Einstellungen -> Spieler in der Lobby, auch aus Pause im Spiel.
 function currentLobbyPlayers(){
@@ -3840,7 +3843,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    version:'online-23'});
+    version:'online-24'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3863,7 +3866,7 @@ window.__snrVoiceHud=()=>{
 function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
   onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-23).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-24).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
   onlineMatchRunning=true; onlineLobbyOnly=false;
@@ -3889,7 +3892,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-23: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-24: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
@@ -3905,7 +3908,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       else onlineStallCount=0;
     },
     onStall:frame=>{
-      // Eskalation statt Endlos-Hang (Leon online-23, >50 s):
+      // Eskalation statt Endlos-Hang (Leon online-24, >50 s):
       // Resync -> Snapshot -> Hello+Snapshot -> solo weiter
       // spielen (away) und weiter Snapshot anfordern. Snapshot
       // heilt Epoche/Zustand, sobald er ankommt.
@@ -3981,7 +3984,7 @@ function sendOnlineSnapshot(reconnectIdx=null){
     toast('✅ Synchronisiert – weiter geht es',2600);
   return true;
 }
-// Nur in der Lobby bleiben (Leon online-23): Session/Voice
+// Nur in der Lobby bleiben (Leon online-24): Session/Voice
 // bleiben, Match laeuft beim Mitspieler ohne Pause weiter,
 // eigener Character steht away mit Zustand/Score/Prozenten.
 function goLobbyOnly(){
@@ -4007,7 +4010,7 @@ function goLobbyOnly(){
     'Bereit drücken = wieder ins Spiel (Reconnect).');
   toast('🏠 Nur Lobby – Bereit = wieder ins Spiel',3400);
 }
-// Reconnect per Bereit in der Lobby (Leon online-23).
+// Reconnect per Bereit in der Lobby (Leon online-24).
 function requestReconnect(){
   if(!onlineLobbyOnly||!onlineMatchRunning) return false;
   onlineSound('ready');
@@ -4018,7 +4021,7 @@ function requestReconnect(){
     setTimeout(()=>{ if(onlineReconnectPending){
       onlineReconnectPending=false; renderOnlineLobby();
       toast('⏳ Keine Reconnect-Antwort – Mitspieler muss '+
-        'die Seite neu laden (online-23)',4200);
+        'die Seite neu laden (online-24)',4200);
     } },7000);
     onlineSession?.send({type:'reconnect-request'},true);
     toast('🔄 Reconnect angefragt …',2600);
@@ -4129,7 +4132,7 @@ function handleOnlineMessage(msg){
     case 'i':
       if(msg.e!==undefined&&msg.e!==onlineEpoch){
         // Epoche auseinander (Snapshot verloren): nicht ewig
-        // Inputs verwerfen, sondern Snapshot heilt (online-23).
+        // Inputs verwerfen, sondern Snapshot heilt (online-24).
         if(msg.e>onlineEpoch)
           onlineSession?.send({type:'snapshot-request',
             epoch:onlineEpoch},true);
@@ -4146,9 +4149,10 @@ function handleOnlineMessage(msg){
       playVoiceChunk(msg);
       break;
     case 'tts':
-      // Alt-Client (online-23) sendet nur Text: hier lokal mit
-      // der Live-TTS-Software synthetisieren + per WebAudio
-      // abspielen, kein iOS-speechSynthesis noetig.
+      // online-24: nur Text ueber den Kanal, gesprochen wird
+      // lokal mit der echten deutschen Geraete-Stimme
+      // (kostenlos, kein Account/Download). Formant-Synthese
+      // nur Notfall, wenn Geraete-Stimme fehlt/blockiert.
       playTtsMessage(msg);
       break;
     case 'tts-audio':
@@ -4201,7 +4205,7 @@ function handleOnlineMessage(msg){
       if(onlineInMatch) sendOnlineSnapshot();
       break;
     case 'to-lobby': {
-      // Mitspieler nur noch in der Lobby (Leon online-23):
+      // Mitspieler nur noch in der Lobby (Leon online-24):
       // ohne Pause allein weiterspielen, er ist away.
       onlineRemoteLobbyOnly=true;
       if(onlineRemote) onlineRemote.ready=false;
@@ -4297,7 +4301,7 @@ function handleOnlineMessage(msg){
     }
     case 'resync': {
       // Verlauf ab dort erneut senden; fehlt er (Epoche/Reset),
-      // Snapshot statt leerer Antwort (online-23).
+      // Snapshot statt leerer Antwort (online-24).
       const msgs=inputResyncMessages(onlineInputHistory,msg.from||0);
       if(!msgs.length||(msg.epoch!==undefined&&
           msg.epoch!==onlineEpoch)){
@@ -4376,7 +4380,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-23).
+          // Inputs per Resync nachholen (online-24).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -4561,7 +4565,7 @@ $('onlineMapPrev')?.addEventListener('click',()=>cycleOnlineMap(-1));
 $('onlineMapNext')?.addEventListener('click',()=>cycleOnlineMap(1));
 $('onlineReady')?.addEventListener('click',()=>{
   // Bereit in der Lobby = Reconnect ins laufende Spiel
-  // (Leon online-23), jederzeit moeglich.
+  // (Leon online-24), jederzeit moeglich.
   if(onlineLobbyOnly&&onlineMatchRunning){
     requestReconnect(); return;
   }
@@ -5086,7 +5090,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-23, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-24, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -5103,7 +5107,7 @@ function setVoiceStatus(msg){
   if($('voiceStatus')) $('voiceStatus').textContent=msg;
 }
 function showVoiceIndicator(side,level=0.5,ai=false,duration=1100){
-  // Kein separates Symbol mehr (Leon online-23): nur das
+  // Kein separates Symbol mehr (Leon online-24): nur das
   // vorhandene Namensschild + Charakter-/Prozentanzeige
   // leuchtet gruen, fuer fremde, eigene und KI-Stimme.
   $('voiceIndicator')?.classList.add('hidden');
@@ -5143,7 +5147,7 @@ function ensureVoiceCtx(){
 // iOS entsperrt Audio/TTS nur in einer Nutzer-Geste. Darum bei
 // jedem Tippen/Klicken/Tastendruck (Beitritt, Bereit, Mikrofon
 // einstellen, Spiel) entsperren, sonst sieht Leon den Versuch,
-// hoert aber nichts (Playtest online-23).
+// hoert aber nichts (Playtest online-24).
 function unlockVoiceAudio(){
   const ctx=ensureVoiceCtx(); if(!ctx) return null;
   if(ctx.state==='suspended') ctx.resume().catch(()=>{});
@@ -5213,7 +5217,7 @@ function startWssVoiceCapture(){
           Math.max(0.002,voiceNoiseFloor));
       const decision=speakingLevelDecision(lvl,voiceNoiseFloor);
       if(decision.speaking) voiceLastLoud=now;
-      // Eigenes Feedback sofort, auch leise (Leon online-23).
+      // Eigenes Feedback sofort, auch leise (Leon online-24).
       if(decision.speaking) showVoiceIndicator('me',
         decision.display,false,700);
       // Gate: nur Sprache + 300 ms Nachlauf senden.
@@ -5283,7 +5287,7 @@ function playVoiceTestTone(remote=false,id=null){
 // iOS-Safari spricht per speechSynthesis zuverlaessig nur,
 // wenn speak() direkt in einer Nutzer-Geste laeuft. Kommt
 // die KI-Stimme per Netzwerk (keine Geste), kann sie trotz
-// Priming blockiert bleiben (Leon-Test online-23: Ack
+// Priming blockiert bleiben (Leon-Test online-24: Ack
 // 'Sprachausgabe blockiert, Ersatzton'). Darum ehrlicher
 // Knopf: ein Tap spricht die Nachricht sofort in der Geste.
 function showTtsPlayButton(){
@@ -5304,7 +5308,13 @@ function showTtsPlayButton(){
       const p=pendingTts; pendingTts=null;
       btn.remove();
       if(pa){ unlockVoiceAudio();
-        playTtsSamples(pa.item,pa.ack); return; }
+        // In der Geste zuerst echte Geraete-Stimme,
+        // Formant-Samples nur Notfall.
+        const who=(onlineRemote?.name||'Mitspieler')+
+          ' (KI-Stimme)';
+        speakTtsNow(pa.item.text,who,4000,pa.ack,()=>{
+          playTtsSamples(pa.item,pa.ack); });
+        return; }
       if(!p) return;
       unlockVoiceAudio();
       speakTtsNow(p.text,p.who,p.duration,p.ack,()=>{
@@ -5316,8 +5326,19 @@ function showTtsPlayButton(){
   }
   btn.style.display='block';
 }
+// Echte deutsche Geraete-Stimme (online-24): beste
+// de-Stimme waehlen, Satzstuecke nacheinander sprechen,
+// Ack erst nach Ende des letzten Satzes. Kein Start
+// binnen 1,8 s / Fehler / keine de-Stimme -> onFail
+// (Notfall-Formant bzw. Anhoeren-Knopf beim Aufrufer).
+let deviceTtsKeepAlive=null;
 function speakTtsNow(text,who,duration,ack,onFail){
   if(!('speechSynthesis' in window)){ onFail(); return; }
+  const voice=pickGermanVoice(
+    speechSynthesis.getVoices?.()||[]);
+  if(!voice){ onFail(); return; }
+  const sentences=splitTtsSentences(text);
+  if(!sentences.length){ onFail(); return; }
   try{
     ensureVoiceCtx();
     if(voiceCtx?.state==='suspended')
@@ -5327,25 +5348,39 @@ function speakTtsNow(text,who,duration,ack,onFail){
     if(speechSynthesis.pending||speechSynthesis.paused)
       speechSynthesis.cancel();
     speechSynthesis.resume?.();
-    const utter=new SpeechSynthesisUtterance(text);
-    utter.lang='de-DE'; utter.rate=0.98;
-    utter.volume=Math.max(0.05,Math.min(1,
-      (selection.voiceVolume??100)/100));
-    const voices=speechSynthesis.getVoices?.()||[];
-    const deVoice=voices.find(v=>/^de([-_]|$)/i.test(v.lang||''));
-    if(deVoice) utter.voice=deVoice;
-    let started=false;
-    utter.onstart=()=>{ started=true;
-      showVoiceIndicator('remote',0.9,true,duration);
-      setVoiceStatus('🤖 '+who+' spricht: '+text);
-      ack('tts'); };
-    utter.onerror=()=>{ if(!started) onFail(); };
-    utter.onend=()=>{ if(started) ack('tts'); };
-    speechSynthesis.speak(utter);
-    setTimeout(()=>{ if(!started){
+    let started=false, finished=false, remaining=sentences.length;
+    const fail=()=>{ if(finished) return; finished=true;
+      clearInterval(deviceTtsKeepAlive);
       try{ speechSynthesis.cancel(); }catch{}
-      onFail();
-    } },1600);
+      onFail(); };
+    // Chrome pausiert lange Utterances gern: wach halten.
+    clearInterval(deviceTtsKeepAlive);
+    deviceTtsKeepAlive=setInterval(()=>{
+      if(speechSynthesis.speaking) speechSynthesis.resume?.();
+    },5000);
+    const volume=Math.max(0.05,Math.min(1,
+      (selection.voiceVolume??100)/100));
+    for(const sentence of sentences){
+      const utter=new SpeechSynthesisUtterance(sentence);
+      utter.lang=voice.lang||'de-DE';
+      utter.voice=voice;
+      utter.rate=DEVICE_TTS_RATE;
+      utter.pitch=DEVICE_TTS_PITCH;
+      utter.volume=volume;
+      utter.onstart=()=>{ if(started) return; started=true;
+        showVoiceIndicator('remote',0.9,true,duration);
+        setVoiceStatus('🤖 '+who+' spricht ('+voice.name+
+          '): '+text); };
+      utter.onerror=e=>{ if(!started&&
+          e?.error!=='interrupted'&&e?.error!=='canceled')
+          fail(); };
+      utter.onend=()=>{ if(finished) return;
+        if(--remaining<=0){ finished=true;
+          clearInterval(deviceTtsKeepAlive);
+          ack('tts'); } };
+      speechSynthesis.speak(utter);
+    }
+    setTimeout(()=>{ if(!started) fail(); },1800);
   }catch{ onFail(); }
 }
 let kiPhraseBuffer=null, kiPhraseLoading=null;
@@ -5382,7 +5417,7 @@ async function playKiPhrase(text,who,duration,ack,onFail){
   src.onended=()=>{ kiPhraseSource=null; ack('tts'); };
   src.start();
 }
-// Live-Time-Reden (Leon online-23): eigene Live-TTS-Software
+// Live-Time-Reden (Leon online-24): eigene Live-TTS-Software
 // (live-tts.js) erzeugt aus beliebigem deutschen Text echte
 // Audio-Chunks, gesendet ueber den 443-Voice-Kanal, Empfaenger
 // spielt per WebAudio. Warteschlange statt Ueberlappung,
@@ -5396,6 +5431,7 @@ function stopTtsPlayback(remote=false){
   try{ ttsCurrentSource?.stop(); }catch{}
   try{ kiPhraseSource?.stop(); }catch{}
   try{ speechSynthesis?.cancel(); }catch{}
+  clearInterval(deviceTtsKeepAlive);
   ttsCurrentSource=null;
   if(ttsCurrentAck){ const a=ttsCurrentAck; ttsCurrentAck=null;
     a('interrupted'); }
@@ -5424,7 +5460,18 @@ function pumpTtsQueue(){
     sendVoiceAck('tts',item.id,result);
     ttsPlaying=false; pumpTtsQueue(); } };
   ttsCurrentAck=ack;
-  playTtsSamples(item,ack);
+  if(item.samples?.length){ playTtsSamples(item,ack); return; }
+  // Hauptweg: echte Geraete-Stimme. Nur wenn sie fehlt
+  // oder blockiert ist, Notfall-Formant per WebAudio,
+  // danach ehrlicher Anhoeren-Knopf in der Geste.
+  const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
+  const estMs=Math.max(1500,item.text.length*75);
+  speakTtsNow(item.text,who,estMs,ack,()=>{
+    const samples=synthesizeGerman(item.text);
+    if(samples.length)
+      playTtsSamples({...item,samples},ack);
+    else ack('blocked');
+  });
 }
 async function playTtsSamples(item,ack){
   const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
@@ -5468,11 +5515,9 @@ function playTtsMessage(msg){
   const text=sanitizeTtsText(msg?.text);
   if(!text) return;
   if(msg?.interrupt) stopTtsPlayback();
-  // Alt-Client sendet nur Text: lokal synthetisieren.
-  const samples=synthesizeGerman(text);
-  if(samples.length)
-    enqueueTtsAudio({id:msg.id,text,samples});
-  else sendVoiceAck('tts',msg.id,'blocked');
+  // Text-Item ohne Samples: pumpTtsQueue spricht es mit
+  // der Geraete-Stimme, Formant nur als Notfall.
+  enqueueTtsAudio({id:msg.id,text});
 }
 function receiveTtsAudioChunk(msg){
   if(msg?.interrupt&&msg.seq===0) stopTtsPlayback();
@@ -5482,48 +5527,43 @@ function receiveTtsAudioChunk(msg){
     text:sanitizeTtsText(done.text)||'KI-Stimme',
     samples:done.samples});
 }
-// Sender-Seite: Text -> Live-TTS -> Audio-Chunks -> 443-Kanal.
+// Sender-Seite (online-24): Text -> Voice-Kanal ->
+// Empfaenger spricht lokal mit echter deutscher
+// Geraete-Stimme. Kein Audio-Upload, keine Kosten.
 async function sendLiveTts(rawText,interrupt=false){
   const text=sanitizeTtsText(rawText);
   if(!text){ toast('🤖 Erst Nachricht eingeben'); return null; }
   unlockVoiceAudio();
-  const t0=performance.now();
-  const samples=synthesizeGerman(text);
-  const synthMs=Math.round(performance.now()-t0);
-  if(!samples.length){ toast('🤖 Live-TTS: kein Audio erzeugt');
-    return null; }
   const id=Date.now()+'-'+Math.random().toString(36).slice(2,7);
-  const chunks=chunkTtsAudio(samples,voiceEncodeChunk);
-  const duration=(samples.length/TTS_SAMPLE_RATE).toFixed(1);
-  showVoiceIndicator('me',0.9,true,
-    Math.max(1200,samples.length/TTS_SAMPLE_RATE*1000));
+  const estMs=Math.max(1500,text.length*75);
+  showVoiceIndicator('me',0.9,true,estMs);
   if(onlineSession?.state()==='connected'){
-    let sent=0;
-    for(const c of chunks){
-      if(onlineSession.send({type:'tts-audio',id,text,
-          seq:c.seq,total:chunks.length,d:c.d,lvl:c.lvl,
-          interrupt:!!interrupt&&c.seq===0},true)) sent++;
-      if(sent%10===0) await new Promise(r=>setTimeout(r,0));
-    }
+    const sent=onlineSession.send({type:'tts',id,text,
+      engine:'device',interrupt:!!interrupt},true);
     playToneSequence([740,990],0.18);
-    toast('🤖 Live-TTS gesendet');
-    setVoiceStatus('🤖 Live-TTS gesendet: '+sent+' Audio-Chunks, '+
-      duration+' s Sprache, Synthese '+synthMs+' ms. '+
-      'Warte auf Empfangsbestätigung: '+text);
-    return {id,chunks:sent,synthMs,duration:+duration};
+    toast('🤖 KI-Stimme gesendet');
+    setVoiceStatus('🤖 KI-Stimme gesendet (Geräte-Stimme '+
+      'beim Mitspieler). Warte auf Empfangsbestätigung: '+
+      text);
+    return {id,chunks:sent?1:0,engine:'device'};
   }
-  // Kein Mitspieler: lokal vorhoeren, ehrlich melden.
-  enqueueTtsAudio({id:null,text,samples});
-  setVoiceStatus('🤖 Live-TTS lokal vorgespielt ('+duration+
-    ' s, Synthese '+synthMs+' ms). Für den Mitspieler erst '+
-    'Raum erstellen/beitreten.');
-  return {id:null,chunks:0,synthMs,duration:+duration};
+  // Kein Mitspieler: lokal mit Geraete-Stimme vorhoeren,
+  // Formant nur Notfall, ehrlich melden.
+  enqueueTtsAudio({id:null,text});
+  setVoiceStatus('🤖 KI-Stimme lokal vorgespielt '+
+    '(Geräte-Stimme). Für den Mitspieler erst Raum '+
+    'erstellen/beitreten.');
+  return {id:null,chunks:0,engine:'device'};
 }
 window.__snrLiveTts={send:sendLiveTts,
   stop:()=>{ stopTtsPlayback();
     onlineSession?.send({type:'tts-stop'},true); },
   phonemes:germanPhonemes,synthesize:synthesizeGerman};
 window.__snrSendLiveTts=text=>sendLiveTts(text);
+window.__snrDeviceVoice=()=>{ const v=('speechSynthesis' in
+  window)?pickGermanVoice(speechSynthesis.getVoices?.()||[])
+  :null; return v?{name:v.name,lang:v.lang,
+  localService:!!v.localService}:null; };
 function attachRemoteVoice(stream){
   voiceAudio=voiceAudio||new Audio();
   voiceAudio.srcObject=stream;
@@ -6611,4 +6651,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-23',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-24',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
