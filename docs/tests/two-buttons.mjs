@@ -159,6 +159,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('online-71') && sw.includes('online-71'),'Cache-Bust online-71');
+  ok(html.includes('online-72') && sw.includes('online-72'),'Cache-Bust online-72');
 }
 console.log(`two-buttons tests ${n} ok`);

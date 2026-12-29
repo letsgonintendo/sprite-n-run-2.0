@@ -57,11 +57,10 @@ ok(art.includes('drawCyborgHand(ctx, P.backArm.hand') ||
 ok(art.includes("action:'drink'") && art.includes("action:'slide'"),
   'Trinken/Slide Fingerposen');
 for (const a of ["action:'coin'","action:'catch'","action:'grip'",
-    "action:'climb'","action:'claw'","action:'wave'","action:'throw'"])
+    "action:'climb'","action:'wave'","action:'throw'"])
   ok(basic.includes(a), `basic verdrahtet ${a}`);
-ok(basic.includes('drawCyborgHand(ctx, { x: hand.x - f * 15') ||
-   basic.includes('Greifklaue ist die andere Cyborg-Hand'),
-  'Grab-Klaue artikuliert, Spitzen am Hitbox-Ende');
+ok(basic.includes('Laserpeitsche (Leon): Anticipation = Hand greift'),
+  'Grab-Hand greift Peitschen-Griff an der Huefte, Ende = Hitbox');
 ok(!art.includes('Finger-Fugen'), 'alte Scheiben-Hand entfernt');
 // Anatomie (Leon 2026-12-29): Hand folgt dem Unterarm
 for (const [ex, ey, hx, hy] of [[0,0,20,0],[0,0,0,20],[0,0,-14,14],

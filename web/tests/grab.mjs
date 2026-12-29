@@ -61,7 +61,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   p.x = 400; p.face = 1; foe.x = 470; foe.face = -1;
   step(s,[idle,shield],DT); run(s,idle,5,holdShield);
   ok(foe.shielding, 'Gegner haelt Schild');
-  step(s,[grab,holdShield],DT); run(s,idle,20,holdShield);
+  step(s,[grab,holdShield],DT); run(s,idle,55,holdShield);
   ok(p.holding && foe.heldBy === 0 && !foe.shielding,
      'Greifen geht durchs Schild, Gegner festgehalten');
   const hp0 = foe.percent;
@@ -74,7 +74,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const setup = () => { const s = makeState('2p'); ground(s);
     const p = s.players[0], foe = s.players[1];
     p.x = 400; p.face = 1; foe.x = 470;
-    step(s,[grab,idle],DT); run(s,idle,20); return [s,p,foe]; };
+    step(s,[grab,idle],DT); run(s,idle,55); return [s,p,foe]; };
   let [s,p,foe] = setup();
   ok(p.holding, 'Grab trifft ohne Schild');
   step(s,[grab,idle],DT);
@@ -259,7 +259,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const setup = () => { const s = makeState('2p'); ground(s);
     const p = s.players[0], foe = s.players[1];
     p.x = 400; p.face = 1; foe.x = 470; foe.face = -1;
-    step(s,[grab,idle],DT); run(s,idle,20); return [s,p,foe]; };
+    step(s,[grab,idle],DT); run(s,idle,55); return [s,p,foe]; };
 
   // Drei Schlaege, vierter ohne Schaden und ohne Timer-Reset
   let [s,p,foe] = setup();
@@ -340,7 +340,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('online-71') && sw.includes('online-71') &&
-     basic.includes('online-71') && menus.includes('online-71'), 'Cache-Bust online-71');
+  ok(html.includes('online-72') && sw.includes('online-72') &&
+     basic.includes('online-72') && menus.includes('online-72'), 'Cache-Bust online-72');
 }
 console.log(`grab: ${n} ok`);

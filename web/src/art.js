@@ -1740,6 +1740,51 @@ export function drawMiniEnemyHead(ctx,P){
 //     cannon:{elbow,hand}, headTilt, t, drinkArm:{...}|null,
 //     canDraw:fn|null}
 const charSpriteCache = new Map();
+// Laserpeitsche (Leon 2026-12-29 20:34): haengt immer
+// zusammengerollt an der Huefte, blau leuchtend, schwarzer
+// Griff mit leichter Carbon-Optik. Die animierte Greifhand
+// nimmt sie von dort und wirft sie aus (basic.js).
+export const LASER_WHIP_ART = Object.freeze({
+  coil:'#38bdf8', core:'#e0f2fe', deep:'#0369a1',
+  grip:'#111827', carbon:'#1f2937', carbonLine:'#4b5563',
+});
+export function drawLaserWhipCoil(ctx, hip, f, t = 0) {
+  const cx = hip.x - f * 17, cy = hip.y + 3;
+  const pulse = 0.72 + 0.28 * Math.sin(t * 5.2);
+  ctx.save(); ctx.lineCap = 'round';
+  // Schwarzer Carbon-Griff schraeg ueber der Rolle
+  ctx.save(); ctx.translate(cx + f * 2, cy - 7); ctx.rotate(f * 0.62);
+  ctx.fillStyle = LASER_WHIP_ART.grip;
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-4, -13, 8, 24, 3); else ctx.rect(-4, -13, 8, 24);
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = LASER_WHIP_ART.carbonLine; ctx.lineWidth = 1;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath(); ctx.moveTo(-3.4, i * 4.4 - 2);
+    ctx.lineTo(3.4, i * 4.4 + 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3.4, i * 4.4 - 2);
+    ctx.lineTo(-3.4, i * 4.4 + 2); ctx.stroke();
+  }
+  ctx.fillStyle = LASER_WHIP_ART.coil;
+  ctx.beginPath(); ctx.arc(0, 11, 2.4, 0, 7); ctx.fill();
+  ctx.restore();
+  // Zusammengerollte blaue Laser-Schnur: drei Ringe + Kern
+  ctx.shadowColor = LASER_WHIP_ART.coil;
+  ctx.shadowBlur = 7 * pulse;
+  for (const [rx, ry, w, col] of [
+      [11.5, 12.5, 4.6, LASER_WHIP_ART.deep],
+      [8.6, 9.6, 4.2, LASER_WHIP_ART.coil],
+      [5.4, 6.2, 3.6, LASER_WHIP_ART.core]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, f * 0.16, 0, 7);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = LASER_WHIP_ART.grip;
+  ctx.beginPath(); ctx.ellipse(cx, cy, 2.6, 3.2, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
 export function drawCharacterBody(ctx, P) {
   if (!P.canDraw && typeof document !== 'undefined') {
     const r = v => Math.round(v * 2) / 2;
@@ -1753,7 +1798,7 @@ export function drawCharacterBody(ctx, P) {
         [P.slide.supportElbow,P.slide.supportHand,P.slide.topElbow,
          P.slide.topHand,P.slide.bentKnee,P.slide.bentFoot,
          P.slide.extKnee,P.slide.extFoot].map(rel).join('/') : '',
-      rel(P.hip), rel(P.shoulder), rel(P.slide?.head),
+      rel(P.hip), rel(P.shoulder), rel(P.slide?.head), P.whipState || 'coil', P.bound ? 'bound' : '',
       rel(P.drinkArm?.hand), P.handPose?.action || '', Math.round((P.handPose?.phase || 0) * 20), Math.floor((P.t || 0) * 12), Math.round((P.tint || 0) * 12)].join('|');
     let spr = charSpriteCache.get(key);
     if (!spr) {
@@ -1843,6 +1888,7 @@ function drawSlideBody(ctx, P) {
   const strip0 = torsoPt(0.25, -13), strip1 = torsoPt(0.95, -15);
   ctx.beginPath(); ctx.moveTo(strip0.x, strip0.y);
   ctx.lineTo(strip1.x, strip1.y); ctx.stroke(); ctx.shadowBlur = 0;
+  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, S.hip, f, P.t);
   // Kopf: Blick zum Spieler (Visier frontal), auf Arm gestuetzt
   drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
     drop: 0, headTilt: 0 });
@@ -1912,6 +1958,9 @@ function drawCharacterBodyDirect(ctx, P) {
   else drawCannonArm();
   drawTorso(ctx, P);
   if (P.miniVariant) drawMiniEnemyHead(ctx, P); else drawHead(ctx, P);
+  // Peitsche an der Huefte (alle Charaktere, ueberall):
+  // nur weg, solange die Hand sie ausgeworfen haelt.
+  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, P.t);
   if (grabBehind) drawCannonArm();
   else { drawGrabArm(); drawDrinkArm(); }
   // Rim-Light in Spielerfarbe an der Silhouette (Lesbarkeit)
@@ -4685,36 +4734,86 @@ export function lightState(map, view = { w: 960, h: 540 },
     intensity, color: base.color, cover, bx, by,
     weather: sky.weather, visibility: sky.visibility,
     glow: sky.glow, darkness: sky.darkness, body: sky.body,
-    skyBx: sky.bx, skyBy: sky.by, bodyR: sky.bodyR };
+    skyBx: sky.bx, skyBy: sky.by, bodyR: sky.bodyR,
+    viewW: view.w, viewH: view.h };
+}
+// Schattenrichtung relativ zur Plattform (Leon 20:36):
+// Steht Sonne/Mond links von ihr, faellt der Schatten nach
+// rechts - und umgekehrt. Die Laenge folgt Fallhoehe und
+// Elevation; nahe unter dem Koerper ist er kurz, weit
+// seitlich davon lang. Kein fester Schatten darunter.
+export function shadowSlopeForCaster(light, casterScreenX,
+    casterScreenY = null) {
+  if (!light || !Number.isFinite(light.bx) ||
+      !Number.isFinite(casterScreenX))
+    return light?.slope || 0;
+  const viewW = light.viewW || 960;
+  const dx = casterScreenX - light.bx;
+  const elev = Math.max(18, Math.min(78, light.elev || 45));
+  const maxSlope = Math.max(0.24, Math.min(1.35,
+    1 / Math.tan(elev * Math.PI / 180)));
+  // Horizontale Relativlage bestimmt Richtung + Staerke.
+  // Kleine Mindestneigung in Basisrichtung verhindert, dass
+  // der Wurf exakt als Ellipse unter der Plattform klebt.
+  const rel = Math.max(-1, Math.min(1, dx / (viewW * 0.42)));
+  let slope = rel * maxSlope;
+  if (Math.abs(slope) < 0.09)
+    slope = (dx < 0 ? -1 : dx > 0 ? 1 :
+      Math.sign(light.slope || 1)) * 0.09;
+  return slope;
 }
 // Schatten eines waagerechten Laufs (Plattform/Boden/Block)
-// auf die Oberflaeche darunter: projiziertes Band mit
-// weichen Kanten, Penumbra waechst mit der Fallhoehe.
-export function shadowBandPose(x, y, w, groundY, light) {
+// NUR auf einer echten Empfaengerflaeche darunter. clipX/
+// clipW begrenzen ihn auf diese Flaeche (kein Schatten in
+// Luft, Loch oder daneben). screenX/screenY sind die Lage
+// des Werfers im Bild fuer die Sonne/Mond-Relativrichtung.
+export function shadowBandPose(x, y, w, groundY, light,
+    opts = {}) {
   const drop = Math.max(0, groundY - y);
-  const offset = light.slope * drop;
-  const penumbra = 4 + drop * 0.16;
-  const alpha = Math.max(0, Math.min(0.62,
-    0.62 * light.intensity * Math.exp(-drop / 420)));
-  return { x: x + offset - penumbra, y: groundY, w: w + penumbra * 2,
-    offset, drop, penumbra, alpha };
+  const slope = opts.slope ?? shadowSlopeForCaster(light,
+    opts.screenX ?? (x + w / 2), opts.screenY ?? null);
+  const offset = slope * drop;
+  const penumbra = 3 + drop * 0.13;
+  const alpha = Math.max(0, Math.min(0.58,
+    0.58 * light.intensity * Math.exp(-drop / 460)));
+  const rawX = x + offset - penumbra;
+  const rawW = w + penumbra * 2;
+  let drawX = rawX, drawW = rawW;
+  if (Number.isFinite(opts.clipX) && Number.isFinite(opts.clipW)) {
+    drawX = Math.max(rawX, opts.clipX);
+    drawW = Math.max(0,
+      Math.min(rawX + rawW, opts.clipX + opts.clipW) - drawX);
+  }
+  return { x: drawX, y: groundY, w: drawW, rawX, rawW,
+    offset, drop, penumbra, alpha, slope,
+    coreX: x + offset, coreW: w,
+    clipX: opts.clipX ?? rawX, clipW: opts.clipW ?? rawW };
 }
-export function drawCastShadowBand(ctx, x, y, w, groundY, light) {
-  const s = shadowBandPose(x, y, w, groundY, light);
-  if (s.alpha < 0.02 || s.drop < 2) return s;
+export function drawCastShadowBand(ctx, x, y, w, groundY, light,
+    opts = {}) {
+  const s = shadowBandPose(x, y, w, groundY, light, opts);
+  if (s.alpha < 0.02 || s.drop < 2 || s.w < 1) return s;
   ctx.save();
-  // Kern + zwei weiche Saeume = Penumbra wie echter Schatten
-  for (const [grow, aMul, hgt] of [[0, 1, 15], [s.penumbra, 0.5, 23],
-      [s.penumbra * 2.1, 0.22, 33]]) {
-    const gx = s.x - grow, gw = s.w + grow * 2;
+  // Auf die Empfaengerflaeche clippen: der Schatten liegt
+  // flach auf deren Oberkante und haengt nicht darunter.
+  ctx.beginPath(); ctx.rect(s.clipX, s.y, s.clipW, 18); ctx.clip();
+  for (const [grow, aMul, hgt] of [[0, 1, 8],
+      [s.penumbra, 0.48, 12], [s.penumbra * 2.1, 0.2, 17]]) {
+    const gx = s.rawX - grow, gw = s.rawW + grow * 2;
     const grad = ctx.createLinearGradient(gx, 0, gx + gw, 0);
     const a = s.alpha * aMul;
     grad.addColorStop(0, `rgba(4,8,18,0)`);
     grad.addColorStop(Math.min(0.22, 26 / gw), `rgba(4,8,18,${a})`);
     grad.addColorStop(Math.max(0.78, 1 - 26 / gw), `rgba(4,8,18,${a})`);
     grad.addColorStop(1, 'rgba(4,8,18,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(gx, s.y, gw, hgt);
+    // Vertikal auslaufen lassen: dunkel an der Oberkante der
+    // Empfaengerflaeche, kein dunkles Band darunter.
+    for (let i = 0; i < 4; i++) {
+      ctx.globalAlpha = 1 - i / 4;
+      ctx.fillStyle = grad;
+      ctx.fillRect(gx, s.y + hgt * i / 4, gw, hgt / 4 + 0.5);
+    }
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
   return s;
@@ -4724,7 +4823,7 @@ export function drawCastShadowBand(ctx, x, y, w, groundY, light) {
 // und blasser je hoeher das Objekt ueber dem Boden ist.
 export function contactShadowPose(cx, feetY, groundY, light, w = 40) {
   const height = Math.max(0, groundY - feetY);
-  return { x: cx + light.slope * height, y: groundY + 4,
+  return { x: cx + shadowSlopeForCaster(light, cx) * height, y: groundY + 4,
     rx: w * (0.62 + Math.min(1.15, height / 210)),
     ry: 6 + Math.min(7, height / 42),
     alpha: Math.max(0.05, 0.46 * light.intensity *
@@ -4743,8 +4842,10 @@ export function drawContactShadow(ctx, cx, feetY, groundY, light, w = 40) {
   ctx.restore();
   return s;
 }
-// Ambient Occlusion: weiche Abdunklung direkt unter einer
-// Kante/Plattform (unabhaengig vom Sonnenstand, Kontakt-AO).
+// Ambient Occlusion (nur Material-/Atmosphaere-Hilfe).
+// NICHT unter Plattformen/Bloecken: dort gibt es seit
+// Leon 20:36 keinen festen Schatten mehr, nur den Wurf
+// nach Sonne/Mond-Position auf echte Flaechen.
 export function drawAmbientOcclusion(ctx, x, y, w, depth = 30,
     strength = 0.34) {
   const grad = ctx.createLinearGradient(0, y, 0, y + depth);
@@ -5319,14 +5420,6 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
   const wx0 = run.worldX ?? x, wy0 = run.worldY ?? y;
   const topSegs = terrainSegments(cells, 'aboveEmpty');
   const botSegs = terrainSegments(cells, 'belowEmpty');
-  // Schatten nur unter wirklich schwebenden Abschnitten
-  for (const s of botSegs) {
-    ctx.fillStyle = 'rgba(6,9,16,.30)';
-    ctx.beginPath();
-    ctx.ellipse(s.x + s.w / 2 + 8, y + h + 13,
-      Math.max(18, s.w * 0.48), 6, 0, 0, 7);
-    ctx.fill();
-  }
   // 2.5D-Oberflaeche nur an freier Oberkante, als ein Stueck
   const dx3 = 9, dy3 = 9;
   for (const s of topSegs) {
@@ -5643,11 +5736,6 @@ export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
     : (theme.ground || '#8a4f24');
   const accent = theme.accent || '#38e1ff';
   const wx0 = run.worldX ?? x;
-  ctx.fillStyle = 'rgba(6,9,16,.32)';
-  ctx.beginPath();
-  ctx.ellipse(x + w / 2 + 7, y + h + 15,
-    Math.max(24, w * 0.48), 6.4, 0, 0, 7);
-  ctx.fill();
   const dx3 = 9, dy3 = 9;
   const tg = ctx.createLinearGradient(x, y - dy3, x + w, y);
   tg.addColorStop(0, shade(top, 0.55)); tg.addColorStop(1, shade(top, 0.34));
@@ -5774,12 +5862,6 @@ function drawFragilePhotoBlock(ctx, b, x, y, unit, theme) {
   const sx = (idx % 4) * tile, sy = Math.floor(idx / 4) * tile;
   const dx3 = 9, dy3 = 9;
   ctx.save();
-  if (b.belowEmpty) {
-    ctx.fillStyle = 'rgba(6,9,16,.30)';
-    ctx.beginPath();
-    ctx.ellipse(x + unit / 2 + 8, y + unit + 13, unit * 0.5, 6, 0, 0, 7);
-    ctx.fill();
-  }
   // Oberseite + Seite aus derselben Foto-Textur (2.5D-Tiefe),
   // abgedunkelt bzw. aufgehellt, keine flache Farbflaeche.
   if (b.aboveEmpty !== false) {
@@ -6123,11 +6205,6 @@ export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind, open01 =
   const topCol = shade(theme.top || '#2fbf4a', 0.38);
   const sideCol = shade(theme.ground || '#8a4f24', -0.48);
   if (b.ch === '=') { // Plattform: halber Block mit Tiefe
-    // Kontaktschatten unter der schwebenden Plattform
-    ctx.fillStyle = 'rgba(6,9,16,.34)';
-    ctx.beginPath();
-    ctx.ellipse(x + unit / 2 + 7, y + unit / 2 + 17, unit * 0.52, 6.4, 0, 0, 7);
-    ctx.fill();
     if (b.aboveEmpty !== false) { // Oberflaeche versetzt
       ctx.fillStyle = topCol; ctx.beginPath();
       ctx.moveTo(x, y); ctx.lineTo(x + dx3, y - dy3);
@@ -6172,12 +6249,6 @@ export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind, open01 =
     ctx.moveTo(x + unit, y); ctx.lineTo(x + unit + dx3, y - dy3);
     ctx.lineTo(x + unit + dx3, y + unit - dy3);
     ctx.lineTo(x + unit, y + unit); ctx.closePath(); ctx.fill();
-  }
-  if (b.belowEmpty) { // Schattenwurf unter schwebendem Block
-    ctx.fillStyle = 'rgba(6,9,16,.30)';
-    ctx.beginPath();
-    ctx.ellipse(x + unit / 2 + 8, y + unit + 13, unit * 0.5, 6, 0, 0, 7);
-    ctx.fill();
   }
   ctx.drawImage(img, x, y);
   if (b.ch === 'P') { // Portal-Ring animiert

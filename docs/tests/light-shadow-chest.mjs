@@ -4,7 +4,8 @@
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, UNIT, CHEST_SPEC, chestOpen01,
   collectSprite,
-  itemBoxKind, lightState, shadowBandPose, contactShadowPose,
+  itemBoxKind, lightState, shadowBandPose, shadowSlopeForCaster,
+  contactShadowPose,
   chestLidAngle, chestLidPose, LIGHT_BY_KIND, MAPS } from '../src/basic.js';
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
@@ -48,15 +49,47 @@ ok(Object.keys(LIGHT_BY_KIND).length >= 16, 'Licht je Kategorie');
   ok(air.x > 200 && air.rx > ground.rx,
     'Luft: versetzt, groesser, blasser');
 }
-// Strahlen + Atmosphaere + AO verdrahtet
+// Strahlen + Atmosphaere verdrahtet
 for (const marker of ['drawLightRays', 'drawAtmosphere',
   'drawCastShadowBand', 'drawContactShadow',
-  'drawAmbientOcclusion', 'volumetrische', 'God Rays'])
+  'volumetrische', 'God Rays'])
   ok(art.includes(marker) || basic.includes(marker),
     'Licht-Marker: ' + marker);
-ok(basic.includes('surfaceBelow') &&
-   basic.includes('darunterliegende Plattform'),
-  'Schatten auf Ebene darunter');
+// Leon 20:36: kein fester Schatten/AO direkt unter
+// Plattformen/Bloecken, Wurf nach Sonne/Mond-Relativlage
+// nur auf echte Empfaengerflaechen geclippt.
+ok(!basic.includes('drawAmbientOcclusion(ctx, x, bottomY'),
+  'keine AO-Kante unter Plattform/Block');
+for (const fake of ['Schatten nur unter wirklich schwebenden',
+    'Kontaktschatten unter der schwebenden Plattform',
+    'Schattenwurf unter schwebendem Block',
+    'ellipse(x + w / 2 + 7, y + h + 15',
+    'ellipse(s.x + s.w / 2 + 8, y + h + 13'])
+  ok(!art.includes(fake), 'kein Unter-Schatten: ' + fake);
+ok(basic.includes('castSegment') &&
+   basic.includes('Empfaengerflaechen') &&
+   basic.includes('clipX: cx0 - camX'),
+  'Wurf nur geclippt auf Empfaengerflaeche');
+{
+  // Sonne/Mond links von Plattform -> Schatten nach rechts;
+  // rechts davon -> nach links; weiter seitlich = laenger.
+  const light = { slope: 0.8, elev: 40, intensity: 1,
+    bx: 200, by: 80, viewW: 960, viewH: 540 };
+  ok(shadowSlopeForCaster(light, 700, 300) > 0.5,
+    'Koerper links: Schatten nach rechts');
+  ok(shadowSlopeForCaster(light, 60, 300) < -0.2,
+    'Koerper rechts: Schatten nach links');
+  ok(Math.abs(shadowSlopeForCaster(light, 900, 300)) >
+     Math.abs(shadowSlopeForCaster(light, 420, 300)),
+    'weiter seitlich: laengerer Wurf');
+  const pose = shadowBandPose(600, 200, 96, 440, light,
+    { screenX: 648, screenY: 200, clipX: 900, clipW: 48 });
+  ok(pose.offset > 0 && pose.x >= 900 && pose.x + pose.w <= 948,
+    'Pose auf Empfaengerflaeche geclippt');
+  const noSurface = shadowBandPose(600, 200, 96, 440, light,
+    { screenX: 648, clipX: 0, clipW: 10 });
+  ok(noSurface.w === 0, 'keine Flaeche: kein Schatten in Luft');
+}
 // Truhe: Deckel klappt NACH HINTEN auf, nicht zur Seite
 // (Leon 16:40): Scharnier hinten, volle Breite, kein
 // seitlicher Versatz, Oberkante lehnt dahinter.

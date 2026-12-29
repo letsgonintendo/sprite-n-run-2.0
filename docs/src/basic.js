@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-71';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-72';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -15,22 +15,24 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   armDepthOrder,
   FRAGILE_BLOCK_KINDS, FRAGILE_BLOCK_MATERIALS, FRAGILE_BLOCK_SHARDS,
   fragileBlockKind, lightState, drawCastShadowBand,
-  drawContactShadow, drawAmbientOcclusion, shadowBandPose,
+  drawContactShadow, shadowBandPose, shadowSlopeForCaster,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
-  CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-71';
+  CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
+  drawLaserWhipCoil }
+  from './art.js?v=online-72';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand,
   FRAGILE_BLOCK_KINDS, FRAGILE_BLOCK_MATERIALS, FRAGILE_BLOCK_SHARDS,
-  fragileBlockKind, lightState, shadowBandPose, contactShadowPose,
+  fragileBlockKind, lightState, shadowBandPose, shadowSlopeForCaster, contactShadowPose,
   chestLidAngle, chestLidPose, LIGHT_BY_KIND, celestialState, weatherState,
-  WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
+  WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
+  LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-71';
+  from './online.js?v=online-72';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -909,6 +911,37 @@ export const GRAB_VARIANTS = Object.freeze({
   tomahawk:   Object.freeze({ reach: 168, cooldown: 0.66, label: 'Tomahawk-Grab' }),
 });
 export const grabReach = p => (GRAB_VARIANTS[p.grabKind] || GRAB_VARIANTS.stand).reach;
+// Laserpeitsche (Leon 2026-12-29 20:34): Der Grab laeuft
+// ueber die Peitsche an der Huefte - gleiche Distanz wie
+// bisher (GRAB_VARIANTS unveraendert), Schild-Counter,
+// 3x10 % und Richtungs-Wuerfe unveraendert. Hand greift
+// den schwarzen Carbon-Griff an der Huefte, wirft die blaue
+// Peitsche mit kleinen Blitzen aus, Treffer = Peitschenhieb-
+// Sound, Schnur wird von wabbelig sofort straff, Ende
+// wickelt sich um Koerper + Arme des Gegners (zappelt),
+// dann wird er herangezogen.
+export const LASER_WHIP_SPEC = Object.freeze({
+  color:'#38bdf8', core:'#e0f2fe', deep:'#0369a1',
+  grip:'#111827', carbon:'#1f2937',
+  pullMin:0.16, pullMax:0.34, wrapTurns:3,
+});
+export const whipPullDuration = dist => Math.max(
+  LASER_WHIP_SPEC.pullMin, Math.min(LASER_WHIP_SPEC.pullMax,
+    LASER_WHIP_SPEC.pullMin + Math.abs(dist || 0) / 850));
+export function laserWhipPose(p) {
+  if (!p) return { state:'coil', taut:0, wobble:0 };
+  if (p.holding && p.whipPullT > 0)
+    return { state:'pull', taut:1, wobble:0,
+      progress:1 - p.whipPullT / Math.max(0.001, p.whipPullDur || 1) };
+  if (p.holding) return { state:'holding', taut:1, wobble:0, progress:1 };
+  if (p.attackKind === 'grab' && p.attackT > 0) {
+    const pose = attackPose(p);
+    return { state:'thrown', taut:pose.phase === 'key' ? 0.35 : 0,
+      wobble:pose.phase === 'anticipation' ? 0.25 : 1,
+      phase:pose.phase, ext:Math.max(0, pose.ext) };
+  }
+  return { state:'coil', taut:0, wobble:0 };
+}
 // Sichtbare Blasengroesse = Schild-HP (Leon): voll deckt sie den
 // Character, halb ist sie deutlich kleiner, fast leer nur noch
 // ein kleiner Kern. Kein fast konstanter Radius mehr.
@@ -1436,6 +1469,12 @@ export function explodeUpEnergy(state, pr, foe = null) {
         efficiency:hit.efficiency, hitPoint:hit.point });
     if (res === 'clash') { pr.life = 0; return res; }
   }
+  // Explosion zaehlt als Angriff auf Bloecke im Radius.
+  hitBlocksInBox(state, { x: pr.x - ATTACK_SPEC.upEnergyExplosionR,
+    y: pr.y - ATTACK_SPEC.upEnergyExplosionR,
+    w: ATTACK_SPEC.upEnergyExplosionR * 2,
+    h: ATTACK_SPEC.upEnergyExplosionR * 2 }, owner,
+    `up${pr._seq ?? Math.round(state.t * 120)}`);
   if (!state.explosions) state.explosions = [];
   state.explosions.push({ x: pr.x, y: pr.y,
     r: ATTACK_SPEC.upEnergyExplosionR, t: 0.28, upEnergy: true });
@@ -1615,7 +1654,13 @@ export const BLOCK_TYPES = Object.freeze({
 // (nicht Item-Box, nicht Plattform, nicht Boden ganz unten).
 // Nach 8 s erscheint er wieder, aber nie, solange jemand
 // darin steht. Pound fliegt beim Brechen einfach hindurch.
-export const BLOCK_BREAK_SPEC = Object.freeze({ respawn: 8 });
+export const BLOCK_BREAK_SPEC = Object.freeze({
+  respawn: 8,
+  // Leon 2026-12-29 20:30: Dieselben Bloecke, die per
+  // Gegenspringen/Pound brechen, gehen auch mit genau
+  // 2 Angriffen kaputt (1. Treffer = Riss, 2. = Bruch).
+  attackHits: 2,
+});
 let activeBroken = new Set();
 export function syncBrokenBlocks(state) {
   activeBroken = state?.brokenBlocks
@@ -1773,11 +1818,18 @@ export function deathHoleForPlayer(state, p, openOnly = true) {
   return holes.find(h => (!openOnly || deathHoleOpen(state, h)) &&
     Math.abs(loopDelta(h.cx, p.x + p.w / 2)) < h.w / 2) || null;
 }
+export function blockHitCount(state, tx, ty) {
+  const v = state?.blockHits instanceof Map
+    ? state.blockHits.get(`${tx},${ty}`)
+    : state?.blockHits?.[`${tx},${ty}`];
+  return typeof v === 'object' && v ? (v.hits || 0) : (v || 0);
+}
 export function breakBlock(state, b, by = null) {
   if (!state || !isBreakableBlock(b)) return false;
   if (!state.brokenBlocks) state.brokenBlocks = new Map();
   const key = `${b.tx},${b.ty}`;
   if (state.brokenBlocks.has(key)) return false;
+  state.blockHits?.delete?.(key); // Riss ist mit dem Bruch erledigt
   state.brokenBlocks.set(key, BLOCK_BREAK_SPEC.respawn);
   syncBrokenBlocks(state);
   state.blockBreakCount = (state.blockBreakCount || 0) + 1;
@@ -1791,6 +1843,80 @@ export function breakBlock(state, b, by = null) {
     seed: (b.tx * 37 + b.ty * 17) % 97 });
   state.message = `${by?.name || ''} Block zerbrochen!`.trim();
   return true;
+}
+// Angriff auf zerbrechlichen Block (Leon 20:30): jeder
+// echte Angriff (Nahkampf, Projektil, Explosion) zaehlt
+// genau 1 Treffer pro Angriffs-Instanz und Block - nie
+// pro Frame. 1. Treffer reisst sichtbar an (Riss + Knack-
+// Sound), 2. Treffer bricht ihn wie Kopfstoss/Pound.
+// Truhen (?), Plattformen (=), Boden/H und Portal-Sockel
+// ausserhalb der breakable-Regel bleiben aussen vor.
+export function hitBlockWithAttack(state, b, by = null, sourceId = null) {
+  if (!state || !isBreakableBlock(b)) return false;
+  if (!state.blockHits) state.blockHits = new Map();
+  if (!(state.blockHits instanceof Map))
+    state.blockHits = new Map(Object.entries(state.blockHits));
+  const key = `${b.tx},${b.ty}`;
+  if (state.brokenBlocks?.has(key)) return false;
+  const prev = state.blockHits.get(key);
+  const prevHits = typeof prev === 'object' && prev ? (prev.hits || 0) : (prev || 0);
+  const prevSource = typeof prev === 'object' && prev ? prev.source : null;
+  if (sourceId != null && prevSource === sourceId) return false;
+  const hits = prevHits + 1;
+  if (hits >= BLOCK_BREAK_SPEC.attackHits) {
+    state.blockHits.delete(key);
+    // Loch-Abdeckung: Angriff oeffnet wie Pound das ganze
+    // Loch, sobald eine Kachel den 2. Treffer bekommt.
+    if (b.deathCover) {
+      const hole = deathHoleAtTile(state.map || activeMap, b.tx, b.ty);
+      if (hole) {
+        for (let i = 0; i < hole.width; i++) {
+          state.blockHits.delete(`${hole.tx + i},${hole.ty}`);
+          breakBlock(state, { ch: 'B', tx: hole.tx + i,
+            ty: hole.ty, deathCover: true }, by);
+        }
+        state.message = '⚠ Loch-Abdeckung zerschlagen – Todesloch offen!';
+        return 'broken';
+      }
+    }
+    return breakBlock(state, b, by) ? 'broken' : false;
+  }
+  state.blockHits.set(key, { hits, source: sourceId });
+  state.blockCrackCount = (state.blockCrackCount || 0) + 1;
+  state.blockCrackKind = fragileBlockKind(activeMap.theme);
+  if (!state.blockCrackFx) state.blockCrackFx = [];
+  state.blockCrackFx.push({ x: b.tx * UNIT + UNIT / 2,
+    y: b.ty * UNIT + UNIT / 2, t: 0.45, kind: state.blockCrackKind,
+    seed: (b.tx * 37 + b.ty * 17) % 97 });
+  state.message = `${by?.name || ''} Block angerissen – noch 1 Treffer!`.trim();
+  return 'cracked';
+}
+// Alle zerbrechlichen Bloecke, die eine Angriffs-Hitbox
+// beruehrt (Loop-Kopien auf die kanonische Kachel gefaltet).
+export function breakableBlocksInBox(box) {
+  const out = [], seen = new Set();
+  const tx0 = Math.floor(box.x / UNIT), tx1 = Math.floor((box.x + box.w) / UNIT);
+  const ty0 = Math.floor(box.y / UNIT), ty1 = Math.floor((box.y + box.h) / UNIT);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const b = blockAt(tx, ty);
+    if (!b || !isBreakableBlock(b)) continue;
+    const key = `${b.tx},${b.ty}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (overlap(box, { x: b.tx * UNIT, y: b.ty * UNIT, w: UNIT, h: UNIT }) ||
+        overlap(box, { x: tx * UNIT, y: ty * UNIT, w: UNIT, h: UNIT }))
+      out.push(b);
+  }
+  return out;
+}
+export function hitBlocksInBox(state, box, by = null, sourceId = null) {
+  let result = false;
+  for (const b of breakableBlocksInBox(box)) {
+    const r = hitBlockWithAttack(state, b, by, sourceId);
+    if (r === 'broken') result = 'broken';
+    else if (r && !result) result = r;
+  }
+  return result;
 }
 export function updateBrokenBlocks(state, dt) {
   if (!state?.brokenBlocks) return;
@@ -1809,6 +1935,8 @@ export function updateBrokenBlocks(state, dt) {
   syncBrokenBlocks(state);
   if (state.blockBreakFx)
     state.blockBreakFx = state.blockBreakFx.filter(fx => (fx.t -= dt) > 0);
+  if (state.blockCrackFx)
+    state.blockCrackFx = state.blockCrackFx.filter(fx => (fx.t -= dt) > 0);
 }
 export function blockAt(tx, ty) {
   const width = activeMap.width;
@@ -2094,6 +2222,7 @@ export function makePlayer(id, x) {
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, dodgeForm: '', dodgeSpin: 0, airDodgeUsed: false,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
+    whipPullT: 0, whipPullDur: 0, whipFromDx: 0, whipFromY: 0, whipBound: false,
     pummelCount: 0, pummelAnimT: 0, throwStunT: 0, downBounceT: 0,
     prevInputLeft: false, prevInputRight: false,
     prevInputUp: false, prevInputDown: false,
@@ -2373,9 +2502,11 @@ export function updatePortals(state, dt) {
     if (p.heldBy >= 0 && state.players[p.heldBy]) {
       state.players[p.heldBy].holding = false;
       state.players[p.heldBy].holdT = 0;
+      state.players[p.heldBy].whipPullT = 0;
     }
     if (p.holding) for (const foe of state.players)
-      if (foe.heldBy === p.id) foe.heldBy = -1;
+      if (foe.heldBy === p.id) { foe.heldBy = -1; foe.whipBound = false; }
+    p.whipPullT = 0; p.whipBound = false;
     for (const foe of state.players)
       if (foe.screwTarget === p.id) foe.screwTarget = -1;
     p.heldBy = -1; p.holding = false; p.holdT = 0;
@@ -2599,6 +2730,7 @@ export function makeState(mode = 'cpu', options = {}) {
     bombs: [], explosions: [],
     // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
     usedItems: new Map(), brokenBlocks: new Map(), blockBreakFx: [],
+    blockHits: new Map(), blockCrackFx: [], blockCrackCount: 0,
     blockBumps: new Map(), itemFlights: [], chestFx: [],
     coins,
     // Sprite-Collectible (weiss-blaue Flamme): einer aktiv,
@@ -3083,7 +3215,9 @@ export function resetRound(state) {
   state.projectiles = []; state.bombs = []; state.explosions = [];
   state.droppedSprites = []; state.emptyCans = []; state.usedItems = new Map();
   state.blockBumps = new Map(); state.itemFlights = []; state.chestFx = [];
-  state.brokenBlocks = new Map(); state.blockBreakFx = []; syncBrokenBlocks(state);
+  state.brokenBlocks = new Map(); state.blockBreakFx = [];
+  state.blockHits = new Map(); state.blockCrackFx = [];
+  state.blockHits = new Map(); state.blockCrackFx = []; syncBrokenBlocks(state);
   state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34], state.enemyLevel, state.portalPairCount);
   state.portals = portalPairsForMap(map, state.portalPairCount);
   state.portalFx = [];
@@ -3177,6 +3311,7 @@ export function resetMapObjects(state) {
   // Sprites, gespeicherte Ladung, Zustaende bleiben).
   setActiveMap(state.map || state.mapId || 'arena');
   state.brokenBlocks = new Map(); state.blockBreakFx = [];
+  state.blockHits = new Map(); state.blockCrackFx = [];
   state.blockBumps = new Map(); state.itemFlights = []; state.chestFx = [];
   syncBrokenBlocks(state); // kaputte Bloecke sofort wieder da
   state.usedItems = new Map(); // Truhen zu + Loot zurueck (Sprite-Reset)
@@ -3780,8 +3915,10 @@ export function releaseGrab(state, holder) {
   const foe = foeFor(state, holder);
   if (holder.holding) { holder.holding = false; holder.holdT = 0;
     holder.pummelCount = 0; holder.pummelAnimT = 0; }
+  holder.whipPullT = 0;
   if (foe.heldBy === holder.id) {
-    foe.heldBy = -1; foe.invuln = Math.max(foe.invuln, 0.18);
+    foe.heldBy = -1; foe.whipBound = false;
+    foe.invuln = Math.max(foe.invuln, 0.18);
   }
 }
 // 0 % = Sarg (Leon): Sarg mit christlichem Kreuz statt des
@@ -3979,7 +4116,8 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     return false;
   }
   if (knock.grabThrow) { // Wurf: Schild schuetzt nicht mehr
-    victim.shielding = false; victim.heldBy = -1; attacker.holding = false;
+    victim.shielding = false; victim.heldBy = -1; victim.whipBound = false;
+    attacker.holding = false; attacker.whipPullT = 0;
     attacker.holdT = 0; attacker.pummelCount = 0; attacker.pummelAnimT = 0;
     victim.throwStunT = knock.throwStun ?? 0.35;
   } else if (victim.heldBy >= 0 && victim.heldBy !== attacker.id) return false;
@@ -4205,14 +4343,24 @@ export function tryGrab(state, attacker, victim) {
   victim.attackT = 0; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
     victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
+  victim.whipBound = true; // Peitschenende um Koerper + Arme
   attacker.holding = true;
+  // Von wabbelig sofort straff + heranziehen (Leon): Pull
+  // startet am Trefferpunkt, Dauer nach Distanz, danach
+  // erst Strikes/Wuerfe wie bisher.
+  attacker.whipFromDx = loopDelta(attacker.x, victim.x);
+  attacker.whipFromY = victim.y;
+  attacker.whipPullDur = whipPullDuration(attacker.whipFromDx);
+  attacker.whipPullT = attacker.whipPullDur;
+  state.whipCrackCount = (state.whipCrackCount || 0) + 1;
+  bumpMoveSound(state, 'whipcrack'); // Peitschenhieb beim Treffer
   // 2,0 s Inaktivitaets-Fenster ab erfolgreichem Grab (Leon).
   // Jeder der max. 3 Schlaege startet das Fenster neu.
   attacker.holdT = GRAB_SPEC.holdIdleTime;
   attacker.pummelCd = 0; attacker.pummelCount = 0;
   attacker.pummelAnimT = 0;
   attacker.attackT = 0; attacker.hitDone = true;
-  state.message = `${attacker.name} greift ${victim.name}! Greifen = Schlag (max. 3×10 %), Richtung = Wurf`;
+  state.message = `${attacker.name}: Laserpeitsche trifft ${victim.name} – straff, eingewickelt, herangezogen! Greifen = Schlag (max. 3×10 %), Richtung = Wurf`;
   return true;
 }
 // Fussball-Hit-Sequenz (Leon): Der getroffene Gegner wird
@@ -4528,7 +4676,26 @@ export function stepPlayer(state, p, input, dt) {
     return;
   }
   if (p.holding) {
-    p.holdT -= dt; p.vx = 0; p.shielding = false; p.ducking = false;
+    p.vx = 0; p.shielding = false; p.ducking = false;
+    if (p.whipPullT > 0) {
+      // Straffe Peitsche zieht den eingewickelten Gegner
+      // heran (Leon); erst danach Strikes/Wuerfe, das
+      // 2-s-Fenster startet nach dem Heranziehen neu.
+      p.whipPullT = Math.max(0, p.whipPullT - dt);
+      const u = 1 - p.whipPullT / Math.max(0.001, p.whipPullDur || 1);
+      const e = 1 - Math.pow(1 - u, 2.2);
+      const fromX = p.x + (p.whipFromDx || 0);
+      const toX = p.x + p.face * (p.w + 6);
+      foeP.x = wrapX(fromX + loopDelta(fromX, toX) * e);
+      foeP.y = (p.whipFromY ?? foeP.y) +
+        (p.y - (p.whipFromY ?? foeP.y)) * e;
+      foeP.face = -p.face; foeP.grounded = p.grounded;
+      foeP.vx = 0; foeP.vy = 0;
+      if (p.whipPullT <= 0) p.holdT = GRAB_SPEC.holdIdleTime;
+      moveAndCollide(state, p, dt);
+      return;
+    }
+    p.holdT -= dt;
     foeP.x = wrapX(p.x + p.face * (p.w + 6)); foeP.y = p.y;
     foeP.face = -p.face; foeP.grounded = p.grounded;
     // Loslassen nur durch frisches Steuern in eine Richtung
@@ -4584,7 +4751,7 @@ export function stepPlayer(state, p, input, dt) {
       state.message = p.pummelCount >= GRAB_SPEC.pummelMax ? `${p.name}: Grab-Schlag 3/3 (−10 % → ${Math.ceil(foeP.percent)} %) – 0,5 s zum Werfen!` : `${p.name}: Grab-Schlag ${p.pummelCount}/3 (−10 % → ${Math.ceil(foeP.percent)} %)`;
       if (foeP.percent <= 0) {
         p.holding = false; p.holdT = 0; p.pummelCount = 0;
-        foeP.heldBy = -1;
+        p.whipPullT = 0; foeP.heldBy = -1; foeP.whipBound = false;
         startCoffin(state, p, foeP);
       }
     } else if (input.grabPressed &&
@@ -5058,6 +5225,7 @@ export function stepPlayer(state, p, input, dt) {
         .includes(kind) ? 0.8 : 0.5;
     }
     p.attackKind = kind;
+    p.attackSeq = (p.attackSeq || 0) + 1; // Angriffs-Instanz (Block-Treffer zaehlen 1x)
     const cfg = attackTiming(p);
     p.attackT = cfg.time; p.attackCd = cfg.cooldown; p.hitDone = false;
     p.recoveryT = cfg.cooldown;
@@ -5123,7 +5291,8 @@ export function stepPlayer(state, p, input, dt) {
     else if (kind === 'pivot') p.vx = p.face * 220;
     else if (kind === 'dash') p.vx = p.face * 380;
     else p.vx *= 0.25;
-    state.message = `${p.name}: ${GRAB_VARIANTS[kind].label}`;
+    bumpMoveSound(state, 'whipthrow');
+    state.message = `${p.name}: Laserpeitsche – ${GRAB_VARIANTS[kind].label}`;
   };
   // Stampfattacke (Leon, 2026-12-29): eigener Knopf, NICHT
   // mehr Stick nach unten. Stick/Pad runter = Ducken/Slide/
@@ -5277,6 +5446,11 @@ export function stepPlayer(state, p, input, dt) {
           percentDamage: POUND_SPEC.shockPercentDamage,
           efficiency:shockHit.efficiency, hitPoint:shockHit.point });
     }
+    // Stosswelle reisst/bricht Bloecke neben der Landung
+    // (der Block direkt darunter bricht schon im Sturz).
+    hitBlocksInBox(state, { x: p.x + p.w / 2 - POUND_SPEC.shockRadius,
+      y: p.y + p.h - UNIT, w: POUND_SPEC.shockRadius * 2, h: UNIT },
+      p, `pound${p.id}:${Math.round(state.t * 120)}`);
     for (const e of state.enemies || []) {
       if (e.state === 'dead') continue;
       const eDx = loopDelta(p.x + p.w / 2, e.x + e.w / 2);
@@ -5304,6 +5478,7 @@ export function stepPlayer(state, p, input, dt) {
       const foe = foeFor(state, p);
       const foeBox = playerBodyBox(foe, nearestLoopX(foe.x, p.x));
       const ball = attackHitboxes(p)[0];
+      if (ball) hitBlocksInBox(state, ball, p, `m${p.id}:${p.attackSeq || 0}`);
       const foePoundingOnBall = foe.poundPhase === 'fall' && foe.y < p.y;
       if (ball && overlap(ball, foeBox) && foe.coffinT <= 0 &&
           foe.screwStunT <= 0 && !foePoundingOnBall) {
@@ -5325,6 +5500,13 @@ export function stepPlayer(state, p, input, dt) {
         }
       }
     } else if (attackIsActive(p) && !p.hitDone) {
+      // Angriff gegen zerbrechlichen Block (Leon 20:30):
+      // 2 Treffer brechen ihn, 1. reisst an. Greifen zaehlt
+      // nicht (kein Schlag), alles andere schon - auch
+      // Slide/Spike-Tritt/Fair-Multi (1x pro Angriff).
+      if (p.attackKind !== 'grab')
+        for (const box of attackHitboxes(p))
+          hitBlocksInBox(state, box, p, `m${p.id}:${p.attackSeq || 0}`);
       const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
       const foeBox = playerBodyBox(foe, foeX);
@@ -6319,6 +6501,23 @@ export function botInput(state, dt, botPlayerId = 1) {
     } else stop(); // Jab-Kombo
     return input;
   }
+  // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
+  // Angriffen kaputt, statt davor festzuhaengen - nur wenn
+  // das Ziel wirklich dahinter liegt und kein Gegner nah ist.
+  if (profile.blockBreak && me.grounded && me.attackCd <= 0 &&
+      me.attackT <= 0 && Math.abs(dx) > 70 &&
+      Math.abs(foeDxRaw) > 150) {
+    const dirB = Math.sign(dx) || me.face;
+    const bTx = Math.floor((me.x + me.w / 2 + dirB * (me.w / 2 + 26)) / UNIT);
+    const side = blockAt(bTx, Math.floor((me.y + 26) / UNIT)) ||
+      blockAt(bTx, Math.floor((me.y + me.h - 14) / UNIT));
+    if (side && isBreakableBlock(side) && !side.deathCover) {
+      input.left = dirB < 0; input.right = dirB > 0;
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      return input;
+    }
+  }
   // Block brechen: Kopfstoss von unten / Pound von oben.
   if (profile.blockBreak && Math.abs(targetY - me.y) > 110) {
     const tx = Math.floor((me.x + me.w / 2) / UNIT);
@@ -6448,7 +6647,7 @@ export function setPlayerAway(state, idx, away = true) {
   if (away) {
     pl.invuln = 9999; pl.vx = 0; pl.vy = 0;
     pl.charging = false; pl.shielding = false;
-    pl.holding = false; pl.heldBy = -1;
+    pl.holding = false; pl.heldBy = -1; pl.whipPullT = 0; pl.whipBound = false;
   }
   return true;
 }
@@ -6605,6 +6804,7 @@ export function step(state, inputs, dt) {
   // Ladungsschuss = Kugel, Rakete = sichtbarer Koerper (36x16).
   if (!state.projectiles) state.projectiles = [];
   for (const pr of state.projectiles) {
+    if (pr._seq == null) pr._seq = (state._projSeq = (state._projSeq || 0) + 1);
     pr.life -= dt;
     if (pr.kind === 'upenergy') {
       pr.prevX = pr.x; pr.prevY = pr.y;
@@ -6658,7 +6858,15 @@ export function step(state, inputs, dt) {
     }
     }
     const tile = blockAt(Math.floor(pr.x/UNIT), Math.floor(pr.y/UNIT));
-    if (tile) pr.life = 0;
+    if (tile) {
+      // Projektil-Treffer zaehlt (Leon 20:30): Rakete/
+      // Ladungsschuss reissen an bzw. brechen beim 2. Mal.
+      // Plattformen/Truhen stoppen nur, zaehlen nie.
+      if (isBreakableBlock(tile))
+        hitBlockWithAttack(state, tile, atk,
+          `pr${pr._seq}`);
+      pr.life = 0;
+    }
   }
   state.projectiles = state.projectiles.filter(pr => pr.life > 0);
   // Bomben (Spezial runter): fallen, Zuender, Explosion mit
@@ -6667,12 +6875,15 @@ export function step(state, inputs, dt) {
   if (!state.bombs) state.bombs = [];
   if (!state.explosions) state.explosions = [];
   for (const bo of state.bombs) {
+    if (bo._seq == null) bo._seq = (state._projSeq = (state._projSeq || 0) + 1);
     bo.fuse -= dt; bo.vy = Math.min(800, bo.vy + 1500*dt);
     bo.x = wrapX(bo.x + bo.vx*dt); bo.y += bo.vy*dt;
     const tile = blockAt(Math.floor(bo.x/UNIT), Math.floor((bo.y+bo.r)/UNIT));
     if (tile && bo.vy > 0) { bo.y = Math.floor((bo.y+bo.r)/UNIT)*UNIT - bo.r; bo.vy *= -0.35; bo.vx *= 0.7; }
     if (bo.fuse <= 0) {
       const R = 54;
+      hitBlocksInBox(state, { x: bo.x - R, y: bo.y - R, w: R * 2, h: R * 2 },
+        state.players[bo.owner], `bomb${bo._seq}`);
       state.explosions.push({ x:bo.x, y:bo.y, r:R, t:0.28 });
       bumpMoveSound(state, 'explosion');
       const atk = state.players[bo.owner];
@@ -7701,24 +7912,28 @@ if (typeof document !== 'undefined') {
       }
       if (p.poundPhase) { backElbow.y = backShoulder.y - 20; backHand.y = backElbow.y - 20; }
       if (p.holding && !drink) {
-        // Die andere Cyborg-Hand haelt den Gegner (Leon):
-        // Sie ersetzt die Hand am Character selbst, die
-        // Kanone bleibt Kanone und ist nicht die Sammelhand.
-        backHand = { x: cx + f * (p.w + 2), y: shoulder.y + 2 };
+        // Die animierte Cyborg-Hand haelt den schwarzen
+        // Carbon-Griff der straffen Laserpeitsche (Leon).
+        backHand = { x: cx + f * 34, y: shoulder.y + 8 };
         backElbow = { x: (backShoulder.x + backHand.x) / 2,
-          y: backShoulder.y + 20 };
+          y: backShoulder.y + 24 };
       }
       let elbow, hand;
       const charging = !!p.charging;
       if (kind === 'grab') {
-        // Greifklaue ist die andere Cyborg-Hand (Leon), nicht
-        // eine zweite Hand an der Kanone. Fingerspitzen =
-        // Hitbox-Ende, Handflaeche deshalb zurueckgesetzt.
-        const reach = grabReach(p) * aext;
-        backHand = { x: shoulder.x + f * Math.max(0, reach - 15),
-          y: shoulder.y + 4 };
-        backElbow = { x: (backShoulder.x + backHand.x) / 2,
-          y: backShoulder.y + 34 };
+        // Laserpeitsche (Leon): Anticipation = Hand greift
+        // den Griff an der Huefte, Strike = Hand wirft aus,
+        // Peitschenende = Hitbox-Ende (gleiche Distanz).
+        const coilPt = { x: hip.x - f * 17, y: hip.y - 4 };
+        const throwPt = { x: shoulder.x + f * 46, y: shoulder.y + 2 };
+        const k = anim.phase === 'anticipation'
+          ? anim.anticipation : Math.min(1, aext * 1.6);
+        backHand = anim.phase === 'anticipation'
+          ? blendPt({ x: backShoulder.x - f * 18, y: backShoulder.y + 44 },
+              coilPt, k)
+          : blendPt(coilPt, throwPt, k);
+        backElbow = { x: (backShoulder.x + backHand.x) / 2 - f * 6,
+          y: Math.max(backShoulder.y, backHand.y) + 18 };
         elbow = { x: shoulder.x + f * 12, y: shoulder.y + 22 };
         hand = { x: elbow.x + f * 18, y: elbow.y + 14 };
       } else if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind)) {
@@ -7786,6 +8001,16 @@ if (typeof document !== 'undefined') {
         backHand = { x: backShoulder.x - 12, y: backShoulder.y - 30 - ph * 11 };
         elbow = { x: shoulder.x + 15, y: shoulder.y - 8 + ph * 9 };
         hand = { x: shoulder.x + 12, y: shoulder.y - 30 + ph * 11 };
+      }
+      if (p.heldBy >= 0 || p.whipBound) {
+        // Eingewickelt (Leon): Arme durch die Peitsche an den
+        // Koerper gefesselt, Character zappelt dagegen an.
+        const zap = Math.sin(state.t * 19 + p.id * 2.4);
+        const zap2 = Math.cos(state.t * 23 + p.id * 1.7);
+        backElbow = { x: cx - f * 15, y: shoulder.y + 24 + zap * 3 };
+        backHand = { x: cx + f * (7 + zap2 * 3), y: hip.y - 8 + zap * 2 };
+        elbow = { x: cx + f * 15, y: shoulder.y + 26 - zap * 3 };
+        hand = { x: cx - f * (7 - zap2 * 3), y: hip.y - 4 - zap * 2 };
       }
       const design = charArt(p.charId, p.id);
       // Fanghand / Einstecken: eigener Arm (Leon-Regel)
@@ -7909,7 +8134,7 @@ if (typeof document !== 'undefined') {
         : p.shielding
         ? { action:'shield', phase:0.5, t:state.t }
         : kind === 'grab'
-        ? { action:'claw', phase:aext, t:state.t, wristBend:f * 0.20 }
+        ? { action:'grip', phase:0.85, t:state.t, wristBend:f * 0.20 }
         : kind === 'upenergy'
         ? { action:'throw', phase:Math.max(0, Math.min(1, ext)), t:state.t,
             wristBend:0 }
@@ -7971,6 +8196,8 @@ if (typeof document !== 'undefined') {
           ? { elbow: slide.supportElbow, hand: slide.supportHand }
           : { elbow, hand },
         slide, handPose,
+        whipState: (kind === 'grab' || p.holding) ? 'thrown' : 'coil',
+        bound: p.heldBy >= 0 || !!p.whipBound,
         drinkPhase: drink ? drink.progress : 0,
         headTilt: drink ? drink.headTilt : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
         // Gegentreffer: Character blinkt selbst rot auf
@@ -7992,6 +8219,95 @@ if (typeof document !== 'undefined') {
       if (dodgeVis.active) ctx.filter = 'none';
       // Vorderer Arm: seine Animation vor dem Koerper (Leon)
       if (grabBehind) drawCannonFx(); else drawGrabFx();
+      // Laserpeitsche selbst: Griff in der Hand, blaue
+      // Schnur wabbelig beim Auswerfen, sofort straff bei
+      // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
+      if (kind === 'grab' || p.holding) {
+        const foeW = foeFor(state, p);
+        const gripPt = backHand;
+        let tipPt, taut = 0, wrap = false;
+        if (p.holding && foeW) {
+          const fx2 = nearestLoopX(foeW.x, p.x) + shift - camX;
+          tipPt = { x: fx2 + foeW.w / 2, y: foeW.y + 42 };
+          taut = 1; wrap = true;
+        } else {
+          const reach = grabReach(p) * aext;
+          tipPt = { x: shoulder.x + f * reach, y: shoulder.y + 4 };
+        }
+        const dx = tipPt.x - gripPt.x, dy = tipPt.y - gripPt.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        const segs = 22, pts = [];
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const wob = taut ? 0
+            : Math.sin(u * 9 - state.t * 34) * 13 * Math.sin(Math.PI * u)
+              * (0.35 + aext);
+          pts.push({ x: gripPt.x + dx * u + nx * wob,
+            y: gripPt.y + dy * u + ny * wob + (taut ? 0 : Math.sin(Math.PI * u) * 7) });
+        }
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (const [w, col, blur] of [[7,'rgba(3,105,161,.55)',10],
+            [4,LASER_WHIP_SPEC.color,12],[1.8,LASER_WHIP_SPEC.core,6]]) {
+          ctx.strokeStyle = col; ctx.lineWidth = w;
+          ctx.shadowColor = LASER_WHIP_SPEC.color; ctx.shadowBlur = blur;
+          ctx.beginPath();
+          pts.forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        // Kleine Blitze ueberall an der Peitsche
+        const boltSeed = Math.floor(state.t * 24);
+        ctx.strokeStyle = 'rgba(186,230,253,.95)'; ctx.lineWidth = 1.6;
+        for (let i = 2; i < segs; i += 2) {
+          const pt = pts[i];
+          const a = ((boltSeed * 37 + i * 61) % 628) / 100;
+          const bl = 6 + ((boltSeed + i * 13) % 7);
+          ctx.beginPath(); ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(pt.x + Math.cos(a) * bl * 0.55,
+            pt.y + Math.sin(a) * bl * 0.55);
+          ctx.lineTo(pt.x + Math.cos(a + 0.7) * bl,
+            pt.y + Math.sin(a + 0.7) * bl);
+          ctx.stroke();
+        }
+        // Schwarzer Carbon-Griff in der Hand
+        ctx.save(); ctx.translate(gripPt.x, gripPt.y);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.fillStyle = LASER_WHIP_SPEC.grip;
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-13, -4, 24, 8, 3);
+        else ctx.rect(-13, -4, 24, 8);
+        ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 1;
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath(); ctx.moveTo(i * 4.4 - 2, -3.4);
+          ctx.lineTo(i * 4.4 + 2, 3.4); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(i * 4.4 + 2, -3.4);
+          ctx.lineTo(i * 4.4 - 2, 3.4); ctx.stroke();
+        }
+        ctx.restore();
+        if (wrap && foeW) {
+          // Ende wickelt sich um Koerper + Arme (Leon)
+          const fx2 = nearestLoopX(foeW.x, p.x) + shift - camX;
+          const wcx = fx2 + foeW.w / 2;
+          for (let i = 0; i < LASER_WHIP_SPEC.wrapTurns; i++) {
+            const wy = foeW.y + 34 + i * 15 +
+              Math.sin(state.t * 19 + i) * 1.6;
+            for (const [w, col] of [[5,'rgba(3,105,161,.6)'],
+                [3,LASER_WHIP_SPEC.color],[1.4,LASER_WHIP_SPEC.core]]) {
+              ctx.strokeStyle = col; ctx.lineWidth = w;
+              ctx.shadowColor = LASER_WHIP_SPEC.color; ctx.shadowBlur = 8;
+              ctx.beginPath();
+              ctx.ellipse(wcx, wy, foeW.w / 2 + 7, 8.5,
+                (i - 1) * 0.13, 0, 7);
+              ctx.stroke();
+            }
+          }
+          ctx.shadowBlur = 0;
+        }
+        ctx.restore();
+      }
       // Sprite im Magen (Leon): leuchtet kurz im Bauch auf,
       // Effekt im Koerper, keine Overlay-Animation.
       if (p.eatT > 0) {
@@ -8560,50 +8876,118 @@ if (typeof document !== 'undefined') {
           b.ch === '?' ? chestOpen01(state, b.tx, b.ty) : 0);
       }
     }
-    // Licht & Schatten (Leon 15:37): Plattformen/Bloecke
-    // werfen ihren Schatten je nach Sonnenstand auf die
-    // darunterliegende Plattform/den Boden. Versatz =
-    // Fallhoehe * cot(Sonnenhoehe), Penumbra waechst mit
-    // der Hoehe. Dazu Kontakt-AO unter jeder Kante.
-    const light = lightState(activeMap, view, camX, camY, state.t);
-    const surfaceBelow = (tx, fromTy) => {
-      for (let ty = fromTy + 1; ty < MAP.length; ty++) {
-        const b = blockAt(tx, ty);
-        if (b && ['#','=','?','B'].includes(b.ch)) return ty;
+    // Angerissene Bloecke (Leon 20:30): deutlicher Riss nach
+    // dem 1. Angriffs-Treffer, damit klar ist: noch 1 Treffer.
+    if (!killVis.active && state.blockHits) {
+      const entries = state.blockHits instanceof Map
+        ? [...state.blockHits.entries()]
+        : Object.entries(state.blockHits);
+      for (const [key] of entries) {
+        const [btx, bty] = key.split(',').map(Number);
+        if (!blockAt(btx, bty)) continue;
+        const bx = nearestLoopX(btx * UNIT, camX + view.w / 2) - camX;
+        if (bx < visL - UNIT || bx > visR + UNIT) continue;
+        const by = bty * UNIT;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(12,6,2,.92)'; ctx.lineWidth = 3.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx + 6, by + 4); ctx.lineTo(bx + 20, by + 18);
+        ctx.lineTo(bx + 14, by + 30); ctx.lineTo(bx + 26, by + 44);
+        ctx.moveTo(bx + 20, by + 18); ctx.lineTo(bx + 38, by + 12);
+        ctx.moveTo(bx + 14, by + 30); ctx.lineTo(bx + 4, by + 42);
+        ctx.moveTo(bx + 26, by + 44); ctx.lineTo(bx + 40, by + 38);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(bx + 8, by + 6); ctx.lineTo(bx + 21, by + 19);
+        ctx.lineTo(bx + 15, by + 31); ctx.lineTo(bx + 27, by + 43);
+        ctx.stroke();
+        ctx.restore();
       }
-      return null;
-    };
+      // Kleine Splitter beim Anreissen
+      for (const fx of state.blockCrackFx || []) {
+        const fxX = nearestLoopX(fx.x, camX + view.w / 2) - camX;
+        const prog = 1 - fx.t / 0.45;
+        ctx.save(); ctx.globalAlpha = 1 - prog;
+        ctx.fillStyle = 'rgba(30,18,8,.85)';
+        for (let i = 0; i < 7; i++) {
+          const a = i * 0.9 + (fx.seed || 0);
+          ctx.fillRect(fxX + Math.cos(a) * prog * 26 - 2,
+            fx.y + Math.sin(a) * prog * 18 + prog * 14 - 2, 4, 4);
+        }
+        ctx.restore();
+      }
+    }
+    // Licht & Schatten (Leon 15:37, korrigiert 20:36):
+    // KEIN Schatten direkt unter Plattformen/Bloecken und
+    // keine AO-Kante darunter. Der Schatten wird von der
+    // Plattform weg geworfen, wie Sonne/Mond relativ zu
+    // ihr stehen (links -> nach rechts, rechts -> links),
+    // Laenge aus Fallhoehe/Elevation. Er landet nur auf
+    // echten Empfaengerflaechen und wird auf sie geclippt;
+    // ueber Loechern/Luft faellt der Rest weiter nach unten.
+    const light = lightState(activeMap, view, camX, camY, state.t);
+    const shadowSolid = b => b && ['#','=','?','B'].includes(b.ch);
     if (!killVis.active) {
+      const castSegment = seg => {
+        const screenX = seg.x + seg.w / 2;
+        const screenY = seg.bottomY - camY;
+        const slope = shadowSlopeForCaster(light, screenX, screenY);
+        // Intervall des Werfers in Weltkoordinaten; je Reihe
+        // darunter projizieren, Trefferflaechen abziehen und
+        // den Rest weiter fallen lassen (Schatten teilt sich
+        // an Plattformkanten/Loechern wie in echt).
+        let intervals = [[seg.worldX, seg.worldX + seg.w]];
+        for (let ty = seg.ty + 1; ty < MAP.length && intervals.length;
+             ty++) {
+          const groundY = ty * UNIT;
+          const drop = groundY - seg.bottomY;
+          if (drop < 2) continue;
+          const shift = slope * drop;
+          const next = [];
+          for (const [a0, b0] of intervals) {
+            const a = a0 + shift, b = b0 + shift;
+            let rest = [[a, b]];
+            const txA = Math.floor(a / UNIT), txB = Math.floor((b - 0.01) / UNIT);
+            for (let tx = txA; tx <= txB; tx++) {
+              const recv = blockAt(tx, ty);
+              // Nur freie Oberkanten empfangen Schatten.
+              if (!shadowSolid(recv) || shadowSolid(blockAt(tx, ty - 1)))
+                continue;
+              const cx0 = Math.max(a, tx * UNIT);
+              const cx1 = Math.min(b, tx * UNIT + UNIT);
+              if (cx1 - cx0 < 1) continue;
+              drawCastShadowBand(ctx, seg.x, seg.bottomY, seg.w,
+                groundY, light, { slope, screenX, screenY,
+                  clipX: cx0 - camX, clipW: cx1 - cx0 });
+              const kept = [];
+              for (const [r0, r1] of rest) {
+                if (cx0 > r0) kept.push([r0, Math.min(r1, cx0)]);
+                if (cx1 < r1) kept.push([Math.max(r0, cx1), r1]);
+              }
+              rest = kept.filter(([r0, r1]) => r1 - r0 > 1);
+            }
+            // Rest in Werfer-Koordinaten zurueck fuer naechste Reihe
+            for (const [r0, r1] of rest) next.push([r0 - shift, r1 - shift]);
+          }
+          intervals = next;
+        }
+      };
       for (let ty = Math.max(0, ty0); ty <= Math.min(ty1, MAP.length - 1); ty++) {
         let seg = null;
-        const flushSeg = () => {
-          if (!seg) return;
-          drawCastShadowBand(ctx, seg.x, seg.bottomY, seg.w,
-            seg.groundY, light);
-          seg = null;
-        };
+        const flushSeg = () => { if (seg) castSegment(seg); seg = null; };
         for (let tx = tx0; tx <= tx1; tx++) {
           const b = blockAt(tx, ty);
-          const caster = b && ['#','=','?','B'].includes(b.ch) &&
-            !blockAt(tx, ty + 1);
+          const caster = shadowSolid(b) && !blockAt(tx, ty + 1);
           if (!caster) { flushSeg(); continue; }
           const bottomY = ty * UNIT + (b.ch === '=' ? UNIT / 2 : UNIT);
-          // Landespalte des Schattens nach Sonnenstand
-          let groundTy = surfaceBelow(tx, ty);
-          if (groundTy == null) { flushSeg(); continue; }
-          const drop = groundTy * UNIT - bottomY;
-          const landTx = tx + Math.round(light.slope * drop / UNIT);
-          if (!blockAt(landTx, groundTy))
-            groundTy = surfaceBelow(landTx, ty) ?? groundTy;
-          const groundY = groundTy * UNIT;
           const x = tx * UNIT - camX;
-          // Kontakt-AO direkt unter der Kante
-          drawAmbientOcclusion(ctx, x, bottomY, UNIT, 26, 0.30);
-          if (seg && seg.bottomY === bottomY && seg.groundY === groundY &&
+          if (seg && seg.bottomY === bottomY &&
               Math.abs(seg.x + seg.w - x) < 0.5) seg.w += UNIT;
           else {
             flushSeg();
-            seg = { x, w: UNIT, bottomY, groundY };
+            seg = { x, w: UNIT, bottomY, ty, worldX: tx * UNIT };
           }
         }
         flushSeg();
@@ -9660,7 +10044,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false, blockBreakSeen = 0;
+  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false, blockBreakSeen = 0, blockCrackSeen = 0;
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -9736,7 +10120,7 @@ if (typeof document !== 'undefined') {
         jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15],
         walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
         ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
-        grab:[240,160,.10], poundcancel:[500,900,.14], coin:[988,1568,.18],
+        grab:[240,160,.10], whipthrow:[1400,320,.16], whipcrack:[2600,700,.14], poundcancel:[500,900,.14], coin:[988,1568,.18],
         coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
         chestopen:[180,420,.42], chestclose:[420,160,.18],
         dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
@@ -9754,6 +10138,30 @@ if (typeof document !== 'undefined') {
         portal:[520,1040,.28], portalsuck:[900,240,.34], portalpeek:[300,620,.18],
         deathfall:[700,60,.55], dair:[520,180,.18],
         smash:[180,42,.34], spikebounce:[130,520,.24] }[kind] || [400,600,.1];
+      if (kind === 'whipcrack' || kind === 'whipthrow') {
+        // Peitschenhieb: Noise-Snap + scharfer Crack; Wurf:
+        // abfallendes Zischen der Laser-Schnur (Leon).
+        const crack = kind === 'whipcrack';
+        const src = bellCtx.createBufferSource();
+        src.buffer = noiseBuf(crack ? 0.16 : 0.20);
+        const nf = bellCtx.createBiquadFilter();
+        nf.type = 'highpass'; nf.frequency.value = crack ? 1800 : 900;
+        const ng = bellCtx.createGain();
+        ng.gain.setValueAtTime(vol * (crack ? 2.6 : 1.1), t0);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t0 + (crack ? 0.15 : 0.20));
+        src.connect(nf); nf.connect(ng); ng.connect(bellCtx.destination);
+        src.start(t0);
+        if (crack) {
+          const snap = bellCtx.createOscillator(), sg = bellCtx.createGain();
+          snap.type = 'square';
+          snap.frequency.setValueAtTime(3200, t0);
+          snap.frequency.exponentialRampToValueAtTime(620, t0 + 0.07);
+          sg.gain.setValueAtTime(vol * 0.9, t0);
+          sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+          snap.connect(sg); sg.connect(bellCtx.destination);
+          snap.start(t0); snap.stop(t0 + 0.10);
+        }
+      }
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = ['slide','land','chestopen','dair','smash','spikebounce'].includes(kind) ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -9874,7 +10282,7 @@ if (typeof document !== 'undefined') {
   // Zerstoerbarer Block (Leon): Material-Krachen passend zur
   // Foto-Textur - Holz splittert, Stein/Eis/Kristall klirrt,
   // Tech/Basalt dumpf-metallisch. Plus Staub-Rauschen + Thud.
-  function playBlockBreak(kind, deathCover) {
+  function playBlockBreak(kind, deathCover, crackOnly = false) {
     try {
       ensureAudio();
       const vol = state.soundVolume ?? 0.7, t0 = bellCtx.currentTime;
@@ -9882,7 +10290,7 @@ if (typeof document !== 'undefined') {
         .includes(kind);
       const glassy = ['ice','crystal','sky','portal'].includes(kind);
       const src = bellCtx.createBufferSource();
-      src.buffer = noiseBuf(0.42);
+      src.buffer = noiseBuf(crackOnly ? 0.16 : 0.42);
       const f = bellCtx.createBiquadFilter();
       f.type = glassy ? 'highpass' : 'bandpass';
       f.Q.value = wood ? 0.8 : 1.4;
@@ -9890,13 +10298,13 @@ if (typeof document !== 'undefined') {
       f.frequency.exponentialRampToValueAtTime(
         glassy ? 5200 : wood ? 320 : 180, t0 + 0.34);
       const g = bellCtx.createGain();
-      g.gain.setValueAtTime(0.34 * vol, t0);
+      g.gain.setValueAtTime((crackOnly ? 0.22 : 0.34) * vol, t0);
       g.gain.exponentialRampToValueAtTime(0.05 * vol, t0 + 0.10);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
       src.connect(f); f.connect(g); g.connect(bellCtx.destination);
       src.start(t0); src.stop(t0 + 0.44);
       // Einzelne Splitter-Knackser nach dem Hauptkrachen
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < (crackOnly ? 2 : 5); i++) {
         const at = t0 + 0.05 + i * 0.055 + Math.random() * 0.02;
         const tick = bellCtx.createBufferSource();
         tick.buffer = noiseBuf(0.035);
@@ -9910,7 +10318,7 @@ if (typeof document !== 'undefined') {
         tick.connect(tf); tf.connect(tg); tg.connect(bellCtx.destination);
         tick.start(at); tick.stop(at + 0.05);
       }
-      playThud(deathCover ? 0.95 : 0.75);
+      if (!crackOnly) playThud(deathCover ? 0.95 : 0.75);
     } catch { /* Sound darf nie blockieren */ }
   }
   // Leichter Arm-/Bein-Swoosh (Leon): dezent, Hits dominieren.
@@ -10415,6 +10823,11 @@ if (typeof document !== 'undefined') {
       kissSeen = state.kissCount || 0;
       if (state.soundOn !== false) playKiss();
     }
+    if ((state.blockCrackCount || 0) !== blockCrackSeen) {
+      blockCrackSeen = state.blockCrackCount || 0;
+      if (state.soundOn !== false)
+        playBlockBreak(state.blockCrackKind, false, true);
+    }
     if ((state.blockBreakCount || 0) !== blockBreakSeen) {
       blockBreakSeen = state.blockBreakCount || 0;
       if (state.soundOn !== false)
@@ -10525,7 +10938,7 @@ if (typeof document !== 'undefined') {
       // Maps (zerbrochene Bloecke inkl. Loch-Abdeckungen,
       // Item-Boxen) als Eintraege mitgeben, sonst gehen sie
       // im JSON verloren und der Gast sieht falsche Bloecke.
-      for (const key of ['usedItems','brokenBlocks','blockBumps'])
+      for (const key of ['usedItems','brokenBlocks','blockBumps','blockHits'])
         snap[key] = state[key] instanceof Map
           ? Object.fromEntries(state[key]) : {};
       delete snap.map; // Map hat der Gast schon identisch
@@ -10542,7 +10955,7 @@ if (typeof document !== 'undefined') {
       // Random Map: Snapshot-Map ist die aktuelle Runden-Map.
       state.map = setActiveMap(state.mapId || 'arena');
       // Maps aus JSON wiederbeleben (Block-Bump/Item-Boxen)
-      for (const key of ['usedItems','brokenBlocks','blockBumps'])
+      for (const key of ['usedItems','brokenBlocks','blockBumps','blockHits'])
         if (!(state[key] instanceof Map))
           state[key] = new Map(Object.entries(state[key] || {}));
       if (!Array.isArray(state.itemFlights)) state.itemFlights = [];
@@ -10783,5 +11196,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-71',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-72',{updateViaCache:'none'}).catch(() => {});
 }

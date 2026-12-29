@@ -1924,6 +1924,11 @@ export function stateChecksum(state) {
     ? [...state.brokenBlocks.keys()]
     : Object.keys(state.brokenBlocks || {});
   parts.push(broken.sort().join(','));
+  // Angerissene Bloecke (1 von 2 Angriffs-Treffern, Leon
+  // 20:30): beide Seiten muessen denselben Riss sehen.
+  const cracked = state.blockHits instanceof Map
+    ? [...state.blockHits.keys()] : Object.keys(state.blockHits || {});
+  parts.push(cracked.sort().join(','));
   return hashState(parts.join('|'));
 }
 

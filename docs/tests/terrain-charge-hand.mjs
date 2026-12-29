@@ -101,11 +101,11 @@ for (const face of [1, -1]) {
 }
 // --- Hand: andere Hand am Character, Kanone bleibt Kanone ---
 {
-  ok(basic.includes('Greifklaue ist die andere Cyborg-Hand'),
+  ok(basic.includes('Laserpeitsche (Leon): Anticipation = Hand greift'),
     'Grab macht die andere Hand');
   ok(basic.includes('Die andere Cyborg-Hand wirft'),
     'Werfen macht die andere Hand');
-  ok(basic.includes('Die andere Cyborg-Hand haelt den Gegner'),
+  ok(basic.includes('Die animierte Cyborg-Hand haelt den schwarzen'),
     'Halten macht die andere Hand');
   ok(basic.includes('Keine zweite Cyborg-Hand an der Kanone'),
     'Keine zweite Hand an der Kanone');
