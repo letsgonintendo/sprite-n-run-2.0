@@ -99,7 +99,7 @@ function blockedHit(shieldDamage, shieldHp = 100) {
      basic.includes('Geisterring'), 'Glow-Rendering mit Geisterring alter Groesse');
   ok(!basic.includes('Schild-Flow') && !html.includes('Schild-Flow'),
      'Glow statt Flow (Leon-Korrektur)');
-  ok(html.includes('online-14') && sw.includes('online-14') &&
-     basic.includes('online-14'), 'Cache-Bust online-14');
+  ok(html.includes('online-15') && sw.includes('online-15') &&
+     basic.includes('online-15'), 'Cache-Bust online-15');
 }
 console.log(`shield-glow: ${n} ok`);

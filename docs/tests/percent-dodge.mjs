@@ -258,7 +258,7 @@ for (const dirName of ['right','left']) {
      html.includes('Am Boden wirst du bei') &&
      html.includes('Pirouette') && html.includes('0 %'),
      'Hilfe erklaert Prozent/Ladung/Ausweichen');
-  ok(html.includes('online-14') && sw.includes('online-14') &&
-     basic.includes('online-14'), 'Cache-Bust online-14');
+  ok(html.includes('online-15') && sw.includes('online-15') &&
+     basic.includes('online-15'), 'Cache-Bust online-15');
 }
 console.log(`percent-dodge tests ${n} ok`);

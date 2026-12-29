@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-14">
+  <link rel="stylesheet" href="styles.css?v=online-15">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -950,6 +950,9 @@
               <select id="voiceSpeaker" class="menu-input"><option value="default">Standardgerät</option></select>
             </label>
             <span class="menu-sub" id="audioSpeakerHint"></span>
+            <span class="menu-sub" id="audioSpeakerStatus">🔊 Lautsprecher: Standardgerät – einmal ins Spiel tippen, dann ist die Ausgabe bereit (iOS hat keinen Lautsprecher-Erlaubnis-Dialog).</span>
+            <button class="menu-item menu-bar hidden" id="voiceSpeakerPick" type="button">🔊 Lautsprecher auswählen…</button>
+            <button class="menu-item menu-bar" id="voiceSpeakerTest" type="button">🔔 Lautsprecher-Testton</button>
           </div>
                   <div class="voice-box menu-card" id="voiceBox">
             <strong>🎙️ Voice Chat</strong>
@@ -1186,8 +1189,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-14"></script>
-    <script type="module" src="src/basic.js?v=online-14"></script>
-    <script type="module" src="src/menus.js?v=online-14"></script>
+<script type="module" src="src/browser-guard.js?v=online-15"></script>
+    <script type="module" src="src/basic.js?v=online-15"></script>
+    <script type="module" src="src/menus.js?v=online-15"></script>
 </body>
 </html>

@@ -6,9 +6,10 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-14';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-14';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-14';
+import { MAPS } from './maps.js?v=online-15';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-15';
+import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-15';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-15';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -18,7 +19,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText }
-  from './online.js?v=online-14';
+  from './online.js?v=online-15';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -32,8 +33,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-14';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-14';
+  from './autosave.js?v=online-15';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-15';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -395,7 +396,7 @@ function goBack(){
     case 'main': showScreen('title'); break;
     case 'mode': flow=false; showScreen('main'); break;
     case 'online': flow=false;
-      // Lobby im Hintergrund bleibt offen (Leon online-14).
+      // Lobby im Hintergrund bleibt offen (Leon online-15).
       if(onlineSession) showScreen('main');
       else leaveOnline(true);
       break;
@@ -1292,6 +1293,41 @@ function refreshAudio(){
 // Mikrofon + Lautsprecher (Leon): hier statt in Online.
 // Ehrlich: Namen erst nach Erlaubnis, Lautsprecher-Auswahl
 // nur wo der Browser sie anbietet - sonst Standardgeraet.
+// Lautsprecher-Status ehrlich (Leon): iOS kennt keinen
+// Lautsprecher-Erlaubnis-Dialog, Ausgabe laeuft nach
+// Nutzer-Geste ueber System-Standard (Bluetooth/Kopfhoerer
+// im System waehlen). PC/Konsole: Auswahl wo Browser sie
+// anbietet (enumerateDevices/selectAudioOutput/setSinkId).
+function updateSpeakerStatus(extra=''){
+  const el=$('audioSpeakerStatus'); if(!el) return;
+  const vol=selection.voiceVolume??100;
+  const ready=typeof voiceCtx!=='undefined'&&
+    voiceCtx?.state==='running';
+  el.textContent=(ready
+    ?'🔊 Lautsprecher bereit'
+    :'🔇 Lautsprecher noch blockiert – einmal ins Spiel tippen')+
+    (selection.speakerId&&selection.speakerId!=='default'
+      ?' · gewähltes Ausgabegerät':' · Standardgerät')+
+    (vol<=0?' · ⚠️ Stimmen-Lautstärke 0 %':' · Stimmen '+vol+' %')+
+    (typeof voiceMuted!=='undefined'&&voiceMuted
+      ?' · 🔇 stumm geschaltet':'')+extra;
+}
+async function applySpeakerSelection(){
+  const id=selection.speakerId||'default';
+  try{
+    const ctx=ensureVoiceCtx();
+    if(ctx&&typeof ctx.setSinkId==='function')
+      await ctx.setSinkId(id==='default'?'':id);
+    if(voiceAudio&&typeof voiceAudio.setSinkId==='function')
+      await voiceAudio.setSinkId(id==='default'?'':id);
+    updateSpeakerStatus(' · Auswahl angewendet.');
+    return true;
+  }catch{
+    updateSpeakerStatus(' · ⚠️ Auswahl nicht anwendbar, '+
+      'Standardgerät bleibt aktiv.');
+    return false;
+  }
+}
 async function refreshAudioDevices(){
   const mic=$('voiceMic'), spk=$('voiceSpeaker');
   const status=$('audioDeviceStatus'), hint=$('audioSpeakerHint');
@@ -1320,9 +1356,12 @@ async function refreshAudioDevices(){
     const spkSupported=devices.some(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default')
       || typeof navigator.mediaDevices.selectAudioOutput==='function';
     if(hint) hint.textContent=spkSupported
-      ?'Lautsprecher-Auswahl wird gespeichert (Online/Voice).'
-      :'Dieser Browser bietet keine Lautsprecher-Auswahl – es bleibt das Standardgerät.';
+      ?'Lautsprecher-Auswahl wird gespeichert (Online/Voice), auch Bluetooth/Kopfhörer wo der Browser sie listet.'
+      :'Dieser Browser bietet keine Lautsprecher-Auswahl – System-Standard bleibt aktiv. Bluetooth/Kopfhörer bitte im System (iPhone/PC/Konsole) auswählen, das Spiel nutzt dann dieses Gerät.';
     spk.disabled=!spkSupported;
+    $('voiceSpeakerPick')?.classList.toggle('hidden',
+      typeof navigator.mediaDevices.selectAudioOutput!=='function');
+    updateSpeakerStatus();
   }catch{
     if(status) status.textContent='Geräte konnten nicht gelesen werden – Standardgerät bleibt aktiv.';
   }
@@ -1330,9 +1369,31 @@ async function refreshAudioDevices(){
 $('voiceMic')?.addEventListener('change',e=>{
   selection.micId=e.target.value; saveSelection();
   toast('🎙️ Mikrofon gespeichert');});
-$('voiceSpeaker')?.addEventListener('change',e=>{
+$('voiceSpeaker')?.addEventListener('change',async e=>{
   selection.speakerId=e.target.value; saveSelection();
+  unlockVoiceAudio();
+  await applySpeakerSelection();
   toast('🔊 Lautsprecher gespeichert');});
+$('voiceSpeakerPick')?.addEventListener('click',async()=>{
+  try{
+    const dev=await navigator.mediaDevices.selectAudioOutput();
+    if(dev?.deviceId){
+      selection.speakerId=dev.deviceId; saveSelection();
+      unlockVoiceAudio(); await applySpeakerSelection();
+      await refreshAudioDevices();
+      toast('🔊 Lautsprecher gewählt: '+(dev.label||'Gerät'));
+    }
+  }catch{ updateSpeakerStatus(' · Auswahl abgebrochen.'); }
+});
+$('voiceSpeakerTest')?.addEventListener('click',async()=>{
+  unlockVoiceAudio();
+  await applySpeakerSelection();
+  const ok=playToneSequence([880,1320],0.5);
+  updateSpeakerStatus(ok||voiceCtx?.state==='running'
+    ?' · 🔔 Testton abgespielt – hörbar?'
+    :' · ⚠️ Testton blockiert, bitte erneut tippen.');
+  toast('🔔 Lautsprecher-Testton');
+});
 $('audioButton')?.addEventListener('click',()=>{
   audioReturn='settings'; showScreen('audio');});
 $('onlineConfigButton')?.addEventListener('click',()=>{
@@ -3114,7 +3175,7 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineStatusSince=0, onlineStatusTimer=null,
   onlineRemoteMuted=false, onlineLocalPlayerIdx=0;
 // Sprech-Zustand nach Identitaet, nicht nach Namens-String
-// (online-14, Leon): eigenes und fremdes Sprechen leuchtet
+// (online-15, Leon): eigenes und fremdes Sprechen leuchtet
 // direkt an Namensschild + Charakter-/Prozentanzeige.
 let voiceSpeaking={meUntil:0,remoteUntil:0,meLevel:0,
   remoteLevel:0,meAi:false,remoteAi:false};
@@ -3371,7 +3432,7 @@ function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    version:'online-14'});
+    version:'online-15'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3394,7 +3455,7 @@ window.__snrVoiceHud=()=>{
 function startOnlineMatch(cfg,chars,names,localPlayer){
   onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-14).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-15).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
   onlineInputHistory=[];
@@ -3414,7 +3475,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-14: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-15: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
@@ -3521,6 +3582,21 @@ function handleOnlineMessage(msg){
     case 'voice-state':
       onlineRemoteMuted=!!msg.muted;
       break;
+    case 'transcript': {
+      const text=String(msg.text||'').slice(0,200);
+      if(text){
+        lastRemoteTranscript=text;
+        window.__snrLastTranscript=text;
+        const lag=msg.at?Math.max(0,Date.now()-msg.at):null;
+        const note='💬 '+(onlineRemote?.name||'Mitspieler')+
+          ' sagt (Transkript'+(lag!=null
+            ?`, ~${(lag/1000).toFixed(1)} s verzögert`:'')+
+          '): '+text;
+        setVoiceStatus(note); toast(note,5000);
+        showVoiceIndicator('remote',0.8,false,1600);
+      }
+      break;
+    }
     case 'vtest':
       playVoiceTestTone(true,msg.id);
       break;
@@ -3531,7 +3607,8 @@ function handleOnlineMessage(msg){
         ?`✅ ${what} beim Mitspieler angekommen und abgespielt.`
         :msg.result==='fallback'
           ?`⚠️ ${what}: Sprachausgabe blockiert, Ersatzton `+
-            'beim Mitspieler abgespielt.'
+            'abgespielt, Mitspieler hat „KI-Stimme '+
+            'anhören“ nicht getippt.'
           :msg.result==='muted'
             ?`🔇 ${what} angekommen, Mitspieler ist stumm `+
               'oder Stimmen-Lautstärke ist 0 %.'
@@ -3609,7 +3686,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-14).
+          // Inputs per Resync nachholen (online-15).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -4296,7 +4373,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-14, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-15, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -4307,12 +4384,13 @@ let voiceOn=false, voiceMuted=false, voicePtt=false,
   voiceAudio=null, voiceCtx=null, voiceSource=null,
   voiceProcessor=null, voiceGain=null, voiceNextPlay=0,
   voiceSeq=0, voiceAcc=[], voiceLastLoud=0,
-  voiceAudioUnlocked=false, voiceTtsPrimed=false;
+  voiceAudioUnlocked=false, voiceTtsPrimed=false,
+  voiceTtsPriming=false, pendingTts=null;
 function setVoiceStatus(msg){
   if($('voiceStatus')) $('voiceStatus').textContent=msg;
 }
 function showVoiceIndicator(side,level=0.5,ai=false,duration=1100){
-  // Kein separates Symbol mehr (Leon online-14): nur das
+  // Kein separates Symbol mehr (Leon online-15): nur das
   // vorhandene Namensschild + Charakter-/Prozentanzeige
   // leuchtet gruen, fuer fremde, eigene und KI-Stimme.
   $('voiceIndicator')?.classList.add('hidden');
@@ -4352,10 +4430,12 @@ function ensureVoiceCtx(){
 // iOS entsperrt Audio/TTS nur in einer Nutzer-Geste. Darum bei
 // jedem Tippen/Klicken/Tastendruck (Beitritt, Bereit, Mikrofon
 // einstellen, Spiel) entsperren, sonst sieht Leon den Versuch,
-// hoert aber nichts (Playtest online-14).
+// hoert aber nichts (Playtest online-15).
 function unlockVoiceAudio(){
   const ctx=ensureVoiceCtx(); if(!ctx) return null;
   if(ctx.state==='suspended') ctx.resume().catch(()=>{});
+  loadKiPhrase(ctx);
+  updateSpeakerStatus();
   if(!voiceAudioUnlocked){
     try{
       const buf=ctx.createBuffer(1,1,ctx.sampleRate);
@@ -4365,15 +4445,24 @@ function unlockVoiceAudio(){
       voiceAudioUnlocked=true;
     }catch{}
   }
-  if(!voiceTtsPrimed&&'speechSynthesis' in window){
+  if(!voiceTtsPrimed&&!voiceTtsPriming&&
+     'speechSynthesis' in window){
+    // iOS ignoriert eine leere/Leerzeichen-Utterance als
+    // Unlock (Leon-Test: nur Ersatzton). Darum echtes
+    // Mini-Wort, sehr leise+schnell, Primed erst bei
+    // onstart/onend statt sofort zu behaupten.
     try{
       speechSynthesis.getVoices?.();
-      const u=new SpeechSynthesisUtterance(' ');
-      u.volume=0; u.lang='de-DE';
+      const u=new SpeechSynthesisUtterance('Start');
+      u.volume=0.01; u.rate=8; u.lang='de-DE';
+      voiceTtsPriming=true;
+      u.onstart=u.onend=()=>{ voiceTtsPrimed=true;
+        voiceTtsPriming=false; };
+      u.onerror=()=>{ voiceTtsPriming=false; };
       speechSynthesis.speak(u);
       speechSynthesis.resume?.();
-      voiceTtsPrimed=true;
-    }catch{}
+      setTimeout(()=>{ voiceTtsPriming=false; },2500);
+    }catch{ voiceTtsPriming=false; }
   }
   return ctx;
 }
@@ -4475,34 +4564,49 @@ function playVoiceTestTone(remote=false,id=null){
       voiceCtx?.state==='running'&&running?'tone':'blocked'),300);
   }
 }
-function playTtsMessage(msg){
-  const text=sanitizeTtsText(msg?.text);
-  if(!text) return;
-  const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
-  const duration=Math.max(1800,text.length*95);
-  showVoiceIndicator('remote',0.85,true,duration);
-  if(voiceMuted||(selection.voiceVolume??100)<=0){
-    toast('🤖 '+who+': '+text+' (stumm / Stimmen 0 %)');
-    sendVoiceAck('tts',msg.id,'muted'); return;
+// iOS-Safari spricht per speechSynthesis zuverlaessig nur,
+// wenn speak() direkt in einer Nutzer-Geste laeuft. Kommt
+// die KI-Stimme per Netzwerk (keine Geste), kann sie trotz
+// Priming blockiert bleiben (Leon-Test online-15: Ack
+// 'Sprachausgabe blockiert, Ersatzton'). Darum ehrlicher
+// Knopf: ein Tap spricht die Nachricht sofort in der Geste.
+function showTtsPlayButton(){
+  let btn=document.getElementById('ttsPlayButton');
+  if(!btn){
+    btn=document.createElement('button');
+    btn.id='ttsPlayButton'; btn.type='button';
+    btn.textContent='🤖 KI-Stimme anhören';
+    btn.style.cssText='position:fixed;left:50%;'+
+      'bottom:max(18px,env(safe-area-inset-bottom));'+
+      'transform:translateX(-50%);z-index:9999;'+
+      'padding:14px 22px;border-radius:999px;'+
+      'border:2px solid #39d353;background:#10240f;'+
+      'color:#fff;font-size:17px;font-weight:700;'+
+      'box-shadow:0 4px 18px rgba(0,0,0,.45)';
+    btn.addEventListener('click',()=>{
+      const p=pendingTts; pendingTts=null;
+      btn.remove();
+      if(!p) return;
+      unlockVoiceAudio();
+      speakTtsNow(p.text,p.who,p.duration,p.ack,()=>{
+        playToneSequence([660,880,1100],0.45);
+        p.ack('fallback');
+      });
+    });
+    document.body.appendChild(btn);
   }
-  let acked=false;
-  const ack=result=>{ if(!acked){ acked=true;
-    sendVoiceAck('tts',msg.id,result); } };
-  const fallback=()=>{
-    // WebAudio-Ersatzton, damit wenigstens hoerbar ankommt,
-    // dass die KI-Stimme gesendet wurde; Text als Toast.
-    const running=playToneSequence([660,880,1100],0.45);
-    showVoiceIndicator('remote',0.85,true,1400);
-    toast('🤖 '+who+': '+text,4200);
-    setVoiceStatus('⚠️ KI-Stimme als Text + Ersatzton: '+text);
-    setTimeout(()=>ack(running||voiceCtx?.state==='running'
-      ?'fallback':'blocked'),300);
-  };
-  if(!('speechSynthesis' in window)){ fallback(); return; }
+  btn.style.display='block';
+}
+function speakTtsNow(text,who,duration,ack,onFail){
+  if(!('speechSynthesis' in window)){ onFail(); return; }
   try{
     ensureVoiceCtx();
     if(voiceCtx?.state==='suspended')
       voiceCtx.resume().catch(()=>{});
+    // Haengende Priming-Utterance darf die Queue nicht
+    // blockieren.
+    if(speechSynthesis.pending||speechSynthesis.paused)
+      speechSynthesis.cancel();
     speechSynthesis.resume?.();
     const utter=new SpeechSynthesisUtterance(text);
     utter.lang='de-DE'; utter.rate=0.98;
@@ -4516,16 +4620,111 @@ function playTtsMessage(msg){
       showVoiceIndicator('remote',0.9,true,duration);
       setVoiceStatus('🤖 '+who+' spricht: '+text);
       ack('tts'); };
-    utter.onerror=()=>{ if(!started) fallback(); };
+    utter.onerror=()=>{ if(!started) onFail(); };
     utter.onend=()=>{ if(started) ack('tts'); };
     speechSynthesis.speak(utter);
-    // iOS startet TTS ohne Geste oft gar nicht und meldet
-    // keinen Fehler: nach 900 ms ehrlich auf Ersatzton gehen.
-    setTimeout(()=>{ if(!started&&!acked){
+    setTimeout(()=>{ if(!started){
       try{ speechSynthesis.cancel(); }catch{}
-      fallback();
-    } },900);
-  }catch{ fallback(); }
+      onFail();
+    } },1600);
+  }catch{ onFail(); }
+}
+let kiPhraseBuffer=null, kiPhraseLoading=null;
+function loadKiPhrase(ctx){
+  if(kiPhraseBuffer) return Promise.resolve(kiPhraseBuffer);
+  if(!kiPhraseLoading){
+    const bin=atob(KI_PHRASE_MP3_B64);
+    const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    kiPhraseLoading=ctx.decodeAudioData(bytes.buffer)
+      .then(buf=>{ kiPhraseBuffer=buf; return buf; })
+      .catch(()=>{ kiPhraseLoading=null; return null; });
+  }
+  return kiPhraseLoading;
+}
+// Echter Audio-Kanal statt iOS-TTS: vorgerenderte Phrase
+// per WebAudio (wie Voice-Pakete), Ack erst nach Ende der
+// tatsaechlichen Wiedergabe.
+async function playKiPhrase(text,who,duration,ack,onFail){
+  const norm=s=>s.toLowerCase().replace(/[^a-zäöüß0-9]/g,'');
+  if(norm(text)!==norm(KI_PHRASE_TEXT)){ onFail(); return; }
+  const ctx=ensureVoiceCtx();
+  if(!ctx){ onFail(); return; }
+  try{ if(ctx.state==='suspended') await ctx.resume(); }catch{}
+  if(ctx.state!=='running'){ onFail(); return; }
+  const buf=await loadKiPhrase(ctx);
+  if(!buf){ onFail(); return; }
+  const src=ctx.createBufferSource(); src.buffer=buf;
+  src.connect(voiceGain);
+  showVoiceIndicator('remote',0.9,true,
+    Math.max(duration,buf.duration*1000));
+  setVoiceStatus('🤖 '+who+' spricht: '+text);
+  kiPhraseSource=src;
+  src.onended=()=>{ kiPhraseSource=null; ack('tts'); };
+  src.start();
+}
+// Live-Time-Reden (Leon): Voice-Kanal ab Lobby dauerhaft
+// offen, KI-Phrasen jederzeit sendbar, Warteschlange statt
+// Ueberlappung, Unterbrechen per interrupt-Flag.
+let ttsQueue=[], ttsPlaying=false, kiPhraseSource=null;
+function playTtsMessage(msg){
+  if(msg?.interrupt){
+    ttsQueue.length=0;
+    try{ kiPhraseSource?.stop(); }catch{}
+    try{ speechSynthesis?.cancel(); }catch{}
+    ttsPlaying=false;
+  }
+  ttsQueue.push(msg);
+  if(ttsQueue.length>1)
+    setVoiceStatus('🤖 KI-Stimme Warteschlange: '+
+      ttsQueue.length+' Phrasen');
+  pumpTtsQueue();
+}
+function pumpTtsQueue(){
+  if(ttsPlaying||!ttsQueue.length) return;
+  ttsPlaying=true;
+  const msg=ttsQueue.shift();
+  playTtsMessageNow(msg,()=>{
+    ttsPlaying=false; pumpTtsQueue();
+  });
+}
+function playTtsMessageNow(msg,done){
+  const text=sanitizeTtsText(msg?.text);
+  if(!text) return;
+  const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
+  const duration=Math.max(1800,text.length*95);
+  showVoiceIndicator('remote',0.85,true,duration);
+  if(voiceMuted||(selection.voiceVolume??100)<=0){
+    toast('🤖 '+who+': '+text+' (stumm / Stimmen 0 %)');
+    sendVoiceAck('tts',msg.id,'muted'); done?.(); return;
+  }
+  let acked=false;
+  const ack=result=>{ if(!acked){ acked=true;
+    sendVoiceAck('tts',msg.id,result); done?.(); } };
+  const fallback=()=>{
+    // Auto-TTS blockiert (iOS ohne Geste): Ersatzton +
+    // Text + Anhoeren-Knopf. Ack erst nach echtem
+    // Abspielen per Tap oder ehrlich 'fallback' nach
+    // 20 s ohne Tap, nicht sofort als erledigt melden.
+    const running=playToneSequence([660,880,1100],0.45);
+    showVoiceIndicator('remote',0.85,true,1400);
+    toast('🤖 '+who+': '+text+' — unten „KI-Stimme '+
+      'anhören“ tippen',6000);
+    setVoiceStatus('⚠️ KI-Stimme blockiert, Ersatzton '+
+      'abgespielt. „KI-Stimme anhören“ tippen: '+text);
+    pendingTts={text,who,duration,ack};
+    showTtsPlayButton();
+    setTimeout(()=>{ if(pendingTts?.ack===ack){
+      pendingTts=null;
+      document.getElementById('ttsPlayButton')?.remove();
+      ack(running||voiceCtx?.state==='running'
+        ?'fallback':'blocked');
+    } },20000);
+  };
+  // Zuerst echter Audio-Kanal (vorgerenderte Phrase),
+  // sonst speechSynthesis, sonst Anhoeren-Knopf.
+  playKiPhrase(text,who,duration,ack,
+    ()=>speakTtsNow(text,who,duration,ack,fallback));
 }
 function attachRemoteVoice(stream){
   voiceAudio=voiceAudio||new Audio();
@@ -4545,8 +4744,47 @@ function handleVoiceCall(call){
   if(!voiceOn||!voiceStream){ try{ call.close(); }catch{} return; }
   try{ call.answer(voiceStream); wireVoiceCall(call); }catch{}
 }
+// Transkript-Relay (Leon Live-Time): falls Spracherkennung
+// auf dem Geraet verfuegbar, erkannten Text an Mitspieler
+// senden, damit Muse antworten kann. Ehrlich: Erkennung
+// ist verzögert/fehleranfällig, keine Echtzeit-Garantie,
+// nur bei Voice an + nicht stumm.
+let voiceRecognition=null, lastRemoteTranscript='';
+function startTranscriptRelay(){
+  const SR=window.SpeechRecognition||
+    window.webkitSpeechRecognition;
+  if(!SR||voiceRecognition) return;
+  try{
+    voiceRecognition=new SR();
+    voiceRecognition.lang='de-DE';
+    voiceRecognition.continuous=true;
+    voiceRecognition.interimResults=false;
+    voiceRecognition.onresult=e=>{
+      if(!voiceSendingAllowed()) return;
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        if(!e.results[i].isFinal) continue;
+        const text=(e.results[i][0]?.transcript||'').trim();
+        if(text&&onlineSession)
+          onlineSession.send({type:'transcript',
+            text:text.slice(0,200),at:Date.now()},true);
+      }
+    };
+    voiceRecognition.onend=()=>{
+      if(voiceOn&&voiceRecognition){
+        try{ voiceRecognition.start(); }catch{}
+      }
+    };
+    voiceRecognition.onerror=()=>{};
+    voiceRecognition.start();
+  }catch{ voiceRecognition=null; }
+}
+function stopTranscriptRelay(){
+  try{ voiceRecognition?.stop(); }catch{}
+  voiceRecognition=null;
+}
 function maybeStartVoiceCall(){
   if(!voiceOn) return;
+  startTranscriptRelay();
   const lobby=$('onlineVoiceIndicator');
   if(lobby&&onlineSession?.state()==='connected')
     lobby.textContent='🎙️ Voice verbunden (443-WSS) – direkt reden, auch in der Lobby.';
@@ -4556,6 +4794,7 @@ function maybeStartVoiceCall(){
     :'🎙️ Voice an – läuft über 443-WSS, sobald ihr verbunden seid.');
 }
 function stopVoice(){
+  stopTranscriptRelay();
   try{ voiceCall?.close(); }catch{}
   voiceCall=null;
   stopVoiceCaptureNodes();
@@ -5562,4 +5801,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-14',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-15',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
