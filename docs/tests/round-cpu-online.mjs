@@ -103,7 +103,7 @@ for(const needle of ['function slotModel','cpuStepActive',
   "showScreen('onlineCreate')"])
   ok(menus.includes(needle),'menus: '+needle);
 // Mikrofon-Einstellungen nur in Audio (Leon), Ausnahme
-// online-97: Knopf "Mikrofon einstellen" in der Lobby nach
+// online-98: Knopf "Mikrofon einstellen" in der Lobby nach
 // Beitritt, oeffnet Audio ohne Lobby zu verlassen. Keine
 // Mikrofon-Auswahl/Toggle in Online-Screens.
 for(const id of ['screenOnline"','screenOnlineCreate',
@@ -150,7 +150,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-97): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-98): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
@@ -313,24 +313,24 @@ console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);
   ok(countdownNumber(s)===3,'countdown startet bei 3');
   const x0=s.players[0].x;
   const right={right:true};
-  for(let i=0;i<45;i++) st(s,[right,null],1/60);
+  for(let i=0;i<65;i++) st(s,[right,null],1/60);
   ok(s.players[0].x===x0,'countdown: keine Bewegung');
-  ok(countdownNumber(s)===2,'countdown 2 nach 0,75s');
-  for(let i=0;i<100;i++) st(s,[right,null],1/60);
+  ok(countdownNumber(s)===2,'countdown 2 nach 1s (Leon online-98)');
+  for(let i=0;i<130;i++) st(s,[right,null],1/60);
   ok(s.countdownT===0&&s.goT>0,'countdown Start erreicht');
   const x1=s.players[0].x;
   for(let i=0;i<45;i++) st(s,[right,null],1/60);
   ok(s.players[0].x!==x1,'nach Start beweglich');
-  ok(COUNTDOWN_SECONDS===2.1,'countdown dauer 2,1s');
-  const v0=countdownVisual({countdownT:2.1,goT:0});
+  ok(COUNTDOWN_SECONDS===3,'countdown dauer 3s, jede Zahl 1s');
+  const v0=countdownVisual({countdownT:3,goT:0});
   ok(v0.label==='3'&&v0.alpha===0&&v0.y<0.25,'zahl faellt unsichtbar von oben');
-  const vFade=countdownVisual({countdownT:2.1-0.28,goT:0});
+  const vFade=countdownVisual({countdownT:3-0.4,goT:0});
   ok(vFade.y>0.25&&vFade.alpha>0&&vFade.alpha<1,'zahl fadet mittlere obere haelfte ein');
-  const vLand=countdownVisual({countdownT:2.1-0.35,goT:0});
+  const vLand=countdownVisual({countdownT:3-0.5,goT:0});
   ok(vLand.landed&&vLand.alpha===1&&Math.abs(vLand.y-0.42)<0.02,'zahl landet zentrum');
-  const vJig=countdownVisual({countdownT:2.1-0.42,goT:0});
+  const vJig=countdownVisual({countdownT:3-0.6,goT:0});
   ok(vJig.scale!==1||vJig.rotation!==0,'zahl jigglet minimal');
-  const vOut=countdownVisual({countdownT:2.1-0.68,goT:0});
+  const vOut=countdownVisual({countdownT:3-0.97,goT:0});
   ok(vOut.alpha<0.2,'zahl despawnt vor naechster');
   const vStart=countdownVisual({countdownT:0,goT:0.4});
   ok(vStart.label==='Start!'&&vStart.landed,'Start! landet wie zahl');

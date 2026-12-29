@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-97">
+  <link rel="stylesheet" href="styles.css?v=online-98">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -445,9 +445,31 @@
               schwere Spezial-/Stampf-/Fußball-Treffer mehr, aber
               <strong>kein Treffer macht mehr als 30 %</strong> auf einmal, nur der voll geladene Wirbel-Ball macht <strong>60 %</strong>. Jeder Treffer mit Prozent-Abzug lässt sofort eine Sprite fallen, Mini-Gegner machen halb so viel Schaden wie ein normaler Character. <strong>Knockback:</strong> Je weniger Restprozent du hast, desto weiter und höher schleudert dich derselbe Schlag. <strong>Unter 50 %</strong> fliegst du mit <strong>5× Maximalgeschwindigkeit</strong> in Flammen und ohne Steuerung weg – aber <strong>nie weiter als eine Characterlänge aus dem Sichtbereich des anderen heraus</strong> (Maximum für alle Geschwindigkeiten, die Flugdauer wird entsprechend verkürzt, die Geschwindigkeit nicht); danach hast du die Kontrolle zurück und das Momentum klingt logisch ab. <strong>Unten + Spezial (Bombe)</strong> setzt Momentum kurz zurück, fliegt minimal nach oben und cancelt Fastfall; jeder Momentum-Cancel schaltet Fastfall aus. <strong>Unten + Schnell (Spike-Tritt)</strong> macht einen Fastfall dagegen nicht langsamer.
               Bei <strong>0 %</strong> kommt der <strong>Sarg mit christlichem Kreuz</strong>
-              und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen und du
-              respawnst mit wieder 150 %. Einen Sprite verlierst du erst beim
-              K.O. – er fliegt heraus und kann wieder eingesammelt werden.</p>
+              und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen.
+              Nach <strong>jedem Tod</strong> hast du <strong>3 Sekunden
+              Respawn-Cooldown</strong> am Spawn: große Anzeige
+              <strong>3 · 2 · 1</strong> über deinem Character und in der
+              Prozent-Anzeige, <strong>jede Sekunde ein Sound</strong>,
+              nicht steuer- und nicht treffbar – danach bist du mit
+              wieder 150 % und kurzem Schutz zurück. Auch der
+              <strong>Countdown am Spielanfang</strong> zählt jede Zahl
+              genau <strong>1 Sekunde</strong> mit Sound, bei
+              <strong>Start!</strong> nur ein Bing plus Musik. Einen Sprite
+              verlierst du erst beim K.O. – er fliegt heraus und kann
+              wieder eingesammelt werden. <strong>Blöcke</strong> klingen
+              je nach Material der Map (Holz splittert, Eis/Kristall
+              klirrt, Stein/Basalt knackt, Tech-Metall klingt
+              metallisch): dagegen schlagen, anbrechen und brechen
+              haben je ihren eigenen Sound. Generell hat
+              <strong>jede Interaktion im Spiel ihren passenden
+              Sound</strong>. <strong>Death Zone:</strong> Fällst du
+              unten ganz unter den Bildschirmrand (ganzer Character
+              nicht mehr sichtbar) oder fliegst du oben
+              <strong>5 Characterlängen</strong> aus dem Bildschirm,
+              stirbst du – eine <strong>riesige Stichflamme bis zur
+              halben Map</strong> schießt unten bzw. oben heraus,
+              leicht geneigt entgegen deiner Laufrichtung, mit
+              eigenem Sound.</p>
             <h3>👁 FOV horizontal &amp; vertikal</h3>
             <p>Unter <strong>Grafikeinstellungen</strong> steht aktuell nur der
               <strong>FOV-Regler</strong> in einer Tabelle. Horizontal geht er von
@@ -1334,8 +1356,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-97"></script>
-    <script type="module" src="src/basic.js?v=online-97"></script>
-    <script type="module" src="src/menus.js?v=online-97"></script>
+<script type="module" src="src/browser-guard.js?v=online-98"></script>
+    <script type="module" src="src/basic.js?v=online-98"></script>
+    <script type="module" src="src/menus.js?v=online-98"></script>
 </body>
 </html>

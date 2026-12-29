@@ -1,4 +1,4 @@
-// online-97 (Leon 2026-12-29): Verlassen-Meldung drei
+// online-98 (Leon 2026-12-29): Verlassen-Meldung drei
 // Optionen, nur in der Lobby bleiben, Reconnect per Bereit,
 // andere spielen ohne Pause weiter, persoenlicher Counter,
 // unverwundbar exakt bis Counter-Ende, orange im-Spiel.
@@ -98,7 +98,7 @@ ok(menus.includes("onlineSound('ready')") &&
    menus.includes("onlineSound('leave')"),
   'Sounds Auswahl/Reconnect');
 
-// Option 2 Hauptmenue, kein Auto-Pull (Leon online-97)
+// Option 2 Hauptmenue, kein Auto-Pull (Leon online-98)
 ok(menus.includes('kein Auto-Start') &&
    menus.includes('Start') &&
    menus.includes('zieht dich NICHT rein'),
@@ -131,7 +131,7 @@ ok(goBlock.includes("showScreen('main')"),
   'Option 2 im Match -> Hauptmenue, Beitritt manuell');
 
 
-// online-97: Host-Start mit Bereiten, Nicht-Bereite ohne Kick,
+// online-98: Host-Start mit Bereiten, Nicht-Bereite ohne Kick,
 // Host nur Lobby, Code-Nachjoinen ins laufende Spiel.
 ok(menus.includes('Start mit Bereiten (Rest bleibt Lobby)') &&
    menus.includes('absentGuest') &&

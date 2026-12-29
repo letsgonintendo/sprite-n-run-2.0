@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-97';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-98';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-97';
+  from './art.js?v=online-98';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-97';
-import { directPad } from './direct-controller.js?v=online-97';
+  from './online.js?v=online-98';
+import { directPad } from './direct-controller.js?v=online-98';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -175,7 +175,8 @@ export function sanitizePlayerForRender(p, index = 0) {
   num('w', DUMMY.w); num('h', DUMMY.h);
   num('vx', 0); num('vy', 0); num('face', 1);
   p.x = wrapFiniteX(p.x);
-  p.y = Math.max(-240, Math.min(WORLD.h + 2 * UNIT, p.y)); // Todesfall darf unter die Map fallen
+  p.y = Math.max(-(DEATH_ZONE_SPEC.topLengths + 1) * DUMMY.h,
+    Math.min(WORLD.h + 2 * UNIT, p.y)); // Todesfall darf unter die Map fallen
   if (p.face !== -1 && p.face !== 1) { p.face = 1; fixed = true; }
   return fixed;
 }
@@ -431,6 +432,129 @@ export const ATTACK_SPEC = Object.freeze({
   screwHits: 3, screwPercentDamages: Object.freeze([14, 16, 20]),
   coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
+});
+// Respawn-Cooldown (Leon online-98): Nach jedem Tod 3 s
+// Wartezeit am Spawn (Anzeige 3/2/1, jede Sekunde Sound),
+// erst dann wieder spielbar (+1,5 s unverwundbar wie bisher).
+export const RESPAWN_SPEC = Object.freeze({ seconds: 3,
+  invulnAfter: 1.5 });
+// Death Zone (Leon online-98): Unten stirbt, wer ganz unter
+// den Bildschirm-/Map-Rand faellt (ganzer Character nicht
+// mehr sichtbar, Oberkante >= Map-Unterkante). Oben stirbt,
+// wer 5 Characterlaengen ausserhalb des Bildschirms ist
+// (Unterkante <= -5 Laengen). Riesige Stichflamme bis zur
+// halben Map symbolisiert den Tod, unten wie oben, leicht
+// geneigt entgegen der Laufrichtung (aus der Richtung, aus
+// der man kam), mit eigenem Sound.
+export const DEATH_ZONE_SPEC = Object.freeze({
+  topLengths: 5, flameHeightFactor: 0.5,
+  flameSeconds: 0.9, tiltRad: 0.18 });
+export function deathZoneFor(p) {
+  if (!p || p.out || p.away || p.coffinT > 0 ||
+      p.respawnWaitT > 0) return null;
+  if (p.y >= WORLD.h) return 'bottom';
+  if (p.y + p.h <= -DEATH_ZONE_SPEC.topLengths * DUMMY.h)
+    return 'top';
+  return null;
+}
+export function deathFlamePose(fx) {
+  const height = WORLD.h * DEATH_ZONE_SPEC.flameHeightFactor;
+  const dir = fx.dir || 1;
+  // Spitze geneigt entgegen der Laufrichtung
+  const tipDx = -dir * Math.sin(DEATH_ZONE_SPEC.tiltRad) * height;
+  return { height, tipDx, tilt: -dir * DEATH_ZONE_SPEC.tiltRad,
+    baseY: fx.edge === 'top' ? 0 : WORLD.h,
+    tipY: fx.edge === 'top' ? height : WORLD.h - height };
+}
+export const respawnShownNumber = t =>
+  t > 0 ? Math.max(1, Math.min(3, Math.ceil(t))) : 0;
+// Block-Material-Sounds (Leon online-98): je Map-Material
+// eigenes Klangprofil fuer Dagegen-Schlagen (hit), Anbrechen
+// (crack) und Brechen (break) + Wiedererscheinen (respawn).
+// family: wood=splittert, glass=klirrt, stone=knackt dumpf,
+// metal=metallisch, soft=weich/erdig.
+export const BLOCK_MATERIAL_SOUND = Object.freeze({
+  christmas:{family:'wood',freq:820,q:0.9,ticks:5},
+  cyber:{family:'metal',freq:1450,q:2.6,ticks:4},
+  jungle:{family:'wood',freq:700,q:0.8,ticks:5},
+  meadow:{family:'wood',freq:900,q:0.9,ticks:5},
+  ice:{family:'glass',freq:2900,q:3.2,ticks:7},
+  desert:{family:'soft',freq:480,q:0.7,ticks:4},
+  beach:{family:'wood',freq:760,q:0.8,ticks:5},
+  volcano:{family:'stone',freq:380,q:1.2,ticks:5},
+  castle:{family:'stone',freq:520,q:1.4,ticks:5},
+  ghost:{family:'wood',freq:620,q:0.7,ticks:4},
+  fortress:{family:'stone',freq:440,q:1.3,ticks:5},
+  crystal:{family:'glass',freq:3400,q:3.6,ticks:8},
+  portal:{family:'glass',freq:2400,q:3.0,ticks:6},
+  sky:{family:'stone',freq:980,q:1.8,ticks:5},
+  mushroom:{family:'soft',freq:560,q:0.8,ticks:4},
+  night:{family:'stone',freq:600,q:1.4,ticks:5},
+});
+export function blockMaterialSound(kind, phase = 'break') {
+  const base = BLOCK_MATERIAL_SOUND[kind] ||
+    BLOCK_MATERIAL_SOUND.night;
+  const scale = phase === 'hit' ? 0.45
+    : phase === 'crack' ? 0.7 : phase === 'respawn' ? 0.5 : 1;
+  return { ...base, kind: BLOCK_MATERIAL_SOUND[kind] ? kind : 'night',
+    phase, freq: Math.round(base.freq * (phase === 'respawn' ? 1.6 : 1)),
+    duration: phase === 'hit' ? 0.12 : phase === 'crack' ? 0.20
+      : phase === 'respawn' ? 0.22 : 0.44,
+    gain: 0.34 * scale,
+    ticks: phase === 'hit' ? 1 : phase === 'crack' ? 2
+      : phase === 'respawn' ? 3 : base.ticks };
+}
+// Sound-Audit-Register (Leon online-98): jede Interaktion im
+// Spiel -> Sound-Art. Test prueft Verdrahtung + Abspiel-Spec.
+export const SOUND_AUDIT = Object.freeze({
+  laufen:'step', sprinten:'sprintstep', sprung:'jump',
+  triple:'triple', doppelsprung:'doublejump',
+  wandsprung:'walljump', wandrutschen:'wallslide',
+  wandstoss:'wallbump', landen:'land', rutschen:'slide',
+  leiter:'ladder', leiterAb:'ladderoff', ducken:'duck',
+  plattformRunter:'dropthrough', sprintAn:'sprinton',
+  sprintAus:'sprintoff', papierDrehung:'paperturn',
+  fastfall:'fastfall', flammenflug:'flameflight',
+  ballCancel:'ballcancel', ballTraege:'ballinert',
+  schildAn:'shield', schildBlock:'shieldblock',
+  schildBereit:'shieldready', parry:'parry',
+  schildbruch:'shieldbreak', dodge:'dodge',
+  grabWurfPeitsche:'whipthrow', grabTreffer:'whipcrack',
+  grabHalten:'grab', grabSchlag:'pummel',
+  grabLoslassen:'grabrelease', wurf:'throw',
+  luftwurfTritt:'airthrowkick', luftwurfHoch:'airthrowup',
+  luftwurfBall:'airthrowball', luftwurfRunterHeben:'airthrowdownlift',
+  luftwurfRunterSlam:'airthrowdownslam',
+  pound:'pound', poundCancel:'poundcancel',
+  seitenhieb:'sidechop', neutralTritt:'neutralkick',
+  uppercut:'uppercut', hochSchwung:'upswing',
+  hochSlam:'upswingslam', wirbel:'upwhirl',
+  wirbelFinisher:'upwhirlfinisher', spike:'dair',
+  spikeBounce:'spikebounce', smash:'smash', whiff:'whiff',
+  rakete:'missile', bombe:'bomb', bombenAbpraller:'bombbounce',
+  explosion:'explosion', ladungSpeichern:'chargestore',
+  fussball:'football', dose:'dose', trinken:'drink',
+  dosenTritt:'cankick', dosenStun:'canstun',
+  dosenLandung:'canland', dosenVerfall:'canexpire',
+  tankTreffer:'tank', muenze:'coin', muenzen3:'coin3',
+  muenzenDose:'coindose', muenzeRespawn:'coinrespawn',
+  itemBox:'itembox', truheAuf:'chestopen',
+  truheLeer:'chestempty', truheZu:'chestclose',
+  itemFlug:'itemfly', itemFangen:'itemcatch',
+  muenzeEinstecken:'pocket', kopfstoss:'headbonk',
+  blockBump:'blockbump', blockDagegen:'blockhit',
+  blockAnbrechen:'blockcrack', blockBrechen:'blockbreak',
+  blockRespawn:'blockrespawn', portal:'portal',
+  portalSaugen:'portalsuck', portalWaechter:'portalpeek',
+  spriteSpawn:'spritespawn', spriteDiebstahl:'spritesteal',
+  spriteDropLandung:'spritedrop',
+  gegnerTreffer:'enemyhit', gegnerAngriff:'enemyattack',
+  gegnerSprung:'enemyjump', gegnerFlattern:'enemyflap',
+  gegnerGeist:'enemyghost', gegnerBesiegt:'enemy',
+  gegnerMuenze:'enemycoin', gegnerRespawn:'enemyrespawn',
+  todesfall:'deathfall', todesFlamme:'deathflame',
+  respawnTick:'respawntick',
+  respawn:'respawn', projektilWand:'projectilewall',
 });
 // Prozent-System (Leon): Jedes Leben startet mit 500 %, Schaden
 // zieht Prozent ab (500 % -> 0 %), Anzeige unten mittig wie in
@@ -1563,7 +1687,7 @@ export function playerCountForMode(mode, options={}) {
   return Math.max(2,Math.min(4,options.playerCount||2));
 }
 export function foeFor(state, p) {
-  const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out);
+  const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
   return foes.reduce((best,pl)=>
@@ -1792,7 +1916,7 @@ export function cstickDirectionOf(input) {
 export function cstickSideOf(input) {
   return input?.cstickRight ? 1 : input?.cstickLeft ? -1 : 0;
 }
-// Luft-Spin-Ausrichtung (Leon online-97): Winkel 90°
+// Luft-Spin-Ausrichtung (Leon online-96/97): Winkel 90°
 // horizontal bis 180° vertikal invertiert, diagonal 145°.
 // Die zuerst gewaehlte Seite bleibt bis Animationsende;
 // exakt vertikal darf die erste Seitenwahl noch entscheiden.
@@ -1872,7 +1996,7 @@ export function cstickHeavyKindFor(dir) {
   return dir === 'up' ? 'screw' : dir === 'down' ? 'bomb'
     : (dir === 'left' || dir === 'right') ? 'missile' : '';
 }
-// Je Richtung individuell Quick/Heavy (Leon online-97):
+// Je Richtung individuell Quick/Heavy (Leon online-98):
 // Stick-Attacks sind nicht entbindbar und stehen nicht in
 // der Tastenbelegung; nur das Panel ueber der Belegung
 // stellt jede Richtung per Switch um (Auto-Save je Spieler).
@@ -2719,6 +2843,27 @@ export function hitBlocksInBox(state, box, by = null, sourceId = null,
     if (r === 'broken') result = 'broken';
     else if (r && !result) result = r;
   }
+  // Dagegen schlagen (Leon online-98): Angriff trifft soliden
+  // Block/Boden/Plattform -> Material-Knock, 1x pro Angriff.
+  if (!result && by && sourceId != null &&
+      state._blockHitSource !== sourceId) {
+    const tx0 = Math.floor(box.x / UNIT),
+      tx1 = Math.floor((box.x + box.w) / UNIT);
+    const ty0 = Math.floor(box.y / UNIT),
+      ty1 = Math.floor((box.y + box.h) / UNIT);
+    outer: for (let ty = ty0; ty <= ty1; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const b = blockAt(tx, ty);
+        if (b && b.solid && overlap(box,
+            { x: tx * UNIT, y: ty * UNIT, w: UNIT, h: UNIT })) {
+          state._blockHitSource = sourceId;
+          state.blockHitCount = (state.blockHitCount || 0) + 1;
+          state.blockHitKind = fragileBlockKind(activeMap.theme);
+          result = 'solid';
+          break outer;
+        }
+      }
+  }
   return result;
 }
 export function updateBrokenBlocks(state, dt) {
@@ -2733,7 +2878,9 @@ export function updateBrokenBlocks(state, dt) {
       (state.enemies || []).some(e => e.state !== 'dead' &&
         overlap(e, tile));
     if (occupied) state.brokenBlocks.set(key, 0.5); // warten
-    else state.brokenBlocks.delete(key);
+    else { state.brokenBlocks.delete(key);
+      state.blockRespawnCount = (state.blockRespawnCount || 0) + 1;
+      state.blockRespawnKind = fragileBlockKind(activeMap.theme); }
   }
   syncBrokenBlocks(state);
   if (state.blockBreakFx)
@@ -3060,6 +3207,7 @@ export function makePlayer(id, x) {
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, coffinAttacker: null, hitAnimT: 0,
+    respawnWaitT: 0, respawnShown: 0,
     portalCd: 0, portalCount: 0, portalInside: '', portalPrev: null,
     sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
     drinkT: 0, drinkQueue: 0, canStunT: 0, eatT: 0, vomitT: 0,
@@ -3974,13 +4122,9 @@ function moveAndCollide(state, p, dt) {
   }
   if (p.grounded) p.coyote = MOVE.coyote;
   else if (wasGrounded) p.coyote = Math.max(p.coyote, MOVE.coyote);
-  // Unter der Map nur im offenen Todesloch weiterfallen lassen
-  // (bis unter den Bildschirmrand); sonst wie bisher auffangen.
-  if (p.y > WORLD.h && !deathHoleForPlayer(state, p)) {
-    p.y = WORLD.h - UNIT - p.h;
-    if (!wasGrounded) land(p);
-    else { p.grounded = true; p.vy = 0; }
-  }
+  // Death Zone (Leon online-98): Unter den Bildschirmrand
+  // fallen lassen, bis der ganze Character weg ist -
+  // updateDeathZones toetet dann (Stichflamme + Respawn).
   resolveTerrainOverlap(state, p); // nie im Terrain enden
 }
 
@@ -4044,7 +4188,13 @@ export function chestOpen01(state, tx, ty) {
 }
 function hitItemCube(state, p, b) {
   const key = `${b.tx},${b.ty}`;
-  if (state.usedItems?.has(key)) return false; // offen + leer
+  if (state.usedItems?.has(key)) { // offen + leer: dumpfes Klacken
+    if ((state.t || 0) - (state._chestEmptyAt ?? -9) > 0.3) {
+      state._chestEmptyAt = state.t || 0;
+      bumpMoveSound(state, 'chestempty');
+    }
+    return false;
+  }
   if (!state.usedItems) state.usedItems = new Map();
   state.usedItems.set(key, 1); // bis Sprite-Reset verbraucht
   const kind = itemBoxKind(state, b.tx, b.ty);
@@ -4109,7 +4259,7 @@ export function resetRound(state) {
   state.portals = portalPairsForMap(map, state.portalPairCount);
   state.portalFx = [];
   state.deathHoles = deathHolesForMap(map, true, state.portalPairCount);
-  state.deathFx = [];
+  state.deathFx = []; state.deathFlames = [];
   if (state.randomMap)
     state.coins = coinsForMap(map, state.settings?.coinCount ?? 12);
   else for (const coin of state.coins || []) { coin.taken = false; coin.respawnT = 0; }
@@ -4188,8 +4338,15 @@ export function handleKO(state, attacker, victim) {
   Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
   victim.y = surfaceYAtTile(tile) - victim.h;
   resolveTerrainOverlap(state, victim);
-  victim.invuln = 1.5;
-  state.message = `${attacker?.name || 'K.O.'} K.O. an ${victim.name}! (${livesText})`;
+  // 3 s Time-Cooldown nach jedem Tod (Leon online-98):
+  // sichtbar am Spawn mit 3/2/1, jede Sekunde Tick-Sound,
+  // nicht steuer-/treffbar, danach Respawn-Sound + Invuln.
+  victim.respawnWaitT = RESPAWN_SPEC.seconds;
+  victim.respawnShown = RESPAWN_SPEC.seconds;
+  victim.invuln = RESPAWN_SPEC.seconds + RESPAWN_SPEC.invulnAfter;
+  victim.vx = 0; victim.vy = 0; victim.grounded = true;
+  bumpMoveSound(state, 'respawntick');
+  state.message = `${attacker?.name || 'K.O.'} K.O. an ${victim.name}! (${livesText}) · Respawn in 3 s`;
   return true;
 }
 export function resetMapObjects(state) {
@@ -4414,7 +4571,7 @@ export function updateEmptyCans(state, dt) {
   };
   state.emptyCans = state.emptyCans.filter(can => {
     can.life -= dt;
-    if (can.life <= 0) return false;
+    if (can.life <= 0) { bumpMoveSound(state, 'canexpire'); return false; }
     can.vy = Math.min(900, can.vy + 1450 * dt);
     can.x = wrapX(can.x + can.vx * dt);
     can.y += can.vy * dt;
@@ -4424,7 +4581,7 @@ export function updateEmptyCans(state, dt) {
     can.grounded = false;
     if (below && can.vy >= 0) {
       can.y = Math.floor((can.y + can.h / 2) / UNIT) * UNIT - can.h / 2;
-      if (can.vy > 220) { can.vy = -can.vy * 0.42; can.vx *= 0.7; }
+      if (can.vy > 220) { bumpMoveSound(state, 'canland'); can.vy = -can.vy * 0.42; can.vx *= 0.7; }
       else {
         can.vy = 0; can.grounded = true;
         can.vx *= Math.max(0, 1 - 3.2 * dt);
@@ -4448,7 +4605,7 @@ export function updateEmptyCans(state, dt) {
       return false;
     // Seitlich treten: Character laeuft gegen die liegende Dose
     for (const p of state.players) {
-      if (p.out || p.coffinT > 0) continue;
+      if (p.out || p.coffinT > 0 || p.respawnWaitT > 0) continue;
       const dx = loopDelta(p.x + p.w / 2, can.x);
       const overlap = Math.abs(dx) < p.w / 2 + can.w / 2 &&
         can.y + can.h / 2 > p.y + p.h * 0.45 &&
@@ -4499,6 +4656,7 @@ function updateCollectibles(state, dt) {
     if ((p.doseHealT || 0) > 0) p.doseHealT = Math.max(0, p.doseHealT - dt);
   }
   const touches = (p, x, y, r) => {
+    if (p.out || p.respawnWaitT > 0 || p.away) return false;
     const cx = nearestLoopX(x, p.x + p.w / 2);
     return Math.abs(cx - (p.x + p.w / 2)) < p.w / 2 + r &&
       y > p.y - r && y < p.y + p.h + r;
@@ -4506,7 +4664,8 @@ function updateCollectibles(state, dt) {
   for (const coin of state.coins || []) {
     if (coin.taken) {
       coin.respawnT -= dt;
-      if (coin.respawnT <= 0) coin.taken = false;
+      if (coin.respawnT <= 0) { coin.taken = false;
+        bumpMoveSound(state, 'coinrespawn'); }
       continue;
     }
     const p = state.players.find(pl => itemAllowed(state,'coin',pl.id) && touches(pl, coin.x, coin.y, coin.r));
@@ -4547,6 +4706,7 @@ function updateCollectibles(state, dt) {
         const [tx, ty] = tiles[sprite.spawnIndex];
         sprite.x = tx * UNIT + UNIT / 2; sprite.y = ty * UNIT + UNIT / 2;
         sprite.active = true;
+        bumpMoveSound(state, 'spritespawn');
         state.sphere = { x: sprite.x, y: sprite.y, r: 16 };
       }
     } else {
@@ -4563,8 +4723,8 @@ function updateCollectibles(state, dt) {
         sprite.active = false; sprite.respawnT = 2.5;
         sprite.lassoBy = -1; sprite.lassoWrapped = false;
         collectSprite(state, p);
-        if (stolen) state.message =
-          `${p.name} stiehlt die Sprite aus dem Lasso! (${p.sprites}/${state.spritesToWin || 5})`;
+        if (stolen) { bumpMoveSound(state, 'spritesteal'); state.message =
+          `${p.name} stiehlt die Sprite aus dem Lasso! (${p.sprites}/${state.spritesToWin || 5})`; }
       }
     }
   }
@@ -4574,7 +4734,9 @@ function updateCollectibles(state, dt) {
       drop.vy = Math.min(700, drop.vy + 1500 * dt);
       drop.x = wrapX(drop.x + drop.vx * dt); drop.y += drop.vy * dt;
       const floor = floorYBelow(drop.x, drop.y) - drop.r;
-      if (drop.y > floor) { drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
+      if (drop.y > floor) { if (drop.vy > 260)
+          bumpMoveSound(state, 'spritedrop');
+        drop.y = floor; drop.vy *= -0.35; drop.vx *= 0.7; }
     } // im Lasso: Zug oben bewegt sie, keine Schwerkraft
     if (drop.age > 0.7 || (drop.lassoBy ?? -1) >= 0) {
       const ownerId = drop.lassoBy ?? -1;
@@ -4588,8 +4750,8 @@ function updateCollectibles(state, dt) {
         const stolen = ownerId >= 0 && p.id !== ownerId;
         drop.taken = true; drop.lassoBy = -1; drop.lassoWrapped = false;
         collectSprite(state, p, 'dropped');
-        if (stolen) state.message =
-          `${p.name} stiehlt die Sprite aus dem Lasso! (${p.sprites}/${state.spritesToWin || 5})`;
+        if (stolen) { bumpMoveSound(state, 'spritesteal'); state.message =
+          `${p.name} stiehlt die Sprite aus dem Lasso! (${p.sprites}/${state.spritesToWin || 5})`; }
       }
     }
   }
@@ -4605,6 +4767,36 @@ function updateCollectibles(state, dt) {
 // der Kante um (Patrouille), Gefallene respawnen. Gedroppte
 // Sprites werden aus dem Schacht herausgeschleudert, damit
 // sie nie unerreichbar unten liegen.
+export function updateDeathZones(state, dt) {
+  if (!state) return false;
+  setActiveMap(state.map || state.mapId || 'arena');
+  state.deathFlames = (state.deathFlames || [])
+    .filter(fx => (fx.t -= dt) > 0);
+  let died = false;
+  for (const p of state.players || []) {
+    const edge = deathZoneFor(p);
+    if (!edge) continue;
+    const dir = Math.sign(p.vx) || p.face || 1;
+    const hole = edge === 'bottom'
+      ? deathHoleForPlayer(state, p) : null;
+    state.deathFlames.push({ x: hole ? hole.cx
+        : wrapX(p.x + p.w / 2), edge, dir,
+      t: DEATH_ZONE_SPEC.flameSeconds,
+      seed: (state.deathCount || 0) * 37 + p.id * 11 });
+    state.deathCount = (state.deathCount || 0) + 1;
+    bumpMoveSound(state, 'deathflame');
+    bumpMoveSound(state, 'deathfall');
+    const foe = foeFor(state, p);
+    handleKO(state, foe && foe !== p ? foe : null, p);
+    if (!state.over && !state.roundIntermission)
+      state.message = edge === 'bottom'
+        ? (hole ? `${p.name} ist ins Todesloch gefallen!`
+          : `${p.name} ist unten aus dem Bild gefallen!`)
+        : `${p.name} ist oben aus dem Bild geflogen!`;
+    died = true;
+  }
+  return died;
+}
 export function updateDeathHoles(state, dt) {
   if (!state) return false;
   setActiveMap(state.map || state.mapId || 'arena');
@@ -4617,7 +4809,7 @@ export function updateDeathHoles(state, dt) {
     Math.abs(loopDelta(h.cx, cx)) < h.w / 2);
   let died = false;
   for (const p of state.players || []) {
-    if (p.out || p.away || p.coffinT > 0) continue;
+    if (p.out || p.away || p.coffinT > 0 || p.respawnWaitT > 0) continue;
     const hole = inHole(p.x + p.w / 2);
     if (!hole) continue;
     if (p.y >= deathHoleDeathY(hole) && p.vy >= 0) {
@@ -4655,7 +4847,8 @@ export function updateEnemies(state, dt) {
     if (e.state === 'dead') {
       e.deathT = Math.max(0, e.deathT - dt);
       e.respawnT -= dt;
-      if (e.respawnT <= 0) resetEnemy(e);
+      if (e.respawnT <= 0) { resetEnemy(e);
+        bumpMoveSound(state, 'enemyrespawn'); }
       continue;
     }
     e.hitT = Math.max(0, (e.hitT || 0) - dt);
@@ -5127,7 +5320,8 @@ export function applyKnockback(state, victim, dir, knock = {},
 }
 export function hurt(state, attacker, victim, dir, knock = {}) {
   if (state.over) return false;
-  if (victim.coffinT > 0 || victim.screwStunT > 0) return false;
+  if (victim.coffinT > 0 || victim.screwStunT > 0 ||
+      victim.respawnWaitT > 0) return false;
   // Ausweichen (Leon): Waehrend der ganzen Animation kann man
   // nicht getroffen werden - kein offener Anfang/Ende mehr.
   if (victim.dodgeT > 0) {
@@ -5636,7 +5830,7 @@ export function stepPlayer(state, p, input, dt) {
     p.upQuickSideBuffer = dir; // diagonal nur mit Seite
   }
   if ((p.upQuickUpBufferT || 0) <= 0) p.upQuickSideBuffer = 0;
-  // Spin-Ausrichtung bis Animationsende steuern (online-97).
+  // Spin-Ausrichtung bis Animationsende steuern (online-96/97).
   updateSpinOrientation(p, input, dt);
   if (anyQuickPressed && !p.grounded)
     p.upQuickQuickBufferT = ATTACK_SPEC.upQuickInputBuffer;
@@ -5878,7 +6072,7 @@ export function stepPlayer(state, p, input, dt) {
         state.message = `${p.name}: Grab-Schlag ${p.pummelCount}/3 gegen ${ENEMY_NAMES[e.type]} (${e.hp}/${e.maxHp} HP)`;
       }
     } else if (p.holdT <= 0) {
-      releaseGrab(state, p);
+      releaseGrab(state, p); bumpMoveSound(state, 'grabrelease');
       state.message = `${ENEMY_NAMES[e.type]} wird losgelassen!`;
     }
     moveAndCollide(state, p, dt);
@@ -6057,6 +6251,7 @@ export function stepPlayer(state, p, input, dt) {
         (foeP.percent ?? PERCENT_SPEC.max) - GRAB_SPEC.pummelDamage);
       foeP.lastPercentDamage = GRAB_SPEC.pummelDamage;
       dropSpriteOnPercentHit(state, foeP, p);
+      bumpMoveSound(state, 'pummel');
       foeP.damageTintT = 0.28; foeP.damageTintLevel = GRAB_SPEC.pummelDamage;
       state.thudCount = (state.thudCount || 0) + 1;
       state.thudLevel = Math.max(0.15, GRAB_SPEC.pummelDamage / 60);
@@ -6075,7 +6270,7 @@ export function stepPlayer(state, p, input, dt) {
       state.message = `${p.name}: Maximal 3 Grab-Schläge – 0,5 s: Richtung = Wurf, sonst frei!`;
     } else if (p.holdT <= 0) {
       const wasAir = p.airGrab;
-      releaseGrab(state, p);
+      releaseGrab(state, p); bumpMoveSound(state, 'grabrelease');
       state.message = wasAir
         ? `${foeP.name} wird nach 2 Sekunden Schweben losgelassen!`
         : (p.pummelCount||0) >= GRAB_SPEC.pummelMax ? `${foeP.name} befreit sich automatisch (0,5 s nach 3. Schlag vorbei)!` : `${foeP.name} wird nach 2 Sekunden losgelassen!`;
@@ -6101,6 +6296,7 @@ export function stepPlayer(state, p, input, dt) {
     const ladderBelow = ladderNear(state, p, 'down');
     if (support && !ladderBelow) {
       p.dropThroughT = 0.30; p.passPlatforms = true;
+      bumpMoveSound(state, 'dropthrough');
       p.grounded = false; p.ducking = false;
       p.y += 6; p.vy = Math.max(p.vy, 150);
       state.message = `${p.name}: durch die Plattform nach unten`;
@@ -7257,7 +7453,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return true;
   };
-  // Bot steuert Spin-Ausrichtung legitim (online-97):
+  // Bot steuert Spin-Ausrichtung legitim (online-96/97):
   // nur innerhalb der gelockten Seite, vertikal/diagonal/
   // horizontal nach Gegnerlage, nie entgegen der Seite.
   if ((me.attackKind === 'upwhirl' || me.attackKind === 'sidewhirl') &&
@@ -8279,13 +8475,15 @@ export function botInput(state, dt, botPlayerId = 1) {
 // Zahlen/Start fallen von oben, faden erst in der mittleren
 // oberen Haelfte ein, landen, jigglen minimal und despawnen
 // vor der naechsten Zahl (keine Ueberlappung).
-export const COUNTDOWN_SECONDS = 2.1;
-export const COUNTDOWN_SLOT_SECONDS = 0.7;
+// Jede Zahl exakt 1 s (Leon online-98): Sound jede Sekunde,
+// auch am Spielanfang; Start! danach nur Bing + Musik.
+export const COUNTDOWN_SECONDS = 3;
+export const COUNTDOWN_SLOT_SECONDS = 1;
 export const COUNTDOWN_GO_SECONDS = 0.8;
 export function countdownNumber(state) {
   if (!state || !(state.countdownT > 0)) return 0;
-  return state.countdownT > 1.4 ? 3
-    : state.countdownT > 0.7 ? 2 : 1;
+  return state.countdownT > 2 ? 3
+    : state.countdownT > 1 ? 2 : 1;
 }
 export function countdownVisual(state) {
   if (!state) return null;
@@ -8440,7 +8638,25 @@ export function step(state, inputs, dt) {
       pl.invuln = Math.max(pl.invuln || 0, pl.reconnectT);
       inputs[i] = {};
     }
+    if (pl.respawnWaitT > 0) inputs[i] = {};
   });
+  // Respawn-Cooldown (Leon online-98): 3 s, Tick jede Sekunde.
+  for (const pl of state.players) {
+    if (!(pl.respawnWaitT > 0) || pl.out) continue;
+    pl.respawnWaitT = Math.max(0, pl.respawnWaitT - dt);
+    pl.vx = 0; pl.vy = 0;
+    const shown = respawnShownNumber(pl.respawnWaitT);
+    if (shown && shown !== pl.respawnShown) {
+      pl.respawnShown = shown;
+      bumpMoveSound(state, 'respawntick');
+    }
+    if (pl.respawnWaitT <= 0) {
+      pl.respawnShown = 0;
+      pl.invuln = Math.max(pl.invuln || 0, RESPAWN_SPEC.invulnAfter);
+      bumpMoveSound(state, 'respawn');
+      state.message = `${pl.name} ist zurück!`;
+    }
+  }
   const facesBefore = state.players.map(pl => pl.face || 1);
   state.players.forEach(pl => {
     // Eingewickelt friert die Drehposition ein (Leon 22:17)
@@ -8448,7 +8664,7 @@ export function step(state, inputs, dt) {
       pl.turnT = Math.max(0, pl.turnT - dt);
   });
   state.players.forEach((pl,i)=>{
-    if(pl.out || pl.away) return;
+    if(pl.out || pl.away || pl.respawnWaitT > 0) return;
     stepPlayer(state, pl, inputs[i] ??
       (i===0?inputs[0]:botInput(state,dt,i)), dt);
   });
@@ -8465,8 +8681,8 @@ export function step(state, inputs, dt) {
     if (pl.reconnectT > 0) {
       pl.reconnectT = pl.reconnectT - dt < dt * 0.5
         ? 0 : pl.reconnectT - dt;
-      const num = pl.reconnectT > 1.4 ? 3
-        : pl.reconnectT > 0.7 ? 2 : pl.reconnectT > 0 ? 1 : 0;
+      const num = pl.reconnectT > 2 ? 3
+        : pl.reconnectT > 1 ? 2 : pl.reconnectT > 0 ? 1 : 0;
       if (num && num !== pl.reconnectShown) {
         pl.reconnectShown = num;
         state.reconnectBeep = (state.reconnectBeep || 0) + 1;
@@ -8521,13 +8737,19 @@ export function step(state, inputs, dt) {
       bumpMoveSound(state, 'chargestore');
     if (prev.holding && !p.holding &&
         !(p.hurtT > 0)) bumpMoveSound(state, 'throw');
+    if (p.wallDir && !prev.wallDir && Math.abs(prev.vx || 0) > 240 &&
+        !p.grounded) bumpMoveSound(state, 'wallbump');
+    if (prev.shieldHp != null && prev.shieldHp < FIGHT.shield.max &&
+        p.shieldHp >= FIGHT.shield.max && !p.shielding)
+      bumpMoveSound(state, 'shieldready');
     if (p._moveSound) { bumpMoveSound(state, p._moveSound); p._moveSound = null; }
     p._sndPrev = { grounded:p.grounded, vy:p.vy, kind:p.attackKind,
       climbing:p.climbing, ducking:p.ducking, shielding:p.shielding,
       holding:p.holding, dodgeT:p.dodgeT, shieldBreakT:p.shieldBreakT,
       football:p.football, poundPhase:p.poundPhase, drinkT:p.drinkT,
       wallSliding:p.wallSliding, sprinting:p.sprinting,
-      holding:p.holding, charging:p.charging };
+      holding:p.holding, charging:p.charging,
+      wallDir:p.wallDir, vx:p.vx, shieldHp:p.shieldHp };
   }
   // Runter-Luftwurf (Leon 21:32): Spike-Schaden exakt 10 %
   // erst beim Aufprall auf Boden/Plattform, dann Abpraller.
@@ -8555,6 +8777,7 @@ export function step(state, inputs, dt) {
   }
   updateBlockBallFx(state, dt); // Block-Bump + Item-Flug in Hand
   updatePortals(state, dt); // Portale beidseitig (Leon)
+  updateDeathZones(state, dt); // Death Zone oben/unten (Leon)
   updateDeathHoles(state, dt); // Todesloecher (Leon)
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
@@ -8722,6 +8945,7 @@ export function step(state, inputs, dt) {
       else if (isBreakableBlock(tile))
         hitBlockWithAttack(state, tile, atk,
           `pr${pr._seq}`);
+      else bumpMoveSound(state, 'projectilewall');
       pr.life = 0;
     }
   }
@@ -8736,7 +8960,9 @@ export function step(state, inputs, dt) {
     bo.fuse -= dt; bo.vy = Math.min(800, bo.vy + 1500*dt);
     bo.x = wrapX(bo.x + bo.vx*dt); bo.y += bo.vy*dt;
     const tile = blockAt(Math.floor(bo.x/UNIT), Math.floor((bo.y+bo.r)/UNIT));
-    if (tile && bo.vy > 0) { bo.y = Math.floor((bo.y+bo.r)/UNIT)*UNIT - bo.r; bo.vy *= -0.35; bo.vx *= 0.7; }
+    if (tile && bo.vy > 0) { if (bo.vy > 240)
+        bumpMoveSound(state, 'bombbounce');
+      bo.y = Math.floor((bo.y+bo.r)/UNIT)*UNIT - bo.r; bo.vy *= -0.35; bo.vx *= 0.7; }
     if (bo.fuse <= 0) {
       const R = 54;
       hitBlocksInBox(state, { x: bo.x - R, y: bo.y - R, w: R * 2, h: R * 2 },
@@ -8766,7 +8992,7 @@ export function step(state, inputs, dt) {
   for (let ai=0; ai<state.players.length; ai++)
   for (let bi=ai+1; bi<state.players.length; bi++) {
   const a = state.players[ai], b = state.players[bi];
-  if (a.out || b.out) continue;
+  if (a.out || b.out || a.respawnWaitT > 0 || b.respawnWaitT > 0) continue;
   const bNearX = nearestLoopX(b.x, a.x);
   const bodyBox = playerBodyBox;
   const aBox = bodyBox(a), bBox = bodyBox(b, bNearX);
@@ -11316,6 +11542,46 @@ if (typeof document !== 'undefined') {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    // Riesige Stichflamme (Leon online-98): Tod ausserhalb
+    // des Bildes, unten wie oben, bis halbe Map hoch, leicht
+    // geneigt entgegen der Laufrichtung.
+    for (const fx of state.deathFlames || []) {
+      const pose = deathFlamePose(fx);
+      const prog = 1 - fx.t / DEATH_ZONE_SPEC.flameSeconds;
+      const grow = Math.min(1, prog / 0.18);
+      const fade = prog > 0.7 ? 1 - (prog - 0.7) / 0.3 : 1;
+      const fxX = nearestLoopX(fx.x, camX + view.w / 2) - camX;
+      const flick = 1 + Math.sin(state.t * 31 + (fx.seed || 0)) * 0.05;
+      const H = pose.height * grow * flick;
+      const tipX = fxX + pose.tipDx * grow;
+      const tipY = fx.edge === 'top' ? H : WORLD.h - H;
+      const baseY = pose.baseY;
+      ctx.save(); ctx.globalAlpha = 0.92 * fade;
+      const layers = [
+        [64, 'rgba(249,115,22,.85)'], [46, 'rgba(234,88,12,.9)'],
+        [30, 'rgba(250,204,21,.95)'], [16, 'rgba(255,255,255,.95)']];
+      for (const [halfW, col] of layers) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(fxX - halfW, baseY);
+        ctx.quadraticCurveTo(fxX - halfW * 0.55,
+          baseY + (tipY - baseY) * 0.55, tipX, tipY);
+        ctx.quadraticCurveTo(fxX + halfW * 0.55,
+          baseY + (tipY - baseY) * 0.55, fxX + halfW, baseY);
+        ctx.closePath(); ctx.fill();
+      }
+      // Funken entlang der Flamme
+      ctx.fillStyle = 'rgba(254,240,138,.95)';
+      for (let i = 0; i < 14; i++) {
+        const f = ((i * 0.618 + prog * 1.7) % 1);
+        const sx = fxX + pose.tipDx * f +
+          Math.sin(i * 7.3 + state.t * 9) * 26 * (1 - f);
+        const sy = baseY + (tipY - baseY) * f;
+        ctx.beginPath(); ctx.arc(sx, sy, 3.2 - f * 1.6, 0, 7);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     // Bruchstuecke zerbrochener Bloecke (Leon): Material-
     // Splitter in den Farben der Foto-Textur + Staubwolke,
     // physikalisch fallend, nicht nur flache Quadrate.
@@ -11556,9 +11822,33 @@ if (typeof document !== 'undefined') {
       ctx.restore();
     }
     for (const pl of [...state.players].reverse()) if (!pl.out) {
-      if (pl.away) ctx.globalAlpha = 0.35;
+      if (pl.away || pl.respawnWaitT > 0) ctx.globalAlpha = 0.4;
       drawDummy(pl, camX);
       ctx.globalAlpha = 1;
+      if (pl.respawnWaitT > 0) {
+        // Respawn-Anzeige (Leon online-98): grosse Zahl ueber
+        // dem Spawn + Sekunden-Balken, jede Sekunde Tick.
+        const cx = nearestLoopX(pl.x + pl.w / 2,
+          camX + view.w / 2) - camX;
+        const num = respawnShownNumber(pl.respawnWaitT);
+        ctx.save(); ctx.textAlign = 'center';
+        ctx.font = '900 54px system-ui';
+        ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(2,6,23,.92)';
+        ctx.shadowColor = 'rgba(249,115,22,.95)'; ctx.shadowBlur = 18;
+        ctx.strokeText(String(num), cx, pl.y - 26);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText(String(num), cx, pl.y - 26);
+        ctx.shadowBlur = 0;
+        ctx.font = '800 15px system-ui'; ctx.fillStyle = '#fff';
+        ctx.strokeText('Respawn', cx, pl.y - 74);
+        ctx.fillText('Respawn', cx, pl.y - 74);
+        ctx.fillStyle = 'rgba(15,23,42,.8)';
+        ctx.fillRect(cx - 34, pl.y - 16, 68, 7);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(cx - 34, pl.y - 16,
+          68 * Math.max(0, pl.respawnWaitT / RESPAWN_SPEC.seconds), 7);
+        ctx.restore();
+      }
     }
     drawItemFlights(true); // Greifhand vorne: vor Spielern
     if (killVis.active) drawKillLightning(camX);
@@ -11928,7 +12218,9 @@ if (typeof document !== 'undefined') {
       ctx.fillText(`P${box.player + 1} · ${pl.name.length>13?pl.name.slice(0,12)+'…':pl.name}` +
         (state.mode === 'cpu' && box.player === 1
           ? ` · CPU-Stufe ${state.botLevel}/10` : ''), box.w / 2, 24*fs);
-      const pctText = values.percentLabel || `${pct}%`;
+      const pctText = pl.respawnWaitT > 0
+        ? `⏳ ${respawnShownNumber(pl.respawnWaitT)}`
+        : values.percentLabel || `${pct}%`;
       ctx.font = `900 ${Math.round((pctText.length > 5 ? 30 : 44)*fs)}px system-ui`;
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
       ctx.strokeText(pctText, box.w / 2, 68*fs);
@@ -12262,7 +12554,7 @@ if (typeof document !== 'undefined') {
     document.body.dataset.lastDrawOk = String(Math.round(lastDrawOkAt));
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false, blockBreakSeen = 0, blockCrackSeen = 0;
+  let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false, blockBreakSeen = 0, blockCrackSeen = 0, blockHitSeen = 0, blockRespawnSeen = 0;
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -12358,8 +12650,17 @@ if (typeof document !== 'undefined') {
         smash:[180,42,.34], spikebounce:[130,520,.24],
         airthrowkick:[300,90,.22], airthrowup:[420,980,.24],
         airthrowball:[880,320,.20], airthrowdownlift:[300,760,.18],
-        airthrowdownslam:[760,140,.24] }[kind] || [400,600,.1];
-      if (kind === 'flameflight') {
+        airthrowdownslam:[760,140,.24],
+        wallbump:[240,90,.12], dropthrough:[620,240,.14],
+        shieldready:[880,1320,.16], pummel:[320,110,.12],
+        grabrelease:[520,760,.14], spritesteal:[1175,587,.22],
+        spritespawn:[784,1568,.30], spritedrop:[660,330,.16],
+        coinrespawn:[1319,1760,.14], enemyrespawn:[440,880,.18],
+        canland:[900,420,.10], canexpire:[700,350,.16],
+        chestempty:[210,130,.12], respawntick:[659,659,.16],
+        respawn:[523,1047,.34], projectilewall:[480,180,.12],
+        bombbounce:[300,150,.12], deathflame:[160,880,.85] }[kind] || [400,600,.1];
+      if (kind === 'flameflight' || kind === 'deathflame') {
         const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(1.0);
         const nf = bellCtx.createBiquadFilter(); nf.type='bandpass'; nf.Q.value=.7;
         nf.frequency.setValueAtTime(500,t0);
@@ -12526,43 +12827,59 @@ if (typeof document !== 'undefined') {
   // Zerstoerbarer Block (Leon): Material-Krachen passend zur
   // Foto-Textur - Holz splittert, Stein/Eis/Kristall klirrt,
   // Tech/Basalt dumpf-metallisch. Plus Staub-Rauschen + Thud.
-  function playBlockBreak(kind, deathCover, crackOnly = false) {
+  function playBlockBreak(kind, deathCover, phase = 'break') {
+    // Material je Map (Leon online-98): Holz splittert,
+    // Eis/Kristall/Obsidian klirrt, Stein/Basalt/Ziegel knackt,
+    // Tech-Metall klingt metallisch, Sandstein/Rinde weich.
+    // Phasen: hit (dagegen schlagen) < crack (anbrechen) <
+    // break (brechen); respawn = umgekehrtes Zusammenfuegen.
     try {
       ensureAudio();
+      const ph = phase === true ? 'crack'
+        : phase === false ? 'break' : phase;
+      const prof = blockMaterialSound(kind, ph);
       const vol = state.soundVolume ?? 0.7, t0 = bellCtx.currentTime;
-      const wood = ['christmas','jungle','meadow','beach','ghost','mushroom']
-        .includes(kind);
-      const glassy = ['ice','crystal','sky','portal'].includes(kind);
       const src = bellCtx.createBufferSource();
-      src.buffer = noiseBuf(crackOnly ? 0.16 : 0.42);
+      src.buffer = noiseBuf(prof.duration);
       const f = bellCtx.createBiquadFilter();
-      f.type = glassy ? 'highpass' : 'bandpass';
-      f.Q.value = wood ? 0.8 : 1.4;
-      f.frequency.setValueAtTime(glassy ? 2600 : wood ? 900 : 520, t0);
+      f.type = prof.family === 'glass' ? 'highpass'
+        : prof.family === 'soft' ? 'lowpass' : 'bandpass';
+      f.Q.value = prof.q;
+      f.frequency.setValueAtTime(prof.freq, t0);
       f.frequency.exponentialRampToValueAtTime(
-        glassy ? 5200 : wood ? 320 : 180, t0 + 0.34);
+        Math.max(90, prof.freq * (ph === 'respawn' ? 1.8 : 0.36)),
+        t0 + prof.duration * 0.85);
       const g = bellCtx.createGain();
-      g.gain.setValueAtTime((crackOnly ? 0.22 : 0.34) * vol, t0);
-      g.gain.exponentialRampToValueAtTime(0.05 * vol, t0 + 0.10);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+      g.gain.setValueAtTime(prof.gain * vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + prof.duration);
       src.connect(f); f.connect(g); g.connect(bellCtx.destination);
-      src.start(t0); src.stop(t0 + 0.44);
-      // Einzelne Splitter-Knackser nach dem Hauptkrachen
-      for (let i = 0; i < (crackOnly ? 2 : 5); i++) {
-        const at = t0 + 0.05 + i * 0.055 + Math.random() * 0.02;
+      src.start(t0); src.stop(t0 + prof.duration + 0.02);
+      // Einzelne Splitter-/Knackser des Materials
+      for (let i = 0; i < prof.ticks; i++) {
+        const at = t0 + 0.03 + i * 0.05 + Math.random() * 0.02;
         const tick = bellCtx.createBufferSource();
         tick.buffer = noiseBuf(0.035);
         const tf = bellCtx.createBiquadFilter();
         tf.type = 'bandpass'; tf.Q.value = 2.2;
-        tf.frequency.value = (glassy ? 3400 : wood ? 1500 : 850) *
+        tf.frequency.value = prof.freq * 1.7 *
           (0.8 + Math.random() * 0.5);
         const tg = bellCtx.createGain();
-        tg.gain.setValueAtTime(0.16 * vol, at);
+        tg.gain.setValueAtTime(prof.gain * 0.5 * vol, at);
         tg.gain.exponentialRampToValueAtTime(0.001, at + 0.04);
         tick.connect(tf); tf.connect(tg); tg.connect(bellCtx.destination);
         tick.start(at); tick.stop(at + 0.05);
       }
-      if (!crackOnly) playThud(deathCover ? 0.95 : 0.75);
+      if (prof.family === 'metal' || prof.family === 'glass') {
+        // Metall-/Glas-Resonanz: kurzer heller Ping
+        const o = bellCtx.createOscillator(), og = bellCtx.createGain();
+        o.type = 'sine';
+        o.frequency.value = prof.family === 'metal' ? 2093 : 2637;
+        og.gain.setValueAtTime(prof.gain * 0.35 * vol, t0);
+        og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
+        o.connect(og); og.connect(bellCtx.destination);
+        o.start(t0); o.stop(t0 + 0.3);
+      }
+      if (ph === 'break') playThud(deathCover ? 0.95 : 0.75);
     } catch { /* Sound darf nie blockieren */ }
   }
   // Leichter Arm-/Bein-Swoosh (Leon): dezent, Hits dominieren.
@@ -13091,6 +13408,16 @@ if (typeof document !== 'undefined') {
       if (state.soundOn !== false)
         playBlockBreak(state.blockBreakKind, state.blockBreakDeathCover);
     }
+    if ((state.blockHitCount || 0) !== blockHitSeen) {
+      blockHitSeen = state.blockHitCount || 0;
+      if (state.soundOn !== false)
+        playBlockBreak(state.blockHitKind, false, 'hit');
+    }
+    if ((state.blockRespawnCount || 0) !== blockRespawnSeen) {
+      blockRespawnSeen = state.blockRespawnCount || 0;
+      if (state.soundOn !== false)
+        playBlockBreak(state.blockRespawnKind, false, 'respawn');
+    }
     if ((state.thudCount || 0) !== thudSeen) {
       thudSeen = state.thudCount || 0;
       if (state.soundOn !== false) playThud(state.thudLevel || 0.3);
@@ -13454,5 +13781,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-97',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-98',{updateViaCache:'none'}).catch(() => {});
 }

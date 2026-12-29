@@ -97,7 +97,7 @@ ok(BLOCK_BREAK_SPEC.attackHits===2,'genau 2 Angriffs-Treffer');
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
   ok(basic.includes("'blockHits'"),'Snapshot-Map-Liste enthaelt blockHits');
   ok(basic.includes('Angerissene Bloecke'),'Riss wird gezeichnet');
-  ok(basic.includes('crackOnly'),'Knack-Sound verdrahtet');
+  ok(basic.includes("blockMaterialSound")&&basic.includes("'crack'"),'Material-Knack-Sound verdrahtet');
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   ok(html.includes('2 Angriffen'),'Hilfe erklaert 2 Angriffe');
 }

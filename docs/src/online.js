@@ -1924,7 +1924,8 @@ export function stateChecksum(state) {
       p.upWhirlHitsDone || 0, p.upWhirlHitMask || 0,
       r(p.spinAngleDeg), p.spinSide || 0, p.upQuickSideBuffer || 0,
       p.neutralKickHitMask || 0,
-      r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT));
+      r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT),
+      r(p.respawnWaitT), p.respawnShown || 0);
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,

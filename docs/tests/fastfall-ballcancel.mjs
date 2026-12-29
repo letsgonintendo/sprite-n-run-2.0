@@ -50,9 +50,10 @@ ok(MOVE.fastFallFactor===3.5,'Fastfall exakt 3,5x');
 // Kappe exakt 2x maxFall
 {
   const {s,p}=setup();
-  p.y=-900;p.grounded=false;p.jumpedAir=true;p.vy=MOVE.maxFall;
+  p.y=-400; // nicht in Top-Death-Zone (online-98)
+  p.grounded=false;p.jumpedAir=true;p.vy=MOVE.maxFall;
   step(s,[{...idle,down:true},idle],DT);
-  run(s,{...idle,down:true},29);
+  run(s,{...idle,down:true},10);
   p.vy=MOVE.maxFall*3.5-5; step(s,[{...idle,down:true},idle],DT);
   ok(p.vy<=MOVE.maxFall*3.5+0.01&&p.vy>MOVE.maxFall,
     'Fallkappe 3,5x vy='+p.vy.toFixed(0));

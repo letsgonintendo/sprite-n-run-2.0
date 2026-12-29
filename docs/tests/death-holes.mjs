@@ -71,8 +71,9 @@ for (const map of MAPS) {
   ok(p.lives === 5 && s.deathCount === 0,
     'sichtbar an Map-Unterkante noch kein Tod');
   ok(p.y + p.h > WORLD.h, 'faellt unter die Map weiter');
-  // Rettung kurz vor der Todeslinie
-  p.y = deathY - 24; p.vy = 300; p.airJump = true;
+  // Rettung kurz vor der Death Zone (online-98: Tod, sobald
+  // der ganze Character unter dem Bildschirmrand ist)
+  p.y = WORLD.h - 24; p.vy = 300; p.airJump = true;
   p.grounded = false;
   step(s, [{ jump: true, jumpPressed: true }, {}], 1 / 120);
   ok(p.vy < 0 && p.lives === 5 && s.deathCount === 0,

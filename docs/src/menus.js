@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-97';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-97';
+import { MAPS } from './maps.js?v=online-98';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-98';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-97';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-97';
+  from './device-tts.js?v=online-98';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-98';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-97';
+  from './chat.js?v=online-98';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-97';
+  from './online.js?v=online-98';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-97';
+  from './autosave.js?v=online-98';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-97';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-98';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-97';
+  disconnectDirectController } from './direct-controller.js?v=online-98';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -672,7 +672,7 @@ function playMenuSound(kind=false){
     const t0=menuAudioCtx.currentTime;
     const osc=menuAudioCtx.createOscillator(),g=menuAudioCtx.createGain();
     osc.type='sine';
-    const f0=kind==='nav'?740:kind==='pause'?440:kind==='resume'?880:back?520:660;
+    const f0=kind==='nav'?740:kind==='pause'?440:kind==='resume'?880:kind==='slider'?980:kind==='toggle'?760:back?520:660;
     osc.frequency.setValueAtTime(f0,t0);
     osc.frequency.exponentialRampToValueAtTime(kind==='nav'?820:kind==='pause'?330:kind==='resume'?1175:back?340:880,t0+0.09);
     g.gain.setValueAtTime(0.0001,t0);
@@ -835,6 +835,20 @@ function showLeaveOptions(onStay=null){
   document.addEventListener('keydown',onKey,true);
   col.children[0]?.focus?.();
 }
+// Sound-Audit (Leon online-98): auch Slider, Schalter und
+// Auswahlfelder machen einen passenden Sound (gedrosselt).
+let lastUiTickAt=0;
+document.addEventListener('input',e=>{
+  if(e.target?.type!=='range') return;
+  const now=performance.now();
+  if(now-lastUiTickAt<90) return; lastUiTickAt=now;
+  playMenuSound('slider');
+},true);
+document.addEventListener('change',e=>{
+  const el=e.target;
+  if(el && (el.type==='checkbox'||el.tagName==='SELECT'))
+    playMenuSound('toggle');
+},true);
 document.addEventListener('click',e=>{
   const el=e.target.closest?.('button,.menu-bar,.char-card,.map-card');
   // Pause/Resume haben eigenen Sound (kein Doppel-Klang)
@@ -1788,7 +1802,7 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  // online-97: gespeicherter Offen/Minimiert-Zustand darf das
+  // online-98: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
@@ -7612,7 +7626,7 @@ function navMove(dir,player=keyboardPlayer()){
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
   if(editorOpen()){
-    // Stick-Panel ueber der Belegung (online-97):
+    // Stick-Panel ueber der Belegung (online-98):
     // Spielerzeile -> Panel -> Switches -> Tabelle.
     const panelEl=document.querySelector('#edRstickAttack');
     if(panelEl){
@@ -7942,4 +7956,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-97',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-98',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
