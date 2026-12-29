@@ -77,14 +77,39 @@ for (const map of MAPS) {
   step(s, [{ jump: true, jumpPressed: true }, {}], 1 / 120);
   ok(p.vy < 0 && p.lives === 5 && s.deathCount === 0,
     'Doppelsprung rettet vor der Todeslinie');
-  // Kamera: am Tod ist der Character unter dem Bildschirmrand
-  p.y = deathY; p.vy = 500;
+  // Kamera (Leon 16:47): macht im Loch NICHTS - keine Blende,
+  // kein Sprung. Sie steht schon vor dem Loch normal auf der
+  // untersten Hoehe ohne Spielbereich zu verlassen (sichtbare
+  // Unterkante = Map-Unterkante) und bleibt waehrend des
+  // ganzen Falls exakt dort; am Tod ist der Character unter
+  // dem Bildschirmrand.
   for (const [viewH, zoom, label] of
-      [[590, 1.25, 'quer'], [1280, 0.55, 'hoch']]) {
-    const camY = cameraYForPlayer(p, viewH, zoom, open);
-    const visB = viewH / 2 + camY + viewH / (2 * zoom);
-    ok(Math.abs(visB - WORLD.h) < 1e-9 && p.y > visB,
-      `Kamera stoppt am Map-Boden (${label}), Character unsichtbar`);
+      [[590, 1.25, 'quer iPhone'], [720, 1.25, 'Desktop'],
+       [360, 1.25, 'Split']]) {
+    const ys = [open.top - p.h, open.top, open.top + UNIT,
+      WORLD.h - p.h, deathY - 1, deathY];
+    const cams = ys.map(y =>
+      cameraYForPlayer({ ...p, y }, viewH, zoom));
+    ok(cams.every(c => c === cams[0]),
+      `Kamera bleibt im Loch stehen (${label}): ${cams}`);
+    const visB = viewH / 2 + cams[0] + viewH / (2 * zoom);
+    ok(Math.abs(visB - WORLD.h) < 1e-9 && deathY > visB,
+      `unterste Hoehe ohne Spielbereich verlassen (${label}), ` +
+      'Tod unter dem Bildschirmrand');
+  }
+  // Portrait mit Ausschnitt hoeher als die Map: Kamera bleibt
+  // ebenfalls ganz normal (Oberkante geklemmt), keine Blende
+  // Richtung Map-Boden wie in online-60.
+  {
+    const viewH = 1280, zoom = 0.55;
+    const atGround = cameraYForPlayer(
+      { ...p, y: open.top - p.h }, viewH, zoom);
+    const atDeath = cameraYForPlayer(
+      { ...p, y: deathY }, viewH, zoom);
+    const rawDeath = deathY + p.h / 2 - viewH / 2;
+    ok(atDeath === Math.max(rawDeath,
+        viewH / (2 * zoom) - viewH / 2) && atDeath > atGround,
+      'Portrait: normale Kamera, keine Todesfall-Blende');
   }
 }
 
@@ -158,8 +183,17 @@ const basic = fs.readFileSync(
 const html = fs.readFileSync(
   new URL('../index.html', import.meta.url), 'utf8');
 ok(basic.includes('deathfall:[700,60'), 'Todesfall-Sound');
+ok(!basic.includes('createLinearGradient(0, hole.top') &&
+  !basic.includes('Gezackte Schachtwaende') &&
+  basic.includes('KEINE schwarze Textur'),
+  'keine schwarze Schacht-Textur, Hintergrund durchs Loch');
 ok(basic.includes('Warnstreifen') && basic.includes('\\u2620'),
   'Warnstreifen + Totenkopf-Schild');
 ok(html.includes('Todeslöcher') && html.includes('zerstampfst'),
   'Hilfe erklaert Todesloecher');
+ok(html.includes('Kamera bleibt dabei ganz normal'),
+  'Hilfe: Kamera bleibt im Loch stehen');
+ok(!basic.includes('fallSpan') &&
+   !basic.includes('deathHoleForPlayer(state, state.players[vp.player])'),
+  'keine Todesfall-Kamera-Blende mehr (online-60 raus)');
 console.log(`death-holes tests ${n} ok`);

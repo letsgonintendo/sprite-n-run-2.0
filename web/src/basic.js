@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-61';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-62';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-61';
+  from './art.js?v=online-62';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-61';
+  from './online.js?v=online-62';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1446,7 +1446,8 @@ export const DEATH_HOLE_SPEC = Object.freeze({
   // Leon 16:39: Tod erst, wenn der Character ganz unten
   // durchgefallen und am unteren Bildschirmrand nicht mehr
   // zu sehen ist. Die Oberkante muss dafuer 2 Tiles unter der
-  // Map-Unterkante liegen; die Kamera stoppt am Map-Boden.
+  // Map-Unterkante liegen; die Kamera bleibt dabei normal
+  // auf der untersten Hoehe stehen (cameraYForPlayer).
   deathBelowMap: 2 * UNIT,
 });
 export const deathHoleDeathY = hole =>
@@ -2389,37 +2390,37 @@ export function cameraXForPlayer(player, current, viewW) {
   const ref = (current ?? player.x) + viewW / 2;
   return nearestLoopX(player.x + player.w / 2, ref) - viewW / 2;
 }
-export function cameraYForPlayer(player, viewH, zoom = 1,
-    deathHole = null) {
-  // Oberes Map-Ende (Leon): Kamera folgt nicht weiter nach
-  // oben und kann nicht aus der Map herausschauen - kein
-  // Bereich ueber der Map sichtbar, bei jedem FOV/Split.
-  // Ausnahme zur Mitte-Regel: Character steht dann ueber der
-  // Bildmitte. Sichtbare Oberkante = Mitte+camY-viewH/(2*zoom)
-  // wird auf >= 0 (Map-Oberkante) geklemmt.
+export function cameraYForPlayer(player, viewH, zoom = 1) {
+  // Oberes + unteres Map-Ende (Leon): Die Kamera kann nicht
+  // aus der Map herausschauen - kein Bereich ueber der Map
+  // und keiner unter dem Map-Boden sichtbar, bei jedem
+  // FOV/Split. Ausnahme zur Mitte-Regel: Character steht an
+  // den Raendern ueber bzw. unter der Bildmitte. Sichtbare
+  // Oberkante = Mitte+camY-viewH/(2*zoom) wird auf >= 0
+  // (Map-Oberkante), sichtbare Unterkante auf <= WORLD.h
+  // (Map-Unterkante) geklemmt - das ist die unterste
+  // Kamera-Hoehe, ohne den Spielbereich zu verlassen.
+  // Leon 16:47: Faellt man ins Todesloch, macht die Kamera
+  // NICHTS Besonderes - keine Blende, kein Sprung. Sie steht
+  // schon vor dem Loch auf dieser untersten Hoehe und bleibt
+  // waehrend des Falls exakt dort stehen; der Character
+  // faellt unten aus dem Bild und stirbt erst unterhalb des
+  // Bildschirmrands (deathHoleDeathY).
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
   const raw = player.y + player.h / 2 - viewH / 2;
-  const topClamped = Math.max(raw, viewH / (2 * z) - viewH / 2);
-  // Todesfall (Leon): Kamera folgt nicht unter die Map. Sie
-  // blendet waehrend des Falls auf den Map-Boden als unteren
-  // Bildschirmrand, der Character faellt sichtbar unten raus
-  // und stirbt erst unterhalb davon (deathHoleDeathY).
-  if (!deathHole || player.y + player.h <= deathHole.top)
-    return topClamped;
-  const mapBottom = deathHole.top + 2 * UNIT;
-  const bottomCap = mapBottom - viewH / 2 - viewH / (2 * z);
-  if (topClamped <= bottomCap) return topClamped;
-  const fallSpan = deathHoleDeathY(deathHole) + player.h -
-    deathHole.top;
-  const t = Math.max(0, Math.min(1,
-    (player.y + player.h - deathHole.top) / fallSpan));
-  const smooth = t * t * (3 - 2 * t);
-  return topClamped + (bottomCap - topClamped) * smooth;
+  const topMin = viewH / (2 * z) - viewH / 2;
+  const bottomCap = WORLD.h - viewH / 2 - viewH / (2 * z);
+  // Ist der sichtbare Ausschnitt hoeher als die Map (Portrait
+  // mit kleinem FOV), geht beides nicht gleichzeitig: Dann
+  // bleibt die Oberkante geklemmt wie bisher und die Kamera
+  // verhaelt sich auch im Loch ganz normal (keine Blende).
+  if (bottomCap < topMin) return Math.max(raw, topMin);
+  return Math.min(Math.max(raw, topMin), bottomCap);
 }
 export function cameraForPlayer(player, currentX, viewW, viewH,
-    zoom = 1, deathHole = null) {
+    zoom = 1) {
   return { x: cameraXForPlayer(player, currentX, viewW),
-    y: cameraYForPlayer(player, viewH, zoom, deathHole) };
+    y: cameraYForPlayer(player, viewH, zoom) };
 }
 
 function solidsAround(p) {
@@ -3159,7 +3160,8 @@ function updateCollectibles(state, dt) {
 // Todesfall (Leon): Wer in ein offenes Loch faellt, verliert
 // erst ein Leben, wenn er ganz unten durchgefallen und am
 // unteren Bildschirmrand nicht mehr zu sehen ist (Oberkante
-// unter deathHoleDeathY, Kamera stoppt am Map-Boden). Bis
+// unter deathHoleDeathY; die Kamera macht dabei nichts
+// und bleibt normal stehen, Leon 16:47). Bis
 // dahin Rettung per Wand-/Doppelsprung moeglich. Gegner drehen an
 // der Kante um (Patrouille), Gefallene respawnen. Gedroppte
 // Sprites werden aus dem Schacht herausgeschleudert, damit
@@ -7977,36 +7979,17 @@ if (typeof document !== 'undefined') {
       ctx.ellipse(px, fx.y, 30 + prog * 44, 10 + prog * 16, 0, 0, 7);
       ctx.stroke(); ctx.globalAlpha = 1;
     }
-    // Todesloecher (Leon): dunkler Schacht bis ganz unten,
-    // gelb-schwarze Warnstreifen an den Kanten + Totenkopf-
-    // Schild, damit man die Gefahr sofort sieht. Versperrte
-    // Loecher zeigen die broeckelige Abdeckung mit Warnung.
+    // Todesloecher (Leon 16:48): KEINE schwarze Textur im
+    // Loch - kein dunkler Schacht, keine schwarzen Waende.
+    // Durch das offene Loch sieht man normal den Hintergrund
+    // (Foto + alte Layer) weiterlaufen; nur dezente
+    // Warnstreifen + Totenkopf markieren die Gefahr.
     for (const hole of killVis.active ? []
         : state.deathHoles || deathHolesForMap(activeMap)) {
       const hx = nearestLoopX(hole.cx, camX + view.w / 2) - camX;
       if (hx < visL - 160 || hx > visR + 160) continue;
       const open = deathHoleOpen(state, hole);
       const left = hx - hole.w / 2, right = hx + hole.w / 2;
-      if (open) {
-        const shaft = ctx.createLinearGradient(0, hole.top, 0, visB);
-        shaft.addColorStop(0, '#1a0505');
-        shaft.addColorStop(0.35, '#000000');
-        shaft.addColorStop(1, '#000000');
-        ctx.fillStyle = shaft;
-        ctx.fillRect(left, hole.top, hole.w, Math.max(0, visB - hole.top));
-        // Gezackte Schachtwaende
-        ctx.fillStyle = 'rgba(0,0,0,.85)';
-        for (let i = 0; i < 5; i++) {
-          const wy = hole.top + 14 + i * 30;
-          if (wy > visB) break;
-          ctx.beginPath();
-          ctx.moveTo(left, wy); ctx.lineTo(left + 13, wy + 11);
-          ctx.lineTo(left, wy + 22); ctx.closePath(); ctx.fill();
-          ctx.beginPath();
-          ctx.moveTo(right, wy + 8); ctx.lineTo(right - 13, wy + 19);
-          ctx.lineTo(right, wy + 30); ctx.closePath(); ctx.fill();
-        }
-      }
       // Warnstreifen an beiden Kanten (offen wie versperrt)
       for (const ex of [left - 4, right - 8]) {
         for (let i = 0; i < 4; i++) {
@@ -8830,8 +8813,7 @@ if (typeof document !== 'undefined') {
         // Screens, horizontal + vertikal, ohne Nachlauf (Leon)
         const c = cameraForPlayer(state.players[vp.player],
           camXs[vp.player], view.w, view.h,
-          clampFov(graphics.zoom, graphics.orientation),
-          deathHoleForPlayer(state, state.players[vp.player]));
+          clampFov(graphics.zoom, graphics.orientation));
         camXs[vp.player] = c.x; camYs[vp.player] = c.y;
         cam = c.x; camYv = c.y;
         if (vp.player === 0) { camX = cam; camY = camYv; }
@@ -10073,5 +10055,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-61',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-62',{updateViaCache:'none'}).catch(() => {});
 }

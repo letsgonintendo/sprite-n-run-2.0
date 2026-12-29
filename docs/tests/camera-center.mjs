@@ -23,6 +23,9 @@ function screenPos(player, cam, viewW, viewH, fov) {
 
 const st = makeState('2p');
 const [p1, p2] = st.players;
+// Mitte-Tests in Map-Mitte (Arena 720 hoch): an Ober-/Unter-
+// kante klemmt die Kamera (eigene Tests unten).
+p1.y = 312; p2.y = 312; // Character-Mitte = 360 = Map-Mitte
 
 // Vollbild (gegen CPU): P1 exakt Mitte, jedes FOV
 for (const fov of [0.5, 0.75, 1, 1.25, 1.6]) {
@@ -41,13 +44,14 @@ for (const [i, p] of [p1, p2].entries()) {
   eq(vps[i].x + s.x, i === 0 ? 320 : 960, `split p${i + 1} absolute mitte`);
 }
 // Kein Nachlauf: grosse Bewegung = Kamera sofort exakt drauf,
-// nicht nur 22% Glaettung wie vorher
-p1.x += 900; p1.y -= 260; // rennen + hoch springen
-let cam = cameraForPlayer(p1, 0, 1280, 720);
+// nicht nur 22% Glaettung wie vorher (FOV 1.25, ungeklemmter
+// Bereich der Arena: camY zwischen -72 und 72)
+p1.x += 900; p1.y += 48; // rennen + fallen
+let cam = cameraForPlayer(p1, 0, 1280, 720, 1.25);
 eq(cam.x + 640, p1.x + p1.w / 2, 'kein nachlauf horizontal');
 eq(cam.y + 360, p1.y + p1.h / 2, 'kein nachlauf vertikal');
 eq(cameraXForPlayer(p1, 0, 1280), cam.x, 'cameraX exakt');
-eq(cameraYForPlayer(p1, 720), cam.y, 'cameraY exakt');
+eq(cameraYForPlayer(p1, 720, 1.25), cam.y, 'cameraY exakt');
 // Fallen/Landen: Mitte bleibt in jeder Hoehe
 for (const y of [700, 900, 1200]) {
   p1.y = y;
@@ -71,6 +75,20 @@ p1.y = -200; // Sprung ueber Map-Oberkante: Kamera bleibt geklemmt
 eq(cameraYForPlayer(p1, 720, 1.25),
    cameraYForPlayer({ ...p1, y: 0 }, 720, 1.25),
    'kamera folgt oben nicht weiter');
+// Unteres Map-Ende (Leon 16:47): Kamera auf unterster Hoehe
+// ohne Spielbereich zu verlassen, Character unter der Mitte;
+// im Todesloch faellt er raus, Kamera macht nichts.
+for (const fov of [1, 1.25, 1.6]) {
+  p1.y = WORLD.h - 144; // auf dem unteren Boden
+  const c = cameraForPlayer(p1, cam.x, 1280, 720, fov);
+  const bottom = 360 + c.y + 720 / (2 * clampFov(fov));
+  ok(bottom <= WORLD.h + 1e-9,
+     `kein Blick unter Map fov ${fov}: bottom=${bottom}`);
+  ok(screenPos(p1, c, 1280, 720, fov).y > 360,
+     `character unter mitte unten fov ${fov}`);
+  eq(cameraYForPlayer({ ...p1, y: WORLD.h + 96 }, 720, fov),
+     c.y, `kamera bleibt im loch stehen fov ${fov}`);
+}
 // Loop-Naht: ueber die Naht laeuft die Kamera weiter, Character
 // bleibt Mitte, kein Sprung auf die andere Seite
 p1.x = WORLD.w - 30; p1.y = 400;
@@ -96,6 +114,6 @@ for (const frag of ['cameraForPlayer(state.players[vp.player]',
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('online-61') && sw.includes('online-61') &&
-   basic.includes('online-61'), 'cache online-61');
+ok(html.includes('online-62') && sw.includes('online-62') &&
+   basic.includes('online-62'), 'cache online-62');
 console.log(`camera-center ${n} ok`);

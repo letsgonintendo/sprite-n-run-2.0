@@ -18,7 +18,7 @@ ok(JSON.stringify(splitScreenViewports(1280,720,'4p').map(v=>[v.x,v.y,v.w,v.h]))
 for(const mode of ['3p','4p']){
   const s=makeState(mode,{}); const vps=splitScreenViewports(1280,720,mode);
   ok(s.players.length===vps.length,mode+' spieleranzahl');
-  vps.forEach((vp,i)=>{const p=s.players[i];
+  vps.forEach((vp,i)=>{const p=s.players[i]; p.y=312; // Map-Mitte, sonst klemmt Kamera an Unterkante
     const c=cameraForPlayer(p,null,vp.w,vp.h);
     ok(Math.abs(p.x+p.w/2-(c.x+vp.w/2))<1e-9,mode+' kamera mitte x P'+(i+1));
     ok(Math.abs(p.y+p.h/2-(c.y+vp.h/2))<1e-9,mode+' kamera mitte y P'+(i+1));});
@@ -68,5 +68,5 @@ ok(menus.includes("modePick('3p')")&&menus.includes("modePick('4p')"),'3P/4P sta
 ok(basic.includes('botInput(state,dt,i)'),'CPU fuellt freie slots');
 ok(html.includes('Drei horizontale Streifen')&&html.includes('2×2 Viertel'),'modus beschreibung');
 ok(css.includes('.hud-preview-el')&&css.includes('.hud-slider'),'editor css');
-ok(html.includes('online-61'),'cache online-61');
+ok(html.includes('online-62'),'cache online-62');
 console.log(`hud-split: ${n} ok`);
