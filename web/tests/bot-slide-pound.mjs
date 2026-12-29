@@ -101,20 +101,13 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(art.includes('drawSlideBody') && art.includes('Dreieck'),
      'Slide-Pose vom Character selbst gezeichnet');
 }
-// Luft-Slide: 1 Laenge horizontal, dann Sinken ~1 Laenge
+// Luft Down-Quick = Spike-Tritt (Boden bleibt Slide, Leon)
 {
   const s = makeState('2p',{enemyCount:0}), p = s.players[0];
   ground(s); p.x=620; p.face=1; p.y-=260; p.grounded=false; p.vy=0;
   s.players[1].x=1600;
-  const y0=p.y, x0=p.x;
   step(s,[{...idle,down:true,quick:true,quickPressed:true},idle],DT);
-  ok(p.attackKind==='slide' && p.slideAir,'Luft-Slide startet');
-  let yAt1=null;
-  for (let i=0;i<80;i++){ step(s,[idle,idle],DT);
-    if (yAt1===null && p.x-x0>=DUMMY.h) yAt1=p.y; }
-  ok(Math.abs(yAt1-y0)<8,'erste Laenge exakt horizontal');
-  ok(Math.abs((p.y-y0)-DUMMY.h)<35,
-     'Sinken insgesamt ~1 Laenge: '+Math.round(p.y-y0));
+  ok(p.attackKind==='dair','Luft Down-Quick = Spike-Tritt');
 }
 // Slide am Schild geblockt, kein Kuss
 {

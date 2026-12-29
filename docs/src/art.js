@@ -136,7 +136,51 @@ export function charArt(id, playerId = 0) {
   // sich alle 16 Charactere denselben Cache-Eintrag und sahen
   // alle wie der erste (orange) aus (Fix cyber-art-3).
   return { ...CHAR_ART[key], id: key, player,
-    trim: PLAYER_TRIM[player] };
+    materials: CHAR_MATERIALS[key], trim: PLAYER_TRIM[player] };
+}
+
+// Animierbares Rig + photorealistischere Materialien (Leon,
+// 2026-12-29 20:05): Jede Figur besteht aus klar getrennten,
+// ueberlappenden Segmenten (Brust/Bauch/Becken, Ober-/Unterarm,
+// Ober-/Unterschenkel, Stiefel, Helm) mit dunklen Gelenkspalten
+// und Bolzen-Gelenken. Dadurch bleiben Anticipation, Extreme,
+// Overshoot und Follow-through auch in schneller Bewegung
+// lesbar; die Silhouette bleibt trotz Detail geschlossen/opak.
+// Material ist Teil der Platte selbst (Reflex, Kratzer, Naehte,
+// Gewebe), kein daruebergelegtes Overlay und keine Transparenz.
+export const CHARACTER_RIG = Object.freeze({
+  segments: Object.freeze(['helmet','neck','chest','abdomen','pelvis',
+    'shoulder','upperArm','forearm','cyborgHand','cannon','thigh',
+    'shin','boot']),
+  joints: Object.freeze(['neck','shoulder','elbow','wrist','hip',
+    'knee','ankle']),
+  jointGapPx: 2.2, shellSegmentsPerLimb: 3,
+  silhouette: 'tapered-beveled-opaque',
+});
+export const CHAR_MATERIALS = Object.freeze({
+  leon:        { armor:'polished-metal', secondary:'brushed-metal', under:'leather', visor:'glass' },
+  mori:        { armor:'carbon', secondary:'brushed-metal', under:'fabric', visor:'glass' },
+  can:         { armor:'leather', secondary:'fur', under:'fabric', visor:'glass' },
+  marek:       { armor:'coated-metal', secondary:'fabric', under:'fabric', visor:'glass' },
+  bollec:      { armor:'carbon', secondary:'glass', under:'fabric', visor:'glass' },
+  eduard:      { armor:'polished-metal', secondary:'leather', under:'fabric', visor:'glass' },
+  astronaut:   { armor:'ceramic', secondary:'brushed-metal', under:'fabric', visor:'glass' },
+  ninja:       { armor:'fabric', secondary:'carbon', under:'fabric', visor:'glass' },
+  cowboy:      { armor:'leather', secondary:'wood', under:'fabric', visor:'glass' },
+  waldlaeuferin:{ armor:'leather', secondary:'wood', under:'fabric', visor:'glass' },
+  piratin:     { armor:'leather', secondary:'brushed-metal', under:'fabric', visor:'glass' },
+  ritter:      { armor:'brushed-metal', secondary:'leather', under:'fabric', visor:'glass' },
+  roboter:     { armor:'brushed-metal', secondary:'glass', under:'carbon', visor:'glass' },
+  magierin:    { armor:'crystal', secondary:'fabric', under:'fabric', visor:'glass' },
+  samurai:     { armor:'lacquered-metal', secondary:'fabric', under:'fabric', visor:'glass' },
+  wikingerin:  { armor:'leather', secondary:'fur', under:'fabric', visor:'glass' },
+  detektiv:    { armor:'leather', secondary:'fabric', under:'fabric', visor:'glass' },
+  rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
+  cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
+});
+export function materialForDesign(design, slot = 'armor') {
+  return design?.materials?.[slot] ||
+    CHAR_MATERIALS[design?.id]?.[slot] || 'brushed-metal';
 }
 
 // ---------- Zeichen-Primitive mit Volumen ----------
@@ -145,37 +189,148 @@ function path(ctx, pts) {
   pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
   ctx.closePath();
 }
-// Platte: Gradient (Licht oben-links), dunkle Fuge unten,
-// Kantenlicht oben, Nieten an den Ecken.
+// Material-Oberflaeche innerhalb einer Platte. Alle Details
+// sind relativ zur Platte verankert (kein Schwimmen in der
+// Animation), opaquen Farben und wenigen Strichen fuer iPhone.
+function materialSurface(ctx, pts, material = 'brushed-metal', base = '#888') {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const w = x1 - x0, h = y1 - y0;
+  if (w < 7 || h < 6) return;
+  ctx.save(); path(ctx, pts); ctx.clip();
+  const line = (pts2, style, width = 1) => {
+    ctx.strokeStyle = style; ctx.lineWidth = width; ctx.beginPath();
+    pts2.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+    ctx.stroke();
+  };
+  // Schmaler, harter Reflex + weiche Schattenzone = Material,
+  // nicht nur Farbverlauf. Glas/Keramik/Poliert reflektieren
+  // staerker, Leder/Stoff/Fell bleiben matt.
+  const glossy = ['polished-metal','glass','ceramic','crystal',
+    'lacquered-metal'].includes(material);
+  const matte = ['leather','fabric','fur','wood'].includes(material);
+  ctx.fillStyle = glossy ? 'rgba(255,255,255,.21)' :
+    matte ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.13)';
+  ctx.beginPath();
+  ctx.moveTo(x0 + w * 0.08, y1); ctx.lineTo(x0 + w * 0.34, y0);
+  ctx.lineTo(x0 + w * (glossy ? 0.48 : 0.58), y0);
+  ctx.lineTo(x0 + w * 0.30, y1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.18)';
+  ctx.beginPath(); ctx.moveTo(x0 + w * 0.72, y0); ctx.lineTo(x1, y0);
+  ctx.lineTo(x1, y1); ctx.lineTo(x0 + w * 0.86, y1); ctx.closePath(); ctx.fill();
+
+  if (material === 'carbon') { // sichtbares 2x2-Gewebe
+    const step = Math.max(3.2, Math.min(5, w / 7));
+    for (let yy = y0; yy < y1; yy += step)
+      for (let xx = x0; xx < x1; xx += step) {
+        const odd = (Math.round((xx - x0) / step) +
+          Math.round((yy - y0) / step)) % 2;
+        ctx.fillStyle = odd ? 'rgba(255,255,255,.13)' : 'rgba(0,0,0,.20)';
+        ctx.fillRect(xx, yy, step * 0.92, step * 0.92);
+      }
+  } else if (material === 'leather' || material === 'fabric') {
+    // Naht innen + Poren/Webung. Naht folgt der Plattenform.
+    ctx.setLineDash([2.2, 1.8]);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    line(pts.map(q => [cx + (q[0] - cx) * 0.86,
+      cy + (q[1] - cy) * 0.82]).concat([pts[0]].map(q =>
+      [cx + (q[0] - cx) * 0.86, cy + (q[1] - cy) * 0.82])),
+      material === 'leather' ? 'rgba(255,235,200,.55)' :
+        'rgba(255,255,255,.28)', 1);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = material === 'leather' ?
+      'rgba(0,0,0,.16)' : 'rgba(255,255,255,.10)';
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 5; i++) {
+      const yy = y0 + h * (0.18 + i * 0.16);
+      line([[x0 + 2, yy], [x1 - 2, yy + (i % 2 ? 1.2 : -1.2)]],
+        ctx.strokeStyle, 0.8);
+    }
+  } else if (material === 'fur') {
+    for (let i = 0; i < 9; i++) {
+      const xx = x0 + w * (0.08 + i * 0.105);
+      line([[xx, y0 + h * 0.16], [xx + w * 0.035, y0 + h * 0.82]],
+        i % 2 ? 'rgba(255,240,214,.28)' : 'rgba(0,0,0,.20)', 1);
+    }
+  } else if (material === 'wood') { // Maserung
+    for (let i = 0; i < 4; i++) {
+      const yy = y0 + h * (0.22 + i * 0.18);
+      ctx.strokeStyle = i % 2 ? 'rgba(0,0,0,.22)' : 'rgba(255,235,200,.22)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 + 1, yy);
+      ctx.quadraticCurveTo((x0 + x1) / 2, yy + (i % 2 ? 2.4 : -2.4),
+        x1 - 1, yy); ctx.stroke();
+    }
+  } else if (material === 'crystal' || material === 'glass') {
+    // Facetten/Reflexkanten, trotzdem voll deckend.
+    line([[x0 + w * 0.18, y1], [x0 + w * 0.52, y0]],
+      'rgba(255,255,255,.62)', 1.4);
+    line([[x0 + w * 0.48, y1], [x0 + w * 0.78, y0]],
+      'rgba(255,255,255,.34)', 1);
+    line([[x0, y0 + h * 0.72], [x1, y0 + h * 0.30]],
+      'rgba(0,0,0,.18)', 1);
+  } else { // Metall/Keramik/Lack: Buerstung + Gebrauchsspuren
+    const brushed = material.includes('metal');
+    if (brushed) for (let i = 0; i < 6; i++) {
+      const yy = y0 + h * (0.14 + i * 0.14);
+      line([[x0 + 1.5, yy], [x1 - 1.5, yy - h * 0.035]],
+        i % 2 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.10)', 0.8);
+    }
+    // Drei feste Kratzer mit heller Kante und dunkler Rille;
+    // Keramik bleibt sauberer (nur eine feine Spur).
+    const scratches = material === 'ceramic' ?
+      [[0.62,0.34,0.14,0.06]] :
+      [[0.22,0.68,0.20,-0.10],[0.58,0.30,0.16,0.08],
+       [0.72,0.76,0.12,-0.16]];
+    for (const [fx, fy, dx, dy] of scratches) {
+      line([[x0 + w * fx, y0 + h * fy],
+        [x0 + w * (fx + dx), y0 + h * (fy + dy)]],
+        'rgba(0,0,0,.34)', 1.15);
+      line([[x0 + w * fx, y0 + h * fy - 0.8],
+        [x0 + w * (fx + dx), y0 + h * (fy + dy) - 0.8]],
+        'rgba(255,255,255,.48)', 0.8);
+    }
+  }
+  ctx.restore();
+}
+// Platte: mehrstufiger Material-Gradient, abgeschraegte
+// Licht-/Schattenkanten, Oberflaechendetail, Nieten/Bolzen.
 function plate(ctx, pts, base, opts = {}) {
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
   const y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const material = opts.material || 'brushed-metal';
+  const glossy = ['polished-metal','glass','ceramic','crystal',
+    'lacquered-metal'].includes(material);
+  const matte = ['leather','fabric','fur','wood'].includes(material);
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, shade(base, 0.38));
-  g.addColorStop(0.45, base);
-  g.addColorStop(1, shade(base, -0.42));
+  g.addColorStop(0, shade(base, glossy ? 0.58 : matte ? 0.28 : 0.42));
+  g.addColorStop(0.28, shade(base, glossy ? 0.18 : 0.08));
+  g.addColorStop(0.52, base);
+  g.addColorStop(0.78, shade(base, matte ? -0.28 : -0.38));
+  g.addColorStop(1, shade(base, matte ? -0.42 : -0.56));
   path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6;
+  materialSurface(ctx, pts, material, base);
+  ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.7;
   ctx.lineJoin = 'round'; ctx.stroke();
-  // Kantenlicht: obere Kanten hell nachziehen
-  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.4;
+  // Innere Fase: oben hell, unten dunkel (Plattendicke).
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const inset = pts.map(q => [cx + (q[0] - cx) * 0.94,
+    cy + (q[1] - cy) * 0.90]);
+  ctx.strokeStyle = 'rgba(255,255,255,.34)'; ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i], b = pts[(i + 1) % pts.length];
-    if (Math.abs(a[1] - y0) < 3 && Math.abs(b[1] - y0) < 9) {
-      ctx.moveTo(a[0], a[1] + 0.8); ctx.lineTo(b[0], b[1] + 0.8);
-    }
-  }
-  ctx.stroke();
+  inset.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+  ctx.closePath(); ctx.stroke();
   if (opts.rivets !== false && x1 - x0 > 14 && y1 - y0 > 10) {
-    ctx.fillStyle = 'rgba(10,12,20,.55)';
     for (const [rx, ry] of [[x0 + 3.4, y0 + 3.4], [x1 - 3.4, y0 + 3.4],
         [x0 + 3.4, y1 - 3.4], [x1 - 3.4, y1 - 3.4]]) {
-      ctx.beginPath(); ctx.arc(rx, ry, 1.25, 0, 7); ctx.fill();
+      const rg = ctx.createRadialGradient(rx - 0.5, ry - 0.5, 0.2, rx, ry, 1.7);
+      rg.addColorStop(0, '#f8fafc'); rg.addColorStop(0.45, '#94a3b8');
+      rg.addColorStop(1, '#1e293b');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(rx, ry, 1.45, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(rx - 0.9, ry); ctx.lineTo(rx + 0.9, ry); ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(255,255,255,.5)';
-    ctx.beginPath(); ctx.arc(x0 + 3, y0 + 3, 0.6, 0, 7); ctx.fill();
   }
   if (opts.glow) { // Leuchtstreifen quer ueber die Platte
     ctx.save(); path(ctx, pts); ctx.clip();
@@ -188,80 +343,127 @@ function plate(ctx, pts, base, opts = {}) {
   }
 }
 function disc(ctx, x, y, r, base, trim) {
-  const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.15, x, y, r);
-  g.addColorStop(0, shade(base, 0.5)); g.addColorStop(0.6, base);
-  g.addColorStop(1, shade(base, -0.45));
+  const g = ctx.createRadialGradient(x - r * 0.42, y - r * 0.48, r * 0.12, x, y, r);
+  g.addColorStop(0, shade(base, 0.62)); g.addColorStop(0.34, shade(base, 0.16));
+  g.addColorStop(0.68, base); g.addColorStop(1, shade(base, -0.56));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r - 1.4), Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
+  ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.6; ctx.stroke();
+  // Gedrehte Metallringe + Schrauben: Gelenk statt Farbkreis.
+  if (r > 3.2) {
+    ctx.strokeStyle = 'rgba(255,255,255,.30)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,.34)';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.50, 0, 7); ctx.stroke();
+    if (r > 5) for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.45;
+      ctx.fillStyle = '#cbd5e1'; ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82,
+        Math.max(0.65, r * 0.09), 0, 7); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.35;
+  ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r - 1.35), Math.PI * 1.05, Math.PI * 1.62); ctx.stroke();
   if (trim) { ctx.fillStyle = trim; ctx.shadowColor = trim; ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, r * 0.22), 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.arc(x - r * 0.07, y - r * 0.08,
+      Math.max(0.55, r * 0.07), 0, 7); ctx.fill();
     ctx.shadowBlur = 0; }
 }
-// Gepanzerte Gliedmasse: verjuengtes Segment entlang des
-// Knochens, Gradient quer zur Achse (Licht/Schatten = Volumen),
-// Plattenfugen, Leuchtstreifen, Gelenkscheibe mit Bolzen.
+// Segmentierte Gliedmasse fuer klare Animation: dunkler
+// Unteranzug/Gelenkspalt, drei ueberlappende, verjuengte
+// Panzerschalen mit Fasen und Material, Bolzen am Gelenk.
+// Die maximale Breite/Laenge bleibt wie bisher (Hitbox-Lesung).
 function limbArmor(ctx, a, b, w1, w2, base, trim, opts = {}) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len, ny = dx / len; // Normale
-  const pts = [
-    [a.x + nx * w1 / 2, a.y + ny * w1 / 2],
-    [b.x + nx * w2 / 2, b.y + ny * w2 / 2],
-    [b.x - nx * w2 / 2, b.y - ny * w2 / 2],
-    [a.x - nx * w1 / 2, a.y - ny * w1 / 2],
-  ];
-  const g = ctx.createLinearGradient(
-    a.x + nx * w1 / 2, a.y + ny * w1 / 2, a.x - nx * w1 / 2, a.y - ny * w1 / 2);
-  g.addColorStop(0, shade(base, 0.42)); g.addColorStop(0.5, base);
-  g.addColorStop(1, shade(base, -0.48));
-  path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6;
-  ctx.lineJoin = 'round'; ctx.stroke();
-  ctx.save(); path(ctx, pts); ctx.clip();
-  // Plattenfugen quer + AO-Schatten an den Fugen
-  ctx.strokeStyle = 'rgba(8,10,18,.5)'; ctx.lineWidth = 1.6;
-  for (const t of [0.34, 0.67]) {
-    const px = a.x + dx * t, py = a.y + dy * t, w = (w1 + (w2 - w1) * t) / 2;
-    ctx.beginPath();
-    ctx.moveTo(px + nx * w, py + ny * w);
-    ctx.lineTo(px - nx * w, py - ny * w); ctx.stroke();
-  }
-  // Leuchtstreifen laengs (Spielerfarbe)
-  if (trim) {
-    ctx.strokeStyle = trim; ctx.lineWidth = 2;
-    ctx.shadowColor = trim; ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.moveTo(a.x + nx * w1 * 0.18, a.y + ny * w1 * 0.18);
-    ctx.lineTo(b.x + nx * w2 * 0.18, b.y + ny * w2 * 0.18);
-    ctx.stroke(); ctx.shadowBlur = 0;
-  }
-  // Carbon-/Stoff-Textur: feine Diagonalen auf der Schattenseite
-  if (opts.texture) {
-    ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 1;
-    for (let i = -2; i < 6; i++) {
-      const t = i / 5;
-      ctx.beginPath();
-      ctx.moveTo(a.x + dx * t - nx * w1 * 0.5, a.y + dy * t - ny * w1 * 0.5);
-      ctx.lineTo(a.x + dx * (t + 0.18) + nx * w1 * 0.1,
-        a.y + dy * (t + 0.18) + ny * w1 * 0.1);
-      ctx.stroke();
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;
+  const material = opts.material || materialForDesign(opts.design,
+    opts.slot || 'armor');
+  // Unteranzug nur als schmaler Gelenkspalt zwischen Schalen.
+  ctx.strokeStyle = shade(base, -0.68);
+  ctx.lineWidth = Math.max(4.5, Math.min(w1, w2) * 0.58);
+  ctx.lineCap = 'round'; ctx.beginPath();
+  ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  const ranges = [[0.015,0.315],[0.345,0.655],[0.685,0.985]];
+  ranges.forEach(([t0, t1], seg) => {
+    const tm = (t0 + t1) / 2;
+    const widthAt = t => (w1 + (w2 - w1) * t) / 2;
+    const pt = (t, side, shrink = 1) => ({
+      x: a.x + dx * t + nx * side * widthAt(t) * shrink,
+      y: a.y + dy * t + ny * side * widthAt(t) * shrink });
+    // Abgeschraegte Schale: Enden schmaler, Mitte volle Breite.
+    const p = [pt(t0, 1, 0.82), pt(tm, 1, 1), pt(t1, 1, 0.82),
+      pt(t1, -1, 0.82), pt(tm, -1, 1), pt(t0, -1, 0.82)];
+    const pts = p.map(q => [q.x, q.y]);
+    const segBase = seg === 1 ? shade(base, 0.05) : base;
+    const g = ctx.createLinearGradient(
+      a.x + nx * w1 / 2, a.y + ny * w1 / 2,
+      a.x - nx * w1 / 2, a.y - ny * w1 / 2);
+    g.addColorStop(0, shade(segBase, 0.52));
+    g.addColorStop(0.30, shade(segBase, 0.14));
+    g.addColorStop(0.58, segBase);
+    g.addColorStop(1, shade(segBase, -0.55));
+    path(ctx, pts); ctx.fillStyle = g; ctx.fill();
+    materialSurface(ctx, pts, material, segBase);
+    ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55;
+    ctx.lineJoin = 'round'; ctx.stroke();
+    // Lichtkante auf der Oberseite jeder Schale.
+    ctx.strokeStyle = 'rgba(255,255,255,.48)'; ctx.lineWidth = 1.15;
+    ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y);
+    ctx.lineTo(p[1].x, p[1].y); ctx.lineTo(p[2].x, p[2].y); ctx.stroke();
+    if (trim) { // Spielerfarbe je Segment, am Spalt unterbrochen
+      ctx.strokeStyle = trim; ctx.lineWidth = 2;
+      ctx.shadowColor = trim; ctx.shadowBlur = 0; ctx.beginPath();
+      const s0 = pt(t0 + 0.025, 0.36), s1 = pt(t1 - 0.025, 0.36);
+      ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke();
+      ctx.shadowBlur = 0;
     }
-  }
-  ctx.restore();
-  if (opts.joint !== false) disc(ctx, b.x, b.y, Math.max(3.4, w2 * 0.34),
+    if (opts.texture && seg !== 1) { // Carbon-/Stoffseite hinten
+      ctx.save(); path(ctx, pts); ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) {
+        const q0 = pt(t0 + i * 0.07, -0.9), q1 = pt(t0 + 0.12 + i * 0.07, 0.1);
+        ctx.beginPath(); ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  });
+  if (opts.joint !== false) disc(ctx, b.x, b.y, Math.max(3.6, w2 * 0.36),
     shade(base, -0.15), trim);
 }
 function boot(ctx, foot, f, design) {
   const x = foot.x, y = foot.y;
-  plate(ctx, [[x - 6, y - 9], [x + 4, y - 9], [x + f * 13, y - 3],
-    [x + f * 13, y + 3], [x - 6, y + 3]], design.armor2, { rivets: false });
+  const mat = materialForDesign(design, 'secondary');
+  // Segmentierter Stiefel: Ferse, Rist, Zehenkappe, Sohle.
+  // Unterkante bleibt exakt y+3 (Fuss auf Blockoberkante).
+  plate(ctx, [[x - 6.5, y - 9], [x + 2.5, y - 9.5],
+    [x + f * 13.5, y - 3.8], [x + f * 13.5, y + 1.2],
+    [x - 6.5, y + 1.2]], design.armor2,
+    { rivets:false, material:mat });
+  plate(ctx, [[x + f * 4.5, y - 8.2], [x + f * 13.5, y - 3.8],
+    [x + f * 13.5, y + 1.2], [x + f * 5.5, y + 1.2]],
+    shade(design.armor, -0.08), { rivets:false, material:mat });
+  // Sohle mit Profil + Lichtstreifen, ohne Schatten/Plattform.
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(Math.min(x - 6.5, x + f * 13.5), y + 1.2, 20, 1.8);
+  ctx.fillStyle = 'rgba(255,255,255,.28)';
+  for (let i = 0; i < 5; i++)
+    ctx.fillRect(Math.min(x - 5.5, x + f * 12.5) + i * 3.8, y + 2.25, 1.7, 0.75);
   ctx.fillStyle = design.trim; ctx.shadowColor = design.trim; ctx.shadowBlur = 0;
-  ctx.fillRect(Math.min(x - 5, x + f * 12), y + 1.4, 17, 2); // Sohlen-Licht
+  ctx.fillRect(Math.min(x - 5, x + f * 12), y + 0.2, 17, 1.5);
   ctx.shadowBlur = 0;
-  plate(ctx, [[x - 6, y - 13], [x + 5, y - 13], [x + 5, y - 8], [x - 6, y - 8]],
-    design.armor, { rivets: false }); // Schienbein-Kappe
+  // Schienbein-Schale mit Mittelgrat und Schnallen.
+  plate(ctx, [[x - 6.2, y - 14], [x + 5.2, y - 14],
+    [x + 4.4, y - 8.2], [x - 5.4, y - 8.2]],
+    design.armor, { rivets:false, material:materialForDesign(design) });
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(x - 0.4, y - 13.4);
+  ctx.lineTo(x - 0.4, y - 8.8); ctx.stroke();
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(x - 5.8, y - 11.2, 2.2, 1.5);
+  ctx.fillRect(x + 3.2, y - 11.2, 2.2, 1.5);
 }
 // ---------- Cyborg-Sammelhand (Leon, 2026-12-29) ----------
 // Die andere (Nicht-Kanonen-)Hand sammelt alles ein und ist
@@ -857,43 +1059,73 @@ function drawTorso(ctx, P) {
   const { design: d, cx, y, drop, hip, f, t } = P;
   const top = y + 21 + drop, bot = hip.y + 3;
   // Unteranzug (Stoff/Carbon) mit Textur
-  plate(ctx, [[cx - 12, top + 3], [cx + 12, top + 3], [cx + 9.5, bot],
-    [cx - 9.5, bot]], d.under, { rivets: false });
+  plate(ctx, [[cx - 11, top + 2], [cx + 11, top + 2], [cx + 8.5, bot],
+    [cx - 8.5, bot]], d.under, { rivets:false, material:materialForDesign(d,'under') });
   ctx.save();
-  path(ctx, [[cx - 12, top + 3], [cx + 12, top + 3], [cx + 9.5, bot],
-    [cx - 9.5, bot]]); ctx.clip();
+  path(ctx, [[cx - 11, top + 2], [cx + 11, top + 2], [cx + 8.5, bot],
+    [cx - 8.5, bot]]); ctx.clip();
   ctx.strokeStyle = 'rgba(255,255,255,.09)'; ctx.lineWidth = 1;
   for (let i = -4; i < 8; i++) { ctx.beginPath();
     ctx.moveTo(cx - 14 + i * 4, bot); ctx.lineTo(cx - 4 + i * 4, top); ctx.stroke(); }
   ctx.restore();
   // Brustpanzer: zwei Platten + Mittelgrat (3/4-Volumen)
-  plate(ctx, [[cx - 16, top], [cx + f * 2, top - 2], [cx + f * 2, top + 17],
-    [cx - 12.5, top + 20]], d.armor, {});
-  plate(ctx, [[cx + f * 2, top - 2], [cx + 16, top], [cx + 12.5, top + 20],
-    [cx + f * 2, top + 17]], shade(d.armor, f > 0 ? 0.10 : -0.06), {});
+  plate(ctx, [[cx - 17, top + 1], [cx + f * 1, top - 2],
+    [cx + f * 2, top + 15], [cx - 11, top + 20]],
+    d.armor, { material:materialForDesign(d) });
+  plate(ctx, [[cx + f * 1, top - 2], [cx + 17, top + 1],
+    [cx + 11, top + 20], [cx + f * 2, top + 15]],
+    shade(d.armor, f > 0 ? 0.10 : -0.06),
+    { material:materialForDesign(d) });
+  // Schluesselbein- und Brustunterkanten: keine Kastenform,
+  // sondern tragende Platten ueber dem Bauchsegment.
+  for (const side of [-1, 1]) {
+    plate(ctx, [[cx + side * 15.5, top + 1.5],
+      [cx + side * 5, top - 1.5], [cx + side * 6.5, top + 3.5],
+      [cx + side * 14, top + 6]],
+      shade(d.armor, side === f ? 0.16 : -0.04),
+      { rivets:false, material:materialForDesign(d) });
+    plate(ctx, [[cx + side * 13.5, top + 13.5],
+      [cx + side * 3.5, top + 16.5], [cx + side * 5, top + 20.5],
+      [cx + side * 11, top + 20]],
+      shade(d.armor2, side === f ? 0.16 : 0.02),
+      { rivets:false, material:materialForDesign(d,'secondary') });
+  }
+  ctx.strokeStyle = 'rgba(5,7,13,.55)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(cx + f * 1.5, top - 1);
+  ctx.lineTo(cx + f * 2, top + 15); ctx.stroke(); // Brustgrat
   // Brust-Kern + Emblem
   const pulse = 0.75 + Math.sin(t * 4) * 0.25;
   ctx.fillStyle = alpha(d.light, 0.28 * pulse);
   ctx.beginPath(); ctx.arc(cx + f * 3, top + 11, 9.5, 0, 7); ctx.fill();
   disc(ctx, cx + f * 3, top + 11, 6.4, shade(d.armor2, 0.15), null);
+  ctx.fillStyle = 'rgba(255,255,255,.62)';
+  ctx.beginPath(); ctx.ellipse(cx + f * 3 - 2.2, top + 8.2, 2.6, 1.25,
+    -0.55, 0, 7); ctx.fill(); // Glas-Kuppel ueber dem Kern
   drawEmblem(ctx, d.emblem, cx + f * 3, top + 11, d);
   // Bauchplatten (Segmente) + Leuchtstreifen
-  for (let i = 0; i < 2; i++) {
-    const yy = top + 21 + i * 7;
-    plate(ctx, [[cx - 12 + i, yy], [cx + 12 - i, yy],
-      [cx + 11 - i, yy + 6.4], [cx - 11 + i, yy + 6.4]],
-      i ? d.armor2 : shade(d.armor, -0.12),
-      { rivets: false, glow: i === 0 ? d.trim : null, glowDy: 1 });
+  for (let i = 0; i < 3; i++) {
+    const yy = top + 20.5 + i * 4.9;
+    plate(ctx, [[cx - 10.8 + i * 0.7, yy], [cx + 10.8 - i * 0.7, yy],
+      [cx + 9.8 - i * 0.7, yy + 4.1], [cx - 9.8 + i * 0.7, yy + 4.1]],
+      i % 2 ? d.armor2 : shade(d.armor, -0.12),
+      { rivets:false, material:materialForDesign(d, i % 2 ? 'secondary' : 'armor'),
+        glow: i === 0 ? d.trim : null, glowDy: 0.6 });
   }
+  // Seitliche Oblique-Platten: Torso-Drehung/Silhouette lesbar.
+  for (const side of [-1, 1])
+    plate(ctx, [[cx + side * 11, top + 18], [cx + side * 14, top + 22],
+      [cx + side * 12, hip.y - 2], [cx + side * 9.5, hip.y - 4]],
+      shade(d.armor2, side === f ? 0.08 : -0.10),
+      { rivets:false, material:materialForDesign(d,'secondary') });
   // Guertel mit Taschen + Schnalle
-  plate(ctx, [[cx - 13, hip.y - 3], [cx + 13, hip.y - 3],
-    [cx + 12, hip.y + 7], [cx - 12, hip.y + 7]], d.armor2, { rivets: false });
-  for (const off of [-8.5, 0, 8.5])
-    plate(ctx, [[cx + off - 3.2, hip.y - 1.4], [cx + off + 3.2, hip.y - 1.4],
-      [cx + off + 3.2, hip.y + 5.4], [cx + off - 3.2, hip.y + 5.4]],
+  plate(ctx, [[cx - 11.8, hip.y - 3], [cx + 11.8, hip.y - 3],
+    [cx + 10.8, hip.y + 7], [cx - 10.8, hip.y + 7]], d.armor2, { rivets:false, material:materialForDesign(d,'secondary') });
+  for (const off of [-7.2, 0, 7.2])
+    plate(ctx, [[cx + off - 2.7, hip.y - 0.8], [cx + off + 2.7, hip.y - 0.8],
+      [cx + off + 2.7, hip.y + 4.7], [cx + off - 2.7, hip.y + 4.7]],
       off === 0 ? d.accent : shade(d.armor2, 0.22), { rivets: false });
   ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-  ctx.fillRect(cx - 13, hip.y + 6.2, 26, 1.8); ctx.shadowBlur = 0;
+  ctx.fillRect(cx - 11.5, hip.y + 6.2, 23, 1.8); ctx.shadowBlur = 0;
   if (d.extra === 'vest') { // Taktik-Weste (Marek): Taschen + Tarnung
     ctx.fillStyle = alpha(d.accent, 0.5);
     for (const [ox, oy, rr] of [[-10, 5, 4], [9, 8, 3.4], [-7, 15, 3], [11, 2, 2.6]])
@@ -962,6 +1194,19 @@ function drawHead(ctx, P) {
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, R, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(8,10,18,.9)'; ctx.lineWidth = 1.8; ctx.stroke();
   // Plattenfugen auf der Schale
+  // Helm-Material: Reflexzone, Kratzer/Naht je nach Figur.
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, R - 0.8, 0, 7); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.16)';
+  ctx.beginPath(); ctx.moveTo(hx - 10, hy + 12); ctx.lineTo(hx - 2, hy - 13);
+  ctx.lineTo(hx + 3, hy - 13); ctx.lineTo(hx - 4, hy + 12);
+  ctx.closePath(); ctx.fill();
+  const helmMat = materialForDesign(d);
+  ctx.strokeStyle = helmMat === 'leather' || helmMat === 'fabric' ?
+    'rgba(255,235,200,.45)' : 'rgba(0,0,0,.30)';
+  ctx.lineWidth = 1; ctx.setLineDash(helmMat === 'leather' ? [2.2,1.8] : []);
+  ctx.beginPath(); ctx.moveTo(hx - 8, hy + 7); ctx.lineTo(hx + 3, hy - 5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx + 4, hy + 8); ctx.lineTo(hx + 10, hy - 2); ctx.stroke();
+  ctx.setLineDash([]); ctx.restore();
   ctx.strokeStyle = 'rgba(8,10,18,.4)'; ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.arc(hx, hy, R - 3.4, Math.PI * 1.15, Math.PI * 1.95); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 4);
@@ -975,14 +1220,21 @@ function drawHead(ctx, P) {
     ctx.lineTo(hx - 3.4 + i * 3.6, hy + 10.6); ctx.stroke(); } // Atemschlitze
   // Visier: leuchtend, mit Reflex + HUD-Punkten
   const vx = hx + f * 2.4;
-  ctx.fillStyle = d.visor; ctx.shadowColor = d.visor; ctx.shadowBlur = 0;
+  const vg = ctx.createLinearGradient(vx - 8, hy - 5, vx + 8, hy + 2);
+  vg.addColorStop(0, '#ffffff'); vg.addColorStop(0.24, shade(d.visor, 0.42));
+  vg.addColorStop(0.58, d.visor); vg.addColorStop(1, shade(d.visor, -0.58));
+  ctx.fillStyle = vg; ctx.shadowColor = d.visor; ctx.shadowBlur = 0;
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(vx - 8.6, hy - 4.6, 17.2, 6.4, 3);
   else ctx.rect(vx - 8.6, hy - 4.6, 17.2, 6.4);
   ctx.fill(); ctx.shadowBlur = 0;
   ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.85)';
-  ctx.fillRect(vx - 7.4, hy - 3.9, 9, 1.9); // Reflex
+  ctx.fillStyle = 'rgba(255,255,255,.88)';
+  ctx.beginPath(); ctx.moveTo(vx - 7.6, hy + 1.4);
+  ctx.lineTo(vx - 3.8, hy - 4.2); ctx.lineTo(vx - 0.8, hy - 4.2);
+  ctx.lineTo(vx - 4.8, hy + 1.4); ctx.closePath(); ctx.fill(); // Glas-Reflex
+  ctx.fillStyle = 'rgba(255,255,255,.38)';
+  ctx.fillRect(vx + 2.8, hy - 3.7, 4.6, 1.1);
   ctx.fillStyle = 'rgba(8,10,18,.55)';
   ctx.fillRect(vx + f * 4.6 - 1, hy - 4.6, 2, 6.4); // Visier-Steg
   // Ohr-Kappen mit Licht
@@ -1273,27 +1525,42 @@ function drawHead(ctx, P) {
 
 // ---------- Schulterpanzer ----------
 function drawShoulder(ctx, sx, sy, d, front, f) {
-  const r = d.extra === 'bigshoulders' ? 16.5 : 14.5;
-  // Segmentierte Kugel: 3 Plattenbaender
-  for (let i = 0; i < 3; i++) {
-    const rr = r - i * 3.6, yy = sy - 2 + i * 4.6;
-    const g = ctx.createRadialGradient(sx - rr * 0.4, yy - rr * 0.5, 2, sx, yy, rr);
+  const r = d.extra === 'bigshoulders' ? 15.6 : 13.8;
+  const mat = materialForDesign(d);
+  // Vier ueberlappende Lamellen mit dunklen Spalten: Schulter
+  // bleibt beim Heben/Senken als eigenes Gelenk lesbar.
+  for (let i = 0; i < 4; i++) {
+    const rr = r - i * 2.75, yy = sy - 3 + i * 3.7;
+    const g = ctx.createRadialGradient(sx - rr * 0.42, yy - rr * 0.55, 2, sx, yy, rr);
     const base = i % 2 ? d.armor2 : (front ? d.armor : shade(d.armor, -0.14));
-    g.addColorStop(0, shade(base, 0.5)); g.addColorStop(0.6, base);
-    g.addColorStop(1, shade(base, -0.45));
+    g.addColorStop(0, shade(base, 0.58)); g.addColorStop(0.34, shade(base, 0.14));
+    g.addColorStop(0.68, base); g.addColorStop(1, shade(base, -0.55));
     ctx.fillStyle = g; ctx.beginPath();
-    ctx.arc(sx, yy, rr, Math.PI * 0.95, Math.PI * 2.05); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.arc(sx, yy, rr, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.beginPath();
+    ctx.arc(sx, yy, rr, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.clip();
+    // Materialspuren auf der Lamelle (Kratzer/Naht/Gewebe)
+    ctx.strokeStyle = mat === 'leather' || mat === 'fabric' ?
+      'rgba(255,235,200,.42)' : 'rgba(255,255,255,.30)';
+    ctx.lineWidth = 1; ctx.setLineDash(mat === 'leather' ? [2.2,1.8] : []);
+    ctx.beginPath(); ctx.arc(sx, yy, Math.max(2, rr - 2.2),
+      Math.PI * 1.08, Math.PI * 1.72); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(0,0,0,.28)';
+    ctx.beginPath(); ctx.moveTo(sx - rr * 0.45, yy + rr * 0.28);
+    ctx.lineTo(sx + rr * 0.18, yy - rr * 0.18); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55; ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(sx, sy - 2, r - 1.6, Math.PI * 1.12, Math.PI * 1.6); ctx.stroke();
-  disc(ctx, sx + f * 3, sy - 6, 3.6, d.armor2, d.trim); // Schulter-Licht
+  ctx.strokeStyle = 'rgba(255,255,255,.68)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(sx, sy - 3, r - 1.5, Math.PI * 1.12, Math.PI * 1.58); ctx.stroke();
+  disc(ctx, sx + f * 3, sy - 7, 3.6, d.armor2, d.trim); // Schulter-Licht
   if (d.extra === 'bigshoulders') // Zusatz-Spitzen
     for (const off of [-8, 0, 8]) {
       ctx.fillStyle = d.accent; ctx.beginPath();
-      ctx.moveTo(sx + off - 3, sy - r + 4);
-      ctx.lineTo(sx + off, sy - r - 6); ctx.lineTo(sx + off + 3, sy - r + 4);
+      ctx.moveTo(sx + off - 3, sy - r + 3);
+      ctx.lineTo(sx + off, sy - r - 6); ctx.lineTo(sx + off + 3, sy - r + 3);
       ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(5,7,13,.8)'; ctx.lineWidth = 1.2; ctx.stroke();
     }
 }
 
@@ -1320,6 +1587,27 @@ export function drawCannon(ctx, elbow, hand, d) {
   ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
   ctx.fillRect(tube * 0.4, -2.2, tube * 0.52, 4.4); // Energie-Linie
   ctx.shadowBlur = 0;
+  // Gebuerstetes Metall + Kratzer + Glas-Energiefenster.
+  ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 0.8;
+  for (let i = 0; i < 4; i++) { ctx.beginPath();
+    ctx.moveTo(3, -6 + i * 3.6); ctx.lineTo(tube - 5, -7 + i * 3.6); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(0,0,0,.38)'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(tube * 0.30, 6.5);
+  ctx.lineTo(tube * 0.48, 3.8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tube * 0.62, -7);
+  ctx.lineTo(tube * 0.76, -4.6); ctx.stroke();
+  const wg = ctx.createLinearGradient(tube * 0.42, -6, tube * 0.72, 6);
+  wg.addColorStop(0, '#e0faff'); wg.addColorStop(0.35, d.light);
+  wg.addColorStop(1, shade(d.light, -0.55));
+  ctx.fillStyle = wg;
+  if (ctx.roundRect) { ctx.beginPath();
+    ctx.roundRect(tube * 0.46, -3.9, tube * 0.20, 7.8, 2.4); ctx.fill(); }
+  else ctx.fillRect(tube * 0.46, -3.9, tube * 0.20, 7.8);
+  ctx.strokeStyle = 'rgba(5,7,13,.85)'; ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.72)';
+  ctx.beginPath(); ctx.moveTo(tube * 0.49, 3.4);
+  ctx.lineTo(tube * 0.57, -3.4); ctx.lineTo(tube * 0.61, -3.4);
+  ctx.lineTo(tube * 0.53, 3.4); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#111827'; // Muendung
   ctx.beginPath(); ctx.ellipse(tube, 0, 4.6, 8.6, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = d.light; ctx.lineWidth = 2;
@@ -1463,9 +1751,9 @@ function drawSlideBody(ctx, P) {
   const d = P.design, f = P.f, S = P.slide;
   // Ausgestrecktes Bein hinten (dunkler = Tiefe)
   limbArmor(ctx, S.hip, S.extKnee, 14.5, 13,
-    shade(d.armor, -0.22), null, { texture:true });
+    shade(d.armor, -0.22), null, { texture:true, design:d });
   limbArmor(ctx, S.extKnee, S.extFoot, 13, 10.5,
-    shade(d.armor2, -0.25), null, {});
+    shade(d.armor2, -0.25), null, { design:d, slot:'secondary' });
   boot(ctx, S.extFoot, f, d);
   // Arm-Tiefe auch im Slide (Leon 2026-12-29): Animation
   // des hinteren Arms laeuft hinter dem Koerper, die des
@@ -1475,7 +1763,7 @@ function drawSlideBody(ctx, P) {
   const drawSupportArm = () => { // Kanonenarm, Hand am Kopf
     limbArmor(ctx, S.supportShoulder, S.supportElbow, 15, 13,
       grabBehind ? d.armor : shade(d.armor, -0.2),
-      grabBehind ? d.trim : null, { texture: !grabBehind });
+      grabBehind ? d.trim : null, { texture: !grabBehind, design:d });
     drawCannon(ctx, S.supportElbow, S.supportHand, d);
     drawShoulder(ctx, S.supportShoulder.x, S.supportShoulder.y, d,
       grabBehind, f);
@@ -1483,9 +1771,9 @@ function drawSlideBody(ctx, P) {
   const drawTopArm = () => { // Greifhand auf Oberschenkel
     limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
       shade(d.armor, grabBehind ? -0.2 : -0.08),
-      grabBehind ? null : d.trim, { texture: grabBehind });
+      grabBehind ? null : d.trim, { texture: grabBehind, design:d });
     limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10,
-      shade(d.armor2, grabBehind ? -0.12 : 0), null, {});
+      shade(d.armor2, grabBehind ? -0.12 : 0), null, { design:d, slot:'secondary' });
     gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t,
       wristBend: f * 0.12 }, S.topElbow);
     drawShoulder(ctx, S.shoulder.x, S.shoulder.y, d, !grabBehind, f);
@@ -1500,15 +1788,15 @@ function drawSlideBody(ctx, P) {
   const t00 = torsoPt(0, -13), t01 = torsoPt(0, 13);
   const t10 = torsoPt(1, 15), t11 = torsoPt(1, -15);
   plate(ctx, [[t00.x,t00.y],[t01.x,t01.y],[t10.x,t10.y],[t11.x,t11.y]],
-    d.under, { rivets:false });
+    d.under, { rivets:false, material:materialForDesign(d,'under') });
   const c00 = torsoPt(0.35, -14), c01 = torsoPt(0.35, 14);
   const c10 = torsoPt(1, 16), c11 = torsoPt(1, -16);
   plate(ctx, [[c00.x,c00.y],[c01.x,c01.y],[c10.x,c10.y],[c11.x,c11.y]],
-    d.armor, {});
+    d.armor, { material:materialForDesign(d) });
   const belt0 = torsoPt(0.02, -14), belt1 = torsoPt(0.02, 14);
   const belt2 = torsoPt(0.22, 13), belt3 = torsoPt(0.22, -13);
   plate(ctx, [[belt0.x,belt0.y],[belt1.x,belt1.y],
-    [belt2.x,belt2.y],[belt3.x,belt3.y]], d.armor2, { rivets:false });
+    [belt2.x,belt2.y],[belt3.x,belt3.y]], d.armor2, { rivets:false, material:materialForDesign(d,'secondary') });
   const core = torsoPt(0.72, 0);
   ctx.fillStyle = alpha(d.light, 0.30);
   ctx.beginPath(); ctx.arc(core.x, core.y, 9.5, 0, 7); ctx.fill();
@@ -1523,8 +1811,8 @@ function drawSlideBody(ctx, P) {
   drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
     drop: 0, headTilt: 0 });
   // Angewinkeltes Bein vorne: Dreieck, Fuss auf dem Boden
-  limbArmor(ctx, S.hip, S.bentKnee, 16, 13, d.armor, d.trim, {});
-  limbArmor(ctx, S.bentKnee, S.bentFoot, 13, 10.5, d.armor2, d.trim, {});
+  limbArmor(ctx, S.hip, S.bentKnee, 16, 13, d.armor, d.trim, { design:d });
+  limbArmor(ctx, S.bentKnee, S.bentFoot, 13, 10.5, d.armor2, d.trim, { design:d });
   boot(ctx, S.bentFoot, f, d);
   // Vorderer Arm zuletzt, vor Koerper/Kopf (Leon)
   if (grabBehind) drawSupportArm(); else drawTopArm();
@@ -1547,9 +1835,9 @@ function drawCharacterBodyDirect(ctx, P) {
     const front = leg.side > 0;
     limbArmor(ctx, P.hip, leg.knee, front ? 16 : 14.5, 13,
       front ? d.armor : shade(d.armor, -0.22), front ? d.trim : null,
-      { texture: !front });
+      { texture: !front, design:d });
     limbArmor(ctx, leg.knee, leg.foot, 13, 10.5,
-      front ? d.armor2 : shade(d.armor2, -0.25), front ? d.trim : null, {});
+      front ? d.armor2 : shade(d.armor2, -0.25), front ? d.trim : null, { design:d, slot:'secondary' });
     boot(ctx, leg.foot, f, d);
   }
   // Arm-Tiefe je Blickrichtung (Leon 2026-12-29): Greifarm
@@ -1561,24 +1849,24 @@ function drawCharacterBodyDirect(ctx, P) {
     drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, !grabBehind, f);
     limbArmor(ctx, P.backShoulder, P.backArm.elbow, 13.5, 11.5,
       shade(d.armor, grabBehind ? -0.2 : -0.05), grabBehind ? null : d.trim,
-      { texture: grabBehind });
+      { texture: grabBehind, design:d });
     limbArmor(ctx, P.backArm.elbow, P.backArm.hand, 11.5, 10,
-      shade(d.armor2, grabBehind ? -0.12 : 0), null, {});
+      shade(d.armor2, grabBehind ? -0.12 : 0), null, { design:d, slot:'secondary' });
     gauntlet(ctx, P.backArm.hand, f, d, P.handPose || { action:'idle', t:P.t }, P.backArm.elbow);
   };
   const drawCannonArm = () => { // Oberarm-Panzer + Rohr
     drawShoulder(ctx, P.shoulder.x, P.shoulder.y, d, grabBehind, f);
     limbArmor(ctx, P.shoulder, P.cannon.elbow, 15, 13,
       grabBehind ? d.armor : shade(d.armor, -0.2),
-      grabBehind ? d.trim : null, { texture: !grabBehind });
+      grabBehind ? d.trim : null, { texture: !grabBehind, design:d });
     drawCannon(ctx, P.cannon.elbow, P.cannon.hand, d);
   };
   const drawDrinkArm = () => { // Trinken: Greifarm fuehrt
     if (!P.drinkArm) return;
     drawShoulder(ctx, P.drinkArm.shoulder.x, P.drinkArm.shoulder.y, d, !grabBehind, f);
     limbArmor(ctx, P.drinkArm.shoulder, P.drinkArm.elbow, 13, 11,
-      shade(d.armor, -0.1), d.trim, {});
-    limbArmor(ctx, P.drinkArm.elbow, P.drinkArm.hand, 11, 9.5, d.armor2, null, {});
+      shade(d.armor, -0.1), d.trim, { design:d });
+    limbArmor(ctx, P.drinkArm.elbow, P.drinkArm.hand, 11, 9.5, d.armor2, null, { design:d, slot:'secondary' });
     if (P.canDraw) P.canDraw(P.drinkArm.hand);
     gauntlet(ctx, P.drinkArm.hand, f, d, { action:'drink', phase:P.drinkPhase || 0.5, t:P.t, wristBend: f * 0.15 }, P.drinkArm.elbow);
   };
@@ -1607,11 +1895,11 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const cx = 18, hip = { x: cx, y: 56 };
   drawCharacterBody(ctx, {
     design: d, f: 1, cx, y: 0, drop: 0, hip,
-    shoulder: { x: cx + 6, y: 30 }, backShoulder: { x: cx - 10, y: 32 },
-    legs: [{ side: -1, knee: { x: cx - 6, y: 76 }, foot: { x: cx - 9, y: 93 } },
-           { side: 1, knee: { x: cx + 8, y: 76 }, foot: { x: cx + 13, y: 93 } }],
-    backArm: { elbow: { x: cx - 22, y: 52 }, hand: { x: cx - 26, y: 72 } },
-    cannon: { elbow: { x: cx + 18, y: 50 }, hand: { x: cx + 30, y: 68 } },
+    shoulder: { x: cx + 8, y: 30 }, backShoulder: { x: cx - 11, y: 32 },
+    legs: [{ side: -1, knee: { x: cx - 7, y: 76 }, foot: { x: cx - 11, y: 93 } },
+           { side: 1, knee: { x: cx + 9, y: 76 }, foot: { x: cx + 15, y: 93 } }],
+    backArm: { elbow: { x: cx - 25, y: 50 }, hand: { x: cx - 31, y: 70 } },
+    cannon: { elbow: { x: cx + 23, y: 48 }, hand: { x: cx + 37, y: 64 } },
     headTilt: 0, t, handPose:{ action:'idle', t },
   });
   ctx.restore();

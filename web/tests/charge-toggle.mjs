@@ -159,8 +159,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('online-68') && sw.includes('online-68') &&
-     basic.includes('online-68'),'Cache-Bust online-68');
+  ok(html.includes('online-69') && sw.includes('online-69') &&
+     basic.includes('online-69'),'Cache-Bust online-69');
 }
 console.log(`charge-toggle tests ${n} ok`);
 

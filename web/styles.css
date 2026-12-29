@@ -4878,7 +4878,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 #screenMain .cat-bar .fly-symbol{filter:none!important}
 #screenMain .cat-bar.menu-dimmed{filter:none!important;opacity:1!important}
 
-/* online-68 Hotfix (Leon 2026-12-29 15:59): Titel in beiden
+/* online-69 Hotfix (Leon 2026-12-29 15:59): Titel in beiden
    Handy-Ausrichtungen vollstaendig sichtbar, START gross und
    sicher tippbar, keine abgeschnittenen Helden. */
 .screen-title{width:min(96vw,760px);max-height:100%;overflow:hidden;

@@ -64,7 +64,7 @@ ok(touchPadVector(0,30,33).down===true,'Pad runter = Unten-Signal');
 { // Runter+Schnell bleibt Stampfschlag, Runter+Spezial Bombe
   const s=makeState('2p',{enemyCount:0}),p=s.players[0]; air(s);
   step(s,[{...idle,down:true,quickPressed:true},idle],DT);
-  ok(!p.poundPhase&&p.attackKind==='slide','Runter+Schnell = Slide, kein Pound');
+  ok(!p.poundPhase&&p.attackKind==='dair','Luft Runter+Schnell = Spike-Tritt, kein Pound');
   const s2=makeState('2p',{enemyCount:0}),p2=s2.players[0]; air(s2);
   step(s2,[{...idle,down:true,specialPressed:true},idle],DT);
   ok(!p2.poundPhase&&s2.bombs.length===1,'Runter+Spezial = Bombe');
@@ -186,6 +186,6 @@ ok(menus.includes('createMusicEngine')&&menus.includes('themeForCourse'),
    'Musik in Menues verdrahtet');
 ok(menus.includes('enemyCount:selection.enemyCount'),'Gegner-Anzahl uebergeben');
 ok(basic.includes('POUND_SPEC')&&basic.includes('updateEnemies'),'Code live');
-ok(html.includes('online-68')&&sw.includes('online-68')&&
-   sw.includes('src/music.js?v=online-68'),'Cache-Bust');
+ok(html.includes('online-69')&&sw.includes('online-69')&&
+   sw.includes('src/music.js?v=online-69'),'Cache-Bust');
 console.log(`pound-music-enemies ${n} ok`);
