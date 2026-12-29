@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=bot-slide-pound-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=bot-slide-pound-1';
-import { drawPortrait } from './art.js?v=bot-slide-pound-1';
+import { MAPS } from './maps.js?v=touch-start-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=touch-start-1';
+import { drawPortrait } from './art.js?v=touch-start-1';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,7 +20,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=bot-slide-pound-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=touch-start-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -414,6 +414,10 @@ function refreshInputMode(){
   btn.classList.toggle('input-mode-controller',!toController);
   btn.classList.toggle('input-mode-keyboard',toController);
   window.__snr2?.setInputMode?.(inputMode);
+  // Gespeicherte Zuordnung ans Spiel geben (Bugfix Rundenstart
+  // Touch, Leon 2026-12-29: sonst galt im Spiel der Standard
+  // P1=Tastatur und Touch bewegte niemanden).
+  window.__snr2?.setDeviceAssign?.(deviceAssign);
 }
 $('inputModeToggle')?.addEventListener('click',()=>{
   // In den Einstellungen (Leon), nicht mehr im Hauptmenue.
@@ -3093,4 +3097,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bot-slide-pound-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=touch-start-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

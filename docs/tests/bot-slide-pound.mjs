@@ -276,4 +276,37 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(menus.includes('assignDeviceSwap(deviceAssign,player,opt.dev)'),
      'Dropdown-Auswahl tauscht Konflikt sichtbar');
 }
+
+// --- Regression Rundenstart Touch (Leon 2026-12-29): Character
+// stuck, weil Standard P1=Tastatur und Touch nur bei ausdrueck-
+// licher Zuordnung zaehlte. Runde starten -> Pad bewegt sofort,
+// Sprung-Knopf springt. ---
+{
+  const def = defaultDeviceAssign('keyboard-controller');
+  ok(deviceAssignFor(0, def).touch === true,
+     'Standard-Zuordnung: Touch steuert P1 (iPhone ohne Tastatur)');
+  ok(deviceAssignFor(0, defaultDeviceAssign('controller')).touch === true,
+     'Nur-Controller-Standard: Touch steuert trotzdem P1');
+  const explicit = ['pad0','touch','pad1','pad2'];
+  ok(deviceAssignFor(1, explicit).touch === true &&
+     deviceAssignFor(0, explicit).touch === false,
+     'Explizit P2=Touch bleibt exklusiv bei P2');
+  const s = makeState('cpu',{enemyCount:0});
+  ground(s);
+  const p = s.players[0], x0 = p.x, y0 = p.y;
+  const touchInput = { ...idle,
+    right: deviceAssignFor(0, def).touch };
+  for (let i=0;i<40;i++) step(s,[touchInput,idle],DT);
+  ok(p.x > x0 + 25, 'Touch-Pad bewegt Character sofort: '+
+     Math.round(p.x-x0)+'px');
+  step(s,[{...idle,jump:true,jumpPressed:
+    deviceAssignFor(0, def).touch},idle],DT);
+  for (let i=0;i<25;i++) step(s,[{...idle,jump:true},idle],DT);
+  ok(p.y < y0 - 60, 'Touch-Sprung-Knopf springt: '+
+     Math.round(y0-p.y)+'px hoch');
+  ok(basic.includes('const changed = next !== inputMode'),
+     'Modus-Sync beim Laden setzt Zuordnung nicht zurueck');
+  ok(menus.includes('setDeviceAssign?.(deviceAssign)'),
+     'Menues geben gespeicherte Zuordnung ans Spiel');
+}
 console.log(`bot-slide-pound: ${n} ok`);
