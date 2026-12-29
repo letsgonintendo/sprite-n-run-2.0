@@ -1,4 +1,7 @@
-// online-11 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// bind-center (Leon 2026-12-29): Controller-Belegung Tabelle
+// bewegt sich, Zeile im Zentrum unterer Haelfte, kein Ueberlappen
+// mit Controller-Anzeige oben; Maus/Touch/Tastatur unveraendert.
+// online-12 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +126,28 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('online-11')&&sw.includes('online-11')&&
-   sw.includes('src/menus.js?v=online-11'),'cache online-11');
+ok(html.includes('online-12')&&sw.includes('online-12')&&
+   sw.includes('src/menus.js?v=online-12'),'cache online-12');
+
+// Zentrierung echt ausfuehren: Ziel = Mitte unterer Haelfte,
+// Overlay-Unterkante schiebt den verfuegbaren Bereich nach unten
+const centerSrc=menus.match(/function padBindTargetCenter[\s\S]*?\n}\nfunction centerPadBindRow/)[0]
+  .replace(/\nfunction centerPadBindRow$/,'');
+const padBindTargetCenter=new Function(centerSrc+
+  ';return padBindTargetCenter;')();
+ok(padBindTargetCenter(800,0)===600,'zentrum untere haelfte 800->600');
+ok(padBindTargetCenter(390,0)===292.5,'landscape 390->292.5');
+ok(padBindTargetCenter(800,420)===610,'overlay unten 420 -> zentrum 610');
+ok(padBindTargetCenter(800,300)===600,'overlay in oberer haelfte: 600');
+for(const frag of ['pad-bind-center','pad-bind-centering',
+  'centerPadBindRow(panel,row)','pad-bind-spacer',
+  "panel.dataset.bindKind=kind",
+  "kind==='pad'&&focusKey&&/^(bind|multi|del)-/"])
+  ok(menus.includes(frag),'zentrierung '+frag);
+ok(css.includes('.pad-bind-spacer')&&
+   css.includes('#editorPanel.pad-bind-centering .editor-card'),
+  'css spacer/padding zentrierung');
+// Nur Controller: Tastatur-Editor bekommt die Klasse nicht
+ok(menus.includes("panel.classList.toggle('pad-bind-center',kind==='pad')"),
+  'nur controller zentriert, tastatur/maus nicht');
 console.log(`bind-nav ${n} ok`);

@@ -68,5 +68,5 @@ ok(menus.includes("modePick('3p')")&&menus.includes("modePick('4p')"),'3P/4P sta
 ok(basic.includes('botInput(state,dt,i)'),'CPU fuellt freie slots');
 ok(html.includes('Drei horizontale Streifen')&&html.includes('2×2 Viertel'),'modus beschreibung');
 ok(css.includes('.hud-preview-el')&&css.includes('.hud-slider'),'editor css');
-ok(html.includes('online-11'),'cache online-11');
+ok(html.includes('online-12'),'cache online-12');
 console.log(`hud-split: ${n} ok`);

@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-11';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-11';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-11';
+import { MAPS } from './maps.js?v=online-12';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-12';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-12';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -18,7 +18,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText }
-  from './online.js?v=online-11';
+  from './online.js?v=online-12';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -32,8 +32,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-11';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-11';
+  from './autosave.js?v=online-12';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-12';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -376,6 +376,8 @@ function closeEditor(){
   editorCleanup?.();
   const panel=$('editorPanel');
   panel?.classList.add('hidden');
+  panel?.classList.remove('pad-bind-center','pad-bind-centering');
+  if(panel) delete panel.dataset.bindKind;
   document.body.classList.remove('editor-open');
   showScreen('controlsHub');
 }
@@ -393,7 +395,7 @@ function goBack(){
     case 'main': showScreen('title'); break;
     case 'mode': flow=false; showScreen('main'); break;
     case 'online': flow=false;
-      // Lobby im Hintergrund bleibt offen (Leon online-11).
+      // Lobby im Hintergrund bleibt offen (Leon online-12).
       if(onlineSession) showScreen('main');
       else leaveOnline(true);
       break;
@@ -1912,6 +1914,8 @@ function applyTouchLayout(){
 applyTouchLayout();
 function openTouchLayoutEditor(){
   const panel=$('editorPanel'); if(!panel) return;
+  panel.classList.remove('pad-bind-center','pad-bind-centering');
+  delete panel.dataset.bindKind;
   panel._touchLayoutCleanup?.();
   panel.classList.remove('hidden');
   document.body.classList.add('editor-open');
@@ -2287,6 +2291,12 @@ function openEditor(title){
   panel.classList.remove('hidden');
   document.body.classList.add('editor-open');
   const kind=title.includes('Tastatur')?'key':'pad';
+  // Nur Controller-Belegung (Leon, 2026-12-29): Tabelle bewegt
+  // sich, gewaehlte Zeile bleibt im Zentrum der unteren Haelfte.
+  // Tastatur+Maus und Touch bleiben unveraendert.
+  panel.dataset.bindKind=kind;
+  panel.classList.toggle('pad-bind-center',kind==='pad');
+  panel.classList.remove('pad-bind-centering');
   navPlayerRowKey='player-0';
   const bindings=loadBindings();
   let player=0,capturing=null,suppressClickUntil=0,raf=0,builtType=null;
@@ -2313,6 +2323,7 @@ function openEditor(title){
     </div>
     <div class="editor-layout-spacer" id="editorLayoutSpacer" aria-hidden="true"></div>
     <p class="editor-status" id="edStatus" role="status"></p>
+    <div class="pad-bind-spacer" aria-hidden="true"></div>
     <div class="mapping-head mapping-header-row" aria-hidden="true">
       <span class="mapping-col mapping-col-action">Aktion</span>
       <span class="mapping-col">${kind==='pad'?'🎮 Controller':'⌨ Tastatur + Maus'}</span>
@@ -2523,6 +2534,13 @@ function openEditor(title){
           panel.scrollLeft=scrollLeft; }
       }
     }
+    // Controller-Belegung: Zeile exakt zentrieren (auch nach
+    // Capture-Start/Ende und Spielerwechsel), Tabelle bewegt sich.
+    if(kind==='pad'&&focusKey&&/^(bind|multi|del)-/.test(focusKey)){
+      const row=panel.querySelector(
+        `[data-focus-key="${focusKey}"]`)?.closest?.('.mapping-row');
+      if(row) centerPadBindRow(panel,row);
+    }
   }
   function assign(action,input){
     const multi=!!bindings.multi[kind][player][action];
@@ -2618,9 +2636,20 @@ function openEditor(title){
       addEventListener('mousedown',onMouse,true);
     }
     updateOverlay(); render();
-    panel.scrollTop=keepTop; panel.scrollLeft=keepLeft;
-    requestAnimationFrame(()=>{ if(panel.isConnected){
-      panel.scrollTop=keepTop; panel.scrollLeft=keepLeft; }});
+    if(kind==='pad'){
+      // Controller-Belegung: Zeile unter der Anzeige zentriert
+      // halten statt alten Scrollstand wiederherzustellen.
+      const centerRow=()=>{ const row=panel.querySelector(
+        `[data-focus-key="bind-${action}"]`)
+        ?.closest?.('.mapping-row');
+        if(row) centerPadBindRow(panel,row); };
+      centerRow();
+      requestAnimationFrame(()=>{ if(panel.isConnected) centerRow(); });
+    }else{
+      panel.scrollTop=keepTop; panel.scrollLeft=keepLeft;
+      requestAnimationFrame(()=>{ if(panel.isConnected){
+        panel.scrollTop=keepTop; panel.scrollLeft=keepLeft; }});
+    }
   }
   const onKey=e=>{
     if(!capturing) return;
@@ -3301,7 +3330,7 @@ function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    version:'online-11'});
+    version:'online-12'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3319,7 +3348,7 @@ window.__snrVoiceHud=()=>{
 function startOnlineMatch(cfg,chars,names,localPlayer){
   onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-11).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-12).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
   onlineInputHistory=[];
@@ -3339,7 +3368,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-11: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-12: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
@@ -3519,7 +3548,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-11).
+          // Inputs per Resync nachholen (online-12).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -3730,7 +3759,7 @@ if(typeof setInterval==='function') setInterval(()=>{
       (bothReady?(onlineRole==='host'?' · ▶ Start möglich':' · bereit'):'')+
       ' – antippen';
   }
-  // Namensschilder unten links, gestapelt (Leon online-11):
+  // Namensschilder unten links, gestapelt (Leon online-12):
   // alle Lobby-Mitglieder, Sprechender blinkt mit gruenem Ring.
   const plates=$('lobbyNamePlates');
   if(plates){
@@ -4196,7 +4225,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-11, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-12, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -4927,10 +4956,54 @@ const navKeyOf=el=>el?.dataset?.focusKey||el?.id||
     ?'player-'+el.dataset.bindPlayer:null)||
   (el?.dataset?.action?'bind-'+el.dataset.action:null)||
   el?.textContent?.trim().slice(0,40)||null;
+// Controller-Belegung (Leon, 2026-12-29): Der Cursor wandert
+// nicht nach unten, die Tabelle bewegt sich so, dass die
+// gewaehlte Zeile immer genau im Zentrum des verfuegbaren
+// Bereichs unterhalb der Controller-Anzeige (obere Haelfte)
+// steht und nie mit ihr ueberlappt. Nur Controller, nicht
+// Maus/Touch/Tastatur.
+function padBindTargetCenter(viewportHeight,overlayBottom=0){
+  const availTop=Math.max(viewportHeight/2,overlayBottom||0);
+  return (availTop+viewportHeight)/2;
+}
+function centerPadBindRow(panel,row){
+  if(!panel||!row) return null;
+  panel.classList.add('pad-bind-centering');
+  const overlay=document.querySelector(
+    '#editorLayoutTop.capture-overlay');
+  const overlayBottom=overlay
+    ?overlay.getBoundingClientRect().bottom+8:0;
+  const target=padBindTargetCenter(window.innerHeight,overlayBottom);
+  const spacer=panel.querySelector('.pad-bind-spacer');
+  let rect=row.getBoundingClientRect();
+  let delta=rect.top+rect.height/2-target;
+  if(spacer&&panel.scrollTop+delta<0){
+    // Erste Zeilen: Platz oben schaffen, damit sie trotz
+    // Scroll-Anfang exakt ins Zentrum ruecken koennen.
+    spacer.style.height=
+      (spacer.offsetHeight-(panel.scrollTop+delta))+'px';
+    rect=row.getBoundingClientRect();
+    delta=rect.top+rect.height/2-target;
+  }
+  panel.scrollTop+=delta;
+  return target;
+}
 function navEnsureVisible(el){
+  const panel=el.closest?.('#editorPanel');
+  if(panel?.classList.contains('pad-bind-center')){
+    const row=el.closest?.('.mapping-row');
+    if(row){ centerPadBindRow(panel,row); return; }
+    if(el.closest?.('.editor-topbar')){
+      // Zurueck in Spieler-Zeile/Fertig: Normalansicht oben.
+      panel.classList.remove('pad-bind-centering');
+      const spacer=panel.querySelector('.pad-bind-spacer');
+      if(spacer) spacer.style.height='0px';
+      panel.scrollTop=0;
+      return;
+    }
+  }
   // Nur minimal nachscrollen, wenn Fokus wirklich aus dem
   // sichtbaren Bereich wandert – kein Sprung nach oben (Leon).
-  const panel=el.closest?.('#editorPanel');
   if(panel){
     const pr=panel.getBoundingClientRect();
     const er=el.getBoundingClientRect();
@@ -5336,4 +5409,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-11',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-12',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
