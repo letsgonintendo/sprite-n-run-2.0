@@ -111,7 +111,7 @@ for (const pr of [
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('online-30') && sw.includes('online-30'),
-     'Hilfe + Cache online-30');
+     html.includes('online-31') && sw.includes('online-31'),
+     'Hilfe + Cache online-31');
 }
 console.log('shield-counter', n, 'ok');

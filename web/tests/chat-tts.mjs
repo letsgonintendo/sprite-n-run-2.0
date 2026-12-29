@@ -1,11 +1,12 @@
-// Chat mit /t-KI-Stimme (Leon online-30): T oeffnet in
+// Chat mit /t-KI-Stimme (Leon online-31): T oeffnet in
 // Lobby/Hintergrund-Lobby/Online-Spiel, normaler Text ist
 // Chat, /t <Text> spricht die Geraete-KI-Stimme bei allen.
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, CHAT_MAX_MESSAGES, visibleChatFeed,
-  chatFeedOpacity, CHAT_FEED_MAX_LINES, CHAT_FEED_TTL_MS }
+  chatFeedOpacity, CHAT_FEED_MAX_LINES, CHAT_FEED_TTL_MS,
+  chatMessageVisible, visibleChatMessages }
   from '../src/chat.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
@@ -40,7 +41,7 @@ for(let i=0;i<CHAT_MAX_MESSAGES+5;i++)
 ok(msgs.length===CHAT_MAX_MESSAGES&&msgs[0].text==='5',
   'Chat-Verlauf gedeckelt');
 
-// Feed online-30: max 6 Zeilen, 5 s, Fade, offen = kein Feed
+// Feed online-31: max 6 Zeilen, 5 s, Fade, offen = kein Feed
 const now=100000;
 const feedMsgs=Array.from({length:9},(_,i)=>
   ({text:String(i),at:now-1000+i}));
@@ -123,8 +124,8 @@ ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-30')&&sw.includes('online-30')&&
-   sw.includes('src/chat.js?v=online-30'),'Cache-Bust online-30');
+ok(html.includes('online-31')&&sw.includes('online-31')&&
+   sw.includes('src/chat.js?v=online-31'),'Cache-Bust online-31');
 ok(!menus.includes('synthesizeGerman')&&
    !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
    menus.includes('enqueueDeviceTts')&&
@@ -135,4 +136,38 @@ ok(menus.includes("ack('blocked')")&&
    menus.includes('KI-Stimme anhören')&&
    !menus.includes('Ersatzton abgespielt'),
   'Blockiert: ehrlicher Status + Anhoeren, kein Ersatzton');
+// Audio-Schalter online-31: STT einzeln, alle Chat, /t block
+ok(chatMessageVisible({transcript:true},{}),
+  'STT standard sichtbar');
+ok(!chatMessageVisible({transcript:true},
+   {showTranscriptMessages:false}),'STT einzeln ausgeblendet');
+ok(chatMessageVisible({text:'hi'},
+   {showTranscriptMessages:false}),'normaler Chat bleibt bei STT aus');
+ok(!chatMessageVisible({text:'hi'},{showChatMessages:false})&&
+   !chatMessageVisible({transcript:true},{showChatMessages:false}),
+  'alle Chat-Nachrichten ausgeblendet');
+ok(visibleChatMessages([{text:'a'},{transcript:true,text:'b'}],
+   {showTranscriptMessages:false}).length===1,
+  'Panel-Filter STT');
+ok(visibleChatFeed([{text:'a',at:now},{transcript:true,text:'b',at:now}],
+   now,false,{showTranscriptMessages:false}).length===1,
+  'Feed-Filter STT');
+ok(visibleChatFeed([{text:'a',at:now}],now,false,
+   {showChatMessages:false}).length===0,'Feed-Filter alle aus');
+ok(menus.includes("key:'showTranscriptMessages'")&&
+   menus.includes("key:'showChatMessages'")&&
+   menus.includes("key:'hearTts'")&&
+   menus.includes('Speech-to-Text-Nachrichten')&&
+   menus.includes('Alle Chat-Nachrichten')&&
+   menus.includes('/t KI-Stimme')&&
+   menus.includes("fmt:v=>v?'Hören':'Blockieren'"),
+  'Drei Audio-Toggles STT/Chat//t');
+ok(menus.includes('applyChatVisibilitySettings()')&&
+   menus.includes('stopTtsPlayback()')&&
+   menus.includes("selection.hearTts===false")&&
+   menus.includes("'tts-blocked'"),
+  '/t blockieren sofort + Ack');
+ok(menus.includes('visibleChatMessages(chatMessages,selection)')&&
+   menus.includes('visibleChatFeed(chatMessages,now,chatOpen,selection)'),
+  'Panel+Feed sofort gefiltert');
 console.log(`chat-tts tests ${n} ok`);
