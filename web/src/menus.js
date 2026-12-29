@@ -22,7 +22,8 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   sanitizeFriends, addFriendLocal, friendRequestOutcome,
   lobbyPlayerRelation, lobbyFriendAction,
   filterLobbies, OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE,
-  normalizeServerUrl, INPUT_PACKET_EVERY, inputPacketMessage,
+  normalizeServerUrl, resolveServerUrl, DEFAULT_SERVER_URL,
+  INPUT_PACKET_EVERY, inputPacketMessage,
   adaptiveDelayFrames,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
@@ -1629,7 +1630,7 @@ $('onlineConfigDiagnose')?.addEventListener('click',()=>{
 let ownerMode=store.get('ownerMode',false)===true;
 let officialHosting=store.get('officialHosting',false)===true;
 let officialSession=null, officialDirectory=null;
-const myServerUrl=()=>normalizeServerUrl(
+const myServerUrl=()=>resolveServerUrl(
   store.get('serverUrl',''))||undefined;
 const myOwnerCode=()=>store.get('ownerCode','')||undefined;
 const myServerName=()=>String(store.get('serverName','')||'')
@@ -1639,7 +1640,9 @@ function refreshServerHosting(){
     $('serverNameInput').value=store.get('serverName','')||'';
   $('devToolsButton')?.classList.toggle('hidden',!ownerMode);
   if($('serverUrlInput'))
-    $('serverUrlInput').value=store.get('serverUrl','')||'';
+    $('serverUrlInput').value=
+      store.get('serverUrl','')==='none'?''
+      :(store.get('serverUrl','')||DEFAULT_SERVER_URL);
   if($('officialServerLabel'))
     $('officialServerLabel').textContent=
       'Official Sprite n Run Server by Geesus1225 Hosten: '+
@@ -1654,7 +1657,7 @@ $('serverUrlSave')?.addEventListener('click',()=>{
   const raw=String($('serverUrlInput')?.value||'').trim();
   const url=normalizeServerUrl(raw);
   if(raw&&!url){ toast('Server-URL nicht lesbar'); return; }
-  store.set('serverUrl',url||'');
+  store.set('serverUrl',url||'none');
   onlineSession=null; onlineDirectory=null;
   officialDirectory=null;
   toast(url?'☁️ Cloudflare-Server gespeichert (Auto-Save)'

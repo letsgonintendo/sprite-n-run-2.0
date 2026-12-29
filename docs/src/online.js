@@ -727,6 +727,19 @@ function snrMqttTransport(opts) {
 // Faellt Cloudflare vor dem Oeffnen aus, uebernimmt der
 // oeffentliche 443-MQTT-Fallback automatisch.
 // ---------------------------------------------------------------------------
+export const DEFAULT_SERVER_URL =
+  'https://sprite-n-run-server.letsgonintendo.workers.dev';
+// Standard = Leons Cloudflare-Worker; leer/ungesetzt nimmt
+// ihn, 'none' schaltet bewusst auf den oeffentlichen
+// 443-Fallback zurueck. Faellt Cloudflare aus, faellt der
+// Transport ohnehin automatisch auf MQTT zurueck.
+export function resolveServerUrl(raw) {
+  const u = String(raw ?? '').trim();
+  if (!u) return DEFAULT_SERVER_URL;
+  if (u === 'none' || u === 'off' || u === 'fallback')
+    return null;
+  return normalizeServerUrl(u);
+}
 export function normalizeServerUrl(raw) {
   const u = String(raw || '').trim().replace(/\/+$/, '');
   if (!u) return null;

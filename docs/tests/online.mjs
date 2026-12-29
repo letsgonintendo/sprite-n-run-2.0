@@ -6,6 +6,7 @@ import { createOnlineSession, createLockstep, inputToWire,
   friendRequestOutcome,
   createLobbyRegistry, filterLobbies, sanitizeLobbyEntry,
   OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE, normalizeServerUrl,
+  resolveServerUrl, DEFAULT_SERVER_URL,
   cloudflareRoomUrl, INPUT_FIELDS,
   ONLINE_ICE_SERVERS, OPENRELAY_TURN_URLS, openRelayIceServer,
   onlineIceServers, onlineRtcConfig, MQTT_BROKERS,
@@ -378,6 +379,14 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(normalizeServerUrl('ftp://x')===null,'cf url schema');
   ok(cloudflareRoomUrl('https://s.workers.dev','ab3k9z','host')===
     'wss://s.workers.dev/room/AB3K9Z?role=host','cf room url');
+  ok(DEFAULT_SERVER_URL.endsWith('.workers.dev'),
+    'cf standardserver gesetzt');
+  ok(resolveServerUrl('')===DEFAULT_SERVER_URL,
+    'cf leer = standardserver');
+  ok(resolveServerUrl('none')===null,
+    'cf none = oeffentlicher fallback');
+  ok(resolveServerUrl('https://s.workers.dev/')===
+    'https://s.workers.dev','cf eigene url bleibt');
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }
 
