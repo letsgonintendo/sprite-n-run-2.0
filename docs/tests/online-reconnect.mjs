@@ -1,4 +1,4 @@
-// online-37 (Leon 2026-12-29): Verlassen-Meldung drei
+// online-38 (Leon 2026-12-29): Verlassen-Meldung drei
 // Optionen, nur in der Lobby bleiben, Reconnect per Bereit,
 // andere spielen ohne Pause weiter, persoenlicher Counter,
 // unverwundbar exakt bis Counter-Ende, orange im-Spiel.
@@ -98,7 +98,7 @@ ok(menus.includes("onlineSound('ready')") &&
    menus.includes("onlineSound('leave')"),
   'Sounds Auswahl/Reconnect');
 
-// Option 2 Hauptmenue, kein Auto-Pull (Leon online-37)
+// Option 2 Hauptmenue, kein Auto-Pull (Leon online-38)
 ok(menus.includes('kein Auto-Start') &&
    menus.includes('Start') &&
    menus.includes('zieht dich NICHT rein'),
@@ -129,5 +129,41 @@ const goBlock=menus.slice(menus.indexOf('function goLobbyOnly()'),
   menus.indexOf('// Reconnect per Bereit'));
 ok(goBlock.includes("showScreen('main')"),
   'Option 2 im Match -> Hauptmenue, Beitritt manuell');
+
+
+// online-38: Host-Start mit Bereiten, Nicht-Bereite ohne Kick,
+// Host nur Lobby, Code-Nachjoinen ins laufende Spiel.
+ok(menus.includes('Start mit Bereiten (Rest bleibt Lobby)') &&
+   menus.includes('absentGuest') &&
+   menus.includes('nicht gekickt'),
+  'Host startet mit Bereiten, Rest bleibt Lobby ohne Kick');
+const hostStartBlock=menus.slice(
+  menus.indexOf("$('onlineStart')?.addEventListener"),
+  menus.indexOf("$('onlineLeave')"));
+ok(!hostStartBlock.includes('Beide müssen bereit sein') &&
+   hostStartBlock.includes('const absentGuest=!remoteReady') &&
+   hostStartBlock.includes('absentRemote:absentGuest'),
+  'Host-Start nicht mehr an beide Bereit gebunden');
+ok(startBlock.includes('msg.absentGuest') &&
+   startBlock.includes('onlineLobbyOnly=true'),
+  'Nicht-Bereiter bleibt nur Lobby statt Auto-Pull/Kick');
+ok(menus.includes('maybeStartWithoutHost') &&
+   menus.includes('absentHost:true,absentGuest:false'),
+  'Gast-Bereit startet ohne Host, Host kommt per Bereit nach');
+ok(menus.includes('lateJoin:true') &&
+   menus.includes('per Code ins laufende Spiel gejoint') &&
+   menus.includes('msg.lateJoin'),
+  'Code-Nachjoinen ins laufende Spiel verdrahtet');
+ok(menus.includes('onlineClientId') &&
+   menus.includes("type:'room-full'") &&
+   menus.includes('beide Plätze sind besetzt'),
+  '2P-Grenze ehrlich: dritter Client bekommt Absage');
+ok(basic.includes('setOnlinePlayerIdentity') &&
+   menus.includes('startReconnectCounter?.(1)') &&
+   menus.includes('sendOnlineSnapshot(1,{lateJoin:true'),
+  'Late-Joiner: Snapshot + Counter + Unverwundbarkeit');
+ok(menus.includes('Code bleibt erreichbar') &&
+   menus.includes('freier Platz kann jederzeit nachjoinen'),
+  'Lobby/Code waehrend Spiel erreichbar angezeigt');
 
 console.log(`online-reconnect.mjs: ${n} Checks ok`);
