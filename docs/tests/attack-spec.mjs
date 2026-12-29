@@ -471,3 +471,19 @@ console.log(`attack-spec tests ${n} ok`);
     'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
 }
 console.log(`hit-fx online-41 tests ok`);
+
+// Hitbox-Indikatoren entfernt (Leon): keine gestrichelte
+// gelbe Linie um Character, kein roter Rahmen bei Schlaegen;
+// Hitboxen selbst bleiben unveraendert aktiv.
+{
+  const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
+  ok(!basic.includes("rgba(251,191,36,.9)")&&
+     !basic.includes("rgba(255,80,80,.85)"),
+    'Keine gelbe Character-Linie / roten Schlag-Rahmen');
+  const s=makeState('2p'); ground(s); const p=s.players[0];
+  p.x=500; p.face=1; s.players[1].x=1500;
+  step(s,[quick,idle],DT);
+  for(let i=0;i<30&&attackHitboxes(p).length===0;i++) step(s,[idle,idle],DT);
+  ok(attackHitboxes(p).length>0,'Angriffs-Hitboxen weiterhin vorhanden');
+}
+console.log('hitbox-indicators removed tests ok');

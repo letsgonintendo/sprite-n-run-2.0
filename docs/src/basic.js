@@ -5939,10 +5939,6 @@ if (typeof document !== 'undefined') {
         ctx.strokeStyle = 'rgba(124,45,18,.8)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, 7); ctx.stroke();
         ctx.restore();
-        if (p.attackT > 0 && p.attackKind === 'screw') {
-          ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
-          ctx.strokeRect(cx0 - r, cy0 - r, r*2, r*2); // Ball-Hitbox
-        }
         if ((p.chargeT || 0) > 0 && !p.charging)
           drawStoredChargeBlink(cx0 + p.face * (r + 7), cy0, p);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
@@ -6221,11 +6217,6 @@ if (typeof document !== 'undefined') {
         const tip = slide ? slide.supportHand : hand;
         drawStoredChargeBlink(tip.x + f * 15, tip.y, p); // an der Muendung
       }
-      if (attackIsActive(p)) {
-        ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
-        for (const box of attackHitboxes({ ...p, x: p.x + shift }))
-          ctx.strokeRect(box.x - camX, box.y, box.w, box.h);
-      }
       // Stampfattacke sichtbar: Speed-Lines im Sturz, Hitbox =
       // Koerperunterseite, Landungs-Ring = Stosswellen-Hitbox.
       if (p.poundPhase === 'fall') {
@@ -6236,8 +6227,6 @@ if (typeof document !== 'undefined') {
           ctx.moveTo(cx + off, y - 46 - (state.t * 700 + Math.abs(off) * 3) % 30);
           ctx.lineTo(cx + off, y - 8); ctx.stroke();
         }
-        ctx.strokeStyle = 'rgba(255,80,80,.85)'; ctx.lineWidth = 2;
-        ctx.strokeRect(x, y + p.h - 26, p.w, 26);
       }
       if (p.poundLandT > 0) {
         const prog = 1 - p.poundLandT / POUND_SPEC.landingLag;
@@ -7009,13 +6998,6 @@ if (typeof document !== 'undefined') {
       ctx.strokeText(label, cx, ly);
       ctx.fillStyle = '#fca5a5'; ctx.fillText(label, cx, ly);
       ctx.restore();
-    }
-    for (const pl of state.players) if (!killVis.active && (pl.powerHits || 0) > 0) {
-      const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
-      ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 3;
-      ctx.setLineDash([8, 7]); ctx.lineDashOffset = -state.t * 40;
-      ctx.beginPath(); ctx.ellipse(cx, pl.y + pl.h/2, 34, 56, 0, 0, 7); ctx.stroke();
-      ctx.setLineDash([]);
     }
     for (const pl of state.players) if (!killVis.active && (pl.doseHealT || 0) > 0 && !pl.out) {
       const cx = nearestLoopX(pl.x + pl.w/2, camX + view.w/2) - camX;
