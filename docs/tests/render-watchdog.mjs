@@ -41,11 +41,11 @@ for (const s of ['repairRender', 'contextlost', 'contextrestored',
 ok(basic.includes('isContentEditable'), 'editable guard');
 ok(/INPUT.*TEXTAREA.*SELECT/.test(basic), 'input guard');
 // Stimme freundlich + Pausen
-ok(TTS_VOICE.pitch >= 135 && TTS_VOICE.fricative < 0.6, 'warm voice');
+ok(TTS_VOICE.pitch >= 135 && TTS_VOICE.fricative >= 0.5 && TTS_VOICE.nasal <= 0.4, 'warm voice');
 const ph = germanPhonemes('Hallo Leon, wir reden jetzt. Moin moin!');
-ok(ph.some(x => x.p === 'pause-short' && x.dur >= 240), 'comma pause');
-ok(ph.some(x => x.p === 'pause-long' && x.dur >= 400), 'sentence pause');
-ok(ph.some(x => x.p === 'pause-word' && x.dur >= 40), 'word pause');
+ok(ph.some(x => x.p === 'pause-short' && x.dur >= 160 && x.dur <= 220), 'comma pause');
+ok(ph.some(x => x.p === 'pause-long' && x.dur >= 280 && x.dur <= 380), 'sentence pause');
+ok(ph.some(x => x.p === 'pause-word' && x.dur <= 30), 'word pause');
 const samples = synthesizeGerman(
   'Hallo Leon, wir reden jetzt live miteinander.');
 ok(samples.length > 16000 * 2, 'tts audio length');

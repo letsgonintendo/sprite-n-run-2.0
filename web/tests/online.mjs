@@ -210,7 +210,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-20: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-21: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -255,7 +255,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-20: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-21: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -295,7 +295,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-20: Auto-Save aller Konfig + Player Card + Export/Import
+// online-21: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -380,7 +380,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }
 
-// online-20: MQTT-Stream-Parser (koalesziert/gesplittet) +
+// online-21: MQTT-Stream-Parser (koalesziert/gesplittet) +
 // Input-Redundanz/Resync (Leon FBF4TP: keine Bewegung)
 {
   const pub1=mqttPublishPacket('snr2/room/AB3K9Z/h','{"a":1}');
@@ -435,10 +435,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
   let alt=null;
   applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
   ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
-  console.log(`online.mjs online-20: ${n} Checks gesamt`);
+  console.log(`online.mjs online-21: ${n} Checks gesamt`);
 }
 
-// Voice-Codec ueber 443-WSS (online-20)
+// Voice-Codec ueber 443-WSS (online-21)
 {
   for(const v of [-1,-0.5,-0.1,0,0.1,0.5,1]){
     const back=mulawDecodeSample(mulawEncodeSample(v));
@@ -459,7 +459,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs voice: ${n} Checks gesamt`);
 }
 
-// KI-Stimme (online-20)
+// KI-Stimme (online-21)
 {
   ok(sanitizeTtsText('  Hallo Leon,  ich höre dich im Spiel. ')==='Hallo Leon, ich höre dich im Spiel.','tts testphrase');
   ok(sanitizeTtsText('')===null&&sanitizeTtsText('   ')===null,'tts leer null');
@@ -468,7 +468,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs tts: ${n} Checks gesamt`);
 }
 
-// online-20 Leon-Playtest: eigenes/fremdes Sprech-Feedback
+// online-21 Leon-Playtest: eigenes/fremdes Sprech-Feedback
 // direkt an Namensschild+HUD, kein separates Symbol, iOS-Audio-
 // Unlock in Nutzer-Geste, TTS-Fallback + Empfangsbestaetigung.
 {
@@ -512,10 +512,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'Lautsprecher Status/Auswahl/Testton');
   ok(basic.includes('voiceHud.level'),
     'HUD-Ring pegelabhaengig an Muenzen/Sprites-Anzeige');
-  console.log(`online.mjs online-20 voice-feedback: ${n} Checks gesamt`);
+  console.log(`online.mjs online-21 voice-feedback: ${n} Checks gesamt`);
 }
 
-// Live-TTS (online-20, Leon): eigene deutsche Formant-Synthese,
+// Live-TTS (online-21, Leon): eigene deutsche Formant-Synthese,
 // beliebiger Text -> echte Audio-Chunks -> 443-Kanal -> WebAudio.
 {
   const { synthesizeGerman, germanPhonemes, chunkTtsAudio,
@@ -524,12 +524,29 @@ console.log(`online.mjs: ${n} Checks gruen`);
   const phrase = 'Hallo Leon, wir reden jetzt live miteinander.';
   const ph = germanPhonemes(phrase).map(p => p.p).join(' ');
   ok(ph.includes('l e: ɔ n'), 'TTS Leon Phoneme: ' + ph);
-  ok(ph.includes('v ɪ ɐ') && ph.includes('j ɛ ts t'),
+  ok(ph.includes('v i: ɐ') && ph.includes('j ɛ ts t'),
     'TTS wir/jetzt Phoneme');
   ok(ph.includes('l aɪ f'), 'TTS live englisch laif');
   ok(germanPhonemes('Ich höre dich im Spiel.')
     .map(p => p.p).join(' ').includes('ʃ p i: l'),
     'TTS Spiel schp');
+  const de = germanPhonemes(
+    'Hallo Leon, wir reden jetzt live miteinander. Ich freue mich.');
+  ok(de.map(p=>p.p).join(' ').includes('h a l o:') &&
+     de.map(p=>p.p).join(' ').includes('l e: ɔ n'),
+     'TTS Hallo/Leon deutsche Vokallaenge');
+  ok(de.some(p=>p.p==='ʁ') && !de.some(p=>p.p==='r'),
+     'TTS deutsches R statt franzoesischem Liquid');
+  ok(de.filter(p=>['m','n','ŋ'].includes(p.p))
+       .every(p=>p.dur<=68),
+     'TTS Nasale kurz, keine Nasalierung');
+  ok(germanPhonemes('Morgen startet der Spaß.')
+       .map(p=>p.p).join(' ').includes('m ɔ ɐ g') &&
+     germanPhonemes('Morgen startet der Spaß.')
+       .map(p=>p.p).join(' ').includes('ʃ t a ɐ t') &&
+     germanPhonemes('Morgen startet der Spaß.')
+       .map(p=>p.p).join(' ').includes('ʃ p a: s'),
+     'TTS Morgen/startet/Spass Vokallaenge');
   ok(germanPhonemes('Achtung, gleich startet die Runde.')
     .map(p => p.p).join(' ').includes('a x t ʊ ŋ'),
     'TTS Achtung ach-Laut + ng');
@@ -603,7 +620,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
     `Synthese ${synthMs}ms`);
 }
 
-// Desync-Resync + Verlassen-Bestaetigung (online-20, Leon
+// Desync-Resync + Verlassen-Bestaetigung (online-21, Leon
 // Test 3NQY7A): kein Match-Stopp, Host-Snapshot, Ja/Nein.
 {
   const { readFileSync } = await import('node:fs');
@@ -628,7 +645,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(menus.includes('pkt.e=onlineEpoch') &&
      menus.includes('msg.e!==onlineEpoch'),
     'Input-Epoche filtert alte Pakete nach Resync');
-  // Drei Optionen (Leon online-20)
+  // Drei Optionen (Leon online-21)
   ok(menus.includes('function showLeaveOptions') &&
      menus.includes('In Lobby und Spiel bleiben') &&
      menus.includes('Nur in der Lobby bleiben') &&
@@ -658,7 +675,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(Date.now() - t0 < 2500, 'TTS langer Satz Synthese schnell');
   const pauses = germanPhonemes(long)
     .filter(p => p.p.startsWith('pause'));
-  ok(pauses.every(p => p.dur <= 460),
-    'TTS Satzpausen natuerlich (online-20 laenger)');
+  ok(pauses.every(p => p.dur <= 330),
+    'TTS Satzpausen natuerlich (online-21 laenger)');
   console.log(`online.mjs resync-confirm: ${n} Checks gesamt`);
 }

@@ -4415,7 +4415,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }
 
-/* Sprech-Indikator (online-20): leuchtet, wenn jemand spricht */
+/* Sprech-Indikator (online-21): leuchtet, wenn jemand spricht */
 .voice-indicator {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4426,7 +4426,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .voice-indicator.hidden { display: none; }
 
-/* Lobby im Hintergrund (online-20): Status + Weg zurueck */
+/* Lobby im Hintergrund (online-21): Status + Weg zurueck */
 .lobby-indicator {
   position: absolute; right: calc(10px + var(--safe-r, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4437,7 +4437,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .lobby-indicator.hidden { display: none; }
 
-/* Namensschilder unten links (online-20) */
+/* Namensschilder unten links (online-21) */
 .lobby-name-plates {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   bottom: calc(10px + var(--safe-b, 0px)); z-index: 60;
@@ -4482,7 +4482,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 #editorPanel.pad-bind-centering .editor-card{padding-bottom:60dvh}
 #editorPanel.pad-bind-center{scroll-behavior:auto}
 
-/* Im Spiel Markierung (Leon online-20): wer im Spiel ist,
+/* Im Spiel Markierung (Leon online-21): wer im Spiel ist,
    waehrend man selbst nur in der Lobby ist, steht mit
    orangener Schrift und orangener Umrandung in der Lobby. */
 .online-player.in-game{border:3px solid #ff8c1a !important;
@@ -4491,7 +4491,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .online-player.in-game .op-char{color:#ffb066}
 .lobby-name-plate.in-game{border:2px solid #ff8c1a !important;
   color:#ffb066;box-shadow:0 0 12px rgba(255,140,26,.55)}
-/* Verlassen drei Optionen wie Menue-Balken (Leon online-20) */
+/* Verlassen drei Optionen wie Menue-Balken (Leon online-21) */
 .leave-card{background:linear-gradient(160deg,rgba(36,48,110,.96),rgba(11,16,38,.97));border:3px solid #ff8c1a;border-radius:24px;padding:24px;max-width:520px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .leave-option{font-family:inherit;color:#fff;cursor:pointer;text-align:left;width:100%;padding:16px 20px;border-radius:20px;border:3px solid #ff8c1a;font-size:clamp(17px,3.4vmin,21px);font-weight:900;line-height:1.25;box-shadow:0 6px 0 rgba(0,0,0,.45),0 12px 28px rgba(0,0,0,.4);transition:transform .08s,filter .08s;background-image:radial-gradient(circle 3px at 12px 12px,rgba(255,255,255,.55) 96%,transparent),radial-gradient(circle 3px at 34px 30px,rgba(255,255,255,.35) 96%,transparent);background-size:44px 44px}
 .leave-option .menu-sub{display:block;font-size:.66em;font-weight:700;opacity:.9;margin-top:3px}
