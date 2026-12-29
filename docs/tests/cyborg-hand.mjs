@@ -2,7 +2,7 @@
 // am eigenen Arm, Stil je Character, Finger je Animation.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { CHAR_IDS, CYBORG_HAND_STYLES, cyborgHandStyle,
-  cyborgHandPose, charArt } from '../src/art.js';
+  cyborgHandPose, cyborgHandAngle, charArt } from '../src/art.js';
 const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
@@ -56,10 +56,26 @@ ok(art.includes('drawCyborgHand(ctx, P.backArm.hand') ||
   'Hand am eigenen Arm');
 ok(art.includes("action:'drink'") && art.includes("action:'slide'"),
   'Trinken/Slide Fingerposen');
-for (const a of ["action:'coin'","action:'catch'","action:'pummel'",
+for (const a of ["action:'coin'","action:'catch'","action:'grip'",
     "action:'climb'","action:'claw'","action:'wave'","action:'throw'"])
   ok(basic.includes(a), `basic verdrahtet ${a}`);
-ok(basic.includes('drawCyborgHand(ctx, { x: hand.x - f * 15'),
+ok(basic.includes('drawCyborgHand(ctx, { x: hand.x - f * 15') ||
+   basic.includes('Greifklaue ist die andere Cyborg-Hand'),
   'Grab-Klaue artikuliert, Spitzen am Hitbox-Ende');
 ok(!art.includes('Finger-Fugen'), 'alte Scheiben-Hand entfernt');
+// Anatomie (Leon 2026-12-29): Hand folgt dem Unterarm
+for (const [ex, ey, hx, hy] of [[0,0,20,0],[0,0,0,20],[0,0,-14,14],
+    [10,50,30,38],[0,0,-6,-22],[5,5,5,-15]]) {
+  const want = Math.atan2(hy - ey, hx - ex);
+  ok(Math.abs(cyborgHandAngle({x:ex,y:ey},{x:hx,y:hy}) - want) < 1e-9,
+    `Hand in Unterarm-Achse ${ex},${ey}->${hx},${hy}`);
+}
+ok(Math.abs(cyborgHandAngle({x:0,y:0},{x:20,y:0}, 2) - 0.55) < 1e-9,
+  'Handgelenk-Biegung anatomisch begrenzt');
+ok(Math.abs(cyborgHandAngle({x:0,y:0},{x:20,y:0}, -2) + 0.55) < 1e-9,
+  'Handgelenk-Biegung andere Seite begrenzt');
+ok(art.includes('P.backArm.elbow') && art.includes('P.drinkArm.elbow') &&
+   art.includes('S.topElbow'), 'Alle Hand-Posen mit Ellenbogen');
+ok(!basic.includes('handAngle('), 'Keine festen Hand-Winkel mehr');
+ok(art.includes('Handgelenk-Gelenk'), 'Handgelenk-Anschluss gezeichnet');
 console.log(`cyborg-hand tests ${n} ok`);

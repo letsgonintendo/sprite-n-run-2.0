@@ -8,7 +8,7 @@ import { makeState, step, hurt, giveDose, handleKO, resetRound,
   playerBodyBox, chargeBallRadius, chargePercentDamage,
   ATTACK_SPEC, PERCENT_SPEC, CHARGE_SPEC, DAMAGE_SPEC, DUCK_TOP,
   CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt,
-  bgParallax, bgLayerY, decoKind, MAPS } from '../src/basic.js';
+  bgParallax, bgLayerY, decoKind, MAPS, BG_LAYER_H } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression online-53: charArt muss id/player liefern,
+  // Regression online-54: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -77,7 +77,7 @@ for (const viewH of [430, 591, 720, 932, 1280])
   for (const camY of [-80, 0, 450, 900, 1100])
     for (let layer = 1; layer < 4; layer++) {
       const y = bgLayerY(viewH, camY, [0.25,0.5,0.75,1][layer], layer);
-      ok(y + 560 >= viewH,
+      ok(y + BG_LAYER_H >= viewH,
         `Hintergrund bis unten viewH=${viewH} camY=${camY} Layer=${layer}`);
     }
 
@@ -206,14 +206,18 @@ for (const viewH of [430, 591, 720, 932, 1280])
      'Ball: 2,4 s Ladezeit, max 60 %');
   ok(chargeBallRadius(1) === 62 && chargeBallRadius(0) === 6,
      'Ball-Radius 6 bis 62');
-  // Schulter y+30: voll Unterkante y+92 = Boden; 30 % Schaden
-  // (halbe Ladung) Unterkante <= Duck-Oberkante y+42
+  // Lineares Wachstum (Leon): gleiche Vergroesserung bis Ende
+  ok(chargeBallRadius(0.25) === 20 && chargeBallRadius(0.5) === 34 &&
+     chargeBallRadius(0.75) === 48,
+     'Radius linear 6/20/34/48/62');
+  // Schulter y+30: voll Unterkante y+92 = Boden. Linearer Ball
+  // ist frueher gross: nur ganz kleine Ladung duckbar.
   ok(30 + chargeBallRadius(1) === 92, 'Voller Ball beruehrt Boden');
-  ok(30 + chargeBallRadius(0.5) <= DUCK_TOP &&
-     chargePercentDamage(1.2) === 30,
-     'Bis 30 % Schaden unter Ball durchducken');
-  ok(30 + chargeBallRadius(0.6) > DUCK_TOP,
-     'Ueber 30 % trifft Ball Duckende');
+  ok(30 + chargeBallRadius(0.1) <= DUCK_TOP &&
+     chargePercentDamage(0.24) === 6,
+     'Nur kleine Ladung unter Ball durchducken');
+  ok(30 + chargeBallRadius(0.5) > DUCK_TOP,
+     'Halbe Ladung trifft Duckende (linear gross)');
   const s = makeState('2p', { map:'Grasland' }); ground(s);
   const [p, foe] = s.players;
   p.x = 1500; p.face = 1; foe.x = 1720; foe.y = p.y; foe.ducking = true;
@@ -224,14 +228,14 @@ for (const viewH of [430, 591, 720, 932, 1280])
     vx:620, r:9, w:36, h:16, life:1.6 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
   ok(foe.percent === 150, 'Rakete geht ueber Duckendem hinweg');
-  // Ball 30 % ueber Duckendem: kein Treffer
+  // Kleiner Ball ueber Duckendem: kein Treffer
   foe.ducking = true; foe.x = 1720; foe.y = p.y;
   s.projectiles.push({ kind:'charge', owner:0, x:1600, y:p.y + 30,
-    vx:700, r:chargeBallRadius(0.5), life:1.6, ratio:0.5,
-    percentDamage:30 });
+    vx:700, r:chargeBallRadius(0.1), life:1.6, ratio:0.1,
+    percentDamage:6 });
   for (let i=0;i<90;i++) step(s,[idle,{...idle,down:true}],DT);
-  ok(foe.percent === 150, 'Ball 30 % geht ueber Duckendem hinweg');
-  // Ball ueber 30 % trifft Duckenden
+  ok(foe.percent === 150, 'Kleiner Ball geht ueber Duckendem hinweg');
+  // Linear gewachsener Ball trifft Duckenden
   foe.ducking = true; foe.x = 1720; foe.y = p.y; foe.invuln = 0;
   s.projectiles.push({ kind:'charge', owner:0, x:1600, y:p.y + 30,
     vx:700, r:chargeBallRadius(0.75), life:1.6, ratio:0.75,

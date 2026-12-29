@@ -4,7 +4,7 @@
 // + Regen, Jungle Lianen/Sonnenstrahlen, Grasland-Tal mit
 // Kuehen/Huehnern, fotorealistische Sonne/Mond/Wolken.
 import assert from 'node:assert'; import fs from 'node:fs';
-import { bgParallax, bgLayerY, decoKind, MAPS } from '../src/basic.js';
+import { bgParallax, bgLayerY, decoKind, MAPS, BG_LAYER_H, BG_APRON_H } from '../src/basic.js';
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
 
@@ -50,10 +50,13 @@ for (const m of MAPS) {
 for (const viewH of [430, 720, 932, 1280])
   for (const camY of [-80, 0, 600, 1100])
     for (let layer = 0; layer < 4; layer++)
-      ok(bgLayerY(viewH, camY, 0.5, layer) + 560 >= viewH,
+      ok(bgLayerY(viewH, camY, 0.5, layer) + BG_LAYER_H >= viewH,
         `Bis unten viewH=${viewH} camY=${camY} L=${layer}`);
 ok(art.includes('const objSeed') && art.includes('rng = seededRng(objSeed)'),
   'Wrap-Kopien identisch');
+ok(BG_APRON_H > 0 && art.includes('Bodenabschluss (Leon)') &&
+  !art.includes('Vordergrund-Silhouetten ganz unten'),
+  'Bodenabschluss, keine abgeschnittenen Silhouetten');
 ok(!art.includes('for (let y = yOff; y > -560'),
   'Keine vertikale Layer-Wiederholung (Streifen oben)');
 // Leon 2026-12-29: keine transparenten Objekte, eigene PNGs

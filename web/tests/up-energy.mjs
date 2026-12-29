@@ -102,7 +102,7 @@ ok(ATTACK_SPEC.upEnergyR===12 && DAMAGE_SPEC.upenergy===10,
  const root=new URL('../',import.meta.url).pathname;
  const basic=fs.readFileSync(root+'src/basic.js','utf8');
  const html=fs.readFileSync(root+'index.html','utf8');
- ok(basic.includes('Eigener Arm wirft die Energiekugel') &&
+ ok(basic.includes('Die andere Cyborg-Hand wirft die Energiekugel') &&
     basic.includes("upenergy:[520,1180"),'Wurf-Arm + Sound verdrahtet');
  ok(!basic.includes('grenadeForm') && html.includes('Energiekugel') &&
     html.includes('−10 %'),'keine Granatenform, Hilfe erklaert Kugel');

@@ -363,13 +363,58 @@ function fingerSegment(ctx, a, b, w, base, light) {
     ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(1.1, w * 0.22), 0, 7);
     ctx.fill(); }
 }
+// Anatomie (Leon 2026-12-29): Die Hand ist Teil des Arms.
+// Ihre Laengsachse (Handgelenk -> Fingerspitzen) folgt immer
+// der Unterarm-Richtung Ellenbogen -> Hand, nie einem festen
+// Winkel. Nur eine kleine, begrenzte Handgelenk-Biegung ist
+// erlaubt, damit die Hand nie verdreht/abgeknickt wirkt.
+export function cyborgHandAngle(elbow, hand, wristBend = 0) {
+  const bend = Math.max(-0.55, Math.min(0.55,
+    Number.isFinite(wristBend) ? wristBend : 0));
+  if (!elbow || !hand || !Number.isFinite(elbow.x + elbow.y + hand.x + hand.y))
+    return bend;
+  const dx = hand.x - elbow.x, dy = hand.y - elbow.y;
+  if (Math.hypot(dx, dy) < 0.001) return bend;
+  return Math.atan2(dy, dx) + bend;
+}
 export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
   const d = design, st = cyborgHandStyle(d);
   const p = pose.curls ? pose
     : cyborgHandPose(pose.action || 'idle', pose.phase || 0, pose.t || 0);
-  const angle = Number.isFinite(pose.angle) ? pose.angle
-    : (f >= 0 ? 0.92 : Math.PI - 0.92); // Finger zeigen vor/runter
+  // Unterarm-Richtung bestimmt die Ausrichtung; pose.angle ist
+  // nur noch Fallback ohne Ellenbogen (nie im Spiel benutzt).
+  const angle = (pose.elbow || pose.wristFrom)
+    ? cyborgHandAngle(pose.elbow || pose.wristFrom, hand, pose.wristBend || 0)
+    : Number.isFinite(pose.angle) ? pose.angle
+    : (f >= 0 ? 0.92 : Math.PI - 0.92);
   const side = pose.thumbSide || (f >= 0 ? 1 : -1);
+  // Handgelenk exakt am Unterarm (Leon): Die Cyborg-Hand
+  // ersetzt die andere Hand am Character selbst, sie sitzt
+  // nicht daneben. Der Anschluss folgt der Unterarm-Achse
+  // (pose.elbow = Ellenbogen), die Handflaeche deckt
+  // das Armende vollstaendig ab.
+  if (pose.elbow || pose.wristFrom) {
+    const wx = (pose.elbow || pose.wristFrom).x;
+    const wy = (pose.elbow || pose.wristFrom).y;
+    const wd = Math.hypot(hand.x - wx, hand.y - wy) || 1;
+    const ux = (hand.x - wx) / wd, uy = (hand.y - wy) / wd;
+    const ax = hand.x - ux * 17, ay = hand.y - uy * 17;
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(8,10,18,.92)'; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hand.x, hand.y); ctx.stroke();
+    const wg = ctx.createLinearGradient(ax, ay - 6, ax, ay + 6);
+    wg.addColorStop(0, shade(d.armor, 0.35));
+    wg.addColorStop(0.55, d.armor2);
+    wg.addColorStop(1, shade(d.armor2, -0.45));
+    ctx.strokeStyle = wg; ctx.lineWidth = 10.5;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hand.x, hand.y); ctx.stroke();
+    ctx.strokeStyle = d.light; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(hand.x - ux * 13 - uy * 3.4, hand.y - uy * 13 + ux * 3.4);
+    ctx.lineTo(hand.x - ux * 4 - uy * 3.4, hand.y - uy * 4 + ux * 3.4);
+    ctx.stroke(); ctx.restore();
+    disc(ctx, hand.x, hand.y, 6.8, shade(d.armor2, -0.08), d.trim);
+  }
   ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(angle);
   ctx.scale(1, side); // Daumen auf der richtigen Seite
   const W = st.width, L = st.length;
@@ -474,11 +519,18 @@ export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
   plate(ctx, [[-13.5, -5.6 * W], [-6.8, -6.6 * W],
     [-6.8, 6.6 * W], [-13.5, 5.6 * W]], d.armor2,
     { rivets: false, glow: d.trim });
+  // Handgelenk-Gelenk: sitzt exakt auf der Unterarm-Achse und
+  // ueberlappt das Unterarm-Ende, sodass Hand und Arm ein
+  // zusammenhaengendes Glied bilden (kein Ansatz daneben).
+  disc(ctx, -10.2, 0, 4.6 * W, shade(d.armor, -0.08), d.light);
+  disc(ctx, -10.2, 0, 2.0 * W, shade(d.armor2, 0.15), null);
   ctx.restore();
   return tips;
 }
-function gauntlet(ctx, hand, f, design, pose) {
-  return drawCyborgHand(ctx, hand, f, design, pose || {});
+function gauntlet(ctx, hand, f, design, pose, elbow) {
+  // Ellenbogen immer mitgeben: Hand folgt dem Unterarm.
+  return drawCyborgHand(ctx, hand, f, design,
+    { ...(pose || {}), elbow: elbow || pose?.elbow });
 }
 
 // Mori: futuristischer Schwebe-Stuhl + Schreibtisch/Holo-PC.
@@ -1272,21 +1324,22 @@ export function drawCharacterBody(ctx, P) {
       rel(P.drinkArm?.hand), P.handPose?.action || '', Math.round((P.handPose?.phase || 0) * 20), Math.floor((P.t || 0) * 12), Math.round((P.tint || 0) * 12)].join('|');
     let spr = charSpriteCache.get(key);
     if (!spr) {
-      if (charSpriteCache.size > 96) charSpriteCache.clear();
+      if (charSpriteCache.size > 64) charSpriteCache.clear();
       spr = document.createElement('canvas');
-      spr.width = 360; spr.height = 300;
+      // Gross genug fuer Grab-Hand/Kanone: nichts abgeschnitten
+      spr.width = 640; spr.height = 360;
       const g = spr.getContext('2d');
-      g.scale(1.5, 1.5); g.translate(120 - P.cx, 60 - P.y);
+      g.scale(1.5, 1.5); g.translate(213 - P.cx, 80 - P.y);
       drawCharacterBodyDirect(g, P);
       if (P.tint > 0) { // leicht roetlich, nur Modell-Pixel
         g.globalCompositeOperation = 'source-atop';
         g.fillStyle = `rgba(239,68,68,${P.tint})`;
-        g.fillRect(P.cx - 120, P.y - 60, 240, 200);
+        g.fillRect(P.cx - 213, P.y - 80, 427, 240);
         g.globalCompositeOperation = 'source-over';
       }
       charSpriteCache.set(key, spr);
     }
-    ctx.drawImage(spr, P.cx - 120, P.y - 60, 240, 200);
+    ctx.drawImage(spr, P.cx - 213, P.y - 80, 427, 240);
     return;
   }
   drawCharacterBodyDirect(ctx, P);
@@ -1350,7 +1403,8 @@ function drawSlideBody(ctx, P) {
   limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
     shade(d.armor, -0.08), d.trim, {});
   limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10, d.armor2, null, {});
-  gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t, angle: f > 0 ? 0.35 : Math.PI - 0.35 });
+  gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t,
+    wristBend: f * 0.12 }, S.topElbow);
   // Rim-Light in Spielerfarbe entlang der liegenden Silhouette
   ctx.save();
   ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
@@ -1376,16 +1430,18 @@ function drawCharacterBodyDirect(ctx, P) {
     boot(ctx, leg.foot, f, d);
   }
   drawTorso(ctx, P);
-  if (P.backArm) { // hinterer Gauntlet-Arm
+  drawHead(ctx, P);
+  drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, false, f);
+  drawShoulder(ctx, P.shoulder.x, P.shoulder.y, d, true, f);
+  if (P.backArm) { // andere Cyborg-Hand am Character selbst
+    // Vor dem Torso sichtbar (Leon): Sie ersetzt die andere
+    // Hand und fuehrt Animationen aus, nicht daneben/verdeckt.
     limbArmor(ctx, P.backShoulder, P.backArm.elbow, 13.5, 11.5,
       shade(d.armor, -0.2), null, { texture: true });
     limbArmor(ctx, P.backArm.elbow, P.backArm.hand, 11.5, 10,
       shade(d.armor2, -0.12), null, {});
-    gauntlet(ctx, P.backArm.hand, f, d, P.handPose || { action:'idle', t:P.t });
+    gauntlet(ctx, P.backArm.hand, f, d, P.handPose || { action:'idle', t:P.t }, P.backArm.elbow);
   }
-  drawHead(ctx, P);
-  drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, false, f);
-  drawShoulder(ctx, P.shoulder.x, P.shoulder.y, d, true, f);
   // Kanonenarm: Oberarm-Panzer + Rohr, Spitze exakt Handpunkt
   limbArmor(ctx, P.shoulder, P.cannon.elbow, 15, 13, d.armor, d.trim, {});
   drawCannon(ctx, P.cannon.elbow, P.cannon.hand, d);
@@ -1394,7 +1450,7 @@ function drawCharacterBodyDirect(ctx, P) {
       shade(d.armor, -0.1), d.trim, {});
     limbArmor(ctx, P.drinkArm.elbow, P.drinkArm.hand, 11, 9.5, d.armor2, null, {});
     if (P.canDraw) P.canDraw(P.drinkArm.hand);
-    gauntlet(ctx, P.drinkArm.hand, f, d, { action:'drink', phase:P.drinkPhase || 0.5, t:P.t, angle: f > 0 ? -0.5 : Math.PI + 0.5 });
+    gauntlet(ctx, P.drinkArm.hand, f, d, { action:'drink', phase:P.drinkPhase || 0.5, t:P.t, wristBend: f * 0.15 }, P.drinkArm.elbow);
   }
   // Rim-Light in Spielerfarbe an der Silhouette (Lesbarkeit)
   ctx.save();
@@ -1434,6 +1490,13 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
 // Periode 480 nahtlos (Wrap-Kopien identisch), Hintergrund bis
 // unten, kleine Menschen proportional zu Haeusern/Bergen.
 export const BG_PERIOD = 480;
+// Ebene = ganze Szene (0..720) + Bodenabschluss darunter.
+// Kein Objekt wird an Canvas-/Bildschirmkante abgeschnitten:
+// Haeuser/Baeume/Menschen stehen vollstaendig auf dem Boden,
+// der Abschluss fuellt bis zum unteren Bildschirmrand (Leon).
+export const BG_SCENE_H = 720;
+export const BG_APRON_H = 28;
+export const BG_LAYER_H = BG_SCENE_H + BG_APRON_H;
 const layerCache = new Map();
 export function bgParallax(mapWidthTiles) {
   const world = mapWidthTiles * 48;
@@ -1610,9 +1673,10 @@ function layerCanvas(map, layer) {
   const key = `${map.id || map.name}|${layer}`;
   if (layerCache.has(key)) return layerCache.get(key);
   const c = document.createElement('canvas');
-  c.width = BG_PERIOD; c.height = 560;
+  c.width = BG_PERIOD; c.height = BG_LAYER_H;
   const g = c.getContext('2d');
-  g.translate(0, -160);
+  // Kein Versatz mehr: Szene komplett im Canvas, nichts wird
+  // oben oder unten abgeschnitten (Leon).
   const theme = map.theme || {};
   const kind = decoKind(theme.deco);
   const depth = [0.42, 0.66, 0.88, 1][layer];
@@ -2733,6 +2797,46 @@ function layerCanvas(map, layer) {
   fog.addColorStop(0, 'rgba(255,255,255,0)');
   fog.addColorStop(1, alpha(theme.skyBottom || '#94a3b8', 0.08 + layer * 0.04));
   g.fillStyle = fog; g.fillRect(0, 590, BG_PERIOD, 130);
+  // Bodenabschluss (Leon): deckende, zusammenhaengende
+  // Struktur passend zur Map bis ganz unten. Alle Objekte
+  // stehen vollstaendig auf/ueber dieser Kante, keine
+  // abgeschnittenen Texturen am unteren Rand.
+  {
+    const mat = terrainMaterial(theme);
+    const apronCol = mat === 'snow' ? mix('#cfe4f7')
+      : mat === 'sand' ? mix('#d9b06a')
+      : mat === 'earth' ? mix(theme.hill || '#3f7a34')
+      : mix(theme.ground || theme.hillDark || '#334155');
+    const ag = g.createLinearGradient(0, BG_SCENE_H, 0, BG_LAYER_H);
+    ag.addColorStop(0, shade(apronCol, 0.22));
+    ag.addColorStop(1, shade(apronCol, -0.4));
+    g.fillStyle = ag;
+    g.fillRect(0, BG_SCENE_H, BG_PERIOD, BG_APRON_H);
+    g.fillStyle = 'rgba(255,255,255,.5)';
+    g.fillRect(0, BG_SCENE_H, BG_PERIOD, 2);
+    // Durchgehende Struktur-Linien (nahtlos ueber Periode)
+    g.strokeStyle = mat === 'tech' || mat === 'rock'
+      ? alpha(accent, 0.75) : 'rgba(20,26,18,.35)';
+    g.lineWidth = mat === 'tech' ? 2.2 : 2.6;
+    for (const off of [10, 19]) {
+      g.beginPath();
+      for (let x = 0; x <= BG_PERIOD; x += 16) {
+        const yy = BG_SCENE_H + off +
+          Math.sin(x / BG_PERIOD * 6.283 * 3 + off) * 1.7;
+        x === 0 ? g.moveTo(x, yy) : g.lineTo(x, yy);
+      }
+      g.stroke();
+    }
+    const sr2 = seededRng(hashStr(key + 'apron'));
+    g.fillStyle = mat === 'snow' ? 'rgba(255,255,255,.9)'
+      : 'rgba(255,255,255,.18)';
+    for (let i = 0; i < 70; i++) {
+      const x = sr2() * BG_PERIOD;
+      const y = BG_SCENE_H + 4 + sr2() * (BG_APRON_H - 7);
+      for (const ox of [-BG_PERIOD, 0, BG_PERIOD])
+        g.fillRect(x + ox, y, 2.4, 1.7);
+    }
+  }
   layerCache.set(key, c);
   return c;
 }
@@ -2996,7 +3100,9 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky) {
     if (off > 0) off -= BG_PERIOD;
     for (let x = off - BG_PERIOD; x < view.w + BG_PERIOD; x += BG_PERIOD) fn(x);
   };
-  const H = view.h;
+  // Leben steht vollstaendig auf dem Hintergrund-Boden,
+  // nicht vom Vordergrund-Boden abgeschnitten (Leon).
+  const H = view.h - 38;
   if (kind === 'christmas') {
     // Markt-Crowd auf naher Ebene: Jiggle-Menschenmenge (Leon)
     rep(pars[2], ox => {
@@ -3751,7 +3857,8 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
   }
 }
 export function bgLayerY(viewH, camY, par, layer) {
-  const pinned = viewH - 560;
+  // Unterkante (inkl. Bodenabschluss) immer am Bildschirmrand
+  const pinned = viewH - BG_LAYER_H;
   const free = pinned - camY * par * 0.55 + layer * 4;
   return Math.max(pinned, free);
 }
@@ -3779,6 +3886,37 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
       ctx.fillStyle = mist; ctx.fillRect(0, view.h * 0.52, view.w, view.h * 0.42);
     }
   }
+  // Bodenabschluss am Bildschirmrand (Leon): deckend und
+  // zusammenhaengend, Leben steht vollstaendig darauf.
+  {
+    const theme = map.theme || {};
+    const mat = terrainMaterial(theme);
+    const col = mat === 'snow' ? '#b9d4ee'
+      : mat === 'sand' ? '#c9a45c'
+      : mat === 'earth' ? (theme.hill || '#356b2c')
+      : (theme.ground || theme.hillDark || '#2b3547');
+    const stripH = 34;
+    const gg = ctx.createLinearGradient(0, view.h - stripH, 0, view.h);
+    gg.addColorStop(0, shade(col, 0.18));
+    gg.addColorStop(1, shade(col, -0.42));
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, view.h - stripH, view.w, stripH);
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    ctx.fillRect(0, view.h - stripH, view.w, 2);
+    ctx.strokeStyle = mat === 'tech' || mat === 'rock'
+      ? alpha(theme.accent || '#38e1ff', 0.7)
+      : 'rgba(18,24,16,.35)';
+    ctx.lineWidth = 2.4;
+    for (const off of [13, 24]) {
+      ctx.beginPath();
+      for (let x = 0; x <= view.w; x += 24) {
+        const yy = view.h - stripH + off +
+          Math.sin((x + camX * pars[3]) * 0.02 + off) * 1.8;
+        x === 0 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+  }
   drawBgLife(ctx, map, camX, camY, view, t, pars, sky);
   // Wolken-Bedeckung verdunkelt die ganze Szene (Leon):
   // teilweise = dunkler, ganzer Mond bedeckt = sehr dunkel.
@@ -3787,34 +3925,460 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
     ctx.fillStyle = `rgba(6,10,26,${dark})`;
     ctx.fillRect(0, 0, view.w, view.h);
   }
-  // Vordergrund-Silhouetten ganz unten (2.5D)
-  const kind = decoKind(map.theme?.deco);
-  const fgRng = seededRng(hashStr((map.id || '') + 'fg'));
-  ctx.fillStyle = '#060910';
-  const fgPar = 1.18;
-  for (let i = 0; i < 9; i++) {
-    const bx = i * 97 + fgRng() * 40, bh = 15 + fgRng() * 28;
-    let x = ((bx - camX * fgPar) % (BG_PERIOD * 2) + BG_PERIOD * 2) % (BG_PERIOD * 2);
-    for (let rep = 0; x + rep * BG_PERIOD * 2 < view.w + BG_PERIOD; rep++) {
-      const dx = x + rep * BG_PERIOD * 2 - BG_PERIOD * 2;
+  // Keine Vordergrund-Silhouetten am Bildschirmrand mehr
+  // (Leon): nichts Abgeschnittenes im Hintergrund, der Boden
+  // fuellt als zusammenhaengende Struktur bis ganz unten.
+}
+// ---------- Boden: zusammenhaengende Strukturen (Leon) ------
+// Kein Block neben Block: Zusammenhaengendes Terrain (#) und
+// Plattformen (=) werden als EIN Lauf gezeichnet. Muster
+// laufen in Weltkoordinaten ueber alte Tile-Grenzen hinweg
+// (Schichten, Wurzeln, Risse, Leitungen, lange Steinlagen),
+// nur wirklich freie Kanten bekommen eine Kantenbehandlung.
+// Der unterste Boden wird vom Renderer bis zum Bildschirmrand
+// verlaengert (run.h), damit nie eine Luecke darunter bleibt.
+export function terrainMaterial(theme = {}) {
+  const k = decoKind(theme.deco);
+  if (['meadow','jungle','mushroom'].includes(k)) return 'earth';
+  if (['christmas','ice','sky'].includes(k)) return 'snow';
+  if (['desert','beach'].includes(k)) return 'sand';
+  if (['castle','fortress','ghost'].includes(k)) return 'stone';
+  if (['volcano','crystal','portal'].includes(k)) return 'rock';
+  return 'tech'; // night, cyber, arena
+}
+const hash2 = (x, y, s = 0) => {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^
+    Math.imul(s | 0, 2246822519);
+  h = Math.imul(h ^ h >>> 13, 1274126177);
+  return ((h ^ h >>> 16) >>> 0) / 4294967296;
+};
+function terrainSegments(cells, key) {
+  const segs = [];
+  for (const c of cells) {
+    if (!c[key]) continue;
+    const last = segs[segs.length - 1];
+    if (last && Math.abs(last.x + last.w - c.x) < 0.5) last.w += c.w;
+    else segs.push({ x: c.x, w: c.w });
+  }
+  return segs;
+}
+export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
+  const { x, y, w, h, unit } = run;
+  const cells = run.cells?.length ? run.cells
+    : [{ x, w, aboveEmpty: true, belowEmpty: true,
+         leftEmpty: true, rightEmpty: true }];
+  const mat = terrainMaterial(theme);
+  const top = theme.top || '#2fbf4a';
+  const ground = mat === 'snow' ? '#a9cbe8'
+    : mat === 'sand' ? '#d9b06a'
+    : (theme.ground || '#8a4f24');
+  const accent = theme.accent || '#ff4f7b';
+  const wx0 = run.worldX ?? x, wy0 = run.worldY ?? y;
+  const topSegs = terrainSegments(cells, 'aboveEmpty');
+  const botSegs = terrainSegments(cells, 'belowEmpty');
+  // Schatten nur unter wirklich schwebenden Abschnitten
+  for (const s of botSegs) {
+    ctx.fillStyle = 'rgba(6,9,16,.30)';
+    ctx.beginPath();
+    ctx.ellipse(s.x + s.w / 2 + 8, y + h + 13,
+      Math.max(18, s.w * 0.48), 6, 0, 0, 7);
+    ctx.fill();
+  }
+  // 2.5D-Oberflaeche nur an freier Oberkante, als ein Stueck
+  const dx3 = 9, dy3 = 9;
+  for (const s of topSegs) {
+    const tg = ctx.createLinearGradient(s.x, y - dy3, s.x + s.w, y);
+    tg.addColorStop(0, shade(top, 0.55));
+    tg.addColorStop(1, shade(top, 0.34));
+    ctx.fillStyle = tg; ctx.beginPath();
+    ctx.moveTo(s.x, y); ctx.lineTo(s.x + dx3, y - dy3);
+    ctx.lineTo(s.x + s.w + dx3, y - dy3); ctx.lineTo(s.x + s.w, y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(s.x + dx3, y - dy3);
+    ctx.lineTo(s.x + s.w + dx3, y - dy3); ctx.stroke();
+  }
+  if (cells[cells.length - 1].rightEmpty) { // freie rechte Seite
+    const sg = ctx.createLinearGradient(x + w, y, x + w + dx3, y);
+    sg.addColorStop(0, shade(ground, -0.3));
+    sg.addColorStop(1, shade(ground, -0.52));
+    ctx.fillStyle = sg; ctx.beginPath();
+    ctx.moveTo(x + w, y); ctx.lineTo(x + w + dx3, y - dy3);
+    ctx.lineTo(x + w + dx3, y + h - dy3); ctx.lineTo(x + w, y + h);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const base = ctx.createLinearGradient(0, y, 0, y + Math.max(h, unit * 2));
+  base.addColorStop(0, shade(ground, 0.24));
+  base.addColorStop(0.45, ground);
+  base.addColorStop(1, shade(ground, -0.42));
+  ctx.fillStyle = base; ctx.fillRect(x, y, w, h);
+  const sx = wx => x + (wx - wx0); // Welt -> Bildschirm
+  const sy = wy => y + (wy - wy0);
+  if (mat === 'earth') {
+    // Erdschichten als durchgehende Wellen, Wurzeln + Steine
+    for (let row = Math.floor(wy0 / 36) - 1;
+         row * 36 < wy0 + h + 36; row++) {
+      const yy = row * 36 + 24;
+      ctx.strokeStyle = row % 2 ? 'rgba(40,20,8,.38)'
+        : 'rgba(255,220,170,.16)';
+      ctx.lineWidth = row % 2 ? 7 : 3;
       ctx.beginPath();
-      if (kind === 'jungle' || kind === 'meadow' || kind === 'mushroom') {
-        // Gras-/Farnbueschel
-        for (let j = -2; j <= 2; j++) {
-          ctx.moveTo(dx + 9, view.h);
-          ctx.quadraticCurveTo(dx + 9 + j * 4, view.h - bh * 0.7,
-            dx + 9 + j * 8, view.h - bh);
-          ctx.quadraticCurveTo(dx + 11 + j * 4, view.h - bh * 0.6, dx + 12, view.h);
-        }
-      } else {
-        ctx.moveTo(dx, view.h); ctx.lineTo(dx + 7, view.h - bh);
-        ctx.lineTo(dx + 13, view.h - bh * 0.55); ctx.lineTo(dx + 19, view.h);
+      for (let wx = Math.floor(wx0 / 24) * 24; wx <= wx0 + w + 24; wx += 24) {
+        const py = sy(yy + Math.sin(wx * 0.018 + row * 1.7) * 5);
+        wx === Math.floor(wx0 / 24) * 24
+          ? ctx.moveTo(sx(wx), py) : ctx.lineTo(sx(wx), py);
       }
-      ctx.closePath(); ctx.fill();
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(62,36,16,.75)'; ctx.lineCap = 'round';
+    for (let i = Math.floor(wx0 / 67) - 1; i * 67 < wx0 + w + 67; i++) {
+      const rx = i * 67 + hash2(i, 3, 7) * 34;
+      const ry = wy0 + 8 + hash2(i, 5, 7) * Math.max(20, h - 24);
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(sx(rx), sy(ry));
+      ctx.quadraticCurveTo(sx(rx + 16), sy(ry + 18),
+        sx(rx + 34 + hash2(i, 9) * 22), sy(ry + 30));
+      ctx.stroke();
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(sx(rx + 14), sy(ry + 15));
+      ctx.quadraticCurveTo(sx(rx + 8), sy(ry + 28), sx(rx - 4), sy(ry + 40));
+      ctx.stroke();
+    }
+    for (let i = Math.floor(wx0 / 53) - 1; i * 53 < wx0 + w + 53; i++)
+      for (let j = Math.floor(wy0 / 43) - 1; j * 43 < wy0 + h + 43; j++) {
+        const px = i * 53 + hash2(i, j, 11) * 38;
+        const py = j * 43 + 18 + hash2(i, j, 13) * 24;
+        const r = 3 + hash2(i, j, 17) * 6;
+        ctx.fillStyle = hash2(i, j, 19) > 0.5
+          ? 'rgba(255,226,180,.20)' : 'rgba(30,16,6,.28)';
+        ctx.beginPath(); ctx.ellipse(sx(px), sy(py), r * 1.5, r, 0.4, 0, 7);
+        ctx.fill();
+      }
+  } else if (mat === 'snow') {
+    for (let row = Math.floor(wy0 / 34) - 1;
+         row * 34 < wy0 + h + 34; row++) {
+      const yy = row * 34 + 22;
+      ctx.strokeStyle = row % 2 ? 'rgba(90,150,210,.34)'
+        : 'rgba(255,255,255,.5)';
+      ctx.lineWidth = row % 2 ? 5 : 2.4;
+      ctx.beginPath();
+      for (let wx = Math.floor(wx0 / 24) * 24; wx <= wx0 + w + 24; wx += 24) {
+        const py = sy(yy + Math.sin(wx * 0.02 + row) * 4);
+        wx === Math.floor(wx0 / 24) * 24
+          ? ctx.moveTo(sx(wx), py) : ctx.lineTo(sx(wx), py);
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(70,130,190,.55)'; ctx.lineWidth = 1.6;
+    for (let i = Math.floor(wx0 / 89) - 1; i * 89 < wx0 + w + 89; i++) {
+      let px = i * 89 + hash2(i, 2, 23) * 40;
+      let py = wy0 + 14 + hash2(i, 4, 23) * Math.max(16, h - 30);
+      ctx.beginPath(); ctx.moveTo(sx(px), sy(py));
+      for (let sgm = 0; sgm < 4; sgm++) {
+        px += 12 + hash2(i, sgm, 29) * 16;
+        py += (hash2(i, sgm, 31) - 0.35) * 18;
+        ctx.lineTo(sx(px), sy(py));
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = Math.floor(wx0 / 29) - 1; i * 29 < wx0 + w + 29; i++)
+      for (let j = Math.floor(wy0 / 37) - 1; j * 37 < wy0 + h + 37; j++)
+        if (hash2(i, j, 37) > 0.55)
+          ctx.fillRect(sx(i * 29 + hash2(i, j) * 20),
+            sy(j * 37 + hash2(i, j, 3) * 26), 2.2, 2.2);
+  } else if (mat === 'sand') {
+    for (let row = Math.floor(wy0 / 26) - 1;
+         row * 26 < wy0 + h + 26; row++) {
+      const yy = row * 26 + 18;
+      ctx.strokeStyle = row % 2 ? 'rgba(146,94,32,.34)'
+        : 'rgba(255,240,200,.42)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      for (let wx = Math.floor(wx0 / 20) * 20; wx <= wx0 + w + 20; wx += 20) {
+        const py = sy(yy + Math.sin(wx * 0.045 + row * 2.1) * 3.4);
+        wx === Math.floor(wx0 / 20) * 20
+          ? ctx.moveTo(sx(wx), py) : ctx.lineTo(sx(wx), py);
+      }
+      ctx.stroke();
+    }
+    for (let i = Math.floor(wx0 / 61) - 1; i * 61 < wx0 + w + 61; i++)
+      for (let j = Math.floor(wy0 / 47) - 1; j * 47 < wy0 + h + 47; j++) {
+        const px = i * 61 + hash2(i, j, 41) * 42;
+        const py = j * 47 + 16 + hash2(i, j, 43) * 28;
+        ctx.fillStyle = hash2(i, j, 47) > 0.72
+          ? 'rgba(255,248,230,.8)' : 'rgba(120,76,28,.30)';
+        ctx.beginPath();
+        ctx.ellipse(sx(px), sy(py), 4.5, 2.6, hash2(i, j) * 3, 0, 7);
+        ctx.fill();
+      }
+  } else if (mat === 'stone') {
+    // Lange Steinlagen (3 Tiles), Fugen versetzt, keine
+    // Einzelblock-Rahmen mehr.
+    const courseH = 30, blockW = unit * 3;
+    for (let row = Math.floor(wy0 / courseH) - 1;
+         row * courseH < wy0 + h + courseH; row++) {
+      const yy = row * courseH;
+      ctx.fillStyle = row % 2 ? 'rgba(255,255,255,.05)'
+        : 'rgba(0,0,0,.10)';
+      ctx.fillRect(x, sy(yy), w, courseH);
+      ctx.strokeStyle = 'rgba(8,10,18,.42)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x, sy(yy)); ctx.lineTo(x + w, sy(yy));
+      ctx.stroke();
+      const off = (row % 2) * blockW * 0.5;
+      for (let bx = Math.floor((wx0 - off) / blockW) * blockW + off;
+           bx < wx0 + w + blockW; bx += blockW) {
+        ctx.beginPath(); ctx.moveTo(sx(bx), sy(yy));
+        ctx.lineTo(sx(bx), sy(yy + courseH)); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.13)';
+        ctx.fillRect(sx(bx) + 3, sy(yy) + 3, blockW - 6, 2);
+      }
+    }
+    ctx.strokeStyle = 'rgba(10,12,20,.5)'; ctx.lineWidth = 1.5;
+    for (let i = Math.floor(wx0 / 113) - 1; i * 113 < wx0 + w + 113; i++) {
+      let px = i * 113 + hash2(i, 6, 53) * 60;
+      let py = wy0 + 10 + hash2(i, 8, 53) * Math.max(14, h - 24);
+      ctx.beginPath(); ctx.moveTo(sx(px), sy(py));
+      for (let sgm = 0; sgm < 3; sgm++) {
+        px += (hash2(i, sgm, 59) - 0.3) * 22; py += 11;
+        ctx.lineTo(sx(px), sy(py));
+      }
+      ctx.stroke();
+    }
+  } else if (mat === 'rock') {
+    // Fels-Facetten + durchgehende Leucht-Adern/Lava-Risse
+    for (let i = Math.floor(wx0 / 71) - 1; i * 71 < wx0 + w + 71; i++)
+      for (let j = Math.floor(wy0 / 57) - 1; j * 57 < wy0 + h + 57; j++) {
+        const px = i * 71 + hash2(i, j, 61) * 30;
+        const py = j * 57 + hash2(i, j, 67) * 26;
+        ctx.fillStyle = hash2(i, j, 71) > 0.5
+          ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.20)';
+        ctx.beginPath();
+        ctx.moveTo(sx(px), sy(py));
+        ctx.lineTo(sx(px + 34 + hash2(i, j) * 26), sy(py + 8));
+        ctx.lineTo(sx(px + 22), sy(py + 30 + hash2(i, j, 3) * 18));
+        ctx.lineTo(sx(px - 12), sy(py + 24));
+        ctx.closePath(); ctx.fill();
+      }
+    for (let i = Math.floor(wx0 / 97) - 1; i * 97 < wx0 + w + 97; i++) {
+      let px = i * 97 + hash2(i, 1, 73) * 44;
+      let py = wy0 + 12 + hash2(i, 2, 73) * Math.max(14, h - 28);
+      const pts = [[px, py]];
+      for (let sgm = 0; sgm < 5; sgm++) {
+        px += 13 + hash2(i, sgm, 79) * 18;
+        py += (hash2(i, sgm, 83) - 0.42) * 22;
+        pts.push([px, py]);
+      }
+      for (const [lw, col] of [[5, alpha(accent, 0.28)],
+                               [2.2, accent], [1, 'rgba(255,255,255,.85)']]) {
+        ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round';
+        ctx.beginPath();
+        pts.forEach(([qx, qy], qi) => qi
+          ? ctx.lineTo(sx(qx), sy(qy)) : ctx.moveTo(sx(qx), sy(qy)));
+        ctx.stroke();
+      }
+    }
+  } else { // tech: lange Panels, Leitungen, Lichter
+    const panelW = unit * 4, panelH = 42;
+    for (let row = Math.floor(wy0 / panelH) - 1;
+         row * panelH < wy0 + h + panelH; row++) {
+      const yy = row * panelH;
+      ctx.fillStyle = row % 2 ? 'rgba(255,255,255,.045)'
+        : 'rgba(0,0,0,.13)';
+      ctx.fillRect(x, sy(yy), w, panelH);
+      ctx.strokeStyle = 'rgba(6,10,20,.5)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x, sy(yy)); ctx.lineTo(x + w, sy(yy));
+      ctx.stroke();
+      const off = (row % 2) * panelW * 0.5;
+      for (let bx = Math.floor((wx0 - off) / panelW) * panelW + off;
+           bx < wx0 + w + panelW; bx += panelW) {
+        ctx.beginPath(); ctx.moveTo(sx(bx), sy(yy));
+        ctx.lineTo(sx(bx), sy(yy + panelH)); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.14)';
+        ctx.fillRect(sx(bx) + 4, sy(yy) + 4, panelW - 8, 2);
+        ctx.fillStyle = 'rgba(6,10,20,.45)';
+        for (const [rx, ry] of [[10, 10], [panelW - 10, 10],
+                                [10, panelH - 8], [panelW - 10, panelH - 8]]) {
+          ctx.beginPath(); ctx.arc(sx(bx + rx), sy(yy + ry), 1.8, 0, 7);
+          ctx.fill();
+        }
+      }
+    }
+    // Durchgehende Energie-Leitung ueber den ganzen Lauf
+    const ly = y + Math.min(h - 8, 30);
+    ctx.strokeStyle = alpha(accent, 0.30); ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + w, ly); ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + w, ly); ctx.stroke();
+    for (let bx = Math.floor(wx0 / 96) * 96 + 48; bx < wx0 + w + 96; bx += 96) {
+      const pulse = 0.55 + Math.sin(t * 3 + bx * 0.05) * 0.35;
+      ctx.fillStyle = alpha(accent, pulse);
+      ctx.beginPath(); ctx.arc(sx(bx), ly, 3.4, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.beginPath(); ctx.arc(sx(bx), ly, 1.4, 0, 7); ctx.fill();
+    }
+  }
+  // Oberflaechen-Kappe nur auf freier Oberkante, durchgehend
+  for (const s of topSegs) {
+    const cg = ctx.createLinearGradient(0, y, 0, y + 15);
+    cg.addColorStop(0, shade(top, 0.5));
+    cg.addColorStop(0.55, top);
+    cg.addColorStop(1, shade(top, -0.3));
+    ctx.fillStyle = cg; ctx.fillRect(s.x, y, s.w, 14);
+    ctx.fillStyle = 'rgba(255,255,255,.72)';
+    ctx.fillRect(s.x, y, s.w, 2.6);
+    if (mat === 'earth') { // Grashalme/Blueten am Stueck
+      ctx.strokeStyle = shade(top, 0.38); ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      const wxStart = wx0 + (s.x - x), wxEnd = wxStart + s.w;
+      for (let gx = Math.floor(wxStart / 13) * 13; gx < wxEnd + 13; gx += 13) {
+        const jx = gx + hash2(gx, 4, 89) * 8;
+        ctx.beginPath(); ctx.moveTo(sx(jx), y + 4);
+        ctx.quadraticCurveTo(sx(jx) + 2, y - 3,
+          sx(jx) + (hash2(gx, 6, 89) - 0.5) * 7, y - 6 - hash2(gx, 8, 89) * 5);
+        ctx.stroke();
+        if (hash2(gx, 10, 89) > 0.86) {
+          ctx.fillStyle = accent;
+          ctx.beginPath(); ctx.arc(sx(jx) + 3, y - 5, 2.4, 0, 7); ctx.fill();
+        }
+      }
+    } else if (mat === 'tech' || mat === 'rock') {
+      ctx.fillStyle = alpha(accent, 0.9);
+      ctx.fillRect(s.x, y + 14, s.w, 2.2);
+    } else if (mat === 'snow') {
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      for (let gx = Math.floor((wx0 + s.x - x) / 37) * 37;
+           gx < wx0 + s.x - x + s.w + 37; gx += 37) {
+        ctx.beginPath();
+        ctx.ellipse(sx(gx + hash2(gx, 2, 97) * 18), y + 3,
+          13, 3.6, 0, 0, 7);
+        ctx.fill();
+      }
+    }
+  }
+  // Freie Seiten: nur Aussenrand, nie Tile-Fugen innen
+  if (cells[0].leftEmpty) {
+    ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(x, y, 4, h);
+    ctx.fillStyle = 'rgba(6,9,16,.28)'; ctx.fillRect(x, y, 1.6, h);
+  }
+  if (cells[cells.length - 1].rightEmpty) {
+    ctx.fillStyle = 'rgba(6,9,16,.30)'; ctx.fillRect(x + w - 5, y, 5, h);
+  }
+  // Unterseite freier Abschnitte abdunkeln
+  for (const s of botSegs) {
+    const ug = ctx.createLinearGradient(0, y + h - 12, 0, y + h);
+    ug.addColorStop(0, 'rgba(6,9,16,0)');
+    ug.addColorStop(1, 'rgba(6,9,16,.5)');
+    ctx.fillStyle = ug; ctx.fillRect(s.x, y + h - 12, s.w, 12);
+  }
+  ctx.restore();
+  // Vollstaendige Tropfen/Wurzeln unter freier Unterseite
+  for (const s of botSegs) {
+    const wxStart = wx0 + (s.x - x);
+    for (let gx = Math.floor(wxStart / 41) * 41;
+         gx < wxStart + s.w + 41; gx += 41) {
+      const jx = sx(gx + hash2(gx, 12, 101) * 22);
+      if (jx < s.x + 4 || jx > s.x + s.w - 4) continue;
+      const len = 7 + hash2(gx, 14, 101) * 9;
+      ctx.fillStyle = mat === 'snow' ? 'rgba(220,240,255,.92)'
+        : shade(ground, -0.28);
+      ctx.beginPath();
+      ctx.moveTo(jx - 3.4, y + h); ctx.lineTo(jx, y + h + len);
+      ctx.lineTo(jx + 3.4, y + h); ctx.closePath(); ctx.fill();
     }
   }
 }
-// ---------- Bloecke: plastisch, 2.5D, gecachte Sprites ------
+export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
+  const { x, y, w, unit } = run;
+  const h = unit / 2;
+  const mat = terrainMaterial(theme);
+  const top = theme.top || '#2fbf4a';
+  const ground = mat === 'snow' ? '#a9cbe8'
+    : mat === 'sand' ? '#d9b06a'
+    : (theme.ground || '#8a4f24');
+  const accent = theme.accent || '#38e1ff';
+  const wx0 = run.worldX ?? x;
+  ctx.fillStyle = 'rgba(6,9,16,.32)';
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2 + 7, y + h + 15,
+    Math.max(24, w * 0.48), 6.4, 0, 0, 7);
+  ctx.fill();
+  const dx3 = 9, dy3 = 9;
+  const tg = ctx.createLinearGradient(x, y - dy3, x + w, y);
+  tg.addColorStop(0, shade(top, 0.55)); tg.addColorStop(1, shade(top, 0.34));
+  ctx.fillStyle = tg; ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + dx3, y - dy3);
+  ctx.lineTo(x + w + dx3, y - dy3); ctx.lineTo(x + w, y);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = shade(ground, -0.48); ctx.beginPath();
+  ctx.moveTo(x + w, y); ctx.lineTo(x + w + dx3, y - dy3);
+  ctx.lineTo(x + w + dx3, y + h - dy3); ctx.lineTo(x + w, y + h);
+  ctx.closePath(); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const base = ctx.createLinearGradient(0, y, 0, y + h);
+  base.addColorStop(0, shade(ground, 0.26));
+  base.addColorStop(0.55, ground);
+  base.addColorStop(1, shade(ground, -0.44));
+  ctx.fillStyle = base; ctx.fillRect(x, y, w, h);
+  // Material am Stueck: Schichten/Rippen/Leitung durchgehend
+  if (mat === 'earth' || mat === 'sand' || mat === 'snow') {
+    ctx.strokeStyle = mat === 'snow' ? 'rgba(90,150,210,.4)'
+      : 'rgba(40,20,8,.34)';
+    ctx.lineWidth = 3;
+    for (const off of [17, 21]) {
+      ctx.beginPath();
+      for (let px = x; px <= x + w; px += 20) {
+        const py = y + off + Math.sin((wx0 + px - x) * 0.04 + off) * 1.8;
+        px === x ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  } else {
+    ctx.strokeStyle = alpha(accent, 0.32); ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18);
+    ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18);
+    ctx.stroke();
+  }
+  const cg = ctx.createLinearGradient(0, y, 0, y + 13);
+  cg.addColorStop(0, shade(top, 0.5)); cg.addColorStop(0.55, top);
+  cg.addColorStop(1, shade(top, -0.3));
+  ctx.fillStyle = cg; ctx.fillRect(x, y, w, 12);
+  ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fillRect(x, y, w, 2.6);
+  if (mat === 'earth') {
+    ctx.strokeStyle = shade(top, 0.38); ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    for (let gx = Math.floor(wx0 / 13) * 13; gx < wx0 + w + 13; gx += 13) {
+      const px = x + (gx - wx0) + hash2(gx, 4, 89) * 8;
+      ctx.beginPath(); ctx.moveTo(px, y + 4);
+      ctx.quadraticCurveTo(px + 2, y - 3,
+        px + (hash2(gx, 6, 89) - 0.5) * 7, y - 6 - hash2(gx, 8, 89) * 5);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(x, y, 4, h);
+  ctx.fillStyle = 'rgba(6,9,16,.30)'; ctx.fillRect(x + w - 5, y, 5, h);
+  const ug = ctx.createLinearGradient(0, y + h - 9, 0, y + h);
+  ug.addColorStop(0, 'rgba(6,9,16,0)'); ug.addColorStop(1, 'rgba(6,9,16,.55)');
+  ctx.fillStyle = ug; ctx.fillRect(x, y + h - 9, w, 9);
+  ctx.restore();
+  // Traeger nur an Enden und alle ~4 Tiles, nicht je Block
+  ctx.fillStyle = shade(ground, -0.34);
+  const supports = new Set([x + 7, x + w - 12]);
+  for (let gx = Math.ceil(wx0 / (unit * 4)) * unit * 4;
+       gx < wx0 + w; gx += unit * 4) supports.add(x + (gx - wx0) - 2.5);
+  for (const px of supports)
+    if (px > x + 2 && px < x + w - 7) ctx.fillRect(px, y + h - 8, 5, 8);
+  // Schwebe-Licht als eine durchgehende Linie
+  ctx.fillStyle = alpha(accent, 0.55 + Math.sin(t * 3 + wx0 * 0.01) * 0.2);
+  ctx.fillRect(x + 3, y + h - 3, Math.max(0, w - 6), 2.4);
+}
+
+// ---------- Spezial-Bloecke: plastisch, 2.5D, gecacht ------
 const blockCache = new Map();
 export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind) {
   const key = `${b.ch}|${theme.deco || ''}|${theme.ground}|${theme.top}|${used ? 1 : 0}|${itemKind || ''}|${(b.tx + b.ty) % 3}`;
@@ -4023,12 +4587,21 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
 // richtung), beim Laden kleine blaue Energieblitze in und um
 // den Ball, bei voller Ladung gelbe Blitze. Sichtbarer Radius
 // = Hitbox-Radius.
-export function drawChargeBall(ctx, x, y, r, ratio, t, dir) {
+export function drawChargeBall(ctx, x, y, r, ratio, t, dir, rearX = null) {
   const full = ratio >= 1;
   const bolt = full ? '#fde047' : '#38bdf8';
   const core1 = full ? '#fef9c3' : '#e0f2fe';
   const core2 = full ? '#f59e0b' : '#2563eb';
   ctx.save();
+  // Beim Laden beginnt der Ball am Kanonenausgang (Leon):
+  // Auch Glow und Blitze duerfen nicht hinter die Muendung
+  // ragen, deshalb an der Muendungsebene clippen.
+  if (Number.isFinite(rearX)) {
+    ctx.beginPath();
+    if (dir >= 0) ctx.rect(rearX, y - r * 2.2, r * 3.4, r * 4.4);
+    else ctx.rect(rearX - r * 3.4, y - r * 2.2, r * 3.4, r * 4.4);
+    ctx.clip();
+  }
   // Aussen-Glow (Alpha-Flaeche statt shadowBlur)
   ctx.fillStyle = full ? 'rgba(253,224,71,.20)' : 'rgba(56,189,248,.18)';
   ctx.beginPath(); ctx.arc(x, y, r * 1.18, 0, 7); ctx.fill();

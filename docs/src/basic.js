@@ -6,16 +6,20 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-53';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-54';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
-  drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
+  drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
+  terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind,
+  BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand }
-  from './art.js?v=online-53';
+  from './art.js?v=online-54';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind,
+  BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
+  terrainMaterial,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-53';
+  from './online.js?v=online-54';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -464,43 +468,39 @@ export const percentDamageFor = kind =>
 // Druck sofort (kein zweiter Druck, kein Auto-Feuer bei Voll).
 // Schild ODER frisches Links/Rechts speichern die Ladung;
 // Links/Rechts loest dabei das Ausweichen aus (Leon).
-// Charge-Ball (Leon, 2026-12-28): viel groesser, doppelte
-// Ladezeit 2,4 s, doppelter Schaden max. 60 %, linear.
-// Radius waechst spaet (kubisch): bis 30 % Schaden (halbe
-// Ladung, r=12, Unterkante y+42) kann man sich darunter
-// durchducken, darueber trifft er Duckende. Voll r=62:
-// Unterkante beruehrt den Boden (Schulter y+30 + 62 = y+92)
-// und der Ball ragt hinter den Schuetzen, trifft also auch
-// einen von hinten Hineingeclippten beim Vorwaertsschuss.
+// Charge-Ball (Leon, 2026-12-28/29): viel groesser,
+// doppelte Ladezeit 2,4 s, doppelter Schaden max. 60 %.
+// Der Radius waechst ab jetzt LINEAR mit derselben
+// Vergroesserung bis zum Ende (nicht lange klein und dann
+// ploetzlich gross): r = 6 + 56 * Ladeanteil. Voll r=62,
+// Unterkante beruehrt den Boden (Schulter y+30 + 62 = y+92).
 export const CHARGE_SPEC = Object.freeze({
   duration: 2.4, maxPercentDamage: 60, airSpeedFactor: 0.10,
-  radiusMin: 6, radiusMax: 62, duckUnderDamage: 30,
+  radiusMin: 6, radiusMax: 62, duckUnderDamage: 6,
 });
 export const chargeBallRadius = ratio => CHARGE_SPEC.radiusMin +
   (CHARGE_SPEC.radiusMax - CHARGE_SPEC.radiusMin) *
-  Math.pow(Math.max(0, Math.min(1, ratio || 0)), 3.4);
+  Math.max(0, Math.min(1, ratio || 0));
 export const chargeRatio = chargeT => Math.max(0, Math.min(1,
   (chargeT || 0) / CHARGE_SPEC.duration));
 export const chargePercentDamage = chargeT => chargeT > 0
   ? Math.max(1, clampPercentDamage(
       CHARGE_SPEC.maxPercentDamage * chargeRatio(chargeT)))
   : 0;
-// Lade-Kugel am Ausgang der Waffe (Leon, Korrektur
-// 2026-12-29): nicht in der Mitte des Waffenendstuecks,
-// sondern an der Muendung, sodass sie aus dem Ende der
-// Waffe herauslaedt (Mittelpunkt vor der Muendung, Ball
-// beruehrt die Muendung). Gezeichnet
-// wird sie HINTER dem eigenen Character, damit eine grosse
-// Kugel den Hintergrund verdeckt, nie den Character; der
-// Character ist immer davor sichtbar. Gespeicherte Ladung
+// Lade-Kugel am Ausgang der Kanone (Leon, Korrektur
+// 2026-12-29): Sie beginnt exakt am Ausgang, nicht dahinter.
+// Die hintere Ballkante liegt tangential an der Muendung,
+// der Mittelpunkt also einen Radius davor. Gezeichnet wird
+// sie vor dem Hintergrund, aber die Kanone bleibt davor
+// sichtbar. Gespeicherte Ladung
 // zeigt KEINEN Ball mehr, sondern blinkt vorne an der Waffe
 // (blau = Teil-Ladung, gelb = voll, Tempo/Staerke = Stufe).
 export function chargeBallCenter(p, ratio = chargeRatio(p?.chargeT)) {
   const sh = shoulderPoint(p);
   const r = chargeBallRadius(ratio);
   const muzzleX = sh.x + (p.face || 1) * ARM_LENGTH;
-  return { x: muzzleX + (p.face || 1) * r * -0.02, y: sh.y,
-    muzzleX, r, ratio };
+  return { x: muzzleX + (p.face || 1) * r, y: sh.y,
+    muzzleX, rearX: muzzleX, r, ratio };
 }
 export function chargeVisual(p, t = 0) {
   const ratio = chargeRatio(p?.chargeT);
@@ -1570,6 +1570,7 @@ export function makePlayer(id, x) {
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
     screwStunT: 0, screwOffsetX: 0, screwOffsetY: 0,
     coffinT: 0, coffinBy: -1, coffinAttacker: null, hitAnimT: 0,
+    portalCd: 0, portalCount: 0, portalInside: '__spawn__',
     sprites: 0, coins: 0, cans: 0, powerHits: 0, powerT: 0,
     drinkT: 0, drinkQueue: 0, canStunT: 0, eatT: 0, vomitT: 0,
     lives: 5, roundWins: 0,
@@ -1604,21 +1605,135 @@ const ENEMY_ROSTERS = {
   cave:['ghost','spiky','walker','lavaBubble','turtle','flyer'],
   underground:['walker','turtle','spiky','ghost','plant','flyer'],
 };
+
+// Portale wie in V1, jetzt zugaenglich (Leon, 2026-12-29):
+// P-Sockel werden zu Paaren gruppiert; Spieler koennen jedes
+// Portal beidseitig benutzen und kommen immer am zugehoerigen
+// Ausgangsportal heraus. Die Portal-Pflanze kommt dagegen
+// immer nur aus Seite A desselben Paares, wechselt nie die
+// Seite und schaut in festem Rhythmus rein/raus.
+export const PORTAL_SPEC = Object.freeze({
+  cooldown: 1.1, rhythm: 3.8, mouthHalfWidth: 34,
+  mouthHeight: 96, exitVy: -460,
+});
+export function portalPairsForMap(map) {
+  if (!map?.grid?.length || map.id === 'arena') return [];
+  setActiveMap(map);
+  const columns = new Map();
+  map.grid.forEach((row, ty) => [...row].forEach((ch, tx) => {
+    if (ch !== 'P') return;
+    const col = columns.get(tx) || { tx, minTy: ty, maxTy: ty };
+    col.minTy = Math.min(col.minTy, ty);
+    col.maxTy = Math.max(col.maxTy, ty);
+    columns.set(tx, col);
+  }));
+  const groups = [];
+  for (const col of [...columns.values()].sort((a,b)=>a.tx-b.tx)) {
+    const last = groups[groups.length - 1];
+    if (last && col.tx === last.maxTx + 1 &&
+        col.minTy <= last.maxTy + 1 && col.maxTy >= last.minTy - 1) {
+      last.maxTx = col.tx;
+      last.minTy = Math.min(last.minTy, col.minTy);
+      last.maxTy = Math.max(last.maxTy, col.maxTy);
+    } else groups.push({ minTx: col.tx, maxTx: col.tx,
+      minTy: col.minTy, maxTy: col.maxTy, synthetic: false });
+  }
+  const syntheticAt = fraction => {
+    let tx = Math.max(2, Math.min(map.width - 3,
+      Math.round(map.width * fraction)));
+    for (const sp of map.spawns || [])
+      if (Math.abs(tx - sp) < 4) tx = Math.min(map.width - 3, tx + 6);
+    const top = surfaceYAtTile(tx);
+    return { minTx: tx, maxTx: tx + 1,
+      minTy: Math.round(top / UNIT), maxTy: Math.round(top / UNIT),
+      synthetic: true };
+  };
+  if (!groups.length) groups.push(syntheticAt(0.22), syntheticAt(0.78));
+  else if (groups.length === 1) {
+    const firstX = (groups[0].minTx + groups[0].maxTx) / 2;
+    groups.push(syntheticAt(firstX < map.width / 2 ? 0.78 : 0.22));
+  }
+  const portals = groups.map(g => ({
+    x: (g.minTx + g.maxTx + 1) * UNIT / 2,
+    top: g.minTy * UNIT,
+    base: (g.maxTy + 1) * UNIT,
+    synthetic: !!g.synthetic,
+  })).sort((a,b)=>a.x-b.x);
+  const pairs = [];
+  for (let i = 0; i + 1 < portals.length; i += 2) {
+    const pair = pairs.length;
+    const a = { ...portals[i], pair, side: 'a', enemyExit: true };
+    const b = { ...portals[i + 1], pair, side: 'b', enemyExit: false };
+    // Keine Zirkelreferenz: Online-Snapshot ist JSON.
+    pairs.push({ pair, a, b, enemyExit: a });
+  }
+  return pairs;
+}
+export function portalListForMap(map) {
+  return portalPairsForMap(map).flatMap(pair => [pair.a, pair.b]);
+}
+export function updatePortals(state, dt) {
+  if (!state) return false;
+  if (!state.portals) state.portals = portalPairsForMap(state.map);
+  state.portalFx = (state.portalFx || [])
+    .filter(fx => (fx.t -= dt) > 0);
+  let teleported = false;
+  for (const p of state.players || []) {
+    p.portalCd = Math.max(0, (p.portalCd || 0) - dt);
+    const cx = p.x + p.w / 2, feet = p.y + p.h;
+    let inside = '';
+    for (const pair of state.portals) for (const portal of [pair.a, pair.b])
+      if (Math.abs(loopDelta(portal.x, cx)) <= PORTAL_SPEC.mouthHalfWidth &&
+          feet >= portal.top - PORTAL_SPEC.mouthHeight &&
+          feet <= portal.top + 8) inside = `${pair.pair}:${portal.side}`;
+    // Nur beim Hineingehen teleportieren: Spawn/Ausgang im
+    // Portal loest keine Endlosschleife aus (Leon).
+    const entered = inside && p.portalInside !== '__spawn__' && inside !== p.portalInside;
+    p.portalInside = inside;
+    if (!entered || p.portalCd > 0 || p.out || p.away || p.coffinT > 0 ||
+        p.heldBy >= 0 || p.screwStunT > 0 || p.football ||
+        p.reconnectT > 0) continue;
+    for (const pair of state.portals) for (const portal of [pair.a, pair.b]) {
+      if (inside !== `${pair.pair}:${portal.side}`) continue;
+      const dest = portal.side === 'a' ? pair.b : pair.a;
+      p.x = wrapX(dest.x - p.w / 2);
+      p.y = dest.top - p.h - 2;
+      p.vy = PORTAL_SPEC.exitVy;
+      p.grounded = false; p.climbing = false; p.ladder = null;
+      p.poundPhase = ''; p.poundT = 0;
+      p.portalCd = PORTAL_SPEC.cooldown;
+      p.portalInside = `${pair.pair}:${dest.side}`;
+      p.portalCount = (p.portalCount || 0) + 1;
+      p.invuln = Math.max(p.invuln || 0, 0.4);
+      state.portalCount = (state.portalCount || 0) + 1;
+      state.portalFx.push(
+        { x: portal.x, y: portal.top - 48, t: 0.45, pair: pair.pair },
+        { x: dest.x, y: dest.top - 48, t: 0.45, pair: pair.pair });
+      bumpMoveSound(state, 'portal');
+      state.message = '🌀 Portal!';
+      teleported = true;
+      break;
+    }
+    if (teleported) break;
+  }
+  return teleported;
+}
+
 export function makeEnemies(map, count, spawns = []) {
   const n = Math.max(0, Math.min(50, Math.round(count ?? 6)));
   if (!n) return [];
   const roster = ENEMY_ROSTERS[map.id] ||
     ['walker','flyer','turtle','walker','spiky','ghost'];
-  const portals = [], pits = [];
+  const portalPairs = portalPairsForMap(map), pits = [];
+  const usedPlantPairs = new Set();
   (map.grid || []).forEach((row, ty) => {
     [...row].forEach((ch, tx) => {
-      if (ch === 'P') portals.push([tx, ty]);
       if (ch === 'H') pits.push([tx, ty]);
     });
   });
   const out = [];
   for (let i = 0; i < n; i++) {
-    const type = roster[i % roster.length];
+    let type = roster[i % roster.length];
     let tile = Math.floor((i + 1) * map.width / (n + 1)) + (i % 3);
     for (const sp of spawns) if (Math.abs(tile - sp) < 3) tile += 4;
     tile = ((tile % map.width) + map.width) % map.width;
@@ -1629,9 +1744,20 @@ export function makeEnemies(map, count, spawns = []) {
       deathT: 0, respawnT: 0, exposed: type === 'plant' ? 0 : 1,
       waitT: 0.6 + ((i * 0.37) % 1) * 1.4, biteT: 0, biteCd: 0,
       biteHitDone: false, lungeDir: 1, frozen: false };
-    if (type === 'plant' && portals.length) {
-      const [tx, ty] = portals[i % portals.length];
-      e.spawnX = tx * UNIT + 3; e.spawnY = ty * UNIT - e.h;
+    if (type === 'plant') {
+      // Genau eine Pflanze je Paar, immer nur Ausgang A.
+      const pair = portalPairs.find(q => !usedPlantPairs.has(q.pair));
+      if (!pair) {
+        type = 'walker'; e.type = type; e.name = ENEMY_NAMES[type];
+        e.exposed = 1; e.spawnX = e.x;
+        e.spawnY = surfaceYAtTile(tile) - e.h;
+      } else {
+        usedPlantPairs.add(pair.pair);
+        e.portalPair = pair.pair; e.portalSide = 'a';
+        e.phase = 0; e.portalCycle = 0;
+        e.spawnX = pair.enemyExit.x - e.w / 2;
+        e.spawnY = pair.enemyExit.top - e.h;
+      }
     } else if (type === 'lavaBubble' && pits.length) {
       const [tx, ty] = pits[i % pits.length];
       e.spawnX = tx * UNIT + 3; e.spawnY = ty * UNIT - e.h + 14;
@@ -1668,6 +1794,7 @@ function resetEnemy(e) {
   e.dir = -1; e.vx = -ENEMY_SPEED[e.type]; e.vy = 0;
   e.state = 'walk'; e.hp = 1; e.deathT = 0; e.grounded = false;
   e.exposed = e.type === 'plant' ? 0 : 1; e.biteT = 0; e.biteCd = 0;
+  if (e.type === 'plant') { e.phase = 0; e.portalCycle = 0; }
   e.waitT = 0.8; e.frozen = false;
 }
 export function killEnemy(state, e, killer = null) {
@@ -1766,6 +1893,7 @@ export function makeState(mode = 'cpu', options = {}) {
     voiceVolume: Math.max(0, Math.min(1, (options.voiceVolume ?? 100) / 100)),
     players, projectiles: [],
     enemyCount: settings.enemyCount,
+    portals: portalPairsForMap(map), portalFx: [], portalCount: 0,
     enemies: makeEnemies(map, settings.enemyCount,
       map.spawns || [5, 34]),
     bombs: [], explosions: [],
@@ -2615,11 +2743,16 @@ export function updateEnemies(state, dt) {
       e.x = wrapX(e.x + e.vx * dt);
       e.y = clamp(e.y + e.vy * dt, 30, WORLD.h - UNIT - e.h);
     } else if (e.type === 'plant') {
-      const pipeTop = e.spawnY + e.h;
-      const playerNear = state.players.some(pl =>
-        Math.abs(loopDelta(e.spawnX + e.w / 2, pl.x + pl.w / 2)) < 76 &&
-        Math.abs((pl.y + pl.h) - pipeTop) < 120);
-      if (playerNear && e.phase > 0.24 && e.phase < 0.45) e.phase = 0.24;
+      // Fester Rhythmus fuer alle Portal-Gegner: kein Anhalten
+      // bei Spielernaehe, kein Seitenwechsel (Leon).
+      const cycle = Math.floor((state.t || 0) / PORTAL_SPEC.rhythm);
+      e.phase = ((state.t || 0) / PORTAL_SPEC.rhythm) % 1;
+      if (cycle !== (e.portalCycle || 0)) {
+        e.portalCycle = cycle;
+        if (state.players.some(pl =>
+          Math.abs(loopDelta(e.spawnX, pl.x)) < 760))
+          bumpMoveSound(state, 'portalpeek');
+      }
       const t = e.phase;
       e.exposed = t < 0.28 ? 0 : t < 0.45 ? (t - 0.28) / 0.17
         : t < 0.78 ? 1 : t < 0.95 ? 1 - (t - 0.78) / 0.17 : 0;
@@ -3858,8 +3991,8 @@ export function stepPlayer(state, p, input, dt) {
     const percentDamage = chargePercentDamage(p.chargeT);
     const r = chargeBallRadius(ratio);
     const sh = shoulderPoint(p);
-    // Zentrum = Kanonenspitze: voller Ball beruehrt den Boden
-    // und ragt hinter den Schuetzen (Leon).
+    // Hintere Ballkante = Kanonenausgang: voller Ball
+    // beruehrt den Boden und beginnt vor der Muendung (Leon).
     state.projectiles.push({ kind:'charge', owner:p.id,
       x:chargeBallCenter(p, ratio).x, y:sh.y,
       prevX:p.x + p.w / 2, originX:p.x + p.w / 2,
@@ -5228,6 +5361,7 @@ export function step(state, inputs, dt) {
       holding:p.holding, charging:p.charging };
   }
   updateBlockBallFx(state, dt); // Block-Bump + Item-Flug in Hand
+  updatePortals(state, dt); // Portale beidseitig (Leon)
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
   updateEnemies(state, dt); // Gegner wie 1.0
@@ -6213,22 +6347,27 @@ if (typeof document !== 'undefined') {
         ? { x: backElbow.x + f * 16, y: backElbow.y + 6 }
         : { x: backElbow.x - f * 5, y: backElbow.y + 22 };
       if (p.poundPhase) { backElbow.y = backShoulder.y - 20; backHand.y = backElbow.y - 20; }
-      if (p.holding && p.pummelAnimT > 0 && !drink) {
-        // Grab-Schlag fuehrt der eigene Gauntlet-Arm aus, keine
-        // darueber animierte Faust (Leon-Regel).
-        const prog = 1 - p.pummelAnimT / 0.24;
-        const reach = Math.sin(Math.min(1, prog) * Math.PI);
-        backHand = { x: backShoulder.x + f * (18 + 34 * reach),
-          y: backShoulder.y + 16 - 10 * reach };
+      if (p.holding && !drink) {
+        // Die andere Cyborg-Hand haelt den Gegner (Leon):
+        // Sie ersetzt die Hand am Character selbst, die
+        // Kanone bleibt Kanone und ist nicht die Sammelhand.
+        backHand = { x: cx + f * (p.w + 2), y: shoulder.y + 2 };
         backElbow = { x: (backShoulder.x + backHand.x) / 2,
-          y: backShoulder.y + 24 - 6 * reach };
+          y: backShoulder.y + 20 };
       }
       let elbow, hand;
       const charging = !!p.charging;
-      if (kind === 'grab') { // Greifstrahl bis zur Klaue = Hitbox
+      if (kind === 'grab') {
+        // Greifklaue ist die andere Cyborg-Hand (Leon), nicht
+        // eine zweite Hand an der Kanone. Fingerspitzen =
+        // Hitbox-Ende, Handflaeche deshalb zurueckgesetzt.
         const reach = grabReach(p) * aext;
-        hand = { x: shoulder.x + f * reach, y: shoulder.y };
-        elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
+        backHand = { x: shoulder.x + f * Math.max(0, reach - 15),
+          y: shoulder.y + 4 };
+        backElbow = { x: (backShoulder.x + backHand.x) / 2,
+          y: backShoulder.y + 34 };
+        elbow = { x: shoulder.x + f * 12, y: shoulder.y + 22 };
+        hand = { x: elbow.x + f * 18, y: elbow.y + 14 };
       } else if (['jab','jab2','jab3','fair','side','charge','missile'].includes(kind)) {
         const reach = aext * ARM_LENGTH + (kind === 'jab3' ? aext * 10 : 0);
         const lift = kind === 'jab2' ? -14 * aext : kind === 'jab3' ? -4 : 0;
@@ -6237,20 +6376,28 @@ if (typeof document !== 'undefined') {
       } else if (p.poundPhase) { // Arme hoch in der Schwebe, im Sturz angelegt
         elbow = { x: shoulder.x - f * 8, y: shoulder.y - 20 };
         hand = { x: elbow.x - f * 6, y: elbow.y - 22 };
-      } else if (p.holding) { // Kanonenarm haelt den Gegner fest
-        hand = { x: shoulder.x + f * ARM_LENGTH, y: shoulder.y };
-        elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
-      } else if (charging) { // Kanone vorgestreckt, Kugel waechst an der Spitze
+      } else if (p.holding) {
+        // Andere Hand haelt, Kanone bleibt frei (Grab-Schlag
+        // als kurzer Kanonenstoss, keine Hand an der Kanone).
+        const prog = p.pummelAnimT > 0
+          ? Math.sin(Math.min(1, 1 - p.pummelAnimT / 0.24) * Math.PI) : 0;
+        elbow = { x: shoulder.x + f * (12 + 16 * prog),
+          y: shoulder.y + 20 - 12 * prog };
+        hand = { x: elbow.x + f * (18 + 24 * prog),
+          y: elbow.y + 12 - 14 * prog };
+      } else if (charging) { // Kanone vorgestreckt, Kugel waechst am Ausgang
         hand = { x: shoulder.x + f * ARM_LENGTH, y: shoulder.y };
         elbow = { x: shoulder.x + f * DUMMY.upperArm, y: shoulder.y };
       } else if (kind === 'upenergy') {
-        // Eigener Arm wirft die Energiekugel gerade nach oben:
-        // ausholen, Hand ueber Kopf, dann folgen lassen.
+        // Die andere Cyborg-Hand wirft die Energiekugel nach
+        // oben; die Kanone bleibt angelegt (Leon).
         const throwExt = Math.max(-0.35, Math.min(1, ext));
-        elbow = { x: shoulder.x + f * (8 - throwExt * 4),
-          y: shoulder.y - 12 - Math.max(0, throwExt) * 18 };
-        hand = { x: shoulder.x + f * 4,
+        backElbow = { x: backShoulder.x + f * (14 - throwExt * 4),
+          y: backShoulder.y - 10 - Math.max(0, throwExt) * 16 };
+        backHand = { x: cx + f * 2,
           y: shoulder.y - 18 - Math.max(0, throwExt) * (ARM_LENGTH - 18) };
+        elbow = { x: shoulder.x + f * 12, y: shoulder.y + 22 };
+        hand = { x: elbow.x + f * 18, y: elbow.y + 14 };
       } else if (kind === 'dash') {
         elbow = { x: shoulder.x - f * 6, y: shoulder.y + 18 };
         hand = { x: elbow.x + f * 20, y: elbow.y + 10 };
@@ -6299,15 +6446,14 @@ if (typeof document !== 'undefined') {
           extKnee: sp(pose.extKnee), extFoot: sp(pose.extFoot),
           box: { ...pose.box, x: pose.box.x - camX } };
       }
-      // Lade-Kugel vorne an der Waffe, Mittelpunkt direkt an
-      // der Waffenspitze (Leon), aber HINTER dem eigenen
-      // Character gezeichnet: grosse Kugel verdeckt den
-      // Hintergrund, nie den Character.
+      // Lade-Kugel beginnt exakt am Kanonenausgang (Leon):
+      // hintere Kante an der Muendung, Mittelpunkt einen
+      // Radius davor, Glow/Blitze nicht hinter der Muendung.
       if (charging) {
         const vis = chargeVisual(p, state.t);
         const c = vis.center;
         drawChargeBall(ctx, c.x + shift - camX, c.y, c.r,
-          vis.ratio, state.t, f);
+          vis.ratio, state.t, f, c.rearX + shift - camX);
       }
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
@@ -6332,34 +6478,33 @@ if (typeof document !== 'undefined') {
       // Cyborg-Sammelhand (Leon): Finger passend zu jeder
       // Animation - offen fangen, schliessen, Muenze pinzen,
       // Faust beim Grab-Schlag, Klaue, Klettergriff, Winken.
-      const handAngle = a => f > 0 ? a : Math.PI - a;
+      // Ausrichtung aus Unterarm (Ellenbogen->Hand, art.js),
+      // hier nur kleine Handgelenk-Biegung (Leon 2026-12-29).
       const handPose = pocket
-        ? { action:'coin', phase:pocket.progress, t:state.t, angle:handAngle(0.75) }
+        ? { action:'coin', phase:pocket.progress, t:state.t, wristBend:f * 0.30 }
         : catchArm
         ? { action:'catch', phase:1 - (p.catchT || 0) / BLOCK_BALL_SPEC.flightSeconds,
-            t:state.t, angle:handAngle(-0.65) }
-        : p.holding && p.pummelAnimT > 0
-        ? { action:'pummel', phase:1 - p.pummelAnimT / 0.24, t:state.t, angle:handAngle(0) }
+            t:state.t, wristBend:f * -0.20 }
         : p.holding
-        ? { action:'grip', phase:0.6, t:state.t, angle:handAngle(0.4) }
+        ? { action:'grip', phase:0.6, t:state.t, wristBend:f * 0.20 }
         : p.climbing
         ? { action:'climb', phase:0.5 + Math.sin((p.climbT || 0) * 9) * 0.5,
-            t:state.t, angle:-Math.PI / 2 }
+            t:state.t, wristBend:0 }
         : p.poundPhase
-        ? { action:'pound', phase:0.5, t:state.t, angle:handAngle(-1.15) }
+        ? { action:'pound', phase:0.5, t:state.t, wristBend:0 }
         : p.wallSliding
-        ? { action:'grip', phase:0.7, t:state.t, angle:handAngle(-0.8) }
+        ? { action:'grip', phase:0.7, t:state.t, wristBend:0 }
         : p.shielding
         ? { action:'shield', phase:0.5, t:state.t }
         : kind === 'grab'
-        ? { action:'claw', phase:aext, t:state.t, angle:handAngle(0.15) }
+        ? { action:'claw', phase:aext, t:state.t, wristBend:f * 0.20 }
         : kind === 'upenergy'
         ? { action:'throw', phase:Math.max(0, Math.min(1, ext)), t:state.t,
-            angle:handAngle(-0.9) }
+            wristBend:0 }
         : kind === 'slide'
-        ? { action:'slide', phase:0.5, t:state.t, angle:handAngle(0.35) }
+        ? { action:'slide', phase:0.5, t:state.t, wristBend:f * 0.12 }
         : kind
-        ? { action:'strike', phase:aext, t:state.t, angle:handAngle(0.25) }
+        ? { action:'strike', phase:aext, t:state.t, wristBend:f * 0.10 }
         : p.damageTintT > 0
         ? { action:'hurt', phase:0.5, t:state.t }
         : !p.grounded
@@ -6449,20 +6594,9 @@ if (typeof document !== 'undefined') {
         ctx.fillStyle = 'rgba(254,240,138,.9)';
         ctx.beginPath(); ctx.arc(hand.x + f * 8, hand.y, 10, 0, 7); ctx.fill();
       }
-      if (kind === 'grab' && aext > 0.05) { // Cyborg-Klaue am Strahlende
-        ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(elbow.x, elbow.y); ctx.lineTo(hand.x, hand.y); ctx.stroke();
-        // Handflaeche zurueckgesetzt: Fingerspitzen enden
-        // exakt am Hitbox-Ende (sichtbare Laenge = Hitbox).
-        drawCyborgHand(ctx, { x: hand.x - f * 15, y: hand.y }, f,
-          design, { action:'grab', phase:aext, t:state.t,
-            angle: f > 0 ? 0 : Math.PI });
-      }
-      if (p.holding) { // Greifstrahl von der Kanonenspitze zum Gehaltenen
-        ctx.strokeStyle = suit.light; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(hand.x, hand.y);
-        ctx.lineTo(cx + f * (p.w + 6), shoulder.y); ctx.stroke();
-      }
+      // Keine zweite Cyborg-Hand an der Kanone (Leon): Grab,
+      // Halten, Werfen und Einsammeln macht nur die andere
+      // Hand am eigenen Arm; die Kanone bleibt Kanone.
       if (p.downBounceT > 0) { // Bodenschlag-Aufprall sichtbar
         ctx.strokeStyle = 'rgba(253,224,71,.95)'; ctx.lineWidth = 4;
         ctx.beginPath();
@@ -6911,17 +7045,8 @@ if (typeof document !== 'undefined') {
       ? photoCam.y - photoCam.pitch*120 - copyY
       : (drawWorld.killCenterY ?? view.h/2 + camY)) - visH/2;
     const visB = visT + visH;
-    if (graphics.quality !== 'lite' && !killVis.active) {
-      ctx.strokeStyle = graphics.quality === 'high'
-        ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 1;
-      for (let gx = visL - (((camX + visL) % UNIT + UNIT) % UNIT); gx < visR; gx += UNIT) {
-        ctx.beginPath(); ctx.moveTo(gx, visT); ctx.lineTo(gx, visB); ctx.stroke();
-      }
-      for (let gy = visT - (((visT % UNIT) + UNIT) % UNIT); gy < visB; gy += UNIT) {
-        ctx.beginPath(); ctx.moveTo(visL, gy); ctx.lineTo(visR, gy); ctx.stroke();
-      }
-    }
+    // Kein Tile-Gitter mehr (Leon): Boden ist eine
+    // zusammenhaengende Struktur, keine Bloecke nebeneinander.
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
     // Foto vertikal: Map-Periode wiederholt sich oben/unten, statt
     // leerer Raender (Leon: im schlimmsten Fall doppelt sehen).
@@ -6954,26 +7079,117 @@ if (typeof document !== 'undefined') {
           ctx.fillRect(x + 12, ry, 24, 1.6);
         }
       }
-    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-      const b = blockAt(tx, photoCam.active ? wrapTy(ty) : ty);
-      if (!b) continue;
-      b.aboveEmpty = !blockAt(tx, ty - 1);
-      b.rightEmpty = !blockAt(tx + 1, ty);
-      b.belowEmpty = !blockAt(tx, ty + 1);
-      const x = tx * UNIT - camX;
-      const y = ty * UNIT + blockBumpOffset(state, b.tx, b.ty);
-      const used = b.ch === '?' && state.usedItems?.has(`${b.tx},${b.ty}`);
-      if (killVis.active) { // Map komplett schwarz (Leon)
-        ctx.fillStyle = '#000';
-        ctx.fillRect(x, y, UNIT, b.ch === '=' ? UNIT / 2 : UNIT);
-        ctx.strokeStyle = `rgba(191,219,254,${0.10 + killVis.flicker * 0.55})`;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(x + 0.75, y + 0.75, UNIT - 1.5,
-          (b.ch === '=' ? UNIT / 2 : UNIT) - 1.5);
-        continue;
+    // Boden/Plattformen als zusammenhaengende Laeufe (Leon):
+    // keine Einzelbloecke nebeneinander, Muster laufen ueber
+    // Tile-Grenzen hinweg. Unterster Boden fuellt immer bis
+    // zum unteren Bildschirmrand (visB). Spezial-Bloecke
+    // (?, B, P, H) bleiben einzelne Objekte.
+    for (let ty = ty0; ty <= ty1; ty++) {
+      const specials = [];
+      let run = null;
+      const flushRun = () => {
+        if (!run) return;
+        const isBottom = !photoCam.active && ty === MAP.length - 1;
+        const runH = run.ch === '=' ? UNIT / 2
+          : isBottom ? Math.max(UNIT, visB - run.y + 2) : UNIT;
+        if (killVis.active) { // Map komplett schwarz (Leon)
+          ctx.fillStyle = '#000';
+          ctx.fillRect(run.x, run.y, run.w, runH);
+        } else if (run.ch === '=') {
+          drawPlatformRun(ctx, { ...run, h: runH, unit: UNIT },
+            theme, state.t);
+        } else {
+          drawTerrainRun(ctx, { ...run, h: runH, unit: UNIT },
+            theme, state.t);
+        }
+        run = null;
+      };
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const b = blockAt(tx, photoCam.active ? wrapTy(ty) : ty);
+        if (!b || (b.ch !== '#' && b.ch !== '=')) {
+          flushRun();
+          if (b) specials.push({ b, tx });
+          continue;
+        }
+        const above = blockAt(tx, photoCam.active ? wrapTy(ty - 1) : ty - 1);
+        const below = blockAt(tx, photoCam.active ? wrapTy(ty + 1) : ty + 1);
+        const isBottom = !photoCam.active && ty === MAP.length - 1;
+        const cell = {
+          x: tx * UNIT - camX, w: UNIT, tx, ty: b.ty,
+          aboveEmpty: !above,
+          belowEmpty: isBottom ? false : !below,
+          leftEmpty: blockAt(tx - 1, photoCam.active ? wrapTy(ty) : ty)?.ch !== b.ch,
+          rightEmpty: blockAt(tx + 1, photoCam.active ? wrapTy(ty) : ty)?.ch !== b.ch,
+        };
+        if (run && run.ch === b.ch &&
+            Math.abs(run.x + run.w - cell.x) < 0.5) {
+          run.w += UNIT; run.cells.push(cell);
+        } else {
+          flushRun();
+          run = { ch: b.ch, x: cell.x, y: ty * UNIT, w: UNIT,
+            worldX: tx * UNIT, worldY: ty * UNIT, cells: [cell] };
+        }
       }
-      drawBlock(ctx, b, x, y, UNIT, theme, state.t, used,
-        b.ch === '?' ? itemBoxKind(state, b.tx, b.ty) : null);
+      flushRun();
+      for (const { b, tx } of specials) {
+        b.aboveEmpty = !blockAt(tx, photoCam.active ? wrapTy(ty - 1) : ty - 1);
+        b.rightEmpty = !blockAt(tx + 1, photoCam.active ? wrapTy(ty) : ty);
+        b.belowEmpty = !blockAt(tx, photoCam.active ? wrapTy(ty + 1) : ty + 1);
+        const x = tx * UNIT - camX;
+        const y = ty * UNIT + blockBumpOffset(state, b.tx, b.ty);
+        const used = b.ch === '?' && state.usedItems?.has(`${b.tx},${b.ty}`);
+        if (killVis.active) {
+          ctx.fillStyle = '#000'; ctx.fillRect(x, y, UNIT, UNIT);
+          continue;
+        }
+        drawBlock(ctx, b, x, y, UNIT, theme, state.t, used,
+          b.ch === '?' ? itemBoxKind(state, b.tx, b.ty) : null);
+      }
+    }
+    // Portale (Leon): farbgleiches Paar, rotierender Ring,
+    // Seite A mit Blatt-Markierung = einziger Gegner-Ausgang.
+    for (const pair of killVis.active ? [] : state.portals || portalPairsForMap(activeMap)) {
+      const colors = ['#22c55e','#38bdf8','#e879f9','#f59e0b','#a78bfa'];
+      const color = colors[pair.pair % colors.length];
+      for (const portal of [pair.a, pair.b]) {
+        const px = nearestLoopX(portal.x, camX + view.w / 2) - camX;
+        if (px < visL - 90 || px > visR + 90) continue;
+        const cy = portal.top - 48;
+        if (portal.synthetic) { // Sockel wie V1-Roehre
+          ctx.fillStyle = '#166534'; ctx.fillRect(px - 38, portal.top, 76, 18);
+          ctx.fillStyle = '#22c55e'; ctx.fillRect(px - 42, portal.top - 8, 84, 14);
+          ctx.fillStyle = '#14532d'; ctx.fillRect(px - 30, portal.top + 18, 60, 30);
+        }
+        const pulse = 1 + Math.sin(state.t * 4 + pair.pair) * 0.04;
+        const grad = ctx.createRadialGradient(px, cy, 4, px, cy, 48);
+        grad.addColorStop(0, 'rgba(255,255,255,.35)');
+        grad.addColorStop(0.38, color + '55');
+        grad.addColorStop(1, 'rgba(15,23,42,.72)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.ellipse(px, cy, 32 * pulse, 47 * pulse, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = color; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.ellipse(px, cy, 34 * pulse, 49 * pulse, 0, 0, 7); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.4;
+        for (let i = 0; i < 3; i++) {
+          const a0 = state.t * (portal.side === 'a' ? 2.4 : -2.4) + i * 2.1;
+          ctx.beginPath();
+          ctx.ellipse(px, cy, 25, 39, 0, a0, a0 + 1.15); ctx.stroke();
+        }
+        if (portal.enemyExit) {
+          ctx.fillStyle = '#dcfce7'; ctx.strokeStyle = '#166534'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(px + 37, cy - 50, 12, 8, -0.6, 0, 7);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#166534'; ctx.font = 'bold 11px system-ui';
+          ctx.textAlign = 'center'; ctx.fillText('🌱', px + 37, cy - 46);
+        }
+      }
+    }
+    for (const fx of killVis.active ? [] : state.portalFx || []) {
+      const px = nearestLoopX(fx.x, camX + view.w / 2) - camX;
+      const prog = 1 - fx.t / 0.45;
+      ctx.strokeStyle = `rgba(103,232,249,${1 - prog})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(px, fx.y, 18 + prog * 34,
+        28 + prog * 48, 0, 0, 7); ctx.stroke();
     }
     // Bruchstuecke zerbrochener Bloecke (sichtbar, Leon)
     for (const fx of killVis.active ? [] : state.blockBreakFx || []) {
@@ -7990,7 +8206,8 @@ if (typeof document !== 'undefined') {
         shieldblock:[520,340,.12], parry:[1568,2093,.16],
         explosion:[140,45,.40], tank:[330,220,.14],
         headbonk:[220,90,.16], itemfly:[520,1040,.20],
-        itemcatch:[740,520,.10], pocket:[660,990,.14] }[kind] || [400,600,.1];
+        itemcatch:[740,520,.10], pocket:[660,990,.14],
+        portal:[520,1040,.28], portalpeek:[300,620,.18] }[kind] || [400,600,.1];
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -8915,8 +9132,8 @@ if (typeof document !== 'undefined') {
         : { elbow:{x:cx+18,y:50}, hand:{x:cx+30,y:68} },
       headTilt: 0, t: performance.now() / 1000,
       handPose: pose === 'win'
-        ? { action:'wave', phase:0.5, t:performance.now() / 1000, angle:-Math.PI / 2 }
-        : ext ? { action:'strike', phase:1, t:0, angle:0.25 }
+        ? { action:'wave', phase:0.5, t:performance.now() / 1000, wristBend:0.25 }
+        : ext ? { action:'strike', phase:1, t:0, wristBend:0.10 }
         : run ? { action:'run', phase:0.5, t:performance.now() / 1000 }
         : { action:'idle', phase:0, t:performance.now() / 1000 },
     });
@@ -8932,5 +9149,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-53',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-54',{updateViaCache:'none'}).catch(() => {});
 }
