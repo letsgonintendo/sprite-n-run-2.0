@@ -1,8 +1,12 @@
-// Musik (V10.1 Banger-Produktion): eigene Songs per WebAudio — keine
-// 8-Bit-Chiptunes mehr, sondern satte Drums (Kick/Snare/Hats mit Noise
-// und Filtern), Sub-Bass, Akkord-Pads, Lead mit Vibrato/Detune,
-// Arpeggios, Reverb/Delay, Master-Kompressor und
-// Stereo-Breite. Genre pro Map siehe MUSIC_GENRES. Ursprünglich V8/V8.1:
+// Musik (online-41, Leon): richtige Soundtracks statt 8-Bit. Eigene
+// Kompositionen, synthetisiertes Orchester (Streicher-Ensemble, Hoerner/
+// Blechblaeser, Holzblaeser, Chor-Formanten, Harfe, Celesta/Glocken,
+// Pauken, Pizzicato) je Map passend arrangiert; Weihnachtsmarkt mit
+// Glocken/Streichern/Chor, Cyberpunk-Stadt als dunkler Industrial-Electro
+// (verzerrter Puls-Bass, Supersaw-Arp, Metal-Percussion) und das Intro/
+// Main Theme als eigener Elektro-Orchester-Titel. Nur von Leons
+// Referenz-Stimmung inspiriert, keine Melodie uebernommen. Genre pro Map
+// siehe MUSIC_GENRES. Ursprünglich V8/V8.1:
 // Samples, keine fremden Melodien. Jedes Thema wird aus seinem 4- bzw.
 // 8-taktigen Kern zu einem langen Track ausgebaut: 2 Takte Intro, dann
 // A / B / A' / B' mit je 8 Takten (Transposition in der Skala, Oktav- und
@@ -163,29 +167,27 @@ const musDrumsLounge = ['x.......x.......', '..x...x...x...x.', '...............
 const musDrumsSynthwave = ['x...x...x...x...', '..x...x...x...x.', '....x.......x...'];
 
 export const MUSIC_THEMES = {
-  // Main Theme: peppiger Ohrwurm-Hook (8 Takte, Motiv-Wiederholung mit
-  // Variation, treibender Bass, dichte Drums, Harmonie-Stimme im Engine).
-  menu: musTheme('menu', 'Main Theme', 134, 48, 'pentaMajor',
-    { lead: 'square', bass: 'triangle', arp: 'square' },
-    '4 . 4 3 | 2 . 3 . | 4 . 4 5 | 4 3 2 . | 4 . 4 3 | 2 . 3 4 | 5 . 4 3 | 2 3 4 . | ' +
-    '4 . 4 3 | 2 . 3 . | 4 . 4 5 | 6 5 4 . | 5 . 4 3 | 2 . 3 4 | 3 2 1 2 | 0 . . .',
-    '0 . 0 3 | 0 . 0 3 | 4 . 4 3 | 2 . 2 . | 0 . 0 3 | 0 . 0 3 | 4 . 3 . | 2 . 3 . | ' +
-    '0 . 0 3 | 0 . 0 3 | 4 . 4 3 | 3 . 3 . | 2 . 2 3 | 4 . 4 . | 3 . 2 . | 0 . . .',
-    '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 1 | . 2 . 3 | . 2 . 3 | . 4 . 3 | . 2 . 3 | ' +
-    '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 5 . 4 | . 4 . 3 | . 3 . 4 | . 2 . 1 | . 0 . .',
+  // Main Theme / Intro (online-41): eigener dunkler Elektro-Orchester-
+  // Titel — tiefer Puls-Bass, sparse Moll-Motiv in Hoernern/Streichern,
+  // Chor-Flaechen. Nur Stimmungs-Inspiration, eigene Melodie.
+  menu: musTheme('menu', 'Main Theme', 112, 45, 'minor',
+    { lead: 'sawtooth', bass: 'sawtooth', arp: 'triangle' },
+    '7 . . . | . . 10 . | 9 . 7 . | . . . . | 7 . . . | . . 12 . | 10 9 7 . | 4 . . . | ' +
+    '7 . . . | . . 10 . | 9 . 12 . | 14 . 12 . | 10 . 9 . | 7 . 5 . | 4 . 2 . | 0 . . .',
+    '0 0 . 0 | 0 . 0 . | 5 5 . 5 | 5 . 5 . | 3 3 . 3 | 3 . 3 . | 4 4 . 4 | 4 . 4 . | ' +
+    '0 0 . 0 | 0 . 0 . | 5 5 . 5 | 5 . 5 . | 3 3 . 3 | 3 . 3 . | 4 . 4 . | 0 . . .',
+    '. . 7 . | . . 10 . | . . 9 . | . . 7 . | . . 7 . | . . 12 . | . . 10 . | . . 9 . | ' +
+    '. . 7 . | . . 10 . | . . 12 . | . . 14 . | . . 12 . | . . 10 . | . . 9 . | . . 7 .',
     musDrumsDriving),
 
-  // Einstellungen: Lounge-/Bossa-Version des Main Themes – exakt der
-  // erkennbare Hook (erste 8 Takte), aber 92 statt 134 BPM, leichter
-  // Swing, Sinus/Triangle statt Square (E-Piano/Vibraphon-artig),
-  // weicher Bass, fast keine Drums. Loop wie alle Tracks (34 Takte,
-  // 32 Takte Loop nach dem Intro).
-  settings: musTheme('settings', 'Einstellungen (Lounge)', 92, 48, 'pentaMajor',
-    { lead: 'sine', bass: 'sine', arp: 'triangle' },
-    '4 . 4 3 | 2 . 3 . | 4 . 4 5 | 4 3 2 . | 4 . 4 3 | 2 . 3 4 | 5 . 4 3 | 2 3 4 .',
-    '0 . . 3 | 0 . . 3 | 4 . . 3 | 2 . . . | 0 . . 3 | 0 . . 3 | 4 . 3 . | 2 . 3 .',
-    '. 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 1 | . 2 . 3 | . 2 . 3 | . 3 . 4 | . 2 . 3',
-    musDrumsLounge, 0.16, { soft: true }),
+  // Einstellungen: ruhige Orchester-Lounge-Version desselben Main-Themes
+  // (Klavier/Harfe/Streicher, 84 BPM, fast keine Percussion).
+  settings: musTheme('settings', 'Einstellungen (Lounge)', 84, 45, 'minor',
+    { lead: 'triangle', bass: 'sine', arp: 'triangle' },
+    '7 . . . | . . 10 . | 9 . 7 . | . . . . | 7 . . . | . . 12 . | 10 9 7 . | 4 . . .',
+    '0 . . . | . . 0 . | 5 . . . | . . 5 . | 3 . . . | . . 3 . | 4 . . . | 0 . . .',
+    '. . 7 . | . . 10 . | . . 9 . | . . 7 . | . . 7 . | . . 12 . | . . 10 . | . . 9 .',
+    musDrumsLounge, 0.08, { soft: true }),
 
   grassland: musTheme('grassland', 'Grasland', 132, 43, 'major',
     { lead: 'square', bass: 'triangle', arp: 'square' },
@@ -298,7 +300,7 @@ export const MUSIC_THEMES = {
   // darüber, Four-on-the-Floor-Drums. Wie alle Tracks 34 Takte mit
   // 2 Takten Intro (Pad/Bass, kein Lead) + 32 Takten nahtlosem Loop.
   // Themen-Id = Course-Id, themeForCourse('cybercity') trifft direkt.
-  cybercity: musTheme('cybercity', 'Cyberpunk-Stadt', 112, 45, 'minor',
+  cybercity: musTheme('cybercity', 'Cyberpunk-Stadt', 126, 45, 'minor',
     { lead: 'sawtooth', bass: 'sawtooth', arp: 'square' },
     '7 . . 10 | 9 . 7 . | 5 . . 7 | 4 . . . | 7 . . 10 | 12 . 10 9 | 7 . 5 4 | 2 . 0 .',
     '0 0 7 0 | 0 0 7 0 | 5 5 12 5 | 5 5 12 5 | 3 3 10 3 | 3 3 10 3 | 4 4 11 4 | 4 4 11 4',
@@ -333,30 +335,31 @@ MUSIC_THEMES.settings.snare.fill(0);
 // perfekt zur Map passend. Parameter steuern die Synthese unten.
 // ---------------------------------------------------------------------------
 export const MUSIC_GENRES = {
-  menu:       { genre: 'Dojo-Banger (Taiko/Shamisen)',            drive: 0.9,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.8,  hats: 0.8 },
-  settings:   { genre: 'Dojo-Lounge (Shamisen)',    drive: 0.15, pad: 0.7,  verb: 0.5,  delay: 0.2,  sub: 0.4,  hats: 0.25 },
-  grassland:  { genre: 'Funky Pop',             drive: 0.85, pad: 0.45, verb: 0.3,  delay: 0.2,  sub: 0.75, hats: 0.9 },
-  underground:{ genre: 'Dub / Grime',           drive: 0.7,  pad: 0.35, verb: 0.65, delay: 0.55, sub: 1.0,  hats: 0.5 },
-  ice:        { genre: 'Ambient-Pop',           drive: 0.35, pad: 0.9,  verb: 0.8,  delay: 0.45, sub: 0.5,  hats: 0.35 },
-  portal:     { genre: 'Electro-Swing',         drive: 0.85, pad: 0.4,  verb: 0.3,  delay: 0.2,  sub: 0.7,  hats: 0.9 },
-  castle:     { genre: 'Dark Synth',            drive: 0.8,  pad: 0.6,  verb: 0.55, delay: 0.3,  sub: 0.9,  hats: 0.6 },
-  ghost:      { genre: 'Dark Ambient / Trap',   drive: 0.55, pad: 0.8,  verb: 0.9,  delay: 0.5,  sub: 1.0,  hats: 0.65 },
-  fortress:   { genre: 'Orchestral-Episch',     drive: 0.9,  pad: 0.85, verb: 0.7,  delay: 0.25, sub: 0.85, hats: 0.55 },
-  sky:        { genre: 'Uplifting Trance-Pop',  drive: 0.9,  pad: 0.8,  verb: 0.6,  delay: 0.4,  sub: 0.8,  hats: 0.95 },
-  desert:     { genre: 'Oriental-Electronic',   drive: 0.75, pad: 0.55, verb: 0.5,  delay: 0.4,  sub: 0.85, hats: 0.7 },
-  jungle:     { genre: 'Afrobeat / Percussion', drive: 0.9,  pad: 0.4,  verb: 0.35, delay: 0.25, sub: 0.85, hats: 1.0 },
-  beach:      { genre: 'Tropical House',        drive: 0.8,  pad: 0.6,  verb: 0.45, delay: 0.35, sub: 0.8,  hats: 0.85 },
-  volcano:    { genre: 'Metal / Industrial',    drive: 1.0,  pad: 0.45, verb: 0.4,  delay: 0.2,  sub: 1.0,  hats: 0.75 },
-  mushroom:   { genre: 'Jazz-Funk',             drive: 0.75, pad: 0.6,  verb: 0.4,  delay: 0.3,  sub: 0.75, hats: 0.9 },
-  night:      { genre: 'Lo-Fi / Chill',         drive: 0.4,  pad: 0.85, verb: 0.7,  delay: 0.45, sub: 0.65, hats: 0.45 },
-  cave:       { genre: 'Deep Electronic',       drive: 0.65, pad: 0.7,  verb: 0.85, delay: 0.6,  sub: 1.0,  hats: 0.5 },
-  cybercity:  { genre: 'Synthwave / Techno',    drive: 1.0,  pad: 0.75, verb: 0.5,  delay: 0.4,  sub: 1.0,  hats: 0.95 },
-  christmas:  { genre: 'Winter-Wunderland (Glocken/Walzer-Pop)', drive: 0.6, pad: 0.9, verb: 0.6, delay: 0.35, sub: 0.6, hats: 0.7 },
-  generic:    { genre: 'Pop',                   drive: 0.8,  pad: 0.5,  verb: 0.35, delay: 0.25, sub: 0.75, hats: 0.8 }
+  menu:       { genre: 'Elektro-Orchester Main Theme (Hörner/Chor/Puls-Bass)', family:'electroOrchestra', drive: 0.9,  pad: 0.85, verb: 0.6,  delay: 0.3,  sub: 0.9,  hats: 0.45 },
+  settings:   { genre: 'Orchester-Lounge (Klavier/Harfe/Streicher)',    family:'loungeOrchestra', drive: 0.12, pad: 0.8,  verb: 0.65, delay: 0.25, sub: 0.35, hats: 0.12 },
+  grassland:  { genre: 'Pastorales Orchester (Flöten/Streicher/Harfe)', family:'pastoral', drive: 0.55, pad: 0.8,  verb: 0.55, delay: 0.2,  sub: 0.45, hats: 0.35 },
+  underground:{ genre: 'Dunkle Streicher & Chor',           family:'darkOrchestra', drive: 0.5,  pad: 0.85, verb: 0.85, delay: 0.4,  sub: 0.8,  hats: 0.15 },
+  ice:        { genre: 'Winter-Orchester (Celesta/Streicher)',           family:'winter', drive: 0.3,  pad: 0.95, verb: 0.9,  delay: 0.4,  sub: 0.4,  hats: 0.2 },
+  portal:     { genre: 'Verspieltes Orchester (Holzbläser/Pizzicato)',         family:'playful', drive: 0.6,  pad: 0.65, verb: 0.5,  delay: 0.25, sub: 0.5,  hats: 0.4 },
+  castle:     { genre: 'Dunkles Blech & Chor',            family:'darkOrchestra', drive: 0.75, pad: 0.85, verb: 0.75, delay: 0.25, sub: 0.8,  hats: 0.25 },
+  ghost:      { genre: 'Geisterchor & Spieluhr',   family:'ghostChoir', drive: 0.35, pad: 0.9,  verb: 0.95, delay: 0.45, sub: 0.7,  hats: 0.1 },
+  fortress:   { genre: 'Episches Orchester (Blech/Pauken/Chor)',     family:'epic', drive: 0.95, pad: 0.95, verb: 0.75, delay: 0.2,  sub: 0.75, hats: 0.3 },
+  sky:        { genre: 'Schwebende Streicher & Harfe',        family:'soaring', drive: 0.6,  pad: 0.95, verb: 0.8,  delay: 0.35, sub: 0.5,  hats: 0.3 },
+  desert:     { genre: 'Wüsten-Orchester (Streicher/Rahmentrommel)',   family:'desertOrchestra', drive: 0.65, pad: 0.7,  verb: 0.65, delay: 0.35, sub: 0.7,  hats: 0.45 },
+  jungle:     { genre: 'Marimba, Holzbläser & Percussion-Orchester', family:'jungleOrchestra', drive: 0.8,  pad: 0.55, verb: 0.5,  delay: 0.25, sub: 0.65, hats: 0.7 },
+  beach:      { genre: 'Leichtes Sommer-Orchester',      family:'pastoral', drive: 0.55, pad: 0.75, verb: 0.55, delay: 0.3,  sub: 0.5,  hats: 0.4 },
+  volcano:    { genre: 'Vulkan-Orchester (Blech/Pauken/Chor)',    family:'epic', drive: 1.0,  pad: 0.8,  verb: 0.65, delay: 0.2,  sub: 0.85, hats: 0.35 },
+  mushroom:   { genre: 'Holzbläser & Pizzicato',           family:'playful', drive: 0.55, pad: 0.7,  verb: 0.55, delay: 0.25, sub: 0.5,  hats: 0.4 },
+  night:      { genre: 'Nocturne (Klavier/Streicher)',         family:'nocturne', drive: 0.3,  pad: 0.9,  verb: 0.8,  delay: 0.35, sub: 0.45, hats: 0.15 },
+  cave:       { genre: 'Tiefe Streicher & Höhlenchor',       family:'darkOrchestra', drive: 0.45, pad: 0.9,  verb: 0.95, delay: 0.5,  sub: 0.85, hats: 0.12 },
+  cybercity:  { genre: 'Industrial Electro (Distortion-Bass/Supersaw/Metal)',    family:'cyber', drive: 1.0,  pad: 0.65, verb: 0.45, delay: 0.35, sub: 1.0,  hats: 0.9 },
+  christmas:  { genre: 'Weihnachts-Orchester (Glocken/Streicher/Chor)', family:'christmas', drive: 0.5, pad: 0.95, verb: 0.7, delay: 0.3, sub: 0.45, hats: 0.55 },
+  generic:    { genre: 'Orchester',                   family:'pastoral', drive: 0.6,  pad: 0.8,  verb: 0.55, delay: 0.25, sub: 0.5,  hats: 0.35 }
 };
 for (const [id, theme] of Object.entries(MUSIC_THEMES)) {
   theme.genre = MUSIC_GENRES[id]?.genre || 'Pop';
   theme.production = MUSIC_GENRES[id] || MUSIC_GENRES.generic;
+  theme.family = theme.production.family || 'pastoral';
 }
 
 // Achievement-Sounds je Seltenheit (V10.1): Bronze kurz und freundlich,
@@ -456,7 +459,7 @@ export function createMusicEngine(options = {}) {
     ctx = created;
     // Master-Kette: Gain -> Kompressor/Limiter -> Ausgang. Reverb
     // (Convolver, generierter Impuls) und Feedback-Delay als Sends.
-    // Kein Ducking (Leon online-40): Pad/Arp-Bus bleibt immer
+    // Kein Ducking (Leon online-41): Pad/Arp-Bus bleibt immer
     // exakt auf Gain 1, Master exakt auf eingestellter Lautstaerke.
     master = ctx.createGain();
     master.gain.value = muted ? 0 : volume;
@@ -553,25 +556,38 @@ export function createMusicEngine(options = {}) {
       gain.connect(send); send.connect(delaySend);
     }
     const voices = opts.detune ? [-opts.detune, opts.detune] : [0];
-    for (const det of voices) {
+    const partials = [[1, 1, type], ...(opts.harmonics || [])];
+    for (const det of voices) for (const [mult, pGain, pType] of partials) {
       const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, time);
+      osc.type = pType || type;
+      osc.frequency.setValueAtTime(freq * mult, time);
       if (osc.detune) osc.detune.value = det;
       if (opts.vibrato && typeof ctx.createOscillator === 'function') {
         const lfo = ctx.createOscillator(); lfo.frequency.value = 5.4;
-        const lfoGain = ctx.createGain(); lfoGain.gain.value = freq * 0.006;
+        const lfoGain = ctx.createGain(); lfoGain.gain.value = freq * mult * 0.006;
         lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
         lfo.start(time + 0.08); lfo.stop(time + dur + 0.05);
       }
       let node = osc;
+      if (pGain !== 1) {
+        const pg = ctx.createGain(); pg.gain.value = pGain;
+        osc.connect(pg); node = pg;
+      }
+      if (opts.drive && typeof ctx.createWaveShaper === 'function') {
+        const shaper = ctx.createWaveShaper();
+        const curve = new Float32Array(256);
+        for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * opts.drive); }
+        shaper.curve = curve;
+        node.connect(shaper); node = shaper;
+      }
       if (filterFreq) {
         const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
+        filter.type = opts.filterType || 'lowpass';
+        if (opts.filterQ && filter.Q) filter.Q.value = opts.filterQ;
         filter.frequency.setValueAtTime(filterFreq, time);
         if (opts.filterSweep) filter.frequency.exponentialRampToValueAtTime(
           Math.max(120, filterFreq * 0.35), time + dur);
-        osc.connect(filter);
+        node.connect(filter);
         node = filter;
       }
       node.connect(gain);
@@ -617,82 +633,225 @@ export function createMusicEngine(options = {}) {
     src.stop(time + dur + 0.02);
   }
 
+  // --- Instrumente (online-41): synthetisiertes Orchester / Electro ---
+  // Jede Stimme ist ein eigenes Klangrezept aus Oszillator-Ensemble,
+  // Harmonischen, Formant-Filtern und Huellkurve — keine Samples,
+  // keine 8-Bit-Square-Leads mehr.
+  function playInstrument(kind, freq, time, dur, gainValue, opts = {}) {
+    const verb = opts.verb ?? 0.5, delay = opts.delay ?? 0, pan = opts.pan ?? 0;
+    switch (kind) {
+      case 'strings': // Streicher-Ensemble: 3 verstimmte Saegen, langsamer Bogen
+        playTone(freq, time, dur, 'sawtooth', gainValue, opts.filter ?? 2400,
+          { detune: 9, attack: opts.attack ?? Math.min(0.28, dur * 0.35), vibrato: true,
+            harmonics: [[2, 0.35], [3, 0.14]], pan, verb, delay, bus: opts.bus });
+        playTone(freq, time, dur, 'sawtooth', gainValue * 0.55, 1500,
+          { attack: opts.attack ?? Math.min(0.35, dur * 0.4), harmonics: [[2, 0.25]],
+            pan: -pan * 0.7, verb, bus: opts.bus });
+        break;
+      case 'pizz': // Pizzicato: kurzer gezupfter Streicher
+        playTone(freq, time, Math.min(dur, 0.32), 'triangle', gainValue, 3200,
+          { attack: 0.004, harmonics: [[2, 0.5], [3, 0.22], [4, 0.08]], pan, verb: verb * 0.7, delay });
+        break;
+      case 'brass': // Hoerner/Blech: Schwellton mit Oberton-Glanz
+        playTone(freq, time, dur, 'sawtooth', gainValue, opts.filter ?? 2100,
+          { detune: 5, attack: opts.attack ?? Math.min(0.16, dur * 0.3), vibrato: true,
+            harmonics: [[2, 0.55], [3, 0.3], [4, 0.16]], pan, verb, delay, bus: opts.bus });
+        break;
+      case 'woodwind': // Floete/Klarinette: Sinus + Atem, weiche Harmonische
+        playTone(freq, time, dur, 'sine', gainValue, 3600,
+          { attack: Math.min(0.09, dur * 0.25), vibrato: true,
+            harmonics: [[2, 0.32, 'triangle'], [3, 0.08]], pan, verb, delay });
+        break;
+      case 'choir': // Chor: Formant-Bandpaesse (Vokal) ueber Saege/Sinus
+        for (const [formant, fg] of [[730, 1], [1090, 0.55], [2440, 0.22]]) {
+          playTone(freq, time, dur, 'sawtooth', gainValue * fg, formant,
+            { filterType: 'bandpass', filterQ: 2.2, detune: 7,
+              attack: Math.min(0.4, dur * 0.45), vibrato: true, pan, verb: verb * 1.2, bus: opts.bus });
+        }
+        playTone(freq, time, dur, 'sine', gainValue * 0.5, 900,
+          { attack: Math.min(0.4, dur * 0.45), pan, verb, bus: opts.bus });
+        break;
+      case 'harp': // Harfe: gezupft, langer Nachklang
+        playTone(freq, time, Math.max(dur, 0.7), 'triangle', gainValue, 5200,
+          { attack: 0.003, harmonics: [[2, 0.45], [3, 0.18], [4, 0.07]], pan, verb, delay });
+        break;
+      case 'piano': // Klavier-artig: Anschlag + fallende Harmonische
+        playTone(freq, time, Math.max(dur, 0.8), 'triangle', gainValue, 4200,
+          { attack: 0.002, harmonics: [[2, 0.55], [3, 0.28], [4, 0.14], [5, 0.06]], pan, verb, delay });
+        playNoise(time, 0.015, gainValue * 0.25, 'bandpass', 2800, pan);
+        break;
+      case 'bells': // Glocken/Celesta: inharmonische Teiltoene
+        playTone(freq, time, Math.max(dur, 0.9), 'sine', gainValue, 9000,
+          { attack: 0.002, harmonics: [[2.76, 0.42], [5.4, 0.16], [8.9, 0.05]], pan, verb: verb * 1.1, delay });
+        break;
+      case 'marimba':
+        playTone(freq, time, Math.min(Math.max(dur, 0.3), 0.5), 'sine', gainValue, 3000,
+          { attack: 0.003, harmonics: [[3.9, 0.3], [9.2, 0.06]], pan, verb: verb * 0.7, delay });
+        break;
+      case 'cello': // Cello/Kontrabass gestrichen
+        playTone(freq, time, dur, 'sawtooth', gainValue, 950,
+          { detune: 4, attack: Math.min(0.14, dur * 0.3), vibrato: true,
+            harmonics: [[2, 0.4], [3, 0.16]], pan, verb: verb * 0.7 });
+        playTone(freq / 2, time, dur, 'sine', gainValue * 0.7, 260, { attack: 0.03, pan });
+        break;
+      case 'synthLead': // Cyber-Lead: Supersaw mit Drive
+        playTone(freq, time, dur, 'sawtooth', gainValue, opts.filter ?? 3800,
+          { detune: 14, drive: 2.2, attack: 0.006, filterSweep: true,
+            harmonics: [[2, 0.3]], pan, verb, delay });
+        break;
+      case 'synthBass': // Verzerrter Puls-Bass + Sub
+        playTone(freq, time, dur, 'sawtooth', gainValue, 720,
+          { drive: 3.4, attack: 0.004, filterSweep: true, harmonics: [[2, 0.35]], pan });
+        playTone(freq / 2, time, dur, 'sine', gainValue * 0.95, 200, { attack: 0.003, pan });
+        break;
+      case 'synthArp':
+        playTone(freq, time, Math.min(dur, 0.34), 'sawtooth', gainValue, 4600,
+          { detune: 11, drive: 1.6, attack: 0.003, pan, verb, delay });
+        break;
+      default:
+        playTone(freq, time, dur, 'triangle', gainValue, 4000, { pan, verb, delay });
+    }
+  }
+
+  function playTimpani(time, gainValue, freq = 82) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 1.35, time);
+    osc.frequency.exponentialRampToValueAtTime(freq, time + 0.09);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainValue, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.55);
+    osc.connect(gain); gain.connect(master);
+    if (verbSend) { const send = ctx.createGain(); send.gain.value = 0.7; gain.connect(send); send.connect(verbSend); }
+    osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch { /* ignore */ } };
+    osc.start(time); osc.stop(time + 0.65);
+    playNoise(time, 0.05, gainValue * 0.35, 'bandpass', 520);
+  }
+
+  // Arrangement je Familie: welche Instrumente Lead/Harmonie/Bass/Arp/
+  // Pad/Percussion spielen. So klingt jede Map wie ihr eigener Soundtrack.
+  const musArrangements = {
+    pastoral:       { lead:'woodwind', harmony:'strings',  bass:'cello',    arp:'harp',     pad:['strings','woodwind'], perc:'orchestra' },
+    playful:        { lead:'woodwind', harmony:'pizz',     bass:'pizz',     arp:'marimba',  pad:['strings','pizz'],     perc:'orchestra' },
+    soaring:        { lead:'strings',  harmony:'woodwind', bass:'cello',    arp:'harp',     pad:['strings','choir'],    perc:'orchestra' },
+    winter:         { lead:'bells',    harmony:'strings',  bass:'cello',    arp:'bells',    pad:['strings','choir'],    perc:'soft' },
+    christmas:      { lead:'strings',  harmony:'woodwind', bass:'cello',    arp:'bells',    pad:['strings','choir'],    perc:'sleigh' },
+    darkOrchestra:  { lead:'brass',    harmony:'strings',  bass:'cello',    arp:'pizz',     pad:['strings','choir'],    perc:'timpani' },
+    ghostChoir:     { lead:'bells',    harmony:'choir',    bass:'cello',    arp:'bells',    pad:['choir','strings'],    perc:'soft' },
+    epic:           { lead:'brass',    harmony:'strings',  bass:'cello',    arp:'strings',  pad:['brass','choir'],      perc:'timpani' },
+    desertOrchestra:{ lead:'woodwind', harmony:'strings',  bass:'pizz',     arp:'harp',     pad:['strings','choir'],    perc:'frame' },
+    jungleOrchestra:{ lead:'marimba',  harmony:'woodwind', bass:'pizz',     arp:'marimba',  pad:['strings','woodwind'], perc:'frame' },
+    nocturne:       { lead:'piano',    harmony:'strings',  bass:'cello',    arp:'harp',     pad:['strings','choir'],    perc:'soft' },
+    loungeOrchestra:{ lead:'piano',    harmony:'strings',  bass:'cello',    arp:'harp',     pad:['strings','choir'],    perc:'soft' },
+    electroOrchestra:{ lead:'brass',   harmony:'strings',  bass:'synthBass',arp:'synthArp', pad:['strings','choir'],    perc:'electro' },
+    cyber:          { lead:'synthLead',harmony:'synthArp', bass:'synthBass',arp:'synthArp', pad:['synthArp','choir'],   perc:'industrial' }
+  };
+
   function scheduleStep(stepIndex, time) {
     const stepDur = 60 / theme.bpm / 2; // Achtelnoten
     const t = theme.swing && stepIndex % 2 === 1 ? time + theme.swing * stepDur : time;
     const soft = theme.soft === true;
     const prod = theme.production || MUSIC_GENRES.generic;
+    const arr = musArrangements[prod.family] || musArrangements.pastoral;
     const inIntro = stepIndex < theme.loopStartStep;
-    // Akkord-Pad am Taktanfang (Grundton/Terz/Quinte der Skala über dem
-    // Bass-Grundton des Takts), breit und weich, ohne Ducking.
+    const bar = Math.floor(stepIndex / 8);
+    const barBass = theme.bass.slice(stepIndex - (stepIndex % 8), stepIndex - (stepIndex % 8) + 8)
+      .find(n => n !== null && n !== undefined) ?? 0;
+    // Pad am Taktanfang: Streicher/Chor/Blech-Akkord (Grundton/Terz/Quinte
+    // ueber dem Bass-Grundton), breit im Stereo, ohne Ducking.
     if (stepIndex % 8 === 0 && prod.pad > 0) {
-      const barBass = theme.bass.slice(stepIndex, stepIndex + 8).find(n => n !== null && n !== undefined) ?? 0;
-      for (const [deg, pan] of [[0, -0.35], [2, 0], [4, 0.35]]) {
-        playTone(noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
-          t, stepDur * 8.4, 'triangle', (soft ? 0.05 : 0.075) * prod.pad,
-          soft ? 1600 : 2800, { pan, detune: 7, attack: 0.25, bus: padBus, verb: prod.verb * 0.7 });
+      const chord = [[0, -0.4], [2, 0], [4, 0.4], [7, 0.15]];
+      chord.forEach(([deg, pan], i) => {
+        const kind = arr.pad[i % arr.pad.length];
+        playInstrument(kind, noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
+          t, stepDur * 8.6, (soft ? 0.045 : 0.06) * prod.pad * (kind === 'choir' ? 0.8 : 1),
+          { pan, verb: prod.verb, bus: padBus });
+      });
+      // Blech-Akzent alle 4 Takte (nicht im Intro, nicht Lounge).
+      if (!soft && !inIntro && bar % 4 === 0 && arr.perc !== 'soft') {
+        for (const deg of [0, 4]) {
+          playInstrument(arr.family === 'cyber' ? 'synthLead' : 'brass',
+            noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
+            t, stepDur * 1.6, 0.055 * prod.drive, { pan: deg ? 0.3 : -0.3, verb: prod.verb });
+        }
       }
     }
     const leadDeg = theme.lead[stepIndex % theme.lead.length];
     if (leadDeg !== null && leadDeg !== undefined) {
-      // Lead als Song-Stimme: Detune-Doppel + Vibrato + Delay/Reverb,
-      // statt nacktem Square (kein 8-Bit mehr).
-      playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
-        t, stepDur * (soft ? 2.6 : 1.9),
-        soft ? theme.waves.lead : (theme.waves.lead === 'square' ? 'sawtooth' : theme.waves.lead),
-        soft ? 0.11 : 0.13, soft ? 2400 : 5200,
-        soft ? { verb: prod.verb } : { detune: 6, vibrato: true, filterSweep: true, verb: prod.verb * 0.8, delay: prod.delay * 0.7 });
-      if (theme.id === 'menu' || theme.id === 'settings') {
-        playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
-          t, stepDur * (soft ? 2.6 : 1.9), 'triangle', soft ? 0.035 : 0.06,
-          soft ? 1800 : 3800, { pan: 0.25, verb: prod.verb * 0.6 });
-      }
+      playInstrument(arr.lead, noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg)),
+        t, stepDur * (soft ? 3.2 : 2.4), soft ? 0.1 : 0.125,
+        { verb: prod.verb, delay: prod.delay * 0.6 });
+      // Harmonie-Stimme eine Terz darunter (Viola/Horn/Klavier links).
+      playInstrument(arr.harmony, noteFreq(degreeToMidi(theme.root + 24, theme.scale, leadDeg - 2)),
+        t, stepDur * (soft ? 3.2 : 2.4), soft ? 0.035 : 0.055,
+        { pan: 0.28, verb: prod.verb * 0.9, bus: padBus });
     }
     const bassDeg = theme.bass[stepIndex % theme.bass.length];
     if (bassDeg !== null && bassDeg !== undefined) {
       const bassFreq = noteFreq(degreeToMidi(theme.root, theme.scale, bassDeg));
-      playTone(bassFreq, t, stepDur * (soft ? 2.4 : 1.9),
-        soft ? theme.waves.bass : 'sawtooth',
-        soft ? 0.17 : 0.2, soft ? 520 : 1100, { filterSweep: !soft });
-      // Sub-Bass eine Oktave tiefer für den Druck.
-      playTone(bassFreq / 2, t, stepDur * 1.9, 'sine',
-        (soft ? 0.1 : 0.26) * prod.sub, 220);
+      playInstrument(arr.bass, bassFreq, t, stepDur * (soft ? 2.6 : 2.0),
+        soft ? 0.14 : 0.17, { verb: prod.verb * 0.5 });
+      // Cyber/Elektro: Puls auch auf der Sechzehntel dazwischen.
+      if ((prod.family === 'cyber' || prod.family === 'electroOrchestra') && stepIndex % 2 === 0) {
+        playInstrument('synthBass', bassFreq, t + stepDur / 2, stepDur * 0.9, 0.11, {});
+      }
     }
     const arpDeg = theme.arp[stepIndex % theme.arp.length];
     if (arpDeg !== null && arpDeg !== undefined) {
-      playTone(noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
-        t, stepDur * (soft ? 1.6 : 0.95), 'triangle',
-        soft ? 0.04 : 0.065, soft ? 2000 : 6000,
-        { pan: stepIndex % 2 ? 0.55 : -0.55, bus: padBus, delay: prod.delay, verb: prod.verb * 0.5 });
+      playInstrument(arr.arp, noteFreq(degreeToMidi(theme.root + 24, theme.scale, arpDeg)),
+        t, stepDur * 1.4, soft ? 0.04 : 0.06,
+        { pan: stepIndex % 2 ? 0.55 : -0.55, verb: prod.verb, delay: prod.delay, bus: padBus });
+      // Gegenlinie: Pizzicato/Harfe eine Oktave tiefer auf geraden Steps.
+      if (stepIndex % 2 === 0 && prod.family !== 'cyber') {
+        playInstrument(prod.family === 'christmas' ? 'bells' : 'pizz',
+          noteFreq(degreeToMidi(theme.root + 12, theme.scale, arpDeg)),
+          t, stepDur * 1.2, soft ? 0.03 : 0.045, { pan: -0.25, verb: prod.verb });
+      }
     }
-    if (theme.kick[stepIndex % theme.kick.length] && !soft) playKick(t, prod.drive);
-    // Dojo layer: taiko skin on bar starts, shamisen-like pluck harmony.
-    if (stepIndex % 8 === 0) { playTone(58, t, 0.42, 'sine', soft?0.16:0.30, 240); playNoise(t,0.08,soft?0.03:0.07,'bandpass',420); }
-    if (stepIndex % 8 === 4) playTone(73, t, 0.3, 'sine', soft?0.10:0.20, 260);
-    if (arpDeg !== null && arpDeg !== undefined && stepIndex % 2 === 0) {
-      playTone(noteFreq(degreeToMidi(theme.root + 12, theme.scale, arpDeg)), t, 0.18, 'triangle', soft?0.05:0.075, 3400, {pan:-0.2, verb:prod.verb*0.5});
-    }
-    if (theme.kick[stepIndex % theme.kick.length] && soft) {
-      playTone(72, t, 0.16, 'sine', 0.12, 300);
-    }
-    if (theme.hat[stepIndex % theme.hat.length]) {
-      const open = stepIndex % 8 === 6;
-      playNoise(t, soft ? 0.06 : (open ? 0.16 : 0.04),
-        soft ? 0.018 : (stepIndex % 4 === 2 ? 0.11 : 0.06) * prod.hats,
-        'highpass', soft ? 5200 : 7200, stepIndex % 2 ? 0.3 : -0.3);
-    }
-    // Ghost-Hats auf den Sechzehnteln dazwischen (Groove), nicht im Intro.
-    if (!soft && !inIntro && prod.hats > 0.55 && stepIndex % 2 === 1) {
-      playNoise(t + stepDur / 2, 0.03, 0.028 * prod.hats, 'highpass', 8000,
-        stepIndex % 4 === 1 ? -0.4 : 0.4);
-    }
-    if (theme.snare[stepIndex % theme.snare.length] && !soft) {
-      playNoise(t, 0.13, 0.24 * prod.drive + 0.05, 'bandpass', 1900);
-      playNoise(t, 0.06, 0.1, 'highpass', 5000);
-      playTone(196, t, 0.08, 'triangle', 0.12);
-      if (prod.drive > 0.8) { // Clap-Layer für Banger
-        playNoise(t + 0.012, 0.09, 0.1, 'bandpass', 1200, -0.2);
-        playNoise(t + 0.024, 0.11, 0.09, 'bandpass', 1200, 0.2);
+    // --- Percussion je Familie ---
+    const kickHit = theme.kick[stepIndex % theme.kick.length];
+    const hatHit = theme.hat[stepIndex % theme.hat.length];
+    const snareHit = theme.snare[stepIndex % theme.snare.length];
+    if (arr.perc === 'industrial' || arr.perc === 'electro') {
+      if (kickHit) playKick(t, prod.drive);
+      if (hatHit) playNoise(t, stepIndex % 8 === 6 ? 0.16 : 0.04,
+        (stepIndex % 4 === 2 ? 0.1 : 0.055) * prod.hats, 'highpass', 7600, stepIndex % 2 ? 0.3 : -0.3);
+      if (snareHit) {
+        playNoise(t, 0.14, 0.26 * prod.drive, 'bandpass', 1750);
+        playNoise(t, 0.05, 0.12, 'highpass', 5200);
+        playTone(185, t, 0.09, 'triangle', 0.12);
+        if (arr.perc === 'industrial') { // Metall-Schlag
+          playInstrument('bells', 1244, t, 0.3, 0.05, { pan: 0.35, verb: 0.4 });
+          playNoise(t + 0.01, 0.08, 0.09, 'bandpass', 3400, -0.3);
+        }
+      }
+    } else {
+      // Orchester-Percussion: Pauken statt Kick, Trommel/Tamburin,
+      // Shaker/Schellen/Triangel statt Hi-Hat.
+      if (kickHit && !soft) {
+        playTimpani(t, (arr.perc === 'timpani' ? 0.34 : 0.22) * prod.drive + 0.06,
+          noteFreq(degreeToMidi(theme.root - 12, theme.scale, barBass)));
+      }
+      if (kickHit && soft) playTimpani(t, 0.1, 72);
+      if (snareHit && !soft) {
+        playNoise(t, 0.11, 0.13 * prod.drive + 0.03, 'bandpass', 2100); // Orchestertrommel
+        playNoise(t, 0.05, 0.05, 'highpass', 6000, 0.25); // Tamburin
+        playTone(220, t, 0.07, 'triangle', 0.05);
+      }
+      if (hatHit) {
+        if (arr.perc === 'sleigh') { // Schellenbaum
+          for (let i = 0; i < 3; i++) playNoise(t + i * 0.035, 0.05, 0.035, 'highpass', 9000, i % 2 ? 0.4 : -0.4);
+          playInstrument('bells', noteFreq(degreeToMidi(theme.root + 36, theme.scale, barBass + 7)), t, 0.5, 0.025, { pan: 0.3, verb: prod.verb });
+        } else if (arr.perc === 'frame') { // Rahmentrommel/Shaker
+          playNoise(t, 0.07, 0.05 * prod.hats + 0.015, 'bandpass', 4200, stepIndex % 2 ? 0.3 : -0.3);
+          if (stepIndex % 4 === 2) playNoise(t, 0.09, 0.07, 'bandpass', 380, -0.2);
+        } else if (arr.perc !== 'soft' || stepIndex % 4 === 2) {
+          playNoise(t, 0.05, (soft ? 0.014 : 0.032) * prod.hats + 0.008, 'highpass', 8200, stepIndex % 2 ? 0.3 : -0.3);
+        }
+      }
+      // Pauken-Wirbel im letzten Takt vor dem Loop (Turnaround).
+      if (!soft && stepIndex >= theme.totalSteps - 8 && stepIndex % 2 === 0) {
+        playTimpani(t, 0.16 + (stepIndex % 8) * 0.025, 73);
       }
     }
   }
@@ -718,7 +877,7 @@ export function createMusicEngine(options = {}) {
         // Neustart-Intro, Hook bleibt im Takt (Menü <-> Einstellungen).
         const oldBar = step >= theme.loopStartStep
           ? Math.floor((step - theme.loopStartStep) / 8) : 0;
-        // Themenwechsel ohne Master-Dip/Ducking (Leon online-40):
+        // Themenwechsel ohne Master-Dip/Ducking (Leon online-41):
         // Lautstaerke bleibt exakt die eingestellte.
         theme = MUSIC_THEMES[pendingTheme];
         pendingTheme = null;
@@ -822,9 +981,8 @@ export function createMusicEngine(options = {}) {
       const eighth = 60 / 140 / 2;
       let t = ctx.currentTime + 0.03;
       for (const [midi, len] of notes) {
-        playTone(noteFreq(midi), t, eighth * len * 1.6, 'triangle', 0.16, 6000,
-          { detune: 5, verb: 0.5, delay: 0.25 });
-        playTone(noteFreq(midi - 12), t, eighth * len * 1.6, 'sine', 0.12, 900);
+        playInstrument('brass', noteFreq(midi), t, eighth * len * 1.9, 0.13, { verb: 0.6, delay: 0.2 });
+        playInstrument('strings', noteFreq(midi - 12), t, eighth * len * 1.9, 0.09, { verb: 0.6 });
         t += eighth * len;
       }
       return true;
@@ -837,9 +995,8 @@ export function createMusicEngine(options = {}) {
       const eighth = 60 / 150 / 2;
       let t = ctx.currentTime + 0.02;
       for (const [midi, len] of def.notes) {
-        playTone(noteFreq(midi), t, eighth * len * 1.8, 'triangle', 0.17, 7000,
-          { detune: 4, verb: 0.65, delay: 0.2 });
-        playTone(noteFreq(midi - 12), t, eighth * len * 1.8, 'sine', 0.1, 1000);
+        playInstrument('brass', noteFreq(midi), t, eighth * len * 2.0, 0.14, { verb: 0.7, delay: 0.15 });
+        playInstrument('harp', noteFreq(midi - 12), t, eighth * len * 2.0, 0.1, { verb: 0.7 });
         t += eighth * len;
       }
       // Shimmer-Arpeggio obendrauf, mehr bei selteneren Emblemen.
@@ -848,7 +1005,7 @@ export function createMusicEngine(options = {}) {
           t - eighth * 2 + i * eighth * 0.5, 0.5, 'sine', 0.05, 9000,
           { pan: i % 2 ? 0.6 : -0.6, verb: 0.9 });
       }
-      if (def.shimmer >= 5) playKick(ctx.currentTime + 0.02, 0.7); // Fanfaren-Druck
+      if (def.shimmer >= 5) playTimpani(ctx.currentTime + 0.02, 0.3, 65); // Fanfaren-Pauke
       return true;
     },
 
