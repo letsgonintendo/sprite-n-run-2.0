@@ -92,6 +92,9 @@ function itemFlight(kindWanted) {
     'Dose fliegt');
   ok(p.cans === 0 && !(p.drinkT > 0), 'noch nicht getrunken im Flug');
   ok(p.catchT > 0, 'Fanghand bereit');
+  ok(s.chestFx.length === 1, 'Schatztruhe oeffnet sich');
+  ok(s.moveSoundQueue.includes('chestopen'), 'Truhen-Sound');
+  s.itemFlights[0].delay = 0;
   const mid = itemFlightPose(s, s.itemFlights[0]);
   s.itemFlights[0].t = s.itemFlights[0].dur / 2;
   const pose = itemFlightPose(s, s.itemFlights[0]);
@@ -105,16 +108,19 @@ function itemFlight(kindWanted) {
     step(s, [idle, idle], 1 / 120);
   ok(p.cans === 1 && p.percent === 115 && p.drinkT > 0,
     'Dose in Hand -> wie immer getrunken +15 %');
-  ok(s.moveSoundQueue.includes('itemfly') &&
-     s.moveSoundQueue.includes('itemcatch'), 'Flug- + Fang-Sound');
+  ok(s.moveSoundQueue.includes('chestopen') &&
+     s.moveSoundQueue.includes('itemcatch'), 'Truhen- + Fang-Sound');
 }
 {
   const { s, p } = itemFlight('coin');
-  ok(s.itemFlights[0]?.kind === 'coin' && p.coins === 0,
-    'Muenzen fliegen, noch nicht eingesteckt');
-  for (let i = 0; i < 120 && p.coins === 0; i++)
+  ok(s.itemFlights.length === 2 &&
+     s.itemFlights.every(f => f.kind === 'coin') && p.coins === 0,
+    'genau 2 Muenzen, noch nicht eingesteckt');
+  ok(s.itemFlights[1].delay > s.itemFlights[0].delay,
+    'Muenzen fliegen nacheinander');
+  for (let i = 0; i < 240 && p.coins < 2; i++)
     step(s, [idle, idle], 1 / 120);
-  ok(p.coins === 3, '+3 Muenzen nach Landung in Hand');
+  ok(p.coins === 2, '+2 Muenzen nach Landung in Hand');
   ok(p.pocketT > 0, 'Einsteck-Animation laeuft');
   const pose = pocketPose(p);
   ok(pose.coinGrip.x === pose.hand.x && pose.coinGrip.y === pose.hand.y,

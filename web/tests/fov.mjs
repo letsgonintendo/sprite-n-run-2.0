@@ -76,5 +76,5 @@ ok(menus.includes('fovRangeNow()')&&menus.includes('row.slider.min=min'),'regler
 ok(css.includes('.graphics-table-row')&&css.includes('.graphics-table .pad-focused'),'tabelle + fokus css');
 ok(menus.includes("el.type==='range'"),'controller links/rechts regler');
 ok(html.includes('vertikal von <strong>20–160%</strong>'),'hilfe vertikal fov');
-ok(html.includes('online-55')&&sw.includes('online-55'),'cache online-55');
+ok(html.includes('online-57')&&sw.includes('online-57'),'cache online-57');
 console.log(`fov: ${n} ok`);

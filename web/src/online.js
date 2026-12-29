@@ -1918,6 +1918,12 @@ export function stateChecksum(state) {
   for (const e of state.enemies || [])
     parts.push(e.type, r(e.x), r(e.y), e.state || '', e.hp ?? '');
   for (const c of state.coins || []) parts.push(c.taken ? 1 : 0);
+  // Zerbrochene Bloecke inkl. Loch-Abdeckungen: beide Seiten
+  // muessen denselben offenen/versperrten Zustand sehen.
+  const broken = state.brokenBlocks instanceof Map
+    ? [...state.brokenBlocks.keys()]
+    : Object.keys(state.brokenBlocks || {});
+  parts.push(broken.sort().join(','));
   return hashState(parts.join('|'));
 }
 

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-55">
+  <link rel="stylesheet" href="styles.css?v=online-57">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -442,7 +442,7 @@
               mittig auf deiner Hälfte). Schaden zieht Prozent ab – von
               <strong>150 % runter auf 0 %</strong>. Leichte Quick-Treffer machen wenig,
               schwere Spezial-/Stampf-/Fußball-Treffer mehr, aber
-              <strong>kein Treffer macht mehr als 30 %</strong> auf einmal, nur der voll geladene Wirbel-Ball macht <strong>60 %</strong>. Jeder Treffer mit Prozent-Abzug lässt sofort eine Sprite fallen, Gegner machen immer 30 % Schaden.
+              <strong>kein Treffer macht mehr als 30 %</strong> auf einmal, nur der voll geladene Wirbel-Ball macht <strong>60 %</strong>. Jeder Treffer mit Prozent-Abzug lässt sofort eine Sprite fallen, Mini-Gegner machen halb so viel Schaden wie ein normaler Character.
               Bei <strong>0 %</strong> kommt der <strong>Sarg mit christlichem Kreuz</strong>
               und der dumpfe Glockenturm-Sound, ein Leben wird abgezogen und du
               respawnst mit wieder 150 %. Einen Sprite verlierst du erst beim
@@ -479,14 +479,14 @@
               Richtung Abgrund oder Portal – oder wehre mit dem Schild einen Treffer ab,
               statt einen Sprite zu verlieren. Tastatur: <strong>V</strong> (Spieler 1) /
               <strong>H</strong> (Spieler 1), Gamepad: <strong>ZL / ZR</strong>.</p>
-            <h3>❓ ?-Blöcke &amp; Item-Boxen: Timing ist alles</h3>
-            <p>Die ?-Blöcke sind Mini-Anzeigen: Sie zeigen nacheinander alle Items.
+            <h3>🧰 Schatztruhen: Timing ist alles</h3>
+            <p>Die kleinen <strong>Schatztruhen</strong> zeigen am Schloss nacheinander ihr Item. Löst du eine aus, klappt der Deckel auf und es fliegen <strong>2 Münzen nacheinander</strong> in deine Hand und werden weggesteckt – oder eine <strong>Dose</strong>, die du wie immer trinkst.
               Das Item, das <em>genau in dem Moment</em> angezeigt wird, in dem du den Block
               auslöst, kommt heraus. Das geht <strong>von unten</strong> (dagegenspringen)
               und <strong>von oben nur mit der Stampfattacke</strong> (Ground Pound) –
               bloßes Landen löst nichts aus. Warte also auf dein
               Wunsch-Item und löse den Block dann aus – von der Seite, die gerade passt!
-              Die Item-Boxen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
+              Die Schatztruhen hängen <strong>mindestens 2 Blöcke hoch</strong> – du musst
               richtig springen, um sie zu erreichen. Mit <strong>X</strong> benutzt du ein
               Item aus deiner Reserve, mit <strong>Y</strong> (Aktion) feuerst/wirfst du
               deine Waffe.</p>
@@ -497,7 +497,7 @@
               <strong>Münze</strong> (8 Münzen = Power-Dose). Die <strong>17 Maps aus Version 1</strong> sind wieder da –
               an die jetzigen Physics angepasst: Plattformen sind einseitig,
               Stufen steigst du automatisch hoch, Gruben haben einen Boden und
-              Item-Boxen hängen mit 2 freien Blöcken darunter. Sammle die
+              Schatztruhen hängen mit 2 freien Blöcken darunter. <strong>Licht &amp; Schatten:</strong> Jede Map hat ihren Sonnen-/Mondstand – Plattformen werfen ihren Schatten auf die Ebene darunter, Sonnen- und Mondstrahlen fallen als echte Strahlen in die Szene. Sammle die
               <strong>Sprite-Flamme</strong> (weiß-blau, Sonnenbrille): Wer zuerst
               die eingestellte Anzahl hat, gewinnt; erst beim K.O. (0 %)
               fliegt ein Sprite heraus und kann wieder eingesammelt werden.
@@ -626,7 +626,7 @@
               rückwärts + Schnell = starker Rückkick, hoch + Schnell = Energiekugel gerade nach oben werfen (−10 %, durch Plattformen, explodiert bei Kontakt/Block/Boden),
               runter + Schnell = <strong>Luft-Slide</strong>: erste Character-Länge exakt horizontal, bei Länge 2 und 3 sinkst du leicht, insgesamt etwa eine Character-Länge nach unten bis zum Animationsende.</p>
               <p><strong>✦ Spezial:</strong> Jede Spezial-Richtung <strong>stoppt dich sofort</strong> und setzt deine Geschwindigkeit zurück, in der Luft und am Boden.
-              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer ist <strong>2,4 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>60 % Schaden</strong>. Der Wirbel-Ball beginnt <strong>exakt am Ausgang der Kanone</strong> (nicht dahinter) und wächst <strong>gleichmäßig linear</strong> bis zum Ende. Voll berührt er den Boden und hat blaue, voll gelbe Energieblitze. <strong>Gespeichert verschwindet der Ball</strong> und es <strong>blinkt vorne an der Waffe</strong> (blau = Teil-Ladung, gelb = voll); beim Weiterladen erscheint der Wirbel-Ball wieder. Ducken lässt Raketen und nur ganz kleine Lade-Bälle über dich hinweggehen. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
+              <strong>Normal-Spezial</strong> lädt den <strong>Ladungsschuss-Ball</strong> als <strong>Toggle</strong>: <strong>einmal Spezial drücken</strong> startet das Aufladen ohne Halten und setzt deine Geschwindigkeit am Boden auf <strong>0</strong>, in der Luft auf <strong>10 %</strong>. <strong>Während des Ladens erneut Spezial drücken</strong> schießt die Kugel im jetzigen Stadium ab. Die Lade-Dauer ist <strong>2,4 Sekunden</strong>; der Prozent-Schaden steigt linear mit der Lade-Dauer, voll sind es <strong>60 % Schaden</strong>. Der Wirbel-Ball lädt <strong>vom Zentrum am Ausgang der Kanone</strong> aus und wächst <strong>gleichmäßig linear in alle Richtungen um die Waffe herum</strong> – auch hinter dich, wo er treffen kann; er wird hinter dir gezeichnet und überdeckt dich nie. Voll berührt er den Boden und hat blaue, voll gelbe Energieblitze. <strong>Gespeichert verschwindet der Ball</strong> und es <strong>blinkt vorne an der Waffe</strong> (blau = Teil-Ladung, gelb = voll); beim Weiterladen erscheint der Wirbel-Ball wieder. Ducken lässt Raketen und nur ganz kleine Lade-Bälle über dich hinweggehen. Ist die Kugel <strong>voll aufgeladen</strong>, feuert ein <strong>Neutral-Spezial-Druck direkt</strong> – auch wenn du sie vorher gespeichert hast, kein zweiter Druck nötig. <strong>Schild</strong> bricht das Laden ab und speichert den Fortschritt; <strong>links oder rechts steuern</strong> speichert die Kugel ebenfalls und löst dabei das <strong>Ausweichen</strong> in diese Richtung aus. Erneutes Spezial drücken lädt eine nicht volle Kugel genau dort weiter.
               <strong>Seite + Spezial</strong> = <strong>Rakete</strong>: Die Raketen-Animation dauert <strong>0,7 Sekunden</strong>, solange bleibt der Freeze bestehen und du fällst deutlich langsamer als normal, aber <strong>genau vertikal</strong> nach unten.
               <strong>Runter + Spezial</strong> = <strong>Bombe</strong> legen (Explosion trifft Gegner, dich selbst wirft sie nur hoch). In der Luft bleibt die Bombe exakt wie vorher, du fliegst minimal nach oben und kannst direkt danach wieder lenken – nur deine Geschwindigkeit wird zurückgesetzt.
               <strong>Hoch + Spezial</strong> = sehr hoher Sprung als <strong>orangener Fußball</strong> (etwa ein Drittel so groß wie der Character, nur die Ball-Hitbox trifft). Der <strong>Höhepunkt ist das Ende des Angriffs</strong>: Nur beim Aufsteigen stunnt der Fußball den Gegner, zieht ihn im selben Verhältnis mit hoch und landet bis zu <strong>3 Prozent-Hits</strong> (14/16/20 %) in regelmäßigen Abständen, das Bild stockt bei jedem Hit kurz mit Hit-Animation; am Höhepunkt wird der Gegner losgelassen. Beim Runterfallen machst du <strong>keinen Schaden mehr</strong>, bleibst einfach ein Ball und kannst nichts tun, bis du auf einer Oberfläche landest – <strong>Köpfe zählen nicht</strong>, links/rechts lenken geht. Einzige Ausnahme: Ein noch <strong>ungenutzter Doppelsprung</strong> geht aus dem Ball heraus – du bleibst dabei Ball bis zum Höhepunkt dieses Sprungs, dann bist du wieder Character. Der <strong>Doppelsprung verwandelt dich immer kurzzeitig in einen Fußball</strong>, bis sein Höhepunkt erreicht ist. Der Ball <strong>dreht sich immer in die Richtung, in die er fliegt</strong> (Hoch-Spezial, Ausweich-Rolle, Doppelsprung), mit <strong>Spin-Whoosh-Sound</strong> und vielen kleinen Treffer-Geräuschen wie ein <strong>Hobel auf Holz</strong>. Die <strong>Up Heavy</strong> kann nur ein <strong>stärkerer Schlag als 20 % aus sicherer Reichweite</strong> canceln (Projektil/weit weg); schwächere Schläge und Nahkampf in Ball-Reichweite canceln nicht – der Angreifer wird stattdessen vom Ball getroffen. Die Ball-Hitbox ist etwas größer, du kannst dich leicht in jemanden hineinstellen und ihn vom Boden treffen. <strong>Stampfattacke auf die Up Heavy</strong> cancelt sie immer: beide werden weggestoßen, keiner bekommt Schaden. <strong>Gleichwertige Schläge negieren sich</strong> immer – am Boden bleibt ihr voreinander stehen, beide <strong>0,1 Sekunden gestunnt</strong> mit Vibration, in der Luft werdet ihr voneinander weggestoßen, kein Schaden für beide. Ein <strong>Sarg mit christlichem Kreuz</strong> und dumpfem Glockenturm-Sound erscheint nur, wenn der Gegner dadurch auf <strong>0 %</strong> fällt.
@@ -714,17 +714,34 @@
               Musik wie in 1.0: Main Theme im Startmenü (erster Tap startet sie),
               Lounge in den Einstellungen, eigenes Thema je Map im Spiel –
               Lautstärke und Sound unter Einstellungen.</p>
-            <p><strong>👾 Gegner wie in 1.0:</strong> Walker, Turtle, Spiky, Flyer,
-              Ghost (erstarrt, wenn du ihn anschaust), Portal-Pflanze und Lava-Bubble.
-              Alle haben 1 HP: Sprung oder Stampfattacke auf den Kopf, Angriff,
-              Projektil oder Bombe besiegt sie (+1 Münze, Respawn nach 8 s).
-              Seitenkontakt verletzt dich – Schild blockt. Anzahl unter
-              Einstellungen → Gegner auf der Map.</p>
-            <p><strong>🌀 Portale:</strong> Farbgleiche Portalpaare kannst du
-              von beiden Seiten benutzen; du kommst immer am zugehörigen
-              Ausgangsportal heraus. Die Portal-Pflanze kommt dagegen nur
-              aus dem Portal mit dem Blatt und schaut immer im selben
+            <p><strong>👾 Mini-Gegner:</strong> Kleine Versionen normaler
+              Charactere, immer anders aussehend – Flieger mit Vogelkopf,
+              Boden-Gegner mit Schildkrötenkopf und Ninja-Stirnband, dazu
+              Frosch, Katze, Fuchs, Igel, Fledermaus, Eule, Panda und mehr.
+              Der Geist fliegt und greift wie ein normaler Gegner an.
+              Sie kämpfen wie ein Bot: Standard Stufe 4, einstellbar unter
+              Einstellungen → Gegner auf der Map und direkt darunter
+              Gegner-Schwierigkeit. Unter Stufe 6 sind sie One-Hit,
+              ab Stufe 6 brauchen sie 2 Treffer, ab Stufe 9 drei.
+              Angriff, Projektil, Bombe oder Sprung auf den Kopf besiegt
+              sie (+1 Münze, Respawn nach 8 s). Seitenkontakt verletzt
+              dich – Schild blockt.</p>
+            <p><strong>🌀 Portale:</strong> Pro Map gibt es 2–3 Portalpaare als
+              Löcher im Boden oder unter Plattformen. Spring hinein: Du wirst
+              hineingezogen und am Partnerportal herausgeworfen. Symbol und
+              Farbe zeigen die Zugehörigkeit – dunkel-Orange gehört zu
+              hell-Orange. Der Mini-Portal-Wächter kommt nur aus dem
+              dunklen Portal mit den Augen und schaut immer im selben
               Rhythmus heraus und wieder hinein.</p>
+            <p><strong>☠ Todeslöcher:</strong> Jede Map hat Löcher im
+              Boden mit Warnstreifen und Totenkopf-Schild. Fällst du
+              hinein, verlierst du ein Leben und respawnst am Spawn –
+              im Schacht kannst du dich per Wand- oder Doppelsprung
+              noch retten. Manche Löcher sind mit zerstörbaren Blöcken
+              versperrt – fragile Steinmauer, Holzkasten oder
+              passendes Map-Material mit sichtbaren Rissen: Mit der Stampfattacke zerstampfst du die
+              Abdeckung und das Loch ist offen, bis die Blöcke nach
+              8 Sekunden wieder erscheinen.</p>
             <h3>🪪 Player Card &amp; Achievements</h3>
             <p>Im Hauptmenü unter <strong>Player Card</strong> stellst du deinen
               <strong>Namen</strong>, Lieblingscharakter, Card-Hintergrund, Banner und
@@ -1251,8 +1268,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-55"></script>
-    <script type="module" src="src/basic.js?v=online-55"></script>
-    <script type="module" src="src/menus.js?v=online-55"></script>
+<script type="module" src="src/browser-guard.js?v=online-57"></script>
+    <script type="module" src="src/basic.js?v=online-57"></script>
+    <script type="module" src="src/menus.js?v=online-57"></script>
 </body>
 </html>

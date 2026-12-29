@@ -47,6 +47,7 @@ function charge(foeOff, chargeT) {
 ok(charge(34, 0.3) < 150, 'Kleiner Ball trifft 2px Teil-Clip vorne');
 ok(charge(-34, 0.3) === 150, 'Kleiner Ball trifft NICHT von hinten');
 // Voll aufgeladener Ball: ein Stueck hinter mir trifft weiter
+ok(charge(-34, 1.2) < 150, 'Grosser Ball (50%) trifft hinter Schuetzen');
 ok(charge(-34, 2.4) === 90, 'Voller Ball trifft hinten Geclippten (60%)');
 ok(charge(-80, 2.4) === 150, 'Voller Ball trifft nicht weit hinter mir');
 
@@ -76,7 +77,7 @@ ok(charge(-80, 2.4) === 150, 'Voller Ball trifft nicht weit hinter mir');
     import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js',
     import.meta.url), 'utf8');
-  ok(html.includes('online-55') && sw.includes('online-55'),
-    'Cache-Bust online-55');
+  ok(html.includes('online-57') && sw.includes('online-57'),
+    'Cache-Bust online-57');
 }
 console.log(`projectile-clip tests ${n} ok`);

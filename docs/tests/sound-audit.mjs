@@ -10,7 +10,7 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 // Alle Sound-Arten haben eine Abspiel-Spezifikation
 for (const kind of ['step','sprintstep','jump','triple','doublejump',
   'walljump','land','slide','ladder','ladderoff','duck','shield','grab',
-  'poundcancel','coin','coin3','coindose','itembox','dose','drink',
+  'poundcancel','coin','coin3','coindose','itembox','chestopen','dose','drink',
   'enemy','enemycoin','dodge','shieldbreak','football','pound',
   'shieldblock','parry','explosion','tank'])
   ok(basic.includes(kind + ':['), 'Sound-Spec fehlt: ' + kind);
@@ -42,8 +42,8 @@ if (e) { before = st.moveSoundCount; killEnemy(st, e, p);
   ok(st.moveSoundCount > before && st.moveSoundKind === 'enemycoin',
     'Gegner+Coin-Sound'); }
 // Item-Box / +3-Muenzen im Code verdrahtet
-ok(basic.includes("bumpMoveSound(state, 'itembox')"), 'Item-Box-Sound');
-ok(basic.includes("bumpMoveSound(state, 'coin3')"), '+3-Muenzen-Sound');
+ok(basic.includes("bumpMoveSound(state, 'chestopen')"), 'Schatztruhen-Sound');
+ok(basic.includes("bumpMoveSound(state, 'pocket')"), 'Muenze-wegstecken-Sound');
 ok(basic.includes("bumpMoveSound(state, 'dodge')"), 'Dodge-Sound');
 ok(basic.includes("bumpMoveSound(state, 'shieldbreak')"), 'Schildbruch-Sound');
 
@@ -52,7 +52,7 @@ for (const kind of ['shieldblock','parry','explosion','tank'])
      'Sound verdrahtet: ' + kind);
 console.log('sound-audit:', n, 'ok');
 
-// Countdown-Sounds (Leon online-55): 3,2,1 mit Fall,
+// Countdown-Sounds (Leon online-57): 3,2,1 mit Fall,
 // Landung und Jiggle; Start! nur ein Bing, keine Stimme.
 for (const marker of ['Fall-Whoosh','Landungs-Thud','Jiggle-Tick',
   'playStartBing','1567.98','nur ein klarer Bing-Sound'])

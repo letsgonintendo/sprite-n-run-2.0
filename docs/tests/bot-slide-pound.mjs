@@ -169,9 +169,9 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
      'Weiterladen: Wirbel-Ball wieder sichtbar');
   const c = chargeBallCenter(p, 1);
   ok(c.x > p.x + p.w/2 + 30,'Ball-Mittelpunkt vorne an Waffenspitze');
-  ok(basic.includes('beginnt exakt am Kanonenausgang') &&
+  ok(basic.includes('Lade-Kugel vom Zentrum aus') &&
      basic.includes('drawStoredChargeBlink'),
-     'Ball beginnt am Kanonenausgang + Blink-Symbol');
+     'Ball laedt vom Zentrum + Blink-Symbol');
   const ballAt = basic.indexOf('drawChargeBall(ctx, c.x');
   const bodyAt = basic.indexOf('drawCharacterBody(ctx, {', ballAt);
   ok(ballAt>0 && bodyAt>ballAt,'Zeichenreihenfolge Ball vor Body');
@@ -408,8 +408,8 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(pose.box.w<=112,'Slide-Laenge normal (nicht gestreckt): '+Math.round(pose.box.w)+'px vs Standhoehe '+p.h);
   ok(pose.box.h<pose.box.w,'Slide horizontal statt vertikal');
   const c=chargeBallCenter(p,1);
-  ok(Math.abs((c.x-c.r)-c.muzzleX)<1e-9 && c.rearX===c.muzzleX,
-     'Lade-Ball beginnt exakt am Kanonenausgang, nicht dahinter');
+  ok(c.x===c.muzzleX && Math.abs(c.rearX-(c.muzzleX-c.r))<1e-9,
+     'Lade-Ball Zentrum am Kanonenausgang, waechst um Waffe');
   const art=fs.readFileSync(root+'src/art.js','utf8');
   ok(art.includes('charSpriteCache.size > 64') && art.includes('nichts abgeschnitten') &&
      basic.includes('nie fast unsichtbar'),

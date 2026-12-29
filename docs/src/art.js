@@ -1337,7 +1337,7 @@ export function drawCannon(ctx, elbow, hand, d) {
 // Ninja-Schildkroete = Boden, Geist = Geist, dazu viele weitere.
 export const MINI_ENEMY_VARIANTS = Object.freeze([
   'turtle','bird','ghost','frog','cat','fox','hedgehog','bat',
-  'owl','panda','plant','flame','mushroom','robot']);
+  'owl','panda','mushroom','robot']);
 function miniEye(ctx,x,y,f,r=2.6){
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r+1.5,0,7);ctx.fill();
   ctx.fillStyle='#111827';ctx.beginPath();ctx.arc(x+f*1.2,y,r,0,7);ctx.fill();
@@ -1349,7 +1349,7 @@ export function drawMiniEnemyHead(ctx,P){
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   const skin={turtle:'#65c94c',bird:'#38bdf8',ghost:'#f8fafc',frog:'#4ade80',
     cat:'#f59e0b',fox:'#f97316',hedgehog:'#8b5a2b',bat:'#6d5bd0',
-    owl:'#a16207',panda:'#f8fafc',plant:'#dc2626',flame:'#f97316',
+    owl:'#a16207',panda:'#f8fafc',
     mushroom:'#fde68a',robot:'#94a3b8'}[v]||'#fbbf24';
   // Ohren/Hoerner/Stacheln hinter dem Kopf
   if(['cat','fox','bat'].includes(v))for(const q of[-1,1]){
@@ -1363,14 +1363,8 @@ export function drawMiniEnemyHead(ctx,P){
     ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*12,cy-Math.sin(a)*12);
     ctx.lineTo(cx+Math.cos(a)*23,cy-Math.sin(a)*23);
     ctx.lineTo(cx+Math.cos(a+.18)*12,cy-Math.sin(a+.18)*12);ctx.closePath();ctx.fill();}}
-  if(v==='flame'){ctx.fillStyle='#f97316';ctx.beginPath();ctx.moveTo(cx,cy-27);
-    ctx.bezierCurveTo(cx+16,cy-10,cx+15,cy+8,cx,cy+15);
-    ctx.bezierCurveTo(cx-15,cy+8,cx-16,cy-10,cx,cy-27);ctx.fill();
-    ctx.fillStyle='#facc15';ctx.beginPath();ctx.ellipse(cx,cy+4,9,12,0,0,7);ctx.fill();}
-  if(v==='plant'){ctx.fillStyle='#22c55e';for(const q of[-1,1]){ctx.beginPath();
-    ctx.ellipse(cx+q*13,cy-13,11,5,q*.55,0,7);ctx.fill();}}
   // Kopfform
-  if(v!=='flame'){
+  {
     const g=ctx.createRadialGradient(cx-6,cy-8,2,cx,cy,19);
     g.addColorStop(0,shade(skin,.38));g.addColorStop(.55,skin);g.addColorStop(1,shade(skin,-.3));
     ctx.fillStyle=g;ctx.beginPath();
@@ -1401,10 +1395,6 @@ export function drawMiniEnemyHead(ctx,P){
     ctx.fillStyle='#111827';ctx.beginPath();ctx.ellipse(cx+f*14,cy+5,2.6,2,0,0,7);ctx.fill();
     if(v==='bat'){ctx.fillStyle='#fff';for(const q of[-1,1]){ctx.beginPath();
       ctx.moveTo(cx+f*8+q*4,cy+9);ctx.lineTo(cx+f*8+q*6,cy+15);ctx.lineTo(cx+f*8+q*8,cy+9);ctx.closePath();ctx.fill();}}
-  } else if(v==='plant'){
-    ctx.fillStyle='#7f1d1d';ctx.beginPath();ctx.ellipse(cx+f*3,cy+5,12,7,0,0,7);ctx.fill();
-    ctx.fillStyle='#fff';for(let i=-2;i<=2;i++){ctx.beginPath();
-      ctx.moveTo(cx+f*3+i*5-2,cy);ctx.lineTo(cx+f*3+i*5,cy+6);ctx.lineTo(cx+f*3+i*5+2,cy);ctx.closePath();ctx.fill();}
   } else {ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.beginPath();
     ctx.arc(cx+f*2,cy+5,6,.15*Math.PI,.85*Math.PI);ctx.stroke();}
   if(v==='turtle'){ // Ninja-Stirnband + Knotenbaender
@@ -1477,10 +1467,30 @@ function drawSlideBody(ctx, P) {
   limbArmor(ctx, S.extKnee, S.extFoot, 13, 10.5,
     shade(d.armor2, -0.25), null, {});
   boot(ctx, S.extFoot, f, d);
-  // Stuetz-Arm (Kanonenarm): Ellenbogen am Boden, Hand am Kopf
-  limbArmor(ctx, S.supportShoulder, S.supportElbow, 15, 13,
-    d.armor, d.trim, {});
-  drawCannon(ctx, S.supportElbow, S.supportHand, d);
+  // Arm-Tiefe auch im Slide (Leon 2026-12-29): Animation
+  // des hinteren Arms laeuft hinter dem Koerper, die des
+  // vorderen vor dem Koerper; Umdrehen tauscht beide.
+  // Stuetz-Arm = Kanone, oberer Arm = Greifhand.
+  const grabBehind = armDepthOrder(f)[0] === 'grab';
+  const drawSupportArm = () => { // Kanonenarm, Hand am Kopf
+    limbArmor(ctx, S.supportShoulder, S.supportElbow, 15, 13,
+      grabBehind ? d.armor : shade(d.armor, -0.2),
+      grabBehind ? d.trim : null, { texture: !grabBehind });
+    drawCannon(ctx, S.supportElbow, S.supportHand, d);
+    drawShoulder(ctx, S.supportShoulder.x, S.supportShoulder.y, d,
+      grabBehind, f);
+  };
+  const drawTopArm = () => { // Greifhand auf Oberschenkel
+    limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
+      shade(d.armor, grabBehind ? -0.2 : -0.08),
+      grabBehind ? null : d.trim, { texture: grabBehind });
+    limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10,
+      shade(d.armor2, grabBehind ? -0.12 : 0), null, {});
+    gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t,
+      wristBend: f * 0.12 }, S.topElbow);
+    drawShoulder(ctx, S.shoulder.x, S.shoulder.y, d, !grabBehind, f);
+  };
+  if (grabBehind) drawTopArm(); else drawSupportArm();
   // Liegender Torso entlang der Wirbelsaeule Huefte->Schulter
   const hip = S.hip, sh = S.shoulder;
   const ang = Math.atan2(sh.y - hip.y, sh.x - hip.x);
@@ -1512,18 +1522,12 @@ function drawSlideBody(ctx, P) {
   // Kopf: Blick zum Spieler (Visier frontal), auf Arm gestuetzt
   drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
     drop: 0, headTilt: 0 });
-  drawShoulder(ctx, S.supportShoulder.x, S.supportShoulder.y, d, false, f);
-  drawShoulder(ctx, S.shoulder.x, S.shoulder.y, d, true, f);
   // Angewinkeltes Bein vorne: Dreieck, Fuss auf dem Boden
   limbArmor(ctx, S.hip, S.bentKnee, 16, 13, d.armor, d.trim, {});
   limbArmor(ctx, S.bentKnee, S.bentFoot, 13, 10.5, d.armor2, d.trim, {});
   boot(ctx, S.bentFoot, f, d);
-  // Oberer Arm: Ellenbogen Richtung Decke, Hand auf Oberschenkel
-  limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
-    shade(d.armor, -0.08), d.trim, {});
-  limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10, d.armor2, null, {});
-  gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t,
-    wristBend: f * 0.12 }, S.topElbow);
+  // Vorderer Arm zuletzt, vor Koerper/Kopf (Leon)
+  if (grabBehind) drawSupportArm(); else drawTopArm();
   // Rim-Light in Spielerfarbe entlang der liegenden Silhouette
   ctx.save();
   ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
@@ -3834,27 +3838,90 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky) {
   void sky;
 }
 
-// ---------- Himmel: Gradient, Sterne, Aurora, Sonne/Mond ----------
-// Wolken driften ueber Sonne/Mond: Bedeckung -> dunkler (Leon).
+// ---------- Himmel: Sonne/Mond als eigene Objekte ----------
+// Leon 2026-12-29 15:45: Nur EIN Mond bzw. EINE Sonne pro
+// Map, nicht mehrere. Die Foto-Hintergruende enthalten
+// deshalb KEINE eingebackene Sonnen-/Mondscheibe mehr (bei
+// christmas/cyber/desert/fortress/ghost/ice/night/sky wurde
+// die Scheibe aus dem Foto entfernt), sonst stuende neben
+// dem dynamischen Objekt ein zweiter Koerper im Bild und
+// die Spiegel-Kachelung wuerde ihn im Loop wiederholen.
+// Gezeichnet wird genau ein dynamisches Objekt je Ansicht.
+// Leon 2026-12-29 15:43: Mond und Sonne sind EIGENE Objekte
+// (Layer vor dem Foto-Hintergrund, nicht ins Foto eingebacken)
+// und passen sich dynamisch an Wolken und Wetter an: Wolken
+// ziehen davor und verdecken sie, Regen/Schnee/Nebel daempfen
+// Glow und Sichtbarkeit, die Szene wird dunkler, Strahlen und
+// Schatten-Intensitaet folgen derselben Bedeckung.
+export const CELESTIAL_PER_MAP = 1;
+// Fotos, deren eingebackene Scheibe entfernt wurde:
+export const BAKED_CELESTIAL_REMOVED = Object.freeze([
+  'christmas','cyber','desert','fortress','ghost','ice',
+  'night','sky']);
+export const WEATHER_BY_KIND = Object.freeze({
+  christmas:{type:'snow', base:0.55, dim:0.22, cloudSpeed:0.8, clouds:9},
+  ice:      {type:'snow', base:0.45, dim:0.18, cloudSpeed:0.9, clouds:8},
+  cyber:    {type:'rain', base:0.75, dim:0.34, cloudSpeed:1.7, clouds:10},
+  night:    {type:'rain', base:0.5,  dim:0.26, cloudSpeed:1.4, clouds:9},
+  ghost:    {type:'fog',  base:0.7,  dim:0.36, cloudSpeed:0.55, clouds:8},
+  mushroom: {type:'fog',  base:0.45, dim:0.2,  cloudSpeed:0.6, clouds:7},
+  jungle:   {type:'fog',  base:0.35, dim:0.16, cloudSpeed:0.7, clouds:7},
+  volcano:  {type:'embers',base:0.55,dim:0.24, cloudSpeed:1.0, clouds:8},
+  fortress: {type:'embers',base:0.4, dim:0.18, cloudSpeed:0.9, clouds:7},
+  crystal:  {type:'clear',base:0.0,  dim:0.0,  cloudSpeed:0.5, clouds:0},
+  desert:   {type:'clear',base:0.08, dim:0.03, cloudSpeed:0.8, clouds:4},
+  beach:    {type:'clear',base:0.12, dim:0.04, cloudSpeed:1.0, clouds:5},
+  meadow:   {type:'clear',base:0.15, dim:0.05, cloudSpeed:1.0, clouds:6},
+  sky:      {type:'clear',base:0.2,  dim:0.06, cloudSpeed:1.15, clouds:7},
+  castle:   {type:'fog',  base:0.4,  dim:0.2,  cloudSpeed:0.7, clouds:8},
+  portal:   {type:'fog',  base:0.35, dim:0.16, cloudSpeed:0.8, clouds:7},
+});
+export function weatherState(kind, t = 0) {
+  const w = WEATHER_BY_KIND[kind] || WEATHER_BY_KIND.night;
+  // Wetter lebt: Intensitaet schwillt langsam an/ab (deterministisch)
+  const wave = 0.5 + 0.5 * Math.sin(t / 47 + kind.length * 1.7)
+    * Math.sin(t / 19 + 2.1);
+  const intensity = Math.max(0, Math.min(1,
+    w.base * (0.55 + 0.75 * wave)));
+  return { type: w.type, intensity, dim: w.dim * intensity,
+    cloudSpeed: w.cloudSpeed * (0.7 + intensity * 0.7),
+    cloudCount: w.clouds };
+}
 function skyState(map, view, camX, camY, t) {
   const kind = decoKind(map.theme?.deco);
   const night = isNight(map);
   const bigMoon = kind === 'christmas' || kind === 'ghost' || kind === 'night';
   const bodyR = night ? (bigMoon ? 128 : 74) : 86;
-  const bx = view.w - (bigMoon ? 172 : 132) - (camX * 0.04 % 46);
-  const by = Math.max(bigMoon ? 176 : 152, (bigMoon ? 176 : 152) - camY * 0.06);
-  // Wolken-Positionen deterministisch driftend
+  const weather = weatherState(kind, t);
+  // Position folgt dem Sonnen-/Mondstand der Schattenlogik:
+  // Schatten fallen von der Lichtquelle weg (slope-Vorzeichen),
+  // Hoehe aus dem Elevationswinkel. Langsamer Tageslauf.
+  const base = (typeof LIGHT_BY_KIND !== 'undefined'
+    && LIGHT_BY_KIND[kind]) || { slope: -0.7, elev: 44 };
+  const slope = base.slope + Math.sin(t / 240) * 0.16;
+  const bx = Math.max(view.w * 0.16, Math.min(view.w * 0.86,
+    view.w / 2 - slope * view.w * 0.34 - (camX * 0.03 % 34)));
+  const by = Math.max(bodyR * 0.72,
+    view.h * (0.52 - base.elev / 130) - camY * 0.05);
+  // Wolken deterministisch driftend, Tempo/Dichte vom Wetter
   const clouds = [];
-  const nC = kind === 'crystal' ? 0 : 7;
-  for (let i = 0; i < nC; i++) {
-    const speed = 7 + (i % 3) * 4.5;
+  for (let i = 0; i < weather.cloudCount; i++) {
+    const speed = (7 + (i % 3) * 4.5) * weather.cloudSpeed;
     const span = view.w + 560;
     const x = ((i * 337 + t * speed) % span) - 280;
-    const y = 26 + (i % 4) * 52 + Math.sin(t * 0.11 + i * 2.3) * 9 - camY * 0.05;
-    const s = 0.48 + (i % 3) * 0.22;
-    clouds.push({ x, y, s, variant: kind === 'cyber' ? 2 : night ? 1
+    // Einige Wolken ziehen gezielt ueber den Himmelskoerper
+    const overBody = i % 3 === 0;
+    const y = overBody ? by - 62 * (0.55 + (i % 3) * 0.2)
+        + Math.sin(t * 0.09 + i * 2.3) * 14
+      : 26 + (i % 4) * 52 + Math.sin(t * 0.11 + i * 2.3) * 9
+        - camY * 0.05;
+    const sc = 0.48 + (i % 3) * 0.22
+      + (weather.type === 'rain' ? 0.16 : 0);
+    clouds.push({ x, y, s: sc,
+      variant: weather.type === 'rain' ? 2 : night ? 1
         : ['desert','beach','meadow'].includes(kind) ? 3 : 0,
-      front: i % 2 === 0 });
+      front: i % 2 === 0,
+      alpha: 0.55 + weather.intensity * 0.45 });
   }
   // Bedeckung des Himmelskoerpers durch Front-Wolken
   let cover = 0;
@@ -3867,8 +3934,284 @@ function skyState(map, view, camX, camY, t) {
     if (d < 1) cover = Math.max(cover, (1 - d) * 1.25);
   }
   cover = Math.min(1, cover);
-  return { kind, night, bigMoon, bx, by, bodyR, clouds, cover };
+  // Sichtbarkeit/Glow: Wolken verdecken, Wetter (Regen/Schnee/
+  // Nebel) daempft zusaetzlich. darkness steuert Szenen-
+  // Verdunkelung, glow Strahlen + Schatten-Intensitaet.
+  const obscured = Math.min(1, cover * 0.88 + weather.dim);
+  const visibility = 1 - obscured;
+  const glow = Math.pow(visibility, 1.5);
+  const darkness = obscured * (night ? 0.52 : 0.34);
+  return { kind, night, bigMoon, bx, by, bodyR, clouds, cover,
+    weather, visibility, glow, darkness, slope,
+    count: CELESTIAL_PER_MAP,
+    body: night ? 'moon' : 'sun' };
 }
+export function celestialState(map, view = { w: 960, h: 540 },
+    camX = 0, camY = 0, t = 0) {
+  return skyState(map || { theme: {} }, view, camX, camY, t);
+}
+// Sonne/Mond als eigenes Objekt zeichnen: Hinter-Wolken ->
+// Glow/Halo -> Koerper -> Front-Wolken davor -> Nebelbaender.
+// Wird ueber dem Foto-Hintergrund UND in der prozeduralen
+// Szene benutzt, damit es nie nur im Foto eingebacken ist.
+export function drawCelestialBody(ctx, map, view, camX, camY, t,
+    skyIn = null) {
+  const sky = skyIn || skyState(map, view, camX, camY, t);
+  if (sky.kind === 'crystal') return sky;
+  const drawCloud = cl => {
+    ctx.save(); ctx.globalAlpha = cl.alpha;
+    ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant])
+      || cloudSprite(cl.variant), cl.x, cl.y, 360 * cl.s, 186 * cl.s);
+    ctx.restore();
+  };
+  for (const cl of sky.clouds) if (!cl.front) drawCloud(cl);
+  // Glow/Halo schrumpft und verblasst mit der Bedeckung
+  if (sky.glow > 0.02) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const haloR = sky.bodyR * (2.1 + sky.glow * 1.5);
+    const halo = ctx.createRadialGradient(sky.bx, sky.by,
+      sky.bodyR * 0.4, sky.bx, sky.by, haloR);
+    const col = sky.night ? '190,215,255' : '255,226,150';
+    halo.addColorStop(0, `rgba(${col},${0.42 * sky.glow})`);
+    halo.addColorStop(0.55, `rgba(${col},${0.16 * sky.glow})`);
+    halo.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = halo;
+    ctx.fillRect(sky.bx - haloR, sky.by - haloR, haloR * 2, haloR * 2);
+    // Korona-Flackern (Sonne) bzw. Mondhof-Ring
+    ctx.strokeStyle = `rgba(${col},${0.35 * sky.glow})`;
+    ctx.lineWidth = sky.night ? 2.4 : 3.6;
+    ctx.beginPath();
+    ctx.arc(sky.bx, sky.by,
+      sky.bodyR * (1.14 + Math.sin(t * 1.7) * 0.02), 0, 7);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const img = skyAsset(sky.night ? 'moon' : 'sun')
+    || (sky.night ? moonSprite() : sunSprite());
+  const scale = sky.bodyR / (sky.night ? 128 : 86);
+  ctx.save();
+  // Wetter daempft den Koerper selbst; Front-Wolken verdecken
+  // ihn danach zusaetzlich echt (darueber gezeichnet).
+  ctx.globalAlpha = 0.3 + 0.7 * sky.visibility;
+  ctx.drawImage(img, sky.bx - 200 * scale, sky.by - 200 * scale,
+    400 * scale, 400 * scale);
+  ctx.restore();
+  for (const cl of sky.clouds) if (cl.front) drawCloud(cl);
+  // Nebel-/Regen-Schleier vor dem Himmelskoerper
+  if (sky.weather.type === 'fog' || sky.weather.type === 'rain') {
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const fy = sky.by + (i - 1) * sky.bodyR * 0.8
+        + Math.sin(t * 0.16 + i * 2.4) * 16;
+      const fog = ctx.createLinearGradient(0, fy - 34, 0, fy + 34);
+      const a = sky.weather.intensity * 0.3;
+      fog.addColorStop(0, 'rgba(214,228,244,0)');
+      fog.addColorStop(0.5, `rgba(214,228,244,${a})`);
+      fog.addColorStop(1, 'rgba(214,228,244,0)');
+      ctx.fillStyle = fog; ctx.fillRect(0, fy - 34, view.w, 68);
+    }
+    ctx.restore();
+  }
+  return sky;
+}
+
+// ---------- Licht & Schatten (Leon 2026-12-29 15:37) -------
+// Richtige Schattierungslogik: Jede Map hat einen festen
+// Sonnen-/Mondstand (Azimut + Hoehe je Tageszeit/Thema), der
+// langsam wandert. Schatten werden entlang der Lichtrichtung
+// auf die darunterliegende Plattform/den Boden projiziert:
+// Versatz = Fallhoehe * cot(Hoehenwinkel), weicher (Penumbra)
+// und blasser mit wachsender Fallhoehe. Dazu volumetrische
+// Sonnen-/Mondstrahlen (God Rays mit Staub) und Atmosphaere
+// (Farbgrade + Vignette + Ambient Occlusion an Kanten).
+export const LIGHT_BY_KIND = Object.freeze({
+  // slope = Schattenversatz je Fallhoehe (Vorzeichen: Licht
+  // kommt von links => Schatten faellt nach rechts = +).
+  christmas: { slope:-0.85, elev:40, night:true,  intensity:0.62, color:'190,215,255' },
+  cyber:     { slope:-0.55, elev:52, night:true,  intensity:0.5,  color:'200,180,255' },
+  jungle:    { slope: 0.62, elev:56, night:false, intensity:1.0,  color:'255,240,190' },
+  meadow:    { slope: 0.95, elev:36, night:false, intensity:0.95, color:'255,236,180' },
+  ice:       { slope:-1.05, elev:28, night:false, intensity:0.85, color:'225,240,255' },
+  desert:    { slope: 0.34, elev:68, night:false, intensity:1.0,  color:'255,244,205' },
+  beach:     { slope:-0.8,  elev:43, night:false, intensity:0.95, color:'255,238,195' },
+  volcano:   { slope: 0.9,  elev:31, night:true,  intensity:0.7,  color:'255,190,140' },
+  castle:    { slope:-0.5,  elev:50, night:true,  intensity:0.55, color:'205,220,245' },
+  ghost:     { slope:-0.75, elev:42, night:true,  intensity:0.6,  color:'195,225,255' },
+  fortress:  { slope: 0.7,  elev:38, night:true,  intensity:0.65, color:'255,205,160' },
+  crystal:   { slope: 0.22, elev:70, night:true,  intensity:0.55, color:'170,240,255' },
+  portal:    { slope:-0.45, elev:55, night:true,  intensity:0.6,  color:'210,200,255' },
+  sky:       { slope: 0.55, elev:60, night:false, intensity:1.0,  color:'255,246,215' },
+  mushroom:  { slope: 0.5,  elev:50, night:false, intensity:0.8,  color:'215,255,225' },
+  night:     { slope:-0.7,  elev:44, night:true,  intensity:0.6,  color:'195,220,255' },
+});
+export function lightState(map, view = { w: 960, h: 540 },
+    camX = 0, camY = 0, t = 0) {
+  const kind = decoKind(map?.theme?.deco);
+  const base = LIGHT_BY_KIND[kind] || LIGHT_BY_KIND.night;
+  const sky = skyState(map || { theme:{} }, view, camX, camY, t);
+  // Sonnenstand wandert langsam (Tageslauf in ~8 Minuten):
+  // Schatten drehen/kuerzen sich sichtbar mit der Zeit.
+  const drift = Math.sin(t / 240) * 0.16;
+  const slope = base.slope + drift;
+  const cover = kind === 'crystal' ? 0 : sky.cover;
+  // Schatten/Strahlen folgen Wolken+Wetter: bedeckt = blasse
+  // Schatten, klare Sicht = volle Intensitaet (nie ganz 0).
+  const intensity = base.intensity * (0.16 + 0.84 * sky.glow);
+  // Lichtquelle IST das eigene Sonne/Mond-Objekt am Himmel.
+  const bx = sky.bx, by = sky.by;
+  return { kind, night: base.night, slope, elev: base.elev,
+    intensity, color: base.color, cover, bx, by,
+    weather: sky.weather, visibility: sky.visibility,
+    glow: sky.glow, darkness: sky.darkness, body: sky.body,
+    skyBx: sky.bx, skyBy: sky.by, bodyR: sky.bodyR };
+}
+// Schatten eines waagerechten Laufs (Plattform/Boden/Block)
+// auf die Oberflaeche darunter: projiziertes Band mit
+// weichen Kanten, Penumbra waechst mit der Fallhoehe.
+export function shadowBandPose(x, y, w, groundY, light) {
+  const drop = Math.max(0, groundY - y);
+  const offset = light.slope * drop;
+  const penumbra = 4 + drop * 0.16;
+  const alpha = Math.max(0, Math.min(0.62,
+    0.62 * light.intensity * Math.exp(-drop / 420)));
+  return { x: x + offset - penumbra, y: groundY, w: w + penumbra * 2,
+    offset, drop, penumbra, alpha };
+}
+export function drawCastShadowBand(ctx, x, y, w, groundY, light) {
+  const s = shadowBandPose(x, y, w, groundY, light);
+  if (s.alpha < 0.02 || s.drop < 2) return s;
+  ctx.save();
+  // Kern + zwei weiche Saeume = Penumbra wie echter Schatten
+  for (const [grow, aMul, hgt] of [[0, 1, 15], [s.penumbra, 0.5, 23],
+      [s.penumbra * 2.1, 0.22, 33]]) {
+    const gx = s.x - grow, gw = s.w + grow * 2;
+    const grad = ctx.createLinearGradient(gx, 0, gx + gw, 0);
+    const a = s.alpha * aMul;
+    grad.addColorStop(0, `rgba(4,8,18,0)`);
+    grad.addColorStop(Math.min(0.22, 26 / gw), `rgba(4,8,18,${a})`);
+    grad.addColorStop(Math.max(0.78, 1 - 26 / gw), `rgba(4,8,18,${a})`);
+    grad.addColorStop(1, 'rgba(4,8,18,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(gx, s.y, gw, hgt);
+  }
+  ctx.restore();
+  return s;
+}
+// Kontaktschatten von Character/Objekt: Ellipse auf der
+// Oberflaeche darunter, versetzt nach Sonnenstand, groesser
+// und blasser je hoeher das Objekt ueber dem Boden ist.
+export function contactShadowPose(cx, feetY, groundY, light, w = 40) {
+  const height = Math.max(0, groundY - feetY);
+  return { x: cx + light.slope * height, y: groundY + 4,
+    rx: w * (0.62 + Math.min(1.15, height / 210)),
+    ry: 6 + Math.min(7, height / 42),
+    alpha: Math.max(0.05, 0.46 * light.intensity *
+      Math.exp(-height / 300)), height };
+}
+export function drawContactShadow(ctx, cx, feetY, groundY, light, w = 40) {
+  const s = contactShadowPose(cx, feetY, groundY, light, w);
+  if (groundY == null || !Number.isFinite(groundY)) return s;
+  ctx.save();
+  const grad = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.rx);
+  grad.addColorStop(0, `rgba(4,8,18,${s.alpha})`);
+  grad.addColorStop(0.62, `rgba(4,8,18,${s.alpha * 0.55})`);
+  grad.addColorStop(1, 'rgba(4,8,18,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, 7); ctx.fill();
+  ctx.restore();
+  return s;
+}
+// Ambient Occlusion: weiche Abdunklung direkt unter einer
+// Kante/Plattform (unabhaengig vom Sonnenstand, Kontakt-AO).
+export function drawAmbientOcclusion(ctx, x, y, w, depth = 30,
+    strength = 0.34) {
+  const grad = ctx.createLinearGradient(0, y, 0, y + depth);
+  grad.addColorStop(0, `rgba(3,6,14,${strength})`);
+  grad.addColorStop(1, 'rgba(3,6,14,0)');
+  ctx.fillStyle = grad; ctx.fillRect(x, y, w, depth);
+}
+// Volumetrische Sonnen-/Mondstrahlen: echte Strahlenbuendel
+// von der Lichtquelle entlang der Lichtrichtung, mit
+// Staubpartikeln darin. Wolkenbedeckung daempft sie.
+export function drawLightRays(ctx, map, view, camX, camY, t) {
+  const light = lightState(map, view, camX, camY, t);
+  if (light.intensity < 0.04) return light;
+  const kind = light.kind;
+  // Quelle: Himmelskoerper (prozedural) bzw. Sonnenstand
+  // (Foto-Maps, Sonne/Mond ist im Foto selbst).
+  const sx = light.bx, sy = light.by;
+  const dirLen = Math.hypot(light.slope, 1);
+  const dx = light.slope / dirLen, dy = 1 / dirLen;
+  const len = Math.hypot(view.w, view.h) * 1.25;
+  const px = -dy, py = dx; // senkrecht zur Lichtrichtung
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const rays = kind === 'jungle' || kind === 'mushroom' ? 9 : 7;
+  for (let i = 0; i < rays; i++) {
+    const spread = (i - (rays - 1) / 2) * view.w * 0.16;
+    const flicker = 0.72 + 0.28 * Math.sin(t * 0.35 + i * 2.17) *
+      Math.sin(t * 0.13 + i);
+    const a = 0.21 * light.intensity * flicker *
+      (kind === 'crystal' ? 0.7 : 1);
+    if (a < 0.008) continue;
+    const ox = sx + px * spread * 0.24, oy = sy + py * spread * 0.24;
+    const w0 = 9 + (i % 3) * 7, w1 = w0 + view.w * 0.085;
+    const ex = ox + dx * len + px * spread * 0.5;
+    const ey = oy + dy * len + py * spread * 0.5;
+    const grad = ctx.createLinearGradient(ox, oy, ex, ey);
+    grad.addColorStop(0, `rgba(${light.color},${a})`);
+    grad.addColorStop(0.55, `rgba(${light.color},${a * 0.42})`);
+    grad.addColorStop(1, `rgba(${light.color},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(ox - px * w0, oy - py * w0);
+    ctx.lineTo(ox + px * w0, oy + py * w0);
+    ctx.lineTo(ex + px * w1, ey + py * w1);
+    ctx.lineTo(ex - px * w1, ey - py * w1);
+    ctx.closePath(); ctx.fill();
+  }
+  // Staub/Glitzer in den Strahlen
+  const rng = seededRng(424243);
+  for (let i = 0; i < 70; i++) {
+    const u = rng(), v = (rng() - 0.5) * view.w * 0.9;
+    const drift = (t * (4 + rng() * 7)) % 60;
+    const x = sx + dx * (u * len * 0.82 + drift) + px * v;
+    const y = sy + dy * (u * len * 0.82 + drift) + py * v;
+    if (x < 0 || x > view.w || y < 0 || y > view.h) continue;
+    const tw = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.4 + i * 2.6));
+    ctx.fillStyle = `rgba(${light.color},${0.34 * light.intensity * tw})`;
+    ctx.beginPath(); ctx.arc(x, y, 1 + rng() * 1.7, 0, 7); ctx.fill();
+  }
+  // Lichtschimmer um die Quelle
+  const glow = ctx.createRadialGradient(sx, Math.max(sy, 30), 4,
+    sx, Math.max(sy, 30), view.w * 0.52);
+  glow.addColorStop(0, `rgba(${light.color},${0.38 * light.intensity})`);
+  glow.addColorStop(1, `rgba(${light.color},0)`);
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, view.w, view.h);
+  ctx.restore();
+  return light;
+}
+// Atmosphaere: Farbgrade nach Tageszeit + Vignette.
+export function drawAtmosphere(ctx, map, view, camX, camY, t) {
+  const light = lightState(map, view, camX, camY, t);
+  ctx.save();
+  const grade = ctx.createLinearGradient(0, 0, 0, view.h);
+  grade.addColorStop(0, light.night
+    ? 'rgba(24,38,84,0.16)' : `rgba(${light.color},0.10)`);
+  grade.addColorStop(0.55, 'rgba(0,0,0,0)');
+  grade.addColorStop(1, light.night
+    ? 'rgba(4,8,24,0.30)' : 'rgba(38,26,10,0.18)');
+  ctx.fillStyle = grade; ctx.fillRect(0, 0, view.w, view.h);
+  const vig = ctx.createRadialGradient(view.w / 2, view.h / 2,
+    Math.min(view.w, view.h) * 0.42, view.w / 2, view.h / 2,
+    Math.max(view.w, view.h) * 0.78);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, `rgba(2,4,12,${light.night ? 0.42 : 0.3})`);
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, view.w, view.h);
+  ctx.restore();
+  return light;
+}
+
 function drawSky(ctx, map, camX, camY, view, t, sky) {
   const theme = map.theme || {};
   const { kind, night } = sky;
@@ -3942,21 +4285,12 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
       }
       ctx.restore();
     }
-    // Wolken hinter dem Himmelskoerper
-    for (const cl of sky.clouds) if (!cl.front)
-      ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant]) || cloudSprite(cl.variant),
-        cl.x, cl.y, 360 * cl.s, 186 * cl.s);
-    // Sonne / Mond (fotorealistisch, Riesenmond zu Weihnachten)
-    const img = skyAsset(night ? 'moon' : 'sun')
-      || (night ? moonSprite() : sunSprite());
-    const scale = sky.bodyR / (night ? 128 : 86);
-    ctx.save();
-    ctx.globalAlpha = 1 - sky.cover * 0.34;
-    ctx.drawImage(img, sky.bx - 200 * scale, sky.by - 200 * scale,
-      400 * scale, 400 * scale);
-    ctx.restore();
-    // Mond-/Sonnenstrahlen auf Landschaft/Schnee
-    const beam = (1 - sky.cover) * (night ? 0.26 : 0.22);
+    // Sonne/Mond eigenes Objekt, Wolken davor/dahinter,
+    // Glow/Sichtbarkeit nach Wolken+Wetter (Leon 15:43)
+    drawCelestialBody(ctx, map, view, camX, camY, t, sky);
+    // Mond-/Sonnenstrahlen auf Landschaft/Schnee, gedaempft
+    // durch dieselbe Bedeckung wie Glow und Schatten
+    const beam = sky.glow * (night ? 0.26 : 0.22);
     if (beam > 0.03 && kind !== 'sky') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 4; i++) {
@@ -3973,7 +4307,6 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
         ctx.lineTo(sky.bx + spread - view.w * 0.42, view.h);
         ctx.closePath(); ctx.fill();
       }
-      // Beleuchteter Fleck auf dem Schnee/Boden
       const spot = ctx.createRadialGradient(
         sky.bx - view.w * 0.22, view.h * 0.94, 8,
         sky.bx - view.w * 0.22, view.h * 0.94, view.w * 0.42);
@@ -3982,11 +4315,6 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
       spot.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = spot; ctx.fillRect(0, 0, view.w, view.h);
       ctx.restore();
-    }
-    // Wolken vor dem Himmelskoerper (verdecken ihn)
-    for (const cl of sky.clouds) if (cl.front) {
-      ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant]) || cloudSprite(cl.variant),
-        cl.x, cl.y, 360 * cl.s, 186 * cl.s);
     }
   }
 }
@@ -4034,15 +4362,31 @@ function drawPhotoTiles(ctx, img, camX, par, view, y, h) {
   return tileW;
 }
 
-function drawPhotoWeather(ctx, kind, camX, view, t) {
+function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
   const snow = kind === 'christmas' || kind === 'ice';
   const rain = kind === 'cyber' || kind === 'night';
   const embers = kind === 'volcano' || kind === 'fortress';
   const flies = kind === 'mushroom' || kind === 'jungle'
     || kind === 'ghost' || kind === 'crystal';
-  if (!snow && !rain && !embers && !flies) return;
+  const foggy = weather?.type === 'fog';
+  if (!snow && !rain && !embers && !flies && !foggy) return;
+  const inten = weather ? weather.intensity : 0.6;
+  if (foggy) { // ziehende Nebelbaender, Dichte = Wetter
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const fy = view.h * (0.3 + i * 0.17)
+        + Math.sin(t * 0.14 + i * 2.2) * 18;
+      const fog = ctx.createLinearGradient(0, fy - 42, 0, fy + 42);
+      fog.addColorStop(0, 'rgba(216,230,246,0)');
+      fog.addColorStop(0.5, `rgba(216,230,246,${0.34 * inten})`);
+      fog.addColorStop(1, 'rgba(216,230,246,0)');
+      ctx.fillStyle = fog; ctx.fillRect(0, fy - 42, view.w, 84);
+    }
+    ctx.restore();
+    if (!flies) return;
+  }
   const rng = seededRng(777001);
-  const count = rain ? 130 : 90;
+  const count = Math.round((rain ? 170 : 120) * (0.25 + inten));
   ctx.save();
   for (let i = 0; i < count; i++) {
     const bx = rng(), by = rng(), sp = 0.5 + rng(), sz = 0.6 + rng();
@@ -4072,6 +4416,179 @@ function drawPhotoWeather(ctx, kind, camX, view, t) {
   ctx.restore();
 }
 
+
+// ---------- Realismus-Abstufung / Tiefen-Layer (Leon) ------
+// Fern = photorealistisch (Foto, leicht unscharf + entsaettigt
+// + Luftperspektive), Mitte = semi-real (malerische Silhouetten
+// mit Verlauf/Textur), nah = cartoon (flache satte Farben, dicke
+// Kontur) unten am Bildrand, ohne Gameplay zu verdecken.
+// Alle Ebenen opak (nur Nebel/Haze darf leicht verdecken),
+// Parallax steigt zur Kamera, bleibt aber < 1: der Spieler
+// laeuft sichtbar an allem vorbei.
+export const REALISM_LAYERS = [
+  { id:'far-photo', realism:1.0, parMul:0.55, blur:2, saturate:0.82 },
+  { id:'far-haze', realism:0.85, parMul:0.8 },
+  { id:'mid-semi', realism:0.55, parMul:1.6 },
+  { id:'near-cartoon', realism:0.18, parMul:2.6, maxH:52 },
+  { id:'gameplay-cartoon', realism:0.0, parMul:3.4 },
+];
+const REALISM_PALETTES = {
+  christmas:{mid:'#274b63',mid2:'#17334a',near:'#eaf6ff',acc:'#ff4757',acc2:'#ffd23e',shape:'pine'},
+  ice:{mid:'#5d84a8',mid2:'#3d6288',near:'#ffffff',acc:'#7fe7ff',acc2:'#ff9ff3',shape:'pine'},
+  cyber:{mid:'#1b2440',mid2:'#101830',near:'#232c52',acc:'#38e1ff',acc2:'#ff4fd8',shape:'tower'},
+  night:{mid:'#26304d',mid2:'#171f36',near:'#2e3a5e',acc:'#ffd23e',acc2:'#ff8c42',shape:'tower'},
+  jungle:{mid:'#1e5c38',mid2:'#123d26',near:'#2fbf4a',acc:'#ffd23e',acc2:'#ff6b9d',shape:'tree'},
+  meadow:{mid:'#4a8f4f',mid2:'#2f6b3a',near:'#57d93d',acc:'#ff6b9d',acc2:'#ffd23e',shape:'tree'},
+  mushroom:{mid:'#3d2b5c',mid2:'#281c42',near:'#7b4fd0',acc:'#ff6b9d',acc2:'#7dff9a',shape:'shroom'},
+  desert:{mid:'#b98a4e',mid2:'#8f6535',near:'#f2c14e',acc:'#2fbf71',acc2:'#ff8c42',shape:'dune'},
+  beach:{mid:'#3d8fa8',mid2:'#256b84',near:'#ffe29a',acc:'#ff6b9d',acc2:'#38e1ff',shape:'palm'},
+  volcano:{mid:'#4a2b28',mid2:'#2e1a18',near:'#5c3530',acc:'#ff6b35',acc2:'#ffd23e',shape:'rock'},
+  castle:{mid:'#4d4a63',mid2:'#33314a',near:'#6b6785',acc:'#ffd23e',acc2:'#ff4757',shape:'castle'},
+  fortress:{mid:'#3d3a4a',mid2:'#262433',near:'#555168',acc:'#ff8c42',acc2:'#ffd23e',shape:'castle'},
+  ghost:{mid:'#33304d',mid2:'#201d36',near:'#4a4570',acc:'#b8ffce',acc2:'#c9b8ff',shape:'castle'},
+  crystal:{mid:'#2b3a63',mid2:'#1a2447',near:'#3d5a99',acc:'#7fe7ff',acc2:'#ff9ff3',shape:'crystal'},
+  portal:{mid:'#3a2b5c',mid2:'#251a42',near:'#553d8f',acc:'#7dff9a',acc2:'#ff9ff3',shape:'crystal'},
+  sky:{mid:'#7fb2dd',mid2:'#5d94c4',near:'#ffffff',acc:'#ffd23e',acc2:'#ff9ff3',shape:'cloud'},
+};
+export function realismPalette(kind){return REALISM_PALETTES[kind]||REALISM_PALETTES.night;}
+const farPhotoCache=new Map();
+function farPhoto(img,kind){
+  if(typeof document==='undefined')return img;
+  if(farPhotoCache.has(kind))return farPhotoCache.get(kind);
+  try{
+    const c=document.createElement('canvas');c.width=960;c.height=540;
+    const g=c.getContext('2d');
+    g.filter='blur(2px) saturate(0.82) brightness(1.04)';
+    g.drawImage(img,-8,-8,976,556);
+    farPhotoCache.set(kind,c);return c;
+  }catch{return img;}
+}
+function layerOffset(camX,par,period){
+  let off=-((camX*par)%period); if(off>0)off-=period; return off;
+}
+function midShape(ctx,pal,x,base,h,rng,t){
+  ctx.fillStyle=pal.mid2;ctx.strokeStyle='rgba(10,14,24,.35)';ctx.lineWidth=1.2;
+  const w=h*(0.55+rng()*0.5);
+  if(pal.shape==='tower'||pal.shape==='castle'){
+    ctx.fillRect(x-w/2,base-h,w,h);ctx.strokeRect(x-w/2,base-h,w,h);
+    if(pal.shape==='castle'){for(let i=0;i<4;i++)ctx.fillRect(x-w/2+i*w/4,base-h-8,w/6,9);}
+    ctx.fillStyle=pal.acc;
+    for(let r=0;r<5;r++)for(let cI=0;cI<3;cI++)
+      if(rng()>0.45)ctx.fillRect(x-w/2+5+cI*(w-10)/3,base-h+8+r*(h-16)/5,3.4,4.6);
+  }else if(pal.shape==='dune'){
+    ctx.beginPath();ctx.ellipse(x,base,w, h*0.42,0,Math.PI,0);ctx.fill();
+    ctx.strokeStyle=pal.acc;ctx.lineWidth=4;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(x,base);ctx.lineTo(x,base-h*0.75);
+    ctx.moveTo(x,base-h*0.5);ctx.lineTo(x-13,base-h*0.62);
+    ctx.moveTo(x,base-h*0.6);ctx.lineTo(x+13,base-h*0.72);ctx.stroke();
+  }else if(pal.shape==='rock'||pal.shape==='crystal'){
+    ctx.beginPath();ctx.moveTo(x-w/2,base);ctx.lineTo(x-w*0.12,base-h);
+    ctx.lineTo(x+w*0.2,base-h*0.72);ctx.lineTo(x+w/2,base);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=pal.acc;ctx.globalAlpha=0.85;
+    ctx.beginPath();ctx.moveTo(x-w*0.12,base-h);ctx.lineTo(x+w*0.05,base-h*0.4);
+    ctx.lineTo(x-w*0.2,base-h*0.42);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+  }else if(pal.shape==='cloud'){
+    ctx.fillStyle='rgba(255,255,255,.92)';
+    for(const [dx,dy,r] of [[-w*0.3,0,h*0.24],[0,-h*0.16,h*0.32],[w*0.3,0,h*0.24]]){
+      ctx.beginPath();ctx.arc(x+dx,base+dy,r,0,7);ctx.fill();}
+  }else{ // pine/tree/palm/shroom: Stamm + malerische Krone
+    ctx.fillStyle='#4a3421';ctx.fillRect(x-3,base-h*0.42,6,h*0.42);
+    if(pal.shape==='shroom'){
+      ctx.fillStyle=pal.acc;ctx.beginPath();
+      ctx.ellipse(x,base-h*0.55,w*0.62,h*0.3,0,Math.PI,0);ctx.fill();
+      ctx.fillStyle='#fff';for(let i=0;i<4;i++){ctx.beginPath();
+        ctx.arc(x-w*0.35+rng()*w*0.7,base-h*(0.62+rng()*0.16),3+rng()*3,0,7);ctx.fill();}
+    }else if(pal.shape==='pine'){
+      ctx.fillStyle=pal.mid;
+      for(let i=0;i<3;i++){const ww=w*(1-i*0.24),yy=base-h*(0.3+i*0.24);
+        ctx.beginPath();ctx.moveTo(x-ww/2,yy);ctx.lineTo(x,yy-h*0.42);
+        ctx.lineTo(x+ww/2,yy);ctx.closePath();ctx.fill();}
+      ctx.fillStyle=pal.acc2;ctx.beginPath();ctx.arc(x,base-h*1.02,3.4,0,7);ctx.fill();
+    }else{
+      const grd=ctx.createRadialGradient(x-w*0.15,base-h*0.78,4,x,base-h*0.62,w*0.62);
+      grd.addColorStop(0,shade(pal.mid,0.35));grd.addColorStop(1,pal.mid2);
+      ctx.fillStyle=grd;
+      for(const [dx,dy,r] of [[-w*0.3,-h*0.52,w*0.34],[0,-h*0.72,w*0.42],[w*0.3,-h*0.52,w*0.34]]){
+        ctx.beginPath();ctx.arc(x+dx,base+dy,r,0,7);ctx.fill();}
+      ctx.fillStyle=pal.acc;for(let i=0;i<5;i++){ctx.beginPath();
+        ctx.arc(x-w*0.4+rng()*w*0.8,base-h*(0.45+rng()*0.45),2.6,0,7);ctx.fill();}
+    }
+  }
+}
+export function drawMidSemiLayer(ctx,kind,camX,camY,view,t,par=0.42){
+  const pal=realismPalette(kind),period=720;
+  par=Math.min(0.52,Math.max(0.24,par)); // semi-nah, < Spieler
+  const base=view.h+6-Math.min(26,Math.max(0,camY*0.045));
+  // Malerischer Huegel-/Dachgrat als ein Stueck bis unten
+  const off=layerOffset(camX,par,period);
+  const grd=ctx.createLinearGradient(0,view.h*0.58,0,view.h);
+  grd.addColorStop(0,pal.mid);grd.addColorStop(1,pal.mid2);
+  ctx.fillStyle=grd;ctx.beginPath();ctx.moveTo(0,view.h);
+  for(let x=0;x<=view.w;x+=36){
+    const wx=x-off;
+    ctx.lineTo(x,view.h*0.80+Math.sin(wx*0.011)*view.h*0.045
+      +Math.sin(wx*0.004+2)*view.h*0.035);
+  }
+  ctx.lineTo(view.w,view.h);ctx.closePath();ctx.fill();
+  // Textur-Sprenkel (semi-real statt flach)
+  const rngT=seededRng(424242);
+  ctx.fillStyle='rgba(255,255,255,.10)';
+  for(let i=0;i<130;i++){
+    const x=((rngT()*period+off)%period+period)%period
+      +Math.floor(rngT()*Math.max(1,view.w/period))*period;
+    if(x>view.w)continue;
+    ctx.fillRect(x,view.h*0.78+rngT()*view.h*0.2,2.2,1.4);
+  }
+  for(let tile=-1;tile*period<view.w+period;tile++){
+    const rng=seededRng(9100+tile*0+kind.length*131);
+    for(let i=0;i<6;i++){
+      const x=tile*period+off+60+i*118+rng()*44;
+      if(x<-90||x>view.w+90)continue;
+      midShape(ctx,pal,x,base,view.h*(0.20+rng()*0.17),rng,t);
+    }
+  }
+}
+export function drawNearCartoonLayer(ctx,kind,camX,camY,view,t,par=0.78){
+  const pal=realismPalette(kind),period=560;par=Math.min(0.82,Math.max(0.55,par));
+  const off=layerOffset(camX,par,period);
+  const base=view.h+4;
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(16,20,32,.88)';ctx.lineJoin='round';
+  for(let tile=-1;tile*period<view.w+period;tile++){
+    const rng=seededRng(5150+kind.length*97);
+    for(let i=0;i<5;i++){
+      const x=tile*period+off+42+i*112+rng()*36;
+      if(x<-70||x>view.w+70)continue;
+      const h=24+rng()*24; // max 48 < maxH 52: verdeckt nichts
+      if(pal.shape==='tower'||pal.shape==='castle'){
+        ctx.fillStyle=pal.near;ctx.beginPath();
+        (ctx.roundRect?ctx.roundRect(x-9,base-h,18,h,5):ctx.rect(x-9,base-h,18,h));ctx.fill();ctx.stroke();
+        ctx.fillStyle=pal.acc;ctx.beginPath();ctx.arc(x,base-h+9,4.6,0,7);ctx.fill();ctx.stroke();
+      }else if(pal.shape==='crystal'||pal.shape==='rock'){
+        ctx.fillStyle=pal.acc;ctx.beginPath();
+        ctx.moveTo(x-15,base);ctx.lineTo(x-3,base-h);ctx.lineTo(x+7,base-h*0.62);
+        ctx.lineTo(x+16,base);ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();
+        ctx.moveTo(x-3,base-h);ctx.lineTo(x+2,base-h*0.45);ctx.lineTo(x-6,base-h*0.45);
+        ctx.closePath();ctx.fill();
+      }else if(pal.shape==='dune'||pal.shape==='cloud'){
+        ctx.fillStyle=pal.near;ctx.beginPath();
+        ctx.ellipse(x,base,34,h*0.62,0,Math.PI,0);ctx.fill();ctx.stroke();
+        ctx.fillStyle=pal.acc2;ctx.beginPath();ctx.arc(x+12,base-h*0.34,4,0,7);ctx.fill();ctx.stroke();
+      }else{ // cartoon Gras-/Schnee-/Pilz-Bueschel
+        ctx.fillStyle=pal.near;
+        for(const dx of [-14,0,14]){
+          ctx.beginPath();ctx.moveTo(x+dx-8,base);
+          ctx.quadraticCurveTo(x+dx,base-h,x+dx+8,base);ctx.closePath();
+          ctx.fill();ctx.stroke();}
+        ctx.fillStyle=pal.acc;ctx.beginPath();
+        ctx.arc(x,base-h*0.72,5,0,7);ctx.fill();ctx.stroke();
+        ctx.fillStyle=pal.acc2;ctx.beginPath();
+        ctx.arc(x+16,base-h*0.45,3.6,0,7);ctx.fill();ctx.stroke();
+      }
+    }
+  }
+}
+
 export function drawBackdrop(ctx, map, camX, camY, view, t) {
   const pars = bgParallax(map.width || 80);
   const sky = skyState(map, view, camX, camY, t);
@@ -4081,27 +4598,34 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
     // unten; langsames Parallax, Spieler laeuft vorbei.
     const h = view.h * 1.12;
     const y = view.h - h - Math.min(24, Math.max(0, camY * 0.02));
-    drawPhotoTiles(ctx, photo, camX, pars[1], view, y, h);
-    // Ziehende Wolken als lebendige Schicht (Nebel/Wolken
-    // duerfen leicht verdecken, Objekte bleiben opak).
-    const cloud = skyAsset(sky.night ? 'cloud-night' : 'cloud-day');
-    if (cloud) for (let i = 0; i < 3; i++) {
-      const cw = view.w * 0.55, chh = cw * 0.42;
-      const cx = ((i * view.w * 0.47 + t * (6 + i * 3)
-        - camX * pars[0]) % (view.w + cw)) - cw * 0.6;
-      ctx.globalAlpha = 0.34;
-      ctx.drawImage(cloud, cx, view.h * (0.02 + i * 0.07), cw, chh);
-      ctx.globalAlpha = 1;
-    }
+    // Fern: Foto photoreal, aber Luftperspektive (blur/
+    // entsaettigt) + langsamstes Parallax = echte Tiefe.
+    drawPhotoTiles(ctx, farPhoto(photo, decoKind(map.theme?.deco)),
+      camX, pars[0] * 0.9, view, y, h);
+    // Haze zwischen fern und Mitte (nur Nebel darf verdecken)
+    const haze = ctx.createLinearGradient(0, view.h * 0.34, 0, view.h);
+    haze.addColorStop(0, 'rgba(214,230,248,0)');
+    haze.addColorStop(0.72, 'rgba(214,230,248,.16)');
+    haze.addColorStop(1, 'rgba(214,230,248,.05)');
+    ctx.fillStyle = haze; ctx.fillRect(0, view.h * 0.34, view.w, view.h * 0.66);
+    // Mitte semi-real, nah cartoon (Realismus-Abstufung)
+    drawMidSemiLayer(ctx, decoKind(map.theme?.deco), camX, camY, view, t, pars[2]);
+    // Sonne/Mond als eigenes Objekt VOR dem Foto (Leon
+    // 15:43): Wolken ziehen davor, Wetter daempft Glow.
+    drawCelestialBody(ctx, map, view, camX, camY, t, sky);
+    drawNearCartoonLayer(ctx, decoKind(map.theme?.deco), camX, camY, view, t, pars[3] + 0.18);
     // Leben photorealistisch: Wetter-Partikel statt
     // Cartoon-Figuren (Leon: alle Elemente photorealistisch;
     // Crowd/Markt/Tiere sind bereits im Foto selbst).
-    drawPhotoWeather(ctx, decoKind(map.theme?.deco), camX, view, t);
-    if (sky.cover > 0.04 && sky.kind !== 'crystal') {
-      const dark = sky.cover * (sky.night ? 0.52 : 0.34);
+    drawPhotoWeather(ctx, decoKind(map.theme?.deco), camX, view, t, sky.weather);
+    if (sky.darkness > 0.02 && sky.kind !== 'crystal') {
+      const dark = sky.darkness;
       ctx.fillStyle = `rgba(6,10,26,${dark})`;
       ctx.fillRect(0, 0, view.w, view.h);
     }
+    // Echte Sonnen-/Mondstrahlen + Atmosphaere (Leon)
+    drawLightRays(ctx, map, view, camX, camY, t);
+    drawAtmosphere(ctx, map, view, camX, camY, t);
     return;
   }
   drawSky(ctx, map, camX, camY, view, t, sky);
@@ -4159,11 +4683,13 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
   drawBgLife(ctx, map, camX, camY, view, t, pars, sky);
   // Wolken-Bedeckung verdunkelt die ganze Szene (Leon):
   // teilweise = dunkler, ganzer Mond bedeckt = sehr dunkel.
-  if (sky.cover > 0.04 && sky.kind !== 'crystal') {
-    const dark = sky.cover * (sky.night ? 0.52 : 0.34);
+  if (sky.darkness > 0.02 && sky.kind !== 'crystal') {
+    const dark = sky.darkness;
     ctx.fillStyle = `rgba(6,10,26,${dark})`;
     ctx.fillRect(0, 0, view.w, view.h);
   }
+  drawLightRays(ctx, map, view, camX, camY, t);
+  drawAtmosphere(ctx, map, view, camX, camY, t);
   // Keine Vordergrund-Silhouetten am Bildschirmrand mehr
   // (Leon): nichts Abgeschnittenes im Hintergrund, der Boden
   // fuellt als zusammenhaengende Struktur bis ganz unten.
@@ -4727,11 +5253,234 @@ function drawFragilePhotoBlock(ctx, b, x, y, unit, theme) {
 
 // ---------- Spezial-Bloecke: plastisch, 2.5D, gecacht ------
 const blockCache = new Map();
-export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind) {
+
+// ---------- Schatztruhe statt Item-Box (Leon 15:37) --------
+// Kleine photorealistische Truhe: Holzplanken mit Maserung
+// und Aesten, Eisenbaender mit Nieten, gewölbter Deckel mit
+// Scharnier, Goldschloss. Beim Ausloesen klappt der Deckel
+// auf, Goldglanz + Loot schauen heraus, dann fliegt der
+// Inhalt in die Hand (basic.js: 2 Muenzen nacheinander
+// oder 1 Dose). open01: 0 zu, 1 ganz offen.
+export function chestLidAngle(open01) {
+  const o = Math.max(0, Math.min(1, open01 || 0));
+  const ease = 1 - Math.pow(1 - o, 3);
+  return -ease * 1.92; // Deckel klappt nach hinten auf
+}
+export function drawChest(ctx, b, x, y, unit, theme, t, used,
+    itemKind, open01 = 0) {
+  const u = unit, seed = (b?.tx || 0) * 31 + (b?.ty || 0) * 17;
+  const rng = seededRng(9000 + seed);
+  const open = Math.max(0, Math.min(1, open01 || 0));
+  const wood = used ? '#6b5a48' : '#7c4a21';
+  const woodLight = used ? '#8a7862' : '#a06a33';
+  const woodDark = used ? '#463a2e' : '#4a2a10';
+  const iron = used ? '#4b5563' : '#3f4756';
+  const gold = used ? '#8a7a4a' : '#e8b93c';
+  const bx = x + 3, bw = u - 6, bodyY = y + u * 0.42, bodyH = u * 0.56;
+  ctx.save();
+  // Innenraum + Goldglanz, sobald der Deckel aufgeht
+  if (open > 0.03) {
+    const glow = ctx.createRadialGradient(x + u / 2, bodyY, 2,
+      x + u / 2, bodyY, u * 0.95);
+    glow.addColorStop(0, `rgba(255,214,90,${0.75 * open})`);
+    glow.addColorStop(0.5, `rgba(255,170,40,${0.32 * open})`);
+    glow.addColorStop(1, 'rgba(255,150,30,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - u * 0.5, y - u * 0.7, u * 2, u * 1.8);
+    ctx.fillStyle = '#2a1608';
+    ctx.fillRect(bx + 2, bodyY - 3, bw - 4, 8);
+    // Loot schaut aus der Truhe heraus
+    const peek = open * 9;
+    if (itemKind === 'dose') {
+      ctx.fillStyle = '#f97316'; ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x + u / 2 - 7, bodyY - 12 - peek, 14, 20, 3);
+      else ctx.rect(x + u / 2 - 7, bodyY - 12 - peek, 14, 20);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(x + u / 2 - 7, bodyY - 12 - peek, 14, 4);
+    } else for (let i = -1; i <= 1; i++) {
+      const cx = x + u / 2 + i * 11, cy = bodyY - 4 - peek + Math.abs(i) * 3;
+      const cg = ctx.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, 8);
+      cg.addColorStop(0, '#fff3b0'); cg.addColorStop(0.6, '#fbbf24');
+      cg.addColorStop(1, '#b45309');
+      ctx.fillStyle = cg; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx, cy, 7.4, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    // Funken aus der offenen Truhe
+    for (let i = 0; i < 7; i++) {
+      const ph = (t * 1.7 + i * 0.37 + seed) % 1;
+      ctx.fillStyle = `rgba(255,226,130,${(1 - ph) * 0.9 * open})`;
+      ctx.beginPath();
+      ctx.arc(x + u / 2 + Math.sin(i * 2.4 + seed) * 17 * ph,
+        bodyY - 6 - ph * 30, 1.8 * (1 - ph) + 0.6, 0, 7);
+      ctx.fill();
+    }
+  }
+  const paintWood = (rx, ry, rw, rh, planks) => {
+    const grad = ctx.createLinearGradient(rx, ry, rx + rw * 0.3, ry + rh);
+    grad.addColorStop(0, woodLight); grad.addColorStop(0.45, wood);
+    grad.addColorStop(1, woodDark);
+    ctx.fillStyle = grad; ctx.fillRect(rx, ry, rw, rh);
+    // Plankenfugen + Maserung + Aeste (fotorealistisch)
+    ctx.strokeStyle = 'rgba(30,16,5,.55)'; ctx.lineWidth = 1.4;
+    for (let i = 1; i < planks; i++) {
+      ctx.beginPath(); ctx.moveTo(rx, ry + rh * i / planks);
+      ctx.lineTo(rx + rw, ry + rh * i / planks); ctx.stroke();
+    }
+    for (let i = 0; i < 26; i++) {
+      const gy = ry + rng() * rh, gx = rx + rng() * rw * 0.5;
+      ctx.strokeStyle = rng() > 0.5
+        ? 'rgba(255,205,140,.20)' : 'rgba(35,18,6,.34)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(gx, gy);
+      ctx.bezierCurveTo(gx + rw * 0.2, gy + (rng() - 0.5) * 4,
+        gx + rw * 0.36, gy + (rng() - 0.5) * 4, gx + rw * 0.52, gy);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 2; i++) { // Astloecher
+      const kx = rx + rw * (0.22 + rng() * 0.56), ky = ry + rh * (0.25 + rng() * 0.5);
+      ctx.strokeStyle = 'rgba(35,18,6,.6)'; ctx.lineWidth = 1.2;
+      for (const r of [3.4, 2.1]) {
+        ctx.beginPath(); ctx.ellipse(kx, ky, r * 1.35, r, 0.3, 0, 7);
+        ctx.stroke();
+      }
+    }
+    // Lichtkante oben, AO unten
+    ctx.fillStyle = 'rgba(255,230,180,.5)'; ctx.fillRect(rx, ry, rw, 2);
+    const ao = ctx.createLinearGradient(0, ry + rh * 0.55, 0, ry + rh);
+    ao.addColorStop(0, 'rgba(10,5,2,0)');
+    ao.addColorStop(1, 'rgba(10,5,2,.48)');
+    ctx.fillStyle = ao; ctx.fillRect(rx, ry + rh * 0.55, rw, rh * 0.45);
+  };
+  const paintBand = (rx, ry, rh) => {
+    const grad = ctx.createLinearGradient(rx, ry, rx + 7, ry);
+    grad.addColorStop(0, shade(iron, 0.42)); grad.addColorStop(0.5, iron);
+    grad.addColorStop(1, shade(iron, -0.45));
+    ctx.fillStyle = grad; ctx.fillRect(rx, ry, 7, rh);
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(rx, ry, 1.6, rh);
+    ctx.fillStyle = '#1c212b';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(rx + 3.5, ry + 5 + i * (rh - 10) / 2, 1.7, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.7)';
+      ctx.beginPath();
+      ctx.arc(rx + 2.9, ry + 4.4 + i * (rh - 10) / 2, 0.7, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1c212b';
+    }
+  };
+  // Korpus
+  paintWood(bx, bodyY, bw, bodyH, 3);
+  ctx.strokeStyle = 'rgba(20,10,3,.8)'; ctx.lineWidth = 2;
+  ctx.strokeRect(bx, bodyY, bw, bodyH);
+  paintBand(bx + 4, bodyY, bodyH);
+  paintBand(bx + bw - 11, bodyY, bodyH);
+  // Eckbeschlaege
+  ctx.fillStyle = iron;
+  for (const ex of [bx, bx + bw - 6]) {
+    ctx.fillRect(ex, bodyY + bodyH - 7, 6, 7);
+  }
+  // Deckel: gewölbt, klappt ums linke Scharnier auf
+  ctx.save();
+  ctx.translate(bx, bodyY);
+  ctx.rotate(chestLidAngle(open));
+  const lidH = u * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(bw * 0.5, -lidH * 1.55, bw, 0);
+  ctx.closePath();
+  const lg = ctx.createLinearGradient(0, -lidH, bw * 0.4, 0);
+  lg.addColorStop(0, woodLight); lg.addColorStop(0.5, wood);
+  lg.addColorStop(1, woodDark);
+  ctx.fillStyle = lg; ctx.fill();
+  ctx.save(); ctx.clip();
+  for (let i = 0; i < 18; i++) { // Maserung im Deckel
+    const gy = -rng() * lidH, gx = rng() * bw * 0.5;
+    ctx.strokeStyle = rng() > 0.5
+      ? 'rgba(255,205,140,.22)' : 'rgba(35,18,6,.34)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(gx, gy);
+    ctx.quadraticCurveTo(gx + bw * 0.25, gy - 3, gx + bw * 0.5, gy);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(30,16,5,.5)'; ctx.lineWidth = 1.3;
+  for (const fx of [0.33, 0.66]) { // Planken im Deckel
+    ctx.beginPath(); ctx.moveTo(bw * fx, 0);
+    ctx.quadraticCurveTo(bw * fx, -lidH * 0.9, bw * fx, -lidH * 1.2);
+    ctx.stroke();
+  }
+  const sheen = ctx.createLinearGradient(0, -lidH, 0, 0);
+  sheen.addColorStop(0, 'rgba(255,240,200,.42)');
+  sheen.addColorStop(0.5, 'rgba(255,240,200,0)');
+  ctx.fillStyle = sheen; ctx.fillRect(0, -lidH * 1.3, bw, lidH * 1.3);
+  paintBand(4, -lidH * 0.78, lidH * 0.78);
+  paintBand(bw - 11, -lidH * 0.78, lidH * 0.78);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(20,10,3,.85)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(bw * 0.5, -lidH * 1.55, bw, 0);
+  ctx.stroke();
+  ctx.restore();
+  // Scharniere
+  ctx.fillStyle = iron;
+  ctx.fillRect(bx + 3, bodyY - 3, 9, 6);
+  ctx.fillRect(bx + bw - 12, bodyY - 3, 9, 6);
+  // Goldschloss mit Loot-Emblem (Timing bleibt lesbar)
+  const lockY = bodyY + 3 - open * 2;
+  const lockGrad = ctx.createLinearGradient(x + u / 2 - 7, lockY,
+    x + u / 2 + 7, lockY + 15);
+  lockGrad.addColorStop(0, shade(gold, 0.45));
+  lockGrad.addColorStop(0.55, gold);
+  lockGrad.addColorStop(1, shade(gold, -0.42));
+  ctx.fillStyle = lockGrad; ctx.strokeStyle = 'rgba(70,45,5,.9)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x + u / 2 - 7.5, lockY, 15, 16, 3);
+  else ctx.rect(x + u / 2 - 7.5, lockY, 15, 16);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(60,38,4,.92)';
+  ctx.beginPath(); ctx.arc(x + u / 2, lockY + 6.4, 2.6, 0, 7); ctx.fill();
+  ctx.fillRect(x + u / 2 - 1.3, lockY + 6.4, 2.6, 5);
+  if (!used && open < 0.5) { // Emblem: Dose oder Muenze
+    ctx.textAlign = 'center';
+    if (itemKind === 'dose') {
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(x + u / 2 - 3.4, lockY - 9, 6.8, 9);
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(x + u / 2 - 3.4, lockY - 9, 6.8, 2.4);
+    } else {
+      ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(x + u / 2, lockY - 5, 4.6, 0, 7);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#92400e'; ctx.font = 'bold 7px system-ui';
+      ctx.fillText('★', x + u / 2, lockY - 2.4);
+    }
+    // Bereit-Glitzern
+    const tw = Math.abs(Math.sin(t * 2.6 + seed));
+    if (tw > 0.82) {
+      ctx.strokeStyle = `rgba(255,240,180,${(tw - 0.82) * 4})`;
+      ctx.lineWidth = 1.8;
+      const sx2 = bx + bw - 6, sy2 = y + 9;
+      ctx.beginPath();
+      ctx.moveTo(sx2 - 6, sy2); ctx.lineTo(sx2 + 6, sy2);
+      ctx.moveTo(sx2, sy2 - 6); ctx.lineTo(sx2, sy2 + 6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind, open01 = 0) {
   // Zerstoerbar (B + Todesloch-Abdeckung): photorealistische
   // fragile Steinmauer / Holzkasten / Map-Material (Leon).
   if (b.ch === 'B' && drawFragilePhotoBlock(ctx, b, x, y, unit, theme))
     return;
+  if (b.ch === '?') { // Schatztruhe statt Item-Box (Leon)
+    drawChest(ctx, b, x, y, unit, theme, t, used, itemKind, open01);
+    return;
+  }
   const key = `${b.ch}|${theme.deco || ''}|${theme.ground}|${theme.top}|${used ? 1 : 0}|${itemKind || ''}|${(b.tx + b.ty) % 3}`;
   let img = blockCache.get(key);
   if (!img) {

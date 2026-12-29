@@ -2,7 +2,7 @@
 // Strukturen statt Bloecke nebeneinander; keine abgeschnittenen
 // Hintergrund-Texturen; Boden bis zum Bildschirmrand; Cyborg-
 // Hand ersetzt die andere Hand am Character (Kanone bleibt
-// Kanone); Charge-Ball beginnt am Kanonenausgang und waechst
+// Kanone); Charge-Ball laedt vom Zentrum am Waffenausgang,
 // linear mit gleicher Vergroesserung bis zum Ende.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, MAPS, terrainMaterial, CHARGE_SPEC,
@@ -29,7 +29,7 @@ const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8
   ok(!basic.includes('Math.pow(Math.max(0, Math.min(1, ratio'),
     'Kein kubisches Spaet-Wachstum mehr');
 }
-// --- Ball beginnt exakt am Kanonenausgang, beide Richtungen ---
+// --- Ball laedt vom Zentrum, symmetrisch um Waffe ---
 for (const face of [1, -1]) {
   const s = makeState('2p', { enemyCount:0 });
   for (let i = 0; i < 40; i++) step(s, [idle, idle], DT);
@@ -37,10 +37,11 @@ for (const face of [1, -1]) {
   for (const ratio of [0, 0.25, 0.5, 1]) {
     const c = chargeBallCenter(p, ratio);
     const rear = c.x - face * c.r;
-    ok(Math.abs(rear - c.muzzleX) < 1e-9 && c.rearX === c.muzzleX,
-      `Hintere Ballkante = Muendung face=${face} ratio=${ratio}`);
-    ok(face > 0 ? c.x > c.muzzleX : c.x < c.muzzleX,
-      'Mittelpunkt vor der Muendung');
+    ok(c.x === c.muzzleX && Math.abs(rear - c.rearX) < 1e-9 &&
+       Math.abs(c.rearX - (c.muzzleX - face * c.r)) < 1e-9,
+      `Zentrum = Muendung, Radius symmetrisch face=${face} ratio=${ratio}`);
+    ok(face > 0 ? c.rearX < c.muzzleX : c.rearX > c.muzzleX,
+      'Ball reicht hinter die Waffe/den Character');
   }
   // Abgeschossener Ball spawnt an derselben Stelle
   p.chargeT = CHARGE_SPEC.duration * 0.5;
@@ -51,9 +52,10 @@ for (const face of [1, -1]) {
   step(s, [{ ...idle, special:true, specialPressed:true }, idle], DT);
   const pr = s.projectiles.find(q => q.kind === 'charge');
   ok(pr && Math.abs(pr.x - (want + face * Math.abs(pr.vx) * DT)) < 3,
-    'Projektil-Spawn am Kanonenausgang');
-  ok(art.includes('rearX') && art.includes('Muendungsebene clippen'),
-    'Glow/Blitze nicht hinter der Muendung');
+    'Projektil-Spawn mit Zentrum am Kanonenausgang');
+  ok(!art.includes('Muendungsebene clippen') &&
+     art.includes('kein Clip an der Muendungsebene'),
+    'Glow/Blitze wachsen auch hinter die Waffe');
 }
 // --- Terrain: Laeufe statt Einzelbloecke, Material je Map ---
 {

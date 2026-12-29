@@ -104,4 +104,28 @@ ok(art.includes('Sehnen-Kabeln') && art.includes('Knoechel-Panzer') &&
   'Handruecken-Platten mit Sehnen zu den Knoecheln');
 ok(!art.includes('disc(ctx, -0.6, 0, 3.1 * W'),
   'Kein Handflaechen-Kern mehr');
+// Arm-Animationen in Arm-Tiefe (Leon 2026-12-29 15:44):
+// hinterer Arm hinter Koerper, vorderer vor Koerper -
+// auch Slide, Muenze in Greifhand, Kanonen-FX, Item-Flug.
+const slide = art.slice(art.indexOf('function drawSlideBody'),
+  art.indexOf('function drawCharacterBodyDirect'));
+ok(slide.includes("armDepthOrder(f)[0] === 'grab'") &&
+   slide.indexOf('if (grabBehind) drawTopArm(); else drawSupportArm();') <
+   slide.indexOf('drawHead(ctx') &&
+   slide.indexOf('drawHead(ctx') <
+   slide.indexOf('if (grabBehind) drawSupportArm(); else drawTopArm();'),
+  'Slide: hinterer Arm vor Torso/Kopf, vorderer danach, Tausch je Blick');
+ok(basic.includes('const drawGrabFx') && basic.includes('const drawCannonFx') &&
+   basic.indexOf('if (grabBehind) drawGrabFx(); else drawCannonFx();') <
+   basic.indexOf('drawCharacterBody(ctx, {') &&
+   basic.indexOf('drawCharacterBody(ctx, {') <
+   basic.indexOf('if (grabBehind) drawCannonFx(); else drawGrabFx();'),
+  'Muenze/Kanonen-FX: hinterer Arm hinter, vorderer vor dem Koerper');
+ok(basic.includes('drawItemFlights(false)') &&
+   basic.includes('drawItemFlights(true)') &&
+   basic.indexOf('drawItemFlights(false)') <
+   basic.indexOf('drawDummy(pl, camX)') &&
+   basic.indexOf('drawDummy(pl, camX)') <
+   basic.indexOf('drawItemFlights(true)'),
+  'Item-Flug in Fanghand folgt Greifhand-Tiefe');
 console.log(`cyborg-hand tests ${n} ok`);

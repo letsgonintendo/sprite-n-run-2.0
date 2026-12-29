@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-55';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-55';
+import { MAPS } from './maps.js?v=online-57';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-57';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-55';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-55';
+  from './device-tts.js?v=online-57';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-57';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-55';
+  from './chat.js?v=online-57';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-55';
+  from './online.js?v=online-57';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,8 +43,9 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-55';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-55';
+  from './autosave.js?v=online-57';
+import { RANDOM_MAP_NAME, isRandomMapChoice,
+  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-57';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -59,6 +60,7 @@ const CHARACTERS = [
   ['rennfahrerin','Nina die Rennfahrerin','#e63946'],['cyberpunk','Nova die Cyberpunkerin','#ff2e88'],
 ];
 const MAP_NAMES = MAPS.map(m=>m.name); // 17 Maps aus 1.0, angepasst
+const MAP_CHOICES = [RANDOM_MAP_NAME, ...MAP_NAMES];
 const SETTING_DEFS = [
   {key:'botLevel',label:'🤖 CPU-Stufe (Bot-Level)',numeric:[1,10],fmt:v=>v===10?'Stufe 10/10 – Unbesiegbar ⚠🔥':`Stufe ${v}/10`},
   {key:'starsToWin',label:'Sprites zum Sieg',numeric:[1,99],fmt:v=>`${v} Sprites`},
@@ -93,6 +95,10 @@ const SETTING_DEFS = [
    fmt:v=>`${Math.round(v*100)}%`},
   {key:'coinCount',label:'🪙 Münzen auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
   {key:'enemyCount',label:'👾 Gegner auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
+  // Direkt unter der Gegner-Anzahl (Leon): Gegner-Schwierigkeit
+  // wie Bot-Stufe, Standard 4. Ab 6 = 2 Hits, ab 9 = 3 Hits.
+  {key:'enemyLevel',label:'👾 Gegner-Schwierigkeit',numeric:[1,10],
+   fmt:v=>`Stufe ${v} · ${v>=9?3:v>=6?2:1} Hit${v>=6?'s':''}`},
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
 ];
 // Auto-Save (Leon): fehlende Konfig aus Snapshot exakt
@@ -128,7 +134,7 @@ const selection = Object.assign({
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
-  coinCount:12, enemyCount:6, mapPreviewMode:'hold',
+  coinCount:12, enemyCount:6, enemyLevel:4, mapPreviewMode:'hold',
   itemRules:{dose:'both',coin:'both'},
 }, store.get('selection',{}));
 // FOV je Ausrichtung (Leon): alter gespeicherter zoom-Wert ist
@@ -147,6 +153,7 @@ if(store.get('selection',{}).voiceVolume===0) selection.voiceVolume=0;
 if(store.get('selection',{}).sfxVolume===0) selection.sfxVolume=0;
 if(store.get('selection',{}).musicVolume===0) selection.musicVolume=0;
 selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+selection.enemyLevel=Math.max(1,Math.min(10,Math.round(selection.enemyLevel)||4));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
 selection.botLevels=[0,1,2,3].map(i=>Math.max(1,Math.min(10,
@@ -228,7 +235,10 @@ function waitForGameMusic(theme){
 }
 addEventListener('snr-countdown-start',()=>{
   // Naechste Runde: Musik hart aus, erst wieder bei Start!.
-  if(musicTheme&&musicTheme!=='menu'&&musicTheme!=='settings')
+  // Random Map: Thema der neuen Runden-Map vorbereiten.
+  const mapId=window.__snr2?.state?.mapId;
+  if(mapId) waitForGameMusic(themeForCourse(mapId));
+  else if(musicTheme&&musicTheme!=='menu'&&musicTheme!=='settings')
     waitForGameMusic(musicTheme);
 });
 addEventListener('snr-game-start',()=>{
@@ -516,11 +526,15 @@ function startMatch(){
   // Jeder seinen eigenen Character: gewaehlte Namen ins Spiel
   window.__snr2?.start(selection.mode,
     selection.characters.map(id=>charName(id)),
-    { map:selection.course, spritesToWin:selection.starsToWin,
+    { map:selection.course,
+      randomMap:isRandomMapChoice(selection.course),
+      seed:Math.floor(Math.random()*1e9)+1,
+      spritesToWin:selection.starsToWin,
       roundsToWin:selection.roundsToWin, lives:selection.lives,
       botLevel:selection.botLevel, botLevels:selection.botLevels,
       botSlots:slotModel().cpus, coinCount:selection.coinCount,
-      enemyCount:selection.enemyCount, rouletteRate:selection.rouletteRate,
+      enemyCount:selection.enemyCount, enemyLevel:selection.enemyLevel,
+      rouletteRate:selection.rouletteRate,
       customMoves:selection.customMoves,
       mapPreviewMode:selection.mapPreviewMode,
       itemRules:selection.itemRules,
@@ -528,7 +542,8 @@ function startMatch(){
       startPercent:selection.startPercent,
       sound:selection.sound, musicVolume:selection.musicVolume,
       sfxVolume:selection.sfxVolume, voiceVolume:selection.voiceVolume });
-  const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
+  const mapId = window.__snr2?.state?.mapId ||
+    MAPS.find(mp => mp.name === selection.course)?.id;
   waitForGameMusic(themeForCourse(mapId || 'menu'));
 }
 function resumeGame(){
@@ -546,7 +561,8 @@ function resumeGame(){
   }else if(musicWaitingForStart){
     try{ music.stop(); }catch{} // Countdown laeuft noch: still
   }else{
-    const mapId = MAPS.find(mp => mp.name === selection.course)?.id;
+    const mapId = window.__snr2?.state?.mapId ||
+      MAPS.find(mp => mp.name === selection.course)?.id;
     setMusic(themeForCourse(mapId || 'menu'));
   } }
 
@@ -811,12 +827,17 @@ $('flow4p')?.addEventListener('click',()=>modePick('4p'));
 // --- Map-Wahl (17 Maps wie 1.0) ---
 const mapGrid=$('mapGrid');
 if(mapGrid && !mapGrid.children.length){
-  for(const name of MAP_NAMES){
+  for(const name of MAP_CHOICES){
     const b=document.createElement('button');
     b.type='button'; b.className='map-card menu-bar'; b.dataset.map=name;
     const theme=MAPS.find(m=>m.name===name)?.theme||{};
-    b.style.background=`linear-gradient(160deg,${theme.skyTop||'#334155'},${theme.skyBottom||'#64748b'} 62%,${theme.top||'#22c55e'} 62%,${theme.ground||'#8a4f24'})`;
-    b.innerHTML=`<span class="map-name">${name}</span><span class="map-check hidden">✓</span>`;
+    b.style.background=isRandomMapChoice(name)
+      ?'linear-gradient(145deg,#7c3aed,#db2777 48%,#f59e0b)'
+      :`linear-gradient(160deg,${theme.skyTop||'#334155'},${theme.skyBottom||'#64748b'} 62%,${theme.top||'#22c55e'} 62%,${theme.ground||'#8a4f24'})`;
+    b.innerHTML=`<span class="map-name">${name}</span>`+
+      (isRandomMapChoice(name)
+        ?'<span class="map-sub">Jede Runde eine andere Map</span>':'')+
+      '<span class="map-check hidden">✓</span>';
     b.addEventListener('click',()=>{
       selection.course=name; saveSelection();
       if(panelReturn==='character'){panelReturn=null;toast(`Map: ${name}`);showScreen('character');}
@@ -830,7 +851,7 @@ function refreshMap(){
   const hint=$('mapHint');
   if(hint) hint.textContent=panelReturn==='character'
     ?'Map wechseln – dein Charakter bleibt ausgewählt.'
-    :`${MAP_NAMES.length} Maps stehen bereit. Tippen wählt und geht zur Charakterwahl.`;
+    :`🎲 Random Map: jede Runde eine andere Map. Oder eine von ${MAP_NAMES.length} Maps wählen.`;
   mapGrid?.querySelectorAll('.map-card').forEach(c=>{
     const sel=c.dataset.map===selection.course;
     c.classList.toggle('selected',sel);
@@ -1799,6 +1820,7 @@ function renderHudConfig(){
     controls=$('hudControls'), summary=$('hudConfigSummary');
   if(!tabs||!preview||!controls) return;
   selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+selection.enemyLevel=Math.max(1,Math.min(10,Math.round(selection.enemyLevel)||4));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
   tabs.innerHTML='';
@@ -1965,6 +1987,7 @@ $('resetMyDefault')?.addEventListener('click',()=>{
   const d=store.get('myDefault',null);
   if(!d){toast('Kein Standard gespeichert');return;}
   Object.assign(selection,d.selection); syncFovOrientation(); selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+selection.enemyLevel=Math.max(1,Math.min(10,Math.round(selection.enemyLevel)||4));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false; profiles=d.profiles||profiles;
   activeProfile=d.activeProfile||0; saveSelection(); saveProfiles();
@@ -1987,6 +2010,7 @@ $('importMyDefault')?.addEventListener('click',()=>{
   Object.assign(selection,store.get('selection',{}));
   syncFovOrientation();
   selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+selection.enemyLevel=Math.max(1,Math.min(10,Math.round(selection.enemyLevel)||4));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
   profiles=store.get('profiles',profiles);
@@ -3856,6 +3880,7 @@ function onlineHostConfig(){
     spritesToWin:selection.starsToWin,
     roundsToWin:selection.roundsToWin, lives:selection.lives,
     coinCount:selection.coinCount, enemyCount:selection.enemyCount,
+    enemyLevel:selection.enemyLevel,
     rouletteRate:selection.rouletteRate,
     customMoves:selection.customMoves,
     mapPreviewMode:selection.mapPreviewMode,
@@ -3865,11 +3890,11 @@ function onlineHostConfig(){
 }
 function onlineSettingsText(cfg){
   if(!cfg) return '';
-  return `Spieleinstellungen vom Host: ${cfg.spritesToWin} Sprites · `+
+  return `Spieleinstellungen vom Host: ${cfg.course} · ${cfg.spritesToWin} Sprites · `+
     `${cfg.roundsToWin} Rundensiege · `+
     `${cfg.lives>=100?'∞':cfg.lives} Leben · `+
     `${cfg.startPercent<=0?'ohne % (1 Treffer)':cfg.startPercent+' % Start'} · `+
-    `${cfg.enemyCount} Gegner · ${cfg.coinCount} Münzen`;
+    `${cfg.enemyCount} Gegner (Stufe ${cfg.enemyLevel ?? 4}) · ${cfg.coinCount} Münzen`;
 }
 function onlineVisibilityEntry(){
   return ONLINE_VISIBILITIES.find(v=>v[0]===onlineVisibility)
@@ -4266,9 +4291,12 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
   window.__snr2?.startOnline({ localPlayer, names,
     delay:Math.max(12,Math.min(48,
       Math.round(cfg.delayFrames)||18)),
-    options:{ map:cfg.course, spritesToWin:cfg.spritesToWin,
+    options:{ map:cfg.course,
+      randomMap:isRandomMapChoice(cfg.course),
+      spritesToWin:cfg.spritesToWin,
       roundsToWin:cfg.roundsToWin, lives:cfg.lives,
       coinCount:cfg.coinCount, enemyCount:cfg.enemyCount,
+      enemyLevel:cfg.enemyLevel,
       rouletteRate:cfg.rouletteRate, customMoves:cfg.customMoves,
       mapPreviewMode:cfg.mapPreviewMode, itemRules:cfg.itemRules,
       startPercent:cfg.startPercent, seed:cfg.seed,
@@ -4357,7 +4385,8 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
     applyInputMessage(msg,(f,m)=>
       window.__snr2?.onlineRemoteInput(f,m));
   onlinePendingRemote=[];
-  const mapId=MAPS.find(mp=>mp.name===cfg.course)?.id;
+  const mapId=window.__snr2?.state?.mapId ||
+    MAPS.find(mp=>mp.name===cfg.course)?.id;
   // Late-Join per Snapshot laeuft schon: Musik sofort hart an.
   // Normaler Start: still bis exakt Start!/Bing.
   if(opts.snapshot?.state) setMusic(themeForCourse(mapId||'menu'));
@@ -5085,9 +5114,9 @@ const cycleOnlineMap=dir=>{
   if(onlineRole!=='host'){
     toast('Nur der Host wählt die Map'); return;
   }
-  const idx=MAP_NAMES.indexOf(selection.course);
-  selection.course=MAP_NAMES[(idx+dir+MAP_NAMES.length)
-    %MAP_NAMES.length];
+  const idx=MAP_CHOICES.indexOf(selection.course);
+  selection.course=MAP_CHOICES[(idx+dir+MAP_CHOICES.length)
+    %MAP_CHOICES.length];
   saveSelection();
   onlineSession?.send({type:'config',config:onlineHostConfig()});
   if(onlineSession?.code()) registerOnlineLobby(onlineSession.code());
@@ -5377,7 +5406,7 @@ for(const id of ['lobbyFilterMap','lobbyFilterStars',
 { // Filter-Optionen fuellen
   const mapSel=$('lobbyFilterMap');
   if(mapSel&&mapSel.children.length<=1)
-    for(const name of MAP_NAMES){
+    for(const name of MAP_CHOICES){
       const o=document.createElement('option');
       o.value=name; o.textContent=name; mapSel.appendChild(o);
     }
@@ -6513,6 +6542,7 @@ function pollRoundMenu(){
       $('roundMenuSub').textContent='Punktestand '+
         st.players.map((pl,i)=>`${pl.name} ${im.score[i]||0}`)
           .join(' : ')+` · Runde ${st.round} wartet`+
+        (st.randomMap?` · 🎲 ${st.mapName}`:'')+
         (st.mode==='online'?' · beide wählen Weiter':'');
     window.__snrNavSetFocus?.('roundContinue',false);
     playMenuSound('confirm');
@@ -7216,4 +7246,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-55',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-57',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
