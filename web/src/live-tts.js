@@ -1,4 +1,4 @@
-// Live-Text-to-Speech fuer Muse (online-22, Leon 2026-12-29):
+// Live-Text-to-Speech fuer Muse (online-23, Leon 2026-12-29):
 // eigene kleine deutsche Formant-Synthese, keine Kosten, kein
 // Konto, keine Samples, keine externe Engine. Muse tippt
 // beliebigen deutschen Text, die Software erzeugt sofort echte

@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-22">
+  <link rel="stylesheet" href="styles.css?v=online-23">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -338,6 +338,11 @@
               <span class="fly-label cat-label">Online Konfiguration</span>
               <span class="fly-sub cat-sub">Relay erzwingen · Diagnose</span>
             </button>
+            <button class="fly-item cat-bar" id="lobbyPlayersButton" type="button" data-cat="lobby-players">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">👥</span>
+              <span class="fly-label cat-label">Spieler in der Lobby</span>
+              <span class="fly-sub cat-sub">Freund hinzufügen/entfernen · blockieren</span>
+            </button>
             <button class="fly-item cat-bar" id="serverHostingButton" type="button" data-cat="server-hosting">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🖥️</span>
               <span class="fly-label cat-label">Server hosten</span>
@@ -408,6 +413,17 @@
           </div>
         </section>
 
+        <!-- Spieler in der Lobby (Leon online-23): eigene
+             Einstellungs-Kategorie, auch aus Pause im Spiel
+             erreichbar. Alle Lobby-Spieler im Spiel-Stil. -->
+        <section class="screen screen--lobby-players hidden" id="screenLobbyPlayers" data-screen="lobbyPlayers" aria-label="Spieler in der Lobby">
+          <h2 class="menu-heading">👥 Spieler in der Lobby</h2>
+          <p class="menu-summary" id="lobbyPlayersSummary">Tippe bei einem Mitspieler auf Freund hinzufügen/entfernen oder Blockieren.</p>
+          <div class="online-lobby menu-card lobby-players-card">
+            <div class="online-players lobby-players-list" id="lobbyPlayersList" aria-label="Spieler in der Lobby"></div>
+          </div>
+        </section>
+
         <!-- 7) Hilfe -->
         <section class="screen screen--help screen-wide hidden" id="screenHelp" data-screen="help" aria-label="Hilfe">
           <h2 class="menu-heading">Hilfe</h2>
@@ -417,6 +433,8 @@
               Wer zuerst die eingestellte Anzahl hat, gewinnt die Runde; wer genug Runden
               gewinnt, gewinnt das Match. Ein neuer Sprite erscheint immer wieder an einer
               anderen Stelle – die <strong>orange Kompassnadel direkt unter dem Pause-Knopf</strong> ist fest an ihrem Punkt gelockt, dreht sich dort frei um 360 Grad nach links/rechts und oben/unten und zeigt dir genau, in welche Richtung du zur Sprite musst (auch über die Map-Naht den kürzesten Weg). <strong>Eine neue (gespawnte) Sprite einsammeln setzt alle Map-Objekte zurück</strong> – <strong>nicht bei gedroppten Sprites</strong> und nur die Spieler selbst nicht: kaputte Blöcke kommen sofort wieder, alle Item-Boxen sind sofort wieder bereit, alle Münzen kommen zurück, Gegner stehen wieder auf ihren Spawn-Positionen, liegende Dosen/Projektile/Bomben verschwinden. Deine Position, Prozent, Leben und gespeicherte Ladung bleiben. Neue Sprites spawnen nur an <strong>festen Spots, maximal 10 pro Map</strong>, gleichmäßig über den ganzen Raum verteilt (oben wie unten), nie zweimal hintereinander am selben Spot. Oben siehst du als runde Badges deine <strong>❤️ Leben</strong>, <strong>🪙 Münzen</strong> und <strong>✨ Sprites</strong>; auf deinem eigenen Screen, frei unter HUD konfigurieren verschiebbar ist der <strong>❚❚ Pause-Knopf</strong>, die große Prozentzahl bleibt unten in der Mitte.</p>
+            <h3>👥 Spieler in der Lobby &amp; Freunde</h3>
+            <p>Tippe in der Lobby direkt auf einen Mitspieler, um ihn als <strong>Freund hinzuzufügen</strong>, als Freund zu <strong>entfernen</strong> oder zu <strong>blockieren</strong>. Im Spiel geht dasselbe über <strong>Pause → Einstellungen → Einstellungen → Spieler in der Lobby</strong>; dort stehen alle Lobby-Spieler im gleichen Stil mit ihrem aktuellen Status.</p>
             <h3>💥 Prozent statt Treffer: 150 % pro Leben</h3>
             <p>Jedes Leben hat standardmäßig <strong>150 %</strong> (in den Spieleinstellungen einstellbar), angezeigt als große Prozentzahl
               <strong>unten in der Mitte</strong> deines Screens (im Split-Screen unten
@@ -812,6 +830,17 @@
               <div class="online-player" id="onlinePlayer2"></div>
               <div class="online-player" id="onlinePlayer3"></div>
             </div>
+            <div class="lobby-player-actions menu-card hidden" id="lobbyPlayerActions" aria-live="polite">
+              <strong id="lobbyPlayerActionsName">Spieler</strong>
+              <span class="menu-sub" id="lobbyPlayerActionsStatus"></span>
+              <div class="lobby-player-action-row">
+                <button class="menu-item menu-bar" id="lobbyFriendAdd" type="button">⭐ Als Freund hinzufügen</button>
+                <button class="menu-item menu-bar hidden" id="lobbyFriendRemove" type="button">✕ Als Freund entfernen</button>
+                <button class="menu-item menu-bar" id="lobbyFriendBlock" type="button">🚫 Blockieren</button>
+                <button class="menu-item menu-bar hidden" id="lobbyFriendUnblock" type="button">✓ Blockierung aufheben</button>
+                <button class="menu-item menu-bar" id="lobbyPlayerActionsClose" type="button">Schließen</button>
+              </div>
+            </div>
             <div class="online-cycle">
               <button class="menu-item menu-bar" id="onlineCharPrev" type="button">◀ Charakter</button>
               <button class="menu-item menu-bar" id="onlineCharNext" type="button">Charakter ▶</button>
@@ -833,7 +862,7 @@
             <button class="menu-item menu-bar" id="onlineBackToGame" type="button">⬅ Zurück ins Spiel<span class="menu-sub">Lobby + Voice bleiben im Hintergrund offen, auch gegen Bots spielen</span></button>
             <button class="menu-item menu-bar" id="onlineLeave" type="button">✕ Raum verlassen</button>
           </div>
-          <p class="hint">Vier Spots P1–P4. Online verbunden spielen aktuell Host und Gast (P1/P2), P3/P4 sind freie Spots. Host wählt Map, jeder seinen Charakter, Bereit drücken, Host startet.</p>
+          <p class="hint">Vier Spots P1–P4. Online verbunden spielen aktuell Host und Gast (P1/P2), P3/P4 sind freie Spots. Tippe einen Mitspieler an, um ihn als Freund hinzuzufügen, zu entfernen oder zu blockieren. Host wählt Map, jeder seinen Charakter, Bereit drücken, Host startet.</p>
         </section>
 
         <!-- Lobby Liste: ausschließlich offene Lobbys + Filter -->
@@ -1191,8 +1220,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-22"></script>
-    <script type="module" src="src/basic.js?v=online-22"></script>
-    <script type="module" src="src/menus.js?v=online-22"></script>
+<script type="module" src="src/browser-guard.js?v=online-23"></script>
+    <script type="module" src="src/basic.js?v=online-23"></script>
+    <script type="module" src="src/menus.js?v=online-23"></script>
 </body>
 </html>

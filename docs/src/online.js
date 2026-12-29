@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-22): kostenlos, ohne eigenen
+// Sprite N Run 2.0 Online (online-23): kostenlos, ohne eigenen
 // Server und ohne Account.
 //
 // Transport: MQTT ueber WSS (oeffentliche Broker, kein UDP noetig).
@@ -368,13 +368,13 @@ export function preloadPeerJs() {
 }
 
 // ---------------------------------------------------------------------------
-// MQTT-ueber-WSS-Transport (online-22, Standard). Minimaler MQTT-
+// MQTT-ueber-WSS-Transport (online-23, Standard). Minimaler MQTT-
 // 3.1.1-Client, kein Account, keine Keys. Alle erreichbaren Broker
 // parallel, Nachrichten dedupliziert (Sender-ID + Sequenz), Inputs
 // gebuendelt (Flush alle 50 ms, Rate-Limit-sicher). Topics aus Raum-Code abgeleitet:
 // snr2/room/<CODE>/h (Host->Gast), .../g (Gast->Host).
 // ---------------------------------------------------------------------------
-// online-22: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
+// online-23: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
 // Browser erreicht 8084/8884/8081 nicht, Proxy/Port). Gemessen
 // von hier: MQTT-WSS auf 443 geht nur bei shiftr.io (oeffentlicher
 // Demo-Broker, Login public/public ist oeffentlich dokumentiert,
@@ -441,7 +441,7 @@ export function mqttParsePublish(bytes) {
     b.slice(i + tlen, i - 2 + len));
   return { topic, payload, retain: (b[0] & 1) === 1 };
 }
-// online-22 FIX (Leon-Test FBF4TP, beide konnten sich nicht
+// online-23 FIX (Leon-Test FBF4TP, beide konnten sich nicht
 // bewegen): Broker duerfen mehrere MQTT-Pakete in EINEN
 // WebSocket-Frame packen oder ein Paket auf mehrere Frames
 // splitten. Der alte Parser las nur das erste Paket pro Frame -
@@ -506,7 +506,7 @@ function snrMqttClient(cfg, opts) {
     ws.onopen = () => { try { ws.send(mqttConnectPacket(clientId, username, password)); } catch {} };
     const parser = createMqttStreamParser();
     ws.onmessage = (e) => {
-      // Alle MQTT-Pakete im Frame verarbeiten (online-22).
+      // Alle MQTT-Pakete im Frame verarbeiten (online-23).
       for (const pkt of parser.feed(new Uint8Array(e.data))) {
         if (pkt.kind === 'connack') {
           if (pkt.rc !== 0) { try { ws.close(); } catch {} return; }
@@ -720,7 +720,7 @@ function snrMqttTransport(opts) {
 
 
 // ---------------------------------------------------------------------------
-// Cloudflare-Transport (online-22, Leon: kostenlos einrichten).
+// Cloudflare-Transport (online-23, Leon: kostenlos einrichten).
 // Eigener Worker + Durable Objects ueber WSS 443, sobald eine
 // Server-URL gesetzt ist (Auto-Save). Protokoll identisch zum
 // MQTT-Transport (Envelope s+q+d), Server relayt + dedupliziert.
@@ -1150,7 +1150,7 @@ export function createOnlineSession(options = {}) {
     if (!(pingIntervalMs > 0)) return;
     pingTimer = setInterval(() => {
       if (sm.state() !== 'connected') return;
-      // V13.4 Dead-Peer: >15s kein Pong (online-22: 6s war
+      // V13.4 Dead-Peer: >15s kein Pong (online-23: 6s war
       // unter Input-Last/Broker-Jitter zu knapp -> Lobby-Rueckfall) -> Drop + Reconnect statt ewig warten
       if (lastPongAt && now() - lastPongAt > 15000) { handleDrop('network', 'Verbindung zum Mitspieler verloren.'); return; }
       rawSend(encodeMessage({ type: '__ping', t: now() }), true);
@@ -1710,7 +1710,7 @@ export function createLockstep(options = {}) {
       frame++;
       return out;
     },
-    // Solo-Weiterspiel (Leon online-22): Mitspieler nur in
+    // Solo-Weiterspiel (Leon online-23): Mitspieler nur in
     // der Lobby, alle anderen spielen ohne Pause weiter.
     // Remote-Input neutral, lokaler Input wie eingeplant.
     takeSolo() {
@@ -1724,7 +1724,7 @@ export function createLockstep(options = {}) {
     bufferedRemote: () => remote.size,
   };
 }
-// Input-Pakete mit Redundanz (online-22): Statt jeden Frame
+// Input-Pakete mit Redundanz (online-23): Statt jeden Frame
 // einzeln zu senden (ein verlorenes Broker-Paket = Lockstep
 // steht fuer immer), geht alle INPUT_PACKET_EVERY Frames ein
 // Paket mit den letzten INPUT_PACKET_WINDOW Masken raus.
@@ -1768,7 +1768,7 @@ export function applyInputMessage(msg, push) {
   }
   return applied;
 }
-// Voice ueber denselben 443-WSS-Weg (online-22, Leon-Test):
+// Voice ueber denselben 443-WSS-Weg (online-23, Leon-Test):
 // PeerJS-ICE scheitert im Cloud-Browser wie beim Spiel, darum
 // Audio als kleine Pakete ueber den Raum-Transport. 8 kHz
 // mu-Law, 100 ms pro Paket (~1,1 KB Base64), nur bei Sprache
@@ -1789,7 +1789,7 @@ export function mulawDecodeSample(byte) {
   const mag = (b & 0x7f) / 127;
   return sign * (Math.pow(1 + MU, mag) - 1) / MU;
 }
-// Eigenes Sprech-Feedback (Leon online-22): leise Stimme muss
+// Eigenes Sprech-Feedback (Leon online-23): leise Stimme muss
 // sofort gruen zeigen. lvl ist RMS*3; adaptive Schwelle ueber
 // dem Rauschboden, absolute Untergrenze sehr niedrig.
 export function speakingLevelDecision(lvl, noiseFloor = 0) {
@@ -1822,7 +1822,7 @@ export function voiceDecodeChunk(b64) {
     out[i] = mulawDecodeSample(bin.charCodeAt(i));
   return out;
 }
-// KI-Stimme (online-22, Leon): kurze Sprech-Nachricht, auf dem
+// KI-Stimme (online-23, Leon): kurze Sprech-Nachricht, auf dem
 // Empfaenger-Geraet per speechSynthesis (deutsch) gesprochen,
 // klar als KI-Stimme gekennzeichnet, kein echtes Mikrofon.
 export const TTS_MAX_CHARS = 400;
@@ -2151,6 +2151,59 @@ export function addFriendLocal(list, name, code) {
     name: String(name || 'Freund').slice(0, 24) });
   return { friends, error: null };
 }
+// Spieler in der Lobby (Leon online-23): Status exakt aus den
+// lokal gespeicherten Freunden/Blockierten. Kein Server noetig,
+// der Freundescode kommt im Hello des Mitspielers mit.
+export function lobbyPlayerRelation({ ownCode, code, friends,
+    blocked } = {}) {
+  const c = normalizeFriendCode(code);
+  if (!c) return 'unknown';
+  if (c === normalizeFriendCode(ownCode)) return 'self';
+  if (sanitizeFriends(blocked).some(f => f.code === c))
+    return 'blocked';
+  if (sanitizeFriends(friends).some(f => f.code === c))
+    return 'friend';
+  return 'stranger';
+}
+export function lobbyFriendAction({ action, name, code, ownCode,
+    friends, blocked, requests } = {}) {
+  const c = normalizeFriendCode(code);
+  const cleanName = String(name || 'Spieler').slice(0, 24);
+  let nextFriends = sanitizeFriends(friends);
+  let nextBlocked = sanitizeFriends(blocked);
+  let nextRequests = sanitizeFriends(requests);
+  if (!c || c === normalizeFriendCode(ownCode))
+    return { ok:false, friends:nextFriends, blocked:nextBlocked,
+      requests:nextRequests,
+      relation:lobbyPlayerRelation({ownCode,code:c,
+        friends:nextFriends,blocked:nextBlocked}) };
+  if (action === 'add') {
+    nextBlocked = nextBlocked.filter(f => f.code !== c);
+    if (!nextFriends.some(f => f.code === c))
+      nextFriends.push({ code:c, name:cleanName });
+    else nextFriends = nextFriends.map(f => f.code === c
+      ? { code:c, name:cleanName } : f);
+    nextRequests = nextRequests.filter(f => f.code !== c);
+  } else if (action === 'remove') {
+    nextFriends = nextFriends.filter(f => f.code !== c);
+  } else if (action === 'block') {
+    nextFriends = nextFriends.filter(f => f.code !== c);
+    nextRequests = nextRequests.filter(f => f.code !== c);
+    if (!nextBlocked.some(f => f.code === c))
+      nextBlocked.push({ code:c, name:cleanName });
+  } else if (action === 'unblock') {
+    nextBlocked = nextBlocked.filter(f => f.code !== c);
+  } else {
+    return { ok:false, friends:nextFriends, blocked:nextBlocked,
+      requests:nextRequests,
+      relation:lobbyPlayerRelation({ownCode,code:c,
+        friends:nextFriends,blocked:nextBlocked}) };
+  }
+  return { ok:true, friends:nextFriends, blocked:nextBlocked,
+    requests:nextRequests,
+    relation:lobbyPlayerRelation({ownCode,code:c,
+      friends:nextFriends,blocked:nextBlocked}) };
+}
 // Ein einziges Code-Kaestchen (Leon, 2026-12-29): Code mit oder
 // ohne Bindestrich, Gross/Klein egal. Ergebnis immer mit klarer
 // Benachrichtigung: Anfrage vorbereitet oder Grund, warum nicht.
@@ -2255,7 +2308,7 @@ export function filterLobbies(list, filters = {}) {
     (filters.rounds === 'any' || !filters.rounds ||
       e.rounds === Number(filters.rounds)));
 }
-// Directory ueber MQTT-WSS (online-22): Host publiziert seine
+// Directory ueber MQTT-WSS (online-23): Host publiziert seine
 // offene Lobby retained auf snr2/lobby/<CODE> + Heartbeat,
 // Liste abonniert snr2/lobby/+ und fuellt sich mit erstellten
 // Lobbys; leer nur, wenn es keine gibt (Leon). TTL filtert

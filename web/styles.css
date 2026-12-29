@@ -4415,7 +4415,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }
 
-/* Sprech-Indikator (online-22): leuchtet, wenn jemand spricht */
+/* Sprech-Indikator (online-23): leuchtet, wenn jemand spricht */
 .voice-indicator {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4426,7 +4426,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .voice-indicator.hidden { display: none; }
 
-/* Lobby im Hintergrund (online-22): Status + Weg zurueck */
+/* Lobby im Hintergrund (online-23): Status + Weg zurueck */
 .lobby-indicator {
   position: absolute; right: calc(10px + var(--safe-r, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4437,7 +4437,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .lobby-indicator.hidden { display: none; }
 
-/* Namensschilder unten links (online-22) */
+/* Namensschilder unten links (online-23) */
 .lobby-name-plates {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   bottom: calc(10px + var(--safe-b, 0px)); z-index: 60;
@@ -4482,7 +4482,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 #editorPanel.pad-bind-centering .editor-card{padding-bottom:60dvh}
 #editorPanel.pad-bind-center{scroll-behavior:auto}
 
-/* Im Spiel Markierung (Leon online-22): wer im Spiel ist,
+/* Im Spiel Markierung (Leon online-23): wer im Spiel ist,
    waehrend man selbst nur in der Lobby ist, steht mit
    orangener Schrift und orangener Umrandung in der Lobby. */
 .online-player.in-game{border:3px solid #ff8c1a !important;
@@ -4491,7 +4491,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .online-player.in-game .op-char{color:#ffb066}
 .lobby-name-plate.in-game{border:2px solid #ff8c1a !important;
   color:#ffb066;box-shadow:0 0 12px rgba(255,140,26,.55)}
-/* Verlassen drei Optionen wie Menue-Balken (Leon online-22) */
+/* Verlassen drei Optionen wie Menue-Balken (Leon online-23) */
 .leave-card{background:linear-gradient(160deg,rgba(36,48,110,.96),rgba(11,16,38,.97));border:3px solid #ff8c1a;border-radius:24px;padding:24px;max-width:520px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .leave-option{font-family:inherit;color:#fff;cursor:pointer;text-align:left;width:100%;padding:16px 20px;border-radius:20px;border:3px solid #ff8c1a;font-size:clamp(17px,3.4vmin,21px);font-weight:900;line-height:1.25;box-shadow:0 6px 0 rgba(0,0,0,.45),0 12px 28px rgba(0,0,0,.4);transition:transform .08s,filter .08s;background-image:radial-gradient(circle 3px at 12px 12px,rgba(255,255,255,.55) 96%,transparent),radial-gradient(circle 3px at 34px 30px,rgba(255,255,255,.35) 96%,transparent);background-size:44px 44px}
 .leave-option .menu-sub{display:block;font-size:.66em;font-weight:700;opacity:.9;margin-top:3px}
@@ -4501,7 +4501,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .leave-option:hover,.leave-option:focus-visible{filter:brightness(1.14);outline:3.5px solid #ffd83d;outline-offset:2px;transform:scale(1.02)}
 .leave-option:active{transform:translateY(3px)}
 
-/* Desktop-Overlay (Leon online-22): Auf grossen Bildschirmen fuellt
+/* Desktop-Overlay (Leon online-23): Auf grossen Bildschirmen fuellt
    das Overlay Breite und Hoehe sinnvoll aus, statt wie auf dem
    iPhone in einer schmalen Spalte gequetscht zu stehen. Die
    Mindesthoehe schliesst iPhone-Landscape (393px) sicher aus;
@@ -4627,3 +4627,65 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .lobby-name-plate{font-size:17px;padding:7px 18px;max-width:34vw}
   .toast{max-width:min(80vw,900px);font-size:18px;padding:14px 24px}
 }
+
+/* Spieler in der Lobby (Leon online-23): Lobby-Karte antippen,
+   Freund-Status + Aktionen, eigene Einstellungs-Kategorie. */
+#screenSettings .cat-bar[data-cat="lobby-players"]{--cat-color:#51ffb0}
+.online-player.tappable{cursor:pointer;touch-action:manipulation;
+  transition:transform .08s,filter .08s,box-shadow .08s}
+.online-player.tappable:hover{filter:brightness(1.12)}
+.online-player.tappable:active{transform:scale(.98)}
+.online-player.tappable:focus-visible{outline:3px solid #fff;
+  outline-offset:2px}
+.online-player.player-selected{outline:3px solid #facc15;
+  box-shadow:0 0 0 3px rgba(250,204,21,.35),
+    0 10px 24px rgba(0,0,0,.35)}
+.online-player.is-friend{border-color:#facc15}
+.online-player.is-blocked{border-color:#ef4444;
+  filter:saturate(.55)}
+.online-player .op-relation{font-size:13px;font-weight:900;
+  margin-top:3px;overflow-wrap:anywhere}
+.online-player.is-friend .op-relation{color:#fde68a}
+.online-player.is-blocked .op-relation{color:#fca5a5}
+.lobby-player-actions{display:grid;gap:7px;width:100%;
+  border:3px solid #ff8c1a;text-align:center}
+.lobby-player-actions strong{font-size:19px;overflow-wrap:anywhere}
+.lobby-player-action-row{display:flex;flex-wrap:wrap;gap:8px;
+  justify-content:center;width:100%}
+.lobby-player-action-row .menu-bar{flex:1 1 180px;min-height:48px}
+.lobby-players-card{width:100%}
+.lobby-player-card{display:flex;flex-direction:column;
+  align-items:center;gap:2px}
+.lobby-player-card .lobby-player-action-row{margin-top:8px;
+  flex-direction:column}
+.lobby-player-card .lobby-player-action{flex:0 0 auto;width:100%;
+  min-height:46px;padding-inline:10px}
+@media (max-height:540px){
+  .lobby-player-actions{gap:4px;padding:8px}
+  .lobby-player-actions strong{font-size:16px}
+  .lobby-player-action-row .menu-bar{flex-basis:150px;
+    min-height:42px;padding-block:6px}
+  .online-player .op-relation{font-size:12px}
+  .lobby-player-card .lobby-player-action{min-height:42px}
+}
+.screen--lobby-players{padding-bottom:104px}
+.screen--lobby-players .menu-summary{max-width:min(760px,calc(100% - 150px));
+  margin-inline:auto}
+@media (max-height:540px){
+  .screen--lobby-players{padding-bottom:92px}
+  .screen--lobby-players .menu-summary{font-size:13px;
+    max-width:calc(100% - 190px)}
+  .lobby-player-card{padding:5px}
+  .lobby-player-card canvas{height:52px;width:auto}
+}
+@media (max-height:540px){
+  .lobby-player-card .op-name{font-size:14px;line-height:1.15}
+  .lobby-player-card .op-char,.lobby-player-card .op-relation{
+    font-size:12px}
+  .lobby-player-card .lobby-player-action{min-height:40px;
+    padding:5px 8px;font-size:15px;line-height:1.15}
+  .lobby-player-card .lobby-player-action-row{gap:6px;margin-top:6px}
+}
+.lobby-player-card{justify-content:flex-start}
+.lobby-player-card .lobby-player-action-row{flex:0 0 auto}
+.lobby-player-card .lobby-player-action{flex:0 0 auto;height:auto}
