@@ -86,6 +86,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   run(s2,idle,110); // Raketen-Freeze/Animation (0,7 s) vorbei, Raketen-Cooldown laeuft
   step(s2,[{...spec,left:true},idle],DT);
   ok(s2.projectiles.length===1,'Rakete nicht spammbar (eigener Cooldown)');
+  run(s2,idle,1); // loslassen: Halten allein loest nie erneut aus
   step(s2,[{...spec,down:true},idle],DT);
   ok(q.attackKind==='bomb' && s2.bombs.length===1,
      'Anderes Spezial (Bombe) darf direkt folgen');
@@ -134,6 +135,38 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(sawSpecial,'Bot laedt mit Spezial-Knopf auf Distanz');
   ok(!sawQuickCharge,'Bot laedt nie ueber Schnellangriff');
 }
+// Spezial HALTEN feuert NICHT infinite Raketen (Leon
+// 2026-12-29): auch wenn eine Input-Quelle specialPressed
+// jeden Frame wiederholt meldet, zaehlt nur der erste Druck.
+// Erst loslassen + neu druecken feuert die naechste Rakete.
+{
+  const s = makeState('2p'), p = s.players[0]; ground(s);
+  p.x = 300; p.face = 1; s.players[1].x = 1400;
+  let spawned = 0, prevAlive = 0;
+  const countNew = () => {
+    const alive = s.projectiles.filter(pr => pr.kind === 'missile').length;
+    if (alive > prevAlive) spawned += alive - prevAlive;
+    prevAlive = alive;
+  };
+  for (let i = 0; i < 600; i++) { // 5 s halten, Press wiederholt
+    step(s, [{ ...spec, right: true }, idle], DT); countNew();
+  }
+  ok(spawned === 1,
+     `Spezial 5 s halten = genau 1 Rakete (war ${spawned})`);
+  run(s, idle, 10); // loslassen loest den Latch
+  step(s, [{ ...spec, right: true }, idle], DT); countNew();
+  ok(spawned === 2, 'Loslassen + neu druecken = zweite Rakete');
+  // Neutral halten laedt, feuert aber nicht von selbst
+  const s2 = makeState('2p'), q = s2.players[0]; ground(s2);
+  q.x = 300; q.face = 1; s2.players[1].x = 1400;
+  for (let i = 0; i < 360; i++) step(s2, [spec, idle], DT);
+  ok(q.charging && s2.projectiles.length === 0,
+     'Spezial neutral halten: laedt, feuert nicht infinite');
+  run(s2, idle, 10);
+  step(s2, [spec, idle], DT);
+  ok(s2.projectiles.length === 1 && s2.projectiles[0].kind === 'charge',
+     'Erneut druecken feuert die Ladung genau einmal');
+}
 // Verdrahtung Touch/Tastatur/Controller/Layout/Hilfe/Cache
 {
   const root = new URL('../', import.meta.url).pathname;
@@ -159,6 +192,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('online-72') && sw.includes('online-72'),'Cache-Bust online-72');
+  ok(html.includes('online-73') && sw.includes('online-73'),'Cache-Bust online-73');
 }
 console.log(`two-buttons tests ${n} ok`);

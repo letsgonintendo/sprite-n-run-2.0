@@ -109,6 +109,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   step(s,[spec,idle],DT);
   ok(p.charging && p.chargeT===saved && Math.abs(p.vx-30)<1e-9,
      'Fortsetzen in der Luft setzt Geschwindigkeit wieder auf 10%');
+  run(s,idle,1); // loslassen: Halten feuert nicht (Leon 2026-12-29)
   step(s,[spec,idle],DT);
   ok(s.projectiles.length===1 && s.projectiles[0].percentDamage>0,
      'Erneut Spezial feuert auch in der Luft im jetzigen Stadium');
@@ -159,8 +160,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('online-72') && sw.includes('online-72') &&
-     basic.includes('online-72'),'Cache-Bust online-72');
+  ok(html.includes('online-73') && sw.includes('online-73') &&
+     basic.includes('online-73'),'Cache-Bust online-73');
 }
 console.log(`charge-toggle tests ${n} ok`);
 
