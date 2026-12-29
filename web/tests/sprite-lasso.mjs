@@ -66,9 +66,11 @@ function setup(spriteDx=260, foeDx=900, air=false){
   for(let i=0;i<60&&!p.holding;i++)step(s,[idle,idle],DT);
   ok(p.holding&&foe.heldBy===0,'Gegner gegrabbt');
 }
-// Gegner jenseits normaler, innerhalb Lasso-Distanz: nicht gegrabbt
+// Gegner jenseits normaler, innerhalb Lasso-Distanz, aber
+// NICHT in der Lasso-Linie: nicht gegrabbt (online-99 Prio 1
+// gilt nur, wenn er zwischen den Wurf springt/in der Linie ist)
 {
-  const {s,p,foe}=setup(300,230);
+  const {s,p,foe}=setup(300,230); foe.y-=150;
   step(s,[grab,idle],DT); run(s,idle,50);
   ok(!p.holding&&foe.heldBy<0,'Lasso-Reichweite grabbt keinen Gegner');
 }
@@ -131,7 +133,7 @@ function setup(spriteDx=260, foeDx=900, air=false){
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   ok(basic.includes('Sprite eingewickelt – heranziehen')&&
-     basic.includes('wrapSprite')&&basic.includes('Sprite-Lasso (doppelt so lang)'),
+     basic.includes('wrapSprite')&&basic.includes('Sprite-Lasso (doppelt so lang, magnetisch)'),
      'Animation/Meldung verdrahtet');
   ok(html.includes('Sprite-Lasso')&&html.includes('stehlen')&&
      html.includes('erst, wenn sie deine Hitbox erreicht'),

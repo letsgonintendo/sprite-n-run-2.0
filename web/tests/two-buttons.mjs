@@ -123,7 +123,7 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
 // Bot nutzt beide Knoepfe getrennt (Spezial laden auf Distanz)
 {
   const s = makeState('cpu'); ground(s);
-  s.players[0].x = 500; s.players[1].x = 820; s.players[1].face = -1;
+  s.players[0].x = 100; s.players[1].x = 820; s.sprite.active=false; s.droppedSprites=[]; s.players[1].face = -1;
   let sawSpecial = false, sawQuickCharge = false;
   for (let i=0;i<600;i++) {
     const inp = botInput(s, DT);
@@ -192,6 +192,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('online-98') && sw.includes('online-98'),'Cache-Bust online-98');
+  ok(html.includes('online-99') && sw.includes('online-99'),'Cache-Bust online-99');
 }
 console.log(`two-buttons tests ${n} ok`);

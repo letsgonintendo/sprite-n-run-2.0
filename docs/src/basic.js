@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-98';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-99';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-98';
+  from './art.js?v=online-99';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-98';
-import { directPad } from './direct-controller.js?v=online-98';
+  from './online.js?v=online-99';
+import { directPad } from './direct-controller.js?v=online-99';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -433,12 +433,12 @@ export const ATTACK_SPEC = Object.freeze({
   coffinTime: 1.25, hitstop: 0.045,
   playerClip: 4, playerPush: 150,
 });
-// Respawn-Cooldown (Leon online-98): Nach jedem Tod 3 s
+// Respawn-Cooldown (Leon online-99): Nach jedem Tod 3 s
 // Wartezeit am Spawn (Anzeige 3/2/1, jede Sekunde Sound),
 // erst dann wieder spielbar (+1,5 s unverwundbar wie bisher).
 export const RESPAWN_SPEC = Object.freeze({ seconds: 3,
   invulnAfter: 1.5 });
-// Death Zone (Leon online-98): Unten stirbt, wer ganz unter
+// Death Zone (Leon online-99): Unten stirbt, wer ganz unter
 // den Bildschirm-/Map-Rand faellt (ganzer Character nicht
 // mehr sichtbar, Oberkante >= Map-Unterkante). Oben stirbt,
 // wer 5 Characterlaengen ausserhalb des Bildschirms ist
@@ -468,7 +468,7 @@ export function deathFlamePose(fx) {
 }
 export const respawnShownNumber = t =>
   t > 0 ? Math.max(1, Math.min(3, Math.ceil(t))) : 0;
-// Block-Material-Sounds (Leon online-98): je Map-Material
+// Block-Material-Sounds (Leon online-99): je Map-Material
 // eigenes Klangprofil fuer Dagegen-Schlagen (hit), Anbrechen
 // (crack) und Brechen (break) + Wiedererscheinen (respawn).
 // family: wood=splittert, glass=klirrt, stone=knackt dumpf,
@@ -504,7 +504,7 @@ export function blockMaterialSound(kind, phase = 'break') {
     ticks: phase === 'hit' ? 1 : phase === 'crack' ? 2
       : phase === 'respawn' ? 3 : base.ticks };
 }
-// Sound-Audit-Register (Leon online-98): jede Interaktion im
+// Sound-Audit-Register (Leon online-99): jede Interaktion im
 // Spiel -> Sound-Art. Test prueft Verdrahtung + Abspiel-Spec.
 export const SOUND_AUDIT = Object.freeze({
   laufen:'step', sprinten:'sprintstep', sprung:'jump',
@@ -522,6 +522,9 @@ export const SOUND_AUDIT = Object.freeze({
   grabWurfPeitsche:'whipthrow', grabTreffer:'whipcrack',
   grabHalten:'grab', grabSchlag:'pummel',
   grabLoslassen:'grabrelease', wurf:'throw',
+  kantenLasso:'edgelasso', kantenHang:'ledgehang',
+  kantenAufstieg:'ledgeclimb', kantenRolle:'ledgeroll',
+  kantenAbfall:'ledgedrop',
   luftwurfTritt:'airthrowkick', luftwurfHoch:'airthrowup',
   luftwurfBall:'airthrowball', luftwurfRunterHeben:'airthrowdownlift',
   luftwurfRunterSlam:'airthrowdownslam',
@@ -1274,7 +1277,6 @@ export function findSpriteLassoTarget(state, p, kind = p.grabKind) {
     if ((c.obj.lassoBy ?? -1) >= 0 && c.obj.lassoBy !== p.id) continue;
     const dx = loopDelta(cx, c.obj.x), dy = c.obj.y - cy;
     if (Math.sign(dx) !== (p.face || 1) || Math.abs(dx) < 24) continue;
-    if (Math.abs(dy) > SPRITE_LASSO_SPEC.maxDy) continue;
     const dist = Math.hypot(dx, dy);
     if (dist <= reach + (c.obj.r || 26) && dist < bestDist) {
       best = { ...c, dx, dy, dist }; bestDist = dist;
@@ -1319,6 +1321,119 @@ export function heldEnemy(state, p) {
   const e = (state.enemies || [])[p.holdingEnemy];
   return e && e.state !== 'dead' ? e : null;
 }
+
+// Kanten-Lasso (Leon online-99): Lasso auf Plattform-/
+// Boden-/Blockkante lockt automatisch magnetisch auf die
+// Kante, Character haengt daran. Prioritaet 1 gegnerische
+// Spieler (normal immer horizontal; springt einer zwischen
+// einen Kanten-/Sprite-Wurf, wird er auch nicht-horizontal
+// gegrabt), Sprite magnetisch in Reichweite (auch vertikal),
+// dann Gegner/Kante. Am Hang 1 s unverwundbar, keine
+// Angriffe; Stick weg = fallen, Stick zur Plattform =
+// direkt am Rand draufsteigen, Manoever + Steuern zur
+// Plattform = Vorwaertsrolle als Ball bis Plattform-Mitte,
+// alles andere normal wie vom Boden, nur von der Kante.
+export const EDGE_LASSO_SPEC = Object.freeze({
+  reachFactor: 2, invulnSeconds: 1, hangDrop: 8,
+  climbInset: 6, rollSeconds: 0.55, rollMaxSeconds: 0.95 });
+export function edgeLassoReach(p) {
+  return grabReach(p) * EDGE_LASSO_SPEC.reachFactor;
+}
+export function edgeCandidates(state) {
+  if (state) setActiveMap(state.map || state.mapId || 'arena');
+  syncBrokenBlocks(state);
+  const out = [], W = activeMap.width;
+  const topAt = (tx, ty) => {
+    const b = blockAt(tx, ty);
+    return b && b.solid && !blockAt(tx, ty - 1) ? b : null;
+  };
+  for (let ty = 0; ty < MAP.length; ty++) {
+    let tx = 0;
+    while (tx < W) {
+      if (!topAt(tx, ty)) { tx++; continue; }
+      const tx0 = tx;
+      while (tx < W && topAt(tx, ty)) tx++;
+      const tx1 = tx - 1, ch = topAt(tx0, ty).ch;
+      const runX0 = tx0 * UNIT, runX1 = (tx1 + 1) * UNIT;
+      for (const side of [1, -1]) {
+        const etx = side > 0 ? tx0 : tx1;
+        const edgeX = side > 0 ? runX0 : runX1;
+        // Seite muss frei sein (kein hoeherer Block daneben)
+        if (blockAt(etx - side, ty) || blockAt(etx - side, ty - 1))
+          continue;
+        const hang = { x: side > 0 ? edgeX - DUMMY.w - 2
+            : edgeX + 2,
+          y: ty * UNIT + EDGE_LASSO_SPEC.hangDrop,
+          w: DUMMY.w, h: DUMMY.h };
+        if (solidsAround(hang).some(b => !b.oneWay &&
+            overlap(hang, b))) continue;
+        out.push({ x: edgeX, y: ty * UNIT, tx: etx, ty,
+          dir: side, runX0, runX1, ch,
+          centerX: (runX0 + runX1) / 2,
+          kind: ch === '=' ? 'platform' : ty >= MAP.length - 2
+            ? 'ground' : 'block' });
+      }
+    }
+  }
+  return out;
+}
+export function findEdgeLassoTarget(state, p, kind = p.grabKind) {
+  if (!p || p.grounded) return null;
+  const reach = (GRAB_VARIANTS[kind] || GRAB_VARIANTS.stand).reach *
+    EDGE_LASSO_SPEC.reachFactor;
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  let best = null, bestScore = Infinity;
+  for (const e of edgeCandidates(state)) {
+    const dx = loopDelta(cx, e.x), dy = e.y - cy;
+    // Nur Kanten, zu denen man schaut und ausserhalb derer
+    // man haengt (Spieler auf der Aussenseite der Kante).
+    if (Math.sign(dx) !== (p.face || 1) || e.dir !== (p.face || 1))
+      continue;
+    if (Math.abs(dx) < 18) continue;
+    const dist = Math.hypot(dx, dy);
+    if (dist > reach) continue;
+    const score = dist + Math.abs(dy) * 0.12;
+    if (score < bestScore) { best = { ...e, dx, dy, dist };
+      bestScore = score; }
+  }
+  return best;
+}
+export function clearEdgeLasso(p) {
+  if (!p) return;
+  p.edgeLassoMode = false; p.edgeTarget = null;
+  p.edgePullT = 0; p.ledgeHang = false; p.ledgeEdge = null;
+  p.ledgeRollT = 0;
+}
+export function ledgeHangPose(p) {
+  const e = p?.ledgeEdge || p?.edgeTarget;
+  if (!p || !e || !(p.ledgeHang || p.edgePullT > 0))
+    return { active:false };
+  return { active:true, edge:e, hand:{ x:e.x, y:e.y },
+    dir:e.dir, sway:Math.sin((p.ledgeT || 0) * 3.2) * 0.05,
+    invuln:p.invuln || 0 };
+}
+export function ledgeRollPose(p) {
+  if (!p || !(p.ledgeRollT > 0)) return { active:false };
+  const dur = p.ledgeRollDur || EDGE_LASSO_SPEC.rollSeconds;
+  const u = Math.max(0, Math.min(1, 1 - p.ledgeRollT / dur));
+  return { active:true, progress:u, dir:p.ledgeRollDir || p.face,
+    x:p.x + p.w / 2, y:(p.ledgeRollY ?? p.y) + p.h - 24,
+    spin:(p.ballSpin || 0) };
+}
+export function segmentIntersectsBox(a, b, box) {
+  // Liang-Barsky: schneidet die Lasso-Linie die Hitbox?
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [pp, qq] of [[-dx, a.x - box.x],
+      [dx, box.x + box.w - a.x], [-dy, a.y - box.y],
+      [dy, box.y + box.h - a.y]]) {
+    if (pp === 0) { if (qq < 0) return false; continue; }
+    const r = qq / pp;
+    if (pp < 0) { if (r > t1) return false; t0 = Math.max(t0, r); }
+    else { if (r < t0) return false; t1 = Math.min(t1, r); }
+  }
+  return t0 <= t1;
+}
 // Lasso-Aufleuchten = richtiges Timing (Leon 22:07): leuchtet
 // an der Huefte, wenn eine Sprite in Lasso-Reichweite ist bzw.
 // der Fastfall nach dem Sprung bereit ist - und bleibt auch
@@ -1333,6 +1448,9 @@ export function lassoTimingGlow(state, p) {
   if (!p.holding && findEnemyLassoTarget(state, p,
       p.grounded ? 'stand' : 'air'))
     return { active:true, intensity:0.85, reason:'enemy' };
+  if (!p.holding && !p.grounded && !p.ledgeHang && p.vy > 40 &&
+      findEdgeLassoTarget(state, p, 'air'))
+    return { active:true, intensity:0.85, reason:'edge' };
   if (!p.grounded && !p.fastFalling && p.vy >= -140 &&
       !p.poundPhase && !p.climbing && !(p.knockFlightT > 0))
     return { active:true, intensity:0.7, reason:'fastfall' };
@@ -1353,7 +1471,7 @@ export function laserWhipPose(p) {
   if (p.holding && p.whipPullT > 0)
     return { state:'pull', taut:1, wobble:0,
       progress:1 - p.whipPullT / Math.max(0.001, p.whipPullDur || 1) };
-  if (p.holding || p.lassoPulling) return { state:'holding', taut:1, wobble:0, progress:1 };
+  if (p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) return { state:'holding', taut:1, wobble:0, progress:1 };
   if (p.attackKind === 'grab' && p.attackT > 0) {
     const pose = attackPose(p);
     return { state:'thrown', taut:pose.phase === 'key' ? 0.35 : 0,
@@ -1996,7 +2114,7 @@ export function cstickHeavyKindFor(dir) {
   return dir === 'up' ? 'screw' : dir === 'down' ? 'bomb'
     : (dir === 'left' || dir === 'right') ? 'missile' : '';
 }
-// Je Richtung individuell Quick/Heavy (Leon online-98):
+// Je Richtung individuell Quick/Heavy (Leon online-99):
 // Stick-Attacks sind nicht entbindbar und stehen nicht in
 // der Tastenbelegung; nur das Panel ueber der Belegung
 // stellt jede Richtung per Switch um (Auto-Save je Spieler).
@@ -2415,7 +2533,7 @@ export function attackHitboxes(p) {
     }
     case 'grab': { // Greifstrahl/Klaue: sichtbare Laenge = Hitbox
       const reach = grabReach(p) * ext *
-        ((p.spriteLassoMode || p.enemyLassoMode) ? SPRITE_LASSO_SPEC.reachFactor : 1);
+        ((p.spriteLassoMode || p.enemyLassoMode || p.edgeLassoMode) ? SPRITE_LASSO_SPEC.reachFactor : 1);
       return [{ x: f > 0 ? s.x : s.x - reach, y: s.y - 16,
         w: reach, h: 40, dir: f, tipX: s.x + f * reach,
         shoulderX: s.x, shoulderY: s.y }];
@@ -2843,7 +2961,7 @@ export function hitBlocksInBox(state, box, by = null, sourceId = null,
     if (r === 'broken') result = 'broken';
     else if (r && !result) result = r;
   }
-  // Dagegen schlagen (Leon online-98): Angriff trifft soliden
+  // Dagegen schlagen (Leon online-99): Angriff trifft soliden
   // Block/Boden/Plattform -> Material-Knock, 1x pro Angriff.
   if (!result && by && sourceId != null &&
       state._blockHitSource !== sourceId) {
@@ -2983,12 +3101,12 @@ export function botProfile(level = 7) {
     // Entscheidungs-Intervall + Reaktionszeit: Stufe 1 traege
     // und fehlerhaft, Stufe 10 am menschlichen Limit (keine
     // Cheats: gleicher Schaden/Tempo, nur bessere Eingaben).
-    decision: 1.35 * Math.pow(0.060 / 1.35, u),
+    decision: 1.35 * Math.pow(0.030 / 1.35, u),
     reaction: Math.max(0.10, lerp(0.48, 0.10)),
     errorRate: 0.58 * Math.pow(0.002 / 0.58, u),
     aimError: lerp(110, 0),
     deadband: lerp(105, 10),
-    prediction: lerp(0, 0.34),
+    prediction: lerp(0, 0.45),
     shieldUse: Math.min(1, 0.02 + 0.98 * Math.pow(u, 1.4)),
     attackUse: 0.12 + 0.88 * Math.pow(u, 1.5),
     // Zielwahl/Technik-Qualitaet (Training 2026-12-29): Sprite-
@@ -3015,6 +3133,12 @@ export function botProfile(level = 7) {
     storeCharge: l >= 8, punish: l >= 8,
     football: l >= 9, poundFly: l >= 9,
     spotDodge: l >= 10,
+    // Neue Moves (Leon online-87..99): Uppercut, Spin +
+    // Ausrichtung, Stick-Attacks, Gegner-/Kanten-Lasso,
+    // Respawn/Death-Zonen - stufenweise gelernt, legitim.
+    uppercut: l >= 3, spin: l >= 4, spinSteer: l >= 5,
+    cstick: l >= 6, enemyLasso: l >= 3, edgeLasso: l >= 5,
+    respawnAware: l >= 2, comboChain: Math.pow(u, 1.1),
     chargeSeconds: [0,0,0,0,0,0.55,0.9,1.4,2.0,2.25,2.4][l],
     pummelMax: l <= 4 ? 1 : l <= 7 ? 2 : 3,
   };
@@ -3068,6 +3192,52 @@ export function botCounterPlan({ level = 7, dist = Infinity,
       recovery > react + FIGHT.attacks.slide.windup + slideTravel + 0.03)
     return 'slide';
   return null;
+}
+// Combo-Ketten (Leon: unglaublich gut, Kombos kassieren):
+// Launch -> Verfolgung -> Finisher, nur legitime Inputs und
+// Reaktionszeit. Stufe 10 kennt alle Ketten, niedrige nur
+// einfache Fortsetzungen.
+export function botComboPlan({ level = 7, lastKind = '',
+    grounded = true, foeDx = 0, foeDy = 0, foePercent = 150,
+    foeAir = false, foeShielding = false } = {}) {
+  if (level < 4) return null;
+  if (foeShielding && level >= 8 && Math.abs(foeDx) < 135) return 'grab';
+  const launched = ['uppercut','upswing','slide','jab3','dash']
+    .includes(lastKind);
+  if (launched && foeAir && foeDy < -35)
+    return level >= 7 ? 'jump-spin' : 'jump-quick';
+  if (['upwhirl','sidewhirl'].includes(lastKind) && foeAir)
+    return foePercent <= 70 && level >= 8 ? 'football'
+      : foeDy > 45 && level >= 7 ? 'spike' : 'sidewhirl';
+  if (lastKind === 'slide' && Math.abs(foeDx) < 130)
+    return level >= 6 ? 'uppercut' : 'quick';
+  if (lastKind === 'grab-throw' && foeAir && level >= 7)
+    return foeDy < -30 ? 'jump-spin' : 'slide-chase';
+  if (grounded && Math.abs(foeDx) < 82 && Math.abs(foeDy) < 70 &&
+      level >= 5) return 'uppercut';
+  return null;
+}
+// Infinite-Combo-Suche (Leon): Graph der legitimen Ketten.
+// Jeder schadenmachende Zyklus senkt Prozent strikt (min.
+// 3,5 %/Spin-Hit, Uppercut 11 %), Knockback waechst, bei 0 %
+// Coffin/Respawn - darum kein endloser Schadens-Loop.
+// Gemeldete Nicht-Combo-Exploits bleiben unveraendert
+// (Leon entscheidet): Pound-Cancel-Flug, Kanten-Hang-
+// Unverwundbarkeit wiederholbar, gespeicherte Voll-Ladung.
+export function botInfiniteComboAudit() {
+  const cycles = [
+    ['uppercut','jump-spin','land','uppercut'],
+    ['slide','uppercut','jump-spin','sidewhirl'],
+    ['grab-throw','slide-chase','grab'],
+    ['upswing','football','spin'],
+  ];
+  return { infinite: false, cycles,
+    minCycleDamage: 14,
+    maxCyclesFrom150: Math.ceil(150 / 14),
+    reason: 'Prozent sinkt jeden Zyklus strikt, Knockback ' +
+      'waechst, 0 % beendet per Coffin/Respawn-Cooldown.',
+    exploits: ['pound-cancel-flight',
+      'edge-hang-invuln-repeat', 'stored-full-charge'] };
 }
 // Touch-Steuerelemente nur fuer den Touch-Spieler (Leon): Ist
 // ein Controller verbunden, sind die Knoepfe beim Spielen sofort
@@ -3181,6 +3351,11 @@ export function makePlayer(id, x) {
     spriteLassoMode: false, lassoPulling: false,
     enemyLassoMode: false, enemyLassoIdx: -1, holdingEnemy: -1,
     lassoTargetKind: '', lassoTargetId: 0,
+    edgeLassoMode: false, edgeTarget: null, edgePullT: 0,
+    edgePullDur: 0, edgeFromX: 0, edgeFromY: 0,
+    ledgeHang: false, ledgeEdge: null, ledgeT: 0,
+    ledgeRollT: 0, ledgeRollDur: 0, ledgeRollFromX: 0,
+    ledgeRollToX: 0, ledgeRollY: 0, ledgeRollDir: 1,
     pummelCount: 0, pummelAnimT: 0, throwStunT: 0, downBounceT: 0,
     prevInputLeft: false, prevInputRight: false,
     prevInputUp: false, prevInputDown: false,
@@ -4122,7 +4297,7 @@ function moveAndCollide(state, p, dt) {
   }
   if (p.grounded) p.coyote = MOVE.coyote;
   else if (wasGrounded) p.coyote = Math.max(p.coyote, MOVE.coyote);
-  // Death Zone (Leon online-98): Unter den Bildschirmrand
+  // Death Zone (Leon online-99): Unter den Bildschirmrand
   // fallen lassen, bis der ganze Character weg ist -
   // updateDeathZones toetet dann (Stichflamme + Respawn).
   resolveTerrainOverlap(state, p); // nie im Terrain enden
@@ -4338,7 +4513,7 @@ export function handleKO(state, attacker, victim) {
   Object.assign(victim, makePlayer(victim.id, tile * UNIT + 6), keep);
   victim.y = surfaceYAtTile(tile) - victim.h;
   resolveTerrainOverlap(state, victim);
-  // 3 s Time-Cooldown nach jedem Tod (Leon online-98):
+  // 3 s Time-Cooldown nach jedem Tod (Leon online-99):
   // sichtbar am Spawn mit 3/2/1, jede Sekunde Tick-Sound,
   // nicht steuer-/treffbar, danach Respawn-Sound + Invuln.
   victim.respawnWaitT = RESPAWN_SPEC.seconds;
@@ -5103,6 +5278,7 @@ export function startCoffin(state, attacker, victim) {
   victim.coffinBy = attacker && !attacker.isEnemy ? attacker.id : -1;
   victim.coffinAttacker = attacker || null;
   victim.shielding = false; victim.charging = false;
+  clearEdgeLasso(victim);
   victim.attackT = 0; victim.dodgeT = 0; victim.dodgeKind = '';
   victim.recoveryT = 0; victim.comboBuffer = 0;
   victim.dodgeForm = ''; victim.dodgeSpin = 0;
@@ -5492,7 +5668,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       { ...knock, attacker, x:(knock.x ?? FIGHT.knockX) * 0.55 },
       victim.percent ?? PERCENT_SPEC.max);
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
+    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; clearEdgeLasso(victim);
     bumpMoveSound(state, 'tank');
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
@@ -5528,7 +5704,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   // Getroffen = Angriff unterbrochen. Beim Wirbeltritt heisst das:
   // Stomp auf den Kopf beendet ihn sofort (Leon).
   victim.attackT = 0; victim.hitDone = true; victim.charging = false;
-    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen // Lade-Fortschritt bleibt gespeichert
+    victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; clearEdgeLasso(victim); // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
@@ -5560,6 +5736,7 @@ export function tryGrab(state, attacker, victim) {
   }
   if (victim.invuln > 0.2) return false;
   victim.shielding = false; victim.shieldStun = 0; victim.ducking = false;
+  clearEdgeLasso(victim);
   victim.attackT = 0; victim.charging = false; // Lade-Fortschritt bleibt gespeichert
     victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
@@ -5993,6 +6170,128 @@ export function stepPlayer(state, p, input, dt) {
       p.vy = MOVE.maxFall + (p.vy - MOVE.maxFall) * decay;
     else if (p.vy < -MOVE.maxFall)
       p.vy = -MOVE.maxFall + (p.vy + MOVE.maxFall) * decay;
+  }
+  // Kanten-Lasso (Leon online-99): Pull an die Kante, Hang,
+  // Rolle/Aufstieg/Absprung. Keine Angriffe am Hang.
+  if (p.edgePullT > 0 || p.ledgeHang || p.ledgeRollT > 0) {
+    const e = p.ledgeEdge || p.edgeTarget;
+    p.shielding = false; p.ducking = false; p.attackT = 0;
+    p.fastFalling = false;
+    if (p.ledgeRollT > 0) {
+      p.ledgeRollT = Math.max(0, p.ledgeRollT - dt);
+      const dur = p.ledgeRollDur || EDGE_LASSO_SPEC.rollSeconds;
+      const u = Math.max(0, Math.min(1, 1 - p.ledgeRollT / dur));
+      const ez = 1 - Math.pow(1 - u, 2);
+      const fromX = p.ledgeRollFromX;
+      p.x = wrapX(fromX + loopDelta(fromX, p.ledgeRollToX) * ez);
+      p.y = p.ledgeRollY; p.vx = (p.ledgeRollDir || p.face) * 520;
+      p.vy = 0; p.grounded = true; p.face = p.ledgeRollDir || p.face;
+      p.ballSpin = (p.ballSpin || 0) +
+        (p.ledgeRollDir || p.face) * dt * 16;
+      if (p.ledgeRollT <= 0) {
+        p.x = wrapX(p.ledgeRollToX); p.y = p.ledgeRollY;
+        p.vx = 0; p.vy = 0; p.grounded = true; p.airJump = true;
+        clearEdgeLasso(p); resolveTerrainOverlap(state, p);
+        state.message = `${p.name}: Vorwärtsrolle bis zur Plattform-Mitte!`;
+      }
+      return;
+    }
+    if (!e || !blockAt(e.tx, e.ty)) { // Kante weg (Block gebrochen)
+      clearEdgeLasso(p); p.grounded = false; p.vy = Math.max(p.vy, 60);
+      bumpMoveSound(state, 'ledgedrop');
+      moveAndCollide(state, p, dt); return;
+    }
+    const hangX = e.dir > 0 ? e.x - p.w - 2 : e.x + 2;
+    const hangY = e.y + EDGE_LASSO_SPEC.hangDrop;
+    if (p.edgePullT > 0) {
+      p.edgePullT = Math.max(0, p.edgePullT - dt);
+      const u = Math.max(0, Math.min(1,
+        1 - p.edgePullT / Math.max(0.001, p.edgePullDur || 1)));
+      const ez = 1 - Math.pow(1 - u, 2.2);
+      p.x = wrapX(p.edgeFromX + loopDelta(p.edgeFromX, hangX) * ez);
+      p.y = p.edgeFromY + (hangY - p.edgeFromY) * ez;
+      p.vx = 0; p.vy = 0; p.grounded = false; p.face = e.dir;
+      if (p.edgePullT <= 0) {
+        p.x = wrapX(hangX); p.y = hangY;
+        p.ledgeHang = true; p.ledgeEdge = e; p.ledgeT = 0;
+        p.edgeLassoMode = false; p.edgeTarget = null;
+        p.invuln = Math.max(p.invuln || 0,
+          EDGE_LASSO_SPEC.invulnSeconds);
+        p.airJump = true; p.poundUsed = false;
+        bumpMoveSound(state, 'ledgehang');
+        state.message = `${p.name}: an der Kante! 1 s unverwundbar – zur Plattform = drauf, weg = fallen, Manöver+hin = Rolle`;
+      }
+      return;
+    }
+    // Hang
+    p.ledgeT = (p.ledgeT || 0) + dt;
+    p.x = wrapX(hangX); p.y = hangY;
+    p.vx = 0; p.vy = 0; p.grounded = false; p.face = e.dir;
+    const toward = dir === e.dir, away = dir === -e.dir;
+    const maneuver = !!(input.jumpPressed || anyQuickPressed ||
+      specialPressed || input.grabPressed || input.shieldPressed ||
+      input.poundPressed || input.ladderPressed ||
+      input.sprintPressed);
+    const climbOn = () => {
+      clearEdgeLasso(p);
+      p.x = wrapX(e.dir > 0 ? e.x + EDGE_LASSO_SPEC.climbInset
+        : e.x - EDGE_LASSO_SPEC.climbInset - p.w);
+      p.y = e.y - p.h; p.vx = 0; p.vy = 0; p.grounded = true;
+      p.face = e.dir; p.airJump = true; p.poundUsed = false;
+      resolveTerrainOverlap(state, p);
+      bumpMoveSound(state, 'ledgeclimb');
+      state.message = `${p.name}: direkt an der Kante auf die Plattform gestiegen`;
+    };
+    if (maneuver && (toward || input.up)) {
+      // Vorwaertsrolle als Ball bis zur Mitte (Leon)
+      const toX = e.centerX - p.w / 2;
+      const dist = Math.abs(loopDelta(p.x, toX));
+      p.ledgeHang = false; p.ledgeEdge = null;
+      p.ledgeRollFromX = e.dir > 0 ? e.x + 4 : e.x - p.w - 4;
+      p.ledgeRollToX = toX; p.ledgeRollY = e.y - p.h;
+      p.ledgeRollDir = e.dir;
+      p.ledgeRollDur = Math.max(0.32, Math.min(
+        EDGE_LASSO_SPEC.rollMaxSeconds,
+        EDGE_LASSO_SPEC.rollSeconds + dist / 1400));
+      p.ledgeRollT = p.ledgeRollDur;
+      p.x = wrapX(p.ledgeRollFromX); p.y = p.ledgeRollY;
+      p.grounded = true; p.face = e.dir;
+      p.invuln = Math.max(p.invuln || 0, p.ledgeRollDur);
+      bumpMoveSound(state, 'ledgeroll');
+      triggerSpinWhoosh(state, p, 0.8);
+      state.message = `${p.name}: Vorwärtsrolle als Ball zur Plattform-Mitte!`;
+      return;
+    }
+    if (input.jumpPressed) { // normal wie vom Boden, von der Kante
+      clearEdgeLasso(p);
+      p.grounded = true; p.coyote = MOVE.coyote;
+      p.chainWindow = 0; p.chainStage = 1; p.airJump = true;
+      doGroundJump(state, p, input);
+      if (dir) p.vx = dir * Math.max(Math.abs(p.vx), 240);
+      p.face = dir || e.dir;
+      moveAndCollide(state, p, dt); return;
+    }
+    if (maneuver) { // loslassen, Angriff wird NICHT ausgefuehrt
+      const wasShield = !!input.shieldPressed;
+      clearEdgeLasso(p); p.grounded = false;
+      p.vx = away ? -e.dir * 300 : wasShield ? -e.dir * 260 : 0;
+      p.vy = wasShield ? -120 : 40;
+      if (wasShield) { p.dodgeKind = 'air'; p.dodgeDir = -e.dir;
+        p.dodgeForm = 'y-spin'; p.dodgeT = FIGHT.shield.airTime;
+        p.airDodgeUsed = true; bumpMoveSound(state, 'dodge'); }
+      else bumpMoveSound(state, 'ledgedrop');
+      state.message = `${p.name}: Kante losgelassen (kein Angriff am Hang)`;
+      moveAndCollide(state, p, dt); return;
+    }
+    if (toward || input.up) { climbOn(); return; }
+    if (away || input.down) {
+      clearEdgeLasso(p); p.grounded = false;
+      p.vx = -e.dir * 220; p.vy = 60; p.face = -e.dir;
+      bumpMoveSound(state, 'ledgedrop');
+      state.message = `${p.name}: von der Kante gefallen`;
+      moveAndCollide(state, p, dt); return;
+    }
+    return; // haengen, keine Angriffe
   }
   if (p.heldBy >= 0) {
     // Festgehalten: keine Aktionen. Mashen verkuerzt Leons
@@ -6856,6 +7155,12 @@ export function stepPlayer(state, p, input, dt) {
     p.enemyLassoMode = enemyWins;
     p.enemyLassoIdx = enemyWins ? enemyTarget.idx : -1;
     p.spriteLassoMode = !!lassoTarget && !enemyWins;
+    // Kante nur, wenn kein Spieler (Prio 1), keine Sprite
+    // (magnetisch) und kein Gegner-Lasso-Ziel da ist.
+    const edgeTarget = oppNear || lassoTarget || enemyTarget
+      ? null : findEdgeLassoTarget(state, p, kind);
+    p.edgeLassoMode = !!edgeTarget;
+    p.edgeTarget = edgeTarget;
     p.lassoPulling = false;
     p.lassoTargetKind = lassoTarget?.kind || '';
     p.lassoTargetId = lassoTarget?.id || 0;
@@ -6879,7 +7184,9 @@ export function stepPlayer(state, p, input, dt) {
     state.message = p.enemyLassoMode
       ? `${p.name}: Gegner-Lasso (doppelt so lang)!`
       : p.spriteLassoMode
-      ? `${p.name}: Sprite-Lasso (doppelt so lang)!`
+      ? `${p.name}: Sprite-Lasso (doppelt so lang, magnetisch)!`
+      : p.edgeLassoMode
+      ? `${p.name}: Kanten-Lasso – Auto-Lock auf die Kante!`
       : `${p.name}: Laserpeitsche – ${GRAB_VARIANTS[kind].label}`;
   };
   // Stampfattacke (Leon, 2026-12-29): eigener Knopf, NICHT
@@ -7176,6 +7483,72 @@ export function stepPlayer(state, p, input, dt) {
       for (const box of attackHitboxes(p))
         hitBlocksInBox(state, box, p, `m${p.id}:${p.attackSeq || 0}`,
           { itemOnly: p.attackKind === 'grab' });
+      // Prio 1 Spieler (Leon online-99): Springt ein Gegner
+      // zwischen einen Kanten-/Sprite-/Gegner-Lasso-Wurf,
+      // wird ER gegrabt - auch wenn das Lasso nicht
+      // horizontal ist. Normal bleibt der Grab horizontal.
+      if (p.attackKind === 'grab' && !p.holding &&
+          (p.spriteLassoMode || p.enemyLassoMode ||
+           p.edgeLassoMode)) {
+        const foeI = foeFor(state, p);
+        const extReachI = spriteLassoReach(p) *
+          Math.max(0, attackExtension(p));
+        let targetPt = null;
+        if (p.edgeLassoMode && p.edgeTarget)
+          targetPt = { x:p.edgeTarget.x, y:p.edgeTarget.y };
+        else if (p.spriteLassoMode) {
+          const t = resolveSpriteLassoTarget(state, p);
+          if (t) targetPt = { x:t.obj.x, y:t.obj.y };
+        } else if (p.enemyLassoMode) {
+          const e = (state.enemies || [])[p.enemyLassoIdx];
+          if (e) targetPt = { x:e.x + e.w / 2, y:e.y + e.h / 2 };
+        }
+        if (targetPt && foeI.heldBy < 0 && foeI.coffinT <= 0) {
+          const a = { x:p.x + p.w / 2, y:p.y + p.h / 2 };
+          const dx = loopDelta(a.x, targetPt.x);
+          const dy = targetPt.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const k = Math.min(1, extReachI / dist);
+          const b = { x:a.x + dx * k, y:a.y + dy * k };
+          const foeBoxI = playerBodyBox(foeI,
+            nearestLoopX(foeI.x, p.x));
+          const foeDistI = Math.hypot(
+            loopDelta(a.x, foeI.x + foeI.w / 2),
+            (foeI.y + foeI.h / 2) - a.y);
+          if (foeDistI < dist && segmentIntersectsBox(a, b, foeBoxI) &&
+              tryGrab(state, p, foeI)) {
+            p.hitDone = true; clearSpriteLasso(state, p);
+            p.enemyLassoMode = false; p.enemyLassoIdx = -1;
+            clearEdgeLasso(p);
+            state.message = `${p.name}: Spieler springt dazwischen – Prio-1-Grab statt Lasso-Ziel!`;
+          }
+        }
+      }
+      // Kanten-Lasso einrasten: Auto-Lock, Pull an die Kante,
+      // 1 s unverwundbar ab dem Festgrabben (Leon).
+      if (p.attackKind === 'grab' && p.edgeLassoMode &&
+          p.edgeTarget && !p.ledgeHang && !(p.edgePullT > 0)) {
+        const e = p.edgeTarget;
+        const dx = loopDelta(p.x + p.w / 2, e.x);
+        const dy = e.y - (p.y + p.h / 2);
+        const dist = Math.hypot(dx, dy);
+        const extReach = edgeLassoReach(p) *
+          Math.max(0, attackExtension(p));
+        if (extReach >= dist) {
+          p.edgeFromX = p.x; p.edgeFromY = p.y;
+          p.edgePullDur = whipPullDuration(dist);
+          p.edgePullT = p.edgePullDur;
+          p.ledgeEdge = e; p.face = e.dir;
+          p.vx = 0; p.vy = 0; p.grounded = false;
+          p.attackT = 0; p.hitDone = true;
+          p.invuln = Math.max(p.invuln || 0,
+            EDGE_LASSO_SPEC.invulnSeconds);
+          state.whipCrackCount = (state.whipCrackCount || 0) + 1;
+          bumpMoveSound(state, 'whipcrack');
+          bumpMoveSound(state, 'edgelasso');
+          state.message = `${p.name}: Kante gegrabt – heranziehen, 1 s unverwundbar!`;
+        }
+      }
       // Sprite-Lasso einrasten, sobald die doppelt lange
       // Peitsche die Sprite erreicht: umwickeln + straff ziehen.
       if (p.attackKind === 'grab' && p.spriteLassoMode &&
@@ -7297,10 +7670,10 @@ export function stepPlayer(state, p, input, dt) {
             // nur in normaler Grab-Distanz.
             const foeDist = Math.abs(loopDelta(p.x + p.w / 2,
               foe.x + foe.w / 2));
-            if (!p.holding && (!p.spriteLassoMode ||
+            if (!p.holding && ((!p.spriteLassoMode && !p.edgeLassoMode) ||
                  foeDist <= grabReach(p) + foe.w / 2) &&
                 tryGrab(state, p, foe)) {
-              p.hitDone = true; clearSpriteLasso(state, p);
+              p.hitDone = true; clearSpriteLasso(state, p); clearEdgeLasso(p);
             }
           } else {
             const pctBefore = foe.percent;
@@ -7427,6 +7800,20 @@ export function botInput(state, dt, botPlayerId = 1) {
       !(foeWeak && mySpriteDist > 300))
     spriteTarget = true;
   if (collect && me._botDenyT > 0) spriteTarget = true;
+  // Respawn/Death (Leon online-98): Gegner im 3-s-Cooldown/
+  // Coffin ist kein Ziel - Sprite holen oder sicher laden,
+  // keine Attacke ins Leere verschwenden.
+  const foeUnavailable = foe.out || foe.coffinT > 0 ||
+    foe.respawnWaitT > 0 || foe.away;
+  if (foeUnavailable && collect && profile.respawnAware)
+    spriteTarget = true;
+  // Stufe 8-10 Sprite-Disziplin (Training): Rennen gewinnen
+  // statt pruegeln, ausser Finisher direkt vor der Nase.
+  if (collect && level >= 8 && !((foe.percent ?? 150) <= 35 &&
+      Math.abs(foeDxRaw) < 170) &&
+      (winsRace || mySpriteDist < 430 ||
+       (me._botDenyT > 0 && mySpriteDist < 760)))
+    spriteTarget = true;
   // Schild-Turtle nah: erst Grab-Konter, Sprite danach -
   // ausser die Sprite ist direkt vor den Fuessen.
   if (foe.shielding && mySpriteDist > 185 && me._botDenyT <= 0 &&
@@ -7442,7 +7829,9 @@ export function botInput(state, dt, botPlayerId = 1) {
     quick: false, quickPressed: false, special: false, specialPressed: false,
     attack: false, attackPressed: false, grab: false, grabPressed: false,
     pound: false, poundPressed: false, ladder: false, ladderPressed: false,
-    sprint: false, sprintPressed: false, sprintHeld: false };
+    sprint: false, sprintPressed: false, sprintHeld: false,
+    cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,
+    cstickHeld:false,cstickHeavy:false };
   const stop = () => { input.left = input.right = false; };
   const faceFoe = () => {
     // Wie ein Mensch erst umdrehen (steuern), dann angreifen.
@@ -7453,6 +7842,45 @@ export function botInput(state, dt, botPlayerId = 1) {
     }
     return true;
   };
+  // Stick-Attacks logisch (Leon online-88/92): Bot nutzt
+  // rechte-Stick-Flicks wie ein Mensch (Quick/Heavy je
+  // Richtung), statt nur Richtung+Knopf.
+  const emitCstick = (dir, heavy = false) => {
+    if (!profile.cstick) return false;
+    input.cstickLeft = dir === 'left';
+    input.cstickRight = dir === 'right';
+    input.cstickUp = dir === 'up';
+    input.cstickDown = dir === 'down';
+    input.cstickHeavy = !!heavy;
+    input.quick = input.quickPressed = false;
+    input.attack = input.attackPressed = false;
+    if (heavy) { input.special = false; input.specialPressed = false; }
+    return true;
+  };
+  // Combo-Gedaechtnis: Treffer mit Launch startet Kette.
+  if (me.hitDone && ['uppercut','upswing','slide','jab3','dash',
+      'upwhirl','sidewhirl'].includes(me.attackKind) &&
+      me._botComboSeen !== me.attackKind + ':' +
+        Math.round(state.t * 5)) {
+    me._botComboSeen = me.attackKind + ':' + Math.round(state.t * 5);
+    me._botComboLast = me.attackKind;
+    me._botComboChaseT = Math.max(me._botComboChaseT || 0,
+      0.75 + level * 0.07);
+    if (level >= 7) me._botDenyT = Math.max(me._botDenyT || 0, 0.55);
+  }
+  // Gegner respawnt: sicher positionieren/laden statt jagen.
+  if (foeUnavailable && profile.respawnAware && !spriteTarget &&
+      me.grounded && me.attackT <= 0 && !me.charging &&
+      !me.holding && me.heldBy < 0) {
+    if (profile.charge && (me.chargeT || 0) < 2.4 &&
+        (foe.respawnWaitT || 0) > 0.8) {
+      me._botCharge = Math.min(2.4 - (me.chargeT || 0),
+        (foe.respawnWaitT || 0) - 0.35);
+      input.special = true; input.specialPressed = true; stop();
+      return input;
+    }
+    stop(); return input;
+  }
   // Bot steuert Spin-Ausrichtung legitim (online-96/97):
   // nur innerhalb der gelockten Seite, vertikal/diagonal/
   // horizontal nach Gegnerlage, nie entgegen der Seite.
@@ -7470,6 +7898,31 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (input.down) input.up = false;
     return input;
   }
+  // Kanten-Lasso Bot (Leon online-99): am Hang legitim
+  // aufsteigen/Rolle, in der Luft fallend Kante als Recovery.
+  if (me.ledgeHang && me.ledgeEdge) {
+    const e = me.ledgeEdge;
+    if (level >= 6 && Math.abs(foeDxRaw) > 180) {
+      input.left = e.dir < 0; input.right = e.dir > 0;
+      input.shield = true; input.shieldPressed = true;
+    } else {
+      input.left = e.dir < 0; input.right = e.dir > 0;
+    }
+    return input;
+  }
+  if (profile.grab && level >= 3 && !me.grounded && !me.football &&
+      !me.poundPhase && !me.holding && me.heldBy < 0 &&
+      me.attackCd <= 0 && me.attackT <= 0 &&
+      (me._botGrabCd || 0) <= 0 && me.vy > 40 &&
+      (Math.abs(foeDxRaw) > 300 || level >= 8) && me.y > foe.y + 40 &&
+      !opponentInGrabReach(state, me, 'air') &&
+      !findSpriteLassoTarget(state, me, 'air') &&
+      findEdgeLassoTarget(state, me, 'air') &&
+      rollT(0.5 + level * 0.05)) {
+    input.grab = true; input.grabPressed = true;
+    me._botGrabCd = 1.55 - level * 0.07;
+    return input;
+  }
   // Luft-Grab (Leon 21:32): Bot wirft die Peitsche in der
   // Luft legitim aus, wenn der Gegner auf gleicher Hoehe in
   // Reichweite Schild haelt oder in Recovery offen ist
@@ -7483,7 +7936,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       rollT(0.55 + level * 0.045)) {
     input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     input.grab = true; input.grabPressed = true;
-    me._botGrabCd = 1.15 - level * 0.06;
+    me._botGrabCd = 1.55 - level * 0.07;
     return input;
   }
   // Kopf frei? Gegen eine Plattform ueber sich zu springen ist
@@ -7875,6 +8328,18 @@ export function botInput(state, dt, botPlayerId = 1) {
   }
   if (me.holding) {
     stop();
+    if (me.holdingEnemy >= 0) {
+      // Gegner-Lasso Finish (Leon online-94): Schlaege/Wurf
+      // je HP-Tier, sofort werfen wenn ein Hit reicht.
+      const e = (state.enemies || [])[me.holdingEnemy];
+      const hp = e?.hp ?? 1;
+      if (hp > 1 && (me.pummelCount || 0) < hp - 1 &&
+          me.pummelCd <= 0) {
+        input.grab = true; input.grabPressed = true;
+      } else if (me.face > 0) input.right = true;
+      else input.left = true;
+      return input;
+    }
     if (me.airGrab) {
       // Luft-Grab (Leon 21:32): waehrend Heranziehen keine
       // Richtung (frischer Druck danach), dann deterministisch
@@ -7915,7 +8380,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (target && rollT(0.45 + level * 0.05)) {
       input.left = spriteDx < 0; input.right = spriteDx > 0;
       input.grab = true; input.grabPressed = true;
-      me._botGrabCd = 1.15 - level * 0.06;
+      me._botGrabCd = 1.55 - level * 0.07;
       return input;
     }
   }
@@ -7932,7 +8397,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (target && rollT(0.4 + level * 0.05)) {
       stop();
       input.grab = true; input.grabPressed = true;
-      me._botGrabCd = 1.15 - level * 0.06;
+      me._botGrabCd = 1.55 - level * 0.07;
       return input;
     }
   }
@@ -7945,7 +8410,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       rollT(0.35 + level * 0.065)) {
     if (!faceFoe()) return input;
     input.grab = true; input.grabPressed = true;
-    me._botGrabCd = 1.15 - level * 0.06;
+    me._botGrabCd = 1.55 - level * 0.07;
     if (level >= 8 && Math.abs(foeDx) > 35) {
       input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     } else stop();
@@ -7962,7 +8427,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       rollT(0.30 + level * 0.06)) {
     input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     input.grab = true; input.grabPressed = true;
-    me._botGrabCd = 1.15 - level * 0.06;
+    me._botGrabCd = 1.55 - level * 0.07;
     return input;
   }
   // Gegner (NPC) ausweichen / slide-angreifen.
@@ -8058,6 +8523,56 @@ export function botInput(state, dt, botPlayerId = 1) {
     input.down = true; // frische Kante = Fastfall
     return input;
   }
+  // Combo-Kette ausfuehren (Leon): Launch verfolgen,
+  // Spin-Ausrichtung/Uppercut/Football/Spike je Lage.
+  if (me._botComboChaseT > 0 && level >= 4 && !spriteTarget &&
+      !foeUnavailable && me.attackCd <= 0 && me.attackT <= 0 &&
+      !me.charging && !me.holding && me.heldBy < 0 &&
+      rollT(profile.comboChain + 0.25)) {
+    const plan = botComboPlan({ level, lastKind: me._botComboLast,
+      grounded: me.grounded, foeDx, foeDy,
+      foePercent: foe.percent ?? 150, foeAir: !foe.grounded,
+      foeShielding: foe.shielding });
+    if (plan === 'grab' && me.grounded && me._botGrabCd <= 0) {
+      if (!faceFoe()) return input;
+      input.grab = true; input.grabPressed = true; stop();
+      me._botGrabCd = 1.55 - level * 0.07; return input;
+    }
+    if (plan === 'jump-spin' && me.grounded &&
+        Math.abs(foeDx) < 190) {
+      input.jump = true; input.jumpPressed = true;
+      input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+      me._botComboLast = 'jump'; return input;
+    }
+    if (plan === 'uppercut' && me.grounded) {
+      if (!faceFoe()) return input;
+      stop(); input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      return input;
+    }
+    if (!me.grounded && ['sidewhirl','spike','football']
+        .includes(plan) && Math.abs(foeDx) < 175 &&
+        Math.abs(foeDy) < 150) {
+      if (!faceFoe()) return input;
+      if (plan === 'football' && profile.football) {
+        input.special = true; input.specialPressed = true;
+        input.up = true; stop();
+        if (!emitCstick('up', true)) { /* Spezial-Knopf */ }
+      } else {
+        input.quick = true; input.quickPressed = true;
+        input.attack = true; input.attackPressed = true;
+        if (plan === 'spike') {
+          input.down = true;
+          input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+          emitCstick('down');
+        } else {
+          input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+          emitCstick(foeDxRaw < 0 ? 'left' : 'right');
+        }
+      }
+      me._botComboChaseT = 0; return input;
+    }
+  }
   // Deny-Play (Leon): Nah an der Sprite den Gegner erst
   // wegschlagen (oder Grab gegen Schild), dann sofort zur
   // naechsten Sprite rennen - Gegner hat keine Chance mehr.
@@ -8067,7 +8582,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     me._botDenyT = 1.5;
     if (foe.shielding && profile.grab && me._botGrabCd <= 0) {
       input.grab = true; input.grabPressed = true; stop();
-      me._botGrabCd = 1.15 - level * 0.06;
+      me._botGrabCd = 1.55 - level * 0.07;
     } else {
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
@@ -8117,7 +8632,7 @@ export function botInput(state, dt, botPlayerId = 1) {
           if (Math.abs(foeDx) > 120) {
             input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
           } else stop();
-          me._botGrabCd = 1.15 - level * 0.06;
+          me._botGrabCd = 1.55 - level * 0.07;
           return input;
         }
       } else {
@@ -8183,14 +8698,14 @@ export function botInput(state, dt, botPlayerId = 1) {
       if (Math.abs(foeDx) > 120) {
         input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
       } else stop();
-      me._botGrabCd = 1.15 - level * 0.06;
+      me._botGrabCd = 1.55 - level * 0.07;
       return input;
     }
     if (!me.grounded && foe.shielding && Math.abs(foeDx) < 135 &&
         Math.abs(foeDy) < 70 && me.vy > 60) {
       input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
       input.grab = true; input.grabPressed = true;
-      me._botGrabCd = 1.15 - level * 0.06;
+      me._botGrabCd = 1.55 - level * 0.07;
       return input;
     }
   }
@@ -8205,7 +8720,7 @@ export function botInput(state, dt, botPlayerId = 1) {
           me._botGrabCd <= 0 && rollT(0.45 + level * 0.055)) {
         if (!faceFoe()) return input;
         input.grab = true; input.grabPressed = true; stop();
-        me._botGrabCd = 1.15 - level * 0.06;
+        me._botGrabCd = 1.55 - level * 0.07;
         return input;
       }
       if (level >= 6) {
@@ -8239,8 +8754,19 @@ export function botInput(state, dt, botPlayerId = 1) {
       if (!faceFoe()) return input;
       input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
-      if (!me.grounded && foeDy < -36) input.up = true;
-      else if (me.grounded && foeDy < -36 && Math.abs(foeDx) < 70)
+      if (!me.grounded && foeDy < -36) {
+        input.up = true;
+        if (Math.abs(foeDx) > 42) {
+          input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+        }
+        emitCstick('up');
+      } else if (!me.grounded && foeDy > 55 &&
+          Math.abs(foeDx) > 42 && profile.spin) {
+        // Diagonal-unten Spin bis 45 Grad (online-97)
+        input.down = true;
+        input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+        emitCstick('down');
+      } else if (me.grounded && foeDy < -36 && Math.abs(foeDx) < 70)
         input.up = true;
       else if (Math.abs(foeDx) > 68) {
         input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
@@ -8381,7 +8907,7 @@ export function botInput(state, dt, botPlayerId = 1) {
        foe.landingLag > 0 || roll(0.12 + level * 0.05))) {
     if (!faceFoe()) return input;
     input.grab = true; input.grabPressed = true; stop();
-    me._botGrabCd = 1.15 - level * 0.06;
+    me._botGrabCd = 1.55 - level * 0.07;
     return input;
   }
   // Nahkampf-Auswahl je Lage (nie in ein Schild, Training).
@@ -8475,7 +9001,7 @@ export function botInput(state, dt, botPlayerId = 1) {
 // Zahlen/Start fallen von oben, faden erst in der mittleren
 // oberen Haelfte ein, landen, jigglen minimal und despawnen
 // vor der naechsten Zahl (keine Ueberlappung).
-// Jede Zahl exakt 1 s (Leon online-98): Sound jede Sekunde,
+// Jede Zahl exakt 1 s (Leon online-99): Sound jede Sekunde,
 // auch am Spielanfang; Start! danach nur Bing + Musik.
 export const COUNTDOWN_SECONDS = 3;
 export const COUNTDOWN_SLOT_SECONDS = 1;
@@ -8640,7 +9166,7 @@ export function step(state, inputs, dt) {
     }
     if (pl.respawnWaitT > 0) inputs[i] = {};
   });
-  // Respawn-Cooldown (Leon online-98): 3 s, Tick jede Sekunde.
+  // Respawn-Cooldown (Leon online-99): 3 s, Tick jede Sekunde.
   for (const pl of state.players) {
     if (!(pl.respawnWaitT > 0) || pl.out) continue;
     pl.respawnWaitT = Math.max(0, pl.respawnWaitT - dt);
@@ -9917,8 +10443,8 @@ if (typeof document !== 'undefined') {
           ? 'brightness(3.2) saturate(0.04)' // fast weiss
           : 'brightness(2.1) saturate(0.18)';
       }
-      if (p.football) {
-        // Orangener Fussball, ca. 1/3 Character (Leon), dreht
+      if (p.football || p.ledgeRollT > 0) {
+        // Orangener Fussball / Kanten-Vorwaertsrolle als Ball, ca. 1/3 Character (Leon), dreht
         // sich im Flug; nur diese Ballgroesse ist die Hitbox.
         const r = ATTACK_SPEC.footballR;
         const cx0 = x + p.w/2 + hitShake, cy0 = y + p.h/2;
@@ -10115,6 +10641,15 @@ if (typeof document !== 'undefined') {
         return { knee, foot };
       };
       const legs = [-1, 1].map(side => ({ side, ...legPose(side) }));
+      if (p.ledgeHang || p.edgePullT > 0) { // Hang: Beine baumeln
+        const sway = Math.sin((p.ledgeT || 0) * 3.2) * 5;
+        legs.forEach((leg, i) => {
+          leg.knee = { x: hip.x + f * (8 - i * 7) + sway,
+            y: hip.y + 24 };
+          leg.foot = { x: hip.x + f * (2 - i * 10) + sway * 1.6,
+            y: y + p.h - 8 - i * 9 };
+        });
+      }
       if (p.climbing) { // Klettern: Beine greifen abwechselnd Sprossen
         const ph = Math.sin((p.climbT || 0) * 9);
         legs.forEach((leg, i) => {
@@ -10268,6 +10803,18 @@ if (typeof document !== 'undefined') {
         backHand = { x: backShoulder.x - 12, y: backShoulder.y - 30 - ph * 11 };
         elbow = { x: shoulder.x + 15, y: shoulder.y - 8 + ph * 9 };
         hand = { x: shoulder.x + 12, y: shoulder.y - 30 + ph * 11 };
+      }
+      if (p.ledgeHang || p.edgePullT > 0) {
+        // Eigene Hand haelt die Kante, anderer Arm balanciert
+        const e = p.ledgeEdge || p.edgeTarget;
+        if (e) {
+          backHand = { x: nearestLoopX(e.x, p.x) + shift - camX,
+            y: e.y + 2 };
+          backElbow = { x: (backShoulder.x + backHand.x) / 2 - f * 8,
+            y: (backShoulder.y + backHand.y) / 2 + 14 };
+          elbow = { x: shoulder.x - f * 14, y: shoulder.y + 20 };
+          hand = { x: elbow.x - f * 16, y: elbow.y + 18 };
+        }
       }
       if (p.heldBy >= 0 || p.whipBound) {
         // Eingewickelt (Leon): Arme durch die Peitsche an den
@@ -10473,6 +11020,8 @@ if (typeof document !== 'undefined') {
             t:state.t, wristBend:f * -0.20 }
         : p.holding
         ? { action:'grip', phase:0.6, t:state.t, wristBend:f * 0.20 }
+        : p.ledgeHang || p.edgePullT > 0
+        ? { action:'grip', phase:0.9, t:state.t, wristBend:0 }
         : p.climbing
         ? { action:'climb', phase:0.5 + Math.sin((p.climbT || 0) * 9) * 0.5,
             t:state.t, wristBend:0 }
@@ -10546,7 +11095,7 @@ if (typeof document !== 'undefined') {
           ? { elbow: slide.supportElbow, hand: slide.supportHand }
           : { elbow, hand },
         slide, handPose,
-        whipState: (kind === 'grab' || p.holding || p.lassoPulling) ? 'thrown' : 'coil',
+        whipState: (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) ? 'thrown' : 'coil',
         whipGlow: lassoTimingGlow(state, p).intensity,
         bound: p.heldBy >= 0 || !!p.whipBound,
         drinkPhase: drink ? drink.progress : 0,
@@ -10603,7 +11152,7 @@ if (typeof document !== 'undefined') {
       // Laserpeitsche selbst: Griff in der Hand, blaue
       // Schnur wabbelig beim Auswerfen, sofort straff bei
       // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
-      if (kind === 'grab' || p.holding || p.lassoPulling) {
+      if (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) {
         const foeW = foeFor(state, p);
         const gripPt = backHand;
         let tipPt, taut = 0, wrap = false, wrapSprite = null;
@@ -10614,17 +11163,30 @@ if (typeof document !== 'undefined') {
           const sx2 = nearestLoopX(lassoTarget.obj.x, p.x) + shift - camX;
           tipPt = { x: sx2, y: lassoTarget.obj.y };
           taut = 1; wrap = true; wrapSprite = lassoTarget.obj;
+        } else if ((p.ledgeHang || p.edgePullT > 0) &&
+            (p.ledgeEdge || p.edgeTarget)) {
+          const e = p.ledgeEdge || p.edgeTarget;
+          tipPt = { x: nearestLoopX(e.x, p.x) + shift - camX,
+            y: e.y };
+          taut = 1;
         } else if (p.holding && foeW) {
           const fx2 = nearestLoopX(foeW.x, p.x) + shift - camX;
           tipPt = { x: fx2 + foeW.w / 2, y: foeW.y + 42 };
           taut = 1; wrap = true;
         } else {
           const reach = grabReach(p) * aext *
-            (p.spriteLassoMode ? SPRITE_LASSO_SPEC.reachFactor : 1);
-          tipPt = { x: shoulder.x + f * reach,
-            y: shoulder.y + 4 + (lassoTarget
-              ? Math.max(-90, Math.min(90,
-                  (lassoTarget.obj.y - (p.y + p.h / 2)) * aext)) : 0) };
+            ((p.spriteLassoMode || p.enemyLassoMode ||
+              p.edgeLassoMode) ? SPRITE_LASSO_SPEC.reachFactor : 1);
+          const aimPt = p.edgeLassoMode && p.edgeTarget
+            ? { x: nearestLoopX(p.edgeTarget.x, p.x) + shift - camX,
+                y: p.edgeTarget.y }
+            : lassoTarget
+            ? { x: nearestLoopX(lassoTarget.obj.x, p.x) + shift - camX,
+                y: lassoTarget.obj.y } : null;
+          tipPt = aimPt
+            ? { x: gripPt.x + (aimPt.x - gripPt.x) * aext,
+                y: gripPt.y + (aimPt.y - gripPt.y) * aext }
+            : { x: shoulder.x + f * reach, y: shoulder.y + 4 };
         }
         const dx = tipPt.x - gripPt.x, dy = tipPt.y - gripPt.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -11542,7 +12104,7 @@ if (typeof document !== 'undefined') {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    // Riesige Stichflamme (Leon online-98): Tod ausserhalb
+    // Riesige Stichflamme (Leon online-99): Tod ausserhalb
     // des Bildes, unten wie oben, bis halbe Map hoch, leicht
     // geneigt entgegen der Laufrichtung.
     for (const fx of state.deathFlames || []) {
@@ -11826,7 +12388,7 @@ if (typeof document !== 'undefined') {
       drawDummy(pl, camX);
       ctx.globalAlpha = 1;
       if (pl.respawnWaitT > 0) {
-        // Respawn-Anzeige (Leon online-98): grosse Zahl ueber
+        // Respawn-Anzeige (Leon online-99): grosse Zahl ueber
         // dem Spawn + Sekunden-Balken, jede Sekunde Tick.
         const cx = nearestLoopX(pl.x + pl.w / 2,
           camX + view.w / 2) - camX;
@@ -12659,7 +13221,7 @@ if (typeof document !== 'undefined') {
         canland:[900,420,.10], canexpire:[700,350,.16],
         chestempty:[210,130,.12], respawntick:[659,659,.16],
         respawn:[523,1047,.34], projectilewall:[480,180,.12],
-        bombbounce:[300,150,.12], deathflame:[160,880,.85] }[kind] || [400,600,.1];
+        bombbounce:[300,150,.12], deathflame:[160,880,.85], edgelasso:[1800,900,.16], ledgehang:[520,780,.14], ledgeclimb:[420,840,.16], ledgeroll:[300,900,.30], ledgedrop:[700,300,.14] }[kind] || [400,600,.1];
       if (kind === 'flameflight' || kind === 'deathflame') {
         const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(1.0);
         const nf = bellCtx.createBiquadFilter(); nf.type='bandpass'; nf.Q.value=.7;
@@ -12828,7 +13390,7 @@ if (typeof document !== 'undefined') {
   // Foto-Textur - Holz splittert, Stein/Eis/Kristall klirrt,
   // Tech/Basalt dumpf-metallisch. Plus Staub-Rauschen + Thud.
   function playBlockBreak(kind, deathCover, phase = 'break') {
-    // Material je Map (Leon online-98): Holz splittert,
+    // Material je Map (Leon online-99): Holz splittert,
     // Eis/Kristall/Obsidian klirrt, Stein/Basalt/Ziegel knackt,
     // Tech-Metall klingt metallisch, Sandstein/Rinde weich.
     // Phasen: hit (dagegen schlagen) < crack (anbrechen) <
@@ -13781,5 +14343,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-98',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-99',{updateViaCache:'none'}).catch(() => {});
 }

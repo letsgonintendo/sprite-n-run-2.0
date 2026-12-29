@@ -103,7 +103,7 @@ for(const needle of ['function slotModel','cpuStepActive',
   "showScreen('onlineCreate')"])
   ok(menus.includes(needle),'menus: '+needle);
 // Mikrofon-Einstellungen nur in Audio (Leon), Ausnahme
-// online-98: Knopf "Mikrofon einstellen" in der Lobby nach
+// online-99: Knopf "Mikrofon einstellen" in der Lobby nach
 // Beitritt, oeffnet Audio ohne Lobby zu verlassen. Keine
 // Mikrofon-Auswahl/Toggle in Online-Screens.
 for(const id of ['screenOnline"','screenOnlineCreate',
@@ -150,7 +150,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-98): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-99): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
@@ -315,7 +315,7 @@ console.log(`round-cpu-online.mjs: ${checks} Checks gruen`);
   const right={right:true};
   for(let i=0;i<65;i++) st(s,[right,null],1/60);
   ok(s.players[0].x===x0,'countdown: keine Bewegung');
-  ok(countdownNumber(s)===2,'countdown 2 nach 1s (Leon online-98)');
+  ok(countdownNumber(s)===2,'countdown 2 nach 1s (Leon online-99)');
   for(let i=0;i<130;i++) st(s,[right,null],1/60);
   ok(s.countdownT===0&&s.goT>0,'countdown Start erreicht');
   const x1=s.players[0].x;

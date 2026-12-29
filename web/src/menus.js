@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-98';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-98';
+import { MAPS } from './maps.js?v=online-99';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-99';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-98';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-98';
+  from './device-tts.js?v=online-99';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-99';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-98';
+  from './chat.js?v=online-99';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-98';
+  from './online.js?v=online-99';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-98';
+  from './autosave.js?v=online-99';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-98';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-99';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-98';
+  disconnectDirectController } from './direct-controller.js?v=online-99';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -835,7 +835,7 @@ function showLeaveOptions(onStay=null){
   document.addEventListener('keydown',onKey,true);
   col.children[0]?.focus?.();
 }
-// Sound-Audit (Leon online-98): auch Slider, Schalter und
+// Sound-Audit (Leon online-99): auch Slider, Schalter und
 // Auswahlfelder machen einen passenden Sound (gedrosselt).
 let lastUiTickAt=0;
 document.addEventListener('input',e=>{
@@ -1802,7 +1802,7 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  // online-98: gespeicherter Offen/Minimiert-Zustand darf das
+  // online-99: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
@@ -7626,7 +7626,7 @@ function navMove(dir,player=keyboardPlayer()){
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
   if(editorOpen()){
-    // Stick-Panel ueber der Belegung (online-98):
+    // Stick-Panel ueber der Belegung (online-99):
     // Spielerzeile -> Panel -> Switches -> Tabelle.
     const panelEl=document.querySelector('#edRstickAttack');
     if(panelEl){
@@ -7956,4 +7956,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-98',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-99',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

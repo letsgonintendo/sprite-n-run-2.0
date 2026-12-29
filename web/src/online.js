@@ -1925,7 +1925,11 @@ export function stateChecksum(state) {
       r(p.spinAngleDeg), p.spinSide || 0, p.upQuickSideBuffer || 0,
       p.neutralKickHitMask || 0,
       r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT),
-      r(p.respawnWaitT), p.respawnShown || 0);
+      r(p.respawnWaitT), p.respawnShown || 0,
+      p.edgeLassoMode ? 1 : 0, p.ledgeHang ? 1 : 0,
+      r(p.edgePullT), r(p.ledgeRollT),
+      p.ledgeEdge?.tx ?? -1, p.ledgeEdge?.ty ?? -1,
+      p.ledgeEdge?.dir || 0, r(p.ledgeRollToX));
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,
