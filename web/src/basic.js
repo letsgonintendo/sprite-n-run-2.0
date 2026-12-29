@@ -6,15 +6,15 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-21';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-22';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-21';
+  from './art.js?v=online-22';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
-import { synthesizeGerman, TTS_SAMPLE_RATE } from './live-tts.js?v=online-21';
+import { synthesizeGerman, TTS_SAMPLE_RATE } from './live-tts.js?v=online-22';
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-21';
+  from './online.js?v=online-22';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -92,7 +92,7 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
-// Render-Watchdog (Leon online-21, Mobile-Standbild): Audio lief,
+// Render-Watchdog (Leon online-22, Mobile-Standbild): Audio lief,
 // Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
 // iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
 // Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
@@ -2194,7 +2194,7 @@ export function resetMapObjects(state) {
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
 export const HEAD_BONK_BALL_SECONDS = 0.45;
 // Sprung schafft keine Bodenabloesung / Kopf gegen Block
-// (Leon online-21): Character selbst rollt kurz als Ball,
+// (Leon online-22): Character selbst rollt kurz als Ball,
 // damit man den Block-Kontakt sieht. Nur Animation, Hitbox
 // und Physik unveraendert, kein Stuck im Block.
 export function triggerHeadBonkBall(state, p) {
@@ -4807,7 +4807,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-21): nur der
+// Persoenlicher Reconnect-Counter (Leon online-22): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4831,7 +4831,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-21): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-22): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -5342,7 +5342,7 @@ if (typeof document !== 'undefined') {
       () => repairRender('contextrestored'));
   }
   // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-21).
+  // Drehen selbst repariert (Leon online-22).
   setInterval(() => {
     if (renderWatchdogDecision(lastFrameAt, performance.now(),
         { visible: !document.hidden }) === 'repair')
@@ -5359,7 +5359,7 @@ if (typeof document !== 'undefined') {
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
     // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
-    // frisst preventDefault alle Leerzeichen (Leon online-21).
+    // frisst preventDefault alle Leerzeichen (Leon online-22).
     const t = e.target;
     if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
         t.isContentEditable)) return;
@@ -5672,7 +5672,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-21: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-22: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -5783,7 +5783,7 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       if ((p.headBonkBallT || 0) > 0 && !p.football) {
-        // Character selbst als rollender Ball (Leon online-21)
+        // Character selbst als rollender Ball (Leon online-22)
         const r = 24, cx0 = x + p.w / 2 + hitShake,
           cy0 = y + p.h - r;
         ctx.fillStyle = '#f97316';
@@ -7002,7 +7002,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-21), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-22), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7281,7 +7281,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-21).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-22).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7845,7 +7845,7 @@ if (typeof document !== 'undefined') {
     try {
       // Eigene Synthese zuerst: tiefe maennliche Stimme,
       // japanischer Akzent ueber Phonetik, Atem/Resonanz,
-      // kein Sample, nicht roboterhaft (Leon online-21).
+      // kein Sample, nicht roboterhaft (Leon online-22).
       bellCtx = bellCtx || new (window.AudioContext ||
         window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
@@ -8091,7 +8091,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-21): ohne
+          // Mitspieler nur in der Lobby (Leon online-22): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -8102,7 +8102,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-21): fehlt ein Frame
+          // Kein stiller Freeze (online-22): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8352,7 +8352,7 @@ if (typeof document !== 'undefined') {
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
     repairRender, renderRepairs: () => renderRepairs,
-    // Nur-in-Lobby / Reconnect (Leon online-21)
+    // Nur-in-Lobby / Reconnect (Leon online-22)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8528,5 +8528,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-21',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-22',{updateViaCache:'none'}).catch(() => {});
 }

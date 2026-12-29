@@ -319,8 +319,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
      html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
-  ok(html.includes('online-21') && sw.includes('online-21'),
-     'Cache-Bust online-21');
+  ok(html.includes('online-22') && sw.includes('online-22'),
+     'Cache-Bust online-22');
   ok(html.includes('Höhepunkt ist das Ende des Angriffs') &&
      html.includes('ungenutzter Doppelsprung') &&
      html.includes('Doppelsprung verwandelt dich immer kurzzeitig') &&

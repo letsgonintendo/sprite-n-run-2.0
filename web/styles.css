@@ -4415,7 +4415,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }
 
-/* Sprech-Indikator (online-21): leuchtet, wenn jemand spricht */
+/* Sprech-Indikator (online-22): leuchtet, wenn jemand spricht */
 .voice-indicator {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4426,7 +4426,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .voice-indicator.hidden { display: none; }
 
-/* Lobby im Hintergrund (online-21): Status + Weg zurueck */
+/* Lobby im Hintergrund (online-22): Status + Weg zurueck */
 .lobby-indicator {
   position: absolute; right: calc(10px + var(--safe-r, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4437,7 +4437,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .lobby-indicator.hidden { display: none; }
 
-/* Namensschilder unten links (online-21) */
+/* Namensschilder unten links (online-22) */
 .lobby-name-plates {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   bottom: calc(10px + var(--safe-b, 0px)); z-index: 60;
@@ -4482,7 +4482,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 #editorPanel.pad-bind-centering .editor-card{padding-bottom:60dvh}
 #editorPanel.pad-bind-center{scroll-behavior:auto}
 
-/* Im Spiel Markierung (Leon online-21): wer im Spiel ist,
+/* Im Spiel Markierung (Leon online-22): wer im Spiel ist,
    waehrend man selbst nur in der Lobby ist, steht mit
    orangener Schrift und orangener Umrandung in der Lobby. */
 .online-player.in-game{border:3px solid #ff8c1a !important;
@@ -4491,7 +4491,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .online-player.in-game .op-char{color:#ffb066}
 .lobby-name-plate.in-game{border:2px solid #ff8c1a !important;
   color:#ffb066;box-shadow:0 0 12px rgba(255,140,26,.55)}
-/* Verlassen drei Optionen wie Menue-Balken (Leon online-21) */
+/* Verlassen drei Optionen wie Menue-Balken (Leon online-22) */
 .leave-card{background:linear-gradient(160deg,rgba(36,48,110,.96),rgba(11,16,38,.97));border:3px solid #ff8c1a;border-radius:24px;padding:24px;max-width:520px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .leave-option{font-family:inherit;color:#fff;cursor:pointer;text-align:left;width:100%;padding:16px 20px;border-radius:20px;border:3px solid #ff8c1a;font-size:clamp(17px,3.4vmin,21px);font-weight:900;line-height:1.25;box-shadow:0 6px 0 rgba(0,0,0,.45),0 12px 28px rgba(0,0,0,.4);transition:transform .08s,filter .08s;background-image:radial-gradient(circle 3px at 12px 12px,rgba(255,255,255,.55) 96%,transparent),radial-gradient(circle 3px at 34px 30px,rgba(255,255,255,.35) 96%,transparent);background-size:44px 44px}
 .leave-option .menu-sub{display:block;font-size:.66em;font-weight:700;opacity:.9;margin-top:3px}
@@ -4500,3 +4500,130 @@ select.menu-input, .lobby-filters select, .voice-row select {
 .leave-option.leave{background-color:#b3261e;background-image:radial-gradient(circle 3px at 12px 12px,rgba(255,255,255,.55) 96%,transparent),linear-gradient(120deg,#ef4444,#991b1b)}
 .leave-option:hover,.leave-option:focus-visible{filter:brightness(1.14);outline:3.5px solid #ffd83d;outline-offset:2px;transform:scale(1.02)}
 .leave-option:active{transform:translateY(3px)}
+
+/* Desktop-Overlay (Leon online-22): Auf grossen Bildschirmen fuellt
+   das Overlay Breite und Hoehe sinnvoll aus, statt wie auf dem
+   iPhone in einer schmalen Spalte gequetscht zu stehen. Die
+   Mindesthoehe schliesst iPhone-Landscape (393px) sicher aus;
+   darunter bleibt das iPhone-Layout unveraendert. */
+@media (min-width:1024px) and (min-height:600px){
+  .overlay{padding:clamp(14px,2.2dvh,28px) clamp(18px,2.4vw,44px)}
+  .screen{display:flex;flex-direction:column;width:100%;
+    max-width:min(1500px,100%);height:100%;max-height:100%;
+    padding:clamp(18px,3dvh,36px) clamp(24px,3vw,56px)}
+  .screen-wide{max-width:min(1760px,100%)}
+  .screen.panel-overlay{height:fit-content;max-height:calc(100dvh - 40px);
+    width:min(1500px,100%)}
+  .screen h2,.menu-heading{font-size:clamp(34px,4.6dvh,52px);margin-bottom:8px}
+  .screen p{font-size:clamp(16px,2.1dvh,20px)}
+  .menu-summary{font-size:clamp(16px,2dvh,20px)!important;max-width:1200px;
+    margin-inline:auto}
+  .hint{font-size:15px!important}
+  /* Kategorie-Balken: volle Breite, Hoehe wird verteilt */
+  .fly-menu{width:min(1500px,100%);flex:1 1 auto;min-height:0;
+    gap:clamp(8px,1.4dvh,18px);padding:8px 0;justify-content:safe center}
+  .fly-item,.cat-bar{width:100%;max-width:100%;flex:1 1 0;
+    min-height:clamp(46px,6.2dvh,84px);max-height:184px;
+    border-radius:16px;padding:6px clamp(22px,3vw,48px);
+    column-gap:26px}
+  .fly-item::before,.cat-bar::before,.fly-item.focused::after,
+  .cat-bar.focused::after{border-radius:16px;
+    -webkit-mask-image:linear-gradient(90deg,#000 72%,transparent 99%);
+    mask-image:linear-gradient(90deg,#000 72%,transparent 99%)}
+  .fly-symbol,.cat-symbol{font-size:clamp(38px,5.2dvh,62px)}
+  .fly-label,.cat-label{font-size:clamp(23px,3dvh,36px);line-height:1.12}
+  .fly-sub,.cat-sub{font-size:clamp(13px,1.7dvh,19px);line-height:1.15}
+  #screenPauseSettings .cat-bar,#screenGraphics .cat-bar{width:100%}
+  #screenMain .hint{margin-bottom:8dvh}
+  .menu-head{gap:28px}
+  .menu-head canvas{height:clamp(72px,10dvh,112px);max-width:none}
+  /* Normale Menue-Listen (Online, Pause, Zuordnung, Dialoge) */
+  .menu-list{width:min(1120px,100%);max-width:min(1120px,100%);
+    flex:1 1 auto;min-height:0;justify-content:safe center;
+    gap:clamp(10px,1.8dvh,20px)}
+  .menu-list-row{flex:none}
+  .menu-item{min-height:clamp(56px,8dvh,88px);
+    font-size:clamp(19px,2.6dvh,26px);padding:14px 28px;border-radius:18px}
+  .menu-item.primary{font-size:clamp(21px,3dvh,30px)}
+  #screenPause .menu-list{width:min(1120px,100%)}
+  #screenPause h2,#screenPause .menu-summary,#screenPause .hint{
+    width:min(1120px,100%)}
+  .online-menu,.lobby-bars{max-width:min(1280px,100%);width:100%}
+  .screen--online-create .menu-list,.screen--online-join .menu-list{
+    max-width:min(1120px,100%)}
+  .leave-card{max-width:820px;padding:36px}
+  .leave-option{padding:22px 28px;font-size:24px}
+  .difficulty-popup,.mods-panel,.graphics-table{max-width:min(1100px,100%)}
+  .friends-panel{width:min(540px,92vw)}
+  .menu-back-top{width:60px;height:60px;font-size:26px}
+  .friends-icon{width:72px;height:72px}
+  /* Titel */
+  .screen-title{justify-content:center;gap:1.5dvh}
+  .logo{font-size:clamp(72px,11dvh,128px)}
+  .title-heroes{gap:4vw}
+  .title-heroes canvas{height:clamp(180px,32dvh,340px);max-width:34vw}
+  #titleFlame{height:clamp(120px,22dvh,230px);max-width:26vw}
+  .title-prompt{font-size:clamp(24px,3.4dvh,36px)!important}
+  /* Auswahl-Grids nutzen die Flaeche */
+  .char-cards{grid-template-columns:repeat(auto-fill,minmax(195px,1fr));
+    gap:16px;flex:1 1 auto;align-content:stretch}
+  .char-card{padding:16px 12px 18px}
+  .char-card canvas,.char-card img{height:clamp(88px,10.5dvh,112px);
+    width:auto;max-width:100%;object-fit:contain}
+  .char-card .char-name{font-size:19px}
+  .map-grid{grid-template-columns:repeat(auto-fill,minmax(265px,1fr));
+    gap:16px;flex:1 1 auto;align-content:stretch}
+  .map-card canvas{width:100%;height:auto}
+  .map-card .map-name{font-size:18px}
+  .item-grid{width:min(1240px,100%);margin-inline:auto;flex:1 1 auto;
+    align-content:center;gap:22px}
+  .item-cell{min-height:230px;justify-content:center;padding:24px 14px}
+  .item-cell canvas{width:112px;height:112px}
+  .item-cell .item-name{font-size:20px}
+  #screenCharacter{padding-block:18px}
+  .char-panel{gap:16px;padding:10px 16px}
+  .panel-btn{min-width:150px;min-height:0;padding:8px 26px;font-size:28px}
+  .panel-btn span{font-size:16px}
+  /* Lobby: vier Spots nebeneinander, Liste breit */
+  .online-players{grid-template-columns:repeat(4,1fr);gap:18px;width:100%}
+  .online-player{min-height:clamp(190px,28dvh,300px);padding:20px;
+    font-size:19px}
+  .online-lobby{width:100%;gap:16px;padding:22px}
+  .lobby-filters{grid-template-columns:repeat(4,1fr);gap:14px}
+  .lobby-entry{padding:18px 22px;font-size:18px}
+  .online-code strong{font-size:52px}
+  /* Profil, Hilfe, Ergebnis, HUD-Konfig */
+  .player-card{width:min(980px,100%);padding:22px 30px}
+  .player-card canvas{width:170px}
+  .profile-editor,.help-body{width:min(1180px,100%);max-width:min(1180px,100%);
+    margin-inline:auto}
+  .achievement-grid,.profile-pick-grid{
+    grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
+  .hud-preview{width:min(1240px,100%)}
+  .hud-controls{width:min(980px,100%)}
+  .result-stats{width:min(980px,100%);margin-inline:auto;font-size:20px}
+  /* Foto + Editor */
+  .screen--photo{width:100%;max-width:min(1680px,100%)}
+  .photo-frame{width:min(1380px,100%)}
+  .photo-stage{width:min(100%,calc(66dvh*1.5))}
+  .photo-hint,.photo-controls{width:min(1240px,100%);max-width:1240px}
+  .editor{padding:22px clamp(22px,3vw,52px)}
+  .editor-card{max-width:min(1760px,100%);padding:22px 34px}
+  .editor-canvas{width:min(1180px,100%,calc(60dvh*16/9))}
+  .input-viz{max-width:1120px;height:360px}
+  .kb-layout{max-width:1240px}
+  .editor-layout-top.capture-overlay{width:min(1120px,calc(100vw - 32px))}
+  .touch-layout-card{max-width:min(1680px,100%)}
+  .touch-layout-canvas{min-height:56dvh}
+  .controls-hub-menu{width:min(1500px,100%)}
+  #screenSettings .fly-menu,#screenPauseSettings .fly-menu,
+  #screenGameSettings .fly-menu,#screenMain .fly-menu,
+  #screenMode .fly-menu{width:min(1500px,100%)}
+  #screenMain .menu-head,#screenMode h2,#screenMode .menu-summary{
+    max-width:min(1240px,100%)}
+  /* HUD/Indikatoren etwas groesser, Positionen bleiben konfiguriert */
+  .hud{font-size:20px;padding:16px 28px 20px}
+  .voice-indicator,.lobby-indicator{font-size:17px;padding:9px 20px}
+  .lobby-name-plate{font-size:17px;padding:7px 18px;max-width:34vw}
+  .toast{max-width:min(80vw,900px);font-size:18px;padding:14px 24px}
+}
