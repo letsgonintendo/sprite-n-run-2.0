@@ -43,9 +43,10 @@ ok(css.includes('@media (orientation:portrait)') &&
 ok(menus.includes('const touchSizeFactor=') &&
    menus.includes('touchSizeFactor(preview.gameWidth,preview.gameHeight)'),
    'Touch-Knoepfe vertikal skaliert, Editor exakt gleich');
-ok(art.includes('for (let y = yOff; y > -560; y -= 560)') &&
-   art.includes('for (let y = skyBaseY; y > -720; y -= 720)'),
-   'Hintergrund fuellt jede Hoehe per Wiederholung, kein Stretch');
+ok(!art.includes('for (let y = yOff; y > -560') &&
+   art.includes('ctx.drawImage(img, x, yOff)') &&
+   art.includes('drawSky(ctx, map, camX, camY, view, t, sky)'),
+   'Hintergrund: Himmel fuellt oben, Szene bis unten, kein Stretch/Streifen');
 
 // 3) Foto: uniform, sichtbarer Bereich folgt Zoom, Wiederholung
 ok(basic.includes('ctx.scale(photoCam.zoom, photoCam.zoom);') &&
