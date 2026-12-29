@@ -1,4 +1,4 @@
-// Live-Text-to-Speech fuer Muse (online-18, Leon 2026-12-29):
+// Live-Text-to-Speech fuer Muse (online-19, Leon 2026-12-29):
 // eigene kleine deutsche Formant-Synthese, keine Kosten, kein
 // Konto, keine Samples, keine externe Engine. Muse tippt
 // beliebigen deutschen Text, die Software erzeugt sofort echte
@@ -55,7 +55,7 @@ export function germanPhonemes(rawText) {
     if (/^[.,!?;:]$/.test(token)) {
       push(token === ',' || token === ';' || token === ':'
         ? 'pause-short' : 'pause-long',
-        token === ',' ? 150 : 270);
+        token === ',' || token === ';' || token === ':' ? 280 : 460);
       if ('.!?'.includes(token)) sentenceStart = true;
       continue;
     }
@@ -201,7 +201,7 @@ export function germanPhonemes(rawText) {
       }
       i++;
     }
-    push('pause-word', sentenceStart ? 14 : 20);
+    push('pause-word', sentenceStart ? 30 : 52);
     sentenceStart = false;
   }
   while (out.length && out[out.length - 1].p.startsWith('pause'))
@@ -261,14 +261,18 @@ function retune(f, freq, bw, sr) {
 
 // Text -> Float32Array Samples. Deterministisch (fester
 // Noise-Seed), damit Tests stabil sind.
+export const TTS_VOICE = Object.freeze({
+  pitch: 142, rate: 0.96, formantScale: 0.94,
+  breath: 0.004, fricative: 0.45, warmth: 0.82,
+});
 export function synthesizeGerman(text, opts = {}) {
   const sr = opts.sampleRate || TTS_SAMPLE_RATE;
-  const basePitch = opts.pitch || 112;
+  const basePitch = opts.pitch || TTS_VOICE.pitch;
   const phonemes = germanPhonemes(text);
   if (!phonemes.length) return new Float32Array(0);
   const question = /\?\s*$/.test(String(text || ''));
   const exclaim = /!\s*$/.test(String(text || ''));
-  const totalMs = phonemes.reduce((s, p) => s + p.dur, 0) * 0.88 + 120;
+  const totalMs = phonemes.reduce((s, p) => s + p.dur, 0) / TTS_VOICE.rate + 160;
   const total = Math.floor(totalMs / 1000 * sr);
   const out = new Float32Array(total);
   // Formant-Zielkurve je Sample ueber Phonem-Mitten
@@ -276,7 +280,7 @@ export function synthesizeGerman(text, opts = {}) {
   const spans = [];
   let cursor = Math.floor(0.04 * sr);
   for (const ph of phonemes) {
-    const len = Math.max(1, Math.floor(ph.dur * 0.88 / 1000 * sr));
+    const len = Math.max(1, Math.floor(ph.dur / TTS_VOICE.rate / 1000 * sr));
     spans.push({ ...ph, start: cursor, len,
       mid: cursor + len / 2 });
     cursor += len;
@@ -306,7 +310,7 @@ export function synthesizeGerman(text, opts = {}) {
       (sample - a.mid) / (b.mid - a.mid)));
     const e = t * t * (3 - 2 * t);
     const fa = spec(a), fb = spec(b);
-    return fa.map((v, i) => v + (fb[i] - v) * e);
+    return fa.map((v, i) => (v + (fb[i] - v) * e) * TTS_VOICE.formantScale);
   };
   const resonators = [0, 1, 2].map(() =>
     biquadBandpass(500, 100, sr));
@@ -338,8 +342,8 @@ export function synthesizeGerman(text, opts = {}) {
     phase += pitch / sr;
     if (phase >= 1) phase -= 1;
     // Glottal-Quelle: abklingender Puls je Periode.
-    const glottal = Math.exp(-phase * 7) -
-      0.35 * Math.exp(-phase * 22);
+    const glottal = Math.exp(-phase * 4.2) -
+      0.18 * Math.exp(-phase * 14);
     if (n % 32 === 0) {
       const f = formantAt(n);
       for (let i = 0; i < 3; i++)
@@ -362,17 +366,17 @@ export function synthesizeGerman(text, opts = {}) {
     let sample = 0;
     if (type === 'v' || type === 'd') {
       sample = voiced * (span.stress ? 1.15 : 1) * env +
-        noise() * 0.012 * env;
+        noise() * TTS_VOICE.breath * env;
     } else if (type === 'n' || type === 'l') {
       sample = voiced * 0.62 * env;
     } else if (type === 'vf') {
       if (n % 32 === 0) retune(noiseFilter, d[4], 2600, sr);
       sample = (voiced * 0.4 +
-        runBiquad(noiseFilter, noise()) * 0.55) * env;
+        runBiquad(noiseFilter, noise()) * 0.34) * env;
     } else if (type === 'f') {
       if (n % 32 === 0) retune(noiseFilter, d[4],
         span.p === 'h' ? 1800 : 2800, sr);
-      const amp = span.p === 'h' ? 0.32 : 0.8;
+      const amp = (span.p === 'h' ? 0.22 : 0.8) * TTS_VOICE.fricative;
       sample = runBiquad(noiseFilter, noise()) * amp * env +
         (span.p === 'h' ? voiced * 0.25 * env : 0);
     } else if (type === 'p' || type === 'b') {
@@ -401,7 +405,7 @@ export function synthesizeGerman(text, opts = {}) {
   let lp = 0;
   for (let i = 0; i < out.length; i++) {
     const wet = i >= delay ? out[i - delay] * 0.16 : 0;
-    lp += 0.72 * (out[i] + wet - lp);
+    lp += TTS_VOICE.warmth * (out[i] + wet - lp);
     out[i] = lp;
   }
   // Normalisieren + weicher Limiter, kein Clipping.

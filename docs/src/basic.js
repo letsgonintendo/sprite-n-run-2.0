@@ -6,14 +6,15 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-18';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-19';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-18';
+  from './art.js?v=online-19';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
+import { synthesizeGerman, TTS_SAMPLE_RATE } from './live-tts.js?v=online-19';
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-18';
+  from './online.js?v=online-19';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -91,6 +92,45 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
+// Render-Watchdog (Leon online-19, Mobile-Standbild): Audio lief,
+// Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
+// iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
+// Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
+// Reine Entscheidungen hier, testbar ohne Browser.
+export function sanitizeStageSize(stageW, stageH, vvW, vvH,
+    innerW, innerH) {
+  const pick = (...vals) => {
+    for (const v of vals)
+      if (Number.isFinite(v) && v >= 80) return Math.min(4096, v);
+    return 0;
+  };
+  // Stage kann waehrend iOS-Rotation kurz 0/stale sein: dann
+  // visualViewport, sonst innerWidth. Nie 0/NaN ans Canvas.
+  return { width: pick(stageW, vvW, innerW) || 1280,
+    height: pick(stageH, vvH, innerH) || 720 };
+}
+export function renderWatchdogDecision(lastFrameAt, now,
+    { visible = true, thresholdMs = 700 } = {}) {
+  if (!visible) return 'hidden';
+  if (!Number.isFinite(lastFrameAt) || lastFrameAt <= 0)
+    return 'repair';
+  return now - lastFrameAt > thresholdMs ? 'repair' : 'ok';
+}
+export function sanitizePlayerForRender(p, index = 0) {
+  if (!p) return false;
+  let fixed = false;
+  const num = (key, fallback) => {
+    if (!Number.isFinite(p[key])) { p[key] = fallback; fixed = true; }
+  };
+  num('x', 120 + index * 240); num('y', WORLD.h - 180);
+  num('w', DUMMY.w); num('h', DUMMY.h);
+  num('vx', 0); num('vy', 0); num('face', 1);
+  p.x = wrapFiniteX(p.x);
+  p.y = Math.max(-240, Math.min(WORLD.h - 24, p.y));
+  if (p.face !== -1 && p.face !== 1) { p.face = 1; fixed = true; }
+  return fixed;
+}
+const wrapFiniteX = x => ((x % WORLD.w) + WORLD.w) % WORLD.w;
 export const wallInstantWindow = MOVE.wallInstantFrames / FPS;
 export const wallSlideReady = MOVE.wallSlideReadyFrames / FPS;
 
@@ -4748,7 +4788,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-18): nur der
+// Persoenlicher Reconnect-Counter (Leon online-19): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4772,7 +4812,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-18): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-19): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -5179,16 +5219,45 @@ if (typeof document !== 'undefined') {
   // dem Display, statt 1280x720 ins Hochformat zu quetschen.
   // Beim Drehen wechselt das FOV auf den gespeicherten Wert der
   // jeweiligen Ausrichtung (horizontal 50-160%, vertikal 20-160%).
-  function resizeCanvasToStage() {
+  let lastFrameAt = performance.now(), renderRepairs = 0,
+    repairQueued = false;
+  function resetCanvasContext() {
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      ctx.shadowBlur = 0; ctx.filter = 'none';
+    } catch {}
+  }
+  function repairRender(reason = 'watchdog') {
+    renderRepairs++;
+    document.body.dataset.renderRepairs = String(renderRepairs);
+    document.body.dataset.lastRenderRepair = reason;
+    try {
+      if (state?.players)
+        state.players.forEach((p, i) => sanitizePlayerForRender(p, i));
+      camX = null; camXs = [null,null,null,null];
+      camY = 0; camYs = [0,0,0,0]; acc = 0; last = performance.now();
+      resizeCanvasToStage(true);
+      resetCanvasContext();
+      if (state) draw();
+      lastFrameAt = performance.now();
+    } catch { resetCanvasContext(); }
+  }
+  function resizeCanvasToStage(force = false) {
     const stage = document.getElementById('stage');
     const rect = stage?.getBoundingClientRect?.();
-    const size = canvasSizeForStage(
-      rect?.width || innerWidth, rect?.height || innerHeight);
-    if (Math.abs(canvas.width - size.width) > 1 ||
+    const vv = window.visualViewport;
+    const stageSize = sanitizeStageSize(rect?.width, rect?.height,
+      vv?.width, vv?.height, innerWidth, innerHeight);
+    const size = canvasSizeForStage(stageSize.width, stageSize.height);
+    if (force || Math.abs(canvas.width - size.width) > 1 ||
         Math.abs(canvas.height - size.height) > 1) {
+      // Canvas-Resize setzt Kontext komplett zurueck: danach
+      // Transform/Alpha explizit sauber, sonst Standbild/Clip.
       canvas.width = size.width; canvas.height = size.height;
       const game3d = document.getElementById('game3d');
       if (game3d) { game3d.width = size.width; game3d.height = size.height; }
+      resetCanvasContext();
     }
     if (graphics.orientation !== size.orientation) {
       graphics.orientation = size.orientation;
@@ -5209,23 +5278,57 @@ if (typeof document !== 'undefined') {
   // Kamera neu zentrieren, haengende Inputs loesen (stuck),
   // Touch-Sichtbarkeit neu bewerten. iOS meldet die neue
   // Viewport-Groesse oft erst verzoegert -> zweimal nachziehen.
-  let lastOrientation = graphics.orientation;
+  let lastOrientation = graphics.orientation, resizeQueued = false;
   function handleResize() {
-    const size = resizeCanvasToStage();
-    if (size.orientation !== lastOrientation) {
-      lastOrientation = size.orientation;
-      camX = null; camXs = [null,null,null,null];
-      camY = 0; camYs = [0,0,0,0];
-      clearInputs();
-    }
-    updateTouchDeviceVisibility();
+    // iOS feuert Resize/visualViewport in Salven (URL-Leiste,
+    // Rotation): auf einen Frame buendeln statt Canvas mehrfach
+    // zurueckzusetzen, danach sofort neu zeichnen.
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => {
+      resizeQueued = false;
+      const size = resizeCanvasToStage();
+      if (size.orientation !== lastOrientation) {
+        lastOrientation = size.orientation;
+        camX = null; camXs = [null,null,null,null];
+        camY = 0; camYs = [0,0,0,0];
+        clearInputs();
+      }
+      updateTouchDeviceVisibility();
+      resetCanvasContext();
+      try { if (state) draw(); } catch { repairRender('resize-draw'); }
+      lastFrameAt = performance.now();
+    });
+    // RAF selbst kann auf iOS haengen: Fallback zeichnet trotzdem.
+    setTimeout(() => { if (resizeQueued) {
+      resizeQueued = false; repairRender('resize-fallback'); } }, 350);
   }
   addEventListener('resize', handleResize);
   addEventListener('orientationchange', () => {
     setTimeout(handleResize, 60);
     setTimeout(handleResize, 280);
+    setTimeout(handleResize, 600);
   });
   window.visualViewport?.addEventListener?.('resize', handleResize);
+  window.visualViewport?.addEventListener?.('scroll', handleResize);
+  addEventListener('pageshow', () => repairRender('pageshow'));
+  addEventListener('focus', () => {
+    if (renderWatchdogDecision(lastFrameAt, performance.now()) ===
+        'repair') repairRender('focus');
+  });
+  for (const el of [canvas, document.getElementById('game3d')]) {
+    el?.addEventListener?.('contextlost', e => {
+      e.preventDefault(); repairRender('contextlost'); });
+    el?.addEventListener?.('contextrestored',
+      () => repairRender('contextrestored'));
+  }
+  // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
+  // Drehen selbst repariert (Leon online-19).
+  setInterval(() => {
+    if (renderWatchdogDecision(lastFrameAt, performance.now(),
+        { visible: !document.hidden }) === 'repair')
+      repairRender('watchdog');
+  }, 250);
 
   // Inputs duerfen nie gelockt bleiben (Leon): Pause/Menue versteckt
   // die Touch-Ebene, waehrend Finger noch drauf sind -> pointerup
@@ -5236,6 +5339,11 @@ if (typeof document !== 'undefined') {
   const playingNow = () => !paused && !photoCam.active &&
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
+    // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
+    // frisst preventDefault alle Leerzeichen (Leon online-19).
+    const t = e.target;
+    if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
+        t.isContentEditable)) return;
     activeDevices[0] = touchDeviceAfterEvent(activeDevices[0], 'keyboard');
     updateTouchDeviceVisibility();
     // Tasten im Menue/Pause nicht als Spiel-Input sammeln
@@ -5449,6 +5557,7 @@ if (typeof document !== 'undefined') {
   addEventListener('blur', clearInputs);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearInputs();
+    else repairRender('visible');
   });
 
   function readRaw(i) {
@@ -5544,7 +5653,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-18: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-19: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6853,7 +6962,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-18), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-19), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7132,7 +7241,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-18).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-19).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7157,6 +7266,11 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function draw() {
+    resetCanvasContext();
+    if (!Number.isFinite(canvas.width) || canvas.width < 80 ||
+        !Number.isFinite(canvas.height) || canvas.height < 80)
+      resizeCanvasToStage(true);
+    state.players.forEach((p, i) => sanitizePlayerForRender(p, i));
     // Auch direkt gesetzte Positionen (Screenshot/Teleport)
     // duerfen nie im Boden sichtbar sein (Leon).
     for (const pl of state.players) if (!pl.out)
@@ -7688,6 +7802,38 @@ if (typeof document !== 'undefined') {
     // Tiefe Maennerstimme, japanischer Akzent: eigene TTS-
     // Einstellung, kein kopiertes Sample (Leon: "Schtarteru").
     try {
+      // Eigene Synthese zuerst: tiefe maennliche Stimme,
+      // japanischer Akzent ueber Phonetik, Atem/Resonanz,
+      // kein Sample, nicht roboterhaft (Leon online-19).
+      bellCtx = bellCtx || new (window.AudioContext ||
+        window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const samples = synthesizeGerman('Schtarteru!', { pitch: 118 });
+      if (!samples.length) throw new Error('no synth');
+      const buf = bellCtx.createBuffer(1, samples.length,
+        TTS_SAMPLE_RATE);
+      buf.copyToChannel(samples, 0);
+      const src = bellCtx.createBufferSource(); src.buffer = buf;
+      src.playbackRate.value = 0.72; // tief + ruhig betont
+      const lp = bellCtx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 3000;
+      const chest = bellCtx.createBiquadFilter();
+      chest.type = 'peaking'; chest.frequency.value = 180;
+      chest.gain.value = 5; chest.Q.value = 0.8;
+      const g = bellCtx.createGain();
+      g.gain.value = Math.max(0, Math.min(1,
+        state.voiceVolume ?? 1)) * 1.5;
+      const delay = bellCtx.createDelay(0.4);
+      delay.delayTime.value = 0.11;
+      const wet = bellCtx.createGain(); wet.gain.value = 0.14;
+      src.connect(lp); lp.connect(chest); chest.connect(g);
+      g.connect(bellCtx.destination);
+      g.connect(delay); delay.connect(wet);
+      wet.connect(bellCtx.destination);
+      src.start();
+      return;
+    } catch {}
+    try {
       if (!('speechSynthesis' in window)) throw new Error('no tts');
       speechSynthesis.resume?.();
       const voices = speechSynthesis.getVoices?.() || [];
@@ -7696,7 +7842,7 @@ if (typeof document !== 'undefined') {
         ja ? 'スターター' : 'Schtarteru');
       utter.lang = ja ? ja.lang : 'de-DE';
       if (ja) utter.voice = ja;
-      utter.pitch = 0.25; utter.rate = 0.82;
+      utter.pitch = 0.55; utter.rate = 0.9;
       utter.volume = Math.max(0, Math.min(1,
         state.voiceVolume ?? 1));
       speechSynthesis.speak(utter);
@@ -7874,6 +8020,13 @@ if (typeof document !== 'undefined') {
   let roundContinueFrames = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    lastFrameAt = performance.now();
+    // Ein Fehler in Sim/Draw darf nie als Standbild haengen
+    // bleiben: reparieren und naechster Frame laeuft weiter.
+    try { frameBody(now); }
+    catch { repairRender('frame-error'); }
+  }
+  function frameBody(now) {
     if (!state) return;
     acc += Math.min(0.1, (now - last) / 1000); last = now;
     const dt = 1 / 120;
@@ -7897,7 +8050,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-18): ohne
+          // Mitspieler nur in der Lobby (Leon online-19): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -7908,7 +8061,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-18): fehlt ein Frame
+          // Kein stiller Freeze (online-19): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8157,7 +8310,8 @@ if (typeof document !== 'undefined') {
     },
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
-    // Nur-in-Lobby / Reconnect (Leon online-18)
+    repairRender, renderRepairs: () => renderRepairs,
+    // Nur-in-Lobby / Reconnect (Leon online-19)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8333,5 +8487,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-18',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-19',{updateViaCache:'none'}).catch(() => {});
 }

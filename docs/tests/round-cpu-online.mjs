@@ -103,7 +103,7 @@ for(const needle of ['function slotModel','cpuStepActive',
   "showScreen('onlineCreate')"])
   ok(menus.includes(needle),'menus: '+needle);
 // Mikrofon-Einstellungen nur in Audio (Leon), Ausnahme
-// online-18: Knopf "Mikrofon einstellen" in der Lobby nach
+// online-19: Knopf "Mikrofon einstellen" in der Lobby nach
 // Beitritt, oeffnet Audio ohne Lobby zu verlassen. Keine
 // Mikrofon-Auswahl/Toggle in Online-Screens.
 for(const id of ['screenOnline"','screenOnlineCreate',
@@ -150,7 +150,7 @@ ok(settingsSec.includes('Online Konfiguration'),
   'Online Konfiguration Balken in Einstellungen');
 ok(html.includes('id="screenOnlineConfig"')&&
    html.includes('id="onlineRelay"'),'Relay in Online Konfiguration');
-// Raum-Ansicht (online-18): Code/Sichtbarkeit/Warten/Animation
+// Raum-Ansicht (online-19): Code/Sichtbarkeit/Warten/Animation
 const roomSec=html.slice(html.indexOf('id="screenOnlineLobby"'),
   html.indexOf('id="screenLobby"'));
 for(const needle of ['Raum-Ansicht','onlineRoomCode',
