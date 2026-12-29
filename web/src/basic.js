@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-25';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-26';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-25';
+  from './art.js?v=online-26';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-25';
+  from './online.js?v=online-26';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -91,7 +91,7 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
-// Render-Watchdog (Leon online-25, Mobile-Standbild): Audio lief,
+// Render-Watchdog (Leon online-26, Mobile-Standbild): Audio lief,
 // Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
 // iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
 // Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
@@ -508,17 +508,33 @@ export function chargeVisual(p, t = 0) {
     color: full ? '#facc15' : '#38bdf8', full,
     center: chargeBallCenter(p, ratio) };
 }
-// Swept-Hitbox (Leon): Ball startet an der Muendung, kann
-// visuell hinter einem vorne in den Schuetzen geclippten
-// Gegner erscheinen. Die Hitbox deckt den ganzen Weg vom
-// Schuetzenzentrum bis zur Ballposition ab, kein Verfehlen
-// bei Teil-Clip vorne. Spur wird gezeichnet (ehrlich).
-export function chargeSweptBox(pr) {
-  const r = pr.r || 6;
-  const x0 = Math.min(pr.prevX ?? pr.x, pr.x) - r;
-  const x1 = Math.max(pr.prevX ?? pr.x, pr.x) + r;
-  return { x: x0, y: pr.y - r, w: x1 - x0, h: r * 2 };
+// Swept-Hitbox fuer ALLE abgeschossenen Projektile (Leon,
+// 2026-12-29): Rakete/Ball/sonstige spawnen an der Muendung
+// und koennen visuell hinter einem vorne in den Schuetzen
+// geclippten Gegner erscheinen. Die Hitbox deckt den ganzen
+// Weg vom Schuetzenzentrum bis zur Projektilposition ab,
+// kein Verfehlen bei Teil-Clip vorne/innen. Spur wird
+// gezeichnet (ehrlich). ABER nicht von hinten: ausser dem
+// (voll) aufgeladenen Ball, der wie bisher ein Stueck hinter
+// den Schuetzen trifft, endet die Swept-Box rueckwaerts am
+// Schuetzenzentrum - klar hinter dem Schuetzen kein Hit.
+export function projectileSweptBox(pr) {
+  const halfW = pr.kind === 'charge' ? (pr.r || 6)
+    : (pr.w ? pr.w / 2 : (pr.r || 9));
+  const halfH = pr.kind === 'charge' ? (pr.r || 6)
+    : (pr.h ? pr.h / 2 : (pr.r || 9));
+  const prev = nearestLoopX(pr.prevX ?? pr.originX ?? pr.x, pr.x);
+  let x0 = Math.min(prev, pr.x) - halfW;
+  let x1 = Math.max(prev, pr.x) + halfW;
+  if (pr.kind !== 'charge' && pr.originX != null) {
+    const origin = nearestLoopX(pr.originX, pr.x);
+    if ((pr.vx || 0) < 0) x1 = Math.min(x1, origin);
+    else x0 = Math.max(x0, origin);
+  }
+  return { x: x0, y: pr.y - halfH, w: Math.max(0, x1 - x0),
+    h: halfH * 2 };
 }
+export const chargeSweptBox = projectileSweptBox;
 // Stampfattacke / Ground Pound (Leon, 2026-12-29): eigener
 // bindbarer Knopf "Stampfattacke", NICHT mehr Stick nach unten
 // (der gehoert jetzt dem Slide). In der Luft Knopf frisch
@@ -2193,7 +2209,7 @@ export function resetMapObjects(state) {
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
 export const HEAD_BONK_BALL_SECONDS = 0.45;
 // Sprung schafft keine Bodenabloesung / Kopf gegen Block
-// (Leon online-25): Character selbst rollt kurz als Ball,
+// (Leon online-26): Character selbst rollt kurz als Ball,
 // damit man den Block-Kontakt sieht. Nur Animation, Hitbox
 // und Physik unveraendert, kein Stuck im Block.
 export function triggerHeadBonkBall(state, p) {
@@ -2496,9 +2512,7 @@ export function updateEnemies(state, dt) {
     for (const pr of state.projectiles || []) {
       if (pr.life <= 0) continue;
       const ex = nearestLoopX(e.x + e.w / 2, pr.x);
-      if (overlap(pr.kind === 'charge' ? chargeSweptBox(pr)
-          : { x:pr.x-(pr.r||12), y:pr.y-(pr.r||12),
-              w:(pr.r||12)*2, h:(pr.r||12)*2 },
+      if (overlap(projectileSweptBox(pr),
           { ...e, x: ex - e.w / 2 })) {
         killEnemy(state, e, state.players[pr.owner]); pr.life = 0; killed = true; break;
       }
@@ -3640,7 +3654,7 @@ export function stepPlayer(state, p, input, dt) {
     // und ragt hinter den Schuetzen (Leon).
     state.projectiles.push({ kind:'charge', owner:p.id,
       x:chargeBallCenter(p, ratio).x, y:sh.y,
-      prevX:p.x + p.w / 2,
+      prevX:p.x + p.w / 2, originX:p.x + p.w / 2,
       vx:p.face*(540+320*ratio), r, life:1.6,
       full:ratio>=1, ratio, percentDamage });
     state.chargeFireCount = (state.chargeFireCount || 0) + 1;
@@ -3797,6 +3811,7 @@ export function stepPlayer(state, p, input, dt) {
       const sh = shoulderPoint(p);
       state.projectiles.push({ kind:'missile', owner:p.id,
         x:sh.x + p.face*(ARM_LENGTH+18), y:sh.y,
+        prevX:p.x + p.w / 2, originX:p.x + p.w / 2,
         vx:p.face*620, r:9, w:36, h:16, life:1.6, full:false });
       bumpMoveSound(state, 'missile');
       state.message = `${p.name}: Rakete`;
@@ -4806,7 +4821,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-25): nur der
+// Persoenlicher Reconnect-Counter (Leon online-26): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4830,7 +4845,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-25): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-26): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -4993,16 +5008,17 @@ export function step(state, inputs, dt) {
   if (!state.projectiles) state.projectiles = [];
   for (const pr of state.projectiles) {
     pr.life -= dt;
-    if (pr.kind !== 'charge' || pr.sweptOnce)
-      pr.prevX = pr.x;
+    // Erster Frame: Swept-Weg ab Schuetzenzentrum (Clip-Regel
+    // fuer alle Projektile), danach ab letzter Position.
+    if (pr.sweptOnce) pr.prevX = pr.x;
+    else if (pr.originX != null) pr.prevX = pr.originX;
+    else if (pr.prevX == null) pr.prevX = pr.x;
     pr.sweptOnce = true;
     pr.x = wrapX(pr.x + pr.vx * dt);
     const atk = state.players[pr.owner];
     for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
     const fx = nearestLoopX(foe.x, pr.x);
-    const box = pr.kind === 'missile'
-      ? { x:pr.x-(pr.w||36)/2, y:pr.y-(pr.h||16)/2, w:pr.w||36, h:pr.h||16 }
-      : chargeSweptBox(pr);
+    const box = projectileSweptBox(pr);
     if (pr.life > 0 && overlap(box, playerBodyBox(foe, fx))) {
       const ratio = pr.kind === 'charge'
         ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
@@ -5341,7 +5357,7 @@ if (typeof document !== 'undefined') {
       () => repairRender('contextrestored'));
   }
   // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-25).
+  // Drehen selbst repariert (Leon online-26).
   setInterval(() => {
     if (renderWatchdogDecision(lastFrameAt, performance.now(),
         { visible: !document.hidden }) === 'repair')
@@ -5358,7 +5374,7 @@ if (typeof document !== 'undefined') {
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
     // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
-    // frisst preventDefault alle Leerzeichen (Leon online-25).
+    // frisst preventDefault alle Leerzeichen (Leon online-26).
     const t = e.target;
     if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
         t.isContentEditable)) return;
@@ -5671,7 +5687,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-25: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-26: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -5782,7 +5798,7 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       if ((p.headBonkBallT || 0) > 0 && !p.football) {
-        // Character selbst als rollender Ball (Leon online-25)
+        // Character selbst als rollender Ball (Leon online-26)
         const r = 24, cx0 = x + p.w / 2 + hitShake,
           cy0 = y + p.h - r;
         ctx.fillStyle = '#f97316';
@@ -6695,6 +6711,15 @@ if (typeof document !== 'undefined') {
       const px = nearestLoopX(pr.x, camX + view.w/2) - camX;
       if (pr.kind === 'missile') { // sichtbarer Koerper 36x16 = Hitbox
         const dir = Math.sign(pr.vx) || 1;
+        // Sichtbare Start-/Flugspur = swept Hitbox-Weg ab
+        // Schuetzenzentrum (Clip-Regel, ehrlich gezeichnet)
+        const tx = nearestLoopX(pr.prevX ?? pr.x, camX + view.w/2) - camX;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(249,115,22,.45)';
+        ctx.lineWidth = 9; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(tx, pr.y);
+        ctx.lineTo(px, pr.y); ctx.stroke();
+        ctx.restore();
         ctx.fillStyle = 'rgba(249,115,22,.85)'; // Flamme hinten
         ctx.beginPath();
         ctx.moveTo(px - dir*18, pr.y - 6); ctx.lineTo(px - dir*32, pr.y);
@@ -7001,7 +7026,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-25), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-26), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7280,7 +7305,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-25).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-26).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7839,7 +7864,7 @@ if (typeof document !== 'undefined') {
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
   function playStartBing() {
-    // Start (Leon online-25): nur ein klarer Bing-Sound,
+    // Start (Leon online-26): nur ein klarer Bing-Sound,
     // keine Stimme und kein weiterer Start-Sound.
     try {
       bellCtx = bellCtx || new (window.AudioContext ||
@@ -8041,7 +8066,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-25): ohne
+          // Mitspieler nur in der Lobby (Leon online-26): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -8052,7 +8077,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-25): fehlt ein Frame
+          // Kein stiller Freeze (online-26): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8302,7 +8327,7 @@ if (typeof document !== 'undefined') {
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
     repairRender, renderRepairs: () => renderRepairs,
-    // Nur-in-Lobby / Reconnect (Leon online-25)
+    // Nur-in-Lobby / Reconnect (Leon online-26)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8478,5 +8503,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-25',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-26',{updateViaCache:'none'}).catch(() => {});
 }

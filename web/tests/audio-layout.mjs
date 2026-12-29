@@ -1,4 +1,4 @@
-// Audio/Mikrofon-Ausrichtung (Leon online-25): Lautstaerke
+// Audio/Mikrofon-Ausrichtung (Leon online-26): Lautstaerke
 // und Mikrofon exakt uebereinander, gleiche Kanten.
 import assert from 'node:assert';
 import fs from 'node:fs';
