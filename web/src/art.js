@@ -194,7 +194,7 @@ function disc(ctx, x, y, r, base, trim) {
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.arc(x, y, r - 1.4, Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r - 1.4), Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
   if (trim) { ctx.fillStyle = trim; ctx.shadowColor = trim; ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, r * 0.22), 0, 7); ctx.fill();
     ctx.shadowBlur = 0; }
@@ -377,6 +377,20 @@ export function cyborgHandAngle(elbow, hand, wristBend = 0) {
   if (Math.hypot(dx, dy) < 0.001) return bend;
   return Math.atan2(dy, dx) + bend;
 }
+// Arm-Tiefe (Leon 2026-12-29): Der Greifarm ist der hintere
+// Arm und seine Animation laeuft hinter dem Koerper, die
+// Kanone ist vorne - beide Arme nie auf derselben Seite.
+// Dreht sich der Character in die andere Richtung, tauschen
+// die Arme die Tiefe: Der hintere Arm ist dann vorne und
+// der vordere hinten (wie beim Umdrehen um die Y-Achse).
+export function armDepthOrder(f) {
+  return f >= 0 ? ['grab', 'torso', 'cannon']
+    : ['cannon', 'torso', 'grab'];
+}
+// Handruecken-Ansicht (Leon): Man sieht den Handruecken,
+// nicht die Hand-Innenseite. Der Daumen sitzt deshalb auf
+// der Gegenseite der frueheren Handflaechen-Ansicht.
+export function handDorsalSide(f) { return f >= 0 ? -1 : 1; }
 export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
   const d = design, st = cyborgHandStyle(d);
   const p = pose.curls ? pose
@@ -387,7 +401,7 @@ export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
     ? cyborgHandAngle(pose.elbow || pose.wristFrom, hand, pose.wristBend || 0)
     : Number.isFinite(pose.angle) ? pose.angle
     : (f >= 0 ? 0.92 : Math.PI - 0.92);
-  const side = pose.thumbSide || (f >= 0 ? 1 : -1);
+  const side = pose.thumbSide || handDorsalSide(f);
   // Handgelenk exakt am Unterarm (Leon): Die Cyborg-Hand
   // ersetzt die andere Hand am Character selbst, sie sitzt
   // nicht daneben. Der Anschluss folgt der Unterarm-Achse
@@ -479,7 +493,8 @@ export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
       ctx.lineTo(pt.x + 1.4, pt.y); ctx.closePath(); ctx.fill();
     }
   }
-  // Handflaeche + Handruecken-Panzer im Character-Material
+  // Handruecken-Panzer im Character-Material (Leon:
+  // Ruecken-Ansicht, keine Hand-Innenseite)
   plate(ctx, [[-7, -6.4 * W], [4.8, -7.2 * W], [7, -3.4 * W],
     [7, 3.6 * W], [4.8, 7.2 * W], [-7, 6.4 * W]],
     d.helm, { rivets: false });
@@ -509,11 +524,26 @@ export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
       ctx.moveTo(-6 + i * 2.4, -5.6 * W);
       ctx.lineTo(-3 + i * 2.4, 5.6 * W); ctx.stroke(); }
   }
-  disc(ctx, -0.6, 0, 3.1 * W, shade(d.armor2, 0.12), d.light); // Kern
-  // Knoechel-Panzer ueber den Fingerwurzeln
+  // Handruecken (Leon): segmentierte Rueckenplatten mit
+  // Sehnen-Kabeln vom Handgelenk zu jedem Knoechel, kein
+  // Handflaechen-Kern in der Mitte.
+  ctx.strokeStyle = 'rgba(8,10,18,.55)'; ctx.lineWidth = 1.4;
+  for (const x of [-3.2, 0.2, 3.4]) { ctx.beginPath();
+    ctx.moveTo(x, -5.7 * W); ctx.lineTo(x + 0.8, 5.7 * W); ctx.stroke(); }
   for (let i = 0; i < 4; i++) {
     const y = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
-    disc(ctx, 5.6, y, 2.15 * W, shade(d.armor, -0.18), d.trim);
+    ctx.strokeStyle = shade(d.armor2, -0.25); ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(-6.2, y * 0.45);
+    ctx.quadraticCurveTo(-1, y * 0.8, 5.2, y); ctx.stroke();
+    ctx.strokeStyle = d.light; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(-6.2, y * 0.45 - 0.8);
+    ctx.quadraticCurveTo(-1, y * 0.8 - 0.8, 5.2, y - 0.8); ctx.stroke();
+  }
+  // Knoechel-Panzer ueber den Fingerwurzeln (Handruecken)
+  for (let i = 0; i < 4; i++) {
+    const y = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
+    disc(ctx, 5.6, y, 2.5 * W, shade(d.armor, -0.1), d.trim);
+    disc(ctx, 5.6, y, 1.05 * W, shade(d.helm, 0.15), d.light);
   }
   // Handgelenk-Panzer (Anschluss an den eigenen Arm)
   plate(ctx, [[-13.5, -5.6 * W], [-6.8, -6.6 * W],
@@ -1429,29 +1459,44 @@ function drawCharacterBodyDirect(ctx, P) {
       front ? d.armor2 : shade(d.armor2, -0.25), front ? d.trim : null, {});
     boot(ctx, leg.foot, f, d);
   }
-  drawTorso(ctx, P);
-  drawHead(ctx, P);
-  drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, false, f);
-  drawShoulder(ctx, P.shoulder.x, P.shoulder.y, d, true, f);
-  if (P.backArm) { // andere Cyborg-Hand am Character selbst
-    // Vor dem Torso sichtbar (Leon): Sie ersetzt die andere
-    // Hand und fuehrt Animationen aus, nicht daneben/verdeckt.
+  // Arm-Tiefe je Blickrichtung (Leon 2026-12-29): Greifarm
+  // hinter dem Koerper, Kanone vorne; beim Umdrehen tauschen
+  // beide Arme die Tiefe. Nie beide auf derselben Seite.
+  const grabBehind = armDepthOrder(f)[0] === 'grab';
+  const drawGrabArm = () => { // andere Cyborg-Hand, eigener Arm
+    if (!P.backArm) return;
+    drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, !grabBehind, f);
     limbArmor(ctx, P.backShoulder, P.backArm.elbow, 13.5, 11.5,
-      shade(d.armor, -0.2), null, { texture: true });
+      shade(d.armor, grabBehind ? -0.2 : -0.05), grabBehind ? null : d.trim,
+      { texture: grabBehind });
     limbArmor(ctx, P.backArm.elbow, P.backArm.hand, 11.5, 10,
-      shade(d.armor2, -0.12), null, {});
+      shade(d.armor2, grabBehind ? -0.12 : 0), null, {});
     gauntlet(ctx, P.backArm.hand, f, d, P.handPose || { action:'idle', t:P.t }, P.backArm.elbow);
-  }
-  // Kanonenarm: Oberarm-Panzer + Rohr, Spitze exakt Handpunkt
-  limbArmor(ctx, P.shoulder, P.cannon.elbow, 15, 13, d.armor, d.trim, {});
-  drawCannon(ctx, P.cannon.elbow, P.cannon.hand, d);
-  if (P.drinkArm) { // Trinken: eigener Arm fuehrt (Leon-Regel)
+  };
+  const drawCannonArm = () => { // Oberarm-Panzer + Rohr
+    drawShoulder(ctx, P.shoulder.x, P.shoulder.y, d, grabBehind, f);
+    limbArmor(ctx, P.shoulder, P.cannon.elbow, 15, 13,
+      grabBehind ? d.armor : shade(d.armor, -0.2),
+      grabBehind ? d.trim : null, { texture: !grabBehind });
+    drawCannon(ctx, P.cannon.elbow, P.cannon.hand, d);
+  };
+  const drawDrinkArm = () => { // Trinken: Greifarm fuehrt
+    if (!P.drinkArm) return;
+    drawShoulder(ctx, P.drinkArm.shoulder.x, P.drinkArm.shoulder.y, d, !grabBehind, f);
     limbArmor(ctx, P.drinkArm.shoulder, P.drinkArm.elbow, 13, 11,
       shade(d.armor, -0.1), d.trim, {});
     limbArmor(ctx, P.drinkArm.elbow, P.drinkArm.hand, 11, 9.5, d.armor2, null, {});
     if (P.canDraw) P.canDraw(P.drinkArm.hand);
     gauntlet(ctx, P.drinkArm.hand, f, d, { action:'drink', phase:P.drinkPhase || 0.5, t:P.t, wristBend: f * 0.15 }, P.drinkArm.elbow);
-  }
+  };
+  // Hinterer Arm zuerst (Torso/Kopf verdecken seine Wurzel),
+  // dann Koerper, dann vorderer Arm. Trinkarm = Greifarm-Tiefe.
+  if (grabBehind) { drawGrabArm(); drawDrinkArm(); }
+  else drawCannonArm();
+  drawTorso(ctx, P);
+  drawHead(ctx, P);
+  if (grabBehind) drawCannonArm();
+  else { drawGrabArm(); drawDrinkArm(); }
   // Rim-Light in Spielerfarbe an der Silhouette (Lesbarkeit)
   ctx.save();
   ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
@@ -4483,9 +4528,121 @@ export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
   ctx.fillRect(x + 3, y + h - 3, Math.max(0, w - 6), 2.4);
 }
 
+// ---------- Zerstoerbare Bloecke: Foto-Atlas (Leon) -------
+// Eigene photorealistische Texturen je Map-Thema: fragile
+// Steinmauer, Holzkasten oder thematisches Material, immer
+// mit tiefen Rissen. Ein 4x4-Atlas (1024px WebP, lazy),
+// Reihenfolge = FRAGILE_BLOCK_KINDS. Bis geladen: prozeduraler
+// Fallback in paintBlock mit denselben Rissen.
+export const FRAGILE_BLOCK_KINDS = ['christmas','cyber','jungle',
+  'meadow','ice','desert','beach','volcano','castle','ghost',
+  'fortress','crystal','portal','sky','mushroom','night'];
+export const FRAGILE_BLOCK_MATERIALS = Object.freeze({
+  christmas:'schneebedeckter Holzkasten', cyber:'gerissene Tech-Betonplatte',
+  jungle:'moosiger Holzkasten', meadow:'fragiler Holzkasten',
+  ice:'gerissener Eisblock', desert:'fragile Sandsteinmauer',
+  beach:'verwitterter Treibholz-Kasten', volcano:'gerissener Basalt',
+  castle:'fragile Steinmauer', ghost:'morsche Holz-/Putzplatte',
+  fortress:'gerissene Festungsmauer', crystal:'gerissener Kristallfels',
+  portal:'gerissener Obsidian', sky:'gerissener Marmor',
+  mushroom:'gerissene Rinden-/Holzplatte', night:'gerissene Backsteinmauer',
+});
+export const FRAGILE_BLOCK_SHARDS = Object.freeze({
+  christmas:['#8a6844','#e8f2f8','#5d4630'], cyber:['#6b7280','#22d3ee','#374151'],
+  jungle:['#6b4a2a','#4d7c0f','#3f2d1c'], meadow:['#a9714b','#7c4a21','#c99a63'],
+  ice:['#bae6fd','#38bdf8','#e0f2fe'], desert:['#d6a35c','#a9714b','#f0d0a0'],
+  beach:['#cbb99a','#8a6844','#e7dcc3'], volcano:['#27272a','#f97316','#52525b'],
+  castle:['#78716c','#57534e','#a8a29e'], ghost:['#6b5844','#d6cdbd','#3f3428'],
+  fortress:['#44403c','#292524','#78716c'], crystal:['#7e6a8a','#c084fc','#4c4356'],
+  portal:['#1e1b2e','#a855f7','#312e4a'], sky:['#e7e5e4','#a8a29e','#ffffff'],
+  mushroom:['#6b4a2a','#b91c1c','#8a6844'], night:['#7f3f34','#4b5563','#9a5a4a'],
+});
+let fragileAtlas = null;
+function fragileBlockImage() {
+  if (typeof Image === 'undefined') return null;
+  if (!fragileAtlas) {
+    fragileAtlas = new Image();
+    fragileAtlas.decoding = 'async';
+    fragileAtlas.src = new URL('../assets/blocks/fragile.webp',
+      import.meta.url).href;
+  }
+  return fragileAtlas.complete && fragileAtlas.naturalWidth
+    ? fragileAtlas : null;
+}
+export function fragileBlockKind(theme) {
+  const kind = decoKind(theme?.deco);
+  return FRAGILE_BLOCK_KINDS.includes(kind) ? kind : 'night';
+}
+function drawFragilePhotoBlock(ctx, b, x, y, unit, theme) {
+  const atlas = fragileBlockImage();
+  if (!atlas) return false;
+  const idx = FRAGILE_BLOCK_KINDS.indexOf(fragileBlockKind(theme));
+  const tile = atlas.naturalWidth / 4;
+  const sx = (idx % 4) * tile, sy = Math.floor(idx / 4) * tile;
+  const dx3 = 9, dy3 = 9;
+  ctx.save();
+  if (b.belowEmpty) {
+    ctx.fillStyle = 'rgba(6,9,16,.30)';
+    ctx.beginPath();
+    ctx.ellipse(x + unit / 2 + 8, y + unit + 13, unit * 0.5, 6, 0, 0, 7);
+    ctx.fill();
+  }
+  // Oberseite + Seite aus derselben Foto-Textur (2.5D-Tiefe),
+  // abgedunkelt bzw. aufgehellt, keine flache Farbflaeche.
+  if (b.aboveEmpty !== false) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + dx3, y - dy3);
+    ctx.lineTo(x + unit + dx3, y - dy3); ctx.lineTo(x + unit, y);
+    ctx.closePath(); ctx.clip();
+    ctx.drawImage(atlas, sx, sy, tile, tile * 0.3,
+      x, y - dy3, unit + dx3, dy3 + 2);
+    ctx.fillStyle = 'rgba(255,255,255,.20)';
+    ctx.fillRect(x, y - dy3, unit + dx3, dy3 + 2);
+    ctx.restore();
+  }
+  if (b.rightEmpty !== false) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x + unit, y); ctx.lineTo(x + unit + dx3, y - dy3);
+    ctx.lineTo(x + unit + dx3, y + unit - dy3);
+    ctx.lineTo(x + unit, y + unit); ctx.closePath(); ctx.clip();
+    ctx.drawImage(atlas, sx + tile * 0.72, sy, tile * 0.28, tile,
+      x + unit, y - dy3, dx3 + 2, unit + dy3);
+    ctx.fillStyle = 'rgba(6,9,16,.42)';
+    ctx.fillRect(x + unit, y - dy3, dx3 + 2, unit + dy3);
+    ctx.restore();
+  }
+  // Front: volle Foto-Textur, Risse klar erkennbar (fragil).
+  ctx.drawImage(atlas, sx, sy, tile, tile, x, y, unit, unit);
+  const ao = ctx.createLinearGradient(x, y + unit * 0.62, x, y + unit);
+  ao.addColorStop(0, 'rgba(6,9,16,0)');
+  ao.addColorStop(1, 'rgba(6,9,16,.34)');
+  ctx.fillStyle = ao; ctx.fillRect(x, y + unit * 0.62, unit, unit * 0.38);
+  ctx.strokeStyle = 'rgba(12,8,4,.72)'; ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, unit - 2, unit - 2);
+  ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(x + 1, y + 1.5);
+  ctx.lineTo(x + unit - 1, y + 1.5); ctx.stroke();
+  if (b.deathCover) { // Todesloch-Abdeckung: Warnkante unten
+    ctx.fillStyle = 'rgba(250,204,21,.92)';
+    for (let i = 0; i < 4; i++)
+      if (i % 2 === 0) ctx.fillRect(x + 3 + i * 11, y + unit - 6, 8, 3.6);
+    ctx.fillStyle = 'rgba(17,24,39,.92)';
+    for (let i = 0; i < 4; i++)
+      if (i % 2 === 1) ctx.fillRect(x + 3 + i * 11, y + unit - 6, 8, 3.6);
+  }
+  ctx.restore();
+  return true;
+}
+
 // ---------- Spezial-Bloecke: plastisch, 2.5D, gecacht ------
 const blockCache = new Map();
 export function drawBlock(ctx, b, x, y, unit, theme, t, used, itemKind) {
+  // Zerstoerbar (B + Todesloch-Abdeckung): photorealistische
+  // fragile Steinmauer / Holzkasten / Map-Material (Leon).
+  if (b.ch === 'B' && drawFragilePhotoBlock(ctx, b, x, y, unit, theme))
+    return;
   const key = `${b.ch}|${theme.deco || ''}|${theme.ground}|${theme.top}|${used ? 1 : 0}|${itemKind || ''}|${(b.tx + b.ty) % 3}`;
   let img = blockCache.get(key);
   if (!img) {
@@ -4692,21 +4849,15 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
 // richtung), beim Laden kleine blaue Energieblitze in und um
 // den Ball, bei voller Ladung gelbe Blitze. Sichtbarer Radius
 // = Hitbox-Radius.
-export function drawChargeBall(ctx, x, y, r, ratio, t, dir, rearX = null) {
+export function drawChargeBall(ctx, x, y, r, ratio, t, dir) {
   const full = ratio >= 1;
   const bolt = full ? '#fde047' : '#38bdf8';
   const core1 = full ? '#fef9c3' : '#e0f2fe';
   const core2 = full ? '#f59e0b' : '#2563eb';
   ctx.save();
-  // Beim Laden beginnt der Ball am Kanonenausgang (Leon):
-  // Auch Glow und Blitze duerfen nicht hinter die Muendung
-  // ragen, deshalb an der Muendungsebene clippen.
-  if (Number.isFinite(rearX)) {
-    ctx.beginPath();
-    if (dir >= 0) ctx.rect(rearX, y - r * 2.2, r * 3.4, r * 4.4);
-    else ctx.rect(rearX - r * 3.4, y - r * 2.2, r * 3.4, r * 4.4);
-    ctx.clip();
-  }
+  // Ball waechst vom Zentrum (Waffenausgang) in alle
+  // Richtungen (Leon): Glow/Blitze ragen auch hinter die
+  // Waffe - kein Clip an der Muendungsebene.
   // Aussen-Glow (Alpha-Flaeche statt shadowBlur)
   ctx.fillStyle = full ? 'rgba(253,224,71,.20)' : 'rgba(56,189,248,.18)';
   ctx.beginPath(); ctx.arc(x, y, r * 1.18, 0, 7); ctx.fill();

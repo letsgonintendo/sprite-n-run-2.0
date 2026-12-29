@@ -2,7 +2,7 @@
 // am eigenen Arm, Stil je Character, Finger je Animation.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { CHAR_IDS, CYBORG_HAND_STYLES, cyborgHandStyle,
-  cyborgHandPose, cyborgHandAngle, charArt } from '../src/art.js';
+  cyborgHandPose, cyborgHandAngle, armDepthOrder, handDorsalSide, charArt } from '../src/art.js';
 const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
@@ -78,4 +78,30 @@ ok(art.includes('P.backArm.elbow') && art.includes('P.drinkArm.elbow') &&
    art.includes('S.topElbow'), 'Alle Hand-Posen mit Ellenbogen');
 ok(!basic.includes('handAngle('), 'Keine festen Hand-Winkel mehr');
 ok(art.includes('Handgelenk-Gelenk'), 'Handgelenk-Anschluss gezeichnet');
+// Arm-Tiefe (Leon 2026-12-29): Greifarm hinter Koerper,
+// Kanone vorne; Umdrehen tauscht die Tiefe beider Arme.
+ok(armDepthOrder(1).join() === 'grab,torso,cannon',
+  'Blick rechts: Greifarm hinter Torso, Kanone vorne');
+ok(armDepthOrder(-1).join() === 'cannon,torso,grab',
+  'Blick links: Arme tauschen Tiefe');
+ok(armDepthOrder(1)[0] !== armDepthOrder(-1)[0] &&
+   armDepthOrder(1)[2] !== armDepthOrder(-1)[2],
+  'Hinterer Arm wird vorne und umgekehrt');
+const direct = art.slice(art.indexOf('function drawCharacterBodyDirect'));
+ok(direct.indexOf('if (grabBehind) { drawGrabArm(); drawDrinkArm(); }') <
+   direct.indexOf('drawTorso(ctx, P)') &&
+   direct.indexOf('drawTorso(ctx, P)') <
+   direct.indexOf('if (grabBehind) drawCannonArm();'),
+  'Zeichenreihenfolge: hinterer Arm, Torso, vorderer Arm');
+ok(direct.includes('else drawCannonArm();') &&
+   direct.includes('else { drawGrabArm(); drawDrinkArm(); }'),
+  'Beide Blickrichtungen verdrahtet, Trinkarm = Greifarm-Tiefe');
+// Handruecken statt Hand-Innenseite (Leon)
+ok(handDorsalSide(1) === -1 && handDorsalSide(-1) === 1,
+  'Daumen auf Handruecken-Seite je Blickrichtung');
+ok(art.includes('Sehnen-Kabeln') && art.includes('Knoechel-Panzer') &&
+   !art.includes('Handflaechen-Kern in der Mitte') === false,
+  'Handruecken-Platten mit Sehnen zu den Knoecheln');
+ok(!art.includes('disc(ctx, -0.6, 0, 3.1 * W'),
+  'Kein Handflaechen-Kern mehr');
 console.log(`cyborg-hand tests ${n} ok`);
