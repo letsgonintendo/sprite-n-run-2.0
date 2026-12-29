@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-7">
+  <link rel="stylesheet" href="styles.css?v=online-8">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -338,6 +338,16 @@
               <span class="fly-label cat-label">Online Konfiguration</span>
               <span class="fly-sub cat-sub">Relay erzwingen · Diagnose</span>
             </button>
+            <button class="fly-item cat-bar" id="serverHostingButton" type="button" data-cat="server-hosting">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🖥️</span>
+              <span class="fly-label cat-label">Server hosten</span>
+              <span class="fly-sub cat-sub">Eigenen Servernamen wählen · erscheint in der Serverliste</span>
+            </button>
+            <button class="fly-item cat-bar hidden" id="devToolsButton" type="button" data-cat="dev-tools">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🛠️</span>
+              <span class="fly-label cat-label">Entwicklertools</span>
+              <span class="fly-sub cat-sub">Owner-Version</span>
+            </button>
             <button class="fly-item cat-bar" id="hudConfigButton" type="button" data-cat="hud">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🧩</span>
               <span class="fly-label cat-label">HUD konfigurieren</span>
@@ -386,7 +396,7 @@
         <section class="screen screen--my-default hidden" id="screenMyDefault" data-screen="myDefault" aria-label="Mein Standard">
           <h2 class="menu-heading">⭐ Mein Standard</h2>
           <div class="menu-card" id="myDefaultBox">
-            <p class="hint" id="myDefaultStatus">Noch kein eigener Standard gespeichert. Stelle alles so ein, wie du es willst, und tippe dann auf Speichern.</p>
+            <p class="hint" id="myDefaultStatus">Auto-Save aktiv: Jede Einstellung und deine Player Card bleiben automatisch in jeder folgenden Version erhalten. Manuell speichern geht zusätzlich. Export-Code an Muse schicken, dann wird deine Konfiguration Standard für das ganze Spiel in der nächsten Version.</p>
             <nav class="menu-list" aria-label="Mein Standard">
               <button class="menu-item menu-bar primary" id="saveMyDefault" type="button">⭐ Meine Einstellungen als Standard speichern</button>
               <button class="menu-item menu-bar" id="resetMyDefault" type="button">↩ Auf meinen Standard zurücksetzen</button>
@@ -825,6 +835,7 @@
           <h2 class="menu-heading">📋 Lobby Liste</h2>
           <p class="menu-summary" id="lobbyStatus">Offene Räume werden geladen …</p>
           <button class="lobby-filter-toggle" id="lobbyFilterToggle" type="button" aria-expanded="false" aria-label="Filter aufklappen">🔍 Filter ▸</button>
+          <button class="lobby-refresh-top" id="lobbyRefreshTop" type="button" aria-label="Lobby Liste aktualisieren">↻ Aktualisieren</button>
           <nav class="menu-list lobby-bars" aria-label="Lobby Liste">
             <div class="lobby-filters hidden" id="lobbyFilters">
               <label class="menu-item menu-bar lobby-filter-bar">Map <select id="lobbyFilterMap" class="menu-input"><option value="any">Alle Maps</option></select></label>
@@ -951,6 +962,31 @@
           <nav class="menu-list" aria-label="Online Konfiguration">
             <button class="menu-item menu-bar" id="onlineRelay" type="button"><span id="onlineRelayLabel">🛰️ Relay erzwingen: Aus</span><span class="menu-sub">An: Verbindung läuft immer über das Relay (Mobilfunk/strenges WLAN). Aus: direkt, bei Hängern wechselt das Spiel automatisch ins Relay.</span></button>
             <button class="menu-item menu-bar" id="onlineConfigDiagnose" type="button">📋 Diagnose kopieren<span class="menu-sub">Verbindungs-Schritt und Fehlercode für den Support</span></button>
+          </nav>
+        </section>
+
+        <!-- Server hosten (Leon): jeder Spieler, Servername in
+             der Server-/Lobby-Liste. Ehrlich: iPhone Safari kann
+             keinen echten Server-Port oeffnen; Hosting laeuft als
+             Praesenz/Raum ueber den 443-WSS-Transport, solange
+             das Spiel offen ist. -->
+        <section class="screen screen--server-hosting hidden" id="screenServerHosting" data-screen="serverHosting" aria-label="Server hosten">
+          <h2 class="menu-heading">🖥️ Server hosten</h2>
+          <p class="menu-summary">Name deines Servers. Erstellst du einen Raum, erscheint er unter diesem Namen in der Serverliste. Läuft, solange das Spiel auf deinem Gerät offen ist (iPhone kann keinen echten Server-Port öffnen).</p>
+          <nav class="menu-list" aria-label="Server hosten">
+            <label class="menu-item menu-bar">Servername <input class="menu-input" id="serverNameInput" type="text" maxlength="48" placeholder="z. B. Leons Server" aria-label="Servername"></label>
+            <button class="menu-item menu-bar primary" id="serverNameSave" type="button">💾 Servernamen speichern</button>
+            <label class="menu-item menu-bar">Owner-Code <input class="menu-input" id="ownerCodeInput" type="text" maxlength="24" placeholder="Nur Owner-Version" aria-label="Owner-Code"></label>
+            <button class="menu-item menu-bar" id="ownerCodeSave" type="button">🔑 Owner-Version aktivieren</button>
+          </nav>
+        </section>
+
+        <!-- Entwicklertools (Leon): nur Owner-Version -->
+        <section class="screen screen--dev-tools hidden" id="screenDevTools" data-screen="devTools" aria-label="Entwicklertools">
+          <h2 class="menu-heading">🛠️ Entwicklertools</h2>
+          <p class="menu-summary">Owner-Version. Der Official Server läuft als Präsenz/Raum über den 443-WSS-Transport, solange das Spiel auf deinem iPhone offen ist – Safari kann keinen echten Server-Port öffnen und hält Hintergrund-Tabs an.</p>
+          <nav class="menu-list" aria-label="Entwicklertools">
+            <button class="menu-item menu-bar" id="officialServerToggle" type="button"><span id="officialServerLabel">Official Sprite n Run Server by Geesus1225 Hosten: Aus</span><span class="menu-sub">An: Official Server erscheint in der Serverliste, Beitritt per Liste oder Code GEESUS. Daneben kannst du normal einen zweiten Raum/Server hosten.</span></button>
           </nav>
         </section>
 
@@ -1134,8 +1170,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-7"></script>
-    <script type="module" src="src/basic.js?v=online-7"></script>
-    <script type="module" src="src/menus.js?v=online-7"></script>
+<script type="module" src="src/browser-guard.js?v=online-8"></script>
+    <script type="module" src="src/basic.js?v=online-8"></script>
+    <script type="module" src="src/menus.js?v=online-8"></script>
 </body>
 </html>

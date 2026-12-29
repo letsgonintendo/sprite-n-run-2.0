@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 Online (online-7): kostenlos, ohne eigenen
+// Sprite N Run 2.0 Online (online-8): kostenlos, ohne eigenen
 // Server und ohne Account.
 //
 // Transport: MQTT ueber WSS (oeffentliche Broker, kein UDP noetig).
@@ -368,17 +368,29 @@ export function preloadPeerJs() {
 }
 
 // ---------------------------------------------------------------------------
-// MQTT-ueber-WSS-Transport (online-7, Standard). Minimaler MQTT-
+// MQTT-ueber-WSS-Transport (online-8, Standard). Minimaler MQTT-
 // 3.1.1-Client, kein Account, keine Keys. Alle erreichbaren Broker
 // parallel, Nachrichten dedupliziert (Sender-ID + Sequenz), Inputs
-// gebuendelt (Flush alle 12 ms). Topics aus Raum-Code abgeleitet:
+// gebuendelt (Flush alle 50 ms, Rate-Limit-sicher). Topics aus Raum-Code abgeleitet:
 // snr2/room/<CODE>/h (Host->Gast), .../g (Gast->Host).
 // ---------------------------------------------------------------------------
-export const MQTT_BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
-  'wss://broker.hivemq.com:8884/mqtt',
-  'wss://test.mosquitto.org:8081/mqtt'
+// online-8: Port 443 zuerst (Leon-Test 2026-12-29: Muse Cloud-
+// Browser erreicht 8084/8884/8081 nicht, Proxy/Port). Gemessen
+// von hier: MQTT-WSS auf 443 geht nur bei shiftr.io (oeffentlicher
+// Demo-Broker, Login public/public ist oeffentlich dokumentiert,
+// kein Geheimnis, kein Account, kostenlos): CONNACK rc=0,
+// Publish/Subscribe 40/40 bei 50-ms-Takt, Retained wird nicht
+// ausgeliefert (darum Lobby-Anfrage/Antwort). EMQX/HiveMQ/
+// Mosquitto 443, ntfy.sh und Eclipse gingen von hier nicht.
+// Bisherige Broker bleiben zusaetzlich parallel.
+export const MQTT_BROKER_CONFIGS = [
+  { url: 'wss://public.cloud.shiftr.io/mqtt',
+    username: 'public', password: 'public' },
+  { url: 'wss://broker.emqx.io:8084/mqtt' },
+  { url: 'wss://broker.hivemq.com:8884/mqtt' },
+  { url: 'wss://test.mosquitto.org:8081/mqtt' }
 ];
+export const MQTT_BROKERS = MQTT_BROKER_CONFIGS.map(c => c.url);
 export function mqttRoomTopic(code, side) {
   return 'snr2/room/' + normalizeRoomCode(code) + '/' + side;
 }
@@ -398,9 +410,13 @@ function snrMqttStr(s) {
 export function mqttEncodePacket(type, body) {
   return new Uint8Array([type, ...snrMqttEncLen(body.length), ...body]);
 }
-export function mqttConnectPacket(clientId) {
+export function mqttConnectPacket(clientId, username, password) {
+  const flags = 0x02 | (username ? 0x80 : 0) | (password ? 0x40 : 0);
   return mqttEncodePacket(0x10,
-    [...snrMqttStr('MQTT'), 4, 0x02, 0, 30, ...snrMqttStr(clientId)]);
+    [...snrMqttStr('MQTT'), 4, flags, 0, 30,
+     ...snrMqttStr(clientId),
+     ...(username ? snrMqttStr(username) : []),
+     ...(password ? snrMqttStr(password) : [])]);
 }
 export function mqttSubscribePacket(topic, packetId = 1) {
   return mqttEncodePacket(0x82,
@@ -426,7 +442,10 @@ export function mqttParsePublish(bytes) {
   return { topic, payload, retain: (b[0] & 1) === 1 };
 }
 // Ein Broker-Client: connect/subscribe/publish, Auto-Reconnect.
-function snrMqttClient(url, opts) {
+function snrMqttClient(cfg, opts) {
+  const url = typeof cfg === 'string' ? cfg : cfg.url;
+  const username = typeof cfg === 'string' ? null : cfg.username;
+  const password = typeof cfg === 'string' ? null : cfg.password;
   let ws = null, closed = false, ready = false, reconnectTimer = null;
   const subs = new Set();
   const clientId = 'snr2' + Math.random().toString(36).slice(2, 12);
@@ -435,7 +454,7 @@ function snrMqttClient(url, opts) {
     try { ws = new WebSocket(url, 'mqtt'); }
     catch { schedule(); return; }
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { try { ws.send(mqttConnectPacket(clientId)); } catch {} };
+    ws.onopen = () => { try { ws.send(mqttConnectPacket(clientId, username, password)); } catch {} };
     ws.onmessage = (e) => {
       const b = new Uint8Array(e.data);
       if (b[0] === 0x20) { // CONNACK
@@ -491,8 +510,8 @@ function snrMqttClient(url, opts) {
 // Alle Broker parallel; publish an alle verbundenen, Empfang dedupe
 // uebernimmt der Aufrufer (Envelope s+q).
 function snrMqttBus(opts = {}) {
-  const clients = (opts.brokers || MQTT_BROKERS).map(url =>
-    snrMqttClient(url, opts));
+  const clients = (opts.brokers || MQTT_BROKER_CONFIGS).map(cfg =>
+    snrMqttClient(cfg, opts));
   return {
     clients,
     readyCount: () => clients.filter(c => c.ready()).length,
@@ -622,7 +641,7 @@ function snrMqttTransport(opts) {
           if (closed || !queue.length) return;
           const batch = queue.splice(0, queue.length);
           publishEnv({ d: batch });
-        }, 12);
+        }, 50);
       }
       return true;
     },
@@ -1839,6 +1858,9 @@ export function friendRequestOutcome({ rawCode, ownCode, friends,
 // Faellt das Verzeichnis aus, geht Beitreten per Code immer.
 // ---------------------------------------------------------------------------
 export const DIRECTORY_PEER_ID = 'snr2-directory-v1';
+export const OFFICIAL_SERVER_NAME =
+  'Official Sprite n Run Server by Geesus1225';
+export const OFFICIAL_ROOM_CODE = 'GEESUS';
 export const LOBBY_TTL_MS = 45000;
 export function sanitizeLobbyEntry(raw, now = Date.now()) {
   const code = normalizeRoomCode(raw?.code);
@@ -1846,6 +1868,11 @@ export function sanitizeLobbyEntry(raw, now = Date.now()) {
   return {
     code,
     host: String(raw?.host || 'Spieler').slice(0, 24),
+    // Servername (Leon): Raum erscheint unter diesem Namen in
+    // der Server-/Lobby-Liste; official nur Owner-Version.
+    serverName: String(raw?.serverName || raw?.host ||
+      'Spieler').slice(0, 48),
+    official: raw?.official === true,
     map: String(raw?.map || '').slice(0, 40),
     sprites: Math.max(1, Math.min(99, Math.round(raw?.sprites) || 5)),
     lives: Math.max(1, Math.min(100, Math.round(raw?.lives) || 5)),
@@ -1896,7 +1923,7 @@ export function filterLobbies(list, filters = {}) {
     (filters.rounds === 'any' || !filters.rounds ||
       e.rounds === Number(filters.rounds)));
 }
-// Directory ueber MQTT-WSS (online-7): Host publiziert seine
+// Directory ueber MQTT-WSS (online-8): Host publiziert seine
 // offene Lobby retained auf snr2/lobby/<CODE> + Heartbeat,
 // Liste abonniert snr2/lobby/+ und fuellt sich mit erstellten
 // Lobbys; leer nur, wenn es keine gibt (Leon). TTL filtert

@@ -4318,7 +4318,7 @@ body[data-mode="2p"] .touch-layer{width:50%}
   .online-players{grid-template-columns:repeat(2,1fr)}
 }
 
-/* online-7 (Leon): farbige Balken mit Punkten statt Braun
+/* online-8 (Leon): farbige Balken mit Punkten statt Braun
    ueberall; orange Umrandung um die ganze Tabelle/das Fenster,
    nicht um einzelne Balken. Wo braune Umrandungen waren, jetzt
    Orange wie der Beitreten-Knopf. */
@@ -4379,6 +4379,17 @@ body[data-mode="2p"] .touch-layer{width:50%}
   border:2px solid rgba(10,16,28,.55); border-radius:10px;
   box-shadow:0 4px 0 rgba(24,12,6,.85); cursor:pointer;
 }
+.lobby-refresh-top {
+  position:absolute; top:64px; left:14px; z-index:5;
+  min-width:48px; min-height:44px; padding:6px 12px;
+  font:inherit; font-weight:900; color:#2a1500;
+  background: linear-gradient(180deg,#ffe29a,#ffb84d 55%,#ff8a3d);
+  border:2px solid rgba(10,16,28,.55); border-radius:10px;
+  box-shadow:0 4px 0 rgba(24,12,6,.85); cursor:pointer;
+}
+.lobby-refresh-top.focused {
+  outline:3.5px solid var(--indicator); outline-offset:2px;
+}
 .lobby-filter-toggle.focused {
   outline:3.5px solid var(--indicator); outline-offset:2px;
 }
@@ -4391,4 +4402,9 @@ select.menu-input, .lobby-filters select, .voice-row select {
 @media (orientation:portrait){
   .screen--lobby .menu-heading{padding:0 120px 0 8px}
   .lobby-filter-toggle{top:56px;right:10px}
+  .lobby-refresh-top{top:56px;left:10px}
+}
+.screen--lobby .menu-summary { padding: 0 175px; min-height: 44px; }
+@media (orientation:portrait){
+  .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }

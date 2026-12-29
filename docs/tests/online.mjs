@@ -4,9 +4,11 @@ import { createOnlineSession, createLockstep, inputToWire,
   buildInviteLink, parseInviteCode, diagnosisText, qrEncode,
   makeFriendCode, normalizeFriendCode, addFriendLocal,
   friendRequestOutcome,
-  createLobbyRegistry, filterLobbies, INPUT_FIELDS,
+  createLobbyRegistry, filterLobbies, sanitizeLobbyEntry,
+  OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE, INPUT_FIELDS,
   ONLINE_ICE_SERVERS, OPENRELAY_TURN_URLS, openRelayIceServer,
   onlineIceServers, onlineRtcConfig, MQTT_BROKERS,
+  MQTT_BROKER_CONFIGS,
   mqttRoomTopic, mqttLobbyTopic, mqttConnectPacket,
   mqttSubscribePacket, mqttPublishPacket, mqttParsePublish }
   from '../src/online.js';
@@ -202,7 +204,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-7: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-8: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -247,10 +249,19 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-7: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-8: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
-  ok(MQTT_BROKERS[0]==='wss://broker.emqx.io:8084/mqtt',
-    'mqtt emqx wss broker');
+  ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
+    'mqtt 443 broker zuerst (Cloud-Browser)');
+  ok(!MQTT_BROKERS[0].match(/:(8084|8884|8081)\//),
+    'erster broker port 443');
+  ok(MQTT_BROKERS.includes('wss://broker.emqx.io:8084/mqtt'),
+    'emqx bleibt zusaetzlich');
+  ok(MQTT_BROKER_CONFIGS[0].username==='public',
+    'shiftr oeffentlicher demo-login');
+  const connAuth=mqttConnectPacket('snr2test','public','public');
+  ok(connAuth[0]===0x10&&(connAuth[9]&0xc0)===0xc0,
+    'mqtt connect mit login flags');
   ok(MQTT_BROKERS.every(u=>u.startsWith('wss://')),
     'mqtt nur wss');
   ok(mqttRoomTopic('ab3k9z','h')==='snr2/room/AB3K9Z/h',
@@ -277,3 +288,77 @@ host.close();
     'mqtt connack kein publish');
 }
 console.log(`online.mjs: ${n} Checks gruen`);
+
+// online-8: Auto-Save aller Konfig + Player Card + Export/Import
+{
+  const { writeAutoSave, restoreMissingConfig, exportConfigCode,
+    applyConfigCode, collectConfig } =
+    await import('../src/autosave.js');
+  const mk=()=>{ const m=new Map(); return {
+    get length(){return m.size;}, key:i=>[...m.keys()][i]??null,
+    getItem:k=>m.has(k)?m.get(k):null,
+    setItem:(k,v)=>m.set(k,String(v)),
+    removeItem:k=>m.delete(k), _m:m }; };
+  const st=mk();
+  st.setItem('snr2-selection',JSON.stringify(
+    {startPercent:222,zoom:1.4,itemRules:{dose:'off'}}));
+  st.setItem('snr2-profiles',JSON.stringify(
+    [{name:'Leon',fav:'can',bg:'Grasland',banner:'Sprite'}]));
+  st.setItem('snr2-bindings',JSON.stringify({jump:['KeyW']}));
+  st.setItem('snr2-touchLayouts',JSON.stringify([[{x:1}]]));
+  st.setItem('snr2-friends',JSON.stringify([{code:'ABCD-2345'}]));
+  st.setItem('fremd','nicht sammeln');
+  writeAutoSave(st);
+  ok(!('fremd' in collectConfig(st)),'autosave nur snr2 keys');
+  // Versionswechsel/Cache-Bump simulieren: Keys weg, Snapshot da
+  const snap=st.getItem('snr2-autoSave');
+  const st2=mk(); st2.setItem('snr2-autoSave',snap);
+  const restored=restoreMissingConfig(st2);
+  ok(restored===5,'autosave stellt 5 keys wieder her');
+  ok(JSON.parse(st2.getItem('snr2-profiles'))[0].name==='Leon',
+    'player card exakt wiederhergestellt');
+  ok(JSON.parse(st2.getItem('snr2-selection')).startPercent===222,
+    'spieleinstellungen exakt');
+  // Vorhandene neuere Werte nie ueberschreiben
+  st2.setItem('snr2-selection','{"startPercent":150}');
+  restoreMissingConfig(st2);
+  ok(JSON.parse(st2.getItem('snr2-selection')).startPercent===150,
+    'autosave ueberschreibt neuere werte nicht');
+  // Export/Import exakt
+  const code=exportConfigCode(st);
+  ok(code.startsWith('SNRSET2.'),'export code format');
+  const st3=mk();
+  ok(applyConfigCode(st3,code)===5,'import alle keys');
+  ok(st3.getItem('snr2-bindings')===st.getItem('snr2-bindings'),
+    'import bindings exakt');
+  ok(applyConfigCode(st3,'kaputt')===0,'import kaputt abgelehnt');
+  // Alt-Code SNRSET1 bleibt lesbar
+  const old='SNRSET1.'+Buffer.from(JSON.stringify(
+    {selection:{lives:9},profiles:[{name:'Alt'}],
+     activeProfile:1})).toString('base64');
+  const st4=mk(); applyConfigCode(st4,old);
+  ok(JSON.parse(st4.getItem('snr2-selection')).lives===9,
+    'alt-code import');
+  console.log(`online.mjs autosave: ${n} Checks gesamt`);
+}
+
+// Server hosten + Official zweite Instanz (Leon)
+{
+  const e1=sanitizeLobbyEntry({code:'AB3K9Z',host:'Leon',
+    serverName:'Leons Server',map:'Grasland'});
+  ok(e1.serverName==='Leons Server'&&e1.official===false,
+    'servername in liste');
+  const e2=sanitizeLobbyEntry({code:OFFICIAL_ROOM_CODE,
+    host:'Leon',serverName:OFFICIAL_SERVER_NAME,official:true});
+  ok(e2.official===true&&e2.code==='GEESUS','official eintrag');
+  ok(OFFICIAL_SERVER_NAME===
+    'Official Sprite n Run Server by Geesus1225','official name');
+  const reg=createLobbyRegistry();
+  reg.register(e1); reg.register(e2);
+  const list=reg.list();
+  ok(list.length===2,'zweite server-instanz neben normalem raum');
+  ok(list.some(e=>e.official)&&
+     list.some(e=>e.serverName==='Leons Server'),
+     'beide server in liste');
+  console.log(`online.mjs server: ${n} Checks gesamt`);
+}

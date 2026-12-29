@@ -6,15 +6,15 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-7';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-7';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-7';
+import { MAPS } from './maps.js?v=online-8';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-8';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-8';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
   sanitizeFriends, addFriendLocal, friendRequestOutcome,
-  filterLobbies }
-  from './online.js?v=online-7';
+  filterLobbies, OFFICIAL_SERVER_NAME, OFFICIAL_ROOM_CODE }
+  from './online.js?v=online-8';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -26,7 +26,10 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-7';
+import { restoreMissingConfig, writeAutoSave,
+  exportConfigCode, applyConfigCode, readAutoSave }
+  from './autosave.js?v=online-8';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-8';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -72,10 +75,30 @@ const SETTING_DEFS = [
   {key:'enemyCount',label:'👾 Gegner auf der Map',numeric:[0,50],fmt:v=>v===0?'Aus':`${v}`},
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
 ];
+// Auto-Save (Leon): fehlende Konfig aus Snapshot exakt
+// wiederherstellen, jede Speicherung egal wo schreibt den
+// Snapshot neu, damit alles in jede folgende Version bleibt.
+try{ restoreMissingConfig(localStorage); }catch{}
+let autoSaveTimer=null;
+const scheduleAutoSave=()=>{
+  if(autoSaveTimer) return;
+  autoSaveTimer=setTimeout(()=>{ autoSaveTimer=null;
+    try{ writeAutoSave(localStorage); }catch{} },250);
+};
 const store = {
   get(k,d){ try{ const v=localStorage.getItem('snr2-'+k); return v?JSON.parse(v):d; }catch{ return d; } },
-  set(k,v){ try{ localStorage.setItem('snr2-'+k,JSON.stringify(v)); }catch{} },
+  set(k,v){ try{ localStorage.setItem('snr2-'+k,JSON.stringify(v)); }catch{}
+    scheduleAutoSave(); },
 };
+// Auch direkte localStorage-Schreibungen (Bindings/DeviceAssign/
+// InputMode in basic.js) einsammeln: regelmaessig + beim
+// Verlassen/Verstecken der Seite.
+if(typeof setInterval==='function')
+  setInterval(()=>{ try{ writeAutoSave(localStorage); }catch{} },15000);
+addEventListener('beforeunload',()=>{
+  try{ writeAutoSave(localStorage); }catch{} });
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) try{ writeAutoSave(localStorage); }catch{} });
 const selection = Object.assign({
   mode:'cpu', characters:['eduard','waldlaeuferin','eduard','astronaut'],
   course:'Grasland', botLevel:7, botLevels:[7,7,7,7], starsToWin:5, roundsToWin:2, lives:5,
@@ -399,6 +422,8 @@ function goBack(){
     case 'graphics': showScreen(graphicsReturn||'pauseSettings'); break;
     case 'audio': showScreen(audioReturn||'settings'); break;
     case 'onlineConfig': showScreen('settings'); break;
+    case 'serverHosting': case 'devTools':
+      showScreen('settings'); break;
     case 'hudConfig': showScreen(hudReturn||'settings'); break;
     case 'help': showScreen('settings'); break;
     case 'pause': resumeGame(); break;
@@ -1303,6 +1328,109 @@ $('onlineConfigButton')?.addEventListener('click',()=>{
   showScreen('onlineConfig'); refreshRelayLabel();});
 $('onlineConfigDiagnose')?.addEventListener('click',()=>{
   $('onlineDiagnose')?.click();});
+// --- Server hosten + Owner/Entwicklertools (Leon) ---
+// Ehrlich: iPhone Safari kann keinen echten Server-Port
+// oeffnen, Hintergrund wird angehalten. Hosting = Praesenz/
+// Raum ueber 443-WSS, solange das Spiel offen ist.
+let ownerMode=store.get('ownerMode',false)===true;
+let officialHosting=store.get('officialHosting',false)===true;
+let officialSession=null, officialDirectory=null;
+const myServerName=()=>String(store.get('serverName','')||'')
+  .trim().slice(0,48)||onlineMyName();
+function refreshServerHosting(){
+  if($('serverNameInput'))
+    $('serverNameInput').value=store.get('serverName','')||'';
+  $('devToolsButton')?.classList.toggle('hidden',!ownerMode);
+  if($('officialServerLabel'))
+    $('officialServerLabel').textContent=
+      'Official Sprite n Run Server by Geesus1225 Hosten: '+
+      (officialHosting?'An':'Aus');
+}
+$('serverHostingButton')?.addEventListener('click',()=>{
+  showScreen('serverHosting'); refreshServerHosting();});
+$('devToolsButton')?.addEventListener('click',()=>{
+  if(!ownerMode){ toast('Nur Owner-Version'); return; }
+  showScreen('devTools'); refreshServerHosting();});
+$('serverNameSave')?.addEventListener('click',()=>{
+  const name=String($('serverNameInput')?.value||'')
+    .trim().slice(0,48);
+  store.set('serverName',name);
+  toast(name?`🖥️ Servername gespeichert: ${name}`
+    :'🖥️ Servername = dein Spielername');
+  onlineSound('connect');
+});
+$('ownerCodeSave')?.addEventListener('click',()=>{
+  const code=String($('ownerCodeInput')?.value||'')
+    .trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code==='GEESUS1225'||code==='GEESUS1215'){
+    ownerMode=true; store.set('ownerMode',true);
+    refreshServerHosting();
+    toast('🛠️ Owner-Version aktiv: Entwicklertools in Einstellungen');
+    onlineSound('ready');
+  }else toast('Owner-Code nicht erkannt');
+});
+async function startOfficialServer(){
+  if(!ownerMode||officialSession) return;
+  officialDirectory=officialDirectory||createDirectory();
+  await officialDirectory.start();
+  const cfg=onlineHostConfig();
+  await officialDirectory.register({code:OFFICIAL_ROOM_CODE,
+    host:onlineMyName(),serverName:OFFICIAL_SERVER_NAME,
+    official:true,map:cfg.course,sprites:cfg.spritesToWin,
+    lives:cfg.lives,rounds:cfg.roundsToWin,
+    startPercent:cfg.startPercent,players:1,maxPlayers:4,
+    friendCode:ownFriendCode});
+  officialSession=createOnlineSession({
+    forceRelay:onlineForceRelay,
+    onMessage:msg=>{
+      if(onlineSession===officialSession)
+        handleOnlineMessage(msg);
+      else if(msg.type==='hello')
+        officialSession?.send({type:'busy',
+          message:'Official Server ist gerade in einem Raum.'});
+    },
+    onCall:call=>{ try{call.close();}catch{} },
+    onStatus:(state,info)=>{
+      if(state==='connected'&&!onlineSession){
+        // Gast auf Official Server: Raum uebernehmen, Leon
+        // spielt als Host. Zweite Instanz daneben bleibt
+        // ueber normalen Raum moeglich.
+        onlineSession=officialSession; onlineRole='host';
+        versus='online'; onlineLocalReady=false;
+        toast('👑 Spieler auf dem Official Server!');
+        onlineSound('join');
+        showScreen('onlineLobby'); renderOnlineLobby();
+        onlineSendHello();
+      }else if(state==='waiting'){
+        toast('👑 Official Server online (Code GEESUS)');
+      }else if(state==='error'&&officialHosting){
+        toast('Official Server: '+(info.message||'Fehler'));
+      }
+    },
+  });
+  officialSession.host(OFFICIAL_ROOM_CODE);
+}
+function stopOfficialServer(){
+  officialDirectory?.unregister();
+  if(onlineSession===officialSession) onlineSession=null;
+  officialSession?.close(); officialSession=null;
+}
+$('officialServerToggle')?.addEventListener('click',async()=>{
+  if(!ownerMode){ toast('Nur Owner-Version'); return; }
+  officialHosting=!officialHosting;
+  store.set('officialHosting',officialHosting);
+  refreshServerHosting(); onlineSound('connect');
+  if(officialHosting){ await startOfficialServer();
+    toast('👑 Official Server wird gehostet (Spiel offen lassen)');
+  }else{ stopOfficialServer();
+    toast('Official Server aus'); }
+});
+refreshServerHosting();
+// Owner-Geraet: Official Server automatisch wieder hosten,
+// wenn Toggle an war (Auto-Save, Leon).
+setTimeout(()=>{ if(ownerMode&&officialHosting)
+  startOfficialServer().catch(()=>{}); },1800);
+
 
 // --- HUD konfigurieren (Leon): jeder Spieler eigenes Settings-
 // Menue (Spieler 1-4 oben), darunter seine HUD-Konfiguration
@@ -1472,8 +1600,12 @@ $('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('ite
 $('controlsButton')?.addEventListener('click',()=>{controlsReturn='settings';showScreen('controlsHub');});
 $('helpButton')?.addEventListener('click',()=>showScreen('help'));
 $('saveMyDefault')?.addEventListener('click',()=>{
+  // Manuell speichern bleibt moeglich (Leon), Auto-Save laeuft
+  // ohnehin bei jeder Aenderung. Standard = alle Konfig.
   store.set('myDefault',{selection,profiles,activeProfile});
-  toast('⭐ Dein Standard gespeichert'); refreshSettings();
+  try{ writeAutoSave(localStorage); }catch{}
+  toast('⭐ Standard gespeichert (Auto-Save aktiv)');
+  refreshSettings();
 });
 $('resetMyDefault')?.addEventListener('click',()=>{
   const d=store.get('myDefault',null);
@@ -1483,23 +1615,33 @@ $('resetMyDefault')?.addEventListener('click',()=>{
   refreshSettings(); toast('↩ Auf deinen Standard zurückgesetzt');
 });
 $('exportMyDefault')?.addEventListener('click',()=>{
-  const code='SNRSET1.'+btoa(unescape(encodeURIComponent(JSON.stringify({selection,profiles,activeProfile}))));
+  // Export aller Konfigurationen inkl. Player Card (Leon):
+  // Code an Muse schicken -> wird Spiel-Standard naechste Version.
+  saveSelection(); saveProfiles();
+  try{ writeAutoSave(localStorage); }catch{}
+  const code=exportConfigCode(localStorage);
   const ta=$('myDefaultCode'); if(ta) ta.value=code;
   navigator.clipboard?.writeText(code).catch(()=>{});
-  toast('📋 Standard-Code kopiert');
+  toast('📋 Konfig-Code kopiert – an Muse schicken = Spiel-Standard');
 });
 $('importMyDefault')?.addEventListener('click',()=>{
-  try{
-    const raw=$('myDefaultCode').value.trim().replace(/^SNRSET1\./,'');
-    const d=JSON.parse(decodeURIComponent(escape(atob(raw))));
-    Object.assign(selection,d.selection||{}); syncFovOrientation(); selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
-    if(d.profiles) profiles=d.profiles;
-    store.set('myDefault',d); saveSelection(); saveProfiles();
-    refreshSettings(); toast('⬇ Standard importiert');
-  }catch{ toast('Code nicht lesbar'); }
+  const applied=applyConfigCode(localStorage,
+    $('myDefaultCode')?.value||'');
+  if(!applied){ toast('Code nicht lesbar'); return; }
+  Object.assign(selection,store.get('selection',{}));
+  syncFovOrientation();
+  selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
+  profiles=store.get('profiles',profiles);
+  activeProfile=store.get('activeProfile',0);
+  saveSelection(); saveProfiles(); refreshSettings();
+  toast('⬇ Konfiguration exakt importiert (Auto-Save)');
 });
 $('factoryReset')?.addEventListener('click',()=>{
-  localStorage.removeItem('snr2-selection'); toast('⚠ Werkseinstellungen beim nächsten Start');
+  // Werkseinstellungen loescht auch Auto-Save/Standard, sonst
+  // stellt der Snapshot alles wieder her.
+  for(const k of Object.keys(localStorage))
+    if(k.startsWith('snr2-')) localStorage.removeItem(k);
+  toast('⚠ Werkseinstellungen beim nächsten Start');
 });
 
 // --- Items: nur Items, die es im Spiel wirklich gibt ---
@@ -3125,7 +3267,7 @@ function renderOnlineLobby(){
 function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
-    version:'online-7'});
+    version:'online-8'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3261,8 +3403,8 @@ function ensureOnlineSession(){
         setOnlineStep(onlineRole==='host'?'share':'join');
         setOnlineStatus(info.message||
           (info.step==='relay'
-            ?'Verbinde über Fallback (WSS) …'
-            :'Verbinde … (Fallback WSS)'),true);
+            ?'Verbinde über Fallback (WSS Port 443) …'
+            :'Verbinde … (Fallback WSS Port 443)'),true);
       }else if(state==='waiting'){
         setOnlineStep('share');
         if($('onlineCodeBox'))
@@ -3332,6 +3474,7 @@ async function registerOnlineLobby(code){
     await onlineDirectory.start();
     const cfg=onlineHostConfig();
     await onlineDirectory.register({code,host:onlineMyName(),
+      serverName:myServerName(),
       map:cfg.course,sprites:cfg.spritesToWin,lives:cfg.lives,
       rounds:cfg.roundsToWin,startPercent:cfg.startPercent,
       players:1,maxPlayers:4,friendCode:ownFriendCode});
@@ -3451,8 +3594,8 @@ $('onlineStart')?.addEventListener('click',()=>{
     toast('Beide müssen bereit sein'); return;
   }
   const cfg=onlineHostConfig();
-  cfg.delayFrames=Math.max(12,Math.min(30,Math.ceil(
-    ((onlineSession.pingMs()??120)/2+40)/8.33)));
+  cfg.delayFrames=Math.max(14,Math.min(36,Math.ceil(
+    ((onlineSession.pingMs()??160)/2+90)/8.33)));
   const chars=[onlineMyChar(),onlineRemote.charId];
   const names=[onlineMyName(),onlineRemote.name];
   onlineSession?.send({type:'start',config:cfg,chars,names});
@@ -3565,10 +3708,12 @@ async function refreshLobbyList(){
       btn.type='button'; btn.className='menu-item menu-bar lobby-entry';
       const main=document.createElement('span');
       main.className='le-main';
-      main.textContent=`🏠 ${e.host} · ${e.map}`;
+      main.textContent=`${e.official?'👑':'🏠'} `+
+        `${e.serverName||e.host} · ${e.map}`;
       const sub=document.createElement('span');
       sub.className='menu-sub le-sub';
-      sub.textContent=`👥 ${e.players||1}/${e.maxPlayers||4} Spots · `+
+      sub.textContent=`Host ${e.host} · 👥 `+
+        `${e.players||1}/${e.maxPlayers||4} Spots · `+
         `Öffentlich · ${e.code}`;
       btn.append(main,sub);
       btn.addEventListener('click',()=>{
@@ -3583,7 +3728,17 @@ async function refreshLobbyList(){
       'erreichbar. Per Code geht Beitreten immer.';
   }
 }
-$('lobbyRefresh')?.addEventListener('click',refreshLobbyList);
+$('lobbyRefresh')?.addEventListener('click',()=>{
+  onlineSound('connect'); refreshLobbyList();
+});
+$('lobbyRefreshTop')?.addEventListener('click',()=>{
+  // Sichtbarer Aktualisieren-Knopf (Leon): laedt Liste immer
+  // neu, auch wenn Filter eingeklappt sind.
+  onlineSound('connect');
+  const st=$('lobbyStatus');
+  if(st) st.textContent='Lobby Liste wird neu geladen …';
+  refreshLobbyList();
+});
 let lobbyFriendsOnlyOn=false;
 $('lobbyFriendsOnly')?.addEventListener('click',e=>{
   lobbyFriendsOnlyOn=!lobbyFriendsOnlyOn;
@@ -4850,4 +5005,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-7',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-8',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
