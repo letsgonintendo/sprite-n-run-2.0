@@ -6,14 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-15';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-16';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-15';
+  from './art.js?v=online-16';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-15';
+  from './online.js?v=online-16';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -5478,7 +5478,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-15: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-16: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -6783,7 +6783,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-15), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-16), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7802,7 +7802,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-15): fehlt ein Frame
+          // Kein stiller Freeze (online-16): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -7968,7 +7968,8 @@ if (typeof document !== 'undefined') {
         sendInput: cfg.sendInput, sendChecksum: cfg.sendChecksum,
         onWaiting: cfg.onWaiting, onDesync: cfg.onDesync,
         onStall: cfg.onStall, waitingSince: 0, lastStallAt: 0,
-        waiting: false, desynced: false,
+        waiting: false, desynced: false, epoch: 0,
+        mismatchStreak: 0,
         localChecks: new Map(), remoteChecks: new Map(),
         compareChecksum(frame) {
           const l = this.localChecks.get(frame);
@@ -7976,11 +7977,16 @@ if (typeof document !== 'undefined') {
           if (l === undefined || r === undefined) return true;
           this.localChecks.delete(frame);
           this.remoteChecks.delete(frame);
-          if (l !== r && !this.desynced) {
+          if (l === r) { this.mismatchStreak = 0; return true; }
+          // Ein einzelner Mismatch kann Float-Rauschen sein;
+          // erst 2 in Folge = echte Divergenz -> Snapshot-
+          // Resync statt Match-Stopp (Leon-Test 3NQY7A).
+          this.mismatchStreak++;
+          if (this.mismatchStreak >= 2 && !this.desynced) {
             this.desynced = true;
             this.onDesync?.(frame);
           }
-          return l === r;
+          return false;
         },
       };
       start('online', cfg.names, { ...(cfg.options || {}),
@@ -7989,6 +7995,46 @@ if (typeof document !== 'undefined') {
     },
     onlineRemoteInput: (frame, mask) =>
       onlineSync?.lockstep.pushRemote(frame, mask),
+    // Snapshot-Resync: Host-Zustand uebernehmen, Lockstep mit
+    // neuer Epoche ab Frame 0 weiter, Match laeuft weiter.
+    onlineSnapshot: () => {
+      if (!state || !onlineSync) return null;
+      const snap = JSON.parse(JSON.stringify(state));
+      delete snap.map; // Map hat der Gast schon identisch
+      return { state: snap, frame: onlineSync.lockstep.frame() };
+    },
+    applyOnlineSnapshot: (snap, epoch) => {
+      if (!snap?.state || !onlineSync || !state) return false;
+      const keep = { map: state.map,
+        localPlayer: state.localPlayer,
+        soundOn: state.soundOn, soundVolume: state.soundVolume,
+        voiceVolume: state.voiceVolume };
+      state = JSON.parse(JSON.stringify(snap.state));
+      Object.assign(state, keep);
+      onlineSync.lockstep = createLockstep(
+        { delay: onlineSync.lockstep.delay });
+      onlineSync.localChecks.clear();
+      onlineSync.remoteChecks.clear();
+      onlineSync.mismatchStreak = 0;
+      onlineSync.desynced = false;
+      onlineSync.waiting = false;
+      onlineSync.epoch = epoch | 0;
+      clearInputs();
+      return true;
+    },
+    resetOnlineEpoch: (epoch) => {
+      if (!onlineSync) return false;
+      onlineSync.lockstep = createLockstep(
+        { delay: onlineSync.lockstep.delay });
+      onlineSync.localChecks.clear();
+      onlineSync.remoteChecks.clear();
+      onlineSync.mismatchStreak = 0;
+      onlineSync.desynced = false;
+      onlineSync.waiting = false;
+      onlineSync.epoch = epoch | 0;
+      clearInputs();
+      return true;
+    },
     onlineRemoteChecksum: (frame, sum) => {
       if (!onlineSync) return;
       onlineSync.remoteChecks.set(frame, sum >>> 0);
@@ -8155,5 +8201,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-15',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-16',{updateViaCache:'none'}).catch(() => {});
 }

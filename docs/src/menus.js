@@ -6,10 +6,13 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-15';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-15';
-import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-15';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-15';
+import { MAPS } from './maps.js?v=online-16';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-16';
+import { KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 } from './ki-voice.js?v=online-16';
+import { synthesizeGerman, germanPhonemes, chunkTtsAudio,
+  createTtsAssembler, TTS_SAMPLE_RATE }
+  from './live-tts.js?v=online-16';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-16';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -19,7 +22,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText }
-  from './online.js?v=online-15';
+  from './online.js?v=online-16';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -33,8 +36,8 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-15';
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-15';
+  from './autosave.js?v=online-16';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-16';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -396,15 +399,21 @@ function goBack(){
     case 'main': showScreen('title'); break;
     case 'mode': flow=false; showScreen('main'); break;
     case 'online': flow=false;
-      // Lobby im Hintergrund bleibt offen (Leon online-15).
+      // Lobby im Hintergrund bleibt offen (Leon online-16).
       if(onlineSession) showScreen('main');
       else leaveOnline(true);
       break;
     case 'onlineCreate': case 'onlineJoin':
-      leaveOnline(false); showScreen('online'); break;
+      confirmLeaveOnline('Lobby wirklich verlassen?',
+        ()=>{ leaveOnline(false); showScreen('online'); });
+      break;
     case 'onlineLobby':
-      // Zurueck navigieren, Lobby/Voice bleiben bestehen.
-      showScreen('main'); break;
+      // Zurueck = Hauptmenue, Lobby bleibt im Hintergrund;
+      // trotzdem Ja/Nein gegen versehentliches Rauswerfen.
+      confirmLeaveOnline(
+        'Ins Hauptmenü? Die Lobby bleibt im Hintergrund offen.',
+        ()=>showScreen('main'));
+      break;
     case 'lobby': showScreen('online'); break;
     case 'character':
       if(difficultyOpen){ backCharChain(); break; }
@@ -500,6 +509,62 @@ function playMenuSound(kind=false){
     osc.connect(g);g.connect(menuAudioCtx.destination);
     osc.start(t0);osc.stop(t0+0.12);
   }catch{}
+}
+
+// Absicherung (Leon, Test 3NQY7A): Lobby/Match verlassen oder
+// ins Hauptmenue nur mit Ja/Nein-Bestaetigung, versehentliches
+// Zurueck wirft niemanden raus. Nein = alles bleibt wie es ist.
+let confirmLeaveOpen=false;
+function confirmLeave(question,action,onNo=null){
+  if(confirmLeaveOpen) return;
+  confirmLeaveOpen=true;
+  playMenuSound('back');
+  const box=document.createElement('div');
+  box.id='confirmLeaveBox';
+  box.style.cssText='position:fixed;inset:0;z-index:10000;'+
+    'display:flex;align-items:center;justify-content:center;'+
+    'background:rgba(8,10,24,.72);padding:20px';
+  const card=document.createElement('div');
+  card.style.cssText='background:#161a33;color:#fff;'+
+    'border:3px solid #ff8c1a;border-radius:18px;'+
+    'padding:24px;max-width:420px;width:100%;text-align:center;'+
+    'box-shadow:0 12px 40px rgba(0,0,0,.55)';
+  const title=document.createElement('div');
+  title.textContent=question;
+  title.style.cssText='font-size:21px;font-weight:800;'+
+    'margin-bottom:18px;line-height:1.35';
+  const row=document.createElement('div');
+  row.style.cssText='display:flex;gap:14px;justify-content:center';
+  const mk=(label,bg,fn)=>{
+    const b=document.createElement('button');
+    b.type='button'; b.textContent=label;
+    b.style.cssText='flex:1;padding:16px 10px;font-size:19px;'+
+      'font-weight:800;border-radius:999px;border:2px solid #fff;'+
+      'color:#fff;background:'+bg;
+    b.addEventListener('click',fn);
+    row.appendChild(b); return b;
+  };
+  const close=()=>{ confirmLeaveOpen=false; box.remove();
+    document.removeEventListener('keydown',onKey,true); };
+  const onKey=e=>{
+    if(e.code==='Escape'||e.code==='KeyN'){ e.preventDefault();
+      e.stopPropagation(); playMenuSound('confirm'); close();
+      onNo?.(); }
+    if(e.code==='Enter'||e.code==='KeyJ'){ e.preventDefault();
+      e.stopPropagation(); close(); action(); }
+  };
+  mk('Nein, bleiben','#1d7a3a',()=>{ playMenuSound('confirm');
+    close(); onNo?.(); });
+  mk('Ja, verlassen','#b3261e',()=>{ close(); action(); });
+  card.appendChild(title); card.appendChild(row);
+  box.appendChild(card);
+  document.body.appendChild(box);
+  document.addEventListener('keydown',onKey,true);
+  row.children[0]?.focus?.();
+}
+function confirmLeaveOnline(question,action){
+  if(onlineSession||onlineInMatch) confirmLeave(question,action);
+  else action();
 }
 document.addEventListener('click',e=>{
   const el=e.target.closest?.('button,.menu-bar,.char-card,.map-card');
@@ -3173,9 +3238,10 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineDirectory=null, onlineStatusBase='Nicht verbunden.',
   onlineJoinAnimAt=0, onlineLeaveAnimAt=0, onlineHadRemote=false,
   onlineStatusSince=0, onlineStatusTimer=null,
-  onlineRemoteMuted=false, onlineLocalPlayerIdx=0;
+  onlineRemoteMuted=false, onlineLocalPlayerIdx=0,
+  onlineEpoch=0, onlineResyncAt=0;
 // Sprech-Zustand nach Identitaet, nicht nach Namens-String
-// (online-15, Leon): eigenes und fremdes Sprechen leuchtet
+// (online-16, Leon): eigenes und fremdes Sprechen leuchtet
 // direkt an Namensschild + Charakter-/Prozentanzeige.
 let voiceSpeaking={meUntil:0,remoteUntil:0,meLevel:0,
   remoteLevel:0,meAi:false,remoteAi:false};
@@ -3432,7 +3498,7 @@ function onlineSendHello(){
   onlineSession?.send({type:'hello',name:onlineMyName(),
     charId:onlineMyChar(),ready:onlineLocalReady,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    version:'online-15'});
+    version:'online-16'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -3455,10 +3521,10 @@ window.__snrVoiceHud=()=>{
 function startOnlineMatch(cfg,chars,names,localPlayer){
   onlineLocalPlayerIdx=localPlayer||0;
   // Host-Start zieht alle ins Online-Spiel, laufendes
-  // Offline/Bot-Spiel wird abgebrochen (Leon online-15).
+  // Offline/Bot-Spiel wird abgebrochen (Leon online-16).
   toast('▶ Online-Spiel startet',2600);
   onlineInMatch=true; onlineLocalPaused=false;
-  onlineInputHistory=[];
+  onlineEpoch=0; onlineInputHistory=[];
   onlineRemotePaused=false;
   versus='online'; flow=false;
   showScreen(null);
@@ -3475,12 +3541,15 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
       voiceVolume:selection.voiceVolume },
-    // online-15: Inputs mit Redundanz-Fenster statt einzeln,
+    // online-16: Inputs mit Redundanz-Fenster statt einzeln,
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
-      if(f%INPUT_PACKET_EVERY===0)
-        onlineSession?.send(inputPacketMessage(onlineInputHistory,f));
+      if(f%INPUT_PACKET_EVERY===0){
+        const pkt=inputPacketMessage(onlineInputHistory,f);
+        pkt.e=onlineEpoch;
+        onlineSession?.send(pkt);
+      }
     },
     sendChecksum:(f,sum)=>onlineSession?.send({type:'hash',f,sum}),
     onWaiting:waiting=>{
@@ -3491,14 +3560,16 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
       onlineSession?.send({type:'resync',from:frame},true);
     },
     onDesync:frame=>{
+      // Recoverable Desync (Leon): Match NICHT stoppen, kein
+      // Lobby-Rauswurf. Host-Snapshot uebernehmen und weiter.
+      if(Date.now()-onlineResyncAt<4000) return;
+      onlineResyncAt=Date.now();
       onlineSound('error');
-      window.__snr2?.pause(); window.__snr2?.stopOnline();
-      onlineInMatch=false; onlineLocalReady=false;
-      setOnlineStatus(`⚠️ Desync bei Frame ${frame}: Die Spiele `+
-        'sind auseinandergelaufen. Match gestoppt, zurück in '+
-        'der Lobby. Bitte erneut bereit drücken und starten.');
-      toast('⚠️ Desync – Match gestoppt');
-      showScreen('onlineLobby'); renderOnlineLobby();
+      toast('🔄 Synchronisiere neu – Match läuft weiter …',3200);
+      setOnlineStatus('🔄 Desync erkannt, synchronisiere neu '+
+        '(Frame '+frame+'). Match läuft weiter.');
+      if(onlineRole==='host') sendOnlineSnapshot();
+      else onlineSession?.send({type:'snapshot-request'},true);
     },
   });
   // Inputs, die vor dem Start-Signal ankamen, jetzt anwenden.
@@ -3510,6 +3581,16 @@ function startOnlineMatch(cfg,chars,names,localPlayer){
   setMusic(themeForCourse(mapId||'menu'));
   onlineSound('start');
   try{ if(selection.sound) music.jingle('start'); }catch{}
+}
+function sendOnlineSnapshot(){
+  const snap=window.__snr2?.onlineSnapshot?.();
+  if(!snap) return;
+  onlineEpoch++;
+  onlineSession?.send({type:'snapshot',epoch:onlineEpoch,
+    state:snap.state},true);
+  window.__snr2?.resetOnlineEpoch?.(onlineEpoch);
+  onlineInputHistory=[]; onlinePendingRemote=[];
+  toast('✅ Synchronisiert – weiter geht es',2600);
 }
 function onlineBackToLobby(msg){
   window.__snr2?.stopOnline(); window.__snr2?.pause();
@@ -3567,6 +3648,7 @@ function handleOnlineMessage(msg){
       }
       break;
     case 'i':
+      if(msg.e!==undefined&&msg.e!==onlineEpoch) break;
       if(onlineInMatch)
         applyInputMessage(msg,(f,m)=>
           window.__snr2?.onlineRemoteInput(f,m));
@@ -3577,7 +3659,16 @@ function handleOnlineMessage(msg){
       playVoiceChunk(msg);
       break;
     case 'tts':
+      // Alt-Client (online-16) sendet nur Text: hier lokal mit
+      // der Live-TTS-Software synthetisieren + per WebAudio
+      // abspielen, kein iOS-speechSynthesis noetig.
       playTtsMessage(msg);
+      break;
+    case 'tts-audio':
+      receiveTtsAudioChunk(msg);
+      break;
+    case 'tts-stop':
+      stopTtsPlayback(true);
       break;
     case 'voice-state':
       onlineRemoteMuted=!!msg.muted;
@@ -3612,16 +3703,36 @@ function handleOnlineMessage(msg){
           :msg.result==='muted'
             ?`🔇 ${what} angekommen, Mitspieler ist stumm `+
               'oder Stimmen-Lautstärke ist 0 %.'
+            :msg.result==='interrupted'
+            ?`⏹ ${what} beim Mitspieler unterbrochen.`
             :`⚠️ ${what} angekommen, Audio beim Mitspieler `+
               'noch blockiert – er muss einmal ins Spiel tippen.';
       setVoiceStatus(text); toast(text,3200);
       break;
     }
+    case 'snapshot-request':
+      if(onlineRole==='host'&&onlineInMatch) sendOnlineSnapshot();
+      break;
+    case 'snapshot': {
+      if(onlineRole==='guest'&&onlineInMatch&&msg.state){
+        onlineEpoch=msg.epoch|0;
+        if(window.__snr2?.applyOnlineSnapshot?.(msg,onlineEpoch)){
+          onlineInputHistory=[]; onlinePendingRemote=[];
+          toast('✅ Synchronisiert – weiter geht es',2600);
+          setOnlineStatus('✅ Synchronisiert, Match läuft weiter.');
+          if(screen==='pause'){ showScreen(null);
+            window.__snr2?.resume?.(); }
+        }
+      }
+      break;
+    }
     case 'resync':
       // Mitspieler fehlt ein Frame: Verlauf ab dort erneut senden.
       for(const pkt of inputResyncMessages(
-          onlineInputHistory,msg.from||0))
+          onlineInputHistory,msg.from||0)){
+        pkt.e=onlineEpoch;
         onlineSession?.send(pkt,true);
+      }
       break;
     case 'hash':
       if(onlineInMatch)
@@ -3686,7 +3797,7 @@ function ensureOnlineSession(){
         onlineDirectory?.unregister();
         if(onlineInMatch){
           // Reconnect im Match: nicht in die Lobby werfen,
-          // Inputs per Resync nachholen (online-15).
+          // Inputs per Resync nachholen (online-16).
           toast('✅ Wieder verbunden – synchronisiere');
           onlineSession?.send({type:'resync',
             from:window.__snr2?.onlineSync?.lockstep?.frame()||0},true);
@@ -3793,9 +3904,9 @@ $('onlineJoin')?.addEventListener('click',()=>{
 $('onlineJoinCode')?.addEventListener('keydown',e=>{
   if(e.key==='Enter') $('onlineJoin')?.click();
 });
-$('onlineJoinCancel')?.addEventListener('click',()=>{
-  leaveOnline(false); showScreen('online');
-});
+$('onlineJoinCancel')?.addEventListener('click',()=>
+  confirmLeaveOnline('Lobby wirklich verlassen?',
+    ()=>{ leaveOnline(false); showScreen('online'); }));
 $('onlineJoinDiagnose')?.addEventListener('click',()=>{
   $('onlineDiagnose')?.click();
 });
@@ -3874,11 +3985,11 @@ $('onlineStart')?.addEventListener('click',()=>{
   onlineSession?.send({type:'start',config:cfg,chars,names},true);
   startOnlineMatch(cfg,chars,names,0);
 });
-$('onlineLeave')?.addEventListener('click',()=>{leaveOnline(false);showScreen('online');});
-$('onlineBackToGame')?.addEventListener('click',()=>{
-  toast('🏠 Lobby bleibt im Hintergrund offen');
-  showScreen('main');
-});
+$('onlineLeave')?.addEventListener('click',()=>confirmLeave('Lobby wirklich verlassen?',()=>{leaveOnline(false);showScreen('online');}));
+$('onlineBackToGame')?.addEventListener('click',()=>
+  confirmLeave('Ins Hauptmenü? Die Lobby bleibt im Hintergrund offen.',
+    ()=>{ toast('🏠 Lobby bleibt im Hintergrund offen');
+      showScreen('main'); }));
 $('lobbyIndicator')?.addEventListener('click',()=>{
   showScreen('onlineLobby'); renderOnlineLobby();
 });
@@ -3944,7 +4055,7 @@ function renderLobbyNamePlates(){
 $('lobbyOpen')?.addEventListener('click',()=>{
   showScreen('lobby'); refreshLobbyList();
 });
-$('onlineCancel')?.addEventListener('click',()=>{leaveOnline(false);showScreen('online');});
+$('onlineCancel')?.addEventListener('click',()=>confirmLeaveOnline('Lobby wirklich verlassen?',()=>{leaveOnline(false);showScreen('online');}));
 $('onlineRetry')?.addEventListener('click',()=>{
   if(onlineSession&&onlineRole){
     setOnlineStatus('Erneut versuchen …',true);
@@ -4373,7 +4484,7 @@ $('friendCode')?.addEventListener('keydown',e=>{
 });
 renderFriends();
 
-// --- Voice Chat ueber 443-WSS (online-15, Leon-Test) ---
+// --- Voice Chat ueber 443-WSS (online-16, Leon-Test) ---
 // PeerJS-ICE scheitert im Cloud-Browser (wie Spiel-Transport),
 // darum Audio als mu-Law-Pakete ueber denselben Raum-Weg.
 // Mikrofon nur hier in Einstellungen -> Audio, Berechtigung
@@ -4390,7 +4501,7 @@ function setVoiceStatus(msg){
   if($('voiceStatus')) $('voiceStatus').textContent=msg;
 }
 function showVoiceIndicator(side,level=0.5,ai=false,duration=1100){
-  // Kein separates Symbol mehr (Leon online-15): nur das
+  // Kein separates Symbol mehr (Leon online-16): nur das
   // vorhandene Namensschild + Charakter-/Prozentanzeige
   // leuchtet gruen, fuer fremde, eigene und KI-Stimme.
   $('voiceIndicator')?.classList.add('hidden');
@@ -4430,7 +4541,7 @@ function ensureVoiceCtx(){
 // iOS entsperrt Audio/TTS nur in einer Nutzer-Geste. Darum bei
 // jedem Tippen/Klicken/Tastendruck (Beitritt, Bereit, Mikrofon
 // einstellen, Spiel) entsperren, sonst sieht Leon den Versuch,
-// hoert aber nichts (Playtest online-15).
+// hoert aber nichts (Playtest online-16).
 function unlockVoiceAudio(){
   const ctx=ensureVoiceCtx(); if(!ctx) return null;
   if(ctx.state==='suspended') ctx.resume().catch(()=>{});
@@ -4567,7 +4678,7 @@ function playVoiceTestTone(remote=false,id=null){
 // iOS-Safari spricht per speechSynthesis zuverlaessig nur,
 // wenn speak() direkt in einer Nutzer-Geste laeuft. Kommt
 // die KI-Stimme per Netzwerk (keine Geste), kann sie trotz
-// Priming blockiert bleiben (Leon-Test online-15: Ack
+// Priming blockiert bleiben (Leon-Test online-16: Ack
 // 'Sprachausgabe blockiert, Ersatzton'). Darum ehrlicher
 // Knopf: ein Tap spricht die Nachricht sofort in der Geste.
 function showTtsPlayButton(){
@@ -4584,8 +4695,11 @@ function showTtsPlayButton(){
       'color:#fff;font-size:17px;font-weight:700;'+
       'box-shadow:0 4px 18px rgba(0,0,0,.45)';
     btn.addEventListener('click',()=>{
+      const pa=pendingTtsAudio; pendingTtsAudio=null;
       const p=pendingTts; pendingTts=null;
       btn.remove();
+      if(pa){ unlockVoiceAudio();
+        playTtsSamples(pa.item,pa.ack); return; }
       if(!p) return;
       unlockVoiceAudio();
       speakTtsNow(p.text,p.who,p.duration,p.ack,()=>{
@@ -4663,18 +4777,33 @@ async function playKiPhrase(text,who,duration,ack,onFail){
   src.onended=()=>{ kiPhraseSource=null; ack('tts'); };
   src.start();
 }
-// Live-Time-Reden (Leon): Voice-Kanal ab Lobby dauerhaft
-// offen, KI-Phrasen jederzeit sendbar, Warteschlange statt
-// Ueberlappung, Unterbrechen per interrupt-Flag.
-let ttsQueue=[], ttsPlaying=false, kiPhraseSource=null;
-function playTtsMessage(msg){
-  if(msg?.interrupt){
-    ttsQueue.length=0;
-    try{ kiPhraseSource?.stop(); }catch{}
-    try{ speechSynthesis?.cancel(); }catch{}
-    ttsPlaying=false;
+// Live-Time-Reden (Leon online-16): eigene Live-TTS-Software
+// (live-tts.js) erzeugt aus beliebigem deutschen Text echte
+// Audio-Chunks, gesendet ueber den 443-Voice-Kanal, Empfaenger
+// spielt per WebAudio. Warteschlange statt Ueberlappung,
+// Unterbrechen stoppt sofort, Ack erst nach Wiedergabe-Ende.
+let ttsQueue=[], ttsPlaying=false, kiPhraseSource=null,
+  ttsCurrentSource=null, ttsCurrentAck=null, pendingTtsAudio=null;
+const ttsAssembler=createTtsAssembler(voiceDecodeChunk);
+function stopTtsPlayback(remote=false){
+  ttsQueue.length=0; ttsAssembler.clear(); pendingTtsAudio=null;
+  document.getElementById('ttsPlayButton')?.remove();
+  try{ ttsCurrentSource?.stop(); }catch{}
+  try{ kiPhraseSource?.stop(); }catch{}
+  try{ speechSynthesis?.cancel(); }catch{}
+  ttsCurrentSource=null;
+  if(ttsCurrentAck){ const a=ttsCurrentAck; ttsCurrentAck=null;
+    a('interrupted'); }
+  ttsPlaying=false;
+  if(remote) setVoiceStatus('⏹ KI-Stimme unterbrochen.');
+}
+function enqueueTtsAudio(item){
+  const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
+  if(voiceMuted||(selection.voiceVolume??100)<=0){
+    toast('🤖 '+who+': '+item.text+' (stumm / Stimmen 0 %)');
+    sendVoiceAck('tts',item.id,'muted'); return;
   }
-  ttsQueue.push(msg);
+  ttsQueue.push(item);
   if(ttsQueue.length>1)
     setVoiceStatus('🤖 KI-Stimme Warteschlange: '+
       ttsQueue.length+' Phrasen');
@@ -4683,49 +4812,113 @@ function playTtsMessage(msg){
 function pumpTtsQueue(){
   if(ttsPlaying||!ttsQueue.length) return;
   ttsPlaying=true;
-  const msg=ttsQueue.shift();
-  playTtsMessageNow(msg,()=>{
-    ttsPlaying=false; pumpTtsQueue();
-  });
-}
-function playTtsMessageNow(msg,done){
-  const text=sanitizeTtsText(msg?.text);
-  if(!text) return;
-  const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
-  const duration=Math.max(1800,text.length*95);
-  showVoiceIndicator('remote',0.85,true,duration);
-  if(voiceMuted||(selection.voiceVolume??100)<=0){
-    toast('🤖 '+who+': '+text+' (stumm / Stimmen 0 %)');
-    sendVoiceAck('tts',msg.id,'muted'); done?.(); return;
-  }
+  const item=ttsQueue.shift();
   let acked=false;
   const ack=result=>{ if(!acked){ acked=true;
-    sendVoiceAck('tts',msg.id,result); done?.(); } };
-  const fallback=()=>{
-    // Auto-TTS blockiert (iOS ohne Geste): Ersatzton +
-    // Text + Anhoeren-Knopf. Ack erst nach echtem
-    // Abspielen per Tap oder ehrlich 'fallback' nach
-    // 20 s ohne Tap, nicht sofort als erledigt melden.
-    const running=playToneSequence([660,880,1100],0.45);
-    showVoiceIndicator('remote',0.85,true,1400);
-    toast('🤖 '+who+': '+text+' — unten „KI-Stimme '+
-      'anhören“ tippen',6000);
-    setVoiceStatus('⚠️ KI-Stimme blockiert, Ersatzton '+
-      'abgespielt. „KI-Stimme anhören“ tippen: '+text);
-    pendingTts={text,who,duration,ack};
-    showTtsPlayButton();
-    setTimeout(()=>{ if(pendingTts?.ack===ack){
-      pendingTts=null;
-      document.getElementById('ttsPlayButton')?.remove();
-      ack(running||voiceCtx?.state==='running'
-        ?'fallback':'blocked');
-    } },20000);
-  };
-  // Zuerst echter Audio-Kanal (vorgerenderte Phrase),
-  // sonst speechSynthesis, sonst Anhoeren-Knopf.
-  playKiPhrase(text,who,duration,ack,
-    ()=>speakTtsNow(text,who,duration,ack,fallback));
+    if(ttsCurrentAck===ack) ttsCurrentAck=null;
+    sendVoiceAck('tts',item.id,result);
+    ttsPlaying=false; pumpTtsQueue(); } };
+  ttsCurrentAck=ack;
+  playTtsSamples(item,ack);
 }
+async function playTtsSamples(item,ack){
+  const who=(onlineRemote?.name||'Mitspieler')+' (KI-Stimme)';
+  const ctx=ensureVoiceCtx();
+  if(ctx&&ctx.state==='suspended'){
+    try{ await ctx.resume(); }catch{}
+  }
+  if(!ctx||ctx.state!=='running'||!item.samples?.length){
+    // Audio noch blockiert (kein Tap bisher): ehrlicher
+    // Anhoeren-Knopf spielt die echten Chunks in der Geste,
+    // Ack erst danach bzw. 'blocked' nach 20 s ohne Tap.
+    pendingTtsAudio={item,ack};
+    showVoiceIndicator('remote',0.85,true,1400);
+    toast('🤖 '+who+': '+item.text+' — unten „KI-Stimme '+
+      'anhören“ tippen',6000);
+    setVoiceStatus('⚠️ Audio blockiert. „KI-Stimme anhören“ '+
+      'tippen: '+item.text);
+    showTtsPlayButton();
+    setTimeout(()=>{ if(pendingTtsAudio?.ack===ack){
+      pendingTtsAudio=null;
+      document.getElementById('ttsPlayButton')?.remove();
+      ack('blocked');
+    } },20000);
+    return;
+  }
+  const buffer=ctx.createBuffer(1,item.samples.length,
+    TTS_SAMPLE_RATE);
+  buffer.copyToChannel(item.samples,0);
+  const src=ctx.createBufferSource(); src.buffer=buffer;
+  const gain=ctx.createGain(); gain.gain.value=1.6;
+  src.connect(gain); gain.connect(voiceGain);
+  ttsCurrentSource=src;
+  showVoiceIndicator('remote',0.9,true,
+    Math.max(1200,buffer.duration*1000));
+  setVoiceStatus('🤖 '+who+' spricht: '+item.text);
+  src.onended=()=>{ if(ttsCurrentSource===src)
+    ttsCurrentSource=null; ack('tts'); };
+  src.start();
+}
+function playTtsMessage(msg){
+  const text=sanitizeTtsText(msg?.text);
+  if(!text) return;
+  if(msg?.interrupt) stopTtsPlayback();
+  // Alt-Client sendet nur Text: lokal synthetisieren.
+  const samples=synthesizeGerman(text);
+  if(samples.length)
+    enqueueTtsAudio({id:msg.id,text,samples});
+  else sendVoiceAck('tts',msg.id,'blocked');
+}
+function receiveTtsAudioChunk(msg){
+  if(msg?.interrupt&&msg.seq===0) stopTtsPlayback();
+  ttsAssembler.prune();
+  const done=ttsAssembler.push(msg);
+  if(done) enqueueTtsAudio({id:done.id,
+    text:sanitizeTtsText(done.text)||'KI-Stimme',
+    samples:done.samples});
+}
+// Sender-Seite: Text -> Live-TTS -> Audio-Chunks -> 443-Kanal.
+async function sendLiveTts(rawText,interrupt=false){
+  const text=sanitizeTtsText(rawText);
+  if(!text){ toast('🤖 Erst Nachricht eingeben'); return null; }
+  unlockVoiceAudio();
+  const t0=performance.now();
+  const samples=synthesizeGerman(text);
+  const synthMs=Math.round(performance.now()-t0);
+  if(!samples.length){ toast('🤖 Live-TTS: kein Audio erzeugt');
+    return null; }
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2,7);
+  const chunks=chunkTtsAudio(samples,voiceEncodeChunk);
+  const duration=(samples.length/TTS_SAMPLE_RATE).toFixed(1);
+  showVoiceIndicator('me',0.9,true,
+    Math.max(1200,samples.length/TTS_SAMPLE_RATE*1000));
+  if(onlineSession?.state()==='connected'){
+    let sent=0;
+    for(const c of chunks){
+      if(onlineSession.send({type:'tts-audio',id,text,
+          seq:c.seq,total:chunks.length,d:c.d,lvl:c.lvl,
+          interrupt:!!interrupt&&c.seq===0},true)) sent++;
+      if(sent%10===0) await new Promise(r=>setTimeout(r,0));
+    }
+    playToneSequence([740,990],0.18);
+    toast('🤖 Live-TTS gesendet');
+    setVoiceStatus('🤖 Live-TTS gesendet: '+sent+' Audio-Chunks, '+
+      duration+' s Sprache, Synthese '+synthMs+' ms. '+
+      'Warte auf Empfangsbestätigung: '+text);
+    return {id,chunks:sent,synthMs,duration:+duration};
+  }
+  // Kein Mitspieler: lokal vorhoeren, ehrlich melden.
+  enqueueTtsAudio({id:null,text,samples});
+  setVoiceStatus('🤖 Live-TTS lokal vorgespielt ('+duration+
+    ' s, Synthese '+synthMs+' ms). Für den Mitspieler erst '+
+    'Raum erstellen/beitreten.');
+  return {id:null,chunks:0,synthMs,duration:+duration};
+}
+window.__snrLiveTts={send:sendLiveTts,
+  stop:()=>{ stopTtsPlayback();
+    onlineSession?.send({type:'tts-stop'},true); },
+  phonemes:germanPhonemes,synthesize:synthesizeGerman};
+window.__snrSendLiveTts=text=>sendLiveTts(text);
 function attachRemoteVoice(stream){
   voiceAudio=voiceAudio||new Audio();
   voiceAudio.srcObject=stream;
@@ -4874,22 +5067,13 @@ $('voiceTestTone')?.addEventListener('click',()=>{
   }
 });
 $('voiceTtsSend')?.addEventListener('click',()=>{
-  const text=sanitizeTtsText($('voiceTtsText')?.value);
-  if(!text){ toast('🤖 Erst Nachricht eingeben'); return; }
-  unlockVoiceAudio();
-  const id=Date.now()+'-'+Math.random().toString(36).slice(2,7);
-  if(onlineSession?.send({type:'tts',text,id},true)){
-    showVoiceIndicator('me',0.85,true,
-      Math.max(1800,text.length*95));
-    toast('🤖 KI-Stimme gesendet');
-    setVoiceStatus('🤖 KI-Stimme gesendet, warte auf '+
-      'Empfangsbestätigung: '+text);
-  }else{
-    // Lokal vorhoeren, ehrlich als nicht gesendet melden.
-    playTtsMessage({text});
-    setVoiceStatus('🤖 KI-Stimme lokal vorgespielt. Für den '+
-      'Mitspieler erst Raum erstellen/beitreten.');
-  }
+  sendLiveTts($('voiceTtsText')?.value);
+});
+$('voiceTtsStop')?.addEventListener('click',()=>{
+  stopTtsPlayback();
+  onlineSession?.send({type:'tts-stop'},true);
+  playToneSequence([660,440],0.2);
+  setVoiceStatus('⏹ KI-Stimme unterbrochen.');
 });
 // Einladungslink ?join=CODE: Online oeffnen, Code vorbefuellen
 { const invite=typeof location!=='undefined'
@@ -5031,7 +5215,12 @@ function pauseGame(){
 }
 $('pauseResume')?.addEventListener('click',resumeGame);
 $('pauseMainMenu')?.addEventListener('click',()=>{
-  if(onlineInMatch||onlineSession) leaveOnline(true);
+  if(onlineInMatch)
+    confirmLeave('Match wirklich verlassen und ins Hauptmenü?',
+      ()=>leaveOnline(true));
+  else if(onlineSession)
+    confirmLeave('Lobby wirklich verlassen und ins Hauptmenü?',
+      ()=>leaveOnline(true));
   else showScreen('main');
 });
 $('pauseSettings')?.addEventListener('click',()=>showScreen('pauseSettings'));
@@ -5092,15 +5281,26 @@ addEventListener('keydown',e=>{
   else if(e.code==='Escape'&&screen) goBack();
 });
 // Toolbar wie 1.0
-$('menuButton')?.addEventListener('click',()=>{window.__snr2?.pause();showScreen('main');});
+$('menuButton')?.addEventListener('click',()=>{
+  if(onlineInMatch||onlineSession)
+    confirmLeave(onlineInMatch
+      ?'Match wirklich verlassen und ins Hauptmenü?'
+      :'Lobby wirklich verlassen und ins Hauptmenü?',
+      ()=>leaveOnline(true));
+  else if(!screen)
+    confirmLeave('Spiel verlassen und ins Hauptmenü?',
+      ()=>{ window.__snr2?.pause(); showScreen('main'); });
+  else { window.__snr2?.pause(); showScreen('main'); }
+});
 $('pauseButton')?.addEventListener('click',pauseGame);
 document.querySelectorAll('.game-pause-button').forEach(b=>
   b.addEventListener('click',pauseGame)); // Pause-Knopf je Spieler
 $('restartButton')?.addEventListener('click',()=>{
-  if(onlineInMatch){
-    onlineSession?.send({type:'leave-match'});
-    onlineBackToLobby('Zurück in der Lobby – erneut bereit?');
-  }else startMatch();
+  if(onlineInMatch)
+    confirmLeave('Match wirklich verlassen und zurück in die Lobby?',
+      ()=>{ onlineSession?.send({type:'leave-match'});
+        onlineBackToLobby('Zurück in der Lobby – erneut bereit?'); });
+  else startMatch();
 });
 $('soundButton')?.addEventListener('click',()=>{selection.sound=!selection.sound;saveSelection();
   toast(selection.sound?'🔊 Sound an':'🔇 Sound aus');applyMusic();});
@@ -5148,8 +5348,11 @@ $('roundQuit')?.addEventListener('click',()=>{
   roundMenuOpen=false;
   $('roundMenu')?.classList.add('hidden');
   if(onlineInMatch){
-    onlineSession?.send({type:'leave-match'});
-    onlineBackToLobby('Runde beendet – zurück in der Lobby.');
+    confirmLeave('Match wirklich verlassen und zurück in die Lobby?',
+      ()=>{ onlineSession?.send({type:'leave-match'});
+        onlineBackToLobby('Runde beendet – zurück in der Lobby.'); },
+      ()=>{ roundMenuOpen=true;
+        $('roundMenu')?.classList.remove('hidden'); });
   }else{
     window.__snr2?.pause?.();
     showScreen('main');
@@ -5198,7 +5401,8 @@ function showResult(state){
         onlineBackToLobby('Zurück in der Lobby – erneut bereit?');
       });
       mkBtn('✕ Beenden – Hauptmenü','',()=>{
-        leaveOnline(true);
+        confirmLeave('Lobby wirklich verlassen und ins Hauptmenü?',
+          ()=>leaveOnline(true));
       });
     }else{
       mkBtn('▶ Weiter – Rematch','primary',()=>{ startMatch(); });
@@ -5801,4 +6005,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-15',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-16',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

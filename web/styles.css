@@ -4415,7 +4415,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .screen--lobby .menu-summary { padding: 48px 8px 0; }
 }
 
-/* Sprech-Indikator (online-15): leuchtet, wenn jemand spricht */
+/* Sprech-Indikator (online-16): leuchtet, wenn jemand spricht */
 .voice-indicator {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4426,7 +4426,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .voice-indicator.hidden { display: none; }
 
-/* Lobby im Hintergrund (online-15): Status + Weg zurueck */
+/* Lobby im Hintergrund (online-16): Status + Weg zurueck */
 .lobby-indicator {
   position: absolute; right: calc(10px + var(--safe-r, 0px));
   top: calc(64px + var(--safe-t, 0px)); z-index: 60;
@@ -4437,7 +4437,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
 }
 .lobby-indicator.hidden { display: none; }
 
-/* Namensschilder unten links (online-15) */
+/* Namensschilder unten links (online-16) */
 .lobby-name-plates {
   position: absolute; left: calc(10px + var(--safe-l, 0px));
   bottom: calc(10px + var(--safe-b, 0px)); z-index: 60;

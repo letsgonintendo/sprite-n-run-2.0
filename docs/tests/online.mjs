@@ -210,7 +210,7 @@ let took=0; while(lsW.take()) took++;
 ok(took===8,'nur delay-frames neutral, dann warten');
 ok(lsW.waitingForRemote(),'waiting flag');
 
-// online-15: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
+// online-16: TURN ueber 443 TCP/TLS + Relay-Neuversuch gleicher Code
 {
   const urls=ONLINE_ICE_SERVERS.flatMap(x=>[].concat(x.urls));
   ok(urls.some(u=>u.includes('eu-0.turn.peerjs.com:3478?transport=tcp')),
@@ -255,7 +255,7 @@ guest.close();
 await tick(); await tick();
 ok(host.state()==='closed','host sieht disconnect');
 host.close();
-// online-15: MQTT-WSS-Transport (kein UDP), Pakete + Topics
+// online-16: MQTT-WSS-Transport (kein UDP), Pakete + Topics
 {
   ok(MQTT_BROKERS[0]==='wss://public.cloud.shiftr.io/mqtt',
     'mqtt 443 broker zuerst (Cloud-Browser)');
@@ -295,7 +295,7 @@ host.close();
 }
 console.log(`online.mjs: ${n} Checks gruen`);
 
-// online-15: Auto-Save aller Konfig + Player Card + Export/Import
+// online-16: Auto-Save aller Konfig + Player Card + Export/Import
 {
   const { writeAutoSave, restoreMissingConfig, exportConfigCode,
     applyConfigCode, collectConfig } =
@@ -380,7 +380,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs cloudflare: ${n} Checks gesamt`);
 }
 
-// online-15: MQTT-Stream-Parser (koalesziert/gesplittet) +
+// online-16: MQTT-Stream-Parser (koalesziert/gesplittet) +
 // Input-Redundanz/Resync (Leon FBF4TP: keine Bewegung)
 {
   const pub1=mqttPublishPacket('snr2/room/AB3K9Z/h','{"a":1}');
@@ -435,10 +435,10 @@ console.log(`online.mjs: ${n} Checks gruen`);
   let alt=null;
   applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
   ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
-  console.log(`online.mjs online-15: ${n} Checks gesamt`);
+  console.log(`online.mjs online-16: ${n} Checks gesamt`);
 }
 
-// Voice-Codec ueber 443-WSS (online-15)
+// Voice-Codec ueber 443-WSS (online-16)
 {
   for(const v of [-1,-0.5,-0.1,0,0.1,0.5,1]){
     const back=mulawDecodeSample(mulawEncodeSample(v));
@@ -459,7 +459,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs voice: ${n} Checks gesamt`);
 }
 
-// KI-Stimme (online-15)
+// KI-Stimme (online-16)
 {
   ok(sanitizeTtsText('  Hallo Leon,  ich höre dich im Spiel. ')==='Hallo Leon, ich höre dich im Spiel.','tts testphrase');
   ok(sanitizeTtsText('')===null&&sanitizeTtsText('   ')===null,'tts leer null');
@@ -468,7 +468,7 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs tts: ${n} Checks gesamt`);
 }
 
-// online-15 Leon-Playtest: eigenes/fremdes Sprech-Feedback
+// online-16 Leon-Playtest: eigenes/fremdes Sprech-Feedback
 // direkt an Namensschild+HUD, kein separates Symbol, iOS-Audio-
 // Unlock in Nutzer-Geste, TTS-Fallback + Empfangsbestaetigung.
 {
@@ -512,5 +512,147 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'Lautsprecher Status/Auswahl/Testton');
   ok(basic.includes('voiceHud.level'),
     'HUD-Ring pegelabhaengig an Muenzen/Sprites-Anzeige');
-  console.log(`online.mjs online-15 voice-feedback: ${n} Checks gesamt`);
+  console.log(`online.mjs online-16 voice-feedback: ${n} Checks gesamt`);
+}
+
+// Live-TTS (online-16, Leon): eigene deutsche Formant-Synthese,
+// beliebiger Text -> echte Audio-Chunks -> 443-Kanal -> WebAudio.
+{
+  const { synthesizeGerman, germanPhonemes, chunkTtsAudio,
+    createTtsAssembler, TTS_SAMPLE_RATE } =
+    await import('../src/live-tts.js');
+  const phrase = 'Hallo Leon, wir reden jetzt live miteinander.';
+  const ph = germanPhonemes(phrase).map(p => p.p).join(' ');
+  ok(ph.includes('l e: ɔ n'), 'TTS Leon Phoneme: ' + ph);
+  ok(ph.includes('v ɪ ɐ') && ph.includes('j ɛ ts t'),
+    'TTS wir/jetzt Phoneme');
+  ok(ph.includes('l aɪ f'), 'TTS live englisch laif');
+  ok(germanPhonemes('Ich höre dich im Spiel.')
+    .map(p => p.p).join(' ').includes('ʃ p i: l'),
+    'TTS Spiel schp');
+  ok(germanPhonemes('Achtung, gleich startet die Runde.')
+    .map(p => p.p).join(' ').includes('a x t ʊ ŋ'),
+    'TTS Achtung ach-Laut + ng');
+  const t0 = Date.now();
+  const samples = synthesizeGerman(phrase);
+  const synthMs = Date.now() - t0;
+  const dur = samples.length / TTS_SAMPLE_RATE;
+  ok(dur > 2.2 && dur < 4.5, 'TTS Dauer plausibel ' + dur.toFixed(2));
+  ok(synthMs < 1500, 'TTS Synthese schnell ' + synthMs + 'ms');
+  let peak = 0, sum = 0;
+  for (const v of samples) { peak = Math.max(peak, Math.abs(v));
+    sum += v * v; }
+  const rms = Math.sqrt(sum / samples.length);
+  ok(peak <= 0.95 && peak > 0.3, 'TTS Peak ohne Clipping ' + peak.toFixed(2));
+  ok(rms > 0.03, 'TTS RMS hoerbar ' + rms.toFixed(3));
+  // Deterministisch + beliebiger Text klingt verschieden
+  const again = synthesizeGerman(phrase);
+  ok(again.length === samples.length &&
+     Math.abs(again[5000] - samples[5000]) < 1e-9,
+    'TTS deterministisch');
+  const other = synthesizeGerman('Guten Morgen, wie geht es dir?');
+  ok(other.length !== samples.length, 'TTS beliebiger Text');
+  ok(synthesizeGerman('').length === 0, 'TTS leer kein Audio');
+  ok(synthesizeGerman('Runde 3 startet in 10 Sekunden.').length > 0,
+    'TTS Zahlen werden gesprochen');
+  // Zwei Sessions: Sender chunked, Transport mischt + dupliziert,
+  // Empfaenger setzt erst komplett zusammen (Ack danach).
+  const chunks = chunkTtsAudio(samples, voiceEncodeChunk);
+  ok(chunks.length > 20, 'TTS viele Chunks ' + chunks.length);
+  const assembler = createTtsAssembler(voiceDecodeChunk);
+  const wire = chunks.map(c => ({ type: 'tts-audio', id: 'test1',
+    text: phrase, seq: c.seq, total: chunks.length, d: c.d }));
+  const shuffled = [...wire].reverse();
+  let done = null, early = 0;
+  for (const msg of shuffled) {
+    const r = assembler.push(msg);
+    if (r && msg.seq !== 0) early++;
+    if (r) done = r;
+    assembler.push(msg); // Duplikat darf nichts kaputt machen
+  }
+  ok(early === 0 && done && done.text === phrase,
+    'TTS Assembler erst komplett fertig');
+  ok(done.samples.length === samples.length,
+    'TTS Empfaenger Sample-Laenge gleich');
+  let err = 0;
+  for (let i = 0; i < samples.length; i += 37)
+    err += Math.abs(done.samples[i] - samples[i]);
+  ok(err / Math.ceil(samples.length / 37) < 0.03,
+    'TTS Chunk-Roundtrip Fehler klein');
+  ok(assembler.push({ id: 'x', seq: 0, total: 9999, d: 'AAAA' }) === null,
+    'TTS Assembler Obergrenze');
+  const { readFileSync } = await import('node:fs');
+  const menus = readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  ok(menus.includes("type:'tts-audio'") &&
+     menus.includes('sendLiveTts') &&
+     menus.includes('receiveTtsAudioChunk'),
+    'TTS Sender/Empfaenger verdrahtet');
+  ok(menus.includes('window.__snrSendLiveTts') &&
+     menus.includes('window.__snrLiveTts'),
+    'TTS Muse kann beliebigen Text senden');
+  ok(menus.includes("case 'tts-stop'") &&
+     menus.includes('stopTtsPlayback'),
+    'TTS Unterbrechen');
+  ok(menus.includes("src.onended=()=>{ if(ttsCurrentSource===src)"),
+    'TTS Ack erst nach Wiedergabe-Ende');
+  ok(html.includes('voiceTtsStop') && html.includes('Live-TTS'),
+    'TTS UI Senden + Unterbrechen');
+  console.log(`online.mjs live-tts: ${n} Checks gesamt, ` +
+    `Phrase ${dur.toFixed(2)}s, ${chunks.length} Chunks, ` +
+    `Synthese ${synthMs}ms`);
+}
+
+// Desync-Resync + Verlassen-Bestaetigung (online-16, Leon
+// Test 3NQY7A): kein Match-Stopp, Host-Snapshot, Ja/Nein.
+{
+  const { readFileSync } = await import('node:fs');
+  const menus = readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8');
+  const basic = readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
+  const online = readFileSync(new URL('../src/online.js', import.meta.url), 'utf8');
+  ok(online.includes('* 50') && !online.includes('* 1000);'),
+    'Checksum grob quantisiert gegen Float-Rauschen');
+  ok(basic.includes('mismatchStreak >= 2'),
+    'Desync erst nach 2 Mismatches');
+  ok(basic.includes('applyOnlineSnapshot') &&
+     basic.includes('resetOnlineEpoch') &&
+     basic.includes('onlineSnapshot'),
+    'Snapshot-Resync Hooks');
+  ok(menus.includes("type:'snapshot-request'") &&
+     menus.includes("case 'snapshot':") &&
+     menus.includes('sendOnlineSnapshot'),
+    'Snapshot Anfrage/Antwort verdrahtet');
+  ok(!menus.includes('Desync – Match gestoppt') &&
+     menus.includes('Match läuft weiter'),
+    'Kein Match-Stopp bei Desync');
+  ok(menus.includes('pkt.e=onlineEpoch') &&
+     menus.includes('msg.e!==onlineEpoch'),
+    'Input-Epoche filtert alte Pakete nach Resync');
+  ok(menus.includes('function confirmLeave') &&
+     menus.includes('Nein, bleiben') &&
+     menus.includes('Ja, verlassen'),
+    'Ja/Nein-Bestaetigung vorhanden');
+  for (const label of ['Lobby wirklich verlassen?',
+      'Match wirklich verlassen',
+      'Ins Hauptmenü? Die Lobby bleibt im Hintergrund offen.'])
+    ok(menus.includes(label), 'Bestaetigung: ' + label);
+  ok((menus.match(/confirmLeave/g) || []).length >= 12,
+    'Bestaetigung an allen Verlassen-Wegen');
+  // Lange Saetze fluessig: mehr Zeichen, Pausen natuerlich
+  const { synthesizeGerman, germanPhonemes } =
+    await import('../src/live-tts.js');
+  const long = 'Hallo Leon, das ist ein längerer Satz. ' +
+    'Wir können jetzt richtig miteinander reden, ' +
+    'während wir spielen und Spaß am Spiel haben!';
+  const t0 = Date.now();
+  const samples = synthesizeGerman(long);
+  const dur = samples.length / 16000;
+  ok(long.length > 120 && dur > 5 && dur < 14,
+    'TTS langer Satz Dauer ' + dur.toFixed(1) + 's');
+  ok(Date.now() - t0 < 2500, 'TTS langer Satz Synthese schnell');
+  const pauses = germanPhonemes(long)
+    .filter(p => p.p.startsWith('pause'));
+  ok(pauses.every(p => p.dur <= 270),
+    'TTS Pausen natuerlich kurz');
+  console.log(`online.mjs resync-confirm: ${n} Checks gesamt`);
 }
