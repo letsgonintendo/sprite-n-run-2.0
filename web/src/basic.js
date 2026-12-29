@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-79';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-80';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-79';
+  from './art.js?v=online-80';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-79';
+  from './online.js?v=online-80';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -117,22 +117,52 @@ export const fovVisibleWidth = (viewW, zoom, orientation) =>
 // Reine Entscheidungen hier, testbar ohne Browser.
 export function sanitizeStageSize(stageW, stageH, vvW, vvH,
     innerW, innerH) {
-  const pick = (...vals) => {
-    for (const v of vals)
-      if (Number.isFinite(v) && v >= 80) return Math.min(4096, v);
-    return 0;
-  };
-  // Stage kann waehrend iOS-Rotation kurz 0/stale sein: dann
-  // visualViewport, sonst innerWidth. Nie 0/NaN ans Canvas.
-  return { width: pick(stageW, vvW, innerW) || 1280,
-    height: pick(stageH, vvH, innerH) || 720 };
+  // Leon 2026-12-29 22:01 (Bugs nur per Drehen behebbar):
+  // Breite/Hoehe NIE aus verschiedenen Quellen mischen. Die
+  // alte Auswahl nahm z. B. die neue Stage-Breite mit der
+  // alten visualViewport-Hoehe und erzeugte ein falsches
+  // Seitenverhaeltnis, das erst die naechste Rotation heilte.
+  // Jetzt gewinnt die erste Quelle mit BEIDEN gueltigen
+  // Werten als zusammengehoeriges Paar.
+  const valid = v => Number.isFinite(v) && v >= 80;
+  for (const [w, h, source] of [
+      [stageW, stageH, 'stage'], [vvW, vvH, 'visualViewport'],
+      [innerW, innerH, 'inner']])
+    if (valid(w) && valid(h))
+      return { width: Math.min(4096, w),
+        height: Math.min(4096, h), source };
+  return { width: 1280, height: 720, source: 'fallback' };
+}
+// Weicht die tatsaechliche Stage von der zuletzt aufs Canvas
+// angewendeten Groesse ab? Der Watchdog misst das alle
+// 250 ms selbst, statt sich auf Resize-Events zu verlassen,
+// die iOS bei Toolbar/Miniplayer/Tastatur verlieren kann.
+export function viewportMismatch(applied, current,
+    tolerancePx = 2) {
+  if (!applied || !current) return true;
+  const { width: aw, height: ah } = applied;
+  const { width: cw, height: ch } = current;
+  if (![aw, ah, cw, ch].every(v => Number.isFinite(v) && v >= 80))
+    return true;
+  return Math.abs(aw - cw) > tolerancePx ||
+    Math.abs(ah - ch) > tolerancePx ||
+    fovOrientation(aw, ah) !== fovOrientation(cw, ch);
 }
 export function renderWatchdogDecision(lastFrameAt, now,
-    { visible = true, thresholdMs = 700 } = {}) {
+    { visible = true, thresholdMs = 700, lastDrawOkAt = null } = {}) {
   if (!visible) return 'hidden';
   if (!Number.isFinite(lastFrameAt) || lastFrameAt <= 0)
     return 'repair';
-  return now - lastFrameAt > thresholdMs ? 'repair' : 'ok';
+  if (now - lastFrameAt > thresholdMs) return 'repair';
+  // RAF allein beweist kein Bild: wirft draw() jeden Frame,
+  // lief RAF weiter und das Standbild blieb fuer immer.
+  // Entscheidend ist der letzte ERFOLGREICH fertig gezeichnete
+  // Frame.
+  if (lastDrawOkAt !== null &&
+      (!Number.isFinite(lastDrawOkAt) || lastDrawOkAt <= 0 ||
+       now - lastDrawOkAt > thresholdMs))
+    return 'repair';
+  return 'ok';
 }
 export function sanitizePlayerForRender(p, index = 0) {
   if (!p) return false;
@@ -4342,11 +4372,19 @@ export function spawnHitFx(state, victim, percentDamage, dir = 1, opts = {}) {
   const spec = hitFxSpec(percentDamage);
   state.hitFx = state.hitFx || [];
   state.hitFxCount = (state.hitFxCount || 0) + 1;
+  // Leon 22:01 (Standbild-Bug): Spike/Sweetspot verlaengert
+  // die Dauer - t UND duration muessen denselben Wert haben.
+  // Vorher war t > duration, prog im Draw negativ, der
+  // Ring-Radius negativ und arc() warf jeden Frame, bis
+  // prog aufholte: eingefrorenes Teilbild bei jedem
+  // Spike/Sweetspot-Treffer, Drehen schien zu heilen.
+  const fxDuration = spec.duration *
+    (opts.spike ? 1.45 : opts.sweetspot ? 1.2 : 1);
   const fx = { x: wrapX(opts.point?.x ??
       victim.x + victim.w / 2 - dir * victim.w * 0.28),
     y: opts.point?.y ?? victim.y + victim.h * 0.42,
-    t: spec.duration * (opts.spike ? 1.45 : opts.sweetspot ? 1.2 : 1),
-    duration: spec.duration, radius: spec.radius,
+    t: fxDuration,
+    duration: fxDuration, radius: spec.radius,
     sparks: spec.sparks, ring: spec.ring, font: spec.font,
     damage: percentDamage, dir: dir < 0 ? -1 : 1,
     efficiency: opts.efficiency ?? 1,
@@ -7872,15 +7910,38 @@ if (typeof document !== 'undefined') {
   // jeweiligen Ausrichtung (horizontal 50-160%, vertikal 20-160%).
   let lastFrameAt = performance.now(), renderRepairs = 0,
     repairQueued = false;
+  // Leon 2026-12-29 22:01: Bugs, die nur Drehen heilte,
+  // endgueltig fixen. Drei Ursachenklassen geschlossen:
+  // 1) Verlorene Resize-Events (iOS Toolbar/Miniplayer/
+  //    Tastatur/Rotation): ResizeObserver auf Stage/Frame
+  //    plus Watchdog-Messung alle 250 ms gegen die zuletzt
+  //    angewendete Groesse - kein Event muss mehr ankommen.
+  // 2) Events waehrend eines gequeueten Resize wurden
+  //    verworfen (resizeQueued): jetzt Pending-Flag, der
+  //    letzte Zustand wird immer noch einmal angewendet.
+  // 3) Watchdog mass nur RAF: warf draw() jeden Frame, blieb
+  //    das Standbild. Jetzt zaehlt der letzte erfolgreich
+  //    fertig gezeichnete Frame (lastDrawOkAt).
+  let lastDrawOkAt = performance.now(), drawErrorCount = 0,
+    appliedStageSize = null, lastRepairAt = 0;
   function resetCanvasContext() {
     try {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       ctx.shadowBlur = 0; ctx.filter = 'none';
+      ctx.imageSmoothingEnabled = true;
     } catch {}
+  }
+  function measureStageSize() {
+    const rect = document.getElementById('stage')
+      ?.getBoundingClientRect?.();
+    const vv = window.visualViewport;
+    return sanitizeStageSize(rect?.width, rect?.height,
+      vv?.width, vv?.height, innerWidth, innerHeight);
   }
   function repairRender(reason = 'watchdog') {
     renderRepairs++;
+    lastRepairAt = performance.now();
     document.body.dataset.renderRepairs = String(renderRepairs);
     document.body.dataset.lastRenderRepair = reason;
     try {
@@ -7888,18 +7949,38 @@ if (typeof document !== 'undefined') {
         state.players.forEach((p, i) => sanitizePlayerForRender(p, i));
       camX = null; camXs = [null,null,null,null];
       camY = 0; camYs = [0,0,0,0]; acc = 0; last = performance.now();
-      resizeCanvasToStage(true);
+      // Canvas nur bei echter Groessenabweichung oder
+      // Kontextverlust zuruecksetzen: Force-Resize bei jeder
+      // Reparatur loeschte das Bild und konnte selbst als
+      // Flackern/Standbild wirken.
+      const mismatch = viewportMismatch(appliedStageSize,
+        measureStageSize());
+      resizeCanvasToStage(mismatch ||
+        reason === 'contextlost' || reason === 'contextrestored');
       resetCanvasContext();
       if (state) draw();
       lastFrameAt = performance.now();
-    } catch { resetCanvasContext(); }
+    } catch (err) {
+      drawErrorCount++;
+      document.body.dataset.drawErrors = String(drawErrorCount);
+      document.body.dataset.lastDrawError =
+        String(err?.message || err).slice(0, 160);
+      resetCanvasContext();
+      // Nie das alte Standbild stehen lassen: sichtbarer
+      // Reparatur-Frame statt eingefrorenem Bild.
+      try {
+        ctx.fillStyle = '#0e1626';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#f97316';
+        ctx.font = 'bold 28px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('Bild wird repariert …',
+          canvas.width / 2, canvas.height / 2);
+        lastDrawOkAt = performance.now();
+      } catch {}
+    }
   }
   function resizeCanvasToStage(force = false) {
-    const stage = document.getElementById('stage');
-    const rect = stage?.getBoundingClientRect?.();
-    const vv = window.visualViewport;
-    const stageSize = sanitizeStageSize(rect?.width, rect?.height,
-      vv?.width, vv?.height, innerWidth, innerHeight);
+    const stageSize = measureStageSize();
     const size = canvasSizeForStage(stageSize.width, stageSize.height);
     if (force || Math.abs(canvas.width - size.width) > 1 ||
         Math.abs(canvas.height - size.height) > 1) {
@@ -7910,16 +7991,22 @@ if (typeof document !== 'undefined') {
       if (game3d) { game3d.width = size.width; game3d.height = size.height; }
       resetCanvasContext();
     }
+    appliedStageSize = { width: stageSize.width,
+      height: stageSize.height };
     if (graphics.orientation !== size.orientation) {
       graphics.orientation = size.orientation;
       graphics.zoom = graphics.zoomByOrientation[size.orientation];
       document.body.dataset.orientation = size.orientation;
       document.body.dataset.cameraZoom = String(graphics.zoom);
       dispatchEvent(new CustomEvent('snr-orientation',
-        { detail:{ orientation:size.orientation, zoom:graphics.zoom } }));
+        { detail:{ orientation:size.orientation, zoom:graphics.zoom,
+          width:stageSize.width, height:stageSize.height } }));
     }
     document.body.dataset.orientation = size.orientation;
     document.body.dataset.canvasSize = `${canvas.width}x${canvas.height}`;
+    document.body.dataset.viewportSize =
+      `${Math.round(stageSize.width)}x${Math.round(stageSize.height)}`;
+    document.body.dataset.viewportSource = stageSize.source;
     return size;
   }
   resizeCanvasToStage();
@@ -7928,44 +8015,68 @@ if (typeof document !== 'undefined') {
   // Bei jedem Resize/Orientierungswechsel: Canvas+FOV korrekt,
   // Kamera neu zentrieren, haengende Inputs loesen (stuck),
   // Touch-Sichtbarkeit neu bewerten. iOS meldet die neue
-  // Viewport-Groesse oft erst verzoegert -> zweimal nachziehen.
-  let lastOrientation = graphics.orientation, resizeQueued = false;
+  // Viewport-Groesse oft erst verzoegert -> nachziehen, aber
+  // kein Event geht mehr verloren (Pending statt Verwerfen).
+  let lastOrientation = graphics.orientation, resizeQueued = false,
+    resizePending = false, resizeToken = 0;
+  function applyResize() {
+    const size = resizeCanvasToStage();
+    if (size.orientation !== lastOrientation) {
+      lastOrientation = size.orientation;
+      camX = null; camXs = [null,null,null,null];
+      camY = 0; camYs = [0,0,0,0];
+      clearInputs();
+    }
+    updateTouchDeviceVisibility();
+    resetCanvasContext();
+    try { if (state) draw(); }
+    catch { repairRender('resize-draw'); }
+    lastFrameAt = performance.now();
+  }
   function handleResize() {
-    // iOS feuert Resize/visualViewport in Salven (URL-Leiste,
-    // Rotation): auf einen Frame buendeln statt Canvas mehrfach
-    // zurueckzusetzen, danach sofort neu zeichnen.
-    if (resizeQueued) return;
+    if (resizeQueued) { resizePending = true; return; }
     resizeQueued = true;
+    const token = ++resizeToken;
     requestAnimationFrame(() => {
+      if (token !== resizeToken) return;
       resizeQueued = false;
-      const size = resizeCanvasToStage();
-      if (size.orientation !== lastOrientation) {
-        lastOrientation = size.orientation;
-        camX = null; camXs = [null,null,null,null];
-        camY = 0; camYs = [0,0,0,0];
-        clearInputs();
-      }
-      updateTouchDeviceVisibility();
-      resetCanvasContext();
-      try { if (state) draw(); } catch { repairRender('resize-draw'); }
-      lastFrameAt = performance.now();
+      applyResize();
+      if (resizePending) { resizePending = false; handleResize(); }
     });
-    // RAF selbst kann auf iOS haengen: Fallback zeichnet trotzdem.
-    setTimeout(() => { if (resizeQueued) {
-      resizeQueued = false; repairRender('resize-fallback'); } }, 350);
+    // RAF selbst kann auf iOS haengen: Fallback wendet den
+    // dann aktuellen Stand trotzdem an (nicht nur Reparatur).
+    setTimeout(() => {
+      if (token === resizeToken && resizeQueued) {
+        resizeQueued = false; resizeToken++;
+        applyResize();
+        if (resizePending) { resizePending = false; handleResize(); }
+      }
+    }, 350);
   }
   addEventListener('resize', handleResize);
   addEventListener('orientationchange', () => {
+    handleResize();
     setTimeout(handleResize, 60);
     setTimeout(handleResize, 280);
     setTimeout(handleResize, 600);
   });
   window.visualViewport?.addEventListener?.('resize', handleResize);
   window.visualViewport?.addEventListener?.('scroll', handleResize);
+  // ResizeObserver: meldet jede echte Layout-Aenderung der
+  // Stage, auch wenn iOS kein Window-Resize feuert
+  // (Toolbar ein-/ausfahren, Miniplayer, Tastatur, Split).
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => handleResize());
+    for (const id of ['stage', 'frame']) {
+      const el = document.getElementById(id);
+      if (el) ro.observe(el);
+    }
+  }
   addEventListener('pageshow', () => repairRender('pageshow'));
   addEventListener('focus', () => {
-    if (renderWatchdogDecision(lastFrameAt, performance.now()) ===
-        'repair') repairRender('focus');
+    if (renderWatchdogDecision(lastFrameAt, performance.now(),
+        { lastDrawOkAt }) === 'repair') repairRender('focus');
+    else handleResize();
   });
   for (const el of [canvas, document.getElementById('game3d')]) {
     el?.addEventListener?.('contextlost', e => {
@@ -7973,11 +8084,32 @@ if (typeof document !== 'undefined') {
     el?.addEventListener?.('contextrestored',
       () => repairRender('contextrestored'));
   }
-  // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-41).
+  // Watchdog unabhaengig von RAF und von Events: misst die
+  // Stage selbst und vergleicht mit dem angewendeten Stand.
+  // Verlorenes Resize-Event, falsches Seitenverhaeltnis,
+  // haengendes RAF oder dauerhaft werfendes draw() werden
+  // ohne Drehen geheilt. Scroll-/Zoom-Versatz der Seite
+  // (iOS-Pinch/Tastatur) wird auf 0 zurueckgesetzt, solange
+  // kein Textfeld fokussiert ist.
   setInterval(() => {
-    if (renderWatchdogDecision(lastFrameAt, performance.now(),
-        { visible: !document.hidden }) === 'repair')
+    if (document.hidden) return;
+    const now = performance.now();
+    const vv = window.visualViewport;
+    const editable = ['INPUT','TEXTAREA','SELECT']
+      .includes(document.activeElement?.tagName) ||
+      document.activeElement?.isContentEditable;
+    if (!editable && (Math.abs(scrollX) > 1 ||
+        Math.abs(scrollY) > 1 ||
+        (vv && (Math.abs(vv.offsetLeft) > 1 ||
+          Math.abs(vv.offsetTop) > 1)))) {
+      scrollTo(0, 0);
+      handleResize();
+    }
+    if (viewportMismatch(appliedStageSize, measureStageSize()))
+      handleResize();
+    if (renderWatchdogDecision(lastFrameAt, now,
+        { visible: true, lastDrawOkAt }) === 'repair' &&
+        now - lastRepairAt > 700)
       repairRender('watchdog');
   }, 250);
 
@@ -10205,7 +10337,8 @@ if (typeof document !== 'undefined') {
     if (killVis.active) drawKillLightning(camX);
     for (const fx of state.clashFx || []) { // Clash-Funken (Leon)
       const cx = nearestLoopX(fx.x, camX + view.w / 2) - camX;
-      const prog = 1 - fx.t / 0.30, r = 12 + prog * 42;
+      const prog = Math.max(0, Math.min(1, 1 - fx.t / 0.30)),
+        r = 12 + prog * 42;
       ctx.save(); ctx.globalAlpha = 1 - prog;
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4; ctx.lineCap = 'round';
       for (let i = 0; i < 8; i++) {
@@ -10221,7 +10354,8 @@ if (typeof document !== 'undefined') {
     }
     for (const fx of state.hitFx || []) { // Hit-Burst (Leon online-41)
       const cx = nearestLoopX(fx.x, camX + view.w / 2) - camX;
-      const prog = 1 - fx.t / fx.duration;
+      const prog = Math.max(0, Math.min(1,
+        1 - fx.t / Math.max(0.01, fx.duration || 0.34)));
       const ease = 1 - Math.pow(1 - prog, 3); // ease-out
       const alpha = prog < 0.55 ? 1 : 1 - (prog - 0.55) / 0.45;
       ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
@@ -10708,6 +10842,22 @@ if (typeof document !== 'undefined') {
     if (!Number.isFinite(canvas.width) || canvas.width < 80 ||
         !Number.isFinite(canvas.height) || canvas.height < 80)
       resizeCanvasToStage(true);
+    // Jeder Frame beginnt leer (Leon 22:01): Scheitert ein
+    // Teil, bleibt nie das alte Standbild als Geisterbild.
+    // Sektionen sind isoliert: Ein Fehler in Hintergrund,
+    // HUD oder Kompass friert nie das ganze Bild ein, der
+    // Rest zeichnet weiter und der Fehler wird gezaehlt.
+    ctx.fillStyle = '#0e1626';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const safeDraw = (name, fn) => {
+      try { fn(); } catch (err) {
+        drawErrorCount++;
+        document.body.dataset.drawErrors = String(drawErrorCount);
+        document.body.dataset.lastDrawError =
+          (name + ': ' + String(err?.message || err)).slice(0, 160);
+        resetCanvasContext();
+      }
+    };
     state.players.forEach((p, i) => sanitizePlayerForRender(p, i));
     // Auch direkt gesetzte Positionen (Screenshot/Teleport)
     // duerfen nie im Boden sichtbar sein (Leon).
@@ -10734,6 +10884,7 @@ if (typeof document !== 'undefined') {
         if (vp.player === 0) { camX = cam; camY = camYv; }
       }
       ctx.save();
+      try {
       ctx.beginPath(); ctx.rect(vp.x, vp.y, vp.w, vp.h); ctx.clip();
       ctx.translate(vp.x, vp.y);
       if (photoCam.active) {
@@ -10764,7 +10915,12 @@ if (typeof document !== 'undefined') {
         ctx.fillRect(10, Math.min(94,vp.h-40), tw, 30);
         ctx.fillStyle = '#fff'; ctx.fillText(label, 21, Math.min(115,vp.h-19));
       }
-      ctx.restore();
+      } catch (err) {
+        drawErrorCount++;
+        document.body.dataset.drawErrors = String(drawErrorCount);
+        document.body.dataset.lastDrawError =
+          ('world: ' + String(err?.message || err)).slice(0, 160);
+      } finally { ctx.restore(); resetCanvasContext(); }
     }
     if (viewports.length > 1) { // Trennlinien je Split-Art
       ctx.fillStyle = '#f8fafc';
@@ -10784,12 +10940,12 @@ if (typeof document !== 'undefined') {
         ctx.fillRect(0,canvas.height/2-1,canvas.width,2);
       }
     }
-    drawPercentHud(); // unten mittig, ueber dem Spiel
-    drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges
-    drawSpriteCompasses(); // feste orange Nadel unter Pause
-    drawRoundIntermission(); // Punkt-Animation (Leon)
-    drawCountdown();
-    drawReconnectCounter();
+    safeDraw('percent-hud', drawPercentHud);
+    safeDraw('wonder-hud', drawWonderHud);
+    safeDraw('compass', drawSpriteCompasses);
+    safeDraw('intermission', drawRoundIntermission);
+    safeDraw('countdown', drawCountdown);
+    safeDraw('reconnect', drawReconnectCounter);
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
     const padsNow = navigator.getGamepads
@@ -10875,6 +11031,9 @@ if (typeof document !== 'undefined') {
       resultShown = true; paused = true; clearInputs();
       window.__snrMenus?.result?.(state);
     }
+    // Frame vollstaendig gezeichnet: Watchdog-Referenz.
+    lastDrawOkAt = performance.now();
+    document.body.dataset.lastDrawOk = String(Math.round(lastDrawOkAt));
   }
 
   let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false, blockBreakSeen = 0, blockCrackSeen = 0;
@@ -11522,8 +11681,18 @@ if (typeof document !== 'undefined') {
     lastFrameAt = performance.now();
     // Ein Fehler in Sim/Draw darf nie als Standbild haengen
     // bleiben: reparieren und naechster Frame laeuft weiter.
+    // Reparatur gedrosselt, sonst setzte ein dauerhaft
+    // werfender Frame das Canvas 60x/s zurueck (Flackern).
     try { frameBody(now); }
-    catch { repairRender('frame-error'); }
+    catch (err) {
+      drawErrorCount++;
+      document.body.dataset.drawErrors = String(drawErrorCount);
+      document.body.dataset.lastDrawError =
+        ('frame: ' + String(err?.message || err)).slice(0, 160);
+      if (performance.now() - lastRepairAt > 700)
+        repairRender('frame-error');
+      else { try { if (state) draw(); } catch {} }
+    }
   }
   function frameBody(now) {
     if (!state) return;
@@ -12047,5 +12216,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-79',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-80',{updateViaCache:'none'}).catch(() => {});
 }

@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-79';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-79';
+import { MAPS } from './maps.js?v=online-80';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-80';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-79';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-79';
+  from './device-tts.js?v=online-80';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-80';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-79';
+  from './chat.js?v=online-80';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-79';
+  from './online.js?v=online-80';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,10 +43,10 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-79';
+  from './autosave.js?v=online-80';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-79';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-80';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -151,7 +151,14 @@ const selection = Object.assign({
 // der horizontale Wert; vertikal startet bei 55% und wird ab
 // dann getrennt gespeichert. Drehen ueberschreibt nie den
 // Wert der anderen Ausrichtung.
-let fovOrientationNow=fovOrientation(innerWidth,innerHeight);
+const viewportSizeNow=()=>{
+  const vv=window.visualViewport;
+  const w=vv?.width>=80?vv.width:innerWidth;
+  const h=vv?.height>=80?vv.height:innerHeight;
+  return {width:w,height:h};
+};
+let fovOrientationNow=fovOrientation(
+  viewportSizeNow().width,viewportSizeNow().height);
 selection.zoomByOrientation=normalizeFovByOrientation(
   selection.zoomByOrientation,selection.zoom);
 selection.zoom=selection.zoomByOrientation[fovOrientationNow];
@@ -191,8 +198,10 @@ const fovLabelNow=()=>'👁 FOV (Kamera · '+
 const fovFmtNow=v=>`${Math.round(v*100)}%`+
   (Math.abs(v-fovSpecNow().def)<1e-9?' (Standard)'
     :Math.abs(v-fovSpecNow().min)<1e-9?' (Minimum)':'');
-function syncFovOrientation(){
-  const next=fovOrientation(innerWidth,innerHeight);
+function syncFovOrientation(forced){
+  const vp=viewportSizeNow();
+  const next=(forced==='portrait'||forced==='landscape')?forced
+    :fovOrientation(vp.width,vp.height);
   selection.zoomByOrientation=normalizeFovByOrientation(
     selection.zoomByOrientation,selection.zoomByOrientation?.landscape);
   if(next!==fovOrientationNow){
@@ -1557,23 +1566,37 @@ function refreshGraphics(){
   }
   applyGraphics();
 }
-// Drehen: FOV auf gespeicherten Wert der neuen Ausrichtung,
-// Regler-Bereich/Label mitziehen, Scrollposition nicht anfassen.
-let fovResizeTimer=null;
-addEventListener('resize',()=>{
+// Drehen/Viewport (Leon 22:01, Bugs nur per Drehen heilbar):
+// FOV, Touch-Layout, HUD und Menues folgen JEDEM iOS-Signal
+// (resize, orientationchange, visualViewport, snr-orientation
+// aus basic.js), nicht nur window-resize. Vorher blieben
+// Touch-Knoepfe/HUD im alten Format, wenn iOS nur
+// visualViewport meldete, und syncFovOrientation las
+// veraltete inner*-Werte und drehte die Ausrichtung zurueck.
+let fovResizeTimer=null, forcedOrientation=null;
+function refreshViewportUi(){
   clearTimeout(fovResizeTimer);
   fovResizeTimer=setTimeout(()=>{
-    const before=fovOrientationNow;
-    syncFovOrientation();
+    syncFovOrientation(forcedOrientation);
+    forcedOrientation=null;
     refreshGraphics(); refreshAudio(); refreshSettings();
     applyTouchLayout();
     if(screen==='hudConfig') renderHudConfig();
+    updateMenuBackTop();
   },40);
-});
+}
+addEventListener('resize',refreshViewportUi);
 addEventListener('orientationchange',()=>{
-  setTimeout(()=>{ syncFovOrientation(); refreshGraphics(); },80);
+  refreshViewportUi();
+  setTimeout(refreshViewportUi,280);
 });
-addEventListener('snr-orientation',()=>refreshGraphics());
+window.visualViewport?.addEventListener?.('resize',refreshViewportUi);
+window.visualViewport?.addEventListener?.('scroll',refreshViewportUi);
+addEventListener('snr-orientation',e=>{
+  forcedOrientation=e.detail?.orientation||null;
+  refreshViewportUi();
+});
+addEventListener('pageshow',refreshViewportUi);
 $('graphicsButton')?.addEventListener('click',()=>{
   graphicsReturn='settings'; showScreen('graphics');});
 
@@ -2165,7 +2188,8 @@ $('hudResetPlayer')?.addEventListener('click',()=>{
 $('hudResetAll')?.addEventListener('click',()=>{
   selection.hudByPlayer=normalizeHudByPlayer();
   saveHud(); renderHudConfig(); toast('HUD alle Spieler: Standard');});
-addEventListener('resize',()=>{ if(screen==='hudConfig') renderHudConfig(); });
+window.visualViewport?.addEventListener?.('resize',()=>{
+  if(screen==='hudConfig') renderHudConfig(); });
 
 $('itemsButton')?.addEventListener('click',()=>{panelReturn=null;showScreen('items');});
 $('controlsButton')?.addEventListener('click',()=>{controlsReturn='settings';showScreen('controlsHub');});
@@ -2429,7 +2453,8 @@ for(const layout of touchLayouts){
 const touchSizeFactor=(w,h)=>w<h?Math.max(.62,Math.min(1,w/760)):1;
 function applyTouchLayout(){
   const layout=touchLayouts[0]; // Touch-Steuerung im Spiel = Spieler 1
-  const factor=touchSizeFactor(innerWidth,innerHeight);
+  const vp=viewportSizeNow();
+  const factor=touchSizeFactor(vp.width,vp.height);
   document.querySelectorAll('[data-touch]').forEach(btn=>{
     const v=layout[btn.dataset.touch]; if(!v) return;
     btn.style.position='absolute';
@@ -7465,4 +7490,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-79',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-80',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -444,7 +444,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
 }
 console.log(`attack-spec tests ${n} ok`);
 
-// online-79 Hit-Feedback: Burst/Ring/Zahl skaliert mit
+// online-80 Hit-Feedback: Burst/Ring/Zahl skaliert mit
 // Schaden, rein visuell (Percent/Physics unveraendert).
 {
   const small=hitFxSpec(5), big=hitFxSpec(60), cap=hitFxSpec(999);
@@ -465,12 +465,24 @@ console.log(`attack-spec tests ${n} ok`);
   ok(s.hitFx.length===0,'Hit-FX fadet komplett weg');
   ok(spawnHitFx(s,v,0,1)===null&&s.hitFx.length===0,
     'Kein Hit-FX ohne Prozent-Schaden');
+  // Leon 22:01 Standbild: Spike/Sweetspot-t darf nie groesser
+  // als duration sein, sonst prog<0, Ring-Radius negativ,
+  // arc() wirft und friert das Bild ein.
+  for(const opts of [{spike:true},{sweetspot:true},{}]){
+    const fx=spawnHitFx(s,v,14,1,opts);
+    ok(fx&&fx.t===fx.duration&&fx.t>0,
+      'Hit-FX t===duration '+JSON.stringify(opts));
+    const prog=Math.max(0,Math.min(1,1-fx.t/fx.duration));
+    const ease=1-Math.pow(1-prog,3);
+    ok(6+ease*fx.ring>=0,'Ring-Radius nie negativ');
+    s.hitFx.length=0;
+  }
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
   ok(basic.includes('Hit-Burst (Leon online-41)')&&
      basic.includes('hitSquash')&&basic.includes('klingt sanft aus'),
     'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
 }
-console.log(`hit-fx online-79 tests ok`);
+console.log(`hit-fx online-80 tests ok`);
 
 // Hitbox-Indikatoren entfernt (Leon): keine gestrichelte
 // gelbe Linie um Character, kein roter Rahmen bei Schlaegen;

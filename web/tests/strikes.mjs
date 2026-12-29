@@ -112,6 +112,6 @@ for (const side of [1]) {
   ok(basic.includes('Slide 💋'), 'HUD zeigt Slide');
   ok(html.includes('Slide') && html.includes('Kuss-Sound'),
      'Hilfe erklaert Slide + Kuss');
-  ok(html.includes('online-79') && sw.includes('online-79'), 'Cache-Bust online-79');
+  ok(html.includes('online-80') && sw.includes('online-80'), 'Cache-Bust online-80');
 }
 console.log(`strikes tests ${n} ok`);

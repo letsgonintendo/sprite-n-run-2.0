@@ -5,6 +5,10 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; padding: 0; height: 100%;
+  /* iOS-Toolbar/Miniplayer (Leon 22:01): dvh folgt der
+     sichtbaren Hoehe, 100% blieb auf dem alten Stand und
+     erst Drehen zwang Safari zum Neu-Layout. */
+  height: 100dvh;
   overflow: hidden; overscroll-behavior: none;
   background: #0e1626; color: #fff;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -20,6 +24,7 @@ html, body {
 body.editor-open #backdrop { display: block; }
 .frame {
   position: fixed; z-index: 1; inset: 0;
+  width: 100dvw; height: 100dvh;
   display: flex; flex-direction: column;
   overflow: hidden;
   background: #0e1626;

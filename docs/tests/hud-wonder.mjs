@@ -186,7 +186,8 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      css.includes('pointer-events:none') &&
      css.includes('body.playing:not(.menu-open):not(.game-photo) .sprite-compass{display:block}'),
      'Nadel 60px, transparent, unter Pause, im Gameplay sichtbar');
-  ok(basic.includes('drawWonderHud(); // Leben/Muenzen/Sprites oben als Badges\n    drawSpriteCompasses();'),
+  ok(basic.includes("safeDraw('wonder-hud', drawWonderHud)") &&
+     basic.includes("safeDraw('compass', drawSpriteCompasses)"),
      'Nadel wird jeden Frame als festes HUD aktualisiert');
   ok(basic.includes('Touch-Elemente bleiben nur fuer Touch-Spieler') &&
      css.includes('body.touch-device-hidden .touch-layer'),
@@ -196,8 +197,8 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('online-79') && sw.includes('online-79') &&
-     basic.includes('online-79'), 'Cache-Bust online-79');
+  ok(html.includes('online-80') && sw.includes('online-80') &&
+     basic.includes('online-80'), 'Cache-Bust online-80');
   ok(basic.includes('drawSpeakingRing') &&
      basic.includes('voiceHudState'),
      'In-Game Sprech-Ring gruen blinkend');
