@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-67';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-68';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-67';
+  from './art.js?v=online-68';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-67';
+  from './online.js?v=online-68';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1453,10 +1453,12 @@ export const DEATH_HOLE_SPEC = Object.freeze({
 export const deathHoleDeathY = hole =>
   hole.top + 2 * UNIT + DEATH_HOLE_SPEC.deathBelowMap;
 const deathHoleCache = new Map();
-export function deathHolesForMap(map, avoidPortals = true) {
+export function deathHolesForMap(map, avoidPortals = true, portalPairCount = 3) {
   if (!map?.grid?.length || map.id === 'arena') return [];
-  if (avoidPortals && deathHoleCache.has(map.id))
-    return deathHoleCache.get(map.id);
+  const portalCount = clampPortalPairCount(portalPairCount);
+  const cacheKey = `${map.id}:${portalCount}`;
+  if (avoidPortals && deathHoleCache.has(cacheKey))
+    return deathHoleCache.get(cacheKey);
   const grid = map.grid, W = map.width, gy = grid.length - 2;
   const chAt = (tx, ty) => ty < 0 || ty >= grid.length ? '.'
     : grid[ty][((tx % W) + W) % W];
@@ -1476,7 +1478,7 @@ export function deathHolesForMap(map, avoidPortals = true) {
   for (const h of holes)
     if (spawns.some(sp => Math.abs(h.tx + h.width / 2 - sp) < 5))
       h.covered = true;
-  const portalTx = avoidPortals ? portalPairsForMap(map)
+  const portalTx = avoidPortals ? portalPairsForMap(map, portalCount)
     .flatMap(q => [q.a, q.b]).filter(q => q.orient === 'floor')
     .map(q => Math.floor(q.x / UNIT)) : [];
   const ladderTx = (map.ladders || [])
@@ -1492,7 +1494,7 @@ export function deathHolesForMap(map, avoidPortals = true) {
     [0, 1, 2].every(i => chAt(tx + i, gy) === '#' &&
       chAt(tx + i, gy + 1) === '#') && clearAbove(tx, loose) &&
     !spawns.some(sp => Math.abs(tx + 1 - sp) < (loose ? 4 : 5)) &&
-    !portalTx.some(px => Math.abs(tx + 1 - px) < 3) &&
+    !portalTx.some(px => Math.abs(tx + 1 - px) < (loose ? 2 : 3)) &&
     (covered || !ladderTx.some(lx => tx <= lx && lx <= tx + 2)) &&
     !holes.some(h => tx < h.tx + h.width + (loose ? 2 : 3) &&
       h.tx < tx + (loose ? 5 : 6));
@@ -1550,7 +1552,7 @@ export function deathHolesForMap(map, avoidPortals = true) {
     h.x = h.tx * UNIT; h.w = h.width * UNIT;
     h.top = gy * UNIT; h.cx = h.x + h.w / 2;
   }
-  if (avoidPortals) deathHoleCache.set(map.id, holes);
+  if (avoidPortals) deathHoleCache.set(cacheKey, holes);
   return holes;
 }
 export function deathHoleAtTile(map, tx, ty) {
@@ -1917,13 +1919,21 @@ export const PORTAL_PAIR_DEFS = Object.freeze([
   { symbol: '\u2605', dark: '#c2410c', light: '#fdba74' },
   { symbol: '\u25c6', dark: '#1d4ed8', light: '#93c5fd' },
   { symbol: '\u2665', dark: '#7e22ce', light: '#d8b4fe' },
+  { symbol: '\u2663', dark: '#15803d', light: '#86efac' },
+  { symbol: '\u2660', dark: '#be185d', light: '#f9a8d4' },
 ]);
+// Portal-Regler (Leon 2026-12-29 17:16): 0 = aus, bis
+// maximal 5 Portalpaare. Standard 3 wie bisher.
+export const clampPortalPairCount = v =>
+  v === undefined || v === null || v === '' ? 3
+    : Math.max(0, Math.min(5, Math.round(Number(v) || 0)));
 export const PORTAL_SPEC = Object.freeze({
   cooldown: 0.25, rhythm: 3.8, mouthHalfWidth: 48, mouthHalfHeight: 18,
   suckTime: 0.38, exitVy: -620, exitDownVy: 560,
 });
-export function portalPairsForMap(map) {
-  if (!map?.grid?.length || map.id === 'arena') return [];
+export function portalPairsForMap(map, pairCount = 3) {
+  const wanted = clampPortalPairCount(pairCount);
+  if (!wanted || !map?.grid?.length || map.id === 'arena') return [];
   const grid = map.grid, W = map.width;
   const groundTy = grid.length - 2;
   const chAt = (tx, ty) => ty < 0 || ty >= grid.length ? '.'
@@ -1957,20 +1967,26 @@ export function portalPairsForMap(map) {
   const spawns = map.spawns || [];
   const used = [];
   const pick = (list, frac) => {
-    let best = null, bestScore = 1e9;
-    for (const c of list) {
-      if (spawns.some(sp => Math.abs(c.tx - sp) < 5)) continue;
-      if (used.some(u => Math.abs(u.tx - c.tx) < 2 ||
-          (Math.abs(u.tx - c.tx) < 6 &&
-           Math.abs(u.ty - c.ty) < 4))) continue;
-      const score = Math.abs(c.tx / W - frac) * W;
-      if (score < bestScore) { bestScore = score; best = c; }
+    // Bis 5 Paare (10 Loecher) muessen auf jeder Map Platz
+    // finden: erst grosszuegige Abstaende/Spawn-Schutz,
+    // dann schrittweise enger - aber nie dieselbe Stelle.
+    for (const [spawnDist, nearDist] of [[5, 6], [4, 4], [2, 2.1]]) {
+      let best = null, bestScore = 1e9;
+      for (const c of list) {
+        if (spawns.some(sp => Math.abs(c.tx - sp) < spawnDist)) continue;
+        if (used.some(u => Math.abs(u.tx - c.tx) < 2 ||
+            (Math.abs(u.tx - c.tx) < nearDist &&
+             Math.abs(u.ty - c.ty) < 4))) continue;
+        const score = Math.abs(c.tx / W - frac) * W;
+        if (score < bestScore) { bestScore = score; best = c; }
+      }
+      if (best) { used.push(best); return best; }
     }
-    if (best) used.push(best);
-    return best;
+    return null;
   };
-  const count = W >= 70 ? 3 : 2;
-  const spots = [[0.10, 0.55], [0.38, 0.86], [0.68, 0.24]];
+  const count = wanted;
+  const spots = [[0.08, 0.58], [0.30, 0.84], [0.52, 0.16],
+    [0.72, 0.38], [0.90, 0.64]];
   const pairs = [];
   for (let i = 0; i < count; i++) {
     const aSpot = pick(floorC, spots[i][0]);
@@ -1998,8 +2014,8 @@ export function portalPairsForMap(map) {
   }
   return pairs;
 }
-export function portalListForMap(map) {
-  return portalPairsForMap(map).flatMap(pair => [pair.a, pair.b]);
+export function portalListForMap(map, pairCount = 3) {
+  return portalPairsForMap(map, pairCount).flatMap(pair => [pair.a, pair.b]);
 }
 function portalTouched(p, portal, prev = null) {
   // Leon 16:53: Egal welche Ausfuehrung - wer den Eingang
@@ -2025,7 +2041,7 @@ function portalTouched(p, portal, prev = null) {
 }
 export function updatePortals(state, dt) {
   if (!state) return false;
-  if (!state.portals) state.portals = portalPairsForMap(state.map);
+  if (!state.portals) state.portals = portalPairsForMap(state.map, state.portalPairCount);
   state.portalFx = (state.portalFx || [])
     .filter(fx => (fx.t -= dt) > 0);
   let teleported = false;
@@ -2117,14 +2133,14 @@ export function updatePortals(state, dt) {
   return teleported;
 }
 
-export function makeEnemies(map, count, spawns = [], level = MINI_ENEMY_SPEC.botLevel) {
+export function makeEnemies(map, count, spawns = [], level = MINI_ENEMY_SPEC.botLevel, portalPairCount = 3) {
   const n = Math.max(0, Math.min(50, Math.round(count ?? 6)));
   if (!n) return [];
   const enemyLevel = clampEnemyLevel(level);
   const enemyHp = enemyHpForLevel(enemyLevel);
   const roster = ENEMY_ROSTERS[map.id] ||
     ['ground','flyer','ground','ground','flyer','ghost'];
-  const portalPairs = portalPairsForMap(map);
+  const portalPairs = portalPairsForMap(map, portalPairCount);
   const usedPortalPairs = new Set();
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -2133,7 +2149,7 @@ export function makeEnemies(map, count, spawns = [], level = MINI_ENEMY_SPEC.bot
     for (const sp of spawns) if (Math.abs(tile - sp) < 3) tile += 4;
     // Boden-Gegner nie in einem offenen Todesloch spawnen.
     if (!['portal','flyer','ghost'].includes(type))
-      for (const h of deathHolesForMap(map))
+      for (const h of deathHolesForMap(map, true, portalPairCount))
         if (!h.covered && tile >= h.tx && tile < h.tx + h.width)
           tile = h.tx + h.width + 1;
     tile = ((tile % map.width) + map.width) % map.width;
@@ -2256,6 +2272,7 @@ export function makeState(mode = 'cpu', options = {}) {
     coinCount: clampSetting(options.coinCount, 0, 50, 12),
     enemyCount: clampSetting(options.enemyCount, 0, 50, 0),
     enemyLevel: clampEnemyLevel(options.enemyLevel),
+    portalPairCount: clampPortalPairCount(options.portalPairCount),
     rouletteRate: [4.5,7,10].includes(Number(options.rouletteRate))
       ? Number(options.rouletteRate) : 7,
     customMoves: options.customMoves !== false,
@@ -2315,10 +2332,14 @@ export function makeState(mode = 'cpu', options = {}) {
     voiceVolume: Math.max(0, Math.min(1, (options.voiceVolume ?? 100) / 100)),
     players, projectiles: [],
     enemyCount: settings.enemyCount, enemyLevel: settings.enemyLevel,
-    portals: portalPairsForMap(map), portalFx: [], portalCount: 0,
-    deathHoles: deathHolesForMap(map), deathFx: [], deathCount: 0,
+    portalPairCount: settings.portalPairCount,
+    portals: portalPairsForMap(map, settings.portalPairCount),
+    portalFx: [], portalCount: 0,
+    deathHoles: deathHolesForMap(map, true, settings.portalPairCount),
+    deathFx: [], deathCount: 0,
     enemies: makeEnemies(map, settings.enemyCount,
-      map.spawns || [5, 34], settings.enemyLevel),
+      map.spawns || [5, 34], settings.enemyLevel,
+      settings.portalPairCount),
     bombs: [], explosions: [],
     // Item-Boxen: Map key -> Sekunden bis sie wieder aktiv ist
     usedItems: new Map(), brokenBlocks: new Map(), blockBreakFx: [],
@@ -2792,9 +2813,11 @@ export function resetRound(state) {
   state.droppedSprites = []; state.emptyCans = []; state.usedItems = new Map();
   state.blockBumps = new Map(); state.itemFlights = []; state.chestFx = [];
   state.brokenBlocks = new Map(); state.blockBreakFx = []; syncBrokenBlocks(state);
-  state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34], state.enemyLevel);
-  state.portals = portalPairsForMap(map); state.portalFx = [];
-  state.deathHoles = deathHolesForMap(map); state.deathFx = [];
+  state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34], state.enemyLevel, state.portalPairCount);
+  state.portals = portalPairsForMap(map, state.portalPairCount);
+  state.portalFx = [];
+  state.deathHoles = deathHolesForMap(map, true, state.portalPairCount);
+  state.deathFx = [];
   if (state.randomMap)
     state.coins = coinsForMap(map, state.settings?.coinCount ?? 12);
   else for (const coin of state.coins || []) { coin.taken = false; coin.respawnT = 0; }
@@ -2890,7 +2913,8 @@ export function resetMapObjects(state) {
     coin.taken = false; coin.respawnT = 0; // alle Muenzen zurueck
   }
   state.enemies = makeEnemies(state.map, state.enemyCount ?? 0,
-    state.map?.spawns || [5, 34], state.enemyLevel); // Gegner auf Spawn
+    state.map?.spawns || [5, 34], state.enemyLevel,
+    state.portalPairCount); // Gegner auf Spawn
   state.emptyCans = []; state.projectiles = [];
   state.bombs = []; state.explosions = [];
   state.droppedSprites = []; // andere gedroppte Sprites sind Objekte
@@ -3228,7 +3252,7 @@ function updateCollectibles(state, dt) {
 export function updateDeathHoles(state, dt) {
   if (!state) return false;
   setActiveMap(state.map || state.mapId || 'arena');
-  if (!state.deathHoles) state.deathHoles = deathHolesForMap(state.map);
+  if (!state.deathHoles) state.deathHoles = deathHolesForMap(state.map, true, state.portalPairCount);
   state.deathFx = (state.deathFx || []).filter(fx => (fx.t -= dt) > 0);
   const holes = state.deathHoles;
   if (!holes.length) return false;
@@ -5098,7 +5122,7 @@ export function botInput(state, dt, botPlayerId = 1) {
   // rettet sich in der Luft per Steuern/Doppelsprung. Niedrige
   // Stufen machen dabei Fehler (menschlich), Stufe 10 nie.
   {
-    const holes = (state.deathHoles || deathHolesForMap(state.map))
+    const holes = (state.deathHoles || deathHolesForMap(state.map, true, state.portalPairCount))
       .filter(h => deathHoleOpen(state, h));
     const cx = me.x + me.w / 2, feet = me.y + me.h;
     for (const h of holes) {
@@ -7993,7 +8017,7 @@ if (typeof document !== 'undefined') {
     // Portale (Leon 15:26): horizontale Loecher im Boden oder
     // unter Plattformen, Symbol + dunkel/hell-Farbe je Paar,
     // Augen nur am Gegner-Ausgang A.
-    for (const pair of killVis.active ? [] : state.portals || portalPairsForMap(activeMap)) {
+    for (const pair of killVis.active ? [] : state.portals || portalPairsForMap(activeMap, state.portalPairCount)) {
       for (const portal of [pair.a, pair.b]) {
         const px = nearestLoopX(portal.x, camX + view.w / 2) - camX;
         if (px < visL - 90 || px > visR + 90) continue;
@@ -8045,7 +8069,7 @@ if (typeof document !== 'undefined') {
     // Warnstreifen markieren die Gefahr. KEIN Totenkopf-
     // Symbol ueber Loechern (Leon 16:53).
     for (const hole of killVis.active ? []
-        : state.deathHoles || deathHolesForMap(activeMap)) {
+        : state.deathHoles || deathHolesForMap(activeMap, true, state.portalPairCount)) {
       const hx = nearestLoopX(hole.cx, camX + view.w / 2) - camX;
       if (hx < visL - 160 || hx > visR + 160) continue;
       const open = deathHoleOpen(state, hole);
@@ -9849,7 +9873,8 @@ if (typeof document !== 'undefined') {
       };
       start('online', cfg.names, { ...(cfg.options || {}),
         localPlayer, enemyCount: cfg.options?.enemyCount ?? 0,
-        enemyLevel: cfg.options?.enemyLevel });
+        enemyLevel: cfg.options?.enemyLevel,
+        portalPairCount: cfg.options?.portalPairCount });
       return onlineSync;
     },
     onlineRemoteInput: (frame, mask) =>
@@ -9976,12 +10001,14 @@ if (typeof document !== 'undefined') {
         spritesToWin:sel.starsToWin, roundsToWin:sel.roundsToWin,
         lives:sel.lives, botLevel:sel.botLevel,
         coinCount:sel.coinCount, enemyCount:sel.enemyCount,
-        enemyLevel:sel.enemyLevel,
+        enemyLevel:sel.enemyLevel, portalPairCount:sel.portalPairCount,
         rouletteRate:sel.rouletteRate, customMoves:sel.customMoves,
         itemRules:sel.itemRules, startPercent:sel.startPercent,
         characters:state.players.map(pl=>pl.charId) });
+      const rebuildPortals =
+        next.portalPairCount !== state.portalPairCount;
       const rebuildEnemies = next.enemyCount !== state.enemyCount ||
-        next.enemyLevel !== state.enemyLevel;
+        next.enemyLevel !== state.enemyLevel || rebuildPortals;
       const rebuildCoins = next.settings.coinCount !== state.settings?.coinCount;
       state.soundOn = sel.sound !== false;
       state.soundVolume = Math.max(0, Math.min(1,
@@ -9994,11 +10021,19 @@ if (typeof document !== 'undefined') {
         customMoves:next.customMoves, mapPreviewMode:next.mapPreviewMode,
         itemRules:next.itemRules, settings:next.settings,
         startPercent:next.startPercent,
-        enemyCount:next.enemyCount, enemyLevel:next.enemyLevel });
+        enemyCount:next.enemyCount, enemyLevel:next.enemyLevel,
+        portalPairCount:next.portalPairCount });
       for (const pl of state.players) pl.lives = next.livesSetting;
       if (rebuildEnemies) state.enemies = next.enemies;
+      if (rebuildPortals) {
+        state.portals = next.portals; state.portalFx = [];
+        state.deathHoles = next.deathHoles;
+        for (const pl of state.players) {
+          pl.portalSuck = null; pl.portalInside = ''; pl.portalCd = 0;
+        }
+      }
       if (rebuildCoins) state.coins = next.coins;
-      state.message = `Einstellungen: ${state.spritesToWin} Sprites · ${state.roundsToWin} Rundensiege · ${state.livesSetting>=100?'∞':state.livesSetting} Leben · ${state.enemyCount} Gegner · ${next.settings.coinCount} Münzen`;
+      state.message = `Einstellungen: ${state.spritesToWin} Sprites · ${state.roundsToWin} Rundensiege · ${state.livesSetting>=100?'∞':state.livesSetting} Leben · ${state.enemyCount} Gegner · ${next.settings.coinCount} Münzen · ${next.portalPairCount} Portalpaare`;
     },
     setHudConfig: (hudByPlayer) => {
       graphics.hudByPlayer = normalizeHudByPlayer(hudByPlayer);
@@ -10110,5 +10145,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-67',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-68',{updateViaCache:'none'}).catch(() => {});
 }

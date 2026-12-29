@@ -3,12 +3,17 @@
 // beidseitig, Gegner nur Seite A fester Rhythmus.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, portalPairsForMap, updatePortals,
-  updateEnemies, PORTAL_SPEC } from '../src/basic.js';
+  updateEnemies, PORTAL_SPEC, clampPortalPairCount } from '../src/basic.js';
 import { MAPS } from '../src/maps.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
+ok(clampPortalPairCount()===3&&clampPortalPairCount(0)===0&&
+   clampPortalPairCount(5)===5&&clampPortalPairCount(99)===5&&
+   clampPortalPairCount(-2)===0,'Portal-Regler 0-5, Standard 3');
 for (const map of MAPS) {
-  const pairs=portalPairsForMap(map);
-  ok(pairs.length>=2&&pairs.length<=3,map.id+' 2-3 Portalpaare: '+pairs.length);
+  for (let count=0;count<=5;count++)
+    ok(portalPairsForMap(map,count).length===count,
+      map.id+' exakt '+count+' Portalpaare');
+  const pairs=portalPairsForMap(map,5);
   ok(new Set(pairs.map(q=>q.symbol)).size===pairs.length,
     map.id+' jedes Paar eigenes Symbol');
   for (const q of pairs) {
@@ -129,5 +134,20 @@ const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 ok(basic.includes('portalsuck:[900,240')&&basic.includes('portalpeek'),
   'Sog-, Portal- und Peek-Sound');
-ok(html.includes('dunkel-Orange gehört zu')&&html.includes('niemals auf')&&html.includes('Egal, welche Ausführung'),'Hilfe erklaert Portale');
+ok(html.includes('0–5 Portalpaare')&&html.includes('dunkel-Orange gehört zu')&&html.includes('niemals auf')&&html.includes('Egal, welche Ausführung'),'Hilfe erklaert Portale');
+const menus=fs.readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
+ok(menus.includes("key:'portalPairCount'")&&menus.includes('numeric:[0,5]')&&
+   menus.includes('portalPairCount:selection.portalPairCount')&&
+   menus.includes('portalPairCount:cfg.portalPairCount')&&
+   menus.includes('syncOnlineHostConfig')&&menus.includes('Portalpaare'),
+  'Spieleinstellungen-Regler + AutoSave-Auswahl + Host/Lobby-Sync');
+{
+  const off=makeState('2p',{mapId:'pipes',enemyCount:12,portalPairCount:0});
+  ok(off.portalPairCount===0&&off.portals.length===0&&
+     !off.enemies.some(e=>e.type==='portal'),
+    '0 = Portale aus, keine Portal-Waechter');
+  const five=makeState('2p',{mapId:'pipes',enemyCount:12,portalPairCount:5});
+  ok(five.portalPairCount===5&&five.portals.length===5,
+    '5 Portalpaare im Spiel-State');
+}
 console.log(`portals tests ${n} ok`);

@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-67';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-67';
+import { MAPS } from './maps.js?v=online-68';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-68';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-67';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-67';
+  from './device-tts.js?v=online-68';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-68';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-67';
+  from './chat.js?v=online-68';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-67';
+  from './online.js?v=online-68';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,9 +43,9 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-67';
+  from './autosave.js?v=online-68';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
-  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-67';
+  clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=online-68';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -99,6 +99,10 @@ const SETTING_DEFS = [
   // wie Bot-Stufe, Standard 4. Ab 6 = 2 Hits, ab 9 = 3 Hits.
   {key:'enemyLevel',label:'👾 Gegner-Schwierigkeit',numeric:[1,10],
    fmt:v=>`Stufe ${v} · ${v>=9?3:v>=6?2:1} Hit${v>=6?'s':''}`},
+  // Portale an/aus + Anzahl (Leon 17:16): Regler wie alle
+  // anderen, 0 = aus, maximal 5 Portalpaare.
+  {key:'portalPairCount',label:'🌀 Portalpaare',numeric:[0,5],
+   fmt:v=>v===0?'Aus':`${v} Paar${v===1?'':'e'}`},
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
 ];
 // Auto-Save (Leon): fehlende Konfig aus Snapshot exakt
@@ -134,7 +138,8 @@ const selection = Object.assign({
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
-  coinCount:12, enemyCount:6, enemyLevel:4, mapPreviewMode:'hold',
+  coinCount:12, enemyCount:6, enemyLevel:4, portalPairCount:3,
+  mapPreviewMode:'hold',
   itemRules:{dose:'both',coin:'both'},
 }, store.get('selection',{}));
 // FOV je Ausrichtung (Leon): alter gespeicherter zoom-Wert ist
@@ -154,6 +159,8 @@ if(store.get('selection',{}).sfxVolume===0) selection.sfxVolume=0;
 if(store.get('selection',{}).musicVolume===0) selection.musicVolume=0;
 selection.hudByPlayer=normalizeHudByPlayer(selection.hudByPlayer);
 selection.enemyLevel=Math.max(1,Math.min(10,Math.round(selection.enemyLevel)||4));
+selection.portalPairCount=selection.portalPairCount===undefined?3:
+  Math.max(0,Math.min(5,Math.round(Number(selection.portalPairCount)||0)));
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
 selection.botLevels=[0,1,2,3].map(i=>Math.max(1,Math.min(10,
@@ -534,6 +541,7 @@ function startMatch(){
       botLevel:selection.botLevel, botLevels:selection.botLevels,
       botSlots:slotModel().cpus, coinCount:selection.coinCount,
       enemyCount:selection.enemyCount, enemyLevel:selection.enemyLevel,
+      portalPairCount:selection.portalPairCount,
       rouletteRate:selection.rouletteRate,
       customMoves:selection.customMoves,
       mapPreviewMode:selection.mapPreviewMode,
@@ -1353,6 +1361,7 @@ function setNumeric(key,value){
   selection[key]=Math.max(def.numeric[0],Math.min(def.numeric[1],Math.round(value)));
   saveSelection(); refreshSettings(); applyMusic();
   window.__snr2?.applyMatchSettings?.(selection);
+  syncOnlineHostConfig();
 }
 function setRange(key,percent){
   const def=SETTING_DEFS.find(d=>d.key===key); if(!def?.range) return;
@@ -1382,6 +1391,7 @@ function adjustSetting(key,dir){
     selection[key]=def.values[(i+dir+def.values.length)%def.values.length];
     saveSelection(); refreshSettings(); refreshGraphics(); applyMusic();
     window.__snr2?.applyMatchSettings?.(selection);
+    syncOnlineHostConfig();
     if(['showTranscriptMessages','showChatMessages','hearTts']
         .includes(key)){
       applyChatVisibilitySettings();
@@ -3881,6 +3891,7 @@ function onlineHostConfig(){
     roundsToWin:selection.roundsToWin, lives:selection.lives,
     coinCount:selection.coinCount, enemyCount:selection.enemyCount,
     enemyLevel:selection.enemyLevel,
+    portalPairCount:selection.portalPairCount,
     rouletteRate:selection.rouletteRate,
     customMoves:selection.customMoves,
     mapPreviewMode:selection.mapPreviewMode,
@@ -3888,13 +3899,23 @@ function onlineHostConfig(){
     startPercent:selection.startPercent,
     seed:Math.floor(Math.random()*1e9)+1 };
 }
+function syncOnlineHostConfig(){
+  // Host aendert Spieleinstellungen (z. B. Portalpaare) in
+  // der Lobby/im Hintergrund: Gast sieht sofort denselben
+  // Stand, Start nutzt ohnehin onlineHostConfig().
+  if(onlineRole==='host'&&onlineSession&&!onlineMatchRunning){
+    onlineSession.send({type:'config',config:onlineHostConfig()});
+    renderOnlineLobby();
+  }
+}
 function onlineSettingsText(cfg){
   if(!cfg) return '';
   return `Spieleinstellungen vom Host: ${cfg.course} · ${cfg.spritesToWin} Sprites · `+
     `${cfg.roundsToWin} Rundensiege · `+
     `${cfg.lives>=100?'∞':cfg.lives} Leben · `+
     `${cfg.startPercent<=0?'ohne % (1 Treffer)':cfg.startPercent+' % Start'} · `+
-    `${cfg.enemyCount} Gegner (Stufe ${cfg.enemyLevel ?? 4}) · ${cfg.coinCount} Münzen`;
+    `${cfg.enemyCount} Gegner (Stufe ${cfg.enemyLevel ?? 4}) · ${cfg.coinCount} Münzen · `+
+    `${(cfg.portalPairCount ?? 3)===0?'Portale aus':(cfg.portalPairCount ?? 3)+' Portalpaare'}`;
 }
 function onlineVisibilityEntry(){
   return ONLINE_VISIBILITIES.find(v=>v[0]===onlineVisibility)
@@ -4296,7 +4317,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       spritesToWin:cfg.spritesToWin,
       roundsToWin:cfg.roundsToWin, lives:cfg.lives,
       coinCount:cfg.coinCount, enemyCount:cfg.enemyCount,
-      enemyLevel:cfg.enemyLevel,
+      enemyLevel:cfg.enemyLevel, portalPairCount:cfg.portalPairCount,
       rouletteRate:cfg.rouletteRate, customMoves:cfg.customMoves,
       mapPreviewMode:cfg.mapPreviewMode, itemRules:cfg.itemRules,
       startPercent:cfg.startPercent, seed:cfg.seed,
@@ -7246,4 +7267,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-67',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-68',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
