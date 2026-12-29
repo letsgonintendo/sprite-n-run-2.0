@@ -1,4 +1,4 @@
-// bg-seam-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// ladder-bind-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('bg-seam-1')&&sw.includes('bg-seam-1')&&
-   sw.includes('src/menus.js?v=bg-seam-1'),'cache bg-seam-1');
+ok(html.includes('ladder-bind-1')&&sw.includes('ladder-bind-1')&&
+   sw.includes('src/menus.js?v=ladder-bind-1'),'cache ladder-bind-1');
 console.log(`bind-nav ${n} ok`);

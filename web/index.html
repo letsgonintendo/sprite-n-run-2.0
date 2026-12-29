@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=bg-seam-1">
+  <link rel="stylesheet" href="styles.css?v=ladder-bind-1">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -50,6 +50,7 @@
           <button type="button" data-touch="attack" aria-label="Schnellangriff"><span>⚔</span><small>Schnell</small></button>
           <button type="button" data-touch="jump" aria-label="Sprung"><span>⬆</span><small>Sprung</small></button>
           <button type="button" data-touch="pound" aria-label="Stampfattacke"><span>⬇</span><small>Stampf</small></button>
+          <button type="button" data-touch="ladder" aria-label="Leiter"><span>🪜</span><small>Leiter</small></button>
         </div>
       </div>
       <button class="game-pause-button" id="gamePauseButton" data-player="0" type="button"
@@ -518,7 +519,7 @@
             <h3>🥊 Kombi-Angriffe (max. 4 Inputs)</h3><p>Quick = Angriff-Knopf, Heavy = Spezial-Knopf. Heavy kommt nie über den Quick-Knopf und ist kein Teil der normalen Quick-Kombo. Folgen wie <strong>Quick-Quick-Heavy</strong>, <strong>Quick-Heavy</strong>, <strong>Quick-Quick-Quick-Heavy</strong> und <strong>Heavy-Quick-Quick</strong> lösen eigene Kombi-Angriffe je Charakter aus. Sprint genügt <strong>einmal drücken</strong> (nochmal = stoppen), umstellbar unter Mobile Settings / Controller Setting / Tastatur Setting. In der Luft gibt es einen <strong>zweiten Sprung</strong>.</p><h3>🏃 Bewegungen</h3>
             <p>Doppelsprung und Dreifachsprung (nur im Sprint: Sprint einschalten, Ansprintweg bis zum Sprint-Tempo laufen, dann dreimal im Timing hintereinander springen – jeder Sprung höher),
               Wandsprung (an der Wand abspringen), Ducken (nach unten lenken: Touch-Pad runter, S, Stick runter), Stampf-Sprung vom Gegnerkopf.
-              <strong>Stampfattacke (Ground Pound):</strong> Eigener Knopf – in der <strong>Luft den Stampf-Knopf</strong> frisch drücken (Touch: ⬇ Stampf über Sprung, Tastatur P1: <strong>K</strong>, P2: <strong>N</strong>, Controller: <strong>rechter Stick-Klick</strong>, frei belegbar). <strong>Stick nach unten löst sie nicht mehr aus.</strong> Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 24 % Schaden, Landung = Stoßwelle (12 %) daneben, danach kurz offen. Runter + Schnell ist der Slide, Runter + Spezial die Bombe. <strong>Leitern:</strong> An einer Leiter <strong>hoch steuern</strong> (Touch-Pad/Stick/W) klettert hoch, <strong>runter steuern</strong> klettert runter bzw. steigt von oben ein, <strong>Sprung</strong> springt von der Leiter ab. Die Maps sind <strong>doppelt so hoch</strong> wie früher – oben warten weitere Plattformen, Münzen, Item-Boxen und Sprites. <strong>Blöcke brechen:</strong> Blöcke ohne Item kannst du durch <strong>Dagegenspringen</strong> (Kopfstoß von unten) kaputt machen, mit der <strong>Stampfattacke</strong> fliegst du beim Kaputtmachen einfach hindurch. Item-Boxen bleiben unzerstörbar, zerbrochene Blöcke erscheinen nach <strong>8 Sekunden</strong> wieder. <strong>Plattformen nach unten verlassen:</strong> Stehst du auf einer Plattform und drückst <strong>runter</strong>, fällst du durch sie hindurch; beim Fallen <strong>runter gedrückt halten</strong> lässt dich durch alle Plattformen fallen. Das geht nur bei Plattformen, nie bei Blöcken oder dem Boden ganz unten. Von unten durch Plattformen springen und oben landen geht wie vorher.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
+              <strong>Stampfattacke (Ground Pound):</strong> Eigener Knopf – in der <strong>Luft den Stampf-Knopf</strong> frisch drücken (Touch: ⬇ Stampf über Sprung, Tastatur P1: <strong>K</strong>, P2: <strong>N</strong>, Controller: <strong>linker Stick reindrücken</strong>, frei belegbar). <strong>Stick nach unten löst sie nicht mehr aus.</strong> Du schwebst kurz und stampfst dann senkrecht nach unten; auf den Kopf = 24 % Schaden, Landung = Stoßwelle (12 %) daneben, danach kurz offen. Runter + Schnell ist der Slide, Runter + Spezial die Bombe. <strong>Leitern:</strong> Anhängen nur mit der <strong>Leiter-Taste</strong> (Controller: <strong>rechter Stick reindrücken</strong>, Tastatur P1: <strong>E</strong>, P2: <strong>B</strong>, Touch: 🪜 Leiter, frei belegbar) – <strong>hoch steuern hängt nicht mehr automatisch ein</strong>, Kämpfen an der Leiter geht ungestört. An der Leiter <strong>hoch/runter steuern</strong> klettert, <strong>Sprung</strong> springt ab, <strong>Leiter-Taste erneut</strong> lässt los. Die Maps sind <strong>doppelt so hoch</strong> wie früher – oben warten weitere Plattformen, Münzen, Item-Boxen und Sprites. <strong>Blöcke brechen:</strong> Blöcke ohne Item kannst du durch <strong>Dagegenspringen</strong> (Kopfstoß von unten) kaputt machen, mit der <strong>Stampfattacke</strong> fliegst du beim Kaputtmachen einfach hindurch. Item-Boxen bleiben unzerstörbar, zerbrochene Blöcke erscheinen nach <strong>8 Sekunden</strong> wieder. <strong>Plattformen nach unten verlassen:</strong> Stehst du auf einer Plattform und drückst <strong>runter</strong>, fällst du durch sie hindurch; beim Fallen <strong>runter gedrückt halten</strong> lässt dich durch alle Plattformen fallen. Das geht nur bei Plattformen, nie bei Blöcken oder dem Boden ganz unten. Von unten durch Plattformen springen und oben landen geht wie vorher.</p><h3>🤖 Power-Suit-Moveset (Samus-Prinzip, eigene Umsetzung)</h3><p>
               <strong>Zwei Knöpfe, strikt getrennt:</strong> <strong>⚔ Schnellangriff</strong> (Touch ⚔ Schnell, Tastatur F bei P1, Controller linker Knopf bei P2) macht nur Schnellangriffe – nie ein Spezial.
               <strong>✦ Spezialangriff</strong> (Touch ✦ Spezial, Tastatur G bei P1, Controller rechter Knopf bei P2) macht nur Spezialangriffe – nie über den Schnellangriff-Knopf.</p><p>
               <strong>⚔ Schnell Boden:</strong> <strong>Schnell</strong> = Kanonen-Jab, nochmal = Jab 2, nochmal = Jab-Finisher.
@@ -951,8 +952,8 @@
         } catch (e) { location.reload(); }
       });
     </script>
-    <script type="module" src="src/browser-guard.js?v=bg-seam-1"></script>
-    <script type="module" src="src/basic.js?v=bg-seam-1"></script>
-    <script type="module" src="src/menus.js?v=bg-seam-1"></script>
+    <script type="module" src="src/browser-guard.js?v=ladder-bind-1"></script>
+    <script type="module" src="src/basic.js?v=ladder-bind-1"></script>
+    <script type="module" src="src/menus.js?v=ladder-bind-1"></script>
 </body>
 </html>

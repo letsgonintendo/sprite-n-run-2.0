@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=bg-seam-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=bg-seam-1';
-import { drawPortrait, drawSoulSprite } from './art.js?v=bg-seam-1';
+import { MAPS } from './maps.js?v=ladder-bind-1';
+import { createMusicEngine, themeForCourse } from './music.js?v=ladder-bind-1';
+import { drawPortrait, drawSoulSprite } from './art.js?v=ladder-bind-1';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,7 +20,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=bg-seam-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=ladder-bind-1';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1346,12 +1346,12 @@ const TOUCH_BUTTONS=[
   ['shield','🛡','Schild'],['grab','🤚','Greifen'],
   ['special','✦','Spezial'],
   ['attack','⚔','Schnell'],['jump','⬆','Sprung'],
-  ['pound','⬇','Stampf'],
+  ['pound','⬇','Stampf'],['ladder','🪜','Leiter'],
 ];
 const TOUCH_PRESETS={
-  standard:{pad:[14,82,116,.62],sprint:[43,82,54,.72],shield:[52,82,58,.78],grab:[61,82,58,.78],special:[70,82,60,.78],attack:[80,82,64,.78],jump:[91,82,64,.72],pound:[91,58,58,.78]},
-  kompakt:{pad:[13,86,96,.52],sprint:[50,86,50,.6],shield:[58,86,52,.68],grab:[66,86,52,.68],special:[74,86,54,.68],attack:[83,86,56,.68],jump:[93,86,56,.6],pound:[93,63,50,.68]},
-  gross:{pad:[17,78,140,.72],sprint:[42,78,62,.82],shield:[51,78,68,.88],grab:[60,78,68,.88],special:[69,78,72,.88],attack:[79,78,78,.88],jump:[90,78,78,.82],pound:[90,52,66,.88]},
+  standard:{pad:[14,82,116,.62],sprint:[43,82,54,.72],shield:[52,82,58,.78],grab:[61,82,58,.78],special:[70,82,60,.78],attack:[80,82,64,.78],jump:[91,82,64,.72],pound:[91,58,58,.78],ladder:[80,58,54,.78]},
+  kompakt:{pad:[13,86,96,.52],sprint:[50,86,50,.6],shield:[58,86,52,.68],grab:[66,86,52,.68],special:[74,86,54,.68],attack:[83,86,56,.68],jump:[93,86,56,.6],pound:[93,63,50,.68],ladder:[83,63,50,.68]},
+  gross:{pad:[17,78,140,.72],sprint:[42,78,62,.82],shield:[51,78,68,.88],grab:[60,78,68,.88],special:[69,78,72,.88],attack:[79,78,78,.88],jump:[90,78,78,.82],pound:[90,52,66,.88],ladder:[79,52,62,.88]},
 };
 const cloneLayout=l=>JSON.parse(JSON.stringify(l));
 let touchLayouts=store.get('touchLayouts',null);
@@ -1382,6 +1382,10 @@ for(const layout of touchLayouts){
   if(!layout.pound){ // Stampf-Knopf neu (Leon): ueber Sprung
     layout.pound=cloneLayout(TOUCH_PRESETS.standard).pound;
     if(layout.jump) layout.pound[0]=layout.jump[0];
+  }
+  if(!layout.ladder){ // Leiter-Knopf neu (Leon): neben Stampf
+    layout.ladder=cloneLayout(TOUCH_PRESETS.standard).ladder;
+    if(layout.pound) layout.ladder[1]=layout.pound[1];
   }
   for(const [id] of TOUCH_BUTTONS)
     if(!layout[id]) layout[id]=cloneLayout(TOUCH_PRESETS.standard)[id];
@@ -1652,25 +1656,26 @@ function openTouchLayoutEditor(){
 // blitzt kurz auf, gedrueckte Buttons leuchten im Layout. ---
 const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
   'Schnellangriff','Spezialangriff','Schild','Greifen',
-  'Stampfattacke','Sprint','Pause'];
+  'Stampfattacke','Leiter','Sprint','Pause'];
 const BIND_ICONS={Links:'◀',Rechts:'▶',Oben:'▲',Unten:'▼',Sprung:'⬆',
   Schnellangriff:'⚔',Spezialangriff:'✦',Schild:'🛡',Greifen:'🤚',
-  Stampfattacke:'⬇',Sprint:'»',Pause:'❚❚'};
+  Stampfattacke:'⬇',Leiter:'🪜',Sprint:'»',Pause:'❚❚'};
 const defaultKeyBinds=()=>[
   {Links:['KeyA'],Rechts:['KeyD'],Oben:['KeyW'],Unten:['KeyS'],
    Sprung:['Space','KeyW'],Schnellangriff:['KeyF'],Spezialangriff:['KeyG'],
-   Schild:['KeyH'],Greifen:['KeyJ'],Stampfattacke:['KeyK'],
+   Schild:['KeyH'],Greifen:['KeyJ'],Stampfattacke:['KeyK'],Leiter:['KeyE'],
    Sprint:['ShiftLeft'],Pause:['KeyP']},
   {Links:['ArrowLeft'],Rechts:['ArrowRight'],Oben:['ArrowUp'],
    Unten:['ArrowDown'],Sprung:['ArrowUp'],Schnellangriff:['Period'],
    Spezialangriff:['Slash'],Schild:['Comma'],Greifen:['KeyM'],
-   Stampfattacke:['KeyN'],Sprint:['ShiftRight'],Pause:['Numpad0']},
-  {Stampfattacke:['Digit1']},{Stampfattacke:['Digit2']},
+   Stampfattacke:['KeyN'],Leiter:['KeyB'],Sprint:['ShiftRight'],Pause:['Numpad0']},
+  {Stampfattacke:['Digit1'],Leiter:['Digit3']},{Stampfattacke:['Digit2'],Leiter:['Digit4']},
 ];
 const defaultPadBinds=()=>Array.from({length:4},()=>({
   Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
   Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
-  Stampfattacke:[11],Sprint:[3],Pause:[9]})); // 11 = rechter Stick-Klick
+  Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9]}));
+  // Leon: Leiter = rechter Stick (11), Stampf = linker Stick (10).
 const defaultMulti=()=>Array.from({length:4},()=>({
   Sprung:true,Schild:true,Greifen:true}));
 const KEY_NAMES={Space:'Leertaste',ShiftLeft:'Shift links',
@@ -1762,9 +1767,19 @@ function loadBindings(){
     [a,asArr(raw.mouse?.[i]?.[a])])));
   const multiKind=kind=>defaultMulti().map((def,i)=>
     ({...def,...(raw.multi?.[kind]?.[i]||{})}));
+  const padBinds=norm(raw.pad,defaultPadBinds());
+  padBinds.forEach((b,i)=>{ // alter Standard Stampf=RS -> LS, Leiter=RS
+    const saved=raw.pad?.[i];
+    if(saved&&!Object.hasOwn(saved,'Leiter')&&
+       JSON.stringify(saved.Stampfattacke)==='[11]'){
+      b.Stampfattacke=[10]; b.Leiter=[11];
+    } else if(saved&&!Object.hasOwn(saved,'Leiter')&&
+        (b.Stampfattacke||[]).includes(11)&&
+        (b.Stampfattacke||[]).length>1) b.Leiter=[];
+  });
   return {version:2,
     key:norm(raw.key,defaultKeyBinds()),mouse,
-    pad:norm(raw.pad,defaultPadBinds()),
+    pad:padBinds,
     multi:{key:multiKind('key'),pad:multiKind('pad')},
     padType:Array.from({length:4},(_,i)=>raw.padType?.[i]||'auto'),
     deadzone:Array.from({length:4},(_,i)=>({
@@ -3280,4 +3295,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bg-seam-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=ladder-bind-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

@@ -140,8 +140,8 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(basic.includes("'Stampfattacke'") &&
      basic.includes("Stampfattacke:['KeyK']") &&
      basic.includes("Stampfattacke:['KeyN']") &&
-     basic.includes('Stampfattacke:[11]'),
-     'Pound-Standard: P1 K, P2 N, Controller Stick-Klick');
+     basic.includes('Stampfattacke:[10]') && basic.includes('Leiter:[11]'),
+     'Standards: Pound P1 K/P2 N/LS, Leiter RS');
   ok(menus.includes("'Stampfattacke'") &&
      menus.includes("['pound','⬇','Stampf']"),
      'Pound in Belegung + Touch-Layout');

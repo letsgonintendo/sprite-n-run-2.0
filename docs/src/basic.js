@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=bg-seam-1';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=ladder-bind-1';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=bg-seam-1';
+  from './art.js?v=ladder-bind-1';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -1246,7 +1246,7 @@ export function floorYBelow(x, y) {
 // Leitern (Leon, wieder da): hoch/runter klettern mit
 // Steuerung hoch/runter, Sprung = abspringen. Leiter-Spalte
 // steht neben der Plattform, oben/unten sauber landen.
-export const LADDER_SPEC = Object.freeze({ speed: 255, grabRange: 42 });
+export const LADDER_SPEC = Object.freeze({ speed: 255, grabRange: 42, regrab: 0.35 });
 export function laddersOf(state) {
   return state?.map?.ladders || activeMap.ladders || [];
 }
@@ -1259,6 +1259,12 @@ export function ladderNear(state, p, mode) {
     if (mode === 'up' && feet > topY + 8 && feet <= bottomY + 10)
       return l;
     if (mode === 'down' && p.grounded && Math.abs(feet - topY) < 10)
+      return l;
+    // Anhaengen nur per Leiter-Taste (Leon): Boden, Luft oder von
+    // oben an der Leiter - hoch steuern allein haengt nie ein.
+    if (mode === 'grab' && ((feet > topY + 8 && feet <= bottomY + 10) ||
+        (p.grounded && Math.abs(feet - topY) < 10) ||
+        (!p.grounded && p.y < bottomY && feet > topY + 8)))
       return l;
   }
   return null;
@@ -1429,7 +1435,7 @@ export function makePlayer(id, x) {
     ballSpin: 0, ballSpinVel: 0, spinWhooshCd: 0, missileFreezeT: 0,
     poundPhase: '', poundT: 0, poundUsed: false,
     slideDir: 0, slideAir: false, slideTravel: 0, slideStartY: 0,
-    climbing: false, climbT: 0, ladder: null,
+    climbing: false, climbT: 0, ladder: null, ladderRegrabT: 0,
     dropThroughT: 0, passPlatforms: false,
     poundLandT: 0, poundImpact: false, prevDown: false,
     screwTarget: -1, screwHitsDone: 0, screwNextHitT: 0,
@@ -2905,6 +2911,7 @@ export function stepPlayer(state, p, input, dt) {
   p.prevInputLeft = !!input.left; p.prevInputRight = !!input.right;
   p.prevInputUp = !!input.up; p.prevInputDown = !!input.down;
   p.poundLandT = Math.max(0, (p.poundLandT || 0) - dt);
+  p.ladderRegrabT = Math.max(0, (p.ladderRegrabT || 0) - dt);
   const vxStart = p.vx; // fuer Pivot-Grab (Umdrehen im Lauf)
   const faceStart = p.face; // fuer Boost-Pivot (Richtung umkehren)
   p.grabBuffer = Math.max(0, (p.grabBuffer || 0) - dt);
@@ -3096,24 +3103,37 @@ export function stepPlayer(state, p, input, dt) {
   // Leitern (Leon): hoch/runter klettern, Sprung = abspringen,
   // oben/unten sauber auf der Plattform landen. Animation
   // fuehren Arme/Beine des Characters selbst aus (kein Overlay).
-  if (!p.climbing && !p.football && !p.charging && p.attackT <= 0 &&
+  let justAttached=false;
+  if (!p.climbing && input.ladderPressed && p.ladderRegrabT <= 0 &&
+      !p.football && !p.charging && p.attackT <= 0 &&
       p.dodgeT <= 0 && !p.poundPhase && p.shieldBreakT <= 0) {
-    const lad = (input.up && ladderNear(state, p, 'up')) ||
-      (freshDown && ladderNear(state, p, 'down'));
+    const lad = ladderNear(state, p, 'grab');
     if (lad) {
-      p.climbing = true; p.ladder = lad; p.climbT = 0;
+      const fromTop = p.grounded &&
+        Math.abs((p.y + p.h) - lad.top * UNIT) < 10;
+      p.climbing = true; p.ladder = lad; p.climbT = 0; justAttached=true;
       p.grounded = false; p.vx = 0; p.vy = 0; p.ducking = false;
       p.shielding = false;
-      if (freshDown && !input.up) p.y += 8; // von oben einsteigen
-      state.message = `${p.name}: Leiter – hoch/runter klettern, Sprung = abspringen`;
+      if (fromTop) p.y += 8; // von oben einsteigen
+      state.message = `${p.name}: Leiter – hoch/runter klettern, Sprung = abspringen, Leiter-Taste = loslassen`;
     }
   }
   if (p.climbing && p.ladder) {
     const lad = p.ladder;
     const lx = lad.x * UNIT + UNIT / 2;
     const topY = lad.top * UNIT, bottomY = lad.bottom * UNIT;
+    if (input.ladderPressed && !justAttached) { // erneut = loslassen
+      p.climbing = false; p.ladder = null;
+      p.vx = dir * 120; p.vy = 0; p.grounded = false;
+      p.ladderRegrabT = LADDER_SPEC.regrab;
+      p._moveSound = 'ladderoff';
+      state.message = `${p.name}: Leiter losgelassen`;
+      moveAndCollide(state, p, dt);
+      return;
+    }
     if (input.jumpPressed) { // abspringen
       p.climbing = false; p.ladder = null;
+      p.ladderRegrabT = LADDER_SPEC.regrab;
       p.vy = -720; p.vx = (dir || p.face) * 300;
       p.grounded = false; p.jumpBuffer = 0; p.airJump = true;
       p.lastJump = 'Leiter-Absprung';
@@ -3130,6 +3150,7 @@ export function stepPlayer(state, p, input, dt) {
       p.y = topY - p.h;
       p.x = wrapX(p.x + lad.topDir * 34);
       p.climbing = false; p.ladder = null;
+      p.ladderRegrabT = 0.2;
       p.grounded = true; p.vy = 0; p.airJump = true; p.poundUsed = false;
       resolveTerrainOverlap(state, p);
       state.message = `${p.name}: oben angekommen`;
@@ -3137,6 +3158,7 @@ export function stepPlayer(state, p, input, dt) {
       p.y = bottomY - p.h;
       if (lad.botDir) p.x = wrapX(p.x + lad.botDir * 34);
       p.climbing = false; p.ladder = null;
+      p.ladderRegrabT = 0.2;
       p.grounded = true; p.vy = 0; p.airJump = true; p.poundUsed = false;
       resolveTerrainOverlap(state, p);
     }
@@ -3835,7 +3857,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     jump: false, jumpPressed: false, shield: false, shieldPressed: false,
     quick: false, quickPressed: false, special: false, specialPressed: false,
     attack: false, attackPressed: false, grab: false, grabPressed: false,
-    pound: false, poundPressed: false,
+    pound: false, poundPressed: false, ladder: false, ladderPressed: false,
     sprint: false, sprintPressed: false, sprintHeld: false };
   const stop = () => { input.left = input.right = false; };
   const faceFoe = () => {
@@ -4133,8 +4155,15 @@ export function botInput(state, dt, botPlayerId = 1) {
         input.left = bestDx < 0; input.right = bestDx > 0;
         if (profile.sprint && Math.abs(bestDx) > 430 && !me.sprinting)
           { input.sprint = true; input.sprintPressed = true; }
-      } else if (wantUp) { stop(); input.up = true; }
-      else { stop(); input.down = true; }
+      } else { // Leiter-Taste wie ein Mensch (Leon), kein Auto-Grab
+        stop();
+        if (wantUp) input.up = true; else input.down = true;
+        me._botLadderPressCd = Math.max(0, (me._botLadderPressCd || 0) - dt);
+        if (me._botLadderPressCd <= 0) {
+          input.ladder = true; input.ladderPressed = true;
+          me._botLadderPressCd = 0.5;
+        }
+      }
       return input;
     }
     // Keine Leiter in Reichweite: Plattform-Sprung Richtung
@@ -4781,7 +4810,7 @@ if (typeof document !== 'undefined') {
   let resultShown = false;
   const photoCam = { active:false, x:640, y:360, zoom:1, yaw:0, pitch:0, roll:0 };
   const keys = new Set();
-  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, pound: false, sprintPulse: false, sprintHeld: false };
+  const touch = { left: false, right: false, up: false, down: false, jump: false, attack: false, special: false, shield: false, grab: false, pound: false, ladder: false, sprintPulse: false, sprintHeld: false };
   let prev = [{},{},{},{}];
   let suppressPadJump = [false,false,false,false]; // Bestaetigen im Pause-Menue = weiter
   let graphics = { quality:'auto', zoom:1.25, touchVisibility:'auto',
@@ -4960,21 +4989,23 @@ if (typeof document !== 'undefined') {
   // Rechtsklick belegbar, Kontextmenue per browser-guard.js aus.
   const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
     'Schnellangriff','Spezialangriff','Schild','Greifen',
-    'Stampfattacke','Sprint','Pause'];
+    'Stampfattacke','Leiter','Sprint','Pause'];
   const defaultKeyBinds=()=>[
     {Links:['KeyA'],Rechts:['KeyD'],Oben:['KeyW'],Unten:['KeyS'],
      Sprung:['Space','KeyW'],Schnellangriff:['KeyF'],
      Spezialangriff:['KeyG'],Schild:['KeyH'],Greifen:['KeyJ'],
-     Stampfattacke:['KeyK'],Sprint:['ShiftLeft'],Pause:['KeyP']},
+     Stampfattacke:['KeyK'],Leiter:['KeyE'],Sprint:['ShiftLeft'],Pause:['KeyP']},
     {Links:['ArrowLeft'],Rechts:['ArrowRight'],Oben:['ArrowUp'],
      Unten:['ArrowDown'],Sprung:['ArrowUp'],Schnellangriff:['Period'],
      Spezialangriff:['Slash'],Schild:['Comma'],Greifen:['KeyM'],
-     Stampfattacke:['KeyN'],Sprint:['ShiftRight'],Pause:['Numpad0']},
-    {Stampfattacke:['Digit1']},{Stampfattacke:['Digit2']}];
+     Stampfattacke:['KeyN'],Leiter:['KeyB'],Sprint:['ShiftRight'],Pause:['Numpad0']},
+    {Stampfattacke:['Digit1'],Leiter:['Digit3']},{Stampfattacke:['Digit2'],Leiter:['Digit4']}];
   const defaultPadBinds=()=>Array.from({length:4},()=>({
     Links:[14],Rechts:[15],Oben:[12],Unten:[13],Sprung:[0],
     Schnellangriff:[2],Spezialangriff:[1],Schild:[6,7],Greifen:[4,5],
-    Stampfattacke:[11],Sprint:[3],Pause:[9]})); // 11 = rechter Stick-Klick
+    Stampfattacke:[10],Leiter:[11],Sprint:[3],Pause:[9]}));
+    // Leon: Leiter = rechter Stick reindruecken (11),
+    // Stampfattacke = linker Stick reindruecken (10).
   let customBindings=null;
   const loadCustomBindings=()=>{
     let raw={};
@@ -4991,11 +5022,23 @@ if (typeof document !== 'undefined') {
               .filter(v=>!(def[a]||[]).includes(v))];
       return out;
     });
+    const padBinds=norm(raw.pad,defaultPadBinds());
+    // Migration alter Standard (Stampf=RS 11, keine Leiter):
+    // nur unveraenderte Standards umstellen, eigene Belegung bleibt.
+    padBinds.forEach((b,i)=>{
+      const saved=raw.pad?.[i];
+      if(saved&&!Object.hasOwn(saved,'Leiter')&&
+         JSON.stringify(saved.Stampfattacke)==='[11]'){
+        b.Stampfattacke=[10]; b.Leiter=[11];
+      } else if(saved&&!Object.hasOwn(saved,'Leiter')&&
+          (b.Stampfattacke||[]).includes(11)&&
+          (b.Stampfattacke||[]).length>1) b.Leiter=[];
+    });
     customBindings={version:2,
       key:norm(raw.key,defaultKeyBinds()),
       mouse:[0,1,2,3].map(i=>Object.fromEntries(BIND_ACTIONS.map(a=>
         [a,asArr(raw.mouse?.[i]?.[a])]))),
-      pad:norm(raw.pad,defaultPadBinds()),
+      pad:padBinds,
       deadzone:Array.from({length:4},(_,i)=>({
         left:raw.deadzone?.[i]?.left??0.15,
         right:raw.deadzone?.[i]?.right??0.15})),
@@ -5217,6 +5260,7 @@ if (typeof document !== 'undefined') {
       shield:held('Schild')||(touchHere&&touch.shield),
       grab:held('Greifen')||(touchHere&&touch.grab),
       pound:held('Stampfattacke')||(touchHere&&touch.pound),
+      ladder:held('Leiter')||(touchHere&&touch.ladder),
       sprint:sprintBind||(touchHere&&touch.sprintPulse),
       sprintHeld:sprintBind||(touchHere&&touch.sprintHeld),
       sprintHoldMode:customBindings.sprintMode==='hold',
@@ -5231,6 +5275,7 @@ if (typeof document !== 'undefined') {
       shieldPressed: cur.shield && !prev[i].shield,
       grabPressed: cur.grab && !prev[i].grab,
       poundPressed: cur.pound && !prev[i].pound,
+      ladderPressed: cur.ladder && !prev[i].ladder,
       attackPressed: cur.quick && !prev[i].quick,
       sprintPressed: cur.sprint && !prev[i].sprint };
     prev[i] = cur;
@@ -6713,7 +6758,7 @@ if (typeof document !== 'undefined') {
     const moveInfo = a.coffinT > 0 ? '⚰ Sarg!'
       : a.screwStunT > 0 ? '⚽ Gestunnt!'
       : a.football ? '⚽ Orangener Fußball – Landung zum Angriff'
-      : a.climbing ? '🪜 Leiter – hoch/runter klettern, Sprung = abspringen'
+      : a.climbing ? '🪜 Leiter – hoch/runter klettern, Sprung = abspringen, Leiter-Taste = loslassen'
       : a.poundPhase === 'hover' ? '⬇ Stampfattacke – Sprung = Cancel (Normalsprung, wiederholbar = fliegen)'
       : a.poundPhase === 'fall' ? '⬇⬇ STAMPFATTACKE'
       : a.poundLandT > 0 ? '💥 Stampf-Landung'
@@ -6832,7 +6877,7 @@ if (typeof document !== 'undefined') {
       const spec = { step:[180,120,.05], sprintstep:[220,140,.05],
         jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15],
         walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
-        ladder:[300,380,.07], duck:[260,180,.07], shield:[700,900,.10],
+        ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
         grab:[240,160,.10], poundcancel:[500,900,.14], coin:[988,1568,.18],
         coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
         dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
@@ -7444,5 +7489,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=bg-seam-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=ladder-bind-1',{updateViaCache:'none'}).catch(() => {});
 }

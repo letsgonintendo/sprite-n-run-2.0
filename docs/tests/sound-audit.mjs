@@ -9,7 +9,7 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 
 // Alle Sound-Arten haben eine Abspiel-Spezifikation
 for (const kind of ['step','sprintstep','jump','triple','doublejump',
-  'walljump','land','slide','ladder','duck','shield','grab',
+  'walljump','land','slide','ladder','ladderoff','duck','shield','grab',
   'poundcancel','coin','coin3','coindose','itembox','dose','drink',
   'enemy','enemycoin','dodge','shieldbreak','football','pound',
   'shieldblock','parry','explosion','tank'])

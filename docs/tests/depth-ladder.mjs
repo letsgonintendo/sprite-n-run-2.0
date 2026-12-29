@@ -39,7 +39,10 @@ for(const m of MAPS){
   // unten an die Leiter stellen (Fuesse auf Ebene 14)
   p.x=lad.x*UNIT+6; p.y=14*UNIT-p.h; p.vx=p.vy=0; p.grounded=true;
   run(s,{...idle,up:true},40);
-  ok(p.climbing,'hoch steuern = klettern');
+  ok(!p.climbing,'hoch steuern haengt NICHT automatisch ein (Leon)');
+  step(s,[{...idle,up:true,ladder:true,ladderPressed:true},idle],DT);
+  run(s,{...idle,up:true},40);
+  ok(p.climbing,'Leiter-Taste = anhaengen und klettern');
   const yMid=p.y;
   run(s,{...idle,up:true},160);
   ok(!p.climbing&&p.grounded&&Math.abs((p.y+p.h)-11*UNIT)<3,
@@ -47,13 +50,16 @@ for(const m of MAPS){
   ok(yMid<14*UNIT-p.h,'wirklich hochgeklettert');
   // von oben wieder einsteigen und runter
   p.x=lad.x*UNIT+6; p.y=11*UNIT-p.h; p.grounded=true; p.vx=p.vy=0;
-  step(s,[{...idle,down:true},idle],DT);
-  ok(p.climbing,'runter steuern oben = einsteigen');
+  p.ladderRegrabT=0;
+  step(s,[{...idle,down:true,ladder:true,ladderPressed:true},idle],DT);
+  ok(p.climbing,'Leiter-Taste oben = einsteigen');
   run(s,{...idle,down:true},200);
   ok(!p.climbing&&p.grounded&&Math.abs((p.y+p.h)-14*UNIT)<3,
      'unten sauber abgestiegen');
   // Abspringen von der Leiter
   p.x=lad.x*UNIT+6; p.y=14*UNIT-p.h; p.grounded=true;
+  p.ladderRegrabT=0;
+  step(s,[{...idle,up:true,ladder:true,ladderPressed:true},idle],DT);
   run(s,{...idle,up:true},30);
   ok(p.climbing,'wieder an der Leiter');
   step(s,[{...idle,jump:true,jumpPressed:true,right:true},idle],DT);
@@ -65,7 +71,8 @@ for(const m of MAPS){
   const p=s.players[0];
   for(const top of [11,8,5,2]){
     const lad=s.map.ladders.find(l=>l.top===top);
-    p.x=lad.x*UNIT+6; p.y=lad.bottom*UNIT-p.h; p.grounded=true; p.vx=p.vy=0;
+    p.x=lad.x*UNIT+6; p.y=lad.bottom*UNIT-p.h; p.grounded=true; p.vx=p.vy=0; p.ladderRegrabT=0;
+    step(s,[{...idle,up:true,ladder:true,ladderPressed:true},idle],DT);
     run(s,{...idle,up:true},220);
     ok(!p.climbing&&Math.abs((p.y+p.h)-top*UNIT)<3,
        'Ebene '+top+' per Leiter erreicht');

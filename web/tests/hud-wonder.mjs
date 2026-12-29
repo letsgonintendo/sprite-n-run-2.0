@@ -196,7 +196,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('bg-seam-1') && sw.includes('bg-seam-1') &&
-     basic.includes('bg-seam-1'), 'Cache-Bust bg-seam-1');
+  ok(html.includes('ladder-bind-1') && sw.includes('ladder-bind-1') &&
+     basic.includes('ladder-bind-1'), 'Cache-Bust ladder-bind-1');
 }
 console.log(`hud-wonder tests ${n} ok`);
