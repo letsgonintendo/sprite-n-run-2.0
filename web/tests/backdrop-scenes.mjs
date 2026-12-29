@@ -39,13 +39,13 @@ for (const s of ['moonSprite', 'sunSprite', 'cloudSprite', 'Krater',
 // Nahtlos + bis unten
 for (const m of MAPS) {
   const pars = bgParallax(m.width);
-  ok(pars.every(par => Math.abs((m.width * 48 * par) % 480) < 1e-9),
-    'Parallax nahtlos: ' + m.name);
-  // Leon: Hintergrund bewegt sich nicht mit dem Spieler,
-  // Spieler laeuft sichtbar vorbei (naechste Ebene <= 0.625,
-  // fernste <= 0.16 der Kamerageschwindigkeit).
-  ok(pars[3] <= 0.625 && pars[0] <= 0.16 && pars[3] < 1,
-    'Spieler laeuft sichtbar vorbei: ' + m.name);
+  // Leon 16:56: Hintergrund fest in der Welt, laeuft auf
+  // KEINER Map mit dem Spieler mit (alle Ebenen deutlich < 1,
+  // naechste <= 0.24 der Kamerageschwindigkeit).
+  ok(pars.every(par => par > 0 && par <= 0.24),
+    'Hintergrund weltfest, kein Mitlaufen: ' + m.name);
+  ok(pars[0] < pars[1] && pars[1] < pars[2] && pars[2] < pars[3],
+    'Tiefen gestaffelt: ' + m.name);
 }
 for (const viewH of [430, 720, 932, 1280])
   for (const camY of [-80, 0, 600, 1100])

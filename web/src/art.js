@@ -1636,14 +1636,28 @@ export const BG_SCENE_H = 720;
 export const BG_APRON_H = 28;
 export const BG_LAYER_H = BG_SCENE_H + BG_APRON_H;
 const layerCache = new Map();
+// Leon 2026-12-29 16:56: Hintergrund sitzt FEST in der Welt,
+// er bewegt sich nicht mit dem Spieler mit - der Spieler
+// laeuft sichtbar an ihm vorbei. Alle Faktoren sind
+// Bildschirm-Anteile der Kamerageschwindigkeit und deutlich
+// kleiner als 1 (vorher bis 0.625 alte Szene / 0.82 Boden-
+// ebene = wirkte wie Mitlaufen, auf schmalen Maps am
+// staerksten). Elemente wie Schneemaenner tanzen nur ueber
+// die Zeit t, unabhaengig von der Spielerbewegung.
+export const BG_PARALLAX = Object.freeze({
+  photo: 0.035, sky: 0.02, old: Object.freeze([0.07, 0.12, 0.18, 0.24]),
+  ground: 0.28, weather: 0.04,
+});
 export function bgParallax(mapWidthTiles) {
-  const world = mapWidthTiles * 48;
-  // Leon 2026-12-29: Hintergrund bewegt sich NICHT mit dem
-  // Spieler. Selbst die naechste Ebene laeuft nur mit etwa
-  // halber Kamerageschwindigkeit, ferne Ebenen fast weltfest,
-  // sodass der Spieler sichtbar am Hintergrund vorbeilaeuft.
-  // Ganzzahlige Perioden je Weltumlauf = Loop bleibt nahtlos.
-  return [1, 2, 3, 4].map(n => n * BG_PERIOD / world);
+  void mapWidthTiles; // fest fuer alle Maps, keine Map laeuft mit
+  return [...BG_PARALLAX.old];
+}
+// Bildschirm-Versatz einer weltfesten Ebene: Kamera +1000 px
+// verschiebt die Ebene nur um par*1000 px zurueck (mod Periode).
+export function bgScreenOffset(camX, par, period) {
+  let off = -((camX * par) % period);
+  if (off > 0) off -= period;
+  return off;
 }
 const DECO_KIND = {
   flowers:'meadow', snow:'ice', clouds:'sky', desert:'desert',
@@ -3227,14 +3241,17 @@ function drawBird(ctx, x, y, s, t, ph, col = '#2b3547') {
   ctx.fillStyle = col; ctx.beginPath();
   ctx.ellipse(x, y + 1 * s, 5.4 * s, 2.8 * s, 0, 0, 7); ctx.fill();
 }
-function drawBgLife(ctx, map, camX, camY, view, t, pars, sky) {
+function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
   const theme = map.theme || {};
   const kind = decoKind(theme.deco);
   const accent = theme.accent || '#ff4f7b';
   const accent2 = theme.accent2 || '#ffb703';
   const rng = seededRng(hashStr(map.id || map.name));
   const rep = (par, fn) => {
-    let off = -((camX * par) % BG_PERIOD);
+    // Szene-Koordinaten: /scale, damit das Leben auf dem
+    // Bildschirm exakt mit seiner Ebene laeuft (weltfest,
+    // nicht losgeloest von Markt/Haeusern dahinter).
+    let off = -((camX * par / scale) % BG_PERIOD);
     if (off > 0) off -= BG_PERIOD;
     for (let x = off - BG_PERIOD; x < view.w + BG_PERIOD; x += BG_PERIOD) fn(x);
   };
@@ -3361,7 +3378,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky) {
     // Sonnenstrahlen zwischen den Baeumen (Leon)
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 6; i++) {
-      const bx = ((i * 197 - camX * 0.22) % (view.w + 420) + view.w + 420)
+      const bx = ((i * 197 - camX * pars[1] / scale) % (view.w + 420) + view.w + 420)
         % (view.w + 420) - 210;
       const sway = Math.sin(t * 0.24 + i * 1.7) * 26;
       const grad = ctx.createLinearGradient(bx, 0, bx + 190 + sway, H);
@@ -3901,9 +3918,9 @@ function skyState(map, view, camX, camY, t) {
     && LIGHT_BY_KIND[kind]) || { slope: -0.7, elev: 44 };
   const slope = base.slope + Math.sin(t / 240) * 0.16;
   const bx = Math.max(view.w * 0.16, Math.min(view.w * 0.86,
-    view.w / 2 - slope * view.w * 0.34 - (camX * 0.03 % 34)));
+    view.w / 2 - slope * view.w * 0.34 - camX * BG_PARALLAX.sky * 0.1));
   const by = Math.max(bodyR * 0.72,
-    view.h * (0.52 - base.elev / 130) - camY * 0.05);
+    view.h * (0.52 - base.elev / 130) - camY * 0.015);
   // Wolken deterministisch driftend, Tempo/Dichte vom Wetter
   const clouds = [];
   for (let i = 0; i < weather.cloudCount; i++) {
@@ -3915,7 +3932,7 @@ function skyState(map, view, camX, camY, t) {
     const y = overBody ? by - 62 * (0.55 + (i % 3) * 0.2)
         + Math.sin(t * 0.09 + i * 2.3) * 14
       : 26 + (i % 4) * 52 + Math.sin(t * 0.11 + i * 2.3) * 9
-        - camY * 0.05;
+        - camY * 0.015;
     const sc = (0.48 + (i % 3) * 0.22
       + (weather.type === 'rain' ? 0.16 : 0))
       * Math.min(1, Math.max(0.62, Math.min(view.w, view.h) / 540));
@@ -4239,7 +4256,7 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
     const sr = seededRng(hashStr((map.id || '') + 'stars'));
     const nS = night ? 150 : 16;
     for (let i = 0; i < nS; i++) {
-      const x = (sr() * (view.w + 40) - camX * 0.03) % (view.w + 40);
+      const x = (sr() * (view.w + 40) - camX * BG_PARALLAX.sky) % (view.w + 40);
       const y = sr() * view.h * 0.66;
       const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * (1 + (i % 5) * 0.37) + i * 1.93));
       ctx.fillStyle = `rgba(255,255,255,${(night ? 0.92 : 0.3) * tw})`;
@@ -4409,7 +4426,7 @@ function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
   for (let i = 0; i < count; i++) {
     const bx = rng(), by = rng(), sp = 0.5 + rng(), sz = 0.6 + rng();
     if (rain) {
-      const x = ((bx * (view.w + 120) - t * 260 * sp - camX * 0.1)
+      const x = ((bx * (view.w + 120) - t * 260 * sp - camX * BG_PARALLAX.weather)
         % (view.w + 120) + view.w + 120) % (view.w + 120) - 60;
       const y = ((by * view.h + t * 620 * sp) % view.h + view.h) % view.h;
       ctx.strokeStyle = 'rgba(190,220,255,.38)'; ctx.lineWidth = 1.1;
@@ -4420,7 +4437,7 @@ function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
         : Math.sin(t * (0.4 + sp * 0.5) + i * 1.7) * 34;
       const fall = snow ? t * 34 * sp : embers ? -t * 26 * sp
         : Math.sin(t * 0.6 + i) * 14;
-      const x = ((bx * view.w + drift - camX * 0.06) % view.w + view.w)
+      const x = ((bx * view.w + drift - camX * BG_PARALLAX.weather) % view.w + view.w)
         % view.w;
       const y = ((by * view.h + fall) % view.h + view.h) % view.h;
       const tw = flies ? 0.35 + 0.65 * Math.abs(Math.sin(t * 1.6 + i * 2.3)) : 1;
@@ -4444,12 +4461,12 @@ function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
 // Parallax steigt zur Kamera, bleibt aber < 1: der Spieler
 // laeuft sichtbar an allem vorbei.
 export const REALISM_LAYERS = [
-  { id:'far-photo', realism:1.0, parMul:0.55, blur:2, saturate:0.82 },
-  { id:'photo-sky', realism:0.96, parMul:0.7 },
-  { id:'old-scene-far', realism:0.42, parMul:1.0 },
-  { id:'old-scene-near', realism:0.3, parMul:1.8 },
-  { id:'background-ground', realism:0.18, parMul:2.6 },
-  { id:'gameplay-cartoon', realism:0.0, parMul:3.4 },
+  { id:'far-photo', realism:1.0, parMul:BG_PARALLAX.photo, blur:2, saturate:0.82 },
+  { id:'photo-sky', realism:0.96, parMul:BG_PARALLAX.sky + 0.03 },
+  { id:'old-scene-far', realism:0.42, parMul:BG_PARALLAX.old[0] },
+  { id:'old-scene-near', realism:0.3, parMul:BG_PARALLAX.old[3] },
+  { id:'background-ground', realism:0.18, parMul:BG_PARALLAX.ground },
+  { id:'gameplay-cartoon', realism:0.0, parMul:1 },
 ];
 const REALISM_PALETTES = {
   christmas:{mid:'#274b63',mid2:'#17334a',near:'#eaf6ff',acc:'#ff4757',acc2:'#ffd23e',shape:'pine'},
@@ -4482,9 +4499,7 @@ function farPhoto(img,kind){
     farPhotoCache.set(kind,c);return c;
   }catch{return img;}
 }
-function layerOffset(camX,par,period){
-  let off=-((camX*par)%period); if(off>0)off-=period; return off;
-}
+function layerOffset(camX,par,period){ return bgScreenOffset(camX,par,period); }
 // Leon 2026-12-29 16:46: ganz hinten bleibt das
 // photorealistische Foto. Davor kommen die ALTEN
 // nicht-photorealistischen Szenen-Elemente (online-45/48:
@@ -4503,7 +4518,7 @@ export function bgComposition(view = { w: 852, h: 393 }, camY = 900) {
   // Hintergrundboden/Markt etwa Bildmitte. Kamera hoeher:
   // Horizont sinkt sanft, nie sprunghaft.
   const lift = Math.min(1, Math.max(0, (900 - (camY || 0)) / 900));
-  const groundY = h * (0.565 + lift * 0.075);
+  const groundY = h * (0.565 + lift * 0.035);
   return { scale, groundY, groundRatio: groundY / h,
     sceneTop: groundY - BG_SCENE_H * scale,
     period: BG_PERIOD * scale, oldLayers: 4,
@@ -4586,7 +4601,7 @@ function drawBackgroundGroundPlane(ctx, kind, camX, view, comp, par) {
 function drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp) {
   const kind = decoKind(map.theme?.deco);
   drawBackgroundGroundPlane(ctx, kind, camX, view, comp,
-    Math.min(0.82, pars[3] + 0.18));
+    BG_PARALLAX.ground);
   for (let layer = 0; layer < 4; layer++) {
     const img = layerCanvas(map, layer);
     const par = pars[layer];
@@ -4613,7 +4628,7 @@ function drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp) {
   ctx.translate(0, comp.groundY - BG_SCENE_H * comp.scale);
   ctx.scale(comp.scale, comp.scale);
   drawBgLife(ctx, map, camX, camY,
-    { w: view.w / comp.scale, h: BG_SCENE_H }, t, pars, sky);
+    { w: view.w / comp.scale, h: BG_SCENE_H }, t, pars, sky, comp.scale);
   ctx.restore();
 }
 
@@ -4628,7 +4643,7 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
     // Kachelung nahtlos, langsamstes Parallax.
     const h = view.h * 1.14;
     const y = view.h - h - Math.min(20, Math.max(0, camY * 0.016));
-    drawPhotoTiles(ctx, farPhoto(photo, kind), camX, pars[0] * 0.9,
+    drawPhotoTiles(ctx, farPhoto(photo, kind), camX, BG_PARALLAX.photo,
       view, y, h);
     const haze = ctx.createLinearGradient(0, view.h * 0.3, 0, view.h);
     haze.addColorStop(0, 'rgba(214,230,248,0)');

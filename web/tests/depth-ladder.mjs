@@ -108,7 +108,7 @@ for(const m of MAPS){
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
   ok(art.includes('2.5D-Extrusion')&&art.includes('Kontaktschatten'),
      'Block-Tiefe: Ober-/Seitenflaeche + Schatten');
-  ok(art.includes('[1, 2, 3, 4]'),'Vier langsame Parallax-Tiefenebenen');
+  ok(art.includes('BG_PARALLAX')&&art.includes('0.07, 0.12, 0.18, 0.24'),'Vier weltfeste Parallax-Tiefenebenen');
   ok(basic.includes('LADDER_CHAR')&&basic.includes('p.climbing'),
      'Leiter-Rendering + Kletter-Physik verdrahtet');
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');

@@ -32,7 +32,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Gewaehle Charactere kommen ins Spiel');
   resetRound(s);
   ok(s.players[0].charId === 'leon', 'Character bleibt in Runde 2');
-  // Regression online-64: charArt muss id/player liefern,
+  // Regression online-65: charArt muss id/player liefern,
   // sonst teilen sich alle den Sprite-Cache (alle orange).
   const designs = CHAR_IDS.map(id => charArt(id, 0));
   ok(designs.every((d, i) => d.id === CHAR_IDS[i] && d.player === 0),
@@ -51,8 +51,8 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
 // Parallax: Loop-Naht exakt (Weltbreite*Faktor % Periode == 0)
 for (const m of MAPS) {
   const pars = bgParallax(m.width);
-  ok(pars.every(par => Math.abs((m.width * 48 * par) % 480) < 1e-9),
-     `Parallax nahtlos: ${m.name}`);
+  ok(pars.every(par => par > 0 && par <= 0.24),
+     `Hintergrund weltfest statt Mitlaufen: ${m.name}`);
   ok(pars[0] < pars[1] && pars[1] < pars[2] && pars[2] < 1,
      `Tiefenebenen gestaffelt: ${m.name}`);
   ok(!!decoKind(m.theme.deco), `Futuristischer Hintergrund: ${m.name}`);
