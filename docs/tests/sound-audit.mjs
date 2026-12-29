@@ -52,8 +52,13 @@ for (const kind of ['shieldblock','parry','explosion','tank'])
      'Sound verdrahtet: ' + kind);
 console.log('sound-audit:', n, 'ok');
 
-// Countdown-Sounds (Leon): Fall, Landung, Jiggle, Start-Stimme
+// Countdown-Sounds (Leon online-25): 3,2,1 mit Fall,
+// Landung und Jiggle; Start! nur ein Bing, keine Stimme.
 for (const marker of ['Fall-Whoosh','Landungs-Thud','Jiggle-Tick',
-  'Schtarteru','playStartVoice','synthesizeGerman','playbackRate.value = 0.72'])
+  'playStartBing','1567.98','nur ein klarer Bing-Sound'])
   ok(basic.includes(marker), 'Countdown-Sound: ' + marker);
+ok(!basic.includes('Schtarteru') && !basic.includes('playStartVoice'),
+  'Keine Schtarteru-/Japaner-Stimme mehr');
+ok(/if \(go\) \{\s*setTimeout\(playStartBing/.test(basic),
+  'Start spielt ausschliesslich den Bing');
 console.log('sound-audit countdown ok');

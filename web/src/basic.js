@@ -6,15 +6,14 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-24';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-25';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind }
-  from './art.js?v=online-24';
+  from './art.js?v=online-25';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
-import { synthesizeGerman, TTS_SAMPLE_RATE } from './live-tts.js?v=online-24';
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-24';
+  from './online.js?v=online-25';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -92,7 +91,7 @@ export function canvasSizeForStage(stageW, stageH) {
 // Sichtbare Weltbreite bei gegebenem FOV: kleiner = mehr Map
 export const fovVisibleWidth = (viewW, zoom, orientation) =>
   viewW / clampFov(zoom, orientation);
-// Render-Watchdog (Leon online-24, Mobile-Standbild): Audio lief,
+// Render-Watchdog (Leon online-25, Mobile-Standbild): Audio lief,
 // Bild fror ein, Character weg, Drehen reparierte. Ursachenklasse:
 // iOS-Resize/visualViewport setzt Canvas zurueck (Kontext/Transform/
 // Clip verloren) oder ein Draw-Fehler wiederholt sich jeden Frame.
@@ -2194,7 +2193,7 @@ export function resetMapObjects(state) {
 // frame() mit Sounds-Lautstaerke, nicht zu laut.
 export const HEAD_BONK_BALL_SECONDS = 0.45;
 // Sprung schafft keine Bodenabloesung / Kopf gegen Block
-// (Leon online-24): Character selbst rollt kurz als Ball,
+// (Leon online-25): Character selbst rollt kurz als Ball,
 // damit man den Block-Kontakt sieht. Nur Animation, Hitbox
 // und Physik unveraendert, kein Stuck im Block.
 export function triggerHeadBonkBall(state, p) {
@@ -4807,7 +4806,7 @@ export function startCountdown(state) {
   state.goT = 0; state.countdownShown = 3;
   state.countdownBeep = (state.countdownBeep || 0) + 1;
 }
-// Persoenlicher Reconnect-Counter (Leon online-24): nur der
+// Persoenlicher Reconnect-Counter (Leon online-25): nur der
 // Rueckkehrer sieht/hoert ihn, alle anderen spielen ohne
 // Pause weiter. Deterministisch in der Sim: Inputs des
 // Rueckkehrers zaehlen erst nach Counter-Ende, unverwundbar
@@ -4831,7 +4830,7 @@ export function reconnectCounterVisual(state, idx) {
   return countdownVisual({ countdownT: pl.reconnectT, goT: 0,
     round: state.round });
 }
-// Nur-in-Lobby (Leon online-24): Character bleibt mit allem
+// Nur-in-Lobby (Leon online-25): Character bleibt mit allem
 // Zustand (Score/Prozent/Position) stehen, ist aber weg:
 // kein Schritt, kein Treffer, keine Kollision, bis Reconnect.
 export function setPlayerAway(state, idx, away = true) {
@@ -5342,7 +5341,7 @@ if (typeof document !== 'undefined') {
       () => repairRender('contextrestored'));
   }
   // Watchdog unabhaengig von RAF: eingefrorener Frame wird ohne
-  // Drehen selbst repariert (Leon online-24).
+  // Drehen selbst repariert (Leon online-25).
   setInterval(() => {
     if (renderWatchdogDecision(lastFrameAt, performance.now(),
         { visible: !document.hidden }) === 'repair')
@@ -5359,7 +5358,7 @@ if (typeof document !== 'undefined') {
     !document.body.classList.contains('menu-open');
   addEventListener('keydown', e => {
     // Textfelder (Live-TTS!) behalten Leerzeichen/Pfeile: sonst
-    // frisst preventDefault alle Leerzeichen (Leon online-24).
+    // frisst preventDefault alle Leerzeichen (Leon online-25).
     const t = e.target;
     if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) ||
         t.isContentEditable)) return;
@@ -5672,7 +5671,7 @@ if (typeof document !== 'undefined') {
   }
   // Online steuert das eigene Geraet den eigenen Character,
   // egal ob Touch/Tastatur/Pad als P1 oder P2 zugeordnet ist
-  // (online-24: Gast mit Touch auf P2 konnte sich nicht bewegen,
+  // (online-25: Gast mit Touch auf P2 konnte sich nicht bewegen,
   // weil nur Slot 0 gelesen wurde). Slots 0+1 OR-verknuepft.
   function readOnlineLocalInput() {
     const a = readInput(0), b = readInput(1), out = { ...a };
@@ -5783,7 +5782,7 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       if ((p.headBonkBallT || 0) > 0 && !p.football) {
-        // Character selbst als rollender Ball (Leon online-24)
+        // Character selbst als rollender Ball (Leon online-25)
         const r = 24, cx0 = x + p.w / 2 + hitShake,
           cy0 = y + p.h - r;
         ctx.fillStyle = '#f97316';
@@ -7002,7 +7001,7 @@ if (typeof document !== 'undefined') {
   }
   function drawSpeakingRing(x, y, w, h, r, level = 0.5) {
     // Gruener Blink-Ring direkt an der vorhandenen Anzeige
-    // (Leon online-24), Staerke folgt dem Sprech-Pegel.
+    // (Leon online-25), Staerke folgt dem Sprech-Pegel.
     const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 140);
     const lvl = Math.max(0.15, Math.min(1, level || 0.5));
     ctx.save();
@@ -7281,7 +7280,7 @@ if (typeof document !== 'undefined') {
     ctx.restore();
   }
   function drawReconnectCounter() {
-    // Nur fuer den Rueckkehrer sichtbar (Leon online-24).
+    // Nur fuer den Rueckkehrer sichtbar (Leon online-25).
     const idx = state.localPlayer || 0;
     const v = reconnectCounterVisual(state, idx);
     if (!v || v.alpha <= 0) return;
@@ -7839,82 +7838,30 @@ if (typeof document !== 'undefined') {
       osc.start(t0); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
-  function playStartVoice() {
-    // Tiefe Maennerstimme, japanischer Akzent: eigene TTS-
-    // Einstellung, kein kopiertes Sample (Leon: "Schtarteru").
+  function playStartBing() {
+    // Start (Leon online-25): nur ein klarer Bing-Sound,
+    // keine Stimme und kein weiterer Start-Sound.
     try {
-      // Eigene Synthese zuerst: tiefe maennliche Stimme,
-      // japanischer Akzent ueber Phonetik, Atem/Resonanz,
-      // kein Sample, nicht roboterhaft (Leon online-24).
       bellCtx = bellCtx || new (window.AudioContext ||
         window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
-      const samples = synthesizeGerman('Schtarteru!', { pitch: 118 });
-      if (!samples.length) throw new Error('no synth');
-      const buf = bellCtx.createBuffer(1, samples.length,
-        TTS_SAMPLE_RATE);
-      buf.copyToChannel(samples, 0);
-      const src = bellCtx.createBufferSource(); src.buffer = buf;
-      src.playbackRate.value = 0.72; // tief + ruhig betont
-      const lp = bellCtx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 3000;
-      const chest = bellCtx.createBiquadFilter();
-      chest.type = 'peaking'; chest.frequency.value = 180;
-      chest.gain.value = 5; chest.Q.value = 0.8;
-      const g = bellCtx.createGain();
-      g.gain.value = Math.max(0, Math.min(1,
-        state.voiceVolume ?? 1)) * 1.5;
-      const delay = bellCtx.createDelay(0.4);
-      delay.delayTime.value = 0.11;
-      const wet = bellCtx.createGain(); wet.gain.value = 0.14;
-      src.connect(lp); lp.connect(chest); chest.connect(g);
-      g.connect(bellCtx.destination);
-      g.connect(delay); delay.connect(wet);
-      wet.connect(bellCtx.destination);
-      src.start();
-      return;
+      const t0 = bellCtx.currentTime;
+      const vol = Math.max(0, Math.min(1,
+        state.soundVolume ?? 0.7)) * 0.34;
+      const osc = bellCtx.createOscillator();
+      const gain = bellCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1567.98, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+      osc.connect(gain); gain.connect(bellCtx.destination);
+      osc.start(t0); osc.stop(t0 + 0.58);
     } catch {}
-    try {
-      if (!('speechSynthesis' in window)) throw new Error('no tts');
-      speechSynthesis.resume?.();
-      const voices = speechSynthesis.getVoices?.() || [];
-      const ja = voices.find(v => /^ja/i.test(v.lang || ''));
-      const utter = new SpeechSynthesisUtterance(
-        ja ? 'スターター' : 'Schtarteru');
-      utter.lang = ja ? ja.lang : 'de-DE';
-      if (ja) utter.voice = ja;
-      utter.pitch = 0.55; utter.rate = 0.9;
-      utter.volume = Math.max(0, Math.min(1,
-        state.voiceVolume ?? 1));
-      speechSynthesis.speak(utter);
-    } catch {
-      // Ersatz: tiefer synthetisierter Stimm-Impuls, damit der
-      // Start nie stumm bleibt (Standing Sound Rule, Leon).
-      try {
-        const t0 = bellCtx.currentTime;
-        const vol = (state.voiceVolume ?? 1) * 0.35;
-        [0, 0.13, 0.27].forEach((off, i) => {
-          const osc = bellCtx.createOscillator();
-          const g = bellCtx.createGain();
-          const f = bellCtx.createBiquadFilter();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(92 - i * 7, t0 + off);
-          osc.frequency.exponentialRampToValueAtTime(
-            68 - i * 5, t0 + off + 0.12);
-          f.type = 'bandpass'; f.frequency.value = 420 + i * 130;
-          f.Q.value = 1.4;
-          g.gain.setValueAtTime(0.0001, t0 + off);
-          g.gain.exponentialRampToValueAtTime(vol, t0 + off + 0.025);
-          g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.14);
-          osc.connect(f); f.connect(g); g.connect(bellCtx.destination);
-          osc.start(t0 + off); osc.stop(t0 + off + 0.16);
-        });
-      } catch {}
-    }
   }
   function playCountdownBeep() {
-    // Passende Sounds zu jeder Phase (Leon): Fall-Whoosh,
-    // Landungs-Thud, Jiggle-Tick, Start-Stimme "Schtarteru".
+    // Countdown 3,2,1 (Leon): Fall-Whoosh, Landungs-Thud
+    // und Jiggle-Tick. Bei Start! nur ein Bing.
     try {
       bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
@@ -7928,6 +7875,10 @@ if (typeof document !== 'undefined') {
       const landAt = slot * 0.45;
       const t0 = bellCtx.currentTime;
       const vol = (state.soundVolume ?? 0.7) * 0.4;
+      if (go) {
+        setTimeout(playStartBing, Math.round(landAt * 1000));
+        return;
+      }
       // Fall: gefiltertes Rauschen, Tonhoehe steigt im Fall.
       const len = Math.max(1, Math.floor(bellCtx.sampleRate * landAt));
       const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
@@ -7978,7 +7929,6 @@ if (typeof document !== 'undefined') {
         tick.start(t0 + landAt + off);
         tick.stop(t0 + landAt + off + 0.09);
       });
-      if (go) setTimeout(playStartVoice, Math.round(landAt * 1000));
     } catch {}
   }
   function playPointJingle() {
@@ -8091,7 +8041,7 @@ if (typeof document !== 'undefined') {
         }
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
-          // Mitspieler nur in der Lobby (Leon online-24): ohne
+          // Mitspieler nur in der Lobby (Leon online-25): ohne
           // Pause allein weiterspielen, sein Character steht
           // als away still. Reconnect heilt per Snapshot.
           taken = ls.takeSolo?.() || null;
@@ -8102,7 +8052,7 @@ if (typeof document !== 'undefined') {
             onlineSync.waitingSince = now;
             onlineSync.onWaiting?.(true);
           }
-          // Kein stiller Freeze (online-24): fehlt ein Frame
+          // Kein stiller Freeze (online-25): fehlt ein Frame
           // laenger, Resync beim Mitspieler anfordern.
           if (now - (onlineSync.waitingSince || now) > 1200 &&
               now - (onlineSync.lastStallAt || 0) > 1500) {
@@ -8352,7 +8302,7 @@ if (typeof document !== 'undefined') {
     roundContinue: () => { roundContinueFrames = 30; },
     stopOnline: () => { onlineSync = null; },
     repairRender, renderRepairs: () => renderRepairs,
-    // Nur-in-Lobby / Reconnect (Leon online-24)
+    // Nur-in-Lobby / Reconnect (Leon online-25)
     startReconnectCounter: (idx) =>
       state ? startReconnectCounter(state, idx) : false,
     setOnlineAbsentRemote: (absent) => {
@@ -8528,5 +8478,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-24',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-25',{updateViaCache:'none'}).catch(() => {});
 }

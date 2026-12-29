@@ -1,4 +1,4 @@
-// Geraete-Sprachsynthese (online-24, Leon: "Nimm doch
+// Geraete-Sprachsynthese (online-25, Leon: "Nimm doch
 // einfach irgendwas kostenloses"): Die echte deutsche
 // Stimme des Geraets (iPhone/iPad: Anna/Yannick, Windows:
 // Katja/Hedda/Stefan, Android/Chrome: Google Deutsch)
