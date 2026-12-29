@@ -19,7 +19,7 @@ for (const map of MAPS) {
 // genau einmal (zwei Zweige, nie beide im selben Frame)
 {
   const calls = art.match(/drawCelestialBody\(ctx, map, view, camX, camY, t, sky\);/g) || [];
-  ok(calls.length === 2, 'ein Aufruf je Zeichenpfad (Foto/prozedural)');
+  ok(calls.length === 1, 'ein gemeinsamer Aufruf fuer Foto+Fallback');
   ok(art.includes('Nur EIN Mond bzw. EINE Sonne pro'),
     'Regel im Code dokumentiert');
 }

@@ -1,4 +1,4 @@
-// online-62 (Leon, 2026-12-29): Belegungs-Overlay
+// online-63 (Leon, 2026-12-29): Belegungs-Overlay
 // ploppt in oberer Haelfte auf + blockiert darunter, alle
 // Elemente horizontal/vertikal, Foto ohne Squeeze/Hintergrund-
 // Verschiebung und mit Map-Wiederholung statt Luecken,
@@ -44,8 +44,9 @@ ok(menus.includes('const touchSizeFactor=') &&
    menus.includes('touchSizeFactor(preview.gameWidth,preview.gameHeight)'),
    'Touch-Knoepfe vertikal skaliert, Editor exakt gleich');
 ok(!art.includes('for (let y = yOff; y > -560') &&
-   art.includes('ctx.drawImage(img, x, yOff)') &&
-   art.includes('drawSky(ctx, map, camX, camY, view, t, sky)'),
+   art.includes('ctx.drawImage(img, x, y, period, BG_LAYER_H * comp.scale)') &&
+   art.includes('drawSky(ctx, map, camX, camY, view, t, sky, !!photo)') &&
+   art.includes('drawBackgroundGroundPlane'),
    'Hintergrund: Himmel fuellt oben, Szene bis unten, kein Stretch/Streifen');
 
 // 3) Foto: uniform, sichtbarer Bereich folgt Zoom, Wiederholung
@@ -147,7 +148,7 @@ ok(menus.includes('startPercent:150,') &&
   ok(s.players[0].percent === 150, 'Rundenstart mit 150 %');
 }
 ok(html.includes('150 % pro Leben') &&
-   html.includes('online-62') &&
-   sw.includes('online-62'),
-   'Hilfe + Cache-Bust online-62');
+   html.includes('online-63') &&
+   sw.includes('online-63'),
+   'Hilfe + Cache-Bust online-63');
 console.log(`bind-overlay-photo tests ${n} ok`);

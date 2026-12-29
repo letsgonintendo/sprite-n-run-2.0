@@ -89,7 +89,7 @@ for (const face of [1, -1]) {
      !art.includes('g.translate(0, -160)'),
     'Szene komplett im Canvas, kein Versatz-Schnitt');
   ok(art.includes('Bodenabschluss (Leon)') &&
-     art.includes('Bodenabschluss am Bildschirmrand'),
+     art.includes('deckende Bodenebene') && art.includes('drawBackgroundGroundPlane'),
     'Deckender Bodenabschluss in Ebene + Bildschirm');
   ok(!art.includes('Vordergrund-Silhouetten ganz unten'),
     'Keine abgeschnittenen Silhouetten am Rand');

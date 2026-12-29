@@ -83,7 +83,7 @@ for (const marker of ['drawCelestialBody', 'celestialState',
   ok(art.includes(marker), 'Marker ' + marker);
 {
   const photoAt = art.indexOf('drawPhotoTiles(ctx, farPhoto');
-  const celAt = art.indexOf('drawCelestialBody(ctx, map, view, camX, camY, t, sky);\n    drawNearCartoonLayer');
+  const celAt = art.indexOf('drawSky(ctx, map, camX, camY, view, t, sky, !!photo);');
   ok(photoAt > 0 && celAt > photoAt, 'Himmelskoerper-Layer vor Foto');
   const bodyAt = art.indexOf("ctx.globalAlpha = 0.3 + 0.7 * sky.visibility");
   const frontAt = art.indexOf('for (const cl of sky.clouds) if (cl.front) drawCloud(cl);');

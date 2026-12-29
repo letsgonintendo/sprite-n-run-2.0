@@ -61,9 +61,9 @@ ok(!art.includes('for (let y = yOff; y > -560'),
   'Keine vertikale Layer-Wiederholung (Streifen oben)');
 // Leon 2026-12-29: keine transparenten Objekte, eigene PNGs
 ok(!art.includes('[0.66, 0.84, 0.96, 0.52]'), 'Layer nicht transparent');
-ok(art.includes('ctx.globalAlpha = 1;\n    for (let x = off'),
+ok(art.includes('ctx.globalAlpha = 1; // alte Elemente deckend'),
   'Objekte normale Deckkraft');
-ok(art.includes('Nur Nebel darf etwas verdecken'), 'Nebel erlaubt');
+ok(art.includes('nur Nebel darf leicht verdecken'), 'Nebel erlaubt');
 for (const a of ['moon','sun','cloud-day','cloud-night','cloud-storm',
   'cloud-sunset','aurora']) {
   ok(art.includes(a) || a === 'moon' || a === 'sun', 'Asset genutzt: ' + a);
