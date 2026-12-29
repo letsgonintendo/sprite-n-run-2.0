@@ -1,4 +1,4 @@
-// Rechter Stick = Quick Attack (Leon 22:59, online-96):
+// Rechter Stick = Quick Attack (Leon 22:59, online-97):
 // Luft exakt wie Richtung+Quick, Boden Reihenfolge
 // nicht laufen = Quick zuerst, laufen = Fast Attack.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -36,8 +36,16 @@ const flick=dir=>({...idle,quick:true,quickPressed:true,
   'Neutral/unter Schwelle keine Attacke');
  ok(rightStickQuickDirection(0.7,0.85,'').pressed==='down',
   'Diagonale dominante Achse runter');
- ok(rightStickQuickDirection(-0.85,0.7,'').pressed==='left',
-  'Diagonale dominante Achse links');
+ // online-97: Diagonal-unten ist eigene Spin-Eingabe
+ const dd=rightStickQuickDirection(-0.85,0.7,'');
+ ok(dd.pressed==='down'&&dd.diagonalDownSide===-1,
+  'Diagonal-unten Flick links erkannt');
+ ok(rightStickQuickDirection(-0.95,0.3,'').pressed==='left',
+  'fast horizontal bleibt links (Puffer)');
+ ok(cstickQuickKindFor('down',{grounded:false},false,-1)==='sidewhirl'&&
+  cstickQuickKindFor('down',{grounded:false},false,0)==='dair'&&
+  cstickQuickKindFor('down',{grounded:true},false,-1)==='slide',
+  'Diagonal-unten Luft Spin, gerade Spike, Boden Slide');
 }
 // Boden nicht laufen: Quick zuerst, dann Laufen = Ftilt + Stopp
 {

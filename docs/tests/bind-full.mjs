@@ -78,8 +78,8 @@ ok(css.includes('.pad-focused'),'fokus neon-orange css');
 ok(html.includes('Komplette Tastenbelegung')&&
    html.includes('Switch Pro')&&html.includes('PlayStation'),
    'hilfe belegung');
-ok(html.includes('online-96')&&sw.includes('online-96')&&
-   sw.includes('src/menus.js?v=online-96'),'cache online-96');
+ok(html.includes('online-97')&&sw.includes('online-97')&&
+   sw.includes('src/menus.js?v=online-97'),'cache online-97');
 // Sprint Halten-Modus im Sim: gehalten = sprinten, loslassen = stopp
 const idle={left:false,right:true,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,

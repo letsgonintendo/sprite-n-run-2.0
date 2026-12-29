@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-96';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-96';
+import { MAPS } from './maps.js?v=online-97';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-97';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-96';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-96';
+  from './device-tts.js?v=online-97';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-97';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-96';
+  from './chat.js?v=online-97';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-96';
+  from './online.js?v=online-97';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-96';
+  from './autosave.js?v=online-97';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-96';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-97';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-96';
+  disconnectDirectController } from './direct-controller.js?v=online-97';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -1788,7 +1788,7 @@ function youtubeStatus(msg,isError=false){
 }
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
-  // online-96: gespeicherter Offen/Minimiert-Zustand darf das
+  // online-97: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
@@ -3792,7 +3792,7 @@ function openEditor(title){
     const note=panel.querySelector('#edPadNote');
     if(note) note.textContent='Rechter Stick: Richtung flicken = '+
       'Quick Attack in genau dieser Richtung (Luft exakt wie '+
-      'Richtung+Quick, gerade hoch = 180°-Spin, diagonal = 145°; Boden: nicht laufen = '+
+      'Richtung+Quick, gerade hoch = 180°-Spin, diagonal hoch = 145°, diagonal runter = Spin 45° unter horizontal, gerade runter = Spike; Boden: nicht laufen = '+
       'Quick zuerst, laufen = Fast Attack). Halten feuert nicht '+
       'erneut, erst loslassen. Rechter Stick reindrücken bleibt '+
       'Leiter. Über der Belegung: je Richtung Quick/Heavy. '+
@@ -7612,7 +7612,7 @@ function navMove(dir,player=keyboardPlayer()){
   const list=navSyncFocus(false); if(!list.length) return;
   const el=list[navFocusIndex];
   if(editorOpen()){
-    // Stick-Panel ueber der Belegung (online-96):
+    // Stick-Panel ueber der Belegung (online-97):
     // Spielerzeile -> Panel -> Switches -> Tabelle.
     const panelEl=document.querySelector('#edRstickAttack');
     if(panelEl){
@@ -7942,4 +7942,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-96',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-97',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

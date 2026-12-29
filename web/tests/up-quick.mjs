@@ -188,7 +188,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('sidewhirl extra ok');
 }
 
-// online-96 Spin-Ausrichtung
+// online-97 Spin-Ausrichtung
 {
  const diag=setup();diag.p.y-=240;diag.p.grounded=false;
  step(diag.s,[{...idle,up:true,right:true,quick:true,quickPressed:true},idle],DT);
@@ -231,3 +231,65 @@ console.log(`up-quick tests ${n} ok`);
  ok(stateChecksum(held.s)!==sumA,'Checksum enthaelt Spin-Winkel/Seite');
  console.log('spin-orientation extra ok');
 }
+
+// online-97 Spin bis 45 Grad unter horizontal
+{
+ ok(ATTACK_SPEC.spinDownDiagonalDeg===45&&
+  ATTACK_SPEC.spinDownBufferDeg===44,'45 Grad runter, 44 Puffer');
+ // Diagonal-unten Quick startet Spin 45 unter horizontal
+ const dd=setup();dd.p.y-=240;dd.p.grounded=false;
+ step(dd.s,[{...idle,down:true,right:true,quick:true,quickPressed:true},idle],DT);
+ ok(dd.p.attackKind==='sidewhirl'&&dd.p.spinAngleDeg===45&&
+  dd.p.spinSide===1,'diagonal-unten startet Spin 45 rechts');
+ const vis=upWhirlVisual(dd.p);
+ ok(vis.diagonalDown&&vis.belowHorizontal&&vis.zDeg===-45&&
+  vis.vortexAngle===vis.zAngle,'Modell/Vortex 45 unter horizontal');
+ const hb=attackHitboxes(dd.p)[0];
+ ok(Math.abs(hb.w-vis.bounds.w)<0.01&&
+  Math.abs(hb.h-vis.bounds.h)<0.01,'Hitbox folgt 45-Grad-Modell');
+ // Bis vertikal variieren und zurueck bis 45
+ dd.p.attackT=0.48;dd.p.y-=300;dd.p.grounded=false;dd.p.vy=0;for(let i=0;i<40;i++)step(dd.s,[{...idle,up:true},idle],DT);
+ ok(dd.p.spinAngleDeg===180,'45 bis vertikal variierbar');
+ // Reines Runter steuert nicht weiter (Stomp-Pufferzone)
+ for(let i=0;i<10;i++)step(dd.s,[{...idle,down:true},idle],DT);
+ ok(dd.p.spinAngleDeg===180,'reines Runter = Puffer, kein Steuern');
+ ok(!dd.p.fastFalling,'Runter-Steuern loest kein Fastfall aus');
+ dd.p.attackT=0.48;dd.p.y-=300;dd.p.grounded=false;dd.p.vy=0;for(let i=0;i<40;i++)step(dd.s,[{...idle,down:true,right:true},idle],DT);
+ ok(dd.p.spinAngleDeg===45,'diagonal-unten zurueck auf 45');
+ // Entgegen gelockter Seite diagonal-unten ignoriert
+ dd.p.attackT=0.48;dd.p.y-=300;dd.p.grounded=false;dd.p.vy=0;for(let i=0;i<20;i++)step(dd.s,[{...idle,up:true,right:true},idle],DT);
+ const before=dd.p.spinAngleDeg;
+ for(let i=0;i<20;i++)step(dd.s,[{...idle,down:true,left:true},idle],DT);
+ ok(dd.p.spinSide===1&&dd.p.spinAngleDeg>=before-0.01,
+  'Gegenseite diagonal-unten ignoriert '+dd.p.spinAngleDeg);
+ // Gerade runter bleibt Spike-Tritt
+ const spike=setup();spike.p.y-=240;spike.p.grounded=false;
+ step(spike.s,[{...idle,down:true,quick:true,quickPressed:true},idle],DT);
+ ok(spike.p.attackKind==='dair','gerade runter bleibt Spike');
+ ok(quickKindFor({down:true,left:true},{grounded:false})==='sidewhirl'&&
+  quickKindFor({down:true},{grounded:false})==='dair',
+  'quickKindFor diagonal-unten vs gerade runter');
+ ok(spinStartFor({down:true,left:true},'sidewhirl').angleDeg===45&&
+  spinStartFor({down:true,left:true},'sidewhirl').side===-1,
+  'spinStartFor diagonal-unten links');
+ // Rechter Stick: diagonal-unten Flick vs gerade runter
+ const flickD=rightStickQuickDirection(.72,.72,'',.15);
+ ok(flickD.pressed==='down'&&flickD.diagonalDownSide===1,
+  'Stick diagonal-unten erkannt');
+ const straightD=rightStickQuickDirection(0,1,'',.15);
+ ok(straightD.pressed==='down'&&!straightD.diagonalDownSide,
+  'Stick gerade runter bleibt Spike-Zone');
+ const csd=setup();csd.p.y-=240;csd.p.grounded=false;
+ step(csd.s,[{...idle,quick:true,quickPressed:true,
+  cstickDown:true,cstickLeft:true},idle],DT);
+ ok(csd.p.attackKind==='sidewhirl'&&csd.p.spinAngleDeg===45&&
+  csd.p.spinSide===-1,'C-Stick diagonal-unten startet 45 links');
+ // Vertikal-Start: erste Wahl diagonal-unten entscheidet Seite
+ const vert=setup();vert.p.y-=240;vert.p.grounded=false;
+ step(vert.s,[{...idle,up:true,quick:true,quickPressed:true},idle],DT);
+ vert.p.attackT=0.48;vert.p.y-=300;vert.p.grounded=false;vert.p.vy=0;for(let i=0;i<40;i++)step(vert.s,[{...idle,down:true,left:true},idle],DT);
+ ok(vert.p.spinSide===-1&&vert.p.spinAngleDeg===45,
+  'vertikal bis 45 unter horizontal links variierbar');
+ console.log('spin-down-45 extra ok');
+}
+console.log(`up-quick tests ok (${n})`);
