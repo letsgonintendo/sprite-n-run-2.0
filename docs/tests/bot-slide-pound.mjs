@@ -343,7 +343,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
        `Kein Freeze Stufe 10 ${mapId}: Weg ${Math.round(maxX-minX)}px Kontakt ${contact}`);
   }
   // Shield-Turtle wird gegrabbt (Grab kontert Schild)
-  const s=makeState('2p',{mapId:'grassland',botLevels:[10,7],seed:42,enemyCount:0});
+  const s=makeState('2p',{mapId:'grassland',botLevels:[10,7],seed:42,enemyCount:0,portalPairCount:0});
   ground(s); const [bot,foe]=s.players;
   foe.x=bot.x+260; foe.y=bot.y; foe.face=-1;
   let grabT=-1;

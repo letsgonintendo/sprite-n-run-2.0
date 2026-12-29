@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-70';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-71';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -19,7 +19,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED }
-  from './art.js?v=online-70';
+  from './art.js?v=online-71';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,7 +30,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-70';
+  from './online.js?v=online-71';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -5885,7 +5885,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (!faceFoe()) return input;
     input.grab = true; input.grabPressed = true;
     me._botGrabCd = 1.15 - level * 0.06;
-    if (level >= 8 && Math.abs(foeDx) > 150) {
+    if (level >= 8 && Math.abs(foeDx) > 35) {
       input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     } else stop();
     return input;
@@ -6227,7 +6227,7 @@ export function botInput(state, dt, botPlayerId = 1) {
   }
   // Bombe auf Gegner darunter, Rakete auf Distanz.
   if (profile.bomb && me.attackCd <= 0 && me.bombCd <= 0 &&
-      me._botBombCd <= 0 && !spriteTarget &&
+      me._botBombCd <= 0 && !spriteTarget && !foe.shielding &&
       Math.abs(foeDx) < 82 && foeDy > 85 && foeDy < 270 &&
       Math.abs(foe.vx || 0) < 260 &&
       roll(0.30 + level * 0.06)) {
@@ -10783,5 +10783,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-70',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-71',{updateViaCache:'none'}).catch(() => {});
 }
