@@ -11,7 +11,8 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 for (const kind of ['step','sprintstep','jump','triple','doublejump',
   'walljump','land','slide','ladder','duck','shield','grab',
   'poundcancel','coin','coin3','coindose','itembox','dose','drink',
-  'enemy','enemycoin','dodge','shieldbreak','football','pound'])
+  'enemy','enemycoin','dodge','shieldbreak','football','pound',
+  'shieldblock','parry','explosion','tank'])
   ok(basic.includes(kind + ':['), 'Sound-Spec fehlt: ' + kind);
 // Bestehende Zaehler-Sounds bleiben verdrahtet
 for (const c of ['bellCount','eatCount','vomitCount','kissCount',
@@ -45,4 +46,8 @@ ok(basic.includes("bumpMoveSound(state, 'itembox')"), 'Item-Box-Sound');
 ok(basic.includes("bumpMoveSound(state, 'coin3')"), '+3-Muenzen-Sound');
 ok(basic.includes("bumpMoveSound(state, 'dodge')"), 'Dodge-Sound');
 ok(basic.includes("bumpMoveSound(state, 'shieldbreak')"), 'Schildbruch-Sound');
+
+for (const kind of ['shieldblock','parry','explosion','tank'])
+  ok(basic.includes("bumpMoveSound(state, '" + kind + "')"),
+     'Sound verdrahtet: ' + kind);
 console.log('sound-audit:', n, 'ok');

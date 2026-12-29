@@ -53,4 +53,6 @@ ok(menus.includes("playMenuSound('nav')") &&
 ok(menus.includes("music.jingle('win')") &&
    menus.includes("music.jingle('start')"),
    'Winner-/Start-Jingle vorhanden (Countdown = Start-Jingle)');
+ok(basic.includes('visK(18)') && basic.includes('_visAir'),
+   'Frame-unabhaengiges Blending + Luft-Pose-Blend');
 console.log('nacht-anim:', n, 'ok');

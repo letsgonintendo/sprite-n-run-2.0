@@ -83,7 +83,7 @@ const menus = fs.readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-ok(html.includes('browser-guard.js?v=nacht-anim-2'),
+ok(html.includes('browser-guard.js?v=nacht-anim-3'),
    'Guard-Script im Spiel-Tab geladen');
 ok(html.indexOf('browser-guard.js') < html.indexOf('basic.js'),
    'Guard laedt vor dem Spiel');
@@ -105,7 +105,7 @@ ok(basic.includes('mouseButtons.clear()'),
 ok(css.includes('-webkit-touch-callout: none'),
    'Kein iOS-Langdruck-Menue');
 ok(css.includes('-webkit-user-drag: none'), 'Kein Bild-Drag per CSS');
-ok(sw.includes('nacht-anim-2') &&
-   sw.includes('src/browser-guard.js?v=nacht-anim-2'),
-   'Cache-Bust nacht-anim-2');
+ok(sw.includes('nacht-anim-3') &&
+   sw.includes('src/browser-guard.js?v=nacht-anim-3'),
+   'Cache-Bust nacht-anim-3');
 console.log(`browser-guard ${n} ok`);

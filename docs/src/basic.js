@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=nacht-anim-2';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=nacht-anim-3';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, decoKind }
-  from './art.js?v=nacht-anim-2';
+  from './art.js?v=nacht-anim-3';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -2624,6 +2624,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       victim.parryFlashT = 0.25;
       attacker.attackCd = Math.max(attacker.attackCd || 0, 0.30);
       attacker.vx *= 0.3;
+      bumpMoveSound(state, 'parry');
       state.message = `${victim.name}: PARRY!`;
       return 'parried';
     }
@@ -2646,6 +2647,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.shieldStun = Math.min(0.32, 0.10 + shieldDamage * 0.008);
     victim.vx = dir * (140 + shieldDamage * 7); // Shield-Pushback
     victim.vy = 0; victim.ducking = false;
+    bumpMoveSound(state, 'shieldblock');
     if (victim.shieldHp <= 0) {
       victim.shielding = false;
       victim.shieldStun = 0; victim.shieldBreakT = FIGHT.shield.breakStun;
@@ -2674,6 +2676,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.grounded = false; victim.ducking = false;
     victim.attackT = 0; victim.hitDone = true; victim.charging = false;
     victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; // Stampfattacke/Leiter unterbrochen
+    bumpMoveSound(state, 'tank');
     state.message = `${victim.name}: 🥫 Dose tankt den Treffer! (${victim.powerHits} übrig)`;
     return true;
   }
@@ -4585,6 +4588,7 @@ export function step(state, inputs, dt) {
     if (bo.fuse <= 0) {
       const R = 54;
       state.explosions.push({ x:bo.x, y:bo.y, r:R, t:0.28 });
+      bumpMoveSound(state, 'explosion');
       const atk = state.players[bo.owner];
       for (const foe of state.players.filter(pl=>pl.id!==bo.owner&&!pl.out)) {
         const fx = nearestLoopX(foe.x + foe.w/2, bo.x);
@@ -5321,11 +5325,17 @@ if (typeof document !== 'undefined') {
       // Deformationen - der Character selbst bewegt sich.
       const leanTarget = kind === 'dash' ? f * 7 : kind === 'fair' ? f * 4
         : p.grounded ? Math.max(-5, Math.min(5, p.vx / 90)) : Math.max(-4, Math.min(4, p.vx / 140));
-      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * 0.30;
+      // Frame-unabhaengiges Blending (Leon smooth): gleiche
+      // Glaettung bei 60/120 Hz und in beiden Orientierungen.
+      const visDt = Math.max(0.001, Math.min(0.05,
+        state.t - (p._visT ?? state.t - 1 / 60)));
+      p._visT = state.t;
+      const visK = rate => 1 - Math.exp(-rate * visDt);
+      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(18);
       const lean = p._visLean;
       const cx = x + p.w / 2 + lean;
       const dropTarget = p.ducking || p.dodgeKind === 'spot' ? DUCK_DROP : 0;
-      p._visDrop = (p._visDrop || 0) + (dropTarget - (p._visDrop || 0)) * 0.38;
+      p._visDrop = (p._visDrop || 0) + (dropTarget - (p._visDrop || 0)) * visK(24);
       const drop = p._visDrop;
       const shoulder = { x: cx + f * 6, y: y + DUMMY.shoulderY + drop };
       const hip = { x: cx, y: y + DUMMY.hipY + drop * 0.8 };
@@ -5334,13 +5344,19 @@ if (typeof document !== 'undefined') {
       const runAmpTarget = p.grounded && !p.ducking && Math.abs(p.vx) > 30
         ? Math.min(1, Math.abs(p.vx) / 300) : 0;
       p._visRunAmp = (p._visRunAmp || 0) +
-        (runAmpTarget - (p._visRunAmp || 0)) * 0.22;
+        (runAmpTarget - (p._visRunAmp || 0)) * visK(13);
+      // Luft-Pose weich ein-/ausblenden statt Bein-Sprung
+      // beim Absprung/Landen (anatomisch, kein Deformieren).
+      p._visAir = (p._visAir || 0) +
+        ((p.grounded ? 0 : 1) - (p._visAir || 0)) * visK(16);
       const run = Math.sin(p.runPhase || 0) * p._visRunAmp;
       const air = !p.grounded;
       // --- Beine mit Panzerung, Pose je Move ---
       const legPose = (side) => {
+        const airSwing = side > 0 ? 0.55 : -0.35;
         const swing = p.wallSliding ? 0.25 * side
-          : air ? (side > 0 ? 0.55 : -0.35) : run * side;
+          : run * side * (1 - (p._visAir || 0)) +
+            airSwing * (p._visAir || 0);
         let knee = p.ducking
           ? { x: hip.x + f * 18 + side * 4, y: hip.y + 14 }
           : { x: hip.x + f * (swing * 16 + 6) + side * 3, y: hip.y + DUMMY.thigh - Math.abs(swing) * 6 }; // Knie anatomisch nach vorne
@@ -6729,7 +6745,9 @@ if (typeof document !== 'undefined') {
         sprintoff:[660,440,.10], cankick:[300,900,.12],
         canstun:[900,300,.18], throw:[400,800,.16],
         missile:[220,660,.30], bomb:[180,90,.22],
-        chargestore:[880,660,.14], blockbump:[160,90,.09] }[kind] || [400,600,.1];
+        chargestore:[880,660,.14], blockbump:[160,90,.09],
+        shieldblock:[520,340,.12], parry:[1568,2093,.16],
+        explosion:[140,45,.40], tank:[330,220,.14] }[kind] || [400,600,.1];
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
@@ -7329,5 +7347,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-anim-2',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=nacht-anim-3',{updateViaCache:'none'}).catch(() => {});
 }
