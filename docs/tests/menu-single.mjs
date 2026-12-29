@@ -17,7 +17,7 @@ ok(html.includes('id="menuBackTop"') && html.includes('menu-back-top'), 'back bu
 ok(css.includes('.menu-dimmed') && css.includes('grayscale'), 'dimmed css');
 ok(/\.menu-back-top\{[^}]*top:[^}]*right:/s.test(css), 'back top-right css');
 for (const [name, src] of [['html', html], ['menus', menusSrc], ['basic', basicSrc], ['sw', sw]])
-  ok(src.includes('online-36'), 'cache bust ' + name);
+  ok(src.includes('online-37'), 'cache bust ' + name);
 ok(menusSrc.includes('selectMenuPoint') && menusSrc.includes('menu-dimmed'), 'single selection code');
 ok(basicSrc.includes('suppressPadJump'), 'A nach Pause kein Sprung');
 
@@ -48,16 +48,16 @@ class El {
   removeEventListener() {}
   appendChild(c) { this.children.push(c); return c; }
   append(...c) { this.children.push(...c); }
-  setAttribute() {} getContext() { return new Proxy({}, { get: () => () => {} }); }
+  setAttribute() {} getClientRects(){return[{}];} getContext() { return new Proxy({}, { get: () => () => {} }); }
   querySelector() { return new El(); }
   querySelectorAll(sel) {
     if (sel === '.cat-bar') return this._points.filter(p => p._cls.has('cat-bar'));
-    if (sel.includes('.cat-bar')) return this._points;
+    if (sel.includes('.cat-bar')||sel.includes('button')) return this._points;
     return [];
   }
-  closest(sel) {
+  closest(sel) { if(sel.startsWith('button')&&this._isPoint) return this;
     if (sel.includes('data-screen')) return this._screen;
-    if (sel.includes('editor-item')) return null;
+    if (sel.includes('editor-item')||sel.includes('editorLayoutTop')||sel.includes('multi-check')||sel.includes('setting-row')) return null;
     if (sel.includes('#editorPanel')) return null;
     return this._isPoint ? this : null;
   }
@@ -84,7 +84,7 @@ function addPoints(screen, count, cls = 'fly-item cat-bar') {
 }
 const mainPts = addPoints(screens.main, 3);
 const modePts = addPoints(screens.mode, 3);
-const pausePts = addPoints(screens.pause, 3);
+const pausePts = addPoints(screens.pause, 3); pausePts[0].id='pauseResume'; pausePts[0].addEventListener('click',()=>getEl('pauseResume').click());
 const mapPts = addPoints(screens.map, 3, 'map-card menu-bar');
 const charPts = addPoints(screens.character, 3, 'char-card menu-bar');
 const settingsPts = addPoints(screens.settings, 3, 'fly-item cat-bar');
@@ -95,7 +95,7 @@ let rafCbs = [];
 const rafCb = () => { const cbs = rafCbs; rafCbs = []; cbs.forEach(cb => cb()); };
 const calls = { resume: 0, suppress: 0, pause: 0 };
 const sandbox = {
-  console, setTimeout, clearTimeout, queueMicrotask, btoa, atob,
+  console, getComputedStyle:()=>({visibility:'visible'}), setTimeout, clearTimeout, queueMicrotask, btoa, atob,
   innerWidth: 1200, innerHeight: 800,
   localStorage: { _d: {}, getItem(k) { return this._d[k] ?? null; },
     setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } },
@@ -123,7 +123,7 @@ vm.createContext(sandbox);
 // menus.js ist ein ES-Modul (importiert maps.js); im VM-Stub
 // den Import durch eine gleichwertige MAPS-Liste ersetzen.
 const menusVmSrc = menusSrc
-  .replace(/import \{ createOnlineSession[\s\S]*?\}\s+from '.\/online\.js\?v=online-36';/,
+  .replace(/import \{ createOnlineSession[\s\S]*?\}\s+from '.\/online\.js\?v=online-37';/,
     'const createOnlineSession=()=>null,createDirectory=()=>null,'+
     'preloadPeerJs=()=>Promise.resolve(false),'+
     'normalizeRoomCode=()=>null,buildInviteLink=()=>null,'+
@@ -134,26 +134,26 @@ const menusVmSrc = menusSrc
     'INPUT_PACKET_EVERY=6,inputPacketMessage=()=>({}),inputResyncMessages=()=>[],applyInputMessage=()=>0,'+
     'VOICE_SAMPLE_RATE=8000,VOICE_CHUNK_SAMPLES=800,voiceEncodeChunk=()=>({d:"",lvl:0}),'+ 
     'voiceDecodeChunk=()=>null,sanitizeTtsText=t=>t||null;')
-  .replace(/import \{[^}]*\}\s+from '.\/autosave\.js\?v=online-36';/,
+  .replace(/import \{[^}]*\}\s+from '.\/autosave\.js\?v=online-37';/,
     'const restoreMissingConfig=()=>0,writeAutoSave=()=>null,'+
     'exportConfigCode=()=>"SNRSET2.e30=",applyConfigCode=()=>0,'+
     'readAutoSave=()=>null;')
-  .replace(/import \{ drawPortrait, drawSoulSprite \} from '.\/art\.js\?v=online-36';/,
+  .replace(/import \{ drawPortrait, drawSoulSprite \} from '.\/art\.js\?v=online-37';/,
     "const drawPortrait=()=>{};const drawSoulSprite=()=>{};")
-  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=online-36';/,
+  .replace(/import \{ createMusicEngine, themeForCourse \} from '.\/music\.js\?v=online-37';/,
     "const createMusicEngine=()=>({setVolume(){},setMuted(){},unlock(){},current:()=>null,isPaused:()=>false,start(){},resume(){},pause(){},jingle(){}});const themeForCourse=()=>'menu';")
-  .replace(/import \{[^}]*\} from '.\/basic\.js\?v=online-36';/,
+  .replace(/import \{[^}]*\} from '.\/basic\.js\?v=online-37';/,
     "const touchLayoutPreview=(gw,gh,aw,ah)=>{const scale=Math.min(aw/gw,ah/gh);return{gameWidth:gw,gameHeight:gh,scale,width:gw*scale,height:gh*scale,aspect:gw/gh}};const clampTouchLayoutCenter=(id,x,y)=>[x,y];const FOV_SPECS={landscape:{min:.5,max:1.6,step:.05,def:1.25},portrait:{min:.2,max:1.6,step:.05,def:.55}};const clampFov=(z,o='landscape')=>Math.max(FOV_SPECS[o].min,Math.min(FOV_SPECS[o].max,Number.isFinite(z)?z:FOV_SPECS[o].def));const fovOrientation=(w,h)=>h>w?'portrait':'landscape';const HUD_ELEMENTS=[{id:'badge',label:'Spieler-Anzeige'},{id:'percent',label:'Prozente'},{id:'pause',label:'Pause'}];const HUD_PLAYER_COLORS=['#2563eb','#dc2626','#16a34a','#9333ea'];const normalizeHudByPlayer=(l)=>[0,1,2,3].map(i=>({badge:{x:l?.[i]?.badge?.x??null,y:l?.[i]?.badge?.y??null,scale:l?.[i]?.badge?.scale??1,opacity:l?.[i]?.badge?.opacity??1},percent:{x:l?.[i]?.percent?.x??null,y:l?.[i]?.percent?.y??null,scale:l?.[i]?.percent?.scale??1,opacity:l?.[i]?.percent?.opacity??1},pause:{x:l?.[i]?.pause?.x??null,y:l?.[i]?.pause?.y??null,scale:l?.[i]?.pause?.scale??1,opacity:l?.[i]?.pause?.opacity??1}}));const defaultHudConfig=()=>normalizeHudByPlayer()[0];const hudElementCenter=(cfg,id,player,mode)=>({x:cfg?.[id]?.x??50,y:cfg?.[id]?.y??50,scale:cfg?.[id]?.scale??1,opacity:cfg?.[id]?.opacity??1,custom:cfg?.[id]?.x!=null});const canvasSizeForStage=(w,h)=>({width:1280,height:720,orientation:'landscape'});const splitScreenViewports=(w,h,mode)=>[{player:0,x:0,y:0,w,h}];const playerCountForMode=(mode)=>mode==='3p'?3:mode==='4p'?4:2;const normalizeDeviceAssign=(l)=>Array.isArray(l)?l:['keyboard','pad0','pad1','pad2'];const defaultDeviceAssign=()=>['keyboard','pad0','pad1','pad2'];const assignDeviceSwap=(l)=>l;const normalizeFovByOrientation=(v={},legacy)=>({landscape:clampFov(v.landscape??legacy,'landscape'),portrait:clampFov(v.portrait,'portrait')});")
-  .replace(/import \{ KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 \} from '.\/ki-voice\.js\?v=online-36';/,
+  .replace(/import \{ KI_PHRASE_TEXT, KI_PHRASE_MP3_B64 \} from '.\/ki-voice\.js\?v=online-37';/,
     "const KI_PHRASE_TEXT='Hallo Leon, ich höre dich im Spiel.';const KI_PHRASE_MP3_B64='';")
-  .replace(/import \{ pickGermanVoice, splitTtsSentences,[\s\S]*?\}\s+from '.\/device-tts\.js\?v=online-36';/,
+  .replace(/import \{ pickGermanVoice, splitTtsSentences,[\s\S]*?\}\s+from '.\/device-tts\.js\?v=online-37';/,
     "const pickGermanVoice=()=>null;const splitTtsSentences=t=>[t];const DEVICE_TTS_RATE=0.98;const DEVICE_TTS_PITCH=1.05;")
-  .replace(/import \{ synthesizeGerman, germanPhonemes, chunkTtsAudio,[\s\S]*?\}\s+from '.\/live-tts\.js\?v=online-36';/,
+  .replace(/import \{ synthesizeGerman, germanPhonemes, chunkTtsAudio,[\s\S]*?\}\s+from '.\/live-tts\.js\?v=online-37';/,
     "const synthesizeGerman=()=>new Float32Array(0);const germanPhonemes=()=>[];const chunkTtsAudio=()=>[];const createTtsAssembler=()=>({push:()=>null,clear(){},prune(){}});const TTS_SAMPLE_RATE=16000;")
-  .replace(/import \{ parseChatInput, sanitizeChatText, chatAvailable,[\s\S]*?\}\s+from '.\/chat\.js\?v=online-36';/,
+  .replace(/import \{ parseChatInput, sanitizeChatText, chatAvailable,[\s\S]*?\}\s+from '.\/chat\.js\?v=online-37';/,
     "const parseChatInput=t=>({kind:'chat',text:t});const sanitizeChatText=t=>String(t||'').trim();const chatAvailable=()=>false;const appendChatMessage=(a,m)=>[...a,m];")
   .replace(
-  /import \{ MAPS \} from '.\/maps\.js\?v=online-36';/,
+  /import \{ MAPS \} from '.\/maps\.js\?v=online-37';/,
   "const MAPS=['Grasland','Untergrund','Eiswelt','Portalland','Burg','Geisterhaus','Festung','Wolkenhimmel','Wüste','Dschungel','Strand','Vulkan','Pilzwald','Nacht','Höhle','Cyberpunk-Stadt','Weihnachtsmarkt'].map(name=>({name,theme:{}}));");
 vm.runInContext(menusVmSrc, sandbox);
 const menus = sandbox.window.__snrMenus;
@@ -170,7 +170,10 @@ ok(backTop._cls.has('hidden'), 'back hidden on title');
 // Hauptmenue: genau einer aktiv, Rest ausgegraut, Zurueckknopf sichtbar
 menus.showScreen('main');
 ok(selectedIn(mainPts).length === 1, 'main one selected');
-ok(mainPts.filter(p => p._cls.has('menu-dimmed')).length === 2, 'main others dimmed');
+ok(mainPts.every(p => !p._cls.has('menu-dimmed')), 'main others stay in colour (online-37)');
+ok(css.includes('#screenMain .cat-bar{filter:none!important;opacity:1!important}'), 'main colour css');
+(docListeners.pointerover||[]).forEach(f=>f({target:mainPts[1],pointerType:'mouse'}));
+ok(mainPts[1]._cls.has('selected')&&selectedIn(mainPts).length===1,'mouse hover moves menu cursor');
 ok(!backTop._cls.has('hidden'), 'back visible in main');
 
 // Mehrere antippen: nie mehr als einer aktiv (Leons Fehler)
@@ -179,7 +182,7 @@ ok(selectedIn(mainPts).length === 1 && mainPts[1]._cls.has('selected'), 'tap2 on
 clickCapture(mainPts[2]); await Promise.resolve();
 ok(selectedIn(mainPts).length === 1 && mainPts[2]._cls.has('selected'), 'tap3 only selected');
 ok(!mainPts[1]._cls.has('selected') && !mainPts[1]._cls.has('focused') &&
-   mainPts[1]._cls.has('menu-dimmed'), 'tap2 greyed out again');
+   !mainPts[1]._cls.has('menu-dimmed'), 'tap2 stays in colour');
 clickCapture(mainPts[0]); await Promise.resolve();
 ok(selectedIn(mainPts).length === 1 && mainPts[0]._cls.has('selected'), 'tap1 only selected');
 
@@ -224,7 +227,7 @@ clickCapture(settingsPts[2]); await Promise.resolve();
 clickCapture(settingsPts[1]); await Promise.resolve();
 ok(selectedIn(settingsPts).length === 1,
   'settings tap: genau ein Balken ausgewaehlt');
-ok(menus.isDimRoot(screens.main) && menus.isDimRoot(screens.settings) &&
+ok(!menus.isDimRoot(screens.main) && menus.isDimRoot(screens.settings) &&
    menus.isDimRoot(screens.controlsHub) && menus.isDimRoot(screens.pauseSettings) &&
    !menus.isDimRoot(screens.graphics) && !menus.isDimRoot(screens.map) &&
    !menus.isDimRoot(screens.character) && !menus.isDimRoot(screens.pause) &&

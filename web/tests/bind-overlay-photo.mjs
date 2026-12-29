@@ -1,4 +1,4 @@
-// online-36 (Leon, 2026-12-29): Belegungs-Overlay
+// online-37 (Leon, 2026-12-29): Belegungs-Overlay
 // ploppt in oberer Haelfte auf + blockiert darunter, alle
 // Elemente horizontal/vertikal, Foto ohne Squeeze/Hintergrund-
 // Verschiebung und mit Map-Wiederholung statt Luecken,
@@ -97,7 +97,7 @@ ok(menus.includes("gameSettingsReturn='pauseSettings'") &&
    menus.includes("case 'gameSettings':") &&
    menus.includes("else showScreen('gameSettings');"),
    'Rueckwege: Items -> Spieleinstellungen, Pause konsistent');
-ok(menus.includes("DIM_SCREENS=new Set(['main','settings'"),
+ok(menus.includes("DIM_SCREENS=new Set(['settings'"),
    'Dimmen nur nicht ausgewaehlte Balken in Einstellungen');
 
 // 5) CPU-Schwierigkeitsbalken mit rotem Blitz-Nebel
@@ -146,7 +146,7 @@ ok(menus.includes('startPercent:150,') &&
   ok(s.players[0].percent === 150, 'Rundenstart mit 150 %');
 }
 ok(html.includes('150 % pro Leben') &&
-   html.includes('online-36') &&
-   sw.includes('online-36'),
-   'Hilfe + Cache-Bust online-36');
+   html.includes('online-37') &&
+   sw.includes('online-37'),
+   'Hilfe + Cache-Bust online-37');
 console.log(`bind-overlay-photo tests ${n} ok`);

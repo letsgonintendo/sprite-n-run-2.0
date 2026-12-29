@@ -1,4 +1,4 @@
-// online-36 (Leon 2026-12-29): Verlassen-Meldung drei
+// online-37 (Leon 2026-12-29): Verlassen-Meldung drei
 // Optionen, nur in der Lobby bleiben, Reconnect per Bereit,
 // andere spielen ohne Pause weiter, persoenlicher Counter,
 // unverwundbar exakt bis Counter-Ende, orange im-Spiel.
@@ -98,7 +98,7 @@ ok(menus.includes("onlineSound('ready')") &&
    menus.includes("onlineSound('leave')"),
   'Sounds Auswahl/Reconnect');
 
-// Option 2 Hauptmenue, kein Auto-Pull (Leon online-36)
+// Option 2 Hauptmenue, kein Auto-Pull (Leon online-37)
 ok(menus.includes('kein Auto-Start') &&
    menus.includes('Start') &&
    menus.includes('zieht dich NICHT rein'),
