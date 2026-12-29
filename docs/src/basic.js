@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-82';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-83';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-82';
+  from './art.js?v=online-83';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-82';
+  from './online.js?v=online-83';
+import { directPad } from './direct-controller.js?v=online-83';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -7902,8 +7903,9 @@ if (typeof document !== 'undefined') {
   const saveDeviceAssign = () => { try {
     localStorage.setItem('snr2-deviceAssign',
       JSON.stringify(deviceAssign)); } catch {} };
-  const connectedPadList = () => navigator.getGamepads
-    ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const connectedPadList = () => [...(navigator.getGamepads
+    ? [...navigator.getGamepads()] : []), directPad()]
+    .filter(Boolean);
   const assignedPad = (player, pads = connectedPadList()) => {
     const assign = deviceAssignFor(player, deviceAssign,
       state.mode, inputMode, pads.length);
@@ -8302,8 +8304,9 @@ if (typeof document !== 'undefined') {
   const boundKey=(action,player=0)=>
     (customBindings.key[player]?.[action]||[])
       .some(code=>keys.has(code));
-  const connectedPads=()=>(navigator.getGamepads?
-    [...navigator.getGamepads()]:[]).filter(Boolean);
+  const connectedPads=()=>[...(navigator.getGamepads?
+    [...navigator.getGamepads()]:[]),directPad()]
+    .filter(Boolean);
   document.querySelectorAll('[data-touch]').forEach(btn => {
     const k = btn.dataset.touch;
     const on = e => { e.preventDefault(); e.stopPropagation();
@@ -11060,8 +11063,7 @@ if (typeof document !== 'undefined') {
     safeDraw('reconnect', drawReconnectCounter);
     // Map Preview (Einstellung Halten/Umschalten): Minus/View/
     // Create am Controller oder M auf der Tastatur.
-    const padsNow = navigator.getGamepads
-      ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const padsNow = connectedPads();
     const previewHeld = keys.has('KeyM') ||
       padsNow.some(pad => pad.buttons?.[8]?.pressed);
     if (state.mapPreviewMode === 'toggle') {
@@ -12328,5 +12330,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-82',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-83',{updateViaCache:'none'}).catch(() => {});
 }

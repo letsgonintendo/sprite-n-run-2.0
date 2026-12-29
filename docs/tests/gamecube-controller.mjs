@@ -33,8 +33,8 @@ ok(basic.includes('(pad?.buttons?.[b]?.value||0)>0.35'),
 // USB-C PC + Steam Input, kein Fake-Pairing
 for(const frag of ['nur mit Switch 2 kompatibel',
   'Bluetooth ans iPhone kann eine Webseite nicht',
-  'keinen Fake-Pairing-Knopf','USB-C-Kabel','Steam Input',
-  'automatisch als GameCube erkannt'])
+  'keinen Fake-Pairing-Knopf','WebHID: GameCube per USB-C öffnen',
+  'Steam Input','als GameCube erkannt','0 Reports'])
   ok(html.includes(frag)||menus.includes(frag),'hilfe '+frag);
-ok(html.includes('online-82'),'cache online-82');
+ok(html.includes('online-83'),'cache online-83');
 console.log(`gamecube-controller ${n} ok`);

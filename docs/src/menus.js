@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-82';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-82';
+import { MAPS } from './maps.js?v=online-83';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-83';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-82';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-82';
+  from './device-tts.js?v=online-83';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-83';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-82';
+  from './chat.js?v=online-83';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-82';
+  from './online.js?v=online-83';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,10 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-82';
+  from './autosave.js?v=online-83';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-82';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-83';
+import { directPad, directControllerStatusText,
+  connectDirectWebHid, connectDirectWebBluetooth,
+  disconnectDirectController } from './direct-controller.js?v=online-83';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -2823,8 +2826,8 @@ function detectPadType(id){
   if(/wireless controller/.test(s)) return 'playstation';
   return 'generic';
 }
-const connectedPads=()=>(typeof navigator!=='undefined'&&navigator.getGamepads?[...navigator.getGamepads()]:[])
-  .filter(Boolean);
+const connectedPads=()=>[...(typeof navigator!=='undefined'&&navigator.getGamepads?[...navigator.getGamepads()]:[]),
+  directPad()].filter(Boolean);
 function loadBindings(){
   const raw=store.get('bindings',null)||{};
   const asArr=v=>Array.isArray(v)?v:(v===undefined||v===null?[]:[v]);
@@ -2928,6 +2931,23 @@ function openEditor(title){
     ${kind==='pad'?`<div class="editor-row" id="edControllerType"
         role="group" aria-label="Controller-Typ wählen"></div>
       <p class="editor-status" id="edPadNote" role="status"></p>
+      <h3>GameCube direkt versuchen (Chrome/Edge am PC)</h3>
+      <p class="editor-status">Theoretisch ja, praktisch nur wenn
+        Reports ankommen: WebHID öffnet die USB-HID-Schnittstelle
+        057e:2073, Web Bluetooth wählt ein BLE-Gerät. Kein
+        Fake-Pairing, keine Nintendo-Initialisierung – bleibt der
+        Controller stumm, zeigt die Diagnose genau das. iOS Safari
+        kann weder WebHID noch Web Bluetooth.</p>
+      <div class="editor-row">
+        <button type="button" class="menu-item menu-bar"
+          id="edDirectHid" data-focus-key="direct-hid">🔌 WebHID: GameCube per USB-C öffnen</button>
+        <button type="button" class="menu-item menu-bar"
+          id="edDirectBluetooth" data-focus-key="direct-bt">📶 Web Bluetooth versuchen</button>
+        <button type="button" class="menu-item menu-bar"
+          id="edDirectDisconnect" data-focus-key="direct-off">Direkt trennen</button>
+      </div>
+      <pre class="editor-status" id="edDirectStatus" role="status"
+        style="white-space:pre-wrap;text-align:left"></pre>
       <h3>Sticks: Deadzone, Kalibrierung &amp; Live-Test</h3>
       <div class="editor-row stick-row">
         <label>Deadzone linker Stick
@@ -3618,7 +3638,31 @@ function openEditor(title){
           `Spieler ${player+1}: Kalibrierung zurückgesetzt.`;
       });
   }
+  const directStatusEl=panel.querySelector('#edDirectStatus');
+  const syncDirectStatus=()=>{
+    if(directStatusEl)
+      directStatusEl.textContent=directControllerStatusText();
+  };
+  if(kind==='pad'){
+    syncDirectStatus();
+    addEventListener('snr-direct-controller',syncDirectStatus);
+    panel.querySelector('#edDirectHid')
+      ?.addEventListener('click',async()=>{
+        status.textContent='WebHID: Controller im Browser-Fenster auswählen …';
+        await connectDirectWebHid(); syncDirectStatus();
+      });
+    panel.querySelector('#edDirectBluetooth')
+      ?.addEventListener('click',async()=>{
+        status.textContent='Web Bluetooth: Gerät im Browser-Fenster auswählen …';
+        await connectDirectWebBluetooth(); syncDirectStatus();
+      });
+    panel.querySelector('#edDirectDisconnect')
+      ?.addEventListener('click',async()=>{
+        await disconnectDirectController(); syncDirectStatus();
+      });
+  }
   editorCleanup=()=>{
+    removeEventListener('snr-direct-controller',syncDirectStatus);
     stopCapture();
     captureShield.remove?.();
     if(layoutTop.parentElement!==layoutHome)
@@ -7527,4 +7571,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-82',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-83',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
