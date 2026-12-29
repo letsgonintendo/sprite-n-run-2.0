@@ -6,9 +6,9 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=can-sprite-audio-1';
-import { createMusicEngine, themeForCourse } from './music.js?v=can-sprite-audio-1';
-import { drawPortrait, drawSoulSprite } from './art.js?v=can-sprite-audio-1';
+import { MAPS } from './maps.js?v=can-sprite-audio-2';
+import { createMusicEngine, themeForCourse } from './music.js?v=can-sprite-audio-2';
+import { drawPortrait, drawSoulSprite } from './art.js?v=can-sprite-audio-2';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -20,7 +20,7 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
   return c;
 }
-import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=can-sprite-audio-1';
+import { clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap } from './basic.js?v=can-sprite-audio-2';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -397,6 +397,30 @@ function resumeGame(){ showScreen(null); window.__snr2?.suppressPadJump?.(); win
   setMusic(themeForCourse(mapId || 'menu')); }
 
 // --- Titel / Hauptmenue ---
+// Menue-Sounds (Leon): Navigation/Bestaetigen/Zurueck,
+// Sounds-Kategorie, leise, kein Doppel-Sound.
+let menuAudioCtx=null;
+function playMenuSound(back=false){
+  if(!selection.sound||selection.sfxVolume<=0) return;
+  try{
+    menuAudioCtx=menuAudioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
+    const t0=menuAudioCtx.currentTime;
+    const osc=menuAudioCtx.createOscillator(),g=menuAudioCtx.createGain();
+    osc.type='sine';
+    osc.frequency.setValueAtTime(back?520:660,t0);
+    osc.frequency.exponentialRampToValueAtTime(back?340:880,t0+0.09);
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(selection.sfxVolume/100*0.16,t0+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+0.11);
+    osc.connect(g);g.connect(menuAudioCtx.destination);
+    osc.start(t0);osc.stop(t0+0.12);
+  }catch{}
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest?.('button,.menu-bar,.char-card,.map-card');
+  if(el) playMenuSound(el.id==='menuBackTop');
+},true);
 $('titleStart')?.addEventListener('click',()=>showScreen('main'));
 $('screenTitle')?.addEventListener('click',e=>{
   if(e.target.id!=='titleStart') showScreen('main');
@@ -3250,4 +3274,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=can-sprite-audio-1',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=can-sprite-audio-2',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

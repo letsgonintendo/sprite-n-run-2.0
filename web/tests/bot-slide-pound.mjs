@@ -382,4 +382,14 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(menus.includes('refreshAudio(); refreshSettings()'),
      'Resize: Menues/FOV/Audio synchron');
 }
+// --- Sound-Audit: jede Bewegung hat ihren Sound ---
+{
+  const s=makeState('cpu',{enemyCount:0}); ground(s);
+  const p=s.players[0], before=s.moveSoundCount||0;
+  step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
+  for(let i=0;i<90;i++) step(s,[{...idle,right:true},idle],DT);
+  ok((s.moveSoundCount||0)>before,'Sprung/Laufen/Landen loesen Sounds aus: '+s.moveSoundKind);
+  ok(basic.includes('playMoveSound') && menus.includes('playMenuSound'),
+     'Bewegungs- und Menue-Sounds vorhanden');
+}
 console.log(`bot-slide-pound: ${n} ok`);

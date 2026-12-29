@@ -196,7 +196,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('can-sprite-audio-1') && sw.includes('can-sprite-audio-1') &&
-     basic.includes('can-sprite-audio-1'), 'Cache-Bust can-sprite-audio-1');
+  ok(html.includes('can-sprite-audio-2') && sw.includes('can-sprite-audio-2') &&
+     basic.includes('can-sprite-audio-2'), 'Cache-Bust can-sprite-audio-2');
 }
 console.log(`hud-wonder tests ${n} ok`);

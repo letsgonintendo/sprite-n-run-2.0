@@ -6,10 +6,10 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=can-sprite-audio-1';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=can-sprite-audio-2';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawChargeBall, drawSoulSprite, bgParallax, decoKind }
-  from './art.js?v=can-sprite-audio-1';
+  from './art.js?v=can-sprite-audio-2';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, decoKind };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 export const UNIT = 48;
@@ -2084,6 +2084,14 @@ export function resetMapObjects(state) {
   // Niemand wird in einen wiedererscheinenden Block eingeklemmt:
   for (const pl of state.players) resolveTerrainOverlap(state, pl);
 }
+// Sound-Audit (Leon, 2026-12-29): jede Animation/Bewegung
+// hat einen passenden Sound. Zaehler hier, Abspielen in
+// frame() mit Sounds-Lautstaerke, nicht zu laut.
+export function bumpMoveSound(state, kind) {
+  if (!state) return;
+  state.moveSoundKind = kind;
+  state.moveSoundCount = (state.moveSoundCount || 0) + 1;
+}
 export function collectSprite(state, p, kind = 'new') {
   p.sprites = (p.sprites || 0) + 1;
   // Essen (Leon, 2026-12-29): Character isst die Sprite,
@@ -2840,6 +2848,7 @@ function doGroundJump(state, p, input = {}) {
   p.vy = -MOVE.jumpSpeeds[stage - 1];
   if (stage === 3) p.vx += Math.sign(p.vx) * MOVE.tripleBoost;
   p.lastJump = stage === 1 ? 'Sprung' : stage === 2 ? 'Triple 2' : 'Triple 3';
+  bumpMoveSound(state, stage === 1 ? 'jump' : 'triple');
   p.ducking = false;
   p.grounded = false; p.coyote = 0; p.jumpBuffer = 0;
   p.chainWindow = 0; p.chainStage = 1;
@@ -2853,6 +2862,7 @@ function doWallJump(p, dir) {
   p.vx = -p.wallDir * (holdingToward ? MOVE.wallJumpMinimalAway : MOVE.wallJumpAway);
   p.face = -p.wallDir;
   p.lastJump = holdingToward ? 'Wall Jump (minimal)' : 'Wall Jump';
+  p._moveSound = 'walljump';
   p.jumpStage = 0; p.chainStage = 1; p.chainWindow = 0;
   p.airJump = true; // Wandkontakt resettet Doppelsprung
   p.wallDir = 0; p.wallContactT = 0; p.slideT = 0; p.wallSliding = false;
@@ -3364,7 +3374,7 @@ export function stepPlayer(state, p, input, dt) {
     p.poundPhase = ''; p.poundT = 0; p.poundUsed = false;
     p.vy = -POUND_SPEC.cancelJump; p.jumpBuffer = 0;
     p.grounded = false;
-    p.lastJump = 'Pound-Cancel';
+    p.lastJump = 'Pound-Cancel'; bumpMoveSound(state, 'poundcancel');
     state.message = `${p.name}: Pound-Cancel – Sprung wie normal!`;
   } else if (canJump && !p.football && p.poundLandT <= 0 && p.jumpBuffer > 0 && (p.grounded || p.coyote > 0)) doGroundJump(state, p, input);
   else if (canJump && !p.football && p.jumpBuffer > 0 && wallJumpReady(p)) doWallJump(p, dir);
@@ -3381,6 +3391,7 @@ export function stepPlayer(state, p, input, dt) {
     state.message = `${p.name}: Doppelsprung als Fußball!`;
     p.vy = -MOVE.doubleJumpSpeed;
     p.airJump = false; p.jumpBuffer = 0; p.lastJump = 'Doppelsprung';
+    bumpMoveSound(state, 'doublejump');
     // jumpStage bleibt: Landung danach oeffnet trotzdem das
     // Triple-Fenster fuer die naechste, hoehere Stufe.
   }
@@ -4475,6 +4486,23 @@ export function step(state, inputs, dt) {
   state.players.forEach(pl => { if (!pl.out) updateBallSpin(state, pl, dt); });
   updateScrew(state, dt); // gestunnten Gegner mitziehen, Hits 2/3
   updateBrokenBlocks(state, dt); // Bloecke erscheinen wieder (8 s)
+  for (const p of state.players) {
+    const prev = p._sndPrev || {};
+    if (!prev.grounded && p.grounded && prev.vy > 260) bumpMoveSound(state, 'land');
+    if (p.grounded && Math.abs(p.vx) > 120) {
+      p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
+      if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
+    }
+    if (p.attackKind === 'slide' && prev.kind !== 'slide' && p.attackT > 0) bumpMoveSound(state, 'slide');
+    if (p.climbing && !prev.climbing) bumpMoveSound(state, 'ladder');
+    if (p.ducking && !prev.ducking) bumpMoveSound(state, 'duck');
+    if (p.shielding && !prev.shielding) bumpMoveSound(state, 'shield');
+    if (p.holding && !prev.holding) bumpMoveSound(state, 'grab');
+    if (p._moveSound) { bumpMoveSound(state, p._moveSound); p._moveSound = null; }
+    p._sndPrev = { grounded:p.grounded, vy:p.vy, kind:p.attackKind,
+      climbing:p.climbing, ducking:p.ducking, shielding:p.shielding,
+      holding:p.holding };
+  }
   updateCollectibles(state, dt); // Sprites, Muenzen, Item-Boxen
   updateEmptyCans(state, dt); // Trinken + leere Dosen (Leon)
   updateEnemies(state, dt); // Gegner wie 1.0
@@ -6570,7 +6598,7 @@ if (typeof document !== 'undefined') {
     }
   }
 
-  let last = performance.now(), acc = 0, bellSeen = 0, eatSeen = 0, vomitSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
+  let last = performance.now(), acc = 0, bellSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false;
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -6633,6 +6661,29 @@ if (typeof document !== 'undefined') {
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
       osc.connect(g); g.connect(bellCtx.destination);
       osc.start(t0 + 0.14); osc.stop(t0 + 0.4);
+    } catch { /* Sound darf nie das Spiel blockieren */ }
+  }
+  function playMoveSound(kind) {
+    // Passender Sound je Bewegung (Leon), synthetisiert,
+    // leise, Sounds-Kategorie. Hits bleiben dominant.
+    try {
+      bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (bellCtx.state === 'suspended') bellCtx.resume();
+      const t0 = bellCtx.currentTime, vol = (state.soundVolume ?? 0.7) * 0.20;
+      const spec = { step:[180,120,.05], sprintstep:[220,140,.05],
+        jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15],
+        walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
+        ladder:[300,380,.07], duck:[260,180,.07], shield:[700,900,.10],
+        grab:[240,160,.10], poundcancel:[500,900,.14] }[kind] || [400,600,.1];
+      const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
+      osc.type = kind === 'slide' || kind === 'land' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(spec[0], t0);
+      osc.frequency.exponentialRampToValueAtTime(spec[1], t0 + spec[2]);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + spec[2]);
+      osc.connect(g); g.connect(bellCtx.destination);
+      osc.start(t0); osc.stop(t0 + spec[2] + 0.02);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
   function playBell() {
@@ -6997,6 +7048,10 @@ if (typeof document !== 'undefined') {
       clashSeen = state.clashCount || 0;
       if (state.soundOn !== false) playClashBang();
     }
+    if ((state.moveSoundCount || 0) !== moveSoundSeen) {
+      moveSoundSeen = state.moveSoundCount || 0;
+      if (state.soundOn !== false) playMoveSound(state.moveSoundKind);
+    }
     if ((state.eatCount || 0) !== eatSeen) {
       eatSeen = state.eatCount || 0;
       if (state.soundOn !== false) playEatSprite();
@@ -7219,5 +7274,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=can-sprite-audio-1',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=can-sprite-audio-2',{updateViaCache:'none'}).catch(() => {});
 }

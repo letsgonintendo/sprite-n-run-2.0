@@ -1,4 +1,4 @@
-// can-sprite-audio-1 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// can-sprite-audio-2 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -123,6 +123,6 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('can-sprite-audio-1')&&sw.includes('can-sprite-audio-1')&&
-   sw.includes('src/menus.js?v=can-sprite-audio-1'),'cache can-sprite-audio-1');
+ok(html.includes('can-sprite-audio-2')&&sw.includes('can-sprite-audio-2')&&
+   sw.includes('src/menus.js?v=can-sprite-audio-2'),'cache can-sprite-audio-2');
 console.log(`bind-nav ${n} ok`);
