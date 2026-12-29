@@ -121,7 +121,7 @@ ok(CHAR_IDS.length === 19, 'Alle 19 Charaktere (Coil ueberall)');
   ok(html.includes('Laserpeitsche') &&
      html.includes('zusammengerollt blau leuchtend an deiner Hüfte') &&
      html.includes('Peitschenhieb-Sound') &&
-     html.includes('wickelt sich um Körper und Arme'),
+     html.includes('wickelt sich exakt in seiner aktuellen Drehposition um Körper und Arme'),
      'Hilfe erklaert Laserpeitsche');
 }
 console.log(`laser-whip: ${n} ok`);

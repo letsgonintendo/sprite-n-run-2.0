@@ -36,5 +36,5 @@ for(const frag of ['nur mit Switch 2 kompatibel',
   'keinen Fake-Pairing-Knopf','USB-C-Kabel','Steam Input',
   'automatisch als GameCube erkannt'])
   ok(html.includes(frag)||menus.includes(frag),'hilfe '+frag);
-ok(html.includes('online-81'),'cache online-81');
+ok(html.includes('online-82'),'cache online-82');
 console.log(`gamecube-controller ${n} ok`);

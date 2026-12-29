@@ -194,7 +194,7 @@ for (const dirName of ['right','left']) {
   }
   const src = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
   ok(src.includes('dodgeVis.scaleX') &&
-     src.includes("ctx.filter = 'brightness(2.4) saturate(0.15)'") &&
+     src.includes('brightness(3.2) saturate(0.04)') && src.includes('dodgeVis.alpha') &&
      !src.includes('ellipse(cx + hitShake'),
      'Y-Spin + Weiss-Flicker am Character, keine Hit-Outline');
 }

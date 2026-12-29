@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-81';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-82';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-81';
+  from './art.js?v=online-82';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,7 +32,7 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-81';
+  from './online.js?v=online-82';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1129,7 +1129,7 @@ export function dodgeVisual(p) {
   if (!p || !(p.dodgeT > 0) || !p.dodgeKind)
     return { active: false, form: '', axis: '', progress: 0,
       rotation: 0, rotationY: 0, scaleX: 1, depth: 0,
-      invulnerable: false, whiteFlicker: false, whiteFlash: 0 };
+      invulnerable: false, whiteFlicker: false, whiteFlash: 0, alpha: 1, transparent:false };
   const total = p.dodgeKind === 'roll' ? FIGHT.shield.rollTime
     : p.dodgeKind === 'spot' ? FIGHT.shield.spotTime
     : FIGHT.shield.airTime;
@@ -1142,17 +1142,76 @@ export function dodgeVisual(p) {
   // und der Character wieder getroffen werden kann.
   const elapsed = Math.max(0, total - p.dodgeT);
   const whiteFlicker = Math.floor(elapsed * 18) % 2 === 0;
+  // Leon 22:17: leicht transparent + kurz fast weiss
+  // aufleuchten, damit Ausweichen sofort erkennbar ist.
+  const whiteFlash = whiteFlicker ? 0.92 : 0.55;
   const rotationY = progress * Math.PI * 2 *
     DODGE_SPEC.turns * dir;
   const cosY = Math.cos(rotationY);
   return { active: true, form, axis: DODGE_SPEC.axis, progress,
-    invulnerable: true, whiteFlicker,
-    whiteFlash: whiteFlicker ? 0.85 : 0,
+    invulnerable: true, whiteFlicker, whiteFlash,
+    alpha: 0.78, transparent: true,
     rotation: rotationY, rotationY,
     // Y-Rotation in den Raum: Breite geht gegen die Kante,
     // Rueckseite erscheint gespiegelt, Hoehe bleibt stehen.
-    scaleX: Math.sign(cosY || 1) * Math.max(0.12, Math.abs(cosY)),
+    // Nie voll kantenstaendig: Kanten-Frame wird uebersprungen
+    scaleX: Math.sign(cosY || 1) *
+      Math.max(PAPER_TURN_SPEC.minScale, Math.abs(cosY)),
     depth: Math.sin(rotationY) };
+}
+// Paper-Look-Drehung (Leon 22:17): Umdrehen wie beim Dodge
+// um die Y-Achse, aber nie voll kantenstaendig/unsichtbar -
+// der Frame an der Kante wird uebersprungen (Skala springt
+// von +minScale auf -minScale), Character bleibt immer
+// teilweise sichtbar. Laufanimation laeuft in beiden
+// Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
+export const PAPER_TURN_SPEC = Object.freeze({
+  seconds: 0.18, minScale: 0.22 });
+export function paperTurnVisual(p) {
+  if (!p || !(p.turnT > 0))
+    return { active:false, progress:0, scaleX:1, depth:0,
+      from:p?.face || 1, to:p?.face || 1, frameSkipped:false };
+  const progress = Math.max(0, Math.min(1,
+    1 - p.turnT / PAPER_TURN_SPEC.seconds));
+  const raw = -Math.cos(Math.PI * progress); // -1 alt -> +1 neu
+  const skipped = Math.abs(raw) < PAPER_TURN_SPEC.minScale;
+  return { active:true, progress,
+    scaleX: skipped ? Math.sign(raw || 1) * PAPER_TURN_SPEC.minScale : raw,
+    depth: Math.sin(Math.PI * progress),
+    from:p.turnFrom || -(p.face || 1), to:p.turnTo || p.face || 1,
+    frameSkipped: skipped };
+}
+export function startPaperTurn(p, from, to) {
+  if (!p || !from || !to || from === to) return false;
+  p.turnFrom = from; p.turnTo = to;
+  p.turnT = PAPER_TURN_SPEC.seconds;
+  return true;
+}
+// Fallender Ball nach Oben-B (Leon 22:17): grau statt orange,
+// symbolisiert "keine Treffer mehr" (Angriff endete am Apex).
+export function footballVisual(p) {
+  const inert = !!p?.football && !p.doubleBall &&
+    (!!p.footballApex || (p.vy || 0) >= 0);
+  return { inert, gray: inert,
+    fill: inert ? '#6b7280' : '#f97316',
+    patch: inert ? '#374151' : '#111827',
+    stroke: inert ? '#1f2937' : '#7c2d12',
+    label: inert ? '⚽ Grauer Ball – keine Treffer mehr, Landung abwarten'
+      : '⚽ Orangener Fußball – Landung zum Angriff' };
+}
+// Stehende Regel (Leon 22:17): Visuelle Effekte verdeutlichen
+// jeden Move, der sonst nicht erkennbar ist.
+export function moveVisualCue(p) {
+  if (!p) return { kind:'', label:'' };
+  if (p.dodgeT > 0) return { kind:'dodge-white',
+    label:'🌀 Ausweichen – fast weiß/transparent = unverwundbar' };
+  if (footballVisual(p).inert) return { kind:'football-gray',
+    label:footballVisual(p).label };
+  if (p.turnT > 0) return { kind:'paper-turn',
+    label:'🗞 Paper-Drehung' };
+  if (p.fastFalling && !p.grounded) return { kind:'fastfall',
+    label:'⬇⬇ Fastfall' };
+  return { kind:'', label:'' };
 }
 // Sichtbare Form = Hitbox: Beim Ausweichen bleibt es der
 // Character (Y-Spin), Hoch-Spezial bleibt Fussball.
@@ -2426,6 +2485,7 @@ export function makePlayer(id, x) {
     shieldGlowT: 0, shieldGlowDur: 0, shieldGlowFrom: FIGHT.shield.max,
     shieldGlowTo: FIGHT.shield.max, shieldGlowDamage: 0, shieldGlowDir: 0,
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, dodgeForm: '', dodgeSpin: 0, airDodgeUsed: false,
+    turnT: 0, turnFrom: id === 0 ? 1 : -1, turnTo: id === 0 ? 1 : -1, grabTurn: null,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     whipPullT: 0, whipPullDur: 0, whipFromDx: 0, whipFromY: 0, whipBound: false,
@@ -4693,6 +4753,10 @@ export function tryGrab(state, attacker, victim) {
     victim.vx = 0; victim.vy = 0;
   victim.heldBy = attacker.id;
   victim.whipBound = true; // Peitschenende um Koerper + Arme
+  // Leon 22:17: exakt in der aktuellen Drehposition
+  // umwickelt - Paper-Turn wird eingefroren, Lasso passt
+  // seine Breite an diese schmale Position an.
+  victim.grabTurn = { ...paperTurnVisual(victim), face: victim.face };
   attacker.holding = true;
   // Luft-Grab (Leon 21:32): Gegner gestunnt/eingewickelt,
   // Greifer zieht sich an ihn heran statt umgekehrt.
@@ -4803,6 +4867,7 @@ export function releaseScrew(state, attacker, separate = true) {
 export function endFootballAttack(state, attacker) {
   if (!attacker.football || attacker.footballApex) return false;
   attacker.footballApex = true;
+  if (!attacker.doubleBall) bumpMoveSound(state, 'ballinert');
   if (attacker.attackKind === 'screw') attacker.attackT = 0;
   releaseScrew(state, attacker, true);
   return true;
@@ -7366,10 +7431,24 @@ export function step(state, inputs, dt) {
       inputs[i] = {};
     }
   });
+  const facesBefore = state.players.map(pl => pl.face || 1);
+  state.players.forEach(pl => {
+    // Eingewickelt friert die Drehposition ein (Leon 22:17)
+    if (pl.turnT > 0 && pl.heldBy < 0 && !pl.whipBound)
+      pl.turnT = Math.max(0, pl.turnT - dt);
+  });
   state.players.forEach((pl,i)=>{
     if(pl.out || pl.away) return;
     stepPlayer(state, pl, inputs[i] ??
       (i===0?inputs[0]:botInput(state,dt,i)), dt);
+  });
+  state.players.forEach((pl,i) => {
+    if (pl.face !== facesBefore[i] && pl.dodgeT <= 0 &&
+        !pl.football && pl.coffinT <= 0 && pl.heldBy < 0 &&
+        !pl.whipBound && pl.attackKind !== 'slide') {
+      if (startPaperTurn(pl, facesBefore[i], pl.face))
+        bumpMoveSound(state, 'paperturn');
+    }
   });
   state.players.forEach(pl => {
     if (pl.reconnectT > 0) {
@@ -7405,7 +7484,7 @@ export function step(state, inputs, dt) {
     // zurueckgelegter Strecke, nicht an state.t*Tempo - sonst
     // springen Beine bei jedem Tempo-/Richtungswechsel.
     if (p.grounded && !p.ducking)
-      p.runPhase = (p.runPhase || 0) + (p.vx * dt) / 36; // Kadenz zur Schrittlänge
+      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / 36; // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
     if (p.grounded && Math.abs(p.vx) > 120) {
       p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
       if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
@@ -8590,20 +8669,35 @@ if (typeof document !== 'undefined') {
         ctx.restore(); continue;
       }
       const dodgeVis = dodgeVisual(p);
-      if (dodgeVis.active && dodgeVis.whiteFlicker)
-        ctx.filter = 'brightness(2.4) saturate(0.15)';
+      if (dodgeVis.active) {
+        ctx.globalAlpha *= dodgeVis.alpha; // leicht transparent
+        ctx.filter = dodgeVis.whiteFlicker
+          ? 'brightness(3.2) saturate(0.04)' // fast weiss
+          : 'brightness(2.1) saturate(0.18)';
+      }
       if (p.football) {
         // Orangener Fussball, ca. 1/3 Character (Leon), dreht
         // sich im Flug; nur diese Ballgroesse ist die Hitbox.
         const r = ATTACK_SPEC.footballR;
         const cx0 = x + p.w/2 + hitShake, cy0 = y + p.h/2;
-        ctx.fillStyle = '#f97316';
+        const ballVis = footballVisual(p);
+        if (ballVis.inert) { // grauer Ring/Spur: keine Treffer
+          ctx.strokeStyle = 'rgba(156,163,175,.75)'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(cx0, cy0, r + 6 +
+            Math.sin(state.t * 10) * 2, 0, 7); ctx.stroke();
+          ctx.strokeStyle = 'rgba(107,114,128,.55)';
+          for (const off of [-14, 0, 14]) {
+            ctx.beginPath(); ctx.moveTo(cx0 + off, cy0 - r - 26);
+            ctx.lineTo(cx0 + off, cy0 - r - 8); ctx.stroke();
+          }
+        }
+        ctx.fillStyle = ballVis.fill;
         ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = ballVis.stroke; ctx.lineWidth = 2; ctx.stroke();
         ctx.save();
         ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
         ctx.translate(cx0, cy0); ctx.rotate(p.ballSpin || 0); // Drehung in Flugrichtung (Leon)
-        ctx.fillStyle = '#111827';
+        ctx.fillStyle = ballVis.patch;
         for (const [px, py, pr] of [[0,0,6],[-13,-8,5],[13,-8,5],[-13,9,5],[13,9,5],[0,-16,5],[0,16,5]]) {
           ctx.beginPath();
           for (let i = 0; i < 5; i++) {
@@ -8613,7 +8707,7 @@ if (typeof document !== 'undefined') {
           }
           ctx.closePath(); ctx.fill();
         }
-        ctx.strokeStyle = 'rgba(124,45,18,.8)'; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = ballVis.inert ? 'rgba(55,65,81,.85)' : 'rgba(124,45,18,.8)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, 7); ctx.stroke();
         ctx.restore();
         if ((p.chargeT || 0) > 0 && !p.charging)
@@ -8622,7 +8716,10 @@ if (typeof document !== 'undefined') {
         ctx.textAlign = 'center'; ctx.fillText(p.name, cx0, cy0 - r - 8);
         ctx.restore(); continue;
       }
-      const f = p.face, kind = p.attackT > 0 ? p.attackKind : '';
+      const boundTurn = (p.heldBy >= 0 || p.whipBound) && p.grabTurn
+        ? p.grabTurn : null;
+      const f = boundTurn?.face || p.face,
+        kind = p.attackT > 0 ? p.attackKind : '';
       // Trinken fuehrt der eigene Gauntlet-Arm aus (Leon-Regel:
       // keine Overlay-Animation). Pose aus drinkPose(), Dose
       // sitzt in der Hand, Kopf neigt sich beim Trinken.
@@ -9042,6 +9139,16 @@ if (typeof document !== 'undefined') {
       };
       if (grabBehind) drawGrabFx(); else drawCannonFx();
       ctx.save();
+      const paperVis = boundTurn || paperTurnVisual(p);
+      if (!dodgeVis.active && (paperVis.active ||
+          Math.abs(paperVis.scaleX) < 0.999)) {
+        // Paper-Look: Y-Drehung wie Dodge, Kanten-Frame
+        // uebersprungen, immer teilweise sichtbar (Leon).
+        ctx.translate(cx, y + p.h / 2);
+        ctx.transform(paperVis.scaleX, paperVis.depth * 0.045,
+          0, 1 + Math.abs(paperVis.depth) * 0.02, 0, 0);
+        ctx.translate(-cx, -(y + p.h / 2));
+      }
       if (dodgeVis.active) {
         // Echte Y-Achsen-Drehung in den Raum hinein (Leon):
         // nur der Character selbst wird schmal/Kante/Rueckseite,
@@ -9258,7 +9365,9 @@ if (typeof document !== 'undefined') {
               ctx.strokeStyle = col; ctx.lineWidth = w;
               ctx.shadowColor = LASER_WHIP_SPEC.color; ctx.shadowBlur = 8;
               ctx.beginPath();
-              ctx.ellipse(wcx, wy, (wrapSprite ? (wrapSprite.r || 26) + 6 : foeW.w / 2 + 7), 8.5,
+              ctx.ellipse(wcx, wy, (wrapSprite ? (wrapSprite.r || 26) + 6
+                : Math.max(6, (foeW.w / 2 + 7) *
+                    Math.abs(foeW.grabTurn?.scaleX ?? 1))), 8.5,
                 (i - 1) * 0.13, 0, 7);
               ctx.stroke();
             }
@@ -10311,12 +10420,12 @@ if (typeof document !== 'undefined') {
                 y: top + DUMMY.hipY + DUMMY.thigh - g.kneeLift },
               foot: { x: cx + f * g.footDx + side * 2,
                 y: top + 93 - g.footLift } }; }),
-        backArm: { elbow:{x:cx-f*16+Math.sin(runPh)*10,y:top+52},
-          hand:{x:cx-f*4+Math.sin(runPh)*13,y:top+62} },
+        backArm: { elbow:{x:cx+f*(-16+Math.sin(runPh)*10),y:top+52},
+          hand:{x:cx+f*(-4+Math.sin(runPh)*13),y:top+62} },
         cannon: attack
           ? { elbow:{x:cx+f*28,y:top+32}, hand:{x:cx+f*54,y:top+32} }
-          : { elbow:{x:cx+f*8-Math.sin(runPh)*10,y:top+52},
-              hand:{x:cx+f*24-Math.sin(runPh)*13,y:top+62} },
+          : { elbow:{x:cx+f*(8-Math.sin(runPh)*10),y:top+52},
+              hand:{x:cx+f*(24-Math.sin(runPh)*13),y:top+62} },
         miniVariant: variant, miniAccent: e.accent || '#2563eb',
         headTilt: attack ? f * 0.12 : 0, t: state.t + (e.phase || 0),
         handPose: { action: attack ? 'claw' : air ? 'open' : 'run',
@@ -10991,7 +11100,7 @@ if (typeof document !== 'undefined') {
     }
     const moveInfo = a.coffinT > 0 ? '⚰ Sarg!'
       : a.screwStunT > 0 ? '⚽ Gestunnt!'
-      : a.football ? '⚽ Orangener Fußball – Landung zum Angriff'
+      : a.football ? footballVisual(a).label
       : a.climbing ? '🪜 Leiter – hoch/runter klettern, Sprung = abspringen, Leiter-Taste = loslassen'
       : a.poundPhase === 'hover' ? '⬇ Stampfattacke – Sprung = Cancel (Normalsprung, wiederholbar = fliegen)'
       : a.poundPhase === 'fall' ? '⬇⬇ STAMPFATTACKE'
@@ -11001,7 +11110,7 @@ if (typeof document !== 'undefined') {
       : a.heldBy >= 0 ? '🤚 Festgehalten! Nach 2 s ohne Aktion wirst du losgelassen'
       : a.shieldBreakT > 0 ? '💥 SCHILDBRUCH – ausgeknockt!'
       : a.parryFlashT > 0 ? '✨ PARRY!'
-      : a.dodgeT > 0 ? '🌀 Y-Spin-Ausweichen – unverwundbar'
+      : a.dodgeT > 0 ? moveVisualCue(a).label
       : a.shielding || a.shieldGlowT > 0
         ? `🛡 Schild ${Math.ceil(shieldGlowVisual(a).displayHp)}%${a.shieldGlowT > 0 ? ` · Glow −${Math.round(a.shieldGlowDamage)}%` : ''}`
       : a.charging
@@ -11119,7 +11228,7 @@ if (typeof document !== 'undefined') {
         coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
         chestopen:[180,420,.42], chestclose:[420,160,.18],
         dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
-        dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20],
+        dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20], paperturn:[700,1250,.08], ballinert:[420,180,.22],
         pound:[200,600,.18], enemycoin:[659,1568,.24], enemyhit:[740,320,.14], enemyattack:[620,240,.16], enemyjump:[420,760,.13], enemyflap:[900,520,.12], enemyghost:[980,420,.28],
         wallslide:[800,420,.20], sprinton:[520,880,.12],
         sprintoff:[660,440,.10], cankick:[300,900,.12],
@@ -12219,5 +12328,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-81',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-82',{updateViaCache:'none'}).catch(() => {});
 }
