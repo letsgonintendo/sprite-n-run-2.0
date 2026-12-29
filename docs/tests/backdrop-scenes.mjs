@@ -41,6 +41,11 @@ for (const m of MAPS) {
   const pars = bgParallax(m.width);
   ok(pars.every(par => Math.abs((m.width * 48 * par) % 480) < 1e-9),
     'Parallax nahtlos: ' + m.name);
+  // Leon: Hintergrund bewegt sich nicht mit dem Spieler,
+  // Spieler laeuft sichtbar vorbei (naechste Ebene <= 0.625,
+  // fernste <= 0.16 der Kamerageschwindigkeit).
+  ok(pars[3] <= 0.625 && pars[0] <= 0.16 && pars[3] < 1,
+    'Spieler laeuft sichtbar vorbei: ' + m.name);
 }
 for (const viewH of [430, 720, 932, 1280])
   for (const camY of [-80, 0, 600, 1100])
@@ -51,4 +56,18 @@ ok(art.includes('const objSeed') && art.includes('rng = seededRng(objSeed)'),
   'Wrap-Kopien identisch');
 ok(!art.includes('for (let y = yOff; y > -560'),
   'Keine vertikale Layer-Wiederholung (Streifen oben)');
+// Leon 2026-12-29: keine transparenten Objekte, eigene PNGs
+ok(!art.includes('[0.66, 0.84, 0.96, 0.52]'), 'Layer nicht transparent');
+ok(art.includes('ctx.globalAlpha = 1;\n    for (let x = off'),
+  'Objekte normale Deckkraft');
+ok(art.includes('Nur Nebel darf etwas verdecken'), 'Nebel erlaubt');
+for (const a of ['moon','sun','cloud-day','cloud-night','cloud-storm',
+  'cloud-sunset','aurora']) {
+  ok(art.includes(a) || a === 'moon' || a === 'sun', 'Asset genutzt: ' + a);
+  const buf = fs.readFileSync(new URL('../assets/sky/' + a + '.png', import.meta.url));
+  ok(buf.length > 20000 && buf[0] === 0x89 && buf[1] === 0x50,
+    'PNG-Asset vorhanden: ' + a);
+}
+ok(art.includes("skyAsset('aurora')") && art.includes('CLOUD_ASSETS'),
+  'PNG-Aurora/Wolken integriert');
 console.log(`backdrop-scenes: ${n} Checks gruen`);

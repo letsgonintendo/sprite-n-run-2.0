@@ -1232,7 +1232,12 @@ export const BG_PERIOD = 480;
 const layerCache = new Map();
 export function bgParallax(mapWidthTiles) {
   const world = mapWidthTiles * 48;
-  return [2, 4, 6, 8].map(n => n * BG_PERIOD / world);
+  // Leon 2026-12-29: Hintergrund bewegt sich NICHT mit dem
+  // Spieler. Selbst die naechste Ebene laeuft nur mit etwa
+  // halber Kamerageschwindigkeit, ferne Ebenen fast weltfest,
+  // sodass der Spieler sichtbar am Hintergrund vorbeilaeuft.
+  // Ganzzahlige Perioden je Weltumlauf = Loop bleibt nahtlos.
+  return [1, 2, 3, 4].map(n => n * BG_PERIOD / world);
 }
 const DECO_KIND = {
   flowers:'meadow', snow:'ice', clouds:'sky', desert:'desert',
@@ -1253,6 +1258,23 @@ const LIGHTS = ['#ffd23e','#ff4757','#4df0ff','#7dff9a','#ff9ff3','#ffb703'];
 
 // ---------- Fotorealistische Himmelskoerper (Sprites) ----------
 const spriteCache = new Map();
+// Eigene PNG-Assets (Leon 2026-12-29, Referenzbilder Mond/
+// Sonnenaufgang/Nordlichter): prozedural hochaufloesend von
+// Muse generiert (Fraktal-Noise, Maria/Krater, volumetrische
+// Wolken, Aurora-Vorhaenge), keine fremden Bilder kopiert.
+// Bis geladen: prozeduraler Fallback unten.
+const skyAssets = {};
+function skyAsset(name) {
+  if (typeof Image === 'undefined') return null;
+  if (!skyAssets[name]) {
+    const img = new Image();
+    img.src = new URL('../assets/sky/' + name + '.png', import.meta.url).href;
+    skyAssets[name] = img;
+  }
+  const img = skyAssets[name];
+  return img.complete && img.naturalWidth ? img : null;
+}
+const CLOUD_ASSETS = ['cloud-day', 'cloud-night', 'cloud-storm', 'cloud-sunset'];
 function makeSprite(key, w, h, paint) {
   if (spriteCache.has(key)) return spriteCache.get(key);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -1391,7 +1413,9 @@ function layerCanvas(map, layer) {
   const depth = [0.42, 0.66, 0.88, 1][layer];
   const night = isNight(map);
   const skyRef = kind === 'christmas' ? '#0a1e42' : (theme.skyTop || '#0f172a');
-  const mix = (col, t = 1 - depth) => mixHex(col, skyRef, t * (night ? 0.72 : 0.6));
+  // Objekte immer deckend (Leon): Tiefe nur ueber Farbton,
+  // kein Durchscheinen; Nebel darf spaeter leicht verdecken.
+  const mix = (col, t = 1 - depth) => mixHex(col, skyRef, t * (night ? 0.34 : 0.26));
   const accent = theme.accent || '#ff4f7b';
   const accent2 = theme.accent2 || '#ffb703';
   const baseY = 720;
@@ -1439,7 +1463,7 @@ function layerCanvas(map, layer) {
       g.fillStyle = grad; g.beginPath();
       g.moveTo(x - w / 2, y); g.lineTo(x, y - h * 0.34); g.lineTo(x + w / 2, y);
       g.quadraticCurveTo(x, y + h * 0.045, x - w / 2, y); g.fill();
-      if (snow) { g.fillStyle = 'rgba(244,250,255,.55)'; g.beginPath();
+      if (snow) { g.fillStyle = '#eef6ff'; g.beginPath();
         g.moveTo(x - w * 0.3, y - h * 0.13); g.lineTo(x, y - h * 0.34);
         g.lineTo(x + w * 0.3, y - h * 0.13);
         g.quadraticCurveTo(x, y - h * 0.07, x - w * 0.3, y - h * 0.13); g.fill(); }
@@ -1609,7 +1633,6 @@ function layerCanvas(map, layer) {
     for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
       if (rng() > density) continue;
       g.fillStyle = rng() > 0.8 ? accent : (rng() > 0.45 ? accent2 : '#ffe9a8');
-      g.globalAlpha = 0.4 + depth * 0.6;
       g.fillRect(x + 4 + i * cw, y + 7 + j * 17, Math.min(6.4, cw - 4), 8.4);
     }
     g.globalAlpha = 1;
@@ -1680,12 +1703,12 @@ function layerCanvas(map, layer) {
     windows(x + 3, y + h * 0.12, w - 6, h * 0.84, 0.5 + layer * 0.13);
   };
   const skyBridge = (x, y, w) => {
-    g.fillStyle = 'rgba(16,24,52,.92)'; g.fillRect(x, y, w, 13);
+    g.fillStyle = '#101834'; g.fillRect(x, y, w, 13);
     g.fillStyle = alpha(accent2, 0.85); g.fillRect(x, y, w, 2.4);
     g.fillStyle = alpha(accent, 0.7); g.fillRect(x, y + 11, w, 2);
     for (let i = 0; i < w / 14; i++) {
       g.fillStyle = rng() > 0.4 ? '#bffcff' : '#ffe9a8';
-      g.globalAlpha = 0.75; g.fillRect(x + 5 + i * 14, y + 4, 7, 5);
+      g.fillRect(x + 5 + i * 14, y + 4, 7, 5);
     }
     g.globalAlpha = 1;
   };
@@ -3384,7 +3407,8 @@ function skyState(map, view, camX, camY, t) {
     const x = ((i * 337 + t * speed) % span) - 280;
     const y = 26 + (i % 4) * 52 + Math.sin(t * 0.11 + i * 2.3) * 9 - camY * 0.05;
     const s = 0.48 + (i % 3) * 0.22;
-    clouds.push({ x, y, s, variant: kind === 'cyber' ? 2 : night ? 1 : 0,
+    clouds.push({ x, y, s, variant: kind === 'cyber' ? 2 : night ? 1
+        : ['desert','beach','meadow'].includes(kind) ? 3 : 0,
       front: i % 2 === 0 });
   }
   // Bedeckung des Himmelskoerpers durch Front-Wolken
@@ -3438,6 +3462,14 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
     if (['christmas','ice','night','ghost'].includes(kind)) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const strength = kind === 'christmas' ? 1 : 0.55;
+      const auroraImg = skyAsset('aurora');
+      if (auroraImg) {
+        ctx.globalAlpha = 0.92 * strength;
+        const aw = view.w * 1.25, ah = aw * 523 / 1100;
+        ctx.drawImage(auroraImg, -view.w * 0.12 + Math.sin(t * 0.07) * 26,
+          -ah * 0.34 + Math.sin(t * 0.11) * 8, aw, ah);
+        ctx.globalAlpha = 1;
+      }
       for (let band = 0; band < 3; band++) {
         const baseY = 44 + band * 42;
         const cols = ['rgba(70,255,170,', 'rgba(60,220,255,', 'rgba(170,110,255,'];
@@ -3467,10 +3499,11 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
     }
     // Wolken hinter dem Himmelskoerper
     for (const cl of sky.clouds) if (!cl.front)
-      ctx.drawImage(cloudSprite(cl.variant), cl.x, cl.y,
-        360 * cl.s, 170 * cl.s);
+      ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant]) || cloudSprite(cl.variant),
+        cl.x, cl.y, 360 * cl.s, 186 * cl.s);
     // Sonne / Mond (fotorealistisch, Riesenmond zu Weihnachten)
-    const img = night ? moonSprite() : sunSprite();
+    const img = skyAsset(night ? 'moon' : 'sun')
+      || (night ? moonSprite() : sunSprite());
     const scale = sky.bodyR / (night ? 128 : 86);
     ctx.save();
     ctx.globalAlpha = 1 - sky.cover * 0.34;
@@ -3507,9 +3540,8 @@ function drawSky(ctx, map, camX, camY, view, t, sky) {
     }
     // Wolken vor dem Himmelskoerper (verdecken ihn)
     for (const cl of sky.clouds) if (cl.front) {
-      ctx.save(); ctx.globalAlpha = 0.9;
-      ctx.drawImage(cloudSprite(cl.variant), cl.x, cl.y, 360 * cl.s, 170 * cl.s);
-      ctx.restore();
+      ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant]) || cloudSprite(cl.variant),
+        cl.x, cl.y, 360 * cl.s, 186 * cl.s);
     }
   }
 }
@@ -3528,10 +3560,19 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
     let off = -((camX * par) % BG_PERIOD);
     if (off > 0) off -= BG_PERIOD;
     const yOff = bgLayerY(view.h, camY, par, layer);
-    ctx.globalAlpha = [0.66, 0.84, 0.96, 0.52][layer];
+    // Alle Objekte normale Deckkraft (Leon 2026-12-29):
+    // keine transparenten Baeume/Haeuser/Objekte, in keiner Map.
+    ctx.globalAlpha = 1;
     for (let x = off; x < view.w; x += BG_PERIOD)
       ctx.drawImage(img, x, yOff);
-    ctx.globalAlpha = 1;
+    // Nur Nebel darf etwas verdecken (zwischen den Ebenen).
+    if (layer < 2) {
+      const mist = ctx.createLinearGradient(0, view.h * 0.52, 0, view.h * 0.94);
+      mist.addColorStop(0, 'rgba(226,238,250,0)');
+      mist.addColorStop(0.55, `rgba(226,238,250,${0.05 + layer * 0.03})`);
+      mist.addColorStop(1, 'rgba(226,238,250,0)');
+      ctx.fillStyle = mist; ctx.fillRect(0, view.h * 0.52, view.w, view.h * 0.42);
+    }
   }
   drawBgLife(ctx, map, camX, camY, view, t, pars, sky);
   // Wolken-Bedeckung verdunkelt die ganze Szene (Leon):
@@ -3544,7 +3585,7 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
   // Vordergrund-Silhouetten ganz unten (2.5D)
   const kind = decoKind(map.theme?.deco);
   const fgRng = seededRng(hashStr((map.id || '') + 'fg'));
-  ctx.fillStyle = 'rgba(6,9,16,.5)';
+  ctx.fillStyle = '#060910';
   const fgPar = 1.18;
   for (let i = 0; i < 9; i++) {
     const bx = i * 97 + fgRng() * 40, bh = 15 + fgRng() * 28;
