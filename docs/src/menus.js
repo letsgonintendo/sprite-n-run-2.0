@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-100';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-100';
+import { MAPS } from './maps.js?v=online-101';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-101';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-100';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-100';
+  from './device-tts.js?v=online-101';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-101';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-100';
+  from './chat.js?v=online-101';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-100';
+  from './online.js?v=online-101';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-100';
+  from './autosave.js?v=online-101';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-100';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-101';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-100';
+  disconnectDirectController } from './direct-controller.js?v=online-101';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -734,10 +734,6 @@ function confirmLeave(question,action,onNo=null){
   document.addEventListener('keydown',onKey,true);
   row.children[0]?.focus?.();
 }
-function confirmLeaveOnline(question,action){
-  if(onlineSession||onlineInMatch) showLeaveOptions();
-  else action();
-}
 // Verlassen-Meldung drei Optionen (Leon online-41):
 // 1 In Lobby und Spiel bleiben, 2 Nur in der Lobby bleiben
 // (Reconnect jederzeit per Bereit, andere spielen ohne Pause
@@ -1133,7 +1129,6 @@ function refreshCharacter(){
   renderCharCursors();
   updateStartBar();
 }
-function cpuInMatch(){ return slotModel().cpus.length>0; }
 function updateStartBar(){
   const bar=$('startBar'); if(!bar) return;
   const ready=allChosenReady();
@@ -7956,4 +7951,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-100',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-101',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

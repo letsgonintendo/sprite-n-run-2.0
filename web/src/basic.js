@@ -6,9 +6,9 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-100';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-101';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
-  drawPortrait, drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
+  drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand,
@@ -16,11 +16,11 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   FRAGILE_BLOCK_KINDS, FRAGILE_BLOCK_MATERIALS, FRAGILE_BLOCK_SHARDS,
   fragileBlockKind, lightState, drawCastShadowBand,
   drawContactShadow, shadowBandPose, shadowSlopeForCaster,
-  contactShadowPose, drawChest, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
-  celestialState, weatherState, WEATHER_BY_KIND, drawCelestialBody,
+  contactShadowPose, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
+  celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-100';
+  from './art.js?v=online-101';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-100';
-import { directPad } from './direct-controller.js?v=online-100';
+  from './online.js?v=online-101';
+import { directPad } from './direct-controller.js?v=online-101';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -2648,10 +2648,11 @@ export const BLOCK_BREAK_SPEC = Object.freeze({
   // 2 Angriffen kaputt (1. Treffer = Riss, 2. = Bruch).
   attackHits: 2,
 });
-let activeBroken = new Set();
+const EMPTY_BROKEN = new Set();
+let activeBroken = EMPTY_BROKEN;
 export function syncBrokenBlocks(state) {
-  activeBroken = state?.brokenBlocks
-    ? new Set(state.brokenBlocks.keys()) : new Set();
+  // Map.has == Set.has: kein Kopieren pro Kollision (online-101).
+  activeBroken = state?.brokenBlocks || EMPTY_BROKEN;
   return activeBroken;
 }
 export function isBreakableBlock(b) {
@@ -3017,12 +3018,12 @@ export function blockAt(tx, ty) {
   const hole = deathHoleAtTile(activeMap, x, ty);
   if (hole) {
     if (!hole.covered || ty === hole.ty + 1) return null;
-    if (activeBroken.has(`${x},${ty}`)) return null;
+    if (activeBroken.size && activeBroken.has(`${x},${ty}`)) return null;
     return { ch: 'B', tx: x, ty, ...BLOCK_TYPES.B,
       deathCover: true, color: BLOCK_TYPES.B.color };
   }
   if (ch === '.' || ch === LADDER_CHAR) return null; // Leiter: nicht solid
-  if (activeBroken.has(`${x},${ty}`)) return null; // zerbrochen
+  if (activeBroken.size && activeBroken.has(`${x},${ty}`)) return null; // zerbrochen
   const theme = activeMap.theme || {};
   const color = ch === '#' ? (ty > 0 && MAP[ty-1][x] === '#' ? theme.ground : theme.top)
     : ch === '=' ? theme.top : ch === 'P' ? theme.accent2
@@ -3093,11 +3094,13 @@ export const clampSetting = (v, lo, hi, fallback) =>
 export const BOT_LEVEL_NAMES = Object.freeze([
   '', 'Anfänger', 'Leicht', 'Locker', 'Solide', 'Stark',
   'Sehr stark', 'Profi', 'Meister', 'Großmeister', 'Unbesiegbar']);
+const BOT_PROFILE_CACHE = [];
 export function botProfile(level = 7) {
   const l = clampSetting(level, 1, 10, 7);
+  if (BOT_PROFILE_CACHE[l]) return BOT_PROFILE_CACHE[l];
   const u = (l - 1) / 9; // 0..1 Treppe
   const lerp = (a, b) => a + (b - a) * u;
-  return { level:l, name:BOT_LEVEL_NAMES[l],
+  return BOT_PROFILE_CACHE[l] = Object.freeze({ level:l, name:BOT_LEVEL_NAMES[l],
     // Entscheidungs-Intervall + Reaktionszeit: Stufe 1 traege
     // und fehlerhaft, Stufe 10 am menschlichen Limit (keine
     // Cheats: gleicher Schaden/Tempo, nur bessere Eingaben).
@@ -3148,7 +3151,7 @@ export function botProfile(level = 7) {
     inputInterval: Math.max(0.10, lerp(0.48, 0.10)),
     chargeSeconds: [0,0,0,0,0,0.55,0.9,1.4,2.0,2.25,2.4][l],
     pummelMax: l <= 4 ? 1 : l <= 7 ? 2 : 3,
-  };
+  });
 }
 // Bot-Decision-Scoring (Leon 2026-12-29): Trainiert als
 // Utility-Funktion statt starrer Regeln. Sprite sammeln
@@ -4108,7 +4111,7 @@ function solidsAround(p) {
   const y0 = Math.floor((p.y - UNIT) / UNIT), y1 = Math.floor((p.y + p.h + UNIT) / UNIT);
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     const b = blockAt(tx, ty);
-    if (b) out.push({ ...b, x: tx * UNIT, y: ty * UNIT, w: UNIT, h: UNIT });
+    if (b) { b.x = tx * UNIT; b.y = ty * UNIT; b.w = UNIT; b.h = UNIT; out.push(b); }
   }
   return out;
 }
@@ -4143,8 +4146,20 @@ export function resolveTerrainOverlap(state, p) {
     xs.add(b.x - p.w); xs.add(b.x + b.w);
     ys.add(b.y - p.h); ys.add(b.y + b.h);
   }
-  const freeAt = (x, y) => !solidsAround({ ...p, x, y })
-    .some(b => !b.oneWay && overlap({ ...p, x, y }, b));
+  const freeAt = (x, y) => {
+    // Direkt Tiles pruefen statt ~500x solidsAround mit
+    // Objekt-Spreads (online-101, verhaltensgleich: gleiche
+    // Kandidaten, gleiche Reihenfolge, gleiches Ergebnis).
+    const tx0 = Math.floor(x / UNIT), tx1 = Math.floor((x + p.w) / UNIT);
+    const ty0 = Math.floor(y / UNIT), ty1 = Math.floor((y + p.h) / UNIT);
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      if (!(x < tx * UNIT + UNIT && x + p.w > tx * UNIT &&
+            y < ty * UNIT + UNIT && y + p.h > ty * UNIT)) continue;
+      const b = blockAt(tx, ty);
+      if (b && !b.oneWay) return false;
+    }
+    return true;
+  };
   let best = null;
   for (const x of xs) for (const y of ys) {
     if (!freeAt(x, y)) continue;
@@ -4435,7 +4450,6 @@ export function resetRound(state) {
   state.droppedSprites = []; state.emptyCans = []; state.usedItems = new Map();
   state.blockBumps = new Map(); state.itemFlights = []; state.chestFx = [];
   state.brokenBlocks = new Map(); state.blockBreakFx = [];
-  state.blockHits = new Map(); state.blockCrackFx = [];
   state.blockHits = new Map(); state.blockCrackFx = []; syncBrokenBlocks(state);
   state.enemies = makeEnemies(map, state.enemyCount ?? 0, map?.spawns || [5,34], state.enemyLevel, state.portalPairCount);
   state.portals = portalPairsForMap(map, state.portalPairCount);
@@ -9779,8 +9793,6 @@ export function step(state, inputs, dt) {
 if (typeof document !== 'undefined') {
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  const hud = document.getElementById('hud');
-  const overlay = document.getElementById('overlay');
   let state = makeState('cpu', { map: 'Grasland' });
   let paused = true; // Menues (1.0) steuern Start/Pause
   let onlineSync = null; // Lockstep-Session (online-2)
@@ -10503,13 +10515,6 @@ if (typeof document !== 'undefined') {
     ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(-5, -10, 3, 20);
     ctx.restore();
   }
-  function limb(x1, y1, x2, y2, w, color) {
-    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    ctx.fillStyle = '#e5e7eb';
-    ctx.beginPath(); ctx.arc(x2, y2, w * 0.42, 0, 7); ctx.fill(); // Gelenk
-  }
-
   // Eigener Power-Suit im Samus-Prinzip (keine kopierten Assets):
   // Helm mit Visier, grosse Schulterpanzer, Brustpanzer mit Kern,
   // Armkanone statt Schlagarm, Beinpanzer. P1 orange/rot wie das
@@ -10558,7 +10563,11 @@ if (typeof document !== 'undefined') {
     const baseShift = nearestLoopX(p.x, camX + view.w / 2) - p.x;
     for (const shift of [baseShift - WORLD.w, baseShift, baseShift + WORLD.w]) {
       const x = p.x + shift - camX, y = p.y;
-      if (x < -180 || x > view.w + 180) continue;
+      const cullZ = photoCam.active ? Math.max(0.05, photoCam.zoom)
+        : Math.max(0.05, drawWorld.killZoom ||
+          clampFov(graphics.zoom, graphics.orientation));
+      const cullHalf = view.w / (2 * cullZ) + 220;
+      if (x < view.w / 2 - cullHalf || x > view.w / 2 + cullHalf) continue;
       ctx.save();
       if (p.invuln > 0 && p.coffinT <= 0 && p.screwStunT <= 0 &&
           !state.killFx && Math.floor(state.t * 16) % 2)
@@ -11670,35 +11679,6 @@ if (typeof document !== 'undefined') {
     strokeVariableBolt(points,
       wobble.map(w => Math.max(0.7, 0.8 * w) * scale), '#fff3c4');
     ctx.restore();
-  }
-  function drawAnimeBoltsAround(cx, cy, seed, frame) {
-    const rng = seededRng(seed + frame * 131);
-    for (let bolt = 0; bolt < 4; bolt++) {
-      const start = rng() * Math.PI * 2;
-      const span = (0.7 + rng() * 1.5) * (rng() < 0.5 ? -1 : 1);
-      const rx = 27 + rng() * 15, ry = 45 + rng() * 18;
-      const segs = 7 + Math.floor(rng() * 4), points = [];
-      for (let i = 0; i <= segs; i++) {
-        const a = start + span * i / segs;
-        const jitter = (rng() - 0.5) * 20;
-        points.push({ x:cx + Math.cos(a) * (rx + jitter),
-          y:cy + Math.sin(a) * (ry + jitter * 1.3) });
-      }
-      drawAnimeBolt(points, rng, 0.82);
-      if (rng() < 0.75) { // Zweig nach aussen
-        const at = points[2 + Math.floor(rng() * (segs - 3))];
-        const dir = Math.atan2(at.y - cy, at.x - cx) +
-          (rng() - 0.5) * 1.2;
-        const branch = [at];
-        let bx = at.x, by = at.y;
-        for (let i = 0; i < 3; i++) {
-          bx += Math.cos(dir + (rng() - 0.5)) * (10 + rng() * 13);
-          by += Math.sin(dir + (rng() - 0.5)) * (10 + rng() * 13);
-          branch.push({ x:bx, y:by });
-        }
-        drawAnimeBolt(branch, rng, 0.62);
-      }
-    }
   }
   function boltPath(x0, y0, x1, y1, rng, rough = 46) {
     let points = [{ x:x0, y:y0 }, { x:x1, y:y1 }];
@@ -13240,10 +13220,16 @@ if (typeof document !== 'undefined') {
     }
     const a = state.players[state.localPlayer||0]||state.players[0];
     const b = state.players[1-(state.localPlayer||0)]||state.players[1];
-    const sprintBtn = document.querySelector('[data-touch="sprint"]');
-    if (sprintBtn) {
-      sprintBtn.classList.toggle('sprint-on', !!a.sprinting);
-      sprintBtn.setAttribute('aria-pressed', a.sprinting ? 'true' : 'false');
+    // DOM-Refs cachen + nur bei Aenderung schreiben (online-101):
+    // querySelector/getElementById/textContent pro Frame ist
+    // auf dem iPhone reine Layout-/GC-Arbeit ohne Nutzen.
+    if (!draw._sprintBtn)
+      draw._sprintBtn = document.querySelector('[data-touch="sprint"]');
+    const sprintBtn = draw._sprintBtn;
+    if (sprintBtn && draw._sprintOn !== !!a.sprinting) {
+      draw._sprintOn = !!a.sprinting;
+      sprintBtn.classList.toggle('sprint-on', draw._sprintOn);
+      sprintBtn.setAttribute('aria-pressed', draw._sprintOn ? 'true' : 'false');
     }
     const moveInfo = a.coffinT > 0 ? '⚰ Sarg!'
       : a.screwStunT > 0 ? '⚽ Gestunnt!'
@@ -13275,7 +13261,9 @@ if (typeof document !== 'undefined') {
       : a.wallSliding ? 'Wall Slide'
       : !a.grounded && a.airJump ? 'Doppelsprung bereit'
       : a.lastJump || '';
-    const setText=(id,txt)=>{const el=document.getElementById(id);if(el)el.textContent=txt;};
+    const setText=(id,txt)=>{const cache=draw._els||(draw._els={});
+      const el=cache[id]||(cache[id]=document.getElementById(id));
+      if(el&&el.textContent!==txt)el.textContent=txt;};
     const score = pl => `✨ ${pl.sprites || 0}/${state.spritesToWin || 5} · ` +
       `❤️ Leben ${(state.livesSetting ?? pl.lives) >= 100 ? '∞' : (pl.lives ?? state.livesSetting ?? 5)} · ` +
       `Runden ${pl.roundWins || 0}/${state.roundsToWin || 1} · ` +
@@ -13360,6 +13348,40 @@ if (typeof document !== 'undefined') {
       osc.start(t0 + 0.14); osc.stop(t0 + 0.4);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
+  const MOVE_SOUND_SPEC = { step:[180,120,.05], sprintstep:[220,140,.05],
+    jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15], fastfall:[1100,260,.22], flameflight:[180,720,1.0], ballcancel:[900,1500,.12],
+    walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
+    ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
+    grab:[240,160,.10], whipthrow:[1400,320,.16], whipcrack:[2600,700,.14], poundcancel:[500,900,.14], coin:[988,1568,.18],
+    coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
+    chestopen:[180,420,.42], chestclose:[420,160,.18],
+    dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
+    dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20], paperturn:[700,1250,.08], ballinert:[420,180,.22],
+    pound:[200,600,.18], enemycoin:[659,1568,.24], enemyhit:[740,320,.14], enemyattack:[620,240,.16], enemyjump:[420,760,.13], enemyflap:[900,520,.12], enemyghost:[980,420,.28],
+    wallslide:[800,420,.20], sprinton:[520,880,.12],
+    sprintoff:[660,440,.10], cankick:[300,900,.12],
+    canstun:[900,300,.18], throw:[400,800,.16],
+    missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34], sidechop:[1400,300,.10], neutralkick:[900,2400,.16], uppercut:[300,1500,.16],
+    chargestore:[880,660,.14], blockbump:[160,90,.09],
+    shieldblock:[520,340,.12], parry:[1568,2093,.16], whiff:[980,420,.13],
+    explosion:[140,45,.40], tank:[330,220,.14],
+    headbonk:[220,90,.16], itemfly:[520,1040,.20],
+    itemcatch:[740,520,.10], pocket:[660,990,.14],
+    portal:[520,1040,.28], portalsuck:[900,240,.34], portalpeek:[300,620,.18],
+    deathfall:[700,60,.55], dair:[520,180,.18],
+    smash:[180,42,.34], spikebounce:[130,520,.24],
+    airthrowkick:[300,90,.22], airthrowup:[420,980,.24],
+    airthrowball:[880,320,.20], airthrowdownlift:[300,760,.18],
+    airthrowdownslam:[760,140,.24],
+    wallbump:[240,90,.12], dropthrough:[620,240,.14],
+    shieldready:[880,1320,.16], pummel:[320,110,.12],
+    grabrelease:[520,760,.14], spritesteal:[1175,587,.22],
+    spritespawn:[784,1568,.30], spritedrop:[660,330,.16],
+    coinrespawn:[1319,1760,.14], enemyrespawn:[440,880,.18],
+    canland:[900,420,.10], canexpire:[700,350,.16],
+    chestempty:[210,130,.12], respawntick:[659,659,.16],
+    respawn:[523,1047,.34], projectilewall:[480,180,.12],
+    bombbounce:[300,150,.12], deathflame:[160,880,.85], edgelasso:[1800,900,.16], ledgehang:[520,780,.14], ledgeclimb:[420,840,.16], ledgeroll:[300,900,.30], ledgedrop:[700,300,.14] };
   function playMoveSound(kind) {
     // Passender Sound je Bewegung (Leon), synthetisiert,
     // leise, Sounds-Kategorie. Hits bleiben dominant.
@@ -13367,40 +13389,7 @@ if (typeof document !== 'undefined') {
       bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
       const t0 = bellCtx.currentTime, vol = (state.soundVolume ?? 0.7) * 0.20;
-      const spec = { step:[180,120,.05], sprintstep:[220,140,.05],
-        jump:[380,720,.14], triple:[520,980,.16], doublejump:[600,1100,.15], fastfall:[1100,260,.22], flameflight:[180,720,1.0], ballcancel:[900,1500,.12],
-        walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
-        ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
-        grab:[240,160,.10], whipthrow:[1400,320,.16], whipcrack:[2600,700,.14], poundcancel:[500,900,.14], coin:[988,1568,.18],
-        coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
-        chestopen:[180,420,.42], chestclose:[420,160,.18],
-        dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
-        dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20], paperturn:[700,1250,.08], ballinert:[420,180,.22],
-        pound:[200,600,.18], enemycoin:[659,1568,.24], enemyhit:[740,320,.14], enemyattack:[620,240,.16], enemyjump:[420,760,.13], enemyflap:[900,520,.12], enemyghost:[980,420,.28],
-        wallslide:[800,420,.20], sprinton:[520,880,.12],
-        sprintoff:[660,440,.10], cankick:[300,900,.12],
-        canstun:[900,300,.18], throw:[400,800,.16],
-        missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34], sidechop:[1400,300,.10], neutralkick:[900,2400,.16], uppercut:[300,1500,.16],
-        chargestore:[880,660,.14], blockbump:[160,90,.09],
-        shieldblock:[520,340,.12], parry:[1568,2093,.16], whiff:[980,420,.13],
-        explosion:[140,45,.40], tank:[330,220,.14],
-        headbonk:[220,90,.16], itemfly:[520,1040,.20],
-        itemcatch:[740,520,.10], pocket:[660,990,.14],
-        portal:[520,1040,.28], portalsuck:[900,240,.34], portalpeek:[300,620,.18],
-        deathfall:[700,60,.55], dair:[520,180,.18],
-        smash:[180,42,.34], spikebounce:[130,520,.24],
-        airthrowkick:[300,90,.22], airthrowup:[420,980,.24],
-        airthrowball:[880,320,.20], airthrowdownlift:[300,760,.18],
-        airthrowdownslam:[760,140,.24],
-        wallbump:[240,90,.12], dropthrough:[620,240,.14],
-        shieldready:[880,1320,.16], pummel:[320,110,.12],
-        grabrelease:[520,760,.14], spritesteal:[1175,587,.22],
-        spritespawn:[784,1568,.30], spritedrop:[660,330,.16],
-        coinrespawn:[1319,1760,.14], enemyrespawn:[440,880,.18],
-        canland:[900,420,.10], canexpire:[700,350,.16],
-        chestempty:[210,130,.12], respawntick:[659,659,.16],
-        respawn:[523,1047,.34], projectilewall:[480,180,.12],
-        bombbounce:[300,150,.12], deathflame:[160,880,.85], edgelasso:[1800,900,.16], ledgehang:[520,780,.14], ledgeclimb:[420,840,.16], ledgeroll:[300,900,.30], ledgedrop:[700,300,.14] }[kind] || [400,600,.1];
+      const spec = MOVE_SOUND_SPEC[kind] || [400,600,.1];
       if (kind === 'flameflight' || kind === 'deathflame') {
         const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(1.0);
         const nf = bellCtx.createBiquadFilter(); nf.type='bandpass'; nf.Q.value=.7;
@@ -14342,6 +14331,9 @@ if (typeof document !== 'undefined') {
       // der Letzte im Spiel in die Lobby geht.
       if (!state) return null;
       const snap = JSON.parse(JSON.stringify(state));
+      for (const key of ['usedItems','brokenBlocks','blockBumps','blockHits'])
+        snap[key] = state[key] instanceof Map
+          ? Object.fromEntries(state[key]) : {};
       delete snap.map;
       return { state: snap };
     },
@@ -14460,7 +14452,6 @@ if (typeof document !== 'undefined') {
       }
     },
     drawDummyAt: (c2, x, y, scale, color, name, pose, charId, playerId) => {
-      const saveCtx = ctx;
       const fake = { ...makePlayer(playerId || 0,0), x:0, y:0, color, name,
         charId: charId || 'astronaut', pose,
         grounded: pose!=='jump', vx: pose==='run'?300:0,
@@ -14522,5 +14513,5 @@ if (typeof document !== 'undefined') {
          (customBindings.key[0]?.Pause||[]).includes(e.code)) &&
         state && !paused) window.__snrMenus?.pause?.();
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-100',{updateViaCache:'none'}).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-101',{updateViaCache:'none'}).catch(() => {});
 }

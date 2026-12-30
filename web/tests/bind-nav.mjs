@@ -1,7 +1,7 @@
 // bind-center (Leon 2026-12-29): Controller-Belegung Tabelle
 // bewegt sich, Zeile im Zentrum unterer Haelfte, kein Ueberlappen
 // mit Controller-Anzeige oben; Maus/Touch/Tastatur unveraendert.
-// online-99 (Leon Funktionsmodell 2026-12-27): oben/unten zur
+// online-101 (Leon Funktionsmodell 2026-12-27): oben/unten zur
 // darueber/darunter liegenden Funktion (Belegen runter =
 // Mehrfach, Mehrfach runter = Belegen naechste Aktion), vom X
 // oben/unten zum naechsten X, links/rechts X<->Mehrfach bzw.
@@ -20,7 +20,7 @@ let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 // Navigationsgraph echt ausfuehren (Funktion aus menus.js)
 const BIND_ACTIONS=['Links','Rechts','Oben','Unten','Sprung',
   'Schnellangriff','Spezialangriff','Schild','Greifen','Sprint','Pause'];
-const src=menus.match(/const NAV_TABLE_RE=[\s\S]*?\n}\nconst keyboardPlayer=[^\n]*\nfunction navMove/)[0]
+const src=menus.match(/const NAV_TABLE_RE=[\s\S]*?\n}\nconst keyboardPlayer=[\s\S]*?\nfunction navMove/)[0]
   .replace(/\nfunction navMove$/,'');
 const navEditorTarget=new Function('BIND_ACTIONS',
   src+';return navEditorTarget;')(BIND_ACTIONS);
@@ -126,8 +126,8 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('online-99')&&sw.includes('online-99')&&
-   sw.includes('src/menus.js?v=online-99'),'cache online-99');
+ok(html.includes('online-101')&&sw.includes('online-101')&&
+   sw.includes('src/menus.js?v=online-101'),'cache online-101');
 
 // Zentrierung echt ausfuehren: Ziel = Mitte unterer Haelfte,
 // Overlay-Unterkante schiebt den verfuegbaren Bereich nach unten

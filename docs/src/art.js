@@ -4848,17 +4848,6 @@ export function drawContactShadow(ctx, cx, feetY, groundY, light, w = 40) {
   ctx.restore();
   return s;
 }
-// Ambient Occlusion (nur Material-/Atmosphaere-Hilfe).
-// NICHT unter Plattformen/Bloecken: dort gibt es seit
-// Leon 20:36 keinen festen Schatten mehr, nur den Wurf
-// nach Sonne/Mond-Position auf echte Flaechen.
-export function drawAmbientOcclusion(ctx, x, y, w, depth = 30,
-    strength = 0.34) {
-  const grad = ctx.createLinearGradient(0, y, 0, y + depth);
-  grad.addColorStop(0, `rgba(3,6,14,${strength})`);
-  grad.addColorStop(1, 'rgba(3,6,14,0)');
-  ctx.fillStyle = grad; ctx.fillRect(x, y, w, depth);
-}
 // Volumetrische Sonnen-/Mondstrahlen: echte Strahlenbuendel
 // von der Lichtquelle entlang der Lichtrichtung, mit
 // Staubpartikeln darin. Wolkenbedeckung daempft sie.
