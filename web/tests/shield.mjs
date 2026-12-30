@@ -49,7 +49,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const hp0 = p.shieldHp;
   const r = hurt(s, foe, p, 1, { x:360, y:-260 });
   ok(r === 'parried' && p.percent === 150 && p.shieldHp === hp0 &&
-     p.shieldStun === 0 && foe.attackCd >= 0.3,
+     p.shieldStun === 0 && foe.parryFreezeT >= 11/60 - 1e-9 && p.parryFreezeT >= 8/60 - 1e-9 && foe.parryFreezeT > p.parryFreezeT,
      'Parry: kein Schaden/Stun, Angreifer offen');
 }
 // Schildbruch durch Schaden und durch zu langes Halten
@@ -199,8 +199,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('online-105') && sw.includes('online-105') &&
-     basic.includes('online-105') && menus.includes('online-105'),
-     'Cache-Bust online-105');
+  ok(html.includes('online-106') && sw.includes('online-106') &&
+     basic.includes('online-106') && menus.includes('online-106'),
+     'Cache-Bust online-106');
 }
 console.log(`shield: ${n} ok`);

@@ -68,7 +68,7 @@ ok(html.includes('Stummschalter aus lassen')&&
    html.includes('Externes PiP startet iOS/YouTube selbst'),
   'Ehrliche iOS-Grenzen in Audio');
 
-// online-105 Regression: Leon konnte Player nicht mehr oeffnen.
+// online-106 Regression: Leon konnte Player nicht mehr oeffnen.
 // Gespeichertes offen/minimiert ohne gueltiges Video liess
 // .hidden am Panel; Toggle toggelte nur das Formular innen.
 ok(menus.includes("panel?.classList.toggle('hidden',!selection.youtubeMiniOpen)"),
@@ -95,9 +95,9 @@ ok(menus.includes('selection.youtubeMiniPos=clean')&&
 ok(css.includes('z-index:120;pointer-events:auto!important')&&
    css.includes('.youtube-mini{position:fixed;z-index:119'),
   'Knopf/Panel ueber Chat- und Touch-Overlays');
-ok(html.includes('online-105'),'cache online-105');
+ok(html.includes('online-106'),'cache online-106');
 
-// online-105: Video verrutschte horizontal (Landscape).
+// online-106: Video verrutschte horizontal (Landscape).
 // Geometrie-Funktion echt ausfuehren: Portrait/Landscape,
 // Safe-Area (Notch), visualViewport-Offset, kein Ueberschreiben.
 const rectSrc=menus.slice(menus.indexOf('function youtubeMiniRect'),
@@ -132,6 +132,6 @@ ok(menus.includes("addEventListener('orientationchange'")&&
 ok(css.includes('left:12px;right:12px;top:12px;bottom:12px')&&
    css.includes('margin:0;border:0;background:#000;transform:none'),
   'Letterbox-Flaeche zentriert, kein Transform-Versatz');
-ok(html.includes('online-105'),'cache online-105');
+ok(html.includes('online-106'),'cache online-106');
 
 console.log(`youtube-parallel: ${n} checks ok`);

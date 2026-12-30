@@ -27,7 +27,7 @@ ok(sakuraiMotionPhase(mk('ftilt',FIGHT.attacks.ftilt.time-0.02))==='followThroug
 ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup*0.98)).ext<-0.55,'Windup extrem');
 ok(MOVE.jumpBuffer===0.10 && SAKURAI_SPEC.bufferFrames===6,'Buffer 6 Frames');
 ok(SAKURAI_SPEC.jumpsquatFrames===0,'kein Jumpsquat-Delay');
-// online-105 Ken/Drill
+// online-106 Ken/Drill
 ok(hitstopFramesFor(3.5,{drill:true})>hitstopFramesFor(3.5),'Drill Hitstop Ken-Multiplikator');
 ok(hitstopFramesFor(3.5,{drill:true,drillFinal:true})>=hitstopFramesFor(3.5,{drill:true}),'Drill Final >= Drill');
 ok(hitFxSpec(3.5,{drill:true}).style==='drill' && hitFxSpec(3.5,{drill:true}).spiralTurns>0,'Drill Fx Spirale');
@@ -40,3 +40,35 @@ ok(fx.drill && fx.rotation===1 && st.hitShakeT>0,'Drill-Treffer Shake+Fx');
 ok(Math.abs(hitShakeOffset(st).x)+Math.abs(hitShakeOffset(st).y)>0,'Shake Offset aktiv');
 ok(HIT_SHAKE_SPEC.maxAmp<=11,'Shake gedeckelt');
 console.log('sakurai-smash',n,'ok');
+// online-106 neues Wissen
+import { applyHitstop, hitstopVibration, damagePoseBlend,
+  knockbackPartsForPercent, knockbackScaleForPercent,
+  soundPriorityFor, bumpMoveSound, setDamagePose } from '../src/basic.js';
+const st2={players:[{id:0},{id:1}],hitFx:[]};
+applyHitstop(st2,14,{dir:1,grounded:true,attackerId:0,victimId:1});
+const vv=hitstopVibration(st2,{id:1},1), av=hitstopVibration(st2,{id:0},1);
+ok(vv.amp>av.amp && vv.role==='victim','Vibration Opfer > Angreifer');
+ok(vv.y===0,'Boden horizontal');
+const st3={players:[{id:0},{id:1}]}; applyHitstop(st3,14,{dir:1,grounded:false,attackerId:0,victimId:1});
+ok(hitstopVibration(st3,{id:1},1).x===0,'Luft vertikal');
+st2.hitstopT/=2; ok(hitstopVibration(st2,{id:0},1).creep>0,'Angreifer kriecht minimal'); st2.hitstopT*=2;
+ok(hitstopVibration(st2,{id:1},2).amp>hitstopVibration(st2,{id:1},0.5).amp,'Amplitude kameraabhaengig');
+const vp={x:0,y:0,w:44,h:92}; setDamagePose(vp,{x:22,y:40},12,1);
+ok(damagePoseBlend(vp)<1,'Damage-Blend 4f startet');
+vp.hitPoseT=SAKURAI_SPEC.damagePoseSeconds-4/60;
+ok(damagePoseBlend(vp)>=0.99,'Damage-Blend nach 4f voll');
+ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup+FIGHT.attacks.ftilt.active*0.9)).limbCrossMid,'Glied kreuzt Mitte');
+ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup+FIGHT.attacks.ftilt.active*0.9)).contactAfterSwing,'Kontakt nach Durchschwingen');
+ok(!attackPose(mk('ftilt',0.01)).contactAfterSwing,'Windup kein Kontakt');
+const kp=knockbackPartsForPercent(50);
+ok(kp.base>0 && kp.growth>0 && Math.abs(kp.total-knockbackScaleForPercent(50))<1e-9,'Knockback Base+Growth');
+ok(knockbackScaleForPercent(150)===1,'Knockback 150 = 1');
+ok(hitFxSpec(20).darkShare>0 && hitFxSpec(20).phases.join()=='flash,blast,smoke','Effekt dunkel+Phasen');
+ok(hitFxSpec(60).radius<=96 && hitFxSpec(20).coverFigure===false,'Effektgroesse/Figur frei');
+ok(hitFxSpec(20).hitMark.noWhiff && hitFxSpec(20).bladeTrail,'Hit-Mark/Blade-Trail');
+ok(soundPriorityFor('bell')>soundPriorityFor('hit') && soundPriorityFor('hit')>soundPriorityFor('missile') && soundPriorityFor('missile')>soundPriorityFor('bomb') && soundPriorityFor('bomb')>soundPriorityFor('dodge') && soundPriorityFor('dodge')>soundPriorityFor('swoosh') && soundPriorityFor('swoosh')>soundPriorityFor('jump'),'Sound-Hierarchie');
+const sq={moveSoundQueue:Array(32).fill('jump')}; bumpMoveSound(sq,'bell');
+ok(sq.moveSoundQueue.includes('bell'),'KO verdraengt Jump');
+ok(FIGHT.shield.parryWindow===5/60,'Parry 5f Fenster');
+ok(SAKURAI_SPEC.parryFreezeAttackerFrames===11 && SAKURAI_SPEC.parryFreezeDefenderFrames===8,'Parry Freeze 11/8');
+console.log('sakurai-106',n,'ok');
