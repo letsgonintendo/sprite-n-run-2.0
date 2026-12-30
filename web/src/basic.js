@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-115';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-116';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-115';
+  from './art.js?v=online-116';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-115';
-import { directPad } from './direct-controller.js?v=online-115';
+  from './online.js?v=online-116';
+import { directPad } from './direct-controller.js?v=online-116';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1869,7 +1869,12 @@ export function dodgeVisual(p) {
     // Nie voll kantenstaendig: Kanten-Frame wird uebersprungen
     scaleX: Math.sign(cosY || 1) *
       Math.max(PAPER_TURN_SPEC.minScale, Math.abs(cosY)),
-    depth: Math.sin(rotationY) };
+    depth: Math.sin(rotationY),
+    // Dodge dreht den ganzen Koerper um dieselbe Achse:
+    // jede halbe Drehung zeigt die andere Koerperhaelfte,
+    // hinterer Arm kommt nach vorne (Leon online-116).
+    ...wholeBodyTurnState(cosY < 0 ? 0.75 : 0.25, dir, dir),
+    axis: DODGE_SPEC.axis };
 }
 // Paper-Look-Drehung (Leon 22:17): Umdrehen wie beim Dodge
 // um die Y-Achse, aber nie voll kantenstaendig/unsichtbar -
@@ -1879,19 +1884,61 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
+// Ganzer Koerper, eine Achse (Leon online-116): Beim Drehen
+// rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
+// dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
+// nur um ihr lokales Zentrum, sonst bliebe der hintere Arm
+// immer hinten und der Paper-Look ginge verloren. An der
+// Kante (halbe Drehung) wechselt die sichtbare Koerper-
+// haelfte: gespiegelte Version = andere Seite (wie beim
+// alten Charakter von 2 Seiten), Tiefenreihenfolge kehrt
+// sich um, der hintere Arm kommt nach vorne.
+export const WHOLE_BODY_TURN = Object.freeze({
+  axis:'shared-y', wholeBody:true, localCenterRotation:false,
+  sides:Object.freeze(['A','B']),
+  // Tiefenreihenfolge hinten->vorne je Seite; Seite B ist
+  // die gespiegelte andere Koerperhaelfte (Armtausch).
+  depthOrder:Object.freeze({
+    A:Object.freeze(['cape','grabArm','legL','hip','torso',
+      'pauldronL','legR','helm','pauldronR','cannonArm']),
+    B:Object.freeze(['cape','cannonArm','legR','hip','torso',
+      'pauldronR','legL','helm','pauldronL','grabArm'])})});
+export function wholeBodyTurnState(progress, from, to) {
+  const crossed = progress >= 0.5; // Kante ueberschritten
+  const side = crossed ? 'B' : 'A';
+  return { axis:WHOLE_BODY_TURN.axis, wholeBody:true,
+    localCenterRotation:false, angle:Math.PI * progress,
+    side, sideFace: crossed ? to : from,
+    mirroredOtherHalf: crossed,
+    frontArm: crossed ? 'grabArm' : 'cannonArm',
+    backArm: crossed ? 'cannonArm' : 'grabArm',
+    depthOrder: WHOLE_BODY_TURN.depthOrder[side] };
+}
+// Punkt eines Koerperteils (dx = Abstand zur gemeinsamen
+// Achse, dz = Tiefe) um die gemeinsame Y-Achse projizieren:
+// x schrumpft zur Achse, Tiefe tauscht das Vorzeichen -
+// so wandert der hintere Arm beim Drehen nach vorne.
+export function wholeBodyTurnProject(progress, dx, dz = 0) {
+  const a = Math.PI * progress, c = Math.cos(a), s = Math.sin(a);
+  return { x: dx * c + dz * s, z: -dx * s + dz * c,
+    front: (-dx * s + dz * c) > 0 };
+}
 export function paperTurnVisual(p) {
   if (!p || !(p.turnT > 0))
     return { active:false, progress:0, scaleX:1, depth:0,
-      from:p?.face || 1, to:p?.face || 1, frameSkipped:false };
+      from:p?.face || 1, to:p?.face || 1, frameSkipped:false,
+      ...wholeBodyTurnState(1, p?.face || 1, p?.face || 1) };
   const progress = Math.max(0, Math.min(1,
     1 - p.turnT / PAPER_TURN_SPEC.seconds));
   const raw = -Math.cos(Math.PI * progress); // -1 alt -> +1 neu
   const skipped = Math.abs(raw) < PAPER_TURN_SPEC.minScale;
+  const from = p.turnFrom || -(p.face || 1);
+  const to = p.turnTo || p.face || 1;
   return { active:true, progress,
     scaleX: skipped ? Math.sign(raw || 1) * PAPER_TURN_SPEC.minScale : raw,
-    depth: Math.sin(Math.PI * progress),
-    from:p.turnFrom || -(p.face || 1), to:p.turnTo || p.face || 1,
-    frameSkipped: skipped };
+    depth: Math.sin(Math.PI * progress), from, to,
+    frameSkipped: skipped,
+    ...wholeBodyTurnState(progress, from, to) };
 }
 export function startPaperTurn(p, from, to) {
   if (!p || !from || !to || from === to) return false;
@@ -11889,6 +11936,7 @@ if (typeof document !== 'undefined') {
           : kind ? 'side' : p.damageTintT > 0 ? 'hurt'
           : !p.grounded ? (p.vy < -40 ? 'jump' : 'fall')
           : Math.abs(p.vx) > 260 ? 'sprint' : Math.abs(p.vx) > 30 ? 'run' : 'idle',
+        turn: paperVis,
         whipState: (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) ? 'thrown' : 'coil',
         whipGlow: lassoTimingGlow(state, p).intensity,
         bound: p.heldBy >= 0 || !!p.whipBound,

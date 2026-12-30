@@ -1914,6 +1914,23 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
+// Leon Drehung online-116: ganzer Koerper um EINE gemeinsame
+// Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
+// lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
+// Seite B = gespiegelte andere Haelfte danach - hinterer
+// Arm (grabArm) kommt vorne, Kanonenarm geht nach hinten,
+// Tiefenreihenfolge kehrt sich komplett um (2 Seiten wie
+// beim alten Charakter).
+export const LEON_TURN_RIG=Object.freeze({axis:'shared-y',
+ wholeBody:true,localCenterRotation:false,
+ depthOrder:Object.freeze({
+  A:Object.freeze(['cape','grabArm','legL','hip','torso','pauldronL','legR','helm','pauldronR','cannonArm']),
+  B:Object.freeze(['cape','cannonArm','legR','hip','torso','pauldronR','legL','helm','pauldronL','grabArm'])}),
+ frontArm:Object.freeze({A:'cannonArm',B:'grabArm'})});
+export function leonDepthOrder(turn){
+ return LEON_TURN_RIG.depthOrder[turn?.side==='B'?'B':'A'];}
+export function leonFrontArm(turn){
+ return LEON_TURN_RIG.frontArm[turn?.side==='B'?'B':'A'];}
 let _leonAtlas=null;
 function leonAtlasImg(){ if(typeof Image==='undefined')return null;
   if(!_leonAtlas){_leonAtlas={img:new Image(),ok:false};
@@ -2052,15 +2069,17 @@ function drawRenderCharacter(ctx, P, img) {
   // Stoff/Haar ZUERST (hinter dem Koerper), Physik-Anker an
   // Schulter/Kopf, Wind aus Bewegung + Blickrichtung.
   const key = d.id + ':' + (d.player ?? 0);
+  const sideFace = P.turn?.sideFace || f;
+  const turnShrink = P.turn?.active ? Math.abs(P.turn.scaleX) : 1;
   if (cloth.len > 0 && !atlas) {
-    const pts = clothChain(key + ':cloth', P.cx - f * 9,
+    const pts = clothChain(key + ':cloth', P.cx - sideFace * 9 * turnShrink,
       P.y + 30 + (P.drop || 0), cloth.len, -f * (0.25 + lunge * 0.8),
       P.slide ? -0.4 : 0, t);
     drawClothRibbon(ctx, pts, cloth.cloth === 'scarf' ? 7 : 15, cloth.color);
   }
   if (cloth.hair && !atlas) {
     for (const s of [-1, 1]) {
-      const pts = clothChain(key + ':hair' + s, P.cx + s * 5,
+      const pts = clothChain(key + ':hair' + s, P.cx + s * 5 * turnShrink,
         P.y + 12 + (P.drop || 0), 30, -f * 0.35, 0, t + s);
       drawClothRibbon(ctx, pts, 4.5, cloth.hair);
     }
@@ -2072,7 +2091,7 @@ function drawRenderCharacter(ctx, P, img) {
   // Ruestung wie Ruestung: Platten-Baender (Helm/Brust/
   // Becken/Beine) mit Gewichts-Lag - schwere Platten
   // schwingen der Pose hinterher, Gelenke federn.
-  if (atlas) { // online-115: ganzes Frame, Koerperteile bleiben logisch beieinander, kein Band-Slicing (Arm trennte sich)
+  if (atlas) { // online-115/116: ganzes Frame als EIN Koerper um die gemeinsame Y-Achse (Paper-Transform in basic.js um cx); vor der Kante Seite A, danach gespiegelte andere Koerperhaelfte Seite B, hinterer Arm vorne. Kein Teil dreht nur lokal.
     ctx.drawImage(atlas,(frame%8)*640,Math.floor(frame/8)*640,640,640,-W/2,-H,W,H);
   } else {
   const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
