@@ -1,4 +1,4 @@
-// online-106 Kanten-Lasso: Auto-Lock, Prio Spieler/Sprite,
+// online-107 Kanten-Lasso: Auto-Lock, Prio Spieler/Sprite,
 // Hang 1s unverwundbar, keine Angriffe, Aufstieg/Rolle/Fallen.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, UNIT, EDGE_LASSO_SPEC,

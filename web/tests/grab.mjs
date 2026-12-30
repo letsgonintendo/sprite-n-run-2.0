@@ -124,6 +124,11 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   for (let i=0;i<60&&!inp.grabPressed;i++) inp = botInput(s, DT);
   ok(inp.grab && inp.grabPressed, 'Bot greift durch Schild');
   me.holding = true; foe.heldBy = 1; me.holdT = 2; me.pummelCount = 0;
+  // Input-Gate (online-100): neuer Press fruehestens 0,10 s
+  // nach dem Grab-Press. Im Spiel vergeht die Zeit durch
+  // Windup + Heranziehen; der Test setzt holding kuenstlich
+  // sofort, also Gate-Zeit wie im Spiel verstreichen lassen.
+  s.t += 0.11;
   const inp2 = botInput(s, DT);
   ok(inp2.grabPressed && !inp2.left && !inp2.right,
      'Bot: Grab erneut = Schlag statt alter Schnell-Wurf');
@@ -344,7 +349,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
      'Hilfe erklaert Schild + Greifen');
   ok(css.includes('.touch-layout-grab') && css.includes('button[data-touch="grab"]'),
      'Greifen-Knopf Editor wie Spiel');
-  ok(html.includes('online-106') && sw.includes('online-106') &&
-     basic.includes('online-106') && menus.includes('online-106'), 'Cache-Bust online-106');
+  ok(html.includes('online-107') && sw.includes('online-107') &&
+     basic.includes('online-107') && menus.includes('online-107'), 'Cache-Bust online-107');
 }
 console.log(`grab: ${n} ok`);

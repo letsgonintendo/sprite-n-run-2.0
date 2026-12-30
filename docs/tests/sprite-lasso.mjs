@@ -67,7 +67,7 @@ function setup(spriteDx=260, foeDx=900, air=false){
   ok(p.holding&&foe.heldBy===0,'Gegner gegrabbt');
 }
 // Gegner jenseits normaler, innerhalb Lasso-Distanz, aber
-// NICHT in der Lasso-Linie: nicht gegrabbt (online-106 Prio 1
+// NICHT in der Lasso-Linie: nicht gegrabbt (online-107 Prio 1
 // gilt nur, wenn er zwischen den Wurf springt/in der Linie ist)
 {
   const {s,p,foe}=setup(300,230); foe.y-=150;
@@ -119,12 +119,26 @@ function setup(spriteDx=260, foeDx=900, air=false){
   s.sprite.active=true; s.sprite.x=bot.x+bot.w/2+260;
   s.sprite.y=bot.y+bot.h/2; s.sprite.r=26; s.sprite.lassoBy=-1;
   s.droppedSprites=[];
-  let pressed=false;
-  for(let i=0;i<240&&!pressed;i++){
-    const inp=botInput(s,DT,1); pressed=!!inp.grabPressed;
-    if(pressed) ok(inp.grab,'Bot drückt Greifen für Lasso');
+  // Echte Frames steppen (online-107): botInput in
+  // eingefrorener Zeit friert auch das Input-Gate
+  // (online-100, Press fruehestens alle 0,10 s) ein - der
+  // erste Sprint-Press sperrte den Lasso-Press fuer immer.
+  // Im Spiel laeuft die Zeit; so auch hier, inkl. Nachweis,
+  // dass Lasso-Modus/Zug wirklich laufen und sammeln.
+  let pressed=false, lassoMode=false, pulling=false;
+  for(let i=0;i<360&&bot.sprites===0;i++){
+    const inp=botInput(s,DT,1);
+    if(inp.grabPressed&&!pressed){
+      pressed=true;
+      ok(inp.grab,'Bot drückt Greifen für Lasso');
+    }
+    step(s,[idle,inp],DT);
+    lassoMode ||= bot.spriteLassoMode;
+    pulling ||= bot.lassoPulling;
   }
   ok(pressed,'Bot nutzt Sprite-Lasso');
+  ok(lassoMode&&pulling,'Bot-Lasso umwickelt + zieht heran');
+  ok(bot.sprites===1,'Bot sammelt Sprite per Lasso');
   const a=stateChecksum(s); s.sprite.lassoBy=1;
   ok(stateChecksum(s)!==a,'Checksum sieht Lasso-Besitzer');
 }

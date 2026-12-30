@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-106';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-107';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-106';
+  from './art.js?v=online-107';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-106';
-import { directPad } from './direct-controller.js?v=online-106';
+  from './online.js?v=online-107';
+import { directPad } from './direct-controller.js?v=online-107';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -876,7 +876,7 @@ export const SAKURAI_SPEC = Object.freeze({
   sweetspotBonusFrames: 1, crowdFactor: 0.7,
   bufferFrames: 6, jumpsquatFrames: 0,
   damagePoseSeconds: 0.28,
-  // online-106 (Sakurai Videos gesehen): Vibration Opfer >
+  // online-107 (Sakurai Videos gesehen): Vibration Opfer >
   // Angreifer, Hurtbox stabil (nur Bild), Boden horizontal /
   // Luft vertikal, Amplitude klingt ab + kameraabhaengig,
   // Angreifer kriecht minimal weiter, 4f-Blend in Damage-Pose.
@@ -948,7 +948,7 @@ export function damagePoseBlend(p) {
   return Math.max(0, Math.min(1,
     age / (SAKURAI_SPEC.damageBlendFrames / FPS)));
 }
-// Bild-Wackeln NUR bei echtem Treffer (Leon online-106):
+// Bild-Wackeln NUR bei echtem Treffer (Leon online-107):
 // Whiff/Block/Clash setzen nie Shake. Deterministisch,
 // Richtung = Schlagrichtung, Amplitude nach Schaden.
 export const HIT_SHAKE_SPEC = Object.freeze({
@@ -8243,6 +8243,51 @@ function botInputInner(state, dt, botPlayerId = 1) {
     if (heavy) { input.special = false; input.specialPressed = false; }
     return true;
   };
+  // Gehaltenen Gegner zuerst (online-107): Jede frische
+  // Richtung waere ein Wurf - kein anderer Zweig (Luft-
+  // Anflug-Abbruch, Verteidigung, Detour) darf waehrend
+  // des Haltens Richtung/Sprung ausgeben, sonst wirft der
+  // Bot statt der Grab-Schlaege sofort. Grab erneut =
+  // Schlag, danach frischer Richtungs-Wurf (Leon).
+  if (me.holding) {
+    stop();
+    if (me.holdingEnemy >= 0) {
+      // Gegner-Lasso Finish (Leon online-94): Schlaege/Wurf
+      // je HP-Tier, sofort werfen wenn ein Hit reicht.
+      const e = (state.enemies || [])[me.holdingEnemy];
+      const hp = e?.hp ?? 1;
+      if (hp > 1 && (me.pummelCount || 0) < hp - 1 &&
+          me.pummelCd <= 0) {
+        input.grab = true; input.grabPressed = true;
+      } else if (me.face > 0) input.right = true;
+      else input.left = true;
+      return input;
+    }
+    if (me.airGrab) {
+      // Luft-Grab (Leon 21:32): waehrend Heranziehen keine
+      // Richtung (frischer Druck danach), dann deterministisch
+      // werfen: schwach = Spike runter, sonst vorwaerts-Ball.
+      if (me.whipPullT <= 0 && me.airThrowPhase !== 'downLift') {
+        if (level >= 6 && (foe.percent ?? 500) <= 120) input.down = true;
+        else if (me.face > 0) input.right = true;
+        else input.left = true;
+      }
+      return input;
+    }
+    const maxPummel = Math.min(profile.pummelMax, GRAB_SPEC.pummelMax);
+    // Nach 3. Schlag nur 0,5 s Wurf-Fenster (Leon): Bot wirft
+    // sofort, auch niedrige Stufen (sie schlagen seltener zu).
+    if ((me.pummelCount || 0) < maxPummel && me.pummelCd <= 0 &&
+        !((foe.percent ?? 500) <= 35 && level >= 8)) {
+      input.grab = true; input.grabPressed = true;
+    } else if ((me.pummelCount || 0) >= maxPummel ||
+        ((foe.percent ?? 500) <= 35 && level >= 8)) {
+      if ((foe.percent ?? 500) <= 220) input.down = true;
+      else if (me.face > 0) input.right = true;
+      else input.left = true;
+    }
+    return input;
+  }
   // Combo-Gedaechtnis: Treffer mit Launch startet Kette.
   if (me.hitDone && ['uppercut','upswing','slide','jab3','dash',
       'upwhirl','sidewhirl'].includes(me.attackKind) &&
@@ -8559,6 +8604,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // Luft-Anflug-Abbruch Stufe 8+ (Nacht-Training): nicht in
   // Grab-Reichweite eines bereiten Bodengegners fliegen.
   if (level >= 8 && !me.grounded && me.attackT <= 0 && !me.charging &&
+      !me.football &&
       foe.grounded && foe.attackT <= 0 && !foe.shielding &&
       foe.landingLag <= 0 && foe.shieldBreakT <= 0 &&
       (foe.recoveryT || 0) <= 0 &&
@@ -8675,6 +8721,27 @@ function botInputInner(state, dt, botPlayerId = 1) {
     input.jump = true; input.jumpPressed = true; stop();
     return input;
   }
+  // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
+  // Angriffen kaputt, statt davor festzuhaengen - nur wenn
+  // das Ziel wirklich dahinter liegt und kein Gegner nah ist.
+  // Frueh geprueft (online-107): Detour/Wand-Sprung/Rakete
+  // ueberstimmten den Zweig sonst komplett (Bot oszillierte
+  // vor der Wand, statt zu brechen oder zu klettern).
+  if (profile.blockBreak && me.grounded && me.attackCd <= 0 &&
+      me.attackT <= 0 && !me.charging && me.heldBy < 0 &&
+      Math.abs(dx) > 70 &&
+      Math.abs(foeDxRaw) > 150) {
+    const dirB = Math.sign(dx) || me.face;
+    const bTx = Math.floor((me.x + me.w / 2 + dirB * (me.w / 2 + 26)) / UNIT);
+    const side = blockAt(bTx, Math.floor((me.y + 26) / UNIT)) ||
+      blockAt(bTx, Math.floor((me.y + me.h - 14) / UNIT));
+    if (side && isBreakableBlock(side) && !side.deathCover) {
+      input.left = dirB < 0; input.right = dirB > 0;
+      input.quick = true; input.quickPressed = true;
+      input.attack = true; input.attackPressed = true;
+      return input;
+    }
+  }
   // Anti-Stuck (Training 2026-12-29, sauberer Ansatz): Das
   // Sampling steht VOR Leiter-/Plattform-Routing, weil deren
   // fruehe Returns das alte Sampling unerreichbar machten und
@@ -8788,45 +8855,6 @@ function botInputInner(state, dt, botPlayerId = 1) {
       }
       return input;
     }
-  }
-  if (me.holding) {
-    stop();
-    if (me.holdingEnemy >= 0) {
-      // Gegner-Lasso Finish (Leon online-94): Schlaege/Wurf
-      // je HP-Tier, sofort werfen wenn ein Hit reicht.
-      const e = (state.enemies || [])[me.holdingEnemy];
-      const hp = e?.hp ?? 1;
-      if (hp > 1 && (me.pummelCount || 0) < hp - 1 &&
-          me.pummelCd <= 0) {
-        input.grab = true; input.grabPressed = true;
-      } else if (me.face > 0) input.right = true;
-      else input.left = true;
-      return input;
-    }
-    if (me.airGrab) {
-      // Luft-Grab (Leon 21:32): waehrend Heranziehen keine
-      // Richtung (frischer Druck danach), dann deterministisch
-      // werfen: schwach = Spike runter, sonst vorwaerts-Ball.
-      if (me.whipPullT <= 0 && me.airThrowPhase !== 'downLift') {
-        if (level >= 6 && (foe.percent ?? 500) <= 120) input.down = true;
-        else if (me.face > 0) input.right = true;
-        else input.left = true;
-      }
-      return input;
-    }
-    const maxPummel = Math.min(profile.pummelMax, GRAB_SPEC.pummelMax);
-    // Nach 3. Schlag nur 0,5 s Wurf-Fenster (Leon): Bot wirft
-    // sofort, auch niedrige Stufen (sie schlagen seltener zu).
-    if ((me.pummelCount || 0) < maxPummel && me.pummelCd <= 0 &&
-        !((foe.percent ?? 500) <= 35 && level >= 8)) {
-      input.grab = true; input.grabPressed = true;
-    } else if ((me.pummelCount || 0) >= maxPummel ||
-        ((foe.percent ?? 500) <= 35 && level >= 8)) {
-      if ((foe.percent ?? 500) <= 220) input.down = true;
-      else if (me.face > 0) input.right = true;
-      else input.left = true;
-    }
-    return input;
   }
   // Sprite-Lasso (Leon): Bot greift die Sprite aus doppelter
   // Distanz, wenn er sie will und kein Gegner normal nah ist.
@@ -9448,23 +9476,6 @@ function botInputInner(state, dt, botPlayerId = 1) {
       input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     } else stop(); // Jab-Kombo
     return input;
-  }
-  // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
-  // Angriffen kaputt, statt davor festzuhaengen - nur wenn
-  // das Ziel wirklich dahinter liegt und kein Gegner nah ist.
-  if (profile.blockBreak && me.grounded && me.attackCd <= 0 &&
-      me.attackT <= 0 && Math.abs(dx) > 70 &&
-      Math.abs(foeDxRaw) > 150) {
-    const dirB = Math.sign(dx) || me.face;
-    const bTx = Math.floor((me.x + me.w / 2 + dirB * (me.w / 2 + 26)) / UNIT);
-    const side = blockAt(bTx, Math.floor((me.y + 26) / UNIT)) ||
-      blockAt(bTx, Math.floor((me.y + me.h - 14) / UNIT));
-    if (side && isBreakableBlock(side) && !side.deathCover) {
-      input.left = dirB < 0; input.right = dirB > 0;
-      input.quick = true; input.quickPressed = true;
-      input.attack = true; input.attackPressed = true;
-      return input;
-    }
   }
   // Block brechen: Kopfstoss von unten / Pound von oben.
   if (profile.blockBreak && Math.abs(targetY - me.y) > 110) {
@@ -11488,7 +11499,7 @@ if (typeof document !== 'undefined') {
         ctx.translate(-cx, -(y + p.h / 2));
         ctx.save();
         ctx.lineCap = 'round';
-        // Bohr-Wirbel (Leon online-106, Sakurai/Ken): 5
+        // Bohr-Wirbel (Leon online-107, Sakurai/Ken): 5
         // Helix-Baender + Luftlinien um das Modell, exakt
         // gleicher Winkel wie Y-Drehung, Radius = Modell-
         // Bounds (Hitbox folgt Modell, kein Overlay-Glied).
@@ -12972,7 +12983,7 @@ if (typeof document !== 'undefined') {
           10 + ease * fx.radius * 0.55, 0, 7); ctx.fill();
       }
       ctx.lineCap = 'round';
-      // Ken/Sakurai Hit-Mark (Leon online-106): weisser
+      // Ken/Sakurai Hit-Mark (Leon online-107): weisser
       // Stern-Flash + Splitter + Speed-Linien, Groesse nach
       // Schaden. Drill: Spirale bohrt sich in den Gegner.
       {

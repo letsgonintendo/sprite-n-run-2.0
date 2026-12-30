@@ -36,12 +36,19 @@ ok(touchPadVector(0,-30,33).down===false,'pad hoch duckt nicht');
   run(s,{...idle,right:true},60);
   ok(!p.ducking&&p.vx>MOVE.maxSpeed-60,'nach Ducken wieder laufen');
 }
-// In der Luft kein Ducken
+// In der Luft kein Ducken. Frisch runter ist seit
+// online-85 Fastfall (3,5x, Aufwaerts-Momentum weg): der
+// Spieler landet dadurch schon nach wenigen Frames und
+// duckt dann legit am Boden - deshalb in der Luft pruefen,
+// solange er noch faellt, und die Landung getrennt.
 {
   const s=makeState('2p'),p=s.players[0]; ground(s);
   step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
-  run(s,{...idle,down:true,jump:true},20);
-  ok(!p.grounded&&p.ducking===false,'luft: kein Ducken');
+  run(s,{...idle,down:true,jump:true},3);
+  ok(!p.grounded&&p.ducking===false&&p.fastFalling,
+     'luft: kein Ducken, frisch runter = Fastfall');
+  run(s,{...idle,down:true,jump:true},30);
+  ok(p.grounded&&p.ducking===true,'nach Fastfall-Landung duckt er am Boden');
 }
 // Aus dem Ducken springen geht
 {
@@ -98,6 +105,6 @@ ok(touchPadVector(0,-30,33).down===false,'pad hoch duckt nicht');
   ok(!clear.slice(0,400).includes('sprinting ='),
      'clearInputs schaltet Sprint nicht aus (nur Sprint darf locken)');
   ok(html.includes('Ducken (nach unten lenken'),'Hilfe erklaert Ducken');
-  ok(html.includes('online-106')&&sw.includes('online-106'),'Cache-Bust');
+  ok(html.includes('online-107')&&sw.includes('online-107'),'Cache-Bust');
 }
 console.log(`duck tests ${n} ok`);
