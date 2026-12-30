@@ -1,4 +1,4 @@
-// Rechter Stick = Quick Attack (Leon 22:59, online-103):
+// Rechter Stick = Quick Attack (Leon 22:59, online-104):
 // Luft exakt wie Richtung+Quick, Boden Reihenfolge
 // nicht laufen = Quick zuerst, laufen = Fast Attack.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -36,7 +36,7 @@ const flick=dir=>({...idle,quick:true,quickPressed:true,
   'Neutral/unter Schwelle keine Attacke');
  ok(rightStickQuickDirection(0.7,0.85,'').pressed==='down',
   'Diagonale dominante Achse runter');
- // online-103: Diagonal-unten ist eigene Spin-Eingabe
+ // online-104: Diagonal-unten ist eigene Spin-Eingabe
  const dd=rightStickQuickDirection(-0.85,0.7,'');
  ok(dd.pressed==='down'&&dd.diagonalDownSide===-1,
   'Diagonal-unten Flick links erkannt');

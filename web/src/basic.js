@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-103';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-104';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-103';
+  from './art.js?v=online-104';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-103';
-import { directPad } from './direct-controller.js?v=online-103';
+  from './online.js?v=online-104';
+import { directPad } from './direct-controller.js?v=online-104';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1405,9 +1405,19 @@ export const EDGE_LASSO_SPEC = Object.freeze({
 export function edgeLassoReach(p) {
   return grabReach(p) * EDGE_LASSO_SPEC.reachFactor;
 }
+let _edgeCache = null;
 export function edgeCandidates(state) {
   if (state) setActiveMap(state.map || state.mapId || 'arena');
   syncBrokenBlocks(state);
+  const bk = activeBroken.size ? [...activeBroken].join('|') : '';
+  if (_edgeCache && _edgeCache.map === activeMap &&
+      _edgeCache.grid === MAP && _edgeCache.bk === bk)
+    return _edgeCache.out.slice();
+  const out = edgeCandidatesScan();
+  _edgeCache = { map: activeMap, grid: MAP, bk, out };
+  return out.slice();
+}
+function edgeCandidatesScan() {
   const out = [], W = activeMap.width;
   const topAt = (tx, ty) => {
     const b = blockAt(tx, ty);
@@ -2651,6 +2661,8 @@ const ARENA = { id:'arena', name:'Trainings-Arena', width:40,
 export let MAP = ARENA_MAP;
 export let activeMap = ARENA;
 export function setActiveMap(mapOrName) {
+  if (mapOrName && typeof mapOrName === 'object' &&
+      mapOrName === activeMap && MAP === activeMap.grid) return activeMap;
   activeMap = !mapOrName || mapOrName === 'arena' ? ARENA
     : typeof mapOrName === 'object' ? mapOrName : mapByName(mapOrName);
   MAP = activeMap.grid;
@@ -3073,23 +3085,34 @@ export function updateBrokenBlocks(state, dt) {
   if (state.blockCrackFx)
     state.blockCrackFx = state.blockCrackFx.filter(fx => (fx.t -= dt) > 0);
 }
-export function blockAt(tx, ty) {
+// Allokationsfreie Kachelprobe (online-104): gleiches Ergebnis
+// wie blockAt, aber nur das Zeichen - fuer Hot-Loops.
+export function tileCharAt(tx, ty) {
   const width = activeMap.width;
   const x = ((tx % width) + width) % width;
   if (ty < 0 || ty >= MAP.length) return null;
+  if (ty >= MAP.length - 2) {
+    const hole = deathHoleAtTile(activeMap, x, ty);
+    if (hole) {
+      if (!hole.covered || ty === hole.ty + 1) return null;
+      if (activeBroken.size && activeBroken.has(`${x},${ty}`)) return null;
+      return 'B';
+    }
+  }
   const ch = MAP[ty][x];
-  // Todesloch (Leon): offene Loecher sind in beiden Boden-
-  // reihen leer, versperrte haben broeckelige Abdeck-Bloecke
-  // in der Bodenreihe und darunter den Todesschacht.
-  const hole = deathHoleAtTile(activeMap, x, ty);
-  if (hole) {
-    if (!hole.covered || ty === hole.ty + 1) return null;
-    if (activeBroken.size && activeBroken.has(`${x},${ty}`)) return null;
+  if (ch === '.' || ch === LADDER_CHAR) return null;
+  if (activeBroken.size && activeBroken.has(`${x},${ty}`)) return null;
+  return ch;
+}
+export function blockAt(tx, ty) {
+  const width = activeMap.width;
+  const x = ((tx % width) + width) % width;
+  const ch = tileCharAt(tx, ty);
+  if (ch === null) return null;
+  if (ty >= MAP.length - 2 && ch === 'B' &&
+      deathHoleAtTile(activeMap, x, ty))
     return { ch: 'B', tx: x, ty, ...BLOCK_TYPES.B,
       deathCover: true, color: BLOCK_TYPES.B.color };
-  }
-  if (ch === '.' || ch === LADDER_CHAR) return null; // Leiter: nicht solid
-  if (activeBroken.size && activeBroken.has(`${x},${ty}`)) return null; // zerbrochen
   const theme = activeMap.theme || {};
   const color = ch === '#' ? (ty > 0 && MAP[ty-1][x] === '#' ? theme.ground : theme.top)
     : ch === '=' ? theme.top : ch === 'P' ? theme.accent2
@@ -3491,13 +3514,18 @@ export const ENEMY_VARIANT_POOLS = Object.freeze({
   portal:['turtle','frog','cat','fox','panda','mushroom'] });
 export const ENEMY_ACCENTS = Object.freeze(
   ['#2563eb','#dc2626','#f97316','#7c3aed','#059669','#db2777']);
+const ENEMY_PROFILE_CACHE = new Map();
 export function enemyProfile(level = 4) {
-  const bot = botProfile(clampSetting(level, 1, 10, 4));
-  return { ...bot, level: bot.level,
+  const lv = clampSetting(level, 1, 10, 4);
+  if (ENEMY_PROFILE_CACHE.has(lv)) return ENEMY_PROFILE_CACHE.get(lv);
+  const bot = botProfile(lv);
+  const prof = Object.freeze({ ...bot, level: bot.level,
     speedScale: 0.58 + bot.level * 0.085,
     detect: 270 + bot.level * 58,
     attackRange: 62 + bot.level * 5,
-    attackCd: Math.max(0.55, 1.55 - bot.level * 0.11) };
+    attackCd: Math.max(0.55, 1.55 - bot.level * 0.11) });
+  ENEMY_PROFILE_CACHE.set(lv, prof);
+  return prof;
 }
 const ENEMY_ROSTERS = {
   ghosthouse:['ghost','ground','ground','ghost','ground','flyer'],
@@ -4200,6 +4228,20 @@ export function playerInTerrain(p) {
 export function resolveTerrainOverlap(state, p) {
   if (!p || p.out) return false;
   if (state) setActiveMap(state.map || state.mapId || 'arena');
+  // Fast Path: keine Ueberlappung (Normalfall) ohne Allokation.
+  {
+    const tx0 = Math.floor(p.x / UNIT), tx1 = Math.floor((p.x + p.w) / UNIT);
+    const ty0 = Math.floor(p.y / UNIT), ty1 = Math.floor((p.y + p.h) / UNIT);
+    let hit = false;
+    outer: for (let ty = ty0; ty <= ty1; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (!(p.x < tx * UNIT + UNIT && p.x + p.w > tx * UNIT &&
+              p.y < ty * UNIT + UNIT && p.y + p.h > ty * UNIT)) continue;
+        const ch = tileCharAt(tx, ty);
+        if (ch && !BLOCK_TYPES[ch]?.oneWay) { hit = true; break outer; }
+      }
+    if (!hit) return false;
+  }
   const solids = solidsAround(p).filter(b => !b.oneWay && overlap(p, b));
   if (!solids.length) return false;
   // Naechste freie Position suchen (bevorzugt oben auf der

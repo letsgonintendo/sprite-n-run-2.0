@@ -68,9 +68,6 @@ export function normalizeRoomCode(code) {
   return c;
 }
 
-export function isValidRoomCode(code) {
-  return normalizeRoomCode(code) !== null;
-}
 
 // Nachrichten: flaches JSON-Objekt mit String-Feld `type`.
 // Reservierte interne Typen (werden nicht an onMessage durchgereicht):
@@ -2046,7 +2043,6 @@ export function drawQr(canvas, text) {
 // Freunde (lokal gespeichert, ehrlich: keine Server-Anfragen,
 // Einladung laeuft ueber Raum-Code/Link wie bei jedem Spiel)
 // ---------------------------------------------------------------------------
-export const FRIENDS_KEY = 'snr2-friends';
 export function makeFriendCode(rand) {
   const next = typeof rand === 'function' ? rand : Math.random;
   let code = '';
@@ -2176,7 +2172,6 @@ export function friendRequestOutcome({ rawCode, ownCode, friends,
 // TTL). Kein Server, keine Kosten, kein GitHub-Key im Spiel.
 // Faellt das Verzeichnis aus, geht Beitreten per Code immer.
 // ---------------------------------------------------------------------------
-export const DIRECTORY_PEER_ID = 'snr2-directory-v1';
 export const OFFICIAL_SERVER_NAME =
   'Official Sprite n Run Server by Geesus1225';
 export const OFFICIAL_ROOM_CODE = 'GEESUS';

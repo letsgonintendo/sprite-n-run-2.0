@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-103';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-103';
+import { MAPS } from './maps.js?v=online-104';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-104';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-103';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-103';
+  from './device-tts.js?v=online-104';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-104';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-103';
+  from './chat.js?v=online-104';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-103';
+  from './online.js?v=online-104';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -43,13 +43,13 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-103';
+  from './autosave.js?v=online-104';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-103';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-104';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-103';
+  disconnectDirectController } from './direct-controller.js?v=online-104';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -352,7 +352,7 @@ addEventListener('focus',()=>{ try{ applyMusic(); }catch{} });
 addEventListener('pageshow',()=>{ try{ applyMusic(); }catch{} });
 let profiles = store.get('profiles', null) ||
   [1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
-// Persistierte Profile validieren (online-103): kaputter
+// Persistierte Profile validieren (online-104): kaputter
 // Index / altes bg-Objekt darf Menues nicht crashen/bloaten.
 if(!Array.isArray(profiles)||!profiles.length)
   profiles=[1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
@@ -3100,8 +3100,10 @@ function detectPadType(id){
   if(/wireless controller/.test(s)) return 'playstation';
   return 'generic';
 }
-const connectedPads=()=>[...(typeof navigator!=='undefined'&&navigator.getGamepads?[...navigator.getGamepads()]:[]),
-  directPad()].filter(Boolean);
+const connectedPads=()=>{const out=[];
+  if(typeof navigator!=='undefined'&&navigator.getGamepads)
+    for(const pd of navigator.getGamepads()) if(pd) out.push(pd);
+  const dp=directPad(); if(dp) out.push(dp); return out;};
 function loadBindings(){
   const raw=store.get('bindings',null)||{};
   const asArr=v=>Array.isArray(v)?v:(v===undefined||v===null?[]:[v]);
@@ -7770,6 +7772,7 @@ function padPlayerFor(idx,connectedCount=connectedPads().length){
       connectedCount)?0:-1;
   return deviceAssign.indexOf('pad'+idx);
 }
+let pads0Cache=[];
 function pollPadMenu(){
   requestAnimationFrame(pollPadMenu);
   const bindings=navBindings;
@@ -7777,7 +7780,7 @@ function pollPadMenu(){
   // Knopf (Standard Minus/View/Create) oeffnet/schliesst den
   // Chat in Lobby und Spiel, auch wenn er offen ist.
   {
-    const pads0=connectedPads();
+    const pads0=connectedPads(); pads0Cache=pads0;
     const chatPressed=pads0.some((pd,idx)=>{
       const pl=padPlayerFor(idx,pads0.length);
       return pl>=0&&(bindings.pad[pl]?.Chat||[]).some(i=>
@@ -7790,7 +7793,7 @@ function pollPadMenu(){
   if(chatOpen) return;
   // Erster gelisteter Controller steuert das Menue; im 2P-Modus
   // ist das P2 (P1 = Tastatur+Maus), gegen CPU ist es P1.
-  const pads=connectedPads();
+  const pads=pads0Cache;
   const navPlayer=selection.mode==='cpu'?0
     :Math.max(0,deviceAssign.findIndex(d=>d.startsWith('pad')));
   const navPadIndex=effectivePadIndex(navPlayer,deviceAssign,
@@ -7960,4 +7963,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-103',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-104',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

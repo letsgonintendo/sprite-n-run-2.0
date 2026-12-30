@@ -16,8 +16,16 @@
 
 // ---------- Farb-Helfer ----------
 const clamp255 = v => Math.max(0, Math.min(255, Math.round(v)));
+const _rgbCache = new Map();
 export function hexRgb(hex) {
-  const str = String(hex || '#888888');
+  const key = String(hex || '#888888');
+  const hit = _rgbCache.get(key);
+  if (hit) return [hit[0], hit[1], hit[2]];
+  const out = hexRgbParse(key);
+  if (_rgbCache.size < 512) _rgbCache.set(key, out);
+  return [out[0], out[1], out[2]];
+}
+function hexRgbParse(str) {
   const m = str.match(/rgba?\((\d+),(\d+),(\d+)/);
   if (m) return [+m[1], +m[2], +m[3]];
   const h = str.replace('#', '');
