@@ -1923,7 +1923,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-117: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-118: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -1946,8 +1946,9 @@ function leonAtlasImg(){ if(typeof Image==='undefined')return null;
     _leonAtlas.img.onload=()=>{_leonAtlas.ok=true;};
     _leonAtlas.img.src=LEON_ATLAS.src;}
   return _leonAtlas.ok?_leonAtlas.img:null; }
-// online-117: festes Scaling, Hitbox = Sprite (nicht kleiner)
-export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,contentH:109,hitW:58,hitH:109,scaleFixed:true,feetAnchor:632/640,centerAnchor:0.5});
+// online-118: festes Scaling, Hitbox = Sprite (nicht kleiner)
+// online-118: Animationsbox = Hitbox, breit genug fuer jeden Frame (max. Inhalt ~107px), Scaling unveraendert 116
+export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,animBoxW:116,animBoxH:116,contentH:109,hitW:116,hitH:109,hitboxCoversAnimBox:true,scaleFixed:true,feetAnchor:632/640,centerAnchor:0.5});
 export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18,upper:18,slam:16,spin:20,slide:14,grab:16,dodge:20,default:14});
 // Laufzyklus Kontakt-Abwaerts-Passing-Abstoss-Flug (Samus schwer, Sprint Flugphase)
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});

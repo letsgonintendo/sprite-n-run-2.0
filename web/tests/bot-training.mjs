@@ -1,4 +1,4 @@
-// Leon online-117: Bots kennen alle neuen Moves, Stufe 10
+// Leon online-118: Bots kennen alle neuen Moves, Stufe 10
 // Combo-Ketten, Infinite-Combo-Audit, keine Cheats.
 import assert from 'node:assert';
 import { botProfile, botComboPlan, botInfiniteComboAudit,
