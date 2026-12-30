@@ -186,7 +186,7 @@ export const CHAR_MATERIALS = Object.freeze({
   rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
   cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
 });
-// Charakter-Animationen wie Smash (Leon online-113, Sakurai
+// Charakter-Animationen wie Smash (Leon online-114, Sakurai
 // Vorrang): Jede der 19 Figuren hat eigene Animations-
 // Persoenlichkeit - Standbreite, Idle-Atmung, Lean, Arm-
 // Schwung, Squash, Angriffs-Uebertreibung, Damage-Flinch.
@@ -215,9 +215,9 @@ export const CHAR_ANIM = Object.freeze({
   rennfahrerin:{ stance:0.97, idleBob:1.3, idleRate:2.0, lean:1.28, armSwing:1.15, squash:1.08, exaggerate:1.12, flinch:1.00, style:'aero-fast' },
   cyberpunk:   { stance:1.04, idleBob:1.8, idleRate:2.2, lean:1.12, armSwing:1.20, squash:1.12, exaggerate:1.16, flinch:1.05, style:'electric' },
 });
-// online-113 Samus-Mindestdetail: grosse glatte Panzer,
+// online-114 Samus-Mindestdetail: grosse glatte Panzer,
 // Paneeltrennungen, dunkle Gelenke, emissive Akzente.
-// online-113 ECHTER Stilwechsel (Leon: selber Stil reicht
+// online-114 ECHTER Stilwechsel (Leon: selber Stil reicht
 // nicht): PBR-Lichtmodell wie Smash Ultimate - Key-Light
 // oben-links, Fill, Rim unten-rechts, Specular-Hotspot,
 // Fresnel-Kante, Umgebungsreflexion (Himmel/Horizont/Boden),
@@ -400,7 +400,7 @@ function plate(ctx, pts, base, opts = {}) {
   // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
   if ((x1 - x0) * (y1 - y0) >= 90 && x1 - x0 >= 9 && y1 - y0 >= 7)
     materialSurface(ctx, pts, material, base);
-  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-113)
+  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-114)
   ctx.lineJoin = 'round'; ctx.stroke();
   // Innere Fase: oben hell, unten dunkel (Plattendicke).
   if ((x1 - x0) * (y1 - y0) >= 90) {
@@ -1874,7 +1874,7 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   ctx.beginPath(); ctx.ellipse(cx, cy, 2.6, 3.2, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
-// ---------- Render-Sprites online-113 (Leon: Detailgrad
+// ---------- Render-Sprites online-114 (Leon: Detailgrad
 // wie Bild 1 Leon-Sample im Spiel, alle 19, jeder auf seine
 // Art; Animationen umsetzbar mit Bild 1; logische Physik:
 // Umhang/Stoff/Haare bewegen sich realistisch zum Charakter,
@@ -1888,11 +1888,11 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}.webp`])));
-// online-113 Leon Frame-Atlas: 48 generierte hochaufloesende
+// online-114 Leon Frame-Atlas: 48 generierte hochaufloesende
 // Frames (kein Gesicht, Helm-Maske, nur Augen-Schlitz), jede
 // bisherige Animation als eigener Frame statt nur ein PNG.
 export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
-  cols:8, rows:6, cellW:256, cellH:320, frames:48, face:'none-mask-eyes-only',
+  cols:8, rows:6, cellW:256, cellH:320, frames:48, face:'none-mask-eyes-only',clean:true,fxSeparate:true,
   anims:Object.freeze({idle:[0,1,2,3],run:[4,5,6,7],sprint:[8,9,10,11],
     jump:[12,13,14,15],fall:[16],ball:[17],wall:[18],land:[19],duck:[20],
     shield:[21],dodge:[22],hurt:[23,36],jab:[24],side:[25],upper:[26],
@@ -1908,6 +1908,28 @@ function leonAtlasImg(){ if(typeof Image==='undefined')return null;
   return _leonAtlas.ok?_leonAtlas.img:null; }
 export function leonFrameFor(state,t=0){ const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
   return a[Math.floor(t*10)%a.length]; }
+
+// online-114 separate FX-Assets (Wirbel/Laser/Blitz/Flamme/
+// Speedlines/Charge/Hit-Spark/Rauch), NICHT in Charakter-
+// Frames gebacken, durch Angriff/Zustand getriggert.
+export const FX_ASSETS=Object.freeze({src:'assets/fx.webp',cols:4,rows:2,
+ names:Object.freeze(['whirl','laser','lightning','flame','speedlines','charge','hitspark','smoke']),
+ trigger:Object.freeze({spin:'whirl',ball:'whirl',jab:'speedlines',side:'laser',
+  upper:'lightning',slam:'flame',slide:'speedlines',pound:'flame',grab:'laser',
+  charge:'charge',fire:'charge',rocket:'flame',bomb:'hitspark',hurt:'hitspark',
+  launch:'smoke',ko:'lightning',dodge:'speedlines',sprint:'speedlines'})});
+let _fx=null; function fxImg(){if(typeof Image==='undefined')return null;
+ if(!_fx){_fx={img:new Image(),ok:false};_fx.img.onload=()=>{_fx.ok=true;};_fx.img.src=FX_ASSETS.src;}
+ return _fx.ok?_fx.img:null;}
+export function fxForState(state){return FX_ASSETS.trigger[state]||null;}
+function drawFxAsset(ctx,P){const name=fxForState(P.animState);if(!name)return;
+ const img=fxImg();if(!img)return;const i=FX_ASSETS.names.indexOf(name);
+ const f=P.f||1,t=P.t||0,s=92+Math.sin(t*18)*8;
+ ctx.save();ctx.translate(P.cx+f*34,P.y+52);ctx.scale(f,1);
+ ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.9;
+ ctx.rotate(name==='whirl'?t*9:0);
+ ctx.drawImage(img,(i%4)*256,Math.floor(i/4)*256,256,256,-s/2,-s/2,s,s);
+ ctx.restore();}
 export const CLOTH_PHYSICS = Object.freeze({
   solver:'verlet', gravity:0.55, damping:0.92, windFromMotion:true,
   perChar:Object.freeze({
@@ -2053,6 +2075,7 @@ function drawRenderCharacter(ctx, P, img) {
     ctx.fillStyle = `rgba(239,68,68,${P.tint * 0.55})`;
     ctx.fillRect(-W / 2, -H, W, H); ctx.globalCompositeOperation = 'source-over'; }
   ctx.restore();
+  drawFxAsset(ctx,P);
   if (P.whipState !== 'thrown')
     drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
   if (P.canDraw && P.drinkArm) P.canDraw(P.drinkArm.hand);
@@ -2080,7 +2103,7 @@ export function drawCharacterBody(ctx, P) {
       if (charSpriteCache.size > 64) charSpriteCache.clear();
       spr = document.createElement('canvas');
       // Gross genug fuer Grab-Hand/Kanone: nichts abgeschnitten
-      spr.width = 1280; spr.height = 720; // 3x Supersampling online-113
+      spr.width = 1280; spr.height = 720; // 3x Supersampling online-114
       const g = spr.getContext('2d');
       g.scale(3, 3); g.translate(213 - P.cx, 80 - P.y);
       drawCharacterBodyDirect(g, P);
@@ -2163,6 +2186,7 @@ function drawSlideBody(ctx, P) {
   const strip0 = torsoPt(0.25, -13), strip1 = torsoPt(0.95, -15);
   ctx.beginPath(); ctx.moveTo(strip0.x, strip0.y);
   ctx.lineTo(strip1.x, strip1.y); ctx.stroke(); ctx.shadowBlur = 0;
+  drawFxAsset(ctx,P);
   if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, S.hip, f, P.t, P.whipGlow || 0);
   // Kopf: Blick zum Spieler (Visier frontal), auf Arm gestuetzt
   drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
@@ -2235,6 +2259,7 @@ function drawCharacterBodyDirect(ctx, P) {
   if (P.miniVariant) drawMiniEnemyHead(ctx, P); else drawHead(ctx, P);
   // Peitsche an der Huefte (alle Charaktere, ueberall):
   // nur weg, solange die Hand sie ausgeworfen haelt.
+  drawFxAsset(ctx,P);
   if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, P.t, P.whipGlow || 0);
   if (grabBehind) drawCannonArm();
   else { drawGrabArm(); drawDrinkArm(); }
@@ -2257,7 +2282,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
     ctx.drawImage(_pi, x+18*scale-W/2, y+bob2-6*scale, W, H); return; }
   const pers = charAnimFor(id);
   // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
-  // online-113): stabile Atmung + Standbreite je Figur.
+  // online-114): stabile Atmung + Standbreite je Figur.
   const bob = pers.idleBob * (0.5 + 0.5 *
     Math.sin(t * Math.PI * 2 * pers.idleRate));
   ctx.save(); ctx.translate(x, y + bob * scale); ctx.scale(scale, scale);

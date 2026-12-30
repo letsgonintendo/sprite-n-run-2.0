@@ -192,6 +192,6 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(html.includes('Zwei Knöpfe, strikt getrennt') &&
      html.includes('Rakete') && html.includes('Bombe'),
      'Hilfe erklaert Trennung + Spezial-Moves');
-  ok(html.includes('online-113') && sw.includes('online-113'),'Cache-Bust online-113');
+  ok(html.includes('online-114') && sw.includes('online-114'),'Cache-Bust online-114');
 }
 console.log(`two-buttons tests ${n} ok`);
