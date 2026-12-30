@@ -186,7 +186,7 @@ export const CHAR_MATERIALS = Object.freeze({
   rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
   cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
 });
-// Charakter-Animationen wie Smash (Leon online-112, Sakurai
+// Charakter-Animationen wie Smash (Leon online-113, Sakurai
 // Vorrang): Jede der 19 Figuren hat eigene Animations-
 // Persoenlichkeit - Standbreite, Idle-Atmung, Lean, Arm-
 // Schwung, Squash, Angriffs-Uebertreibung, Damage-Flinch.
@@ -215,9 +215,9 @@ export const CHAR_ANIM = Object.freeze({
   rennfahrerin:{ stance:0.97, idleBob:1.3, idleRate:2.0, lean:1.28, armSwing:1.15, squash:1.08, exaggerate:1.12, flinch:1.00, style:'aero-fast' },
   cyberpunk:   { stance:1.04, idleBob:1.8, idleRate:2.2, lean:1.12, armSwing:1.20, squash:1.12, exaggerate:1.16, flinch:1.05, style:'electric' },
 });
-// online-112 Samus-Mindestdetail: grosse glatte Panzer,
+// online-113 Samus-Mindestdetail: grosse glatte Panzer,
 // Paneeltrennungen, dunkle Gelenke, emissive Akzente.
-// online-112 ECHTER Stilwechsel (Leon: selber Stil reicht
+// online-113 ECHTER Stilwechsel (Leon: selber Stil reicht
 // nicht): PBR-Lichtmodell wie Smash Ultimate - Key-Light
 // oben-links, Fill, Rim unten-rechts, Specular-Hotspot,
 // Fresnel-Kante, Umgebungsreflexion (Himmel/Horizont/Boden),
@@ -400,7 +400,7 @@ function plate(ctx, pts, base, opts = {}) {
   // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
   if ((x1 - x0) * (y1 - y0) >= 90 && x1 - x0 >= 9 && y1 - y0 >= 7)
     materialSurface(ctx, pts, material, base);
-  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-112)
+  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-113)
   ctx.lineJoin = 'round'; ctx.stroke();
   // Innere Fase: oben hell, unten dunkel (Plattendicke).
   if ((x1 - x0) * (y1 - y0) >= 90) {
@@ -1874,7 +1874,7 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   ctx.beginPath(); ctx.ellipse(cx, cy, 2.6, 3.2, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
-// ---------- Render-Sprites online-112 (Leon: Detailgrad
+// ---------- Render-Sprites online-113 (Leon: Detailgrad
 // wie Bild 1 Leon-Sample im Spiel, alle 19, jeder auf seine
 // Art; Animationen umsetzbar mit Bild 1; logische Physik:
 // Umhang/Stoff/Haare bewegen sich realistisch zum Charakter,
@@ -1888,6 +1888,26 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}.webp`])));
+// online-113 Leon Frame-Atlas: 48 generierte hochaufloesende
+// Frames (kein Gesicht, Helm-Maske, nur Augen-Schlitz), jede
+// bisherige Animation als eigener Frame statt nur ein PNG.
+export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
+  cols:8, rows:6, cellW:256, cellH:320, frames:48, face:'none-mask-eyes-only',
+  anims:Object.freeze({idle:[0,1,2,3],run:[4,5,6,7],sprint:[8,9,10,11],
+    jump:[12,13,14,15],fall:[16],ball:[17],wall:[18],land:[19],duck:[20],
+    shield:[21],dodge:[22],hurt:[23,36],jab:[24],side:[25],upper:[26],
+    slam:[27],spin:[28],slide:[29],pound:[30],grab:[31],charge:[32],
+    fire:[33],rocket:[34],bomb:[35],launch:[37],dizzy:[38],ko:[39],
+    victory:[40],taunt:[41],drink:[42],eat:[43],ladder:[44],edge:[45],
+    float:[46],respawn:[47]})});
+let _leonAtlas=null;
+function leonAtlasImg(){ if(typeof Image==='undefined')return null;
+  if(!_leonAtlas){_leonAtlas={img:new Image(),ok:false};
+    _leonAtlas.img.onload=()=>{_leonAtlas.ok=true;};
+    _leonAtlas.img.src=LEON_ATLAS.src;}
+  return _leonAtlas.ok?_leonAtlas.img:null; }
+export function leonFrameFor(state,t=0){ const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
+  return a[Math.floor(t*10)%a.length]; }
 export const CLOTH_PHYSICS = Object.freeze({
   solver:'verlet', gravity:0.55, damping:0.92, windFromMotion:true,
   perChar:Object.freeze({
@@ -1989,7 +2009,9 @@ function drawRenderCharacter(ctx, P, img) {
   const lunge = Math.max(0, Math.min(1, (cannonExt - 34) / 42));
   const bob = Math.sin(t * Math.PI * 2 * pers.idleRate) * pers.idleBob * 0.5
     - Math.min(4, footSpread * 0.05);
-  const H = 116 - (P.drop || 0) * 0.55, W = H * img.width / img.height;
+  const atlas = d.id==='leon' ? leonAtlasImg() : null;
+  const frame = atlas ? leonFrameFor(P.animState||'idle', t) : -1;
+  const H = 116 - (P.drop || 0) * 0.55, W = atlas ? H*0.8 : H * img.width / img.height;
   const slideRot = P.slide ? -f * 1.32 * (P.slide.blend ?? 1) : 0;
   // Stoff/Haar ZUERST (hinter dem Koerper), Physik-Anker an
   // Schulter/Kopf, Wind aus Bewegung + Blickrichtung.
@@ -2020,7 +2042,10 @@ function drawRenderCharacter(ctx, P, img) {
     const lag = Math.sin(t * 7 - i * 1.15) * 0.9 * weight
       - lean * 26 * weight * (1 - y0) + lunge * f * 2.2 * (1 - y0);
     const gap = Math.sin(t * 7 - i * 1.15) * 0.35 * weight;
-    ctx.drawImage(img, 0, y0 * img.height, img.width,
+    if (atlas) { const fx=(frame%8)*256, fy=Math.floor(frame/8)*320;
+      ctx.drawImage(atlas, fx, fy+y0*320, 256, (y1-y0)*320+2,
+        -W/2+lag, -H+y0*H+gap, W, (y1-y0)*H+1.5); }
+    else ctx.drawImage(img, 0, y0 * img.height, img.width,
       (y1 - y0) * img.height + 2,
       -W / 2 + lag, -H + y0 * H + gap, W, (y1 - y0) * H + 1.5);
   }
@@ -2055,7 +2080,7 @@ export function drawCharacterBody(ctx, P) {
       if (charSpriteCache.size > 64) charSpriteCache.clear();
       spr = document.createElement('canvas');
       // Gross genug fuer Grab-Hand/Kanone: nichts abgeschnitten
-      spr.width = 1280; spr.height = 720; // 3x Supersampling online-112
+      spr.width = 1280; spr.height = 720; // 3x Supersampling online-113
       const g = spr.getContext('2d');
       g.scale(3, 3); g.translate(213 - P.cx, 80 - P.y);
       drawCharacterBodyDirect(g, P);
@@ -2232,7 +2257,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
     ctx.drawImage(_pi, x+18*scale-W/2, y+bob2-6*scale, W, H); return; }
   const pers = charAnimFor(id);
   // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
-  // online-112): stabile Atmung + Standbreite je Figur.
+  // online-113): stabile Atmung + Standbreite je Figur.
   const bob = pers.idleBob * (0.5 + 0.5 *
     Math.sin(t * Math.PI * 2 * pers.idleRate));
   ctx.save(); ctx.translate(x, y + bob * scale); ctx.scale(scale, scale);
