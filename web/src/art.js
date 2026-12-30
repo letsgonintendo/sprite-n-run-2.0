@@ -186,7 +186,7 @@ export const CHAR_MATERIALS = Object.freeze({
   rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
   cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
 });
-// Charakter-Animationen wie Smash (Leon online-111, Sakurai
+// Charakter-Animationen wie Smash (Leon online-112, Sakurai
 // Vorrang): Jede der 19 Figuren hat eigene Animations-
 // Persoenlichkeit - Standbreite, Idle-Atmung, Lean, Arm-
 // Schwung, Squash, Angriffs-Uebertreibung, Damage-Flinch.
@@ -215,9 +215,9 @@ export const CHAR_ANIM = Object.freeze({
   rennfahrerin:{ stance:0.97, idleBob:1.3, idleRate:2.0, lean:1.28, armSwing:1.15, squash:1.08, exaggerate:1.12, flinch:1.00, style:'aero-fast' },
   cyberpunk:   { stance:1.04, idleBob:1.8, idleRate:2.2, lean:1.12, armSwing:1.20, squash:1.12, exaggerate:1.16, flinch:1.05, style:'electric' },
 });
-// online-111 Samus-Mindestdetail: grosse glatte Panzer,
+// online-112 Samus-Mindestdetail: grosse glatte Panzer,
 // Paneeltrennungen, dunkle Gelenke, emissive Akzente.
-// online-111 ECHTER Stilwechsel (Leon: selber Stil reicht
+// online-112 ECHTER Stilwechsel (Leon: selber Stil reicht
 // nicht): PBR-Lichtmodell wie Smash Ultimate - Key-Light
 // oben-links, Fill, Rim unten-rechts, Specular-Hotspot,
 // Fresnel-Kante, Umgebungsreflexion (Himmel/Horizont/Boden),
@@ -400,7 +400,7 @@ function plate(ctx, pts, base, opts = {}) {
   // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
   if ((x1 - x0) * (y1 - y0) >= 90 && x1 - x0 >= 9 && y1 - y0 >= 7)
     materialSurface(ctx, pts, material, base);
-  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-111)
+  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-112)
   ctx.lineJoin = 'round'; ctx.stroke();
   // Innere Fase: oben hell, unten dunkel (Plattendicke).
   if ((x1 - x0) * (y1 - y0) >= 90) {
@@ -1874,7 +1874,168 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   ctx.beginPath(); ctx.ellipse(cx, cy, 2.6, 3.2, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
+// ---------- Render-Sprites online-112 (Leon: Detailgrad
+// wie Bild 1 Leon-Sample im Spiel, alle 19, jeder auf seine
+// Art; Animationen umsetzbar mit Bild 1; logische Physik:
+// Umhang/Stoff/Haare bewegen sich realistisch zum Charakter,
+// Ruestung bewegt sich wie Ruestung - Sakurai Darstellung).
+// Fotorealistische Render-Texturen als Sprite-Atlas-Einzel-
+// bilder (assets/chars/<id>.webp, Alpha freigestellt), Pose
+// kommt weiter aus dem Rig (Huefte/Schulter/Fuesse/Kanone),
+// Sekundaerphysik: Verlet-Ketten fuer Stoff/Haar (Traegheit,
+// Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
+// als Baender mit Gewichts-Lag (schwere Platten hinken der
+// Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
+export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
+  CHAR_IDS.map(id => [id, `assets/chars/${id}.webp`])));
+export const CLOTH_PHYSICS = Object.freeze({
+  solver:'verlet', gravity:0.55, damping:0.92, windFromMotion:true,
+  perChar:Object.freeze({
+    leon:{cloth:'cape',color:'#16283f',len:52,hair:null},
+    mori:{cloth:'cables',color:'#111827',len:34,hair:null},
+    can:{cloth:'fur',color:'#5b4632',len:26,hair:null},
+    marek:{cloth:null,color:'#3d4a26',len:0,hair:null},
+    bollec:{cloth:'hoodie',color:'#1e3a8a',len:24,hair:null},
+    eduard:{cloth:null,color:'#7f1d2d',len:0,hair:'#ff2e2e'},
+    astronaut:{cloth:'hose',color:'#8fb6d9',len:30,hair:null},
+    ninja:{cloth:'scarf',color:'#b91c1c',len:44,hair:null},
+    cowboy:{cloth:'poncho',color:'#4a2f18',len:48,hair:null},
+    waldlaeuferin:{cloth:'cloak',color:'#14532d',len:46,hair:'#8a4b2a'},
+    piratin:{cloth:'coat',color:'#7f1d3d',len:50,hair:'#3a2318'},
+    ritter:{cloth:'cape',color:'#1e3a8a',len:54,hair:null},
+    roboter:{cloth:'cables',color:'#0f766e',len:28,hair:null},
+    magierin:{cloth:'robe',color:'#4c2a85',len:56,hair:'#c4b5fd'},
+    samurai:{cloth:'flag',color:'#22365c',len:42,hair:null},
+    wikingerin:{cloth:'furcloak',color:'#134e4a',len:46,hair:'#b45309'},
+    detektiv:{cloth:'coat',color:'#1f2937',len:52,hair:null},
+    rennfahrerin:{cloth:null,color:'#b91c1c',len:0,hair:null},
+    cyberpunk:{cloth:null,color:'#10121a',len:0,hair:'#ff2e88'},
+  })});
+export const ARMOR_PHYSICS = Object.freeze({
+  plates:'banded-lag', jointGaps:true, weightLag:true,
+  specularSweep:true, sakuraiSilhouette:true,
+  weight:Object.freeze({leon:1.1,mori:0.8,can:1.15,marek:1.0,
+    bollec:0.75,eduard:1.3,astronaut:0.9,ninja:0.6,cowboy:0.85,
+    waldlaeuferin:0.65,piratin:0.8,ritter:1.25,roboter:1.1,
+    magierin:0.7,samurai:1.05,wikingerin:1.1,detektiv:0.85,
+    rennfahrerin:0.7,cyberpunk:0.8})});
+const _renderImgs = new Map(), _clothState = new Map();
+function renderImg(id) {
+  if (typeof Image === 'undefined') return null;
+  let e = _renderImgs.get(id);
+  if (!e) { e = { img:new Image(), ok:false };
+    e.img.onload = () => { e.ok = true; };
+    e.img.src = RENDER_SPRITES[id] || RENDER_SPRITES.astronaut;
+    _renderImgs.set(id, e); }
+  return e.ok ? e.img : null;
+}
+// Verlet-Kette: Punkt 0 am Anker, Rest folgt mit Traegheit,
+// Schwerkraft und Wind entgegen der Eigenbewegung.
+function clothChain(key, ax, ay, len, windX, windY, t) {
+  let s = _clothState.get(key);
+  const n = 7, seg = len / n;
+  if (!s || Math.hypot(s.px - ax, s.py - ay) > 160) {
+    s = { pts:Array.from({length:n+1},(_,i)=>({x:ax,y:ay+i*seg,ox:ax,oy:ay+i*seg})), px:ax, py:ay };
+    _clothState.set(key, s);
+  }
+  const vx = ax - s.px, vy = ay - s.py; s.px = ax; s.py = ay;
+  const pts = s.pts; pts[0].x = ax; pts[0].y = ay;
+  for (let i = 1; i <= n; i++) {
+    const p = pts[i];
+    const nx = p.x + (p.x - p.ox) * CLOTH_PHYSICS.damping
+      - vx * 0.55 + windX + Math.sin(t * 6 + i * 1.3) * 0.12;
+    const ny = p.y + (p.y - p.oy) * CLOTH_PHYSICS.damping
+      + CLOTH_PHYSICS.gravity - vy * 0.35 + windY;
+    p.ox = p.x; p.oy = p.y; p.x = nx; p.y = ny;
+  }
+  for (let k = 0; k < 3; k++) for (let i = 1; i <= n; i++) {
+    const a = pts[i-1], b = pts[i];
+    let dx = b.x - a.x, dy = b.y - a.y;
+    const d = Math.hypot(dx, dy) || 1, diff = (d - seg) / d;
+    b.x -= dx * diff; b.y -= dy * diff;
+  }
+  return pts;
+}
+function drawClothRibbon(ctx, pts, w0, color) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < pts.length - 1; i++) {
+    const k = i / (pts.length - 1);
+    ctx.strokeStyle = shade(color, -0.25 + k * 0.35);
+    ctx.globalAlpha = 0.96 - k * 0.25;
+    ctx.lineWidth = Math.max(1.5, w0 * (1 - k * 0.75));
+    ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y);
+    ctx.lineTo(pts[i+1].x, pts[i+1].y); ctx.stroke();
+    // Faltenlicht auf dem Stoff
+    ctx.strokeStyle = 'rgba(255,255,255,.20)';
+    ctx.lineWidth = Math.max(0.7, w0 * 0.22 * (1 - k));
+    ctx.beginPath();
+    ctx.moveTo(pts[i].x - 1.5, pts[i].y);
+    ctx.lineTo(pts[i+1].x - 1.5, pts[i+1].y); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawRenderCharacter(ctx, P, img) {
+  const d = P.design, f = P.f || 1, t = P.t || 0;
+  const pers = charAnimFor(d.id);
+  const cloth = CLOTH_PHYSICS.perChar[d.id] || {};
+  const weight = ARMOR_PHYSICS.weight[d.id] || 1;
+  const feetY = Math.max(...P.legs.map(l => l.foot.y));
+  const footSpread = Math.abs(P.legs[0].foot.x - P.legs[1].foot.x);
+  const lean = Math.atan2(P.shoulder.x - P.hip.x,
+    Math.max(8, P.hip.y - P.shoulder.y)) * 0.55
+    + (P.headTilt || 0) * 0.25;
+  const cannonExt = Math.hypot(P.cannon.hand.x - P.shoulder.x,
+    P.cannon.hand.y - P.shoulder.y);
+  const lunge = Math.max(0, Math.min(1, (cannonExt - 34) / 42));
+  const bob = Math.sin(t * Math.PI * 2 * pers.idleRate) * pers.idleBob * 0.5
+    - Math.min(4, footSpread * 0.05);
+  const H = 116 - (P.drop || 0) * 0.55, W = H * img.width / img.height;
+  const slideRot = P.slide ? -f * 1.32 * (P.slide.blend ?? 1) : 0;
+  // Stoff/Haar ZUERST (hinter dem Koerper), Physik-Anker an
+  // Schulter/Kopf, Wind aus Bewegung + Blickrichtung.
+  const key = d.id + ':' + (d.player ?? 0);
+  if (cloth.len > 0) {
+    const pts = clothChain(key + ':cloth', P.cx - f * 9,
+      P.y + 30 + (P.drop || 0), cloth.len, -f * (0.25 + lunge * 0.8),
+      P.slide ? -0.4 : 0, t);
+    drawClothRibbon(ctx, pts, cloth.cloth === 'scarf' ? 7 : 15, cloth.color);
+  }
+  if (cloth.hair) {
+    for (const s of [-1, 1]) {
+      const pts = clothChain(key + ':hair' + s, P.cx + s * 5,
+        P.y + 12 + (P.drop || 0), 30, -f * 0.35, 0, t + s);
+      drawClothRibbon(ctx, pts, 4.5, cloth.hair);
+    }
+  }
+  ctx.save();
+  ctx.translate(P.cx + f * lunge * 7, feetY + bob * 0.4);
+  ctx.rotate(lean * f * 0 + lean + slideRot);
+  ctx.scale(f, 1);
+  // Ruestung wie Ruestung: Platten-Baender (Helm/Brust/
+  // Becken/Beine) mit Gewichts-Lag - schwere Platten
+  // schwingen der Pose hinterher, Gelenke federn.
+  const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
+  for (let i = 0; i < bands.length - 1; i++) {
+    const y0 = bands[i], y1 = bands[i + 1];
+    const lag = Math.sin(t * 7 - i * 1.15) * 0.9 * weight
+      - lean * 26 * weight * (1 - y0) + lunge * f * 2.2 * (1 - y0);
+    const gap = Math.sin(t * 7 - i * 1.15) * 0.35 * weight;
+    ctx.drawImage(img, 0, y0 * img.height, img.width,
+      (y1 - y0) * img.height + 2,
+      -W / 2 + lag, -H + y0 * H + gap, W, (y1 - y0) * H + 1.5);
+  }
+  if (P.tint > 0) { ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(239,68,68,${P.tint * 0.55})`;
+    ctx.fillRect(-W / 2, -H, W, H); ctx.globalCompositeOperation = 'source-over'; }
+  ctx.restore();
+  if (P.whipState !== 'thrown')
+    drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
+  if (P.canDraw && P.drinkArm) P.canDraw(P.drinkArm.hand);
+  return true;
+}
 export function drawCharacterBody(ctx, P) {
+  const _ri = !P.miniVariant && renderImg(P.design.id);
+  if (_ri) { drawRenderCharacter(ctx, P, _ri); return; }
   if (!P.canDraw && typeof document !== 'undefined') {
     const r = v => Math.round(v * 2) / 2;
     const rel = pt => pt ? `${r(pt.x - P.cx)},${r(pt.y - P.y)}` : '-';
@@ -1894,7 +2055,7 @@ export function drawCharacterBody(ctx, P) {
       if (charSpriteCache.size > 64) charSpriteCache.clear();
       spr = document.createElement('canvas');
       // Gross genug fuer Grab-Hand/Kanone: nichts abgeschnitten
-      spr.width = 1280; spr.height = 720; // 3x Supersampling online-111
+      spr.width = 1280; spr.height = 720; // 3x Supersampling online-112
       const g = spr.getContext('2d');
       g.scale(3, 3); g.translate(213 - P.cx, 80 - P.y);
       drawCharacterBodyDirect(g, P);
@@ -2065,9 +2226,13 @@ function drawCharacterBodyDirect(ctx, P) {
 // Portrait fuer Auswahl/Foto: gleiche Figur, Idle-Pose.
 export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
+  const _pi = renderImg(id);
+  if (_pi) { const H=104*scale, W=H*_pi.width/_pi.height;
+    const bob2=Math.sin(t*3)*1.2*scale;
+    ctx.drawImage(_pi, x+18*scale-W/2, y+bob2-6*scale, W, H); return; }
   const pers = charAnimFor(id);
   // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
-  // online-111): stabile Atmung + Standbreite je Figur.
+  // online-112): stabile Atmung + Standbreite je Figur.
   const bob = pers.idleBob * (0.5 + 0.5 *
     Math.sin(t * Math.PI * 2 * pers.idleRate));
   ctx.save(); ctx.translate(x, y + bob * scale); ctx.scale(scale, scale);

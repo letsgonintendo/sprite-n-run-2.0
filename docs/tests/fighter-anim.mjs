@@ -54,7 +54,7 @@ ok(basic.includes('Smear/Multiples'),'Smear im Draw');
 ok(basic.includes('anim.smear'),'Smear an Strike gekoppelt');
 ok(!basic.includes('setLineDash([5, 5])'),'keine gestrichelte Hitbox-Linie');
 console.log('fighter-anim',n,'ok');
-// online-111 Charakter-Animationen wie Smash (Sakurai):
+// online-112 Charakter-Animationen wie Smash (Sakurai):
 // alle 19 eigene Persoenlichkeit, Idle stabil, Squash/
 // Stretch Volumenerhalt, Stepped statt Interpolation.
 import { CHAR_IDS, CHAR_ANIM, charAnimFor, characterAnimPose,
@@ -88,4 +88,16 @@ for (const id of CHAR_IDS) {
   ok(Math.abs(dmg.volume-1)<1e-9,id+' Damage Volumen');
 }
 ok(basic.includes('charAnim') && basic.includes('characterAnimPose(p'),'Draw nutzt Char-Anim');
-console.log('char-anim online-111',n,'ok');
+console.log('char-anim online-112',n,'ok');
+// online-112 Render-Sprites wie Bild 1 + Stoff/Haar/Ruestungs-Physik
+import { RENDER_SPRITES, CLOTH_PHYSICS, ARMOR_PHYSICS } from '../src/art.js';
+import fs2 from 'node:fs';
+ok(Object.keys(RENDER_SPRITES).length===19,'19 Render-Sprites');
+for (const id of CHAR_IDS) {
+  ok(fs2.existsSync(root+RENDER_SPRITES[id]),id+' Render-Datei');
+  ok(CLOTH_PHYSICS.perChar[id],id+' Stoff-Physik');
+  ok(ARMOR_PHYSICS.weight[id]>0,id+' Ruestungs-Gewicht');
+}
+ok(CLOTH_PHYSICS.solver==='verlet' && CLOTH_PHYSICS.windFromMotion,'Verlet Stoff+Wind');
+ok(ARMOR_PHYSICS.weightLag && ARMOR_PHYSICS.jointGaps,'Ruestung Lag+Gelenke');
+console.log('render online-112',n,'ok');
