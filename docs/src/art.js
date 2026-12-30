@@ -186,7 +186,7 @@ export const CHAR_MATERIALS = Object.freeze({
   rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
   cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
 });
-// Charakter-Animationen wie Smash (Leon online-109, Sakurai
+// Charakter-Animationen wie Smash (Leon online-110, Sakurai
 // Vorrang): Jede der 19 Figuren hat eigene Animations-
 // Persoenlichkeit - Standbreite, Idle-Atmung, Lean, Arm-
 // Schwung, Squash, Angriffs-Uebertreibung, Damage-Flinch.
@@ -215,6 +215,9 @@ export const CHAR_ANIM = Object.freeze({
   rennfahrerin:{ stance:0.97, idleBob:1.3, idleRate:2.0, lean:1.28, armSwing:1.15, squash:1.08, exaggerate:1.12, flinch:1.00, style:'aero-fast' },
   cyberpunk:   { stance:1.04, idleBob:1.8, idleRate:2.2, lean:1.12, armSwing:1.20, squash:1.12, exaggerate:1.16, flinch:1.05, style:'electric' },
 });
+// online-110 Samus-Mindestdetail: grosse glatte Panzer,
+// Paneeltrennungen, dunkle Gelenke, emissive Akzente.
+export const MODEL_DETAIL=Object.freeze({level:'smash-ultimate-samus-minimum',panelSeams:true,darkJoints:true,emissiveAccents:true,polishedShells:true,silhouetteFirst:true,jumpDetail:true,detailPerChar:Object.freeze(Object.fromEntries(Object.keys(CHAR_ANIM).map(id=>[id,Object.freeze({panels:7,vents:3,emissive:4,bevels:6})])))});
 export function charAnimFor(id) {
   return CHAR_ANIM[id] || CHAR_ANIM.astronaut;
 }
@@ -366,12 +369,12 @@ function plate(ctx, pts, base, opts = {}) {
   path(ctx, pts); ctx.fillStyle = g; ctx.fill();
   // Detail nur auf groesseren Platten (iPhone): kleine Teile
   // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
-  if ((x1 - x0) * (y1 - y0) >= 170 && x1 - x0 >= 12 && y1 - y0 >= 9)
+  if ((x1 - x0) * (y1 - y0) >= 90 && x1 - x0 >= 9 && y1 - y0 >= 7)
     materialSurface(ctx, pts, material, base);
   ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.7;
   ctx.lineJoin = 'round'; ctx.stroke();
   // Innere Fase: oben hell, unten dunkel (Plattendicke).
-  if ((x1 - x0) * (y1 - y0) >= 170) {
+  if ((x1 - x0) * (y1 - y0) >= 90) {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const inset = pts.map(q => [cx + (q[0] - cx) * 0.94,
       cy + (q[1] - cy) * 0.90]);
@@ -380,6 +383,7 @@ function plate(ctx, pts, base, opts = {}) {
     inset.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
     ctx.closePath(); ctx.stroke();
   }
+  if ((x1-x0)>16 && (y1-y0)>11){ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(x0+2,(y0+y1)/2);ctx.lineTo(x1-2,(y0+y1)/2-2);ctx.moveTo((x0+x1)/2,y0+2);ctx.lineTo((x0+x1)/2-2,y1-2);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.45)';ctx.beginPath();ctx.moveTo(x0+2,(y0+y1)/2+1);ctx.lineTo(x1-2,(y0+y1)/2-1);ctx.stroke();ctx.fillStyle='rgba(0,0,0,.5)';for(let i=0;i<3;i++)ctx.fillRect(x0+4+i*5,y1-5,3,1.4);}
   if (opts.rivets !== false && x1 - x0 > 14 && y1 - y0 > 10) {
     const rivets = [[x0 + 3.4, y0 + 3.4], [x1 - 3.4, y0 + 3.4],
       [x0 + 3.4, y1 - 3.4], [x1 - 3.4, y1 - 3.4]];
@@ -437,6 +441,7 @@ function disc(ctx, x, y, r, base, trim) {
   }
   ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.35;
   ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r - 1.35), Math.PI * 1.05, Math.PI * 1.62); ctx.stroke();
+  ctx.strokeStyle='rgba(0,0,0,.65)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r*0.88,0,7);ctx.stroke();
   if (trim) { ctx.fillStyle = trim; ctx.shadowColor = trim; ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, r * 0.22), 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.75)';
@@ -480,7 +485,7 @@ function limbArmor(ctx, a, b, w1, w2, base, trim, opts = {}) {
     g.addColorStop(0.58, segBase);
     g.addColorStop(1, shade(segBase, -0.55));
     path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-    if (seg === 1) materialSurface(ctx, pts, material, segBase);
+    if(seg!==2) materialSurface(ctx, pts, material, segBase);
     ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55;
     ctx.lineJoin = 'round'; ctx.stroke();
     // Lichtkante auf der Oberseite jeder Schale.
@@ -2024,7 +2029,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
   // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
-  // online-109): stabile Atmung + Standbreite je Figur.
+  // online-110): stabile Atmung + Standbreite je Figur.
   const bob = pers.idleBob * (0.5 + 0.5 *
     Math.sin(t * Math.PI * 2 * pers.idleRate));
   ctx.save(); ctx.translate(x, y + bob * scale); ctx.scale(scale, scale);
