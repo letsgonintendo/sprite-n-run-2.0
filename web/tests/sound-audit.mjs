@@ -52,7 +52,7 @@ for (const kind of ['shieldblock','parry','explosion','tank'])
      'Sound verdrahtet: ' + kind);
 console.log('sound-audit:', n, 'ok');
 
-// Countdown-Sounds (Leon online-114): 3,2,1 mit Fall,
+// Countdown-Sounds (Leon online-115): 3,2,1 mit Fall,
 // Landung und Jiggle; Start! nur ein Bing, keine Stimme.
 for (const marker of ['Fall-Whoosh','Landungs-Thud','Jiggle-Tick',
   'playStartBing','1567.98','nur ein klarer Bing-Sound'])
@@ -63,7 +63,7 @@ ok(/if \(go\) \{[\s\S]{0,320}snr-game-start[\s\S]{0,160}playStartBing\(\)/.test(
   'Start spielt ausschliesslich den Bing');
 console.log('sound-audit countdown ok');
 
-// --- online-114: Respawn-Cooldown, Material-Sounds, Audit ---
+// --- online-115: Respawn-Cooldown, Material-Sounds, Audit ---
 {
   const m = await import('../src/basic.js');
   const menus = fs.readFileSync(
@@ -164,10 +164,10 @@ console.log('sound-audit countdown ok');
   ok(menus.includes("playMenuSound('slider')") &&
      menus.includes("playMenuSound('toggle')"),
     'Menue Slider/Schalter-Sounds');
-  console.log('sound-audit online-114 ok');
+  console.log('sound-audit online-115 ok');
 }
 
-// --- online-114 Zusatz: Death Zone + Stichflamme ---
+// --- online-115 Zusatz: Death Zone + Stichflamme ---
 {
   const m = await import('../src/basic.js');
   const s = m.makeState('cpu', { map: 'Grasland' });
