@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-107';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-108';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-107';
+  from './art.js?v=online-108';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-107';
-import { directPad } from './direct-controller.js?v=online-107';
+  from './online.js?v=online-108';
+import { directPad } from './direct-controller.js?v=online-108';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -876,14 +876,26 @@ export const SAKURAI_SPEC = Object.freeze({
   sweetspotBonusFrames: 1, crowdFactor: 0.7,
   bufferFrames: 6, jumpsquatFrames: 0,
   damagePoseSeconds: 0.28,
-  // online-107 (Sakurai Videos gesehen): Vibration Opfer >
+  // online-108 (Sakurai Videos gesehen): Vibration Opfer >
   // Angreifer, Hurtbox stabil (nur Bild), Boden horizontal /
   // Luft vertikal, Amplitude klingt ab + kameraabhaengig,
   // Angreifer kriecht minimal weiter, 4f-Blend in Damage-Pose.
   victimVibeAmp: 5.5, attackerVibeAmp: 2.2,
   attackerCreepPx: 3, damageBlendFrames: 4,
   parryWindowFrames: 5, parryFreezeAttackerFrames: 11,
-  parryFreezeDefenderFrames: 8 });
+  parryFreezeDefenderFrames: 8,
+  // online-108 (Sakurai Visuals genau): Frame 1 springt
+  // schon 78 % in die Lead-in-Pose (Pose-Skip, Input sofort
+  // sichtbar), Treffer bei 1/5-1/3 der Gesamtzeit, Rest
+  // Follow-Through, Cancel-Fenster vor Idle (Eingabe wird
+  // gepuffert, Recovery-Frames bleiben exakt gleich),
+  // Posen halten/UEbergaenge stehlen statt Interpolation,
+  // Effekte laufen im Hitstop weiter, Shake schwach nur
+  // vertikal, mittel +horizontal, stark beide Achsen.
+  leadInFrame1Share: 0.78, contactRatioMin: 0.2,
+  contactRatioMax: 1 / 3, cancelWindowSeconds: 0.12,
+  followHoldShare: 0.35, shakeWeakMaxAmp: 5,
+  shakeMidMaxAmp: 8.5 });
 export function hitstopFramesFor(damage = 0, opts = {}) {
   if (!(damage > 0)) return 0;
   let f = SAKURAI_SPEC.hitstopBaseFrames +
@@ -948,7 +960,7 @@ export function damagePoseBlend(p) {
   return Math.max(0, Math.min(1,
     age / (SAKURAI_SPEC.damageBlendFrames / FPS)));
 }
-// Bild-Wackeln NUR bei echtem Treffer (Leon online-107):
+// Bild-Wackeln NUR bei echtem Treffer (Leon online-108):
 // Whiff/Block/Clash setzen nie Shake. Deterministisch,
 // Richtung = Schlagrichtung, Amplitude nach Schaden.
 export const HIT_SHAKE_SPEC = Object.freeze({
@@ -980,8 +992,18 @@ export function hitShakeOffset(state) {
   const pat = [1, -0.72, 0.48, -0.30, 0.16, -0.08];
   const k = pat[Math.min(pat.length - 1, step)] || 0;
   const k2 = pat[Math.min(pat.length - 1, step + 1)] || 0;
+  // Sakurai Shake-Muster: schwach NUR vertikal, mittel
+  // horizontal dazu, stark beide Achsen voll. Stufe aus
+  // Anfangs-Amplitude, Abklingen bleibt gleich.
+  const tier = (state.hitShakeAmp || 0) <=
+      SAKURAI_SPEC.shakeWeakMaxAmp ? 'weak'
+    : (state.hitShakeAmp || 0) <=
+      SAKURAI_SPEC.shakeMidMaxAmp ? 'mid' : 'strong';
+  if (tier === 'weak') return { x: 0, y: k * amp, tier };
+  if (tier === 'mid') return { x: k * amp * (state.hitShakeDir || 1),
+    y: k2 * amp * 0.55, tier };
   return { x: k * amp * (state.hitShakeDir || 1),
-    y: k2 * amp * 0.55 };
+    y: k2 * amp, tier };
 }
 // Damage-Pose 3x3 (Sakurai "Damage Animations"): Zone aus
 // Trefferhoehe, Groesse aus Schaden. Rein visuell, Hitbox
@@ -1010,6 +1032,28 @@ export function sakuraiMotionPhase(p) {
   return pose.phase === 'idle' ? 'idle'
     : pose.phase === 'anticipation' ? 'windup'
     : pose.phase === 'recover' ? 'followThrough' : 'attack';
+}
+// Sakurai-Zeitverteilung pro Move: Kontakt (Windup-Ende)
+// bei 1/5-1/3 der Animationszeit, laengster Teil ist
+// Follow-Through (Recovery nach Active), Cancel-Fenster
+// oeffnet vor Idle: Eingaben dort werden gepuffert und
+// exakt zum bisherigen Recovery-Ende ausgefuehrt - kein
+// Frame Schaden/Recovery/Hitbox aendert sich.
+export function sakuraiTimingFor(kind) {
+  const cfg = FIGHT.attacks[kind] || FIGHT.attacks.side;
+  const follow = Math.max(0, cfg.time - cfg.windup - cfg.active);
+  return { kind, totalSeconds: cfg.time,
+    totalFrames: Math.round(cfg.time * FPS),
+    contactRatio: cfg.time > 0 ? cfg.windup / cfg.time : 0,
+    followSeconds: follow,
+    followRatio: cfg.time > 0 ? follow / cfg.time : 0,
+    cancelAtSeconds: Math.max(cfg.windup + cfg.active,
+      cfg.time - SAKURAI_SPEC.cancelWindowSeconds) };
+}
+export function cancelBufferOpen(p) {
+  if (!p || !(p.attackT > 0) || !p.attackKind) return false;
+  const cfg = attackTiming(p), age = cfg.time - p.attackT;
+  return age >= sakuraiTimingFor(p.attackKind).cancelAtSeconds;
 }
 // Mini-Gegner (Leon, 2026-12-29): 1:1 unser Moveset, aber nur
 // halb so stark wie ein normaler Character. Jeder Moveset-
@@ -2359,9 +2403,13 @@ export function attackPose(p) {
       steppedExt:0 };
   const cfg = attackTiming(p), t = cfg.time - p.attackT;
   const clamp01 = v => Math.max(0, Math.min(1, v));
-  if (t < cfg.windup) { // Anticipation: sofort + deutlich
+  if (t < cfg.windup) { // Anticipation: Sakurai Pose-Skip
     const u = clamp01(t / Math.max(0.001, cfg.windup));
-    const e = 1 - (1 - u) * (1 - u); // erster Frame schon sichtbar
+    // Frame 1 springt schon 78 % ins Extreme (Input sofort
+    // bestaetigt), Rest wird gehalten/verdichtet statt
+    // gleichmaessig interpoliert (Posen halten).
+    const e = t > 0 ? SAKURAI_SPEC.leadInFrame1Share +
+      (1 - SAKURAI_SPEC.leadInFrame1Share) * u * u : 0;
     return { phase:'anticipation', ext:-0.62 * e, key:0, silhouette:e,
       limbCrossMid:false, contactAfterSwing:false,
       steppedExt: Math.round(-0.62 * e * 4) / 4,
@@ -2386,10 +2434,14 @@ export function attackPose(p) {
   const u = clamp01((t - a) / Math.max(0.001, cfg.time - a));
   const smooth = u * u * (3 - 2 * u);
   const over = Math.sin(Math.PI * Math.min(1, u * 1.35)) * (1 - u);
-  return { phase:'recover', ext:1 - smooth * smooth, key:0, silhouette:1 - smooth,
-    limbCrossMid: (1 - smooth * smooth) > 0.55,
+  // Follow-Through haelt das Extreme lange (Sakurai: diese
+  // Phase erzaehlt den Angriff), Rueckweg nicht auf
+  // derselben Bahn, kein leeres Blenden nach Idle.
+  const held = 1 - smooth * smooth * smooth;
+  return { phase:'recover', ext:held, key:0, silhouette:held,
+    limbCrossMid: held > 0.55,
     contactAfterSwing: false,
-    steppedExt: Math.round((1 - smooth * smooth) * 4) / 4,
+    steppedExt: Math.round(held * 4) / 4,
     body:(1 - u) + over * 0.4, crouch:over * 0.5, smear:0,
     followThrough:over, anticipation:0,
     elasticY:1-0.035*over, elasticX:1+0.022*over };
@@ -6408,6 +6460,9 @@ export function stepPlayer(state, p, input, dt) {
   }
   p.missileFreezeT = Math.max(0, (p.missileFreezeT||0) - dt);
   p.hitAnimT = Math.max(0, (p.hitAnimT||0) - dt);
+  // Damage-Blend-Timer (Sakurai 4f): lief vorher nie
+  // herunter, Blend blieb 0 - jetzt zaehlt er normal.
+  p.hitPoseT = Math.max(0, (p.hitPoseT||0) - dt);
   p.knockCapT = Math.max(0, (p.knockCapT||0) - dt);
   enforceKnockbackCap(state, p);
   p.damageTintT = Math.max(0, (p.damageTintT||0) - dt);
@@ -7709,6 +7764,12 @@ export function stepPlayer(state, p, input, dt) {
     // Heisse Kombo (Leon): Jab-Folge in der Recovery puffern,
     // sie startet exakt am Recovery-Ende statt zu verpuffen.
     p.comboBuffer = 0.30;
+  } else if (quickPressed && cancelBufferOpen(p)) {
+    // Sakurai Cancel-Frame vor Idle: Eingabe im Follow-
+    // Through wird gepuffert und startet exakt am
+    // bisherigen Recovery-Ende (kein Frame frueher).
+    p.comboBuffer = Math.max(p.comboBuffer || 0,
+      (p.attackCd || 0) + 0.05);
   }
   moveAndCollide(state, p, dt);
   if (p.poundImpact) {
@@ -8243,7 +8304,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     if (heavy) { input.special = false; input.specialPressed = false; }
     return true;
   };
-  // Gehaltenen Gegner zuerst (online-107): Jede frische
+  // Gehaltenen Gegner zuerst (online-108): Jede frische
   // Richtung waere ein Wurf - kein anderer Zweig (Luft-
   // Anflug-Abbruch, Verteidigung, Detour) darf waehrend
   // des Haltens Richtung/Sprung ausgeben, sonst wirft der
@@ -8724,7 +8785,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
   // Angriffen kaputt, statt davor festzuhaengen - nur wenn
   // das Ziel wirklich dahinter liegt und kein Gegner nah ist.
-  // Frueh geprueft (online-107): Detour/Wand-Sprung/Rakete
+  // Frueh geprueft (online-108): Detour/Wand-Sprung/Rakete
   // ueberstimmten den Zweig sonst komplett (Bot oszillierte
   // vor der Wand, statt zu brechen oder zu klettern).
   if (profile.blockBreak && me.grounded && me.attackCd <= 0 &&
@@ -9667,8 +9728,25 @@ export function step(state, inputs, dt) {
       if (state.killFx) state.killCount = (state.killCount || 0) + 1;
     } else dt = dt * killTimeScale(state);
   }
-  // Hitstop (Leon): Bild stockt bei jedem Fussball-Hit kurz.
-  if (state.hitstopT > 0) { state.hitstopT = Math.max(0, state.hitstopT - dt); return state; }
+  // Hitstop (Sakurai): Figuren-Zeit steht, Effekt-Zeit
+  // laeuft weiter - Hit-Marks/Shake/Clash und der
+  // 4-Frame-Damage-Blend bewegen sich, Physik/Hurtbox
+  // bleiben exakt eingefroren.
+  if (state.hitstopT > 0) {
+    state.hitstopT = Math.max(0, state.hitstopT - dt);
+    if (state.hitFx) state.hitFx =
+      state.hitFx.filter(fx => (fx.t -= dt) > 0);
+    if (state.clashFx) state.clashFx =
+      state.clashFx.filter(fx => (fx.t -= dt) > 0);
+    if (state.hitShakeT > 0) {
+      state.hitShakeT = Math.max(0, state.hitShakeT - dt);
+      if (!state.hitShakeT) state.hitShakeAmp = 0;
+    }
+    for (const pl of state.players || [])
+      if (pl.hitPoseT > 0)
+        pl.hitPoseT = Math.max(0, pl.hitPoseT - dt);
+    return state;
+  }
   state.t += dt;
   state.bellT = Math.max(0, (state.bellT||0) - dt);
   if (state.clashFx) state.clashFx =
@@ -11499,7 +11577,7 @@ if (typeof document !== 'undefined') {
         ctx.translate(-cx, -(y + p.h / 2));
         ctx.save();
         ctx.lineCap = 'round';
-        // Bohr-Wirbel (Leon online-107, Sakurai/Ken): 5
+        // Bohr-Wirbel (Leon online-108, Sakurai/Ken): 5
         // Helix-Baender + Luftlinien um das Modell, exakt
         // gleicher Winkel wie Y-Drehung, Radius = Modell-
         // Bounds (Hitbox folgt Modell, kein Overlay-Glied).
@@ -11622,6 +11700,35 @@ if (typeof document !== 'undefined') {
             ctx.beginPath(); ctx.moveTo(root.x, root.y);
             ctx.lineTo(mx, my); ctx.lineTo(gx, gy); ctx.stroke();
           }
+        ctx.restore();
+        // Blade Trail (Sakurai): gefuellter Faecher entlang
+        // der Bahn des EIGENEN Glieds - zeichnet den Weg,
+        // den das Auge zwischen zwei Posen nie sieht.
+        // Helle Flaeche + dunkle Kante (auf hell+dunkel
+        // lesbar), Alpha klingt zum Schweif ab, Figur frei.
+        ctx.save(); ctx.lineJoin = 'round';
+        for (const [root, mid, tip] of segs) {
+          const dx = tip.x - root.x, dy = tip.y - root.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          const spread = Math.min(26, len * 0.22);
+          const sm = Math.max(anim.smear, p.whiffT > 0 ? 0.5 : 0);
+          ctx.globalAlpha = 0.20 * sm;
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath(); ctx.moveTo(root.x, root.y);
+          ctx.quadraticCurveTo(mid.x + nx * spread,
+            mid.y + ny * spread, tip.x, tip.y);
+          ctx.quadraticCurveTo(mid.x - nx * spread * 0.4,
+            mid.y - ny * spread * 0.4, root.x, root.y);
+          ctx.fill();
+          ctx.globalAlpha = 0.35 * sm;
+          ctx.strokeStyle = 'rgba(15,23,42,.8)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(root.x, root.y);
+          ctx.quadraticCurveTo(mid.x + nx * spread,
+            mid.y + ny * spread, tip.x, tip.y);
+          ctx.stroke();
+        }
         ctx.restore();
         // Luftlinien/Trails (Sakurai): gebogene Linien entlang
         // der Bahn des EIGENEN Glieds, verjuengt auslaufend.
@@ -12983,7 +13090,7 @@ if (typeof document !== 'undefined') {
           10 + ease * fx.radius * 0.55, 0, 7); ctx.fill();
       }
       ctx.lineCap = 'round';
-      // Ken/Sakurai Hit-Mark (Leon online-107): weisser
+      // Ken/Sakurai Hit-Mark (Leon online-108): weisser
       // Stern-Flash + Splitter + Speed-Linien, Groesse nach
       // Schaden. Drill: Spirale bohrt sich in den Gegner.
       {

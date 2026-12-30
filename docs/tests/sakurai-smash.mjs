@@ -27,7 +27,7 @@ ok(sakuraiMotionPhase(mk('ftilt',FIGHT.attacks.ftilt.time-0.02))==='followThroug
 ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup*0.98)).ext<-0.55,'Windup extrem');
 ok(MOVE.jumpBuffer===0.10 && SAKURAI_SPEC.bufferFrames===6,'Buffer 6 Frames');
 ok(SAKURAI_SPEC.jumpsquatFrames===0,'kein Jumpsquat-Delay');
-// online-107 Ken/Drill
+// online-108 Ken/Drill
 ok(hitstopFramesFor(3.5,{drill:true})>hitstopFramesFor(3.5),'Drill Hitstop Ken-Multiplikator');
 ok(hitstopFramesFor(3.5,{drill:true,drillFinal:true})>=hitstopFramesFor(3.5,{drill:true}),'Drill Final >= Drill');
 ok(hitFxSpec(3.5,{drill:true}).style==='drill' && hitFxSpec(3.5,{drill:true}).spiralTurns>0,'Drill Fx Spirale');
@@ -40,7 +40,7 @@ ok(fx.drill && fx.rotation===1 && st.hitShakeT>0,'Drill-Treffer Shake+Fx');
 ok(Math.abs(hitShakeOffset(st).x)+Math.abs(hitShakeOffset(st).y)>0,'Shake Offset aktiv');
 ok(HIT_SHAKE_SPEC.maxAmp<=11,'Shake gedeckelt');
 console.log('sakurai-smash',n,'ok');
-// online-107 neues Wissen
+// online-108 neues Wissen
 import { applyHitstop, hitstopVibration, damagePoseBlend,
   knockbackPartsForPercent, knockbackScaleForPercent,
   soundPriorityFor, bumpMoveSound, setDamagePose } from '../src/basic.js';
@@ -72,3 +72,35 @@ ok(sq.moveSoundQueue.includes('bell'),'KO verdraengt Jump');
 ok(FIGHT.shield.parryWindow===5/60,'Parry 5f Fenster');
 ok(SAKURAI_SPEC.parryFreezeAttackerFrames===11 && SAKURAI_SPEC.parryFreezeDefenderFrames===8,'Parry Freeze 11/8');
 console.log('sakurai-106',n,'ok');
+// online-108 Sakurai Visuals genau
+import { sakuraiTimingFor, cancelBufferOpen, step } from '../src/basic.js';
+const f1=attackPose(mk('side',1/60));
+ok(f1.phase==='anticipation' && f1.ext<=-0.62*0.7,'Frame1 Lead-in Sprung >=70%');
+for (const k of ['side','uppercut','jab3','upswing','dair','bair','nair','fair']) {
+  const tm=sakuraiTimingFor(k);
+  ok(tm.contactRatio>=0.15 && tm.contactRatio<=0.36,`Kontakt 1/5-1/3 ${k} ${tm.contactRatio.toFixed(2)}`);
+  ok(tm.followRatio>0.1,`Follow-Through vorhanden ${k}`);
+  ok(tm.cancelAtSeconds<tm.totalSeconds,`Cancel vor Idle ${k}`);
+}
+const cp=mk('ftilt',FIGHT.attacks.ftilt.time-0.05);
+ok(cancelBufferOpen(cp),'Cancel-Fenster offen im Follow');
+ok(!cancelBufferOpen(mk('ftilt',0.02)),'Cancel zu im Windup');
+const rec=attackPose(mk('side',FIGHT.attacks.side.windup+FIGHT.attacks.side.active+
+  (FIGHT.attacks.side.time-FIGHT.attacks.side.windup-FIGHT.attacks.side.active)*0.5));
+ok(rec.phase==='recover' && rec.ext>0.8,'Follow haelt Extreme');
+const shW={hitShakeT:0.2,hitShakeAmp:4,hitShakeDir:1};
+ok(hitShakeOffset(shW).x===0 && hitShakeOffset(shW).y!==0,'Shake schwach nur vertikal');
+const shM={hitShakeT:0.2,hitShakeAmp:7,hitShakeDir:1};
+ok(hitShakeOffset(shM).x!==0,'Shake mittel horizontal dazu');
+const shS={hitShakeT:0.2,hitShakeAmp:11,hitShakeDir:1};
+ok(Math.abs(hitShakeOffset(shS).y)>Math.abs(hitShakeOffset(shM).y),'Shake stark beide Achsen');
+// Effekte laufen im Hitstop weiter, Figuren stehen
+const hs={players:[{id:0,x:0,y:0,w:44,h:92,hitPoseT:0.28},{id:1,x:100,y:0,w:44,h:92,hitPoseT:0.28}],
+  hitFx:[{t:0.3,duration:0.3}],clashFx:[{t:0.3}],hitShakeT:0.2,hitShakeAmp:6,t:0};
+applyHitstop(hs,14,{dir:1,grounded:true,attackerId:0,victimId:1});
+const fxBefore=hs.hitFx[0].t, poseBefore=hs.players[1].hitPoseT;
+step(hs,[{},{}],1/60);
+ok(hs.hitFx[0].t<fxBefore,'Hit-Mark laeuft im Hitstop weiter');
+ok(hs.players[1].hitPoseT<poseBefore,'Damage-Blend laeuft im Hitstop');
+ok(hs.t===0,'Figuren-Zeit steht im Hitstop');
+console.log('sakurai-108',n,'ok');
