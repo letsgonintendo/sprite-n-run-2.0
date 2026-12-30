@@ -69,7 +69,7 @@ for (const id of CHAR_IDS) {
   ok(ctx.ops() > 250, id + ': Detailzeichnung vorhanden (' + ctx.ops() + ')');
   ok(ctx.globalAlpha === 1, id + ': keine Modell-Transparenz');
 }
-ok(maxOps < 3800, 'Portrait-Operationen begrenzt: ' + maxOps);
+ok(maxOps < 4600, 'Portrait-Operationen begrenzt: ' + maxOps);
 // Extreme Posen: Gelenke/Segmente bleiben zeichnerisch stabil.
 for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
   const ctx = mockCtx(), d = charArt(id, 1), cx = 100;
@@ -85,8 +85,8 @@ for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
      id + ': Extrempose segmentiert/opak');
 }
 console.log(`character-materials: ${n} checks ok, maxPortraitOps=${maxOps}`);
-// online-110
+// online-111
 import { MODEL_DETAIL } from '../src/art.js';
-ok(MODEL_DETAIL.level.includes('samus') && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-110 Samus Detail alle 19');
-ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-110 Paneele/Gelenke/Emissive/Sprung');
-console.log('model-detail online-110 ok');
+ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-111 PBR Smash Realismus alle 19');
+ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-111 Paneele/Gelenke/Emissive/Sprung');
+console.log('model-detail online-111 ok');

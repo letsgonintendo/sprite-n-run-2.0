@@ -1,4 +1,4 @@
-// online-110: Seiten-Quick Ueberkopfhieb, Neutral Paper-Doppeltritt.
+// online-111: Seiten-Quick Ueberkopfhieb, Neutral Paper-Doppeltritt.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, sideChopPose, neutralKickPose,
   uppercutPose, attackHitboxes, quickKindFor, LEG_LENGTH, FIGHT,

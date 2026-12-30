@@ -186,7 +186,7 @@ export const CHAR_MATERIALS = Object.freeze({
   rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
   cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
 });
-// Charakter-Animationen wie Smash (Leon online-110, Sakurai
+// Charakter-Animationen wie Smash (Leon online-111, Sakurai
 // Vorrang): Jede der 19 Figuren hat eigene Animations-
 // Persoenlichkeit - Standbreite, Idle-Atmung, Lean, Arm-
 // Schwung, Squash, Angriffs-Uebertreibung, Damage-Flinch.
@@ -215,9 +215,16 @@ export const CHAR_ANIM = Object.freeze({
   rennfahrerin:{ stance:0.97, idleBob:1.3, idleRate:2.0, lean:1.28, armSwing:1.15, squash:1.08, exaggerate:1.12, flinch:1.00, style:'aero-fast' },
   cyberpunk:   { stance:1.04, idleBob:1.8, idleRate:2.2, lean:1.12, armSwing:1.20, squash:1.12, exaggerate:1.16, flinch:1.05, style:'electric' },
 });
-// online-110 Samus-Mindestdetail: grosse glatte Panzer,
+// online-111 Samus-Mindestdetail: grosse glatte Panzer,
 // Paneeltrennungen, dunkle Gelenke, emissive Akzente.
-export const MODEL_DETAIL=Object.freeze({level:'smash-ultimate-samus-minimum',panelSeams:true,darkJoints:true,emissiveAccents:true,polishedShells:true,silhouetteFirst:true,jumpDetail:true,detailPerChar:Object.freeze(Object.fromEntries(Object.keys(CHAR_ANIM).map(id=>[id,Object.freeze({panels:7,vents:3,emissive:4,bevels:6})])))});
+// online-111 ECHTER Stilwechsel (Leon: selber Stil reicht
+// nicht): PBR-Lichtmodell wie Smash Ultimate - Key-Light
+// oben-links, Fill, Rim unten-rechts, Specular-Hotspot,
+// Fresnel-Kante, Umgebungsreflexion (Himmel/Horizont/Boden),
+// AO in Fugen, Mikrotextur je Material, duenne AO-Kante
+// statt dicker Cartoon-Outline. Alle 19, eigene Designs.
+export const MODEL_DETAIL=Object.freeze({level:'smash-ultimate-pbr-realism',panelSeams:true,darkJoints:true,emissiveAccents:true,polishedShells:true,silhouetteFirst:true,jumpDetail:true,pbr:true,keyFillRim:true,specular:true,fresnel:true,envReflection:true,ambientOcclusion:true,microTexture:true,thinAoEdge:true,supersample:3,detailPerChar:Object.freeze(Object.fromEntries(Object.keys(CHAR_ANIM).map(id=>[id,Object.freeze({panels:12,vents:5,emissive:6,bevels:10,specular:1,fresnel:1})])))});
+export const PBR_LIGHT=Object.freeze({key:[-0.55,-0.83],fill:[0.7,-0.2],rim:[0.85,0.52],envSky:'rgba(190,225,255,.34)',envHorizon:'rgba(255,244,214,.20)',envGround:'rgba(30,24,18,.30)'});
 export function charAnimFor(id) {
   return CHAR_ANIM[id] || CHAR_ANIM.astronaut;
 }
@@ -242,6 +249,27 @@ function materialSurface(ctx, pts, material = 'brushed-metal', base = '#888') {
   const w = x1 - x0, h = y1 - y0;
   if (w < 7 || h < 6) return;
   ctx.save(); path(ctx, pts); ctx.clip();
+  // PBR: Umgebungsreflexion Himmel->Horizont->Boden +
+  // Specular-Hotspot (Key-Light) + Fresnel-Rim + AO unten.
+  { const glossy0=['polished-metal','glass','ceramic','crystal','lacquered-metal','carbon'].includes(material);
+    const env=ctx.createLinearGradient(x0,y0,x0,y1);
+    env.addColorStop(0,glossy0?'rgba(205,232,255,.20)':'rgba(205,232,255,.08)');
+    env.addColorStop(0.42,'rgba(255,246,220,.10)');
+    env.addColorStop(0.62,'rgba(0,0,0,.06)');
+    env.addColorStop(1,'rgba(24,18,12,.34)');
+    ctx.fillStyle=env; ctx.fillRect(x0,y0,w,h);
+    const spec=ctx.createRadialGradient(x0+w*0.30,y0+h*0.20,1,x0+w*0.30,y0+h*0.20,Math.max(w,h)*0.62);
+    spec.addColorStop(0,glossy0?'rgba(255,255,255,.48)':'rgba(255,255,255,.16)');
+    spec.addColorStop(0.35,glossy0?'rgba(255,255,255,.20)':'rgba(255,255,255,.07)');
+    spec.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=spec; ctx.fillRect(x0,y0,w,h);
+    // Mikrotextur: deterministisches Korn, materialabhaengig
+    const seed=hashStr(material+Math.round(x0)+':'+Math.round(y0));
+    const rng=seededRng(seed); const grains=material==='fur'?14:7;
+    for(let i=0;i<grains;i++){const gx=x0+rng()*w,gy=y0+rng()*h;
+      ctx.fillStyle=rng()>0.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.06)';
+      ctx.fillRect(gx,gy,1.1,1.1);}
+  }
   const lineQueue = new Map();
   const line = (pts2, style, width = 1) => {
     const key = style + '|' + width;
@@ -361,24 +389,25 @@ function plate(ctx, pts, base, opts = {}) {
     'lacquered-metal'].includes(material);
   const matte = ['leather','fabric','fur','wood'].includes(material);
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, shade(base, glossy ? 0.58 : matte ? 0.28 : 0.42));
-  g.addColorStop(0.28, shade(base, glossy ? 0.18 : 0.08));
-  g.addColorStop(0.52, base);
-  g.addColorStop(0.78, shade(base, matte ? -0.28 : -0.38));
-  g.addColorStop(1, shade(base, matte ? -0.42 : -0.56));
+  g.addColorStop(0, shade(base, glossy ? 0.72 : matte ? 0.34 : 0.52));
+  g.addColorStop(0.18, shade(base, glossy ? 0.34 : 0.16));
+  g.addColorStop(0.42, shade(base, 0.06));
+  g.addColorStop(0.58, base);
+  g.addColorStop(0.80, shade(base, matte ? -0.34 : -0.46));
+  g.addColorStop(1, shade(base, matte ? -0.52 : -0.68));
   path(ctx, pts); ctx.fillStyle = g; ctx.fill();
   // Detail nur auf groesseren Platten (iPhone): kleine Teile
   // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
   if ((x1 - x0) * (y1 - y0) >= 90 && x1 - x0 >= 9 && y1 - y0 >= 7)
     materialSurface(ctx, pts, material, base);
-  ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.7;
+  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-111)
   ctx.lineJoin = 'round'; ctx.stroke();
   // Innere Fase: oben hell, unten dunkel (Plattendicke).
   if ((x1 - x0) * (y1 - y0) >= 90) {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const inset = pts.map(q => [cx + (q[0] - cx) * 0.94,
       cy + (q[1] - cy) * 0.90]);
-    ctx.strokeStyle = 'rgba(255,255,255,.34)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,.52)'; ctx.lineWidth = 1.15; // Fresnel-Kante
     ctx.beginPath();
     inset.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
     ctx.closePath(); ctx.stroke();
@@ -417,10 +446,17 @@ function plate(ctx, pts, base, opts = {}) {
 }
 function disc(ctx, x, y, r, base, trim) {
   const g = ctx.createRadialGradient(x - r * 0.42, y - r * 0.48, r * 0.12, x, y, r);
-  g.addColorStop(0, shade(base, 0.62)); g.addColorStop(0.34, shade(base, 0.16));
-  g.addColorStop(0.68, base); g.addColorStop(1, shade(base, -0.56));
+  g.addColorStop(0, shade(base, 0.78)); g.addColorStop(0.22, shade(base, 0.34));
+  g.addColorStop(0.48, shade(base, 0.08)); g.addColorStop(0.74, base);
+  g.addColorStop(1, shade(base, -0.68));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; ctx.stroke();
+  { const sp=ctx.createRadialGradient(x-r*0.38,y-r*0.44,0.5,x-r*0.38,y-r*0.44,r*0.85);
+    sp.addColorStop(0,'rgba(255,255,255,.78)'); sp.addColorStop(0.4,'rgba(255,255,255,.16)');
+    sp.addColorStop(1,'rgba(255,255,255,0)'); ctx.fillStyle=sp;
+    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
+    ctx.strokeStyle='rgba(190,225,255,.55)'; ctx.lineWidth=1.2; // Rim unten-rechts
+    ctx.beginPath(); ctx.arc(x,y,Math.max(0.1,r-0.8),Math.PI*0.08,Math.PI*0.55); ctx.stroke(); }
   // Gedrehte Metallringe + Schrauben: Gelenk statt Farbkreis.
   if (r > 5.2) {
     ctx.strokeStyle = 'rgba(255,255,255,.30)'; ctx.lineWidth = 1;
@@ -480,13 +516,14 @@ function limbArmor(ctx, a, b, w1, w2, base, trim, opts = {}) {
     const g = ctx.createLinearGradient(
       a.x + nx * w1 / 2, a.y + ny * w1 / 2,
       a.x - nx * w1 / 2, a.y - ny * w1 / 2);
-    g.addColorStop(0, shade(segBase, 0.52));
-    g.addColorStop(0.30, shade(segBase, 0.14));
-    g.addColorStop(0.58, segBase);
-    g.addColorStop(1, shade(segBase, -0.55));
+    g.addColorStop(0, shade(segBase, 0.70));
+    g.addColorStop(0.22, shade(segBase, 0.30));
+    g.addColorStop(0.45, shade(segBase, 0.05));
+    g.addColorStop(0.72, segBase);
+    g.addColorStop(1, shade(segBase, -0.68));
     path(ctx, pts); ctx.fillStyle = g; ctx.fill();
     if(seg!==2) materialSurface(ctx, pts, material, segBase);
-    ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55;
+    ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85;
     ctx.lineJoin = 'round'; ctx.stroke();
     // Lichtkante auf der Oberseite jeder Schale.
     if (seg < 2) {
@@ -1267,13 +1304,14 @@ function drawHead(ctx, P) {
   ctx.save();
   if (headTilt) { ctx.translate(cx, y + 22 + drop); ctx.rotate(headTilt);
     ctx.translate(-cx, -(y + 22 + drop)); }
-  const hx = head.x, hy = head.y, R = 13;
+  const hx = head.x, hy = head.y, R = 14.6; // Smash-Kopfproportion
   // Helm-Schale mit Volumen
   const g = ctx.createRadialGradient(hx - 5, hy - 6, 3, hx, hy, R + 2);
-  g.addColorStop(0, shade(d.helm, 0.5)); g.addColorStop(0.55, d.helm);
-  g.addColorStop(1, shade(d.helm, -0.45));
+  g.addColorStop(0, shade(d.helm, 0.78)); g.addColorStop(0.30, shade(d.helm, 0.28)); g.addColorStop(0.62, d.helm);
+  g.addColorStop(1, shade(d.helm, -0.66));
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, R, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,18,.9)'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; ctx.stroke();
+  {const sp=ctx.createRadialGradient(hx-5,hy-7,1,hx-5,hy-7,R);sp.addColorStop(0,'rgba(255,255,255,.80)');sp.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=sp;ctx.beginPath();ctx.arc(hx,hy,R,0,7);ctx.fill();}
   // Plattenfugen auf der Schale
   // Helm-Material: Reflexzone, Kratzer/Naht je nach Figur.
   ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, R - 0.8, 0, 7); ctx.clip();
@@ -1606,7 +1644,7 @@ function drawHead(ctx, P) {
 
 // ---------- Schulterpanzer ----------
 function drawShoulder(ctx, sx, sy, d, front, f) {
-  const r = d.extra === 'bigshoulders' ? 15.6 : 13.8;
+  const r = d.extra === 'bigshoulders' ? 18.2 : 16.4; // Smash-Proportion: uebergrosse Schulterkugeln
   const mat = materialForDesign(d);
   // Vier ueberlappende Lamellen mit dunklen Spalten: Schulter
   // bleibt beim Heben/Senken als eigenes Gelenk lesbar.
@@ -1630,7 +1668,7 @@ function drawShoulder(ctx, sx, sy, d, front, f) {
     ctx.beginPath(); ctx.moveTo(sx - rr * 0.45, yy + rr * 0.28);
     ctx.lineTo(sx + rr * 0.18, yy - rr * 0.18); ctx.stroke();
     ctx.restore(); }
-    ctx.strokeStyle = 'rgba(5,7,13,.92)'; ctx.lineWidth = 1.55; ctx.stroke();
+    ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; ctx.stroke();
   }
   ctx.strokeStyle = 'rgba(255,255,255,.68)'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.arc(sx, sy - 3, r - 1.5, Math.PI * 1.12, Math.PI * 1.58); ctx.stroke();
@@ -1818,9 +1856,9 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   ctx.shadowColor = LASER_WHIP_ART.coil;
   ctx.shadowBlur = (7 + 22 * glow) * pulse;
   for (const [rx, ry, w, col] of [
-      [11.5, 12.5, 4.6, LASER_WHIP_ART.deep],
-      [8.6, 9.6, 4.2, LASER_WHIP_ART.coil],
-      [5.4, 6.2, 3.6, LASER_WHIP_ART.core]]) {
+      [7.2, 7.8, 3.4, LASER_WHIP_ART.deep],
+      [5.2, 5.8, 3.0, LASER_WHIP_ART.coil],
+      [3.2, 3.7, 2.6, LASER_WHIP_ART.core]]) {
     ctx.strokeStyle = col; ctx.lineWidth = w;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, f * 0.16, 0, 7);
     ctx.stroke();
@@ -1828,7 +1866,7 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   if (glow) { // Timing-Aufleuchten: heller Aussenring
     ctx.strokeStyle = `rgba(224,242,254,${0.55 + 0.45 * pulse})`;
     ctx.lineWidth = 2.6; ctx.shadowBlur = 18 * glow;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 15.5, 16.5, f * 0.16, 0, 7);
+    ctx.beginPath(); ctx.ellipse(cx, cy, 10, 10.6, f * 0.16, 0, 7);
     ctx.stroke();
   }
   ctx.shadowBlur = 0;
@@ -1856,9 +1894,9 @@ export function drawCharacterBody(ctx, P) {
       if (charSpriteCache.size > 64) charSpriteCache.clear();
       spr = document.createElement('canvas');
       // Gross genug fuer Grab-Hand/Kanone: nichts abgeschnitten
-      spr.width = 640; spr.height = 360;
+      spr.width = 1280; spr.height = 720; // 3x Supersampling online-111
       const g = spr.getContext('2d');
-      g.scale(1.5, 1.5); g.translate(213 - P.cx, 80 - P.y);
+      g.scale(3, 3); g.translate(213 - P.cx, 80 - P.y);
       drawCharacterBodyDirect(g, P);
       if (P.tint > 0) { // leicht roetlich, nur Modell-Pixel
         g.globalCompositeOperation = 'source-atop';
@@ -2029,7 +2067,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
   // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
-  // online-110): stabile Atmung + Standbreite je Figur.
+  // online-111): stabile Atmung + Standbreite je Figur.
   const bob = pers.idleBob * (0.5 + 0.5 *
     Math.sin(t * Math.PI * 2 * pers.idleRate));
   ctx.save(); ctx.translate(x, y + bob * scale); ctx.scale(scale, scale);

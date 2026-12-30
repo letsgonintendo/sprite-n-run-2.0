@@ -54,7 +54,7 @@ ok(basic.includes('Smear/Multiples'),'Smear im Draw');
 ok(basic.includes('anim.smear'),'Smear an Strike gekoppelt');
 ok(!basic.includes('setLineDash([5, 5])'),'keine gestrichelte Hitbox-Linie');
 console.log('fighter-anim',n,'ok');
-// online-110 Charakter-Animationen wie Smash (Sakurai):
+// online-111 Charakter-Animationen wie Smash (Sakurai):
 // alle 19 eigene Persoenlichkeit, Idle stabil, Squash/
 // Stretch Volumenerhalt, Stepped statt Interpolation.
 import { CHAR_IDS, CHAR_ANIM, charAnimFor, characterAnimPose,
@@ -88,4 +88,4 @@ for (const id of CHAR_IDS) {
   ok(Math.abs(dmg.volume-1)<1e-9,id+' Damage Volumen');
 }
 ok(basic.includes('charAnim') && basic.includes('characterAnimPose(p'),'Draw nutzt Char-Anim');
-console.log('char-anim online-110',n,'ok');
+console.log('char-anim online-111',n,'ok');

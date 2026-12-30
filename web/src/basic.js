@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-110';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-111';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-110';
+  from './art.js?v=online-111';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-110';
-import { directPad } from './direct-controller.js?v=online-110';
+  from './online.js?v=online-111';
+import { directPad } from './direct-controller.js?v=online-111';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -876,7 +876,7 @@ export const SAKURAI_SPEC = Object.freeze({
   sweetspotBonusFrames: 1, crowdFactor: 0.7,
   bufferFrames: 6, jumpsquatFrames: 0,
   damagePoseSeconds: 0.28,
-  // online-110 (Sakurai Videos gesehen): Vibration Opfer >
+  // online-111 (Sakurai Videos gesehen): Vibration Opfer >
   // Angreifer, Hurtbox stabil (nur Bild), Boden horizontal /
   // Luft vertikal, Amplitude klingt ab + kameraabhaengig,
   // Angreifer kriecht minimal weiter, 4f-Blend in Damage-Pose.
@@ -884,7 +884,7 @@ export const SAKURAI_SPEC = Object.freeze({
   attackerCreepPx: 3, damageBlendFrames: 4,
   parryWindowFrames: 5, parryFreezeAttackerFrames: 11,
   parryFreezeDefenderFrames: 8,
-  // online-110 (Sakurai Visuals genau): Frame 1 springt
+  // online-111 (Sakurai Visuals genau): Frame 1 springt
   // schon 78 % in die Lead-in-Pose (Pose-Skip, Input sofort
   // sichtbar), Treffer bei 1/5-1/3 der Gesamtzeit, Rest
   // Follow-Through, Cancel-Fenster vor Idle (Eingabe wird
@@ -960,7 +960,7 @@ export function damagePoseBlend(p) {
   return Math.max(0, Math.min(1,
     age / (SAKURAI_SPEC.damageBlendFrames / FPS)));
 }
-// Bild-Wackeln NUR bei echtem Treffer (Leon online-110):
+// Bild-Wackeln NUR bei echtem Treffer (Leon online-111):
 // Whiff/Block/Clash setzen nie Shake. Deterministisch,
 // Richtung = Schlagrichtung, Amplitude nach Schaden.
 export const HIT_SHAKE_SPEC = Object.freeze({
@@ -1055,7 +1055,7 @@ export function cancelBufferOpen(p) {
   const cfg = attackTiming(p), age = cfg.time - p.attackT;
   return age >= sakuraiTimingFor(p.attackKind).cancelAtSeconds;
 }
-// Charakter-Animationen wie Smash (Leon online-110, Sakurai
+// Charakter-Animationen wie Smash (Leon online-111, Sakurai
 // Vorrang): Idle stabiler Ursprung, Lead-in Frame 1 extrem,
 // Attack-Pose Silhouette, Follow-Through erzaehlt, Damage
 // 3x3, Squash/Stretch mit Volumenerhalt (scaleX*scaleY ~ 1),
@@ -8405,7 +8405,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     if (heavy) { input.special = false; input.specialPressed = false; }
     return true;
   };
-  // Gehaltenen Gegner zuerst (online-110): Jede frische
+  // Gehaltenen Gegner zuerst (online-111): Jede frische
   // Richtung waere ein Wurf - kein anderer Zweig (Luft-
   // Anflug-Abbruch, Verteidigung, Detour) darf waehrend
   // des Haltens Richtung/Sprung ausgeben, sonst wirft der
@@ -8886,7 +8886,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
   // Angriffen kaputt, statt davor festzuhaengen - nur wenn
   // das Ziel wirklich dahinter liegt und kein Gegner nah ist.
-  // Frueh geprueft (online-110): Detour/Wand-Sprung/Rakete
+  // Frueh geprueft (online-111): Detour/Wand-Sprung/Rakete
   // ueberstimmten den Zweig sonst komplett (Bot oszillierte
   // vor der Wand, statt zu brechen oder zu klettern).
   if (profile.blockBreak && me.grounded && me.attackCd <= 0 &&
@@ -11689,7 +11689,7 @@ if (typeof document !== 'undefined') {
         ctx.translate(-cx, -(y + p.h / 2));
         ctx.save();
         ctx.lineCap = 'round';
-        // Bohr-Wirbel (Leon online-110, Sakurai/Ken): 5
+        // Bohr-Wirbel (Leon online-111, Sakurai/Ken): 5
         // Helix-Baender + Luftlinien um das Modell, exakt
         // gleicher Winkel wie Y-Drehung, Radius = Modell-
         // Bounds (Hitbox folgt Modell, kein Overlay-Glied).
@@ -13202,7 +13202,7 @@ if (typeof document !== 'undefined') {
           10 + ease * fx.radius * 0.55, 0, 7); ctx.fill();
       }
       ctx.lineCap = 'round';
-      // Ken/Sakurai Hit-Mark (Leon online-110): weisser
+      // Ken/Sakurai Hit-Mark (Leon online-111): weisser
       // Stern-Flash + Splitter + Speed-Linien, Groesse nach
       // Schaden. Drill: Spirale bohrt sich in den Gegner.
       {
