@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-116';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-117';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-116';
+  from './art.js?v=online-117';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-116';
-import { directPad } from './direct-controller.js?v=online-116';
+  from './online.js?v=online-117';
+import { directPad } from './direct-controller.js?v=online-117';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1872,7 +1872,7 @@ export function dodgeVisual(p) {
     depth: Math.sin(rotationY),
     // Dodge dreht den ganzen Koerper um dieselbe Achse:
     // jede halbe Drehung zeigt die andere Koerperhaelfte,
-    // hinterer Arm kommt nach vorne (Leon online-116).
+    // hinterer Arm kommt nach vorne (Leon online-117).
     ...wholeBodyTurnState(cosY < 0 ? 0.75 : 0.25, dir, dir),
     axis: DODGE_SPEC.axis };
 }
@@ -1884,7 +1884,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Ganzer Koerper, eine Achse (Leon online-116): Beim Drehen
+// Ganzer Koerper, eine Achse (Leon online-117): Beim Drehen
 // rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
 // dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
 // nur um ihr lokales Zentrum, sonst bliebe der hintere Arm
@@ -2000,6 +2000,9 @@ export function playerBodyBox(pl, x = pl.x) {
     y: pl.y + pl.h / 2 - whirl.bounds.h / 2,
     w: whirl.bounds.w, h: whirl.bounds.h };
   if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
+  if (pl.charId==='leon'){ // Hitbox auf Sprite angepasst, nicht kleiner, Scaling fest
+    const w=58,h=pl.ducking?72:109;
+    return {x:x+pl.w/2-w/2,y:pl.y+pl.h-h,w,h}; }
   if (pl.ducking) // Duck-Pose = Duck-Hitbox (Leon)
     return { x, y: pl.y + DUCK_TOP, w: pl.w, h: pl.h - DUCK_TOP };
   return { x, y: pl.y, w: pl.w, h: pl.h };

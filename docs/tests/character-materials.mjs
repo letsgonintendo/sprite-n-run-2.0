@@ -85,8 +85,8 @@ for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
      id + ': Extrempose segmentiert/opak');
 }
 console.log(`character-materials: ${n} checks ok, maxPortraitOps=${maxOps}`);
-// online-116
+// online-117
 import { MODEL_DETAIL } from '../src/art.js';
-ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-116 PBR Smash Realismus alle 19');
-ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-116 Paneele/Gelenke/Emissive/Sprung');
-console.log('model-detail online-116 ok');
+ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-117 PBR Smash Realismus alle 19');
+ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-117 Paneele/Gelenke/Emissive/Sprung');
+console.log('model-detail online-117 ok');

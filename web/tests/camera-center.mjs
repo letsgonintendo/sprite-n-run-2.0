@@ -114,6 +114,6 @@ for (const frag of ['cameraForPlayer(state.players[vp.player]',
 ok(!basic.includes('(target - current) * 0.22'), 'keine kamera-glaettung mehr');
 ok(html.includes('immer exakt in der Mitte seines Screens') ||
    html.includes('immer exakt in der Mitte seiner Hälfte'), 'hilfe mitte');
-ok(html.includes('online-116') && sw.includes('online-116') &&
-   basic.includes('online-116'), 'cache online-116');
+ok(html.includes('online-117') && sw.includes('online-117') &&
+   basic.includes('online-117'), 'cache online-117');
 console.log(`camera-center ${n} ok`);

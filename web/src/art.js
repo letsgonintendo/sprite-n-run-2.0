@@ -1874,6 +1874,15 @@ export function drawLaserWhipCoil(ctx, hip, f, t = 0, glow = 0) {
   ctx.beginPath(); ctx.ellipse(cx, cy, 2.6, 3.2, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
+// Laserpeitsche in der Hand gehalten (nicht Overlay): Carbon-Griff
+// in Greifhand, Energie tritt aus Griffspitze aus, Welle folgt Physik.
+export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.x,hand.y);ctx.rotate(f*0.5);
+ ctx.fillStyle='#111827';ctx.strokeStyle='#000';ctx.lineWidth=1.4;
+ ctx.beginPath();if(ctx.roundRect)ctx.roundRect(-4,-14,8,26,3);else ctx.rect(-4,-14,8,26);ctx.fill();ctx.stroke();
+ ctx.strokeStyle='#4b5563';ctx.lineWidth=1;
+ for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(-3.4,i*4.4-2);ctx.lineTo(3.4,i*4.4+2);ctx.stroke();}
+ ctx.shadowColor='#38bdf8';ctx.shadowBlur=10+4*Math.sin(t*14);
+ ctx.fillStyle='#e0f2fe';ctx.beginPath();ctx.arc(0,-14,3,0,7);ctx.fill();ctx.restore();}
 // ---------- Render-Sprites online-115 (Leon: Detailgrad
 // wie Bild 1 Leon-Sample im Spiel, alle 19, jeder auf seine
 // Art; Animationen umsetzbar mit Bild 1; logische Physik:
@@ -1914,7 +1923,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-116: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-117: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -1937,8 +1946,15 @@ function leonAtlasImg(){ if(typeof Image==='undefined')return null;
     _leonAtlas.img.onload=()=>{_leonAtlas.ok=true;};
     _leonAtlas.img.src=LEON_ATLAS.src;}
   return _leonAtlas.ok?_leonAtlas.img:null; }
-export function leonFrameFor(state,t=0){ const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
-  return a[Math.floor(t*12)%a.length]; }
+// online-117: festes Scaling, Hitbox = Sprite (nicht kleiner)
+export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,contentH:109,hitW:58,hitH:109,scaleFixed:true,feetAnchor:632/640,centerAnchor:0.5});
+export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18,upper:18,slam:16,spin:20,slide:14,grab:16,dodge:20,default:14});
+// Laufzyklus Kontakt-Abwaerts-Passing-Abstoss-Flug (Samus schwer, Sprint Flugphase)
+export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
+export function leonFrameBlend(state,t=0){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
+ const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default, u=t*fps, i=Math.floor(u)%a.length;
+ return {frame:a[i],next:a[(i+1)%a.length],frac:u-Math.floor(u),fps};}
+export function leonFrameFor(state,t=0){return leonFrameBlend(state,t).frame;}
 
 // online-115 separate FX-Assets (Wirbel/Laser/Blitz/Flamme/
 // Speedlines/Charge/Hit-Spark/Rauch), NICHT in Charakter-
@@ -2064,7 +2080,7 @@ function drawRenderCharacter(ctx, P, img) {
     - Math.min(4, footSpread * 0.05);
   const atlas = d.id==='leon' ? leonAtlasImg() : null;
   const frame = atlas ? leonFrameFor(P.animState||'idle', t) : -1;
-  const H = 116 - (P.drop || 0) * 0.55, W = atlas ? H : H * img.width / img.height;
+  const H = atlas ? LEON_SPRITE_SPEC.drawH : 116 - (P.drop || 0) * 0.55, W = atlas ? LEON_SPRITE_SPEC.drawW : H * img.width / img.height;
   const slideRot = P.slide ? -f * 1.32 * (P.slide.blend ?? 1) : 0;
   // Stoff/Haar ZUERST (hinter dem Koerper), Physik-Anker an
   // Schulter/Kopf, Wind aus Bewegung + Blickrichtung.
@@ -2092,7 +2108,12 @@ function drawRenderCharacter(ctx, P, img) {
   // Becken/Beine) mit Gewichts-Lag - schwere Platten
   // schwingen der Pose hinterher, Gelenke federn.
   if (atlas) { // online-115/116: ganzes Frame als EIN Koerper um die gemeinsame Y-Achse (Paper-Transform in basic.js um cx); vor der Kante Seite A, danach gespiegelte andere Koerperhaelfte Seite B, hinterer Arm vorne. Kein Teil dreht nur lokal.
-    ctx.drawImage(atlas,(frame%8)*640,Math.floor(frame/8)*640,640,640,-W/2,-H,W,H);
+    const bl=leonFrameBlend(P.animState||'idle',t);
+    const gait=(P.animState==='run'||P.animState==='sprint')?Math.sin(t*(P.animState==='sprint'?20:16)*Math.PI)*2.2:0;
+    ctx.translate(0,gait);
+    ctx.drawImage(atlas,(bl.frame%8)*640,Math.floor(bl.frame/8)*640,640,640,-W/2,-H,W,H);
+    if(bl.frac>0.55&&bl.next!==bl.frame){ctx.globalAlpha=(bl.frac-0.55)/0.45*0.85;
+      ctx.drawImage(atlas,(bl.next%8)*640,Math.floor(bl.next/8)*640,640,640,-W/2,-H,W,H);ctx.globalAlpha=1;}
   } else {
   const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
   for (let i = 0; i < bands.length - 1; i++) {
@@ -2113,8 +2134,8 @@ function drawRenderCharacter(ctx, P, img) {
     ctx.fillRect(-W / 2, -H, W, H); ctx.globalCompositeOperation = 'source-over'; }
   ctx.restore();
   drawFxAsset(ctx,P);
-  if (!atlas && P.whipState !== 'thrown')
-    drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
+  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
+  else if (P.backArm?.hand) drawLaserWhipGrip(ctx,P.backArm.hand,f,t);
   if (P.canDraw && P.drinkArm) P.canDraw(P.drinkArm.hand);
   return true;
 }
