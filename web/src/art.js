@@ -186,6 +186,38 @@ export const CHAR_MATERIALS = Object.freeze({
   rennfahrerin:{ armor:'carbon', secondary:'ceramic', under:'fabric', visor:'glass' },
   cyberpunk:   { armor:'carbon', secondary:'polished-metal', under:'fabric', visor:'glass' },
 });
+// Charakter-Animationen wie Smash (Leon online-109, Sakurai
+// Vorrang): Jede der 19 Figuren hat eigene Animations-
+// Persoenlichkeit - Standbreite, Idle-Atmung, Lean, Arm-
+// Schwung, Squash, Angriffs-Uebertreibung, Damage-Flinch.
+// Eigene Designs, keine Nintendo-Assets/-Posen kopiert.
+// Animation fuehrt immer die Figur selbst aus (Rig-Glieder),
+// nie ein Overlay. Idle bleibt stabiler Ursprung (Sakurai),
+// Uebertreibung kompensiert Informationsverlust.
+export const CHAR_ANIM = Object.freeze({
+  leon:        { stance:1.05, idleBob:1.6, idleRate:1.7, lean:1.10, armSwing:1.10, squash:1.00, exaggerate:1.12, flinch:1.00, style:'heroic' },
+  mori:        { stance:0.90, idleBob:0.8, idleRate:1.1, lean:0.75, armSwing:0.70, squash:0.70, exaggerate:0.85, flinch:1.10, style:'seated-calm' },
+  can:         { stance:1.15, idleBob:1.2, idleRate:1.3, lean:0.95, armSwing:1.15, squash:1.15, exaggerate:1.10, flinch:0.90, style:'heavy-brawler' },
+  marek:       { stance:1.10, idleBob:0.7, idleRate:1.0, lean:1.00, armSwing:0.80, squash:0.75, exaggerate:0.95, flinch:0.85, style:'disciplined' },
+  bollec:      { stance:0.92, idleBob:1.0, idleRate:1.9, lean:0.85, armSwing:0.95, squash:0.90, exaggerate:1.00, flinch:1.15, style:'nervous-quick' },
+  eduard:      { stance:1.25, idleBob:1.4, idleRate:1.2, lean:1.05, armSwing:1.25, squash:1.20, exaggerate:1.20, flinch:0.80, style:'powerhouse' },
+  astronaut:   { stance:1.00, idleBob:2.2, idleRate:0.9, lean:0.80, armSwing:0.85, squash:0.85, exaggerate:0.95, flinch:1.00, style:'floaty' },
+  ninja:       { stance:0.95, idleBob:0.9, idleRate:2.1, lean:1.25, armSwing:1.20, squash:1.10, exaggerate:1.15, flinch:1.05, style:'swift-low' },
+  cowboy:      { stance:1.18, idleBob:1.1, idleRate:1.1, lean:0.90, armSwing:1.05, squash:0.95, exaggerate:1.08, flinch:0.95, style:'relaxed-wide' },
+  waldlaeuferin:{ stance:0.96, idleBob:1.5, idleRate:1.6, lean:1.15, armSwing:1.10, squash:1.05, exaggerate:1.10, flinch:1.00, style:'agile' },
+  piratin:     { stance:1.08, idleBob:1.7, idleRate:1.4, lean:1.00, armSwing:1.18, squash:1.00, exaggerate:1.14, flinch:0.95, style:'swagger' },
+  ritter:      { stance:1.12, idleBob:0.8, idleRate:1.0, lean:0.95, armSwing:0.90, squash:0.80, exaggerate:1.05, flinch:0.82, style:'armored' },
+  roboter:     { stance:1.02, idleBob:0.5, idleRate:0.8, lean:0.85, armSwing:0.75, squash:0.60, exaggerate:0.92, flinch:0.75, style:'mechanical-stepped' },
+  magierin:    { stance:0.94, idleBob:2.0, idleRate:1.2, lean:0.90, armSwing:1.12, squash:0.95, exaggerate:1.12, flinch:1.12, style:'graceful' },
+  samurai:     { stance:1.06, idleBob:0.7, idleRate:1.0, lean:1.08, armSwing:0.95, squash:0.85, exaggerate:1.10, flinch:0.88, style:'precise' },
+  wikingerin:  { stance:1.20, idleBob:1.5, idleRate:1.25, lean:1.02, armSwing:1.22, squash:1.15, exaggerate:1.18, flinch:0.85, style:'berserk' },
+  detektiv:    { stance:0.98, idleBob:0.9, idleRate:1.3, lean:0.92, armSwing:0.88, squash:0.88, exaggerate:0.98, flinch:1.02, style:'observant' },
+  rennfahrerin:{ stance:0.97, idleBob:1.3, idleRate:2.0, lean:1.28, armSwing:1.15, squash:1.08, exaggerate:1.12, flinch:1.00, style:'aero-fast' },
+  cyberpunk:   { stance:1.04, idleBob:1.8, idleRate:2.2, lean:1.12, armSwing:1.20, squash:1.12, exaggerate:1.16, flinch:1.05, style:'electric' },
+});
+export function charAnimFor(id) {
+  return CHAR_ANIM[id] || CHAR_ANIM.astronaut;
+}
 export function materialForDesign(design, slot = 'armor') {
   return design?.materials?.[slot] ||
     CHAR_MATERIALS[design?.id]?.[slot] || 'brushed-metal';
@@ -1990,13 +2022,18 @@ function drawCharacterBodyDirect(ctx, P) {
 // Portrait fuer Auswahl/Foto: gleiche Figur, Idle-Pose.
 export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  const pers = charAnimFor(id);
+  // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
+  // online-109): stabile Atmung + Standbreite je Figur.
+  const bob = pers.idleBob * (0.5 + 0.5 *
+    Math.sin(t * Math.PI * 2 * pers.idleRate));
+  ctx.save(); ctx.translate(x, y + bob * scale); ctx.scale(scale, scale);
   const cx = 18, hip = { x: cx, y: 56 };
   drawCharacterBody(ctx, {
     design: d, f: 1, cx, y: 0, drop: 0, hip,
     shoulder: { x: cx + 8, y: 30 }, backShoulder: { x: cx - 11, y: 32 },
-    legs: [{ side: -1, knee: { x: cx - 7, y: 76 }, foot: { x: cx - 11, y: 93 } },
-           { side: 1, knee: { x: cx + 9, y: 76 }, foot: { x: cx + 15, y: 93 } }],
+    legs: [{ side: -1, knee: { x: cx - 7 * pers.stance, y: 76 }, foot: { x: cx - 11 * pers.stance, y: 93 } },
+           { side: 1, knee: { x: cx + 9 * pers.stance, y: 76 }, foot: { x: cx + 15 * pers.stance, y: 93 } }],
     backArm: { elbow: { x: cx - 25, y: 50 }, hand: { x: cx - 31, y: 70 } },
     cannon: { elbow: { x: cx + 23, y: 48 }, hand: { x: cx + 37, y: 64 } },
     headTilt: 0, t, handPose:{ action:'idle', t },

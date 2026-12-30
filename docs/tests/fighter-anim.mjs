@@ -54,3 +54,38 @@ ok(basic.includes('Smear/Multiples'),'Smear im Draw');
 ok(basic.includes('anim.smear'),'Smear an Strike gekoppelt');
 ok(!basic.includes('setLineDash([5, 5])'),'keine gestrichelte Hitbox-Linie');
 console.log('fighter-anim',n,'ok');
+// online-109 Charakter-Animationen wie Smash (Sakurai):
+// alle 19 eigene Persoenlichkeit, Idle stabil, Squash/
+// Stretch Volumenerhalt, Stepped statt Interpolation.
+import { CHAR_IDS, CHAR_ANIM, charAnimFor, characterAnimPose,
+  CHARACTER_ANIM_SPEC, setDamagePose } from '../src/basic.js';
+ok(CHAR_IDS.length===19,'19 Charaktere');
+ok(Object.keys(CHAR_ANIM).length===19,'19 Anim-Persoenlichkeiten');
+const styles=new Set(CHAR_IDS.map(id=>charAnimFor(id).style));
+ok(styles.size===19,'jeder Stil eigen');
+for (const id of CHAR_IDS) {
+  const idle=characterAnimPose({charId:id,face:1,grounded:true,vx:0},{t:1.25});
+  ok(idle.state==='idle' && idle.bob<=CHARACTER_ANIM_SPEC.idleBobMaxPx+1e-9,id+' Idle stabil');
+  ok(Math.abs(idle.volume-1)<1e-9,id+' Volumen erhalten');
+  ok(idle.stepped && idle.legSpread>0.8,id+' Stepped+Stand');
+  const run=characterAnimPose({charId:id,face:1,grounded:true,vx:380,runPhase:1.2},{t:1});
+  ok(run.state==='run' && run.lean>idle.lean,id+' Run Lean');
+  const jump=characterAnimPose({charId:id,face:1,grounded:false,vy:-600},{t:1});
+  const fall=characterAnimPose({charId:id,face:1,grounded:false,vy:700},{t:1});
+  ok(jump.state==='jump' && fall.state==='fall',id+' Jump/Fall');
+  ok(fall.squashY>=jump.squashY,id+' Fall Stretch');
+  const atk=characterAnimPose({charId:id,face:1,grounded:true,
+    attackKind:'ftilt',attackT:FIGHT.attacks.ftilt.time-0.01},{t:1});
+  ok(atk.state==='windup' && atk.silhouette>0.6,id+' Lead-in Frame1 extrem');
+  const key=characterAnimPose({charId:id,face:1,grounded:true,
+    attackKind:'ftilt',attackT:FIGHT.attacks.ftilt.time-
+    (FIGHT.attacks.ftilt.windup+FIGHT.attacks.ftilt.active*0.85)},{t:1});
+  ok(key.state==='attack' && key.silhouette>=0.99,id+' Attack Silhouette');
+  const victim={charId:id,face:1,grounded:true,x:0,y:0,w:44,h:92};
+  setDamagePose(victim,{x:22,y:10},20,1); victim.hitPoseT=0.20;
+  const dmg=characterAnimPose(victim,{t:1});
+  ok(dmg.state==='damage' && dmg.silhouette>0.8,id+' Damage 3x3 Pose');
+  ok(Math.abs(dmg.volume-1)<1e-9,id+' Damage Volumen');
+}
+ok(basic.includes('charAnim') && basic.includes('characterAnimPose(p'),'Draw nutzt Char-Anim');
+console.log('char-anim online-109',n,'ok');

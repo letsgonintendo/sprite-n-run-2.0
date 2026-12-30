@@ -6,8 +6,8 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-108';
-import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-109';
+import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
@@ -20,8 +20,8 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-108';
-export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
+  from './art.js?v=online-109';
+export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose, drawCyborgHand,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-108';
-import { directPad } from './direct-controller.js?v=online-108';
+  from './online.js?v=online-109';
+import { directPad } from './direct-controller.js?v=online-109';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -876,7 +876,7 @@ export const SAKURAI_SPEC = Object.freeze({
   sweetspotBonusFrames: 1, crowdFactor: 0.7,
   bufferFrames: 6, jumpsquatFrames: 0,
   damagePoseSeconds: 0.28,
-  // online-108 (Sakurai Videos gesehen): Vibration Opfer >
+  // online-109 (Sakurai Videos gesehen): Vibration Opfer >
   // Angreifer, Hurtbox stabil (nur Bild), Boden horizontal /
   // Luft vertikal, Amplitude klingt ab + kameraabhaengig,
   // Angreifer kriecht minimal weiter, 4f-Blend in Damage-Pose.
@@ -884,7 +884,7 @@ export const SAKURAI_SPEC = Object.freeze({
   attackerCreepPx: 3, damageBlendFrames: 4,
   parryWindowFrames: 5, parryFreezeAttackerFrames: 11,
   parryFreezeDefenderFrames: 8,
-  // online-108 (Sakurai Visuals genau): Frame 1 springt
+  // online-109 (Sakurai Visuals genau): Frame 1 springt
   // schon 78 % in die Lead-in-Pose (Pose-Skip, Input sofort
   // sichtbar), Treffer bei 1/5-1/3 der Gesamtzeit, Rest
   // Follow-Through, Cancel-Fenster vor Idle (Eingabe wird
@@ -960,7 +960,7 @@ export function damagePoseBlend(p) {
   return Math.max(0, Math.min(1,
     age / (SAKURAI_SPEC.damageBlendFrames / FPS)));
 }
-// Bild-Wackeln NUR bei echtem Treffer (Leon online-108):
+// Bild-Wackeln NUR bei echtem Treffer (Leon online-109):
 // Whiff/Block/Clash setzen nie Shake. Deterministisch,
 // Richtung = Schlagrichtung, Amplitude nach Schaden.
 export const HIT_SHAKE_SPEC = Object.freeze({
@@ -1054,6 +1054,107 @@ export function cancelBufferOpen(p) {
   if (!p || !(p.attackT > 0) || !p.attackKind) return false;
   const cfg = attackTiming(p), age = cfg.time - p.attackT;
   return age >= sakuraiTimingFor(p.attackKind).cancelAtSeconds;
+}
+// Charakter-Animationen wie Smash (Leon online-109, Sakurai
+// Vorrang): Idle stabiler Ursprung, Lead-in Frame 1 extrem,
+// Attack-Pose Silhouette, Follow-Through erzaehlt, Damage
+// 3x3, Squash/Stretch mit Volumenerhalt (scaleX*scaleY ~ 1),
+// Posen halten/UEbergaenge stehlen statt schleimiger
+// Interpolation (Stepped-Keyframes auf Frame-Raster).
+// Alle 19 Figuren eigene Persoenlichkeit (CHAR_ANIM in
+// art.js), Figur selbst animiert, kein Overlay, eigene
+// Assets. Rein visuell: Schaden/Recovery/Hitboxen gleich.
+export const CHARACTER_ANIM_SPEC = Object.freeze({
+  idleBobMaxPx: 2.4, idleStable: true, steppedFrames: true,
+  squashMax: 0.09, volumePreserved: true,
+  states: Object.freeze(['idle','run','jump','fall','land',
+    'windup','attack','followThrough','damage','duck']),
+});
+export function characterAnimPose(p, opts = {}) {
+  const pers = charAnimFor(p?.charId);
+  const t = Number.isFinite(opts.t) ? opts.t : 0;
+  const f = p?.face < 0 ? -1 : 1;
+  // Stepped: Zeit aufs 60fps-Frame-Raster quantisieren,
+  // Schluesselposen halten statt gleichmaessig zu gleiten.
+  const frame = Math.floor(t * FPS);
+  const stepped = frame / FPS;
+  let state = 'idle', bob = 0, lean = 0, armSwing = 0,
+    legSpread = pers.stance, squashY = 1, headTilt = 0,
+    silhouette = 0.35;
+  if (p?.hitPoseT > 0 && p?.hitPose) {
+    state = 'damage';
+    const blend = damagePoseBlend(p);
+    const amp = p.hitPose.amp * pers.flinch * blend;
+    lean = p.hitPose.dir * amp * 7;
+    bob = amp * (p.hitPose.zone === 'low' ? 4 : 1.5);
+    armSwing = amp * 1.2; legSpread = pers.stance * (1 + amp * 0.18);
+    squashY = 1 - Math.min(CHARACTER_ANIM_SPEC.squashMax,
+      p.hitPose.squash * pers.squash * blend);
+    headTilt = p.hitPose.headTilt * pers.flinch * blend;
+    silhouette = 0.55 + amp * 0.45;
+  } else if (p?.attackT > 0 && p?.attackKind) {
+    const pose = attackPose(p);
+    state = pose.phase === 'anticipation' ? 'windup'
+      : pose.phase === 'recover' ? 'followThrough' : 'attack';
+    const ex = pers.exaggerate;
+    lean = f * pose.body * 8 * pers.lean * ex;
+    bob = pose.crouch * 5 * pers.squash - pose.key * 3;
+    armSwing = Math.abs(pose.ext) * pers.armSwing * ex;
+    legSpread = pers.stance * (1 + Math.abs(pose.body) * 0.16);
+    squashY = Math.max(1 - CHARACTER_ANIM_SPEC.squashMax,
+      Math.min(1 + CHARACTER_ANIM_SPEC.squashMax,
+        (pose.elasticY || 1) ** pers.squash));
+    headTilt = f * pose.body * 0.16 * ex;
+    silhouette = Math.max(0.4, pose.silhouette || Math.abs(pose.ext));
+  } else if (p?.ducking) {
+    state = 'duck'; bob = 7 * pers.squash;
+    legSpread = pers.stance * 1.22; armSwing = 0.3;
+    squashY = 1 - 0.055 * pers.squash; silhouette = 0.5;
+  } else if ((p?.landPulse || 0) > 0.05 && p?.grounded) {
+    state = 'land';
+    const k = Math.sin(Math.min(1, p.landPulse) * Math.PI);
+    bob = k * 8 * pers.squash; legSpread = pers.stance * (1 + k * 0.2);
+    armSwing = k * pers.armSwing;
+    squashY = 1 - Math.min(CHARACTER_ANIM_SPEC.squashMax,
+      0.07 * pers.squash * k);
+    silhouette = 0.55;
+  } else if (!p?.grounded) {
+    const rising = (p?.vy || 0) < -40;
+    state = rising ? 'jump' : 'fall';
+    const stretch = Math.max(-0.05, Math.min(0.06,
+      (p?.vy || 0) / 9000)) * pers.squash;
+    squashY = 1 + stretch;
+    lean = f * (rising ? 2.5 : 4) * pers.lean;
+    armSwing = pers.armSwing; legSpread = pers.stance * 1.08;
+    bob = rising ? -2 : 1; silhouette = 0.65;
+  } else if (Math.abs(p?.vx || 0) > 30) {
+    state = 'run';
+    const phase = p?.runPhase || stepped * 10;
+    // Stepped Gait: Bob/Schwung auf Keyframes gerastet.
+    const key = Math.round(Math.sin(phase) * 4) / 4;
+    bob = Math.abs(key) * (2 + 2.5 * pers.squash);
+    lean = f * (3 + Math.min(6, Math.abs(p.vx) / 90)) * pers.lean;
+    armSwing = Math.abs(key) * pers.armSwing;
+    legSpread = pers.stance * (1 + Math.abs(key) * 0.12);
+    squashY = 1 - 0.03 * pers.squash * Math.abs(key);
+    silhouette = 0.6;
+  } else {
+    // Idle: stabiler Ursprung, nur kleine Atmung (Sakurai:
+    // Idle ist Nullposition, Abweichung muss lesbar sein).
+    const breath = Math.sin(stepped * Math.PI * 2 * pers.idleRate);
+    bob = Math.min(CHARACTER_ANIM_SPEC.idleBobMaxPx,
+      pers.idleBob) * (0.5 + 0.5 * breath);
+    lean = f * 0.8 * pers.lean;
+    armSwing = 0.12 * pers.armSwing * breath;
+    squashY = 1 - 0.012 * pers.squash * (0.5 + 0.5 * breath);
+    silhouette = 0.35;
+  }
+  // Volumenerhalt: Breite kompensiert Hoehe (Masse bleibt).
+  const squashX = 1 / Math.sqrt(Math.max(0.5, squashY));
+  return { state, style: pers.style, personality: pers,
+    frame, stepped: true, bob, lean, armSwing, legSpread,
+    squashY, squashX, volume: squashX * squashX * squashY,
+    headTilt, silhouette, exaggerate: pers.exaggerate };
 }
 // Mini-Gegner (Leon, 2026-12-29): 1:1 unser Moveset, aber nur
 // halb so stark wie ein normaler Character. Jeder Moveset-
@@ -8304,7 +8405,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     if (heavy) { input.special = false; input.specialPressed = false; }
     return true;
   };
-  // Gehaltenen Gegner zuerst (online-108): Jede frische
+  // Gehaltenen Gegner zuerst (online-109): Jede frische
   // Richtung waere ein Wurf - kein anderer Zweig (Luft-
   // Anflug-Abbruch, Verteidigung, Detour) darf waehrend
   // des Haltens Richtung/Sprung ausgeben, sonst wirft der
@@ -8785,7 +8886,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
   // Angriffen kaputt, statt davor festzuhaengen - nur wenn
   // das Ziel wirklich dahinter liegt und kein Gegner nah ist.
-  // Frueh geprueft (online-108): Detour/Wand-Sprung/Rakete
+  // Frueh geprueft (online-109): Detour/Wand-Sprung/Rakete
   // ueberstimmten den Zweig sonst komplett (Bot oszillierte
   // vor der Wand, statt zu brechen oder zu klettern).
   if (profile.blockBreak && me.grounded && me.attackCd <= 0 &&
@@ -11096,6 +11197,7 @@ if (typeof document !== 'undefined') {
       const drink = (p.drinkT || 0) > 0 ? drinkPose(p) : null;
       const toScreen = pt => ({ x: pt.x + shift - camX, y: pt.y });
       const anim = attackPose(p);
+      const charAnim = characterAnimPose(p, { t: state.t });
       const whirlVis = upWhirlVisual(p);
       const swingPose = kind === 'upswing' ? upSwingPose(p) : null;
       const chopPose = (kind === 'ftilt' || kind === 'dash')
@@ -11138,8 +11240,8 @@ if (typeof document !== 'undefined') {
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).
       const lean = kind === 'upwhirl' || kind === 'sidewhirl' || kind === 'upswing' ? 0
         : kind && kind !== 'slide'
-        ? f * anim.body * (kind === 'dash' ? 11 : 8)
-        : p._visLean;
+        ? f * anim.body * (kind === 'dash' ? 11 : 8) * charAnim.exaggerate
+        : p._visLean + charAnim.lean * 0.35;
       const cx = x + p.w / 2 + lean;
       // Sprung-Hocke (Leon): Absprung erkennen, Hocke -> Abstoss.
       if (p._visWasGrounded && !p.grounded && p.vy < -180) p._visJumpT = 0;
@@ -11157,7 +11259,7 @@ if (typeof document !== 'undefined') {
       p._visDrop = (p._visDrop || 0) + (dropTarget - (p._visDrop || 0)) * visK(24);
       const drop = kind === 'upwhirl' || kind === 'sidewhirl' || kind === 'upswing' ? 0
         : p._visDrop + bob + landCrouch * 9 + jumpCrouch * 5
-        + (kind ? anim.crouch * 6 - anim.key * 3 : 0);
+        + (kind ? anim.crouch * 6 - anim.key * 3 : charAnim.bob);
       const shoulder = { x: cx + f * (6 + runAmp * (2 + 5 * sprintF)),
         y: y + DUMMY.shoulderY + drop };
       const hip = { x: cx - f * runAmp * (1 + 4 * sprintF),
@@ -11243,6 +11345,11 @@ if (typeof document !== 'undefined') {
         return { knee, foot };
       };
       const legs = [-1, 1].map(side => ({ side, ...legPose(side) }));
+      if (!kind && p.grounded) for (const leg of legs) {
+        leg.foot.x = hip.x + (leg.foot.x - hip.x) * charAnim.legSpread;
+        leg.knee.x = hip.x + (leg.knee.x - hip.x) *
+          (1 + (charAnim.legSpread - 1) * 0.5);
+      }
       if (p.ledgeHang || p.edgePullT > 0) { // Hang: Beine baumeln
         const sway = Math.sin((p.ledgeT || 0) * 3.2) * 5;
         legs.forEach((leg, i) => {
@@ -11467,6 +11574,11 @@ if (typeof document !== 'undefined') {
             y: backShoulder.y + 18 - 22 * liftK + 16 * slamK };
         }
       }
+      if (!kind && !p.holding && !p.climbing && !p.ledgeHang) {
+        const sw = charAnim.armSwing * 5;
+        backHand.x -= f * sw; backHand.y += Math.abs(sw) * 0.4;
+        hand.x += f * sw * 0.7; hand.y -= Math.abs(sw) * 0.3;
+      }
       const design = charArt(p.charId, p.id);
       // Fanghand / Einstecken: eigener Arm (Leon-Regel)
       const pocket = !drink && (p.pocketT || 0) > 0 ? pocketPose(p) : null;
@@ -11514,7 +11626,7 @@ if (typeof document !== 'undefined') {
           0.055 * Math.sin(Math.min(1, p.landPulse || 0) * Math.PI)
         : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000)))
         - hitSquash - (p.hitAnimT > 0 ? (p.hitPose?.squash || 0) * Math.sin(Math.PI * Math.min(1, p.hitAnimT / 0.28)) : 0) // Treffer staucht den Character selbst (Damage-Pose 3x3)
-        + (kind ? (anim.elasticY||1)-1 : 0);
+        + (charAnim.squashY - 1);
       // Arm-Animationen in Arm-Tiefe (Leon 2026-12-29):
       // Was der hintere Arm tut, laeuft hinter dem Koerper,
       // was der vordere tut, vor dem Koerper - auch die
@@ -11577,7 +11689,7 @@ if (typeof document !== 'undefined') {
         ctx.translate(-cx, -(y + p.h / 2));
         ctx.save();
         ctx.lineCap = 'round';
-        // Bohr-Wirbel (Leon online-108, Sakurai/Ken): 5
+        // Bohr-Wirbel (Leon online-109, Sakurai/Ken): 5
         // Helix-Baender + Luftlinien um das Modell, exakt
         // gleicher Winkel wie Y-Drehung, Radius = Modell-
         // Bounds (Hitbox folgt Modell, kein Overlay-Glied).
@@ -11769,7 +11881,7 @@ if (typeof document !== 'undefined') {
         whipGlow: lassoTimingGlow(state, p).intensity,
         bound: p.heldBy >= 0 || !!p.whipBound,
         drinkPhase: drink ? drink.progress : 0,
-        headTilt: drink ? drink.headTilt : p.hitAnimT > 0 && p.hitPose ? p.hitPose.headTilt * Math.min(1, p.hitAnimT / 0.28) : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
+        headTilt: drink ? drink.headTilt : charAnim.headTilt + (p.hitAnimT > 0 && p.hitPose ? p.hitPose.headTilt * Math.min(1, p.hitAnimT / 0.28) : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0)),
         // Gegentreffer: Character blinkt selbst rot auf
         // (nur Modell-Pixel, keine Linie/Outline aussen).
         tint: p.damageTintT > 0
@@ -13090,7 +13202,7 @@ if (typeof document !== 'undefined') {
           10 + ease * fx.radius * 0.55, 0, 7); ctx.fill();
       }
       ctx.lineCap = 'round';
-      // Ken/Sakurai Hit-Mark (Leon online-108): weisser
+      // Ken/Sakurai Hit-Mark (Leon online-109): weisser
       // Stern-Flash + Splitter + Speed-Linien, Groesse nach
       // Schaden. Drill: Spirale bohrt sich in den Gegner.
       {
