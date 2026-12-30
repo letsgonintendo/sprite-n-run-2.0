@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-118';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-119';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-118';
+  from './art.js?v=online-119';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-118';
-import { directPad } from './direct-controller.js?v=online-118';
+  from './online.js?v=online-119';
+import { directPad } from './direct-controller.js?v=online-119';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -1872,7 +1872,7 @@ export function dodgeVisual(p) {
     depth: Math.sin(rotationY),
     // Dodge dreht den ganzen Koerper um dieselbe Achse:
     // jede halbe Drehung zeigt die andere Koerperhaelfte,
-    // hinterer Arm kommt nach vorne (Leon online-118).
+    // hinterer Arm kommt nach vorne (Leon online-119).
     ...wholeBodyTurnState(cosY < 0 ? 0.75 : 0.25, dir, dir),
     axis: DODGE_SPEC.axis };
 }
@@ -1884,7 +1884,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Ganzer Koerper, eine Achse (Leon online-118): Beim Drehen
+// Ganzer Koerper, eine Achse (Leon online-119): Beim Drehen
 // rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
 // dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
 // nur um ihr lokales Zentrum, sonst bliebe der hintere Arm
@@ -2001,7 +2001,7 @@ export function playerBodyBox(pl, x = pl.x) {
     w: whirl.bounds.w, h: whirl.bounds.h };
   if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
   if (pl.charId==='leon'){ // Hitbox auf Sprite angepasst, nicht kleiner, Scaling fest
-    const w=116,h=pl.ducking?72:109; // online-118 Hitbox=Animationsbox breit, kein Loopen/Clipping in zu kleiner Box
+    const w=116,h=pl.ducking?72:109; // online-119 Hitbox=Animationsbox breit, kein Loopen/Clipping in zu kleiner Box
     return {x:x+pl.w/2-w/2,y:pl.y+pl.h-h,w,h}; }
   if (pl.ducking) // Duck-Pose = Duck-Hitbox (Leon)
     return { x, y: pl.y + DUCK_TOP, w: pl.w, h: pl.h - DUCK_TOP };
@@ -11927,18 +11927,24 @@ if (typeof document !== 'undefined') {
           ? { elbow: slide.supportElbow, hand: slide.supportHand }
           : { elbow, hand },
         slide, handPose,
-        animState: slide ? 'slide' : p.climbing ? 'ladder'
+        // online-119 Einzel-Audit aller alten Animationen:
+        // jeder Move eigener State, Dodge/Ball/Laden/Hurt
+        // fehlten bzw. fielen auf 'side' zurueck.
+        animState: slide ? 'slide' : p.dodgeT > 0 ? 'dodge'
+          : p.football || p.doubleBall ? 'ball'
+          : p.climbing ? 'ladder'
           : p.ledgeHang || p.edgePullT > 0 ? 'edge'
           : drink ? 'drink' : p.eatT > 0 ? 'eat'
+          : p.charging ? 'charge'
           : p.shielding ? 'shield' : p.ducking ? 'duck'
           : p.wallSliding ? 'wall' : p.poundPhase ? 'pound'
-          : kind === 'upwhirl' || kind === 'nair' ? 'spin'
-          : kind === 'upswing' ? 'slam' : kind === 'grab' ? 'grab'
-          : kind === 'charge' ? 'charge' : kind === 'missile' ? 'rocket'
-          : kind === 'bomb' ? 'bomb' : kind === 'jab' || kind === 'jab2' || kind === 'jab3' ? 'jab'
-          : kind ? 'side' : p.damageTintT > 0 ? 'hurt'
+          : kind && p.attackT > 0 ? kind
+          : p.hitAnimT > 0 || p.damageTintT > 0 ? 'hurt'
           : !p.grounded ? (p.vy < -40 ? 'jump' : 'fall')
           : Math.abs(p.vx) > 260 ? 'sprint' : Math.abs(p.vx) > 30 ? 'run' : 'idle',
+        animProgress: kind && p.attackT > 0
+          ? Math.max(0,Math.min(1,(attackTiming(p).time-p.attackT)/attackTiming(p).time))
+          : p.dodgeT > 0 ? Math.max(0,Math.min(1,1-p.dodgeT/0.48)) : null,
         turn: paperVis,
         whipState: (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) ? 'thrown' : 'coil',
         whipGlow: lassoTimingGlow(state, p).intensity,

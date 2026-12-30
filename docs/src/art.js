@@ -1908,9 +1908,22 @@ export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
     shield:[75,76,77],dodge:[78,79,80,81,82,83],hurt:[84,85,86],jab:[24,25,26,27,28,29],
     side:[30,31,32,33,34,35],upper:[36,37,38,39,40,41],slam:[42,43,44,45,46,47],
     spin:[48,49,50,51,52,53],slide:[54,55,56,57,58,59],pound:[60,61,62,63,64,65],
-    grab:[66,67,68,69,70,71],charge:[24,25],fire:[26,27,28],rocket:[38,39,40],bomb:[62,63,64],
+    grab:[66,67,68,69,70,71],charge:[24,25,26,27,28,29],fire:[25,26,27,28,29,24],rocket:[37,38,39,40,27,28],bomb:[60,61,62,63,64,65],
     launch:[87,88,89],dizzy:[84,85],ko:[87,88,89],victory:[90,91,92],taunt:[90,91],
-    drink:[93,94,95],eat:[93,94],ladder:[6,7,8,9],edge:[66,67],float:[21,22],respawn:[0,1]})});
+    drink:[93,94,95],eat:[93,94],ladder:[6,7,8,9],edge:[66,67],float:[21,22],respawn:[0,1],
+    // online-119 Einzel-Audit: jeder alte Move eigene Sequenz
+    // (Lead-in->Key->Follow), kein Sammel-'side' mehr.
+    ftilt:[30,31,32,33,34,35],dash:[12,30,31,32,34,35],
+    jab2:[25,26,27,28,29,24],jab3:[24,30,31,32,33,35],
+    uppercut:[36,37,38,39,40,41],up:[36,38,39,40,41,37],
+    upswing:[42,43,44,45,46,47],upwhirl:[48,49,50,51,52,53],
+    sidewhirl:[53,52,51,50,49,48],nair:[48,50,52,53,51,49],
+    fair:[30,31,54,32,33,35],bair:[35,34,33,32,31,30],
+    uair:[36,39,40,41,38,37],dair:[60,61,62,63,64,65],
+    missile:[37,38,39,40,27,28],screw:[80,81,82,83,80,81],
+    neutralkick:[48,49,50,51,52,53],spike:[60,61,62,63,64,65]})});
+export const LEON_MOVE_AUDIT=Object.freeze(Object.fromEntries(
+ ['side','jab','uppercut','jab2','jab3','ftilt','dash','up','upswing','upwhirl','sidewhirl','slide','dair','nair','fair','bair','uair','charge','missile','screw','bomb','grab'].map(k=>[k,Object.freeze({anim:k==='side'?'side':k,bodyOnly:true,phaseDriven:true,leadInFrame1:true,followThrough:true})])));
 
 // online-115 Koerperteile als einzelne Rig-Objekte: jedes Teil
 // folgt der Animation, kann ein-/ausgeblendet werden (z.B.
@@ -1923,7 +1936,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-118: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-119: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -1946,14 +1959,19 @@ function leonAtlasImg(){ if(typeof Image==='undefined')return null;
     _leonAtlas.img.onload=()=>{_leonAtlas.ok=true;};
     _leonAtlas.img.src=LEON_ATLAS.src;}
   return _leonAtlas.ok?_leonAtlas.img:null; }
-// online-118: festes Scaling, Hitbox = Sprite (nicht kleiner)
-// online-118: Animationsbox = Hitbox, breit genug fuer jeden Frame (max. Inhalt ~107px), Scaling unveraendert 116
+// online-119: festes Scaling, Hitbox = Sprite (nicht kleiner)
+// online-119: Animationsbox = Hitbox, breit genug fuer jeden Frame (max. Inhalt ~107px), Scaling unveraendert 116
 export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,animBoxW:116,animBoxH:116,contentH:109,hitW:116,hitH:109,hitboxCoversAnimBox:true,scaleFixed:true,feetAnchor:632/640,centerAnchor:0.5});
 export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18,upper:18,slam:16,spin:20,slide:14,grab:16,dodge:20,default:14});
 // Laufzyklus Kontakt-Abwaerts-Passing-Abstoss-Flug (Samus schwer, Sprint Flugphase)
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
-export function leonFrameBlend(state,t=0){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
- const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default, u=t*fps, i=Math.floor(u)%a.length;
+export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
+ const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
+ // online-119: Angriffe phasengetrieben statt Weltzeit-Loop:
+ // Progress 0..1 bildet Lead-in(0-1)->Key(2-3)->Follow(4-5) ab.
+ if(progress!=null&&Number.isFinite(progress)){const u=Math.max(0,Math.min(.999,progress))*a.length,i=Math.floor(u);
+  return {frame:a[i],next:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
+ const u=t*fps, i=Math.floor(u)%a.length;
  return {frame:a[i],next:a[(i+1)%a.length],frac:u-Math.floor(u),fps};}
 export function leonFrameFor(state,t=0){return leonFrameBlend(state,t).frame;}
 
@@ -2109,7 +2127,7 @@ function drawRenderCharacter(ctx, P, img) {
   // Becken/Beine) mit Gewichts-Lag - schwere Platten
   // schwingen der Pose hinterher, Gelenke federn.
   if (atlas) { // online-115/116: ganzes Frame als EIN Koerper um die gemeinsame Y-Achse (Paper-Transform in basic.js um cx); vor der Kante Seite A, danach gespiegelte andere Koerperhaelfte Seite B, hinterer Arm vorne. Kein Teil dreht nur lokal.
-    const bl=leonFrameBlend(P.animState||'idle',t);
+    const bl=leonFrameBlend(P.animState||'idle',t,P.animProgress);
     const gait=(P.animState==='run'||P.animState==='sprint')?Math.sin(t*(P.animState==='sprint'?20:16)*Math.PI)*2.2:0;
     ctx.translate(0,gait);
     ctx.drawImage(atlas,(bl.frame%8)*640,Math.floor(bl.frame/8)*640,640,640,-W/2,-H,W,H);
