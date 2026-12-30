@@ -1,7 +1,9 @@
 // Sakurai/Smash (Leon 2026-12-30): Hitstop, Damage 3x3, Motion 4 Teile
 import assert from 'node:assert';
 import { SAKURAI_SPEC, hitstopFramesFor, damagePoseFor,
-  sakuraiMotionPhase, attackPose, FIGHT, MOVE } from '../src/basic.js';
+  sakuraiMotionPhase, attackPose, FIGHT, MOVE,
+  hitFxSpec, spawnHitFx, triggerHitShake, hitShakeOffset,
+  HIT_SHAKE_SPEC } from '../src/basic.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 ok(hitstopFramesFor(6)>=2 && hitstopFramesFor(6)<hitstopFramesFor(14),'Hitstop steigt mit Schaden');
 ok(hitstopFramesFor(14)<hitstopFramesFor(60),'Heavy < Max');
@@ -25,4 +27,16 @@ ok(sakuraiMotionPhase(mk('ftilt',FIGHT.attacks.ftilt.time-0.02))==='followThroug
 ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup*0.98)).ext<-0.55,'Windup extrem');
 ok(MOVE.jumpBuffer===0.10 && SAKURAI_SPEC.bufferFrames===6,'Buffer 6 Frames');
 ok(SAKURAI_SPEC.jumpsquatFrames===0,'kein Jumpsquat-Delay');
+// online-105 Ken/Drill
+ok(hitstopFramesFor(3.5,{drill:true})>hitstopFramesFor(3.5),'Drill Hitstop Ken-Multiplikator');
+ok(hitstopFramesFor(3.5,{drill:true,drillFinal:true})>=hitstopFramesFor(3.5,{drill:true}),'Drill Final >= Drill');
+ok(hitFxSpec(3.5,{drill:true}).style==='drill' && hitFxSpec(3.5,{drill:true}).spiralTurns>0,'Drill Fx Spirale');
+ok(hitFxSpec(20).style==='heavy','Heavy Fx');
+ok(hitFxSpec(3.5,{drill:true}).sparks>hitFxSpec(3.5).sparks,'Drill mehr Funken');
+const st={players:[{},{}],hitFx:[]};
+ok(hitShakeOffset(st).x===0 && triggerHitShake(st,0,1)===0,'kein Schaden kein Shake (Whiff)');
+const fx=spawnHitFx(st,{x:0,y:0,w:44,h:92},3.5,1,{drill:true,rotation:1});
+ok(fx.drill && fx.rotation===1 && st.hitShakeT>0,'Drill-Treffer Shake+Fx');
+ok(Math.abs(hitShakeOffset(st).x)+Math.abs(hitShakeOffset(st).y)>0,'Shake Offset aktiv');
+ok(HIT_SHAKE_SPEC.maxAmp<=11,'Shake gedeckelt');
 console.log('sakurai-smash',n,'ok');

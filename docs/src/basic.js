@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-104';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-105';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-104';
+  from './art.js?v=online-105';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-104';
-import { directPad } from './direct-controller.js?v=online-104';
+  from './online.js?v=online-105';
+import { directPad } from './direct-controller.js?v=online-105';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -532,7 +532,7 @@ export const SOUND_AUDIT = Object.freeze({
   seitenhieb:'sidechop', neutralTritt:'neutralkick',
   uppercut:'uppercut', hochSchwung:'upswing',
   hochSlam:'upswingslam', wirbel:'upwhirl',
-  wirbelFinisher:'upwhirlfinisher', spike:'dair',
+  wirbelFinisher:'upwhirlfinisher', wirbelBohrTreffer:'drillhit', spike:'dair',
   spikeBounce:'spikebounce', smash:'smash', whiff:'whiff',
   rakete:'missile', bombe:'bomb', bombenAbpraller:'bombbounce',
   explosion:'explosion', ladungSpeichern:'chargestore',
@@ -861,6 +861,9 @@ export const SAKURAI_SPEC = Object.freeze({
   hitstopBaseFrames: 2, hitstopPerDamage: 0.22,
   hitstopMinFrames: 2, hitstopMaxFrames: 9,
   projectileFactor: 0.6, electricFactor: 1.3,
+  // Ken (Smash): Freeze/Hitlag-Multiplikator ~1,8x macht
+  // Treffer maechtig, ohne Schaden/Recovery zu aendern.
+  drillFactor: 1.8, drillFinalFactor: 2.2, heavyFactor: 1.35,
   sweetspotBonusFrames: 1, crowdFactor: 0.7,
   bufferFrames: 6, jumpsquatFrames: 0,
   damagePoseSeconds: 0.28 });
@@ -870,6 +873,9 @@ export function hitstopFramesFor(damage = 0, opts = {}) {
     damage * SAKURAI_SPEC.hitstopPerDamage;
   if (opts.projectile) f *= SAKURAI_SPEC.projectileFactor;
   if (opts.electric) f *= SAKURAI_SPEC.electricFactor;
+  if (opts.drill) f *= opts.drillFinal
+    ? SAKURAI_SPEC.drillFinalFactor : SAKURAI_SPEC.drillFactor;
+  else if (opts.heavy) f *= SAKURAI_SPEC.heavyFactor;
   if (opts.sweetspot) f += SAKURAI_SPEC.sweetspotBonusFrames;
   if ((opts.players || 2) > 2) f *= SAKURAI_SPEC.crowdFactor;
   return Math.max(SAKURAI_SPEC.hitstopMinFrames,
@@ -882,6 +888,34 @@ export function applyHitstop(state, damage, opts = {}) {
     { players: state?.players?.length, ...opts });
   if (sec > 0) state.hitstopT = Math.max(state.hitstopT || 0, sec);
   return sec;
+}
+// Bild-Wackeln NUR bei echtem Treffer (Leon online-105):
+// Whiff/Block/Clash setzen nie Shake. Deterministisch,
+// Richtung = Schlagrichtung, Amplitude nach Schaden.
+export const HIT_SHAKE_SPEC = Object.freeze({
+  seconds: 0.22, baseAmp: 2.5, perDamage: 0.22, maxAmp: 11,
+  drillBonus: 3, heavyBonus: 2.5 });
+export function triggerHitShake(state, damage, dir = 1, opts = {}) {
+  if (!state || !(damage > 0)) return 0;
+  const amp = Math.min(HIT_SHAKE_SPEC.maxAmp,
+    HIT_SHAKE_SPEC.baseAmp + damage * HIT_SHAKE_SPEC.perDamage +
+    (opts.drill ? HIT_SHAKE_SPEC.drillBonus : 0) +
+    (opts.heavy || opts.sweetspot || opts.spike
+      ? HIT_SHAKE_SPEC.heavyBonus : 0));
+  state.hitShakeT = HIT_SHAKE_SPEC.seconds;
+  state.hitShakeAmp = Math.max(state.hitShakeAmp || 0, amp);
+  state.hitShakeDir = dir < 0 ? -1 : 1;
+  state.hitShakeCount = (state.hitShakeCount || 0) + 1;
+  return amp;
+}
+export function hitShakeOffset(state) {
+  const t = state?.hitShakeT || 0;
+  if (!(t > 0)) return { x:0, y:0 };
+  const u = Math.min(1, t / HIT_SHAKE_SPEC.seconds);
+  const amp = (state.hitShakeAmp || 0) * u * u;
+  const ph = (HIT_SHAKE_SPEC.seconds - t) * 95;
+  return { x: Math.sin(ph) * amp * (state.hitShakeDir || 1),
+    y: Math.cos(ph * 1.31) * amp * 0.62 };
 }
 // Damage-Pose 3x3 (Sakurai "Damage Animations"): Zone aus
 // Trefferhoehe, Groesse aus Schaden. Rein visuell, Hitbox
@@ -5480,16 +5514,25 @@ export function triggerClash(state, a, b) {
 // Schaden (gedeckelt). Rein visuell: keine Mechanik-,
 // Balance- oder Physik-Aenderung, deterministisch (kein
 // Zufall, Online-Lockstep bleibt synchron).
-export function hitFxSpec(percentDamage = 10) {
+export function hitFxSpec(percentDamage = 10, opts = {}) {
   const d = Math.max(0, Math.min(60, percentDamage || 0));
   const k = d / 60;
-  return { duration: 0.34 + k * 0.26, radius: 34 + k * 52,
-    sparks: Math.round(6 + k * 8), ring: 20 + k * 34,
-    font: Math.round(17 + k * 13) };
+  const drill = !!opts.drill, heavy = !!opts.heavy ||
+    d >= 14 || !!opts.sweetspot || !!opts.spike;
+  return { duration: 0.34 + k * 0.26 + (drill ? 0.10 : 0),
+    radius: (34 + k * 52) * (drill ? 1.25 : heavy ? 1.18 : 1),
+    sparks: Math.round(6 + k * 8) + (drill ? 10 : heavy ? 5 : 0),
+    ring: (20 + k * 34) * (drill ? 1.2 : 1),
+    font: Math.round(17 + k * 13),
+    style: drill ? 'drill' : heavy ? 'heavy' : 'normal',
+    shards: drill ? 12 : heavy ? 9 : 5,
+    speedLines: drill ? 14 : heavy ? 10 : 6,
+    spiralTurns: drill ? 2.5 : 0,
+    flash: drill || heavy ? 1 : 0.7 };
 }
 export function spawnHitFx(state, victim, percentDamage, dir = 1, opts = {}) {
   if (!state || !victim || !(percentDamage > 0)) return null;
-  const spec = hitFxSpec(percentDamage);
+  const spec = hitFxSpec(percentDamage, opts);
   state.hitFx = state.hitFx || [];
   state.hitFxCount = (state.hitFxCount || 0) + 1;
   // Leon 22:01 (Standbild-Bug): Spike/Sweetspot verlaengert
@@ -5509,7 +5552,14 @@ export function spawnHitFx(state, victim, percentDamage, dir = 1, opts = {}) {
     damage: percentDamage, dir: dir < 0 ? -1 : 1, markAngle: Math.atan2(opts.knockY ?? -0.4, dir < 0 ? -1 : 1),
     efficiency: opts.efficiency ?? 1,
     sweetspot: !!opts.sweetspot, spike: !!opts.spike,
+    style: spec.style, shards: spec.shards,
+    speedLines: spec.speedLines, spiralTurns: spec.spiralTurns,
+    flash: spec.flash, drill: !!opts.drill,
+    drillFinal: !!opts.drillFinal,
+    rotation: opts.rotation ?? -1,
+    kind: opts.kind || '',
     seed: state.hitFxCount * 1.618 };
+  triggerHitShake(state, percentDamage, dir, opts);
   state.hitFx.push(fx);
   if (state.hitFx.length > 24) state.hitFx.splice(0,
     state.hitFx.length - 24);
@@ -5813,13 +5863,19 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     // Leicht roetlich bei Treffer (Leon), dumpfer Schlag-Sound
     victim.damageTintT = 0.28; victim.damageTintLevel = percentDamage;
     spawnHitFx(state, victim, percentDamage, dir,
-      { efficiency, sweetspot, spike:isSpike, point:knock.hitPoint });
+      { efficiency, sweetspot, spike:isSpike, point:knock.hitPoint,
+        kind: knock.kind || attacker.attackKind || '',
+        drill: !!knock.drill, drillFinal: !!knock.drillFinal,
+        rotation: knock.rotation ?? -1,
+        heavy: percentDamage >= 14 });
     setDamagePose(victim, knock.hitPoint, percentDamage, dir);
     // Hitstop beide gleich (Sakurai), nicht bei Kill (Kill-FX
     // hat eigenes Standbild) und nicht bei Grab-Wurf-Start.
     if (victim.percent > 0) applyHitstop(state, percentDamage,
       { sweetspot, projectile: !!knock.projectile,
-        electric: !!knock.electric });
+        electric: !!knock.electric, drill: !!knock.drill,
+        drillFinal: !!knock.drillFinal,
+        heavy: percentDamage >= 14 });
     state.thudCount = (state.thudCount || 0) + 1;
     state.thudLevel = Math.max(0.15, percentDamage / 60);
   }
@@ -7773,12 +7829,14 @@ export function stepPlayer(state, p, input, dt) {
                     y:ATTACK_SPEC.upSwingLaunchVy } }
             : whirlVis
               ? (whirlLaunch
-                ? { x:ATTACK_SPEC.upWhirlFinalVx,
+                ? { drill:true, drillFinal:true, rotation:whirlRot,
+                    x:ATTACK_SPEC.upWhirlFinalVx,
                     y:ATTACK_SPEC.upWhirlFinalVy,
                     shieldDamage:12,
                     exactPercentDamage:ATTACK_SPEC.upWhirlDamage,
                     invulnSeconds:0.25 }
-                : { x:0, y:ATTACK_SPEC.upWhirlPushVy,
+                : { drill:true, rotation:whirlRot,
+                    x:0, y:ATTACK_SPEC.upWhirlPushVy,
                     shieldDamage:8, noFlameFlight:true,
                     exactPercentDamage:ATTACK_SPEC.upWhirlDamage,
                     invulnSeconds:0.07,
@@ -7822,6 +7880,7 @@ export function stepPlayer(state, p, input, dt) {
                 p.upWhirlLanded = true;
                 foe.invuln = Math.min(foe.invuln,
                   whirlLaunch ? 0.25 : 0.07);
+                bumpMoveSound(state, 'drillhit');
                 if (whirlLaunch)
                   bumpMoveSound(state, 'upwhirlfinisher');
                 state.message = whirlLaunch
@@ -9463,6 +9522,10 @@ export function step(state, inputs, dt) {
   state.bellT = Math.max(0, (state.bellT||0) - dt);
   if (state.clashFx) state.clashFx =
     state.clashFx.filter(fx => (fx.t -= dt) > 0);
+  if (state.hitShakeT > 0) {
+    state.hitShakeT = Math.max(0, state.hitShakeT - dt);
+    if (!state.hitShakeT) state.hitShakeAmp = 0;
+  }
   if (state.hitFx) state.hitFx =
     state.hitFx.filter(fx => (fx.t -= dt) > 0);
   // Reconnect-Counter: Rueckkehrer-Inputs neutral, invuln
@@ -11278,15 +11341,35 @@ if (typeof document !== 'undefined') {
         ctx.translate(-cx, -(y + p.h / 2));
         ctx.save();
         ctx.lineCap = 'round';
-        for (let i = 0; i < 3; i++) {
-          ctx.strokeStyle = i === 1
-            ? 'rgba(103,232,249,.95)' : 'rgba(56,189,248,.62)';
-          ctx.lineWidth = i === 1 ? 5 : 3;
-          const startA = whirlVis.progress * Math.PI * 8 + i * 2.1;
+        // Bohr-Wirbel (Leon online-105, Sakurai/Ken): 5
+        // Helix-Baender + Luftlinien um das Modell, exakt
+        // gleicher Winkel wie Y-Drehung, Radius = Modell-
+        // Bounds (Hitbox folgt Modell, kein Overlay-Glied).
+        for (let i = 0; i < 5; i++) {
+          const core = i === 2;
+          ctx.strokeStyle = core ? 'rgba(255,255,255,.95)'
+            : i % 2 ? 'rgba(103,232,249,.92)'
+            : 'rgba(56,189,248,.55)';
+          ctx.lineWidth = core ? 4.5 : 3.2 - i * 0.25;
+          const startA = whirlVis.progress * Math.PI * 8 + i * 1.26;
           ctx.beginPath();
-          ctx.ellipse(cx, y + p.h / 2, 27 + i * 3, 45 + i * 3,
-            0, startA, startA + Math.PI * 1.35);
+          ctx.ellipse(cx, y + p.h / 2, 24 + i * 2.6, 42 + i * 2.6,
+            0, startA, startA + Math.PI * (core ? 1.7 : 1.35));
           ctx.stroke();
+        }
+        // Luftlinien: tangentiale Speed-Streaks, hinten
+        // laenger/duenner, vorne kurz/hell (Bewegungsrichtung).
+        for (let i = 0; i < 10; i++) {
+          const a = whirlVis.progress * Math.PI * 8 + i * 0.63;
+          const rx = 30 + (i % 3) * 4, ry = 48 + (i % 3) * 4;
+          const x1 = cx + Math.cos(a) * rx, y1 = y + p.h / 2 + Math.sin(a) * ry;
+          const tx = -Math.sin(a), ty = Math.cos(a);
+          const len = 14 + (i % 4) * 7;
+          ctx.strokeStyle = i % 3 ? 'rgba(186,230,253,.65)'
+            : 'rgba(255,255,255,.85)';
+          ctx.lineWidth = i % 3 ? 2 : 3;
+          ctx.beginPath(); ctx.moveTo(x1 - tx * len, y1 - ty * len * 0.6);
+          ctx.lineTo(x1, y1); ctx.stroke();
         }
         ctx.restore();
       }
@@ -11380,6 +11463,25 @@ if (typeof document !== 'undefined') {
             ctx.strokeStyle = design.armor; ctx.lineWidth = w;
             ctx.beginPath(); ctx.moveTo(root.x, root.y);
             ctx.lineTo(mx, my); ctx.lineTo(gx, gy); ctx.stroke();
+          }
+        ctx.restore();
+        // Luftlinien/Trails (Sakurai): gebogene Linien entlang
+        // der Bahn des EIGENEN Glieds, verjuengt auslaufend.
+        ctx.save(); ctx.lineCap = 'round';
+        for (const [root, mid, tip] of segs)
+          for (let i = 0; i < 4; i++) {
+            const k = 0.55 + i * 0.15;
+            const gx = root.x + (tip.x - root.x) * k;
+            const gy = root.y + (tip.y - root.y) * k + (i - 1.5) * 5;
+            ctx.globalAlpha = (0.34 - i * 0.06) *
+              Math.max(anim.smear, p.whiffT > 0 ? 0.5 : 0);
+            ctx.strokeStyle = i === 0 ? '#ffffff' : 'rgba(186,230,253,.9)';
+            ctx.lineWidth = 3.2 - i * 0.55;
+            ctx.beginPath();
+            ctx.moveTo(root.x + (mid.x - root.x) * 0.4,
+              root.y + (mid.y - root.y) * 0.4 + (i - 1.5) * 3);
+            ctx.quadraticCurveTo(mid.x, mid.y + (i - 1.5) * 4, gx, gy);
+            ctx.stroke();
           }
         ctx.restore();
       }
@@ -12014,7 +12116,8 @@ if (typeof document !== 'undefined') {
       const centerPreY = kc.active
         ? Math.max(kc.centerY, view.h / (2 * z))
         : view.h / 2 + camY;
-      const shake = killShakeOffset(state);
+      const ks = killShakeOffset(state), hs = hitShakeOffset(state);
+      const shake = { x: ks.x + hs.x, y: ks.y + hs.y };
       ctx.translate(view.w/2 + shake.x, view.h/2 + shake.y);
       ctx.scale(z, z);
       ctx.translate(-centerPreX, -centerPreY);
@@ -12713,6 +12816,74 @@ if (typeof document !== 'undefined') {
       const alpha = prog < 0.55 ? 1 : 1 - (prog - 0.55) / 0.45;
       ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
       ctx.lineCap = 'round';
+      // Ken/Sakurai Hit-Mark (Leon online-105): weisser
+      // Stern-Flash + Splitter + Speed-Linien, Groesse nach
+      // Schaden. Drill: Spirale bohrt sich in den Gegner.
+      {
+        const flashR = (fx.drill ? 30 : fx.style === 'heavy' ? 26 : 17) *
+          (1 - prog * 0.55) * (fx.flash || 0.7);
+        ctx.fillStyle = 'rgba(255,255,255,.96)';
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = i * Math.PI / 8 + fx.seed;
+          const r = i % 2 ? flashR * 0.38 : flashR;
+          const px = cx + Math.cos(a) * r, py = fx.y + Math.sin(a) * r * 0.82;
+          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }
+        ctx.closePath(); ctx.fill();
+        // Splitter/Shards in Schlagrichtung
+        for (let i = 0; i < (fx.shards || 5); i++) {
+          const spread = (i / Math.max(1, (fx.shards || 5) - 1) - 0.5) * 2.4;
+          const a = (fx.spike ? Math.PI / 2 : fx.dir > 0 ? 0 : Math.PI) + spread;
+          const d0 = 6 + ease * fx.radius * 0.45;
+          const d1 = d0 + 12 + (i % 3) * 8;
+          ctx.strokeStyle = i % 2 ? '#f97316' : '#ffffff';
+          ctx.lineWidth = 4.2 * (1 - prog) + 1;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * d0, fx.y + Math.sin(a) * d0);
+          ctx.lineTo(cx + Math.cos(a) * d1, fx.y + Math.sin(a) * d1);
+          ctx.stroke();
+        }
+        // Speed-Linien radial, hinten laenger
+        for (let i = 0; i < (fx.speedLines || 6); i++) {
+          const a = i / (fx.speedLines || 6) * Math.PI * 2 + fx.seed;
+          const r0 = 14 + ease * fx.radius * 0.7;
+          const r1 = r0 + 16 + (i % 4) * 7;
+          ctx.strokeStyle = 'rgba(255,255,255,.75)';
+          ctx.lineWidth = 2.2 * (1 - prog) + 0.6;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * r0, fx.y + Math.sin(a) * r0 * 0.85);
+          ctx.lineTo(cx + Math.cos(a) * r1, fx.y + Math.sin(a) * r1 * 0.85);
+          ctx.stroke();
+        }
+        if (fx.drill) {
+          // Bohr-Spirale: Ringe schrumpfen in den Gegner,
+          // Tangential-Funken, Kern bohrt vorwaerts.
+          for (let ringI = 0; ringI < 4; ringI++) {
+            const rr = (34 - ringI * 7) * (1 - prog * 0.35);
+            const rot = fx.seed + prog * Math.PI * 5 + ringI * 0.9;
+            ctx.strokeStyle = ringI % 2
+              ? 'rgba(103,232,249,.95)' : 'rgba(255,255,255,.95)';
+            ctx.lineWidth = 4.5 - ringI * 0.7;
+            ctx.beginPath();
+            ctx.ellipse(cx + fx.dir * ringI * 5, fx.y,
+              Math.max(4, rr * 0.55), Math.max(6, rr),
+              0, rot, rot + Math.PI * 1.55);
+            ctx.stroke();
+          }
+          for (let i = 0; i < 12; i++) {
+            const a = fx.seed + prog * Math.PI * 6 + i * 0.52;
+            const rr = 26 * (1 - prog * 0.3);
+            const px = cx + Math.cos(a) * rr * 0.6;
+            const py = fx.y + Math.sin(a) * rr;
+            ctx.strokeStyle = i % 2 ? '#fde047' : '#ffffff';
+            ctx.lineWidth = 3 * (1 - prog) + 0.8;
+            ctx.beginPath(); ctx.moveTo(px, py);
+            ctx.lineTo(px - Math.sin(a) * 16, py + Math.cos(a) * 16);
+            ctx.stroke();
+          }
+        }
+      }
       // Ring, der vom Trefferpunkt aufreisst
       ctx.strokeStyle = fx.spike ? 'rgba(255,255,255,.98)' : fx.sweetspot ? 'rgba(253,224,71,.98)' : 'rgba(254,240,138,.95)';
       ctx.lineWidth = 4.5 * (1 - prog) + 1;
@@ -13476,7 +13647,7 @@ if (typeof document !== 'undefined') {
     wallslide:[800,420,.20], sprinton:[520,880,.12],
     sprintoff:[660,440,.10], cankick:[300,900,.12],
     canstun:[900,300,.18], throw:[400,800,.16],
-    missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34], sidechop:[1400,300,.10], neutralkick:[900,2400,.16], uppercut:[300,1500,.16],
+    missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34], drillhit:[900,90,.20], sidechop:[1400,300,.10], neutralkick:[900,2400,.16], uppercut:[300,1500,.16],
     chargestore:[880,660,.14], blockbump:[160,90,.09],
     shieldblock:[520,340,.12], parry:[1568,2093,.16], whiff:[980,420,.13],
     explosion:[140,45,.40], tank:[330,220,.14],
@@ -13553,7 +13724,7 @@ if (typeof document !== 'undefined') {
         }
       }
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
-      osc.type = ['slide','land','chestopen','dair','smash','spikebounce','airthrowkick','airthrowdownslam'].includes(kind) ? 'triangle' : 'sine';
+      osc.type = ['slide','land','chestopen','dair','smash','spikebounce','airthrowkick','airthrowdownslam','drillhit'].includes(kind) ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(spec[0], t0);
       osc.frequency.exponentialRampToValueAtTime(spec[1], t0 + spec[2]);
       g.gain.setValueAtTime(0.0001, t0);
@@ -13561,7 +13732,7 @@ if (typeof document !== 'undefined') {
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + spec[2]);
       osc.connect(g); g.connect(bellCtx.destination);
       osc.start(t0); osc.stop(t0 + spec[2] + 0.02);
-      if (['smash','spikebounce','upswingslam','upwhirlfinisher'].includes(kind)) {
+      if (['smash','spikebounce','upswingslam','upwhirlfinisher','drillhit'].includes(kind)) {
         // Satisfying Smash: tiefer Schlag + Noise-Crack + Ping.
         const src = bellCtx.createBufferSource();
         src.buffer = noiseBuf(kind === 'smash' ? 0.20 : 0.13);
