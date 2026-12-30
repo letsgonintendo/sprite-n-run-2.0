@@ -109,7 +109,7 @@ function holdingAir(){
   const {s,p,foe}=holdingAir(); // hinten: Arm + Tritt
   step(s,[{...idle,left:true},idle],DT);
   ok(foe.percent===140&&foe.vx<-300,'Hinten exakt -10 %, weggekickt');
-  run(s,idle,8);
+  run(s,idle,20); // +Hitstop
   ok(airThrowPose(p).dir==='back'&&airThrowPose(p).kick>0,
      'Hinten: eigener Tritt animiert');
   ok(s.moveSoundQueue.includes('airthrowkick'),'Tritt-Sound');
@@ -118,7 +118,7 @@ function holdingAir(){
   const {s,p,foe}=holdingAir(); // oben geschleudert
   step(s,[{...idle,up:true},idle],DT);
   ok(foe.percent===140&&foe.vy<-500,'Oben exakt -10 %, geschleudert');
-  run(s,idle,8);
+  run(s,idle,20); // +Hitstop
   ok(airThrowPose(p).armLift>0,'Oben: Arm schleudert');
   ok(s.moveSoundQueue.includes('airthrowup'),'Oben-Sound');
 }

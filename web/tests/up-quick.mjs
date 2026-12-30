@@ -85,7 +85,7 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
   'Hitbox folgt gedrehtem Character-Modell');
  ok(moveVisualCue(p).kind==='upwhirl','Visual-Cue Wirbel');
  // Kontakt je Drehung halten: exakt 4 x 3,5, final Sweetspot
- for(let i=0;i<75&&p.attackT>0;i++){
+ for(let i=0;i<110&&p.attackT>0;i++){ // +Hitstop je Drehung
    foe.x=p.x;foe.y=p.y;foe.invuln=Math.min(foe.invuln,0.01);
    step(s,[idle,idle],DT);}
  ok(foe.percent===136,'4 Drehungen exakt -14% percent='+foe.percent);
@@ -188,7 +188,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('sidewhirl extra ok');
 }
 
-// online-102 Spin-Ausrichtung
+// online-103 Spin-Ausrichtung
 {
  const diag=setup();diag.p.y-=240;diag.p.grounded=false;
  step(diag.s,[{...idle,up:true,right:true,quick:true,quickPressed:true},idle],DT);
@@ -232,7 +232,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('spin-orientation extra ok');
 }
 
-// online-102 Spin bis 45 Grad unter horizontal
+// online-103 Spin bis 45 Grad unter horizontal
 {
  ok(ATTACK_SPEC.spinDownDiagonalDeg===45&&
   ATTACK_SPEC.spinDownBufferDeg===44,'45 Grad runter, 44 Puffer');

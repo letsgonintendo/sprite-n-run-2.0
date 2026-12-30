@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-102';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-103';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,7 +20,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, drawCharacterBody,
   celestialState, weatherState, WEATHER_BY_KIND,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil }
-  from './art.js?v=online-102';
+  from './art.js?v=online-103';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -32,8 +32,8 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, bgParallax, bgLayerY, decoKin
   LASER_WHIP_ART, drawLaserWhipCoil };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-102';
-import { directPad } from './direct-controller.js?v=online-102';
+  from './online.js?v=online-103';
+import { directPad } from './direct-controller.js?v=online-103';
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -845,6 +845,72 @@ export function attackPhaseAt(kind,age){
 }
 export const blockPunishWindow=(kind,shieldStun=0)=>
   Math.max(0,moveDataFor(kind).recovery-Math.max(0,shieldStun));
+// Sakurai/Smash-Prinzipien (Leon 2026-12-30, Kanal
+// @sora_sakurai_en): "Stop for Big Moments" + "Eight Hit
+// Stop Techniques": Hitstop fuer BEIDE gleich lang, steigt
+// mit Schaden, Sweetspot/Tipper laenger, Projektile weniger,
+// Elektro/Ladung mehr, bei vielen Spielern kuerzer, gedeckelt.
+// "Damage Animations": 3x3 (oben/mitte/unten x klein/mittel/
+// gross). "Attack Poses"/"Breaking Down Attack Animations":
+// Motion in 4 Teilen Idle->Wind-up sofort extrem->Attack-Pose
+// (Silhouette absolut)->Follow-through lang. "Too Much is
+// Just Right"/"Exaggerate": Uebertreiben ist genau richtig.
+// "Say No to Slow": kein Jumpsquat-Delay, Sprung bleibt sofort
+// (Lead-in nur visuell), Buffer 6 Frames (jumpBuffer 0,10 s).
+export const SAKURAI_SPEC = Object.freeze({
+  hitstopBaseFrames: 2, hitstopPerDamage: 0.22,
+  hitstopMinFrames: 2, hitstopMaxFrames: 9,
+  projectileFactor: 0.6, electricFactor: 1.3,
+  sweetspotBonusFrames: 1, crowdFactor: 0.7,
+  bufferFrames: 6, jumpsquatFrames: 0,
+  damagePoseSeconds: 0.28 });
+export function hitstopFramesFor(damage = 0, opts = {}) {
+  if (!(damage > 0)) return 0;
+  let f = SAKURAI_SPEC.hitstopBaseFrames +
+    damage * SAKURAI_SPEC.hitstopPerDamage;
+  if (opts.projectile) f *= SAKURAI_SPEC.projectileFactor;
+  if (opts.electric) f *= SAKURAI_SPEC.electricFactor;
+  if (opts.sweetspot) f += SAKURAI_SPEC.sweetspotBonusFrames;
+  if ((opts.players || 2) > 2) f *= SAKURAI_SPEC.crowdFactor;
+  return Math.max(SAKURAI_SPEC.hitstopMinFrames,
+    Math.min(SAKURAI_SPEC.hitstopMaxFrames, Math.round(f)));
+}
+export const hitstopSecondsFor = (damage, opts) =>
+  hitstopFramesFor(damage, opts) / FPS;
+export function applyHitstop(state, damage, opts = {}) {
+  const sec = hitstopSecondsFor(damage,
+    { players: state?.players?.length, ...opts });
+  if (sec > 0) state.hitstopT = Math.max(state.hitstopT || 0, sec);
+  return sec;
+}
+// Damage-Pose 3x3 (Sakurai "Damage Animations"): Zone aus
+// Trefferhoehe, Groesse aus Schaden. Rein visuell, Hitbox
+// und Physik unveraendert, Character selbst reagiert.
+export function damagePoseFor(victim, point, damage = 10, dir = 1) {
+  const relY = point && victim
+    ? (point.y - victim.y) / Math.max(1, victim.h) : 0.42;
+  const zone = relY < 0.34 ? 'top' : relY > 0.68 ? 'low' : 'mid';
+  const size = damage >= 16 ? 'large' : damage >= 9 ? 'medium' : 'small';
+  const amp = size === 'large' ? 1 : size === 'medium' ? 0.65 : 0.38;
+  const d = dir < 0 ? -1 : 1;
+  return { zone, size, dir: d, amp,
+    lean: d * amp * (zone === 'top' ? 10 : zone === 'mid' ? 7 : 4),
+    headTilt: d * amp * (zone === 'top' ? 0.42 : 0.24),
+    squash: amp * (zone === 'low' ? 0.10 : 0.06),
+    shake: 2 + amp * 4 };
+}
+export function setDamagePose(victim, point, damage, dir) {
+  victim.hitPose = damagePoseFor(victim, point, damage, dir);
+  victim.hitPoseT = SAKURAI_SPEC.damagePoseSeconds;
+  return victim.hitPose;
+}
+// Motion in 4 Teilen (Sakurai): idle/windup/attack/follow.
+export function sakuraiMotionPhase(p) {
+  const pose = attackPose(p);
+  return pose.phase === 'idle' ? 'idle'
+    : pose.phase === 'anticipation' ? 'windup'
+    : pose.phase === 'recover' ? 'followThrough' : 'attack';
+}
 // Mini-Gegner (Leon, 2026-12-29): 1:1 unser Moveset, aber nur
 // halb so stark wie ein normaler Character. Jeder Moveset-
 // Treffer eines Mini-Gegners macht exakt den halben Prozent-
@@ -2184,7 +2250,7 @@ export function attackPose(p) {
   if (t < cfg.windup) { // Anticipation: sofort + deutlich
     const u = clamp01(t / Math.max(0.001, cfg.windup));
     const e = 1 - (1 - u) * (1 - u); // erster Frame schon sichtbar
-    return { phase:'anticipation', ext:-0.5 * e, key:0,
+    return { phase:'anticipation', ext:-0.62 * e, key:0, silhouette:e,
       body:-e, crouch:e, smear:0, followThrough:0,
       anticipation:e, elasticY:1-0.055*e, elasticX:1+0.035*e };
   }
@@ -2192,7 +2258,7 @@ export function attackPose(p) {
   if (t < a) { // Strike: schnell ins Key-Extreme, dann halten
     const u = clamp01((t - cfg.windup) / Math.max(0.001, cfg.active));
     const ext = u >= 0.72 ? 1 : 1 - Math.pow(1 - u / 0.72, 2.4);
-    return { phase: u >= 0.72 ? 'key' : 'strike', ext,
+    return { phase: u >= 0.72 ? 'key' : 'strike', ext, silhouette:ext,
       key: u >= 0.72 ? 1 : 0, body:ext, crouch:1 - ext,
       smear: u < 0.8 ? Math.sin(Math.PI * u / 0.8) : 0,
       followThrough:0, anticipation:0,
@@ -2201,7 +2267,7 @@ export function attackPose(p) {
   const u = clamp01((t - a) / Math.max(0.001, cfg.time - a));
   const smooth = u * u * (3 - 2 * u);
   const over = Math.sin(Math.PI * Math.min(1, u * 1.35)) * (1 - u);
-  return { phase:'recover', ext:1 - smooth, key:0,
+  return { phase:'recover', ext:1 - smooth * smooth, key:0, silhouette:1 - smooth,
     body:(1 - u) + over * 0.4, crouch:over * 0.5, smear:0,
     followThrough:over, anticipation:0,
     elasticY:1-0.035*over, elasticX:1+0.022*over };
@@ -5398,7 +5464,7 @@ export function spawnHitFx(state, victim, percentDamage, dir = 1, opts = {}) {
     t: fxDuration,
     duration: fxDuration, radius: spec.radius,
     sparks: spec.sparks, ring: spec.ring, font: spec.font,
-    damage: percentDamage, dir: dir < 0 ? -1 : 1,
+    damage: percentDamage, dir: dir < 0 ? -1 : 1, markAngle: Math.atan2(opts.knockY ?? -0.4, dir < 0 ? -1 : 1),
     efficiency: opts.efficiency ?? 1,
     sweetspot: !!opts.sweetspot, spike: !!opts.spike,
     seed: state.hitFxCount * 1.618 };
@@ -5706,6 +5772,12 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.damageTintT = 0.28; victim.damageTintLevel = percentDamage;
     spawnHitFx(state, victim, percentDamage, dir,
       { efficiency, sweetspot, spike:isSpike, point:knock.hitPoint });
+    setDamagePose(victim, knock.hitPoint, percentDamage, dir);
+    // Hitstop beide gleich (Sakurai), nicht bei Kill (Kill-FX
+    // hat eigenes Standbild) und nicht bei Grab-Wurf-Start.
+    if (victim.percent > 0) applyHitstop(state, percentDamage,
+      { sweetspot, projectile: !!knock.projectile,
+        electric: !!knock.electric });
     state.thudCount = (state.thudCount || 0) + 1;
     state.thudLevel = Math.max(0.15, percentDamage / 60);
   }
@@ -5829,7 +5901,8 @@ export function applyScrewHit(state, attacker, victim) {
   victim.invuln = Math.max(victim.invuln, 0.40);
   victim.vx = 0; victim.vy = 0; victim.attackT = 0;
   victim.charging = false; victim.shielding = false; // Lade-Fortschritt bleibt gespeichert
-  state.hitstopT = ATTACK_SPEC.hitstop; // Bild stockt kurz
+  setDamagePose(victim, screwHit.point, percentDamage, attacker.face || 1);
+  applyHitstop(state, percentDamage, { sweetspot: screwHit.sweetspot }); // Bild stockt kurz
   if (victim.percent <= 0) {
     // Sarg NUR, wenn die Prozent dadurch 0 % erreichen (Leon),
     // nicht automatisch beim letzten Hit.
@@ -9597,7 +9670,7 @@ export function step(state, inputs, dt) {
         if (hurt(state, atk, c.foe, dir,
             { x: 430 + 190 * ratio, y: -300,
               shieldDamage: 14 + 10 * ratio,
-              percentDamage: chargeProjectileDamage(pr),
+              percentDamage: chargeProjectileDamage(pr), projectile:true, electric:true,
               efficiency: projHit.efficiency,
               hitPoint: projHit.point }))
           playerStopS = Math.min(playerStopS, c.s);
@@ -9642,11 +9715,11 @@ export function step(state, inputs, dt) {
         ? { x:560, y:-280, grabThrow:true, throwStun:0.38,
             percentDamage:AIR_GRAB_SPEC.throwDamage }
         : pr.kind === 'missile'
-        ? { x:460, y:-280, shieldDamage:18, percentDamage:DAMAGE_SPEC.missile,
+        ? { x:460, y:-280, shieldDamage:18, percentDamage:DAMAGE_SPEC.missile, projectile:true,
             efficiency:projHit.efficiency, hitPoint:projHit.point }
         : { x:430 + 190 * ratio, y:-300,
             shieldDamage:14 + 10 * ratio,
-            percentDamage:clampPercentDamage(pr.percentDamage ??
+            projectile:true, electric:pr.kind==='charge', percentDamage:clampPercentDamage(pr.percentDamage ??
               (pr.full ? PERCENT_SPEC.maxDamage : 60 * ratio)),
             efficiency:projHit.efficiency, hitPoint:projHit.point };
       if (hurt(state, atk, foe, Math.sign(pr.vx), knock)) {
@@ -10575,7 +10648,7 @@ if (typeof document !== 'undefined') {
       // Hit-Animation am Getroffenen (Fussball-Hits, Leon):
       // kurzes Schuetteln + Sterne, Bild stockt per Hitstop.
       const hitShake = p.hitAnimT > 0
-        ? Math.sin(state.t * 90) * 4.5 *
+        ? Math.sin(state.t * 90) * (p.hitPose?.shake || 4.5) *
           Math.min(1, p.hitAnimT / 0.28) : 0; // klingt sanft aus
       // Clash-Vibration (Leon): der Character selbst vibriert,
       // keine Overlay-Animation.
@@ -11099,7 +11172,7 @@ if (typeof document !== 'undefined') {
         ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000) -
           0.055 * Math.sin(Math.min(1, p.landPulse || 0) * Math.PI)
         : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000)))
-        - hitSquash // Treffer staucht den Character selbst
+        - hitSquash - (p.hitAnimT > 0 ? (p.hitPose?.squash || 0) * Math.sin(Math.PI * Math.min(1, p.hitAnimT / 0.28)) : 0) // Treffer staucht den Character selbst (Damage-Pose 3x3)
         + (kind ? (anim.elasticY||1)-1 : 0);
       // Arm-Animationen in Arm-Tiefe (Leon 2026-12-29):
       // Was der hintere Arm tut, laeuft hinter dem Koerper,
@@ -11287,7 +11360,7 @@ if (typeof document !== 'undefined') {
         whipGlow: lassoTimingGlow(state, p).intensity,
         bound: p.heldBy >= 0 || !!p.whipBound,
         drinkPhase: drink ? drink.progress : 0,
-        headTilt: drink ? drink.headTilt : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
+        headTilt: drink ? drink.headTilt : p.hitAnimT > 0 && p.hitPose ? p.hitPose.headTilt * Math.min(1, p.hitAnimT / 0.28) : kind ? f * anim.body * 0.16 : (p.eatT > 0 ? -f * 0.22 * Math.sin((0.6 - p.eatT) / 0.6 * Math.PI) : p.vomitT > 0 ? f * 0.30 * Math.sin((0.55 - p.vomitT) / 0.55 * Math.PI) : 0),
         // Gegentreffer: Character blinkt selbst rot auf
         // (nur Modell-Pixel, keine Linie/Outline aussen).
         tint: p.damageTintT > 0

@@ -1,4 +1,4 @@
-// online-102: Seiten-Quick Ueberkopfhieb, Neutral Paper-Doppeltritt.
+// online-103: Seiten-Quick Ueberkopfhieb, Neutral Paper-Doppeltritt.
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, sideChopPose, neutralKickPose,
   uppercutPose, attackHitboxes, quickKindFor, LEG_LENGTH, FIGHT,
@@ -79,7 +79,7 @@ const press=extra=>({...idle,quick:true,quickPressed:true,
  ok(pose.kick===1&&pose.aligned,'Pause1 ausgerichtet');
  ok(Math.abs(pose.legLength-LEG_LENGTH)<1e-9,'Bein normal lang');
  ok(pose.frontFactor===1.5&&pose.rearFactor===0.75,'Flamme 1,5 hinten halb');
- for(let i=0;i<8;i++)step(s,[idle,idle],DT);
+ for(let i=0;i<20;i++)step(s,[idle,idle],DT); // +Hitstop
  pose=neutralKickPose(p);
  ok(pose.peak&&pose.frontFactor===2&&pose.rearFactor===1,'Peak 2/1');
  ok(attackHitboxes(p).length===2,'Front+Rear Hitbox');
