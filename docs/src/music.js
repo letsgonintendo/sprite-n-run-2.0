@@ -384,8 +384,9 @@ const musCourseThemeAliases = {
 // Unbekannt -> 'generic'. Rückgabe ist die Id für engine.start(id).
 export function themeForCourse(courseId) {
   if (typeof courseId !== 'string') return 'generic';
-  if (MUSIC_THEMES[courseId]) return courseId;
-  return musCourseThemeAliases[courseId] || 'generic';
+  if (Object.hasOwn(MUSIC_THEMES,courseId)) return courseId;
+  return Object.hasOwn(musCourseThemeAliases,courseId)
+    ? musCourseThemeAliases[courseId] : 'generic';
 }
 
 // Jingles: [MIDI-Note, Länge in Achteln bei 140 BPM]. Eigene kurze Motive.

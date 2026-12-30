@@ -67,7 +67,7 @@ function setup(spriteDx=260, foeDx=900, air=false){
   ok(p.holding&&foe.heldBy===0,'Gegner gegrabbt');
 }
 // Gegner jenseits normaler, innerhalb Lasso-Distanz, aber
-// NICHT in der Lasso-Linie: nicht gegrabbt (online-101 Prio 1
+// NICHT in der Lasso-Linie: nicht gegrabbt (online-102 Prio 1
 // gilt nur, wenn er zwischen den Wurf springt/in der Linie ist)
 {
   const {s,p,foe}=setup(300,230); foe.y-=150;

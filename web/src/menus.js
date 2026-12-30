@@ -6,16 +6,16 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-101';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-101';
+import { MAPS } from './maps.js?v=online-102';
+import { createMusicEngine, themeForCourse } from './music.js?v=online-102';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-101';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-101';
+  from './device-tts.js?v=online-102';
+import { drawPortrait, drawSoulSprite } from './art.js?v=online-102';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-101';
+  from './chat.js?v=online-102';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,7 +29,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-101';
+  from './online.js?v=online-102';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 function portraitCanvas(id, w = 150, h = 210, player = 0) {
@@ -42,14 +42,14 @@ function portraitCanvas(id, w = 150, h = 210, player = 0) {
   return c;
 }
 import { restoreMissingConfig, writeAutoSave,
-  exportConfigCode, applyConfigCode, readAutoSave }
-  from './autosave.js?v=online-101';
+  exportConfigCode, applyConfigCode }
+  from './autosave.js?v=online-102';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-101';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-102';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-101';
+  disconnectDirectController } from './direct-controller.js?v=online-102';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -352,7 +352,18 @@ addEventListener('focus',()=>{ try{ applyMusic(); }catch{} });
 addEventListener('pageshow',()=>{ try{ applyMusic(); }catch{} });
 let profiles = store.get('profiles', null) ||
   [1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
+// Persistierte Profile validieren (online-102): kaputter
+// Index / altes bg-Objekt darf Menues nicht crashen/bloaten.
+if(!Array.isArray(profiles)||!profiles.length)
+  profiles=[1,2,3,4].map(i=>({name:'Spieler '+i, fav:'astronaut', bg:'Grasland', banner:'Sprite'}));
+for(const pr of profiles){
+  if(typeof pr.name!=='string') pr.name='Spieler';
+  if(typeof pr.bg!=='string') pr.bg=pr.bg?.name||'Grasland';
+  if(typeof pr.banner!=='string') pr.banner='Sprite';
+}
 let activeProfile = store.get('activeProfile', 0);
+if(!Number.isInteger(activeProfile)||activeProfile<0||
+   activeProfile>=profiles.length) activeProfile=0;
 const saveProfiles = () => { store.set('profiles',profiles); store.set('activeProfile',activeProfile); };
 
 let screen = 'title', flow = false, versus = 'local', picking = 0;
@@ -1524,7 +1535,6 @@ function applyGraphics(){
 // Steuerungsbereich. Neue Grafik-Einstellungen spaeter in
 // SETTING_DEFS mit graphics:true anlegen -> neue Tabellenzeile.
 const GRAPHICS_DEFS=SETTING_DEFS.filter(d=>d.graphics);
-const GRAPHICS_KEYS=GRAPHICS_DEFS.map(d=>d.key);
 const graphicsRows=[];
 if($('graphicsList') && !$('graphicsList').children.length){
   const head=document.createElement('div');
@@ -4060,7 +4070,8 @@ function refreshProfile(keep){
   if($('profileName')) $('profileName').value=p.name;
   const slot=$('profileCardSlot');
   if(slot){ slot.innerHTML=`<div class="profile-card menu-card">
-    <strong>${p.name}</strong><span>⭐ ${charName(p.fav)} · 🖼 ${p.bg} · 🚩 ${p.banner}</span></div>`;
+    <strong></strong><span>⭐ ${charName(p.fav)} · 🖼 ${p.bg} · 🚩 ${p.banner}</span></div>`;
+    slot.querySelector('strong').textContent=p.name;
     slot.querySelector('.profile-card')?.prepend(portraitCanvas(p.fav,90,126)); }
   const fav=$('profileFavGrid');
   if(fav && !fav.children.length){
@@ -4073,7 +4084,7 @@ function refreshProfile(keep){
       fav.appendChild(b);
     }
   }
-  for(const [gridId,key,vals] of [['profileBgGrid','bg',MAPS],['profileBannerGrid','banner',['Sprite','Neon','Halo','Turbo']]]){
+  for(const [gridId,key,vals] of [['profileBgGrid','bg',MAP_NAMES],['profileBannerGrid','banner',['Sprite','Neon','Halo','Turbo']]]){
     const g=$(gridId);
     if(g && !g.children.length) for(const v of vals){
       const b=document.createElement('button');
@@ -6805,8 +6816,6 @@ function handleVoiceCall(call){
 // ist verzögert/fehleranfällig, keine Echtzeit-Garantie,
 // nur bei Voice an + nicht stumm.
 let voiceRecognition=null, lastRemoteTranscript='';
-const transcriptSupported=()=>!!(window.SpeechRecognition||
-  window.webkitSpeechRecognition);
 function startTranscriptRelay(){
   const SR=window.SpeechRecognition||
     window.webkitSpeechRecognition;
@@ -7951,4 +7960,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-101',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-102',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

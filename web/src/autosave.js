@@ -14,7 +14,10 @@
 export const AUTOSAVE_KEY = 'snr2-autoSave';
 export const CONFIG_PREFIX = 'snr2-';
 // Schluessel, die nicht in den Snapshot gehoeren (selbst Snapshot).
-const EXCLUDE = new Set([AUTOSAVE_KEY]);
+// Owner-/Freundescode gehoeren nie in Snapshot/Export
+// (Export-Code wird weitergegeben, online-102).
+const EXCLUDE = new Set([AUTOSAVE_KEY,
+  'snr2-ownerCode', 'snr2-friendCode']);
 
 export function collectConfig(storage) {
   const data = {};
