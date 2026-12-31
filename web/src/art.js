@@ -416,7 +416,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-185';
+export const ASSET_VERSION='online-186';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -639,7 +639,7 @@ export const LEON_STATE_BOX=Object.freeze(Object.fromEntries(
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Bollec Neutralkick 84,7x105,6 -> 91,1x105,6; Astronaut Neutralkick 82,5x104,7 -> 97x111,5; Astronaut Duck 70,2x86,1 -> 87,5x86,1; Ninja Uppercut 92x111 -> 92x111,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
-// online-185: CHAR_STATE_BOX Envelope aller 16-Schritt-
+// online-186: CHAR_STATE_BOX Envelope aller 16-Schritt-
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Can Dodge 81,1x104,2 -> 79,3x104,2; Bollec Slide 77x103,3 -> 85,6x103,3; Bollec Dodge 73x103,3 -> 68,9x103,3; Cyberpunk Duck 79,3x106,5 -> 91,1x106,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
@@ -1387,7 +1387,7 @@ export const INBETWEEN_184=Object.freeze({
  weakSlots:Object.freeze([414,410]),
  weak25:Object.freeze([21,18]),
  weak20:Object.freeze([1,1])});
-// online-185 generierte Zwischenbilder (13./14./15.
+// online-186 generierte Zwischenbilder (13./14./15.
 // Atlas-Zeile, Frames 96+) mit min-IoU alt->neu;
 // verworfene Generierungen, bei denen der Atlas
 // besser war (Cyberpunk Hurt, Rennfahrerin Ftilt, Roboter Neutralkick, Rennfahrerin Neutralkick, Cyberpunk Neutralkick, Waldlaeuferin Slide, Ninja Upswing).
@@ -1413,7 +1413,11 @@ const MOVE_KEYS=Object.freeze({run:[6,7,8,9,10,11],
  grab:[66,67,68,69,70,71],slide:[54,55,56,57,58,59],
  dodge:[78,79,80,81,82,83],jump:[18,19,20],fall:[21,22,23]});
 const _seqCache=new Map();
+const IDLE_SEQ=Object.freeze([0]); // online-186
 export function seqForState(charId,state='idle'){
+ // online-186: Idle = nur Frame 0 (s. IDLE_SPEC), nie
+ // fremde Posen. Bewegung prozedural in idlePose().
+ if(state==='idle')return IDLE_SEQ;
  const key=charId+':'+state;
  let seq=_seqCache.get(key);
  if(seq)return seq;
@@ -1553,7 +1557,10 @@ export function progressU(progress,len){
  return p<1/3?p*15:p<2/3?5+(p-1/3)*18:11+(p-2/3)*15;}
 export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=null){
  const seq=seqForState(charId,state);
- if((state==='ball'||state==='screw')&&Number.isFinite(ballSpin)){
+ // online-186: Ball keine dedizierte Dreh-Animation -
+ // ein Frame, Drehung nur Textur ueber ballSpin.
+ if(state==='ball')return 78;
+ if(state==='screw'&&Number.isFinite(ballSpin)){
   const i=((Math.floor(ballSpin/(Math.PI/8))%seq.length)+seq.length)%seq.length;return seq[i];}
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  let u;
@@ -1622,7 +1629,54 @@ export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,
 // Zyklusdauer wie vorher (Idle 16/12,44~1,29s, Duck
 // 16/21,33=0,75s, Shield 16/19,56~0,82s, Ladder
 // 16/32=0,5s), Gait distanzbasiert 16 Schritte.
-export const LEON_ANIM_FPS=Object.freeze({idle:12.44,run:21.33,sprint:26.67,jab:24,side:24,upper:24,slam:21.33,spin:26.67,slide:24.89,grab:28.44,dodge:35.56,duck:21.33,shield:19.56,ladder:32,victory:10.67,drink:10.67,hurt:24.89,wall:17.78,ball:28.44,screw:35.56,pound:24.89,ftilt:32,uppercut:32,upswing:32,neutralkick:32,charge:32,default:18.67});
+export const LEON_ANIM_FPS=Object.freeze({idle:0,run:21.33,sprint:26.67,jab:24,side:24,upper:24,slam:21.33,spin:26.67,slide:24.89,grab:28.44,dodge:35.56,duck:21.33,shield:19.56,ladder:32,victory:10.67,drink:10.67,hurt:24.89,wall:17.78,ball:28.44,screw:35.56,pound:24.89,ftilt:32,uppercut:32,upswing:32,neutralkick:32,charge:32,default:18.67});
+// online-186 Idle (Leon): NUR Idle, keine Zuckungen.
+// Vorher sprang Idle bei 12,44 fps durch 16 fremde Posen
+// (Victory/Drink/Shield/Grab/Charge aus STATE_INBETWEEN).
+// Jetzt: genau EIN Idle-Frame (0, Helm/Koerperteile immer
+// gleich) + prozedural ganz minimal: Arme baumeln langsam
+// vor/zurueck (Schwingen um den Fussanker, max. 0,45 Grad)
+// und der Charakter geht minimal in die Knie und wieder
+// hoch (scaleY min. 0,986 = ~1,5 px bei 107 px Hoehe,
+// Fuesse fest am Anker), Periode 2,8 s - wartet aufs
+// Loslaufen. Keine Frame-Wechsel, kein Stretch darueber.
+export const IDLE_SPEC=Object.freeze({frame:0,period:2.8,
+  kneeScaleYMin:0.986,swayRad:0.0079,twitch:false,
+  armDangle:'slow-sway',kneeDip:'minimal'});
+export function idlePose(t=0){
+  const ph=(Number.isFinite(t)?t:0)*Math.PI*2/IDLE_SPEC.period;
+  const dip=0.5-0.5*Math.cos(ph); // 0 oben -> 1 Knie -> 0
+  return {frame:IDLE_SPEC.frame,dip,
+    scaleY:1-(1-IDLE_SPEC.kneeScaleYMin)*dip,
+    rot:IDLE_SPEC.swayRad*Math.sin(ph+0.6)};}
+// online-186 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
+// Charakter dreht sich (Paper-360 um die gemeinsame
+// Mittelachse, andere Koerperhaelfte nach der Kante),
+// Kamera bleibt in Position: Mitte, Boden und Skalierung
+// fest, kein Scroll/Zoom/Versatz. Danach zurueck ins Idle.
+export const CONFIRM_SPEC=Object.freeze({duration:0.9,
+  frame:91,peace:true,rotate:'paper-360',cameraFixed:true});
+export function confirmPose(p=0){
+  const u=Math.max(0,Math.min(1,Number.isFinite(p)?p:0));
+  const cos=Math.cos(u*Math.PI*2);
+  return {frame:CONFIRM_SPEC.frame,progress:u,
+    scaleX:Math.max(0.15,Math.abs(cos))*(cos<0?-1:1),
+    peaceAlpha:Math.min(1,u*5,(1-u)*5),cameraFixed:true};}
+function drawPeaceSign(ctx,x,y,size,alpha){
+  // ✌ als gezeichnete Hand: zwei Finger im V + Handflaeche,
+  // Ruestungs-Gold mit dunkler Kontur, zeigt zur Kamera.
+  ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,alpha));
+  ctx.translate(x,y); ctx.lineCap='round';
+  const finger=(dx,dy)=>{ctx.beginPath();
+    ctx.moveTo(0,size*0.18);ctx.lineTo(dx,dy);
+    ctx.strokeStyle='#3a2a12';ctx.lineWidth=size*0.30;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,size*0.18);ctx.lineTo(dx,dy);
+    ctx.strokeStyle='#f5b921';ctx.lineWidth=size*0.20;ctx.stroke();};
+  finger(-size*0.30,-size*0.52); finger(size*0.30,-size*0.52);
+  ctx.beginPath();ctx.arc(0,size*0.28,size*0.30,0,7);
+  ctx.fillStyle='#f5b921';ctx.fill();
+  ctx.strokeStyle='#3a2a12';ctx.lineWidth=size*0.07;ctx.stroke();
+  ctx.restore();}
 // Laufzyklus Kontakt-Abwaerts-Passing-Abstoss-Flug (Samus schwer, Sprint Flugphase)
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','inbetween','down','passing','inbetween','pushoff','flight','inbetween','contact2']),runFps:21.33,sprintFps:26.67,flight:true,armCounterSwing:true});
 export function leonFrameBlend(state,t=0,progress=null){const a=seqForState('leon',state);
@@ -1693,6 +1747,10 @@ function drawRenderCharacter(ctx, P, img) {
   // Rig-/Band-Fallback (vor Atlas-Load) behaelt sie.
   ctx.translate(P.cx, anchorY + model.bottomGap);
   ctx.scale(f, 1);
+  // online-186 Idle: Knie minimal + Arme baumeln langsam
+  // (Schwingen um Fussanker), sonst nichts.
+  if((P.animState||'idle')==='idle'){
+    const ip=idlePose(t); ctx.rotate(ip.rot); ctx.scale(1,ip.scaleY);}
   if (P.tint > 0 && typeof document !== 'undefined') {
     // Tint-Bug-Fix (Audit A): source-atop nur auf einem
     // Offscreen mit den Modellpixeln, nie auf dem Haupt-
@@ -1827,33 +1885,45 @@ export function atlasLimbSeg(charId, kind, frame, cx, feetY, f = 1) {
     y: (root.y + tip.y) / 2 + 7 }, tip, frame,
     backX: back };
 }
-export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
+export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0, opts = null) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
   // online-165: Portrait ANIMIERT - Idle-Sequenz (Ping-Pong)
   // aus dem Atlas statt Standbild Frame 0, plus Idle-Bob.
   // Caller zeichnen laufend neu (menus.js Portrait-Ticker).
-  const _af = atlasFrameCanvas(d.id, portraitFrameFor(d.id, t)) ||
+  const _cp = opts && Number.isFinite(opts.confirm)
+    ? confirmPose(opts.confirm) : null;
+  const _af = atlasFrameCanvas(d.id,
+      _cp ? _cp.frame : portraitFrameFor(d.id, t)) ||
     atlasFrameCanvas(d.id, 0);
   if (_af) {
     const S = 116 * scale;
-    const bobA = pers.idleBob * (0.5 + 0.5 *
-      Math.sin(t * Math.PI * 2 * pers.idleRate)) * scale;
+    // online-186: Portrait-Idle wie im Spiel - Frame 0,
+    // Knie minimal (scaleY, Boden fest), kein Bob-Zucken.
+    const ip = _cp ? {scaleY:1} : idlePose(t);
     const px = x + 18 * scale - S / 2;
-    const py = y + bobA - 6 * scale + 104 * scale - S * 0.965;
+    const py = y - 6 * scale + 104 * scale - S * 0.965 * ip.scaleY;
     const trim = Number.isInteger(playerId) && PLAYER_TRIM[playerId]
       ? PLAYER_TRIM[playerId] : null;
-    const _pf = portraitFrameFor(d.id, t);
+    const _pf = _cp ? _cp.frame : portraitFrameFor(d.id, t);
     const sil = trim && trimSilhouette(d.id + ':atlas', _af, trim, _pf);
+    if (_cp) { ctx.save();
+      ctx.translate(px + S / 2, py + S * 0.965);
+      ctx.scale(_cp.scaleX, 1);
+      ctx.translate(-(px + S / 2), -(py + S * 0.965)); }
     if (sil) { const rim = Math.max(1.5, 2.2 * scale);
       // online-166 Rim uniform: gleiche Dicke an allen vier
       // Seiten (Silhouette versetzt, nicht gestreckt - vorher
       // S+2rim x S+rim + falsche Frame-Silhouette aus Cache).
       ctx.save(); ctx.globalAlpha = 0.9;
       for (const [ox, oy] of [[-rim,0],[rim,0],[0,-rim],[0,rim]])
-        ctx.drawImage(sil, px + ox, py + oy, S, S);
+        ctx.drawImage(sil, px + ox, py + oy, S, S * ip.scaleY);
       ctx.restore(); }
-    ctx.drawImage(_af, px, py, S, S); return; }
+    ctx.drawImage(_af, px, py, S, S * ip.scaleY);
+    if (_cp) { ctx.restore();
+      drawPeaceSign(ctx, px + S * 0.82, py + S * 0.22,
+        S * 0.30, _cp.peaceAlpha); }
+    return; }
   // Atlas laedt: leer statt alter Version, Caller
   // zeichnet bei onAtlasLoad neu (Titel/Auswahl/Backdrop).
 
@@ -6672,6 +6742,56 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
 // richtung), beim Laden kleine blaue Energieblitze in und um
 // den Ball, bei voller Ladung gelbe Blitze. Sichtbarer Radius
 // = Hitbox-Radius.
+// online-186 Fussball-Textur (Leon): Kugel aus Metall in
+// der jeweiligen Ruestung (Farben/Material des Charakters),
+// Panel-Fugen, Nieten, Visier-Leuchtpunkte. Drehung nur
+// ueber spin (ballSpin aus der Bewegung, Verhalten gleich
+// wie vorher) - KEINE dedizierte Dreh-Animation/Frame-
+// Folge. Licht/Glanzpunkt bleibt fest (Kamera-Licht),
+// nur die Textur dreht mit der Kugel. Inert = graues
+// Metall (keine Treffer mehr, Leon-Regel bleibt).
+export const ARMOR_BALL_SPEC=Object.freeze({shape:'sphere',
+  material:'armor-metal',perCharacter:true,
+  rotation:'movement-spin-only',dedicatedAnim:false});
+export function drawArmorBall(ctx,cx,cy,r,charId,spin=0,inert=false){
+  const d=charArt(charId);
+  const pal=inert?{a:'#9ca3af',b:'#4b5563',u:'#1f2937',g:'#6b7280',ac:'#374151'}
+    :{a:d.armor,b:d.armor2,u:d.under,g:d.visor,ac:d.accent};
+  ctx.save();
+  const grad=ctx.createRadialGradient(cx-r*0.38,cy-r*0.42,r*0.12,cx,cy,r*1.05);
+  grad.addColorStop(0,shade(pal.a,0.55));grad.addColorStop(0.38,pal.a);
+  grad.addColorStop(0.72,pal.b);grad.addColorStop(1,shade(pal.u,-0.15));
+  ctx.fillStyle=grad;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,r-0.5,0,7);ctx.clip();
+  ctx.translate(cx,cy);ctx.rotate(spin||0);
+  // Ruestungs-Panele (drehen mit der Kugel-Textur)
+  ctx.fillStyle=pal.b;
+  for(const [px,py,pr] of [[0,0,.30],[-.62,-.38,.24],[.62,-.38,.24],
+      [-.62,.42,.24],[.62,.42,.24],[0,-.78,.24],[0,.78,.24]]){
+    ctx.beginPath();
+    for(let i=0;i<5;i++){const a2=i*Math.PI*2/5-Math.PI/2;
+      const vx=(px+Math.cos(a2)*pr)*r,vy=(py+Math.sin(a2)*pr)*r;
+      i?ctx.lineTo(vx,vy):ctx.moveTo(vx,vy);}
+    ctx.closePath();ctx.globalAlpha=0.88;ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle=pal.u;ctx.lineWidth=Math.max(1,r*0.05);ctx.stroke();}
+  // Panel-Fugen + Nieten + Leuchtpunkte der Ruestung
+  ctx.strokeStyle=alpha(pal.u,0.75);ctx.lineWidth=Math.max(1,r*0.045);
+  ctx.beginPath();ctx.arc(0,0,r*0.58,0,7);ctx.stroke();
+  ctx.beginPath();ctx.ellipse(0,0,r*0.96,r*0.34,0,0,7);ctx.stroke();
+  ctx.fillStyle=pal.g;
+  for(let i=0;i<6;i++){const a2=i*Math.PI/3+0.4;
+    ctx.beginPath();ctx.arc(Math.cos(a2)*r*0.58,Math.sin(a2)*r*0.58,
+      Math.max(1.1,r*0.055),0,7);ctx.fill();}
+  ctx.fillStyle=pal.ac;
+  ctx.beginPath();ctx.arc(0,0,Math.max(1.4,r*0.09),0,7);ctx.fill();
+  ctx.restore();
+  // Festes Kamera-Licht: Glanzpunkt dreht NICHT mit
+  const gl=ctx.createRadialGradient(cx-r*0.38,cy-r*0.42,0,cx-r*0.38,cy-r*0.42,r*0.55);
+  gl.addColorStop(0,'rgba(255,255,255,.75)');gl.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+  ctx.strokeStyle=shade(pal.u,-0.2);ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke();
+  ctx.restore();}
 export function drawChargeBall(ctx, x, y, r, ratio, t, dir) {
   const full = ratio >= 1;
   const bolt = full ? '#fde047' : '#38bdf8';
@@ -6850,4 +6970,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-185',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-186',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

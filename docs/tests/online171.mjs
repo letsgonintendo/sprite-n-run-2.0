@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime,progressU} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-185','Version');
+ok(ASSET_VERSION==='online-186','Version');
 // Weniger Stop-Motion: ALLE Animationen 16 Schritte
 // (12 -> 16, je 4 neue Zwischenbilder, 1596 neue Wahlen,
 // 55 schwache Zwischenbilder neu gewaehlt, IoU-Audit).
@@ -24,11 +24,11 @@ const MOVE_KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
 for(const id of CHAR_IDS){
  for(const st of STATES){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
-  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
+  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
-  if(st!=='ball'&&st!=='screw'){
+  if(st!=='ball'&&st!=='screw'&&st!=='idle'){
    const si=CHAR_STATE_ORDER.indexOf(st);
    const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
    ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
@@ -60,8 +60,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest, zyklisch ohne Loop-Sprung
- ok([0,3,5,8,11,13].map(i=>seqForState(id,'idle')[i]).join()==='0,1,2,3,4,5',
-    id+' Idle Keys 16');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-186');
  for(const [st,keys] of [['shield','75,76,77'],['victory','90,91,92'],
      ['drink','93,94,95']])
   ok([0,5,11].map(i=>seqForState(id,st)[i]).join()===keys,
@@ -70,7 +69,7 @@ for(const id of CHAR_IDS){
     id+' Ladder=Run 16 Schritte');
  ok(seqForState(id,'screw').join()===seqForState(id,'ball').join(),
     id+' Screw=Ball 16 Schritte');
- for(const st of ['idle','duck','shield']){
+ for(const st of ['duck','shield']){
   const fps=LEON_ANIM_FPS[st],seq=seqForState(id,st);
   const got=Array.from({length:16},(_,i)=>
     frameForState(id,st,i/fps+0.01));
@@ -93,8 +92,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8 = 16/Drehung
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===
-    seqForState(id,'ball')[1],id+' Ball Spin pi/8');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-186');
  ok(frameForState(id,'screw',0,null,Math.PI/4)===
     seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Duck-Fragmente bleiben draussen
@@ -109,7 +107,7 @@ ok(progressU(0,16)===0&&progressU(1/3,16)===5&&
    'progressU Phasen 5/6/5');
 ok(progressU(0.5,6)===3,'progressU 6-Frame unveraendert');
 // FPS proportional (x16/12), Zyklusdauer erhalten
-ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
+ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===21.33&&
    LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32&&
    LEON_ANIM_FPS.ftilt===32&&LEON_ANIM_FPS.dodge===35.56,
    'FPS 16 Schritte');

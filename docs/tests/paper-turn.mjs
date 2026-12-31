@@ -71,7 +71,7 @@ ok(basic.includes("cx+f*(-16+Math.sin(runPh)*10)"),'Mini-Arm gespiegelt');
 {
   const {p}=setup(); p.football=true;p.doubleBall=false;
   p.footballApex=false;p.vy=-500;
-  ok(!footballVisual(p).inert&&footballVisual(p).fill==='#f97316','steigend orange');
+  ok(!footballVisual(p).inert&&footballVisual(p).material==='armor-metal','steigend Metall-Ruestung');
   p.footballApex=true;p.vy=300;
   const v=footballVisual(p);
   ok(v.inert&&v.gray&&v.fill==='#6b7280','fallend grau');
@@ -99,7 +99,7 @@ ok(basic.includes("cx+f*(-16+Math.sin(runPh)*10)"),'Mini-Arm gespiegelt');
   ok(stateChecksum(s)!==c1,'Checksum sieht Grab-Drehung');
 }
 for(const needle of ['leicht transparent','fast weiß','Paper-Drehung',
-    'wird der Ball <strong>grau</strong>','exakt in seiner aktuellen Drehposition'])
+    'wird die Kugel <strong>graues Metall</strong>','exakt in seiner aktuellen Drehposition'])
   ok(html.includes(needle),'Hilfe: '+needle);
 
 // online-130: ganzer Koerper, eine gemeinsame Achse, 2 Seiten

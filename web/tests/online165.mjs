@@ -2,14 +2,12 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor,seqForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-185','Version');
-// Idle online-185: 16 Schritte zyklisch, kein Sprung 5->0
+ok(ASSET_VERSION==='online-186','Version');
+// Idle online-186: nur Frame 0, keine Zuckungen
 for(const id of CHAR_IDS){
-  const seq=[];for(let i=0;i<16;i++)seq.push(frameForState(id,'idle',i/12.44+0.01));
-  ok(seq.join()===seqForState(id,'idle').join(),id+' Idle 16 Schritte '+seq);
-  ok(frameForState(id,'idle',16/12.44+0.01)===0,id+' Idle Loop schliesst');
-  const pf=new Set([0,.2,.4,.6,.8,1].map(t=>portraitFrameFor(id,t)));
-  ok(pf.size>=4,id+' Portrait animiert '+[...pf]);
+  ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0');
+  ok([0,.5,1,2,5,10].every(t=>frameForState(id,'idle',t)===0),id+' Idle immer Frame 0');
+  ok([0,.5,1,2].every(t=>portraitFrameFor(id,t)===0),id+' Portrait Idle Frame 0');
 }
 // Bohrer bleibt gerade Pose, keine Kugel
 for(const id of CHAR_IDS)

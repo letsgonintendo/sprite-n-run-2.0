@@ -5,10 +5,10 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,LEON_ANIM_FPS,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-185','Version');
+ok(ASSET_VERSION==='online-186','Version');
 // Rest-States 16 Schritte, Key-Frames an fester Position,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
-const KEYS={idle:[[0,3,5,8,11,13],[0,1,2,3,4,5]],
+const KEYS={idle:[[0],[0]],
  duck:[[0,5,11],[72,73,74]],shield:[[0,5,11],[75,76,77]],
  victory:[[0,5,11],[90,91,92]],drink:[[0,5,11],[93,94,95]],
  hurt:[[0,5,11,15],[84,85,86,0]],wall:[[0,15],[18,19]],
@@ -17,14 +17,14 @@ const KEYS={idle:[[0,3,5,8,11,13],[0,1,2,3,4,5]],
 for(const id of CHAR_IDS){
  for(const [st,[pos,keys]] of Object.entries(KEYS)){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
-  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
+  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
   if(!(st==='duck'&&seq[5]!==73)) // 2-Key-Duck (Fragment raus)
    ok(pos.map(i=>seq[i]).join()===keys.join(),
       id+' '+st+' Key-Frames '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
-  if(st!=='ball'&&st!=='screw'){ // Spezialform Fussball
+  if(st!=='ball'&&st!=='screw'&&st!=='idle'){ // Spezialform Fussball
    const si=CHAR_STATE_ORDER.indexOf(st);
    const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
    ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
@@ -39,12 +39,11 @@ for(const id of CHAR_IDS){
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
  // Ball-Frame folgt Spin feiner (pi/8, 16 Schritte/Drehung)
  ok(frameForState(id,'ball',0,null,0)===78,id+' Ball Spin 0');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===
-    seqForState(id,'ball')[1],id+' Ball Spin pi/8');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-186');
  ok(frameForState(id,'screw',0,null,Math.PI/4)===
     seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Zyklische States schliessen ohne Loop-Sprung/Ping-Pong
- for(const st of ['idle','duck','shield']){
+ for(const st of ['duck','shield']){
   const fps=LEON_ANIM_FPS[st],seq=seqForState(id,st);
   const got=Array.from({length:16},(_,i)=>
     frameForState(id,st,i/fps+0.01));
@@ -83,7 +82,7 @@ ok(CHAR_FRAME_BOX.marek[55][0]>CHAR_FRAME_BOX.marek[54][0],
 ok(CHAR_FRAME_BOX.magierin[73][1]>CHAR_FRAME_BOX.magierin[72][1],
    'Magierin Duck73 lesbar hoeher als Blob 72');
 // FPS: Zyklusdauer erhalten
-ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
+ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===21.33&&
    LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32,'FPS 16 Schritte');
 for(const id of CHAR_IDS){
  const f=fs.readFileSync(new URL(

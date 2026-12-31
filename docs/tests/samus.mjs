@@ -104,10 +104,10 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Suit: Visier/Kanone/Schulterpanzer gezeichnet');
   ok(!basic.includes('Crash Dummy'),'keine Crash-Dummy-Optik mehr');
   ok(html.includes('Power-Suit-Moveset') && html.includes('Ladungsschuss') &&
-     html.includes('orangener Fußball') && html.includes('Zwei Knöpfe, strikt getrennt'),
+     html.includes('Metallkugel in deiner Rüstung') && html.includes('Zwei Knöpfe, strikt getrennt'),
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-185') && sw.includes('online-185'),'Cache-Bust online-130');
+  ok(html.includes('online-186') && sw.includes('online-186'),'Cache-Bust online-130');
 }
 console.log(`samus tests ${n} ok`);

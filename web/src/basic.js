@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-185';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-186';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -21,11 +21,11 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime,
-  drawPortrait, shieldTrimFor, atlasLimbSeg,
+  drawPortrait, shieldTrimFor, atlasLimbSeg, drawArmorBall, ARMOR_BALL_SPEC,
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-185';
+  from './art.js?v=online-186';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -36,16 +36,16 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState,
-  drawPortrait, shieldTrimFor, atlasLimbSeg,
+  drawPortrait, shieldTrimFor, atlasLimbSeg, drawArmorBall, ARMOR_BALL_SPEC,
   gaitFrameTime, seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-185';
-import { directPad } from './direct-controller.js?v=online-185';
+  from './online.js?v=online-186';
+import { directPad } from './direct-controller.js?v=online-186';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-185';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-186';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2026,12 +2026,13 @@ export function startPaperTurn(p, from, to) {
 export function footballVisual(p) {
   const inert = !!p?.football && !p.doubleBall &&
     (!!p.footballApex || (p.vy || 0) >= 0);
-  return { inert, gray: inert,
-    fill: inert ? '#6b7280' : '#f97316',
-    patch: inert ? '#374151' : '#111827',
-    stroke: inert ? '#1f2937' : '#7c2d12',
-    label: inert ? '⚽ Grauer Ball – keine Treffer mehr, Landung abwarten'
-      : '⚽ Orangener Fußball – Landung zum Angriff' };
+  const d = charArt(p?.charId);
+  return { inert, gray: inert, material:'armor-metal',
+    fill: inert ? '#6b7280' : d.armor,
+    patch: inert ? '#374151' : d.armor2,
+    stroke: inert ? '#1f2937' : d.under,
+    label: inert ? '⚽ Graue Metallkugel – keine Treffer mehr, Landung abwarten'
+      : '⚽ Metallkugel in Rüstung – Landung zum Angriff' };
 }
 // Stehende Regel (Leon 22:17): Visuelle Effekte verdeutlichen
 // jeden Move, der sonst nicht erkennbar ist.
@@ -12100,18 +12101,7 @@ if (typeof document !== 'undefined') {
               ? p.headBonkBlockBottomY + (y - p.y)
               : p.headBonkBlockBottomY });
         const r = pose.r, cx0 = pose.cx + hitShake, cy0 = pose.cy;
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.save();
-        ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
-        ctx.translate(cx0, cy0); ctx.rotate(p.headBonkSpin || 0);
-        ctx.fillStyle = '#111827';
-        for (const [px, py, pr] of [[0,0,7],[-15,-9,6],[15,-9,6],
-            [-15,10,6],[15,10,6],[0,-18,6],[0,18,6]]) {
-          ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill();
-        }
-        ctx.restore();
+        drawArmorBall(ctx, cx0, cy0, r, p.charId, p.headBonkSpin || 0, false);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';
         ctx.textAlign = 'center';
         ctx.fillText(p.name, cx0, cy0 - r - 8);
@@ -12125,7 +12115,7 @@ if (typeof document !== 'undefined') {
           : 'brightness(2.1) saturate(0.18)';
       }
       if (p.football || p.ledgeRollT > 0) {
-        // Orangener Fussball / Kanten-Vorwaertsrolle als Ball, ca. 1/3 Character (Leon), dreht
+        // Metallkugel in jeweiliger Ruestung / Kantenrolle, ca. 1/3 Character, dreht nur ueber ballSpin (Bewegung), keine Dreh-Animation
         // sich im Flug; nur diese Ballgroesse ist die Hitbox.
         const r = ATTACK_SPEC.footballR;
         const cx0 = x + p.w/2 + hitShake, cy0 = y + p.h/2;
@@ -12140,25 +12130,7 @@ if (typeof document !== 'undefined') {
             ctx.lineTo(cx0 + off, cy0 - r - 8); ctx.stroke();
           }
         }
-        ctx.fillStyle = ballVis.fill;
-        ctx.beginPath(); ctx.arc(cx0, cy0, r, 0, 7); ctx.fill();
-        ctx.strokeStyle = ballVis.stroke; ctx.lineWidth = 2; ctx.stroke();
-        ctx.save();
-        ctx.beginPath(); ctx.arc(cx0, cy0, r - 1, 0, 7); ctx.clip();
-        ctx.translate(cx0, cy0); ctx.rotate(p.ballSpin || 0); // Drehung in Flugrichtung (Leon)
-        ctx.fillStyle = ballVis.patch;
-        for (const [px, py, pr] of [[0,0,6],[-13,-8,5],[13,-8,5],[-13,9,5],[13,9,5],[0,-16,5],[0,16,5]]) {
-          ctx.beginPath();
-          for (let i = 0; i < 5; i++) {
-            const a2 = i * Math.PI * 2 / 5 - Math.PI/2;
-            const vx = px + Math.cos(a2)*pr, vy = py + Math.sin(a2)*pr;
-            i ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy);
-          }
-          ctx.closePath(); ctx.fill();
-        }
-        ctx.strokeStyle = ballVis.inert ? 'rgba(55,65,81,.85)' : 'rgba(124,45,18,.8)'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, 7); ctx.stroke();
-        ctx.restore();
+        drawArmorBall(ctx, cx0, cy0, r, p.charId, p.ballSpin || 0, ballVis.inert);
         if ((p.chargeT || 0) > 0 && !p.charging)
           drawStoredChargeBlink(cx0 + p.face * (r + 7), cy0, p);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui';

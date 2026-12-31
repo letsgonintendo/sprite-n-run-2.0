@@ -309,14 +309,14 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   const basic = fs.readFileSync(root+'src/basic.js','utf8');
   const html = fs.readFileSync(root+'index.html','utf8');
   const sw = fs.readFileSync(root+'sw.js','utf8');
-  ok(basic.includes('Orangener Fussball') || basic.includes('orangener Fussball'),
-     'Fussball gezeichnet/benannt');
+  ok(basic.includes('drawArmorBall') && basic.includes('Metallkugel'),
+     'Fussball Metallkugel Ruestung gezeichnet');
   ok(basic.includes('Sarg statt Character') && basic.includes('christliches Kreuz'),
      'Sarg mit christlichem Kreuz gezeichnet');
   ok(basic.includes('Glockenturm') && basic.includes('playBell'),
      'Dumpfer Glockenturm-Sound verdrahtet');
   ok(html.includes('Fast Attack') && html.includes('0,7 Sekunden') &&
-     html.includes('orangener Fußball') && html.includes('Sarg mit christlichem Kreuz') &&
+     html.includes('Metallkugel in deiner Rüstung') && html.includes('Sarg mit christlichem Kreuz') &&
      html.includes('leichte Collision'),
      'Hilfe erklaert Angriffs-Spec');
   ok(/online-\d+/.test(html) && sw.includes(html.match(/online-\d+/)[0]),

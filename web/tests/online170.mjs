@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-185','Version');
+ok(ASSET_VERSION==='online-186','Version');
 // Weniger Stop-Motion: ALLE Haupt-Animationen 16 Schritte,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
 // Kontinuitaet: Zwischenbilder sind eigene Atlas-Posen
@@ -18,11 +18,11 @@ const STATES=['ftilt','uppercut','upswing','neutralkick','charge',
 for(const id of CHAR_IDS){
  for(const st of STATES){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
-  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
+  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
-  if(st!=='ball'&&st!=='screw'){
+  if(st!=='ball'&&st!=='screw'&&st!=='idle'){
    const si=CHAR_STATE_ORDER.indexOf(st);
    const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
    ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
@@ -56,8 +56,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===
-    seqForState(id,'ball')[1],id+' Ball Spin pi/8');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-186');
  // Duck-Fragmente bleiben draussen
  if(id==='mori'||id==='bollec')
   ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');
@@ -77,7 +76,7 @@ for(const [id,fr] of [['cowboy',51],['piratin',51],['magierin',51],
 ok(CHAR_FRAME_BOX.cowboy[51][0]>CHAR_FRAME_BOX.cowboy[50][0],
    'Cowboy Kick51 Tritt breiter als Rueckenpose 50');
 // FPS: Zyklusdauer erhalten, Gait 16 Schritte
-ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
+ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===21.33&&
    LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32,
    'FPS 16 Schritte');
 ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');

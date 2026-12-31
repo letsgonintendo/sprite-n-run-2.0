@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,handAnchorFor,gaitFrameTime}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-185','Version');
+ok(ASSET_VERSION==='online-186','Version');
 // Echte Zwischenbilder: Run/Sprint/Pound/Grab/Slide/Dodge
 // 6 Key -> 16 Schritte, Jump/Fall 3 Key -> 16.
 const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
@@ -14,13 +14,13 @@ const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
 for(const id of CHAR_IDS){
  for(const [st,keys] of Object.entries(KEYS)){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
+  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
   ok([0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join(),
      id+' '+st+' Key-Frames '+seq);
   const ib=MOVE_INBETWEEN[id][st];
   ok(ib.length===10&&seq[1]===ib[0]&&seq[4]===ib[3]&&seq[7]===ib[1]&&seq[9]===ib[4]&&seq[12]===ib[2]&&seq[15]===ib[5]&&seq[2]===ib[6]&&seq[6]===ib[7]&&seq[10]===ib[8]&&seq[14]===ib[9],
      id+' '+st+' Zwischenbilder');
-  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
   // Envelope neu gemessen: max Frame-Breite/Hoehe der Sequenz
@@ -32,10 +32,10 @@ for(const id of CHAR_IDS){
  }
  for(const [st,keys] of [['jump',[18,19,20]],['fall',[21,22,23]]]){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
+  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
   ok([seq[0],seq[5],seq[11]].join()===keys.join(),
      id+' '+st+' Key-Frames '+seq);
-  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
   const si=CHAR_STATE_ORDER.indexOf(st);

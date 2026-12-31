@@ -6,12 +6,12 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   handAnchorFor,gaitFrameTime,progressU,INBETWEEN_172,INBETWEEN_173,INBETWEEN_174,INBETWEEN_175,INBETWEEN_176,INBETWEEN_177,INBETWEEN_178,INBETWEEN_179,
   ATLAS_EXTRA_ROW,atlasFor} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-185','Version');
+ok(ASSET_VERSION==='online-186','Version');
 // Weniger Stop-Motion Kontinuitaet, Regeln online-172:
 // 16 Schritte, Keys fest, Phasen 5/6/5, kein Morph/
 // Ghosting, kein Gesicht/Maske, Koerper ohne Effekte,
 // keine Duplikate, Helm/Koerperteile optisch gleich.
-// online-185: naechste 16 schwache Slots (435 schwache
+// online-186: naechste 16 schwache Slots (435 schwache
 // nach online-178, eigene Nachzaehlung) neu generiert
 // (4 Sheets, Magenta-Key, Nachbar-Hoehe, Fussanker
 // 246, Mitte 128), 10 uebernommen (Frames 96+ in
@@ -26,12 +26,12 @@ const MOVE_KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
 for(const id of CHAR_IDS){
  for(const st of STATES){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
-  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
+  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq){
    ok(fr<atlasFor(id).frames,id+' '+st+' Frame im Atlas '+fr);
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');}
-  if(st!=='ball'&&st!=='screw'){
+  if(st!=='ball'&&st!=='screw'&&st!=='idle'){
    const si=CHAR_STATE_ORDER.indexOf(st);
    const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
    ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
@@ -63,8 +63,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest (Ball-Key 82 an Pos 12)
- ok([0,3,5,8,11,13].map(i=>seqForState(id,'idle')[i]).join()==='0,1,2,3,4,5',
-    id+' Idle Keys 174');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-186');
  for(const [st,keys] of [['shield','75,76,77'],['victory','90,91,92'],
      ['drink','93,94,95']])
   ok([0,5,11].map(i=>seqForState(id,st)[i]).join()===keys,
@@ -82,7 +81,7 @@ for(const id of CHAR_IDS){
     :MOVE_INBETWEEN[id][st];
   ok(ib.every(f=>f<75||f>77),id+' '+st+' kein Shield-Stehen '+ib);
  }
- for(const st of ['idle','duck','shield']){
+ for(const st of ['duck','shield']){
   const fps=LEON_ANIM_FPS[st],seq=seqForState(id,st);
   const got=Array.from({length:16},(_,i)=>
     frameForState(id,st,i/fps+0.01));
@@ -102,8 +101,7 @@ for(const id of CHAR_IDS){
  ok(frameForState(id,'pound',0,0.5)===63,id+' Pound-Key 63 bei 0,5');
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===
-    seqForState(id,'ball')[1],id+' Ball Spin pi/8');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-186');
  if(id==='mori'||id==='bollec')
   ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');
  if(id==='ritter'||id==='samurai')
@@ -227,7 +225,7 @@ ok(INBETWEEN_172.meanPairIoU[1]>INBETWEEN_172.meanPairIoU[0]&&
 ok(progressU(0,16)===0&&progressU(1/3,16)===5&&
    progressU(0.5,16)===8&&progressU(2/3,16)===11,
    'progressU Phasen 5/6/5');
-ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
+ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===21.33&&
    LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32&&
    LEON_ANIM_FPS.ftilt===32&&LEON_ANIM_FPS.dodge===35.56,
    'FPS 16 Schritte');
