@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime,progressU} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-184','Version');
+ok(ASSET_VERSION==='online-185','Version');
 // Weniger Stop-Motion: ALLE Animationen 16 Schritte
 // (12 -> 16, je 4 neue Zwischenbilder, 1596 neue Wahlen,
 // 55 schwache Zwischenbilder neu gewaehlt, IoU-Audit).
@@ -127,9 +127,9 @@ for(const id of CHAR_IDS){
 }
 // Sprite-Sheets je fertiger Animation (19x16) vorhanden
 for(const st of STATES){
- const p=new URL(`../../screenshots/online-184-${st}-sheet.jpg`,
+ const p=new URL(`../../screenshots/online-185-${st}-sheet.jpg`,
    import.meta.url);
  ok(fs.existsSync(p)&&fs.statSync(p).size>10000,
-    'Sheet online-184-'+st);
+    'Sheet online-185-'+st);
 }
 console.log('online171',n,'ok');

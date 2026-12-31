@@ -6,12 +6,12 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   handAnchorFor,gaitFrameTime,progressU,INBETWEEN_172,INBETWEEN_173,INBETWEEN_174,INBETWEEN_175,INBETWEEN_176,INBETWEEN_177,INBETWEEN_178,INBETWEEN_179,INBETWEEN_180,INBETWEEN_181,
   ATLAS_EXTRA_ROW,atlasFor} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-184','Version');
+ok(ASSET_VERSION==='online-185','Version');
 // Weniger Stop-Motion Kontinuitaet, Regeln online-172:
 // 16 Schritte, Keys fest, Phasen 5/6/5, kein Morph/
 // Ghosting, kein Gesicht/Maske, Koerper ohne Effekte,
 // keine Duplikate, Helm/Koerperteile optisch gleich.
-// online-184: naechste 16 schwache Slots (424 schwache
+// online-185: naechste 16 schwache Slots (424 schwache
 // nach online-180, eigene Nachzaehlung) neu generiert
 // (4 Sheets, Magenta-Key, Nachbar-Hoehe, Fussanker
 // 246, Mitte 128), 9 uebernommen (Frames 96+ in
@@ -234,14 +234,14 @@ ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
 ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
 // Sprite-Sheets je fertiger Animation (19x16) vorhanden
 for(const st of STATES){
- const p=new URL(`../../screenshots/online-184-${st}-sheet.jpg`,
+ const p=new URL(`../../screenshots/online-185-${st}-sheet.jpg`,
    import.meta.url);
  ok(fs.existsSync(p)&&fs.statSync(p).size>10000,
-    'Sheet online-184-'+st);
+    'Sheet online-185-'+st);
 }
-for(const name of ['online-184-sprites.jpg','online-184-generiert.jpg',
-    'online-184-generiert1.webp','online-184-generiert2.webp',
-    'online-184-generiert3.webp','online-184-generiert4.webp']){
+for(const name of ['online-185-sprites.jpg','online-185-generiert.jpg',
+    'online-185-generiert1.webp','online-185-generiert2.webp',
+    'online-185-generiert3.webp','online-185-generiert4.webp']){
  const p=new URL('../../screenshots/'+name,import.meta.url);
  ok(fs.existsSync(p)&&fs.statSync(p).size>10000,'Sheet '+name);
 }
