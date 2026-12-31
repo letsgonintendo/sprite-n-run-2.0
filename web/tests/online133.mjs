@@ -62,9 +62,9 @@ for(const kind of Object.keys(FIGHT.attacks)){
  ok(animStateFor(mk('bomb',0.40))==='idle','bomb danach idle');}
 // Grab-Variante Dash: Recovery laenger als cfg.time/cooldown
 {const p=mk('grab',0.70,{recoveryT:0.86-0.70,recoveryTotal:0.86-0.23});
- const a=idxOf(p);ok(a.st==='grab'&&a.i===5,'dash-grab recovery follow '+a.st+'/'+a.i);}
+ const a=idxOf(p);ok(a.st==='grab'&&a.i===8,'dash-grab recovery follow-end 9 Schritte '+a.st+'/'+a.i);}
 // Hold-Steal: innerhalb Phase ja, ueber Grenze nein
-// online-167: 9 Schritte (3/Phase) mit Zwischenbildern
+// online-168: 9 Schritte (3/Phase) mit Zwischenbildern
 ok(frameForState('leon','ftilt',0,0.10)===26,'steal lead->Zwischenbild');
 ok(frameForState('leon','ftilt',0,0.32)===31,'kein steal lead->key');
 ok(frameForState('leon','ftilt',0,0.60)===33,'kein steal key->follow');

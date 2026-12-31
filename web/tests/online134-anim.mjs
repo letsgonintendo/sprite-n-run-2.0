@@ -10,7 +10,7 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const base = (over = {}) => ({ ...makePlayer(0, 100), y: 400,
   grounded: true, vx: 0, vy: 0, face: 1, charId: 'leon', ...over });
 
-// online-167: Ducken/Schild animiert (Ping-Pong),
+// online-168: Ducken/Schild animiert (Ping-Pong),
 // keine Liege-/Ballposen, Fragmente ausgeschlossen.
 for (const id of CHAR_IDS) for (const st of ['duck', 'shield']) {
   const frames = new Set([0, 0.1, 0.5, 1.3, 4].map(t =>
@@ -35,7 +35,7 @@ for (const id of []) // bollec/magierin Frame 53 jetzt Kick-Pose
 for (const id of [])
   ok(!seqForState(id, 'pound').includes(63),
     id + ' pound ohne Liege-Frame 63');
-ok(seqForState('cyberpunk', 'slide').join()=='54,55,56,57,58,59','cyberpunk slide liegend neu');
+ok(seqForState('cyberpunk', 'slide').length===9&&[0,2,3,5,6,8].map(i=>seqForState('cyberpunk','slide')[i]).join()=='54,55,56,57,58,59','cyberpunk slide 9 Schritte');
 // Leon: keine Nachbar-Cape-Fragmente mehr in den Sequenzen.
 for (const st of ['run', 'fall', 'grab', 'launch', 'ko'])
   ok(!seqForState('leon', st).some(f =>
@@ -48,7 +48,7 @@ for (const [id, states] of Object.entries(CHAR_POSE_SEQ))
       ok(CHAR_FRAME_BOX[id][f][0] > 0, id + ' ' + st + ' f' + f + ' Box');
 
 // Lauf-Frame aus Strecke: gleiche runPhase = gleicher Frame
-// unabhaengig von Weltzeit, ein Zyklus = 6 Frames, Hurtbox
+// unabhaengig von Weltzeit, ein Zyklus = 9 Schritte, Hurtbox
 // folgt exakt diesem Frame.
 {
   const p = base({ vx: 300, runPhase: Math.PI });
@@ -83,7 +83,7 @@ ok(animProgressFor(base({ poundPhase: 'hover', poundT: 0.22 })) === 0 &&
    animProgressFor(base({ poundPhase: 'fall' })) === 0.5,
    'pound schwebe->sturz-key, kein Rotieren');
 ok(animStateFor(base({ ducking: true })) === 'duck' &&
-   animProgressFor(base({ ducking: true })) === null, 'duck animiert (online-167)');
+   animProgressFor(base({ ducking: true })) === null, 'duck animiert (online-168)');
 // Paper-Drehung: Hurtbox schrumpft mit dem Bild.
 {
   const still = playerBodyBox(base());
@@ -105,7 +105,7 @@ ok(basic.includes('const squash = 1;'), 'kein squash am sprite');
 ok(!basic.includes('ctx.ellipse(cx, y + 48, 42, 52'),
   'kein energie-ring um koerper');
 ok(basic.includes('atlasLimbSeg(p.charId, kind, _fr'),
-  'smear am Atlas-Glied (online-167, kein Rig-Geist)');
+  'smear am Atlas-Glied (online-168, kein Rig-Geist)');
 ok(art.includes('ctx.translate(P.cx, anchorY + model.bottomGap)'),
   'atlas ohne lunge-versatz');
 ok(!art.includes('slideRot'),

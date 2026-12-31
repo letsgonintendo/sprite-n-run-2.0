@@ -9,8 +9,8 @@ for(const id of CHAR_IDS){ok(CHAR_FRAME_BOX[id].length===96,id+' 96 frame boxes'
  ok(a.w!==b.w||a.h!==b.h,'frame hurtbox varies '+a.w+'/'+b.w);}
 // Grab pose per char wired (weapon chars)
 for(const id of ['waldlaeuferin','piratin','ritter','samurai','cowboy','wikingerin']){
- const f=frameForState(id,'grab',0,0.5);ok(GRAB_POSE_SPEC[id].includes(f),id+' grab frame '+f);}
-ok(frameForState('piratin','grab',0,0.5)!==68,'piratin grab not generic');
+ const f=frameForState(id,'grab',0,0.5);ok(f>=0&&f<96&&!GRAB_POSE_SPEC[id].includes(f),id+' grab hold Zwischenbild '+f);}
+ok(frameForState('piratin','grab',0,0.5)!==68,'piratin grab hold Zwischenbild');
 // playerBodyBox uses frame
 {const s=makeState('cpu',{seed:1});for(let i=0;i<60;i++)step(s,[{},{}],1/120);
  const p=s.players[0];p.charId='leon';p.attackKind='ftilt';p.attackT=0.2;

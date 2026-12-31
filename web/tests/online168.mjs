@@ -1,0 +1,79 @@
+import assert from 'node:assert';
+import fs from 'node:fs';
+import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
+  modelBoxFor,MOVE_INBETWEEN,CHAR_FRAME_BOX,CHAR_STATE_BOX,
+  CHAR_STATE_ORDER,handAnchorFor,gaitFrameTime}
+  from '../src/art.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++};
+ok(ASSET_VERSION==='online-168','Version');
+// Echte Zwischenbilder: Run/Sprint/Pound/Grab/Slide/Dodge
+// 6 Key -> 9 Schritte (3 je Phase), Jump/Fall 3 Key -> 9.
+const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
+  pound:[60,61,62,63,64,65],grab:[66,67,68,69,70,71],
+  slide:[54,55,56,57,58,59],dodge:[78,79,80,81,82,83]};
+for(const id of CHAR_IDS){
+ for(const [st,keys] of Object.entries(KEYS)){
+  const seq=seqForState(id,st);
+  ok(seq.length===9,id+' '+st+' 9 Schritte '+seq);
+  ok([0,2,3,5,6,8].map(i=>seq[i]).join()===keys.join(),
+     id+' '+st+' Key-Frames '+seq);
+  const ib=MOVE_INBETWEEN[id][st];
+  ok(seq[1]===ib[0]&&seq[4]===ib[1]&&seq[7]===ib[2],
+     id+' '+st+' Zwischenbilder');
+  ok(new Set(seq).size===9,id+' '+st+' keine Duplikate '+seq);
+  for(const fr of seq)
+   ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
+  // Envelope neu gemessen: max Frame-Breite/Hoehe der Sequenz
+  const si=CHAR_STATE_ORDER.indexOf(st);
+  const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
+  ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
+     CHAR_STATE_BOX[id][si][1]===Math.max(...fb.map(b=>b[1])),
+     id+' '+st+' Envelope '+CHAR_STATE_BOX[id][si]);
+ }
+ for(const [st,keys] of [['jump',[18,19,20]],['fall',[21,22,23]]]){
+  const seq=seqForState(id,st);
+  ok(seq.length===9,id+' '+st+' 9 Schritte '+seq);
+  ok([seq[0],seq[3],seq[6]].join()===keys.join(),
+     id+' '+st+' Key-Frames '+seq);
+  ok(new Set(seq).size===9,id+' '+st+' keine Duplikate '+seq);
+  for(const fr of seq)
+   ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
+  const si=CHAR_STATE_ORDER.indexOf(st);
+  const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
+  ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
+     CHAR_STATE_BOX[id][si][1]===Math.max(...fb.map(b=>b[1])),
+     id+' '+st+' Envelope');
+ }
+ ok(seqForState(id,'jump')[8]===21,id+' Jump-Auslauf Fall-Start');
+ // Bohrer gerade, keine Kugel, 180 sofort (whirlVis basic)
+ ok(frameForState(id,'upwhirl',0,0.5)===0,id+' Bohrer gerade');
+ ok(frameForState(id,'sidewhirl',0,0.5)===0,id+' Bohrer Seite');
+ // Lasso in Hand: Grab-Key- und Zwischenbild-Frames
+ for(const fr of seqForState(id,'grab').slice(0,6)){
+  const a=handAnchorFor(id,fr);
+  ok(a.dx>=10&&a.dy<=-16,id+' Lasso-Hand '+fr+' '+a.dx+','+a.dy);}
+ // Grab-Hold (Progress 0,5) = Key-Zwischenbild, stabil
+ ok(frameForState(id,'grab',0,0.5)===seqForState(id,'grab')[4],
+    id+' Grab-Hold Zwischenbild');
+ // Pound: Schwebe Lead, Sturz Key-Zwischenbild
+ ok(frameForState(id,'pound',0,0)===60,id+' Pound Schwebe Start');
+ ok(frameForState(id,'pound',0,0.5)===seqForState(id,'pound')[4],
+    id+' Pound Sturz');
+}
+// Gait: ein Zyklus = 9 Schritte, distanzbasiert
+ok(Math.abs(gaitFrameTime('run',Math.PI*2)*16-9)<1e-9,'Gait 9 Run');
+ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*20-9)<1e-9,'Gait 9 Sprint');
+// Schwache Posen neu generiert: keine Duplikate mehr
+ok(CHAR_FRAME_BOX.magierin[57][0]!==CHAR_FRAME_BOX.magierin[56][0]||
+   CHAR_FRAME_BOX.magierin[57][1]!==CHAR_FRAME_BOX.magierin[56][1],
+   'Magierin Slide57 kein Duplikat');
+for(const id of CHAR_IDS){
+ const f=fs.readFileSync(new URL(`../assets/chars/${id}-atlas.webp`,import.meta.url));
+ ok(f.length>500000&&f.subarray(0,4).toString()==='RIFF',id+' Atlas');
+ for(const [w,h,cx,gap] of CHAR_FRAME_BOX[id]){
+  ok(Math.abs(cx)<=8,id+' cx fest '+cx);
+  ok(gap>=0&&gap<=20,id+' Fussanker '+gap);
+  ok(w<=112&&h<=112,id+' kein Zell-Cut '+w+'x'+h);
+ }
+}
+console.log('online168',n,'ok');

@@ -6,7 +6,7 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++};
 for(const id of ["detektiv", "rennfahrerin", "cyberpunk"]){
  ok(seqForState(id,'idle').join()=='0,1,2,3,4,5',id+' Idle');
  ok(seqForState(id,'duck').join()=='72,73,74',id+' Duck');
- ok(seqForState(id,'dodge').join()=='78,79,80,81,82,83',id+' Dodge');
+ ok(seqForState(id,'dodge').length===9&&[0,2,3,5,6,8].map(i=>seqForState(id,'dodge')[i]).join()=='78,79,80,81,82,83',id+' Dodge 9 Schritte');
  ok(seqForState(id,'shield').join()=='75,76,77',id+' Shield');
  ok(seqForState(id,'victory').join()=='90,91,92',id+' Victory');
  ok(seqForState(id,'drink').join()=='93,94,95',id+' Drink');

@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-167','Version');
+ok(ASSET_VERSION==='online-168','Version');
 // Idle Ping-Pong: 10 Schritte, kein Sprung 5->0
 for(const id of CHAR_IDS){
   const seq=[];for(let i=0;i<10;i++)seq.push(frameForState(id,'idle',i/8+0.01));
