@@ -23,6 +23,13 @@ for(const map of MAPS){
   if(cov) ok(blockAt(cov.tx,cov.ty)?.deathCover,
     map.id+' Todesloch-Abdeckung zerstörbar');
 }
+// Untergrund (Kristallhoehle) nutzt die Kristall-Kachel des
+// 4x4-Atlas statt Nacht-Ziegel-Fallback.
+ok(fragileBlockKind(MAPS.find(m=>m.id==='underground').theme)==='crystal',
+  'Untergrund = Kristall-Kachel');
+ok(FRAGILE_BLOCK_MATERIALS.underground?.length>5&&
+   FRAGILE_BLOCK_SHARDS.underground?.length===3,
+  'Untergrund Material+Splitter');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 ok(art.includes("assets/blocks/fragile.webp"),'Foto-Atlas geladen');

@@ -1,108 +1,103 @@
-// V13.2 paralleles Bot-Training / Stresstest (Leon): mehrere
-// Worker-Prozesse mit getrennten Seeds/Maps/Charakteren/Stufen,
-// Ergebnisse werden aggregiert. Determinismus: jeder Shard ist
-// seed-fest, Aggregation ist reihenfolge-unabhaengig (Summen).
-// Nutzung: node tools/train-parallel.mjs [worker] [matchesProWorker] [sekunden]
+// Paralleles Bot-Training / Messung (Leon): Bot 10 gegen eine
+// Stufe, mehrere Worker-Prozesse mit getrennten Seeds, Maps in
+// Rotation (alle 17), Ergebnisse aggregiert. Deterministisch:
+// jeder Shard ist seed-fest. Nur legitime Inputs (botInput,
+// Press-Gate min. 0,10 s bei Stufe 10 wird mitgemessen).
+// Nutzung: node tools/train-parallel.mjs [worker] [matchesProWorker]
+//          [sekunden] [gegnerStufe] [seedStart]
+// Beispiel: node tools/train-parallel.mjs 4 4 45 9 1
+// (Debug-Fix 2026-12-31: importierte das laengst entfernte
+// src/game.js und crashte sofort; jetzt src/basic.js.)
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const COURSES = ['grassland', 'cave', 'volcano', 'cybercity', 'ghosthouse', 'beach'];
-const CHARS = ['astronaut', 'ninja', 'leon', 'mori', 'eduard', 'roboter', 'samurai', 'magierin'];
-
-async function runShard(shard, matches, seconds) {
-  const { createMatch, updateMatch, blankInput } = await import('../src/game.js');
+async function runShard(shard, matches, seconds, foeLevel, seedStart) {
+  const { makeState, step, botInput } = await import('../src/basic.js');
+  const { MAPS } = await import('../src/maps.js');
   const DT = 1 / 120;
-  const out = { shard, matches: 0, steps: 0, wins: {}, audit: null, errors: 0, nan: 0, hits: 0, kos: 0, kosByLevel: {}, kosByCourse: {}, scoreByChar: {} };
-  const auditAgg = { maxButtons: 0, maxNewPresses: 0, minDirFlipMs: Infinity, contradictions: 0, deferred: 0, dropped: 0 };
+  const out = { shard, matches: 0, wins: 0, losses: 0, draws: 0,
+    spritesFor: 0, spritesAgainst: 0, kosFor: 0, kosAgainst: 0,
+    errors: 0, nan: 0, minPressGap: Infinity };
   for (let i = 0; i < matches; i++) {
-    const seed = 1000 * (shard + 1) + i * 17;
-    const course = COURSES[(shard + i) % COURSES.length];
-    const c1 = CHARS[(shard * 3 + i) % CHARS.length];
-    const c2 = CHARS[(shard * 5 + i + 3) % CHARS.length];
-    const level = [4, 7, 9, 10][(shard + i) % 4];
+    const seed = seedStart + shard * matches + i;
+    const map = MAPS[(seed - 1) % MAPS.length].id;
     try {
-      const m = createMatch({ mode: 'bot', course, seed, lives: Infinity, starsToWin: 99,
-        characters: [c1, c2], botLevels: [level, level], enemyCount: 12, coinCount: 12 });
-      m.state = 'playing'; m.countdown = 0;
-      const steps = Math.round(seconds / DT);
-      for (let sIdx = 0; sIdx < steps; sIdx++) {
-        updateMatch(m, [blankInput(), blankInput()], DT);
-        out.steps++;
-        for (const e of m.events) {
-          if (e.type === 'punchHit') out.hits++;
-          if (e.type === 'death') { out.kos++;
-            out.kosByLevel[level] = (out.kosByLevel[level] || 0) + 1;
-            out.kosByCourse[course] = (out.kosByCourse[course] || 0) + 1; }
+      const s = makeState('cpu', { map, seed, enemyCount: 0,
+        portalPairCount: 0, botLevels: [10, foeLevel] });
+      let lastPress = -Infinity;
+      for (let f = 0; f < seconds / DT && !s.over; f++) {
+        const inp = botInput(s, DT, 0);
+        const press = inp.jumpPressed || inp.quickPressed ||
+          inp.specialPressed || inp.shieldPressed || inp.grabPressed ||
+          inp.poundPressed || inp.sprintPressed || inp.ladderPressed ||
+          inp.cstickLeft || inp.cstickRight || inp.cstickUp ||
+          inp.cstickDown;
+        if (press) {
+          if (lastPress > -Infinity)
+            out.minPressGap = Math.min(out.minPressGap, s.t - lastPress);
+          lastPress = s.t;
         }
-        m.events.length = 0;
-        if (m.state !== 'playing') break;
+        step(s, [inp, botInput(s, DT, 1)], DT);
       }
-      for (const p of m.players) {
-        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) out.nan++;
-        const a = p.botAudit;
-        if (a) {
-          auditAgg.maxButtons = Math.max(auditAgg.maxButtons, a.maxButtons);
-          auditAgg.maxNewPresses = Math.max(auditAgg.maxNewPresses, a.maxNewPresses);
-          auditAgg.minDirFlipMs = Math.min(auditAgg.minDirFlipMs, a.minDirFlipMs);
-          auditAgg.contradictions += a.contradictions;
-          auditAgg.deferred += a.deferred;
-          auditAgg.dropped += a.dropped;
-        }
-      }
-      out.scoreByChar[c1] = (out.scoreByChar[c1] || 0) + m.players[0].score;
-      out.scoreByChar[c2] = (out.scoreByChar[c2] || 0) + m.players[1].score;
-      const w = m.players[0].score === m.players[1].score ? 'draw'
-        : m.players[0].score > m.players[1].score ? c1 : c2;
-      out.wins[w] = (out.wins[w] || 0) + 1;
+      const [a, b] = s.players;
+      if (!Number.isFinite(a.x + a.y + b.x + b.y)) out.nan++;
+      out.spritesFor += a.sprites || 0;
+      out.spritesAgainst += b.sprites || 0;
+      out.kosFor += a.kos || 0; out.kosAgainst += b.kos || 0;
+      if (s.winner) (s.winner.id === 0 ? out.wins++ : out.losses++);
+      else if ((a.sprites || 0) > (b.sprites || 0)) out.wins++;
+      else if ((a.sprites || 0) < (b.sprites || 0)) out.losses++;
+      else out.draws++;
       out.matches++;
     } catch (err) {
       out.errors++;
-      console.error('shard', shard, 'match', i, err.message);
+      console.error('shard', shard, 'seed', seed, map, err.message);
     }
   }
-  out.audit = auditAgg;
   return out;
 }
 
 if (process.argv[2] === '--shard') {
-  const shard = Number(process.argv[3]);
-  const matches = Number(process.argv[4] || 8);
-  const seconds = Number(process.argv[5] || 45);
-  const result = await runShard(shard, matches, seconds);
+  const [, , , shard, matches, seconds, foeLevel, seedStart] =
+    process.argv;
+  const result = await runShard(Number(shard), Number(matches),
+    Number(seconds), Number(foeLevel), Number(seedStart));
   process.send(result);
   process.exit(0);
 } else {
-  const workers = Math.min(4, Number(process.argv[2] || 4));
-  const matches = Number(process.argv[3] || 8);
+  const workers = Math.max(1, Math.min(4, Number(process.argv[2] || 4)));
+  const matches = Number(process.argv[3] || 4);
   const seconds = Number(process.argv[4] || 45);
+  const foeLevel = Number(process.argv[5] || 9);
+  const seedStart = Number(process.argv[6] || 1);
   const t0 = Date.now();
   const self = fileURLToPath(import.meta.url);
-  const results = await Promise.all(Array.from({ length: workers }, (_, shard) =>
-    new Promise((resolve, reject) => {
-      const child = fork(self, ['--shard', String(shard), String(matches), String(seconds)],
-        { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
-      child.on('message', resolve);
-      child.on('error', reject);
-      child.on('exit', code => { if (code !== 0) reject(new Error('shard ' + shard + ' exit ' + code)); });
-    })));
-  const wallSec = (Date.now() - t0) / 1000;
-  const agg = { workers, matches: 0, steps: 0, wins: {}, errors: 0, nan: 0, hits: 0, kos: 0, kosByLevel: {}, kosByCourse: {}, scoreByChar: {},
-    audit: { maxButtons: 0, maxNewPresses: 0, minDirFlipMs: Infinity, contradictions: 0, deferred: 0, dropped: 0 } };
+  const results = await Promise.all(
+    Array.from({ length: workers }, (_, shard) =>
+      new Promise((resolve, reject) => {
+        const child = fork(self, ['--shard', String(shard),
+          String(matches), String(seconds), String(foeLevel),
+          String(seedStart)],
+          { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+        child.on('message', resolve);
+        child.on('error', reject);
+        child.on('exit', code => {
+          if (code !== 0) reject(new Error('shard ' + shard +
+            ' exit ' + code));
+        });
+      })));
+  const agg = { foeLevel, seedStart, workers, matches: 0, wins: 0,
+    losses: 0, draws: 0, spritesFor: 0, spritesAgainst: 0,
+    kosFor: 0, kosAgainst: 0, errors: 0, nan: 0,
+    minPressGap: Infinity };
   for (const r of results) {
-    agg.matches += r.matches; agg.steps += r.steps; agg.errors += r.errors;
-    agg.nan += r.nan; agg.hits += r.hits; agg.kos += r.kos;
-    for (const [k, v] of Object.entries(r.wins)) agg.wins[k] = (agg.wins[k] || 0) + v;
-    for (const f of ['kosByLevel', 'kosByCourse', 'scoreByChar'])
-      for (const [k, v] of Object.entries(r[f] || {})) agg[f][k] = (agg[f][k] || 0) + v;
-    agg.audit.maxButtons = Math.max(agg.audit.maxButtons, r.audit.maxButtons);
-    agg.audit.maxNewPresses = Math.max(agg.audit.maxNewPresses, r.audit.maxNewPresses);
-    agg.audit.minDirFlipMs = Math.min(agg.audit.minDirFlipMs, r.audit.minDirFlipMs);
-    agg.audit.contradictions += r.audit.contradictions;
-    agg.audit.deferred += r.audit.deferred;
-    agg.audit.dropped += r.audit.dropped;
+    for (const k of ['matches', 'wins', 'losses', 'draws', 'spritesFor',
+      'spritesAgainst', 'kosFor', 'kosAgainst', 'errors', 'nan'])
+      agg[k] += r[k];
+    agg.minPressGap = Math.min(agg.minPressGap, r.minPressGap);
   }
-  const simSec = agg.steps / 120;
-  console.log(JSON.stringify({ ...agg, wallSec: +wallSec.toFixed(1),
-    simMinutes: +(simSec / 60).toFixed(1),
-    speedupVsRealtime: +(simSec / wallSec).toFixed(1) }, null, 1));
+  agg.minPressGap = Number.isFinite(agg.minPressGap)
+    ? +agg.minPressGap.toFixed(3) : null;
+  agg.wallSec = +((Date.now() - t0) / 1000).toFixed(1);
+  console.log(JSON.stringify(agg, null, 1));
 }

@@ -2112,7 +2112,7 @@ export const CHAR_STATE_BOX=Object.freeze({
  waldlaeuferin:Object.freeze([[72.5, 110.6, -0.6, 2.4], [82.8, 110.6, -0.9, 2.4], [85.8, 106.9, 0.0, 2.4], [79.8, 101.5, 0.6, 2.4], [79.8, 103.9, 0.0, 2.4], [85.2, 52.0, -0.9, 2.4], [79.8, 101.5, 0.6, 2.4], [78.5, 89.4, 0.6, 2.4], [78.5, 89.4, 0.6, 2.4], [97.3, 96.1, -0.3, 2.4], [85.8, 73.7, -0.6, 2.4], [105.1, 73.7, -0.6, 2.4], [103.9, 111.2, -0.6, 2.4], [107.5, 84.6, -0.6, 2.4], [91.2, 110.6, -0.9, 2.4], [74.3, 113.6, -0.9, 1.8], [74.3, 113.6, -0.9, 1.8], [85.2, 111.2, -0.3, 1.8], [107.5, 84.6, -0.6, 2.4], [104.5, 62.2, -0.9, 2.4], [95.5, 73.7, 0.0, 2.4], [104.5, 62.2, -0.9, 2.4], [62.8, 107.5, -0.6, 2.4], [50.1, 102.1, 0.3, 2.4], [50.1, 102.1, 0.3, 2.4], [68.3, 110.6, -0.3, 2.4], [91.2, 108.8, -0.9, 2.4], [72.5, 110.6, -0.6, 2.4], [63.4, 108.1, -0.9, 1.8], [78.5, 108.1, -0.6, 1.8], [74.3, 113.6, -0.9, 1.8], [65.2, 113.6, 0.0, 1.8], [85.8, 109.4, 0.0, 1.8], [90.0, 112.4, -0.9, 2.4], [85.8, 73.7, -0.6, 2.4], [85.8, 73.7, -0.6, 2.4], [107.5, 84.6, -0.6, 2.4], [83.4, 73.7, -0.6, 2.4], [101.5, 111.2, 0.0, 2.4]]),
  wikingerin:Object.freeze([[76.1, 104.5, 0.0, 3.6], [76.1, 103.3, 0.0, 3.6], [76.7, 92.4, 0.3, 3.6], [70.7, 85.8, 0.3, 4.2], [75.5, 79.1, 0.3, 4.2], [102.7, 79.1, 0.0, 3.6], [70.7, 85.8, 0.3, 4.2], [80.4, 76.1, -0.3, 4.2], [81.0, 77.9, 0.0, 4.2], [93.6, 83.4, 0.3, 3.6], [102.7, 79.8, 0.0, 3.6], [74.9, 90.6, 0.6, 3.6], [102.7, 74.3, 0.0, 4.2], [70.7, 75.5, 0.3, 4.2], [68.9, 71.9, 0.0, 4.2], [73.1, 105.1, 0.3, 4.2], [73.1, 105.1, 0.3, 4.2], [82.2, 105.1, 0.6, 4.2], [70.7, 75.5, 0.3, 4.2], [102.7, 65.9, 0.6, 3.6], [68.3, 90.0, 0.3, 4.2], [102.7, 65.9, 0.6, 3.6], [96.1, 111.8, 0.3, 3.0], [62.2, 99.1, 0.3, 3.6], [61.0, 99.1, 0.3, 3.6], [76.1, 103.3, 0.0, 3.6], [68.9, 71.9, 0.0, 4.2], [68.3, 103.9, 0.3, 3.6], [90.0, 91.2, 0.3, 3.6], [90.0, 92.4, 0.3, 3.6], [73.1, 105.1, 0.3, 4.2], [90.0, 92.4, 0.3, 3.6], [92.4, 104.5, 0.3, 3.6], [92.4, 109.4, 0.3, 4.2], [102.7, 79.8, 0.0, 3.6], [102.7, 79.8, 0.0, 3.6], [70.7, 75.5, 0.3, 4.2], [77.3, 79.1, 0.0, 4.2], [108.1, 105.7, 0.3, 3.6]]),
 });
-// online-133 Frame-Hurtbox: Alpha>128 je einzelnem Atlas-Frame
+// online-134 Frame-Hurtbox: Alpha>128 je einzelnem Atlas-Frame
 // (96x19, [w,h,cxOff,bottomGap] bei drawH 116), keine Sequenz-
 // Envelope mehr. Draw und Hurtbox waehlen denselben Frame
 // (frameForState inkl. Grab-Pose je Charakter).
@@ -2173,16 +2173,89 @@ export const GRAB_POSE_SPEC=Object.freeze({
  leon:Object.freeze([66,67,68,69,70,71]),
  mori:Object.freeze([66,67,68,69,70,71]),
  ninja:Object.freeze([66,67,68,69,70,71])});
+// online-134 Pose-Audit aller 19 Atlanten (96 Frames je
+// Charakter angesehen + Alpha-gemessen): Fehlframes werden
+// aus eigenen Atlas-Posen ersetzt statt gezeichnet.
+// - Ducken/Schild: EIN Halte-Frame je Charakter. Vorher
+//   rotierte die Weltzeit mit 14 fps durch 72-74/75-77,
+//   inkl. Liege-/Ball-/Tierposen (Mori 74, Astronaut 74,
+//   Ritter 74, Magierin 76/77) - Pose + Hurtbox flackerten.
+// - Victory: Wikingerin/Rennfahrerin/Cyberpunk lagen in
+//   90/92 bzw. 90/91 am Boden, nur ein Frame steht.
+// - Neutralkick: Cowboy/Piratin 50 = Ruecken/Kleid statt
+//   Tritt, Magierin/Bollec 53 = gefallen/kniend.
+// - Pound: Frame 63 lag bei 6 Charakteren flach am Boden
+//   mitten im Sturz, ersetzt durch die Hocke davor/danach.
+// - Hurt: Ball-/Victory-/Standposen (Detektiv/Wikingerin
+//   84, Rennfahrerin 84/85, Cowboy/Waldlaeuferin/Piratin)
+//   durch echte Rueckstoss-Posen ersetzt.
+// - Leon: Nachbar-Cape-Fragmente in Run 7/9, Fall 21,
+//   Grab 66/67/69/71, Launch 88 (abgeloeste Komponente
+//   rechts im Frame) durch fragmentfreie eigene Frames
+//   ersetzt. Slide 54-59 traegt weiter einen eingebackenen
+//   Bodenschatten - Asset-Neugenerierung noetig, Code kann
+//   den nicht wegcroppen ohne Fuesse/Hurtbox zu trennen.
+// - Cyberpunk Slide 54-59 waren Laufposen, jetzt Hocke.
+// Hurtbox folgt automatisch: modelBoxFor misst den Frame.
+const _seq=(...a)=>Object.freeze(a);
+export const CHAR_POSE_SEQ=Object.freeze({
+ leon:Object.freeze({run:_seq(6,8,10,11,10,8),fall:_seq(22,23,23),
+   grab:_seq(68,68,70,70,68,68),launch:_seq(87,89,89),ko:_seq(87,89,89),
+   duck:_seq(72),shield:_seq(76)}),
+ mori:Object.freeze({duck:_seq(73),shield:_seq(75)}),
+ can:Object.freeze({duck:_seq(72),shield:_seq(76),
+   pound:_seq(60,61,62,64,64,65)}),
+ marek:Object.freeze({duck:_seq(73),shield:_seq(75)}),
+ bollec:Object.freeze({duck:_seq(72),shield:_seq(76),
+   neutralkick:_seq(48,49,50,51,52,52),pound:_seq(60,61,62,62,64,65)}),
+ eduard:Object.freeze({duck:_seq(72),shield:_seq(75)}),
+ astronaut:Object.freeze({duck:_seq(72),shield:_seq(76)}),
+ ninja:Object.freeze({duck:_seq(73),shield:_seq(76)}),
+ cowboy:Object.freeze({duck:_seq(73),shield:_seq(75),
+   neutralkick:_seq(48,49,51,52,53,53),pound:_seq(60,61,62,62,64,65),
+   hurt:_seq(84,84,84)}),
+ waldlaeuferin:Object.freeze({duck:_seq(73),shield:_seq(75),
+   pound:_seq(60,61,62,62,64,65),hurt:_seq(85,85,86)}),
+ piratin:Object.freeze({duck:_seq(72),shield:_seq(76),
+   neutralkick:_seq(48,49,51,52,51,49),pound:_seq(60,61,62,62,64,65),
+   hurt:_seq(84,84,85)}),
+ ritter:Object.freeze({duck:_seq(73),shield:_seq(76)}),
+ roboter:Object.freeze({duck:_seq(74),shield:_seq(76),
+   victory:_seq(90,92,92)}),
+ magierin:Object.freeze({duck:_seq(72),shield:_seq(75),
+   neutralkick:_seq(48,49,50,51,52,52)}),
+ samurai:Object.freeze({duck:_seq(73),shield:_seq(75),
+   hurt:_seq(84,84,85)}),
+ wikingerin:Object.freeze({duck:_seq(73),shield:_seq(76),
+   victory:_seq(91,91,91),hurt:_seq(85,85,85)}),
+ detektiv:Object.freeze({duck:_seq(72),shield:_seq(76),
+   hurt:_seq(85,85,85)}),
+ rennfahrerin:Object.freeze({duck:_seq(72),shield:_seq(76),
+   victory:_seq(91,92,92),hurt:_seq(86,86,86)}),
+ cyberpunk:Object.freeze({duck:_seq(73),shield:_seq(77),
+   victory:_seq(92,92,92),slide:_seq(86,86,86,86,85,84)}),
+});
+export function seqForState(charId,state='idle'){
+ return CHAR_POSE_SEQ[charId]?.[state]||
+  (state==='grab'&&GRAB_POSE_SPEC[charId])||
+  LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;}
+// Lauf/Sprint/Ladder: Frame aus zurueckgelegter Strecke
+// (runPhase, ein Gangzyklus = 6 Frames), nicht Weltzeit -
+// sonst skaten die Fuesse (Atlas 16/20 fps gegen Gang
+// 8/12,6 fps bei Tempo) und alle Spieler laufen synchron.
+export function gaitFrameTime(state,phase=0){
+ const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
+ return phase*6/(Math.PI*2*fps);}
 export function handAnchorFor(charId){
  const a=HAND_ANCHOR[charId]||HAND_ANCHOR.leon;
- // online-133: semantischen Anker nicht wegclampen
+ // online-134: semantischen Anker nicht wegclampen
  return {dx:Math.max(10,Math.min(56,a[0])),
   dy:Math.max(-92,Math.min(-16,a[1]))};}
 // Ein Frame fuer Draw+Hurtbox. Grab nutzt GRAB_POSE_SPEC je
 // Charakter (Waffe bleibt in der Greifhand, z. B. Bogen/
 // Saebel/Schwert/Katana), sonst LEON_ATLAS-Sequenz.
 export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=null){
- const seq=(state==='grab'&&GRAB_POSE_SPEC[charId])||LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
+ const seq=seqForState(charId,state);
  if((state==='ball'||state==='screw')&&Number.isFinite(ballSpin)){
   const i=((Math.floor(ballSpin/(Math.PI/2))%seq.length)+seq.length)%seq.length;return seq[i];}
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
@@ -2190,7 +2263,7 @@ export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=nul
  if(progress!=null&&Number.isFinite(progress))u=Math.max(0,Math.min(.999,progress))*seq.length;
  else u=((t*fps)%seq.length+seq.length)%seq.length;
  const i=Math.floor(u)%seq.length;
- // online-133: Hold-Steal darf keine Phasengrenze der
+ // online-134: Hold-Steal darf keine Phasengrenze der
  // 6-Frame-Sequenz (Lead 0-1 | Key 2-3 | Follow 4-5)
  // vorziehen - sonst steht der Key-Frame schon im Startup
  // und der Follow-Frame schon in Active (Hurtbox folgt dem
@@ -2441,8 +2514,15 @@ function drawRenderCharacter(ctx, P, img) {
     }
   };
   ctx.save();
-  ctx.translate(P.cx + f * lunge * 7, anchorY + (atlas ? model.bottomGap : model.fallbackBottomGap));
-  ctx.rotate(lean + slideRot);
+  // Hitbox = Sprite (online-134): Atlas-Frame exakt auf der
+  // Hurtbox-Mitte/Fussanker, kein Lean-Versatz, keine Lunge-
+  // Verschiebung, keine Rotation um den Anker - das schob
+  // das Bild bis ~15 px neben die gemessene Frame-Box.
+  // Lean/Lunge stehen schon in den Posen selbst. Nur der
+  // Rig-/Band-Fallback (vor Atlas-Load) behaelt sie.
+  ctx.translate(P.cx + (atlas ? 0 : f * lunge * 7),
+    anchorY + (atlas ? model.bottomGap : model.fallbackBottomGap));
+  ctx.rotate((atlas ? 0 : lean) + slideRot);
   ctx.scale(f, 1);
   if (P.tint > 0 && typeof document !== 'undefined') {
     // Tint-Bug-Fix (Audit A): source-atop nur auf einem
@@ -2702,7 +2782,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
   const _pi = renderImg(id);
-  if (_pi) { // online-133: sichtbarer Inhalt gleich hoch (104),
+  if (_pi) { // online-134: sichtbarer Inhalt gleich hoch (104),
     // nicht Dateigroesse - fuenf Portraets waren zu klein/gross.
     const mb=CHAR_MODEL_BOX[d.id]||CHAR_MODEL_BOX.astronaut;
     const [cx0,cy0,cx1,cy1]=mb.content;
@@ -2902,6 +2982,33 @@ export function bgScreenOffset(camX, par, period) {
   let off = -((camX * par) % period);
   if (off > 0) off -= period;
   return off;
+}
+// 2D-Szene mit 3D-Tiefe (Maps/Sound-Runde): Die vier alten
+// Szenen-Ebenen lagen bisher alle auf derselben Horizont-
+// Linie (nur X-Parallax + Objekt-Skalierung im Canvas) und
+// lasen sich als eine flache Wand. Jetzt hat jede Ebene
+// ihren eigenen Horizont: fern liegt hoeher (horizonLift in
+// Szenen-px) und folgt der Kamera vertikal nur mit ihrem
+// Parallax-Anteil statt voll wie der Hintergrundboden.
+// Die Anhebung ist auf 85 % der Bodenabschluss-Hoehe
+// gedeckelt: Ebene wird natuerlich (ohne Stretch) gezeichnet
+// und ihre Unterkante bleibt immer unter der Bodenlinie,
+// also keine Luecke und keine sichtbare Schnittkante.
+export const BG_DEPTH_LAYERS = Object.freeze(
+  BG_PARALLAX.old.map((par, layer) => Object.freeze({
+    layer, par, horizonLift: (3 - layer) * 6,
+    verticalShare: par / BG_PARALLAX.ground })));
+export function bgDepthLayerY(comp, layer) {
+  const d = BG_DEPTH_LAYERS[layer] || BG_DEPTH_LAYERS[3];
+  const groundDelta = comp.groundY - (comp.horizonBaseY ?? comp.groundY);
+  // Deckel je Ebene gestaffelt, damit die Horizonte auch
+  // bei Kamera oben (grosses groundDelta) getrennt bleiben
+  // statt alle an derselben Kappe zu kleben.
+  const raise = Math.min(
+    d.horizonLift * comp.scale +
+      groundDelta * (1 - d.verticalShare),
+    BG_APRON_H * comp.scale * 0.85 * (3 - d.layer) / 3);
+  return comp.groundY - BG_SCENE_H * comp.scale - raise;
 }
 const DECO_KIND = {
   flowers:'meadow', snow:'ice', clouds:'sky', desert:'desert',
@@ -6263,6 +6370,8 @@ export const REALISM_LAYERS = [
   { id:'far-photo', realism:1.0, parMul:BG_PARALLAX.photo, blur:2, saturate:0.82 },
   { id:'photo-sky', realism:0.96, parMul:BG_PARALLAX.sky + 0.03 },
   { id:'old-scene-far', realism:0.42, parMul:BG_PARALLAX.old[0] },
+  { id:'old-scene-mid-far', realism:0.38, parMul:BG_PARALLAX.old[1] },
+  { id:'old-scene-mid-near', realism:0.34, parMul:BG_PARALLAX.old[2] },
   { id:'old-scene-near', realism:0.3, parMul:BG_PARALLAX.old[3] },
   { id:'background-ground', realism:0.18, parMul:BG_PARALLAX.ground },
   { id:'gameplay-cartoon', realism:0.0, parMul:1 },
@@ -6329,7 +6438,8 @@ export function bgComposition(view = { w: 852, h: 393 }, camY = 900) {
   const viewH = view.h || 393;
   const photoH = viewH * 1.14;
   const photoOffset = -(1 - lift) * 14;
-  return { scale, groundY, groundRatio: groundY / h, lift,
+  return { scale, groundY, groundRatio: groundY / h, lift, h,
+    horizonBaseY: h * 0.565,
     photoH, photoOffset, photoY: viewH - photoH + photoOffset,
     sceneTop: groundY - BG_SCENE_H * scale,
     period: BG_PERIOD * scale, oldLayers: 4,
@@ -6431,7 +6541,9 @@ function drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp) {
     const par = pars[layer];
     const period = comp.period;
     const off = layerOffset(camX, par, period);
-    const y = comp.groundY - BG_SCENE_H * comp.scale;
+    // Eigener Horizont je Tiefe (bgDepthLayerY, gedeckelt,
+    // kein Stretch: natuerliche Ebenen-Hoehe wie bisher).
+    const y = bgDepthLayerY(comp, layer);
     ctx.globalAlpha = 1; // alte Elemente deckend, nie transparent
     // Perf-Culling: nur sichtbare Perioden (vorher 3-4
     // drawImage je Ebene, davon 1-2 komplett offscreen).
@@ -6951,6 +7063,7 @@ export const FRAGILE_BLOCK_MATERIALS = Object.freeze({
   fortress:'gerissene Festungsmauer', crystal:'gerissener Kristallfels',
   portal:'gerissener Obsidian', sky:'gerissener Marmor',
   mushroom:'gerissene Rinden-/Holzplatte', night:'gerissene Backsteinmauer',
+  underground:'gerissener Kristallfels (Untergrund)',
 });
 export const FRAGILE_BLOCK_SHARDS = Object.freeze({
   christmas:['#8a6844','#e8f2f8','#5d4630'], cyber:['#6b7280','#22d3ee','#374151'],
@@ -6961,6 +7074,7 @@ export const FRAGILE_BLOCK_SHARDS = Object.freeze({
   fortress:['#44403c','#292524','#78716c'], crystal:['#7e6a8a','#c084fc','#4c4356'],
   portal:['#1e1b2e','#a855f7','#312e4a'], sky:['#e7e5e4','#a8a29e','#ffffff'],
   mushroom:['#6b4a2a','#b91c1c','#8a6844'], night:['#7f3f34','#4b5563','#9a5a4a'],
+  underground:['#34497e','#7fe7ff','#16224a'],
 });
 let fragileAtlas = null;
 function fragileBlockImage() {
@@ -6976,6 +7090,11 @@ function fragileBlockImage() {
 }
 export function fragileBlockKind(theme) {
   const kind = decoKind(theme?.deco);
+  // Untergrund ist eine Kristallhoehle (Hintergrund/Palette/
+  // Terrain sagen das schon), der 4x4-Foto-Atlas hat aber nur
+  // 16 Kacheln: Kristall-Kachel statt Nacht-Ziegel (vorher
+  // fielen Optik, Splitter und Sound auf 'night' zurueck).
+  if (kind === 'underground') return 'crystal';
   return FRAGILE_BLOCK_KINDS.includes(kind) ? kind : 'night';
 }
 function drawFragilePhotoBlock(ctx, b, x, y, unit, theme) {
@@ -7689,4 +7808,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-133',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-134',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

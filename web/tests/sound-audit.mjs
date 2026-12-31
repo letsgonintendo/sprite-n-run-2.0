@@ -10,7 +10,7 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 // Alle Sound-Arten haben eine Abspiel-Spezifikation
 for (const kind of ['step','sprintstep','jump','triple','doublejump',
   'walljump','land','slide','ladder','ladderoff','duck','shield','grab',
-  'poundcancel','coin','coin3','coindose','itembox','chestopen','dose','drink',
+  'poundcancel','coin','coindose','chestopen','dose','drink',
   'enemy','enemycoin','dodge','shieldbreak','football','pound',
   'shieldblock','parry','explosion','tank'])
   ok(basic.includes(kind + ':['), 'Sound-Spec fehlt: ' + kind);
@@ -120,9 +120,9 @@ console.log('sound-audit countdown ok');
   ok((s.moveSoundQueue||[]).includes('respawntick') && (s.moveSoundQueue||[]).includes('respawn'),
     'Ticks + Respawn-Sound: ' + ticks.join(','));
   ok(victim.invuln > 0, 'Invuln nach Respawn');
-  // Material-Sounds: alle 16 Materialien, Phasen hit<crack<break
+  // Material-Sounds: alle 17 Materialien, Phasen hit<crack<break
   const kinds = Object.keys(m.BLOCK_MATERIAL_SOUND);
-  ok(kinds.length === 16, '16 Block-Materialien');
+  ok(kinds.length === 17, '17 Block-Materialien (alle Map-Kinds)');
   for (const k of kinds) {
     const hit = m.blockMaterialSound(k, 'hit');
     const crack = m.blockMaterialSound(k, 'crack');

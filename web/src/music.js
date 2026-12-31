@@ -1384,22 +1384,29 @@ export const SFX_EXTRA_SPEC = Object.freeze({
   ballroll:     [240, 190, 0.18, 'sine'],     // Ball rollt am Boden
 });
 
-// Prioritaet wie SOUND_PRIORITY/soundPriorityFor in basic.js
-// (Sakurai-Hierarchie KO > Hit > Special > Explosion > Dodge >
-// Whiff > Jump), plus die neuen Arten. Eine Quelle hier, damit
-// die Planung ohne basic.js-Import auskommt; basic kann seine
-// Kopie durch diesen Export ersetzen.
+// Sound-Hierarchie (Sakurai): KO > Hit > Special > Explosion >
+// Dodge/Grab > Whiff > Jump/Bewegung. EINE Quelle fuer beide
+// Seiten (Maps/Sound-Runde): basic.js verdraengt damit in der
+// vollen Queue, planSfxQueue plant damit Gain/Stimmen. Vorher
+// hatten beide eigene Regex-Kopien, die bei 21 Arten
+// auseinanderliefen (Grab/Wurf 2 vs 3, Hurt 2 vs 6, Leiter
+// 2 vs 1) - ein Sound konnte verdraengt werden wie ein Whiff,
+// aber geplant wie ein Dodge. basic.js importiert diese
+// Funktion als soundPriorityFor, keine zweite Kopie mehr.
 export function sfxPriorityFor(kind) {
   const k = String(kind || '');
   if (/ko|bell|coffin|death/.test(k)) return 7;
-  if (/hit|smash|drill|parry|pummel|thud|tank|hurt/.test(k)) return 6;
+  // whipcrack = Grab-Treffer (Peitsche trifft), kein Whiff.
+  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack/.test(k)) return 6;
   if (/missile|charge|screw|football|special|rocket/.test(k)) return 5;
   if (/bomb|explos|blast/.test(k)) return 4;
   if (/dodge|shield|roll|spot|grab|throw/.test(k)) return 3;
   if (/whiff|swoosh|swing|spin/.test(k)) return 2;
-  if (/jump|land|step|run|ladder/.test(k)) return 1;
+  // triple = Triple-Jump, gehoert in die Jump-Stufe (war 2).
+  if (/jump|triple|land|step|run|ladder/.test(k)) return 1;
   return 2;
 }
+
 
 function musClamp01(v, fallback) {
   const n = Number(v);

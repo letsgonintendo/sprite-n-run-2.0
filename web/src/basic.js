@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-133';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-134';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,10 +20,11 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
-  drawLaserWhipCoil, modelBoxFor, frameForState, CHAR_MODEL_BOX, LEON_STATE_BOX,
+  drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime,
+  seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-133';
+  from './art.js?v=online-134';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -33,16 +34,18 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   chestLidAngle, chestLidPose, LIGHT_BY_KIND, celestialState, weatherState,
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
-  LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState, CHAR_MODEL_BOX,
+  LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState,
+  gaitFrameTime, seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-133';
-import { directPad } from './direct-controller.js?v=online-133';
+  from './online.js?v=online-134';
+import { directPad } from './direct-controller.js?v=online-134';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-133';
-export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-134';
+export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
+  sfxPriorityFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
 export const FPS = 60;
@@ -377,7 +380,7 @@ export function attackRecoveryRemaining(p) {
   return p.recoveryT <= total + 1e-9 ? p.recoveryT : 0;
 }
 export const inAttackRecovery = p => attackRecoveryRemaining(p) > 0;
-// online-133 Frame-Phasen Atlas: Angriffs-Alter aus der echten
+// online-134 Frame-Phasen Atlas: Angriffs-Alter aus der echten
 // Phase, nicht aus cfg.time. cfg.time (attackT) endet vor der
 // Recovery (cooldown = Startup+Active+Recovery, MOVE_DATA):
 // vorher fiel die Animation/Hurtbox mitten in der Recovery
@@ -533,6 +536,9 @@ export const BLOCK_MATERIAL_SOUND = Object.freeze({
   sky:{family:'stone',freq:980,q:1.8,ticks:5},
   mushroom:{family:'soft',freq:560,q:0.8,ticks:4},
   night:{family:'stone',freq:600,q:1.4,ticks:5},
+  // Untergrund = Kristallhoehle, klirrt wie crystal statt
+  // Nacht-Stein-Fallback (Maps/Sound-Runde).
+  underground:{family:'glass',freq:3100,q:3.4,ticks:8},
 });
 export function blockMaterialSound(kind, phase = 'break') {
   const base = BLOCK_MATERIAL_SOUND[kind] ||
@@ -2120,6 +2126,23 @@ export function animProgressFor(p, state = null) {
     return p.pummelAnimT > 0
       ? clamp01(1 - p.pummelAnimT / 0.24) : 0.5;
   if (st === 'land') return clamp01(1 - (p.landPulse || 0));
+  // online-134: Zustands-Progress statt Weltzeit-Loop.
+  // Sprung/Fall/Wand folgen vy (Pose haelt am Apex statt
+  // 14-fps-Zyklus durch 3 Frames), Hurt/Trinken/Essen ihren
+  // Timern (einmal Lead->Key->Follow), Pound Schwebe->Sturz
+  // (vorher rotierten alle 6 Frames inkl. Liegepose im
+  // Schweben), Ducken/Schild/Kante halten ihre Pose.
+  if (st === 'jump') return clamp01(1 + (p.vy || 0) / 900);
+  if (st === 'fall' || st === 'wall')
+    return clamp01((p.vy || 0) / 900);
+  if (st === 'hurt') return clamp01(1 -
+    Math.max(p.hitAnimT || 0, p.damageTintT || 0) / 0.30);
+  if (st === 'drink') return clamp01(1 -
+    (p.drinkT || 0) / DOSE_SPEC.drinkTime);
+  if (st === 'eat') return clamp01(1 - (p.eatT || 0) / 0.6);
+  if (st === 'pound') return p.poundPhase === 'hover'
+    ? clamp01(1 - (p.poundT || 0) / POUND_SPEC.hover) / 3 : 0.5;
+  if (st === 'duck' || st === 'shield' || st === 'edge') return 0;
   if (st === 'dizzy')
     return clamp01(1 - p.shieldBreakT / FIGHT.shield.breakStun);
   if (st === 'victory' && (p.victoryT || 0) > 0)
@@ -2140,6 +2163,18 @@ export function animProgressFor(p, state = null) {
 // kante = Physik-Unterkante (Fussanker), Ducken oben bei
 // y+DUCK_TOP. Ball/Whirl/Slide behalten ihre eigenen Formen,
 // Dodge schrumpft mit der Y-Spin-Skala wie das Bild.
+// Eine Frame-Zeit fuer Draw UND Hurtbox (online-134):
+// Lauf/Sprint aus der Distanz-Phase (runPhase), Leiter aus
+// climbT, Idle je Spieler versetzt (kein Gleichschritt),
+// Rest Weltzeit. _frameT traegt weiter die Weltzeit.
+export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
+  if (st === 'run' || st === 'sprint')
+    return gaitFrameTime(st, p.runPhase || 0);
+  if (st === 'ladder') return p.climbT || 0;
+  if (st === 'idle' || st === 'respawn')
+    return t + (p.id || 0) * 0.37;
+  return t;
+}
 export function playerBodyBox(pl, x = pl.x) {
   if (pl.football) {
     const r = ATTACK_SPEC.footballHitR; // Hitbox, s. ATTACK_SPEC
@@ -2154,11 +2189,20 @@ export function playerBodyBox(pl, x = pl.x) {
   if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
   const _st=animStateFor(pl);
   const model = modelBoxFor(pl.charId, _st,
-    frameForState(pl.charId,_st,pl._frameT||0,animProgressFor(pl),pl.ballSpin));
+    frameForState(pl.charId,_st,animFrameTimeFor(pl,pl._frameT||0,_st),
+      animProgressFor(pl),pl.ballSpin));
   let w = model.w;
   if (pl.dodgeT > 0)
     w *= Math.max(PAPER_TURN_SPEC.minScale,
       Math.abs(dodgeVisual(pl).scaleX));
+  // Paper-Drehung + Neutralkick-Y-Drehung: Bild wird schmal,
+  // Hurtbox schrumpft exakt mit (Hitbox = Sprite).
+  else if ((pl.turnT || 0) > 0)
+    w *= Math.max(PAPER_TURN_SPEC.minScale,
+      Math.abs(paperTurnVisual(pl).scaleX));
+  else if (pl.attackKind === 'jab' && pl.attackT > 0)
+    w *= Math.max(PAPER_TURN_SPEC.minScale,
+      Math.abs(neutralKickPose(pl).scaleX));
   const cx = x + pl.w / 2 + model.cxOff * (pl.face || 1);
   return { x: cx - w / 2, y: pl.y + pl.h - model.h, w, h: model.h };
 }
@@ -2337,7 +2381,7 @@ export function foeFor(state, p) {
   const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
-  // online-133: Ziel-Scoring statt nur naechster Gegner:
+  // online-134: Ziel-Scoring statt nur naechster Gegner:
   // Sprite-Fuehrung und niedrige Prozent zaehlen mit.
   const score=pl=>Math.abs(loopDelta(px,pl.x+pl.w/2))
     +Math.abs((pl.y||0)-(p.y||0))*0.35
@@ -3015,7 +3059,7 @@ export function attackHitboxes(p) {
     : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
-  // online-133: Waffen-Spitze nicht vor sichtbarem Sprite
+  // online-134: Waffen-Spitze nicht vor sichtbarem Sprite
   const tipCap = ['ftilt','dash','upswing','jab2','jab3','uppercut']
     .includes(p.attackKind)
     ? modelBoxFor(p.charId, animStateFor(p)).w/2+2 : Infinity;
@@ -5306,17 +5350,42 @@ export const SOUND_PRIORITY = Object.freeze({
   ko: 7, bell: 7, smash: 6, hit: 6, drill: 6, parry: 6,
   special: 5, missile: 5, charge: 5, bomb: 4, explosion: 4,
   dodge: 3, shieldblock: 3, whiff: 2, swoosh: 2, jump: 1 });
-export const soundPriorityFor = kind => {
-  const k = String(kind || '');
-  if (/ko|bell|coffin|death/.test(k)) return 7;
-  if (/hit|smash|drill|parry|pummel|thud|tank/.test(k)) return 6;
-  if (/missile|charge|screw|football|special|rocket/.test(k)) return 5;
-  if (/bomb|explos|blast/.test(k)) return 4;
-  if (/dodge|shield|roll|spot/.test(k)) return 3;
-  if (/whiff|swoosh|swing|spin/.test(k)) return 2;
-  if (/jump|land|step|run/.test(k)) return 1;
-  return SOUND_PRIORITY[k] ?? 2;
-};
+// Eine Quelle (music.js sfxPriorityFor): Queue-Verdraengung
+// hier und Gain/Stimmen-Planung dort muessen dieselbe
+// Hierarchie sehen, sonst wird ein Grab-Sound wie ein Whiff
+// verdraengt, aber wie ein Dodge geplant (21 Arten liefen
+// auseinander). SOUND_PRIORITY oben bleibt die Anker-Tabelle
+// der Stufen und stimmt mit der Funktion ueberein (Test).
+export const soundPriorityFor = sfxPriorityFor;
+// Pixel-Sounds (Maps/Sound-Runde, SFX-Seite in basic.js,
+// weil music.js orchestral ohne Bit-Oszillatoren bleibt):
+// Belohnungs-/Level-Arten
+// klingen als gestufte Square-Wave-Arpeggien (Retro-Pixel)
+// statt als glatter Sine-Sweep wie Kampf/Bewegung. Stufen
+// sind diskrete Frequenzen ohne Glide, kurze Huellkurve je
+// Stufe. Gain kommt weiter aus planSfxQueue (Hierarchie),
+// die Pixel-Schicht aendert nur die Klangfarbe, nie den Pegel
+// ueber eine wichtigere Art. [Frequenzen..., Schritt-Sekunden]
+export const PIXEL_SOUND_SPEC = Object.freeze({
+  coin:        Object.freeze({ notes:[988, 1319, 1568], step:0.045 }),
+  pocket:      Object.freeze({ notes:[1319, 1568], step:0.04 }),
+  coindose:    Object.freeze({ notes:[988, 1319, 1568, 2093], step:0.05 }),
+  coinrespawn: Object.freeze({ notes:[1568, 2093], step:0.04 }),
+  enemycoin:   Object.freeze({ notes:[988, 1568, 2093], step:0.045 }),
+  spritespawn: Object.freeze({ notes:[784, 1047, 1568], step:0.06 }),
+  spritesteal: Object.freeze({ notes:[1568, 1175, 784], step:0.05 }),
+  respawntick: Object.freeze({ notes:[1319], step:0.09 }),
+});
+// Reiner Spielplan einer Pixel-Art (Node-testbar): Stufen mit
+// Startzeit/Frequenz/Dauer, Square-Wave, kein Glide.
+export function pixelSoundPlan(kind) {
+  const spec = PIXEL_SOUND_SPEC[kind];
+  if (!spec) return null;
+  return spec.notes.map((freq, i) => ({
+    freq, at: i * spec.step, dur: spec.step * 1.6,
+    type: 'square', glide: false }));
+}
+
 export function bumpMoveSound(state, kind) {
   if (!state) return;
   // Kein Doppel-Wurf-Sound (Audit 2026-12-31): Richtungs-
@@ -8463,7 +8532,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (now - (me._botLastPressT ?? -Infinity) <
         profile.inputInterval - 1e-9) {
       for (const k of pressKeys) input[k] = false;
-      // online-133: Held-Gegenstuecke auch loeschen, sonst
+      // online-134: Held-Gegenstuecke auch loeschen, sonst
       // latcht attackHeldPrev und Bot haengt ewig im Charge.
       for (const k of ['jump','quick','attack','special',
         'shield','grab','pound','ladder','sprint']) input[k]=false;
@@ -8525,7 +8594,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // erkennen das nur bei grosser Naehe, hohe rechnen den Weg
   // (inkl. Hoehe) gegen den Gegner und verweigern ihm die Sprite.
   const spriteDy = collect ? collect.y - (me.y + me.h / 2) : Infinity;
-  // online-133 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
+  // online-134 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
   // verloren gegen Luftlinie (vs9 6-10/8-5 statt 11-5,
   // 16 Seeds) - verworfen, Luftlinie bleibt.
   const routeCost=(dx,dy,vx)=>Math.hypot(dx,dy*1.25);
@@ -9187,7 +9256,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
       if (me._botCharge <= 0 && (foe.shielding && level >= 7 ||
-          // online-133 Deadlock: wrongWay Stufe>=8 speichert
+          // online-134 Deadlock: wrongWay Stufe>=8 speichert
           // statt ewig zu laden (228s-Stillstand im Audit)
           (wrongWay && level >= 8) || me._botCharge < -0.25)) {
         input.shield = true; input.shieldPressed = true; // speichern
@@ -9269,13 +9338,23 @@ function botInputInner(state, dt, botPlayerId = 1) {
   const nearLadderGrab = !!grabLadder &&
     Math.abs(me.y + me.h - grabLadder.bottom * UNIT) < 90 &&
     (me._botStuckT || 0) < 1.5;
+  // Stufe 10 Detour-Disziplin (gemessen 2026-12-31, 45 s,
+  // Map-Rotation): alter Detour lief 152 s/16 Matches (21 %
+  // der Zeit, 1,25 s je Ausloesung) und kostete Sprite-
+  // Rennen. Schwelle bleibt (spaeteres Ausloesen liess den
+  // Bot am Todesloch/Naht haengen, death-holes-Test), aber
+  // Dauer Stufe 10 nur 0,95 s: Seeds 1-16 vs5/7/8/9 von
+  // 24-21-19 (Sprites 68:64) auf 29-18-17 (81:56), frische
+  // Seeds 17-32: 27-22-15. 0,55/0,80 s waren schlechter
+  // bzw. brachen death-holes. Legitime Inputs, Press-Gate
+  // (min. 0,10 s) unveraendert, ehrlich nicht unbesiegbar.
   if (me._botStuckT > 1.6 - level * 0.13 &&
       !(me._botDetourT > 0) && me._botDetourCd <= 0 &&
       !bbActive && !nearLadderGrab) {
     me._botDetourFlip = -(me._botDetourFlip || 1);
     let dir = Math.sign(dx) || me._botDetourFlip;
     if (me.grounded && probeWall(me) === dir) dir = -dir;
-    me._botDetourT = 0.55 + level * 0.07; me._botDetourDir = dir;
+    me._botDetourT = level >= 10 ? 0.95 : 0.55 + level * 0.07; me._botDetourDir = dir;
     me._botDetourCd = 1.6; me._botStuckT = 0;
     if (me.grounded) { input.jump = true; input.jumpPressed = true; }
   }
@@ -12045,13 +12124,9 @@ if (typeof document !== 'undefined') {
           leg.foot = { x: hip.x + (i === 0 ? -11 : 11), y: y + p.h - 6 - Math.max(0, lift) * 1.5 };
         });
       }
-      // Energie-Ringe: Wirbeltritt nur Beinhoehe, Schraubenwirbel um den Koerper
-      if (kind === 'screw' && aext > 0.2) {
-        ctx.strokeStyle = 'rgba(103,232,249,.9)';
-        ctx.lineWidth = 3; ctx.beginPath();
-        ctx.ellipse(cx, y + 48, 42, 52, state.t * 9 % 3.14, 0, 7);
-        ctx.stroke();
-      }
+      // Kein Energie-Ring um den Koerper (online-134,
+      // keine Effekte im/am Koerper): der Schraubenwirbel
+      // ist die Ball-Pose selbst, FX bleiben getrennt.
       // --- Futuristischer Character (Leon, Art-Overhaul):
       // Ruestung voller Details, 2D gezeichnet aber 3D wirkend
       // (2.5D: 3/4-Volumen, Lichtkante, Schattenseite, Rim-
@@ -12295,15 +12370,12 @@ if (typeof document !== 'undefined') {
       }
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
-      const hitSquash = p.hitAnimT > 0
-        ? 0.06 * Math.sin(Math.PI *
-            (1 - Math.min(1, p.hitAnimT / 0.28))) : 0;
-      const squash = kind === 'slide' || whirlVis.active || kind === 'upswing' ? 1 : (p.grounded
-        ? 1 - Math.min(0.07, Math.abs(p.vx) / 9000) -
-          0.055 * Math.sin(Math.min(1, p.landPulse || 0) * Math.PI)
-        : 1 + Math.max(-0.05, Math.min(0.06, p.vy / 9000)))
-        - hitSquash - (p.hitAnimT > 0 ? (p.hitPose?.squash || 0) * Math.sin(Math.PI * Math.min(1, p.hitAnimT / 0.28)) : 0) // Treffer staucht den Character selbst (Damage-Pose 3x3)
-        + (charAnim.squashY - 1);
+      // Kein Squash/Stretch auf dem Atlas-Sprite (online-134):
+      // er skalierte das Bild bis ~9 % an der gemessenen
+      // Frame-Hurtbox vorbei (Hitbox = Sprite). Landen/Hurt/
+      // Ducken zeigen ihre Hocke schon in den Frames;
+      // characterAnimPose behaelt Squash als Pose-Daten.
+      const squash = 1;
       // Arm-Animationen in Arm-Tiefe (Leon 2026-12-29):
       // Was der hintere Arm tut, laeuft hinter dem Koerper,
       // was der vordere tut, vor dem Koerper - auch die
@@ -12460,7 +12532,9 @@ if (typeof document !== 'undefined') {
         else if (kind === 'grab') segs.push([backShoulder, backElbow, backHand]);
         else if (kind === 'upswing') segs.push([shoulder, elbow, hand]);
         else if (['ftilt','dash','uppercut'].includes(kind))
-          segs.push([hip, legs[1].knee, legs[1].foot]);
+          // Schlagendes Glied = Waffenarm, nicht das Bein
+          // (online-134: Smear lief am falschen Glied).
+          segs.push([shoulder, elbow, hand]);
         else if (['jab','dair'].includes(kind))
           for (const leg of legs) segs.push([hip, leg.knee, leg.foot]);
         else if (kind === 'dash') segs.push([hip, shoulder,
@@ -12528,7 +12602,9 @@ if (typeof document !== 'undefined') {
         ctx.restore();
       }
       drawCharacterBody(ctx, {
-        design, f, cx, y, drop: slide ? 0 : drop,
+        // Koerpermitte ohne Lean (online-134): Sprite-Mitte =
+        // Hurtbox-Mitte; Lean bleibt Rig-/FX-Geometrie.
+        design, f, cx: x + p.w / 2, y, drop: slide ? 0 : drop,
         hip: slide ? slide.hip : hip,
         shoulder: slide ? slide.shoulder : shoulder,
         backShoulder: slide ? slide.supportShoulder : backShoulder,
@@ -12559,7 +12635,7 @@ if (typeof document !== 'undefined') {
           ? Math.min(0.78, 0.48 + (p.damageTintLevel || 10) / 60 * 0.30) *
             Math.sin(Math.PI * Math.min(1,
               Math.max(0, 1 - p.damageTintT / 0.28))) : 0,
-        t: state.t,
+        t: animFrameTimeFor(p, state.t),
         drinkArm: drink ? {
           shoulder: toScreen(drink.shoulder),
           elbow: toScreen(drink.elbow),
@@ -14730,8 +14806,8 @@ if (typeof document !== 'undefined') {
     walljump:[440,760,.12], land:[150,70,.10], slide:[900,300,.22],
     ladder:[300,380,.07], ladderoff:[380,240,.09], duck:[260,180,.07], shield:[700,900,.10],
     grab:[240,160,.10], whipthrow:[1400,320,.16], whipcrack:[2600,700,.14], poundcancel:[500,900,.14], coin:[988,1568,.18],
-    coin3:[988,2093,.28], coindose:[988,1760,.30], itembox:[523,1047,.20],
-    chestopen:[180,420,.42], chestclose:[420,160,.18],
+    coindose:[988,1760,.30],
+    chestopen:[180,420,.42],
     dose:[392,784,.25], drink:[300,520,.30], enemy:[500,180,.16],
     dodge:[700,350,.16], shieldbreak:[1200,200,.35], football:[350,900,.20], paperturn:[700,1250,.08], ballinert:[420,180,.22],
     pound:[200,600,.18], enemycoin:[659,1568,.24], enemyhit:[740,320,.14], enemyattack:[620,240,.16], enemyjump:[420,760,.13], enemyflap:[900,520,.12], enemyghost:[980,420,.28],
@@ -14832,6 +14908,28 @@ if (typeof document !== 'undefined') {
           snap.connect(sg); sg.connect(sfxOut);
           snap.start(t0); snap.stop(t0 + 0.10);
         }
+      }
+      // Pixel-Arten: gestufte Square-Arpeggien statt Sine-
+      // Sweep (PIXEL_SOUND_SPEC oben). Pegel = Plan-Gain
+      // wie alle Queue-Sounds, Square nur leiser angesetzt,
+      // weil sie bei gleichem Gain schaerfer wirkt.
+      const pixel = pixelSoundPlan(kind);
+      if (pixel) {
+        for (const note of pixel) {
+          const po = bellCtx.createOscillator(),
+            pg = bellCtx.createGain();
+          po.type = note.type;
+          po.frequency.setValueAtTime(note.freq, t0 + note.at);
+          pg.gain.setValueAtTime(0.0001, t0 + note.at);
+          pg.gain.exponentialRampToValueAtTime(
+            Math.max(0.0002, vol * 0.55), t0 + note.at + 0.004);
+          pg.gain.exponentialRampToValueAtTime(
+            0.0001, t0 + note.at + note.dur);
+          po.connect(pg); pg.connect(sfxOut);
+          po.start(t0 + note.at);
+          po.stop(t0 + note.at + note.dur + 0.02);
+        }
+        return;
       }
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = ['slide','land','chestopen','dair','smash','spikebounce','airthrowkick','airthrowdownslam','drillhit'].includes(kind) ? 'triangle' : 'sine';

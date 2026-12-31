@@ -120,4 +120,24 @@ ok(audit.exploits.includes('pound-cancel-flight'),'Exploit gemeldet statt generf
       'Neue Moves im Match: '+[...kinds].join(','));
   }
 }
+// Detour-Disziplin Stufe 10 (2026-12-31 gemessen): Schwelle
+// wie bisher (death-holes), aber nur 0,95 s Detour statt
+// 1,25 s - sonst frisst Anti-Stuck das Sprite-Rennen.
+{
+  const detourAfter = (lvl, stuckT) => {
+    const s=makeState('cpu',{map:'grassland',seed:4,enemyCount:0,
+      portalPairCount:0,botLevels:[lvl,7]});
+    for(let i=0;i<60;i++)step(s,[{},{}],1/120);
+    const me=s.players[0],foe=s.players[1];
+    foe.x=me.x+900; foe.y=me.y;
+    s.sprite.active=true; s.sprite.x=me.x+1000; s.sprite.y=me.y;
+    me._botStuckT=stuckT; me._botDetourCd=0; me._botDetourT=0;
+    me._botSampleT=0; me.attackT=0; me.charging=false;
+    botInput(s,1/120,0);
+    return me._botDetourT || 0;
+  };
+  const d10=detourAfter(10,0.5);
+  ok(d10>0.85&&d10<=0.95,'Stufe 10 Detour 0,95 s: '+d10.toFixed(2));
+  ok(detourAfter(9,1.0)>1.0,'Stufe 9 Detour unveraendert lang');
+}
 console.log('bot-training',n,'ok');

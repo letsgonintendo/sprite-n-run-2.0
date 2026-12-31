@@ -1,11 +1,11 @@
-// online-133 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
+// online-134 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
 // Active=Key(2-3), Recovery=Follow(4-5) bis Recovery-Ende
 // (cooldown), nicht nur bis cfg.time. Hurtbox = derselbe Frame.
 import assert from 'node:assert';
 import {FIGHT,animStateFor,animProgressFor,attackPhaseProgress,
  attackRecoverySeconds,playerBodyBox,modelBoxFor} from '../src/basic.js';
 import {LEON_ATLAS,GRAB_POSE_SPEC,frameForState,leonFrameBlend,
- atlasFrameHoldSteal,CHAR_FRAME_BOX} from '../src/art.js';
+ atlasFrameHoldSteal,CHAR_FRAME_BOX,seqForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++;};
 const TOT={missile:0.42,bomb:0,screw:0.08};
 const mk=(kind,age,extra={})=>{const c=FIGHT.attacks[kind];
@@ -16,9 +16,15 @@ const mk=(kind,age,extra={})=>{const c=FIGHT.attacks[kind];
   vx:0,vy:0,attackKind:kind,attackT:Math.max(0,c.time-age),
   recoveryT:Math.max(0,rec0-age),recoveryTotal:tot,_frameT:0,...extra};};
 const idxOf=(p)=>{const st=animStateFor(p),pr=animProgressFor(p);
- const seq=st==='grab'?GRAB_POSE_SPEC[p.charId]:LEON_ATLAS.anims[st];
+ const seq=seqForState(p.charId,st);
  const f=frameForState(p.charId,st,0,pr,p.ballSpin);
- return {st,pr,f,i:seq?seq.indexOf(f):-1};};
+ // online-134: Sequenzen duerfen Frames wiederholen
+ // (fragmentfreie Leon-Grab-Pose), Index = naechste
+ // Position zum Progress statt erster Fundstelle.
+ const cand=seq.map((v,i)=>v===f?i:-1).filter(i=>i>=0);
+ const i=cand.length?cand.reduce((a,b)=>
+   Math.abs(b-(pr??0)*5)<Math.abs(a-(pr??0)*5)?b:a):-1;
+ return {st,pr,f,i};};
 for(const kind of Object.keys(FIGHT.attacks)){
  const c=FIGHT.attacks[kind],actEnd=c.windup+c.active;
  const tot=TOT[kind]??attackRecoverySeconds(kind);
@@ -74,6 +80,6 @@ for(const kind of ['ftilt','uppercut','grab','dair','upswing','charge']){
   }}}
 // Fremder State bekommt keinen Angriffs-Progress
 {const p=mk('ftilt',0.10,{hitAnimT:0.2});
- ok(animStateFor(p)==='hurt'&&animProgressFor(p)===null,'hurt ohne Angriffs-Progress');}
+ ok(animStateFor(p)==='hurt'&&Math.abs(animProgressFor(p)-(1-0.2/0.30))<1e-9,'hurt eigener Timer-Progress, kein Angriffs-Progress');}
 ok(attackPhaseProgress(mk('ftilt',0.051))>=1/3,'progress active Drittel');
 console.log('online133',n,'ok');

@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-133';
+import { MAPS } from './maps.js?v=online-134';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-133';
+  from './music.js?v=online-134';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-133';
+  from './device-tts.js?v=online-134';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets }
-  from './art.js?v=online-133';
+  from './art.js?v=online-134';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-133';
+  from './chat.js?v=online-134';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,7 +33,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-133';
+  from './online.js?v=online-134';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -52,13 +52,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-133';
+  from './autosave.js?v=online-134';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-133';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-134';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-133';
+  disconnectDirectController } from './direct-controller.js?v=online-134';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -4949,7 +4949,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-133'});
+    clientId:onlineClientId,version:'online-134'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -6540,7 +6540,7 @@ function startWssVoiceCapture(){
       const now=Date.now();
       // Floor darf langsam steigen (online-130), sonst gilt
       // Umgebungslärm dauerhaft als Sprache.
-      // online-133: Floor nur bei Nicht-Sprache anpassen,
+      // online-134: Floor nur bei Nicht-Sprache anpassen,
       // sonst schliesst Dauersprechen das Gate selbst.
       const pre=speakingLevelDecision(lvl,voiceNoiseFloor??0);
       if(voiceNoiseFloor===null) voiceNoiseFloor=Math.min(lvl,0.02);
@@ -6572,7 +6572,7 @@ function stopVoiceCaptureNodes(){
 let voiceLastSeq=-1;
 function playVoiceChunk(msg){
   if (typeof msg?.q==='number') {
-    // online-133: Partner-Neustart (Seq faengt bei 0 an)
+    // online-134: Partner-Neustart (Seq faengt bei 0 an)
     if (msg.q<=voiceLastSeq && voiceLastSeq-msg.q>20) voiceLastSeq=-1;
     if (msg.q<=voiceLastSeq) return; voiceLastSeq=msg.q; }
   refreshAudioSession();
@@ -8030,4 +8030,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-133',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-134',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
