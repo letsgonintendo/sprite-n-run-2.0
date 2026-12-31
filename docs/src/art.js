@@ -1920,26 +1920,33 @@ export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
     sidewhirl:[53,52,51,50,49,48],dair:[60,61,62,63,64,65],
     screw:[80,81,82,83,80,81],
     neutralkick:[48,49,50,51,52,53]})});
-// online-122: alle 19 mit Frame-Atlas, gleiche Zellstruktur
+// online-123: alle 19 mit Frame-Atlas, gleiche Zellstruktur
 // wie Leon (8x12=96 Frames, gleiche Anim-Indizes). EHRLICH:
-// 5 generierte Posen-Atlanten (Leon Zelle 640; Mori/Eduard/
-// Ninja/Ritter Zelle 192, per Bildgenerierung aus dem
-// Einzelbild, nur Montage/Chroma-Key/Fussanker, keine
-// Transform-Posen; Ninja-Sheet 104 Posen auf 96 Indizes
-// gemappt, Upwhirl = Ball-Spin-Frames wiederverwendet).
-// Die anderen 14 bleiben TRANSFORM-Atlanten aus dem
-// Einzelbild (Zelle 192): nur Neigung/Stauchung/Streckung/
-// Rotation/Versatz des ganzen Koerpers, KEINE neu
-// gezeichneten Gliedmassen-Posen. Keine Effekte in den
-// Frames, Transparenz (Alpha) erhalten. Band-Slicing ist
-// nur noch Lade-Fallback, bis der Atlas da ist.
+// alle 19 sind GENERIERTE Posen-Atlanten (Leon Zelle 640;
+// die anderen 18 Zelle 192, per Bildgenerierung/-editierung
+// aus dem Einzelbild, Leon-Atlas nur Posen-/Rastervorlage,
+// Magenta-Key; Nachbearbeitung nur Montage/Chroma-Key/
+// Fussanker, keine Transform-Posen). Runde 3 (Can/Marek/
+// Bollec/Astronaut/Cowboy, 5->10), Runde 4a (Waldlaeuferin/
+// Piratin/Roboter/Magierin/Samurai, 10->15) und Runde 4b
+// (Wikingerin/Detektiv/Rennfahrerin/Cyberpunk, 15->19)
+// haben die letzten 14 Transform-Atlanten ersetzt; Ninja-
+// und Cyberpunk-Sheet hatten 104 Posen auf 96 Indizes
+// gemappt. Generiert heisst NICHT Rig/Mesh und nicht
+// frame-exakt: Posen folgen dem Leon-Raster, einzelne
+// Reihen/Frames weichen ab. Keine Effekte in den Frames,
+// Transparenz (Alpha) erhalten. Band-Slicing ist nur noch
+// Lade-Fallback, bis der Atlas da ist.
 export const GENERATED_POSE_ATLAS_IDS = Object.freeze(
-  ['leon','mori','eduard','ninja','ritter']);
+  ['leon','mori','can','marek','bollec','eduard','astronaut',
+   'ninja','cowboy','waldlaeuferin','piratin','ritter',
+   'roboter','magierin','samurai','wikingerin','detektiv',
+   'rennfahrerin','cyberpunk']);
 export const CHAR_ATLAS = Object.freeze({
   cols:8, rows:12, frames:96, anims:LEON_ATLAS.anims,
   bodyOnly:true, effects:false, wholeFrame:true,
-  transformAtlas:true, generatedPoses:GENERATED_POSE_ATLAS_IDS,
-  generatedPoseAtlases:5, transformAtlases:14,
+  transformAtlas:false, generatedPoses:GENERATED_POSE_ATLAS_IDS,
+  generatedPoseAtlases:19, transformAtlases:0,
   perChar:Object.freeze(Object.fromEntries(CHAR_IDS.map(id =>
     [id, Object.freeze({ src:`assets/chars/${id}-atlas.webp`,
       cell:id==='leon'?640:192,
@@ -1947,13 +1954,59 @@ export const CHAR_ATLAS = Object.freeze({
         ?'generated-poses':'transform' })]))),
 });
 export function atlasFor(id){return CHAR_ATLAS.perChar[id]||CHAR_ATLAS.perChar.astronaut;}
+// Perf: Atlas-Downscale-Cache. Leon-Atlas Zelle 640 =
+// 5120x7680, dekodiert ~150 MB, gezeichnet wird 116 px hoch
+// (5,5x Downscale je drawImage). Nach dem Laden wird ein
+// Atlas mit Zelle > 256 einmalig stufenweise (640->320->256,
+// gegen Aliasing) in ein Offscreen-Canvas heruntergerechnet
+// (2048x3072 = ~25 MB, 6x weniger; 256er-Zelle deckt 116
+// CSS-px bis DPR ~2,2 scharf ab) und die Original-Referenz
+// losgelassen, damit die 150 MB frei werden. Zeichen-Code
+// nimmt die effektive Zellgroesse aus dem Cache
+// (atlasCellFor), nicht atlasFor(id).cell. Atlas-Dateien
+// selbst bleiben unveraendert.
+export const ATLAS_DOWNSCALE = Object.freeze({ maxCell: 256,
+  drawH: 116 });
+export function atlasDownscalePlan(cell) {
+  const steps = [];
+  let c = cell;
+  while (c > ATLAS_DOWNSCALE.maxCell) {
+    c = Math.max(ATLAS_DOWNSCALE.maxCell, Math.ceil(c / 2));
+    steps.push(c);
+  }
+  const mb = n => n * 8 * n * 12 * 4 / 1048576;
+  return { cell, effectiveCell: c, steps,
+    decodedMB: mb(cell), effectiveMB: mb(c) };
+}
+export function downscaleAtlasCanvas(img, cell) {
+  const plan = atlasDownscalePlan(cell);
+  if (!plan.steps.length || typeof document === 'undefined')
+    return { img, cell };
+  let src = img, srcCell = cell;
+  for (const step of plan.steps) {
+    const c = document.createElement('canvas');
+    c.width = step * 8; c.height = step * 12;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, 0, 0, srcCell * 8, srcCell * 12,
+      0, 0, c.width, c.height);
+    src = c; srcCell = step; // Zwischenstufe wird losgelassen
+  }
+  return { img: src, cell: srcCell };
+}
 const _atlasImgs=new Map();
 function atlasImg(id){ if(typeof Image==='undefined')return null;
   let e=_atlasImgs.get(id);
-  if(!e){e={img:new Image(),ok:false};
-    e.img.onload=()=>{e.ok=true;};
+  if(!e){e={img:new Image(),ok:false,cell:atlasFor(id).cell};
+    e.img.onload=()=>{ const d=downscaleAtlasCanvas(e.img,e.cell);
+      e.img=d.img; e.cell=d.cell; e.ok=true; };
     e.img.src=atlasFor(id).src; _atlasImgs.set(id,e);}
   return e.ok?e.img:null; }
+// Effektive (ggf. heruntergerechnete) Zellgroesse im Cache.
+export function atlasCellFor(id){
+  const e=_atlasImgs.get(id);
+  return e&&e.ok?e.cell:atlasFor(id).cell; }
 export const LEON_MOVE_AUDIT=Object.freeze(Object.fromEntries(
  ['jab','uppercut','jab2','jab3','ftilt','dash','upswing','upwhirl','sidewhirl','slide','dair','charge','missile','screw','bomb','grab'].map(k=>[k,Object.freeze({anim:k==='jab'?'neutralkick':k==='missile'?'rocket':k,bodyOnly:true,phaseDriven:true,leadInFrame1:true,followThrough:true})])));
 
@@ -1968,7 +2021,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-122: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-123: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -2072,7 +2125,7 @@ export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
 export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
- // online-122: Angriffe phasengetrieben statt Weltzeit-Loop:
+ // online-123: Angriffe phasengetrieben statt Weltzeit-Loop:
  // Progress 0..1 bildet Lead-in(0-1)->Key(2-3)->Follow(4-5) ab.
  if(progress!=null&&Number.isFinite(progress)){const u=Math.max(0,Math.min(.999,progress))*a.length,i=Math.floor(u);
   return {frame:a[i],next:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
@@ -2201,6 +2254,7 @@ function drawClothRibbon(ctx, pts, w0, color) {
   }
   ctx.restore();
 }
+let _tintCanvas = null; // gepooltes Tint-Offscreen (Perf)
 function drawRenderCharacter(ctx, P, img) {
   const d = P.design, f = P.f || 1, t = P.t || 0;
   const cloth = CLOTH_PHYSICS.perChar[d.id] || {};
@@ -2212,7 +2266,7 @@ function drawRenderCharacter(ctx, P, img) {
     P.cannon.hand.y - P.shoulder.y);
   const lunge = Math.max(0, Math.min(1, (cannonExt - 34) / 42));
   const atlas = atlasImg(d.id);
-  const atlasCell = atlasFor(d.id).cell;
+  const atlasCell = atlasCellFor(d.id); // effektiv, s. Downscale-Cache
   // Draw-Groesse = Modellbox (Audit A): dieselbe Quelle wie
   // die Hurtbox. Ducken skaliert Inhalt auf 54 px Hoehe.
   const model = modelBoxFor(d.id, P.animState || 'idle');
@@ -2283,9 +2337,17 @@ function drawRenderCharacter(ctx, P, img) {
     // Offscreen mit den Modellpixeln, nie auf dem Haupt-
     // Canvas (faerbte den Hintergrund im Rechteck mit rot).
     const pad = 8;
-    const off = document.createElement('canvas');
-    off.width = Math.ceil(W + pad * 2); off.height = Math.ceil(H + pad);
+    // Perf: ein gepooltes Tint-Canvas statt createElement
+    // bei jedem Treffer-Frame je Charakter.
+    const off = _tintCanvas || (_tintCanvas =
+      document.createElement('canvas'));
+    const ow = Math.ceil(W + pad * 2), oh = Math.ceil(H + pad);
+    if (off.width !== ow) off.width = ow;
+    if (off.height !== oh) off.height = oh;
     const g = off.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, ow, oh);
     g.translate(W / 2 + pad, H);
     drawBody(g);
     g.globalCompositeOperation = 'source-atop';
@@ -2580,6 +2642,127 @@ export const BG_SCENE_H = 720;
 export const BG_APRON_H = 28;
 export const BG_LAYER_H = BG_SCENE_H + BG_APRON_H;
 const layerCache = new Map();
+// ---------- Perf: Backdrop-Ops reduzieren ----------
+// Gemessen (PERF-RUNDE2-C): Backdrop je 4P-Viertel Grasland
+// ~4.300 / Cybercity ~11.300 Canvas-Ops, davon drawImage nur
+// ~22 - der Rest sind tausende Pfad-Ops (BgLife-Crowd/Tiere,
+// GroundPlane-Sprenkel, Wetter, Sterne) plus 155+ Gradienten-
+// Erzeugungen je Frame, und alles faellt in jedem Split-
+// Viewport erneut an. Gegenmittel hier: (1) BgLife-Entitaeten
+// (Crowd, Tiere, Schneemann, tinyPerson, Vogel) als Anim-
+// Frame-Sprites backen - Position/Wander/Bob bleibt live,
+// nur die Pose kommt aus 4-6 gebackenen Frames; (2) Perioden-
+// Wiederholung auf sichtbare Perioden cullen (vorher wurde
+// jede Periode 3x gezeichnet, 2 davon komplett offscreen);
+// (3) GroundPlane-Sprenkel/Flecken als Perioden-Sprite;
+// (4) Gradienten cachen (Key = gerundete Geometrie + Stops,
+// dynamische Alphas quantisiert); (5) Wetter/Partikel nach
+// Alpha-/Farb-Buckets batchen (wenige Pfade statt Fill je
+// Partikel); (6) Split-LOD: Partikel-/Crowd-Dichte skaliert
+// mit der Viewport-Flaeche.
+export const BG_PERF = Object.freeze({ lodRefW: 852,
+  lodRefH: 393, lodMin: 0.45, crowdFrames: 6,
+  entityFrames: 4, gradientCacheMax: 320 });
+// Split-LOD-Faktor: 1P 852x393 = 1, 4P-Viertel auf dem Handy
+// (426x196) ~0,5, 3P-Streifen (852x131) ~0,58, Desktop-4P
+// (640x360) ~0,83. Kleine Viewports brauchen keine volle
+// Partikel-/Crowd-Dichte (Figuren sind dort kleiner).
+export function bgLod(view) {
+  const w = view?.w || BG_PERF.lodRefW;
+  const h = view?.h || BG_PERF.lodRefH;
+  const f = Math.sqrt((w * h) /
+    (BG_PERF.lodRefW * BG_PERF.lodRefH));
+  return Math.max(BG_PERF.lodMin, Math.min(1, f));
+}
+let _bgLod = 1; // LOD des laufenden Backdrops (BgLife/Ground)
+let _bgSceneW = Infinity; // Szenen-Breite fuer Entity-Culling
+const bgOffX = (x, m = 90) => x < -m || x > _bgSceneW + m;
+const lodCount = n => Math.max(4, Math.round(n * _bgLod));
+// Gradient-Cache: CanvasGradient ist kontextunabhaengig,
+// Koordinaten wirken im User-Space beim Fuellen. Aufrufer
+// runden/quantisieren bewegliche Geometrie/Alphas selbst,
+// damit der Key stabil bleibt (Abweichung wenige px bzw.
+// Alpha-Stufen, visuell nicht sichtbar).
+const _gradCache = new Map();
+function cachedGradient(ctx, key, make) {
+  let g = _gradCache.get(key);
+  if (!g) {
+    if (_gradCache.size >= BG_PERF.gradientCacheMax)
+      _gradCache.clear();
+    g = make(ctx);
+    for (const [off, col] of make.stops) g.addColorStop(off, col);
+    _gradCache.set(key, g);
+  }
+  return g;
+}
+function linGrad(ctx, x0, y0, x1, y1, stops) {
+  const make = c => c.createLinearGradient(x0, y0, x1, y1);
+  make.stops = stops;
+  return cachedGradient(ctx,
+    `L${x0},${y0},${x1},${y1}|` +
+    stops.map(s => s[0] + ':' + s[1]).join(';'), make);
+}
+function radGrad(ctx, x0, y0, r0, x1, y1, r1, stops) {
+  const make = c => c.createRadialGradient(x0, y0, r0, x1, y1, r1);
+  make.stops = stops;
+  return cachedGradient(ctx,
+    `R${x0},${y0},${r0},${x1},${y1},${r1}|` +
+    stops.map(s => s[0] + ':' + s[1]).join(';'), make);
+}
+const q8 = v => Math.round(v / 8) * 8;   // Geometrie-Bucket
+const qA = v => Math.round(v * 25) / 25; // Alpha-Bucket 0,04
+// Anim-Frame-Sprites: alle Frames einmal backen (Szenen-
+// Koordinaten, wird per comp.scale <= 0,72 gezeichnet, also
+// scharf), im Frame nur noch 1 drawImage. Rueckgabe false
+// ohne document (Node-Fallback: direkt zeichnen).
+const _animSprites = new Map();
+function drawAnimSprite(ctx, key, w, h, frames, paint,
+    phase, dx, dy, dw, dh) {
+  if (typeof document === 'undefined') return false;
+  let spr = _animSprites.get(key);
+  if (!spr) {
+    if (_animSprites.size > 96) _animSprites.clear();
+    spr = [];
+    for (let f = 0; f < frames; f++) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      paint(c.getContext('2d'), f, frames);
+      spr.push(c);
+    }
+    _animSprites.set(key, spr);
+  }
+  const idx = Math.floor((((phase % 1) + 1) % 1) * frames) % frames;
+  ctx.drawImage(spr[idx], dx, dy, dw, dh);
+  return true;
+}
+// Partikel batchen: Kreise nach (Farbe, Alpha-Bucket,
+// Schatten) gruppieren, je Bucket EIN Pfad + EIN Fill statt
+// beginPath/arc/fill + State-Wechsel je Partikel.
+// items: [x, y, r, fillStyle, alpha, shadowBlur?]
+function fillCirclesBatched(ctx, items) {
+  const buckets = new Map();
+  for (const it of items) {
+    const a = Math.round(it[4] * 4) / 4;
+    const key = it[3] + '|' + a + '|' + (it[5] || 0);
+    let b = buckets.get(key);
+    if (!b) { b = { style: it[3], alpha: a,
+      shadow: it[5] || 0, pts: [] }; buckets.set(key, b); }
+    b.pts.push(it);
+  }
+  for (const b of buckets.values()) {
+    ctx.fillStyle = b.style; ctx.globalAlpha = b.alpha;
+    if (b.shadow) { ctx.shadowColor = b.style;
+      ctx.shadowBlur = b.shadow; }
+    ctx.beginPath();
+    for (const p of b.pts) {
+      ctx.moveTo(p[0] + p[2], p[1]);
+      ctx.arc(p[0], p[1], p[2], 0, 7);
+    }
+    ctx.fill();
+    if (b.shadow) ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+}
 // Leon 2026-12-29 16:56: Hintergrund sitzt FEST in der Welt,
 // er bewegt sich nicht mit dem Spieler mit - der Spieler
 // laeuft sichtbar an ihm vorbei. Alle Faktoren sind
@@ -4216,7 +4399,7 @@ function layerCanvas(map, layer) {
 // ---------- Animiertes Leben ----------
 const CROWD_COLS = ['#e83e4f','#2e7de8','#f2b705','#2eb85c','#9b4fd8',
   '#ff8a3d','#1fbfa8','#f2f2f2','#3a4a6e','#c92a6e'];
-function tinyPerson(ctx, x, y, s, col, jig, armUp = false) {
+function tinyPersonPaint(ctx, x, y, s, col, jig, armUp = false) {
   const bob = Math.abs(Math.sin(jig)) * 2.2 * s;
   const sway = Math.sin(jig) * 1.6 * s;
   ctx.fillStyle = 'rgba(0,0,20,.28)';
@@ -4253,7 +4436,7 @@ function tinyPerson(ctx, x, y, s, col, jig, armUp = false) {
   ctx.beginPath(); ctx.arc(x + sway, y - 18.2 * s - bob, 3.1 * s, Math.PI, 0); ctx.fill();
 }
 // Crowd: ganz viele kleine Menschen auf einem Fleck, Jiggle (Leon)
-function drawCrowd(ctx, cx, cy, w, h, count, t, seed, s = 1) {
+function drawCrowdPaint(ctx, cx, cy, w, h, count, t, seed, s = 1) {
   const rng = seededRng(seed);
   const pts = [];
   for (let i = 0; i < count; i++) {
@@ -4264,11 +4447,11 @@ function drawCrowd(ctx, cx, cy, w, h, count, t, seed, s = 1) {
   }
   pts.sort((a, b) => a.y - b.y);
   for (const p of pts)
-    tinyPerson(ctx, cx + p.x + Math.sin(t * p.sp + p.ph) * 1.7,
+    tinyPersonPaint(ctx, cx + p.x + Math.sin(t * p.sp + p.ph) * 1.7,
       cy + p.y, s * (0.82 + (p.y / h + 0.5) * 0.4), p.col,
       t * p.sp + p.ph, p.arm);
 }
-function drawSnowman(ctx, x, y, s, t, ph) {
+function drawSnowmanPaint(ctx, x, y, s, t, ph) {
   const beat = t * 6.4 + ph; // tanzt zur Weihnachtsmusik
   const bounce = Math.abs(Math.sin(beat)) * 7 * s;
   const tilt = Math.sin(beat) * 0.16;
@@ -4323,7 +4506,7 @@ function drawSnowman(ctx, x, y, s, t, ph) {
   }
   ctx.restore();
 }
-function drawCow(ctx, x, y, s, t, ph, col = '#f2ede2', spot = '#4a3428') {
+function drawCowPaint(ctx, x, y, s, t, ph, col = '#f2ede2', spot = '#4a3428') {
   const graze = Math.sin(t * 0.7 + ph) > 0.25 ? 1 : 0.25;
   const headY = y - (26 - graze * 13) * s;
   const tail = Math.sin(t * 2.6 + ph) * 7 * s;
@@ -4376,7 +4559,7 @@ function drawCow(ctx, x, y, s, t, ph, col = '#f2ede2', spot = '#4a3428') {
   ctx.fillStyle = '#f2b705'; ctx.beginPath();
   ctx.arc(x + 35 * s, y - (30 - graze * 8) * s, 3.6 * s, 0, 7); ctx.fill();
 }
-function drawChicken(ctx, x, y, s, t, ph) {
+function drawChickenPaint(ctx, x, y, s, t, ph) {
   const peck = Math.max(0, Math.sin(t * 3.2 + ph)) ** 3;
   const hop = Math.abs(Math.sin(t * 5 + ph)) * 1.6 * s;
   ctx.fillStyle = 'rgba(0,0,20,.2)';
@@ -4405,7 +4588,7 @@ function drawChicken(ctx, x, y, s, t, ph) {
   ctx.fillStyle = '#23202e'; ctx.beginPath();
   ctx.arc(hx + 1.6 * s, hy - 1.4 * s, 1.3 * s, 0, 7); ctx.fill();
 }
-function drawSheep(ctx, x, y, s, t, ph) {
+function drawSheepPaint(ctx, x, y, s, t, ph) {
   const graze = Math.sin(t * 0.6 + ph) > 0.1 ? 1 : 0.3;
   ctx.strokeStyle = '#4a4038'; ctx.lineWidth = 4 * s; ctx.lineCap = 'round';
   for (const dx of [-13, -6, 9, 16]) { ctx.beginPath();
@@ -4426,7 +4609,7 @@ function drawSheep(ctx, x, y, s, t, ph) {
   ctx.fillStyle = '#23202e'; ctx.beginPath();
   ctx.arc(hx + 3 * s, hy - 1 * s, 1.5 * s, 0, 7); ctx.fill();
 }
-function drawPig(ctx, x, y, s, t, ph) {
+function drawPigPaint(ctx, x, y, s, t, ph) {
   const sniff = Math.sin(t * 2.2 + ph) * 2 * s;
   ctx.strokeStyle = '#d87a92'; ctx.lineWidth = 4.6 * s; ctx.lineCap = 'round';
   for (const dx of [-14, -7, 10, 17]) { ctx.beginPath();
@@ -4450,7 +4633,7 @@ function drawPig(ctx, x, y, s, t, ph) {
   ctx.beginPath(); ctx.arc(x - 27 * s, y - 28 * s, 4.6 * s,
     t * 3 + ph, t * 3 + ph + 4.4); ctx.stroke();
 }
-function drawBird(ctx, x, y, s, t, ph, col = '#2b3547') {
+function drawBirdPaint(ctx, x, y, s, t, ph, col = '#2b3547') {
   const flap = Math.sin(t * 9 + ph) * 7 * s;
   ctx.strokeStyle = col; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round';
   ctx.beginPath();
@@ -4461,7 +4644,171 @@ function drawBird(ctx, x, y, s, t, ph, col = '#2b3547') {
   ctx.fillStyle = col; ctx.beginPath();
   ctx.ellipse(x, y + 1 * s, 5.4 * s, 2.8 * s, 0, 0, 7); ctx.fill();
 }
-function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
+// Gebackene Entitaeten: Pose aus Anim-Frame-Sprite (4-6
+// Frames), Position/Wander/Bob bleibt live am Aufrufort.
+// Fallback ohne document: Original direkt zeichnen.
+function drawCrowd(ctx, cx, cy, w, h, count, t, seed, s = 1) {
+  if (cx + w / 2 < -40 || cx - w / 2 > _bgSceneW + 40) return;
+  const n = Math.max(6, Math.round(count * _bgLod)); // Split-LOD
+  const padX = 18 * s + 6, padTop = 26 * s + 6;
+  const W = Math.ceil(w + padX * 2), H = Math.ceil(h + padTop + 8);
+  const bob = Math.sin(t * 7 + seed) * 0.8;
+  if (!drawAnimSprite(ctx, `crowd|${seed}|${w}|${h}|${n}|${s}`,
+      W, H, BG_PERF.crowdFrames,
+      (g, f) => drawCrowdPaint(g, W / 2, padTop + h / 2, w, h, n,
+        f * 0.15, seed, s),
+      t / 0.9, cx - W / 2, cy - h / 2 - padTop + bob, W, H))
+    drawCrowdPaint(ctx, cx, cy, w, h, n, t, seed, s);
+}
+function drawSnowman(ctx, x, y, s, t, ph) {
+  if (bgOffX(x)) return;
+  if (!drawAnimSprite(ctx, 'snowman', 90, 110, 6,
+      (g, f) => drawSnowmanPaint(g, 45, 104, 1,
+        f / 6 * (Math.PI * 2 / 6.4), 0),
+      (t * 6.4 + ph) / (Math.PI * 2),
+      x - 45 * s, y - 104 * s, 90 * s, 110 * s))
+    drawSnowmanPaint(ctx, x, y, s, t, ph);
+}
+function drawCow(ctx, x, y, s, t, ph, col = '#f2ede2',
+    spot = '#4a3428') {
+  if (bgOffX(x)) return;
+  if (!drawAnimSprite(ctx, `cow|${col}|${spot}`, 150, 84,
+      BG_PERF.entityFrames,
+      (g, f) => drawCowPaint(g, 70, 78, 1, f * 0.6, 0.4, col, spot),
+      (t + ph) / 2.4, x - 70 * s, y - 78 * s, 150 * s, 84 * s))
+    drawCowPaint(ctx, x, y, s, t, ph, col, spot);
+}
+function drawSheep(ctx, x, y, s, t, ph) {
+  if (bgOffX(x)) return;
+  if (!drawAnimSprite(ctx, 'sheep', 110, 64, BG_PERF.entityFrames,
+      (g, f) => drawSheepPaint(g, 48, 58, 1, f * 0.6, 1.2),
+      (t + ph) / 2.4, x - 48 * s, y - 58 * s, 110 * s, 64 * s))
+    drawSheepPaint(ctx, x, y, s, t, ph);
+}
+function drawPig(ctx, x, y, s, t, ph) {
+  if (bgOffX(x)) return;
+  if (!drawAnimSprite(ctx, 'pig', 110, 60, BG_PERF.entityFrames,
+      (g, f) => drawPigPaint(g, 48, 54, 1, f * 0.5, 0.9),
+      (t + ph) / 2, x - 48 * s, y - 54 * s, 110 * s, 60 * s))
+    drawPigPaint(ctx, x, y, s, t, ph);
+}
+function drawChicken(ctx, x, y, s, t, ph) {
+  if (bgOffX(x, 50)) return;
+  if (!drawAnimSprite(ctx, 'chicken', 56, 44, BG_PERF.entityFrames,
+      (g, f) => drawChickenPaint(g, 26, 40, 1, f * 0.3, 0),
+      (t + ph) / 1.2, x - 26 * s, y - 40 * s, 56 * s, 44 * s))
+    drawChickenPaint(ctx, x, y, s, t, ph);
+}
+function drawBird(ctx, x, y, s, t, ph, col = '#2b3547') {
+  if (bgOffX(x, 50)) return;
+  if (!drawAnimSprite(ctx, `bird|${col}`, 36, 24,
+      BG_PERF.entityFrames,
+      (g, f) => drawBirdPaint(g, 18, 12, 1, f * 0.175, 0, col),
+      (t * 9 + ph) / (Math.PI * 2),
+      x - 18 * s, y - 12 * s, 36 * s, 24 * s))
+    drawBirdPaint(ctx, x, y, s, t, ph, col);
+}
+function tinyPerson(ctx, x, y, s, col, jig, armUp = false) {
+  if (bgOffX(x, 50)) return;
+  if (!drawAnimSprite(ctx, `tiny|${col}|${armUp ? 1 : 0}`, 28, 34,
+      BG_PERF.entityFrames,
+      (g, f) => tinyPersonPaint(g, 14, 32, 1, col,
+        f * Math.PI / 2, armUp),
+      jig / (Math.PI * 2), x - 14 * s, y - 32 * s, 28 * s, 34 * s))
+    tinyPersonPaint(ctx, x, y, s, col, jig, armUp);
+}
+function drawPenguinPaint(ctx, x, y, t, ph) {
+  const waddle = Math.sin(t * 6 + ph);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(waddle * 0.14);
+  ctx.fillStyle = '#232c42'; ctx.beginPath();
+  ctx.ellipse(0, -17, 10.5, 17, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath();
+  ctx.ellipse(0, -14, 6.8, 12.4, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#232c42';
+  for (const dir of [-1, 1]) { ctx.beginPath();
+    ctx.ellipse(dir * 11, -19 + waddle * dir * 3, 3.6, 9, dir * 0.4, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#f2a13a'; ctx.beginPath();
+  ctx.moveTo(-3, -31); ctx.lineTo(7, -28.6); ctx.lineTo(-3, -26.6);
+  ctx.closePath(); ctx.fill();
+  for (const dx of [-4.4, 4.4]) { ctx.beginPath();
+    ctx.ellipse(dx, -1, 5, 2.2, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(2.6, -33, 1.7, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawPenguin(ctx, x, y, t, ph) {
+  if (bgOffX(x, 50)) return;
+  if (!drawAnimSprite(ctx, 'penguin', 44, 48, BG_PERF.entityFrames,
+      (g, f) => drawPenguinPaint(g, 22, 44, f * (Math.PI * 2 / 6) / 4, 0),
+      (t * 6 + ph) / (Math.PI * 2), x - 22, y - 44, 44, 48))
+    drawPenguinPaint(ctx, x, y, t, ph);
+}
+function drawCamelPaint(ctx, x, y, s, t, ph, blanket) {
+  const step = Math.sin(t * 3.4 + ph);
+  ctx.strokeStyle = '#a8763e'; ctx.lineWidth = 5.4 * s; ctx.lineCap = 'round';
+  for (const [dx, lp] of [[-22, 0], [-13, Math.PI], [15, Math.PI], [24, 0]]) {
+    ctx.beginPath(); ctx.moveTo(x + dx * s, y - 26 * s);
+    ctx.lineTo(x + (dx + Math.sin(t * 3.4 + ph + lp) * 6) * s, y); ctx.stroke();
+  }
+  const grad = ctx.createLinearGradient(x, y - 58 * s, x, y - 24 * s);
+  grad.addColorStop(0, '#d8a860'); grad.addColorStop(1, '#a8763e');
+  ctx.fillStyle = grad; ctx.beginPath();
+  ctx.ellipse(x, y - 38 * s, 33 * s, 15 * s, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x - 8 * s, y - 54 * s, 12.5 * s, Math.PI, 0); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 12 * s, y - 54 * s, 11 * s, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = blanket;
+  ctx.fillRect(x - 15 * s, y - 58 * s, 30 * s, 9 * s);
+  ctx.strokeStyle = '#c9924e'; ctx.lineWidth = 10 * s;
+  ctx.beginPath(); ctx.moveTo(x + 28 * s, y - 44 * s);
+  ctx.quadraticCurveTo(x + 42 * s, y - 58 * s,
+    x + 44 * s, y - (66 + step * 2) * s); ctx.stroke();
+  ctx.fillStyle = '#d8a860'; ctx.beginPath();
+  ctx.ellipse(x + 50 * s, y - (67 + step * 2) * s, 10 * s, 6.4 * s, 0.3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#23202e'; ctx.beginPath();
+  ctx.arc(x + 47 * s, y - (69 + step * 2) * s, 1.8 * s, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#a8763e'; ctx.lineWidth = 3.4 * s;
+  ctx.beginPath(); ctx.moveTo(x - 32 * s, y - 44 * s);
+  ctx.quadraticCurveTo(x - 40 * s, y - 30 * s, x - 37 * s, y - 18 * s); ctx.stroke();
+}
+function drawCamel(ctx, x, y, s, t, ph, blanket) {
+  if (bgOffX(x)) return;
+  if (!drawAnimSprite(ctx, `camel|${blanket}`, 130, 92,
+      BG_PERF.entityFrames,
+      (g, f) => drawCamelPaint(g, 52, 88, 1,
+        f * (Math.PI * 2 / 3.4) / 4, 0, blanket),
+      (t * 3.4 + ph) / (Math.PI * 2),
+      x - 52 * s, y - 88 * s, 130 * s, 92 * s))
+    drawCamelPaint(ctx, x, y, s, t, ph, blanket);
+}
+function drawGhostPaint(ctx, x, y, s, t, ph) {
+  ctx.fillStyle = 'rgba(225,245,255,.82)';
+  ctx.shadowColor = '#5eeaff'; ctx.shadowBlur = 16;
+  ctx.beginPath();
+  ctx.arc(x, y - 16 * s, 15 * s, Math.PI, 0);
+  ctx.lineTo(x + 15 * s, y + 20 * s);
+  for (let j = 0; j < 4; j++)
+    ctx.quadraticCurveTo(x + (11 - j * 7.4) * s,
+      y + (13 + Math.sin(t * 6 + j + ph) * 4) * s,
+      x + (7.4 - j * 7.4) * s, y + 20 * s);
+  ctx.lineTo(x - 15 * s, y - 16 * s); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#1a1438';
+  for (const dx of [-5.4, 5.4]) { ctx.beginPath();
+    ctx.ellipse(x + dx * s, y - 17 * s, 2.6 * s, 4 * s, 0, 0, 7); ctx.fill(); }
+  ctx.beginPath(); ctx.ellipse(x, y - 7 * s, 3.4 * s, 4.6 * s, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,150,180,.5)';
+  for (const dx of [-9.4, 9.4]) { ctx.beginPath();
+    ctx.arc(x + dx * s, y - 10 * s, 3 * s, 0, 7); ctx.fill(); }
+}
+function drawGhost(ctx, x, y, s, t, ph) {
+  if (bgOffX(x, 60)) return;
+  if (!drawAnimSprite(ctx, 'ghost', 64, 76, BG_PERF.entityFrames,
+      (g, f) => drawGhostPaint(g, 32, 44, 1, f * (Math.PI * 2 / 6) / 4, 0),
+      (t * 6 + ph) / (Math.PI * 2),
+      x - 32 * s, y - 44 * s, 64 * s, 76 * s))
+    drawGhostPaint(ctx, x, y, s, t, ph);
+}
+function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1, lod = 1) {
+  _bgLod = lod; _bgSceneW = view.w;
   const theme = map.theme || {};
   const kind = decoKind(theme.deco);
   const accent = theme.accent || '#ff4f7b';
@@ -4473,7 +4820,12 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     // nicht losgeloest von Markt/Haeusern dahinter).
     let off = -((camX * par / scale) % BG_PERIOD);
     if (off > 0) off -= BG_PERIOD;
-    for (let x = off - BG_PERIOD; x < view.w + BG_PERIOD; x += BG_PERIOD) fn(x);
+    // Perf-Culling: nur Perioden zeichnen, die den Viewport
+    // (plus Wander-/Swing-Rand 260 Szenen-px) schneiden.
+    // Vorher lief jede Periode 3x, zwei davon komplett
+    // offscreen (Crowd/Tiere dreifach als Pfade).
+    for (let x = off - BG_PERIOD; x < view.w + BG_PERIOD; x += BG_PERIOD)
+      if (x + BG_PERIOD > -260 && x < view.w + 260) fn(x);
   };
   // Leben steht vollstaendig auf dem Hintergrund-Boden,
   // nicht vom Vordergrund-Boden abgeschnitten (Leon).
@@ -4502,47 +4854,54 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
           t * 7 + i * 1.7);
       }
     });
-    // Twinkelnde Girlandenlichter
+    // Twinkelnde Girlandenlichter: Farb-/Alpha-Buckets
     rep(pars[2], ox => {
+      const items = [];
       for (let i = 0; i < 18; i++) { // nur ueber dem Markt
         const x = ox + BG_PERIOD * (0.36 + (i / 17) * 0.28);
+        if (bgOffX(x, 30)) continue;
         const y = H - 150 + Math.abs(i / 17 - 0.5) * 56;
         const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 2.6 + i * 1.31));
-        ctx.fillStyle = LIGHTS[i % LIGHTS.length];
-        ctx.globalAlpha = tw; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 9;
-        ctx.beginPath(); ctx.arc(x, y, 2.7, 0, 7); ctx.fill();
-        ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+        items.push([x, y, 2.7, LIGHTS[i % LIGHTS.length], tw, 9]);
       }
+      fillCirclesBatched(ctx, items);
     });
-    // Schneefall
-    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    // Schneefall: Alpha-Buckets + Split-LOD
     const sr = seededRng(777);
-    for (let i = 0; i < 110; i++) {
+    const flakes = [];
+    for (let i = 0, n = lodCount(110); i < n; i++) {
       const sx = (sr() * (view.w + 80) + Math.sin(t * 0.9 + i) * 16 + t * 9) % (view.w + 80) - 40;
       const sy = (sr() * H + t * (34 + (i % 5) * 13)) % H;
-      ctx.globalAlpha = 0.5 + (i % 4) * 0.14;
-      ctx.beginPath(); ctx.arc(sx, sy, 1.3 + (i % 3) * 0.9, 0, 7); ctx.fill();
+      flakes.push([sx, sy, 1.3 + (i % 3) * 0.9,
+        'rgb(255,255,255)', 0.5 + (i % 4) * 0.14]);
     }
-    ctx.globalAlpha = 1;
+    fillCirclesBatched(ctx, flakes);
   } else if (kind === 'cyber') {
     // Regen: schraege Streifen + Spritzer
     ctx.strokeStyle = 'rgba(170,220,255,.5)'; ctx.lineWidth = 1.5;
     ctx.beginPath();
     const rr = seededRng(31337);
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0, n = lodCount(150); i < n; i++) {
       const rx = (rr() * (view.w + 160) - t * 190) % (view.w + 160);
       const x = rx < 0 ? rx + view.w + 160 : rx;
       const y = (rr() * H + t * (620 + (i % 4) * 130)) % H;
       ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 17);
     }
     ctx.stroke();
+    // Spritzer: Alpha-Buckets, ein Stroke je Bucket
     ctx.strokeStyle = 'rgba(170,220,255,.4)';
-    for (let i = 0; i < 26; i++) {
-      const x = (i * 97 + Math.floor(t * 7) * 53) % Math.max(1, view.w);
-      const y = H - 14 - (i * 29) % 44;
-      const ph = (t * 3 + i * 0.37) % 1;
-      ctx.globalAlpha = 1 - ph;
-      ctx.beginPath(); ctx.ellipse(x, y, 3 + ph * 9, 1.4 + ph * 3, 0, 0, 7); ctx.stroke();
+    for (let b = 0; b < 4; b++) {
+      ctx.globalAlpha = 1 - (b + 0.5) / 4;
+      ctx.beginPath();
+      for (let i = 0, n = lodCount(26); i < n; i++) {
+        const ph = (t * 3 + i * 0.37) % 1;
+        if (Math.floor(ph * 4) !== b) continue;
+        const x = (i * 97 + Math.floor(t * 7) * 53) % Math.max(1, view.w);
+        const y = H - 14 - (i * 29) % 44;
+        ctx.moveTo(x + 3 + ph * 9, y);
+        ctx.ellipse(x, y, 3 + ph * 9, 1.4 + ph * 3, 0, 0, 7);
+      }
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
     // Crowd auf dem Gehweg vor den Laeden + an den
@@ -4568,11 +4927,15 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       const x = dir > 0 ? ((t * speed + i * 640) % span) - 180
         : span - ((t * speed + i * 470) % span) - 180;
       const y = (lane ? 172 : 96) + Math.sin(t * 1.3 + i * 2) * 4;
-      const trail = ctx.createLinearGradient(x - dir * 110, y, x, y);
-      trail.addColorStop(0, 'rgba(0,229,255,0)');
-      trail.addColorStop(1, alpha(lane ? accent : accent2, 0.75));
-      ctx.strokeStyle = trail; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x - dir * 110, y); ctx.lineTo(x, y); ctx.stroke();
+      // Trail-Gradient in lokalen Koordinaten gecacht
+      // (Geometrie fest 0..110, nur Farbe je Spur)
+      ctx.save(); ctx.translate(x - dir * 110, y); ctx.scale(dir, 1);
+      ctx.strokeStyle = linGrad(ctx, 0, 0, 110, 0,
+        [[0, 'rgba(0,229,255,0)'],
+         [1, alpha(lane ? accent : accent2, 0.75)]]);
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(110, 0);
+      ctx.stroke(); ctx.restore();
       ctx.fillStyle = '#e8f6ff';
       ctx.beginPath(); ctx.ellipse(x, y, 15, 4.6, 0, 0, 7); ctx.fill();
       ctx.fillStyle = lane ? accent : accent2;
@@ -4605,13 +4968,14 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       const bx = ((i * 197 - camX * pars[1] / scale) % (view.w + 420) + view.w + 420)
         % (view.w + 420) - 210;
       const sway = Math.sin(t * 0.24 + i * 1.7) * 26;
-      const grad = ctx.createLinearGradient(bx, 0, bx + 190 + sway, H);
-      grad.addColorStop(0, `rgba(255,240,170,${0.2 + 0.07 * Math.sin(t * 0.5 + i)})`);
-      grad.addColorStop(1, 'rgba(255,240,170,0)');
-      ctx.fillStyle = grad; ctx.beginPath();
-      ctx.moveTo(bx, -20); ctx.lineTo(bx + 54, -20);
-      ctx.lineTo(bx + 250 + sway, H); ctx.lineTo(bx + 130 + sway, H);
-      ctx.closePath(); ctx.fill();
+      ctx.save(); ctx.translate(bx, 0);
+      ctx.fillStyle = linGrad(ctx, 0, 0, q8(190 + sway), H,
+        [[0, `rgba(255,240,170,${qA(0.2 + 0.07 * Math.sin(t * 0.5 + i))})`],
+         [1, 'rgba(255,240,170,0)']]);
+      ctx.beginPath();
+      ctx.moveTo(0, -20); ctx.lineTo(54, -20);
+      ctx.lineTo(250 + sway, H); ctx.lineTo(130 + sway, H);
+      ctx.closePath(); ctx.fill(); ctx.restore();
     }
     ctx.restore();
     // Voegel + Schmetterlinge + fallende Blaetter
@@ -4632,14 +4996,23 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       ctx.fillStyle = '#23202e'; ctx.beginPath();
       ctx.ellipse(x, y, 1.8, 5, 0, 0, 7); ctx.fill();
     }
+    // Fallende Blaetter: ein Pfad je Farbe (Ellipse-Rotation
+    // im Pfad statt save/translate/rotate je Blatt)
     const lr = seededRng(2468);
-    for (let i = 0; i < 26; i++) {
-      const x = (lr() * view.w + Math.sin(t * 1.2 + i * 2) * 30) % view.w;
-      const y = (lr() * H + t * (17 + (i % 4) * 7)) % H;
-      ctx.fillStyle = i % 3 ? 'rgba(90,200,110,.8)' : 'rgba(240,200,80,.85)';
-      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 1.6 + i);
-      ctx.beginPath(); ctx.ellipse(0, 0, 5.4, 2.6, 0, 0, 7); ctx.fill(); ctx.restore();
+    for (const [mod, style] of [[1, 'rgba(90,200,110,.8)'],
+        [0, 'rgba(240,200,80,.85)']]) {
+      const r2 = seededRng(2468);
+      ctx.fillStyle = style; ctx.beginPath();
+      for (let i = 0, n = lodCount(26); i < n; i++) {
+        const x = (r2() * view.w + Math.sin(t * 1.2 + i * 2) * 30) % view.w;
+        const y = (r2() * H + t * (17 + (i % 4) * 7)) % H;
+        if ((i % 3 === 0) !== (mod === 0)) continue;
+        ctx.moveTo(x + 5.4, y);
+        ctx.ellipse(x, y, 5.4, 2.6, t * 1.6 + i, 0, 7);
+      }
+      ctx.fill();
     }
+    void lr;
     // Affe schwingt an Liane
     rep(pars[2], ox => {
       const swing = Math.sin(t * 1.5) * 0.62;
@@ -4721,69 +5094,31 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       drawBird(ctx, x, 84 + i * 34 + Math.sin(t * 1.4 + i * 2) * 10, 0.85, t, i * 2.2);
     }
   } else if (kind === 'ice') {
-    rep(pars[2], ox => { // Pinguine watscheln
+    rep(pars[2], ox => { // Pinguine watscheln (gebacken)
       for (let i = 0; i < 6; i++) {
-        const waddle = Math.sin(t * 6 + i * 1.9);
         const x = ox + BG_PERIOD * (0.38 + i * 0.045) + Math.sin(t * 0.24 + i * 2.6) * 18;
         const y = H - 30 - (i % 3) * 17;
-        ctx.save(); ctx.translate(x, y); ctx.rotate(waddle * 0.14);
-        ctx.fillStyle = '#232c42'; ctx.beginPath();
-        ctx.ellipse(0, -17, 10.5, 17, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.beginPath();
-        ctx.ellipse(0, -14, 6.8, 12.4, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#232c42';
-        for (const dir of [-1, 1]) { ctx.beginPath();
-          ctx.ellipse(dir * 11, -19 + waddle * dir * 3, 3.6, 9, dir * 0.4, 0, 7); ctx.fill(); }
-        ctx.fillStyle = '#f2a13a'; ctx.beginPath();
-        ctx.moveTo(-3, -31); ctx.lineTo(7, -28.6); ctx.lineTo(-3, -26.6);
-        ctx.closePath(); ctx.fill();
-        for (const dx of [-4.4, 4.4]) { ctx.beginPath();
-          ctx.ellipse(dx, -1, 5, 2.2, 0, 0, 7); ctx.fill(); }
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(2.6, -33, 1.7, 0, 7); ctx.fill();
-        ctx.restore();
+        drawPenguin(ctx, x, y, t, i * 1.9);
       }
       drawSnowman(ctx, ox + BG_PERIOD * 0.64, H - 52, 0.8, t, 1.4);
     });
-    ctx.fillStyle = 'rgba(255,255,255,.9)';
     const sr = seededRng(888);
-    for (let i = 0; i < 80; i++) {
+    const flakes = [];
+    for (let i = 0, n = lodCount(80); i < n; i++) {
       const sx = (sr() * (view.w + 60) + Math.sin(t + i) * 13 + t * 6) % (view.w + 60) - 30;
       const sy = (sr() * H + t * (28 + (i % 4) * 11)) % H;
-      ctx.globalAlpha = 0.45 + (i % 4) * 0.15;
-      ctx.beginPath(); ctx.arc(sx, sy, 1.2 + (i % 3) * 0.8, 0, 7); ctx.fill();
+      flakes.push([sx, sy, 1.2 + (i % 3) * 0.8,
+        'rgb(255,255,255)', 0.45 + (i % 4) * 0.15]);
     }
-    ctx.globalAlpha = 1;
+    fillCirclesBatched(ctx, flakes);
   } else if (kind === 'desert') {
-    // Kamel-Karawane
+    // Kamel-Karawane (gebacken)
     rep(pars[2], ox => {
       for (let i = 0; i < 3; i++) {
         const x = ox + BG_PERIOD * (0.30 + i * 0.11) + Math.sin(t * 0.14 + i) * 18;
         const y = H - 40 - i * 15, s = 0.94 - i * 0.13;
-        const step = Math.sin(t * 3.4 + i * 2.1);
-        ctx.strokeStyle = '#a8763e'; ctx.lineWidth = 5.4 * s; ctx.lineCap = 'round';
-        for (const [dx, ph] of [[-22, 0], [-13, Math.PI], [15, Math.PI], [24, 0]]) {
-          ctx.beginPath(); ctx.moveTo(x + dx * s, y - 26 * s);
-          ctx.lineTo(x + (dx + Math.sin(t * 3.4 + i * 2.1 + ph) * 6) * s, y); ctx.stroke();
-        }
-        const grad = ctx.createLinearGradient(x, y - 58 * s, x, y - 24 * s);
-        grad.addColorStop(0, '#d8a860'); grad.addColorStop(1, '#a8763e');
-        ctx.fillStyle = grad; ctx.beginPath();
-        ctx.ellipse(x, y - 38 * s, 33 * s, 15 * s, 0, 0, 7); ctx.fill();
-        ctx.beginPath(); ctx.arc(x - 8 * s, y - 54 * s, 12.5 * s, Math.PI, 0); ctx.fill();
-        ctx.beginPath(); ctx.arc(x + 12 * s, y - 54 * s, 11 * s, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = LIGHTS[i % LIGHTS.length];
-        ctx.fillRect(x - 15 * s, y - 58 * s, 30 * s, 9 * s);
-        ctx.strokeStyle = '#c9924e'; ctx.lineWidth = 10 * s;
-        ctx.beginPath(); ctx.moveTo(x + 28 * s, y - 44 * s);
-        ctx.quadraticCurveTo(x + 42 * s, y - 58 * s,
-          x + 44 * s, y - (66 + step * 2) * s); ctx.stroke();
-        ctx.fillStyle = '#d8a860'; ctx.beginPath();
-        ctx.ellipse(x + 50 * s, y - (67 + step * 2) * s, 10 * s, 6.4 * s, 0.3, 0, 7); ctx.fill();
-        ctx.fillStyle = '#23202e'; ctx.beginPath();
-        ctx.arc(x + 47 * s, y - (69 + step * 2) * s, 1.8 * s, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#a8763e'; ctx.lineWidth = 3.4 * s;
-        ctx.beginPath(); ctx.moveTo(x - 32 * s, y - 44 * s);
-        ctx.quadraticCurveTo(x - 40 * s, y - 30 * s, x - 37 * s, y - 18 * s); ctx.stroke();
+        drawCamel(ctx, x, y, s, t, i * 2.1,
+          LIGHTS[i % LIGHTS.length]);
       }
     });
     for (let i = 0; i < 4; i++)
@@ -4834,21 +5169,23 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         78 + i * 32 + Math.sin(t * 1.8 + i * 2.1) * 11, 0.95, t, i * 1.7, '#e8f2fb');
     rep(pars[2], ox => drawCrowd(ctx, ox + BG_PERIOD * 0.52, H - 42, 300, 42, 30, t, 666, 0.8));
   } else if (kind === 'volcano') {
-    // Glut-Partikel steigen, Lava pulsiert
+    // Glut-Partikel steigen (Farb-/Alpha-Buckets, Schatten
+    // je Bucket statt je Partikel), Lava pulsiert
     const er = seededRng(999);
-    for (let i = 0; i < 70; i++) {
+    const embers = [];
+    for (let i = 0, n = lodCount(70); i < n; i++) {
       const x = (er() * view.w + Math.sin(t * 1.4 + i * 2.2) * 24) % view.w;
       const y = H - ((er() * H + t * (26 + (i % 5) * 12)) % H);
-      ctx.fillStyle = i % 3 ? '#ffb03a' : '#ff5a1e';
-      ctx.globalAlpha = 0.35 + (i % 4) * 0.18;
-      ctx.shadowColor = '#ff7a1e'; ctx.shadowBlur = 7;
-      ctx.beginPath(); ctx.arc(x, y, 1.4 + (i % 3), 0, 7); ctx.fill();
+      embers.push([x, y, 1.4 + (i % 3),
+        i % 3 ? '#ffb03a' : '#ff5a1e',
+        0.35 + (i % 4) * 0.18, 7]);
     }
-    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    fillCirclesBatched(ctx, embers);
     const pulse = 0.1 + 0.05 * Math.sin(t * 2.3);
-    const grad = ctx.createRadialGradient(view.w / 2, H, 40, view.w / 2, H, view.w * 0.72);
-    grad.addColorStop(0, `rgba(255,110,30,${pulse + 0.08})`);
-    grad.addColorStop(1, 'rgba(255,110,30,0)');
+    const grad = radGrad(ctx, q8(view.w / 2), H, 40,
+      q8(view.w / 2), H, q8(view.w * 0.72),
+      [[0, `rgba(255,110,30,${qA(pulse + 0.08)})`],
+       [1, 'rgba(255,110,30,0)']]);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, view.w, H);
   } else if (kind === 'ghost') {
     // Geister schweben, Nebel zieht, Fledermaeuse
@@ -4857,31 +5194,15 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         const x = ox + BG_PERIOD * (0.18 + i * 0.2) + Math.sin(t * 0.7 + i * 2.4) * 30;
         const y = H * 0.42 + (i % 2) * 74 + Math.sin(t * 1.9 + i * 1.8) * 15;
         const s = 0.9 + (i % 3) * 0.24;
-        ctx.fillStyle = 'rgba(225,245,255,.82)';
-        ctx.shadowColor = '#5eeaff'; ctx.shadowBlur = 16;
-        ctx.beginPath();
-        ctx.arc(x, y - 16 * s, 15 * s, Math.PI, 0);
-        ctx.lineTo(x + 15 * s, y + 20 * s);
-        for (let j = 0; j < 4; j++)
-          ctx.quadraticCurveTo(x + (11 - j * 7.4) * s, y + (13 + Math.sin(t * 6 + j + i) * 4) * s,
-            x + (7.4 - j * 7.4) * s, y + 20 * s);
-        ctx.lineTo(x - 15 * s, y - 16 * s); ctx.closePath(); ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = '#1a1438';
-        for (const dx of [-5.4, 5.4]) { ctx.beginPath();
-          ctx.ellipse(x + dx * s, y - 17 * s, 2.6 * s, 4 * s, 0, 0, 7); ctx.fill(); }
-        ctx.beginPath(); ctx.ellipse(x, y - 7 * s, 3.4 * s, 4.6 * s, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = 'rgba(255,150,180,.5)';
-        for (const dx of [-9.4, 9.4]) { ctx.beginPath();
-          ctx.arc(x + dx * s, y - 10 * s, 3 * s, 0, 7); ctx.fill(); }
+        drawGhost(ctx, x, y, s, t, i);
       }
     });
     for (let i = 0; i < 5; i++) {
       const fy = H * (0.56 + i * 0.09);
-      const grad = ctx.createLinearGradient(0, fy - 26, 0, fy + 26);
-      grad.addColorStop(0, 'rgba(200,215,245,0)');
-      grad.addColorStop(0.5, `rgba(200,215,245,${0.13 + i * 0.02})`);
-      grad.addColorStop(1, 'rgba(200,215,245,0)');
+      const grad = linGrad(ctx, 0, q8(fy - 26), 0, q8(fy + 26),
+        [[0, 'rgba(200,215,245,0)'],
+         [0.5, `rgba(200,215,245,${0.13 + i * 0.02})`],
+         [1, 'rgba(200,215,245,0)']]);
       ctx.fillStyle = grad;
       const off = Math.sin(t * 0.16 + i * 1.9) * 60;
       ctx.fillRect(off - 80, fy - 26, view.w + 160, 52);
@@ -4910,13 +5231,16 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         ctx.strokeStyle = '#4a3220'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(x, y + 26); ctx.lineTo(x, y); ctx.stroke();
         const fl = 1 + Math.sin(t * 13 + i * 2.7) * 0.22;
-        const grad = ctx.createRadialGradient(x, y - 8 * fl, 1, x, y - 8 * fl, 17 * fl);
-        grad.addColorStop(0, 'rgba(255,240,180,.95)');
-        grad.addColorStop(0.45, 'rgba(255,150,50,.75)');
-        grad.addColorStop(1, 'rgba(255,90,30,0)');
-        ctx.fillStyle = grad; ctx.beginPath();
-        ctx.ellipse(x, y - 9 * fl, 8.4 * fl, 15 * fl, Math.sin(t * 9 + i) * 0.14, 0, 7);
-        ctx.fill();
+        // Gradient in lokalen Koordinaten gecacht
+        ctx.save(); ctx.translate(x, y);
+        ctx.fillStyle = radGrad(ctx, 0, Math.round(-8 * fl), 1,
+          0, Math.round(-8 * fl), Math.round(17 * fl),
+          [[0, 'rgba(255,240,180,.95)'],
+           [0.45, 'rgba(255,150,50,.75)'],
+           [1, 'rgba(255,90,30,0)']]);
+        ctx.beginPath();
+        ctx.ellipse(0, -9 * fl, 8.4 * fl, 15 * fl, Math.sin(t * 9 + i) * 0.14, 0, 7);
+        ctx.fill(); ctx.restore();
       }
       drawCrowd(ctx, ox + BG_PERIOD * 0.78, H - 40, 300, 40, 28, t, 777, 0.78);
     });
@@ -4924,20 +5248,28 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       drawBird(ctx, ((t * (62 + i * 14) + i * 349) % (view.w + 220)) - 110,
         86 + i * 38 + Math.sin(t * 2 + i * 2.3) * 12, 0.9, t, i * 2, '#241a30');
   } else if (kind === 'crystal' || kind === 'underground') {
-    // Funkeln, Fledermaeuse, Gluehwuermchen
+    // Funkeln gebatcht (Farb-/Alpha-Buckets + Schatten je
+    // Bucket, Kreuze als ein Stroke je Farbe), Split-LOD
     const sr = seededRng(1212);
-    for (let i = 0; i < 60; i++) {
+    const sparks = [], crosses = [];
+    for (let i = 0, n = lodCount(60); i < n; i++) {
       const x = sr() * view.w, y = H * 0.3 + sr() * H * 0.66;
       const tw = Math.abs(Math.sin(t * 2.4 + i * 1.73));
-      ctx.fillStyle = i % 3 ? accent : accent2;
-      ctx.globalAlpha = tw * 0.9; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 9;
-      ctx.beginPath(); ctx.arc(x, y, 1.4 + tw * 1.8, 0, 7); ctx.fill();
-      if (tw > 0.82) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y);
-        ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke(); }
+      sparks.push([x, y, 1.4 + tw * 1.8,
+        i % 3 ? accent : accent2, tw * 0.9, 9]);
+      if (tw > 0.82) crosses.push([x, y, i % 3 ? accent : accent2]);
     }
-    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    fillCirclesBatched(ctx, sparks);
+    for (const col of [accent, accent2]) {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (const [x, y, c] of crosses) {
+        if (c !== col) continue;
+        ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y);
+        ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8);
+      }
+      ctx.stroke();
+    }
     for (let i = 0; i < 6; i++) {
       const x = ((t * (96 + i * 19) + i * 317) % (view.w + 200)) - 100;
       const y = 120 + i * 44 + Math.sin(t * 3.4 + i * 2.2) * 19;
@@ -4957,10 +5289,13 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
         ctx.setLineDash([9, 14]); ctx.lineDashOffset = t * 60 + i * 20;
         ctx.beginPath(); ctx.arc(x, y, 33 + i * 7, 0, 7); ctx.stroke();
         ctx.setLineDash([]); ctx.shadowBlur = 0;
-        const grad = ctx.createRadialGradient(x, y, 2, x, y, 34 + i * 7);
-        grad.addColorStop(0, alpha(accent2, 0.3 + 0.12 * Math.sin(t * 3 + i)));
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(x, y, 36 + i * 7, 0, 7); ctx.fill();
+        ctx.save(); ctx.translate(x, y);
+        ctx.fillStyle = radGrad(ctx, 0, 0, 2, 0, 0, 34 + i * 7,
+          [[0, alpha(accent2,
+            qA(0.3 + 0.12 * Math.sin(t * 3 + i)))],
+           [1, 'rgba(0,0,0,0)']]);
+        ctx.beginPath(); ctx.arc(0, 0, 36 + i * 7, 0, 7);
+        ctx.fill(); ctx.restore();
       }
       for (let i = 0; i < 5; i++) {
         const x = ox + BG_PERIOD * (0.16 + i * 0.17), y = H * 0.62 + (i % 3) * 44
@@ -4975,15 +5310,14 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       }
     });
     const er = seededRng(3434);
-    for (let i = 0; i < 44; i++) {
+    const motes = [];
+    for (let i = 0, n = lodCount(44); i < n; i++) {
       const x = (er() * view.w + Math.sin(t + i * 2) * 18) % view.w;
       const y = H - ((er() * H + t * (20 + (i % 4) * 9)) % H);
-      ctx.fillStyle = i % 2 ? accent2 : accent;
-      ctx.globalAlpha = 0.4 + (i % 3) * 0.22;
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.arc(x, y, 1.8 + (i % 3), 0, 7); ctx.fill();
+      motes.push([x, y, 1.8 + (i % 3), i % 2 ? accent2 : accent,
+        0.4 + (i % 3) * 0.22, 8]);
     }
-    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    fillCirclesBatched(ctx, motes);
   } else if (kind === 'sky') {
     // Regenbogen + Voegel + Ballons
     ctx.save(); ctx.globalAlpha = 0.5; ctx.lineWidth = 13;
@@ -5016,17 +5350,17 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       }
     });
   } else if (kind === 'mushroom') {
-    // Sporen + Gluehwuermchen + Schmetterlinge
+    // Sporen + Gluehwuermchen gebatcht, Schmetterlinge
     const sr = seededRng(5656);
-    for (let i = 0; i < 64; i++) {
+    const spores = [];
+    for (let i = 0, n = lodCount(64); i < n; i++) {
       const x = (sr() * view.w + Math.sin(t * 0.8 + i * 2.1) * 26) % view.w;
       const y = (sr() * H + Math.sin(t * 0.6 + i) * 16 + t * 7) % H;
-      ctx.fillStyle = i % 3 ? accent2 : accent;
-      ctx.globalAlpha = 0.3 + 0.55 * Math.abs(Math.sin(t * 1.8 + i * 1.9));
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 9;
-      ctx.beginPath(); ctx.arc(x, y, 1.7 + (i % 3) * 0.8, 0, 7); ctx.fill();
+      spores.push([x, y, 1.7 + (i % 3) * 0.8,
+        i % 3 ? accent2 : accent,
+        0.3 + 0.55 * Math.abs(Math.sin(t * 1.8 + i * 1.9)), 9]);
     }
-    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    fillCirclesBatched(ctx, spores);
     for (let i = 0; i < 6; i++) {
       const x = ((i * 197 + t * 30) % (view.w + 80)) - 40
         + Math.sin(t * 2.3 + i * 2.9) * 20;
@@ -5050,11 +5384,14 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
       const x = dir > 0 ? ((t * speed + i * 560) % span) - 210
         : span - ((t * speed + i * 430) % span) - 210;
       const y = H - 84 + (i % 3) * 22;
-      const grad = ctx.createLinearGradient(x - dir * 130, y, x, y);
-      grad.addColorStop(0, 'rgba(255,220,150,0)');
-      grad.addColorStop(1, dir > 0 ? 'rgba(255,240,200,.9)' : 'rgba(255,80,80,.9)');
-      ctx.strokeStyle = grad; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x - dir * 130, y); ctx.lineTo(x, y); ctx.stroke();
+      ctx.save(); ctx.translate(x - dir * 130, y); ctx.scale(dir, 1);
+      ctx.strokeStyle = linGrad(ctx, 0, 0, 130, 0,
+        [[0, 'rgba(255,220,150,0)'],
+         [1, dir > 0 ? 'rgba(255,240,200,.9)'
+          : 'rgba(255,80,80,.9)']]);
+      ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(130, 0);
+      ctx.stroke(); ctx.restore();
       ctx.fillStyle = '#1c2447';
       ctx.beginPath(); ctx.ellipse(x, y - 5, 24, 8.4, 0, 0, 7); ctx.fill();
       ctx.fillStyle = '#9fd8f5'; ctx.fillRect(x - 12, y - 13, 22, 7);
@@ -5204,6 +5541,7 @@ export function drawCelestialBody(ctx, map, view, camX, camY, t,
   const sky = skyIn || skyState(map, view, camX, camY, t);
   if (NO_CELESTIAL_KINDS.includes(sky.kind)) return sky; // kein Himmelskoerper unter der Erde
   const drawCloud = cl => {
+    if (cl.x + 360 * cl.s < 0 || cl.x > view.w) return; // Culling
     ctx.save(); ctx.globalAlpha = cl.alpha;
     ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant])
       || cloudSprite(cl.variant), cl.x, cl.y, 360 * cl.s, 186 * cl.s);
@@ -5214,12 +5552,13 @@ export function drawCelestialBody(ctx, map, view, camX, camY, t,
   if (sky.glow > 0.02) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const haloR = sky.bodyR * (2.1 + sky.glow * 1.5);
-    const halo = ctx.createRadialGradient(sky.bx, sky.by,
-      sky.bodyR * 0.4, sky.bx, sky.by, haloR);
     const col = sky.night ? '190,215,255' : '255,226,150';
-    halo.addColorStop(0, `rgba(${col},${0.42 * sky.glow})`);
-    halo.addColorStop(0.55, `rgba(${col},${0.16 * sky.glow})`);
-    halo.addColorStop(1, `rgba(${col},0)`);
+    const halo = radGrad(ctx, q8(sky.bx), q8(sky.by),
+      Math.round(sky.bodyR * 0.4), q8(sky.bx), q8(sky.by),
+      q8(haloR),
+      [[0, `rgba(${col},${qA(0.42 * sky.glow)})`],
+       [0.55, `rgba(${col},${qA(0.16 * sky.glow)})`],
+       [1, `rgba(${col},0)`]]);
     ctx.fillStyle = halo;
     ctx.fillRect(sky.bx - haloR, sky.by - haloR, haloR * 2, haloR * 2);
     // Korona-Flackern (Sonne) bzw. Mondhof-Ring
@@ -5248,11 +5587,11 @@ export function drawCelestialBody(ctx, map, view, camX, camY, t,
     for (let i = 0; i < 3; i++) {
       const fy = sky.by + (i - 1) * sky.bodyR * 0.8
         + Math.sin(t * 0.16 + i * 2.4) * 16;
-      const fog = ctx.createLinearGradient(0, fy - 34, 0, fy + 34);
       const a = sky.weather.intensity * 0.3;
-      fog.addColorStop(0, 'rgba(214,228,244,0)');
-      fog.addColorStop(0.5, `rgba(214,228,244,${a})`);
-      fog.addColorStop(1, 'rgba(214,228,244,0)');
+      const fog = linGrad(ctx, 0, q8(fy - 34), 0, q8(fy + 34),
+        [[0, 'rgba(214,228,244,0)'],
+         [0.5, `rgba(214,228,244,${qA(a)})`],
+         [1, 'rgba(214,228,244,0)']]);
       ctx.fillStyle = fog; ctx.fillRect(0, fy - 34, view.w, 68);
     }
     ctx.restore();
@@ -5445,10 +5784,10 @@ export function drawLightRays(ctx, map, view, camX, camY, t) {
     const w0 = 9 + (i % 3) * 7, w1 = w0 + view.w * 0.085;
     const ex = ox + dx * len + px * spread * 0.5;
     const ey = oy + dy * len + py * spread * 0.5;
-    const grad = ctx.createLinearGradient(ox, oy, ex, ey);
-    grad.addColorStop(0, `rgba(${light.color},${a})`);
-    grad.addColorStop(0.55, `rgba(${light.color},${a * 0.42})`);
-    grad.addColorStop(1, `rgba(${light.color},0)`);
+    const grad = linGrad(ctx, q8(ox), q8(oy), q8(ex), q8(ey),
+      [[0, `rgba(${light.color},${qA(a)})`],
+       [0.55, `rgba(${light.color},${qA(a * 0.42)})`],
+       [1, `rgba(${light.color},0)`]]);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(ox - px * w0, oy - py * w0);
@@ -5457,23 +5796,28 @@ export function drawLightRays(ctx, map, view, camX, camY, t) {
     ctx.lineTo(ex - px * w1, ey - py * w1);
     ctx.closePath(); ctx.fill();
   }
-  // Staub/Glitzer in den Strahlen
+  // Staub/Glitzer in den Strahlen: Alpha-Buckets gebatcht,
+  // Anzahl per Split-LOD
   const rng = seededRng(424243);
-  for (let i = 0; i < 70; i++) {
+  const dust = [];
+  const nDust = Math.round(70 * bgLod(view));
+  for (let i = 0; i < nDust; i++) {
     const u = rng(), v = (rng() - 0.5) * view.w * 0.9;
     const drift = (t * (4 + rng() * 7)) % 60;
     const x = sx + dx * (u * len * 0.82 + drift) + px * v;
     const y = sy + dy * (u * len * 0.82 + drift) + py * v;
+    const r = 1 + rng() * 1.7;
     if (x < 0 || x > view.w || y < 0 || y > view.h) continue;
     const tw = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.4 + i * 2.6));
-    ctx.fillStyle = `rgba(${light.color},${0.34 * light.intensity * tw})`;
-    ctx.beginPath(); ctx.arc(x, y, 1 + rng() * 1.7, 0, 7); ctx.fill();
+    dust.push([x, y, r, `rgb(${light.color})`,
+      0.34 * light.intensity * tw]);
   }
+  fillCirclesBatched(ctx, dust);
   // Lichtschimmer um die Quelle
-  const glow = ctx.createRadialGradient(sx, Math.max(sy, 30), 4,
-    sx, Math.max(sy, 30), view.w * 0.52);
-  glow.addColorStop(0, `rgba(${light.color},${0.38 * light.intensity})`);
-  glow.addColorStop(1, `rgba(${light.color},0)`);
+  const glow = radGrad(ctx, q8(sx), q8(Math.max(sy, 30)), 4,
+    q8(sx), q8(Math.max(sy, 30)), q8(view.w * 0.52),
+    [[0, `rgba(${light.color},${qA(0.38 * light.intensity)})`],
+     [1, `rgba(${light.color},0)`]]);
   ctx.fillStyle = glow; ctx.fillRect(0, 0, view.w, view.h);
   ctx.restore();
   return light;
@@ -5482,18 +5826,18 @@ export function drawLightRays(ctx, map, view, camX, camY, t) {
 export function drawAtmosphere(ctx, map, view, camX, camY, t) {
   const light = lightState(map, view, camX, camY, t);
   ctx.save();
-  const grade = ctx.createLinearGradient(0, 0, 0, view.h);
-  grade.addColorStop(0, light.night
-    ? 'rgba(24,38,84,0.16)' : `rgba(${light.color},0.10)`);
-  grade.addColorStop(0.55, 'rgba(0,0,0,0)');
-  grade.addColorStop(1, light.night
-    ? 'rgba(4,8,24,0.30)' : 'rgba(38,26,10,0.18)');
+  const grade = linGrad(ctx, 0, 0, 0, view.h,
+    [[0, light.night
+      ? 'rgba(24,38,84,0.16)' : `rgba(${light.color},0.10)`],
+     [0.55, 'rgba(0,0,0,0)'],
+     [1, light.night
+      ? 'rgba(4,8,24,0.30)' : 'rgba(38,26,10,0.18)']]);
   ctx.fillStyle = grade; ctx.fillRect(0, 0, view.w, view.h);
-  const vig = ctx.createRadialGradient(view.w / 2, view.h / 2,
-    Math.min(view.w, view.h) * 0.42, view.w / 2, view.h / 2,
-    Math.max(view.w, view.h) * 0.78);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, `rgba(2,4,12,${light.night ? 0.42 : 0.3})`);
+  const vig = radGrad(ctx, q8(view.w / 2), q8(view.h / 2),
+    q8(Math.min(view.w, view.h) * 0.42), q8(view.w / 2),
+    q8(view.h / 2), q8(Math.max(view.w, view.h) * 0.78),
+    [[0, 'rgba(0,0,0,0)'],
+     [1, `rgba(2,4,12,${light.night ? 0.42 : 0.3})`]]);
   ctx.fillStyle = vig; ctx.fillRect(0, 0, view.w, view.h);
   ctx.restore();
   return light;
@@ -5507,35 +5851,52 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
   if (kind === 'cyber') { top = '#0d0626'; bot = '#4a1450'; }
   if (kind === 'crystal' || kind === 'underground') { top = '#070718'; bot = '#1d1d42'; }
   if (!photoBack) {
-    const grad = ctx.createLinearGradient(0, 0, 0, view.h);
-    grad.addColorStop(0, top);
-    grad.addColorStop(0.58, mixHex(top, bot, 0.55));
-    grad.addColorStop(1, bot);
+    const grad = linGrad(ctx, 0, 0, 0, view.h,
+      [[0, top], [0.58, mixHex(top, bot, 0.55)], [1, bot]]);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, view.w, view.h);
   }
   // Horizont-Gluehen (nicht unter der Erde: kein Himmel)
   if (!NO_CELESTIAL_KINDS.includes(kind)) {
-  const hg = ctx.createRadialGradient(view.w * 0.72, view.h * 0.92, 20,
-    view.w * 0.72, view.h * 0.92, view.w * 0.75);
-  hg.addColorStop(0, alpha(theme.sun || '#ffd95e', night ? 0.16 : 0.34));
-  hg.addColorStop(1, 'rgba(0,0,0,0)');
+  const hg = radGrad(ctx, q8(view.w * 0.72), q8(view.h * 0.92), 20,
+    q8(view.w * 0.72), q8(view.h * 0.92), q8(view.w * 0.75),
+    [[0, alpha(theme.sun || '#ffd95e', night ? 0.16 : 0.34)],
+     [1, 'rgba(0,0,0,0)']]);
   ctx.fillStyle = hg; ctx.fillRect(0, 0, view.w, view.h);
   }
   if (!NO_CELESTIAL_KINDS.includes(kind)) {
-    // Sterne (nachts viele, tags kaum) mit Twinkle
-    const sr = seededRng(hashStr((map.id || '') + 'stars'));
-    const nS = night ? 150 : 16;
-    for (let i = 0; i < nS; i++) {
-      const x = (sr() * (view.w + 40) - camX * BG_PARALLAX.sky) % (view.w + 40);
-      const y = sr() * view.h * 0.66;
-      const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * (1 + (i % 5) * 0.37) + i * 1.93));
-      ctx.fillStyle = `rgba(255,255,255,${(night ? 0.92 : 0.3) * tw})`;
-      const sz = i % 11 === 0 ? 2.6 : 1.5;
-      ctx.fillRect(x < 0 ? x + view.w + 40 : x, y, sz, sz);
-      if (i % 17 === 0) { // Sternkreuz
-        ctx.fillRect((x < 0 ? x + view.w + 40 : x) - 4, y + 0.6, 10, 1.1);
-        ctx.fillRect((x < 0 ? x + view.w + 40 : x) + 0.6, y - 4, 1.1, 10);
+    // Sterne (nachts viele, tags kaum) mit Twinkle als
+    // Perioden-Tile gebacken: 2 Layer (je halbe Dichte)
+    // pulsieren gegenphasig = Twinkle, statt 150 fillRect
+    // je Viewport. Split-LOD: nur ein Layer (halbe Dichte).
+    {
+      const nS = night ? 150 : 16;
+      const starLayer = layer => makeSprite(
+        `stars|${map.id || ''}|${night ? 1 : 0}|${layer}`,
+        1024, 288, g => {
+          const sr = seededRng(hashStr((map.id || '') + 'stars'));
+          g.fillStyle = '#ffffff';
+          for (let i = 0; i < nS; i++) {
+            const x = sr() * 1024, y = sr() * 288;
+            if (i % 2 !== layer) continue;
+            const sz = i % 11 === 0 ? 2.6 : 1.5;
+            g.fillRect(x, y, sz, sz);
+            if (i % 17 === 0) { // Sternkreuz
+              g.fillRect(x - 4, y + 0.6, 10, 1.1);
+              g.fillRect(x + 0.6, y - 4, 1.1, 10);
+            }
+          }
+        });
+      const off = -(((camX * BG_PARALLAX.sky) % 1024) + 1024) % 1024;
+      const layers = bgLod(view) < 0.75 ? [0] : [0, 1];
+      for (const layer of layers) {
+        const tw = 0.72 + 0.28 * Math.sin(t * 2.1 + layer * Math.PI);
+        ctx.globalAlpha = (night ? 0.92 : 0.3) * tw;
+        const img = starLayer(layer);
+        for (let x = off - 1024; x < view.w; x += 1024)
+          if (x + 1024 > 0)
+            ctx.drawImage(img, x, 0, 1024, view.h * 0.66);
       }
+      ctx.globalAlpha = 1;
     }
     // Nordlichter (Weihnachten/Eis/Nacht/Geist)
     if (['christmas','ice','night','ghost'].includes(kind)) {
@@ -5552,10 +5913,10 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
       for (let band = 0; band < 3; band++) {
         const baseY = 44 + band * 42;
         const cols = ['rgba(70,255,170,', 'rgba(60,220,255,', 'rgba(170,110,255,'];
-        const grad2 = ctx.createLinearGradient(0, baseY - 26, 0, baseY + 118);
-        grad2.addColorStop(0, cols[band] + `${0.38 * strength})`);
-        grad2.addColorStop(0.55, cols[band] + `${0.16 * strength})`);
-        grad2.addColorStop(1, cols[band] + '0)');
+        const grad2 = linGrad(ctx, 0, baseY - 26, 0, baseY + 118,
+          [[0, cols[band] + `${0.38 * strength})`],
+           [0.55, cols[band] + `${0.16 * strength})`],
+           [1, cols[band] + '0)']]);
         ctx.fillStyle = grad2; ctx.beginPath();
         ctx.moveTo(-30, baseY + 118);
         for (let x = -30; x <= view.w + 30; x += 34) {
@@ -5564,15 +5925,18 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
           ctx.lineTo(x, y);
         }
         ctx.lineTo(view.w + 30, baseY + 118); ctx.closePath(); ctx.fill();
-        // Vorhang-Streifen
+        // Vorhang-Streifen: EIN Pfad je Band (gebatcht),
+        // Abstand per Split-LOD
         ctx.strokeStyle = cols[band] + `${0.2 * strength})`;
         ctx.lineWidth = 2;
-        for (let x = 0; x < view.w; x += 26) {
+        ctx.beginPath();
+        for (let x = 0; x < view.w; x += 26 / bgLod(view)) {
           const y = baseY + Math.sin(x * 0.008 + t * 0.42 + band * 1.9) * 30
             + Math.sin(x * 0.021 - t * 0.27 + band) * 13;
-          ctx.beginPath(); ctx.moveTo(x, y);
-          ctx.lineTo(x + Math.sin(t * 0.8 + x * 0.05) * 7, y + 74); ctx.stroke();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.sin(t * 0.8 + x * 0.05) * 7, y + 74);
         }
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -5586,11 +5950,12 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 4; i++) {
         const spread = (i - 1.5) * view.w * 0.17;
-        const grad3 = ctx.createLinearGradient(sky.bx, sky.by,
-          sky.bx + spread - view.w * 0.24, view.h);
-        grad3.addColorStop(0, night
-          ? `rgba(205,225,255,${beam * 0.5})` : `rgba(255,236,170,${beam * 0.55})`);
-        grad3.addColorStop(1, 'rgba(255,255,255,0)');
+        const grad3 = linGrad(ctx, q8(sky.bx), q8(sky.by),
+          q8(sky.bx + spread - view.w * 0.24), view.h,
+          [[0, night
+            ? `rgba(205,225,255,${qA(beam * 0.5)})`
+            : `rgba(255,236,170,${qA(beam * 0.55)})`],
+           [1, 'rgba(255,255,255,0)']]);
         ctx.fillStyle = grad3; ctx.beginPath();
         ctx.moveTo(sky.bx - 14, sky.by + sky.bodyR * 0.5);
         ctx.lineTo(sky.bx + 14, sky.by + sky.bodyR * 0.5);
@@ -5598,12 +5963,14 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
         ctx.lineTo(sky.bx + spread - view.w * 0.42, view.h);
         ctx.closePath(); ctx.fill();
       }
-      const spot = ctx.createRadialGradient(
-        sky.bx - view.w * 0.22, view.h * 0.94, 8,
-        sky.bx - view.w * 0.22, view.h * 0.94, view.w * 0.42);
-      spot.addColorStop(0, night
-        ? `rgba(215,232,255,${beam * 0.65})` : `rgba(255,240,190,${beam * 0.6})`);
-      spot.addColorStop(1, 'rgba(255,255,255,0)');
+      const spot = radGrad(ctx,
+        q8(sky.bx - view.w * 0.22), q8(view.h * 0.94), 8,
+        q8(sky.bx - view.w * 0.22), q8(view.h * 0.94),
+        q8(view.w * 0.42),
+        [[0, night
+          ? `rgba(215,232,255,${qA(beam * 0.65)})`
+          : `rgba(255,240,190,${qA(beam * 0.6)})`],
+         [1, 'rgba(255,255,255,0)']]);
       ctx.fillStyle = spot; ctx.fillRect(0, 0, view.w, view.h);
       ctx.restore();
     }
@@ -5715,28 +6082,37 @@ function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
     for (let i = 0; i < 4; i++) {
       const fy = view.h * (0.3 + i * 0.17)
         + Math.sin(t * 0.14 + i * 2.2) * 18;
-      const fog = ctx.createLinearGradient(0, fy - 42, 0, fy + 42);
-      fog.addColorStop(0, 'rgba(216,230,246,0)');
-      fog.addColorStop(0.5, `rgba(216,230,246,${0.34 * inten})`);
-      fog.addColorStop(1, 'rgba(216,230,246,0)');
+      const fog = linGrad(ctx, 0, q8(fy - 42), 0, q8(fy + 42),
+        [[0, 'rgba(216,230,246,0)'],
+         [0.5, `rgba(216,230,246,${qA(0.34 * inten)})`],
+         [1, 'rgba(216,230,246,0)']]);
       ctx.fillStyle = fog; ctx.fillRect(0, fy - 42, view.w, 84);
     }
     ctx.restore();
     if (!flies) return;
   }
   const rng = seededRng(777001);
-  const count = Math.round((rain ? 170 : 120) * (0.25 + inten));
+  // Split-LOD: Partikelzahl mit Viewport-Flaeche skalieren
+  const count = Math.round((rain ? 170 : 120) * (0.25 + inten)
+    * bgLod(view));
   ctx.save();
-  for (let i = 0; i < count; i++) {
-    const bx = rng(), by = rng(), sp = 0.5 + rng(), sz = 0.6 + rng();
-    if (rain) {
+  if (rain) {
+    // Regen als EIN Pfad + EIN Stroke (vorher Stroke je Tropfen)
+    ctx.strokeStyle = 'rgba(190,220,255,.38)'; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const bx = rng(), by = rng(), sp = 0.5 + rng(), sz = 0.6 + rng();
       const x = ((bx * (view.w + 120) - t * 260 * sp - camX * BG_PARALLAX.weather)
         % (view.w + 120) + view.w + 120) % (view.w + 120) - 60;
       const y = ((by * view.h + t * 620 * sp) % view.h + view.h) % view.h;
-      ctx.strokeStyle = 'rgba(190,220,255,.38)'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(x, y);
-      ctx.lineTo(x - 5 * sz, y + 17 * sz); ctx.stroke();
-    } else {
+      ctx.moveTo(x, y); ctx.lineTo(x - 5 * sz, y + 17 * sz);
+    }
+    ctx.stroke();
+  } else {
+    // Schnee/Glut/Gluehwuermchen nach Alpha-/Farb-Buckets
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      const bx = rng(), by = rng(), sp = 0.5 + rng(), sz = 0.6 + rng();
       const drift = snow ? Math.sin(t * 0.9 + i) * 22
         : Math.sin(t * (0.4 + sp * 0.5) + i * 1.7) * 34;
       const fall = snow ? t * 34 * sp : embers ? -t * 26 * sp
@@ -5745,15 +6121,17 @@ function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
         % view.w;
       const y = ((by * view.h + fall) % view.h + view.h) % view.h;
       const tw = flies ? 0.35 + 0.65 * Math.abs(Math.sin(t * 1.6 + i * 2.3)) : 1;
-      ctx.fillStyle = snow ? `rgba(255,255,255,${0.75 * tw})`
-        : embers ? `rgba(255,${140 + (i % 60)},40,${0.8 * tw})`
-        : `rgba(190,255,170,${0.75 * tw})`;
-      ctx.beginPath(); ctx.arc(x, y, (snow ? 2.1 : 1.7) * sz, 0, 7);
-      ctx.fill();
+      const style = snow ? 'rgb(255,255,255)'
+        : embers ? `rgb(255,${140 + (i % 3) * 20},40)`
+        : 'rgb(190,255,170)';
+      items.push([x, y, (snow ? 2.1 : 1.7) * sz, style,
+        (snow ? 0.75 : 0.8) * tw]);
     }
+    fillCirclesBatched(ctx, items);
   }
   ctx.restore();
 }
+
 
 
 // ---------- Realismus-Abstufung / Tiefen-Layer (Leon) ------
@@ -5824,7 +6202,18 @@ export function bgComposition(view = { w: 852, h: 393 }, camY = 900) {
   // Horizont sinkt sanft, nie sprunghaft.
   const lift = Math.min(1, Math.max(0, (900 - (camY || 0)) / 900));
   const groundY = h * (0.565 + lift * 0.035);
-  return { scale, groundY, groundRatio: groundY / h,
+  // Foto-Y aus demselben lift ableiten (Drift-Fix): vorher
+  // saettigte groundY ab camY 900, das Foto-Y
+  // (min(20, camY*0,016)) erst ab 1250 - dazwischen driftete
+  // das Foto 5,6 px gegen Markt/Boden. Jetzt bewegen sich
+  // Foto und Szene proportional und saettigen gemeinsam,
+  // Drift = 0. Amplitude 14 px ~ alter Wert bei camY 900
+  // (14,4), damit die Komposition gleich bleibt.
+  const viewH = view.h || 393;
+  const photoH = viewH * 1.14;
+  const photoOffset = -(1 - lift) * 14;
+  return { scale, groundY, groundRatio: groundY / h, lift,
+    photoH, photoOffset, photoY: viewH - photoH + photoOffset,
     sceneTop: groundY - BG_SCENE_H * scale,
     period: BG_PERIOD * scale, oldLayers: 4,
     photoBack: true, skyPhoto: true, opaque: true };
@@ -5844,19 +6233,17 @@ function drawBackgroundGroundPlane(ctx, kind, camX, view, comp, par) {
   const horizon = x => comp.groundY + 10
     + Math.sin((x + camX * par) * 0.008) * 3
     + Math.sin((x + camX * par) * 0.021 + 1.7) * 1.6;
-  const grad = ctx.createLinearGradient(0, comp.groundY, 0, view.h);
-  grad.addColorStop(0, top); grad.addColorStop(0.24, shade(top, -0.16));
-  grad.addColorStop(1, bot);
+  const grad = linGrad(ctx, 0, q8(comp.groundY), 0, view.h,
+    [[0, top], [0.24, shade(top, -0.16)], [1, bot]]);
   ctx.globalAlpha = 1; ctx.fillStyle = grad; ctx.beginPath();
   ctx.moveTo(0, view.h);
   for (let x = 0; x <= view.w; x += 24) ctx.lineTo(x, horizon(x));
   ctx.lineTo(view.w, view.h); ctx.closePath(); ctx.fill();
   // Weicher Kontaktschatten unter der alten Szene + Lichtkante:
   // verbindet Szene und Bodenebene ohne harte Schnittkante.
-  const sh = ctx.createLinearGradient(0, comp.groundY - 4, 0,
-    comp.groundY + 42);
-  sh.addColorStop(0, 'rgba(5,10,22,.34)');
-  sh.addColorStop(1, 'rgba(5,10,22,0)');
+  const sh = linGrad(ctx, 0, q8(comp.groundY - 4), 0,
+    q8(comp.groundY + 42),
+    [[0, 'rgba(5,10,22,.34)'], [1, 'rgba(5,10,22,0)']]);
   ctx.fillStyle = sh; ctx.fillRect(0, comp.groundY - 4, view.w, 46);
   ctx.strokeStyle = alpha(acc, kind === 'cyber' ? 0.8 : 0.42);
   ctx.lineWidth = 2; ctx.beginPath();
@@ -5875,35 +6262,50 @@ function drawBackgroundGroundPlane(ctx, kind, camX, view, comp, par) {
     }
     ctx.stroke();
   }
-  // Grosse weiche Bodenflecken/Wege: keine flache Farbflaeche
-  for (let tile = -1; tile * comp.period < view.w + comp.period; tile++) {
-    const r = seededRng(4711 + kind.length * 97);
-    for (let i = 0; i < 7; i++) {
-      const x = tile * comp.period + layerOffset(camX, par, comp.period) + r() * comp.period;
-      const u = r(); const y = comp.groundY + 18 + u * Math.max(12, view.h - comp.groundY - 24);
-      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.06)' : 'rgba(5,10,22,.07)';
-      ctx.beginPath(); ctx.ellipse(x, y, 46 + u * 110, 7 + u * 20, 0, 0, 7); ctx.fill();
-    }
-  }
-  const rng = seededRng(90210 + kind.length * 131);
-  const period = Math.max(240, comp.period);
-  const off = layerOffset(camX, par, period);
-  for (let tile = -1; tile * period < view.w + period; tile++) {
-    const r = seededRng(90210 + kind.length * 131);
-    for (let i = 0; i < 90; i++) {
-      const x = tile * period + off + r() * period;
-      const u = r(); const y = comp.groundY + 14
-        + u * u * Math.max(10, view.h - comp.groundY - 18);
-      if (x < -4 || x > view.w + 4) continue;
-      ctx.fillStyle = i % 7 === 0 ? alpha(acc, 0.65)
-        : i % 3 ? `rgba(255,255,255,${0.14 + u * 0.2})` : 'rgba(5,10,22,.18)';
-      ctx.beginPath();
-      ctx.ellipse(x, y, 1.4 + u * 4.6, 0.8 + u * 1.7, 0, 0, 7); ctx.fill();
-    }
-  }
-  void rng;
+  // Grosse weiche Bodenflecken/Wege + Sprenkel-Textur als
+  // Perioden-Sprite gebacken (vorher 7 Flecken + 90 Ellipsen
+  // je Periode und Viewport als Pfade). Sprite je (Kind,
+  // Perioden-/Hoehen-Bucket, LOD-Bucket); gezeichnet wird
+  // nur die sichtbare Periode + Nachbar (Culling).
+  const planeH = Math.max(24, view.h - comp.groundY);
+  const periodB = Math.max(240, Math.round(comp.period / 16) * 16);
+  const planeB = Math.round(planeH / 16) * 16;
+  const lodB = Math.round(_bgLod * 4) / 4;
+  const spr = makeSprite(
+    `ground|${kind}|${periodB}|${planeB}|${lodB}`,
+    periodB, planeB, g => {
+      const r = seededRng(4711 + kind.length * 97);
+      for (let i = 0; i < 7; i++) {
+        const x = r() * periodB;
+        const u = r();
+        const y = 18 + u * Math.max(12, planeB - 24);
+        g.fillStyle = i % 2 ? 'rgba(255,255,255,.06)'
+          : 'rgba(5,10,22,.07)';
+        g.beginPath();
+        g.ellipse(x, y, 46 + u * 110, 7 + u * 20, 0, 0, 7);
+        g.fill();
+      }
+      const r2 = seededRng(90210 + kind.length * 131);
+      const n = Math.round(90 * lodB);
+      for (let i = 0; i < n; i++) {
+        const x = r2() * periodB;
+        const u = r2();
+        const y = 14 + u * u * Math.max(10, planeB - 18);
+        g.fillStyle = i % 7 === 0 ? alpha(acc, 0.65)
+          : i % 3 ? `rgba(255,255,255,${0.14 + u * 0.2})`
+          : 'rgba(5,10,22,.18)';
+        g.beginPath();
+        g.ellipse(x, y, 1.4 + u * 4.6, 0.8 + u * 1.7, 0, 0, 7);
+        g.fill();
+      }
+    });
+  const off = layerOffset(camX, par, comp.period);
+  for (let x = off - comp.period; x < view.w; x += comp.period)
+    if (x + comp.period > 0)
+      ctx.drawImage(spr, x, comp.groundY, comp.period, planeH);
 }
 function drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp) {
+  _bgLod = bgLod(view);
   const kind = decoKind(map.theme?.deco);
   drawBackgroundGroundPlane(ctx, kind, camX, view, comp,
     BG_PARALLAX.ground);
@@ -5914,14 +6316,17 @@ function drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp) {
     const off = layerOffset(camX, par, period);
     const y = comp.groundY - BG_SCENE_H * comp.scale;
     ctx.globalAlpha = 1; // alte Elemente deckend, nie transparent
-    for (let x = off - period; x < view.w + period; x += period)
-      ctx.drawImage(img, x, y, period, BG_LAYER_H * comp.scale);
+    // Perf-Culling: nur sichtbare Perioden (vorher 3-4
+    // drawImage je Ebene, davon 1-2 komplett offscreen).
+    for (let x = off - period; x < view.w; x += period)
+      if (x + period > 0)
+        ctx.drawImage(img, x, y, period, BG_LAYER_H * comp.scale);
     if (layer < 2) { // nur Nebel darf leicht verdecken
-      const mist = ctx.createLinearGradient(0, comp.groundY - view.h * 0.34,
-        0, comp.groundY + 8);
-      mist.addColorStop(0, 'rgba(226,238,250,0)');
-      mist.addColorStop(0.72, `rgba(226,238,250,${0.07 + layer * 0.04})`);
-      mist.addColorStop(1, 'rgba(226,238,250,0)');
+      const mist = linGrad(ctx, 0,
+        q8(comp.groundY - view.h * 0.34), 0, q8(comp.groundY + 8),
+        [[0, 'rgba(226,238,250,0)'],
+         [0.72, `rgba(226,238,250,${0.07 + layer * 0.04})`],
+         [1, 'rgba(226,238,250,0)']]);
       ctx.fillStyle = mist;
       ctx.fillRect(0, comp.groundY - view.h * 0.34, view.w,
         view.h * 0.34 + 8);
@@ -5933,7 +6338,8 @@ function drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp) {
   ctx.translate(0, comp.groundY - BG_SCENE_H * comp.scale);
   ctx.scale(comp.scale, comp.scale);
   drawBgLife(ctx, map, camX, camY,
-    { w: view.w / comp.scale, h: BG_SCENE_H }, t, pars, sky, comp.scale);
+    { w: view.w / comp.scale, h: BG_SCENE_H }, t, pars, sky,
+    comp.scale, bgLod(view));
   ctx.restore();
 }
 
@@ -5946,14 +6352,14 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
   if (photo) {
     // 1) Ganz hinten: photorealistisches Foto, opak, Spiegel-
     // Kachelung nahtlos, langsamstes Parallax.
-    const h = view.h * 1.14;
-    const y = view.h - h - Math.min(20, Math.max(0, camY * 0.016));
+    const h = comp.photoH;
+    // Foto-Y an lift gekoppelt (s. bgComposition, Drift-Fix)
     drawPhotoTiles(ctx, farPhoto(photo, kind), camX, BG_PARALLAX.photo,
-      view, y, h);
-    const haze = ctx.createLinearGradient(0, view.h * 0.3, 0, view.h);
-    haze.addColorStop(0, 'rgba(214,230,248,0)');
-    haze.addColorStop(0.7, 'rgba(214,230,248,.14)');
-    haze.addColorStop(1, 'rgba(214,230,248,.04)');
+      view, comp.photoY, h);
+    const haze = linGrad(ctx, 0, Math.round(view.h * 0.3), 0, view.h,
+      [[0, 'rgba(214,230,248,0)'],
+       [0.7, 'rgba(214,230,248,.14)'],
+       [1, 'rgba(214,230,248,.04)']]);
     ctx.fillStyle = haze;
     ctx.fillRect(0, view.h * 0.3, view.w, view.h * 0.7);
   }
@@ -7165,5 +7571,5 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
     ctx.ellipse(s * r * 0.52, r * 0.34, r * 0.16, r * 0.09, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-// online-122 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-122',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:14,generatedPoseAtlases:5,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+// online-123 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
+export const FULLPOWER_SPEC=Object.freeze({version:'online-123',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

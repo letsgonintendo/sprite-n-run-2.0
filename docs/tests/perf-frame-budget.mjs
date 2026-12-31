@@ -5,14 +5,21 @@
 // Op-Zahl ist der vergleichbare Proxy), (c) Atlas-Speicher,
 // (d) BG-Foto-Y-Kopplung + Mirror-Tiling-Periode,
 // (e) Online-Checksum sieht Anim-Felder.
-// Budgets sind Regressions-Waechter knapp ueber Ist-Wert
-// (online-122), keine Zielwerte - Zielwerte im Report
-// PERF-RUNDE2-C.md. Zeit-Assertions bewusst grosszuegig
+// Budgets sind Regressions-Waechter knapp ueber Ist-Wert.
+// Perf-Runde nach PERF-RUNDE2-C: BgLife-Entitaeten als
+// Anim-Frame-Sprites gebacken, Perioden-Culling,
+// GroundPlane-Sprenkel als Perioden-Sprite, Gradienten
+// gecacht, Wetter/Partikel/Sterne gebatcht bzw. Tile,
+// Split-LOD, Atlas-Downscale-Cache, Foto-Y an lift
+// gekoppelt. Zielwerte des Reports (<1500 Ops je
+// 4P-Viertel, Cybercity <2500) sind damit erreicht.
+// Zeit-Assertions bewusst grosszuegig
 // (geteilte VM), Op-Zahlen sind deterministisch.
 import assert from 'node:assert';
 import { makeState, step, botInput, MAPS } from '../src/basic.js';
 import { drawBackdrop, bgComposition, photoTileWidth,
-  atlasFor, CHAR_IDS } from '../src/art.js';
+  atlasFor, CHAR_IDS, bgLod, atlasDownscalePlan,
+  downscaleAtlasCanvas, ATLAS_DOWNSCALE } from '../src/art.js';
 import { stateChecksum } from '../src/online.js';
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 
@@ -86,8 +93,11 @@ const script = (f, i) => ({
 }
 
 // ---------- (b) Backdrop-Ops je Viewport, x4 = 4P-Frame ----
-const OP_BUDGET = { grassland: 5200, cybercity: 12500,
-  underground: 1400 };
+// Ist nach Perf-Runde (640x360): Grasland ~540,
+// Cybercity ~1300, Underground ~550 Ops je Viertel
+// (vorher 4279 / 11233 / 1120).
+const OP_BUDGET = { grassland: 800, cybercity: 1600,
+  underground: 800 };
 for (const [mapId, budget] of Object.entries(OP_BUDGET)) {
   const map = MAPS.find(m => m.id === mapId);
   ok(map, 'map ' + mapId);
@@ -115,14 +125,46 @@ for (const [mapId, budget] of Object.entries(OP_BUDGET)) {
       (label.startsWith('4P')
         ? ` => x4 Viewports ${Math.round(ops * 4)} ops, ` +
           `JS ${(ms * 4).toFixed(2)}ms (ohne Raster/GPU)` : ''));
-    if (label.startsWith('4P'))
+    if (label.startsWith('4P')) {
       ok(ops < budget,
         `backdrop ops ${mapId} ${Math.round(ops)} < ${budget}`);
+      // Gradienten gecacht: fast keine Erzeugung je Frame
+      // (vorher Grasland 155, Cybercity 29 je Viertel).
+      const grads = ((counts.createLinearGradient || 0) +
+        (counts.createRadialGradient || 0)) / N;
+      ok(grads < 2,
+        `gradienten ${mapId} ${grads.toFixed(2)}/frame < 2`);
+    }
     ok(ms < 2, 'backdrop JS < 2ms ' + mapId + ' ' + label);
   }
 }
 
-// ---------- (c) Atlas-Speicher / Downscale-Bedarf ----------
+// Split-LOD: Handy-4P-Viertel (426x196) deutlich weniger
+// Ops als Desktop-Viertel, LOD-Faktor monoton in Flaeche.
+{
+  ok(bgLod({ w: 852, h: 393 }) === 1, 'lod 1P = 1');
+  ok(bgLod({ w: 426, h: 196 }) < 0.55, 'lod handy-4P < 0.55');
+  ok(bgLod({ w: 852, h: 131 }) < bgLod({ w: 640, h: 360 }),
+    'lod 3P-streifen < desktop-4P');
+  ok(bgLod({ w: 100, h: 60 }) >= 0.45, 'lod boden 0.45');
+  const map = MAPS.find(m => m.id === 'cybercity');
+  const measure = view => {
+    const counts = {}; const ctx = stubCtx(counts);
+    drawBackdrop(ctx, map, 0, 600, view, 0);
+    for (const k of Object.keys(counts)) delete counts[k];
+    for (let i = 0; i < 200; i++)
+      drawBackdrop(ctx, map, i * 7, 600, view, i / 60);
+    return Object.values(counts).reduce((a, b) => a + b, 0) / 200;
+  };
+  const quarter = measure({ w: 640, h: 360 });
+  const handy = measure({ w: 426, h: 196 });
+  console.log(`split-lod cybercity: 640x360=${Math.round(quarter)} ` +
+    `ops, handy-4P 426x196=${Math.round(handy)} ops ` +
+    `(lod ${bgLod({ w: 426, h: 196 }).toFixed(2)})`);
+  ok(handy < quarter * 0.85, 'handy-4P ops < 85% desktop-viertel');
+}
+
+// ---------- (c) Atlas-Speicher / Downscale-Cache ----------
 {
   let worst = 0, total = 0;
   for (const id of CHAR_IDS) {
@@ -140,6 +182,25 @@ for (const [mapId, budget] of Object.entries(OP_BUDGET)) {
     `(groesster ${worst.toFixed(0)}MB)`);
   ok(atlasFor('leon').cell === 640, 'leon atlas zelle bekannt');
   ok(worst > 100, 'downscale-cache bedarf dokumentiert');
+  // Downscale-Plan: Leon 640 -> 320 -> 256, ~150 -> ~25 MB;
+  // 192er-Atlanten bleiben unveraendert (kein Qualitaets-
+  // verlust, wo kein Speicherproblem ist).
+  const plan = atlasDownscalePlan(640);
+  ok(plan.effectiveCell === ATLAS_DOWNSCALE.maxCell &&
+    plan.steps.join(',') === '320,256', 'leon downscale 640->320->256');
+  ok(plan.effectiveMB < plan.decodedMB / 5,
+    'leon dekodiert >5x weniger: ' +
+    plan.decodedMB.toFixed(0) + '->' + plan.effectiveMB.toFixed(0) + 'MB');
+  ok(atlasDownscalePlan(192).steps.length === 0,
+    '192er atlas kein downscale');
+  const down = downscaleAtlasCanvas(
+    { width: 5120, height: 7680 }, 640);
+  ok(down.cell === 256 && down.img.width === 2048 &&
+    down.img.height === 3072,
+    'downscale-canvas 2048x3072 zelle 256');
+  const same = downscaleAtlasCanvas({ width: 1536, height: 2304 }, 192);
+  ok(same.cell === 192 && same.img.width === 1536,
+    '192er atlas unveraendert durchgereicht');
 }
 
 // ---------- (d) BG-Foto-Y + Mirror-Tiling ----------
@@ -148,17 +209,29 @@ for (const [mapId, budget] of Object.entries(OP_BUDGET)) {
   const g0 = bgComposition(view, 0).groundY;
   const g900 = bgComposition(view, 900).groundY;
   const g2000 = bgComposition(view, 2000).groundY;
-  // Ist-Formel Foto-Y in drawBackdrop (art.js):
+  // Foto-Y kommt jetzt aus demselben lift wie groundY
+  // (bgComposition.photoY/photoOffset): beide saettigen
+  // ab camY 900, Foto bewegt sich proportional zur Szene,
+  // Drift = 0 (vorher 5,6 px zwischen camY 900 und 1250).
   const photoOff = camY =>
-    Math.min(20, Math.max(0, camY * 0.016));
+    bgComposition(view, camY).photoOffset;
   console.log(`bg groundY camY 0/900/2000 = ${g0.toFixed(1)}/` +
     `${g900.toFixed(1)}/${g2000.toFixed(1)} (saettigt ab 900), ` +
     `Foto-Y-Offset = ${photoOff(0)}/${photoOff(900).toFixed(1)}/` +
-    `${photoOff(2000)} (saettigt erst ab 1250) => ` +
-    `900..1250 driftet Foto ${(photoOff(1250) -
-      photoOff(900)).toFixed(1)}px gegen die Szene`);
+    `${photoOff(2000)} (saettigt ebenfalls ab 900) => Drift 0`);
   ok(g900 === g2000, 'groundY saettigt ab camY 900');
   ok(g0 > g900, 'horizont sinkt bei hoher kamera');
+  ok(photoOff(900) === photoOff(1250) &&
+    photoOff(1250) === photoOff(2000),
+    'foto-y saettigt mit szene ab camY 900 (kein drift)');
+  ok(photoOff(0) === 0 && photoOff(900) === -14,
+    'foto-y amplitude 0..-14 wie bisher bei camY 900');
+  // Proportionalitaet: Foto-Offset / groundY-Versatz konstant
+  const ratio = camY => photoOff(camY) /
+    (bgComposition(view, camY).groundY - g0);
+  ok(Math.abs(ratio(225) - ratio(450)) < 1e-9 &&
+    Math.abs(ratio(450) - ratio(900)) < 1e-9,
+    'foto-y proportional zu groundY (eine quelle: lift)');
   const tileW = photoTileWidth(
     { naturalWidth: 1600, naturalHeight: 900 }, view.h * 1.14);
   console.log(`mirror-tiling 4P-Viertel: tileW=${tileW.toFixed(0)}px ` +

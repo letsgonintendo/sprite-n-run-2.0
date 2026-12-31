@@ -214,7 +214,7 @@ for (const dirName of ['right','left']) {
      s.droppedSprites.length === 1,
      'Toedlicher Prozent-Treffer droppt sofort eine Sprite (Leon)');
   run(s,idle,340); // Kill-Slow-Mo + Sarg
-  ok(foe.respawnWaitT > 0, '3s Respawn-Cooldown nach Tod (online-122)');
+  ok(foe.respawnWaitT > 0, '3s Respawn-Cooldown nach Tod (online-123)');
   run(s,idle,220); // Cooldown abwarten
   ok(foe.lives === lives0 - 1 && foe.percent === 150 &&
      foe.sprites === 1 && s.droppedSprites.length === 1 && !s.over,

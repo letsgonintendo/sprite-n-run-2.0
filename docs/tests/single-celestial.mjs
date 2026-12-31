@@ -12,7 +12,7 @@ ok(CELESTIAL_PER_MAP === 1, 'genau ein Himmelskoerper pro Map');
 for (const map of MAPS) {
   const c = celestialState(map, { w: 852, h: 393 }, 0, 0, 30);
   if (map.id === 'underground' || map.id === 'cave') {
-    // Unter der Erde: KEIN Himmelskoerper (online-122)
+    // Unter der Erde: KEIN Himmelskoerper (online-123)
     ok(c.count === 0 && c.body === null,
       'kein Himmelskoerper ' + map.name);
     ok(c.clouds.length === 0, 'keine Wolken ' + map.name);

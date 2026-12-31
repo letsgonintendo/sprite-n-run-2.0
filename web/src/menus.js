@@ -6,18 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-122';
-import { createMusicEngine, themeForCourse, createSfxMixer }
-  from './music.js?v=online-122';
+import { MAPS } from './maps.js?v=online-123';
+import { createMusicEngine, themeForCourse, createSfxMixer,
+  playOrchestralMenuSound, matchEndKindFor }
+  from './music.js?v=online-123';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-122';
+  from './device-tts.js?v=online-123';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets }
-  from './art.js?v=online-122';
+  from './art.js?v=online-123';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-122';
+  from './chat.js?v=online-123';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -31,7 +32,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-122';
+  from './online.js?v=online-123';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -50,13 +51,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-122';
+  from './autosave.js?v=online-123';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-122';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-123';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-122';
+  disconnectDirectController } from './direct-controller.js?v=online-123';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -506,7 +507,9 @@ function showScreen(name){
     musicWaitingForStart=false; musicStartReached=false;
   }
   if(name==='pause') { try { music.pause(); } catch {} }
-  else if(name) setMusic(['settings','help','items','profile','controlsHub',
+  // Winner Screen behaelt das Victory-/Defeat-Thema aus
+  // showResult (Sound/Map-Runde), kein Main Theme darueber.
+  else if(name&&name!=='result') setMusic(['settings','help','items','profile','controlsHub',
     'pauseSettings','graphics','hudConfig','audio','gameSettings',
     'myDefault','lobbyPlayers'].includes(name) ? 'settings' : 'menu');
   if(name==='main') refreshMain();
@@ -709,17 +712,11 @@ function playMenuSound(kind=false){
   try{
     menuAudioCtx=menuAudioCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
-    const t0=menuAudioCtx.currentTime;
-    const osc=menuAudioCtx.createOscillator(),g=menuAudioCtx.createGain();
-    osc.type='sine';
-    const f0=kind==='nav'?740:kind==='pause'?440:kind==='resume'?880:kind==='slider'?980:kind==='toggle'?760:back?520:660;
-    osc.frequency.setValueAtTime(f0,t0);
-    osc.frequency.exponentialRampToValueAtTime(kind==='nav'?820:kind==='pause'?330:kind==='resume'?1175:back?340:880,t0+0.09);
-    g.gain.setValueAtTime(0.0001,t0);
-    g.gain.exponentialRampToValueAtTime(selection.sfxVolume/100*0.16,t0+0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001,t0+0.11);
-    osc.connect(g);g.connect(menuSfxOut());
-    osc.start(t0);osc.stop(t0+0.12);
+    // Orchestral statt Sinus (Sound/Map-Runde): Pizzicato/
+    // Harfe/Holzblaeser-Motive aus music.js MENU_SOUND_SPEC,
+    // ueber den Menue-Mixer/Limiter, Sounds-Kategorie.
+    playOrchestralMenuSound(menuAudioCtx, menuSfxOut(),
+      back?'back':(kind||'confirm'), selection.sfxVolume/100*0.20);
   }catch{}
 }
 
@@ -977,9 +974,13 @@ if(mapGrid && !mapGrid.children.length){
     b.style.background=isRandomMapChoice(name)
       ?'linear-gradient(145deg,#7c3aed,#db2777 48%,#f59e0b)'
       :`linear-gradient(160deg,${theme.skyTop||'#334155'},${theme.skyBottom||'#64748b'} 62%,${theme.top||'#22c55e'} 62%,${theme.ground||'#8a4f24'})`;
+    // Level-Signatur auf der Karte (Sound/Map-Runde): die
+    // Erkennungs-Elemente je Map aus maps.js MAP_SIGNATURES.
+    const sig=MAPS.find(m=>m.name===name)?.signature;
     b.innerHTML=`<span class="map-name">${name}</span>`+
       (isRandomMapChoice(name)
-        ?'<span class="map-sub">Jede Runde eine andere Map</span>':'')+
+        ?'<span class="map-sub">Jede Runde eine andere Map</span>'
+        :sig?`<span class="map-sub">${sig.elements.join(' · ')}</span>`:'')+
       '<span class="map-check hidden">✓</span>';
     b.addEventListener('click',()=>{
       selection.course=name; saveSelection();
@@ -1294,17 +1295,12 @@ function playDifficultySound(level){
     if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
     const t0=menuAudioCtx.currentTime;
     const vol=selection.sfxVolume/100;
-    // Tiefer werdender Blitz-Ton, bei Stufe 10 kraeftiger Donner
-    const osc=menuAudioCtx.createOscillator(),g=menuAudioCtx.createGain();
-    osc.type='sawtooth';
-    osc.frequency.setValueAtTime(90+level*22,t0);
-    osc.frequency.exponentialRampToValueAtTime(55+level*8,t0+0.16);
-    g.gain.setValueAtTime(0.0001,t0);
-    g.gain.exponentialRampToValueAtTime(
-      vol*(0.05+level*0.012),t0+0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001,t0+0.22);
-    osc.connect(g); g.connect(menuSfxOut());
-    osc.start(t0); osc.stop(t0+0.24);
+    // Orchestral statt Saegezahn (Sound/Map-Runde): tiefer
+    // Blech-/Cello-Schlag, Tonhoehe steigt mit der Stufe,
+    // bei Stufe 10 zusaetzlich kraeftiger Donner (unten).
+    playOrchestralMenuSound(menuAudioCtx, menuSfxOut(),
+      level>=8?'error':'back', vol*(0.10+level*0.018),
+      {semitones:level-5});
     if(level>=10){
       const len=menuAudioCtx.sampleRate*0.5;
       const buf=menuAudioCtx.createBuffer(1,len,menuAudioCtx.sampleRate);
@@ -4247,14 +4243,10 @@ function onlineSound(kind){
       g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
       src.connect(filter); filter.connect(g);
       g.connect(menuSfxOut()); src.start(t0);
-      const osc=menuAudioCtx.createOscillator(), og=menuAudioCtx.createGain();
-      osc.type='sine';
-      osc.frequency.setValueAtTime(kind==='join'?170:130,t0);
-      osc.frequency.exponentialRampToValueAtTime(70,t0+dur);
-      og.gain.setValueAtTime(selection.sfxVolume/100*0.35,t0);
-      og.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
-      osc.connect(og); og.connect(menuSfxOut());
-      osc.start(t0); osc.stop(t0+dur+0.02);
+      // Tiefer Cello-/Pizzicato-Schlag statt Sinus-Thump
+      // (Sound/Map-Runde), Klatschen oben bleibt Leons Sound.
+      playOrchestralMenuSound(menuAudioCtx, menuSfxOut(), kind,
+        selection.sfxVolume/100*0.30);
     }catch{}
     return;
   }
@@ -4262,28 +4254,11 @@ function onlineSound(kind){
     menuAudioCtx=menuAudioCtx||
       new (window.AudioContext||window.webkitAudioContext)();
     if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
-    const t0=menuAudioCtx.currentTime;
-    const notes={join:[660,880],connect:[660,880,1175],
-      start:[523,784,1047],error:[330,220],ready:[880,1175],
-      'friend-add':[784,1047,1319],
-      'friend-remove':[659,494],
-      'friend-block':[220,174],
-      'friend-unblock':[523,784],'chat-open':[587,880],
-      'chat-close':[880,587],'chat-send':[784,1047],
-      'chat-receive':[1047,784],'chat-tts':[659,988,1319]}[kind]
-      ||[660];
-    notes.forEach((f,i)=>{
-      const osc=menuAudioCtx.createOscillator(),
-        g=menuAudioCtx.createGain();
-      osc.type='sine'; osc.frequency.value=f;
-      const at=t0+i*0.09;
-      g.gain.setValueAtTime(0.0001,at);
-      g.gain.exponentialRampToValueAtTime(
-        selection.sfxVolume/100*0.16,at+0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001,at+0.14);
-      osc.connect(g); g.connect(menuSfxOut());
-      osc.start(at); osc.stop(at+0.16);
-    });
+    // Orchestral statt Sinus (Sound/Map-Runde): connect/
+    // start/error/ready/friend-*/chat-* sind Motive in
+    // music.js MENU_SOUND_SPEC, ueber den Menue-Mixer.
+    playOrchestralMenuSound(menuAudioCtx, menuSfxOut(), kind,
+      selection.sfxVolume/100*0.20);
   }catch{}
 }
 function setOnlineStep(active){
@@ -7333,7 +7308,21 @@ function showResult(state){
       mkBtn('✕ Beenden – Hauptmenü','',()=>{ showScreen('main'); });
     }
   }
-  try { if (selection.sound) music.jingle('win'); } catch {}
+  // Match-Ende-Sound (Sound/Map-Runde): Victory-Fanfare nur,
+  // wenn ein lokaler Spieler gewonnen hat, sonst Defeat-
+  // Thema + Moll-Jingle. Online ist Host Slot 0, Gast Slot 1;
+  // lokal entscheidet das Slot-Modell (CPU-Sieg = Defeat).
+  // Das Thema laeuft auf dem Winner Screen weiter (showScreen
+  // ueberschreibt result nicht mit dem Main Theme), Rematch/
+  // Lobby/Hauptmenue wechseln die Musik wie bisher.
+  const localSlots=state.mode==='online'
+    ?[onlineRole==='guest'?1:0]:slotModel().humans;
+  const endKind=matchEndKindFor(w.id,localSlots);
+  setMusic(endKind);
+  try { if (selection.sound) {
+    if(endKind==='victory') music.jingle('win');
+    else music.jingle('defeat');
+  } } catch {}
   showScreen('result');
 }
 // Sprite im Startmenue (Leon, 2026-12-29): zwischen den
@@ -7997,4 +7986,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-122',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-123',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

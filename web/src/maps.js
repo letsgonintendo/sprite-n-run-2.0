@@ -1824,6 +1824,36 @@ export const MAPS = [
 // aus der Map-ID, gleicher Seed = gleiches Layout). Die Regeln
 // bleiben: Ebenen-Abstand 3, Block-Regel, Leiter an jeder
 // Ebene, 10 Sprite-Spots, Muenzen/Boxen nie in solidem Tile.
+// Level-spezifische Elemente (Sound/Map-Runde, geprueft):
+// Jede Map hat deco/bg (art.js LANDSCAPE_PLANS), eigenes
+// Musik-Thema (music.js) und Layout-Archetyp. Fehlend waren
+// weather/mood bei 15 von 17 Maps (nur Cyberpunk/Weihnachten
+// hatten sie) und eine benannte Signatur je Level. Beides
+// steht jetzt hier als eine Quelle: expandMap schreibt
+// weather/mood ins theme und die Signatur an die Map, die
+// Map-Wahl (menus.js) zeigt die Elemente auf der Karte.
+// elements = die drei Erkennungs-Elemente des Levels
+// (Hintergrund-Geografie + Spiel-Element), passend zu
+// deco/bg/Musik, keine neuen Tiles/Mechaniken.
+export const MAP_SIGNATURES = Object.freeze({
+  grassland:  { weather:'clear', mood:'day',   elements:['Windmühle & Bauernhof','Blumenwiesen','Hügel-Plattformen'] },
+  underground:{ weather:'fog',   mood:'dark',  elements:['Felsdecke & Stalaktiten','Unterirdischer See','Kristall-Wegmarken'] },
+  ice:        { weather:'snow',  mood:'day',   elements:['Gletscherberge','Iglu-Dorf am Eissee','Schnee-Plattformen'] },
+  pipes:      { weather:'clear', mood:'day',   elements:['Portal-Röhren überall','Portal-Plaza','Kein Todesloch, voller Boden'] },
+  castle:     { weather:'fog',   mood:'night', elements:['Burg auf dem Hügel','Fackeln & Dorf','Mauer-Plattformen'] },
+  ghosthouse: { weather:'fog',   mood:'night', elements:['Spukhaus & Riesenmond','Friedhof','Nebelweg'] },
+  fortress:   { weather:'clear', mood:'night', elements:['Festung auf dem Hügel','Torweg & Dorf','Wachturm-Ebenen'] },
+  sky:        { weather:'clear', mood:'day',   elements:['Insel-Dörfer','Wolkenmeer & Wasserfälle','Viele Abgründe'] },
+  desert:     { weather:'clear', mood:'day',   elements:['Pyramiden & Dünen','Oase','Karawanenweg'] },
+  jungle:     { weather:'rain',  mood:'day',   elements:['Riesenbäume & Lianen','Flusslichtung','Sonnenstrahlen'] },
+  beach:      { weather:'clear', mood:'day',   elements:['Leuchtturm & Insel','Strandbucht','Uferlinie Meer/Sand'] },
+  volcano:    { weather:'fog',   mood:'night', elements:['Vulkan & Lavafluss','Ascheebene','Viele Lavagruben'] },
+  mushrooms:  { weather:'clear', mood:'day',   elements:['Riesenpilz-Hain','Pilzdorf','Lichtungen'] },
+  night:      { weather:'clear', mood:'night', elements:['Wohnviertel & Laternen','Avenue','Parklücke'] },
+  cave:       { weather:'fog',   mood:'dark',  elements:['Kristallhöhle','Stalaktiten-Decke','Unterirdischer See'] },
+  cybercity:  { weather:'rain',  mood:'night', elements:['Neon-Turmviertel','Sky-Bridges','Nasse Avenue'] },
+  christmas:  { weather:'snow',  mood:'night', elements:['Weihnachtsmarkt','Hütten & Schneeberge','Glocken & Nordlichter'] },
+});
 export const MAP_ROWS = 30;
 export const LADDER_CHAR = 'L';
 export const LAYOUT_ARCHETYPES = Object.freeze([
@@ -2170,8 +2200,15 @@ function expandMap(m) {
   // Reparatur kann Muenzen in verschobenen Bloecken fressen).
   for (const seg of segments) {
     if (m.coins.length >= 45) break;
-    for (let x = seg.x0 + 1; x < seg.x1 && m.coins.length < 45; x += 2)
+    for (let x = seg.x0 + 1; x < seg.x1 && m.coins.length < 45; x++)
       addCoin(x, seg.row - 1);
+  }
+  // Zweite Reihe ueber den Segmenten, falls eine Map sonst
+  // unter der Muenzdichte bleibt (Eiswelt/Pilzwald waren 41).
+  for (const seg of segments) {
+    if (m.coins.length >= 45) break;
+    for (let x = seg.x0 + 1; x < seg.x1 && m.coins.length < 45; x++)
+      addCoin(x, seg.row - 2);
   }
   // Feste Sprite-Spawn-Spots (Leon): maximal 10 pro Map,
   // gleichmaessig ueber den ganzen Raum verteilt (Breite und
@@ -2213,6 +2250,13 @@ function expandMap(m) {
   // Box/einen Pfeiler/eine andere Hoehe setzen.
   if (!spawnsAreFair(grid, W, m.spawns))
     m.spawns = pickFairSpawns(grid, W, m.coins, m.sprites);
+  // Signatur + Wetter/Mood je Level (siehe MAP_SIGNATURES).
+  const signature = MAP_SIGNATURES[m.id];
+  if (signature) {
+    m.signature = signature;
+    m.theme.weather = signature.weather;
+    m.theme.mood = signature.mood;
+  }
   m.grid = grid.map(row => row.join(''));
   m.ladders = ladders;
   m.tiers = tiers;

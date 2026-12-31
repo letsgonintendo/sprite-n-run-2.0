@@ -317,6 +317,28 @@ export const MUSIC_THEMES = {
     '12 11 9 11 | 12 9 7 9 | 11 9 7 9 | 12 14 12 11 | 12 11 9 11 | 12 9 7 9 | 9 11 12 11 | 9 7 4 .',
     musDrumsPop, 0.1),
 
+  // Match-Ende Victory (Sound/Map-Runde): eigene Sieges-Fanfare
+  // als Winner-Screen-Thema in C-Dur (gleiches Tonzentrum wie
+  // das win-Jingle), Blech/Chor/Pauken, danach Loop wie ein
+  // Ergebnis-Thema statt sofort Main Theme.
+  victory: musTheme('victory', 'Victory (Match-Sieg)', 132, 48, 'major',
+    { lead: 'brass', bass: 'cello', arp: 'harp' },
+    '7 . 9 11 | 14 . 11 . | 12 . 11 9 | 7 . . . | 7 . 9 11 | 14 16 14 12 | 11 9 7 4 | 7 . . .',
+    '0 . 0 . | 4 . 4 . | 3 . 3 . | 4 . 4 . | 0 . 0 . | 5 . 5 . | 4 . 3 . | 0 . . .',
+    '. 11 . 14 | . 11 . 14 | . 12 . 14 | . 11 . 9 | . 11 . 14 | . 16 . 14 | . 12 . 11 | . 7 . .',
+    musDrumsMarch),
+
+  // Match-Ende Defeat: langsames Moll-Thema (A-Moll wie das
+  // defeat-Jingle), tiefe Streicher/Chor, fast keine Percussion.
+  // Nur wenn kein lokaler Spieler gewonnen hat (CPU/Online-
+  // Gegner), siehe matchEndKindFor + menus showResult.
+  defeat: musTheme('defeat', 'Defeat (Match-Niederlage)', 72, 45, 'minor',
+    { lead: 'strings', bass: 'cello', arp: 'harp' },
+    '7 . . . | . . 5 . | 4 . . . | . . 2 . | 3 . . . | . . 2 . | 0 . . . | . . . .',
+    '0 . . . | . . 5 . | 3 . . . | . . 4 . | 0 . . . | . . 3 . | 4 . . . | 0 . . .',
+    '. . 7 . | . . . . | . . 5 . | . . . . | . . 7 . | . . 5 . | . . 4 . | . . . .',
+    musDrumsSparse),
+
   generic: musTheme('generic', 'Standard', 120, 48, 'major',
     { lead: 'strings', bass: 'cello', arp: 'harp' },
     '4 . 5 . | 7 . 5 . | 4 . 2 . | 0 . . . | 4 . 5 . | 7 . 9 . | 7 5 4 2 | 4 . . .',
@@ -354,6 +376,8 @@ export const MUSIC_GENRES = {
   cave:       { genre: 'Tiefe Streicher & Höhlenchor',       family:'darkOrchestra', drive: 0.45, pad: 0.9,  verb: 0.95, delay: 0.5,  sub: 0.85, hats: 0.12 },
   cybercity:  { genre: 'Industrial Electro (Distortion-Bass/Supersaw/Metal)',    family:'cyber', drive: 1.0,  pad: 0.65, verb: 0.45, delay: 0.35, sub: 1.0,  hats: 0.9 },
   christmas:  { genre: 'Weihnachts-Orchester (Glocken/Streicher/Chor)', family:'christmas', drive: 0.5, pad: 0.95, verb: 0.7, delay: 0.3, sub: 0.45, hats: 0.55 },
+  victory:    { genre: 'Sieges-Fanfare (Blech/Chor/Pauken)', family:'epic', drive: 0.95, pad: 0.95, verb: 0.75, delay: 0.2,  sub: 0.7,  hats: 0.3 },
+  defeat:     { genre: 'Niederlagen-Thema (tiefe Streicher/Chor)', family:'darkOrchestra', drive: 0.25, pad: 0.9, verb: 0.9, delay: 0.4, sub: 0.7, hats: 0.08 },
   generic:    { genre: 'Orchester',                   family:'pastoral', drive: 0.6,  pad: 0.8,  verb: 0.55, delay: 0.25, sub: 0.5,  hats: 0.35 }
 };
 for (const [id, theme] of Object.entries(MUSIC_THEMES)) {
@@ -393,9 +417,68 @@ export function themeForCourse(courseId) {
 export const MUSIC_JINGLES = {
   start: [[60, 1], [64, 1], [67, 1], [72, 3]],
   round: [[67, 1], [64, 1], [67, 2]],
-  win: [[60, 1], [64, 1], [67, 1], [72, 2], [76, 1], [79, 4]],
-  lose: [[64, 2], [62, 2], [60, 2], [57, 5]]
+  // Match-Ende (Sound/Map-Runde): Victory = lange Fanfare
+  // (win/victory gleich), Defeat = langsamer Moll-Abstieg
+  // (lose/defeat gleich). Orchestrierung in jingle(): Victory
+  // mit Pauken/Glocken/Chor-Schlussakkord, Defeat mit Cello/
+  // Chor und dumpfer Glocke statt Blech.
+  win: [[60, 1], [64, 1], [67, 1], [72, 2], [76, 1], [79, 2], [84, 6]],
+  victory: [[60, 1], [64, 1], [67, 1], [72, 2], [76, 1], [79, 2], [84, 6]],
+  lose: [[64, 2], [62, 2], [60, 2], [57, 3], [53, 2], [57, 6]],
+  defeat: [[64, 2], [62, 2], [60, 2], [57, 3], [53, 2], [57, 6]]
 };
+
+// Welche Match-Ende-Musik aus Sicht dieses Geraets? Victory,
+// wenn ein lokaler Spieler gewonnen hat (lokal Versus: immer
+// der Gewinner am Geraet; CPU-Modus: nur P1-Sieg; Online: nur
+// eigener Slot). Keine lokalen Slots (Zuschauer) = Victory-
+// Fanfare fuer den Gewinner. Rein/testbar, menus liefert die
+// Slots (slotModel().humans bzw. online Host=0/Gast=1).
+export function matchEndKindFor(winnerId, localSlots) {
+  if (!Array.isArray(localSlots) || !localSlots.length)
+    return 'victory';
+  return localSlots.includes(winnerId) ? 'victory' : 'defeat';
+}
+
+// Menue-Sounds orchestral statt Sinus (Sound/Map-Runde): jede
+// Art ist ein kurzes Instrumenten-Motiv aus denselben
+// gerenderten Samples wie die Musik (Pizzicato/Harfe/Holz-
+// blaeser/Blech/Streicher/Cello/Marimba/Glocken), kein roher
+// Oszillator mehr. Format je Note:
+// [MIDI, Delay s, Dauer s, Instrument, Gain-Faktor].
+// playOrchestralMenuSound steht nach renderInstrumentSample.
+export const MENU_SOUND_SPEC = Object.freeze({
+  nav:      [[76, 0, 0.16, 'pizz', 0.9], [88, 0.01, 0.14, 'harp', 0.35]],
+  confirm:  [[72, 0, 0.30, 'harp', 0.8], [76, 0.06, 0.30, 'harp', 0.8],
+             [79, 0.12, 0.34, 'harp', 0.8], [84, 0.18, 0.42, 'woodwind', 0.7]],
+  back:     [[69, 0, 0.28, 'woodwind', 0.75], [64, 0.09, 0.36, 'woodwind', 0.7],
+             [57, 0.09, 0.40, 'cello', 0.55]],
+  pause:    [[69, 0, 0.42, 'strings', 0.65], [64, 0.10, 0.48, 'strings', 0.6]],
+  resume:   [[76, 0, 0.30, 'harp', 0.8], [84, 0.09, 0.44, 'woodwind', 0.75],
+             [72, 0.09, 0.36, 'pizz', 0.6]],
+  slider:   [[84, 0, 0.14, 'marimba', 0.85]],
+  toggle:   [[72, 0, 0.18, 'pizz', 0.85], [79, 0.07, 0.24, 'pizz', 0.85]],
+  error:    [[57, 0, 0.34, 'brass', 0.7], [53, 0.13, 0.44, 'brass', 0.7],
+             [45, 0.13, 0.44, 'cello', 0.6]],
+  ready:    [[81, 0, 0.30, 'harp', 0.8], [88, 0.09, 0.42, 'bells', 0.55]],
+  connect:  [[76, 0, 0.30, 'harp', 0.8], [81, 0.08, 0.30, 'harp', 0.8],
+             [88, 0.16, 0.46, 'woodwind', 0.7]],
+  start:    [[72, 0, 0.32, 'brass', 0.65], [79, 0.10, 0.32, 'brass', 0.65],
+             [84, 0.20, 0.52, 'brass', 0.75], [72, 0.20, 0.52, 'strings', 0.5]],
+  join:     [[45, 0, 0.30, 'cello', 0.9], [57, 0.02, 0.26, 'pizz', 0.6]],
+  leave:    [[41, 0, 0.42, 'cello', 0.85], [53, 0.04, 0.34, 'pizz', 0.45]],
+  'friend-add':    [[79, 0, 0.30, 'harp', 0.8], [84, 0.08, 0.30, 'harp', 0.8],
+                    [88, 0.16, 0.44, 'bells', 0.5]],
+  'friend-remove': [[76, 0, 0.30, 'woodwind', 0.7], [71, 0.10, 0.40, 'woodwind', 0.65]],
+  'friend-block':  [[57, 0, 0.36, 'brass', 0.65], [53, 0.12, 0.46, 'cello', 0.65]],
+  'friend-unblock':[[72, 0, 0.30, 'harp', 0.8], [79, 0.09, 0.42, 'woodwind', 0.7]],
+  'chat-open':     [[74, 0, 0.24, 'marimba', 0.8], [81, 0.07, 0.32, 'marimba', 0.8]],
+  'chat-close':    [[81, 0, 0.24, 'marimba', 0.75], [74, 0.07, 0.32, 'marimba', 0.75]],
+  'chat-send':     [[79, 0, 0.24, 'pizz', 0.85], [84, 0.07, 0.32, 'harp', 0.7]],
+  'chat-receive':  [[88, 0, 0.26, 'bells', 0.5], [81, 0.08, 0.34, 'harp', 0.65]],
+  'chat-tts':      [[76, 0, 0.28, 'woodwind', 0.7], [83, 0.08, 0.28, 'woodwind', 0.7],
+                    [88, 0.16, 0.42, 'bells', 0.5]],
+});
 
 
 // ---------------------------------------------------------------------------
@@ -547,6 +630,44 @@ export function renderInstrumentSample(kind, freq, duration = 1, sampleRate = 32
   const brightComp = freq <= 660 ? 1 : Math.max(0.52, Math.pow(660 / freq, 0.42));
   if (peak > 0 && rms > 0) { const g = Math.min(0.82 / peak, 0.20 / rms) * brightComp; for (let i = 0; i < n; i++) out[i] *= g; }
   return out;
+}
+
+// Orchestraler Menue-Sound (Sound/Map-Runde): spielt das
+// Motiv aus MENU_SOUND_SPEC mit gerenderten Instrumenten-
+// Samples auf destination (Menue-Mixer/Limiter). volume ist
+// der Spitzen-Gain der Sounds-Kategorie (menus: sfxVolume).
+// Unbekannte Art -> confirm. Wirft nie, false ohne Context.
+const musMenuBufferCache = new WeakMap();
+export function playOrchestralMenuSound(ctx, destination, kind, volume = 0.16, opts = {}) {
+  const notes = MENU_SOUND_SPEC[kind] || MENU_SOUND_SPEC.confirm;
+  if (!ctx || !destination || !(volume > 0)) return false;
+  try {
+    let cache = musMenuBufferCache.get(ctx);
+    if (!cache) { cache = new Map(); musMenuBufferCache.set(ctx, cache); }
+    const t0 = ctx.currentTime;
+    const shift = Math.round(opts.semitones || 0);
+    for (const [baseMidi, delay, dur, instrument, gainFactor] of notes) {
+      const midi = baseMidi + shift;
+      const key = instrument + '|' + midi + '|' + dur;
+      if (!cache.has(key)) {
+        if (cache.size > 160) cache.clear();
+        const rate = Math.min(24000, ctx.sampleRate || 24000);
+        const data = renderInstrumentSample(instrument, noteFreq(midi), dur, rate);
+        const buffer = ctx.createBuffer(1, data.length, rate);
+        buffer.getChannelData(0).set(data);
+        cache.set(key, buffer);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = cache.get(key);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(
+        volume * gainFactor * ((MUSIC_INSTRUMENTS[instrument] || {}).gain ?? 1),
+        t0 + delay);
+      src.connect(gain); gain.connect(destination);
+      src.start(t0 + delay);
+    }
+    return true;
+  } catch { return false; }
 }
 
 // ---------------------------------------------------------------------------
@@ -1132,8 +1253,12 @@ export function createMusicEngine(options = {}) {
       return muted;
     },
 
-    // 'start' | 'win' | 'lose' | 'round'. Läuft über denselben Master-Gain
-    // (Lautstärke/Mute gelten also auch für Jingles).
+    // 'start' | 'round' | 'win'/'victory' | 'lose'/'defeat'.
+    // Läuft über denselben Master-Gain (Lautstärke/Mute gelten
+    // also auch für Jingles). Match-Ende orchestriert:
+    // Victory Blech/Streicher + Pauken + Glocken-Arpeggio +
+    // Chor-Schlussakkord, Defeat Streicher/Cello/Chor +
+    // dumpfe Glocke, kein Blech.
     jingle(name) {
       const notes = MUSIC_JINGLES[name];
       if (!notes) return false;
@@ -1142,12 +1267,41 @@ export function createMusicEngine(options = {}) {
       // Doppel-Tap auf Start) spielt das Jingle nur einmal.
       if (ctx.currentTime - (lastJingleAt[name] ?? -10) < 0.35) return true;
       lastJingleAt[name] = ctx.currentTime;
-      const eighth = 60 / 140 / 2;
+      const victory = name === 'win' || name === 'victory';
+      const defeat = name === 'lose' || name === 'defeat';
+      const eighth = 60 / (defeat ? 96 : 140) / 2;
       let t = ctx.currentTime + 0.03;
+      const tStart = t;
       for (const [midi, len] of notes) {
-        playInstrument('brass', noteFreq(midi), t, eighth * len * 1.9, 0.10, { verb: 0.6, delay: 0.2 });
-        playInstrument('strings', noteFreq(midi - 12), t, eighth * len * 1.9, 0.07, { verb: 0.6 });
+        if (defeat) {
+          playInstrument('strings', noteFreq(midi), t, eighth * len * 2.2, 0.11, { verb: 0.85 });
+          playInstrument('cello', noteFreq(midi - 12), t, eighth * len * 2.2, 0.10, { verb: 0.7 });
+        } else {
+          playInstrument('brass', noteFreq(midi), t, eighth * len * 1.9, 0.10, { verb: 0.6, delay: 0.2 });
+          playInstrument('strings', noteFreq(midi - 12), t, eighth * len * 1.9, 0.07, { verb: 0.6 });
+        }
         t += eighth * len;
+      }
+      if (victory) {
+        playTimpani(tStart, 0.34, 65);
+        const lastNoteAt = t - eighth * notes[notes.length - 1][1];
+        playTimpani(lastNoteAt, 0.4, 65);
+        // Chor-Schlussakkord C-Dur + Glocken-Arpeggio darueber.
+        for (const midi of [60, 64, 67, 72])
+          playInstrument('choir', noteFreq(midi), lastNoteAt,
+            eighth * 6, 0.055, { verb: 0.85 });
+        [84, 88, 91, 96].forEach((midi, i) =>
+          playInstrument('bells', noteFreq(midi),
+            lastNoteAt + i * eighth * 0.5, 0.9, 0.06,
+            { pan: i % 2 ? 0.5 : -0.5, verb: 0.8 }));
+      } else if (defeat) {
+        const lastNoteAt = t - eighth * notes[notes.length - 1][1];
+        playTimpani(tStart, 0.16, 55);
+        // Dumpfe Glocke + Chor-Mollakkord am Schluss.
+        playInstrument('bells', noteFreq(45), lastNoteAt, 1.8, 0.10, { verb: 0.9 });
+        for (const midi of [57, 60, 64])
+          playInstrument('choir', noteFreq(midi), lastNoteAt,
+            eighth * 6, 0.05, { verb: 0.9 });
       }
       return true;
     },
@@ -1165,8 +1319,10 @@ export function createMusicEngine(options = {}) {
       }
       // Shimmer-Arpeggio obendrauf, mehr bei selteneren Emblemen.
       for (let i = 0; i < def.shimmer; i++) {
-        playTone(noteFreq(72 + [0, 4, 7, 12, 16, 19, 24, 28][i % 8]),
-          t - eighth * 2 + i * eighth * 0.5, 0.5, 'sine', 0.028, 5200,
+        // Glocken-Sample statt Sinus-Shimmer (Sound/Map-Runde).
+        playInstrument('bells',
+          noteFreq(72 + [0, 4, 7, 12, 16, 19, 24, 28][i % 8]),
+          t - eighth * 2 + i * eighth * 0.5, 0.7, 0.045,
           { pan: i % 2 ? 0.6 : -0.6, verb: 0.9 });
       }
       if (def.shimmer >= 5) playTimpani(ctx.currentTime + 0.02, 0.3, 65); // Fanfaren-Pauke
@@ -1180,7 +1336,7 @@ export function createMusicEngine(options = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// SFX-Mischung (Audit P1, online-122): Limiter + Queue-Planung mit
+// SFX-Mischung (Audit P1, online-123): Limiter + Queue-Planung mit
 // Dedup/Prioritaet als Lautstaerke + fehlende Sounds + Glocke an
 // soundVolume. Reine Planung (planSfxQueue) ist in Node testbar,
 // createSfxMixer baut die WebAudio-Kette Eingangs-Gain -> Limiter
