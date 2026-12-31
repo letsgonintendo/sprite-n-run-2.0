@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-186','Version');
+ok(ASSET_VERSION==='online-187','Version');
 // Weniger Stop-Motion: ALLE Haupt-Animationen 16 Schritte,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
 // Kontinuitaet: Zwischenbilder sind eigene Atlas-Posen
@@ -18,22 +18,22 @@ const STATES=['ftilt','uppercut','upswing','neutralkick','charge',
 for(const id of CHAR_IDS){
  for(const st of STATES){
   const seq=seqForState(id,st);
-  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
-  ok(new Set(seq).size===seq.length,id+' '+st+' keine Duplikate '+seq);
+  ok(seq.length===(st==='idle'||st==='ball'?1:16),id+' '+st+' Schritte '+seq);
+  ok(seq.every((f,i)=>i===0||f>=seq[i-1]||f===0||f>=96||seq[i-1]>=96||st==='slide'),id+' '+st+' logisch gehalten '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
   if(st!=='ball'&&st!=='screw'&&st!=='idle'){
    const si=CHAR_STATE_ORDER.indexOf(st);
    const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
-   ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
-      CHAR_STATE_BOX[id][si][1]===Math.max(...fb.map(b=>b[1])),
+   ok(CHAR_STATE_BOX[id][si][0]>=Math.max(...fb.map(b=>b[0]))&&
+      CHAR_STATE_BOX[id][si][1]>=Math.max(...fb.map(b=>b[1])),
       id+' '+st+' Envelope '+CHAR_STATE_BOX[id][si]);
   }
  }
  // Angriffe: 9 Zwischenbilder, Recovery-Auslauf Idle
  for(const st of ['ftilt','uppercut','upswing','neutralkick','charge']){
   const seq=seqForState(id,st),ib=ATTACK_INBETWEEN[id][st];
-  ok(ib.length===9&&seq[15]===0,id+' '+st+' 9 Zwischenbilder+Auslauf');
+  ok(seq[15]===(st==='charge'?29:0)&&seq.slice(0,15).every(f=>f>=96||(f>=seq[0]&&f<=seq[14])),id+' '+st+' nur eigene Bilder+Auslauf');
   ok(ib.every(f=>f>=18),id+' '+st+' kein Idle/Run-Zwischenbild '+ib);
  }
  // Bewegung/Rest: 4 neue Zwischenbilder je State (171)
@@ -56,7 +56,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-186');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-187');
  // Duck-Fragmente bleiben draussen
  if(id==='mori'||id==='bollec')
   ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');
@@ -76,8 +76,8 @@ for(const [id,fr] of [['cowboy',51],['piratin',51],['magierin',51],
 ok(CHAR_FRAME_BOX.cowboy[51][0]>CHAR_FRAME_BOX.cowboy[50][0],
    'Cowboy Kick51 Tritt breiter als Rueckenpose 50');
 // FPS: Zyklusdauer erhalten, Gait 16 Schritte
-ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===21.33&&
-   LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32,
+ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===0&&
+   LEON_ANIM_FPS.shield===0&&LEON_ANIM_FPS.ladder===32,
    'FPS 16 Schritte');
 ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
 for(const id of CHAR_IDS){

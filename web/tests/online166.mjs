@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,modelBoxFor,
   shieldTrimFor,PLAYER_TRIM,atlasLimbSeg,PORTRAIT_RIM} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-186','Version');
+ok(ASSET_VERSION==='online-187','Version');
 // Mehr Bilder: Duck/Shield nicht mehr 1 Frame, alle 19 animiert
 for(const id of CHAR_IDS){
   for(const st of ['duck','shield']){
     const seq=seqForState(id,st);
-    ok(seq.length>=2,id+' '+st+' Sequenz '+seq);
+    ok(seq.length===16&&new Set(seq).size===1,id+' '+st+' Hold-Sequenz '+seq);
     const seen=new Set([0,.15,.3,.45,.6,.75,.9,1.05].map(t=>frameForState(id,st,t)));
-    ok(seen.size>=2,id+' '+st+' animiert '+[...seen]);
+    ok(seen.size===1,id+' '+st+' Pose gehalten kein Flackern '+[...seen]);
     for(const fr of seq) ok(modelBoxFor(id,st,fr).h>30,id+' '+st+fr+' Box/Hitbox');
   }
   // Bohrer bleibt gerade Pose, keine Kugel

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {frameForState,seqForState,portraitFrameFor,CHAR_IDS,
   ASSET_VERSION,IDLE_SPEC,idlePose,LEON_ANIM_FPS,CONFIRM_SPEC,confirmPose,ARMOR_BALL_SPEC,CHAR_ART} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-186','Version');
+ok(ASSET_VERSION==='online-187','Version');
 // Leon: Idle nur minimal - Arme baumeln langsam, Knie
 // minimal hoch/runter, keine Zuckungen/fremden Posen.
 ok(IDLE_SPEC.frame===0&&IDLE_SPEC.twitch===false,'Idle Spec');
@@ -31,7 +31,7 @@ ok(Math.abs(idlePose(0).scaleY-1)<1e-9,'oben Start');
 ok(Math.abs(idlePose(IDLE_SPEC.period/2).dip-1)<1e-9,'Knie Mitte');
 ok(Math.abs(idlePose(IDLE_SPEC.period).scaleY-1)<1e-9,'Periode schliesst');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("if(state==='idle')return IDLE_SEQ"),'Idle Seq verdrahtet');
+ok(art.includes("if(state==='idle'||state==='respawn')return IDLE_SEQ"),'Idle Seq verdrahtet');
 ok(art.includes('const ip=idlePose(t); ctx.rotate(ip.rot)'),'Idle Draw verdrahtet');
 // Auswahl-Bestaetigung: Peace + Drehung, Kamera fest
 ok(CONFIRM_SPEC.peace&&CONFIRM_SPEC.cameraFixed&&
@@ -40,7 +40,7 @@ ok(confirmPose(0).scaleX===1&&confirmPose(1).scaleX===1,'Drehung Start/Ende fron
 ok(confirmPose(0.5).scaleX<0,'Drehung andere Koerperhaelfte');
 ok(Math.abs(confirmPose(0.25).scaleX)>=0.15,'nie ganz Kante');
 ok(confirmPose(0.5).peaceAlpha===1,'Peace sichtbar Mitte');
-ok(confirmPose(0).peaceAlpha===0&&confirmPose(1).peaceAlpha===0,'Peace fade');
+ok(confirmPose(0).peaceAlpha===0&&confirmPose(1).peaceAlpha===1&&confirmPose(1).hold,'Peace bleibt stehen');
 const menus=fs.readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
 ok(menus.includes('confirmPortrait(id)'),'Confirm verdrahtet Auswahl');
 ok(menus.includes('_confirmStart'),'Confirm Portrait-Ticker');

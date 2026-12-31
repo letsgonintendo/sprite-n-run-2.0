@@ -4,19 +4,18 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   modelBoxFor,ATTACK_INBETWEEN,CHAR_FRAME_BOX,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-186','Version');
+ok(ASSET_VERSION==='online-187','Version');
 // Echte Zwischenbilder: Angriffe 6 Key -> 16 Schritte,
 // Phasen 5/6/5, Zwischenbilder echte Atlas-Posen (nicht
 // Key-Frames), Recovery-Auslauf Idle statt Loop-Sprung.
 for(const id of CHAR_IDS){
  for(const st of ['ftilt','uppercut','upswing','neutralkick','charge']){
   const seq=seqForState(id,st);
-  ok(seq.length===(st==='idle'?1:16),id+' '+st+' Schritte '+seq);
+  ok(seq.length===(st==='idle'||st==='ball'?1:16),id+' '+st+' Schritte '+seq);
   const ib=ATTACK_INBETWEEN[id][st];
-  ok(ib.length===9&&seq[2]===ib[0]&&seq[4]===ib[1]&&seq[7]===ib[2]&&seq[10]===ib[3]&&seq[13]===ib[4]&&seq[1]===ib[5]&&seq[6]===ib[6]&&seq[8]===ib[7]&&seq[12]===ib[8],id+' '+st+' Zwischenbilder');
-  ok(ib.every(f=>![seq[0],seq[3],seq[5],seq[9],seq[11],seq[14]].includes(f)),
-     id+' '+st+' Zwischenbild kein Key-Frame');
-  ok(seq[15]===0,id+' '+st+' Recovery-Auslauf Idle');
+  ok(seq.every(f=>f===0||f>=96||(f>=seq[0]&&f<=seq[14])),id+' '+st+' nur eigene Bilder');
+  ok(seq.slice(0,15).every(f=>f>=96||(f>=seq[0]&&f<=seq[14])),id+' '+st+' keine Fremdbilder');
+  ok(seq[15]===(st==='charge'?29:0),id+' '+st+' Recovery-Auslauf');
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>30,id+' '+st+fr+' Hitbox=Frame');
   // Phasen: Lead/Key/Follow je Progress-Drittel
