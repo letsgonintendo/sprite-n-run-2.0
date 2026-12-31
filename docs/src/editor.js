@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 – Map-/Charakter-/Mod-Editor (online-197).
+// Sprite N Run 2.0 – Map-/Charakter-/Mod-Editor (online-198).
 // DOM-Overlay, komplett eigenstaendig (Styles kommen aus diesem
 // Modul, styles.css bleibt unberuehrt). Die Palette wird live aus
 // der Registry in maps.js gebaut: jedes dort registrierte
@@ -11,44 +11,44 @@ import {
   registerAssetElements, normalizeCustomMap,
   normalizeCustomCharacter, validateModPackage,
   logicalSpawnsForMap, applyMapOptions,
-} from './maps.js?v=online-197';
+} from './maps.js?v=online-198';
 
 const LS_MAPS = 'snr2-customMaps';
 const LS_CHARS = 'snr2-customCharacters';
 const LS_MODS = 'snr2-mods';
 const LS_DRAFT = 'snr2-editorDraft';
 const CELL = 16; // Canvas-Backingstore: Pixel je Tile
-// Vorschau-Verhaeltnisse (Leon online-197): oben im
+// Vorschau-Verhaeltnisse (Leon online-198): oben im
 // Viewport, standardmaessig 16:9 gelockt. Manuelle
 // Aufloesung wird auf ganze Pixel heruntergerechnet,
-// .5 immer nach unten (round half down).
+// ab .5 nach oben, darunter nach unten (round half up).
 export const PREVIEW_RATIOS = Object.freeze([
   '16:9','16:10','4:3','9:16','10:16','3:4']);
-export function roundHalfDownPixel(v) {
-  return Math.max(1, Math.ceil((Number(v) || 0) - 0.5));
+export function roundHalfUpPixel(v) {
+  return Math.max(1, Math.round(Number(v) || 0));
 }
 export function previewResolutionFor({ ratio = '16:9',
     width = 1280, height = 720, locked = true,
     availableWidth = 0, availableHeight = 0 } = {}) {
   const r = PREVIEW_RATIOS.includes(ratio) ? ratio : '16:9';
   const [rw, rh] = r.split(':').map(Number);
-  let w = roundHalfDownPixel(Math.max(16, Number(width) || 1280));
-  let h = locked ? roundHalfDownPixel(w * rh / rw)
-    : roundHalfDownPixel(Math.max(16, Number(height) || 720));
+  let w = roundHalfUpPixel(Math.max(16, Number(width) || 1280));
+  let h = locked ? roundHalfUpPixel(w * rh / rw)
+    : roundHalfUpPixel(Math.max(16, Number(height) || 720));
   let displayWidth = w, displayHeight = h;
   const aw = Number(availableWidth) || 0;
   const ah = Number(availableHeight) || 0;
   if (aw > 0 && displayWidth > aw) {
-    displayWidth = roundHalfDownPixel(aw);
+    displayWidth = roundHalfUpPixel(aw);
     displayHeight = locked
-      ? roundHalfDownPixel(displayWidth * rh / rw)
-      : roundHalfDownPixel(h * displayWidth / w);
+      ? roundHalfUpPixel(displayWidth * rh / rw)
+      : roundHalfUpPixel(h * displayWidth / w);
   }
   if (ah > 0 && displayHeight > ah) {
-    displayHeight = roundHalfDownPixel(ah);
+    displayHeight = roundHalfUpPixel(ah);
     displayWidth = locked
-      ? roundHalfDownPixel(displayHeight * rw / rh)
-      : roundHalfDownPixel(w * displayHeight / h);
+      ? roundHalfUpPixel(displayHeight * rw / rh)
+      : roundHalfUpPixel(w * displayHeight / h);
   }
   return { ratio: r, locked: !!locked, width: w, height: h,
     displayWidth, displayHeight };
@@ -4086,7 +4086,7 @@ function bindEvents(q) {
     let height = num(refs.previewHeight.value, 720);
     if (locked && source === 'height') {
       const [rw, rh] = ratio.split(':').map(Number);
-      width = roundHalfDownPixel(height * rw / rh);
+      width = roundHalfUpPixel(height * rw / rh);
     }
     state.preview = { ratio, locked, width, height };
     drawMap(); autosaveDraft();

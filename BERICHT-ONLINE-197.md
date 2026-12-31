@@ -38,5 +38,6 @@ animiert werden, sondern alles von einem Körper mit
 - Auflösung manuell in Pixeln einstellbar; bei Lock
   rechnet die andere Seite automatisch mit.
 - Anzeige wird auf verfügbare Breite heruntergerechnet,
-  immer ganze Pixel, .5 nach unten (round half down).
+  immer ganze Pixel, ab .5 nach oben und darunter
+  nach unten (round half up).
 - Einstellung wird im Editor-Entwurf gespeichert.

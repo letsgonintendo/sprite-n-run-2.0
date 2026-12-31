@@ -1,0 +1,10 @@
+import {roundHalfUpPixel,previewResolutionFor} from '../src/editor.js';
+let n=0;const ok=(c,m)=>{n++;if(!c)throw new Error(m)};
+ok(roundHalfUpPixel(2.49)===2,'unter .5 abrunden');
+ok(roundHalfUpPixel(2.5)===3,'ab .5 aufrunden');
+ok(roundHalfUpPixel(2.51)===3,'ueber .5 aufrunden');
+const p=previewResolutionFor({ratio:'16:9',width:1280,locked:true,availableWidth:801.5});
+ok(p.displayWidth===802&&p.displayHeight===451,'801.5 wird 802');
+const manual=previewResolutionFor({ratio:'4:3',width:1000,height:777,locked:false,availableWidth:500});
+ok(manual.displayHeight===389,'388.5 wird 389');
+console.log('online198-rounding',n,'ok');

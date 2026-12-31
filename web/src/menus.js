@@ -6,20 +6,20 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-197';
+import { MAPS } from './maps.js?v=online-198';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor,
   MENU_SOUND_POLICY, menuSoundForScreen }
-  from './music.js?v=online-197';
+  from './music.js?v=online-198';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-197';
+  from './device-tts.js?v=online-198';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-197';
+  from './art.js?v=online-198';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-197';
+  from './chat.js?v=online-198';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -34,7 +34,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-197';
+  from './online.js?v=online-198';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -80,13 +80,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-197';
+  from './autosave.js?v=online-198';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-197';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-198';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-197';
+  disconnectDirectController } from './direct-controller.js?v=online-198';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -182,7 +182,7 @@ const selection = Object.assign({
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', youtubeParallel:false,
-  youtubeMode:false, // Leon online-197: Standard Aus, Knopf versteckt
+  youtubeMode:false, // Leon online-198: Standard Aus, Knopf versteckt
   youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null,
   youtubeMiniPosByOrientation:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
@@ -1297,7 +1297,7 @@ function confirmPortrait(id){
     `.char-card[data-char="${id}"]`);
   const c=card?.querySelector('canvas');
   // Peace-Position bleibt nur auf der gewaehlten Karte,
-  // andere Karten zurueck ins Idle (Leon online-197).
+  // andere Karten zurueck ins Idle (Leon online-198).
   charCardsEl?.querySelectorAll('canvas').forEach(o=>{
     if(o!==c) delete o._confirmStart;});
   if(c) c._confirmStart=(typeof performance!=='undefined'
@@ -1390,7 +1390,7 @@ function difficultyBoltSvg(){
     'stroke-linejoin="round"/></svg>';
 }
 function playDifficultySound(level){
-  // Andere Menues nur dumpfes Falten (online-197).
+  // Andere Menues nur dumpfes Falten (online-198).
   playMenuSound('page-fold');
 }
 function renderDifficulty(){
@@ -1921,7 +1921,7 @@ function refreshYoutubeMode(){
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
   const modeOn=selection.youtubeMode===true;
-  // Leon online-197: YouTube Mode Aus = Knopf und Miniplayer
+  // Leon online-198: YouTube Mode Aus = Knopf und Miniplayer
   // immer versteckt, egal welcher Altzustand gespeichert war.
   toggle?.classList.toggle('hidden',!modeOn);
   toggle?.setAttribute('aria-hidden',String(!modeOn));
@@ -5082,7 +5082,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-197'});
+    clientId:onlineClientId,version:'online-198'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -8179,11 +8179,11 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-197',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-198',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 
-// Map Editor (Leon online-197): Overlay-Modul, Palette aus
+// Map Editor (Leon online-198): Overlay-Modul, Palette aus
 // Registry, eigene Maps/Mods/Charaktere als Daten.
-import('./editor.js?v=online-197').then(ed => {
+import('./editor.js?v=online-198').then(ed => {
   ed.initMapEditor({
     selection, saveSelection,
     onPlay: (customMap, customCharacter) => {

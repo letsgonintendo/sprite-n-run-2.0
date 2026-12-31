@@ -5,7 +5,7 @@ import { ASSET_VERSION, seqForState, attackPoseFor,
   ATTACK_POSE_SPEC, GAIT_PHASE_SPEC, CHAR_FRAME_BOX,
   atlasFor, modelBoxFor, frameForState } from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-197','Version online-197');
+ok(ASSET_VERSION==='online-198','Version online-198');
 // Beine/Arme wechseln sichtbar Position (Leon-Korrektur)
 for(const [state,b1,b2] of [['run',104,105],['sprint',106,107]]){
   const seq=seqForState('leon',state);

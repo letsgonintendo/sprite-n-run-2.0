@@ -478,7 +478,7 @@ export const MENU_SOUND_SPEC = Object.freeze({
   'chat-receive':  [[88, 0, 0.26, 'bells', 0.5], [81, 0.08, 0.34, 'harp', 0.65]],
   'chat-tts':      [[76, 0, 0.28, 'woodwind', 0.7], [83, 0.08, 0.28, 'woodwind', 0.7],
                     [88, 0.16, 0.42, 'bells', 0.5]],
-  // Tastenbelegung (Leon online-197): froehlicher Dreiton
+  // Tastenbelegung (Leon online-198): froehlicher Dreiton
   // aufsteigend, kurz versetzt, harmonisch ueberlappend
   // wie ein Ton (C-E-G, je 55 ms versetzt).
   'bind-triad':    [[72, 0, 0.24, 'harp', 0.75],
@@ -486,7 +486,7 @@ export const MENU_SOUND_SPEC = Object.freeze({
                     [79, 0.11, 0.30, 'marimba', 0.7]],
 });
 
-// online-197 Sound-Policy (Leon): Button-Press im Spiel
+// online-198 Sound-Policy (Leon): Button-Press im Spiel
 // macht keinen Sound. Nur Auswaehlen im Hauptmenue hat
 // einen Bestaetigungston. Alle anderen Menues nur ein
 // dumpfes Falten zwischen Seiten.
