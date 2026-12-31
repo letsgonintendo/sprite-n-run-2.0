@@ -28,32 +28,35 @@ const idxOf=(p)=>{const st=animStateFor(p),pr=animProgressFor(p);
 for(const kind of Object.keys(FIGHT.attacks)){
  const c=FIGHT.attacks[kind],actEnd=c.windup+c.active;
  const tot=TOT[kind]??attackRecoverySeconds(kind);
- const ph=seqForState('leon',animStateFor(mk(kind,0))).length/3;
+ const _len=seqForState('leon',animStateFor(mk(kind,0))).length;
+ const ph=_len/3;
+ // online-171: 16 Schritte Phasen 5/6/5 (Grenzen 4|5,10|11)
+ const B=_len===16?[4,5,10,11,15]:[ph-1,ph,2*ph-1,2*ph,3*ph-1];
  if(c.windup>0){const a=idxOf(mk(kind,c.windup*0.25));
-  ok(a.i===(ph>=3?1:0),kind+' startup lead/Zwischenbild '+a.i);
+  ok(a.i===(_len>=12?1:0),kind+' startup lead/Zwischenbild '+a.i);
   const b=idxOf(mk(kind,c.windup*0.98));
-  ok(b.i===ph-1,kind+' startup-end lead-end (kein Key-Steal) '+b.i);}
+  ok(b.i===B[0],kind+' startup-end lead-end (kein Key-Steal) '+b.i);}
  const act=idxOf(mk(kind,c.windup+0.001));
  const whirl=kind==='upwhirl'||kind==='sidewhirl';
  if(whirl)ok(act.f===0&&act.pr<0.1,kind+' Bohrer Active-Start '+act.pr);
- else ok(act.i===ph,kind+' active-start key-start '+act.i+' '+act.st);
+ else ok(act.i===B[1],kind+' active-start key-start '+act.i+' '+act.st);
  const actE=idxOf(mk(kind,actEnd-0.001));
  if(whirl)ok(actE.f===0&&actE.pr>0.9,kind+' Bohrer Active-Ende '+actE.pr);
- else ok(actE.i===2*ph-1,kind+' active-end key-end (kein Follow-Steal) '+actE.i);
+ else ok(actE.i===B[2],kind+' active-end key-end (kein Follow-Steal) '+actE.i);
  if(tot>0){const rec=idxOf(mk(kind,actEnd+0.001));
   // Screw/Ball: Frame folgt ballSpin, Sequenz hat Duplikate;
   // Phase wird ueber den Progress geprueft.
   if(kind==='screw')ok(rec.pr>=2/3&&rec.pr<1,'screw recovery Progress-Drittel '+rec.pr);
   else if(whirl)ok(rec.f===0&&rec.pr===1,kind+' Bohrer Recovery laeuft aus');
-  else ok(rec.i===2*ph,kind+' recovery-start follow-start '+rec.i);
+  else ok(rec.i===B[3],kind+' recovery-start follow-start '+rec.i);
   // Nach cfg.time (attackT um), Recovery laeuft noch:
   const lateAge=Math.min(actEnd+tot-0.01,Math.max(c.time+0.01,actEnd+tot*0.6));
   if(lateAge>c.time&&lateAge<actEnd+tot){const late=idxOf(mk(kind,lateAge));
-   ok(late.st===act.st&&(whirl?late.f===0:late.i>=2*ph),
+   ok(late.st===act.st&&(whirl?late.f===0:late.i>=B[3]),
     kind+' recovery nach cfg.time kein Idle '+late.st+'/'+late.i);}
   const end=idxOf(mk(kind,actEnd+tot-0.01));
   if(whirl)ok(end.f===0,kind+' Bohrer Recovery-Ende gerade Pose');
-  else if(kind!=='screw')ok(end.i===3*ph-1,kind+' recovery-end follow-end '+end.i);
+  else if(kind!=='screw')ok(end.i===B[4],kind+' recovery-end follow-end '+end.i);
   const done=mk(kind,actEnd+tot+0.01);
   ok(animStateFor(done)==='idle',kind+' nach Recovery idle');}
 }
@@ -62,13 +65,13 @@ for(const kind of Object.keys(FIGHT.attacks)){
  ok(animStateFor(mk('bomb',0.40))==='idle','bomb danach idle');}
 // Grab-Variante Dash: Recovery laenger als cfg.time/cooldown
 {const p=mk('grab',0.70,{recoveryT:0.86-0.70,recoveryTotal:0.86-0.23});
- const a=idxOf(p);ok(a.st==='grab'&&a.i===11,'dash-grab recovery follow-end 12 Schritte '+a.st+'/'+a.i);}
+ const a=idxOf(p);ok(a.st==='grab'&&a.i===15,'dash-grab recovery follow-end 16 Schritte '+a.st+'/'+a.i);}
 // Hold-Steal: innerhalb Phase ja, ueber Grenze nein
-// online-170: 12 Schritte (4/Phase) mit Zwischenbildern
-ok(frameForState('leon','ftilt',0,0.13)===31,'steal lead->Zwischenbild');
+// online-171: 16 Schritte (Phasen 5/6/5) mit Zwischenbildern
+ok(frameForState('leon','ftilt',0,0.13)===26,'steal lead->Zwischenbild');
 ok(frameForState('leon','ftilt',0,0.32)===19,'kein steal lead->key');
 ok(frameForState('leon','ftilt',0,0.65)===24,'kein steal key->follow');
-ok(frameForState('leon','ftilt',0,0.80)===35,'follow steal vor Idle-Auslauf');
+ok(frameForState('leon','ftilt',0,0.80)===52,'follow Zwischenbild vor Idle-Auslauf');
 ok(atlasFrameHoldSteal(leonFrameBlend('ftilt',0,0.32))===19,'blend kein Grenz-Steal');
 // Hurtbox folgt exakt dem gezeichneten Frame (alle Phasen,
 // Stichprobe Moves x Charaktere, ohne Slide/Whirl/Ball-Formen)

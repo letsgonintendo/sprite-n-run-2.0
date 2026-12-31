@@ -5,22 +5,22 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,handAnchorFor,gaitFrameTime}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-170','Version');
+ok(ASSET_VERSION==='online-171','Version');
 // Echte Zwischenbilder: Run/Sprint/Pound/Grab/Slide/Dodge
-// 6 Key -> 12 Schritte (4 je Phase), Jump/Fall 3 Key -> 12.
+// 6 Key -> 16 Schritte, Jump/Fall 3 Key -> 16.
 const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
   pound:[60,61,62,63,64,65],grab:[66,67,68,69,70,71],
   slide:[54,55,56,57,58,59],dodge:[78,79,80,81,82,83]};
 for(const id of CHAR_IDS){
  for(const [st,keys] of Object.entries(KEYS)){
   const seq=seqForState(id,st);
-  ok(seq.length===12,id+' '+st+' 12 Schritte '+seq);
-  ok([0,2,4,6,8,10].map(i=>seq[i]).join()===keys.join(),
+  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
+  ok([0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join(),
      id+' '+st+' Key-Frames '+seq);
   const ib=MOVE_INBETWEEN[id][st];
-  ok(seq[1]===ib[0]&&seq[3]===ib[3]&&seq[5]===ib[1]&&seq[7]===ib[4]&&seq[9]===ib[2]&&seq[11]===ib[5],
+  ok(ib.length===10&&seq[1]===ib[0]&&seq[4]===ib[3]&&seq[7]===ib[1]&&seq[9]===ib[4]&&seq[12]===ib[2]&&seq[15]===ib[5]&&seq[2]===ib[6]&&seq[6]===ib[7]&&seq[10]===ib[8]&&seq[14]===ib[9],
      id+' '+st+' Zwischenbilder');
-  ok(new Set(seq).size===12,id+' '+st+' keine Duplikate '+seq);
+  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
   // Envelope neu gemessen: max Frame-Breite/Hoehe der Sequenz
@@ -32,10 +32,10 @@ for(const id of CHAR_IDS){
  }
  for(const [st,keys] of [['jump',[18,19,20]],['fall',[21,22,23]]]){
   const seq=seqForState(id,st);
-  ok(seq.length===12,id+' '+st+' 12 Schritte '+seq);
-  ok([seq[0],seq[4],seq[8]].join()===keys.join(),
+  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
+  ok([seq[0],seq[5],seq[11]].join()===keys.join(),
      id+' '+st+' Key-Frames '+seq);
-  ok(new Set(seq).size===12,id+' '+st+' keine Duplikate '+seq);
+  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
   const si=CHAR_STATE_ORDER.indexOf(st);
@@ -44,7 +44,7 @@ for(const id of CHAR_IDS){
      CHAR_STATE_BOX[id][si][1]===Math.max(...fb.map(b=>b[1])),
      id+' '+st+' Envelope');
  }
- ok(seqForState(id,'jump')[11]===21,id+' Jump-Auslauf Fall-Start');
+ ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Bohrer gerade, keine Kugel, 180 sofort (whirlVis basic)
  ok(frameForState(id,'upwhirl',0,0.5)===0,id+' Bohrer gerade');
  ok(frameForState(id,'sidewhirl',0,0.5)===0,id+' Bohrer Seite');
@@ -57,12 +57,12 @@ for(const id of CHAR_IDS){
     id+' Grab-Hold Key');
  // Pound: Schwebe Lead, Sturz Key-Zwischenbild
  ok(frameForState(id,'pound',0,0)===60,id+' Pound Schwebe Start');
- ok(frameForState(id,'pound',0,0.5)===seqForState(id,'pound')[6],
+ ok(frameForState(id,'pound',0,0.5)===seqForState(id,'pound')[8],
     id+' Pound Sturz');
 }
-// Gait: ein Zyklus = 12 Schritte, distanzbasiert
-ok(Math.abs(gaitFrameTime('run',Math.PI*2)*16-12)<1e-9,'Gait 12 Run');
-ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*20-12)<1e-9,'Gait 12 Sprint');
+// Gait: ein Zyklus = 16 Schritte, distanzbasiert
+ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
+ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*26.67-16)<1e-9,'Gait 16 Sprint');
 // Schwache Posen neu generiert: keine Duplikate mehr
 ok(CHAR_FRAME_BOX.magierin[57][0]!==CHAR_FRAME_BOX.magierin[56][0]||
    CHAR_FRAME_BOX.magierin[57][1]!==CHAR_FRAME_BOX.magierin[56][1],

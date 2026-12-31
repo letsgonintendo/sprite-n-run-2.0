@@ -11,7 +11,7 @@ ok(CHAR_POSE_SEQ.roboter.ftilt.join()=='30,31,32,33,34,35','Roboter Ftilt Arm');
 ok(CHAR_POSE_SEQ.roboter.dodge.join()=='78,79,80,81,82,83','Roboter Dodge Rolle');
 // Alle 19: Run/Sprint/Grab/Neutralkick volle eigene Phasen
 for(const id of CHAR_IDS){
- ok(seqForState(id,'run').length===12&&[0,2,4,6,8,10].map(i=>seqForState(id,'run')[i]).join()=='6,7,8,9,10,11',id+' Run alle 12 Schritte');
- ok(seqForState(id,'sprint').length===12&&[0,2,4,6,8,10].map(i=>seqForState(id,'sprint')[i]).join()=='12,13,14,15,16,17',id+' Sprint alle 12 Schritte');
+ ok(seqForState(id,'run').length===16&&[0,3,5,8,11,13].map(i=>seqForState(id,'run')[i]).join()=='6,7,8,9,10,11',id+' Run alle 16 Schritte');
+ ok(seqForState(id,'sprint').length===16&&[0,3,5,8,11,13].map(i=>seqForState(id,'sprint')[i]).join()=='12,13,14,15,16,17',id+' Sprint alle 16 Schritte');
 }
 console.log('online154',n,'ok');

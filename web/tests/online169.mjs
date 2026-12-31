@@ -5,21 +5,21 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,LEON_ANIM_FPS,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-170','Version');
-// Rest-States 12 Schritte, Key-Frames an fester Position,
+ok(ASSET_VERSION==='online-171','Version');
+// Rest-States 16 Schritte, Key-Frames an fester Position,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
-const KEYS={idle:[[0,2,4,6,8,10],[0,1,2,3,4,5]],
- duck:[[0,4,8],[72,73,74]],shield:[[0,4,8],[75,76,77]],
- victory:[[0,4,8],[90,91,92]],drink:[[0,4,8],[93,94,95]],
- hurt:[[0,4,8,11],[84,85,86,0]],wall:[[0,11],[18,19]],
- ball:[[0,1,4,6,9],[78,79,80,81,82]],
- screw:[[0,1,4,6,9],[78,79,80,81,82]]};
+const KEYS={idle:[[0,3,5,8,11,13],[0,1,2,3,4,5]],
+ duck:[[0,5,11],[72,73,74]],shield:[[0,5,11],[75,76,77]],
+ victory:[[0,5,11],[90,91,92]],drink:[[0,5,11],[93,94,95]],
+ hurt:[[0,5,11,15],[84,85,86,0]],wall:[[0,15],[18,19]],
+ ball:[[0,1,5,8,12],[78,79,80,81,82]],
+ screw:[[0,1,5,8,12],[78,79,80,81,82]]};
 for(const id of CHAR_IDS){
  for(const [st,[pos,keys]] of Object.entries(KEYS)){
   const seq=seqForState(id,st);
-  ok(seq.length===12,id+' '+st+' 12 Schritte '+seq);
-  ok(new Set(seq).size===12,id+' '+st+' keine Duplikate '+seq);
-  if(!(st==='duck'&&seq[4]!==73)) // 2-Key-Duck (Fragment raus)
+  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
+  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  if(!(st==='duck'&&seq[5]!==73)) // 2-Key-Duck (Fragment raus)
    ok(pos.map(i=>seq[i]).join()===keys.join(),
       id+' '+st+' Key-Frames '+seq);
   for(const fr of seq)
@@ -32,24 +32,24 @@ for(const id of CHAR_IDS){
       id+' '+st+' Envelope '+CHAR_STATE_BOX[id][si]);
   }
  }
- // Ladder = Run-12-Schritt, Ball/Screw ohne Stand-Frame 83
+ // Ladder = Run-16-Schritt, Ball/Screw ohne Stand-Frame 83
  ok(seqForState(id,'ladder').join()===seqForState(id,'run').join(),
-    id+' Ladder=Run 12 Schritte');
+    id+' Ladder=Run 16 Schritte');
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- // Ball-Frame folgt Spin feiner (pi/6, 12 Schritte/Drehung)
+ // Ball-Frame folgt Spin feiner (pi/8, 16 Schritte/Drehung)
  ok(frameForState(id,'ball',0,null,0)===78,id+' Ball Spin 0');
- ok(frameForState(id,'ball',0,null,Math.PI/6)===
-    seqForState(id,'ball')[1],id+' Ball Spin pi/6');
- ok(frameForState(id,'screw',0,null,Math.PI/3)===
-    seqForState(id,'screw')[2],id+' Screw Spin pi/3');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===
+    seqForState(id,'ball')[1],id+' Ball Spin pi/8');
+ ok(frameForState(id,'screw',0,null,Math.PI/4)===
+    seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Zyklische States schliessen ohne Loop-Sprung/Ping-Pong
  for(const st of ['idle','duck','shield']){
   const fps=LEON_ANIM_FPS[st],seq=seqForState(id,st);
-  const got=Array.from({length:12},(_,i)=>
+  const got=Array.from({length:16},(_,i)=>
     frameForState(id,st,i/fps+0.01));
   ok(got.join()===seq.join(),id+' '+st+' zyklisch '+got);
-  ok(frameForState(id,st,12/fps+0.01)===seq[0],
+  ok(frameForState(id,st,16/fps+0.01)===seq[0],
      id+' '+st+' Loop schliesst');
  }
  // Hurt endet im Idle-Auslauf, Wall folgt Progress
@@ -68,7 +68,7 @@ for(const id of CHAR_IDS){
 for(const [id,fr] of [['mori',73],['bollec',73],['ritter',74],
     ['samurai',74]])
  ok(!seqForState(id,'duck').includes(fr),id+' Duck'+fr+' Fragment raus');
-ok(seqForState('piratin','duck')[4]===73,'Piratin Duck73 neu Key');
+ok(seqForState('piratin','duck')[5]===73,'Piratin Duck73 neu Key');
 // Neu generierte Posen: Boxen gemessen, kein Zell-Cut
 for(const [id,fr] of [['marek',55],['magierin',73],['cowboy',73],
     ['piratin',73],['wikingerin',58],['samurai',56],
@@ -83,8 +83,8 @@ ok(CHAR_FRAME_BOX.marek[55][0]>CHAR_FRAME_BOX.marek[54][0],
 ok(CHAR_FRAME_BOX.magierin[73][1]>CHAR_FRAME_BOX.magierin[72][1],
    'Magierin Duck73 lesbar hoeher als Blob 72');
 // FPS: Zyklusdauer erhalten
-ok(LEON_ANIM_FPS.idle===9.33&&LEON_ANIM_FPS.duck===16&&
-   LEON_ANIM_FPS.shield===14.67&&LEON_ANIM_FPS.ladder===24,'FPS 12 Schritte');
+ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
+   LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32,'FPS 16 Schritte');
 for(const id of CHAR_IDS){
  const f=fs.readFileSync(new URL(
    `../assets/chars/${id}-atlas.webp`,import.meta.url));
