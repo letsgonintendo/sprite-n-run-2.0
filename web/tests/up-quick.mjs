@@ -78,8 +78,9 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
  const vis=upWhirlVisual(p);
  ok(p.attackKind==='upwhirl'&&vis.active&&vis.zDeg===180&&vis.vertical,
   'gerade hoch naechster Frame exakt 180 Grad vertikal');
- ok(vis.armsStraight&&vis.vortexAngle===vis.zAngle&&
-  vis.vortexScaleX===vis.scaleX,'Arme gerade, Wirbel exakt gleicher Winkel');
+ ok(vis.armsTucked&&vis.legsExtended&&!vis.ballForm&&vis.instant180&&
+  vis.vortexAngle===vis.zAngle&&vis.vortexScaleX===vis.scaleX,
+  'Bohrer: Arme angelegt, Beine gestreckt, keine Kugel, 180 sofort');
  const box=attackHitboxes(p)[0],body=playerBodyBox(p);
  ok(Math.abs(box.w-body.w)<0.01&&Math.abs(box.h-body.h)<0.01,
   'Hitbox folgt gedrehtem Character-Modell');
@@ -91,8 +92,9 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
  ok(foe.percent===136,'4 Drehungen exakt -14% percent='+foe.percent);
  ok(p.upWhirlHitsDone===4&&p.upWhirlHitMask===15,'alle 4 Drehungen getroffen');
  ok(foe.vx>250,'letzter Sweetspot schleudert weg vx='+foe.vx);
- ok(!upWhirlVisual(p).active&&upWhirlVisual(p).zDeg===0,
-  'danach sofort wieder gerade');
+ ok(!upWhirlVisual(p).active&&
+  (!upWhirlVisual(p).visualActive||upWhirlVisual(p).inRecovery),
+  'danach keine Treffer-Active, Rotation laeuft in Recovery aus');
  ok(s.moveSoundQueue.filter(k=>k==='upwhirl').length>=3,
   'Wirbel-Sounds je Drehung');
  ok(s.moveSoundQueue.includes('upwhirlfinisher'),'Finisher-Sound');

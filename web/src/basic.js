@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-163';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-164';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -22,9 +22,9 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime,
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
-  CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
+  CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-163';
+  from './art.js?v=online-164';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -37,13 +37,13 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState,
   gaitFrameTime, seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
-  handAnchorFor, MODEL_BOX_SPEC };
+  HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-163';
-import { directPad } from './direct-controller.js?v=online-163';
+  from './online.js?v=online-164';
+import { directPad } from './direct-controller.js?v=online-164';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-163';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-164';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2079,7 +2079,7 @@ export function animStateFor(p, state = null) {
     return 'victory';
   if (p.coffinT > 0) return 'ko';
   if (p.shieldBreakT > 0) return 'dizzy';
-  // Letzte Runde online-163: Eingewickelt/Gestunnt hatte
+  // Letzte Runde online-164: Eingewickelt/Gestunnt hatte
   // keinen State - Grab-Opfer (vx=vy=0) stand in Idle-Pose,
   // Clash-/Can-/Throw-/Screw-Stun lief in Run/Fall weiter,
   // obwohl keine Aktion moeglich ist. Dizzy = betaeubt.
@@ -2088,7 +2088,7 @@ export function animStateFor(p, state = null) {
       (p.screwStunT || 0) > 0) return 'dizzy';
   if (kind === 'slide') return 'slide';
   if (kind === 'screw') return 'screw'; // vor football!
-  // online-163: Kanten-Vorwaertsrolle wird als Ball
+  // online-164: Kanten-Vorwaertsrolle wird als Ball
   // gezeichnet (r=footballR), State war aber 'run' -
   // Online-Peer sah Lauf-Sprite, Hurtbox war Modellbox.
   if (p.football || p.doubleBall || p.ledgeRollT > 0)
@@ -2192,6 +2192,12 @@ export function animProgressFor(p, state = null) {
   const atkState = p.attackKind === 'jab' ? 'neutralkick'
     : p.attackKind === 'missile' ? 'rocket'
     : p.attackKind === 'charge' ? 'fire' : p.attackKind;
+  // Whirl-Progress ueber volle Active (+Recovery-Auslauf),
+  // nicht nur mittleres Phasen-Drittel.
+  if (st === 'upwhirl' || st === 'sidewhirl') {
+    const v = upWhirlVisual(p);
+    return v.active ? v.progress
+      : v.inRecovery ? 1 : attackPhaseProgress(p); }
   if (st === atkState) return attackPhaseProgress(p);
   return null;
 }
@@ -2215,7 +2221,7 @@ export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
   return t;
 }
 export function playerBodyBox(pl, x = pl.x, state = null) {
-  // online-163: Ledge-Roll-Ball = sichtbarer Ball (r=20),
+  // online-164: Ledge-Roll-Ball = sichtbarer Ball (r=20),
   // nicht die 59x107-Modellbox des Lauf-States.
   if (pl.ledgeRollT > 0 && !pl.football) {
     const r = ATTACK_SPEC.footballR;
@@ -2228,9 +2234,9 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
       w: r * 2, h: r * 2 };
   }
   const whirl = upWhirlVisual(pl);
-  if (whirl.active) return {
+  if (whirl.visualActive) return {
     x: x + pl.w / 2 - whirl.bounds.w / 2,
-    y: pl.y + pl.h / 2 - whirl.bounds.h / 2,
+    y: whirl.centerY - whirl.bounds.h / 2,
     w: whirl.bounds.w, h: whirl.bounds.h };
   if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
   // State mitgeben (naechste Runde online-136): Draw nutzt
@@ -2907,13 +2913,27 @@ export function upWhirlVisual(p) {
   const age = (p?.attackKind === 'upwhirl' || side) && p.attackT > 0
     ? cfg.time - p.attackT : -1;
   const active = age >= 0 && age < cfg.active;
-  const progress = active ? Math.max(0, Math.min(1, age / cfg.active)) : 0;
+  // online-164: Progress ueber die volle Active; in der
+  // Recovery laeuft die Rotation aus (eine langsame
+  // Zusatzdrehung, Z-Winkel zurueck auf aufrecht), statt
+  // hart auf Idle zu springen. Treffer nur in Active.
+  const recTotal = (p?.attackKind === 'upwhirl' || side)
+    ? (p.recoveryTotal ?? attackRecoverySeconds(p.attackKind)) : 0;
+  const recRem = (p?.attackKind === 'upwhirl' || side)
+    ? attackRecoveryRemaining(p) : 0;
+  const inRecovery = !active && recRem > 0 && recTotal > 0;
+  const recoveryProgress = inRecovery
+    ? Math.max(0, Math.min(1, 1 - recRem / recTotal)) : 0;
+  const visualActive = active || inRecovery;
+  const progress = active ? Math.max(0, Math.min(1, age / cfg.active))
+    : inRecovery ? 1 : 0;
   const rotation = active ? Math.min(ATTACK_SPEC.upWhirlRotations - 1,
     Math.floor(progress * ATTACK_SPEC.upWhirlRotations)) : -1;
-  const yAngle = progress * Math.PI * 2 * ATTACK_SPEC.upWhirlRotations *
-    (p?.face || 1);
+  const recEase = 1 - Math.pow(1 - recoveryProgress, 2);
+  const yAngle = (progress * ATTACK_SPEC.upWhirlRotations +
+    (inRecovery ? recEase : 0)) * Math.PI * 2 * (p?.face || 1);
   const cosY = Math.cos(yAngle);
-  const scaleX = active ? Math.sign(cosY || 1) *
+  const scaleX = visualActive ? Math.sign(cosY || 1) *
     Math.max(0.18, Math.abs(cosY)) : 1; // Kanten-Frame ueberspringen
   const spinAngle = Number.isFinite(p?.spinAngleDeg)
     ? Math.max(ATTACK_SPEC.spinDownDiagonalDeg,
@@ -2921,8 +2941,9 @@ export function upWhirlVisual(p) {
     : (side ? ATTACK_SPEC.spinHorizontalDeg
         : ATTACK_SPEC.spinVerticalDeg);
   const spinSide = p?.spinSide || (side ? (p?.face || 1) : 0);
-  const zDeg = active
-    ? (spinSide ? -spinSide * spinAngle : 180) : 0;
+  const zDeg = visualActive
+    ? (spinSide ? -spinSide * spinAngle : 180) *
+      (inRecovery ? 1 - recEase : 1) : 0;
   const z = zDeg * Math.PI / 180;
   const _mb = modelBoxFor(p?.charId, 'idle'); // Koerpermasse vor Z-Rotation, Wirbel-Envelope waere quadratisch
   const modelW = _mb.w * Math.abs(scaleX);
@@ -2931,11 +2952,18 @@ export function upWhirlVisual(p) {
     Math.abs(modelH * Math.sin(z));
   const boundsH = Math.abs(modelW * Math.sin(z)) +
     Math.abs(modelH * Math.cos(z));
-  return { active, age, progress, rotation,
+  // Rotationszentrum = Sprite-Mitte (Inhalt), nicht Physik-Mitte.
+  const centerY = (p?.y ?? 0) + (p?.h ?? 96) - _mb.h / 2;
+  return { active, visualActive, inRecovery, recoveryProgress,
+    age, progress, rotation, centerY,
     rotations: ATTACK_SPEC.upWhirlRotations,
     damagePerRotation: ATTACK_SPEC.upWhirlDamage,
     zDeg, zAngle: z, yAngle, scaleX, depth: Math.sin(yAngle),
-    armsStraight: active, feetTowardFace: active,
+    // Bohrer-Spin (Leon online-164): keine Kugel, Arme
+    // angelegt, Beine gestreckt, 180 Grad sofort.
+    armsTucked: visualActive, legsExtended: visualActive,
+    ballForm: false, instant180: active && spinAngle === 180,
+    feetTowardFace: active,
     vortexAngle: z, vortexScaleX: scaleX,
     bounds: { w: boundsW, h: boundsH },
     straightAfter: !active, horizontal: active && spinAngle === 90,
@@ -3130,7 +3158,7 @@ export function attackHitboxes(p) {
     case 'upwhirl': case 'sidewhirl': { // Hitbox = gedrehtes Modell (145°/horizontal + Y)
       const vis = upWhirlVisual(p);
       if (!vis.active) return [];
-      const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+      const cx = p.x + p.w / 2, cy = vis.centerY;
       return [{ x: cx - vis.bounds.w / 2, y: cy - vis.bounds.h / 2,
         w: vis.bounds.w, h: vis.bounds.h, dir: f,
         tipX: cx + f * vis.bounds.w / 2, tipY: cy,
@@ -4175,7 +4203,7 @@ export function portalPairsForMap(map, pairCount = 0) {
     for (const [spawnDist, nearDist] of [[5, 6], [4, 4],
         [2, 2.1], [0, 2.1]]) {
       let best = null, bestScore = 1e9;
-      // Loop-Abstand (letzte Runde online-163): Math.abs
+      // Loop-Abstand (letzte Runde online-164): Math.abs
       // sah tx=0,5 und tx=W-0,5 als weit entfernt, obwohl
       // sie ueber den Map-Loop Nachbarn sind - Ice/Night/
       // Cyber/Christmas hatten bei 5 Paaren zwei Portale
@@ -8657,7 +8685,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botFoeShieldT = 0.9;
   else me._botFoeShieldT = Math.max(0,
     (me._botFoeShieldT || 0) - dt);
-  // Clash-Gedaechtnis (letzte Runde online-163): Night
+  // Clash-Gedaechtnis (letzte Runde online-164): Night
   // Seed 777 - Bot10/9 standen nebeneinander und clashen
   // denselben Uppercut alle ~0,65 s, 4,55 s Stillstand,
   // weil beide nach dem Clash exakt dieselbe Entscheidung
@@ -8821,7 +8849,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
     }
-    // online-163: Ziel auf/ueber der Exit-Plattform (Ice
+    // online-164: Ziel auf/ueber der Exit-Plattform (Ice
     // Seed512 Sprite 70,1): Bot sprang kurz vor dem Leiter-
     // Top seitlich ab (Ziel im +-Fenster), fiel zurueck und
     // loopte ~7 s statt oben auszusteigen. Bis zum Exit
@@ -12605,13 +12633,15 @@ if (typeof document !== 'undefined') {
       };
       if (grabBehind) drawGrabFx(); else drawCannonFx();
       ctx.save();
-      if (whirlVis.active) {
+      if (whirlVis.visualActive) {
         // Naechster Frame sofort 145 Grad Z, keine Zwischen-
         // bilder; Y-Drehung + Wirbel exakt gleicher Winkel.
-        ctx.translate(cx, y + p.h / 2);
+        // Rotationszentrum = Sprite-Mitte (online-164)
+        const _wcy = y + (whirlVis.centerY - p.y);
+        ctx.translate(cx, _wcy);
         ctx.rotate(whirlVis.zAngle);
         ctx.transform(whirlVis.scaleX, 0, 0, 1, 0, 0);
-        ctx.translate(-cx, -(y + p.h / 2));
+        ctx.translate(-cx, -_wcy);
         ctx.save();
         ctx.lineCap = 'round';
         // Bohr-Wirbel (Leon online-115, Sakurai/Ken): 5
@@ -12649,7 +12679,7 @@ if (typeof document !== 'undefined') {
       const paperVis = neutralPose?.active
         ? { active:true, scaleX:neutralPose.scaleX, depth:neutralPose.depth }
         : boundTurn || paperTurnVisual(p);
-      if (!whirlVis.active && !dodgeVis.active && (paperVis.active ||
+      if (!whirlVis.visualActive && !dodgeVis.active && (paperVis.active ||
           Math.abs(paperVis.scaleX) < 0.999)) {
         // Paper-Look: Y-Drehung wie Dodge, Kanten-Frame
         // uebersprungen, immer teilweise sichtbar (Leon).
@@ -12657,7 +12687,7 @@ if (typeof document !== 'undefined') {
         ctx.transform(paperVis.scaleX, 0, 0, 1, 0, 0);
         ctx.translate(-(cx - lean), -(y + p.h / 2));
       }
-      if (!whirlVis.active && dodgeVis.active) {
+      if (!whirlVis.visualActive && dodgeVis.active) {
         // Echte Y-Achsen-Drehung in den Raum hinein (Leon):
         // nur der Character selbst wird schmal/Kante/Rueckseite,
         // keine X-Rotation und keine Ballform.
@@ -12873,7 +12903,9 @@ if (typeof document !== 'undefined') {
         // online-130 Lasso-Anker: Griff an der gemessenen
         // Atlas-Greifhand (HAND_ANCHOR je Charakter), nicht
         // am Rig-Punkt daneben; Fussanker = y+h.
-        const _ha = handAnchorFor(p.charId);
+        const _ha = handAnchorFor(p.charId,
+          frameForState(p.charId, 'grab', state.t,
+            animProgressFor(p, state)));
         const gripPt = { x: cx + f * _ha.dx, y: y + p.h + _ha.dy };
         let tipPt, taut = 0, wrap = false, wrapSprite = null;
         const lassoTarget = p.spriteLassoMode
@@ -13377,7 +13409,7 @@ if (typeof document !== 'undefined') {
     const theme = activeMap.theme || {};
     const killVis = killFxVisual(state);
     if (copyX || copyY) {
-      // Foto-Loop-Kopie: Hintergrund nur einmal (Kopie 0) zeichnen
+      // Loop-Kopie (Foto/Wrap): Hintergrund nur einmal (Kopie 0)
     } else if (killVis.active && !photoCam.active) {
       // Map komplett schwarz, Hintergrund flackert dahinter
       // wie bei einem Blitzeinschlag (Leon).
@@ -13442,7 +13474,7 @@ if (typeof document !== 'undefined') {
       const shake = { x: ks.x + hs.x, y: ks.y + hs.y };
       ctx.translate(view.w/2 + shake.x, view.h/2 + shake.y);
       ctx.scale(z, z);
-      ctx.translate(-centerPreX, -centerPreY);
+      ctx.translate(-centerPreX + copyX, -centerPreY + copyY);
       drawWorld.killZoom = z; drawWorld.killCenterX = centerPreX;
       drawWorld.killCenterY = centerPreY;
     }
@@ -14763,7 +14795,17 @@ if (typeof document !== 'undefined') {
         for (let iy = -ny; iy <= ny; iy++)
           for (let ix = -nx; ix <= nx; ix++)
             drawWorld(cam, camYv, ix * WORLD.w, iy * WORLD.h);
-      } else drawWorld(cam, camYv);
+      } else {
+        // Wrap (online-164): Weltobjekte in 3 Perioden-Kopien,
+        // wenn das FOV mehr als eine Weltbreite zeigt - sonst
+        // fehlten Gegner/Items/Projektile in der Nachbarperiode
+        // (Spieler hatten schon 3 Kopien in drawDummy).
+        const _z = clampFov(graphics.zoom, graphics.orientation);
+        if (view.w / _z > WORLD.w * 0.72) {
+          for (const ix of [-1, 0, 1])
+            drawWorld(cam, camYv, ix * WORLD.w, 0);
+        } else drawWorld(cam, camYv);
+      }
       if (viewports.length > 1) {
         // Beschriftung der eigenen Haelfte: Character + Geraet
         const pl = state.players[vp.player];
@@ -15892,7 +15934,8 @@ if (typeof document !== 'undefined') {
     // (Auswahl hat es meist schon getan, hier das Netz fuer
     // Online/Random/Rematch mit den echten Match-Daten).
     try { preloadMatchAssets({ deco: state.map?.theme?.deco,
-      characters: state.players.map(pl => pl.charId) }); } catch {}
+      characters: [...state.players.map(pl => pl.charId),
+        ...(state.enemies || []).map(e => e.charId)] }); } catch {}
     syncSoundSeen(); // vor Countdown: dessen Beep spielt
     if (options.countdown !== false) startCountdown(state);
     clearInputs();

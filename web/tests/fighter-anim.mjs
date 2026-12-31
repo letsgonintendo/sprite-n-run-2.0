@@ -120,7 +120,8 @@ for (const kind of Object.keys(FIGHT.attacks)) {
   ok(LEON_ATLAS.anims[LEON_MOVE_AUDIT[kind].anim]?.length>=3, kind+' eigene Sequenz');
   const anim=LEON_MOVE_AUDIT[kind].anim;
   const a=leonFrameBlend(anim,99,0), b=leonFrameBlend(anim,99,0.5), c=leonFrameBlend(anim,99,0.99);
-  ok(a.frame!==c.frame && b.phaseDriven, kind+' Lead-in/Key/Follow verschieden');
+  // Bohrer-Spin: bewusst eine gerade Pose, Drehung macht whirlVis
+  ok((kind==='upwhirl'||kind==='sidewhirl' ? a.frame===0&&c.frame===0 : a.frame!==c.frame) && b.phaseDriven, kind+' Lead-in/Key/Follow verschieden');
 }
 ok(basic.includes('animStateFor(p, state)'),'Draw nutzt zentrale AnimState-Prioritaeten');
 ok(!basic.includes(": kind ? 'side'"),'kein Sammel-side mehr');

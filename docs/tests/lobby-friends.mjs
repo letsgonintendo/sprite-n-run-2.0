@@ -87,6 +87,6 @@ ok(css.includes('.online-player.tappable')&&
    css.includes('.online-player.is-friend')&&
    css.includes('.online-player.is-blocked'),
   'css stil status aktionen');
-ok(html.includes('online-163')&&sw.includes('online-163')&&
+ok(html.includes('online-164')&&sw.includes('online-164')&&
    menus.includes('online-130'),'cache bust online-130');
 console.log(`lobby-friends: ${n} checks ok`);

@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-163';
+import { MAPS } from './maps.js?v=online-164';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-163';
+  from './music.js?v=online-164';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-163';
+  from './device-tts.js?v=online-164';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-163';
+  from './art.js?v=online-164';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-163';
+  from './chat.js?v=online-164';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,7 +33,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-163';
+  from './online.js?v=online-164';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -57,13 +57,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-163';
+  from './autosave.js?v=online-164';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-163';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-164';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-163';
+  disconnectDirectController } from './direct-controller.js?v=online-164';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -251,7 +251,12 @@ function preloadSelectionAssets(course = selection.course,
     characters = selection.characters) {
   try {
     const map = MAPS.find(mp => mp.name === course);
-    preloadMatchAssets({ deco: map?.theme?.deco, characters });
+    // Gegner-Atlanten gleich mitladen (Mini-Gegner-Charaktere
+    // folgen CHAR_IDS[(i*5+3)%19], basic.js makeEnemies).
+    const enemies=Array.from({length:selection.enemyCount||0},
+      (_,i)=>CHARACTERS[(i*5+3)%CHARACTERS.length][0]);
+    preloadMatchAssets({ deco: map?.theme?.deco,
+      characters:[...characters,...enemies] });
   } catch {}
 }
 preloadSelectionAssets(); // gespeicherte Auswahl ab Menue-Start
@@ -4954,7 +4959,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-163'});
+    clientId:onlineClientId,version:'online-164'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -7108,8 +7113,12 @@ function drawPhoto(){
   g.restore();
   if($('photoName')) $('photoName').textContent=name;
 }
-$('photoPrev')?.addEventListener('click',()=>{photo.idx=(photo.idx+15)%16;drawPhoto();});
-$('photoNext')?.addEventListener('click',()=>{photo.idx=(photo.idx+1)%16;drawPhoto();});
+// online-164: alle 19 Charaktere im Foto erreichbar (war %16,
+// Detektiv/Rennfahrerin/Cyberpunk unerreichbar).
+$('photoPrev')?.addEventListener('click',()=>{photo.idx=(photo.idx+CHARACTERS.length-1)%CHARACTERS.length;drawPhoto();});
+$('photoNext')?.addEventListener('click',()=>{photo.idx=(photo.idx+1)%CHARACTERS.length;drawPhoto();});
+// Foto neu zeichnen, sobald der Atlas da ist (kein Leerbild).
+onAtlasLoad(()=>{ if(screen==='photo') drawPhoto(); });
 for(const id of ['photoPose','photoBg']) $(id)?.addEventListener('change',drawPhoto);
 $('photoZoom')?.addEventListener('input',e=>{photo.zoom=e.target.value/59;drawPhoto();});
 $('photoRoll')?.addEventListener('input',e=>{photo.roll=e.target.value*Math.PI/180;drawPhoto();});
@@ -7321,7 +7330,13 @@ function showResult(state){
     const g=hero.getContext('2d'); g.clearRect(0,0,hero.width,hero.height);
     const idx=state.mode==='online'?w.charId:(w.id===0?selection.characters[0]:selection.characters[1]);
     const color=(CHARACTERS.find(c=>c[0]===idx)||[])[2]||'#3b82f6';
-    window.__snr2?.drawDummyAt(g,hero.width/2-36,40,2,color,w.name,'win',idx,w.id);
+    const drawHero=()=>{ g.clearRect(0,0,hero.width,hero.height);
+      window.__snr2?.drawDummyAt(g,hero.width/2-36,40,2,color,w.name,'win',idx,w.id); };
+    drawHero();
+    // Winner-Held neu zeichnen, sobald sein Atlas geladen ist.
+    if(!atlasReady(idx)){ const off=onAtlasLoad(done=>{
+      if(done===idx||done==='idle-strip'){ off();
+        if(screen==='result') drawHero(); } }); }
   }
   const stats=$('resultStats');
   if(stats) stats.innerHTML=
@@ -8040,4 +8055,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-163',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-164',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

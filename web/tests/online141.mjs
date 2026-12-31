@@ -1,14 +1,14 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-163'/);
+assert.match(art,/ASSET_VERSION='online-164'/);
 assert.match(art,/atlas\.webp\?v=\$\{ASSET_VERSION\}/);
-assert.match(art,/w!==e\.cell\*8\|\|h!==e\.cell\*12/);
+assert.match(art,/w!==atlasFor\(id\)\.cell\*8\|\|h!==atlasFor\(id\)\.cell\*12/);
 assert.match(art,/genau EIN Koerper/);
 assert.doesNotMatch(art,/const _ri = !P\.miniVariant && renderImg/);
 assert.match(sw,/assets-v6/);
 assert.doesNotMatch(sw,/cache\.match\(e\.request, \{ ignoreSearch: true \}\)/);
-// online-163: Portrait aus Atlas, keine Standbild-Textur
+// online-164: Portrait aus Atlas, keine Standbild-Textur
 assert.match(art,/Portrait = Atlas-Idle-Frame/);
 assert.match(art,/atlasFrameCanvas\(d\.id, 0\)/);
 const m=await import('../src/art.js');
@@ -28,6 +28,6 @@ for(const id of m.CHAR_IDS){
 }
 // Audit-Sequenzen: keine Idle-Frames im Lauf der Problemfaelle
 assert.deepEqual([...m.seqForState('bollec','run')],[6,7,8,9,10,11]);
-assert.deepEqual([...m.seqForState('cyberpunk','duck')],[72]);
+assert.deepEqual([...m.seqForState('cyberpunk','duck')],[73]);
 assert.deepEqual([...m.seqForState('leon','sprint')],[12,13,14,15,16,17]);
 console.log('online141 ok');

@@ -18,7 +18,7 @@ ok(Math.abs(box.w-m.w)<0.01&&Math.abs(box.y+box.h-(pl.y+pl.h))<0.01,'hurtbox=idl
 pl.ducking=true;const db=playerBodyBox(pl);
 ok(Math.abs(db.h-54)<0.01,'duck h54 '+db.h);pl.ducking=false;
 const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
-ok(basic.includes('handAnchorFor(p.charId)'),'lasso anchor wired');
+ok(basic.includes('handAnchorFor(p.charId,'),'lasso anchor je Phase wired');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 ok(art.includes('CHAR_STATE_BOX[id]?.[si]'),'statebox wired');
 console.log('online126-atlas',n,'ok');

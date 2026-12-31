@@ -1408,7 +1408,7 @@ export function sfxPriorityFor(kind) {
   // online-137: projectilewall (Projektil schlaegt an die
   // Wand, wie wallbump/blockbump) und spikebounce (Spike-
   // Aufprall mit Bounce) waren Whiff-Stufe 2.
-  // online-163: throwdown (Bodenschlag, wie
+  // online-164: throwdown (Bodenschlag, wie
   // airthrowdownslam) und shieldblock (Treffer aufs
   // Schild, wie parry) waren Grab-/Schild-Stufe 3 und
   // wurden in voller Queue von Dodge-Sounds verdraengt.
@@ -1431,7 +1431,7 @@ export function sfxPriorityFor(kind) {
   // Gegner besiegt - sonst schluckt ein Whoosh das Signal.
   // canexpire (online-137): Dosen-Verfall ist ein Signal
   // wie chestempty, kein Whiff (Default 2).
-  // Letzte Runde online-163: canland fiel ueber die
+  // Letzte Runde online-164: canland fiel ueber die
   // land-Regex auf Bewegungs-Stufe 1 (Dosen-Signal wie
   // canexpire), enemyattack/enemyghost/enemyflap sind
   // Angriffs-Telegraphen und lagen auf Whiff-Stufe 2.

@@ -3,7 +3,7 @@ import {makeState,step,botInput,hudElementBox,wonderHudLayout,foeFor,attackHitbo
 import {modelBoxFor,handAnchorFor} from '../src/art.js';
 import {stateChecksum,speakingLevelDecision} from '../src/online.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++;};
-// Voice floor simulation online-163 logic
+// Voice floor simulation online-164 logic
 {let floor=null,loud=0;for(let i=0;i<3000;i++){const lvl=0.08;const pre=speakingLevelDecision(lvl,floor??0);
  if(floor===null)floor=Math.min(lvl,0.02);else if(!pre.speaking)floor=Math.min(0.05,Math.max(0.002,floor*0.98+lvl*0.02));
  if(speakingLevelDecision(lvl,floor).speaking)loud++;}
@@ -47,5 +47,6 @@ console.log('online131',n,'ok');
 {const s=makeState('cpu',{seed:1});const p=s.players[0];p.charId='leon';p.attackKind='ftilt';p.attackT=0.1;p.face=1;
  const hb=attackHitboxes(p);const cap=modelBoxFor('leon','ftilt').w/2+2;
  if(hb.length)ok(hb[0].tipX<=p.x+p.w/2+cap+0.01,'Tip im Sprite '+hb[0].tipX);}
-ok(handAnchorFor('roboter').dy===-34.4,'Anker nicht geclampt Roboter');
+ok(handAnchorFor('roboter').dy===-62.3,'Lasso-Anker Roboter neu gemessen');
+ok(handAnchorFor('wikingerin',69).dy===-65.7,'Lasso-Anker Wikingerin Phase 69');
 console.log('online131-extra ok');

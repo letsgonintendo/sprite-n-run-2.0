@@ -1,4 +1,4 @@
-// online-163 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
+// online-164 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
 // Active=Key(2-3), Recovery=Follow(4-5) bis Recovery-Ende
 // (cooldown), nicht nur bis cfg.time. Hurtbox = derselbe Frame.
 import assert from 'node:assert';
@@ -18,7 +18,7 @@ const mk=(kind,age,extra={})=>{const c=FIGHT.attacks[kind];
 const idxOf=(p)=>{const st=animStateFor(p),pr=animProgressFor(p);
  const seq=seqForState(p.charId,st);
  const f=frameForState(p.charId,st,0,pr,p.ballSpin);
- // online-163: Sequenzen duerfen Frames wiederholen
+ // online-164: Sequenzen duerfen Frames wiederholen
  // (fragmentfreie Leon-Grab-Pose), Index = naechste
  // Position zum Progress statt erster Fundstelle.
  const cand=seq.map((v,i)=>v===f?i:-1).filter(i=>i>=0);
@@ -33,21 +33,26 @@ for(const kind of Object.keys(FIGHT.attacks)){
   const b=idxOf(mk(kind,c.windup*0.98));
   ok(b.i===1,kind+' startup-end lead1 (kein Key-Steal) '+b.i);}
  const act=idxOf(mk(kind,c.windup+0.001));
- ok(act.i===2,kind+' active-start key2 '+act.i+' '+act.st);
+ const whirl=kind==='upwhirl'||kind==='sidewhirl';
+ if(whirl)ok(act.f===0&&act.pr<0.1,kind+' Bohrer Active-Start '+act.pr);
+ else ok(act.i===2,kind+' active-start key2 '+act.i+' '+act.st);
  const actE=idxOf(mk(kind,actEnd-0.001));
- ok(actE.i===3,kind+' active-end key3 (kein Follow-Steal) '+actE.i);
+ if(whirl)ok(actE.f===0&&actE.pr>0.9,kind+' Bohrer Active-Ende '+actE.pr);
+ else ok(actE.i===3,kind+' active-end key3 (kein Follow-Steal) '+actE.i);
  if(tot>0){const rec=idxOf(mk(kind,actEnd+0.001));
   // Screw/Ball: Frame folgt ballSpin, Sequenz hat Duplikate;
   // Phase wird ueber den Progress geprueft.
   if(kind==='screw')ok(rec.pr>=2/3&&rec.pr<1,'screw recovery Progress-Drittel '+rec.pr);
+  else if(whirl)ok(rec.f===0&&rec.pr===1,kind+' Bohrer Recovery laeuft aus');
   else ok(rec.i===4,kind+' recovery-start follow4 '+rec.i);
   // Nach cfg.time (attackT um), Recovery laeuft noch:
   const lateAge=Math.min(actEnd+tot-0.01,Math.max(c.time+0.01,actEnd+tot*0.6));
   if(lateAge>c.time&&lateAge<actEnd+tot){const late=idxOf(mk(kind,lateAge));
-   ok(late.st===act.st&&late.i>=4,
+   ok(late.st===act.st&&(whirl?late.f===0:late.i>=4),
     kind+' recovery nach cfg.time kein Idle '+late.st+'/'+late.i);}
   const end=idxOf(mk(kind,actEnd+tot-0.01));
-  if(kind!=='screw')ok(end.i===5,kind+' recovery-end follow5 '+end.i);
+  if(whirl)ok(end.f===0,kind+' Bohrer Recovery-Ende gerade Pose');
+  else if(kind!=='screw')ok(end.i===5,kind+' recovery-end follow5 '+end.i);
   const done=mk(kind,actEnd+tot+0.01);
   ok(animStateFor(done)==='idle',kind+' nach Recovery idle');}
 }
