@@ -23,36 +23,37 @@ const idxOf=(p)=>{const st=animStateFor(p),pr=animProgressFor(p);
  // Position zum Progress statt erster Fundstelle.
  const cand=seq.map((v,i)=>v===f?i:-1).filter(i=>i>=0);
  const i=cand.length?cand.reduce((a,b)=>
-   Math.abs(b-(pr??0)*5)<Math.abs(a-(pr??0)*5)?b:a):-1;
+   Math.abs(b-(pr??0)*(seq.length-1))<Math.abs(a-(pr??0)*(seq.length-1))?b:a):-1;
  return {st,pr,f,i};};
 for(const kind of Object.keys(FIGHT.attacks)){
  const c=FIGHT.attacks[kind],actEnd=c.windup+c.active;
  const tot=TOT[kind]??attackRecoverySeconds(kind);
+ const ph=seqForState('leon',animStateFor(mk(kind,0))).length/3;
  if(c.windup>0){const a=idxOf(mk(kind,c.windup*0.25));
-  ok(a.i===0,kind+' startup lead0 '+a.i);
+  ok(a.i===(ph===3?1:0),kind+' startup lead/Zwischenbild '+a.i);
   const b=idxOf(mk(kind,c.windup*0.98));
-  ok(b.i===1,kind+' startup-end lead1 (kein Key-Steal) '+b.i);}
+  ok(b.i===ph-1,kind+' startup-end lead-end (kein Key-Steal) '+b.i);}
  const act=idxOf(mk(kind,c.windup+0.001));
  const whirl=kind==='upwhirl'||kind==='sidewhirl';
  if(whirl)ok(act.f===0&&act.pr<0.1,kind+' Bohrer Active-Start '+act.pr);
- else ok(act.i===2,kind+' active-start key2 '+act.i+' '+act.st);
+ else ok(act.i===ph,kind+' active-start key-start '+act.i+' '+act.st);
  const actE=idxOf(mk(kind,actEnd-0.001));
  if(whirl)ok(actE.f===0&&actE.pr>0.9,kind+' Bohrer Active-Ende '+actE.pr);
- else ok(actE.i===3,kind+' active-end key3 (kein Follow-Steal) '+actE.i);
+ else ok(actE.i===2*ph-1,kind+' active-end key-end (kein Follow-Steal) '+actE.i);
  if(tot>0){const rec=idxOf(mk(kind,actEnd+0.001));
   // Screw/Ball: Frame folgt ballSpin, Sequenz hat Duplikate;
   // Phase wird ueber den Progress geprueft.
   if(kind==='screw')ok(rec.pr>=2/3&&rec.pr<1,'screw recovery Progress-Drittel '+rec.pr);
   else if(whirl)ok(rec.f===0&&rec.pr===1,kind+' Bohrer Recovery laeuft aus');
-  else ok(rec.i===4,kind+' recovery-start follow4 '+rec.i);
+  else ok(rec.i===2*ph,kind+' recovery-start follow-start '+rec.i);
   // Nach cfg.time (attackT um), Recovery laeuft noch:
   const lateAge=Math.min(actEnd+tot-0.01,Math.max(c.time+0.01,actEnd+tot*0.6));
   if(lateAge>c.time&&lateAge<actEnd+tot){const late=idxOf(mk(kind,lateAge));
-   ok(late.st===act.st&&(whirl?late.f===0:late.i>=4),
+   ok(late.st===act.st&&(whirl?late.f===0:late.i>=2*ph),
     kind+' recovery nach cfg.time kein Idle '+late.st+'/'+late.i);}
   const end=idxOf(mk(kind,actEnd+tot-0.01));
   if(whirl)ok(end.f===0,kind+' Bohrer Recovery-Ende gerade Pose');
-  else if(kind!=='screw')ok(end.i===5,kind+' recovery-end follow5 '+end.i);
+  else if(kind!=='screw')ok(end.i===3*ph-1,kind+' recovery-end follow-end '+end.i);
   const done=mk(kind,actEnd+tot+0.01);
   ok(animStateFor(done)==='idle',kind+' nach Recovery idle');}
 }
@@ -63,10 +64,11 @@ for(const kind of Object.keys(FIGHT.attacks)){
 {const p=mk('grab',0.70,{recoveryT:0.86-0.70,recoveryTotal:0.86-0.23});
  const a=idxOf(p);ok(a.st==='grab'&&a.i===5,'dash-grab recovery follow '+a.st+'/'+a.i);}
 // Hold-Steal: innerhalb Phase ja, ueber Grenze nein
-ok(frameForState('leon','ftilt',0,0.10)===31,'steal lead0->1');
+// online-167: 9 Schritte (3/Phase) mit Zwischenbildern
+ok(frameForState('leon','ftilt',0,0.10)===26,'steal lead->Zwischenbild');
 ok(frameForState('leon','ftilt',0,0.32)===31,'kein steal lead->key');
 ok(frameForState('leon','ftilt',0,0.60)===33,'kein steal key->follow');
-ok(frameForState('leon','ftilt',0,0.80)===35,'steal follow4->5');
+ok(frameForState('leon','ftilt',0,0.80)===35,'follow haelt vor Idle-Auslauf');
 ok(atlasFrameHoldSteal(leonFrameBlend('ftilt',0,0.32))===31,'blend kein Grenz-Steal');
 // Hurtbox folgt exakt dem gezeichneten Frame (alle Phasen,
 // Stichprobe Moves x Charaktere, ohne Slide/Whirl/Ball-Formen)

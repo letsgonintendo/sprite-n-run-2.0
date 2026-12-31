@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-166'/);
+assert.match(art,/ASSET_VERSION='online-167'/);
 const m=await import('../src/art.js');
 // Restposen: Leon Slide/Drink neu, Magierin ohne Schleier-Atlas, Wikingerin maskiert
 for(const id of ['leon','magierin','wikingerin']){
@@ -11,7 +11,7 @@ for(const id of ['leon','magierin','wikingerin']){
   }
 }
 // Leon Neutralkick nutzt keine Slide-Liegepose mehr
-assert.deepEqual([...m.seqForState('leon','neutralkick')],[48,49,50,51,52,53]);
+assert.deepEqual([...m.seqForState('leon','neutralkick')],[48,0,49,50,36,51,52,53,0]); // online-167 Zwischenbilder
 assert.deepEqual([...m.seqForState('leon','slide')],[54,55,56,57,58,59]);
 assert.deepEqual([...m.seqForState('leon','drink')],[93,94,95]);
 // Magierin Sequenzen zeigen auf neue Posen-Indizes
