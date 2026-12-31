@@ -39,5 +39,5 @@ ok(basic.includes("addEventListener('blur', clearInputs)"),'Blur loescht Inputs'
 ok(basic.includes('visibilitychange')&&basic.includes('document.hidden'),
    'Visibility loescht Inputs');
 // Cache-Bust
-ok(html.includes('online-182')&&sw.includes('online-182'),'Cache-Bust');
+ok(html.includes('online-183')&&sw.includes('online-183'),'Cache-Bust');
 console.log(`input-lock tests ${n} ok`);

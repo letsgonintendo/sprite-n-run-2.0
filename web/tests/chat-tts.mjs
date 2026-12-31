@@ -129,8 +129,8 @@ ok(html.includes('id="chatClose"')&&html.includes('title="Chat schließen"')&&
    menus.includes('chatCloseTimer=setTimeout')&&
    menus.includes('kein 5-Sekunden-Timer wie beim Feed'),
   'Offener Chat bleibt, X sichtbar, Fade nur X/Esc/T/Senden');
-ok(html.includes('online-182')&&sw.includes('online-182')&&
-   sw.includes('src/chat.js?v=online-182'),'Cache-Bust online-130');
+ok(html.includes('online-183')&&sw.includes('online-183')&&
+   sw.includes('src/chat.js?v=online-183'),'Cache-Bust online-130');
 ok(!menus.includes('synthesizeGerman')&&
    !menus.includes('live-tts.js')&&!menus.includes('ki-voice.js')&&
    menus.includes('enqueueDeviceTts')&&

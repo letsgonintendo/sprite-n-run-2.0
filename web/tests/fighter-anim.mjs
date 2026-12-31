@@ -104,7 +104,7 @@ console.log('render online-130',n,'ok');
 // online-130 Leon: nur Koerper-Animation, keine Effekte,
 // mehrere Bilder pro Move, ganzes Frame (Arm nicht getrennt)
 import { LEON_ATLAS, leonFrameFor } from '../src/art.js';
-ok(LEON_ATLAS.frames===97 && LEON_ATLAS.bodyOnly && !LEON_ATLAS.effects,'Leon 97 Koerper-Frames ohne Effekte (96+1 generiert online-182)');
+ok(LEON_ATLAS.frames===97 && LEON_ATLAS.bodyOnly && !LEON_ATLAS.effects,'Leon 97 Koerper-Frames ohne Effekte (96+1 generiert online-183)');
 ok(LEON_ATLAS.wholeFrame,'ganzes Frame kein Band-Slicing');
 for (const m of ['idle','run','sprint','neutralkick','ftilt','uppercut','upswing','upwhirl','slide','pound','grab','dodge'])
   ok(LEON_ATLAS.anims[m].length>=6,m+' mindestens 6 Bilder');

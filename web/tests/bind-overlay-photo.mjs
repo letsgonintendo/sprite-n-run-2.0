@@ -148,7 +148,7 @@ ok(menus.includes('startPercent:150,') &&
   ok(s.players[0].percent === 150, 'Rundenstart mit 150 %');
 }
 ok(html.includes('150 % pro Leben') &&
-   html.includes('online-182') &&
-   sw.includes('online-182'),
+   html.includes('online-183') &&
+   sw.includes('online-183'),
    'Hilfe + Cache-Bust online-130');
 console.log(`bind-overlay-photo tests ${n} ok`);
