@@ -58,7 +58,7 @@ ok(animProgressFor(base({ edgePullT: 0.1, edgePullDur: 0.4 })) ===
 
 // --- Sound ---
 ok(sfxPriorityFor('shieldbreak') === 6, 'shieldbreak Hit-Stufe');
-ok(sfxPriorityFor('shieldblock') === 6, 'shieldblock Hit-Stufe (online-157)');
+ok(sfxPriorityFor('shieldblock') === 6, 'shieldblock Hit-Stufe (online-158)');
 ok(sfxPriorityFor('canstun') === 6, 'canstun Hit-Stufe');
 for (const k of ['coin', 'coindose', 'spritespawn', 'spritesteal',
     'chestopen', 'enemycoin', 'edgelasso'])
@@ -134,7 +134,7 @@ for (const m of MAPS) {
 }
 
 
-// --- Naechste Runde online-157 (uncommitted) ---
+// --- Naechste Runde online-158 (uncommitted) ---
 // Animation: Hurtbox nutzt denselben State wie Draw.
 {
   const p = base({ victoryT: 0 });
@@ -237,5 +237,5 @@ for (const f of ['index.html', 'sw.js'])
      hash(path.join(root, 'web', f)), 'docs=web ' + f);
 const html = fs.readFileSync(path.join(root, 'docs/index.html'),
   'utf8');
-ok(html.includes('online-157'), 'Cache-Version online-157');
+ok(html.includes('online-158'), 'Cache-Version online-158');
 console.log('online135', n, 'ok');

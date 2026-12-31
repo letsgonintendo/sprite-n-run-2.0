@@ -2051,7 +2051,7 @@ function expandMap(m) {
     const botDir = solid(xx, bottom) ? 0
       : solid(xx - 1, bottom) ? -1 : solid(xx + 1, bottom) ? 1 : 99;
     if (!topDir || botDir === 99) return false;
-    // online-157: Exit-Kopffreiheit. Ghosthouse/Fortress:
+    // online-158: Exit-Kopffreiheit. Ghosthouse/Fortress:
     // Exit-Zelle war eine ?-Box unter der Plattform, der
     // Ausstieg landete eingebettet im Plattform-Tile
     // (Koerper 96 px = 2 Reihen). Unten dito Pipe-Seiten
@@ -2224,7 +2224,7 @@ function expandMap(m) {
       if (sideSolid(l.x - 1, l.bottom)) l.botDir = -1;
       else if (sideSolid(l.x + 1, l.bottom)) l.botDir = 1;
     }
-    // online-157: Reparatur kann auch Kopffreiheit ueber
+    // online-158: Reparatur kann auch Kopffreiheit ueber
     // dem Exit verbauen (Beach Leiter 25: '=' ueber dem
     // Fuss-Exit). Seite drehen wenn frei, sonst Leiter weg.
     if (sideSolid(l.x + l.topDir, l.top - 1) &&

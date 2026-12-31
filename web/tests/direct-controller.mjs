@@ -67,5 +67,5 @@ ok(direct.includes('state.opened && state.usable'),
   'virtual pad erst nach report');
 ok(menus.includes('directPad()')&&basic.includes('directPad()'),
   'menue+spiel sehen direct pad');
-ok(html.includes('online-157'),'cache online-157');
+ok(html.includes('online-158'),'cache online-158');
 console.log(`direct-controller ${n} ok`);

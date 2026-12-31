@@ -1,14 +1,14 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-157'/);
+assert.match(art,/ASSET_VERSION='online-158'/);
 assert.match(art,/atlas\.webp\?v=\$\{ASSET_VERSION\}/);
 assert.match(art,/w!==e\.cell\*8\|\|h!==e\.cell\*12/);
 assert.match(art,/genau EIN Koerper/);
 assert.doesNotMatch(art,/const _ri = !P\.miniVariant && renderImg/);
 assert.match(sw,/assets-v6/);
 assert.doesNotMatch(sw,/cache\.match\(e\.request, \{ ignoreSearch: true \}\)/);
-// online-157: Portrait aus Atlas, keine Standbild-Textur
+// online-158: Portrait aus Atlas, keine Standbild-Textur
 assert.match(art,/Portrait = Atlas-Idle-Frame/);
 assert.match(art,/atlasFrameCanvas\(d\.id, 0\)/);
 const m=await import('../src/art.js');
