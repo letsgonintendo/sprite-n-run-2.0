@@ -106,5 +106,5 @@ for(const frag of ['effectivePadIndex(player, list, mode, inputMode',
   ok(basic.includes(frag),'basic '+frag);
 ok(html.includes('erst wählst du als <strong>Spieler 1</strong>')&&
    html.includes('gegen CPU/Bots steuert'),'Hilfe Reihenfolge+Controller P1');
-ok(html.includes('online-150'),'cache online-150');
+ok(html.includes('online-151'),'cache online-151');
 console.log(`controller-select: ${n} ok`);
