@@ -70,7 +70,7 @@ ok(atlasFrameHoldSteal(null) === 0 &&
   ok(seen.size >= 5, 'Laufzyklus zeigt seine Frames einzeln');
 }
 ok(!art.includes('(bl.frac - 0.55) / 0.45') &&
-   art.includes('const frame = atlasFrameHoldSteal(bl);'),
+   art.includes('const frame = _frame;'),
   'Atlas-Zeichnen ohne Crossfade-Alpha, ein Frame');
 
 // --- Portrait: Trim Spielerfarbe + Idle-Bob mit t ---

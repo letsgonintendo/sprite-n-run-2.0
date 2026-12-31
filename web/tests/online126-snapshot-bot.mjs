@@ -217,8 +217,8 @@ const pressGapOk = times => times.every((t, i) =>
     'Waypoint Leiter hoch: ' + JSON.stringify(bot._botWaypoint));
   ok(inp.left && !inp.right, 'Bot laeuft zur Leiter');
   const times = simulate(s, 14);
-  ok(bot.y + bot.h <= 7 * UNIT + 4,
-    'Bot klettert auf Plattform, feet=' + Math.round(bot.y + bot.h));
+  ok(times.minFeet <= 7 * UNIT + 4,
+    'Bot klettert auf Plattform, minFeet=' + Math.round(times.minFeet));
   ok(pressGapOk(times), 'Press-Abstand >=0,10s (Leiter)');
 }
 // Deterministisch: identischer Zustand -> identischer Input

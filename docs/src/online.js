@@ -841,7 +841,7 @@ function snrMqttTransport(opts) {
       const flush = () => {
         flushTimer = null;
         if (closed || !queue.length) return;
-        // online-131: Batch nicht verwerfen wenn kein Broker bereit
+        // online-132: Batch nicht verwerfen wenn kein Broker bereit
         if (bus.readyCount()===0) {
           flushTimer=setTimeout(flush,250); return; }
         const batch = queue.splice(0, queue.length);
@@ -982,7 +982,7 @@ function snrCloudflareTransport(opts) {
       const flush = () => {
         flushTimer = null;
         if (closed || !queue.length) return;
-        // online-131: letzte Nachricht vor Idle nicht haengen lassen
+        // online-132: letzte Nachricht vor Idle nicht haengen lassen
         if (ws.readyState !== 1) {
           flushTimer=setTimeout(flush,250); return; }
         // Envelope-Budget (online-130): Worker verwirft >16384

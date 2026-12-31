@@ -4,7 +4,7 @@ import assert from 'node:assert'; import fs from 'node:fs';
 import { CHAR_IDS, modelBoxFor, playerBodyBox, animStateFor,
   animProgressFor, quickKindFor, FIGHT, QUICK_KINDS, DUCK_TOP,
   makePlayer } from '../src/basic.js';
-import { LEON_ATLAS } from '../src/art.js';
+import { LEON_ATLAS, frameForState } from '../src/art.js';
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const base = (over = {}) => ({ ...makePlayer(0, 100), y: 400,
   grounded: true, vx: 0, vy: 0, face: 1, charId: 'leon', ...over });
@@ -13,7 +13,7 @@ const base = (over = {}) => ({ ...makePlayer(0, 100), y: 400,
 ok(CHAR_IDS.length === 19, '19 Charaktere');
 for (const id of CHAR_IDS) {
   const p = base({ charId: id });
-  const box = playerBodyBox(p), model = modelBoxFor(id, 'idle');
+  const box = playerBodyBox(p), model = modelBoxFor(id, 'idle', frameForState(id,'idle',0,null));
   ok(Math.abs(box.w - model.w) < 1e-9 &&
      Math.abs(box.h - model.h) < 1e-9, id + ' Hurtbox = Modellbox');
   ok(Math.abs(box.y + box.h - (p.y + p.h)) < 1e-9,

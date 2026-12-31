@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-131';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-132';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,10 +20,10 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
-  drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
+  drawLaserWhipCoil, modelBoxFor, frameForState, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-131';
+  from './art.js?v=online-132';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -33,15 +33,15 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   chestLidAngle, chestLidPose, LIGHT_BY_KIND, celestialState, weatherState,
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
-  LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX,
+  LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-131';
-import { directPad } from './direct-controller.js?v=online-131';
+  from './online.js?v=online-132';
+import { directPad } from './direct-controller.js?v=online-132';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-131';
+  bellGainFor } from './music.js?v=online-132';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -2105,7 +2105,9 @@ export function playerBodyBox(pl, x = pl.x) {
     y: pl.y + pl.h / 2 - whirl.bounds.h / 2,
     w: whirl.bounds.w, h: whirl.bounds.h };
   if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
-  const model = modelBoxFor(pl.charId, animStateFor(pl));
+  const _st=animStateFor(pl);
+  const model = modelBoxFor(pl.charId, _st,
+    frameForState(pl.charId,_st,pl._frameT||0,animProgressFor(pl),pl.ballSpin));
   let w = model.w;
   if (pl.dodgeT > 0)
     w *= Math.max(PAPER_TURN_SPEC.minScale,
@@ -2288,7 +2290,7 @@ export function foeFor(state, p) {
   const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
-  // online-131: Ziel-Scoring statt nur naechster Gegner:
+  // online-132: Ziel-Scoring statt nur naechster Gegner:
   // Sprite-Fuehrung und niedrige Prozent zaehlen mit.
   const score=pl=>Math.abs(loopDelta(px,pl.x+pl.w/2))
     +Math.abs((pl.y||0)-(p.y||0))*0.35
@@ -2966,7 +2968,7 @@ export function attackHitboxes(p) {
     : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
-  // online-131: Waffen-Spitze nicht vor sichtbarem Sprite
+  // online-132: Waffen-Spitze nicht vor sichtbarem Sprite
   const tipCap = ['ftilt','dash','upswing','jab2','jab3','uppercut']
     .includes(p.attackKind)
     ? modelBoxFor(p.charId, animStateFor(p)).w/2+2 : Infinity;
@@ -8406,7 +8408,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (now - (me._botLastPressT ?? -Infinity) <
         profile.inputInterval - 1e-9) {
       for (const k of pressKeys) input[k] = false;
-      // online-131: Held-Gegenstuecke auch loeschen, sonst
+      // online-132: Held-Gegenstuecke auch loeschen, sonst
       // latcht attackHeldPrev und Bot haengt ewig im Charge.
       for (const k of ['jump','quick','attack','special',
         'shield','grab','pound','ladder','sprint']) input[k]=false;
@@ -8468,11 +8470,15 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // erkennen das nur bei grosser Naehe, hohe rechnen den Weg
   // (inkl. Hoehe) gegen den Gegner und verweigern ihm die Sprite.
   const spriteDy = collect ? collect.y - (me.y + me.h / 2) : Infinity;
+  // online-132 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
+  // verloren gegen Luftlinie (vs9 6-10/8-5 statt 11-5,
+  // 16 Seeds) - verworfen, Luftlinie bleibt.
+  const routeCost=(dx,dy,vx)=>Math.hypot(dx,dy*1.25);
   const mySpriteDist = collect
-    ? Math.hypot(spriteDx, spriteDy * 1.25) : Infinity;
-  const foeSpriteDist = collect ? Math.hypot(
+    ? routeCost(spriteDx,spriteDy,me.vx||0) : Infinity;
+  const foeSpriteDist = collect ? routeCost(
     loopDelta(foe.x + foe.w / 2, collect.x),
-    (collect.y - (foe.y + foe.h / 2)) * 1.25) : Infinity;
+    collect.y - (foe.y + foe.h / 2), foe.vx||0) : Infinity;
   const winsRace = mySpriteDist + 40 + (10 - level) * 55 < foeSpriteDist;
   const spriteClose = mySpriteDist < 90 + level * 38;
   const lastSprite = (me.sprites || 0) >= (state.spritesToWin || 5) - 1;
@@ -9126,7 +9132,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
       if (me._botCharge <= 0 && (foe.shielding && level >= 7 ||
-          // online-131 Deadlock: wrongWay Stufe>=8 speichert
+          // online-132 Deadlock: wrongWay Stufe>=8 speichert
           // statt ewig zu laden (228s-Stillstand im Audit)
           (wrongWay && level >= 8) || me._botCharge < -0.25)) {
         input.shield = true; input.shieldPressed = true; // speichern
@@ -10436,6 +10442,7 @@ export function step(state, inputs, dt) {
     return state;
   }
   state.t += dt;
+  for(const pl of state.players||[]) pl._frameT=state.t;
   state.bellT = Math.max(0, (state.bellT||0) - dt);
   if (state.clashFx) state.clashFx =
     state.clashFx.filter(fx => (fx.t -= dt) > 0);
@@ -10837,7 +10844,8 @@ export function step(state, inputs, dt) {
   const aModel = playerBodyBox(a), bModel = playerBodyBox(b, bNearX);
   const linked = a.holding || b.holding || a.heldBy >= 0 || b.heldBy >= 0 ||
     a.screwStunT > 0 || b.screwStunT > 0 || a.coffinT > 0 || b.coffinT > 0 ||
-    a.dodgeT > 0 || b.dodgeT > 0; // Ausweichen: durch Spieler hindurch
+    a.dodgeT > 0 || b.dodgeT > 0 || a.throwStunT > 0 || b.throwStunT > 0 ||
+    (a.knockFlightT||0) > 0 || (b.knockFlightT||0) > 0; // Wurf/Flug: keine Separation gegen Knockback
   const headNear = (top, bot) =>
     top.x + top.w > bot.x && top.x < bot.x + bot.w;
   if (!linked && (overlap(aBox, bBox) ||
