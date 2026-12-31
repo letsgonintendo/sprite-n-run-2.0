@@ -2197,6 +2197,34 @@ function expandMap(m) {
     }
     if (!changed) break;
   }
+  // Leitern nach der Block-Reparatur erneut pruefen (Audit
+  // Maps/Sound): Die Reparatur kann die Plattform neben dem
+  // Leiterkopf loeschen (7 Faelle) - oben "landete" man dann
+  // in der Luft und fiel zurueck; ebenso kann der Boden am
+  // Leiterfuss weg sein. Ausstieg auf die andere Seite
+  // drehen, wenn dort eine Flaeche ist, sonst Leiter weg
+  // (Plattform zuruecksetzen wuerde die Block-Regel brechen).
+  for (let i = ladders.length - 1; i >= 0; i--) {
+    const l = ladders[i];
+    const sideSolid = (x, y) => y >= 0 && y < MAP_ROWS &&
+      solid(((x % W) + W) % W, y);
+    if (!sideSolid(l.x + l.topDir, l.top) &&
+        sideSolid(l.x - l.topDir, l.top)) l.topDir = -l.topDir;
+    if (l.bottom < MAP_ROWS && !solid(l.x, l.bottom) &&
+        l.botDir === 0) {
+      if (sideSolid(l.x - 1, l.bottom)) l.botDir = -1;
+      else if (sideSolid(l.x + 1, l.bottom)) l.botDir = 1;
+    }
+    const topOk = sideSolid(l.x + l.topDir, l.top);
+    const botOk = l.bottom >= MAP_ROWS || solid(l.x, l.bottom) ||
+      l.botDir !== 0;
+    if (topOk && botOk) continue;
+    for (let y = l.top; y < l.bottom; y++)
+      if (grid[y][l.x] === LADDER_CHAR) grid[y][l.x] = '.';
+    ladders.splice(i, 1);
+    if (l.top > 14) lowerPlaced = Math.max(0, lowerPlaced - 1);
+    else if (l.top === 14) midPlaced = Math.max(0, midPlaced - 1);
+  }
   m.coins = m.coins.filter(([x, y]) => grid[y]?.[x] === '.');
   // Muenzdichte nach der Block-Reparatur auffuellen (die
   // Reparatur kann Muenzen in verschobenen Bloecken fressen).
@@ -2240,6 +2268,15 @@ function expandMap(m) {
           const d = Math.hypot(loopDist(W, sx, x), sy - y);
           if (d < 6) score += (6 - d) * 20;
         }
+        // Kein Spot auf einer Muenze (17 Ueberlappungen: Muenze
+        // unter der Sprite versteckt/Doppel-Belohnung), nicht
+        // direkt am Spawn (Gratis-Vorteil, wenn der Spot dran
+        // ist) und nicht ueber Grubenboden H (Todesloch).
+        if (coinSeen.has(x + ',' + y)) score += 100;
+        if (grid[surface][x] === 'H') score += 60;
+        if ((m.spawns || []).some(sp =>
+            loopDist(W, sp, x) <= 2 &&
+            y >= surfaceRowOf(grid, sp) - 3)) score += 60;
         if (score < bestScore) { bestScore = score; best = [x, y]; }
       }
       if (best) spots.push(best);
@@ -2252,6 +2289,26 @@ function expandMap(m) {
   // Box/einen Pfeiler/eine andere Hoehe setzen.
   if (!spawnsAreFair(grid, W, m.spawns))
     m.spawns = pickFairSpawns(grid, W, m.coins, m.sprites);
+  // Authored Muenzen direkt am Spawn (Jungle/Volcano/Cyber)
+  // widersprechen dem Kein-Gratis-Vorteil aus pickFairSpawns,
+  // wenn die authored Spawns fair bleiben: entfernen und
+  // Dichte ueber Segmenten auffuellen (nie auf Sprite-Spot).
+  {
+    const before = m.coins.length;
+    m.coins = m.coins.filter(([x, y]) => !(y >= 25 &&
+      m.spawns.some(sp => loopDist(W, sp, x) <= 1)));
+    if (m.coins.length < before) {
+      const spriteCells = new Set(m.sprites
+        .map(([x, y]) => x + ',' + y));
+      for (const seg of segments) {
+        if (m.coins.length >= before) break;
+        for (let x = seg.x0 + 1; x < seg.x1 &&
+            m.coins.length < before; x++)
+          if (!spriteCells.has(x + ',' + (seg.row - 1)))
+            addCoin(x, seg.row - 1);
+      }
+    }
+  }
   // Signatur + Wetter/Mood je Level (siehe MAP_SIGNATURES).
   const signature = MAP_SIGNATURES[m.id];
   if (signature) {

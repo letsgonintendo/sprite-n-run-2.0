@@ -1,0 +1,79 @@
+// online-133 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
+// Active=Key(2-3), Recovery=Follow(4-5) bis Recovery-Ende
+// (cooldown), nicht nur bis cfg.time. Hurtbox = derselbe Frame.
+import assert from 'node:assert';
+import {FIGHT,animStateFor,animProgressFor,attackPhaseProgress,
+ attackRecoverySeconds,playerBodyBox,modelBoxFor} from '../src/basic.js';
+import {LEON_ATLAS,GRAB_POSE_SPEC,frameForState,leonFrameBlend,
+ atlasFrameHoldSteal,CHAR_FRAME_BOX} from '../src/art.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++;};
+const TOT={missile:0.42,bomb:0,screw:0.08};
+const mk=(kind,age,extra={})=>{const c=FIGHT.attacks[kind];
+ const tot=TOT[kind]??attackRecoverySeconds(kind);
+ const rec0=kind==='missile'?0.70:kind==='bomb'?c.windup+c.active
+  :kind==='screw'?c.time:c.cooldown;
+ return {charId:'leon',x:100,y:100,w:36,h:96,face:1,grounded:true,
+  vx:0,vy:0,attackKind:kind,attackT:Math.max(0,c.time-age),
+  recoveryT:Math.max(0,rec0-age),recoveryTotal:tot,_frameT:0,...extra};};
+const idxOf=(p)=>{const st=animStateFor(p),pr=animProgressFor(p);
+ const seq=st==='grab'?GRAB_POSE_SPEC[p.charId]:LEON_ATLAS.anims[st];
+ const f=frameForState(p.charId,st,0,pr,p.ballSpin);
+ return {st,pr,f,i:seq?seq.indexOf(f):-1};};
+for(const kind of Object.keys(FIGHT.attacks)){
+ const c=FIGHT.attacks[kind],actEnd=c.windup+c.active;
+ const tot=TOT[kind]??attackRecoverySeconds(kind);
+ if(c.windup>0){const a=idxOf(mk(kind,c.windup*0.25));
+  ok(a.i===0,kind+' startup lead0 '+a.i);
+  const b=idxOf(mk(kind,c.windup*0.98));
+  ok(b.i===1,kind+' startup-end lead1 (kein Key-Steal) '+b.i);}
+ const act=idxOf(mk(kind,c.windup+0.001));
+ ok(act.i===2,kind+' active-start key2 '+act.i+' '+act.st);
+ const actE=idxOf(mk(kind,actEnd-0.001));
+ ok(actE.i===3,kind+' active-end key3 (kein Follow-Steal) '+actE.i);
+ if(tot>0){const rec=idxOf(mk(kind,actEnd+0.001));
+  // Screw/Ball: Frame folgt ballSpin, Sequenz hat Duplikate;
+  // Phase wird ueber den Progress geprueft.
+  if(kind==='screw')ok(rec.pr>=2/3&&rec.pr<1,'screw recovery Progress-Drittel '+rec.pr);
+  else ok(rec.i===4,kind+' recovery-start follow4 '+rec.i);
+  // Nach cfg.time (attackT um), Recovery laeuft noch:
+  const lateAge=Math.min(actEnd+tot-0.01,Math.max(c.time+0.01,actEnd+tot*0.6));
+  if(lateAge>c.time&&lateAge<actEnd+tot){const late=idxOf(mk(kind,lateAge));
+   ok(late.st===act.st&&late.i>=4,
+    kind+' recovery nach cfg.time kein Idle '+late.st+'/'+late.i);}
+  const end=idxOf(mk(kind,actEnd+tot-0.01));
+  if(kind!=='screw')ok(end.i===5,kind+' recovery-end follow5 '+end.i);
+  const done=mk(kind,actEnd+tot+0.01);
+  ok(animStateFor(done)==='idle',kind+' nach Recovery idle');}
+}
+// Bombe: keine Sperre, Follow nur visuell bis cfg.time
+{const b=idxOf(mk('bomb',0.30));ok(b.i>=4,'bomb follow visuell '+b.i);
+ ok(animStateFor(mk('bomb',0.40))==='idle','bomb danach idle');}
+// Grab-Variante Dash: Recovery laenger als cfg.time/cooldown
+{const p=mk('grab',0.70,{recoveryT:0.86-0.70,recoveryTotal:0.86-0.23});
+ const a=idxOf(p);ok(a.st==='grab'&&a.i===5,'dash-grab recovery follow '+a.st+'/'+a.i);}
+// Hold-Steal: innerhalb Phase ja, ueber Grenze nein
+ok(frameForState('leon','ftilt',0,0.10)===31,'steal lead0->1');
+ok(frameForState('leon','ftilt',0,0.32)===31,'kein steal lead->key');
+ok(frameForState('leon','ftilt',0,0.60)===33,'kein steal key->follow');
+ok(frameForState('leon','ftilt',0,0.80)===35,'steal follow4->5');
+ok(atlasFrameHoldSteal(leonFrameBlend('ftilt',0,0.32))===31,'blend kein Grenz-Steal');
+// Hurtbox folgt exakt dem gezeichneten Frame (alle Phasen,
+// Stichprobe Moves x Charaktere, ohne Slide/Whirl/Ball-Formen)
+for(const kind of ['ftilt','uppercut','grab','dair','upswing','charge']){
+ const c=FIGHT.attacks[kind];
+ for(const age of [c.windup*0.5,c.windup+c.active*0.5,
+   c.windup+c.active+attackRecoverySeconds(kind)*0.8]){
+  for(const id of ['leon','piratin','ritter','waldlaeuferin']){
+   const p=mk(kind,age,{charId:id});
+   const {st,pr,f}=idxOf(p),box=playerBodyBox(p);
+   const m=modelBoxFor(id,st,f);
+   ok(Math.abs(box.w-m.w)<1e-9&&Math.abs(box.h-m.h)<1e-9,
+    `${kind}/${id}@${age.toFixed(2)} hurtbox=frame${f} ${box.w}/${m.w}`);
+   const fb=CHAR_FRAME_BOX[id][f];
+   ok(Math.abs(m.w-fb[0])<1e-9,'frame-box gemessen '+id+' f'+f);
+  }}}
+// Fremder State bekommt keinen Angriffs-Progress
+{const p=mk('ftilt',0.10,{hitAnimT:0.2});
+ ok(animStateFor(p)==='hurt'&&animProgressFor(p)===null,'hurt ohne Angriffs-Progress');}
+ok(attackPhaseProgress(mk('ftilt',0.051))>=1/3,'progress active Drittel');
+console.log('online133',n,'ok');

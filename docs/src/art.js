@@ -2112,7 +2112,7 @@ export const CHAR_STATE_BOX=Object.freeze({
  waldlaeuferin:Object.freeze([[72.5, 110.6, -0.6, 2.4], [82.8, 110.6, -0.9, 2.4], [85.8, 106.9, 0.0, 2.4], [79.8, 101.5, 0.6, 2.4], [79.8, 103.9, 0.0, 2.4], [85.2, 52.0, -0.9, 2.4], [79.8, 101.5, 0.6, 2.4], [78.5, 89.4, 0.6, 2.4], [78.5, 89.4, 0.6, 2.4], [97.3, 96.1, -0.3, 2.4], [85.8, 73.7, -0.6, 2.4], [105.1, 73.7, -0.6, 2.4], [103.9, 111.2, -0.6, 2.4], [107.5, 84.6, -0.6, 2.4], [91.2, 110.6, -0.9, 2.4], [74.3, 113.6, -0.9, 1.8], [74.3, 113.6, -0.9, 1.8], [85.2, 111.2, -0.3, 1.8], [107.5, 84.6, -0.6, 2.4], [104.5, 62.2, -0.9, 2.4], [95.5, 73.7, 0.0, 2.4], [104.5, 62.2, -0.9, 2.4], [62.8, 107.5, -0.6, 2.4], [50.1, 102.1, 0.3, 2.4], [50.1, 102.1, 0.3, 2.4], [68.3, 110.6, -0.3, 2.4], [91.2, 108.8, -0.9, 2.4], [72.5, 110.6, -0.6, 2.4], [63.4, 108.1, -0.9, 1.8], [78.5, 108.1, -0.6, 1.8], [74.3, 113.6, -0.9, 1.8], [65.2, 113.6, 0.0, 1.8], [85.8, 109.4, 0.0, 1.8], [90.0, 112.4, -0.9, 2.4], [85.8, 73.7, -0.6, 2.4], [85.8, 73.7, -0.6, 2.4], [107.5, 84.6, -0.6, 2.4], [83.4, 73.7, -0.6, 2.4], [101.5, 111.2, 0.0, 2.4]]),
  wikingerin:Object.freeze([[76.1, 104.5, 0.0, 3.6], [76.1, 103.3, 0.0, 3.6], [76.7, 92.4, 0.3, 3.6], [70.7, 85.8, 0.3, 4.2], [75.5, 79.1, 0.3, 4.2], [102.7, 79.1, 0.0, 3.6], [70.7, 85.8, 0.3, 4.2], [80.4, 76.1, -0.3, 4.2], [81.0, 77.9, 0.0, 4.2], [93.6, 83.4, 0.3, 3.6], [102.7, 79.8, 0.0, 3.6], [74.9, 90.6, 0.6, 3.6], [102.7, 74.3, 0.0, 4.2], [70.7, 75.5, 0.3, 4.2], [68.9, 71.9, 0.0, 4.2], [73.1, 105.1, 0.3, 4.2], [73.1, 105.1, 0.3, 4.2], [82.2, 105.1, 0.6, 4.2], [70.7, 75.5, 0.3, 4.2], [102.7, 65.9, 0.6, 3.6], [68.3, 90.0, 0.3, 4.2], [102.7, 65.9, 0.6, 3.6], [96.1, 111.8, 0.3, 3.0], [62.2, 99.1, 0.3, 3.6], [61.0, 99.1, 0.3, 3.6], [76.1, 103.3, 0.0, 3.6], [68.9, 71.9, 0.0, 4.2], [68.3, 103.9, 0.3, 3.6], [90.0, 91.2, 0.3, 3.6], [90.0, 92.4, 0.3, 3.6], [73.1, 105.1, 0.3, 4.2], [90.0, 92.4, 0.3, 3.6], [92.4, 104.5, 0.3, 3.6], [92.4, 109.4, 0.3, 4.2], [102.7, 79.8, 0.0, 3.6], [102.7, 79.8, 0.0, 3.6], [70.7, 75.5, 0.3, 4.2], [77.3, 79.1, 0.0, 4.2], [108.1, 105.7, 0.3, 3.6]]),
 });
-// online-132 Frame-Hurtbox: Alpha>128 je einzelnem Atlas-Frame
+// online-133 Frame-Hurtbox: Alpha>128 je einzelnem Atlas-Frame
 // (96x19, [w,h,cxOff,bottomGap] bei drawH 116), keine Sequenz-
 // Envelope mehr. Draw und Hurtbox waehlen denselben Frame
 // (frameForState inkl. Grab-Pose je Charakter).
@@ -2175,7 +2175,7 @@ export const GRAB_POSE_SPEC=Object.freeze({
  ninja:Object.freeze([66,67,68,69,70,71])});
 export function handAnchorFor(charId){
  const a=HAND_ANCHOR[charId]||HAND_ANCHOR.leon;
- // online-132: semantischen Anker nicht wegclampen
+ // online-133: semantischen Anker nicht wegclampen
  return {dx:Math.max(10,Math.min(56,a[0])),
   dy:Math.max(-92,Math.min(-16,a[1]))};}
 // Ein Frame fuer Draw+Hurtbox. Grab nutzt GRAB_POSE_SPEC je
@@ -2190,7 +2190,13 @@ export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=nul
  if(progress!=null&&Number.isFinite(progress))u=Math.max(0,Math.min(.999,progress))*seq.length;
  else u=((t*fps)%seq.length+seq.length)%seq.length;
  const i=Math.floor(u)%seq.length;
- return (u-i>=ATLAS_HOLD_STEAL.holdUntil)?seq[Math.min(seq.length-1,i+1)]:seq[i];}
+ // online-133: Hold-Steal darf keine Phasengrenze der
+ // 6-Frame-Sequenz (Lead 0-1 | Key 2-3 | Follow 4-5)
+ // vorziehen - sonst steht der Key-Frame schon im Startup
+ // und der Follow-Frame schon in Active (Hurtbox folgt dem
+ // falschen Frame). Innerhalb der Phase bleibt Steal aktiv.
+ const phaseEdge=progress!=null&&seq.length===6&&(i===1||i===3);
+ return (!phaseEdge&&u-i>=ATLAS_HOLD_STEAL.holdUntil)?seq[Math.min(seq.length-1,i+1)]:seq[i];}
 // Modellbox eines Charakters im State: w/h = sichtbarer
 // Inhalt = Hurtbox, drawW/drawH = Zeichenrechteck der Datei,
 // cxOff = Inhaltsmitte relativ zur Bildmitte, bottomGap =
@@ -2243,7 +2249,9 @@ export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims
  // online-125: Angriffe phasengetrieben statt Weltzeit-Loop:
  // Progress 0..1 bildet Lead-in(0-1)->Key(2-3)->Follow(4-5) ab.
  if(progress!=null&&Number.isFinite(progress)){const u=Math.max(0,Math.min(.999,progress))*a.length,i=Math.floor(u);
-  return {frame:a[i],next:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
+  // Kein Steal ueber Lead|Key- bzw. Key|Follow-Grenze (s. frameForState).
+  const edge=a.length===6&&(i===1||i===3);
+  return {frame:a[i],next:edge?a[i]:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
  const u=t*fps, i=Math.floor(u)%a.length;
  return {frame:a[i],next:a[(i+1)%a.length],frac:u-Math.floor(u),fps};}
 export function leonFrameFor(state,t=0){return leonFrameBlend(state,t).frame;}
@@ -2694,7 +2702,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
   const _pi = renderImg(id);
-  if (_pi) { // online-132: sichtbarer Inhalt gleich hoch (104),
+  if (_pi) { // online-133: sichtbarer Inhalt gleich hoch (104),
     // nicht Dateigroesse - fuenf Portraets waren zu klein/gross.
     const mb=CHAR_MODEL_BOX[d.id]||CHAR_MODEL_BOX.astronaut;
     const [cx0,cy0,cx1,cy1]=mb.content;
@@ -7681,4 +7689,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-132',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-133',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

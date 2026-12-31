@@ -841,7 +841,7 @@ function snrMqttTransport(opts) {
       const flush = () => {
         flushTimer = null;
         if (closed || !queue.length) return;
-        // online-132: Batch nicht verwerfen wenn kein Broker bereit
+        // online-133: Batch nicht verwerfen wenn kein Broker bereit
         if (bus.readyCount()===0) {
           flushTimer=setTimeout(flush,250); return; }
         const batch = queue.splice(0, queue.length);
@@ -982,7 +982,7 @@ function snrCloudflareTransport(opts) {
       const flush = () => {
         flushTimer = null;
         if (closed || !queue.length) return;
-        // online-132: letzte Nachricht vor Idle nicht haengen lassen
+        // online-133: letzte Nachricht vor Idle nicht haengen lassen
         if (ws.readyState !== 1) {
           flushTimer=setTimeout(flush,250); return; }
         // Envelope-Budget (online-130): Worker verwirft >16384
@@ -1968,7 +1968,7 @@ export function stateChecksum(state) {
       r(p.parryFreezeT), r(p.hitAnimT), p.hitPose || '',
       r(p.hitPoseT), r(p.damageTintT), r(p.blockedT), r(p.whiffT),
       r(p.clashStunT), r(p.throwStunT), r(p.canStunT),
-      r(p.recoveryT), p.lastMoveOutcome || '',
+      r(p.recoveryT), r(p.recoveryTotal), p.lastMoveOutcome || '',
       p.grabKind || '', p.grabDash ? 1 : 0, r(p.holdT),
       p.pummelCount || 0, r(p.pummelAnimT), r(p.whipPullT),
       p.airThrowChoice || '', p.airThrowDir || '',

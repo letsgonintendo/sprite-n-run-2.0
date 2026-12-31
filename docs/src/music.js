@@ -1265,8 +1265,14 @@ export function createMusicEngine(options = {}) {
       if (!ensureContext()) return false;
       // Doppel-Aufruf im selben Moment (z. B. roundWin + matchWin oder
       // Doppel-Tap auf Start) spielt das Jingle nur einmal.
-      if (ctx.currentTime - (lastJingleAt[name] ?? -10) < 0.35) return true;
-      lastJingleAt[name] = ctx.currentTime;
+      // Aliase teilen sich die Sperre (win=victory,
+      // lose=defeat): sonst spielte dasselbe Jingle doppelt,
+      // wenn beide Namen kurz nacheinander gerufen werden.
+      const jingleKey = name === 'win' || name === 'victory'
+        ? 'victory' : name === 'lose' || name === 'defeat'
+        ? 'defeat' : name;
+      if (ctx.currentTime - (lastJingleAt[jingleKey] ?? -10) < 0.35) return true;
+      lastJingleAt[jingleKey] = ctx.currentTime;
       const victory = name === 'win' || name === 'victory';
       const defeat = name === 'lose' || name === 'defeat';
       const eighth = 60 / (defeat ? 96 : 140) / 2;
@@ -1422,8 +1428,10 @@ export function bellGainFor(soundVolume) {
 // - 'charge' wird verworfen (eigener Fire-Sound, kein Beep).
 export function planSfxQueue(queue, options = {}) {
   const soundVolume = musClamp01(options.soundVolume, 0.7);
-  const maxVoices = Math.max(1,
-    Math.floor(options.maxVoices ?? SFX_LIMITER_SPEC.maxVoices));
+  const maxVoicesRaw = Math.floor(
+    options.maxVoices ?? SFX_LIMITER_SPEC.maxVoices);
+  const maxVoices = Number.isFinite(maxVoicesRaw)
+    ? Math.max(1, maxVoicesRaw) : SFX_LIMITER_SPEC.maxVoices;
   if (!Array.isArray(queue) || soundVolume === 0) return [];
   const byKind = new Map();
   queue.forEach((kind, i) => {

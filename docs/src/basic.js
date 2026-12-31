@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-132';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-133';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -23,7 +23,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   drawLaserWhipCoil, modelBoxFor, frameForState, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-132';
+  from './art.js?v=online-133';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -38,10 +38,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-132';
-import { directPad } from './direct-controller.js?v=online-132';
+  from './online.js?v=online-133';
+import { directPad } from './direct-controller.js?v=online-133';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-132';
+  bellGainFor } from './music.js?v=online-133';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -377,6 +377,45 @@ export function attackRecoveryRemaining(p) {
   return p.recoveryT <= total + 1e-9 ? p.recoveryT : 0;
 }
 export const inAttackRecovery = p => attackRecoveryRemaining(p) > 0;
+// online-133 Frame-Phasen Atlas: Angriffs-Alter aus der echten
+// Phase, nicht aus cfg.time. cfg.time (attackT) endet vor der
+// Recovery (cooldown = Startup+Active+Recovery, MOVE_DATA):
+// vorher fiel die Animation/Hurtbox mitten in der Recovery
+// auf Idle zurueck und Active startete noch im Lead-Frame,
+// Recovery noch im Key-Frame (linear ueber cfg.time).
+// Recovery-Alter aus recoveryT/recoveryTotal (deckt Grab-
+// Varianten, Rakete 0,42, Screw 0,08 exakt ab).
+export function attackAgeSeconds(p) {
+  if (!p || !FIGHT.attacks[p.attackKind]) return null;
+  const cfg = attackTiming(p);
+  const rem = attackRecoveryRemaining(p);
+  if (rem > 0) {
+    const total = p.recoveryTotal ??
+      attackRecoverySeconds(p.attackKind);
+    return cfg.windup + cfg.active + Math.max(0, total - rem);
+  }
+  if (p.attackT > 0) return Math.max(0, cfg.time - p.attackT);
+  return null;
+}
+// Progress 0..1 in drei Phasen-Dritteln fuer die 6-Frame-
+// Atlas-Sequenz: Startup -> Lead (Frame 0-1), Active -> Key
+// (2-3), Recovery -> Follow (4-5), bis Recovery-Ende.
+export function attackPhaseProgress(p) {
+  const age = attackAgeSeconds(p);
+  if (age == null) return null;
+  const cfg = attackTiming(p);
+  const actEnd = cfg.windup + cfg.active;
+  const total = p.recoveryTotal;
+  // Bombe: keine Recovery-Sperre (total 0), Follow laeuft
+  // nur visuell bis cfg.time aus.
+  const follow = total > 0 ? total
+    : Math.max(0.001, cfg.time - actEnd);
+  if (age < cfg.windup) return (age / cfg.windup) / 3;
+  if (age < actEnd)
+    return (1 + (age - cfg.windup) / cfg.active) / 3;
+  return Math.min(0.999,
+    (2 + Math.min(1, (age - actEnd) / follow)) / 3);
+}
 // Angriffs-Spec (Leon): Schnell Boden Reihenfolge entscheidet,
 // Spezial setzt immer die Geschwindigkeit zurueck. Raketen-Freeze
 // 0,7 s mit langsamem Vertikalfall, Hoch-Spezial = orangener
@@ -543,10 +582,12 @@ export const SOUND_AUDIT = Object.freeze({
   fussball:'football', dose:'dose', trinken:'drink',
   dosenTritt:'cankick', dosenStun:'canstun',
   dosenLandung:'canland', dosenVerfall:'canexpire',
-  tankTreffer:'tank', muenze:'coin', muenzen3:'coin3',
+  tankTreffer:'tank', muenze:'coin',
   muenzenDose:'coindose', muenzeRespawn:'coinrespawn',
-  itemBox:'itembox', truheAuf:'chestopen',
-  truheLeer:'chestempty', truheZu:'chestclose',
+  // Item-Box = Schatztruhe (chestopen); Truhe bleibt offen
+  // stehen (CHEST_SPEC.stayOpen), kein truheZu/coin3 mehr.
+  itemBox:'chestopen', truheAuf:'chestopen',
+  truheLeer:'chestempty',
   itemFlug:'itemfly', itemFangen:'itemcatch',
   muenzeEinstecken:'pocket', kopfstoss:'headbonk',
   blockBump:'blockbump', blockDagegen:'blockhit',
@@ -2021,7 +2062,10 @@ export function moveVisualCue(p) {
 // zeigt den Spin-Kick statt Jab-Punch, missile die Rakete.
 export function animStateFor(p, state = null) {
   if (!p) return 'idle';
-  const kind = p.attackT > 0 ? p.attackKind : '';
+  // Recovery haelt den Angriffs-State (Follow-Frames +
+  // Hurtbox), auch wenn attackT (cfg.time) schon um ist.
+  const kind = (p.attackT > 0 || inAttackRecovery(p))
+    ? p.attackKind : '';
   if ((p.victoryT || 0) > 0 ||
       (state?.roundIntermission &&
         state.roundIntermission.winnerId === p.id) ||
@@ -2080,10 +2124,13 @@ export function animProgressFor(p, state = null) {
     return clamp01(1 - p.shieldBreakT / FIGHT.shield.breakStun);
   if (st === 'victory' && (p.victoryT || 0) > 0)
     return clamp01(1 - p.victoryT / ROUND_ANIM_SECONDS);
-  if (p.attackT > 0 && FIGHT.attacks[p.attackKind]) {
-    const cfg = attackTiming(p);
-    return clamp01((cfg.time - p.attackT) / cfg.time);
-  }
+  // Nur wenn der State wirklich der Angriff ist: Hurt/
+  // Dodge/Ball/Hold haben eigene Progress-Quellen oben bzw.
+  // Weltzeit-Loop, kein Angriffs-Progress im fremden State.
+  const atkState = p.attackKind === 'jab' ? 'neutralkick'
+    : p.attackKind === 'missile' ? 'rocket'
+    : p.attackKind === 'charge' ? 'fire' : p.attackKind;
+  if (st === atkState) return attackPhaseProgress(p);
   return null;
 }
 // Sichtbare Form = Hitbox (Audit A): Hurtbox ist die
@@ -2290,7 +2337,7 @@ export function foeFor(state, p) {
   const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
-  // online-132: Ziel-Scoring statt nur naechster Gegner:
+  // online-133: Ziel-Scoring statt nur naechster Gegner:
   // Sprite-Fuehrung und niedrige Prozent zaehlen mit.
   const score=pl=>Math.abs(loopDelta(px,pl.x+pl.w/2))
     +Math.abs((pl.y||0)-(p.y||0))*0.35
@@ -2968,7 +3015,7 @@ export function attackHitboxes(p) {
     : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
-  // online-132: Waffen-Spitze nicht vor sichtbarem Sprite
+  // online-133: Waffen-Spitze nicht vor sichtbarem Sprite
   const tipCap = ['ftilt','dash','upswing','jab2','jab3','uppercut']
     .includes(p.attackKind)
     ? modelBoxFor(p.charId, animStateFor(p)).w/2+2 : Infinity;
@@ -3112,10 +3159,18 @@ function coinsForMap(map, coinCount) {
       coinTiles[Math.floor(i * coinTiles.length / coinCount)]);
   } else {
     const seen = new Set(coinTiles.map(([x,y]) => x + ',' + y));
+    const spriteCells = new Set((map.sprites || [])
+      .map(([x,y]) => x + ',' + y));
     for (let i = 0; coinTiles.length < coinCount && i < map.width * 3; i++) {
       const x = (2 + i * 5) % map.width;
       const y = Math.max(1, Math.floor(surfaceYAtTile(x) / UNIT) - 1);
-      if (!seen.has(x + ',' + y) && !blockAt(x, y)) {
+      // Nur freie Map-Zelle (Audit Maps/Sound): blockAt allein
+      // liess Muenzen im Boden/Todesloch zu (Loch-Zelle ist im
+      // Grid '#', blockAt meldet dort null), ausserdem keine
+      // Muenze auf Sprite-Spot oder direkt am Spawn.
+      if (!seen.has(x + ',' + y) && map.grid?.[y]?.[x] === '.' &&
+          !spriteCells.has(x + ',' + y) &&
+          !(y >= 25 && (map.spawns || []).includes(x))) {
         seen.add(x + ',' + y); coinTiles.push([x, y]);
       }
     }
@@ -8408,7 +8463,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (now - (me._botLastPressT ?? -Infinity) <
         profile.inputInterval - 1e-9) {
       for (const k of pressKeys) input[k] = false;
-      // online-132: Held-Gegenstuecke auch loeschen, sonst
+      // online-133: Held-Gegenstuecke auch loeschen, sonst
       // latcht attackHeldPrev und Bot haengt ewig im Charge.
       for (const k of ['jump','quick','attack','special',
         'shield','grab','pound','ladder','sprint']) input[k]=false;
@@ -8470,7 +8525,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // erkennen das nur bei grosser Naehe, hohe rechnen den Weg
   // (inkl. Hoehe) gegen den Gegner und verweigern ihm die Sprite.
   const spriteDy = collect ? collect.y - (me.y + me.h / 2) : Infinity;
-  // online-132 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
+  // online-133 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
   // verloren gegen Luftlinie (vs9 6-10/8-5 statt 11-5,
   // 16 Seeds) - verworfen, Luftlinie bleibt.
   const routeCost=(dx,dy,vx)=>Math.hypot(dx,dy*1.25);
@@ -9132,7 +9187,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
       if (me._botCharge <= 0 && (foe.shielding && level >= 7 ||
-          // online-132 Deadlock: wrongWay Stufe>=8 speichert
+          // online-133 Deadlock: wrongWay Stufe>=8 speichert
           // statt ewig zu laden (228s-Stillstand im Audit)
           (wrongWay && level >= 8) || me._botCharge < -0.25)) {
         input.shield = true; input.shieldPressed = true; // speichern
@@ -14577,6 +14632,35 @@ if (typeof document !== 'undefined') {
 
   let sfxMixer = null;
   let last = performance.now(), acc = 0, bellSeen = 0, pointSeen = 0, countdownSeen = 0, reconnectSeen = 0, eatSeen = 0, vomitSeen = 0, moveSoundSeen = 0, bellCtx = null, whooshSeen = 0, planeSeen = 0, clashSeen = 0, killSeen = 0, bellQueued = false, thudSeen = 0, limbSeen = 0, chargeFireSeen = 0, kissSeen = 0, chargeCrackleAt = 0, chargeWasFull = false, blockBreakSeen = 0, blockCrackSeen = 0, blockHitSeen = 0, blockRespawnSeen = 0;
+  // Sound-Zaehler mit dem (neuen) State abgleichen (Audit
+  // Maps/Sound): Ohne Reset spielte eine im alten Match
+  // gequeue-te Glocke (bellQueued) im neuen Match, und ein
+  // Online-Snapshot spielte alle Zaehler-Sounds + die
+  // mitgeschickte moveSoundQueue noch einmal ab.
+  function syncSoundSeen() {
+    if (!state) return;
+    bellSeen = state.bellCount || 0;
+    pointSeen = state.pointCount || 0;
+    countdownSeen = state.countdownBeep || 0;
+    reconnectSeen = state.reconnectBeep || 0;
+    eatSeen = state.eatCount || 0;
+    vomitSeen = state.vomitCount || 0;
+    moveSoundSeen = state.moveSoundCount || 0;
+    whooshSeen = state.spinWhooshCount || 0;
+    planeSeen = state.planeHitCount || 0;
+    clashSeen = state.clashCount || 0;
+    killSeen = state.killCount || 0;
+    thudSeen = state.thudCount || 0;
+    limbSeen = state.limbSwooshCount || 0;
+    chargeFireSeen = state.chargeFireCount || 0;
+    kissSeen = state.kissCount || 0;
+    blockBreakSeen = state.blockBreakCount || 0;
+    blockCrackSeen = state.blockCrackCount || 0;
+    blockHitSeen = state.blockHitCount || 0;
+    blockRespawnSeen = state.blockRespawnCount || 0;
+    bellQueued = false; chargeWasFull = false;
+    chargeCrackleAt = 0;
+  }
   // STEHENDE SOUND-REGEL (Leon, 2026-12-29): Zu jeder
   // Animation immer einen passenden Sound machen; Leon meldet
   // sich, wenn ein Sound ihm nicht gefaellt. Nicht zu laut,
@@ -15511,6 +15595,7 @@ if (typeof document !== 'undefined') {
     // Online/Random/Rematch mit den echten Match-Daten).
     try { preloadMatchAssets({ deco: state.map?.theme?.deco,
       characters: state.players.map(pl => pl.charId) }); } catch {}
+    syncSoundSeen(); // vor Countdown: dessen Beep spielt
     if (options.countdown !== false) startCountdown(state);
     clearInputs();
     prev = [{},{},{},{}]; paused = false; resultShown = false;
@@ -15588,6 +15673,7 @@ if (typeof document !== 'undefined') {
         if (!(state[key] instanceof Map))
           state[key] = new Map(Object.entries(state[key] || {}));
       if (!Array.isArray(state.itemFlights)) state.itemFlights = [];
+      state.moveSoundQueue = []; syncSoundSeen();
       onlineSync.lockstep = createLockstep(
         { delay: onlineSync.lockstep.delay });
       onlineSync.localChecks.clear();
