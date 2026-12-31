@@ -8,7 +8,7 @@ for(const id of ids){
  const seq=GRAB_POSE_SPEC[id];ok(seq&&seq.length===6,id+' grab spec');
  ok(seq[0]===seq[5]||id==='leon'||id==='mori'||id==='ninja',id+' grab lead return');
  const g=modelBoxFor(id,'grab');ok(g.w>=60&&g.h>=65,id+' grab box '+g.w+'x'+g.h);
- const a=handAnchorFor(id);ok(a.dx>=18&&a.dx<=50&&a.dy>=-84&&a.dy<=-48,id+' hand anchor clamp');
+ const a=handAnchorFor(id);ok(a.dx>=10&&a.dx<=56&&a.dy>=-92&&a.dy<=-16,id+' hand anchor clamp');
  ok(fs.statSync(new URL(`../assets/chars/${id}-atlas.webp`,import.meta.url)).size>200000,id+' atlas file');
 }
 // Cowboy/Wikingerin Kernfaelle
@@ -18,5 +18,5 @@ const duck=modelBoxFor('cowboy','duck'),shield=modelBoxFor('cowboy','shield');
 ok(shield.h>=85,'cowboy shield guard not hat blob '+shield.h);
 ok(duck.h===54,'cowboy duck scaled');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("version:'online-130'"),'fullpower version');
+ok(art.includes("version:'online-131'"),'fullpower version');
 console.log('online128-atlas',n,'ok');

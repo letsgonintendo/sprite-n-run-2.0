@@ -5,12 +5,12 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-130';
+const CACHE = 'sprite-n-run-2-online-131';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
-const ASSET_CACHE = 'sprite-n-run-2-assets-v2';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-130', 'src/browser-guard.js?v=online-130', 'src/basic.js?v=online-130', 'src/menus.js?v=online-130', 'src/maps.js?v=online-130', 'src/art.js?v=online-130', 'src/music.js?v=online-130', 'src/online.js?v=online-130', 'src/autosave.js?v=online-130', 'src/device-tts.js?v=online-130', 'src/chat.js?v=online-130', 'src/direct-controller.js?v=online-130', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const ASSET_CACHE = 'sprite-n-run-2-assets-v3';
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-131', 'src/browser-guard.js?v=online-131', 'src/basic.js?v=online-131', 'src/menus.js?v=online-131', 'src/maps.js?v=online-131', 'src/art.js?v=online-131', 'src/music.js?v=online-131', 'src/online.js?v=online-131', 'src/autosave.js?v=online-131', 'src/device-tts.js?v=online-131', 'src/chat.js?v=online-131', 'src/direct-controller.js?v=online-131', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 // Nur Kernbilder precachen (online-125): Atlanten/BG kommen
 // per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).
@@ -18,7 +18,7 @@ const IMAGE_ASSETS = [
   'favicon-32.png', 'icon-192.png', 'icon-512.png',
   'apple-touch-icon.png', 'icon.svg',
   'assets/fx.webp', 'assets/blocks/fragile.webp',
-  'assets/chars/mori.webp', 'assets/chars/can.webp',
+  'assets/chars/leon.webp', 'assets/chars/mori.webp', 'assets/chars/can.webp',
   'assets/chars/marek.webp', 'assets/chars/bollec.webp',
   'assets/chars/eduard.webp', 'assets/chars/astronaut.webp',
   'assets/chars/ninja.webp', 'assets/chars/cowboy.webp',

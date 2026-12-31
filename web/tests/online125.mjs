@@ -19,7 +19,7 @@ const c=makeState({});c.countdownT=2;ok(stateChecksum(a)!==stateChecksum(c),'che
 // sw precache no atlas/bg, asset v2, cache-first versioned
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 ok(!sw.includes('-atlas.webp')&&!sw.includes('assets/bg/'),'sw core precache');
-ok(sw.includes('assets-v2')&&sw.includes("v=online-"),'sw v2 cache-first');
+ok(sw.includes('assets-v3')&&sw.includes("v=online-"),'sw v3 cache-first');
 // single grip: art no longer draws grip
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 ok(!art.includes('drawLaserWhipGrip(ctx,P.backArm.hand'),'single grip');

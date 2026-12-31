@@ -2150,8 +2150,9 @@ export const GRAB_POSE_SPEC=Object.freeze({
  ninja:Object.freeze([66,67,68,69,70,71])});
 export function handAnchorFor(charId){
  const a=HAND_ANCHOR[charId]||HAND_ANCHOR.leon;
- return {dx:Math.max(18,Math.min(50,a[0])),
-  dy:Math.max(-84,Math.min(-48,a[1]))};}
+ // online-131: semantischen Anker nicht wegclampen
+ return {dx:Math.max(10,Math.min(56,a[0])),
+  dy:Math.max(-92,Math.min(-16,a[1]))};}
 // Modellbox eines Charakters im State: w/h = sichtbarer
 // Inhalt = Hurtbox, drawW/drawH = Zeichenrechteck der Datei,
 // cxOff = Inhaltsmitte relativ zur Bildmitte, bottomGap =
@@ -7646,4 +7647,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-130',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-131',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

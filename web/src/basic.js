@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-130';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-131';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -23,7 +23,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-130';
+  from './art.js?v=online-131';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -38,10 +38,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-130';
-import { directPad } from './direct-controller.js?v=online-130';
+  from './online.js?v=online-131';
+import { directPad } from './direct-controller.js?v=online-131';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-130';
+  bellGainFor } from './music.js?v=online-131';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -2268,9 +2268,12 @@ export function hudElementBox(viewport, cfg, element, player=0, mode='cpu') {
       ? {w:Math.min(196,Math.max(120,viewport.w*0.30)),
          h:Math.min(92,Math.max(58,viewport.h*0.30))}
       : {w:64,h:56};
-  const w=base.w*c.scale,h=base.h*c.scale;
-  const cx=viewport.x+viewport.w*c.x/100;
-  const cy=viewport.y+viewport.h*c.y/100;
+  const w=Math.min(base.w*c.scale,Math.max(40,viewport.w-16));
+  const h=Math.min(base.h*c.scale,Math.max(32,viewport.h-16));
+  const cx=Math.min(viewport.x+viewport.w-w/2-4,
+    Math.max(viewport.x+w/2+4,viewport.x+viewport.w*c.x/100));
+  const cy=Math.min(viewport.y+viewport.h-h/2-4,
+    Math.max(viewport.y+h/2+4,viewport.y+viewport.h*c.y/100));
   return {player,element,cx,cy,x:cx-w/2,y:cy-h/2,w,h,
     scale:c.scale,opacity:c.opacity,custom:c.custom,
     halfX:viewport.x,halfW:viewport.w};
@@ -2285,9 +2288,12 @@ export function foeFor(state, p) {
   const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
-  return foes.reduce((best,pl)=>
-    Math.abs(loopDelta(px,pl.x+pl.w/2))<
-    Math.abs(loopDelta(px,best.x+best.w/2))?pl:best,foes[0]);
+  // online-131: Ziel-Scoring statt nur naechster Gegner:
+  // Sprite-Fuehrung und niedrige Prozent zaehlen mit.
+  const score=pl=>Math.abs(loopDelta(px,pl.x+pl.w/2))
+    +Math.abs((pl.y||0)-(p.y||0))*0.35
+    -(pl.sprites||0)*260+(pl.percent??150)*0.6;
+  return foes.reduce((best,pl)=>score(pl)<score(best)?pl:best,foes[0]);
 }
 export function spriteArrowFor(player, target) {
   const px = player.x + (player.w || 0) / 2;
@@ -2333,8 +2339,8 @@ export function wonderHudLayout(width, height, mode, hudByPlayer) {
   return vps.map(vp=>{
     const box=hudElementBox(vp,hudByPlayer?.[vp.player],'badge',vp.player,mode);
     if(box.custom||box.scale!==1||box.opacity!==1) return box;
-    const w=Math.max(150,Math.min(HUD_SPEC.badgeW,vp.w*0.38,
-      Math.floor((vp.w-64-36)/2)||vp.w-24));
+    const w=Math.max(80,Math.min(HUD_SPEC.badgeW,vp.w-24,
+      Math.max(80,Math.floor((vp.w-64-36)/2))));
     const x=vp.player%2===0?vp.x+12:vp.x+vp.w-w-12;
     return {player:vp.player,x,y:vp.y+12,w,h:HUD_SPEC.badgeH,
       halfX:vp.x,halfW:vp.w,opacity:1,scale:1};
@@ -2960,10 +2966,17 @@ export function attackHitboxes(p) {
     : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
-  const seg = (x1,y1,x2,y2,r,dir=f) => ({
+  // online-131: Waffen-Spitze nicht vor sichtbarem Sprite
+  const tipCap = ['ftilt','dash','upswing','jab2','jab3','uppercut']
+    .includes(p.attackKind)
+    ? modelBoxFor(p.charId, animStateFor(p)).w/2+2 : Infinity;
+  const seg = (x1,y1,x2,y2,r,dir=f) => {
+    const cx0=p.x+p.w/2;
+    x2=Math.max(cx0-tipCap,Math.min(cx0+tipCap,x2));
+    return ({
     x: Math.min(x1,x2)-r, y: Math.min(y1,y2)-r,
     w: Math.abs(x2-x1)+r*2, h: Math.abs(y2-y1)+r*2,
-    dir, tipX:x2, tipY:y2, shoulderX:s.x, shoulderY:s.y, hipX:hip.x, hipY:hip.y });
+    dir, tipX:x2, tipY:y2, shoulderX:s.x, shoulderY:s.y, hipX:hip.x, hipY:hip.y }); };
   const armReach = ARM_LENGTH * ext, legReach = LEG_LENGTH * ext;
   switch (p.attackKind) {
     case 'upswing': { // Hitbox = sichtbare Waffe Schulter->Muendung
@@ -8393,6 +8406,10 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (now - (me._botLastPressT ?? -Infinity) <
         profile.inputInterval - 1e-9) {
       for (const k of pressKeys) input[k] = false;
+      // online-131: Held-Gegenstuecke auch loeschen, sonst
+      // latcht attackHeldPrev und Bot haengt ewig im Charge.
+      for (const k of ['jump','quick','attack','special',
+        'shield','grab','pound','ladder','sprint']) input[k]=false;
       input.cstickLeft = input.cstickRight = false;
       input.cstickUp = input.cstickDown = false;
       input.cstickHeavy = false;
@@ -9108,7 +9125,10 @@ function botInputInner(state, dt, botPlayerId = 1) {
         me._botCharge = 0;
         return input;
       }
-      if (me._botCharge <= 0 && foe.shielding && level >= 7) {
+      if (me._botCharge <= 0 && (foe.shielding && level >= 7 ||
+          // online-131 Deadlock: wrongWay Stufe>=8 speichert
+          // statt ewig zu laden (228s-Stillstand im Audit)
+          (wrongWay && level >= 8) || me._botCharge < -0.25)) {
         input.shield = true; input.shieldPressed = true; // speichern
         me._botCharge = 0;
       } else if (me._botCharge <= 0 && !wrongWay) {

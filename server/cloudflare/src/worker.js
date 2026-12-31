@@ -7,7 +7,7 @@
 // Presence {s,q,p:1,t}. Server relayt an den anderen Peer,
 // dedupliziert s:q, Rate-/Groessenlimit.
 export const MAX_MSG_BYTES = 16384;
-export const RATE_PER_SEC = 60;
+export const RATE_PER_SEC = 120; // online-131 Burst-Resync
 export const LOBBY_TTL_MS = 45000;
 const ALLOWED_ORIGINS = [
   'https://letsgonintendo.github.io',
@@ -50,7 +50,7 @@ export function sanitizeEntry(raw, now = Date.now()) {
     players: Math.max(1, Math.min(4,
       Math.round(raw?.players) || 1)),
     maxPlayers: 4, open: raw?.open !== false,
-    friendCode: raw?.friendCode || null, updatedAt: now
+    friendCode: String(raw?.friendCode||'').toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16)||null, updatedAt: now
   };
 }
 export async function sha256Hex(text) {
@@ -77,9 +77,11 @@ export class Room {
       return new Response('WebSocket erwartet', { status: 426 });
     const role = url.searchParams.get('role') === 'host'
       ? 'host' : 'guest';
-    for (const p of this.peers.values())
-      if (p.role === role)
-        return new Response('Rolle belegt', { status: 409 });
+    // online-131: stale Same-Role ersetzen statt 409
+    // (Reconnect-Rennen -> sonst Fallback-Split-Brain)
+    for (const [oldWs,p] of [...this.peers])
+      if (p.role === role) { this.peers.delete(oldWs);
+        try{oldWs.close(4001,'replaced');}catch{} }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
@@ -107,7 +109,7 @@ export class Room {
       const key = env.s + ':' + env.q;
       if (peer.seen.has(key)) return; // Dedupe
       peer.seen.add(key);
-      if (peer.seen.size > 4000) peer.seen.clear();
+      if (peer.seen.size > 4000) { let i=0; for(const k of peer.seen){peer.seen.delete(k); if(++i>=2000)break;} }
       for (const [ws, p] of this.peers)
         if (ws !== server && p.role !== role) {
           try { ws.send(data); } catch {}

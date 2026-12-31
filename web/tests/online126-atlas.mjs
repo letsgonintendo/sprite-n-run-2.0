@@ -7,7 +7,7 @@ for(const id of CHAR_IDS){
  ok(CHAR_STATE_BOX[id]?.length===39,id+' statebox 39');
  for(const s of CHAR_STATE_ORDER){const b=modelBoxFor(id,s);
   ok(b.w>5&&b.w<=116.1&&b.h>5&&b.h<=116.1,id+' '+s+' box '+b.w+'x'+b.h);}
- const a=handAnchorFor(id);ok(a.dx>=18&&a.dx<=50&&a.dy>=-84&&a.dy<=-48,id+' anchor');
+ const a=handAnchorFor(id);ok(a.dx>=10&&a.dx<=56&&a.dy>=-92&&a.dy<=-16,id+' anchor');
  ok(HAND_ANCHOR[id],id+' anchor table');
 }
 // pixelgenau: Hurtbox = gemessene Envelope, Fussanker unten

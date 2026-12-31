@@ -763,7 +763,7 @@ function snrMqttTransport(opts) {
       const key = env.s + ':' + env.q;
       if (seen.has(key)) return;
       seen.add(key);
-      if (seen.size > 4000) seen.clear();
+      if (seen.size > 4000) { let i=0; for(const k of seen){seen.delete(k); if(++i>=2000)break;} }
       // Presence: frisch (<15 s) zaehlt als Gegenueber da.
       if (env.p && Date.now() - (env.t || 0) > 15000) return;
       if (!opened) {
@@ -836,13 +836,16 @@ function snrMqttTransport(opts) {
     transportName: 'wss',
     send(str, urgent = false) {
       if (closed) return false;
-      if (queue.length > 200) queue.splice(0, queue.length - 200);
+      if (queue.length > 600) queue.splice(0, queue.length - 600);
       queue.push(str);
       const flush = () => {
         flushTimer = null;
         if (closed || !queue.length) return;
+        // online-131: Batch nicht verwerfen wenn kein Broker bereit
+        if (bus.readyCount()===0) {
+          flushTimer=setTimeout(flush,250); return; }
         const batch = queue.splice(0, queue.length);
-        publishEnv({ d: batch });
+        if (!publishEnv({ d: batch })) queue.unshift(...batch);
       };
       if (urgent) {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
@@ -946,7 +949,7 @@ function snrCloudflareTransport(opts) {
     const key = env.s + ':' + env.q;
     if (seen.has(key)) return;
     seen.add(key);
-    if (seen.size > 4000) seen.clear();
+    if (seen.size > 4000) { let i=0; for(const k of seen){seen.delete(k); if(++i>=2000)break;} }
     if (!opened) {
       opened = true;
       if (guestTimer) clearTimeout(guestTimer);
@@ -974,11 +977,14 @@ function snrCloudflareTransport(opts) {
     transportName: 'cloudflare',
     send(str, urgent = false) {
       if (closed) return false;
-      if (queue.length > 200) queue.splice(0, queue.length - 200);
+      if (queue.length > 600) queue.splice(0, queue.length - 600);
       queue.push(str);
       const flush = () => {
         flushTimer = null;
-        if (closed || !queue.length || ws.readyState !== 1) return;
+        if (closed || !queue.length) return;
+        // online-131: letzte Nachricht vor Idle nicht haengen lassen
+        if (ws.readyState !== 1) {
+          flushTimer=setTimeout(flush,250); return; }
         // Envelope-Budget (online-130): Worker verwirft >16384
         // still; Batches so teilen, dass Envelope <=15000 bleibt.
         while (queue.length) {
@@ -1928,6 +1934,7 @@ export function stateChecksum(state) {
       p.neutralKickHitMask || 0,
       r(p.upQuickUpBufferT), r(p.upQuickQuickBufferT),
       r(p.respawnWaitT), p.respawnShown || 0,
+      r(p.reconnectT), r(p.hitstopT),
       p.edgeLassoMode ? 1 : 0, p.ledgeHang ? 1 : 0,
       r(p.edgePullT), r(p.ledgeRollT),
       p.ledgeEdge?.tx ?? -1, p.ledgeEdge?.ty ?? -1,
