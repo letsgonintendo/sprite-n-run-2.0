@@ -5,19 +5,19 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-155';
+const CACHE = 'sprite-n-run-2-online-156';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
 const ASSET_CACHE = 'sprite-n-run-2-assets-v6';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-155', 'src/browser-guard.js?v=online-155', 'src/basic.js?v=online-155', 'src/menus.js?v=online-155', 'src/maps.js?v=online-155', 'src/art.js?v=online-155', 'src/music.js?v=online-155', 'src/online.js?v=online-155', 'src/autosave.js?v=online-155', 'src/device-tts.js?v=online-155', 'src/chat.js?v=online-155', 'src/direct-controller.js?v=online-155', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-156', 'src/browser-guard.js?v=online-156', 'src/basic.js?v=online-156', 'src/menus.js?v=online-156', 'src/maps.js?v=online-156', 'src/art.js?v=online-156', 'src/music.js?v=online-156', 'src/online.js?v=online-156', 'src/autosave.js?v=online-156', 'src/device-tts.js?v=online-156', 'src/chat.js?v=online-156', 'src/direct-controller.js?v=online-156', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 // Nur Kernbilder precachen (online-125): Atlanten/BG kommen
 // per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).
 const IMAGE_ASSETS = [
   'favicon-32.png', 'icon-192.png', 'icon-512.png',
   'apple-touch-icon.png', 'icon.svg',
-  'assets/fx.webp?v=online-155', 'assets/blocks/fragile.webp',
+  'assets/fx.webp?v=online-156', 'assets/blocks/fragile.webp',
   'assets/sky/sun.png', 'assets/sky/moon.png',
   'assets/sky/cloud-day.png', 'assets/sky/cloud-night.png',
   'assets/sky/cloud-sunset.png', 'assets/sky/cloud-storm.png',
