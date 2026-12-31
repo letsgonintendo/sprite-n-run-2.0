@@ -85,7 +85,7 @@ ok(!art.includes('Math.sin(t*3)*1.2'),
 ok(PLAYER_TRIM.length === 4 && CHAR_ANIM.leon.idleBob > 0,
   'Spielerfarben + Idle-Werte vorhanden');
 ok(menus.includes('performance.now() : Date.now()) / 1000') &&
-   menus.includes('scale, t);'),
+   menus.includes('onAtlasLoad(done'),
   'portraitCanvas uebergibt t an drawPortrait');
 ok(menus.includes('portraitCanvas(p.fav,90,126,activeProfile)') &&
    menus.includes('portraitCanvas(pl.charId,90,126,pl.slot)') &&

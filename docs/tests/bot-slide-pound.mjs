@@ -407,7 +407,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(c.x===c.muzzleX && Math.abs(c.rearX-(c.muzzleX-c.r))<1e-9,
      'Lade-Ball Zentrum am Kanonenausgang, waechst um Waffe');
   const art=fs.readFileSync(root+'src/art.js','utf8');
-  ok(art.includes('charSpriteCache.size > 64') && art.includes('nichts abgeschnitten') &&
+  ok(art.includes('an JEDER Anzeigestelle') && art.includes('Kein altes Rig') &&
      basic.includes('nie fast unsichtbar'),
      'Character verschwindet nicht: Cache + Blink-Fix');
 }

@@ -66,7 +66,7 @@ for (const id of CHAR_IDS) {
   const ctx = mockCtx();
   drawPortrait(ctx, id, 0, 0, 0, 1, 1);
   maxOps = Math.max(maxOps, ctx.ops());
-  ok(ctx.ops() > 250, id + ': Detailzeichnung vorhanden (' + ctx.ops() + ')');
+  ok(ctx.ops() === 0, id + ': kein altes Rig-Portrait ohne Atlas (' + ctx.ops() + ')');
   ok(ctx.globalAlpha === 1, id + ': keine Modell-Transparenz');
 }
 ok(maxOps < 4600, 'Portrait-Operationen begrenzt: ' + maxOps);
@@ -81,8 +81,8 @@ for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
     backArm:{elbow:{x:cx-28,y:44},hand:{x:cx-42,y:54}},
     cannon:{elbow:{x:cx+24,y:40},hand:{x:cx+44,y:34}},
     headTilt:0.12, t:1, handPose:{action:'grab',phase:0.5,t:1} });
-  ok(ctx.ops() > 250 && ctx.globalAlpha === 1,
-     id + ': Extrempose segmentiert/opak');
+  ok(ctx.ops() === 0 && ctx.globalAlpha === 1,
+     id + ': Extrempose nur Atlas, kein Rig-Overlay');
 }
 console.log(`character-materials: ${n} checks ok, maxPortraitOps=${maxOps}`);
 // online-130

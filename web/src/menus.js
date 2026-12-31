@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-145';
+import { MAPS } from './maps.js?v=online-146';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-145';
+  from './music.js?v=online-146';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-145';
-import { drawPortrait, drawSoulSprite, preloadMatchAssets }
-  from './art.js?v=online-145';
+  from './device-tts.js?v=online-146';
+import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadAllAtlases }
+  from './art.js?v=online-146';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-145';
+  from './chat.js?v=online-146';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,7 +33,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-145';
+  from './online.js?v=online-146';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -47,18 +47,23 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
   c.setAttribute('aria-hidden', 'true');
   const g = c.getContext('2d');
   const scale = Math.min(w / 92, h / 128);
-  drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale, t);
+  const draw = () => { g.clearRect(0, 0, w, h);
+    drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale,
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000); };
+  draw();
+  if (!atlasReady(id)) { const off = onAtlasLoad(done => {
+    if (done === id) { off(); if (c.isConnected !== false) draw(); } }); }
   return c;
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-145';
+  from './autosave.js?v=online-146';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-145';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-146';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-145';
+  disconnectDirectController } from './direct-controller.js?v=online-146';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -4949,7 +4954,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-145'});
+    clientId:onlineClientId,version:'online-146'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -7382,13 +7387,18 @@ function showResult(state){
   }
 }
 // Titel-Helden aus Portraits
+preloadAllAtlases(); // alle Anzeigeorte: aktuelle Sprites
 for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHero3','can'],['titleHero4','marek'],['titleHero5','bollec'],
     ['menuHero1','leon'],['menuHero2','eduard']]){
   const c=$(id); if(!c) continue;
   const g=c.getContext('2d');
   const scale=Math.min(c.width/92,c.height/128);
-  drawPortrait(g,charId,null,c.width/2-18*scale,c.height-100*scale,scale,
-    (typeof performance!=='undefined'?performance.now():Date.now())/1000);
+  const draw=()=>{ g.clearRect(0,0,c.width,c.height);
+    drawPortrait(g,charId,null,c.width/2-18*scale,c.height-100*scale,scale,
+      (typeof performance!=='undefined'?performance.now():Date.now())/1000); };
+  draw();
+  if(!atlasReady(charId)){ const off=onAtlasLoad(done=>{
+    if(done===charId){ off(); draw(); } }); }
 }
 // Menue-Backdrop: alle 19 Figuren (Can 3., Marek 4., Bollec 5.) (Leon: Lettering + alle,
 // nur neue Sprites, keine alten Portrait-Bilder mehr im HTML)
@@ -8030,4 +8040,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-145',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-146',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

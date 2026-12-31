@@ -116,8 +116,8 @@ ok(slide.includes("armDepthOrder(f)[0] === 'grab'") &&
   'Slide: hinterer Arm vor Torso/Kopf, vorderer danach, Tausch je Blick');
 ok(basic.includes('const drawGrabFx') && basic.includes('const drawCannonFx') &&
    basic.indexOf('if (grabBehind) drawGrabFx(); else drawCannonFx();') <
-   basic.indexOf('drawCharacterBody(ctx, {') &&
-   basic.indexOf('drawCharacterBody(ctx, {') <
+   basic.indexOf('drawCharacterBody(ctx, bodyP)') &&
+   basic.indexOf('drawCharacterBody(ctx, bodyP)') <
    basic.indexOf('if (grabBehind) drawCannonFx(); else drawGrabFx();'),
   'Muenze/Kanonen-FX: hinterer Arm hinter, vorderer vor dem Koerper');
 ok(basic.includes('drawItemFlights(false)') &&

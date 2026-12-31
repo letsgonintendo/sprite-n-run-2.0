@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-145';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-146';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-145';
+  from './art.js?v=online-146';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-145';
-import { directPad } from './direct-controller.js?v=online-145';
+  from './online.js?v=online-146';
+import { directPad } from './direct-controller.js?v=online-146';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-145';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-146';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2079,7 +2079,7 @@ export function animStateFor(p, state = null) {
     return 'victory';
   if (p.coffinT > 0) return 'ko';
   if (p.shieldBreakT > 0) return 'dizzy';
-  // Letzte Runde online-145: Eingewickelt/Gestunnt hatte
+  // Letzte Runde online-146: Eingewickelt/Gestunnt hatte
   // keinen State - Grab-Opfer (vx=vy=0) stand in Idle-Pose,
   // Clash-/Can-/Throw-/Screw-Stun lief in Run/Fall weiter,
   // obwohl keine Aktion moeglich ist. Dizzy = betaeubt.
@@ -2088,7 +2088,7 @@ export function animStateFor(p, state = null) {
       (p.screwStunT || 0) > 0) return 'dizzy';
   if (kind === 'slide') return 'slide';
   if (kind === 'screw') return 'screw'; // vor football!
-  // online-145: Kanten-Vorwaertsrolle wird als Ball
+  // online-146: Kanten-Vorwaertsrolle wird als Ball
   // gezeichnet (r=footballR), State war aber 'run' -
   // Online-Peer sah Lauf-Sprite, Hurtbox war Modellbox.
   if (p.football || p.doubleBall || p.ledgeRollT > 0)
@@ -2215,7 +2215,7 @@ export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
   return t;
 }
 export function playerBodyBox(pl, x = pl.x, state = null) {
-  // online-145: Ledge-Roll-Ball = sichtbarer Ball (r=20),
+  // online-146: Ledge-Roll-Ball = sichtbarer Ball (r=20),
   // nicht die 59x107-Modellbox des Lauf-States.
   if (pl.ledgeRollT > 0 && !pl.football) {
     const r = ATTACK_SPEC.footballR;
@@ -4175,7 +4175,7 @@ export function portalPairsForMap(map, pairCount = 0) {
     for (const [spawnDist, nearDist] of [[5, 6], [4, 4],
         [2, 2.1], [0, 2.1]]) {
       let best = null, bestScore = 1e9;
-      // Loop-Abstand (letzte Runde online-145): Math.abs
+      // Loop-Abstand (letzte Runde online-146): Math.abs
       // sah tx=0,5 und tx=W-0,5 als weit entfernt, obwohl
       // sie ueber den Map-Loop Nachbarn sind - Ice/Night/
       // Cyber/Christmas hatten bei 5 Paaren zwei Portale
@@ -6169,9 +6169,17 @@ export function spawnHitFx(state, victim, percentDamage, dir = 1, opts = {}) {
   // Spike/Sweetspot-Treffer, Drehen schien zu heilen.
   const fxDuration = spec.duration *
     (opts.spike ? 1.45 : opts.sweetspot ? 1.2 : 1);
-  const fx = { x: wrapX(opts.point?.x ??
-      victim.x + victim.w / 2 - dir * victim.w * 0.28),
-    y: opts.point?.y ?? victim.y + victim.h * 0.42,
+  // Hitbox kennzeichnet den Treffer: Kontaktpunkt wird auf
+  // die sichtbare Modell-Hitbox geklemmt, Markierung sitzt
+  // exakt dort, wo die Hitbox getroffen wurde.
+  const _hb = victim.isEnemy || victim.miniVariant
+    ? { x:victim.x, y:victim.y, w:victim.w, h:victim.h }
+    : playerBodyBox(victim, victim.x, state);
+  const _px = opts.point?.x ?? _hb.x + _hb.w / 2 - dir * _hb.w * 0.28;
+  const _py = opts.point?.y ?? _hb.y + _hb.h * 0.42;
+  const fx = { x: wrapX(Math.max(_hb.x, Math.min(_hb.x + _hb.w, _px))),
+    y: Math.max(_hb.y, Math.min(_hb.y + _hb.h, _py)),
+    hitbox: _hb,
     t: fxDuration,
     duration: fxDuration, radius: spec.radius,
     sparks: spec.sparks, ring: spec.ring, font: spec.font,
@@ -8649,7 +8657,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botFoeShieldT = 0.9;
   else me._botFoeShieldT = Math.max(0,
     (me._botFoeShieldT || 0) - dt);
-  // Clash-Gedaechtnis (letzte Runde online-145): Night
+  // Clash-Gedaechtnis (letzte Runde online-146): Night
   // Seed 777 - Bot10/9 standen nebeneinander und clashen
   // denselben Uppercut alle ~0,65 s, 4,55 s Stillstand,
   // weil beide nach dem Clash exakt dieselbe Entscheidung
@@ -8813,7 +8821,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
     }
-    // online-145: Ziel auf/ueber der Exit-Plattform (Ice
+    // online-146: Ziel auf/ueber der Exit-Plattform (Ice
     // Seed512 Sprite 70,1): Bot sprang kurz vor dem Leiter-
     // Top seitlich ab (Ziel im +-Fenster), fiel zurueck und
     // loopte ~7 s statt oben auszusteigen. Bis zum Exit
@@ -12779,7 +12787,7 @@ if (typeof document !== 'undefined') {
           }
         ctx.restore();
       }
-      drawCharacterBody(ctx, {
+      const bodyP = {
         // Koerpermitte ohne Lean (online-136): Sprite-Mitte =
         // Hurtbox-Mitte; Lean bleibt Rig-/FX-Geometrie.
         design, f, cx: x + p.w / 2, y, drop: slide ? 0 : drop,
@@ -12821,7 +12829,8 @@ if (typeof document !== 'undefined') {
         } : null,
         canDraw: drink ? (handPt) =>
           drawCanShape(handPt.x, handPt.y - 6, drink.canAngle) : null,
-      });
+      };
+      drawCharacterBody(ctx, bodyP);
       if (neutralPose?.active) {
         // Blaue Energieflammen aus den Schuhsohlen (Leon):
         // vorne 1,5 Beinlaengen, Peak 2; hinten halb.
@@ -12956,6 +12965,13 @@ if (typeof document !== 'undefined') {
           ctx.beginPath(); ctx.moveTo(i * 4.4 + 2, -3.4);
           ctx.lineTo(i * 4.4 - 2, 3.4); ctx.stroke();
         }
+        ctx.restore();
+        // Lasso IN der Hand, nicht ueber der Hand: Atlas-Hand
+        // wird ueber Griff/Seilanfang gelegt (Clip um Griff),
+        // Finger umschliessen den Griff, Seil tritt heraus.
+        ctx.save(); ctx.beginPath();
+        ctx.arc(gripPt.x, gripPt.y, 12, 0, 7); ctx.clip();
+        drawCharacterBody(ctx, bodyP);
         ctx.restore();
         if (wrap && (foeW || wrapSprite)) {
           // Ende wickelt sich um Koerper + Arme / Sprite (Leon)
@@ -14052,7 +14068,7 @@ if (typeof document !== 'undefined') {
           ? { elbow:{x:cx+f*28,y:top+32}, hand:{x:cx+f*54,y:top+32} }
           : { elbow:{x:cx+f*(8-Math.sin(runPh)*10),y:top+52},
               hand:{x:cx+f*(24-Math.sin(runPh)*13),y:top+62} },
-        miniVariant: variant, miniAccent: e.accent || '#2563eb',
+        miniVariant: variant, miniAccent: e.accent || '#2563eb', spriteScale: 0.82, feetY: feet, animState: attack ? 'ftilt' : air ? 'jump' : Math.abs(e.vx) > 30 ? 'run' : 'idle', animProgress: attack ? 0.5 : undefined,
         headTilt: attack ? f * 0.12 : 0, t: state.t + (e.phase || 0),
         handPose: { action: attack ? 'claw' : air ? 'open' : 'run',
           phase: 0.5, t: state.t },
@@ -14122,6 +14138,12 @@ if (typeof document !== 'undefined') {
       const alpha = Math.min(fx.maxAlpha ?? 0.92,
         prog < 0.55 ? 1 : 1 - (prog - 0.55) / 0.45);
       ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
+      if (fx.hitbox && prog < 0.35) { // Hitbox blitzt am Treffer
+        const hx = nearestLoopX(fx.hitbox.x, camX + view.w / 2) - camX;
+        ctx.strokeStyle = `rgba(255,255,255,${0.85 * (1 - prog / 0.35)})`;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(hx, fx.hitbox.y, fx.hitbox.w, fx.hitbox.h);
+      }
       // Flash->Blast->Smoke + dunkle Anteile: dunkler Rauch
       // hinter dem hellen Kern, Figur bleibt lesbar.
       if (prog > 0.35) {
@@ -16170,7 +16192,8 @@ if (typeof document !== 'undefined') {
         ? { elbow:{x:cx+6+DUMMY.upperArm,y:DUMMY.shoulderY},
             hand:{x:cx+6+ARM_LENGTH,y:DUMMY.shoulderY} }
         : { elbow:{x:cx+18,y:50}, hand:{x:cx+30,y:68} },
-      headTilt: 0, t: performance.now() / 1000,
+      headTilt: 0, t: performance.now() / 1000, feetY: 96,
+      animState: pose === 'win' ? 'victory' : pose === 'quick' || pose === 'heavy' ? 'ftilt' : pose === 'run' ? 'run' : pose === 'jump' ? 'jump' : 'idle', animProgress: ext ? 0.45 : undefined,
       handPose: pose === 'win'
         ? { action:'wave', phase:0.5, t:performance.now() / 1000, wristBend:0.25 }
         : ext ? { action:'strike', phase:1, t:0, wristBend:0.10 }
