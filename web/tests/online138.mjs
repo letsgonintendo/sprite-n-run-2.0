@@ -1,4 +1,4 @@
-// online-161: Ledge-Roll Ball-State/Hurtbox, Sound-Stufen
+// online-162: Ledge-Roll Ball-State/Hurtbox, Sound-Stufen
 // throwdown/shieldblock + dynamische SFX-Arten, Maps
 // Leiter-Exit-Kopffreiheit, Bot Leiter-Exit, Debug
 // Mindmap/Bericht/docs=web.
@@ -102,7 +102,7 @@ for (const m of MAPS) {
 const mm = fs.readFileSync(path.join(root, 'mindmap.html'), 'utf8');
 ok(mm.includes('"online138"'), 'Mindmap-Knoten online138');
 ok(fs.existsSync(path.join(root, 'BERICHT-ONLINE-138.md')),
-   'Bericht online-161 existiert');
+   'Bericht online-162 existiert');
 const hash = p => crypto.createHash('sha256')
   .update(fs.readFileSync(p)).digest('hex');
 for (const f of fs.readdirSync(path.join(root, 'docs/src'))
@@ -114,5 +114,5 @@ for (const f of ['index.html', 'sw.js'])
      hash(path.join(root, 'web', f)), 'docs=web ' + f);
 const html = fs.readFileSync(path.join(root, 'docs/index.html'),
   'utf8');
-ok(html.includes('online-161'), 'Cache-Version online-161');
+ok(html.includes('online-162'), 'Cache-Version online-162');
 console.log('online138', n, 'ok');

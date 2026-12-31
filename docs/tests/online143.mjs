@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-161'/);
+assert.match(art,/ASSET_VERSION='online-162'/);
 const m=await import('../src/art.js');
 for(const id of ['magierin','wikingerin']){
   assert.equal(m.CHAR_FRAME_BOX[id].length,96,id);
