@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-160';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-161';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-160';
+  from './art.js?v=online-161';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-160';
-import { directPad } from './direct-controller.js?v=online-160';
+  from './online.js?v=online-161';
+import { directPad } from './direct-controller.js?v=online-161';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-160';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-161';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2079,7 +2079,7 @@ export function animStateFor(p, state = null) {
     return 'victory';
   if (p.coffinT > 0) return 'ko';
   if (p.shieldBreakT > 0) return 'dizzy';
-  // Letzte Runde online-160: Eingewickelt/Gestunnt hatte
+  // Letzte Runde online-161: Eingewickelt/Gestunnt hatte
   // keinen State - Grab-Opfer (vx=vy=0) stand in Idle-Pose,
   // Clash-/Can-/Throw-/Screw-Stun lief in Run/Fall weiter,
   // obwohl keine Aktion moeglich ist. Dizzy = betaeubt.
@@ -2088,7 +2088,7 @@ export function animStateFor(p, state = null) {
       (p.screwStunT || 0) > 0) return 'dizzy';
   if (kind === 'slide') return 'slide';
   if (kind === 'screw') return 'screw'; // vor football!
-  // online-160: Kanten-Vorwaertsrolle wird als Ball
+  // online-161: Kanten-Vorwaertsrolle wird als Ball
   // gezeichnet (r=footballR), State war aber 'run' -
   // Online-Peer sah Lauf-Sprite, Hurtbox war Modellbox.
   if (p.football || p.doubleBall || p.ledgeRollT > 0)
@@ -2215,7 +2215,7 @@ export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
   return t;
 }
 export function playerBodyBox(pl, x = pl.x, state = null) {
-  // online-160: Ledge-Roll-Ball = sichtbarer Ball (r=20),
+  // online-161: Ledge-Roll-Ball = sichtbarer Ball (r=20),
   // nicht die 59x107-Modellbox des Lauf-States.
   if (pl.ledgeRollT > 0 && !pl.football) {
     const r = ATTACK_SPEC.footballR;
@@ -4175,7 +4175,7 @@ export function portalPairsForMap(map, pairCount = 0) {
     for (const [spawnDist, nearDist] of [[5, 6], [4, 4],
         [2, 2.1], [0, 2.1]]) {
       let best = null, bestScore = 1e9;
-      // Loop-Abstand (letzte Runde online-160): Math.abs
+      // Loop-Abstand (letzte Runde online-161): Math.abs
       // sah tx=0,5 und tx=W-0,5 als weit entfernt, obwohl
       // sie ueber den Map-Loop Nachbarn sind - Ice/Night/
       // Cyber/Christmas hatten bei 5 Paaren zwei Portale
@@ -8657,7 +8657,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botFoeShieldT = 0.9;
   else me._botFoeShieldT = Math.max(0,
     (me._botFoeShieldT || 0) - dt);
-  // Clash-Gedaechtnis (letzte Runde online-160): Night
+  // Clash-Gedaechtnis (letzte Runde online-161): Night
   // Seed 777 - Bot10/9 standen nebeneinander und clashen
   // denselben Uppercut alle ~0,65 s, 4,55 s Stillstand,
   // weil beide nach dem Clash exakt dieselbe Entscheidung
@@ -8821,7 +8821,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
     }
-    // online-160: Ziel auf/ueber der Exit-Plattform (Ice
+    // online-161: Ziel auf/ueber der Exit-Plattform (Ice
     // Seed512 Sprite 70,1): Bot sprang kurz vor dem Leiter-
     // Top seitlich ab (Ziel im +-Fenster), fiel zurueck und
     // loopte ~7 s statt oben auszusteigen. Bis zum Exit
