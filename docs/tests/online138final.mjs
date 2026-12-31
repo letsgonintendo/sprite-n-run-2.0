@@ -1,4 +1,4 @@
-// online-156 letzte Runde: Stun-/Bound-Anim-State,
+// online-157 letzte Runde: Stun-/Bound-Anim-State,
 // Portal-Loop-Abstand, Sound-Stufen canland/Enemy-
 // Telegraph, Bot Clash-Gedaechtnis, Debug Mindmap/Bericht.
 import assert from 'node:assert'; import fs from 'node:fs';

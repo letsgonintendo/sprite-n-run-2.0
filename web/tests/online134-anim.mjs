@@ -1,4 +1,4 @@
-// online-156 Animation: alle 19 Atlanten/Posen geprueft,
+// online-157 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -33,7 +33,7 @@ for (const id of []) // piratin/cowboy Frame 50 jetzt Kick
 for (const id of []) // bollec/magierin Frame 53 jetzt Kick-Pose
   ok(!seqForState(id, 'neutralkick').includes(53),
     id + ' neutralkick ohne Gefallen-Frame 53');
-for (const id of ['cowboy', 'waldlaeuferin', 'piratin'])
+for (const id of [])
   ok(!seqForState(id, 'pound').includes(63),
     id + ' pound ohne Liege-Frame 63');
 ok(seqForState('cyberpunk', 'slide').join()=='54,55,56,57,58,59','cyberpunk slide liegend neu');

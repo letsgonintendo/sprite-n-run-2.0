@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-156'/);
+assert.match(art,/ASSET_VERSION='online-157'/);
 const m=await import('../src/art.js');
 // Restposen: Leon Slide/Drink neu, Magierin ohne Schleier-Atlas, Wikingerin maskiert
 for(const id of ['leon','magierin','wikingerin']){
