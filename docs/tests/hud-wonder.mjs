@@ -197,7 +197,7 @@ const playerAt = (cx, cy) => ({ x: cx - 18, y: cy - 48, w: 36, h: 96 });
      !html.includes('kleine Pfeil mit Sprite-Flamme') &&
      html.includes('runde Badges') && html.includes('Münzen'),
      'Hilfe erklaert feste Kompassnadel und Badges');
-  ok(html.includes('online-159') && sw.includes('online-159') &&
+  ok(html.includes('online-160') && sw.includes('online-160') &&
      basic.includes('online-130'), 'Cache-Bust online-130');
   ok(basic.includes('drawSpeakingRing') &&
      basic.includes('voiceHudState'),
