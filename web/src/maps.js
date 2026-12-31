@@ -2369,3 +2369,339 @@ export function blockRuleViolations(map) {
 }
 
 export const mapByName = name => MAPS.find(m => m.name === name || m.id === name) || MAPS[0];
+
+// ============================================================
+// Map Editor / Mods (Leon online-196): Registry ist die eine
+// Quelle fuer Editor-Tools. Jedes neue Element/Asset wird
+// hier registriert und erscheint automatisch in der Palette,
+// statt dass der Editor eine zweite hartkodierte Liste pflegt.
+// Mods sind Daten/Assets, niemals ausfuehrbarer Code.
+// ============================================================
+const ELEMENT_REGISTRY = new Map();
+export function registerMapElement(def) {
+  if (!def?.id) return null;
+  const clean = {
+    id: String(def.id).slice(0, 64),
+    label: String(def.label || def.id).slice(0, 80),
+    icon: String(def.icon || '◆').slice(0, 8),
+    category: String(def.category || 'Elemente').slice(0, 40),
+    kind: String(def.kind || 'element').slice(0, 32),
+    char: def.char ? String(def.char)[0] : null,
+    defaults: { ...(def.defaults || {}) },
+    properties: Array.isArray(def.properties) ? [...def.properties] : [],
+    asset: def.asset ? String(def.asset).slice(0, 500) : null,
+  };
+  ELEMENT_REGISTRY.set(clean.id, Object.freeze(clean));
+  return clean;
+}
+export const mapElementPalette = () => [...ELEMENT_REGISTRY.values()];
+export const mapElementDef = id => ELEMENT_REGISTRY.get(id) || null;
+export function registerAssetElements(assets = []) {
+  return assets.map(a => registerMapElement({
+    id: a.id || `asset:${a.name || a.src}`,
+    label: a.label || a.name || 'Asset', icon: a.icon || '🖼',
+    category: a.category || 'Assets', kind: 'asset',
+    asset: a.src || a.asset || null,
+    defaults: { scale: 1, opacity: 1, ...(a.defaults || {}) },
+    properties: ['scale', 'opacity', 'rotation', 'layer'],
+  })).filter(Boolean);
+}
+[
+  ['platform','Plattform','▬','Bau','tile','='],
+  ['ground','Boden / Block','■','Bau','tile','#'],
+  ['breakable','Bröckel-Block','▦','Bau','tile','B'],
+  ['chest','Schatztruhe / Item-Box','?','Items','tile','?'],
+  ['portal-base','Portal-Sockel','P','Portale','tile','P'],
+  ['ladder','Leiter','🪜','Bau','tile','L'],
+  ['death-hole','Todesloch / Grube','🕳','Bau','tile','H'],
+  ['erase','Radieren','⌫','Werkzeuge','erase',null],
+  ['coin','Münze','🪙','Items','spawn',null],
+  ['sprite','Sprite-Spawn','✨','Spawns','spawn',null],
+  ['can','Power-Dose','🥫','Items','spawn',null],
+  ['item','Item','🎁','Items','spawn',null],
+  ['enemy','Gegner-Spawn','👾','Spawns','spawn',null],
+  ['player-spawn','Spieler-Spawn','👤','Spawns','spawn',null],
+  ['portal','Portal','🌀','Portale','spawn',null],
+  ['character','Charakter / Modell','🧍','Charaktere','character',null],
+  ['deco','Deko / Asset','🌿','Assets','asset',null],
+  ['background-layer','Hintergrund-Layer','🖼','Hintergrund','layer',null],
+].forEach(([id,label,icon,category,kind,char]) =>
+  registerMapElement({ id, label, icon, category, kind, char,
+    defaults: kind === 'spawn' ? { count: 1 } : { scale: 1, opacity: 1 },
+    properties: kind === 'tile' ? [] :
+      ['scale','opacity','rotation','count','variant'] }));
+
+const cloneMap = m => JSON.parse(JSON.stringify(m));
+const SOLID_CHARS = new Set(['#','=','?','B','P','H']);
+export function logicalSpawnsForMap(map) {
+  const grid = map.grid || [], W = map.width || grid[0]?.length || 0;
+  const surfaces = [];
+  for (let x = 2; x < W - 2; x++) for (let y = 2; y < grid.length; y++) {
+    if (!SOLID_CHARS.has(grid[y]?.[x]) || grid[y][x] === 'H') continue;
+    if (grid[y-1]?.[x] !== '.' || grid[y-2]?.[x] !== '.') continue;
+    // Nur echte Oberkanten, nicht Inneres eines Blocks.
+    if (SOLID_CHARS.has(grid[y-1]?.[x])) continue;
+    surfaces.push({ x, y }); // alle Ebenen, Pick waehlt logisch
+  }
+  const pick = (count, targets, minDist) => {
+    const out = [];
+    for (const frac of targets) {
+      let best = null, score = Infinity;
+      for (const s of surfaces) {
+        if (out.some(o => loopDist(W, o.x, s.x) < minDist)) continue;
+        const v = loopDist(W, s.x, frac * W) * 2 + Math.abs(s.y - 24) * 3;
+        if (v < score) { score = v; best = s; }
+      }
+      if (best) out.push(best);
+    }
+    return out;
+  };
+  const players = pick(4, SPAWN_SPEC.targets, Math.max(6, W / 8));
+  const spriteSurfaces = pick(10,
+    [.05,.15,.25,.35,.45,.55,.65,.75,.85,.95], Math.max(4, W / 14));
+  return {
+    players: players.map(s => s.x),
+    playerTiles: players,
+    sprites: spriteSurfaces.map(s => [s.x, Math.max(1, s.y - 1)]),
+    enemies: pick(6, [.1,.3,.5,.7,.9,.2], Math.max(5, W / 10))
+      .map(s => [s.x, Math.max(1, s.y - 1)]),
+    items: pick(6, [.12,.32,.52,.72,.92,.42], Math.max(5, W / 10))
+      .map(s => [s.x, Math.max(1, s.y - 2)]),
+    surfaces,
+  };
+}
+export function reducePlatforms(map, keepRatio = 0.55) {
+  const out = cloneMap(map), grid = out.grid.map(r => [...r]);
+  const segments = [];
+  grid.forEach((row, y) => {
+    for (let x = 0; x < row.length;) {
+      if (row[x] !== '=') { x++; continue; }
+      let x1 = x; while (x1 + 1 < row.length && row[x1 + 1] === '=') x1++;
+      segments.push({ y, x0: x, x1 }); x = x1 + 1;
+    }
+  });
+  const keep = Math.max(4, Math.round(segments.length * keepRatio));
+  // Gleichmaessig ueber alle Ebenen ausduennen, Spawn-Flaechen
+  // und Leiteranschluesse nie entfernen.
+  const protectedSeg = new Set();
+  const ladderX = new Set((out.ladders || []).map(l => `${l.x},${l.top}`));
+  segments.forEach((s, i) => {
+    if ((out.spawns || []).some(sp => sp >= s.x0 && sp <= s.x1) ||
+        [...ladderX].some(k => {
+          const [lx, ly] = k.split(',').map(Number);
+          return ly === s.y && lx >= s.x0 - 1 && lx <= s.x1 + 1;
+        })) protectedSeg.add(i);
+  });
+  const removable = segments.map((_, i) => i)
+    .filter(i => !protectedSeg.has(i));
+  const removeCount = Math.max(0, segments.length - keep);
+  const stride = removable.length / Math.max(1, removeCount);
+  for (let k = 0; k < removeCount; k++) {
+    const seg = segments[removable[Math.floor(k * stride)]];
+    if (seg) for (let x = seg.x0; x <= seg.x1; x++) grid[seg.y][x] = '.';
+  }
+  out.grid = grid.map(r => r.join(''));
+  out.platformSegmentsBefore = segments.length;
+  out.platformSegmentsAfter = segments.length - removeCount;
+  return out;
+}
+export function mapWithoutFloor(map) {
+  const out = cloneMap(map), grid = out.grid.map(r => [...r]);
+  const rows = grid.length;
+  // Nur der durchgehende Boden unten (letzte zwei Reihen),
+  // Plattformen/Bloecke darueber bleiben spielbar.
+  for (let y = rows - 2; y < rows; y++)
+    for (let x = 0; x < grid[y].length; x++)
+      if (grid[y][x] === '#' || grid[y][x] === 'H') grid[y][x] = '.';
+  out.grid = grid.map(r => r.join(''));
+  out.floorOff = true;
+  const logical = logicalSpawnsForMap(out);
+  if (logical.players.length >= 2) { out.spawns = logical.players;
+    out.spawnTiles = logical.playerTiles; }
+  out.sprites = logical.sprites.length ? logical.sprites : out.sprites;
+  out.coins = (out.coins || []).filter(([x, y]) =>
+    out.grid[y]?.[x] === '.');
+  out.ladders = (out.ladders || []).filter(l => l.bottom < rows - 1);
+  return out;
+}
+export function applyMapOptions(map, options = {}) {
+  let out = cloneMap(map);
+  if (options.reducePlatforms !== false && !out.custom && out.id !== 'arena' && MAPS.some(m=>m.id===out.id))
+    out = reducePlatforms(out, options.platformKeepRatio ?? 0.55);
+  out.coins=(out.coins||[]).filter(([x,y])=>out.grid[y]?.[x]==='.');
+  out.sprites=(out.sprites||[]).filter(([x,y])=>out.grid[y]?.[x]==='.');
+  if (options.floorOff) out = mapWithoutFloor(out);
+  out.floorOff = !!options.floorOff;
+  return out;
+}
+const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+const safeDataImage = v => typeof v === 'string' &&
+  /^data:image\/(png|jpeg|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(v) &&
+  v.length <= 2_500_000;
+export function normalizeBackgroundLayers(layers = []) {
+  return (Array.isArray(layers) ? layers : []).slice(0, 64).map((l, i) => ({
+    id: SAFE_ID.test(l?.id || '') ? l.id : `layer-${i + 1}`,
+    name: String(l?.name || `Layer ${i + 1}`).slice(0, 80),
+    src: safeDataImage(l?.src) ? l.src :
+      (typeof l?.src === 'string' && !/^(javascript|data:text)/i.test(l.src)
+        ? l.src.slice(0, 500) : ''),
+    color: /^#[0-9a-f]{6}$/i.test(l?.color || '') ? l.color : '#87ceeb',
+    parallax: Math.max(-1, Math.min(2, Number(l?.parallax) || 0)),
+    opacity: Math.max(0, Math.min(1, Number(l?.opacity ?? 1))),
+    x: Number(l?.x) || 0, y: Number(l?.y) || 0,
+    scale: Math.max(.1, Math.min(8, Number(l?.scale) || 1)),
+    visible: l?.visible !== false,
+  }));
+}
+export function normalizeCustomCharacter(input = {}) {
+  const animations = {};
+  for (const [name, anim] of Object.entries(input.animations || {})) {
+    if (!SAFE_ID.test(name)) continue;
+    animations[name] = {
+      src: safeDataImage(anim?.src) ? anim.src : '',
+      frames: Math.max(1, Math.min(64, Math.round(anim?.frames) || 1)),
+      fps: Math.max(1, Math.min(60, Number(anim?.fps) || 12)),
+      cols: Math.max(1, Math.min(16, Math.round(anim?.cols) || 1)),
+    };
+  }
+  return {
+    id: SAFE_ID.test(input.id || '') ? input.id :
+      `custom-${Date.now().toString(36)}`,
+    name: String(input.name || 'Eigener Charakter').slice(0, 60),
+    model: safeDataImage(input.model) ? input.model : '',
+    animations,
+    hitbox: {
+      w: Math.max(8, Math.min(240, Number(input.hitbox?.w) || 58)),
+      h: Math.max(8, Math.min(320, Number(input.hitbox?.h) || 109)),
+      offsetX: Math.max(-120, Math.min(120, Number(input.hitbox?.offsetX) || 0)),
+      offsetY: Math.max(-160, Math.min(160, Number(input.hitbox?.offsetY) || 0)),
+    },
+  };
+}
+export function normalizeCustomMap(input = {}) {
+  const width = Math.max(8, Math.min(320, Math.round(input.width) || 80));
+  const height = Math.max(8, Math.min(120,
+    Math.round(input.height) || MAP_ROWS));
+  const allowed = new Set(['.','#','=','?','B','P','H','L']);
+  const grid = Array.from({ length: height }, (_, y) => {
+    const row = String(input.grid?.[y] || '').padEnd(width, '.');
+    return [...row.slice(0, width)]
+      .map(ch => allowed.has(ch) ? ch : '.').join('');
+  });
+  const base = MAPS.find(m => m.id === input.themeId) || MAPS[0];
+  const out = {
+    id: SAFE_ID.test(input.id || '') ? input.id :
+      `custom-${Date.now().toString(36)}`,
+    name: String(input.name || 'Eigene Map').slice(0, 60),
+    width, height, grid, custom: true,
+    theme: { ...base.theme, ...(input.theme || {}) },
+    coins: (input.coins || []).filter(p => Array.isArray(p))
+      .map(([x, y]) => [Math.round(x), Math.round(y)]),
+    sprites: (input.sprites || []).filter(p => Array.isArray(p))
+      .map(([x, y]) => [Math.round(x), Math.round(y)]),
+    spawns: (input.spawns || []).map(x => Math.round(x)),
+    ladders: Array.isArray(input.ladders) ? input.ladders : [],
+    elements: (Array.isArray(input.elements) ? input.elements : [])
+      .slice(0, 2000).filter(e => mapElementDef(e?.type) || e?.type)
+      .map(e => ({ type: String(e.type).slice(0, 64),
+        x: Number(e.x) || 0, y: Number(e.y) || 0,
+        scale: Math.max(.1, Math.min(8, Number(e.scale) || 1)),
+        opacity: Math.max(0, Math.min(1, Number(e.opacity ?? 1))),
+        rotation: Number(e.rotation) || 0,
+        count: Math.max(1, Math.min(99, Math.round(e.count) || 1)),
+        variant: String(e.variant || '').slice(0, 60),
+        physics: PHYSICS_TYPES.some(t=>t.id===e.physics) ? e.physics : 'none',
+        effects: (Array.isArray(e.effects)?e.effects:[]).filter(x=>EFFECT_TYPES.includes(x)),
+        asset: safeDataImage(e.asset) ? e.asset : null })),
+    backgroundLayers: normalizeBackgroundLayers(input.backgroundLayers),
+    drawings: (Array.isArray(input.drawings) ? input.drawings : [])
+      .slice(0,500).map(normalizeShape),
+    hitboxes: (Array.isArray(input.hitboxes) ? input.hitboxes : [])
+      .slice(0,500).map(normalizeShape),
+    physicsObjects: (Array.isArray(input.physicsObjects) ? input.physicsObjects : [])
+      .slice(0,1000).map(normalizeShape),
+    physics: Array.isArray(input.physics) ? input.physics.slice(0,1000) : [],
+    effects: Array.isArray(input.effects) ? input.effects.slice(0,1000) : [],
+    floorOff: !!input.floorOff,
+  };
+  const logical = logicalSpawnsForMap(out);
+  if (out.spawns.length < 2 && logical.players.length) {
+    out.spawns = logical.players; out.spawnTiles = logical.playerTiles; }
+  if (!out.sprites.length) out.sprites = logical.sprites;
+  // Frei gezeichnete Objekte mit Physics werden in echte
+  // Tiles rasterisiert: vorhandene Physics wirkt im Spiel.
+  const physChar = { solid:'#', platform:'=', breakable:'B',
+    ladder:'L', chest:'?', portal:'P', death:'H' };
+  const raster = out.grid.map(r => [...r]);
+  for (const sh of [...out.drawings, ...out.physicsObjects]) {
+    const ch = physChar[sh.physics]; if (!ch) continue;
+    const x0 = Math.max(0, Math.floor(sh.x)), y0 = Math.max(0, Math.floor(sh.y));
+    const x1 = Math.min(width - 1, Math.ceil(sh.x + sh.w / 48));
+    const y1 = Math.min(height - 1, Math.ceil(sh.y + sh.h / 48));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (sh.shape === 'circle') {
+        const dx = x + .5 - (sh.x + sh.w / 96), dy = y + .5 - (sh.y + sh.h / 96);
+        if (dx * dx + dy * dy > (sh.r / 48) ** 2) continue;
+      }
+      raster[y][x] = ch;
+    }
+  }
+  out.grid = raster.map(r => r.join(''));
+  return out;
+}
+export function validateModPackage(input) {
+  const errors = [];
+  if (!input || typeof input !== 'object') errors.push('Kein Objekt');
+  if (input?.type !== 'snr-mod') errors.push('type muss snr-mod sein');
+  const json = JSON.stringify(input || {});
+  if (json.length > 8_000_000) errors.push('Mod zu gross (max. 8 MB)');
+  if (/"(script|code|eval|function|onload|onclick)"\s*:/i.test(json))
+    errors.push('Code/Script in Mods ist nicht erlaubt');
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, errors: [], mod: {
+    type: 'snr-mod', version: 1,
+    name: String(input.name || 'Eigene Mod').slice(0, 80),
+    maps: (input.maps || []).slice(0, 50).map(normalizeCustomMap),
+    characters: (input.characters || []).slice(0, 50)
+      .map(normalizeCustomCharacter),
+    elements: (input.elements || []).slice(0, 200)
+      .map(e => registerMapElement(e)).filter(Boolean),
+    assets: (input.assets || []).slice(0, 200)
+      .filter(a => safeDataImage(a?.src) || a?.src),
+  } };
+}
+export const PHYSICS_TYPES = Object.freeze([
+  {id:'solid',label:'Solid / Block',icon:'■'},
+  {id:'platform',label:'Plattform (von unten durch)',icon:'▬'},
+  {id:'breakable',label:'Bröckelig (2 Treffer)',icon:'▦'},
+  {id:'ladder',label:'Leiter',icon:'🪜'},
+  {id:'portal',label:'Portal',icon:'🌀'},
+  {id:'chest',label:'Truhe / Item',icon:'?'},
+  {id:'death',label:'Todeszone',icon:'🕳'},
+  {id:'bounce',label:'Feder / Bounce',icon:'⬆'},
+  {id:'moving',label:'Bewegte Plattform',icon:'↔'},
+  {id:'none',label:'Keine Physics (Deko)',icon:'○'},
+]);
+export const EFFECT_TYPES = Object.freeze([
+  'glow','shadow','outline','particles','fire','ice','electric',
+  'smoke','sparkle','transparent','pulse','rotate','float']);
+const normalizeShape = sh => ({
+  id: SAFE_ID.test(sh?.id || '') ? sh.id : `shape-${Math.random().toString(36).slice(2,8)}`,
+  shape: ['circle','rect','polygon','free'].includes(sh?.shape) ? sh.shape : 'rect',
+  x: Number(sh?.x) || 0, y: Number(sh?.y) || 0,
+  w: Math.max(1, Number(sh?.w) || 48), h: Math.max(1, Number(sh?.h) || 48),
+  r: Math.max(1, Number(sh?.r) || 24),
+  points: (Array.isArray(sh?.points) ? sh.points : []).slice(0,128)
+    .map(pt => [Number(pt?.[0]) || 0, Number(pt?.[1]) || 0]),
+  physics: PHYSICS_TYPES.some(t=>t.id===sh?.physics) ? sh.physics : 'solid',
+  effects: (Array.isArray(sh?.effects) ? sh.effects : [])
+    .filter(e => EFFECT_TYPES.includes(e)),
+});
+export const MAP_EDITOR_SPEC = Object.freeze({
+  version: 'online-196', floorToggle: true,
+  platformKeepRatio: 0.55, unlimitedBackgroundLayers: true,
+  registryPalette: true, customCharacters: true,
+  dataOnlyMods: true, scriptMods: false, blenderLayout: true,
+  freeDraw: true, physicsDragDrop: true, effectStacking: true,
+  hitboxShapes: ['circle','rect','polygon','free'], zoomLoupe: true,
+});

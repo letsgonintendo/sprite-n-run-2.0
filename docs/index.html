@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-195">
+  <link rel="stylesheet" href="styles.css?v=online-196">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -129,6 +129,11 @@
               <span class="fly-label cat-label">Foto-Modus 3D</span>
               <span class="fly-sub cat-sub">Alle 16 als 3D-Modelle drehen, zoomen &amp; fotografieren</span>
             </button>
+            <button class="fly-item cat-bar cat-map-editor" id="mapEditorMainButton" type="button" data-cat="map-editor">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🛠</span>
+              <span class="fly-label cat-label">Map Editor</span>
+              <span class="fly-sub cat-sub">Eigene Maps, Layer, Physics, Effekte, Charaktere &amp; Mods</span>
+            </button>
             <button class="fly-item cat-bar cat-game-settings" id="gameSettingsButton" type="button" data-cat="game-settings">
               <span class="fly-symbol cat-symbol sym-game-settings" aria-hidden="true">🏆</span>
               <span class="fly-label cat-label">Spieleinstellungen</span>
@@ -200,6 +205,7 @@
           <h2 class="menu-heading">Map wählen</h2>
           <p class="menu-summary" id="mapHint"></p>
           <div class="map-grid" id="mapGrid"></div>
+          <button class="menu-item menu-bar primary" id="mapEditorButton" type="button">🛠 Map Editor – eigene Map, Layer, Elemente, Mods</button>
           <div class="mods-panel" id="modsPanelMap">
             <button class="mods-toggle menu-bar" id="modsToggleMap" type="button" aria-expanded="false">⚙️ Spielregeln &amp; Modifikationen <span class="mods-summary" id="modsSummaryMap"></span></button>
             <div class="mods-body hidden" id="modsBodyMap"></div>
@@ -339,6 +345,11 @@
               <span class="fly-symbol cat-symbol" aria-hidden="true">▶️</span>
               <span class="fly-label cat-label">YouTube Mode</span>
               <span class="fly-sub cat-sub" id="youtubeModeSub">Aus · YouTube-Knopf ist ausgeblendet</span>
+            </button>
+            <button class="fly-item cat-bar" id="mapEditorSettingsButton" type="button" data-cat="map-editor">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">🛠</span>
+              <span class="fly-label cat-label">Map Editor &amp; Mods</span>
+              <span class="fly-sub cat-sub">Eigene Maps, Hintergrund-Layer, Elemente, Charaktere, Hitboxen</span>
             </button>
             <button class="fly-item cat-bar" id="onlineConfigButton" type="button" data-cat="online-config">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🌐</span>
@@ -1093,7 +1104,7 @@
             <span class="menu-sub" id="voiceHint"></span>
           </div>
 </section>
-        <!-- YouTube Mode (Leon online-195): eigene Kategorie,
+        <!-- YouTube Mode (Leon online-196): eigene Kategorie,
              standardmaessig Aus, Knopf dann ausgeblendet. -->
         <section class="screen screen--youtube-mode hidden" id="screenYoutubeMode" data-screen="youtubeMode" aria-label="YouTube Mode">
           <h2 class="menu-heading">▶️ YouTube Mode</h2>
@@ -1370,8 +1381,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-195"></script>
-    <script type="module" src="src/basic.js?v=online-195"></script>
-    <script type="module" src="src/menus.js?v=online-195"></script>
+<script type="module" src="src/browser-guard.js?v=online-196"></script>
+    <script type="module" src="src/basic.js?v=online-196"></script>
+    <script type="module" src="src/menus.js?v=online-196"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-195';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette } from './maps.js?v=online-196';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-195';
+  from './art.js?v=online-196';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,12 +40,12 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   gaitFrameTime, gaitBobFor, GAIT_ARM_SPEC, gaitArmPose, seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
-export { MAPS, blockRuleViolations, LADDER_CHAR };
+export { MAPS, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-195';
-import { directPad } from './direct-controller.js?v=online-195';
+  from './online.js?v=online-196';
+import { directPad } from './direct-controller.js?v=online-196';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-195';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-196';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -79,7 +79,7 @@ export const MOVE = Object.freeze({
   headBonkDown: 300,
 });
 export const tripleWindow = MOVE.tripleWindowFrames / FPS;
-// Fastfall (Leon online-195): normal erst ab Hoehepunkt
+// Fastfall (Leon online-196): normal erst ab Hoehepunkt
 // (vy >= 0). Luft-Quick bremst die Vertikalbewegung nur
 // minimal (x0,92), zaehlt danach als Fall: nach 4 Frames
 // (60 Hz) darf frisch Runter auch vor dem Hoehepunkt den
@@ -240,7 +240,7 @@ export function gaitLeg(phase, side, sprintF = 0) {
   const stridePosition=swing>0.45?'front':swing<-0.45?'back':'passing';
   const rear=stridePosition==='back';
   return {
-    // Leon online-195: hinteres Bein (Innenseite) ist vor
+    // Leon online-196: hinteres Bein (Innenseite) ist vor
     // dem vorderen Bein (Aussenseite) sichtbar. Tiefe und
     // Surface folgen der Schrittposition. Auf der X-Achse
     // nimmt jedes Bein die Anfangsposition des anderen
@@ -2005,7 +2005,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Koerper-Lehnen Laufen/Sprint (Leon online-195): Arme
+// Koerper-Lehnen Laufen/Sprint (Leon online-196): Arme
 // gebeugt vor/zurueck (Jogger/Sprinter-Posen), Koerper
 // neigt sich in gehaltene Richtung nach vorne, ohne
 // Halten langsam zurueck. Schnelles Links/Rechts: Lean
@@ -2049,7 +2049,7 @@ export const WHOLE_BODY_TURN = Object.freeze({
   // vorne, Kanonenarm hinten. Seite B = Blick links nach
   // der Kante: Kanonenarm (rechts) kameranah vorne,
   // Greifarm hinten. Vorderes Bein Aussenseite, hinteres
-  // Innenseite (Leon online-195).
+  // Innenseite (Leon online-196).
   depthOrder:Object.freeze({
     A:Object.freeze(['cape','cannonArm','legR','hip','torso',
       'pauldronR','legL','helm','pauldronL','grabArm']),
@@ -2364,7 +2364,7 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
   // (AABB), Mitte wandert mit der Neigung (Hitbox=Sprite).
   const la = (_st === 'run' || _st === 'sprint')
     ? (pl.leanAngle || 0) : 0;
-  // online-195 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
+  // online-196 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
   const gb = gaitBobFor(_st,
     animFrameTimeFor(pl,pl._frameT||0,_st));
   const bh = model.h * gb.scaleY, bdy = gb.dy;
@@ -2374,7 +2374,7 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
     const rcx = cx + Math.sin(la) * bh / 2;
     return { x: rcx - rw / 2, y: pl.y + pl.h - rh + bdy, w: rw, h: rh };
   }
-  // online-195 Hurtbox folgt Angriffs-Twist/Overshoot
+  // online-196 Hurtbox folgt Angriffs-Twist/Overshoot
   // exakt wie Draw (attackPoseFor, Fussanker-Rotation).
   const _apose=attackPoseFor(pl.charId,_st,
     animProgressFor(pl,state));
@@ -3148,7 +3148,7 @@ export function sideChopPose(p) {
 // bei beiden Tritten. Hinteres Bein angewinkelt, immer nur
 // halbe Reichweite (0,75, Peak 1). Hinten = wohin der
 // Character gerade nicht schaut (dreht mit der Paper-Drehung).
-// online-195 Neutral Quick 2,5x schneller (Leon):
+// online-196 Neutral Quick 2,5x schneller (Leon):
 // alle Phasen 1/2,5, Schaden/Knockback unveraendert.
 export const NEUTRAL_KICK_SPEC = Object.freeze({
   pause1: [0, 0.056], rotate1: [0.056, 0.144],
@@ -3486,7 +3486,7 @@ export const deathHoleDeathY = hole =>
   hole.top + 2 * UNIT + DEATH_HOLE_SPEC.deathBelowMap;
 const deathHoleCache = new Map();
 export function deathHolesForMap(map, avoidPortals = true, portalPairCount = 0) {
-  if (!map?.grid?.length || map.id === 'arena') return [];
+  if (!map?.grid?.length || map.id === 'arena' || map.floorOff) return [];
   const portalCount = clampPortalPairCount(portalPairCount);
   const cacheKey = `${map.id}:${portalCount}`;
   if (avoidPortals && deathHoleCache.has(cacheKey))
@@ -4632,9 +4632,16 @@ export function makeState(mode = 'cpu', options = {}) {
   const seed = Number.isFinite(options.seed) ? options.seed : 1;
   const randomMap = !!options.randomMap ||
     isRandomMapChoice(options.map || options.course || options.mapId);
-  const map = setActiveMap(randomMap
+  const baseMap = randomMap
     ? randomMapForRound(seed, 1)
-    : options.map || options.course || options.mapId || 'arena');
+    : options.customMap ? normalizeCustomMap(options.customMap)
+    : options.map || options.course || options.mapId || 'arena';
+  const map = setActiveMap(baseMap === 'arena' && !options.floorOff
+    ? 'arena' : applyMapOptions(
+      typeof baseMap === 'object' ? baseMap :
+      baseMap === 'arena' ? ARENA : mapByName(baseMap),
+      { floorOff: !!options.floorOff,
+        reducePlatforms: options.reducePlatforms !== false }));
   // Alle Match-Einstellungen wirklich ins Spiel (Leon): Werte
   // werden hier normalisiert und unten im State/HUD benutzt.
   const settings = {
@@ -4651,6 +4658,7 @@ export function makeState(mode = 'cpu', options = {}) {
     customMoves: options.customMoves !== false,
     startPercent: clampStartPercent(options.startPercent),
     mapPreviewMode: options.mapPreviewMode === 'toggle' ? 'toggle' : 'hold',
+    floorOff: !!options.floorOff,
     itemRules: {
       dose: ['both','off','p1','p2'].includes(options.itemRules?.dose)
         ? options.itemRules.dose : 'both',
@@ -4659,14 +4667,22 @@ export function makeState(mode = 'cpu', options = {}) {
     },
   };
   const coins = coinsForMap(map, settings.coinCount);
+  for (const e of map.elements || []) if (e.type === 'coin')
+    coins.push({ tx: Math.floor(e.x), ty: Math.floor(e.y),
+      x: e.x * UNIT + UNIT / 2, y: e.y * UNIT + UNIT / 2,
+      r: 15, taken: false, respawnT: 0 });
   const spriteTiles = map.sprites?.length ? map.sprites : ARENA.sprites;
   const firstSprite = spriteTiles[Math.floor(spriteTiles.length / 2)] || [20, 5];
   const playerCount = playerCountForMode(mode, options);
   const spawnTiles = [5, 34, 12, 27];
   const players = Array.from({length:playerCount},(_,id) => {
-    const tile = map.spawns?.[id] ?? spawnTiles[id] ?? 5;
+    const elementSpawns = (map.elements || [])
+      .filter(e => e.type === 'player-spawn');
+    const tile = elementSpawns[id] ? Math.floor(elementSpawns[id].x)
+      : map.spawns?.[id] ?? spawnTiles[id] ?? 5;
     const p = makePlayer(id, tile * UNIT + 6);
-    p.y = surfaceYAtTile(tile) - p.h;
+    p.y = (map.spawnTiles?.[id] && map.spawnTiles[id].x === tile
+      ? map.spawnTiles[id].y * UNIT : surfaceYAtTile(tile)) - p.h;
     resolveTerrainOverlap({ map }, p);
     p.lives = settings.lives;
     p.percent = settings.startPercent;
@@ -4678,7 +4694,10 @@ export function makeState(mode = 'cpu', options = {}) {
   return {
     mode, playerCount, t: 0, over: false, winner: null, message: '',
     localPlayer: mode==='online'?(options.localPlayer?1:0):0,
-    mapId: map.id, mapName: map.name, map,
+    mapId: map.id, mapName: map.name, map, floorOff: !!options.floorOff,
+    backgroundLayers: map.backgroundLayers || [],
+    customElements: map.elements || [],
+    customCharacter: options.customCharacter || null,
     spritesToWin: settings.spritesToWin,
     roundsToWin: settings.roundsToWin, livesSetting: settings.lives,
     botLevel: settings.botLevel,
@@ -5045,7 +5064,7 @@ function land(p) {
   if (p.football) { p.football = false; p.footballApex = false; p.doubleBall = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.fastFalling = false; p.jumpedAir = false;
   // Jede Luft-Quick endet bei Bodenkontakt mit der
-  // Landeanimation (Leon online-195): nur Angriff-Cancel,
+  // Landeanimation (Leon online-196): nur Angriff-Cancel,
   // kein Stun, kein Landing-Lag, sofort wieder handeln.
   if (p.attackStartedAirborne &&
       QUICK_KINDS.includes(p.attackKind) &&
@@ -7019,7 +7038,7 @@ export function stepPlayer(state, p, input, dt) {
   else if (!p.attackStartedAirborne ||
       !(p.attackT > 0 || inAttackRecovery(p)))
     p.airQuickAgeT = 0;
-  // Fastfall (Leon online-195): frisch Runter erst ab
+  // Fastfall (Leon online-196): frisch Runter erst ab
   // Hoehepunkt (vy >= 0), im Fall dann immer. Ausnahme
   // Luft-Quick: sie zaehlt als Fall, aber erst nach 4
   // Frames Animation darf frisch Runter auch vor dem
@@ -8096,7 +8115,7 @@ export function stepPlayer(state, p, input, dt) {
     const wasAirQuick = airQuickActive(p);
     p.attackKind = kind;
     p.attackSeq = (p.attackSeq || 0) + 1; // Angriffs-Instanz (Block-Treffer zaehlen 1x)
-    // Luft-Quick (Leon online-195): Sprung minimal
+    // Luft-Quick (Leon online-196): Sprung minimal
     // verlangsamen (Vertikal x0,92, kein Stopp/Schweben;
     // laufender Fastfall wird nie gebremst) und als Fall
     // fuer das Fastfall-Fenster nach 4 Frames markieren.
@@ -11051,7 +11070,7 @@ export function step(state, inputs, dt) {
     // zurueckgelegter Strecke, nicht an state.t*Tempo - sonst
     // springen Beine bei jedem Tempo-/Richtungswechsel.
     if (p.grounded && !p.ducking)
-      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? GAIT_ARM_SPEC.sprint.phaseDivisor : GAIT_ARM_SPEC.run.phaseDivisor); // online-195 Gang langsamer, Laufgeschwindigkeit unveraendert // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
+      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? GAIT_ARM_SPEC.sprint.phaseDivisor : GAIT_ARM_SPEC.run.phaseDivisor); // online-196 Gang langsamer, Laufgeschwindigkeit unveraendert // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
     if (p.grounded && Math.abs(p.vx) > 120) {
       p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
       if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
@@ -12211,6 +12230,14 @@ if (typeof document !== 'undefined') {
     }
     ctx.restore();
   }
+  const _customImagesOuter = new Map();
+  function customImage(src) {
+    if (!_customImagesOuter.has(src)) {
+      const img = new Image(); img.src = src;
+      _customImagesOuter.set(src, img);
+    }
+    return _customImagesOuter.get(src);
+  }
   function drawDummy(p, camX) {
     const suit = SUITS[p.id] || SUITS[0]; // Fallback-Farben (Ball/Schild)
     const baseShift = nearestLoopX(p.x, camX + view.w / 2) - p.x;
@@ -12350,7 +12377,7 @@ if (typeof document !== 'undefined') {
         ? f * runAmp * (3 + LOCOMOTION_SPEC.sprintLean * sprintF) +
           Math.max(-3, Math.min(3, p.vx / 160)) * (1 - runAmp)
         : Math.max(-4, Math.min(4, p.vx / 140)) + f * 2 * sprintF;
-      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-195 langsam, kein Instant-Wechsel
+      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-196 langsam, kein Instant-Wechsel
       // Kampf: Anticipation gegen die Richtung, Key-Extreme
       // deutlich hinein, Overshoot in der Recovery - sofort,
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).
@@ -12999,7 +13026,39 @@ if (typeof document !== 'undefined') {
         canDraw: drink ? (handPt) =>
           drawCanShape(handPt.x, handPt.y - 6, drink.canAngle) : null,
       };
-      drawCharacterBody(ctx, bodyP);
+      if (state.customCharacter && p.id === 0 &&
+          (state.customCharacter.model ||
+           Object.values(state.customCharacter.animations || {})
+             .some(a => a.src))) {
+        // Eigener Charakter/Modell (Editor): hochgeladene
+        // Animation je Zustand, sonst Modell; Hitbox-Maße
+        // aus dem Editor bestimmen Zeichenbox.
+        const cc = state.customCharacter;
+        const st = animStateFor(p, state);
+        const key = st.includes('run') ? 'run' :
+          st.includes('sprint') ? 'sprint' :
+          st.includes('jump') || st.includes('fall') ? 'jump' :
+          kind ? 'attack' : 'idle';
+        const anim = cc.animations?.[key] || cc.animations?.idle;
+        const src = anim?.src || cc.model;
+        const img = src ? customImage(src) : null;
+        const bw = cc.hitbox?.w || p.w, bh = cc.hitbox?.h || p.h;
+        if (img?.complete && img.naturalWidth) {
+          const frames = anim?.frames || 1, cols = anim?.cols || frames;
+          const frame = Math.floor(state.t * (anim?.fps || 12)) % frames;
+          const fw = img.naturalWidth / cols;
+          const rows = Math.ceil(frames / cols);
+          const fh = img.naturalHeight / rows;
+          ctx.save();
+          if (p.face < 0) { ctx.translate(cx, 0); ctx.scale(-1, 1);
+            ctx.translate(-cx, 0); }
+          ctx.drawImage(img, (frame % cols) * fw,
+            Math.floor(frame / cols) * fh, fw, fh,
+            cx - bw / 2 + (cc.hitbox?.offsetX || 0),
+            y + p.h - bh + (cc.hitbox?.offsetY || 0), bw, bh);
+          ctx.restore();
+        } else drawCharacterBody(ctx, bodyP);
+      } else drawCharacterBody(ctx, bodyP);
       if (neutralPose?.active) {
         // Blaue Energieflammen aus den Schuhsohlen (Leon):
         // vorne 1,5 Beinlaengen, Peak 2; hinten halb.
@@ -13584,7 +13643,30 @@ if (typeof document !== 'undefined') {
         photoCam.y - photoCam.pitch * 120 - bh/2,
         { w: bw, h: bh }, state.t);
       ctx.restore();
-    } else drawBackdrop(ctx, activeMap, camX, camY, view, state.t);
+    } else {
+      drawBackdrop(ctx, activeMap, camX, camY, view, state.t);
+      // Editor-Hintergrund-Layer (Leon online-196): beliebig
+      // viele, Reihenfolge = Zeichenreihenfolge, Parallax/
+      // Opacity/Position/Skalierung je Layer.
+      for (const layer of state.backgroundLayers || activeMap.backgroundLayers || []) {
+        if (layer.visible === false) continue;
+        ctx.save(); ctx.globalAlpha = layer.opacity ?? 1;
+        const lx = (layer.x || 0) - camX * (layer.parallax || 0);
+        const ly = (layer.y || 0) - camY * (layer.parallax || 0);
+        if (layer.src) {
+          const img = customImage(layer.src);
+          if (img?.complete && img.naturalWidth)
+            ctx.drawImage(img, lx, ly,
+              view.w * (layer.scale || 1), view.h * (layer.scale || 1));
+          else { ctx.fillStyle = layer.color || '#87ceeb';
+            ctx.fillRect(lx, ly, view.w * (layer.scale || 1),
+              view.h * (layer.scale || 1)); }
+        } else { ctx.fillStyle = layer.color || '#87ceeb';
+          ctx.fillRect(lx, ly, view.w * (layer.scale || 1),
+            view.h * (layer.scale || 1)); }
+        ctx.restore();
+      }
+    }
     }
     ctx.save();
     if (photoCam.active) {
@@ -13674,6 +13756,49 @@ if (typeof document !== 'undefined') {
           ctx.fillRect(x + 12, ry, 24, 1.6);
         }
       }
+    // Editor-Elemente/Deko/Assets (Registry): frei platziert,
+    // mit Scale/Opacity/Rotation; Spawn-Marker nur Deko im Spiel.
+    if (!killVis.active) for (const e of state.customElements || activeMap.elements || []) {
+      if (['coin','player-spawn','sprite','enemy'].includes(e.type)) continue;
+      const ex = e.x * UNIT - camX, ey = e.y * UNIT;
+      if (ex < visL - 160 || ex > visR + 160) continue;
+      ctx.save(); ctx.globalAlpha = e.opacity ?? 1;
+      ctx.translate(ex, ey); ctx.rotate(e.rotation || 0);
+      const sc = e.scale || 1;
+      if (e.asset) {
+        const img = customImage(e.asset);
+        if (img?.complete && img.naturalWidth)
+          ctx.drawImage(img, -32 * sc, -32 * sc, 64 * sc, 64 * sc);
+      } else {
+        ctx.font = `${Math.round(34 * sc)}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const def = mapElementPalette().find(d => d.id === e.type);
+        ctx.fillText(def?.icon || '◆', 0, 0);
+      }
+      ctx.restore();
+    }
+    // Frei gezeichnete Objekte + Effekte (Editor): Formen
+    // werden gezeichnet, Physics wirkt ueber rasterisierte Tiles.
+    if (!killVis.active) for (const sh of activeMap.drawings || []) {
+      const sx = sh.x * UNIT - camX, sy = sh.y * UNIT;
+      ctx.save();
+      if ((sh.effects || []).includes('glow')) {
+        ctx.shadowColor = '#facc15'; ctx.shadowBlur = 24;
+      }
+      if ((sh.effects || []).includes('transparent')) ctx.globalAlpha = .55;
+      ctx.fillStyle = sh.color || '#38bdf8';
+      ctx.strokeStyle = sh.color || '#38bdf8'; ctx.lineWidth = 4;
+      ctx.beginPath();
+      if (sh.shape === 'circle') ctx.arc(sx + sh.w / 2, sy + sh.h / 2,
+        sh.r || sh.w / 2, 0, 7);
+      else if ((sh.shape === 'polygon' || sh.shape === 'free') &&
+          sh.points?.length) {
+        sh.points.forEach((pt, i) => i ? ctx.lineTo(sx + pt[0] * UNIT, sy + pt[1] * UNIT)
+          : ctx.moveTo(sx + pt[0] * UNIT, sy + pt[1] * UNIT));
+        ctx.closePath();
+      } else ctx.rect(sx, sy, sh.w, sh.h);
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    }
     // Boden/Plattformen als zusammenhaengende Laeufe (Leon):
     // keine Einzelbloecke nebeneinander, Muster laufen ueber
     // Tile-Grenzen hinweg. Unterster Boden fuellt immer bis
@@ -16258,7 +16383,7 @@ if (typeof document !== 'undefined') {
     // Gegner-/Muenzen-Anzahl wird neu aufgebaut.
     applyMatchSettings: (sel = {}) => {
       if (!state) return;
-      const next = makeState(state.mode, { map:state.mapName,
+      const next = makeState(state.mode, { map:state.mapName, customMap:state.map?.custom?state.map:null, floorOff:sel.floorOff ?? state.floorOff,
         randomMap:false, seed:state.seed,
         spritesToWin:sel.starsToWin, roundsToWin:sel.roundsToWin,
         lives:sel.lives, botLevel:sel.botLevel,

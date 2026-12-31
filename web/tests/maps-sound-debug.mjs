@@ -65,8 +65,8 @@ for (const m of MAPS) {
   ok(s.coins.length === 50, m.id + ' 50 Muenzen aufgefuellt');
   const seen = new Set();
   for (const c of s.coins) {
-    ok(m.grid[c.ty][c.tx] === '.',
-      `${m.id} Muenze frei ${c.tx},${c.ty} (${m.grid[c.ty][c.tx]})`);
+    ok(s.map.grid[c.ty][c.tx] === '.',
+      `${m.id} Muenze frei ${c.tx},${c.ty} (${s.map.grid[c.ty][c.tx]})`);
     ok(!m.sprites.some(([x, y]) => x === c.tx && y === c.ty),
       `${m.id} Muenze nicht auf Sprite ${c.tx},${c.ty}`);
     ok(!(c.ty >= 25 && m.spawns.includes(c.tx)),

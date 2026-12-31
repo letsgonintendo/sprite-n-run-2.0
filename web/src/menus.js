@@ -6,20 +6,20 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-195';
+import { MAPS } from './maps.js?v=online-196';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor,
   MENU_SOUND_POLICY, menuSoundForScreen }
-  from './music.js?v=online-195';
+  from './music.js?v=online-196';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-195';
+  from './device-tts.js?v=online-196';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-195';
+  from './art.js?v=online-196';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-195';
+  from './chat.js?v=online-196';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -34,7 +34,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-195';
+  from './online.js?v=online-196';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -80,13 +80,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-195';
+  from './autosave.js?v=online-196';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-195';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-196';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-195';
+  disconnectDirectController } from './direct-controller.js?v=online-196';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -148,6 +148,7 @@ const SETTING_DEFS = [
   {key:'portalPairCount',label:'🌀 Portalpaare',numeric:[0,5],
    fmt:v=>v===0?'Aus':`${v} Paar${v===1?'':'e'}`},
   {key:'mapPreviewMode',label:'🗺 Map Preview (Minus/View/Create)',values:['hold','toggle'],fmt:v=>v==='toggle'?'Umschalten':'Halten'},
+  {key:'floorOff',label:'🕳 Boden für alle Maps entfernen',values:[false,true],fmt:v=>v?'An – Maps ohne Boden':'Aus – Boden bleibt'},
 ];
 // Auto-Save (Leon): fehlende Konfig aus Snapshot exakt
 // wiederherstellen, jede Speicherung egal wo schreibt den
@@ -181,12 +182,12 @@ const selection = Object.assign({
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', youtubeParallel:false,
-  youtubeMode:false, // Leon online-195: Standard Aus, Knopf versteckt
+  youtubeMode:false, // Leon online-196: Standard Aus, Knopf versteckt
   youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null,
   youtubeMiniPosByOrientation:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
   coinCount:12, enemyCount:0, enemyLevel:4, portalPairCount:0,
-  mapPreviewMode:'hold',
+  mapPreviewMode:'hold', floorOff:false, customMap:null, customCharacter:null,
   itemRules:{dose:'both',coin:'both'},
 }, store.get('selection',{}));
 // FOV je Ausrichtung (Leon): alter gespeicherter zoom-Wert ist
@@ -708,7 +709,8 @@ function startMatch(){
       portalPairCount:selection.portalPairCount,
       rouletteRate:selection.rouletteRate,
       customMoves:selection.customMoves,
-      mapPreviewMode:selection.mapPreviewMode,
+      mapPreviewMode:selection.mapPreviewMode, floorOff:selection.floorOff,
+      customMap:selection.customMap, customCharacter:selection.customCharacter,
       itemRules:selection.itemRules,
       characters:selection.characters,
       startPercent:selection.startPercent,
@@ -1295,7 +1297,7 @@ function confirmPortrait(id){
     `.char-card[data-char="${id}"]`);
   const c=card?.querySelector('canvas');
   // Peace-Position bleibt nur auf der gewaehlten Karte,
-  // andere Karten zurueck ins Idle (Leon online-195).
+  // andere Karten zurueck ins Idle (Leon online-196).
   charCardsEl?.querySelectorAll('canvas').forEach(o=>{
     if(o!==c) delete o._confirmStart;});
   if(c) c._confirmStart=(typeof performance!=='undefined'
@@ -1388,7 +1390,7 @@ function difficultyBoltSvg(){
     'stroke-linejoin="round"/></svg>';
 }
 function playDifficultySound(level){
-  // Andere Menues nur dumpfes Falten (online-195).
+  // Andere Menues nur dumpfes Falten (online-196).
   playMenuSound('page-fold');
 }
 function renderDifficulty(){
@@ -1919,7 +1921,7 @@ function refreshYoutubeMode(){
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
   const modeOn=selection.youtubeMode===true;
-  // Leon online-195: YouTube Mode Aus = Knopf und Miniplayer
+  // Leon online-196: YouTube Mode Aus = Knopf und Miniplayer
   // immer versteckt, egal welcher Altzustand gespeichert war.
   toggle?.classList.toggle('hidden',!modeOn);
   toggle?.setAttribute('aria-hidden',String(!modeOn));
@@ -4701,7 +4703,8 @@ function onlineHostConfig(){
     portalPairCount:selection.portalPairCount,
     rouletteRate:selection.rouletteRate,
     customMoves:selection.customMoves,
-    mapPreviewMode:selection.mapPreviewMode,
+    mapPreviewMode:selection.mapPreviewMode, floorOff:selection.floorOff,
+    customMap:selection.customMap,
     itemRules:selection.itemRules,
     startPercent:selection.startPercent,
     seed:Math.floor(Math.random()*1e9)+1 };
@@ -5079,7 +5082,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-195'});
+    clientId:onlineClientId,version:'online-196'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -5129,7 +5132,8 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       coinCount:cfg.coinCount, enemyCount:cfg.enemyCount,
       enemyLevel:cfg.enemyLevel, portalPairCount:cfg.portalPairCount,
       rouletteRate:cfg.rouletteRate, customMoves:cfg.customMoves,
-      mapPreviewMode:cfg.mapPreviewMode, itemRules:cfg.itemRules,
+      mapPreviewMode:cfg.mapPreviewMode, floorOff:cfg.floorOff,
+      customMap:cfg.customMap, itemRules:cfg.itemRules,
       startPercent:cfg.startPercent, seed:cfg.seed,
       characters:chars, sound:selection.sound,
       sfxVolume:selection.sfxVolume,
@@ -8175,4 +8179,25 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-195',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-196',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+
+// Map Editor (Leon online-196): Overlay-Modul, Palette aus
+// Registry, eigene Maps/Mods/Charaktere als Daten.
+import('./editor.js?v=online-196').then(ed => {
+  ed.initMapEditor({
+    selection, saveSelection,
+    onPlay: (customMap, customCharacter) => {
+      selection.customMap = customMap;
+      selection.customCharacter = customCharacter || null;
+      selection.course = customMap.name;
+      saveSelection();
+      toast(`🗺 Eigene Map: ${customMap.name} – Test startet`);
+      startMatch();
+    },
+    onClose: () => {},
+  });
+  const open = () => ed.openMapEditor();
+  $('mapEditorButton')?.addEventListener('click', open);
+  $('mapEditorSettingsButton')?.addEventListener('click', open);
+  $('mapEditorMainButton')?.addEventListener('click', open);
+}).catch(err => console.warn('Map Editor nicht geladen', err));
