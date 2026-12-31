@@ -21,10 +21,10 @@ for (const id of CHAR_IDS) for (const st of ['duck', 'shield']) {
 }
 // Victory steht (kein Liegen), Neutralkick ohne Ruecken-/
 // Kleid-/Gefallen-Frame, Pound ohne Liege-Frame im Sturz.
-ok(seqForState('wikingerin', 'victory').join()=='90,91,92',
+ok(seqForState('wikingerin','victory').length===9&&[0,3,6].map(i=>seqForState('wikingerin','victory')[i]).join()=='90,91,92',
    'wikingerin victory steht neu');
-ok(seqForState('cyberpunk', 'victory').join()=='90,91,92' &&
-   seqForState('rennfahrerin', 'victory').join()=='90,91,92',
+ok(seqForState('cyberpunk','victory').length===9&&[0,3,6].map(i=>seqForState('cyberpunk','victory')[i]).join()=='90,91,92' &&
+   seqForState('rennfahrerin','victory').length===9&&[0,3,6].map(i=>seqForState('rennfahrerin','victory')[i]).join()=='90,91,92',
    'cyberpunk/rennfahrerin victory steht neu (online-165)');
 for (const id of []) // piratin/cowboy Frame 50 jetzt Kick
   ok(!seqForState(id, 'neutralkick').includes(50),

@@ -1,12 +1,13 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
-import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor} from '../src/art.js';
+import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor,seqForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-168','Version');
-// Idle Ping-Pong: 10 Schritte, kein Sprung 5->0
+ok(ASSET_VERSION==='online-169','Version');
+// Idle online-169: 9 Schritte zyklisch, kein Sprung 5->0
 for(const id of CHAR_IDS){
-  const seq=[];for(let i=0;i<10;i++)seq.push(frameForState(id,'idle',i/8+0.01));
-  ok(seq.join()==='0,1,2,3,4,5,4,3,2,1',id+' Idle Ping-Pong '+seq);
+  const seq=[];for(let i=0;i<9;i++)seq.push(frameForState(id,'idle',i/7+0.01));
+  ok(seq.join()===seqForState(id,'idle').join(),id+' Idle 9 Schritte '+seq);
+  ok(frameForState(id,'idle',9/7+0.01)===0,id+' Idle Loop schliesst');
   const pf=new Set([0,.2,.4,.6,.8,1].map(t=>portraitFrameFor(id,t)));
   ok(pf.size>=4,id+' Portrait animiert '+[...pf]);
 }

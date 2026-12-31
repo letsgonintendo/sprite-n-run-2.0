@@ -21,8 +21,8 @@ ok(menus.includes("openEditor('Controller Setting')")&&menus.includes("openEdito
 const html=fs.readFileSync(root+'index.html','utf8');
 const sw=fs.readFileSync(root+'sw.js','utf8');
 ok(html.includes('Nur Layout gestalten – keine Tabelle'),'sichtbar keine Tabelle');
-ok(html.includes('menus.js?v=online-168')&&html.includes('styles.css?v=online-168'),'Cache-Bust Assets');
-ok(sw.includes('online-168')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
+ok(html.includes('menus.js?v=online-169')&&html.includes('styles.css?v=online-169'),'Cache-Bust Assets');
+ok(sw.includes('online-169')&&sw.includes("cache:'no-store'"),'SW Cache bump no-store');
 ok(menus.includes('Touch-Layout gestalten')&&menus.includes('Buttons direkt ziehen'),'Editor Ueberschrift');
 
 // Leon: Vorschau = exakt dasselbe Bildmass wie im Spiel, nur

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,modelBoxFor,
   shieldTrimFor,PLAYER_TRIM,atlasLimbSeg,PORTRAIT_RIM} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-168','Version');
+ok(ASSET_VERSION==='online-169','Version');
 // Mehr Bilder: Duck/Shield nicht mehr 1 Frame, alle 19 animiert
 for(const id of CHAR_IDS){
   for(const st of ['duck','shield']){
@@ -17,7 +17,7 @@ for(const id of CHAR_IDS){
   ok(frameForState(id,'upwhirl',0,0.5)===0,id+' Bohrer gerade');
 }
 // Schwache Duck-Frames mit Fragmenten ausgeschlossen
-ok(!seqForState('piratin','duck').includes(73),'Piratin Duck73 Fragment raus');
+ok(seqForState('piratin','duck').includes(73),'Piratin Duck73 neu generiert (online-169)');
 ok(!seqForState('bollec','duck').includes(73),'Bollec Duck73 Fragment raus');
 ok(!seqForState('mori','duck').includes(73),'Mori Duck73 Schwebe raus');
 ok(!seqForState('ritter','duck').includes(74),'Ritter Duck74 Fragment raus');

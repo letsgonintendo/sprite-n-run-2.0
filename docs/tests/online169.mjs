@@ -1,0 +1,98 @@
+import assert from 'node:assert';
+import fs from 'node:fs';
+import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
+  modelBoxFor,STATE_INBETWEEN,CHAR_FRAME_BOX,CHAR_STATE_BOX,
+  CHAR_STATE_ORDER,LEON_ANIM_FPS,handAnchorFor}
+  from '../src/art.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++};
+ok(ASSET_VERSION==='online-169','Version');
+// Rest-States 9 Schritte, Key-Frames an fester Position,
+// keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
+const KEYS={idle:[[0,2,3,5,6,8],[0,1,2,3,4,5]],
+ duck:[[0,3,6],[72,73,74]],shield:[[0,3,6],[75,76,77]],
+ victory:[[0,3,6],[90,91,92]],drink:[[0,3,6],[93,94,95]],
+ hurt:[[0,3,6,8],[84,85,86,0]],wall:[[0,8],[18,19]],
+ ball:[[0,1,3,5,7],[78,79,80,81,82]],
+ screw:[[0,1,3,5,7],[78,79,80,81,82]]};
+for(const id of CHAR_IDS){
+ for(const [st,[pos,keys]] of Object.entries(KEYS)){
+  const seq=seqForState(id,st);
+  ok(seq.length===9,id+' '+st+' 9 Schritte '+seq);
+  ok(new Set(seq).size===9,id+' '+st+' keine Duplikate '+seq);
+  if(!(st==='duck'&&seq[3]!==73)) // 2-Key-Duck (Fragment raus)
+   ok(pos.map(i=>seq[i]).join()===keys.join(),
+      id+' '+st+' Key-Frames '+seq);
+  for(const fr of seq)
+   ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
+  if(st!=='ball'&&st!=='screw'){ // Spezialform Fussball
+   const si=CHAR_STATE_ORDER.indexOf(st);
+   const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
+   ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
+      CHAR_STATE_BOX[id][si][1]===Math.max(...fb.map(b=>b[1])),
+      id+' '+st+' Envelope '+CHAR_STATE_BOX[id][si]);
+  }
+ }
+ // Ladder = Run-9-Schritt, Ball/Screw ohne Stand-Frame 83
+ ok(seqForState(id,'ladder').join()===seqForState(id,'run').join(),
+    id+' Ladder=Run 9 Schritte');
+ ok(!seqForState(id,'ball').includes(83)&&
+    !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
+ // Ball-Frame folgt Spin feiner (pi/4 statt pi/2)
+ ok(frameForState(id,'ball',0,null,0)===78,id+' Ball Spin 0');
+ ok(frameForState(id,'ball',0,null,Math.PI/4)===
+    seqForState(id,'ball')[1],id+' Ball Spin pi/4');
+ ok(frameForState(id,'screw',0,null,Math.PI/2)===
+    seqForState(id,'screw')[2],id+' Screw Spin pi/2');
+ // Zyklische States schliessen ohne Loop-Sprung/Ping-Pong
+ for(const st of ['idle','duck','shield']){
+  const fps=LEON_ANIM_FPS[st],seq=seqForState(id,st);
+  const got=Array.from({length:9},(_,i)=>
+    frameForState(id,st,i/fps+0.01));
+  ok(got.join()===seq.join(),id+' '+st+' zyklisch '+got);
+  ok(frameForState(id,st,9/fps+0.01)===seq[0],
+     id+' '+st+' Loop schliesst');
+ }
+ // Hurt endet im Idle-Auslauf, Wall folgt Progress
+ ok(frameForState(id,'hurt',0,0.999)===0,id+' Hurt Auslauf Idle');
+ ok(frameForState(id,'wall',0,0)===18&&
+    frameForState(id,'wall',0,0.999)===19,id+' Wall Progress');
+ // Bohrer gerade, keine Kugel, Arme angelegt, 180 sofort
+ ok(frameForState(id,'upwhirl',0,0.5)===0,id+' Bohrer gerade');
+ ok(frameForState(id,'sidewhirl',0,0.5)===0,id+' Bohrer Seite');
+ // Lasso in Hand bleibt (Grab unveraendert)
+ for(const fr of seqForState(id,'grab').slice(0,6)){
+  const a=handAnchorFor(id,fr);
+  ok(a.dx>=10&&a.dy<=-16,id+' Lasso-Hand '+fr);}
+}
+// Schwache Duck-Fragmente bleiben draussen, Piratin 73 neu
+for(const [id,fr] of [['mori',73],['bollec',73],['ritter',74],
+    ['samurai',74]])
+ ok(!seqForState(id,'duck').includes(fr),id+' Duck'+fr+' Fragment raus');
+ok(seqForState('piratin','duck')[3]===73,'Piratin Duck73 neu Key');
+// Neu generierte Posen: Boxen gemessen, kein Zell-Cut
+for(const [id,fr] of [['marek',55],['magierin',73],['cowboy',73],
+    ['piratin',73],['wikingerin',58],['samurai',56],
+    ['waldlaeuferin',55],['astronaut',85]]){
+ const b=CHAR_FRAME_BOX[id][fr];
+ ok(b[0]>40&&b[1]>45&&b[0]<=112&&b[1]<=112,
+    id+' Frame'+fr+' neu '+b);
+ ok(Math.abs(b[2])<=8&&b[3]>=0&&b[3]<=20,id+' Frame'+fr+' Anker '+b);
+}
+ok(CHAR_FRAME_BOX.marek[55][0]>CHAR_FRAME_BOX.marek[54][0],
+   'Marek Slide55 dynamisch breiter als Sitzpose 54');
+ok(CHAR_FRAME_BOX.magierin[73][1]>CHAR_FRAME_BOX.magierin[72][1],
+   'Magierin Duck73 lesbar hoeher als Blob 72');
+// FPS: Zyklusdauer erhalten
+ok(LEON_ANIM_FPS.idle===7&&LEON_ANIM_FPS.duck===12&&
+   LEON_ANIM_FPS.shield===11&&LEON_ANIM_FPS.ladder===18,'FPS 9 Schritte');
+for(const id of CHAR_IDS){
+ const f=fs.readFileSync(new URL(
+   `../assets/chars/${id}-atlas.webp`,import.meta.url));
+ ok(f.length>500000&&f.subarray(0,4).toString()==='RIFF',id+' Atlas');
+ for(const [w,h,cx,gap] of CHAR_FRAME_BOX[id]){
+  ok(Math.abs(cx)<=8,id+' cx fest '+cx);
+  ok(gap>=0&&gap<=20,id+' Fussanker '+gap);
+  ok(w<=112&&h<=112,id+' kein Zell-Cut '+w+'x'+h);
+ }
+}
+console.log('online169',n,'ok');
