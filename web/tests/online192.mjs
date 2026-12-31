@@ -6,7 +6,7 @@ import { ASSET_VERSION, GAIT_LEG_LAYERS, GAIT_INBETWEEN,
   legLayersForState, TURN_SPEC, turnFrameFor }
   from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-196','Version online-196');
+ok(ASSET_VERSION==='online-197','Version online-197');
 // Zyklus: vorne -> hinten Stand, angewinkelt zurueck
 ok(LEG_STRIDE_CYCLE.map(x=>x.position).join()===
  'front,passing,back,return','Zykluspositionen');
@@ -15,7 +15,7 @@ ok(legStridePose(0).footForward===1&&
  legStridePose(0.5).footForward===-1&&
  legStridePose(0.75).segment==='swing-back-to-front'&&
  legStridePose(0.75).kneeBend>0.99,'vorne-hinten-Rueckschwung');
-// Leon online-196 Korrektur: hinteres Bein (Innenseite)
+// Leon online-197 Korrektur: hinteres Bein (Innenseite)
 // VOR vorderem Bein (Aussenseite) sichtbar; Loop auf
 // 32 Schritte verlaengert; Beine wechseln die Positions-
 // animation und nehmen auf der X-Achse die Anfangs-
@@ -63,10 +63,10 @@ ok(GAIT_LEG_LAYERS.sameAnimation&&
  GAIT_LEG_LAYERS.rearInsideInFrontOfFrontOutside&&
  GAIT_LEG_LAYERS.xAxisStartPositionSwap&&
  GAIT_LEG_LAYERS.leonLoopSteps===32,'Spec Innenbein vorne/X-Tausch/32er Loop');
-ok(GAIT_INBETWEEN.rearInsideAfterBody&&
- GAIT_INBETWEEN.frontOutsideBeforeRearInside&&
- !GAIT_INBETWEEN.wholeNextFrameOverBody,
- 'Draw Front-Aussenbein, dann hinteres Innenbein');
+ok(GAIT_INBETWEEN.singleBody&&GAIT_INBETWEEN.bodies===1&&
+ GAIT_INBETWEEN.legs===2&&GAIT_INBETWEEN.arms===2&&GAIT_INBETWEEN.head===1&&
+ !GAIT_INBETWEEN.overlayBodyParts&&!GAIT_INBETWEEN.rearInsideAfterBody,
+ 'Draw genau ein Koerper, kein Beinband');
 for(const phase of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
  const a=gaitLeg(phase,1,0),b=gaitLeg(phase,-1,0);
  const rear=a.swing<b.swing?a:b,front=rear===a?b:a;
@@ -95,7 +95,6 @@ ok(FASTFALL_SPEC.quickDelayFrames===4&&
  Math.abs(FIGHT.attacks.jab.time-0.78/2.5)<1e-9,
  'Fastfall/Neutral Quick unveraendert');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes('Hinteres Bein (Innenseite) DANACH')&&
- art.includes('drawRearInside'),
- 'Draw-Reihenfolge im Code');
+ok(!art.includes('drawRearInside')&&art.includes('genau EIN Koerper'),
+ 'Kein zweites Beinband im Draw-Code');
 console.log('online192-leg-depth-stride',n,'ok');

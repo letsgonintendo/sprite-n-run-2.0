@@ -5,7 +5,7 @@ import { ASSET_VERSION, seqForState, attackPoseFor,
   ATTACK_POSE_SPEC, GAIT_PHASE_SPEC, CHAR_FRAME_BOX,
   atlasFor, modelBoxFor, frameForState } from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-196','Version online-196');
+ok(ASSET_VERSION==='online-197','Version online-197');
 // Beine/Arme wechseln sichtbar Position (Leon-Korrektur)
 for(const [state,b1,b2] of [['run',104,105],['sprint',106,107]]){
   const seq=seqForState('leon',state);
@@ -71,6 +71,6 @@ ok(box.w>model.w*0.9&&box.h>model.h*0.9&&
 ok(Math.abs(FIGHT.attacks.jab.time-0.78/2.5)<1e-9&&
   FASTFALL_SPEC.quickDelayFrames===4,'Neutral/Fastfall unveraendert');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes('drawRearInside')&&art.includes('attackPoseFor(d.id'),
-  'Leon hinteres Innenbein als Beinband davor, Draw Angriffspose');
+ok(!art.includes('drawRearInside')&&art.includes('attackPoseFor(d.id'),
+  'Ein Koerper ohne Beinband, Draw Angriffspose');
 console.log('online193-gait-swap-attack-pose',n,'ok');

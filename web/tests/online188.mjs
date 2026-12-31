@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {BODY_LEAN_SPEC,updateBodyLean,playerBodyBox,makePlayer} from '../src/basic.js';
 import {ASSET_VERSION,GAIT_SPEC} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-196','Version');
+ok(ASSET_VERSION==='online-197','Version');
 ok(BODY_LEAN_SPEC.armsBent&&BODY_LEAN_SPEC.armSwingForeBack&&
  !BODY_LEAN_SPEC.instantSwitch&&BODY_LEAN_SPEC.intermediateFrames,'Spec');
 ok(GAIT_SPEC.run.elbowsDeg===122&&GAIT_SPEC.sprint.style==='sprinter','Arme gebeugt Jogger/Sprinter');
@@ -43,5 +43,5 @@ console.log('online188',n,'ok');
 import {gaitBlendFor,GAIT_INBETWEEN} from '../src/art.js';
 const bl=gaitBlendFor('leon','run',0.03);
 ok(bl.frame!==undefined&&bl.next!==undefined&&bl.frac>=0&&bl.frac<1,'Gait Blend');
-ok(GAIT_INBETWEEN.upperBodyOpaque&&GAIT_INBETWEEN.legBandTop>0.4,'nur Beinzone');
+ok(GAIT_INBETWEEN.singleBody&&!GAIT_INBETWEEN.overlayBodyParts&&GAIT_INBETWEEN.legBandTop===0,'ein Koerper, kein Beinband');
 console.log('online188 gait ok');

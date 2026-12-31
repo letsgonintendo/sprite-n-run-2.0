@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 – Map-/Charakter-/Mod-Editor (online-196).
+// Sprite N Run 2.0 – Map-/Charakter-/Mod-Editor (online-197).
 // DOM-Overlay, komplett eigenstaendig (Styles kommen aus diesem
 // Modul, styles.css bleibt unberuehrt). Die Palette wird live aus
 // der Registry in maps.js gebaut: jedes dort registrierte
@@ -11,13 +11,48 @@ import {
   registerAssetElements, normalizeCustomMap,
   normalizeCustomCharacter, validateModPackage,
   logicalSpawnsForMap, applyMapOptions,
-} from './maps.js?v=online-196';
+} from './maps.js?v=online-197';
 
 const LS_MAPS = 'snr2-customMaps';
 const LS_CHARS = 'snr2-customCharacters';
 const LS_MODS = 'snr2-mods';
 const LS_DRAFT = 'snr2-editorDraft';
 const CELL = 16; // Canvas-Backingstore: Pixel je Tile
+// Vorschau-Verhaeltnisse (Leon online-197): oben im
+// Viewport, standardmaessig 16:9 gelockt. Manuelle
+// Aufloesung wird auf ganze Pixel heruntergerechnet,
+// .5 immer nach unten (round half down).
+export const PREVIEW_RATIOS = Object.freeze([
+  '16:9','16:10','4:3','9:16','10:16','3:4']);
+export function roundHalfDownPixel(v) {
+  return Math.max(1, Math.ceil((Number(v) || 0) - 0.5));
+}
+export function previewResolutionFor({ ratio = '16:9',
+    width = 1280, height = 720, locked = true,
+    availableWidth = 0, availableHeight = 0 } = {}) {
+  const r = PREVIEW_RATIOS.includes(ratio) ? ratio : '16:9';
+  const [rw, rh] = r.split(':').map(Number);
+  let w = roundHalfDownPixel(Math.max(16, Number(width) || 1280));
+  let h = locked ? roundHalfDownPixel(w * rh / rw)
+    : roundHalfDownPixel(Math.max(16, Number(height) || 720));
+  let displayWidth = w, displayHeight = h;
+  const aw = Number(availableWidth) || 0;
+  const ah = Number(availableHeight) || 0;
+  if (aw > 0 && displayWidth > aw) {
+    displayWidth = roundHalfDownPixel(aw);
+    displayHeight = locked
+      ? roundHalfDownPixel(displayWidth * rh / rw)
+      : roundHalfDownPixel(h * displayWidth / w);
+  }
+  if (ah > 0 && displayHeight > ah) {
+    displayHeight = roundHalfDownPixel(ah);
+    displayWidth = locked
+      ? roundHalfDownPixel(displayHeight * rw / rh)
+      : roundHalfDownPixel(w * displayHeight / h);
+  }
+  return { ratio: r, locked: !!locked, width: w, height: h,
+    displayWidth, displayHeight };
+}
 const ANIM_SLOTS = [
   ['idle', 'Idle (Stehen)'], ['run', 'Run (Laufen)'],
   ['sprint', 'Sprint'], ['jump', 'Jump (Springen)'],
@@ -553,6 +588,7 @@ const state = {
     duration: 10 },
   polygonDraft: null, shapeDraft: null,
   cursor: { x: 4, y: 4 }, hover: null, hoverPoint: null, zoom: 1,
+  preview: { ratio: '16:9', locked: true, width: 1280, height: 720 },
   assetData: {}, customElementDefs: [],
   useCharacter: true, modName: 'Eigene Mod',
 };
@@ -586,7 +622,7 @@ function autosaveDraft() {
       assetData: state.assetData,
       customElementDefs: state.customElementDefs,
       draw: state.draw, hitboxShape: state.hitboxShape,
-      magnifier: state.magnifier,
+      magnifier: state.magnifier, preview: state.preview,
       activePhysics: state.activePhysics,
       activeEffect: state.activeEffect,
       useCharacter: state.useCharacter, modName: state.modName,
@@ -616,6 +652,8 @@ function loadDraft() {
     if (d.draw) state.draw = { ...state.draw, ...d.draw };
     if (d.magnifier)
       state.magnifier = { ...state.magnifier, ...d.magnifier };
+    if (d.preview)
+      state.preview = { ...state.preview, ...d.preview };
     state.hitboxShape = d.hitboxShape || state.hitboxShape;
     state.activePhysics = d.activePhysics || state.activePhysics;
     state.activeEffect = d.activeEffect || state.activeEffect;
@@ -698,8 +736,13 @@ const CSS = `
  object-fit:contain;border-radius:4px}
 #snr2MapEditor .ed-canvas-box{overflow:auto;border:1px solid #2b4f74;
  border-radius:12px;background:#071426;max-height:72vh}
-#snr2MapEditor canvas.ed-map{display:block;width:100%;height:auto;
+#snr2MapEditor canvas.ed-map{display:block;margin:0 auto;
  touch-action:none;cursor:crosshair}
+#snr2MapEditor .ed-preview-bar{position:sticky;top:0;z-index:6;
+ display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+ background:#2b2b2b;border:1px solid #454545;border-radius:6px;
+ padding:6px;margin:6px 0}
+#snr2MapEditor .ed-preview-bar input[type=number]{width:92px}
 #snr2MapEditor canvas.ed-preview{display:block;margin:6px auto;
  background:#0a1c33;border:1px solid #2b4f74;border-radius:12px;
  max-width:100%;height:auto}
@@ -947,6 +990,27 @@ function buildEditor() {
    <div id="edEffectsList"></div>`;
   left.querySelector('#edPalette').after(physBox);
   center.prepend(areaLabel('Viewport'));
+  const previewBar = document.createElement('div');
+  previewBar.className = 'ed-preview-bar';
+  previewBar.setAttribute('aria-label', 'Vorschau-Verhältnis und Auflösung');
+  previewBar.innerHTML = `
+   <strong>🖥 Vorschau</strong>
+   <label>Verhältnis
+    <select id="edPreviewRatio" aria-label="Vorschau-Verhältnis">
+     ${PREVIEW_RATIOS.map(r =>
+       `<option value="${r}"${r === '16:9' ? ' selected' : ''}>${r}</option>`).join('')}
+    </select></label>
+   <label><input type="checkbox" id="edPreviewLock" checked>
+    🔒 Verhältnis locken</label>
+   <label>Auflösung manuell
+    <input type="number" id="edPreviewWidth" min="16" max="7680"
+     step="1" value="1280" aria-label="Vorschau-Breite in Pixeln">
+    ×
+    <input type="number" id="edPreviewHeight" min="16" max="7680"
+     step="1" value="720" aria-label="Vorschau-Höhe in Pixeln">
+    px</label>
+   <span id="edPreviewResult" class="ed-hint"></span>`;
+  center.querySelector('.ed-area-label').after(previewBar);
   const vpTools = document.createElement('div');
   vpTools.className = 'ed-viewport-tools';
   vpTools.innerHTML = `
@@ -1068,6 +1132,11 @@ function buildEditor() {
     tlPlay: q('edTlPlay'), tlTime: q('edTlTime'),
     tlLabel: q('edTlLabel'), tlAnim: q('edTlAnim'),
     tlFrame: q('edTlFrame'), tlClips: q('edTlClips'),
+    previewRatio: q('edPreviewRatio'),
+    previewLock: q('edPreviewLock'),
+    previewWidth: q('edPreviewWidth'),
+    previewHeight: q('edPreviewHeight'),
+    previewResult: q('edPreviewResult'),
   };
   for (const d of PHYSICS_DEFS) {
     const o = document.createElement('option');
@@ -2382,12 +2451,37 @@ function drawMagnifier() {
   ctx.fillText(`🔍 ${zoom}×`, 6, 5);
 }
 
+function applyPreviewSize() {
+  if (!refs.canvas) return null;
+  const boxW = refs.canvasBox?.clientWidth || 0;
+  const res = previewResolutionFor({ ...state.preview,
+    availableWidth: boxW > 0 ? boxW * state.zoom : 0 });
+  state.preview = { ratio: res.ratio, locked: res.locked,
+    width: res.width, height: res.height };
+  refs.canvas.style.width = res.displayWidth + 'px';
+  refs.canvas.style.height = res.displayHeight + 'px';
+  refs.canvas.style.aspectRatio = res.ratio.replace(':', ' / ');
+  if (refs.previewRatio) refs.previewRatio.value = res.ratio;
+  if (refs.previewLock) refs.previewLock.checked = res.locked;
+  if (refs.previewWidth &&
+      document.activeElement !== refs.previewWidth)
+    refs.previewWidth.value = res.width;
+  if (refs.previewHeight &&
+      document.activeElement !== refs.previewHeight)
+    refs.previewHeight.value = res.height;
+  if (refs.previewResult)
+    refs.previewResult.textContent =
+      `${res.ratio}${res.locked ? ' 🔒' : ''} · ` +
+      `${res.width}×${res.height} → ` +
+      `${res.displayWidth}×${res.displayHeight} px`;
+  return res;
+}
 function drawMap() {
   if (!refs.canvas || !state.map) return;
   const map = state.map, cv = refs.canvas;
   const W = map.width * CELL, H = map.height * CELL;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  cv.style.width = `${state.zoom * 100}%`;
+  applyPreviewSize();
   const ctx = cv.getContext('2d');
   const theme = map.theme || {};
   const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -3985,6 +4079,26 @@ function bindEvents(q) {
       ? 'Boden aus: nur Plattformen bleiben (beim Testen).'
       : 'Boden wieder an.');
   });
+  const previewChanged = source => {
+    const ratio = refs.previewRatio.value;
+    const locked = refs.previewLock.checked;
+    let width = num(refs.previewWidth.value, 1280);
+    let height = num(refs.previewHeight.value, 720);
+    if (locked && source === 'height') {
+      const [rw, rh] = ratio.split(':').map(Number);
+      width = roundHalfDownPixel(height * rw / rh);
+    }
+    state.preview = { ratio, locked, width, height };
+    drawMap(); autosaveDraft();
+  };
+  refs.previewRatio.addEventListener('change', () =>
+    previewChanged('ratio'));
+  refs.previewLock.addEventListener('change', () =>
+    previewChanged('lock'));
+  refs.previewWidth.addEventListener('input', () =>
+    previewChanged('width'));
+  refs.previewHeight.addEventListener('input', () =>
+    previewChanged('height'));
   refs.zoom.addEventListener('input', () => {
     state.zoom = clamp(num(refs.zoom.value, 1), .5, 3);
     drawMap();
