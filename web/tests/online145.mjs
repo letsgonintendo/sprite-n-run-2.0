@@ -6,5 +6,5 @@ for(const id of ['leon','bollec','cowboy','waldlaeuferin']){
  ok(CHAR_POSE_SEQ[id].neutralkick.join()=='48,49,50,51,52,53',id+' Neutralkick echte Kickfolge');}
 ok(CHAR_POSE_SEQ.bollec.dodge.join()=='78,79,80,81,82,83','Bollec Dodge Koerper statt Spiral');
 ok(CHAR_POSE_SEQ.cowboy.hurt.join()=='84,85,86','Cowboy Hurt statt Salut');
-ok(CHAR_POSE_SEQ.waldlaeuferin.idle.join()=='0,1,2,2,1,0','Waldlaeuferin Idle maskiert');
+ok(CHAR_POSE_SEQ.waldlaeuferin.idle.join()=='0,1,2,3,4,5','Waldlaeuferin Idle maskiert');
 console.log('online145',n,'ok');

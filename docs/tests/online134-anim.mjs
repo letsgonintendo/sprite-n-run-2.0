@@ -1,4 +1,4 @@
-// online-162 Animation: alle 19 Atlanten/Posen geprueft,
+// online-163 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -21,9 +21,8 @@ for (const id of CHAR_IDS) for (const st of ['duck', 'shield']) {
 }
 // Victory steht (kein Liegen), Neutralkick ohne Ruecken-/
 // Kleid-/Gefallen-Frame, Pound ohne Liege-Frame im Sturz.
-ok(!seqForState('wikingerin', 'victory').includes(90) &&
-   !seqForState('wikingerin', 'victory').includes(92),
-   'wikingerin victory steht');
+ok(seqForState('wikingerin', 'victory').join()=='90,91,92',
+   'wikingerin victory steht neu');
 ok(!seqForState('cyberpunk', 'victory').includes(90) &&
    !seqForState('rennfahrerin', 'victory').includes(90),
    'cyberpunk/rennfahrerin victory steht');

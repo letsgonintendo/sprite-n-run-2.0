@@ -3,7 +3,7 @@ import {makeState,step,botInput,hudElementBox,wonderHudLayout,foeFor,attackHitbo
 import {modelBoxFor,handAnchorFor} from '../src/art.js';
 import {stateChecksum,speakingLevelDecision} from '../src/online.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++;};
-// Voice floor simulation online-162 logic
+// Voice floor simulation online-163 logic
 {let floor=null,loud=0;for(let i=0;i<3000;i++){const lvl=0.08;const pre=speakingLevelDecision(lvl,floor??0);
  if(floor===null)floor=Math.min(lvl,0.02);else if(!pre.speaking)floor=Math.min(0.05,Math.max(0.002,floor*0.98+lvl*0.02));
  if(speakingLevelDecision(lvl,floor).speaking)loud++;}
