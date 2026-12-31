@@ -123,7 +123,7 @@ const html = fs.readFileSync(root+'index.html','utf8');
   step(s,[{...idle,down:true,quick:true,quickPressed:true},idle],DT);
   ok(a.attackKind==='dair','Down-Quick Luft startet Spike-Tritt');
   let hitVy=0;
-  for (let i=0;i<150;i++) { // +Hitstop-Fenster (Sakurai online-124)
+  for (let i=0;i<150;i++) { // +Hitstop-Fenster (Sakurai online-125)
     step(s,[idle,idle],DT);
     hitVy=Math.max(hitVy,v.vy);
   }

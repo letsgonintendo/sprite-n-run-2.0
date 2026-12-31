@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-124';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-125';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -22,7 +22,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-124';
+  from './art.js?v=online-125';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -36,10 +36,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LEON_STATE_BOX, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-124';
-import { directPad } from './direct-controller.js?v=online-124';
+  from './online.js?v=online-125';
+import { directPad } from './direct-controller.js?v=online-125';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-124';
+  bellGainFor } from './music.js?v=online-125';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -1793,10 +1793,19 @@ export function lassoTimingGlow(state, p) {
   return { active:false, intensity:0, reason:'' };
 }
 export function clearSpriteLasso(state, p = null) {
+  const ownerIds = new Set();
   for (const c of spriteLassoCandidates(state))
     if (!p || c.obj.lassoBy === p.id) {
+      if ((c.obj.lassoBy ?? -1) >= 0) ownerIds.add(c.obj.lassoBy);
       c.obj.lassoBy = -1; c.obj.lassoWrapped = false; }
-  const players = p ? [p] : (state?.players || []);
+  // Stehlen/Ablauf: auch Vorbesitzer freigeben, sonst bleibt
+  // lassoPulling fuer immer haengen (online-125).
+  const stillOwned = new Set(spriteLassoCandidates(state)
+    .map(c => c.obj.lassoBy).filter(id => id >= 0));
+  const players = p ? [p, ...(state?.players || [])
+      .filter(pl => pl !== p && (ownerIds.has(pl.id) ||
+        (pl.lassoPulling && !stillOwned.has(pl.id))))]
+    : (state?.players || []);
   for (const pl of players) {
     pl.spriteLassoMode = false; pl.lassoPulling = false;
     pl.lassoTargetKind = ''; pl.lassoTargetId = 0;
@@ -1887,7 +1896,7 @@ export function dodgeVisual(p) {
     depth: Math.sin(rotationY),
     // Dodge dreht den ganzen Koerper um dieselbe Achse:
     // jede halbe Drehung zeigt die andere Koerperhaelfte,
-    // hinterer Arm kommt nach vorne (Leon online-124).
+    // hinterer Arm kommt nach vorne (Leon online-125).
     ...wholeBodyTurnState(cosY < 0 ? 0.75 : 0.25, dir, dir),
     axis: DODGE_SPEC.axis };
 }
@@ -1899,7 +1908,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Ganzer Koerper, eine Achse (Leon online-124): Beim Drehen
+// Ganzer Koerper, eine Achse (Leon online-125): Beim Drehen
 // rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
 // dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
 // nur um ihr lokales Zentrum, sonst bliebe der hintere Arm
@@ -5433,7 +5442,7 @@ function updateCollectibles(state, dt) {
       if (sprite.respawnT <= 0) {
         const tiles = state.map?.sprites?.length ? state.map.sprites : ARENA.sprites;
         // Naechster Sprite an anderer Stelle (deterministisch rotieren)
-        sprite.spawnIndex = (sprite.spawnIndex + 5) % tiles.length;
+        sprite.spawnIndex = (sprite.spawnIndex + 3) % tiles.length; // +3 teilerfremd zu 10/7: alle Spots (online-125)
         const [tx, ty] = tiles[sprite.spawnIndex];
         sprite.x = tx * UNIT + UNIT / 2; sprite.y = ty * UNIT + UNIT / 2;
         sprite.active = true;
@@ -5486,6 +5495,12 @@ function updateCollectibles(state, dt) {
       }
     }
   }
+  for (const d of state.droppedSprites || [])
+    if (!d.taken && d.age >= 20 && (d.lassoBy ?? -1) >= 0) {
+      const ow = state.players.find(pl => pl.id === d.lassoBy);
+      if (ow) { ow.spriteLassoMode = false; ow.lassoPulling = false;
+        ow.lassoTargetKind = ''; ow.lassoTargetId = 0; }
+      d.lassoBy = -1; d.lassoWrapped = false; }
   state.droppedSprites = (state.droppedSprites || []).filter(d => !d.taken && d.age < 20);
 }
 
@@ -8340,6 +8355,12 @@ export function stepPlayer(state, p, input, dt) {
 }
 
 export function botInput(state, dt, botPlayerId = 1) {
+  const me0 = state.players[botPlayerId] || state.players[1];
+  const cdKeys = ['_botGrabCd','_botSlideCd','_botChargeCd',
+    '_botFootballCd','_botBombCd','_botPoundCd','_botShield',
+    '_botRoll','_botCharge','_botComboPressT'];
+  const cdSnap = me0 ? Object.fromEntries(
+    cdKeys.map(k => [k, me0[k]])) : null;
   const input = botInputInner(state, dt, botPlayerId);
   // Input-Gate (Leon online-100): Neue Button-Presses
   // fruehestens nach dem Input-Intervall der Stufe
@@ -8361,6 +8382,9 @@ export function botInput(state, dt, botPlayerId = 1) {
       input.cstickLeft = input.cstickRight = false;
       input.cstickUp = input.cstickDown = false;
       input.cstickHeavy = false;
+      // Geschluckter Press darf keine Cooldowns verbrauchen
+      // (online-125): Zustand vor botInputInner wiederherstellen.
+      if (cdSnap) for (const k of cdKeys) me[k] = cdSnap[k];
     } else me._botLastPressT = now;
   }
   return input;
@@ -10170,7 +10194,7 @@ export function step(state, inputs, dt) {
       if (p._ladderAcc > 34) { p._ladderAcc = 0;
         bumpMoveSound(state, p.vy > 200 ? 'ladderslide' : 'ladder'); }
     }
-    // SFX_EXTRA-Ausloeser (online-124), gedrosselt statt Dauerfeuer:
+    // SFX_EXTRA-Ausloeser (online-125), gedrosselt statt Dauerfeuer:
     if (p.shielding) { p._shieldSndAcc = (p._shieldSndAcc || 0) + dt;
       if (p._shieldSndAcc > 0.45) { p._shieldSndAcc = 0;
         bumpMoveSound(state, 'shieldhold'); } }
@@ -11911,8 +11935,7 @@ if (typeof document !== 'undefined') {
         // bilder; Y-Drehung + Wirbel exakt gleicher Winkel.
         ctx.translate(cx, y + p.h / 2);
         ctx.rotate(whirlVis.zAngle);
-        ctx.transform(whirlVis.scaleX, whirlVis.depth * 0.045,
-          0, 1, 0, 0);
+        ctx.transform(whirlVis.scaleX, 0, 0, 1, 0, 0);
         ctx.translate(-cx, -(y + p.h / 2));
         ctx.save();
         ctx.lineCap = 'round';
@@ -11955,19 +11978,17 @@ if (typeof document !== 'undefined') {
           Math.abs(paperVis.scaleX) < 0.999)) {
         // Paper-Look: Y-Drehung wie Dodge, Kanten-Frame
         // uebersprungen, immer teilweise sichtbar (Leon).
-        ctx.translate(cx, y + p.h / 2);
-        ctx.transform(paperVis.scaleX, paperVis.depth * 0.045,
-          0, 1 + Math.abs(paperVis.depth) * 0.02, 0, 0);
-        ctx.translate(-cx, -(y + p.h / 2));
+        ctx.translate(cx - lean, y + p.h / 2);
+        ctx.transform(paperVis.scaleX, 0, 0, 1, 0, 0);
+        ctx.translate(-(cx - lean), -(y + p.h / 2));
       }
       if (!whirlVis.active && dodgeVis.active) {
         // Echte Y-Achsen-Drehung in den Raum hinein (Leon):
         // nur der Character selbst wird schmal/Kante/Rueckseite,
         // keine X-Rotation und keine Ballform.
-        ctx.translate(cx, y + p.h / 2);
-        ctx.transform(dodgeVis.scaleX, dodgeVis.depth * 0.045,
-          0, 1 + Math.abs(dodgeVis.depth) * 0.02, 0, 0);
-        ctx.translate(-cx, -(y + p.h / 2));
+        ctx.translate(cx - lean, y + p.h / 2);
+        ctx.transform(dodgeVis.scaleX, 0, 0, 1, 0, 0);
+        ctx.translate(-(cx - lean), -(y + p.h / 2));
       }
       // Cyborg-Sammelhand (Leon): Finger passend zu jeder
       // Animation - offen fangen, schliessen, Muenze pinzen,

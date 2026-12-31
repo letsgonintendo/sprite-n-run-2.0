@@ -1920,7 +1920,7 @@ export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
     sidewhirl:[53,52,51,50,49,48],dair:[60,61,62,63,64,65],
     screw:[80,81,82,83,80,81],
     neutralkick:[48,49,50,51,52,53]})});
-// online-124: alle 19 mit Frame-Atlas, gleiche Zellstruktur
+// online-125: alle 19 mit Frame-Atlas, gleiche Zellstruktur
 // wie Leon (8x12=96 Frames, gleiche Anim-Indizes). EHRLICH:
 // alle 19 sind GENERIERTE Posen-Atlanten (Leon Zelle 640;
 // die anderen 18 Zelle 192, per Bildgenerierung/-editierung
@@ -1949,7 +1949,7 @@ export const CHAR_ATLAS = Object.freeze({
   generatedPoseAtlases:19, transformAtlases:0,
   perChar:Object.freeze(Object.fromEntries(CHAR_IDS.map(id =>
     [id, Object.freeze({ src:`assets/chars/${id}-atlas.webp`,
-      cell:id==='leon'?640:192,
+      cell:id==='leon'?256:192,
       kind:GENERATED_POSE_ATLAS_IDS.includes(id)
         ?'generated-poses':'transform' })]))),
 });
@@ -2021,7 +2021,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-124: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-125: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -2125,7 +2125,7 @@ export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
 export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
- // online-124: Angriffe phasengetrieben statt Weltzeit-Loop:
+ // online-125: Angriffe phasengetrieben statt Weltzeit-Loop:
  // Progress 0..1 bildet Lead-in(0-1)->Key(2-3)->Follow(4-5) ab.
  if(progress!=null&&Number.isFinite(progress)){const u=Math.max(0,Math.min(.999,progress))*a.length,i=Math.floor(u);
   return {frame:a[i],next:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
@@ -2360,7 +2360,7 @@ function drawRenderCharacter(ctx, P, img) {
   ctx.restore();
   drawFxAsset(ctx,P);
   if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
-  else if (P.backArm?.hand) drawLaserWhipGrip(ctx,P.backArm.hand,f,t);
+  // Griff nur einmal: basic.js zeichnet ihn am Seilstart in der Hand (online-125).
   if (P.canDraw && P.drinkArm) P.canDraw(P.drinkArm.hand);
   return true;
 }
@@ -7571,5 +7571,5 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
     ctx.ellipse(s * r * 0.52, r * 0.34, r * 0.16, r * 0.09, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-// online-124 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-124',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+// online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
+export const FULLPOWER_SPEC=Object.freeze({version:'online-125',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

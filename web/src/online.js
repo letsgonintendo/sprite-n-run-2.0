@@ -1724,6 +1724,10 @@ export function sanitizeTtsText(raw) {
 }
 // Zustands-Checksumme fuer Desync-Erkennung: nur Simulations-
 // werte, gerundet, keine Sounds/Effekte/Kamera.
+export function supportsCompactInput(version) {
+  const m = /online-(\d+)/.exec(String(version || ''));
+  return !!m && Number(m[1]) >= 41;
+}
 export function stateChecksum(state) {
   if (!state || !Array.isArray(state.players)) return 0;
   // Grob quantisieren: iPhone-Safari und Chrome rechnen
@@ -1735,6 +1739,14 @@ export function stateChecksum(state) {
   const parts = [state.mapId || '', state.round || 1,
     state.spritesToWin || 0, state.startPercent ?? '',
     im ? `im${im.winnerId}:${im.phase}:${im.matchOver?1:0}` : ''];
+  parts.push(r(state.countdownT), state.seed || 0,
+    (state.itemFlights || []).map(f =>
+      [f.kind || '', r(f.x), r(f.y), f.owner ?? -1].join(':')).join(','),
+    [...(state.blockBumps instanceof Map
+      ? state.blockBumps.entries()
+      : Object.entries(state.blockBumps || {}))]
+      .sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
+      .map(([k,b]) => [k, r(b?.t)].join(':')).join(','));
   for (const p of state.players) {
     parts.push(p.charId || '', r(p.x), r(p.y), r(p.vx), r(p.vy),
       r(p.percent), p.sprites || 0, p.coins || 0, p.lives ?? '',

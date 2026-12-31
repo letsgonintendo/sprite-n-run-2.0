@@ -5,20 +5,19 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-124';
+const CACHE = 'sprite-n-run-2-online-125';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
-const ASSET_CACHE = 'sprite-n-run-2-assets-v1';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-124', 'src/browser-guard.js?v=online-124', 'src/basic.js?v=online-124', 'src/menus.js?v=online-124', 'src/maps.js?v=online-124', 'src/art.js?v=online-124', 'src/music.js?v=online-124', 'src/online.js?v=online-124', 'src/autosave.js?v=online-124', 'src/device-tts.js?v=online-124', 'src/chat.js?v=online-124', 'src/direct-controller.js?v=online-124', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
-// Alle Bilder precachen, damit Charaktere/Hintergruende/Sky auch
-// offline und ohne Stilwechsel-Pop da sind (Audit 1.3/2/4.1).
+const ASSET_CACHE = 'sprite-n-run-2-assets-v2';
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-125', 'src/browser-guard.js?v=online-125', 'src/basic.js?v=online-125', 'src/menus.js?v=online-125', 'src/maps.js?v=online-125', 'src/art.js?v=online-125', 'src/music.js?v=online-125', 'src/online.js?v=online-125', 'src/autosave.js?v=online-125', 'src/device-tts.js?v=online-125', 'src/chat.js?v=online-125', 'src/direct-controller.js?v=online-125', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+// Nur Kernbilder precachen (online-125): Atlanten/BG kommen
+// per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).
 const IMAGE_ASSETS = [
   'favicon-32.png', 'icon-192.png', 'icon-512.png',
   'apple-touch-icon.png', 'icon.svg',
   'assets/fx.webp', 'assets/blocks/fragile.webp',
-  'assets/chars/leon.webp', 'assets/chars/leon-atlas.webp',
   'assets/chars/mori.webp', 'assets/chars/can.webp',
   'assets/chars/marek.webp', 'assets/chars/bollec.webp',
   'assets/chars/eduard.webp', 'assets/chars/astronaut.webp',
@@ -28,33 +27,6 @@ const IMAGE_ASSETS = [
   'assets/chars/magierin.webp', 'assets/chars/samurai.webp',
   'assets/chars/wikingerin.webp', 'assets/chars/detektiv.webp',
   'assets/chars/rennfahrerin.webp', 'assets/chars/cyberpunk.webp',
-  'assets/chars/mori-atlas.webp',
-  'assets/chars/can-atlas.webp',
-  'assets/chars/marek-atlas.webp',
-  'assets/chars/bollec-atlas.webp',
-  'assets/chars/eduard-atlas.webp',
-  'assets/chars/astronaut-atlas.webp',
-  'assets/chars/ninja-atlas.webp',
-  'assets/chars/cowboy-atlas.webp',
-  'assets/chars/waldlaeuferin-atlas.webp',
-  'assets/chars/piratin-atlas.webp',
-  'assets/chars/ritter-atlas.webp',
-  'assets/chars/roboter-atlas.webp',
-  'assets/chars/magierin-atlas.webp',
-  'assets/chars/samurai-atlas.webp',
-  'assets/chars/wikingerin-atlas.webp',
-  'assets/chars/detektiv-atlas.webp',
-  'assets/chars/rennfahrerin-atlas.webp',
-  'assets/chars/cyberpunk-atlas.webp',
-  'assets/bg/meadow.webp', 'assets/bg/crystal.webp',
-  'assets/bg/ice.webp', 'assets/bg/portal.webp',
-  'assets/bg/castle.webp', 'assets/bg/ghost.webp',
-  'assets/bg/fortress.webp', 'assets/bg/sky.webp',
-  'assets/bg/desert.webp', 'assets/bg/jungle.webp',
-  'assets/bg/beach.webp', 'assets/bg/volcano.webp',
-  'assets/bg/mushroom.webp', 'assets/bg/night.webp',
-  'assets/bg/cyber.webp', 'assets/bg/christmas.webp',
-  'assets/bg/underground.webp',
   'assets/sky/sun.png', 'assets/sky/moon.png',
   'assets/sky/cloud-day.png', 'assets/sky/cloud-night.png',
   'assets/sky/cloud-sunset.png', 'assets/sky/cloud-storm.png',
@@ -120,8 +92,19 @@ self.addEventListener('fetch', e => {
   const isCode = e.request.mode === 'navigate' ||
     CODE_RE.test(url.pathname) || url.pathname.endsWith('/');
   if (isCode) {
-    // Nur HTML/Code: network-first mit no-store, damit nie eine
-    // alte Version haengen bleibt; Cache ist Offline-Fallback.
+    // ?v=online-NNN ist immutable: cache-first (online-125),
+    // nur index/sw network-first no-store.
+    if (url.search.includes('v=online-')) {
+      e.respondWith((async () => {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(e.request);
+        if (hit) return hit;
+        const r = await fetch(e.request);
+        if (r.ok) { try { await cache.put(e.request, r.clone()); } catch {} }
+        return r;
+      })());
+      return;
+    }
     e.respondWith(fetch(e.request,{cache:'no-store'}).then(r => {
       if (r.ok) {
         const copy = r.clone();

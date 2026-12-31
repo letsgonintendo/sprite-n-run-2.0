@@ -3,7 +3,7 @@ import {FULLPOWER_SPEC,LEON_MOVE_AUDIT,CHAR_IDS,CHAR_ATLAS,atlasFor,decoKind,lan
 import {planSfxQueue,bellGainFor,SFX_EXTRA_SPEC} from '../src/music.js';
 assert.equal(FULLPOWER_SPEC.allCharacters,19);assert.equal(CHAR_IDS.length,19);
 assert.ok(Object.keys(LEON_MOVE_AUDIT).length>=16); // Audit A: tote Moves entferntassert.ok(FULLPOWER_SPEC.parallaxMax<0.5);
-assert.equal(FULLPOWER_SPEC.version,'online-124');
+assert.equal(FULLPOWER_SPEC.version,'online-125');
 assert.equal(FULLPOWER_SPEC.atlasCharacters,19);
 assert.equal(CHAR_ATLAS.transformAtlas,false); // ehrlich: 19 generierte Posen, 0 Transform (generiert, kein Rig/Mesh)
 assert.equal(FULLPOWER_SPEC.generatedPoseAtlases,19);
@@ -27,8 +27,8 @@ assert.equal(WEATHER_BY_KIND.underground.clouds,0);
 assert.ok(NO_CELESTIAL_KINDS.includes('underground'));
 assert.ok(PHOTO_BG_KINDS.includes('underground'));
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-assert.ok(sw.includes('assets/bg/underground.webp'),'sw precache underground');
-assert.ok(sw.includes('assets/chars/mori-atlas.webp'),'sw precache Atlanten');
+assert.ok(!sw.includes('assets/bg/'),'sw kein BG-Precache online-125');
+assert.ok(!sw.includes('-atlas.webp'),'sw kein Atlas-Precache online-125');
 const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 assert.ok(basic.includes('planSfxQueue(queued'),'Mixer-Plan verdrahtet');
 assert.ok(basic.includes('createSfxMixer({ audioContext: bellCtx })'),'Mixer teilt bellCtx');
