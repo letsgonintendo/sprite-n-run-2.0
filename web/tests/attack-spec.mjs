@@ -478,7 +478,7 @@ console.log(`attack-spec tests ${n} ok`);
     s.hitFx.length=0;
   }
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
-  // online-137: kein Hit-Squash mehr auf dem Sprite
+  // online-138: kein Hit-Squash mehr auf dem Sprite
   // (Hitbox = Sprite), Hurt-Frame zeigt den Rueckstoss.
   ok(basic.includes('Hit-Burst (Leon online-41)')&&
      basic.includes('const squash = 1;')&&

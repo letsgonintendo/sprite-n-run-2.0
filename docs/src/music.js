@@ -1408,7 +1408,13 @@ export function sfxPriorityFor(kind) {
   // online-137: projectilewall (Projektil schlaegt an die
   // Wand, wie wallbump/blockbump) und spikebounce (Spike-
   // Aufprall mit Bounce) waren Whiff-Stufe 2.
-  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|stun|slam|finisher|headbonk|bump|cankick|projectilewall|spikebounce/.test(k)) return 6;
+  // online-138: throwdown (Bodenschlag, wie
+  // airthrowdownslam) und shieldblock (Treffer aufs
+  // Schild, wie parry) waren Grab-/Schild-Stufe 3 und
+  // wurden in voller Queue von Dodge-Sounds verdraengt.
+  // Dynamische Arten (throw+Dir, Ternar-Sounds) hatte das
+  // Regex-Audit aus online-137 uebersehen.
+  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|shieldblock|throwdown|stun|slam|finisher|headbonk|bump|cankick|projectilewall|spikebounce/.test(k)) return 6;
   if (/missile|charge|screw|football|special|rocket|ballcancel|ballinert|flameflight/.test(k)) return 5;
   if (/bomb|explos|blast/.test(k)) return 4;
   // Bewegung ist die leiseste Stufe, nicht Whiff: Ducken,

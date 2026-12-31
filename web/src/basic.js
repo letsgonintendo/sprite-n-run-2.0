@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-137';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-138';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-137';
+  from './art.js?v=online-138';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-137';
-import { directPad } from './direct-controller.js?v=online-137';
+  from './online.js?v=online-138';
+import { directPad } from './direct-controller.js?v=online-138';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-137';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-138';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2081,7 +2081,11 @@ export function animStateFor(p, state = null) {
   if (p.shieldBreakT > 0) return 'dizzy';
   if (kind === 'slide') return 'slide';
   if (kind === 'screw') return 'screw'; // vor football!
-  if (p.football || p.doubleBall) return 'ball';
+  // online-138: Kanten-Vorwaertsrolle wird als Ball
+  // gezeichnet (r=footballR), State war aber 'run' -
+  // Online-Peer sah Lauf-Sprite, Hurtbox war Modellbox.
+  if (p.football || p.doubleBall || p.ledgeRollT > 0)
+    return 'ball';
   if (p.dodgeT > 0) return 'dodge';
   if ((p.knockFlightT || 0) > 0) return 'launch';
   if (p.hitAnimT > 0 || p.damageTintT > 0) return 'hurt';
@@ -2199,6 +2203,13 @@ export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
   return t;
 }
 export function playerBodyBox(pl, x = pl.x, state = null) {
+  // online-138: Ledge-Roll-Ball = sichtbarer Ball (r=20),
+  // nicht die 59x107-Modellbox des Lauf-States.
+  if (pl.ledgeRollT > 0 && !pl.football) {
+    const r = ATTACK_SPEC.footballR;
+    return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
+      w: r * 2, h: r * 2 };
+  }
   if (pl.football) {
     const r = ATTACK_SPEC.footballHitR; // Hitbox, s. ATTACK_SPEC
     return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
@@ -5376,7 +5387,8 @@ export function updateBlockBallFx(state, dt) {
 export const SOUND_PRIORITY = Object.freeze({
   ko: 7, bell: 7, smash: 6, hit: 6, drill: 6, parry: 6,
   special: 5, missile: 5, charge: 5, bomb: 4, explosion: 4,
-  dodge: 3, shieldblock: 3, whiff: 2, swoosh: 2, jump: 1 });
+  dodge: 3, shieldblock: 6, throwdown: 6, whiff: 2,
+  swoosh: 2, jump: 1 });
 // Eine Quelle (music.js sfxPriorityFor): Queue-Verdraengung
 // hier und Gain/Stimmen-Planung dort muessen dieselbe
 // Hierarchie sehen, sonst wird ein Grab-Sound wie ein Whiff
@@ -8773,7 +8785,16 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
     }
-    if (targetY < me.y - 30) input.up = true;
+    // online-138: Ziel auf/ueber der Exit-Plattform (Ice
+    // Seed512 Sprite 70,1): Bot sprang kurz vor dem Leiter-
+    // Top seitlich ab (Ziel im +-Fenster), fiel zurueck und
+    // loopte ~7 s statt oben auszusteigen. Bis zum Exit
+    // weiterklettern, symmetrisch unten.
+    const lad = me.ladder;
+    if (lad && targetY <= lad.top * UNIT) input.up = true;
+    else if (lad && targetY >= lad.bottom * UNIT)
+      input.down = true;
+    else if (targetY < me.y - 30) input.up = true;
     else if (targetY > me.y + 90) input.down = true;
     else {
       input.jump = true; input.jumpPressed = true;
@@ -14923,7 +14944,7 @@ if (typeof document !== 'undefined') {
     sprintoff:[660,440,.10], cankick:[300,900,.12],
     canstun:[900,300,.18], throw:[400,800,.16],
     missile:[220,660,.30], bomb:[180,90,.22], upswing:[160,920,.30], upswingslam:[220,42,.34], upwhirl:[520,1560,.14], upwhirlfinisher:[180,42,.34], drillhit:[900,90,.20], sidechop:[1400,300,.10], neutralkick:[900,2400,.16], uppercut:[300,1500,.16],
-    chargestore:[880,660,.14], blockbump:[160,90,.09],
+    chargestore:[880,660,.14], charge:[500,1100,.18], blockbump:[160,90,.09],
     shieldblock:[520,340,.12], parry:[1568,2093,.16], whiff:[980,420,.13],
     explosion:[140,45,.40], tank:[330,220,.14],
     headbonk:[220,90,.16], itemfly:[520,1040,.20],

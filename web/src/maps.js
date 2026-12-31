@@ -2051,6 +2051,15 @@ function expandMap(m) {
     const botDir = solid(xx, bottom) ? 0
       : solid(xx - 1, bottom) ? -1 : solid(xx + 1, bottom) ? 1 : 99;
     if (!topDir || botDir === 99) return false;
+    // online-138: Exit-Kopffreiheit. Ghosthouse/Fortress:
+    // Exit-Zelle war eine ?-Box unter der Plattform, der
+    // Ausstieg landete eingebettet im Plattform-Tile
+    // (Koerper 96 px = 2 Reihen). Unten dito Pipe-Seiten
+    // (8 Faelle). Leiter dann gar nicht erst bauen, die
+    // Platzierung versucht andere x/top.
+    if (solid(xx + topDir, top - 1)) return false;
+    if (botDir && solid(xx + botDir, bottom - 1))
+      return false;
     for (let y = top; y < bottom; y++) grid[y][xx] = LADDER_CHAR;
     ladders.push({ x: xx, top, bottom, topDir, botDir });
     return true;
@@ -2215,9 +2224,24 @@ function expandMap(m) {
       if (sideSolid(l.x - 1, l.bottom)) l.botDir = -1;
       else if (sideSolid(l.x + 1, l.bottom)) l.botDir = 1;
     }
-    const topOk = sideSolid(l.x + l.topDir, l.top);
-    const botOk = l.bottom >= MAP_ROWS || solid(l.x, l.bottom) ||
-      l.botDir !== 0;
+    // online-138: Reparatur kann auch Kopffreiheit ueber
+    // dem Exit verbauen (Beach Leiter 25: '=' ueber dem
+    // Fuss-Exit). Seite drehen wenn frei, sonst Leiter weg.
+    if (sideSolid(l.x + l.topDir, l.top - 1) &&
+        sideSolid(l.x - l.topDir, l.top) &&
+        !sideSolid(l.x - l.topDir, l.top - 1))
+      l.topDir = -l.topDir;
+    if (l.botDir && sideSolid(l.x + l.botDir, l.bottom - 1)) {
+      if (sideSolid(l.x - l.botDir, l.bottom) &&
+          !sideSolid(l.x - l.botDir, l.bottom - 1))
+        l.botDir = -l.botDir;
+      else if (solid(l.x, l.bottom)) l.botDir = 0;
+    }
+    const topOk = sideSolid(l.x + l.topDir, l.top) &&
+      !sideSolid(l.x + l.topDir, l.top - 1);
+    const botOk = (l.bottom >= MAP_ROWS ||
+      solid(l.x, l.bottom) || l.botDir !== 0) &&
+      !(l.botDir && sideSolid(l.x + l.botDir, l.bottom - 1));
     if (topOk && botOk) continue;
     for (let y = l.top; y < l.bottom; y++)
       if (grid[y][l.x] === LADDER_CHAR) grid[y][l.x] = '.';
