@@ -150,7 +150,7 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const inp = botInput(s, DT);
   ok(inp.shield && inp.shieldPressed && !inp.quick && !inp.special,
      'Bot zieht Schild gegen Angriff');
-  // online-127: Stufe 10 rollt statt Schild, wenn der
+  // online-128: Stufe 10 rollt statt Schild, wenn der
   // Bodengegner in Grab-Reichweite steht (Schild wurde
   // staendig gegrabbt) - Schild-Press ohne Richtung, dann
   // frische Richtung mit gehaltenem Schild = Rolle.
@@ -205,8 +205,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('online-127') && sw.includes('online-127') &&
-     basic.includes('online-127') && menus.includes('online-127'),
-     'Cache-Bust online-127');
+  ok(html.includes('online-128') && sw.includes('online-128') &&
+     basic.includes('online-128') && menus.includes('online-128'),
+     'Cache-Bust online-128');
 }
 console.log(`shield: ${n} ok`);

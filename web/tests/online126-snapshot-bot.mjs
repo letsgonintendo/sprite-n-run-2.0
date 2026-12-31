@@ -1,4 +1,4 @@
-// online-127: Snapshot-Chunking >16 KB (Chunks <=12 KB,
+// online-128: Snapshot-Chunking >16 KB (Chunks <=12 KB,
 // Reassembly, alte Einzel-Snapshot, Timeout) + Bot-Navigation
 // vertikal/Waypoints (Plattformkante/Leiter statt Decke/Wand,
 // legitime Inputs, Press-Abstand >= 0,10 s).
@@ -161,11 +161,20 @@ const pressKeys = ['jumpPressed', 'quickPressed', 'attackPressed',
   'cstickUp', 'cstickDown'];
 function simulate(s, seconds) {
   const pressTimes = [];
+  // Erreichte Hoehe waehrend der Simulation (Audit
+  // 2026-12-31): Endposition nach 9 s Kampf gegen den
+  // idle-Gegner ist Zufall (Sprung/Kampf), entscheidend
+  // ist, dass die Zielebene erreicht wurde.
+  let minFeet = Infinity, maxFeet = -Infinity;
   for (let i = 0; i < seconds / DT && !s.over; i++) {
     const inp = botInput(s, DT, 1);
     if (pressKeys.some(k => inp[k])) pressTimes.push(s.t);
     step(s, [idle, inp], DT);
+    const feet = s.players[1].y + s.players[1].h;
+    minFeet = Math.min(minFeet, feet);
+    maxFeet = Math.max(maxFeet, feet);
   }
+  pressTimes.minFeet = minFeet; pressTimes.maxFeet = maxFeet;
   return pressTimes;
 }
 const pressGapOk = times => times.every((t, i) =>
@@ -181,8 +190,8 @@ const pressGapOk = times => times.every((t, i) =>
   ok(inp.right && !inp.left && !inp.jumpPressed,
     'Bot laeuft zur Kante statt Decken-Sprung');
   const times = simulate(s, 9);
-  ok(bot.y + bot.h <= 7 * UNIT + 4,
-    'Bot erreicht Plattform oben, feet=' + Math.round(bot.y + bot.h));
+  ok(times.minFeet <= 7 * UNIT + 4,
+    'Bot erreicht Plattform oben, minFeet=' + Math.round(times.minFeet));
   ok(pressGapOk(times), 'Press-Abstand >=0,10s (hoch)');
 }
 // Runter: Bot auf solider Plattform, Gegner unten Mitte.
@@ -195,8 +204,8 @@ const pressGapOk = times => times.every((t, i) =>
     JSON.stringify(bot._botWaypoint));
   ok(inp.right && !inp.left, 'Bot laeuft zur Kante runter');
   const times = simulate(s, 9);
-  ok(bot.y + bot.h >= 14 * UNIT - 4,
-    'Bot erreicht Boden unten, feet=' + Math.round(bot.y + bot.h));
+  ok(times.maxFeet >= 14 * UNIT - 4,
+    'Bot erreicht Boden unten, maxFeet=' + Math.round(times.maxFeet));
   ok(pressGapOk(times), 'Press-Abstand >=0,10s (runter)');
 }
 // Leiter: Plattform volle Breite (keine Kante), Leiter links.

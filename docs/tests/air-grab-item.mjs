@@ -145,7 +145,7 @@ function holdingAir(){
      'Arm runter: Spike, Schaden erst Aufprall');
   ok(s.moveSoundQueue.includes('airthrowdownlift')&&
      s.moveSoundQueue.includes('airthrowdownslam'),'Runter-Sounds');
-  for(let i=0;i<600&&foe.airSpikeImpact;i++) step(s,[idle,idle],DT); // online-127: unterwegs 9% moeglich, Aufprall abwarten
+  for(let i=0;i<600&&foe.airSpikeImpact;i++) step(s,[idle,idle],DT); // online-128: unterwegs 9% moeglich, Aufprall abwarten
   ok(foe.percent===140,'Aufprall exakt -10 %');
   ok(s.moveSoundQueue.includes('smash'),'Aufprall-Smash-Sound');
   run(s,idle,60);

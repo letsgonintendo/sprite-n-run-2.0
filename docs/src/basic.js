@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-127';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-128';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -23,7 +23,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-127';
+  from './art.js?v=online-128';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -38,10 +38,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-127';
-import { directPad } from './direct-controller.js?v=online-127';
+  from './online.js?v=online-128';
+import { directPad } from './direct-controller.js?v=online-128';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-127';
+  bellGainFor } from './music.js?v=online-128';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -5249,6 +5249,12 @@ export const soundPriorityFor = kind => {
 };
 export function bumpMoveSound(state, kind) {
   if (!state) return;
+  // Kein Doppel-Wurf-Sound (Audit 2026-12-31): Richtungs-
+  // Wurf (throwforward/...) bzw. grabrelease liefen schon,
+  // der generische 'throw' aus dem Holding-Diff kam im
+  // selben Frame obendrauf. Spezifisch schlaegt generisch.
+  if (kind === 'throw' && state.moveSoundQueue?.some(q =>
+      /^(throw|grabrelease|airthrow)/.test(q))) return;
   state.moveSoundKind = kind;
   state.moveSoundCount = (state.moveSoundCount || 0) + 1;
   if (!state.moveSoundQueue) state.moveSoundQueue = [];
@@ -8357,6 +8363,12 @@ export function stepPlayer(state, p, input, dt) {
 }
 
 export function botInput(state, dt, botPlayerId = 1) {
+  // Planung immer auf dem eigenen State (Audit 2026-12-31):
+  // activeMap/activeBroken sind Globals, ohne Sync leakten
+  // gebrochene Bloecke des vorigen Matches in die
+  // Waypoint-Planung des naechsten (falsche Kanten).
+  if (state.map) setActiveMap(state.map);
+  syncBrokenBlocks(state);
   const me0 = state.players[botPlayerId] || state.players[1];
   const cdKeys = ['_botGrabCd','_botSlideCd','_botChargeCd',
     '_botFootballCd','_botBombCd','_botPoundCd','_botShield',
@@ -8531,7 +8543,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,
     cstickHeld:false,cstickHeavy:false };
   const stop = () => { input.left = input.right = false; };
-  me._botWaypoint = null; // online-127: nur aktueller Frame
+  me._botWaypoint = null; // online-128: nur aktueller Frame
   const faceFoe = () => {
     // Wie ein Mensch erst umdrehen (steuern), dann angreifen.
     if (Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face) {
@@ -8541,6 +8553,83 @@ function botInputInner(state, dt, botPlayerId = 1) {
     }
     return true;
   };
+  // Leiter zuerst (Audit 2026-12-31): Kletternder Bot ist
+  // !grounded, Luft-Zweige (Anflug-Abbruch u. a.) preempteten
+  // den Climbing-Zweig endlos (Eiswelt: 45 s an Leiter fest,
+  // nur Richtung-Input, nie Absprung). Auf der Leiter gilt
+  // nur Leiter-Logik.
+  // Leiter-Flucht: nach Absprung seitlich weg, sonst greift
+  // der Bot die Leiter sofort wieder (Training-Freeze).
+  if (me._botLadderEscapeT > 0) {
+    me._botLadderEscapeT -= dt; stop();
+    input.left = me._botLadderEscapeDir < 0;
+    input.right = me._botLadderEscapeDir > 0;
+    return input;
+  }
+  if (me.climbing) {
+    stop();
+    // Leiter-Stuck (Training): oben blockiert, Bot drueckte
+    // ewig hoch und fror ein. Kein Y-Fortschritt -> abspringen.
+    me._botClimbT = (me._botClimbT || 0) + dt;
+    if (me._botClimbT >= 0.4) {
+      const progressed = Math.abs(me.y - (me._botClimbY ?? me.y)) > 14;
+      me._botClimbT = 0; me._botClimbY = me.y;
+      if (!progressed && Math.abs(targetY - me.y) > 30) {
+        input.jump = true; input.jumpPressed = true;
+        me._botLadderEscapeDir = dx < 0 ? -1 : 1;
+        me._botLadderEscapeT = 0.65;
+        if (dx < 0) input.left = true; else input.right = true;
+        me._botDetourCd = Math.max(me._botDetourCd || 0, 0.8);
+        return input;
+      }
+    }
+    if (targetY < me.y - 30) input.up = true;
+    else if (targetY > me.y + 90) input.down = true;
+    else {
+      input.jump = true; input.jumpPressed = true;
+      if (dx < 0) input.left = true; else input.right = true;
+    }
+    return input;
+  }
+  me._botClimbT = 0; me._botClimbY = me.y;
+  // Schild-Anlauf (Audit 2026-12-31): Gegner schildet auf
+  // gleicher Ebene in Anlaufdistanz -> am Boden hinlaufen
+  // und grabben (Grab kontert Schild, Leon), statt per
+  // Sprung/Screw auf die Plattform darueber zu fliegen und
+  // den Turtle nie zu erreichen. Sprite-Rennen bleibt frei.
+  me._botShieldApproachCd =
+    Math.max(0, (me._botShieldApproachCd || 0) - dt);
+  if (level >= 6 && profile.grab && !me.climbing &&
+      !me.holding && foe.heldBy < 0 &&
+      foe.shielding && foe.grounded &&
+      (!spriteTarget || mySpriteDist > 430) &&
+      !foeUnavailable && me.attackT <= 0 && !me.charging &&
+      me.heldBy < 0 && Math.abs(foeDy) < 80 &&
+      me._botShieldApproachCd <= 0 &&
+      Math.abs(foeDxRaw) > 55 && Math.abs(foeDxRaw) < 400) {
+    // Zeitlimit: Anlauf darf Anti-Stuck nicht ewig
+    // aushungern (Wand dazwischen -> aufgeben, Routing).
+    me._botShieldApproachT = (me._botShieldApproachT || 0) + dt;
+    if (me._botShieldApproachT > 2.5) {
+      me._botShieldApproachT = 0;
+      me._botShieldApproachCd = 2.0;
+    } else {
+    input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+    // Hindernis im Anlauf (Portal-Sockel/Block): drueber
+    // springen statt ewig dagegen zu laufen (Zweig returnt
+    // vor Anti-Stuck, Sampling saehe den Stillstand nie).
+    if (me.grounded && probeWall(me) === Math.sign(foeDxRaw)) {
+      input.jump = true; input.jumpPressed = true;
+    }
+    if (Math.abs(foeDxRaw) < 150 && me.attackCd <= 0 &&
+        (me._botGrabCd || 0) <= 0) {
+      if (!faceFoe()) return input;
+      input.grab = true; input.grabPressed = true;
+      me._botGrabCd = 1.75 - level * 0.09;
+    }
+    return input;
+    }
+  } else me._botShieldApproachT = 0;
   // Stick-Attacks logisch (Leon online-88/92): Bot nutzt
   // rechte-Stick-Flicks wie ein Mensch (Quick/Heavy je
   // Richtung), statt nur Richtung+Knopf.
@@ -9027,47 +9116,91 @@ function botInputInner(state, dt, botPlayerId = 1) {
       return input;
     }
   }
-  // Leiter-Flucht: nach Absprung seitlich weg, sonst greift
-  // der Bot die Leiter sofort wieder (Training-Freeze).
-  if (me._botLadderEscapeT > 0) {
-    me._botLadderEscapeT -= dt; stop();
-    input.left = me._botLadderEscapeDir < 0;
-    input.right = me._botLadderEscapeDir > 0;
-    return input;
-  }
-  if (me.climbing) {
-    stop();
-    // Leiter-Stuck (Training): oben blockiert, Bot drueckte
-    // ewig hoch und fror ein. Kein Y-Fortschritt -> abspringen.
-    me._botClimbT = (me._botClimbT || 0) + dt;
-    if (me._botClimbT >= 0.4) {
-      const progressed = Math.abs(me.y - (me._botClimbY ?? me.y)) > 14;
-      me._botClimbT = 0; me._botClimbY = me.y;
-      if (!progressed && Math.abs(targetY - me.y) > 30) {
-        input.jump = true; input.jumpPressed = true;
-        me._botLadderEscapeDir = dx < 0 ? -1 : 1;
-        me._botLadderEscapeT = 0.65;
-        if (dx < 0) input.left = true; else input.right = true;
-        me._botDetourCd = Math.max(me._botDetourCd || 0, 0.8);
-        return input;
-      }
-    }
-    if (targetY < me.y - 30) input.up = true;
-    else if (targetY > me.y + 90) input.down = true;
-    else {
-      input.jump = true; input.jumpPressed = true;
-      if (dx < 0) input.left = true; else input.right = true;
-    }
-    return input;
-  }
-  me._botClimbT = 0; me._botClimbY = me.y;
   if (me.poundPhase && (targetY < me.y - 120 || me._botPoundFly)) {
     me._botPoundFly = false;
     me._botPoundFlyCd = level >= 10 ? 2.4 : 3.0;
     input.jump = true; input.jumpPressed = true; stop();
     return input;
   }
-  // Vertikal-Waypoints (online-127): Ziel deutlich hoeher/
+  // Anti-Stuck VOR Waypoints (Audit 2026-12-31): Waypoint-
+  // Return hungerte Sampling aus und streckte den Detour
+  // ueber Sekunden gegen die Waypoint-Richtung (Wueste:
+  // links/rechts-Flackern, vx nie aufgebaut, 13-59 s fest).
+  // Detour laeuft jetzt am Stueck und bricht die Schleife.
+  // Anti-Stuck (Training 2026-12-29, sauberer Ansatz): Das
+  // Sampling steht VOR Leiter-/Plattform-Routing, weil deren
+  // fruehe Returns das alte Sampling unerreichbar machten und
+  // Stufe 10 ewig an einer Wand / auf einer Leiterkante stand
+  // (Untergrund, Weihnachtsmarkt: kein Kontakt in 45 s).
+  // Nur echter Stillstand zaehlt: Ziel weit weg (horizontal
+  // oder vertikal), kaum Fortschritt in 0,5 s, keine Aktion.
+  me._botDetourCd = Math.max(0, (me._botDetourCd || 0) - dt);
+  me._botSampleT = (me._botSampleT || 0) + dt;
+  if (me._botSampleX == null) {
+    // Erstes Sampling nur initialisieren (Audit 2026-12-31):
+    // moved waere sonst 0 und Stufe 10 (Schwelle 0,3) loeste
+    // nach 0,5 s einen False-Detour aus, obwohl er laeuft.
+    me._botSampleX = me.x; me._botSampleY = me.y;
+    me._botSampleT = 0;
+  }
+  if (me._botSampleT >= 0.5) {
+    const moved = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x));
+    const targetFar = Math.abs(dx) > 90 || Math.abs(targetY - me.y) > 170 ||
+      (spriteTarget && mySpriteDist > 65);
+    if (targetFar && me.attackT <= 0 && !me.charging &&
+        !me.climbing && !me.holding && !me.shielding &&
+        me.heldBy < 0 && moved < 30)
+      me._botStuckT = (me._botStuckT || 0) + 0.5;
+    else me._botStuckT = 0;
+    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y;
+  }
+  // Nicht gegen Block-Break-Zweig arbeiten: steht ein
+  // brechbarer Block in Zielrichtung und kein Gegner nah,
+  // bricht der Bot ihn unten statt Detour-Oszillation.
+  const bbDir = Math.sign(dx) || me.face;
+  const bbTx = Math.floor((me.x + me.w / 2 +
+    bbDir * (me.w / 2 + 26)) / UNIT);
+  const bbSide = profile.blockBreak && me.grounded &&
+      Math.abs(dx) > 70 && Math.abs(foeDxRaw) > 150
+    ? (blockAt(bbTx, Math.floor((me.y + 26) / UNIT)) ||
+       blockAt(bbTx, Math.floor((me.y + me.h - 14) / UNIT)))
+    : null;
+  const bbActive = !!(bbSide && isBreakableBlock(bbSide) &&
+    !bbSide.deathCover);
+  // Kein Detour beim Leiter-Greifen (Audit 2026-12-31):
+  // Stillstand in Grab-Reichweite ist Absicht, der Detour
+  // sprang sonst vom Leiterfuss weg statt zu klettern.
+  const grabLadder = ladderNear(state, me, 'grab');
+  // Nur kurz blockieren: Leiter-Routing ist bei StuckT>0
+  // aus, ohne Detour nach 1,5 s Deadlock am Leiterfuss
+  // (Eiswelt: 34 s Stillstand, Audit 2026-12-31).
+  const nearLadderGrab = !!grabLadder &&
+    Math.abs(me.y + me.h - grabLadder.bottom * UNIT) < 90 &&
+    (me._botStuckT || 0) < 1.5;
+  if (me._botStuckT > 1.6 - level * 0.13 &&
+      !(me._botDetourT > 0) && me._botDetourCd <= 0 &&
+      !bbActive && !nearLadderGrab) {
+    me._botDetourFlip = -(me._botDetourFlip || 1);
+    let dir = Math.sign(dx) || me._botDetourFlip;
+    if (me.grounded && probeWall(me) === dir) dir = -dir;
+    me._botDetourT = 0.55 + level * 0.07; me._botDetourDir = dir;
+    me._botDetourCd = 1.6; me._botStuckT = 0;
+    if (me.grounded) { input.jump = true; input.jumpPressed = true; }
+  }
+  if (me._botDetourT > 0) {
+    me._botDetourT -= dt;
+    // In der Luft an der Wand: wegsteuern statt ewig dagegen
+    // zu haengen (Training: Stufe 5 fror so an einer Wand ein).
+    if (!me.grounded && probeWall(me) === me._botDetourDir)
+      me._botDetourDir = -me._botDetourDir;
+    input.left = me._botDetourDir < 0; input.right = me._botDetourDir > 0;
+    input.up = false; input.down = false;
+    if (me.grounded && probeWall(me) === me._botDetourDir) {
+      input.jump = true; input.jumpPressed = true;
+    }
+    return input;
+  }
+  // Vertikal-Waypoints (online-128): Ziel deutlich hoeher/
   // tiefer UND eine Plattform dazwischen -> Plattformkante
   // oder Leiter ansteuern, statt gegen Decke/Wand zu laufen
   // oder unter der Plattform zu springen. Nur Zielrouting
@@ -9215,10 +9348,16 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
       if (wp.kind === 'ladder') {
-        if (Math.abs(wp.wpDx) > 26) {
+        // Capture-Zone 40 (Grab-Range 42) statt 26 und
+        // Sprint-Bremse (Audit 2026-12-31): mit Sprint
+        // (475 px/s) schoss der Bot an der Leiter vorbei
+        // und oszillierte, statt zu greifen.
+        if (Math.abs(wp.wpDx) > 40) {
           input.left = wp.wpDx < 0; input.right = wp.wpDx > 0;
-          if (profile.sprint && Math.abs(wp.wpDx) > 430 &&
-              !me.sprinting) {
+          if (me.sprinting && Math.abs(wp.wpDx) < 300) {
+            input.sprint = true; input.sprintPressed = true;
+          } else if (profile.sprint &&
+              Math.abs(wp.wpDx) > 700 && !me.sprinting) {
             input.sprint = true; input.sprintPressed = true;
           }
         } else {
@@ -9235,20 +9374,28 @@ function botInputInner(state, dt, botPlayerId = 1) {
       }
       // Plattformkante: hinlaufen, an der Kante hoch zum Ziel
       // springen bzw. ueber die Kante weiterlaufen und fallen.
-      if (Math.abs(wp.wpDx) > 22) {
+      // Schwelle 10 statt 22 (Audit 2026-12-31): bei 22 stand
+      // der Koerper (w=36, Kantenpunkt 34 ausserhalb) noch
+      // unter Decke/Item-Box, der Sprung bonkte sofort und
+      // die Richtungswechsel an der Schwelle liessen vx nie
+      // aufbauen (Bot hing 28-59 s, Festung/Wueste/Strand).
+      if (Math.abs(wp.wpDx) > 10) {
         input.left = wp.wpDx < 0; input.right = wp.wpDx > 0;
         if (profile.sprint && Math.abs(wp.wpDx) > 430 &&
             !me.sprinting) {
           input.sprint = true; input.sprintPressed = true;
         }
       } else if (wantUp) {
-        const dir = Math.sign(dx) || -wp.side || me.face;
+        // Nach aussen springen (Audit 2026-12-31): Richtung
+        // Ziel steuerte zurueck unter die Decke, Sprung bonkte
+        // an der Kante. Aussen ist frei, Luft-Steuerung oben
+        // driftet danach ueber die Plattform zum Ziel.
+        // Press jeden Frame anbieten, das Input-Gate in
+        // botInput erzwingt den legitimen Press-Abstand.
+        const dir = wp.side || Math.sign(dx) || me.face;
         input.left = dir < 0; input.right = dir > 0;
-        input.jump = true;
-        if ((state.t || 0) - (me._botWaypointJumpT ?? -9) >= 0.28) {
-          input.jumpPressed = true;
-          me._botWaypointJumpT = state.t || 0;
-        }
+        input.jump = true; input.jumpPressed = true;
+        me._botWaypointJumpT = state.t || 0;
       } else {
         input.left = wp.side < 0; input.right = wp.side > 0;
       }
@@ -9276,48 +9423,6 @@ function botInputInner(state, dt, botPlayerId = 1) {
       return input;
     }
   }
-  // Anti-Stuck (Training 2026-12-29, sauberer Ansatz): Das
-  // Sampling steht VOR Leiter-/Plattform-Routing, weil deren
-  // fruehe Returns das alte Sampling unerreichbar machten und
-  // Stufe 10 ewig an einer Wand / auf einer Leiterkante stand
-  // (Untergrund, Weihnachtsmarkt: kein Kontakt in 45 s).
-  // Nur echter Stillstand zaehlt: Ziel weit weg (horizontal
-  // oder vertikal), kaum Fortschritt in 0,5 s, keine Aktion.
-  me._botDetourCd = Math.max(0, (me._botDetourCd || 0) - dt);
-  me._botSampleT = (me._botSampleT || 0) + dt;
-  if (me._botSampleT >= 0.5) {
-    const moved = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x));
-    const targetFar = Math.abs(dx) > 90 || Math.abs(targetY - me.y) > 170 ||
-      (spriteTarget && mySpriteDist > 65);
-    if (targetFar && me.attackT <= 0 && !me.charging &&
-        !me.climbing && !me.holding && !me.shielding &&
-        me.heldBy < 0 && moved < 30)
-      me._botStuckT = (me._botStuckT || 0) + 0.5;
-    else me._botStuckT = 0;
-    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y;
-  }
-  if (me._botStuckT > 1.6 - level * 0.13 &&
-      !(me._botDetourT > 0) && me._botDetourCd <= 0) {
-    me._botDetourFlip = -(me._botDetourFlip || 1);
-    let dir = Math.sign(dx) || me._botDetourFlip;
-    if (me.grounded && probeWall(me) === dir) dir = -dir;
-    me._botDetourT = 0.55 + level * 0.07; me._botDetourDir = dir;
-    me._botDetourCd = 1.6; me._botStuckT = 0;
-    if (me.grounded) { input.jump = true; input.jumpPressed = true; }
-  }
-  if (me._botDetourT > 0) {
-    me._botDetourT -= dt;
-    // In der Luft an der Wand: wegsteuern statt ewig dagegen
-    // zu haengen (Training: Stufe 5 fror so an einer Wand ein).
-    if (!me.grounded && probeWall(me) === me._botDetourDir)
-      me._botDetourDir = -me._botDetourDir;
-    input.left = me._botDetourDir < 0; input.right = me._botDetourDir > 0;
-    input.up = false; input.down = false;
-    if (me.grounded && probeWall(me) === me._botDetourDir) {
-      input.jump = true; input.jumpPressed = true;
-    }
-    return input;
-  }
   // Plattform-Durchfallen (Stufe 3+ sicher, darunter selten)
   if (me.grounded && targetY > me.y + 150 && !(me.chargeT > 0) &&
       level >= 3) {
@@ -9325,7 +9430,28 @@ function botInputInner(state, dt, botPlayerId = 1) {
     const cxTx = Math.floor((me.x + me.w / 2) / UNIT);
     const onPlatform = [cxTx - 1, cxTx, cxTx + 1]
       .map(tx => blockAt(tx, feetTy)).some(b => b && b.oneWay);
-    if (onPlatform) { stop(); input.down = true; return input; }
+    if (onPlatform) {
+      stop();
+      // Leiter darunter blockiert Durchfallen (Mechanik):
+      // dann Leiter-Taste und runterklettern statt ewig
+      // down halten (Audit 2026-12-31, Bot stand 4 s+).
+      if (ladderNear(state, me, 'down')) {
+        input.down = true;
+        me._botLadderPressCd =
+          Math.max(0, (me._botLadderPressCd || 0) - dt);
+        if (me._botLadderPressCd <= 0) {
+          input.ladder = true; input.ladderPressed = true;
+          me._botLadderPressCd = 0.5;
+        }
+        return input;
+      }
+      // Durchfallen braucht frisches Runter (freshDown):
+      // pulsieren statt halten, sonst nie wieder frisch,
+      // wenn der erste Frame z. B. in Recovery fiel.
+      me._botDropPulseT = ((me._botDropPulseT || 0) + dt) % 0.3;
+      input.down = me._botDropPulseT < 0.15;
+      return input;
+    }
   }
   // Wand direkt voraus: erst hochspringen, sonst blockiert
   // Leiter-Routing das Anti-Stuck (Portal-Wand-Fall).
@@ -9363,9 +9489,12 @@ function botInputInner(state, dt, botPlayerId = 1) {
       if (score < bestScore) { best = lad; bestDx = d; bestScore = score; }
     }
     if (best && Math.abs(bestDx) < 240 + level * 78) {
-      if (Math.abs(bestDx) > 26) {
+      if (Math.abs(bestDx) > 40) {
         input.left = bestDx < 0; input.right = bestDx > 0;
-        if (profile.sprint && Math.abs(bestDx) > 430 && !me.sprinting)
+        if (me.sprinting && Math.abs(bestDx) < 300)
+          { input.sprint = true; input.sprintPressed = true; }
+        else if (profile.sprint && Math.abs(bestDx) > 700 &&
+            !me.sprinting)
           { input.sprint = true; input.sprintPressed = true; }
       } else { // Leiter-Taste wie ein Mensch (Leon), kein Auto-Grab
         stop();
@@ -10692,7 +10821,7 @@ export function step(state, inputs, dt) {
     const bAntiAir = b.attackT > 0 && ['upswing','upwhirl','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
-    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-127: Spike-Opfer nicht stompen, Schaden erst Aufprall
+    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-128: Spike-Opfer nicht stompen, Schaden erst Aufprall
       a.y + a.h - bModel.y < 30 && a.y < bModel.y;
     const bStomp = !b.football && !bDair && !aAntiAir && !a.airSpikeImpact && b.vy > 120 &&
       b.y + b.h - aModel.y < 30 && b.y < aModel.y;
@@ -12381,7 +12510,7 @@ if (typeof document !== 'undefined') {
       // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
       if (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) {
         const foeW = foeFor(state, p);
-        // online-127 Lasso-Anker: Griff an der gemessenen
+        // online-128 Lasso-Anker: Griff an der gemessenen
         // Atlas-Greifhand (HAND_ANCHOR je Charakter), nicht
         // am Rig-Punkt daneben; Fussanker = y+h.
         const _ha = handAnchorFor(p.charId);

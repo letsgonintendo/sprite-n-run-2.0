@@ -55,7 +55,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
     const levels = i%2 ? [1,10] : [10,1];
     const s = makeState('2p',{ mapId: MAPS[i*3%MAPS.length].id,
       botLevels: levels, seed: 3000+i*13, enemyCount: 6 });
-    for (let t=0;t<75/DT && !s.over;t++) // 75s: 3s Respawn-Cooldown (online-127)
+    for (let t=0;t<75/DT && !s.over;t++) // 75s: 3s Respawn-Cooldown (online-128)
       step(s,[botInput(s,DT,0),botInput(s,DT,1)],DT);
     const i10 = levels.indexOf(10), i1 = 1-i10;
     if (score(s.players[i10]) > score(s.players[i1])) wins10++;
@@ -345,7 +345,10 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   // Shield-Turtle wird gegrabbt (Grab kontert Schild)
   const s=makeState('2p',{mapId:'grassland',botLevels:[10,7],seed:42,enemyCount:0,portalPairCount:0});
   ground(s); const [bot,foe]=s.players;
-  foe.x=bot.x+260; foe.y=bot.y; foe.face=-1;
+  // Offener Boden (Audit 2026-12-31): bot.x+260 setzte den
+  // Gegner in den Huegel-Block (Reihe 26), Grab-Peitsche
+  // kollidierte mit Terrain statt Schild zu kontern.
+  bot.x=520; bot.face=1; foe.x=680; foe.y=bot.y; foe.face=-1;
   let grabT=-1;
   for(let t=0;t<6/DT;t++){
     step(s,[botInput(s,DT,0),{...idle,shield:true,shieldPressed:t===0}],DT);
