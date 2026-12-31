@@ -7,7 +7,7 @@ const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 // Alle Anzeigeorte nur aktuelle Atlas-Version, kein Rig/Standbild
 ok(art.includes('onAtlasLoad')&&art.includes('preloadAllAtlases'),'Atlas-Load-Notify + Preload alle');
 ok(!/drawCharacterBody\(ctx, P\) \{\s*\/\/[^\n]*\n(?:.*\n)*?\s*drawCharacterBodyDirect/.test(art.slice(art.indexOf('export function drawCharacterBody'),art.indexOf('function drawSlideBody'))),'kein Rig-Fallback im Koerper');
-ok(menus.includes('preloadAllAtlases()')&&menus.includes('onAtlasLoad(done'),'Titel/Backdrop/Auswahl zeichnen bei Atlas-Load neu');
+ok(menus.includes('preloadIdleStrip()')&&menus.includes('onAtlasLoad(done'),'Titel/Backdrop/Auswahl zeichnen bei Atlas-Load neu');
 ok(menus.includes('portraitCanvas')&&!menus.includes('assets/chars/'),'Portraits nur Atlas, keine alten Bilder');
 ok(basic.includes('spriteScale: 0.82'),'Mini-Gegner Atlas-Sprite');
 ok(basic.includes("pose === 'win' ? 'victory'"),'Winner/Foto Atlas-Pose');

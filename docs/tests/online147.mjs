@@ -1,0 +1,10 @@
+import assert from 'node:assert';import fs from 'node:fs';
+import {GRAB_POSE_SPEC,CHAR_POSE_SEQ} from '../src/art.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++};
+for(const id of ['eduard','ritter'])ok(GRAB_POSE_SPEC[id].join()=='66,67,68,69,70,71',id+' Grab');
+ok(CHAR_POSE_SEQ.ritter.neutralkick.join()=='48,49,50,51,52,53','Ritter Kick');
+ok(CHAR_POSE_SEQ.ninja.slide.join()=='54,55,56,57,58,59','Ninja Slide liegend');
+ok(fs.existsSync(new URL('../assets/chars/idle-strip.webp',import.meta.url)),'Idle-Strip alle 19');
+const menus=fs.readFileSync(new URL('../src/menus.js',import.meta.url),'utf8');
+ok(menus.includes('preloadIdleStrip()')&&!menus.includes('preloadAllAtlases'),'Backdrop ohne 19 Atlanten im Speicher');
+console.log('online147',n,'ok');

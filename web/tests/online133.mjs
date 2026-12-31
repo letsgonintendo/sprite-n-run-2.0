@@ -1,4 +1,4 @@
-// online-146 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
+// online-147 Frame-Phasen Recovery Atlas: Startup=Lead(0-1),
 // Active=Key(2-3), Recovery=Follow(4-5) bis Recovery-Ende
 // (cooldown), nicht nur bis cfg.time. Hurtbox = derselbe Frame.
 import assert from 'node:assert';
@@ -18,7 +18,7 @@ const mk=(kind,age,extra={})=>{const c=FIGHT.attacks[kind];
 const idxOf=(p)=>{const st=animStateFor(p),pr=animProgressFor(p);
  const seq=seqForState(p.charId,st);
  const f=frameForState(p.charId,st,0,pr,p.ballSpin);
- // online-146: Sequenzen duerfen Frames wiederholen
+ // online-147: Sequenzen duerfen Frames wiederholen
  // (fragmentfreie Leon-Grab-Pose), Index = naechste
  // Position zum Progress statt erster Fundstelle.
  const cand=seq.map((v,i)=>v===f?i:-1).filter(i=>i>=0);
