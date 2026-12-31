@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-175'/);
+assert.match(art,/ASSET_VERSION='online-176'/);
 assert.match(art,/atlas\.webp\?v=\$\{ASSET_VERSION\}/);
 assert.match(art,/w!==atlasFor\(id\)\.cell\*8\|\|h!==atlasFor\(id\)\.cell\*atlasFor\(id\)\.rows/);
 assert.match(art,/genau EIN Koerper/);
@@ -27,7 +27,7 @@ for(const id of m.CHAR_IDS){
   }
 }
 // Audit-Sequenzen: keine Idle-Frames im Lauf der Problemfaelle
-assert.equal(m.seqForState('bollec','run').length,16);assert.deepEqual([0,3,5,8,11,13].map(i=>m.seqForState('bollec','run')[i]),[6,7,8,9,10,11]); // online-175
-assert.equal(m.seqForState('cyberpunk','duck').length,16);assert.deepEqual([0,5,11].map(i=>m.seqForState('cyberpunk','duck')[i]),[72,73,74]); // online-175
-assert.equal(m.seqForState('leon','sprint').length,16);assert.deepEqual([0,3,5,8,11,13].map(i=>m.seqForState('leon','sprint')[i]),[12,13,14,15,16,17]); // online-175
+assert.equal(m.seqForState('bollec','run').length,16);assert.deepEqual([0,3,5,8,11,13].map(i=>m.seqForState('bollec','run')[i]),[6,7,8,9,10,11]); // online-176
+assert.equal(m.seqForState('cyberpunk','duck').length,16);assert.deepEqual([0,5,11].map(i=>m.seqForState('cyberpunk','duck')[i]),[72,73,74]); // online-176
+assert.equal(m.seqForState('leon','sprint').length,16);assert.deepEqual([0,3,5,8,11,13].map(i=>m.seqForState('leon','sprint')[i]),[12,13,14,15,16,17]); // online-176
 console.log('online141 ok');
