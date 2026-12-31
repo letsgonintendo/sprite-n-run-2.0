@@ -30,7 +30,7 @@ for(const kind of Object.keys(FIGHT.attacks)){
  const tot=TOT[kind]??attackRecoverySeconds(kind);
  const _len=seqForState('leon',animStateFor(mk(kind,0))).length;
  const ph=_len/3;
- // online-183: 16 Schritte Phasen 5/6/5 (Grenzen 4|5,10|11)
+ // online-184: 16 Schritte Phasen 5/6/5 (Grenzen 4|5,10|11)
  const B=_len===16?[4,5,10,11,15]:[ph-1,ph,2*ph-1,2*ph,3*ph-1];
  if(c.windup>0){const a=idxOf(mk(kind,c.windup*0.25));
   ok(a.i===(_len>=12?1:0),kind+' startup lead/Zwischenbild '+a.i);
@@ -67,7 +67,7 @@ for(const kind of Object.keys(FIGHT.attacks)){
 {const p=mk('grab',0.70,{recoveryT:0.86-0.70,recoveryTotal:0.86-0.23});
  const a=idxOf(p);ok(a.st==='grab'&&a.i===15,'dash-grab recovery follow-end 16 Schritte '+a.st+'/'+a.i);}
 // Hold-Steal: innerhalb Phase ja, ueber Grenze nein
-// online-183: 16 Schritte (Phasen 5/6/5) mit Zwischenbildern
+// online-184: 16 Schritte (Phasen 5/6/5) mit Zwischenbildern
 ok(frameForState('leon','ftilt',0,0.13)===26,'steal lead->Zwischenbild');
 ok(frameForState('leon','ftilt',0,0.32)===19,'kein steal lead->key');
 ok(frameForState('leon','ftilt',0,0.65)===24,'kein steal key->follow');
