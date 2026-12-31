@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-136';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-137';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-136';
+  from './art.js?v=online-137';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-136';
-import { directPad } from './direct-controller.js?v=online-136';
+  from './online.js?v=online-137';
+import { directPad } from './direct-controller.js?v=online-137';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-136';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-137';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2122,7 +2122,12 @@ export function animProgressFor(p, state = null) {
       : FIGHT.shield.airTime;
     return clamp01(1 - p.dodgeT / total);
   }
-  if (st === 'grab' && p.holding)
+  // online-137: auch Gegner-Grab (holdingEnemy) haelt die
+  // Grab-Pose (0,5) bzw. folgt dem Pummel - vorher fiel er
+  // auf den Weltzeit-Loop und flackerte 68<->70, waehrend
+  // der Item-Grab (holding) korrekt hielt.
+  if (st === 'grab' && (p.holding ||
+      (p.holdingEnemy ?? -1) >= 0))
     return p.pummelAnimT > 0
       ? clamp01(1 - p.pummelAnimT / 0.24) : 0.5;
   if (st === 'land') return clamp01(1 - (p.landPulse || 0));
@@ -8563,7 +8568,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       input.cstickHeavy = false;
       // Geschluckter Press darf keine Cooldowns verbrauchen
       // (online-125): Zustand vor botInputInner wiederherstellen.
-      if (cdSnap) { const keep=['_botRngState','_botLevelSeen','_botAim','_botT','_botPrevX','_botPrevY','_botPathLen','_botSampleX','_botSampleY','_botSampleT','_botLastPressT'];
+      if (cdSnap) { const keep=['_botRngState','_botLevelSeen','_botAim','_botT','_botPrevX','_botPrevY','_botPathLen','_botSampleX','_botSampleY','_botSampleT','_botLastPressT','_botFoeShieldT'];
         const kept=Object.fromEntries(keep.filter(k=>k in me).map(k=>[k,me[k]]));
         for (const k of Object.keys(me)) if (k.startsWith('_bot') && !(k in cdSnap)) delete me[k];
         Object.assign(me, cdSnap, kept); }
@@ -8599,6 +8604,19 @@ function botInputInner(state, dt, botPlayerId = 1) {
   const foeDxRaw = loopDelta(me.x, foe.x);
   const foeDx = foeDxRaw + (foe.vx || 0) * profile.prediction;
   const foeDy = foe.y - me.y;
+  // Schild-Gedaechtnis (online-137): Pipes Seed 7 - Bot10
+  // schlug 5x denselben Neutral-Quick, Bot9 riss jedes Mal
+  // +0,15 s reaktiv das Schild hoch, geblockt, 3,5 s
+  // Standoff ohne Anpassung (beim naechsten Press war das
+  // Schild schon wieder unten, foe.shielding also false).
+  // Hohe Stufen merken sich ein nahes Schild 0,9 s und
+  // antworten mit Grab (einziger Schild-Konter) statt
+  // Wiederholung. Nur Beobachtung, legitimer Input.
+  if (foe.shielding && Math.abs(foeDxRaw) < 170 &&
+      Math.abs(foeDy) < 90)
+    me._botFoeShieldT = 0.9;
+  else me._botFoeShieldT = Math.max(0,
+    (me._botFoeShieldT || 0) - dt);
   // Sprite-Routing: aktive + gefallene Sprites. Hoehere Stufen
   // priorisieren Sprites frueher und holen Gefallene zurueck,
   // niedrige laufen nur bei grosser Distanz / direkter Naehe.
@@ -9942,10 +9960,15 @@ function botInputInner(state, dt, botPlayerId = 1) {
     const plan = botComboPlan({ level, lastKind: me._botComboLast,
       grounded: me.grounded, foeDx, foeDy,
       foePercent: foe.percent ?? 150, foeAir: !foe.grounded,
-      foeShielding: foe.shielding });
+      // online-137: Schild-Gedaechtnis zaehlt als Schild,
+      // sonst plant die Kette Uppercut in die Schild-
+      // Reaktion (Pipes Seed 7, comboChase aktiv).
+      foeShielding: foe.shielding ||
+        (level >= 8 && me._botFoeShieldT > 0) });
     if (plan === 'grab' && me.grounded && me._botGrabCd <= 0) {
       if (!faceFoe()) return input;
       input.grab = true; input.grabPressed = true; stop();
+      me._botFoeShieldT = 0;
       me._botGrabCd = 1.55 - level * 0.07; return input;
     }
     if (plan === 'jump-spin' && me.grounded &&
@@ -9990,8 +10013,11 @@ function botInputInner(state, dt, botPlayerId = 1) {
       me.attackT <= 0 && !me.charging && Math.abs(foeDy) < 85) {
     if (!faceFoe()) return input;
     me._botDenyT = 1.5;
-    if (foe.shielding && profile.grab && me._botGrabCd <= 0) {
+    if ((foe.shielding ||
+        (level >= 8 && me._botFoeShieldT > 0)) &&
+        profile.grab && me._botGrabCd <= 0) {
       input.grab = true; input.grabPressed = true; stop();
+      me._botFoeShieldT = 0;
       me._botGrabCd = 1.55 - level * 0.07;
     } else {
       input.quick = true; input.quickPressed = true;
@@ -10206,6 +10232,18 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
     }
+    // Schild-Gedaechtnis (online-137): Schild ist schon
+    // wieder unten, aber der naechste Quick liefe in dieselbe
+    // Reaktion - Grab statt Wiederholung (s. oben).
+    if (level >= 8 && profile.grab && me.grounded &&
+        me.attackCd <= 0 && me._botGrabCd <= 0 &&
+        me._botFoeShieldT > 0 && !foe.shielding) {
+      if (!faceFoe()) return input;
+      input.grab = true; input.grabPressed = true; stop();
+      me._botFoeShieldT = 0;
+      me._botGrabCd = 1.55 - level * 0.07;
+      return input;
+    }
     // Jab-Kombo zu Ende schlagen (Training: Stufe 10 liess
     // Jab 2/3 fast immer aus, Stufe 9 nicht).
     if (level >= 4 && me.grounded && me.comboWindow > 0 &&
@@ -10396,7 +10434,8 @@ function botInputInner(state, dt, botPlayerId = 1) {
   if (profile.grab && me.grounded && me.attackCd <= 0 && me.attackT <= 0 &&
       me._botGrabCd <= 0 &&
       Math.abs(foeDx) < (level >= 8 ? 112 : 118 + level * 6) && Math.abs(foeDy) < 70 &&
-      (foe.shieldBreakT > 0 || foe.shielding || foeWhiff ||
+      (foe.shieldBreakT > 0 || foe.shielding ||
+       (level >= 8 && me._botFoeShieldT > 0) || foeWhiff ||
        foe.landingLag > 0 || (level < 8 && roll(0.12 + level * 0.05)))) {
     if (!faceFoe()) return input;
     input.grab = true; input.grabPressed = true; stop();

@@ -1405,7 +1405,10 @@ export function sfxPriorityFor(kind) {
   // Whiffs (naechste Runde online-136: upswingslam/
   // upwhirlfinisher fielen auf Default 2 und wurden in
   // voller Queue von Dodge-Sounds verdraengt).
-  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|stun|slam|finisher|headbonk|bump|cankick/.test(k)) return 6;
+  // online-137: projectilewall (Projektil schlaegt an die
+  // Wand, wie wallbump/blockbump) und spikebounce (Spike-
+  // Aufprall mit Bounce) waren Whiff-Stufe 2.
+  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|stun|slam|finisher|headbonk|bump|cankick|projectilewall|spikebounce/.test(k)) return 6;
   if (/missile|charge|screw|football|special|rocket|ballcancel|ballinert|flameflight/.test(k)) return 5;
   if (/bomb|explos|blast/.test(k)) return 4;
   // Bewegung ist die leiseste Stufe, nicht Whiff: Ducken,
@@ -1420,7 +1423,9 @@ export function sfxPriorityFor(kind) {
   // Belohnung/Signal ebenfalls ueber Whiff: Einstecken,
   // Item-Fangen/-Flug, Dose/Trinken, Respawn(-Tick), Portal,
   // Gegner besiegt - sonst schluckt ein Whoosh das Signal.
-  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest|pocket|item|dose|drink|respawn|portal|^enemy$/.test(k)) return 3;
+  // canexpire (online-137): Dosen-Verfall ist ein Signal
+  // wie chestempty, kein Whiff (Default 2).
+  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest|pocket|item|dose|drink|respawn|portal|canexpire|^enemy$/.test(k)) return 3;
   if (/whiff|swoosh|swing|spin/.test(k)) return 2;
   // triple = Triple-Jump, gehoert in die Jump-Stufe (war 2).
   if (/jump|triple|land|step|run|ladder/.test(k)) return 1;

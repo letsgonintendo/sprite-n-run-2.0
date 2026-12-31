@@ -126,8 +126,8 @@ for(const frag of ['const screenBefore=screen;',
 ok(basic.includes('if (e.repeat) return;')&&
    basic.includes('__snrConsumedPauseKey===e.code'),
   'tastatur pause nur frisch, enter verbraucht');
-ok(html.includes('online-136')&&sw.includes('online-136')&&
-   sw.includes('src/menus.js?v=online-136'),'cache online-136');
+ok(html.includes('online-137')&&sw.includes('online-137')&&
+   sw.includes('src/menus.js?v=online-137'),'cache online-137');
 
 // Zentrierung echt ausfuehren: Ziel = Mitte unterer Haelfte,
 // Overlay-Unterkante schiebt den verfuegbaren Bereich nach unten

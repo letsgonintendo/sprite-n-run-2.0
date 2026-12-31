@@ -1,4 +1,4 @@
-// online-136: Animation Progress KO/Launch/Respawn/Edge/
+// online-135/136: Animation Progress KO/Launch/Respawn/Edge/
 // Wall/Victory statt Weltzeit-Loop, Sound-Stufen Shieldbreak/
 // Stun/Belohnung/Lasso, Maps-Invarianten alle 17, Bot
 // Detour-Eskalation, Debug Mindmap/Bericht/docs=web.
@@ -134,7 +134,7 @@ for (const m of MAPS) {
 }
 
 
-// --- Naechste Runde online-136 (uncommitted) ---
+// --- Naechste Runde online-137 (uncommitted) ---
 // Animation: Hurtbox nutzt denselben State wie Draw.
 {
   const p = base({ victoryT: 0 });
@@ -225,7 +225,7 @@ ok(mm.includes('"online135"'), 'Mindmap-Knoten online135');
 ok(fs.existsSync(path.join(root, 'BERICHT-ONLINE-134.md')),
    'Bericht online-134 existiert');
 ok(fs.existsSync(path.join(root, 'BERICHT-ONLINE-135.md')),
-   'Bericht online-136 existiert');
+   'Bericht online-135 existiert');
 const hash = p => crypto.createHash('sha256')
   .update(fs.readFileSync(p)).digest('hex');
 for (const f of fs.readdirSync(path.join(root, 'docs/src'))
@@ -237,5 +237,5 @@ for (const f of ['index.html', 'sw.js'])
      hash(path.join(root, 'web', f)), 'docs=web ' + f);
 const html = fs.readFileSync(path.join(root, 'docs/index.html'),
   'utf8');
-ok(html.includes('online-136'), 'Cache-Version online-136');
+ok(html.includes('online-137'), 'Cache-Version online-137');
 console.log('online135', n, 'ok');
