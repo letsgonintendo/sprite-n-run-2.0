@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-123';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-124';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -22,7 +22,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-123';
+  from './art.js?v=online-124';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -36,10 +36,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   LEON_STATE_BOX, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-123';
-import { directPad } from './direct-controller.js?v=online-123';
+  from './online.js?v=online-124';
+import { directPad } from './direct-controller.js?v=online-124';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-123';
+  bellGainFor } from './music.js?v=online-124';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -845,7 +845,11 @@ export const MOVE_DATA = Object.freeze(Object.fromEntries(
       punishable:recovery>=0.24,
       blockUnsafe:recovery>=0.30})];
   })));
-export const moveDataFor = kind => MOVE_DATA[kind] || MOVE_DATA.side;
+// Fallback muss ein existierender Move sein: Gegner-Kontakt/
+// Stomp/Dosen-Kick rufen hurt() ohne attackKind (kind=undefined),
+// MOVE_DATA.side existiert nicht -> Crash in blockPunishWindow
+// sobald das Opfer schildet (Debug-Audit 2026-12-31).
+export const moveDataFor = kind => MOVE_DATA[kind] || MOVE_DATA.ftilt;
 export function attackPhaseAt(kind,age){
   const d=moveDataFor(kind);
   if(!(age>=0)) return 'idle';
@@ -1883,7 +1887,7 @@ export function dodgeVisual(p) {
     depth: Math.sin(rotationY),
     // Dodge dreht den ganzen Koerper um dieselbe Achse:
     // jede halbe Drehung zeigt die andere Koerperhaelfte,
-    // hinterer Arm kommt nach vorne (Leon online-123).
+    // hinterer Arm kommt nach vorne (Leon online-124).
     ...wholeBodyTurnState(cosY < 0 ? 0.75 : 0.25, dir, dir),
     axis: DODGE_SPEC.axis };
 }
@@ -1895,7 +1899,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Ganzer Koerper, eine Achse (Leon online-123): Beim Drehen
+// Ganzer Koerper, eine Achse (Leon online-124): Beim Drehen
 // rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
 // dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
 // nur um ihr lokales Zentrum, sonst bliebe der hintere Arm
@@ -8628,6 +8632,9 @@ function botInputInner(state, dt, botPlayerId = 1) {
       me.attackCd <= 0 && me.attackT <= 0 &&
       (me._botGrabCd || 0) <= 0 && me.vy > 40 &&
       (Math.abs(foeDxRaw) > 300 || level >= 8) && me.y > foe.y + 40 &&
+      // Training 2026-12-31 gemessen: Kanten-Lasso ist fuer
+      // Stufe 8+ eine echte Sprite-Route (Einschraenkung auf
+      // reine Recovery kostete Siege gegen Stufe 7) - bleibt.
       (level < 8 || !me.airJump || me.vy > 300) &&
       !opponentInGrabReach(state, me, 'air') &&
       !findSpriteLassoTarget(state, me, 'air') &&
@@ -8675,6 +8682,9 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // Richtung (menschliche Sequenz, kein Instant-Roll).
   if (me._botRoll > 0) {
     me._botRoll -= dt;
+    // Kein Press-Wiederholen (Training 2026-12-31 gemessen):
+    // wiederholte Schild-Presses blockierten per Input-Gate
+    // den naechsten echten Angriffs-Press und kosteten Siege.
     input.shield = true; stop();
     if (me._botRollKind === 'spot') input.down = true;
     else { input.left = me._botRollDir < 0; input.right = me._botRollDir > 0; }
@@ -8709,13 +8719,17 @@ function botInputInner(state, dt, botPlayerId = 1) {
     // nicht mehr angreift; mittlere lassen nur los.
     if (input.shield && level >= 6 && foe.grounded &&
         foe.attackT <= 0 &&
-        Math.abs(foeDxRaw) < (level >= 10 ? 195 : 165) &&
+        Math.abs(foeDxRaw) < (level >= 10 ? 235 : level >= 9 ? 210 : 165) &&
         Math.abs(foeDy) < 80) {
       me._botShield = 0;
       if (profile.roll &&
-          Math.abs(foeDxRaw) < (level >= 10 ? 175 : 135)) {
+          Math.abs(foeDxRaw) < (level >= 10 ? 215 : level >= 9 ? 190 : 135)) {
+        // Schild in der Flucht gehalten lassen (Training
+        // 2026-12-31): ohne gehaltenes Schild kam keine Rolle,
+        // der Bot lief nur los und wurde gegrabbt.
         me._botRoll = 0.06; me._botRollKind = 'roll';
         me._botRollDir = foeDxRaw > 0 ? -1 : 1;
+        input.shield = true;
         input.left = me._botRollDir < 0;
         input.right = me._botRollDir > 0;
       } else input.shield = false;
@@ -8847,6 +8861,18 @@ function botInputInner(state, dt, botPlayerId = 1) {
       return input;
     }
   }
+  // Ducken halten (siehe unten): kleines Projektil muss erst
+  // ganz an der Modellbox vorbei sein, bevor der Bot aufsteht.
+  if (me._botDuckT > 0 && me.grounded && me.attackT <= 0 &&
+      !me.charging && me.heldBy < 0) {
+    me._botDuckT -= dt;
+    const stillNear = (state.projectiles || []).some(pr =>
+      pr.owner === foe.id && pr.r <= 13 &&
+      Math.abs(loopDelta(pr.x, me.x + me.w / 2)) < 95 &&
+      Math.abs(pr.y - (me.y + 40)) < 78);
+    if (stillNear) { stop(); input.down = true; return input; }
+    me._botDuckT = 0;
+  }
   // Verteidigung: Angriff/Projektil erst nach Reaktionszeit
   // sehen, Fehlerquote je Stufe (ein Wurf pro Angriff).
   const foeCfg = FIGHT.attacks[foe.attackKind];
@@ -8903,9 +8929,14 @@ function botInputInner(state, dt, botPlayerId = 1) {
       me._botDefOk = roll(profile.shieldUse);
     }
     if (me._botDefOk) {
-      // Ducken unter Rakete/kleinem Ball statt Schild (Stufe 8+)
+      // Ducken unter Rakete/kleinem Ball statt Schild (Stufe 8+).
+      // Ducken HALTEN, bis das Projektil ganz vorbei ist
+      // (Training 2026-12-31): Die Erkennung endete an der
+      // Koerpermitte, der Bot stand in der noch ueberlappenden
+      // Rakete auf und kassierte 540-686 Schaden/16 Matches.
       if (incoming && level >= 8 && me.grounded &&
           incoming.r <= 13 && incoming.y < me.y + 42) {
+        me._botDuckT = 0.30;
         stop(); input.down = true; return input;
       }
       // Grosser Lade-Ball: drueberspringen statt Schild fressen
@@ -8924,7 +8955,13 @@ function botInputInner(state, dt, botPlayerId = 1) {
         input.shield = true; input.shieldPressed = true; stop();
         return input;
       }
-      if (level >= 6 && (me.shieldHp < 34 || foe.attackKind === 'grab')) {
+      // Stufe 9/10 rollt statt Schild, wenn der Bodengegner
+      // in Grab-Reichweite steht (Training 2026-12-31: Schild
+      // wurde staendig gegrabbt, 1400+ Schaden/16 Matches).
+      if (level >= 6 && (me.shieldHp < 34 || foe.attackKind === 'grab' ||
+          (level >= 10 && foe.grounded && !incoming &&
+           Math.abs(foeDxRaw) < 205 &&
+           !['slide','dash'].includes(foe.attackKind)))) {
         me._botRoll = 0.05; me._botRollKind = 'roll';
         me._botRollDir = foeDxRaw > 0 ? -1 : 1;
         input.shield = true; input.shieldPressed = true; stop();
@@ -9496,6 +9533,32 @@ function botInputInner(state, dt, botPlayerId = 1) {
       return input;
     }
   }
+  // Grab-Mixup Stufe 9/10 (Training 2026-12-31): Stufe 10
+  // grabbte den Gegner nur 12-14x/16 Matches (Stufe 5: 51x),
+  // weil Sprite-Ziel/Disziplin jeden neutralen Grab verbot.
+  // Nur in echter Grab-Reichweite (Hitbox-Wissen wie beim
+  // Lasso), Gegner am Boden und nicht mitten im Angriff -
+  // legitimer Input, Whiff bleibt punishable.
+  if (level >= 9 && profile.grab && !spriteTarget && me.grounded &&
+      me.attackCd <= 0 && me.attackT <= 0 && !me.charging &&
+      me._botGrabCd <= 0 && foe.grounded && !foeUnavailable &&
+      // Finger bereit: Press nicht vom Input-Gate schlucken
+      // lassen und dann Cooldown verschenken (gemessen).
+      state.t - (me._botLastPressT ?? -Infinity) >= profile.inputInterval &&
+      Math.abs(foeDy) < 70 &&
+      (foe.shielding || foe.attackT <= 0 ||
+       (foe.recoveryT || 0) > 0.04 || foe.landingLag > 0) &&
+      (opponentInGrabReach(state, me, 'stand') ||
+       opponentInGrabReach(state, me, 'dash')) &&
+      rollT(level >= 10 ? 0.55 : 0.18)) {
+    if (!faceFoe()) return input;
+    input.grab = true; input.grabPressed = true;
+    if (Math.abs(foeDxRaw) > 120) {
+      input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
+    } else stop();
+    me._botGrabCd = 1.55 - level * 0.07;
+    return input;
+  }
   // Grab-Spacing/Bait (Nacht-Training): Windup 0,09 s ist
   // unter der Reaktionszeit, also gar nicht erst in die
   // 156-224er Grab-Reichweite eines bereiten Gegners laufen.
@@ -9516,6 +9579,25 @@ function botInputInner(state, dt, botPlayerId = 1) {
     if (profile.sprint && !me.sprinting) {
       input.sprint = true; input.sprintPressed = true;
     }
+    return input;
+  }
+  // Raketen-Punish Stufe 9/10 (Training 2026-12-31): Gegner
+  // laedt / ist in Recovery / landet auf Distanz - Rakete
+  // reaktiv statt nur per Decision-Zufall (Stufe 10 feuerte
+  // seltener als Stufe 7/9). Flugzeit eingerechnet, Gegner
+  // kann nach Reaktionszeit noch ausweichen.
+  if (level >= 9 && profile.missile && !spriteTarget && me.grounded &&
+      me.attackCd <= 0 && me.attackT <= 0 && !me.charging &&
+      me.missileCd <= 0 && !foeUnavailable && !foe.shielding &&
+      state.t - (me._botLastPressT ?? -Infinity) >= profile.inputInterval &&
+      Math.abs(foeDx) > 260 && Math.abs(foeDx) < 680 &&
+      Math.abs(foeDy) < 70 &&
+      (foe.charging || (foe.recoveryT || 0) > 0.25 ||
+       foe.landingLag > 0.05 || foe.shieldBreakT > 0) &&
+      rollT(level >= 10 ? 0.85 : 0.3)) {
+    if (!faceFoe()) return input;
+    input.special = true; input.specialPressed = true;
+    input.left = foeDxRaw < 0; input.right = foeDxRaw > 0;
     return input;
   }
   // Reaktiver Nahkampf hoher Stufen (nicht erst Decision-Tick)
@@ -9687,15 +9769,22 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // Charge starten/fortsetzen (gespeicherte volle feuert direkt
   // ueber die normale Spezial-Regel in stepPlayer).
   if (profile.charge && me.grounded && me.attackCd <= 0 && !me.charging &&
-      (!spriteTarget || level >= 10) && (me._botChargeCd <= 0 || (me.chargeT || 0) > 0) &&
-      // Lade-Disziplin Stufe 9/10 (Training): stationaer laden
-      // nur aus sicherer Distanz oder als Finisher, nicht staendig.
-      Math.abs(foeDx) > (level >= 10 ? 355 : level >= 9 ? 420 : 320) &&
+      (!spriteTarget || (level >= 10 &&
+        mySpriteDist > foeSpriteDist + 220)) &&
+      (me._botChargeCd <= 0 || (me.chargeT || 0) > 0) &&
+      // Lade-Disziplin Stufe 9/10 (Training 2026-12-31): Stufe
+      // 10 lud 126 s/16 Matches gegen Stufe 5 und verlor das
+      // Sprite-Rennen stehend. Nie laden, wenn das Rennen zu
+      // gewinnen ist; Teil-Ladung statt immer voll, voll nur
+      // als Finisher gegen schwachen Gegner.
+      Math.abs(foeDx) > (level >= 10 ? 430 : level >= 9 ? 420 : 320) &&
       Math.abs(foeDx) < 860 &&
       Math.abs(foeDy) < 75 && roll(0.35 + level * 0.06)) {
     if (!faceFoe()) return input;
     me._botChargeCd = 7.5 - level * 0.35;
-    const desired = profile.chargeSeconds;
+    const desired = level >= 9 && (foe.percent ?? 150) > 70
+      ? Math.min(profile.chargeSeconds, level >= 10 ? 1.35 : 1.6)
+      : profile.chargeSeconds;
     me._botCharge = Math.max(0.05, desired - (me.chargeT || 0));
     input.special = true; input.specialPressed = true; stop();
     return input;
@@ -10081,7 +10170,7 @@ export function step(state, inputs, dt) {
       if (p._ladderAcc > 34) { p._ladderAcc = 0;
         bumpMoveSound(state, p.vy > 200 ? 'ladderslide' : 'ladder'); }
     }
-    // SFX_EXTRA-Ausloeser (online-123), gedrosselt statt Dauerfeuer:
+    // SFX_EXTRA-Ausloeser (online-124), gedrosselt statt Dauerfeuer:
     if (p.shielding) { p._shieldSndAcc = (p._shieldSndAcc || 0) + dt;
       if (p._shieldSndAcc > 0.45) { p._shieldSndAcc = 0;
         bumpMoveSound(state, 'shieldhold'); } }

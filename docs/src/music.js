@@ -1336,7 +1336,7 @@ export function createMusicEngine(options = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// SFX-Mischung (Audit P1, online-123): Limiter + Queue-Planung mit
+// SFX-Mischung (Audit P1, online-124): Limiter + Queue-Planung mit
 // Dedup/Prioritaet als Lautstaerke + fehlende Sounds + Glocke an
 // soundVolume. Reine Planung (planSfxQueue) ist in Node testbar,
 // createSfxMixer baut die WebAudio-Kette Eingangs-Gain -> Limiter

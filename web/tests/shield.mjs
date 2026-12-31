@@ -150,10 +150,16 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   const inp = botInput(s, DT);
   ok(inp.shield && inp.shieldPressed && !inp.quick && !inp.special,
      'Bot zieht Schild gegen Angriff');
+  // online-124: Stufe 10 rollt statt Schild, wenn der
+  // Bodengegner in Grab-Reichweite steht (Schild wurde
+  // staendig gegrabbt) - Schild-Press ohne Richtung, dann
+  // frische Richtung mit gehaltenem Schild = Rolle.
+  ok(!inp.right && !inp.left,
+     'Schild-Press erst ohne Richtung');
   me._botShield = 0; me.shieldHp = 20;
   const inp2 = botInput(s, DT);
-  ok(inp2.shield && !inp2.right && !inp2.left,
-     'Bot zieht erst Schild hoch (gehaltene Richtung rollt nicht)');
+  ok(inp2.shield && inp2.right && !inp2.left,
+     'Bot rollt mit gehaltenem Schild weg (Grab-Reichweite)');
   const inp3 = botInput(s, DT);
   ok(inp3.shield && inp3.right && !inp3.left,
      'Bot rollt bei schwachem Schild mit frischer Richtung weg');
@@ -199,8 +205,8 @@ const run = (s,i0,k,i1=idle) => { for (let i=0;i<k;i++) step(s,[i0,i1],DT); };
   ok(css.includes('.touch-layout-shield') &&
      css.includes('button[data-touch="shield"]'),
      'Schild-Knopf Editor wie Spiel');
-  ok(html.includes('online-123') && sw.includes('online-123') &&
-     basic.includes('online-123') && menus.includes('online-123'),
-     'Cache-Bust online-123');
+  ok(html.includes('online-124') && sw.includes('online-124') &&
+     basic.includes('online-124') && menus.includes('online-124'),
+     'Cache-Bust online-124');
 }
 console.log(`shield: ${n} ok`);

@@ -28,6 +28,20 @@ ok(moveDataFor('dair').strength==='heavy','Dair schwer kommuniziert');
 ok(moveDataFor('dair').recovery>moveDataFor('jab').recovery,'Schwer laenger offen');
 ok(blockPunishWindow('jab3',0.1)>0.12,'Block Jab3 punishable');
 ok(blockPunishWindow('jab',0.32)===0,'Block Jab sicher bei ShieldStun');
+// Regression Debug-Audit: kind-lose Treffer (Gegner-Kontakt,
+// Stomp, Dosen-Kick) duerfen bei Schild nicht crashen.
+ok(moveDataFor(undefined)===MOVE_DATA.ftilt&&moveDataFor('')===MOVE_DATA.ftilt,
+ 'moveDataFor Fallback existiert');
+ok(blockPunishWindow(undefined,0.1)>=0&&attackPhaseAt('',0)==='startup',
+ 'kind-loser Block kein Crash');
+{
+ const s=makeState('2p',{enemyCount:0}),[,foe]=s.players;
+ for(let i=0;i<50;i++)step(s,[idle,idle],1/120);
+ foe.shielding=true;foe.shieldAge=1;foe.shieldHp=100;
+ const res=hurt(s,{name:'Gegner',isEnemy:true,attackCd:0},foe,1,
+   {x:320,y:-300,shieldDamage:10,percentDamage:10});
+ ok(res==='blocked'&&foe.percent===150,'Gegner-Kontakt am Schild geblockt statt Crash');
+}
 // Whiff: leerer Jab erzeugt Feedback + Recovery bleibt
 {
  const s=makeState('2p',{enemyCount:0}),[p,foe]=s.players;

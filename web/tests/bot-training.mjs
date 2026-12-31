@@ -1,4 +1,4 @@
-// Leon online-123: Bots kennen alle neuen Moves, Stufe 10
+// Leon online-124: Bots kennen alle neuen Moves, Stufe 10
 // Combo-Ketten, Infinite-Combo-Audit, keine Cheats.
 import assert from 'node:assert';
 import { botProfile, botComboPlan, botInfiniteComboAudit,
@@ -38,5 +38,86 @@ ok(audit.exploits.includes('pound-cancel-flight'),'Exploit gemeldet statt generf
   }
   ok(kinds.has('uppercut')||kinds.has('grab'),'Neue Moves im Match: '+[...kinds].join(','));
   ok(s.players[0].sprites>=s.players[1].sprites,'Stufe10 nicht hinten vs 1');
+}
+
+// Training 2026-12-31: Ducken halten, Grab-Mixup, Raketen-
+// Punish, legitime Input-Abstaende (Stufe 10 min. 0,10 s).
+{
+  const idle2 = {};
+  const ground2 = s => { for (let i=0;i<60;i++) step(s,[idle2,idle2],1/120); };
+  // Ducken unter Rakete und halten, bis sie ganz vorbei ist
+  {
+    const s=makeState('cpu',{enemyCount:0,portalPairCount:0,botLevel:10,seed:5});
+    s.botLevels=[10,10]; ground2(s);
+    const [foe,bot]=s.players;
+    bot.x=600; bot.face=1; foe.x=950; foe.y=bot.y; foe.face=-1;
+    s.sprite.active=false; s.droppedSprites=[];
+    s.projectiles=[{kind:'missile',owner:0,x:bot.x+150,y:bot.y+30,
+      vx:-620,r:9,w:36,h:16,life:1}];
+    let inp=botInput(s,1/120,1);
+    ok(inp.down,'Stufe 10 duckt unter Rakete');
+    // Rakete an der Koerpermitte vorbei, noch in der Box:
+    // Bot darf nicht aufstehen (alter Fehler: Treffer).
+    s.projectiles[0].x=bot.x+8;
+    inp=botInput(s,1/120,1);
+    ok(inp.down,'Ducken gehalten bis Rakete ganz vorbei');
+    s.projectiles=[];
+    inp=botInput(s,1/120,1);
+    ok(!inp.down,'Nach Rakete wieder aufstehen');
+  }
+  // Grab-Mixup nur in echter Reichweite, Gegner offen
+  {
+    const s=makeState('cpu',{enemyCount:0,portalPairCount:0,botLevel:10,seed:6});
+    s.botLevels=[10,10]; ground2(s);
+    const [foe,bot]=s.players;
+    bot.x=600; bot.face=1; foe.x=705; foe.y=bot.y; foe.face=-1;
+    foe.shielding=false; foe.attackT=0;
+    s.sprite.active=false; s.droppedSprites=[]; s.projectiles=[];
+    let grabbed=false;
+    for (let i=0;i<240 && !grabbed;i++) {
+      bot._botGrabCd=0; bot.attackCd=0; bot.attackT=0; s.t+=1/120; bot._botLastPressT=-Infinity;
+      const inp=botInput(s,1/120,1);
+      if (inp.grabPressed) grabbed=true;
+    }
+    ok(grabbed,'Stufe 10 Grab-Mixup in Reichweite');
+  }
+  // Raketen-Punish gegen ladenden Gegner auf Distanz
+  {
+    const s=makeState('cpu',{enemyCount:0,portalPairCount:0,botLevel:10,seed:7});
+    s.botLevels=[10,10]; ground2(s);
+    const [foe,bot]=s.players;
+    bot.x=400; bot.face=1; foe.x=820; foe.y=bot.y; foe.face=-1;
+    foe.charging=true; foe.shielding=false;
+    s.sprite.active=false; s.droppedSprites=[]; s.projectiles=[];
+    let fired=false;
+    for (let i=0;i<240 && !fired;i++) {
+      bot.attackCd=0; bot.attackT=0; bot.missileCd=0; bot.charging=false; s.t+=1/120; bot._botLastPressT=-Infinity;
+      const inp=botInput(s,1/120,1);
+      if (inp.specialPressed && inp.right) fired=true;
+    }
+    ok(fired,'Stufe 10 Raketen-Punish gegen Laden');
+  }
+  // Legitime Inputs: Press-Abstand Stufe 10 nie unter 0,10 s,
+  // neue Moves (Atlanten/Hitboxen online-118..122) im Einsatz
+  {
+    const s=makeState('cpu',{enemyCount:0,portalPairCount:0,seed:9});
+    s.botLevels=[10,9];
+    const kinds=new Set(); let last='',lastPress=-9,minGap=Infinity;
+    for (let i=0;i<25*120 && !s.over;i++) {
+      const inp=botInput(s,1/120,0);
+      const press=inp.jumpPressed||inp.quickPressed||inp.specialPressed||
+        inp.shieldPressed||inp.grabPressed||inp.poundPressed||
+        inp.sprintPressed||inp.cstickLeft||inp.cstickRight||
+        inp.cstickUp||inp.cstickDown;
+      if (press) { if (lastPress>-1) minGap=Math.min(minGap,s.t-lastPress);
+        lastPress=s.t; }
+      step(s,[inp,botInput(s,1/120,1)],1/120);
+      const k=s.players[0].attackKind;
+      if (k && k!==last) { kinds.add(k); last=k; }
+    }
+    ok(minGap>=0.099,'Stufe 10 Press-Abstand >=0,10s: '+minGap.toFixed(3));
+    ok(kinds.has('grab') && (kinds.has('uppercut')||kinds.has('ftilt')),
+      'Neue Moves im Match: '+[...kinds].join(','));
+  }
 }
 console.log('bot-training',n,'ok');
