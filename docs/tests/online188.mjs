@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import {BODY_LEAN_SPEC,updateBodyLean,playerBodyBox,makePlayer} from '../src/basic.js';
 import {ASSET_VERSION,GAIT_SPEC} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-194','Version');
+ok(ASSET_VERSION==='online-195','Version');
 ok(BODY_LEAN_SPEC.armsBent&&BODY_LEAN_SPEC.armSwingForeBack&&
  !BODY_LEAN_SPEC.instantSwitch&&BODY_LEAN_SPEC.intermediateFrames,'Spec');
-ok(GAIT_SPEC.run.elbowsDeg===90&&GAIT_SPEC.sprint.style==='sprinter','Arme gebeugt Jogger/Sprinter');
+ok(GAIT_SPEC.run.elbowsDeg===122&&GAIT_SPEC.sprint.style==='sprinter','Arme gebeugt Jogger/Sprinter');
 const p={grounded:true,sprinting:false,vx:200,leanAngle:0};
 // Halten: Lean baut sich ueber Zwischenframes auf, nicht instant voll
 updateBodyLean(p,{right:true},1/60);

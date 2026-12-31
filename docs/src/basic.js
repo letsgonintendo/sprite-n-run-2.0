@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-194';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-195';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -20,12 +20,12 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   celestialState, weatherState, WEATHER_BY_KIND,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
-  drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime, gaitBobFor,
+  drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime, gaitBobFor, GAIT_ARM_SPEC, gaitArmPose,
   drawPortrait, shieldTrimFor, atlasLimbSeg, drawArmorBall, ARMOR_BALL_SPEC,
   seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-194';
+  from './art.js?v=online-195';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -37,15 +37,15 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState,
   drawPortrait, shieldTrimFor, atlasLimbSeg, drawArmorBall, ARMOR_BALL_SPEC,
-  gaitFrameTime, gaitBobFor, seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
+  gaitFrameTime, gaitBobFor, GAIT_ARM_SPEC, gaitArmPose, seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-194';
-import { directPad } from './direct-controller.js?v=online-194';
+  from './online.js?v=online-195';
+import { directPad } from './direct-controller.js?v=online-195';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-194';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-195';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -79,7 +79,7 @@ export const MOVE = Object.freeze({
   headBonkDown: 300,
 });
 export const tripleWindow = MOVE.tripleWindowFrames / FPS;
-// Fastfall (Leon online-194): normal erst ab Hoehepunkt
+// Fastfall (Leon online-195): normal erst ab Hoehepunkt
 // (vy >= 0). Luft-Quick bremst die Vertikalbewegung nur
 // minimal (x0,92), zaehlt danach als Fall: nach 4 Frames
 // (60 Hz) darf frisch Runter auch vor dem Hoehepunkt den
@@ -240,7 +240,7 @@ export function gaitLeg(phase, side, sprintF = 0) {
   const stridePosition=swing>0.45?'front':swing<-0.45?'back':'passing';
   const rear=stridePosition==='back';
   return {
-    // Leon online-194: hinteres Bein (Innenseite) ist vor
+    // Leon online-195: hinteres Bein (Innenseite) ist vor
     // dem vorderen Bein (Aussenseite) sichtbar. Tiefe und
     // Surface folgen der Schrittposition. Auf der X-Achse
     // nimmt jedes Bein die Anfangsposition des anderen
@@ -2005,7 +2005,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Koerper-Lehnen Laufen/Sprint (Leon online-194): Arme
+// Koerper-Lehnen Laufen/Sprint (Leon online-195): Arme
 // gebeugt vor/zurueck (Jogger/Sprinter-Posen), Koerper
 // neigt sich in gehaltene Richtung nach vorne, ohne
 // Halten langsam zurueck. Schnelles Links/Rechts: Lean
@@ -2049,7 +2049,7 @@ export const WHOLE_BODY_TURN = Object.freeze({
   // vorne, Kanonenarm hinten. Seite B = Blick links nach
   // der Kante: Kanonenarm (rechts) kameranah vorne,
   // Greifarm hinten. Vorderes Bein Aussenseite, hinteres
-  // Innenseite (Leon online-194).
+  // Innenseite (Leon online-195).
   depthOrder:Object.freeze({
     A:Object.freeze(['cape','cannonArm','legR','hip','torso',
       'pauldronR','legL','helm','pauldronL','grabArm']),
@@ -2364,7 +2364,7 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
   // (AABB), Mitte wandert mit der Neigung (Hitbox=Sprite).
   const la = (_st === 'run' || _st === 'sprint')
     ? (pl.leanAngle || 0) : 0;
-  // online-194 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
+  // online-195 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
   const gb = gaitBobFor(_st,
     animFrameTimeFor(pl,pl._frameT||0,_st));
   const bh = model.h * gb.scaleY, bdy = gb.dy;
@@ -2374,7 +2374,7 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
     const rcx = cx + Math.sin(la) * bh / 2;
     return { x: rcx - rw / 2, y: pl.y + pl.h - rh + bdy, w: rw, h: rh };
   }
-  // online-194 Hurtbox folgt Angriffs-Twist/Overshoot
+  // online-195 Hurtbox folgt Angriffs-Twist/Overshoot
   // exakt wie Draw (attackPoseFor, Fussanker-Rotation).
   const _apose=attackPoseFor(pl.charId,_st,
     animProgressFor(pl,state));
@@ -3148,7 +3148,7 @@ export function sideChopPose(p) {
 // bei beiden Tritten. Hinteres Bein angewinkelt, immer nur
 // halbe Reichweite (0,75, Peak 1). Hinten = wohin der
 // Character gerade nicht schaut (dreht mit der Paper-Drehung).
-// online-194 Neutral Quick 2,5x schneller (Leon):
+// online-195 Neutral Quick 2,5x schneller (Leon):
 // alle Phasen 1/2,5, Schaden/Knockback unveraendert.
 export const NEUTRAL_KICK_SPEC = Object.freeze({
   pause1: [0, 0.056], rotate1: [0.056, 0.144],
@@ -5045,7 +5045,7 @@ function land(p) {
   if (p.football) { p.football = false; p.footballApex = false; p.doubleBall = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.fastFalling = false; p.jumpedAir = false;
   // Jede Luft-Quick endet bei Bodenkontakt mit der
-  // Landeanimation (Leon online-194): nur Angriff-Cancel,
+  // Landeanimation (Leon online-195): nur Angriff-Cancel,
   // kein Stun, kein Landing-Lag, sofort wieder handeln.
   if (p.attackStartedAirborne &&
       QUICK_KINDS.includes(p.attackKind) &&
@@ -7019,7 +7019,7 @@ export function stepPlayer(state, p, input, dt) {
   else if (!p.attackStartedAirborne ||
       !(p.attackT > 0 || inAttackRecovery(p)))
     p.airQuickAgeT = 0;
-  // Fastfall (Leon online-194): frisch Runter erst ab
+  // Fastfall (Leon online-195): frisch Runter erst ab
   // Hoehepunkt (vy >= 0), im Fall dann immer. Ausnahme
   // Luft-Quick: sie zaehlt als Fall, aber erst nach 4
   // Frames Animation darf frisch Runter auch vor dem
@@ -8096,7 +8096,7 @@ export function stepPlayer(state, p, input, dt) {
     const wasAirQuick = airQuickActive(p);
     p.attackKind = kind;
     p.attackSeq = (p.attackSeq || 0) + 1; // Angriffs-Instanz (Block-Treffer zaehlen 1x)
-    // Luft-Quick (Leon online-194): Sprung minimal
+    // Luft-Quick (Leon online-195): Sprung minimal
     // verlangsamen (Vertikal x0,92, kein Stopp/Schweben;
     // laufender Fastfall wird nie gebremst) und als Fall
     // fuer das Fastfall-Fenster nach 4 Frames markieren.
@@ -11051,7 +11051,7 @@ export function step(state, inputs, dt) {
     // zurueckgelegter Strecke, nicht an state.t*Tempo - sonst
     // springen Beine bei jedem Tempo-/Richtungswechsel.
     if (p.grounded && !p.ducking)
-      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? 25 : 30); // online-194 schnellere/groessere Beinbewegung // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
+      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? GAIT_ARM_SPEC.sprint.phaseDivisor : GAIT_ARM_SPEC.run.phaseDivisor); // online-195 Gang langsamer, Laufgeschwindigkeit unveraendert // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
     if (p.grounded && Math.abs(p.vx) > 120) {
       p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
       if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
@@ -12350,7 +12350,7 @@ if (typeof document !== 'undefined') {
         ? f * runAmp * (3 + LOCOMOTION_SPEC.sprintLean * sprintF) +
           Math.max(-3, Math.min(3, p.vx / 160)) * (1 - runAmp)
         : Math.max(-4, Math.min(4, p.vx / 140)) + f * 2 * sprintF;
-      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-194 langsam, kein Instant-Wechsel
+      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-195 langsam, kein Instant-Wechsel
       // Kampf: Anticipation gegen die Richtung, Key-Extreme
       // deutlich hinein, Overshoot in der Recovery - sofort,
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).
@@ -12494,12 +12494,13 @@ if (typeof document !== 'undefined') {
       // dagegen. Sprint: Ellenbogen angewinkelt, Haende
       // joggen vor der Brust (Hand hoch, Unterarm vor).
       const pumpGrab = Math.sin(phase), pumpCannon = -Math.sin(phase);
-      const jogArm = (sh, pump) => ({
-        elbow: { x: sh.x + f * (-6 + pump * (8 + 7 * sprintF)),
-          y: sh.y + 21 },
-        hand: { x: sh.x + f * (-6 + pump * (8 + 7 * sprintF) +
-            14 + 7 * sprintF + pump * 4),
-          y: sh.y + 31 - 17 * sprintF } });
+      const jogArm = (sh, pump) => {
+        const pose = gaitArmPose(pump, sprintF);
+        return {
+          elbow: { x: sh.x + f * pose.elbow.x,
+            y: sh.y + pose.elbow.y },
+          hand: { x: sh.x + f * pose.hand.x,
+            y: sh.y + pose.hand.y } }; };
       const blendPt = (a, b, k) => ({ x: a.x + (b.x - a.x) * k,
         y: a.y + (b.y - a.y) * k });
       let backElbow = { x: backShoulder.x - f * 13, y: backShoulder.y + 22 };

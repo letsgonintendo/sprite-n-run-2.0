@@ -41,5 +41,5 @@ for (const needle of ['gaitLeg(phase, side, sprintF)', 'pumpGrab', 'pumpCannon',
     'jogArm', '_visSprint', '_visJumpT', 'landCrouch', 'sprintLean',
     'Math.sin(phase) ** 2', 'gaitLeg(runPh, side'])
   ok(basic.includes(needle), 'verdrahtet: ' + needle);
-ok(basic.includes('31 - 17 * sprintF'), 'Sprint-Hand angewinkelt hoch (Jogging)');
+ok(basic.includes('gaitArmPose(pump, sprintF)'), 'Arme offen, Unterarm dreht vor statt hoch');
 console.log('locomotion-anim', n, 'checks ok');

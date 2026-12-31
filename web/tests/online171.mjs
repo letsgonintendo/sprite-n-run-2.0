@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime,progressU} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-194','Version');
+ok(ASSET_VERSION==='online-195','Version');
 // Weniger Stop-Motion: ALLE Animationen 16 Schritte
 // (12 -> 16, je 4 neue Zwischenbilder, 1596 neue Wahlen,
 // 55 schwache Zwischenbilder neu gewaehlt, IoU-Audit).
@@ -60,7 +60,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest, zyklisch ohne Loop-Sprung
- ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-194');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-195');
  ok(new Set(seqForState(id,'shield')).size===1,
     id+' shield Pose gehalten');
  for(const [st,keys] of [['victory','90,91,92'],
@@ -90,7 +90,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8 = 16/Drehung
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-194');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-195');
  ok(frameForState(id,'screw',0,null,Math.PI/4)===
     seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Duck-Fragmente bleiben draussen
@@ -109,8 +109,8 @@ ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===0&&
    LEON_ANIM_FPS.shield===0&&LEON_ANIM_FPS.ladder===32&&
    LEON_ANIM_FPS.ftilt===32&&LEON_ANIM_FPS.dodge===35.56,
    'FPS 16 Schritte');
-ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
-ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*26.67-16)<1e-9,'Gait 16 Sprint');
+ok(Math.abs(gaitFrameTime('run',Math.PI*2)*16-16)<1e-9,'Gait 16 Run');
+ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*20-16)<1e-9,'Gait 16 Sprint');
 for(const id of CHAR_IDS){
  const f=fs.readFileSync(new URL(
    `../assets/chars/${id}-atlas.webp`,import.meta.url));

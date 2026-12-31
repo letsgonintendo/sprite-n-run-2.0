@@ -6,19 +6,20 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-194';
+import { MAPS } from './maps.js?v=online-195';
 import { createMusicEngine, themeForCourse, createSfxMixer,
-  playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-194';
+  playOrchestralMenuSound, matchEndKindFor,
+  MENU_SOUND_POLICY, menuSoundForScreen }
+  from './music.js?v=online-195';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-194';
+  from './device-tts.js?v=online-195';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-194';
+  from './art.js?v=online-195';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-194';
+  from './chat.js?v=online-195';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,7 +34,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-194';
+  from './online.js?v=online-195';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -79,13 +80,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-194';
+  from './autosave.js?v=online-195';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-194';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-195';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-194';
+  disconnectDirectController } from './direct-controller.js?v=online-195';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -180,7 +181,7 @@ const selection = Object.assign({
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', youtubeParallel:false,
-  youtubeMode:false, // Leon online-194: Standard Aus, Knopf versteckt
+  youtubeMode:false, // Leon online-195: Standard Aus, Knopf versteckt
   youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null,
   youtubeMiniPosByOrientation:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
@@ -750,18 +751,63 @@ function menuSfxOut(){
     menuSfxMixer=createSfxMixer({audioContext:menuAudioCtx});
   return menuSfxMixer.input()||menuAudioCtx.destination;
 }
-function playMenuSound(kind=false){
-  const back=kind===true||kind==='back';
+function playPageFoldSound(){
+  // Dumpfes Falten zwischen Seiten: gefiltertes Rauschen,
+  // kein Ton/Klick, nur in Menues ausser Hauptmenue.
+  try{
+    menuAudioCtx=menuAudioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
+    const spec=MENU_SOUND_POLICY.pageFold;
+    const t0=menuAudioCtx.currentTime;
+    const len=Math.floor(menuAudioCtx.sampleRate*spec.duration);
+    const buf=menuAudioCtx.createBuffer(1,len,menuAudioCtx.sampleRate);
+    const data=buf.getChannelData(0);
+    let smooth=0;
+    for(let i=0;i<len;i++){
+      const u=i/len;
+      smooth=smooth*0.82+(Math.random()*2-1)*0.18;
+      data[i]=smooth*Math.sin(Math.PI*u);}
+    const src=menuAudioCtx.createBufferSource(); src.buffer=buf;
+    const filter=menuAudioCtx.createBiquadFilter();
+    filter.type='lowpass';
+    filter.frequency.setValueAtTime(spec.lowpassFrom,t0);
+    filter.frequency.exponentialRampToValueAtTime(
+      spec.lowpassTo,t0+spec.duration);
+    const g=menuAudioCtx.createGain();
+    g.gain.setValueAtTime(selection.sfxVolume/100*0.35,t0);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+spec.duration);
+    src.connect(filter); filter.connect(g);
+    g.connect(menuSfxOut()); src.start(t0);
+  }catch{}
+}
+function playBindingTriadSound(){
+  // Tastenbelegung erfolgreich: froehlicher Dreiton
+  // aufsteigend versetzt, kurz harmonisch wie ein Ton.
   if(!selection.sound||selection.sfxVolume<=0) return;
   try{
     menuAudioCtx=menuAudioCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
-    // Orchestral statt Sinus (Sound/Map-Runde): Pizzicato/
-    // Harfe/Holzblaeser-Motive aus music.js MENU_SOUND_SPEC,
-    // ueber den Menue-Mixer/Limiter, Sounds-Kategorie.
     playOrchestralMenuSound(menuAudioCtx, menuSfxOut(),
-      back?'back':(kind||'confirm'), selection.sfxVolume/100*0.20);
+      MENU_SOUND_POLICY.keyBinding, selection.sfxVolume/100*0.22);
   }catch{}
+}
+function playMenuSound(kind=false){
+  if(!selection.sound||selection.sfxVolume<=0) return;
+  const policy=menuSoundForScreen(screen);
+  // Im Spiel: Button-Press ohne Sound.
+  if(!policy) return;
+  // Nur Hauptmenue-Auswahl: Bestaetigungston.
+  if(policy==='confirm'){
+    try{
+      menuAudioCtx=menuAudioCtx||new (window.AudioContext||window.webkitAudioContext)();
+      if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
+      playOrchestralMenuSound(menuAudioCtx, menuSfxOut(),
+        'confirm', selection.sfxVolume/100*0.20);
+    }catch{}
+    return;
+  }
+  // Alle anderen Menues: nur dumpfes Seiten-Falten.
+  playPageFoldSound();
 }
 
 // Absicherung (Leon, Test 3NQY7A): Lobby/Match verlassen oder
@@ -928,10 +974,7 @@ document.addEventListener('change',e=>{
 },true);
 document.addEventListener('click',e=>{
   const el=e.target.closest?.('button,.menu-bar,.char-card,.map-card');
-  // Pause/Resume haben eigenen Sound (kein Doppel-Klang)
-  if(el && el.id!=='pauseResume' && el.dataset?.customSound!=='true' &&
-     !el.classList.contains('game-pause-button'))
-    playMenuSound(el.id==='menuBackTop'||el.id==='difficultyBack');
+  if(el&&el.dataset?.customSound!=='true') playMenuSound('select');
 },true);
 $('titleStart')?.addEventListener('click',()=>showScreen('main'));
 $('screenTitle')?.addEventListener('click',e=>{
@@ -1252,7 +1295,7 @@ function confirmPortrait(id){
     `.char-card[data-char="${id}"]`);
   const c=card?.querySelector('canvas');
   // Peace-Position bleibt nur auf der gewaehlten Karte,
-  // andere Karten zurueck ins Idle (Leon online-194).
+  // andere Karten zurueck ins Idle (Leon online-195).
   charCardsEl?.querySelectorAll('canvas').forEach(o=>{
     if(o!==c) delete o._confirmStart;});
   if(c) c._confirmStart=(typeof performance!=='undefined'
@@ -1345,35 +1388,8 @@ function difficultyBoltSvg(){
     'stroke-linejoin="round"/></svg>';
 }
 function playDifficultySound(level){
-  if(!selection.sound||selection.sfxVolume<=0) return;
-  try{
-    menuAudioCtx=menuAudioCtx||
-      new (window.AudioContext||window.webkitAudioContext)();
-    if(menuAudioCtx.state==='suspended') menuAudioCtx.resume();
-    const t0=menuAudioCtx.currentTime;
-    const vol=selection.sfxVolume/100;
-    // Orchestral statt Saegezahn (Sound/Map-Runde): tiefer
-    // Blech-/Cello-Schlag, Tonhoehe steigt mit der Stufe,
-    // bei Stufe 10 zusaetzlich kraeftiger Donner (unten).
-    playOrchestralMenuSound(menuAudioCtx, menuSfxOut(),
-      level>=8?'error':'back', vol*(0.10+level*0.018),
-      {semitones:level-5});
-    if(level>=10){
-      const len=menuAudioCtx.sampleRate*0.5;
-      const buf=menuAudioCtx.createBuffer(1,len,menuAudioCtx.sampleRate);
-      const data=buf.getChannelData(0);
-      for(let i=0;i<len;i++)
-        data[i]=(Math.random()*2-1)*Math.pow(1-i/len,2);
-      const src=menuAudioCtx.createBufferSource(); src.buffer=buf;
-      const filter=menuAudioCtx.createBiquadFilter();
-      filter.type='lowpass'; filter.frequency.value=420;
-      const ng=menuAudioCtx.createGain();
-      ng.gain.setValueAtTime(vol*0.5,t0);
-      ng.gain.exponentialRampToValueAtTime(0.0001,t0+0.5);
-      src.connect(filter); filter.connect(ng);
-      ng.connect(menuSfxOut()); src.start(t0);
-    }
-  }catch{}
+  // Andere Menues nur dumpfes Falten (online-195).
+  playMenuSound('page-fold');
 }
 function renderDifficulty(){
   const wrap=$('difficultyBarWrap'), bar=$('difficultyLevels'),
@@ -1903,7 +1919,7 @@ function refreshYoutubeMode(){
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
   const modeOn=selection.youtubeMode===true;
-  // Leon online-194: YouTube Mode Aus = Knopf und Miniplayer
+  // Leon online-195: YouTube Mode Aus = Knopf und Miniplayer
   // immer versteckt, egal welcher Altzustand gespeichert war.
   toggle?.classList.toggle('hidden',!modeOn);
   toggle?.setAttribute('aria-hidden',String(!modeOn));
@@ -3634,7 +3650,7 @@ function openEditor(title){
             map[other]=map[other].filter(v=>v!==input);
       }else if(!map[action].includes(input)) map[action].push(input);
     }
-    saveBindings(bindings);
+    saveBindings(bindings); playBindingTriadSound();
     status.textContent=`Spieler ${player+1}: ${inputLabel(input)} = `+
       `${action} (gespeichert) ✓`;
     toast(`${action}: ${inputLabel(input)} übernommen ✓`);
@@ -3756,7 +3772,7 @@ function openEditor(title){
             bindings.mouse[player][other].filter(v=>v!==e.button);
     }
     const action=capturing.action;
-    stopCapture(true); saveBindings(bindings);
+    stopCapture(true); saveBindings(bindings); playBindingTriadSound();
     status.textContent=`Spieler ${player+1}: `+
       `${mouseButtonName(e.button)} = ${action} (gespeichert) ✓`;
     toast(`${action}: ${mouseButtonName(e.button)} übernommen ✓`);
@@ -4347,6 +4363,8 @@ const ONLINE_VISIBILITIES=[
 ];
 function onlineSound(kind){
   if(!selection.sound||selection.sfxVolume<=0) return;
+  if(!['join','leave','start'].includes(kind)){
+    playMenuSound(kind); return; }
   // Beitritt: leicht dumpfes Klatschen gegen etwas (Leon),
   // Verlassen: weicher dumpfer Abgang. Kein Klingelton.
   if(kind==='join'||kind==='leave'){
@@ -5061,7 +5079,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-194'});
+    clientId:onlineClientId,version:'online-195'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -8157,4 +8175,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-194',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-195',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

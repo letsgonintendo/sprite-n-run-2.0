@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,handAnchorFor,gaitFrameTime}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-194','Version');
+ok(ASSET_VERSION==='online-195','Version');
 // Echte Zwischenbilder: Run/Sprint/Pound/Grab/Slide/Dodge
 // 6 Key -> 16 Schritte, Jump/Fall 3 Key -> 16.
 const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
@@ -60,8 +60,8 @@ for(const id of CHAR_IDS){
     id+' Pound Sturz');
 }
 // Gait: ein Zyklus = 16 Schritte, distanzbasiert
-ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
-ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*26.67-16)<1e-9,'Gait 16 Sprint');
+ok(Math.abs(gaitFrameTime('run',Math.PI*2)*16-16)<1e-9,'Gait 16 Run');
+ok(Math.abs(gaitFrameTime('sprint',Math.PI*2)*20-16)<1e-9,'Gait 16 Sprint');
 // Schwache Posen neu generiert: keine Duplikate mehr
 ok(CHAR_FRAME_BOX.magierin[57][0]!==CHAR_FRAME_BOX.magierin[56][0]||
    CHAR_FRAME_BOX.magierin[57][1]!==CHAR_FRAME_BOX.magierin[56][1],

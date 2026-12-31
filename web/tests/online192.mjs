@@ -6,7 +6,7 @@ import { ASSET_VERSION, GAIT_LEG_LAYERS, GAIT_INBETWEEN,
   legLayersForState, TURN_SPEC, turnFrameFor }
   from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-194','Version online-194');
+ok(ASSET_VERSION==='online-195','Version online-195');
 // Zyklus: vorne -> hinten Stand, angewinkelt zurueck
 ok(LEG_STRIDE_CYCLE.map(x=>x.position).join()===
  'front,passing,back,return','Zykluspositionen');
@@ -15,7 +15,7 @@ ok(legStridePose(0).footForward===1&&
  legStridePose(0.5).footForward===-1&&
  legStridePose(0.75).segment==='swing-back-to-front'&&
  legStridePose(0.75).kneeBend>0.99,'vorne-hinten-Rueckschwung');
-// Leon online-194 Korrektur: hinteres Bein (Innenseite)
+// Leon online-195 Korrektur: hinteres Bein (Innenseite)
 // VOR vorderem Bein (Aussenseite) sichtbar; Loop auf
 // 32 Schritte verlaengert; Beine wechseln die Positions-
 // animation und nehmen auf der X-Achse die Anfangs-
@@ -39,7 +39,7 @@ for(const state of ['run','sprint','ladder']){
   a.legB.stride.position==='back'&&a.legB.x===-1&&
   a.rearLeg.identity==='legB',state+' Start A vorne/+X B hinten/-X');
  // Halber Loop spaeter: A auf Bs Anfangs-X, B auf As.
- const fps=state==='sprint'?26.67:state==='ladder'?32:21.33;
+ const fps=state==='sprint'?20:state==='ladder'?32:16;
  const half=gaitLegLayersFor('leon',state,
    16/fps,1);
  ok(half.legA.x===-1&&half.legB.x===1&&

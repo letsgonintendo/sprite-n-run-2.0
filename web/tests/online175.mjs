@@ -6,12 +6,12 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   handAnchorFor,gaitFrameTime,progressU,INBETWEEN_172,INBETWEEN_173,INBETWEEN_174,INBETWEEN_175,
   ATLAS_EXTRA_ROW,atlasFor} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-194','Version');
+ok(ASSET_VERSION==='online-195','Version');
 // Weniger Stop-Motion Kontinuitaet, Regeln online-172:
 // 16 Schritte, Keys fest, Phasen 5/6/5, kein Morph/
 // Ghosting, kein Gesicht/Maske, Koerper ohne Effekte,
 // keine Duplikate, Helm/Koerperteile optisch gleich.
-// online-194: naechste 16 schwache Slots (447 schwache
+// online-195: naechste 16 schwache Slots (447 schwache
 // nach online-174, eigene Zaehlung) neu generiert
 // (4 Sheets, Magenta-Key, Nachbar-Hoehe, Fussanker
 // 246, Mitte 128), 13 uebernommen (Frames 96+ in
@@ -63,7 +63,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest (Ball-Key 82 an Pos 12)
- ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-194');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-195');
  ok(new Set(seqForState(id,'shield')).size===1,
     id+' shield Pose gehalten');
  for(const [st,keys] of [['victory','90,91,92'],
@@ -98,7 +98,7 @@ for(const id of CHAR_IDS){
  ok(frameForState(id,'pound',0,0.5)===63,id+' Pound-Key 63 bei 0,5');
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-194');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-195');
  if(id==='mori'||id==='bollec')
   ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');
  if(id==='ritter'||id==='samurai')
@@ -159,7 +159,7 @@ ok(LEON_ANIM_FPS.idle===0&&LEON_ANIM_FPS.duck===0&&
    LEON_ANIM_FPS.shield===0&&LEON_ANIM_FPS.ladder===32&&
    LEON_ANIM_FPS.ftilt===32&&LEON_ANIM_FPS.dodge===35.56,
    'FPS 16 Schritte');
-ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
+ok(Math.abs(gaitFrameTime('run',Math.PI*2)*16-16)<1e-9,'Gait 16 Run');
 // Sprite-Sheets je fertiger Animation (19x16) vorhanden
 for(const st of STATES){
  const p=new URL(`../../screenshots/online-185-${st}-sheet.jpg`,

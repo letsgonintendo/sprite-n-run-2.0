@@ -478,7 +478,30 @@ export const MENU_SOUND_SPEC = Object.freeze({
   'chat-receive':  [[88, 0, 0.26, 'bells', 0.5], [81, 0.08, 0.34, 'harp', 0.65]],
   'chat-tts':      [[76, 0, 0.28, 'woodwind', 0.7], [83, 0.08, 0.28, 'woodwind', 0.7],
                     [88, 0.16, 0.42, 'bells', 0.5]],
+  // Tastenbelegung (Leon online-195): froehlicher Dreiton
+  // aufsteigend, kurz versetzt, harmonisch ueberlappend
+  // wie ein Ton (C-E-G, je 55 ms versetzt).
+  'bind-triad':    [[72, 0, 0.24, 'harp', 0.75],
+                    [76, 0.055, 0.24, 'harp', 0.75],
+                    [79, 0.11, 0.30, 'marimba', 0.7]],
 });
+
+// online-195 Sound-Policy (Leon): Button-Press im Spiel
+// macht keinen Sound. Nur Auswaehlen im Hauptmenue hat
+// einen Bestaetigungston. Alle anderen Menues nur ein
+// dumpfes Falten zwischen Seiten.
+export const MENU_SOUND_POLICY=Object.freeze({
+ inGameButtonPress:null,
+ mainMenuSelect:'confirm',
+ otherMenus:'page-fold',
+ keyBinding:'bind-triad',
+ pageFold:Object.freeze({kind:'dull-page-fold',
+  duration:0.18,lowpassFrom:520,lowpassTo:170})});
+export function menuSoundForScreen(screenName){
+ if(!screenName)return MENU_SOUND_POLICY.inGameButtonPress;
+ return screenName==='main'
+  ?MENU_SOUND_POLICY.mainMenuSelect
+  :MENU_SOUND_POLICY.otherMenus;}
 
 
 // ---------------------------------------------------------------------------

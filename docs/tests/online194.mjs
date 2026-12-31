@@ -1,4 +1,4 @@
-// online-194: YouTube-Knopf standardmaessig ausgeblendet,
+// online-195: YouTube-Knopf standardmaessig ausgeblendet,
 // eigene Einstellungs-Kategorie YouTube Mode mit An/Aus-Toggle.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ ok(html.includes('standardmäßig aus')&&
    html.includes('Einstellungen → YouTube Mode'),
   'Erklaerung in Kategorie und Audio');
 console.log(`online194: ${n} checks ok`);
-// Bein-Korrektur online-194 (gleiche Version)
+// Bein-Korrektur online-195 (gleiche Version)
 import { seqForState, gaitLegLayersFor, GAIT_LEG_LAYERS }
   from '../src/art.js';
 ok(seqForState('leon','run').length===32&&
@@ -49,7 +49,7 @@ ok(seqForState('leon','run').length===32&&
   'Leon Lauf/Sprint Loop auf 32 Schritte verlaengert');
 {
  const a=gaitLegLayersFor('leon','run',0,1);
- const half=gaitLegLayersFor('leon','run',16/21.33,1);
+ const half=gaitLegLayersFor('leon','run',1,1);
  ok(a.legA.x===1&&a.legB.x===-1&&
     half.legA.x===-1&&half.legB.x===1&&
     half.legA.xAxisStartSwapped&&half.legB.xAxisStartSwapped,
