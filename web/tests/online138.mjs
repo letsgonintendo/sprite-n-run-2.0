@@ -114,5 +114,5 @@ for (const f of ['index.html', 'sw.js'])
      hash(path.join(root, 'web', f)), 'docs=web ' + f);
 const html = fs.readFileSync(path.join(root, 'docs/index.html'),
   'utf8');
-ok(html.includes('online-179'), 'Cache-Version online-165');
+ok(html.includes('online-180'), 'Cache-Version online-165');
 console.log('online138', n, 'ok');

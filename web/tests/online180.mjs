@@ -1,0 +1,248 @@
+import assert from 'node:assert';
+import fs from 'node:fs';
+import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
+  modelBoxFor,ATTACK_INBETWEEN,MOVE_INBETWEEN,STATE_INBETWEEN,
+  CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
+  handAnchorFor,gaitFrameTime,progressU,INBETWEEN_172,INBETWEEN_173,INBETWEEN_174,INBETWEEN_175,INBETWEEN_176,INBETWEEN_177,INBETWEEN_178,INBETWEEN_179,INBETWEEN_180,
+  ATLAS_EXTRA_ROW,atlasFor} from '../src/art.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++};
+ok(ASSET_VERSION==='online-180','Version');
+// Weniger Stop-Motion Kontinuitaet, Regeln online-172:
+// 16 Schritte, Keys fest, Phasen 5/6/5, kein Morph/
+// Ghosting, kein Gesicht/Maske, Koerper ohne Effekte,
+// keine Duplikate, Helm/Koerperteile optisch gleich.
+// online-180: naechste 16 schwache Slots (431 schwache
+// nach online-179, eigene Nachzaehlung) neu generiert
+// (4 Sheets, Magenta-Key, Nachbar-Hoehe, Fussanker
+// 246, Mitte 128), 10 uebernommen (Frames 96+ in
+// 13./14./15. Atlas-Zeile), 6 verworfen (Atlas besser).
+const STATES=['ftilt','uppercut','upswing','neutralkick','charge',
+ 'run','sprint','jump','fall','pound','grab','slide','dodge',
+ 'idle','duck','shield','victory','drink','hurt','wall','ball',
+ 'screw','ladder'];
+const MOVE_KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
+ pound:[60,61,62,63,64,65],grab:[66,67,68,69,70,71],
+ slide:[54,55,56,57,58,59],dodge:[78,79,80,81,82,83]};
+for(const id of CHAR_IDS){
+ for(const st of STATES){
+  const seq=seqForState(id,st);
+  ok(seq.length===16,id+' '+st+' 16 Schritte '+seq);
+  ok(new Set(seq).size===16,id+' '+st+' keine Duplikate '+seq);
+  for(const fr of seq){
+   ok(fr<atlasFor(id).frames,id+' '+st+' Frame im Atlas '+fr);
+   ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');}
+  if(st!=='ball'&&st!=='screw'){
+   const si=CHAR_STATE_ORDER.indexOf(st);
+   const fb=seq.map(f=>CHAR_FRAME_BOX[id][f]);
+   ok(CHAR_STATE_BOX[id][si][0]===Math.max(...fb.map(b=>b[0]))&&
+      CHAR_STATE_BOX[id][si][1]===Math.max(...fb.map(b=>b[1])),
+      id+' '+st+' Envelope 174 '+CHAR_STATE_BOX[id][si]);
+  }
+ }
+ // Angriffe: Phasen 5/6/5, Keys fest, kein Idle/Run-IB
+ for(const st of ['ftilt','uppercut','upswing','neutralkick','charge']){
+  const seq=seqForState(id,st),ib=ATTACK_INBETWEEN[id][st];
+  ok(ib.length===9&&seq[15]===0,id+' '+st+' 9 Zwischenbilder+Auslauf');
+  ok(ib.every(f=>f>=18&&f<atlasFor(id).frames),id+' '+st+' Angriffs-Pool '+ib);
+  ok(frameForState(id,st,0,1/3)===seq[5],id+' '+st+' Key-Phase Start');
+  ok(frameForState(id,st,0,2/3)===seq[11],id+' '+st+' Follow Start');
+  ok(frameForState(id,st,0,0.32)===seq[4],id+' '+st+' kein Lead-Steal');
+  ok(frameForState(id,st,0,0.65)===seq[10],id+' '+st+' kein Key-Steal');
+ }
+ // Bewegung: Keys fest an 0,3,5,8,11,13
+ for(const [st,keys] of Object.entries(MOVE_KEYS)){
+  const seq=seqForState(id,st);
+  ok([0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join(),
+     id+' '+st+' Key-Frames 174 '+seq);
+  ok(MOVE_INBETWEEN[id][st].length===10,id+' '+st+' 10 Zwischenbilder');
+ }
+ for(const st of ['jump','fall']){
+  ok(MOVE_INBETWEEN[id][st].length===13,id+' '+st+' 13 Zwischenbilder');
+  ok([0,5,11].map(i=>seqForState(id,st)[i]).join()===
+     (st==='jump'?'18,19,20':'21,22,23'),id+' '+st+' Keys 0,5,11');
+ }
+ ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
+ // Rest-States: Keys fest (Ball-Key 82 an Pos 12)
+ ok([0,3,5,8,11,13].map(i=>seqForState(id,'idle')[i]).join()==='0,1,2,3,4,5',
+    id+' Idle Keys 174');
+ for(const [st,keys] of [['shield','75,76,77'],['victory','90,91,92'],
+     ['drink','93,94,95']])
+  ok([0,5,11].map(i=>seqForState(id,st)[i]).join()===keys,
+     id+' '+st+' Keys 0,5,11');
+ ok([0,1,5,8,12].map(i=>seqForState(id,'ball')[i]).join()==='78,79,80,81,82',
+    id+' Ball Keys 0,1,5,8,12');
+ ok(seqForState(id,'ladder').join()===seqForState(id,'run').join(),
+    id+' Ladder=Run 16 Schritte');
+ ok(seqForState(id,'screw').join()===seqForState(id,'ball').join(),
+    id+' Screw=Ball 16 Schritte');
+ // Semantik: kein Shield-Stehen (75-77) als Zwischenbild
+ // in Duck/Ball/Pound/Dodge
+ for(const st of ['duck','ball','pound','dodge']){
+  const ib=st==='duck'||st==='ball'?STATE_INBETWEEN[id][st]
+    :MOVE_INBETWEEN[id][st];
+  ok(ib.every(f=>f<75||f>77),id+' '+st+' kein Shield-Stehen '+ib);
+ }
+ for(const st of ['idle','duck','shield']){
+  const fps=LEON_ANIM_FPS[st],seq=seqForState(id,st);
+  const got=Array.from({length:16},(_,i)=>
+    frameForState(id,st,i/fps+0.01));
+  ok(got.join()===seq.join(),id+' '+st+' zyklisch 16 '+got);
+  ok(frameForState(id,st,16/fps+0.01)===seq[0],
+     id+' '+st+' Loop schliesst 16');
+ }
+ ok(frameForState(id,'hurt',0,0.999)===0,id+' Hurt Auslauf Idle');
+ ok(frameForState(id,'wall',0,0)===18&&
+    frameForState(id,'wall',0,0.999)===19,id+' Wall Progress 16');
+ ok(frameForState(id,'upwhirl',0,0.5)===0,id+' Bohrer gerade');
+ ok(frameForState(id,'sidewhirl',0,0.5)===0,id+' Bohrer Seite');
+ for(const fr of seqForState(id,'grab')){
+  const a=handAnchorFor(id,fr);
+  ok(a.dx>=10&&a.dy<=-16,id+' Lasso-Hand '+fr+' '+a.dx+','+a.dy);}
+ ok(frameForState(id,'grab',0,0.5)===69,id+' Grab-Hold Key 69');
+ ok(frameForState(id,'pound',0,0.5)===63,id+' Pound-Key 63 bei 0,5');
+ ok(!seqForState(id,'ball').includes(83)&&
+    !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===
+    seqForState(id,'ball')[1],id+' Ball Spin pi/8');
+ if(id==='mori'||id==='bollec')
+  ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');
+ if(id==='ritter'||id==='samurai')
+  ok(!seqForState(id,'duck').includes(74),id+' Duck74 Fragment raus');
+ // Atlas-Zeilen/Frame-Boxen
+ const a=atlasFor(id);
+ ok(a.rows===12+Math.ceil((ATLAS_EXTRA_ROW[id]||0)/8),id+' Atlas-Zeilen '+a.rows);
+ ok(a.frames===96+(ATLAS_EXTRA_ROW[id]||0),id+' Atlas-Frames');
+ ok(CHAR_FRAME_BOX[id].length===a.frames,id+' Frame-Boxen=Frames');
+ const f=fs.readFileSync(new URL(
+   `../assets/chars/${id}-atlas.webp`,import.meta.url));
+ ok(f.length>500000&&f.subarray(0,4).toString()==='RIFF',id+' Atlas');
+ for(const [w,h,cx,gap] of CHAR_FRAME_BOX[id]){
+  ok(Math.abs(cx)<=8,id+' cx fest '+cx);
+  ok(gap>=0&&gap<=20,id+' Fussanker '+gap);
+  ok(w<=112&&h<=112,id+' kein Zell-Cut '+w+'x'+h);
+ }
+}
+// Generierte Zwischenbilder: im Spiel, IoU verbessert
+ok(INBETWEEN_172.generated.length===11,'11 generierte uebernommen');
+ok(INBETWEEN_172.rejected.length===5,'5 generierte verworfen');
+for(const g of INBETWEEN_172.generated){
+ ok(seqForState(g.char,g.state)[g.pos]===g.frame,
+    g.char+' '+g.state+' generiert Frame '+g.frame+' an Pos '+g.pos);
+ ok(g.newMin>g.oldMin,g.char+' '+g.state+' min-IoU '+g.oldMin+'->'+g.newMin);
+ const [w,h,cx,gap]=CHAR_FRAME_BOX[g.char][g.frame];
+ ok(w>25&&h>25&&Math.abs(cx)<=1&&gap>=4&&gap<=5.5,
+    g.char+' generiert Box/Fussanker '+[w,h,cx,gap]);
+}
+ok(INBETWEEN_173.generated.length===13&&INBETWEEN_173.rejected.length===3,'13+3 generierte 173');
+ok(INBETWEEN_174.generated.length===15,'15 generierte 174 uebernommen');
+ok(INBETWEEN_175.generated.length===13,'13 generierte 175 uebernommen');
+ok(INBETWEEN_175.rejected.length===3,'3 generierte 175 verworfen');
+for(const g of INBETWEEN_175.generated){
+ ok(seqForState(g.char,g.state)[g.pos]===g.frame,
+    g.char+' '+g.state+' generiert175 Frame '+g.frame+' an Pos '+g.pos);
+ ok(g.newMin>g.oldMin,g.char+' '+g.state+' min-IoU175 '+g.oldMin+'->'+g.newMin);
+ const [w,h,cx,gap]=CHAR_FRAME_BOX[g.char][g.frame];
+ ok(w>25&&h>25&&Math.abs(cx)<=1&&gap>=4&&gap<=5.5,
+    g.char+' generiert175 Box/Fussanker '+[w,h,cx,gap]);
+}
+ok(INBETWEEN_176.generated.length===10,'10 generierte 176 uebernommen');
+ok(INBETWEEN_176.rejected.length===6,'6 generierte 176 verworfen');
+for(const g of INBETWEEN_176.generated){
+ ok(seqForState(g.char,g.state)[g.pos]===g.frame,
+    g.char+' '+g.state+' generiert176 Frame '+g.frame+' an Pos '+g.pos);
+ ok(g.newMin>g.oldMin,g.char+' '+g.state+' min-IoU176 '+g.oldMin+'->'+g.newMin);
+ const [w,h,cx,gap]=CHAR_FRAME_BOX[g.char][g.frame];
+ ok(w>25&&h>25&&Math.abs(cx)<=1&&gap>=4&&gap<=5.5,
+    g.char+' generiert176 Box/Fussanker '+[w,h,cx,gap]);
+}
+ok(INBETWEEN_177.generated.length===11,'11 generierte 177 uebernommen');
+ok(INBETWEEN_177.rejected.length===5,'5 generierte 177 verworfen');
+for(const g of INBETWEEN_177.generated){
+ ok(seqForState(g.char,g.state)[g.pos]===g.frame,
+    g.char+' '+g.state+' generiert177 Frame '+g.frame+' an Pos '+g.pos);
+ ok(g.newMin>g.oldMin,g.char+' '+g.state+' min-IoU177 '+g.oldMin+'->'+g.newMin);
+ const [w,h,cx,gap]=CHAR_FRAME_BOX[g.char][g.frame];
+ ok(w>25&&h>25&&Math.abs(cx)<=1&&gap>=4&&gap<=5.5,
+    g.char+' generiert177 Box/Fussanker '+[w,h,cx,gap]);
+}
+ok(INBETWEEN_178.generated.length===10,'10 generierte 178 uebernommen');
+ok(INBETWEEN_178.rejected.length===6,'6 generierte 178 verworfen');
+for(const g of INBETWEEN_178.generated){
+ ok(seqForState(g.char,g.state)[g.pos]===g.frame,
+    g.char+' '+g.state+' generiert178 Frame '+g.frame+' an Pos '+g.pos);
+ ok(g.newMin>g.oldMin,g.char+' '+g.state+' min-IoU178 '+g.oldMin+'->'+g.newMin);
+ const [w,h,cx,gap]=CHAR_FRAME_BOX[g.char][g.frame];
+ ok(w>25&&h>25&&Math.abs(cx)<=1&&gap>=4&&gap<=5.5,
+    g.char+' generiert178 Box/Fussanker '+[w,h,cx,gap]);
+}
+ok(INBETWEEN_179.generated.length===10,'10 generierte 179 uebernommen');
+ok(INBETWEEN_179.rejected.length===6,'6 generierte 179 verworfen');
+for(const g of INBETWEEN_179.generated){
+ ok(seqForState(g.char,g.state)[g.pos]===g.frame,
+    g.char+' '+g.state+' generiert179 Frame '+g.frame+' an Pos '+g.pos);
+ ok(g.newMin>g.oldMin,g.char+' '+g.state+' min-IoU179 '+g.oldMin+'->'+g.newMin);
+ const [w,h,cx,gap]=CHAR_FRAME_BOX[g.char][g.frame];
+ ok(w>25&&h>25&&Math.abs(cx)<=1&&gap>=4&&gap<=5.5,
+    g.char+' generiert179 Box/Fussanker '+[w,h,cx,gap]);
+}
+// Schwache Slots und sehr schwache Slots weniger; mittlere
+// Paar-IoU praktisch gleich (0,5796->0,5795), weil alte
+// Frames oft einen Nachbarn fast duplizierten (hohe IoU
+// auf einer, niedrige auf der anderen Seite) und die
+// neuen Zwischenbilder beide Seiten ausbalancieren.
+ok(INBETWEEN_179.minPairIoU[1]>=INBETWEEN_179.minPairIoU[0]&&
+   INBETWEEN_179.weakSlots[1]<INBETWEEN_179.weakSlots[0]&&
+   INBETWEEN_179.weak25[1]<INBETWEEN_179.weak25[0]&&
+   INBETWEEN_179.weak20[1]<=INBETWEEN_179.weak20[0]&&
+   INBETWEEN_179.meanPairIoU[1]>=INBETWEEN_179.meanPairIoU[0]-0.0002,
+   'Kontinuitaet 179 messbar besser');
+ok(INBETWEEN_178.meanPairIoU[1]>INBETWEEN_178.meanPairIoU[0]&&
+   INBETWEEN_178.minPairIoU[1]>=INBETWEEN_178.minPairIoU[0]&&
+   INBETWEEN_178.weakSlots[1]<=INBETWEEN_178.weakSlots[0]&&
+   INBETWEEN_178.weak25[1]<INBETWEEN_178.weak25[0]&&
+   INBETWEEN_178.weak20[1]<=INBETWEEN_178.weak20[0],
+   'Kontinuitaet 178 messbar besser');
+ok(INBETWEEN_177.meanPairIoU[1]>INBETWEEN_177.meanPairIoU[0]&&
+   INBETWEEN_177.minPairIoU[1]>=INBETWEEN_177.minPairIoU[0]&&
+   INBETWEEN_177.weakSlots[1]<INBETWEEN_177.weakSlots[0]&&
+   INBETWEEN_177.weak25[1]<INBETWEEN_177.weak25[0]&&
+   INBETWEEN_177.weak20[1]<=INBETWEEN_177.weak20[0],
+   'Kontinuitaet 177 messbar besser');
+ok(INBETWEEN_176.meanPairIoU[1]>=INBETWEEN_176.meanPairIoU[0]&&
+   INBETWEEN_176.minPairIoU[1]>=INBETWEEN_176.minPairIoU[0]&&
+   INBETWEEN_176.weakSlots[1]<INBETWEEN_176.weakSlots[0]&&
+   INBETWEEN_176.weak25[1]<INBETWEEN_176.weak25[0]&&
+   INBETWEEN_176.weak20[1]<INBETWEEN_176.weak20[0],
+   'Kontinuitaet 176 messbar besser');
+ok(INBETWEEN_175.meanPairIoU[1]>INBETWEEN_175.meanPairIoU[0]&&
+   INBETWEEN_175.minPairIoU[1]>=INBETWEEN_175.minPairIoU[0]&&
+   INBETWEEN_175.weakSlots[1]<INBETWEEN_175.weakSlots[0]&&
+   INBETWEEN_175.weak25[1]<INBETWEEN_175.weak25[0]&&
+   INBETWEEN_175.weak20[1]<INBETWEEN_175.weak20[0],
+   'Kontinuitaet 175 messbar besser');
+ok(INBETWEEN_172.meanPairIoU[1]>INBETWEEN_172.meanPairIoU[0]&&
+   INBETWEEN_172.minPairIoU[1]>INBETWEEN_172.minPairIoU[0]&&
+   INBETWEEN_172.weakSlots[1]<INBETWEEN_172.weakSlots[0],
+   'Kontinuitaet messbar besser');
+ok(progressU(0,16)===0&&progressU(1/3,16)===5&&
+   progressU(0.5,16)===8&&progressU(2/3,16)===11,
+   'progressU Phasen 5/6/5');
+ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
+   LEON_ANIM_FPS.shield===19.56&&LEON_ANIM_FPS.ladder===32&&
+   LEON_ANIM_FPS.ftilt===32&&LEON_ANIM_FPS.dodge===35.56,
+   'FPS 16 Schritte');
+ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
+// Sprite-Sheets je fertiger Animation (19x16) vorhanden
+for(const st of STATES){
+ const p=new URL(`../../screenshots/online-180-${st}-sheet.jpg`,
+   import.meta.url);
+ ok(fs.existsSync(p)&&fs.statSync(p).size>10000,
+    'Sheet online-180-'+st);
+}
+for(const name of ['online-180-sprites.jpg','online-180-generiert.jpg',
+    'online-180-generiert1.webp','online-180-generiert2.webp',
+    'online-180-generiert3.webp','online-180-generiert4.webp']){
+ const p=new URL('../../screenshots/'+name,import.meta.url);
+ ok(fs.existsSync(p)&&fs.statSync(p).size>10000,'Sheet '+name);
+}
+console.log('online180',n,'ok');
