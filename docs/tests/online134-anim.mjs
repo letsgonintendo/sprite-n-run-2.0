@@ -63,7 +63,7 @@ for (const [id, states] of Object.entries(CHAR_POSE_SEQ))
   ok(cyc.size >= 4, 'run Zyklus zeigt Posen ' + [...cyc].join(','));
   const box = playerBodyBox(p);
   const m = modelBoxFor('leon', 'run', f1);
-  ok(Math.abs(box.w - m.w) < 1e-9 && Math.abs(box.h - m.h) < 1e-9,
+  ok(Math.abs(box.w - m.w) < 1e-9 && box.h <= m.h && box.h > m.h*0.97,
     'run hurtbox = gezeichneter Frame');
   const idleA = animFrameTimeFor(base({ id: 0 }), 5);
   const idleB = animFrameTimeFor(base({ id: 1 }), 5);

@@ -4,7 +4,7 @@ import {seqForState,frameForState,CHAR_IDS,ASSET_VERSION,
  GAIT_SPEC,confirmPose,CONFIRM_SPEC,modelBoxFor}
  from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-189','Version');
+ok(ASSET_VERSION==='online-190','Version');
 // Kein Flackern: jede Sequenz nur eigene Bilder des States
 // (eigener Frame-Bereich oder generiertes eigenes
 // Zwischenbild 96+), logisch aufsteigend gehalten.
@@ -25,7 +25,7 @@ for(const id of CHAR_IDS)
 ok([0,2,4,6,8,10,12,14].map(i=>seqForState('leon','run')[i])
    .join()==='6,7,8,9,10,11,96,97','Leon Lauf Jogger 8 Posen');
 ok([0,2,4,6,8,10,12,14].map(i=>seqForState('leon','sprint')[i])
-   .join()==='12,13,14,15,16,17,98,99','Leon Sprint Sprinter 8 Posen online-189');
+   .join()==='12,13,14,15,16,17,98,99','Leon Sprint Sprinter 8 Posen online-190');
 ok(GAIT_SPEC.run.style==='jogger'&&
    GAIT_SPEC.sprint.style==='sprinter','Gait-Spec');
 ok(GAIT_SPEC.run.elbowsDeg===90,'Jogger Ellenbogen 90');

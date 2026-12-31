@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-189';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-190';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-189';
+  from './art.js?v=online-190';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -42,10 +42,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-189';
-import { directPad } from './direct-controller.js?v=online-189';
+  from './online.js?v=online-190';
+import { directPad } from './direct-controller.js?v=online-190';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-189';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-190';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -331,8 +331,8 @@ export const FIGHT = Object.freeze({
   // Rakete (Seite), Schraubenwirbel (hoch), Bombe (runter).
   // Niemals ueber den Schnellangriff-Knopf.
   attacks: Object.freeze({
-    jab: Object.freeze({ time: 0.78, windup: 0, active: 0.72, cooldown: 0.95 }), // Neutral LUFT: Spin-Kick 2 Paper-Tritte
-    uppercut: Object.freeze({ time: 0.42, windup: 0.10, active: 0.16, cooldown: 0.62 }), // Neutral BODEN: Uppercut diagonal
+    jab: Object.freeze({ time: 0.312, windup: 0, active: 0.288, cooldown: 0.38 }), // Neutral LUFT: Spin-Kick 2 Paper-Tritte
+    uppercut: Object.freeze({ time: 0.168, windup: 0.04, active: 0.064, cooldown: 0.248 }), // Neutral BODEN: Uppercut diagonal
     jab2: Object.freeze({ time: 0.30, windup: 0.07, active: 0.11, cooldown: 0.46 }),
     jab3: Object.freeze({ time: 0.42, windup: 0.12, active: 0.16, cooldown: 0.72 }),
     ftilt: Object.freeze({ time: 0.30, windup: 0.05, active: 0.12, cooldown: 0.48 }), // Seiten-Quick: kurzer schneller Ueberkopfhieb
@@ -1959,7 +1959,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Koerper-Lehnen Laufen/Sprint (Leon online-189): Arme
+// Koerper-Lehnen Laufen/Sprint (Leon online-190): Arme
 // gebeugt vor/zurueck (Jogger/Sprinter-Posen), Koerper
 // neigt sich in gehaltene Richtung nach vorne, ohne
 // Halten langsam zurueck. Schnelles Links/Rechts: Lean
@@ -2295,7 +2295,7 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
   // (AABB), Mitte wandert mit der Neigung (Hitbox=Sprite).
   const la = (_st === 'run' || _st === 'sprint')
     ? (pl.leanAngle || 0) : 0;
-  // online-189 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
+  // online-190 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
   const gb = gaitBobFor(_st,
     animFrameTimeFor(pl,pl._frameT||0,_st));
   const bh = model.h * gb.scaleY, bdy = gb.dy;
@@ -3066,10 +3066,12 @@ export function sideChopPose(p) {
 // bei beiden Tritten. Hinteres Bein angewinkelt, immer nur
 // halbe Reichweite (0,75, Peak 1). Hinten = wohin der
 // Character gerade nicht schaut (dreht mit der Paper-Drehung).
+// online-190 Neutral Quick 2,5x schneller (Leon):
+// alle Phasen 1/2,5, Schaden/Knockback unveraendert.
 export const NEUTRAL_KICK_SPEC = Object.freeze({
-  pause1: [0, 0.14], rotate1: [0.14, 0.36],
-  pause2: [0.36, 0.50], rotate2: [0.50, 0.72],
-  peakFrames: 0.08 });
+  pause1: [0, 0.056], rotate1: [0.056, 0.144],
+  pause2: [0.144, 0.20], rotate2: [0.20, 0.288],
+  peakFrames: 0.032, speedFactor: 2.5 });
 export function neutralKickPose(p) {
   const cfg = FIGHT.attacks.jab;
   const age = p?.attackKind === 'jab' && p.attackT > 0
@@ -3096,8 +3098,8 @@ export function neutralKickPose(p) {
   const depth = Math.sin(rot * Math.PI * 2);
   // Peak: wenige Frames nach Ausrichtungs-Beginn Flammen bis 2.
   const peakAge = kick === 1 ? age : age - S.pause2[0];
-  const peak = aligned && peakAge >= 0.02 &&
-    peakAge <= 0.02 + S.peakFrames;
+  const peak = aligned && peakAge >= 0.008 &&
+    peakAge <= 0.008 + S.peakFrames;
   const frontFactor = peak ? ATTACK_SPEC.neutralKickPeak
     : ATTACK_SPEC.neutralKickReach;
   const rearFactor = frontFactor * ATTACK_SPEC.neutralRearFactor;
@@ -10927,7 +10929,7 @@ export function step(state, inputs, dt) {
     // zurueckgelegter Strecke, nicht an state.t*Tempo - sonst
     // springen Beine bei jedem Tempo-/Richtungswechsel.
     if (p.grounded && !p.ducking)
-      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? 25 : 30); // online-189 schnellere/groessere Beinbewegung // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
+      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? 25 : 30); // online-190 schnellere/groessere Beinbewegung // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
     if (p.grounded && Math.abs(p.vx) > 120) {
       p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
       if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
@@ -12226,7 +12228,7 @@ if (typeof document !== 'undefined') {
         ? f * runAmp * (3 + LOCOMOTION_SPEC.sprintLean * sprintF) +
           Math.max(-3, Math.min(3, p.vx / 160)) * (1 - runAmp)
         : Math.max(-4, Math.min(4, p.vx / 140)) + f * 2 * sprintF;
-      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-189 langsam, kein Instant-Wechsel
+      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-190 langsam, kein Instant-Wechsel
       // Kampf: Anticipation gegen die Richtung, Key-Extreme
       // deutlich hinein, Overshoot in der Recovery - sofort,
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).

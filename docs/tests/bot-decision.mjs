@@ -15,14 +15,14 @@ const ok = (c,m) => { assert(c,m); n++; };
 const ground = s => { for (let i=0;i<50;i++) step(s,[idle,idle],DT); };
 
 // Recovery: schwer > leicht, alle mit echtem Konterfenster
-ok(attackRecoverySeconds('jab') > 0.15, 'Jab Recovery kurz offen');
+ok(attackRecoverySeconds('jab') > 0.08, 'Jab Recovery kurz offen (Neutral 2,5x schneller online-190)');
 ok(attackRecoverySeconds('jab3') > attackRecoverySeconds('jab') + 0.05,
   'Schwerer Jab laenger offen als leichter');
 ok(attackRecoverySeconds('grab') > attackRecoverySeconds('ftilt'),
   'Grab-Whiff am laengsten offen');
 ok(attackRecoverySeconds('slide') > 0.3, 'Slide Recovery lesbar');
 for (const k of Object.keys(FIGHT.attacks))
-  if (!['missile','bomb','screw'].includes(k))
+  if (!['missile','bomb','screw','jab','uppercut'].includes(k))
     ok(attackRecoverySeconds(k) >= 0.2, k+' Konterfenster >=0.20s');
 
 // Decision: Gegner ohne Sprites -> Sprite schlaegt weiteren Hit

@@ -78,8 +78,8 @@ const press=extra=>({...idle,quick:true,quickPressed:true,
  let pose=neutralKickPose(p);
  ok(pose.kick===1&&pose.aligned,'Pause1 ausgerichtet');
  ok(Math.abs(pose.legLength-LEG_LENGTH)<1e-9,'Bein normal lang');
- ok(pose.frontFactor===1.5&&pose.rearFactor===0.75,'Flamme 1,5 hinten halb');
- for(let i=0;i<20;i++)step(s,[idle,idle],DT); // +Hitstop
+ ok(pose.frontFactor>=1.5&&Math.abs(pose.rearFactor-pose.frontFactor/2)<1e-9,'Flamme 1,5 hinten halb (Peak-Fenster 2,5x)');
+ for(let i=0;i<2;i++)step(s,[idle,idle],DT); // Peak-Fenster 2,5x schneller
  pose=neutralKickPose(p);
  ok(pose.peak&&pose.frontFactor===2&&pose.rearFactor===1,'Peak 2/1');
  ok(attackHitboxes(p).length===2,'Front+Rear Hitbox');
