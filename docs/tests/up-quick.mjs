@@ -188,7 +188,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('sidewhirl extra ok');
 }
 
-// online-126 Spin-Ausrichtung
+// online-127 Spin-Ausrichtung
 {
  const diag=setup();diag.p.y-=240;diag.p.grounded=false;
  step(diag.s,[{...idle,up:true,right:true,quick:true,quickPressed:true},idle],DT);
@@ -232,7 +232,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('spin-orientation extra ok');
 }
 
-// online-126 Spin bis 45 Grad unter horizontal
+// online-127 Spin bis 45 Grad unter horizontal
 {
  ok(ATTACK_SPEC.spinDownDiagonalDeg===45&&
   ATTACK_SPEC.spinDownBufferDeg===44,'45 Grad runter, 44 Puffer');

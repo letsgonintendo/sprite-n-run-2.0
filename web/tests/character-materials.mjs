@@ -85,15 +85,15 @@ for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
      id + ': Extrempose segmentiert/opak');
 }
 console.log(`character-materials: ${n} checks ok, maxPortraitOps=${maxOps}`);
-// online-126
+// online-127
 import { MODEL_DETAIL } from '../src/art.js';
-ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-126 PBR Smash Realismus alle 19');
-ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-126 Paneele/Gelenke/Emissive/Sprung');
-console.log('model-detail online-126 ok');
+ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-127 PBR Smash Realismus alle 19');
+ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-127 Paneele/Gelenke/Emissive/Sprung');
+console.log('model-detail online-127 ok');
 
 import { LEON_SPRITE_SPEC } from '../src/art.js';
 import { playerBodyBox } from '../src/basic.js';
 ok(LEON_SPRITE_SPEC.hitW<60 && LEON_SPRITE_SPEC.hitboxIsContent && LEON_SPRITE_SPEC.drawW===116 && LEON_SPRITE_SPEC.scaleFixed,'Audit A Leon Hitbox = Inhalt, nicht 116 leer');
 const _lb=playerBodyBox({charId:'leon',x:100,y:0,w:36,h:96,face:1,grounded:true,vx:0});
-ok(Math.abs(_lb.w-47.1)<0.01 && Math.abs(_lb.h-106.9)<0.01 && Math.abs(_lb.y+_lb.h-96)<0.01,'Audit A Leon BodyBox Inhalt, Unterkante=Fussanker');
+ok(Math.abs(_lb.w-41.7)<0.01 && Math.abs(_lb.h-106.9)<0.01 && Math.abs(_lb.y+_lb.h-96)<0.01,'Audit A Leon BodyBox Inhalt, Unterkante=Fussanker');
 console.log('leon-hitbox audit-a ok');

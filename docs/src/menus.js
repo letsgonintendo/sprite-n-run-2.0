@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-126';
+import { MAPS } from './maps.js?v=online-127';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-126';
+  from './music.js?v=online-127';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-126';
+  from './device-tts.js?v=online-127';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets }
-  from './art.js?v=online-126';
+  from './art.js?v=online-127';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-126';
+  from './chat.js?v=online-127';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,7 +33,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-126';
+  from './online.js?v=online-127';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -52,13 +52,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-126';
+  from './autosave.js?v=online-127';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-126';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-127';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-126';
+  disconnectDirectController } from './direct-controller.js?v=online-127';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -4169,7 +4169,7 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineClientId='c'+Math.random().toString(36).slice(2,10),
   onlineRemoteClientId=null,
   selectedLobbyPlayerSlot=null;
-// Snapshot-Chunking (online-126): grosse Snapshots (>16 KB)
+// Snapshot-Chunking (online-127): grosse Snapshots (>16 KB)
 // gehen in <=12-KB-Chunks raus, Empfaenger reassembliert;
 // kleine/alte Einzel-Snapshots bleiben unveraendert.
 let onlineSnapshotChunkSeq=0;
@@ -4949,7 +4949,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-126'});
+    clientId:onlineClientId,version:'online-127'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -5218,7 +5218,7 @@ function handleOnlineMessage(msg){
   if(msg.cid&&onlineRemoteClientId&&
      msg.cid!==onlineRemoteClientId&&
      msg.type!=='hello'&&msg.type!=='room-full') return;
-  // Snapshot-Chunks (online-126) erst reassemblieren, dann
+  // Snapshot-Chunks (online-127) erst reassemblieren, dann
   // wie eine alte Einzel-Snapshot-Nachricht behandeln.
   // Unvollstaendige Assemblies verfallen per Timeout im
   // Reassembler; der naechste Snapshot/Snapshot-Request heilt.
@@ -8019,4 +8019,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-126',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-127',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

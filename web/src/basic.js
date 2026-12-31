@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-126';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-127';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -23,7 +23,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-126';
+  from './art.js?v=online-127';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -38,10 +38,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-126';
-import { directPad } from './direct-controller.js?v=online-126';
+  from './online.js?v=online-127';
+import { directPad } from './direct-controller.js?v=online-127';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-126';
+  bellGainFor } from './music.js?v=online-127';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -2775,7 +2775,7 @@ export function upWhirlVisual(p) {
   const zDeg = active
     ? (spinSide ? -spinSide * spinAngle : 180) : 0;
   const z = zDeg * Math.PI / 180;
-  const _mb = modelBoxFor(p?.charId, side ? 'sidewhirl' : 'upwhirl');
+  const _mb = modelBoxFor(p?.charId, 'idle'); // Koerpermasse vor Z-Rotation, Wirbel-Envelope waere quadratisch
   const modelW = _mb.w * Math.abs(scaleX);
   const modelH = _mb.h;
   const boundsW = Math.abs(modelW * Math.cos(z)) +
@@ -8531,7 +8531,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,
     cstickHeld:false,cstickHeavy:false };
   const stop = () => { input.left = input.right = false; };
-  me._botWaypoint = null; // online-126: nur aktueller Frame
+  me._botWaypoint = null; // online-127: nur aktueller Frame
   const faceFoe = () => {
     // Wie ein Mensch erst umdrehen (steuern), dann angreifen.
     if (Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face) {
@@ -9067,7 +9067,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     input.jump = true; input.jumpPressed = true; stop();
     return input;
   }
-  // Vertikal-Waypoints (online-126): Ziel deutlich hoeher/
+  // Vertikal-Waypoints (online-127): Ziel deutlich hoeher/
   // tiefer UND eine Plattform dazwischen -> Plattformkante
   // oder Leiter ansteuern, statt gegen Decke/Wand zu laufen
   // oder unter der Plattform zu springen. Nur Zielrouting
@@ -10692,7 +10692,7 @@ export function step(state, inputs, dt) {
     const bAntiAir = b.attackT > 0 && ['upswing','upwhirl','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
-    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-126: Spike-Opfer nicht stompen, Schaden erst Aufprall
+    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-127: Spike-Opfer nicht stompen, Schaden erst Aufprall
       a.y + a.h - bModel.y < 30 && a.y < bModel.y;
     const bStomp = !b.football && !bDair && !aAntiAir && !a.airSpikeImpact && b.vy > 120 &&
       b.y + b.h - aModel.y < 30 && b.y < aModel.y;
@@ -12381,7 +12381,7 @@ if (typeof document !== 'undefined') {
       // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
       if (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) {
         const foeW = foeFor(state, p);
-        // online-126 Lasso-Anker: Griff an der gemessenen
+        // online-127 Lasso-Anker: Griff an der gemessenen
         // Atlas-Greifhand (HAND_ANCHOR je Charakter), nicht
         // am Rig-Punkt daneben; Fussanker = y+h.
         const _ha = handAnchorFor(p.charId);
