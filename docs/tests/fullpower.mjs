@@ -3,7 +3,7 @@ import {FULLPOWER_SPEC,LEON_MOVE_AUDIT,CHAR_IDS,CHAR_ATLAS,atlasFor,decoKind,lan
 import {planSfxQueue,bellGainFor,SFX_EXTRA_SPEC} from '../src/music.js';
 assert.equal(FULLPOWER_SPEC.allCharacters,19);assert.equal(CHAR_IDS.length,19);
 assert.ok(Object.keys(LEON_MOVE_AUDIT).length>=16); // Audit A: tote Moves entferntassert.ok(FULLPOWER_SPEC.parallaxMax<0.5);
-assert.equal(FULLPOWER_SPEC.version,'online-158');
+assert.equal(FULLPOWER_SPEC.version,'online-159');
 assert.equal(FULLPOWER_SPEC.atlasCharacters,19);
 assert.equal(CHAR_ATLAS.transformAtlas,false); // ehrlich: 19 generierte Posen, 0 Transform (generiert, kein Rig/Mesh)
 assert.equal(FULLPOWER_SPEC.generatedPoseAtlases,19);
