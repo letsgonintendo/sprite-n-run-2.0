@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-134';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-135';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-134';
+  from './art.js?v=online-135';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-134';
-import { directPad } from './direct-controller.js?v=online-134';
+  from './online.js?v=online-135';
+import { directPad } from './direct-controller.js?v=online-135';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-134';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-135';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -380,7 +380,7 @@ export function attackRecoveryRemaining(p) {
   return p.recoveryT <= total + 1e-9 ? p.recoveryT : 0;
 }
 export const inAttackRecovery = p => attackRecoveryRemaining(p) > 0;
-// online-134 Frame-Phasen Atlas: Angriffs-Alter aus der echten
+// online-135 Frame-Phasen Atlas: Angriffs-Alter aus der echten
 // Phase, nicht aus cfg.time. cfg.time (attackT) endet vor der
 // Recovery (cooldown = Startup+Active+Recovery, MOVE_DATA):
 // vorher fiel die Animation/Hurtbox mitten in der Recovery
@@ -2126,15 +2126,33 @@ export function animProgressFor(p, state = null) {
     return p.pummelAnimT > 0
       ? clamp01(1 - p.pummelAnimT / 0.24) : 0.5;
   if (st === 'land') return clamp01(1 - (p.landPulse || 0));
-  // online-134: Zustands-Progress statt Weltzeit-Loop.
+  // online-135: Zustands-Progress statt Weltzeit-Loop.
   // Sprung/Fall/Wand folgen vy (Pose haelt am Apex statt
   // 14-fps-Zyklus durch 3 Frames), Hurt/Trinken/Essen ihren
   // Timern (einmal Lead->Key->Follow), Pound Schwebe->Sturz
   // (vorher rotierten alle 6 Frames inkl. Liegepose im
   // Schweben), Ducken/Schild/Kante halten ihre Pose.
   if (st === 'jump') return clamp01(1 + (p.vy || 0) / 900);
-  if (st === 'fall' || st === 'wall')
-    return clamp01((p.vy || 0) / 900);
+  if (st === 'fall') return clamp01((p.vy || 0) / 900);
+  // Wand (online-135): vy ist auf wallSlideSpeed (175)
+  // gedeckelt, vy/900 = max. 0,19 - der 2. Wall-Frame war
+  // nie sichtbar. Progress an der echten Rutsch-Skala.
+  if (st === 'wall')
+    return clamp01((p.vy || 0) / MOVE.wallSlideSpeed);
+  // KO/Launch/Respawn/Kante/Victory-Intermission (online-135):
+  // bisher Weltzeit-Loop (14 fps durch die Sequenz, Respawn
+  // flackerte Idle-Frames), jetzt einmal Lead->Key->Follow
+  // an den echten Timern, Victory haelt die Endpose.
+  if (st === 'ko') return clamp01(1 -
+    (p.coffinT || 0) / ATTACK_SPEC.coffinTime);
+  if (st === 'launch') return (p.knockFlightTotal || 0) > 0
+    ? clamp01(1 - (p.knockFlightT || 0) / p.knockFlightTotal)
+    : clamp01(Math.abs(p.vy || 0) / 900);
+  if (st === 'respawn') return clamp01(1 -
+    (p.respawnWaitT || 0) / RESPAWN_SPEC.seconds);
+  if (st === 'edge') return (p.edgePullT || 0) > 0
+    ? clamp01(1 - p.edgePullT / Math.max(0.001, p.edgePullDur || 1))
+    : 0;
   if (st === 'hurt') return clamp01(1 -
     Math.max(p.hitAnimT || 0, p.damageTintT || 0) / 0.30);
   if (st === 'drink') return clamp01(1 -
@@ -2142,11 +2160,11 @@ export function animProgressFor(p, state = null) {
   if (st === 'eat') return clamp01(1 - (p.eatT || 0) / 0.6);
   if (st === 'pound') return p.poundPhase === 'hover'
     ? clamp01(1 - (p.poundT || 0) / POUND_SPEC.hover) / 3 : 0.5;
-  if (st === 'duck' || st === 'shield' || st === 'edge') return 0;
+  if (st === 'duck' || st === 'shield') return 0;
   if (st === 'dizzy')
     return clamp01(1 - p.shieldBreakT / FIGHT.shield.breakStun);
-  if (st === 'victory' && (p.victoryT || 0) > 0)
-    return clamp01(1 - p.victoryT / ROUND_ANIM_SECONDS);
+  if (st === 'victory') return (p.victoryT || 0) > 0
+    ? clamp01(1 - p.victoryT / ROUND_ANIM_SECONDS) : 1;
   // Nur wenn der State wirklich der Angriff ist: Hurt/
   // Dodge/Ball/Hold haben eigene Progress-Quellen oben bzw.
   // Weltzeit-Loop, kein Angriffs-Progress im fremden State.
@@ -2163,7 +2181,7 @@ export function animProgressFor(p, state = null) {
 // kante = Physik-Unterkante (Fussanker), Ducken oben bei
 // y+DUCK_TOP. Ball/Whirl/Slide behalten ihre eigenen Formen,
 // Dodge schrumpft mit der Y-Spin-Skala wie das Bild.
-// Eine Frame-Zeit fuer Draw UND Hurtbox (online-134):
+// Eine Frame-Zeit fuer Draw UND Hurtbox (online-135):
 // Lauf/Sprint aus der Distanz-Phase (runPhase), Leiter aus
 // climbT, Idle je Spieler versetzt (kein Gleichschritt),
 // Rest Weltzeit. _frameT traegt weiter die Weltzeit.
@@ -2381,7 +2399,7 @@ export function foeFor(state, p) {
   const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
-  // online-134: Ziel-Scoring statt nur naechster Gegner:
+  // online-135: Ziel-Scoring statt nur naechster Gegner:
   // Sprite-Fuehrung und niedrige Prozent zaehlen mit.
   const score=pl=>Math.abs(loopDelta(px,pl.x+pl.w/2))
     +Math.abs((pl.y||0)-(p.y||0))*0.35
@@ -3059,7 +3077,7 @@ export function attackHitboxes(p) {
     : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
-  // online-134: Waffen-Spitze nicht vor sichtbarem Sprite
+  // online-135: Waffen-Spitze nicht vor sichtbarem Sprite
   const tipCap = ['ftilt','dash','upswing','jab2','jab3','uppercut']
     .includes(p.attackKind)
     ? modelBoxFor(p.charId, animStateFor(p)).w/2+2 : Infinity;
@@ -8532,7 +8550,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (now - (me._botLastPressT ?? -Infinity) <
         profile.inputInterval - 1e-9) {
       for (const k of pressKeys) input[k] = false;
-      // online-134: Held-Gegenstuecke auch loeschen, sonst
+      // online-135: Held-Gegenstuecke auch loeschen, sonst
       // latcht attackHeldPrev und Bot haengt ewig im Charge.
       for (const k of ['jump','quick','attack','special',
         'shield','grab','pound','ladder','sprint']) input[k]=false;
@@ -8594,7 +8612,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // erkennen das nur bei grosser Naehe, hohe rechnen den Weg
   // (inkl. Hoehe) gegen den Gegner und verweigern ihm die Sprite.
   const spriteDy = collect ? collect.y - (me.y + me.h / 2) : Infinity;
-  // online-134 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
+  // online-135 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
   // verloren gegen Luftlinie (vs9 6-10/8-5 statt 11-5,
   // 16 Seeds) - verworfen, Luftlinie bleibt.
   const routeCost=(dx,dy,vx)=>Math.hypot(dx,dy*1.25);
@@ -9256,7 +9274,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
       if (me._botCharge <= 0 && (foe.shielding && level >= 7 ||
-          // online-134 Deadlock: wrongWay Stufe>=8 speichert
+          // online-135 Deadlock: wrongWay Stufe>=8 speichert
           // statt ewig zu laden (228s-Stillstand im Audit)
           (wrongWay && level >= 8) || me._botCharge < -0.25)) {
         input.shield = true; input.shieldPressed = true; // speichern
@@ -9354,7 +9372,30 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botDetourFlip = -(me._botDetourFlip || 1);
     let dir = Math.sign(dx) || me._botDetourFlip;
     if (me.grounded && probeWall(me) === dir) dir = -dir;
-    me._botDetourT = level >= 10 ? 0.95 : 0.55 + level * 0.07; me._botDetourDir = dir;
+    // Detour-Eskalation (online-135): Retriggert der Detour
+    // zum 4. Mal binnen 7 s am selben Ort (<160 px), ist die
+    // Richtung nachweislich eine Sackgasse (Mushrooms
+    // Seed 319: Bot hing 26-45 s an Tile 55,26, Detour alle
+    // 2 s in dieselbe Richtung, Sprite nie erreicht). Stufe
+    // >=8 geht dann die andere Richtung um die Loop-Map und
+    // laeuft laenger (1,4 s), statt die Schleife zu wiederholen.
+    // A/B ehrlich: Eskalation ab 2./3. Trigger war aggregiert
+    // schlechter, ab 4. Trigger Seeds 201-232 vs5 17-10-5
+    // (Basis 16-9-7), vs9 14-13-5 (Basis 15-11-6), Seeds
+    // 101-116 praktisch Basis - Hang-Versicherung, kein
+    // Staerke-Beweis, Bot10 weiter nicht unbesiegbar.
+    const chainNear = (state.t || 0) - (me._botDetourChainT ?? -99) < 7 &&
+      Math.hypot(loopDelta(me._botDetourChainX ?? me.x, me.x),
+        me.y - (me._botDetourChainY ?? me.y)) < 160;
+    me._botDetourChain = chainNear ? (me._botDetourChain || 0) + 1 : 0;
+    if (!chainNear) {
+      me._botDetourChainX = me.x; me._botDetourChainY = me.y;
+    }
+    me._botDetourChainT = state.t || 0;
+    const escalate = level >= 8 && me._botDetourChain >= 3;
+    if (escalate) dir = -dir;
+    me._botDetourT = escalate ? 1.4
+      : level >= 10 ? 0.95 : 0.55 + level * 0.07; me._botDetourDir = dir;
     me._botDetourCd = 1.6; me._botStuckT = 0;
     if (me.grounded) { input.jump = true; input.jumpPressed = true; }
   }
@@ -12124,7 +12165,7 @@ if (typeof document !== 'undefined') {
           leg.foot = { x: hip.x + (i === 0 ? -11 : 11), y: y + p.h - 6 - Math.max(0, lift) * 1.5 };
         });
       }
-      // Kein Energie-Ring um den Koerper (online-134,
+      // Kein Energie-Ring um den Koerper (online-135,
       // keine Effekte im/am Koerper): der Schraubenwirbel
       // ist die Ball-Pose selbst, FX bleiben getrennt.
       // --- Futuristischer Character (Leon, Art-Overhaul):
@@ -12370,7 +12411,7 @@ if (typeof document !== 'undefined') {
       }
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
-      // Kein Squash/Stretch auf dem Atlas-Sprite (online-134):
+      // Kein Squash/Stretch auf dem Atlas-Sprite (online-135):
       // er skalierte das Bild bis ~9 % an der gemessenen
       // Frame-Hurtbox vorbei (Hitbox = Sprite). Landen/Hurt/
       // Ducken zeigen ihre Hocke schon in den Frames;
@@ -12533,7 +12574,7 @@ if (typeof document !== 'undefined') {
         else if (kind === 'upswing') segs.push([shoulder, elbow, hand]);
         else if (['ftilt','dash','uppercut'].includes(kind))
           // Schlagendes Glied = Waffenarm, nicht das Bein
-          // (online-134: Smear lief am falschen Glied).
+          // (online-135: Smear lief am falschen Glied).
           segs.push([shoulder, elbow, hand]);
         else if (['jab','dair'].includes(kind))
           for (const leg of legs) segs.push([hip, leg.knee, leg.foot]);
@@ -12602,7 +12643,7 @@ if (typeof document !== 'undefined') {
         ctx.restore();
       }
       drawCharacterBody(ctx, {
-        // Koerpermitte ohne Lean (online-134): Sprite-Mitte =
+        // Koerpermitte ohne Lean (online-135): Sprite-Mitte =
         // Hurtbox-Mitte; Lean bleibt Rig-/FX-Geometrie.
         design, f, cx: x + p.w / 2, y, drop: slide ? 0 : drop,
         hip: slide ? slide.hip : hip,

@@ -21,7 +21,7 @@ ok(ids.size === nodes.length, 'Knoten-IDs eindeutig');
 for (const v of nodes)
   ok(!v.parent || ids.has(v.parent),
     'Eltern vorhanden: ' + v.id + ' -> ' + v.parent);
-for (const id of ['online129', 'online132', 'online133', 'bot10-detour'])
+for (const id of ['online129', 'online132', 'online133', 'bot10-detour', 'online134', 'online135'])
   ok(ids.has(id), 'Knoten vorhanden: ' + id);
 for (const v of nodes)
   if (v.link && v.link.endsWith('.md'))

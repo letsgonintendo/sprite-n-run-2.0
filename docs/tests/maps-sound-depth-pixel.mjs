@@ -1,4 +1,4 @@
-// Maps/Sound-Runde (Basis online-134): Hintergrund-Tiefe je
+// Maps/Sound-Runde (Basis online-135): Hintergrund-Tiefe je
 // Ebene (eigener Horizont + vertikale Parallax), Level-
 // Elemente Untergrund (Kristall statt Nacht-Fallback),
 // Sound-Hierarchie als eine Quelle, Pixel-Sounds fuer
@@ -180,7 +180,7 @@ for (const [kind, spec] of Object.entries(PIXEL_SOUND_SPEC)) {
 ok(pixelSoundPlan('smash') === null &&
    pixelSoundPlan('jump') === null,
   'Kampf/Bewegung kein Pixel-Sound');
-// Tote Specs (Register seit online-134 bereinigt) auch aus
+// Tote Specs (Register seit online-135 bereinigt) auch aus
 // der Abspiel-Spec entfernt: kein coin3/itembox/chestclose.
 for (const dead of ['coin3', 'itembox', 'chestclose'])
   ok(!basic.includes(dead + ':['), 'tote Spec entfernt: ' + dead);

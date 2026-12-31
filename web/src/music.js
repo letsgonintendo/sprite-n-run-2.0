@@ -1397,10 +1397,17 @@ export function sfxPriorityFor(kind) {
   const k = String(kind || '');
   if (/ko|bell|coffin|death/.test(k)) return 7;
   // whipcrack = Grab-Treffer (Peitsche trifft), kein Whiff.
-  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack/.test(k)) return 6;
+  // shieldbreak/canstun (online-135): Schildbruch ist das
+  // Free-Hit-Fenster, Dosen-Stun ein Treffer - beide liefen
+  // ueber die shield-/Default-Regex auf Dodge-/Whiff-Stufe
+  // und wurden in voller Queue verdraengt.
+  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|stun/.test(k)) return 6;
   if (/missile|charge|screw|football|special|rocket/.test(k)) return 5;
   if (/bomb|explos|blast/.test(k)) return 4;
-  if (/dodge|shield|roll|spot|grab|throw/.test(k)) return 3;
+  // Belohnung (online-135): Coin/Sprite/Truhe ueber Whiff,
+  // sonst verdraengt ein Angriffs-Whoosh das Sprite-Signal.
+  // lasso = Grab-Familie (edgelasso war Whiff-Stufe).
+  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest/.test(k)) return 3;
   if (/whiff|swoosh|swing|spin/.test(k)) return 2;
   // triple = Triple-Jump, gehoert in die Jump-Stufe (war 2).
   if (/jump|triple|land|step|run|ladder/.test(k)) return 1;

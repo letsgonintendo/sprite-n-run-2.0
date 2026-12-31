@@ -1,4 +1,4 @@
-// online-134 Animation: alle 19 Atlanten/Posen geprueft,
+// online-135 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
