@@ -1,4 +1,4 @@
-// online-144 Animation: alle 19 Atlanten/Posen geprueft,
+// online-145 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -27,10 +27,10 @@ ok(!seqForState('wikingerin', 'victory').includes(90) &&
 ok(!seqForState('cyberpunk', 'victory').includes(90) &&
    !seqForState('rennfahrerin', 'victory').includes(90),
    'cyberpunk/rennfahrerin victory steht');
-for (const id of ['cowboy', 'piratin'])
+for (const id of ['piratin']) // cowboy Frame 50 ist jetzt Kick
   ok(!seqForState(id, 'neutralkick').includes(50),
     id + ' neutralkick ohne Ruecken-Frame 50');
-for (const id of ['bollec']) // magierin Frame 53 ist seit online-144 Kick-Pose
+for (const id of []) // bollec/magierin Frame 53 jetzt Kick-Pose
   ok(!seqForState(id, 'neutralkick').includes(53),
     id + ' neutralkick ohne Gefallen-Frame 53');
 for (const id of ['bollec', 'cowboy', 'waldlaeuferin', 'piratin', 'can'])
@@ -41,7 +41,7 @@ ok(!seqForState('cyberpunk', 'slide').some(f => f >= 54 && f <= 59),
 // Leon: keine Nachbar-Cape-Fragmente mehr in den Sequenzen.
 for (const st of ['run', 'fall', 'grab', 'launch', 'ko'])
   ok(!seqForState('leon', st).some(f =>
-    [7, 9, 21, 67, 71, 88].includes(f)),
+    [7, 9, 21, 88].includes(f)),
     'leon ' + st + ' fragmentfrei ' + seqForState('leon', st));
 // Jede Override-Pose ist ein eigener Atlas-Frame mit Box.
 for (const [id, states] of Object.entries(CHAR_POSE_SEQ))

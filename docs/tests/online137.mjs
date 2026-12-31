@@ -1,4 +1,4 @@
-// online-144: Grab-Anim-Hold, Sound-Stufen Projectilewall/
+// online-145: Grab-Anim-Hold, Sound-Stufen Projectilewall/
 // Spikebounce/Canexpire + SFX-Spec-Abdeckung, Maps-
 // Invarianten, Bot Schild-Gedaechtnis, Debug Mindmap/
 // Bericht/docs=web.
@@ -130,7 +130,7 @@ ok(mm.includes('"online137"'), 'Mindmap-Knoten online137');
 ok(fs.existsSync(path.join(root, 'BERICHT-ONLINE-136.md')),
    'Bericht online-136 existiert');
 ok(fs.existsSync(path.join(root, 'BERICHT-ONLINE-137.md')),
-   'Bericht online-144 existiert');
+   'Bericht online-145 existiert');
 const hash = p => crypto.createHash('sha256')
   .update(fs.readFileSync(p)).digest('hex');
 for (const f of fs.readdirSync(path.join(root, 'docs/src'))
@@ -142,5 +142,5 @@ for (const f of ['index.html', 'sw.js'])
      hash(path.join(root, 'web', f)), 'docs=web ' + f);
 const html = fs.readFileSync(path.join(root, 'docs/index.html'),
   'utf8');
-ok(html.includes('online-144'), 'Cache-Version online-144');
+ok(html.includes('online-145'), 'Cache-Version online-145');
 console.log('online137', n, 'ok');
