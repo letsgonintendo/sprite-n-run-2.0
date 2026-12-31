@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,LEON_ANIM_FPS,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-181','Version');
+ok(ASSET_VERSION==='online-182','Version');
 // Rest-States 16 Schritte, Key-Frames an fester Position,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
 const KEYS={idle:[[0,3,5,8,11,13],[0,1,2,3,4,5]],

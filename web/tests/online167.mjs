@@ -4,7 +4,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   modelBoxFor,ATTACK_INBETWEEN,CHAR_FRAME_BOX,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-181','Version');
+ok(ASSET_VERSION==='online-182','Version');
 // Echte Zwischenbilder: Angriffe 6 Key -> 16 Schritte,
 // Phasen 5/6/5, Zwischenbilder echte Atlas-Posen (nicht
 // Key-Frames), Recovery-Auslauf Idle statt Loop-Sprung.
