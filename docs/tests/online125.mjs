@@ -23,7 +23,7 @@ ok(sw.includes('assets-v6')&&sw.includes("v=online-"),'sw v3 cache-first');
 // single grip: art no longer draws grip
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 ok(!art.includes('drawLaserWhipGrip(ctx,P.backArm.hand'),'single grip');
-ok(art.includes("cell:id==='leon'?256:192"),'leon cell 256');
+ok(art.includes("cell:256"),'alle Zellen 256');
 // turn no shear
 const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
 ok(!basic.includes('depth * 0.045'),'no shear');

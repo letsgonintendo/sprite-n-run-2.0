@@ -1,0 +1,21 @@
+import assert from 'node:assert';import fs from 'node:fs';
+import {CHAR_ATLAS,CHAR_POSE_SEQ,FULLPOWER_SPEC,matchAssetSrcs} from '../src/art.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++};
+const ids=Object.keys(CHAR_ATLAS.perChar);ok(ids.length===19,'19 Atlanten');
+for(const id of ids){const a=CHAR_ATLAS.perChar[id];ok(a.cell===256,id+' Zelle 256');
+ const buf=fs.readFileSync(new URL('../'+a.src.split('?')[0],import.meta.url));
+ const w=1+(buf[24]|buf[25]<<8|buf[26]<<16),h=1+(buf[27]|buf[28]<<8|buf[29]<<16);
+ ok(w===2048&&h===3072,id+' Atlas 2048x3072 '+w+'x'+h);
+ ok(!fs.existsSync(new URL('../assets/chars/'+id+'.webp',import.meta.url)),id+' kein Standbild');}
+const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
+ok(!art.includes('renderImg(')&&!art.includes('const _pi'),'kein Standbild-Fallback Portrait');
+const srcs=matchAssetSrcs(null,ids);
+ok(srcs.length===19&&srcs.every(s=>s.includes('-atlas.webp')),'Preload nur Atlanten');
+ok(new Set(CHAR_POSE_SEQ.waldlaeuferin.dodge).size===6,'Waldlaeuferin Dodge rollt');
+ok(new Set(CHAR_POSE_SEQ.piratin.sprint).size===6,'Piratin Sprint 6 Phasen');
+ok(CHAR_POSE_SEQ.roboter.charge[0]===24&&CHAR_POSE_SEQ.wikingerin.charge[0]===24,'Charge Sammelpose');
+ok(CHAR_POSE_SEQ.cyberpunk.slide[0]===86&&CHAR_POSE_SEQ.cyberpunk.shield[0]===75,'Cyberpunk Slide/Shield');
+ok(!CHAR_POSE_SEQ.can.ftilt.includes(30)&&!CHAR_POSE_SEQ.mori.neutralkick.includes(48),'Victory/Rauch raus');
+ok(!CHAR_POSE_SEQ.bollec.upwhirl.includes(78),'Bollec Wirbel ohne Effektframe');
+ok(FULLPOWER_SPEC.effectsSeparate&&FULLPOWER_SPEC.hitboxEqualsSprite&&FULLPOWER_SPEC.scaleFixed,'Fullpower Flags');
+console.log('online144',n,'ok');

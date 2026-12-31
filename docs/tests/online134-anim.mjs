@@ -1,4 +1,4 @@
-// online-143 Animation: alle 19 Atlanten/Posen geprueft,
+// online-144 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -30,7 +30,7 @@ ok(!seqForState('cyberpunk', 'victory').includes(90) &&
 for (const id of ['cowboy', 'piratin'])
   ok(!seqForState(id, 'neutralkick').includes(50),
     id + ' neutralkick ohne Ruecken-Frame 50');
-for (const id of ['bollec']) // magierin Frame 53 ist seit online-143 Kick-Pose
+for (const id of ['bollec']) // magierin Frame 53 ist seit online-144 Kick-Pose
   ok(!seqForState(id, 'neutralkick').includes(53),
     id + ' neutralkick ohne Gefallen-Frame 53');
 for (const id of ['bollec', 'cowboy', 'waldlaeuferin', 'piratin', 'can'])

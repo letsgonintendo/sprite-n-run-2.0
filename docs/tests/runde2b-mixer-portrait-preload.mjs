@@ -74,7 +74,7 @@ ok(!art.includes('(bl.frac - 0.55) / 0.45') &&
   'Atlas-Zeichnen ohne Crossfade-Alpha, ein Frame');
 
 // --- Portrait: Trim Spielerfarbe + Idle-Bob mit t ---
-ok(art.includes('trimSilhouette(d.id, _pi, trim)') &&
+ok(art.includes("trimSilhouette(d.id + ':atlas', _af, trim)") &&
    art.includes('PLAYER_TRIM[playerId]'),
   'Render-Portrait mit Trim in Spielerfarbe');
 ok(art.includes('pers.idleBob * (0.5 + 0.5 *') &&
@@ -99,11 +99,11 @@ const srcs = matchAssetSrcs('flowers', ['leon', 'mori', 'leon', 'nope']);
 ok(srcs.includes('assets/bg/meadow.webp'), 'BG der Map (flowers->meadow)');
 ok(srcs.some(s=>s.startsWith('assets/chars/leon-atlas.webp')) &&
    srcs.some(s=>s.startsWith('assets/chars/mori-atlas.webp')) &&
-   srcs.some(s=>s.startsWith('assets/chars/leon.webp')),
-  'Atlas + Renderbild der gewaehlten Charaktere');
-ok(srcs.length === 5, 'Preload dedupliziert, Unbekannte raus: ' + srcs);
+   !srcs.some(s=>/assets\/chars\/(leon|mori)\.webp/.test(s)),
+  'nur Atlas, kein Standbild der gewaehlten Charaktere');
+ok(srcs.length === 3, 'Preload dedupliziert, Unbekannte raus: ' + srcs);
 ok(matchAssetSrcs(null, []).length === 0 &&
-   matchAssetSrcs('gibtsnicht', ['can']).length === 2,
+   matchAssetSrcs('gibtsnicht', ['can']).length === 1,
   'Random/unbekannte Map: nur Charaktere');
 ok(preloadMatchAssets({ deco: 'underground', characters: ['can'] })
   .includes('assets/bg/underground.webp'),
