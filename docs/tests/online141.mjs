@@ -1,0 +1,33 @@
+import fs from 'node:fs'; import assert from 'node:assert';
+const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
+const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
+assert.match(art,/ASSET_VERSION='online-141'/);
+assert.match(art,/atlas\.webp\?v=\$\{ASSET_VERSION\}/);
+assert.match(art,/w!==e\.cell\*8\|\|h!==e\.cell\*12/);
+assert.match(art,/genau EIN Koerper/);
+assert.doesNotMatch(art,/const _ri = !P\.miniVariant && renderImg/);
+assert.match(sw,/assets-v5/);
+assert.doesNotMatch(sw,/cache\.match\(e\.request, \{ ignoreSearch: true \}\)/);
+// online-141: Portrait aus Atlas, keine Standbild-Textur
+assert.match(art,/Portrait = Atlas-Idle-Frame/);
+assert.match(art,/atlasFrameCanvas\(d\.id, 0\)/);
+const m=await import('../src/art.js');
+// alle 19: Frame-Boxen gemessen, kein Inhalt an Zellkante (Cut), Hoehen plausibel
+for(const id of m.CHAR_IDS){
+  assert.equal(m.CHAR_FRAME_BOX[id].length,96,id);
+  assert.equal(m.CHAR_STATE_BOX[id].length,39,id);
+  for(const [w,h,cx,gap] of m.CHAR_FRAME_BOX[id]){
+    assert.ok(w>10&&w<=112&&h>15&&h<=112,`${id} box ${w}x${h}`);
+    assert.ok(Math.abs(cx)<=8,`${id} cx ${cx}`);
+    assert.ok(gap>=0&&gap<=20,`${id} gap ${gap}`);
+  }
+  for(const st of m.CHAR_STATE_ORDER){
+    const f=m.frameForState(id,st,1.3,0.5);
+    assert.ok(f>=0&&f<96,`${id} ${st} ${f}`);
+  }
+}
+// Audit-Sequenzen: keine Idle-Frames im Lauf der Problemfaelle
+assert.deepEqual([...m.seqForState('bollec','run')],[10,8,9,10,11,9]);
+assert.deepEqual([...m.seqForState('cyberpunk','duck')],[72]);
+assert.deepEqual([...m.seqForState('leon','sprint')],[8,10,11,10,8,11]);
+console.log('online141 ok');

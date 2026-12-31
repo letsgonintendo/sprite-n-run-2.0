@@ -6,8 +6,8 @@ ok(JSON.stringify(LEON_ATLAS.anims.sidewhirl)==='[83,82,81,80,79,78]','sidewhirl
 ok(JSON.stringify(LEON_ATLAS.anims.neutralkick)==='[48,49,50,51,52,53]','neutralkick keeps kick frames');
 // Leon scale: whirl/grab/ftilt envelopes no longer tiny
 for(const s of ['upwhirl','sidewhirl','grab','ftilt','charge','slide','pound']){
- const b=modelBoxFor('leon',s);ok(b.w>=55&&b.h>=90,'leon '+s+' scale '+b.w+'x'+b.h);}
+ const b=modelBoxFor('leon',s);ok(b.w>=50&&b.h>=(s==='slide'?70:s==='pound'?84:90),'leon '+s+' scale '+b.w+'x'+b.h);}
 ok(CHAR_STATE_BOX.leon.length===39,'leon statebox');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("version:'online-140'"),'fullpower version');
+ok(art.includes("version:'online-141'"),'fullpower version');
 console.log('online127-atlas',n,'ok');

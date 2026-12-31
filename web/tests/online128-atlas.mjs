@@ -13,10 +13,10 @@ for(const id of ids){
 }
 // Cowboy/Wikingerin Kernfaelle
 ok(JSON.stringify(GRAB_POSE_SPEC.cowboy)==='[67,48,66,66,48,67]','cowboy grab no cape ball');
-ok(JSON.stringify(GRAB_POSE_SPEC.wikingerin)==='[46,38,37,37,38,46]','wikingerin grab no axe swing');
+ok(JSON.stringify(GRAB_POSE_SPEC.wikingerin)==='[50,51,51,51,50,50]','wikingerin grab no axe swing');
 const duck=modelBoxFor('cowboy','duck'),shield=modelBoxFor('cowboy','shield');
 ok(shield.h>=85,'cowboy shield guard not hat blob '+shield.h);
 ok(duck.h===54,'cowboy duck scaled');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("version:'online-140'"),'fullpower version');
+ok(art.includes("version:'online-141'"),'fullpower version');
 console.log('online128-atlas',n,'ok');
