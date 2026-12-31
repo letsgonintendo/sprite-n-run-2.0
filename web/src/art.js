@@ -416,7 +416,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-191';
+export const ASSET_VERSION='online-192';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -639,7 +639,7 @@ export const LEON_STATE_BOX=Object.freeze(Object.fromEntries(
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Bollec Neutralkick 84,7x105,6 -> 91,1x105,6; Astronaut Neutralkick 82,5x104,7 -> 97x111,5; Astronaut Duck 70,2x86,1 -> 87,5x86,1; Ninja Uppercut 92x111 -> 92x111,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
-// online-191: CHAR_STATE_BOX Envelope aller 16-Schritt-
+// online-192: CHAR_STATE_BOX Envelope aller 16-Schritt-
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Can Dodge 81,1x104,2 -> 79,3x104,2; Bollec Slide 77x103,3 -> 85,6x103,3; Bollec Dodge 73x103,3 -> 68,9x103,3; Cyberpunk Duck 79,3x106,5 -> 91,1x106,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
@@ -1387,7 +1387,7 @@ export const INBETWEEN_184=Object.freeze({
  weakSlots:Object.freeze([414,410]),
  weak25:Object.freeze([21,18]),
  weak20:Object.freeze([1,1])});
-// online-191 generierte Zwischenbilder (13./14./15.
+// online-192 generierte Zwischenbilder (13./14./15.
 // Atlas-Zeile, Frames 96+) mit min-IoU alt->neu;
 // verworfene Generierungen, bei denen der Atlas
 // besser war (Cyberpunk Hurt, Rennfahrerin Ftilt, Roboter Neutralkick, Rennfahrerin Neutralkick, Cyberpunk Neutralkick, Waldlaeuferin Slide, Ninja Upswing).
@@ -1413,8 +1413,8 @@ const MOVE_KEYS=Object.freeze({run:[6,7,8,9,10,11],
  grab:[66,67,68,69,70,71],slide:[54,55,56,57,58,59],
  dodge:[78,79,80,81,82,83],jump:[18,19,20],fall:[21,22,23]});
 const _seqCache=new Map();
-const IDLE_SEQ=Object.freeze([0]); // online-191
-// online-191 (Leon): Bilder nicht flackern, logisch
+const IDLE_SEQ=Object.freeze([0]); // online-192
+// online-192 (Leon): Bilder nicht flackern, logisch
 // aufeinander, fluessige Bewegung ALLE Animationen.
 // Ursache Flackern: Zwischenbilder waren naechste
 // Silhouetten aus FREMDEN States (Lauf enthielt Ziel-/
@@ -1443,33 +1443,98 @@ export const OWN_SEQ=Object.freeze({
  drink:_seq(93,94,95),eat:_seq(93,94),wall:_seq(18,19),
  land:_seq(72,73),edge:_seq(66,67),respawn:_seq(0),
  upwhirl:_seq(0),sidewhirl:_seq(0)});
-// Bein-Tiefenordnung (Leon online-191): beide Beine
-// dieselbe Gang-Animation, um einen halben Zyklus
-// versetzt. Vorderes (kameranahes) Bein immer vorne und
-// von der Aussenseite sichtbar (hell), hinteres Bein
-// immer dahinter und von der Innenseite (dunkler/rot,
-// teilweise verdeckt). Kein falsches Bein vorne.
+// Bein-Tiefenordnung (Leon online-191/192): Zwei
+// getrennte Begriffe, die nicht vermischt werden:
+// 1) Schrittposition vorne/hinten wechselt laufend.
+// 2) Tiefenidentitaet Vordergrund/Hintergrund bleibt
+//    innerhalb einer Blickrichtung fest. Das Nahbein
+//    (Aussenseite, hell) bleibt immer Vordergrund und
+//    ueberdeckt bei Ueberlappung das Fernbein
+//    (Innenseite, dunkler), auch wenn das Nahbein gerade
+//    hinten und das Fernbein gerade vorne ist. Erst die
+//    Umdreh-Kante zeigt die andere Koerperhaelfte; dann
+//    ist deren Nahbein der feste Vordergrund.
+// Beide Beine: dieselbe Animation, halber Zyklus
+// versetzt. Jedes Bein folgt kontinuierlich vorne ->
+// Standphase nach hinten (Fuss flach, Oberkoerper
+// ueberholt, Ferse/Zehenspitzen) -> hinten angewinkelt
+// -> Schwungphase zurueck nach vorne. Kein Zurueck-
+// springen von hinten direkt in die Frontpose.
+export const LEG_STRIDE_CYCLE=Object.freeze([
+ Object.freeze({phase:0,position:'front',segment:'stance-front-to-back',knee:'slightly-bent',foot:'flat-contact'}),
+ Object.freeze({phase:0.25,position:'passing',segment:'stance-front-to-back',knee:'bent-under-body',foot:'flat-under-body'}),
+ Object.freeze({phase:0.5,position:'back',segment:'stance-front-to-back',knee:'nearly-straight',foot:'toe-off'}),
+ Object.freeze({phase:0.75,position:'return',segment:'swing-back-to-front',knee:'bent',foot:'lifted-returning'})]);
+export function legStridePose(phase=0){
+ const u=((phase%1)+1)%1;
+ const segment=u<0.5?'stance-front-to-back':'swing-back-to-front';
+ const position=u<0.125||u>=0.875?'front':u<0.375?'passing':u<0.625?'back':'return';
+ return {phase:u,position,segment,
+  // +1 = Fuss ganz vorne, -1 = ganz hinten; stetig,
+  // daher vorne->hinten und angewinkelt zurueck.
+  footForward:Math.cos(u*Math.PI*2),
+  kneeBend:segment==='swing-back-to-front'
+   ?Math.sin((u-0.5)*Math.PI*2):Math.sin(u*Math.PI)*0.45,
+  footContact:u<0.5};}
 export const GAIT_LEG_LAYERS=Object.freeze({
  sameAnimation:true,phaseOffset:0.5,phaseOffsetSteps:8,
- frontLeg:Object.freeze({layer:'front',surface:'outside',
-  depth:3,brightness:1}),
- rearLeg:Object.freeze({layer:'rear',surface:'inside',
-  depth:1,brightness:0.62}),
- depthOrder:Object.freeze(['rearLegInside','cape','torso',
-  'frontLegOutside','frontArm'])});
+ fixedDepthIdentity:true,depthSwapsWithStride:false,
+ foregroundOccludesBackground:true,
+ cycle:LEG_STRIDE_CYCLE,
+ nearLeg:Object.freeze({identity:'near',layer:'foreground',
+  surface:'outside',depth:3,brightness:1}),
+ farLeg:Object.freeze({identity:'far',layer:'background',
+  surface:'inside',depth:1,brightness:0.62}),
+ // Kompatibilitaets-Aliase: front/rear meinen hier nur
+ // die feste Tiefenlage, NICHT die Schrittposition.
+ frontLeg:Object.freeze({identity:'near',layer:'front',
+  surface:'outside',depth:3,brightness:1}),
+ rearLeg:Object.freeze({identity:'far',layer:'rear',
+  surface:'inside',depth:1,brightness:0.62}),
+ depthOrder:Object.freeze(['farLegInside','cape','torso',
+  'nearLegOutside','frontArm']),
+ legacyDepthOrder:Object.freeze(['rearLegInside','cape',
+  'torso','frontLegOutside','frontArm'])});
 export function gaitLegLayersFor(charId,state='run',t=0,face=1){
  const seq=seqForState(charId,state);
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  const u=((t*fps)%seq.length+seq.length)%seq.length;
  const i=Math.floor(u)%seq.length;
- const rear=(i+GAIT_LEG_LAYERS.phaseOffsetSteps)%seq.length;
- return {state,face:face<0?-1:1,phase:u/seq.length,
-  frontLeg:{...GAIT_LEG_LAYERS.frontLeg,frame:seq[i],
-   phase:u/seq.length},
-  rearLeg:{...GAIT_LEG_LAYERS.rearLeg,frame:seq[rear],
-   phase:((u+GAIT_LEG_LAYERS.phaseOffsetSteps)%seq.length)/seq.length},
+ const far=(i+GAIT_LEG_LAYERS.phaseOffsetSteps)%seq.length;
+ const nearPhase=u/seq.length;
+ const farPhase=((u+GAIT_LEG_LAYERS.phaseOffsetSteps)%seq.length)/seq.length;
+ const nearLeg={...GAIT_LEG_LAYERS.nearLeg,frame:seq[i],
+  phase:nearPhase,stride:legStridePose(nearPhase)};
+ const farLeg={...GAIT_LEG_LAYERS.farLeg,frame:seq[far],
+  phase:farPhase,stride:legStridePose(farPhase)};
+ return {state,face:face<0?-1:1,phase:nearPhase,
+  nearLeg,farLeg,
+  // Aliase fuer aeltere Aufrufer/Tests.
+  frontLeg:{...nearLeg,layer:'front'},
+  rearLeg:{...farLeg,layer:'rear'},
+  fixedDepthIdentity:true,depthSwapsWithStride:false,
+  foregroundOccludesBackground:true,
   depthOrder:GAIT_LEG_LAYERS.depthOrder};}
-// Umdreh-Animation (Leon online-191): eigene Drehframes
+// Feste Bein-Tiefenidentitaet fuer ALLE Animationen:
+// Gang/Ladder nutzt die Gegenphase fuer das Fernbein;
+// andere States haben ihre Beinpose im Frame gebacken,
+// werden aber in derselben Reihenfolge Fernbein ->
+// Koerper -> Nahbein gezeichnet, nie umgekehrt.
+export function legLayersForState(charId,state='idle',t=0,face=1,frame=null){
+ if(state==='run'||state==='sprint'||state==='ladder')
+  return gaitLegLayersFor(charId,state==='ladder'?'run':state,t,face);
+ const f=frame??frameForState(charId,state,t);
+ const nearLeg={...GAIT_LEG_LAYERS.nearLeg,frame:f,phase:0,
+  stride:legStridePose(0)};
+ const farLeg={...GAIT_LEG_LAYERS.farLeg,frame:f,phase:0.5,
+  stride:legStridePose(0.5)};
+ return {state,face:face<0?-1:1,phase:0,nearLeg,farLeg,
+  frontLeg:{...nearLeg,layer:'front'},
+  rearLeg:{...farLeg,layer:'rear'},
+  fixedDepthIdentity:true,depthSwapsWithStride:false,
+  foregroundOccludesBackground:true,
+  depthOrder:GAIT_LEG_LAYERS.depthOrder};}
+// Umdreh-Animation (Leon online-192): eigene Drehframes
 // im Leon-Atlas (100 Idle rechts/Greifarm vorne, 101 Idle
 // links/Kanonenarm vorne, 102 Lauf rechts/Greifarm vorne,
 // 103 Lauf links/Kanonenarm vorne). Gemeinsame Y-Achse/
@@ -1561,24 +1626,26 @@ export function seqForState(charId,state='idle'){
 // gleiche Zyklusdauer wie vorher 6 Frames), nicht Weltzeit -
 // sonst skaten die Fuesse (Atlas 16/20 fps gegen Gang
 // 8/12,6 fps bei Tempo) und alle Spieler laufen synchron.
-// online-191 mehr Frames zwischen den Beinen (Leon):
+// online-192 mehr Frames zwischen den Beinen (Leon):
 // Gang-Zwischenbild nur in der Beinzone - naechstes
 // logisches Gangbild wird mit Alpha=frac in die untere
 // Koerperhaelfte eingeblendet, Oberkoerper/Arme bleiben
 // opak ein Bild. So entstehen Zwischen-Beinpositionen
 // (Kontakt->Passing->Abstoss) statt Sprung je Pose.
 export const GAIT_INBETWEEN=Object.freeze({legBandTop:0.45,
- states:Object.freeze(['run','sprint']),upperBodyOpaque:true});
+ states:Object.freeze(['run','sprint','ladder']),
+ upperBodyOpaque:true,farBeforeBody:true,
+ nearAfterBody:true,wholeNextFrameOverBody:false});
 export function gaitBlendFor(charId,state,t=0){
  const seq=seqForState(charId,state);
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  const u=((t*fps)%seq.length+seq.length)%seq.length;
  const i=Math.floor(u)%seq.length;
- return {frame:seq[i],next:seq[(i+1)%seq.length],frac:u-i,seq};}
+ return {frame:seq[i],next:seq[(i+1)%seq.length],frac:u-i,seq,index:i};}
 export function gaitFrameTime(state,phase=0,charId='leon'){
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  return phase*16/(Math.PI*2*fps);}
-// online-191 Bodenkontakt statt Schweben (Leon): Sprint
+// online-192 Bodenkontakt statt Schweben (Leon): Sprint
 // hatte nur 4 Posen x 4 Schritte, alle unten buendig
 // verankert = eingeklappte Beine schwebten. Jetzt 8
 // Sprint-Posen (Kontakt/Down/Passing/Abstoss/Flug je
@@ -1595,7 +1662,7 @@ export const GAIT_BOB_SPEC=Object.freeze({
  sprintFlight:'brief-between-steps',realJump:false,
  armSwing:'diagonal-fore-back',elbowsDeg:90,
  cannonArmSwings:true,sprintPoses:8,noPunch:true});
-// online-191 Gewichtsverlagerung (Leon): Lauf IMMER ein
+// online-192 Gewichtsverlagerung (Leon): Lauf IMMER ein
 // Fuss am Boden (dy nie <0, keine Flugphase): flacher
 // Kontakt -> Gewicht sinkt -> Oberkoerper ueberholt den
 // stehenden Fuss -> Ferse hoch bis Zehenspitzen ->
@@ -1686,7 +1753,7 @@ export function progressU(progress,len){
  return p<1/3?p*15:p<2/3?5+(p-1/3)*18:11+(p-2/3)*15;}
 export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=null){
  const seq=seqForState(charId,state);
- // online-191: Ball keine dedizierte Dreh-Animation -
+ // online-192: Ball keine dedizierte Dreh-Animation -
  // ein Frame, Drehung nur Textur ueber ballSpin.
  if(state==='ball')return 78;
  if(state==='screw'&&Number.isFinite(ballSpin)){
@@ -1759,7 +1826,7 @@ export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,
 // 16/21,33=0,75s, Shield 16/19,56~0,82s, Ladder
 // 16/32=0,5s), Gait distanzbasiert 16 Schritte.
 export const LEON_ANIM_FPS=Object.freeze({idle:0,run:21.33,sprint:26.67,jab:60,side:24,upper:24,slam:21.33,spin:26.67,slide:24.89,grab:28.44,dodge:35.56,duck:0,shield:0,ladder:32,victory:10.67,drink:10.67,hurt:24.89,wall:17.78,ball:0,screw:35.56,pound:24.89,ftilt:32,uppercut:80,upswing:32,neutralkick:80,charge:32,default:18.67});
-// online-191 Idle (Leon): NUR Idle, keine Zuckungen.
+// online-192 Idle (Leon): NUR Idle, keine Zuckungen.
 // Vorher sprang Idle bei 12,44 fps durch 16 fremde Posen
 // (Victory/Drink/Shield/Grab/Charge aus STATE_INBETWEEN).
 // Jetzt: genau EIN Idle-Frame (0, Helm/Koerperteile immer
@@ -1778,7 +1845,7 @@ export function idlePose(t=0){
   return {frame:IDLE_SPEC.frame,dip,
     scaleY:1-(1-IDLE_SPEC.kneeScaleYMin)*dip,
     rot:IDLE_SPEC.swayRad*Math.sin(ph+0.6)};}
-// online-191 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
+// online-192 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
 // Charakter dreht sich (Paper-360 um die gemeinsame
 // Mittelachse, andere Koerperhaelfte nach der Kante),
 // Kamera bleibt in Position: Mitte, Boden und Skalierung
@@ -1866,37 +1933,48 @@ function drawRenderCharacter(ctx, P, img) {
   // Koerper in lokalen Koordinaten (0,0 = Bildmitte unten).
   const drawBody = (g) => { // ganzes Frame als EIN Koerper
     const frame = _frame; // Draw=Hurtbox-Frame, Grab-Pose je Charakter
-    // Hinteres Bein (Innenseite, dunkler) aus derselben
-    // Gang-Animation um halben Zyklus versetzt HINTER dem
-    // Koerper; vorderes Bein (Aussenseite) steht im
-    // Hauptframe vorne (Leon online-191). Nur Beinzone,
-    // auf Frame-Box geclippt = Hitbox bleibt Sprite.
-    if(_turnFrame==null &&
-        GAIT_INBETWEEN.states.includes(P.animState)){
-      const layers=gaitLegLayersFor(d.id,P.animState,t,f);
-      const rear=layers.rearLeg.frame;
-      if(rear!==frame){
-        g.save();g.beginPath();
-        g.rect(-W/2,-H*GAIT_INBETWEEN.legBandTop,W,H*GAIT_INBETWEEN.legBandTop);
-        g.clip();g.globalAlpha=0.55;
-        try{g.filter='brightness(0.62) saturate(0.75)';}catch{}
-        g.drawImage(atlas,(rear%8)*atlasCell,
-          Math.floor(rear/8)*atlasCell,atlasCell,atlasCell,-W/2,-H,W,H);
-        g.restore();}}
+    const drawLegBand=(legFrame,alpha,filter=null)=>{
+      if(legFrame==null)return;
+      g.save();g.beginPath();
+      g.rect(-W/2,-H*GAIT_INBETWEEN.legBandTop,W,
+        H*GAIT_INBETWEEN.legBandTop);
+      g.clip();g.globalAlpha=alpha;
+      if(filter)try{g.filter=filter;}catch{}
+      g.drawImage(atlas,(legFrame%8)*atlasCell,
+        Math.floor(legFrame/8)*atlasCell,atlasCell,atlasCell,
+        -W/2,-H,W,H);
+      g.restore();};
+    const gait=GAIT_INBETWEEN.states.includes(P.animState);
+    const layers=legLayersForState(d.id,P.animState||'idle',
+      t,f,frame);
+    const bl=gait?gaitBlendFor(d.id,
+      P.animState==='ladder'?'run':P.animState,t):null;
+    // 1) Fernbein/Hintergrund immer zuerst. Im Gang aus
+    // derselben Animation um halben Zyklus versetzt,
+    // dunkler/Innenseite. Sein Zwischenbild ebenfalls
+    // nur hier hinten, nie ueber den Koerper.
+    if(gait&&_turnFrame==null){
+      if(layers.farLeg.frame!==frame)
+        drawLegBand(layers.farLeg.frame,0.4,
+          'brightness(0.62) saturate(0.75)');
+      if(bl&&bl.next!==bl.frame&&bl.frac>0.02){
+        const farNext=bl.seq[(bl.index+1+
+          GAIT_LEG_LAYERS.phaseOffsetSteps)%bl.seq.length];
+        if(farNext!==layers.farLeg.frame)
+          drawLegBand(farNext,Math.min(0.2,bl.frac*0.35),
+            'brightness(0.62) saturate(0.75)');}}
+    // 2) Koerper/Hauptframe opak.
     g.drawImage(atlas, (frame % 8) * atlasCell,
       Math.floor(frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
-    // Zwischen-Beinposition: naechstes logisches Gangbild
-    // nur schwach in der Beinzone (kein Ghosting oben).
-    if(_turnFrame==null &&
-        GAIT_INBETWEEN.states.includes(P.animState)){
-      const bl=gaitBlendFor(d.id,P.animState,t);
-      if(bl.next!==bl.frame&&bl.frac>0.02){
-        g.save();g.beginPath();
-        g.rect(-W/2,-H*GAIT_INBETWEEN.legBandTop,W,H*GAIT_INBETWEEN.legBandTop);
-        g.clip();g.globalAlpha=Math.min(0.35,bl.frac*0.7);
-        g.drawImage(atlas,(bl.next%8)*atlasCell,
-          Math.floor(bl.next/8)*atlasCell,atlasCell,atlasCell,-W/2,-H,W,H);
-        g.restore();}}
+    // 3) Nahbein/Vordergrund immer zuletzt in der
+    // Beinzone: ueberdeckt bei Ueberlappung das Fernbein,
+    // egal ob seine Schrittposition gerade vorne oder
+    // hinten ist. Zwischenbild nur als Nahbein-Schicht,
+    // kein ganzes naechstes Frame ueber dem Koerper.
+    if(_turnFrame==null){
+      drawLegBand(frame,1);
+      if(gait&&bl&&bl.next!==bl.frame&&bl.frac>0.02)
+        drawLegBand(bl.next,Math.min(0.18,bl.frac*0.3));}
   };
   // online-165: Lasso-Coil HINTER dem Koerper (war davor und
   // verdeckte Huefte/Bein), Griff ragt seitlich heraus.
@@ -1914,11 +1992,11 @@ function drawRenderCharacter(ctx, P, img) {
   // das Vorzeichen, lokal nur Kantenwechsel kompensieren.
   ctx.scale(_turnFrame!=null
     ? (P.turn.progress < 0.5 ? -1 : 1) : f, 1);
-  // online-191 Idle: Knie minimal + Arme baumeln langsam
+  // online-192 Idle: Knie minimal + Arme baumeln langsam
   // (Schwingen um Fussanker), sonst nichts.
   if((P.animState||'idle')==='idle'){
     const ip=idlePose(t); ctx.rotate(ip.rot); ctx.scale(1,ip.scaleY);}
-  // online-191: Lean um Fussanker, Zwischenframes aus
+  // online-192: Lean um Fussanker, Zwischenframes aus
   // updateBodyLean (basic.js), lokal = Weltwinkel * f.
   else if(P.animState==='run'||P.animState==='sprint'){
     const gb=gaitBobFor(P.animState,t);
@@ -2071,7 +2149,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0, opts = null)
     atlasFrameCanvas(d.id, 0);
   if (_af) {
     const S = 116 * scale;
-    // online-191: Portrait-Idle wie im Spiel - Frame 0,
+    // online-192: Portrait-Idle wie im Spiel - Frame 0,
     // Knie minimal (scaleY, Boden fest), kein Bob-Zucken.
     const ip = _cp ? {scaleY:1} : idlePose(t);
     const px = x + 18 * scale - S / 2;
@@ -6915,7 +6993,7 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
 // richtung), beim Laden kleine blaue Energieblitze in und um
 // den Ball, bei voller Ladung gelbe Blitze. Sichtbarer Radius
 // = Hitbox-Radius.
-// online-191 Fussball-Textur (Leon): Kugel aus Metall in
+// online-192 Fussball-Textur (Leon): Kugel aus Metall in
 // der jeweiligen Ruestung (Farben/Material des Charakters),
 // Panel-Fugen, Nieten, Visier-Leuchtpunkte. Drehung nur
 // ueber spin (ballSpin aus der Bewegung, Verhalten gleich
@@ -7143,4 +7221,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-191',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-192',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

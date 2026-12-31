@@ -15,7 +15,7 @@ function setup(){const s=makeState('2p',{enemyCount:0});
  for(let i=0;i<40;i++)step(s,[idle,idle],DT);
  const p=s.players[0]; p.x=400;p.face=1;p.vx=p.vy=0;
  s.players[1].x=1100;s.sprite.active=false;return{s,p};}
-ok(ASSET_VERSION==='online-191','Version online-191');
+ok(ASSET_VERSION==='online-192','Version online-192');
 ok(FASTFALL_SPEC.quickDelayFrames===4&&
  Math.abs(FASTFALL_SPEC.quickDelaySeconds-4/60)<1e-12,
  'Fastfall-Fenster exakt 4 Frames bei 60 Hz');
@@ -93,9 +93,9 @@ for(const state of ['run','sprint']){
   state+' Aussen/Innen');
  ok(Math.abs(((l.rearLeg.phase-l.frontLeg.phase+1)%1)-0.5)<1e-9,
   state+' halber Zyklus versetzt');
- ok(l.depthOrder.indexOf('rearLegInside')<
+ ok(l.depthOrder.indexOf('farLegInside')<
   l.depthOrder.indexOf('torso')&&
-  l.depthOrder.indexOf('frontLegOutside')>
+  l.depthOrder.indexOf('nearLegOutside')>
   l.depthOrder.indexOf('torso'),state+' Tiefenordnung');
 }
 ok(GAIT_LEG_LAYERS.sameAnimation&&

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {ASSET_VERSION,seqForState,gaitBobFor,GAIT_BOB_SPEC,LEON_ANIM_FPS,CHAR_FRAME_BOX} from '../src/art.js';
 import {playerBodyBox,makePlayer} from '../src/basic.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-191','Version');
+ok(ASSET_VERSION==='online-192','Version');
 const sp=seqForState('leon','sprint'),rn=seqForState('leon','run');
 ok(new Set(sp).size===8,'Sprint 8 Posen statt 4 (kein Schweben) '+sp);
 ok(new Set(rn).size===8,'Run 8 Posen');

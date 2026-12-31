@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,LEON_ANIM_FPS,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-191','Version');
+ok(ASSET_VERSION==='online-192','Version');
 // Rest-States 16 Schritte, Key-Frames an fester Position,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
 const KEYS={idle:[[0],[0]],
@@ -39,7 +39,7 @@ for(const id of CHAR_IDS){
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
  // Ball-Frame folgt Spin feiner (pi/8, 16 Schritte/Drehung)
  ok(frameForState(id,'ball',0,null,0)===78,id+' Ball Spin 0');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-191');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-192');
  ok(frameForState(id,'screw',0,null,Math.PI/4)===
     seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Zyklische States schliessen ohne Loop-Sprung/Ping-Pong
