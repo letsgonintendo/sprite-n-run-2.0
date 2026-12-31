@@ -2,8 +2,8 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor,seqForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-176','Version');
-// Idle online-176: 16 Schritte zyklisch, kein Sprung 5->0
+ok(ASSET_VERSION==='online-177','Version');
+// Idle online-177: 16 Schritte zyklisch, kein Sprung 5->0
 for(const id of CHAR_IDS){
   const seq=[];for(let i=0;i<16;i++)seq.push(frameForState(id,'idle',i/12.44+0.01));
   ok(seq.join()===seqForState(id,'idle').join(),id+' Idle 16 Schritte '+seq);
