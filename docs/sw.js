@@ -5,28 +5,28 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-139';
+const CACHE = 'sprite-n-run-2-online-140';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
-const ASSET_CACHE = 'sprite-n-run-2-assets-v3';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-139', 'src/browser-guard.js?v=online-139', 'src/basic.js?v=online-139', 'src/menus.js?v=online-139', 'src/maps.js?v=online-139', 'src/art.js?v=online-139', 'src/music.js?v=online-139', 'src/online.js?v=online-139', 'src/autosave.js?v=online-139', 'src/device-tts.js?v=online-139', 'src/chat.js?v=online-139', 'src/direct-controller.js?v=online-139', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const ASSET_CACHE = 'sprite-n-run-2-assets-v4';
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-140', 'src/browser-guard.js?v=online-140', 'src/basic.js?v=online-140', 'src/menus.js?v=online-140', 'src/maps.js?v=online-140', 'src/art.js?v=online-140', 'src/music.js?v=online-140', 'src/online.js?v=online-140', 'src/autosave.js?v=online-140', 'src/device-tts.js?v=online-140', 'src/chat.js?v=online-140', 'src/direct-controller.js?v=online-140', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 // Nur Kernbilder precachen (online-125): Atlanten/BG kommen
 // per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).
 const IMAGE_ASSETS = [
   'favicon-32.png', 'icon-192.png', 'icon-512.png',
   'apple-touch-icon.png', 'icon.svg',
-  'assets/fx.webp', 'assets/blocks/fragile.webp',
-  'assets/chars/leon.webp', 'assets/chars/mori.webp', 'assets/chars/can.webp',
-  'assets/chars/marek.webp', 'assets/chars/bollec.webp',
-  'assets/chars/eduard.webp', 'assets/chars/astronaut.webp',
-  'assets/chars/ninja.webp', 'assets/chars/cowboy.webp',
-  'assets/chars/waldlaeuferin.webp', 'assets/chars/piratin.webp',
-  'assets/chars/ritter.webp', 'assets/chars/roboter.webp',
-  'assets/chars/magierin.webp', 'assets/chars/samurai.webp',
-  'assets/chars/wikingerin.webp', 'assets/chars/detektiv.webp',
-  'assets/chars/rennfahrerin.webp', 'assets/chars/cyberpunk.webp',
+  'assets/fx.webp?v=online-140', 'assets/blocks/fragile.webp',
+  'assets/chars/leon.webp?v=online-140', 'assets/chars/mori.webp?v=online-140', 'assets/chars/can.webp?v=online-140',
+  'assets/chars/marek.webp?v=online-140', 'assets/chars/bollec.webp?v=online-140',
+  'assets/chars/eduard.webp?v=online-140', 'assets/chars/astronaut.webp?v=online-140',
+  'assets/chars/ninja.webp?v=online-140', 'assets/chars/cowboy.webp?v=online-140',
+  'assets/chars/waldlaeuferin.webp?v=online-140', 'assets/chars/piratin.webp?v=online-140',
+  'assets/chars/ritter.webp?v=online-140', 'assets/chars/roboter.webp?v=online-140',
+  'assets/chars/magierin.webp?v=online-140', 'assets/chars/samurai.webp?v=online-140',
+  'assets/chars/wikingerin.webp?v=online-140', 'assets/chars/detektiv.webp?v=online-140',
+  'assets/chars/rennfahrerin.webp?v=online-140', 'assets/chars/cyberpunk.webp?v=online-140',
   'assets/sky/sun.png', 'assets/sky/moon.png',
   'assets/sky/cloud-day.png', 'assets/sky/cloud-night.png',
   'assets/sky/cloud-sunset.png', 'assets/sky/cloud-storm.png',
@@ -75,7 +75,7 @@ self.addEventListener('fetch', e => {
     // durchreichen, das Spiel hat Vektor-/Fallback-Szenen.
     e.respondWith((async () => {
       const cache = await caches.open(ASSET_CACHE);
-      const hit = await cache.match(e.request, { ignoreSearch: true });
+      const hit = await cache.match(e.request);
       const refresh = fetch(e.request).then(async r => {
         if (r.ok) { try { await cache.put(e.request, r.clone()); } catch {} }
         return r;

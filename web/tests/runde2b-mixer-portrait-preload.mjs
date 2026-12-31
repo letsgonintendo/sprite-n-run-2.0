@@ -97,9 +97,9 @@ ok(menus.includes('performance.now():Date.now())/1000);'),
 // --- Preload Atlas/BG gewaehlte Map/Charaktere ---
 const srcs = matchAssetSrcs('flowers', ['leon', 'mori', 'leon', 'nope']);
 ok(srcs.includes('assets/bg/meadow.webp'), 'BG der Map (flowers->meadow)');
-ok(srcs.includes('assets/chars/leon-atlas.webp') &&
-   srcs.includes('assets/chars/mori-atlas.webp') &&
-   srcs.includes('assets/chars/leon.webp'),
+ok(srcs.some(s=>s.startsWith('assets/chars/leon-atlas.webp')) &&
+   srcs.some(s=>s.startsWith('assets/chars/mori-atlas.webp')) &&
+   srcs.some(s=>s.startsWith('assets/chars/leon.webp')),
   'Atlas + Renderbild der gewaehlten Charaktere');
 ok(srcs.length === 5, 'Preload dedupliziert, Unbekannte raus: ' + srcs);
 ok(matchAssetSrcs(null, []).length === 0 &&

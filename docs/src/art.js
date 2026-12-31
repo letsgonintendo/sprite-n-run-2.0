@@ -1895,12 +1895,13 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
+export const ASSET_VERSION='online-140';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
-  CHAR_IDS.map(id => [id, `assets/chars/${id}.webp`])));
+  CHAR_IDS.map(id => [id, `assets/chars/${id}.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
 // Frames (kein Gesicht, Helm-Maske, nur Augen-Schlitz), jede
 // bisherige Animation als eigener Frame statt nur ein PNG.
-export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
+export const LEON_ATLAS = Object.freeze({src:`assets/chars/leon-atlas.webp?v=${ASSET_VERSION}`,
   cols:8, rows:12, cellW:640, cellH:640, frames:96, face:'none-mask-eyes-only',
   clean:true, bodyOnly:true, effects:false, fxSeparate:false, wholeFrame:true,
   // Nur States, die animStateFor (basic.js) wirklich setzt.
@@ -1948,7 +1949,7 @@ export const CHAR_ATLAS = Object.freeze({
   transformAtlas:false, generatedPoses:GENERATED_POSE_ATLAS_IDS,
   generatedPoseAtlases:19, transformAtlases:0,
   perChar:Object.freeze(Object.fromEntries(CHAR_IDS.map(id =>
-    [id, Object.freeze({ src:`assets/chars/${id}-atlas.webp`,
+    [id, Object.freeze({ src:`assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`,
       cell:id==='leon'?256:192,
       kind:GENERATED_POSE_ATLAS_IDS.includes(id)
         ?'generated-poses':'transform' })]))),
@@ -1999,7 +2000,11 @@ const _atlasImgs=new Map();
 function atlasImg(id){ if(typeof Image==='undefined')return null;
   let e=_atlasImgs.get(id);
   if(!e){e={img:new Image(),ok:false,cell:atlasFor(id).cell};
-    e.img.onload=()=>{ const d=downscaleAtlasCanvas(e.img,e.cell);
+    e.img.onload=()=>{ const w=e.img.naturalWidth,h=e.img.naturalHeight;
+      // online-140: alter Cache-Atlas mit falschem Raster darf
+      // nie geschnitten werden (Standbild/Stretch ueber Figur).
+      if(w!==e.cell*8||h!==e.cell*12){e.bad=true;return;}
+      const d=downscaleAtlasCanvas(e.img,e.cell);
       e.img=d.img; e.cell=d.cell; e.ok=true; };
     e.img.src=atlasFor(id).src; _atlasImgs.set(id,e);}
   return e.ok?e.img:null; }
@@ -2346,7 +2351,7 @@ export function atlasFrameHoldSteal(bl) {
 // online-115 separate FX-Assets (Wirbel/Laser/Blitz/Flamme/
 // Speedlines/Charge/Hit-Spark/Rauch), NICHT in Charakter-
 // Frames gebacken, durch Angriff/Zustand getriggert.
-export const FX_ASSETS=Object.freeze({src:'assets/fx.webp',cols:4,rows:2,
+export const FX_ASSETS=Object.freeze({src:`assets/fx.webp?v=${ASSET_VERSION}`,cols:4,rows:2,
  names:Object.freeze(['whirl','laser','lightning','flame','speedlines','charge','hitspark','smoke']),
  trigger:Object.freeze({upwhirl:'whirl',sidewhirl:'whirl',ball:'whirl',neutralkick:'speedlines',ftilt:'laser',
   uppercut:'lightning',upswing:'flame',slide:'speedlines',pound:'flame',grab:'laser',
@@ -2557,8 +2562,10 @@ function drawRenderCharacter(ctx, P, img) {
   return true;
 }
 export function drawCharacterBody(ctx, P) {
-  const _ri = !P.miniVariant && renderImg(P.design.id);
-  if (_ri) { drawRenderCharacter(ctx, P, _ri); return; }
+  // online-140: genau EIN Koerper. Atlas-Frame wenn valide,
+  // sonst animiertes Rig. Kein Standbild-Einzelbild mehr
+  // ueber/unter der Figur, kein Band-Stretch als Fallback.
+  if (!P.miniVariant && atlasImg(P.design.id)) { drawRenderCharacter(ctx, P, null); return; }
   if (!P.canDraw && typeof document !== 'undefined') {
     const r = v => Math.round(v * 2) / 2;
     const rel = pt => pt ? `${r(pt.x - P.cx)},${r(pt.y - P.y)}` : '-';
@@ -7808,4 +7815,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-139',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-140',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:false,hitboxEqualsSprite:false,scaleFixed:false,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

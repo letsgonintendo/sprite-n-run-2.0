@@ -94,7 +94,7 @@ import { RENDER_SPRITES, CLOTH_PHYSICS, ARMOR_PHYSICS } from '../src/art.js';
 import fs2 from 'node:fs';
 ok(Object.keys(RENDER_SPRITES).length===19,'19 Render-Sprites');
 for (const id of CHAR_IDS) {
-  ok(fs2.existsSync(root+RENDER_SPRITES[id]),id+' Render-Datei');
+  ok(fs2.existsSync(root+RENDER_SPRITES[id].split('?')[0]),id+' Render-Datei');
   ok(CLOTH_PHYSICS.perChar[id],id+' Stoff-Physik');
   ok(ARMOR_PHYSICS.weight[id]>0,id+' Ruestungs-Gewicht');
 }
@@ -111,7 +111,7 @@ for (const m of ['idle','run','sprint','neutralkick','ftilt','uppercut','upswing
 for (const st of ['upwhirl','neutralkick','ftilt','uppercut','upswing','pound','grab','sprint'])
   ok(fxForState(st)===null,st+' kein Effekt-Asset');
 ok(new Set([0,.06,.12,.18,.24,.3].map(t=>leonFrameFor('neutralkick',t))).size>=5,'Neutralkick fluessig mehrere Frames');
-ok(fs2.existsSync(root+LEON_ATLAS.src),'Leon Atlas Datei');
+ok(fs2.existsSync(root+LEON_ATLAS.src.split('?')[0]),'Leon Atlas Datei');
 console.log('leon-body-only online-130',n,'ok');
 // online-130 Einzel-Audit: jeder Move eigene Sequenz+Phase
 import { LEON_MOVE_AUDIT, leonFrameBlend } from '../src/art.js';
