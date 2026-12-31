@@ -25,8 +25,8 @@ const html = fs.readFileSync(root+'index.html','utf8');
   const centers=sweetspotCenters(v);
   ok(centers.length===2 && centers[0].name==='head' &&
      centers[1].name==='torso','Kopf + Oberkoerper Zentren');
-  ok(centers[0].r===SWEETSPOT_SPEC.head.r &&
-     centers[1].r===SWEETSPOT_SPEC.torso.r,'eigene Radien');
+  ok(centers[0].r>=SWEETSPOT_SPEC.head.r &&
+     centers[1].r>centers[0].r,'eigene Radien, an Modellbox skaliert');
   for (const c of centers) {
     const hit=hitEfficiencyForPoint(c,v);
     ok(hit.efficiency===1 && hit.sweetspot && hit.zone===c.name,
@@ -123,7 +123,7 @@ const html = fs.readFileSync(root+'index.html','utf8');
   step(s,[{...idle,down:true,quick:true,quickPressed:true},idle],DT);
   ok(a.attackKind==='dair','Down-Quick Luft startet Spike-Tritt');
   let hitVy=0;
-  for (let i=0;i<150;i++) { // +Hitstop-Fenster (Sakurai online-120)
+  for (let i=0;i<150;i++) { // +Hitstop-Fenster (Sakurai online-121)
     step(s,[idle,idle],DT);
     hitVy=Math.max(hitVy,v.vy);
   }

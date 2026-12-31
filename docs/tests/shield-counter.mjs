@@ -28,11 +28,10 @@ const shielding = () => {
 // kein Prozent-Schaden, nur Schildschaden/Stun/Pushback.
 const KNOCKS = {
   jab:{x:360,y:-260}, jab2:{x:380,y:-260}, jab3:{x:480,y:-260},
-  ftilt:{x:380,y:-220}, dash:{x:500,y:-240}, up:{x:180,y:-560},
-  down:{x:330,y:-180}, nair:{x:360,y:-240}, fair:{x:420,y:-280},
-  fairMulti:{x:120,y:-90,damage:0}, bair:{x:560,y:-300},
-  uair:{x:240,y:-520}, dair:{x:90,y:720}, screw:{x:220,y:-460},
-  side:{x:360,y:-260},
+  ftilt:{x:380,y:-220}, dash:{x:500,y:-240}, upswing:{x:180,y:-560},
+  slide:{x:330,y:-180}, upwhirl:{x:360,y:-240}, sidewhirl:{x:420,y:-280},
+  dair:{x:90,y:720}, screw:{x:220,y:-460},
+  uppercut:{x:360,y:-260},
 };
 for (const [kind, knock] of Object.entries(KNOCKS)) {
   const { s, p, foe } = shielding();
@@ -111,7 +110,7 @@ for (const pr of [
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(html.includes('Ausschließlich Greifen kontert das Schild') &&
-     html.includes('online-120') && sw.includes('online-120'),
-     'Hilfe + Cache online-120');
+     html.includes('online-121') && sw.includes('online-121'),
+     'Hilfe + Cache online-121');
 }
 console.log('shield-counter', n, 'ok');

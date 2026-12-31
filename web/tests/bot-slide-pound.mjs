@@ -55,7 +55,7 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
     const levels = i%2 ? [1,10] : [10,1];
     const s = makeState('2p',{ mapId: MAPS[i*3%MAPS.length].id,
       botLevels: levels, seed: 3000+i*13, enemyCount: 6 });
-    for (let t=0;t<75/DT && !s.over;t++) // 75s: 3s Respawn-Cooldown (online-120)
+    for (let t=0;t<75/DT && !s.over;t++) // 75s: 3s Respawn-Cooldown (online-121)
       step(s,[botInput(s,DT,0),botInput(s,DT,1)],DT);
     const i10 = levels.indexOf(10), i1 = 1-i10;
     if (score(s.players[i10]) > score(s.players[i1])) wins10++;

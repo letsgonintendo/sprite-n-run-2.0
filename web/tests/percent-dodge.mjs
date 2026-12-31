@@ -7,7 +7,7 @@
 import assert from 'node:assert'; import fs from 'node:fs';
 import { makeState, step, hurt, tryGrab, botInput, PERCENT_SPEC,
   DAMAGE_SPEC, chargePercentDamage, clampPercentDamage,
-  dodgeVisual, playerBodyBox, percentHudLayout } from '../src/basic.js';
+  dodgeVisual, playerBodyBox, percentHudLayout, modelBoxFor } from '../src/basic.js';
 const idle = { left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,
   special:false,specialPressed:false,attack:false,attackPressed:false,
@@ -92,8 +92,10 @@ for (const dirName of ['right','left']) {
      p.dodgeForm === 'y-spin' && dodgeVisual(p).form === 'y-spin' && dodgeVisual(p).axis === 'y',
      'Boden-Ausweichen = Y-Spin in Steuerrichtung, kein Ball');
   const box = playerBodyBox(p);
-  ok(box.w === p.w && box.h === p.h && box.y === p.y,
-     'Y-Spin: sichtbare Character-Form = Character-Hitbox');
+  const _mb = modelBoxFor(p.charId, 'dodge');
+  ok(box.h === _mb.h && box.y + box.h === p.y + p.h &&
+     box.w <= _mb.w + 0.01 && box.w > 0,
+     'Y-Spin: Modellbox mit Y-Skala = sichtbare Form');
   ok(hurt(s, foe, p, -dir, { percentDamage: 50 }) === false &&
      p.percent === 150, 'Rollen-Anfang unverwundbar');
   ok(tryGrab(s, foe, p) === false && p.heldBy === -1,
@@ -212,7 +214,7 @@ for (const dirName of ['right','left']) {
      s.droppedSprites.length === 1,
      'Toedlicher Prozent-Treffer droppt sofort eine Sprite (Leon)');
   run(s,idle,340); // Kill-Slow-Mo + Sarg
-  ok(foe.respawnWaitT > 0, '3s Respawn-Cooldown nach Tod (online-120)');
+  ok(foe.respawnWaitT > 0, '3s Respawn-Cooldown nach Tod (online-121)');
   run(s,idle,220); // Cooldown abwarten
   ok(foe.lives === lives0 - 1 && foe.percent === 150 &&
      foe.sprites === 1 && s.droppedSprites.length === 1 && !s.over,

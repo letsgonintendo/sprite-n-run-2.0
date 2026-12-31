@@ -9,6 +9,7 @@ export const MAPS = [
  {
   "id": "grassland",
   "name": "Grasland",
+  "layout": "stairs-up",
   "width": 80,
   "theme": {
    "skyTop": "#0fa8dd",
@@ -22,6 +23,7 @@ export const MAPS = [
    "accent": "#ff4f7b",
    "accent2": "#ffb703",
    "deco": "flowers",
+   "bg": "meadow",
    "sun": "#ffd95e",
    "dark": false
   },
@@ -105,13 +107,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   40
+   10,
+   50,
+   30,
+   68
   ],
  },
  {
   "id": "underground",
   "name": "Untergrund",
+  "layout": "center",
   "width": 72,
   "theme": {
    "skyTop": "#120a38",
@@ -124,7 +129,8 @@ export const MAPS = [
    "hillDark": "#121a3d",
    "accent": "#38e1ff",
    "accent2": "#ffb85e",
-   "deco": "crystals",
+   "deco": "underground",
+   "bg": "underground",
    "sun": "#ffe2a0",
    "dark": true
   },
@@ -196,13 +202,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   43
+   9,
+   44,
+   26,
+   66
   ],
  },
  {
   "id": "ice",
   "name": "Eiswelt",
+  "layout": "edges",
   "width": 80,
   "theme": {
    "skyTop": "#1aa3e8",
@@ -216,6 +225,7 @@ export const MAPS = [
    "accent": "#ff5a7a",
    "accent2": "#ffb703",
    "deco": "snow",
+   "bg": "ice",
    "sun": "#ffd95e",
    "dark": false
   },
@@ -299,13 +309,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   44
+   10,
+   49,
+   29,
+   70
   ],
  },
  {
   "id": "pipes",
   "name": "Portalland",
+  "layout": "scatter",
   "width": 64,
   "theme": {
    "skyTop": "#0bb5c9",
@@ -319,6 +332,7 @@ export const MAPS = [
    "accent": "#ffb703",
    "accent2": "#ff4f9a",
    "deco": "pipes",
+   "bg": "portal",
    "sun": "#ffd95e",
    "dark": false
   },
@@ -398,13 +412,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   33
+   8,
+   40,
+   23,
+   57
   ],
  },
  {
   "id": "castle",
   "name": "Burg",
+  "layout": "stairs-down",
   "width": 72,
   "theme": {
    "skyTop": "#1c0a38",
@@ -418,6 +435,7 @@ export const MAPS = [
    "accent": "#ff9a2e",
    "accent2": "#ffd95e",
    "deco": "torches",
+   "bg": "castle",
    "sun": "#ffc46b",
    "dark": true
   },
@@ -501,13 +519,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   31
+   9,
+   45,
+   27,
+   66
   ],
  },
  {
   "id": "ghosthouse",
   "name": "Geisterhaus",
+  "layout": "center",
   "width": 72,
   "theme": {
    "skyTop": "#140a3d",
@@ -521,6 +542,7 @@ export const MAPS = [
    "accent": "#5eeaff",
    "accent2": "#ffb85e",
    "deco": "ghost",
+   "bg": "ghost",
    "sun": "#ffe9b8",
    "dark": true
   },
@@ -604,13 +626,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   39
+   9,
+   44,
+   27,
+   62
   ],
  },
  {
   "id": "fortress",
   "name": "Festung",
+  "layout": "edges",
   "width": 76,
   "theme": {
    "skyTop": "#1a0a38",
@@ -624,6 +649,7 @@ export const MAPS = [
    "accent": "#ff7a2e",
    "accent2": "#ffd95e",
    "deco": "fortress",
+   "bg": "fortress",
    "sun": "#ffc46b",
    "dark": true
   },
@@ -707,13 +733,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   34
+   9,
+   46,
+   28,
+   66
   ],
  },
  {
   "id": "sky",
   "name": "Wolkenhimmel",
+  "layout": "scatter",
   "width": 80,
   "theme": {
    "skyTop": "#0f9fe8",
@@ -727,6 +756,7 @@ export const MAPS = [
    "accent": "#ff4f7b",
    "accent2": "#ffb703",
    "deco": "clouds",
+   "bg": "sky",
    "sun": "#ffd95e",
    "dark": false
   },
@@ -810,13 +840,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   39
+   10,
+   49,
+   31,
+   67
   ],
  },
  {
   "id": "desert",
   "name": "Wüste",
+  "layout": "stairs-up",
   "width": 72,
   "theme": {
    "skyTop": "#0fa8c9",
@@ -830,6 +863,7 @@ export const MAPS = [
    "accent": "#0e9e8a",
    "accent2": "#ff5a3c",
    "deco": "desert",
+   "bg": "desert",
    "sun": "#ffdf7e",
    "dark": false
   },
@@ -905,13 +939,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   29
+   10,
+   46,
+   26,
+   64
   ],
  },
  {
   "id": "jungle",
   "name": "Dschungel",
+  "layout": "center",
   "width": 76,
   "theme": {
    "skyTop": "#0bb58a",
@@ -925,6 +962,7 @@ export const MAPS = [
    "accent": "#ff5a8a",
    "accent2": "#ffb703",
    "deco": "jungle",
+   "bg": "jungle",
    "sun": "#ffe27a",
    "dark": false
   },
@@ -1008,13 +1046,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   31
+   12,
+   45,
+   29,
+   66
   ],
  },
  {
   "id": "beach",
   "name": "Strand",
+  "layout": "edges",
   "width": 72,
   "theme": {
    "skyTop": "#0aa8e0",
@@ -1028,6 +1069,7 @@ export const MAPS = [
    "accent": "#ff5a3c",
    "accent2": "#ff4f9a",
    "deco": "beach",
+   "bg": "beach",
    "sun": "#ffd95e",
    "dark": false
   },
@@ -1111,13 +1153,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   32
+   9,
+   45,
+   27,
+   60
   ],
  },
  {
   "id": "volcano",
   "name": "Vulkan",
+  "layout": "stairs-down",
   "width": 76,
   "theme": {
    "skyTop": "#260a30",
@@ -1131,6 +1176,7 @@ export const MAPS = [
    "accent": "#ffd23e",
    "accent2": "#ff8a3d",
    "deco": "volcano",
+   "bg": "volcano",
    "sun": "#ffb03a",
    "dark": true
   },
@@ -1214,13 +1260,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   36
+   10,
+   47,
+   29,
+   69
   ],
  },
  {
   "id": "mushrooms",
   "name": "Pilzwald",
+  "layout": "scatter",
   "width": 72,
   "theme": {
    "skyTop": "#12a8dd",
@@ -1234,6 +1283,7 @@ export const MAPS = [
    "accent": "#ffcf3e",
    "accent2": "#ff4f9a",
    "deco": "mushrooms",
+   "bg": "mushroom",
    "sun": "#ffd95e",
    "dark": false
   },
@@ -1317,13 +1367,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   33
+   9,
+   39,
+   23,
+   61
   ],
  },
  {
   "id": "night",
   "name": "Nacht",
+  "layout": "stairs-up",
   "width": 76,
   "theme": {
    "skyTop": "#0d0a45",
@@ -1337,6 +1390,7 @@ export const MAPS = [
    "accent": "#ffb85e",
    "accent2": "#7df0ff",
    "deco": "night",
+   "bg": "night",
    "sun": "#ffe9b8",
    "dark": true
   },
@@ -1420,13 +1474,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   32
+   8,
+   48,
+   32,
+   66
   ],
  },
  {
   "id": "cave",
   "name": "Höhle",
+  "layout": "edges",
   "width": 72,
   "theme": {
    "skyTop": "#0a0a38",
@@ -1440,6 +1497,7 @@ export const MAPS = [
    "accent": "#4df0ff",
    "accent2": "#ffb85e",
    "deco": "crystals",
+   "bg": "crystal",
    "sun": "#ffe2a0",
    "dark": true
   },
@@ -1523,13 +1581,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   36
+   9,
+   53,
+   28,
+   68
   ],
  },
  {
   "id": "cybercity",
   "name": "Cyberpunk-Stadt",
+  "layout": "scatter",
   "width": 76,
   "theme": {
    "skyTop": "#160a3d",
@@ -1543,6 +1604,7 @@ export const MAPS = [
    "accent": "#ff2ea6",
    "accent2": "#00e5ff",
    "deco": "cybercity",
+   "bg": "cyber",
    "weather": "rain",
    "mood": "night",
    "sun": "#ffb03a",
@@ -1628,13 +1690,16 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   41
+   10,
+   48,
+   30,
+   66
   ],
  },
  {
   "id": "christmas",
   "name": "Weihnachtsmarkt",
+  "layout": "stairs-down",
   "width": 76,
   "theme": {
    "skyTop": "#0a2450",
@@ -1648,6 +1713,7 @@ export const MAPS = [
    "accent": "#ffc93e",
    "accent2": "#ff4757",
    "deco": "christmas",
+   "bg": "christmas",
    "weather": "snow",
    "mood": "night",
    "sun": "#ffe2a0",
@@ -1733,8 +1799,10 @@ export const MAPS = [
    ]
   ],
   "spawns": [
-   1,
-   39
+   10,
+   47,
+   31,
+   66
   ],
  }
 ];
@@ -1745,10 +1813,120 @@ export const MAPS = [
 // Abstand 3 = 2 freie Reihen Kopfhoehe), verbunden durch
 // Leitern ('L', nicht solid) bis in die untere Haelfte und
 // dort weiter von Plattform zu Plattform/Boden.
+//
+// Layout-Varianz (Audit online-119, P2): Frueher teilten alle
+// 17 Maps dasselbe Geruest (3 Segmente à 8-11 je Ebene, 2
+// Leitern je Uebergang, Boxen immer Ebene 5+11, Muenzen immer
+// 3 je Segment; Grid-Aehnlichkeit bis 90 %). Jetzt hat jede
+// Map ein eigenes Layout-Profil (m.layout, authored): Segment-
+// zahl/-laenge/-phase, Leiterzahl, Box-Ebenen, Muenzmuster und
+// Sprite-Hoehenfolge variieren deterministisch pro Map (Seed
+// aus der Map-ID, gleicher Seed = gleiches Layout). Die Regeln
+// bleiben: Ebenen-Abstand 3, Block-Regel, Leiter an jeder
+// Ebene, 10 Sprite-Spots, Muenzen/Boxen nie in solidem Tile.
 export const MAP_ROWS = 30;
 export const LADDER_CHAR = 'L';
+export const LAYOUT_ARCHETYPES = Object.freeze([
+  'stairs-up', 'stairs-down', 'center', 'edges', 'scatter']);
+// Faire Spawns P1-P4 (Audit P2): vier definierte Tiles pro Map
+// (einzelne authored Werte sitzen bewusst etwas neben dem
+// Viertel-Ziel, damit Todesloch-/Portal-Platzierung in
+// basic.js trotz vier Spawn-Schutzzonen noch ihre 2+2 Loecher
+// bzw. 5 Portalpaare findet; Test maps-layout prueft das)
+// statt 2 + Fix-Fallback 12/27. Ziele sind die Map-Viertel;
+// Reihenfolge P1/P2 gegenueber (1/8 vs. 5/8, 2P-fair), P3/P4
+// auf den anderen Vierteln (4P gleichmaessig). Alle vier auf
+// gleicher Bodenhoehe (Oberflaeche Reihe 28, flach, 2 Reihen
+// frei darueber, nicht an der Loop-Kante).
+export const SPAWN_SPEC = Object.freeze({
+  players: 4,
+  targets: Object.freeze([1 / 8, 5 / 8, 3 / 8, 7 / 8]),
+  minEdge: 3, surfaceRow: 28, minSurfaceRow: 25,
+  maxSurfaceSpread: 3, clearanceRows: 2,
+});
 const hashId = id => [...String(id)].reduce((a, c) =>
   (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+function rngFor(id) {
+  let a = hashId(id);
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+// Oberflaeche einer Spalte wie surfaceYAtTile in basic.js:
+// erste solide Zelle, Plattformen ('=') zaehlen nicht. Ein
+// Spawn unter einer Item-Box saesse sonst auf der Box.
+function surfaceRowOf(grid, x) {
+  for (let y = 0; y < grid.length; y++) {
+    const c = grid[y][x];
+    if (c !== '.' && c !== LADDER_CHAR && c !== '=') return y;
+  }
+  return grid.length - 1;
+}
+export function spawnSurfaceRow(map, x) {
+  return surfaceRowOf(map.grid, ((x % map.width) + map.width) % map.width);
+}
+function fairSpawnAt(grid, W, x) {
+  if (x < SPAWN_SPEC.minEdge || x > W - 1 - SPAWN_SPEC.minEdge)
+    return false;
+  const s = surfaceRowOf(grid, x);
+  const free = c => c === '.' || c === LADDER_CHAR;
+  // Flach heisst: Boden links/rechts auf gleicher Reihe. Die
+  // Oberflaeche der Nachbarspalte zaehlt nicht (eine Item-Box
+  // darueber macht den Boden nicht uneben).
+  return s >= SPAWN_SPEC.minSurfaceRow && s <= SPAWN_SPEC.surfaceRow &&
+    grid[s][x] === '#' && free(grid[s - 1][x]) && free(grid[s - 2][x]) &&
+    grid[s][x - 1] === '#' && grid[s][x + 1] === '#';
+}
+const loopDist = (W, a, b) =>
+  Math.min(Math.abs(a - b), W - Math.abs(a - b));
+function spawnsAreFair(grid, W, spawns) {
+  if (!Array.isArray(spawns) || spawns.length !== SPAWN_SPEC.players)
+    return false;
+  if (!spawns.every(x => fairSpawnAt(grid, W, x))) return false;
+  const rows = spawns.map(x => surfaceRowOf(grid, x));
+  if (Math.max(...rows) - Math.min(...rows) >
+      SPAWN_SPEC.maxSurfaceSpread) return false;
+  for (let i = 0; i < spawns.length; i++) {
+    const target = SPAWN_SPEC.targets[i] * W;
+    if (loopDist(W, spawns[i], target) > W / 5) return false;
+    for (let j = i + 1; j < spawns.length; j++)
+      if (loopDist(W, spawns[i], spawns[j]) < Math.floor(W / 6))
+        return false;
+  }
+  return true;
+}
+function pickFairSpawns(grid, W, coins, sprites) {
+  const picked = [];
+  for (const frac of SPAWN_SPEC.targets) {
+    const target = frac * W;
+    let best = null, bestScore = Infinity;
+    for (let x = 0; x < W; x++) {
+      if (!fairSpawnAt(grid, W, x) || picked.includes(x)) continue;
+      const s = surfaceRowOf(grid, x);
+      let score = loopDist(W, x, target) * 2 +
+        Math.abs(s - SPAWN_SPEC.surfaceRow) * 4;
+      // Abstand zu schon gewaehlten Spawns: Viertel-Abstand
+      // ist das Ziel, enger wird zunehmend teuer (kein Cluster,
+      // wenn das Zielviertel z. B. ein Huegel ist).
+      for (const p of picked) {
+        const d = loopDist(W, p, x);
+        if (d < W / 4) score += (W / 4 - d) * 3;
+      }
+      // Kein Gratis-Vorteil: Muenz-/Sprite-Spot direkt am Spawn
+      if (coins.some(([cx, cy]) => Math.abs(cx - x) <= 1 && cy >= s - 2))
+        score += 6;
+      if (sprites.some(([cx, cy]) =>
+        loopDist(W, cx, x) <= 2 && Math.abs(cy - (s - 1)) <= 2))
+        score += 6;
+      if (score < bestScore) { bestScore = score; best = x; }
+    }
+    picked.push(best ?? Math.round(target) % W);
+  }
+  return picked;
+}
 function expandMap(m) {
   const W = m.width, old = m.grid;
   const grid = Array.from({ length: MAP_ROWS }, () => Array(W).fill('.'));
@@ -1758,22 +1936,65 @@ function expandMap(m) {
   m.coins = (m.coins || []).map(([x, y]) => [x, y + 15]);
   m.sprites = (m.sprites || []).map(([x, y]) => [x, y + 15]);
   const tiers = [2, 5, 8, 11, 14];
-  const seed = hashId(m.id);
+  const rng = rngFor(m.id);
+  const archetype = LAYOUT_ARCHETYPES.includes(m.layout)
+    ? m.layout : LAYOUT_ARCHETYPES[Math.floor(rng() * 5)];
+  // Segmentzahl je Ebene (oben -> unten) nach Archetyp, mit
+  // kleiner deterministischer Vertauschung benachbarter Ebenen.
+  const countPatterns = {
+    'stairs-up': [4, 3, 3, 2, 2],
+    'stairs-down': [2, 2, 3, 3, 4],
+    'center': [2, 3, 4, 3, 2],
+    'edges': [3, 2, 2, 2, 3],
+    'scatter': [3, 3, 3, 3, 3],
+  };
+  const segmentCounts = [...countPatterns[archetype]];
+  if (archetype === 'scatter')
+    for (let i = 0; i < segmentCounts.length; i++)
+      segmentCounts[i] = 2 + Math.floor(rng() * 3); // 2-4
+  else if (rng() < 0.5) {
+    const i = Math.floor(rng() * 4);
+    [segmentCounts[i], segmentCounts[i + 1]] =
+      [segmentCounts[i + 1], segmentCounts[i]];
+  }
+  const lenMin = 7 + Math.floor(rng() * 3);        // 7-9
+  const lenMax = lenMin + 3 + Math.floor(rng() * 2); // +3..4
+  // Globale Phase + Spiegelung: Maps mit gleichem Archetyp
+  // liegen sonst fast deckungsgleich uebereinander.
+  const phase = (rng() - 0.5) * W * 0.14;
+  const mirror = rng() < 0.5;
+  const stairAmp = 0.03 + rng() * 0.03;
   const segments = []; // {row, x0, x1}
   tiers.forEach((row, ti) => {
-    const base = (seed % 9) + ti * 7;
-    for (let k = 0; k < 3; k++) {
-      const len = 8 + ((seed >> (ti + k)) % 4); // 8-11
-      const x0 = ((base + k * Math.floor(W / 3)) % W + W) % W;
-      const seg = { row, x0, x1: x0 + len - 1 };
+    const count = segmentCounts[ti], slot = W / count;
+    let prevEnd = -4;
+    for (let k = 0; k < count; k++) {
+      const len = Math.max(5, Math.min(Math.floor(slot) - 3,
+        Math.round(lenMin + rng() * (lenMax - lenMin))));
+      let center = (k + 0.5) * slot;
+      if (archetype === 'stairs-up') center += (2 - ti) * W * stairAmp;
+      else if (archetype === 'stairs-down') center -= (2 - ti) * W * stairAmp;
+      else if (archetype === 'center')
+        center = W / 2 + (center - W / 2) * 0.72;
+      else if (archetype === 'edges')
+        center = W / 2 + (center - W / 2) * 1.18;
+      else center += (rng() - 0.5) * slot * 0.5;
+      center += phase + (rng() - 0.5) * 4;
+      if (mirror) center = W - center;
+      let x0 = Math.max(0, Math.min(W - len, Math.round(center - len / 2)));
+      if (x0 < prevEnd + 4) x0 = prevEnd + 4; // Luecke >= 3
+      let x1 = x0 + len - 1;
+      if (x1 >= W) { x1 = W - 1; x0 = Math.max(prevEnd + 4, x1 - len + 1); }
+      if (x1 - x0 < 3) continue; // kein Stummel-Segment
+      const seg = { row, x0, x1 };
       segments.push(seg);
-      for (let x = x0; x <= seg.x1; x++) {
-        const xx = x % W;
+      prevEnd = x1;
+      for (let x = x0; x <= x1; x++) {
         // Ebene 14: keine Zelle genau eine Reihe ueber einem
         // Block der alten Oberkante (Reihe 16) setzen.
-        if (row === 14 && grid[15][xx] === '.' && grid[16][xx] !== '.')
+        if (row === 14 && grid[15][x] === '.' && grid[16][x] !== '.')
           continue;
-        grid[row][xx] = '=';
+        grid[row][x] = '=';
       }
     }
   });
@@ -1789,6 +2010,10 @@ function expandMap(m) {
   const addLadder = (x, top, bottom) => {
     const xx = ((x % W) + W) % W;
     if (ladders.some(l => l.x === xx && l.top === top)) return false;
+    // Nie in eine Bodengrube (Luecke + H darunter) bauen: die
+    // Leiter wuerde das Todesloch in zwei 1er-Loecher teilen.
+    if (grid[MAP_ROWS - 2][xx] === '.' &&
+        grid[MAP_ROWS - 1][xx] === 'H') return false;
     if (!emptyCol(xx, top, bottom)) return false;
     const topDir = solid(xx - 1, top) ? -1 : solid(xx + 1, top) ? 1 : 0;
     const botDir = solid(xx, bottom) ? 0
@@ -1798,74 +2023,119 @@ function expandMap(m) {
     ladders.push({ x: xx, top, bottom, topDir, botDir });
     return true;
   };
-  // Leitern zwischen den Ebenen (2 je Uebergang, versetzt)
+  const shuffled = arr => {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  // Leitern zwischen den Ebenen: Anzahl variiert (1-3 je
+  // Uebergang, Summe 7-10), aber jede Ebene bleibt angebunden.
+  const ladderCounts = [2, 2, 2, 2];
+  ladderCounts[Math.floor(rng() * 4)] += 1;
+  if (rng() < 0.5) {
+    const i = Math.floor(rng() * 4);
+    if (ladderCounts[i] < 3) ladderCounts[i] += 1;
+  }
+  if (rng() < 0.5) {
+    const i = Math.floor(rng() * 4);
+    if (ladderCounts[i] > 1) ladderCounts[i] -= 1;
+  }
   for (let ti = 0; ti < tiers.length - 1; ti++) {
     const top = tiers[ti], bottom = tiers[ti + 1];
+    const want = ladderCounts[ti];
     let placed = 0;
-    for (let pass = 0; pass < 2 && placed < 2; pass++)
-      for (let i = 0; i < W && placed < 2; i++) {
-        const x = (seed + ti * 13 + i * 17) % W;
-        if (pass === 0 && ladders.some(l => l.top === top &&
-            Math.min(Math.abs(l.x - x), W - Math.abs(l.x - x)) < 10))
-          continue;
+    for (const minGap of [12, 7, 0]) {
+      const start = Math.floor(rng() * W);
+      for (let i = 0; i < W && placed < want; i++) {
+        const x = (start + i * 17) % W;
+        if (ladders.some(l => l.top === top &&
+            loopDist(W, l.x, x) < minGap)) continue;
         if (addLadder(x, top, bottom)) placed++;
       }
+      if (placed >= want) break;
+    }
+    ladderCounts[ti] = placed;
   }
   // Leitern von Ebene 14 in die untere Haelfte (auf alte
-  // Plattformen, nicht bis zum Boden durch)
+  // Plattformen, nicht bis zum Boden durch): 2-4 statt fix 3.
+  const midWant = 2 + Math.floor(rng() * 3);
+  let midPlaced = 0;
   {
-    let placed = 0;
-    for (let i = 0; i < W && placed < 3; i++) {
-      const x = (seed * 3 + i * 11) % W;
+    const start = Math.floor(rng() * W);
+    for (let i = 0; i < W && midPlaced < midWant; i++) {
+      const x = (start + i * 11) % W;
       for (let bottom = 17; bottom <= 28; bottom++) {
-        if (addLadder(x, 14, bottom)) { placed++; break; }
+        if (addLadder(x, 14, bottom)) { midPlaced++; break; }
       }
     }
   }
   // Leitern in der unteren Haelfte: Plattform -> naechste
-  // Flaeche darunter (bis Boden), gleichmaessig verteilt.
+  // Flaeche darunter (bis Boden): 3-6 statt fix 5.
+  const lowerWant = 3 + Math.floor(rng() * 4);
+  let lowerPlaced = 0;
   {
-    let placed = 0;
-    for (let i = 0; i < W && placed < 5; i++) {
-      const x = (seed * 5 + i * 7) % W;
+    const start = Math.floor(rng() * W);
+    for (let i = 0; i < W && lowerPlaced < lowerWant; i++) {
+      const x = (start + i * 7) % W;
       for (let top = 18; top <= 25; top++) {
         if (!(solid(x - 1, top) || solid(x + 1, top))) continue;
         if (solid(x, top)) continue;
         for (let bottom = top + 2; bottom <= 29; bottom++) {
-          if (addLadder(x, top, bottom)) { placed++; break; }
+          if (addLadder(x, top, bottom)) { lowerPlaced++; break; }
         }
         break;
       }
     }
   }
-  // Item-Boxen oben: 3 Reihen ueber ihrer Ebene (2 frei darunter)
-  for (const row of [5, 11]) {
+  // Item-Boxen oben: 2 Boxen, aber auf variierenden Ebenen
+  // (2 von 5/8/11), 3 Reihen ueber ihrer Ebene (2 frei darunter).
+  const upperItemTiers = [];
+  for (const row of [...shuffled([5, 8, 11]), 14]) {
+    if (upperItemTiers.length >= 2) break;
     let placed = false;
-    for (const seg of segments.filter(sg => sg.row === row)) {
-      for (let off = 2; off <= 7 && !placed; off++) {
-        const x = (seg.x0 + off) % W;
-        if (grid[row - 3][x] === '.' && grid[row][x] === '=' &&
-            !(m.spawns || []).includes(x)) {
-          grid[row - 3][x] = '?'; placed = true;
+    for (const seg of shuffled(segments.filter(sg => sg.row === row))) {
+      const offs = shuffled(Array.from(
+        { length: seg.x1 - seg.x0 + 1 }, (_, i) => i));
+      for (const off of offs) {
+        const x = seg.x0 + off;
+        // Nie ueber einer Spawn-Spalte: surfaceYAtTile wuerde
+        // den Spieler sonst auf die Box setzen statt auf Boden.
+        if (!(m.spawns || []).includes(x) &&
+            grid[row - 3][x] === '.' && grid[row - 2][x] === '.' &&
+            grid[row - 1][x] === '.' && grid[row][x] === '=') {
+          grid[row - 3][x] = '?'; placed = true; break;
         }
       }
       if (placed) break;
     }
+    if (placed) upperItemTiers.push(row);
   }
-  // Muenzen + Sprite-Spawns oben auf den Ebenen
+  // Muenzen oben: 2-4 je Segment, flach oder als Bogen,
+  // Gesamtzahl in der bisherigen Dichte (ca. 42-62).
   const coinSeen = new Set(m.coins.map(([x, y]) => x + ',' + y));
-  for (const seg of segments) {
-    for (let k = 1; k <= 3; k++) {
-      const x = (seg.x0 + k * 2) % W, y = seg.row - 1;
-      if (grid[y][x] === '.' && !coinSeen.has(x + ',' + y)) {
-        m.coins.push([x, y]); coinSeen.add(x + ',' + y);
-      }
+  const addCoin = (x, y) => {
+    if (x < 0 || x >= W || y < 1 || grid[y][x] !== '.' ||
+        coinSeen.has(x + ',' + y)) return false;
+    m.coins.push([x, y]); coinSeen.add(x + ',' + y); return true;
+  };
+  for (const seg of shuffled(segments)) {
+    if (m.coins.length >= 62) break;
+    const n = 2 + Math.floor(rng() * 3);
+    const arc = n >= 3 && rng() < 0.4;
+    for (let k = 0; k < n && m.coins.length < 62; k++) {
+      const x = seg.x0 + 1 + Math.round(
+        k * Math.max(1, (seg.x1 - seg.x0 - 2) / Math.max(1, n - 1)));
+      const y = seg.row - 1 - (arc && k > 0 && k < n - 1 ? 1 : 0);
+      addCoin(x, y);
     }
   }
   for (const row of [2, 8, 14]) {
     const seg = segments.find(sg => sg.row === row);
     if (seg) {
-      const x = (seg.x0 + 4) % W;
+      const x = Math.min(W - 1, seg.x0 + 4);
       if (grid[row - 1][x] === '.') m.sprites.push([x, row - 1]);
     }
   }
@@ -1881,8 +2151,7 @@ function expandMap(m) {
       for (let yy = y + 1; yy < MAP_ROWS; yy++)
         if (solid(x, yy)) { below = yy; break; }
       if (below !== y + 2) continue;
-      if (y > 0 && grid[y - 1][x] === '.' &&
-          !(y - 2 >= 0 && solid(x, y - 2) && false)) {
+      if (y > 0 && grid[y - 1][x] === '.') {
         // Hochschieben nur, wenn dadurch oben keine neue
         // 1-Reihen-Luecke zum Block darueber entsteht.
         let above = -1;
@@ -1897,13 +2166,21 @@ function expandMap(m) {
     if (!changed) break;
   }
   m.coins = m.coins.filter(([x, y]) => grid[y]?.[x] === '.');
+  // Muenzdichte nach der Block-Reparatur auffuellen (die
+  // Reparatur kann Muenzen in verschobenen Bloecken fressen).
+  for (const seg of segments) {
+    if (m.coins.length >= 45) break;
+    for (let x = seg.x0 + 1; x < seg.x1 && m.coins.length < 45; x += 2)
+      addCoin(x, seg.row - 1);
+  }
   // Feste Sprite-Spawn-Spots (Leon): maximal 10 pro Map,
   // gleichmaessig ueber den ganzen Raum verteilt (Breite und
   // doppelte Hoehe, oben wie unten), weit voneinander entfernt,
   // alle erreichbar (freie Zelle knapp ueber einer Flaeche).
-  // 10 Spalten-Baender x versetzte Hoehen-Ziele.
+  // 10 Spalten-Baender x versetzte Hoehen-Ziele (Reihenfolge
+  // pro Map variiert, Verteilung bleibt gleich).
   {
-    const yTargets = [25, 7, 19, 1, 22, 13, 16, 4, 27, 10];
+    const yTargets = shuffled([25, 7, 19, 1, 22, 13, 16, 4, 27, 10]);
     const spots = [];
     for (let i = 0; i < 10; i++) {
       const x0 = Math.floor(i * W / 10), x1 = Math.floor((i + 1) * W / 10);
@@ -1915,17 +2192,35 @@ function expandMap(m) {
         for (let yy = y + 1; yy <= Math.min(MAP_ROWS - 1, y + 4); yy++)
           if (solid(x, yy)) { surface = yy; break; }
         if (surface < 0) continue;
-        const score = Math.abs(x - cx) * 2 + Math.abs(y - cy) * 3 +
+        let score = Math.abs(x - cx) * 2 + Math.abs(y - cy) * 3 +
           (surface - y - 1) * 2;
+        // Mindestabstand zu schon gewaehlten Spots (die
+        // Hoehen-Ziele sind pro Map gemischt, Nachbar-Baender
+        // koennen sonst fast denselben Spot waehlen).
+        for (const [sx, sy] of spots) {
+          const d = Math.hypot(loopDist(W, sx, x), sy - y);
+          if (d < 6) score += (6 - d) * 20;
+        }
         if (score < bestScore) { bestScore = score; best = [x, y]; }
       }
       if (best) spots.push(best);
     }
     m.sprites = spots;
   }
+  // Faire Spawns P1-P4: authored 4er-Liste behalten, wenn sie
+  // nach der Expansion noch fair ist, sonst neu waehlen. So
+  // kann ein Layout-Wechsel nie still einen Spawn auf eine
+  // Box/einen Pfeiler/eine andere Hoehe setzen.
+  if (!spawnsAreFair(grid, W, m.spawns))
+    m.spawns = pickFairSpawns(grid, W, m.coins, m.sprites);
   m.grid = grid.map(row => row.join(''));
   m.ladders = ladders;
   m.tiers = tiers;
+  m.layoutProfile = {
+    archetype, segmentCounts, ladderCounts,
+    midLadders: midPlaced, lowerLadders: lowerPlaced,
+    upperItemTiers, segmentLengths: [lenMin, lenMax],
+  };
   return m;
 }
 for (const m of MAPS) expandMap(m);

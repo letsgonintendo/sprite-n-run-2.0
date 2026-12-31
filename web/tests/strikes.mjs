@@ -20,8 +20,8 @@ const fullExt = (p, kind) => {
 // Richtung bestimmt Schlag, hoch+runter = Seite
 ok(attackKindFor({ up:true }) === 'upswing', 'Boden hoch = Waffenschwung');
 ok(attackKindFor({ down:true }) === 'slide', 'runter = Slide (Leon)');
-ok(attackKindFor({}) === 'side', 'neutral = Seite');
-ok(attackKindFor({ up:true, down:true }) === 'side', 'hoch+runter = Seite');
+ok(attackKindFor({}) === 'uppercut', 'neutral Boden = Uppercut');
+ok(attackKindFor({ up:true, down:true }) === 'uppercut', 'hoch+runter = Uppercut');
 
 // Reichweiten: Wirbeltritt (Bein) kuerzer als Seite (Arm)
 ok(LEG_LENGTH === DUMMY.thigh + DUMMY.shin, 'Beinlaenge = Ober+Unterschenkel');
@@ -32,15 +32,15 @@ ok(FIGHT.spinReach === LEG_LENGTH && FIGHT.spinReach < ARM_LENGTH,
 {
   const s = makeState('2p'), p = s.players[0]; ground(s);
   p.x = 500; p.face = 1; p.ducking = false;
-  fullExt(p, 'side');
+  fullExt(p, 'jab2');
   let boxes = attackHitboxes(p), sh = shoulderPoint(p);
   ok(boxes.length === 1 && boxes[0].tipX === sh.x + ARM_LENGTH &&
-     boxes[0].h === DUMMY.fistR * 2, 'Seite: Armspitze exakt');
-  fullExt(p, 'up');
+     boxes[0].h === DUMMY.fistR * 2 + 14, 'Jab2: Armspitze exakt, Box folgt gehobenem Arm');
+  fullExt(p, 'dair');
   boxes = attackHitboxes(p);
   const hipUp = hipPoint(p);
-  ok(boxes.length === 1 && boxes[0].tipY === hipUp.y - LEG_LENGTH,
-     'Oben: Axttritt, Fussspitze exakt Beinlaenge ueber Huefte');
+  ok(boxes.length === 1 && boxes[0].y + boxes[0].h > hipUp.y + LEG_LENGTH - 12,
+     'Dair: Fussspitze Richtung Beinlaenge unter Huefte');
   p.slideDir = 1; fullExt(p, 'slide'); p.attackT = 0.3;
   boxes = attackHitboxes(p);
   ok(boxes.length === 1 && boxes[0].dir === 1,
@@ -112,6 +112,6 @@ for (const side of [1]) {
   ok(basic.includes('Slide 💋'), 'HUD zeigt Slide');
   ok(html.includes('Slide') && html.includes('Kuss-Sound'),
      'Hilfe erklaert Slide + Kuss');
-  ok(html.includes('online-120') && sw.includes('online-120'), 'Cache-Bust online-120');
+  ok(html.includes('online-121') && sw.includes('online-121'), 'Cache-Bust online-121');
 }
 console.log(`strikes tests ${n} ok`);

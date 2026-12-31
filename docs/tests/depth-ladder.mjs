@@ -160,8 +160,13 @@ console.log('depth-ladder ok',n);
      'Block nach '+BLOCK_BREAK_SPEC.respawn+' s wieder da');
   // Plattform stehend + runter = durchfallen, kein Pound
   const s5=makeState('2p',{map:'Grasland',enemyCount:0}),u=s5.players[0];
-  let px=null; for(let tx=0;tx<s5.map.width;tx++)
-    if(s5.map.grid[14][tx]==='='){px=tx;break;}
+  // Spalte mit freiem Fall bis zum Boden (Reihe 28) suchen:
+  // die erste Plattform-Zelle kann ueber einem Huegel liegen,
+  // dann landet man korrekt auf dem Huegel statt unten.
+  let px=null; for(let tx=0;tx<s5.map.width&&px===null;tx++)
+    if(s5.map.grid[14][tx]==='='&&s5.map.grid[28][tx]==='#'&&
+       s5.map.grid.slice(15,28).every(r=>r[tx]==='.'||r[tx]==='L'||
+         r[tx]==='=')) px=tx;
   u.x=px*UNIT+6; u.y=14*UNIT-u.h; u.grounded=true; u.vx=u.vy=0;
   step(s5,[{...idle,down:true},idle],DT);
   ok(!u.grounded&&!u.poundPhase&&u.dropThroughT>0,

@@ -11,9 +11,16 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 ok(CELESTIAL_PER_MAP === 1, 'genau ein Himmelskoerper pro Map');
 for (const map of MAPS) {
   const c = celestialState(map, { w: 852, h: 393 }, 0, 0, 30);
-  ok(c.count === 1, 'count=1 ' + map.name);
-  ok(c.body === 'sun' || c.body === 'moon',
-    'entweder Sonne oder Mond, nie beides ' + map.name);
+  if (map.id === 'underground' || map.id === 'cave') {
+    // Unter der Erde: KEIN Himmelskoerper (online-121)
+    ok(c.count === 0 && c.body === null,
+      'kein Himmelskoerper ' + map.name);
+    ok(c.clouds.length === 0, 'keine Wolken ' + map.name);
+  } else {
+    ok(c.count === 1, 'count=1 ' + map.name);
+    ok(c.body === 'sun' || c.body === 'moon',
+      'entweder Sonne oder Mond, nie beides ' + map.name);
+  }
 }
 // drawBackdrop: Foto-Pfad und prozeduraler Pfad zeichnen je
 // genau einmal (zwei Zweige, nie beide im selben Frame)

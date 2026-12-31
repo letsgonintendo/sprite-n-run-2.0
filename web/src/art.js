@@ -1903,27 +1903,51 @@ export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
 export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
   cols:8, rows:12, cellW:640, cellH:640, frames:96, face:'none-mask-eyes-only',
   clean:true, bodyOnly:true, effects:false, fxSeparate:false, wholeFrame:true,
+  // Nur States, die animStateFor (basic.js) wirklich setzt.
+  // Tote Aliase/Moves (side/up/nair/fair/bair/uair/taunt/float/
+  // upper/slam/spin/spike/jab-Punch) entfernt (Audit A).
   anims:Object.freeze({idle:[0,1,2,3,4,5],run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
     jump:[18,19,20],fall:[21,22,23],ball:[80,81,80,79],wall:[18,19],land:[72,73],duck:[72,73,74],
-    shield:[75,76,77],dodge:[78,79,80,81,82,83],hurt:[84,85,86],jab:[24,25,26,27,28,29],
-    side:[30,31,32,33,34,35],upper:[36,37,38,39,40,41],slam:[42,43,44,45,46,47],
-    spin:[48,49,50,51,52,53],slide:[54,55,56,57,58,59],pound:[60,61,62,63,64,65],
+    shield:[75,76,77],dodge:[78,79,80,81,82,83],hurt:[84,85,86],
+    slide:[54,55,56,57,58,59],pound:[60,61,62,63,64,65],
     grab:[66,67,68,69,70,71],charge:[24,25,26,27,28,29],fire:[25,26,27,28,29,24],rocket:[37,38,39,40,27,28],bomb:[60,61,62,63,64,65],
-    launch:[87,88,89],dizzy:[84,85],ko:[87,88,89],victory:[90,91,92],taunt:[90,91],
-    drink:[93,94,95],eat:[93,94],ladder:[6,7,8,9],edge:[66,67],float:[21,22],respawn:[0,1],
-    // online-120 Einzel-Audit: jeder alte Move eigene Sequenz
-    // (Lead-in->Key->Follow), kein Sammel-'side' mehr.
+    launch:[87,88,89],dizzy:[84,85],ko:[87,88,89],victory:[90,91,92],
+    drink:[93,94,95],eat:[93,94],ladder:[6,7,8,9],edge:[66,67],respawn:[0,1],
     ftilt:[30,31,32,33,34,35],dash:[12,30,31,32,34,35],
     jab2:[25,26,27,28,29,24],jab3:[24,30,31,32,33,35],
-    uppercut:[36,37,38,39,40,41],up:[36,38,39,40,41,37],
+    uppercut:[36,37,38,39,40,41],
     upswing:[42,43,44,45,46,47],upwhirl:[48,49,50,51,52,53],
-    sidewhirl:[53,52,51,50,49,48],nair:[48,50,52,53,51,49],
-    fair:[30,31,54,32,33,35],bair:[35,34,33,32,31,30],
-    uair:[36,39,40,41,38,37],dair:[60,61,62,63,64,65],
-    missile:[37,38,39,40,27,28],screw:[80,81,82,83,80,81],
-    neutralkick:[48,49,50,51,52,53],spike:[60,61,62,63,64,65]})});
+    sidewhirl:[53,52,51,50,49,48],dair:[60,61,62,63,64,65],
+    screw:[80,81,82,83,80,81],
+    neutralkick:[48,49,50,51,52,53]})});
+// online-121: alle 19 mit Frame-Atlas, gleiche Zellstruktur
+// wie Leon (8x12=96 Frames, gleiche Anim-Indizes). EHRLICH:
+// Leon = generierte Posen (Zelle 640). Die anderen 18 sind
+// TRANSFORM-Atlanten aus dem Einzelbild (Zelle 192, lokal
+// erzeugt): Idle/Run/Jump/Attacken nur als Neigung/Stauchung/
+// Streckung/Rotation/Versatz des ganzen Koerpers, KEINE neu
+// gezeichneten Gliedmassen-Posen, keine Effekte in den Frames,
+// Transparenz (Alpha) erhalten. Band-Slicing ist damit nur
+// noch Lade-Fallback, bis der Atlas da ist.
+export const CHAR_ATLAS = Object.freeze({
+  cols:8, rows:12, frames:96, anims:LEON_ATLAS.anims,
+  bodyOnly:true, effects:false, wholeFrame:true,
+  transformAtlas:true, generatedPosesOnly:'leon',
+  perChar:Object.freeze(Object.fromEntries(CHAR_IDS.map(id =>
+    [id, Object.freeze({ src:`assets/chars/${id}-atlas.webp`,
+      cell:id==='leon'?640:192,
+      kind:id==='leon'?'generated-poses':'transform' })]))),
+});
+export function atlasFor(id){return CHAR_ATLAS.perChar[id]||CHAR_ATLAS.perChar.astronaut;}
+const _atlasImgs=new Map();
+function atlasImg(id){ if(typeof Image==='undefined')return null;
+  let e=_atlasImgs.get(id);
+  if(!e){e={img:new Image(),ok:false};
+    e.img.onload=()=>{e.ok=true;};
+    e.img.src=atlasFor(id).src; _atlasImgs.set(id,e);}
+  return e.ok?e.img:null; }
 export const LEON_MOVE_AUDIT=Object.freeze(Object.fromEntries(
- ['side','jab','uppercut','jab2','jab3','ftilt','dash','up','upswing','upwhirl','sidewhirl','slide','dair','nair','fair','bair','uair','charge','missile','screw','bomb','grab'].map(k=>[k,Object.freeze({anim:k==='side'?'side':k,bodyOnly:true,phaseDriven:true,leadInFrame1:true,followThrough:true})])));
+ ['jab','uppercut','jab2','jab3','ftilt','dash','upswing','upwhirl','sidewhirl','slide','dair','charge','missile','screw','bomb','grab'].map(k=>[k,Object.freeze({anim:k==='jab'?'neutralkick':k==='missile'?'rocket':k,bodyOnly:true,phaseDriven:true,leadInFrame1:true,followThrough:true})])));
 
 // online-115 Koerperteile als einzelne Rig-Objekte: jedes Teil
 // folgt der Animation, kann ein-/ausgeblendet werden (z.B.
@@ -1936,7 +1960,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-120: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-121: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -1953,21 +1977,94 @@ export function leonDepthOrder(turn){
  return LEON_TURN_RIG.depthOrder[turn?.side==='B'?'B':'A'];}
 export function leonFrontArm(turn){
  return LEON_TURN_RIG.frontArm[turn?.side==='B'?'B':'A'];}
-let _leonAtlas=null;
-function leonAtlasImg(){ if(typeof Image==='undefined')return null;
-  if(!_leonAtlas){_leonAtlas={img:new Image(),ok:false};
-    _leonAtlas.img.onload=()=>{_leonAtlas.ok=true;};
-    _leonAtlas.img.src=LEON_ATLAS.src;}
-  return _leonAtlas.ok?_leonAtlas.img:null; }
-// online-120: festes Scaling, Hitbox = Sprite (nicht kleiner)
-// online-120: Animationsbox = Hitbox, breit genug fuer jeden Frame (max. Inhalt ~107px), Scaling unveraendert 116
-export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,animBoxW:116,animBoxH:116,contentH:109,hitW:116,hitH:109,hitboxCoversAnimBox:true,scaleFixed:true,feetAnchor:632/640,centerAnchor:0.5});
+function leonAtlasImg(){ return atlasImg('leon'); }
+// Hitbox = Modell (Audit A, P0): EINE gemessene Inhaltsbox
+// pro Charakter (Alpha>128 der Render-Datei, Leon: Atlas-
+// Idle-Envelope) ist Quelle fuer Draw-Groesse UND Hurtbox
+// (playerBodyBox in basic.js). Leon ist NICHT mehr 116 breit
+// leer (Idle-Inhalt 47,1x106,9 in der 116er-Zelle), die
+// anderen 18 sind auf ihrer sichtbaren Breite treffbar
+// (50,6-69,2 statt Physik 36). Terrain-Kapsel bleibt 36x96
+// (Movement), Hurtbox folgt dem sichtbaren Modell.
+// content=[x0,y0,x1,y1] in Quellpixeln (Hoehe immer 640),
+// imgW=Quellbreite. drawH fest 116 (Leon-Regel: nicht kleiner).
+export const MODEL_BOX_SPEC=Object.freeze({drawH:116,duckH:54,
+  duckTop:42,physicsH:96,source:'alpha>128 measured'});
+const _mb=(imgW,x0,y0,x1,y1)=>Object.freeze({imgW,
+  content:Object.freeze([x0,y0,x1,y1])});
+export const CHAR_MODEL_BOX=Object.freeze({
+  leon:_mb(640,190,37,450,627), // Atlas-Idle-Envelope (Zelle)
+  mori:_mb(367,42,1,351,622), can:_mb(308,1,1,307,625),
+  marek:_mb(372,41,1,320,622), bollec:_mb(281,1,1,280,639),
+  eduard:_mb(368,14,1,343,628), astronaut:_mb(371,33,1,319,622),
+  ninja:_mb(384,0,1,364,639), cowboy:_mb(371,1,1,371,640),
+  waldlaeuferin:_mb(360,0,21,360,623), piratin:_mb(371,0,1,371,622),
+  ritter:_mb(382,0,1,382,639), roboter:_mb(383,33,1,376,621),
+  magierin:_mb(366,44,1,366,622), samurai:_mb(363,16,1,361,622),
+  wikingerin:_mb(363,7,1,363,622), detektiv:_mb(360,0,23,360,622),
+  rennfahrerin:_mb(374,28,1,371,624), cyberpunk:_mb(368,49,1,368,627),
+});
+// Leon je AnimState: gemessene Inhalts-Envelope der Sequenz
+// (Breite,Hoehe bei drawH 116). Angriffsglied ist Teil des
+// Modells und damit treffbar; Ball/Screw/Dodge laufen ueber
+// ihre eigenen Formen (Fussball r20/Hit 24, Y-Spin-Skala).
+export const LEON_STATE_BOX=Object.freeze(Object.fromEntries(
+  Object.entries({idle:[47.1,106.9],run:[59.3,106.9],sprint:[66.9,106.9],
+    jump:[64.3,106.9],fall:[63.4,106.9],ball:[106.9,103.7],wall:[63.1,106.9],
+    land:[74.7,106.9],duck:[97.5,106.9],shield:[61.4,106.9],dodge:[106.9,106.9],
+    hurt:[78.5,106.9],charge:[56.5,100],fire:[56.5,100],rocket:[50.6,100.8],
+    bomb:[55.6,106.9],launch:[102.6,106.9],dizzy:[68,106.9],ko:[102.6,106.9],
+    victory:[44,106.9],drink:[55.8,106.9],eat:[55.8,106.9],ladder:[59.3,106.9],
+    edge:[66.7,100],respawn:[36.2,106.9],ftilt:[55.8,99.3],dash:[66.9,106.9],
+    jab2:[56.5,100],jab3:[56.5,100.4],uppercut:[62,101],upswing:[48,100.4],
+    upwhirl:[45.1,106.6],sidewhirl:[45.1,106.6],dair:[55.6,106.9],
+    screw:[106.9,106.9],grab:[66.7,101],neutralkick:[45.1,106.6],
+    pound:[55.6,106.9],slide:[79.4,106.9]})
+    .map(([k,v])=>[k,Object.freeze(v)])));
+// Modellbox eines Charakters im State: w/h = sichtbarer
+// Inhalt = Hurtbox, drawW/drawH = Zeichenrechteck der Datei,
+// cxOff = Inhaltsmitte relativ zur Bildmitte, bottomGap =
+// Leerraum unter dem Inhalt (Fussanker-Korrektur).
+// Ducken: gleichmaessig auf duckH skaliert (Inhalt oben bei
+// Physik-y+42, Projektile gehen drueber - Leon-Regel), Draw
+// und Hurtbox nutzen exakt dieselbe Skalierung.
+export function modelBoxFor(charId, animState='idle') {
+  const id=CHAR_MODEL_BOX[charId]?charId:'astronaut';
+  const m=CHAR_MODEL_BOX[id], s=MODEL_BOX_SPEC.drawH/640;
+  const [x0,y0,x1,y1]=m.content;
+  // Transform-Atlas: Einzelbild auf 590/640 der Zelle skaliert
+  // und zentriert (Fussanker Zell-y 627/640) - Hurtbox folgt
+  // exakt diesem gezeichneten Idle-Inhalt.
+  const as=id==='leon'?1:590/640;
+  let w=(x1-x0)*s*as, h=(y1-y0)*s*as;
+  if(id==='leon'&&LEON_STATE_BOX[animState])
+    [w,h]=LEON_STATE_BOX[animState];
+  const base={charId:id,state:animState,w,h,contentW:w,contentH:h,
+    drawW:116,drawH:MODEL_BOX_SPEC.drawH,
+    fallbackDrawW:m.imgW*s,fallbackBottomGap:(640-y1)*s,
+    cxOff:id==='leon'?0:((x0+x1)/2-m.imgW/2)*s*as,
+    bottomGap:id==='leon'?(640-y1)*s
+      :116*(1-313/320)+(640-y1)*(295/640)*(116/320),duckScale:1};
+  if(animState==='duck'){
+    const k=MODEL_BOX_SPEC.duckH/h;
+    return {...base,w:w*k,h:MODEL_BOX_SPEC.duckH,
+      drawW:base.drawW*k,drawH:base.drawH*k,
+      fallbackDrawW:base.fallbackDrawW*k,
+      fallbackBottomGap:base.fallbackBottomGap*k,
+      cxOff:base.cxOff*k,bottomGap:base.bottomGap*k,duckScale:k};
+  }
+  return base;
+}
+export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,
+  animBoxW:116,animBoxH:116,contentW:47.1,contentH:106.9,
+  hitW:47.1,hitH:106.9,hitboxIsContent:true,scaleFixed:true,
+  feetAnchor:627/640,centerAnchor:0.5});
 export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18,upper:18,slam:16,spin:20,slide:14,grab:16,dodge:20,default:14});
 // Laufzyklus Kontakt-Abwaerts-Passing-Abstoss-Flug (Samus schwer, Sprint Flugphase)
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
 export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
- // online-120: Angriffe phasengetrieben statt Weltzeit-Loop:
+ // online-121: Angriffe phasengetrieben statt Weltzeit-Loop:
  // Progress 0..1 bildet Lead-in(0-1)->Key(2-3)->Follow(4-5) ab.
  if(progress!=null&&Number.isFinite(progress)){const u=Math.max(0,Math.min(.999,progress))*a.length,i=Math.floor(u);
   return {frame:a[i],next:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
@@ -1980,8 +2077,8 @@ export function leonFrameFor(state,t=0){return leonFrameBlend(state,t).frame;}
 // Frames gebacken, durch Angriff/Zustand getriggert.
 export const FX_ASSETS=Object.freeze({src:'assets/fx.webp',cols:4,rows:2,
  names:Object.freeze(['whirl','laser','lightning','flame','speedlines','charge','hitspark','smoke']),
- trigger:Object.freeze({spin:'whirl',ball:'whirl',jab:'speedlines',side:'laser',
-  upper:'lightning',slam:'flame',slide:'speedlines',pound:'flame',grab:'laser',
+ trigger:Object.freeze({upwhirl:'whirl',sidewhirl:'whirl',ball:'whirl',neutralkick:'speedlines',ftilt:'laser',
+  uppercut:'lightning',upswing:'flame',slide:'speedlines',pound:'flame',grab:'laser',
   charge:'charge',fire:'charge',rocket:'flame',bomb:'hitspark',hurt:'hitspark',
   launch:'smoke',ko:'lightning',dodge:'speedlines',sprint:'speedlines'})});
 let _fx=null; function fxImg(){if(typeof Image==='undefined')return null;
@@ -2084,23 +2181,28 @@ function drawClothRibbon(ctx, pts, w0, color) {
 }
 function drawRenderCharacter(ctx, P, img) {
   const d = P.design, f = P.f || 1, t = P.t || 0;
-  const pers = charAnimFor(d.id);
   const cloth = CLOTH_PHYSICS.perChar[d.id] || {};
   const weight = ARMOR_PHYSICS.weight[d.id] || 1;
-  const feetY = Math.max(...P.legs.map(l => l.foot.y));
-  const footSpread = Math.abs(P.legs[0].foot.x - P.legs[1].foot.x);
   const lean = Math.atan2(P.shoulder.x - P.hip.x,
     Math.max(8, P.hip.y - P.shoulder.y)) * 0.55
     + (P.headTilt || 0) * 0.25;
   const cannonExt = Math.hypot(P.cannon.hand.x - P.shoulder.x,
     P.cannon.hand.y - P.shoulder.y);
   const lunge = Math.max(0, Math.min(1, (cannonExt - 34) / 42));
-  const bob = Math.sin(t * Math.PI * 2 * pers.idleRate) * pers.idleBob * 0.5
-    - Math.min(4, footSpread * 0.05);
-  const atlas = d.id==='leon' ? leonAtlasImg() : null;
-  const frame = atlas ? leonFrameFor(P.animState||'idle', t) : -1;
-  const H = atlas ? LEON_SPRITE_SPEC.drawH : 116 - (P.drop || 0) * 0.55, W = atlas ? LEON_SPRITE_SPEC.drawW : H * img.width / img.height;
-  const slideRot = P.slide ? -f * 1.32 * (P.slide.blend ?? 1) : 0;
+  const atlas = atlasImg(d.id);
+  const atlasCell = atlasFor(d.id).cell;
+  // Draw-Groesse = Modellbox (Audit A): dieselbe Quelle wie
+  // die Hurtbox. Ducken skaliert Inhalt auf 54 px Hoehe.
+  const model = modelBoxFor(d.id, P.animState || 'idle');
+  const H = model.drawH, W = atlas ? model.drawW : model.fallbackDrawW;
+  // Slide-Frame liegt schon im Atlas; keine doppelte Rotation.
+  const slideRot = (P.slide && !atlas) ? -f * 1.32 * (P.slide.blend ?? 1) : 0;
+  // Fussanker exakt: Inhalts-Unterkante auf der Physik-
+  // Unterkante (P.feetY = y+h aus basic.js), kein Bob/Gait-
+  // Versatz mehr, der Fuesse schweben/sinken liess. Lean
+  // rotiert um diesen Anker, Fuesse bleiben stehen.
+  const anchorY = Number.isFinite(P.feetY) ? P.feetY
+    : Math.max(...P.legs.map(l => l.foot.y)) + 3;
   // Stoff/Haar ZUERST (hinter dem Koerper), Physik-Anker an
   // Schulter/Kopf, Wind aus Bewegung + Blickrichtung.
   const key = d.id + ':' + (d.player ?? 0);
@@ -2119,38 +2221,61 @@ function drawRenderCharacter(ctx, P, img) {
       drawClothRibbon(ctx, pts, 4.5, cloth.hair);
     }
   }
+  // Koerper in lokalen Koordinaten (0,0 = Bildmitte unten).
+  const drawBody = (g) => {
+    if (atlas) { // ganzes Frame als EIN Koerper, kein Band-Slicing
+      let bl = leonFrameBlend(P.animState || 'idle', t, P.animProgress);
+      if ((P.animState === 'ball' || P.animState === 'screw') &&
+          Number.isFinite(P.ballSpin)) {
+        // Drehung proportional zur Flugrotation statt Weltzeit-
+        // Loop: Frame folgt ballSpin (vx/Radius, basic.js).
+        const seq = LEON_ATLAS.anims[P.animState];
+        const idx = ((Math.floor(P.ballSpin / (Math.PI / 2)) % seq.length)
+          + seq.length) % seq.length;
+        bl = { frame: seq[idx], next: seq[idx], frac: 0 };
+      }
+      g.drawImage(atlas, (bl.frame % 8) * atlasCell,
+        Math.floor(bl.frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
+      if (bl.frac > 0.55 && bl.next !== bl.frame) {
+        g.globalAlpha = (bl.frac - 0.55) / 0.45 * 0.85;
+        g.drawImage(atlas, (bl.next % 8) * atlasCell,
+          Math.floor(bl.next / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
+        g.globalAlpha = 1;
+      }
+    } else {
+      const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
+      for (let i = 0; i < bands.length - 1; i++) {
+        const y0 = bands[i], y1 = bands[i + 1];
+        const lag = Math.sin(t * 7 - i * 1.15) * 0.9 * weight
+          - lean * 26 * weight * (1 - y0) + lunge * f * 2.2 * (1 - y0);
+        const gap = Math.sin(t * 7 - i * 1.15) * 0.35 * weight;
+        g.drawImage(img, 0, y0 * img.height, img.width,
+          (y1 - y0) * img.height + 2,
+          -W / 2 + lag, -H + y0 * H + gap, W, (y1 - y0) * H + 1.5);
+      }
+    }
+  };
   ctx.save();
-  ctx.translate(P.cx + f * lunge * 7, feetY + bob * 0.4);
-  ctx.rotate(lean * f * 0 + lean + slideRot);
+  ctx.translate(P.cx + f * lunge * 7, anchorY + (atlas ? model.bottomGap : model.fallbackBottomGap));
+  ctx.rotate(lean + slideRot);
   ctx.scale(f, 1);
-  // Ruestung wie Ruestung: Platten-Baender (Helm/Brust/
-  // Becken/Beine) mit Gewichts-Lag - schwere Platten
-  // schwingen der Pose hinterher, Gelenke federn.
-  if (atlas) { // online-115/116: ganzes Frame als EIN Koerper um die gemeinsame Y-Achse (Paper-Transform in basic.js um cx); vor der Kante Seite A, danach gespiegelte andere Koerperhaelfte Seite B, hinterer Arm vorne. Kein Teil dreht nur lokal.
-    const bl=leonFrameBlend(P.animState||'idle',t,P.animProgress);
-    const gait=(P.animState==='run'||P.animState==='sprint')?Math.sin(t*(P.animState==='sprint'?20:16)*Math.PI)*2.2:0;
-    ctx.translate(0,gait);
-    ctx.drawImage(atlas,(bl.frame%8)*640,Math.floor(bl.frame/8)*640,640,640,-W/2,-H,W,H);
-    if(bl.frac>0.55&&bl.next!==bl.frame){ctx.globalAlpha=(bl.frac-0.55)/0.45*0.85;
-      ctx.drawImage(atlas,(bl.next%8)*640,Math.floor(bl.next/8)*640,640,640,-W/2,-H,W,H);ctx.globalAlpha=1;}
+  if (P.tint > 0 && typeof document !== 'undefined') {
+    // Tint-Bug-Fix (Audit A): source-atop nur auf einem
+    // Offscreen mit den Modellpixeln, nie auf dem Haupt-
+    // Canvas (faerbte den Hintergrund im Rechteck mit rot).
+    const pad = 8;
+    const off = document.createElement('canvas');
+    off.width = Math.ceil(W + pad * 2); off.height = Math.ceil(H + pad);
+    const g = off.getContext('2d');
+    g.translate(W / 2 + pad, H);
+    drawBody(g);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(239,68,68,${P.tint * 0.55})`;
+    g.fillRect(-W / 2 - pad, -H, W + pad * 2, H);
+    ctx.drawImage(off, -W / 2 - pad, -H);
   } else {
-  const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
-  for (let i = 0; i < bands.length - 1; i++) {
-    const y0 = bands[i], y1 = bands[i + 1];
-    const lag = Math.sin(t * 7 - i * 1.15) * 0.9 * weight
-      - lean * 26 * weight * (1 - y0) + lunge * f * 2.2 * (1 - y0);
-    const gap = Math.sin(t * 7 - i * 1.15) * 0.35 * weight;
-    if (atlas) { const fx=(frame%8)*256, fy=Math.floor(frame/8)*320;
-      ctx.drawImage(atlas, fx, fy+y0*320, 256, (y1-y0)*320+2,
-        -W/2+lag, -H+y0*H+gap, W, (y1-y0)*H+1.5); }
-    else ctx.drawImage(img, 0, y0 * img.height, img.width,
-      (y1 - y0) * img.height + 2,
-      -W / 2 + lag, -H + y0 * H + gap, W, (y1 - y0) * H + 1.5);
+    drawBody(ctx);
   }
-  }
-  if (P.tint > 0) { ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = `rgba(239,68,68,${P.tint * 0.55})`;
-    ctx.fillRect(-W / 2, -H, W, H); ctx.globalCompositeOperation = 'source-over'; }
   ctx.restore();
   drawFxAsset(ctx,P);
   if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
@@ -2424,7 +2549,7 @@ export function bgScreenOffset(camX, par, period) {
 const DECO_KIND = {
   flowers:'meadow', snow:'ice', clouds:'sky', desert:'desert',
   jungle:'jungle', beach:'beach', mushrooms:'mushroom',
-  crystals:'crystal', pipes:'portal', torches:'castle',
+  crystals:'crystal', underground:'underground', pipes:'portal', torches:'castle',
   ghost:'ghost', fortress:'fortress', volcano:'volcano',
   night:'night', cybercity:'cyber', christmas:'christmas',
   arena:'cyber',
@@ -2453,10 +2578,14 @@ export const LANDSCAPE_PLANS = Object.freeze({
   portal:{high:'Portalring ueber dem Platz',low:'Portal-Plaza',route:'Weg zum Portalplatz',open:'Wiesenflanken mit einzelnen Baeumen'},
   sky:{high:'Inseldoerfer in Hoehenstufen',low:'Wolkenmeer',route:'Wasserfaelle Insel -> Wolken',open:'Himmel zwischen den Inseln'},
   mushroom:{high:'Riesenpilz-Hain',low:'Pilzdorf',route:'Waldweg durchs Dorf',open:'Lichtungen zwischen den Pilzen'},
+  underground:{high:'Felsdecke mit Stalaktiten und Kristallen',low:'unterirdischer See + Uferweg',route:'Uferweg um den See, Kristallgruppen als Wegmarken',open:'offene Wasserflaeche, kein Himmel'},
 });
 export function landscapePlan(kind){return LANDSCAPE_PLANS[kind]||LANDSCAPE_PLANS.night;}
 const NIGHT_KINDS = new Set(['christmas','cyber','night','ghost',
-  'castle','fortress','volcano','crystal']);
+  'castle','fortress','volcano','crystal','underground']);
+// Unter der Erde gibt es KEINEN Himmelskoerper (keine Sonne,
+// kein Mond, keine Sterne/Wolken) - Licht kommt von Kristallen.
+export const NO_CELESTIAL_KINDS = Object.freeze(['crystal','underground']);
 function isNight(map) {
   const k = decoKind(map.theme?.deco);
   return NIGHT_KINDS.has(k) || !!map.theme?.dark;
@@ -3843,7 +3972,7 @@ function layerCanvas(map, layer) {
         }));
     }
     groundBand(mix(ghost ? '#1d1638' : '#2c1e3d'), 692 - L * 8);
-  } else if (kind === 'crystal') {
+  } else if (kind === 'crystal' || kind === 'underground') {
     // Hoehle/Untergrund: Felsdecke, Stalaktiten, Kristalle, See
     const cave = map.name === 'Höhle';
     hills(mix(cave ? '#0e2e3a' : '#1c2450'), 656 - L * 22, 56, 13);
@@ -4737,7 +4866,7 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1) {
     for (let i = 0; i < 5; i++)
       drawBird(ctx, ((t * (62 + i * 14) + i * 349) % (view.w + 220)) - 110,
         86 + i * 38 + Math.sin(t * 2 + i * 2.3) * 12, 0.9, t, i * 2, '#241a30');
-  } else if (kind === 'crystal') {
+  } else if (kind === 'crystal' || kind === 'underground') {
     // Funkeln, Fledermaeuse, Gluehwuermchen
     const sr = seededRng(1212);
     for (let i = 0; i < 60; i++) {
@@ -4924,6 +5053,7 @@ export const WEATHER_BY_KIND = Object.freeze({
   volcano:  {type:'embers',base:0.55,dim:0.24, cloudSpeed:1.0, clouds:8},
   fortress: {type:'embers',base:0.4, dim:0.18, cloudSpeed:0.9, clouds:7},
   crystal:  {type:'clear',base:0.0,  dim:0.0,  cloudSpeed:0.5, clouds:0},
+  underground:{type:'clear',base:0.0,dim:0.0,  cloudSpeed:0.5, clouds:0},
   desert:   {type:'clear',base:0.08, dim:0.03, cloudSpeed:0.8, clouds:4},
   beach:    {type:'clear',base:0.12, dim:0.04, cloudSpeed:1.0, clouds:5},
   meadow:   {type:'clear',base:0.15, dim:0.05, cloudSpeed:1.0, clouds:6},
@@ -5000,8 +5130,9 @@ function skyState(map, view, camX, camY, t) {
   const darkness = obscured * (night ? 0.52 : 0.34);
   return { kind, night, bigMoon, bx, by, bodyR, clouds, cover,
     weather, visibility, glow, darkness, slope,
-    count: CELESTIAL_PER_MAP,
-    body: night ? 'moon' : 'sun' };
+    count: NO_CELESTIAL_KINDS.includes(kind) ? 0 : CELESTIAL_PER_MAP,
+    body: NO_CELESTIAL_KINDS.includes(kind) ? null
+      : night ? 'moon' : 'sun' };
 }
 export function celestialState(map, view = { w: 960, h: 540 },
     camX = 0, camY = 0, t = 0) {
@@ -5014,7 +5145,7 @@ export function celestialState(map, view = { w: 960, h: 540 },
 export function drawCelestialBody(ctx, map, view, camX, camY, t,
     skyIn = null) {
   const sky = skyIn || skyState(map, view, camX, camY, t);
-  if (sky.kind === 'crystal') return sky;
+  if (NO_CELESTIAL_KINDS.includes(sky.kind)) return sky; // kein Himmelskoerper unter der Erde
   const drawCloud = cl => {
     ctx.save(); ctx.globalAlpha = cl.alpha;
     ctx.drawImage(skyAsset(CLOUD_ASSETS[cl.variant])
@@ -5096,6 +5227,7 @@ export const LIGHT_BY_KIND = Object.freeze({
   ghost:     { slope:-0.75, elev:42, night:true,  intensity:0.6,  color:'195,225,255' },
   fortress:  { slope: 0.7,  elev:38, night:true,  intensity:0.65, color:'255,205,160' },
   crystal:   { slope: 0.22, elev:70, night:true,  intensity:0.55, color:'170,240,255' },
+  underground:{ slope: 0.22, elev:70, night:true,  intensity:0.55, color:'170,240,255' },
   portal:    { slope:-0.45, elev:55, night:true,  intensity:0.6,  color:'210,200,255' },
   sky:       { slope: 0.55, elev:60, night:false, intensity:1.0,  color:'255,246,215' },
   mushroom:  { slope: 0.5,  elev:50, night:false, intensity:0.8,  color:'215,255,225' },
@@ -5110,7 +5242,7 @@ export function lightState(map, view = { w: 960, h: 540 },
   // Schatten drehen/kuerzen sich sichtbar mit der Zeit.
   const drift = Math.sin(t / 240) * 0.16;
   const slope = base.slope + drift;
-  const cover = kind === 'crystal' ? 0 : sky.cover;
+  const cover = NO_CELESTIAL_KINDS.includes(kind) ? 0 : sky.cover;
   // Schatten/Strahlen folgen Wolken+Wetter: bedeckt = blasse
   // Schatten, klare Sicht = volle Intensitaet (nie ganz 0).
   const intensity = base.intensity * (0.16 + 0.84 * sky.glow);
@@ -5316,7 +5448,7 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
   let top = theme.skyTop || '#20262e', bot = theme.skyBottom || '#2b3542';
   if (kind === 'christmas') { top = '#050f2e'; bot = '#1d4470'; }
   if (kind === 'cyber') { top = '#0d0626'; bot = '#4a1450'; }
-  if (kind === 'crystal') { top = '#070718'; bot = '#1d1d42'; }
+  if (kind === 'crystal' || kind === 'underground') { top = '#070718'; bot = '#1d1d42'; }
   if (!photoBack) {
     const grad = ctx.createLinearGradient(0, 0, 0, view.h);
     grad.addColorStop(0, top);
@@ -5324,13 +5456,15 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
     grad.addColorStop(1, bot);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, view.w, view.h);
   }
-  // Horizont-Gluehen
+  // Horizont-Gluehen (nicht unter der Erde: kein Himmel)
+  if (!NO_CELESTIAL_KINDS.includes(kind)) {
   const hg = ctx.createRadialGradient(view.w * 0.72, view.h * 0.92, 20,
     view.w * 0.72, view.h * 0.92, view.w * 0.75);
   hg.addColorStop(0, alpha(theme.sun || '#ffd95e', night ? 0.16 : 0.34));
   hg.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = hg; ctx.fillRect(0, 0, view.w, view.h);
-  if (kind !== 'crystal') {
+  }
+  if (!NO_CELESTIAL_KINDS.includes(kind)) {
     // Sterne (nachts viele, tags kaum) mit Twinkle
     const sr = seededRng(hashStr((map.id || '') + 'stars'));
     const nS = night ? 150 : 16;
@@ -5433,7 +5567,7 @@ export function bgLayerY(viewH, camY, par, layer) {
 const photoAssets = {};
 export const PHOTO_BG_KINDS = ['christmas','cyber','jungle','meadow',
   'ice','desert','beach','volcano','castle','ghost','fortress',
-  'crystal','portal','sky','mushroom','night'];
+  'crystal','underground','portal','sky','mushroom','night'];
 function photoAsset(kind) {
   if (typeof Image === 'undefined' || !PHOTO_BG_KINDS.includes(kind))
     return null;
@@ -5481,7 +5615,7 @@ function drawPhotoWeather(ctx, kind, camX, view, t, weather = null) {
   const rain = kind === 'cyber' || kind === 'night';
   const embers = kind === 'volcano' || kind === 'fortress';
   const flies = kind === 'mushroom' || kind === 'jungle'
-    || kind === 'ghost' || kind === 'crystal';
+    || kind === 'ghost' || kind === 'crystal' || kind === 'underground';
   const foggy = weather?.type === 'fog';
   if (!snow && !rain && !embers && !flies && !foggy) return;
   const inten = weather ? weather.intensity : 0.6;
@@ -5562,6 +5696,7 @@ const REALISM_PALETTES = {
   fortress:{mid:'#3d3a4a',mid2:'#262433',near:'#555168',acc:'#ff8c42',acc2:'#ffd23e',shape:'castle'},
   ghost:{mid:'#33304d',mid2:'#201d36',near:'#4a4570',acc:'#b8ffce',acc2:'#c9b8ff',shape:'castle'},
   crystal:{mid:'#2b3a63',mid2:'#1a2447',near:'#3d5a99',acc:'#7fe7ff',acc2:'#ff9ff3',shape:'crystal'},
+  underground:{mid:'#2b3a63',mid2:'#1a2447',near:'#3d5a99',acc:'#7fe7ff',acc2:'#ff9ff3',shape:'crystal'},
   portal:{mid:'#3a2b5c',mid2:'#251a42',near:'#553d8f',acc:'#7dff9a',acc2:'#ff9ff3',shape:'crystal'},
   sky:{mid:'#7fb2dd',mid2:'#5d94c4',near:'#ffffff',acc:'#ffd23e',acc2:'#ff9ff3',shape:'cloud'},
 };
@@ -5609,7 +5744,7 @@ const BG_GROUND = {
   jungle:['#2c6b3c','#123d26','#7dff9a'], meadow:['#63a854','#2f6b3a','#ffe29a'],
   mushroom:['#4a3670','#241a42','#ff9ff3'], desert:['#e3b96e','#9a6c36','#fff0c0'],
   beach:['#f0d48e','#b98d52','#7fe7ff'], volcano:['#5c3530','#241416','#ff8c42'],
-  castle:['#5d5a75','#2e2c42','#ffd23e'], fortress:['#4d4a5e','#232130','#ff8c42'],
+  castle:['#5d5a75','#2e2c42','#ffd23e'], fortress:['#4d4a5e','#232130','#ff8c42'], underground:['#34497e','#16224a','#7fe7ff'],
   ghost:['#454168','#1d1a33','#b8ffce'], crystal:['#34497e','#16224a','#7fe7ff'],
   portal:['#4a3678','#211640','#7dff9a'], sky:['#ffffff','#a9cdec','#ffd23e'],
 };
@@ -5741,7 +5876,7 @@ export function drawBackdrop(ctx, map, camX, camY, view, t) {
   drawOldSceneLayers(ctx, map, camX, camY, view, t, pars, sky, comp);
   // 4) Wetter photorealistisch davor: Regen/Schnee/Nebel/Glut.
   drawPhotoWeather(ctx, kind, camX, view, t, sky.weather);
-  if (sky.darkness > 0.02 && sky.kind !== 'crystal') {
+  if (sky.darkness > 0.02 && !NO_CELESTIAL_KINDS.includes(sky.kind)) {
     ctx.fillStyle = `rgba(6,10,26,${sky.darkness})`;
     ctx.fillRect(0, 0, view.w, view.h);
   }
@@ -5762,7 +5897,7 @@ export function terrainMaterial(theme = {}) {
   if (['christmas','ice','sky'].includes(k)) return 'snow';
   if (['desert','beach'].includes(k)) return 'sand';
   if (['castle','fortress','ghost'].includes(k)) return 'stone';
-  if (['volcano','crystal','portal'].includes(k)) return 'rock';
+  if (['volcano','crystal','underground','portal'].includes(k)) return 'rock';
   return 'tech'; // night, cyber, arena
 }
 const hash2 = (x, y, s = 0) => {
@@ -6939,5 +7074,5 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
     ctx.ellipse(s * r * 0.52, r * 0.34, r * 0.16, r * 0.09, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-// online-120 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-120',sakuraiPriority:true,allCharacters:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+// online-121 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
+export const FULLPOWER_SPEC=Object.freeze({version:'online-121',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:18,generatedPoseAtlases:1,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

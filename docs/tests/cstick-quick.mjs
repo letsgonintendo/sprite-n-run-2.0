@@ -1,4 +1,4 @@
-// Rechter Stick = Quick Attack (Leon 22:59, online-120):
+// Rechter Stick = Quick Attack (Leon 22:59, online-121):
 // Luft exakt wie Richtung+Quick, Boden Reihenfolge
 // nicht laufen = Quick zuerst, laufen = Fast Attack.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -36,7 +36,7 @@ const flick=dir=>({...idle,quick:true,quickPressed:true,
   'Neutral/unter Schwelle keine Attacke');
  ok(rightStickQuickDirection(0.7,0.85,'').pressed==='down',
   'Diagonale dominante Achse runter');
- // online-120: Diagonal-unten ist eigene Spin-Eingabe
+ // online-121: Diagonal-unten ist eigene Spin-Eingabe
  const dd=rightStickQuickDirection(-0.85,0.7,'');
  ok(dd.pressed==='down'&&dd.diagonalDownSide===-1,
   'Diagonal-unten Flick links erkannt');
@@ -97,7 +97,7 @@ for(const [dir,kind] of [['up','upwhirl'],['down','dair'],
  step(s,[flick(dir),idle],DT);
  ok(p.attackKind===kind,
   'Luft Stick '+dir+' exakt wie normal = '+kind+' got '+p.attackKind);
- if(dir==='left') ok(p.face===-1,'Luft Flick links dreht links = Fair');
+ if(dir==='left') ok(p.face===-1,'Luft Flick links dreht links = Sidewhirl');
 }
 // Luft Stick hoch = exakt Wirbel online-87 (145 Grad sofort)
 {
@@ -113,7 +113,7 @@ for(const [dir,kind] of [['up','upwhirl'],['down','dair'],
 {
  const {s,p}=setup(); p.shielding=true; p.shieldAge=1;
  step(s,[{...flick('right'),shield:true},idle],DT);
- ok(p.attackKind!=='ftilt','Schild blockt Stick-Seite wie Quick');
+ ok(p.attackT<=0,'Schild blockt Stick-Seite wie Quick');
 }
 {
  const {s,p}=setup(); p.shielding=true; p.shieldAge=1;

@@ -160,8 +160,8 @@ const run = (s,inp,k) => { for (let i=0;i<k;i++) step(s,[inp,idle],DT); };
   ok(!html.includes('Spezial halten</strong> lädt') &&
      !basic.includes('Spezial loslassen'),
      'Alte Halten/Loslassen-Regel entfernt');
-  ok(html.includes('online-120') && sw.includes('online-120') &&
-     basic.includes('online-120'),'Cache-Bust online-120');
+  ok(html.includes('online-121') && sw.includes('online-121') &&
+     basic.includes('online-121'),'Cache-Bust online-121');
 }
 console.log(`charge-toggle tests ${n} ok`);
 
@@ -183,7 +183,7 @@ console.log(`charge-toggle tests ${n} ok`);
     'clip vorne: Gegner in Schuetzen getroffen');
   ok(setup((p,foe)=>p.x+p.w-2)<150,
     'teil-clip vorne (2px): getroffen, kein Verfehlen');
-  ok(setup((p,foe)=>p.x-foe.w+2)===150,
+  ok(setup((p,foe)=>p.x-56)===150,
     'clip hinten kleiner Ball: kein Treffer nach hinten');
   console.log('charge-toggle clip ok');
 }

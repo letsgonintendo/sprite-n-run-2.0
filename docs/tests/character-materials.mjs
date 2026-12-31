@@ -85,15 +85,15 @@ for (const id of ['leon','cowboy','cyberpunk','astronaut']) {
      id + ': Extrempose segmentiert/opak');
 }
 console.log(`character-materials: ${n} checks ok, maxPortraitOps=${maxOps}`);
-// online-120
+// online-121
 import { MODEL_DETAIL } from '../src/art.js';
-ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-120 PBR Smash Realismus alle 19');
-ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-120 Paneele/Gelenke/Emissive/Sprung');
-console.log('model-detail online-120 ok');
+ok(MODEL_DETAIL.level.includes('pbr') && MODEL_DETAIL.pbr && MODEL_DETAIL.specular && MODEL_DETAIL.fresnel && MODEL_DETAIL.envReflection && MODEL_DETAIL.supersample===3 && Object.keys(MODEL_DETAIL.detailPerChar).length===19,'online-121 PBR Smash Realismus alle 19');
+ok(MODEL_DETAIL.panelSeams && MODEL_DETAIL.darkJoints && MODEL_DETAIL.emissiveAccents && MODEL_DETAIL.jumpDetail,'online-121 Paneele/Gelenke/Emissive/Sprung');
+console.log('model-detail online-121 ok');
 
 import { LEON_SPRITE_SPEC } from '../src/art.js';
 import { playerBodyBox } from '../src/basic.js';
-ok(LEON_SPRITE_SPEC.hitW===116 && LEON_SPRITE_SPEC.hitW>=LEON_SPRITE_SPEC.animBoxW && LEON_SPRITE_SPEC.drawW===116 && LEON_SPRITE_SPEC.scaleFixed,'online-120 Hitbox breit = Animationsbox, Scaling gleich');
-const _lb=playerBodyBox({charId:'leon',x:100,y:0,w:36,h:96,ducking:false});
-ok(_lb.w===116 && _lb.h===109 && _lb.x===100+18-58,'online-120 Leon BodyBox 116 breit zentriert');
-console.log('leon-hitbox online-120 ok');
+ok(LEON_SPRITE_SPEC.hitW<60 && LEON_SPRITE_SPEC.hitboxIsContent && LEON_SPRITE_SPEC.drawW===116 && LEON_SPRITE_SPEC.scaleFixed,'Audit A Leon Hitbox = Inhalt, nicht 116 leer');
+const _lb=playerBodyBox({charId:'leon',x:100,y:0,w:36,h:96,face:1,grounded:true,vx:0});
+ok(Math.abs(_lb.w-47.1)<0.01 && Math.abs(_lb.h-106.9)<0.01 && Math.abs(_lb.y+_lb.h-96)<0.01,'Audit A Leon BodyBox Inhalt, Unterkante=Fussanker');
+console.log('leon-hitbox audit-a ok');

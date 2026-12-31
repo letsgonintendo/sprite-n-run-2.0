@@ -86,15 +86,11 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
   for(let i=0;i<90;i++){step(s2,[idle,idle],DT);if(f2.percent<150&&!spiked)spiked=f2.vy;}
   ok(f2.percent<150 && spiked>300,'Spike-Tritt schlaegt nach unten');
 }
-// Flammenstoss Hitbox reicht ueber Kanonenspitze (Flammen sichtbar)
+// Tote Alt-Moves entfernt (Audit A): kein fair/nair/bair/uair
 {
-  const s=makeState('2p'),p=s.players[0]; ground(s);
-  p.x=500;p.face=1;p.grounded=false;
-  const cfg=FIGHT.attacks.fair;
-  p.attackKind='fair';p.attackT=cfg.time-(cfg.windup+cfg.active);
-  const boxes=attackHitboxes(p);
-  ok(boxes.length===4 && Math.max(...boxes.map(b=>b.x+b.w))>p.x+ARM_LENGTH,
-     'Flammenkreise verlaengern Hitbox sichtbar');
+  for (const k of ['fair','nair','bair','uair','side','up'])
+    ok(!FIGHT.attacks[k] && !QUICK_KINDS.includes(k),
+       'toter Move entfernt '+k);
   ok(LEG_LENGTH<ARM_LENGTH,'Bein kuerzer als Kanonenarm (Anatomie)');
 }
 // Suit-Optik + Hilfe + Cache, kein Crash Dummy mehr
@@ -112,6 +108,6 @@ const run=(s,inp,k)=>{for(let i=0;i<k;i++)step(s,[inp,idle],DT);};
      'Hilfe erklaert zwei Knoepfe + Moveset');
   ok(html.includes('data-touch="special"') && html.includes('<small>Spezial</small>') &&
      html.includes('<small>Schnell</small>'),'Touch: Schnell + Spezial Knoepfe');
-  ok(html.includes('online-120') && sw.includes('online-120'),'Cache-Bust online-120');
+  ok(html.includes('online-121') && sw.includes('online-121'),'Cache-Bust online-121');
 }
 console.log(`samus tests ${n} ok`);

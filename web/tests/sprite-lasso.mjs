@@ -67,7 +67,7 @@ function setup(spriteDx=260, foeDx=900, air=false){
   ok(p.holding&&foe.heldBy===0,'Gegner gegrabbt');
 }
 // Gegner jenseits normaler, innerhalb Lasso-Distanz, aber
-// NICHT in der Lasso-Linie: nicht gegrabbt (online-120 Prio 1
+// NICHT in der Lasso-Linie: nicht gegrabbt (online-121 Prio 1
 // gilt nur, wenn er zwischen den Wurf springt/in der Linie ist)
 {
   const {s,p,foe}=setup(300,230); foe.y-=150;
@@ -119,7 +119,7 @@ function setup(spriteDx=260, foeDx=900, air=false){
   s.sprite.active=true; s.sprite.x=bot.x+bot.w/2+260;
   s.sprite.y=bot.y+bot.h/2; s.sprite.r=26; s.sprite.lassoBy=-1;
   s.droppedSprites=[];
-  // Echte Frames steppen (online-120): botInput in
+  // Echte Frames steppen (online-121): botInput in
   // eingefrorener Zeit friert auch das Input-Gate
   // (online-100, Press fruehestens alle 0,10 s) ein - der
   // erste Sprint-Press sperrte den Lasso-Press fuer immer.

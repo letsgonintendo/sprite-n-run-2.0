@@ -18,11 +18,11 @@ ok(MINI_ENEMY_SPEC.strength === 0.5,'Mini-Staerke exakt 0,5');
 ok(MINI_ENEMY_SPEC.hp === 1,'Mini-Gegner One-Hit');
 ok(MINI_ENEMY_SPEC.botLevel === 4,'Mini-Gegner Bot-Stufe 4 Standard');
 // Jeder Moveset-Schaden halbiert (gerundet, min. 1)
-for (const kind of ['jab','jab2','jab3','ftilt','dash','up',
-    'upswing','upwhirl','slide','nair','fair','bair','uair','side',
+for (const kind of ['jab','jab2','jab3','ftilt','dash',
+    'upswing','upwhirl','sidewhirl','slide','dair',
     'missile','bomb','stomp','poundHead','poundShock','pummel',
     'throwUp','throwDown','throwBack','throwForward']) {
-  ok(miniDamageFor(kind) === (kind === 'upwhirl' ? 1.75 :
+  ok(miniDamageFor(kind) === ((kind === 'upwhirl' || kind === 'sidewhirl') ? 1.75 :
     Math.max(1, Math.round(percentDamageFor(kind) / 2))),
     `Mini-${kind} halb: ${miniDamageFor(kind)} statt ${percentDamageFor(kind)}`);
 }

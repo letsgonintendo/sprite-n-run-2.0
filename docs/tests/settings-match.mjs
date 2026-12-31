@@ -59,7 +59,7 @@ ok(botProfile(1).reaction>botProfile(10).reaction,'Bot 10 reagiert schneller');
 ok(!botProfile(1).shield && botProfile(10).shield && botProfile(10).grab,'Bot-Faehigkeiten je Stufe');
 const b1=makeState('cpu',{botLevel:1,enemyCount:0});
 b1.players[1].grounded=true; b1.players[0].attackT=0.2;
-b1.players[0].attackKind='side'; b1.players[0].x=b1.players[1].x-80;
+b1.players[0].attackKind='ftilt'; b1.players[0].x=b1.players[1].x-80;
 b1.players[0].face=1;
 ok(botInput(b1,1/120).shield===false,'Bot Stufe 1 blockt nicht sofort');
 // Roulette-Tempo wirkt

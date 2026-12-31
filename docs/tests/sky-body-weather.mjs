@@ -24,7 +24,9 @@ ok(Object.keys(WEATHER_BY_KIND).length >= 16, 'Wetter alle Kategorien');
 // Jede Map: eigenes Objekt Sonne oder Mond mit Wolken
 for (const map of MAPS) {
   const c = celestialState(map, view, 0, 0, 30);
-  ok(c.body === 'sun' || c.body === 'moon', 'Objekt ' + map.name);
+  if (map.id === 'underground' || map.id === 'cave')
+    ok(c.body === null && c.count === 0, 'kein Himmelskoerper ' + map.name);
+  else ok(c.body === 'sun' || c.body === 'moon', 'Objekt ' + map.name);
   ok(c.visibility >= 0 && c.visibility <= 1 && c.glow <= c.visibility + 1e-9,
     'Sichtbarkeit/Glow ' + map.name);
   ok(c.bx > 0 && c.bx < view.w && c.by > 0, 'Position im Bild ' + map.name);

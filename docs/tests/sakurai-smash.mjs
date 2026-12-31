@@ -27,7 +27,7 @@ ok(sakuraiMotionPhase(mk('ftilt',FIGHT.attacks.ftilt.time-0.02))==='followThroug
 ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup*0.98)).ext<-0.55,'Windup extrem');
 ok(MOVE.jumpBuffer===0.10 && SAKURAI_SPEC.bufferFrames===6,'Buffer 6 Frames');
 ok(SAKURAI_SPEC.jumpsquatFrames===0,'kein Jumpsquat-Delay');
-// online-120 Ken/Drill
+// online-121 Ken/Drill
 ok(hitstopFramesFor(3.5,{drill:true})>hitstopFramesFor(3.5),'Drill Hitstop Ken-Multiplikator');
 ok(hitstopFramesFor(3.5,{drill:true,drillFinal:true})>=hitstopFramesFor(3.5,{drill:true}),'Drill Final >= Drill');
 ok(hitFxSpec(3.5,{drill:true}).style==='drill' && hitFxSpec(3.5,{drill:true}).spiralTurns>0,'Drill Fx Spirale');
@@ -40,7 +40,7 @@ ok(fx.drill && fx.rotation===1 && st.hitShakeT>0,'Drill-Treffer Shake+Fx');
 ok(Math.abs(hitShakeOffset(st).x)+Math.abs(hitShakeOffset(st).y)>0,'Shake Offset aktiv');
 ok(HIT_SHAKE_SPEC.maxAmp<=11,'Shake gedeckelt');
 console.log('sakurai-smash',n,'ok');
-// online-120 neues Wissen
+// online-121 neues Wissen
 import { applyHitstop, hitstopVibration, damagePoseBlend,
   knockbackPartsForPercent, knockbackScaleForPercent,
   soundPriorityFor, bumpMoveSound, setDamagePose } from '../src/basic.js';
@@ -72,11 +72,11 @@ ok(sq.moveSoundQueue.includes('bell'),'KO verdraengt Jump');
 ok(FIGHT.shield.parryWindow===5/60,'Parry 5f Fenster');
 ok(SAKURAI_SPEC.parryFreezeAttackerFrames===11 && SAKURAI_SPEC.parryFreezeDefenderFrames===8,'Parry Freeze 11/8');
 console.log('sakurai-106',n,'ok');
-// online-120 Sakurai Visuals genau
+// online-121 Sakurai Visuals genau
 import { sakuraiTimingFor, cancelBufferOpen, step } from '../src/basic.js';
-const f1=attackPose(mk('side',1/60));
+const f1=attackPose(mk('ftilt',1/60));
 ok(f1.phase==='anticipation' && f1.ext<=-0.62*0.7,'Frame1 Lead-in Sprung >=70%');
-for (const k of ['side','uppercut','jab3','upswing','dair','bair','nair','fair']) {
+for (const k of ['ftilt','uppercut','jab3','upswing','dair','grab','jab2']) {
   const tm=sakuraiTimingFor(k);
   ok(tm.contactRatio>=0.15 && tm.contactRatio<=0.36,`Kontakt 1/5-1/3 ${k} ${tm.contactRatio.toFixed(2)}`);
   ok(tm.followRatio>0.1,`Follow-Through vorhanden ${k}`);
@@ -85,8 +85,8 @@ for (const k of ['side','uppercut','jab3','upswing','dair','bair','nair','fair']
 const cp=mk('ftilt',FIGHT.attacks.ftilt.time-0.05);
 ok(cancelBufferOpen(cp),'Cancel-Fenster offen im Follow');
 ok(!cancelBufferOpen(mk('ftilt',0.02)),'Cancel zu im Windup');
-const rec=attackPose(mk('side',FIGHT.attacks.side.windup+FIGHT.attacks.side.active+
-  (FIGHT.attacks.side.time-FIGHT.attacks.side.windup-FIGHT.attacks.side.active)*0.5));
+const rec=attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup+FIGHT.attacks.ftilt.active+
+  (FIGHT.attacks.ftilt.time-FIGHT.attacks.ftilt.windup-FIGHT.attacks.ftilt.active)*0.5));
 ok(rec.phase==='recover' && rec.ext>0.8,'Follow haelt Extreme');
 const shW={hitShakeT:0.2,hitShakeAmp:4,hitShakeDir:1};
 ok(hitShakeOffset(shW).x===0 && hitShakeOffset(shW).y!==0,'Shake schwach nur vertikal');

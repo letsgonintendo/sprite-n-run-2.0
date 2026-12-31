@@ -943,7 +943,9 @@ export function createMusicEngine(options = {}) {
       // Blech-Akzent alle 4 Takte (nicht im Intro, nicht Lounge).
       if (!soft && !inIntro && bar % 4 === 0 && arr.perc !== 'soft') {
         for (const deg of [0, 4]) {
-          playInstrument(arr.family === 'cyber' ? 'synthLead' : 'brass',
+          // Familie steht in prod (MUSIC_GENRES), Arrangements
+          // haben kein family-Feld (Audit: Cyber bekam Brass).
+          playInstrument(prod.family === 'cyber' ? 'synthLead' : 'brass',
             noteFreq(degreeToMidi(theme.root + 12, theme.scale, barBass + deg)),
             t, stepDur * 1.6, 0.040 * prod.drive, { pan: deg ? 0.3 : -0.3, verb: prod.verb });
         }
@@ -1175,4 +1177,230 @@ export function createMusicEngine(options = {}) {
     volume: () => volume,
     isMuted: () => muted
   };
+}
+
+// ---------------------------------------------------------------------------
+// SFX-Mischung (Audit P1, online-121): Limiter + Queue-Planung mit
+// Dedup/Prioritaet als Lautstaerke + fehlende Sounds + Glocke an
+// soundVolume. Reine Planung (planSfxQueue) ist in Node testbar,
+// createSfxMixer baut die WebAudio-Kette Eingangs-Gain -> Limiter
+// (DynamicsCompressor als Brickwall) -> Ausgang. Alle Spiel-Sounds
+// sollen ueber mixer.input() laufen statt direkt auf destination,
+// sonst clippt ein 4P-Burst aus bis zu 32 Queue-Sounds pro Frame.
+// ---------------------------------------------------------------------------
+
+export const SFX_LIMITER_SPEC = Object.freeze({
+  threshold: -12, knee: 6, ratio: 20, attack: 0.002, release: 0.12,
+  maxVoices: 8, baseGain: 0.235,
+});
+
+// Arten, die NIE als generischer Ton spielen duerfen: 'charge'
+// hat seinen eigenen Charge-Fire-Sound; der Queue-Eintrag ergab
+// frueher einen falschen 400->600-Hz-Beep obendrauf (Audit §3).
+export const SFX_DROPPED_KINDS = Object.freeze(['charge']);
+
+// Fehlende Sounds trotz Animation (Audit §3): Schild-Halten/
+// Schrumpfen, Grab-Halten/Struggle, Richtungs-Wuerfe statt einem
+// 'throw' fuer alle, Hurt je Trefferzone, Leiter-Rutschen,
+// Ball-Rollen am Boden. Format wie MOVE_SOUND_SPEC in basic.js:
+// [vonHz, bisHz, Sekunden, Wellenform?]. Integrator: in
+// MOVE_SOUND_SPEC mergen ODER mixer.playExtra(kind, gain) rufen
+// und die Ausloeser in basic.js verdrahten (siehe Bericht).
+export const SFX_EXTRA_SPEC = Object.freeze({
+  shieldhold:   [620, 540, 0.18, 'sine'],     // Schild gehalten, leises Summen
+  shieldshrink: [900, 420, 0.22, 'triangle'], // Schild wird kleiner (Hit/Halten)
+  grabhold:     [220, 180, 0.16, 'triangle'], // Gegner gehalten, Griff spannt
+  grabstruggle: [340, 520, 0.14, 'triangle'], // Gehaltener strampelt sich frei
+  throwforward: [420, 900, 0.16, 'sine'],
+  throwback:    [520, 260, 0.16, 'sine'],
+  throwup:      [380, 1180, 0.20, 'sine'],
+  throwdown:    [760, 140, 0.20, 'triangle'],
+  hurthead:     [980, 520, 0.12, 'triangle'], // heller Treffer oben
+  hurtbody:     [420, 190, 0.14, 'triangle'], // dumpfer Koerpertreffer
+  hurtlegs:     [300, 150, 0.12, 'sine'],     // tiefer Beintreffer
+  ladderslide:  [1100, 500, 0.24, 'sine'],    // Leiter runterrutschen
+  ballroll:     [240, 190, 0.18, 'sine'],     // Ball rollt am Boden
+});
+
+// Prioritaet wie SOUND_PRIORITY/soundPriorityFor in basic.js
+// (Sakurai-Hierarchie KO > Hit > Special > Explosion > Dodge >
+// Whiff > Jump), plus die neuen Arten. Eine Quelle hier, damit
+// die Planung ohne basic.js-Import auskommt; basic kann seine
+// Kopie durch diesen Export ersetzen.
+export function sfxPriorityFor(kind) {
+  const k = String(kind || '');
+  if (/ko|bell|coffin|death/.test(k)) return 7;
+  if (/hit|smash|drill|parry|pummel|thud|tank|hurt/.test(k)) return 6;
+  if (/missile|charge|screw|football|special|rocket/.test(k)) return 5;
+  if (/bomb|explos|blast/.test(k)) return 4;
+  if (/dodge|shield|roll|spot|grab|throw/.test(k)) return 3;
+  if (/whiff|swoosh|swing|spin/.test(k)) return 2;
+  if (/jump|land|step|run|ladder/.test(k)) return 1;
+  return 2;
+}
+
+function musClamp01(v, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1, Math.max(0, n));
+}
+
+// Glocke (Sarg) an der Sounds-Lautstaerke: frueher fixer Gain
+// 0.5, bei Slider 10 % trotzdem voll laut (Audit §3).
+export function bellGainFor(soundVolume) {
+  return musClamp01(soundVolume, 0.7) * 0.5;
+}
+
+// Queue eines Frames -> Spielplan [{kind, count, priority, gain}].
+// - Dedup: gleiche Art im selben Frame spielt EINMAL, count
+//   hebt den Gain nur leicht (max 1,3x, nie ueber eine
+//   wichtigere Art) statt linear zu clippen (4x Schritt =
+//   1 Schritt, kein Maschinengewehr).
+// - Prioritaet wirkt als Lautstaerke UND Reihenfolge: wichtige
+//   Sounds lauter und zuerst, ueber maxVoices fallen die
+//   unwichtigsten weg (Schritte zuerst).
+// - Normalisierung: ueberschreitet die Gain-Summe 0,85 *
+//   soundVolume, werden alle Stimmen proportional gesenkt
+//   (Prioritaets-Verhaeltnisse bleiben), der Limiter faengt
+//   nur noch Spitzen statt Dauer-Clipping.
+// - 'charge' wird verworfen (eigener Fire-Sound, kein Beep).
+export function planSfxQueue(queue, options = {}) {
+  const soundVolume = musClamp01(options.soundVolume, 0.7);
+  const maxVoices = Math.max(1,
+    Math.floor(options.maxVoices ?? SFX_LIMITER_SPEC.maxVoices));
+  if (!Array.isArray(queue) || soundVolume === 0) return [];
+  const byKind = new Map();
+  queue.forEach((kind, i) => {
+    const k = String(kind || '');
+    if (!k || SFX_DROPPED_KINDS.includes(k)) return;
+    const entry = byKind.get(k);
+    if (entry) entry.count++;
+    else byKind.set(k, { kind: k, count: 1, first: i,
+      priority: sfxPriorityFor(k) });
+  });
+  const voices = [...byKind.values()]
+    .sort((a, b) => b.priority - a.priority || a.first - b.first)
+    .slice(0, maxVoices);
+  const planned = voices.map(v => ({
+    kind: v.kind, count: v.count, priority: v.priority,
+    // Prioritaet 2 (Whiff) trifft den bisherigen Pegel
+    // soundVolume*0.20, KO/Hit darueber, Schritte darunter.
+    gain: soundVolume * SFX_LIMITER_SPEC.baseGain *
+      (0.7 + 0.075 * v.priority) *
+      Math.min(1.3, 1 + 0.15 * (Math.sqrt(v.count) - 1)),
+  }));
+  const sum = planned.reduce((a, v) => a + v.gain, 0);
+  const cap = soundVolume * 0.85;
+  if (sum > cap) for (const v of planned) v.gain *= cap / sum;
+  return planned;
+}
+
+// WebAudio-Mixer: ein Eingang fuer alle Spiel-Sounds, dahinter
+// der Limiter. Kontext entsteht lazy (User-Geste) oder wird
+// uebergeben (basic.js kann seinen bellCtx teilen, dann gibt es
+// einen Master statt drei Kontexte nebeneinander).
+// createSfxMixer({audioContext?, audioContextFactory?})
+//   -> {ensure(), input(), context(), playBell(soundVolume),
+//       playExtra(kind, gain), playPlan(plan, playFn)}
+export function createSfxMixer(options = {}) {
+  let ctx = options.audioContext || null;
+  let input = null;
+  let limiter = null;
+
+  function ensure() {
+    if (!ctx) {
+      try {
+        if (typeof options.audioContextFactory === 'function')
+          ctx = options.audioContextFactory();
+        else if (typeof window !== 'undefined') {
+          const Ctor = window.AudioContext || window.webkitAudioContext;
+          if (Ctor) ctx = new Ctor();
+        }
+      } catch { ctx = null; }
+      if (!ctx) return false;
+    }
+    if ((ctx.state === 'suspended' || ctx.state === 'interrupted') &&
+        typeof ctx.resume === 'function')
+      ctx.resume()?.catch?.(() => {});
+    if (!input) {
+      input = ctx.createGain();
+      input.gain.value = 1;
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        limiter = ctx.createDynamicsCompressor();
+        for (const key of ['threshold', 'knee', 'ratio', 'attack', 'release'])
+          if (limiter[key]) limiter[key].value = SFX_LIMITER_SPEC[key];
+        input.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        input.connect(ctx.destination);
+      }
+    }
+    return true;
+  }
+
+  const api = {
+    ensure,
+    context: () => ctx,
+    // Zielknoten fuer alle SFX-Quellen (statt ctx.destination).
+    input: () => (ensure() ? input : null),
+    limiter: () => limiter,
+
+    // Dumpfer Glockenturm beim Sarg, Pegel exakt soundVolume*0.5.
+    playBell(soundVolume) {
+      if (!ensure() || bellGainFor(soundVolume) === 0) return false;
+      try {
+        const t0 = ctx.currentTime;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(bellGainFor(soundVolume), t0);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.6);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass'; filter.frequency.value = 900;
+        gain.connect(filter); filter.connect(input);
+        for (const [freq, amp] of [[164.8, 1], [329.6, 0.45], [494, 0.18]]) {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine'; osc.frequency.value = freq;
+          const og = ctx.createGain(); og.gain.value = amp;
+          osc.connect(og); og.connect(gain);
+          osc.start(t0); osc.stop(t0 + 1.7);
+        }
+        return true;
+      } catch { return false; }
+    },
+
+    // Eine Art aus SFX_EXTRA_SPEC mit Plan-Gain spielen.
+    playExtra(kind, gainValue) {
+      const spec = SFX_EXTRA_SPEC[kind];
+      if (!spec || !ensure()) return false;
+      try {
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = spec[3] || 'sine';
+        osc.frequency.setValueAtTime(spec[0], t0);
+        osc.frequency.exponentialRampToValueAtTime(spec[1], t0 + spec[2]);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(
+          Math.max(0.0002, gainValue ?? 0.14), t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + spec[2]);
+        osc.connect(g); g.connect(input);
+        osc.start(t0); osc.stop(t0 + spec[2] + 0.02);
+        return true;
+      } catch { return false; }
+    },
+
+    // Geplante Queue abspielen: playFn(kind, gain, input) fuer
+    // Arten, die der Aufrufer selbst synthetisiert (basic.js
+    // playMoveSound); ohne playFn nur SFX_EXTRA_SPEC-Arten.
+    playPlan(plan, playFn) {
+      if (!Array.isArray(plan) || !plan.length || !ensure()) return 0;
+      let played = 0;
+      for (const voice of plan) {
+        if (typeof playFn === 'function') {
+          playFn(voice.kind, voice.gain, input);
+          played++;
+        } else if (api.playExtra(voice.kind, voice.gain)) played++;
+      }
+      return played;
+    },
+  };
+  return api;
 }
