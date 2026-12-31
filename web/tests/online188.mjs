@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {BODY_LEAN_SPEC,updateBodyLean,playerBodyBox,makePlayer} from '../src/basic.js';
 import {ASSET_VERSION,GAIT_SPEC} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-190','Version');
+ok(ASSET_VERSION==='online-191','Version');
 ok(BODY_LEAN_SPEC.armsBent&&BODY_LEAN_SPEC.armSwingForeBack&&
  !BODY_LEAN_SPEC.instantSwitch&&BODY_LEAN_SPEC.intermediateFrames,'Spec');
 ok(GAIT_SPEC.run.elbowsDeg===90&&GAIT_SPEC.sprint.style==='sprinter','Arme gebeugt Jogger/Sprinter');

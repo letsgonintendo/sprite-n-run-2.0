@@ -416,14 +416,14 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-190';
+export const ASSET_VERSION='online-191';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
 // Frames (kein Gesicht, Helm-Maske, nur Augen-Schlitz), jede
 // bisherige Animation als eigener Frame statt nur ein PNG.
 export const LEON_ATLAS = Object.freeze({src:`assets/chars/leon-atlas.webp?v=${ASSET_VERSION}`,
-  cols:8, rows:13, cellW:256, cellH:256, frames:100, face:'none-mask-eyes-only',
+  cols:8, rows:13, cellW:256, cellH:256, frames:104, face:'none-mask-eyes-only',
   clean:true, bodyOnly:true, effects:false, fxSeparate:false, wholeFrame:true,
   // Nur States, die animStateFor (basic.js) wirklich setzt.
   // Tote Aliase/Moves (side/up/nair/fair/bair/uair/taunt/float/
@@ -478,7 +478,7 @@ export const ATLAS_EXTRA_ROW=Object.freeze({cyberpunk:32,
  can:14,
  marek:8,
  waldlaeuferin:2,
- leon:4,
+ leon:8,
  rennfahrerin:13,
  wikingerin:3,
  magierin:6,
@@ -639,7 +639,7 @@ export const LEON_STATE_BOX=Object.freeze(Object.fromEntries(
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Bollec Neutralkick 84,7x105,6 -> 91,1x105,6; Astronaut Neutralkick 82,5x104,7 -> 97x111,5; Astronaut Duck 70,2x86,1 -> 87,5x86,1; Ninja Uppercut 92x111 -> 92x111,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
-// online-190: CHAR_STATE_BOX Envelope aller 16-Schritt-
+// online-191: CHAR_STATE_BOX Envelope aller 16-Schritt-
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Can Dodge 81,1x104,2 -> 79,3x104,2; Bollec Slide 77x103,3 -> 85,6x103,3; Bollec Dodge 73x103,3 -> 68,9x103,3; Cyberpunk Duck 79,3x106,5 -> 91,1x106,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
@@ -709,7 +709,7 @@ export const CHAR_FRAME_BOX=Object.freeze({
  cyberpunk:Object.freeze([[40.8, 107.4, 0, 4.5], [38.1, 107.4, 0, 4.5], [39.9, 107.4, 0, 4.5], [46.2, 106.5, 0, 4.5], [47.6, 107.4, -0.2, 4.5], [41.2, 107.8, -0.2, 4.5], [68.4, 104.7, -0.2, 4.5], [64.8, 105.1, -0.2, 4.5], [59.8, 103.8, 0, 4.5], [73.9, 102.9, -0.2, 5], [63, 103.8, 0.2, 4.5], [61.2, 104.2, -0.2, 4.5], [77, 85.2, 0, 4.5], [76.6, 87, 0.2, 4.5], [85.2, 86.5, 0, 5], [79.8, 68.9, -0.5, 4.5], [77, 65.7, 0, 5], [78.4, 65.2, -0.2, 4.5], [54.4, 79.8, 0, 4.5], [70.2, 87.9, -0.2, 4.5], [40.3, 88.8, -0.2, 5], [71.1, 104.2, 0.2, 4.5], [56.6, 99.7, -0.2, 4.5], [45.8, 74.3, 0.2, 5], [51.7, 84.7, 0, 4.5], [79.3, 82.9, -0.2, 4.5], [73.4, 96.5, 0, 5], [73.9, 96.5, 0.2, 4.5], [78.4, 106.9, 0.2, 5], [34, 110.1, 0.2, 3.2], [33.5, 105.1, 0, 5], [77.5, 87, -0.2, 4.5], [59.8, 107.4, 0, 5], [77.9, 76.1, 0, 4.5], [87.9, 89.7, 0, 4.5], [53, 103.3, -0.2, 5], [49.8, 76.6, -0.5, 4.5], [64.8, 103.3, -0.2, 4.5], [67.5, 102.9, -0.2, 5], [58.9, 111.5, 0, 1.8], [50.8, 79.3, -0.5, 5], [32.2, 104.2, -0.2, 5], [51.2, 78.8, -0.2, 5], [51.7, 102.9, 0, 4.5], [58.5, 109.2, -0.2, 5], [64.3, 108.8, 0, 4.5], [71.6, 92.9, 0, 5], [32.2, 105.1, -0.2, 5], [33.1, 109.7, -0.2, 5], [50.3, 95.2, -0.2, 5], [47.6, 107.4, 0.2, 5], [82.9, 105.6, -0.2, 5], [81.1, 105.1, -0.2, 5], [39, 103.8, 0, 4.5], [76.6, 54.4, 0.2, 4.5], [84.3, 51.2, 0, 5], [86.1, 51.7, 0, 5], [68.4, 53.5, 0.2, 4.5], [57.5, 56.2, 0.2, 5], [33.5, 106.5, 0.5, 5], [50.8, 78.4, 0, 5], [72.5, 74.3, 0, 5.4], [53.9, 98.3, 0.2, 4.5], [64.8, 53.9, -0.2, 4.5], [59.4, 79.3, -0.2, 5], [31.7, 102.9, -0.5, 4.5], [73.4, 101.5, 0, 5], [83.4, 93.3, 0.5, 4.5], [58, 98.8, 0, 5], [66.2, 99.7, 0, 5], [58, 100.6, 0, 5], [33.5, 110.1, -0.5, 3.2], [45.3, 86.1, 0, 4.5], [46.2, 76.1, 0, 4.5], [41.7, 79.3, 0, 4.5], [43, 104.7, -0.2, 4.5], [45.3, 104.7, 0, 4.5], [44, 104.7, -0.2, 4.5], [70.7, 90.6, 0, 4.5], [45.8, 70.7, -0.2, 4.5], [94.2, 63, 0, 4.5], [85.6, 94.2, 0.2, 4.5], [66.2, 65.7, 0, 4.5], [38.1, 107.4, 0, 4.5], [55.3, 98.8, 0, 4.5], [66.6, 92.9, 0.2, 4.5], [82, 69.3, -0.2, 4.5], [69.8, 37.6, 0, 5], [68.9, 44.4, 0, 5], [70.7, 60.7, 0, 4.5], [37.6, 106.9, -0.2, 4.5], [51.7, 107.8, 0, 4.5], [53.9, 105.6, -0.2, 4.5], [48, 105.1, 0, 4.5], [43.5, 104.7, 0, 4.5], [46.7, 105.6, -0.2, 4.5], [107.8, 51.2, 0, 5], [88.4, 72.5, -0.2, 4.5], [64.3, 64.3, 0, 4.5], [102, 58.5, 0.2, 4.5], [48.5, 77.9, 0.2, 4.5], [88.4, 50.8, -0.2, 4.5], [98.3, 90.2, 0.2, 4.5], [32.2, 60.3, -0.2, 4.5], [91.5, 64.3, 0, 4.5], [87.5, 51.7, 0.2, 4.5], [84.7, 77.9, -0.2, 4.5], [75.2, 61.6, 0, 4.5], [75.7, 65.2, -0.2, 4.5], [80.7, 52.6, 0, 4.5], [92.4, 65.2, 0, 4.5], [77.9, 78.8, 0, 4.5], [97.9, 83.4, 0, 4.5], [65.7, 82.5, 0.2, 4.5], [55.7, 96.5, 0.2, 4.5], [71.1, 78.4, 0.2, 4.5], [92.4, 66.2, 0, 4.5], [62.5, 56.2, 0, 4.5], [88.4, 107.4, -0.2, 4.5], [63.9, 93.3, 0.2, 4.5], [97.9, 95.6, 0, 4.5], [91.5, 92.9, 0, 4.5], [68.4, 111.5, -0.2, 4.5], [88.4, 83.4, -0.2, 4.5], [93.3, 81.6, 0, 4.5], [93.3, 80.2, 0, 4.5], [74.8, 105.1, 0.2, 4.5], [91.1, 74.8, 0.2, 4.5]]),
  detektiv:Object.freeze([[41.7, 103.3, 0.0, 4.5], [46.2, 97.0, 0.0, 4.5], [42.6, 103.8, 0.0, 4.5], [51.2, 103.3, -0.2, 4.5], [57.5, 103.3, -0.2, 4.5], [42.6, 102.9, 0.0, 4.5], [58.9, 103.8, 0.0, 5.0], [62.5, 103.8, -0.5, 4.5], [66.2, 103.8, 0.0, 5.0], [56.6, 103.8, -0.2, 5.0], [72.5, 103.8, -0.5, 4.5], [68.0, 103.3, -0.5, 5.0], [82.5, 76.6, 0.0, 4.5], [85.2, 76.1, 0.0, 5.0], [87.0, 76.6, -0.5, 4.5], [85.2, 77.5, 0.0, 5.0], [83.4, 76.1, 0.0, 5.0], [81.1, 69.3, -0.2, 4.5], [63.0, 69.3, -0.2, 5.0], [55.7, 96.1, -0.2, 4.5], [50.8, 97.4, 0.0, 5.0], [81.6, 91.1, -0.5, 4.5], [73.9, 93.3, -0.2, 4.5], [62.5, 72.5, 0.0, 4.5], [60.3, 81.1, -0.2, 4.5], [78.8, 89.7, 0.0, 5.0], [72.0, 100.1, -0.2, 5.0], [73.4, 99.7, 0.0, 5.0], [69.8, 95.2, 0.0, 5.0], [32.6, 101.5, 0.0, 5.0], [61.2, 98.3, -0.2, 4.5], [58.5, 95.2, -0.2, 5.0], [76.6, 109.2, -0.2, 4.5], [76.6, 111.0, -0.2, 2.3], [53.0, 102.4, 0.2, 4.5], [40.8, 104.2, 0.0, 4.5], [64.8, 78.4, -0.2, 4.5], [63.4, 86.5, 0.0, 4.5], [78.8, 106.0, 0.0, 4.5], [62.5, 111.0, 0.0, 2.3], [57.5, 93.3, -0.2, 5.0], [41.2, 103.8, -0.2, 4.5], [62.1, 77.0, 0.2, 4.5], [59.8, 110.1, -0.5, 4.5], [68.4, 111.5, -0.2, 1.8], [84.3, 83.4, 0.0, 5.0], [55.3, 102.9, 0.0, 4.5], [41.7, 103.8, 0.0, 4.5], [38.5, 104.7, -0.2, 4.5], [51.2, 102.4, 0.2, 5.0], [85.6, 101.5, -0.2, 4.5], [77.9, 101.5, 0.0, 4.5], [102.4, 102.4, 4.1, 4.5], [32.6, 104.2, 0.0, 4.5], [109.7, 68.0, 0.0, 4.5], [109.7, 41.2, 0.0, 4.1], [109.7, 48.9, 0.0, 4.1], [109.7, 56.2, 0.0, 4.1], [84.3, 73.4, 0.0, 4.5], [72.0, 73.9, -0.2, 4.1], [70.7, 62.5, 0.0, 5.0], [72.5, 71.1, 0.0, 4.5], [63.0, 110.6, -0.2, 2.7], [73.4, 60.3, 0.0, 5.0], [71.1, 62.5, -0.2, 5.0], [42.1, 103.8, -0.2, 5.0], [73.4, 100.1, 0.0, 5.0], [76.1, 96.1, 0.0, 4.5], [73.9, 96.5, 0.2, 4.5], [67.1, 95.6, 0.0, 5.0], [34.0, 103.3, -0.2, 5.0], [33.1, 103.3, 0.2, 5.0], [60.3, 82.9, -0.2, 4.5], [58.5, 73.9, -0.2, 4.5], [54.4, 80.2, 0.0, 4.5], [55.3, 103.3, 0.0, 4.5], [60.7, 102.0, 0.0, 4.5], [56.2, 102.0, 0.0, 4.5], [76.6, 90.2, -0.2, 4.5], [65.2, 63.9, 0.0, 4.5], [67.1, 68.4, 0.0, 4.5], [75.2, 66.6, 0.0, 4.5], [70.7, 70.7, 0.0, 4.5], [43.0, 100.6, -0.2, 4.5], [63.4, 87.9, 0.0, 4.5], [76.6, 78.4, 0.2, 4.5], [78.4, 76.1, -0.2, 5.0], [70.2, 64.3, -0.2, 5.0], [69.8, 74.8, 0.0, 4.5], [64.8, 67.1, -0.2, 5.0], [44.4, 103.8, 0.0, 4.5], [52.6, 107.8, 0.0, 4.5], [52.1, 103.3, -0.2, 4.5], [48.9, 104.2, 0.0, 4.5], [50.8, 104.2, 0.0, 4.5], [54.4, 104.2, 0.0, 4.5], [47.6, 82, 0.2, 5], [94.7, 76.6, 0.2, 5]]),
  eduard:Object.freeze([[35.3, 107.4, 0.0, 4.5], [44.9, 107.4, -0.2, 4.5], [41.2, 100.6, -0.2, 4.5], [44.4, 106.9, 0.0, 4.5], [43.0, 106.9, -0.2, 4.5], [33.5, 103.8, 0.0, 4.5], [76.1, 97.9, 0.0, 4.5], [74.3, 99.2, 0.0, 5.0], [68.4, 104.2, -0.2, 4.5], [76.6, 100.6, -0.2, 5.0], [76.6, 100.1, -0.2, 5.0], [76.6, 103.3, -0.2, 5.0], [74.3, 91.5, 0.0, 5.0], [76.6, 92.9, -0.2, 4.5], [77.9, 94.2, 0.0, 4.5], [78.4, 94.7, -0.2, 5.0], [78.4, 95.2, -0.2, 4.5], [73.9, 95.6, -0.2, 4.5], [67.5, 82.9, -0.2, 5.0], [65.2, 104.7, -0.5, 5.0], [57.5, 97.9, -0.2, 5.0], [73.0, 99.2, -0.2, 5.0], [70.7, 106.5, 0.0, 5.0], [58.0, 90.2, 0.0, 4.5], [63.0, 90.6, -0.2, 4.5], [78.8, 92.9, 0.0, 4.5], [77.0, 95.2, 0.0, 5.0], [67.1, 96.1, 0.0, 4.5], [78.4, 97.4, -0.2, 4.5], [48.0, 102.4, 0.0, 4.5], [60.7, 106.9, 0.0, 4.5], [74.8, 89.7, -0.2, 4.5], [78.8, 107.4, 0.0, 4.5], [72.0, 92.4, -0.2, 4.5], [46.7, 101.5, -0.2, 4.5], [34.0, 103.8, -0.2, 4.5], [62.5, 77.9, 0.0, 4.5], [64.8, 79.3, -0.2, 5.0], [82.0, 97.0, -0.2, 5.0], [64.3, 111.5, 0.0, 4.5], [53.0, 81.6, 0.2, 4.5], [34.4, 102.4, 0.0, 5.0], [65.2, 79.8, 0.0, 4.5], [60.7, 106.5, -0.5, 5.0], [62.1, 111.5, -0.2, 1.8], [46.2, 111.5, 0.0, 1.8], [71.1, 85.2, -0.2, 5.0], [34.4, 102.0, 0.0, 4.5], [94.2, 92.4, 0.0, 4.1], [43.5, 91.1, 0.0, 4.5], [93.3, 91.1, 0.0, 4.5], [94.2, 93.3, 0.0, 4.1], [94.7, 92.0, 0.2, 4.1], [96.5, 92.0, -0.2, 4.1], [77.5, 58.0, 0.2, 5.0], [88.4, 57.5, -0.2, 5.0], [71.6, 59.8, 0.0, 4.5], [61.6, 69.8, 0.5, 4.5], [49.4, 100.1, 0.2, 5.0], [47.6, 108.3, -0.2, 4.5], [52.1, 78.8, -0.2, 4.5], [66.2, 76.1, 0.0, 4.5], [78.8, 90.2, 0.0, 4.5], [78.8, 56.6, 0.0, 4.5], [69.8, 74.8, 0.5, 4.5], [34.0, 98.8, -0.2, 5.0], [59.4, 102.9, -0.2, 5.0], [77.9, 100.1, 0.0, 4.5], [82.0, 96.5, -0.2, 4.5], [68.0, 97.4, 0.5, 5.0], [59.8, 99.2, 0.0, 5.0], [45.3, 103.3, -0.5, 5.0], [36.7, 61.2, -0.2, 5.0], [48.5, 66.6, -0.2, 4.5], [54.4, 65.7, 0.0, 5.0], [59.4, 97.9, -0.2, 4.5], [53.9, 96.5, -0.2, 4.5], [39.0, 93.8, -0.5, 4.5], [36.7, 66.6, -0.2, 5.0], [49.8, 58.5, 0.0, 5.0], [66.6, 50.8, 0.2, 5.0], [66.2, 52.1, 0.0, 4.5], [49.8, 69.3, 0.0, 4.5], [32.2, 99.7, -0.2, 4.5], [68.4, 101.0, -0.2, 5.0], [68.9, 102.9, 0.0, 5.0], [71.1, 93.8, -0.2, 5.0], [83.4, 74.8, -0.5, 5.0], [88.4, 62.1, -0.2, 5.0], [63.0, 81.1, -0.2, 5.0], [38.1, 104.7, 0.0, 5.0], [53.5, 109.2, 0.0, 4.5], [59.8, 108.8, -0.5, 4.5], [56.2, 102.9, 0.0, 4.5], [50.8, 103.3, 0.0, 5.0], [35.8, 98.3, -0.2, 5.0]]),
- leon:Object.freeze([[35.3, 104.2, -0.5, 4.5], [35.8, 107.4, -0.2, 4.5], [43.0, 104.7, -0.2, 4.5], [48.9, 106.5, 0.0, 4.5], [43.5, 103.8, 0.0, 4.5], [35.8, 104.2, 0.2, 4.5], [71.6, 101.5, 0.0, 4.5], [60.7, 101.5, 0.0, 4.5], [66.2, 101.5, 0.0, 4.5], [71.6, 101.0, 0.0, 4.5], [71.6, 101.5, 0.0, 4.5], [66.2, 101.0, 0.0, 4.5], [79.3, 90.6, -0.2, 4.5], [66.6, 91.1, -0.2, 4.5], [70.7, 90.6, 0.0, 4.5], [80.2, 89.3, -0.2, 4.5], [79.3, 90.6, 0.2, 4.5], [67.1, 91.1, 0.0, 4.5], [72.5, 81.1, 0.0, 4.5], [63.0, 92.9, -0.2, 5.0], [58.0, 84.7, -0.5, 4.5], [78.8, 94.7, 0.0, 4.5], [52.6, 109.2, 0.0, 4.5], [63.9, 83.4, -0.2, 4.5], [53.5, 87.5, 0.0, 5.0], [78.8, 97.9, 0.0, 4.5], [73.0, 100.1, 0.2, 4.5], [71.6, 100.1, 0.5, 5.0], [68.0, 101.0, 0.0, 4.5], [34.4, 101.5, 0.0, 5.0], [67.5, 96.5, -0.2, 4.5], [68.4, 93.8, 0.2, 4.5], [89.3, 95.2, -0.2, 5.0], [80.2, 88.8, 0.2, 4.5], [42.6, 101.5, 0.0, 4.5], [34.9, 103.8, -0.2, 4.5], [61.2, 78.8, 0.2, 5.0], [60.7, 83.4, 0.0, 4.5], [83.8, 110.6, 0.2, 2.7], [72.5, 111.0, 0.0, 2.3], [50.3, 83.8, 0.2, 5.0], [34.4, 103.3, 0.0, 4.5], [58.0, 77.0, 0.0, 4.5], [77.0, 99.7, -0.5, 4.5], [71.1, 111.0, -0.2, 2.3], [53.5, 111.5, 0.0, 1.8], [81.1, 91.1, -0.2, 4.5], [34.0, 102.9, -0.2, 4.5], [35.3, 104.2, 0.0, 4.5], [51.2, 104.2, -0.2, 4.5], [74.8, 104.2, 0.2, 4.5], [60.3, 103.8, -0.2, 5.0], [44.4, 103.8, 0.0, 4.5], [34.9, 103.8, 0.2, 5.0], [71.6, 53.9, 0.0, 5.0], [72.0, 51.2, -0.2, 4.5], [67.5, 55.3, 0.2, 4.5], [53.5, 55.3, -0.5, 4.5], [51.7, 82.0, 0.0, 4.5], [34.0, 98.8, -0.2, 4.5], [49.4, 78.8, -0.2, 5.0], [75.2, 69.8, 0.0, 4.5], [48.0, 111.0, 0.0, 2.3], [61.6, 70.2, -0.5, 5.0], [54.8, 79.3, -0.2, 4.5], [34.4, 101.0, 0.0, 4.5], [65.7, 94.7, 0.2, 5.0], [72.0, 93.3, 0.2, 5.0], [71.1, 94.7, -0.2, 5.0], [68.9, 94.2, 0.0, 4.5], [34.9, 104.2, 0.2, 4.5], [34.4, 103.8, 0.0, 4.5], [59.4, 61.6, -0.2, 4.5], [62.1, 56.2, -0.2, 4.5], [62.1, 56.6, -0.2, 4.5], [54.4, 99.7, 0.0, 4.5], [57.5, 99.2, -0.2, 4.5], [55.3, 99.7, -0.5, 4.5], [56.6, 53.5, -0.2, 4.5], [57.1, 56.2, 0.0, 4.5], [59.8, 56.6, 0.0, 4.5], [59.8, 55.7, 0.0, 4.5], [66.2, 61.2, 0.0, 4.5], [34.4, 102.0, 0.0, 4.5], [70.7, 94.2, 0.0, 4.5], [76.6, 92.9, 0.2, 4.5], [86.5, 102.0, -0.2, 5.0], [70.2, 72.0, -0.2, 4.5], [83.8, 87.0, -0.2, 5.0], [67.5, 82.5, -0.2, 4.5], [44.0, 106.9, 0.2, 4.1], [43.5, 106.9, 0.0, 4.1], [44.0, 106.9, 0.2, 4.1], [47.6, 106.5, 0.2, 4.1], [40.3, 106.5, 0.2, 4.1], [47.1, 106.5, 0.0, 4.1], [66.2, 101.5, 0.0, 4.5], [72.0, 102.0, -0.2, 4.5], [70.7, 90.6, 0.0, 4.5], [80.2, 88.4, -0.2, 4.5]]),
+ leon:Object.freeze([[35.3, 104.2, -0.5, 4.5], [35.8, 107.4, -0.2, 4.5], [43.0, 104.7, -0.2, 4.5], [48.9, 106.5, 0.0, 4.5], [43.5, 103.8, 0.0, 4.5], [35.8, 104.2, 0.2, 4.5], [71.6, 101.5, 0.0, 4.5], [66.2, 101.5, 0.0, 4.5], [66.2, 101.5, 0.0, 4.5], [72.0, 101.0, -0.2, 4.5], [71.6, 101.5, 0.0, 4.5], [66.2, 101.0, 0.0, 4.5], [79.8, 90.6, 0.0, 4.5], [67.1, 91.1, 0.0, 4.5], [70.7, 90.6, 0.0, 4.5], [80.2, 89.3, -0.2, 4.5], [79.8, 90.6, 0.0, 4.5], [67.1, 91.1, 0.0, 4.5], [72.5, 81.1, 0.0, 4.5], [63.0, 92.9, -0.2, 5.0], [58.0, 84.7, -0.5, 4.5], [78.8, 94.7, 0.0, 4.5], [52.6, 109.2, 0.0, 4.5], [63.9, 83.4, -0.2, 4.5], [53.5, 87.5, 0.0, 5.0], [78.8, 97.9, 0.0, 4.5], [73.0, 100.1, 0.2, 4.5], [71.6, 100.1, 0.5, 5.0], [68.0, 101.0, 0.0, 4.5], [34.4, 101.5, 0.0, 5.0], [67.5, 96.5, -0.2, 4.5], [68.4, 93.8, 0.2, 4.5], [89.3, 95.2, -0.2, 5.0], [80.2, 88.8, 0.2, 4.5], [42.6, 101.5, 0.0, 4.5], [34.9, 103.8, -0.2, 4.5], [61.2, 78.8, 0.2, 5.0], [60.7, 83.4, 0.0, 4.5], [83.8, 110.6, 0.2, 2.7], [72.5, 111.0, 0.0, 2.3], [50.3, 83.8, 0.2, 5.0], [34.4, 103.3, 0.0, 4.5], [58.0, 77.0, 0.0, 4.5], [77.0, 99.7, -0.5, 4.5], [71.1, 111.0, -0.2, 2.3], [53.5, 111.5, 0.0, 1.8], [81.1, 91.1, -0.2, 4.5], [34.0, 102.9, -0.2, 4.5], [35.3, 104.2, 0.0, 4.5], [51.2, 104.2, -0.2, 4.5], [74.8, 104.2, 0.2, 4.5], [60.3, 103.8, -0.2, 5.0], [44.4, 103.8, 0.0, 4.5], [34.9, 103.8, 0.2, 5.0], [71.6, 53.9, 0.0, 5.0], [72.0, 51.2, -0.2, 4.5], [67.5, 55.3, 0.2, 4.5], [53.5, 55.3, -0.5, 4.5], [51.7, 82.0, 0.0, 4.5], [34.0, 98.8, -0.2, 4.5], [49.4, 78.8, -0.2, 5.0], [75.2, 69.8, 0.0, 4.5], [48.0, 111.0, 0.0, 2.3], [61.6, 70.2, -0.5, 5.0], [54.8, 79.3, -0.2, 4.5], [34.4, 101.0, 0.0, 4.5], [65.7, 94.7, 0.2, 5.0], [72.0, 93.3, 0.2, 5.0], [71.1, 94.7, -0.2, 5.0], [68.9, 94.2, 0.0, 4.5], [34.9, 104.2, 0.2, 4.5], [34.4, 103.8, 0.0, 4.5], [59.4, 61.6, -0.2, 4.5], [62.1, 56.2, -0.2, 4.5], [62.1, 56.6, -0.2, 4.5], [54.4, 99.7, 0.0, 4.5], [57.5, 99.2, -0.2, 4.5], [55.3, 99.7, -0.5, 4.5], [56.6, 53.5, -0.2, 4.5], [57.1, 56.2, 0.0, 4.5], [59.8, 56.6, 0.0, 4.5], [59.8, 55.7, 0.0, 4.5], [66.2, 61.2, 0.0, 4.5], [34.4, 102.0, 0.0, 4.5], [70.7, 94.2, 0.0, 4.5], [76.6, 92.9, 0.2, 4.5], [86.5, 102.0, -0.2, 5.0], [70.2, 72.0, -0.2, 4.5], [83.8, 87.0, -0.2, 5.0], [67.5, 82.5, -0.2, 4.5], [44.0, 106.9, 0.2, 4.1], [43.5, 106.9, 0.0, 4.1], [44.0, 106.9, 0.2, 4.1], [47.6, 106.5, 0.2, 4.1], [40.3, 106.5, 0.2, 4.1], [47.1, 106.5, 0.0, 4.1], [66.2, 101.5, 0.0, 4.5], [72.0, 102.0, -0.2, 4.5], [70.7, 90.6, 0.0, 4.5], [80.2, 88.4, -0.2, 4.5], [35.8, 104.7, -0.2, 4.5], [35.8, 104.7, 0.2, 4.5], [71.6, 101.5, 0.0, 4.5], [71.6, 101.5, 0.0, 4.5]]),
  magierin:Object.freeze([[51.2, 104.7, 0.7, 4.5], [58, 106.9, 0.5, 4.5], [58.9, 100.1, 0.5, 4.5], [63.9, 104.2, 0.7, 4.5], [58, 104.2, 0, 4.5], [54.8, 103.8, -0.2, 4.5], [72.5, 103.8, 0, 5], [76.1, 103.8, 0, 5], [78.8, 104.2, 0, 5], [77.5, 103.3, -0.2, 5], [80.2, 103.3, -0.2, 5], [75.7, 103.3, 0.2, 5], [75.2, 93.3, 0.9, 5], [81.1, 92, 1.1, 5], [76.6, 98.8, 1.1, 4.5], [81.1, 97.4, 0.2, 4.5], [80.2, 96.5, -0.2, 4.5], [75.7, 79.8, -0.7, 4.5], [72, 84.3, 0.7, 4.5], [73, 103.3, 0.2, 4.5], [71.6, 106.9, 0, 5], [72.5, 106.5, 0, 5], [75.2, 106, 0, 4.5], [74.3, 84.3, -0.5, 4.5], [63.9, 87.9, 0.2, 4.5], [68.4, 95.6, 0.7, 5], [68, 102.4, 1.8, 5], [67.5, 102.9, 1.6, 4.5], [71.6, 101.5, 0.9, 5], [42.1, 101.5, 0.2, 5], [66.6, 87, 0.7, 4.5], [61.6, 96.1, 0, 5], [62.1, 97, -6.1, 5], [77.5, 80.2, -0.2, 5], [78.8, 83.4, -2.3, 5], [60.3, 103.3, 0.2, 5], [71.6, 70.2, 0.9, 5], [74.8, 84.3, 1.1, 4.5], [82.9, 107.4, -0.2, 5], [66.6, 111, 0.2, 2.3], [74.3, 88.4, 0.9, 5], [64.3, 97, 0, 5], [64.3, 71.1, 0.5, 5], [66.2, 102.9, 0, 5], [58.9, 103.3, -0.5, 4.5], [73.9, 102.9, -0.7, 5], [82.9, 86.5, -0.2, 5], [64.8, 91.1, 0.2, 5], [49.8, 102.4, 0, 5], [44.9, 102.4, -0.2, 4.5], [77.5, 103.3, -0.2, 5], [102.9, 102.9, 0.7, 4.5], [46.7, 102.9, -0.2, 5], [42.1, 103.3, -0.2, 5], [97, 63.4, -0.5, 4.5], [111.5, 68, 0, 4.1], [97, 63.4, -0.5, 4.5], [93.3, 68, 0, 4.5], [90.6, 95.6, 0, 4.1], [93.8, 88.8, -0.2, 4.5], [64.3, 98.3, 0, 5], [58.5, 82, -0.2, 5], [65.2, 82.5, 0, 5], [82.5, 71.1, 0, 5], [71.6, 103.8, 0.5, 5], [51.2, 95.2, 0.2, 5], [60.7, 99.7, 0, 4.5], [63, 97.4, 0.2, 4.5], [65.7, 97.9, 0.2, 4.5], [63, 102.4, 0.2, 4.5], [50.3, 103.8, -0.2, 5], [42.1, 103.8, -0.2, 4.5], [55.3, 61.2, 2.7, 4.5], [48.5, 70.2, 0.2, 4.5], [63.4, 57.5, 0.5, 5], [60.7, 98.8, 1.4, 5], [61.6, 95.6, 0.5, 5], [56.2, 96.1, 0, 5], [49.8, 72, 1.4, 4.5], [54.4, 42.6, -0.5, 5.4], [54.4, 53.9, 0, 4.5], [58, 54.4, 0, 5], [49.8, 85.2, 0.9, 5], [43.5, 88.8, 0, 5], [72, 90.2, 0.2, 4.5], [69.3, 91.5, -0.2, 4.5], [84.7, 79.3, -0.2, 8.2], [73.4, 63.4, 0, 4.5], [68.4, 93.8, -0.2, 5], [77, 89.3, -0.5, 4.5], [52.6, 106.9, 0.5, 4.5], [53.9, 106.5, 0.2, 4.5], [50.3, 106, 0.2, 5], [44.4, 98.8, 0, 5], [44, 99.7, 0.2, 4.5], [39, 99.2, 0, 4.5], [97.9, 67.1, 0, 4.5], [89.3, 57.5, 0.2, 4.5], [63, 60.7, 0.2, 4.5], [73.9, 70.7, 0.2, 4.5], [68.4, 102, 0.2, 4.5], [108.8, 61.2, 0, 4.5]]),
  marek:Object.freeze([[39.4, 109.2, 0.2, 4.5], [42.1, 106.5, 0.2, 4.5], [39.9, 109.2, 0.0, 4.5], [44.4, 104.7, -0.5, 4.5], [40.3, 109.2, -0.2, 4.5], [40.3, 104.2, -0.2, 4.5], [71.1, 98.3, -0.2, 4.5], [73.4, 98.3, 0.0, 5.0], [55.7, 99.2, -0.2, 4.5], [65.2, 99.2, -0.5, 4.5], [62.1, 99.2, -0.2, 4.5], [66.6, 97.9, -0.2, 4.5], [102.4, 99.2, 0.0, 4.1], [91.1, 103.3, -0.2, 4.5], [81.6, 104.2, -0.5, 4.5], [80.7, 104.2, 0.0, 4.1], [63.4, 104.7, 0.5, 4.1], [107.4, 100.6, -0.2, 4.5], [46.7, 83.8, -0.2, 4.5], [51.2, 105.6, -0.2, 4.5], [38.1, 92.0, 0.0, 4.5], [48.5, 105.1, -0.2, 5.0], [48.5, 104.7, -0.2, 4.5], [44.9, 84.3, -0.2, 4.5], [48.0, 75.7, -0.5, 5.0], [72.5, 91.1, -0.5, 4.5], [69.8, 101.5, -0.5, 4.5], [70.2, 102.0, -0.2, 4.5], [71.1, 101.5, -0.2, 4.5], [47.6, 102.4, -0.2, 4.5], [61.6, 98.3, -0.5, 4.5], [61.6, 92.9, 0.0, 5.0], [80.7, 102.9, 0.0, 4.5], [72.0, 82.5, 0.2, 4.5], [43.5, 103.3, 0.0, 4.5], [26.3, 104.2, 0.0, 4.5], [53.0, 84.7, -0.2, 4.5], [53.0, 84.7, -0.2, 4.5], [81.1, 103.8, -0.2, 4.5], [59.4, 110.6, -0.2, 2.7], [53.0, 107.8, -0.2, 5.0], [24.9, 100.1, 0.2, 5.0], [54.4, 84.7, -0.5, 5.0], [44.4, 106.0, -0.5, 4.5], [68.9, 111.5, 0.0, 1.8], [73.0, 82.9, 0.2, 4.5], [53.0, 103.8, 0.2, 4.5], [25.8, 104.7, -0.2, 4.5], [47.6, 104.7, 0.2, 4.5], [49.4, 94.2, 0.2, 5.0], [40.3, 103.3, -0.2, 4.5], [68.4, 96.5, -0.2, 5.0], [80.7, 98.8, 0.0, 5.0], [47.6, 104.2, -0.2, 4.5], [68.9, 53.9, 0.0, 4.5], [83.8, 56.6, 0.2, 4.5], [63.0, 55.3, -0.2, 4.5], [60.3, 59.8, -0.2, 5.0], [61.6, 74.8, 0.0, 5.0], [43.5, 97.9, 0.0, 5.0], [48.0, 66.6, 0.0, 4.5], [68.4, 72.0, -0.2, 4.5], [76.6, 93.8, -0.7, 5.0], [67.1, 58.0, 0.0, 4.5], [58.9, 74.8, 0.5, 5.0], [26.3, 102.9, 0.0, 4.5], [72.5, 97.0, 0.0, 4.5], [76.6, 90.2, 0.2, 4.5], [73.9, 94.2, -0.2, 4.5], [59.8, 97.9, 0.0, 4.5], [58.5, 98.3, -0.2, 4.5], [47.6, 103.8, -0.2, 4.5], [51.7, 83.8, 0.0, 4.5], [52.6, 73.9, 0.0, 5.0], [52.6, 74.3, 0.0, 4.5], [51.2, 99.2, -0.2, 4.5], [53.5, 98.8, 0.0, 4.5], [45.8, 98.3, -0.2, 5.0], [52.1, 77.0, -0.2, 5.0], [62.1, 62.1, -0.2, 4.5], [60.7, 61.6, -0.5, 4.5], [59.8, 60.3, -0.5, 4.5], [66.6, 63.9, -0.2, 4.5], [29.5, 104.2, -0.2, 4.5], [58.5, 100.6, -0.2, 4.5], [59.8, 97.0, 0.0, 4.5], [78.8, 85.2, 0.0, 5.0], [74.8, 56.6, -0.2, 5.0], [69.3, 67.5, -0.2, 4.5], [63.4, 67.1, 0.0, 4.5], [36.7, 105.1, -0.2, 5.0], [44.9, 111.5, -0.2, 1.8], [44.4, 105.1, -0.5, 5.0], [46.2, 105.1, 0.0, 5.0], [34.0, 105.1, -0.2, 5.0], [45.3, 106.0, 0.0, 4.5], [73.0, 104.2, 0.2, 4.5], [83.8, 55.7, 0.2, 4.5], [89.7, 99.7, 0, 4.5], [71.1, 46.7, 0.2, 4.5], [50.8, 91.1, 0, 4.5], [87, 71.6, 0, 4.5], [81.1, 64.3, -0.2, 4.5], [66.6, 82, -0.2, 4.5]]),
  mori:Object.freeze([[34, 104.2, -0.2, 5], [33.1, 103.3, -0.2, 4.5], [34, 103.3, -0.2, 5], [33.5, 103.3, -0.5, 4.5], [32.6, 104.2, 0, 5], [32.2, 103.8, 0.2, 4.5], [83.4, 105.1, 0, 5], [79.8, 107.4, 0, 5], [86.1, 106.5, -0.5, 4.5], [78.4, 107.4, -0.2, 4.5], [79.8, 103.3, 0, 4.5], [82.9, 103.3, -0.2, 5], [69.3, 95.2, 0.2, 4.5], [77.9, 94.7, 0, 4.5], [77, 95.2, -0.5, 4.5], [75.7, 95.6, -0.2, 4.5], [71.1, 94.7, -0.2, 4.5], [71.1, 78.8, -0.2, 5], [61.2, 85.2, -0.2, 4.5], [64.8, 107.8, 0.2, 5], [51.2, 101, -0.2, 4.5], [66.2, 111.5, -0.5, 1.8], [57.5, 111.5, -0.2, 1.8], [53.9, 94.7, -0.2, 4.5], [49.4, 82, 0.2, 4.5], [63, 82.9, -0.2, 4.5], [80.7, 92.9, -0.5, 4.5], [78.4, 97.9, -0.2, 4.5], [71.1, 98.8, -0.2, 5], [31.7, 101, 0, 4.5], [55.3, 92, -0.5, 4.5], [61.6, 87.9, 0, 5], [68.9, 104.7, 0, 5], [77.5, 83.4, 0.2, 5], [61.2, 87.5, 0.2, 4.5], [39.4, 103.8, -0.2, 5], [53.9, 73, -0.2, 5], [57.1, 77.5, 0, 5], [70.2, 101.5, 0.2, 5], [61.2, 111, -0.2, 2.3], [61.2, 108.3, -0.2, 5], [46.7, 86.1, -0.2, 5], [52.6, 74.8, -0.5, 5], [62.1, 99.7, -0.2, 4.5], [61.2, 111, -0.2, 2.3], [68.9, 105.6, 0, 5], [62.1, 100.1, -0.2, 5], [39.4, 103.8, -0.2, 5], [28.5, 104.7, -0.2, 4.5], [51.7, 92.4, 0, 4.5], [48, 103.3, 0, 4.5], [72.5, 103.3, 0, 4.5], [74.8, 102.9, -0.2, 5], [31.3, 103.3, 0.2, 5], [82.9, 57.5, -0.2, 4.5], [82.9, 56.6, -0.2, 4.5], [76.1, 52.6, 0, 4.5], [71.6, 50.3, 0, 5], [53.9, 77, 0.2, 5], [74.3, 85.2, 0, 4.5], [48.5, 55.3, -0.2, 5], [69.3, 46.2, -0.2, 4.5], [69.8, 93.3, 0, 5], [69.8, 55.3, -0.5, 5], [67.1, 56.6, 0, 5], [39.9, 103.3, 0, 5], [100.1, 102, -0.2, 4.1], [88.8, 97.4, -0.5, 4.1], [82.9, 98.3, 0.2, 4.5], [91.5, 102.4, 0, 4.1], [90.6, 102.4, 0, 4.1], [81.6, 97.4, -0.5, 4.1], [43.5, 63.9, -0.5, 5], [43.5, 60.3, -0.5, 4.5], [42.6, 60.7, 0, 4.5], [44.4, 94.2, 0, 4.5], [45.8, 93.8, -0.2, 4.5], [44.4, 97.4, 0, 4.5], [44.4, 70.7, 0, 4.5], [53, 52.1, -0.2, 4.5], [55.7, 45.3, -0.2, 4.5], [57.5, 45.8, -0.2, 5], [54.8, 62.5, -0.2, 4.5], [33.1, 102.9, -0.2, 4.5], [85.6, 101, -0.2, 4.5], [95.2, 101.5, 0, 4.5], [79.8, 95.2, -0.5, 4.5], [80.2, 78.4, -0.2, 5], [82.9, 103.3, -0.2, 4.5], [73.4, 82, -0.5, 4.5], [35.8, 103.3, -0.2, 4.5], [35.8, 107.8, -0.2, 4.5], [39, 103.8, 0, 4.5], [44.4, 103.8, 0, 4.5], [43.5, 102.9, 0, 4.5], [34.9, 103.3, -0.2, 5], [90.6, 57.1, 0, 4.5], [82.5, 52.1, 0, 4.5], [44.4, 62.5, 0, 4.5], [80.2, 51.7, 0.2, 4.5], [81.1, 54.4, -0.2, 4.5], [70.2, 97.9, -0.2, 4.5], [73.9, 103.3, -0.2, 4.5], [53.9, 42.1, -0.2, 4.5], [94.2, 93.3, 0, 4.5], [58.5, 74.8, 0.2, 4.5], [74.3, 46.2, 0, 4.5], [66.6, 44.9, -0.2, 4.5], [48.5, 39.4, -0.2, 4.5]]),
@@ -1387,7 +1387,7 @@ export const INBETWEEN_184=Object.freeze({
  weakSlots:Object.freeze([414,410]),
  weak25:Object.freeze([21,18]),
  weak20:Object.freeze([1,1])});
-// online-190 generierte Zwischenbilder (13./14./15.
+// online-191 generierte Zwischenbilder (13./14./15.
 // Atlas-Zeile, Frames 96+) mit min-IoU alt->neu;
 // verworfene Generierungen, bei denen der Atlas
 // besser war (Cyberpunk Hurt, Rennfahrerin Ftilt, Roboter Neutralkick, Rennfahrerin Neutralkick, Cyberpunk Neutralkick, Waldlaeuferin Slide, Ninja Upswing).
@@ -1413,8 +1413,8 @@ const MOVE_KEYS=Object.freeze({run:[6,7,8,9,10,11],
  grab:[66,67,68,69,70,71],slide:[54,55,56,57,58,59],
  dodge:[78,79,80,81,82,83],jump:[18,19,20],fall:[21,22,23]});
 const _seqCache=new Map();
-const IDLE_SEQ=Object.freeze([0]); // online-190
-// online-190 (Leon): Bilder nicht flackern, logisch
+const IDLE_SEQ=Object.freeze([0]); // online-191
+// online-191 (Leon): Bilder nicht flackern, logisch
 // aufeinander, fluessige Bewegung ALLE Animationen.
 // Ursache Flackern: Zwischenbilder waren naechste
 // Silhouetten aus FREMDEN States (Lauf enthielt Ziel-/
@@ -1443,6 +1443,53 @@ export const OWN_SEQ=Object.freeze({
  drink:_seq(93,94,95),eat:_seq(93,94),wall:_seq(18,19),
  land:_seq(72,73),edge:_seq(66,67),respawn:_seq(0),
  upwhirl:_seq(0),sidewhirl:_seq(0)});
+// Bein-Tiefenordnung (Leon online-191): beide Beine
+// dieselbe Gang-Animation, um einen halben Zyklus
+// versetzt. Vorderes (kameranahes) Bein immer vorne und
+// von der Aussenseite sichtbar (hell), hinteres Bein
+// immer dahinter und von der Innenseite (dunkler/rot,
+// teilweise verdeckt). Kein falsches Bein vorne.
+export const GAIT_LEG_LAYERS=Object.freeze({
+ sameAnimation:true,phaseOffset:0.5,phaseOffsetSteps:8,
+ frontLeg:Object.freeze({layer:'front',surface:'outside',
+  depth:3,brightness:1}),
+ rearLeg:Object.freeze({layer:'rear',surface:'inside',
+  depth:1,brightness:0.62}),
+ depthOrder:Object.freeze(['rearLegInside','cape','torso',
+  'frontLegOutside','frontArm'])});
+export function gaitLegLayersFor(charId,state='run',t=0,face=1){
+ const seq=seqForState(charId,state);
+ const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
+ const u=((t*fps)%seq.length+seq.length)%seq.length;
+ const i=Math.floor(u)%seq.length;
+ const rear=(i+GAIT_LEG_LAYERS.phaseOffsetSteps)%seq.length;
+ return {state,face:face<0?-1:1,phase:u/seq.length,
+  frontLeg:{...GAIT_LEG_LAYERS.frontLeg,frame:seq[i],
+   phase:u/seq.length},
+  rearLeg:{...GAIT_LEG_LAYERS.rearLeg,frame:seq[rear],
+   phase:((u+GAIT_LEG_LAYERS.phaseOffsetSteps)%seq.length)/seq.length},
+  depthOrder:GAIT_LEG_LAYERS.depthOrder};}
+// Umdreh-Animation (Leon online-191): eigene Drehframes
+// im Leon-Atlas (100 Idle rechts/Greifarm vorne, 101 Idle
+// links/Kanonenarm vorne, 102 Lauf rechts/Greifarm vorne,
+// 103 Lauf links/Kanonenarm vorne). Gemeinsame Y-Achse/
+// Paper-Look, andere Koerperhaelfte nach der Kante, der
+// richtige (kameranahe) Arm ist vorne und diagonal zu
+// den Beinen. Vorhandene Posen logisch gespiegelt +
+// Kanonenarm als Vorderarm kompositiert, kein Rig/Mesh.
+export const TURN_SPEC=Object.freeze({
+ frames:Object.freeze({idleRight:100,idleLeft:101,
+  runRight:102,runLeft:103}),
+ frontArmRight:'grabArm',frontArmLeft:'cannonArm',
+ axis:'shared-y',paperLook:true,mirroredOtherHalf:true,
+ armDiagonalToLegs:true,generated:false,
+ source:'existing-poses-mirrored-composited'});
+export function turnFrameFor(charId,state='idle',progress=0,sideFace=1){
+ if(charId!=='leon')return null;
+ const moving=state==='run'||state==='sprint';
+ return sideFace<0
+  ? (moving?TURN_SPEC.frames.runLeft:TURN_SPEC.frames.idleLeft)
+  : (moving?TURN_SPEC.frames.runRight:TURN_SPEC.frames.idleRight);}
 export const GAIT_SPEC=Object.freeze({
  run:Object.freeze({style:'jogger',elbowsDeg:90,
   armSwing:'diagonal-counter-to-legs',lean:'upright',
@@ -1514,7 +1561,7 @@ export function seqForState(charId,state='idle'){
 // gleiche Zyklusdauer wie vorher 6 Frames), nicht Weltzeit -
 // sonst skaten die Fuesse (Atlas 16/20 fps gegen Gang
 // 8/12,6 fps bei Tempo) und alle Spieler laufen synchron.
-// online-190 mehr Frames zwischen den Beinen (Leon):
+// online-191 mehr Frames zwischen den Beinen (Leon):
 // Gang-Zwischenbild nur in der Beinzone - naechstes
 // logisches Gangbild wird mit Alpha=frac in die untere
 // Koerperhaelfte eingeblendet, Oberkoerper/Arme bleiben
@@ -1531,7 +1578,7 @@ export function gaitBlendFor(charId,state,t=0){
 export function gaitFrameTime(state,phase=0,charId='leon'){
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  return phase*16/(Math.PI*2*fps);}
-// online-190 Bodenkontakt statt Schweben (Leon): Sprint
+// online-191 Bodenkontakt statt Schweben (Leon): Sprint
 // hatte nur 4 Posen x 4 Schritte, alle unten buendig
 // verankert = eingeklappte Beine schwebten. Jetzt 8
 // Sprint-Posen (Kontakt/Down/Passing/Abstoss/Flug je
@@ -1548,7 +1595,7 @@ export const GAIT_BOB_SPEC=Object.freeze({
  sprintFlight:'brief-between-steps',realJump:false,
  armSwing:'diagonal-fore-back',elbowsDeg:90,
  cannonArmSwings:true,sprintPoses:8,noPunch:true});
-// online-190 Gewichtsverlagerung (Leon): Lauf IMMER ein
+// online-191 Gewichtsverlagerung (Leon): Lauf IMMER ein
 // Fuss am Boden (dy nie <0, keine Flugphase): flacher
 // Kontakt -> Gewicht sinkt -> Oberkoerper ueberholt den
 // stehenden Fuss -> Ferse hoch bis Zehenspitzen ->
@@ -1639,7 +1686,7 @@ export function progressU(progress,len){
  return p<1/3?p*15:p<2/3?5+(p-1/3)*18:11+(p-2/3)*15;}
 export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=null){
  const seq=seqForState(charId,state);
- // online-190: Ball keine dedizierte Dreh-Animation -
+ // online-191: Ball keine dedizierte Dreh-Animation -
  // ein Frame, Drehung nur Textur ueber ballSpin.
  if(state==='ball')return 78;
  if(state==='screw'&&Number.isFinite(ballSpin)){
@@ -1712,7 +1759,7 @@ export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,
 // 16/21,33=0,75s, Shield 16/19,56~0,82s, Ladder
 // 16/32=0,5s), Gait distanzbasiert 16 Schritte.
 export const LEON_ANIM_FPS=Object.freeze({idle:0,run:21.33,sprint:26.67,jab:60,side:24,upper:24,slam:21.33,spin:26.67,slide:24.89,grab:28.44,dodge:35.56,duck:0,shield:0,ladder:32,victory:10.67,drink:10.67,hurt:24.89,wall:17.78,ball:0,screw:35.56,pound:24.89,ftilt:32,uppercut:80,upswing:32,neutralkick:80,charge:32,default:18.67});
-// online-190 Idle (Leon): NUR Idle, keine Zuckungen.
+// online-191 Idle (Leon): NUR Idle, keine Zuckungen.
 // Vorher sprang Idle bei 12,44 fps durch 16 fremde Posen
 // (Victory/Drink/Shield/Grab/Charge aus STATE_INBETWEEN).
 // Jetzt: genau EIN Idle-Frame (0, Helm/Koerperteile immer
@@ -1731,7 +1778,7 @@ export function idlePose(t=0){
   return {frame:IDLE_SPEC.frame,dip,
     scaleY:1-(1-IDLE_SPEC.kneeScaleYMin)*dip,
     rot:IDLE_SPEC.swayRad*Math.sin(ph+0.6)};}
-// online-190 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
+// online-191 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
 // Charakter dreht sich (Paper-360 um die gemeinsame
 // Mittelachse, andere Koerperhaelfte nach der Kante),
 // Kamera bleibt in Position: Mitte, Boden und Skalierung
@@ -1802,7 +1849,11 @@ function drawRenderCharacter(ctx, P, img) {
   const atlasCell = atlasCellFor(d.id); // effektiv, s. Downscale-Cache
   // Draw-Groesse = Modellbox (Audit A): dieselbe Quelle wie
   // die Hurtbox. Ducken skaliert Inhalt auf 54 px Hoehe.
-  const _frame = frameForState(d.id, P.animState || 'idle', t, P.animProgress, P.ballSpin);
+  const _turnFrame = P.turn?.active
+    ? turnFrameFor(d.id, P.animState || 'idle',
+        P.turn.progress, P.turn.sideFace) : null;
+  const _frame = _turnFrame ??
+    frameForState(d.id, P.animState || 'idle', t, P.animProgress, P.ballSpin);
   const model = modelBoxFor(d.id, P.animState || 'idle', _frame);
   const _ss=P.spriteScale||1; const H = model.drawH*_ss, W = (atlas ? model.drawW : model.fallbackDrawW)*_ss;
   // Slide-Frame liegt schon im Atlas; keine doppelte Rotation.
@@ -1815,15 +1866,34 @@ function drawRenderCharacter(ctx, P, img) {
   // Koerper in lokalen Koordinaten (0,0 = Bildmitte unten).
   const drawBody = (g) => { // ganzes Frame als EIN Koerper
     const frame = _frame; // Draw=Hurtbox-Frame, Grab-Pose je Charakter
+    // Hinteres Bein (Innenseite, dunkler) aus derselben
+    // Gang-Animation um halben Zyklus versetzt HINTER dem
+    // Koerper; vorderes Bein (Aussenseite) steht im
+    // Hauptframe vorne (Leon online-191). Nur Beinzone,
+    // auf Frame-Box geclippt = Hitbox bleibt Sprite.
+    if(_turnFrame==null &&
+        GAIT_INBETWEEN.states.includes(P.animState)){
+      const layers=gaitLegLayersFor(d.id,P.animState,t,f);
+      const rear=layers.rearLeg.frame;
+      if(rear!==frame){
+        g.save();g.beginPath();
+        g.rect(-W/2,-H*GAIT_INBETWEEN.legBandTop,W,H*GAIT_INBETWEEN.legBandTop);
+        g.clip();g.globalAlpha=0.55;
+        try{g.filter='brightness(0.62) saturate(0.75)';}catch{}
+        g.drawImage(atlas,(rear%8)*atlasCell,
+          Math.floor(rear/8)*atlasCell,atlasCell,atlasCell,-W/2,-H,W,H);
+        g.restore();}}
     g.drawImage(atlas, (frame % 8) * atlasCell,
       Math.floor(frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
-    // Bein-Zwischenframes (online-190): nur Beinzone.
-    if(GAIT_INBETWEEN.states.includes(P.animState)){
+    // Zwischen-Beinposition: naechstes logisches Gangbild
+    // nur schwach in der Beinzone (kein Ghosting oben).
+    if(_turnFrame==null &&
+        GAIT_INBETWEEN.states.includes(P.animState)){
       const bl=gaitBlendFor(d.id,P.animState,t);
       if(bl.next!==bl.frame&&bl.frac>0.02){
         g.save();g.beginPath();
         g.rect(-W/2,-H*GAIT_INBETWEEN.legBandTop,W,H*GAIT_INBETWEEN.legBandTop);
-        g.clip();g.globalAlpha=Math.min(0.5,bl.frac);
+        g.clip();g.globalAlpha=Math.min(0.35,bl.frac*0.7);
         g.drawImage(atlas,(bl.next%8)*atlasCell,
           Math.floor(bl.next/8)*atlasCell,atlasCell,atlasCell,-W/2,-H,W,H);
         g.restore();}}
@@ -1839,12 +1909,16 @@ function drawRenderCharacter(ctx, P, img) {
   // Lean/Lunge stehen schon in den Posen selbst. Nur der
   // Rig-/Band-Fallback (vor Atlas-Load) behaelt sie.
   ctx.translate(P.cx, anchorY + model.bottomGap);
-  ctx.scale(f, 1);
-  // online-190 Idle: Knie minimal + Arme baumeln langsam
+  // Drehframe ist schon seitenrichtig (links = gespiegelt
+  // mit Kanonenarm vorne); Paper-Transform aussen liefert
+  // das Vorzeichen, lokal nur Kantenwechsel kompensieren.
+  ctx.scale(_turnFrame!=null
+    ? (P.turn.progress < 0.5 ? -1 : 1) : f, 1);
+  // online-191 Idle: Knie minimal + Arme baumeln langsam
   // (Schwingen um Fussanker), sonst nichts.
   if((P.animState||'idle')==='idle'){
     const ip=idlePose(t); ctx.rotate(ip.rot); ctx.scale(1,ip.scaleY);}
-  // online-190: Lean um Fussanker, Zwischenframes aus
+  // online-191: Lean um Fussanker, Zwischenframes aus
   // updateBodyLean (basic.js), lokal = Weltwinkel * f.
   else if(P.animState==='run'||P.animState==='sprint'){
     const gb=gaitBobFor(P.animState,t);
@@ -1997,7 +2071,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0, opts = null)
     atlasFrameCanvas(d.id, 0);
   if (_af) {
     const S = 116 * scale;
-    // online-190: Portrait-Idle wie im Spiel - Frame 0,
+    // online-191: Portrait-Idle wie im Spiel - Frame 0,
     // Knie minimal (scaleY, Boden fest), kein Bob-Zucken.
     const ip = _cp ? {scaleY:1} : idlePose(t);
     const px = x + 18 * scale - S / 2;
@@ -6841,7 +6915,7 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
 // richtung), beim Laden kleine blaue Energieblitze in und um
 // den Ball, bei voller Ladung gelbe Blitze. Sichtbarer Radius
 // = Hitbox-Radius.
-// online-190 Fussball-Textur (Leon): Kugel aus Metall in
+// online-191 Fussball-Textur (Leon): Kugel aus Metall in
 // der jeweiligen Ruestung (Farben/Material des Charakters),
 // Panel-Fugen, Nieten, Visier-Leuchtpunkte. Drehung nur
 // ueber spin (ballSpin aus der Bewegung, Verhalten gleich
@@ -7069,4 +7143,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-190',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-191',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

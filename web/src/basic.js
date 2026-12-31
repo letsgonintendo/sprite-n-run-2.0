@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-190';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-191';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -22,10 +22,10 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime, gaitBobFor,
   drawPortrait, shieldTrimFor, atlasLimbSeg, drawArmorBall, ARMOR_BALL_SPEC,
-  seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
+  seqForState, turnFrameFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-190';
+  from './art.js?v=online-191';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -37,15 +37,15 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState,
   drawPortrait, shieldTrimFor, atlasLimbSeg, drawArmorBall, ARMOR_BALL_SPEC,
-  gaitFrameTime, gaitBobFor, seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
+  gaitFrameTime, gaitBobFor, seqForState, turnFrameFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-190';
-import { directPad } from './direct-controller.js?v=online-190';
+  from './online.js?v=online-191';
+import { directPad } from './direct-controller.js?v=online-191';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-190';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-191';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -79,6 +79,18 @@ export const MOVE = Object.freeze({
   headBonkDown: 300,
 });
 export const tripleWindow = MOVE.tripleWindowFrames / FPS;
+// Fastfall (Leon online-191): normal erst ab Hoehepunkt
+// (vy >= 0). Luft-Quick bremst die Vertikalbewegung nur
+// minimal (x0,92), zaehlt danach als Fall: nach 4 Frames
+// (60 Hz) darf frisch Runter auch vor dem Hoehepunkt den
+// Fastfall starten, waehrend der Angriff weiterlaeuft.
+// Bodenkontakt cancelt jede Luft-Quick mit Landeanimation
+// ohne Stun/Landing-Lag, sofort wieder Kontrolle.
+export const FASTFALL_SPEC = Object.freeze({
+  apexVy: 0, quickDelayFrames: 4,
+  quickDelaySeconds: 4 / FPS,
+  quickVerticalSlowFactor: 0.92,
+  landingPulse: 0.85 });
 // FOV-Regler (Leon): Kamera-Zoom je Ausrichtung getrennt
 // gespeichert. Horizontal wie bisher 50-160% (Standard 125%),
 // vertikal/Portrait 20-160% (Standard 55%, damit man aehnlich
@@ -226,6 +238,12 @@ export function gaitLeg(phase, side, sprintF = 0) {
   const stride = LOCOMOTION_SPEC.strideRun +
     (LOCOMOTION_SPEC.strideSprint - LOCOMOTION_SPEC.strideRun) * s;
   return {
+    // Vorderes Bein Aussenseite/vorne, hinteres
+    // Innenseite/dahinter, gleiche Animation +PI versetzt.
+    layer: side > 0 ? 'front' : 'rear',
+    surface: side > 0 ? 'outside' : 'inside',
+    depth: side > 0 ? 3 : 1,
+    phaseOffset: side > 0 ? 0 : Math.PI,
     swing, lift,
     footDx: swing * stride,
     footLift: lift * (LOCOMOTION_SPEC.liftRun +
@@ -719,6 +737,18 @@ export function knockbackVisual(p) {
 export function cancelFastfall(p) {
   if (!p?.fastFalling) return false;
   p.fastFalling = false; return true;
+}
+export function airQuickActive(p) {
+  return !!p && !p.grounded && !!p.attackStartedAirborne &&
+    QUICK_KINDS.includes(p.attackKind) &&
+    (p.attackT > 0 || inAttackRecovery(p));
+}
+export function fastfallReady(p) {
+  if (!p || p.grounded || p.fastFalling) return false;
+  if ((p.vy || 0) >= FASTFALL_SPEC.apexVy) return true;
+  return airQuickActive(p) &&
+    (p.airQuickAgeT || 0) >=
+      FASTFALL_SPEC.quickDelaySeconds - 1e-9;
 }
 // Start-Prozent pro Leben (Leon, 2026-12-28): Regler in den
 // Match-Einstellungen, 0 = "ohne Prozent" (ein schadenmachender
@@ -1838,7 +1868,7 @@ export function lassoTimingGlow(state, p) {
   if (!p.holding && !p.grounded && !p.ledgeHang && p.vy > 40 &&
       findEdgeLassoTarget(state, p, 'air'))
     return { active:true, intensity:0.85, reason:'edge' };
-  if (!p.grounded && !p.fastFalling && p.vy >= -140 &&
+  if (!p.grounded && !p.fastFalling && fastfallReady(p) &&
       !p.poundPhase && !p.climbing && !(p.knockFlightT > 0))
     return { active:true, intensity:0.7, reason:'fastfall' };
   return { active:false, intensity:0, reason:'' };
@@ -1959,7 +1989,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Koerper-Lehnen Laufen/Sprint (Leon online-190): Arme
+// Koerper-Lehnen Laufen/Sprint (Leon online-191): Arme
 // gebeugt vor/zurueck (Jogger/Sprinter-Posen), Koerper
 // neigt sich in gehaltene Richtung nach vorne, ohne
 // Halten langsam zurueck. Schnelles Links/Rechts: Lean
@@ -1999,20 +2029,30 @@ export const WHOLE_BODY_TURN = Object.freeze({
   sides:Object.freeze(['A','B']),
   // Tiefenreihenfolge hinten->vorne je Seite; Seite B ist
   // die gespiegelte andere Koerperhaelfte (Armtausch).
+  // Seite A = Blick rechts: Greifarm (links) kameranah
+  // vorne, Kanonenarm hinten. Seite B = Blick links nach
+  // der Kante: Kanonenarm (rechts) kameranah vorne,
+  // Greifarm hinten. Vorderes Bein Aussenseite, hinteres
+  // Innenseite (Leon online-191).
   depthOrder:Object.freeze({
-    A:Object.freeze(['cape','grabArm','legL','hip','torso',
-      'pauldronL','legR','helm','pauldronR','cannonArm']),
-    B:Object.freeze(['cape','cannonArm','legR','hip','torso',
-      'pauldronR','legL','helm','pauldronL','grabArm'])})});
+    A:Object.freeze(['cape','cannonArm','legR','hip','torso',
+      'pauldronR','legL','helm','pauldronL','grabArm']),
+    B:Object.freeze(['cape','grabArm','legL','hip','torso',
+      'pauldronL','legR','helm','pauldronR','cannonArm'])})});
 export function wholeBodyTurnState(progress, from, to) {
   const crossed = progress >= 0.5; // Kante ueberschritten
-  const side = crossed ? 'B' : 'A';
+  const sideFace = crossed ? to : from;
+  const side = sideFace < 0 ? 'B' : 'A';
   return { axis:WHOLE_BODY_TURN.axis, wholeBody:true,
     localCenterRotation:false, angle:Math.PI * progress,
-    side, sideFace: crossed ? to : from,
+    side, sideFace,
     mirroredOtherHalf: crossed,
-    frontArm: crossed ? 'grabArm' : 'cannonArm',
-    backArm: crossed ? 'cannonArm' : 'grabArm',
+    // Richtiger Arm vorne: Blick rechts Greifarm, Blick
+    // links Kanonenarm; diagonal zu den Beinen.
+    frontArm: sideFace < 0 ? 'cannonArm' : 'grabArm',
+    backArm: sideFace < 0 ? 'grabArm' : 'cannonArm',
+    frontLegSurface:'outside', rearLegSurface:'inside',
+    armDiagonalToLegs:true,
     depthOrder: WHOLE_BODY_TURN.depthOrder[side] };
 }
 // Punkt eines Koerperteils (dx = Abstand zur gemeinsamen
@@ -2275,7 +2315,12 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
   // Endpose, die Hurtbox rechnete ohne State Idle. Sprite =
   // Hurtbox gilt auch in der Intermission.
   const _st=animStateFor(pl, state);
-  const model = modelBoxFor(pl.charId, _st,
+  const _turnVis = (pl.turnT || 0) > 0
+    ? paperTurnVisual(pl) : null;
+  const _turnFrame = _turnVis
+    ? turnFrameFor(pl.charId, _st, _turnVis.progress,
+        _turnVis.sideFace) : null;
+  const model = modelBoxFor(pl.charId, _st, _turnFrame ??
     frameForState(pl.charId,_st,animFrameTimeFor(pl,pl._frameT||0,_st),
       animProgressFor(pl, state),pl.ballSpin));
   let w = model.w;
@@ -2290,12 +2335,12 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
   else if (pl.attackKind === 'jab' && pl.attackT > 0)
     w *= Math.max(PAPER_TURN_SPEC.minScale,
       Math.abs(neutralKickPose(pl).scaleX));
-  const cx = x + pl.w / 2 + model.cxOff * (pl.face || 1);
+  const cx = x + pl.w / 2 + (_turnVis ? modelBoxFor(pl.charId,'idle',0).cxOff : model.cxOff) * (pl.face || 1);
   // Lean-Rotation um Fussanker: Hurtbox = rotiertes Sprite
   // (AABB), Mitte wandert mit der Neigung (Hitbox=Sprite).
   const la = (_st === 'run' || _st === 'sprint')
     ? (pl.leanAngle || 0) : 0;
-  // online-190 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
+  // online-191 Hurtbox folgt Gang-Bob (Down-Sink/Flug).
   const gb = gaitBobFor(_st,
     animFrameTimeFor(pl,pl._frameT||0,_st));
   const bh = model.h * gb.scaleY, bdy = gb.dy;
@@ -3066,7 +3111,7 @@ export function sideChopPose(p) {
 // bei beiden Tritten. Hinteres Bein angewinkelt, immer nur
 // halbe Reichweite (0,75, Peak 1). Hinten = wohin der
 // Character gerade nicht schaut (dreht mit der Paper-Drehung).
-// online-190 Neutral Quick 2,5x schneller (Leon):
+// online-191 Neutral Quick 2,5x schneller (Leon):
 // alle Phasen 1/2,5, Schaden/Knockback unveraendert.
 export const NEUTRAL_KICK_SPEC = Object.freeze({
   pause1: [0, 0.056], rotate1: [0.056, 0.144],
@@ -4109,6 +4154,7 @@ export function makePlayer(id, x) {
     rollCancelWindow: 0, rollCancelDir: 0,
     football: false, footballApex: false, doubleBall: false,
     fastFalling: false, jumpedAir: false,
+    attackStartedAirborne: false, airQuickAgeT: 0, landPulse: 0,
     knockFlightT: 0, knockFlightVx: 0, knockFlightVy: 0,
     knockFlightTotal: 0, knockCapT: 0, knockCapBy: -1,
     knockCapX: NaN, knockCapY: NaN,
@@ -4961,10 +5007,20 @@ function land(p) {
   // Erst ab hier darf wieder angegriffen werden.
   if (p.football) { p.football = false; p.footballApex = false; p.doubleBall = false; p.attackCd = Math.min(p.attackCd, 0.12); }
   p.fastFalling = false; p.jumpedAir = false;
-  // Luftwirbel endet bei Landung sofort gerade (Leon).
-  if ((p.attackKind === 'upwhirl' || p.attackKind === 'sidewhirl') && p.attackT > 0) {
-    p.attackT = 0; p.recoveryT = Math.max(p.recoveryT || 0, 0.18);
+  // Jede Luft-Quick endet bei Bodenkontakt mit der
+  // Landeanimation (Leon online-191): nur Angriff-Cancel,
+  // kein Stun, kein Landing-Lag, sofort wieder handeln.
+  if (p.attackStartedAirborne &&
+      QUICK_KINDS.includes(p.attackKind) &&
+      (p.attackT > 0 || inAttackRecovery(p))) {
+    p.attackT = 0; p.attackCd = 0;
+    p.recoveryT = 0; p.recoveryTotal = 0;
+    p.comboBuffer = 0; p.lastMoveOutcome = 'landing-cancel';
+    p.landPulse = Math.max(p.landPulse || 0,
+      FASTFALL_SPEC.landingPulse);
+    if (p.attackKind === 'slide') p.slideAir = false;
   }
+  p.attackStartedAirborne = false; p.airQuickAgeT = 0;
   p.airDodgeUsed = false;
   if (p.dodgeKind === 'air' && p.dodgeT > 0) {
     p.dodgeT = 0; p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0; p.landingLag = 0.16; // Air-Dodge-Landung
@@ -6920,22 +6976,27 @@ export function stepPlayer(state, p, input, dt) {
   updateSpinOrientation(p, input, dt);
   if (anyQuickPressed && !p.grounded)
     p.upQuickQuickBufferT = ATTACK_SPEC.upQuickInputBuffer;
-  // Fastfall (Leon 22:07): NEUER Runter-Input nach ausgefuehrtem
-  // Sprung = exakt doppelt so schnell fallen. Gehaltenes Runter
-  // von vor dem Sprung zaehlt nicht (freshDown-Kante). Steigt er
-  // noch, endet der Anstieg und der doppelte Fall beginnt.
-  // Leon 22:37: Fastfall jederzeit frisch aktivierbar, auch
-  // nach Momentum-Cancel und im Fall nach Up Heavy (grauer
-  // Ball), nicht nur nach einem Sprung. Gutes Timing am/nahe
-  // Apex (Lasso-Glow) = 3,5x Fallgeschwindigkeit.
+  // Luft-Quick-Alter fuer das Fastfall-Fenster (4 Frames).
+  if (airQuickActive(p)) p.airQuickAgeT =
+    (p.airQuickAgeT || 0) + dt;
+  else if (!p.attackStartedAirborne ||
+      !(p.attackT > 0 || inAttackRecovery(p)))
+    p.airQuickAgeT = 0;
+  // Fastfall (Leon online-191): frisch Runter erst ab
+  // Hoehepunkt (vy >= 0), im Fall dann immer. Ausnahme
+  // Luft-Quick: sie zaehlt als Fall, aber erst nach 4
+  // Frames Animation darf frisch Runter auch vor dem
+  // Hoehepunkt Fastfall starten; Angriff laeuft weiter.
+  // Gehaltenes Runter von vorher zaehlt nicht (freshDown).
+  // Staerke bleibt 3,5x; Down-Quick bremst ihn nicht.
+  const _whirlSteer = (p.attackKind === 'upwhirl' ||
+    p.attackKind === 'sidewhirl') && (input.left || input.right);
   if (freshDown && !p.grounded && !p.fastFalling &&
+      !_whirlSteer && fastfallReady(p) &&
       !p.climbing && !p.poundPhase && p.dodgeT <= 0 &&
       p.heldBy < 0 && !p.holding && p.coffinT <= 0 &&
       !(p.knockFlightT > 0) && p.screwStunT <= 0 &&
-      !anyQuickPressed &&
-      !((p.attackKind === 'upwhirl' ||
-         p.attackKind === 'sidewhirl') && p.attackT > 0) &&
-      !(p.attackKind === 'dair' && p.attackT > 0)) {
+      !anyQuickPressed) {
     p.fastFalling = true;
     if (p.vy < 0) p.vy = 0;
     bumpMoveSound(state, 'fastfall');
@@ -7856,9 +7917,15 @@ export function stepPlayer(state, p, input, dt) {
   if (isSliding(p) && p.slideAir && !p.grounded) {
     // Luft-Slide (Leon): erste Character-Laenge exakt
     // horizontal, Laenge 2+3 leicht sinken, insgesamt ~1
-    // Laenge nach unten bis Animationsende.
+    // Laenge nach unten bis Animationsende. Fastfall nach
+    // dem Luft-Quick-Fenster geht vor: Angriff laeuft
+    // weiter, aber es geht sofort 3,5x runter zur Stage.
     p.slideTravel = (p.slideTravel || 0) + SLIDE_SPEC.speed * dt;
-    if (p.slideTravel <= DUMMY.h) p.vy = 0;
+    if (p.fastFalling) p.vy = Math.min(
+      MOVE.maxFall * MOVE.fastFallFactor,
+      Math.max(p.vy, 0) +
+        MOVE.gravity * MOVE.fastFallFactor * dt);
+    else if (p.slideTravel <= DUMMY.h) p.vy = 0;
     else p.vy = SLIDE_SPEC.airSink / (SLIDE_SPEC.time * 2 / 3);
   } else if (p.poundPhase === 'hover') {
     p.vx = 0; p.vy = 0; // Schwebephase vor dem Stampf
@@ -7989,8 +8056,25 @@ export function stepPlayer(state, p, input, dt) {
       state.limbSwooshLevel = ['jab3','dash','dair','upswing','upwhirl','sidewhirl']
         .includes(kind) ? 0.8 : 0.5;
     }
+    const wasAirQuick = airQuickActive(p);
     p.attackKind = kind;
     p.attackSeq = (p.attackSeq || 0) + 1; // Angriffs-Instanz (Block-Treffer zaehlen 1x)
+    // Luft-Quick (Leon online-191): Sprung minimal
+    // verlangsamen (Vertikal x0,92, kein Stopp/Schweben;
+    // laufender Fastfall wird nie gebremst) und als Fall
+    // fuer das Fastfall-Fenster nach 4 Frames markieren.
+    // Umwandlung Quick->Wirbel ist dieselbe Luft-Quick:
+    // kein zweites Abbremsen, Alter laeuft weiter.
+    if (!p.grounded && QUICK_KINDS.includes(kind)) {
+      if (!wasAirQuick) {
+        p.airQuickAgeT = 0;
+        if (!p.fastFalling)
+          p.vy *= FASTFALL_SPEC.quickVerticalSlowFactor;
+      }
+      p.attackStartedAirborne = true;
+    } else {
+      p.attackStartedAirborne = false; p.airQuickAgeT = 0;
+    }
     const cfg = attackTiming(p);
     p.attackT = cfg.time; p.attackCd = cfg.cooldown; p.hitDone = false;
     p.recoveryT = cfg.cooldown;
@@ -9357,7 +9441,8 @@ function botInputInner(state, dt, botPlayerId = 1) {
       Math.abs(foeDxRaw) < 205 && foeDy > -130 && foeDy < 90 &&
       !spriteTarget) {
     input.left = foeDxRaw > 0; input.right = foeDxRaw < 0;
-    if (foeDy > 35 && me.jumpedAir && !me.fastFalling) input.down = true;
+    if (foeDy > 35 && me.jumpedAir && !me.fastFalling &&
+        fastfallReady(me)) input.down = true;
     return input;
   }
   if (profile.shield && me.grounded && me.attackT <= 0 && !me.charging &&
@@ -10076,7 +10161,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     return input;
   }
   if (level >= 4 && !me.grounded && me.jumpedAir &&
-      !me.fastFalling && !(me.knockFlightT>0) && me.vy > -90 && me.attackT <= 0 &&
+      !me.fastFalling && !(me.knockFlightT>0) && me.vy >= 0 && me.attackT <= 0 &&
       !me.poundPhase && !me.charging &&
       (targetY > me.y + 150 || (foe.grounded && foeDy > 130 &&
         Math.abs(foeDxRaw) < 190)) && rollT(0.3 + level * 0.06)) {
@@ -10929,7 +11014,7 @@ export function step(state, inputs, dt) {
     // zurueckgelegter Strecke, nicht an state.t*Tempo - sonst
     // springen Beine bei jedem Tempo-/Richtungswechsel.
     if (p.grounded && !p.ducking)
-      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? 25 : 30); // online-190 schnellere/groessere Beinbewegung // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
+      p.runPhase = (p.runPhase || 0) + (Math.abs(p.vx) * dt) / (p.sprinting ? 25 : 30); // online-191 schnellere/groessere Beinbewegung // Strecke: beide Richtungen gleicher Gang, Pose spiegelt per face
     if (p.grounded && Math.abs(p.vx) > 120) {
       p._stepAcc = (p._stepAcc || 0) + Math.abs(p.vx) * dt;
       if (p._stepAcc > 150) { p._stepAcc = 0; bumpMoveSound(state, p.sprinting ? 'sprintstep' : 'step'); }
@@ -12228,7 +12313,7 @@ if (typeof document !== 'undefined') {
         ? f * runAmp * (3 + LOCOMOTION_SPEC.sprintLean * sprintF) +
           Math.max(-3, Math.min(3, p.vx / 160)) * (1 - runAmp)
         : Math.max(-4, Math.min(4, p.vx / 140)) + f * 2 * sprintF;
-      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-190 langsam, kein Instant-Wechsel
+      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-191 langsam, kein Instant-Wechsel
       // Kampf: Anticipation gegen die Richtung, Key-Extreme
       // deutlich hinein, Overshoot in der Recovery - sofort,
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).

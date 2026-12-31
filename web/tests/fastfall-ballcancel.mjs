@@ -20,6 +20,12 @@ ok(MOVE.fastFallFactor===3.5,'Fastfall exakt 3,5x');
   step(s,[{...idle,jump:true,jumpPressed:true},idle],DT);
   ok(!p.grounded&&p.jumpedAir,'Sprung ausgefuehrt');
   run(s,{...idle,jump:true},20);
+  ok(p.vy<0,'noch Aufstieg vor Hoehepunkt');
+  step(s,[{...idle,down:true},idle],DT);
+  ok(!p.fastFalling,'kein Fastfall vor Hoehepunkt');
+  step(s,[idle,idle],DT);
+  for(let i=0;i<80&&p.vy<0;i++)step(s,[{...idle,jump:true},idle],DT);
+  ok(p.vy>=0,'Hoehepunkt erreicht');
   const vy0=p.vy;
   step(s,[{...idle,down:true},idle],DT);
   ok(p.fastFalling,'frisch runter = Fastfall');
@@ -34,18 +40,18 @@ ok(MOVE.fastFallFactor===3.5,'Fastfall exakt 3,5x');
   const {s,p}=setup();
   step(s,[{...idle,down:true},idle],DT); // ducken, Kante verbraucht
   step(s,[{...idle,down:true,jump:true,jumpPressed:true},idle],DT);
-  run(s,{...idle,down:true,jump:true},30);
-  ok(!p.fastFalling,'gehaltenes Runter kein Fastfall');
+  run(s,{...idle,down:true,jump:true},55);
+  ok(!p.fastFalling,'gehaltenes Runter kein Fastfall, auch am Hoehepunkt');
   step(s,[idle,idle],DT);
   step(s,[{...idle,down:true},idle],DT);
-  ok(p.fastFalling,'loslassen + frisch runter = Fastfall');
+  ok(p.fastFalling,'loslassen + frisch runter ab Hoehepunkt = Fastfall');
 }
 // Jederzeit neu aktivierbar (Leon 22:37)
 {
   const {s,p}=setup();
   p.y-=220;p.grounded=false;p.jumpedAir=false;p.vy=100;
   step(s,[{...idle,down:true},idle],DT);
-  ok(p.fastFalling,'jederzeit frisch aktivierbar, auch ohne Sprung');
+  ok(p.fastFalling,'im Fall frisch aktivierbar, auch ohne Sprung');
 }
 // Kappe exakt 2x maxFall
 {

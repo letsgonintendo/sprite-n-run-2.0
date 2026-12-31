@@ -15,7 +15,7 @@ let n=0; const ok=(c,m)=>{assert(c,m);n++;};
 
 for(const [name,src] of [['html',html],['menus',menus],
   ['basic',basic],['sw',sw]])
-  ok(src.includes('online-190'),'cache bust '+name);
+  ok(src.includes('online-191'),'cache bust '+name);
 
 // Reine Navigationsfunktion aus menus.js ziehen und fahren.
 const fnSrc=menus.match(/function navSpatialTarget[\s\S]*?\n}\n/)[0];

@@ -108,10 +108,10 @@ for(const needle of ['leicht transparent','fast weiß','Paper-Drehung',
   p.turnT=PAPER_TURN_SPEC.seconds*0.8; const a=paperTurnVisual(p);
   p.turnT=PAPER_TURN_SPEC.seconds*0.2; const b=paperTurnVisual(p);
   ok(a.axis==='shared-y'&&a.wholeBody&&!a.localCenterRotation,'gemeinsame Achse, kein lokales Zentrum');
-  ok(a.side==='A'&&a.sideFace===1&&a.frontArm==='cannonArm','Seite A: Kanonenarm vorne');
+  ok(a.side==='A'&&a.sideFace===1&&a.frontArm==='grabArm','Seite A Blick rechts: Greifarm vorne');
   ok(b.side==='B'&&b.sideFace===-1&&b.mirroredOtherHalf,'Seite B: gespiegelte andere Haelfte');
-  ok(b.frontArm==='grabArm'&&b.backArm==='cannonArm','hinterer Arm kommt vorne');
-  ok(a.depthOrder[1]==='grabArm'&&b.depthOrder.at(-1)==='grabArm','Tiefenreihenfolge kehrt sich um');
+  ok(b.frontArm==='cannonArm'&&b.backArm==='grabArm','nach Kante Kanonenarm vorne');
+  ok(a.depthOrder.at(-1)==='grabArm'&&b.depthOrder.at(-1)==='cannonArm','Tiefenreihenfolge Armwechsel');
   ok(WHOLE_BODY_TURN.depthOrder.A.length===10,'alle Teile in Drehung');
   // Projektion um gemeinsame Achse: hinterer Punkt (z<0)
   // ist nach halber+ Drehung vorne, x wechselt Seite

@@ -81,7 +81,10 @@ for(const [pct,exp] of [[160,150],[110,100],[70,60]]){
  ok(p.vy<0,'Unten-B fliegt minimal nach oben, Momentum reset');
  step(s,[idle,idle],DT); p.attackT=0;p.attackCd=0;
  step(s,[idle,{...idle,down:true}],DT);
- ok(p.fastFalling,'nach Cancel jederzeit frisch neu aktivierbar');
+ ok(!p.fastFalling,'nach Cancel im Aufstieg noch kein Fastfall');
+ step(s,[idle,idle],DT); p.vy=0;
+ step(s,[idle,{...idle,down:true}],DT);
+ ok(p.fastFalling,'nach Cancel ab Hoehepunkt frisch neu aktivierbar');
 }
 // Down-Quick macht Fastfall nicht langsamer
 {

@@ -1919,6 +1919,7 @@ export function stateChecksum(state) {
       p.kos || 0, p.roundWins || 0, p.face || 1,
       p.football ? 1 : 0, p.doubleBall ? 1 : 0,
       p.fastFalling ? 1 : 0, p.jumpedAir ? 1 : 0,
+      p.attackStartedAirborne ? 1 : 0, r(p.airQuickAgeT),
       p.climbing ? 1 : 0, r(p.shieldHp),
       p.holding ? 1 : 0, p.heldBy ?? -1, p.airGrab ? 1 : 0,
       p.spriteLassoMode ? 1 : 0, p.lassoPulling ? 1 : 0,
