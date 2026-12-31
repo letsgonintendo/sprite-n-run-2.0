@@ -1,8 +1,8 @@
 import assert from 'node:assert';import fs from 'node:fs';
-import {CHAR_FRAME_BOX,CHAR_IDS,GRAB_POSE_SPEC,frameForState,modelBoxFor,CHAR_MODEL_BOX} from '../src/art.js';
+import {CHAR_FRAME_BOX,CHAR_IDS,atlasFor,GRAB_POSE_SPEC,frameForState,modelBoxFor,CHAR_MODEL_BOX} from '../src/art.js';
 import {makeState,step,playerBodyBox} from '../src/basic.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++;};
-for(const id of CHAR_IDS){ok(CHAR_FRAME_BOX[id].length===96,id+' 96 frame boxes');
+for(const id of CHAR_IDS){ok(CHAR_FRAME_BOX[id].length===atlasFor(id).frames,id+' frame boxes = Atlas-Frames');
  ok(CHAR_FRAME_BOX[id].filter(b=>b[0]>0).length>=90,id+' frames measured');}
 // Frame box differs within sequence (not envelope)
 {const a=modelBoxFor('leon','ftilt',30),b=modelBoxFor('leon','ftilt',33);

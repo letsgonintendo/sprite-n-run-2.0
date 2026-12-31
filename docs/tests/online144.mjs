@@ -5,7 +5,7 @@ const ids=Object.keys(CHAR_ATLAS.perChar);ok(ids.length===19,'19 Atlanten');
 for(const id of ids){const a=CHAR_ATLAS.perChar[id];ok(a.cell===256,id+' Zelle 256');
  const buf=fs.readFileSync(new URL('../'+a.src.split('?')[0],import.meta.url));
  const w=1+(buf[24]|buf[25]<<8|buf[26]<<16),h=1+(buf[27]|buf[28]<<8|buf[29]<<16);
- ok(w===2048&&h===3072,id+' Atlas 2048x3072 '+w+'x'+h);
+ ok(w===2048&&h===256*a.rows,id+' Atlas 2048x'+(256*a.rows)+' '+w+'x'+h);
  ok(!fs.existsSync(new URL('../assets/chars/'+id+'.webp',import.meta.url)),id+' kein Standbild');}
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 ok(!art.includes('renderImg(')&&!art.includes('const _pi'),'kein Standbild-Fallback Portrait');

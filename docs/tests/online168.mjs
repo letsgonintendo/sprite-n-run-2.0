@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,handAnchorFor,gaitFrameTime}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-171','Version');
+ok(ASSET_VERSION==='online-172','Version');
 // Echte Zwischenbilder: Run/Sprint/Pound/Grab/Slide/Dodge
 // 6 Key -> 16 Schritte, Jump/Fall 3 Key -> 16.
 const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],

@@ -1,9 +1,9 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-171'/);
+assert.match(art,/ASSET_VERSION='online-172'/);
 const m=await import('../src/art.js');
 for(const id of ['magierin','wikingerin']){
-  assert.equal(m.CHAR_FRAME_BOX[id].length,96,id);
+  assert.equal(m.CHAR_FRAME_BOX[id].length,m.atlasFor(id).frames,id);
   assert.equal(m.CHAR_STATE_BOX[id].length,39,id);
   for(const [w,h,cx,gap] of m.CHAR_FRAME_BOX[id]){
     assert.ok(w>10&&w<=112&&h>15&&h<=112,`${id} ${w}x${h}`);
