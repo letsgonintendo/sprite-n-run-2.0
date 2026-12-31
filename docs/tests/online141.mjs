@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-165'/);
+assert.match(art,/ASSET_VERSION='online-166'/);
 assert.match(art,/atlas\.webp\?v=\$\{ASSET_VERSION\}/);
 assert.match(art,/w!==atlasFor\(id\)\.cell\*8\|\|h!==atlasFor\(id\)\.cell\*12/);
 assert.match(art,/genau EIN Koerper/);
@@ -28,6 +28,6 @@ for(const id of m.CHAR_IDS){
 }
 // Audit-Sequenzen: keine Idle-Frames im Lauf der Problemfaelle
 assert.deepEqual([...m.seqForState('bollec','run')],[6,7,8,9,10,11]);
-assert.deepEqual([...m.seqForState('cyberpunk','duck')],[73]);
+assert.deepEqual([...m.seqForState('cyberpunk','duck')],[72,73,74]); // online-166
 assert.deepEqual([...m.seqForState('leon','sprint')],[12,13,14,15,16,17]);
 console.log('online141 ok');

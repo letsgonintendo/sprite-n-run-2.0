@@ -5,23 +5,23 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-165';
+const CACHE = 'sprite-n-run-2-online-166';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
 const ASSET_CACHE = 'sprite-n-run-2-assets-v6';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-165', 'src/browser-guard.js?v=online-165', 'src/basic.js?v=online-165', 'src/menus.js?v=online-165', 'src/maps.js?v=online-165', 'src/art.js?v=online-165', 'src/music.js?v=online-165', 'src/online.js?v=online-165', 'src/autosave.js?v=online-165', 'src/device-tts.js?v=online-165', 'src/chat.js?v=online-165', 'src/direct-controller.js?v=online-165', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-166', 'src/browser-guard.js?v=online-166', 'src/basic.js?v=online-166', 'src/menus.js?v=online-166', 'src/maps.js?v=online-166', 'src/art.js?v=online-166', 'src/music.js?v=online-166', 'src/online.js?v=online-166', 'src/autosave.js?v=online-166', 'src/device-tts.js?v=online-166', 'src/chat.js?v=online-166', 'src/direct-controller.js?v=online-166', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 // Nur Kernbilder precachen (online-125): Atlanten/BG kommen
 // per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).
 const IMAGE_ASSETS = [
   'favicon-32.png', 'icon-192.png', 'icon-512.png',
   'apple-touch-icon.png', 'icon.svg',
-  'assets/blocks/fragile.webp?v=online-165',
-  'assets/sky/sun.png?v=online-165', 'assets/sky/moon.png?v=online-165',
-  'assets/sky/cloud-day.png?v=online-165', 'assets/sky/cloud-night.png?v=online-165',
-  'assets/sky/cloud-sunset.png?v=online-165', 'assets/sky/cloud-storm.png?v=online-165',
-  'assets/sky/aurora.png?v=online-165',
+  'assets/blocks/fragile.webp?v=online-166',
+  'assets/sky/sun.png?v=online-166', 'assets/sky/moon.png?v=online-166',
+  'assets/sky/cloud-day.png?v=online-166', 'assets/sky/cloud-night.png?v=online-166',
+  'assets/sky/cloud-sunset.png?v=online-166', 'assets/sky/cloud-storm.png?v=online-166',
+  'assets/sky/aurora.png?v=online-166',
 ];
 const IMAGE_RE = /\.(?:webp|png|jpe?g|gif|svg|ico|avif)$/i;
 const CODE_RE = /\.(?:html?|js|mjs|css|webmanifest|json)$/i;

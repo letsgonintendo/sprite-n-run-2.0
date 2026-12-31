@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-165';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-166';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -21,10 +21,11 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, frameForState, gaitFrameTime,
+  drawPortrait, shieldTrimFor, atlasLimbSeg,
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-165';
+  from './art.js?v=online-166';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -35,15 +36,16 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, frameForState,
+  drawPortrait, shieldTrimFor, atlasLimbSeg,
   gaitFrameTime, seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-165';
-import { directPad } from './direct-controller.js?v=online-165';
+  from './online.js?v=online-166';
+import { directPad } from './direct-controller.js?v=online-166';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-165';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-166';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2176,7 +2178,9 @@ export function animProgressFor(p, state = null) {
   if (st === 'eat') return clamp01(1 - (p.eatT || 0) / 0.6);
   if (st === 'pound') return p.poundPhase === 'hover'
     ? clamp01(1 - (p.poundT || 0) / POUND_SPEC.hover) / 3 : 0.5;
-  if (st === 'duck' || st === 'shield') return 0;
+  // online-166: Duck/Shield animiert (3 Frames Ping-Pong
+  // per Zeit) statt eingefrorener Einzelpose (Progress 0).
+  if (st === 'duck' || st === 'shield') return null;
   if (st === 'dizzy')
     // Schildbruch folgt seinem Timer; Grab-/Clash-/Can-/
     // Throw-/Screw-Stun haelt die Struggle-Pose (0,5),
@@ -12742,19 +12746,15 @@ if (typeof document !== 'undefined') {
       // hinter dem Koerper, keine Hitbox-Anzeige, kein
       // fremdes Overlay. Nur im schnellen Strike-Fenster.
       if (kind && (anim.smear > 0.25 || p.whiffT>0) && !slide) {
-        const segs = [];
-        if (['jab2','jab3','charge','missile'].includes(kind))
-          segs.push([shoulder, elbow, hand]);
-        else if (kind === 'grab') segs.push([backShoulder, backElbow, backHand]);
-        else if (kind === 'upswing') segs.push([shoulder, elbow, hand]);
-        else if (['ftilt','dash','uppercut'].includes(kind))
-          // Schlagendes Glied = Waffenarm, nicht das Bein
-          // (online-136: Smear lief am falschen Glied).
-          segs.push([shoulder, elbow, hand]);
-        else if (['jab','dair'].includes(kind))
-          for (const leg of legs) segs.push([hip, leg.knee, leg.foot]);
-        else if (kind === 'dash') segs.push([hip, shoulder,
-          { x: shoulder.x + f * 26, y: shoulder.y + 8 }]);
+        // online-166: Smear/Trail am Atlas-Glied (gemessene
+        // Frame-Box + Hand-Anker) statt Rig-Geist-Punkten.
+        const _st = animStateFor(p, state);
+        const _fr = frameForState(p.charId, _st,
+          animFrameTimeFor(p, state.t, _st),
+          animProgressFor(p, state), p.ballSpin);
+        const _seg = atlasLimbSeg(p.charId, kind, _fr,
+          x + p.w / 2, y + p.h, f);
+        const segs = [[_seg.root, _seg.mid, _seg.tip]];
         ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         for (const [root, mid, tip] of segs)
           for (const [k, alpha, w] of [[0.72,0.20,13],[0.48,0.13,11],[0.24,0.07,9]]) {
@@ -13127,10 +13127,14 @@ if (typeof document !== 'undefined') {
           ctx.beginPath(); ctx.ellipse(cx, cy, ghost.rx, ghost.ry, 0, 0, 7);
           ctx.stroke(); ctx.restore();
         }
-        ctx.fillStyle = p.id === 0 ? 'rgba(56,189,248,.28)' : 'rgba(248,113,113,.28)';
-        if (!p.shielding && shieldGlow.active) ctx.fillStyle = 'rgba(125,211,252,.12)';
-        ctx.strokeStyle = p.parryFlashT > 0 ? '#fef08a'
-          : p.id === 0 ? 'rgba(125,211,252,.95)' : 'rgba(252,165,165,.95)';
+        // online-166: Schildfarbe = eigene Spieler-Trim
+        // (P1 orange, P2 blau, P3 rot, P4 gelb), nicht P3/P4=P2.
+        const _trim = shieldTrimFor(p.id);
+        const _rgba = a => { const n = parseInt(_trim.slice(1), 16);
+          return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+        ctx.fillStyle = _rgba(.28);
+        if (!p.shielding && shieldGlow.active) ctx.fillStyle = _rgba(.12);
+        ctx.strokeStyle = p.parryFlashT > 0 ? '#fef08a' : _rgba(.95);
         ctx.lineWidth = p.parryFlashT > 0 ? 5 : 3;
         ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7);
         ctx.fill(); ctx.stroke();
@@ -13141,9 +13145,9 @@ if (typeof document !== 'undefined') {
           const inten = shieldGlow.intensity;
           // Leuchtender Glow-Ring um die schrumpfende Blase
           ctx.save();
-          ctx.strokeStyle = p.id === 0 ? 'rgba(103,232,249,.85)' : 'rgba(253,224,71,.85)';
+          ctx.strokeStyle = _rgba(.85);
           ctx.lineWidth = 1.5 + inten * 2.5;
-          ctx.shadowColor = p.id === 0 ? '#22d3ee' : '#facc15';
+          ctx.shadowColor = _trim;
           ctx.shadowBlur = 12 + inten * 26;
           ctx.setLineDash([10 + inten * 10, 14]);
           ctx.lineDashOffset = -state.t * (70 + inten * 150);
@@ -14114,7 +14118,11 @@ if (typeof document !== 'undefined') {
       }
       ctx.restore();
     }
-    for (const pl of [...state.players].reverse()) if (!pl.out) {
+    // online-166: Intermission zeigt nur die grosse
+    // Gewinner-Figur, nicht zusaetzlich alle Spieler in der
+    // Welt dahinter (Doppel-Figur).
+    for (const pl of [...state.players].reverse())
+      if (!pl.out && !state.roundIntermission) {
       if (pl.away || pl.respawnWaitT > 0) ctx.globalAlpha = 0.4;
       drawDummy(pl, camX);
       ctx.globalAlpha = 1;
@@ -14587,27 +14595,32 @@ if (typeof document !== 'undefined') {
       roundRectPath(0, 0, box.w, box.h, 26); ctx.stroke();
       const voiceHud = voiceHudState(box.player);
       if (voiceHud.speaking) drawSpeakingRing(0, 0, box.w, box.h, 26, voiceHud.level);
-
+      // online-166: Charakter-Sprite (neueste Atlas-Version,
+      // animiert, eigene Trim) links in der Prozent-Pille.
+      ctx.save(); roundRectPath(0, 0, box.w, box.h, 26); ctx.clip();
+      drawPortrait(ctx, pl.charId, box.player, 23, 23, 0.62, state.t);
+      ctx.restore();
+      const hudCx = box.w / 2 + (box.w > 150 ? 17 : 10);
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const fs=Math.min(1,box.h/92);
       ctx.fillStyle = '#f1f5f9'; ctx.font = `900 ${Math.round(15*fs)}px system-ui`;
       ctx.fillText(`P${box.player + 1} · ${pl.name.length>13?pl.name.slice(0,12)+'…':pl.name}` +
         (state.mode === 'cpu' && box.player === 1
-          ? ` · CPU-Stufe ${state.botLevel}/10` : ''), box.w / 2, 24*fs);
+          ? ` · CPU-Stufe ${state.botLevel}/10` : ''), hudCx, 24*fs);
       const pctText = pl.respawnWaitT > 0
         ? `⏳ ${respawnShownNumber(pl.respawnWaitT)}`
         : values.percentLabel || `${pct}%`;
       ctx.font = `900 ${Math.round((pctText.length > 5 ? 30 : 44)*fs)}px system-ui`;
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(23,37,84,.92)';
-      ctx.strokeText(pctText, box.w / 2, 68*fs);
+      ctx.strokeText(pctText, hudCx, 68*fs);
       ctx.fillStyle = (pl.doseHealT || 0) > 0 ? '#22c55e'
         : pct > 300 ? '#ffffff' : pct > 180 ? '#fde68a'
         : pct > 80 ? '#fb923c' : '#ef4444';
-      ctx.fillText(pctText, box.w / 2, 68*fs);
+      ctx.fillText(pctText, hudCx, 68*fs);
       ctx.fillStyle = '#cbd5e1'; ctx.font = `800 ${Math.round(12*fs)}px system-ui`;
       ctx.fillText(`Runden ${values.roundWins}/${state.roundsToWin || 1}` +
         ``,
-        box.w / 2, 86*fs);
+        hudCx, 86*fs);
       if (voiceHud.muted) {
         ctx.beginPath(); ctx.arc(box.w - 16, 16, 13, 0, 7);
         ctx.fillStyle = 'rgba(248,250,252,.95)'; ctx.fill();

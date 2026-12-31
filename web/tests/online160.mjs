@@ -4,6 +4,6 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++};
 for(const id of ['leon','mori','can','marek']){
  ok(seqForState(id,'idle').join()=='0,1,2,3,4,5',id+' Idle');
  ok(seqForState(id,'dodge').join()=='78,79,80,81,82,83',id+' Dodge');
- ok(seqForState(id,'shield').join()=='76',id+' Shield Pose');
+ ok(seqForState(id,'shield').join()=='75,76,77',id+' Shield Pose');
 }
 console.log('online160',n,'ok');

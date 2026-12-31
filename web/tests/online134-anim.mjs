@@ -10,14 +10,14 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const base = (over = {}) => ({ ...makePlayer(0, 100), y: 400,
   grounded: true, vx: 0, vy: 0, face: 1, charId: 'leon', ...over });
 
-// Ducken/Schild: eine stabile Halte-Pose je Charakter,
-// kein 14-fps-Rotieren durch Liege-/Ballposen mehr.
+// online-166: Ducken/Schild animiert (Ping-Pong),
+// keine Liege-/Ballposen, Fragmente ausgeschlossen.
 for (const id of CHAR_IDS) for (const st of ['duck', 'shield']) {
   const frames = new Set([0, 0.1, 0.5, 1.3, 4].map(t =>
-    frameForState(id, st, t, 0)));
-  ok(frames.size === 1, id + ' ' + st + ' haelt Pose ' +
+    frameForState(id, st, t)));
+  ok(frames.size >= 2, id + ' ' + st + ' animiert ' +
     [...frames].join(','));
-  ok(seqForState(id, st).length === 1, id + ' ' + st + ' 1 Frame');
+  ok(seqForState(id, st).length >= 2, id + ' ' + st + ' mehr Bilder');
 }
 // Victory steht (kein Liegen), Neutralkick ohne Ruecken-/
 // Kleid-/Gefallen-Frame, Pound ohne Liege-Frame im Sturz.
@@ -83,7 +83,7 @@ ok(animProgressFor(base({ poundPhase: 'hover', poundT: 0.22 })) === 0 &&
    animProgressFor(base({ poundPhase: 'fall' })) === 0.5,
    'pound schwebe->sturz-key, kein Rotieren');
 ok(animStateFor(base({ ducking: true })) === 'duck' &&
-   animProgressFor(base({ ducking: true })) === 0, 'duck haelt');
+   animProgressFor(base({ ducking: true })) === null, 'duck animiert (online-166)');
 // Paper-Drehung: Hurtbox schrumpft mit dem Bild.
 {
   const still = playerBodyBox(base());
@@ -104,8 +104,8 @@ ok(basic.includes('cx: x + p.w / 2'), 'sprite-mitte = hurtbox-mitte');
 ok(basic.includes('const squash = 1;'), 'kein squash am sprite');
 ok(!basic.includes('ctx.ellipse(cx, y + 48, 42, 52'),
   'kein energie-ring um koerper');
-ok(basic.includes('segs.push([shoulder, elbow, hand]);'),
-  'smear am schlagenden arm');
+ok(basic.includes('atlasLimbSeg(p.charId, kind, _fr'),
+  'smear am Atlas-Glied (online-166, kein Rig-Geist)');
 ok(art.includes('ctx.translate(P.cx, anchorY + model.bottomGap)'),
   'atlas ohne lunge-versatz');
 ok(!art.includes('slideRot'),

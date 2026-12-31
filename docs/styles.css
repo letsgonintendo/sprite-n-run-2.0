@@ -3134,7 +3134,8 @@ body[data-screen]:not([data-screen="title"]):not([data-screen=""]) .menu-backdro
   line-height:1;text-align:center;filter:drop-shadow(0 6px 18px rgba(0,0,0,.65))}
 .menu-backdrop-chars{display:flex;align-items:flex-end;justify-content:center;width:100%;
   max-width:1280px;opacity:.92}
-.menu-backdrop-chars img,.menu-backdrop-chars canvas{width:6.25%;height:auto;max-height:24vmin;object-fit:contain;
+/* online-166: 19 Figuren = je 100%/19 (6.25% war 1/16, Randfiguren abgeschnitten) */
+.menu-backdrop-chars img,.menu-backdrop-chars canvas{width:calc(100%/19);flex:0 0 calc(100%/19);height:auto;max-height:24vmin;object-fit:contain;
   filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
 .overlay>.screen{position:relative;z-index:1}
 #screenControlsHub{width:100%;max-width:none;background:transparent;border:none;box-shadow:none;text-align:center}

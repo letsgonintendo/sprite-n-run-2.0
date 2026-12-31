@@ -14,7 +14,7 @@ ok(srcs.length===19&&srcs.every(s=>s.includes('-atlas.webp')),'Preload nur Atlan
 ok(new Set(CHAR_POSE_SEQ.waldlaeuferin.dodge).size===6,'Waldlaeuferin Dodge rollt');
 ok(new Set(CHAR_POSE_SEQ.piratin.sprint).size===6,'Piratin Sprint 6 Phasen');
 ok(CHAR_POSE_SEQ.roboter.charge[0]===24&&CHAR_POSE_SEQ.wikingerin.charge[0]===24,'Charge Sammelpose');
-ok(CHAR_POSE_SEQ.cyberpunk.slide[0]===54&&CHAR_POSE_SEQ.cyberpunk.shield[0]===76,'Cyberpunk Slide/Shield');
+ok(CHAR_POSE_SEQ.cyberpunk.slide[0]===54&&CHAR_POSE_SEQ.cyberpunk.shield.join()==='75,76,77','Cyberpunk Slide/Shield');
 ok(CHAR_POSE_SEQ.can.ftilt[0]===30&&CHAR_POSE_SEQ.mori.neutralkick[0]===48,'Can Chop/Mori Kick neu generiert');
 ok(!(CHAR_POSE_SEQ.bollec.upwhirl||[]).includes(78),'Bollec Wirbel ohne Effektframe');
 ok(FULLPOWER_SPEC.effectsSeparate&&FULLPOWER_SPEC.hitboxEqualsSprite&&FULLPOWER_SPEC.scaleFixed,'Fullpower Flags');

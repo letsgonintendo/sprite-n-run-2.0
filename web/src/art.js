@@ -416,7 +416,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-165';
+export const ASSET_VERSION='online-166';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -718,80 +718,80 @@ const _seq=(...a)=>Object.freeze(a);
 export const CHAR_POSE_SEQ=Object.freeze({
  leon:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),
    grab:_seq(66,67,68,69,70,71),launch:_seq(87,88,89),ko:_seq(87,88,89),
-   duck:_seq(72),shield:_seq(76),ftilt:_seq(30,31,32,33,34,35),
+   duck:_seq(72,73,74),shield:_seq(75,76,77),ftilt:_seq(30,31,32,33,34,35),
    uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),
    pound:_seq(60,61,62,63,64,65)}),
- mori:Object.freeze({idle:_seq(0,1,2,3,4,5),duck:_seq(73),shield:_seq(76),dodge:_seq(78,79,80,81,82,83),neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),slide:_seq(54,55,56,57,58,59),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65)}),
- can:Object.freeze({idle:_seq(0,1,2,3,4,5),duck:_seq(73),shield:_seq(76),dodge:_seq(78,79,80,81,82,83),
+ mori:Object.freeze({idle:_seq(0,1,2,3,4,5),duck:_seq(72,74),shield:_seq(75,76,77),dodge:_seq(78,79,80,81,82,83),neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),slide:_seq(54,55,56,57,58,59),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65)}),
+ can:Object.freeze({idle:_seq(0,1,2,3,4,5),duck:_seq(72,73,74),shield:_seq(75,76,77),dodge:_seq(78,79,80,81,82,83),
    pound:_seq(60,61,62,63,64,65),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),
    upswing:_seq(42,43,44,45,46,47),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),slide:_seq(54,55,56,57,58,59),hurt:_seq(84,85,86),launch:_seq(87,88,89)}),
- marek:Object.freeze({idle:_seq(0,1,2,3,4,5),duck:_seq(73),shield:_seq(76),dodge:_seq(78,79,80,81,82,83),hurt:_seq(84,85,86),launch:_seq(87,88,89),run:_seq(6,7,8,9,10,11),jump:_seq(18,19,20),
+ marek:Object.freeze({idle:_seq(0,1,2,3,4,5),duck:_seq(72,73,74),shield:_seq(75,76,77),dodge:_seq(78,79,80,81,82,83),hurt:_seq(84,85,86),launch:_seq(87,88,89),run:_seq(6,7,8,9,10,11),jump:_seq(18,19,20),
    sprint:_seq(12,13,14,15,16,17),ftilt:_seq(30,31,32,33,34,35),
    uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),fall:_seq(21,22,23),slide:_seq(54,55,56,57,58,59)}),
- bollec:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(73),shield:_seq(76),
+ bollec:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(72,74),shield:_seq(75,76,77),
    neutralkick:_seq(48,49,50,51,52,53),pound:_seq(60,61,62,63,64,65),
    ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),
    upswing:_seq(42,43,44,45,46,47),charge:_seq(24,25,26,27,28,29),
    dodge:_seq(78,79,80,81,82,83),slide:_seq(54,55,56,57,58,59)}),
- eduard:Object.freeze({dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),duck:_seq(73),shield:_seq(76),charge:_seq(24,25,26,27,28,29),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),slide:_seq(54,55,56,57,58,59)}),
+ eduard:Object.freeze({dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),duck:_seq(72,73,74),shield:_seq(75,76,77),charge:_seq(24,25,26,27,28,29),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),slide:_seq(54,55,56,57,58,59)}),
  astronaut:Object.freeze({dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),
-   duck:_seq(73),shield:_seq(76),ftilt:_seq(30,31,32,33,34,35),
+   duck:_seq(72,73,74),shield:_seq(75,76,77),ftilt:_seq(30,31,32,33,34,35),
    uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),
    slide:_seq(54,55,56,57,58,59),hurt:_seq(84,85,86),pound:_seq(60,61,62,63,64,65)}),
- ninja:Object.freeze({dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),run:_seq(6,7,8,9,10,11),duck:_seq(73),shield:_seq(76),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),
+ ninja:Object.freeze({dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),run:_seq(6,7,8,9,10,11),duck:_seq(72,73,74),shield:_seq(75,76,77),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),
    neutralkick:_seq(48,49,50,51,52,53),slide:_seq(54,55,56,57,58,59),charge:_seq(24,25,26,27,28,29),sprint:_seq(12,13,14,15,16,17)}),
  cowboy:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),
-   duck:_seq(73),shield:_seq(76),
+   duck:_seq(72,73,74),shield:_seq(75,76,77),
    neutralkick:_seq(48,49,50,51,52,53),pound:_seq(60,61,62,63,64,65),
    ftilt:_seq(30,31,32,33,34,35),
    uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),
    dodge:_seq(78,79,80,81,82,83),hurt:_seq(84,85,86),slide:_seq(54,55,56,56,55,54),fall:_seq(21,22,23)}),
- waldlaeuferin:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(73),shield:_seq(76),
+ waldlaeuferin:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(72,73,74),shield:_seq(75,76,77),
    pound:_seq(60,61,62,63,64,65),hurt:_seq(84,85,86),launch:_seq(87,88,89),ftilt:_seq(30,31,32,33,34,35),
    uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),
    neutralkick:_seq(48,49,50,51,52,53),dodge:_seq(78,79,80,81,82,83),
    slide:_seq(54,55,56,56,55,54),idle:_seq(0,1,2,3,4,5)}),
  piratin:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),launch:_seq(87,88,89),
-   duck:_seq(73),shield:_seq(76),
+   duck:_seq(72,74),shield:_seq(75,76,77),
    neutralkick:_seq(48,49,50,51,52,53),pound:_seq(60,61,62,63,64,65),
    hurt:_seq(84,85,86),ftilt:_seq(30,31,32,33,34,35),
    uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),
    charge:_seq(24,25,26,27,28,29),dodge:_seq(78,79,80,81,82,83),fall:_seq(21,22,23)}),
- ritter:Object.freeze({dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),duck:_seq(73),shield:_seq(76),
+ ritter:Object.freeze({dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),duck:_seq(72,73),shield:_seq(75,76,77),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),pound:_seq(60,61,62,63,64,65)}),
  roboter:Object.freeze({run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),charge:_seq(24,25,26,27,28,29),
-   duck:_seq(73),shield:_seq(76),
+   duck:_seq(72,73,74),shield:_seq(75,76,77),
    ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),
    upswing:_seq(42,43,44,45,46,47),dodge:_seq(78,79,80,81,82,83),neutralkick:_seq(48,49,50,51,52,53),
    hurt:_seq(84,85,86),launch:_seq(87,88,89),
    jump:_seq(18,19,20),fall:_seq(21,22,23),slide:_seq(54,55,56,57,58,59),idle:_seq(0,1,2,3,4,5),
    pound:_seq(60,61,62,63,64,65)}),
- magierin:Object.freeze({hurt:_seq(84,85,86),launch:_seq(87,88,89),duck:_seq(73),shield:_seq(76),dodge:_seq(78,79,80,81,82,83),slide:_seq(54,55,56,57,58,59),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),neutralkick:_seq(48,49,50,51,52,53),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),charge:_seq(24,25,26,27,28,29)}),
+ magierin:Object.freeze({hurt:_seq(84,85,86),launch:_seq(87,88,89),duck:_seq(72,73,74),shield:_seq(75,76,77),dodge:_seq(78,79,80,81,82,83),slide:_seq(54,55,56,57,58,59),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),neutralkick:_seq(48,49,50,51,52,53),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),charge:_seq(24,25,26,27,28,29)}),
  samurai:Object.freeze({dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),
-   duck:_seq(73),shield:_seq(76),hurt:_seq(84,85,86),launch:_seq(87,88,89),
+   duck:_seq(72,73),shield:_seq(75,76,77),hurt:_seq(84,85,86),launch:_seq(87,88,89),
    ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),
    upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),neutralkick:_seq(48,49,50,51,52,53),
    charge:_seq(24,25,26,27,28,29),slide:_seq(54,55,56,56,55,54)}),
- wikingerin:Object.freeze({dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(73),shield:_seq(76),
+ wikingerin:Object.freeze({dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(72,73,74),shield:_seq(75,76,77),
    hurt:_seq(84,85,86),launch:_seq(87,88,89),
    ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),pound:_seq(60,61,62,63,64,65),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),
    slide:_seq(54,55,56,56,55,54)}),
  detektiv:Object.freeze({idle:_seq(0,1,2,3,4,5),dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),
-   duck:_seq(73),shield:_seq(76),hurt:_seq(84,85,86),launch:_seq(87,88,89),
+   duck:_seq(72,73,74),shield:_seq(75,76,77),hurt:_seq(84,85,86),launch:_seq(87,88,89),
    ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),
    slide:_seq(54,55,56,56,55,54),fall:_seq(21,22,23),
    pound:_seq(60,61,62,63,64,65)}),
- rennfahrerin:Object.freeze({idle:_seq(0,1,2,3,4,5),dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(73),shield:_seq(76),
+ rennfahrerin:Object.freeze({idle:_seq(0,1,2,3,4,5),dodge:_seq(78,79,80,81,82,83),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),duck:_seq(72,73,74),shield:_seq(75,76,77),
    hurt:_seq(84,85,86),launch:_seq(87,88,89),
    ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),
    upswing:_seq(42,43,44,45,46,47),neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),pound:_seq(60,61,62,63,64,65),
    slide:_seq(54,55,56,56,55,54)}),
- cyberpunk:Object.freeze({idle:_seq(0,1,2,3,4,5),dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),duck:_seq(73),shield:_seq(76),
+ cyberpunk:Object.freeze({idle:_seq(0,1,2,3,4,5),dodge:_seq(78,79,80,81,82,83),ftilt:_seq(30,31,32,33,34,35),uppercut:_seq(36,37,38,39,40,41),upswing:_seq(42,43,44,45,46,47),run:_seq(6,7,8,9,10,11),sprint:_seq(12,13,14,15,16,17),jump:_seq(18,19,20),fall:_seq(21,22,23),hurt:_seq(84,85,86),launch:_seq(87,88,89),duck:_seq(72,73,74),shield:_seq(75,76,77),
    slide:_seq(54,55,56,57,58,59),
    neutralkick:_seq(48,49,50,51,52,53),charge:_seq(24,25,26,27,28,29),
    pound:_seq(60,61,62,63,64,65)}),
@@ -846,9 +846,9 @@ export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=nul
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  let u;
  if(progress!=null&&Number.isFinite(progress))u=Math.max(0,Math.min(.999,progress))*seq.length;
- else if((state==='idle'||state==='ladder')&&seq.length>2){
-  // online-165: mehr Bilder fluessig - Ping-Pong 0..5..1
-  // (10 Schritte) statt Sprung 5->0 im Loop.
+ else if((state==='idle'||state==='ladder'||state==='duck'||state==='shield')&&seq.length>=2){
+  // online-165/166: mehr Bilder fluessig - Ping-Pong
+  // statt Sprung Ende->Anfang im Loop (Idle/Ladder/Duck/Shield).
   const cyc=2*seq.length-2;
   const v=((t*fps)%cyc+cyc)%cyc;
   const i=Math.floor(v)%cyc;
@@ -909,7 +909,7 @@ export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,
   animBoxW:116,animBoxH:116,contentW:41.7,contentH:106.9,
   hitW:41.7,hitH:106.9,hitboxIsContent:true,scaleFixed:true,
   feetAnchor:627/640,centerAnchor:0.5});
-export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18,upper:18,slam:16,spin:20,slide:14,grab:16,dodge:20,default:14});
+export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18,upper:18,slam:16,spin:20,slide:14,grab:16,dodge:20,duck:6,shield:5,default:14});
 // Laufzyklus Kontakt-Abwaerts-Passing-Abstoss-Flug (Samus schwer, Sprint Flugphase)
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
 export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
@@ -1024,9 +1024,9 @@ export function drawCharacterBody(ctx, P) {
 // Figur gelegt = Rim-Light in Spielerfarbe wie am Rig
 // (alpha(trim) an der Silhouette), kein Schatten/Boden.
 const _trimSilhouettes = new Map();
-function trimSilhouette(id, img, trim) {
+function trimSilhouette(id, img, trim, frame = 0) {
   if (typeof document === 'undefined') return null;
-  const key = id + ':' + trim;
+  const key = id + ':' + frame + ':' + trim;
   let c = _trimSilhouettes.get(key);
   if (!c) {
     c = document.createElement('canvas');
@@ -1079,6 +1079,40 @@ function atlasFrameCanvas(id,frame=0){
 export function portraitFrameFor(id, t = 0) {
   return frameForState(id, 'idle', t);
 }
+// online-166: Schildfarbe = eigene Spieler-Trim (P3 rot,
+// P4 gelb statt beide wie P2). Eine Quelle: PLAYER_TRIM.
+export function shieldTrimFor(playerId) {
+  return PLAYER_TRIM[playerId] || PLAYER_TRIM[0];
+}
+export const PORTRAIT_RIM = Object.freeze({ uniform: true,
+  perFrameSilhouette: true, stretch: false });
+// online-166 Smear/Trail am Atlas-Glied statt Rig-Geist:
+// Segment aus gemessener Frame-Box (Hitbox=Frame) +
+// Hand-Anker des Atlas, keine unsichtbaren Rig-Punkte.
+export function atlasLimbSeg(charId, kind, frame, cx, feetY, f = 1) {
+  const st = kind === 'jab' ? 'neutralkick' : kind;
+  const m = modelBoxFor(charId, st, frame);
+  const front = cx + f * (m.cxOff + m.w / 2);
+  const back = cx + f * (m.cxOff - m.w / 2);
+  const top = feetY - m.bottomGap - m.h;
+  if (kind === 'jab' || kind === 'dair') {
+    const tip = kind === 'dair'
+      ? { x: cx + f * m.cxOff, y: feetY - m.bottomGap }
+      : { x: front, y: feetY - m.bottomGap - m.h * 0.18 };
+    const root = { x: cx + f * m.cxOff * 0.5, y: feetY - m.h * 0.52 };
+    return { root, mid: { x: (root.x + tip.x) / 2,
+      y: (root.y + tip.y) / 2 - 4 }, tip, frame };
+  }
+  const ha = handAnchorFor(charId, kind === 'grab' ? frame : null);
+  const tip = kind === 'grab'
+    ? { x: cx + f * ha.dx, y: feetY + ha.dy }
+    : { x: front, y: Math.max(top + 8,
+        Math.min(feetY - 18, feetY + ha.dy)) };
+  const root = { x: cx - f * 4, y: feetY - m.h * 0.72 };
+  return { root, mid: { x: (root.x + tip.x) / 2,
+    y: (root.y + tip.y) / 2 + 7 }, tip, frame,
+    backX: back };
+}
 export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
@@ -1095,10 +1129,15 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
     const py = y + bobA - 6 * scale + 104 * scale - S * 0.965;
     const trim = Number.isInteger(playerId) && PLAYER_TRIM[playerId]
       ? PLAYER_TRIM[playerId] : null;
-    const sil = trim && trimSilhouette(d.id + ':atlas', _af, trim);
+    const _pf = portraitFrameFor(d.id, t);
+    const sil = trim && trimSilhouette(d.id + ':atlas', _af, trim, _pf);
     if (sil) { const rim = Math.max(1.5, 2.2 * scale);
+      // online-166 Rim uniform: gleiche Dicke an allen vier
+      // Seiten (Silhouette versetzt, nicht gestreckt - vorher
+      // S+2rim x S+rim + falsche Frame-Silhouette aus Cache).
       ctx.save(); ctx.globalAlpha = 0.9;
-      ctx.drawImage(sil, px - rim, py - rim, S + rim * 2, S + rim);
+      for (const [ox, oy] of [[-rim,0],[rim,0],[0,-rim],[0,rim]])
+        ctx.drawImage(sil, px + ox, py + oy, S, S);
       ctx.restore(); }
     ctx.drawImage(_af, px, py, S, S); return; }
   // Atlas laedt: leer statt alter Version, Caller
@@ -6097,4 +6136,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-165',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-166',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
