@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-128';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-129';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -23,7 +23,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-128';
+  from './art.js?v=online-129';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -38,10 +38,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-128';
-import { directPad } from './direct-controller.js?v=online-128';
+  from './online.js?v=online-129';
+import { directPad } from './direct-controller.js?v=online-129';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-128';
+  bellGainFor } from './music.js?v=online-129';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -8370,11 +8370,11 @@ export function botInput(state, dt, botPlayerId = 1) {
   if (state.map) setActiveMap(state.map);
   syncBrokenBlocks(state);
   const me0 = state.players[botPlayerId] || state.players[1];
-  const cdKeys = ['_botGrabCd','_botSlideCd','_botChargeCd',
-    '_botFootballCd','_botBombCd','_botPoundCd','_botShield',
-    '_botRoll','_botCharge','_botComboPressT'];
-  const cdSnap = me0 ? Object.fromEntries(
-    cdKeys.map(k => [k, me0[k]])) : null;
+  // Voller _bot*-Snapshot (online-129): geschluckter Press
+  // darf keinerlei Nebenwirkung behalten (Cooldowns, Leiter-/
+  // Detour-/Combo-Zustand, RNG-Verbrauch).
+  const cdSnap = me0 ? Object.fromEntries(Object.entries(me0)
+    .filter(([k]) => k.startsWith('_bot'))) : null;
   const input = botInputInner(state, dt, botPlayerId);
   // Input-Gate (Leon online-100): Neue Button-Presses
   // fruehestens nach dem Input-Intervall der Stufe
@@ -8398,7 +8398,10 @@ export function botInput(state, dt, botPlayerId = 1) {
       input.cstickHeavy = false;
       // Geschluckter Press darf keine Cooldowns verbrauchen
       // (online-125): Zustand vor botInputInner wiederherstellen.
-      if (cdSnap) for (const k of cdKeys) me[k] = cdSnap[k];
+      if (cdSnap) { const keep=['_botRngState','_botLevelSeen','_botAim','_botT','_botPrevX','_botPrevY','_botPathLen','_botSampleX','_botSampleY','_botSampleT','_botLastPressT'];
+        const kept=Object.fromEntries(keep.filter(k=>k in me).map(k=>[k,me[k]]));
+        for (const k of Object.keys(me)) if (k.startsWith('_bot') && !(k in cdSnap)) delete me[k];
+        Object.assign(me, cdSnap, kept); }
     } else me._botLastPressT = now;
   }
   return input;
@@ -8543,7 +8546,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,
     cstickHeld:false,cstickHeavy:false };
   const stop = () => { input.left = input.right = false; };
-  me._botWaypoint = null; // online-128: nur aktueller Frame
+  me._botWaypoint = null; // online-129: nur aktueller Frame
   const faceFoe = () => {
     // Wie ein Mensch erst umdrehen (steuern), dann angreifen.
     if (Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face) {
@@ -9143,16 +9146,24 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botSampleX = me.x; me._botSampleY = me.y;
     me._botSampleT = 0;
   }
+  me._botPathLen = (me._botPathLen || 0) +
+    Math.abs(loopDelta(me._botPrevX ?? me.x, me.x)) +
+    Math.abs(me.y - (me._botPrevY ?? me.y));
+  me._botPrevX = me.x; me._botPrevY = me.y;
   if (me._botSampleT >= 0.5) {
-    const moved = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x));
+    const netX = Math.abs(loopDelta(me._botSampleX ?? me.x, me.x));
+    const netY = Math.abs(me.y - (me._botSampleY ?? me.y));
+    const moved = Math.hypot(netX, netY);
+    // Oszillation: viel Weg, kaum Netto-Fortschritt (online-129)
+    const oscillating = me._botPathLen > 90 && moved < 30;
     const targetFar = Math.abs(dx) > 90 || Math.abs(targetY - me.y) > 170 ||
       (spriteTarget && mySpriteDist > 65);
     if (targetFar && me.attackT <= 0 && !me.charging &&
         !me.climbing && !me.holding && !me.shielding &&
-        me.heldBy < 0 && moved < 30)
+        me.heldBy < 0 && (moved < 30 || oscillating))
       me._botStuckT = (me._botStuckT || 0) + 0.5;
     else me._botStuckT = 0;
-    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y;
+    me._botSampleT = 0; me._botSampleX = me.x; me._botSampleY = me.y; me._botPathLen = 0;
   }
   // Nicht gegen Block-Break-Zweig arbeiten: steht ein
   // brechbarer Block in Zielrichtung und kein Gegner nah,
@@ -9200,7 +9211,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     }
     return input;
   }
-  // Vertikal-Waypoints (online-128): Ziel deutlich hoeher/
+  // Vertikal-Waypoints (online-129): Ziel deutlich hoeher/
   // tiefer UND eine Plattform dazwischen -> Plattformkante
   // oder Leiter ansteuern, statt gegen Decke/Wand zu laufen
   // oder unter der Plattform zu springen. Nur Zielrouting
@@ -9242,10 +9253,13 @@ function botInputInner(state, dt, botPlayerId = 1) {
     const addCandidate = (kind, wpX, side = 0, bonus = 0,
         cap = 320 + level * 75) => {
       const wpDx = loopDelta(meCx, wpX);
-      if (Math.abs(wpDx) > cap) return;
+      // Fernziel statt Verwerfen (online-129): einzige Kante
+      // jenseits der Kappe bleibt erreichbar, nur schlechter.
+      const farPenalty = Math.abs(wpDx) > cap ?
+        (Math.abs(wpDx) - cap) * 2 : 0;
       const onward = Math.abs(loopDelta(wpX, meCx + dx));
       candidates.push({ kind, wpDx, side,
-        score: Math.abs(wpDx) +
+        score: Math.abs(wpDx) + farPenalty +
           onward * (level >= 7 ? 0.35 : 0.12) + bonus });
     };
     const bodyCols = [Math.floor(me.x / UNIT),
@@ -10821,7 +10835,7 @@ export function step(state, inputs, dt) {
     const bAntiAir = b.attackT > 0 && ['upswing','upwhirl','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
-    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-128: Spike-Opfer nicht stompen, Schaden erst Aufprall
+    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-129: Spike-Opfer nicht stompen, Schaden erst Aufprall
       a.y + a.h - bModel.y < 30 && a.y < bModel.y;
     const bStomp = !b.football && !bDair && !aAntiAir && !a.airSpikeImpact && b.vy > 120 &&
       b.y + b.h - aModel.y < 30 && b.y < aModel.y;
@@ -12510,7 +12524,7 @@ if (typeof document !== 'undefined') {
       // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
       if (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) {
         const foeW = foeFor(state, p);
-        // online-128 Lasso-Anker: Griff an der gemessenen
+        // online-129 Lasso-Anker: Griff an der gemessenen
         // Atlas-Greifhand (HAND_ANCHOR je Charakter), nicht
         // am Rig-Punkt daneben; Fussanker = y+h.
         const _ha = handAnchorFor(p.charId);

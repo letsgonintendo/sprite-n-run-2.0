@@ -2082,7 +2082,7 @@ export const LEON_STATE_BOX=Object.freeze(Object.fromEntries(
     screw:[106.9,106.9],grab:[66.7,101],neutralkick:[45.1,106.6],
     pound:[55.6,106.9],slide:[79.4,106.9]})
     .map(([k,v])=>[k,Object.freeze(v)])));
-// online-128: gemessene CHAR_STATE_BOX aller 19 (Alpha>128,
+// online-129: gemessene CHAR_STATE_BOX aller 19 (Alpha>128,
 // Envelope je AnimState aus dem Atlas, [w,h,cxOff,bottomGap]
 // bei drawH 116) + HAND_ANCHOR (Greifhand aus Grab-Frames,
 // [dx,dy] ab Koerpermitte/Fussanker). Abgeschnittene Zellen
@@ -2113,7 +2113,7 @@ export const CHAR_STATE_BOX=Object.freeze({
  wikingerin:Object.freeze([[76.1, 104.5, 0.0, 3.6], [76.1, 103.3, 0.0, 3.6], [76.7, 92.4, 0.3, 3.6], [70.7, 85.8, 0.3, 4.2], [75.5, 79.1, 0.3, 4.2], [102.7, 79.1, 0.0, 3.6], [70.7, 85.8, 0.3, 4.2], [80.4, 76.1, -0.3, 4.2], [81.0, 77.9, 0.0, 4.2], [93.6, 83.4, 0.3, 3.6], [102.7, 79.8, 0.0, 3.6], [74.9, 90.6, 0.6, 3.6], [102.7, 74.3, 0.0, 4.2], [70.7, 75.5, 0.3, 4.2], [68.9, 71.9, 0.0, 4.2], [73.1, 105.1, 0.3, 4.2], [73.1, 105.1, 0.3, 4.2], [82.2, 105.1, 0.6, 4.2], [70.7, 75.5, 0.3, 4.2], [102.7, 65.9, 0.6, 3.6], [68.3, 90.0, 0.3, 4.2], [102.7, 65.9, 0.6, 3.6], [96.1, 111.8, 0.3, 3.0], [62.2, 99.1, 0.3, 3.6], [61.0, 99.1, 0.3, 3.6], [76.1, 103.3, 0.0, 3.6], [68.9, 71.9, 0.0, 4.2], [68.3, 103.9, 0.3, 3.6], [90.0, 91.2, 0.3, 3.6], [90.0, 92.4, 0.3, 3.6], [73.1, 105.1, 0.3, 4.2], [90.0, 92.4, 0.3, 3.6], [92.4, 104.5, 0.3, 3.6], [92.4, 109.4, 0.3, 4.2], [102.7, 79.8, 0.0, 3.6], [102.7, 79.8, 0.0, 3.6], [70.7, 75.5, 0.3, 4.2], [77.3, 79.1, 0.0, 4.2], [108.1, 105.7, 0.3, 3.6]]),
 });
 export const HAND_ANCHOR=Object.freeze({astronaut:Object.freeze([31.4, -86.4]),bollec:Object.freeze([48.3, -77.3]),can:Object.freeze([38.1, -77.3]),cowboy:Object.freeze([47.1, -67.1]),cyberpunk:Object.freeze([22.4, -64.0]),detektiv:Object.freeze([35.0, -81.6]),eduard:Object.freeze([45.3, -58.6]),leon:Object.freeze([33.1, -72.5]),magierin:Object.freeze([43.5, -70.7]),marek:Object.freeze([38.7, -83.4]),mori:Object.freeze([42.3, -85.2]),ninja:Object.freeze([45.9, -79.1]),piratin:Object.freeze([52.6, -79.8]),rennfahrerin:Object.freeze([46.5, -70.7]),ritter:Object.freeze([44.7, -67.1]),roboter:Object.freeze([42.3, -34.4]),samurai:Object.freeze([45.3, -73.7]),waldlaeuferin:Object.freeze([37.5, -55.6]),wikingerin:Object.freeze([30.2, -24.8])});
-// online-128 Grab-Semantik: Zellen 66-71 je Charakter als
+// online-129 Grab-Semantik: Zellen 66-71 je Charakter als
 // Lead-in -> Reach -> Hold -> Hold -> Reach -> Lead-in aus
 // eigenen Atlas-Posen neu belegt (kein Cape-Ball/Knien/
 // Idle/Waffenstoss-Stand mehr; Bogen/Saebel/Schwert/Katana
@@ -2168,7 +2168,7 @@ export function modelBoxFor(charId, animState='idle') {
   // exakt diesem gezeichneten Idle-Inhalt.
   const as=id==='leon'?1:590/640;
   let w=(x1-x0)*s*as, h=(y1-y0)*s*as;
-  // online-128 pixelgenau: gemessene Atlas-Envelope je
+  // online-129 pixelgenau: gemessene Atlas-Envelope je
   // Charakter+State ist Hurtbox UND Fussanker (cxOff/
   // bottomGap), nicht mehr nur Idle-Einzelbild.
   const si=CHAR_STATE_ORDER.indexOf(animState);
@@ -7646,4 +7646,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-128',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-129',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

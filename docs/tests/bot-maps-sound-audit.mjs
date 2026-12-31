@@ -99,7 +99,7 @@ for (const map of MAPS) {
         !SOLID.has(map.grid[y][x]),
         `${map.name} ${label} frei bei ${x},${y}`);
   }
-  ok(!!themeForCourse(map), map.name + ' Musik-Thema');
+  ok(themeForCourse(map.id) !== 'generic', map.name + ' Musik-Thema ' + themeForCourse(map.id));
   ok(!!(MAP_SIGNATURES[map.id] || MAP_SIGNATURES[map.name]),
     map.name + ' Signatur');
   ok(blockRuleViolations(map).length === 0,

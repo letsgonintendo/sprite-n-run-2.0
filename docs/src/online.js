@@ -159,7 +159,7 @@ export function hashState(str) {
   return hash >>> 0;
 }
 
-// --- Snapshot-Chunking (online-128) -------------------------------------
+// --- Snapshot-Chunking (online-129) -------------------------------------
 // Grosse Snapshot-Nachrichten (>16 KB Zeichen JSON) werden in
 // 'snapshot-chunk'-Nachrichten mit hoechstens 12 KB Zeichen
 // (kodiertes JSON, inkl. Escaping) gesplittet, damit kein

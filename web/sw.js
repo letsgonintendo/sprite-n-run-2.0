@@ -5,12 +5,12 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-128';
+const CACHE = 'sprite-n-run-2-online-129';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
 const ASSET_CACHE = 'sprite-n-run-2-assets-v2';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-128', 'src/browser-guard.js?v=online-128', 'src/basic.js?v=online-128', 'src/menus.js?v=online-128', 'src/maps.js?v=online-128', 'src/art.js?v=online-128', 'src/music.js?v=online-128', 'src/online.js?v=online-128', 'src/autosave.js?v=online-128', 'src/device-tts.js?v=online-128', 'src/chat.js?v=online-128', 'src/direct-controller.js?v=online-128', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-129', 'src/browser-guard.js?v=online-129', 'src/basic.js?v=online-129', 'src/menus.js?v=online-129', 'src/maps.js?v=online-129', 'src/art.js?v=online-129', 'src/music.js?v=online-129', 'src/online.js?v=online-129', 'src/autosave.js?v=online-129', 'src/device-tts.js?v=online-129', 'src/chat.js?v=online-129', 'src/direct-controller.js?v=online-129', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 // Nur Kernbilder precachen (online-125): Atlanten/BG kommen
 // per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).

@@ -9,5 +9,5 @@ for(const s of ['upwhirl','sidewhirl','grab','ftilt','charge','slide','pound']){
  const b=modelBoxFor('leon',s);ok(b.w>=55&&b.h>=90,'leon '+s+' scale '+b.w+'x'+b.h);}
 ok(CHAR_STATE_BOX.leon.length===39,'leon statebox');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("version:'online-128'"),'fullpower version');
+ok(art.includes("version:'online-129'"),'fullpower version');
 console.log('online127-atlas',n,'ok');

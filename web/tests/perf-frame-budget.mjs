@@ -180,7 +180,7 @@ for (const [mapId, budget] of Object.entries(OP_BUDGET)) {
   console.log(`atlas alle ${CHAR_IDS.length}: dekodiert ` +
     `zusammen ~${total.toFixed(0)}MB wenn alle geladen ` +
     `(groesster ${worst.toFixed(0)}MB)`);
-  ok(atlasFor('leon').cell === 256, 'leon atlas zelle 256 online-128');
+  ok(atlasFor('leon').cell === 256, 'leon atlas zelle 256 online-129');
   ok(worst < 30, 'kein Atlas >30MB dekodiert');
   // Downscale-Plan: Leon 640 -> 320 -> 256, ~150 -> ~25 MB;
   // 192er-Atlanten bleiben unveraendert (kein Qualitaets-
