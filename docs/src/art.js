@@ -1920,23 +1920,31 @@ export const LEON_ATLAS = Object.freeze({src:'assets/chars/leon-atlas.webp',
     sidewhirl:[53,52,51,50,49,48],dair:[60,61,62,63,64,65],
     screw:[80,81,82,83,80,81],
     neutralkick:[48,49,50,51,52,53]})});
-// online-121: alle 19 mit Frame-Atlas, gleiche Zellstruktur
+// online-122: alle 19 mit Frame-Atlas, gleiche Zellstruktur
 // wie Leon (8x12=96 Frames, gleiche Anim-Indizes). EHRLICH:
-// Leon = generierte Posen (Zelle 640). Die anderen 18 sind
-// TRANSFORM-Atlanten aus dem Einzelbild (Zelle 192, lokal
-// erzeugt): Idle/Run/Jump/Attacken nur als Neigung/Stauchung/
-// Streckung/Rotation/Versatz des ganzen Koerpers, KEINE neu
-// gezeichneten Gliedmassen-Posen, keine Effekte in den Frames,
-// Transparenz (Alpha) erhalten. Band-Slicing ist damit nur
-// noch Lade-Fallback, bis der Atlas da ist.
+// 5 generierte Posen-Atlanten (Leon Zelle 640; Mori/Eduard/
+// Ninja/Ritter Zelle 192, per Bildgenerierung aus dem
+// Einzelbild, nur Montage/Chroma-Key/Fussanker, keine
+// Transform-Posen; Ninja-Sheet 104 Posen auf 96 Indizes
+// gemappt, Upwhirl = Ball-Spin-Frames wiederverwendet).
+// Die anderen 14 bleiben TRANSFORM-Atlanten aus dem
+// Einzelbild (Zelle 192): nur Neigung/Stauchung/Streckung/
+// Rotation/Versatz des ganzen Koerpers, KEINE neu
+// gezeichneten Gliedmassen-Posen. Keine Effekte in den
+// Frames, Transparenz (Alpha) erhalten. Band-Slicing ist
+// nur noch Lade-Fallback, bis der Atlas da ist.
+export const GENERATED_POSE_ATLAS_IDS = Object.freeze(
+  ['leon','mori','eduard','ninja','ritter']);
 export const CHAR_ATLAS = Object.freeze({
   cols:8, rows:12, frames:96, anims:LEON_ATLAS.anims,
   bodyOnly:true, effects:false, wholeFrame:true,
-  transformAtlas:true, generatedPosesOnly:'leon',
+  transformAtlas:true, generatedPoses:GENERATED_POSE_ATLAS_IDS,
+  generatedPoseAtlases:5, transformAtlases:14,
   perChar:Object.freeze(Object.fromEntries(CHAR_IDS.map(id =>
     [id, Object.freeze({ src:`assets/chars/${id}-atlas.webp`,
       cell:id==='leon'?640:192,
-      kind:id==='leon'?'generated-poses':'transform' })]))),
+      kind:GENERATED_POSE_ATLAS_IDS.includes(id)
+        ?'generated-poses':'transform' })]))),
 });
 export function atlasFor(id){return CHAR_ATLAS.perChar[id]||CHAR_ATLAS.perChar.astronaut;}
 const _atlasImgs=new Map();
@@ -1960,7 +1968,7 @@ export const LEON_RIG=Object.freeze({parts:Object.freeze([
   slide:Object.freeze({cape:1,cannonArm:1})})});
 export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
  return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-121: ganzer Koerper um EINE gemeinsame
+// Leon Drehung online-122: ganzer Koerper um EINE gemeinsame
 // Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
 // lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
 // Seite B = gespiegelte andere Haelfte danach - hinterer
@@ -2064,13 +2072,27 @@ export const LEON_ANIM_FPS=Object.freeze({idle:8,run:16,sprint:20,jab:18,side:18
 export const LEON_GAIT=Object.freeze({poses:Object.freeze(['contact','down','passing','pushoff','flight','contact2']),runFps:16,sprintFps:20,flight:true,armCounterSwing:true});
 export function leonFrameBlend(state,t=0,progress=null){const a=LEON_ATLAS.anims[state]||LEON_ATLAS.anims.idle;
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
- // online-121: Angriffe phasengetrieben statt Weltzeit-Loop:
+ // online-122: Angriffe phasengetrieben statt Weltzeit-Loop:
  // Progress 0..1 bildet Lead-in(0-1)->Key(2-3)->Follow(4-5) ab.
  if(progress!=null&&Number.isFinite(progress)){const u=Math.max(0,Math.min(.999,progress))*a.length,i=Math.floor(u);
   return {frame:a[i],next:a[Math.min(a.length-1,i+1)],frac:u-i,fps,phaseDriven:true};}
  const u=t*fps, i=Math.floor(u)%a.length;
  return {frame:a[i],next:a[(i+1)%a.length],frac:u-Math.floor(u),fps};}
 export function leonFrameFor(state,t=0){return leonFrameBlend(state,t).frame;}
+// Hold/Steal statt Crossfade (Runde 2B): Frueher wurde ab
+// frac 0.55 das naechste Frame mit Alpha bis 0.85 UEBER das
+// aktuelle gelegt - zwei Posen gleichzeitig = Ghosting/
+// Doppelbild, Silhouette nie opak. Jetzt: aktuelles Frame
+// wird opak GEHALTEN (hold), ab 0.55 stiehlt das naechste
+// Frame die restlichen 45 % der Frame-Dauer und steht sofort
+// voll opak da (steal). Immer genau EIN Frame sichtbar.
+export const ATLAS_HOLD_STEAL = Object.freeze({
+  mode:'hold-steal', holdUntil:0.55, crossfade:false });
+export function atlasFrameHoldSteal(bl) {
+  if (!bl) return 0;
+  return (bl.frac >= ATLAS_HOLD_STEAL.holdUntil &&
+    bl.next !== undefined) ? bl.next : bl.frame;
+}
 
 // online-115 separate FX-Assets (Wirbel/Laser/Blitz/Flamme/
 // Speedlines/Charge/Hit-Spark/Rauch), NICHT in Charakter-
@@ -2234,14 +2256,11 @@ function drawRenderCharacter(ctx, P, img) {
           + seq.length) % seq.length;
         bl = { frame: seq[idx], next: seq[idx], frac: 0 };
       }
-      g.drawImage(atlas, (bl.frame % 8) * atlasCell,
-        Math.floor(bl.frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
-      if (bl.frac > 0.55 && bl.next !== bl.frame) {
-        g.globalAlpha = (bl.frac - 0.55) / 0.45 * 0.85;
-        g.drawImage(atlas, (bl.next % 8) * atlasCell,
-          Math.floor(bl.next / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
-        g.globalAlpha = 1;
-      }
+      // Hold/Steal: genau ein opakes Frame, kein Crossfade-
+      // Ghosting (siehe atlasFrameHoldSteal).
+      const frame = atlasFrameHoldSteal(bl);
+      g.drawImage(atlas, (frame % 8) * atlasCell,
+        Math.floor(frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
     } else {
       const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
       for (let i = 0; i < bands.length - 1; i++) {
@@ -2475,14 +2494,52 @@ function drawCharacterBodyDirect(ctx, P) {
     P.cx - f * 12, P.hip.y + 6);
   ctx.stroke(); ctx.restore();
 }
+// Trim-Silhouette fuer Render-Portraits (Runde 2B): Das
+// Renderbild hat keine Rig-Lichtstreifen, die Spielerfarbe
+// ging im Portrait verloren (alle sahen gleich aus, egal ob
+// P1 orange oder P2 blau). Gecachte, in Spielerfarbe
+// eingefaerbte Silhouette wird minimal groesser hinter die
+// Figur gelegt = Rim-Light in Spielerfarbe wie am Rig
+// (alpha(trim) an der Silhouette), kein Schatten/Boden.
+const _trimSilhouettes = new Map();
+function trimSilhouette(id, img, trim) {
+  if (typeof document === 'undefined') return null;
+  const key = id + ':' + trim;
+  let c = _trimSilhouettes.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = trim; g.fillRect(0, 0, c.width, c.height);
+    if (_trimSilhouettes.size > 76) _trimSilhouettes.clear();
+    _trimSilhouettes.set(key, c);
+  }
+  return c;
+}
 // Portrait fuer Auswahl/Foto: gleiche Figur, Idle-Pose.
+// playerId = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
+// null/undefined fuer Katalog-Anzeige ohne Spieler (kein
+// Trim). t = Zeit in Sekunden fuer den Idle-Bob der Figur
+// (idleBob/idleRate aus CHAR_ANIM, wie im Spiel) - Caller
+// muessen t uebergeben, sonst steht der Bob auf Phase 0.
 export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
+  const pers = charAnimFor(id);
   const _pi = renderImg(id);
   if (_pi) { const H=104*scale, W=H*_pi.width/_pi.height;
-    const bob2=Math.sin(t*3)*1.2*scale;
-    ctx.drawImage(_pi, x+18*scale-W/2, y+bob2-6*scale, W, H); return; }
-  const pers = charAnimFor(id);
+    const bob2 = pers.idleBob * (0.5 + 0.5 *
+      Math.sin(t * Math.PI * 2 * pers.idleRate)) * scale;
+    const px = x + 18 * scale - W / 2, py = y + bob2 - 6 * scale;
+    const trim = Number.isInteger(playerId) && PLAYER_TRIM[playerId]
+      ? PLAYER_TRIM[playerId] : null;
+    const sil = trim && trimSilhouette(d.id, _pi, trim);
+    if (sil) { const rim = Math.max(1.5, 2.2 * scale);
+      ctx.save(); ctx.globalAlpha = 0.9;
+      ctx.drawImage(sil, px - rim, py - rim, W + rim * 2, H + rim);
+      ctx.restore(); }
+    ctx.drawImage(_pi, px, py, W, H); return; }
   // Idle-Persoenlichkeit auch in Auswahl/Menue/Foto (Leon
   // online-115): stabile Atmung + Standbreite je Figur.
   const bob = pers.idleBob * (0.5 + 0.5 *
@@ -5580,6 +5637,40 @@ function photoAsset(kind) {
   const img = photoAssets[kind];
   return img.complete && img.naturalWidth ? img : null;
 }
+// Preload der gewaehlten Map + Charaktere (Runde 2B):
+// Atlas (alle Frames), Renderbild und BG-Foto der Map
+// laden schon bei der Auswahl statt erst beim ersten
+// Zeichnen im Match (sonst Lade-Fallback/Band-Slicing und
+// prozedurales BG in den ersten Sekunden). Alle Loader
+// sind ueber ihre Caches dedupliziert, Mehrfachaufrufe
+// sind billig. Rueckgabe = gestartete/angeforderte Srcs
+// (in Node ohne Image: nur die Liste, kein Laden).
+export function matchAssetSrcs(deco, characters) {
+  const srcs = [];
+  // Nur bekannte Deco: decoKind-Fallback 'night' wuerde
+  // sonst fuer Random/unbekannt ein falsches BG laden.
+  const kind = DECO_KIND[deco] ||
+    (PHOTO_BG_KINDS.includes(deco) ? deco : null);
+  if (kind && PHOTO_BG_KINDS.includes(kind))
+    srcs.push('assets/bg/' + kind + '.webp');
+  for (const id of new Set(characters || [])) {
+    if (!CHAR_ART[id]) continue;
+    srcs.push(atlasFor(id).src, RENDER_SPRITES[id]);
+  }
+  return srcs;
+}
+export function preloadMatchAssets({ deco = null,
+    characters = [] } = {}) {
+  const srcs = matchAssetSrcs(deco, characters);
+  const kind = DECO_KIND[deco] ||
+    (PHOTO_BG_KINDS.includes(deco) ? deco : null);
+  if (kind) photoAsset(kind);
+  for (const id of new Set(characters || [])) {
+    if (!CHAR_ART[id]) continue;
+    atlasImg(id); renderImg(id);
+  }
+  return srcs;
+}
 export function photoTileWidth(img, h) {
   // farPhoto() liefert ein Canvas (width/height), kein Image
   // (naturalWidth/naturalHeight). Ohne Fallback wurde tileW
@@ -7074,5 +7165,5 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
     ctx.ellipse(s * r * 0.52, r * 0.34, r * 0.16, r * 0.09, 0, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-// online-121 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-121',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:18,generatedPoseAtlases:1,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+// online-122 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
+export const FULLPOWER_SPEC=Object.freeze({version:'online-122',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:14,generatedPoseAtlases:5,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

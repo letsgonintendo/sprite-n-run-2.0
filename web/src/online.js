@@ -1760,6 +1760,50 @@ export function stateChecksum(state) {
       r(p.edgePullT), r(p.ledgeRollT),
       p.ledgeEdge?.tx ?? -1, p.ledgeEdge?.ty ?? -1,
       p.ledgeEdge?.dir || 0, r(p.ledgeRollToX));
+    // Anim-Felder (Runde2 C): alle Timer/Zustaende, die in
+    // basic.js die Animation treiben (Atlas-Frame folgt der
+    // Phase). Nur Simulationswerte - keine _vis*/_snd*-
+    // Felder, kein away/reconnect (lokal), keine Kamera.
+    // So faellt ein Anim-Desync (z. B. Dodge/Pound/Slide
+    // auf einer Seite) sofort auf statt erst ueber x/y.
+    parts.push(
+      p.grounded ? 1 : 0, p.sprinting ? 1 : 0, p.ducking ? 1 : 0,
+      p.wallSliding ? 1 : 0, p.wallDir || 0, r(p.wallContactT),
+      p.jumpStage || 0, p.chainStage || 0, r(p.chainWindow),
+      p.airJump ? 1 : 0, r(p.coyote), r(p.jumpBuffer),
+      p.footballApex ? 1 : 0,
+      r(((p.ballSpin || 0) % (Math.PI * 2) + Math.PI * 2)
+        % (Math.PI * 2)),
+      r(((p.runPhase || 0) % 1 + 1) % 1), r(p.landPulse),
+      r(p.slideT), p.slideDir || 0, p.slideAir ? 1 : 0,
+      r(p.climbT), r(p.ladderRegrabT),
+      p.poundPhase || '', r(p.poundT), p.poundUsed ? 1 : 0,
+      r(p.poundLandT), r(p.dropThroughT), p.passPlatforms ? 1 : 0,
+      r(p.dodgeT), p.dodgeKind || '', p.dodgeDir || 0,
+      p.dodgeForm || '', r(p.dodgeSpin), p.airDodgeUsed ? 1 : 0,
+      r(p.landingLag), r(p.invuln), r(p.attackCd),
+      p.attackSeq || 0, p.comboStage || 0, r(p.comboWindow),
+      p.charging ? 1 : 0, r(p.chargeT), r(p.specialCd),
+      r(p.missileCd), r(p.bombCd), r(p.missileFreezeT),
+      p.shielding ? 1 : 0, r(p.shieldBreakT), r(p.shieldStun),
+      r(p.parryFreezeT), r(p.hitAnimT), p.hitPose || '',
+      r(p.hitPoseT), r(p.damageTintT), r(p.blockedT), r(p.whiffT),
+      r(p.clashStunT), r(p.throwStunT), r(p.canStunT),
+      r(p.recoveryT), p.lastMoveOutcome || '',
+      p.grabKind || '', p.grabDash ? 1 : 0, r(p.holdT),
+      p.pummelCount || 0, r(p.pummelAnimT), r(p.whipPullT),
+      p.airThrowChoice || '', p.airThrowDir || '',
+      p.airThrowFace || 1, r(p.airThrowAnimT), r(p.airThrowPhaseT),
+      p.screwTarget ?? -1, p.screwHitsDone || 0, r(p.screwStunT),
+      r(p.headBonkBallT), r(p.coffinT), p.coffinBy ?? -1,
+      r(p.victoryT), r(p.drinkT), p.drinkQueue || 0,
+      r(p.eatT), r(p.vomitT), r(p.doseHealT), p.cans || 0,
+      p.powerHits || 0, r(p.powerT), r(p.catchT), r(p.pocketT),
+      r(p.portalCd), p.portalCount || 0, p.portalInside || '',
+      r(p.ledgeT), p.ledgeRollDir || 0, r(p.edgePullDur),
+      p.enemyLassoIdx ?? -1, r(p.spikeBounceT), r(p.downBounceT),
+      r(p.knockCapT), p.knockCapBy ?? -1,
+      r(p.rollCancelWindow), p.rollCancelDir || 0);
   }
   const sp = state.sprite || {};
   parts.push(r(sp.x), r(sp.y), sp.active ? 1 : 0,
@@ -1770,9 +1814,22 @@ export function stateChecksum(state) {
   for (const d of state.droppedSprites || [])
     parts.push(d.id || 0, r(d.x), r(d.y), d.lassoBy ?? -1,
       d.lassoWrapped ? 1 : 0);
+  // Projektile/Bomben/leere Dosen einzeln statt nur Anzahl:
+  // gleiche Anzahl an anderer Stelle ist ein Desync.
+  for (const pr of state.projectiles || [])
+    parts.push(pr.kind || '', pr.owner ?? -1, r(pr.x), r(pr.y),
+      r(pr.vx), r(pr.vy), r(pr.r), r(pr.life), r(pr.ratio));
+  for (const b of state.bombs || [])
+    parts.push('bomb', b.owner ?? -1, r(b.x), r(b.y),
+      r(b.vx), r(b.vy), r(b.fuse));
+  for (const c of state.emptyCans || [])
+    parts.push('can', c.owner ?? -1, r(c.x), r(c.y),
+      r(c.vx), r(c.vy), r(c.life), c.armed ? 1 : 0,
+      c.kickedBy ?? -1);
   for (const e of state.enemies || [])
-    parts.push(e.type, r(e.x), r(e.y), e.state || '', e.hp ?? '',
-      e.heldBy ?? -1);
+    parts.push(e.type, r(e.x), r(e.y), r(e.vx), r(e.vy),
+      e.state || '', e.hp ?? '', e.heldBy ?? -1,
+      e.charId || '', r(e.phase));
   for (const c of state.coins || []) parts.push(c.taken ? 1 : 0);
   // Zerbrochene Bloecke inkl. Loch-Abdeckungen: beide Seiten
   // muessen denselben offenen/versperrten Zustand sehen.

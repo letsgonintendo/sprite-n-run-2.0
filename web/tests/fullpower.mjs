@@ -3,9 +3,14 @@ import {FULLPOWER_SPEC,LEON_MOVE_AUDIT,CHAR_IDS,CHAR_ATLAS,atlasFor,decoKind,lan
 import {planSfxQueue,bellGainFor,SFX_EXTRA_SPEC} from '../src/music.js';
 assert.equal(FULLPOWER_SPEC.allCharacters,19);assert.equal(CHAR_IDS.length,19);
 assert.ok(Object.keys(LEON_MOVE_AUDIT).length>=16); // Audit A: tote Moves entferntassert.ok(FULLPOWER_SPEC.parallaxMax<0.5);
-assert.equal(FULLPOWER_SPEC.version,'online-121');
+assert.equal(FULLPOWER_SPEC.version,'online-122');
 assert.equal(FULLPOWER_SPEC.atlasCharacters,19);
-assert.equal(CHAR_ATLAS.transformAtlas,true); // ehrlich: 18 Transform, nur Leon generierte Posen
+assert.equal(CHAR_ATLAS.transformAtlas,true); // ehrlich: 14 Transform, 5 generierte Posen
+assert.equal(FULLPOWER_SPEC.generatedPoseAtlases,5);
+assert.equal(FULLPOWER_SPEC.transformAtlases,14);
+assert.deepEqual([...CHAR_ATLAS.generatedPoses],['leon','mori','eduard','ninja','ritter']);
+for(const id of CHAR_IDS) assert.equal(atlasFor(id).kind,
+  CHAR_ATLAS.generatedPoses.includes(id)?'generated-poses':'transform',id+' Atlas-Art');
 for(const id of CHAR_IDS){const a=atlasFor(id);
   const f=fs.readFileSync(new URL('../'+a.src,import.meta.url));
   assert.ok(f.length>200000,id+' Atlas vorhanden');

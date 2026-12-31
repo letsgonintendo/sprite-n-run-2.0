@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-121';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-122';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -18,10 +18,11 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   drawContactShadow, shadowBandPose, shadowSlopeForCaster,
   contactShadowPose, chestLidAngle, chestLidPose, LIGHT_BY_KIND,
   celestialState, weatherState, WEATHER_BY_KIND,
+  preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-121';
+  from './art.js?v=online-122';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -30,14 +31,15 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   fragileBlockKind, lightState, shadowBandPose, shadowSlopeForCaster, contactShadowPose,
   chestLidAngle, chestLidPose, LIGHT_BY_KIND, celestialState, weatherState,
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
+  preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX,
   LEON_STATE_BOX, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-121';
-import { directPad } from './direct-controller.js?v=online-121';
+  from './online.js?v=online-122';
+import { directPad } from './direct-controller.js?v=online-122';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-121';
+  bellGainFor } from './music.js?v=online-122';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -1881,7 +1883,7 @@ export function dodgeVisual(p) {
     depth: Math.sin(rotationY),
     // Dodge dreht den ganzen Koerper um dieselbe Achse:
     // jede halbe Drehung zeigt die andere Koerperhaelfte,
-    // hinterer Arm kommt nach vorne (Leon online-121).
+    // hinterer Arm kommt nach vorne (Leon online-122).
     ...wholeBodyTurnState(cosY < 0 ? 0.75 : 0.25, dir, dir),
     axis: DODGE_SPEC.axis };
 }
@@ -1893,7 +1895,7 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
-// Ganzer Koerper, eine Achse (Leon online-121): Beim Drehen
+// Ganzer Koerper, eine Achse (Leon online-122): Beim Drehen
 // rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
 // dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
 // nur um ihr lokales Zentrum, sonst bliebe der hintere Arm
@@ -4927,6 +4929,9 @@ export function resetRound(state) {
       state.mapId);
     state.map = setActiveMap(next);
     state.mapId = next.id; state.mapName = next.name;
+    // BG der naechsten Random-Map schon in der Pause laden.
+    try { preloadMatchAssets({ deco: next.theme?.deco,
+      characters: state.players.map(pl => pl.charId) }); } catch {}
   } else setActiveMap(state.map || state.mapId || 'arena');
   const map = state.map;
   state.players = state.players.map((old, id) => {
@@ -10076,7 +10081,7 @@ export function step(state, inputs, dt) {
       if (p._ladderAcc > 34) { p._ladderAcc = 0;
         bumpMoveSound(state, p.vy > 200 ? 'ladderslide' : 'ladder'); }
     }
-    // SFX_EXTRA-Ausloeser (online-121), gedrosselt statt Dauerfeuer:
+    // SFX_EXTRA-Ausloeser (online-122), gedrosselt statt Dauerfeuer:
     if (p.shielding) { p._shieldSndAcc = (p._shieldSndAcc || 0) + dt;
       if (p._shieldSndAcc > 0.45) { p._shieldSndAcc = 0;
         bumpMoveSound(state, 'shieldhold'); } }
@@ -14104,7 +14109,7 @@ if (typeof document !== 'undefined') {
     try {
       bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
-      const t0 = bellCtx.currentTime, vol = (state.voiceVolume ?? 1) * 0.5; // Stimmen
+      const t0 = bellCtx.currentTime, vol = (state.soundVolume ?? 0.7) * 0.5; // Sounds-Kategorie
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(620, t0);
@@ -14114,7 +14119,7 @@ if (typeof document !== 'undefined') {
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.exponentialRampToValueAtTime(vol, t0 + 0.04);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
-      osc.connect(g); g.connect(bellCtx.destination);
+      osc.connect(g); g.connect(sfxOut());
       osc.start(t0); osc.stop(t0 + 0.4);
       for (const [dt2, freq] of [[0.30, 1568], [0.38, 2093], [0.47, 2637]]) {
         const o2 = bellCtx.createOscillator(), g2 = bellCtx.createGain();
@@ -14122,7 +14127,7 @@ if (typeof document !== 'undefined') {
         g2.gain.setValueAtTime(0.0001, t0 + dt2);
         g2.gain.exponentialRampToValueAtTime(vol * 0.55, t0 + dt2 + 0.015);
         g2.gain.exponentialRampToValueAtTime(0.0001, t0 + dt2 + 0.30);
-        o2.connect(g2); g2.connect(bellCtx.destination);
+        o2.connect(g2); g2.connect(sfxOut());
         o2.start(t0 + dt2); o2.stop(t0 + dt2 + 0.32);
       }
     } catch { /* Sound darf nie das Spiel blockieren */ }
@@ -14131,7 +14136,7 @@ if (typeof document !== 'undefined') {
     try {
       bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (bellCtx.state === 'suspended') bellCtx.resume();
-      const t0 = bellCtx.currentTime, vol = (state.voiceVolume ?? 1) * 0.55; // Stimmen
+      const t0 = bellCtx.currentTime, vol = (state.soundVolume ?? 0.7) * 0.55; // Sounds-Kategorie
       for (const [dt2, dur, f0] of [[0, 0.13, 520], [0.16, 0.20, 380]]) {
         const len = Math.floor(bellCtx.sampleRate * dur);
         const buf = bellCtx.createBuffer(1, len, bellCtx.sampleRate);
@@ -14146,7 +14151,7 @@ if (typeof document !== 'undefined') {
         const g = bellCtx.createGain();
         g.gain.setValueAtTime(vol, t0 + dt2);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt2 + dur);
-        src.connect(filter); filter.connect(g); g.connect(bellCtx.destination);
+        src.connect(filter); filter.connect(g); g.connect(sfxOut());
         src.start(t0 + dt2);
       }
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
@@ -14156,7 +14161,7 @@ if (typeof document !== 'undefined') {
       g.gain.setValueAtTime(0.0001, t0 + 0.14);
       g.gain.exponentialRampToValueAtTime(vol * 0.35, t0 + 0.20);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
-      osc.connect(g); g.connect(bellCtx.destination);
+      osc.connect(g); g.connect(sfxOut());
       osc.start(t0 + 0.14); osc.stop(t0 + 0.4);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
@@ -14194,14 +14199,23 @@ if (typeof document !== 'undefined') {
     chestempty:[210,130,.12], respawntick:[659,659,.16],
     respawn:[523,1047,.34], projectilewall:[480,180,.12],
     bombbounce:[300,150,.12], deathflame:[160,880,.85], edgelasso:[1800,900,.16], ledgehang:[520,780,.14], ledgeclimb:[420,840,.16], ledgeroll:[300,900,.30], ledgedrop:[700,300,.14] };
-  // Ein Mixer (Limiter) fuer Queue-Sounds + Glocke; teilt den
-  // bellCtx statt drittem Kontext. Andere play*-Funktionen
-  // laufen weiter direkt (bewusst nur sicher Verdrahtetes).
+  // Ein Mixer (Limiter) fuer ALLE Spiel-Sounds; teilt den
+  // bellCtx statt drittem Kontext. Runde 2B: auch die
+  // restlichen play*-Funktionen (Eat/Vomit/Whoosh/Thud/
+  // Block/Limb/Charge/Plane/Kiss/Clash/Bing/Countdown/
+  // Jingle/Kill) laufen ueber sfxOut() in den Limiter
+  // statt direkt auf destination - sonst clippt ein
+  // 4P-Burst aus Queue- + Einzel-Sounds ungebremst.
   function ensureSfxMixer() {
     bellCtx = bellCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (!sfxMixer) sfxMixer = createSfxMixer({ audioContext: bellCtx });
     sfxMixer.ensure();
     return sfxMixer;
+  }
+  // Zielknoten aller play*-Sounds: Mixer-Eingang (Limiter
+  // dahinter), destination nur als Not-Fallback.
+  function sfxOut() {
+    return ensureSfxMixer().input() || bellCtx.destination;
   }
   function playMoveSound(kind, gainOverride = null) {
     // Passender Sound je Bewegung (Leon), synthetisiert,
@@ -14322,7 +14336,7 @@ if (typeof document !== 'undefined') {
         t0 + prm.duration * 0.35);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + prm.duration);
       src.connect(filter); filter.connect(gain);
-      gain.connect(bellCtx.destination);
+      gain.connect(sfxOut());
       src.start(t0); src.stop(t0 + prm.duration + 0.02);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
@@ -14350,7 +14364,7 @@ if (typeof document !== 'undefined') {
       const g = bellCtx.createGain();
       g.gain.setValueAtTime(0.30 * level * vol + 0.02, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-      osc.connect(g); g.connect(bellCtx.destination);
+      osc.connect(g); g.connect(sfxOut());
       osc.start(t0); osc.stop(t0 + dur + 0.02);
       const src = bellCtx.createBufferSource(); src.buffer = noiseBuf(0.07);
       const f = bellCtx.createBiquadFilter(); f.type = 'lowpass';
@@ -14358,7 +14372,7 @@ if (typeof document !== 'undefined') {
       const ng = bellCtx.createGain();
       ng.gain.setValueAtTime(0.16 * level * vol, t0);
       ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.07);
-      src.connect(f); f.connect(ng); ng.connect(bellCtx.destination);
+      src.connect(f); f.connect(ng); ng.connect(sfxOut());
       src.start(t0);
     } catch { /* Sound darf nie blockieren */ }
   }
@@ -14390,7 +14404,7 @@ if (typeof document !== 'undefined') {
       const g = bellCtx.createGain();
       g.gain.setValueAtTime(prof.gain * vol, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + prof.duration);
-      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
       src.start(t0); src.stop(t0 + prof.duration + 0.02);
       // Einzelne Splitter-/Knackser des Materials
       for (let i = 0; i < prof.ticks; i++) {
@@ -14404,7 +14418,7 @@ if (typeof document !== 'undefined') {
         const tg = bellCtx.createGain();
         tg.gain.setValueAtTime(prof.gain * 0.5 * vol, at);
         tg.gain.exponentialRampToValueAtTime(0.001, at + 0.04);
-        tick.connect(tf); tf.connect(tg); tg.connect(bellCtx.destination);
+        tick.connect(tf); tf.connect(tg); tg.connect(sfxOut());
         tick.start(at); tick.stop(at + 0.05);
       }
       if (prof.family === 'metal' || prof.family === 'glass') {
@@ -14414,7 +14428,7 @@ if (typeof document !== 'undefined') {
         o.frequency.value = prof.family === 'metal' ? 2093 : 2637;
         og.gain.setValueAtTime(prof.gain * 0.35 * vol, t0);
         og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
-        o.connect(og); og.connect(bellCtx.destination);
+        o.connect(og); og.connect(sfxOut());
         o.start(t0); o.stop(t0 + 0.3);
       }
       if (ph === 'break') playThud(deathCover ? 0.95 : 0.75);
@@ -14437,7 +14451,7 @@ if (typeof document !== 'undefined') {
       g.gain.exponentialRampToValueAtTime(0.045 * level * vol + 0.004,
         t0 + dur * 0.45);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
       src.start(t0); src.stop(t0 + dur + 0.02);
     } catch { /* Sound darf nie blockieren */ }
   }
@@ -14461,7 +14475,7 @@ if (typeof document !== 'undefined') {
       g.gain.setValueAtTime(0.001, t0);
       g.gain.exponentialRampToValueAtTime(peak, t0 + dur * 0.4);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
       src.start(t0); src.stop(t0 + dur + 0.02);
       // kleine Energieblitz-Entladungen (fein, leise)
       const n = full ? 5 : 2 + Math.round(ratio * 2);
@@ -14473,7 +14487,7 @@ if (typeof document !== 'undefined') {
         const og = bellCtx.createGain();
         og.gain.setValueAtTime((full ? 0.020 : 0.010) * vol, tt);
         og.gain.exponentialRampToValueAtTime(0.001, tt + 0.035);
-        o.connect(og); og.connect(bellCtx.destination);
+        o.connect(og); og.connect(sfxOut());
         o.start(tt); o.stop(tt + 0.05);
       }
     } catch { /* Sound darf nie blockieren */ }
@@ -14490,7 +14504,7 @@ if (typeof document !== 'undefined') {
       const g = bellCtx.createGain();
       g.gain.setValueAtTime((0.05 + ratio * 0.09) * vol, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-      src.connect(f); f.connect(g); g.connect(bellCtx.destination);
+      src.connect(f); f.connect(g); g.connect(sfxOut());
       src.start(t0); src.stop(t0 + dur + 0.02);
     } catch { /* Sound darf nie blockieren */ }
   }
@@ -14524,7 +14538,7 @@ if (typeof document !== 'undefined') {
           bt + 0.006);
         gain.gain.exponentialRampToValueAtTime(0.001, bt + 0.028);
         src.connect(filter); filter.connect(gain);
-        gain.connect(bellCtx.destination);
+        gain.connect(sfxOut());
         src.start(bt, Math.random() * 0.1); src.stop(bt + 0.04);
       }
     } catch { /* Sound darf nie das Spiel blockieren */ }
@@ -14546,7 +14560,7 @@ if (typeof document !== 'undefined') {
       ng.gain.setValueAtTime(0.001, t0);
       ng.gain.exponentialRampToValueAtTime(0.20 * vol, t0 + 0.03);
       ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
-      src.connect(f); f.connect(ng); ng.connect(bellCtx.destination);
+      src.connect(f); f.connect(ng); ng.connect(sfxOut());
       src.start(t0); src.stop(t0 + 0.1);
       const osc = bellCtx.createOscillator(); osc.type = 'sine';
       osc.frequency.setValueAtTime(620, t0 + 0.02);
@@ -14556,7 +14570,7 @@ if (typeof document !== 'undefined') {
       og.gain.setValueAtTime(0.001, t0 + 0.02);
       og.gain.exponentialRampToValueAtTime(0.11 * vol, t0 + 0.07);
       og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
-      osc.connect(og); og.connect(bellCtx.destination);
+      osc.connect(og); og.connect(sfxOut());
       osc.start(t0 + 0.02); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie blockieren */ }
   }
@@ -14579,14 +14593,14 @@ if (typeof document !== 'undefined') {
       gain.gain.setValueAtTime(0.30 * vol, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
       src.connect(filter); filter.connect(gain);
-      gain.connect(bellCtx.destination); src.start(t0);
+      gain.connect(sfxOut()); src.start(t0);
       const osc = bellCtx.createOscillator(), og = bellCtx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(190, t0);
       osc.frequency.exponentialRampToValueAtTime(70, t0 + 0.14);
       og.gain.setValueAtTime(0.22 * vol, t0);
       og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.15);
-      osc.connect(og); og.connect(bellCtx.destination);
+      osc.connect(og); og.connect(sfxOut());
       osc.start(t0); osc.stop(t0 + 0.16);
     } catch { /* Sound darf nie das Spiel blockieren */ }
   }
@@ -14607,7 +14621,7 @@ if (typeof document !== 'undefined') {
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
-      osc.connect(gain); gain.connect(bellCtx.destination);
+      osc.connect(gain); gain.connect(sfxOut());
       osc.start(t0); osc.stop(t0 + 0.58);
     } catch {}
   }
@@ -14653,7 +14667,7 @@ if (typeof document !== 'undefined') {
       ng.gain.setValueAtTime(0.0001, t0);
       ng.gain.exponentialRampToValueAtTime(vol * 0.35, t0 + landAt * 0.8);
       ng.gain.exponentialRampToValueAtTime(0.0001, t0 + landAt + 0.03);
-      noise.connect(nf); nf.connect(ng); ng.connect(bellCtx.destination);
+      noise.connect(nf); nf.connect(ng); ng.connect(sfxOut());
       noise.start(t0); noise.stop(t0 + landAt + 0.05);
       // Landung: dumpfer Thud + Zahl-Ton (Start hoeher).
       const osc = bellCtx.createOscillator(), g = bellCtx.createGain();
@@ -14665,7 +14679,7 @@ if (typeof document !== 'undefined') {
       g.gain.exponentialRampToValueAtTime(vol, t0 + landAt + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001,
         t0 + landAt + (go ? 0.42 : 0.22));
-      osc.connect(g); g.connect(bellCtx.destination);
+      osc.connect(g); g.connect(sfxOut());
       osc.start(t0 + landAt); osc.stop(t0 + landAt + 0.45);
       const thud = bellCtx.createOscillator(), tg = bellCtx.createGain();
       thud.type = 'sine';
@@ -14673,7 +14687,7 @@ if (typeof document !== 'undefined') {
       thud.frequency.exponentialRampToValueAtTime(62, t0 + landAt + 0.13);
       tg.gain.setValueAtTime(vol * 0.9, t0 + landAt);
       tg.gain.exponentialRampToValueAtTime(0.0001, t0 + landAt + 0.15);
-      thud.connect(tg); tg.connect(bellCtx.destination);
+      thud.connect(tg); tg.connect(sfxOut());
       thud.start(t0 + landAt); thud.stop(t0 + landAt + 0.17);
       // Jiggle: zwei leise, federnde Ticks.
       [0.1, 0.2].forEach((off, i) => {
@@ -14685,7 +14699,7 @@ if (typeof document !== 'undefined') {
           vol * 0.18, t0 + landAt + off + 0.012);
         kg.gain.exponentialRampToValueAtTime(
           0.0001, t0 + landAt + off + 0.07);
-        tick.connect(kg); kg.connect(bellCtx.destination);
+        tick.connect(kg); kg.connect(sfxOut());
         tick.start(t0 + landAt + off);
         tick.stop(t0 + landAt + off + 0.09);
       });
@@ -14706,7 +14720,7 @@ if (typeof document !== 'undefined') {
         g.gain.setValueAtTime(0.0001, start);
         g.gain.exponentialRampToValueAtTime(vol, start + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
-        osc.connect(g); g.connect(bellCtx.destination);
+        osc.connect(g); g.connect(sfxOut());
         osc.start(start); osc.stop(start + 0.36);
       });
     } catch {}
@@ -14722,8 +14736,9 @@ if (typeof document !== 'undefined') {
       const master = bellCtx.createGain();
       master.gain.setValueAtTime(prm.gain, t0);
       master.gain.exponentialRampToValueAtTime(0.001, t0 + prm.duration);
-      const comp = bellCtx.createDynamicsCompressor();
-      master.connect(comp); comp.connect(bellCtx.destination);
+      // Kein eigener Compressor mehr: der Mixer-Limiter
+      // (sfxOut) begrenzt den Kill-Smash mit allen anderen.
+      master.connect(sfxOut());
       // Bass-Drop
       const bass = bellCtx.createOscillator(), bg = bellCtx.createGain();
       bass.type = 'sine';
@@ -15015,6 +15030,11 @@ if (typeof document !== 'undefined') {
     if (Array.isArray(options.characters))
       options.characters.forEach((id,i)=>{
         if (CHAR_ART[id] && state.players[i]) state.players[i].charId = id; });
+    // Atlas/BG der gewaehlten Map + Charaktere vorladen
+    // (Auswahl hat es meist schon getan, hier das Netz fuer
+    // Online/Random/Rematch mit den echten Match-Daten).
+    try { preloadMatchAssets({ deco: state.map?.theme?.deco,
+      characters: state.players.map(pl => pl.charId) }); } catch {}
     if (options.countdown !== false) startCountdown(state);
     clearInputs();
     prev = [{},{},{},{}]; paused = false; resultShown = false;

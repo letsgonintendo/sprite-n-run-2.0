@@ -6,16 +6,18 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-121';
-import { createMusicEngine, themeForCourse } from './music.js?v=online-121';
+import { MAPS } from './maps.js?v=online-122';
+import { createMusicEngine, themeForCourse, createSfxMixer }
+  from './music.js?v=online-122';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-121';
-import { drawPortrait, drawSoulSprite } from './art.js?v=online-121';
+  from './device-tts.js?v=online-122';
+import { drawPortrait, drawSoulSprite, preloadMatchAssets }
+  from './art.js?v=online-122';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-121';
+  from './chat.js?v=online-122';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -29,27 +31,32 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision }
-  from './online.js?v=online-121';
+  from './online.js?v=online-122';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
-function portraitCanvas(id, w = 150, h = 210, player = 0) {
+// player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
+// null fuer Katalog ohne Spieler; t = Zeit fuer den
+// Idle-Bob der Figur (Standard: jetzt, nicht Phase 0).
+function portraitCanvas(id, w = 150, h = 210, player = null,
+    t = (typeof performance !== 'undefined'
+      ? performance.now() : Date.now()) / 1000) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h; c.className = 'char-portrait';
   c.setAttribute('aria-hidden', 'true');
   const g = c.getContext('2d');
   const scale = Math.min(w / 92, h / 128);
-  drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale);
+  drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale, t);
   return c;
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-121';
+  from './autosave.js?v=online-122';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-121';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-122';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-121';
+  disconnectDirectController } from './direct-controller.js?v=online-122';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -227,7 +234,20 @@ function syncFovOrientation(forced){
   document.body.dataset.orientation=next;
   return next;
 }
-const saveSelection = () => store.set('selection', selection);
+const saveSelection = () => { store.set('selection', selection);
+  preloadSelectionAssets(); };
+// Atlas/BG der gewaehlten Map + Charaktere schon bei der
+// Auswahl laden (Runde 2B), nicht erst im Match. Random
+// Map hat noch keine Map -> nur Charaktere. Dedupliziert
+// ueber die Asset-Caches in art.js, daher billig.
+function preloadSelectionAssets(course = selection.course,
+    characters = selection.characters) {
+  try {
+    const map = MAPS.find(mp => mp.name === course);
+    preloadMatchAssets({ deco: map?.theme?.deco, characters });
+  } catch {}
+}
+preloadSelectionAssets(); // gespeicherte Auswahl ab Menue-Start
 // Alte Musik wieder wie 1.0 (Leon): Main Theme im Startmenue
 // (erster Tap entsperrt Audio auf iOS), Settings-Lounge in den
 // Einstellungen, Map-Thema im Spiel, Jingle bei Start/Sieg.
@@ -673,7 +693,16 @@ function resumeGame(){
 // --- Titel / Hauptmenue ---
 // Menue-Sounds (Leon): Navigation/Bestaetigen/Zurueck,
 // Sounds-Kategorie, leise, kein Doppel-Sound.
-let menuAudioCtx=null;
+let menuAudioCtx=null, menuSfxMixer=null;
+// Alle Menue-SFX (playMenuSound, playDifficultySound,
+// onlineSound) ueber den Limiter/Mixer statt direkt auf
+// destination (Runde 2B). Stimmen/TTS bleiben auf ihrem
+// eigenen voiceGain (Stimmen-Kategorie).
+function menuSfxOut(){
+  if(!menuSfxMixer)
+    menuSfxMixer=createSfxMixer({audioContext:menuAudioCtx});
+  return menuSfxMixer.input()||menuAudioCtx.destination;
+}
 function playMenuSound(kind=false){
   const back=kind===true||kind==='back';
   if(!selection.sound||selection.sfxVolume<=0) return;
@@ -689,7 +718,7 @@ function playMenuSound(kind=false){
     g.gain.setValueAtTime(0.0001,t0);
     g.gain.exponentialRampToValueAtTime(selection.sfxVolume/100*0.16,t0+0.015);
     g.gain.exponentialRampToValueAtTime(0.0001,t0+0.11);
-    osc.connect(g);g.connect(menuAudioCtx.destination);
+    osc.connect(g);g.connect(menuSfxOut());
     osc.start(t0);osc.stop(t0+0.12);
   }catch{}
 }
@@ -1274,7 +1303,7 @@ function playDifficultySound(level){
     g.gain.exponentialRampToValueAtTime(
       vol*(0.05+level*0.012),t0+0.02);
     g.gain.exponentialRampToValueAtTime(0.0001,t0+0.22);
-    osc.connect(g); g.connect(menuAudioCtx.destination);
+    osc.connect(g); g.connect(menuSfxOut());
     osc.start(t0); osc.stop(t0+0.24);
     if(level>=10){
       const len=menuAudioCtx.sampleRate*0.5;
@@ -1289,7 +1318,7 @@ function playDifficultySound(level){
       ng.gain.setValueAtTime(vol*0.5,t0);
       ng.gain.exponentialRampToValueAtTime(0.0001,t0+0.5);
       src.connect(filter); filter.connect(ng);
-      ng.connect(menuAudioCtx.destination); src.start(t0);
+      ng.connect(menuSfxOut()); src.start(t0);
     }
   }catch{}
 }
@@ -4074,7 +4103,8 @@ function refreshProfile(keep){
   if(slot){ slot.innerHTML=`<div class="profile-card menu-card">
     <strong></strong><span>⭐ ${charName(p.fav)} · 🖼 ${p.bg} · 🚩 ${p.banner}</span></div>`;
     slot.querySelector('strong').textContent=p.name;
-    slot.querySelector('.profile-card')?.prepend(portraitCanvas(p.fav,90,126)); }
+    slot.querySelector('.profile-card')?.prepend(
+      portraitCanvas(p.fav,90,126,activeProfile)); }
   const fav=$('profileFavGrid');
   if(fav && !fav.children.length){
     for(const [id,name] of CHARACTERS){
@@ -4216,14 +4246,14 @@ function onlineSound(kind){
       g.gain.setValueAtTime(selection.sfxVolume/100*0.5,t0);
       g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
       src.connect(filter); filter.connect(g);
-      g.connect(menuAudioCtx.destination); src.start(t0);
+      g.connect(menuSfxOut()); src.start(t0);
       const osc=menuAudioCtx.createOscillator(), og=menuAudioCtx.createGain();
       osc.type='sine';
       osc.frequency.setValueAtTime(kind==='join'?170:130,t0);
       osc.frequency.exponentialRampToValueAtTime(70,t0+dur);
       og.gain.setValueAtTime(selection.sfxVolume/100*0.35,t0);
       og.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
-      osc.connect(og); og.connect(menuAudioCtx.destination);
+      osc.connect(og); og.connect(menuSfxOut());
       osc.start(t0); osc.stop(t0+dur+0.02);
     }catch{}
     return;
@@ -4251,7 +4281,7 @@ function onlineSound(kind){
       g.gain.exponentialRampToValueAtTime(
         selection.sfxVolume/100*0.16,at+0.015);
       g.gain.exponentialRampToValueAtTime(0.0001,at+0.14);
-      osc.connect(g); g.connect(menuAudioCtx.destination);
+      osc.connect(g); g.connect(menuSfxOut());
       osc.start(at); osc.stop(at+0.16);
     });
   }catch{}
@@ -4952,6 +4982,9 @@ window.__snrVoiceHud=()=>{
 };
 function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
   onlineLocalPlayerIdx=localPlayer||0;
+  // Online-Config kann von der lokalen Auswahl abweichen:
+  // Atlas/BG der echten Match-Map/-Charaktere vorladen.
+  preloadSelectionAssets(cfg.course, chars);
   // Host-Start zieht alle ins Online-Spiel, laufendes
   // Offline/Bot-Spiel wird abgebrochen (Leon online-41).
   toast('▶ Online-Spiel startet',2600);
@@ -7321,7 +7354,8 @@ for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHer
   const c=$(id); if(!c) continue;
   const g=c.getContext('2d');
   const scale=Math.min(c.width/92,c.height/128);
-  drawPortrait(g,charId,0,c.width/2-18*scale,c.height-100*scale,scale);
+  drawPortrait(g,charId,null,c.width/2-18*scale,c.height-100*scale,scale,
+    (typeof performance!=='undefined'?performance.now():Date.now())/1000);
 }
 // Menue-Backdrop: alle 19 Figuren (Can 3., Marek 4., Bollec 5.) (Leon: Lettering + alle,
 // nur neue Sprites, keine alten Portrait-Bilder mehr im HTML)
@@ -7963,4 +7997,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-121',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-122',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
