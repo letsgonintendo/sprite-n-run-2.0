@@ -30,7 +30,7 @@ for(const kind of Object.keys(FIGHT.attacks)){
  const tot=TOT[kind]??attackRecoverySeconds(kind);
  const ph=seqForState('leon',animStateFor(mk(kind,0))).length/3;
  if(c.windup>0){const a=idxOf(mk(kind,c.windup*0.25));
-  ok(a.i===(ph===3?1:0),kind+' startup lead/Zwischenbild '+a.i);
+  ok(a.i===(ph>=3?1:0),kind+' startup lead/Zwischenbild '+a.i);
   const b=idxOf(mk(kind,c.windup*0.98));
   ok(b.i===ph-1,kind+' startup-end lead-end (kein Key-Steal) '+b.i);}
  const act=idxOf(mk(kind,c.windup+0.001));
@@ -62,14 +62,14 @@ for(const kind of Object.keys(FIGHT.attacks)){
  ok(animStateFor(mk('bomb',0.40))==='idle','bomb danach idle');}
 // Grab-Variante Dash: Recovery laenger als cfg.time/cooldown
 {const p=mk('grab',0.70,{recoveryT:0.86-0.70,recoveryTotal:0.86-0.23});
- const a=idxOf(p);ok(a.st==='grab'&&a.i===8,'dash-grab recovery follow-end 9 Schritte '+a.st+'/'+a.i);}
+ const a=idxOf(p);ok(a.st==='grab'&&a.i===11,'dash-grab recovery follow-end 12 Schritte '+a.st+'/'+a.i);}
 // Hold-Steal: innerhalb Phase ja, ueber Grenze nein
-// online-168: 9 Schritte (3/Phase) mit Zwischenbildern
-ok(frameForState('leon','ftilt',0,0.10)===26,'steal lead->Zwischenbild');
-ok(frameForState('leon','ftilt',0,0.32)===31,'kein steal lead->key');
-ok(frameForState('leon','ftilt',0,0.60)===33,'kein steal key->follow');
-ok(frameForState('leon','ftilt',0,0.80)===35,'follow haelt vor Idle-Auslauf');
-ok(atlasFrameHoldSteal(leonFrameBlend('ftilt',0,0.32))===31,'blend kein Grenz-Steal');
+// online-170: 12 Schritte (4/Phase) mit Zwischenbildern
+ok(frameForState('leon','ftilt',0,0.13)===31,'steal lead->Zwischenbild');
+ok(frameForState('leon','ftilt',0,0.32)===19,'kein steal lead->key');
+ok(frameForState('leon','ftilt',0,0.65)===24,'kein steal key->follow');
+ok(frameForState('leon','ftilt',0,0.80)===35,'follow steal vor Idle-Auslauf');
+ok(atlasFrameHoldSteal(leonFrameBlend('ftilt',0,0.32))===19,'blend kein Grenz-Steal');
 // Hurtbox folgt exakt dem gezeichneten Frame (alle Phasen,
 // Stichprobe Moves x Charaktere, ohne Slide/Whirl/Ball-Formen)
 for(const kind of ['ftilt','uppercut','grab','dair','upswing','charge']){

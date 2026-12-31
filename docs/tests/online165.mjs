@@ -2,12 +2,12 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor,seqForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-169','Version');
-// Idle online-169: 9 Schritte zyklisch, kein Sprung 5->0
+ok(ASSET_VERSION==='online-170','Version');
+// Idle online-170: 12 Schritte zyklisch, kein Sprung 5->0
 for(const id of CHAR_IDS){
-  const seq=[];for(let i=0;i<9;i++)seq.push(frameForState(id,'idle',i/7+0.01));
-  ok(seq.join()===seqForState(id,'idle').join(),id+' Idle 9 Schritte '+seq);
-  ok(frameForState(id,'idle',9/7+0.01)===0,id+' Idle Loop schliesst');
+  const seq=[];for(let i=0;i<12;i++)seq.push(frameForState(id,'idle',i/9.33+0.01));
+  ok(seq.join()===seqForState(id,'idle').join(),id+' Idle 12 Schritte '+seq);
+  ok(frameForState(id,'idle',12/9.33+0.01)===0,id+' Idle Loop schliesst');
   const pf=new Set([0,.2,.4,.6,.8,1].map(t=>portraitFrameFor(id,t)));
   ok(pf.size>=4,id+' Portrait animiert '+[...pf]);
 }

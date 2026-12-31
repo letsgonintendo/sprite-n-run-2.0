@@ -4,26 +4,25 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   modelBoxFor,ATTACK_INBETWEEN,CHAR_FRAME_BOX,handAnchorFor}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-169','Version');
-// Echte Zwischenbilder: Angriffe 6 Key -> 9 Schritte,
-// 3 je Phase, Zwischenbilder echte Atlas-Posen (nicht
+ok(ASSET_VERSION==='online-170','Version');
+// Echte Zwischenbilder: Angriffe 6 Key -> 12 Schritte,
+// 4 je Phase, Zwischenbilder echte Atlas-Posen (nicht
 // Key-Frames), Recovery-Auslauf Idle statt Loop-Sprung.
 for(const id of CHAR_IDS){
  for(const st of ['ftilt','uppercut','upswing','neutralkick','charge']){
   const seq=seqForState(id,st);
-  ok(seq.length===9,id+' '+st+' 9 Schritte '+seq);
+  ok(seq.length===12,id+' '+st+' 12 Schritte '+seq);
   const ib=ATTACK_INBETWEEN[id][st];
-  ok(seq[1]===ib[0]&&seq[4]===ib[1],id+' '+st+' Zwischenbilder');
-  ok(![seq[0],seq[2],seq[3],seq[5]].includes(ib[0])&&
-     ![seq[0],seq[2],seq[3],seq[5]].includes(ib[1]),
+  ok(seq[1]===ib[0]&&seq[3]===ib[1]&&seq[5]===ib[2]&&seq[7]===ib[3]&&seq[9]===ib[4],id+' '+st+' Zwischenbilder');
+  ok(ib.every(f=>![seq[0],seq[2],seq[4],seq[6],seq[8],seq[10]].includes(f)),
      id+' '+st+' Zwischenbild kein Key-Frame');
-  ok(seq[8]===0,id+' '+st+' Recovery-Auslauf Idle');
+  ok(seq[11]===0,id+' '+st+' Recovery-Auslauf Idle');
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>30,id+' '+st+fr+' Hitbox=Frame');
   // Phasen: Lead/Key/Follow je Progress-Drittel
-  ok(seq.indexOf(frameForState(id,st,0,0.05))<=2,id+' '+st+' Lead');
+  ok(seq.indexOf(frameForState(id,st,0,0.05))<=3,id+' '+st+' Lead');
   const keyF=frameForState(id,st,0,0.5);
-  ok([seq[3],seq[4],seq[5]].includes(keyF),id+' '+st+' Key '+keyF);
+  ok([seq[4],seq[5],seq[6],seq[7]].includes(keyF),id+' '+st+' Key '+keyF);
  }
  // Bohrer: keine Kugel, gerade Pose Frame 0 (Arme angelegt,
  // Beine gestreckt), 180 sofort ueber whirlVis in basic.js

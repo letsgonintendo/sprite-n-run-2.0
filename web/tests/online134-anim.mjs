@@ -21,10 +21,10 @@ for (const id of CHAR_IDS) for (const st of ['duck', 'shield']) {
 }
 // Victory steht (kein Liegen), Neutralkick ohne Ruecken-/
 // Kleid-/Gefallen-Frame, Pound ohne Liege-Frame im Sturz.
-ok(seqForState('wikingerin','victory').length===9&&[0,3,6].map(i=>seqForState('wikingerin','victory')[i]).join()=='90,91,92',
+ok(seqForState('wikingerin','victory').length===12&&[0,4,8].map(i=>seqForState('wikingerin','victory')[i]).join()=='90,91,92',
    'wikingerin victory steht neu');
-ok(seqForState('cyberpunk','victory').length===9&&[0,3,6].map(i=>seqForState('cyberpunk','victory')[i]).join()=='90,91,92' &&
-   seqForState('rennfahrerin','victory').length===9&&[0,3,6].map(i=>seqForState('rennfahrerin','victory')[i]).join()=='90,91,92',
+ok(seqForState('cyberpunk','victory').length===12&&[0,4,8].map(i=>seqForState('cyberpunk','victory')[i]).join()=='90,91,92' &&
+   seqForState('rennfahrerin','victory').length===12&&[0,4,8].map(i=>seqForState('rennfahrerin','victory')[i]).join()=='90,91,92',
    'cyberpunk/rennfahrerin victory steht neu (online-165)');
 for (const id of []) // piratin/cowboy Frame 50 jetzt Kick
   ok(!seqForState(id, 'neutralkick').includes(50),
@@ -35,7 +35,7 @@ for (const id of []) // bollec/magierin Frame 53 jetzt Kick-Pose
 for (const id of [])
   ok(!seqForState(id, 'pound').includes(63),
     id + ' pound ohne Liege-Frame 63');
-ok(seqForState('cyberpunk', 'slide').length===9&&[0,2,3,5,6,8].map(i=>seqForState('cyberpunk','slide')[i]).join()=='54,55,56,57,58,59','cyberpunk slide 9 Schritte');
+ok(seqForState('cyberpunk', 'slide').length===12&&[0,2,4,6,8,10].map(i=>seqForState('cyberpunk','slide')[i]).join()=='54,55,56,57,58,59','cyberpunk slide 12 Schritte');
 // Leon: keine Nachbar-Cape-Fragmente mehr in den Sequenzen.
 for (const st of ['run', 'fall', 'grab', 'launch', 'ko'])
   ok(!seqForState('leon', st).some(f =>
