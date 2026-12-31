@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime,progressU} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-188','Version');
+ok(ASSET_VERSION==='online-189','Version');
 // Weniger Stop-Motion: ALLE Animationen 16 Schritte
 // (12 -> 16, je 4 neue Zwischenbilder, 1596 neue Wahlen,
 // 55 schwache Zwischenbilder neu gewaehlt, IoU-Audit).
@@ -49,7 +49,7 @@ for(const id of CHAR_IDS){
  // Bewegung: Keys fest an 0,3,5,8,11,13
  for(const [st,keys] of Object.entries(MOVE_KEYS)){
   const seq=seqForState(id,st);
-  ok((id==='leon'&&st==='run'?[0,2,4,6,8,10,12,14].map(i=>seq[i]).join()==='6,7,8,9,10,11,96,97':id==='leon'&&st==='sprint'?[0,4,8,12].map(i=>seq[i]).join()==='12,13,14,15':st==='slide'?seq.every(f=>(f>=54&&f<=59)||f>=96):[0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join()),
+  ok((id==='leon'&&st==='run'?[0,2,4,6,8,10,12,14].map(i=>seq[i]).join()==='6,7,8,9,10,11,96,97':id==='leon'&&st==='sprint'?[0,2,4,6,8,10,12,14].map(i=>seq[i]).join()==='12,13,14,15,16,17,98,99':st==='slide'?seq.every(f=>(f>=54&&f<=59)||f>=96):[0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join()),
      id+' '+st+' Key-Frames 16 '+seq);
   ok(MOVE_INBETWEEN[id][st].length===10,id+' '+st+' 10 Zwischenbilder');
  }
@@ -60,7 +60,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest, zyklisch ohne Loop-Sprung
- ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-188');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-189');
  ok(new Set(seqForState(id,'shield')).size===1,
     id+' shield Pose gehalten');
  for(const [st,keys] of [['victory','90,91,92'],
@@ -90,7 +90,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8 = 16/Drehung
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-188');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-189');
  ok(frameForState(id,'screw',0,null,Math.PI/4)===
     seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Duck-Fragmente bleiben draussen

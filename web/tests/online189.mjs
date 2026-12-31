@@ -1,0 +1,26 @@
+import assert from 'node:assert';
+import fs from 'node:fs';
+import {ASSET_VERSION,seqForState,gaitBobFor,GAIT_BOB_SPEC,LEON_ANIM_FPS,CHAR_FRAME_BOX} from '../src/art.js';
+import {playerBodyBox,makePlayer} from '../src/basic.js';
+let n=0;const ok=(c,m)=>{assert(c,m);n++};
+ok(ASSET_VERSION==='online-189','Version');
+const sp=seqForState('leon','sprint'),rn=seqForState('leon','run');
+ok(new Set(sp).size===8,'Sprint 8 Posen statt 4 (kein Schweben) '+sp);
+ok(new Set(rn).size===8,'Run 8 Posen');
+ok(GAIT_BOB_SPEC.armSwing==='large-fore-back'&&GAIT_BOB_SPEC.elbowsDeg===90&&GAIT_BOB_SPEC.cannonArmSwings,'Arme gross vor/zurueck 90 Kanone schwingt');
+const bob=u=>gaitBobFor('sprint',u/LEON_ANIM_FPS.sprint);
+ok(bob(0).dy===0&&bob(0).scaleY===1,'Kontakt Fuss gepflanzt');
+ok(bob(2).scaleY<0.99&&bob(2).dy===0,'Down sinkt in Knie, Fuss bleibt');
+ok(bob(6).dy<-3,'nur Flug hebt ab');
+ok(bob(8).dy===0,'Kontakt anderes Bein');
+for(const f of [6,12,98,99])ok(CHAR_FRAME_BOX.leon[f][0]>60,'Framebox '+f);
+ok(CHAR_FRAME_BOX.leon.length===100,'100 Frameboxen');
+// Hurtbox folgt Bob: Down niedriger, Flug hoeher
+const p=makePlayer(0,100);p.charId='leon';p.grounded=true;p.vx=400;p.face=1;p.sprinting=true;p.leanAngle=0;
+const boxAt=u=>{p.runPhase=u*Math.PI*2/16;p._frameT=0;return playerBodyBox(p)};
+const contact=boxAt(0),down=boxAt(2),flight=boxAt(6);
+ok(down.h<contact.h,'Hurtbox Down sinkt');
+ok(flight.y<contact.y,'Hurtbox Flug hebt');
+const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
+ok(basic.includes('p.sprinting ? 25 : 30'),'schnellerer Gangzyklus');
+console.log('online189',n,'ok');

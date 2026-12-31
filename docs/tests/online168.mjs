@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_STATE_ORDER,handAnchorFor,gaitFrameTime}
   from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-188','Version');
+ok(ASSET_VERSION==='online-189','Version');
 // Echte Zwischenbilder: Run/Sprint/Pound/Grab/Slide/Dodge
 // 6 Key -> 16 Schritte, Jump/Fall 3 Key -> 16.
 const KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
@@ -15,7 +15,7 @@ for(const id of CHAR_IDS){
  for(const [st,keys] of Object.entries(KEYS)){
   const seq=seqForState(id,st);
   ok(seq.length===(st==='idle'||st==='ball'?1:16),id+' '+st+' Schritte '+seq);
-  ok((id==='leon'&&st==='run'?[0,2,4,6,8,10,12,14].map(i=>seq[i]).join()==='6,7,8,9,10,11,96,97':id==='leon'&&st==='sprint'?[0,4,8,12].map(i=>seq[i]).join()==='12,13,14,15':st==='slide'?seq.every(f=>(f>=54&&f<=59)||f>=96):[0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join()),
+  ok((id==='leon'&&st==='run'?[0,2,4,6,8,10,12,14].map(i=>seq[i]).join()==='6,7,8,9,10,11,96,97':id==='leon'&&st==='sprint'?[0,2,4,6,8,10,12,14].map(i=>seq[i]).join()==='12,13,14,15,16,17,98,99':st==='slide'?seq.every(f=>(f>=54&&f<=59)||f>=96):[0,3,5,8,11,13].map(i=>seq[i]).join()===keys.join()),
      id+' '+st+' Key-Frames '+seq);
   const ib=MOVE_INBETWEEN[id][st];
   ok(seq.every(f=>keys.includes(f)||f>=96),id+' '+st+' nur eigene Bilder');
