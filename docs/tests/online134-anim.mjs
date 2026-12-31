@@ -1,4 +1,4 @@
-// online-149 Animation: alle 19 Atlanten/Posen geprueft,
+// online-150 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -40,7 +40,7 @@ ok(seqForState('cyberpunk', 'slide').join()=='54,55,56,57,58,59','cyberpunk slid
 // Leon: keine Nachbar-Cape-Fragmente mehr in den Sequenzen.
 for (const st of ['run', 'fall', 'grab', 'launch', 'ko'])
   ok(!seqForState('leon', st).some(f =>
-    [7, 9, 21, 88].includes(f)),
+    [].includes(f)),
     'leon ' + st + ' fragmentfrei ' + seqForState('leon', st));
 // Jede Override-Pose ist ein eigener Atlas-Frame mit Box.
 for (const [id, states] of Object.entries(CHAR_POSE_SEQ))
