@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-173','Version');
+ok(ASSET_VERSION==='online-174','Version');
 // Weniger Stop-Motion: ALLE Haupt-Animationen 16 Schritte,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
 // Kontinuitaet: Zwischenbilder sind eigene Atlas-Posen

@@ -6,12 +6,12 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   handAnchorFor,gaitFrameTime,progressU,INBETWEEN_172,INBETWEEN_173,
   ATLAS_EXTRA_ROW,atlasFor} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-173','Version');
+ok(ASSET_VERSION==='online-174','Version');
 // Weniger Stop-Motion Kontinuitaet, Regeln online-172:
 // 16 Schritte, Keys fest, Phasen 5/6/5, kein Morph/
 // Ghosting, kein Gesicht/Maske, Koerper ohne Effekte,
 // keine Duplikate, Helm/Koerperteile optisch gleich.
-// online-173: naechste 16 schwache Slots (443 schwache
+// online-174: naechste 16 schwache Slots (443 schwache
 // nach online-172) neu generiert (4 Sheets, Magenta-
 // Key, Nachbar-Hoehe, Fussanker 246, Mitte 128),
 // 13 uebernommen (Frames 96+ in 13. Atlas-Zeile),
@@ -110,7 +110,7 @@ for(const id of CHAR_IDS){
   ok(!seqForState(id,'duck').includes(74),id+' Duck74 Fragment raus');
  // Atlas-Zeilen/Frame-Boxen
  const a=atlasFor(id);
- ok(a.rows===(ATLAS_EXTRA_ROW[id]?13:12),id+' Atlas-Zeilen '+a.rows);
+ ok(a.rows===12+Math.ceil((ATLAS_EXTRA_ROW[id]||0)/8),id+' Atlas-Zeilen '+a.rows);
  ok(a.frames===96+(ATLAS_EXTRA_ROW[id]||0),id+' Atlas-Frames');
  ok(CHAR_FRAME_BOX[id].length===a.frames,id+' Frame-Boxen=Frames');
  const f=fs.readFileSync(new URL(
@@ -163,14 +163,14 @@ ok(LEON_ANIM_FPS.idle===12.44&&LEON_ANIM_FPS.duck===21.33&&
 ok(Math.abs(gaitFrameTime('run',Math.PI*2)*21.33-16)<1e-9,'Gait 16 Run');
 // Sprite-Sheets je fertiger Animation (19x16) vorhanden
 for(const st of STATES){
- const p=new URL(`../../screenshots/online-173-${st}-sheet.jpg`,
+ const p=new URL(`../../screenshots/online-174-${st}-sheet.jpg`,
    import.meta.url);
  ok(fs.existsSync(p)&&fs.statSync(p).size>10000,
-    'Sheet online-173-'+st);
+    'Sheet online-174-'+st);
 }
-for(const name of ['online-173-sprites.jpg','online-173-generiert.jpg',
-    'online-173-generiert1.webp','online-173-generiert2.webp',
-    'online-173-generiert3.webp','online-173-generiert4.webp']){
+for(const name of ['online-174-sprites.jpg','online-174-generiert.jpg',
+    'online-174-generiert1.webp','online-174-generiert2.webp',
+    'online-174-generiert3.webp','online-174-generiert4.webp']){
  const p=new URL('../../screenshots/'+name,import.meta.url);
  ok(fs.existsSync(p)&&fs.statSync(p).size>10000,'Sheet '+name);
 }
