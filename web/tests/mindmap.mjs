@@ -21,7 +21,8 @@ ok(ids.size === nodes.length, 'Knoten-IDs eindeutig');
 for (const v of nodes)
   ok(!v.parent || ids.has(v.parent),
     'Eltern vorhanden: ' + v.id + ' -> ' + v.parent);
-for (const id of ['online129', 'online132', 'online133', 'bot10-detour', 'online134', 'online135', 'online136', 'online137', 'online138'])
+for (const id of ['online129', 'online132', 'online133', 'bot10-detour', 'online134', 'online135', 'online136', 'online137', 'online138',
+  'online138final'])
   ok(ids.has(id), 'Knoten vorhanden: ' + id);
 for (const v of nodes)
   if (v.link && v.link.endsWith('.md'))
@@ -29,7 +30,7 @@ for (const v of nodes)
 // Keine zwei Knoten exakt aufeinander
 const pos = new Set(nodes.map(v => v.x + ',' + v.y));
 ok(pos.size === nodes.length, 'Keine Knoten-Position doppelt');
-// Entzerrt (naechste Runde online-138): Knoten sind 188 px
+// Entzerrt (naechste Runde online-139): Knoten sind 188 px
 // breit, Zentren unter 70 px Abstand lagen sichtbar
 // uebereinander (kampf-grab/audit-p1 40 px, Versions-Spalte
 // 80 px Zeilenabstand bei langen Beschreibungen).

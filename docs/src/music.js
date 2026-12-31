@@ -1408,7 +1408,7 @@ export function sfxPriorityFor(kind) {
   // online-137: projectilewall (Projektil schlaegt an die
   // Wand, wie wallbump/blockbump) und spikebounce (Spike-
   // Aufprall mit Bounce) waren Whiff-Stufe 2.
-  // online-138: throwdown (Bodenschlag, wie
+  // online-139: throwdown (Bodenschlag, wie
   // airthrowdownslam) und shieldblock (Treffer aufs
   // Schild, wie parry) waren Grab-/Schild-Stufe 3 und
   // wurden in voller Queue von Dodge-Sounds verdraengt.
@@ -1431,7 +1431,11 @@ export function sfxPriorityFor(kind) {
   // Gegner besiegt - sonst schluckt ein Whoosh das Signal.
   // canexpire (online-137): Dosen-Verfall ist ein Signal
   // wie chestempty, kein Whiff (Default 2).
-  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest|pocket|item|dose|drink|respawn|portal|canexpire|^enemy$/.test(k)) return 3;
+  // Letzte Runde online-139: canland fiel ueber die
+  // land-Regex auf Bewegungs-Stufe 1 (Dosen-Signal wie
+  // canexpire), enemyattack/enemyghost/enemyflap sind
+  // Angriffs-Telegraphen und lagen auf Whiff-Stufe 2.
+  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest|pocket|item|dose|drink|respawn|portal|canexpire|canland|enemyattack|enemyghost|enemyflap|^enemy$/.test(k)) return 3;
   if (/whiff|swoosh|swing|spin/.test(k)) return 2;
   // triple = Triple-Jump, gehoert in die Jump-Stufe (war 2).
   if (/jump|triple|land|step|run|ladder/.test(k)) return 1;

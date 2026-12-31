@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-138';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-139';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-138';
+  from './art.js?v=online-139';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-138';
-import { directPad } from './direct-controller.js?v=online-138';
+  from './online.js?v=online-139';
+import { directPad } from './direct-controller.js?v=online-139';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-138';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-139';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -2079,9 +2079,16 @@ export function animStateFor(p, state = null) {
     return 'victory';
   if (p.coffinT > 0) return 'ko';
   if (p.shieldBreakT > 0) return 'dizzy';
+  // Letzte Runde online-139: Eingewickelt/Gestunnt hatte
+  // keinen State - Grab-Opfer (vx=vy=0) stand in Idle-Pose,
+  // Clash-/Can-/Throw-/Screw-Stun lief in Run/Fall weiter,
+  // obwohl keine Aktion moeglich ist. Dizzy = betaeubt.
+  if ((p.heldBy ?? -1) >= 0 || (p.clashStunT || 0) > 0 ||
+      (p.canStunT || 0) > 0 || (p.throwStunT || 0) > 0 ||
+      (p.screwStunT || 0) > 0) return 'dizzy';
   if (kind === 'slide') return 'slide';
   if (kind === 'screw') return 'screw'; // vor football!
-  // online-138: Kanten-Vorwaertsrolle wird als Ball
+  // online-139: Kanten-Vorwaertsrolle wird als Ball
   // gezeichnet (r=footballR), State war aber 'run' -
   // Online-Peer sah Lauf-Sprite, Hurtbox war Modellbox.
   if (p.football || p.doubleBall || p.ledgeRollT > 0)
@@ -2171,7 +2178,12 @@ export function animProgressFor(p, state = null) {
     ? clamp01(1 - (p.poundT || 0) / POUND_SPEC.hover) / 3 : 0.5;
   if (st === 'duck' || st === 'shield') return 0;
   if (st === 'dizzy')
-    return clamp01(1 - p.shieldBreakT / FIGHT.shield.breakStun);
+    // Schildbruch folgt seinem Timer; Grab-/Clash-/Can-/
+    // Throw-/Screw-Stun haelt die Struggle-Pose (0,5),
+    // statt mit shieldBreakT=0 auf Progress 1 zu springen.
+    return p.shieldBreakT > 0
+      ? clamp01(1 - p.shieldBreakT / FIGHT.shield.breakStun)
+      : 0.5;
   if (st === 'victory') return (p.victoryT || 0) > 0
     ? clamp01(1 - p.victoryT / ROUND_ANIM_SECONDS) : 1;
   // Nur wenn der State wirklich der Angriff ist: Hurt/
@@ -2203,7 +2215,7 @@ export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
   return t;
 }
 export function playerBodyBox(pl, x = pl.x, state = null) {
-  // online-138: Ledge-Roll-Ball = sichtbarer Ball (r=20),
+  // online-139: Ledge-Roll-Ball = sichtbarer Ball (r=20),
   // nicht die 59x107-Modellbox des Lauf-States.
   if (pl.ledgeRollT > 0 && !pl.football) {
     const r = ATTACK_SPEC.footballR;
@@ -4160,12 +4172,20 @@ export function portalPairsForMap(map, pairCount = 0) {
     // Bis 5 Paare (10 Loecher) muessen auf jeder Map Platz
     // finden: erst grosszuegige Abstaende/Spawn-Schutz,
     // dann schrittweise enger - aber nie dieselbe Stelle.
-    for (const [spawnDist, nearDist] of [[5, 6], [4, 4], [2, 2.1]]) {
+    for (const [spawnDist, nearDist] of [[5, 6], [4, 4],
+        [2, 2.1], [0, 2.1]]) {
       let best = null, bestScore = 1e9;
+      // Loop-Abstand (letzte Runde online-139): Math.abs
+      // sah tx=0,5 und tx=W-0,5 als weit entfernt, obwohl
+      // sie ueber den Map-Loop Nachbarn sind - Ice/Night/
+      // Cyber/Christmas hatten bei 5 Paaren zwei Portale
+      // direkt nebeneinander am Wrap.
+      const loopDx = (a, b) => Math.min(Math.abs(a - b),
+        W - Math.abs(a - b));
       for (const c of list) {
-        if (spawns.some(sp => Math.abs(c.tx - sp) < spawnDist)) continue;
-        if (used.some(u => Math.abs(u.tx - c.tx) < 2 ||
-            (Math.abs(u.tx - c.tx) < nearDist &&
+        if (spawns.some(sp => loopDx(c.tx, sp) < spawnDist)) continue;
+        if (used.some(u => loopDx(u.tx, c.tx) < 2 ||
+            (loopDx(u.tx, c.tx) < nearDist &&
              Math.abs(u.ty - c.ty) < 4))) continue;
         const score = Math.abs(c.tx / W - frac) * W;
         if (score < bestScore) { bestScore = score; best = c; }
@@ -8580,7 +8600,7 @@ export function botInput(state, dt, botPlayerId = 1) {
       input.cstickHeavy = false;
       // Geschluckter Press darf keine Cooldowns verbrauchen
       // (online-125): Zustand vor botInputInner wiederherstellen.
-      if (cdSnap) { const keep=['_botRngState','_botLevelSeen','_botAim','_botT','_botPrevX','_botPrevY','_botPathLen','_botSampleX','_botSampleY','_botSampleT','_botLastPressT','_botFoeShieldT'];
+      if (cdSnap) { const keep=['_botRngState','_botLevelSeen','_botAim','_botT','_botPrevX','_botPrevY','_botPathLen','_botSampleX','_botSampleY','_botSampleT','_botLastPressT','_botFoeShieldT','_botClashT'];
         const kept=Object.fromEntries(keep.filter(k=>k in me).map(k=>[k,me[k]]));
         for (const k of Object.keys(me)) if (k.startsWith('_bot') && !(k in cdSnap)) delete me[k];
         Object.assign(me, cdSnap, kept); }
@@ -8629,6 +8649,14 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botFoeShieldT = 0.9;
   else me._botFoeShieldT = Math.max(0,
     (me._botFoeShieldT || 0) - dt);
+  // Clash-Gedaechtnis (letzte Runde online-139): Night
+  // Seed 777 - Bot10/9 standen nebeneinander und clashen
+  // denselben Uppercut alle ~0,65 s, 4,55 s Stillstand,
+  // weil beide nach dem Clash exakt dieselbe Entscheidung
+  // wiederholten. Hohe Stufen merken sich den Clash und
+  // antworten mit Grab statt Wiederholung (wie Schild).
+  if ((me.clashStunT || 0) > 0) me._botClashT = 0.9;
+  else me._botClashT = Math.max(0, (me._botClashT || 0) - dt);
   // Sprite-Routing: aktive + gefallene Sprites. Hoehere Stufen
   // priorisieren Sprites frueher und holen Gefallene zurueck,
   // niedrige laufen nur bei grosser Distanz / direkter Naehe.
@@ -8785,7 +8813,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
     }
-    // online-138: Ziel auf/ueber der Exit-Plattform (Ice
+    // online-139: Ziel auf/ueber der Exit-Plattform (Ice
     // Seed512 Sprite 70,1): Bot sprang kurz vor dem Leiter-
     // Top seitlich ab (Ziel im +-Fenster), fiel zurueck und
     // loopte ~7 s statt oben auszusteigen. Bis zum Exit
@@ -10000,6 +10028,16 @@ function botInputInner(state, dt, botPlayerId = 1) {
     }
     if (plan === 'uppercut' && me.grounded) {
       if (!faceFoe()) return input;
+      // Clash-Gedaechtnis: die Combo-Kette war der Zweig,
+      // der den Uppercut nach jedem Clash wiederholte
+      // (Night Seed 777) - Grab statt Wiederholung.
+      if (level >= 8 && profile.grab && me._botClashT > 0 &&
+          me._botGrabCd <= 0 && (foe.invuln || 0) <= 0.2) {
+        input.grab = true; input.grabPressed = true; stop();
+        me._botClashT = 0;
+        me._botGrabCd = 1.55 - level * 0.07;
+        return input;
+      }
       stop(); input.quick = true; input.quickPressed = true;
       input.attack = true; input.attackPressed = true;
       return input;
@@ -10262,6 +10300,17 @@ function botInputInner(state, dt, botPlayerId = 1) {
       if (!faceFoe()) return input;
       input.grab = true; input.grabPressed = true; stop();
       me._botFoeShieldT = 0;
+      me._botGrabCd = 1.55 - level * 0.07;
+      return input;
+    }
+    // Clash-Gedaechtnis: Grab statt demselben Quick, der
+    // gerade geclasht hat (s. oben, Night Seed 777).
+    if (level >= 8 && profile.grab && me.grounded &&
+        me.attackCd <= 0 && me._botGrabCd <= 0 &&
+        me._botClashT > 0 && (foe.invuln || 0) <= 0.2) {
+      if (!faceFoe()) return input;
+      input.grab = true; input.grabPressed = true; stop();
+      me._botClashT = 0;
       me._botGrabCd = 1.55 - level * 0.07;
       return input;
     }

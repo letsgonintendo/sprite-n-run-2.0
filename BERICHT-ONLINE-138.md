@@ -1,4 +1,4 @@
-# Bericht — online-138 (uncommitted, Basis online-137)
+# Bericht — online-138 (committet e7a4f85, Basis online-137)
 - Animation: Kanten-Vorwärtsrolle wird als Ball gezeichnet
   (r=20), animStateFor sagte aber 'run' — Online-Peer sah
   Lauf-Sprite, Hurtbox war 59x107-Modellbox statt Ball
