@@ -55,6 +55,6 @@ ok(menus.includes("music.jingle('win')") &&
    basic.includes('playStartBing') &&
    basic.includes('snr-game-start'),
    'Winner-Jingle; Spielmusik erst exakt Start-Bing');
-ok(basic.includes('visK(18)') && basic.includes('_visAir'),
+ok(basic.includes('visK(5)') && basic.includes('_visAir'),
    'Frame-unabhaengiges Blending + Luft-Pose-Blend');
 console.log('nacht-anim:', n, 'ok');

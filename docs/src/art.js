@@ -416,7 +416,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-187';
+export const ASSET_VERSION='online-188';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -639,7 +639,7 @@ export const LEON_STATE_BOX=Object.freeze(Object.fromEntries(
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Bollec Neutralkick 84,7x105,6 -> 91,1x105,6; Astronaut Neutralkick 82,5x104,7 -> 97x111,5; Astronaut Duck 70,2x86,1 -> 87,5x86,1; Ninja Uppercut 92x111 -> 92x111,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
-// online-187: CHAR_STATE_BOX Envelope aller 16-Schritt-
+// online-188: CHAR_STATE_BOX Envelope aller 16-Schritt-
 // States neu gemessen (4 Eintrag/Eintraege
 // geaendert: Can Dodge 81,1x104,2 -> 79,3x104,2; Bollec Slide 77x103,3 -> 85,6x103,3; Bollec Dodge 73x103,3 -> 68,9x103,3; Cyberpunk Duck 79,3x106,5 -> 91,1x106,5; Ball/Screw Spezialform
 // unveraendert, Ladder=Run).
@@ -1387,7 +1387,7 @@ export const INBETWEEN_184=Object.freeze({
  weakSlots:Object.freeze([414,410]),
  weak25:Object.freeze([21,18]),
  weak20:Object.freeze([1,1])});
-// online-187 generierte Zwischenbilder (13./14./15.
+// online-188 generierte Zwischenbilder (13./14./15.
 // Atlas-Zeile, Frames 96+) mit min-IoU alt->neu;
 // verworfene Generierungen, bei denen der Atlas
 // besser war (Cyberpunk Hurt, Rennfahrerin Ftilt, Roboter Neutralkick, Rennfahrerin Neutralkick, Cyberpunk Neutralkick, Waldlaeuferin Slide, Ninja Upswing).
@@ -1413,8 +1413,8 @@ const MOVE_KEYS=Object.freeze({run:[6,7,8,9,10,11],
  grab:[66,67,68,69,70,71],slide:[54,55,56,57,58,59],
  dodge:[78,79,80,81,82,83],jump:[18,19,20],fall:[21,22,23]});
 const _seqCache=new Map();
-const IDLE_SEQ=Object.freeze([0]); // online-187
-// online-187 (Leon): Bilder nicht flackern, logisch
+const IDLE_SEQ=Object.freeze([0]); // online-188
+// online-188 (Leon): Bilder nicht flackern, logisch
 // aufeinander, fluessige Bewegung ALLE Animationen.
 // Ursache Flackern: Zwischenbilder waren naechste
 // Silhouetten aus FREMDEN States (Lauf enthielt Ziel-/
@@ -1509,6 +1509,20 @@ export function seqForState(charId,state='idle'){
 // gleiche Zyklusdauer wie vorher 6 Frames), nicht Weltzeit -
 // sonst skaten die Fuesse (Atlas 16/20 fps gegen Gang
 // 8/12,6 fps bei Tempo) und alle Spieler laufen synchron.
+// online-188 mehr Frames zwischen den Beinen (Leon):
+// Gang-Zwischenbild nur in der Beinzone - naechstes
+// logisches Gangbild wird mit Alpha=frac in die untere
+// Koerperhaelfte eingeblendet, Oberkoerper/Arme bleiben
+// opak ein Bild. So entstehen Zwischen-Beinpositionen
+// (Kontakt->Passing->Abstoss) statt Sprung je Pose.
+export const GAIT_INBETWEEN=Object.freeze({legBandTop:0.52,
+ states:Object.freeze(['run','sprint']),upperBodyOpaque:true});
+export function gaitBlendFor(charId,state,t=0){
+ const seq=seqForState(charId,state);
+ const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
+ const u=((t*fps)%seq.length+seq.length)%seq.length;
+ const i=Math.floor(u)%seq.length;
+ return {frame:seq[i],next:seq[(i+1)%seq.length],frac:u-i,seq};}
 export function gaitFrameTime(state,phase=0,charId='leon'){
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  return phase*16/(Math.PI*2*fps);}
@@ -1583,7 +1597,7 @@ export function progressU(progress,len){
  return p<1/3?p*15:p<2/3?5+(p-1/3)*18:11+(p-2/3)*15;}
 export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=null){
  const seq=seqForState(charId,state);
- // online-187: Ball keine dedizierte Dreh-Animation -
+ // online-188: Ball keine dedizierte Dreh-Animation -
  // ein Frame, Drehung nur Textur ueber ballSpin.
  if(state==='ball')return 78;
  if(state==='screw'&&Number.isFinite(ballSpin)){
@@ -1656,7 +1670,7 @@ export const LEON_SPRITE_SPEC=Object.freeze({drawH:116,drawW:116,
 // 16/21,33=0,75s, Shield 16/19,56~0,82s, Ladder
 // 16/32=0,5s), Gait distanzbasiert 16 Schritte.
 export const LEON_ANIM_FPS=Object.freeze({idle:0,run:21.33,sprint:26.67,jab:24,side:24,upper:24,slam:21.33,spin:26.67,slide:24.89,grab:28.44,dodge:35.56,duck:0,shield:0,ladder:32,victory:10.67,drink:10.67,hurt:24.89,wall:17.78,ball:0,screw:35.56,pound:24.89,ftilt:32,uppercut:32,upswing:32,neutralkick:32,charge:32,default:18.67});
-// online-187 Idle (Leon): NUR Idle, keine Zuckungen.
+// online-188 Idle (Leon): NUR Idle, keine Zuckungen.
 // Vorher sprang Idle bei 12,44 fps durch 16 fremde Posen
 // (Victory/Drink/Shield/Grab/Charge aus STATE_INBETWEEN).
 // Jetzt: genau EIN Idle-Frame (0, Helm/Koerperteile immer
@@ -1675,7 +1689,7 @@ export function idlePose(t=0){
   return {frame:IDLE_SPEC.frame,dip,
     scaleY:1-(1-IDLE_SPEC.kneeScaleYMin)*dip,
     rot:IDLE_SPEC.swayRad*Math.sin(ph+0.6)};}
-// online-187 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
+// online-188 Auswahl-Bestaetigung (Leon): Peace-Zeichen,
 // Charakter dreht sich (Paper-360 um die gemeinsame
 // Mittelachse, andere Koerperhaelfte nach der Kante),
 // Kamera bleibt in Position: Mitte, Boden und Skalierung
@@ -1761,6 +1775,16 @@ function drawRenderCharacter(ctx, P, img) {
     const frame = _frame; // Draw=Hurtbox-Frame, Grab-Pose je Charakter
     g.drawImage(atlas, (frame % 8) * atlasCell,
       Math.floor(frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
+    // Bein-Zwischenframes (online-188): nur Beinzone.
+    if(GAIT_INBETWEEN.states.includes(P.animState)){
+      const bl=gaitBlendFor(d.id,P.animState,t);
+      if(bl.next!==bl.frame&&bl.frac>0.02){
+        g.save();g.beginPath();
+        g.rect(-W/2,-H*GAIT_INBETWEEN.legBandTop,W,H*GAIT_INBETWEEN.legBandTop);
+        g.clip();g.globalAlpha=Math.min(0.85,bl.frac);
+        g.drawImage(atlas,(bl.next%8)*atlasCell,
+          Math.floor(bl.next/8)*atlasCell,atlasCell,atlasCell,-W/2,-H,W,H);
+        g.restore();}}
   };
   // online-165: Lasso-Coil HINTER dem Koerper (war davor und
   // verdeckte Huefte/Bein), Griff ragt seitlich heraus.
@@ -1774,10 +1798,14 @@ function drawRenderCharacter(ctx, P, img) {
   // Rig-/Band-Fallback (vor Atlas-Load) behaelt sie.
   ctx.translate(P.cx, anchorY + model.bottomGap);
   ctx.scale(f, 1);
-  // online-187 Idle: Knie minimal + Arme baumeln langsam
+  // online-188 Idle: Knie minimal + Arme baumeln langsam
   // (Schwingen um Fussanker), sonst nichts.
   if((P.animState||'idle')==='idle'){
     const ip=idlePose(t); ctx.rotate(ip.rot); ctx.scale(1,ip.scaleY);}
+  // online-188: Lean um Fussanker, Zwischenframes aus
+  // updateBodyLean (basic.js), lokal = Weltwinkel * f.
+  else if((P.animState==='run'||P.animState==='sprint')&&P.leanAngle)
+    ctx.rotate(P.leanAngle * f);
   if (P.tint > 0 && typeof document !== 'undefined') {
     // Tint-Bug-Fix (Audit A): source-atop nur auf einem
     // Offscreen mit den Modellpixeln, nie auf dem Haupt-
@@ -1925,7 +1953,7 @@ export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0, opts = null)
     atlasFrameCanvas(d.id, 0);
   if (_af) {
     const S = 116 * scale;
-    // online-187: Portrait-Idle wie im Spiel - Frame 0,
+    // online-188: Portrait-Idle wie im Spiel - Frame 0,
     // Knie minimal (scaleY, Boden fest), kein Bob-Zucken.
     const ip = _cp ? {scaleY:1} : idlePose(t);
     const px = x + 18 * scale - S / 2;
@@ -6769,7 +6797,7 @@ function paintBlock(g, b, unit, theme, used, itemKind) {
 // richtung), beim Laden kleine blaue Energieblitze in und um
 // den Ball, bei voller Ladung gelbe Blitze. Sichtbarer Radius
 // = Hitbox-Radius.
-// online-187 Fussball-Textur (Leon): Kugel aus Metall in
+// online-188 Fussball-Textur (Leon): Kugel aus Metall in
 // der jeweiligen Ruestung (Farben/Material des Charakters),
 // Panel-Fugen, Nieten, Visier-Leuchtpunkte. Drehung nur
 // ueber spin (ballSpin aus der Bewegung, Verhalten gleich
@@ -6997,4 +7025,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-187',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-188',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

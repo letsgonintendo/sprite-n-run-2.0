@@ -4,7 +4,7 @@ import {seqForState,frameForState,CHAR_IDS,ASSET_VERSION,
  GAIT_SPEC,confirmPose,CONFIRM_SPEC,modelBoxFor}
  from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-187','Version');
+ok(ASSET_VERSION==='online-188','Version');
 // Kein Flackern: jede Sequenz nur eigene Bilder des States
 // (eigener Frame-Bereich oder generiertes eigenes
 // Zwischenbild 96+), logisch aufsteigend gehalten.

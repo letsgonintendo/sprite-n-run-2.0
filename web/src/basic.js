@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-187';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-188';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-187';
+  from './art.js?v=online-188';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -42,10 +42,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-187';
-import { directPad } from './direct-controller.js?v=online-187';
+  from './online.js?v=online-188';
+import { directPad } from './direct-controller.js?v=online-188';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-187';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-188';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -1959,6 +1959,32 @@ export function dodgeVisual(p) {
 // Richtungen gleich (Phase ueber Strecke, Pose gespiegelt).
 export const PAPER_TURN_SPEC = Object.freeze({
   seconds: 0.18, minScale: 0.22 });
+// Koerper-Lehnen Laufen/Sprint (Leon online-188): Arme
+// gebeugt vor/zurueck (Jogger/Sprinter-Posen), Koerper
+// neigt sich in gehaltene Richtung nach vorne, ohne
+// Halten langsam zurueck. Schnelles Links/Rechts: Lean
+// wandert ueber Zwischenframes nach und nach durch die
+// Mitte, nie volle Animation / instant Wechsel.
+export const BODY_LEAN_SPEC = Object.freeze({
+  runAngle: 0.07, sprintAngle: 0.12,
+  towardRate: 5, returnRate: 3,
+  armsBent: true, armSwingForeBack: true,
+  instantSwitch: false, intermediateFrames: true });
+export function updateBodyLean(p, input, dt) {
+  if (!p || !(dt > 0)) return p?.leanAngle || 0;
+  const held = input ? (input.right ? 1 : 0) - (input.left ? 1 : 0)
+    : (Math.abs(p.vx || 0) > 30 ? Math.sign(p.vx) : 0);
+  const active = p.grounded && !p.ducking && !p.shielding &&
+    !p.climbing && !p.ledgeHang && !(p.attackT > 0) && held;
+  const target = active ? held * (p.sprinting
+    ? BODY_LEAN_SPEC.sprintAngle : BODY_LEAN_SPEC.runAngle) : 0;
+  const cur = p.leanAngle || 0;
+  const rate = target && Math.sign(target) === Math.sign(cur || target)
+    ? BODY_LEAN_SPEC.towardRate : BODY_LEAN_SPEC.returnRate;
+  p.leanAngle = cur + (target - cur) * (1 - Math.exp(-rate * dt));
+  if (Math.abs(p.leanAngle) < 0.0005 && !target) p.leanAngle = 0;
+  return p.leanAngle;
+}
 // Ganzer Koerper, eine Achse (Leon online-125): Beim Drehen
 // rotieren ALLE Objekte (Beine/Arme/Kopf/Torso/Umhang) um
 // dieselbe gemeinsame Y-Achse durch die Koerpermitte - nie
@@ -2265,6 +2291,16 @@ export function playerBodyBox(pl, x = pl.x, state = null) {
     w *= Math.max(PAPER_TURN_SPEC.minScale,
       Math.abs(neutralKickPose(pl).scaleX));
   const cx = x + pl.w / 2 + model.cxOff * (pl.face || 1);
+  // Lean-Rotation um Fussanker: Hurtbox = rotiertes Sprite
+  // (AABB), Mitte wandert mit der Neigung (Hitbox=Sprite).
+  const la = (_st === 'run' || _st === 'sprint')
+    ? (pl.leanAngle || 0) : 0;
+  if (la) {
+    const c = Math.abs(Math.cos(la)), sn = Math.abs(Math.sin(la));
+    const rw = w * c + model.h * sn, rh = model.h * c + w * sn;
+    const rcx = cx + Math.sin(la) * model.h / 2;
+    return { x: rcx - rw / 2, y: pl.y + pl.h - rh, w: rw, h: rh };
+  }
   return { x: cx - w / 2, y: pl.y + pl.h - model.h, w, h: model.h };
 }
 // Ball-Drehung (Leon): immer in die Richtung, in die der Ball
@@ -4040,7 +4076,7 @@ export function makePlayer(id, x) {
     shieldGlowT: 0, shieldGlowDur: 0, shieldGlowFrom: FIGHT.shield.max,
     shieldGlowTo: FIGHT.shield.max, shieldGlowDamage: 0, shieldGlowDir: 0,
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, dodgeForm: '', dodgeSpin: 0, airDodgeUsed: false,
-    turnT: 0, turnFrom: id === 0 ? 1 : -1, turnTo: id === 0 ? 1 : -1, grabTurn: null,
+    leanAngle: 0, turnT: 0, turnFrom: id === 0 ? 1 : -1, turnTo: id === 0 ? 1 : -1, grabTurn: null,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
     whipPullT: 0, whipPullDur: 0, whipFromDx: 0, whipFromY: 0, whipBound: false,
@@ -10842,6 +10878,8 @@ export function step(state, inputs, dt) {
     stepPlayer(state, pl, inputs[i] ??
       (i===0?inputs[0]:botInput(state,dt,i)), dt);
   });
+  state.players.forEach((pl,i) => updateBodyLean(pl,
+    inputs[i] ?? null, dt));
   state.players.forEach(pl => enforceKnockbackCap(state, pl));
   state.players.forEach((pl,i) => {
     if (pl.face !== facesBefore[i] && pl.dodgeT <= 0 &&
@@ -12184,14 +12222,14 @@ if (typeof document !== 'undefined') {
         ? f * runAmp * (3 + LOCOMOTION_SPEC.sprintLean * sprintF) +
           Math.max(-3, Math.min(3, p.vx / 160)) * (1 - runAmp)
         : Math.max(-4, Math.min(4, p.vx / 140)) + f * 2 * sprintF;
-      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(18);
+      p._visLean = (p._visLean || 0) + (leanTarget - (p._visLean || 0)) * visK(5); // online-188 langsam, kein Instant-Wechsel
       // Kampf: Anticipation gegen die Richtung, Key-Extreme
       // deutlich hinein, Overshoot in der Recovery - sofort,
       // ohne Glaettungs-Verzoegerung (Input-Frame sichtbar).
       const lean = kind === 'upwhirl' || kind === 'sidewhirl' || kind === 'upswing' ? 0
         : kind && kind !== 'slide'
         ? f * anim.body * (kind === 'dash' ? 11 : 8) * charAnim.exaggerate
-        : p._visLean + charAnim.lean * 0.35;
+        : p._visLean; // kein instant Richtungs-Lean
       const cx = x + p.w / 2 + lean;
       // Sprung-Hocke (Leon): Absprung erkennen, Hocke -> Abstoss.
       if (p._visWasGrounded && !p.grounded && p.vy < -180) p._visJumpT = 0;
@@ -12808,7 +12846,7 @@ if (typeof document !== 'undefined') {
         slide, handPose,
         // AnimState-Prioritaeten zentral (Audit A).
         animState: animStateFor(p, state),
-        animProgress: animProgressFor(p, state),
+        animProgress: animProgressFor(p, state), leanAngle: p.leanAngle || 0,
         feetY: y + p.h, ducking: !!p.ducking,
         ballSpin: p.ballSpin || 0,
         turn: paperVis,
