@@ -1,4 +1,4 @@
-// Maps/Sound-Runde (Basis online-148): Hintergrund-Tiefe je
+// Maps/Sound-Runde (Basis online-149): Hintergrund-Tiefe je
 // Ebene (eigener Horizont + vertikale Parallax), Level-
 // Elemente Untergrund (Kristall statt Nacht-Fallback),
 // Sound-Hierarchie als eine Quelle, Pixel-Sounds fuer
@@ -114,7 +114,7 @@ ok(sfxPriorityFor('grab') === 3 && sfxPriorityFor('throw') === 3 &&
    sfxPriorityFor('grabhold') === 3 &&
    sfxPriorityFor('airthrowkick') === 3,
   'Grab/Wurf = Dodge-Stufe');
-// Slam ist der Treffer selbst (naechste Runde online-148),
+// Slam ist der Treffer selbst (naechste Runde online-149),
 // nicht der Wurf-Whiff.
 ok(sfxPriorityFor('airthrowdownslam') === 6 &&
    sfxPriorityFor('upswingslam') === 6,
@@ -185,7 +185,7 @@ for (const [kind, spec] of Object.entries(PIXEL_SOUND_SPEC)) {
 ok(pixelSoundPlan('smash') === null &&
    pixelSoundPlan('jump') === null,
   'Kampf/Bewegung kein Pixel-Sound');
-// Tote Specs (Register seit online-148 bereinigt) auch aus
+// Tote Specs (Register seit online-149 bereinigt) auch aus
 // der Abspiel-Spec entfernt: kein coin3/itembox/chestclose.
 for (const dead of ['coin3', 'itembox', 'chestclose'])
   ok(!basic.includes(dead + ':['), 'tote Spec entfernt: ' + dead);

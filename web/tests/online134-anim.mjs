@@ -1,4 +1,4 @@
-// online-148 Animation: alle 19 Atlanten/Posen geprueft,
+// online-149 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -27,7 +27,7 @@ ok(!seqForState('wikingerin', 'victory').includes(90) &&
 ok(!seqForState('cyberpunk', 'victory').includes(90) &&
    !seqForState('rennfahrerin', 'victory').includes(90),
    'cyberpunk/rennfahrerin victory steht');
-for (const id of ['piratin']) // cowboy Frame 50 ist jetzt Kick
+for (const id of []) // piratin/cowboy Frame 50 jetzt Kick
   ok(!seqForState(id, 'neutralkick').includes(50),
     id + ' neutralkick ohne Ruecken-Frame 50');
 for (const id of []) // bollec/magierin Frame 53 jetzt Kick-Pose
@@ -36,8 +36,7 @@ for (const id of []) // bollec/magierin Frame 53 jetzt Kick-Pose
 for (const id of ['bollec', 'cowboy', 'waldlaeuferin', 'piratin', 'can'])
   ok(!seqForState(id, 'pound').includes(63),
     id + ' pound ohne Liege-Frame 63');
-ok(!seqForState('cyberpunk', 'slide').some(f => f >= 54 && f <= 59),
-  'cyberpunk slide keine Laufposen');
+ok(seqForState('cyberpunk', 'slide').join()=='54,55,56,57,58,59','cyberpunk slide liegend neu');
 // Leon: keine Nachbar-Cape-Fragmente mehr in den Sequenzen.
 for (const st of ['run', 'fall', 'grab', 'launch', 'ko'])
   ok(!seqForState('leon', st).some(f =>
