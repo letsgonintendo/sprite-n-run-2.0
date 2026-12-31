@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-125';
+import { MAPS } from './maps.js?v=online-126';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-125';
+  from './music.js?v=online-126';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-125';
+  from './device-tts.js?v=online-126';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets }
-  from './art.js?v=online-125';
+  from './art.js?v=online-126';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-125';
+  from './chat.js?v=online-126';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -31,8 +31,9 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   inputResyncMessages, applyInputMessage,
   VOICE_SAMPLE_RATE, VOICE_CHUNK_SAMPLES,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
-  speakingLevelDecision, supportsCompactInput }
-  from './online.js?v=online-125';
+  speakingLevelDecision, supportsCompactInput,
+  chunkSnapshotMessage, createSnapshotReassembler }
+  from './online.js?v=online-126';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -51,13 +52,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-125';
+  from './autosave.js?v=online-126';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-125';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-126';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-125';
+  disconnectDirectController } from './direct-controller.js?v=online-126';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -4168,6 +4169,19 @@ let onlineRole=null, onlineRemote=null, onlineLocalReady=false,
   onlineClientId='c'+Math.random().toString(36).slice(2,10),
   onlineRemoteClientId=null,
   selectedLobbyPlayerSlot=null;
+// Snapshot-Chunking (online-126): grosse Snapshots (>16 KB)
+// gehen in <=12-KB-Chunks raus, Empfaenger reassembliert;
+// kleine/alte Einzel-Snapshots bleiben unveraendert.
+let onlineSnapshotChunkSeq=0;
+const onlineSnapshotReassembler=createSnapshotReassembler();
+function sendOnlineSnapshotMessage(msg){
+  const chunks=chunkSnapshotMessage(msg,{id:onlineClientId+
+    '-'+(msg.epoch|0)+'-'+(++onlineSnapshotChunkSeq)});
+  let ok=true;
+  for(const chunk of chunks)
+    ok=onlineSession?.send(chunk,true)&&ok;
+  return ok;
+}
 // Sprech-Zustand nach Identitaet, nicht nach Namens-String
 // (online-41, Leon): eigenes und fremdes Sprechen leuchtet
 // direkt an Namensschild + Charakter-/Prozentanzeige.
@@ -4935,7 +4949,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-125'});
+    clientId:onlineClientId,version:'online-126'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -5106,10 +5120,10 @@ function sendOnlineSnapshot(reconnectIdx=null,extra={}){
   const snap=window.__snr2?.onlineSnapshot?.();
   if(!snap) return false;
   onlineEpoch++;
-  onlineSession?.send({type:'snapshot',epoch:onlineEpoch,
+  sendOnlineSnapshotMessage({type:'snapshot',epoch:onlineEpoch,
     state:snap.state,reconnect:reconnectIdx,...extra,
     cfg:onlineMatchInfo?.cfg,chars:onlineMatchInfo?.chars,
-    names:onlineMatchInfo?.names},true);
+    names:onlineMatchInfo?.names});
   window.__snr2?.resetOnlineEpoch?.(onlineEpoch);
   onlineInputHistory=[]; onlinePendingRemote=[];
   if(reconnectIdx==null)
@@ -5129,10 +5143,10 @@ function goLobbyOnly(){
   // aktuellen Snapshot, damit er per Bereit reconnecten kann.
   const snap=onlineRemoteLobbyOnly
     ?window.__snr2?.onlineAwaySnapshot?.():null;
-  onlineSession?.send({type:'to-lobby',
+  sendOnlineSnapshotMessage({type:'to-lobby',
     snapshot:snap?.state||null,epoch:onlineEpoch,
     cfg:onlineMatchInfo?.cfg,chars:onlineMatchInfo?.chars,
-    names:onlineMatchInfo?.names},true);
+    names:onlineMatchInfo?.names});
   onlineInMatch=false; onlineLobbyOnly=true;
   onlineLocalReady=false; onlineLocalPaused=false;
   onlineReconnectPending=false;
@@ -5204,6 +5218,15 @@ function handleOnlineMessage(msg){
   if(msg.cid&&onlineRemoteClientId&&
      msg.cid!==onlineRemoteClientId&&
      msg.type!=='hello'&&msg.type!=='room-full') return;
+  // Snapshot-Chunks (online-126) erst reassemblieren, dann
+  // wie eine alte Einzel-Snapshot-Nachricht behandeln.
+  // Unvollstaendige Assemblies verfallen per Timeout im
+  // Reassembler; der naechste Snapshot/Snapshot-Request heilt.
+  if(msg.type==='snapshot-chunk'){
+    const full=onlineSnapshotReassembler.push(msg);
+    if(full) handleOnlineMessage({...full,cid:msg.cid});
+    return;
+  }
   switch(msg.type){
     case 'room-full': {
       if(msg.to&&msg.to!==onlineClientId) break;
@@ -5487,10 +5510,10 @@ function handleOnlineMessage(msg){
         state.reconnectBeep=(state.reconnectBeep||0)+1;
         onlineEpoch=(onlineStoredSnapshot.epoch|0)+1;
         onlineRemoteLobbyOnly=false;
-        onlineSession?.send({type:'snapshot',
+        sendOnlineSnapshotMessage({type:'snapshot',
           epoch:onlineEpoch,state,reconnect:idx,
           cfg:onlineMatchInfo?.cfg,chars:onlineMatchInfo?.chars,
-          names:onlineMatchInfo?.names},true);
+          names:onlineMatchInfo?.names});
         renderOnlineLobby();
       }
       break;
@@ -7996,4 +8019,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-125',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-126',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

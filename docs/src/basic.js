@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-125';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-126';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -21,8 +21,9 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED, LASER_WHIP_ART,
   drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX, LEON_STATE_BOX,
+  CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-125';
+  from './art.js?v=online-126';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -33,13 +34,14 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   WEATHER_BY_KIND, CELESTIAL_PER_MAP, BAKED_CELESTIAL_REMOVED,
   preloadMatchAssets, matchAssetSrcs, atlasFrameHoldSteal,
   LASER_WHIP_ART, drawLaserWhipCoil, modelBoxFor, CHAR_MODEL_BOX,
-  LEON_STATE_BOX, MODEL_BOX_SPEC };
+  LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
+  handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-125';
-import { directPad } from './direct-controller.js?v=online-125';
+  from './online.js?v=online-126';
+import { directPad } from './direct-controller.js?v=online-126';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor } from './music.js?v=online-125';
+  bellGainFor } from './music.js?v=online-126';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor };
 export const UNIT = 48;
 export const WORLD = { w: 40 * UNIT, h: 15 * UNIT };
@@ -8529,6 +8531,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     cstickLeft:false,cstickRight:false,cstickUp:false,cstickDown:false,
     cstickHeld:false,cstickHeavy:false };
   const stop = () => { input.left = input.right = false; };
+  me._botWaypoint = null; // online-126: nur aktueller Frame
   const faceFoe = () => {
     // Wie ein Mensch erst umdrehen (steuern), dann angreifen.
     if (Math.sign(foeDxRaw) && Math.sign(foeDxRaw) !== me.face) {
@@ -9063,6 +9066,194 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botPoundFlyCd = level >= 10 ? 2.4 : 3.0;
     input.jump = true; input.jumpPressed = true; stop();
     return input;
+  }
+  // Vertikal-Waypoints (online-126): Ziel deutlich hoeher/
+  // tiefer UND eine Plattform dazwischen -> Plattformkante
+  // oder Leiter ansteuern, statt gegen Decke/Wand zu laufen
+  // oder unter der Plattform zu springen. Nur Zielrouting
+  // mit legitimen Inputs (Richtung/Sprung/Leiter-Taste);
+  // Press-Abstand >= Input-Intervall (min. 0,10 s) erzwingt
+  // weiter das Gate in botInput, Menschen-Mechanik unveraendert.
+  me._botWaypoint = null;
+  const wpTargetFeet = targetY + (spriteTarget ? 24 : me.h);
+  const wpDyFeet = wpTargetFeet - (me.y + me.h);
+  if (level >= 2 && Math.abs(wpDyFeet) > 100 &&
+      me.attackT <= 0 && !me.charging && !me.holding &&
+      me.heldBy < 0 && !me.shielding && !me.climbing &&
+      !me.football && !me.poundPhase &&
+      !(spriteTarget && mySpriteDist < 200) &&
+      (spriteTarget || Math.abs(foeDxRaw) > 260 ||
+       !((foe.recoveryT || 0) > 0.04 || foe.landingLag > 0.04 ||
+         foe.shieldBreakT > 0))) {
+    const wantUp = wpDyFeet < 0;
+    const meCx = me.x + me.w / 2, feet = me.y + me.h;
+    const cxTx = Math.floor(meCx / UNIT);
+    const mapWidth = activeMap.width || 40;
+    const solidTile = (tx, ty, oneWayOk = false) => {
+      const b = blockAt(tx, ty);
+      return !!b && b.solid && (oneWayOk || !b.oneWay);
+    };
+    // Kanten der zusammenhaengenden Plattform-Zeile um tx:
+    // Waypoint jeweils knapp ausserhalb der Kante, damit der
+    // Bot dort frei springen (hoch) bzw. fallen (runter) kann.
+    const runEdges = (tx, ty, oneWayOk = false) => {
+      if (!solidTile(tx, ty, oneWayOk)) return [];
+      let L = tx, R = tx;
+      while (R - L + 1 < mapWidth && solidTile(L - 1, ty, oneWayOk)) L--;
+      while (R - L + 1 < mapWidth && solidTile(R + 1, ty, oneWayOk)) R++;
+      if (R - L + 1 >= mapWidth) return []; // keine Kante (Loop)
+      return [{ x: L * UNIT - 34, side: -1 },
+              { x: (R + 1) * UNIT + 34, side: 1 }];
+    };
+    const candidates = [];
+    const addCandidate = (kind, wpX, side = 0, bonus = 0,
+        cap = 320 + level * 75) => {
+      const wpDx = loopDelta(meCx, wpX);
+      if (Math.abs(wpDx) > cap) return;
+      const onward = Math.abs(loopDelta(wpX, meCx + dx));
+      candidates.push({ kind, wpDx, side,
+        score: Math.abs(wpDx) +
+          onward * (level >= 7 ? 0.35 : 0.12) + bonus });
+    };
+    const bodyCols = [Math.floor(me.x / UNIT),
+      Math.floor((me.x + me.w - 1) / UNIT)];
+    if (me.grounded) {
+      // Nur bei echter Plattform dazwischen routen (sonst
+      // Kampf/Lasso/Sprung wie bisher, Leiter-Routing unten
+      // bleibt fuer den freien Weg zustaendig).
+      let blocked = false;
+      if (wantUp) {
+        // Solide Plattform ueber dem Kopf zwischen Bot und
+        // Ziel (One-Way zaehlt nicht: da springt man durch).
+        const headTy = Math.floor(me.y / UNIT);
+        const targetTy = Math.floor(wpTargetFeet / UNIT);
+        for (let ty = headTy - 1;
+             ty >= Math.max(targetTy, headTy - 8); ty--) {
+          const tx = bodyCols.find(c => solidTile(c, ty));
+          if (tx === undefined) continue;
+          blocked = true;
+          for (const e of runEdges(tx, ty))
+            addCandidate('edge', e.x, e.side);
+          break; // naechste Decke ueber dem Kopf entscheidet
+        }
+      } else {
+        // Solider Boden unter den Fuessen, Ziel darunter:
+        // Kante des Bodens ansteuern (One-Way macht unten
+        // das Durchfallen, hier nur echte Decke).
+        const feetTy = Math.floor((feet + 2) / UNIT);
+        const tx = bodyCols.find(c => solidTile(c, feetTy));
+        if (tx !== undefined) {
+          blocked = true;
+          for (const e of runEdges(tx, feetTy, true)) {
+            // Hinter der Kante muss es landen geben, sonst
+            // ist es ein Todesloch statt einer Route.
+            const eTx = Math.floor(e.x / UNIT);
+            let landingTop = null;
+            for (let ty = feetTy;
+                 ty <= Math.min(MAP.length - 1, feetTy + 12); ty++) {
+              if (solidTile(eTx, ty, true)) {
+                landingTop = ty * UNIT; break;
+              }
+            }
+            if (landingTop === null) continue;
+            addCandidate('edge', e.x, e.side,
+              landingTop > wpTargetFeet + 120 ? 220 : 0);
+          }
+        }
+      }
+      // Leiter als Waypoint-Alternative zur Kante, wenn von
+      // hier greifbar (gleiche Greifbarkeit wie Leiter-
+      // Routing unten) und die Plattform wirklich dazwischen
+      // liegt - z. B. Decke ohne Kante (volle Breite).
+      if (blocked) {
+        for (const lad of laddersOf(state)) {
+          const usable = wantUp
+            ? feet <= lad.bottom * UNIT + 10 &&
+              feet > lad.bottom * UNIT - 78 &&
+              lad.top * UNIT < feet - 40
+            : Math.abs(feet - lad.top * UNIT) < 60 &&
+              lad.bottom * UNIT > feet;
+          if (usable)
+            addCandidate('ladder', lad.x * UNIT + UNIT / 2, 0, -40);
+        }
+      }
+    } else if (spriteTarget || Math.abs(foeDxRaw) > 170) {
+      // In der Luft nur steuern (kein Press): steigend nicht
+      // in die Decke, fallend nicht auf der Plattform ueber
+      // dem Ziel landen, sondern zur Kante driften.
+      if (wantUp && me.vy < -40) {
+        const headTy = Math.floor(me.y / UNIT);
+        for (let ty = headTy - 1; ty >= headTy - 2; ty--) {
+          const tx = bodyCols.find(c => solidTile(c, ty));
+          if (tx === undefined) continue;
+          for (const e of runEdges(tx, ty))
+            addCandidate('edge', e.x, e.side, 0, 1400);
+          break;
+        }
+      } else if (!wantUp && me.vy > -60) {
+        const feetTy = Math.floor((feet + 2) / UNIT);
+        for (let ty = feetTy; ty <= feetTy + 3; ty++) {
+          const tx = bodyCols.find(c => solidTile(c, ty));
+          if (tx === undefined) continue;
+          for (const e of runEdges(tx, ty, true))
+            addCandidate('edge', e.x, e.side, 0, 1400);
+          break;
+        }
+      }
+    }
+    if (candidates.length) {
+      candidates.sort((a, b) => a.score - b.score ||
+        (a.kind === 'ladder' ? -1 : 1) - (b.kind === 'ladder' ? -1 : 1) ||
+        Math.abs(a.wpDx) - Math.abs(b.wpDx) || a.wpDx - b.wpDx);
+      const wp = candidates[0];
+      me._botWaypoint = { kind: wp.kind,
+        dx: Math.round(wp.wpDx), wantUp };
+      if (!me.grounded) {
+        const dir = Math.abs(wp.wpDx) > 20
+          ? Math.sign(wp.wpDx) : (Math.sign(dx) || wp.side || me.face);
+        input.left = dir < 0; input.right = dir > 0;
+        return input;
+      }
+      if (wp.kind === 'ladder') {
+        if (Math.abs(wp.wpDx) > 26) {
+          input.left = wp.wpDx < 0; input.right = wp.wpDx > 0;
+          if (profile.sprint && Math.abs(wp.wpDx) > 430 &&
+              !me.sprinting) {
+            input.sprint = true; input.sprintPressed = true;
+          }
+        } else {
+          stop();
+          if (wantUp) input.up = true; else input.down = true;
+          me._botLadderPressCd =
+            Math.max(0, (me._botLadderPressCd || 0) - dt);
+          if (me._botLadderPressCd <= 0) {
+            input.ladder = true; input.ladderPressed = true;
+            me._botLadderPressCd = 0.5;
+          }
+        }
+        return input;
+      }
+      // Plattformkante: hinlaufen, an der Kante hoch zum Ziel
+      // springen bzw. ueber die Kante weiterlaufen und fallen.
+      if (Math.abs(wp.wpDx) > 22) {
+        input.left = wp.wpDx < 0; input.right = wp.wpDx > 0;
+        if (profile.sprint && Math.abs(wp.wpDx) > 430 &&
+            !me.sprinting) {
+          input.sprint = true; input.sprintPressed = true;
+        }
+      } else if (wantUp) {
+        const dir = Math.sign(dx) || -wp.side || me.face;
+        input.left = dir < 0; input.right = dir > 0;
+        input.jump = true;
+        if ((state.t || 0) - (me._botWaypointJumpT ?? -9) >= 0.28) {
+          input.jumpPressed = true;
+          me._botWaypointJumpT = state.t || 0;
+        }
+      } else {
+        input.left = wp.side < 0; input.right = wp.side > 0;
+      }
+      return input;
+    }
   }
   // Block im Weg (Leon 20:30): Bot schlaegt ihn mit 2
   // Angriffen kaputt, statt davor festzuhaengen - nur wenn
@@ -10501,9 +10692,9 @@ export function step(state, inputs, dt) {
     const bAntiAir = b.attackT > 0 && ['upswing','upwhirl','screw'].includes(b.attackKind);
     // Koepfe zaehlen fuer den Fussball nicht als Oberflaeche
     // (Leon): kein Stomp-Absprung, keine Rueckverwandlung.
-    const aStomp = !a.football && !aDair && !bAntiAir && a.vy > 120 &&
+    const aStomp = !a.football && !aDair && !bAntiAir && !b.airSpikeImpact && a.vy > 120 && // online-126: Spike-Opfer nicht stompen, Schaden erst Aufprall
       a.y + a.h - bModel.y < 30 && a.y < bModel.y;
-    const bStomp = !b.football && !bDair && !aAntiAir && b.vy > 120 &&
+    const bStomp = !b.football && !bDair && !aAntiAir && !a.airSpikeImpact && b.vy > 120 &&
       b.y + b.h - aModel.y < 30 && b.y < aModel.y;
     // Stampfattacke im Sturz auf den Kopf: 24 % Schaden, Abpraller,
     // kein Weiterstampfen durch den Gegner. Schild blockt sie
@@ -12190,7 +12381,11 @@ if (typeof document !== 'undefined') {
       // Treffer/Pull/Halten, kleine Blitze ueberall (Leon).
       if (kind === 'grab' || p.holding || p.lassoPulling || p.ledgeHang || p.edgePullT > 0) {
         const foeW = foeFor(state, p);
-        const gripPt = backHand;
+        // online-126 Lasso-Anker: Griff an der gemessenen
+        // Atlas-Greifhand (HAND_ANCHOR je Charakter), nicht
+        // am Rig-Punkt daneben; Fussanker = y+h.
+        const _ha = handAnchorFor(p.charId);
+        const gripPt = { x: cx + f * _ha.dx, y: y + p.h + _ha.dy };
         let tipPt, taut = 0, wrap = false, wrapSprite = null;
         const lassoTarget = p.spriteLassoMode
           ? resolveSpriteLassoTarget(state, p) : null;

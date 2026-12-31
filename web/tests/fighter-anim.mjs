@@ -54,7 +54,7 @@ ok(basic.includes('Smear/Multiples'),'Smear im Draw');
 ok(basic.includes('anim.smear'),'Smear an Strike gekoppelt');
 ok(!basic.includes('setLineDash([5, 5])'),'keine gestrichelte Hitbox-Linie');
 console.log('fighter-anim',n,'ok');
-// online-125 Charakter-Animationen wie Smash (Sakurai):
+// online-126 Charakter-Animationen wie Smash (Sakurai):
 // alle 19 eigene Persoenlichkeit, Idle stabil, Squash/
 // Stretch Volumenerhalt, Stepped statt Interpolation.
 import { CHAR_IDS, CHAR_ANIM, charAnimFor, characterAnimPose,
@@ -88,8 +88,8 @@ for (const id of CHAR_IDS) {
   ok(Math.abs(dmg.volume-1)<1e-9,id+' Damage Volumen');
 }
 ok(basic.includes('charAnim') && basic.includes('characterAnimPose(p'),'Draw nutzt Char-Anim');
-console.log('char-anim online-125',n,'ok');
-// online-125 Render-Sprites wie Bild 1 + Stoff/Haar/Ruestungs-Physik
+console.log('char-anim online-126',n,'ok');
+// online-126 Render-Sprites wie Bild 1 + Stoff/Haar/Ruestungs-Physik
 import { RENDER_SPRITES, CLOTH_PHYSICS, ARMOR_PHYSICS } from '../src/art.js';
 import fs2 from 'node:fs';
 ok(Object.keys(RENDER_SPRITES).length===19,'19 Render-Sprites');
@@ -100,8 +100,8 @@ for (const id of CHAR_IDS) {
 }
 ok(CLOTH_PHYSICS.solver==='verlet' && CLOTH_PHYSICS.windFromMotion,'Verlet Stoff+Wind');
 ok(ARMOR_PHYSICS.weightLag && ARMOR_PHYSICS.jointGaps,'Ruestung Lag+Gelenke');
-console.log('render online-125',n,'ok');
-// online-125 Leon: nur Koerper-Animation, keine Effekte,
+console.log('render online-126',n,'ok');
+// online-126 Leon: nur Koerper-Animation, keine Effekte,
 // mehrere Bilder pro Move, ganzes Frame (Arm nicht getrennt)
 import { LEON_ATLAS, fxForState, leonFrameFor } from '../src/art.js';
 ok(LEON_ATLAS.frames===96 && LEON_ATLAS.bodyOnly && !LEON_ATLAS.effects,'Leon 96 Koerper-Frames ohne Effekte');
@@ -112,8 +112,8 @@ for (const st of ['upwhirl','neutralkick','ftilt','uppercut','upswing','pound','
   ok(fxForState(st)===null,st+' kein Effekt-Asset');
 ok(new Set([0,.06,.12,.18,.24,.3].map(t=>leonFrameFor('neutralkick',t))).size>=5,'Neutralkick fluessig mehrere Frames');
 ok(fs2.existsSync(root+LEON_ATLAS.src),'Leon Atlas Datei');
-console.log('leon-body-only online-125',n,'ok');
-// online-125 Einzel-Audit: jeder Move eigene Sequenz+Phase
+console.log('leon-body-only online-126',n,'ok');
+// online-126 Einzel-Audit: jeder Move eigene Sequenz+Phase
 import { LEON_MOVE_AUDIT, leonFrameBlend } from '../src/art.js';
 for (const kind of Object.keys(FIGHT.attacks)) {
   ok(LEON_MOVE_AUDIT[kind]?.phaseDriven, kind+' auditiert phasengetrieben');
@@ -124,4 +124,4 @@ for (const kind of Object.keys(FIGHT.attacks)) {
 }
 ok(basic.includes('animStateFor(p, state)'),'Draw nutzt zentrale AnimState-Prioritaeten');
 ok(!basic.includes(": kind ? 'side'"),'kein Sammel-side mehr');
-console.log('leon-move-audit online-125',n,'ok');
+console.log('leon-move-audit online-126',n,'ok');

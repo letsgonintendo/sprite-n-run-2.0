@@ -159,6 +159,157 @@ export function hashState(str) {
   return hash >>> 0;
 }
 
+// --- Snapshot-Chunking (online-126) -------------------------------------
+// Grosse Snapshot-Nachrichten (>16 KB Zeichen JSON) werden in
+// 'snapshot-chunk'-Nachrichten mit hoechstens 12 KB Zeichen
+// (kodiertes JSON, inkl. Escaping) gesplittet, damit kein
+// einzelnes Broker-/Worker-Paket riesig wird. Kleine Snapshots
+// und alte Einzel-Snapshots bleiben unveraendert (kompatibel).
+// Split ist deterministisch: gleiche Nachricht (+ gleiche id)
+// ergibt immer dieselben Chunks in derselben Reihenfolge.
+export const SNAPSHOT_CHUNK_THRESHOLD = 16384;
+export const SNAPSHOT_CHUNK_MAX_CHARS = 12000;
+export const SNAPSHOT_CHUNK_TIMEOUT_MS = 10000;
+export const SNAPSHOT_CHUNK_MAX_TOTAL = 256;
+const snrSnapshotChunkIdRe = /^[A-Za-z0-9_-]{1,80}$/;
+
+// msg -> [msg] (klein) oder [chunk, ...] mit
+// {type:'snapshot-chunk', id, epoch, index, total, data}.
+// data sind aufeinanderfolgende Stuecke von JSON.stringify(msg);
+// aneinandergehaengt ergibt sich exakt die Original-Nachricht.
+export function chunkSnapshotMessage(msg, opts = {}) {
+  if (!snrOnlineIsPlainObject(msg) || typeof msg.type !== 'string') {
+    return [msg];
+  }
+  let json;
+  try { json = JSON.stringify(msg); } catch { return [msg]; }
+  if (typeof json !== 'string' ||
+      json.length <= SNAPSHOT_CHUNK_THRESHOLD) return [msg];
+  const epoch = Number.isFinite(msg.epoch) ? (msg.epoch | 0) : 0;
+  const id = typeof opts.id === 'string' &&
+      snrSnapshotChunkIdRe.test(opts.id)
+    ? opts.id
+    : 'snap-' + epoch + '-' + hashState(json).toString(36) +
+      '-' + json.length;
+  const maxChars = Math.max(1000, Math.min(
+    SNAPSHOT_CHUNK_MAX_CHARS,
+    Number.isFinite(opts.maxChars) ? opts.maxChars | 0
+      : SNAPSHOT_CHUNK_MAX_CHARS));
+  // Datenstuecke so schneiden, dass auch das kodierte
+  // Chunk-JSON (Quotes/Backslashes in data werden escaped)
+  // hoechstens maxChars Zeichen hat. Platzhalter 999 fuer
+  // index/total = schlimmster Overhead, damit total erst
+  // nach dem Schneiden feststehen muss.
+  const parts = [];
+  for (let pos = 0; pos < json.length;) {
+    let len = Math.min(json.length - pos, maxChars);
+    for (;;) {
+      const probe = { type: 'snapshot-chunk', id, epoch,
+        index: 999, total: 999, data: json.slice(pos, pos + len) };
+      const encoded = JSON.stringify(probe).length;
+      if (encoded <= maxChars || len <= 1) break;
+      len -= Math.max(1, encoded - maxChars);
+    }
+    parts.push(json.slice(pos, pos + len));
+    pos += len;
+  }
+  return parts.map((data, index) => ({ type: 'snapshot-chunk',
+    id, epoch, index, total: parts.length, data }));
+}
+
+// Empfaenger-Seite: Chunks (beliebige Reihenfolge, Duplikate
+// ok) zur Original-Nachricht reassemblieren. Unvollstaendige
+// Assemblies verfallen nach timeoutMs (fehlende Chunks werden
+// verworfen, spaete Nachzuegler derselben id ignoriert);
+// widerspruechliche Chunks (epoch/total/Daten) verwerfen die
+// Assembly sofort. Alte Einzel-Nachrichten (snapshot/to-lobby
+// ohne Chunking) werden unveraendert durchgereicht.
+export function createSnapshotReassembler(opts = {}) {
+  const timeoutMs = Number.isFinite(opts.timeoutMs) &&
+      opts.timeoutMs > 0 ? opts.timeoutMs
+    : SNAPSHOT_CHUNK_TIMEOUT_MS;
+  const maxAssemblies = Math.max(1, Math.min(8,
+    Number.isFinite(opts.maxAssemblies) ? opts.maxAssemblies | 0 : 3));
+  const assemblies = new Map(); // id -> Assembly, Einfuege-Reihenfolge
+  const expired = new Map();    // id -> Tombstone-Ablauf (ms)
+  function prune(now) {
+    for (const [id, a] of assemblies) {
+      if (now - a.firstAt > timeoutMs) {
+        assemblies.delete(id);
+        expired.set(id, now + timeoutMs);
+      }
+    }
+    for (const [id, until] of expired) {
+      if (now > until) expired.delete(id);
+    }
+    while (expired.size > 32) {
+      expired.delete(expired.keys().next().value);
+    }
+  }
+  function discard(id, now) {
+    assemblies.delete(id);
+    expired.set(id, now + timeoutMs);
+  }
+  return {
+    // -> komplette Original-Nachricht oder null (noch nicht
+    // komplett / ungueltig / verworfen).
+    push(msg, now = Date.now()) {
+      if (!snrOnlineIsPlainObject(msg)) return null;
+      if (msg.type === 'snapshot' || msg.type === 'to-lobby') {
+        return msg; // alte Einzel-Nachricht weiter akzeptieren
+      }
+      if (msg.type !== 'snapshot-chunk') return null;
+      const at = Number.isFinite(now) ? now : Date.now();
+      prune(at);
+      const { id, epoch, index, total, data } = msg;
+      if (typeof id !== 'string' || !snrSnapshotChunkIdRe.test(id) ||
+          !Number.isInteger(epoch) || epoch < 0 ||
+          !Number.isInteger(total) || total < 2 ||
+          total > SNAPSHOT_CHUNK_MAX_TOTAL ||
+          !Number.isInteger(index) || index < 0 || index >= total ||
+          typeof data !== 'string' || data.length === 0 ||
+          data.length > SNAPSHOT_CHUNK_MAX_CHARS) return null;
+      if (expired.has(id)) return null; // zu spaet, schon verworfen
+      let a = assemblies.get(id);
+      if (a && (a.epoch !== epoch || a.total !== total)) {
+        discard(id, at); return null;
+      }
+      if (!a) {
+        // Speicher-Deckel: aelteste Assembly deterministisch raus.
+        while (assemblies.size >= maxAssemblies) {
+          discard(assemblies.keys().next().value, at);
+        }
+        a = { epoch, total, parts: new Array(total).fill(null),
+          got: 0, firstAt: at };
+        assemblies.set(id, a);
+      }
+      if (a.parts[index] !== null) {
+        if (a.parts[index] === data) return null; // Duplikat
+        discard(id, at); return null; // Widerspruch
+      }
+      a.parts[index] = data;
+      a.got++;
+      if (a.got < total) return null;
+      // Fertige id kurz sperren: Duplikat-Chunks (z. B. ueber
+      // zweiten Broker) duerfen den Snapshot nicht erneut
+      // komplettieren und doppelt anwenden.
+      discard(id, at);
+      let full;
+      try { full = JSON.parse(a.parts.join('')); } catch { return null; }
+      if (!snrOnlineIsPlainObject(full) ||
+          (full.type !== 'snapshot' && full.type !== 'to-lobby') ||
+          (Number.isFinite(full.epoch) && (full.epoch | 0) !== epoch)) {
+        return null;
+      }
+      return full;
+    },
+    prune(now = Date.now()) {
+      prune(Number.isFinite(now) ? now : Date.now());
+    },
+    pendingCount: () => assemblies.size,
+  };
+}
+
 // Zustandsmaschine der Session. transition() gibt false zurück und ändert
 // nichts, wenn der Übergang nicht erlaubt ist.
 export const ONLINE_STATES = ['idle', 'connecting', 'waiting', 'connected', 'closed', 'error'];

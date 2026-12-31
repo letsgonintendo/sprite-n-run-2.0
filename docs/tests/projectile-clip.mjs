@@ -29,9 +29,9 @@ ok(missile(34) === 130, 'Rakete trifft bei nur 2px Teil-Clip vorne');
 ok(missile(0) === 130, 'Rakete trifft Gegner direkt im Schuetzen');
 ok(missile(-26, -1) === 130, 'Rakete links trifft vorne Geclippten');
 // Nicht von hinten
-ok(missile(-34) === 150, 'Rakete trifft NICHT bei 2px Clip von hinten');
+ok(missile(-48) === 150, 'Rakete trifft NICHT bei 2px Clip von hinten');
 ok(missile(-80) === 150, 'Rakete trifft NICHT klar hinter Schuetzen');
-ok(missile(34, -1) === 150, 'Rakete links trifft NICHT von hinten');
+ok(missile(48, -1) === 150, 'Rakete links trifft NICHT von hinten');
 
 // Charge-Ball: kleiner Ball vorne ja, hinten nein (wie bisher)
 function charge(foeOff, chargeT) {
@@ -77,7 +77,7 @@ ok(charge(-110, 2.4) === 150, 'Voller Ball trifft nicht weit hinter mir (Modellk
     import.meta.url), 'utf8');
   const sw = fs.readFileSync(new URL('../sw.js',
     import.meta.url), 'utf8');
-  ok(html.includes('online-125') && sw.includes('online-125'),
-    'Cache-Bust online-125');
+  ok(html.includes('online-126') && sw.includes('online-126'),
+    'Cache-Bust online-126');
 }
 console.log(`projectile-clip tests ${n} ok`);

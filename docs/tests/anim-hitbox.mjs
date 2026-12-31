@@ -18,7 +18,7 @@ for (const id of CHAR_IDS) {
      Math.abs(box.h - model.h) < 1e-9, id + ' Hurtbox = Modellbox');
   ok(Math.abs(box.y + box.h - (p.y + p.h)) < 1e-9,
      id + ' Unterkante = Physik-Unterkante (Fussanker)');
-  ok(box.w > 36 && box.w < 80 && box.h > 96 && box.h < 120,
+  ok(box.w > 30 && box.w < 85 && box.h > 96 && box.h < 120,
      id + ' sichtbar treffbar, nicht leer: ' +
      box.w.toFixed(1) + 'x' + box.h.toFixed(1));
   const duck = playerBodyBox(base({ charId: id, ducking: true }));

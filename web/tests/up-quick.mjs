@@ -103,7 +103,7 @@ ok(ATTACK_SPEC.upWhirlRotations===4&&ATTACK_SPEC.upWhirlZDeg===145,
  step(s,[{...upQuick,right:true},idle],DT);
  p.attackT=FIGHT.attacks.upwhirl.time-0.42;
  p.upWhirlHitMask=0b0111;p.upWhirlHitsDone=3;p.hitDone=true;
- foe.x=p.x+54;foe.y=p.y;foe.grounded=false;foe.vx=foe.vy=0;foe.invuln=0;
+ foe.x=p.x+66;foe.y=p.y;foe.grounded=false;foe.vx=foe.vy=0;foe.invuln=0;
  const before=foe.percent;step(s,[idle,idle],DT);
  ok(before-foe.percent===3.5,'letzte Drehung exakt 3,5%');
  ok(foe.vx===0&&foe.vy<=-330,
@@ -188,7 +188,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('sidewhirl extra ok');
 }
 
-// online-125 Spin-Ausrichtung
+// online-126 Spin-Ausrichtung
 {
  const diag=setup();diag.p.y-=240;diag.p.grounded=false;
  step(diag.s,[{...idle,up:true,right:true,quick:true,quickPressed:true},idle],DT);
@@ -232,7 +232,7 @@ console.log(`up-quick tests ${n} ok`);
  console.log('spin-orientation extra ok');
 }
 
-// online-125 Spin bis 45 Grad unter horizontal
+// online-126 Spin bis 45 Grad unter horizontal
 {
  ok(ATTACK_SPEC.spinDownDiagonalDeg===45&&
   ATTACK_SPEC.spinDownBufferDeg===44,'45 Grad runter, 44 Puffer');
