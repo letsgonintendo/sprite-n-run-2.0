@@ -1958,7 +1958,7 @@ function pickFairSpawns(grid, W, coins, sprites) {
   return picked;
 }
 function expandMap(m) {
-  if (m._expanded) return m; // idempotent (online-129)
+  if (m._expanded) return m; // idempotent (online-130)
   m._expanded = true;
   const W = m.width, old = m.grid;
   const grid = Array.from({ length: MAP_ROWS }, () => Array(W).fill('.'));

@@ -444,7 +444,7 @@ const ballUp = () => { // aktiver Up-Heavy-Ball im Aufstieg
 }
 console.log(`attack-spec tests ${n} ok`);
 
-// online-129 Hit-Feedback: Burst/Ring/Zahl skaliert mit
+// online-130 Hit-Feedback: Burst/Ring/Zahl skaliert mit
 // Schaden, rein visuell (Percent/Physics unveraendert).
 {
   const small=hitFxSpec(5), big=hitFxSpec(60), cap=hitFxSpec(999);
@@ -482,7 +482,7 @@ console.log(`attack-spec tests ${n} ok`);
      basic.includes('hitSquash')&&basic.includes('klingt sanft aus'),
     'Burst-Zeichnung + Hit-Squash + ausklingendes Schuetteln');
 }
-console.log(`hit-fx online-129 tests ok`);
+console.log(`hit-fx online-130 tests ok`);
 
 // Hitbox-Indikatoren entfernt (Leon): keine gestrichelte
 // gelbe Linie um Character, kein roter Rahmen bei Schlaegen;

@@ -2,7 +2,7 @@ import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'no
 let n=0; const ok=(c,m)=>{n++; if(!c) throw new Error(m)};
 const root=path.resolve(path.dirname(new URL(import.meta.url).pathname),'../..');
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-// docs/web Drift (online-129)
+// docs/web Drift (online-130)
 for(const f of fs.readdirSync(path.join(root,'docs/src')).filter(f=>f.endsWith('.js')))
   ok(hash(path.join(root,'docs/src',f))===hash(path.join(root,'web/src',f)),'drift src/'+f);
 for(const f of ['index.html','sw.js'])

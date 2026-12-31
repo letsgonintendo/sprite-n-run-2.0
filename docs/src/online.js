@@ -159,7 +159,7 @@ export function hashState(str) {
   return hash >>> 0;
 }
 
-// --- Snapshot-Chunking (online-129) -------------------------------------
+// --- Snapshot-Chunking (online-130) -------------------------------------
 // Grosse Snapshot-Nachrichten (>16 KB Zeichen JSON) werden in
 // 'snapshot-chunk'-Nachrichten mit hoechstens 12 KB Zeichen
 // (kodiertes JSON, inkl. Escaping) gesplittet, damit kein
@@ -167,8 +167,8 @@ export function hashState(str) {
 // und alte Einzel-Snapshots bleiben unveraendert (kompatibel).
 // Split ist deterministisch: gleiche Nachricht (+ gleiche id)
 // ergibt immer dieselben Chunks in derselben Reihenfolge.
-export const SNAPSHOT_CHUNK_THRESHOLD = 16384;
-export const SNAPSHOT_CHUNK_MAX_CHARS = 12000;
+export const SNAPSHOT_CHUNK_THRESHOLD = 8000; // Envelope-Budget online-130
+export const SNAPSHOT_CHUNK_MAX_CHARS = 7000;
 export const SNAPSHOT_CHUNK_TIMEOUT_MS = 10000;
 export const SNAPSHOT_CHUNK_MAX_TOTAL = 256;
 const snrSnapshotChunkIdRe = /^[A-Za-z0-9_-]{1,80}$/;
@@ -836,6 +836,7 @@ function snrMqttTransport(opts) {
     transportName: 'wss',
     send(str, urgent = false) {
       if (closed) return false;
+      if (queue.length > 200) queue.splice(0, queue.length - 200);
       queue.push(str);
       const flush = () => {
         flushTimer = null;
@@ -973,13 +974,21 @@ function snrCloudflareTransport(opts) {
     transportName: 'cloudflare',
     send(str, urgent = false) {
       if (closed) return false;
+      if (queue.length > 200) queue.splice(0, queue.length - 200);
       queue.push(str);
       const flush = () => {
         flushTimer = null;
         if (closed || !queue.length || ws.readyState !== 1) return;
-        const batch = queue.splice(0, queue.length);
-        try { ws.send(JSON.stringify(
-          { s: senderId, q: seq++, d: batch })); } catch {}
+        // Envelope-Budget (online-130): Worker verwirft >16384
+        // still; Batches so teilen, dass Envelope <=15000 bleibt.
+        while (queue.length) {
+          const batch = [queue.shift()];
+          while (queue.length && JSON.stringify(
+              { s: senderId, q: seq, d: [...batch, queue[0]] })
+              .length <= 15000) batch.push(queue.shift());
+          try { ws.send(JSON.stringify(
+            { s: senderId, q: seq++, d: batch })); } catch {}
+        }
       };
       if (urgent) {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
@@ -2563,7 +2572,7 @@ export function createDirectory(options = {}) {
       const deadline = Date.now() + (options.listWaitMs ?? 4500);
       while (bus.readyCount() === 0 && Date.now() < deadline)
         await new Promise(r => setTimeout(r, 150));
-      if (bus.readyCount() === 0) return null;
+      if (bus.readyCount() === 0) return registry.list().length ? registry.list() : null; // CF-Ergebnis behalten online-130
       const nonce = Math.random().toString(36).slice(2, 10);
       bus.subscribe('snr2/lobby-resp/' + nonce);
       bus.publish('snr2/lobby-query/' + nonce, 'list');
@@ -2575,6 +2584,9 @@ export function createDirectory(options = {}) {
     close() {
       if (heartbeat) clearInterval(heartbeat);
       heartbeat = null;
+      if (ownEntry && cfBase && typeof fetch === 'function')
+        fetch(cfBase + '/lobby/' + ownEntry.code,
+          { method: 'DELETE', headers: cfHeaders() }).catch(() => {});
       if (ownEntry && bus)
         bus.publish(mqttLobbyTopic(ownEntry.code), '', true);
       ownEntry = null;
