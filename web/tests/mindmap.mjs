@@ -30,7 +30,7 @@ for (const v of nodes)
 // Keine zwei Knoten exakt aufeinander
 const pos = new Set(nodes.map(v => v.x + ',' + v.y));
 ok(pos.size === nodes.length, 'Keine Knoten-Position doppelt');
-// Entzerrt (naechste Runde online-141): Knoten sind 188 px
+// Entzerrt (naechste Runde online-142): Knoten sind 188 px
 // breit, Zentren unter 70 px Abstand lagen sichtbar
 // uebereinander (kampf-grab/audit-p1 40 px, Versions-Spalte
 // 80 px Zeilenabstand bei langen Beschreibungen).
