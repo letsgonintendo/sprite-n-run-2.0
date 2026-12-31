@@ -2,8 +2,8 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import {frameForState,portraitFrameFor,CHAR_IDS,ASSET_VERSION,modelBoxFor,seqForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-192','Version');
-// Idle online-192: nur Frame 0, keine Zuckungen
+ok(ASSET_VERSION==='online-193','Version');
+// Idle online-193: nur Frame 0, keine Zuckungen
 for(const id of CHAR_IDS){
   ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0');
   ok([0,.5,1,2,5,10].every(t=>frameForState(id,'idle',t)===0),id+' Idle immer Frame 0');

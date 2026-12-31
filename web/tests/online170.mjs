@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-192','Version');
+ok(ASSET_VERSION==='online-193','Version');
 // Weniger Stop-Motion: ALLE Haupt-Animationen 16 Schritte,
 // keine Duplikate, Hitbox=Frame, Envelope neu gemessen.
 // Kontinuitaet: Zwischenbilder sind eigene Atlas-Posen
@@ -33,7 +33,7 @@ for(const id of CHAR_IDS){
  // Angriffe: 9 Zwischenbilder, Recovery-Auslauf Idle
  for(const st of ['ftilt','uppercut','upswing','neutralkick','charge']){
   const seq=seqForState(id,st),ib=ATTACK_INBETWEEN[id][st];
-  ok(seq[15]===(st==='charge'?29:0)&&seq.slice(0,15).every(f=>f>=96||(f>=seq[0]&&f<=seq[14])),id+' '+st+' nur eigene Bilder+Auslauf');
+  ok(seq[15]===(st==='charge'?29:0)&&seq.slice(0,15).every(f=>f>=96||(f>=({ftilt:30,uppercut:36,upswing:42,neutralkick:48,charge:24}[st]??seq[0])&&f<=({ftilt:35,uppercut:41,upswing:47,neutralkick:53,charge:29}[st]??seq[14]))),id+' '+st+' nur eigene Bilder+Auslauf');
   ok(ib.every(f=>f>=18),id+' '+st+' kein Idle/Run-Zwischenbild '+ib);
  }
  // Bewegung/Rest: 4 neue Zwischenbilder je State (171)
@@ -56,7 +56,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-192');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-193');
  // Duck-Fragmente bleiben draussen
  if(id==='mori'||id==='bollec')
   ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');

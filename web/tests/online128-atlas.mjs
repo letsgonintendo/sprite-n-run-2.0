@@ -18,5 +18,5 @@ const duck=modelBoxFor('cowboy','duck'),shield=modelBoxFor('cowboy','shield');
 ok(shield.h>=85,'cowboy shield guard not hat blob '+shield.h);
 ok(duck.h===54,'cowboy duck scaled');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("version:'online-192'"),'fullpower version');
+ok(art.includes("version:'online-193'"),'fullpower version');
 console.log('online128-atlas',n,'ok');

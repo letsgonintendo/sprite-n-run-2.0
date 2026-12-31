@@ -6,7 +6,7 @@ import { ASSET_VERSION, GAIT_LEG_LAYERS, GAIT_INBETWEEN,
   legLayersForState, TURN_SPEC, turnFrameFor }
   from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-192','Version online-192');
+ok(ASSET_VERSION==='online-193','Version online-193');
 // Zyklus: vorne -> hinten Stand, angewinkelt zurueck
 ok(LEG_STRIDE_CYCLE.map(x=>x.position).join()===
  'front,passing,back,return','Zykluspositionen');
