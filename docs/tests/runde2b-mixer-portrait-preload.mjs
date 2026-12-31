@@ -79,7 +79,7 @@ ok(art.includes("trimSilhouette(d.id + ':atlas', _af, trim, _pf)") &&
   'Render-Portrait mit Trim in Spielerfarbe');
 ok(art.includes('const ip = _cp ? {scaleY:1} : idlePose(t)') &&
    art.includes('IDLE_SPEC'),
-  'Render-Portrait Idle ruhig online-198 (idlePose, kein Zucken)');
+  'Render-Portrait Idle ruhig online-199 (idlePose, kein Zucken)');
 ok(!art.includes('Math.sin(t*3)*1.2'),
   'Generischer Portrait-Bob ersetzt');
 ok(PLAYER_TRIM.length === 4 && CHAR_ANIM.leon.idleBob > 0,
@@ -96,7 +96,7 @@ ok(menus.includes('performance.now():Date.now())/1000);'),
 
 // --- Preload Atlas/BG gewaehlte Map/Charaktere ---
 const srcs = matchAssetSrcs('flowers', ['leon', 'mori', 'leon', 'nope']);
-ok(srcs.includes('assets/bg/meadow.webp?v=online-198'), 'BG der Map (flowers->meadow)');
+ok(srcs.includes('assets/bg/meadow.webp?v=online-199'), 'BG der Map (flowers->meadow)');
 ok(srcs.some(s=>s.startsWith('assets/chars/leon-atlas.webp')) &&
    srcs.some(s=>s.startsWith('assets/chars/mori-atlas.webp')) &&
    !srcs.some(s=>/assets\/chars\/(leon|mori)\.webp/.test(s)),
@@ -106,7 +106,7 @@ ok(matchAssetSrcs(null, []).length === 0 &&
    matchAssetSrcs('gibtsnicht', ['can']).length === 1,
   'Random/unbekannte Map: nur Charaktere');
 ok(preloadMatchAssets({ deco: 'underground', characters: ['can'] })
-  .includes('assets/bg/underground.webp?v=online-198'),
+  .includes('assets/bg/underground.webp?v=online-199'),
   'preloadMatchAssets liefert BG-Src (Node: kein Laden)');
 ok(menus.includes('preloadSelectionAssets(); // gespeicherte Auswahl') &&
    menus.includes('preloadSelectionAssets(cfg.course, chars)'),

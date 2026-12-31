@@ -2371,7 +2371,7 @@ export function blockRuleViolations(map) {
 export const mapByName = name => MAPS.find(m => m.name === name || m.id === name) || MAPS[0];
 
 // ============================================================
-// Map Editor / Mods (Leon online-198): Registry ist die eine
+// Map Editor / Mods (Leon online-199): Registry ist die eine
 // Quelle fuer Editor-Tools. Jedes neue Element/Asset wird
 // hier registriert und erscheint automatisch in der Palette,
 // statt dass der Editor eine zweite hartkodierte Liste pflegt.
@@ -2698,7 +2698,7 @@ const normalizeShape = sh => ({
     .filter(e => EFFECT_TYPES.includes(e)),
 });
 export const MAP_EDITOR_SPEC = Object.freeze({
-  version: 'online-198', floorToggle: true,
+  version: 'online-199', floorToggle: true,
   platformKeepRatio: 0.55, unlimitedBackgroundLayers: true,
   registryPalette: true, customCharacters: true,
   dataOnlyMods: true, scriptMods: false, blenderLayout: true,

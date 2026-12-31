@@ -1,4 +1,4 @@
-// online-198: Lauf/Sprint langsamer, Arme weniger stark
+// online-199: Lauf/Sprint langsamer, Arme weniger stark
 // angewinkelt, hinten staerker, Unterarm ab horizontal
 // dreht nach vorne statt stark hochzugehen.
 import assert from 'node:assert';
@@ -10,7 +10,7 @@ const root=new URL('../',import.meta.url).pathname;
 const basic=fs.readFileSync(root+'src/basic.js','utf8');
 const menus=fs.readFileSync(root+'src/menus.js','utf8');
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-198','Version online-198');
+ok(ASSET_VERSION==='online-199','Version online-199');
 ok(LEON_ANIM_FPS.run===16&&LEON_ANIM_FPS.sprint===20&&
    LEON_ANIM_FPS.run<21.33&&LEON_ANIM_FPS.sprint<26.67,
   'Gangzyklus langsamer als online-194');

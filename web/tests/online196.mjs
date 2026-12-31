@@ -11,7 +11,7 @@ const basic = fs.readFileSync(root + 'src/basic.js', 'utf8');
 const editor = fs.readFileSync(root + 'src/editor.js', 'utf8');
 const html = fs.readFileSync(root + 'index.html', 'utf8');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
-ok(MAP_EDITOR_SPEC.version === 'online-198', 'Version');
+ok(MAP_EDITOR_SPEC.version === 'online-199', 'Version');
 for (const map of MAPS) {
   const off = applyMapOptions(map, { floorOff: true });
   ok(!off.grid.at(-1).includes('#') && !off.grid.at(-2).includes('#'),

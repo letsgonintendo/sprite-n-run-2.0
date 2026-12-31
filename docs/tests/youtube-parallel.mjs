@@ -32,7 +32,7 @@ ok(menus.includes('youtubeMiniPos')&&menus.includes('setPointerCapture'),
   'Verschiebbar + Position gespeichert');
 ok(html.includes('id="youtubeToggle"')&&html.includes('▶ YouTube')&&
    css.includes('.youtube-toggle{position:fixed;z-index:120'),
-  'YouTube-Knopf vorhanden, standardmaessig versteckt (online-198)');
+  'YouTube-Knopf vorhanden, standardmaessig versteckt (online-199)');
 ok(html.includes('id="youtubeMiniForm"')&&html.includes('id="youtubePaste"')&&
    html.includes('letztes Video')&&menus.includes('selection.youtubeUrl'),
   'Ein Tap: Panel, Link einfuegen, letztes Video');
@@ -96,7 +96,7 @@ ok(menus.includes('selection.youtubeMiniPos=clean')&&
 ok(css.includes('z-index:120;pointer-events:auto!important')&&
    css.includes('.youtube-mini{position:fixed;z-index:119'),
   'Knopf/Panel ueber Chat- und Touch-Overlays');
-ok(html.includes('online-198'),'cache online-165');
+ok(html.includes('online-199'),'cache online-165');
 
 // online-130: Video verrutschte horizontal (Landscape).
 // Geometrie-Funktion echt ausfuehren: Portrait/Landscape,
@@ -133,6 +133,6 @@ ok(menus.includes("addEventListener('orientationchange'")&&
 ok(css.includes('left:12px;right:12px;top:12px;bottom:12px')&&
    css.includes('margin:0;border:0;background:#000;transform:none'),
   'Letterbox-Flaeche zentriert, kein Transform-Versatz');
-ok(html.includes('online-198'),'cache online-165');
+ok(html.includes('online-199'),'cache online-165');
 
 console.log(`youtube-parallel: ${n} checks ok`);

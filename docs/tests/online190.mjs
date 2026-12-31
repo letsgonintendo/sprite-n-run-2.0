@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import {ASSET_VERSION,seqForState,gaitBobFor,GAIT_SPEC,GAIT_BOB_SPEC,LEON_ANIM_FPS,CHAR_FRAME_BOX} from '../src/art.js';
 import {FIGHT,NEUTRAL_KICK_SPEC,neutralKickPose,makePlayer,moveDataFor} from '../src/basic.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-198','Version');
+ok(ASSET_VERSION==='online-199','Version');
 // Lauf: immer ein Fuss am Boden, keine Flugphase
 for(let u=0;u<16;u+=0.25)ok(gaitBobFor('run',u/LEON_ANIM_FPS.run).dy===0,'Run dy nie <0 u='+u);
 ok(GAIT_SPEC.run.flightPhase===false&&GAIT_SPEC.run.alwaysOneFootGround&&GAIT_SPEC.run.noPunch,'Run Spec');

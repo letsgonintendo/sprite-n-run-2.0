@@ -1,4 +1,4 @@
-// Sprite N Run 2.0 – Map-/Charakter-/Mod-Editor (online-198).
+// Sprite N Run 2.0 – Map-/Charakter-/Mod-Editor (online-199).
 // DOM-Overlay, komplett eigenstaendig (Styles kommen aus diesem
 // Modul, styles.css bleibt unberuehrt). Die Palette wird live aus
 // der Registry in maps.js gebaut: jedes dort registrierte
@@ -11,14 +11,14 @@ import {
   registerAssetElements, normalizeCustomMap,
   normalizeCustomCharacter, validateModPackage,
   logicalSpawnsForMap, applyMapOptions,
-} from './maps.js?v=online-198';
+} from './maps.js?v=online-199';
 
 const LS_MAPS = 'snr2-customMaps';
 const LS_CHARS = 'snr2-customCharacters';
 const LS_MODS = 'snr2-mods';
 const LS_DRAFT = 'snr2-editorDraft';
 const CELL = 16; // Canvas-Backingstore: Pixel je Tile
-// Vorschau-Verhaeltnisse (Leon online-198): oben im
+// Vorschau-Verhaeltnisse (Leon online-199): oben im
 // Viewport, standardmaessig 16:9 gelockt. Manuelle
 // Aufloesung wird auf ganze Pixel heruntergerechnet,
 // ab .5 nach oben, darunter nach unten (round half up).
@@ -53,6 +53,15 @@ export function previewResolutionFor({ ratio = '16:9',
   return { ratio: r, locked: !!locked, width: w, height: h,
     displayWidth, displayHeight };
 }
+export const EDITOR_DRAW_OVERLAY_SPEC=Object.freeze({
+ overlay:true,drawSliders:true,magnifierTapToPlace:true,
+ magnifierDragPlace:true,magnifierPinchResize:true,
+ symbols:Object.freeze(['draw','erase','switch-object','magnifier']),
+ greyedWhileDrawing:true,coloredWhenTapped:true,
+ objectListPreview:true,tapObjectThenDraw:true});
+export function magnifierPinchSize(startSize,startDist,dist){
+ if(!(startDist>0)||!(dist>0))return clamp(Math.round(startSize)||190,110,420);
+ return clamp(Math.round(startSize*dist/startDist),110,420);}
 const ANIM_SLOTS = [
   ['idle', 'Idle (Stehen)'], ['run', 'Run (Laufen)'],
   ['sprint', 'Sprint'], ['jump', 'Jump (Springen)'],
@@ -583,7 +592,7 @@ const state = {
     strokeWidth: .18, opacity: 1, pixelSize: .25,
     physics: 'none', effect: '' },
   hitboxShape: 'rect',
-  magnifier: { on: true, shape: 'circle', zoom: 5, size: 190 },
+  magnifier: { on: true, shape: 'circle', zoom: 5, size: 190, x: null, y: null, placing: false },
   timeline: { time: 0, playing: false, anim: 'idle',
     duration: 10 },
   polygonDraft: null, shapeDraft: null,
@@ -794,7 +803,7 @@ const CSS = `
 #snr2MapEditor .ed-viewport-tools input{min-height:40px}
 #snr2MapEditor .ed-canvas-wrap{position:relative}
 #snr2MapEditor canvas.ed-magnifier{position:absolute;right:10px;
- top:10px;pointer-events:none;border:3px solid #f5a623;
+ top:10px;pointer-events:auto;touch-action:none;cursor:move;border:3px solid #f5a623;
  background:#071426;image-rendering:pixelated;z-index:5}
 #snr2MapEditor canvas.ed-magnifier.circle{border-radius:50%}
 #snr2MapEditor canvas.ed-magnifier.rect{border-radius:8px}
@@ -822,6 +831,22 @@ const CSS = `
  border-color:#25b765}
 #snr2MapEditor .ed-playhead{position:absolute;top:0;bottom:0;
  width:2px;background:#ff4f7b;pointer-events:none}
+#snr2MapEditor .ed-draw-overlay{position:absolute;left:10px;top:10px;z-index:7;
+ max-width:min(430px,calc(100% - 20px));background:rgba(20,20,20,.88);
+ border:1px solid #666;border-radius:12px;padding:8px;display:grid;gap:7px}
+#snr2MapEditor .ed-draw-overlay.drawing{filter:grayscale(1);opacity:.45;pointer-events:none}
+#snr2MapEditor .ed-overlay-symbols{display:flex;gap:6px;flex-wrap:wrap}
+#snr2MapEditor .ed-overlay-symbols button{min-width:52px;min-height:52px;font-size:24px;padding:4px}
+#snr2MapEditor .ed-overlay-symbols button[data-tool=draw]{background:#14532d;border-color:#25b765}
+#snr2MapEditor .ed-overlay-symbols button[data-tool=erase]{background:#6e1f2a;border-color:#ff6b81}
+#snr2MapEditor .ed-overlay-symbols button[data-tool=switch]{background:#5b21b6;border-color:#a78bfa}
+#snr2MapEditor .ed-overlay-symbols button[data-tool=magnifier]{background:#7a4a12;border-color:#f5a623}
+#snr2MapEditor .ed-overlay-sliders{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:13px}
+#snr2MapEditor .ed-object-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:3px;max-width:100%}
+#snr2MapEditor .ed-object-strip button{flex:0 0 auto;display:grid;justify-items:center;gap:2px;min-width:64px;max-width:86px;padding:5px;font-size:11px;background:#16324f}
+#snr2MapEditor .ed-object-strip button[aria-pressed=true]{background:#b26a00;border-color:#ffb703;color:#fff}
+#snr2MapEditor .ed-object-strip img{width:34px;height:34px;object-fit:contain}
+#snr2MapEditor .ed-object-strip .obj-icon{font-size:28px;line-height:34px}
 @media (max-width:1180px){
  #snr2MapEditor .ed-main{grid-template-columns:250px minmax(0,1fr);
   grid-template-areas:"outliner viewport" "properties properties"}
@@ -1062,6 +1087,23 @@ function buildEditor() {
   magnifier.width = 190; magnifier.height = 190;
   magnifier.setAttribute('aria-label', 'Lupe, vergrößerte Pixel');
   canvasWrap.appendChild(magnifier);
+  const drawOverlay=document.createElement('div');
+  drawOverlay.id='edDrawOverlay';drawOverlay.className='ed-draw-overlay';
+  drawOverlay.setAttribute('aria-label','Zeichen-Overlay');
+  drawOverlay.innerHTML=`
+   <div class="ed-overlay-symbols">
+    <button type="button" data-tool="draw" title="Zeichnen" aria-label="Zeichnen">✏️</button>
+    <button type="button" data-tool="erase" title="Radieren" aria-label="Radieren">⌫</button>
+    <button type="button" data-tool="switch" title="Objekt wechseln" aria-label="Objekt wechseln">⇄</button>
+    <button type="button" data-tool="magnifier" title="Lupe antippen, dann Platz antippen" aria-label="Lupe platzieren">🔍</button>
+   </div>
+   <div class="ed-overlay-sliders">
+    <label for="edOverlayStroke">Strich</label><input type="range" id="edOverlayStroke" min="0.02" max="3" step="0.02" value="0.18"><span>✏️</span>
+    <label for="edOverlayMagZoom">Lupe +</label><input type="range" id="edOverlayMagZoom" min="2" max="14" step="0.5" value="5"><span>🔍</span>
+    <label for="edOverlayMagSize">Lupe groß</label><input type="range" id="edOverlayMagSize" min="110" max="420" step="5" value="190"><span>⤢</span>
+   </div>
+   <div class="ed-object-strip" id="edObjectStrip" aria-label="Objektliste Vorschau, antippen und zeichnen"></div>`;
+  canvasWrap.appendChild(drawOverlay);
   side.prepend(areaLabel('Properties'));
   const shapeDetails = document.createElement('details');
   shapeDetails.className = 'ed-panel'; shapeDetails.open = true;
@@ -1137,6 +1179,10 @@ function buildEditor() {
     previewWidth: q('edPreviewWidth'),
     previewHeight: q('edPreviewHeight'),
     previewResult: q('edPreviewResult'),
+    drawOverlay: q('edDrawOverlay'), objectStrip: q('edObjectStrip'),
+    overlayStroke: q('edOverlayStroke'),
+    overlayMagZoom: q('edOverlayMagZoom'),
+    overlayMagSize: q('edOverlayMagSize'),
   };
   for (const d of PHYSICS_DEFS) {
     const o = document.createElement('option');
@@ -1246,8 +1292,33 @@ function setTool(tool) {
       if (first) state.paletteId = first.id;
     }
   }
-  renderTools(); renderPalette(); autosaveDraft();
+  renderTools(); renderPalette(); renderDrawOverlay(); autosaveDraft();
 }
+let overlayDrawing=false;
+function setOverlayDrawing(on){overlayDrawing=!!on;
+ refs.drawOverlay?.classList.toggle('drawing',overlayDrawing);}
+function renderDrawOverlay(){
+ if(!refs.drawOverlay)return;
+ refs.drawOverlay.querySelectorAll('[data-tool]').forEach(b=>{
+  const id=b.dataset.tool;
+  b.setAttribute('aria-pressed',String(
+   id==='magnifier'?!!state.magnifier.placing:state.tool===id));});
+ if(refs.overlayStroke)refs.overlayStroke.value=state.draw.strokeWidth;
+ if(refs.overlayMagZoom)refs.overlayMagZoom.value=state.magnifier.zoom;
+ if(refs.overlayMagSize)refs.overlayMagSize.value=state.magnifier.size;
+ if(!refs.objectStrip)return;
+ refs.objectStrip.textContent='';
+ for(const def of mapElementPalette()){
+  const b=el('button',null,'ed-object-preview');b.type='button';
+  b.title=def.label+' antippen, dann zeichnen/setzen';
+  b.setAttribute('aria-pressed',String(state.paletteId===def.id));
+  const src=safeImageSrc(state.assetData[def.id])||safeImageSrc(def.asset);
+  if(src){const img=el('img');img.src=src;img.alt='';b.appendChild(img);}
+  else b.appendChild(el('span',def.icon||'◆','obj-icon'));
+  b.appendChild(el('span',def.label));
+  b.addEventListener('click',()=>{selectPalette(def);
+   setStatus((def.icon||'')+' '+def.label+' gewählt – jetzt zeichnen/setzen.');});
+  refs.objectStrip.appendChild(b);}}
 function renderPalette() {
   refs.palette.textContent = '';
   const groups = new Map();
@@ -1292,7 +1363,7 @@ function selectPalette(def) {
       'in die Map tippen/klicken. Physics/Effekt-Block ' +
       'draufziehen geht auch.');
   }
-  renderTools(); renderPalette(); autosaveDraft();
+  renderTools(); renderPalette(); renderDrawOverlay(); autosaveDraft();
 }
 
 // ---------- Objekte, Physics/Effekt-Stack, Formen ----------
@@ -2407,10 +2478,14 @@ function drawMagnifier() {
   mag.style.display = on ? 'block' : 'none';
   if (!on) return;
   const size = clamp(Math.round(state.magnifier.size) || 190,
-    110, 320);
+    110, 420);
   if (mag.width !== size) { mag.width = size; mag.height = size; }
   mag.style.width = size + 'px';
   mag.style.height = size + 'px';
+  if(Number.isFinite(state.magnifier.x)){
+   mag.style.left=state.magnifier.x+'px';mag.style.right='auto';
+   mag.style.top=(state.magnifier.y||0)+'px';}
+  else{mag.style.left='auto';mag.style.right='10px';mag.style.top='10px';}
   mag.className = 'ed-magnifier ' + state.magnifier.shape;
   const ctx = mag.getContext('2d');
   const center = state.hoverPoint ||
@@ -2859,6 +2934,16 @@ function bindCanvas() {
   });
   cv.addEventListener('pointerdown', ev => {
     ev.preventDefault();
+    if(state.magnifier.placing){
+      const wrap=refs.canvasBox.parentElement.getBoundingClientRect();
+      const size=clamp(state.magnifier.size||190,110,420);
+      state.magnifier.x=clamp(ev.clientX-wrap.left-size/2,0,Math.max(0,wrap.width-size));
+      state.magnifier.y=clamp(ev.clientY-wrap.top-size/2,0,Math.max(0,wrap.height-size));
+      state.magnifier.placing=false;state.magnifier.on=true;
+      renderDrawOverlay();drawMap();autosaveDraft();
+      setStatus('🔍 Lupe platziert. Zwei Finger auf der Lupe = kleiner/größer ziehen.');
+      return;}
+    setOverlayDrawing(true);
     cv.focus();
     const c = cellFromEvent(ev);
     state.cursor = { x: c.x, y: c.y };
@@ -3007,6 +3092,7 @@ function bindCanvas() {
     drawMap();
   });
   const end = () => {
+    setOverlayDrawing(false);
     if (!drag) return;
     const mode = drag.mode;
     drag = null;
@@ -3025,6 +3111,7 @@ function bindCanvas() {
   };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', () => {
+    setOverlayDrawing(false);
     drag = null; state.shapeDraft = null; drawMap();
   });
   cv.addEventListener('pointerleave', () => {
@@ -3942,7 +4029,7 @@ function renderAll() {
     syncObjectStacks();
   }
   syncDrawControls();
-  renderTools(); renderPalette(); renderPhysicsList();
+  renderTools(); renderPalette(); renderDrawOverlay(); renderPhysicsList();
   renderEffectsList(); renderOutliner(); drawMap();
   renderElementProps(); renderObjectProps(); renderShapeProps();
   renderLayers(); renderCharacter(); renderTimeline();
@@ -4018,12 +4105,84 @@ function bindEvents(q) {
     state.magnifier.zoom = clamp(
       num(refs.magnifierZoom.value, 5), 2, 14);
     state.magnifier.size = clamp(
-      num(refs.magnifierSize.value, 190), 110, 320);
+      num(refs.magnifierSize.value, 190), 110, 420);
     drawMap(); autosaveDraft();
   };
   for (const input of [refs.magnifierOn, refs.magnifierShape,
       refs.magnifierZoom, refs.magnifierSize])
     input.addEventListener('input', magnifierChanged);
+  refs.magnifierSize.max=420;
+  refs.drawOverlay?.querySelectorAll('[data-tool]').forEach(b=>{
+   b.addEventListener('click',()=>{
+    const id=b.dataset.tool;
+    if(id==='draw')setTool('draw');
+    else if(id==='erase')setTool('erase');
+    else if(id==='switch'){
+      const list=mapElementPalette();
+      const i=list.findIndex(d=>d.id===state.paletteId);
+      selectPalette(list[(i+1)%list.length]);}
+    else if(id==='magnifier'){
+      state.magnifier.on=true;
+      state.magnifier.placing=!state.magnifier.placing;
+      if(refs.magnifierOn)refs.magnifierOn.checked=true;
+      renderDrawOverlay();drawMap();
+      setStatus(state.magnifier.placing?
+       '🔍 Lupe antippen: jetzt Stelle in der Map antippen.':
+       '🔍 Lupe platzieren aus.');}});});
+  refs.overlayStroke?.addEventListener('input',()=>{
+   state.draw.strokeWidth=clamp(num(refs.overlayStroke.value,.18),.02,3);
+   if(refs.strokeWidth)refs.strokeWidth.value=state.draw.strokeWidth;
+   setTool('draw');autosaveDraft();});
+  refs.overlayMagZoom?.addEventListener('input',()=>{
+   state.magnifier.zoom=clamp(num(refs.overlayMagZoom.value,5),2,14);
+   state.magnifier.on=true;
+   if(refs.magnifierZoom)refs.magnifierZoom.value=state.magnifier.zoom;
+   drawMap();autosaveDraft();});
+  refs.overlayMagSize?.addEventListener('input',()=>{
+   state.magnifier.size=clamp(num(refs.overlayMagSize.value,190),110,420);
+   state.magnifier.on=true;
+   if(refs.magnifierSize)refs.magnifierSize.value=state.magnifier.size;
+   drawMap();autosaveDraft();});
+  // Lupe ziehen + Zwei-Finger kleiner/groesser (Pinch)
+  const magPointers=new Map();let magPinch=null,magDrag=null;
+  refs.magnifier?.addEventListener('pointerdown',ev=>{
+   ev.preventDefault();ev.stopPropagation();
+   try{refs.magnifier.setPointerCapture(ev.pointerId);}catch{}
+   magPointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+   if(magPointers.size===2){
+     const pts=[...magPointers.values()];
+     magPinch={dist:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),
+      size:state.magnifier.size};magDrag=null;}
+   else magDrag={x:ev.clientX,y:ev.clientY,
+     mx:Number.isFinite(state.magnifier.x)?state.magnifier.x:
+       refs.magnifier.offsetLeft,
+     my:Number.isFinite(state.magnifier.y)?state.magnifier.y:
+       refs.magnifier.offsetTop};});
+  refs.magnifier?.addEventListener('pointermove',ev=>{
+   if(!magPointers.has(ev.pointerId))return;
+   ev.preventDefault();
+   magPointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+   if(magPointers.size>=2&&magPinch){
+     const pts=[...magPointers.values()];
+     const dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+     state.magnifier.size=magnifierPinchSize(
+       magPinch.size,magPinch.dist,dist);
+     if(refs.magnifierSize)refs.magnifierSize.value=state.magnifier.size;
+     if(refs.overlayMagSize)refs.overlayMagSize.value=state.magnifier.size;
+     drawMap();return;}
+   if(magDrag){
+     const wrap=refs.canvasBox.parentElement;
+     const size=clamp(state.magnifier.size||190,110,420);
+     state.magnifier.x=clamp(magDrag.mx+ev.clientX-magDrag.x,0,
+       Math.max(0,wrap.clientWidth-size));
+     state.magnifier.y=clamp(magDrag.my+ev.clientY-magDrag.y,0,
+       Math.max(0,wrap.clientHeight-size));
+     drawMap();}});
+  const magEnd=ev=>{magPointers.delete(ev.pointerId);
+   if(magPointers.size<2)magPinch=null;
+   if(!magPointers.size){magDrag=null;autosaveDraft();}};
+  refs.magnifier?.addEventListener('pointerup',magEnd);
+  refs.magnifier?.addEventListener('pointercancel',magEnd);
   refs.tlPlay.addEventListener('click', () =>
     setTimelinePlaying(!state.timeline.playing));
   refs.tlTime.addEventListener('input', () => {

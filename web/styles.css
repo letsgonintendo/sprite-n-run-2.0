@@ -4910,7 +4910,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .title-prompt,.title-sub{margin:2px 0;font-size:13px!important}
 }
 
-/* YouTube Mode (Leon online-198): Knopf standardmaessig
+/* YouTube Mode (Leon online-199): Knopf standardmaessig
    ausgeblendet, nur bei YouTube Mode An sichtbar. */
    Spiel-Touch daneben frei. */
 .youtube-toggle{position:fixed;z-index:120;pointer-events:auto!important;visibility:visible!important;opacity:1!important;left:calc(10px + var(--safe-l,0px));

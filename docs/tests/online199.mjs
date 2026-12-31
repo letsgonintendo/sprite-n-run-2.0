@@ -1,0 +1,20 @@
+import {readFileSync} from 'node:fs';
+import {EDITOR_DRAW_OVERLAY_SPEC,magnifierPinchSize} from '../src/editor.js';
+import {GAIT_ARM_SPEC,gaitArmPose,sprintArmSwingFor,ONE_BODY_ANIM_SPEC} from '../src/art.js';
+let n=0;const ok=(c,m)=>{n++;if(!c)throw new Error(m)};
+ok(EDITOR_DRAW_OVERLAY_SPEC.overlay&&EDITOR_DRAW_OVERLAY_SPEC.drawSliders,'overlay sliders');
+ok(EDITOR_DRAW_OVERLAY_SPEC.magnifierTapToPlace&&EDITOR_DRAW_OVERLAY_SPEC.magnifierPinchResize,'lupe tap pinch');
+ok(EDITOR_DRAW_OVERLAY_SPEC.greyedWhileDrawing&&EDITOR_DRAW_OVERLAY_SPEC.coloredWhenTapped,'grey colored');
+ok(EDITOR_DRAW_OVERLAY_SPEC.objectListPreview&&EDITOR_DRAW_OVERLAY_SPEC.tapObjectThenDraw,'object preview');
+ok(magnifierPinchSize(190,100,200)===380,'pinch bigger');
+ok(magnifierPinchSize(190,100,50)===110,'pinch smaller clamp');
+const ed=readFileSync(new URL('../src/editor.js',import.meta.url),'utf8');
+for(const t of ['edDrawOverlay','edObjectStrip','data-tool="erase"','data-tool="switch"','setOverlayDrawing(true)','magPointers.size===2','Lupe platziert'])
+ ok(ed.includes(t),'editor '+t);
+const runF=gaitArmPose(1,0),runB=gaitArmPose(-1,0);
+const sprF=gaitArmPose(1,1),sprB=gaitArmPose(-1,1);
+ok(Math.abs(sprF.hand.x-sprB.hand.x)>Math.abs(runF.hand.x-runB.hand.x)*1.8,'sprint arms much further');
+ok(sprintArmSwingFor(0.2).handTravel>=GAIT_ARM_SPEC.sprint.handTravelMin,'sakurai travel');
+ok(GAIT_ARM_SPEC.sprint.sakuraiExaggerated&&GAIT_ARM_SPEC.sprint.oneBody,'sakurai one body');
+ok(ONE_BODY_ANIM_SPEC.bodies===1&&ONE_BODY_ANIM_SPEC.arms===2&&ONE_BODY_ANIM_SPEC.legs===2,'one body');
+console.log('online199-overlay-sprint-arms',n,'ok');

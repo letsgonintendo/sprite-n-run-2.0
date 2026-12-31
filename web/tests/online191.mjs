@@ -15,7 +15,7 @@ function setup(){const s=makeState('2p',{enemyCount:0});
  for(let i=0;i<40;i++)step(s,[idle,idle],DT);
  const p=s.players[0]; p.x=400;p.face=1;p.vx=p.vy=0;
  s.players[1].x=1100;s.sprite.active=false;return{s,p};}
-ok(ASSET_VERSION==='online-198','Version online-198');
+ok(ASSET_VERSION==='online-199','Version online-199');
 ok(FASTFALL_SPEC.quickDelayFrames===4&&
  Math.abs(FASTFALL_SPEC.quickDelaySeconds-4/60)<1e-12,
  'Fastfall-Fenster exakt 4 Frames bei 60 Hz');

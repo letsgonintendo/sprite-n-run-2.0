@@ -1,4 +1,4 @@
-// online-198: YouTube-Knopf standardmaessig ausgeblendet,
+// online-199: YouTube-Knopf standardmaessig ausgeblendet,
 // eigene Einstellungs-Kategorie YouTube Mode mit An/Aus-Toggle.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ ok(html.includes('standardmäßig aus')&&
    html.includes('Einstellungen → YouTube Mode'),
   'Erklaerung in Kategorie und Audio');
 console.log(`online194: ${n} checks ok`);
-// Bein-Korrektur online-198 (gleiche Version)
+// Bein-Korrektur online-199 (gleiche Version)
 import { seqForState, gaitLegLayersFor, GAIT_LEG_LAYERS }
   from '../src/art.js';
 ok(seqForState('leon','run').length===32&&
