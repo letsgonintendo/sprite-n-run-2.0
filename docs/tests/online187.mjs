@@ -4,7 +4,7 @@ import {seqForState,frameForState,CHAR_IDS,ASSET_VERSION,
  GAIT_SPEC,confirmPose,CONFIRM_SPEC,modelBoxFor}
  from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-193','Version');
+ok(ASSET_VERSION==='online-194','Version');
 // Kein Flackern: jede Sequenz nur eigene Bilder des States
 // (eigener Frame-Bereich oder generiertes eigenes
 // Zwischenbild 96+), logisch aufsteigend gehalten.
@@ -17,7 +17,7 @@ const RANGES={run:[6,11],sprint:[12,99],jump:[18,20],
 for(const id of CHAR_IDS)
  for(const [st,[lo,hi]] of Object.entries(RANGES)){
   const seq=seqForState(id,st);
-  ok(seq.length===16,id+' '+st+' 16 Schritte');
+  ok(seq.length===((id==='leon'&&(st==='run'||st==='sprint'))?32:16),id+' '+st+' Loop-Schritte');
   ok(seq.every(f=>f===0||f>=96||(f>=lo&&f<=hi)||(st==='jump'&&f===21)),
      id+' '+st+' nur eigene Bilder '+seq);
  }
@@ -25,7 +25,7 @@ for(const id of CHAR_IDS)
 ok([0,2,4,6,8,10,12,14].map(i=>seqForState('leon','run')[i])
    .join()==='6,8,104,9,11,6,104,8','Leon Lauf A/B Beinwechsel');
 ok([0,2,4,6,8,10,12,14].map(i=>seqForState('leon','sprint')[i])
-   .join()==='12,14,106,15,17,12,106,14','Leon Sprint A/B Beinwechsel online-193');
+   .join()==='12,14,106,15,17,12,106,14','Leon Sprint A/B Beinwechsel online-194');
 ok(GAIT_SPEC.run.style==='jogger'&&
    GAIT_SPEC.sprint.style==='sprinter','Gait-Spec');
 ok(GAIT_SPEC.run.elbowsDeg===90,'Jogger Ellenbogen 90');

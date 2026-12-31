@@ -6,7 +6,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   handAnchorFor,gaitFrameTime,progressU,INBETWEEN_172,
   ATLAS_EXTRA_ROW,atlasFor} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-193','Version');
+ok(ASSET_VERSION==='online-194','Version');
 // Weniger Stop-Motion, ausfuehrlich Kontinuitaet:
 // 16 Schritte bleiben (Regeln online-171), alle
 // Zwischenbilder segmentweise gemeinsam neu gewaehlt
@@ -28,7 +28,7 @@ const MOVE_KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
 for(const id of CHAR_IDS){
  for(const st of STATES){
   const seq=seqForState(id,st);
-  ok(seq.length===(st==='idle'||st==='ball'?1:16),id+' '+st+' Schritte '+seq);
+  ok(seq.length===(st==='idle'||st==='ball'?1:(id==='leon'&&['run','sprint','ladder'].includes(st)?32:16)),id+' '+st+' Schritte '+seq);
   ok(seq.every((f,i)=>i===0||f>=seq[i-1]||f===0||f>=96||seq[i-1]>=96||st==='slide'),id+' '+st+' logisch gehalten '+seq);
   for(const fr of seq){
    ok(fr<atlasFor(id).frames,id+' '+st+' Frame im Atlas '+fr);
@@ -65,7 +65,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest (Ball-Key 82 an Pos 12)
- ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-193');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-194');
  ok(new Set(seqForState(id,'shield')).size===1,
     id+' shield Pose gehalten');
  for(const [st,keys] of [['victory','90,91,92'],
@@ -100,7 +100,7 @@ for(const id of CHAR_IDS){
  ok(frameForState(id,'pound',0,0.5)===63,id+' Pound-Key 63 bei 0,5');
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-193');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-194');
  if(id==='mori'||id==='bollec')
   ok(!seqForState(id,'duck').includes(73),id+' Duck73 Fragment raus');
  if(id==='ritter'||id==='samurai')

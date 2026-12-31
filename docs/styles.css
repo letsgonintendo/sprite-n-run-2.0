@@ -4910,7 +4910,8 @@ select.menu-input, .lobby-filters select, .voice-row select {
   .title-prompt,.title-sub{margin:2px 0;font-size:13px!important}
 }
 
-/* YouTube parallel (Leon): sichtbarer Knopf, kleines Fenster,
+/* YouTube Mode (Leon online-194): Knopf standardmaessig
+   ausgeblendet, nur bei YouTube Mode An sichtbar. */
    Spiel-Touch daneben frei. */
 .youtube-toggle{position:fixed;z-index:120;pointer-events:auto!important;visibility:visible!important;opacity:1!important;left:calc(10px + var(--safe-l,0px));
   top:calc(64px + var(--safe-t,0px));min-height:44px;padding:0 16px;
@@ -4919,6 +4920,7 @@ select.menu-input, .lobby-filters select, .voice-row select {
   font:900 16px inherit;box-shadow:0 4px 16px rgba(0,0,0,.5);
   touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .youtube-toggle[aria-expanded="true"]{filter:brightness(1.18)}
+.youtube-toggle.hidden{display:none!important}
 /* Miniplayer ohne fette Balken/eigene Steuer-Elemente (Leon):
    nur ein schmaler transparenter Zieh-Rand ums Video. Der
    Frame ist frei verformbar; das Video bleibt komplett im

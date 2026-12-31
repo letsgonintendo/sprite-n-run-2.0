@@ -5,7 +5,7 @@ import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,
   CHAR_FRAME_BOX,CHAR_STATE_BOX,CHAR_STATE_ORDER,LEON_ANIM_FPS,
   handAnchorFor,gaitFrameTime,progressU} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-193','Version');
+ok(ASSET_VERSION==='online-194','Version');
 // Weniger Stop-Motion: ALLE Animationen 16 Schritte
 // (12 -> 16, je 4 neue Zwischenbilder, 1596 neue Wahlen,
 // 55 schwache Zwischenbilder neu gewaehlt, IoU-Audit).
@@ -24,7 +24,7 @@ const MOVE_KEYS={run:[6,7,8,9,10,11],sprint:[12,13,14,15,16,17],
 for(const id of CHAR_IDS){
  for(const st of STATES){
   const seq=seqForState(id,st);
-  ok(seq.length===(st==='idle'||st==='ball'?1:16),id+' '+st+' Schritte '+seq);
+  ok(seq.length===(st==='idle'||st==='ball'?1:(id==='leon'&&['run','sprint','ladder'].includes(st)?32:16)),id+' '+st+' Schritte '+seq);
   ok(seq.every((f,i)=>i===0||f>=seq[i-1]||f===0||f>=96||seq[i-1]>=96||st==='slide'),id+' '+st+' logisch gehalten '+seq);
   for(const fr of seq)
    ok(modelBoxFor(id,st,fr).h>25,id+' '+st+fr+' Hitbox=Frame');
@@ -60,7 +60,7 @@ for(const id of CHAR_IDS){
  }
  ok(seqForState(id,'jump')[15]===21,id+' Jump-Auslauf Fall-Start');
  // Rest-States: Keys fest, zyklisch ohne Loop-Sprung
- ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-193');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-194');
  ok(new Set(seqForState(id,'shield')).size===1,
     id+' shield Pose gehalten');
  for(const [st,keys] of [['victory','90,91,92'],
@@ -90,7 +90,7 @@ for(const id of CHAR_IDS){
  // Ball/Screw ohne Stand-Frame 83, Spin pi/8 = 16/Drehung
  ok(!seqForState(id,'ball').includes(83)&&
     !seqForState(id,'screw').includes(83),id+' Ball/Screw kein Stand');
- ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-193');
+ ok(frameForState(id,'ball',0,null,Math.PI/8)===78,id+' Ball kein Dreh-Frame online-194');
  ok(frameForState(id,'screw',0,null,Math.PI/4)===
     seqForState(id,'screw')[2],id+' Screw Spin pi/4');
  // Duck-Fragmente bleiben draussen

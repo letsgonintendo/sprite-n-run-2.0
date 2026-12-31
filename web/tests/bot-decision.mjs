@@ -15,7 +15,7 @@ const ok = (c,m) => { assert(c,m); n++; };
 const ground = s => { for (let i=0;i<50;i++) step(s,[idle,idle],DT); };
 
 // Recovery: schwer > leicht, alle mit echtem Konterfenster
-ok(attackRecoverySeconds('jab') > 0.08, 'Jab Recovery kurz offen (Neutral 2,5x schneller online-193)');
+ok(attackRecoverySeconds('jab') > 0.08, 'Jab Recovery kurz offen (Neutral 2,5x schneller online-194)');
 ok(attackRecoverySeconds('jab3') > attackRecoverySeconds('jab') + 0.05,
   'Schwerer Jab laenger offen als leichter');
 ok(attackRecoverySeconds('grab') > attackRecoverySeconds('ftilt'),

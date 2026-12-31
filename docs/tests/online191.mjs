@@ -15,7 +15,7 @@ function setup(){const s=makeState('2p',{enemyCount:0});
  for(let i=0;i<40;i++)step(s,[idle,idle],DT);
  const p=s.players[0]; p.x=400;p.face=1;p.vx=p.vy=0;
  s.players[1].x=1100;s.sprite.active=false;return{s,p};}
-ok(ASSET_VERSION==='online-193','Version online-193');
+ok(ASSET_VERSION==='online-194','Version online-194');
 ok(FASTFALL_SPEC.quickDelayFrames===4&&
  Math.abs(FASTFALL_SPEC.quickDelaySeconds-4/60)<1e-12,
  'Fastfall-Fenster exakt 4 Frames bei 60 Hz');
@@ -88,22 +88,24 @@ ok(Math.abs(FIGHT.attacks.jab.time-0.78/2.5)<1e-9&&
 // vorne Aussenseite, hinten Innenseite/Tiefenordnung
 for(const state of ['run','sprint']){
  const l=gaitLegLayersFor('leon',state,0,1);
- ok(l.frontLeg.surface==='outside'&&l.frontLeg.layer==='front'&&
-  l.rearLeg.surface==='inside'&&l.rearLeg.layer==='rear',
+ ok(l.frontLeg.surface==='outside'&&l.frontLeg.layer==='background'&&
+  l.rearLeg.surface==='inside'&&l.rearLeg.layer==='foreground',
   state+' Aussen/Innen');
  ok(Math.abs(((l.rearLeg.phase-l.frontLeg.phase+1)%1)-0.5)<1e-9,
   state+' halber Zyklus versetzt');
- ok(l.depthOrder.indexOf('farLegInside')<
+ ok(l.depthOrder.indexOf('frontLegOutside')<
   l.depthOrder.indexOf('torso')&&
-  l.depthOrder.indexOf('nearLegOutside')>
-  l.depthOrder.indexOf('torso'),state+' Tiefenordnung');
+  l.depthOrder.indexOf('rearLegInside')>
+  l.depthOrder.indexOf('torso')&&
+  l.rearLeg.depth>l.frontLeg.depth,
+  state+' hinteres Innenbein vor vorderem Aussenbein');
 }
 ok(GAIT_LEG_LAYERS.sameAnimation&&
  GAIT_LEG_LAYERS.phaseOffset===0.5,'gleiche Bein-Animation');
-const gf=gaitLeg(0.4,1,0),gr=gaitLeg(0.4,-1,0);
-ok(gf.surface==='outside'&&gf.depth>gr.depth&&
+const gf=gaitLeg(Math.PI/2,1,0),gr=gaitLeg(Math.PI/2,-1,0);
+ok(gf.surface==='outside'&&gr.depth>gf.depth&&
  gr.surface==='inside'&&gr.phaseOffset===Math.PI,
- 'gaitLeg vorne aussen, hinten innen +PI');
+ 'gaitLeg vorne aussen, hinten innen davor +PI');
 // Umdrehen: gemeinsamer Achse/Paper, Armwechsel an Kante,
 // richtiger Arm vorne in beiden Richtungen, diagonal
 {

@@ -83,7 +83,7 @@ const menus = fs.readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8
 const basic = fs.readFileSync(new URL('../src/basic.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-ok(html.includes('browser-guard.js?v=online-193'),
+ok(html.includes('browser-guard.js?v=online-194'),
    'Guard-Script im Spiel-Tab geladen');
 ok(html.indexOf('browser-guard.js') < html.indexOf('basic.js'),
    'Guard laedt vor dem Spiel');
@@ -105,7 +105,7 @@ ok(basic.includes('mouseButtons.clear()'),
 ok(css.includes('-webkit-touch-callout: none'),
    'Kein iOS-Langdruck-Menue');
 ok(css.includes('-webkit-user-drag: none'), 'Kein Bild-Drag per CSS');
-ok(sw.includes('online-193') &&
-   sw.includes('src/browser-guard.js?v=online-193'),
+ok(sw.includes('online-194') &&
+   sw.includes('src/browser-guard.js?v=online-194'),
    'Cache-Bust online-130');
 console.log(`browser-guard ${n} ok`);

@@ -6,7 +6,7 @@ import { ASSET_VERSION, GAIT_LEG_LAYERS, GAIT_INBETWEEN,
   legLayersForState, TURN_SPEC, turnFrameFor }
   from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-193','Version online-193');
+ok(ASSET_VERSION==='online-194','Version online-194');
 // Zyklus: vorne -> hinten Stand, angewinkelt zurueck
 ok(LEG_STRIDE_CYCLE.map(x=>x.position).join()===
  'front,passing,back,return','Zykluspositionen');
@@ -15,70 +15,87 @@ ok(legStridePose(0).footForward===1&&
  legStridePose(0.5).footForward===-1&&
  legStridePose(0.75).segment==='swing-back-to-front'&&
  legStridePose(0.75).kneeBend>0.99,'vorne-hinten-Rueckschwung');
-// Beide Beine abwechselnd vorne/hinten, Tiefe bleibt fest
+// Leon online-194 Korrektur: hinteres Bein (Innenseite)
+// VOR vorderem Bein (Aussenseite) sichtbar; Loop auf
+// 32 Schritte verlaengert; Beine wechseln die Positions-
+// animation und nehmen auf der X-Achse die Anfangs-
+// position des anderen ein (nicht Y-Achse).
 for(const state of ['run','sprint','ladder']){
  for(const t of [0,0.31,0.77,1.23,2.4]){
   const l=gaitLegLayersFor('leon',state,t,1);
-  ok(l.nearLeg.identity==='near'&&l.nearLeg.depth===3&&
-   l.nearLeg.layer==='foreground'&&
-   l.nearLeg.surface==='outside',state+' Nahbein fest vorne');
-  ok(l.farLeg.identity==='far'&&l.farLeg.depth===1&&
-   l.farLeg.layer==='background'&&
-   l.farLeg.surface==='inside',state+' Fernbein fest hinten');
-  ok(Math.abs(l.nearLeg.stride.footForward+
-   l.farLeg.stride.footForward)<1e-9,
+  ok(l.rearLeg.surface==='inside'&&l.rearLeg.depth===3&&
+   l.rearLeg.layer==='foreground'&&
+   l.frontLeg.surface==='outside'&&l.frontLeg.depth===1,
+   state+' hinteres Innenbein davor');
+  ok(Math.abs(l.legA.stride.footForward+
+   l.legB.stride.footForward)<1e-9,
    state+' Beine gegenlaeufig vorne/hinten');
-  ok(l.fixedDepthIdentity&&!l.depthSwapsWithStride&&
-   l.foregroundOccludesBackground,state+' Tiefe tauscht nicht');
+  ok(!l.fixedDepthIdentity&&l.depthByStridePosition&&
+   l.rearInsideInFrontOfFrontOutside&&
+   l.xAxisStartPositionSwap,state+' Tiefe folgt Position');
  }
  const a=gaitLegLayersFor('leon',state,0,1);
- ok(a.nearLeg.stride.position==='front'&&
-  a.farLeg.stride.position==='back',state+' Start vorne/hinten');
+ ok(a.legA.stride.position==='front'&&a.legA.x===1&&
+  a.legB.stride.position==='back'&&a.legB.x===-1&&
+  a.rearLeg.identity==='legB',state+' Start A vorne/+X B hinten/-X');
+ // Halber Loop spaeter: A auf Bs Anfangs-X, B auf As.
+ const fps=state==='sprint'?26.67:state==='ladder'?32:21.33;
+ const half=gaitLegLayersFor('leon',state,
+   16/fps,1);
+ ok(half.legA.x===-1&&half.legB.x===1&&
+  half.legA.xAxisStartSwapped&&half.legB.xAxisStartSwapped&&
+  half.rearLeg.identity==='legA',
+  state+' X-Anfangspositionen getauscht');
+ ok(a.loopSteps===32&&a.loopLengthened,
+   state+' Loop auf 32 Schritte verlaengert');
 }
-// Alle Animationen: gleiche feste Tiefenordnung
 for(const state of ['idle','jump','fall','ftilt','uppercut',
  'neutralkick','grab','duck','shield','dodge','hurt','victory']){
  const l=legLayersForState('leon',state,0.4,1);
- ok(l.nearLeg.depth>l.farLeg.depth&&
-  l.depthOrder.indexOf('farLegInside')<
+ ok(l.rearLeg.depth>l.frontLeg.depth&&
+  l.depthOrder.indexOf('frontLegOutside')<
   l.depthOrder.indexOf('torso')&&
-  l.depthOrder.indexOf('nearLegOutside')>
-  l.depthOrder.indexOf('torso'),state+' feste Beintiefe');
+  l.depthOrder.indexOf('rearLegInside')>
+  l.depthOrder.indexOf('torso'),state+' hinteres Innenbein davor');
 }
 ok(GAIT_LEG_LAYERS.sameAnimation&&
  GAIT_LEG_LAYERS.phaseOffset===0.5&&
- GAIT_LEG_LAYERS.fixedDepthIdentity&&
- !GAIT_LEG_LAYERS.depthSwapsWithStride,'Spec feste Tiefe');
-ok(GAIT_INBETWEEN.farBeforeBody&&GAIT_INBETWEEN.nearAfterBody&&
+ GAIT_LEG_LAYERS.rearInsideInFrontOfFrontOutside&&
+ GAIT_LEG_LAYERS.xAxisStartPositionSwap&&
+ GAIT_LEG_LAYERS.leonLoopSteps===32,'Spec Innenbein vorne/X-Tausch/32er Loop');
+ok(GAIT_INBETWEEN.rearInsideAfterBody&&
+ GAIT_INBETWEEN.frontOutsideBeforeRearInside&&
  !GAIT_INBETWEEN.wholeNextFrameOverBody,
- 'Draw Fernbein-Koerper-Nahbein');
-// basic gaitLeg: Position wechselt, Identitaet nicht
+ 'Draw Front-Aussenbein, dann hinteres Innenbein');
 for(const phase of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
- const near=gaitLeg(phase,1,0),far=gaitLeg(phase,-1,0);
- ok(near.identity==='near'&&near.depth===3&&
-  far.identity==='far'&&far.depth===1,'gaitLeg Tiefe fest');
- ok(Math.abs(near.swing+far.swing)<1e-9,'gaitLeg gegenlaeufig');
+ const a=gaitLeg(phase,1,0),b=gaitLeg(phase,-1,0);
+ const rear=a.swing<b.swing?a:b,front=rear===a?b:a;
+ ok(rear.depth>=front.depth&&
+  (rear.stridePosition!=='back'||rear.surface==='inside'),
+  'gaitLeg hinteres Innenbein davor');
+ ok(Math.abs(a.swing+b.swing)<1e-9,'gaitLeg gegenlaeufig');
 }
 ok(gaitLeg(Math.PI/2,1).stridePosition==='front'&&
  gaitLeg(Math.PI/2,-1).stridePosition==='back'&&
+ gaitLeg(Math.PI/2,-1).surface==='inside'&&
+ gaitLeg(Math.PI/2,-1).depth>gaitLeg(Math.PI/2,1).depth&&
  gaitLeg(3*Math.PI/2,1).stridePosition==='back'&&
- gaitLeg(3*Math.PI/2,-1).stridePosition==='front',
- 'anderes Bein abwechselnd vorne');
-// Umdrehen: richtiger Arm vorne, Nahbein der gezeigten
-// Koerperhaelfte bleibt Vordergrund
+ gaitLeg(3*Math.PI/2,1).xAxisStartSwapped&&
+ gaitLeg(3*Math.PI/2,-1).stridePosition==='front'&&
+ gaitLeg(3*Math.PI/2,-1).xAxisStartSwapped,
+ 'Positionen + X-Anfang tauschen');
 const a=wholeBodyTurnState(0.25,1,-1),b=wholeBodyTurnState(0.75,1,-1);
 ok(a.frontArm==='grabArm'&&b.frontArm==='cannonArm'&&
  a.nearLegIdentity==='legL'&&b.nearLegIdentity==='legR'&&
- a.fixedLegDepthIdentity&&b.foregroundLegOccludesBackground,
- 'Umdrehen Arm + Nahbein');
+ a.rearLegInsideInFrontOfFrontOutside&&
+ b.xAxisStartPositionSwap,'Umdrehen Arm + Innenbein vorne');
 ok(TURN_SPEC.armDiagonalToLegs&&
  turnFrameFor('leon','run',0.75,-1)===103,'Drehframe/Arm diagonal');
-// Unveraendert online-190/191
 ok(FASTFALL_SPEC.quickDelayFrames===4&&
  Math.abs(FIGHT.attacks.jab.time-0.78/2.5)<1e-9,
  'Fastfall/Neutral Quick unveraendert');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes('Nahbein/Vordergrund immer zuletzt')&&
- art.includes('Fernbein/Hintergrund immer zuerst'),
+ok(art.includes('Hinteres Bein (Innenseite) DANACH')&&
+ art.includes('drawRearInside'),
  'Draw-Reihenfolge im Code');
 console.log('online192-leg-depth-stride',n,'ok');

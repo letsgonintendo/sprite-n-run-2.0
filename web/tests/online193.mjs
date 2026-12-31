@@ -5,11 +5,11 @@ import { ASSET_VERSION, seqForState, attackPoseFor,
   ATTACK_POSE_SPEC, GAIT_PHASE_SPEC, CHAR_FRAME_BOX,
   atlasFor, modelBoxFor, frameForState } from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-193','Version online-193');
+ok(ASSET_VERSION==='online-194','Version online-194');
 // Beine/Arme wechseln sichtbar Position (Leon-Korrektur)
 for(const [state,b1,b2] of [['run',104,105],['sprint',106,107]]){
   const seq=seqForState('leon',state);
-  ok(seq.length===16&&seq.includes(b1)&&seq.includes(b2),
+  ok(seq.length===32&&seq.includes(b1)&&seq.includes(b2),
     state+' Gegenphase B im Zyklus');
   ok(seq.indexOf(b1)>2&&seq.lastIndexOf(b1)>8,
     state+' B zweimal pro Zyklus');
@@ -17,7 +17,7 @@ for(const [state,b1,b2] of [['run',104,105],['sprint',106,107]]){
   ok(spec.legsSwapPosition&&spec.armsSwap&&
     spec.aFrontLeg==='near-bright'&&spec.bFrontLeg==='far-dark'&&
     spec.aCannonArm==='back'&&spec.bCannonArm==='front'&&
-    spec.fixedDepthIdentity,state+' A/B Bein+Arm Wechsel, Tiefe fest');
+    spec.rearInsideInFrontOfFrontOutside&&spec.xAxisStartPositionSwap&&spec.loopSteps===32,state+' A/B Wechsel, hinteres Innenbein vorne, X-Starttausch, 32er Loop');
 }
 ok(atlasFor('leon').rows===15&&atlasFor('leon').frames===116&&
   CHAR_FRAME_BOX.leon.length===116,'Leon Atlas 116 Frames/Boxen');
@@ -71,6 +71,6 @@ ok(box.w>model.w*0.9&&box.h>model.h*0.9&&
 ok(Math.abs(FIGHT.attacks.jab.time-0.78/2.5)<1e-9&&
   FASTFALL_SPEC.quickDelayFrames===4,'Neutral/Fastfall unveraendert');
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-ok(art.includes("d.id!=='leon'")&&art.includes('attackPoseFor(d.id'),
-  'Leon Gang ohne Beinband, Draw Angriffspose');
+ok(art.includes('drawRearInside')&&art.includes('attackPoseFor(d.id'),
+  'Leon hinteres Innenbein als Beinband davor, Draw Angriffspose');
 console.log('online193-gait-swap-attack-pose',n,'ok');

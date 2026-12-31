@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-193';
+import { MAPS } from './maps.js?v=online-194';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-193';
+  from './music.js?v=online-194';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-193';
+  from './device-tts.js?v=online-194';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-193';
+  from './art.js?v=online-194';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-193';
+  from './chat.js?v=online-194';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,7 +33,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-193';
+  from './online.js?v=online-194';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -79,13 +79,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-193';
+  from './autosave.js?v=online-194';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-193';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-194';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-193';
+  disconnectDirectController } from './direct-controller.js?v=online-194';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -180,6 +180,7 @@ const selection = Object.assign({
   voiceVolume:100, sfxVolume:70, showTranscriptMessages:true,
   showChatMessages:true, hearTts:true,
   micId:'default', speakerId:'default', youtubeParallel:false,
+  youtubeMode:false, // Leon online-194: Standard Aus, Knopf versteckt
   youtubeUrl:'', youtubeMiniOpen:false, youtubeMiniMinimized:false, youtubeMiniPos:null,
   youtubeMiniPosByOrientation:null, zoom:1.25,
   zoomByOrientation:{landscape:1.25,portrait:0.55}, hudByPlayer:null,
@@ -216,6 +217,13 @@ selection.portalPairCount=selection.portalPairCount===undefined?0:
 for(const k of ['showTranscriptMessages','showChatMessages','hearTts'])
   selection[k]=selection[k]!==false;
 selection.youtubeParallel=store.get('selection',{}).youtubeParallel===true;
+// YouTube Mode nur An, wenn ausdruecklich gespeichert An.
+// Altstand ohne Feld = Aus, Knopf standardmaessig versteckt.
+selection.youtubeMode=store.get('selection',{}).youtubeMode===true;
+if(!selection.youtubeMode){
+  selection.youtubeMiniOpen=false;
+  selection.youtubeMiniMinimized=false;
+}
 selection.botLevels=[0,1,2,3].map(i=>Math.max(1,Math.min(10,
   Math.round(Number(selection.botLevels?.[i]))||selection.botLevel||7)));
 selection.startPercent=Math.max(0,Math.min(999,
@@ -301,7 +309,8 @@ function setAudioSessionType(type){
       navigator.audioSession.type=type;
   }catch{}
 }
-const youtubeParallelNow=()=>!!(selection.youtubeParallel||selection.youtubeMiniOpen);
+const youtubeParallelNow=()=>!!(selection.youtubeParallel||
+  (selection.youtubeMode&&selection.youtubeMiniOpen));
 setAudioSessionType(youtubeParallelNow()?'ambient':'playback');
 let mediaSessionWired=false;
 function musicShouldPlay(){
@@ -535,7 +544,7 @@ function showScreen(name){
   }
   if(!name){ applyGraphics(); applyTouchLayout(); } // Gameplay: Touch sichtbar
   if(name&&!['pause','settings','help','items','profile','controlsHub',
-    'pauseSettings','graphics','hudConfig','audio','gameSettings',
+    'pauseSettings','graphics','hudConfig','audio','youtubeMode','gameSettings',
     'myDefault','lobbyPlayers'].includes(name)){
     musicWaitingForStart=false; musicStartReached=false;
   }
@@ -543,7 +552,7 @@ function showScreen(name){
   // Winner Screen behaelt das Victory-/Defeat-Thema aus
   // showResult (Sound/Map-Runde), kein Main Theme darueber.
   else if(name&&name!=='result') setMusic(['settings','help','items','profile','controlsHub',
-    'pauseSettings','graphics','hudConfig','audio','gameSettings',
+    'pauseSettings','graphics','hudConfig','audio','youtubeMode','gameSettings',
     'myDefault','lobbyPlayers'].includes(name) ? 'settings' : 'menu');
   if(name==='main') refreshMain();
   if(name==='settings'||name==='gameSettings'||name==='myDefault')
@@ -554,6 +563,7 @@ function showScreen(name){
   if(name==='photo') drawPhoto();
   if(name==='graphics') refreshGraphics();
   if(name==='audio'){ refreshAudio(); refreshAudioDevices(); }
+  if(name==='youtubeMode') refreshYoutubeMode();
   if(name==='hudConfig') renderHudConfig();
   if(name==='lobbyPlayers') renderLobbyPlayersSettings();
   if(name) normalizeMenuSelection(screenEls[name]);
@@ -669,6 +679,7 @@ function goBack(){
     case 'pauseSettings': showScreen('pause'); break;
     case 'graphics': showScreen(graphicsReturn||'pauseSettings'); break;
     case 'audio': showScreen(audioReturn||'settings'); break;
+    case 'youtubeMode': showScreen('settings'); break;
     case 'onlineConfig': showScreen('settings'); break;
     case 'serverHosting': case 'devTools':
       showScreen('settings'); break;
@@ -1241,7 +1252,7 @@ function confirmPortrait(id){
     `.char-card[data-char="${id}"]`);
   const c=card?.querySelector('canvas');
   // Peace-Position bleibt nur auf der gewaehlten Karte,
-  // andere Karten zurueck ins Idle (Leon online-193).
+  // andere Karten zurueck ins Idle (Leon online-194).
   charCardsEl?.querySelectorAll('canvas').forEach(o=>{
     if(o!==c) delete o._confirmStart;});
   if(c) c._confirmStart=(typeof performance!=='undefined'
@@ -1519,7 +1530,7 @@ if($('settingsList') && !$('settingsList').children.length){
   }
 }
 function refreshSettings(){
-  refreshAudio();
+  refreshAudio(); refreshYoutubeMode();
   for(const row of settingRows){
     const v=selection[row.def.key];
     row.value.textContent=(row.def.numeric||row.def.range)
@@ -1876,18 +1887,58 @@ function youtubeStatus(msg,isError=false){
     err.classList.toggle('hidden',!isError);
   }
 }
+function refreshYoutubeMode(){
+  const on=selection.youtubeMode===true;
+  const label=$('youtubeModeLabel'), hint=$('youtubeModeHint'),
+    sub=$('youtubeModeSub'), btn=$('youtubeModeToggle');
+  if(label) label.textContent='YouTube Mode: '+(on?'An':'Aus');
+  if(hint) hint.textContent=on
+    ?'Tippen zum Ausmachen – Knopf und Miniplayer werden ausgeblendet.'
+    :'Tippen zum Anmachen – Knopf wird eingeblendet und die Wahl gespeichert.';
+  if(sub) sub.textContent=on
+    ?'An · ▶ YouTube-Knopf ist eingeblendet'
+    :'Aus · YouTube-Knopf ist ausgeblendet';
+  btn?.setAttribute('aria-pressed',String(on));
+}
 function syncYoutubeUi(){
   const panel=$('youtubeMini'), toggle=$('youtubeToggle');
+  const modeOn=selection.youtubeMode===true;
+  // Leon online-194: YouTube Mode Aus = Knopf und Miniplayer
+  // immer versteckt, egal welcher Altzustand gespeichert war.
+  toggle?.classList.toggle('hidden',!modeOn);
+  toggle?.setAttribute('aria-hidden',String(!modeOn));
+  if(toggle) toggle.tabIndex=modeOn?0:-1;
   // online-99: gespeicherter Offen/Minimiert-Zustand darf das
   // Panel nie in .hidden gefangen halten. Sichtbarkeit folgt
   // immer exakt dem Zustand: offen+minimiert = nur minimiert,
   // offen = sichtbar, geschlossen = hidden.
-  panel?.classList.toggle('hidden',!selection.youtubeMiniOpen);
+  panel?.classList.toggle('hidden',
+    !modeOn||!selection.youtubeMiniOpen);
   panel?.classList.toggle('minimized',
-    !!(selection.youtubeMiniOpen&&selection.youtubeMiniMinimized));
+    !!(modeOn&&selection.youtubeMiniOpen&&
+      selection.youtubeMiniMinimized));
   toggle?.setAttribute('aria-expanded',
-    String(!!(selection.youtubeMiniOpen&&
+    String(!!(modeOn&&selection.youtubeMiniOpen&&
       !selection.youtubeMiniMinimized)));
+  refreshYoutubeMode();
+}
+function setYoutubeMode(on){
+  selection.youtubeMode=on===true;
+  if(!selection.youtubeMode){
+    clearTimeout(youtubeReadyTimer);
+    selection.youtubeMiniOpen=false;
+    selection.youtubeMiniMinimized=false;
+    const frame=$('youtubeFrame');
+    if(frame) frame.src='about:blank';
+    $('youtubeFrameWrap')?.classList.add('hidden');
+    youtubeStatus('YouTube Mode ist aus. Knopf und Miniplayer sind ausgeblendet.');
+    refreshAudioSession(); syncMediaSession(); applyMusic();
+  }
+  syncYoutubeUi(); saveSelection(); refreshAudio();
+  toast(selection.youtubeMode
+    ?'▶️ YouTube Mode an – YouTube-Knopf eingeblendet'
+    :'▶️ YouTube Mode aus – YouTube-Knopf ausgeblendet');
+  return selection.youtubeMode;
 }
 function enableYoutubeParallel(){
   selection.youtubeParallel=true;
@@ -1898,6 +1949,11 @@ function enableYoutubeParallel(){
     try{ fn(); }catch{}
 }
 function openYoutubePanel(showForm=true){
+  if(selection.youtubeMode!==true){
+    syncYoutubeUi();
+    toast('▶️ YouTube Mode erst in den Einstellungen anmachen');
+    return false;
+  }
   const panel=$('youtubeMini'); if(!panel) return false;
   selection.youtubeMiniOpen=true;
   selection.youtubeMiniMinimized=false;
@@ -1916,6 +1972,12 @@ function setYoutubeMini(open,announce=true){
   const panel=$('youtubeMini'), frame=$('youtubeFrame'),
     input=$('youtubeUrl'), miniInput=$('youtubeMiniUrl');
   if(!panel||!frame) return false;
+  if(open&&selection.youtubeMode!==true){
+    syncYoutubeUi();
+    youtubeStatus('YouTube Mode ist aus. In Einstellungen → YouTube Mode anmachen, dann erscheint der Knopf.',true);
+    toast('▶️ YouTube Mode erst in den Einstellungen anmachen');
+    return false;
+  }
   if(open){
     const raw=miniInput?.value?.trim()||input?.value?.trim()||
       selection.youtubeUrl;
@@ -1959,6 +2021,7 @@ if($('youtubeMiniUrl')) $('youtubeMiniUrl').value=selection.youtubeUrl||'';
 let youtubeToggleHandledAt=0;
 function handleYoutubeToggle(e){
   e?.preventDefault(); e?.stopPropagation();
+  if(selection.youtubeMode!==true){ syncYoutubeUi(); return; }
   const now=performance.now();
   if(now-youtubeToggleHandledAt<350) return; // Tap+Click doppelt
   youtubeToggleHandledAt=now;
@@ -2109,12 +2172,12 @@ addEventListener('message',e=>{
   window.visualViewport?.addEventListener('scroll',scheduleYoutubePos);
   addEventListener('pageshow',scheduleYoutubePos);
   addEventListener('snr-orientation',scheduleYoutubePos);
-  if(selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl)){
+  if(selection.youtubeMode&&selection.youtubeMiniOpen&&youtubeVideoId(selection.youtubeUrl)){
     const wasMinimized=!!selection.youtubeMiniMinimized;
     setYoutubeMini(true,false);
     selection.youtubeMiniMinimized=wasMinimized;
     syncYoutubeUi(); saveSelection();
-  }else if(selection.youtubeMiniOpen){
+  }else if(selection.youtubeMode&&selection.youtubeMiniOpen){
     // Offen gespeichert, aber kein Video: Panel/Formular zeigen
     // statt unsichtbar gefangen; minimiert bleibt minimiert.
     const wasMinimized=!!selection.youtubeMiniMinimized;
@@ -2231,6 +2294,10 @@ $('voiceSpeakerTest')?.addEventListener('click',async()=>{
 });
 $('audioButton')?.addEventListener('click',()=>{
   audioReturn='settings'; showScreen('audio');});
+$('youtubeModeButton')?.addEventListener('click',()=>{
+  showScreen('youtubeMode'); refreshYoutubeMode();});
+$('youtubeModeToggle')?.addEventListener('click',()=>{
+  setYoutubeMode(selection.youtubeMode!==true);});
 $('onlineConfigButton')?.addEventListener('click',()=>{
   showScreen('onlineConfig'); refreshRelayLabel();});
 $('onlineConfigDiagnose')?.addEventListener('click',()=>{
@@ -4994,7 +5061,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-193'});
+    clientId:onlineClientId,version:'online-194'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -8090,4 +8157,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-193',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-194',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

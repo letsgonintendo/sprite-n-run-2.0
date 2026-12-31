@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=online-193">
+  <link rel="stylesheet" href="styles.css?v=online-194">
 </head>
 <body>
   <canvas id="backdrop" width="320" height="180" aria-hidden="true"></canvas>
@@ -334,6 +334,11 @@
               <span class="fly-symbol cat-symbol" aria-hidden="true">🔊</span>
               <span class="fly-label cat-label">Audio</span>
               <span class="fly-sub cat-sub">Stimmen, Sounds &amp; Hintergrundmusik getrennt · Mikrofon &amp; Lautsprecher</span>
+            </button>
+            <button class="fly-item cat-bar" id="youtubeModeButton" type="button" data-cat="youtube-mode">
+              <span class="fly-symbol cat-symbol" aria-hidden="true">▶️</span>
+              <span class="fly-label cat-label">YouTube Mode</span>
+              <span class="fly-sub cat-sub" id="youtubeModeSub">Aus · YouTube-Knopf ist ausgeblendet</span>
             </button>
             <button class="fly-item cat-bar" id="onlineConfigButton" type="button" data-cat="online-config">
               <span class="fly-symbol cat-symbol" aria-hidden="true">🌐</span>
@@ -1041,11 +1046,11 @@
         <section class="screen screen--audio hidden" id="screenAudio" data-screen="audio" aria-label="Audio">
           <h2 class="menu-heading">🔊 Audio</h2>
           <p class="menu-summary" id="audioSummary">Lautstärke 0–100 % plus Chat-/TTS-Schalter – wirkt sofort und wird gespeichert.</p>
-          <p class="menu-summary">iPhone: ▶️ YouTube parallel an = Spielaudio mischt sich mit YouTube/PiP statt es zu verdrängen (Stummschalter aus lassen). Externes PiP startet iOS/YouTube selbst; der ▶ YouTube-Knopf öffnet zusätzlich einen Miniplayer direkt im Spiel. Für Vollbild als Web-App zum Home-Bildschirm hinzufügen; iOS Game Mode kann eine Website nicht selbst einschalten.</p>
+          <p class="menu-summary">iPhone: ▶️ YouTube parallel an = Spielaudio mischt sich mit YouTube/PiP statt es zu verdrängen (Stummschalter aus lassen). Externes PiP startet iOS/YouTube selbst; der ▶ YouTube-Knopf ist standardmäßig ausgeblendet und erscheint erst, wenn du in Einstellungen → YouTube Mode den Modus anmachst; dann öffnet er einen Miniplayer direkt im Spiel. Für Vollbild als Web-App zum Home-Bildschirm hinzufügen; iOS Game Mode kann eine Website nicht selbst einschalten.</p>
           <div class="graphics-table" id="audioList" role="table" aria-label="Audio Tabelle"></div>
           <div class="voice-box menu-card">
             <strong>▶️ YouTube nebenbei</strong>
-            <span class="menu-sub">Oben „YouTube parallel“ an: YouTube-App als Bild-in-Bild über dem Spiel bedienen, Spiel und Musik laufen weiter. Oder Link hier einfügen und Miniplayer direkt im Spiel öffnen – nur nach deiner Wahl, nichts wird ungefragt geladen.</span>
+            <span class="menu-sub">Oben „YouTube parallel“ an: YouTube-App als Bild-in-Bild über dem Spiel bedienen, Spiel und Musik laufen weiter. Für den Miniplayer-Knopf im Spiel zuerst Einstellungen → YouTube Mode anmachen. Link hier einfügen und Miniplayer öffnen geht nur im YouTube Mode – nichts wird ungefragt geladen.</span>
             <label class="voice-row">YouTube-Link
               <input class="menu-input" id="youtubeUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" aria-label="YouTube-Link">
             </label>
@@ -1088,6 +1093,15 @@
             <span class="menu-sub" id="voiceHint"></span>
           </div>
 </section>
+        <!-- YouTube Mode (Leon online-194): eigene Kategorie,
+             standardmaessig Aus, Knopf dann ausgeblendet. -->
+        <section class="screen screen--youtube-mode hidden" id="screenYoutubeMode" data-screen="youtubeMode" aria-label="YouTube Mode">
+          <h2 class="menu-heading">▶️ YouTube Mode</h2>
+          <p class="menu-summary">Standardmäßig aus. Erst wenn du YouTube Mode hier anmachst, erscheint der ▶ YouTube-Knopf im Menü und im Spiel.</p>
+          <nav class="menu-list" aria-label="YouTube Mode">
+            <button class="menu-item menu-bar" id="youtubeModeToggle" type="button" aria-pressed="false"><span id="youtubeModeLabel">YouTube Mode: Aus</span><span class="menu-sub" id="youtubeModeHint">Tippen zum Anmachen – Knopf wird eingeblendet und die Wahl gespeichert.</span></button>
+          </nav>
+        </section>
         <!-- Online Konfiguration (Leon): Relay + Diagnose -->
         <section class="screen screen--online-config hidden" id="screenOnlineConfig" data-screen="onlineConfig" aria-label="Online Konfiguration">
           <h2 class="menu-heading">🌐 Online Konfiguration</h2>
@@ -1248,7 +1262,7 @@
       </section>
     </section>
 
-      <button class="youtube-toggle" id="youtubeToggle" type="button"
+      <button class="youtube-toggle hidden" id="youtubeToggle" type="button" aria-hidden="true"
         aria-label="YouTube neben dem Spiel öffnen" aria-expanded="false">▶ YouTube</button>
       <section class="youtube-mini hidden" id="youtubeMini" aria-label="YouTube Miniplayer">
         <div class="youtube-frame-wrap hidden" id="youtubeFrameWrap">
@@ -1356,8 +1370,8 @@
             <div class="lobby-friends" id="blockedFriends"></div>
           </div>
         </aside>
-<script type="module" src="src/browser-guard.js?v=online-193"></script>
-    <script type="module" src="src/basic.js?v=online-193"></script>
-    <script type="module" src="src/menus.js?v=online-193"></script>
+<script type="module" src="src/browser-guard.js?v=online-194"></script>
+    <script type="module" src="src/basic.js?v=online-194"></script>
+    <script type="module" src="src/menus.js?v=online-194"></script>
 </body>
 </html>
