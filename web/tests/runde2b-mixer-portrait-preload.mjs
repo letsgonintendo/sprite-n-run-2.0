@@ -96,7 +96,7 @@ ok(menus.includes('performance.now():Date.now())/1000);'),
 
 // --- Preload Atlas/BG gewaehlte Map/Charaktere ---
 const srcs = matchAssetSrcs('flowers', ['leon', 'mori', 'leon', 'nope']);
-ok(srcs.includes('assets/bg/meadow.webp?v=online-178'), 'BG der Map (flowers->meadow)');
+ok(srcs.includes('assets/bg/meadow.webp?v=online-179'), 'BG der Map (flowers->meadow)');
 ok(srcs.some(s=>s.startsWith('assets/chars/leon-atlas.webp')) &&
    srcs.some(s=>s.startsWith('assets/chars/mori-atlas.webp')) &&
    !srcs.some(s=>/assets\/chars\/(leon|mori)\.webp/.test(s)),
@@ -106,7 +106,7 @@ ok(matchAssetSrcs(null, []).length === 0 &&
    matchAssetSrcs('gibtsnicht', ['can']).length === 1,
   'Random/unbekannte Map: nur Charaktere');
 ok(preloadMatchAssets({ deco: 'underground', characters: ['can'] })
-  .includes('assets/bg/underground.webp?v=online-178'),
+  .includes('assets/bg/underground.webp?v=online-179'),
   'preloadMatchAssets liefert BG-Src (Node: kein Laden)');
 ok(menus.includes('preloadSelectionAssets(); // gespeicherte Auswahl') &&
    menus.includes('preloadSelectionAssets(cfg.course, chars)'),

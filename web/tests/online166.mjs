@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {frameForState,seqForState,CHAR_IDS,ASSET_VERSION,modelBoxFor,
   shieldTrimFor,PLAYER_TRIM,atlasLimbSeg,PORTRAIT_RIM} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-178','Version');
+ok(ASSET_VERSION==='online-179','Version');
 // Mehr Bilder: Duck/Shield nicht mehr 1 Frame, alle 19 animiert
 for(const id of CHAR_IDS){
   for(const st of ['duck','shield']){
