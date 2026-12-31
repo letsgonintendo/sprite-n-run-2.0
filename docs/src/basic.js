@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-135';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR } from './maps.js?v=online-136';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -24,7 +24,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-135';
+  from './art.js?v=online-136';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,10 +40,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-135';
-import { directPad } from './direct-controller.js?v=online-135';
+  from './online.js?v=online-136';
+import { directPad } from './direct-controller.js?v=online-136';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-135';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-136';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -380,7 +380,7 @@ export function attackRecoveryRemaining(p) {
   return p.recoveryT <= total + 1e-9 ? p.recoveryT : 0;
 }
 export const inAttackRecovery = p => attackRecoveryRemaining(p) > 0;
-// online-135 Frame-Phasen Atlas: Angriffs-Alter aus der echten
+// online-136 Frame-Phasen Atlas: Angriffs-Alter aus der echten
 // Phase, nicht aus cfg.time. cfg.time (attackT) endet vor der
 // Recovery (cooldown = Startup+Active+Recovery, MOVE_DATA):
 // vorher fiel die Animation/Hurtbox mitten in der Recovery
@@ -1388,14 +1388,14 @@ export const SWEETSPOT_SPEC = Object.freeze({
   torso: Object.freeze({ dy: 43, r: 25 }),
   minEfficiency: 0.55, falloff: 42,
 });
-export function sweetspotCenters(victim, victimX = victim?.x) {
+export function sweetspotCenters(victim, victimX = victim?.x, state = null) {
   // Zentren/Radien folgen der Modellbox (Audit A): sonst
   // wuerde die breitere sichtbare Hurtbox jeden Frontaltreffer
   // frueher, aber als Streifschuss mit weniger Schaden
   // zaehlen. Torso-Radius deckt die halbe Modellbreite, Kopf
   // sitzt am Modellkopf statt an der Physik-Kapsel.
   const box = victim && !victim.isEnemy && !victim.miniVariant
-    ? playerBodyBox(victim, victimX)
+    ? playerBodyBox(victim, victimX, state)
     : { x:victimX, y:victim?.y || 0,
         w:victim?.w || DUMMY.w, h:victim?.h || DUMMY.h };
   const cx = box.x + box.w / 2;
@@ -1406,10 +1406,10 @@ export function sweetspotCenters(victim, victimX = victim?.x) {
       r:Math.max(SWEETSPOT_SPEC.torso.r, box.w / 2 + 4) },
   ];
 }
-export function hitEfficiencyForPoint(point, victim, victimX = victim?.x) {
+export function hitEfficiencyForPoint(point, victim, victimX = victim?.x, state = null) {
   if (!point || !victim) return 1;
   let excess = Infinity, zone = '';
-  for (const c of sweetspotCenters(victim, victimX)) {
+  for (const c of sweetspotCenters(victim, victimX, state)) {
     const d = Math.hypot(point.x - c.x, point.y - c.y) - c.r;
     if (d < excess) { excess = d; zone = c.name; }
   }
@@ -1420,32 +1420,32 @@ export function hitEfficiencyForPoint(point, victim, victimX = victim?.x) {
   return { efficiency, sweetspot:false, zone, excess,
     point:{...point} };
 }
-export function hitEfficiencyForBox(box, victim, victimX = victim?.x) {
+export function hitEfficiencyForBox(box, victim, victimX = victim?.x, state = null) {
   if (!box || !victim) return { efficiency:1, sweetspot:true,
     zone:'torso', excess:0, point:null };
   let best = null;
-  for (const c of sweetspotCenters(victim, victimX)) {
+  for (const c of sweetspotCenters(victim, victimX, state)) {
     const point = {
       x: Math.max(box.x, Math.min(box.x + box.w, c.x)),
       y: Math.max(box.y, Math.min(box.y + box.h, c.y)),
     };
-    const hit = hitEfficiencyForPoint(point, victim, victimX);
+    const hit = hitEfficiencyForPoint(point, victim, victimX, state);
     if (!best || hit.efficiency > best.efficiency) best = hit;
   }
   return best;
 }
 export function hitEfficiencyForCircle(center, radius, victim,
-    victimX = victim?.x) {
+    victimX = victim?.x, state = null) {
   if (!center || !victim) return { efficiency:1, sweetspot:true,
     zone:'torso', excess:0, point:center };
   let best = null;
-  for (const c of sweetspotCenters(victim, victimX)) {
+  for (const c of sweetspotCenters(victim, victimX, state)) {
     const dx = c.x - center.x, dy = c.y - center.y;
     const d = Math.hypot(dx, dy) || 1;
     const reach = Math.min(Math.max(0, radius || 0), d);
     const point = { x:center.x + dx/d*reach,
       y:center.y + dy/d*reach };
-    const hit = hitEfficiencyForPoint(point, victim, victimX);
+    const hit = hitEfficiencyForPoint(point, victim, victimX, state);
     if (!best || hit.efficiency > best.efficiency) best = hit;
   }
   return best;
@@ -2126,7 +2126,7 @@ export function animProgressFor(p, state = null) {
     return p.pummelAnimT > 0
       ? clamp01(1 - p.pummelAnimT / 0.24) : 0.5;
   if (st === 'land') return clamp01(1 - (p.landPulse || 0));
-  // online-135: Zustands-Progress statt Weltzeit-Loop.
+  // online-136: Zustands-Progress statt Weltzeit-Loop.
   // Sprung/Fall/Wand folgen vy (Pose haelt am Apex statt
   // 14-fps-Zyklus durch 3 Frames), Hurt/Trinken/Essen ihren
   // Timern (einmal Lead->Key->Follow), Pound Schwebe->Sturz
@@ -2134,12 +2134,12 @@ export function animProgressFor(p, state = null) {
   // Schweben), Ducken/Schild/Kante halten ihre Pose.
   if (st === 'jump') return clamp01(1 + (p.vy || 0) / 900);
   if (st === 'fall') return clamp01((p.vy || 0) / 900);
-  // Wand (online-135): vy ist auf wallSlideSpeed (175)
+  // Wand (online-136): vy ist auf wallSlideSpeed (175)
   // gedeckelt, vy/900 = max. 0,19 - der 2. Wall-Frame war
   // nie sichtbar. Progress an der echten Rutsch-Skala.
   if (st === 'wall')
     return clamp01((p.vy || 0) / MOVE.wallSlideSpeed);
-  // KO/Launch/Respawn/Kante/Victory-Intermission (online-135):
+  // KO/Launch/Respawn/Kante/Victory-Intermission (online-136):
   // bisher Weltzeit-Loop (14 fps durch die Sequenz, Respawn
   // flackerte Idle-Frames), jetzt einmal Lead->Key->Follow
   // an den echten Timern, Victory haelt die Endpose.
@@ -2181,7 +2181,7 @@ export function animProgressFor(p, state = null) {
 // kante = Physik-Unterkante (Fussanker), Ducken oben bei
 // y+DUCK_TOP. Ball/Whirl/Slide behalten ihre eigenen Formen,
 // Dodge schrumpft mit der Y-Spin-Skala wie das Bild.
-// Eine Frame-Zeit fuer Draw UND Hurtbox (online-135):
+// Eine Frame-Zeit fuer Draw UND Hurtbox (online-136):
 // Lauf/Sprint aus der Distanz-Phase (runPhase), Leiter aus
 // climbT, Idle je Spieler versetzt (kein Gleichschritt),
 // Rest Weltzeit. _frameT traegt weiter die Weltzeit.
@@ -2193,7 +2193,7 @@ export function animFrameTimeFor(p, t = 0, st = animStateFor(p)) {
     return t + (p.id || 0) * 0.37;
   return t;
 }
-export function playerBodyBox(pl, x = pl.x) {
+export function playerBodyBox(pl, x = pl.x, state = null) {
   if (pl.football) {
     const r = ATTACK_SPEC.footballHitR; // Hitbox, s. ATTACK_SPEC
     return { x: x + pl.w / 2 - r, y: pl.y + pl.h / 2 - r,
@@ -2205,10 +2205,14 @@ export function playerBodyBox(pl, x = pl.x) {
     y: pl.y + pl.h / 2 - whirl.bounds.h / 2,
     w: whirl.bounds.w, h: whirl.bounds.h };
   if (isSliding(pl)) { const b = slidePose({ ...pl, x }).box; return b; }
-  const _st=animStateFor(pl);
+  // State mitgeben (naechste Runde online-136): Draw nutzt
+  // animStateFor(p, state) - Victory-Intermission zeigte die
+  // Endpose, die Hurtbox rechnete ohne State Idle. Sprite =
+  // Hurtbox gilt auch in der Intermission.
+  const _st=animStateFor(pl, state);
   const model = modelBoxFor(pl.charId, _st,
     frameForState(pl.charId,_st,animFrameTimeFor(pl,pl._frameT||0,_st),
-      animProgressFor(pl),pl.ballSpin));
+      animProgressFor(pl, state),pl.ballSpin));
   let w = model.w;
   if (pl.dodgeT > 0)
     w *= Math.max(PAPER_TURN_SPEC.minScale,
@@ -2399,7 +2403,7 @@ export function foeFor(state, p) {
   const foes=(state?.players||[]).filter(pl=>pl.id!==p.id&&!pl.out&&!(pl.respawnWaitT>0));
   if(!foes.length) return state?.players?.find(pl=>pl.id!==p.id)||p;
   const px=p.x+p.w/2;
-  // online-135: Ziel-Scoring statt nur naechster Gegner:
+  // online-136: Ziel-Scoring statt nur naechster Gegner:
   // Sprite-Fuehrung und niedrige Prozent zaehlen mit.
   const score=pl=>Math.abs(loopDelta(px,pl.x+pl.w/2))
     +Math.abs((pl.y||0)-(p.y||0))*0.35
@@ -3077,7 +3081,7 @@ export function attackHitboxes(p) {
     : Math.max(0, Math.min(1, attackExtension(p)));
   if (ext <= 0) return [];
   const s = shoulderPoint(p), hip = hipPoint(p), f = p.face;
-  // online-135: Waffen-Spitze nicht vor sichtbarem Sprite
+  // online-136: Waffen-Spitze nicht vor sichtbarem Sprite
   const tipCap = ['ftilt','dash','upswing','jab2','jab3','uppercut']
     .includes(p.attackKind)
     ? modelBoxFor(p.charId, animStateFor(p)).w/2+2 : Infinity;
@@ -6329,7 +6333,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   const screwActive = victim.football && !victim.doubleBall &&
     !victim.footballApex && victim.vy < 0;
   if (screwActive && !knock.grabThrow) {
-    const ballBox = playerBodyBox(victim);
+    const ballBox = playerBodyBox(victim, victim.x, state);
     const atkBox = { x: nearestLoopX(attacker.x ?? victim.x, victim.x),
       y: attacker.y ?? victim.y, w: attacker.w || 44,
       h: attacker.h || 92 };
@@ -8259,7 +8263,7 @@ export function stepPlayer(state, p, input, dt) {
         p.football && !p.footballApex && p.vy < 0) {
       // Ball-Hitbox trifft ab Angriffsstart (nur der Ball).
       const foe = foeFor(state, p);
-      const foeBox = playerBodyBox(foe, nearestLoopX(foe.x, p.x));
+      const foeBox = playerBodyBox(foe, nearestLoopX(foe.x, p.x), state);
       const ball = attackHitboxes(p)[0];
       if (ball) hitBlocksInBox(state, ball, p, `m${p.id}:${p.attackSeq || 0}`);
       const foePoundingOnBall = foe.poundPhase === 'fall' && foe.y < p.y;
@@ -8318,7 +8322,7 @@ export function stepPlayer(state, p, input, dt) {
           const k = Math.min(1, extReachI / dist);
           const b = { x:a.x + dx * k, y:a.y + dy * k };
           const foeBoxI = playerBodyBox(foeI,
-            nearestLoopX(foeI.x, p.x));
+            nearestLoopX(foeI.x, p.x), state);
           const foeDistI = Math.hypot(
             loopDelta(a.x, foeI.x + foeI.w / 2),
             (foeI.y + foeI.h / 2) - a.y);
@@ -8410,7 +8414,7 @@ export function stepPlayer(state, p, input, dt) {
       }
       const foe = foeFor(state, p);
       const foeX = nearestLoopX(foe.x, p.x);
-      const foeBox = playerBodyBox(foe, foeX);
+      const foeBox = playerBodyBox(foe, foeX, state);
       {
 
         for (const box of attackHitboxes(p)) {
@@ -8426,8 +8430,8 @@ export function stepPlayer(state, p, input, dt) {
               (1 << (neutralPose.kick - 1)))) continue;
           const hit = whirlVis
             ? hitEfficiencyForCircle(
-                { x:p.x + p.w/2, y:p.y + p.h/2 }, 18, foe, foeX)
-            : hitEfficiencyForBox(box, foe, foeX);
+                { x:p.x + p.w/2, y:p.y + p.h/2 }, 18, foe, foeX, state)
+            : hitEfficiencyForBox(box, foe, foeX, state);
           const whirlFinal = whirlVis &&
             whirlRot === ATTACK_SPEC.upWhirlRotations - 1;
           const whirlLaunch = whirlFinal && hit.sweetspot;
@@ -8550,7 +8554,7 @@ export function botInput(state, dt, botPlayerId = 1) {
     if (now - (me._botLastPressT ?? -Infinity) <
         profile.inputInterval - 1e-9) {
       for (const k of pressKeys) input[k] = false;
-      // online-135: Held-Gegenstuecke auch loeschen, sonst
+      // online-136: Held-Gegenstuecke auch loeschen, sonst
       // latcht attackHeldPrev und Bot haengt ewig im Charge.
       for (const k of ['jump','quick','attack','special',
         'shield','grab','pound','ladder','sprint']) input[k]=false;
@@ -8612,7 +8616,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
   // erkennen das nur bei grosser Naehe, hohe rechnen den Weg
   // (inkl. Hoehe) gegen den Gegner und verweigern ihm die Sprite.
   const spriteDy = collect ? collect.y - (me.y + me.h / 2) : Infinity;
-  // online-135 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
+  // online-136 A/B: Wegkosten-Formeln (Hoehe x2,2/x1,55)
   // verloren gegen Luftlinie (vs9 6-10/8-5 statt 11-5,
   // 16 Seeds) - verworfen, Luftlinie bleibt.
   const routeCost=(dx,dy,vx)=>Math.hypot(dx,dy*1.25);
@@ -9274,7 +9278,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
         return input;
       }
       if (me._botCharge <= 0 && (foe.shielding && level >= 7 ||
-          // online-135 Deadlock: wrongWay Stufe>=8 speichert
+          // online-136 Deadlock: wrongWay Stufe>=8 speichert
           // statt ewig zu laden (228s-Stillstand im Audit)
           (wrongWay && level >= 8) || me._botCharge < -0.25)) {
         input.shield = true; input.shieldPressed = true; // speichern
@@ -9326,7 +9330,31 @@ function botInputInner(state, dt, botPlayerId = 1) {
     const oscillating = me._botPathLen > 90 && moved < 30;
     const targetFar = Math.abs(dx) > 90 || Math.abs(targetY - me.y) > 170 ||
       (spriteTarget && mySpriteDist > 65);
-    if (targetFar && me.attackT <= 0 && !me.charging &&
+    // Pipe/Wand zwischen den Bots (naechste Runde online-136,
+    // Castle Seed 11): beide schlugen 3,3 s durch eine Pipe
+    // aufeinander ein, Stillstand zaehlte nie, weil das
+    // Sampling attackT>0 ausnahm - Detour kam nie. Steht ein
+    // solider Block zwischen mir und Gegner, zaehlt der
+    // Stillstand auch im Angriff (Block-Brechen bleibt ueber
+    // bbActive geschuetzt, normaler Nahkampf ohne Block
+    // unveraendert).
+    const foeDir = Math.sign(foeDxRaw);
+    let wallBetween = false;
+    if (foeDir && Math.abs(foeDxRaw) < 190 && Math.abs(foeDy) < 90) {
+      const tx0 = Math.floor((me.x + me.w / 2) / UNIT);
+      const tx1 = Math.floor((foe.x + foe.w / 2) / UNIT);
+      for (let tx = tx0 + foeDir, steps = 0;
+           tx !== tx1 && steps < 4 && !wallBetween;
+           tx += foeDir, steps++)
+        for (const ty of [Math.floor((me.y + 24) / UNIT),
+             Math.floor((me.y + me.h - 24) / UNIT)]) {
+          const b = blockAt(tx, ty);
+          if (b && b.solid && !b.oneWay) wallBetween = true;
+        }
+    }
+    if ((targetFar || wallBetween) &&
+        (me.attackT <= 0 || wallBetween) &&
+        !me.charging &&
         !me.climbing && !me.holding && !me.shielding &&
         me.heldBy < 0 && (moved < 30 || oscillating))
       me._botStuckT = (me._botStuckT || 0) + 0.5;
@@ -9372,7 +9400,7 @@ function botInputInner(state, dt, botPlayerId = 1) {
     me._botDetourFlip = -(me._botDetourFlip || 1);
     let dir = Math.sign(dx) || me._botDetourFlip;
     if (me.grounded && probeWall(me) === dir) dir = -dir;
-    // Detour-Eskalation (online-135): Retriggert der Detour
+    // Detour-Eskalation (online-136): Retriggert der Detour
     // zum 4. Mal binnen 7 s am selben Ort (<160 px), ist die
     // Richtung nachweislich eine Sackgasse (Mushrooms
     // Seed 319: Bot hing 26-45 s an Tile 55,26, Detour alle
@@ -10862,7 +10890,7 @@ export function step(state, inputs, dt) {
           .filter(pl => pl.id !== pr.owner && !pl.out)
           .map(foe => {
             const fx = nearestLoopX(foe.x, pr.x);
-            const box = playerBodyBox(foe, fx);
+            const box = playerBodyBox(foe, fx, state);
             return { foe, fx, box,
               s: overlap(swept, box) ? contactS(box.x, box.x + box.w)
                 : Infinity };
@@ -10890,7 +10918,7 @@ export function step(state, inputs, dt) {
           continue;
         }
         const ratio = pr.ratio ?? (pr.full ? 1 : 0);
-        const projHit = hitEfficiencyForBox(swept, c.foe, c.fx);
+        const projHit = hitEfficiencyForBox(swept, c.foe, c.fx, state);
         if (hurt(state, atk, c.foe, dir,
             { x: 430 + 190 * ratio, y: -300,
               shieldDamage: 14 + 10 * ratio,
@@ -10931,10 +10959,10 @@ export function step(state, inputs, dt) {
     for (const foe of state.players.filter(pl=>pl.id!==pr.owner&&!pl.out)) {
     const fx = nearestLoopX(foe.x, pr.x);
     const box = swept;
-    if (pr.life > 0 && overlap(box, playerBodyBox(foe, fx))) {
+    if (pr.life > 0 && overlap(box, playerBodyBox(foe, fx, state))) {
       const ratio = pr.kind === 'charge'
         ? (pr.ratio ?? (pr.full ? 1 : 0)) : 0;
-      const projHit = hitEfficiencyForBox(box, foe, fx);
+      const projHit = hitEfficiencyForBox(box, foe, fx, state);
       const knock = pr.kind === 'airthrowball'
         ? { x:560, y:-280, grabThrow:true, throwStun:0.38,
             percentDamage:AIR_GRAB_SPEC.throwDamage }
@@ -10989,7 +11017,7 @@ export function step(state, inputs, dt) {
       for (const foe of state.players.filter(pl=>pl.id!==bo.owner&&!pl.out)) {
         const fx = nearestLoopX(foe.x + foe.w/2, bo.x);
         if (Math.hypot(fx-bo.x, foe.y+foe.h/2-bo.y) <= R + 18) {
-          const bombHit = hitEfficiencyForCircle({x:bo.x,y:bo.y}, R, foe);
+          const bombHit = hitEfficiencyForCircle({x:bo.x,y:bo.y}, R, foe, foe.x, state);
           hurt(state, atk, foe, Math.sign(fx-bo.x)||atk.face,
             {x:380,y:-460,shieldDamage:24,percentDamage:DAMAGE_SPEC.bomb,
              efficiency:bombHit.efficiency,hitPoint:bombHit.point});
@@ -11016,7 +11044,7 @@ export function step(state, inputs, dt) {
   // Stomp/Pound ist die sichtbare Modell-Oberkante.
   const aBox = { x:a.x, y:a.y, w:a.w, h:a.h };
   const bBox = { x:bNearX, y:b.y, w:b.w, h:b.h };
-  const aModel = playerBodyBox(a), bModel = playerBodyBox(b, bNearX);
+  const aModel = playerBodyBox(a, a.x, state), bModel = playerBodyBox(b, bNearX, state);
   const linked = a.holding || b.holding || a.heldBy >= 0 || b.heldBy >= 0 ||
     a.screwStunT > 0 || b.screwStunT > 0 || a.coffinT > 0 || b.coffinT > 0 ||
     a.dodgeT > 0 || b.dodgeT > 0 || a.throwStunT > 0 || b.throwStunT > 0 ||
@@ -12165,7 +12193,7 @@ if (typeof document !== 'undefined') {
           leg.foot = { x: hip.x + (i === 0 ? -11 : 11), y: y + p.h - 6 - Math.max(0, lift) * 1.5 };
         });
       }
-      // Kein Energie-Ring um den Koerper (online-135,
+      // Kein Energie-Ring um den Koerper (online-136,
       // keine Effekte im/am Koerper): der Schraubenwirbel
       // ist die Ball-Pose selbst, FX bleiben getrennt.
       // --- Futuristischer Character (Leon, Art-Overhaul):
@@ -12411,7 +12439,7 @@ if (typeof document !== 'undefined') {
       }
       // Squash/Stretch (2.5D-Animation): Landen staucht, Fallen
       // streckt leicht, Fuesse bleiben exakt auf der Oberkante.
-      // Kein Squash/Stretch auf dem Atlas-Sprite (online-135):
+      // Kein Squash/Stretch auf dem Atlas-Sprite (online-136):
       // er skalierte das Bild bis ~9 % an der gemessenen
       // Frame-Hurtbox vorbei (Hitbox = Sprite). Landen/Hurt/
       // Ducken zeigen ihre Hocke schon in den Frames;
@@ -12574,7 +12602,7 @@ if (typeof document !== 'undefined') {
         else if (kind === 'upswing') segs.push([shoulder, elbow, hand]);
         else if (['ftilt','dash','uppercut'].includes(kind))
           // Schlagendes Glied = Waffenarm, nicht das Bein
-          // (online-135: Smear lief am falschen Glied).
+          // (online-136: Smear lief am falschen Glied).
           segs.push([shoulder, elbow, hand]);
         else if (['jab','dair'].includes(kind))
           for (const leg of legs) segs.push([hip, leg.knee, leg.foot]);
@@ -12643,7 +12671,7 @@ if (typeof document !== 'undefined') {
         ctx.restore();
       }
       drawCharacterBody(ctx, {
-        // Koerpermitte ohne Lean (online-135): Sprite-Mitte =
+        // Koerpermitte ohne Lean (online-136): Sprite-Mitte =
         // Hurtbox-Mitte; Lean bleibt Rig-/FX-Geometrie.
         design, f, cx: x + p.w / 2, y, drop: slide ? 0 : drop,
         hip: slide ? slide.hip : hip,
@@ -12676,7 +12704,7 @@ if (typeof document !== 'undefined') {
           ? Math.min(0.78, 0.48 + (p.damageTintLevel || 10) / 60 * 0.30) *
             Math.sin(Math.PI * Math.min(1,
               Math.max(0, 1 - p.damageTintT / 0.28))) : 0,
-        t: animFrameTimeFor(p, state.t),
+        t: animFrameTimeFor(p, state.t, animStateFor(p, state)),
         drinkArm: drink ? {
           shoulder: toScreen(drink.shoulder),
           elbow: toScreen(drink.elbow),

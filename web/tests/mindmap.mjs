@@ -29,6 +29,15 @@ for (const v of nodes)
 // Keine zwei Knoten exakt aufeinander
 const pos = new Set(nodes.map(v => v.x + ',' + v.y));
 ok(pos.size === nodes.length, 'Keine Knoten-Position doppelt');
+// Entzerrt (naechste Runde online-136): Knoten sind 188 px
+// breit, Zentren unter 70 px Abstand lagen sichtbar
+// uebereinander (kampf-grab/audit-p1 40 px, Versions-Spalte
+// 80 px Zeilenabstand bei langen Beschreibungen).
+for (let i = 0; i < nodes.length; i++)
+  for (let j = i + 1; j < nodes.length; j++)
+    ok(Math.hypot(nodes[i].x - nodes[j].x,
+      nodes[i].y - nodes[j].y) >= 70,
+      'Knoten-Abstand ' + nodes[i].id + '/' + nodes[j].id);
 // Merge-Logik: gespeicherter Stand + fehlende Seed-Knoten
 ok(html.includes('seedNodes().forEach') &&
    html.includes('if (!have[n.id])'),

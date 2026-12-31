@@ -1397,17 +1397,30 @@ export function sfxPriorityFor(kind) {
   const k = String(kind || '');
   if (/ko|bell|coffin|death/.test(k)) return 7;
   // whipcrack = Grab-Treffer (Peitsche trifft), kein Whiff.
-  // shieldbreak/canstun (online-135): Schildbruch ist das
+  // shieldbreak/canstun (online-136): Schildbruch ist das
   // Free-Hit-Fenster, Dosen-Stun ein Treffer - beide liefen
   // ueber die shield-/Default-Regex auf Dodge-/Whiff-Stufe
   // und wurden in voller Queue verdraengt.
-  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|stun/.test(k)) return 6;
-  if (/missile|charge|screw|football|special|rocket/.test(k)) return 5;
+  // Slam/Finisher/Headbonk/Bump/Cankick sind Treffer, keine
+  // Whiffs (naechste Runde online-136: upswingslam/
+  // upwhirlfinisher fielen auf Default 2 und wurden in
+  // voller Queue von Dodge-Sounds verdraengt).
+  if (/hit|smash|drill|parry|pummel|thud|tank|hurt|whipcrack|shieldbreak|stun|slam|finisher|headbonk|bump|cankick/.test(k)) return 6;
+  if (/missile|charge|screw|football|special|rocket|ballcancel|ballinert|flameflight/.test(k)) return 5;
   if (/bomb|explos|blast/.test(k)) return 4;
-  // Belohnung (online-135): Coin/Sprite/Truhe ueber Whiff,
+  // Bewegung ist die leiseste Stufe, nicht Whiff: Ducken,
+  // Wand-Rutschen, Sprint-Toggle, Fastfall, Kante, Paper-
+  // Turn, Ball-Rollen (roll-Regex unten gab ballroll sonst
+  // Dodge-Stufe 3, ledgeroll bleibt Dodge-Familie).
+  if (/duck|wallslide|sprint|fastfall|dropthrough|ledge|paperturn|ballroll/.test(k) &&
+      k !== 'ledgeroll') return 1;
+  // Belohnung (online-136): Coin/Sprite/Truhe ueber Whiff,
   // sonst verdraengt ein Angriffs-Whoosh das Sprite-Signal.
   // lasso = Grab-Familie (edgelasso war Whiff-Stufe).
-  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest/.test(k)) return 3;
+  // Belohnung/Signal ebenfalls ueber Whiff: Einstecken,
+  // Item-Fangen/-Flug, Dose/Trinken, Respawn(-Tick), Portal,
+  // Gegner besiegt - sonst schluckt ein Whoosh das Signal.
+  if (/dodge|shield|roll|spot|grab|throw|lasso|coin|sprite|chest|pocket|item|dose|drink|respawn|portal|^enemy$/.test(k)) return 3;
   if (/whiff|swoosh|swing|spin/.test(k)) return 2;
   // triple = Triple-Jump, gehoert in die Jump-Stufe (war 2).
   if (/jump|triple|land|step|run|ladder/.test(k)) return 1;

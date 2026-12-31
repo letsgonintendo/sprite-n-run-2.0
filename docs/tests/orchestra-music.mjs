@@ -60,7 +60,7 @@ for (const id of ['menu','grassland','christmas','cybercity','castle','settings'
 const src=fs.readFileSync(new URL('../src/music.js',import.meta.url),'utf8');
 ok(!src.includes("'square'") && !src.includes("'sawtooth'"),'keine Rechteck/Saegezahn-Oszillatoren im Code');
 ok(src.includes('padBus.gain.value = 1'),'Pad-Bus Gain 1, kein Ducking');
-ok(!/duck/i.test(src.replace(/kein Ducking|ohne Ducking|Kein Ducking|Ducking \(Leon|Master-Dip\/Ducking/g,'')),'kein Ducking-Code');
+ok(!/duck/i.test(src.replace(/kein Ducking|ohne Ducking|Kein Ducking|Ducking \(Leon|Master-Dip\/Ducking|duck\|wallslide|Ducken/g,'')),'kein Ducking-Code');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const version=sw.match(/src\/music\.js\?v=(online-\d+)/)?.[1];
