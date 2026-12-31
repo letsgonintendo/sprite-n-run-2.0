@@ -1,4 +1,4 @@
-// online-164 Animation: alle 19 Atlanten/Posen geprueft,
+// online-165 Animation: alle 19 Atlanten/Posen geprueft,
 // Fehlframes aus eigenen Posen ersetzt, Frame-Zeit aus
 // Strecke/Zustand statt Weltzeit, Hitbox = Sprite.
 import assert from 'node:assert'; import fs from 'node:fs';
@@ -25,7 +25,7 @@ ok(seqForState('wikingerin', 'victory').join()=='90,91,92',
    'wikingerin victory steht neu');
 ok(seqForState('cyberpunk', 'victory').join()=='90,91,92' &&
    seqForState('rennfahrerin', 'victory').join()=='90,91,92',
-   'cyberpunk/rennfahrerin victory steht neu (online-164)');
+   'cyberpunk/rennfahrerin victory steht neu (online-165)');
 for (const id of []) // piratin/cowboy Frame 50 jetzt Kick
   ok(!seqForState(id, 'neutralkick').includes(50),
     id + ' neutralkick ohne Ruecken-Frame 50');
@@ -106,8 +106,8 @@ ok(!basic.includes('ctx.ellipse(cx, y + 48, 42, 52'),
   'kein energie-ring um koerper');
 ok(basic.includes('segs.push([shoulder, elbow, hand]);'),
   'smear am schlagenden arm');
-ok(art.includes('ctx.translate(P.cx + (atlas ? 0 : f * lunge * 7)'),
+ok(art.includes('ctx.translate(P.cx, anchorY + model.bottomGap)'),
   'atlas ohne lunge-versatz');
-ok(art.includes('ctx.rotate((atlas ? 0 : lean) + slideRot)'),
+ok(!art.includes('slideRot'),
   'atlas ohne lean-rotation');
 console.log('online134-anim', n, 'ok');

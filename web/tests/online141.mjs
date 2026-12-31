@@ -1,15 +1,15 @@
 import fs from 'node:fs'; import assert from 'node:assert';
 const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-assert.match(art,/ASSET_VERSION='online-164'/);
+assert.match(art,/ASSET_VERSION='online-165'/);
 assert.match(art,/atlas\.webp\?v=\$\{ASSET_VERSION\}/);
 assert.match(art,/w!==atlasFor\(id\)\.cell\*8\|\|h!==atlasFor\(id\)\.cell\*12/);
 assert.match(art,/genau EIN Koerper/);
 assert.doesNotMatch(art,/const _ri = !P\.miniVariant && renderImg/);
 assert.match(sw,/assets-v6/);
 assert.doesNotMatch(sw,/cache\.match\(e\.request, \{ ignoreSearch: true \}\)/);
-// online-164: Portrait aus Atlas, keine Standbild-Textur
-assert.match(art,/Portrait = Atlas-Idle-Frame/);
+// online-165: Portrait aus Atlas, keine Standbild-Textur
+assert.match(art,/Portrait ANIMIERT/);
 assert.match(art,/atlasFrameCanvas\(d\.id, 0\)/);
 const m=await import('../src/art.js');
 // alle 19: Frame-Boxen gemessen, kein Inhalt an Zellkante (Cut), Hoehen plausibel

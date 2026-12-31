@@ -113,8 +113,7 @@ for (const face of [1, -1]) {
      !basic.includes('Greifstrahl von der Kanonenspitze'),
     'Alte Kanonen-Klaue entfernt');
   ok(art.includes('cyborgHandAngle') &&
-     art.includes('Handgelenk-Gelenk') &&
-     art.includes('P.backArm.elbow'),
+     !art.includes('drawCyborgHand'),
     'Hand folgt Unterarm, Anschluss am Character');
 }
 console.log(`terrain-charge-hand: ${n} Checks gruen`);

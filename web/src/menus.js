@@ -6,19 +6,19 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-164';
+import { MAPS } from './maps.js?v=online-165';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor }
-  from './music.js?v=online-164';
+  from './music.js?v=online-165';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-164';
+  from './device-tts.js?v=online-165';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-164';
+  from './art.js?v=online-165';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-164';
+  from './chat.js?v=online-165';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -33,12 +33,28 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-164';
+  from './online.js?v=online-165';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
 // null fuer Katalog ohne Spieler; t = Zeit fuer den
 // Idle-Bob der Figur (Standard: jetzt, nicht Phase 0).
+// online-165: Portraits animiert statt Standbild - ein
+// gemeinsamer Ticker zeichnet alle sichtbaren Portrait-
+// Canvases mit Idle-Sequenz neu (~12 fps reicht fuer Idle).
+const _portraitDraws=new Set(); let _portraitTicking=false;
+function registerPortrait(c,draw){
+  _portraitDraws.add({c,draw});
+  if(_portraitTicking)return; _portraitTicking=true;
+  let last=0;
+  const tick=now=>{ requestAnimationFrame(tick);
+    if(now-last<80)return; last=now;
+    for(const e of [..._portraitDraws]){
+      if(e.c.isConnected===false){_portraitDraws.delete(e);continue;}
+      if(e.c.offsetParent!==null||e.c.closest?.('#overlay'))e.draw();
+    } };
+  requestAnimationFrame(tick);
+}
 function portraitCanvas(id, w = 150, h = 210, player = null,
     t = (typeof performance !== 'undefined'
       ? performance.now() : Date.now()) / 1000) {
@@ -50,20 +66,20 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
   const draw = () => { g.clearRect(0, 0, w, h);
     drawPortrait(g, id, player, w / 2 - 18 * scale, h - 100 * scale, scale,
       (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000); };
-  draw();
+  draw(); registerPortrait(c,draw);
   if (!atlasReady(id)) { const off = onAtlasLoad(done => {
     if (done === id || done === 'idle-strip') { off(); if (c.isConnected !== false) draw(); } }); }
   return c;
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-164';
+  from './autosave.js?v=online-165';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-164';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-165';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-164';
+  disconnectDirectController } from './direct-controller.js?v=online-165';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -4959,7 +4975,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-164'});
+    clientId:onlineClientId,version:'online-165'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -7411,7 +7427,7 @@ for(const [id,charId] of [['titleHero1','leon'],['titleHero2','mori'],['titleHer
   const draw=()=>{ g.clearRect(0,0,c.width,c.height);
     drawPortrait(g,charId,null,c.width/2-18*scale,c.height-100*scale,scale,
       (typeof performance!=='undefined'?performance.now():Date.now())/1000); };
-  draw();
+  draw(); registerPortrait(c,draw);
   if(!atlasReady(charId)){ const off=onAtlasLoad(done=>{
     if(done===charId||done==='idle-strip'){ off(); draw(); } }); }
 }
@@ -8055,4 +8071,4 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-164',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-165',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});

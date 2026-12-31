@@ -2,7 +2,7 @@
 // segmentierte, angenehm animierbare Modelle, mehr Detail,
 // photorealistischere Ruestungsmaterialien, alle 19, opak.
 import assert from 'node:assert'; import fs from 'node:fs';
-import { CHAR_IDS, CHAR_MATERIALS, CHARACTER_RIG, charArt,
+import { CHAR_IDS, CHAR_MATERIALS, charArt,
   materialForDesign, drawPortrait, drawCharacterBody } from '../src/art.js';
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 
@@ -24,18 +24,11 @@ for (const id of CHAR_IDS) {
     .every(slot => materialForDesign(d, slot)),
     id + ': alle Material-Slots');
 }
-ok(CHARACTER_RIG.shellSegmentsPerLimb === 3 &&
-   CHARACTER_RIG.jointGapPx >= 2 &&
-   CHARACTER_RIG.segments.length >= 13 &&
-   CHARACTER_RIG.joints.length >= 7,
-   'Rig: 3 Schalen/Glied, Gelenkspalten, Segmente/Gelenke');
-ok(CHARACTER_RIG.silhouette.includes('opaque'),
-   'Silhouette geschlossen/opak');
+ok(!fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8').includes('CHARACTER_RIG'),'totes Rig entfernt (online-165)');
 
 const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
-for (const token of ['materialSurface', 'shellSegmentsPerLimb',
-    'Gelenkspalt', 'Carbon', 'Naht', 'Kratzer', 'Glas-Reflex',
-    'Schluesselbein', 'Lamellen', 'Profil'])
+for (const token of ['CHAR_MATERIALS', 'materialForDesign',
+    'polished-metal', 'carbon', 'leather', 'glass'])
   ok(art.includes(token), 'Renderer enthaelt: ' + token);
 const charArtCode = art.slice(0, art.indexOf('// ---------- Map-Hintergruende'));
 ok(!charArtCode.includes('shadowBlur = 12') &&

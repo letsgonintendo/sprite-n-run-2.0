@@ -98,8 +98,8 @@ const art = fs.readFileSync(root+'src/art.js','utf8');
   ok(pose.topElbow.y < pose.shoulder.y-20,'Ellenbogen Richtung Decke');
   ok(Math.abs(pose.topHand.y-pose.hip.y)<30,'Hand auf Oberschenkel');
   ok(pose.extFoot.x > pose.hip.x+40,'Beine ausgestreckt nach vorne');
-  ok(art.includes('drawSlideBody') && art.includes('Dreieck'),
-     'Slide-Pose vom Character selbst gezeichnet');
+  ok(!art.includes('drawSlideBody'),
+     'Slide-Pose aus Atlas-Frame, kein Rig (online-165)');
 }
 // Luft Down-Quick = Spike-Tritt (Boden bleibt Slide, Leon)
 {

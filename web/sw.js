@@ -5,23 +5,23 @@
 // Frueher lief JEDE Anfrage mit no-store am HTTP-Cache vorbei,
 // der 4,9-MB-Atlas und alle Bilder wurden bei jedem Laden neu
 // geladen, und ein Versionswechsel loeschte auch Runtime-Assets.
-const CACHE = 'sprite-n-run-2-online-164';
+const CACHE = 'sprite-n-run-2-online-165';
 // Stabil ueber Code-Versionen: nur bei Asset-Formatwechsel bumpen.
 // Ersetzte Bilder gleichen Namens holt die Hintergrund-
 // Revalidierung (stale-while-revalidate) beim naechsten Laden nach.
 const ASSET_CACHE = 'sprite-n-run-2-assets-v6';
-const ASSETS = ['./', 'index.html', 'styles.css?v=online-164', 'src/browser-guard.js?v=online-164', 'src/basic.js?v=online-164', 'src/menus.js?v=online-164', 'src/maps.js?v=online-164', 'src/art.js?v=online-164', 'src/music.js?v=online-164', 'src/online.js?v=online-164', 'src/autosave.js?v=online-164', 'src/device-tts.js?v=online-164', 'src/chat.js?v=online-164', 'src/direct-controller.js?v=online-164', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
+const ASSETS = ['./', 'index.html', 'styles.css?v=online-165', 'src/browser-guard.js?v=online-165', 'src/basic.js?v=online-165', 'src/menus.js?v=online-165', 'src/maps.js?v=online-165', 'src/art.js?v=online-165', 'src/music.js?v=online-165', 'src/online.js?v=online-165', 'src/autosave.js?v=online-165', 'src/device-tts.js?v=online-165', 'src/chat.js?v=online-165', 'src/direct-controller.js?v=online-165', 'src/vendor/peerjs.min.js', 'manifest.webmanifest'];
 // Nur Kernbilder precachen (online-125): Atlanten/BG kommen
 // per Runtime-Cache + preloadMatchAssets, sonst 26 MB Install.
 // Liste muss zum Bestand in assets/ passen (docs = web).
 const IMAGE_ASSETS = [
   'favicon-32.png', 'icon-192.png', 'icon-512.png',
   'apple-touch-icon.png', 'icon.svg',
-  'assets/fx.webp?v=online-164', 'assets/blocks/fragile.webp',
-  'assets/sky/sun.png', 'assets/sky/moon.png',
-  'assets/sky/cloud-day.png', 'assets/sky/cloud-night.png',
-  'assets/sky/cloud-sunset.png', 'assets/sky/cloud-storm.png',
-  'assets/sky/aurora.png',
+  'assets/blocks/fragile.webp?v=online-165',
+  'assets/sky/sun.png?v=online-165', 'assets/sky/moon.png?v=online-165',
+  'assets/sky/cloud-day.png?v=online-165', 'assets/sky/cloud-night.png?v=online-165',
+  'assets/sky/cloud-sunset.png?v=online-165', 'assets/sky/cloud-storm.png?v=online-165',
+  'assets/sky/aurora.png?v=online-165',
 ];
 const IMAGE_RE = /\.(?:webp|png|jpe?g|gif|svg|ico|avif)$/i;
 const CODE_RE = /\.(?:html?|js|mjs|css|webmanifest|json)$/i;
@@ -42,12 +42,27 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 
-self.addEventListener('activate', e => e.waitUntil(
-  caches.keys()
-    .then(ks => Promise.all(ks
-      .filter(k => k !== CACHE && k !== ASSET_CACHE)
-      .map(k => caches.delete(k))))
-    .then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const ks = await caches.keys();
+  await Promise.all(ks
+    .filter(k => k !== CACHE && k !== ASSET_CACHE)
+    .map(k => caches.delete(k)));
+  // online-165 Cache-Prune: veraltete Asset-Versionen und
+  // unversionierte BG/Sky/FX-Eintraege aus dem stabilen
+  // Asset-Cache werfen (sonst waechst er je Version weiter
+  // und alte Sprites/BGs bleiben als Leichen liegen).
+  const assets = await caches.open(ASSET_CACHE);
+  const version = CACHE.replace('sprite-n-run-2-', '');
+  for (const req of await assets.keys()) {
+    const url = new URL(req.url);
+    const v = url.searchParams.get('v');
+    const stale = (v && v.startsWith('online-') && v !== version) ||
+      (!v && /\/assets\/(bg|sky|chars)\//.test(url.pathname)) ||
+      url.pathname.endsWith('/assets/fx.webp');
+    if (stale) await assets.delete(req);
+  }
+  await self.clients.claim();
+})()));
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;

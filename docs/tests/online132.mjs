@@ -18,7 +18,7 @@ ok(frameForState('piratin','grab',0,0.5)!==68,'piratin grab not generic');
  ok(b1.w>0&&b2.w>0,'bodybox frame ok');}
 // Portrait content normalization present, scales sane
 {const art=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
- ok(art.includes('sichtbarer Inhalt gleich hoch'),'portrait normalize');
+ ok(art.includes('Portrait ANIMIERT'),'portrait normalize');
  for(const id of CHAR_IDS){const m=CHAR_MODEL_BOX[id];const k=640/(m.content[3]-m.content[1]);
   ok(k>0.9&&k<1.25,id+' portrait scale '+k.toFixed(2));}}
 // Bot route cost present

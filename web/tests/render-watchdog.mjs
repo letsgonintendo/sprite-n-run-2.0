@@ -5,8 +5,6 @@ import { canvasSizeForStage, sanitizeStageSize, viewportMismatch,
   HEAD_BONK_BALL_SECONDS }
   from '../src/basic.js';
 import { speakingLevelDecision } from '../src/online.js';
-import { germanPhonemes, synthesizeGerman, TTS_VOICE }
-  from '../src/live-tts.js';
 const root = new URL('../', import.meta.url).pathname;
 const basic = fs.readFileSync(root + 'src/basic.js', 'utf8');
 const menus = fs.readFileSync(root + 'src/menus.js', 'utf8');
@@ -80,16 +78,8 @@ for (const s of ['refreshViewportUi', 'viewportSizeNow',
 // Leerzeichen im Textfeld bleiben (Live-TTS)
 ok(basic.includes('isContentEditable'), 'editable guard');
 ok(/INPUT.*TEXTAREA.*SELECT/.test(basic), 'input guard');
-// Stimme freundlich + Pausen
-ok(TTS_VOICE.pitch >= 135 && TTS_VOICE.fricative >= 0.5 && TTS_VOICE.nasal <= 0.4, 'warm voice');
-const ph = germanPhonemes('Hallo Leon, wir reden jetzt. Moin moin!');
-ok(ph.some(x => x.p === 'pause-short' && x.dur >= 160 && x.dur <= 220), 'comma pause');
-ok(ph.some(x => x.p === 'pause-long' && x.dur >= 280 && x.dur <= 380), 'sentence pause');
-ok(ph.some(x => x.p === 'pause-word' && x.dur <= 30), 'word pause');
-const samples = synthesizeGerman(
-  'Hallo Leon, wir reden jetzt live miteinander.');
-ok(samples.length > 16000 * 2, 'tts audio length');
-ok(samples.every(Number.isFinite), 'tts finite');
+// Stimme: Geraete-TTS, Formant-Synthese entfernt (online-165)
+ok(!fs.existsSync(root+'src/live-tts.js'),'live-tts.js entfernt');
 // Resync-Eskalation statt Endlos-Hang
 for (const s of ['onlineStallCount', 'snapshot-request',
   'setOnlineAbsentRemote?.(true)', 'Epoche auseinander'])

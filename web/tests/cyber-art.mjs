@@ -45,8 +45,7 @@ const ground = s => { for (let i=0;i<40;i++) step(s,[idle,idle],DT); };
      'Spielerfarbe nur Trim, Eigenfarbe bleibt');
   const art = fs.readFileSync(new URL('../src/art.js', import.meta.url), 'utf8');
   ok(charArt('bollec',0).helmStyle==='headset' && charArt('bollec',0).pack==='laptop' && charArt('bollec',0).emblem==='code','Bollec Headset/Laptop/Code');
-  ok(art.includes('drawMoriChair') && art.includes("d.id === 'mori'"),
-     'Mori mit Stuhl/Schreibtisch/Holo-PC');
+  ok(!art.includes('drawMoriChair'),'Mori Atlas-Frame statt Rig-Stuhl (online-165)');
 }
 // Parallax: Loop-Naht exakt (Weltbreite*Faktor % Periode == 0)
 for (const m of MAPS) {

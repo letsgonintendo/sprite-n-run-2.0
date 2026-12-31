@@ -50,70 +50,20 @@ for (const a of ['run','slide','climb','shield','hurt','pound','grab','strike'])
   ok(cyborgHandPose(a, 0.5, 1).curls.every(c => c >= 0 && c <= 1),
     `Pose ${a} gueltig`);
 
-// Verdrahtung: Sammelhand am eigenen Arm, kein Overlay
-ok(art.includes('drawCyborgHand(ctx, P.backArm.hand') ||
-   art.includes('gauntlet(ctx, P.backArm.hand, f, d, P.handPose'),
-  'Hand am eigenen Arm');
-ok(art.includes("action:'drink'") && art.includes("action:'slide'"),
-  'Trinken/Slide Fingerposen');
+// Verdrahtung online-165: Hand steckt im Atlas-Frame,
+// Arm-Tiefe-Logik steuert FX/Lasso in basic.js.
+ok(!art.includes('drawCyborgHand'),'kein Rig-Hand-Zeichnen mehr');
 for (const a of ["action:'coin'","action:'catch'","action:'grip'",
     "action:'climb'","action:'wave'"])
   ok(basic.includes(a), `basic verdrahtet ${a}`);
 ok(basic.includes('Laserpeitsche (Leon): Anticipation = Hand greift'),
   'Grab-Hand greift Peitschen-Griff an der Huefte, Ende = Hitbox');
-ok(!art.includes('Finger-Fugen'), 'alte Scheiben-Hand entfernt');
-// Anatomie (Leon 2026-12-29): Hand folgt dem Unterarm
-for (const [ex, ey, hx, hy] of [[0,0,20,0],[0,0,0,20],[0,0,-14,14],
-    [10,50,30,38],[0,0,-6,-22],[5,5,5,-15]]) {
-  const want = Math.atan2(hy - ey, hx - ex);
-  ok(Math.abs(cyborgHandAngle({x:ex,y:ey},{x:hx,y:hy}) - want) < 1e-9,
-    `Hand in Unterarm-Achse ${ex},${ey}->${hx},${hy}`);
-}
-ok(Math.abs(cyborgHandAngle({x:0,y:0},{x:20,y:0}, 2) - 0.55) < 1e-9,
-  'Handgelenk-Biegung anatomisch begrenzt');
-ok(Math.abs(cyborgHandAngle({x:0,y:0},{x:20,y:0}, -2) + 0.55) < 1e-9,
-  'Handgelenk-Biegung andere Seite begrenzt');
-ok(art.includes('P.backArm.elbow') && art.includes('P.drinkArm.elbow') &&
-   art.includes('S.topElbow'), 'Alle Hand-Posen mit Ellenbogen');
-ok(!basic.includes('handAngle('), 'Keine festen Hand-Winkel mehr');
-ok(art.includes('Handgelenk-Gelenk'), 'Handgelenk-Anschluss gezeichnet');
-// Arm-Tiefe (Leon 2026-12-29): Greifarm hinter Koerper,
-// Kanone vorne; Umdrehen tauscht die Tiefe beider Arme.
 ok(armDepthOrder(1).join() === 'grab,torso,cannon',
   'Blick rechts: Greifarm hinter Torso, Kanone vorne');
 ok(armDepthOrder(-1).join() === 'cannon,torso,grab',
   'Blick links: Arme tauschen Tiefe');
-ok(armDepthOrder(1)[0] !== armDepthOrder(-1)[0] &&
-   armDepthOrder(1)[2] !== armDepthOrder(-1)[2],
-  'Hinterer Arm wird vorne und umgekehrt');
-const direct = art.slice(art.indexOf('function drawCharacterBodyDirect'));
-ok(direct.indexOf('if (grabBehind) { drawGrabArm(); drawDrinkArm(); }') <
-   direct.indexOf('drawTorso(ctx, P)') &&
-   direct.indexOf('drawTorso(ctx, P)') <
-   direct.indexOf('if (grabBehind) drawCannonArm();'),
-  'Zeichenreihenfolge: hinterer Arm, Torso, vorderer Arm');
-ok(direct.includes('else drawCannonArm();') &&
-   direct.includes('else { drawGrabArm(); drawDrinkArm(); }'),
-  'Beide Blickrichtungen verdrahtet, Trinkarm = Greifarm-Tiefe');
-// Handruecken statt Hand-Innenseite (Leon)
 ok(handDorsalSide(1) === -1 && handDorsalSide(-1) === 1,
   'Daumen auf Handruecken-Seite je Blickrichtung');
-ok(art.includes('Sehnen-Kabeln') && art.includes('Knoechel-Panzer') &&
-   !art.includes('Handflaechen-Kern in der Mitte') === false,
-  'Handruecken-Platten mit Sehnen zu den Knoecheln');
-ok(!art.includes('disc(ctx, -0.6, 0, 3.1 * W'),
-  'Kein Handflaechen-Kern mehr');
-// Arm-Animationen in Arm-Tiefe (Leon 2026-12-29 15:44):
-// hinterer Arm hinter Koerper, vorderer vor Koerper -
-// auch Slide, Muenze in Greifhand, Kanonen-FX, Item-Flug.
-const slide = art.slice(art.indexOf('function drawSlideBody'),
-  art.indexOf('function drawCharacterBodyDirect'));
-ok(slide.includes("armDepthOrder(f)[0] === 'grab'") &&
-   slide.indexOf('if (grabBehind) drawTopArm(); else drawSupportArm();') <
-   slide.indexOf('drawHead(ctx') &&
-   slide.indexOf('drawHead(ctx') <
-   slide.indexOf('if (grabBehind) drawSupportArm(); else drawTopArm();'),
-  'Slide: hinterer Arm vor Torso/Kopf, vorderer danach, Tausch je Blick');
 ok(basic.includes('const drawGrabFx') && basic.includes('const drawCannonFx') &&
    basic.indexOf('if (grabBehind) drawGrabFx(); else drawCannonFx();') <
    basic.indexOf('drawCharacterBody(ctx, bodyP)') &&

@@ -147,24 +147,6 @@ export function charArt(id, playerId = 0) {
     materials: CHAR_MATERIALS[key], trim: PLAYER_TRIM[player] };
 }
 
-// Animierbares Rig + photorealistischere Materialien (Leon,
-// 2026-12-29 20:05): Jede Figur besteht aus klar getrennten,
-// ueberlappenden Segmenten (Brust/Bauch/Becken, Ober-/Unterarm,
-// Ober-/Unterschenkel, Stiefel, Helm) mit dunklen Gelenkspalten
-// und Bolzen-Gelenken. Dadurch bleiben Anticipation, Extreme,
-// Overshoot und Follow-through auch in schneller Bewegung
-// lesbar; die Silhouette bleibt trotz Detail geschlossen/opak.
-// Material ist Teil der Platte selbst (Reflex, Kratzer, Naehte,
-// Gewebe), kein daruebergelegtes Overlay und keine Transparenz.
-export const CHARACTER_RIG = Object.freeze({
-  segments: Object.freeze(['helmet','neck','chest','abdomen','pelvis',
-    'shoulder','upperArm','forearm','cyborgHand','cannon','thigh',
-    'shin','boot']),
-  joints: Object.freeze(['neck','shoulder','elbow','wrist','hip',
-    'knee','ankle']),
-  jointGapPx: 2.2, shellSegmentsPerLimb: 3,
-  silhouette: 'tapered-beveled-opaque',
-});
 export const CHAR_MATERIALS = Object.freeze({
   leon:        { armor:'polished-metal', secondary:'brushed-metal', under:'leather', visor:'glass' },
   mori:        { armor:'carbon', secondary:'brushed-metal', under:'fabric', visor:'glass' },
@@ -224,7 +206,6 @@ export const CHAR_ANIM = Object.freeze({
 // AO in Fugen, Mikrotextur je Material, duenne AO-Kante
 // statt dicker Cartoon-Outline. Alle 19, eigene Designs.
 export const MODEL_DETAIL=Object.freeze({level:'smash-ultimate-pbr-realism',panelSeams:true,darkJoints:true,emissiveAccents:true,polishedShells:true,silhouetteFirst:true,jumpDetail:true,pbr:true,keyFillRim:true,specular:true,fresnel:true,envReflection:true,ambientOcclusion:true,microTexture:true,thinAoEdge:true,supersample:3,detailPerChar:Object.freeze(Object.fromEntries(Object.keys(CHAR_ANIM).map(id=>[id,Object.freeze({panels:12,vents:5,emissive:6,bevels:10,specular:1,fresnel:1})])))});
-export const PBR_LIGHT=Object.freeze({key:[-0.55,-0.83],fill:[0.7,-0.2],rim:[0.85,0.52],envSky:'rgba(190,225,255,.34)',envHorizon:'rgba(255,244,214,.20)',envGround:'rgba(30,24,18,.30)'});
 export function charAnimFor(id) {
   return CHAR_ANIM[id] || CHAR_ANIM.astronaut;
 }
@@ -233,360 +214,6 @@ export function materialForDesign(design, slot = 'armor') {
     CHAR_MATERIALS[design?.id]?.[slot] || 'brushed-metal';
 }
 
-// ---------- Zeichen-Primitive mit Volumen ----------
-function path(ctx, pts) {
-  ctx.beginPath();
-  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-  ctx.closePath();
-}
-// Material-Oberflaeche innerhalb einer Platte. Alle Details
-// sind relativ zur Platte verankert (kein Schwimmen in der
-// Animation), opaquen Farben und wenigen Strichen fuer iPhone.
-function materialSurface(ctx, pts, material = 'brushed-metal', base = '#888') {
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const w = x1 - x0, h = y1 - y0;
-  if (w < 7 || h < 6) return;
-  ctx.save(); path(ctx, pts); ctx.clip();
-  // PBR: Umgebungsreflexion Himmel->Horizont->Boden +
-  // Specular-Hotspot (Key-Light) + Fresnel-Rim + AO unten.
-  { const glossy0=['polished-metal','glass','ceramic','crystal','lacquered-metal','carbon'].includes(material);
-    const env=ctx.createLinearGradient(x0,y0,x0,y1);
-    env.addColorStop(0,glossy0?'rgba(205,232,255,.20)':'rgba(205,232,255,.08)');
-    env.addColorStop(0.42,'rgba(255,246,220,.10)');
-    env.addColorStop(0.62,'rgba(0,0,0,.06)');
-    env.addColorStop(1,'rgba(24,18,12,.34)');
-    ctx.fillStyle=env; ctx.fillRect(x0,y0,w,h);
-    const spec=ctx.createRadialGradient(x0+w*0.30,y0+h*0.20,1,x0+w*0.30,y0+h*0.20,Math.max(w,h)*0.62);
-    spec.addColorStop(0,glossy0?'rgba(255,255,255,.48)':'rgba(255,255,255,.16)');
-    spec.addColorStop(0.35,glossy0?'rgba(255,255,255,.20)':'rgba(255,255,255,.07)');
-    spec.addColorStop(1,'rgba(255,255,255,0)');
-    ctx.fillStyle=spec; ctx.fillRect(x0,y0,w,h);
-    // Mikrotextur: deterministisches Korn, materialabhaengig
-    const seed=hashStr(material+Math.round(x0)+':'+Math.round(y0));
-    const rng=seededRng(seed); const grains=material==='fur'?14:7;
-    for(let i=0;i<grains;i++){const gx=x0+rng()*w,gy=y0+rng()*h;
-      ctx.fillStyle=rng()>0.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.06)';
-      ctx.fillRect(gx,gy,1.1,1.1);}
-  }
-  const lineQueue = new Map();
-  const line = (pts2, style, width = 1) => {
-    const key = style + '|' + width;
-    if (!lineQueue.has(key)) lineQueue.set(key, []);
-    lineQueue.get(key).push(pts2);
-  };
-  const flushLines = () => {
-    for (const [key, paths] of lineQueue) {
-      const [style, width] = key.split('|');
-      ctx.strokeStyle = style; ctx.lineWidth = Number(width);
-      ctx.beginPath();
-      for (const pts2 of paths)
-        pts2.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) :
-          ctx.moveTo(q[0], q[1]));
-      ctx.stroke();
-    }
-    lineQueue.clear();
-  };
-  // Schmaler, harter Reflex + weiche Schattenzone = Material,
-  // nicht nur Farbverlauf. Glas/Keramik/Poliert reflektieren
-  // staerker, Leder/Stoff/Fell bleiben matt.
-  const glossy = ['polished-metal','glass','ceramic','crystal',
-    'lacquered-metal'].includes(material);
-  const matte = ['leather','fabric','fur','wood'].includes(material);
-  ctx.fillStyle = glossy ? 'rgba(255,255,255,.21)' :
-    matte ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.13)';
-  ctx.beginPath();
-  ctx.moveTo(x0 + w * 0.08, y1); ctx.lineTo(x0 + w * 0.34, y0);
-  ctx.lineTo(x0 + w * (glossy ? 0.48 : 0.58), y0);
-  ctx.lineTo(x0 + w * 0.30, y1); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.18)';
-  ctx.beginPath(); ctx.moveTo(x0 + w * 0.72, y0); ctx.lineTo(x1, y0);
-  ctx.lineTo(x1, y1); ctx.lineTo(x0 + w * 0.86, y1); ctx.closePath(); ctx.fill();
-
-  if (material === 'carbon') { // sichtbares 2x2-Gewebe
-    const step = Math.max(4.6, Math.min(6.5, w / 5));
-    for (let yy = y0; yy < y1; yy += step)
-      for (let xx = x0; xx < x1; xx += step) {
-        const odd = (Math.round((xx - x0) / step) +
-          Math.round((yy - y0) / step)) % 2;
-        ctx.fillStyle = odd ? 'rgba(255,255,255,.13)' : 'rgba(0,0,0,.20)';
-        ctx.fillRect(xx, yy, step * 0.92, step * 0.92);
-      }
-  } else if (material === 'leather' || material === 'fabric') {
-    // Naht innen + Poren/Webung. Naht folgt der Plattenform.
-    ctx.setLineDash([2.2, 1.8]);
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    line(pts.map(q => [cx + (q[0] - cx) * 0.86,
-      cy + (q[1] - cy) * 0.82]).concat([pts[0]].map(q =>
-      [cx + (q[0] - cx) * 0.86, cy + (q[1] - cy) * 0.82])),
-      material === 'leather' ? 'rgba(255,235,200,.55)' :
-        'rgba(255,255,255,.28)', 1);
-    ctx.setLineDash([]);
-    ctx.strokeStyle = material === 'leather' ?
-      'rgba(0,0,0,.16)' : 'rgba(255,255,255,.10)';
-    ctx.lineWidth = 0.8;
-    for (let i = 0; i < 5; i++) {
-      const yy = y0 + h * (0.18 + i * 0.16);
-      line([[x0 + 2, yy], [x1 - 2, yy + (i % 2 ? 1.2 : -1.2)]],
-        ctx.strokeStyle, 0.8);
-    }
-  } else if (material === 'fur') {
-    for (let i = 0; i < 9; i++) {
-      const xx = x0 + w * (0.08 + i * 0.105);
-      line([[xx, y0 + h * 0.16], [xx + w * 0.035, y0 + h * 0.82]],
-        i % 2 ? 'rgba(255,240,214,.28)' : 'rgba(0,0,0,.20)', 1);
-    }
-  } else if (material === 'wood') { // Maserung
-    for (let i = 0; i < 4; i++) {
-      const yy = y0 + h * (0.22 + i * 0.18);
-      ctx.strokeStyle = i % 2 ? 'rgba(0,0,0,.22)' : 'rgba(255,235,200,.22)';
-      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 + 1, yy);
-      ctx.quadraticCurveTo((x0 + x1) / 2, yy + (i % 2 ? 2.4 : -2.4),
-        x1 - 1, yy); ctx.stroke();
-    }
-  } else if (material === 'crystal' || material === 'glass') {
-    // Facetten/Reflexkanten, trotzdem voll deckend.
-    line([[x0 + w * 0.18, y1], [x0 + w * 0.52, y0]],
-      'rgba(255,255,255,.62)', 1.4);
-    line([[x0 + w * 0.48, y1], [x0 + w * 0.78, y0]],
-      'rgba(255,255,255,.34)', 1);
-    line([[x0, y0 + h * 0.72], [x1, y0 + h * 0.30]],
-      'rgba(0,0,0,.18)', 1);
-  } else { // Metall/Keramik/Lack: Buerstung + Gebrauchsspuren
-    const brushed = material.includes('metal');
-    if (brushed) for (let i = 0; i < 6; i++) {
-      const yy = y0 + h * (0.14 + i * 0.14);
-      line([[x0 + 1.5, yy], [x1 - 1.5, yy - h * 0.035]],
-        i % 2 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.10)', 0.8);
-    }
-    // Drei feste Kratzer mit heller Kante und dunkler Rille;
-    // Keramik bleibt sauberer (nur eine feine Spur).
-    const scratches = material === 'ceramic' ?
-      [[0.62,0.34,0.14,0.06]] :
-      [[0.22,0.68,0.20,-0.10],[0.58,0.30,0.16,0.08],
-       [0.72,0.76,0.12,-0.16]];
-    for (const [fx, fy, dx, dy] of scratches) {
-      line([[x0 + w * fx, y0 + h * fy],
-        [x0 + w * (fx + dx), y0 + h * (fy + dy)]],
-        'rgba(0,0,0,.34)', 1.15);
-      line([[x0 + w * fx, y0 + h * fy - 0.8],
-        [x0 + w * (fx + dx), y0 + h * (fy + dy) - 0.8]],
-        'rgba(255,255,255,.48)', 0.8);
-    }
-  }
-  flushLines();
-  ctx.restore();
-}
-// Platte: mehrstufiger Material-Gradient, abgeschraegte
-// Licht-/Schattenkanten, Oberflaechendetail, Nieten/Bolzen.
-function plate(ctx, pts, base, opts = {}) {
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const material = opts.material || 'brushed-metal';
-  const glossy = ['polished-metal','glass','ceramic','crystal',
-    'lacquered-metal'].includes(material);
-  const matte = ['leather','fabric','fur','wood'].includes(material);
-  const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  g.addColorStop(0, shade(base, glossy ? 0.72 : matte ? 0.34 : 0.52));
-  g.addColorStop(0.18, shade(base, glossy ? 0.34 : 0.16));
-  g.addColorStop(0.42, shade(base, 0.06));
-  g.addColorStop(0.58, base);
-  g.addColorStop(0.80, shade(base, matte ? -0.34 : -0.46));
-  g.addColorStop(1, shade(base, matte ? -0.52 : -0.68));
-  path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-  // Detail nur auf groesseren Platten (iPhone): kleine Teile
-  // bekommen Gradient/Fase, aber keinen extra Clip/Strichsatz.
-  if ((x1 - x0) * (y1 - y0) >= 90 && x1 - x0 >= 9 && y1 - y0 >= 7)
-    materialSurface(ctx, pts, material, base);
-  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; // duenne AO-Kante statt Cartoon-Outline (online-115)
-  ctx.lineJoin = 'round'; ctx.stroke();
-  // Innere Fase: oben hell, unten dunkel (Plattendicke).
-  if ((x1 - x0) * (y1 - y0) >= 90) {
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const inset = pts.map(q => [cx + (q[0] - cx) * 0.94,
-      cy + (q[1] - cy) * 0.90]);
-    ctx.strokeStyle = 'rgba(255,255,255,.52)'; ctx.lineWidth = 1.15; // Fresnel-Kante
-    ctx.beginPath();
-    inset.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
-    ctx.closePath(); ctx.stroke();
-  }
-  if ((x1-x0)>16 && (y1-y0)>11){ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(x0+2,(y0+y1)/2);ctx.lineTo(x1-2,(y0+y1)/2-2);ctx.moveTo((x0+x1)/2,y0+2);ctx.lineTo((x0+x1)/2-2,y1-2);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.45)';ctx.beginPath();ctx.moveTo(x0+2,(y0+y1)/2+1);ctx.lineTo(x1-2,(y0+y1)/2-1);ctx.stroke();ctx.fillStyle='rgba(0,0,0,.5)';for(let i=0;i<3;i++)ctx.fillRect(x0+4+i*5,y1-5,3,1.4);}
-  if (opts.rivets !== false && x1 - x0 > 14 && y1 - y0 > 10) {
-    const rivets = [[x0 + 3.4, y0 + 3.4], [x1 - 3.4, y0 + 3.4],
-      [x0 + 3.4, y1 - 3.4], [x1 - 3.4, y1 - 3.4]];
-    ctx.fillStyle = '#94a3b8'; ctx.beginPath();
-    for (const [rx, ry] of rivets) {
-      ctx.moveTo(rx + 1.45, ry); ctx.arc(rx, ry, 1.45, 0, 7);
-    }
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    for (const [rx, ry] of rivets) {
-      ctx.moveTo(rx - 0.9, ry); ctx.lineTo(rx + 0.9, ry);
-    }
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath();
-    for (const [rx, ry] of rivets) {
-      ctx.moveTo(rx - 0.1, ry - 0.55);
-      ctx.arc(rx - 0.45, ry - 0.55, 0.35, 0, 7);
-    }
-    ctx.fill();
-  }
-  if (opts.glow) { // Leuchtstreifen quer ueber die Platte
-    ctx.save(); path(ctx, pts); ctx.clip();
-    ctx.strokeStyle = opts.glow; ctx.lineWidth = 2.2;
-    ctx.shadowColor = opts.glow; ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.moveTo(x0 - 2, (y0 + y1) / 2 + (opts.glowDy || 0));
-    ctx.lineTo(x1 + 2, (y0 + y1) / 2 + (opts.glowDy || 0) - 3);
-    ctx.stroke(); ctx.restore();
-  }
-}
-function disc(ctx, x, y, r, base, trim) {
-  const g = ctx.createRadialGradient(x - r * 0.42, y - r * 0.48, r * 0.12, x, y, r);
-  g.addColorStop(0, shade(base, 0.78)); g.addColorStop(0.22, shade(base, 0.34));
-  g.addColorStop(0.48, shade(base, 0.08)); g.addColorStop(0.74, base);
-  g.addColorStop(1, shade(base, -0.68));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; ctx.stroke();
-  { const sp=ctx.createRadialGradient(x-r*0.38,y-r*0.44,0.5,x-r*0.38,y-r*0.44,r*0.85);
-    sp.addColorStop(0,'rgba(255,255,255,.78)'); sp.addColorStop(0.4,'rgba(255,255,255,.16)');
-    sp.addColorStop(1,'rgba(255,255,255,0)'); ctx.fillStyle=sp;
-    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
-    ctx.strokeStyle='rgba(190,225,255,.55)'; ctx.lineWidth=1.2; // Rim unten-rechts
-    ctx.beginPath(); ctx.arc(x,y,Math.max(0.1,r-0.8),Math.PI*0.08,Math.PI*0.55); ctx.stroke(); }
-  // Gedrehte Metallringe + Schrauben: Gelenk statt Farbkreis.
-  if (r > 5.2) {
-    ctx.strokeStyle = 'rgba(255,255,255,.30)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, 7); ctx.stroke();
-    ctx.strokeStyle = 'rgba(0,0,0,.34)';
-    ctx.beginPath(); ctx.arc(x, y, r * 0.50, 0, 7); ctx.stroke();
-    if (r > 7) {
-      ctx.fillStyle = '#cbd5e1'; ctx.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2 + 0.45;
-        const sx = x + Math.cos(a) * r * 0.82;
-        const sy = y + Math.sin(a) * r * 0.82;
-        const sr = Math.max(0.65, r * 0.09);
-        ctx.moveTo(sx + sr, sy); ctx.arc(sx, sy, sr, 0, 7);
-      }
-      ctx.fill();
-    }
-  }
-  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.35;
-  ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r - 1.35), Math.PI * 1.05, Math.PI * 1.62); ctx.stroke();
-  ctx.strokeStyle='rgba(0,0,0,.65)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r*0.88,0,7);ctx.stroke();
-  if (trim) { ctx.fillStyle = trim; ctx.shadowColor = trim; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, r * 0.22), 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.75)';
-    ctx.beginPath(); ctx.arc(x - r * 0.07, y - r * 0.08,
-      Math.max(0.55, r * 0.07), 0, 7); ctx.fill();
-    ctx.shadowBlur = 0; }
-}
-// Segmentierte Gliedmasse fuer klare Animation: dunkler
-// Unteranzug/Gelenkspalt, drei ueberlappende, verjuengte
-// Panzerschalen mit Fasen und Material, Bolzen am Gelenk.
-// Die maximale Breite/Laenge bleibt wie bisher (Hitbox-Lesung).
-function limbArmor(ctx, a, b, w1, w2, base, trim, opts = {}) {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len, uy = dy / len;
-  const nx = -uy, ny = ux;
-  const material = opts.material || materialForDesign(opts.design,
-    opts.slot || 'armor');
-  // Unteranzug nur als schmaler Gelenkspalt zwischen Schalen.
-  ctx.strokeStyle = shade(base, -0.68);
-  ctx.lineWidth = Math.max(4.5, Math.min(w1, w2) * 0.58);
-  ctx.lineCap = 'round'; ctx.beginPath();
-  ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-  const ranges = [[0.015,0.315],[0.345,0.655],[0.685,0.985]];
-  ranges.forEach(([t0, t1], seg) => {
-    const tm = (t0 + t1) / 2;
-    const widthAt = t => (w1 + (w2 - w1) * t) / 2;
-    const pt = (t, side, shrink = 1) => ({
-      x: a.x + dx * t + nx * side * widthAt(t) * shrink,
-      y: a.y + dy * t + ny * side * widthAt(t) * shrink });
-    // Abgeschraegte Schale: Enden schmaler, Mitte volle Breite.
-    const p = [pt(t0, 1, 0.82), pt(tm, 1, 1), pt(t1, 1, 0.82),
-      pt(t1, -1, 0.82), pt(tm, -1, 1), pt(t0, -1, 0.82)];
-    const pts = p.map(q => [q.x, q.y]);
-    const segBase = seg === 1 ? shade(base, 0.05) : base;
-    const g = ctx.createLinearGradient(
-      a.x + nx * w1 / 2, a.y + ny * w1 / 2,
-      a.x - nx * w1 / 2, a.y - ny * w1 / 2);
-    g.addColorStop(0, shade(segBase, 0.70));
-    g.addColorStop(0.22, shade(segBase, 0.30));
-    g.addColorStop(0.45, shade(segBase, 0.05));
-    g.addColorStop(0.72, segBase);
-    g.addColorStop(1, shade(segBase, -0.68));
-    path(ctx, pts); ctx.fillStyle = g; ctx.fill();
-    if(seg!==2) materialSurface(ctx, pts, material, segBase);
-    ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85;
-    ctx.lineJoin = 'round'; ctx.stroke();
-    // Lichtkante auf der Oberseite jeder Schale.
-    if (seg < 2) {
-      ctx.strokeStyle = 'rgba(255,255,255,.48)'; ctx.lineWidth = 1.15;
-      ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y);
-      ctx.lineTo(p[1].x, p[1].y); ctx.lineTo(p[2].x, p[2].y); ctx.stroke();
-    }
-    if (trim) { // Spielerfarbe je Segment, am Spalt unterbrochen
-      ctx.strokeStyle = trim; ctx.lineWidth = 2;
-      ctx.shadowColor = trim; ctx.shadowBlur = 0; ctx.beginPath();
-      const s0 = pt(t0 + 0.025, 0.36), s1 = pt(t1 - 0.025, 0.36);
-      ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke();
-      ctx.shadowBlur = 0;
-    }
-    if (opts.texture && seg !== 1) { // Carbon-/Stoffseite hinten
-      ctx.save(); path(ctx, pts); ctx.clip();
-      ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1;
-      for (let i = 0; i < 4; i++) {
-        const q0 = pt(t0 + i * 0.07, -0.9), q1 = pt(t0 + 0.12 + i * 0.07, 0.1);
-        ctx.beginPath(); ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.stroke();
-      }
-      ctx.restore();
-    }
-  });
-  if (opts.joint !== false) disc(ctx, b.x, b.y, Math.max(3.6, w2 * 0.36),
-    shade(base, -0.15), trim);
-}
-function boot(ctx, foot, f, design) {
-  const x = foot.x, y = foot.y;
-  const mat = materialForDesign(design, 'secondary');
-  // Segmentierter Stiefel: Ferse, Rist, Zehenkappe, Sohle.
-  // Unterkante bleibt exakt y+3 (Fuss auf Blockoberkante).
-  plate(ctx, [[x - 6.5, y - 9], [x + 2.5, y - 9.5],
-    [x + f * 13.5, y - 3.8], [x + f * 13.5, y + 1.2],
-    [x - 6.5, y + 1.2]], design.armor2,
-    { rivets:false, material:mat });
-  plate(ctx, [[x + f * 4.5, y - 8.2], [x + f * 13.5, y - 3.8],
-    [x + f * 13.5, y + 1.2], [x + f * 5.5, y + 1.2]],
-    shade(design.armor, -0.08), { rivets:false, material:mat });
-  // Sohle mit Profil + Lichtstreifen, ohne Schatten/Plattform.
-  ctx.fillStyle = '#111827';
-  ctx.fillRect(Math.min(x - 6.5, x + f * 13.5), y + 1.2, 20, 1.8);
-  ctx.fillStyle = 'rgba(255,255,255,.28)';
-  for (let i = 0; i < 5; i++)
-    ctx.fillRect(Math.min(x - 5.5, x + f * 12.5) + i * 3.8, y + 2.25, 1.7, 0.75);
-  ctx.fillStyle = design.trim; ctx.shadowColor = design.trim; ctx.shadowBlur = 0;
-  ctx.fillRect(Math.min(x - 5, x + f * 12), y + 0.2, 17, 1.5);
-  ctx.shadowBlur = 0;
-  // Schienbein-Schale mit Mittelgrat und Schnallen.
-  plate(ctx, [[x - 6.2, y - 14], [x + 5.2, y - 14],
-    [x + 4.4, y - 8.2], [x - 5.4, y - 8.2]],
-    design.armor, { rivets:false, material:materialForDesign(design) });
-  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.moveTo(x - 0.4, y - 13.4);
-  ctx.lineTo(x - 0.4, y - 8.8); ctx.stroke();
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(x - 5.8, y - 11.2, 2.2, 1.5);
-  ctx.fillRect(x + 3.2, y - 11.2, 2.2, 1.5);
-}
-// ---------- Cyborg-Sammelhand (Leon, 2026-12-29) ----------
-// Die andere (Nicht-Kanonen-)Hand sammelt alles ein und ist
-// jetzt eine artikulierte Cyborg-Hand am eigenen Arm, kein
-// Overlay: Handflaeche, 4 Finger mit je 3 Gelenken, Daumen
 // mit 2 Gelenken, Kabel, Knoechel-Lichter. Material/Form
 // passen zum Character-Stil; die Finger bewegen sich passend
 // zu jeder Animation (greifen, einstecken, trinken, Faust,
@@ -711,1118 +338,12 @@ export function armDepthOrder(f) {
 // nicht die Hand-Innenseite. Der Daumen sitzt deshalb auf
 // der Gegenseite der frueheren Handflaechen-Ansicht.
 export function handDorsalSide(f) { return f >= 0 ? -1 : 1; }
-export function drawCyborgHand(ctx, hand, f, design, pose = {}) {
-  const d = design, st = cyborgHandStyle(d);
-  const p = pose.curls ? pose
-    : cyborgHandPose(pose.action || 'idle', pose.phase || 0, pose.t || 0);
-  // Unterarm-Richtung bestimmt die Ausrichtung; pose.angle ist
-  // nur noch Fallback ohne Ellenbogen (nie im Spiel benutzt).
-  const angle = (pose.elbow || pose.wristFrom)
-    ? cyborgHandAngle(pose.elbow || pose.wristFrom, hand, pose.wristBend || 0)
-    : Number.isFinite(pose.angle) ? pose.angle
-    : (f >= 0 ? 0.92 : Math.PI - 0.92);
-  const side = pose.thumbSide || handDorsalSide(f);
-  // Handgelenk exakt am Unterarm (Leon): Die Cyborg-Hand
-  // ersetzt die andere Hand am Character selbst, sie sitzt
-  // nicht daneben. Der Anschluss folgt der Unterarm-Achse
-  // (pose.elbow = Ellenbogen), die Handflaeche deckt
-  // das Armende vollstaendig ab.
-  if (pose.elbow || pose.wristFrom) {
-    const wx = (pose.elbow || pose.wristFrom).x;
-    const wy = (pose.elbow || pose.wristFrom).y;
-    const wd = Math.hypot(hand.x - wx, hand.y - wy) || 1;
-    const ux = (hand.x - wx) / wd, uy = (hand.y - wy) / wd;
-    const ax = hand.x - ux * 17, ay = hand.y - uy * 17;
-    ctx.save(); ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(8,10,18,.92)'; ctx.lineWidth = 13;
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hand.x, hand.y); ctx.stroke();
-    const wg = ctx.createLinearGradient(ax, ay - 6, ax, ay + 6);
-    wg.addColorStop(0, shade(d.armor, 0.35));
-    wg.addColorStop(0.55, d.armor2);
-    wg.addColorStop(1, shade(d.armor2, -0.45));
-    ctx.strokeStyle = wg; ctx.lineWidth = 10.5;
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hand.x, hand.y); ctx.stroke();
-    ctx.strokeStyle = d.light; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(hand.x - ux * 13 - uy * 3.4, hand.y - uy * 13 + ux * 3.4);
-    ctx.lineTo(hand.x - ux * 4 - uy * 3.4, hand.y - uy * 4 + ux * 3.4);
-    ctx.stroke(); ctx.restore();
-    disc(ctx, hand.x, hand.y, 6.8, shade(d.armor2, -0.08), d.trim);
-  }
-  ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(angle);
-  ctx.scale(1, side); // Daumen auf der richtigen Seite
-  const W = st.width, L = st.length;
-  // Kabel vom Handgelenk in die Handflaeche
-  ctx.strokeStyle = shade(d.armor2, -0.1); ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  for (const off of [-3.4, 0, 3.4]) {
-    ctx.beginPath(); ctx.moveTo(-13, off * 0.7);
-    ctx.quadraticCurveTo(-8, off, -3, off * 0.8); ctx.stroke();
-  }
-  ctx.strokeStyle = d.light; ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.moveTo(-13, 0);
-  ctx.quadraticCurveTo(-8, 1.6, -3, 0.8); ctx.stroke();
-  // Finger zuerst (hinter der Handruecken-Platte angesetzt)
-  const fingerLen = [1.0, 1.12, 1.04, 0.82];
-  const tips = [];
-  for (let i = 0; i < 4; i++) {
-    const baseY = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
-    let pt = { x: 4.5, y: baseY };
-    let ang = (i - 1.5) * 0.16 * p.spread;
-    const curl = p.curls[i] ?? 0.3;
-    const segs = [6.2, 4.6, 3.6].map(s => s * L * fingerLen[i]);
-    for (let j = 0; j < 3; j++) {
-      const next = { x: pt.x + Math.cos(ang) * segs[j],
-        y: pt.y + Math.sin(ang) * segs[j] };
-      fingerSegment(ctx, pt, next, (3.5 - j * 0.55) * W,
-        j === 1 ? shade(d.armor, -0.12) : d.armor,
-        j < 2 ? d.light : null);
-      pt = next;
-      ang += curl * (j === 0 ? 1.05 : 0.95); // Gelenke klappen ein
-    }
-    tips.push({ pt, ang });
-    if (st.claw > 0.12) { // Kralle/Spitze je Stil
-      const cl = 2.2 + st.claw * 4.2;
-      ctx.fillStyle = st.kind === 'crystal' ? d.light
-        : shade(d.helm, 0.18);
-      ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pt.x, pt.y - 1.5 * W);
-      ctx.lineTo(pt.x + Math.cos(ang) * cl, pt.y + Math.sin(ang) * cl);
-      ctx.lineTo(pt.x, pt.y + 1.5 * W);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  }
-  // Daumen: 2 Gelenke, greift von der Seite dagegen
-  {
-    let pt = { x: 0.5, y: 6.4 * W };
-    let ang = 0.85 - p.thumb * 0.55;
-    for (let j = 0; j < 2; j++) {
-      const len = (5.6 - j * 1.2) * L;
-      const next = { x: pt.x + Math.cos(ang) * len,
-        y: pt.y + Math.sin(ang) * len };
-      fingerSegment(ctx, pt, next, (4 - j * 0.7) * W,
-        shade(d.armor, -0.05), j === 0 ? d.light : null);
-      pt = next; ang -= p.thumb * 0.95;
-    }
-    if (st.claw > 0.12) {
-      ctx.fillStyle = shade(d.helm, 0.18);
-      ctx.beginPath(); ctx.moveTo(pt.x - 1.4, pt.y);
-      ctx.lineTo(pt.x + Math.cos(ang) * (2 + st.claw * 3.4),
-        pt.y + Math.sin(ang) * (2 + st.claw * 3.4));
-      ctx.lineTo(pt.x + 1.4, pt.y); ctx.closePath(); ctx.fill();
-    }
-  }
-  // Handruecken-Panzer im Character-Material (Leon:
-  // Ruecken-Ansicht, keine Hand-Innenseite)
-  plate(ctx, [[-7, -6.4 * W], [4.8, -7.2 * W], [7, -3.4 * W],
-    [7, 3.6 * W], [4.8, 7.2 * W], [-7, 6.4 * W]],
-    d.helm, { rivets: false });
-  plate(ctx, [[-6.4, -5.2 * W], [3.6, -5.8 * W], [5.4, -2.4 * W],
-    [5.4, 2.6 * W], [3.6, 5.8 * W], [-6.4, 5.2 * W]],
-    d.armor, { rivets: false, glow: d.trim });
-  // Stil-Details auf dem Handruecken
-  if (st.kind === 'circuit' || st.kind === 'tech' ||
-      st.kind === 'neonclaw' || st.kind === 'mech') {
-    ctx.strokeStyle = d.light; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(-5, -3.6 * W); ctx.lineTo(0, -3.6 * W);
-    ctx.lineTo(0, 0); ctx.lineTo(4.4, 0); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-5, 3.8 * W); ctx.lineTo(1.5, 3.8 * W);
-    ctx.stroke();
-  } else if (st.kind === 'organic') {
-    ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 1.6;
-    for (const off of [-3.4, 0, 3.4]) { ctx.beginPath();
-      ctx.moveTo(-6, off * W);
-      ctx.quadraticCurveTo(0, off * W - 2.4, 5, off * W); ctx.stroke(); }
-  } else if (st.kind === 'lamellar' || st.kind === 'plate') {
-    ctx.strokeStyle = 'rgba(8,10,18,.55)'; ctx.lineWidth = 1.5;
-    for (const x of [-3.4, 0, 3.4]) { ctx.beginPath();
-      ctx.moveTo(x, -5.6 * W); ctx.lineTo(x, 5.6 * W); ctx.stroke(); }
-  } else if (st.kind === 'carbon') {
-    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1;
-    for (let i = -3; i < 4; i++) { ctx.beginPath();
-      ctx.moveTo(-6 + i * 2.4, -5.6 * W);
-      ctx.lineTo(-3 + i * 2.4, 5.6 * W); ctx.stroke(); }
-  }
-  // Handruecken (Leon): segmentierte Rueckenplatten mit
-  // Sehnen-Kabeln vom Handgelenk zu jedem Knoechel, kein
-  // Handflaechen-Kern in der Mitte.
-  ctx.strokeStyle = 'rgba(8,10,18,.55)'; ctx.lineWidth = 1.4;
-  for (const x of [-3.2, 0.2, 3.4]) { ctx.beginPath();
-    ctx.moveTo(x, -5.7 * W); ctx.lineTo(x + 0.8, 5.7 * W); ctx.stroke(); }
-  for (let i = 0; i < 4; i++) {
-    const y = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
-    ctx.strokeStyle = shade(d.armor2, -0.25); ctx.lineWidth = 1.7;
-    ctx.beginPath(); ctx.moveTo(-6.2, y * 0.45);
-    ctx.quadraticCurveTo(-1, y * 0.8, 5.2, y); ctx.stroke();
-    ctx.strokeStyle = d.light; ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.moveTo(-6.2, y * 0.45 - 0.8);
-    ctx.quadraticCurveTo(-1, y * 0.8 - 0.8, 5.2, y - 0.8); ctx.stroke();
-  }
-  // Knoechel-Panzer ueber den Fingerwurzeln (Handruecken)
-  for (let i = 0; i < 4; i++) {
-    const y = (i - 1.5) * (3.1 + p.spread * 1.5) * W;
-    disc(ctx, 5.6, y, 2.5 * W, shade(d.armor, -0.1), d.trim);
-    disc(ctx, 5.6, y, 1.05 * W, shade(d.helm, 0.15), d.light);
-  }
-  // Handgelenk-Panzer (Anschluss an den eigenen Arm)
-  plate(ctx, [[-13.5, -5.6 * W], [-6.8, -6.6 * W],
-    [-6.8, 6.6 * W], [-13.5, 5.6 * W]], d.armor2,
-    { rivets: false, glow: d.trim });
-  // Handgelenk-Gelenk: sitzt exakt auf der Unterarm-Achse und
-  // ueberlappt das Unterarm-Ende, sodass Hand und Arm ein
-  // zusammenhaengendes Glied bilden (kein Ansatz daneben).
-  disc(ctx, -10.2, 0, 4.6 * W, shade(d.armor, -0.08), d.light);
-  disc(ctx, -10.2, 0, 2.0 * W, shade(d.armor2, 0.15), null);
-  ctx.restore();
-  return tips;
-}
-function gauntlet(ctx, hand, f, design, pose, elbow) {
-  // Ellenbogen immer mitgeben: Hand folgt dem Unterarm.
-  return drawCyborgHand(ctx, hand, f, design,
-    { ...(pose || {}), elbow: elbow || pose?.elbow });
-}
-
-// Mori: futuristischer Schwebe-Stuhl + Schreibtisch/Holo-PC.
-// Der Stuhl rollt/schwebt mit, Sitz unter der Huefte, Basis
-// exakt auf Fuss-Hoehe; Konsole vor ihm, Monitor als Holo.
-function drawMoriChair(ctx, P) {
-  const { design: d, cx, y, drop, f, hip, t } = P;
-  const groundY = Math.max(...P.legs.map(l => l.foot.y)) + 8;
-  const bx = cx - f * 17, seatY = hip.y + 8;
-  // Rueckenlehne hinter dem Torso
-  plate(ctx, [[bx - 7, y + 8 + drop], [bx + 6, y + 8 + drop],
-    [bx + 7, seatY], [bx - 6, seatY]], shade(d.armor, 0.12),
-    { glow: d.light });
-  ctx.fillStyle = alpha(d.light, 0.85);
-  ctx.fillRect(bx - 4, y + 14 + drop, 8, 2.4);
-  ctx.fillRect(bx - 4, y + 22 + drop, 8, 2.4);
-  // Sitzflaeche unter der Huefte
-  plate(ctx, [[cx - 18, seatY], [cx + 15, seatY],
-    [cx + 12, seatY + 7], [cx - 15, seatY + 7]], d.armor2,
-    { rivets: false, glow: d.trim });
-  // Saeule + Schwebe-Basis mit Leuchtring (rollt mit)
-  plate(ctx, [[cx - 4, seatY + 7], [cx + 4, seatY + 7],
-    [cx + 3, groundY - 5], [cx - 3, groundY - 5]], d.armor,
-    { rivets: false });
-  ctx.fillStyle = shade(d.armor2, 0.2);
-  ctx.beginPath(); ctx.ellipse(cx, groundY - 3, 17, 5, 0, 0, 7);
-  ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.85)';
-  ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.strokeStyle = d.light; ctx.lineWidth = 2;
-  ctx.shadowColor = d.light; ctx.shadowBlur = 0;
-  ctx.beginPath(); ctx.ellipse(cx, groundY - 3, 13, 3.4, 0, 0, 7);
-  ctx.stroke(); ctx.shadowBlur = 0;
-  // Schreibtisch-Konsole vor Mori + Holo-Monitor
-  const dx = cx + f * 27, dy = hip.y - 2;
-  plate(ctx, [[dx - 13, dy], [dx + 13, dy], [dx + 10, dy + 6],
-    [dx - 10, dy + 6]], d.armor, { rivets: false, glow: d.light });
-  ctx.fillStyle = alpha(d.light, 0.30 + Math.sin(t * 5) * 0.06);
-  ctx.fillRect(dx - 11, dy - 24, 22, 21);
-  ctx.strokeStyle = d.light; ctx.lineWidth = 1.8;
-  ctx.strokeRect(dx - 11, dy - 24, 22, 21);
-  ctx.strokeStyle = alpha(d.light, 0.9); ctx.lineWidth = 1.4;
-  for (let i = 0; i < 3; i++) { ctx.beginPath();
-    ctx.moveTo(dx - 8, dy - 18 + i * 6);
-    ctx.lineTo(dx + 2 + (i % 2) * 6, dy - 18 + i * 6); ctx.stroke(); }
-  disc(ctx, dx + f * 8, dy - 1, 2.6, d.accent, null); // Maus-Licht
-}
-
-// ---------- Rucksack / Reaktor / Accessoires (hinter Torso) --
-function drawPack(ctx, P) {
-  const { design: d, cx, y, drop, f, t } = P;
-  const bx = cx - f * 13, by = y + 24 + drop;
-  const sway = Math.sin(t * 3 + cx * 0.01) * 1.2;
-  if (d.extra === 'cape' || d.pack === 'cape' || d.pack === 'coat' ||
-      d.extra === 'robe' || d.extra === 'poncho') {
-    // Tech-Umhang/Mantel: Stoff mit Leucht-Saum, weht leicht
-    const col = d.pack === 'coat' || d.extra === 'coat' ? d.armor2
-      : d.extra === 'robe' ? d.armor2 : shade(d.armor, -0.25);
-    const g = ctx.createLinearGradient(bx, by, bx - f * 16, by + 44);
-    g.addColorStop(0, shade(col, 0.25)); g.addColorStop(1, shade(col, -0.4));
-    ctx.fillStyle = g; ctx.beginPath();
-    ctx.moveTo(cx - f * 6, by);
-    ctx.quadraticCurveTo(bx - f * 12, by + 22, bx - f * 8 + sway, by + 46);
-    ctx.lineTo(cx - f * 2, by + 40);
-    ctx.quadraticCurveTo(cx - f * 8, by + 18, cx - f * 2, by + 2);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.8)'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.strokeStyle = d.trim; ctx.lineWidth = 2;
-    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.moveTo(bx - f * 8 + sway, by + 46); ctx.lineTo(cx - f * 2, by + 40);
-    ctx.stroke(); ctx.shadowBlur = 0;
-  }
-  if (d.pack === 'wings') { // Energie-Fluegelstummel
-    for (const s of [0, 1]) {
-      ctx.fillStyle = alpha(d.accent, 0.75 - s * 0.25);
-      ctx.beginPath();
-      ctx.moveTo(bx, by + 4 + s * 8);
-      ctx.lineTo(bx - f * (26 - s * 7), by - 8 + s * 10 + sway);
-      ctx.lineTo(bx - f * 6, by + 12 + s * 8);
-      ctx.closePath(); ctx.fill();
-    }
-  }
-  if (d.pack === 'server' || d.pack === 'battery' || d.pack === 'neon') {
-    plate(ctx, [[bx - 7, by - 2], [bx + 7, by - 2], [bx + 7, by + 26],
-      [bx - 7, by + 26]], shade(d.armor2, 0.1), {});
-    for (let i = 0; i < 4; i++) { // Status-LEDs / Lueftung
-      ctx.fillStyle = i % 2 ? d.light : d.trim;
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 0;
-      ctx.fillRect(bx - 4, by + 3 + i * 6, 8, 2.4);
-    }
-    ctx.shadowBlur = 0;
-  }
-  if (d.pack === 'radio') { // Funkgeraet mit Antenne (Marek)
-    plate(ctx, [[bx - 7.5, by - 2], [bx + 7.5, by - 2], [bx + 7.5, by + 27],
-      [bx - 7.5, by + 27]], shade(d.armor2, 0.12), {});
-    // Tarnflecken auf dem Geraet
-    ctx.fillStyle = alpha(d.accent, 0.55);
-    for (const [ox, oy, rr] of [[-3, 6, 3.4], [3.4, 14, 2.8], [-2.4, 21, 3]])
-      { ctx.beginPath(); ctx.ellipse(bx + ox, by + oy, rr, rr * 0.62, 0.5, 0, 7); ctx.fill(); }
-    // Drehknoepfe + blinkende Status-LED in Spielerfarbe
-    disc(ctx, bx - 3.4, by + 3.4, 2.4, d.armor, null);
-    disc(ctx, bx + 3.4, by + 3.4, 2.4, d.armor, null);
-    ctx.fillStyle = Math.sin(t * 5) > 0 ? d.trim : shade(d.trim, -0.45);
-    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.arc(bx, by + 10.5, 2.1, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
-    // Lange Antenne mit Spitze, leicht schwingend
-    ctx.strokeStyle = shade(d.armor2, 0.35); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(bx - f * 5, by - 2);
-    ctx.quadraticCurveTo(bx - f * 8, by - 22, bx - f * 9 + sway, by - 38);
-    ctx.stroke();
-    ctx.fillStyle = d.trim;
-    ctx.beginPath(); ctx.arc(bx - f * 9 + sway, by - 39, 2.2, 0, 7); ctx.fill();
-    // Kabel zum Helm
-    ctx.strokeStyle = shade(d.under, 0.4); ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(bx + f * 5, by + 2);
-    ctx.quadraticCurveTo(cx - f * 12, by - 8, cx - f * 9, by - 14);
-    ctx.stroke();
-  }
-  if (d.pack === 'laptop') { // Laptop-Rucksack (Bollec)
-    plate(ctx, [[bx - 9, by - 4], [bx + 9, by - 4], [bx + 9, by + 28],
-      [bx - 9, by + 28]], shade(d.armor2, 0.18), {});
-    ctx.fillStyle = '#020617'; ctx.fillRect(bx - 6.5, by - 1, 13, 18);
-    ctx.strokeStyle = d.light; ctx.lineWidth = 1.6;
-    ctx.strokeRect(bx - 6.5, by - 1, 13, 18);
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 1.7;
-    for (let i = 0; i < 4; i++) { ctx.beginPath();
-      ctx.moveTo(bx - 4.5, by + 3 + i * 4);
-      ctx.lineTo(bx + (i % 2 ? 1.5 : 4.5), by + 3 + i * 4); ctx.stroke(); }
-    ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.fillRect(bx - 9, by + 21, 18, 2.4); ctx.shadowBlur = 0;
-    ctx.strokeStyle = shade(d.under, 0.45); ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(bx + f * 7, by + 2);
-    ctx.quadraticCurveTo(cx - f * 13, by - 8, cx - f * 10, by - 15);
-    ctx.stroke(); // Headset-Kabel
-  }
-  if (d.pack === 'tanks') { // Doppel-Tanks mit Ventilen
-    for (const off of [-5, 4]) {
-      const g = ctx.createLinearGradient(bx + off - 5, by, bx + off + 5, by);
-      g.addColorStop(0, shade(d.armor, 0.45)); g.addColorStop(0.5, d.armor);
-      g.addColorStop(1, shade(d.armor, -0.45));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(bx + off - 5, by - 4, 10, 30, 5);
-      else ctx.rect(bx + off - 5, by - 4, 10, 30);
-      ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.85)';
-      ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = d.trim; ctx.fillRect(bx + off - 5, by + 8, 10, 3);
-      disc(ctx, bx + off, by - 6, 3, d.armor2, null);
-    }
-  }
-  if (d.pack === 'blade' || d.pack === 'quiver') { // Scheide/Koecher
-    ctx.save(); ctx.translate(bx, by + 8); ctx.rotate(f * 0.5);
-    plate(ctx, [[-3.4, -20], [3.4, -20], [3.4, 16], [-3.4, 16]],
-      d.armor2, { rivets: false, glow: d.trim });
-    ctx.fillStyle = d.accent; ctx.fillRect(-2, -27, 4, 8); // Griff
-    ctx.restore();
-  }
-  if (d.pack === 'flag') { // Sashimono-Energiefahne
-    ctx.strokeStyle = shade(d.armor2, 0.2); ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(bx, by + 24); ctx.lineTo(bx, by - 30); ctx.stroke();
-    ctx.fillStyle = alpha(d.accent, 0.9);
-    ctx.beginPath();
-    ctx.moveTo(bx, by - 30);
-    ctx.quadraticCurveTo(bx - f * 15, by - 26 + sway, bx - f * 16, by - 14 + sway);
-    ctx.lineTo(bx, by - 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath();
-    ctx.arc(bx - f * 7, by - 21 + sway * 0.5, 3.4, 0, 7); ctx.fill();
-  }
-  if (d.pack === 'crystals') { // schwebende Kristalle am Reaktor
-    for (let i = 0; i < 3; i++) {
-      const px = bx - f * (4 + i * 6), py = by - 6 + i * 11 +
-        Math.sin(t * 2.4 + i * 2.1) * 2.4;
-      ctx.fillStyle = alpha(d.light, 0.9);
-      ctx.shadowColor = d.light; ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.moveTo(px, py - 7); ctx.lineTo(px + 4, py); ctx.lineTo(px, py + 7);
-      ctx.lineTo(px - 4, py); ctx.closePath(); ctx.fill();
-    }
-    ctx.shadowBlur = 0;
-    plate(ctx, [[bx - 6, by], [bx + 6, by], [bx + 6, by + 24], [bx - 6, by + 24]],
-      d.armor2, { glow: d.light });
-  }
-  if (d.pack === 'spoiler') {
-    plate(ctx, [[bx - f * 14, by - 8], [bx + 4, by - 12], [bx + 4, by - 4],
-      [bx - f * 14, by]], d.armor, { rivets: false, glow: d.trim });
-    plate(ctx, [[bx - 5, by], [bx + 6, by], [bx + 6, by + 24], [bx - 5, by + 24]],
-      d.armor2, {});
-  }
-  if (d.pack === 'fur') { // Fellkragen-Alternative: Panzer-Kragen
-    ctx.fillStyle = shade(d.armor2, 0.15);
-    ctx.beginPath(); ctx.ellipse(cx - f * 4, by + 2, 15, 9, f * 0.3, 0, 7);
-    ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.7)'; ctx.stroke();
-  }
-  if (d.extra === 'cables' || d.extra === 'vines' || d.extra === 'hose' ||
-      d.extra === 'braids') {
-    ctx.strokeStyle = d.extra === 'vines' ? '#2fae5f' : shade(d.under, 0.35);
-    ctx.lineWidth = 3; ctx.lineCap = 'round';
-    for (let i = 0; i < 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(bx + f * 4, by + 4 + i * 7);
-      ctx.quadraticCurveTo(bx - f * 10, by + 18 + i * 6 + sway,
-        cx - f * 4, by + 30 + i * 5);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = d.trim; ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(bx + f * 4, by + 7);
-    ctx.quadraticCurveTo(bx - f * 10, by + 21 + sway, cx - f * 4, by + 33);
-    ctx.stroke();
-  }
-  if (d.extra === 'scarf') { // Energie-Schal weht hinterher
-    ctx.fillStyle = alpha(d.accent, 0.92);
-    ctx.beginPath();
-    ctx.moveTo(cx - f * 4, by - 4);
-    ctx.quadraticCurveTo(bx - f * 18, by + 2 + sway, bx - f * 22, by + 14 + sway * 2);
-    ctx.lineTo(bx - f * 8, by + 12);
-    ctx.quadraticCurveTo(cx - f * 8, by + 4, cx - f * 2, by + 2);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.7)'; ctx.lineWidth = 1.3; ctx.stroke();
-  }
-}
-
-// ---------- Torso ----------
-function drawEmblem(ctx, kind, x, y, d) {
-  ctx.save(); ctx.translate(x, y);
-  ctx.fillStyle = d.light; ctx.strokeStyle = d.light;
-  ctx.shadowColor = d.light; ctx.shadowBlur = 0; ctx.lineWidth = 2;
-  const star = (r) => { ctx.beginPath();
-    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2;
-      const rr = i % 2 ? r * 0.45 : r;
-      i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr)
-        : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-    ctx.closePath(); ctx.fill(); };
-  switch (kind) {
-    case 'sun': ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, 7); ctx.fill();
-      for (let i = 0; i < 5; i++) { const a = i * Math.PI / 4;
-        ctx.beginPath(); ctx.moveTo(Math.cos(a) * 4.6, Math.sin(a) * 4.6);
-        ctx.lineTo(Math.cos(a) * 6.8, Math.sin(a) * 6.8); ctx.stroke(); } break;
-    case 'star': case 'badge': star(6); break;
-    case 'rank': // eigenes Rangabzeichen: zwei Winkel + Stern
-      ctx.lineWidth = 2.4;
-      for (const yy of [1.8, 5.4]) { ctx.beginPath();
-        ctx.moveTo(-5.6, yy + 2.2); ctx.lineTo(0, yy - 2.2);
-        ctx.lineTo(5.6, yy + 2.2); ctx.stroke(); }
-      ctx.save(); ctx.translate(0, -4.4); star(3); ctx.restore(); break;
-    case 'code': // </> Code-Emblem (Bollec)
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(-2.8, -4.6); ctx.lineTo(-6.4, 0);
-      ctx.lineTo(-2.8, 4.6); ctx.moveTo(2.8, -4.6); ctx.lineTo(6.4, 0);
-      ctx.lineTo(2.8, 4.6); ctx.moveTo(1.6, -6.2); ctx.lineTo(-1.6, 6.2);
-      ctx.stroke(); break;
-    case 'bolt': ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(-3.4, 1);
-      ctx.lineTo(0.4, 1); ctx.lineTo(-2, 7); ctx.lineTo(3.6, -1);
-      ctx.lineTo(0, -1); ctx.closePath(); ctx.fill(); break;
-    case 'moon': ctx.beginPath(); ctx.arc(0, 0, 5.6, 0.6, 5.7); ctx.stroke();
-      ctx.beginPath(); ctx.arc(2.4, -3.4, 1.6, 0, 7); ctx.fill(); break;
-    case 'leaf': ctx.beginPath(); ctx.moveTo(0, -6.4);
-      ctx.quadraticCurveTo(6, -2, 0, 6.4); ctx.quadraticCurveTo(-6, -2, 0, -6.4);
-      ctx.fill(); break;
-    case 'anchor': ctx.beginPath(); ctx.arc(0, -4.4, 2.2, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -2.4); ctx.lineTo(0, 6);
-      ctx.moveTo(-4.4, 1.4); ctx.lineTo(4.4, 1.4);
-      ctx.moveTo(-5, 3.4); ctx.quadraticCurveTo(0, 8, 5, 3.4); ctx.stroke(); break;
-    case 'shield': ctx.beginPath(); ctx.moveTo(0, -6.6); ctx.lineTo(5, -4);
-      ctx.lineTo(5, 1); ctx.quadraticCurveTo(5, 5, 0, 7);
-      ctx.quadraticCurveTo(-5, 5, -5, 1); ctx.lineTo(-5, -4);
-      ctx.closePath(); ctx.stroke(); star(2.8); break;
-    case 'dumbbell': ctx.fillRect(-6.4, -3.4, 3, 6.8);
-      ctx.fillRect(3.4, -3.4, 3, 6.8); ctx.fillRect(-3.4, -1.2, 6.8, 2.4); break;
-    case 'screen': ctx.strokeRect(-5.6, -4.4, 11.2, 8.8);
-      ctx.beginPath(); ctx.moveTo(-3.4, 1.6); ctx.lineTo(-1, -1.8);
-      ctx.lineTo(1.2, 0.8); ctx.lineTo(3.6, -2.4); ctx.stroke(); break;
-    case 'shuriken': for (let i = 0; i < 4; i++) { ctx.save();
-        ctx.rotate(i * Math.PI / 2); ctx.beginPath();
-        ctx.moveTo(0, 0); ctx.lineTo(2.4, -2); ctx.lineTo(0, -6.8);
-        ctx.lineTo(-2.4, -2); ctx.closePath(); ctx.fill(); ctx.restore(); } break;
-    case 'lens': ctx.beginPath(); ctx.arc(-1, -1, 4.4, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(2.2, 2.2); ctx.lineTo(6, 6); ctx.stroke(); break;
-    case 'rune': ctx.beginPath(); ctx.moveTo(0, -6.6); ctx.lineTo(0, 6.6);
-      ctx.moveTo(0, -3); ctx.lineTo(4.6, -6); ctx.moveTo(0, 1);
-      ctx.lineTo(4.6, -2); ctx.stroke(); break;
-    case 'crest': ctx.beginPath(); ctx.arc(0, 0, 5.4, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, 2, 0, 7); ctx.fill(); break;
-    case 'flagcheck': for (let r2 = 0; r2 < 3; r2++) for (let c2 = 0; c2 < 3; c2++)
-        if ((r2 + c2) % 2 === 0) ctx.fillRect(-5.4 + c2 * 3.6, -5.4 + r2 * 3.6, 3.6, 3.6);
-      break;
-    default: ctx.beginPath(); ctx.arc(0, 0, 4.6, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, 2, 0, 7); ctx.fill();
-  }
-  ctx.restore();
-}
-function drawTorso(ctx, P) {
-  const { design: d, cx, y, drop, hip, f, t } = P;
-  const top = y + 21 + drop, bot = hip.y + 3;
-  // Unteranzug (Stoff/Carbon) mit Textur
-  plate(ctx, [[cx - 11, top + 2], [cx + 11, top + 2], [cx + 8.5, bot],
-    [cx - 8.5, bot]], d.under, { rivets:false, material:materialForDesign(d,'under') });
-  ctx.save();
-  path(ctx, [[cx - 11, top + 2], [cx + 11, top + 2], [cx + 8.5, bot],
-    [cx - 8.5, bot]]); ctx.clip();
-  ctx.strokeStyle = 'rgba(255,255,255,.09)'; ctx.lineWidth = 1;
-  for (let i = -4; i < 8; i++) { ctx.beginPath();
-    ctx.moveTo(cx - 14 + i * 4, bot); ctx.lineTo(cx - 4 + i * 4, top); ctx.stroke(); }
-  ctx.restore();
-  // Brustpanzer: zwei Platten + Mittelgrat (3/4-Volumen)
-  plate(ctx, [[cx - 17, top + 1], [cx + f * 1, top - 2],
-    [cx + f * 2, top + 15], [cx - 11, top + 20]],
-    d.armor, { material:materialForDesign(d) });
-  plate(ctx, [[cx + f * 1, top - 2], [cx + 17, top + 1],
-    [cx + 11, top + 20], [cx + f * 2, top + 15]],
-    shade(d.armor, f > 0 ? 0.10 : -0.06),
-    { material:materialForDesign(d) });
-  // Schluesselbein- und Brustunterkanten: keine Kastenform,
-  // sondern tragende Platten ueber dem Bauchsegment.
-  for (const side of [-1, 1]) {
-    plate(ctx, [[cx + side * 15.5, top + 1.5],
-      [cx + side * 5, top - 1.5], [cx + side * 6.5, top + 3.5],
-      [cx + side * 14, top + 6]],
-      shade(d.armor, side === f ? 0.16 : -0.04),
-      { rivets:false, material:materialForDesign(d) });
-    plate(ctx, [[cx + side * 13.5, top + 13.5],
-      [cx + side * 3.5, top + 16.5], [cx + side * 5, top + 20.5],
-      [cx + side * 11, top + 20]],
-      shade(d.armor2, side === f ? 0.16 : 0.02),
-      { rivets:false, material:materialForDesign(d,'secondary') });
-  }
-  ctx.strokeStyle = 'rgba(5,7,13,.55)'; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(cx + f * 1.5, top - 1);
-  ctx.lineTo(cx + f * 2, top + 15); ctx.stroke(); // Brustgrat
-  // Brust-Kern + Emblem
-  const pulse = 0.75 + Math.sin(t * 4) * 0.25;
-  ctx.fillStyle = alpha(d.light, 0.28 * pulse);
-  ctx.beginPath(); ctx.arc(cx + f * 3, top + 11, 9.5, 0, 7); ctx.fill();
-  disc(ctx, cx + f * 3, top + 11, 6.4, shade(d.armor2, 0.15), null);
-  ctx.fillStyle = 'rgba(255,255,255,.62)';
-  ctx.beginPath(); ctx.ellipse(cx + f * 3 - 2.2, top + 8.2, 2.6, 1.25,
-    -0.55, 0, 7); ctx.fill(); // Glas-Kuppel ueber dem Kern
-  drawEmblem(ctx, d.emblem, cx + f * 3, top + 11, d);
-  // Bauchplatten (Segmente) + Leuchtstreifen
-  for (let i = 0; i < 3; i++) {
-    const yy = top + 20.5 + i * 4.9;
-    plate(ctx, [[cx - 10.8 + i * 0.7, yy], [cx + 10.8 - i * 0.7, yy],
-      [cx + 9.8 - i * 0.7, yy + 4.1], [cx - 9.8 + i * 0.7, yy + 4.1]],
-      i % 2 ? d.armor2 : shade(d.armor, -0.12),
-      { rivets:false, material:materialForDesign(d, i % 2 ? 'secondary' : 'armor'),
-        glow: i === 0 ? d.trim : null, glowDy: 0.6 });
-  }
-  // Seitliche Oblique-Platten: Torso-Drehung/Silhouette lesbar.
-  for (const side of [-1, 1])
-    plate(ctx, [[cx + side * 11, top + 18], [cx + side * 14, top + 22],
-      [cx + side * 12, hip.y - 2], [cx + side * 9.5, hip.y - 4]],
-      shade(d.armor2, side === f ? 0.08 : -0.10),
-      { rivets:false, material:materialForDesign(d,'secondary') });
-  // Guertel mit Taschen + Schnalle
-  plate(ctx, [[cx - 11.8, hip.y - 3], [cx + 11.8, hip.y - 3],
-    [cx + 10.8, hip.y + 7], [cx - 10.8, hip.y + 7]], d.armor2, { rivets:false, material:materialForDesign(d,'secondary') });
-  for (const off of [-7.2, 0, 7.2])
-    plate(ctx, [[cx + off - 2.7, hip.y - 0.8], [cx + off + 2.7, hip.y - 0.8],
-      [cx + off + 2.7, hip.y + 4.7], [cx + off - 2.7, hip.y + 4.7]],
-      off === 0 ? d.accent : shade(d.armor2, 0.22), { rivets: false });
-  ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-  ctx.fillRect(cx - 11.5, hip.y + 6.2, 23, 1.8); ctx.shadowBlur = 0;
-  if (d.extra === 'vest') { // Taktik-Weste (Marek): Taschen + Tarnung
-    ctx.fillStyle = alpha(d.accent, 0.5);
-    for (const [ox, oy, rr] of [[-10, 5, 4], [9, 8, 3.4], [-7, 15, 3], [11, 2, 2.6]])
-      { ctx.beginPath(); ctx.ellipse(cx + ox, top + oy, rr, rr * 0.6, 0.5, 0, 7); ctx.fill(); }
-    ctx.fillStyle = alpha(d.armor2, 0.65);
-    for (const [ox, oy, rr] of [[-12, 11, 3], [6, 16, 3.6], [12, 13, 2.6]])
-      { ctx.beginPath(); ctx.ellipse(cx + ox, top + oy, rr, rr * 0.6, -0.4, 0, 7); ctx.fill(); }
-    // Magazintaschen-Reihe unter der Brust + Gurtband
-    for (const off of [-10.5, -3.6, 3.6, 10.5])
-      plate(ctx, [[cx + off - 3, top + 19.5], [cx + off + 3, top + 19.5],
-        [cx + off + 3, top + 27.5], [cx + off - 3, top + 27.5]],
-        shade(d.armor2, 0.18), { rivets: false, glow: off === 3.6 ? d.trim : null });
-    ctx.strokeStyle = shade(d.under, 0.3); ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(cx - 14, top + 3); ctx.lineTo(cx + 13, top + 18);
-    ctx.stroke(); // Diagonalgurt
-    ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.fillRect(cx - 14.5, top + 1.6, 29, 2); ctx.shadowBlur = 0;
-  }
-  if (d.extra === 'hoodie') { // Tech-Hoodie + Tastatur (Bollec)
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(cx - 9, top + 1);
-    ctx.quadraticCurveTo(cx, top + 9, cx + 9, top + 1); ctx.stroke();
-    for (const off of [-4, 4]) { ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(cx + off, top + 6);
-      ctx.lineTo(cx + off * 1.25, top + 14); ctx.stroke();
-      disc(ctx, cx + off * 1.25, top + 15, 1.8, d.accent, null); }
-    plate(ctx, [[cx - 12, top + 20], [cx + 12, top + 20],
-      [cx + 11, top + 28], [cx - 11, top + 28]], '#111827', { rivets:false });
-    for (let r2 = 0; r2 < 2; r2++) for (let c2 = 0; c2 < 6; c2++) {
-      ctx.fillStyle = (r2 + c2) % 3 ? '#334155' : d.light;
-      ctx.fillRect(cx - 9.6 + c2 * 3.4, top + 22 + r2 * 3.2, 2.4, 1.8); }
-  }
-  if (d.extra === 'lamellar') { // Lamellen-Rock
-    for (let i = 0; i < 4; i++)
-      plate(ctx, [[cx - 13 + i * 6.6, hip.y + 7], [cx - 7 + i * 6.6, hip.y + 7],
-        [cx - 8 + i * 6.6, hip.y + 17], [cx - 14 + i * 6.6, hip.y + 17]],
-        i % 2 ? d.armor2 : d.armor, { rivets: false });
-  }
-  if (d.extra === 'stripes' || d.extra === 'neon') {
-    ctx.strokeStyle = d.trim; ctx.lineWidth = 2.4;
-    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.moveTo(cx - 14, top + 4); ctx.lineTo(cx + 14, top + 16);
-    ctx.stroke(); ctx.shadowBlur = 0;
-  }
-}
-
-// ---------- Helm / Kopf ----------
-function drawHead(ctx, P) {
-  const { design: d, cx, y, drop, f, t, headTilt = 0 } = P;
-  const head = { x: cx + f * 2, y: y + 11 + drop };
-  // Hals-Kragen (gepanzert, Segmentringe)
-  for (let i = 0; i < 3; i++)
-    plate(ctx, [[cx - 6.5, y + 17 + drop + i * 3.4],
-      [cx + 6.5, y + 17 + drop + i * 3.4],
-      [cx + 6, y + 20.4 + drop + i * 3.4],
-      [cx - 6, y + 20.4 + drop + i * 3.4]],
-      i % 2 ? d.armor2 : d.under, { rivets: false });
-  ctx.save();
-  if (headTilt) { ctx.translate(cx, y + 22 + drop); ctx.rotate(headTilt);
-    ctx.translate(-cx, -(y + 22 + drop)); }
-  const hx = head.x, hy = head.y, R = 14.6; // Smash-Kopfproportion
-  // Helm-Schale mit Volumen
-  const g = ctx.createRadialGradient(hx - 5, hy - 6, 3, hx, hy, R + 2);
-  g.addColorStop(0, shade(d.helm, 0.78)); g.addColorStop(0.30, shade(d.helm, 0.28)); g.addColorStop(0.62, d.helm);
-  g.addColorStop(1, shade(d.helm, -0.66));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, R, 0, 7); ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; ctx.stroke();
-  {const sp=ctx.createRadialGradient(hx-5,hy-7,1,hx-5,hy-7,R);sp.addColorStop(0,'rgba(255,255,255,.80)');sp.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=sp;ctx.beginPath();ctx.arc(hx,hy,R,0,7);ctx.fill();}
-  // Plattenfugen auf der Schale
-  // Helm-Material: Reflexzone, Kratzer/Naht je nach Figur.
-  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, R - 0.8, 0, 7); ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,.16)';
-  ctx.beginPath(); ctx.moveTo(hx - 10, hy + 12); ctx.lineTo(hx - 2, hy - 13);
-  ctx.lineTo(hx + 3, hy - 13); ctx.lineTo(hx - 4, hy + 12);
-  ctx.closePath(); ctx.fill();
-  const helmMat = materialForDesign(d);
-  ctx.strokeStyle = helmMat === 'leather' || helmMat === 'fabric' ?
-    'rgba(255,235,200,.45)' : 'rgba(0,0,0,.30)';
-  ctx.lineWidth = 1; ctx.setLineDash(helmMat === 'leather' ? [2.2,1.8] : []);
-  ctx.beginPath(); ctx.moveTo(hx - 8, hy + 7); ctx.lineTo(hx + 3, hy - 5); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(hx + 4, hy + 8); ctx.lineTo(hx + 10, hy - 2); ctx.stroke();
-  ctx.setLineDash([]); ctx.restore();
-  ctx.strokeStyle = 'rgba(8,10,18,.4)'; ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.arc(hx, hy, R - 3.4, Math.PI * 1.15, Math.PI * 1.95); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 4);
-  ctx.quadraticCurveTo(hx, hy + 9, hx + R - 2, hy + 4); ctx.stroke();
-  // Kiefer-/Mundschutz
-  plate(ctx, [[hx - 8, hy + 5], [hx + 9, hy + 5], [hx + 6.4, hy + 12.4],
-    [hx - 5.4, hy + 12.4]], shade(d.armor2, 0.08), { rivets: false });
-  ctx.strokeStyle = 'rgba(8,10,18,.65)'; ctx.lineWidth = 1.3;
-  for (let i = 0; i < 3; i++) { ctx.beginPath();
-    ctx.moveTo(hx - 3.4 + i * 3.6, hy + 7.4);
-    ctx.lineTo(hx - 3.4 + i * 3.6, hy + 10.6); ctx.stroke(); } // Atemschlitze
-  // Visier: leuchtend, mit Reflex + HUD-Punkten
-  const vx = hx + f * 2.4;
-  const vg = ctx.createLinearGradient(vx - 8, hy - 5, vx + 8, hy + 2);
-  vg.addColorStop(0, '#ffffff'); vg.addColorStop(0.24, shade(d.visor, 0.42));
-  vg.addColorStop(0.58, d.visor); vg.addColorStop(1, shade(d.visor, -0.58));
-  ctx.fillStyle = vg; ctx.shadowColor = d.visor; ctx.shadowBlur = 0;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(vx - 8.6, hy - 4.6, 17.2, 6.4, 3);
-  else ctx.rect(vx - 8.6, hy - 4.6, 17.2, 6.4);
-  ctx.fill(); ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.88)';
-  ctx.beginPath(); ctx.moveTo(vx - 7.6, hy + 1.4);
-  ctx.lineTo(vx - 3.8, hy - 4.2); ctx.lineTo(vx - 0.8, hy - 4.2);
-  ctx.lineTo(vx - 4.8, hy + 1.4); ctx.closePath(); ctx.fill(); // Glas-Reflex
-  ctx.fillStyle = 'rgba(255,255,255,.38)';
-  ctx.fillRect(vx + 2.8, hy - 3.7, 4.6, 1.1);
-  ctx.fillStyle = 'rgba(8,10,18,.55)';
-  ctx.fillRect(vx + f * 4.6 - 1, hy - 4.6, 2, 6.4); // Visier-Steg
-  // Ohr-Kappen mit Licht
-  disc(ctx, hx - f * 11.4, hy + 1.4, 4.4, d.armor2, d.trim);
-  // Helm-Stile
-  const st = d.helmStyle;
-  if (st === 'halo') {
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 3;
-    ctx.shadowColor = d.accent; ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.ellipse(hx, hy - R - 6 + Math.sin(t * 2.6) * 1.6, 11, 3.6, 0, 0, 7);
-    ctx.stroke(); ctx.shadowBlur = 0;
-    plate(ctx, [[hx - 3, hy - R + 1], [hx + 3, hy - R + 1],
-      [hx + 2, hy - R - 5], [hx - 2, hy - R - 5]], d.armor, { rivets: false });
-  } else if (st === 'mohawk') {
-    for (let i = 0; i < 5; i++) {
-      const px = hx - 8 + i * 4.2, ph = 9 - Math.abs(i - 2) * 1.8;
-      ctx.fillStyle = i % 2 ? d.accent : d.helm;
-      ctx.beginPath(); ctx.moveTo(px - 2.2, hy - R + 3);
-      ctx.lineTo(px + f * 2.4, hy - R - ph); ctx.lineTo(px + 2.6, hy - R + 3);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(8,10,18,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
-    }
-  } else if (st === 'antenna' || st === 'robot') {
-    ctx.strokeStyle = shade(d.armor2, 0.3); ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(hx - f * 6, hy - R + 2);
-    ctx.lineTo(hx - f * 10, hy - R - 12); ctx.stroke();
-    const blink = Math.sin(t * 5) > 0 ? d.light : shade(d.light, -0.4);
-    ctx.fillStyle = blink; ctx.shadowColor = d.light; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.arc(hx - f * 10, hy - R - 13, 3, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
-    if (st === 'robot') { // Seiten-Antennen + Panel-Linien
-      ctx.strokeStyle = 'rgba(8,10,18,.5)'; ctx.lineWidth = 1.3;
-      ctx.beginPath(); ctx.moveTo(hx - R + 2, hy - 7); ctx.lineTo(hx + R - 2, hy - 7);
-      ctx.stroke();
-      disc(ctx, hx + f * 11.4, hy + 1.4, 4.4, d.armor2, d.trim);
-    }
-  } else if (st === 'bubble') { // Glas-Kuppel ueber dem Helm
-    ctx.fillStyle = 'rgba(160,225,255,.20)';
-    ctx.beginPath(); ctx.arc(hx, hy - 1, R + 4.4, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(220,245,255,.85)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.arc(hx, hy - 1, R + 1.6, Math.PI * 1.15, Math.PI * 1.5);
-    ctx.stroke();
-    plate(ctx, [[hx - 8, hy + R + 1], [hx + 8, hy + R + 1],
-      [hx + 6, hy + R + 6], [hx - 6, hy + R + 6]], d.armor2, { rivets: false });
-  } else if (st === 'hood' || st === 'leafhood') {
-    ctx.fillStyle = shade(d.helm, 0.12);
-    ctx.beginPath();
-    ctx.moveTo(hx - R - 2.4, hy + 8);
-    ctx.quadraticCurveTo(hx - R - 3, hy - R - 4, hx - f * 2, hy - R - 5);
-    ctx.quadraticCurveTo(hx + R + 2, hy - R - 2, hx + R + 1.6, hy + 7);
-    ctx.quadraticCurveTo(hx + f * 6, hy + 2, hx + f * 7, hy - 6);
-    ctx.quadraticCurveTo(hx, hy - R + 2, hx - f * 8, hy - 5);
-    ctx.quadraticCurveTo(hx - R + 1, hy + 3, hx - R - 2.4, hy + 8);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
-    if (st === 'leafhood') for (let i = 0; i < 4; i++) {
-      const px = hx - 9 + i * 6;
-      ctx.fillStyle = i % 2 ? '#2fae5f' : '#7dff9a';
-      ctx.beginPath(); ctx.moveTo(px, hy - R - 2);
-      ctx.quadraticCurveTo(px + 4.4, hy - R - 9, px + 1, hy - R - 12);
-      ctx.quadraticCurveTo(px - 3, hy - R - 7, px, hy - R - 2);
-      ctx.fill();
-    }
-  } else if (st === 'hat' || st === 'tricorn') {
-    ctx.fillStyle = shade(d.helm, 0.15);
-    ctx.beginPath(); ctx.ellipse(hx, hy - R + 4.4, R + 7, 4.6, f * -0.08, 0, 7);
-    ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
-    plate(ctx, [[hx - 8.6, hy - R + 4], [hx + 8.6, hy - R + 4],
-      [hx + 6.6, hy - R - 7], [hx - 6.6, hy - R - 7]], d.helm, { rivets: false });
-    ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.fillRect(hx - 8.2, hy - R + 1.2, 16.4, 2.4); ctx.shadowBlur = 0;
-    if (st === 'tricorn') { ctx.fillStyle = d.accent;
-      ctx.beginPath(); ctx.arc(hx + f * 12, hy - R + 2, 3.2, 0, 7); ctx.fill(); }
-  } else if (st === 'knight') { // Plume + Visier-Schlitze
-    ctx.fillStyle = d.accent;
-    ctx.beginPath();
-    ctx.moveTo(hx - f * 2, hy - R + 2);
-    ctx.quadraticCurveTo(hx - f * 16, hy - R - 8, hx - f * 19, hy - 2);
-    ctx.quadraticCurveTo(hx - f * 10, hy - 6, hx - f * 4, hy - R + 6);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.6)'; ctx.lineWidth = 1.4;
-    for (let i = 0; i < 3; i++) { ctx.beginPath();
-      ctx.moveTo(vx - 5 + i * 5, hy - 4.4); ctx.lineTo(vx - 5 + i * 5, hy + 1.6);
-      ctx.stroke(); }
-    plate(ctx, [[hx - 9, hy - 7], [hx + 9, hy - 7],
-      [hx + f * 15, hy + 3], [hx + 6, hy + 9], [hx - 7, hy + 8]],
-      shade(d.helm, -0.08), { rivets: false, glow: d.trim }); // spitzes Visier
-  } else if (st === 'wizard') { // Tech-Spitzhut mit Ring
-    const g2 = ctx.createLinearGradient(hx - 10, hy, hx + 12, hy - 30);
-    g2.addColorStop(0, shade(d.helm, 0.35)); g2.addColorStop(1, shade(d.helm, -0.3));
-    ctx.fillStyle = g2; ctx.beginPath();
-    ctx.moveTo(hx - 11, hy - R + 5);
-    ctx.quadraticCurveTo(hx - 4, hy - R - 18, hx + f * 9, hy - R - 27);
-    ctx.quadraticCurveTo(hx + 4, hy - R - 12, hx + 11, hy - R + 5);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(hx, hy - R + 5.4, R + 5, 4.2, 0, 0, 7);
-    ctx.fillStyle = shade(d.helm, 0.1); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.fillRect(hx - 9.4, hy - R + 2.2, 18.8, 2.6); ctx.shadowBlur = 0;
-    drawEmblem(ctx, 'moon', hx + f * 3, hy - R - 12, d);
-  } else if (st === 'kabuto' || st === 'horns') { // Hoerner
-    for (const s of [-1, 1]) {
-      const bx2 = hx + s * 9;
-      const g2 = ctx.createLinearGradient(bx2, hy - 6, bx2 + s * 12, hy - 24);
-      g2.addColorStop(0, shade(d.accent, -0.2)); g2.addColorStop(1, shade(d.accent, 0.45));
-      ctx.fillStyle = g2; ctx.beginPath();
-      ctx.moveTo(bx2 - 3.4, hy - 7);
-      ctx.quadraticCurveTo(bx2 + s * 13, hy - 13, bx2 + s * 15, hy - 25);
-      ctx.quadraticCurveTo(bx2 + s * 6, hy - 15, bx2 + 3.6, hy - 9);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(8,10,18,.8)'; ctx.lineWidth = 1.5; ctx.stroke();
-    }
-    if (st === 'kabuto') { // Nackenschutz-Lamellen
-      for (let i = 0; i < 3; i++)
-        plate(ctx, [[hx - R - 1 + i, hy + 3 + i * 4.4],
-          [hx - f * 4, hy + 3 + i * 4.4],
-          [hx - f * 4, hy + 7 + i * 4.4],
-          [hx - R - 2 + i, hy + 7 + i * 4.4]],
-          i % 2 ? d.armor2 : d.armor, { rivets: false });
-      disc(ctx, hx, hy - R - 2, 4, d.accent, d.trim); // Maedate-Scheibe
-    }
-  } else if (st === 'mask') { // kein Helm: Haar + Tuch vor Mund
-    ctx.fillStyle = '#171a26';
-    for (let i = 0; i < 6; i++) { const px = hx - 10 + i * 4;
-      ctx.beginPath(); ctx.moveTo(px - 2.4, hy - R + 5);
-      ctx.lineTo(px + f * 3, hy - R - 7 + (i % 2) * 3);
-      ctx.lineTo(px + 2.8, hy - R + 5); ctx.closePath(); ctx.fill(); }
-    ctx.fillStyle = d.accent; // Stirnband mit Knoten
-    ctx.fillRect(hx - R + 1, hy - R + 4, R * 2 - 2, 4.6);
-    ctx.beginPath(); ctx.moveTo(hx - f * R, hy - R + 6);
-    ctx.lineTo(hx - f * (R + 9), hy - R + 13);
-    ctx.lineTo(hx - f * R, hy - R + 11); ctx.closePath(); ctx.fill();
-    plate(ctx, [[hx - 10, hy + 3], [hx + 10, hy + 3],
-      [hx + 7, hy + 13], [hx - 7, hy + 13]], shade(d.armor, 0.18),
-      { rivets: false, glow: d.trim }); // Tuch vor dem Mund
-  } else if (st === 'cap') { // Schirmmuetze + Goggles
-    plate(ctx, [[hx - 10, hy - R + 6], [hx + 10, hy - R + 6],
-      [hx + 7, hy - R - 5], [hx - 7, hy - R - 5]], d.helm, { rivets: false });
-    ctx.fillStyle = shade(d.helm, -0.15);
-    ctx.beginPath();
-    ctx.ellipse(hx + f * 13, hy - R + 6.4, 8.4, 3, f * 0.12, 0, 7);
-    ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.stroke();
-    ctx.strokeStyle = d.trim; ctx.lineWidth = 2.2;
-    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.moveTo(hx - 9.6, hy - R + 3.4);
-    ctx.lineTo(hx + 9.6, hy - R + 3.4); ctx.stroke(); ctx.shadowBlur = 0;
-  } else if (st === 'ushanka') { // Russenmuetze statt Helm (Can)
-    // Ohrenklappen: Fell links/rechts neben den Wangen herunter
-    for (const s of [-1, 1]) {
-      const fx2 = hx + s * (R - 1.5);
-      const fg = ctx.createLinearGradient(fx2 - 5, hy - 8, fx2 + 5, hy + 16);
-      fg.addColorStop(0, shade(d.helm, 0.35)); fg.addColorStop(0.55, d.helm);
-      fg.addColorStop(1, shade(d.helm, -0.45));
-      ctx.fillStyle = fg; ctx.beginPath();
-      ctx.moveTo(fx2 - 5.4, hy - 8);
-      ctx.quadraticCurveTo(fx2 + s * 3.4, hy + 2, fx2 + s * 1.6, hy + 15.5);
-      ctx.quadraticCurveTo(fx2 - s * 1.5, hy + 18.6, fx2 - 5.2, hy + 14.5);
-      ctx.quadraticCurveTo(fx2 - 6.6, hy + 2, fx2 - 5.4, hy - 8);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
-      // Fell-Striche + Lichtkante in Spielerfarbe an der Klappe
-      ctx.strokeStyle = 'rgba(255,240,214,.4)'; ctx.lineWidth = 1.1;
-      for (let i = 0; i < 4; i++) { ctx.beginPath();
-        ctx.moveTo(fx2 - 3.4 + i * 2.1, hy - 3 + i * 4.4);
-        ctx.lineTo(fx2 - 2.2 + i * 2.1, hy + 2.4 + i * 4.4); ctx.stroke(); }
-      ctx.strokeStyle = d.trim; ctx.lineWidth = 2;
-      ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-      ctx.beginPath(); ctx.moveTo(fx2 + s * 2.6, hy - 4);
-      ctx.quadraticCurveTo(fx2 + s * 3.2, hy + 6, fx2 + s * 1.4, hy + 14.6);
-      ctx.stroke(); ctx.shadowBlur = 0;
-      disc(ctx, fx2, hy + 15.8, 2.5, d.armor2, d.trim); // Klappen-Knopf
-    }
-    // Fellkuppel ueber der Stirn, Gesicht/Visier bleiben frei
-    const cg = ctx.createRadialGradient(hx - 5, hy - R - 5, 3, hx, hy - 4, R + 5);
-    cg.addColorStop(0, shade(d.helm, 0.5)); cg.addColorStop(0.55, d.helm);
-    cg.addColorStop(1, shade(d.helm, -0.45));
-    ctx.fillStyle = cg; ctx.beginPath();
-    ctx.moveTo(hx - R - 2.6, hy - 4.4);
-    ctx.quadraticCurveTo(hx - R - 3.4, hy - R - 7, hx, hy - R - 8.6);
-    ctx.quadraticCurveTo(hx + R + 3.4, hy - R - 7, hx + R + 2.6, hy - 4.4);
-    ctx.quadraticCurveTo(hx + 6, hy - 8.6, hx, hy - 8.2);
-    ctx.quadraticCurveTo(hx - 6, hy - 8.6, hx - R - 2.6, hy - 4.4);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.9)'; ctx.lineWidth = 1.8; ctx.stroke();
-    // Fell-Textur auf der Kuppel
-    ctx.strokeStyle = 'rgba(255,240,214,.42)'; ctx.lineWidth = 1.15;
-    for (let i = 0; i < 7; i++) { const px = hx - 11 + i * 3.7;
-      ctx.beginPath(); ctx.moveTo(px, hy - R - 4.6 + Math.abs(i - 3) * 1.5);
-      ctx.quadraticCurveTo(px + 1.6, hy - R - 1, px + 0.6, hy - 8.8);
-      ctx.stroke(); }
-    // Hochgeklappte Frontklappe mit rotem Stern + Lichtstreifen
-    plate(ctx, [[hx - 8.8, hy - R - 1.2], [hx + 8.8, hy - R - 1.2],
-      [hx + 7.6, hy - R - 9.6], [hx - 7.6, hy - R - 9.6]],
-      shade(d.helm, 0.16), { rivets: false, glow: d.trim });
-    drawEmblem(ctx, 'star', hx, hy - R - 5.6, { ...d, light: d.accent });
-    // Kinnband mit Schnalle
-    ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 13.5);
-    ctx.quadraticCurveTo(hx, hy + 17.4, hx + R - 2, hy + 13.5); ctx.stroke();
-    plate(ctx, [[hx - 3, hy + 14.6], [hx + 3, hy + 14.6],
-      [hx + 3, hy + 18.2], [hx - 3, hy + 18.2]], d.accent, { rivets: false });
-  } else if (st === 'tactical') { // Taktik-Helm (Marek)
-    // Tarnflecken auf der Schale
-    ctx.fillStyle = alpha(d.accent, 0.55);
-    for (const [ox, oy, rr] of [[-7, -8, 4], [6, -10, 3.4], [0, -13, 3], [-10, -2, 2.6]])
-      { ctx.beginPath(); ctx.ellipse(hx + ox, hy + oy, rr, rr * 0.6, 0.5, 0, 7); ctx.fill(); }
-    ctx.fillStyle = alpha(d.armor2, 0.7);
-    for (const [ox, oy, rr] of [[-3, -11, 3], [9, -5, 2.8], [-11, -7, 2.4]])
-      { ctx.beginPath(); ctx.ellipse(hx + ox, hy + oy, rr, rr * 0.6, -0.4, 0, 7); ctx.fill(); }
-    // Helmrand / Krempe rundum mit Lichtstreifen in Spielerfarbe
-    ctx.fillStyle = shade(d.helm, -0.18);
-    ctx.beginPath(); ctx.ellipse(hx, hy - 5.4, R + 3.4, 4.6, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.strokeStyle = d.trim; ctx.lineWidth = 2.2;
-    ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.ellipse(hx, hy - 6.6, R + 2.2, 3.8, 0, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke(); ctx.shadowBlur = 0;
-    // Front-Halterung (Nachtsicht-Mount) + Rang-Stern auf der Stirn
-    plate(ctx, [[hx + f * 7, hy - 12.5], [hx + f * 13, hy - 11],
-      [hx + f * 13, hy - 6.4], [hx + f * 7, hy - 7.6]],
-      shade(d.armor2, 0.2), { rivets: false, glow: d.trim });
-    drawEmblem(ctx, 'rank', hx - f * 4.5, hy - 10.5, { ...d, light: d.accent });
-    // Seiten-Schiene + kurze Antenne + Mikrofon-Buegel zum Mund
-    plate(ctx, [[hx - f * 13.5, hy - 3], [hx - f * 8, hy - 3.8],
-      [hx - f * 8, hy + 0.6], [hx - f * 13.5, hy + 1.2]],
-      shade(d.armor2, 0.25), { rivets: false });
-    ctx.strokeStyle = shade(d.armor2, 0.35); ctx.lineWidth = 1.9;
-    ctx.beginPath(); ctx.moveTo(hx - f * 11, hy - 3);
-    ctx.lineTo(hx - f * 14.5, hy - 19); ctx.stroke();
-    ctx.fillStyle = Math.sin(t * 5) > 0 ? d.trim : shade(d.trim, -0.45);
-    ctx.beginPath(); ctx.arc(hx - f * 14.5, hy - 20, 2, 0, 7); ctx.fill();
-    ctx.strokeStyle = shade(d.under, 0.45); ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(hx - f * 11.4, hy + 3.5);
-    ctx.quadraticCurveTo(hx - f * 6, hy + 10.5, hx + f * 3.5, hy + 9.6);
-    ctx.stroke(); // Mikrofon-Buegel
-    disc(ctx, hx + f * 4.6, hy + 9.4, 2.3, d.armor2, d.trim); // Mikrofon
-    // Kinnband mit Schnalle
-    ctx.strokeStyle = shade(d.armor2, 0.25); ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(hx - R + 2, hy + 10.5);
-    ctx.quadraticCurveTo(hx, hy + 15.4, hx + R - 2, hy + 10.5); ctx.stroke();
-  } else if (st === 'headset') { // Headset + Code-Brille (Bollec)
-    // Dunkles Haar oben, Gesicht/Visier frei
-    ctx.fillStyle = '#111827'; ctx.beginPath();
-    ctx.moveTo(hx - R, hy - 4);
-    ctx.quadraticCurveTo(hx - R - 1, hy - R - 5, hx - 3, hy - R - 6);
-    ctx.quadraticCurveTo(hx + 8, hy - R - 8, hx + R, hy - 6);
-    ctx.quadraticCurveTo(hx + 5, hy - 9, hx, hy - 8);
-    ctx.quadraticCurveTo(hx - 7, hy - 9, hx - R, hy - 4);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
-    // Headset-Buegel + Ohrmuscheln mit Licht
-    ctx.strokeStyle = shade(d.armor, 0.25); ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(hx, hy - 1, R + 1.5, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
-    for (const s of [-1, 1]) {
-      disc(ctx, hx + s * (R + 0.5), hy + 1, 5.6, d.armor2, d.trim);
-      disc(ctx, hx + s * (R + 0.5), hy + 1, 2.5, d.light, null);
-    }
-    // Brille ueber dem Visier
-    ctx.strokeStyle = d.accent; ctx.lineWidth = 2.2;
-    ctx.shadowColor = d.accent; ctx.shadowBlur = 0;
-    for (const s of [-1, 1]) { ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(vx + s * 5.2 - 4.4, hy - 6.2, 8.8, 7.6, 2.4);
-      else ctx.rect(vx + s * 5.2 - 4.4, hy - 6.2, 8.8, 7.6);
-      ctx.stroke(); }
-    ctx.beginPath(); ctx.moveTo(vx - 1, hy - 3.4); ctx.lineTo(vx + 1, hy - 3.4); ctx.stroke();
-    ctx.shadowBlur = 0;
-    // Mikrofon-Buegel zum Mund
-    ctx.strokeStyle = shade(d.under, 0.5); ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(hx - f * (R + 0.5), hy + 4);
-    ctx.quadraticCurveTo(hx - f * 6, hy + 11, hx + f * 4, hy + 9.8); ctx.stroke();
-    disc(ctx, hx + f * 5.2, hy + 9.6, 2.6, d.armor2, d.trim);
-  } else if (st === 'aero') { // Renn-Finne + Streifen
-    ctx.fillStyle = d.accent; ctx.beginPath();
-    ctx.moveTo(hx - f * 11, hy - R + 6);
-    ctx.quadraticCurveTo(hx - f * 2, hy - R - 9, hx + f * 8, hy - R - 4);
-    ctx.lineTo(hx + f * 4, hy - R + 4);
-    ctx.quadraticCurveTo(hx - f * 4, hy - R + 1, hx - f * 11, hy - R + 6);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,10,18,.8)'; ctx.lineWidth = 1.4; ctx.stroke();
-    ctx.strokeStyle = d.trim; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.arc(hx, hy, R - 2, Math.PI * 1.2, Math.PI * 1.75); ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// ---------- Schulterpanzer ----------
-function drawShoulder(ctx, sx, sy, d, front, f) {
-  const r = d.extra === 'bigshoulders' ? 18.2 : 16.4; // Smash-Proportion: uebergrosse Schulterkugeln
-  const mat = materialForDesign(d);
-  // Vier ueberlappende Lamellen mit dunklen Spalten: Schulter
-  // bleibt beim Heben/Senken als eigenes Gelenk lesbar.
-  for (let i = 0; i < 4; i++) {
-    const rr = r - i * 2.75, yy = sy - 3 + i * 3.7;
-    const g = ctx.createRadialGradient(sx - rr * 0.42, yy - rr * 0.55, 2, sx, yy, rr);
-    const base = i % 2 ? d.armor2 : (front ? d.armor : shade(d.armor, -0.14));
-    g.addColorStop(0, shade(base, 0.58)); g.addColorStop(0.34, shade(base, 0.14));
-    g.addColorStop(0.68, base); g.addColorStop(1, shade(base, -0.55));
-    ctx.fillStyle = g; ctx.beginPath();
-    ctx.arc(sx, yy, rr, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.fill();
-    if (i < 2) { ctx.save(); ctx.beginPath();
-    ctx.arc(sx, yy, rr, Math.PI * 0.94, Math.PI * 2.06); ctx.closePath(); ctx.clip();
-    // Materialspuren auf der Lamelle (Kratzer/Naht/Gewebe)
-    ctx.strokeStyle = mat === 'leather' || mat === 'fabric' ?
-      'rgba(255,235,200,.42)' : 'rgba(255,255,255,.30)';
-    ctx.lineWidth = 1; ctx.setLineDash(mat === 'leather' ? [2.2,1.8] : []);
-    ctx.beginPath(); ctx.arc(sx, yy, Math.max(2, rr - 2.2),
-      Math.PI * 1.08, Math.PI * 1.72); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(0,0,0,.28)';
-    ctx.beginPath(); ctx.moveTo(sx - rr * 0.45, yy + rr * 0.28);
-    ctx.lineTo(sx + rr * 0.18, yy - rr * 0.18); ctx.stroke();
-    ctx.restore(); }
-    ctx.strokeStyle = 'rgba(8,10,16,.78)'; ctx.lineWidth = 0.85; ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(255,255,255,.68)'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(sx, sy - 3, r - 1.5, Math.PI * 1.12, Math.PI * 1.58); ctx.stroke();
-  disc(ctx, sx + f * 3, sy - 7, 3.6, d.armor2, d.trim); // Schulter-Licht
-  if (d.extra === 'bigshoulders') // Zusatz-Spitzen
-    for (const off of [-8, 0, 8]) {
-      ctx.fillStyle = d.accent; ctx.beginPath();
-      ctx.moveTo(sx + off - 3, sy - r + 3);
-      ctx.lineTo(sx + off, sy - r - 6); ctx.lineTo(sx + off + 3, sy - r + 3);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(5,7,13,.8)'; ctx.lineWidth = 1.2; ctx.stroke();
-    }
-}
-
-// ---------- Kanonenarm (Spitze = Hitbox-Ende) ----------
-export function drawCannon(ctx, elbow, hand, d) {
-  const ang = Math.atan2(hand.y - elbow.y, hand.x - elbow.x);
-  const tube = Math.hypot(hand.x - elbow.x, hand.y - elbow.y);
-  ctx.save(); ctx.translate(elbow.x, elbow.y); ctx.rotate(ang);
-  // Rohr mit Volumen-Gradient, Ringen, Kuehlrippen, Leuchtlinie
-  const g = ctx.createLinearGradient(0, -10, 0, 10);
-  g.addColorStop(0, '#aeb9c6'); g.addColorStop(0.35, '#6b7280');
-  g.addColorStop(0.75, '#374151'); g.addColorStop(1, '#1c2431');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(-2, -9.5, tube + 2, 19, 5);
-  else ctx.rect(-2, -9.5, tube + 2, 19);
-  ctx.fill(); ctx.strokeStyle = 'rgba(8,10,18,.9)'; ctx.lineWidth = 1.8; ctx.stroke();
-  ctx.fillStyle = shade(d.armor, -0.05); // Panzer-Manschette
-  ctx.fillRect(-2, -11, Math.min(15, tube * 0.4), 22);
-  ctx.strokeRect(-2, -11, Math.min(15, tube * 0.4), 22);
-  ctx.fillStyle = '#232b38';
-  for (let i = 0; i < 3; i++) // Kuehlrippen
-    ctx.fillRect(tube * (0.42 + i * 0.13), -11, 3.4, 22);
-  ctx.fillStyle = d.trim; ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-  ctx.fillRect(tube * 0.4, -2.2, tube * 0.52, 4.4); // Energie-Linie
-  ctx.shadowBlur = 0;
-  // Gebuerstetes Metall + Kratzer + Glas-Energiefenster.
-  ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 0.8;
-  for (let i = 0; i < 4; i++) { ctx.beginPath();
-    ctx.moveTo(3, -6 + i * 3.6); ctx.lineTo(tube - 5, -7 + i * 3.6); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(0,0,0,.38)'; ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.moveTo(tube * 0.30, 6.5);
-  ctx.lineTo(tube * 0.48, 3.8); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(tube * 0.62, -7);
-  ctx.lineTo(tube * 0.76, -4.6); ctx.stroke();
-  const wg = ctx.createLinearGradient(tube * 0.42, -6, tube * 0.72, 6);
-  wg.addColorStop(0, '#e0faff'); wg.addColorStop(0.35, d.light);
-  wg.addColorStop(1, shade(d.light, -0.55));
-  ctx.fillStyle = wg;
-  if (ctx.roundRect) { ctx.beginPath();
-    ctx.roundRect(tube * 0.46, -3.9, tube * 0.20, 7.8, 2.4); ctx.fill(); }
-  else ctx.fillRect(tube * 0.46, -3.9, tube * 0.20, 7.8);
-  ctx.strokeStyle = 'rgba(5,7,13,.85)'; ctx.lineWidth = 1.3; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.72)';
-  ctx.beginPath(); ctx.moveTo(tube * 0.49, 3.4);
-  ctx.lineTo(tube * 0.57, -3.4); ctx.lineTo(tube * 0.61, -3.4);
-  ctx.lineTo(tube * 0.53, 3.4); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#111827'; // Muendung
-  ctx.beginPath(); ctx.ellipse(tube, 0, 4.6, 8.6, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = d.light; ctx.lineWidth = 2;
-  ctx.shadowColor = d.light; ctx.shadowBlur = 0;
-  ctx.beginPath(); ctx.ellipse(tube, 0, 4.6, 8.6, 0, 0, 7); ctx.stroke();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255,255,255,.5)';
-  ctx.fillRect(2, -8, tube - 6, 2.4); // Reflex oben
-  ctx.restore();
-}
-
-
 // Mini-Gegner (Leon 2026-12-29): normaler Character-Koerper,
 // aber eigener Varianten-Kopf statt Helm. Vogel = Flieger,
 // Ninja-Schildkroete = Boden, Geist = Geist, dazu viele weitere.
 export const MINI_ENEMY_VARIANTS = Object.freeze([
   'turtle','bird','ghost','frog','cat','fox','hedgehog','bat',
   'owl','panda','mushroom','robot']);
-function miniEye(ctx,x,y,f,r=2.6){
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r+1.5,0,7);ctx.fill();
-  ctx.fillStyle='#111827';ctx.beginPath();ctx.arc(x+f*1.2,y,r,0,7);ctx.fill();
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x+f*1.8,y-1,0.8,0,7);ctx.fill();
-}
-export function drawMiniEnemyHead(ctx,P){
-  const d=P.design,f=P.f,v=P.miniVariant||'turtle';
-  const cx=P.cx+f*2, cy=P.y+12+(P.drop||0), acc=P.miniAccent||d.accent||'#f97316';
-  ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
-  const skin={turtle:'#65c94c',bird:'#38bdf8',ghost:'#f8fafc',frog:'#4ade80',
-    cat:'#f59e0b',fox:'#f97316',hedgehog:'#8b5a2b',bat:'#6d5bd0',
-    owl:'#a16207',panda:'#f8fafc',
-    mushroom:'#fde68a',robot:'#94a3b8'}[v]||'#fbbf24';
-  // Ohren/Hoerner/Stacheln hinter dem Kopf
-  if(['cat','fox','bat'].includes(v))for(const q of[-1,1]){
-    ctx.fillStyle=shade(skin,-.18);ctx.beginPath();
-    ctx.moveTo(cx+q*7,cy-8);ctx.lineTo(cx+q*15,cy-24);ctx.lineTo(cx+q*16,cy-4);
-    ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(15,23,42,.8)';ctx.lineWidth=1.6;ctx.stroke();
-    ctx.fillStyle='#fda4af';ctx.beginPath();ctx.moveTo(cx+q*10,cy-9);
-    ctx.lineTo(cx+q*14,cy-19);ctx.lineTo(cx+q*14,cy-6);ctx.closePath();ctx.fill();}
-  if(v==='panda')for(const q of[-1,1]){ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx+q*12,cy-11,7,0,7);ctx.fill();}
-  if(v==='hedgehog'){ctx.fillStyle='#5b3413';for(let i=0;i<11;i++){const a=Math.PI*(.08+i*.084);
-    ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*12,cy-Math.sin(a)*12);
-    ctx.lineTo(cx+Math.cos(a)*23,cy-Math.sin(a)*23);
-    ctx.lineTo(cx+Math.cos(a+.18)*12,cy-Math.sin(a+.18)*12);ctx.closePath();ctx.fill();}}
-  // Kopfform
-  {
-    const g=ctx.createRadialGradient(cx-6,cy-8,2,cx,cy,19);
-    g.addColorStop(0,shade(skin,.38));g.addColorStop(.55,skin);g.addColorStop(1,shade(skin,-.3));
-    ctx.fillStyle=g;ctx.beginPath();
-    if(v==='ghost'){ctx.arc(cx,cy-2,16,Math.PI,0);ctx.lineTo(cx+16,cy+15);
-      for(let i=0;i<4;i++)ctx.lineTo(cx+12-i*8,cy+10+(i%2)*5);ctx.lineTo(cx-16,cy+15);}
-    else if(v==='robot')ctx.roundRect(cx-15,cy-15,30,29,7);
-    else ctx.ellipse(cx,cy,16,15,0,0,7);
-    ctx.fill();ctx.strokeStyle='rgba(15,23,42,.85)';ctx.lineWidth=2;ctx.stroke();
-  }
-  if(v==='mushroom'){ctx.fillStyle='#dc2626';ctx.beginPath();ctx.ellipse(cx,cy-9,20,12,0,Math.PI,0);ctx.fill();
-    ctx.strokeStyle='#7f1d1d';ctx.stroke();ctx.fillStyle='#fff';
-    for(const [x,y,r] of [[-10,-14,3],[1,-18,4],[11,-13,2.6]]){ctx.beginPath();ctx.arc(cx+x,cy+y,r,0,7);ctx.fill();}}
-  if(v==='frog')for(const q of[-1,1]){ctx.fillStyle=skin;ctx.beginPath();ctx.arc(cx+q*9,cy-14,6,0,7);ctx.fill();ctx.strokeStyle='rgba(15,23,42,.8)';ctx.stroke();miniEye(ctx,cx+q*9,cy-14,f,2.4);}
-  if(v==='bird'||v==='owl'){ // Federkamm
-    ctx.strokeStyle=acc;ctx.lineWidth=4;for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(cx+i*5,cy-13);ctx.quadraticCurveTo(cx+i*8-f*4,cy-24,cx+i*11-f*7,cy-25);ctx.stroke();}}
-  if(v==='robot'){ctx.strokeStyle=acc;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,cy-15);ctx.lineTo(cx,cy-24);ctx.stroke();
-    ctx.fillStyle=acc;ctx.beginPath();ctx.arc(cx,cy-26,4,0,7);ctx.fill();}
-  // Gesicht
-  if(v!=='frog'){miniEye(ctx,cx-6,cy-2,f);miniEye(ctx,cx+7,cy-2,f);}
-  if(v==='panda')for(const q of[-1,1]){ctx.save();ctx.globalCompositeOperation='destination-over';ctx.restore();
-    ctx.strokeStyle='#1f2937';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(cx+q*6.5,cy-2,5,6.5,q*.35,0,7);ctx.stroke();}
-  if(v==='bird'||v==='owl'){ctx.fillStyle='#f97316';ctx.beginPath();
-    ctx.moveTo(cx+f*9,cy+2);ctx.lineTo(cx+f*23,cy+6);ctx.lineTo(cx+f*9,cy+10);ctx.closePath();ctx.fill();
-    ctx.strokeStyle='#9a3412';ctx.lineWidth=1.5;ctx.stroke();}
-  else if(v==='turtle'||v==='fox'||v==='cat'||v==='hedgehog'||v==='bat'){
-    ctx.fillStyle=v==='turtle'?'#a7e08b':v==='fox'?'#fff7ed':'#fde68a';
-    ctx.beginPath();ctx.ellipse(cx+f*8,cy+7,9,6,0,0,7);ctx.fill();
-    ctx.fillStyle='#111827';ctx.beginPath();ctx.ellipse(cx+f*14,cy+5,2.6,2,0,0,7);ctx.fill();
-    if(v==='bat'){ctx.fillStyle='#fff';for(const q of[-1,1]){ctx.beginPath();
-      ctx.moveTo(cx+f*8+q*4,cy+9);ctx.lineTo(cx+f*8+q*6,cy+15);ctx.lineTo(cx+f*8+q*8,cy+9);ctx.closePath();ctx.fill();}}
-  } else {ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.beginPath();
-    ctx.arc(cx+f*2,cy+5,6,.15*Math.PI,.85*Math.PI);ctx.stroke();}
-  if(v==='turtle'){ // Ninja-Stirnband + Knotenbaender
-    ctx.fillStyle=acc;ctx.fillRect(cx-16,cy-11,32,7);
-    ctx.strokeStyle='rgba(15,23,42,.65)';ctx.lineWidth=1.4;ctx.strokeRect(cx-16,cy-11,32,7);
-    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx,cy-7.5,3,0,7);ctx.fill();
-    ctx.strokeStyle=acc;ctx.lineWidth=4;for(const q of[-1,1]){ctx.beginPath();
-      ctx.moveTo(cx-f*15,cy-8);ctx.quadraticCurveTo(cx-f*24,cy-2+q*4,cx-f*25,cy+8+q*5);ctx.stroke();}
-  }
-  if(v==='cat'){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1.4;
-    for(const q of[-1,1])for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(cx+f*10,cy+6+i*2);
-      ctx.lineTo(cx+f*22,cy+3+i*4);ctx.stroke();}}
-  ctx.restore();
-}
-
-// ---------- Ganzer Character (Pose kommt aus basic.js) -------
-// P: {design, f, cx, y, drop, hip, shoulder, backShoulder,
-//     legs:[{side,knee,foot}], backArm:{elbow,hand}|null,
-//     cannon:{elbow,hand}, headTilt, t, drinkArm:{...}|null,
-//     canDraw:fn|null}
-const charSpriteCache = new Map();
 // Laserpeitsche (Leon 2026-12-29 20:34): haengt immer
 // zusammengerollt an der Huefte, blau leuchtend, schwarzer
 // Griff mit leichter Carbon-Optik. Die animierte Greifhand
@@ -1895,7 +416,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-164';
+export const ASSET_VERSION='online-165';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -2003,7 +524,6 @@ export function downscaleAtlasCanvas(img, cell) {
 const _atlasImgs=new Map();const _atlasListeners=new Set();
 export function onAtlasLoad(cb){_atlasListeners.add(cb);return()=>_atlasListeners.delete(cb);}
 export function atlasReady(id){return !!_atlasImgs.get(id)?.ok;}
-export function preloadAllAtlases(){for(const id of CHAR_IDS)atlasImg(id);}
 function atlasImg(id){ if(typeof Image==='undefined')return null;
   let e=_atlasImgs.get(id);
   if(!e){e={img:new Image(),ok:false,cell:atlasFor(id).cell,retries:0};
@@ -2030,35 +550,6 @@ export function atlasCellFor(id){
 export const LEON_MOVE_AUDIT=Object.freeze(Object.fromEntries(
  ['jab','uppercut','jab2','jab3','ftilt','dash','upswing','upwhirl','sidewhirl','slide','dair','charge','missile','screw','bomb','grab'].map(k=>[k,Object.freeze({anim:k==='jab'?'neutralkick':k==='missile'?'rocket':k,bodyOnly:true,phaseDriven:true,leadInFrame1:true,followThrough:true})])));
 
-// online-115 Koerperteile als einzelne Rig-Objekte: jedes Teil
-// folgt der Animation, kann ein-/ausgeblendet werden (z.B.
-// Kanonenarm vorne, Greifhand, Umhang hinten, Helm, Beine).
-export const LEON_RIG=Object.freeze({parts:Object.freeze([
- 'helm','torso','pauldronL','pauldronR','cannonArm','grabArm','hip','legL','legR','cape']),
- followAnimation:true, fadeInOut:true,
- visibility:Object.freeze({default:Object.freeze({helm:1,torso:1,pauldronL:1,pauldronR:1,cannonArm:1,grabArm:1,hip:1,legL:1,legR:1,cape:1}),
-  ball:Object.freeze({cannonArm:0,grabArm:0,legL:0,legR:0}),
-  slide:Object.freeze({cape:1,cannonArm:1})})});
-export function leonPartVisible(part,state){const v=LEON_RIG.visibility[state]||{};
- return (v[part]??LEON_RIG.visibility.default[part]??1)>0;}
-// Leon Drehung online-125: ganzer Koerper um EINE gemeinsame
-// Y-Achse (Paper-Look bleibt), Teile drehen NICHT nur um ihr
-// lokales Zentrum. Seite A = Koerperhaelfte vor der Kante,
-// Seite B = gespiegelte andere Haelfte danach - hinterer
-// Arm (grabArm) kommt vorne, Kanonenarm geht nach hinten,
-// Tiefenreihenfolge kehrt sich komplett um (2 Seiten wie
-// beim alten Charakter).
-export const LEON_TURN_RIG=Object.freeze({axis:'shared-y',
- wholeBody:true,localCenterRotation:false,
- depthOrder:Object.freeze({
-  A:Object.freeze(['cape','grabArm','legL','hip','torso','pauldronL','legR','helm','pauldronR','cannonArm']),
-  B:Object.freeze(['cape','cannonArm','legR','hip','torso','pauldronR','legL','helm','pauldronL','grabArm'])}),
- frontArm:Object.freeze({A:'cannonArm',B:'grabArm'})});
-export function leonDepthOrder(turn){
- return LEON_TURN_RIG.depthOrder[turn?.side==='B'?'B':'A'];}
-export function leonFrontArm(turn){
- return LEON_TURN_RIG.frontArm[turn?.side==='B'?'B':'A'];}
-function leonAtlasImg(){ return atlasImg('leon'); }
 // Hitbox = Modell (Audit A, P0): EINE gemessene Inhaltsbox
 // pro Charakter (Alpha>128 der Render-Datei, Leon: Atlas-
 // Idle-Envelope) ist Quelle fuer Draw-Groesse UND Hurtbox
@@ -2137,25 +628,25 @@ export const CHAR_STATE_BOX=Object.freeze({
 // Envelope mehr. Draw und Hurtbox waehlen denselben Frame
 // (frameForState inkl. Grab-Pose je Charakter).
 export const CHAR_FRAME_BOX=Object.freeze({
- astronaut:Object.freeze([[41.2, 104.7, -0.5, 4.5], [40.8, 98.3, -0.2, 4.5], [40.8, 104.7, -0.2, 4.5], [41.2, 99.2, -0.5, 4.5], [41.7, 104.7, -0.2, 4.5], [40.3, 104.2, -0.5, 4.5], [68.0, 104.2, -0.2, 4.5], [73.4, 104.2, -0.2, 4.5], [58.5, 103.8, -0.5, 4.5], [71.1, 104.2, -0.5, 4.5], [55.3, 104.2, -0.2, 4.5], [50.8, 104.2, -0.2, 4.5], [74.3, 90.2, -0.2, 4.5], [87.0, 93.3, -0.2, 4.5], [85.6, 92.9, -0.5, 4.5], [84.7, 92.4, -0.5, 4.5], [87.0, 97.0, -0.2, 4.5], [70.2, 89.3, -0.5, 4.5], [54.8, 89.7, -0.5, 4.5], [48.0, 111.5, -0.2, 4.5], [49.4, 92.0, -0.5, 4.5], [53.5, 111.5, -0.2, 4.5], [51.7, 106.9, -0.2, 4.5], [48.5, 90.2, -0.5, 4.5], [50.3, 86.1, -0.5, 4.5], [70.2, 93.8, -0.5, 4.5], [67.5, 102.9, -0.5, 4.5], [67.1, 103.8, -0.2, 4.5], [69.8, 102.9, -0.2, 4.5], [40.8, 103.8, -0.2, 4.5], [59.8, 100.6, -0.2, 4.5], [65.2, 94.7, -0.2, 4.5], [74.3, 105.6, -0.2, 4.5], [77.0, 84.3, -0.2, 4.5], [61.2, 99.7, -0.5, 4.5], [41.2, 104.2, -0.5, 4.5], [60.7, 85.6, -0.2, 4.5], [70.2, 106.0, -0.5, 4.5], [74.3, 108.3, -0.2, 4.5], [68.0, 111.5, -0.2, 4.5], [68.0, 90.6, -0.2, 4.5], [41.2, 103.8, -0.5, 4.5], [60.7, 83.8, -0.2, 4.5], [70.2, 105.6, -0.5, 4.5], [71.6, 111.5, -0.2, 4.5], [76.1, 92.9, -0.2, 4.5], [74.3, 89.3, -0.2, 4.5], [41.2, 103.3, -0.5, 4.5], [40.3, 104.7, -0.5, 4.5], [56.2, 93.8, 0.2, 4.5], [82.5, 104.7, -0.2, 4.5], [82.5, 104.7, -0.2, 4.5], [82.5, 104.7, -0.2, 4.5], [59.4, 104.2, -0.5, 4.5], [71.1, 57.1, -0.5, 4.5], [87.0, 57.1, -0.2, 4.5], [87.0, 57.1, -0.2, 4.5], [86.5, 62.1, -0.5, 4.5], [87.0, 75.2, -0.2, 4.5], [32.6, 103.8, -0.2, 4.5], [61.2, 80.7, -0.5, 4.5], [69.3, 61.2, -0.5, 4.5], [52.6, 80.7, -0.2, 4.5], [70.2, 96.5, -0.5, 4.5], [70.7, 61.2, -0.2, 4.5], [40.8, 103.8, -0.2, 4.5], [62.5, 102.0, -0.2, 4.5], [82.5, 98.3, -0.2, 4.5], [82.5, 102.9, -0.2, 4.5], [62.5, 102.0, -0.2, 4.5], [55.7, 103.8, -0.5, 4.5], [41.2, 103.8, -0.5, 4.5], [43.0, 85.2, -0.5, 4.5], [51.2, 75.2, -0.5, 4.5], [49.4, 77.9, -0.5, 4.5], [53.5, 94.2, -0.2, 4.5], [50.8, 98.8, -0.2, 4.5], [44.9, 98.8, -0.5, 4.5], [44.9, 75.7, -0.5, 4.5], [58.5, 59.4, -0.5, 4.5], [70.7, 47.6, -0.2, 4.5], [78.8, 59.8, -0.2, 4.5], [63.0, 63.4, -0.5, 4.5], [41.7, 91.1, -0.2, 4.5], [75.2, 94.7, -0.2, 4.1], [110.1, 77.0, -0.5, 4.1], [110.6, 42.1, -0.2, 4.1], [110.6, 57.5, -0.2, 4.1], [110.6, 81.1, -0.2, 4.1], [110.6, 82.0, -0.2, 4.1], [42.1, 103.8, -0.5, 4.5], [41.2, 104.2, -0.5, 4.5], [43.0, 104.2, -0.5, 4.5], [46.2, 102.9, -0.2, 4.5], [46.7, 103.3, -0.5, 4.5], [40.3, 103.8, -0.5, 4.5]]),
- bollec:Object.freeze([[39.0, 105.1, -0.2, 4.5], [39.0, 104.7, -0.2, 4.5], [38.5, 104.7, -0.5, 4.5], [39.0, 104.7, -0.2, 4.5], [38.5, 103.8, -0.5, 4.5], [37.2, 104.2, -0.2, 4.5], [55.3, 103.8, -0.2, 4.5], [46.7, 103.8, -0.5, 4.5], [54.8, 102.9, -0.5, 4.5], [70.2, 104.2, -0.5, 4.5], [53.5, 104.2, 0.2, 4.5], [67.5, 104.2, -0.5, 4.5], [76.1, 84.7, -0.2, 4.5], [86.1, 86.1, -0.2, 4.5], [86.1, 87.0, -0.2, 4.5], [85.6, 84.7, -0.5, 4.5], [86.1, 94.7, -0.2, 4.5], [74.3, 74.8, -0.2, 4.5], [59.8, 75.2, -0.2, 4.5], [53.5, 102.9, -0.2, 4.5], [44.4, 89.3, -0.2, 4.5], [49.4, 111.5, -0.5, 4.5], [46.7, 107.8, -0.5, 4.5], [44.9, 85.6, -0.5, 4.5], [57.1, 84.7, -0.2, 4.5], [57.1, 89.7, -0.2, 4.5], [76.1, 98.3, -0.2, 4.5], [77.0, 98.3, -0.2, 4.5], [71.6, 94.2, -0.2, 4.5], [36.7, 102.9, -0.5, 4.5], [67.5, 106.0, -0.5, 4.5], [60.3, 91.5, -0.5, 4.5], [79.3, 106.9, -0.5, 4.5], [73.4, 73.0, -0.2, 4.5], [58.5, 92.0, -0.5, 4.5], [37.6, 104.2, -0.5, 4.5], [57.5, 82.5, -0.5, 4.5], [68.0, 100.1, -0.2, 4.5], [68.0, 111.5, -0.2, 4.5], [58.9, 111.5, -0.2, 4.5], [51.2, 111.5, -0.5, 4.5], [37.6, 104.7, -0.5, 4.5], [59.4, 82.9, -0.5, 4.5], [63.0, 109.7, -0.5, 4.5], [40.3, 111.5, -0.5, 4.5], [73.9, 90.2, -0.5, 4.5], [73.4, 83.8, -0.2, 4.5], [37.6, 106.0, -0.5, 4.5], [51.7, 103.8, -0.2, 4.5], [80.2, 101.5, -0.5, 4.5], [84.7, 101.5, -0.5, 4.5], [76.1, 101.5, -0.2, 4.5], [84.7, 101.0, -0.5, 4.5], [36.7, 104.2, -0.5, 4.5], [73.4, 51.2, -0.2, 4.5], [86.1, 51.2, -0.2, 4.5], [86.1, 51.7, -0.2, 4.5], [57.5, 68.4, 0.0, 4.5], [74.3, 86.1, -0.2, 4.5], [26.3, 102.4, -0.2, 4.5], [44.4, 72.5, -0.2, 4.5], [63.4, 65.7, -0.2, 4.5], [72.5, 97.4, -0.2, 4.5], [69.8, 71.1, -0.2, 4.5], [76.6, 77.5, -0.5, 4.5], [37.6, 103.8, -0.5, 4.5], [69.3, 101.5, -0.5, 4.5], [80.2, 92.9, -0.5, 4.5], [84.7, 83.4, -0.5, 4.5], [84.7, 93.8, -0.5, 4.5], [44.0, 103.3, -0.5, 4.5], [36.7, 103.3, -0.5, 4.5], [39.9, 60.7, -0.2, 4.5], [40.3, 78.8, -0.5, 4.5], [40.3, 78.8, -0.5, 4.5], [41.7, 94.7, -0.2, 4.5], [45.3, 90.2, -0.2, 4.5], [44.4, 89.7, -0.2, 4.5], [41.7, 58.9, -0.2, 4.5], [49.4, 44.4, -0.5, 4.5], [48.5, 46.2, -0.5, 4.5], [47.6, 45.8, -0.5, 4.5], [48.9, 67.5, -0.2, 4.5], [32.2, 108.8, -0.5, 4.5], [110.1, 59.4, 0.0, 4.1], [110.6, 82.9, -0.2, 4.1], [109.7, 77.0, -0.2, 4.1], [109.7, 64.8, -0.2, 4.1], [110.1, 79.3, -0.5, 4.1], [110.6, 81.1, -0.2, 4.1], [38.1, 106.0, -0.2, 4.5], [38.1, 106.0, -0.2, 4.5], [37.2, 106.0, -0.2, 4.5], [36.7, 105.1, -0.5, 4.5], [37.2, 106.0, -0.2, 4.5], [38.1, 105.1, -0.2, 4.5]]),
- can:Object.freeze([[39.9, 109.2, -0.2, 4.5], [38.1, 106.5, -0.2, 4.5], [39.4, 109.2, -0.5, 4.5], [38.1, 106.5, -0.2, 4.5], [38.1, 107.4, -0.2, 4.5], [38.5, 104.2, -0.5, 4.5], [57.1, 107.4, -0.2, 4.5], [59.8, 107.4, -0.2, 4.5], [53.9, 107.4, -0.5, 4.5], [57.5, 106.9, 0.0, 4.5], [75.7, 106.9, -0.5, 4.5], [70.7, 104.2, -0.2, 4.5], [83.4, 90.6, -0.2, 4.5], [92.9, 91.1, -0.5, 4.5], [92.9, 93.3, -0.5, 4.5], [92.4, 91.5, -0.2, 4.5], [92.9, 90.2, -0.5, 4.5], [79.3, 77.9, -0.5, 4.5], [95.2, 104.2, 0.2, 4.1], [82.5, 104.2, -0.2, 4.1], [84.3, 104.2, -0.7, 4.1], [87.9, 104.2, 0.2, 4.1], [95.2, 104.2, 0.2, 4.1], [107.8, 104.2, -0.2, 4.1], [55.7, 91.1, -0.5, 4.5], [70.7, 92.4, -0.2, 4.5], [72.5, 100.1, -0.2, 4.5], [68.4, 101.5, -0.5, 4.5], [67.5, 104.2, -0.5, 4.5], [46.2, 103.3, -0.2, 4.5], [61.2, 96.5, -0.5, 4.5], [83.4, 92.0, -0.2, 4.5], [87.5, 94.2, -0.5, 4.5], [91.5, 94.2, -0.2, 4.5], [87.0, 102.0, -0.2, 4.5], [39.9, 104.2, -0.2, 4.5], [68.0, 82.0, -0.2, 4.5], [77.0, 87.0, -0.2, 4.5], [81.1, 109.2, -0.5, 4.5], [82.9, 111.5, -0.5, 4.5], [76.1, 86.5, -0.2, 4.5], [39.9, 103.3, -0.2, 4.5], [69.3, 81.6, -0.5, 4.5], [82.0, 108.8, -0.5, 4.5], [73.9, 111.5, -0.5, 4.5], [67.5, 111.5, -0.5, 4.5], [66.6, 90.6, -0.5, 4.5], [39.9, 103.8, -0.2, 4.5], [89.3, 95.6, -0.5, 4.1], [87.5, 96.5, 0.0, 4.1], [92.4, 100.1, -0.2, 4.1], [87.0, 98.8, -0.2, 4.1], [76.1, 102.4, -0.2, 4.1], [70.7, 96.1, -0.2, 4.1], [77.0, 82.5, -0.2, 4.5], [92.9, 57.5, -0.5, 4.5], [87.0, 57.5, -0.2, 4.5], [92.0, 58.0, -0.5, 4.5], [64.8, 83.4, -0.5, 4.5], [64.8, 90.6, -0.5, 4.5], [50.8, 73.9, -0.2, 4.5], [78.8, 54.8, -0.2, 4.5], [82.9, 95.2, -0.5, 4.5], [80.2, 66.6, -0.5, 4.5], [70.7, 87.9, -0.2, 4.5], [39.9, 102.0, -0.2, 4.5], [63.4, 103.8, -0.2, 4.5], [80.7, 99.7, -0.2, 4.5], [80.7, 100.1, -0.2, 4.5], [80.2, 102.0, -0.5, 4.5], [52.6, 104.7, 0.2, 4.5], [45.8, 104.2, -0.5, 4.5], [48.5, 72.5, -0.5, 4.5], [56.2, 65.2, 0.2, 4.5], [52.6, 69.8, -0.2, 4.5], [51.2, 101.0, -0.5, 4.5], [50.3, 101.0, -0.5, 4.5], [48.9, 101.5, -0.2, 4.5], [48.0, 67.1, -0.2, 4.5], [55.7, 61.2, 0.0, 4.5], [60.3, 64.3, -0.5, 4.5], [60.7, 66.2, -0.2, 4.5], [78.8, 68.0, -0.2, 4.5], [48.5, 93.8, -0.5, 4.5], [68.0, 97.0, -0.2, 4.5], [89.3, 91.1, -0.5, 4.5], [86.5, 92.4, -0.5, 4.5], [83.8, 60.7, -0.5, 4.5], [89.7, 73.0, -0.2, 4.5], [71.1, 77.9, -0.5, 4.5], [44.9, 106.5, -0.5, 4.5], [59.8, 109.2, -0.2, 4.5], [50.8, 107.8, -0.2, 4.5], [44.9, 107.8, -0.5, 4.5], [50.3, 107.8, -0.5, 4.5], [44.9, 107.8, -0.5, 4.5]]),
- cowboy:Object.freeze([[40.3, 103.8, -0.5, 4.5], [44.4, 103.8, -0.2, 4.5], [50.3, 88.8, -0.5, 4.5], [42.6, 103.8, -0.2, 4.5], [45.3, 103.8, -0.2, 4.5], [42.6, 104.2, -0.2, 4.5], [79.8, 106.0, -0.2, 4.5], [79.8, 105.1, -0.2, 4.5], [70.7, 106.0, -0.2, 4.5], [88.4, 106.0, -0.5, 4.5], [88.8, 106.0, -0.2, 4.5], [80.2, 104.2, -0.5, 4.5], [79.8, 85.2, -0.2, 4.5], [79.3, 88.8, -0.5, 4.5], [83.4, 88.8, -0.2, 4.5], [80.7, 91.1, -0.2, 4.5], [88.8, 90.6, -0.2, 4.5], [75.7, 87.5, -0.5, 4.5], [58.9, 88.8, -0.2, 4.5], [65.7, 110.6, -0.5, 4.5], [62.5, 90.2, -0.2, 4.5], [62.5, 111.5, -0.2, 4.5], [63.0, 111.5, -0.5, 4.5], [62.5, 86.1, -0.2, 4.5], [59.4, 80.7, -0.5, 4.5], [57.1, 87.0, -0.2, 4.5], [82.0, 103.8, -0.5, 4.5], [79.3, 103.8, -0.5, 4.5], [76.6, 103.8, -0.5, 4.5], [60.3, 105.6, -0.5, 4.5], [54.8, 111.5, -0.5, 4.5], [63.0, 111.5, -0.5, 4.5], [81.6, 85.2, -0.2, 4.5], [73.4, 85.2, -0.2, 4.5], [82.0, 93.3, -0.5, 4.5], [51.2, 104.2, -0.5, 4.5], [60.7, 80.7, -0.2, 4.5], [65.2, 96.1, -0.2, 4.5], [66.6, 111.5, -0.5, 4.5], [70.7, 111.5, -0.2, 4.5], [55.7, 82.0, 7.7, 4.5], [51.7, 104.7, -0.2, 4.5], [64.8, 77.9, -0.5, 4.5], [72.0, 111.5, -0.5, 4.5], [63.9, 111.5, -0.5, 4.5], [73.0, 111.5, -0.5, 4.5], [67.1, 89.3, -0.2, 4.5], [51.7, 104.7, -0.2, 4.5], [38.5, 103.8, -0.5, 4.5], [85.6, 98.3, -0.5, 4.5], [85.6, 101.5, -0.5, 4.5], [85.2, 97.4, -0.2, 4.5], [85.6, 98.3, -0.5, 4.5], [61.6, 104.2, -0.2, 4.5], [110.1, 58.9, -0.5, 4.1], [110.1, 39.4, 0.0, 4.1], [110.1, 37.2, 0.0, 4.1], [86.5, 73.9, -0.5, 4.1], [65.2, 73.9, -0.2, 4.1], [59.8, 74.8, -0.2, 4.1], [68.0, 73.9, -0.2, 4.5], [73.4, 75.7, -0.2, 4.5], [72.5, 102.9, -0.2, 4.5], [73.4, 57.1, -0.2, 4.5], [79.3, 58.0, -0.5, 4.5], [51.2, 103.8, -0.5, 4.5], [68.4, 97.0, -0.5, 4.5], [85.6, 93.8, -0.5, 4.5], [82.9, 94.7, -0.5, 4.5], [70.7, 91.5, -0.2, 4.5], [48.5, 105.1, -0.5, 4.5], [37.2, 106.0, -0.2, 4.5], [55.7, 68.9, -0.5, 4.5], [61.2, 46.7, -0.5, 4.5], [60.7, 46.7, -0.2, 4.5], [58.0, 77.0, -0.2, 4.5], [51.2, 78.4, -0.5, 4.5], [52.1, 77.5, -0.5, 4.5], [59.4, 56.6, -0.5, 4.5], [53.5, 52.6, -0.2, 4.5], [50.8, 66.2, -0.2, 4.5], [64.8, 56.6, -0.5, 4.5], [63.4, 80.2, -0.2, 4.5], [44.4, 97.9, -0.2, 4.5], [64.3, 102.4, -0.2, 4.5], [74.3, 93.8, -0.2, 4.5], [60.7, 96.1, -0.2, 4.5], [44.9, 106.0, -0.5, 4.5], [47.6, 102.4, -0.5, 4.5], [36.2, 106.9, -0.2, 4.5], [43.5, 99.2, -0.2, 4.5], [44.4, 110.1, -0.2, 4.5], [42.1, 110.1, -0.5, 4.5], [42.6, 98.3, -0.2, 4.5], [49.4, 100.1, -0.5, 4.5], [40.8, 98.8, -0.2, 4.5]]),
- cyberpunk:Object.freeze([[40.8, 107.4, -0.2, 4.5], [42.6, 99.2, -0.2, 4.5], [39.9, 107.4, -0.2, 4.5], [46.2, 106.5, -0.2, 4.5], [47.6, 107.4, -0.5, 4.5], [41.2, 107.8, -0.5, 4.5], [68.4, 104.7, -0.5, 4.5], [64.8, 105.1, -0.5, 4.5], [60.3, 103.8, -0.5, 4.5], [73.9, 103.8, -0.5, 4.5], [86.1, 104.2, -0.2, 4.5], [61.2, 104.2, -0.5, 4.5], [77.0, 86.1, -0.2, 4.5], [86.1, 87.5, -0.2, 4.5], [86.1, 87.9, -0.2, 4.5], [85.6, 77.0, -0.5, 4.5], [86.1, 75.2, -0.2, 4.5], [78.4, 65.7, -0.5, 4.5], [54.8, 80.2, -0.5, 4.5], [70.2, 88.4, -0.5, 4.5], [41.2, 89.3, -0.5, 4.5], [71.6, 104.7, -0.2, 4.5], [57.5, 99.7, -0.5, 4.5], [47.1, 75.2, -0.2, 4.5], [52.1, 84.7, -0.5, 4.5], [80.2, 82.9, -0.5, 4.5], [73.9, 97.0, -0.5, 4.5], [74.3, 97.0, -0.2, 4.5], [78.8, 107.8, -0.2, 4.5], [34.4, 111.0, -0.2, 4.5], [33.5, 106.0, -0.2, 4.5], [77.5, 87.0, -0.5, 4.5], [59.8, 107.8, -0.2, 4.5], [77.9, 77.5, -0.2, 4.5], [79.3, 63.9, -0.5, 4.5], [53.0, 104.2, -0.5, 4.5], [50.3, 77.0, -0.5, 4.5], [64.8, 103.3, -0.5, 4.5], [67.5, 103.3, -0.5, 4.5], [58.9, 111.5, -0.2, 4.5], [51.2, 80.7, -0.5, 4.5], [32.6, 104.7, -0.2, 4.5], [51.7, 79.3, -0.2, 4.5], [52.6, 103.3, -0.2, 4.5], [58.5, 109.7, -0.5, 4.5], [64.3, 108.8, -0.2, 4.5], [71.6, 93.8, -0.2, 4.5], [32.6, 106.0, -0.2, 4.5], [34.0, 110.1, -0.5, 4.5], [50.3, 95.6, -0.5, 4.5], [48.0, 108.3, -0.2, 4.5], [83.4, 106.0, -0.2, 4.5], [81.1, 106.0, -0.5, 4.5], [67.1, 104.2, -0.2, 4.5], [77.0, 54.8, -0.2, 4.5], [84.7, 52.1, -0.5, 4.5], [86.1, 52.1, -0.2, 4.5], [85.6, 53.5, -0.5, 4.5], [86.1, 57.1, -0.2, 4.5], [33.5, 107.4, 0.2, 4.5], [51.7, 80.2, -0.2, 4.5], [73.0, 75.7, -0.5, 4.5], [54.4, 98.3, -0.2, 4.5], [65.7, 53.9, -0.5, 4.5], [60.3, 80.2, -0.5, 4.5], [32.2, 102.9, -0.5, 4.5], [73.9, 102.0, -0.5, 4.5], [86.1, 94.7, -0.2, 4.5], [77.9, 99.2, -0.2, 4.5], [67.1, 100.1, -0.2, 4.5], [58.0, 101.5, -0.2, 4.5], [34.0, 111.0, -0.5, 4.5], [45.3, 86.1, -0.2, 4.5], [46.2, 76.1, -0.2, 4.5], [41.7, 79.3, -0.2, 4.5], [43.0, 104.7, -0.5, 4.5], [45.3, 104.7, -0.2, 4.5], [44.0, 104.7, -0.5, 4.5], [71.1, 90.6, -0.5, 4.5], [45.8, 70.7, -0.5, 4.5], [52.1, 75.2, -0.5, 4.5], [52.6, 73.0, -0.2, 4.5], [66.2, 65.7, -0.2, 4.5], [38.1, 107.4, -0.2, 4.5], [56.2, 99.2, -0.2, 4.5], [83.8, 93.3, -0.5, 4.5], [82.5, 69.3, -0.2, 4.5], [70.2, 38.5, -0.5, 4.5], [82.9, 65.2, -0.5, 4.5], [70.7, 61.6, -0.2, 4.5], [37.6, 106.9, -0.5, 4.5], [51.7, 107.8, -0.2, 4.5], [53.9, 105.6, -0.5, 4.5], [48.0, 105.1, -0.2, 4.5], [43.5, 104.7, -0.2, 4.5], [46.7, 105.6, -0.5, 4.5]]),
- detektiv:Object.freeze([[41.7, 103.3, -0.2, 4.5], [46.2, 97.0, -0.2, 4.5], [42.6, 103.8, -0.2, 4.5], [51.2, 103.3, -0.5, 4.5], [57.5, 103.3, -0.5, 4.5], [42.6, 103.3, -0.2, 4.5], [58.9, 104.2, -0.2, 4.5], [63.0, 103.8, -0.5, 4.5], [66.2, 104.2, -0.2, 4.5], [56.6, 104.2, -0.5, 4.5], [73.0, 103.8, -0.5, 4.5], [68.4, 104.2, -0.5, 4.5], [82.5, 76.6, -0.2, 4.5], [85.6, 77.0, -0.5, 4.5], [87.5, 77.0, -0.5, 4.5], [85.2, 77.9, -0.2, 4.5], [87.9, 77.0, -0.2, 4.5], [81.1, 69.8, -0.5, 4.5], [63.4, 70.2, -0.2, 4.5], [55.7, 96.1, -0.5, 4.5], [51.7, 97.9, -0.2, 4.5], [82.0, 91.1, -0.5, 4.5], [73.9, 93.8, -0.5, 4.5], [62.5, 72.5, -0.2, 4.5], [60.7, 81.6, -0.2, 4.5], [79.3, 90.6, -0.5, 4.5], [72.0, 101.0, -0.5, 4.5], [73.9, 100.6, -0.5, 4.5], [69.8, 95.6, -0.2, 4.5], [33.1, 102.4, -0.5, 4.5], [61.6, 98.3, -0.2, 4.5], [58.9, 95.6, -0.2, 4.5], [77.5, 109.2, -0.5, 4.5], [76.6, 111.0, -0.5, 4.5], [53.5, 102.4, -0.2, 4.5], [41.7, 104.2, -0.2, 4.5], [65.2, 78.4, -0.2, 4.5], [64.3, 86.5, -0.2, 4.5], [79.3, 106.0, -0.5, 4.5], [63.0, 111.5, -0.5, 4.5], [58.0, 93.8, -0.2, 4.5], [41.2, 104.2, -0.5, 4.5], [62.5, 77.0, -0.2, 4.5], [61.2, 111.5, -0.5, 4.5], [68.9, 111.5, -0.2, 4.5], [84.7, 83.8, -0.5, 4.5], [55.3, 102.9, -0.2, 4.5], [41.7, 103.8, -0.2, 4.5], [38.5, 104.7, -0.5, 4.5], [51.2, 102.9, 0.0, 4.5], [85.6, 101.5, -0.5, 4.5], [78.4, 102.0, -0.5, 4.5], [80.7, 104.7, -0.2, 4.5], [33.5, 104.2, -0.2, 4.5], [110.1, 68.4, -0.5, 4.1], [109.7, 41.2, -0.2, 4.1], [110.1, 49.4, 0.0, 4.1], [110.1, 56.2, 0.0, 4.1], [84.7, 73.9, 0.0, 4.1], [72.0, 73.9, -0.5, 4.1], [70.7, 63.0, -0.2, 4.5], [89.3, 71.6, -0.5, 4.5], [63.4, 111.5, -0.2, 4.5], [73.4, 61.2, -0.2, 4.5], [71.6, 63.0, -0.2, 4.5], [42.1, 104.2, -0.5, 4.5], [73.9, 100.6, -0.5, 4.5], [76.6, 96.5, -0.5, 4.5], [85.6, 96.5, -0.5, 4.5], [67.5, 96.1, -0.5, 4.5], [34.4, 103.8, -0.2, 4.5], [33.5, 103.8, -0.2, 4.5], [60.3, 82.9, -0.5, 4.5], [58.5, 73.9, -0.5, 4.5], [54.4, 80.2, -0.2, 4.5], [55.3, 103.3, -0.2, 4.5], [60.7, 102.0, -0.2, 4.5], [56.2, 102.0, -0.2, 4.5], [76.6, 90.2, -0.5, 4.5], [65.2, 63.9, -0.2, 4.5], [67.1, 68.4, -0.2, 4.5], [75.2, 66.6, -0.2, 4.5], [70.7, 70.7, -0.2, 4.5], [43.0, 100.6, -0.5, 4.5], [63.4, 88.4, -0.2, 4.5], [77.0, 78.8, -0.2, 4.5], [78.8, 76.6, -0.2, 4.5], [70.2, 65.2, -0.5, 4.5], [80.7, 80.2, -0.2, 4.5], [65.2, 67.5, -0.2, 4.5], [44.4, 103.8, -0.2, 4.5], [52.6, 107.8, -0.2, 4.5], [52.1, 103.3, -0.5, 4.5], [53.5, 104.2, -0.2, 4.5], [50.8, 104.2, -0.2, 4.5], [54.4, 104.2, -0.2, 4.5]]),
- eduard:Object.freeze([[35.8, 107.8, -0.5, 4.5], [45.8, 107.4, -0.5, 4.5], [41.7, 101.0, -0.2, 4.5], [44.9, 106.9, -0.5, 4.5], [43.0, 107.4, -0.5, 4.5], [33.5, 104.2, -0.2, 4.5], [77.0, 98.3, -0.2, 4.5], [75.2, 100.1, -0.2, 4.5], [69.3, 104.7, -0.5, 4.5], [76.6, 101.0, -0.5, 4.5], [77.0, 100.6, -0.2, 4.5], [76.6, 104.2, -0.5, 4.5], [74.8, 92.4, -0.5, 4.5], [82.0, 93.3, -0.5, 4.5], [77.9, 94.2, -0.2, 4.5], [79.3, 95.6, -0.5, 4.5], [78.4, 95.6, -0.5, 4.5], [73.9, 95.6, -0.5, 4.5], [68.4, 83.8, -0.5, 4.5], [65.7, 105.1, -0.5, 4.5], [58.5, 98.8, -0.5, 4.5], [73.9, 100.1, -0.5, 4.5], [71.1, 107.4, -0.5, 4.5], [58.9, 90.6, -0.2, 4.5], [63.9, 90.6, -0.5, 4.5], [79.3, 93.3, -0.5, 4.5], [77.0, 95.6, -0.2, 4.5], [73.9, 96.1, -0.5, 4.5], [78.4, 97.4, -0.5, 4.5], [64.8, 102.9, -0.5, 4.5], [60.7, 106.9, -0.2, 4.5], [74.8, 89.7, -0.5, 4.5], [79.3, 107.4, -0.5, 4.5], [72.0, 92.9, -0.5, 4.5], [47.1, 102.0, -0.2, 4.5], [34.0, 104.2, -0.5, 4.5], [62.5, 77.9, -0.2, 4.5], [64.8, 79.8, -0.5, 4.5], [82.0, 97.9, -0.5, 4.5], [83.8, 111.5, -0.5, 4.5], [53.9, 82.0, 0.0, 4.5], [34.4, 103.3, -0.2, 4.5], [65.2, 79.8, -0.2, 4.5], [61.2, 106.9, -0.5, 4.5], [63.0, 111.5, -0.5, 4.5], [46.2, 111.5, -0.2, 4.5], [71.1, 86.1, -0.5, 4.5], [34.4, 102.4, -0.2, 4.5], [94.2, 92.9, -0.2, 4.1], [101.5, 96.5, -0.2, 4.1], [93.3, 91.5, -0.2, 4.1], [94.2, 93.3, -0.2, 4.1], [94.7, 92.0, 0.0, 4.1], [96.5, 92.0, -0.5, 4.1], [77.9, 58.9, -0.2, 4.5], [88.4, 58.5, -0.5, 4.5], [88.4, 60.3, -0.5, 4.5], [87.9, 70.2, -0.2, 4.5], [49.8, 101.0, 0.2, 4.5], [48.5, 108.8, -0.5, 4.5], [52.6, 79.3, -0.2, 4.5], [66.2, 76.1, -0.2, 4.5], [78.8, 90.2, -0.2, 4.5], [78.8, 56.6, -0.2, 4.5], [81.6, 74.8, -0.2, 4.5], [34.0, 99.7, -0.5, 4.5], [59.4, 103.8, -0.5, 4.5], [77.9, 100.1, -0.2, 4.5], [82.0, 97.0, -0.5, 4.5], [81.6, 97.9, -0.2, 4.5], [73.9, 100.1, -0.5, 4.5], [45.8, 104.2, -0.5, 4.5], [36.7, 61.6, -0.5, 4.5], [48.5, 66.6, -0.5, 4.5], [55.3, 66.2, -0.2, 4.5], [59.4, 97.9, -0.5, 4.5], [54.4, 97.0, -0.2, 4.5], [39.4, 93.8, -0.5, 4.5], [36.7, 67.5, -0.5, 4.5], [49.8, 58.9, -0.2, 4.5], [80.7, 57.5, -0.2, 4.5], [80.7, 53.0, -0.2, 4.5], [49.8, 69.8, -0.2, 4.5], [32.2, 100.1, -0.5, 4.5], [69.3, 102.0, -0.5, 4.5], [69.8, 103.8, -0.2, 4.5], [72.0, 94.7, -0.5, 4.5], [83.8, 75.2, -0.5, 4.5], [88.4, 63.0, -0.5, 4.5], [63.9, 82.0, -0.5, 4.5], [38.5, 105.6, -0.5, 4.5], [53.5, 109.2, -0.2, 4.5], [60.3, 108.8, -0.5, 4.5], [56.6, 102.9, -0.5, 4.5], [50.8, 103.8, -0.2, 4.5], [35.8, 98.8, -0.5, 4.5]]),
- leon:Object.freeze([[35.8, 104.7, -0.5, 4.5], [36.2, 107.4, -0.2, 4.5], [43.0, 104.7, -0.5, 4.5], [49.4, 106.5, -0.5, 4.5], [43.5, 103.8, -0.2, 4.5], [36.2, 104.2, -0.2, 4.5], [73.0, 103.8, -0.5, 4.5], [49.4, 104.7, -0.5, 4.5], [59.4, 106.0, -0.5, 4.5], [81.6, 101.5, -0.2, 4.5], [60.3, 103.8, -0.5, 4.5], [65.2, 104.2, -0.2, 4.5], [76.6, 87.5, -0.5, 4.5], [80.7, 87.5, -0.2, 4.5], [82.0, 87.9, -0.5, 4.5], [77.9, 87.9, -0.2, 4.5], [87.5, 87.5, -0.5, 4.5], [73.4, 85.6, -0.2, 4.5], [73.0, 81.1, -0.5, 4.5], [63.0, 93.8, -0.5, 4.5], [58.5, 84.7, -0.5, 4.5], [78.8, 94.7, -0.2, 4.5], [52.6, 109.2, -0.2, 4.5], [63.9, 83.4, -0.5, 4.5], [53.5, 87.9, -0.2, 4.5], [78.8, 97.9, -0.2, 4.5], [82.0, 100.1, -0.5, 4.5], [81.6, 100.6, -0.2, 4.5], [82.0, 101.0, -0.5, 4.5], [56.2, 102.0, -0.2, 4.5], [68.0, 96.5, -0.2, 4.5], [68.9, 93.8, -0.2, 4.5], [89.7, 96.1, -0.2, 4.5], [80.7, 88.8, -0.2, 4.5], [42.6, 101.5, -0.2, 4.5], [35.3, 104.2, -0.2, 4.5], [61.6, 79.3, -0.2, 4.5], [60.7, 83.4, -0.2, 4.5], [84.3, 110.6, -0.2, 4.5], [73.0, 111.5, -0.5, 4.5], [51.2, 84.3, 0.0, 4.5], [34.4, 103.3, -0.2, 4.5], [58.5, 77.0, -0.5, 4.5], [77.5, 100.1, -0.5, 4.5], [71.1, 111.5, -0.5, 4.5], [53.9, 111.5, -0.5, 4.5], [81.1, 91.1, -0.5, 4.5], [34.9, 102.9, -0.5, 4.5], [35.8, 104.2, -0.5, 4.5], [51.2, 104.2, -0.5, 4.5], [75.2, 104.2, -0.2, 4.5], [81.6, 104.2, -0.2, 4.5], [82.0, 103.8, -0.5, 4.5], [35.3, 104.2, -0.2, 4.5], [71.6, 54.4, -0.2, 4.5], [72.0, 51.7, -0.5, 4.5], [75.2, 55.3, -0.2, 4.5], [68.0, 55.7, -0.2, 4.5], [51.7, 82.0, -0.2, 4.5], [34.0, 98.8, -0.5, 4.5], [50.3, 79.3, -0.5, 4.5], [75.2, 70.2, -0.2, 4.5], [48.5, 111.5, -0.5, 4.5], [62.1, 70.7, -0.5, 4.5], [54.8, 79.8, -0.5, 4.5], [34.4, 101.5, -0.2, 4.5], [66.2, 95.2, -0.2, 4.5], [82.0, 93.8, -0.5, 4.5], [82.0, 95.2, -0.5, 4.5], [81.6, 94.2, -0.2, 4.5], [35.8, 104.2, 0.0, 4.5], [34.9, 103.8, -0.5, 4.5], [59.4, 61.6, -0.5, 4.5], [62.1, 56.6, -0.5, 4.5], [62.1, 56.6, -0.5, 4.5], [54.8, 99.7, -0.5, 4.5], [57.5, 99.2, -0.5, 4.5], [55.7, 99.7, -0.5, 4.5], [56.6, 53.5, -0.5, 4.5], [57.1, 56.2, -0.2, 4.5], [59.8, 56.6, -0.2, 4.5], [59.8, 55.7, -0.2, 4.5], [66.2, 61.2, -0.2, 4.5], [34.4, 102.0, -0.2, 4.5], [70.7, 94.2, -0.2, 4.5], [77.0, 92.9, -0.2, 4.5], [86.5, 102.4, -0.5, 4.5], [70.2, 72.0, -0.5, 4.5], [83.8, 87.5, -0.5, 4.5], [67.5, 82.5, -0.5, 4.5], [44.0, 106.9, 0.0, 4.1], [43.5, 106.9, -0.2, 4.1], [44.0, 106.9, 0.0, 4.1], [47.6, 106.9, 0.0, 4.1], [40.8, 106.5, -0.2, 4.1], [47.1, 106.5, -0.2, 4.1]]),
- magierin:Object.freeze([[52.6, 105.1, -0.2, 4.5], [58.9, 106.9, -0.2, 4.5], [59.8, 100.6, -0.2, 4.5], [66.6, 104.7, -0.5, 4.5], [58.5, 104.7, -0.5, 4.5], [54.8, 104.2, -0.5, 4.5], [73.0, 104.7, -0.5, 4.5], [77.0, 104.7, -0.2, 4.5], [78.8, 105.1, -0.2, 4.5], [77.9, 104.2, -0.2, 4.5], [80.7, 104.2, -0.2, 4.5], [77.0, 104.2, -0.2, 4.5], [76.6, 94.2, 0.0, 4.5], [83.4, 92.9, -0.2, 4.5], [79.3, 99.2, -0.5, 4.5], [83.4, 97.9, -0.7, 4.5], [84.7, 97.0, -0.5, 4.5], [76.6, 80.2, -0.5, 4.5], [73.9, 84.7, -0.5, 4.5], [73.4, 103.8, -0.2, 4.5], [72.5, 107.8, -0.2, 4.5], [73.0, 107.4, -0.5, 4.5], [75.7, 106.5, -0.5, 4.5], [74.8, 84.7, -0.5, 4.5], [64.8, 87.9, -0.5, 4.5], [77.5, 96.5, -0.5, 4.5], [77.5, 103.3, -0.5, 4.5], [77.0, 103.3, -0.2, 4.5], [77.5, 102.0, -0.5, 4.5], [55.3, 102.4, -0.2, 4.5], [68.4, 87.5, -0.5, 4.5], [78.4, 97.0, -0.5, 4.5], [79.3, 107.8, -0.5, 4.5], [77.9, 81.1, -0.2, 4.5], [82.9, 84.3, -0.5, 4.5], [70.7, 104.2, -0.2, 4.5], [73.9, 71.1, -0.5, 4.5], [82.9, 84.7, -0.5, 4.5], [82.9, 108.3, -0.5, 4.5], [77.0, 111.5, -0.2, 4.5], [75.7, 89.3, 0.0, 4.5], [65.2, 97.9, -0.2, 4.5], [66.6, 72.0, -0.5, 4.5], [73.4, 103.8, -0.2, 4.5], [82.9, 111.0, -0.5, 4.5], [79.8, 104.7, -0.2, 4.5], [82.9, 87.5, -0.5, 4.5], [66.2, 92.0, -0.2, 4.5], [51.2, 103.3, -0.5, 4.5], [45.8, 102.9, -0.5, 4.5], [77.5, 103.8, -0.5, 4.5], [77.0, 102.9, -0.2, 4.5], [65.7, 103.8, -0.5, 4.5], [43.0, 104.2, -0.5, 4.5], [97.4, 63.9, -0.5, 4.1], [111.5, 68.0, -0.2, 4.1], [97.4, 63.9, -0.5, 4.1], [97.4, 63.9, -0.5, 4.1], [90.6, 95.6, -0.2, 4.1], [97.4, 63.9, -0.5, 4.1], [65.2, 99.2, -0.2, 4.5], [59.4, 82.9, -0.5, 4.5], [74.3, 92.9, -0.2, 4.5], [82.5, 72.0, -0.2, 4.5], [73.4, 104.7, -0.2, 4.5], [53.0, 96.1, -0.5, 4.5], [61.2, 99.7, -0.5, 4.5], [77.5, 97.4, -0.5, 4.5], [77.5, 98.3, -0.5, 4.5], [63.4, 102.9, -0.2, 4.5], [50.3, 104.7, -0.5, 4.5], [42.6, 104.2, -0.2, 4.5], [60.3, 79.8, 0.0, 4.5], [64.3, 74.3, -0.2, 4.5], [65.2, 58.5, -0.2, 4.5], [63.4, 99.7, -0.2, 4.5], [77.5, 96.1, -0.5, 4.5], [56.2, 97.0, -0.2, 4.5], [52.6, 72.5, -0.2, 4.5], [54.8, 46.7, -0.5, 4.5], [54.8, 53.9, -0.5, 4.5], [58.9, 57.5, -0.2, 4.5], [52.6, 85.6, -0.2, 4.5], [43.5, 89.7, -0.2, 4.5], [72.5, 90.6, -0.2, 4.5], [70.2, 92.0, -0.5, 4.5], [84.7, 82.9, -0.5, 5.0], [73.9, 63.4, -0.5, 4.5], [68.9, 95.2, -0.2, 4.5], [77.5, 89.7, -0.5, 4.5], [53.5, 106.9, -0.2, 4.5], [78.4, 106.5, -0.5, 4.5], [72.0, 106.5, -0.5, 4.5], [45.3, 99.7, -0.2, 4.5], [44.4, 100.1, -0.2, 4.5], [39.9, 99.7, -0.2, 4.5]]),
- marek:Object.freeze([[39.9, 109.2, -0.2, 4.5], [42.6, 106.5, -0.2, 4.5], [40.8, 109.2, -0.2, 4.5], [44.9, 104.7, -0.5, 4.5], [40.3, 109.2, -0.5, 4.5], [40.8, 104.2, -0.2, 4.5], [71.1, 98.3, -0.5, 4.5], [73.4, 99.2, -0.2, 4.5], [55.7, 99.2, -0.5, 4.5], [80.2, 99.2, -0.5, 4.5], [80.7, 99.2, -0.2, 4.5], [66.6, 98.3, -0.5, 4.5], [102.9, 99.2, -0.5, 4.1], [91.5, 104.2, -0.7, 4.1], [82.0, 104.7, -0.5, 4.1], [81.6, 104.2, -0.2, 4.1], [63.9, 104.7, 0.0, 4.1], [83.4, 104.2, -0.2, 4.1], [47.6, 84.7, -0.5, 4.5], [51.2, 106.0, -0.5, 4.5], [38.5, 92.0, -0.5, 4.5], [48.5, 105.6, -0.5, 4.5], [48.5, 104.7, -0.5, 4.5], [44.9, 84.3, -0.5, 4.5], [48.5, 76.1, -0.5, 4.5], [73.0, 91.1, -0.5, 4.5], [70.2, 102.0, -0.5, 4.5], [70.2, 102.0, -0.5, 4.5], [71.1, 101.5, -0.5, 4.5], [47.6, 102.9, -0.5, 4.5], [62.1, 100.6, -0.5, 4.5], [61.6, 94.7, -0.2, 4.5], [80.7, 102.9, -0.2, 4.5], [72.5, 85.2, -0.2, 4.5], [43.5, 103.8, -0.2, 4.5], [26.3, 104.2, -0.2, 4.5], [53.0, 87.9, -0.5, 4.5], [53.0, 86.1, -0.5, 4.5], [81.1, 104.2, -0.5, 4.5], [59.4, 111.5, -0.5, 4.5], [53.0, 108.3, -0.5, 4.5], [24.9, 101.0, 0.0, 4.5], [54.8, 87.0, -0.5, 4.5], [44.9, 106.0, -0.5, 4.5], [69.3, 111.5, -0.5, 4.5], [73.4, 86.1, -0.2, 4.5], [53.0, 103.8, 0.0, 4.5], [25.8, 104.7, -0.5, 4.5], [48.0, 104.7, -0.2, 4.5], [49.8, 94.7, -0.2, 4.5], [80.7, 103.8, -0.2, 4.5], [68.4, 97.4, -0.5, 4.5], [80.7, 99.2, -0.2, 4.5], [63.9, 104.2, -0.5, 4.5], [68.9, 53.9, -0.2, 4.5], [80.7, 53.9, -0.2, 4.5], [80.7, 55.7, -0.2, 4.5], [80.2, 60.3, -0.5, 4.5], [80.7, 75.2, -0.2, 4.5], [43.5, 98.3, -0.2, 4.5], [48.0, 70.2, -0.2, 4.5], [68.4, 72.5, -0.5, 4.5], [77.5, 94.2, -0.5, 4.5], [67.5, 59.8, -0.5, 4.5], [59.4, 75.7, 0.0, 4.5], [26.3, 102.9, -0.2, 4.5], [73.0, 97.0, -0.5, 4.5], [80.7, 90.2, -0.2, 4.5], [78.4, 94.2, -0.5, 4.5], [60.3, 97.9, -0.5, 4.5], [59.4, 98.3, -0.5, 4.5], [47.6, 103.8, -0.5, 4.5], [51.7, 83.8, -0.2, 4.5], [57.1, 87.9, -0.2, 4.5], [52.6, 74.3, -0.2, 4.5], [51.2, 99.2, -0.5, 4.5], [53.9, 98.8, -0.5, 4.5], [45.8, 98.8, -0.5, 4.5], [52.1, 77.5, -0.5, 4.5], [62.1, 62.1, -0.5, 4.5], [61.2, 61.6, -0.5, 4.5], [60.3, 60.7, -0.5, 4.5], [66.6, 63.9, -0.5, 4.5], [29.9, 104.2, -0.2, 4.5], [58.5, 100.6, -0.5, 4.5], [59.8, 97.0, -0.2, 4.5], [78.8, 85.6, -0.2, 4.5], [74.8, 57.1, -0.5, 4.5], [69.3, 67.5, -0.5, 4.5], [63.4, 67.1, -0.2, 4.5], [36.7, 105.6, -0.5, 4.5], [44.9, 111.5, -0.5, 4.5], [44.9, 105.6, -0.5, 4.5], [46.2, 105.6, -0.2, 4.5], [34.4, 105.6, -0.2, 4.5], [45.3, 106.0, -0.2, 4.5]]),
- mori:Object.freeze([[34.0, 104.7, -0.5, 4.5], [33.1, 103.3, -0.5, 4.5], [34.0, 103.8, -0.5, 4.5], [34.0, 103.3, -0.5, 4.5], [32.6, 104.7, -0.2, 4.5], [32.6, 104.2, -0.2, 4.5], [83.4, 106.0, -0.2, 4.5], [80.2, 108.3, -0.5, 4.5], [86.5, 106.5, -0.5, 4.5], [94.7, 107.4, -0.5, 4.5], [95.2, 103.3, -0.2, 4.5], [82.9, 104.2, -0.5, 4.5], [69.8, 95.2, -0.2, 4.5], [77.9, 95.2, -0.2, 4.5], [77.5, 95.2, -0.5, 4.5], [82.0, 96.1, -0.5, 4.5], [82.5, 95.2, -0.2, 4.5], [71.1, 79.8, -0.5, 4.5], [62.1, 85.2, -0.5, 4.5], [65.2, 108.3, -0.2, 4.5], [52.1, 101.0, -0.5, 4.5], [66.6, 111.5, -0.5, 4.5], [58.0, 111.5, -0.2, 4.5], [53.9, 95.2, -0.5, 4.5], [49.8, 82.0, -0.2, 4.5], [72.0, 83.4, -0.5, 4.5], [81.1, 93.3, -0.5, 4.5], [78.8, 97.9, -0.2, 4.5], [71.1, 99.2, -0.5, 4.5], [31.7, 101.5, -0.2, 4.5], [55.7, 92.4, -0.5, 4.5], [61.6, 88.8, -0.2, 4.5], [69.8, 105.6, -0.2, 4.5], [77.9, 83.8, -0.2, 4.5], [76.6, 87.5, -0.5, 4.5], [40.3, 104.2, -0.5, 4.5], [54.4, 73.4, -0.2, 4.5], [57.1, 78.4, -0.2, 4.5], [70.7, 102.0, -0.2, 4.5], [62.1, 111.5, -0.5, 4.5], [61.6, 109.2, -0.2, 4.5], [47.1, 87.0, -0.2, 4.5], [53.0, 75.7, -0.5, 4.5], [62.5, 100.1, -0.2, 4.5], [61.6, 111.5, -0.2, 4.5], [69.8, 106.5, -0.2, 4.5], [62.1, 101.0, -0.5, 4.5], [40.3, 104.7, -0.5, 4.5], [28.5, 104.7, -0.5, 4.5], [51.7, 92.4, -0.2, 4.5], [48.5, 103.8, 0.0, 4.5], [72.5, 103.8, -0.2, 4.5], [74.8, 103.8, -0.5, 4.5], [32.2, 104.2, 0.0, 4.5], [82.9, 58.0, -0.5, 4.5], [95.2, 57.1, -0.2, 4.5], [95.2, 56.2, -0.2, 4.5], [94.7, 57.1, -0.5, 4.5], [95.2, 77.9, -0.2, 4.5], [24.5, 111.5, -0.2, 4.5], [49.4, 55.7, -0.5, 4.5], [69.3, 46.7, -0.5, 4.5], [70.7, 93.8, -0.2, 4.5], [70.2, 55.7, -0.5, 4.5], [68.0, 57.5, -0.2, 4.5], [39.9, 103.8, -0.2, 4.5], [100.6, 102.4, -0.2, 4.1], [89.3, 97.4, -0.5, 4.1], [82.9, 98.8, 0.0, 4.1], [92.4, 102.4, -0.2, 4.1], [90.6, 102.4, -0.2, 4.1], [82.0, 97.4, -0.5, 4.1], [44.0, 64.3, -0.5, 4.5], [44.0, 80.7, -0.5, 4.5], [42.6, 60.7, -0.2, 4.5], [44.4, 94.2, -0.2, 4.5], [45.8, 93.8, -0.5, 4.5], [44.4, 97.4, -0.2, 4.5], [44.4, 70.7, -0.2, 4.5], [53.0, 52.1, -0.5, 4.5], [55.7, 45.3, -0.5, 4.5], [57.5, 46.2, -0.5, 4.5], [54.8, 62.5, -0.5, 4.5], [33.1, 102.9, -0.5, 4.5], [85.6, 101.0, -0.5, 4.5], [95.2, 102.0, -0.2, 4.5], [80.2, 95.2, -0.5, 4.5], [80.2, 78.8, -0.5, 4.5], [82.9, 103.3, -0.5, 4.5], [73.9, 82.0, -0.5, 4.5], [35.8, 103.3, -0.5, 4.5], [35.8, 107.8, -0.5, 4.5], [39.4, 103.8, -0.5, 4.5], [44.9, 104.2, -0.5, 4.5], [44.0, 103.3, -0.5, 4.5], [34.9, 103.8, -0.5, 4.5]]),
- ninja:Object.freeze([[42.1, 104.7, -0.5, 4.5], [42.1, 104.7, -0.5, 4.5], [44.9, 102.4, -0.5, 4.5], [42.6, 104.2, -0.2, 4.5], [42.1, 103.8, -0.5, 4.5], [45.3, 104.2, -0.2, 4.5], [76.6, 104.7, -0.5, 4.5], [76.1, 106.0, -0.2, 4.5], [82.5, 107.4, -0.2, 4.5], [87.0, 106.9, -0.2, 4.5], [86.5, 105.6, -0.5, 4.5], [75.2, 104.2, -0.2, 4.5], [77.9, 101.0, -0.2, 4.5], [79.8, 100.6, -0.2, 4.5], [82.9, 94.7, -0.5, 4.5], [81.6, 93.8, -0.2, 4.5], [81.1, 93.3, -0.5, 4.5], [76.1, 97.0, -0.2, 4.5], [61.2, 89.3, -0.5, 4.5], [63.0, 107.8, -0.5, 4.5], [64.8, 94.7, -0.5, 4.5], [73.9, 103.8, -0.5, 4.5], [69.3, 111.0, -0.5, 4.5], [58.9, 92.4, -0.2, 4.5], [59.4, 80.7, -0.5, 4.5], [77.9, 85.2, -0.2, 4.5], [79.3, 94.7, -0.5, 4.5], [82.5, 94.2, -0.2, 4.5], [82.9, 93.8, -0.5, 4.5], [74.3, 104.2, -0.2, 4.5], [53.0, 111.5, -0.5, 4.5], [73.0, 107.8, -0.5, 4.5], [42.1, 111.5, -0.5, 4.5], [95.2, 86.5, -0.2, 4.5], [92.9, 82.5, -0.5, 4.5], [70.2, 104.2, -0.5, 4.5], [53.5, 80.7, -0.2, 4.5], [77.0, 82.0, -0.2, 4.5], [82.5, 111.5, -0.2, 4.5], [63.0, 111.5, -0.5, 4.5], [71.1, 88.8, -0.5, 4.5], [70.2, 103.3, -0.5, 4.5], [56.2, 77.0, -0.2, 4.5], [61.2, 103.8, -0.5, 4.5], [53.5, 111.5, -0.2, 4.5], [36.2, 111.5, -0.2, 4.5], [90.2, 87.9, -0.5, 4.5], [70.2, 103.3, -0.5, 4.5], [43.0, 111.5, -0.5, 4.5], [87.9, 111.5, -0.2, 4.5], [78.4, 111.5, -0.5, 4.5], [85.6, 111.5, -0.5, 4.5], [84.7, 111.5, -0.5, 4.5], [41.7, 111.5, -0.2, 4.5], [82.5, 53.0, -0.2, 4.5], [82.9, 71.1, -0.5, 4.5], [82.9, 74.8, -0.5, 4.5], [82.5, 74.3, -0.2, 4.5], [50.8, 91.1, 0.2, 4.5], [56.6, 104.2, -0.5, 4.5], [61.6, 97.9, -0.2, 4.5], [67.1, 95.2, -0.2, 4.5], [56.6, 111.5, -0.5, 4.5], [84.7, 69.3, -0.5, 4.5], [77.0, 82.9, -0.2, 4.5], [70.2, 103.8, -0.5, 4.5], [93.3, 98.3, -0.2, 4.1], [89.3, 97.4, -0.5, 4.1], [96.1, 102.4, -0.2, 4.1], [99.2, 102.4, -0.5, 4.1], [92.9, 97.0, 0.0, 4.1], [97.0, 102.4, -0.2, 4.1], [53.5, 68.4, -0.2, 4.5], [53.5, 80.7, -0.2, 4.5], [53.0, 62.1, -0.5, 4.5], [47.6, 94.2, -0.5, 4.5], [47.1, 94.7, -0.2, 4.5], [46.7, 93.8, -0.5, 4.5], [54.4, 59.8, -0.2, 4.5], [56.2, 54.4, -0.2, 4.5], [47.6, 45.3, -0.5, 4.5], [61.6, 46.7, -0.2, 4.5], [54.4, 65.2, -0.2, 4.5], [46.2, 86.1, -0.2, 4.5], [52.6, 106.0, -0.2, 4.5], [53.9, 108.8, 0.0, 4.5], [59.8, 104.2, -0.2, 4.5], [66.6, 77.5, 0.0, 4.5], [80.7, 75.7, -0.2, 4.5], [66.2, 82.5, -0.2, 4.5], [40.8, 101.5, -0.2, 4.5], [42.6, 106.5, -0.2, 4.5], [41.7, 106.5, -0.2, 4.5], [48.9, 106.9, -0.2, 4.5], [48.5, 106.9, -0.5, 4.5], [56.6, 101.5, -0.5, 4.5]]),
- piratin:Object.freeze([[34.4, 104.2, -0.2, 4.5], [34.9, 104.2, -0.5, 4.5], [43.5, 94.2, -0.2, 4.5], [37.2, 104.2, -0.2, 4.5], [36.2, 104.2, -0.2, 4.5], [35.3, 104.2, -0.2, 4.5], [80.2, 104.2, -0.5, 4.5], [81.6, 106.0, -0.2, 4.5], [81.6, 105.6, -0.2, 4.5], [97.4, 107.4, -0.5, 4.5], [81.6, 105.1, -0.2, 4.5], [77.5, 104.2, -0.5, 4.5], [79.8, 99.7, 0.0, 4.2], [71.9, 107.5, -0.3, 4.2], [85.8, 103.9, 0.0, 4.2], [97.3, 103.9, 0.3, 4.2], [95.5, 103.9, 0.0, 4.2], [98.5, 103.9, -0.3, 4.2], [80.2, 80.7, -0.5, 4.5], [76.1, 108.3, -0.2, 4.5], [82.0, 105.1, -0.5, 4.5], [81.1, 103.3, -0.5, 4.5], [77.9, 104.2, -0.2, 4.5], [76.1, 86.5, -0.2, 4.5], [59.4, 88.8, -0.5, 4.5], [80.2, 95.6, -0.5, 4.5], [79.3, 101.0, -0.5, 4.5], [83.8, 101.5, -0.5, 4.5], [84.3, 100.6, -0.2, 4.5], [59.4, 102.0, -0.5, 4.5], [60.3, 105.6, -0.5, 4.5], [64.3, 105.1, -0.2, 4.5], [64.3, 105.1, -0.2, 4.5], [39.0, 111.5, -0.2, 4.5], [91.5, 90.6, -0.2, 4.5], [49.8, 104.2, -0.2, 4.5], [72.5, 80.7, -0.2, 4.5], [78.8, 92.0, -0.2, 4.5], [83.4, 111.5, -0.2, 4.5], [74.8, 111.5, -0.5, 4.5], [94.7, 90.6, -0.5, 4.5], [50.3, 102.9, -0.5, 4.5], [62.1, 81.1, -0.5, 4.5], [64.3, 98.8, -0.2, 4.5], [52.1, 111.5, -0.5, 4.5], [44.9, 111.5, -0.5, 4.5], [92.9, 92.9, -0.5, 4.5], [49.8, 103.3, -0.2, 4.5], [51.2, 102.9, -0.5, 4.5], [54.4, 104.7, -0.2, 4.5], [84.3, 103.3, -0.2, 4.5], [83.8, 103.8, -0.5, 4.5], [81.1, 104.7, -0.5, 4.5], [48.0, 104.2, -0.2, 4.5], [110.0, 54.4, 0.0, 4.2], [110.0, 33.2, 0.0, 4.2], [110.0, 47.7, 0.0, 4.2], [99.7, 73.7, 0.3, 4.2], [100.3, 73.7, 0.0, 4.2], [97.3, 73.7, 0.3, 4.2], [70.7, 73.4, -0.2, 4.5], [64.8, 69.8, -0.5, 4.5], [91.1, 82.0, -0.5, 4.5], [44.9, 111.5, -0.5, 4.5], [87.0, 71.6, -0.2, 4.5], [50.3, 103.8, -0.5, 4.5], [71.1, 99.2, -0.5, 4.5], [84.3, 96.5, -0.2, 4.5], [84.3, 98.3, -0.2, 4.5], [82.5, 98.8, -0.2, 4.5], [52.1, 103.8, -0.5, 4.5], [47.1, 104.2, -0.2, 4.5], [62.1, 60.7, -0.5, 4.5], [62.5, 76.6, -0.2, 4.5], [60.3, 59.4, -0.5, 4.5], [50.8, 89.7, -0.2, 4.5], [52.1, 89.7, -0.5, 4.5], [51.2, 89.7, -0.5, 4.5], [63.4, 62.1, -0.2, 4.5], [54.4, 53.5, -0.2, 4.5], [63.0, 55.3, -0.5, 4.5], [63.9, 55.7, -0.5, 4.5], [55.3, 84.7, -0.2, 4.5], [51.2, 86.1, -0.5, 4.5], [75.2, 111.5, -0.2, 4.5], [71.1, 111.5, -0.5, 4.5], [80.2, 104.2, -0.5, 4.5], [86.1, 75.7, -0.2, 4.5], [81.6, 78.8, -0.2, 4.5], [82.5, 70.7, -0.2, 4.5], [31.7, 101.5, -0.2, 4.5], [55.3, 106.9, -0.2, 4.5], [58.0, 106.9, -0.2, 4.5], [47.1, 100.6, -0.2, 4.5], [47.1, 101.0, -0.2, 4.5], [48.9, 100.6, -0.2, 4.5]]),
- rennfahrerin:Object.freeze([[41.2, 103.8, -0.5, 4.5], [40.8, 99.2, -0.2, 4.5], [42.1, 104.7, -0.5, 4.5], [42.6, 102.9, -0.2, 4.5], [42.6, 101.5, -0.2, 4.5], [40.3, 103.8, -0.5, 4.5], [62.1, 103.8, -0.5, 4.5], [45.8, 103.3, -0.5, 4.5], [59.4, 102.9, -0.5, 4.5], [53.5, 102.9, -0.2, 4.5], [74.3, 102.9, -0.2, 4.5], [53.0, 104.2, -0.5, 4.5], [68.0, 89.7, -0.2, 4.5], [80.2, 90.2, -0.5, 4.5], [80.2, 90.6, -0.5, 4.5], [79.8, 90.2, -0.2, 4.5], [80.2, 90.2, -0.5, 4.5], [68.0, 90.6, -0.2, 4.5], [47.6, 85.2, -0.5, 4.5], [43.5, 100.1, -0.2, 4.5], [51.2, 102.9, -0.5, 4.5], [79.8, 91.1, -0.2, 4.5], [60.7, 102.0, -0.2, 4.5], [48.5, 87.0, -0.5, 4.5], [51.2, 88.8, -0.5, 4.5], [64.8, 87.9, -0.5, 4.5], [67.1, 97.4, -0.2, 4.5], [65.2, 99.2, -0.2, 4.5], [72.0, 102.0, -0.5, 4.5], [34.9, 104.7, -0.5, 4.5], [55.3, 111.5, -0.2, 4.5], [55.7, 111.5, -0.5, 4.5], [80.7, 93.3, -0.2, 4.5], [83.8, 82.5, -0.5, 4.5], [34.9, 100.6, 0.0, 4.5], [22.7, 104.2, -0.2, 4.5], [57.5, 81.1, -0.5, 4.5], [56.6, 85.2, -0.5, 4.5], [80.2, 100.1, -0.5, 4.5], [61.6, 111.5, -0.2, 4.5], [63.9, 105.6, -0.5, 4.5], [22.7, 104.2, -0.2, 4.5], [60.7, 77.9, -0.2, 4.5], [56.2, 97.4, -0.2, 4.5], [70.7, 109.7, -0.2, 4.5], [61.6, 111.5, -0.2, 4.5], [77.0, 81.1, -0.2, 4.5], [22.7, 104.7, 0.2, 4.5], [34.4, 104.2, -0.2, 4.5], [45.3, 98.3, -0.2, 4.5], [52.6, 104.2, -0.2, 4.5], [76.6, 104.2, -0.5, 4.5], [79.8, 103.8, -0.2, 4.5], [52.1, 104.2, -0.5, 4.5], [110.1, 73.0, -0.5, 4.1], [92.9, 73.9, 0.0, 4.1], [109.7, 31.7, -0.2, 4.1], [57.5, 73.9, -0.5, 4.1], [54.4, 73.9, -0.2, 4.1], [86.5, 73.9, -0.5, 4.1], [51.7, 64.3, -0.2, 4.5], [77.5, 55.3, -0.5, 4.5], [67.1, 85.6, -0.2, 4.5], [72.5, 52.6, -0.2, 4.5], [70.7, 53.5, -0.2, 4.5], [22.7, 103.3, -0.2, 4.5], [58.5, 103.8, -0.5, 4.5], [72.0, 97.4, -0.5, 4.5], [70.7, 94.7, -0.2, 4.5], [61.6, 100.1, -0.2, 4.5], [61.6, 100.1, -0.2, 4.5], [34.4, 104.2, -0.2, 4.5], [50.8, 87.0, -0.2, 4.5], [51.2, 76.6, -0.5, 4.5], [47.1, 77.0, -0.2, 4.5], [48.0, 101.0, -0.2, 4.5], [46.2, 100.1, -0.2, 4.5], [44.9, 98.8, -0.5, 4.5], [64.8, 92.4, -0.5, 4.5], [53.0, 71.1, -0.5, 4.5], [76.1, 60.3, -0.2, 4.5], [77.5, 54.8, -0.5, 4.5], [74.3, 65.2, -0.2, 4.5], [42.1, 100.1, -0.5, 4.5], [63.0, 92.0, -0.5, 4.5], [77.9, 92.0, -0.2, 4.5], [80.2, 77.5, -0.5, 4.5], [71.1, 76.1, -0.5, 4.5], [80.2, 87.9, -0.5, 4.5], [60.7, 82.0, -0.2, 4.5], [41.7, 102.9, -0.2, 4.5], [56.2, 107.8, -0.2, 4.5], [50.3, 106.5, -0.5, 4.5], [47.6, 103.8, -0.5, 4.5], [44.4, 105.6, -0.2, 4.5], [49.4, 102.0, -0.5, 4.5]]),
- ritter:Object.freeze([[46.2, 105.1, -0.2, 4.5], [44.9, 105.6, -0.5, 4.5], [44.9, 104.7, -0.5, 4.5], [56.6, 104.2, -0.5, 4.5], [55.7, 104.2, -0.5, 4.5], [47.1, 104.2, -0.2, 4.5], [74.3, 105.1, -0.2, 4.5], [98.8, 102.0, -0.2, 4.5], [77.0, 106.0, -0.2, 4.5], [82.0, 105.6, -0.5, 4.5], [77.0, 105.1, -0.2, 4.5], [77.9, 104.2, -0.2, 4.5], [86.1, 90.2, -0.2, 4.5], [92.4, 87.9, -0.2, 4.5], [93.3, 87.9, -0.2, 4.5], [92.4, 86.5, -0.2, 4.5], [89.3, 87.0, -0.5, 4.5], [87.9, 87.5, -0.2, 4.5], [63.4, 98.3, -0.2, 4.5], [69.3, 104.7, -0.5, 4.5], [72.5, 111.5, -0.2, 4.5], [80.2, 107.8, -0.5, 4.5], [77.5, 105.1, -0.5, 4.5], [72.0, 95.2, -0.5, 4.5], [67.1, 87.9, -0.2, 4.5], [81.6, 96.1, -0.2, 4.5], [80.2, 98.3, -0.5, 4.5], [80.2, 98.8, -0.5, 4.5], [78.8, 100.1, -0.2, 4.5], [76.6, 103.3, -0.5, 4.5], [53.0, 105.6, -0.5, 4.5], [73.0, 96.1, -0.5, 4.5], [68.9, 111.5, -0.2, 4.5], [94.7, 90.2, -0.5, 4.5], [82.0, 90.6, -0.5, 4.5], [52.6, 104.2, -0.2, 4.5], [57.1, 83.8, -0.2, 4.5], [58.5, 92.4, -0.5, 4.5], [66.6, 111.5, -0.5, 4.5], [62.1, 111.5, -0.5, 4.5], [63.9, 93.3, -0.5, 4.5], [50.8, 100.6, -0.2, 4.5], [63.9, 85.6, -0.5, 4.5], [74.3, 87.9, -0.2, 4.5], [52.1, 111.5, -0.5, 4.5], [53.9, 111.5, -0.5, 4.5], [93.8, 90.2, -0.5, 4.5], [51.7, 100.6, -0.2, 4.5], [44.4, 102.4, -0.2, 4.5], [78.4, 102.9, -0.5, 4.5], [80.2, 102.4, -0.5, 4.5], [81.1, 102.4, -0.5, 4.5], [73.0, 101.0, -0.5, 4.5], [53.0, 104.2, -0.5, 4.5], [110.0, 64.6, 0.0, 4.2], [110.0, 62.8, 0.0, 4.2], [110.0, 73.7, 0.0, 4.2], [110.0, 70.1, 0.0, 4.2], [110.0, 68.3, 0.0, 4.2], [109.4, 70.7, -0.3, 4.2], [55.3, 93.3, -0.2, 4.5], [56.2, 93.3, -0.2, 4.5], [77.0, 73.4, -0.2, 4.5], [87.5, 107.8, -0.5, 4.5], [83.4, 77.5, -0.2, 4.5], [51.7, 102.9, -0.2, 4.5], [73.0, 102.0, -0.5, 4.5], [78.4, 100.1, -0.5, 4.5], [76.6, 101.0, -0.5, 4.5], [71.1, 101.0, -0.5, 4.5], [53.0, 104.7, -0.5, 4.5], [52.1, 104.7, -0.5, 4.5], [58.0, 62.5, -0.2, 4.5], [58.0, 54.8, -0.2, 4.5], [68.4, 73.4, -0.5, 4.5], [56.6, 98.8, -0.5, 4.5], [56.6, 98.8, -0.5, 4.5], [53.5, 97.9, -0.2, 4.5], [57.5, 63.4, -0.5, 4.5], [57.5, 58.5, -0.5, 4.5], [56.6, 64.3, -0.5, 4.5], [54.8, 64.3, -0.5, 4.5], [64.3, 58.5, -0.2, 4.5], [45.8, 98.8, -0.5, 4.5], [72.0, 102.9, -0.5, 4.5], [74.8, 100.6, -0.5, 4.5], [86.1, 94.2, -0.2, 4.5], [92.4, 90.6, -0.2, 4.5], [93.3, 87.0, -0.2, 4.5], [73.4, 91.1, -0.2, 4.5], [50.8, 98.8, -0.2, 4.5], [73.4, 108.8, -0.2, 4.5], [73.0, 108.8, -0.5, 4.5], [61.6, 98.8, -0.2, 4.5], [57.5, 98.3, -0.5, 4.5], [56.6, 98.8, -0.5, 4.5]]),
- roboter:Object.freeze([[32.2, 111.5, -0.5, 4.5], [32.2, 111.5, -0.5, 4.5], [32.2, 111.5, -0.5, 4.5], [31.7, 111.5, -0.2, 4.5], [32.6, 91.5, -0.2, 4.5], [27.6, 95.2, -0.5, 4.5], [58.0, 106.9, -0.2, 4.5], [51.7, 106.5, -0.2, 4.5], [42.6, 107.4, -0.2, 4.5], [91.1, 106.0, -0.5, 4.5], [92.9, 106.5, -0.5, 4.5], [75.7, 104.2, -0.5, 4.5], [77.9, 93.3, -0.2, 4.5], [92.9, 94.7, -0.5, 4.5], [92.9, 93.8, -0.5, 4.5], [92.4, 102.0, -0.2, 4.5], [92.9, 93.8, -0.5, 4.5], [75.2, 85.2, -0.2, 4.5], [51.7, 83.8, -0.2, 4.5], [66.2, 106.9, -0.2, 4.5], [41.7, 89.7, -0.2, 4.5], [62.1, 105.1, -0.5, 4.5], [64.8, 101.0, -0.5, 4.5], [48.9, 86.1, -0.2, 4.5], [48.5, 80.7, -0.5, 4.5], [70.7, 83.4, -0.2, 4.5], [70.7, 95.6, -0.2, 4.5], [70.2, 95.6, -0.5, 4.5], [70.2, 102.0, -0.5, 4.5], [38.1, 103.8, -0.2, 4.5], [52.6, 98.8, -0.2, 4.5], [66.2, 94.7, -0.2, 4.5], [72.0, 98.3, -0.5, 4.5], [77.5, 98.3, -0.5, 4.5], [77.9, 98.8, -0.2, 4.5], [31.7, 104.2, -0.2, 4.5], [64.8, 81.6, -0.5, 4.5], [63.4, 81.6, -0.2, 4.5], [81.6, 102.9, -0.2, 4.5], [58.0, 111.5, 0.2, 4.5], [54.8, 87.5, 0.0, 4.5], [40.8, 104.2, -0.2, 4.5], [44.4, 77.5, -0.2, 4.5], [64.8, 104.7, -0.5, 4.5], [65.7, 108.3, -0.5, 4.5], [61.2, 111.5, -0.5, 4.5], [55.3, 94.2, -0.2, 4.5], [31.7, 104.7, -0.2, 4.5], [38.1, 105.6, -0.2, 4.5], [48.0, 101.0, -0.2, 4.5], [48.5, 104.7, 0.0, 4.5], [75.2, 104.2, -0.2, 4.5], [70.2, 104.2, -0.5, 4.5], [58.5, 104.2, -0.5, 4.5], [74.8, 57.1, -0.5, 4.5], [87.9, 55.3, -0.2, 4.5], [87.9, 54.8, -0.2, 4.5], [79.3, 84.7, -0.5, 4.5], [44.9, 98.8, -0.5, 4.5], [43.5, 100.6, -0.2, 4.5], [59.4, 62.5, -0.5, 4.5], [81.1, 53.0, -0.5, 4.5], [72.5, 60.3, -0.2, 4.5], [74.3, 52.1, -0.2, 4.5], [44.0, 73.4, 0.0, 4.5], [27.2, 89.3, -2.5, 4.5], [62.5, 99.7, -0.2, 4.5], [77.9, 95.6, -0.2, 4.5], [77.9, 97.0, -0.2, 4.5], [66.2, 100.1, -0.2, 4.5], [55.7, 103.8, -0.5, 4.5], [38.1, 104.2, -0.2, 4.5], [48.5, 107.4, -0.5, 4.5], [48.0, 92.9, -0.2, 4.5], [49.8, 85.6, -0.2, 4.5], [57.1, 106.0, -0.2, 4.5], [60.7, 105.6, -0.2, 4.5], [58.0, 104.2, -0.2, 4.5], [53.9, 61.6, -0.5, 4.5], [63.9, 42.6, -0.5, 4.5], [67.5, 46.7, -0.5, 4.5], [67.1, 44.9, -0.2, 4.5], [61.6, 59.4, -0.2, 4.5], [31.3, 102.9, 0.0, 4.5], [63.9, 96.5, -0.5, 4.5], [77.9, 100.6, -0.2, 4.5], [87.9, 77.0, -0.2, 4.5], [80.7, 54.8, -0.2, 4.5], [85.6, 67.1, -0.5, 4.5], [59.8, 72.0, -0.2, 4.5], [45.3, 108.8, -0.2, 4.5], [62.1, 111.5, -0.5, 4.5], [54.8, 106.5, -0.5, 4.5], [54.4, 107.4, -0.2, 4.5], [54.4, 107.4, -0.2, 4.5], [55.7, 106.0, -0.5, 4.5]]),
- samurai:Object.freeze([[59.8, 106.5, -0.2, 4.5], [61.6, 105.6, -0.2, 4.5], [61.2, 104.7, -0.5, 4.5], [62.1, 106.9, -0.5, 4.5], [61.6, 104.7, -0.2, 4.5], [56.6, 104.2, -0.5, 4.5], [75.2, 103.8, -0.2, 4.5], [74.8, 105.6, -0.5, 4.5], [75.2, 107.4, -0.2, 4.5], [74.8, 103.8, -0.5, 4.5], [75.2, 104.2, -0.2, 4.5], [72.5, 104.2, -0.2, 4.5], [81.6, 91.1, -0.2, 4.5], [80.2, 91.1, -0.5, 4.5], [79.8, 90.6, -0.2, 4.5], [77.5, 91.5, -0.5, 4.5], [88.8, 91.1, -0.2, 4.5], [69.3, 90.2, -0.5, 4.5], [71.6, 78.4, -0.2, 4.5], [73.9, 101.5, -0.5, 4.5], [74.8, 106.0, -0.5, 4.5], [70.2, 106.5, -0.5, 4.5], [70.7, 101.0, -0.2, 4.5], [66.2, 83.8, -0.2, 4.5], [67.5, 90.6, -0.5, 4.5], [77.0, 98.3, -0.2, 4.5], [81.6, 98.8, -0.2, 4.5], [81.1, 99.2, -0.5, 4.5], [81.6, 97.0, -0.2, 4.5], [64.8, 100.6, -0.5, 4.5], [75.7, 105.1, -0.5, 4.5], [76.1, 101.0, -0.2, 4.5], [62.1, 111.5, -0.5, 4.5], [89.7, 96.1, -0.7, 4.5], [95.2, 91.5, -0.2, 4.5], [82.9, 104.2, -0.5, 4.5], [77.9, 82.0, -0.2, 4.5], [84.7, 82.9, -0.5, 4.5], [87.0, 111.5, -0.2, 4.5], [73.0, 111.5, -0.5, 4.5], [90.6, 95.2, -0.2, 4.5], [80.7, 104.2, -0.2, 4.5], [76.6, 88.4, -0.5, 4.5], [60.7, 102.0, -0.2, 4.5], [65.7, 107.8, -0.5, 4.5], [58.0, 111.5, -0.2, 4.5], [95.2, 77.9, -0.2, 4.5], [81.6, 104.2, -0.7, 4.5], [59.4, 105.6, -0.5, 4.5], [65.7, 103.8, -0.5, 4.5], [81.6, 103.8, -0.2, 4.5], [81.1, 103.8, -0.5, 4.5], [80.7, 103.3, -0.2, 4.5], [50.3, 104.2, -0.5, 4.5], [110.1, 50.3, -0.5, 4.1], [110.6, 73.4, -0.2, 4.1], [110.1, 48.0, 0.0, 4.1], [68.0, 70.2, -0.2, 4.1], [70.2, 73.9, -0.5, 4.1], [72.5, 73.9, -0.2, 4.1], [53.5, 81.1, -0.2, 4.5], [70.2, 70.7, -0.5, 4.5], [86.1, 103.8, -0.2, 4.5], [89.7, 68.4, -0.2, 4.5], [87.0, 77.5, -0.2, 4.5], [77.5, 106.9, -0.5, 4.5], [72.5, 102.9, -0.2, 4.5], [81.6, 99.2, -0.2, 4.5], [77.0, 99.7, -0.2, 4.5], [63.9, 102.0, -0.5, 4.5], [63.0, 101.0, -0.5, 4.5], [48.5, 103.3, -0.5, 4.5], [63.4, 76.1, -0.2, 4.5], [67.5, 58.9, -0.5, 4.5], [67.5, 82.5, -0.5, 4.5], [64.8, 102.9, -0.5, 4.5], [63.9, 102.9, -0.5, 4.5], [60.7, 102.9, -0.2, 4.5], [65.7, 71.6, -0.5, 4.5], [66.6, 58.0, -0.5, 4.5], [60.3, 50.8, -0.5, 4.5], [60.7, 46.2, -0.2, 4.5], [57.1, 70.2, -0.2, 4.5], [54.8, 87.5, -0.5, 4.5], [77.5, 87.5, -0.5, 4.5], [87.9, 84.3, -0.2, 4.5], [85.6, 80.2, -0.5, 4.5], [83.4, 83.4, -0.2, 4.5], [87.9, 85.2, -0.2, 4.5], [72.5, 58.0, -0.2, 4.5], [57.1, 107.8, -0.2, 4.5], [57.1, 111.5, -0.2, 4.5], [57.1, 111.5, -0.2, 4.5], [58.0, 106.0, -0.2, 4.5], [57.5, 106.5, -0.5, 4.5], [56.2, 106.0, -0.2, 4.5]]),
- waldlaeuferin:Object.freeze([[59.8, 104.2, -0.2, 4.5], [66.2, 107.8, -0.2, 4.5], [68.9, 103.8, -0.2, 4.5], [68.9, 103.8, -0.2, 4.5], [68.9, 106.9, -0.2, 4.5], [60.3, 104.2, -0.5, 4.5], [77.9, 103.8, -0.2, 4.5], [79.3, 104.7, -0.5, 4.5], [84.3, 104.7, -0.2, 4.5], [88.4, 104.2, -0.5, 4.5], [86.1, 102.9, -0.2, 4.5], [80.2, 104.2, -0.5, 4.5], [81.6, 92.4, -0.2, 4.5], [91.1, 93.8, -0.5, 4.5], [91.1, 82.5, -0.5, 4.5], [90.6, 93.3, -0.2, 4.5], [91.1, 92.9, -0.5, 4.5], [84.3, 82.9, -0.2, 4.5], [75.7, 84.3, -0.5, 4.5], [77.0, 85.2, -0.2, 4.5], [77.5, 92.4, -0.5, 4.5], [80.7, 104.2, -0.2, 4.5], [80.2, 105.1, -0.5, 4.5], [80.2, 82.5, -0.5, 4.5], [58.6, 102.1, 0.3, 4.2], [59.8, 100.9, -0.3, 4.2], [68.3, 102.1, 0.3, 4.2], [67.7, 102.1, 0.0, 4.2], [59.8, 107.5, -0.3, 4.2], [61.6, 107.5, 0.0, 4.2], [77.0, 92.4, -0.2, 4.5], [79.3, 95.2, -0.5, 4.5], [75.2, 111.5, -0.2, 4.5], [93.8, 90.2, -0.5, 4.5], [73.9, 101.0, -0.5, 4.5], [74.3, 104.2, -0.2, 4.5], [75.2, 72.0, -0.2, 4.5], [82.0, 82.9, 0.0, 4.5], [65.7, 111.5, -0.5, 4.5], [69.8, 111.5, -0.2, 4.5], [89.7, 106.5, -0.2, 4.5], [73.4, 103.8, -0.2, 4.5], [76.6, 79.3, -0.5, 4.5], [75.2, 111.5, -0.2, 4.5], [80.2, 111.5, -0.5, 4.5], [72.0, 111.5, -0.5, 4.5], [94.2, 90.6, -0.2, 4.5], [74.3, 104.2, -0.2, 4.5], [71.1, 96.1, -0.5, 4.5], [73.0, 111.5, -0.5, 4.5], [86.1, 111.5, -0.2, 4.5], [91.5, 111.5, -0.2, 4.5], [70.2, 111.5, -0.5, 4.5], [71.1, 111.5, -0.5, 4.5], [110.0, 37.5, 0.0, 4.2], [110.0, 44.1, 0.0, 4.2], [110.0, 36.2, 0.0, 4.2], [72.5, 78.5, 0.0, 4.2], [60.4, 73.7, 0.0, 4.2], [55.0, 73.7, -0.3, 4.2], [75.7, 79.3, -0.5, 4.5], [59.4, 77.0, -0.5, 4.5], [72.5, 79.8, -0.2, 4.5], [85.6, 102.4, -0.5, 4.5], [92.9, 63.4, -0.5, 4.5], [73.4, 103.8, -0.2, 4.5], [78.4, 105.1, -0.5, 4.5], [93.3, 102.4, -0.2, 4.5], [93.3, 102.4, -0.2, 4.5], [92.9, 102.4, -0.5, 4.5], [78.4, 102.9, -0.5, 4.5], [73.0, 110.6, -0.5, 4.5], [65.7, 77.9, -0.5, 4.5], [70.7, 69.8, -0.2, 4.5], [73.9, 75.2, -0.5, 4.5], [58.0, 98.3, -0.2, 4.5], [56.2, 97.4, -0.2, 4.5], [53.5, 97.4, -0.2, 4.5], [61.6, 79.8, -0.2, 4.5], [67.1, 63.0, -0.2, 4.5], [69.8, 53.0, -0.2, 4.5], [70.7, 55.7, -0.2, 4.5], [68.0, 87.5, -0.2, 4.5], [61.6, 104.7, -0.2, 4.5], [71.1, 93.8, -0.5, 4.5], [69.3, 92.4, -0.5, 4.5], [84.3, 83.4, -0.2, 4.5], [73.4, 79.8, -0.2, 4.5], [83.4, 93.8, -0.2, 4.5], [82.0, 84.3, -0.5, 4.5], [58.5, 101.0, -0.5, 4.5], [64.3, 107.4, -0.2, 4.5], [81.1, 107.8, -0.5, 4.5], [67.5, 100.1, -0.5, 4.5], [62.1, 101.0, -0.5, 4.5], [61.6, 102.0, -0.2, 4.5]]),
- wikingerin:Object.freeze([[66.6, 104.7, -0.5, 4.5], [67.5, 104.7, -0.5, 4.5], [67.5, 104.7, -0.5, 4.5], [67.1, 104.7, -0.2, 4.5], [75.7, 104.2, -0.5, 4.5], [56.6, 104.2, -0.5, 4.5], [69.3, 105.6, -0.5, 4.5], [70.7, 106.9, -0.2, 4.5], [86.1, 102.9, -0.2, 4.5], [85.6, 104.7, -0.5, 4.5], [68.9, 104.2, -0.2, 4.5], [71.1, 104.2, -0.5, 4.5], [82.9, 92.4, 0.0, 4.5], [84.7, 92.0, -0.5, 4.5], [79.3, 91.5, -0.5, 4.5], [87.9, 91.5, -0.2, 4.5], [88.4, 92.0, -0.5, 4.5], [69.8, 92.0, -0.2, 4.5], [69.3, 85.2, -0.5, 4.5], [71.1, 98.3, -0.5, 4.5], [66.2, 106.0, -0.2, 4.5], [70.7, 102.9, -0.2, 4.5], [65.7, 100.1, 0.0, 4.5], [58.5, 87.9, -0.5, 4.5], [74.8, 92.4, -0.5, 4.5], [78.8, 93.8, -0.2, 4.5], [78.8, 97.4, -0.2, 4.5], [78.8, 98.8, -0.2, 4.5], [78.8, 103.8, -0.2, 4.5], [67.1, 103.8, -0.2, 4.5], [92.0, 97.0, -0.5, 4.5], [71.1, 111.5, -0.5, 4.5], [105.1, 90.6, -0.2, 4.5], [97.0, 80.2, -0.2, 4.5], [105.1, 102.9, -0.2, 4.5], [78.4, 102.9, -0.5, 4.5], [69.8, 87.9, -0.2, 4.5], [75.7, 92.0, -0.5, 4.5], [98.8, 111.5, -0.2, 4.5], [88.8, 111.5, -0.2, 4.5], [89.3, 78.8, 0.0, 4.5], [78.8, 103.8, -0.2, 4.5], [69.3, 79.3, -0.5, 4.5], [87.0, 87.0, -0.2, 4.5], [73.9, 111.5, -0.5, 4.5], [74.8, 111.5, -0.5, 4.5], [105.1, 79.3, -0.2, 4.5], [78.4, 100.6, -0.5, 4.5], [56.2, 106.5, -0.2, 4.5], [78.8, 95.2, -0.2, 4.5], [78.8, 106.0, -0.2, 4.5], [77.5, 106.9, -0.5, 4.5], [78.8, 106.5, -0.2, 4.5], [69.8, 103.8, -0.2, 4.5], [109.7, 64.3, -0.7, 4.1], [104.2, 28.1, -0.2, 4.1], [105.1, 29.9, -0.7, 4.1], [109.7, 54.8, -0.7, 4.1], [105.1, 31.7, -0.2, 4.1], [111.5, 76.6, -0.2, 4.1], [82.9, 103.8, -0.5, 4.5], [67.1, 95.2, -0.2, 4.5], [87.0, 91.5, -0.2, 4.5], [64.8, 111.5, -0.5, 4.5], [99.2, 70.2, -0.5, 4.5], [78.4, 102.0, -0.5, 4.5], [77.9, 104.7, -0.2, 4.5], [78.8, 100.6, -0.2, 4.5], [78.8, 100.6, -0.2, 4.5], [72.0, 101.5, -0.5, 4.5], [65.2, 104.7, -0.2, 4.5], [67.1, 106.5, -0.2, 4.5], [62.1, 82.9, -0.5, 4.5], [63.4, 68.9, -0.2, 4.5], [63.4, 68.0, -0.2, 4.5], [57.5, 96.5, -0.5, 4.5], [64.3, 95.6, -0.2, 4.5], [58.0, 98.3, -0.2, 4.5], [64.3, 78.8, -0.2, 4.5], [64.3, 56.6, -0.7, 4.5], [56.6, 66.6, -0.5, 5.0], [58.9, 66.6, -0.2, 4.5], [71.6, 76.6, -0.2, 4.5], [71.6, 102.0, -0.2, 4.5], [72.0, 92.0, -0.5, 4.5], [85.6, 91.1, -0.5, 4.5], [88.4, 62.1, -0.5, 4.5], [85.2, 70.7, -0.2, 4.5], [73.0, 94.7, -0.5, 4.5], [76.6, 87.0, -0.5, 4.5], [70.2, 103.8, -0.5, 4.5], [71.6, 111.5, -0.2, 4.5], [72.0, 111.5, -0.5, 4.5], [66.6, 100.6, -0.5, 4.5], [67.1, 100.1, -0.2, 4.5], [65.2, 98.8, -0.2, 4.5]]),
+ astronaut:Object.freeze([[41.2, 104.7, -0.5, 4.5], [40.8, 98.3, -0.2, 4.5], [40.8, 104.7, -0.2, 4.5], [41.2, 99.2, -0.5, 4.5], [41.7, 104.7, -0.2, 4.5], [40.3, 104.2, -0.5, 4.5], [68.0, 104.2, -0.2, 4.5], [73.4, 104.2, -0.2, 4.5], [58.5, 103.8, -0.5, 4.5], [71.1, 104.2, -0.5, 4.5], [55.3, 104.2, -0.2, 4.5], [50.8, 104.2, -0.2, 4.5], [74.3, 90.2, -0.2, 4.5], [87.0, 93.3, -0.2, 4.5], [85.6, 92.9, -0.5, 4.5], [84.7, 92.4, -0.5, 4.5], [87.0, 97.0, -0.2, 4.5], [70.2, 89.3, -0.5, 4.5], [54.8, 89.7, -0.5, 4.5], [47.6, 111.0, 0.2, 2.3], [49.4, 92.0, -0.5, 4.5], [53.0, 111.5, -0.2, 1.8], [51.7, 106.9, -0.2, 4.5], [48.5, 90.2, -0.5, 4.5], [50.3, 86.1, -0.5, 4.5], [70.2, 93.8, -0.5, 4.5], [67.5, 102.9, -0.5, 4.5], [67.1, 103.8, -0.2, 4.5], [69.8, 102.9, -0.2, 4.5], [40.8, 103.8, -0.2, 4.5], [59.8, 100.6, -0.2, 4.5], [65.2, 94.7, -0.2, 4.5], [74.3, 105.6, -0.2, 4.5], [77.0, 84.3, -0.2, 4.5], [61.2, 99.7, -0.5, 4.5], [41.2, 104.2, -0.5, 4.5], [60.7, 85.6, -0.2, 4.5], [70.2, 106.0, -0.5, 4.5], [74.3, 108.3, -0.2, 4.5], [68.0, 110.6, 0.0, 2.7], [68.0, 90.6, -0.2, 4.5], [41.2, 103.8, -0.5, 4.5], [60.7, 83.8, -0.2, 4.5], [70.2, 105.6, -0.5, 4.5], [71.6, 110.6, 0.0, 2.7], [76.1, 92.9, -0.2, 4.5], [74.3, 89.3, -0.2, 4.5], [41.2, 103.3, -0.5, 4.5], [40.3, 104.7, -0.5, 4.5], [56.2, 93.8, 0.2, 4.5], [82.5, 104.7, -0.2, 4.5], [82.5, 104.7, -0.2, 4.5], [82.5, 104.7, -0.2, 4.5], [59.4, 104.2, -0.5, 4.5], [71.1, 57.1, -0.5, 4.5], [87.0, 57.1, -0.2, 4.5], [87.0, 57.1, -0.2, 4.5], [86.5, 62.1, -0.5, 4.5], [87.0, 75.2, -0.2, 4.5], [32.6, 103.8, -0.2, 4.5], [61.2, 80.7, -0.5, 4.5], [69.3, 61.2, -0.5, 4.5], [52.6, 80.7, -0.2, 4.5], [70.2, 96.5, -0.5, 4.5], [70.7, 61.2, -0.2, 4.5], [40.8, 103.8, -0.2, 4.5], [62.5, 102.0, -0.2, 4.5], [82.5, 98.3, -0.2, 4.5], [82.5, 102.9, -0.2, 4.5], [62.5, 102.0, -0.2, 4.5], [55.7, 103.8, -0.5, 4.5], [41.2, 103.8, -0.5, 4.5], [43.0, 85.2, -0.5, 4.5], [51.2, 75.2, -0.5, 4.5], [49.4, 77.9, -0.5, 4.5], [53.5, 94.2, -0.2, 4.5], [50.8, 98.8, -0.2, 4.5], [44.9, 98.8, -0.5, 4.5], [44.9, 75.7, -0.5, 4.5], [58.5, 59.4, -0.5, 4.5], [70.7, 47.6, -0.2, 4.5], [78.8, 59.8, -0.2, 4.5], [63.0, 63.4, -0.5, 4.5], [41.7, 91.1, -0.2, 4.5], [75.2, 94.7, -0.2, 4.1], [110.1, 77.0, -0.5, 4.1], [110.6, 42.1, -0.2, 4.1], [110.6, 57.5, -0.2, 4.1], [110.6, 81.1, -0.2, 4.1], [110.6, 82.0, -0.2, 4.1], [42.1, 103.8, -0.5, 4.5], [41.2, 104.2, -0.5, 4.5], [43.0, 104.2, -0.5, 4.5], [46.2, 102.9, -0.2, 4.5], [46.7, 103.3, -0.5, 4.5], [40.3, 103.8, -0.5, 4.5]]),
+ bollec:Object.freeze([[39.0, 105.1, -0.2, 4.5], [39.0, 104.7, -0.2, 4.5], [38.5, 104.7, -0.5, 4.5], [39.0, 104.7, -0.2, 4.5], [38.5, 103.8, -0.5, 4.5], [37.2, 104.2, -0.2, 4.5], [55.3, 103.8, -0.2, 4.5], [46.7, 103.8, -0.5, 4.5], [54.8, 102.9, -0.5, 4.5], [70.2, 104.2, -0.5, 4.5], [53.5, 104.2, 0.2, 4.5], [67.5, 104.2, -0.5, 4.5], [76.1, 84.7, -0.2, 4.5], [86.1, 86.1, -0.2, 4.5], [86.1, 87.0, -0.2, 4.5], [85.6, 84.7, -0.5, 4.5], [86.1, 94.7, -0.2, 4.5], [74.3, 74.8, -0.2, 4.5], [59.8, 75.2, -0.2, 4.5], [53.5, 102.9, -0.2, 4.5], [44.4, 89.3, -0.2, 4.5], [48.9, 110.6, -0.5, 2.7], [46.7, 107.8, -0.5, 4.5], [44.9, 85.6, -0.5, 4.5], [57.1, 84.7, -0.2, 4.5], [57.1, 89.7, -0.2, 4.5], [76.1, 98.3, -0.2, 4.5], [77.0, 98.3, -0.2, 4.5], [71.6, 94.2, -0.2, 4.5], [36.7, 102.9, -0.5, 4.5], [67.5, 106.0, -0.5, 4.5], [60.3, 91.5, -0.5, 4.5], [79.3, 106.9, -0.5, 4.5], [73.4, 73.0, -0.2, 4.5], [58.5, 92.0, -0.5, 4.5], [37.6, 104.2, -0.5, 4.5], [57.5, 82.5, -0.5, 4.5], [68.0, 100.1, -0.2, 4.5], [67.5, 110.6, -0.2, 2.7], [58.5, 111.0, 0.2, 2.3], [51.2, 111.0, -0.2, 2.3], [37.6, 104.7, -0.5, 4.5], [59.4, 82.9, -0.5, 4.5], [63.0, 109.7, -0.5, 4.5], [39.9, 111.5, -0.5, 1.8], [73.9, 90.2, -0.5, 4.5], [73.4, 83.8, -0.2, 4.5], [37.6, 106.0, -0.5, 4.5], [51.7, 103.8, -0.2, 4.5], [80.2, 101.5, -0.5, 4.5], [84.7, 101.5, -0.5, 4.5], [76.1, 101.5, -0.2, 4.5], [84.7, 101.0, -0.5, 4.5], [36.7, 104.2, -0.5, 4.5], [73.4, 51.2, -0.2, 4.5], [86.1, 51.2, -0.2, 4.5], [86.1, 51.7, -0.2, 4.5], [57.5, 68.4, 0.0, 4.5], [74.3, 86.1, -0.2, 4.5], [26.3, 102.4, -0.2, 4.5], [44.4, 72.5, -0.2, 4.5], [63.4, 65.7, -0.2, 4.5], [72.5, 97.4, -0.2, 4.5], [69.8, 71.1, -0.2, 4.5], [76.6, 77.5, -0.5, 4.5], [37.6, 103.8, -0.5, 4.5], [69.3, 101.5, -0.5, 4.5], [80.2, 92.9, -0.5, 4.5], [84.7, 83.4, -0.5, 4.5], [84.7, 93.8, -0.5, 4.5], [44.0, 103.3, -0.5, 4.5], [36.7, 103.3, -0.5, 4.5], [39.9, 60.7, -0.2, 4.5], [40.3, 78.8, -0.5, 4.5], [40.3, 78.8, -0.5, 4.5], [41.7, 94.7, -0.2, 4.5], [45.3, 90.2, -0.2, 4.5], [44.4, 89.7, -0.2, 4.5], [41.7, 58.9, -0.2, 4.5], [49.4, 44.4, -0.5, 4.5], [48.5, 46.2, -0.5, 4.5], [47.6, 45.8, -0.5, 4.5], [48.9, 67.5, -0.2, 4.5], [32.2, 108.8, -0.5, 4.5], [110.1, 59.4, 0.0, 4.1], [110.6, 82.9, -0.2, 4.1], [109.7, 77.0, -0.2, 4.1], [109.7, 64.8, -0.2, 4.1], [110.1, 79.3, -0.5, 4.1], [110.6, 81.1, -0.2, 4.1], [38.1, 106.0, -0.2, 4.5], [38.1, 106.0, -0.2, 4.5], [37.2, 106.0, -0.2, 4.5], [36.7, 105.1, -0.5, 4.5], [37.2, 106.0, -0.2, 4.5], [38.1, 105.1, -0.2, 4.5]]),
+ can:Object.freeze([[39.9, 109.2, -0.2, 4.5], [38.1, 106.5, -0.2, 4.5], [39.4, 109.2, -0.5, 4.5], [38.1, 106.5, -0.2, 4.5], [38.1, 107.4, -0.2, 4.5], [38.5, 104.2, -0.5, 4.5], [57.1, 107.4, -0.2, 4.5], [59.8, 107.4, -0.2, 4.5], [53.9, 107.4, -0.5, 4.5], [57.5, 106.9, 0.0, 4.5], [75.7, 106.9, -0.5, 4.5], [70.7, 104.2, -0.2, 4.5], [83.4, 90.6, -0.2, 4.5], [92.9, 91.1, -0.5, 4.5], [92.9, 93.3, -0.5, 4.5], [92.4, 91.5, -0.2, 4.5], [92.9, 90.2, -0.5, 4.5], [79.3, 77.9, -0.5, 4.5], [95.2, 104.2, 0.2, 4.1], [82.5, 104.2, -0.2, 4.1], [84.3, 104.2, -0.7, 4.1], [87.9, 104.2, 0.2, 4.1], [95.2, 104.2, 0.2, 4.1], [107.8, 104.2, -0.2, 4.1], [55.7, 91.1, -0.5, 4.5], [70.7, 92.4, -0.2, 4.5], [72.5, 100.1, -0.2, 4.5], [68.4, 101.5, -0.5, 4.5], [67.5, 104.2, -0.5, 4.5], [46.2, 103.3, -0.2, 4.5], [61.2, 96.5, -0.5, 4.5], [83.4, 92.0, -0.2, 4.5], [87.5, 94.2, -0.5, 4.5], [91.5, 94.2, -0.2, 4.5], [87.0, 102.0, -0.2, 4.5], [39.9, 104.2, -0.2, 4.5], [68.0, 82.0, -0.2, 4.5], [77.0, 87.0, -0.2, 4.5], [81.1, 109.2, -0.5, 4.5], [82.9, 111.0, -0.2, 2.3], [76.1, 86.5, -0.2, 4.5], [39.9, 103.3, -0.2, 4.5], [69.3, 81.6, -0.5, 4.5], [82.0, 108.8, -0.5, 4.5], [73.4, 110.6, -0.5, 2.7], [67.1, 111.5, 0.0, 1.8], [66.6, 90.6, -0.5, 4.5], [39.9, 103.8, -0.2, 4.5], [89.3, 95.6, -0.5, 4.1], [87.5, 96.5, 0.0, 4.1], [92.4, 100.1, -0.2, 4.1], [87.0, 98.8, -0.2, 4.1], [76.1, 102.4, -0.2, 4.1], [70.7, 96.1, -0.2, 4.1], [77.0, 82.5, -0.2, 4.5], [92.9, 57.5, -0.5, 4.5], [87.0, 57.5, -0.2, 4.5], [92.0, 58.0, -0.5, 4.5], [64.8, 83.4, -0.5, 4.5], [64.8, 90.6, -0.5, 4.5], [50.8, 73.9, -0.2, 4.5], [78.8, 54.8, -0.2, 4.5], [82.9, 95.2, -0.5, 4.5], [80.2, 66.6, -0.5, 4.5], [70.7, 87.9, -0.2, 4.5], [39.9, 102.0, -0.2, 4.5], [63.4, 103.8, -0.2, 4.5], [80.7, 99.7, -0.2, 4.5], [80.7, 100.1, -0.2, 4.5], [80.2, 102.0, -0.5, 4.5], [52.6, 104.7, 0.2, 4.5], [45.8, 104.2, -0.5, 4.5], [48.5, 72.5, -0.5, 4.5], [56.2, 65.2, 0.2, 4.5], [52.6, 69.8, -0.2, 4.5], [51.2, 101.0, -0.5, 4.5], [50.3, 101.0, -0.5, 4.5], [48.9, 101.5, -0.2, 4.5], [48.0, 67.1, -0.2, 4.5], [55.7, 61.2, 0.0, 4.5], [60.3, 64.3, -0.5, 4.5], [60.7, 66.2, -0.2, 4.5], [78.8, 68.0, -0.2, 4.5], [48.5, 93.8, -0.5, 4.5], [68.0, 97.0, -0.2, 4.5], [89.3, 91.1, -0.5, 4.5], [86.5, 92.4, -0.5, 4.5], [83.8, 60.7, -0.5, 4.5], [89.7, 73.0, -0.2, 4.5], [71.1, 77.9, -0.5, 4.5], [44.9, 106.5, -0.5, 4.5], [59.8, 109.2, -0.2, 4.5], [50.8, 107.8, -0.2, 4.5], [44.9, 107.8, -0.5, 4.5], [50.3, 107.8, -0.5, 4.5], [44.9, 107.8, -0.5, 4.5]]),
+ cowboy:Object.freeze([[40.3, 103.8, -0.5, 4.5], [44.4, 103.8, -0.2, 4.5], [50.3, 88.8, -0.5, 4.5], [42.6, 103.8, -0.2, 4.5], [45.3, 103.8, -0.2, 4.5], [42.6, 104.2, -0.2, 4.5], [79.8, 106.0, -0.2, 4.5], [79.8, 105.1, -0.2, 4.5], [70.7, 106.0, -0.2, 4.5], [88.4, 106.0, -0.5, 4.5], [88.8, 106.0, -0.2, 4.5], [80.2, 104.2, -0.5, 4.5], [79.8, 85.2, -0.2, 4.5], [79.3, 88.8, -0.5, 4.5], [83.4, 88.8, -0.2, 4.5], [80.7, 91.1, -0.2, 4.5], [88.8, 90.6, -0.2, 4.5], [75.7, 87.5, -0.5, 4.5], [58.9, 88.8, -0.2, 4.5], [65.7, 110.6, -0.5, 4.5], [62.5, 90.2, -0.2, 4.5], [62.5, 111.0, 0.0, 2.3], [62.1, 111.5, -0.2, 1.8], [62.5, 86.1, -0.2, 4.5], [59.4, 80.7, -0.5, 4.5], [57.1, 87.0, -0.2, 4.5], [82.0, 103.8, -0.5, 4.5], [79.3, 103.8, -0.5, 4.5], [76.6, 103.8, -0.5, 4.5], [60.3, 105.6, -0.5, 4.5], [54.4, 111.0, -0.5, 2.3], [62.5, 111.0, 0.0, 2.3], [81.6, 85.2, -0.2, 4.5], [73.4, 85.2, -0.2, 4.5], [82.0, 93.3, -0.5, 4.5], [51.2, 104.2, -0.5, 4.5], [60.7, 80.7, -0.2, 4.5], [65.2, 96.1, -0.2, 4.5], [66.6, 111.0, -0.2, 2.3], [70.7, 111.0, 0.0, 2.3], [55.7, 82.0, 7.7, 4.5], [51.7, 104.7, -0.2, 4.5], [64.8, 77.9, -0.5, 4.5], [71.1, 111.5, -0.2, 1.8], [63.9, 111.5, -0.2, 1.8], [73.0, 110.6, -0.2, 2.7], [67.1, 89.3, -0.2, 4.5], [51.7, 104.7, -0.2, 4.5], [38.5, 103.8, -0.5, 4.5], [85.6, 98.3, -0.5, 4.5], [85.6, 101.5, -0.5, 4.5], [85.2, 97.4, -0.2, 4.5], [85.6, 98.3, -0.5, 4.5], [61.6, 104.2, -0.2, 4.5], [110.1, 58.9, -0.5, 4.1], [110.1, 39.4, 0.0, 4.1], [110.1, 37.2, 0.0, 4.1], [86.5, 73.9, -0.5, 4.1], [65.2, 73.9, -0.2, 4.1], [59.8, 74.8, -0.2, 4.1], [68.0, 73.9, -0.2, 4.5], [73.4, 75.7, -0.2, 4.5], [72.5, 102.9, -0.2, 4.5], [73.4, 57.1, -0.2, 4.5], [79.3, 58.0, -0.5, 4.5], [51.2, 103.8, -0.5, 4.5], [68.4, 97.0, -0.5, 4.5], [85.6, 93.8, -0.5, 4.5], [82.9, 94.7, -0.5, 4.5], [70.7, 91.5, -0.2, 4.5], [48.5, 105.1, -0.5, 4.5], [37.2, 106.0, -0.2, 4.5], [55.7, 68.9, -0.5, 4.5], [61.2, 46.7, -0.5, 4.5], [60.7, 46.7, -0.2, 4.5], [58.0, 77.0, -0.2, 4.5], [51.2, 78.4, -0.5, 4.5], [52.1, 77.5, -0.5, 4.5], [59.4, 56.6, -0.5, 4.5], [53.5, 52.6, -0.2, 4.5], [50.8, 66.2, -0.2, 4.5], [64.8, 56.6, -0.5, 4.5], [63.4, 80.2, -0.2, 4.5], [44.4, 97.9, -0.2, 4.5], [64.3, 102.4, -0.2, 4.5], [74.3, 93.8, -0.2, 4.5], [60.7, 96.1, -0.2, 4.5], [44.9, 106.0, -0.5, 4.5], [47.6, 102.4, -0.5, 4.5], [36.2, 106.9, -0.2, 4.5], [43.5, 99.2, -0.2, 4.5], [44.4, 110.1, -0.2, 4.5], [42.1, 110.1, -0.5, 4.5], [42.6, 98.3, -0.2, 4.5], [49.4, 100.1, -0.5, 4.5], [40.8, 98.8, -0.2, 4.5]]),
+ cyberpunk:Object.freeze([[40.8, 107.4, -0.2, 4.5], [38.1, 107.4, 0.0, 4.5], [39.9, 107.4, -0.2, 4.5], [46.2, 106.5, -0.2, 4.5], [47.6, 107.4, -0.5, 4.5], [41.2, 107.8, -0.5, 4.5], [68.4, 104.7, -0.5, 4.5], [64.8, 105.1, -0.5, 4.5], [60.3, 103.8, -0.5, 4.5], [73.9, 103.8, -0.5, 4.5], [86.1, 104.2, -0.2, 4.5], [61.2, 104.2, -0.5, 4.5], [77.0, 86.1, -0.2, 4.5], [86.1, 87.5, -0.2, 4.5], [86.1, 87.9, -0.2, 4.5], [85.6, 77.0, -0.5, 4.5], [86.1, 75.2, -0.2, 4.5], [78.4, 65.7, -0.5, 4.5], [54.8, 80.2, -0.5, 4.5], [70.2, 88.4, -0.5, 4.5], [41.2, 89.3, -0.5, 4.5], [71.6, 104.7, -0.2, 4.5], [57.5, 99.7, -0.5, 4.5], [47.1, 75.2, -0.2, 4.5], [52.1, 84.7, -0.5, 4.5], [80.2, 82.9, -0.5, 4.5], [73.9, 97.0, -0.5, 4.5], [74.3, 97.0, -0.2, 4.5], [78.8, 107.8, -0.2, 4.5], [34.0, 110.1, 0.2, 3.2], [33.5, 106.0, -0.2, 4.5], [77.5, 87.0, -0.5, 4.5], [59.8, 107.8, -0.2, 4.5], [77.9, 77.5, -0.2, 4.5], [79.3, 63.9, -0.5, 4.5], [53.0, 104.2, -0.5, 4.5], [50.3, 77.0, -0.5, 4.5], [64.8, 103.3, -0.5, 4.5], [67.5, 103.3, -0.5, 4.5], [58.9, 111.5, 0.0, 1.8], [51.2, 80.7, -0.5, 4.5], [32.6, 104.7, -0.2, 4.5], [51.7, 79.3, -0.2, 4.5], [52.6, 103.3, -0.2, 4.5], [58.5, 109.7, -0.5, 4.5], [64.3, 108.8, -0.2, 4.5], [71.6, 93.8, -0.2, 4.5], [32.6, 106.0, -0.2, 4.5], [34.0, 110.1, -0.5, 4.5], [50.3, 95.6, -0.5, 4.5], [48.0, 108.3, -0.2, 4.5], [83.4, 106.0, -0.2, 4.5], [81.1, 106.0, -0.5, 4.5], [67.1, 104.2, -0.2, 4.5], [77.0, 54.8, -0.2, 4.5], [84.7, 52.1, -0.5, 4.5], [86.1, 52.1, -0.2, 4.5], [85.6, 53.5, -0.5, 4.5], [86.1, 57.1, -0.2, 4.5], [33.5, 107.4, 0.2, 4.5], [51.7, 80.2, -0.2, 4.5], [73.0, 75.7, -0.5, 4.5], [54.4, 98.3, -0.2, 4.5], [65.7, 53.9, -0.5, 4.5], [60.3, 80.2, -0.5, 4.5], [32.2, 102.9, -0.5, 4.5], [73.9, 102.0, -0.5, 4.5], [86.1, 94.7, -0.2, 4.5], [77.9, 99.2, -0.2, 4.5], [67.1, 100.1, -0.2, 4.5], [58.0, 101.5, -0.2, 4.5], [33.5, 110.1, -0.5, 3.2], [45.3, 86.1, -0.2, 4.5], [46.2, 76.1, -0.2, 4.5], [41.7, 79.3, -0.2, 4.5], [43.0, 104.7, -0.5, 4.5], [45.3, 104.7, -0.2, 4.5], [44.0, 104.7, -0.5, 4.5], [71.1, 90.6, -0.5, 4.5], [45.8, 70.7, -0.5, 4.5], [94.2, 63.0, 0.0, 4.5], [85.6, 94.2, 0.2, 4.5], [66.2, 65.7, -0.2, 4.5], [38.1, 107.4, -0.2, 4.5], [56.2, 99.2, -0.2, 4.5], [83.8, 93.3, -0.5, 4.5], [82.5, 69.3, -0.2, 4.5], [70.2, 38.5, -0.5, 4.5], [82.9, 65.2, -0.5, 4.5], [70.7, 61.6, -0.2, 4.5], [37.6, 106.9, -0.5, 4.5], [51.7, 107.8, -0.2, 4.5], [53.9, 105.6, -0.5, 4.5], [48.0, 105.1, -0.2, 4.5], [43.5, 104.7, -0.2, 4.5], [46.7, 105.6, -0.5, 4.5]]),
+ detektiv:Object.freeze([[41.7, 103.3, -0.2, 4.5], [46.2, 97.0, -0.2, 4.5], [42.6, 103.8, -0.2, 4.5], [51.2, 103.3, -0.5, 4.5], [57.5, 103.3, -0.5, 4.5], [42.6, 103.3, -0.2, 4.5], [58.9, 104.2, -0.2, 4.5], [63.0, 103.8, -0.5, 4.5], [66.2, 104.2, -0.2, 4.5], [56.6, 104.2, -0.5, 4.5], [73.0, 103.8, -0.5, 4.5], [68.4, 104.2, -0.5, 4.5], [82.5, 76.6, -0.2, 4.5], [85.6, 77.0, -0.5, 4.5], [87.5, 77.0, -0.5, 4.5], [85.2, 77.9, -0.2, 4.5], [87.9, 77.0, -0.2, 4.5], [81.1, 69.8, -0.5, 4.5], [63.4, 70.2, -0.2, 4.5], [55.7, 96.1, -0.5, 4.5], [51.7, 97.9, -0.2, 4.5], [82.0, 91.1, -0.5, 4.5], [73.9, 93.8, -0.5, 4.5], [62.5, 72.5, -0.2, 4.5], [60.7, 81.6, -0.2, 4.5], [79.3, 90.6, -0.5, 4.5], [72.0, 101.0, -0.5, 4.5], [73.9, 100.6, -0.5, 4.5], [69.8, 95.6, -0.2, 4.5], [33.1, 102.4, -0.5, 4.5], [61.6, 98.3, -0.2, 4.5], [58.9, 95.6, -0.2, 4.5], [77.5, 109.2, -0.5, 4.5], [76.6, 111.0, -0.2, 2.3], [53.5, 102.4, -0.2, 4.5], [41.7, 104.2, -0.2, 4.5], [65.2, 78.4, -0.2, 4.5], [64.3, 86.5, -0.2, 4.5], [79.3, 106.0, -0.5, 4.5], [62.5, 111.0, 0.0, 2.3], [58.0, 93.8, -0.2, 4.5], [41.2, 104.2, -0.5, 4.5], [62.5, 77.0, -0.2, 4.5], [61.2, 111.5, -0.5, 4.5], [68.4, 111.5, -0.2, 1.8], [84.7, 83.8, -0.5, 4.5], [55.3, 102.9, -0.2, 4.5], [41.7, 103.8, -0.2, 4.5], [38.5, 104.7, -0.5, 4.5], [51.2, 102.9, 0.0, 4.5], [85.6, 101.5, -0.5, 4.5], [78.4, 102.0, -0.5, 4.5], [80.7, 104.7, -0.2, 4.5], [33.5, 104.2, -0.2, 4.5], [110.1, 68.4, -0.5, 4.1], [109.7, 41.2, -0.2, 4.1], [110.1, 49.4, 0.0, 4.1], [110.1, 56.2, 0.0, 4.1], [84.7, 73.9, 0.0, 4.1], [72.0, 73.9, -0.5, 4.1], [70.7, 63.0, -0.2, 4.5], [89.3, 71.6, -0.5, 4.5], [63.0, 110.6, -0.2, 2.7], [73.4, 61.2, -0.2, 4.5], [71.6, 63.0, -0.2, 4.5], [42.1, 104.2, -0.5, 4.5], [73.9, 100.6, -0.5, 4.5], [76.6, 96.5, -0.5, 4.5], [85.6, 96.5, -0.5, 4.5], [67.5, 96.1, -0.5, 4.5], [34.4, 103.8, -0.2, 4.5], [33.5, 103.8, -0.2, 4.5], [60.3, 82.9, -0.5, 4.5], [58.5, 73.9, -0.5, 4.5], [54.4, 80.2, -0.2, 4.5], [55.3, 103.3, -0.2, 4.5], [60.7, 102.0, -0.2, 4.5], [56.2, 102.0, -0.2, 4.5], [76.6, 90.2, -0.5, 4.5], [65.2, 63.9, -0.2, 4.5], [67.1, 68.4, -0.2, 4.5], [75.2, 66.6, -0.2, 4.5], [70.7, 70.7, -0.2, 4.5], [43.0, 100.6, -0.5, 4.5], [63.4, 88.4, -0.2, 4.5], [77.0, 78.8, -0.2, 4.5], [78.8, 76.6, -0.2, 4.5], [70.2, 65.2, -0.5, 4.5], [80.7, 80.2, -0.2, 4.5], [65.2, 67.5, -0.2, 4.5], [44.4, 103.8, -0.2, 4.5], [52.6, 107.8, -0.2, 4.5], [52.1, 103.3, -0.5, 4.5], [48.9, 104.2, 0.0, 4.5], [50.8, 104.2, -0.2, 4.5], [54.4, 104.2, -0.2, 4.5]]),
+ eduard:Object.freeze([[35.8, 107.8, -0.5, 4.5], [45.8, 107.4, -0.5, 4.5], [41.7, 101.0, -0.2, 4.5], [44.9, 106.9, -0.5, 4.5], [43.0, 107.4, -0.5, 4.5], [33.5, 104.2, -0.2, 4.5], [77.0, 98.3, -0.2, 4.5], [75.2, 100.1, -0.2, 4.5], [69.3, 104.7, -0.5, 4.5], [76.6, 101.0, -0.5, 4.5], [77.0, 100.6, -0.2, 4.5], [76.6, 104.2, -0.5, 4.5], [74.8, 92.4, -0.5, 4.5], [82.0, 93.3, -0.5, 4.5], [77.9, 94.2, -0.2, 4.5], [79.3, 95.6, -0.5, 4.5], [78.4, 95.6, -0.5, 4.5], [73.9, 95.6, -0.5, 4.5], [68.4, 83.8, -0.5, 4.5], [65.7, 105.1, -0.5, 4.5], [58.5, 98.8, -0.5, 4.5], [73.9, 100.1, -0.5, 4.5], [71.1, 107.4, -0.5, 4.5], [58.9, 90.6, -0.2, 4.5], [63.9, 90.6, -0.5, 4.5], [79.3, 93.3, -0.5, 4.5], [77.0, 95.6, -0.2, 4.5], [73.9, 96.1, -0.5, 4.5], [78.4, 97.4, -0.5, 4.5], [64.8, 102.9, -0.5, 4.5], [60.7, 106.9, -0.2, 4.5], [74.8, 89.7, -0.5, 4.5], [79.3, 107.4, -0.5, 4.5], [72.0, 92.9, -0.5, 4.5], [47.1, 102.0, -0.2, 4.5], [34.0, 104.2, -0.5, 4.5], [62.5, 77.9, -0.2, 4.5], [64.8, 79.8, -0.5, 4.5], [82.0, 97.9, -0.5, 4.5], [83.8, 111.5, -0.2, 1.8], [53.9, 82.0, 0.0, 4.5], [34.4, 103.3, -0.2, 4.5], [65.2, 79.8, -0.2, 4.5], [61.2, 106.9, -0.5, 4.5], [62.1, 111.5, -0.2, 1.8], [46.2, 111.5, 0.0, 1.8], [71.1, 86.1, -0.5, 4.5], [34.4, 102.4, -0.2, 4.5], [94.2, 92.9, -0.2, 4.1], [101.5, 96.5, -0.2, 4.1], [93.3, 91.5, -0.2, 4.1], [94.2, 93.3, -0.2, 4.1], [94.7, 92.0, 0.0, 4.1], [96.5, 92.0, -0.5, 4.1], [77.9, 58.9, -0.2, 4.5], [88.4, 58.5, -0.5, 4.5], [88.4, 60.3, -0.5, 4.5], [87.9, 70.2, -0.2, 4.5], [49.8, 101.0, 0.2, 4.5], [48.5, 108.8, -0.5, 4.5], [52.6, 79.3, -0.2, 4.5], [66.2, 76.1, -0.2, 4.5], [78.8, 90.2, -0.2, 4.5], [78.8, 56.6, -0.2, 4.5], [81.6, 74.8, -0.2, 4.5], [34.0, 99.7, -0.5, 4.5], [59.4, 103.8, -0.5, 4.5], [77.9, 100.1, -0.2, 4.5], [82.0, 97.0, -0.5, 4.5], [81.6, 97.9, -0.2, 4.5], [73.9, 100.1, -0.5, 4.5], [45.8, 104.2, -0.5, 4.5], [36.7, 61.6, -0.5, 4.5], [48.5, 66.6, -0.5, 4.5], [55.3, 66.2, -0.2, 4.5], [59.4, 97.9, -0.5, 4.5], [54.4, 97.0, -0.2, 4.5], [39.4, 93.8, -0.5, 4.5], [36.7, 67.5, -0.5, 4.5], [49.8, 58.9, -0.2, 4.5], [80.7, 57.5, -0.2, 4.5], [80.7, 53.0, -0.2, 4.5], [49.8, 69.8, -0.2, 4.5], [32.2, 100.1, -0.5, 4.5], [69.3, 102.0, -0.5, 4.5], [69.8, 103.8, -0.2, 4.5], [72.0, 94.7, -0.5, 4.5], [83.8, 75.2, -0.5, 4.5], [88.4, 63.0, -0.5, 4.5], [63.9, 82.0, -0.5, 4.5], [38.5, 105.6, -0.5, 4.5], [53.5, 109.2, -0.2, 4.5], [60.3, 108.8, -0.5, 4.5], [56.6, 102.9, -0.5, 4.5], [50.8, 103.8, -0.2, 4.5], [35.8, 98.8, -0.5, 4.5]]),
+ leon:Object.freeze([[35.8, 104.7, -0.5, 4.5], [36.2, 107.4, -0.2, 4.5], [43.0, 104.7, -0.5, 4.5], [49.4, 106.5, -0.5, 4.5], [43.5, 103.8, -0.2, 4.5], [36.2, 104.2, -0.2, 4.5], [73.0, 103.8, -0.5, 4.5], [49.4, 104.7, -0.5, 4.5], [59.4, 106.0, -0.5, 4.5], [81.6, 101.5, -0.2, 4.5], [60.3, 103.8, -0.5, 4.5], [65.2, 104.2, -0.2, 4.5], [76.6, 87.5, -0.5, 4.5], [80.7, 87.5, -0.2, 4.5], [82.0, 87.9, -0.5, 4.5], [77.9, 87.9, -0.2, 4.5], [87.5, 87.5, -0.5, 4.5], [73.4, 85.6, -0.2, 4.5], [73.0, 81.1, -0.5, 4.5], [63.0, 93.8, -0.5, 4.5], [58.5, 84.7, -0.5, 4.5], [78.8, 94.7, -0.2, 4.5], [52.6, 109.2, -0.2, 4.5], [63.9, 83.4, -0.5, 4.5], [53.5, 87.9, -0.2, 4.5], [78.8, 97.9, -0.2, 4.5], [82.0, 100.1, -0.5, 4.5], [81.6, 100.6, -0.2, 4.5], [82.0, 101.0, -0.5, 4.5], [56.2, 102.0, -0.2, 4.5], [68.0, 96.5, -0.2, 4.5], [68.9, 93.8, -0.2, 4.5], [89.7, 96.1, -0.2, 4.5], [80.7, 88.8, -0.2, 4.5], [42.6, 101.5, -0.2, 4.5], [35.3, 104.2, -0.2, 4.5], [61.6, 79.3, -0.2, 4.5], [60.7, 83.4, -0.2, 4.5], [83.8, 110.6, 0.2, 2.7], [72.5, 111.0, 0.0, 2.3], [51.2, 84.3, 0.0, 4.5], [34.4, 103.3, -0.2, 4.5], [58.5, 77.0, -0.5, 4.5], [77.5, 100.1, -0.5, 4.5], [71.1, 111.0, -0.2, 2.3], [53.5, 111.5, 0.0, 1.8], [81.1, 91.1, -0.5, 4.5], [34.9, 102.9, -0.5, 4.5], [35.8, 104.2, -0.5, 4.5], [51.2, 104.2, -0.5, 4.5], [75.2, 104.2, -0.2, 4.5], [81.6, 104.2, -0.2, 4.5], [82.0, 103.8, -0.5, 4.5], [35.3, 104.2, -0.2, 4.5], [71.6, 54.4, -0.2, 4.5], [72.0, 51.7, -0.5, 4.5], [75.2, 55.3, -0.2, 4.5], [68.0, 55.7, -0.2, 4.5], [51.7, 82.0, -0.2, 4.5], [34.0, 98.8, -0.5, 4.5], [50.3, 79.3, -0.5, 4.5], [75.2, 70.2, -0.2, 4.5], [48.0, 111.0, 0.0, 2.3], [62.1, 70.7, -0.5, 4.5], [54.8, 79.8, -0.5, 4.5], [34.4, 101.5, -0.2, 4.5], [66.2, 95.2, -0.2, 4.5], [82.0, 93.8, -0.5, 4.5], [82.0, 95.2, -0.5, 4.5], [81.6, 94.2, -0.2, 4.5], [35.8, 104.2, 0.0, 4.5], [34.9, 103.8, -0.5, 4.5], [59.4, 61.6, -0.5, 4.5], [62.1, 56.6, -0.5, 4.5], [62.1, 56.6, -0.5, 4.5], [54.8, 99.7, -0.5, 4.5], [57.5, 99.2, -0.5, 4.5], [55.7, 99.7, -0.5, 4.5], [56.6, 53.5, -0.5, 4.5], [57.1, 56.2, -0.2, 4.5], [59.8, 56.6, -0.2, 4.5], [59.8, 55.7, -0.2, 4.5], [66.2, 61.2, -0.2, 4.5], [34.4, 102.0, -0.2, 4.5], [70.7, 94.2, -0.2, 4.5], [77.0, 92.9, -0.2, 4.5], [86.5, 102.4, -0.5, 4.5], [70.2, 72.0, -0.5, 4.5], [83.8, 87.5, -0.5, 4.5], [67.5, 82.5, -0.5, 4.5], [44.0, 106.9, 0.0, 4.1], [43.5, 106.9, -0.2, 4.1], [44.0, 106.9, 0.0, 4.1], [47.6, 106.9, 0.0, 4.1], [40.8, 106.5, -0.2, 4.1], [47.1, 106.5, -0.2, 4.1]]),
+ magierin:Object.freeze([[52.6, 105.1, -0.2, 4.5], [58.9, 106.9, -0.2, 4.5], [59.8, 100.6, -0.2, 4.5], [66.6, 104.7, -0.5, 4.5], [58.5, 104.7, -0.5, 4.5], [54.8, 104.2, -0.5, 4.5], [73.0, 104.7, -0.5, 4.5], [77.0, 104.7, -0.2, 4.5], [78.8, 105.1, -0.2, 4.5], [77.9, 104.2, -0.2, 4.5], [80.7, 104.2, -0.2, 4.5], [77.0, 104.2, -0.2, 4.5], [76.6, 94.2, 0.0, 4.5], [83.4, 92.9, -0.2, 4.5], [79.3, 99.2, -0.5, 4.5], [83.4, 97.9, -0.7, 4.5], [84.7, 97.0, -0.5, 4.5], [76.6, 80.2, -0.5, 4.5], [73.9, 84.7, -0.5, 4.5], [73.4, 103.8, -0.2, 4.5], [72.5, 107.8, -0.2, 4.5], [73.0, 107.4, -0.5, 4.5], [75.7, 106.5, -0.5, 4.5], [74.8, 84.7, -0.5, 4.5], [64.8, 87.9, -0.5, 4.5], [77.5, 96.5, -0.5, 4.5], [77.5, 103.3, -0.5, 4.5], [77.0, 103.3, -0.2, 4.5], [77.5, 102.0, -0.5, 4.5], [55.3, 102.4, -0.2, 4.5], [68.4, 87.5, -0.5, 4.5], [78.4, 97.0, -0.5, 4.5], [79.3, 107.8, -0.5, 4.5], [77.9, 81.1, -0.2, 4.5], [82.9, 84.3, -0.5, 4.5], [70.7, 104.2, -0.2, 4.5], [73.9, 71.1, -0.5, 4.5], [82.9, 84.7, -0.5, 4.5], [82.9, 108.3, -0.5, 4.5], [76.6, 111.0, -0.2, 2.3], [75.7, 89.3, 0.0, 4.5], [65.2, 97.9, -0.2, 4.5], [66.6, 72.0, -0.5, 4.5], [73.4, 103.8, -0.2, 4.5], [82.9, 110.6, -0.2, 2.7], [79.8, 104.7, -0.2, 4.5], [82.9, 87.5, -0.5, 4.5], [66.2, 92.0, -0.2, 4.5], [51.2, 103.3, -0.5, 4.5], [45.8, 102.9, -0.5, 4.5], [77.5, 103.8, -0.5, 4.5], [77.0, 102.9, -0.2, 4.5], [65.7, 103.8, -0.5, 4.5], [43.0, 104.2, -0.5, 4.5], [97.4, 63.9, -0.5, 4.1], [111.5, 68.0, -0.2, 4.1], [97.4, 63.9, -0.5, 4.1], [97.4, 63.9, -0.5, 4.1], [90.6, 95.6, -0.2, 4.1], [97.4, 63.9, -0.5, 4.1], [65.2, 99.2, -0.2, 4.5], [59.4, 82.9, -0.5, 4.5], [74.3, 92.9, -0.2, 4.5], [82.5, 72.0, -0.2, 4.5], [73.4, 104.7, -0.2, 4.5], [53.0, 96.1, -0.5, 4.5], [61.2, 99.7, -0.5, 4.5], [77.5, 97.4, -0.5, 4.5], [77.5, 98.3, -0.5, 4.5], [63.4, 102.9, -0.2, 4.5], [50.3, 104.7, -0.5, 4.5], [42.6, 104.2, -0.2, 4.5], [60.3, 79.8, 0.0, 4.5], [64.3, 74.3, -0.2, 4.5], [65.2, 58.5, -0.2, 4.5], [63.4, 99.7, -0.2, 4.5], [77.5, 96.1, -0.5, 4.5], [56.2, 97.0, -0.2, 4.5], [52.6, 72.5, -0.2, 4.5], [54.8, 46.7, -0.5, 4.5], [54.8, 53.9, -0.5, 4.5], [58.9, 57.5, -0.2, 4.5], [52.6, 85.6, -0.2, 4.5], [43.5, 89.7, -0.2, 4.5], [72.5, 90.6, -0.2, 4.5], [70.2, 92.0, -0.5, 4.5], [84.7, 82.9, -0.5, 5.0], [73.9, 63.4, -0.5, 4.5], [68.9, 95.2, -0.2, 4.5], [77.5, 89.7, -0.5, 4.5], [53.5, 106.9, -0.2, 4.5], [78.4, 106.5, -0.5, 4.5], [72.0, 106.5, -0.5, 4.5], [45.3, 99.7, -0.2, 4.5], [44.4, 100.1, -0.2, 4.5], [39.9, 99.7, -0.2, 4.5]]),
+ marek:Object.freeze([[39.9, 109.2, -0.2, 4.5], [42.6, 106.5, -0.2, 4.5], [40.8, 109.2, -0.2, 4.5], [44.9, 104.7, -0.5, 4.5], [40.3, 109.2, -0.5, 4.5], [40.8, 104.2, -0.2, 4.5], [71.1, 98.3, -0.5, 4.5], [73.4, 99.2, -0.2, 4.5], [55.7, 99.2, -0.5, 4.5], [80.2, 99.2, -0.5, 4.5], [80.7, 99.2, -0.2, 4.5], [66.6, 98.3, -0.5, 4.5], [102.9, 99.2, -0.5, 4.1], [91.5, 104.2, -0.7, 4.1], [82.0, 104.7, -0.5, 4.1], [81.6, 104.2, -0.2, 4.1], [63.9, 104.7, 0.0, 4.1], [83.4, 104.2, -0.2, 4.1], [47.6, 84.7, -0.5, 4.5], [51.2, 106.0, -0.5, 4.5], [38.5, 92.0, -0.5, 4.5], [48.5, 105.6, -0.5, 4.5], [48.5, 104.7, -0.5, 4.5], [44.9, 84.3, -0.5, 4.5], [48.5, 76.1, -0.5, 4.5], [73.0, 91.1, -0.5, 4.5], [70.2, 102.0, -0.5, 4.5], [70.2, 102.0, -0.5, 4.5], [71.1, 101.5, -0.5, 4.5], [47.6, 102.9, -0.5, 4.5], [62.1, 100.6, -0.5, 4.5], [61.6, 94.7, -0.2, 4.5], [80.7, 102.9, -0.2, 4.5], [72.5, 85.2, -0.2, 4.5], [43.5, 103.8, -0.2, 4.5], [26.3, 104.2, -0.2, 4.5], [53.0, 87.9, -0.5, 4.5], [53.0, 86.1, -0.5, 4.5], [81.1, 104.2, -0.5, 4.5], [59.4, 110.6, -0.2, 2.7], [53.0, 108.3, -0.5, 4.5], [24.9, 101.0, 0.0, 4.5], [54.8, 87.0, -0.5, 4.5], [44.9, 106.0, -0.5, 4.5], [68.9, 111.5, 0.0, 1.8], [73.4, 86.1, -0.2, 4.5], [53.0, 103.8, 0.0, 4.5], [25.8, 104.7, -0.5, 4.5], [48.0, 104.7, -0.2, 4.5], [49.8, 94.7, -0.2, 4.5], [80.7, 103.8, -0.2, 4.5], [68.4, 97.4, -0.5, 4.5], [80.7, 99.2, -0.2, 4.5], [63.9, 104.2, -0.5, 4.5], [68.9, 53.9, -0.2, 4.5], [80.7, 53.9, -0.2, 4.5], [80.7, 55.7, -0.2, 4.5], [80.2, 60.3, -0.5, 4.5], [80.7, 75.2, -0.2, 4.5], [43.5, 98.3, -0.2, 4.5], [48.0, 70.2, -0.2, 4.5], [68.4, 72.5, -0.5, 4.5], [77.5, 94.2, -0.5, 4.5], [67.5, 59.8, -0.5, 4.5], [59.4, 75.7, 0.0, 4.5], [26.3, 102.9, -0.2, 4.5], [73.0, 97.0, -0.5, 4.5], [80.7, 90.2, -0.2, 4.5], [78.4, 94.2, -0.5, 4.5], [60.3, 97.9, -0.5, 4.5], [59.4, 98.3, -0.5, 4.5], [47.6, 103.8, -0.5, 4.5], [51.7, 83.8, -0.2, 4.5], [57.1, 87.9, -0.2, 4.5], [52.6, 74.3, -0.2, 4.5], [51.2, 99.2, -0.5, 4.5], [53.9, 98.8, -0.5, 4.5], [45.8, 98.8, -0.5, 4.5], [52.1, 77.5, -0.5, 4.5], [62.1, 62.1, -0.5, 4.5], [61.2, 61.6, -0.5, 4.5], [60.3, 60.7, -0.5, 4.5], [66.6, 63.9, -0.5, 4.5], [29.9, 104.2, -0.2, 4.5], [58.5, 100.6, -0.5, 4.5], [59.8, 97.0, -0.2, 4.5], [78.8, 85.6, -0.2, 4.5], [74.8, 57.1, -0.5, 4.5], [69.3, 67.5, -0.5, 4.5], [63.4, 67.1, -0.2, 4.5], [36.7, 105.6, -0.5, 4.5], [44.9, 111.5, -0.2, 1.8], [44.9, 105.6, -0.5, 4.5], [46.2, 105.6, -0.2, 4.5], [34.4, 105.6, -0.2, 4.5], [45.3, 106.0, -0.2, 4.5]]),
+ mori:Object.freeze([[34.0, 104.7, -0.5, 4.5], [33.1, 103.3, -0.5, 4.5], [34.0, 103.8, -0.5, 4.5], [34.0, 103.3, -0.5, 4.5], [32.6, 104.7, -0.2, 4.5], [32.6, 104.2, -0.2, 4.5], [83.4, 106.0, -0.2, 4.5], [80.2, 108.3, -0.5, 4.5], [86.5, 106.5, -0.5, 4.5], [94.7, 107.4, -0.5, 4.5], [95.2, 103.3, -0.2, 4.5], [82.9, 104.2, -0.5, 4.5], [69.8, 95.2, -0.2, 4.5], [77.9, 95.2, -0.2, 4.5], [77.5, 95.2, -0.5, 4.5], [82.0, 96.1, -0.5, 4.5], [82.5, 95.2, -0.2, 4.5], [71.1, 79.8, -0.5, 4.5], [62.1, 85.2, -0.5, 4.5], [65.2, 108.3, -0.2, 4.5], [52.1, 101.0, -0.5, 4.5], [66.2, 111.5, -0.5, 1.8], [57.5, 111.5, -0.2, 1.8], [53.9, 95.2, -0.5, 4.5], [49.8, 82.0, -0.2, 4.5], [72.0, 83.4, -0.5, 4.5], [81.1, 93.3, -0.5, 4.5], [78.8, 97.9, -0.2, 4.5], [71.1, 99.2, -0.5, 4.5], [31.7, 101.5, -0.2, 4.5], [55.7, 92.4, -0.5, 4.5], [61.6, 88.8, -0.2, 4.5], [69.8, 105.6, -0.2, 4.5], [77.9, 83.8, -0.2, 4.5], [76.6, 87.5, -0.5, 4.5], [40.3, 104.2, -0.5, 4.5], [54.4, 73.4, -0.2, 4.5], [57.1, 78.4, -0.2, 4.5], [70.7, 102.0, -0.2, 4.5], [61.2, 111.0, -0.2, 2.3], [61.6, 109.2, -0.2, 4.5], [47.1, 87.0, -0.2, 4.5], [53.0, 75.7, -0.5, 4.5], [62.5, 100.1, -0.2, 4.5], [61.2, 111.0, -0.2, 2.3], [69.8, 106.5, -0.2, 4.5], [62.1, 101.0, -0.5, 4.5], [40.3, 104.7, -0.5, 4.5], [28.5, 104.7, -0.5, 4.5], [51.7, 92.4, -0.2, 4.5], [48.5, 103.8, 0.0, 4.5], [72.5, 103.8, -0.2, 4.5], [74.8, 103.8, -0.5, 4.5], [32.2, 104.2, 0.0, 4.5], [82.9, 58.0, -0.5, 4.5], [95.2, 57.1, -0.2, 4.5], [95.2, 56.2, -0.2, 4.5], [94.7, 57.1, -0.5, 4.5], [95.2, 77.9, -0.2, 4.5], [24.0, 111.5, -0.2, 1.8], [49.4, 55.7, -0.5, 4.5], [69.3, 46.7, -0.5, 4.5], [70.7, 93.8, -0.2, 4.5], [70.2, 55.7, -0.5, 4.5], [68.0, 57.5, -0.2, 4.5], [39.9, 103.8, -0.2, 4.5], [100.6, 102.4, -0.2, 4.1], [89.3, 97.4, -0.5, 4.1], [82.9, 98.8, 0.0, 4.1], [92.4, 102.4, -0.2, 4.1], [90.6, 102.4, -0.2, 4.1], [82.0, 97.4, -0.5, 4.1], [44.0, 64.3, -0.5, 4.5], [44.0, 80.7, -0.5, 4.5], [42.6, 60.7, -0.2, 4.5], [44.4, 94.2, -0.2, 4.5], [45.8, 93.8, -0.5, 4.5], [44.4, 97.4, -0.2, 4.5], [44.4, 70.7, -0.2, 4.5], [53.0, 52.1, -0.5, 4.5], [55.7, 45.3, -0.5, 4.5], [57.5, 46.2, -0.5, 4.5], [54.8, 62.5, -0.5, 4.5], [33.1, 102.9, -0.5, 4.5], [85.6, 101.0, -0.5, 4.5], [95.2, 102.0, -0.2, 4.5], [80.2, 95.2, -0.5, 4.5], [80.2, 78.8, -0.5, 4.5], [82.9, 103.3, -0.5, 4.5], [73.9, 82.0, -0.5, 4.5], [35.8, 103.3, -0.5, 4.5], [35.8, 107.8, -0.5, 4.5], [39.4, 103.8, -0.5, 4.5], [44.9, 104.2, -0.5, 4.5], [44.0, 103.3, -0.5, 4.5], [34.9, 103.8, -0.5, 4.5]]),
+ ninja:Object.freeze([[42.1, 104.7, -0.5, 4.5], [42.1, 104.7, -0.5, 4.5], [44.9, 102.4, -0.5, 4.5], [42.6, 104.2, -0.2, 4.5], [42.1, 103.8, -0.5, 4.5], [45.3, 104.2, -0.2, 4.5], [76.6, 104.7, -0.5, 4.5], [76.1, 106.0, -0.2, 4.5], [82.5, 107.4, -0.2, 4.5], [87.0, 106.9, -0.2, 4.5], [86.5, 105.6, -0.5, 4.5], [75.2, 104.2, -0.2, 4.5], [77.9, 101.0, -0.2, 4.5], [79.8, 100.6, -0.2, 4.5], [82.9, 94.7, -0.5, 4.5], [81.6, 93.8, -0.2, 4.5], [81.1, 93.3, -0.5, 4.5], [76.1, 97.0, -0.2, 4.5], [61.2, 89.3, -0.5, 4.5], [63.0, 107.8, -0.5, 4.5], [64.8, 94.7, -0.5, 4.5], [73.9, 103.8, -0.5, 4.5], [68.9, 110.6, 0.0, 2.7], [58.9, 92.4, -0.2, 4.5], [59.4, 80.7, -0.5, 4.5], [77.9, 85.2, -0.2, 4.5], [79.3, 94.7, -0.5, 4.5], [82.5, 94.2, -0.2, 4.5], [82.9, 93.8, -0.5, 4.5], [74.3, 104.2, -0.2, 4.5], [53.0, 111.5, -0.2, 1.8], [73.0, 107.8, -0.5, 4.5], [42.1, 111.0, -0.2, 2.3], [95.2, 86.5, -0.2, 4.5], [92.9, 82.5, -0.5, 4.5], [70.2, 104.2, -0.5, 4.5], [53.5, 80.7, -0.2, 4.5], [77.0, 82.0, -0.2, 4.5], [82.0, 111.0, -0.2, 2.3], [62.1, 110.6, -0.2, 2.7], [71.1, 88.8, -0.5, 4.5], [70.2, 103.3, -0.5, 4.5], [56.2, 77.0, -0.2, 4.5], [61.2, 103.8, -0.5, 4.5], [53.5, 110.6, 0.0, 2.7], [35.3, 111.0, 0.0, 2.3], [90.2, 87.9, -0.5, 4.5], [70.2, 103.3, -0.5, 4.5], [43.0, 111.5, -0.2, 1.8], [87.9, 111.0, 0.0, 2.3], [78.4, 111.5, -0.2, 1.8], [85.2, 110.6, 0.0, 2.7], [84.7, 111.5, -0.2, 1.8], [41.7, 111.5, 0.0, 1.8], [82.5, 53.0, -0.2, 4.5], [82.9, 71.1, -0.5, 4.5], [82.9, 74.8, -0.5, 4.5], [82.5, 74.3, -0.2, 4.5], [50.8, 91.1, 0.2, 4.5], [56.6, 104.2, -0.5, 4.5], [61.6, 97.9, -0.2, 4.5], [67.1, 95.2, -0.2, 4.5], [56.6, 111.0, -0.2, 2.3], [84.7, 69.3, -0.5, 4.5], [77.0, 82.9, -0.2, 4.5], [70.2, 103.8, -0.5, 4.5], [93.3, 98.3, -0.2, 4.1], [89.3, 97.4, -0.5, 4.1], [96.1, 102.4, -0.2, 4.1], [99.2, 102.4, -0.5, 4.1], [92.9, 97.0, 0.0, 4.1], [97.0, 102.4, -0.2, 4.1], [53.5, 68.4, -0.2, 4.5], [53.5, 80.7, -0.2, 4.5], [53.0, 62.1, -0.5, 4.5], [47.6, 94.2, -0.5, 4.5], [47.1, 94.7, -0.2, 4.5], [46.7, 93.8, -0.5, 4.5], [54.4, 59.8, -0.2, 4.5], [56.2, 54.4, -0.2, 4.5], [47.6, 45.3, -0.5, 4.5], [61.6, 46.7, -0.2, 4.5], [54.4, 65.2, -0.2, 4.5], [46.2, 86.1, -0.2, 4.5], [52.6, 106.0, -0.2, 4.5], [53.9, 108.8, 0.0, 4.5], [59.8, 104.2, -0.2, 4.5], [66.6, 77.5, 0.0, 4.5], [80.7, 75.7, -0.2, 4.5], [66.2, 82.5, -0.2, 4.5], [40.8, 101.5, -0.2, 4.5], [42.6, 106.5, -0.2, 4.5], [41.7, 106.5, -0.2, 4.5], [48.9, 106.9, -0.2, 4.5], [48.5, 106.9, -0.5, 4.5], [56.6, 101.5, -0.5, 4.5]]),
+ piratin:Object.freeze([[34.4, 104.2, -0.2, 4.5], [34.9, 104.2, -0.5, 4.5], [43.5, 94.2, -0.2, 4.5], [37.2, 104.2, -0.2, 4.5], [36.2, 104.2, -0.2, 4.5], [35.3, 104.2, -0.2, 4.5], [80.2, 104.2, -0.5, 4.5], [81.6, 106.0, -0.2, 4.5], [81.6, 105.6, -0.2, 4.5], [97.4, 107.4, -0.5, 4.5], [81.6, 105.1, -0.2, 4.5], [77.5, 104.2, -0.5, 4.5], [79.8, 99.7, 0.0, 4.2], [71.9, 107.5, -0.3, 4.2], [85.8, 103.9, 0.0, 4.2], [97.3, 103.9, 0.3, 4.2], [95.5, 103.9, 0.0, 4.2], [98.5, 103.9, -0.3, 4.2], [80.2, 80.7, -0.5, 4.5], [76.1, 108.3, -0.2, 4.5], [82.0, 105.1, -0.5, 4.5], [81.1, 103.3, -0.5, 4.5], [77.9, 104.2, -0.2, 4.5], [76.1, 86.5, -0.2, 4.5], [59.4, 88.8, -0.5, 4.5], [80.2, 95.6, -0.5, 4.5], [79.3, 101.0, -0.5, 4.5], [83.8, 101.5, -0.5, 4.5], [84.3, 100.6, -0.2, 4.5], [59.4, 102.0, -0.5, 4.5], [60.3, 105.6, -0.5, 4.5], [64.3, 105.1, -0.2, 4.5], [64.3, 105.1, -0.2, 4.5], [39.0, 111.5, 0.0, 1.8], [91.5, 90.6, -0.2, 4.5], [49.8, 104.2, -0.2, 4.5], [72.5, 80.7, -0.2, 4.5], [78.8, 92.0, -0.2, 4.5], [82.9, 111.0, 0.2, 2.3], [74.3, 111.0, 0.0, 2.3], [94.7, 90.6, -0.5, 4.5], [50.3, 102.9, -0.5, 4.5], [62.1, 81.1, -0.5, 4.5], [64.3, 98.8, -0.2, 4.5], [51.7, 111.5, 0.0, 1.8], [44.0, 111.0, -0.2, 2.3], [92.9, 92.9, -0.5, 4.5], [49.8, 103.3, -0.2, 4.5], [51.2, 102.9, -0.5, 4.5], [54.4, 104.7, -0.2, 4.5], [84.3, 103.3, -0.2, 4.5], [83.8, 103.8, -0.5, 4.5], [81.1, 104.7, -0.5, 4.5], [48.0, 104.2, -0.2, 4.5], [110.0, 54.4, 0.0, 4.2], [110.0, 33.2, 0.0, 4.2], [110.0, 47.7, 0.0, 4.2], [99.7, 73.7, 0.3, 4.2], [100.3, 73.7, 0.0, 4.2], [97.3, 73.7, 0.3, 4.2], [70.7, 73.4, -0.2, 4.5], [64.8, 69.8, -0.5, 4.5], [91.1, 82.0, -0.5, 4.5], [44.0, 110.6, -0.2, 2.7], [87.0, 71.6, -0.2, 4.5], [50.3, 103.8, -0.5, 4.5], [71.1, 99.2, -0.5, 4.5], [84.3, 96.5, -0.2, 4.5], [84.3, 98.3, -0.2, 4.5], [82.5, 98.8, -0.2, 4.5], [52.1, 103.8, -0.5, 4.5], [47.1, 104.2, -0.2, 4.5], [62.1, 60.7, -0.5, 4.5], [62.5, 76.6, -0.2, 4.5], [60.3, 59.4, -0.5, 4.5], [50.8, 89.7, -0.2, 4.5], [52.1, 89.7, -0.5, 4.5], [51.2, 89.7, -0.5, 4.5], [63.4, 62.1, -0.2, 4.5], [54.4, 53.5, -0.2, 4.5], [63.0, 55.3, -0.5, 4.5], [63.9, 55.7, -0.5, 4.5], [55.3, 84.7, -0.2, 4.5], [51.2, 86.1, -0.5, 4.5], [74.3, 110.6, 0.0, 2.7], [70.7, 111.5, 0.0, 1.8], [80.2, 104.2, -0.5, 4.5], [86.1, 75.7, -0.2, 4.5], [81.6, 78.8, -0.2, 4.5], [82.5, 70.7, -0.2, 4.5], [31.7, 101.5, -0.2, 4.5], [55.3, 106.9, -0.2, 4.5], [58.0, 106.9, -0.2, 4.5], [47.1, 100.6, -0.2, 4.5], [47.1, 101.0, -0.2, 4.5], [48.9, 100.6, -0.2, 4.5]]),
+ rennfahrerin:Object.freeze([[41.2, 103.8, -0.5, 4.5], [40.8, 99.2, -0.2, 4.5], [42.1, 104.7, -0.5, 4.5], [42.6, 102.9, -0.2, 4.5], [42.6, 101.5, -0.2, 4.5], [40.3, 103.8, -0.5, 4.5], [62.1, 103.8, -0.5, 4.5], [45.8, 103.3, -0.5, 4.5], [59.4, 102.9, -0.5, 4.5], [53.5, 102.9, -0.2, 4.5], [74.3, 102.9, -0.2, 4.5], [53.0, 104.2, -0.5, 4.5], [68.0, 89.7, -0.2, 4.5], [80.2, 90.2, -0.5, 4.5], [80.2, 90.6, -0.5, 4.5], [79.8, 90.2, -0.2, 4.5], [80.2, 90.2, -0.5, 4.5], [68.0, 90.6, -0.2, 4.5], [47.6, 85.2, -0.5, 4.5], [43.5, 100.1, -0.2, 4.5], [51.2, 102.9, -0.5, 4.5], [79.8, 91.1, -0.2, 4.5], [60.7, 102.0, -0.2, 4.5], [48.5, 87.0, -0.5, 4.5], [51.2, 88.8, -0.5, 4.5], [64.8, 87.9, -0.5, 4.5], [67.1, 97.4, -0.2, 4.5], [65.2, 99.2, -0.2, 4.5], [72.0, 102.0, -0.5, 4.5], [34.9, 104.7, -0.5, 4.5], [54.8, 111.5, 0.2, 1.8], [55.7, 111.0, -0.2, 2.3], [80.7, 93.3, -0.2, 4.5], [83.8, 82.5, -0.5, 4.5], [34.9, 100.6, 0.0, 4.5], [22.7, 104.2, -0.2, 4.5], [57.5, 81.1, -0.5, 4.5], [56.6, 85.2, -0.5, 4.5], [80.2, 100.1, -0.5, 4.5], [61.6, 111.5, 0.0, 1.8], [63.9, 105.6, -0.5, 4.5], [22.7, 104.2, -0.2, 4.5], [60.7, 77.9, -0.2, 4.5], [56.2, 97.4, -0.2, 4.5], [70.7, 109.7, -0.2, 4.5], [61.6, 111.0, 0.0, 2.3], [77.0, 81.1, -0.2, 4.5], [22.7, 104.7, 0.2, 4.5], [34.4, 104.2, -0.2, 4.5], [45.3, 98.3, -0.2, 4.5], [52.6, 104.2, -0.2, 4.5], [76.6, 104.2, -0.5, 4.5], [79.8, 103.8, -0.2, 4.5], [52.1, 104.2, -0.5, 4.5], [110.1, 73.0, -0.5, 4.1], [92.9, 73.9, 0.0, 4.1], [109.7, 31.7, -0.2, 4.1], [57.5, 73.9, -0.5, 4.1], [54.4, 73.9, -0.2, 4.1], [86.5, 73.9, -0.5, 4.1], [51.7, 64.3, -0.2, 4.5], [77.5, 55.3, -0.5, 4.5], [67.1, 85.6, -0.2, 4.5], [72.5, 52.6, -0.2, 4.5], [70.7, 53.5, -0.2, 4.5], [22.7, 103.3, -0.2, 4.5], [58.5, 103.8, -0.5, 4.5], [72.0, 97.4, -0.5, 4.5], [70.7, 94.7, -0.2, 4.5], [61.6, 100.1, -0.2, 4.5], [61.6, 100.1, -0.2, 4.5], [34.4, 104.2, -0.2, 4.5], [50.8, 87.0, -0.2, 4.5], [51.2, 76.6, -0.5, 4.5], [47.1, 77.0, -0.2, 4.5], [48.0, 101.0, -0.2, 4.5], [46.2, 100.1, -0.2, 4.5], [44.9, 98.8, -0.5, 4.5], [64.8, 92.4, -0.5, 4.5], [53.0, 71.1, -0.5, 4.5], [93.8, 60.3, -0.2, 4.5], [83.8, 94.2, 0.2, 4.5], [74.3, 65.2, -0.2, 4.5], [42.1, 100.1, -0.5, 4.5], [63.0, 92.0, -0.5, 4.5], [77.9, 92.0, -0.2, 4.5], [80.2, 77.5, -0.5, 4.5], [71.1, 76.1, -0.5, 4.5], [80.2, 87.9, -0.5, 4.5], [60.7, 82.0, -0.2, 4.5], [41.7, 102.9, -0.2, 4.5], [56.2, 107.8, -0.2, 4.5], [50.3, 106.5, -0.5, 4.5], [47.6, 103.8, -0.5, 4.5], [44.4, 105.6, -0.2, 4.5], [49.4, 102.0, -0.5, 4.5]]),
+ ritter:Object.freeze([[46.2, 105.1, -0.2, 4.5], [44.9, 105.6, -0.5, 4.5], [44.9, 104.7, -0.5, 4.5], [56.6, 104.2, -0.5, 4.5], [55.7, 104.2, -0.5, 4.5], [47.1, 104.2, -0.2, 4.5], [74.3, 105.1, -0.2, 4.5], [98.8, 102.0, -0.2, 4.5], [77.0, 106.0, -0.2, 4.5], [82.0, 105.6, -0.5, 4.5], [77.0, 105.1, -0.2, 4.5], [77.9, 104.2, -0.2, 4.5], [86.1, 90.2, -0.2, 4.5], [92.4, 87.9, -0.2, 4.5], [93.3, 87.9, -0.2, 4.5], [92.4, 86.5, -0.2, 4.5], [89.3, 87.0, -0.5, 4.5], [87.9, 87.5, -0.2, 4.5], [63.4, 98.3, -0.2, 4.5], [69.3, 104.7, -0.5, 4.5], [72.5, 110.6, 0.0, 2.7], [80.2, 107.8, -0.5, 4.5], [77.5, 105.1, -0.5, 4.5], [72.0, 95.2, -0.5, 4.5], [67.1, 87.9, -0.2, 4.5], [81.6, 96.1, -0.2, 4.5], [80.2, 98.3, -0.5, 4.5], [80.2, 98.8, -0.5, 4.5], [78.8, 100.1, -0.2, 4.5], [76.6, 103.3, -0.5, 4.5], [53.0, 105.6, -0.5, 4.5], [73.0, 96.1, -0.5, 4.5], [68.4, 110.6, -0.2, 2.7], [94.7, 90.2, -0.5, 4.5], [82.0, 90.6, -0.5, 4.5], [52.6, 104.2, -0.2, 4.5], [57.1, 83.8, -0.2, 4.5], [58.5, 92.4, -0.5, 4.5], [66.2, 111.0, -0.5, 2.3], [61.6, 111.5, -0.5, 1.8], [63.9, 93.3, -0.5, 4.5], [50.8, 100.6, -0.2, 4.5], [63.9, 85.6, -0.5, 4.5], [74.3, 87.9, -0.2, 4.5], [52.1, 111.0, -0.2, 2.3], [53.0, 110.6, -0.2, 2.7], [93.8, 90.2, -0.5, 4.5], [51.7, 100.6, -0.2, 4.5], [44.4, 102.4, -0.2, 4.5], [78.4, 102.9, -0.5, 4.5], [80.2, 102.4, -0.5, 4.5], [81.1, 102.4, -0.5, 4.5], [73.0, 101.0, -0.5, 4.5], [53.0, 104.2, -0.5, 4.5], [110.0, 64.6, 0.0, 4.2], [110.0, 62.8, 0.0, 4.2], [110.0, 73.7, 0.0, 4.2], [110.0, 70.1, 0.0, 4.2], [110.0, 68.3, 0.0, 4.2], [109.4, 70.7, -0.3, 4.2], [55.3, 93.3, -0.2, 4.5], [56.2, 93.3, -0.2, 4.5], [77.0, 73.4, -0.2, 4.5], [87.5, 107.8, -0.5, 4.5], [83.4, 77.5, -0.2, 4.5], [51.7, 102.9, -0.2, 4.5], [73.0, 102.0, -0.5, 4.5], [78.4, 100.1, -0.5, 4.5], [76.6, 101.0, -0.5, 4.5], [71.1, 101.0, -0.5, 4.5], [53.0, 104.7, -0.5, 4.5], [52.1, 104.7, -0.5, 4.5], [58.0, 62.5, -0.2, 4.5], [58.0, 54.8, -0.2, 4.5], [68.4, 73.4, -0.5, 4.5], [56.6, 98.8, -0.5, 4.5], [56.6, 98.8, -0.5, 4.5], [53.5, 97.9, -0.2, 4.5], [57.5, 63.4, -0.5, 4.5], [57.5, 58.5, -0.5, 4.5], [56.6, 64.3, -0.5, 4.5], [54.8, 64.3, -0.5, 4.5], [64.3, 58.5, -0.2, 4.5], [45.8, 98.8, -0.5, 4.5], [72.0, 102.9, -0.5, 4.5], [74.8, 100.6, -0.5, 4.5], [86.1, 94.2, -0.2, 4.5], [92.4, 90.6, -0.2, 4.5], [93.3, 87.0, -0.2, 4.5], [73.4, 91.1, -0.2, 4.5], [50.8, 98.8, -0.2, 4.5], [73.4, 108.8, -0.2, 4.5], [73.0, 108.8, -0.5, 4.5], [61.6, 98.8, -0.2, 4.5], [57.5, 98.3, -0.5, 4.5], [56.6, 98.8, -0.5, 4.5]]),
+ roboter:Object.freeze([[31.3, 111.0, 0.2, 2.3], [32.2, 111.0, -0.2, 2.3], [31.7, 111.5, -0.5, 1.8], [31.3, 111.5, 0.2, 1.8], [32.6, 91.5, -0.2, 4.5], [27.6, 95.2, -0.5, 4.5], [58.0, 106.9, -0.2, 4.5], [51.7, 106.5, -0.2, 4.5], [42.6, 107.4, -0.2, 4.5], [91.1, 106.0, -0.5, 4.5], [92.9, 106.5, -0.5, 4.5], [75.7, 104.2, -0.5, 4.5], [77.9, 93.3, -0.2, 4.5], [92.9, 94.7, -0.5, 4.5], [92.9, 93.8, -0.5, 4.5], [92.4, 102.0, -0.2, 4.5], [92.9, 93.8, -0.5, 4.5], [75.2, 85.2, -0.2, 4.5], [51.7, 83.8, -0.2, 4.5], [66.2, 106.9, -0.2, 4.5], [41.7, 89.7, -0.2, 4.5], [62.1, 105.1, -0.5, 4.5], [64.8, 101.0, -0.5, 4.5], [48.9, 86.1, -0.2, 4.5], [48.5, 80.7, -0.5, 4.5], [70.7, 83.4, -0.2, 4.5], [70.7, 95.6, -0.2, 4.5], [70.2, 95.6, -0.5, 4.5], [70.2, 102.0, -0.5, 4.5], [38.1, 103.8, -0.2, 4.5], [52.6, 98.8, -0.2, 4.5], [66.2, 94.7, -0.2, 4.5], [72.0, 98.3, -0.5, 4.5], [77.5, 98.3, -0.5, 4.5], [77.9, 98.8, -0.2, 4.5], [31.7, 104.2, -0.2, 4.5], [64.8, 81.6, -0.5, 4.5], [63.4, 81.6, -0.2, 4.5], [81.6, 102.9, -0.2, 4.5], [58.0, 111.0, 0.5, 2.3], [54.8, 87.5, 0.0, 4.5], [40.8, 104.2, -0.2, 4.5], [44.4, 77.5, -0.2, 4.5], [64.8, 104.7, -0.5, 4.5], [65.7, 108.3, -0.5, 4.5], [61.2, 111.5, -0.2, 1.8], [55.3, 94.2, -0.2, 4.5], [31.7, 104.7, -0.2, 4.5], [38.1, 105.6, -0.2, 4.5], [48.0, 101.0, -0.2, 4.5], [48.5, 104.7, 0.0, 4.5], [75.2, 104.2, -0.2, 4.5], [70.2, 104.2, -0.5, 4.5], [58.5, 104.2, -0.5, 4.5], [74.8, 57.1, -0.5, 4.5], [87.9, 55.3, -0.2, 4.5], [87.9, 54.8, -0.2, 4.5], [79.3, 84.7, -0.5, 4.5], [44.9, 98.8, -0.5, 4.5], [43.5, 100.6, -0.2, 4.5], [59.4, 62.5, -0.5, 4.5], [81.1, 53.0, -0.5, 4.5], [72.5, 60.3, -0.2, 4.5], [74.3, 52.1, -0.2, 4.5], [44.0, 73.4, 0.0, 4.5], [27.2, 89.3, -2.5, 4.5], [62.5, 99.7, -0.2, 4.5], [77.9, 95.6, -0.2, 4.5], [77.9, 97.0, -0.2, 4.5], [66.2, 100.1, -0.2, 4.5], [55.7, 103.8, -0.5, 4.5], [38.1, 104.2, -0.2, 4.5], [48.5, 107.4, -0.5, 4.5], [48.0, 92.9, -0.2, 4.5], [49.8, 85.6, -0.2, 4.5], [57.1, 106.0, -0.2, 4.5], [60.7, 105.6, -0.2, 4.5], [58.0, 104.2, -0.2, 4.5], [53.9, 61.6, -0.5, 4.5], [63.9, 42.6, -0.5, 4.5], [67.5, 46.7, -0.5, 4.5], [67.1, 44.9, -0.2, 4.5], [61.6, 59.4, -0.2, 4.5], [31.3, 102.9, 0.0, 4.5], [63.9, 96.5, -0.5, 4.5], [77.9, 100.6, -0.2, 4.5], [87.9, 77.0, -0.2, 4.5], [80.7, 54.8, -0.2, 4.5], [85.6, 67.1, -0.5, 4.5], [59.8, 72.0, -0.2, 4.5], [45.3, 108.8, -0.2, 4.5], [61.6, 111.0, -0.5, 2.3], [54.8, 106.5, -0.5, 4.5], [54.4, 107.4, -0.2, 4.5], [54.4, 107.4, -0.2, 4.5], [55.7, 106.0, -0.5, 4.5]]),
+ samurai:Object.freeze([[59.8, 106.5, -0.2, 4.5], [61.6, 105.6, -0.2, 4.5], [61.2, 104.7, -0.5, 4.5], [62.1, 106.9, -0.5, 4.5], [61.6, 104.7, -0.2, 4.5], [56.6, 104.2, -0.5, 4.5], [75.2, 103.8, -0.2, 4.5], [74.8, 105.6, -0.5, 4.5], [75.2, 107.4, -0.2, 4.5], [74.8, 103.8, -0.5, 4.5], [75.2, 104.2, -0.2, 4.5], [72.5, 104.2, -0.2, 4.5], [81.6, 91.1, -0.2, 4.5], [80.2, 91.1, -0.5, 4.5], [79.8, 90.6, -0.2, 4.5], [77.5, 91.5, -0.5, 4.5], [88.8, 91.1, -0.2, 4.5], [69.3, 90.2, -0.5, 4.5], [71.6, 78.4, -0.2, 4.5], [73.9, 101.5, -0.5, 4.5], [74.8, 106.0, -0.5, 4.5], [70.2, 106.5, -0.5, 4.5], [70.7, 101.0, -0.2, 4.5], [66.2, 83.8, -0.2, 4.5], [67.5, 90.6, -0.5, 4.5], [77.0, 98.3, -0.2, 4.5], [81.6, 98.8, -0.2, 4.5], [81.1, 99.2, -0.5, 4.5], [81.6, 97.0, -0.2, 4.5], [64.8, 100.6, -0.5, 4.5], [75.7, 105.1, -0.5, 4.5], [76.1, 101.0, -0.2, 4.5], [61.6, 111.0, -0.5, 2.3], [89.7, 96.1, -0.7, 4.5], [95.2, 91.5, -0.2, 4.5], [82.9, 104.2, -0.5, 4.5], [77.9, 82.0, -0.2, 4.5], [84.7, 82.9, -0.5, 4.5], [86.5, 111.0, 0.2, 2.3], [72.5, 111.0, 0.0, 2.3], [90.6, 95.2, -0.2, 4.5], [80.7, 104.2, -0.2, 4.5], [76.6, 88.4, -0.5, 4.5], [60.7, 102.0, -0.2, 4.5], [65.7, 107.8, -0.5, 4.5], [57.5, 111.5, 0.2, 1.8], [95.2, 77.9, -0.2, 4.5], [81.6, 104.2, -0.7, 4.5], [59.4, 105.6, -0.5, 4.5], [65.7, 103.8, -0.5, 4.5], [81.6, 103.8, -0.2, 4.5], [81.1, 103.8, -0.5, 4.5], [80.7, 103.3, -0.2, 4.5], [50.3, 104.2, -0.5, 4.5], [110.1, 50.3, -0.5, 4.1], [110.6, 73.4, -0.2, 4.1], [110.1, 48.0, 0.0, 4.1], [68.0, 70.2, -0.2, 4.1], [70.2, 73.9, -0.5, 4.1], [72.5, 73.9, -0.2, 4.1], [53.5, 81.1, -0.2, 4.5], [70.2, 70.7, -0.5, 4.5], [86.1, 103.8, -0.2, 4.5], [89.7, 68.4, -0.2, 4.5], [87.0, 77.5, -0.2, 4.5], [77.5, 106.9, -0.5, 4.5], [72.5, 102.9, -0.2, 4.5], [81.6, 99.2, -0.2, 4.5], [77.0, 99.7, -0.2, 4.5], [63.9, 102.0, -0.5, 4.5], [63.0, 101.0, -0.5, 4.5], [48.5, 103.3, -0.5, 4.5], [63.4, 76.1, -0.2, 4.5], [67.5, 58.9, -0.5, 4.5], [67.5, 82.5, -0.5, 4.5], [64.8, 102.9, -0.5, 4.5], [63.9, 102.9, -0.5, 4.5], [60.7, 102.9, -0.2, 4.5], [65.7, 71.6, -0.5, 4.5], [66.6, 58.0, -0.5, 4.5], [60.3, 50.8, -0.5, 4.5], [60.7, 46.2, -0.2, 4.5], [57.1, 70.2, -0.2, 4.5], [54.8, 87.5, -0.5, 4.5], [77.5, 87.5, -0.5, 4.5], [87.9, 84.3, -0.2, 4.5], [85.6, 80.2, -0.5, 4.5], [83.4, 83.4, -0.2, 4.5], [87.9, 85.2, -0.2, 4.5], [72.5, 58.0, -0.2, 4.5], [57.1, 107.8, -0.2, 4.5], [57.1, 111.0, 0.0, 2.3], [56.2, 111.0, 0.0, 2.3], [58.0, 106.0, -0.2, 4.5], [57.5, 106.5, -0.5, 4.5], [56.2, 106.0, -0.2, 4.5]]),
+ waldlaeuferin:Object.freeze([[59.8, 104.2, -0.2, 4.5], [66.2, 107.8, -0.2, 4.5], [68.9, 103.8, -0.2, 4.5], [68.9, 103.8, -0.2, 4.5], [68.9, 106.9, -0.2, 4.5], [60.3, 104.2, -0.5, 4.5], [77.9, 103.8, -0.2, 4.5], [79.3, 104.7, -0.5, 4.5], [84.3, 104.7, -0.2, 4.5], [88.4, 104.2, -0.5, 4.5], [86.1, 102.9, -0.2, 4.5], [80.2, 104.2, -0.5, 4.5], [81.6, 92.4, -0.2, 4.5], [91.1, 93.8, -0.5, 4.5], [91.1, 82.5, -0.5, 4.5], [90.6, 93.3, -0.2, 4.5], [91.1, 92.9, -0.5, 4.5], [84.3, 82.9, -0.2, 4.5], [75.7, 84.3, -0.5, 4.5], [77.0, 85.2, -0.2, 4.5], [77.5, 92.4, -0.5, 4.5], [80.7, 104.2, -0.2, 4.5], [80.2, 105.1, -0.5, 4.5], [80.2, 82.5, -0.5, 4.5], [58.6, 102.1, 0.3, 4.2], [59.8, 100.9, -0.3, 4.2], [68.3, 102.1, 0.3, 4.2], [67.7, 102.1, 0.0, 4.2], [59.8, 107.5, -0.3, 4.2], [61.6, 107.5, 0.0, 4.2], [77.0, 92.4, -0.2, 4.5], [79.3, 95.2, -0.5, 4.5], [74.3, 111.5, 0.0, 1.8], [93.8, 90.2, -0.5, 4.5], [73.9, 101.0, -0.5, 4.5], [74.3, 104.2, -0.2, 4.5], [75.2, 72.0, -0.2, 4.5], [82.0, 82.9, 0.0, 4.5], [65.7, 111.5, -0.2, 1.8], [69.3, 111.5, 0.2, 1.8], [89.7, 106.5, -0.2, 4.5], [73.4, 103.8, -0.2, 4.5], [76.6, 79.3, -0.5, 4.5], [74.8, 111.5, 0.2, 1.8], [79.8, 111.0, 0.0, 2.3], [71.1, 111.0, -0.2, 2.3], [94.2, 90.6, -0.2, 4.5], [74.3, 104.2, -0.2, 4.5], [71.1, 96.1, -0.5, 4.5], [73.0, 111.5, -0.2, 1.8], [85.6, 111.0, -0.2, 2.3], [91.5, 111.0, 0.0, 2.3], [69.8, 111.5, 0.0, 1.8], [71.1, 111.0, -0.2, 2.3], [110.0, 37.5, 0.0, 4.2], [110.0, 44.1, 0.0, 4.2], [110.0, 36.2, 0.0, 4.2], [72.5, 78.5, 0.0, 4.2], [60.4, 73.7, 0.0, 4.2], [55.0, 73.7, -0.3, 4.2], [75.7, 79.3, -0.5, 4.5], [59.4, 77.0, -0.5, 4.5], [72.5, 79.8, -0.2, 4.5], [85.6, 102.4, -0.5, 4.5], [92.9, 63.4, -0.5, 4.5], [73.4, 103.8, -0.2, 4.5], [78.4, 105.1, -0.5, 4.5], [93.3, 102.4, -0.2, 4.5], [93.3, 102.4, -0.2, 4.5], [92.9, 102.4, -0.5, 4.5], [78.4, 102.9, -0.5, 4.5], [72.5, 110.6, 0.0, 2.7], [65.7, 77.9, -0.5, 4.5], [70.7, 69.8, -0.2, 4.5], [73.9, 75.2, -0.5, 4.5], [58.0, 98.3, -0.2, 4.5], [56.2, 97.4, -0.2, 4.5], [53.5, 97.4, -0.2, 4.5], [61.6, 79.8, -0.2, 4.5], [67.1, 63.0, -0.2, 4.5], [69.8, 53.0, -0.2, 4.5], [70.7, 55.7, -0.2, 4.5], [68.0, 87.5, -0.2, 4.5], [61.6, 104.7, -0.2, 4.5], [71.1, 93.8, -0.5, 4.5], [69.3, 92.4, -0.5, 4.5], [84.3, 83.4, -0.2, 4.5], [73.4, 79.8, -0.2, 4.5], [83.4, 93.8, -0.2, 4.5], [82.0, 84.3, -0.5, 4.5], [58.5, 101.0, -0.5, 4.5], [64.3, 107.4, -0.2, 4.5], [81.1, 107.8, -0.5, 4.5], [67.5, 100.1, -0.5, 4.5], [62.1, 101.0, -0.5, 4.5], [61.6, 102.0, -0.2, 4.5]]),
+ wikingerin:Object.freeze([[66.6, 104.7, -0.5, 4.5], [67.5, 104.7, -0.5, 4.5], [67.5, 104.7, -0.5, 4.5], [67.1, 104.7, -0.2, 4.5], [75.7, 104.2, -0.5, 4.5], [56.6, 104.2, -0.5, 4.5], [69.3, 105.6, -0.5, 4.5], [70.7, 106.9, -0.2, 4.5], [86.1, 102.9, -0.2, 4.5], [85.6, 104.7, -0.5, 4.5], [68.9, 104.2, -0.2, 4.5], [71.1, 104.2, -0.5, 4.5], [82.9, 92.4, 0.0, 4.5], [84.7, 92.0, -0.5, 4.5], [79.3, 91.5, -0.5, 4.5], [87.9, 91.5, -0.2, 4.5], [88.4, 92.0, -0.5, 4.5], [69.8, 92.0, -0.2, 4.5], [69.3, 85.2, -0.5, 4.5], [71.1, 98.3, -0.5, 4.5], [66.2, 106.0, -0.2, 4.5], [70.7, 102.9, -0.2, 4.5], [65.7, 100.1, 0.0, 4.5], [58.5, 87.9, -0.5, 4.5], [74.8, 92.4, -0.5, 4.5], [78.8, 93.8, -0.2, 4.5], [78.8, 97.4, -0.2, 4.5], [78.8, 98.8, -0.2, 4.5], [78.8, 103.8, -0.2, 4.5], [67.1, 103.8, -0.2, 4.5], [92.0, 97.0, -0.5, 4.5], [70.7, 111.0, 0.0, 2.3], [105.1, 90.6, -0.2, 4.5], [97.0, 80.2, -0.2, 4.5], [105.1, 102.9, -0.2, 4.5], [78.4, 102.9, -0.5, 4.5], [69.8, 87.9, -0.2, 4.5], [75.7, 92.0, -0.5, 4.5], [98.8, 111.5, 0.0, 1.8], [87.9, 111.5, 0.5, 1.8], [89.3, 78.8, 0.0, 4.5], [78.8, 103.8, -0.2, 4.5], [69.3, 79.3, -0.5, 4.5], [87.0, 87.0, -0.2, 4.5], [73.4, 111.0, 0.0, 2.3], [74.8, 111.0, -0.2, 2.3], [105.1, 79.3, -0.2, 4.5], [78.4, 100.6, -0.5, 4.5], [56.2, 106.5, -0.2, 4.5], [78.8, 95.2, -0.2, 4.5], [78.8, 106.0, -0.2, 4.5], [77.5, 106.9, -0.5, 4.5], [78.8, 106.5, -0.2, 4.5], [69.8, 103.8, -0.2, 4.5], [109.7, 64.3, -0.7, 4.1], [104.2, 28.1, -0.2, 4.1], [105.1, 29.9, -0.7, 4.1], [109.7, 54.8, -0.7, 4.1], [105.1, 31.7, -0.2, 4.1], [111.5, 76.6, -0.2, 4.1], [82.9, 103.8, -0.5, 4.5], [67.1, 95.2, -0.2, 4.5], [87.0, 91.5, -0.2, 4.5], [63.4, 111.0, 0.5, 2.3], [99.2, 70.2, -0.5, 4.5], [78.4, 102.0, -0.5, 4.5], [77.9, 104.7, -0.2, 4.5], [78.8, 100.6, -0.2, 4.5], [78.8, 100.6, -0.2, 4.5], [72.0, 101.5, -0.5, 4.5], [65.2, 104.7, -0.2, 4.5], [67.1, 106.5, -0.2, 4.5], [62.1, 82.9, -0.5, 4.5], [63.4, 68.9, -0.2, 4.5], [63.4, 68.0, -0.2, 4.5], [57.5, 96.5, -0.5, 4.5], [64.3, 95.6, -0.2, 4.5], [58.0, 98.3, -0.2, 4.5], [64.3, 78.8, -0.2, 4.5], [64.3, 56.6, -0.7, 4.5], [56.6, 66.6, -0.5, 5.0], [58.9, 66.6, -0.2, 4.5], [71.6, 76.6, -0.2, 4.5], [71.6, 102.0, -0.2, 4.5], [72.0, 92.0, -0.5, 4.5], [85.6, 91.1, -0.5, 4.5], [88.4, 62.1, -0.5, 4.5], [85.2, 70.7, -0.2, 4.5], [73.0, 94.7, -0.5, 4.5], [76.6, 87.0, -0.5, 4.5], [70.2, 103.8, -0.5, 4.5], [71.1, 111.0, 0.2, 2.3], [71.6, 111.0, 0.0, 2.3], [66.6, 100.6, -0.5, 4.5], [67.1, 100.1, -0.2, 4.5], [65.2, 98.8, -0.2, 4.5]]),
 });
 export const HAND_ANCHOR=Object.freeze({astronaut:Object.freeze([31.4, -86.4]),bollec:Object.freeze([48.3, -77.3]),can:Object.freeze([38.1, -77.3]),cowboy:Object.freeze([47.1, -67.1]),cyberpunk:Object.freeze([22.4, -64.0]),detektiv:Object.freeze([35.0, -81.6]),eduard:Object.freeze([45.3, -58.6]),leon:Object.freeze([30.0, -70.0]),magierin:Object.freeze([43.5, -70.7]),marek:Object.freeze([38.7, -83.4]),mori:Object.freeze([42.3, -85.2]),ninja:Object.freeze([45.9, -79.1]),piratin:Object.freeze([38.0, -72.0]),rennfahrerin:Object.freeze([46.5, -70.7]),ritter:Object.freeze([36.0, -64.0]),roboter:Object.freeze([26.4, -62.3]),samurai:Object.freeze([36.0, -70.0]),waldlaeuferin:Object.freeze([32.0, -60.0]),wikingerin:Object.freeze([31.4, -65.7])});
 // online-130 Grab-Semantik: Zellen 66-71 je Charakter als
@@ -2355,6 +846,16 @@ export function frameForState(charId,state='idle',t=0,progress=null,ballSpin=nul
  const fps=LEON_ANIM_FPS[state]||LEON_ANIM_FPS.default;
  let u;
  if(progress!=null&&Number.isFinite(progress))u=Math.max(0,Math.min(.999,progress))*seq.length;
+ else if((state==='idle'||state==='ladder')&&seq.length>2){
+  // online-165: mehr Bilder fluessig - Ping-Pong 0..5..1
+  // (10 Schritte) statt Sprung 5->0 im Loop.
+  const cyc=2*seq.length-2;
+  const v=((t*fps)%cyc+cyc)%cyc;
+  const i=Math.floor(v)%cyc;
+  const idx=i<seq.length?i:cyc-i;
+  const nxt=i+1<seq.length?i+1:(i+1<cyc?cyc-(i+1):0);
+  return (v-i>=ATLAS_HOLD_STEAL.holdUntil)?seq[nxt]:seq[idx];
+ }
  else u=((t*fps)%seq.length+seq.length)%seq.length;
  const i=Math.floor(u)%seq.length;
  // online-136: Hold-Steal darf keine Phasengrenze der
@@ -2437,109 +938,9 @@ export function atlasFrameHoldSteal(bl) {
     bl.next !== undefined) ? bl.next : bl.frame;
 }
 
-// online-115 separate FX-Assets (Wirbel/Laser/Blitz/Flamme/
-// Speedlines/Charge/Hit-Spark/Rauch), NICHT in Charakter-
-// Frames gebacken, durch Angriff/Zustand getriggert.
-export const FX_ASSETS=Object.freeze({src:`assets/fx.webp?v=${ASSET_VERSION}`,cols:4,rows:2,
- names:Object.freeze(['whirl','laser','lightning','flame','speedlines','charge','hitspark','smoke']),
- trigger:Object.freeze({upwhirl:'whirl',sidewhirl:'whirl',ball:'whirl',neutralkick:'speedlines',ftilt:'laser',
-  uppercut:'lightning',upswing:'flame',slide:'speedlines',pound:'flame',grab:'laser',
-  charge:'charge',fire:'charge',rocket:'flame',bomb:'hitspark',hurt:'hitspark',
-  launch:'smoke',ko:'lightning',dodge:'speedlines',sprint:'speedlines'})});
-let _fx=null; function fxImg(){if(typeof Image==='undefined')return null;
- if(!_fx){_fx={img:new Image(),ok:false};_fx.img.onload=()=>{_fx.ok=true;};_fx.img.src=FX_ASSETS.src;}
- return _fx.ok?_fx.img:null;}
-export function fxForState(state){return null;} // online-115 Leon: erst nur Koerper, keine Effekte
-function drawFxAsset(ctx,P){const name=fxForState(P.animState);if(!name)return;
- const img=fxImg();if(!img)return;const i=FX_ASSETS.names.indexOf(name);
- const f=P.f||1,t=P.t||0,s=92+Math.sin(t*18)*8;
- ctx.save();ctx.translate(P.cx+f*34,P.y+52);ctx.scale(f,1);
- ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.9;
- ctx.rotate(name==='whirl'?t*9:0);
- ctx.drawImage(img,(i%4)*256,Math.floor(i/4)*256,256,256,-s/2,-s/2,s,s);
- ctx.restore();}
-export const CLOTH_PHYSICS = Object.freeze({
-  solver:'verlet', gravity:0.55, damping:0.92, windFromMotion:true,
-  perChar:Object.freeze({
-    leon:{cloth:'cape',color:'#16283f',len:52,hair:null},
-    mori:{cloth:'cables',color:'#111827',len:34,hair:null},
-    can:{cloth:'fur',color:'#5b4632',len:26,hair:null},
-    marek:{cloth:null,color:'#3d4a26',len:0,hair:null},
-    bollec:{cloth:'hoodie',color:'#1e3a8a',len:24,hair:null},
-    eduard:{cloth:null,color:'#7f1d2d',len:0,hair:'#ff2e2e'},
-    astronaut:{cloth:'hose',color:'#8fb6d9',len:30,hair:null},
-    ninja:{cloth:'scarf',color:'#b91c1c',len:44,hair:null},
-    cowboy:{cloth:'poncho',color:'#4a2f18',len:48,hair:null},
-    waldlaeuferin:{cloth:'cloak',color:'#14532d',len:46,hair:'#8a4b2a'},
-    piratin:{cloth:'coat',color:'#7f1d3d',len:50,hair:'#3a2318'},
-    ritter:{cloth:'cape',color:'#1e3a8a',len:54,hair:null},
-    roboter:{cloth:'cables',color:'#0f766e',len:28,hair:null},
-    magierin:{cloth:'robe',color:'#4c2a85',len:56,hair:'#c4b5fd'},
-    samurai:{cloth:'flag',color:'#22365c',len:42,hair:null},
-    wikingerin:{cloth:'furcloak',color:'#134e4a',len:46,hair:'#b45309'},
-    detektiv:{cloth:'coat',color:'#1f2937',len:52,hair:null},
-    rennfahrerin:{cloth:null,color:'#b91c1c',len:0,hair:null},
-    cyberpunk:{cloth:null,color:'#10121a',len:0,hair:'#ff2e88'},
-  })});
-export const ARMOR_PHYSICS = Object.freeze({
-  plates:'banded-lag', jointGaps:true, weightLag:true,
-  specularSweep:true, sakuraiSilhouette:true,
-  weight:Object.freeze({leon:1.1,mori:0.8,can:1.15,marek:1.0,
-    bollec:0.75,eduard:1.3,astronaut:0.9,ninja:0.6,cowboy:0.85,
-    waldlaeuferin:0.65,piratin:0.8,ritter:1.25,roboter:1.1,
-    magierin:0.7,samurai:1.05,wikingerin:1.1,detektiv:0.85,
-    rennfahrerin:0.7,cyberpunk:0.8})});
-const _clothState = new Map();
-// Verlet-Kette: Punkt 0 am Anker, Rest folgt mit Traegheit,
-// Schwerkraft und Wind entgegen der Eigenbewegung.
-function clothChain(key, ax, ay, len, windX, windY, t) {
-  let s = _clothState.get(key);
-  const n = 7, seg = len / n;
-  if (!s || Math.hypot(s.px - ax, s.py - ay) > 160) {
-    s = { pts:Array.from({length:n+1},(_,i)=>({x:ax,y:ay+i*seg,ox:ax,oy:ay+i*seg})), px:ax, py:ay };
-    _clothState.set(key, s);
-  }
-  const vx = ax - s.px, vy = ay - s.py; s.px = ax; s.py = ay;
-  const pts = s.pts; pts[0].x = ax; pts[0].y = ay;
-  for (let i = 1; i <= n; i++) {
-    const p = pts[i];
-    const nx = p.x + (p.x - p.ox) * CLOTH_PHYSICS.damping
-      - vx * 0.55 + windX + Math.sin(t * 6 + i * 1.3) * 0.12;
-    const ny = p.y + (p.y - p.oy) * CLOTH_PHYSICS.damping
-      + CLOTH_PHYSICS.gravity - vy * 0.35 + windY;
-    p.ox = p.x; p.oy = p.y; p.x = nx; p.y = ny;
-  }
-  for (let k = 0; k < 3; k++) for (let i = 1; i <= n; i++) {
-    const a = pts[i-1], b = pts[i];
-    let dx = b.x - a.x, dy = b.y - a.y;
-    const d = Math.hypot(dx, dy) || 1, diff = (d - seg) / d;
-    b.x -= dx * diff; b.y -= dy * diff;
-  }
-  return pts;
-}
-function drawClothRibbon(ctx, pts, w0, color) {
-  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (let i = 0; i < pts.length - 1; i++) {
-    const k = i / (pts.length - 1);
-    ctx.strokeStyle = shade(color, -0.25 + k * 0.35);
-    ctx.globalAlpha = 0.96 - k * 0.25;
-    ctx.lineWidth = Math.max(1.5, w0 * (1 - k * 0.75));
-    ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y);
-    ctx.lineTo(pts[i+1].x, pts[i+1].y); ctx.stroke();
-    // Faltenlicht auf dem Stoff
-    ctx.strokeStyle = 'rgba(255,255,255,.20)';
-    ctx.lineWidth = Math.max(0.7, w0 * 0.22 * (1 - k));
-    ctx.beginPath();
-    ctx.moveTo(pts[i].x - 1.5, pts[i].y);
-    ctx.lineTo(pts[i+1].x - 1.5, pts[i+1].y); ctx.stroke();
-  }
-  ctx.restore();
-}
 let _tintCanvas = null; // gepooltes Tint-Offscreen (Perf)
 function drawRenderCharacter(ctx, P, img) {
   const d = P.design, f = P.f || 1, t = P.t || 0;
-  const cloth = CLOTH_PHYSICS.perChar[d.id] || {};
-  const weight = ARMOR_PHYSICS.weight[d.id] || 1;
   const lean = Math.atan2(P.shoulder.x - P.hip.x,
     Math.max(8, P.hip.y - P.shoulder.y)) * 0.55
     + (P.headTilt || 0) * 0.25;
@@ -2554,50 +955,21 @@ function drawRenderCharacter(ctx, P, img) {
   const model = modelBoxFor(d.id, P.animState || 'idle', _frame);
   const _ss=P.spriteScale||1; const H = model.drawH*_ss, W = (atlas ? model.drawW : model.fallbackDrawW)*_ss;
   // Slide-Frame liegt schon im Atlas; keine doppelte Rotation.
-  const slideRot = (P.slide && !atlas) ? -f * 1.32 * (P.slide.blend ?? 1) : 0;
   // Fussanker exakt: Inhalts-Unterkante auf der Physik-
   // Unterkante (P.feetY = y+h aus basic.js), kein Bob/Gait-
   // Versatz mehr, der Fuesse schweben/sinken liess. Lean
   // rotiert um diesen Anker, Fuesse bleiben stehen.
   const anchorY = Number.isFinite(P.feetY) ? P.feetY
     : Math.max(...P.legs.map(l => l.foot.y)) + 3;
-  // Stoff/Haar ZUERST (hinter dem Koerper), Physik-Anker an
-  // Schulter/Kopf, Wind aus Bewegung + Blickrichtung.
-  const key = d.id + ':' + (d.player ?? 0);
-  const sideFace = P.turn?.sideFace || f;
-  const turnShrink = P.turn?.active ? Math.abs(P.turn.scaleX) : 1;
-  if (cloth.len > 0 && !atlas) {
-    const pts = clothChain(key + ':cloth', P.cx - sideFace * 9 * turnShrink,
-      P.y + 30 + (P.drop || 0), cloth.len, -f * (0.25 + lunge * 0.8),
-      P.slide ? -0.4 : 0, t);
-    drawClothRibbon(ctx, pts, cloth.cloth === 'scarf' ? 7 : 15, cloth.color);
-  }
-  if (cloth.hair && !atlas) {
-    for (const s of [-1, 1]) {
-      const pts = clothChain(key + ':hair' + s, P.cx + s * 5 * turnShrink,
-        P.y + 12 + (P.drop || 0), 30, -f * 0.35, 0, t + s);
-      drawClothRibbon(ctx, pts, 4.5, cloth.hair);
-    }
-  }
   // Koerper in lokalen Koordinaten (0,0 = Bildmitte unten).
-  const drawBody = (g) => {
-    if (atlas) { // ganzes Frame als EIN Koerper, kein Band-Slicing
-      const frame = _frame; // Draw=Hurtbox-Frame, Grab-Pose je Charakter
-      g.drawImage(atlas, (frame % 8) * atlasCell,
-        Math.floor(frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
-    } else {
-      const bands = [0, 0.13, 0.30, 0.47, 0.62, 0.78, 0.90, 1];
-      for (let i = 0; i < bands.length - 1; i++) {
-        const y0 = bands[i], y1 = bands[i + 1];
-        const lag = Math.sin(t * 7 - i * 1.15) * 0.9 * weight
-          - lean * 26 * weight * (1 - y0) + lunge * f * 2.2 * (1 - y0);
-        const gap = Math.sin(t * 7 - i * 1.15) * 0.35 * weight;
-        g.drawImage(img, 0, y0 * img.height, img.width,
-          (y1 - y0) * img.height + 2,
-          -W / 2 + lag, -H + y0 * H + gap, W, (y1 - y0) * H + 1.5);
-      }
-    }
+  const drawBody = (g) => { // ganzes Frame als EIN Koerper
+    const frame = _frame; // Draw=Hurtbox-Frame, Grab-Pose je Charakter
+    g.drawImage(atlas, (frame % 8) * atlasCell,
+      Math.floor(frame / 8) * atlasCell, atlasCell, atlasCell, -W / 2, -H, W, H);
   };
+  // online-165: Lasso-Coil HINTER dem Koerper (war davor und
+  // verdeckte Huefte/Bein), Griff ragt seitlich heraus.
+  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
   ctx.save();
   // Hitbox = Sprite (online-136): Atlas-Frame exakt auf der
   // Hurtbox-Mitte/Fussanker, kein Lean-Versatz, keine Lunge-
@@ -2605,9 +977,7 @@ function drawRenderCharacter(ctx, P, img) {
   // das Bild bis ~15 px neben die gemessene Frame-Box.
   // Lean/Lunge stehen schon in den Posen selbst. Nur der
   // Rig-/Band-Fallback (vor Atlas-Load) behaelt sie.
-  ctx.translate(P.cx + (atlas ? 0 : f * lunge * 7),
-    anchorY + (atlas ? model.bottomGap : model.fallbackBottomGap));
-  ctx.rotate((atlas ? 0 : lean) + slideRot);
+  ctx.translate(P.cx, anchorY + model.bottomGap);
   ctx.scale(f, 1);
   if (P.tint > 0 && typeof document !== 'undefined') {
     // Tint-Bug-Fix (Audit A): source-atop nur auf einem
@@ -2635,8 +1005,6 @@ function drawRenderCharacter(ctx, P, img) {
     drawBody(ctx);
   }
   ctx.restore();
-  drawFxAsset(ctx,P);
-  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, t, P.whipGlow || 0);
   // Griff nur einmal: basic.js zeichnet ihn am Seilstart in der Hand (online-125).
   if (P.canDraw && P.drinkArm) P.canDraw(P.drinkArm.hand);
   return true;
@@ -2647,159 +1015,6 @@ export function drawCharacterBody(ctx, P) {
   // Kein altes Rig-/Standbild-Fallback mehr: Atlas wird
   // geladen, bis dahin bleibt die Stelle leer statt alt.
   if (atlasImg(P.design.id)) { drawRenderCharacter(ctx, P, null); return; }
-}
-function drawSlideBody(ctx, P) {
-  // Slide-Pose (Leon): Character liegt seitlich auf dem Boden,
-  // Beine ausgestreckt nach vorne, ein Bein angewinkelt mit
-  // Fuss auf dem Boden (Oberschenkel hoch, Schienbein runter,
-  // Dreieck), Kopf auf einem Arm abgestuetzt, Blick zum
-  // Spieler, andere Hand auf dem Oberschenkel, Ellenbogen
-  // Richtung Decke. Alles eigene Glieder, kein Overlay.
-  const d = P.design, f = P.f, S = P.slide;
-  // Ausgestrecktes Bein hinten (dunkler = Tiefe)
-  limbArmor(ctx, S.hip, S.extKnee, 14.5, 13,
-    shade(d.armor, -0.22), null, { texture:true, design:d });
-  limbArmor(ctx, S.extKnee, S.extFoot, 13, 10.5,
-    shade(d.armor2, -0.25), null, { design:d, slot:'secondary' });
-  boot(ctx, S.extFoot, f, d);
-  // Arm-Tiefe auch im Slide (Leon 2026-12-29): Animation
-  // des hinteren Arms laeuft hinter dem Koerper, die des
-  // vorderen vor dem Koerper; Umdrehen tauscht beide.
-  // Stuetz-Arm = Kanone, oberer Arm = Greifhand.
-  const grabBehind = armDepthOrder(f)[0] === 'grab';
-  const drawSupportArm = () => { // Kanonenarm, Hand am Kopf
-    limbArmor(ctx, S.supportShoulder, S.supportElbow, 15, 13,
-      grabBehind ? d.armor : shade(d.armor, -0.2),
-      grabBehind ? d.trim : null, { texture: !grabBehind, design:d });
-    drawCannon(ctx, S.supportElbow, S.supportHand, d);
-    drawShoulder(ctx, S.supportShoulder.x, S.supportShoulder.y, d,
-      grabBehind, f);
-  };
-  const drawTopArm = () => { // Greifhand auf Oberschenkel
-    limbArmor(ctx, S.shoulder, S.topElbow, 13.5, 11.5,
-      shade(d.armor, grabBehind ? -0.2 : -0.08),
-      grabBehind ? null : d.trim, { texture: grabBehind, design:d });
-    limbArmor(ctx, S.topElbow, S.topHand, 11.5, 10,
-      shade(d.armor2, grabBehind ? -0.12 : 0), null, { design:d, slot:'secondary' });
-    gauntlet(ctx, S.topHand, f, d, { action:'slide', t:P.t,
-      wristBend: f * 0.12 }, S.topElbow);
-    drawShoulder(ctx, S.shoulder.x, S.shoulder.y, d, !grabBehind, f);
-  };
-  if (grabBehind) drawTopArm(); else drawSupportArm();
-  // Liegender Torso entlang der Wirbelsaeule Huefte->Schulter
-  const hip = S.hip, sh = S.shoulder;
-  const ang = Math.atan2(sh.y - hip.y, sh.x - hip.x);
-  const nx = Math.cos(ang + Math.PI / 2), ny = Math.sin(ang + Math.PI / 2);
-  const torsoPt = (t, w) => ({ x: hip.x + (sh.x - hip.x) * t + nx * w,
-    y: hip.y + (sh.y - hip.y) * t + ny * w });
-  const t00 = torsoPt(0, -13), t01 = torsoPt(0, 13);
-  const t10 = torsoPt(1, 15), t11 = torsoPt(1, -15);
-  plate(ctx, [[t00.x,t00.y],[t01.x,t01.y],[t10.x,t10.y],[t11.x,t11.y]],
-    d.under, { rivets:false, material:materialForDesign(d,'under') });
-  const c00 = torsoPt(0.35, -14), c01 = torsoPt(0.35, 14);
-  const c10 = torsoPt(1, 16), c11 = torsoPt(1, -16);
-  plate(ctx, [[c00.x,c00.y],[c01.x,c01.y],[c10.x,c10.y],[c11.x,c11.y]],
-    d.armor, { material:materialForDesign(d) });
-  const belt0 = torsoPt(0.02, -14), belt1 = torsoPt(0.02, 14);
-  const belt2 = torsoPt(0.22, 13), belt3 = torsoPt(0.22, -13);
-  plate(ctx, [[belt0.x,belt0.y],[belt1.x,belt1.y],
-    [belt2.x,belt2.y],[belt3.x,belt3.y]], d.armor2, { rivets:false, material:materialForDesign(d,'secondary') });
-  const core = torsoPt(0.72, 0);
-  ctx.fillStyle = alpha(d.light, 0.30);
-  ctx.beginPath(); ctx.arc(core.x, core.y, 9.5, 0, 7); ctx.fill();
-  disc(ctx, core.x, core.y, 6.4, shade(d.armor2, 0.15), null);
-  drawEmblem(ctx, d.emblem, core.x, core.y, d);
-  ctx.strokeStyle = d.trim; ctx.lineWidth = 2.2;
-  ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-  const strip0 = torsoPt(0.25, -13), strip1 = torsoPt(0.95, -15);
-  ctx.beginPath(); ctx.moveTo(strip0.x, strip0.y);
-  ctx.lineTo(strip1.x, strip1.y); ctx.stroke(); ctx.shadowBlur = 0;
-  drawFxAsset(ctx,P);
-  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, S.hip, f, P.t, P.whipGlow || 0);
-  // Kopf: Blick zum Spieler (Visier frontal), auf Arm gestuetzt
-  drawHead(ctx, { ...P, cx: S.head.x - f * 2, y: S.head.y - 11,
-    drop: 0, headTilt: 0 });
-  // Angewinkeltes Bein vorne: Dreieck, Fuss auf dem Boden
-  limbArmor(ctx, S.hip, S.bentKnee, 16, 13, d.armor, d.trim, { design:d });
-  limbArmor(ctx, S.bentKnee, S.bentFoot, 13, 10.5, d.armor2, d.trim, { design:d });
-  boot(ctx, S.bentFoot, f, d);
-  // Vorderer Arm zuletzt, vor Koerper/Kopf (Leon)
-  if (grabBehind) drawSupportArm(); else drawTopArm();
-  // Rim-Light in Spielerfarbe entlang der liegenden Silhouette
-  ctx.save();
-  ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(S.head.x - f * 12, S.head.y - 10);
-  ctx.quadraticCurveTo(sh.x, sh.y - 16, hip.x, hip.y - 14);
-  ctx.stroke(); ctx.restore();
-}
-function drawCharacterBodyDirect(ctx, P) {
-  const d = P.design, f = P.f;
-  if (P.slide) { drawSlideBody(ctx, P); return; }
-  if (d.id === 'mori') drawMoriChair(ctx, P);
-  drawPack(ctx, P);
-  // Hinteres Bein (dunkler = Tiefe), vorderes Bein
-  const legs = [...P.legs].sort((a, b) => a.side - b.side);
-  for (const leg of legs) {
-    const front = leg.side > 0;
-    limbArmor(ctx, P.hip, leg.knee, front ? 16 : 14.5, 13,
-      front ? d.armor : shade(d.armor, -0.22), front ? d.trim : null,
-      { texture: !front, design:d });
-    limbArmor(ctx, leg.knee, leg.foot, 13, 10.5,
-      front ? d.armor2 : shade(d.armor2, -0.25), front ? d.trim : null, { design:d, slot:'secondary' });
-    boot(ctx, leg.foot, f, d);
-  }
-  // Arm-Tiefe je Blickrichtung (Leon 2026-12-29): Greifarm
-  // hinter dem Koerper, Kanone vorne; beim Umdrehen tauschen
-  // beide Arme die Tiefe. Nie beide auf derselben Seite.
-  const grabBehind = armDepthOrder(f)[0] === 'grab';
-  const drawGrabArm = () => { // andere Cyborg-Hand, eigener Arm
-    if (!P.backArm) return;
-    drawShoulder(ctx, P.backShoulder.x, P.backShoulder.y, d, !grabBehind, f);
-    limbArmor(ctx, P.backShoulder, P.backArm.elbow, 13.5, 11.5,
-      shade(d.armor, grabBehind ? -0.2 : -0.05), grabBehind ? null : d.trim,
-      { texture: grabBehind, design:d });
-    limbArmor(ctx, P.backArm.elbow, P.backArm.hand, 11.5, 10,
-      shade(d.armor2, grabBehind ? -0.12 : 0), null, { design:d, slot:'secondary' });
-    gauntlet(ctx, P.backArm.hand, f, d, P.handPose || { action:'idle', t:P.t }, P.backArm.elbow);
-  };
-  const drawCannonArm = () => { // Oberarm-Panzer + Rohr
-    drawShoulder(ctx, P.shoulder.x, P.shoulder.y, d, grabBehind, f);
-    limbArmor(ctx, P.shoulder, P.cannon.elbow, 15, 13,
-      grabBehind ? d.armor : shade(d.armor, -0.2),
-      grabBehind ? d.trim : null, { texture: !grabBehind, design:d });
-    drawCannon(ctx, P.cannon.elbow, P.cannon.hand, d);
-  };
-  const drawDrinkArm = () => { // Trinken: Greifarm fuehrt
-    if (!P.drinkArm) return;
-    drawShoulder(ctx, P.drinkArm.shoulder.x, P.drinkArm.shoulder.y, d, !grabBehind, f);
-    limbArmor(ctx, P.drinkArm.shoulder, P.drinkArm.elbow, 13, 11,
-      shade(d.armor, -0.1), d.trim, { design:d });
-    limbArmor(ctx, P.drinkArm.elbow, P.drinkArm.hand, 11, 9.5, d.armor2, null, { design:d, slot:'secondary' });
-    if (P.canDraw) P.canDraw(P.drinkArm.hand);
-    gauntlet(ctx, P.drinkArm.hand, f, d, { action:'drink', phase:P.drinkPhase || 0.5, t:P.t, wristBend: f * 0.15 }, P.drinkArm.elbow);
-  };
-  // Hinterer Arm zuerst (Torso/Kopf verdecken seine Wurzel),
-  // dann Koerper, dann vorderer Arm. Trinkarm = Greifarm-Tiefe.
-  if (grabBehind) { drawGrabArm(); drawDrinkArm(); }
-  else drawCannonArm();
-  drawTorso(ctx, P);
-  if (P.miniVariant) drawMiniEnemyHead(ctx, P); else drawHead(ctx, P);
-  // Peitsche an der Huefte (alle Charaktere, ueberall):
-  // nur weg, solange die Hand sie ausgeworfen haelt.
-  drawFxAsset(ctx,P);
-  if (P.whipState !== 'thrown') drawLaserWhipCoil(ctx, P.hip, f, P.t, P.whipGlow || 0);
-  if (grabBehind) drawCannonArm();
-  else { drawGrabArm(); drawDrinkArm(); }
-  // Rim-Light in Spielerfarbe an der Silhouette (Lesbarkeit)
-  ctx.save();
-  ctx.strokeStyle = alpha(d.trim, 0.55); ctx.lineWidth = 2;
-  ctx.shadowColor = d.trim; ctx.shadowBlur = 0;
-  ctx.beginPath();
-  ctx.moveTo(P.cx - f * 16, P.y + 26 + P.drop);
-  ctx.quadraticCurveTo(P.cx - f * 19, P.y + 48 + P.drop,
-    P.cx - f * 12, P.hip.y + 6);
-  ctx.stroke(); ctx.restore();
 }
 // Trim-Silhouette fuer Render-Portraits (Runde 2B): Das
 // Renderbild hat keine Rig-Lichtstreifen, die Spielerfarbe
@@ -2857,18 +1072,21 @@ function atlasFrameCanvas(id,frame=0){
   if(!c){ const cell=atlasCellFor(id); c=document.createElement('canvas');
     c.width=cell; c.height=cell;
     c.getContext('2d').drawImage(atlas,(frame%8)*cell,Math.floor(frame/8)*cell,cell,cell,0,0,cell,cell);
-    if(_atlasFrameCanvases.size>38)_atlasFrameCanvases.clear();
+    if(_atlasFrameCanvases.size>228)_atlasFrameCanvases.clear(); // 19x12 Frames
     _atlasFrameCanvases.set(key,c); }
   return c;
+}
+export function portraitFrameFor(id, t = 0) {
+  return frameForState(id, 'idle', t);
 }
 export function drawPortrait(ctx, id, playerId, x, y, scale, t = 0) {
   const d = charArt(id, playerId);
   const pers = charAnimFor(id);
-  // online-164: Portrait = Atlas-Idle-Frame (dieselbe Textur
-  // wie im Spiel, quadratisch/uniform, kein Standbild-Einzel-
-  // bild mit falschem Seitenverhaeltnis daneben/darueber).
-  // Atlas-Idle: sichtbarer Inhalt gleich hoch normiert.
-  const _af = atlasFrameCanvas(d.id, 0);
+  // online-165: Portrait ANIMIERT - Idle-Sequenz (Ping-Pong)
+  // aus dem Atlas statt Standbild Frame 0, plus Idle-Bob.
+  // Caller zeichnen laufend neu (menus.js Portrait-Ticker).
+  const _af = atlasFrameCanvas(d.id, portraitFrameFor(d.id, t)) ||
+    atlasFrameCanvas(d.id, 0);
   if (_af) {
     const S = 116 * scale;
     const bobA = pers.idleBob * (0.5 + 0.5 *
@@ -3139,7 +1357,7 @@ function skyAsset(name) {
   if (typeof Image === 'undefined') return null;
   if (!skyAssets[name]) {
     const img = new Image();
-    img.src = new URL('../assets/sky/' + name + '.png', import.meta.url).href;
+    img.src = new URL('../assets/sky/' + name + '.png?v=' + ASSET_VERSION, import.meta.url).href;
     skyAssets[name] = img;
   }
   const img = skyAssets[name];
@@ -6293,7 +4511,7 @@ function photoAsset(kind) {
   if (!photoAssets[kind]) {
     const img = new Image();
     img.decoding = 'async';
-    img.src = new URL('../assets/bg/' + kind + '.webp', import.meta.url).href;
+    img.src = new URL('../assets/bg/' + kind + '.webp?v=' + ASSET_VERSION, import.meta.url).href;
     photoAssets[kind] = img;
   }
   const img = photoAssets[kind];
@@ -6314,7 +4532,7 @@ export function matchAssetSrcs(deco, characters) {
   const kind = DECO_KIND[deco] ||
     (PHOTO_BG_KINDS.includes(deco) ? deco : null);
   if (kind && PHOTO_BG_KINDS.includes(kind))
-    srcs.push('assets/bg/' + kind + '.webp');
+    srcs.push('assets/bg/' + kind + '.webp?v=' + ASSET_VERSION);
   for (const id of new Set(characters || [])) {
     if (!CHAR_ART[id]) continue;
     srcs.push(atlasFor(id).src);
@@ -7153,7 +5371,7 @@ function fragileBlockImage() {
   if (!fragileAtlas) {
     fragileAtlas = new Image();
     fragileAtlas.decoding = 'async';
-    fragileAtlas.src = new URL('../assets/blocks/fragile.webp',
+    fragileAtlas.src = new URL('../assets/blocks/fragile.webp?v=' + ASSET_VERSION,
       import.meta.url).href;
   }
   return fragileAtlas.complete && fragileAtlas.naturalWidth
@@ -7879,4 +6097,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-164',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-165',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

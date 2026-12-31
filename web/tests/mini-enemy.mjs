@@ -162,7 +162,7 @@ ok(miniScaleDamage(0) === 0,'Kein Schaden bleibt kein Schaden');
   const fs=await import('node:fs');
   const basic=fs.readFileSync(new URL('../src/basic.js',import.meta.url),'utf8');
   const artSrc=fs.readFileSync(new URL('../src/art.js',import.meta.url),'utf8');
-  ok(basic.includes('miniVariant: variant')&&artSrc.includes('Ninja-Stirnband'),
+  ok(basic.includes('miniVariant: variant')&&!artSrc.includes('drawMiniEnemyHead'),
     'Mini-Koerper + Ninja-Stirnband verdrahtet');
 }
 

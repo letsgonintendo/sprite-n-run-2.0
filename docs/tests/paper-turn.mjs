@@ -4,7 +4,6 @@ import { makeState, step, PAPER_TURN_SPEC, paperTurnVisual,
   startPaperTurn, dodgeVisual, footballVisual, moveVisualCue,
   tryGrab, gaitLeg, WHOLE_BODY_TURN, wholeBodyTurnProject,
   wholeBodyTurnState } from '../src/basic.js';
-import { LEON_TURN_RIG, leonDepthOrder, leonFrontArm } from '../src/art.js';
 import { stateChecksum } from '../src/online.js';
 const idle={left:false,right:false,up:false,down:false,jump:false,
   jumpPressed:false,quick:false,quickPressed:false,special:false,
@@ -113,8 +112,6 @@ for(const needle of ['leicht transparent','fast weiß','Paper-Drehung',
   ok(b.side==='B'&&b.sideFace===-1&&b.mirroredOtherHalf,'Seite B: gespiegelte andere Haelfte');
   ok(b.frontArm==='grabArm'&&b.backArm==='cannonArm','hinterer Arm kommt vorne');
   ok(a.depthOrder[1]==='grabArm'&&b.depthOrder.at(-1)==='grabArm','Tiefenreihenfolge kehrt sich um');
-  ok(leonFrontArm(a)==='cannonArm'&&leonFrontArm(b)==='grabArm','Leon Rig Armtausch');
-  ok(leonDepthOrder(b)===LEON_TURN_RIG.depthOrder.B,'Leon Seite B Reihenfolge');
   ok(WHOLE_BODY_TURN.depthOrder.A.length===10,'alle Teile in Drehung');
   // Projektion um gemeinsame Achse: hinterer Punkt (z<0)
   // ist nach halber+ Drehung vorne, x wechselt Seite

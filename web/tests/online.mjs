@@ -537,89 +537,9 @@ console.log(`online.mjs: ${n} Checks gruen`);
   console.log(`online.mjs online-130 voice-feedback: ${n} Checks gesamt`);
 }
 
-// Live-TTS (online-130, Leon): eigene deutsche Formant-Synthese,
-// beliebiger Text -> echte Audio-Chunks -> 443-Kanal -> WebAudio.
+// Live-TTS online-165: Formant-Synthese (live-tts.js) tot
+// entfernt, Geraete-Stimme ist der einzige Weg.
 {
-  const { synthesizeGerman, germanPhonemes, chunkTtsAudio,
-    createTtsAssembler, TTS_SAMPLE_RATE } =
-    await import('../src/live-tts.js');
-  const phrase = 'Hallo Leon, wir reden jetzt live miteinander.';
-  const ph = germanPhonemes(phrase).map(p => p.p).join(' ');
-  ok(ph.includes('l e: ɔ n'), 'TTS Leon Phoneme: ' + ph);
-  ok(ph.includes('v i: ɐ') && ph.includes('j ɛ ts t'),
-    'TTS wir/jetzt Phoneme');
-  ok(ph.includes('l aɪ f'), 'TTS live englisch laif');
-  ok(germanPhonemes('Ich höre dich im Spiel.')
-    .map(p => p.p).join(' ').includes('ʃ p i: l'),
-    'TTS Spiel schp');
-  const de = germanPhonemes(
-    'Hallo Leon, wir reden jetzt live miteinander. Ich freue mich.');
-  ok(de.map(p=>p.p).join(' ').includes('h a l o:') &&
-     de.map(p=>p.p).join(' ').includes('l e: ɔ n'),
-     'TTS Hallo/Leon deutsche Vokallaenge');
-  ok(de.some(p=>p.p==='ʁ') && !de.some(p=>p.p==='r'),
-     'TTS deutsches R statt franzoesischem Liquid');
-  ok(de.filter(p=>['m','n','ŋ'].includes(p.p))
-       .every(p=>p.dur<=68),
-     'TTS Nasale kurz, keine Nasalierung');
-  ok(germanPhonemes('Morgen startet der Spaß.')
-       .map(p=>p.p).join(' ').includes('m ɔ ɐ g') &&
-     germanPhonemes('Morgen startet der Spaß.')
-       .map(p=>p.p).join(' ').includes('ʃ t a ɐ t') &&
-     germanPhonemes('Morgen startet der Spaß.')
-       .map(p=>p.p).join(' ').includes('ʃ p a: s'),
-     'TTS Morgen/startet/Spass Vokallaenge');
-  ok(germanPhonemes('Achtung, gleich startet die Runde.')
-    .map(p => p.p).join(' ').includes('a x t ʊ ŋ'),
-    'TTS Achtung ach-Laut + ng');
-  const t0 = Date.now();
-  const samples = synthesizeGerman(phrase);
-  const synthMs = Date.now() - t0;
-  const dur = samples.length / TTS_SAMPLE_RATE;
-  ok(dur > 2.2 && dur < 4.5, 'TTS Dauer plausibel ' + dur.toFixed(2));
-  ok(synthMs < 1500, 'TTS Synthese schnell ' + synthMs + 'ms');
-  let peak = 0, sum = 0;
-  for (const v of samples) { peak = Math.max(peak, Math.abs(v));
-    sum += v * v; }
-  const rms = Math.sqrt(sum / samples.length);
-  ok(peak <= 0.95 && peak > 0.3, 'TTS Peak ohne Clipping ' + peak.toFixed(2));
-  ok(rms > 0.03, 'TTS RMS hoerbar ' + rms.toFixed(3));
-  // Deterministisch + beliebiger Text klingt verschieden
-  const again = synthesizeGerman(phrase);
-  ok(again.length === samples.length &&
-     Math.abs(again[5000] - samples[5000]) < 1e-9,
-    'TTS deterministisch');
-  const other = synthesizeGerman('Guten Morgen, wie geht es dir?');
-  ok(other.length !== samples.length, 'TTS beliebiger Text');
-  ok(synthesizeGerman('').length === 0, 'TTS leer kein Audio');
-  ok(synthesizeGerman('Runde 3 startet in 10 Sekunden.').length > 0,
-    'TTS Zahlen werden gesprochen');
-  // Zwei Sessions: Sender chunked, Transport mischt + dupliziert,
-  // Empfaenger setzt erst komplett zusammen (Ack danach).
-  const chunks = chunkTtsAudio(samples, voiceEncodeChunk);
-  ok(chunks.length > 20, 'TTS viele Chunks ' + chunks.length);
-  const assembler = createTtsAssembler(voiceDecodeChunk);
-  const wire = chunks.map(c => ({ type: 'tts-audio', id: 'test1',
-    text: phrase, seq: c.seq, total: chunks.length, d: c.d }));
-  const shuffled = [...wire].reverse();
-  let done = null, early = 0;
-  for (const msg of shuffled) {
-    const r = assembler.push(msg);
-    if (r && msg.seq !== 0) early++;
-    if (r) done = r;
-    assembler.push(msg); // Duplikat darf nichts kaputt machen
-  }
-  ok(early === 0 && done && done.text === phrase,
-    'TTS Assembler erst komplett fertig');
-  ok(done.samples.length === samples.length,
-    'TTS Empfaenger Sample-Laenge gleich');
-  let err = 0;
-  for (let i = 0; i < samples.length; i += 37)
-    err += Math.abs(done.samples[i] - samples[i]);
-  ok(err / Math.ceil(samples.length / 37) < 0.03,
-    'TTS Chunk-Roundtrip Fehler klein');
-  ok(assembler.push({ id: 'x', seq: 0, total: 9999, d: 'AAAA' }) === null,
-    'TTS Assembler Obergrenze');
   const { readFileSync } = await import('node:fs');
   const menus = readFileSync(new URL('../src/menus.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -669,9 +589,8 @@ console.log(`online.mjs: ${n} Checks gruen`);
     'TTS Ack erst nach Geraete-Stimme-Ende');
   ok(html.includes('voiceTtsStop') && html.includes('KI-Stimme'),
     'TTS UI Senden + Unterbrechen');
-  console.log(`online.mjs live-tts: ${n} Checks gesamt, ` +
-    `Phrase ${dur.toFixed(2)}s, ${chunks.length} Chunks, ` +
-    `Synthese ${synthMs}ms`);
+  ok(!menus.includes('live-tts.js'),'live-tts.js entfernt (online-165)');
+  console.log(`online.mjs device-tts: ${n} Checks gesamt`);
 }
 
 // Desync-Resync + Verlassen-Bestaetigung (online-130, Leon
@@ -715,21 +634,11 @@ console.log(`online.mjs: ${n} Checks gruen`);
   ok(menus.includes('Bereit – wieder ins Spiel') &&
      menus.includes('im Spiel'),
     'Bereit=Reconnect + im-Spiel-Markierung');
-  // Lange Saetze fluessig: mehr Zeichen, Pausen natuerlich
-  const { synthesizeGerman, germanPhonemes } =
-    await import('../src/live-tts.js');
+  // Lange Saetze: Geraete-TTS teilt in Satzstuecke
+  const dev2 = await import('../src/device-tts.js');
   const long = 'Hallo Leon, das ist ein längerer Satz. ' +
     'Wir können jetzt richtig miteinander reden, ' +
     'während wir spielen und Spaß am Spiel haben!';
-  const t0 = Date.now();
-  const samples = synthesizeGerman(long);
-  const dur = samples.length / 16000;
-  ok(long.length > 120 && dur > 5 && dur < 14,
-    'TTS langer Satz Dauer ' + dur.toFixed(1) + 's');
-  ok(Date.now() - t0 < 2500, 'TTS langer Satz Synthese schnell');
-  const pauses = germanPhonemes(long)
-    .filter(p => p.p.startsWith('pause'));
-  ok(pauses.every(p => p.dur <= 330),
-    'TTS Satzpausen natuerlich (online-130 laenger)');
+  ok(dev2.splitTtsSentences(long).length===2,'langer Satz in Satzstuecke');
   console.log(`online.mjs resync-confirm: ${n} Checks gesamt`);
 }

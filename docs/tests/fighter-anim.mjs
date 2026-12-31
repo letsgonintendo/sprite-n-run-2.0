@@ -90,26 +90,25 @@ for (const id of CHAR_IDS) {
 ok(basic.includes('charAnim') && basic.includes('characterAnimPose(p'),'Draw nutzt Char-Anim');
 console.log('char-anim online-130',n,'ok');
 // online-130 Render-Sprites wie Bild 1 + Stoff/Haar/Ruestungs-Physik
-import { RENDER_SPRITES, CLOTH_PHYSICS, ARMOR_PHYSICS } from '../src/art.js';
+import { RENDER_SPRITES } from '../src/art.js';
 import fs2 from 'node:fs';
 ok(Object.keys(RENDER_SPRITES).length===19,'19 Render-Sprites');
 for (const id of CHAR_IDS) {
   ok(fs2.existsSync(root+RENDER_SPRITES[id].split('?')[0]),id+' Render-Datei');
-  ok(CLOTH_PHYSICS.perChar[id],id+' Stoff-Physik');
-  ok(ARMOR_PHYSICS.weight[id]>0,id+' Ruestungs-Gewicht');
 }
-ok(CLOTH_PHYSICS.solver==='verlet' && CLOTH_PHYSICS.windFromMotion,'Verlet Stoff+Wind');
-ok(ARMOR_PHYSICS.weightLag && ARMOR_PHYSICS.jointGaps,'Ruestung Lag+Gelenke');
+// online-165: Stoff/Ruestung steckt im Atlas-Frame, tote
+// Verlet-/Rig-Specs entfernt.
+ok(!fs2.readFileSync(root+'src/art.js','utf8').includes('CLOTH_PHYSICS'),
+  'keine tote Stoff-Physik mehr');
 console.log('render online-130',n,'ok');
 // online-130 Leon: nur Koerper-Animation, keine Effekte,
 // mehrere Bilder pro Move, ganzes Frame (Arm nicht getrennt)
-import { LEON_ATLAS, fxForState, leonFrameFor } from '../src/art.js';
+import { LEON_ATLAS, leonFrameFor } from '../src/art.js';
 ok(LEON_ATLAS.frames===96 && LEON_ATLAS.bodyOnly && !LEON_ATLAS.effects,'Leon 96 Koerper-Frames ohne Effekte');
 ok(LEON_ATLAS.wholeFrame,'ganzes Frame kein Band-Slicing');
 for (const m of ['idle','run','sprint','neutralkick','ftilt','uppercut','upswing','upwhirl','slide','pound','grab','dodge'])
   ok(LEON_ATLAS.anims[m].length>=6,m+' mindestens 6 Bilder');
-for (const st of ['upwhirl','neutralkick','ftilt','uppercut','upswing','pound','grab','sprint'])
-  ok(fxForState(st)===null,st+' kein Effekt-Asset');
+ok(!fs2.existsSync(root+'assets/fx.webp'),'FX-Asset entfernt (online-165)');
 ok(new Set([0,.06,.12,.18,.24,.3].map(t=>leonFrameFor('neutralkick',t))).size>=5,'Neutralkick fluessig mehrere Frames');
 ok(fs2.existsSync(root+LEON_ATLAS.src.split('?')[0]),'Leon Atlas Datei');
 console.log('leon-body-only online-130',n,'ok');

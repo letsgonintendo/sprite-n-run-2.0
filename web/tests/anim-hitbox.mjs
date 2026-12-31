@@ -122,7 +122,7 @@ ok(art.includes("document.createElement('canvas')") &&
    'Tint auf Offscreen-Modellpixeln');
 ok(!art.includes('feetY + bob') && !art.includes('ctx.translate(0,gait)'),
    'kein Bob/Gait-Fussversatz mehr');
-ok(art.includes('anchorY + (atlas ? model.bottomGap : model.fallbackBottomGap)'),
+ok(art.includes('anchorY + model.bottomGap'),
    'Fussanker = Inhalts-Unterkante auf Physik-Unterkante');
 ok(basic.includes('feetY: y + p.h'), 'Draw uebergibt Fussanker');
 console.log('anim-hitbox', n, 'ok');
