@@ -27,7 +27,7 @@ ok(sakuraiMotionPhase(mk('ftilt',FIGHT.attacks.ftilt.time-0.02))==='followThroug
 ok(attackPose(mk('ftilt',FIGHT.attacks.ftilt.windup*0.98)).ext<-0.55,'Windup extrem');
 ok(MOVE.jumpBuffer===0.10 && SAKURAI_SPEC.bufferFrames===6,'Buffer 6 Frames');
 ok(SAKURAI_SPEC.jumpsquatFrames===0,'kein Jumpsquat-Delay');
-// online-119 Ken/Drill
+// online-120 Ken/Drill
 ok(hitstopFramesFor(3.5,{drill:true})>hitstopFramesFor(3.5),'Drill Hitstop Ken-Multiplikator');
 ok(hitstopFramesFor(3.5,{drill:true,drillFinal:true})>=hitstopFramesFor(3.5,{drill:true}),'Drill Final >= Drill');
 ok(hitFxSpec(3.5,{drill:true}).style==='drill' && hitFxSpec(3.5,{drill:true}).spiralTurns>0,'Drill Fx Spirale');
@@ -40,7 +40,7 @@ ok(fx.drill && fx.rotation===1 && st.hitShakeT>0,'Drill-Treffer Shake+Fx');
 ok(Math.abs(hitShakeOffset(st).x)+Math.abs(hitShakeOffset(st).y)>0,'Shake Offset aktiv');
 ok(HIT_SHAKE_SPEC.maxAmp<=11,'Shake gedeckelt');
 console.log('sakurai-smash',n,'ok');
-// online-119 neues Wissen
+// online-120 neues Wissen
 import { applyHitstop, hitstopVibration, damagePoseBlend,
   knockbackPartsForPercent, knockbackScaleForPercent,
   soundPriorityFor, bumpMoveSound, setDamagePose } from '../src/basic.js';
@@ -72,7 +72,7 @@ ok(sq.moveSoundQueue.includes('bell'),'KO verdraengt Jump');
 ok(FIGHT.shield.parryWindow===5/60,'Parry 5f Fenster');
 ok(SAKURAI_SPEC.parryFreezeAttackerFrames===11 && SAKURAI_SPEC.parryFreezeDefenderFrames===8,'Parry Freeze 11/8');
 console.log('sakurai-106',n,'ok');
-// online-119 Sakurai Visuals genau
+// online-120 Sakurai Visuals genau
 import { sakuraiTimingFor, cancelBufferOpen, step } from '../src/basic.js';
 const f1=attackPose(mk('side',1/60));
 ok(f1.phase==='anticipation' && f1.ext<=-0.62*0.7,'Frame1 Lead-in Sprung >=70%');

@@ -103,7 +103,7 @@ for(const needle of ['leicht transparent','fast weiß','Paper-Drehung',
     'wird der Ball <strong>grau</strong>','exakt in seiner aktuellen Drehposition'])
   ok(html.includes(needle),'Hilfe: '+needle);
 
-// online-119: ganzer Koerper, eine gemeinsame Achse, 2 Seiten
+// online-120: ganzer Koerper, eine gemeinsame Achse, 2 Seiten
 {
   const {p}=setup(); startPaperTurn(p,1,-1); p.face=-1;
   p.turnT=PAPER_TURN_SPEC.seconds*0.8; const a=paperTurnVisual(p);

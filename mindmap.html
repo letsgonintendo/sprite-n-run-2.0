@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sprite N Run – Mindmap</title>
+<style>
+  :root{
+    --bg:#0b0f1a; --panel:#131a2c; --panel2:#1a2338; --text:#eef2ff; --muted:#9aa7c7;
+    --border:#2a3552; --accent:#ff8a2a; --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  /* ---------- Toolbar ---------- */
+  #toolbar{position:fixed;inset:0 0 auto 0;z-index:30;display:flex;gap:8px;align-items:center;
+    padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:rgba(11,15,26,.92);
+    border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+  #toolbar::-webkit-scrollbar{display:none}
+  #toolbar .brand{font-weight:800;white-space:nowrap;letter-spacing:.02em}
+  #toolbar .brand span{color:var(--accent)}
+  button,input,textarea{font:inherit;color:var(--text)}
+  .btn{background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+    padding:7px 11px;cursor:pointer;white-space:nowrap;font-size:14px}
+  .btn:hover{border-color:var(--accent)}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent);color:#1a1005;border-color:var(--accent);font-weight:700}
+  .btn.danger:hover{border-color:#ff5566;color:#ff8a96}
+  #search{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:7px 11px;min-width:150px;font-size:14px}
+  #search:focus,.field:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .zoomlabel{min-width:52px;text-align:center;color:var(--muted);font-size:13px;white-space:nowrap}
+  .linectl{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap}
+  .linectl input{width:70px;accent-color:var(--accent)}
+  .spacer{flex:1}
+  /* ---------- Canvas / World ---------- */
+  #viewport{position:fixed;inset:0;overflow:hidden;touch-action:none;cursor:grab;
+    background:
+      radial-gradient(circle at 50% 42%,rgba(255,138,42,.10),transparent 55%),
+      radial-gradient(circle,#22304f 1px,transparent 1.2px);
+    background-size:auto,26px 26px}
+  #viewport.panning{cursor:grabbing}
+  #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+  #links{position:absolute;left:-2600px;top:-2000px;width:5200px;height:4000px;overflow:visible;pointer-events:none}
+  #links path{fill:none;stroke-linecap:round}
+  /* ---------- Nodes ---------- */
+  .node{position:absolute;transform:translate(-50%,-50%);width:188px;max-width:188px;
+    background:linear-gradient(160deg,var(--panel2),var(--panel));
+    border:1.5px solid var(--c,#3a4767);border-radius:var(--radius);
+    padding:9px 11px 8px;cursor:grab;user-select:none;-webkit-user-select:none;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);transition:box-shadow .15s,opacity .15s}
+  .node:hover{box-shadow:0 8px 24px rgba(0,0,0,.6),0 0 0 1px var(--c)}
+  .node.selected{box-shadow:0 0 0 2.5px #fff,0 0 0 5px var(--c),0 10px 26px rgba(0,0,0,.6)}
+  .node.dim{opacity:.22}
+  .node.match{box-shadow:0 0 0 2.5px var(--accent),0 10px 26px rgba(0,0,0,.6)}
+  .node .cat{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--c)}
+  .node .title{font-weight:700;font-size:15px;line-height:1.25;margin-top:1px;word-break:break-word}
+  .node .desc{font-size:12px;line-height:1.35;color:var(--muted);margin-top:3px;word-break:break-word}
+  .node.branch{width:204px;max-width:204px;padding:12px 14px}
+  .node.branch .title{font-size:19px}
+  .node.root{width:238px;max-width:238px;text-align:center;padding:18px 16px;
+    background:linear-gradient(160deg,#3a2208,#1c1408);border-color:var(--accent);border-width:2.5px}
+  .node.root .title{font-size:27px;letter-spacing:.01em}
+  .node.root .cat{color:var(--accent)}
+  .node .open{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:8px;
+    border:1px solid var(--border);background:rgba(11,15,26,.75);color:var(--text);
+    font-size:14px;line-height:1;cursor:pointer;padding:0}
+  .node .open:hover{background:var(--accent);color:#1a1005}
+  .node .badge{position:absolute;bottom:-9px;right:10px;background:var(--c);color:#0b0f1a;
+    font-size:11px;font-weight:800;border-radius:999px;padding:1px 8px;pointer-events:none}
+  /* ---------- Detail panel ---------- */
+  #panel{position:fixed;z-index:30;right:12px;top:64px;width:min(330px,calc(100vw - 24px));
+    background:rgba(19,26,44,.97);border:1px solid var(--border);border-radius:16px;
+    padding:14px;box-shadow:0 14px 40px rgba(0,0,0,.55);display:none}
+  #panel.show{display:block}
+  #panel h2{margin:0 28px 2px 0;font-size:18px;line-height:1.25}
+  #panel .pcat{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+  #panel label{display:block;font-size:12px;color:var(--muted);margin:11px 0 4px}
+  .field{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:10px;
+    padding:8px 10px;font-size:14px}
+  textarea.field{resize:vertical;min-height:58px}
+  #panel .row{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+  #panel .close{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:9px;
+    border:1px solid var(--border);background:var(--panel2);cursor:pointer;font-size:15px}
+  #hint{position:fixed;z-index:20;left:12px;bottom:calc(10px + env(safe-area-inset-bottom));
+    background:rgba(19,26,44,.9);border:1px solid var(--border);border-radius:10px;
+    padding:7px 11px;font-size:12px;color:var(--muted);max-width:calc(100vw - 24px)}
+  #toast{position:fixed;z-index:40;left:50%;bottom:56px;transform:translateX(-50%) translateY(16px);
+    background:var(--accent);color:#1a1005;font-weight:700;border-radius:10px;padding:9px 16px;
+    opacity:0;pointer-events:none;transition:.25s;font-size:14px;max-width:92vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%)}
+  @media (max-width:640px){
+    #panel{left:12px;right:12px;top:auto;bottom:calc(52px + env(safe-area-inset-bottom));
+      width:auto;max-height:52vh;overflow-y:auto}
+    #hint{display:none}
+    .node{width:158px;max-width:158px}
+    .node.branch{width:176px;max-width:176px}
+    .node.root{width:206px;max-width:206px}
+  }
+</style>
+</head>
+<body>
+
+<header id="toolbar">
+  <div class="brand">Sprite <span>N</span> Run · Mindmap</div>
+  <input id="search" type="search" placeholder="Suchen … (Enter = hinfliegen)" aria-label="Knoten suchen">
+  <button class="btn primary" id="addBtn" title="Neuen Knoten unter dem ausgewählten Knoten anlegen">+ Knoten</button>
+  <button class="btn" id="fitBtn" title="Alles anzeigen (Taste 0)">⛶ Anpassen</button>
+  <button class="btn" id="zoomOut" title="Verkleinern (−)">−</button>
+  <span class="zoomlabel" id="zoomLabel">100 %</span>
+  <button class="btn" id="zoomIn" title="Vergrößern (+)">+</button>
+  <label class="linectl" title="Dicke der Verbindungslinien">Linien
+    <input id="lineWidth" type="range" min="0.5" max="3" step="0.1" value="1.3">
+  </label>
+  <span class="spacer"></span>
+  <button class="btn" id="exportBtn" title="Mindmap als JSON-Datei sichern">Export</button>
+  <button class="btn" id="importBtn" title="Gesicherte JSON-Datei laden">Import</button>
+  <input id="importFile" type="file" accept="application/json,.json" hidden>
+  <button class="btn danger" id="resetBtn" title="Auf die Ausgangs-Mindmap zurücksetzen">Zurücksetzen</button>
+</header>
+
+<main id="viewport" aria-label="Mindmap-Fläche: ziehen zum Verschieben, Mausrad oder Pinch zum Zoomen">
+  <div id="world">
+    <svg id="links" viewBox="-2600 -2000 5200 4000" aria-hidden="true"></svg>
+    <div id="nodes"></div>
+  </div>
+</main>
+
+<aside id="panel" aria-label="Knoten-Details">
+  <button class="close" id="panelClose" title="Schließen (Esc)">✕</button>
+  <div class="pcat" id="pCat"></div>
+  <h2 id="pTitle"></h2>
+  <label for="fTitle">Titel</label>
+  <input class="field" id="fTitle" type="text">
+  <label for="fDesc">Beschreibung</label>
+  <textarea class="field" id="fDesc"></textarea>
+  <label for="fLink">Link (Web-Adresse oder Datei, z. B. README.md)</label>
+  <input class="field" id="fLink" type="text" placeholder="https://… oder docs/index.html">
+  <div class="row">
+    <button class="btn primary" id="openBtn">↗ Link öffnen</button>
+    <button class="btn" id="childBtn">+ Kind-Knoten</button>
+    <button class="btn" id="collapseBtn">Einklappen</button>
+    <button class="btn danger" id="deleteBtn">Löschen</button>
+  </div>
+</aside>
+
+<div id="hint">Ziehen = verschieben · Mausrad / Pinch = zoomen · Knoten ziehen = anordnen ·
+  Klick = bearbeiten · Doppelklick oder ↗ = Link öffnen</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   Sprite N Run – Mindmap-Tool
+   Eigenständig & offline: keine externen Dateien, kein CDN.
+   Links werden nur geöffnet, wenn du sie anklickst.
+   Änderungen werden automatisch im Browser gespeichert
+   (localStorage) und lassen sich als JSON exportieren.
+   ============================================================ */
+
+var GAME_LINK = "https://letsgonintendo.github.io/sprite-n-run-2.0/";
+var REPO_LINK = "https://github.com/letsgonintendo/sprite-n-run-2.0";
+var YOUTUBE_LINK = "https://www.youtube.com/";
+
+/* Ausgangs-Knoten: [id, Eltern-id, Titel, Beschreibung, x, y, Link, Farbe(nur Äste)] */
+var SEED = [
+  ["root", null, "Sprite N Run", "Jump-'n'-Run PvP · Version 2.0 · Doppelklick öffnet das Spiel", 0, 0, GAME_LINK, "#ff8a2a"],
+
+  ["animation", "root", "Animation", "Bewegung muss lesbar und anatomisch richtig wirken", -560, -330, "", "#b388ff"],
+  ["anim-rig", "animation", "Rig & Materialien", "Segmentiertes Rig, eigene Farben je Charakter – niemals Overlay-Animation", -960, -520, "", ""],
+  ["anim-hitbox", "animation", "Hitbox folgt Modell", "Hitbox immer exakt am Charakter-Modell, Arm-Maße = Trefferfläche", -1010, -360, "", ""],
+  ["anim-feet", "animation", "Füße auf dem Block", "Füße exakt auf der Block-Oberkante, nie im Boden versunken", -1010, -200, "", ""],
+  ["anim-fx", "animation", "Whirlwinds & Luftlinien", "Effekte machen jeden Move erkennbar, Treffer mit klarem Feedback", -940, -50, "", ""],
+  ["anim-turn", "animation", "Paper Turn", "Drehung nie komplett unsichtbar, Dodge fast weiß, harmloser Ball grau", -830, 90, "", ""],
+  ["anim-everywhere", "animation", "Charakter überall ersetzen", "Titel, Auswahl, HUD, Foto, Winner Screen – kein alter Charakter irgendwo", -1080, -680, "", ""],
+
+  ["kampf", "root", "Kampf", "Quick und Special strikt getrennt, wenig Button-Mashing", 560, -330, "", "#ff5566"],
+  ["kampf-quick", "kampf", "Quick / Heavy / Special", "Kein Special über Quick-Taste, kein Quick über Special-Taste", 960, -540, "", ""],
+  ["kampf-schild", "kampf", "Schild schrumpft", "Schild stoppt nicht nach Treffer, wird kleiner – gebrochen = kurz K.O.", 1020, -380, "", ""],
+  ["kampf-grab", "kampf", "Grab kontert Schild", "Nur der Grab geht durch den Schild, bis 3 Schläge à 10 %", 1020, -220, "", ""],
+  ["kampf-charge", "kampf", "Charge Ball", "Neutral Special aufladen, max. 60 %, speicherbar, voller Ball feuert sofort", 950, -60, "", ""],
+  ["kampf-slide", "kampf", "Slide & Pound", "Down-Quick = Slide (5 %), Pound ist eine eigene Taste", 850, 80, "", ""],
+  ["kampf-prozent", "kampf", "150 % → Sarg", "Prozent zählt runter, bei 0 % Sarg + Glocke, Sprite fällt bei jedem Treffer", 1090, -700, "", ""],
+
+  ["maps", "root", "Maps", "17 Maps, dicht gefüllt, Hintergrund fest in der Welt verankert", 720, 60, "", "#3ddc84"],
+  ["maps-parallax", "maps", "4 Parallax-Ebenen", "Tiefe durch Schichtung und Shading, eine Sonne / ein Mond", 1140, -90, "", ""],
+  ["maps-leitern", "maps", "Leitern überall", "Leitern in allen 17 Maps, eigene Taste (Stick-Klick)", 1180, 60, "", ""],
+  ["maps-portale", "maps", "Portale & Gegner", "Standardmäßig aus, per Slider 0–5 zuschaltbar", 1140, 210, "", ""],
+  ["maps-sprites", "maps", "Sprite-Spawns", "Max. 10 gleichmäßig verteilte Spawn-Punkte je Map", 1060, 350, "", ""],
+  ["maps-items", "maps", "Blöcke, Dosen, Coins", "Item-Blöcke von jeder Seite, Dose heilt 15 % bis zum Start-Prozent", 1240, -240, "", ""],
+
+  ["sound", "root", "Sound", "Jeder Animation ein passender Sound – melden, wenn einer nicht gefällt", 560, 400, "", "#ffd23f"],
+  ["sound-jede", "sound", "Sound zu jeder Aktion", "Bewegung, Treffer, Dodge, Schildbruch, Dose, Coin, Kill", 960, 300, "", ""],
+  ["sound-musik", "sound", "Orchestral je Map", "Eigene Musik pro Map, abrupte Wechsel sind gewollt", 1020, 450, "", ""],
+  ["sound-regler", "sound", "Audio-Regler", "Stimmen, Sounds und Musik je 0–100 % in den Einstellungen", 960, 600, "", ""],
+  ["sound-kill", "sound", "Kill-Staging", "0,15 s Freeze Frame, Blitz, roter Nebel – kein Zoom, keine Slow-Mo", 840, 730, "", ""],
+
+  ["online", "root", "Online", "Kostenloser Server, Voice und Chat direkt in der Lobby", 0, 520, "", "#4fc3f7"],
+  ["online-raum", "online", "Raum & Lobby", "Raum erstellen / beitreten / Lobby-Liste, Sichtbarkeit beim Erstellen", -330, 760, "", ""],
+  ["online-freunde", "online", "Freunde", "Freundescode in einem Feld, Freunde-Fenster oben rechts", -80, 830, "", ""],
+  ["online-voice", "online", "Voice & Chat", "Mikrofon in Audio-Einstellungen, /t vor Text = AI-Stimme spricht", 180, 830, "", ""],
+  ["online-server", "online", "Cloudflare Worker", "Kostenloser Standard-Server, MQTT-Fallback – keine Kosten", 430, 760, "", ""],
+  ["online-split", "online", "Split-Screen 2–4P", "Jeder Spieler eigene Kamera und eigenes Einstellungs-Menü", 0, 980, "", ""],
+
+  ["youtube", "root", "YouTube Videos", "Guide-Videos sind Spezifikation für Mechaniken (eigene Assets)", -560, 400, YOUTUBE_LINK, "#ff7043"],
+  ["yt-sakurai", "youtube", "Sakurai: Kampf-Design", "Seine Regeln haben Vorrang vor allen anderen Infos – Video für Video zusammenfassen", -980, 270, YOUTUBE_LINK, ""],
+  ["yt-samus", "youtube", "Samus Guide", "Moveset-Vorbild: Angriffe und Animationen wie Samus aus Smash", -1040, 420, YOUTUBE_LINK, ""],
+  ["yt-schild", "youtube", "Schild- / Parry-Guide", "Schild-Verhalten eins zu eins nachbauen", -1000, 570, YOUTUBE_LINK, ""],
+  ["yt-grab", "youtube", "Grab-Guide", "Grab greift durch den Schild", -900, 700, YOUTUBE_LINK, ""],
+  ["yt-eigen", "youtube", "Eigenes Video eintragen", "Knoten anklicken → + Kind-Knoten → YouTube-Link ins Link-Feld einfügen", -760, 810, "", ""],
+
+  ["doku", "root", "Dokumente", "Links öffnen per ↗ oder Doppelklick – Dateien relativ zu dieser Mindmap", -720, 60, "", "#90a4ae"],
+  ["doku-spiel", "doku", "Spiel öffnen (live)", "Immer derselbe Link, ohne Versions-Suffix", -1140, -110, GAME_LINK, ""],
+  ["doku-readme", "doku", "README.md", "Projekt-Übersicht im Repo", -1180, 30, "README.md", ""],
+  ["doku-lokal", "doku", "Spiel lokal starten", "docs/index.html – läuft auch offline aus dem Repo-Ordner", -1140, 170, "docs/index.html", ""],
+  ["doku-github", "doku", "GitHub Repo", "Code, Verlauf und Save-States", -1060, 310, REPO_LINK, ""],
+  ["doku-tests", "doku", "Tests", "docs/tests/ – ein Test pro Mechanik, z. B. basic.mjs", -1240, -250, "docs/tests/basic.mjs", ""]
+];
+
+var STORAGE_KEY = "sprite-n-run-mindmap-v1";
+var state = { nodes: [], view: { x: 0, y: 0, scale: 1 }, lineWidth: 1.3 };
+var selectedId = null;
+var searchTerm = "";
+
+function seedNodes() {
+  return SEED.map(function (r) {
+    return { id: r[0], parent: r[1], title: r[2], desc: r[3], x: r[4], y: r[5], link: r[6], color: r[7], collapsed: false };
+  });
+}
+function byId(id) { return state.nodes.find(function (n) { return n.id === id; }); }
+function children(id) { return state.nodes.filter(function (n) { return n.parent === id; }); }
+function descendants(id) {
+  var out = [], stack = children(id);
+  while (stack.length) { var n = stack.pop(); out.push(n); stack = stack.concat(children(n.id)); }
+  return out;
+}
+function branchOf(node) {
+  var n = node;
+  while (n && n.parent && n.parent !== "root") n = byId(n.parent);
+  return n;
+}
+function colorOf(node) {
+  if (node.id === "root") return "#ff8a2a";
+  var b = branchOf(node);
+  return (b && b.color) || "#7f8db3";
+}
+function isVisible(node) {
+  var p = node.parent;
+  while (p) { var pn = byId(p); if (!pn) return false; if (pn.collapsed) return false; p = pn.parent; }
+  return true;
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+/* ---------- Speichern / Laden ---------- */
+var saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function () {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* file:// o. ä. – Export nutzen */ }
+  }, 200);
+}
+function load() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.nodes) && parsed.nodes.length) { state = parsed; return true; }
+    }
+  } catch (e) { /* ignorieren, Ausgangs-Mindmap laden */ }
+  state.nodes = seedNodes();
+  return false;
+}
+
+/* ---------- Rendering ---------- */
+var viewport = document.getElementById("viewport");
+var world = document.getElementById("world");
+var svg = document.getElementById("links");
+var nodesEl = document.getElementById("nodes");
+var zoomLabel = document.getElementById("zoomLabel");
+
+function applyView() {
+  world.style.transform = "translate(" + state.view.x + "px," + state.view.y + "px) scale(" + state.view.scale + ")";
+  zoomLabel.textContent = Math.round(state.view.scale * 100) + " %";
+}
+function renderPaths() {
+  var html = "";
+  state.nodes.forEach(function (n) {
+    if (!n.parent || !isVisible(n)) return;
+    var p = byId(n.parent); if (!p) return;
+    var dx = Math.max(40, Math.abs(n.x - p.x) * 0.45);
+    var dir = n.x >= p.x ? 1 : -1;
+    /* Kleine, dünne Verbindungen */
+    html += '<path d="M ' + p.x + " " + p.y +
+      " C " + (p.x + dx * dir) + " " + p.y + ", " + (n.x - dx * dir) + " " + n.y + ", " + n.x + " " + n.y +
+      '" stroke="' + colorOf(n) + '" stroke-width="' + state.lineWidth + '" opacity="0.55"/>' +
+      '<circle cx="' + n.x + '" cy="' + n.y + '" r="2.6" fill="' + colorOf(n) + '" opacity="0.7"/>';
+  });
+  svg.innerHTML = html;
+}
+function renderNodes() {
+  nodesEl.innerHTML = "";
+  state.nodes.forEach(function (n) {
+    if (!isVisible(n)) return;
+    var el = document.createElement("div");
+    var isBranch = n.parent === "root";
+    el.className = "node" + (n.id === "root" ? " root" : isBranch ? " branch" : "");
+    if (n.id === selectedId) el.className += " selected";
+    if (searchTerm) {
+      var hit = (n.title + " " + n.desc).toLowerCase().indexOf(searchTerm) !== -1;
+      el.className += hit ? " match" : " dim";
+    }
+    el.dataset.id = n.id;
+    el.style.left = n.x + "px";
+    el.style.top = n.y + "px";
+    el.style.setProperty("--c", colorOf(n));
+    var cat = n.id === "root" ? "Zentrum" : isBranch ? "Thema" : (branchOf(n) ? branchOf(n).title : "");
+    var hiddenCount = n.collapsed ? descendants(n.id).length : 0;
+    el.innerHTML =
+      '<div class="cat">' + esc(cat) + "</div>" +
+      '<div class="title">' + esc(n.title) + "</div>" +
+      (n.desc ? '<div class="desc">' + esc(n.desc) + "</div>" : "") +
+      (n.link ? '<button class="open" title="Link öffnen: ' + esc(n.link) + '" aria-label="Link öffnen">↗</button>' : "") +
+      (hiddenCount ? '<span class="badge">+ ' + hiddenCount + " eingeklappt</span>" : "");
+    nodesEl.appendChild(el);
+  });
+}
+function render() { renderPaths(); renderNodes(); applyView(); }
+
+/* ---------- Detail-Panel ---------- */
+var panel = document.getElementById("panel");
+var fTitle = document.getElementById("fTitle"), fDesc = document.getElementById("fDesc"), fLink = document.getElementById("fLink");
+function select(id, focusTitle) {
+  selectedId = id;
+  var n = byId(id);
+  renderNodes();
+  if (!n) { panel.classList.remove("show"); return; }
+  document.getElementById("pCat").textContent =
+    n.id === "root" ? "Zentrum" : n.parent === "root" ? "Thema" : (branchOf(n) ? branchOf(n).title : "");
+  document.getElementById("pCat").style.color = colorOf(n);
+  document.getElementById("pTitle").textContent = n.title;
+  fTitle.value = n.title; fDesc.value = n.desc || ""; fLink.value = n.link || "";
+  document.getElementById("collapseBtn").textContent = n.collapsed ? "Ausklappen" : "Einklappen";
+  document.getElementById("collapseBtn").style.display = children(n.id).length ? "" : "none";
+  document.getElementById("deleteBtn").style.display = n.id === "root" ? "none" : "";
+  document.getElementById("openBtn").disabled = !n.link;
+  document.getElementById("openBtn").style.opacity = n.link ? "1" : ".45";
+  panel.classList.add("show");
+  if (focusTitle) { fTitle.focus(); fTitle.select(); }
+}
+function openLink(node) {
+  if (!node || !node.link) { toast("Kein Link hinterlegt – im Panel eintragen."); return; }
+  window.open(node.link, "_blank", "noopener");
+}
+[fTitle, fDesc, fLink].forEach(function (field) {
+  field.addEventListener("input", function () {
+    var n = byId(selectedId); if (!n) return;
+    n.title = fTitle.value; n.desc = fDesc.value; n.link = fLink.value.trim();
+    document.getElementById("pTitle").textContent = n.title;
+    document.getElementById("openBtn").disabled = !n.link;
+    document.getElementById("openBtn").style.opacity = n.link ? "1" : ".45";
+    renderNodes(); save();
+  });
+});
+document.getElementById("panelClose").onclick = function () { select(null); };
+document.getElementById("openBtn").onclick = function () { openLink(byId(selectedId)); };
+document.getElementById("collapseBtn").onclick = function () {
+  var n = byId(selectedId); if (!n) return;
+  n.collapsed = !n.collapsed; render(); select(n.id); save();
+};
+document.getElementById("deleteBtn").onclick = function () {
+  var n = byId(selectedId); if (!n || n.id === "root") return;
+  var remove = [n.id].concat(descendants(n.id).map(function (d) { return d.id; }));
+  if (!confirm('Knoten "' + n.title + '"' + (remove.length > 1 ? " und " + (remove.length - 1) + " Unterknoten" : "") + " löschen?")) return;
+  state.nodes = state.nodes.filter(function (x) { return remove.indexOf(x.id) === -1; });
+  select(null); render(); save(); toast("Knoten gelöscht.");
+};
+function addChild(parentId) {
+  var parent = byId(parentId) || byId("root");
+  var siblings = children(parent.id).length;
+  var angle = Math.atan2(parent.y, parent.x);
+  if (parent.id === "root") angle = siblings * (Math.PI * 2 / 7);
+  var dist = parent.id === "root" ? 620 : 330;
+  var node = {
+    id: "n" + Date.now().toString(36) + Math.floor(Math.random() * 999),
+    parent: parent.id, title: "Neuer Knoten", desc: "", link: "",
+    x: Math.round(parent.x + Math.cos(angle) * dist),
+    y: Math.round(parent.y + Math.sin(angle) * dist + (siblings % 3 - 1) * 90),
+    color: parent.id === "root" ? "#7f8db3" : "", collapsed: false
+  };
+  parent.collapsed = false;
+  state.nodes.push(node);
+  render(); select(node.id, true); save();
+  centerOn(node, Math.max(state.view.scale, 0.75));
+  toast("Knoten angelegt – Titel und Link links im Panel eintragen.");
+}
+document.getElementById("childBtn").onclick = function () { addChild(selectedId); };
+document.getElementById("addBtn").onclick = function () { addChild(selectedId || "root"); };
+
+/* ---------- Zoom & Pan ---------- */
+function centerOn(node, scale) {
+  if (scale) state.view.scale = clampScale(scale);
+  state.view.x = viewport.clientWidth / 2 - node.x * state.view.scale;
+  state.view.y = viewport.clientHeight / 2 - node.y * state.view.scale;
+  applyView(); save();
+}
+function clampScale(s) { return Math.min(2.5, Math.max(0.12, s)); }
+function zoomAt(clientX, clientY, factor) {
+  var rect = viewport.getBoundingClientRect();
+  var px = clientX - rect.left, py = clientY - rect.top;
+  var wx = (px - state.view.x) / state.view.scale;
+  var wy = (py - state.view.y) / state.view.scale;
+  state.view.scale = clampScale(state.view.scale * factor);
+  state.view.x = px - wx * state.view.scale;
+  state.view.y = py - wy * state.view.scale;
+  applyView(); save();
+}
+function fit() {
+  var vis = state.nodes.filter(isVisible);
+  if (!vis.length) return;
+  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  vis.forEach(function (n) {
+    minX = Math.min(minX, n.x - 130); maxX = Math.max(maxX, n.x + 130);
+    minY = Math.min(minY, n.y - 80); maxY = Math.max(maxY, n.y + 80);
+  });
+  var scale = clampScale(Math.min(
+    viewport.clientWidth / (maxX - minX),
+    (viewport.clientHeight - 60) / (maxY - minY)));
+  state.view.scale = scale;
+  state.view.x = viewport.clientWidth / 2 - (minX + maxX) / 2 * scale;
+  state.view.y = (viewport.clientHeight + 50) / 2 - (minY + maxY) / 2 * scale;
+  applyView(); save();
+}
+document.getElementById("fitBtn").onclick = fit;
+document.getElementById("zoomIn").onclick = function () { zoomAt(viewport.clientWidth / 2, viewport.clientHeight / 2, 1.25); };
+document.getElementById("zoomOut").onclick = function () { zoomAt(viewport.clientWidth / 2, viewport.clientHeight / 2, 0.8); };
+viewport.addEventListener("wheel", function (e) {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0016));
+}, { passive: false });
+
+/* Zeiger: Pan (Hintergrund), Knoten ziehen, Pinch-Zoom (2 Finger) */
+var pointers = new Map();
+var drag = null; /* {type:'pan'|'node', id, startX, startY, origX, origY, moved, el} */
+var pinch = null;
+viewport.addEventListener("pointerdown", function (e) {
+  if (e.target.closest && e.target.closest(".open")) return;
+  viewport.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    var pts = Array.from(pointers.values());
+    pinch = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+              midX: (pts[0].x + pts[1].x) / 2, midY: (pts[0].y + pts[1].y) / 2 };
+    drag = null;
+    return;
+  }
+  var nodeEl = e.target.closest ? e.target.closest(".node") : null;
+  if (nodeEl) {
+    var n = byId(nodeEl.dataset.id);
+    drag = { type: "node", id: n.id, el: nodeEl, startX: e.clientX, startY: e.clientY, origX: n.x, origY: n.y, moved: false };
+  } else {
+    drag = { type: "pan", startX: e.clientX, startY: e.clientY, origX: state.view.x, origY: state.view.y, moved: false };
+    viewport.classList.add("panning");
+  }
+});
+viewport.addEventListener("pointermove", function (e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pointers.size === 2) {
+    var pts = Array.from(pointers.values());
+    var dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    var midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+    if (pinch.dist > 0) zoomAt(midX, midY, dist / pinch.dist);
+    state.view.x += midX - pinch.midX;
+    state.view.y += midY - pinch.midY;
+    pinch = { dist: dist, midX: midX, midY: midY };
+    applyView();
+    return;
+  }
+  if (!drag) return;
+  var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  if (drag.type === "pan") {
+    state.view.x = drag.origX + dx;
+    state.view.y = drag.origY + dy;
+    applyView();
+  } else {
+    var n = byId(drag.id); if (!n) return;
+    n.x = Math.round(drag.origX + dx / state.view.scale);
+    n.y = Math.round(drag.origY + dy / state.view.scale);
+    drag.el.style.left = n.x + "px";
+    drag.el.style.top = n.y + "px";
+    renderPaths();
+  }
+});
+function endPointer(e) {
+  var wasPinch = !!pinch;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  viewport.classList.remove("panning");
+  if (!drag || wasPinch) { drag = null; save(); return; }
+  if (drag.type === "node" && !drag.moved) select(drag.id);
+  if (drag.type === "pan" && !drag.moved) select(null);
+  drag = null;
+  save();
+}
+viewport.addEventListener("pointerup", endPointer);
+viewport.addEventListener("pointercancel", endPointer);
+viewport.addEventListener("dblclick", function (e) {
+  var nodeEl = e.target.closest ? e.target.closest(".node") : null;
+  if (nodeEl) openLink(byId(nodeEl.dataset.id));
+});
+nodesEl.addEventListener("click", function (e) {
+  var btn = e.target.closest ? e.target.closest(".open") : null;
+  if (!btn) return;
+  e.stopPropagation();
+  var nodeEl = btn.closest(".node");
+  if (nodeEl) { select(nodeEl.dataset.id); openLink(byId(nodeEl.dataset.id)); }
+});
+
+/* ---------- Suche ---------- */
+var searchInput = document.getElementById("search");
+searchInput.addEventListener("input", function () {
+  searchTerm = searchInput.value.trim().toLowerCase();
+  renderNodes();
+});
+searchInput.addEventListener("keydown", function (e) {
+  if (e.key !== "Enter" || !searchTerm) return;
+  var hit = state.nodes.filter(isVisible).find(function (n) {
+    return (n.title + " " + n.desc).toLowerCase().indexOf(searchTerm) !== -1;
+  });
+  if (hit) { select(hit.id); centerOn(hit, Math.max(state.view.scale, 0.85)); }
+  else toast("Kein Knoten gefunden.");
+});
+
+/* ---------- Linien-Dicke, Export, Import, Reset ---------- */
+var lineWidthInput = document.getElementById("lineWidth");
+lineWidthInput.addEventListener("input", function () {
+  state.lineWidth = parseFloat(lineWidthInput.value);
+  renderPaths(); save();
+});
+function download(name, text, type) {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: type }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+}
+document.getElementById("exportBtn").onclick = function () {
+  download("sprite-n-run-mindmap.json", JSON.stringify(state, null, 2), "application/json");
+  toast("Mindmap als JSON exportiert.");
+};
+var importFile = document.getElementById("importFile");
+document.getElementById("importBtn").onclick = function () { importFile.click(); };
+importFile.addEventListener("change", function () {
+  var file = importFile.files[0]; if (!file) return;
+  file.text().then(function (text) {
+    var parsed = JSON.parse(text);
+    if (!parsed || !Array.isArray(parsed.nodes) || !parsed.nodes.some(function (n) { return n.id === "root"; })) {
+      throw new Error("kein Root-Knoten");
+    }
+    state = parsed;
+    if (!state.view) state.view = { x: 0, y: 0, scale: 1 };
+    if (!state.lineWidth) state.lineWidth = 1.3;
+    lineWidthInput.value = state.lineWidth;
+    select(null); render(); fit(); save();
+    toast("Mindmap importiert.");
+  }).catch(function () { toast("Import fehlgeschlagen: keine gültige Mindmap-Datei."); });
+  importFile.value = "";
+});
+document.getElementById("resetBtn").onclick = function () {
+  if (!confirm("Mindmap auf den Ausgangsstand zurücksetzen? Eigene Knoten gehen verloren (vorher Export machen).")) return;
+  state = { nodes: seedNodes(), view: { x: 0, y: 0, scale: 1 }, lineWidth: 1.3 };
+  lineWidthInput.value = "1.3";
+  select(null); render(); fit(); save();
+  toast("Ausgangs-Mindmap wiederhergestellt.");
+};
+
+/* ---------- Tastatur ---------- */
+document.addEventListener("keydown", function (e) {
+  var typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if (e.key === "Escape") { select(null); searchInput.blur(); return; }
+  if (typing) return;
+  if (e.key === "+" || e.key === "=") zoomAt(viewport.clientWidth / 2, viewport.clientHeight / 2, 1.25);
+  else if (e.key === "-") zoomAt(viewport.clientWidth / 2, viewport.clientHeight / 2, 0.8);
+  else if (e.key === "0") fit();
+  else if ((e.key === "Delete" || e.key === "Backspace") && selectedId && selectedId !== "root") {
+    document.getElementById("deleteBtn").click();
+  }
+});
+
+/* ---------- Toast & Start ---------- */
+var toastTimer = null;
+function toast(msg) {
+  var el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("show"); }, 3200);
+}
+var hadSaved = load();
+if (!state.view) state.view = { x: 0, y: 0, scale: 1 };
+if (!state.lineWidth) state.lineWidth = 1.3;
+lineWidthInput.value = state.lineWidth;
+render();
+if (!hadSaved && viewport.clientWidth < 700) centerOn(byId("root"), 0.55); /* Handy: lesbar starten statt winzig */
+else if (!hadSaved) fit();
+else applyView();
+window.addEventListener("resize", applyView);
+</script>
+</body>
+</html>
