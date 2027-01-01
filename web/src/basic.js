@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette } from './maps.js?v=online-199';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-200';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-199';
+  from './art.js?v=online-200';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -40,12 +40,12 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   gaitFrameTime, gaitBobFor, GAIT_ARM_SPEC, gaitArmPose, seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX,
   LEON_STATE_BOX, CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR,
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
-export { MAPS, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette };
+export { MAPS, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-199';
-import { directPad } from './direct-controller.js?v=online-199';
+  from './online.js?v=online-200';
+import { directPad } from './direct-controller.js?v=online-200';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-199';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-200';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -5051,7 +5051,8 @@ export function probeWall(p) {
   return 0;
 }
 
-function land(p) {
+function land(p, fallVy = 0) {
+  const bounce = p.editorPhysics?.bounce || 0;
   p.grounded = true; p.vy = 0; p.airJump = true; p.screwUsed = false;
   // Stampfattacke landet: Stosswelle macht stepPlayer nach der
   // Kollision (dort ist der Gegner bekannt). Einmal pro
@@ -5103,6 +5104,14 @@ function land(p) {
     p.spikeBounceT = 0.45;
     p._moveSound = 'spikebounce';
   }
+  // Editor-Bounce-Physics: echter Rueckstoss bei Landung.
+  if (bounce > 0 && fallVy > 180 && !p.poundPhase) {
+    p.grounded = false;
+    p.vy = -Math.min(1250, fallVy * bounce);
+    p.airJump = true; p.fastFalling = false;
+    p._moveSound = 'bounce';
+    p.editorBounceCount = (p.editorBounceCount || 0) + 1;
+  }
 }
 
 function moveAndCollide(state, p, dt) {
@@ -5140,7 +5149,7 @@ function moveAndCollide(state, p, dt) {
       if (p.passPlatforms || (p.dropThroughT || 0) > 0) continue;
       if (p.vy > 0 && prevBottom <= b.y + 14) {
         p.y = b.y - p.h;
-        if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
+        if (!wasGrounded) land(p, p.vy); else { p.grounded = true; p.vy = 0; }
       }
       continue;
     }
@@ -5167,7 +5176,7 @@ function moveAndCollide(state, p, dt) {
       // land() nur beim echten Uebergang Luft->Boden: sonst loescht
       // jeder Bodenschritt das Triple-Fenster sofort wieder (Leon:
       // Triple Jump funktionierte nicht richtig).
-      if (!wasGrounded) land(p); else { p.grounded = true; p.vy = 0; }
+      if (!wasGrounded) land(p, p.vy); else { p.grounded = true; p.vy = 0; }
     }
     else if (p.vy < 0) {
       // Kopf erreicht Block (Leon 2026-12-29): Character wird
@@ -6984,11 +6993,65 @@ export function nearGroundForChain(p) {
   return solidsAround(probe).some(b => overlap(probe, b));
 }
 
+// Editor-Objekt-Physics als echte Spielphysik (online-200):
+// Gravity/Friction/Bounce/Damage-Zonen aus map.physics,
+// Objekt-Stacks, Zeichnungen und Hitboxen wirken im Schritt.
+export function editorPhysicsForPlayer(state, p) {
+  const zones = state?.editorPhysicsZones ||
+    (state ? (state.editorPhysicsZones =
+      editorPhysicsZones(state.map || {})) : []);
+  const cx = (p.x + p.w / 2) / UNIT, feet = (p.y + p.h) / UNIT;
+  const cy = (p.y + p.h / 2) / UNIT;
+  const inside = z => cx >= z.x && cx <= z.x + z.w &&
+    cy >= z.y - .5 && feet <= z.y + z.h + .5;
+  const active = zones.filter(inside);
+  let gravityScale = 1, frictionScale = 1, bounce = 0, damage = 0;
+  for (const z of active) {
+    if (z.physics === 'gravity')
+      gravityScale *= z.params.gravityScale ?? .5;
+    if (z.physics === 'friction')
+      frictionScale *= z.params.frictionScale ?? .25;
+    if (z.physics === 'bounce')
+      bounce = Math.max(bounce, z.params.bounce ?? 1.4);
+    if (z.physics === 'damage')
+      damage += z.params.damage ?? 10;
+  }
+  return { active, gravityScale, frictionScale, bounce, damage };
+}
+function applyEditorPhysics(state, p, input, dt) {
+  const fx = editorPhysicsForPlayer(state, p);
+  p.editorPhysics = fx;
+  p.editorDamageCd = Math.max(0, (p.editorDamageCd || 0) - dt);
+  if (!p.grounded && fx.gravityScale !== 1)
+    p.vy += MOVE.gravity * (fx.gravityScale - 1) * dt;
+  if (p.grounded && fx.frictionScale !== 1) {
+    // Klein = rutschig: Momentum bleibt; gross = griffig:
+    // staerkere Bodenreibung. Steuerung bleibt moeglich.
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (!dir)
+      p.vx *= Math.exp(-(fx.frictionScale - 1) * 3.5 * dt);
+    else if (Math.sign(p.vx) !== dir)
+      p.vx *= Math.exp(-(fx.frictionScale - 1) * 2 * dt);
+  }
+  if (fx.damage > 0 && p.editorDamageCd <= 0 &&
+      p.coffinT <= 0 && p.invuln <= 0) {
+    p.percent = Math.max(0, (p.percent ?? 150) - fx.damage);
+    p.damageTintT = .25; p.hitPoseT = 4 / 60;
+    p.editorDamageCd = .75;
+    state.editorDamageCount = (state.editorDamageCount || 0) + 1;
+    state.message = `${p.name}: Spike-Physics -${fx.damage} %`;
+    bumpMoveSound(state, 'spike');
+    if (p.percent <= 0) startCoffin(state, p, p);
+  }
+  return fx;
+}
+
 export function stepPlayer(state, p, input, dt) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   // Rechter-Stick-Flick (Leon): eigene Richtungsfelder, damit
   // er nie als Laufen/Ducken/Fastfall/Wurf zaehlt. Er ist ein
   // Quick-Druck in genau dieser Richtung.
+  applyEditorPhysics(state, p, input, dt);
   const cstickDir = cstickDirectionOf(input);
   const cstickPressed = !!cstickDir && !input.cstickHeld;
   const buttonQuickPressed =
@@ -15341,7 +15404,7 @@ if (typeof document !== 'undefined') {
     itemcatch:[740,520,.10], pocket:[660,990,.14],
     portal:[520,1040,.28], portalsuck:[900,240,.34], portalpeek:[300,620,.18],
     deathfall:[700,60,.55], dair:[520,180,.18],
-    smash:[180,42,.34], spikebounce:[130,520,.24],
+    smash:[180,42,.34], spikebounce:[130,520,.24], bounce:[260,880,.22], spike:[900,180,.18],
     airthrowkick:[300,90,.22], airthrowup:[420,980,.24],
     airthrowball:[880,320,.20], airthrowdownlift:[300,760,.18],
     airthrowdownslam:[760,140,.24],

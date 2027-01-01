@@ -11,7 +11,7 @@ import {
   registerAssetElements, normalizeCustomMap,
   normalizeCustomCharacter, validateModPackage,
   logicalSpawnsForMap, applyMapOptions,
-} from './maps.js?v=online-199';
+} from './maps.js?v=online-200';
 
 const LS_MAPS = 'snr2-customMaps';
 const LS_CHARS = 'snr2-customCharacters';

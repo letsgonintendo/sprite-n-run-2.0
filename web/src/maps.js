@@ -2610,7 +2610,10 @@ export function normalizeCustomMap(input = {}) {
         rotation: Number(e.rotation) || 0,
         count: Math.max(1, Math.min(99, Math.round(e.count) || 1)),
         variant: String(e.variant || '').slice(0, 60),
-        physics: PHYSICS_TYPES.some(t=>t.id===e.physics) ? e.physics : 'none',
+        uid: String(e.uid || e.id || '').slice(0,100) || undefined,
+        physics: normalizePhysicsId(e.physics),
+        physicsParams: normalizePhysicsParams(e.physicsParams||e.params),
+        physicsStack: normalizePhysicsStack(e.physicsStack),
         effects: (Array.isArray(e.effects)?e.effects:[]).filter(x=>EFFECT_TYPES.includes(x)),
         asset: safeDataImage(e.asset) ? e.asset : null })),
     backgroundLayers: normalizeBackgroundLayers(input.backgroundLayers),
@@ -2620,7 +2623,7 @@ export function normalizeCustomMap(input = {}) {
       .slice(0,500).map(normalizeShape),
     physicsObjects: (Array.isArray(input.physicsObjects) ? input.physicsObjects : [])
       .slice(0,1000).map(normalizeShape),
-    physics: Array.isArray(input.physics) ? input.physics.slice(0,1000) : [],
+    physics: normalizePhysicsEntries(input.physics),
     effects: Array.isArray(input.effects) ? input.effects.slice(0,1000) : [],
     floorOff: !!input.floorOff,
   };
@@ -2630,18 +2633,19 @@ export function normalizeCustomMap(input = {}) {
   if (!out.sprites.length) out.sprites = logical.sprites;
   // Frei gezeichnete Objekte mit Physics werden in echte
   // Tiles rasterisiert: vorhandene Physics wirkt im Spiel.
-  const physChar = { solid:'#', platform:'=', breakable:'B',
-    ladder:'L', chest:'?', portal:'P', death:'H' };
+  const physChar = { solid:'#', platform:'=', 'one-way':'=', breakable:'B',
+    ladder:'L', chest:'?', portal:'P', 'portal-base':'P', death:'H', 'death-hole':'H' };
   const raster = out.grid.map(r => [...r]);
-  for (const sh of [...out.drawings, ...out.physicsObjects]) {
-    const ch = physChar[sh.physics]; if (!ch) continue;
+  for (const sh of [...out.drawings, ...out.hitboxes, ...out.physicsObjects]) {
+    const stackPhys = (sh.physicsStack||[]).map(e=>e.physics).find(id=>physChar[id]);
+    const ch = physChar[stackPhys || sh.physics]; if (!ch) continue;
     const x0 = Math.max(0, Math.floor(sh.x)), y0 = Math.max(0, Math.floor(sh.y));
-    const x1 = Math.min(width - 1, Math.ceil(sh.x + sh.w / 48));
-    const y1 = Math.min(height - 1, Math.ceil(sh.y + sh.h / 48));
+    const x1 = Math.min(width - 1, Math.ceil(sh.x + sh.w) - 1);
+    const y1 = Math.min(height - 1, Math.ceil(sh.y + sh.h) - 1);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (sh.shape === 'circle') {
-        const dx = x + .5 - (sh.x + sh.w / 96), dy = y + .5 - (sh.y + sh.h / 96);
-        if (dx * dx + dy * dy > (sh.r / 48) ** 2) continue;
+        const dx = x + .5 - (sh.x + sh.w / 2), dy = y + .5 - (sh.y + sh.h / 2);
+        if (dx * dx + dy * dy > (sh.r || sh.w / 2) ** 2) continue;
       }
       raster[y][x] = ch;
     }
@@ -2680,25 +2684,141 @@ export const PHYSICS_TYPES = Object.freeze([
   {id:'death',label:'Todeszone',icon:'🕳'},
   {id:'bounce',label:'Feder / Bounce',icon:'⬆'},
   {id:'moving',label:'Bewegte Plattform',icon:'↔'},
+  {id:'gravity',label:'Schwerkraft-Zone',icon:'🌍'},
+  {id:'friction',label:'Reibung / Rutschen',icon:'🧊'},
+  {id:'damage',label:'Schaden / Spike',icon:'💥'},
+  {id:'one-way',label:'Plattform einseitig',icon:'▬'},
+  {id:'death-hole',label:'Todesloch',icon:'🕳'},
+  {id:'portal-base',label:'Portal-Sockel',icon:'🌀'},
   {id:'none',label:'Keine Physics (Deko)',icon:'○'},
 ]);
+export const PHYSICS_ALIASES = Object.freeze({
+  'one-way':'platform', 'death-hole':'death',
+  'portal-base':'portal' });
+export function normalizePhysicsId(id) {
+  const v = PHYSICS_ALIASES[id] || id;
+  return PHYSICS_TYPES.some(t => t.id === v) ? v : 'none';
+}
+const PARAM_LIMITS = { gravityScale:[0,4], frictionScale:[0,4],
+  bounce:[0,4], damage:[0,100], respawn:[0,120], hits:[1,20],
+  pair:[0,99], strength:[0,10], start:[0,3600],
+  duration:[0,3600], count:[0,1000] };
+export function normalizePhysicsParams(input = {}) {
+  const out = {};
+  for (const [k,[lo,hi]] of Object.entries(PARAM_LIMITS)) {
+    const n = Number(input?.[k]);
+    if (Number.isFinite(n)) out[k] = Math.max(lo, Math.min(hi, n));
+  }
+  return out;
+}
+export function normalizePhysicsStack(stack) {
+  return (Array.isArray(stack) ? stack : []).slice(0,100)
+    .map(e => ({ id:String(e?.id||'').slice(0,100),
+      physics:normalizePhysicsId(e?.physics||e?.id),
+      name:String(e?.name||'').slice(0,60),
+      params:normalizePhysicsParams(e?.params) }))
+    .filter(e => e.physics !== 'none');
+}
+export function normalizePhysicsEntries(entries) {
+  return (Array.isArray(entries) ? entries : []).slice(0,2000)
+    .map(e => ({ id:String(e?.id||'').slice(0,100),
+      physics:normalizePhysicsId(e?.physics||e?.id),
+      name:String(e?.name||'').slice(0,60),
+      targetType:['element','drawing','hitbox','tile','map']
+        .includes(e?.targetType) ? e.targetType : (e?.x!=null&&e?.y!=null?'tile':'map'),
+      targetId:String(e?.targetId||'').slice(0,100),
+      x:e?.x==null?null:Number(e.x)||0,
+      y:e?.y==null?null:Number(e.y)||0,
+      params:normalizePhysicsParams(e?.params) }))
+    .filter(e => e.physics !== 'none');
+}
+// Echte Spielphysik-Zonen aus Editor-Physics (online-200):
+// Stack-Eintraege + Objekt-Physics werden auf Rechtecke in
+// Tile-Koordinaten aufgeloest (Element/Zeichnung/Hitbox/Tile/Map).
+export function editorPhysicsZones(map = {}) {
+  const zones = [];
+  const add = (physics, params, x, y, w, h, source) => {
+    const id = normalizePhysicsId(physics);
+    if (id === 'none' || ![x,y,w,h].every(Number.isFinite)) return;
+    zones.push({ physics:id, params:normalizePhysicsParams(params),
+      x, y, w:Math.max(.05,w), h:Math.max(.05,h), source, target:source });
+  };
+  const shapes = new Map();
+  for (const sh of [...(map.drawings||[]), ...(map.hitboxes||[]),
+      ...(map.physicsObjects||[])]) shapes.set(sh.id, sh);
+  const elements = new Map();
+  for (const e of map.elements||[]) {
+    elements.set(e.uid, e); elements.set(e.id, e);
+    const sc = Math.max(.1, Math.min(8, Number(e.scale)||1));
+    add(e.physics, e.physicsParams||e.params, e.x, e.y, sc, sc, 'element');
+    for (const s of e.physicsStack||[])
+      add(s.physics, s.params, e.x, e.y, sc, sc, 'element-stack');
+  }
+  for (const sh of shapes.values()) {
+    add(sh.physics, sh.physicsParams||sh.params, sh.x, sh.y, sh.w, sh.h, (map.hitboxes||[]).includes(sh)?'hitbox':'shape');
+    for (const s of sh.physicsStack||[])
+      add(s.physics, s.params, sh.x, sh.y, sh.w, sh.h, 'shape-stack');
+  }
+  for (const e of normalizePhysicsEntries(map.physics)) {
+    if (e.targetType === 'tile' && e.x != null && e.y != null)
+      add(e.physics, e.params, e.x, e.y, 1, 1, 'tile');
+    else if (e.targetType === 'map')
+      add(e.physics, e.params, 0, 0, map.width||80,
+        map.height||30, 'map');
+    else {
+      const t = e.targetType === 'element'
+        ? elements.get(e.targetId) : shapes.get(e.targetId);
+      if (t) {
+        const sc = e.targetType === 'element'
+          ? Math.max(.1, Math.min(8, Number(t.scale)||1)) : 1;
+        add(e.physics, e.params, t.x, t.y,
+          e.targetType === 'element' ? sc : t.w,
+          e.targetType === 'element' ? sc : t.h, e.targetType);
+      } else if (e.x != null && e.y != null)
+        add(e.physics, e.params, e.x, e.y, 1, 1, 'entry-xy');
+    }
+  }
+  return zones;
+}
+export const EDITOR_PHYSICS_SPEC = Object.freeze({
+  version:'online-200', realGamePhysics:true,
+  zones:Object.freeze(['gravity','friction','bounce','damage']),
+  stacked:true, targets:Object.freeze(
+    ['element','drawing','hitbox','tile','map']) });
 export const EFFECT_TYPES = Object.freeze([
   'glow','shadow','outline','particles','fire','ice','electric',
   'smoke','sparkle','transparent','pulse','rotate','float']);
-const normalizeShape = sh => ({
+const normalizeShape = sh => {
+  // Editor: Tile-Einheiten. Alte Test-/Pixelwerte (>20)
+  // werden durch 48 in Tiles umgerechnet.
+  const dim = (v, d) => { const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return d;
+    return Math.max(.05, n > 20 ? n / 48 : n); };
+  const points = (Array.isArray(sh?.points) ? sh.points : [])
+    .slice(0,2000).map(pt => Array.isArray(pt)
+      ? [Number(pt[0])||0, Number(pt[1])||0]
+      : [Number(pt?.x)||0, Number(pt?.y)||0]);
+  return {
   id: SAFE_ID.test(sh?.id || '') ? sh.id : `shape-${Math.random().toString(36).slice(2,8)}`,
-  shape: ['circle','rect','polygon','free'].includes(sh?.shape) ? sh.shape : 'rect',
+  name: String(sh?.name || '').slice(0,60),
+  shape: ['circle','rect','polygon','free','line','pixel']
+    .includes(sh?.shape) ? sh.shape : 'rect',
   x: Number(sh?.x) || 0, y: Number(sh?.y) || 0,
-  w: Math.max(1, Number(sh?.w) || 48), h: Math.max(1, Number(sh?.h) || 48),
-  r: Math.max(1, Number(sh?.r) || 24),
-  points: (Array.isArray(sh?.points) ? sh.points : []).slice(0,128)
-    .map(pt => [Number(pt?.[0]) || 0, Number(pt?.[1]) || 0]),
-  physics: PHYSICS_TYPES.some(t=>t.id===sh?.physics) ? sh.physics : 'solid',
+  w: dim(sh?.w, 1), h: dim(sh?.h, 1), r: dim(sh?.r, .5),
+  points,
+  color: /^#[0-9a-f]{6}$/i.test(sh?.color||'') ? sh.color : undefined,
+  fill: !!sh?.fill,
+  opacity: Math.max(0, Math.min(1, Number(sh?.opacity ?? 1))),
+  physics: normalizePhysicsId(sh?.physics),
+  physicsStack: normalizePhysicsStack(sh?.physicsStack),
+  params: normalizePhysicsParams(sh?.params),
   effects: (Array.isArray(sh?.effects) ? sh.effects : [])
-    .filter(e => EFFECT_TYPES.includes(e)),
-});
+    .filter(e => EFFECT_TYPES.includes(e?.effect || e))
+    .map(e => typeof e === 'string' ? e : e.effect),
+  };
+};
 export const MAP_EDITOR_SPEC = Object.freeze({
-  version: 'online-199', floorToggle: true,
+  version: 'online-200', floorToggle: true,
   platformKeepRatio: 0.55, unlimitedBackgroundLayers: true,
   registryPalette: true, customCharacters: true,
   dataOnlyMods: true, scriptMods: false, blenderLayout: true,
