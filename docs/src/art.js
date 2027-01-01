@@ -416,7 +416,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-200';
+export const ASSET_VERSION='online-201';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -502,7 +502,7 @@ export const CHAR_LEON_LEVEL_START=Object.freeze({
  samurai:96,wikingerin:104,detektiv:104,
  rennfahrerin:112,cyberpunk:128});
 export const ALL_CHAR_ANIM_SPEC=Object.freeze({
- version:'online-200',characters:19,leonLevel:true,
+ version:'online-201',characters:19,leonLevel:true,
  oneBody:true,legs:2,arms:2,head:1,counterphaseGait:true,
  attackKeyPoses:true,turnPoses:true,peaceConfirm:true,
  generatedPoses:true,rig:false,mesh:false});
@@ -1793,7 +1793,7 @@ export const GAIT_INBETWEEN=Object.freeze({legBandTop:0,
  frontOutsideBeforeRearInside:false,
  wholeNextFrameOverBody:false});
 export const ONE_BODY_ANIM_SPEC=Object.freeze({
- version:'online-200',bodies:1,legs:2,arms:2,head:1,
+ version:'online-201',bodies:1,legs:2,arms:2,head:1,
  singleAtlasFrame:true,overlayParts:false,
  appliesToAllAnimations:true,runSprintIncluded:true});
 export function gaitBlendFor(charId,state,t=0){
@@ -4733,8 +4733,10 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1, lod = 1
       ctx.fillStyle = '#e8f6ff';
       ctx.beginPath(); ctx.ellipse(x, y, 15, 4.6, 0, 0, 7); ctx.fill();
       ctx.fillStyle = lane ? accent : accent2;
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
-      ctx.beginPath(); ctx.arc(x + dir * 13, y, 3.2, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath(); ctx.arc(x + dir * 13, y, 7, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(x + dir * 13, y, 3.2, 0, 7); ctx.fill();
     }
     // Drohnen patrouillieren ueber den Querstrassen
     rep(pars[1], ox => {
@@ -4749,8 +4751,10 @@ function drawBgLife(ctx, map, camX, camY, view, t, pars, sky, scale = 1, lod = 1
         ctx.moveTo(x + 14 - rot, y - 7); ctx.lineTo(x + 14, y - 7); ctx.stroke();
         ctx.fillStyle = '#232c4a';
         ctx.beginPath(); ctx.ellipse(x, y, 11.5, 6.6, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = accent; ctx.shadowColor = accent; ctx.shadowBlur = 8;
-        ctx.beginPath(); ctx.arc(x, y + 1, 3.2, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+        ctx.fillStyle = accent; ctx.globalAlpha = 0.35;
+        ctx.beginPath(); ctx.arc(x, y + 1, 6.5, 0, 7); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(x, y + 1, 3.2, 0, 7); ctx.fill();
         ctx.strokeStyle = alpha(accent2, 0.3); ctx.lineWidth = 6;
         ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.lineTo(x, y + 34); ctx.stroke();
       }
@@ -5497,34 +5501,73 @@ export function shadowBandPose(x, y, w, groundY, light,
     coreX: x + offset, coreW: w,
     clipX: opts.clipX ?? rawX, clipW: opts.clipW ?? rawW };
 }
+// online-201 Desktop-Lag: Schattenband als EIN gebackenes
+// Alpha-Sprite statt Clip + 3 Gradienten + 12 Fuellungen je
+// Empfaenger-Segment (dichte Plattform-Regionen erzeugten
+// hunderte Gradienten/Fills je Frame). X/Y-Falloff ist im
+// Sprite, Breite/Hoehe/Alpha kommen aus shadowBandPose.
+function castShadowSprite() {
+  return makeSprite('cast-shadow-band', 256, 32, g => {
+    const img = g.createImageData(256, 32);
+    for (let yy = 0; yy < 32; yy++) {
+      const v = Math.pow(1 - yy / 32, 1.35);
+      for (let xx = 0; xx < 256; xx++) {
+        const u = xx / 255;
+        const edge = Math.min(1, Math.min(u, 1 - u) / 0.16);
+        const a = Math.round(255 * v * edge * edge * (3 - 2 * edge));
+        const i = (yy * 256 + xx) * 4;
+        img.data[i] = 4; img.data[i + 1] = 8; img.data[i + 2] = 18;
+        img.data[i + 3] = a;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  });
+}
 export function drawCastShadowBand(ctx, x, y, w, groundY, light,
     opts = {}) {
   const s = shadowBandPose(x, y, w, groundY, light, opts);
   if (s.alpha < 0.02 || s.drop < 2 || s.w < 1) return s;
+  if (typeof document === 'undefined') return s;
+  // Sichtbarer Ausschnitt des Bandes auf der Empfaenger-
+  // flaeche: Quellrechteck entsprechend beschneiden, damit
+  // der Schatten nicht ueber die Flaeche hinaushaengt.
+  const grow = s.penumbra * 2.1;
+  const gx = s.rawX - grow, gw = s.rawW + grow * 2;
+  const cx0 = Math.max(gx, s.clipX);
+  const cx1 = Math.min(gx + gw, s.clipX + s.clipW);
+  if (cx1 - cx0 < 1) return s;
+  const spr = castShadowSprite();
   ctx.save();
-  // Auf die Empfaengerflaeche clippen: der Schatten liegt
-  // flach auf deren Oberkante und haengt nicht darunter.
-  ctx.beginPath(); ctx.rect(s.clipX, s.y, s.clipW, 18); ctx.clip();
-  for (const [grow, aMul, hgt] of [[0, 1, 8],
-      [s.penumbra, 0.48, 12], [s.penumbra * 2.1, 0.2, 17]]) {
-    const gx = s.rawX - grow, gw = s.rawW + grow * 2;
-    const grad = ctx.createLinearGradient(gx, 0, gx + gw, 0);
-    const a = s.alpha * aMul;
-    grad.addColorStop(0, `rgba(4,8,18,0)`);
-    grad.addColorStop(Math.min(0.22, 26 / gw), `rgba(4,8,18,${a})`);
-    grad.addColorStop(Math.max(0.78, 1 - 26 / gw), `rgba(4,8,18,${a})`);
-    grad.addColorStop(1, 'rgba(4,8,18,0)');
-    // Vertikal auslaufen lassen: dunkel an der Oberkante der
-    // Empfaengerflaeche, kein dunkles Band darunter.
-    for (let i = 0; i < 4; i++) {
-      ctx.globalAlpha = 1 - i / 4;
-      ctx.fillStyle = grad;
-      ctx.fillRect(gx, s.y + hgt * i / 4, gw, hgt / 4 + 0.5);
-    }
-    ctx.globalAlpha = 1;
-  }
+  ctx.globalAlpha = Math.min(1, s.alpha * 1.55);
+  ctx.drawImage(spr, (cx0 - gx) / gw * 256, 0,
+    (cx1 - cx0) / gw * 256, 32, cx0, s.y, cx1 - cx0, 18);
   ctx.restore();
   return s;
+}
+// online-201: Leiter-Kachel einmal je Akzentfarbe backen
+// statt 4 Gradienten je sichtbarer Leiter-Kachel und Frame.
+export function drawLadderTile(ctx, x, y, unit, accent = '#f97316') {
+  if (typeof document === 'undefined') return;
+  const spr = makeSprite('ladder|' + accent, 48, 48, g => {
+    g.fillStyle = 'rgba(6,9,16,.38)';
+    g.fillRect(13, 3, 5, 48); g.fillRect(35, 3, 5, 48);
+    const rail = g.createLinearGradient(8, 0, 16, 0);
+    rail.addColorStop(0, '#f8fafc'); rail.addColorStop(0.5, '#94a3b8');
+    rail.addColorStop(1, '#334155');
+    g.fillStyle = rail;
+    g.fillRect(9, 0, 6, 48); g.fillRect(33, 0, 6, 48);
+    g.fillStyle = accent;
+    g.fillRect(9, 0, 2, 48); g.fillRect(33, 0, 2, 48);
+    for (let r = 0; r < 3; r++) {
+      const ry = 7 + r * 16;
+      const rung = g.createLinearGradient(12, ry, 12, ry + 6);
+      rung.addColorStop(0, '#e2e8f0'); rung.addColorStop(1, '#475569');
+      g.fillStyle = rung; g.fillRect(12, ry, 24, 6);
+      g.fillStyle = 'rgba(255,255,255,.7)';
+      g.fillRect(12, ry, 24, 1.6);
+    }
+  });
+  ctx.drawImage(spr, x, y, unit, unit);
 }
 // Kontaktschatten von Character/Objekt: Ellipse auf der
 // Oberflaeche darunter, versetzt nach Sonnenstand, groesser
@@ -5612,28 +5655,40 @@ export function drawLightRays(ctx, map, view, camX, camY, t) {
     q8(sx), q8(Math.max(sy, 30)), q8(view.w * 0.52),
     [[0, `rgba(${light.color},${qA(0.38 * light.intensity)})`],
      [1, `rgba(${light.color},0)`]]);
-  ctx.fillStyle = glow; ctx.fillRect(0, 0, view.w, view.h);
+  ctx.fillStyle = glow;
+  ctx.fillRect(Math.max(0, sx - view.w * 0.52),
+    Math.max(0, Math.max(sy, 30) - view.w * 0.52),
+    view.w * 1.04, view.w * 1.04);
   ctx.restore();
   return light;
 }
 // Atmosphaere: Farbgrade nach Tageszeit + Vignette.
 export function drawAtmosphere(ctx, map, view, camX, camY, t) {
   const light = lightState(map, view, camX, camY, t);
-  ctx.save();
-  const grade = linGrad(ctx, 0, 0, 0, view.h,
-    [[0, light.night
-      ? 'rgba(24,38,84,0.16)' : `rgba(${light.color},0.10)`],
-     [0.55, 'rgba(0,0,0,0)'],
-     [1, light.night
-      ? 'rgba(4,8,24,0.30)' : 'rgba(38,26,10,0.18)']]);
-  ctx.fillStyle = grade; ctx.fillRect(0, 0, view.w, view.h);
-  const vig = radGrad(ctx, q8(view.w / 2), q8(view.h / 2),
-    q8(Math.min(view.w, view.h) * 0.42), q8(view.w / 2),
-    q8(view.h / 2), q8(Math.max(view.w, view.h) * 0.78),
-    [[0, 'rgba(0,0,0,0)'],
-     [1, `rgba(2,4,12,${light.night ? 0.42 : 0.3})`]]);
-  ctx.fillStyle = vig; ctx.fillRect(0, 0, view.w, view.h);
-  ctx.restore();
+  // online-201: Grade+Vignette als EIN gebackenes Sprite je
+  // Viewport/Licht-Bucket statt zwei Vollbild-Gradient-
+  // Fuellungen je Frame (Desktop-Fillrate).
+  if (typeof document !== 'undefined') {
+    const spr = makeSprite(
+      `atmo|${view.w}x${view.h}|${light.night ? 1 : 0}|${light.color}`,
+      view.w, view.h, g => {
+        const grade = g.createLinearGradient(0, 0, 0, view.h);
+        grade.addColorStop(0, light.night
+          ? 'rgba(24,38,84,0.16)' : `rgba(${light.color},0.10)`);
+        grade.addColorStop(0.55, 'rgba(0,0,0,0)');
+        grade.addColorStop(1, light.night
+          ? 'rgba(4,8,24,0.30)' : 'rgba(38,26,10,0.18)');
+        g.fillStyle = grade; g.fillRect(0, 0, view.w, view.h);
+        const vig = g.createRadialGradient(view.w / 2, view.h / 2,
+          Math.min(view.w, view.h) * 0.42, view.w / 2, view.h / 2,
+          Math.max(view.w, view.h) * 0.78);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, `rgba(2,4,12,${light.night ? 0.42 : 0.3})`);
+        g.fillStyle = vig; g.fillRect(0, 0, view.w, view.h);
+      });
+    ctx.drawImage(spr, 0, 0);
+    return light;
+  }
   return light;
 }
 
@@ -5655,7 +5710,10 @@ function drawSky(ctx, map, camX, camY, view, t, sky, photoBack = false) {
     q8(view.w * 0.72), q8(view.h * 0.92), q8(view.w * 0.75),
     [[0, alpha(theme.sun || '#ffd95e', night ? 0.16 : 0.34)],
      [1, 'rgba(0,0,0,0)']]);
-  ctx.fillStyle = hg; ctx.fillRect(0, 0, view.w, view.h);
+  ctx.fillStyle = hg;
+  ctx.fillRect(Math.max(0, view.w * 0.72 - view.w * 0.75),
+    Math.max(0, view.h * 0.92 - view.w * 0.75),
+    view.w * 1.5, view.w * 1.5);
   }
   if (!NO_CELESTIAL_KINDS.includes(kind)) {
     // Sterne (nachts viele, tags kaum) mit Twinkle als
@@ -6212,7 +6270,7 @@ function terrainSegments(cells, key) {
   }
   return segs;
 }
-export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
+function drawTerrainRunRaw(ctx, run, theme = {}, t = 0) {
   const { x, y, w, h, unit } = run;
   const cells = run.cells?.length ? run.cells
     : [{ x, w, aboveEmpty: true, belowEmpty: true,
@@ -6229,9 +6287,8 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
   // 2.5D-Oberflaeche nur an freier Oberkante, als ein Stueck
   const dx3 = 9, dy3 = 9;
   for (const s of topSegs) {
-    const tg = ctx.createLinearGradient(s.x, y - dy3, s.x + s.w, y);
-    tg.addColorStop(0, shade(top, 0.55));
-    tg.addColorStop(1, shade(top, 0.34));
+    const tg = linGrad(ctx, q8(s.x), y - dy3, q8(s.x + s.w), y,
+      [[0, shade(top, 0.55)], [1, shade(top, 0.34)]]);
     ctx.fillStyle = tg; ctx.beginPath();
     ctx.moveTo(s.x, y); ctx.lineTo(s.x + dx3, y - dy3);
     ctx.lineTo(s.x + s.w + dx3, y - dy3); ctx.lineTo(s.x + s.w, y);
@@ -6241,9 +6298,8 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
     ctx.lineTo(s.x + s.w + dx3, y - dy3); ctx.stroke();
   }
   if (cells[cells.length - 1].rightEmpty) { // freie rechte Seite
-    const sg = ctx.createLinearGradient(x + w, y, x + w + dx3, y);
-    sg.addColorStop(0, shade(ground, -0.3));
-    sg.addColorStop(1, shade(ground, -0.52));
+    const sg = linGrad(ctx, q8(x + w), y, q8(x + w + dx3), y,
+      [[0, shade(ground, -0.3)], [1, shade(ground, -0.52)]]);
     ctx.fillStyle = sg; ctx.beginPath();
     ctx.moveTo(x + w, y); ctx.lineTo(x + w + dx3, y - dy3);
     ctx.lineTo(x + w + dx3, y + h - dy3); ctx.lineTo(x + w, y + h);
@@ -6251,10 +6307,10 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
   }
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  const base = ctx.createLinearGradient(0, y, 0, y + Math.max(h, unit * 2));
-  base.addColorStop(0, shade(ground, 0.24));
-  base.addColorStop(0.45, ground);
-  base.addColorStop(1, shade(ground, -0.42));
+  const base = linGrad(ctx, 0, q8(y), 0,
+    q8(y + Math.max(h, unit * 2)),
+    [[0, shade(ground, 0.24)], [0.45, ground],
+     [1, shade(ground, -0.42)]]);
   ctx.fillStyle = base; ctx.fillRect(x, y, w, h);
   const sx = wx => x + (wx - wx0); // Welt -> Bildschirm
   const sy = wy => y + (wy - wy0);
@@ -6274,30 +6330,42 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
       }
       ctx.stroke();
     }
+    // online-201: Wurzeln/Steine als je EIN Pfad statt
+    // beginPath+stroke/fill je Einzelobjekt (Desktop-Lag in
+    // dichten Erd-Regionen, z. B. Jungle/Grasland).
     ctx.strokeStyle = 'rgba(62,36,16,.75)'; ctx.lineCap = 'round';
+    ctx.lineWidth = 2.6; ctx.beginPath();
+    const rootThin = [];
     for (let i = Math.floor(wx0 / 67) - 1; i * 67 < wx0 + w + 67; i++) {
       const rx = i * 67 + hash2(i, 3, 7) * 34;
       const ry = wy0 + 8 + hash2(i, 5, 7) * Math.max(20, h - 24);
-      ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(sx(rx), sy(ry));
+      ctx.moveTo(sx(rx), sy(ry));
       ctx.quadraticCurveTo(sx(rx + 16), sy(ry + 18),
         sx(rx + 34 + hash2(i, 9) * 22), sy(ry + 30));
-      ctx.stroke();
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(sx(rx + 14), sy(ry + 15));
-      ctx.quadraticCurveTo(sx(rx + 8), sy(ry + 28), sx(rx - 4), sy(ry + 40));
-      ctx.stroke();
+      rootThin.push([rx, ry]);
     }
-    for (let i = Math.floor(wx0 / 53) - 1; i * 53 < wx0 + w + 53; i++)
-      for (let j = Math.floor(wy0 / 43) - 1; j * 43 < wy0 + h + 43; j++) {
-        const px = i * 53 + hash2(i, j, 11) * 38;
-        const py = j * 43 + 18 + hash2(i, j, 13) * 24;
-        const r = 3 + hash2(i, j, 17) * 6;
-        ctx.fillStyle = hash2(i, j, 19) > 0.5
-          ? 'rgba(255,226,180,.20)' : 'rgba(30,16,6,.28)';
-        ctx.beginPath(); ctx.ellipse(sx(px), sy(py), r * 1.5, r, 0.4, 0, 7);
-        ctx.fill();
-      }
+    ctx.stroke();
+    ctx.lineWidth = 1.6; ctx.beginPath();
+    for (const [rx, ry] of rootThin) {
+      ctx.moveTo(sx(rx + 14), sy(ry + 15));
+      ctx.quadraticCurveTo(sx(rx + 8), sy(ry + 28), sx(rx - 4), sy(ry + 40));
+    }
+    ctx.stroke();
+    for (const lightStone of [true, false]) {
+      ctx.fillStyle = lightStone
+        ? 'rgba(255,226,180,.20)' : 'rgba(30,16,6,.28)';
+      ctx.beginPath();
+      for (let i = Math.floor(wx0 / 53) - 1; i * 53 < wx0 + w + 53; i++)
+        for (let j = Math.floor(wy0 / 43) - 1; j * 43 < wy0 + h + 43; j++) {
+          if ((hash2(i, j, 19) > 0.5) !== lightStone) continue;
+          const px = i * 53 + hash2(i, j, 11) * 38;
+          const py = j * 43 + 18 + hash2(i, j, 13) * 24;
+          const r = 3 + hash2(i, j, 17) * 6;
+          ctx.moveTo(sx(px) + r * 1.5, sy(py));
+          ctx.ellipse(sx(px), sy(py), r * 1.5, r, 0.4, 0, 7);
+        }
+      ctx.fill();
+    }
   } else if (mat === 'snow') {
     for (let row = Math.floor(wy0 / 34) - 1;
          row * 34 < wy0 + h + 34; row++) {
@@ -6314,23 +6382,26 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
       ctx.stroke();
     }
     ctx.strokeStyle = 'rgba(70,130,190,.55)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
     for (let i = Math.floor(wx0 / 89) - 1; i * 89 < wx0 + w + 89; i++) {
       let px = i * 89 + hash2(i, 2, 23) * 40;
       let py = wy0 + 14 + hash2(i, 4, 23) * Math.max(16, h - 30);
-      ctx.beginPath(); ctx.moveTo(sx(px), sy(py));
+      ctx.moveTo(sx(px), sy(py));
       for (let sgm = 0; sgm < 4; sgm++) {
         px += 12 + hash2(i, sgm, 29) * 16;
         py += (hash2(i, sgm, 31) - 0.35) * 18;
         ctx.lineTo(sx(px), sy(py));
       }
-      ctx.stroke();
     }
+    ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.beginPath();
     for (let i = Math.floor(wx0 / 29) - 1; i * 29 < wx0 + w + 29; i++)
       for (let j = Math.floor(wy0 / 37) - 1; j * 37 < wy0 + h + 37; j++)
         if (hash2(i, j, 37) > 0.55)
-          ctx.fillRect(sx(i * 29 + hash2(i, j) * 20),
+          ctx.rect(sx(i * 29 + hash2(i, j) * 20),
             sy(j * 37 + hash2(i, j, 3) * 26), 2.2, 2.2);
+    ctx.fill();
   } else if (mat === 'sand') {
     for (let row = Math.floor(wy0 / 26) - 1;
          row * 26 < wy0 + h + 26; row++) {
@@ -6346,16 +6417,20 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
       }
       ctx.stroke();
     }
-    for (let i = Math.floor(wx0 / 61) - 1; i * 61 < wx0 + w + 61; i++)
-      for (let j = Math.floor(wy0 / 47) - 1; j * 47 < wy0 + h + 47; j++) {
-        const px = i * 61 + hash2(i, j, 41) * 42;
-        const py = j * 47 + 16 + hash2(i, j, 43) * 28;
-        ctx.fillStyle = hash2(i, j, 47) > 0.72
-          ? 'rgba(255,248,230,.8)' : 'rgba(120,76,28,.30)';
-        ctx.beginPath();
-        ctx.ellipse(sx(px), sy(py), 4.5, 2.6, hash2(i, j) * 3, 0, 7);
-        ctx.fill();
-      }
+    for (const lightShell of [true, false]) {
+      ctx.fillStyle = lightShell
+        ? 'rgba(255,248,230,.8)' : 'rgba(120,76,28,.30)';
+      ctx.beginPath();
+      for (let i = Math.floor(wx0 / 61) - 1; i * 61 < wx0 + w + 61; i++)
+        for (let j = Math.floor(wy0 / 47) - 1; j * 47 < wy0 + h + 47; j++) {
+          if ((hash2(i, j, 47) > 0.72) !== lightShell) continue;
+          const px = i * 61 + hash2(i, j, 41) * 42;
+          const py = j * 47 + 16 + hash2(i, j, 43) * 28;
+          ctx.moveTo(sx(px) + 4.5, sy(py));
+          ctx.ellipse(sx(px), sy(py), 4.5, 2.6, hash2(i, j) * 3, 0, 7);
+        }
+      ctx.fill();
+    }
   } else if (mat === 'stone') {
     // Lange Steinlagen (3 Tiles), Fugen versetzt, keine
     // Einzelblock-Rahmen mehr.
@@ -6379,31 +6454,36 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
       }
     }
     ctx.strokeStyle = 'rgba(10,12,20,.5)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
     for (let i = Math.floor(wx0 / 113) - 1; i * 113 < wx0 + w + 113; i++) {
       let px = i * 113 + hash2(i, 6, 53) * 60;
       let py = wy0 + 10 + hash2(i, 8, 53) * Math.max(14, h - 24);
-      ctx.beginPath(); ctx.moveTo(sx(px), sy(py));
+      ctx.moveTo(sx(px), sy(py));
       for (let sgm = 0; sgm < 3; sgm++) {
         px += (hash2(i, sgm, 59) - 0.3) * 22; py += 11;
         ctx.lineTo(sx(px), sy(py));
       }
-      ctx.stroke();
     }
+    ctx.stroke();
   } else if (mat === 'rock') {
     // Fels-Facetten + durchgehende Leucht-Adern/Lava-Risse
-    for (let i = Math.floor(wx0 / 71) - 1; i * 71 < wx0 + w + 71; i++)
-      for (let j = Math.floor(wy0 / 57) - 1; j * 57 < wy0 + h + 57; j++) {
-        const px = i * 71 + hash2(i, j, 61) * 30;
-        const py = j * 57 + hash2(i, j, 67) * 26;
-        ctx.fillStyle = hash2(i, j, 71) > 0.5
-          ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.20)';
-        ctx.beginPath();
-        ctx.moveTo(sx(px), sy(py));
-        ctx.lineTo(sx(px + 34 + hash2(i, j) * 26), sy(py + 8));
-        ctx.lineTo(sx(px + 22), sy(py + 30 + hash2(i, j, 3) * 18));
-        ctx.lineTo(sx(px - 12), sy(py + 24));
-        ctx.closePath(); ctx.fill();
-      }
+    for (const lightFacet of [true, false]) {
+      ctx.fillStyle = lightFacet
+        ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.20)';
+      ctx.beginPath();
+      for (let i = Math.floor(wx0 / 71) - 1; i * 71 < wx0 + w + 71; i++)
+        for (let j = Math.floor(wy0 / 57) - 1; j * 57 < wy0 + h + 57; j++) {
+          if ((hash2(i, j, 71) > 0.5) !== lightFacet) continue;
+          const px = i * 71 + hash2(i, j, 61) * 30;
+          const py = j * 57 + hash2(i, j, 67) * 26;
+          ctx.moveTo(sx(px), sy(py));
+          ctx.lineTo(sx(px + 34 + hash2(i, j) * 26), sy(py + 8));
+          ctx.lineTo(sx(px + 22), sy(py + 30 + hash2(i, j, 3) * 18));
+          ctx.lineTo(sx(px - 12), sy(py + 24));
+          ctx.closePath();
+        }
+      ctx.fill();
+    }
     for (let i = Math.floor(wx0 / 97) - 1; i * 97 < wx0 + w + 97; i++) {
       let px = i * 97 + hash2(i, 1, 73) * 44;
       let py = wy0 + 12 + hash2(i, 2, 73) * Math.max(14, h - 28);
@@ -6424,6 +6504,7 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
     }
   } else { // tech: lange Panels, Leitungen, Lichter
     const panelW = unit * 4, panelH = 42;
+    const rivets = [];
     for (let row = Math.floor(wy0 / panelH) - 1;
          row * panelH < wy0 + h + panelH; row++) {
       const yy = row * panelH;
@@ -6440,21 +6521,26 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
         ctx.lineTo(sx(bx), sy(yy + panelH)); ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,.14)';
         ctx.fillRect(sx(bx) + 4, sy(yy) + 4, panelW - 8, 2);
-        ctx.fillStyle = 'rgba(6,10,20,.45)';
-        for (const [rx, ry] of [[10, 10], [panelW - 10, 10],
-                                [10, panelH - 8], [panelW - 10, panelH - 8]]) {
-          ctx.beginPath(); ctx.arc(sx(bx + rx), sy(yy + ry), 1.8, 0, 7);
-          ctx.fill();
-        }
+        rivets.push([bx, yy]);
       }
     }
+    ctx.fillStyle = 'rgba(6,10,20,.45)';
+    ctx.beginPath();
+    for (const [bx, yy] of rivets)
+      for (const [rx, ry] of [[10, 10], [panelW - 10, 10],
+                              [10, panelH - 8], [panelW - 10, panelH - 8]]) {
+        ctx.moveTo(sx(bx + rx) + 1.8, sy(yy + ry));
+        ctx.arc(sx(bx + rx), sy(yy + ry), 1.8, 0, 7);
+      }
+    ctx.fill();
     // Durchgehende Energie-Leitung ueber den ganzen Lauf
     const ly = y + Math.min(h - 8, 30);
     ctx.strokeStyle = alpha(accent, 0.30); ctx.lineWidth = 6;
     ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + w, ly); ctx.stroke();
     ctx.strokeStyle = accent; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + w, ly); ctx.stroke();
-    for (let bx = Math.floor(wx0 / 96) * 96 + 48; bx < wx0 + w + 96; bx += 96) {
+    for (let bx = run.skipTechPulse ? wx0 + w + 96
+          : Math.floor(wx0 / 96) * 96 + 48; bx < wx0 + w + 96; bx += 96) {
       const pulse = 0.55 + Math.sin(t * 3 + bx * 0.05) * 0.35;
       ctx.fillStyle = alpha(accent, pulse);
       ctx.beginPath(); ctx.arc(sx(bx), ly, 3.4, 0, 7); ctx.fill();
@@ -6464,10 +6550,8 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
   }
   // Oberflaechen-Kappe nur auf freier Oberkante, durchgehend
   for (const s of topSegs) {
-    const cg = ctx.createLinearGradient(0, y, 0, y + 15);
-    cg.addColorStop(0, shade(top, 0.5));
-    cg.addColorStop(0.55, top);
-    cg.addColorStop(1, shade(top, -0.3));
+    const cg = linGrad(ctx, 0, q8(y), 0, q8(y + 15),
+      [[0, shade(top, 0.5)], [0.55, top], [1, shade(top, -0.3)]]);
     ctx.fillStyle = cg; ctx.fillRect(s.x, y, s.w, 14);
     ctx.fillStyle = 'rgba(255,255,255,.72)';
     ctx.fillRect(s.x, y, s.w, 2.6);
@@ -6475,29 +6559,37 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
       ctx.strokeStyle = shade(top, 0.38); ctx.lineWidth = 1.8;
       ctx.lineCap = 'round';
       const wxStart = wx0 + (s.x - x), wxEnd = wxStart + s.w;
+      ctx.beginPath();
+      const flowers = [];
       for (let gx = Math.floor(wxStart / 13) * 13; gx < wxEnd + 13; gx += 13) {
         const jx = gx + hash2(gx, 4, 89) * 8;
-        ctx.beginPath(); ctx.moveTo(sx(jx), y + 4);
+        ctx.moveTo(sx(jx), y + 4);
         ctx.quadraticCurveTo(sx(jx) + 2, y - 3,
           sx(jx) + (hash2(gx, 6, 89) - 0.5) * 7, y - 6 - hash2(gx, 8, 89) * 5);
-        ctx.stroke();
-        if (hash2(gx, 10, 89) > 0.86) {
-          ctx.fillStyle = accent;
-          ctx.beginPath(); ctx.arc(sx(jx) + 3, y - 5, 2.4, 0, 7); ctx.fill();
+        if (hash2(gx, 10, 89) > 0.86) flowers.push(sx(jx) + 3);
+      }
+      ctx.stroke();
+      if (flowers.length) {
+        ctx.fillStyle = accent; ctx.beginPath();
+        for (const fx of flowers) {
+          ctx.moveTo(fx + 2.4, y - 5);
+          ctx.arc(fx, y - 5, 2.4, 0, 7);
         }
+        ctx.fill();
       }
     } else if (mat === 'tech' || mat === 'rock') {
       ctx.fillStyle = alpha(accent, 0.9);
       ctx.fillRect(s.x, y + 14, s.w, 2.2);
     } else if (mat === 'snow') {
       ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.beginPath();
       for (let gx = Math.floor((wx0 + s.x - x) / 37) * 37;
            gx < wx0 + s.x - x + s.w + 37; gx += 37) {
-        ctx.beginPath();
-        ctx.ellipse(sx(gx + hash2(gx, 2, 97) * 18), y + 3,
-          13, 3.6, 0, 0, 7);
-        ctx.fill();
+        const ex = sx(gx + hash2(gx, 2, 97) * 18);
+        ctx.moveTo(ex + 13, y + 3);
+        ctx.ellipse(ex, y + 3, 13, 3.6, 0, 0, 7);
       }
+      ctx.fill();
     }
   }
   // Freie Seiten: nur Aussenrand, nie Tile-Fugen innen
@@ -6510,29 +6602,124 @@ export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
   }
   // Unterseite freier Abschnitte abdunkeln
   for (const s of botSegs) {
-    const ug = ctx.createLinearGradient(0, y + h - 12, 0, y + h);
-    ug.addColorStop(0, 'rgba(6,9,16,0)');
-    ug.addColorStop(1, 'rgba(6,9,16,.5)');
+    const ug = linGrad(ctx, 0, q8(y + h - 12), 0, q8(y + h),
+      [[0, 'rgba(6,9,16,0)'], [1, 'rgba(6,9,16,.5)']]);
     ctx.fillStyle = ug; ctx.fillRect(s.x, y + h - 12, s.w, 12);
   }
   ctx.restore();
   // Vollstaendige Tropfen/Wurzeln unter freier Unterseite
   for (const s of botSegs) {
+    ctx.fillStyle = mat === 'snow' ? 'rgba(220,240,255,.92)'
+      : shade(ground, -0.28);
+    ctx.beginPath();
     const wxStart = wx0 + (s.x - x);
     for (let gx = Math.floor(wxStart / 41) * 41;
          gx < wxStart + s.w + 41; gx += 41) {
       const jx = sx(gx + hash2(gx, 12, 101) * 22);
       if (jx < s.x + 4 || jx > s.x + s.w - 4) continue;
       const len = 7 + hash2(gx, 14, 101) * 9;
-      ctx.fillStyle = mat === 'snow' ? 'rgba(220,240,255,.92)'
-        : shade(ground, -0.28);
-      ctx.beginPath();
       ctx.moveTo(jx - 3.4, y + h); ctx.lineTo(jx, y + h + len);
-      ctx.lineTo(jx + 3.4, y + h); ctx.closePath(); ctx.fill();
+      ctx.lineTo(jx + 3.4, y + h); ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
+// online-201 Desktop-Lag in bestimmten Map-Regionen:
+// Terrain-Laeufe wurden jeden Frame komplett prozedural
+// neu gemalt (Wellen, Wurzeln, Steine, Grashalme: bis
+// ~6.400 Canvas-Ops in dichten Regionen wie Jungle).
+// Jetzt wird jeder Lauf in weltfesten 384px-Chunks einmal
+// gebacken und danach nur noch als drawImage gezeichnet.
+// Optik exakt wie vorher (gleicher Raw-Painter), Mechanik
+// unveraendert. Tech-Material bleibt live (Puls-Lichter).
+const _terrainChunkCache = new Map();
+export const DESKTOP_LAG_SPEC = Object.freeze({
+  version: 'online-201', verticalCulling: true,
+  terrainChunkCache: true, platformChunkCache: true,
+  shadowBandSprite: true, ladderSprite: true,
+  atmosphereSprite: true, mechanicsChanged: false });
+export const TERRAIN_CHUNK_SPEC = Object.freeze({
+  version: 'online-201', chunkW: 384, cacheMax: 384,
+  cachedMaterials: Object.freeze(['earth','snow','sand','stone','rock','tech']) });
+export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
+  const mat = terrainMaterial(theme);
+  if (typeof document === 'undefined' ||
+      !(run.w > 0) || !(run.h > 0) || run.h > 640)
+    return drawTerrainRunRaw(ctx, run, theme, t);
+  const cells = run.cells?.length ? run.cells
+    : [{ x: run.x, w: run.w, aboveEmpty: true, belowEmpty: true,
+         leftEmpty: true, rightEmpty: true }];
+  const wx0 = run.worldX ?? run.x, wy0 = run.worldY ?? run.y;
+  const top = theme.top || '#2fbf4a';
+  const ground = mat === 'snow' ? '#a9cbe8'
+    : mat === 'sand' ? '#d9b06a' : (theme.ground || '#8a4f24');
+  const accent = theme.accent || '#ff4f7b';
+  const CH = TERRAIN_CHUNK_SPEC.chunkW, PADX = 12, PADY = 14;
+  let done = 0;
+  while (done < run.w) {
+    const pieceWorldX = wx0 + done;
+    const chunkEnd = (Math.floor(pieceWorldX / CH) + 1) * CH;
+    const pieceW = Math.min(run.w - done, chunkEnd - pieceWorldX);
+    const pieceX = run.x + done;
+    const pieceCells = [];
+    for (const c of cells) {
+      const c0 = c.x - run.x, c1 = c0 + c.w;
+      if (c1 <= done || c0 >= done + pieceW) continue;
+      pieceCells.push({ ...c,
+        x: PADX + Math.max(c0, done) - done,
+        w: Math.min(c1, done + pieceW) - Math.max(c0, done),
+        leftEmpty: done === 0 && c0 === 0 ? c.leftEmpty : false,
+        rightEmpty: done + pieceW >= run.w && c1 >= run.w
+          ? c.rightEmpty : false });
+    }
+    if (!pieceCells.length) { done += pieceW; continue; }
+    const flags = pieceCells.map(c =>
+      (c.aboveEmpty ? 'a' : '-') + (c.belowEmpty ? 'b' : '-') +
+      (c.leftEmpty ? 'l' : '-') + (c.rightEmpty ? 'r' : '-')).join(',');
+    const key = [mat, top, ground, accent, pieceWorldX, wy0,
+      pieceW, run.h, run.unit, flags].join('|');
+    let spr = _terrainChunkCache.get(key);
+    if (!spr) {
+      if (_terrainChunkCache.size >= TERRAIN_CHUNK_SPEC.cacheMax)
+        _terrainChunkCache.clear();
+      spr = document.createElement('canvas');
+      spr.width = Math.ceil(pieceW) + PADX * 2;
+      spr.height = Math.ceil(run.h) + PADY + 18;
+      drawTerrainRunRaw(spr.getContext('2d'),
+        { x: PADX, y: PADY, w: pieceW, h: run.h, unit: run.unit,
+          worldX: pieceWorldX, worldY: wy0, cells: pieceCells,
+          skipTechPulse: true },
+        theme, t);
+      _terrainChunkCache.set(key, spr);
+    }
+    ctx.drawImage(spr, pieceX - PADX, run.y - PADY);
+    done += pieceW;
+  }
+  if (mat === 'tech') { // Puls-Lichter bleiben live, gebatcht
+    const ly = run.y + Math.min(run.h - 8, 30);
+    const dots = [];
+    for (let bx = Math.floor(wx0 / 96) * 96 + 48;
+         bx < wx0 + run.w + 96; bx += 96) {
+      const px = run.x + (bx - wx0);
+      if (px < run.x - 4 || px > run.x + run.w + 4) continue;
+      dots.push(px);
+    }
+    if (dots.length) {
+      ctx.fillStyle = alpha(accent,
+        0.55 + Math.sin(t * 3 + wx0 * 0.05) * 0.35);
+      ctx.beginPath();
+      for (const px of dots) { ctx.moveTo(px + 3.4, ly);
+        ctx.arc(px, ly, 3.4, 0, 7); }
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.beginPath();
+      for (const px of dots) { ctx.moveTo(px + 1.4, ly);
+        ctx.arc(px, ly, 1.4, 0, 7); }
+      ctx.fill();
     }
   }
 }
-export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
+function drawPlatformRunRaw(ctx, run, theme = {}, t = 0) {
   const { x, y, w, unit } = run;
   const h = unit / 2;
   const mat = terrainMaterial(theme);
@@ -6543,8 +6730,8 @@ export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
   const accent = theme.accent || '#38e1ff';
   const wx0 = run.worldX ?? x;
   const dx3 = 9, dy3 = 9;
-  const tg = ctx.createLinearGradient(x, y - dy3, x + w, y);
-  tg.addColorStop(0, shade(top, 0.55)); tg.addColorStop(1, shade(top, 0.34));
+  const tg = linGrad(ctx, q8(x), y - dy3, q8(x + w), y,
+    [[0, shade(top, 0.55)], [1, shade(top, 0.34)]]);
   ctx.fillStyle = tg; ctx.beginPath();
   ctx.moveTo(x, y); ctx.lineTo(x + dx3, y - dy3);
   ctx.lineTo(x + w + dx3, y - dy3); ctx.lineTo(x + w, y);
@@ -6555,10 +6742,9 @@ export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
   ctx.closePath(); ctx.fill();
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  const base = ctx.createLinearGradient(0, y, 0, y + h);
-  base.addColorStop(0, shade(ground, 0.26));
-  base.addColorStop(0.55, ground);
-  base.addColorStop(1, shade(ground, -0.44));
+  const base = linGrad(ctx, 0, q8(y), 0, q8(y + h),
+    [[0, shade(ground, 0.26)], [0.55, ground],
+     [1, shade(ground, -0.44)]]);
   ctx.fillStyle = base; ctx.fillRect(x, y, w, h);
   // Material am Stueck: Schichten/Rippen/Leitung durchgehend
   if (mat === 'earth' || mat === 'sand' || mat === 'snow') {
@@ -6581,26 +6767,26 @@ export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
     ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18);
     ctx.stroke();
   }
-  const cg = ctx.createLinearGradient(0, y, 0, y + 13);
-  cg.addColorStop(0, shade(top, 0.5)); cg.addColorStop(0.55, top);
-  cg.addColorStop(1, shade(top, -0.3));
+  const cg = linGrad(ctx, 0, q8(y), 0, q8(y + 13),
+    [[0, shade(top, 0.5)], [0.55, top], [1, shade(top, -0.3)]]);
   ctx.fillStyle = cg; ctx.fillRect(x, y, w, 12);
   ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fillRect(x, y, w, 2.6);
   if (mat === 'earth') {
     ctx.strokeStyle = shade(top, 0.38); ctx.lineWidth = 1.8;
     ctx.lineCap = 'round';
+    ctx.beginPath();
     for (let gx = Math.floor(wx0 / 13) * 13; gx < wx0 + w + 13; gx += 13) {
       const px = x + (gx - wx0) + hash2(gx, 4, 89) * 8;
-      ctx.beginPath(); ctx.moveTo(px, y + 4);
+      ctx.moveTo(px, y + 4);
       ctx.quadraticCurveTo(px + 2, y - 3,
         px + (hash2(gx, 6, 89) - 0.5) * 7, y - 6 - hash2(gx, 8, 89) * 5);
-      ctx.stroke();
     }
+    ctx.stroke();
   }
   ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(x, y, 4, h);
   ctx.fillStyle = 'rgba(6,9,16,.30)'; ctx.fillRect(x + w - 5, y, 5, h);
-  const ug = ctx.createLinearGradient(0, y + h - 9, 0, y + h);
-  ug.addColorStop(0, 'rgba(6,9,16,0)'); ug.addColorStop(1, 'rgba(6,9,16,.55)');
+  const ug = linGrad(ctx, 0, q8(y + h - 9), 0, q8(y + h),
+    [[0, 'rgba(6,9,16,0)'], [1, 'rgba(6,9,16,.55)']]);
   ctx.fillStyle = ug; ctx.fillRect(x, y + h - 9, w, 9);
   ctx.restore();
   // Traeger nur an Enden und alle ~4 Tiles, nicht je Block
@@ -6611,8 +6797,51 @@ export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
   for (const px of supports)
     if (px > x + 2 && px < x + w - 7) ctx.fillRect(px, y + h - 8, 5, 8);
   // Schwebe-Licht als eine durchgehende Linie
-  ctx.fillStyle = alpha(accent, 0.55 + Math.sin(t * 3 + wx0 * 0.01) * 0.2);
-  ctx.fillRect(x + 3, y + h - 3, Math.max(0, w - 6), 2.4);
+  if (!run.skipPulse) {
+    ctx.fillStyle = alpha(accent, 0.55 + Math.sin(t * 3 + wx0 * 0.01) * 0.2);
+    ctx.fillRect(x + 3, y + h - 3, Math.max(0, w - 6), 2.4);
+  }
+}
+// online-201: Plattform-Laeufe wie Terrain in weltfesten
+// Chunks backen, Schwebe-Licht-Puls live darueber.
+const _platformChunkCache = new Map();
+export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
+  if (typeof document === 'undefined' || !(run.w > 0))
+    return drawPlatformRunRaw(ctx, run, theme, t);
+  const mat = terrainMaterial(theme);
+  const top = theme.top || '#2fbf4a';
+  const ground = mat === 'snow' ? '#a9cbe8'
+    : mat === 'sand' ? '#d9b06a' : (theme.ground || '#8a4f24');
+  const accent = theme.accent || '#38e1ff';
+  const wx0 = run.worldX ?? run.x, wy0 = run.worldY ?? run.y;
+  const CH = TERRAIN_CHUNK_SPEC.chunkW, PADX = 12, PADY = 14;
+  let done = 0;
+  while (done < run.w) {
+    const pieceWorldX = wx0 + done;
+    const chunkEnd = (Math.floor(pieceWorldX / CH) + 1) * CH;
+    const pieceW = Math.min(run.w - done, chunkEnd - pieceWorldX);
+    const key = [mat, top, ground, accent, pieceWorldX, wy0,
+      pieceW, run.unit].join('|');
+    let spr = _platformChunkCache.get(key);
+    if (!spr) {
+      if (_platformChunkCache.size >= TERRAIN_CHUNK_SPEC.cacheMax)
+        _platformChunkCache.clear();
+      spr = document.createElement('canvas');
+      spr.width = Math.ceil(pieceW) + PADX * 2;
+      spr.height = run.unit / 2 + PADY + 10;
+      drawPlatformRunRaw(spr.getContext('2d'),
+        { x: PADX, y: PADY, w: pieceW, unit: run.unit,
+          worldX: pieceWorldX, worldY: wy0, skipPulse: true },
+        theme, t);
+      _platformChunkCache.set(key, spr);
+    }
+    ctx.drawImage(spr, run.x + done - PADX, run.y - PADY);
+    done += pieceW;
+  }
+  ctx.fillStyle = alpha(accent,
+    0.55 + Math.sin(t * 3 + wx0 * 0.01) * 0.2);
+  ctx.fillRect(run.x + 3, run.y + run.unit / 2 - 3,
+    Math.max(0, run.w - 6), 2.4);
 }
 
 // ---------- Zerstoerbare Bloecke: Foto-Atlas (Leon) -------
@@ -7428,4 +7657,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-200',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-201',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

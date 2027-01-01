@@ -6,9 +6,9 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-200';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-201';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
-  drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun,
+  drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun, drawLadderTile,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   CYBORG_HAND_STYLES, cyborgHandStyle, cyborgHandPose,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-200';
+  from './art.js?v=online-201';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -42,10 +42,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-200';
-import { directPad } from './direct-controller.js?v=online-200';
+  from './online.js?v=online-201';
+import { directPad } from './direct-controller.js?v=online-201';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-200';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-201';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -13790,9 +13790,17 @@ if (typeof document !== 'undefined') {
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
     // Foto vertikal: Map-Periode wiederholt sich oben/unten, statt
     // leerer Raender (Leon: im schlimmsten Fall doppelt sehen).
-    const ty0 = photoCam.active ? Math.floor(visT / UNIT) - 1 : 0;
+    // online-201 Desktop-Lag: nur sichtbare Zeilen zeichnen.
+    // Vorher liefen alle 30 Map-Zeilen (Terrain, Spezial-
+    // Bloecke, Leitern, Schatten-Werfer) durch jeden Frame,
+    // obwohl Desktop-FOV nur ~12 Zeilen zeigt - in Regionen
+    // mit vielen Plattformen oben/unten ausserhalb des Bildes
+    // wurde das zum Lag. Eine Zeile Reserve fuer 2.5D-Kanten,
+    // Tropfen und Schattenbaender an den Bildraendern.
+    const ty0 = photoCam.active ? Math.floor(visT / UNIT) - 1
+      : Math.max(0, Math.floor(visT / UNIT) - 1);
     const ty1 = photoCam.active ? Math.ceil(visB / UNIT) + 1
-      : MAP.length - 1;
+      : Math.min(MAP.length - 1, Math.ceil(visB / UNIT) + 1);
     const wrapTy = ty => ((ty % MAP.length) + MAP.length) % MAP.length;
     // Leitern mit Tiefe: Schatten versetzt, Holme + Sprossen
     // plastisch, hinter den Charactern (verdeckt keine Action).
@@ -13801,30 +13809,15 @@ if (typeof document !== 'undefined') {
         const wtx = ((tx % activeMap.width) + activeMap.width) % activeMap.width;
         if (MAP[wrapTy(ty)][wtx] !== LADDER_CHAR) continue;
         const x = tx * UNIT - camX, y = ty * UNIT;
-        ctx.fillStyle = 'rgba(6,9,16,.38)';
-        ctx.fillRect(x + 13, y + 3, 5, UNIT); ctx.fillRect(x + 35, y + 3, 5, UNIT);
-        const rail = ctx.createLinearGradient(x + 8, y, x + 16, y);
-        rail.addColorStop(0, '#f8fafc'); rail.addColorStop(0.5, '#94a3b8');
-        rail.addColorStop(1, '#334155');
-        ctx.fillStyle = rail;
-        ctx.fillRect(x + 9, y, 6, UNIT); ctx.fillRect(x + 33, y, 6, UNIT);
-        ctx.fillStyle = theme.accent || '#f97316';
-        ctx.fillRect(x + 9, y, 2, UNIT); ctx.fillRect(x + 33, y, 2, UNIT);
-        for (let r = 0; r < 3; r++) {
-          const ry = y + 7 + r * 16;
-          const rung = ctx.createLinearGradient(x + 12, ry, x + 12, ry + 6);
-          rung.addColorStop(0, '#e2e8f0'); rung.addColorStop(1, '#475569');
-          ctx.fillStyle = rung; ctx.fillRect(x + 12, ry, 24, 6);
-          ctx.fillStyle = 'rgba(255,255,255,.7)';
-          ctx.fillRect(x + 12, ry, 24, 1.6);
-        }
+        drawLadderTile(ctx, x, y, UNIT, theme.accent || '#f97316');
       }
     // Editor-Elemente/Deko/Assets (Registry): frei platziert,
     // mit Scale/Opacity/Rotation; Spawn-Marker nur Deko im Spiel.
     if (!killVis.active) for (const e of state.customElements || activeMap.elements || []) {
       if (['coin','player-spawn','sprite','enemy'].includes(e.type)) continue;
       const ex = e.x * UNIT - camX, ey = e.y * UNIT;
-      if (ex < visL - 160 || ex > visR + 160) continue;
+      if (ex < visL - 160 || ex > visR + 160 ||
+          ey < visT - 160 || ey > visB + 160) continue;
       ctx.save(); ctx.globalAlpha = e.opacity ?? 1;
       ctx.translate(ex, ey); ctx.rotate(e.rotation || 0);
       const sc = e.scale || 1;
@@ -13844,6 +13837,8 @@ if (typeof document !== 'undefined') {
     // werden gezeichnet, Physics wirkt ueber rasterisierte Tiles.
     if (!killVis.active) for (const sh of activeMap.drawings || []) {
       const sx = sh.x * UNIT - camX, sy = sh.y * UNIT;
+      if (sx < visL - 320 || sx > visR + 320 ||
+          sy < visT - 320 || sy > visB + 320) continue;
       ctx.save();
       if ((sh.effects || []).includes('glow')) {
         ctx.shadowColor = '#facc15'; ctx.shadowBlur = 24;
@@ -13996,6 +13991,10 @@ if (typeof document !== 'undefined') {
         for (let ty = seg.ty + 1; ty < MAP.length && intervals.length;
              ty++) {
           const groundY = ty * UNIT;
+          // online-201: Empfaenger ausserhalb des Bildes gar
+          // nicht erst projizieren (Intervall-Splitting war
+          // in dichten Plattform-Regionen quadratisch teuer).
+          if (!photoCam.active && groundY > visB + UNIT) break;
           const drop = groundY - seg.bottomY;
           if (drop < 2) continue;
           const shift = slope * drop;
@@ -14012,7 +14011,10 @@ if (typeof document !== 'undefined') {
               const cx0 = Math.max(a, tx * UNIT);
               const cx1 = Math.min(b, tx * UNIT + UNIT);
               if (cx1 - cx0 < 1) continue;
-              drawCastShadowBand(ctx, seg.x, seg.bottomY, seg.w,
+              if (!photoCam.active && groundY < visT - UNIT) {
+                // Schatten liegt oberhalb des Bildes: nur
+                // Intervall abziehen, nichts zeichnen.
+              } else drawCastShadowBand(ctx, seg.x, seg.bottomY, seg.w,
                 groundY, light, { slope, screenX, screenY,
                   clipX: cx0 - camX, clipW: cx1 - cx0 });
               const kept = [];

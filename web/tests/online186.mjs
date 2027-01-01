@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {frameForState,seqForState,portraitFrameFor,CHAR_IDS,
   ASSET_VERSION,IDLE_SPEC,idlePose,LEON_ANIM_FPS,CONFIRM_SPEC,confirmPose,ARMOR_BALL_SPEC,CHAR_ART} from '../src/art.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
-ok(ASSET_VERSION==='online-200','Version');
+ok(ASSET_VERSION==='online-201','Version');
 // Leon: Idle nur minimal - Arme baumeln langsam, Knie
 // minimal hoch/runter, keine Zuckungen/fremden Posen.
 ok(IDLE_SPEC.frame===0&&IDLE_SPEC.twitch===false,'Idle Spec');

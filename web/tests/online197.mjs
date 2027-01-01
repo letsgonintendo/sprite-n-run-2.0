@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {ONE_BODY_ANIM_SPEC,GAIT_INBETWEEN,seqForState,frameForState} from '../src/art.js';
 let n=0;const ok=(c,m)=>{n++;if(!c)throw new Error(m)};
-ok(ONE_BODY_ANIM_SPEC.version==='online-200','Version');
+ok(ONE_BODY_ANIM_SPEC.version==='online-201','Version');
 ok(ONE_BODY_ANIM_SPEC.bodies===1&&ONE_BODY_ANIM_SPEC.legs===2&&
  ONE_BODY_ANIM_SPEC.arms===2&&ONE_BODY_ANIM_SPEC.head===1,'1 Koerper 2 Beine 2 Arme 1 Kopf');
 ok(ONE_BODY_ANIM_SPEC.singleAtlasFrame&&!ONE_BODY_ANIM_SPEC.overlayParts&&
