@@ -400,7 +400,7 @@ export function drawLaserWhipGrip(ctx,hand,f,t=0){ctx.save();ctx.translate(hand.
 // Schwerkraft, Wind aus Eigenbewegung), Ruestungsplatten
 // als Baender mit Gewichts-Lag (schwere Platten hinken der
 // Bewegung hinterher, Gelenkspalten oeffnen/schliessen).
-export const ASSET_VERSION='online-202';
+export const ASSET_VERSION='online-203';
 export const RENDER_SPRITES = Object.freeze(Object.fromEntries(
   CHAR_IDS.map(id => [id, `assets/chars/${id}-atlas.webp?v=${ASSET_VERSION}`])));
 // online-115 Leon Frame-Atlas: 48 generierte hochaufloesende
@@ -486,7 +486,7 @@ export const CHAR_LEON_LEVEL_START=Object.freeze({
  samurai:96,wikingerin:104,detektiv:104,
  rennfahrerin:112,cyberpunk:128});
 export const ALL_CHAR_ANIM_SPEC=Object.freeze({
- version:'online-202',characters:19,leonLevel:true,
+ version:'online-203',characters:19,leonLevel:true,
  oneBody:true,legs:2,arms:2,head:1,counterphaseGait:true,
  attackKeyPoses:true,turnPoses:true,peaceConfirm:true,
  generatedPoses:true,rig:false,mesh:false});
@@ -1777,7 +1777,7 @@ export const GAIT_INBETWEEN=Object.freeze({legBandTop:0,
  frontOutsideBeforeRearInside:false,
  wholeNextFrameOverBody:false});
 export const ONE_BODY_ANIM_SPEC=Object.freeze({
- version:'online-202',bodies:1,legs:2,arms:2,head:1,
+ version:'online-203',bodies:1,legs:2,arms:2,head:1,
  singleAtlasFrame:true,overlayParts:false,
  appliesToAllAnimations:true,runSprintIncluded:true});
 export function gaitBlendFor(charId,state,t=0){
@@ -5484,7 +5484,7 @@ export function shadowBandPose(x, y, w, groundY, light,
     coreX: x + offset, coreW: w,
     clipX: opts.clipX ?? rawX, clipW: opts.clipW ?? rawW };
 }
-// online-202 Desktop-Lag: Schattenband als EIN gebackenes
+// online-203 Desktop-Lag: Schattenband als EIN gebackenes
 // Alpha-Sprite statt Clip + 3 Gradienten + 12 Fuellungen je
 // Empfaenger-Segment (dichte Plattform-Regionen erzeugten
 // hunderte Gradienten/Fills je Frame). X/Y-Falloff ist im
@@ -5527,7 +5527,7 @@ export function drawCastShadowBand(ctx, x, y, w, groundY, light,
   ctx.restore();
   return s;
 }
-// online-202: Leiter-Kachel einmal je Akzentfarbe backen
+// online-203: Leiter-Kachel einmal je Akzentfarbe backen
 // statt 4 Gradienten je sichtbarer Leiter-Kachel und Frame.
 export function drawLadderTile(ctx, x, y, unit, accent = '#f97316') {
   if (typeof document === 'undefined') return;
@@ -5648,7 +5648,7 @@ export function drawLightRays(ctx, map, view, camX, camY, t) {
 // Atmosphaere: Farbgrade nach Tageszeit + Vignette.
 export function drawAtmosphere(ctx, map, view, camX, camY, t) {
   const light = lightState(map, view, camX, camY, t);
-  // online-202: Grade+Vignette als EIN gebackenes Sprite je
+  // online-203: Grade+Vignette als EIN gebackenes Sprite je
   // Viewport/Licht-Bucket statt zwei Vollbild-Gradient-
   // Fuellungen je Frame (Desktop-Fillrate).
   if (typeof document !== 'undefined') {
@@ -6313,7 +6313,7 @@ function drawTerrainRunRaw(ctx, run, theme = {}, t = 0) {
       }
       ctx.stroke();
     }
-    // online-202: Wurzeln/Steine als je EIN Pfad statt
+    // online-203: Wurzeln/Steine als je EIN Pfad statt
     // beginPath+stroke/fill je Einzelobjekt (Desktop-Lag in
     // dichten Erd-Regionen, z. B. Jungle/Grasland).
     ctx.strokeStyle = 'rgba(62,36,16,.75)'; ctx.lineCap = 'round';
@@ -6607,7 +6607,7 @@ function drawTerrainRunRaw(ctx, run, theme = {}, t = 0) {
     ctx.fill();
   }
 }
-// online-202 Desktop-Lag in bestimmten Map-Regionen:
+// online-203 Desktop-Lag in bestimmten Map-Regionen:
 // Terrain-Laeufe wurden jeden Frame komplett prozedural
 // neu gemalt (Wellen, Wurzeln, Steine, Grashalme: bis
 // ~6.400 Canvas-Ops in dichten Regionen wie Jungle).
@@ -6617,12 +6617,12 @@ function drawTerrainRunRaw(ctx, run, theme = {}, t = 0) {
 // unveraendert. Tech-Material bleibt live (Puls-Lichter).
 const _terrainChunkCache = new Map();
 export const DESKTOP_LAG_SPEC = Object.freeze({
-  version: 'online-202', verticalCulling: true,
+  version: 'online-203', verticalCulling: true,
   terrainChunkCache: true, platformChunkCache: true,
   shadowBandSprite: true, ladderSprite: true,
   atmosphereSprite: true, mechanicsChanged: false });
 export const TERRAIN_CHUNK_SPEC = Object.freeze({
-  version: 'online-202', chunkW: 384, cacheMax: 384,
+  version: 'online-203', chunkW: 384, cacheMax: 384,
   cachedMaterials: Object.freeze(['earth','snow','sand','stone','rock','tech']) });
 export function drawTerrainRun(ctx, run, theme = {}, t = 0) {
   const mat = terrainMaterial(theme);
@@ -6785,7 +6785,7 @@ function drawPlatformRunRaw(ctx, run, theme = {}, t = 0) {
     ctx.fillRect(x + 3, y + h - 3, Math.max(0, w - 6), 2.4);
   }
 }
-// online-202: Plattform-Laeufe wie Terrain in weltfesten
+// online-203: Plattform-Laeufe wie Terrain in weltfesten
 // Chunks backen, Schwebe-Licht-Puls live darueber.
 const _platformChunkCache = new Map();
 export function drawPlatformRun(ctx, run, theme = {}, t = 0) {
@@ -7640,4 +7640,4 @@ export function drawSoulSprite(ctx, x, y, r, t = 0, seed = 0) {
   ctx.restore();
 }
 // online-125 Fullpower: alle Charaktere/Moves/Maps/Sounds Audit-Spec
-export const FULLPOWER_SPEC=Object.freeze({version:'online-202',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});
+export const FULLPOWER_SPEC=Object.freeze({version:'online-203',sakuraiPriority:true,allCharacters:19,atlasCharacters:19,transformAtlases:0,generatedPoseAtlases:19,bodyOnlyFrames:true,effectsSeparate:true,hitboxEqualsSprite:true,scaleFixed:true,sharedTurnAxis:true,mapDepthLayers:4,parallaxMax:0.35,soundHierarchy:Object.freeze(['ko','hit','special','explosion','dodge','whiff','jump']),cleanGameplay:true});

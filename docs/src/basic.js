@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-202';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-203';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun, drawLadderTile,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-202';
+  from './art.js?v=online-203';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -42,10 +42,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-202';
-import { directPad } from './direct-controller.js?v=online-202';
+  from './online.js?v=online-203';
+import { directPad } from './direct-controller.js?v=online-203';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-202';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-203';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -954,6 +954,102 @@ export function attackPhaseAt(kind,age){
 }
 export const blockPunishWindow=(kind,shieldStun=0)=>
   Math.max(0,moveDataFor(kind).recovery-Math.max(0,shieldStun));
+// online-203 Sprite-Takt (Leons Auftrag: Fighting-Game-
+// Prinzipien herausziehen, kein Spiel kopieren, Smash-
+// Movement hat Prioritaet). Eigene Identitaet statt
+// uebernommener Systeme:
+// 1) Schilddruck skaliert mit Schlagstaerke: leichter Quick
+//    ist auf Schild fast sicher, macht aber wenig Schild-
+//    schaden; schwerer Move drueckt die Blase stark, bleibt
+//    dafuer offen. Vorher war Shield-Stun fast flach (~10f
+//    fuer 5 % wie fuer 20 %), Risiko/Belohnung war verzerrt.
+// 2) Out-of-Shield ist eine echte Tabelle (schnellste
+//    Antwort entscheidet Sicherheit, nicht Recovery allein).
+// 3) Treffer-Bestaetigung: leichter Quick bekommt bei HIT
+//    (nicht Block/Whiff) wenige Recovery-Frames zurueck -
+//    Angriffen lohnt sich, Movement wird nie langsamer.
+// 4) Dodge-Ermuedung nur gegen Spam: erster Dodge exakt wie
+//    bisher (volle Unverwundbarkeit, gleiches Tempo/Distanz),
+//    Ketten-Dodges verlieren nur Unverwundbarkeits-Anteil,
+//    nie Geschwindigkeit. Weiss-Flickern endet exakt mit
+//    der Unverwundbarkeit (lesbar, Leon-Regel).
+// 5) Parry gibt echte Antwort: kein Shield-Drop-Lag im
+//    Parry-Fenster, sonst frass Drop-Lag den +3-Vorteil.
+// NICHT umgesetzt (hinderlich fuer Smash-Movement): kein
+// Jumpsquat, kein Landing-Lag fuer Luft-Quick, keine
+// Blockstun-Ketten, kein Meter, keine Motion-Inputs.
+export const SPRITE_TAKT_SPEC = Object.freeze({
+  version:'online-203', movementPriority:true,
+  jumpsquatFrames:0, landingLagAirQuick:0,
+  shieldStunBaseFrames:6, shieldStunPerDamage:0.55,
+  shieldStunMinFrames:8, shieldStunMaxFrames:18,
+  shieldDamageBase:4, shieldDamagePerDamage:0.55,
+  hitConfirmTrimFrames:Object.freeze({ uppercut:4, ftilt:4,
+    jab:4, jab2:4, dash:2, upswing:2, dair:2 }),
+  dodgeFatigueWindow:1.2, dodgeFatigueReset:1.5,
+  dodgeInvulnShare:Object.freeze([1, 0.75, 0.55, 0.4]),
+  parryAnswerWindow:0.35 });
+export const shieldStunFramesFor = damage =>
+  Math.max(SPRITE_TAKT_SPEC.shieldStunMinFrames,
+    Math.min(SPRITE_TAKT_SPEC.shieldStunMaxFrames,
+      Math.round(SPRITE_TAKT_SPEC.shieldStunBaseFrames +
+        Math.max(0, damage || 0) *
+        SPRITE_TAKT_SPEC.shieldStunPerDamage)));
+export const shieldDamageFor = damage => damage > 0
+  ? SPRITE_TAKT_SPEC.shieldDamageBase +
+    damage * SPRITE_TAKT_SPEC.shieldDamagePerDamage : 3;
+// Schnellste Antworten aus dem Schild (Frames bis aktive
+// Hitbox bzw. bis frei): Grab und Hoch-Quick ohne Drop-Lag,
+// Neutral-Quick erst nach Drop-Lag, Sprung/Rolle = Flucht.
+export const OUT_OF_SHIELD = Object.freeze([
+  Object.freeze({ option:'grab', startupFrames:
+    MOVE_DATA.grab.startupFrames, kind:'punish' }),
+  Object.freeze({ option:'upswing', startupFrames:
+    MOVE_DATA.upswing.startupFrames, kind:'punish' }),
+  Object.freeze({ option:'uppercut', startupFrames:
+    Math.round(FIGHT.shield.dropLag * FPS) +
+    MOVE_DATA.uppercut.startupFrames, kind:'punish' }),
+  Object.freeze({ option:'jump', startupFrames:0,
+    kind:'escape' }),
+  Object.freeze({ option:'roll', startupFrames:0,
+    kind:'escape' }),
+  Object.freeze({ option:'spot', startupFrames:0,
+    kind:'escape' })]);
+// Sicherheits-Tabelle: Block-Advantage = Shield-Stun minus
+// Recovery des Angreifers (negativ = Verteidiger zuerst
+// frei). Punish nur, wenn eine OoS-Antwort in das Fenster
+// passt UND die Reichweite stimmt (Spacing bleibt Skill).
+export function moveSafetyTable() {
+  // Echte Recovery-Ausnahmen aus startMove (Leon-Regeln):
+  // Bombe sofort lenkbar, Fussball erst nach Landung,
+  // Rakete Freeze 0,7 s mit 0,42 s Sperre am Ende.
+  const effRecovery = { bomb:0, screw:5, missile:25 };
+  return Object.values(MOVE_DATA).map(d => {
+    const rec = effRecovery[d.kind] ?? d.recoveryFrames;
+    const stun = shieldStunFramesFor(d.damage);
+    const window = rec - stun;
+    const punish = OUT_OF_SHIELD.filter(o =>
+      o.kind === 'punish' && o.startupFrames <= window)
+      .map(o => o.option);
+    return { kind:d.kind, damage:d.damage,
+      startupFrames:d.startupFrames,
+      activeFrames:d.activeFrames,
+      recoveryFrames:rec,
+      context:d.kind === 'grab' ? 'whiff' : 'block',
+      shieldStunFrames:stun,
+      shieldDamage:Math.round(shieldDamageFor(d.damage)*10)/10,
+      blockAdvantageFrames:stun - rec,
+      punishWindowFrames:Math.max(0, window), punish };
+  });
+}
+export const dodgeInvulnShareFor = chain =>
+  SPRITE_TAKT_SPEC.dodgeInvulnShare[Math.min(chain || 0,
+    SPRITE_TAKT_SPEC.dodgeInvulnShare.length - 1)];
+export const dodgeInvulnerable = p => !!p &&
+  ((p.dodgeInvulnT || 0) > 0 ||
+   // Erster Dodge (Kette 0) ist immer voll unverwundbar;
+   // nur Ketten-Dodges haben einen treffbaren Schwanz.
+   ((p.dodgeChain || 0) === 0 && (p.dodgeT || 0) > 0));
 // Sakurai/Smash-Prinzipien (Leon 2026-12-30, Kanal
 // @sora_sakurai_en): "Stop for Big Moments" + "Eight Hit
 // Stop Techniques": Hitstop fuer BEIDE gleich lang, steigt
@@ -1959,7 +2055,7 @@ export function dodgeVisual(p) {
   if (!p || !(p.dodgeT > 0) || !p.dodgeKind)
     return { active: false, form: '', axis: '', progress: 0,
       rotation: 0, rotationY: 0, scaleX: 1, depth: 0,
-      invulnerable: false, whiteFlicker: false, whiteFlash: 0, alpha: 1, transparent:false };
+      invulnerable: false, whiteFlicker: false, whiteFlash: 0, alpha: 1, transparent:false, fatigue:0 };
   const total = p.dodgeKind === 'roll' ? FIGHT.shield.rollTime
     : p.dodgeKind === 'spot' ? FIGHT.shield.spotTime
     : FIGHT.shield.airTime;
@@ -1971,7 +2067,12 @@ export function dodgeVisual(p) {
   // endet exakt im selben Moment, in dem dodgeT 0 erreicht
   // und der Character wieder getroffen werden kann.
   const elapsed = Math.max(0, total - p.dodgeT);
-  const whiteFlicker = Math.floor(elapsed * 18) % 2 === 0;
+  // Ermuedungs-Schwanz: Bewegung laeuft gleich schnell
+  // weiter, aber treffbar - Flickern/Weiss enden exakt mit
+  // der Unverwundbarkeit, damit der Zustand lesbar bleibt.
+  const invuln = dodgeInvulnerable(p);
+  const whiteFlicker = invuln &&
+    Math.floor(elapsed * 18) % 2 === 0;
   // Leon 22:17: leicht transparent + kurz fast weiss
   // aufleuchten, damit Ausweichen sofort erkennbar ist.
   const whiteFlash = whiteFlicker ? 0.92 : 0.55;
@@ -1979,8 +2080,9 @@ export function dodgeVisual(p) {
     DODGE_SPEC.turns * dir;
   const cosY = Math.cos(rotationY);
   return { active: true, form, axis: DODGE_SPEC.axis, progress,
-    invulnerable: true, whiteFlicker, whiteFlash,
-    alpha: 0.78, transparent: true,
+    invulnerable: invuln, whiteFlicker, whiteFlash,
+    fatigue: p.dodgeChain || 0,
+    alpha: invuln ? 0.78 : 0.96, transparent: invuln,
     rotation: rotationY, rotationY,
     // Y-Rotation in den Raum: Breite geht gegen die Kante,
     // Rueckseite erscheint gespiegelt, Hoehe bleibt stehen.
@@ -4158,9 +4260,11 @@ export function makePlayer(id, x) {
     charging: false, specialCd: 0, missileCd: 0, bombCd: 0,
     shielding: false, shieldHp: FIGHT.shield.max, shieldAge: 0,
     shieldStun: 0, shieldBreakT: 0, shieldDropT: 0, parryFlashT: 0,
+    parryAnswerT: 0, hitConfirmSeq: -1,
     shieldGlowT: 0, shieldGlowDur: 0, shieldGlowFrom: FIGHT.shield.max,
     shieldGlowTo: FIGHT.shield.max, shieldGlowDamage: 0, shieldGlowDir: 0,
     dodgeT: 0, dodgeKind: '', dodgeDir: 0, dodgeForm: '', dodgeSpin: 0, airDodgeUsed: false,
+    dodgeInvulnT: 0, dodgeChain: 0, dodgeChainT: 0, dodgeRestT: 0,
     leanAngle: 0, turnT: 0, turnFrom: id === 0 ? 1 : -1, turnTo: id === 0 ? 1 : -1, grabTurn: null,
     landingLag: 0, shieldHeldPrev: false, prevShieldDir: 0,
     grabDash: false, grabKind: 'stand', grabBuffer: 0, holding: false, heldBy: -1, holdT: 0, pummelCd: 0,
@@ -5748,7 +5852,7 @@ export function updateEmptyCans(state, dt) {
       if (!overlap) continue;
       if (can.armed && Math.abs(can.vx) > 120 && p.id !== can.kickedBy) {
         // Getretene Dose trifft Gegner: 0,2 s Stun, kein Prozent
-        if (p.dodgeT > 0) continue;
+        if (dodgeInvulnerable(p)) continue;
         const dir = Math.sign(can.vx) || 1;
         if (p.shielding && p.shieldBreakT <= 0) {
           const kicker = state.players[can.kickedBy] || p;
@@ -6504,7 +6608,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       victim.respawnWaitT > 0) return false;
   // Ausweichen (Leon): Waehrend der ganzen Animation kann man
   // nicht getroffen werden - kein offener Anfang/Ende mehr.
-  if (victim.dodgeT > 0) {
+  if (dodgeInvulnerable(victim)) {
     state.message = `${victim.name}: ausgewichen!`;
     return false;
   }
@@ -6616,6 +6720,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       // Shield-Parry (Smash): 5f Fenster, Angreifer friert
       // 11f, Verteidiger 8f - Verteidiger darf zuerst handeln.
       victim.parryFlashT = 0.25;
+      victim.parryAnswerT = SPRITE_TAKT_SPEC.parryAnswerWindow;
       attacker.parryFreezeT = SAKURAI_SPEC.parryFreezeAttackerFrames / FPS;
       victim.parryFreezeT = SAKURAI_SPEC.parryFreezeDefenderFrames / FPS;
       attacker.attackCd = Math.max(attacker.attackCd || 0,
@@ -6626,7 +6731,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
       return 'parried';
     }
     const shieldDamage = knock.shieldDamage ??
-      (percentDamage === 0 ? 3 : 5 + percentDamage * 0.35);
+      shieldDamageFor(percentDamage);
     // Schild-Glow statt Getroffen-Animation (Leon): kein
     // Invuln-Blinken/keine Hit-Pose am Character. Die Blase
     // zeigt den Verlust als abfliessende Energie, deren
@@ -6641,7 +6746,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
     victim.shieldGlowDur = shieldGlowDuration(
       Math.max(shieldDamage, displayBefore - victim.shieldHp));
     victim.shieldGlowT = victim.shieldGlowDur;
-    victim.shieldStun = Math.min(0.32, 0.10 + shieldDamage * 0.008);
+    victim.shieldStun = shieldStunFramesFor(percentDamage) / FPS;
     victim.vx = dir * (140 + shieldDamage * 7); // Shield-Pushback
     victim.vy = 0; victim.ducking = false;
     attacker.blockedT=0.28; attacker.lastMoveOutcome='blocked';
@@ -6728,6 +6833,26 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
   victim.attackT = 0; victim.hitDone = true; victim.charging = false;
     victim.poundPhase = ''; victim.poundT = 0; victim.climbing = false; victim.ladder = null; clearEdgeLasso(victim); // Lade-Fortschritt bleibt gespeichert
   victim.hitAnimT = 0.28;
+  // Treffer-Bestaetigung (Sprite-Takt): nur bei echtem HIT
+  // eines leichten/mittleren Quicks, einmal pro Angriffs-
+  // Instanz. Block/Whiff/Projektil/Grab-Wurf trimmen nie -
+  // wer trifft, darf frueher weiter bewegen, wer daneben
+  // schlaegt, bleibt offen (Whiff-Punish bleibt).
+  const trimF = SPRITE_TAKT_SPEC.hitConfirmTrimFrames[
+    attacker.attackKind] || 0;
+  if (trimF > 0 && !knock.grabThrow && !knock.projectile &&
+      percentDamage > 0 &&
+      attacker.hitConfirmSeq !== (attacker.attackSeq || 0)) {
+    attacker.hitConfirmSeq = attacker.attackSeq || 0;
+    attacker.lastMoveOutcome = 'hit';
+    const trim = trimF / FPS;
+    attacker.recoveryT = Math.max(0,
+      (attacker.recoveryT || 0) - trim);
+    attacker.attackCd = Math.max(0,
+      (attacker.attackCd || 0) - trim);
+    if (attacker.recoveryTotal > trim)
+      attacker.recoveryTotal -= trim;
+  }
   if (victim.screwTarget >= 0) { // Sequenz abgebrochen, Gegner frei
     const held = state.players[victim.screwTarget];
     if (held) held.screwStunT = 0;
@@ -6752,7 +6877,7 @@ export function hurt(state, attacker, victim, dir, knock = {}) {
 export function tryGrab(state, attacker, victim) {
   if (state.over || victim.heldBy >= 0 || attacker.holding) return false;
   // Waehrend des Ausweichens nicht greifbar (Leon), ganze Animation
-  if (victim.dodgeT > 0) {
+  if (dodgeInvulnerable(victim)) {
     state.message = `${victim.name}: Greifen ausgewichen!`;
     return false;
   }
@@ -7145,6 +7270,15 @@ export function stepPlayer(state, p, input, dt) {
   p.parryFreezeT = Math.max(0, (p.parryFreezeT||0) - dt);
   p.shieldDropT = Math.max(0, (p.shieldDropT||0) - dt);
   p.parryFlashT = Math.max(0, (p.parryFlashT||0) - dt);
+  p.parryAnswerT = Math.max(0, (p.parryAnswerT||0) - dt);
+  // Dodge-Ermuedung klingt ab, wenn man nicht ausweicht:
+  // nach Ruhezeit ist der naechste Dodge wieder voll.
+  if (p.dodgeT <= 0 && (p.dodgeChain || 0) > 0) {
+    p.dodgeRestT = (p.dodgeRestT || 0) + dt;
+    if (p.dodgeRestT >= SPRITE_TAKT_SPEC.dodgeFatigueReset) {
+      p.dodgeChain = 0; p.dodgeRestT = 0;
+    }
+  }
   if (p.shieldGlowT > 0) {
     p.shieldGlowT = Math.max(0, p.shieldGlowT - dt);
     if (p.shieldGlowT === 0) { // Zielgroesse erreicht, Anzeige = HP
@@ -7755,11 +7889,19 @@ export function stepPlayer(state, p, input, dt) {
   }
   if (p.dodgeT > 0) {
     p.dodgeT = Math.max(0, p.dodgeT - dt);
+    p.dodgeInvulnT = Math.max(0, (p.dodgeInvulnT || 0) - dt);
     p.dodgeSpin = dodgeVisual(p).rotation;
     if (p.dodgeT === 0) { // Endpunkt: wieder Character
       p.dodgeKind = ''; p.dodgeForm = ''; p.dodgeSpin = 0;
+      p.dodgeInvulnT = 0;
+      // Ketten-Fenster: naechster Dodge darin = ermuedet.
+      p.dodgeChainT = SPRITE_TAKT_SPEC.dodgeFatigueWindow;
+      p.dodgeRestT = 0;
       resolveTerrainOverlap(state, p);
     }
+  } else if ((p.dodgeChainT || 0) > 0) {
+    p.dodgeChainT = Math.max(0, p.dodgeChainT - dt);
+    if (p.dodgeChainT === 0) p.dodgeChain = 0;
   }
   if ((p.headBonkBallT || 0) > 0) {
     p.headBonkBallT = Math.max(0, p.headBonkBallT - dt);
@@ -7806,6 +7948,13 @@ export function stepPlayer(state, p, input, dt) {
     p.dodgeSpin = 0;
     p.dodgeT = kind === 'roll' ? FIGHT.shield.rollTime
       : kind === 'spot' ? FIGHT.shield.spotTime : FIGHT.shield.airTime;
+    // Ermuedung nur in Kette: Tempo/Distanz/Dauer bleiben
+    // exakt, nur der unverwundbare Anteil schrumpft.
+    p.dodgeChain = (p.dodgeChainT || 0) > 0
+      ? Math.min(3, (p.dodgeChain || 0) + 1) : 0;
+    p.dodgeChainT = 0; p.dodgeRestT = 0;
+    p.dodgeInvulnT = p.dodgeT *
+      dodgeInvulnShareFor(p.dodgeChain);
     if (kind === 'roll') { p.face = dodgeDir; p.vx = dodgeDir * 440; }
     if (kind === 'spot') p.vx *= 0.2;
     triggerSpinWhoosh(state, p,
@@ -7846,7 +7995,11 @@ export function stepPlayer(state, p, input, dt) {
     else if (wasShielding && p.shieldStun <= 0 && dirFresh && dir)
       startDodge('roll', dir);
   } else {
-    if (p.shielding) { p.shielding = false; p.shieldDropT = FIGHT.shield.dropLag; }
+    if (p.shielding) { p.shielding = false;
+      // Parry-Antwortfenster: Drop-Lag entfaellt, der
+      // Parry-Vorteil ist echt nutzbar (Quick/Grab sofort).
+      p.shieldDropT = (p.parryAnswerT || 0) > 0
+        ? 0 : FIGHT.shield.dropLag; }
     p.shieldAge = 0;
     // Air-Dodge: Schild in der Luft, einmal pro Luftphase.
     if (shieldPressed && !p.grounded && !p.airDodgeUsed &&
@@ -8585,7 +8738,7 @@ export function stepPlayer(state, p, input, dt) {
       const foePoundingOnBall = foe.poundPhase === 'fall' && foe.y < p.y;
       if (ball && overlap(ball, foeBox) && foe.coffinT <= 0 &&
           foe.screwStunT <= 0 && !foePoundingOnBall) {
-        if (foe.shielding || foe.dodgeT > 0 || foe.invuln > 0) {
+        if (foe.shielding || dodgeInvulnerable(foe) || foe.invuln > 0) {
           // Schild blockt auch den Fussball (nur Grab kontert)
           const res = hurt(state, p, foe, p.face,
             { x: 220, y: -300, shieldDamage: 14, percentDamage: 14 });
@@ -13764,7 +13917,7 @@ if (typeof document !== 'undefined') {
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
     // Foto vertikal: Map-Periode wiederholt sich oben/unten, statt
     // leerer Raender (Leon: im schlimmsten Fall doppelt sehen).
-    // online-202 Desktop-Lag: nur sichtbare Zeilen zeichnen.
+    // online-203 Desktop-Lag: nur sichtbare Zeilen zeichnen.
     // Vorher liefen alle 30 Map-Zeilen (Terrain, Spezial-
     // Bloecke, Leitern, Schatten-Werfer) durch jeden Frame,
     // obwohl Desktop-FOV nur ~12 Zeilen zeigt - in Regionen
@@ -13965,7 +14118,7 @@ if (typeof document !== 'undefined') {
         for (let ty = seg.ty + 1; ty < MAP.length && intervals.length;
              ty++) {
           const groundY = ty * UNIT;
-          // online-202: Empfaenger ausserhalb des Bildes gar
+          // online-203: Empfaenger ausserhalb des Bildes gar
           // nicht erst projizieren (Intervall-Splitting war
           // in dichten Plattform-Regionen quadratisch teuer).
           if (!photoCam.active && groundY > visB + UNIT) break;
@@ -16031,7 +16184,7 @@ if (typeof document !== 'undefined') {
       const ls = onlineSync.lockstep;
       const realSteps = Math.floor(acc / dt);
       acc -= realSteps * dt;
-      // online-202 Lag-Fix: Lokale Inputs nur in Echtzeit
+      // online-203 Lag-Fix: Lokale Inputs nur in Echtzeit
       // einplanen (realSteps), die Sim darf danach zusaetzlich
       // aufholen. Vorher plante jeder Stall Inputs weiter in
       // die Zukunft und die Sim holte nie auf: Ein 600-ms-
@@ -16087,7 +16240,7 @@ if (typeof document !== 'undefined') {
           // (>=100 ms) in 15 s -> eigenen Puffer um 3 Frames
           // erhoehen (max 30). Nur eigene Inputs werden
           // spaeter eingeplant, der Gegner muss nichts
-          // wissen (online-202).
+          // wissen (online-203).
           if (waitedMs >= 100) {
             const eps = (onlineSync.stallEpisodes ||= [])
               .filter(t => now - t < 15000);

@@ -62,7 +62,7 @@ ok(miniScaleDamage(0) === 0,'Kein Schaden bleibt kein Schaden');
     name: 'Mini' };
   const r = hurt(s, mini, v, 1, { percentDamage: 20 });
   ok(r === 'blocked' && v.percent === 150,'Mini gegen Schild geblockt');
-  ok(Math.abs(v.shieldHp - (100 - (5 + 10 * 0.35))) < 0.001,
+  ok(Math.abs(v.shieldHp - (100 - (4 + 10 * 0.55))) < 0.001,
     'Schild-Schaden aus halbiertem Prozent-Schaden');
 }
 // Gegner auf der Map sind als Mini markiert, hp 1

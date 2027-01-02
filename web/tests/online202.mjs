@@ -1,4 +1,4 @@
-// online-202 Online-Lag: Lockstep-Catch-up statt dauerhaft
+// online-203 Online-Lag: Lockstep-Catch-up statt dauerhaft
 // erhoehter Eingabe-Latenz nach Stall, Delay-Erhöhung bei
 // wackeliger Verbindung, Paket bei Maskenwechsel, MQTT-
 // Peer-Broker-Lernen, Dead Code entfernt. Keine Mechanik.
@@ -8,7 +8,7 @@ let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const online = await import('../src/online.js');
 const { createLockstep, inputPacketMessage, applyInputMessage,
   adaptiveDelayFrames, ONLINE_LAG_SPEC, INPUT_PACKET_EVERY } = online;
-ok(ONLINE_LAG_SPEC.version === 'online-202', 'spec version');
+ok(ONLINE_LAG_SPEC.version === 'online-203', 'spec version');
 ok(ONLINE_LAG_SPEC.mechanicsChanged === false, 'keine Mechanik');
 
 // setDelay: nur erhoehen, Luecke neutral, deterministisch

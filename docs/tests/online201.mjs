@@ -1,4 +1,4 @@
-// online-202 Desktop-Lag in bestimmten Map-Regionen:
+// online-203 Desktop-Lag in bestimmten Map-Regionen:
 // Terrain/Plattform-Chunk-Cache, Schattenband-Sprite,
 // Leiter-Sprite, vertikales Culling. Op-Budgets Desktop
 // 1280x720, sichtbare Welt 1024x576 (FOV-Zoom 1.25).
@@ -12,9 +12,9 @@ globalThis.document={createElement:()=>({width:0,height:0,style:{},getContext:()
 globalThis.Image=class{constructor(){this.complete=false;this.naturalWidth=0}};
 const art=await import('../src/art.js');
 const {MAPS}=await import('../src/maps.js');
-ok(art.DESKTOP_LAG_SPEC.version==='online-202','spec version');
+ok(art.DESKTOP_LAG_SPEC.version==='online-203','spec version');
 ok(art.DESKTOP_LAG_SPEC.mechanicsChanged===false,'keine Mechanik');
-ok(art.ASSET_VERSION==='online-202','asset version');
+ok(art.ASSET_VERSION==='online-203','asset version');
 const UNIT=48,visW=1024,visH=576;
 // Terrain aller Maps, schlimmste Region, warm (Cache) + kalt
 for(const map of MAPS){

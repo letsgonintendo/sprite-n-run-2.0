@@ -723,7 +723,7 @@ function snrMqttBus(opts = {}) {
       for (const c of clients) if (c.publish(topic, payload, retain)) sent++;
       return sent;
     },
-    // online-202: gezielt an einen Broker (gelernter Peer-Broker).
+    // online-203: gezielt an einen Broker (gelernter Peer-Broker).
     publishTo(url, topic, payload, retain = false) {
       const c = clients.find(x => x.url === url);
       return c && c.publish(topic, payload, retain) ? 1 : 0;
@@ -742,7 +742,7 @@ function snrMqttTransport(opts) {
   const seen = new Set();
   const queue = [];
   let flushTimer = null, presenceTimer = null, guestTimer = null;
-  // online-202: Daten nur an den Broker, ueber den der Peer
+  // online-203: Daten nur an den Broker, ueber den der Peer
   // zuletzt kam (statt 4x parallel = 4x Uplink + Dedupe-Last).
   // Presence geht weiter an alle; kommt >4 s nichts vom Peer,
   // wird wieder an alle publiziert (Broker-Wechsel-Heilung).
@@ -1003,7 +1003,7 @@ function snrCloudflareTransport(opts) {
           flushTimer=setTimeout(flush,250); return; }
         // Envelope-Budget (online-130): Worker verwirft >16384
         // still; Batches so teilen, dass Envelope <=15000 bleibt.
-        // online-202: Laenge exakt inkrementell statt das ganze
+        // online-203: Laenge exakt inkrementell statt das ganze
         // Envelope pro Kandidat neu zu stringifizieren (O(n^2)
         // bei Snapshot-Chunks, GC-Spikes im Match).
         while (queue.length) {
@@ -1704,7 +1704,7 @@ export function diagnosisText(diag, extra = {}) {
 // ---------------------------------------------------------------------------
 export const LOCKSTEP_DELAY_FRAMES = 8; // 8 Frames bei 120 Hz
 export const ONLINE_LAG_SPEC = Object.freeze({
-  version: 'online-202', mechanicsChanged: false,
+  version: 'online-203', mechanicsChanged: false,
   catchUpExtraMax: 6, backlogCapFrames: 72,
   delayIncreaseStep: 3, delayIncreaseMax: 30,
   packetOnMaskChange: true, mqttLearnPeerBroker: true,
@@ -1720,7 +1720,7 @@ export function createLockstep(options = {}) {
     frame: () => frame,
     scheduledFrame: () => scheduled,
     // Wie viele Frames die Sim hinter der Input-Planung liegt.
-    // Normal = delay; nach einem Stall waechst das (online-202:
+    // Normal = delay; nach einem Stall waechst das (online-203:
     // Catch-up in basic.js baut es wieder ab, statt dass die
     // Eingabe-Latenz fuer immer erhoeht bleibt).
     backlog: () => scheduled - frame,
@@ -1801,7 +1801,7 @@ export const INPUT_PACKET_WINDOW = 30; // 250 ms Redundanz
 export function adaptiveDelayFrames(rttMs, jitterMs = 0) {
   const rtt = Number.isFinite(rttMs) ? rttMs : 160;
   const jit = Number.isFinite(jitterMs) ? jitterMs : 0;
-  // online-202: Puffer-Boden 35->50 ms, Jitter-Faktor 2,5->3.
+  // online-203: Puffer-Boden 35->50 ms, Jitter-Faktor 2,5->3.
   // 35 ms Margin (Delay minus One-Way minus 25 ms Paket-
   // Kadenz) riss bei jedem WLAN-Jitter-Spike -> Stall-Freeze.
   const buffer = Math.max(50, Math.min(120, jit * 3));
@@ -2010,6 +2010,8 @@ export function stateChecksum(state) {
       p.poundPhase || '', r(p.poundT), p.poundUsed ? 1 : 0,
       r(p.poundLandT), r(p.dropThroughT), p.passPlatforms ? 1 : 0,
       r(p.dodgeT), p.dodgeKind || '', p.dodgeDir || 0,
+      r(p.dodgeInvulnT), p.dodgeChain || 0, r(p.dodgeChainT),
+      r(p.parryAnswerT), p.hitConfirmSeq ?? -1,
       p.dodgeForm || '', r(p.dodgeSpin), p.airDodgeUsed ? 1 : 0,
       r(p.landingLag), r(p.invuln), r(p.attackCd),
       p.attackSeq || 0, p.comboStage || 0, r(p.comboWindow),
@@ -2611,7 +2613,7 @@ export function createDirectory(options = {}) {
         fetch(cfBase + '/lobby/' + code, { method: 'DELETE',
           headers: cfHeaders() }).catch(() => {});
       registry.unregister(code);
-      // online-202: Bus schliessen statt 4 MQTT-WebSockets +
+      // online-203: Bus schliessen statt 4 MQTT-WebSockets +
       // Ping-/Reconnect-Timer waehrend des Matches offen zu
       // lassen. ensureBus() baut ihn bei Bedarf neu auf.
       if (bus) { const b = bus; bus = null; role = null;

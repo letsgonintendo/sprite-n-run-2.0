@@ -23,5 +23,5 @@ ok(block.includes('minmax(195px,1fr)') && block.includes('minmax(265px,1fr)'),
   'character and map grids use area');
 ok(block.includes('.editor-card{max-width:min(1760px,100%)'), 'editor wide');
 ok(block.includes('.screen--photo{width:100%'), 'photo wide');
-ok(html.includes('online-202') && sw.includes('online-202'), 'cache bust');
+ok(html.includes('online-203') && sw.includes('online-203'), 'cache bust');
 console.log(`desktop-layout: ${n} checks ok`);
