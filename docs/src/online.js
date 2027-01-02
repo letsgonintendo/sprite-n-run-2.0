@@ -723,6 +723,11 @@ function snrMqttBus(opts = {}) {
       for (const c of clients) if (c.publish(topic, payload, retain)) sent++;
       return sent;
     },
+    // online-202: gezielt an einen Broker (gelernter Peer-Broker).
+    publishTo(url, topic, payload, retain = false) {
+      const c = clients.find(x => x.url === url);
+      return c && c.publish(topic, payload, retain) ? 1 : 0;
+    },
     close() { clients.forEach(c => c.close()); }
   };
 }
@@ -737,6 +742,11 @@ function snrMqttTransport(opts) {
   const seen = new Set();
   const queue = [];
   let flushTimer = null, presenceTimer = null, guestTimer = null;
+  // online-202: Daten nur an den Broker, ueber den der Peer
+  // zuletzt kam (statt 4x parallel = 4x Uplink + Dedupe-Last).
+  // Presence geht weiter an alle; kommt >4 s nichts vom Peer,
+  // wird wieder an alle publiziert (Broker-Wechsel-Heilung).
+  let peerBroker = null, lastPeerAt = 0;
   let voicePeer = null;
 
   const step = (name) => {
@@ -756,8 +766,9 @@ function snrMqttTransport(opts) {
         waitingSent = true; opts.onWaiting();
       }
     },
-    onMessage: (topic, payload, retain) => {
+    onMessage: (topic, payload, retain, url) => {
       if (closed || topic !== peerTopic) return;
+      if (url) { peerBroker = url; lastPeerAt = Date.now(); }
       let env; try { env = JSON.parse(payload); } catch { return; }
       if (!env || env.s === senderId || typeof env.q !== 'number') return;
       const key = env.s + ':' + env.q;
@@ -782,7 +793,12 @@ function snrMqttTransport(opts) {
 
   function publishEnv(env) {
     env.s = senderId; env.q = seq++;
-    return bus.publish(myTopic, JSON.stringify(env));
+    const payload = JSON.stringify(env);
+    if (peerBroker && Date.now() - lastPeerAt < 4000) {
+      const sent = bus.publishTo(peerBroker, myTopic, payload);
+      if (sent) return sent;
+    }
+    return bus.publish(myTopic, payload);
   }
   function sendPresence() {
     // Retained, damit ein spaeterer Gast den Host sofort sieht;
@@ -987,11 +1003,18 @@ function snrCloudflareTransport(opts) {
           flushTimer=setTimeout(flush,250); return; }
         // Envelope-Budget (online-130): Worker verwirft >16384
         // still; Batches so teilen, dass Envelope <=15000 bleibt.
+        // online-202: Laenge exakt inkrementell statt das ganze
+        // Envelope pro Kandidat neu zu stringifizieren (O(n^2)
+        // bei Snapshot-Chunks, GC-Spikes im Match).
         while (queue.length) {
           const batch = [queue.shift()];
-          while (queue.length && JSON.stringify(
-              { s: senderId, q: seq, d: [...batch, queue[0]] })
-              .length <= 15000) batch.push(queue.shift());
+          let len = 24 + senderId.length +
+            String(seq).length + JSON.stringify(batch[0]).length;
+          while (queue.length) {
+            const itemLen = JSON.stringify(queue[0]).length + 1;
+            if (len + itemLen > 15000) break;
+            len += itemLen; batch.push(queue.shift());
+          }
           try { ws.send(JSON.stringify(
             { s: senderId, q: seq++, d: batch })); } catch {}
         }
@@ -1680,16 +1703,40 @@ export function diagnosisText(diag, extra = {}) {
 // still auseinanderlaufen.
 // ---------------------------------------------------------------------------
 export const LOCKSTEP_DELAY_FRAMES = 8; // 8 Frames bei 120 Hz
+export const ONLINE_LAG_SPEC = Object.freeze({
+  version: 'online-202', mechanicsChanged: false,
+  catchUpExtraMax: 6, backlogCapFrames: 72,
+  delayIncreaseStep: 3, delayIncreaseMax: 30,
+  packetOnMaskChange: true, mqttLearnPeerBroker: true,
+});
 export function createLockstep(options = {}) {
-  const delay = Math.max(0, Math.min(60,
+  let delay = Math.max(0, Math.min(60,
     Math.round(options.delay ?? LOCKSTEP_DELAY_FRAMES)));
   const local = new Map(), remote = new Map();
   let frame = 0; // naechster zu simulierender Frame
   let scheduled = 0; // naechster lokal einzuplanender Frame
   return {
-    delay,
+    get delay() { return delay; },
     frame: () => frame,
     scheduledFrame: () => scheduled,
+    // Wie viele Frames die Sim hinter der Input-Planung liegt.
+    // Normal = delay; nach einem Stall waechst das (online-202:
+    // Catch-up in basic.js baut es wieder ab, statt dass die
+    // Eingabe-Latenz fuer immer erhoeht bleibt).
+    backlog: () => scheduled - frame,
+    // Delay nur erhoehen (wackelige Verbindung): die Luecke
+    // wird neutral (0) gefuellt - exakt das, was das Input-
+    // Paket fuer nie eingeplante Frames ohnehin sendet
+    // (history-Default 0), beide Seiten bleiben deterministisch.
+    setDelay(next) {
+      const target = Math.max(delay, Math.min(60,
+        Math.round(next) || delay));
+      if (target === delay) return null;
+      const from = scheduled + delay, to = scheduled + target;
+      for (let f = from; f < to; f++) if (!local.has(f)) local.set(f, 0);
+      delay = target;
+      return { from, to, delay };
+    },
     // Lokalen Input fuer Frame scheduled+delay einplanen.
     // Rueckgabe {frame, mask} zum Senden an den Gegner.
     pushLocal(mask) {
@@ -1754,7 +1801,10 @@ export const INPUT_PACKET_WINDOW = 30; // 250 ms Redundanz
 export function adaptiveDelayFrames(rttMs, jitterMs = 0) {
   const rtt = Number.isFinite(rttMs) ? rttMs : 160;
   const jit = Number.isFinite(jitterMs) ? jitterMs : 0;
-  const buffer = Math.max(35, Math.min(110, jit * 2.5));
+  // online-202: Puffer-Boden 35->50 ms, Jitter-Faktor 2,5->3.
+  // 35 ms Margin (Delay minus One-Way minus 25 ms Paket-
+  // Kadenz) riss bei jedem WLAN-Jitter-Spike -> Stall-Freeze.
+  const buffer = Math.max(50, Math.min(120, jit * 3));
   return Math.max(12, Math.min(44,
     Math.ceil((rtt / 2 + buffer + 25) / (1000 / 120))));
 }
@@ -2561,6 +2611,11 @@ export function createDirectory(options = {}) {
         fetch(cfBase + '/lobby/' + code, { method: 'DELETE',
           headers: cfHeaders() }).catch(() => {});
       registry.unregister(code);
+      // online-202: Bus schliessen statt 4 MQTT-WebSockets +
+      // Ping-/Reconnect-Timer waehrend des Matches offen zu
+      // lassen. ensureBus() baut ihn bei Bedarf neu auf.
+      if (bus) { const b = bus; bus = null; role = null;
+        setTimeout(() => b.close(), 250); }
       return true;
     },
     async list() {

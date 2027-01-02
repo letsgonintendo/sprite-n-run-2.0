@@ -4,7 +4,7 @@ import {seqForState,handAnchorFor,CHAR_IDS} from '../src/art.js';
 import {upWhirlVisual} from '../src/basic.js';
 let n=0;const ok=(c,m)=>{assert(c,m);n++};
 for(const id of ["detektiv", "rennfahrerin", "cyberpunk"]){
- ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-201');
+ ok(seqForState(id,'idle').join()==='0',id+' Idle nur Frame 0 online-202');
  ok(seqForState(id,'duck').length===16&&new Set(seqForState(id,'duck')).size===1,id+' Duck');
  ok(seqForState(id,'dodge').length===16&&[0,3,5,8,11,13].map(i=>seqForState(id,'dodge')[i]).join()=='78,79,80,81,82,83',id+' Dodge 16 Schritte');
  ok(seqForState(id,'shield').length===16&&new Set(seqForState(id,'shield')).size===1,id+' Shield');

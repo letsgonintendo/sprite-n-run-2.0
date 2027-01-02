@@ -446,8 +446,8 @@ console.log(`online.mjs: ${n} Checks gruen`);
   applyInputMessage({type:'i',f:5,m:2},(f,m)=>{alt=[f,m];});
   ok(alt&&alt[0]===5&&alt[1]===2,'input alt-format');
   // online-130 Lag: adaptives Delay statt pauschal +150 ms
-  ok(adaptiveDelayFrames(497,20)===39,'delay 497ms ping = 39 frames (war 48)');
-  ok(adaptiveDelayFrames(160,10)===17,'delay 160ms ping = 17 frames (war 28)');
+  ok(adaptiveDelayFrames(497,20)===41,'delay 497ms ping = 41 frames (online-202 mehr Jitter-Puffer)');
+  ok(adaptiveDelayFrames(160,10)===19,'delay 160ms ping = 19 frames (online-202 mehr Jitter-Puffer)');
   ok(adaptiveDelayFrames(40,2)===12,'delay minimum 12');
   ok(adaptiveDelayFrames(900,200)===44,'delay maximum 44');
   ok(INPUT_PACKET_EVERY===3,'input-paket alle 3 frames (25ms)');

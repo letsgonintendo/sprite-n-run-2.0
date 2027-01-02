@@ -2781,7 +2781,7 @@ export function editorPhysicsZones(map = {}) {
   return zones;
 }
 export const EDITOR_PHYSICS_SPEC = Object.freeze({
-  version:'online-201', realGamePhysics:true,
+  version:'online-202', realGamePhysics:true,
   zones:Object.freeze(['gravity','friction','bounce','damage']),
   stacked:true, targets:Object.freeze(
     ['element','drawing','hitbox','tile','map']) });
@@ -2818,7 +2818,7 @@ const normalizeShape = sh => {
   };
 };
 export const MAP_EDITOR_SPEC = Object.freeze({
-  version: 'online-201', floorToggle: true,
+  version: 'online-202', floorToggle: true,
   platformKeepRatio: 0.55, unlimitedBackgroundLayers: true,
   registryPalette: true, customCharacters: true,
   dataOnlyMods: true, scriptMods: false, blenderLayout: true,

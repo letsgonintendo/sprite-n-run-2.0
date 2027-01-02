@@ -6,7 +6,7 @@
 // Slide-Wall-Jump ab Slide-Frame 10, Doppelsprung, Momentum-Lenkung.
 // Vormerkung Kampf: echte Mid-Air-Richtungswechsel spaeter nur ueber
 // Angriffe / spezielle Manoever.
-import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-201';
+import { MAPS, mapByName, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC } from './maps.js?v=online-202';
 import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawCharacterBody,
   drawBackdrop, drawBlock, drawTerrainRun, drawPlatformRun, drawLadderTile,
   terrainMaterial, drawChargeBall, drawSoulSprite, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
@@ -25,7 +25,7 @@ import { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, drawC
   seqForState, turnFrameFor, attackPoseFor, CHAR_POSE_SEQ, CHAR_MODEL_BOX, LEON_STATE_BOX,
   CHAR_STATE_BOX, CHAR_STATE_ORDER, HAND_ANCHOR, HAND_ANCHOR_PHASE, handAnchorFor,
   MODEL_BOX_SPEC }
-  from './art.js?v=online-201';
+  from './art.js?v=online-202';
 export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgParallax, bgLayerY, decoKind, BG_PARALLAX, bgScreenOffset,
   BG_PERIOD, BG_SCENE_H, BG_APRON_H, BG_LAYER_H,
   terrainMaterial,
@@ -42,10 +42,10 @@ export { CHAR_ART, CHAR_IDS, PLAYER_TRIM, charArt, charAnimFor, CHAR_ANIM, bgPar
   HAND_ANCHOR_PHASE, handAnchorFor, MODEL_BOX_SPEC };
 export { MAPS, blockRuleViolations, LADDER_CHAR, applyMapOptions, normalizeCustomMap, logicalSpawnsForMap, mapElementPalette, editorPhysicsZones, EDITOR_PHYSICS_SPEC };
 import { createLockstep, inputToWire, wireToInput, stateChecksum }
-  from './online.js?v=online-201';
-import { directPad } from './direct-controller.js?v=online-201';
+  from './online.js?v=online-202';
+import { directPad } from './direct-controller.js?v=online-202';
 import { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC,
-  bellGainFor, sfxPriorityFor } from './music.js?v=online-201';
+  bellGainFor, sfxPriorityFor } from './music.js?v=online-202';
 export { planSfxQueue, createSfxMixer, SFX_EXTRA_SPEC, bellGainFor,
   sfxPriorityFor };
 export const UNIT = 48;
@@ -117,9 +117,6 @@ export function normalizeFovByOrientation(values = {}, legacyZoom) {
     portrait: clampFov(values.portrait, 'portrait'),
   };
 }
-export const fovForOrientation = (values, orientation, legacyZoom) =>
-  normalizeFovByOrientation(values, legacyZoom)[orientation] ??
-  FOV_SPECS.landscape.def;
 // Canvas-Seitenverhaeltnis = Display-Seitenverhaeltnis, lange
 // Seite 1280 logische Pixel. Dadurch skaliert die Anzeige in X
 // und Y mit demselben Faktor: Character/Bloecke behalten ihre
@@ -4382,9 +4379,6 @@ export function portalPairsForMap(map, pairCount = 0) {
   }
   return pairs;
 }
-export function portalListForMap(map, pairCount = 3) {
-  return portalPairsForMap(map, pairCount).flatMap(pair => [pair.a, pair.b]);
-}
 function portalTouched(p, portal, prev = null) {
   // Leon 16:53: Egal welche Ausfuehrung - wer den Eingang
   // beruehrt, fliegt hindurch. Deshalb zaehlt jede
@@ -4793,7 +4787,6 @@ export function splitScreenViewports(width, height, mode, playerCount, localPlay
 // 'keyboard-controller' = Tastatur+Maus immer P1, erster gelisteter
 // Controller P2, zweiter P3, dritter P4. Gegen CPU darf der erste
 // Controller in beiden Modi P1 steuern (Solo mit Controller).
-export const INPUT_MODES = Object.freeze(['keyboard-controller','controller']);
 export function inputAssignment(player, mode = '2p',
     inputMode = 'keyboard-controller') {
   if (inputMode === 'controller')
@@ -13497,25 +13490,6 @@ if (typeof document !== 'undefined') {
       ctx.lineTo(points[i + 1].x, points[i + 1].y); ctx.stroke();
     }
   }
-  function drawAnimeBolt(points, rng, scale = 1) {
-    const n = points.length - 1;
-    const taper = i => Math.sin(Math.PI * (i + 0.5) / n);
-    const wobble = Array.from({ length:n }, (_, i) =>
-      0.45 + rng() * 1.15 + taper(i) * 0.5); // Fueller: ungleich
-    ctx.save();
-    ctx.shadowColor = 'rgba(255,60,0,.95)'; ctx.shadowBlur = 16;
-    strokeVariableBolt(points,
-      wobble.map(w => (5.5 * w + 2.5) * scale), '#ffffff');
-    ctx.shadowBlur = 10;
-    strokeVariableBolt(points,
-      wobble.map(w => (3.1 * w + 1.2) * scale), '#ff2d00');
-    strokeVariableBolt(points,
-      wobble.map(w => (1.5 * w + 0.6) * scale), '#ff7a00');
-    ctx.shadowBlur = 0;
-    strokeVariableBolt(points,
-      wobble.map(w => Math.max(0.7, 0.8 * w) * scale), '#fff3c4');
-    ctx.restore();
-  }
   function boltPath(x0, y0, x1, y1, rng, rough = 46) {
     let points = [{ x:x0, y:y0 }, { x:x1, y:y1 }];
     for (let level = 0; level < 5; level++) {
@@ -13790,7 +13764,7 @@ if (typeof document !== 'undefined') {
     const tx0 = Math.floor((camX + visL) / UNIT) - 1, tx1 = Math.floor((camX + visR) / UNIT) + 1;
     // Foto vertikal: Map-Periode wiederholt sich oben/unten, statt
     // leerer Raender (Leon: im schlimmsten Fall doppelt sehen).
-    // online-201 Desktop-Lag: nur sichtbare Zeilen zeichnen.
+    // online-202 Desktop-Lag: nur sichtbare Zeilen zeichnen.
     // Vorher liefen alle 30 Map-Zeilen (Terrain, Spezial-
     // Bloecke, Leitern, Schatten-Werfer) durch jeden Frame,
     // obwohl Desktop-FOV nur ~12 Zeilen zeigt - in Regionen
@@ -13991,7 +13965,7 @@ if (typeof document !== 'undefined') {
         for (let ty = seg.ty + 1; ty < MAP.length && intervals.length;
              ty++) {
           const groundY = ty * UNIT;
-          // online-201: Empfaenger ausserhalb des Bildes gar
+          // online-202: Empfaenger ausserhalb des Bildes gar
           // nicht erst projizieren (Intervall-Splitting war
           // in dichten Plattform-Regionen quadratisch teuer).
           if (!photoCam.active && groundY > visB + UNIT) break;
@@ -16055,17 +16029,32 @@ if (typeof document !== 'undefined') {
       // simulieren nur Frames mit beiden Inputs. Fehlt der
       // Gegner-Input, wartet das Bild ehrlich (kein Raten).
       const ls = onlineSync.lockstep;
-      let steps = Math.floor(acc / dt);
-      acc -= steps * dt;
-      while (steps-- > 0) {
-        if (ls.scheduledFrame() - ls.frame() < 240) {
-          const localIn = readOnlineLocalInput();
-          if (roundContinueFrames > 0) {
-            localIn.jumpPressed = true; roundContinueFrames--;
-          }
-          const sent = ls.pushLocal(inputToWire(localIn));
-          onlineSync.sendInput?.(sent.frame, sent.mask);
+      const realSteps = Math.floor(acc / dt);
+      acc -= realSteps * dt;
+      // online-202 Lag-Fix: Lokale Inputs nur in Echtzeit
+      // einplanen (realSteps), die Sim darf danach zusaetzlich
+      // aufholen. Vorher plante jeder Stall Inputs weiter in
+      // die Zukunft und die Sim holte nie auf: Ein 600-ms-
+      // Stall machte die Eingabe-Latenz dauerhaft 108->450 ms
+      // (gemessen, Lockstep-Simulation). Jetzt: kurzer Freeze,
+      // dann max. 4 Extra-Steps/rAF Fast-Forward bis der
+      // Backlog wieder ~0 ist. Cap 72 statt 240
+      // begrenzt die Latenz auch bei langem Aussetzer.
+      for (let i = 0; i < realSteps; i++) {
+        if (ls.backlog() >= 72) break;
+        const localIn = readOnlineLocalInput();
+        if (roundContinueFrames > 0) {
+          localIn.jumpPressed = true; roundContinueFrames--;
         }
+        const sent = ls.pushLocal(inputToWire(localIn));
+        onlineSync.sendInput?.(sent.frame, sent.mask);
+      }
+      // Backlog normal ~realSteps (Push vor Take); Ziel ~2.
+      const over = ls.backlog() - 4;
+      const extra = over > 0
+        ? Math.min(6, Math.ceil(over / 6)) : 0;
+      let budget = realSteps + extra;
+      while (budget-- > 0) {
         let taken = onlineSync.desynced ? null : ls.take();
         if (!taken && onlineSync.absentRemote) {
           // Mitspieler nur in der Lobby (Leon online-41): ohne
@@ -16086,15 +16075,30 @@ if (typeof document !== 'undefined') {
             onlineSync.lastStallAt = now;
             onlineSync.onStall?.(ls.frame());
           }
-          // Zeit nicht verwerfen (online-41): nach Stall in
-          // einem Burst aufholen statt Zeitlupe fuer immer.
-          acc = Math.min(0.15, Math.max(0, steps) * dt);
+          acc = 0; // Echtzeit-Steps sind schon eingeplant
           break;
         }
         if (onlineSync.waiting) {
+          const waitedMs = now - (onlineSync.waitingSince || now);
           onlineSync.waiting = false;
           onlineSync.waitingSince = 0;
           onlineSync.onWaiting?.(false);
+          // Wackelige Verbindung: >=3 lange Warte-Episoden
+          // (>=100 ms) in 15 s -> eigenen Puffer um 3 Frames
+          // erhoehen (max 30). Nur eigene Inputs werden
+          // spaeter eingeplant, der Gegner muss nichts
+          // wissen (online-202).
+          if (waitedMs >= 100) {
+            const eps = (onlineSync.stallEpisodes ||= [])
+              .filter(t => now - t < 15000);
+            eps.push(now); onlineSync.stallEpisodes = eps;
+            if (eps.length >= 3 && ls.delay < 30) {
+              onlineSync.stallEpisodes = [];
+              const raised = ls.setDelay(
+                Math.min(30, ls.delay + 3));
+              if (raised) onlineSync.onDelayIncrease?.(ls.delay);
+            }
+          }
         }
         const inputs = [null, null];
         inputs[onlineSync.localPlayer] = wireToInput(taken.local);
@@ -16297,6 +16301,7 @@ if (typeof document !== 'undefined') {
         lockstep: createLockstep({ delay: cfg.delay }),
         sendInput: cfg.sendInput, sendChecksum: cfg.sendChecksum,
         onWaiting: cfg.onWaiting, onDesync: cfg.onDesync,
+        onDelayIncrease: cfg.onDelayIncrease,
         onStall: cfg.onStall, waitingSince: 0, lastStallAt: 0,
         waiting: false, desynced: false, epoch: 0,
         mismatchStreak: 0,

@@ -6,7 +6,7 @@ import { ASSET_VERSION, GAIT_LEG_LAYERS, GAIT_INBETWEEN,
   legLayersForState, TURN_SPEC, turnFrameFor }
   from '../src/art.js';
 let n=0; const ok=(c,m)=>{assert(c,m);n++;};
-ok(ASSET_VERSION==='online-201','Version online-201');
+ok(ASSET_VERSION==='online-202','Version online-202');
 // Zyklus: vorne -> hinten Stand, angewinkelt zurueck
 ok(LEG_STRIDE_CYCLE.map(x=>x.position).join()===
  'front,passing,back,return','Zykluspositionen');
@@ -15,7 +15,7 @@ ok(legStridePose(0).footForward===1&&
  legStridePose(0.5).footForward===-1&&
  legStridePose(0.75).segment==='swing-back-to-front'&&
  legStridePose(0.75).kneeBend>0.99,'vorne-hinten-Rueckschwung');
-// Leon online-201 Korrektur: hinteres Bein (Innenseite)
+// Leon online-202 Korrektur: hinteres Bein (Innenseite)
 // VOR vorderem Bein (Aussenseite) sichtbar; Loop auf
 // 32 Schritte verlaengert; Beine wechseln die Positions-
 // animation und nehmen auf der X-Achse die Anfangs-

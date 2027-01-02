@@ -6,20 +6,20 @@
 // Spiel dahinter: 2.0 Movement (Crash Dummy), Hooks window.__snr2.
 // bind-full-1: Kontextmenue aus, Rechtsklick belegbar
 const mouseButtonName=b=>['Linksklick','Mittelklick','Rechtsklick','Maustaste 4 (Zurück)','Maustaste 5 (Vor)'][b]||`Maustaste ${b+1}`;
-import { MAPS } from './maps.js?v=online-201';
+import { MAPS } from './maps.js?v=online-202';
 import { createMusicEngine, themeForCourse, createSfxMixer,
   playOrchestralMenuSound, matchEndKindFor,
   MENU_SOUND_POLICY, menuSoundForScreen }
-  from './music.js?v=online-201';
+  from './music.js?v=online-202';
 import { pickGermanVoice, splitTtsSentences,
   DEVICE_TTS_RATE, DEVICE_TTS_PITCH }
-  from './device-tts.js?v=online-201';
+  from './device-tts.js?v=online-202';
 import { drawPortrait, drawSoulSprite, preloadMatchAssets, atlasReady, onAtlasLoad, preloadIdleStrip }
-  from './art.js?v=online-201';
+  from './art.js?v=online-202';
 import { parseChatInput, sanitizeChatText, chatAvailable,
   appendChatMessage, visibleChatFeed, chatFeedOpacity,
   chatMessageVisible, visibleChatMessages, chatButtonPlacement }
-  from './chat.js?v=online-201';
+  from './chat.js?v=online-202';
 import { createOnlineSession, createDirectory, preloadPeerJs,
   normalizeRoomCode, buildInviteLink, parseInviteCode,
   diagnosisText, drawQr, makeFriendCode, normalizeFriendCode,
@@ -34,7 +34,7 @@ import { createOnlineSession, createDirectory, preloadPeerJs,
   voiceEncodeChunk, voiceDecodeChunk, sanitizeTtsText,
   speakingLevelDecision, supportsCompactInput,
   chunkSnapshotMessage, createSnapshotReassembler }
-  from './online.js?v=online-201';
+  from './online.js?v=online-202';
 // Gleiche futuristische Figur wie im Spiel (Leon, Art-Overhaul)
 // statt alter Portrait-Bilder: Auswahl, Player Card, Backdrop.
 // player = Spieler-Slot 0-3 (Trim in Spielerfarbe) oder
@@ -80,13 +80,13 @@ function portraitCanvas(id, w = 150, h = 210, player = null,
 }
 import { restoreMissingConfig, writeAutoSave,
   exportConfigCode, applyConfigCode }
-  from './autosave.js?v=online-201';
+  from './autosave.js?v=online-202';
 import { RANDOM_MAP_NAME, isRandomMapChoice,
   clampTouchLayoutCenter, touchLayoutPreview, FOV_SPECS, clampFov, fovOrientation, normalizeFovByOrientation, HUD_ELEMENTS, HUD_PLAYER_COLORS, normalizeHudByPlayer, defaultHudConfig, hudElementCenter, canvasSizeForStage, splitScreenViewports, playerCountForMode, defaultDeviceAssign, normalizeDeviceAssign, assignDeviceSwap,
-  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-201';
+  slotModelFor, characterSelectionStep, effectivePadIndex } from './basic.js?v=online-202';
 import { directPad, directControllerStatusText,
   connectDirectWebHid, connectDirectWebBluetooth,
-  disconnectDirectController } from './direct-controller.js?v=online-201';
+  disconnectDirectController } from './direct-controller.js?v=online-202';
 const $ = id => document.getElementById(id);
 const overlay = $('overlay');
 const CHARACTERS = [
@@ -434,6 +434,7 @@ const saveProfiles = () => { store.set('profiles',profiles); store.set('activePr
 let screen = 'title', flow = false, versus = 'local', picking = 0;
 let onlineSession=null, onlineInMatch=false, onlineLocalPaused=false,
   onlineInputHistory=[], onlinePendingRemote=[],
+  onlineLastPacketFrame=-99, onlineLastSentMask=null,
   onlineRemotePaused=false;
 // Nur-in-Lobby/Reconnect (Leon online-41): Match laeuft fuer
 // die anderen ohne Pause weiter, Rueckkehr per Bereit.
@@ -5082,7 +5083,7 @@ function onlineSendHello(){
     friendCode:typeof ownFriendCode!=='undefined'
       ?ownFriendCode:null,
     muted:typeof voiceMuted!=='undefined'&&voiceMuted,
-    clientId:onlineClientId,version:'online-201'});
+    clientId:onlineClientId,version:'online-202'});
   if(onlineRole==='host')
     onlineSession?.send({type:'config',config:onlineHostConfig()});
 }
@@ -5118,6 +5119,7 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
   if(!opts.snapshot) onlineStoredSnapshot=null;
   onlineEpoch=opts.snapshot?(opts.snapshot.epoch|0):0;
   onlineInputHistory=[];
+  onlineLastPacketFrame=-99; onlineLastSentMask=null;
   onlineRemotePaused=false;
   versus='online'; flow=false;
   showScreen(null);
@@ -5142,7 +5144,13 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
     // ein verlorenes Broker-Paket heilt sich selbst.
     sendInput:(f,m)=>{
       onlineInputHistory[f]=m;
-      if(f%INPUT_PACKET_EVERY===0){
+      // online-202: Paket sofort bei Maskenwechsel (Tasten-
+      // druck wartet nicht bis zu 25 ms auf die Kadenz),
+      // fruehestens alle 2 Frames gegen Mash-Spam.
+      const changed=m!==onlineLastSentMask;
+      if(f%INPUT_PACKET_EVERY===0||
+          (changed&&f-onlineLastPacketFrame>=2)){
+        onlineLastPacketFrame=f; onlineLastSentMask=m;
         const pkt=inputPacketMessage(onlineInputHistory,f);
         pkt.e=onlineEpoch;
         // Kompakt nur, wenn Gegenueber online-41+ spricht;
@@ -5157,6 +5165,9 @@ function startOnlineMatch(cfg,chars,names,localPlayer,opts={}){
       if(waiting) toast('⏳ Warte auf Mitspieler …');
       else onlineStallCount=0;
     },
+    onDelayIncrease:delay=>toast(
+      '📶 Verbindung wackelt – Puffer erhöht ('+
+      Math.round(delay*1000/120)+' ms)',2600),
     onStall:frame=>{
       // Eskalation statt Endlos-Hang (Leon online-41, >50 s):
       // Resync -> Snapshot -> Hello+Snapshot -> solo weiter
@@ -8179,11 +8190,11 @@ window.__snrMenus={pause:pauseGame,result:showResult,showScreen,goBack,
 applyGraphics();
 showScreen('title');
 window.__snrMarkBooted?.();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-201',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=online-202',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
 
 // Map Editor (Leon online-199): Overlay-Modul, Palette aus
 // Registry, eigene Maps/Mods/Charaktere als Daten.
-import('./editor.js?v=online-201').then(ed => {
+import('./editor.js?v=online-202').then(ed => {
   ed.initMapEditor({
     selection, saveSelection,
     onPlay: (customMap, customCharacter) => {

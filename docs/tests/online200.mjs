@@ -5,7 +5,7 @@ import {normalizeCustomMap,editorPhysicsZones,EDITOR_PHYSICS_SPEC,
  normalizePhysicsId} from '../src/maps.js';
 import {MENU_SOUND_POLICY,menuSoundForScreen} from '../src/music.js';
 let n=0;const ok=(c,m)=>{n++;if(!c)throw new Error(m)};
-ok(ASSET_VERSION==='online-201','Version');
+ok(ASSET_VERSION==='online-202','Version');
 ok(ALL_CHAR_ANIM_SPEC.characters===19&&ALL_CHAR_ANIM_SPEC.oneBody,'spec');
 const ids=Object.keys(CHAR_LEON_LEVEL_START);
 ok(ids.length===18,'18 andere');
@@ -27,7 +27,7 @@ for(const id of ids){
  ok(CHAR_FRAME_BOX[id][st][0]>20&&CHAR_FRAME_BOX[id][st][1]>60,id+' hitbox gemessen');
 }
 // Objekt-Physics echte Spielphysik
-ok(EDITOR_PHYSICS_SPEC.version==='online-201','physics spec');
+ok(EDITOR_PHYSICS_SPEC.version==='online-202','physics spec');
 ok(normalizePhysicsId('one-way')==='platform','alias one-way');
 ok(normalizePhysicsId('death-hole')==='death','alias death');
 ok(normalizePhysicsId('portal-base')==='portal','alias portal');

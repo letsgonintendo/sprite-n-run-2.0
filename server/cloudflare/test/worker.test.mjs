@@ -57,6 +57,7 @@ class FakeWS {
   send(d) { this.sent.push(d); }
   addEventListener(t, f) { this.handlers[t] = f; }
   emit(data) { this.handlers.message?.({ data }); }
+  close(code) { this.closedWith = code; }
 }
 const servers = [];
 globalThis.WebSocketPair = class {
@@ -82,7 +83,10 @@ ok(guestWs.sent.filter(x => x === env).length === 1,
 hostWs.emit('x'.repeat(MAX_MSG_BYTES + 1));
 ok(guestWs.sent.length <= 3, 'groessenlimit');
 res = await room.fetch(mkReq('host'));
-ok(res.status === 409, 'rolle belegt');
+// online-131/202: stale Same-Role wird ersetzt (Reconnect-
+// Rennen), kein 409 mehr; alter Host wird geschlossen.
+ok(res.status === 101, 'stale host ersetzt');
+ok(hostWs.closedWith === 4001, 'alter host geschlossen');
 
 // Worker-Routing Health
 res = await worker.fetch(new Request('https://x/health'), {});
